@@ -1,4 +1,5 @@
 import Proofs.HMACSHA256.ARM64Ranges
+import Models.HKDFSHA256Image
 
 namespace Crypto.HMACSHA256.ARM64
 
@@ -9,8 +10,12 @@ set_option maxHeartbeats 2800000
 
 inductive LinkedImage (base : Addr) : Arm64.Program → Prop where
   | hash : LinkedImage base (program (shaAddress base))
-  | hmac {r : Routine} (reachable : r = entry ∨ r = key ∨ r = finish) :
+  | localBody {r : Routine} (reachable : r ∈ localBodies) :
       LinkedImage base (programAt r (routineAddress base r))
+
+theorem LinkedImage.hkdfExtract (base : Addr) : LinkedImage base
+    (programAt Crypto.HKDFSHA256.ARM64.extract (routineAddress base Crypto.HKDFSHA256.ARM64.extract)) :=
+  .localBody (by simp [localBodies])
 
 /-- One execution relation for the HMAC instructions and the individually
 fetched instructions in its linked SHA-256 calls. -/
@@ -91,7 +96,7 @@ theorem LinkedExecution.native_execution {base : Addr} {s out : Arm64.State} {ob
     (run : LinkedExecution base s obs out) (running : out.status = .Running) : NativeExecution base s obs out := by
   induction run with
   | nil => exact .nil _ running
-  | localStep body allowed live fetch _ ih => exact .cons (.hmac body) allowed live fetch (ih running)
+  | localStep body allowed live fetch _ ih => exact .cons (.localBody body) allowed live fetch (ih running)
   | shaCall hash _ ih => exact hash.native_execution.append (ih running)
 
 theorem hmac_permissions_preserved (i : Arm64.Instr) (s : Arm64.State)

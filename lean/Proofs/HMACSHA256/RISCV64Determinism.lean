@@ -46,13 +46,19 @@ private theorem sha_fetch_inside {start : Addr} {s after : CPU} {trace ret}
   · rename_i i decoded
     exact sha_decode_inside _ _ i decoded
 
+private def routineStart (r : Routine) : Nat := (BitVec.ofInt 64 r.offset).toNat
+
+private def routineEnd (r : Routine) : Nat := routineStart r + r.image.size
+
+private theorem local_range_bound {r : Routine} (kind : r ∈ localBodies) : routineEnd r ≤ 4096 := by
+  simp only [localBodies, List.mem_cons, List.not_mem_nil, or_false] at kind
+  rcases kind with rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+
 private theorem hmac_interval {r : Routine} {base pc : Addr} {read} {op : Op}
-    (kind : r = entry ∨ r = key ∨ r = finish)
+    (kind : r ∈ localBodies)
     (actual : r.fetch (decodeAt r) Op.width (routineAddress base r) pc read = some op) :
-    (BitVec.ofInt 64 r.offset).toNat ≤ (pc - base).toNat ∧
-      (pc - base).toNat < (BitVec.ofInt 64 r.offset).toNat + r.image.size := by
-  have valid : (BitVec.ofInt 64 r.offset).toNat + r.image.size ≤ 2 ^ 64 := by
-    rcases kind with rfl | rfl | rfl <;> decide +kernel
+    routineStart r ≤ (pc - base).toNat ∧ (pc - base).toNat < routineEnd r := by
+  have valid : routineEnd r ≤ 2 ^ 64 := (local_range_bound kind).trans (by decide)
   exact linked_interval _ _ _ _ valid (hmac_fetch_inside actual)
 
 private theorem sha_interval {base : Addr} {s after : CPU} {trace ret}
@@ -61,32 +67,48 @@ private theorem sha_interval {base : Addr} {s after : CPU} {trace ret}
       (s.pc - base).toNat < (BitVec.ofInt 64 sha256Offset).toNat + codeEnd :=
   linked_interval _ _ _ _ (by decide +kernel) (sha_fetch_inside actual)
 
+private def intervalsApart (a b : Routine) : Prop :=
+  routineEnd a ≤ routineStart b ∨ routineEnd b ≤ routineStart a
+
+private instance (a b : Routine) : Decidable (intervalsApart a b) :=
+  inferInstanceAs (Decidable (_ ≤ _ ∨ _ ≤ _ : Prop))
+
+set_option maxRecDepth 16384 in
+private theorem local_intervals_apart : localBodies.Pairwise intervalsApart := by
+  decide +kernel
+
+private theorem pairwise_routines {rs : List Routine} {a b : Routine}
+    (apart : rs.Pairwise intervalsApart) (one : a ∈ rs) (two : b ∈ rs) :
+    a = b ∨ intervalsApart a b := by
+  induction rs with
+  | nil => simp at one
+  | cons head tail ih =>
+    have separated := List.pairwise_cons.mp apart
+    rcases List.mem_cons.mp one with rfl | inTail
+    · rcases List.mem_cons.mp two with rfl | otherTail
+      · exact .inl rfl
+      · exact .inr (separated.1 b otherTail)
+    · rcases List.mem_cons.mp two with rfl | otherTail
+      · exact .inr ((separated.1 a inTail).symm)
+      · exact ih separated.2 inTail otherTail
+
 private theorem routines_equal {r q : Routine} {place : Nat}
-    (leftKind : r = entry ∨ r = key ∨ r = finish) (rightKind : q = entry ∨ q = key ∨ q = finish)
-    (left : (BitVec.ofInt 64 r.offset).toNat ≤ place ∧ place < (BitVec.ofInt 64 r.offset).toNat + r.image.size)
-    (right : (BitVec.ofInt 64 q.offset).toNat ≤ place ∧ place < (BitVec.ofInt 64 q.offset).toNat + q.image.size) :
-    r = q := by
-  rcases leftKind with rfl | rfl | rfl <;> rcases rightKind with rfl | rfl | rfl
-  all_goals first | rfl | exfalso
-  all_goals
-    have zero : (BitVec.ofInt 64 entry.offset).toNat = 0 := by decide +kernel
-    have keyBase : (BitVec.ofInt 64 key.offset).toNat = 816 := by decide +kernel
-    have finishBase : (BitVec.ofInt 64 finish.offset).toNat = 992 := by decide +kernel
-    have entryEnd : entry.image.size ≤ 816 := by decide +kernel
-    have keyEnd : key.image.size ≤ 176 := by decide +kernel
-    simp only [zero, keyBase, finishBase, Nat.zero_add] at left right
+    (leftKind : r ∈ localBodies) (rightKind : q ∈ localBodies)
+    (left : routineStart r ≤ place ∧ place < routineEnd r)
+    (right : routineStart q ≤ place ∧ place < routineEnd q) : r = q := by
+  rcases pairwise_routines local_intervals_apart leftKind rightKind with same | disjoint
+  · exact same
+  · unfold intervalsApart at disjoint
     omega
 
 private theorem hmac_excludes_sha {r : Routine} {base : Addr} {s after : CPU} {read} {op : Op}
-    {trace ret}
-    (kind : r = entry ∨ r = key ∨ r = finish)
+    {trace ret} (kind : r ∈ localBodies)
     (hmac : r.fetch (decodeAt r) Op.width (routineAddress base r) s.pc read = some op)
     (sha : checkedStep (shaAddress base) s = some (after, trace, ret)) : False := by
   have upper := (hmac_interval kind hmac).2
   have lower := (sha_interval sha).1
   have far : 4096 ≤ (BitVec.ofInt 64 sha256Offset).toNat := by decide +kernel
-  have localBound : (BitVec.ofInt 64 r.offset).toNat + r.image.size ≤ 4096 := by
-    rcases kind with rfl | rfl | rfl <;> decide +kernel
+  have localBound := local_range_bound kind
   omega
 
 /-- The linked SHA and HMAC code ranges have disjoint instruction addresses.

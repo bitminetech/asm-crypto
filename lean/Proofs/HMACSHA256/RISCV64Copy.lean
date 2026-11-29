@@ -41,17 +41,31 @@ def runByteCycle (routine : Routine) (off : Nat) (s : CPU) : Option CPU := do
   else
     return checked
 
-private theorem word_fragments :
-    (decodeRange entry 0xda 2 = some (wordCode.take 2) ∧
-      decodeRange entry 0xe0 6 = some (wordCode.drop 2)) ∧
-    (decodeRange key 0x54 2 = some (wordCode.take 2) ∧
-      decodeRange key 0x5a 6 = some (wordCode.drop 2)) := by decide +kernel
+inductive CopySite where
+  | key | message | hkdfInfo | hkdfOutput
 
-private theorem byte_fragments :
-    (decodeRange entry 0xf0 1 = some (byteCode.take 1) ∧
-      decodeRange entry 0xf4 6 = some (byteCode.drop 1)) ∧
-    (decodeRange key 0x6a 1 = some (byteCode.take 1) ∧
-      decodeRange key 0x6e 6 = some (byteCode.drop 1)) := by decide +kernel
+def copyRoutine : CopySite → Routine
+  | .key => key
+  | .message => entry
+  | .hkdfInfo | .hkdfOutput => Crypto.HKDFSHA256.RISCV64.expand
+
+def wordOffset : CopySite → Nat
+  | .key => 0x54
+  | .message => 0xda
+  | .hkdfInfo => 0x72
+  | .hkdfOutput => 0x198
+
+def byteOffset (site : CopySite) : Nat := wordOffset site + 22
+
+private theorem word_fragments (site : CopySite) :
+    decodeRange (copyRoutine site) (wordOffset site) 2 = some (wordCode.take 2) ∧
+    decodeRange (copyRoutine site) (wordOffset site + 6) 6 = some (wordCode.drop 2) := by
+  cases site <;> decide +kernel
+
+private theorem byte_fragments (site : CopySite) :
+    decodeRange (copyRoutine site) (byteOffset site) 1 = some (byteCode.take 1) ∧
+    decodeRange (copyRoutine site) (byteOffset site + 4) 6 = some (byteCode.drop 1) := by
+  cases site <;> decide +kernel
 
 def advanceCopy (s : CPU) (value distance : Addr) (memory : Memory) : CPU :=
   let st := s.put 31#5 value
@@ -106,25 +120,23 @@ private theorem byte_cycle (routine : Routine) (off : Nat) (s : CPU)
       BitVec.sub_eq_add_neg, BitVec.truncate_eq_setWidth]
     simp [CPU.advance, CPU.write, CPU.put, BitVec.add_assoc]
 
-theorem word_copies (s : CPU) :
+theorem word_copies (site : CopySite) (s : CPU) :
     let out := if (s.reg 6#5).toNat < 8 then
       { s.put 31#5 8#64 with pc := s.pc + 22#64 } else wordCopy s
-    runWordCycle entry 0xda s = some out ∧ runWordCycle key 0x54 s = some out :=
-  ⟨word_cycle entry 0xda s word_fragments.1.1 word_fragments.1.2,
-    word_cycle key 0x54 s word_fragments.2.1 word_fragments.2.2⟩
+    runWordCycle (copyRoutine site) (wordOffset site) s = some out :=
+  word_cycle _ _ s (word_fragments site).1 (word_fragments site).2
 
-theorem byte_copies (s : CPU) :
+theorem byte_copies (site : CopySite) (s : CPU) :
     let out := if s.reg 6#5 = 0#64 then { s with pc := s.pc + 20#64 } else byteCopy s
-    runByteCycle entry 0xf0 s = some out ∧ runByteCycle key 0x6a s = some out :=
-  ⟨byte_cycle entry 0xf0 s byte_fragments.1.1 byte_fragments.1.2,
-    byte_cycle key 0x6a s byte_fragments.2.1 byte_fragments.2.2⟩
+    runByteCycle (copyRoutine site) (byteOffset site) s = some out :=
+  byte_cycle _ _ s (byte_fragments site).1 (byte_fragments site).2
 
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_outside read64_eq_of_cells)
 
-def wordCycles (message : Bool) (s : CPU) : Nat → Option CPU
+def wordCycles (site : CopySite) (s : CPU) : Nat → Option CPU
   | 0 => some s
-  | n + 1 => (wordCycles message s n).bind
-      (if message then runWordCycle entry 0xda else runWordCycle key 0x54)
+  | n + 1 => (wordCycles site s n).bind
+      (runWordCycle (copyRoutine site) (wordOffset site))
 
 structure WordCopyPrefix (start out : CPU) (length words : Nat) : Prop where
   pc : out.pc = start.pc
@@ -135,11 +147,11 @@ structure WordCopyPrefix (start out : CPU) (length words : Nat) : Prop where
   count : out.reg 6#5 = BitVec.ofNat 64 (length - 8 * words)
   preserved : ∀ r, r ≠ 6#5 → r ≠ 29#5 → r ≠ 30#5 → r ≠ 31#5 → out.reg r = start.reg r
 
-theorem word_copy_iterations (message : Bool) (s : CPU) (length words : Nat)
+theorem word_copy_iterations (site : CopySite) (s : CPU) (length words : Nat)
     (lengthReg : s.reg 6#5 = BitVec.ofNat 64 length) (lengthBound : length < 2 ^ 64)
     (apart : ∀ i, i < length → length ≤ (s.reg 30#5 + BitVec.ofNat 64 i - s.reg 29#5).toNat)
     (wordBound : 8 * words ≤ length) :
-    ∃ out, wordCycles message s words = some out ∧ WordCopyPrefix s out length words := by
+    ∃ out, wordCycles site s words = some out ∧ WordCopyPrefix s out length words := by
   induction words with
   | zero =>
     exact ⟨s, rfl, ⟨rfl, rfl, by simp, by simp, by simpa using lengthReg, fun _ _ _ _ _ => rfl⟩⟩
@@ -148,11 +160,9 @@ theorem word_copy_iterations (message : Bool) (s : CPU) (length words : Nat)
     have threshold : ¬ (mid.reg 6#5).toNat < 8 := by
       rw [prev.count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : length - 8 * n < 2 ^ 64)]
       omega
-    have next : (if message then runWordCycle entry 0xda else runWordCycle key 0x54) mid =
+    have next : (runWordCycle (copyRoutine site) (wordOffset site)) mid =
         some (wordCopy mid) := by
-      cases message
-      · simpa only [Bool.false_eq_true, if_false, threshold] using (word_copies mid).2
-      · simpa only [if_true, threshold] using (word_copies mid).1
+      simpa only [threshold, if_false] using word_copies site mid
     have sourceWord : mid.mem.read64 (mid.reg 30#5) = s.mem.read64 (s.reg 30#5 + BitVec.ofNat 64 (8 * n)) := by
       rw [prev.source]
       apply read64_eq_of_cells
@@ -191,17 +201,17 @@ theorem word_copy_iterations (message : Bool) (s : CPU) (length words : Nat)
           reg_put, if_neg zero, if_neg src, reg_put, if_neg zero, if_neg temp]
         exact prev.preserved r c d src temp
 
-theorem word_copy_to_tail (message : Bool) (s : CPU) (length : Nat)
+theorem word_copy_to_tail (site : CopySite) (s : CPU) (length : Nat)
     (lengthReg : s.reg 6#5 = BitVec.ofNat 64 length) (lengthBound : length < 2 ^ 64)
     (apart : ∀ i, i < length → length ≤ (s.reg 30#5 + BitVec.ofNat 64 i - s.reg 29#5).toNat) :
-    ∃ out, wordCycles message s (length / 8 + 1) = some out ∧
+    ∃ out, wordCycles site s (length / 8 + 1) = some out ∧
       out.pc = s.pc + 22#64 ∧ out.reg 6#5 = BitVec.ofNat 64 (length % 8) ∧
       out.reg 30#5 = s.reg 30#5 + BitVec.ofNat 64 (8 * (length / 8)) ∧
       out.reg 29#5 = s.reg 29#5 + BitVec.ofNat 64 (8 * (length / 8)) ∧
       out.mem = writeWords s.mem (s.reg 29#5)
         (fun j => s.mem.read64 (s.reg 30#5 + BitVec.ofNat 64 (8 * j))) (length / 8) ∧
       (∀ r, r ≠ 6#5 → r ≠ 29#5 → r ≠ 30#5 → r ≠ 31#5 → out.reg r = s.reg r) := by
-  obtain ⟨mid, ran, p⟩ := word_copy_iterations message s length (length / 8) lengthReg lengthBound
+  obtain ⟨mid, ran, p⟩ := word_copy_iterations site s length (length / 8) lengthReg lengthBound
     apart (by omega)
   have rem : mid.reg 6#5 = BitVec.ofNat 64 (length % 8) := by
     rw [p.count]
@@ -211,11 +221,9 @@ theorem word_copy_to_tail (message : Bool) (s : CPU) (length : Nat)
     rw [rem, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : length % 8 < 2 ^ 64)]
     omega
   let out := { mid.put 31#5 8#64 with pc := mid.pc + 22#64 }
-  have next : (if message then runWordCycle entry 0xda else runWordCycle key 0x54) mid =
+  have next : (runWordCycle (copyRoutine site) (wordOffset site)) mid =
       some out := by
-    cases message
-    · simpa only [Bool.false_eq_true, if_false, if_pos isSmall, out] using (word_copies mid).2
-    · simpa only [if_true, if_pos isSmall, out] using (word_copies mid).1
+    simpa only [if_pos isSmall, out] using word_copies site mid
   refine ⟨out, ?_, ?_, ?_, ?_, ?_, p.memory, ?_⟩
   · simp only [wordCycles, ran, Option.bind_some, next]
   · exact congrArg (· + 22#64) p.pc
@@ -233,10 +241,8 @@ theorem word_copy_to_tail (message : Bool) (s : CPU) (length : Nat)
       rw [zero, reg_zero]
     · exact p.preserved r c d src tmp
 
-def copyRoutine (message : Bool) : Routine := if message then entry else key
-
-def copyOffset (message words : Bool) : Nat :=
-  if words then (if message then 0xda else 0x54) else (if message then 0xf0 else 0x6a)
+def copyOffset (site : CopySite) (words : Bool) : Nat :=
+  if words then wordOffset site else byteOffset site
 
 def copyWidth (words : Bool) : Width := if words then .double else .byte
 
@@ -246,9 +252,9 @@ def copyExits (words : Bool) (s : CPU) : Prop :=
 instance (words : Bool) (s : CPU) : Decidable (copyExits words s) := by
   cases words <;> simp only [copyExits, Bool.false_eq_true, if_false, if_true] <;> infer_instance
 
-def runCopyCycle (message words : Bool) (s : CPU) : Option CPU :=
-  if words then runWordCycle (copyRoutine message) (copyOffset message true) s
-  else runByteCycle (copyRoutine message) (copyOffset message false) s
+def runCopyCycle (site : CopySite) (words : Bool) (s : CPU) : Option CPU :=
+  if words then runWordCycle (copyRoutine site) (copyOffset site true) s
+  else runByteCycle (copyRoutine site) (copyOffset site false) s
 
 def copyHeadCount (words : Bool) : Nat := if words then 2 else 1
 private def copyHeadBytes (words : Bool) : Nat := if words then 6 else 4
@@ -260,22 +266,18 @@ private def copyHead (words : Bool) : List Op :=
 private def copyBody (words : Bool) : List Op :=
   if words then wordCode.drop 2 else byteCode.drop 1
 
-private theorem copy_decoded (message words : Bool) :
-    decodeRange (copyRoutine message) (copyOffset message words) (copyHeadCount words) =
+private theorem copy_decoded (site : CopySite) (words : Bool) :
+    decodeRange (copyRoutine site) (copyOffset site words) (copyHeadCount words) =
       some (copyHead words) ∧
-    decodeRange (copyRoutine message) (copyOffset message words + copyHeadBytes words) 6 =
+    decodeRange (copyRoutine site) (copyOffset site words + copyHeadBytes words) 6 =
       some (copyBody words) := by
-  cases words <;> cases message
-  · exact byte_fragments.2
-  · exact byte_fragments.1
-  · exact word_fragments.2
-  · exact word_fragments.1
+  cases words
+  · exact byte_fragments site
+  · exact word_fragments site
 
-private theorem copyRoutine_supported (message : Bool) :
-    copyRoutine message = entry ∨ copyRoutine message = key ∨ copyRoutine message = finish := by
-  cases message
-  · exact .inr (.inl rfl)
-  · exact .inl rfl
+private theorem copyRoutine_supported (site : CopySite) :
+    copyRoutine site ∈ localBodies := by
+  cases site <;> simp [copyRoutine, localBodies]
 
 private theorem byte_head_state (s : CPU) :
     runOps (copyHead false) s =
@@ -324,32 +326,32 @@ private theorem copy_head_pc (words : Bool) (s : CPU) :
         small, pc_advance, pc_put, BitVec.add_assoc]
 
 set_option maxRecDepth 8192 in
-private theorem copy_head_allowed (message words : Bool) (base : Addr) (s : CPU)
-    (pc : s.pc = routineAddress base (copyRoutine message) + BitVec.ofNat 64 (copyOffset message words))
-    (aligned : (routineAddress base (copyRoutine message)).toNat % 2 = 0)
-    (exec : s.mem.canExec (routineAddress base (copyRoutine message)) (copyRoutine message).image.size = true) :
-    RangeAllowed (copyRoutine message) base (copyOffset message words) (copyHeadCount words) s := by
-  refine ⟨copyHead words, (copy_decoded message words).1, ?_⟩
-  cases words <;> cases message
+private theorem copy_head_allowed (site : CopySite) (words : Bool) (base : Addr) (s : CPU)
+    (pc : s.pc = routineAddress base (copyRoutine site) + BitVec.ofNat 64 (copyOffset site words))
+    (aligned : (routineAddress base (copyRoutine site)).toNat % 2 = 0)
+    (exec : s.mem.canExec (routineAddress base (copyRoutine site)) (copyRoutine site).image.size = true) :
+    RangeAllowed (copyRoutine site) base (copyOffset site words) (copyHeadCount words) s := by
+  refine ⟨copyHead words, (copy_decoded site words).1, ?_⟩
+  cases words <;> cases site
   all_goals
-    simp only [copyRoutine, copyOffset, copyHead, if_true, if_false, Bool.false_eq_true,
+    simp only [copyRoutine, copyOffset, wordOffset, byteOffset, copyHead, if_true, if_false, Bool.false_eq_true,
       wordCode, byteCode, List.take_succ_cons, List.take_zero] at pc aligned exec ⊢
     hmac_range_permissions pc aligned exec pc pc pc pc
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2600000 in
-private theorem copy_body_allowed (message words : Bool) (base : Addr) (s : CPU)
-    (pc : s.pc = routineAddress base (copyRoutine message) +
-      BitVec.ofNat 64 (copyOffset message words + copyHeadBytes words))
-    (aligned : (routineAddress base (copyRoutine message)).toNat % 2 = 0)
-    (exec : s.mem.canExec (routineAddress base (copyRoutine message)) (copyRoutine message).image.size = true)
+private theorem copy_body_allowed (site : CopySite) (words : Bool) (base : Addr) (s : CPU)
+    (pc : s.pc = routineAddress base (copyRoutine site) +
+      BitVec.ofNat 64 (copyOffset site words + copyHeadBytes words))
+    (aligned : (routineAddress base (copyRoutine site)).toNat % 2 = 0)
+    (exec : s.mem.canExec (routineAddress base (copyRoutine site)) (copyRoutine site).image.size = true)
     (source : (Access.read (s.reg 30#5) (copyWidth words)).permitted s.mem = true)
     (dest : (Access.write (s.reg 29#5) (copyWidth words)).permitted s.mem = true) :
-    RangeAllowed (copyRoutine message) base (copyOffset message words + copyHeadBytes words) 6 s := by
-  refine ⟨copyBody words, (copy_decoded message words).2, ?_⟩
-  cases words <;> cases message
+    RangeAllowed (copyRoutine site) base (copyOffset site words + copyHeadBytes words) 6 s := by
+  refine ⟨copyBody words, (copy_decoded site words).2, ?_⟩
+  cases words <;> cases site
   all_goals
-    simp only [copyRoutine, copyOffset, copyHeadBytes, copyBody, copyWidth, if_true, if_false,
+    simp only [copyRoutine, copyOffset, wordOffset, byteOffset, copyHeadBytes, copyBody, copyWidth, if_true, if_false,
       Bool.false_eq_true, wordCode, byteCode, List.drop_succ_cons, List.drop_zero]
       at pc aligned exec source dest ⊢
     hmac_range_permissions pc aligned exec pc pc pc pc
@@ -387,31 +389,31 @@ private theorem copy_body_events (words : Bool) (s : CPU) :
 /-- Fetch one word or byte copy cycle. The source and destination need
 permissions only when the guard takes the data path. The jump back to the
 loop head is itself part of the checked range. -/
-theorem copy_cycle_fetched (message words : Bool) (base : Addr) (s out : CPU)
-    (pc : s.pc = routineAddress base (copyRoutine message) + BitVec.ofNat 64 (copyOffset message words))
-    (loaded : (copyRoutine message).Loaded (routineAddress base (copyRoutine message)) s.mem.read8)
-    (readonly : RoutineReadOnly (copyRoutine message) base s.mem)
-    (aligned : (routineAddress base (copyRoutine message)).toNat % 2 = 0)
-    (exec : s.mem.canExec (routineAddress base (copyRoutine message)) (copyRoutine message).image.size = true)
+theorem copy_cycle_fetched (site : CopySite) (words : Bool) (base : Addr) (s out : CPU)
+    (pc : s.pc = routineAddress base (copyRoutine site) + BitVec.ofNat 64 (copyOffset site words))
+    (loaded : (copyRoutine site).Loaded (routineAddress base (copyRoutine site)) s.mem.read8)
+    (readonly : RoutineReadOnly (copyRoutine site) base s.mem)
+    (aligned : (routineAddress base (copyRoutine site)).toNat % 2 = 0)
+    (exec : s.mem.canExec (routineAddress base (copyRoutine site)) (copyRoutine site).image.size = true)
     (data : ¬copyExits words s →
       (Access.read (s.reg 30#5) (copyWidth words)).permitted s.mem = true ∧
       (Access.write (s.reg 29#5) (copyWidth words)).permitted s.mem = true)
-    (run : runCopyCycle message words s = some out) :
+    (run : runCopyCycle site words s = some out) :
     ∃ events, ProgramExecution base s events out ∧
       events.length = copyHeadCount words + (if copyExits words s then 0 else 6) ∧
       events = copyCycleEvents words s.pc (s.reg 30#5) (s.reg 29#5) (decide (copyExits words s)) := by
   classical
-  let r := copyRoutine message
-  let offset := copyOffset message words
+  let r := copyRoutine site
+  let offset := copyOffset site words
   let mid := runOps (copyHead words) s
   have head : runRange r offset (copyHeadCount words) s = some mid := by
-    simp only [runRange, (copy_decoded message words).1, Option.map_some, mid, r, offset]
+    simp only [runRange, (copy_decoded site words).1, Option.map_some, mid, r, offset]
   have tail : runRange r (offset + copyHeadBytes words) 6 mid = some (runOps (copyBody words) mid) := by
-    simp only [runRange, (copy_decoded message words).2, Option.map_some, r, offset]
-  have cycle : runCopyCycle message words s =
+    simp only [runRange, (copy_decoded site words).2, Option.map_some, r, offset]
+  have cycle : runCopyCycle site words s =
       if mid.pc = s.pc + BitVec.ofNat 64 (copyHeadBytes words) then
         some (runOps (copyBody words) mid) else some mid := by
-    have ⟨front, back⟩ := copy_decoded message words
+    have ⟨front, back⟩ := copy_decoded site words
     cases words
     · simp only [runCopyCycle, if_false, Bool.false_eq_true, runByteCycle,
         show copyHeadCount false = 1 from rfl, show copyHeadBytes false = 4 from rfl] at front back ⊢
@@ -422,8 +424,8 @@ theorem copy_cycle_fetched (message words : Bool) (base : Addr) (s out : CPU)
       rw [front, back]
       rfl
   let first := runOpsEvents (copyHead words) s
-  have ⟨front, frontLen⟩ := run_range_observes (copyRoutine_supported message)
-    head loaded readonly (copy_head_allowed message words base s pc aligned exec) (copy_decoded message words).1
+  have ⟨front, frontLen⟩ := linked_range_observes (copyRoutine_supported site)
+    head loaded readonly (copy_head_allowed site words base s pc aligned exec) (copy_decoded site words).1
   by_cases exits : copyExits words s
   · have different : mid.pc ≠ s.pc + BitVec.ofNat 64 (copyHeadBytes words) := by
       have atExit : mid.pc = s.pc + BitVec.ofNat 64 (copyExitBytes words) := by
@@ -454,9 +456,9 @@ theorem copy_cycle_fetched (message words : Bool) (base : Addr) (s out : CPU)
       exact exec
     obtain ⟨boundImage, ro⟩ := front.keeps_routine loaded readonly
     let last := runOpsEvents (copyBody words) mid
-    have ⟨back, backLen⟩ := run_range_observes (copyRoutine_supported message)
-      tail boundImage ro (copy_body_allowed message words base mid nextPC aligned nextExec nextRead nextWrite)
-      (copy_decoded message words).2
+    have ⟨back, backLen⟩ := linked_range_observes (copyRoutine_supported site)
+      tail boundImage ro (copy_body_allowed site words base mid nextPC aligned nextExec nextRead nextWrite)
+      (copy_decoded site words).2
     rw [cycle, if_pos falls] at run
     refine ⟨first ++ last, (Option.some.inj run) ▸ front.append back, ?_, ?_⟩
     · simp only [first, last, List.length_append, frontLen, backLen, if_neg exits]

@@ -51,8 +51,8 @@ theorem short_key_body (s : CPU) (input : ByteList) (short : input.bytes.size �
     ∃ cleared prepared atTail out,
       runRange key 0x20 8 s = some cleared ∧
       runRange key 0x40 6 cleared = some prepared ∧
-      wordCycles false prepared (input.bytes.size / 8 + 1) = some atTail ∧
-      byteCycles false atTail (input.bytes.size % 8 + 1) = some out ∧
+      wordCycles .key prepared (input.bytes.size / 8 + 1) = some atTail ∧
+      byteCycles .key atTail (input.bytes.size % 8 + 1) = some out ∧
       (∀ i : Fin 64, out.mem.read8 (s.reg 18#5 + BitVec.ofNat 64 i.val) =
         (EthLib.Base.packBytes (hmacKey input))[i.val]!.toBitVec) ∧
       (∀ p, 64 ≤ (p - s.reg 18#5).toNat → out.mem.cells p = s.mem.cells p) ∧
@@ -96,7 +96,7 @@ theorem short_key_body (s : CPU) (input : ByteList) (short : input.bytes.size �
     rw [src, dst, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact short.trans (bytesApart i hi)
   obtain ⟨atTail, out, words, tail, pc, _, bytes, frame, sp⟩ :=
-    complete_copy false prepared input.bytes.size length lengthSmall apart
+    complete_copy .key prepared input.bytes.size length lengthSmall apart
   have prepSP : prepared.reg 2#5 = s.reg 2#5 := by
     simp (config := { decide := true }) [prepared, shortKeyState]
     rfl

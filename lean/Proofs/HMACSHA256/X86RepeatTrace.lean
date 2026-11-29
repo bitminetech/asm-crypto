@@ -23,7 +23,7 @@ private theorem repeat_fetched {base : Val} {authority : Authority} {r : Routine
     (live : ∀ j ≤ count, (states j).ms = none)
     (direction : ∀ j ≤ count, (states j).flags.df = false)
     (runAt : start.rip = routineAddress base r + BitVec.ofNat 64 off)
-    (body : r = entry ∨ r = key ∨ r = finish) (known : LocalInstruction i)
+    (body : r ∈ localBodies) (known : LocalInstruction i)
     (bounds : off < 2 ^ 64 ∧ 0 < i.len ∧ off + i.len ≤ r.image.size)
     (decoded : decodeAt r off = some i) (loaded : r.Loaded (routineAddress base r) start.mem.read)
     (readonly : ∀ j < r.image.size, ¬ authority.writable (routineAddress base r + BitVec.ofNat 64 j))
@@ -47,7 +47,7 @@ private theorem repeat_fetched {base : Val} {authority : Authority} {r : Routine
       apply rep_rights
       · rw [atPC]; exact exec
       · exact rights j jBound
-    have run := hmac_step_fetched base authority r off (states j) i (data j) body
+    have run := local_step_fetched base authority r off (states j) i (data j) body
       (earlier.keeps_routine r loaded readonly) (atPC.trans runAt) bounds.1 decoded bounds.2.1 bounds.2.2
       known (live j jBound) (direction j jBound) (observe j jBound) permissions
     rw [atPC, ← advances j jBound] at run
@@ -83,8 +83,8 @@ private theorem data_byte_single {write : Bool} {addr p : Val} (seen : DataByte 
   subst i
   simp
 
-theorem copy_fetched_observes {base : Val} {authority : Authority} {r : Routine} {off count : Nat}
-    (s : Cpu) (body : r = entry ∨ r = key ∨ r = finish)
+theorem linked_copy_fetched_observes {base : Val} {authority : Authority} {r : Routine} {off count : Nat}
+    (s : Cpu) (body : r ∈ localBodies)
     (decoded : decodeAt r off = some copyByte)
     (bounds : off < 2 ^ 64 ∧ off + 2 ≤ r.image.size)
     (pc : s.rip = routineAddress base r + BitVec.ofNat 64 off)
@@ -123,6 +123,27 @@ theorem copy_fetched_observes {base : Val} {authority : Authority} {r : Routine}
       · rw [data_byte_single hit]; exact write j active
     · simp [copyData, active] at seen
 
+theorem copy_fetched_observes {base : Val} {authority : Authority} {r : Routine} {off count : Nat}
+    (s : Cpu) (body : r = entry ∨ r = key ∨ r = finish)
+    (decoded : decodeAt r off = some copyByte)
+    (bounds : off < 2 ^ 64 ∧ off + 2 ≤ r.image.size)
+    (pc : s.rip = routineAddress base r + BitVec.ofNat 64 off)
+    (loaded : r.Loaded (routineAddress base r) s.mem.read)
+    (text : ∀ i < r.image.size, ¬ authority.writable (routineAddress base r + BitVec.ofNat 64 i))
+    (fetch : ∀ p, DataByte ⟨false, s.rip, 2⟩ p → canonical p = true ∧ authority.executable p)
+    (live : s.ms = none) (direction : s.flags.df = false)
+    (length : s.regs.get .rcx = BitVec.ofNat 64 count) (bound : count < 2 ^ 64)
+    (separated : ∀ j < count,
+      count ≤ (s.regs.get .rsi + BitVec.ofNat 64 j - s.regs.get .rdi).toNat)
+    (read : ∀ j < count, canonical (s.regs.get .rsi + BitVec.ofNat 64 j) = true ∧
+      authority.readable (s.regs.get .rsi + BitVec.ofNat 64 j))
+    (write : ∀ j < count, canonical (s.regs.get .rdi + BitVec.ofNat 64 j) = true ∧
+      authority.writable (s.regs.get .rdi + BitVec.ofNat 64 j)) :
+    LinkedExecution base authority s (copyEvents s.rip (s.regs.get .rsi) (s.regs.get .rdi) count)
+      (copySteps s (count + 1)) :=
+  linked_copy_fetched_observes s (hmac_body_local body) decoded bounds pc loaded text fetch live direction
+    length bound separated read write
+
 def clearKeyData (dst : Val) (j : Nat) : List DataAccess :=
   if j < 8 then [⟨true, dst + BitVec.ofNat 64 (8 * j), 8⟩] else []
 
@@ -142,7 +163,7 @@ theorem key_clear_fetched_observes {base : Val} {authority : Authority} (s : Cpu
   have pref (j : Nat) (hj : j ≤ 8) := zero_prefix s j hj live direction length zero
   refine repeat_fetched (off := 0x1e) (count := 8) (storeSteps s) (clearKeyData (s.regs.get .rdi))
     rfl (fun _ _ => rfl) ?_ (fun j hj => (pref j hj).rip) (fun j hj => (pref j hj).live)
-    (fun j hj => (pref j hj).flags.symm ▸ direction) pc (.inr (.inl rfl)) (.clear rfl)
+    (fun j hj => (pref j hj).flags.symm ▸ direction) pc (hmac_body_local (.inr (.inl rfl))) (.clear rfl)
     ⟨by decide, by decide, by decide⟩ repeat_decoded.2.2 loaded text fetch ?_
   · intro j hj
     have p := pref j hj

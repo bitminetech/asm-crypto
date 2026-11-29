@@ -86,10 +86,9 @@ theorem finish_outer_bytes (s : Arm64.State) (keyBlock : HmacKeyBlock) (inner : 
       (prepared.readReg64 .x19 + BitVec.ofNat 64 i.val - prepared.readReg64 .x8).toNat := by
     rw [src, dest]
     exact keyOutsidePad i
-  obtain ⟨out, exec, bytes, frame, sp, status, pc, mac⟩ := pad_bytes prepared .x19 (Or.inr rfl) readAfter writeAfter disjoint
-  have padded : runRange finish 0x54 16 prepared = some out := by
-    rw [if_neg (by decide : Arm64.Reg.x19 ≠ Arm64.Reg.x12)] at exec
-    exact exec
+  obtain ⟨out, exec, bytes, frame, sp, status, pc, mac⟩ := pad_bytes prepared .outer readAfter writeAfter disjoint
+  have padded : runRange finish 0x54 16 prepared = some out := exec
+  simp only [PadSite.source, PadSite.mask] at bytes
   have frameHeader (off : Nat) (below : off + 8 ≤ 120) :
       out.mem.read64 (s.sp + BitVec.ofNat 64 off) =
         (finishHeader s).read64 (s.sp + BitVec.ofNat 64 off) := by

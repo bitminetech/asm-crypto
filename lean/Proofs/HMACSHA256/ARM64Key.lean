@@ -202,18 +202,18 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
     simp (config := {decide := true}) [tested, keyTestState, reg_set_pstate, reg_set_pc, reg_write_gpr, Arm64.Reg.x0, Arm64.Reg.x2]
   have prepare : runRange key 0x38 2 tested = some prepared :=
     key_short_source tested (by rw [x0]; exact offsetRead)
-  have prepPC : prepared.pc = routineAddress base (copyRoutine false) + BitVec.ofNat 64 (copyOffset false true) := by
+  have prepPC : prepared.pc = routineAddress base (copyRoutine .key) + BitVec.ofNat 64 (copyOffset .key true) := by
     change tested.pc + 8#64 = _
     rw [testedPC, BitVec.add_assoc]
     rfl
-  have src : prepared.readReg64 (copySource false) = s.readReg64 .x0 + BitVec.ofNat 64 input.offset := by
+  have src : prepared.readReg64 (copySource .key) = s.readReg64 .x0 + BitVec.ofNat 64 input.offset := by
     have mem : tested.mem = s.mem := rfl
     simp (config := {decide := true}) [prepared, keyCopyStart, copySource, x0, mem, offsetAt,
       reg_set_pc, reg_write_gpr, Arm64.Reg.x3]
-  have dst : prepared.readReg64 (copyDestination false) = s.readReg64 .x1 := by
+  have dst : prepared.readReg64 (copyDestination .key) = s.readReg64 .x1 := by
     simp (config := {decide := true}) [prepared, tested, keyCopyStart, keyTestState, copyDestination,
       reg_set_pstate, reg_set_pc, reg_write_gpr, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3]
-  have n : prepared.readReg64 (copyCount false) = count := by
+  have n : prepared.readReg64 (copyCount .key) = count := by
     simp (config := {decide := true}) [prepared, tested, keyCopyStart, keyTestState, copyCount,
       reg_set_pstate, reg_set_pc, reg_write_gpr, Arm64.Reg.x2, Arm64.Reg.x3]
   have belongs : key = entry ∨ key = key ∨ key = finish := .inr (.inl rfl)
@@ -223,7 +223,7 @@ theorem short_key_after_clear (base : Addr) (s : Arm64.State) (input : ByteList)
     (by decide +kernel) prepare (show prepared.status = .Running from live)
   have front := checked.append setup
   obtain ⟨copied, copy, ncopy, copiedPC, _, values, frames, nv, unchanged, _, _⟩ :=
-    copy_payload false base prepared input.bytes.size prepPC (front.keeps_code _ code) live n countBound
+    copy_payload .key base prepared input.bytes.size prepPC (front.keeps_code _ code) live n countBound
       (by intro i hi; rw [src, dst, BitVec.add_assoc, ← BitVec.ofNat_add]; exact apart i hi)
       (by intro w i hi; rw [src, BitVec.add_assoc, ← BitVec.ofNat_add]; exact readable w i hi)
       (by intro w i hi; rw [dst]; exact writable w i hi)

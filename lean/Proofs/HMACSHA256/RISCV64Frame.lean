@@ -1,3 +1,4 @@
+import Models.HKDFSHA256Image
 import Proofs.HMACSHA256.RISCV64Setup
 import Proofs.HMACSHA256.RegionSlice
 
@@ -8,27 +9,31 @@ open Crypto.Baseline (Region)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells writeWords writeWords_outside writeWords_word)
 
 inductive HmacRoutine where
-  | entry | key | finish
+  | entry | key | finish | hkdfExpand
 
 def HmacRoutine.image : HmacRoutine → Routine
   | .entry => Crypto.HMACSHA256.RISCV64.entry
   | .key => Crypto.HMACSHA256.RISCV64.key
   | .finish => Crypto.HMACSHA256.RISCV64.finish
+  | .hkdfExpand => Crypto.HKDFSHA256.RISCV64.expand
 
 def HmacRoutine.frameSize : HmacRoutine → Nat
   | .entry => 176
   | .key => 112
   | .finish => 240
+  | .hkdfExpand => 208
 
 def HmacRoutine.savedOffset : HmacRoutine → Nat
   | .entry => 64
   | .key => 0
   | .finish => 128
+  | .hkdfExpand => 96
 
 def HmacRoutine.returnOffset : HmacRoutine → Nat
   | .entry => 0x112
   | .key => 0x88
   | .finish => 0xbc
+  | .hkdfExpand => 0x1cc
 
 structure FrameSlot where
   index : Nat
@@ -330,7 +335,7 @@ theorem restoredFrame_memory (r : HmacRoutine) (s : CPU) :
     (restoredFrame r s).mem = s.mem := by
   simp only [restoredFrame, setPC_mem, memory_put, memory_advance, readyReturn_memory]
 
-private theorem aligned_link (addr : Addr) (even : addr.toNat % 2 = 0) :
+theorem aligned_link (addr : Addr) (even : addr.toNat % 2 = 0) :
     addr &&& ~~~(1 : Addr) = addr := by
   have bit0 : addr &&& (1 : Addr) = 0 := by
     apply BitVec.eq_of_toNat_eq

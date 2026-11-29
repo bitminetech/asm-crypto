@@ -94,15 +94,15 @@ def runOpsEvents : List Op → CPU → List (List Access)
   | cons op tail ih => simp only [runOpsEvents, List.length_cons, ih]
 
 set_option maxHeartbeats 1000000 in
-theorem ready_range_executes (r : Routine) (base : Addr) (off : Nat) (s : CPU) (ops : List Op)
-    (body : r = entry ∨ r = key ∨ r = finish) (loaded : r.Loaded (routineAddress base r) s.mem.read8)
+theorem linked_ready_range_executes (r : Routine) (base : Addr) (off : Nat) (s : CPU) (ops : List Op)
+    (body : r ∈ localBodies) (loaded : r.Loaded (routineAddress base r) s.mem.read8)
     (readonly : RoutineReadOnly r base s.mem) (ready : RangeReady r base s.mem off s ops) :
     ProgramExecution base s (runOpsEvents ops s) (runOps ops s) := by
   induction ops generalizing off s with
   | nil => exact .nil s
   | cons op tail ih =>
     obtain ⟨pc, address, decoded, width, within, allowed, rest⟩ := ready
-    have step := hmac_step_fetched base r s off op body loaded pc address decoded width within allowed
+    have step := local_step_fetched base r s off op body loaded pc address decoded width within allowed
     have loadedNext : r.Loaded (routineAddress base r) (op.step s).mem.read8 := by
       intro i bound
       exact (read8_same _ (step.protected _ (readonly i bound))).trans (loaded i bound)
@@ -112,6 +112,12 @@ theorem ready_range_executes (r : Routine) (base : Addr) (off : Nat) (s : CPU) (
       exact readonly i bound
     have tailReady := ready_after_permission (access_preserved step) _ _ _ rest
     exact .cons step (ih _ _ loadedNext readOnlyNext tailReady)
+
+theorem ready_range_executes (r : Routine) (base : Addr) (off : Nat) (s : CPU) (ops : List Op)
+    (body : r = entry ∨ r = key ∨ r = finish) (loaded : r.Loaded (routineAddress base r) s.mem.read8)
+    (readonly : RoutineReadOnly r base s.mem) (ready : RangeReady r base s.mem off s ops) :
+    ProgramExecution base s (runOpsEvents ops s) (runOps ops s) :=
+  linked_ready_range_executes r base off s ops (hmac_body_local body) loaded readonly ready
 
 theorem ProgramExecution.keeps_routine {base : Addr} {r : Routine} {s out : CPU}
     {events : List (List Access)} (run : ProgramExecution base s events out)
@@ -144,8 +150,8 @@ private theorem decodeRange_count (r : Routine) (off count : Nat) (ops : List Op
         have layout : op :: rest = ops := by simpa [decodeRange, head, tail] using decoded
         rw [← layout, List.length_cons, ih _ _ tail]
 
-theorem run_range_observes {r : Routine} {base : Addr} {off count : Nat} {s out : CPU} {ops : List Op}
-    (body : r = entry ∨ r = key ∨ r = finish)
+theorem linked_range_observes {r : Routine} {base : Addr} {off count : Nat} {s out : CPU} {ops : List Op}
+    (body : r ∈ localBodies)
     (run : runRange r off count s = some out)
     (loaded : r.Loaded (routineAddress base r) s.mem.read8)
     (readonly : RoutineReadOnly r base s.mem) (allowed : RangeAllowed r base off count s)
@@ -155,8 +161,17 @@ theorem run_range_observes {r : Routine} {base : Addr} {off count : Nat} {s out 
   have eq : actual = ops := Option.some.inj (found.symm.trans decoded)
   subst actual
   have status : runOps ops s = out := by simpa [runRange, decoded] using run
-  exact ⟨status ▸ ready_range_executes r base off s ops body loaded readonly ready,
+  exact ⟨status ▸ linked_ready_range_executes r base off s ops body loaded readonly ready,
     (runOpsEvents_length ops s).trans (decodeRange_count _ _ _ _ decoded)⟩
+
+theorem run_range_observes {r : Routine} {base : Addr} {off count : Nat} {s out : CPU} {ops : List Op}
+    (body : r = entry ∨ r = key ∨ r = finish)
+    (run : runRange r off count s = some out)
+    (loaded : r.Loaded (routineAddress base r) s.mem.read8)
+    (readonly : RoutineReadOnly r base s.mem) (allowed : RangeAllowed r base off count s)
+    (decoded : decodeRange r off count = some ops) :
+    ProgramExecution base s (runOpsEvents ops s) out ∧ (runOpsEvents ops s).length = count :=
+  linked_range_observes (hmac_body_local body) run loaded readonly allowed decoded
 
 theorem run_range_executes {r : Routine} {base : Addr} {off count : Nat} {s out : CPU}
     (body : r = entry ∨ r = key ∨ r = finish)

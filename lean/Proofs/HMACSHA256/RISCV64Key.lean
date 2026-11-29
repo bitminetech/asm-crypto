@@ -45,8 +45,8 @@ theorem short_key_return (s : CPU) (input : ByteList) (short : input.bytes.size 
     ∃ saved args cleared prepared atTail copied returning out,
       runRange key 0 14 s = some saved ∧ runRange key 0x1c 2 saved = some args ∧
       runRange key 0x20 8 args = some cleared ∧ runRange key 0x40 6 cleared = some prepared ∧
-      wordCycles false prepared (input.bytes.size / 8 + 1) = some atTail ∧
-      byteCycles false atTail (input.bytes.size % 8 + 1) = some copied ∧
+      wordCycles .key prepared (input.bytes.size / 8 + 1) = some atTail ∧
+      byteCycles .key atTail (input.bytes.size % 8 + 1) = some copied ∧
       runRange key 0x7e 1 copied = some returning ∧ returning.pc = s.pc + 0x88#64 ∧
       runRange key 0x88 15 returning = some out ∧
       out.pc = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 ∧
@@ -1054,7 +1054,7 @@ theorem short_key_return_fetched (base : Addr) (s : CPU) (input : ByteList) (ext
     simpa only [Nat.zero_add] using copy_accesses_of_grants
       inputAligned keyAligned offsetAlign (by decide : 0 % 8 = 0) payloadFits
       (by simpa only [Nat.zero_add] using short) inputRead keyWrite w off fits align
-  obtain ⟨c, payload, nc, copyTrace⟩ := copy_payload_fetched false base prepared tail copied input.bytes.size
+  obtain ⟨c, payload, nc, copyTrace⟩ := copy_payload_fetched .key base prepared tail copied input.bytes.size
     (by rw [preparedPC, entryPC]; rfl) loadedB roB codeAligned (keepsExec throughSetup)
     preparedCount lenBound apart copyData words bytes
   have throughBytes := throughSetup.append payload

@@ -38,6 +38,8 @@ scoped macro "hmac_x86_known" : tactic =>
       | exact .scalar ⟨.bin _ _ _ _, rfl⟩
       | exact .scalar ⟨.jump _, rfl⟩
       | exact .scalar ⟨.branch _ _, rfl⟩
+      | exact .scalar ⟨.count true _ _, rfl⟩
+      | exact .select rfl
       | exact .call _ rfl
   ))
 

@@ -29,7 +29,7 @@ ROUTINES = {
 }
 
 
-def read_images(executable, nm, machine, sha_code_size, sha_image_size):
+def read_images(executable, nm, machine, sha_code_size, sha_image_size, routines=ROUTINES):
     data = executable.read_bytes()
     require(data[:7] == b"\x7fELF\x02\x01\x01", "expected little-endian ELF64")
     require(unpack("<HH", data, 16) == (2, machine), "unexpected ELF target or type")
@@ -49,7 +49,7 @@ def read_images(executable, nm, machine, sha_code_size, sha_image_size):
     symbols = subprocess.check_output([nm, "-S", "--defined-only", executable], text=True)
     rows = [line.split() for line in symbols.splitlines() if line.strip()]
     images = {}
-    for name, (symbol, symbol_type) in ROUTINES.items():
+    for name, (symbol, symbol_type) in routines.items():
         definitions = [row for row in rows if row[-1] == symbol]
         require(len(definitions) == 1 and len(definitions[0]) == 4, f"expected one {symbol}")
         address_hex, size_hex, kind, _ = definitions[0]

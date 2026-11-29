@@ -1,3 +1,4 @@
+import Models.HKDFSHA256Image
 import Proofs.HMACSHA256.X86Setup
 import X86.Theorems
 
@@ -6,17 +7,19 @@ namespace Crypto.HMACSHA256.X86_64
 open X86
 
 inductive HmacRoutine where
-  | entry | key | finish
+  | entry | key | finish | hkdfExpand
 
 def HmacRoutine.image : HmacRoutine → Routine
   | .entry => X86_64.entry
   | .key => X86_64.key
   | .finish => X86_64.finish
+  | .hkdfExpand => Crypto.HKDFSHA256.X86_64.expand
 
 def HmacRoutine.locals : HmacRoutine → Val
   | .entry => 72#64
   | .key => 8#64
   | .finish => 136#64
+  | .hkdfExpand => 104#64
 
 def HmacRoutine.allocLength : HmacRoutine → Nat
   | .finish => 7

@@ -1,4 +1,5 @@
 import Proofs.HMACSHA256.LinkedExecution
+import Models.HKDFSHA256Image
 import Models.RISCV64SHA256Fetch
 import Proofs.ARM64.ImportedZeroPad
 import Proofs.ARM64.ImportedFetchMemory
@@ -13,6 +14,13 @@ def routineAddress (base : Addr) (routine : Routine) : Addr :=
 
 def shaAddress (base : Addr) : Addr := base + BitVec.ofInt 64 sha256Offset
 
+def localBodies : List Routine :=
+  [entry, key, finish, Crypto.HKDFSHA256.RISCV64.extract, Crypto.HKDFSHA256.RISCV64.expand]
+
+theorem hmac_body_local {r : Routine} (body : r = entry ∨ r = key ∨ r = finish) :
+    r ∈ localBodies := by
+  rcases body with rfl | rfl | rfl <;> simp [localBodies]
+
 def Op.accesses (op : Op) (s : CPU) : List Access :=
   let data := match op with
     | .scalar i => i.op.accesses s
@@ -24,7 +32,7 @@ JAL instructions. Instruction execution subsequently fetches from the called
 body, including the existing SHA-256 executable model. -/
 inductive ProgramStep (base : Addr) : CPU → List Access → CPU → Prop where
   | hmac {r : Routine} {s : CPU} {op : Op}
-      (body : r = entry ∨ r = key ∨ r = finish)
+      (body : r ∈ localBodies)
       (fetched : r.fetch (decodeAt r) Op.width (routineAddress base r) s.pc s.mem.read8 = some op)
       (allowed : (op.accesses s).all (Access.permitted s.mem) = true) :
       ProgramStep base s (op.accesses s) (op.step s)
@@ -66,6 +74,16 @@ theorem sha_segment {base : Addr} {s out : CPU} {fuel : Nat}
         subst out
         exact ⟨[trace], .cons (.sha step) (.nil _), by simp⟩
 
+theorem local_step_fetched (base : Addr) (r : Routine) (s : CPU) (off : Nat)
+    (op : Op) (body : r ∈ localBodies)
+    (loaded : r.Loaded (routineAddress base r) s.mem.read8)
+    (pc : s.pc = routineAddress base r + BitVec.ofNat 64 off) (addressable : off < 2 ^ 64)
+    (decoded : decodeAt r off = some op) (positive : 0 < op.width)
+    (within : off + op.width ≤ r.image.size)
+    (allowed : (op.accesses s).all (Access.permitted s.mem) = true) :
+    ProgramStep base s (op.accesses s) (op.step s) :=
+  .hmac body (r.fetch_at _ _ _ _ _ _ _ loaded pc addressable decoded positive within) allowed
+
 theorem hmac_step_fetched (base : Addr) (r : Routine) (s : CPU) (off : Nat)
     (op : Op) (body : r = entry ∨ r = key ∨ r = finish)
     (loaded : r.Loaded (routineAddress base r) s.mem.read8)
@@ -74,7 +92,7 @@ theorem hmac_step_fetched (base : Addr) (r : Routine) (s : CPU) (off : Nat)
     (within : off + op.width ≤ r.image.size)
     (allowed : (op.accesses s).all (Access.permitted s.mem) = true) :
     ProgramStep base s (op.accesses s) (op.step s) :=
-  .hmac body (r.fetch_at _ _ _ _ _ _ _ loaded pc addressable decoded positive within) allowed
+  local_step_fetched base r s off op (hmac_body_local body) loaded pc addressable decoded positive within allowed
 
 private theorem width_store_permissions (m : Memory) (w : Width) (p v : Addr) (atAddr : Addr) (n : Nat) :
     (w.store m p v).canWrite atAddr n = m.canWrite atAddr n ∧

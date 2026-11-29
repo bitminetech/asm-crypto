@@ -24,6 +24,10 @@ Key derivation.
 - Document: [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869), May 2010, with Hash = SHA-256 and HashLen = 32.
 - Section: 2.2 (HKDF-Extract) and 2.3 (HKDF-Expand).
 
+## Reference
+
+The [Lean reference](../../lean/Reference/HKDFSHA256.lean) uses [EthLib HKDF](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Hash/Hkdf.lean) for Extract and uses its block recurrence for Expand with every PRK length accepted by the assembly API.
+
 ## Function `crypto_hkdf_extract`
 
 Computes PRK = HMAC-SHA-256(salt, IKM).
@@ -188,6 +192,20 @@ The scratch size of `crypto_hkdf_expand` is this plus the info bytes: 8 for `siz
 - devp2p discv5 key derivation
   - File: [`discv5-wire-test-vectors.md`](https://github.com/ethereum/devp2p/blob/88f1c80800d622cc3a542a2125bbe33cc18c9f9c/discv5/discv5-wire-test-vectors.md), SHA-256 `dbcb81f70bc963cad2d5b28fd7ef99e0c4b4ce4d03497f7c75d63ef752115170`.
   - The initiator and recipient keys from the ECDH secret, the challenge data and the two node IDs.
+
+## Proofs
+
+The `equal` statements apply the stateless baseline to each Linux entry point.
+
+| ISA | Extract statement | Expand statement |
+|---|---|---|
+| ARM64 | [Lean](../../lean/Proofs/HKDFSHA256/ARM64ExtractEqual.lean) | [Lean](../../lean/Proofs/HKDFSHA256/ARM64ExpandEqual.lean) |
+| x86-64 | [Lean](../../lean/Proofs/HKDFSHA256/X86ExtractEqual.lean) | [Lean](../../lean/Proofs/HKDFSHA256/X86ExpandEqual.lean) |
+| RV64 | [Lean](../../lean/Proofs/HKDFSHA256/RISCV64ExtractEqual.lean) | [Lean](../../lean/Proofs/HKDFSHA256/RISCV64ExpandEqual.lean) |
+
+Lengths, capacities, buffer locations and the return status are public. Key material and the contents of the encoded input byte arrays are secret. The caller owns invocation timing, aliasing and use of the result and scratch. The result and declared scratch footprint can contain key material.
+
+The [verification registry](../../lean/verification-scope.json) records the exact Linux build scope and model. CI checks the external statement pin, axiom audit, fresh kernel replay and bytes of the entry points and their linked callees.
 
 ## Results
 

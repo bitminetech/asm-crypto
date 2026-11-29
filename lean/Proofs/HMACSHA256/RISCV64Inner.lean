@@ -30,8 +30,8 @@ theorem entry_inner_list (s : CPU) (message : ByteList) (k0 : HmacKeyBlock) (cap
     ∃ header mask padded copier atTail out,
       runRange entry 0x46 8 s = some header ∧ runRange entry 0x62 9 header = some mask ∧
       runRange entry 0x80 24 mask = some padded ∧ runRange entry 0xd0 3 padded = some copier ∧
-      wordCycles true copier (message.bytes.size / 8 + 1) = some atTail ∧
-      byteCycles true atTail (message.bytes.size % 8 + 1) = some out ∧
+      wordCycles .message copier (message.bytes.size / 8 + 1) = some atTail ∧
+      byteCycles .message atTail (message.bytes.size % 8 + 1) = some out ∧
       out.pc = s.pc + 190#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
       out.reg 19#5 = s.reg 19#5 ∧ out.reg 20#5 = s.reg 20#5 ∧
       EncodedByteList out.mem (s.reg 19#5 + 8#64) (hmacInner message k0 capacity) ∧
@@ -132,7 +132,7 @@ theorem entry_inner_list (s : CPU) (message : ByteList) (k0 : HmacKeyBlock) (cap
     have off := layout.2.2.1
     omega
   obtain ⟨tail, out, word, bytes, pc, _, copied, copyFrame, copySP⟩ :=
-    complete_copy true copier message.bytes.size num nSmall (by
+    complete_copy .message copier message.bytes.size num nSmall (by
       intro i hi
       rw [src, dest, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact outside 96 message.bytes.size room _ (msgAway _ (messageIndex i hi)))
@@ -375,7 +375,7 @@ theorem entry_inner_list_fetched (base : Addr) (s : CPU) (message : ByteList)
     exact throughSetup.preserves_copy_accesses _ _ _ (copy_accesses_of_grants
       messageAligned scratchAligned offsetAlign (by decide : 96 % 8 = 0) (by omega) room
       messageRead scratchWrite w off fits align)
-  obtain ⟨e, copy, ne, copyTrace⟩ := copy_payload_fetched true base copier tail out message.bytes.size
+  obtain ⟨e, copy, ne, copyTrace⟩ := copy_payload_fetched .message base copier tail out message.bytes.size
     (by rw [copierPC, pc, BitVec.add_assoc]; rfl) imageD roD codeAligned (nextExec throughSetup)
     len (by omega) apart copyGrant words bytes
   have headerTrace := inner_header_events s

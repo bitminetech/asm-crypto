@@ -68,7 +68,7 @@ private theorem ret_step (s : Cpu) (live : s.ms = none)
       rip := s.mem.readSize .q (s.regs.get .rsp) } := by
   simp [X86.step, Cpu.stopped, live, Cpu.readMem, Cpu.setReg, Value.writeView, canonicalTarget]
 
-private theorem return_run (s : Cpu) (frame : Val) (len : Nat) (live : s.ms = none)
+theorem return_run (s : Cpu) (frame : Val) (len : Nat) (live : s.ms = none)
     (target : canonical (s.mem.readSize .q (s.regs.get .rsp + frame + 48#64)) = true) :
     X86.run (returnCode frame len) s = restoredState s frame len := by
   have pops := restored_slots (releaseFrame s frame len) returnSlots live

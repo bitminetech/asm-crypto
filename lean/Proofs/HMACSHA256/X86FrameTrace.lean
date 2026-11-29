@@ -161,6 +161,7 @@ def HmacRoutine.returnOffset : HmacRoutine → Nat
   | .entry => 0x100
   | .key => 0x44
   | .finish => 0xaf
+  | .hkdfExpand => 0x1d0
 
 theorem epilogue_decoded (r : HmacRoutine) :
     decodeRange r.image r.returnOffset 8 = some (returnCode r.locals r.allocLength) := by
@@ -168,6 +169,7 @@ theorem epilogue_decoded (r : HmacRoutine) :
   · exact entry_return_decoded
   · exact key_return_decoded
   · exact finish_return_decoded
+  · decide +kernel
 
 def frameReturnEvents (r : HmacRoutine) (pc sp : Val) : List Event :=
   (pc, ⟨.bin .add .q (.reg .rsp) (.imm r.locals), r.allocLength⟩, []) ::

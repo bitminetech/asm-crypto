@@ -29,6 +29,9 @@ theorem ProgramStep.platform {base : Val} {authority : Authority} {s out : Cpu} 
         rfl
       · rw [storeWord_step s live direction empty]
         rfl
+    | select shape =>
+      rw [shape]
+      simp [X86.step, Cpu.stopped, live, Cpu.setReg, Cpu.setRip, platformState]
 
 theorem LinkedExecution.platform {base : Val} {authority : Authority} {s out : Cpu} {events : List Event}
     (run : LinkedExecution base authority s events out) : platformState out = platformState s := by

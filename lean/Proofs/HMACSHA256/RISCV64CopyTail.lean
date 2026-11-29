@@ -6,10 +6,10 @@ open Crypto.RISCV64
 open Crypto.ARM64.Imported (address_delta bv_add_sub_add_left cells_write8_outside read8_write8)
 open Crypto.HMACSHA256.ARM64 (writeWords_byte writeWords_outside read64_byte)
 
-def byteCycles (message : Bool) (s : CPU) : Nat → Option CPU
+def byteCycles (site : CopySite) (s : CPU) : Nat → Option CPU
   | 0 => some s
-  | n + 1 => (byteCycles message s n).bind
-      (if message then runByteCycle entry 0xf0 else runByteCycle key 0x6a)
+  | n + 1 => (byteCycles site s n).bind
+      (runByteCycle (copyRoutine site) (byteOffset site))
 
 structure ByteCopyPrefix (start out : CPU) (length copied : Nat) : Prop where
   pc : out.pc = start.pc
@@ -22,11 +22,11 @@ structure ByteCopyPrefix (start out : CPU) (length copied : Nat) : Prop where
   frame : ∀ p, copied ≤ (p - start.reg 29#5).toNat → out.mem.cells p = start.mem.cells p
   preserved : ∀ r, r ≠ 6#5 → r ≠ 29#5 → r ≠ 30#5 → r ≠ 31#5 → out.reg r = start.reg r
 
-theorem byte_copy_iterations (message : Bool) (s : CPU) (length copied : Nat)
+theorem byte_copy_iterations (site : CopySite) (s : CPU) (length copied : Nat)
     (lengthReg : s.reg 6#5 = BitVec.ofNat 64 length) (lengthBound : length < 2 ^ 64)
     (apart : ∀ i, i < length → length ≤ (s.reg 30#5 + BitVec.ofNat 64 i - s.reg 29#5).toNat)
     (byteBound : copied ≤ length) :
-    ∃ out, byteCycles message s copied = some out ∧ ByteCopyPrefix s out length copied := by
+    ∃ out, byteCycles site s copied = some out ∧ ByteCopyPrefix s out length copied := by
   induction copied with
   | zero =>
     exact ⟨s, rfl, ⟨rfl, by simp, by simp, by simpa using lengthReg, fun _ h => by omega,
@@ -40,11 +40,9 @@ theorem byte_copy_iterations (message : Bool) (s : CPU) (length copied : Nat)
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : length - n < 2 ^ 64)] at number
       change length - n = 0 at number
       omega
-    have next : (if message then runByteCycle entry 0xf0 else runByteCycle key 0x6a) mid =
+    have next : (runByteCycle (copyRoutine site) (byteOffset site)) mid =
         some (byteCopy mid) := by
-      cases message
-      · simpa only [Bool.false_eq_true, if_false, nonempty] using (byte_copies mid).2
-      · simpa only [if_true, nonempty] using (byte_copies mid).1
+      simpa only [nonempty, if_false] using byte_copies site mid
     have originalByte : mid.mem.read8 (mid.reg 30#5) =
         s.mem.read8 (s.reg 30#5 + BitVec.ofNat 64 n) := by
       rw [prev.source]
@@ -101,22 +99,20 @@ theorem byte_copy_iterations (message : Bool) (s : CPU) (length copied : Nat)
         exact prev.preserved r c d src tmp
 
 /-- The final zero count exits without another read or write. -/
-theorem byte_copy_done (message : Bool) (s : CPU) (length : Nat)
+theorem byte_copy_done (site : CopySite) (s : CPU) (length : Nat)
     (lengthReg : s.reg 6#5 = BitVec.ofNat 64 length) (lengthBound : length < 2 ^ 64)
     (apart : ∀ i, i < length → length ≤ (s.reg 30#5 + BitVec.ofNat 64 i - s.reg 29#5).toNat) :
-    ∃ out, byteCycles message s (length + 1) = some out ∧
+    ∃ out, byteCycles site s (length + 1) = some out ∧
       out.pc = s.pc + 20#64 ∧ out.reg 6#5 = 0#64 ∧
       (∀ i, i < length → out.mem.read8 (s.reg 29#5 + BitVec.ofNat 64 i) =
         s.mem.read8 (s.reg 30#5 + BitVec.ofNat 64 i)) ∧
       (∀ p, length ≤ (p - s.reg 29#5).toNat → out.mem.cells p = s.mem.cells p) ∧
       (∀ r, r ≠ 6#5 → r ≠ 29#5 → r ≠ 30#5 → r ≠ 31#5 → out.reg r = s.reg r) := by
-  obtain ⟨mid, ran, p⟩ := byte_copy_iterations message s length length lengthReg lengthBound apart (by omega)
+  obtain ⟨mid, ran, p⟩ := byte_copy_iterations site s length length lengthReg lengthBound apart (by omega)
   have empty : mid.reg 6#5 = 0#64 := by rw [p.count, Nat.sub_self]
   let out := { mid with pc := mid.pc + 20#64 }
-  have next : (if message then runByteCycle entry 0xf0 else runByteCycle key 0x6a) mid = some out := by
-    cases message
-    · simpa only [Bool.false_eq_true, if_false, if_pos empty, out] using (byte_copies mid).2
-    · simpa only [if_true, if_pos empty, out] using (byte_copies mid).1
+  have next : (runByteCycle (copyRoutine site) (byteOffset site)) mid = some out := by
+    simpa only [if_pos empty, out] using byte_copies site mid
   refine ⟨out, ?_, congrArg (· + 20#64) p.pc, empty, p.bytes, p.frame, p.preserved⟩
   simp only [byteCycles, ran, Option.bind_some, next]
 
@@ -127,18 +123,18 @@ private theorem prefix_dist (base : Addr) (i off : Nat)
     Nat.mod_eq_of_lt (by omega : i < 2 ^ 64), Nat.mod_eq_of_lt bound]
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem complete_copy (message : Bool) (s : CPU) (length : Nat)
+theorem complete_copy (site : CopySite) (s : CPU) (length : Nat)
     (lengthReg : s.reg 6#5 = BitVec.ofNat 64 length) (lengthBound : length < 2 ^ 64)
     (apart : ∀ i, i < length → length ≤ (s.reg 30#5 + BitVec.ofNat 64 i - s.reg 29#5).toNat) :
-    ∃ atTail out, wordCycles message s (length / 8 + 1) = some atTail ∧
-      byteCycles message atTail (length % 8 + 1) = some out ∧
+    ∃ atTail out, wordCycles site s (length / 8 + 1) = some atTail ∧
+      byteCycles site atTail (length % 8 + 1) = some out ∧
       out.pc = s.pc + 42#64 ∧ out.reg 6#5 = 0#64 ∧
       (∀ i, i < length → out.mem.read8 (s.reg 29#5 + BitVec.ofNat 64 i) =
         s.mem.read8 (s.reg 30#5 + BitVec.ofNat 64 i)) ∧
       (∀ p, length ≤ (p - s.reg 29#5).toNat → out.mem.cells p = s.mem.cells p) ∧
       (∀ r, r ≠ 6#5 → r ≠ 29#5 → r ≠ 30#5 → r ≠ 31#5 → out.reg r = s.reg r) := by
   obtain ⟨tail, start, tailPC, rem, src, dst, memory, stack⟩ :=
-    word_copy_to_tail message s length lengthReg lengthBound apart
+    word_copy_to_tail site s length lengthReg lengthBound apart
   let split := 8 * (length / 8)
   have sum : split + length % 8 = length := by dsimp [split]; omega
   have lengthOfTail (i : Nat) (bound : i < length % 8) :
@@ -149,7 +145,7 @@ theorem complete_copy (message : Bool) (s : CPU) (length : Nat)
     rw [copy_offset_distance _ _ _ off]
     omega
   obtain ⟨out, ran, pc, done, bytes, frame, restore⟩ :=
-    byte_copy_done message tail (length % 8) rem (by omega) lengthOfTail
+    byte_copy_done site tail (length % 8) rem (by omega) lengthOfTail
   refine ⟨tail, out, start, ran, ?_, done, ?_, ?_, fun r c d src tmp => (restore r c d src tmp).trans (stack r c d src tmp)⟩
   · rw [pc, tailPC, BitVec.add_assoc]
     rfl

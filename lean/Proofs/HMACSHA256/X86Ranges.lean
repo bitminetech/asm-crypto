@@ -39,22 +39,29 @@ private theorem sha_preserves_unwritten {base : Val} {s out : Cpu} {events : Lis
       rw [memory]
       exact patch.frame _ p (fun hit => outside _ List.mem_cons_self (touched p hit)))
 
+theorem LinkedExecution.keeps_readonly {base : Val} {authority : Authority} {s out : Cpu}
+    {events : List Event} (run : LinkedExecution base authority s events out) (p : Val)
+    (readonly : ¬ authority.writable p) : out.mem.read p = s.mem.read p := by
+  induction run with
+  | nil => rfl
+  | localStep head _ ih =>
+    have prior := head.frame p (fun ⟨a, present, writes, touched⟩ => by
+      cases head with
+      | localStep _ _ _ _ _ _ rights =>
+        exact readonly (by simpa only [writes, if_true] using (rights.2 a present p touched).2))
+    exact ih.trans prior
+  | shaCall callee _ ih =>
+    exact ih.trans (sha_preserves_unwritten callee.execution p
+      (fun e present ⟨a, member, writes, touched⟩ =>
+        readonly (by simpa only [writes, if_true] using (callee.data e present a member _ touched).2)))
+
 theorem LinkedExecution.keeps_routine {base : Val} {authority : Authority} {s out : Cpu}
     {events : List Event} (run : LinkedExecution base authority s events out) (r : Routine)
     (code : r.Loaded (routineAddress base r) s.mem.read)
     (readOnlyCode : ∀ i < r.image.size, ¬ authority.writable (routineAddress base r + BitVec.ofNat 64 i)) :
     r.Loaded (routineAddress base r) out.mem.read := by
-  induction run with
-  | nil => exact code
-  | localStep head _ ih => exact ih (head.keeps_routine r code readOnlyCode)
-  | shaCall callee _ ih =>
-    apply ih
-    intro i hi
-    have preserve := sha_preserves_unwritten callee.execution (routineAddress base r + BitVec.ofNat 64 i)
-      (fun e present ⟨a, member, writes, touched⟩ =>
-        readOnlyCode i hi (by simpa only [writes, if_true] using (callee.data e present a member _ touched).2))
-    rw [preserve]
-    exact code i hi
+  intro i hi
+  exact (run.keeps_readonly _ (readOnlyCode i hi)).trans (code i hi)
 
 theorem decode_range_cons {r : Routine} {off n : Nat} {i : Instr} {tail : List Instr}
     (decoded : decodeRange r off (n + 1) = some (i :: tail)) :
@@ -149,6 +156,7 @@ theorem local_accesses_defined {i : Instr} (known : LocalInstruction i) (s : Cpu
   | call d eq => subst i; exact ⟨_, rfl⟩
   | copy eq => subst i; exact ⟨_, rfl⟩
   | clear eq => subst i; exact ⟨_, rfl⟩
+  | select eq => subst i; exact ⟨_, rfl⟩
 
 theorem range_ready_of_events {r : Routine} {base : Val} {authority : Authority} {off : Nat}
     {s : Cpu} {ops : List Instr}
@@ -190,8 +198,8 @@ theorem range_ready_of_events {r : Routine} {base : Val} {authority : Authority}
       · intro event occurred a has p whereAt
         exact data event (List.mem_cons_of_mem _ occurred) a has p whereAt
 
-theorem ready_range_executes (r : Routine) (base : Val) (authority : Authority) (off : Nat) (s : Cpu)
-    (ops : List Instr) (body : r = entry ∨ r = key ∨ r = finish)
+theorem linked_ready_range_executes (r : Routine) (base : Val) (authority : Authority) (off : Nat) (s : Cpu)
+    (ops : List Instr) (body : r ∈ localBodies)
     (code : r.Loaded (routineAddress base r) s.mem.read)
     (readOnlyCode : ∀ i < r.image.size, ¬ authority.writable (routineAddress base r + BitVec.ofNat 64 i))
     (ready : RangeReady r base authority off s ops) :
@@ -200,10 +208,18 @@ theorem ready_range_executes (r : Routine) (base : Val) (authority : Authority) 
   | nil => exact .nil s
   | cons i tail ih =>
     obtain ⟨pc, addressable, decoded, positive, within, form, live, direction, ⟨accesses, obs, rights⟩, rest⟩ := ready
-    have localStep := hmac_step_fetched base authority r off s i accesses body code pc addressable
+    have localStep := local_step_fetched base authority r off s i accesses body code pc addressable
       decoded positive within form live direction obs rights
     have following := ih (off + i.len) (step i s) (localStep.keeps_routine r code readOnlyCode) rest
     simpa only [rangeEvents, obs, Option.getD_some] using LinkedExecution.localStep localStep following
+
+theorem ready_range_executes (r : Routine) (base : Val) (authority : Authority) (off : Nat) (s : Cpu)
+    (ops : List Instr) (body : r = entry ∨ r = key ∨ r = finish)
+    (code : r.Loaded (routineAddress base r) s.mem.read)
+    (readOnlyCode : ∀ i < r.image.size, ¬ authority.writable (routineAddress base r + BitVec.ofNat 64 i))
+    (ready : RangeReady r base authority off s ops) :
+    LinkedExecution base authority s (rangeEvents ops s) (X86.run ops s) :=
+  linked_ready_range_executes r base authority off s ops (hmac_body_local body) code readOnlyCode ready
 
 theorem run_range_observes {r : Routine} {base : Val} {authority : Authority} {off count : Nat}
     {s out : Cpu} {ops : List Instr} (body : r = entry ∨ r = key ∨ r = finish)

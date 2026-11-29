@@ -3,6 +3,7 @@ import Proofs.HMACSHA256.ARM64CallSites
 import Proofs.HMACSHA256.LinkedExecution
 import Proofs.ARM64.ImportedFetchTrace
 import Proofs.ARM64.ImportedInstructionLocality
+import Models.HKDFSHA256Image
 
 namespace Crypto.HMACSHA256.ARM64
 
@@ -12,14 +13,14 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 3600000
 
 def hmacExtra : Arm64.Instr → Bool
-  | .bl _ | .dataProc3 .. => true
+  | .bl _ | .dataProc3 .. | .condSelect .. => true
   | _ => false
 
 def hmacLocal (i : Arm64.Instr) : Bool :=
   permittedInstruction i || hmacExtra i
 
 private def hmacSequential : Arm64.Instr → Bool
-  | .dataProc3 .. => true
+  | .dataProc3 .. | .condSelect .. => true
   | i => sequentialInstruction i
 
 theorem local_running_before (i : Arm64.Instr) (s : Arm64.State)
@@ -30,7 +31,7 @@ theorem local_running_before (i : Arm64.Instr) (s : Arm64.State)
   rcases allowed with common | extra
   · exact permitted_running_before i common s running
   · cases i <;> simp only [hmacExtra, Bool.false_eq_true] at extra
-    all_goals simpa only [Arm64.execInstWithSvc, Arm64.execDataProc3, status_set_pc, status_advance,
+    all_goals simpa only [Arm64.execInstWithSvc, Arm64.execDataProc3, Arm64.execCondSelect, status_set_pc, status_advance,
       status_write_reg, status_write_reg64] using running
 
 private theorem local_loaded {program : Arm64.Program} (i : Arm64.Instr) (s : Arm64.State)
@@ -48,11 +49,19 @@ private theorem local_next (i : Arm64.Instr) (s : Arm64.State)
     (Arm64.execInstWithSvc Arm64.noSyscalls i s).pc = s.pc + 4#64 := by
   cases i
   case dataProc3 => rfl
+  case condSelect => rfl
   all_goals
     simp only [hmacSequential] at allowed
     apply sequential_pc
     · exact allowed
     · exact running
+
+def localBodies : List Routine :=
+  [entry, key, finish, Crypto.HKDFSHA256.ARM64.extract, Crypto.HKDFSHA256.ARM64.expand]
+
+theorem hmac_body_local {r : Routine} (body : r = entry ∨ r = key ∨ r = finish) :
+    r ∈ localBodies := by
+  rcases body with rfl | rfl | rfl <;> simp [localBodies]
 
 /-- Every local transition comes from a real fetch of the linked routine.
 SHA-256 transitions are the actual-memory call theorem on the same state,
@@ -61,7 +70,7 @@ inductive LinkedExecution (base : Addr) :
     Arm64.State → List InstructionObservation → Arm64.State → Prop where
   | nil (s : Arm64.State) : LinkedExecution base s [] s
   | localStep {r : Routine} {i : Arm64.Instr} {s out : Arm64.State} {observations}
-      (body : r = entry ∨ r = key ∨ r = finish)
+      (body : r ∈ localBodies)
       (allowed : hmacLocal i = true)
       (running : s.status = .Running)
       (fetched : (programAt r (routineAddress base r)).fetchMem s.mem s.pc = some i)
@@ -172,7 +181,7 @@ theorem decodedEvents_append (a b : List Arm64.Instr) (s : Arm64.State) :
 
 private theorem known_range_fetched (base : Addr) (r : Routine) (off n : Nat)
     (s : Arm64.State) (instrs : List Arm64.Instr)
-    (body : r = entry ∨ r = key ∨ r = finish)
+    (body : r ∈ localBodies)
     (pc : s.pc = routineAddress base r + BitVec.ofNat 64 off)
     (fits : off + 4 * n ≤ 2 ^ 64)
     (loaded : (programAt r (routineAddress base r)).CodeLoaded s.mem)
@@ -214,8 +223,8 @@ private theorem known_range_fetched (base : Addr) (r : Routine) (off n : Nat)
 /-- Fetch a decoded straight-line range, allowing a control transfer in its
 last instruction. Successful abstract execution establishes that every
 intermediate state is running, and code loading is preserved by the stores. -/
-theorem run_range_observes {base : Addr} {r : Routine} {off n : Nat} {s out : Arm64.State}
-    (body : r = entry ∨ r = key ∨ r = finish)
+theorem linked_range_observes {base : Addr} {r : Routine} {off n : Nat} {s out : Arm64.State}
+    (body : r ∈ localBodies)
     (pc : s.pc = routineAddress base r + BitVec.ofNat 64 off)
     (fits : off + 4 * n ≤ 2 ^ 64)
     (loaded : (programAt r (routineAddress base r)).CodeLoaded s.mem)
@@ -231,6 +240,16 @@ theorem run_range_observes {base : Addr} {r : Routine} {off n : Nat} {s out : Ar
     refine ⟨?_, decoded_range_length decoded⟩
     rw [← eq]
     exact known_range_fetched base r off n s code body pc fits loaded decoded good (eq.symm ▸ running)
+
+theorem run_range_observes {base : Addr} {r : Routine} {off n : Nat} {s out : Arm64.State}
+    (body : r = entry ∨ r = key ∨ r = finish)
+    (pc : s.pc = routineAddress base r + BitVec.ofNat 64 off)
+    (fits : off + 4 * n ≤ 2 ^ 64)
+    (loaded : (programAt r (routineAddress base r)).CodeLoaded s.mem)
+    (supported : rangeSupported r off n = true)
+    (executed : runRange r off n s = some out) (running : out.status = .Running) :
+    LinkedExecution base s (rangeEvents r off n s) out ∧ (rangeEvents r off n s).length = n :=
+  linked_range_observes (hmac_body_local body) pc fits loaded supported executed running
 
 theorem run_range_fetched {base : Addr} {r : Routine} {off n : Nat} {s out : Arm64.State}
     (body : r = entry ∨ r = key ∨ r = finish)

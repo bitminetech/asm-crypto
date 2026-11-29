@@ -69,7 +69,7 @@ theorem opad_lane (i : Nat) :
       Hmac.OPAD.toBitVec := by decide +kernel
   exact lanes ⟨i % 8, Nat.mod_lt _ (by decide)⟩
 
-private theorem appended_bytes (m : Arm64.Memory) (base : BitVec 64) (left right : ByteArray)
+theorem appended_bytes (m : Arm64.Memory) (base : BitVec 64) (left right : ByteArray)
     (leftAt : ∀ i : Fin left.size, m.read8 (base + BitVec.ofNat 64 i.val) = left[i.val]!.toBitVec)
     (rightAt : ∀ i : Fin right.size,
       m.read8 (base + BitVec.ofNat 64 left.size + BitVec.ofNat 64 i.val) = right[i.val]!.toBitVec)

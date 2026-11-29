@@ -10,6 +10,17 @@ open X86
 repeat-prefix forms used by the linked HMAC routines. -/
 def decodeAt (routine : Routine) (offset : Nat) : Option Instr := do
   let opcode ← routine.readLittle offset 1
+  let leading := (routine.readLittle offset 2).getD 0
+  if leading == 0x870f || leading == 0x830f then
+    let displacement ← routine.readLittle (offset + 2) 4
+    let condition := if leading == 0x870f then Cc.a else .ae
+    return ⟨.jcc condition ((BitVec.ofNat 32 displacement).signExtend 64), 6⟩
+  if routine.readLittle offset 4 == some 0x183c8844 then
+    return ⟨.mov .b (.mem { base := some .rax, index := some .rbx }) (.reg .r15), 4⟩
+  if routine.readLittle offset 4 == some 0xc8470f48 then
+    return ⟨.cmov .a .q .rcx (.reg .rax), 4⟩
+  if routine.readLittle offset 5 == some 0x60244c2b48 then
+    return ⟨.bin .sub .q (.reg .rcx) (.mem { base := some .rsp, disp := 96#64 }), 5⟩
   match opcode with
   | 0xe8 =>
     let disp ← routine.readLittle (offset + 1) 4
@@ -39,7 +50,7 @@ def decodeSite (routine : Routine) (offset : Nat) : Option (Nat × Flow) := do
     | .call (.rel d) => some (.call (target d))
     | .ret => some .ret
     | .repstrop .. => some .repeat
-    | .mov .. | .lea .. | .push .. | .pop .. | .bin .. => some .next
+    | .mov .. | .lea .. | .push .. | .pop .. | .bin .. | .un .. | .cmov .. => some .next
     | _ => none
   return (instr.len, flow)
 

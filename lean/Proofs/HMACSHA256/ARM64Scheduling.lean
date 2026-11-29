@@ -72,9 +72,10 @@ private theorem hmac_extra_overlay (i : Arm64.Instr) (g s : Arm64.State)
       CPUOverlay (Arm64.execInstWithSvc Arm64.noSyscalls i s) g := by
   cases i <;> simp only [hmacExtra, Bool.false_eq_true] at added
   all_goals
-    simp only [Arm64.execInstWithSvc, Arm64.execDataProc3, locality_overlay_pc,
+    simp only [Arm64.execInstWithSvc, Arm64.execDataProc3, Arm64.execCondSelect, locality_overlay_pc,
       locality_overlay_read64, locality_overlay_read32, locality_overlay_setPC, locality_overlay_write,
       locality_overlay_write64, locality_overlay_advance]
+  all_goals rfl
 
 private theorem hmac_extra_memory (i : Arm64.Instr) (s : Arm64.State)
     (added : hmacExtra i = true) :

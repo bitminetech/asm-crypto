@@ -100,7 +100,7 @@ private theorem allowed_agrees {P : Addr → Prop} {s t : CPU} {events : List Ac
   exact List.all_eq_true.mp allowed a seen
 
 private theorem replay_hmac {base : Addr} {r : Routine} {s t : CPU} {op : Op}
-    (routine : r = entry ∨ r = key ∨ r = finish)
+    (routine : r ∈ localBodies)
     (fetched : r.fetch (decodeAt r) Op.width (routineAddress base r) s.pc s.mem.read8 = some op)
     (permitted : (op.accesses s).all (Access.permitted s.mem) = true)
     {P : Addr → Prop} (agree : BorrowAgreement P s t)

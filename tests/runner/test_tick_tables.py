@@ -233,5 +233,35 @@ class HmacReceiptTests(unittest.TestCase):
             self.assertIn("| RISC-V |  |  |  |  |", table)
 
 
+class HkdfReceiptTests(unittest.TestCase):
+    def test_requires_hkdf_receipt_and_linux_vector_pass(self):
+        from hmac_equal import HKDF, receipt_fields
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            path = root / HKDF.receipt
+            artifacts = {"linux-riscv64": {"runner_sha256": "2" * 64}}
+            with (patch("hmac_equal.commit", return_value="4" * 40),
+                  patch("hmac_equal.source_hashes", return_value={"proof.lean": "3" * 64}),
+                  patch("check_hkdf_linked_images.check", return_value=artifacts)):
+                receipt = receipt_fields(root, root, "5" * 64, HKDF)
+                path.write_text(json.dumps(receipt))
+                claims = tick.checked_hmac_equal(path, root, root, hkdf=True)
+                self.assertEqual(claims["linux-riscv64"], {"crypto_hkdf_extract", "crypto_hkdf_expand"})
+
+                receipt["claims"]["linux-riscv64"]["theorems"].pop("crypto_hkdf_expand")
+                path.write_text(json.dumps(receipt))
+                with patch.object(tick, "print"):
+                    self.assertFalse(tick.checked_hmac_equal(path, root, root, hkdf=True))
+
+            vectors = root / "results-linux-riscv64.txt"
+            vectors.write_text("FUNCTION crypto_hkdf_extract PASS\nFUNCTION crypto_hkdf_expand FAIL\n")
+            graphs = {isa: {} for isa, _ in tick.ISAS}
+            extract = tick.table("crypto_hkdf_extract", "L2", root, graphs, {}, hkdf_claims=claims)
+            expand = tick.table("crypto_hkdf_expand", "L2", root, graphs, {}, hkdf_claims=claims)
+            self.assertIn("| RISC-V | ✅ |  |  | ✅ |", extract)
+            self.assertIn("| RISC-V |  |  |  |  |", expand)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -163,15 +163,19 @@ theorem entry_inner_list (base : Addr) (s : Arm64.State) (message : ByteList)
   have padWrite (i : Fin 8) : masked.mem.canWrite (masked.readReg64 .x8 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [padDest, prePad.grants.write, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact scratchAt _ _ (by have := i.isLt; omega)
-  obtain ⟨padded, padRun, padBytes, padFrame, padSP, padLive, padPC, _⟩ := pad_bytes masked .x12
-    (.inl rfl) padRead padWrite (by intro i; rw [padSource, padDest]; exact away 32 64 (by decide) (by omega) _ (keyAway i))
+  obtain ⟨padded, padRun, padBytes, padFrame, padSP, padLive, padPC, _⟩ :=
+    pad_bytes masked .inner padRead padWrite (by
+      intro i
+      simp only [PadSite.source, padSource, padDest]
+      exact away 32 64 (by decide) (by omega) _ (keyAway i))
+  simp only [PadSite.source, PadSite.mask] at padBytes
   have padCode : runRange entry 0x88 16 masked = some padded := padRun
   have paddedLive : padded.status = .Running := padLive.trans live
   obtain ⟨execPad, _⟩ := run_range_observes routine maskedPC (by decide)
     (prePad.keeps_code _ loaded) (by decide +kernel) padCode paddedLive
   have preCopy := prePad.append execPad
   have keepPad (r : BitVec 5) (h9 : r ≠ 9#5) (h10 : r ≠ 10#5) :=
-    pad_preserves_gpr (.inl rfl) padRead padWrite padRun r h9 h10
+    pad_preserves_gpr (site := .inner) padRead padWrite padRun r h9 h10
   have paddedMsg : padded.readReg64 .x20 = msg.base :=
     (keepPad 20#5 (by decide) (by decide)).trans maskedX20
   have paddedScratch : padded.readReg64 .x21 = scratch.base :=
@@ -202,20 +206,20 @@ theorem entry_inner_list (base : Addr) (s : Arm64.State) (message : ByteList)
     · subst r; rfl
     simp [copier, messageCopyStart, Arm64.State.setPC, Arm64.State.readReg64, Arm64.State.writeReg64,
       Arm64.Reg.x6, Arm64.Reg.x8, Arm64.RegFile.read, Arm64.RegFile.write, hz, h6, h8]
-  have source : copier.readReg64 (copySource true) = msg.base + BitVec.ofNat 64 message.offset := by
-    have addr : copier.readReg64 (copySource true) =
+  have source : copier.readReg64 (copySource .message) = msg.base + BitVec.ofNat 64 message.offset := by
+    have addr : copier.readReg64 (copySource .message) =
         padded.readReg64 .x20 + padded.mem.read64 (padded.readReg64 .x20 + 8#64) := by
       simp (config := {decide := true}) only [copier, messageCopyStart, copySource, reg_set_pc,
         reg_write_gpr, Arm64.Reg.x6, if_true, if_false]
     rw [addr, offset, paddedMsg]
-  have dest : copier.readReg64 (copyDestination true) = scratch.base + 96#64 := by
-    have addr : copier.readReg64 (copyDestination true) = padded.readReg64 .x21 + 96#64 := by
+  have dest : copier.readReg64 (copyDestination .message) = scratch.base + 96#64 := by
+    have addr : copier.readReg64 (copyDestination .message) = padded.readReg64 .x21 + 96#64 := by
       simp (config := {decide := true}) only [copier, messageCopyStart, copyDestination, reg_set_pc,
         reg_write_gpr, Arm64.Reg.x6, Arm64.Reg.x8, if_true, if_false]
     rw [addr, paddedScratch]
-  have copierCount : copier.readReg64 (copyCount true) = count :=
+  have copierCount : copier.readReg64 (copyCount .message) = count :=
     (copyRegs 5#5 (by decide) (by decide)).trans ((keepPad 5#5 (by decide) (by decide)).trans maskedCount)
-  have copierPC : copier.pc = routineAddress base (copyRoutine true) + BitVec.ofNat 64 (copyOffset true true) := by
+  have copierPC : copier.pc = routineAddress base (copyRoutine .message) + BitVec.ofNat 64 (copyOffset .message true) := by
     change padded.pc + 12#64 = routineAddress base entry + 0xd4#64
     rw [paddedPC, BitVec.add_assoc]
     rfl
@@ -223,7 +227,7 @@ theorem entry_inner_list (base : Addr) (s : Arm64.State) (message : ByteList)
     have off := layout.2.2.1
     have payload := layout.2.2.2
     omega
-  obtain ⟨out, loop, _, done, _, copied, copyFrame, nv, nm, _, _⟩ := copy_payload true base copier
+  obtain ⟨out, loop, _, done, _, copied, copyFrame, nv, nm, _, _⟩ := copy_payload .message base copier
     message.bytes.size copierPC (copyStart.keeps_code _ loaded) copierLive copierCount (by omega)
     (by
       intro i hi

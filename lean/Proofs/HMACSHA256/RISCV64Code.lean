@@ -14,6 +14,8 @@ PC before moving to the linked callee. LUI sign-extends its 32-bit value. -/
 def decodeAt (routine : Routine) (offset : Nat) : Option Op := do
   guard (offset % 2 = 0)
   let low ← routine.readLittle offset 2
+  -- The compressed LUI used by HKDF writes the sign-extended immediate.
+  if low == 0x6289 then return .scalar ⟨.addi 5#5 0#5 0x2000#64, 2⟩
   if low % 4 = 3 then
     let w ← routine.readLittle offset 4
     let d := BitVec.ofNat 5 (field w 7 5)

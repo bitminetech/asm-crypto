@@ -1,6 +1,7 @@
 import Proofs.HMACSHA256.X86CallSites
 import Proofs.HMACSHA256.LinkedExecution
 import Proofs.HMACSHA256.X86ShaEntry
+import Models.HKDFSHA256Image
 
 namespace Crypto.HMACSHA256.X86_64
 
@@ -13,6 +14,7 @@ inductive LocalInstruction (i : Instr) : Prop where
   | call (disp : Val) (form : i = ⟨.call (.rel disp), 5⟩)
   | copy (form : i = copyByte)
   | clear (form : i = storeWord)
+  | select (form : i = ⟨.cmov .a .q .rcx (.reg .rax), 4⟩)
 
 def localAccesses (s : Cpu) (i : Instr) : Option (List DataAccess) :=
   match i.op with
@@ -21,6 +23,7 @@ def localAccesses (s : Cpu) (i : Instr) : Option (List DataAccess) :=
       [⟨false, s.regs.get .rsi, 1⟩, ⟨true, s.regs.get .rdi, 1⟩])
   | .repstrop .rep .stos .q => some (if s.regs.get .rcx = 0#64 then [] else
       [⟨true, s.regs.get .rdi, 8⟩])
+  | .cmov _ _ _ (.reg _) => some []
   | _ => dataAccesses i s
 
 theorem scalar_accesses {s : Cpu} {i : Instr} (scalar : ScalarLeaf i) :
@@ -42,14 +45,22 @@ def PermittedAccesses (authority : Authority) (s : Cpu) (i : Instr) (accesses : 
   cases op
   case call target => cases target <;> rfl
   case repstrop rep kind width => cases rep <;> cases kind <;> cases width <;> rfl
+  case cmov c width dst src => cases src <;> rfl
   all_goals rfl
+
+def localBodies : List Routine :=
+  [entry, key, finish, Crypto.HKDFSHA256.X86_64.extract, Crypto.HKDFSHA256.X86_64.expand]
+
+theorem hmac_body_local {r : Routine} (body : r = entry ∨ r = key ∨ r = finish) :
+    r ∈ localBodies := by
+  rcases body with rfl | rfl | rfl <;> simp [localBodies]
 
 /-- A HMAC-local instruction is fetched from the recorded bytes. Its
 observation includes the stack write of CALL and the individual accesses
 of each modeled repeat step. -/
 inductive ProgramStep (base : Val) (authority : Authority) : Cpu → Event → Cpu → Prop where
   | localStep {r : Routine} {s : Cpu} {i : Instr} {accesses : List DataAccess}
-      (body : r = entry ∨ r = key ∨ r = finish)
+      (body : r ∈ localBodies)
       (fetched : r.fetch (decodeAt r) Instr.len (routineAddress base r) s.rip s.mem.read = some i)
       (known : LocalInstruction i) (live : s.ms = none) (direction : s.flags.df = false)
       (data : localAccesses s i = some accesses)
@@ -78,8 +89,8 @@ theorem LinkedExecution.append {base : Val} {authority : Authority} {s mid out :
   | localStep head _ ih => exact .localStep head (ih tail)
   | shaCall callee _ ih => rw [List.append_assoc]; exact .shaCall callee (ih tail)
 
-theorem hmac_step_fetched (base : Val) (authority : Authority) (r : Routine) (off : Nat) (s : Cpu)
-    (i : Instr) (accesses : List DataAccess) (body : r = entry ∨ r = key ∨ r = finish)
+theorem local_step_fetched (base : Val) (authority : Authority) (r : Routine) (off : Nat) (s : Cpu)
+    (i : Instr) (accesses : List DataAccess) (body : r ∈ localBodies)
     (loaded : r.Loaded (routineAddress base r) s.mem.read)
     (pc : s.rip = routineAddress base r + BitVec.ofNat 64 off) (addressable : off < 2 ^ 64)
     (decoded : decodeAt r off = some i) (positive : 0 < i.len) (within : off + i.len ≤ r.image.size)
@@ -88,6 +99,17 @@ theorem hmac_step_fetched (base : Val) (authority : Authority) (r : Routine) (of
     ProgramStep base authority s (s.rip, i, accesses) (step i s) :=
   .localStep body (r.fetch_at _ _ _ _ _ _ _ loaded pc addressable decoded positive within)
     localForm live direction data allowed
+
+theorem hmac_step_fetched (base : Val) (authority : Authority) (r : Routine) (off : Nat) (s : Cpu)
+    (i : Instr) (accesses : List DataAccess) (body : r = entry ∨ r = key ∨ r = finish)
+    (loaded : r.Loaded (routineAddress base r) s.mem.read)
+    (pc : s.rip = routineAddress base r + BitVec.ofNat 64 off) (addressable : off < 2 ^ 64)
+    (decoded : decodeAt r off = some i) (positive : 0 < i.len) (within : off + i.len ≤ r.image.size)
+    (localForm : LocalInstruction i) (live : s.ms = none) (direction : s.flags.df = false)
+    (data : localAccesses s i = some accesses) (allowed : PermittedAccesses authority s i accesses) :
+    ProgramStep base authority s (s.rip, i, accesses) (step i s) :=
+  local_step_fetched base authority r off s i accesses (hmac_body_local body) loaded pc addressable
+    decoded positive within localForm live direction data allowed
 
 private theorem copy_effect (s : Cpu) (other : Mem) (accesses : List DataAccess)
     (live : s.ms = none) (direction : s.flags.df = false)
@@ -158,6 +180,10 @@ theorem local_memory_effect (i : Instr) (s : Cpu) (other : Mem) (accesses : List
   | call disp equation => subst i; exact call_effect s other accesses disp live data
   | copy equation => subst i; exact copy_effect s other accesses live direction data reads
   | clear equation => subst i; exact clear_effect s other accesses live direction data
+  | select equation =>
+    subst i
+    refine ⟨.none, fun _ h => h.elim, ?_, ?_⟩ <;>
+      simp [X86.step, Cpu.stopped, live, MemoryEffect.apply, Cpu.readOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip]
 
 theorem ProgramStep.frame {base : Val} {authority : Authority} {s out : Cpu} {event : Event}
     (run : ProgramStep base authority s event out) (p : Val)
