@@ -111,7 +111,7 @@ private theorem scalar_permissions (s : CPU) (i : Instruction) (p : Addr) (n : N
   case branch => split <;> exact ⟨rfl, id⟩
   all_goals first | exact ⟨rfl, id⟩ | exact ⟨True.intro, id⟩
 
-private theorem local_permissions (s : CPU) (op : Op) (p : Addr) (n : Nat) :
+theorem local_permissions (s : CPU) (op : Op) (p : Addr) (n : Nat) :
     (op.step s).mem.canWrite p n = s.mem.canWrite p n ∧
       (s.mem.canRead p n = true → (op.step s).mem.canRead p n = true) := by
   cases op with
@@ -145,7 +145,7 @@ private theorem scalar_perm (s : CPU) (i : Instruction) (p : Addr) :
       Crypto.ARM64.Imported.perm_write8]
   all_goals first | rfl | (split <;> rfl)
 
-private theorem local_perm (s : CPU) (op : Op) (p : Addr) :
+theorem local_perm (s : CPU) (op : Op) (p : Addr) :
     (op.step s).mem.perm p = s.mem.perm p := by
   cases op
   case scalar i => exact scalar_perm s i p
@@ -184,7 +184,7 @@ private theorem scalar_protected (s : CPU) (i : Instruction) (p : Addr)
   case branch => split <;> rfl
   all_goals rfl
 
-private theorem local_protected (s : CPU) (op : Op) (p : Addr)
+theorem local_protected (s : CPU) (op : Op) (p : Addr)
     (allowed : (op.accesses s).all (Access.permitted s.mem) = true)
     (unwritable : ((s.mem.perm p).w && !(s.mem.perm p).x) = false) :
     (op.step s).mem.cells p = s.mem.cells p := by

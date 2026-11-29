@@ -198,6 +198,59 @@ jobs:
           name: hkdf-proof-checks
           path: build/verification/
 
+  keccak-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check Keccak-256 axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm; then
+            sudo apt-get update && sudo apt-get install -y llvm-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_keccak_supporting_proofs.sh
+      - name: Check externally pinned Keccak-256 equal
+        if: vars.KECCAK256_EXPECTED_MANIFEST_B64 != '' || vars.KECCAK256_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KECCAK256_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KECCAK256_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/keccak-256-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --keccak \
+            --trusted-manifest "$RUNNER_TEMP/keccak-256-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: keccak-proof-checks
+          path: build/verification/
+
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -329,7 +382,7 @@ jobs:
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   results:
-    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, build, linux, windows, macos]
+    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, build, linux, windows, macos]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -362,11 +415,15 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
         with: { name: hkdf-proof-checks, path: hkdf-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with: { name: keccak-proof-checks, path: keccak-proof-checks }
       - name: Write the tick tables
         env:
           SUPPORTING_PROOFS_RESULT: ${{ needs.supporting-proofs.result }}
           HMAC_PROOFS_RESULT: ${{ needs.hmac-proofs.result }}
           HKDF_PROOFS_RESULT: ${{ needs.hkdf-proofs.result }}
+          KECCAK_PROOFS_RESULT: ${{ needs.keccak-proofs.result }}
         run: |
           args=(results build)
           if [ "$SUPPORTING_PROOFS_RESULT" = success ]; then
@@ -400,6 +457,13 @@ jobs:
              [ -f hmac-proof-checks/checked-equal-hmac-sha256.json ] &&
              [ -f hkdf-proof-checks/checked-equal-hkdf-sha256.json ]; then
             args+=(--hkdf-equal-receipt hkdf-proof-checks/checked-equal-hkdf-sha256.json)
+          fi
+          if [ "$KECCAK_PROOFS_RESULT" = success ] && [ -f keccak-proof-checks/checked-equal-keccak-256.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm; then
+              sudo apt-get update && sudo apt-get install -y llvm-18
+            fi
+            args+=(--keccak-equal-receipt keccak-proof-checks/checked-equal-keccak-256.json)
           fi
           python3 -I tests/runner/tick_tables.py "${args[@]}"
       - name: Write the verification heatmap

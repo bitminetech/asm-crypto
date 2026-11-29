@@ -256,8 +256,8 @@ def text_bytes(data):
 CORE_OBJECTS = ("sha256.o", "keccak.o", "hmac.o", "aes.o", "secp256k1.o", "chacha20.o", "x25519.o", "p256.o", "sha512.o", "ed25519.o", "bls12381.o")
 
 
-def archive_object(data):
-    """The sha256.o member of the archive, after checking the member list."""
+def archive_object(data, selected="sha256.o"):
+    """Extract a core object after checking the complete archive member list."""
     require(data.startswith(b"!<arch>\n"), "expected static archive")
     offset, members = 8, {}
     while offset < len(data):
@@ -276,7 +276,7 @@ def archive_object(data):
             members[name] = member
         offset += 60 + size + size % 2
     require(offset == len(data) and set(members) == set(CORE_OBJECTS), "expected each core object once")
-    return members["sha256.o"]
+    return members[selected]
 
 
 def check(root, expected):

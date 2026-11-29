@@ -87,6 +87,18 @@ private def decode16 (w : Nat) : Option Op := do
         field w 2 1 * 32 + field w 6 1 * 16)
     guard (imm ≠ 0)
     return .addi 2 2 imm
+  | 1, 4 =>
+    let dst := reg (8 + field w 7 3)
+    match field w 10 2 with
+    | 0 => return .srli dst dst (BitVec.ofNat 6 (field w 12 1 * 32 + field w 2 5))
+    | 3 =>
+      guard (field w 12 1 = 0)
+      let src := reg (8 + field w 2 3)
+      match field w 5 2 with
+      | 1 => return .xor dst dst src
+      | 2 => return .or dst dst src
+      | _ => none
+    | _ => none
   | 1, 5 =>
     let imm := signed 12
       (field w 12 1 * 2048 + field w 8 1 * 1024 + field w 9 2 * 256 +
@@ -120,11 +132,11 @@ def littleWord (byte : Nat → BitVec 8) (off : Nat) : Word :=
 def imageWord : Nat → Word := littleWord fun i => image[i]!.toBitVec
 
 /-- Decode only complete instructions in the function body. -/
-def decodeBytes (byte : Nat → BitVec 8) (off : Nat) : Option Instruction := do
-  guard (off % 2 = 0 ∧ off + 2 ≤ codeEnd)
+def decodeBytes (byte : Nat → BitVec 8) (off : Nat) (limit : Nat := codeEnd) : Option Instruction := do
+  guard (off % 2 = 0 ∧ off + 2 ≤ limit)
   let low := (byte off).toNat + 256 * (byte (off+1)).toNat
   if low % 4 = 3 then
-    guard (off + 4 ≤ codeEnd)
+    guard (off + 4 ≤ limit)
     return ⟨← decode32 (littleWord byte off).toNat, 4⟩
   else
     return ⟨← decode16 low, 2⟩

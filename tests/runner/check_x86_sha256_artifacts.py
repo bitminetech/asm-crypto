@@ -57,7 +57,7 @@ def archive_member(data, offset):
     return name, member, offset + 60 + size + size % 2
 
 
-def archive_binding(target, archive, member, symbol):
+def archive_binding(target, archive, member, symbol, member_name="sha256.o"):
     """Resolve the symbol using each linker directory shipped for this OS."""
     name, table, following = archive_member(archive, 8)
     if target == "macos":
@@ -98,7 +98,7 @@ def archive_binding(target, archive, member, symbol):
             require(1 <= ordinal <= objects and table_int(offsets, 4 * (ordinal - 1), 4, "little") == location,
                     "COFF archive symbol directories disagree")
     name, resolved, _ = archive_member(archive, location)
-    require(name.rstrip("/") == "sha256.o" and resolved == member, "archive symbol resolves to a different object")
+    require(name.rstrip("/") == member_name and resolved == member, "archive symbol resolves to a different object")
     return location
 
 

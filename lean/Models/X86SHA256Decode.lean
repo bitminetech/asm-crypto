@@ -9,13 +9,13 @@ open X86
 
 abbrev ByteReader := StateT Nat Option
 
-private def byte (bytes : Array UInt8) : ByteReader Nat := do
+def byte (bytes : Array UInt8) : ByteReader Nat := do
   let pos ← get
   let some value := bytes[pos]? | failure
   set (pos + 1)
   return value.toNat
 
-private def immediate (bytes : Array UInt8) (count : Nat) : ByteReader Val := do
+def immediate (bytes : Array UInt8) (count : Nat) : ByteReader Val := do
   let mut v := 0
   for i in [:count] do
     v := v + (← byte bytes) * 256 ^ i
@@ -23,12 +23,12 @@ private def immediate (bytes : Array UInt8) (count : Nat) : ByteReader Val := do
 
 private def reg (n : Nat) := GPR.ofIndex (Fin.ofNat 16 n)
 
-private structure Fields where
+structure Fields where
   ext : Nat
   r : GPR
   rm : Operand
 
-private def fields (bytes : Array UInt8) (rex : Nat) : ByteReader Fields := do
+def fields (bytes : Array UInt8) (rex : Nat) : ByteReader Fields := do
   let m ← byte bytes
   let mode := m / 64
   let ext := m / 8 % 8

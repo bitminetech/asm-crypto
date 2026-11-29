@@ -67,13 +67,13 @@ private theorem fetched_sha_agrees {P : Addr → Prop} {s t : CPU} (agree : Borr
     · rfl
   · simp [guard, half]
 
-private theorem Op.accesses_agree {P : Addr → Prop} {s t : CPU} (op : Op)
+theorem Op.accesses_agree {P : Addr → Prop} {s t : CPU} (op : Op)
     (agree : BorrowAgreement P s t) : op.accesses s = op.accesses t := by
   cases op
   · exact agree.observations _
   all_goals simp [Op.accesses, agree.pc]
 
-private theorem Op.step_agree {P : Addr → Prop} {s t : CPU} (op : Op)
+theorem Op.step_agree {P : Addr → Prop} {s t : CPU} (op : Op)
     (agree : BorrowAgreement P s t) (inside : ∀ a ∈ op.accesses s, a.Within P) :
     BorrowAgreement P (op.step s) (op.step t) := by
   have rt : ∀ r, s.reg r = t.reg r := by intro r; simp [CPU.reg, agree.registers]
@@ -183,7 +183,7 @@ theorem ProgramExecution.scheduled {base : Addr} {s out t : CPU} {events : List 
     exact ⟨actual, .cons step tail, final⟩
 
 
-private theorem within_scope {scope : BorrowScope} {access : Access}
+theorem within_scope {scope : BorrowScope} {access : Access}
     (borrowed : CallAccess scope (memoryEvent access)) : access.Within scope.protected := by
   intro i within
   cases access with

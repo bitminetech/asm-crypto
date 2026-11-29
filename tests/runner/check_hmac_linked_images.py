@@ -29,7 +29,7 @@ ROUTINES = {
 }
 
 
-def read_images(executable, nm, machine, sha_code_size, sha_image_size, routines=ROUTINES):
+def read_images(executable, nm, machine, sha_code_size, sha_image_size, routines=ROUTINES, *, extended=None):
     data = executable.read_bytes()
     require(data[:7] == b"\x7fELF\x02\x01\x01", "expected little-endian ELF64")
     require(unpack("<HH", data, 16) == (2, machine), "unexpected ELF target or type")
@@ -48,6 +48,7 @@ def read_images(executable, nm, machine, sha_code_size, sha_image_size, routines
 
     symbols = subprocess.check_output([nm, "-S", "--defined-only", executable], text=True)
     rows = [line.split() for line in symbols.splitlines() if line.strip()]
+    extended = {"sha256": (sha_code_size, sha_image_size)} if extended is None else extended
     images = {}
     for name, (symbol, symbol_type) in routines.items():
         definitions = [row for row in rows if row[-1] == symbol]
@@ -55,9 +56,10 @@ def read_images(executable, nm, machine, sha_code_size, sha_image_size, routines
         address_hex, size_hex, kind, _ = definitions[0]
         address, size = int(address_hex, 16), int(size_hex, 16)
         require(kind == symbol_type and size > 0, f"unexpected type or size of {symbol}")
-        if name == "sha256":
-            require(size == sha_code_size and address % 16 == 0, "unexpected SHA-256 entry")
-            size = sha_image_size
+        if name in extended:
+            code_size, image_size = extended[name]
+            require(size == code_size and address % 16 == 0, f"unexpected {symbol} entry")
+            size = image_size
         end = address + size
         mappings = [(flags, offset, start, file_size)
                     for flags, offset, start, file_size, mem_size in loads

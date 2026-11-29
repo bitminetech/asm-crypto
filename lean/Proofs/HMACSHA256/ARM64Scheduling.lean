@@ -13,7 +13,7 @@ structure ScopedPermissions (scope : BorrowScope) (m : Arm64.Memory) : Prop wher
   execute : ∀ p, (m.perm p).x = true → scope.protected p
   write : ∀ p, ((m.perm p).w && !(m.perm p).x) = true → scope.exclusive p
 
-private theorem ScopedPermissions.transport {scope : BorrowScope} {a b : Arm64.Memory}
+theorem ScopedPermissions.transport {scope : BorrowScope} {a b : Arm64.Memory}
     (g : ScopedPermissions scope a) (same : ∀ p, b.perm p = a.perm p) : ScopedPermissions scope b :=
   ⟨fun p h => g.read p (same p ▸ h), fun p h => g.execute p (same p ▸ h),
     fun p h => g.write p (same p ▸ h)⟩
@@ -50,7 +50,7 @@ theorem NativeExecution.borrowed_accesses {base : Addr} {s out : Arm64.State}
       exact observation_permission g allowed fetch tail.running
     · exact ih (g.transport (hmac_permissions_preserved _ _ allowed)) e back
 
-private theorem fetch_same_cells {p : Arm64.Program} {s t : Arm64.State} {i : Arm64.Instr}
+theorem fetch_same_cells {p : Arm64.Program} {s t : Arm64.State} {i : Arm64.Instr}
     (pc : t.pc = s.pc) (fetch : p.fetchMem s.mem s.pc = some i)
     (bytes : ∀ j : Fin 4, t.mem.cells (s.pc + BitVec.ofNat 64 j.val) =
       s.mem.cells (s.pc + BitVec.ofNat 64 j.val)) :

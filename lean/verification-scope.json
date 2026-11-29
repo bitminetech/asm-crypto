@@ -23,6 +23,7 @@
       "EthLib/Cryptography/Hash/Hmac.lean": "0ba25113ed3048f92bfd76e3ef20cf59bdd1fa9b22de41f6529aa8bf86b776cf",
       "EthLib/Cryptography/Hash/Padding.lean": "9ccddf5a1cd7e838d98a8f7ca65e696bada530c617704fc8bb976e706ccb2e03",
       "EthLib/Cryptography/Hash/Sha256.lean": "2dcdb0680c35533f8c463432d50a6812f2cd010ed57d689561d39b281103c131",
+      "EthLib/Cryptography/Hash/Keccak.lean": "0c378c42abc5d8d6edb4ad86898f26b09be3cd2ae9fcf4fe234c9ecf3e04631b",
       "EthLib/Cryptography/Proofs/Hash/Hkdf.lean": "faf19260cb880c6f9be4337a31b168736cef522e2e7514bf0f5b030dc123c416",
       "EthLib/Cryptography/Proofs/Hash/Hmac.lean": "c12c86793369d4dff3675014ee33152938c0f0505b80b7918058b58e53960a24",
       "EthLib/Cryptography/Proofs/Hash/Sha256.lean": "66a2ca25cd7a00ffde4f9ba30e347dbba77970deafbcbb970701663bbb14f861",
@@ -985,5 +986,80 @@
     "expected_manifest_sha256_variable": "HKDF_SHA256_EXPECTED_MANIFEST_SHA256",
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-hkdf-sha256.json"
+  },
+  "keccak256_equal": {
+    "proof_id": "equal",
+    "baseline": "Crypto.Baseline.Stateless.Equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entry": "crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/ARM64Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.ARM64.keccak256.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entry": "crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/X86Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.X86_64.keccak256.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entry": "crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/RISCV64Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.RISCV64.keccak256.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entry": "crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/ARM64Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.ARM64.keccak256.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entry": "crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/X86Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.X86_64.keccak256.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entry": "_crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/ARM64Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.ARM64.keccak256.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entry": "_crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/X86Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.X86_64.keccak256.equal"
+        }
+      }
+    },
+    "reference": {
+      "module": "lean/Reference/Keccak256.lean",
+      "entry": "EthLib.Cryptography.Hash.Keccak.keccak256"
+    },
+    "image": "lean/Models/Keccak256Image.lean",
+    "artifact": "Core entry in the recorded ELF runners and ELF, COFF and Mach-O library archives.",
+    "artifact_check": "tests/runner/check_keccak_linked_images.py",
+    "artifact_trust": "llvm-nm, ELF segment extraction, archive-member lookup and byte comparison. Lean checks the decoder against the recorded boundaries and bytes.",
+    "runtime_binding": "The loader maps the recorded entry, read-execute code and round constants at the checked relative offsets. The caller and environment establish the documented ABI, validity, separation, scheduling and timing premises.",
+    "expected_manifest_variable": "KECCAK256_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KECCAK256_EXPECTED_MANIFEST_SHA256",
+    "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
+    "checked_targets_evidence": "build/verification/checked-equal-keccak-256.json"
   }
 }

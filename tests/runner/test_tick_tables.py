@@ -263,5 +263,39 @@ class HkdfReceiptTests(unittest.TestCase):
             self.assertIn("| RISC-V |  |  |  |  |", expand)
 
 
+class KeccakReceiptTests(unittest.TestCase):
+    def test_requires_keccak_receipt_and_all_supported_platform_tests(self):
+        from hmac_equal import KECCAK, receipt_fields
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            receipt_path = root / KECCAK.receipt
+            artifacts = {target: {"image_sha256": "2" * 64} for target in KECCAK.targets}
+            with (patch("hmac_equal.commit", return_value="4" * 40),
+                  patch("hmac_equal.source_hashes", return_value={"proof.lean": "3" * 64}),
+                  patch("check_keccak_linked_images.check", return_value=artifacts)):
+                receipt = receipt_fields(root, root, "5" * 64, KECCAK)
+                receipt_path.write_text(json.dumps(receipt))
+                claims = tick.checked_hmac_equal(receipt_path, root, root, keccak=True)
+                self.assertEqual(set(claims), set(KECCAK.targets))
+
+                receipt["claims"].pop("windows-x86_64")
+                receipt_path.write_text(json.dumps(receipt))
+                with patch.object(tick, "print"):
+                    self.assertFalse(tick.checked_hmac_equal(receipt_path, root, root, keccak=True))
+
+            graphs = {isa: {} for isa, _ in tick.ISAS}
+            function = "crypto_keccak256"
+            for target in KECCAK.targets:
+                (root / f"results-{target}.txt").write_text(f"FUNCTION {function} PASS\n")
+            ready = tick.table(function, "L2", root, graphs, {}, keccak_claims=claims)
+            self.assertIn("| x86-64 | ✅ | ✅ | ✅ | ✅ |", ready)
+            self.assertIn("| RISC-V | ✅ |  |  | ✅ |", ready)
+
+            (root / "results-windows-x86_64.txt").write_text(f"FUNCTION {function} FAIL\n")
+            incomplete = tick.table(function, "L2", root, graphs, {}, keccak_claims=claims)
+            self.assertIn("| x86-64 | ✅ |  | ✅ |  |", incomplete)
+
+
 if __name__ == "__main__":
     unittest.main()

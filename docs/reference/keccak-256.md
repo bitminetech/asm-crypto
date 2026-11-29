@@ -18,6 +18,10 @@ Hash.
 - Section: 5.2, `KECCAK[c]` with c = 512 and d = 256, on the message itself.
 - Keccak-256 is the hash that Ethereum calls `keccak256`. It is not SHA3-256, which hashes the message with 2 more bits.
 
+## Reference
+
+The Lean reference applies EthLib's `keccak256` to the payload of the `ByteList`. [Lean reference](../../lean/Reference/Keccak256.lean), [pinned EthLib implementation](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Hash/Keccak.lean).
+
 ## Function `crypto_keccak256`
 
 Hashes the bytes in a `ByteList` with Keccak-256 and writes the result to a `KeccakDigest`.
@@ -93,6 +97,22 @@ A Keccak-256 result.
 - devp2p ENR example
   - File: [`enr.md`](https://github.com/ethereum/devp2p/blob/88f1c80800d622cc3a542a2125bbe33cc18c9f9c/enr.md), SHA-256 `29260bceb96e289140dc08c1336e1f26e070613664a7ec6db72fffbfb85cc58d`.
   - The node ID, the hash of the 64-byte public key, and the hash of the record content that the signature covers.
+
+## Proofs
+
+The `equal` statements apply the shared [stateless baseline](../../lean/Proofs/StatelessBaseline.lean) to the common-ABI assembly entry and the pinned EthLib reference.
+
+| ISA | Expected statement and theorem | Targets |
+|---|---|---|
+| ARM64 | [`Crypto.Keccak256.ARM64.keccak256.equal`](../../lean/Proofs/Keccak256/ARM64Equal.lean) | Linux, Windows and macOS |
+| x86-64 | [`Crypto.Keccak256.X86_64.keccak256.equal`](../../lean/Proofs/Keccak256/X86Equal.lean) | Linux, Windows and macOS |
+| RV64 | [`Crypto.Keccak256.RISCV64.keccak256.equal`](../../lean/Proofs/Keccak256/RISCV64Equal.lean) | Linux |
+
+The caller supplies an independently established accessible extent for the `ByteList`, the writable digest, the stack, and the declared ownership and ABI conditions. The loader establishes the recorded code and constant mapping. The scheduler permits unrelated progress while preserving borrowed memory and resumes the invocation at each instruction boundary. The routine makes no OS calls and retains no buffers.
+
+The trace policy treats argument addresses, the payload offset and byte count, the stack and return addresses, and the code mapping as public. It permits disclosure of the digest and zero status. The caller must protect secret-dependent preparation, invocation timing and use of the digest. Instruction timing is modeled by a target cost that depends only on the architectural instruction and its public observation.
+
+CI requires the external statement and dependency pin, the axiom audit, fresh kernel replay, and the exact artifact check. All supported platform tests must pass for an ISA before its `equal` tick appears. [Verification scope and trusted inputs](../../lean/verification-scope.json).
 
 ## Results
 

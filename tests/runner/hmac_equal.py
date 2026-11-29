@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Prepare and check externally pinned HMAC or HKDF Linux statements."""
+"""Prepare and check externally pinned native equal statements."""
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 from pathlib import Path
@@ -29,6 +29,7 @@ class Proof:
     documentation: str
     functions: tuple
     check_artifacts: object
+    targets: dict = field(default_factory=lambda: TARGETS)
 
     @property
     def claims(self):
@@ -38,7 +39,7 @@ class Proof:
                 "theorems": {function: f"Crypto.{self.namespace}.{isa}.{function.removeprefix('crypto_')}.equal"
                              for function in self.functions},
             }
-            for target, (isa, profile) in TARGETS.items()
+            for target, (isa, profile) in self.targets.items()
         }
 
     @property
@@ -67,12 +68,25 @@ HKDF = Proof("hkdf-sha256", "HKDFSHA256", "docs/reference/hkdf.md",
              ("crypto_hkdf_extract", "crypto_hkdf_expand"), check_hkdf_artifacts)
 
 
+def check_keccak_artifacts(build, nm, root):
+    from check_keccak_linked_images import check
+    return check(build, nm, root)
+
+
+KECCAK = Proof("keccak-256", "Keccak256", "docs/reference/keccak-256.md",
+               ("crypto_keccak256",), check_keccak_artifacts, {
+                   **TARGETS,
+                   **{f"{os}-{isa}": TARGETS[f"linux-{isa}"]
+                      for os in ("windows", "macos") for isa in ("arm64", "x86_64")},
+               })
+
+
 def expected_statement(proof=HMAC):
     examples = []
-    for claim in proof.claims.values():
-        for theorem in claim["theorems"].values():
-            requirements = theorem.removesuffix(".equal") + ".requirements"
-            examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
+    theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
+    for theorem in theorems:
+        requirements = theorem.removesuffix(".equal") + ".requirements"
+        examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
     return f"import Proofs.{proof.namespace}\n\n" + "\n".join(examples)
 
 
@@ -193,13 +207,16 @@ def validate_receipt(root, build, result, proof=HMAC):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("prepare", "report", "check", "verify"))
-    parser.add_argument("--hkdf", action="store_true")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--hkdf", dest="proof", action="store_const", const=HKDF)
+    selection.add_argument("--keccak", dest="proof", action="store_const", const=KECCAK)
+    parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")
     for name in ("candidate", "evidence", "build", "output"):
         parser.add_argument("--" + name, type=Path)
     args = parser.parse_args()
-    proof = HKDF if args.hkdf else HMAC
+    proof = args.proof
     if args.action == "verify":
         if not all((args.candidate, args.evidence, args.build, args.output, args.trusted_manifest, args.trusted_sha256)):
             parser.error("verify requires the candidate, external pin, CI evidence, build and receipt output")

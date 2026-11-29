@@ -65,7 +65,7 @@ structure AccessForm where
   ea : Ea
   bytes : Nat
 
-private def form (write : Bool) (size : Size) : Operand → List AccessForm
+def form (write : Bool) (size : Size) : Operand → List AccessForm
   | .mem ea => [⟨write, ea, size.bytes⟩]
   | _ => []
 

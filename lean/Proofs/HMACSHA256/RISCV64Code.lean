@@ -11,7 +11,7 @@ private def field (w lsb n : Nat) := (w >>> lsb) % 2 ^ n
 
 /-- These three instructions extend the SHA-256 model. JAL stores the next
 PC before moving to the linked callee. LUI sign-extends its 32-bit value. -/
-def decodeAt (routine : Routine) (offset : Nat) : Option Op := do
+def decodeAtBound (routine : Routine) (offset limit : Nat) : Option Op := do
   guard (offset % 2 = 0)
   let low ← routine.readLittle offset 2
   -- The compressed LUI used by HKDF writes the sign-extended immediate.
@@ -30,7 +30,9 @@ def decodeAt (routine : Routine) (offset : Nat) : Option Op := do
         return .sub d (BitVec.ofNat 5 (field w 15 5)) (BitVec.ofNat 5 (field w 20 5))
       else pure ()
     | _ => pure ()
-  return .scalar (← Crypto.RISCV64.decodeBytes (fun i => routine.image[i]!.toBitVec) offset)
+  return .scalar (← Crypto.RISCV64.decodeBytes (fun i => routine.image[i]!.toBitVec) offset limit)
+
+def decodeAt (routine : Routine) (offset : Nat) : Option Op := decodeAtBound routine offset codeEnd
 
 def decodeSite (routine : Routine) (offset : Nat) : Option (Nat × Flow) := do
   let op ← decodeAt routine offset

@@ -103,7 +103,7 @@ structure ScopedAuthority (scope : BorrowScope) (a : Authority) : Prop where
   write : ∀ p, a.writable p → scope.exclusive p
   exec : ∀ p, a.executable p → scope.protected p
 
-private theorem authorized_event {scope : BorrowScope} {authority : Authority} {event : Event}
+theorem authorized_event {scope : BorrowScope} {authority : Authority} {event : Event}
     (scopeRights : ScopedAuthority scope authority)
     (fetched : ∀ p, DataByte ⟨false, event.1, event.2.1.len⟩ p → authority.executable p)
     (touch : ∀ a ∈ event.2.2, ∀ p, DataByte a p →
