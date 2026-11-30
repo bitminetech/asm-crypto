@@ -107,7 +107,8 @@ crypto_chacha20_xor(key, nonce, counter, source, target, count) -> nothing
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- The complete call uses up to 128 bytes below the entry stack pointer on x86-64, with an additional 8-byte caller return address above that space.
+- The complete call uses up to 192 bytes on ARM64 and 272 bytes on RV64, including the nested block call.
 
 ### ABI
 
@@ -162,6 +163,22 @@ One block of key stream.
 ## Test vectors
 
 - The ChaCha20-Poly1305 vectors in [chacha20-poly1305.md](chacha20-poly1305.md): each one checks the key stream through the ciphertext and the Poly1305 key.
+
+## Proofs
+
+The `equal` statements apply the shared [stateless baseline](../../lean/Proofs/StatelessBaseline.lean) to both common-ABI assembly routines. The [Lean reference](../../lean/Reference/ChaCha20.lean) uses EthLib's [ChaCha20 `block` and `crypt`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/ChaCha20Poly1305.lean).
+
+| ISA | Block statement and theorem | XOR statement and theorem | Targets |
+|---|---|---|---|
+| ARM64 | [`chacha20_block.equal`](../../lean/Proofs/ChaCha20/ARM64BlockEqual.lean) | [`chacha20_xor.equal`](../../lean/Proofs/ChaCha20/ARM64XorEqual.lean) | Linux, Windows and macOS |
+| x86-64 | [`chacha20_block.equal`](../../lean/Proofs/ChaCha20/X86BlockEqual.lean) | [`chacha20_xor.equal`](../../lean/Proofs/ChaCha20/X86XorEqual.lean) | Linux, Windows and macOS |
+| RV64 | [`chacha20_block.equal`](../../lean/Proofs/ChaCha20/RISCV64BlockEqual.lean) | [`chacha20_xor.equal`](../../lean/Proofs/ChaCha20/RISCV64XorEqual.lean) | Linux |
+
+The caller establishes the accessible spans, alignment, separation and ownership for each argument and the full stack footprint. The loader maps the recorded entry points, instruction bytes and constants at the checked offsets, with read-only mappings for instructions and constants. The scheduler preserves all borrowed regions at instruction boundaries. Both routines return normally without OS calls or retained buffers.
+
+Argument and return addresses, the stack pointer, code mapping and byte count are public. The key, nonce, counter and input bytes are secret. The caller controls disclosure of the block or XOR output and protects secret-dependent preparation, invocation timing and use of the result. The timing proof uses the architectural observation and modeled instruction count under a target timing model in which the selected instructions have no additional secret-dependent latency.
+
+CI gives a routine an `equal` tick after it validates the external statement and dependency pin, axiom audit, fresh kernel replay, and artifacts and tests for every supported OS on that ISA. [Verification scope](../../lean/verification-scope.json).
 
 ## Results
 

@@ -15,8 +15,14 @@
     "lean": "leanprover/lean4:v4.29.1",
     "license": "CC0-1.0",
     "path": "lean/Imports/ethlib",
-    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg.",
+    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1.",
     "files_sha256": {
+      "EthLib/Base/Proofs/Bytes.lean": "4e2e50a6cfad386d491a1b1a06c1367d7496b440c20a090f576b48c4ebc924b0",
+      "EthLib/Base/Proofs/Word32.lean": "1e9eb72209ef2cbde450d9ed7e91b4f3c80effddc10f526e38ed117d6d165faf",
+      "EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean": "9e03b6b27c8ebc4ff520a3ed4dcff4799c36b31e830078ac6d6a553738cff887",
+      "EthLib/Base/ByteOrder.lean": "911e52f5193eed274fc1e798fc5961e4e897fd4222a77967d32f392375dcfd87",
+      "EthLib/Base/Word32.lean": "c627423a0bac0b2b8349c60d8e0b7933f480b6f7ebd3c5f4f3e1dae23061f9f7",
+      "EthLib/Cryptography/ChaCha20Poly1305.lean": "6e647594a8e013f64b1a85450574dc9c5d738866c4bff1424bb019e69e6406f2",
       "EthLib/Base/Bytes.lean": "56f4cb6b2cd7f5901af393bc15ea7ac13bb59a668ca7802beb9307522174a5ef",
       "EthLib/Base/Proofs/CodeInjective.lean": "8699918f300a08d18014a9fbb377b9ad12190c940a51d8310be5fed1b17bd0ca",
       "EthLib/Cryptography/Hash/Hkdf.lean": "c7ea5a81bc49e8a82ca2cd4980b4d83712b183bf14b332af1ef1b0605756a567",
@@ -848,7 +854,9 @@
       "theorem": "Crypto.RISCV64.modeled_baseline",
       "expected_statement": "lean/Proofs/RISCV64/ModeledBaseline.lean:Crypto.RISCV64.modeledRequirements",
       "baseline": "lean/Proofs/StatelessBaseline.lean:Crypto.Baseline.Stateless.Equal",
-      "profiles": ["linux-riscv64"],
+      "profiles": [
+        "linux-riscv64"
+      ],
       "boundary": "Scalar RV64GC LP64D leaf, first return. Loader, external caller, borrow and timing premises are in the model.",
       "review_generator": "tests/runner/prepare_riscv64_equal_review.py",
       "independent_expected_statement_pin": {
@@ -1061,5 +1069,132 @@
     "expected_manifest_sha256_variable": "KECCAK256_EXPECTED_MANIFEST_SHA256",
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-keccak-256.json"
+  },
+  "chacha20_equal": {
+    "proof_id": "equal",
+    "baseline": "Crypto.Baseline.Stateless.Equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_chacha20_block",
+          "crypto_chacha20_xor"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_block": "lean/Proofs/ChaCha20/ARM64BlockEqual.lean",
+          "crypto_chacha20_xor": "lean/Proofs/ChaCha20/ARM64XorEqual.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_block": "Crypto.ChaCha20.ARM64.chacha20_block.equal",
+          "crypto_chacha20_xor": "Crypto.ChaCha20.ARM64.chacha20_xor.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_chacha20_block",
+          "crypto_chacha20_xor"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_block": "lean/Proofs/ChaCha20/X86BlockEqual.lean",
+          "crypto_chacha20_xor": "lean/Proofs/ChaCha20/X86XorEqual.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_block": "Crypto.ChaCha20.X86_64.chacha20_block.equal",
+          "crypto_chacha20_xor": "Crypto.ChaCha20.X86_64.chacha20_xor.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_chacha20_block",
+          "crypto_chacha20_xor"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_block": "lean/Proofs/ChaCha20/RISCV64BlockEqual.lean",
+          "crypto_chacha20_xor": "lean/Proofs/ChaCha20/RISCV64XorEqual.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_block": "Crypto.ChaCha20.RISCV64.chacha20_block.equal",
+          "crypto_chacha20_xor": "Crypto.ChaCha20.RISCV64.chacha20_xor.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_chacha20_block",
+          "crypto_chacha20_xor"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_block": "lean/Proofs/ChaCha20/ARM64BlockEqual.lean",
+          "crypto_chacha20_xor": "lean/Proofs/ChaCha20/ARM64XorEqual.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_block": "Crypto.ChaCha20.ARM64.chacha20_block.equal",
+          "crypto_chacha20_xor": "Crypto.ChaCha20.ARM64.chacha20_xor.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_chacha20_block",
+          "crypto_chacha20_xor"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_block": "lean/Proofs/ChaCha20/X86BlockEqual.lean",
+          "crypto_chacha20_xor": "lean/Proofs/ChaCha20/X86XorEqual.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_block": "Crypto.ChaCha20.X86_64.chacha20_block.equal",
+          "crypto_chacha20_xor": "Crypto.ChaCha20.X86_64.chacha20_xor.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_chacha20_block",
+          "crypto_chacha20_xor"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_block": "lean/Proofs/ChaCha20/ARM64BlockEqual.lean",
+          "crypto_chacha20_xor": "lean/Proofs/ChaCha20/ARM64XorEqual.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_block": "Crypto.ChaCha20.ARM64.chacha20_block.equal",
+          "crypto_chacha20_xor": "Crypto.ChaCha20.ARM64.chacha20_xor.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_chacha20_block",
+          "crypto_chacha20_xor"
+        ],
+        "statement_modules": {
+          "crypto_chacha20_block": "lean/Proofs/ChaCha20/X86BlockEqual.lean",
+          "crypto_chacha20_xor": "lean/Proofs/ChaCha20/X86XorEqual.lean"
+        },
+        "theorems": {
+          "crypto_chacha20_block": "Crypto.ChaCha20.X86_64.chacha20_block.equal",
+          "crypto_chacha20_xor": "Crypto.ChaCha20.X86_64.chacha20_xor.equal"
+        }
+      }
+    },
+    "reference": {
+      "module": "lean/Reference/ChaCha20.lean",
+      "entries": [
+        "EthLib.Cryptography.ChaCha20Poly1305.block",
+        "EthLib.Cryptography.ChaCha20Poly1305.crypt"
+      ]
+    },
+    "image": "lean/Models/ChaCha20Image.lean",
+    "artifact": "The two local routines in the recorded ELF runners and ELF, COFF and Mach-O library archives.",
+    "artifact_check": "tests/runner/check_chacha20_linked_images.py",
+    "artifact_trust": "llvm-nm, ELF segment extraction, archive-member lookup, relocation application and byte comparison. Lean checks the decoder against the recorded instruction boundaries and bytes.",
+    "runtime_binding": "The loader maps the recorded local entries, read-execute code and round constants at the checked offsets with no writable physical aliases. The caller and scheduler establish the documented ABI, memory ownership, validity and physical timing premises.",
+    "expected_manifest_variable": "CHACHA20_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "CHACHA20_EXPECTED_MANIFEST_SHA256",
+    "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
+    "checked_targets_evidence": "build/verification/checked-equal-chacha20.json"
   }
 }

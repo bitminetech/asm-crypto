@@ -81,6 +81,15 @@ KECCAK = Proof("keccak-256", "Keccak256", "docs/reference/keccak-256.md",
                })
 
 
+def check_chacha_artifacts(build, nm, root):
+    from check_chacha20_linked_images import check
+    return check(build, nm, root)
+
+
+CHACHA = Proof("chacha20", "ChaCha20", "docs/reference/chacha20.md",
+               ("crypto_chacha20_block", "crypto_chacha20_xor"), check_chacha_artifacts, KECCAK.targets)
+
+
 def expected_statement(proof=HMAC):
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
@@ -210,6 +219,7 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--hkdf", dest="proof", action="store_const", const=HKDF)
     selection.add_argument("--keccak", dest="proof", action="store_const", const=KECCAK)
+    selection.add_argument("--chacha", dest="proof", action="store_const", const=CHACHA)
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")

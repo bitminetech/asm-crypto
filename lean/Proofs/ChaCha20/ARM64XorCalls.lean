@@ -1,0 +1,130 @@
+import Proofs.ChaCha20.ARM64Block
+import Proofs.HMACSHA256.ARM64Frame
+
+namespace Crypto.ChaCha20.ARM64
+
+open Crypto.ARM64.Imported
+open Crypto.HMACSHA256.ARM64 (enteredState enter_code restoreCode restoreState return_code)
+
+private def move (w : Arm64.Width) (dst src : Arm64.Reg) : Arm64.Instr :=
+  .logicalShift w .ORR dst .xzr src .LSL 0
+
+def xorArgs : List Arm64.Instr :=
+  [.addSubImm .W64 .SUB .sp .sp 64#12 false,
+   move .W64 .x19 .x0, move .W64 .x20 .x1, move .W32 .x21 .x2,
+   move .W64 .x22 .x3, move .W64 .x23 .x4, move .W64 .x24 .x5]
+
+def xorSetup : List Arm64.Instr := Crypto.HMACSHA256.ARM64.saveCode 96#64 ++ xorArgs
+
+def xorExit : List Arm64.Instr := .addSubImm .W64 .ADD .sp .sp 64#12 false :: restoreCode 96#64
+
+def blockArgs : List Arm64.Instr :=
+  [move .W64 .x0 .x19, move .W32 .x1 .x21, move .W64 .x2 .x20,
+   .addSubImm .W64 .ADD .x3 .sp 0#12 false]
+
+def blockCallSite : Nat := xorOffset + 0x4c
+
+def callBlock : Arm64.Instr := .bl (-748#64)
+
+def inputGuard : List Arm64.Instr := [.cbz .W64 false .x24 116#64]
+
+def nextSlice : List Arm64.Instr :=
+  [.addSubImm .W32 .ADD .x21 .x21 1#12 false,
+   .addSubImm .W64 .SUBS .xzr .x24 64#12 false,
+   .bCond .CC 52#64]
+
+def backToInputGuard : List Arm64.Instr :=
+  [.addSubImm .W64 .ADD .x22 .x22 64#12 false,
+   .addSubImm .W64 .ADD .x23 .x23 64#12 false,
+   .addSubImm .W64 .SUB .x24 .x24 64#12 false,
+   .b (-80#64)]
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 25000000 in
+theorem xor_fragments :
+    checkFragment xorOffset xorSetup = true ∧
+    checkFragment (xorOffset + 0x38) inputGuard = true ∧
+    checkFragment (xorOffset + 0x3c) blockArgs = true ∧
+    decodeOffset blockCallSite = some callBlock ∧
+    checkFragment (xorOffset + 0x50) nextSlice = true ∧
+    checkFragment (xorOffset + 0x7c) backToInputGuard = true ∧
+    checkFragment (xorOffset + 0xac) xorExit = true := by
+  decide +kernel
+
+private theorem sub_64 (x : Address) :
+    (Arm64.AddWithCarry64 x 0xffffffffffffffbf#64 true).1 = x - 64#64 :=
+  addWithCarry64_sub x 64#64
+
+def installXorArgs (s : Arm64.State) : Arm64.State :=
+  let a := (s.writeReg64 .sp (s.sp - 64#64)).writeReg64 .x19 (s.readReg64 .x0)
+  let b := (a.writeReg64 .x20 (s.readReg64 .x1)).writeReg32 .x21 (s.readReg32 .x2)
+  let c := (b.writeReg64 .x22 (s.readReg64 .x3)).writeReg64 .x23 (s.readReg64 .x4)
+  (c.writeReg64 .x24 (s.readReg64 .x5)).setPC (s.pc + 28#64)
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 4000000 in
+theorem xor_args_effect (cpu : Arm64.State) :
+    runDecoded xorArgs cpu = installXorArgs cpu := by
+  simp (config := { decide := true }) [xorArgs, installXorArgs, move, runDecoded, Arm64.execInstWithSvc,
+    Arm64.evalAddSub, sub_64, Arm64.evalLogical, Arm64.State.readReg, Arm64.State.writeReg,
+    Arm64.State.readReg32, Arm64.State.writeReg32, Arm64.shiftVal, Arm64.shift64, Arm64.shift32,
+    Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5,
+    Arm64.Reg.x19, Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22, Arm64.Reg.x23, Arm64.Reg.x24,
+    BitVec.truncate_eq_setWidth]
+  cases cpu
+  simp [Arm64.State.setPC, Arm64.State.advancePC, Arm64.State.writeReg64, Arm64.State.readReg64, Arm64.State.readReg32,
+    Arm64.RegFile.read, Arm64.RegFile.write, BitVec.add_assoc]
+
+theorem xor_setup_effect (cpu : Arm64.State)
+    (aligned : cpu.spAligned = true)
+    (frameAligned : (cpu.sp - 96#64) &&& 15#64 = 0#64)
+    (save : ∀ i : Fin 12, cpu.mem.canWrite (cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    runDecoded xorSetup cpu = installXorArgs (enteredState cpu 96#64) := by
+  rw [xorSetup, run_append, enter_code _ _ aligned frameAligned save, xor_args_effect]
+
+def installBlockArgs (s : Arm64.State) : Arm64.State :=
+  let t := (s.writeReg64 .x0 (s.readReg64 .x19)).writeReg32 .x1 (s.readReg32 .x21)
+  let u := (t.writeReg64 .x2 (s.readReg64 .x20)).writeReg64 .x3 s.sp
+  u.setPC (s.pc + 16#64)
+
+theorem block_args_effect (cpu : Arm64.State) :
+    runDecoded blockArgs cpu = installBlockArgs cpu := by
+  simp (config := { decide := true }) [blockArgs, installBlockArgs, move, runDecoded,
+    Arm64.execInstWithSvc, Arm64.evalLogical, Arm64.evalAddSub, addWithCarry64_add,
+    Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.writeReg32,
+    Arm64.shiftVal, Arm64.shift32, Arm64.shift64, Arm64.Reg.x0, Arm64.Reg.x1,
+    Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x19, Arm64.Reg.x20, Arm64.Reg.x21]
+  cases cpu
+  simp [Arm64.State.setPC, Arm64.State.advancePC, Arm64.State.writeReg64, Arm64.State.readReg64, Arm64.State.readReg32,
+    Arm64.RegFile.read, Arm64.RegFile.write, BitVec.add_assoc]
+
+theorem enter_block (cpu : Arm64.State) :
+    execute callBlock cpu = (cpu.writeReg64 .lr (cpu.pc + 4#64)).setPC (cpu.pc - 748#64) := by
+  rw [BitVec.sub_eq_add_neg]
+  rfl
+
+theorem block_target {base : Address} (cpu : Arm64.State)
+    (atCall : cpu.pc = base + BitVec.ofNat 64 blockCallSite) :
+    (execute callBlock cpu).pc = base ∧
+    (execute callBlock cpu).readReg64 .lr = base + BitVec.ofNat 64 (blockCallSite + 4) := by
+  rw [enter_block, pc_set_pc, reg_set_pc, Arm64.Reg.lr, reg_write_gpr]
+  simp (config := { decide := true }) [atCall, blockCallSite, xorOffset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+
+theorem return_xor (cpu : Arm64.State)
+    (aligned : ((cpu.sp + 64#64) &&& 15#64 == 0#64) = true)
+    (grants : ∀ i : Fin 12, cpu.mem.canRead (cpu.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    runDecoded xorExit cpu =
+      restoreState ((cpu.writeReg64 .sp (cpu.sp + 64#64)).advancePC) 96#64 := by
+  let mid := (cpu.writeReg64 .sp (cpu.sp + 64#64)).advancePC
+  have shape : execute (.addSubImm .W64 .ADD .sp .sp 64#12 false) cpu = mid := by
+    simp [execute, Arm64.execInstWithSvc, Arm64.evalAddSub, Arm64.State.readReg,
+      Arm64.State.writeReg, addWithCarry64_add, mid]
+  have midSP : mid.sp = cpu.sp + 64#64 := by cases cpu; rfl
+  have midMem : mid.mem = cpu.mem := by cases cpu; rfl
+  change runDecoded (restoreCode 96#64) (execute (.addSubImm .W64 .ADD .sp .sp 64#12 false) cpu) = _
+  rw [shape]
+  apply return_code
+  · simpa only [Arm64.State.spAligned, midSP] using aligned
+  · simpa only [midMem, midSP] using grants
+
+end Crypto.ChaCha20.ARM64
