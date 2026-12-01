@@ -1,6 +1,7 @@
 import Proofs.ChaCha20.X86Stream
 import Proofs.ChaCha20.X86XorFrame
 import Proofs.ChaCha20.StreamBuffer
+import Proofs.HMACSHA256.EncodedByteList
 
 namespace Crypto.ChaCha20.X86_64
 
@@ -8,6 +9,7 @@ open X86
 open Crypto.X86_64 (byteView byteView_read byteView_read64 savedReg)
 open Crypto.HMACSHA256.X86_64
   (enteredFrame restoredState savedBase savedOffset frame_saved_outside frame_saved_word)
+open Crypto.HMACSHA256 (copy_offset_distance)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.ARM64.Imported (read8_of_cell)
 
@@ -34,12 +36,14 @@ structure XorResult (s out : Cpu) : Prop where
   stack : out.regs.get .rsp = s.regs.get .rsp + 8#64
   live : out.ms = none
   saves : ∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)
+  exterior : ∀ p, 128 ≤ (p - (s.regs.get .rsp - 128#64)).toNat →
+    (s.regs.get .r9).toNat ≤ (p - s.regs.get .r8).toNat → out.mem.read p = s.mem.read p
 
 private theorem frame_live (s : Cpu) : (enteredFrame .entry s).ms = s.ms := by
   simp [enteredFrame, Crypto.HMACSHA256.X86_64.reserveFrame,
     Crypto.HMACSHA256.X86_64.saveSlots, Crypto.HMACSHA256.X86_64.saveRegister]
 
-private theorem setup_registers (s : Cpu) (live : s.ms = none) :
+theorem stream_setup_registers (s : Cpu) (live : s.ms = none) :
     let t := streamSetup s
     t.regs.get .rsp = s.regs.get .rsp - 120#64 ∧ t.mem = (enteredFrame .entry s).mem ∧
     streamKey t = s.regs.get .rdi ∧ streamNonce t = s.regs.get .rsi ∧
@@ -54,7 +58,7 @@ private theorem setup_registers (s : Cpu) (live : s.ms = none) :
 
 private theorem frame_distances (s : Cpu) (live : s.ms = none) (i : Nat) (inside : i < 56) :
     outsideScratch (streamSetup s) (atByte (savedBase s) i) := by
-  have sp := (setup_registers s live).1
+  have sp := (stream_setup_registers s live).1
   have saved : savedBase s = atByte ((streamSetup s).regs.get .rsp) 72 := by
     rw [sp]
     simp [savedBase, atByte, BitVec.sub_eq_add_neg, BitVec.add_assoc]
@@ -70,7 +74,7 @@ private theorem frame_distances (s : Cpu) (live : s.ms = none) (i : Nat) (inside
 private theorem original_bytes (s : Cpu) (live : s.ms = none) (p : Val) (n : Nat)
     (apart : ∀ i < n, 48 ≤ (atByte p i - savedBase s).toNat) :
     readBytes (byteView (streamSetup s).mem) p n = readBytes (byteView s.mem) p n := by
-  rw [(setup_registers s live).2.1]
+  rw [(stream_setup_registers s live).2.1]
   apply Vector.ext
   intro i hi
   have byte := frame_saved_outside .entry s (atByte p i) (apart _ hi)
@@ -85,7 +89,7 @@ theorem xor_serial (s : Cpu) (entry : XorEntry s) : XorResult s (runXor s) := by
   let start := streamSetup s
   let done := runChunks ((streamLength start + 63) / 64) start
   have report : StreamResult start done := stream_body _ start rfl entry.stream
-  have ⟨sp, memory, key, nonce, counter, source, target, count⟩ := setup_registers s entry.live
+  have ⟨sp, memory, key, nonce, counter, source, target, count⟩ := stream_setup_registers s entry.live
   have doneSP : done.regs.get .rsp = s.regs.get .rsp - 120#64 := report.stack.trans sp
   have doneMS : done.ms = none := Option.isNone_iff_eq_none.mp (Option.isSome_eq_false_iff.mp report.live)
   have sameSaved (i : Nat) (inside : i < 56) :
@@ -126,7 +130,7 @@ theorem xor_serial (s : Cpu) (entry : XorEntry s) : XorResult s (runXor s) := by
   rw [runXor, prologue_effect _ entry.live]
   change XorResult s (execute xorReturn done)
   rw [actual]
-  refine ⟨?_, ?_, ?_, (Crypto.HMACSHA256.X86_64.restored_live _ _ _).trans doneMS, ?_⟩
+  refine ⟨?_, ?_, ?_, (Crypto.HMACSHA256.X86_64.restored_live _ _ _).trans doneMS, ?_, ?_⟩
   · rw [restoredMem]
     have proof := buffer_reference (byteView start.mem) (byteView done.mem) (streamKey start) (streamNonce start)
       (sourceBase start) (targetBase start) (streamCounter start) (streamLength start) entry.counter report.bytes
@@ -149,5 +153,27 @@ theorem xor_serial (s : Cpu) (entry : XorEntry s) : XorResult s (runXor s) := by
     change done.mem.readSize .q (atByte (savedBase s) (savedOffset i)) = _
     rw [stackWord _ (by have := i.isLt; unfold savedOffset; omega)]
     exact frame_saved_word .entry s i
+  · intro p frame output
+    let low := s.regs.get .rsp - 128#64
+    change 128 ≤ (p - low).toNat at frame
+    have scratch : start.regs.get .rsp = low + 8#64 := by
+      rw [sp]
+      simp only [low, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+      rfl
+    have linkFloor : callStack start = low := by rw [callStack, scratch, BitVec.add_sub_cancel]
+    have savesBase : savedBase s = low + 80#64 := by
+      simp only [savedBase, low, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+      rfl
+    have outside : outsideScratch start p := by
+      rw [outsideScratch, scratch, linkFloor, copy_offset_distance p low 8 (by exact Nat.le_trans (by decide) frame)]
+      omega
+    have result := report.exterior p outside (by rwa [target, count])
+    rw [restoredMem]
+    rw [← byteView_read done.mem p]
+    exact (read8_of_cell p result).trans (by
+      rw [byteView_read, memory]
+      apply frame_saved_outside
+      rw [savesBase, copy_offset_distance p low 80 (by exact Nat.le_trans (by decide) frame)]
+      omega)
 
 end Crypto.ChaCha20.X86_64

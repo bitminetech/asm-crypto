@@ -118,6 +118,13 @@ private theorem LinkedExecution.keeps {base : Addr} {s t : CPU} {code : List Op}
   | @step s t i tail events _ _ _ ih =>
     exact (ih (fun i h => safe i (List.mem_cons_of_mem _ h))).trans (i.keeps_register s r (safe i List.mem_cons_self))
 
+theorem LinkedExecution.keeps_platform {base : Addr} {s out : CPU} {events : List (List Access)}
+    (replay : LinkedExecution base s (xorPath s) events out) :
+    out.reg 3#5 = s.reg 3#5 ∧ out.reg 4#5 = s.reg 4#5 := by
+  have fixed (op : Op) (member : op ∈ xorPath s) :=
+    of_decide_eq_true (List.all_eq_true.mp (path_platform s) op member)
+  exact ⟨replay.keeps _ (fun op h => (fixed op h).1), replay.keeps _ (fun op h => (fixed op h).2)⟩
+
 private theorem LinkedExecution.keeps_readonly {base : Addr} {s t : CPU} {code : List Op}
     {events : List (List Access)} (path : LinkedExecution base s code events t)
     {scope : BorrowScope} (grant : ScopedPermissions scope s.mem) (p : Addr) (outside : ¬scope.exclusive p) :

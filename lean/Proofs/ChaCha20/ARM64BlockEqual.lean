@@ -91,6 +91,10 @@ private theorem Replay.keeps_context {base : Address} {s t : Arm64.State} {code 
     have running : (execute i s).status = .Running := by cases next <;> assumption
     exact (ih ordinary.2).trans (Crypto.Keccak256.ARM64.scalar_preserves_context i s ordinary.1 running)
 
+theorem block_replay_abi {base : Address} {s t : Arm64.State} {events : List InstructionObservation}
+    (replay : Replay base s blockPath events t) (result : BlockResult s t) : ModeledCPUABI s t :=
+  modeled_cpu_abi s t (replay.keeps_context block_path_permitted) result.savedRegisters result.stack
+
 attribute [local irreducible] runBlock
 
 private theorem native_result {base : Address} (call : BlockInvocation base) (serial out : Arm64.State)

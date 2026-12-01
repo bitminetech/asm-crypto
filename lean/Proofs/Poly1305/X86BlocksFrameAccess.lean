@@ -13,7 +13,7 @@ def pushData : List (GPR × Nat) → Word → List DataAccess
   | [], _ => []
   | _ :: tail, sp => writeWord (sp - 8#64) :: pushData tail (sp - 8#64)
 
-private theorem push_observations (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms = none) :
+theorem push_observations (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms = none) :
     dataEvents (slots.map fun (r, len) => ⟨.push .q (.reg r), len⟩) s =
       some (pushData slots (s.regs.get .rsp)) := by
   induction slots generalizing s with

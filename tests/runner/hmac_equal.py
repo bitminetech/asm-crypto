@@ -30,6 +30,8 @@ class Proof:
     functions: tuple
     check_artifacts: object
     targets: dict = field(default_factory=lambda: TARGETS)
+    module: str = ""
+    review_name: str = ""
 
     @property
     def claims(self):
@@ -99,6 +101,12 @@ POLY1305 = Proof("poly1305", "Poly1305", "docs/reference/poly1305.md",
                  ("crypto_poly1305_mac", "crypto_poly1305_init", "crypto_poly1305_blocks", "crypto_poly1305_emit"),
                  check_poly1305_artifacts, KECCAK.targets)
 
+CHACHA20_POLY1305 = Proof(
+    "chacha20-poly1305", "Poly1305", "docs/reference/chacha20-poly1305.md",
+    ("crypto_chacha20_aead_encrypt", "crypto_chacha20_aead_decrypt"),
+    check_poly1305_artifacts, KECCAK.targets, module="ChaCha20Poly1305", review_name="chacha20-poly1305",
+)
+
 
 def expected_statement(proof=HMAC):
     examples = []
@@ -106,7 +114,7 @@ def expected_statement(proof=HMAC):
     for theorem in theorems:
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
-    return f"import Proofs.{proof.namespace}\n\n" + "\n".join(examples)
+    return f"import Proofs.{proof.module or proof.namespace}\n\n" + "\n".join(examples)
 
 
 def sha256(data):
@@ -231,6 +239,7 @@ def main():
     selection.add_argument("--keccak", dest="proof", action="store_const", const=KECCAK)
     selection.add_argument("--chacha", dest="proof", action="store_const", const=CHACHA)
     selection.add_argument("--poly1305", dest="proof", action="store_const", const=POLY1305)
+    selection.add_argument("--aead", dest="proof", action="store_const", const=CHACHA20_POLY1305)
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")
@@ -255,7 +264,8 @@ def main():
     output = build / "verification"
     output.mkdir(parents=True, exist_ok=True)
     if args.action == "prepare":
-        review = output / f"{proof.name.split('-')[0]}-equal-review"
+        review_name = proof.review_name or proof.name.split("-")[0]
+        review = output / f"{review_name}-equal-review"
         review.mkdir(exist_ok=True)
         data = raw_json(manifest(ROOT, proof))
         (review / "manifest.json").write_bytes(data)
@@ -271,7 +281,7 @@ def main():
         if not args.trusted_sha256:
             parser.error("the selected manifest digest is required")
         selected = validate_manifest(ROOT, args.trusted_manifest.read_bytes(), args.trusted_sha256, proof)
-        expected = output / f"ExternallyPinnedExpected{proof.namespace}.lean"
+        expected = output / f"ExternallyPinnedExpected{proof.module or proof.namespace}.lean"
         expected.write_text(selected["expected_statement"])
         subprocess.run(["lake", "env", "lean", expected], cwd=ROOT, check=True)
         support = json.loads((output / proof.support).read_text())

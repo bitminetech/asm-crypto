@@ -139,6 +139,13 @@ private theorem preserves_platform :
     blockPath.all (fun i => decide (i.destination ≠ some 3#5 ∧ i.destination ≠ some 4#5)) = true := by
   decide +kernel
 
+theorem BlockReplay.keeps_platform {base : Addr} {s out : CPU} {events : List (List Access)}
+    (replay : BlockReplay base s blockPath events out) :
+    out.reg 3#5 = s.reg 3#5 ∧ out.reg 4#5 = s.reg 4#5 := by
+  have fixed (op : Op) (member : op ∈ blockPath) :=
+    of_decide_eq_true (List.all_eq_true.mp preserves_platform op member)
+  exact ⟨replay.keeps _ (fun op h => (fixed op h).1), replay.keeps _ (fun op h => (fixed op h).2)⟩
+
 attribute [local irreducible] runBlock
 
 set_option maxRecDepth 8192 in

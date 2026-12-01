@@ -1,11 +1,13 @@
 import Proofs.ChaCha20.RISCV64Stream
 import Proofs.ChaCha20.StreamBuffer
+import Proofs.HMACSHA256.EncodedByteList
 
 namespace Crypto.ChaCha20.RISCV64
 
 open Crypto.RISCV64 (Addr Reg CPU)
 open Crypto.HMACSHA256.RISCV64 (enteredFrame restoredFrame frameSlot)
 open Crypto.ARM64.Imported (read8_of_cell)
+open Crypto.HMACSHA256 (copy_offset_distance)
 
 def streamSetup (s : CPU) : CPU := execute inputSetup (enteredFrame .entry s)
 
@@ -32,8 +34,10 @@ structure XorResult (s out : CPU) : Prop where
   returns : out.pc = s.reg 1#5
   stack : out.reg 2#5 = s.reg 2#5
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register
+  exterior : ∀ p, 272 ≤ (p - (s.reg 2#5 - 272#64)).toNat →
+    (s.reg 15#5).toNat ≤ (p - s.reg 14#5).toNat → out.mem.cells p = s.mem.cells p
 
-private theorem setup_registers (s : CPU) :
+theorem stream_setup_registers (s : CPU) :
     let t := streamSetup s
     t.reg 2#5 = (enteredFrame .entry s).reg 2#5 ∧ t.mem = (enteredFrame .entry s).mem ∧
     streamKey t = s.reg 10#5 ∧ streamNonce t = s.reg 11#5 ∧
@@ -45,7 +49,7 @@ private theorem setup_registers (s : CPU) :
 private theorem saved_distances (s : CPU) (i : Nat) (fit : i < 104) :
     96 ≤ (atByte (savedBase s) i - frameBase (streamSetup s)).toNat ∧
     64 ≤ (atByte (savedBase s) i - (streamSetup s).reg 2#5).toNat := by
-  have stack := (setup_registers s).1.trans (Crypto.HMACSHA256.RISCV64.enteredFrame_sp .entry s)
+  have stack := (stream_setup_registers s).1.trans (Crypto.HMACSHA256.RISCV64.enteredFrame_sp .entry s)
   change (streamSetup s).reg 2#5 = s.reg 2#5 - 176#64 at stack
   have near : atByte (savedBase s) i = atByte ((streamSetup s).reg 2#5) (64 + i) := by
     rw [stack]
@@ -63,7 +67,7 @@ private theorem saved_distances (s : CPU) (i : Nat) (fit : i < 104) :
 private theorem prologue_input (s : CPU) (p : Addr) (n : Nat)
     (apart : ∀ i < n, 104 ≤ (atByte p i - savedBase s).toNat) :
     readBytes (streamSetup s).mem p n = readBytes s.mem p n := by
-  rw [(setup_registers s).2.1]
+  rw [(stream_setup_registers s).2.1]
   apply Vector.ext
   intro i hi
   have cell := Crypto.HMACSHA256.RISCV64.enteredFrame_outside .entry s _ (apart i hi)
@@ -78,7 +82,7 @@ theorem xor_serial (s : CPU) (entry : XorEntry s) : XorResult s (runXor s) := by
   let body := runChunks ((remainingBytes start + 63) / 64) start
   have initial : execute xorEnter s = start := enter_effect s
   have work : StreamResult start body := stream_body _ _ rfl entry.stream
-  obtain ⟨sp, memory, key, nonce, ctr, source, target, count⟩ := setup_registers s
+  obtain ⟨sp, memory, key, nonce, ctr, source, target, count⟩ := stream_setup_registers s
   have saved (i : Fin 104) :
       let p := body.reg 2#5 + BitVec.ofNat 64 (64 + i.val)
       body.mem.cells p = (enteredFrame .entry s).mem.cells p := by
@@ -95,15 +99,36 @@ theorem xor_serial (s : CPU) (entry : XorEntry s) : XorResult s (runXor s) := by
   rw [runXor, initial]
   change XorResult s (execute xorReturn body)
   rw [return_effect]
-  refine ⟨?_, returns, stack, keeps⟩
-  rw [Crypto.HMACSHA256.RISCV64.restoredFrame_memory]
-  have reference := buffer_reference start.mem body.mem (streamKey start) (streamNonce start)
-    (RISCV64.source start) (RISCV64.target start) (streamCounter start) (remainingBytes start)
-    entry.counterBound work.bytes
-  rw [key, nonce, ctr, source, target, count, prologue_input _ _ _ entry.stacksKey,
-    prologue_input _ _ _ entry.stacksNonce] at reference
-  have original : readBytes start.mem (s.reg 13#5) (s.reg 15#5).toNat =
-      readBytes s.mem (s.reg 13#5) (s.reg 15#5).toNat := prologue_input _ _ _ entry.stacksSource
-  simpa only [buffer, original] using reference
+  refine ⟨?_, returns, stack, keeps, ?_⟩
+  · rw [Crypto.HMACSHA256.RISCV64.restoredFrame_memory]
+    have reference := buffer_reference start.mem body.mem (streamKey start) (streamNonce start)
+      (RISCV64.source start) (RISCV64.target start) (streamCounter start) (remainingBytes start)
+      entry.counterBound work.bytes
+    rw [key, nonce, ctr, source, target, count, prologue_input _ _ _ entry.stacksKey,
+      prologue_input _ _ _ entry.stacksNonce] at reference
+    have original : readBytes start.mem (s.reg 13#5) (s.reg 15#5).toNat =
+        readBytes s.mem (s.reg 13#5) (s.reg 15#5).toNat := prologue_input _ _ _ entry.stacksSource
+    simpa only [buffer, original] using reference
+  · intro p frame output
+    let low := s.reg 2#5 - 272#64
+    change 272 ≤ (p - low).toNat at frame
+    have scratch : start.reg 2#5 = low + 96#64 := by
+      rw [sp, Crypto.HMACSHA256.RISCV64.enteredFrame_sp]
+      simp only [low, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+      rfl
+    have block : frameBase start = low := by rw [frameBase, scratch, BitVec.add_sub_cancel]
+    have slots : savedBase s = low + 160#64 := by
+      simp only [savedBase, low, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+      rfl
+    have outside : 64 ≤ (p - start.reg 2#5).toNat := by
+      rw [scratch, copy_offset_distance p low 96 (by exact Nat.le_trans (by decide) frame)]
+      omega
+    have far : 96 ≤ (p - frameBase start).toNat := by rw [block]; omega
+    have result := work.exterior p far outside (by rwa [target, count])
+    rw [Crypto.HMACSHA256.RISCV64.restoredFrame_memory, result, memory]
+    apply Crypto.HMACSHA256.RISCV64.enteredFrame_outside
+    change 104 ≤ (p - savedBase s).toNat
+    rw [slots, copy_offset_distance p low 160 (by exact Nat.le_trans (by decide) frame)]
+    omega
 
 end Crypto.ChaCha20.RISCV64

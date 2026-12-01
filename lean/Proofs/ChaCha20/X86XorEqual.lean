@@ -78,16 +78,27 @@ structure NativeXorResult {base : Val} (c : XorInvocation base) (out : Cpu) : Pr
 
 attribute [local irreducible] execute runXor runChunks xorPath
 
+structure XorReplayResources (base : Val) (s : Cpu) (authority : Authority) : Prop where
+  pc : s.rip = atByte base xorOffset
+  entry : XorEntry s
+  readFrame : RegionGrants authority false (s.regs.get .rsp - 128#64) 128
+  writeFrame : RegionGrants authority true (s.regs.get .rsp - 128#64) 128
+  link : RegionGrants authority false (s.regs.get .rsp) 8
+  stream : StreamAuthority base (streamSetup s) authority
+
+theorem XorInvocation.replayResources {base : Val} (c : XorInvocation base) :
+    XorReplayResources base c.cpu c.authority :=
+  ⟨c.pc, c.entry, c.readFrame, c.writeFrame, c.link, c.stream⟩
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4800000 in
-private theorem xor_data {base : Val} (c : XorInvocation base) :
-    permittedData c.authority (observations (xorPath c.cpu) c.cpu) := by
-  let s := c.cpu
+theorem xor_data {base : Val} {s : Cpu} {authority : Authority} (c : XorReplayResources base s authority) :
+    permittedData authority (observations (xorPath s) s) := by
   let setup := streamSetup s
   let count := (streamLength setup + 63) / 64
   let done := runChunks count setup
   have prepared : setup.rip = atByte base (xorOffset + 0x20) := by
-    change (streamSetup c.cpu).rip = _
+    change (streamSetup s).rip = _
     rw [stream_setup_pc _ c.entry.live, c.pc]
     exact atByte_add base xorOffset 32
   have body := chunks_path count setup c.entry.stream rfl prepared
@@ -104,7 +115,7 @@ private theorem xor_data {base : Val} (c : XorInvocation base) :
     (s.regs.get .rsp) (retired.stack.trans stack) c.readFrame c.link
   unfold xorPath
   simp only [List.append_assoc, observations_append, prologue_effect _ c.entry.live]
-  change permittedData c.authority
+  change permittedData authority
     (observations xorEnter s ++ (observations (chunksPath count setup) setup ++
       observations xorReturn (execute (chunksPath count setup) setup)))
   rw [body.executes, data_append, data_append]
@@ -124,7 +135,7 @@ private theorem scheduled_xor {base : Val} (c : XorInvocation base) (env : c.Env
       ∀ e ∈ observations (xorPath c.cpu) c.cpu, CallAccess (xorScope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
   have path := xor_path c.cpu c.entry c.pc
   have value := xor_serial c.cpu c.entry
-  have data := xor_data c
+  have data := xor_data c.replayResources
   have replay := path.replay c.code value.live
     (fun e member => ⟨path.fetch_grants c.execImage e member, data e member⟩) c.image_readonly
   obtain ⟨final, native, agreement⟩ := replay.schedule env c.scopeRights 0 c.cpu.mem

@@ -1,0 +1,126 @@
+import Proofs.Poly1305.RISCV64AeadCode
+import Proofs.Poly1305.RISCV64BlocksEqual
+import Proofs.Poly1305.RISCV64EmitEqual
+import Proofs.Poly1305.RISCV64AeadTraceFragment
+import Proofs.ChaCha20.RISCV64XorEqual
+
+namespace Crypto.Poly1305.RISCV64
+
+open Crypto.RISCV64 (CPU Reg Access)
+
+structure BlockCallTrace (base : Word) (label : CallLabel) (frame key nonce : Word)
+    (trace : List (List Access)) : Prop where
+  replay : ∃ s out,
+    Crypto.ChaCha20.RISCV64.BlockReplay (routineAddress base .chaCha20) s
+      Crypto.ChaCha20.RISCV64.blockPath trace.tail out ∧
+    trace = [.fetch (callPC base label) 4] :: trace.tail ∧
+    s.pc = routineAddress base .chaCha20 ∧ s.reg 1#5 = resume base label ∧ s.reg 2#5 = frame ∧
+    Crypto.ChaCha20.RISCV64.key s = key ∧ Crypto.ChaCha20.RISCV64.nonce s = nonce ∧
+    Crypto.ChaCha20.RISCV64.destination s = frame
+
+theorem BlockCallTrace.public {base label frame key nonce left right}
+    (a : BlockCallTrace base label frame key nonce left) (b : BlockCallTrace base label frame key nonce right) :
+    left = right := by
+  obtain ⟨s, outS, bodyS, headS, pcS, linkS, spS, keyS, nonceS, dstS⟩ := a.replay
+  obtain ⟨t, outT, bodyT, headT, pcT, linkT, spT, keyT, nonceT, dstT⟩ := b.replay
+  have same : Crypto.ChaCha20.RISCV64.SameBlockAddresses s t :=
+    ⟨pcS.trans pcT.symm, (linkS.trans linkT.symm), spS.trans spT.symm,
+      keyS.trans keyT.symm, nonceS.trans nonceT.symm, dstS.trans dstT.symm⟩
+  exact headS.trans ((congrArg (List.cons _) (bodyS.observed.symm.trans
+    ((Crypto.ChaCha20.RISCV64.block_public_trace same).trans bodyT.observed))).trans headT.symm)
+
+theorem BlockCallTrace.cost {base label frame key nonce trace}
+    (a : BlockCallTrace base label frame key nonce trace) : trace.length ≤ 2000 := by
+  obtain ⟨s, out, body, head, _⟩ := a.replay
+  calc
+    trace.length = 1 + trace.tail.length := by simpa only [List.length_cons, Nat.add_comm] using congrArg List.length head
+    _ ≤ 2000 := by rw [body.event_count]; decide +kernel
+
+structure CipherCallTrace (base : Word) (label : CallLabel) (frame key nonce src dst : Word)
+    (n : Nat) (trace : List (List Access)) : Prop where
+  replay : ∃ s out,
+    Crypto.ChaCha20.RISCV64.LinkedExecution (routineAddress base .chaCha20) s
+      (Crypto.ChaCha20.RISCV64.xorPath s) trace.tail out ∧
+    trace = [.fetch (callPC base label) 4] :: trace.tail ∧
+    Crypto.ChaCha20.RISCV64.XorEntry s ∧
+    s.pc = routineAddress base .chaCha20 + BitVec.ofNat 64 Crypto.ChaCha20.RISCV64.xorOffset ∧
+    (routineAddress base .chaCha20).toNat % 2 = 0 ∧
+    s.reg 1#5 = resume base label ∧ s.reg 2#5 = frame ∧
+    s.reg 10#5 = key ∧ s.reg 11#5 = nonce ∧ s.reg 13#5 = src ∧
+    s.reg 14#5 = dst ∧ s.reg 15#5 = BitVec.ofNat 64 n ∧ n < 2 ^ 64
+
+private theorem linked_observed {base s t ops events}
+    (run : Crypto.ChaCha20.RISCV64.LinkedExecution base s ops events t) :
+    events = Crypto.ChaCha20.RISCV64.observations ops s := by
+  induction run with
+  | nil => rfl
+  | step _ _ _ ih => simp only [Crypto.ChaCha20.RISCV64.observations, ih]
+
+theorem CipherCallTrace.public {base label frame key nonce src dst n left right}
+    (a : CipherCallTrace base label frame key nonce src dst n left)
+    (b : CipherCallTrace base label frame key nonce src dst n right) : left = right := by
+  obtain ⟨s, outS, bodyS, headS, entryS, pcS, align, linkS, spS, keyS, nonceS, srcS, dstS, nS, _⟩ := a.replay
+  obtain ⟨t, outT, bodyT, headT, entryT, pcT, _, linkT, spT, keyT, nonceT, srcT, dstT, nT, _⟩ := b.replay
+  have same : Crypto.ChaCha20.RISCV64.SameXorInputs s t :=
+    ⟨pcS.trans pcT.symm, spS.trans spT.symm, keyS.trans keyT.symm,
+      nonceS.trans nonceT.symm, srcS.trans srcT.symm, dstS.trans dstT.symm, nS.trans nT.symm, linkS.trans linkT.symm⟩
+  exact headS.trans ((congrArg (List.cons _) ((linked_observed bodyS).trans
+    ((Crypto.ChaCha20.RISCV64.xor_public_trace same entryS entryT pcS align).trans (linked_observed bodyT).symm))).trans headT.symm)
+
+theorem CipherCallTrace.cost {base label frame key nonce src dst n trace}
+    (a : CipherCallTrace base label frame key nonce src dst n trace) :
+    trace.length ≤ 41 + 1901 * ((n + 63) / 64) := by
+  obtain ⟨s, out, body, head, entry, pc, align, link, sp, keyEq, nonceEq, srcEq, dstEq, count, fits⟩ := a.replay
+  have bound := Crypto.ChaCha20.RISCV64.xor_path_bound s
+  rw [count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits] at bound
+  calc
+    trace.length = 1 + trace.tail.length := by simpa only [List.length_cons, Nat.add_comm] using congrArg List.length head
+    _ ≤ _ := by rw [body.event_count]; omega
+
+structure AbsorbCallTrace (base : Word) (label : CallLabel) (frame state source : Word)
+    (n : Nat) (trace : List (List Access)) : Prop where
+  replay : ∃ s out,
+    BlocksReplay (routineAddress base .absorb) s (blocksPath (remaining s)) trace.tail out ∧
+    trace = [.fetch (callPC base label) 4] :: trace.tail ∧
+    s.pc = routineAddress base .absorb ∧ s.reg 1#5 = resume base label ∧ s.reg 2#5 = frame ∧
+    s.reg 10#5 = state ∧ s.reg 11#5 = source ∧ s.reg 12#5 = BitVec.ofNat 64 n ∧ n < 2 ^ 64
+
+theorem AbsorbCallTrace.public {base label frame state source n left right}
+    (a : AbsorbCallTrace base label frame state source n left) (b : AbsorbCallTrace base label frame state source n right) :
+    left = right := by
+  obtain ⟨s, outS, bodyS, headS, pcS, linkS, spS, stateS, srcS, noS, fitsS⟩ := a.replay
+  obtain ⟨t, outT, bodyT, headT, pcT, linkT, spT, stateT, srcT, noT, fitsT⟩ := b.replay
+  have same := blockPublic_entry s t (pcS.trans pcT.symm) (spS.trans spT.symm)
+    (stateS.trans stateT.symm) (srcS.trans srcT.symm) (noS.trans noT.symm) (linkS.trans linkT.symm)
+  have tail := blocks_public same (bodyS.execution ▸ bodyS) (bodyT.execution ▸ bodyT)
+  exact headS.trans ((congrArg (List.cons _) tail).trans headT.symm)
+
+theorem AbsorbCallTrace.cost {base label frame state source n trace}
+    (a : AbsorbCallTrace base label frame state source n trace) : trace.length ≤ 160 * n + 15 := by
+  obtain ⟨s, out, body, head, pc, link, sp, stateEq, srcEq, count, fits⟩ := a.replay
+  have bound := blocks_path_length s
+  change (blocksPath (remaining s)).length ≤ 160 * (s.reg 12#5).toNat + 14 at bound
+  rw [count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits] at bound
+  calc
+    trace.length = 1 + trace.tail.length := by simpa only [List.length_cons, Nat.add_comm] using congrArg List.length head
+    _ ≤ _ := by rw [body.event_count]; omega
+
+structure LeafCallTrace (ops : List Op) (base : Word) (label : CallLabel)
+    (routine : CallRoutine) (inputs : List (Reg × Word)) (trace : List (List Access)) : Prop where
+  head : trace = [.fetch (callPC base label) 4] :: trace.tail
+  leaf : FragmentTrace ops (routineAddress base routine) ((1#5, resume base label) :: inputs) trace.tail
+
+theorem LeafCallTrace.public {ops base label routine inputs left right}
+    (a : LeafCallTrace ops base label routine inputs left) (b : LeafCallTrace ops base label routine inputs right)
+    (checked : (publicPath ops (((1#5, resume base label) :: inputs).map Prod.fst)).isSome = true) :
+    left = right :=
+  a.head.trans ((congrArg (List.cons _) (a.leaf.public b.leaf checked)).trans b.head.symm)
+
+theorem LeafCallTrace.cost {ops base label routine inputs trace} (a : LeafCallTrace ops base label routine inputs trace) :
+    trace.length = 1 + ops.length := by
+  calc
+    trace.length = 1 + trace.tail.length := by simpa only [List.length_cons, Nat.add_comm] using congrArg List.length a.head
+    _ = _ := by rw [a.leaf.cost]
+
+
+end Crypto.Poly1305.RISCV64

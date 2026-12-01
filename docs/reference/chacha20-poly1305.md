@@ -157,6 +157,24 @@ Status of `crypto_chacha20_aead_decrypt` when the tag does not match, or `sealed
   - Each case again with one bit flipped, which must give `CRYPTO_CHACHA20_POLY1305_FAIL`; `sealed` of 0 to 15 bytes; and a tag checked against other AAD.
   - Expected results: `cryptography` 50.0.2 (OpenSSL), pinned with hashes in [tests/generator/requirements.txt](../../tests/generator/requirements.txt).
 
+## Proofs
+
+The `equal` theorems cover both common-ABI assembly entry points and their linked ChaCha20 and Poly1305 calls. The stateless baseline covers reference conformance, memory safety, concurrent execution, public control and addresses, permitted disclosures, and instruction timing under the caller and target assumptions. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean)
+
+The public inputs are pointers, the return address, byte-list offsets and counts, and output capacity. The key, nonce, payload and additional data can be private. Encryption exposes the reference ciphertext and tag. Decryption exposes the authentication result after the public length and capacity checks, and plaintext on success. The caller keeps private stack and caller-clobbered register contents protected and applies this disclosure policy to preparation, invocation timing and use of results.
+
+The timing argument compares modeled instruction and address traces. The target profile assumes that the admitted instructions have operand-independent timing under the same observations.
+
+The Lean reference wraps EthLib’s `encrypt` and `decrypt` with the library’s `ByteList` layout and status codes. [Lean reference](../../lean/Reference/Poly1305.lean) · [Pinned EthLib source](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/ChaCha20Poly1305.lean)
+
+| ISA | Statements and proofs | Target artifacts |
+|---|---|---|
+| ARM64 | [Encrypt and decrypt](../../lean/Proofs/Poly1305/ARM64AeadEqual.lean) | Linux, Windows, macOS |
+| x86-64 | [Encrypt and decrypt](../../lean/Proofs/Poly1305/X86AeadEqual.lean) | Linux, Windows, macOS |
+| RV64 | [Encrypt and decrypt](../../lean/Proofs/Poly1305/RISCV64AeadEqual.lean) | Linux |
+
+CI populates the `equal` column after it validates the external statement pin, fresh kernel replay, axiom audit, linked artifact checks and checked receipts for both callees. [Verification scope](../../lean/verification-scope.json)
+
 ## Results
 
 <!-- CI generates the tick table for each function here. -->

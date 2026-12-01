@@ -64,6 +64,37 @@ theorem XorInvocation.frameExtent {base : Address} (call : XorInvocation base) :
     Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
   omega
 
+/-- Resources needed by the decoded XOR call, independent of the enclosing borrow scope. -/
+structure XorResources (cpu : Arm64.State) : Prop where
+  running : cpu.status = .Running
+  stackAligned : cpu.sp.toNat % 16 = 0
+  frameExtent : (xorFrameRegion cpu).Valid
+  counterBound : (UInt32.ofBitVec (cpu.readReg32 .x2)).toNat +
+    ((xorInputRegion cpu).bytes + 63) / 64 ≤ 2 ^ 32
+  keyExtent : (xorKeyRegion cpu).Valid
+  nonceExtent : (xorNonceRegion cpu).Valid
+  inputExtent : (xorInputRegion cpu).Valid
+  outputExtent : (xorOutputRegion cpu).Valid
+  keyFrame : (xorKeyRegion cpu).Disjoint (xorFrameRegion cpu)
+  nonceFrame : (xorNonceRegion cpu).Disjoint (xorFrameRegion cpu)
+  inputFrame : (xorInputRegion cpu).Disjoint (xorFrameRegion cpu)
+  outputKey : (xorOutputRegion cpu).Disjoint (xorKeyRegion cpu)
+  outputNonce : (xorOutputRegion cpu).Disjoint (xorNonceRegion cpu)
+  outputInput : (xorOutputRegion cpu).Disjoint (xorInputRegion cpu)
+  outputFrame : (xorOutputRegion cpu).Disjoint (xorFrameRegion cpu)
+  keyRead : ∀ p, (xorKeyRegion cpu).Contains p → cpu.mem.canRead p 1 = true
+  nonceRead : ∀ p, (xorNonceRegion cpu).Contains p → cpu.mem.canRead p 1 = true
+  inputRead : ∀ p, (xorInputRegion cpu).Contains p → cpu.mem.canRead p 1 = true
+  frameRead : ∀ p, (xorFrameRegion cpu).Contains p → cpu.mem.canRead p 1 = true
+  frameWrite : ∀ p, (xorFrameRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
+  outputWrite : ∀ p, (xorOutputRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
+
+theorem XorInvocation.resources {base : Address} (call : XorInvocation base) : XorResources call.cpu :=
+  ⟨call.running, call.stackAligned, call.frameExtent, call.counterBound, call.keyExtent, call.nonceExtent,
+    call.inputExtent, call.outputExtent, call.keyFrame, call.nonceFrame, call.inputFrame, call.outputKey,
+    call.outputNonce, call.outputInput, call.outputFrame, call.keyRead, call.nonceRead, call.inputRead,
+    call.frameRead, call.frameWrite, call.outputWrite⟩
+
 private theorem apart (x y : Region) (xValid : x.Valid) (yValid : y.Valid) (sep : x.Disjoint y)
     (i : Nat) (bound : i < x.bytes) : y.bytes ≤ (atByte x.base i - y.base).toNat :=
   caller_outside_delta y yValid _ fun h =>
@@ -106,25 +137,25 @@ private theorem setup_counter (s : Arm64.State) :
     Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x19, Arm64.Reg.x20, Arm64.Reg.x21, Arm64.Reg.x22,
     Arm64.Reg.x23, Arm64.Reg.x24, Arm64.Reg.x29]
 
-theorem XorInvocation.inputs_away {base : Address} (call : XorInvocation base) :
-    inputDisjoint call.cpu (call.cpu.readReg64 .x0) 32 ∧
-    inputDisjoint call.cpu (call.cpu.readReg64 .x1) 12 ∧
-    inputDisjoint call.cpu (call.cpu.readReg64 .x3) (call.cpu.readReg64 .x5).toNat := by
-  have frame := stack_slice call.cpu 96 96 (by decide) (by decide) call.frameExtent
-  have beginFrame : atByte (xorFrameRegion call.cpu).base 96 = wrapperFrame call.cpu := by
+theorem XorResources.inputs_away {cpu : Arm64.State} (call : XorResources cpu) :
+    inputDisjoint cpu (cpu.readReg64 .x0) 32 ∧
+    inputDisjoint cpu (cpu.readReg64 .x1) 12 ∧
+    inputDisjoint cpu (cpu.readReg64 .x3) (cpu.readReg64 .x5).toNat := by
+  have frame := stack_slice cpu 96 96 (by decide) (by decide) call.frameExtent
+  have beginFrame : atByte (xorFrameRegion cpu).base 96 = wrapperFrame cpu := by
     simp [xorFrameRegion, wrapperFrame, atByte, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rw [beginFrame] at frame
-  exact ⟨fun i hi => apart (xorKeyRegion call.cpu) _ call.keyExtent frame.1
+  exact ⟨fun i hi => apart (xorKeyRegion cpu) _ call.keyExtent frame.1
       (fun p h => call.keyFrame p ⟨h.1, frame.2 p h.2⟩) i hi,
-    fun i hi => apart (xorNonceRegion call.cpu) _ call.nonceExtent frame.1
+    fun i hi => apart (xorNonceRegion cpu) _ call.nonceExtent frame.1
       (fun p h => call.nonceFrame p ⟨h.1, frame.2 p h.2⟩) i hi,
-    fun i hi => apart (xorInputRegion call.cpu) _ call.inputExtent frame.1
+    fun i hi => apart (xorInputRegion cpu) _ call.inputExtent frame.1
       (fun p h => call.inputFrame p ⟨h.1, frame.2 p h.2⟩) i hi⟩
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7500000 in
-theorem XorInvocation.entry {base : Address} (call : XorInvocation base) : XorEntry call.cpu := by
-  let s := call.cpu
+theorem XorResources.entry {cpu : Arm64.State} (call : XorResources cpu) : XorEntry cpu := by
+  let s := cpu
   let u := streamSetup s
   obtain ⟨_, stack, key, nonce, source, target, count⟩ := setup_values s
   change u.sp = s.sp - 160#64 at stack
@@ -255,5 +286,14 @@ theorem XorInvocation.entry {base : Address} (call : XorInvocation base) : XorEn
     apply apart _ _ saved.1 call.outputExtent _ i hi
     intro p h
     exact call.outputFrame p ⟨h.2, saved.2 p h.1⟩
+
+theorem XorInvocation.inputs_away {base : Address} (call : XorInvocation base) :
+    inputDisjoint call.cpu (call.cpu.readReg64 .x0) 32 ∧
+    inputDisjoint call.cpu (call.cpu.readReg64 .x1) 12 ∧
+    inputDisjoint call.cpu (call.cpu.readReg64 .x3) (call.cpu.readReg64 .x5).toNat :=
+  call.resources.inputs_away
+
+theorem XorInvocation.entry {base : Address} (call : XorInvocation base) : XorEntry call.cpu :=
+  call.resources.entry
 
 end Crypto.ChaCha20.ARM64

@@ -87,6 +87,11 @@ private theorem modeled_nonvolatile {s t : Arm64.State} (result : XorResult s t)
     exact platform
   · simpa only [nonvolatile, yes] using result.saved j
 
+theorem xor_replay_abi {base : Address} {s t : Arm64.State} {events : List InstructionObservation}
+    (replay : Replay base s (xorPath s) events t) (result : XorResult s t) : ModeledCPUABI s t := by
+  obtain ⟨stable, platform⟩ := replay.xor_stable (xor_path_allowed s) (xor_keeps s)
+  exact modeled_cpu_abi s t stable (modeled_nonvolatile result platform) result.stack
+
 attribute [local irreducible] runDecoded runXor runChunks
 
 private theorem native_xor_result {base : Address} (call : XorInvocation base) (serial out : Arm64.State)
