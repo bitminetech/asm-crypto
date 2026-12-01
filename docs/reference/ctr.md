@@ -155,7 +155,7 @@ The first counter block T1.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_aes128_ctr_xor`
 
@@ -163,4 +163,4 @@ The first counter block T1.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |

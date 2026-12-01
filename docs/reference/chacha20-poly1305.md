@@ -185,7 +185,7 @@ CI populates the `equal` column after it validates the external statement pin, f
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_chacha20_aead_decrypt`
 
@@ -193,4 +193,4 @@ CI populates the `equal` column after it validates the external statement pin, f
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |

@@ -1680,7 +1680,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_blob_to_kzg_commitment`
 
@@ -1688,7 +1688,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_compute_kzg_proof`
 
@@ -1696,7 +1696,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_verify_kzg_proof`
 
@@ -1704,7 +1704,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_compute_blob_kzg_proof`
 
@@ -1712,7 +1712,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_verify_blob_kzg_proof`
 
@@ -1720,7 +1720,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_verify_blob_kzg_proof_batch`
 
@@ -1728,7 +1728,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_compute_challenge`
 
@@ -1736,7 +1736,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_mul`
 
@@ -1744,7 +1744,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_add`
 
@@ -1752,7 +1752,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_sub`
 
@@ -1760,7 +1760,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_neg`
 
@@ -1768,7 +1768,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_pow`
 
@@ -1776,7 +1776,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_inverse`
 
@@ -1784,7 +1784,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_from_bytes`
 
@@ -1792,7 +1792,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_from_digest`
 
@@ -1800,7 +1800,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_from_u64`
 
@@ -1808,7 +1808,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_canonical`
 
@@ -1816,7 +1816,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_fr_to_bytes`
 
@@ -1824,7 +1824,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_roots_of_unity`
 
@@ -1832,7 +1832,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_bit_reversal`
 
@@ -1840,7 +1840,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_batch_inverse`
 
@@ -1848,7 +1848,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_blob_to_poly`
 
@@ -1856,7 +1856,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_validate_g1`
 
@@ -1864,7 +1864,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_challenge`
 
@@ -1872,7 +1872,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_g1_lincomb`
 
@@ -1880,7 +1880,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_domain`
 
@@ -1888,7 +1888,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_evaluate`
 
@@ -1896,7 +1896,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_quotient_in_domain`
 
@@ -1904,7 +1904,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_proof_impl`
 
@@ -1912,7 +1912,7 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_kzg_verify_impl`
 
@@ -1920,4 +1920,4 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |

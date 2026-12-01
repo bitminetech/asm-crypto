@@ -844,7 +844,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_decompress`
 
@@ -852,7 +852,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_ecdh`
 
@@ -860,7 +860,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_sign`
 
@@ -868,7 +868,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_verify`
 
@@ -876,7 +876,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_lift_x`
 
@@ -884,7 +884,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_point_mul`
 
@@ -892,7 +892,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_point_add`
 
@@ -900,7 +900,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_point_double`
 
@@ -908,7 +908,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_point_affine`
 
@@ -916,7 +916,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_mod_pow`
 
@@ -924,7 +924,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_mod_mul`
 
@@ -932,7 +932,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_mod_add`
 
@@ -940,7 +940,7 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `crypto_secp256k1_mod_sub`
 
@@ -948,4 +948,4 @@ Status when a public key is not a valid point in the form the function takes: co
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| RISC-V |  |  |  |  |
