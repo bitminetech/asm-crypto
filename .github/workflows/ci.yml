@@ -304,6 +304,59 @@ jobs:
           name: chacha-proof-checks
           path: build/verification/
 
+  poly1305-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check Poly1305 axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v ld.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_poly1305_supporting_proofs.sh
+      - name: Check externally pinned Poly1305 equal
+        if: vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.POLY1305_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.POLY1305_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/poly1305-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --poly1305 \
+            --trusted-manifest "$RUNNER_TEMP/poly1305-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: poly1305-proof-checks
+          path: build/verification/
+
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -435,7 +488,7 @@ jobs:
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   results:
-    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, build, linux, windows, macos]
+    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, poly1305-proofs, build, linux, windows, macos]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -474,6 +527,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
         with: { name: chacha-proof-checks, path: chacha-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with: { name: poly1305-proof-checks, path: poly1305-proof-checks }
       - name: Write the tick tables
         env:
           SUPPORTING_PROOFS_RESULT: ${{ needs.supporting-proofs.result }}
@@ -481,6 +537,7 @@ jobs:
           HKDF_PROOFS_RESULT: ${{ needs.hkdf-proofs.result }}
           KECCAK_PROOFS_RESULT: ${{ needs.keccak-proofs.result }}
           CHACHA_PROOFS_RESULT: ${{ needs.chacha-proofs.result }}
+          POLY1305_PROOFS_RESULT: ${{ needs.poly1305-proofs.result }}
         run: |
           args=(results build)
           if [ "$SUPPORTING_PROOFS_RESULT" = success ]; then
@@ -528,6 +585,13 @@ jobs:
               sudo apt-get update && sudo apt-get install -y llvm-18
             fi
             args+=(--chacha-equal-receipt chacha-proof-checks/checked-equal-chacha20.json)
+          fi
+          if [ "$POLY1305_PROOFS_RESULT" = success ] && [ -f poly1305-proof-checks/checked-equal-poly1305.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v ld.lld; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--poly1305-equal-receipt poly1305-proof-checks/checked-equal-poly1305.json)
           fi
           python3 -I tests/runner/tick_tables.py "${args[@]}"
       - name: Write the verification heatmap

@@ -3,7 +3,7 @@ Write the tick table of every documented function into the Results section
 of its document (ARCHITECTURE.md section 10).
 
 Usage: python3 -I tests/runner/tick_tables.py RESULTS_DIR BUILD_DIR [ARM64_EQUAL_RECEIPT]
-       [--x86-equal-receipt PATH] [--riscv64-equal-receipt PATH] [--hmac-equal-receipt PATH] [--hkdf-equal-receipt PATH] [--keccak-equal-receipt PATH] [--chacha-equal-receipt PATH]
+       [--x86-equal-receipt PATH] [--riscv64-equal-receipt PATH] [--hmac-equal-receipt PATH] [--hkdf-equal-receipt PATH] [--keccak-equal-receipt PATH] [--chacha-equal-receipt PATH] [--poly1305-equal-receipt PATH]
 Runs from the repo root.
 
 - RESULTS_DIR holds results-<os>-<isa>.txt: the runner output of each target.
@@ -221,12 +221,20 @@ def tick(function, role, os_name, isa, results_dir, graph, roles):
     return bool(tested_by) and tested_by <= ok
 
 
-def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=False, chacha=False):
+def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=False, chacha=False, poly1305=False):
     if receipt_path is None:
         return {}
     try:
-        from hmac_equal import CHACHA, HKDF, HMAC, KECCAK, validate_receipt
-        proof = CHACHA if chacha else KECCAK if keccak else HKDF if hkdf else HMAC
+        from hmac_equal import CHACHA, HKDF, HMAC, KECCAK, POLY1305, validate_receipt
+        proof = HMAC
+        if hkdf:
+            proof = HKDF
+        if keccak:
+            proof = KECCAK
+        if chacha:
+            proof = CHACHA
+        if poly1305:
+            proof = POLY1305
         receipt = json.loads(Path(receipt_path).read_text())
         return validate_receipt(Path(root).resolve(), Path(build_dir).resolve(), receipt, proof)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
@@ -235,7 +243,8 @@ def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=Fals
 
 
 def table(function, role, results_dir, graphs, roles, equal_checked=False, x86_equal_checked=False,
-          riscv64_equal_checked=False, hmac_claims=None, hkdf_claims=None, keccak_claims=None, chacha_claims=None):
+          riscv64_equal_checked=False, hmac_claims=None, hkdf_claims=None, keccak_claims=None, chacha_claims=None,
+          poly1305_claims=None):
     lines = [f"### `{function}`", "", "| ISA | Linux | Windows | macOS | `equal` |", "|---|---|---|---|---|"]
     for isa, label in ISAS:
         cells = [TICK if tick(function, role, o, isa, results_dir, graphs[isa], roles) else "" for o in OSES]
@@ -248,13 +257,14 @@ def table(function, role, results_dir, graphs, roles, equal_checked=False, x86_e
         all_targets_proof = any(all(
             cell == TICK and function in (claims or {}).get(f"{os_name}-{isa}", ())
             for os_name, cell in zip(OSES, cells) if (os_name, isa) in SUPPORTED)
-            for claims in (keccak_claims, chacha_claims))
+            for claims in (keccak_claims, chacha_claims, poly1305_claims))
         lines.append("| " + " | ".join([label] + cells + [TICK if proof or linux_proof or all_targets_proof else ""]) + " |")
     return "\n".join(lines)
 
 
 def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv64_receipt_path=None,
-         hmac_receipt_path=None, hkdf_receipt_path=None, keccak_receipt_path=None, chacha_receipt_path=None):
+         hmac_receipt_path=None, hkdf_receipt_path=None, keccak_receipt_path=None, chacha_receipt_path=None,
+         poly1305_receipt_path=None):
     root = Path(__file__).resolve().parents[2]
     equal_checked = checked_equal(receipt_path, build_dir, root)
     x86_equal_checked = checked_x86_equal(x86_receipt_path, build_dir, root)
@@ -265,6 +275,7 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
         hkdf_claims = checked_hmac_equal(hkdf_receipt_path, build_dir, root, hkdf=True)
     keccak_claims = checked_hmac_equal(keccak_receipt_path, build_dir, root, keccak=True)
     chacha_claims = checked_hmac_equal(chacha_receipt_path, build_dir, root, chacha=True)
+    poly1305_claims = checked_hmac_equal(poly1305_receipt_path, build_dir, root, poly1305=True)
     docs = documented()
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {isa: callers(build_dir, isa) for isa, _ in ISAS}
@@ -276,7 +287,7 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
             sys.exit(f"{path}: no Results section")
         end = re.search(r"^## ", text[m.end():], re.M)
         rest = text[m.end() + end.start():] if end else ""
-        tables = "\n\n".join(table(f, r, results_dir, graphs, roles, equal_checked, x86_equal_checked, riscv64_equal_checked, hmac_claims, hkdf_claims, keccak_claims, chacha_claims)
+        tables = "\n\n".join(table(f, r, results_dir, graphs, roles, equal_checked, x86_equal_checked, riscv64_equal_checked, hmac_claims, hkdf_claims, keccak_claims, chacha_claims, poly1305_claims)
                              for f, r in functions)
         new = text[: m.end()] + "\n" + MARKER + "\n\n" + tables + "\n" + ("\n" + rest if rest else "")
         if new != text:
@@ -296,6 +307,8 @@ if __name__ == "__main__":
     parser.add_argument("--hkdf-equal-receipt")
     parser.add_argument("--keccak-equal-receipt")
     parser.add_argument("--chacha-equal-receipt")
+    parser.add_argument("--poly1305-equal-receipt")
     args = parser.parse_args()
     main(args.results_dir, args.build_dir, args.arm64_receipt, args.x86_equal_receipt, args.riscv64_equal_receipt,
-         args.hmac_equal_receipt, args.hkdf_equal_receipt, args.keccak_equal_receipt, args.chacha_equal_receipt)
+         args.hmac_equal_receipt, args.hkdf_equal_receipt, args.keccak_equal_receipt, args.chacha_equal_receipt,
+         args.poly1305_equal_receipt)

@@ -90,6 +90,16 @@ CHACHA = Proof("chacha20", "ChaCha20", "docs/reference/chacha20.md",
                ("crypto_chacha20_block", "crypto_chacha20_xor"), check_chacha_artifacts, KECCAK.targets)
 
 
+def check_poly1305_artifacts(build, nm, root):
+    from check_poly1305_linked_images import check
+    return check(build, nm, root)
+
+
+POLY1305 = Proof("poly1305", "Poly1305", "docs/reference/poly1305.md",
+                 ("crypto_poly1305_mac", "crypto_poly1305_init", "crypto_poly1305_blocks", "crypto_poly1305_emit"),
+                 check_poly1305_artifacts, KECCAK.targets)
+
+
 def expected_statement(proof=HMAC):
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
@@ -220,6 +230,7 @@ def main():
     selection.add_argument("--hkdf", dest="proof", action="store_const", const=HKDF)
     selection.add_argument("--keccak", dest="proof", action="store_const", const=KECCAK)
     selection.add_argument("--chacha", dest="proof", action="store_const", const=CHACHA)
+    selection.add_argument("--poly1305", dest="proof", action="store_const", const=POLY1305)
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")
