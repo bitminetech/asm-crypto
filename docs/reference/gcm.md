@@ -245,7 +245,7 @@ Status of `crypto_aes128_gcm_ad` when the tag does not match, or `sealed` is sho
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_aes128_gcm_ad`
 
@@ -253,7 +253,7 @@ Status of `crypto_aes128_gcm_ad` when the tag does not match, or `sealed` is sho
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_aes128_ghash`
 
@@ -261,4 +261,4 @@ Status of `crypto_aes128_gcm_ad` when the tag does not match, or `sealed` is sho
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |

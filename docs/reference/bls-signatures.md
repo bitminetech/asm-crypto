@@ -1082,7 +1082,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_sign`
 
@@ -1090,7 +1090,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_verify`
 
@@ -1098,7 +1098,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_aggregate`
 
@@ -1106,7 +1106,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_fast_aggregate_verify`
 
@@ -1114,7 +1114,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_key_validate`
 
@@ -1122,7 +1122,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_eth_aggregate_pubkeys`
 
@@ -1130,7 +1130,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_eth_fast_aggregate_verify`
 
@@ -1138,7 +1138,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_fast_aggregate_verify_cached`
 
@@ -1146,7 +1146,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_key_cache_fill`
 
@@ -1154,7 +1154,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_secret_key`
 
@@ -1162,7 +1162,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_key_validate_point`
 
@@ -1170,7 +1170,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_aggregate_keys`
 
@@ -1178,7 +1178,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_core_verify`
 
@@ -1186,7 +1186,7 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_core_verify_point`
 
@@ -1202,4 +1202,4 @@ A list that needs at least one entry has none.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |

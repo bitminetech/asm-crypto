@@ -287,7 +287,7 @@ The 11 round keys of FIPS 197 section 5.2, each repeated 4 times, as `Planes`.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_aes128_encrypt4`
 
@@ -295,7 +295,7 @@ The 11 round keys of FIPS 197 section 5.2, each repeated 4 times, as `Planes`.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_aes128_bitslice`
 
@@ -303,7 +303,7 @@ The 11 round keys of FIPS 197 section 5.2, each repeated 4 times, as `Planes`.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_aes128_sbox`
 
@@ -311,7 +311,7 @@ The 11 round keys of FIPS 197 section 5.2, each repeated 4 times, as `Planes`.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_aes128_mix`
 
@@ -319,4 +319,4 @@ The 11 round keys of FIPS 197 section 5.2, each repeated 4 times, as `Planes`.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |

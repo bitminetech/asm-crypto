@@ -43,7 +43,15 @@ jobs:
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
         run: |
-          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+          for attempt in 1 2 3; do
+            if lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep "$((attempt * 5))"
+            fi
+          done
+          exit 1
       - name: Check supporting statements, axioms, kernel replay, vectors and objects
         run: tests/runner/check_supporting_proofs.sh "$PWD/vectors"
       - name: Check RV64 model, fresh kernel replay and linked artifacts
@@ -669,7 +677,10 @@ jobs:
               --jq '.jobs[] | tojson' > "$RUNNER_TEMP/jobs.jsonl"
           python3 -I tests/runner/panels.py "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/jobs.jsonl"
       - name: Commit the tick tables and README panels
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          success() && !contains(needs.*.result, 'failure') &&
+          !contains(needs.*.result, 'cancelled')
         run: |
           git add docs/reference docs/heatmap docs/readme README.md
           if git diff --cached --quiet; then echo "The tick tables and README panels did not change."; exit 0; fi

@@ -683,7 +683,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_hash_to_g2`
 
@@ -691,7 +691,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_xmd`
 
@@ -699,7 +699,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_fp_from_bytes64`
 
@@ -707,7 +707,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_fp2_sgn0`
 
@@ -715,7 +715,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_simple_swu`
 
@@ -723,7 +723,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_swu_g`
 
@@ -731,7 +731,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_iso_map_g2`
 
@@ -739,7 +739,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_psi`
 
@@ -747,7 +747,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_psi2`
 
@@ -755,7 +755,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_g2_mul_neg_x`
 
@@ -763,7 +763,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_clear_cofactor`
 
@@ -771,7 +771,7 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_bls_hash_to_g2_point`
 
@@ -779,4 +779,4 @@ The point is the point at infinity, which has no affine form.
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V |  |  |  |  |
+| RISC-V | ✅ |  |  |  |
