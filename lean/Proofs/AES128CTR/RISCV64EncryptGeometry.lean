@@ -1,0 +1,183 @@
+import Proofs.AES128CTR.RISCV64EncryptRegions
+import Proofs.AES128CTR.RISCV64LeafGeometry
+
+namespace Crypto.AES128CTR.RISCV64
+
+open Crypto.Baseline (Region)
+open Crypto.RISCV64 (CPU Reg)
+open Crypto.Poly1305.RISCV64 (savedBase caller_enter_execution)
+open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
+open Crypto.HMACSHA256 (stackRegion stackRegion_valid stackRegion_slice frame_base_end regionSlice regionSlice_valid
+  regionSlice_inside disjoint_subsets)
+
+structure Encrypt4Separation (s : CPU) : Prop where
+  available : 432 ≤ (s.reg 2#5).toNat
+  dataValid : (encryptDataRegion s).Valid
+  keyValid : (encryptKeyRegion s).Valid
+  stackData : (encryptStackRegion s).Disjoint (encryptDataRegion s)
+  stackKey : (encryptStackRegion s).Disjoint (encryptKeyRegion s)
+  keyData : (encryptKeyRegion s).Disjoint (encryptDataRegion s)
+
+private theorem encrypt_saved_slice (s : CPU) :
+    regionSlice (encryptStackRegion s) 320 104 = ⟨savedBase s, 104⟩ :=
+  stackRegion_slice _ 432 320 104 (by decide)
+
+private theorem encrypt_work_slice (s : CPU) : stackRegion (savedBase s) 320 = regionSlice (encryptStackRegion s) 0 320 := by
+  unfold stackRegion regionSlice encryptStackRegion savedBase
+  rw [BitVec.sub_sub, BitVec.add_zero]
+  rfl
+
+private theorem bitslice_for_encrypt (s ready : CPU) (r : Encrypt4Separation s)
+    (sp : ready.reg 2#5 = savedBase s) (data : ready.reg 10#5 = encrypt4Buffer s) :
+    BitsliceLeafSeparation ready := by
+  have full := stackRegion_valid (s.reg 2#5) 432 r.available
+  have floor : (savedBase s).toNat + 112 = (s.reg 2#5).toNat := frame_base_end _ _ (by have := r.available; omega)
+  apply bitslice_separation_of_regions
+  · rw [sp]; have := r.available; omega
+  · rw [data]; exact r.dataValid
+  · rw [sp, data]
+    have slice : stackRegion (savedBase s) 16 = regionSlice (encryptStackRegion s) 304 16 := by
+      change (⟨s.reg 2#5 - 112#64 - 16#64, 16⟩ : Region) = ⟨s.reg 2#5 - 432#64 + 304#64, 16⟩
+      rw [BitVec.sub_sub, BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+      rfl
+    rw [slice]
+    exact disjoint_subsets r.stackData (regionSlice_inside _ 304 16 full (by change _ ≤ 432; decide)) (fun _ h => h)
+
+private theorem encrypt_key_slot_inside (s : CPU) (r : Encrypt4Separation s) (i : Fin 11) :
+    let slot := planeRegion (s.reg 10#5 + BitVec.ofNat 64 (64 * i.val))
+    slot.Valid ∧ ∀ p, slot.Contains p → (encryptKeyRegion s).Contains p := by
+  let slot := regionSlice (encryptKeyRegion s) (64 * i.val) 64
+  have fits : 64 * i.val + 64 ≤ (encryptKeyRegion s).bytes := by have := i.isLt; change _ ≤ 704; omega
+  exact ⟨regionSlice_valid _ _ _ r.keyValid fits, regionSlice_inside _ _ _ r.keyValid fits⟩
+
+set_option maxRecDepth 8192 in
+private theorem encrypt_prepare_access_of_regions (base : BitVec 64) (s : CPU) (pc : s.pc = encryptPC base 0)
+    (aligned : base.toNat % 2 = 0) (r : Encrypt4Separation s) : Encrypt4PrepareAccess s := by
+  let opened := encrypt4Enter s
+  let ready := encryptForwardEntry opened
+  let packed := encrypt4Forward s
+  let initial := encrypt4FirstKey s
+  obtain ⟨enterRegs, cursor, _⟩ := caller_enter_execution s 0
+  have prologue (r : Reg) : opened.reg r = (s.put 2#5 (savedBase s)).reg r := by
+    unfold Crypto.RISCV64.CPU.reg
+    rw [show opened.regs = _ from enterRegs]
+    rfl
+  have sp : opened.reg 2#5 = savedBase s := by rw [prologue, Crypto.RISCV64.reg_put]; rfl
+  have data : opened.reg 11#5 = encrypt4Buffer s := by
+    rw [prologue, encrypt4Buffer, Crypto.RISCV64.reg_put]
+    rfl
+  have key : opened.reg 10#5 = s.reg 10#5 := by rw [prologue, Crypto.RISCV64.reg_put]; rfl
+  have firstPC : opened.pc = encryptPC base 0x1c := by
+    rw [show opened.pc = _ from cursor, pc]
+    exact encrypt_pc_plus base 0 28
+  have args := encrypt_forward_call_effect base opened firstPC
+  have bitslice := bitslice_for_encrypt s ready r (args.sp.trans sp) (args.buffer.trans data)
+  have run := encrypt_bitslice_call_effect opened ready (opened.reg 11#5) (opened.reg 10#5)
+    (encryptPC base 0x28) (base + BitVec.ofNat 64 bitsliceOffset) false args bitslice (encrypt_return_even base 0x28 aligned (by decide))
+  obtain ⟨_, _, packedKey, packedData, _, _⟩ := run
+  have savedKey : initial.reg 9#5 = s.reg 10#5 := by
+    have shape : initial = (packed.advance 2).put 5#5 0#64 := mix_key_reset_effect packed
+    rw [shape, Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance]
+    exact packedKey.trans key
+  have savedData : initial.reg 18#5 = encrypt4Buffer s := by
+    have shape : initial = (packed.advance 2).put 5#5 0#64 := mix_key_reset_effect packed
+    rw [shape, Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance]
+    exact packedData.trans data
+  have full := stackRegion_valid (s.reg 2#5) 432 r.available
+  have saveValid : (regionSlice (encryptStackRegion s) 320 104).Valid := regionSlice_valid _ _ _ full (by change _ ≤ 432; decide)
+  have workValid : (stackRegion (savedBase s) 320).Valid := by
+    rw [encrypt_work_slice]
+    exact regionSlice_valid _ _ _ full (by change _ ≤ 432; decide)
+  have savedInside : ∀ p, (regionSlice (encryptStackRegion s) 320 104).Contains p → (encryptStackRegion s).Contains p :=
+    regionSlice_inside _ _ _ full (by change _ ≤ 432; decide)
+  have workInside : ∀ p, (stackRegion (savedBase s) 320).Contains p → (encryptStackRegion s).Contains p := by
+    rw [encrypt_work_slice]; exact regionSlice_inside _ _ _ full (by change _ ≤ 432; decide)
+  refine ⟨bitslice, ?_, ?_, ?_⟩
+  · unfold MixKeySeparation keyLoopKeyRegister keyLoopDataRegister
+    simp only [if_true]
+    rw [show (encrypt4FirstKey s).reg 9#5 = _ from savedKey, show (encrypt4FirstKey s).reg 18#5 = _ from savedData]
+    intro i j
+    have inside := encrypt_key_slot_inside s r 0
+    have k0 : planeRegion (s.reg 10#5 + BitVec.ofNat 64 (64 * (0 : Fin 11).val)) = planeRegion (s.reg 10#5) := by simp
+    rw [k0] at inside
+    exact plane_region_outside inside.1 r.dataValid (disjoint_subsets r.keyData inside.2 (fun _ h => h)) i j
+  · intro i j
+    have away := plane_region_outside r.dataValid saveValid
+      (regions_disjoint_swap (disjoint_subsets r.stackData savedInside (fun _ h => h))) i j
+    rw [encrypt_saved_slice] at away
+    exact away
+  · intro slot i j
+    obtain ⟨valid, inside⟩ := encrypt_key_slot_inside s r slot
+    have keyApart := disjoint_subsets r.keyData inside (fun _ h => h)
+    have stackApart := disjoint_subsets (regions_disjoint_swap r.stackKey) inside workInside
+    have frameApart := disjoint_subsets (regions_disjoint_swap r.stackKey) inside savedInside
+    have saved := plane_region_outside valid saveValid frameApart i j
+    rw [encrypt_saved_slice] at saved
+    exact ⟨⟨plane_region_outside valid r.dataValid keyApart i j,
+      plane_region_outside valid workValid stackApart i j⟩, saved⟩
+
+set_option maxRecDepth 8192 in
+theorem encrypt4_access_of_regions (base : BitVec 64) (s : CPU)
+    (pc : s.pc = encryptPC base 0) (aligned : base.toNat % 2 = 0) (r : Encrypt4Separation s) : Encrypt4Access s := by
+  let start := encrypt4AtRounds s
+  have prep := encrypt_prepare_access_of_regions base s pc aligned r
+  obtain ⟨_, _, schedule, buffer, sp, first, atLoop, _⟩ := encrypt4_prepare_effect base s pc aligned prep
+  have around : EncryptScheduleOutside start := by
+    intro k i j
+    unfold scheduleAddress
+    rw [show encryptScheduleRegister start = _ from schedule]
+    have outside := (prep.scheduleOutside k i j).1
+    exact ⟨by rw [show encryptDataRegister start = _ from buffer]; exact outside.buffer,
+      by rw [show start.reg 2#5 = _ from sp]; exact outside.stack⟩
+  have full := stackRegion_valid (s.reg 2#5) 432 r.available
+  have workInside : ∀ p, (stackRegion (savedBase s) 320).Contains p → (encryptStackRegion s).Contains p := by
+    rw [encrypt_work_slice]; exact regionSlice_inside _ _ _ full (by change _ ≤ 432; decide)
+  have available : 320 ≤ (savedBase s).toNat := by
+    have noWrap : (savedBase s).toNat + 112 = (s.reg 2#5).toNat := frame_base_end _ _ (by have := r.available; omega)
+    have := r.available
+    omega
+  have rounds : ∀ n : Nat, ∀ k : Fin 10, k.val < n → EncryptRoundAccess (runEncryptRounds start k.val) k := by
+    intro n
+    induction n with
+    | zero => intro k impossible; omega
+    | succ n ih =>
+      intro k covered
+      by_cases old : k.val < n
+      · exact ih k old
+      · have current : k.val = n := by have := k.isLt; omega
+        let now := runEncryptRounds start k.val
+        have progress := encrypt_round_prefix_effect base start first atLoop aligned around k.val k.isLt.le
+          (fun j hj => ih j (by omega))
+        obtain ⟨_, key, data, count, stack, cursor, _⟩ := progress
+        have workSP : now.reg 2#5 = savedBase s := stack.trans sp
+        have bufferReg : encryptDataRegister now = encrypt4Buffer s := data.trans buffer
+        have loc : now.pc = encryptPC base 0x4e := by rw [show now.pc = _ from cursor, if_pos k.isLt]
+        let slot : Fin 11 := ⟨k.val + 1, by have := k.isLt; omega⟩
+        have ptr : encryptRoundKey now k = s.reg 10#5 + BitVec.ofNat 64 (64 * slot.val) := by
+          unfold encryptRoundKey
+          rw [show now.reg 9#5 = _ from key.trans schedule]
+        obtain ⟨valid, inside⟩ := encrypt_key_slot_inside s r slot
+        exact encrypt_round_access_of_regions base now k loc aligned count
+          (by rw [workSP]; exact available) (by rw [bufferReg]; exact r.dataValid) (by rw [ptr]; exact valid)
+          (by rw [workSP, bufferReg]; exact disjoint_subsets r.stackData workInside (fun _ h => h))
+          (by rw [workSP, ptr]; exact disjoint_subsets r.stackKey workInside inside)
+          (by rw [ptr, bufferReg]; exact disjoint_subsets r.keyData inside (fun _ h => h))
+  have access (k : Fin 10) := rounds 10 k k.isLt
+  obtain ⟨_, _, finalData, _, finalSP, finalPC, _⟩ :=
+    encrypt_rounds_effect base start first atLoop aligned access around 10 (by decide)
+  let finish := encrypt4Rounds s
+  have inverse := encrypt_inverse_call_effect base finish finalPC
+  have back := bitslice_for_encrypt s (encryptInverseEntry finish) r (inverse.sp.trans (finalSP.trans sp))
+    (inverse.buffer.trans (finalData.trans buffer))
+  refine ⟨prep, access, back, ?_⟩
+  intro i j
+  have saveValid : (regionSlice (encryptStackRegion s) 320 104).Valid := regionSlice_valid _ _ _ full (by change _ ≤ 432; decide)
+  have saveInside := regionSlice_inside _ 320 104 full (by change _ ≤ 432; decide)
+  have offset := i.isLt
+  have byte := j.isLt
+  have away := region_byte_outside saveValid r.dataValid (disjoint_subsets r.stackData saveInside (fun _ h => h))
+    (8 * i.val + j.val) (by change _ < 104; omega)
+  rw [encrypt_saved_slice, BitVec.ofNat_add, ← BitVec.add_assoc] at away
+  exact away
+
+end Crypto.AES128CTR.RISCV64

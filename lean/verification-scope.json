@@ -15,8 +15,12 @@
     "lean": "leanprover/lean4:v4.29.1",
     "license": "CC0-1.0",
     "path": "lean/Imports/ethlib",
-    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1.",
+    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1. The AES ByteOrder proof uses the definition of ofLE and an explicit empty-vector lemma. The CTR proof includes the single Nat.repeat lemma it needs, so it can omit the upstream Nat proof module.",
     "files_sha256": {
+      "EthLib/Base/Proofs/ByteOrder.lean": "1cfd03295824643492e03d3267ef94a61c2e3d438f21a936a760fd96dea412ec",
+      "EthLib/Cryptography/Aes/Block.lean": "f38580fe8fd9a29b671b3c8357babf40ee00043c4c56f61adb198d6f9fbe0926",
+      "EthLib/Cryptography/Aes/Ctr.lean": "16d9054a21b0fce072b6f53d9ec9fdd378dd6757cc98748160b1c31c1aafe762",
+      "EthLib/Cryptography/Proofs/Aes/Ctr.lean": "498709228fe114245debeeaf5b68132fae1449b3d22fb6b348535d11d344f543",
       "EthLib/Base/Proofs/Bytes.lean": "4e2e50a6cfad386d491a1b1a06c1367d7496b440c20a090f576b48c4ebc924b0",
       "EthLib/Base/Proofs/Word32.lean": "1e9eb72209ef2cbde450d9ed7e91b4f3c80effddc10f526e38ed117d6d165faf",
       "EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean": "9e03b6b27c8ebc4ff520a3ed4dcff4799c36b31e830078ac6d6a553738cff887",
@@ -1491,5 +1495,133 @@
     "expected_manifest_sha256_variable": "CHACHA20_POLY1305_EXPECTED_MANIFEST_SHA256",
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-chacha20-poly1305.json"
+  },
+  "aes128_ctr_equal": {
+    "proof_id": "equal",
+    "baseline": "Crypto.Baseline.Stateless.Equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_ctr",
+          "crypto_aes128_ctr_xor"
+        ],
+        "statement_modules": {
+          "crypto_aes128_ctr": "lean/Proofs/AES128CTR/ARM64WrapperBaseline.lean",
+          "crypto_aes128_ctr_xor": "lean/Proofs/AES128CTR/ARM64XorBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_ctr": "Crypto.AES128CTR.ARM64.aes128_ctr.equal",
+          "crypto_aes128_ctr_xor": "Crypto.AES128CTR.ARM64.aes128_ctr_xor.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_ctr",
+          "crypto_aes128_ctr_xor"
+        ],
+        "statement_modules": {
+          "crypto_aes128_ctr": "lean/Proofs/AES128CTR/X86WrapperBaseline.lean",
+          "crypto_aes128_ctr_xor": "lean/Proofs/AES128CTR/X86XorBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_ctr": "Crypto.AES128CTR.X86_64.aes128_ctr.equal",
+          "crypto_aes128_ctr_xor": "Crypto.AES128CTR.X86_64.aes128_ctr_xor.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_aes128_ctr",
+          "crypto_aes128_ctr_xor"
+        ],
+        "statement_modules": {
+          "crypto_aes128_ctr": "lean/Proofs/AES128CTR/RISCV64WrapperBaseline.lean",
+          "crypto_aes128_ctr_xor": "lean/Proofs/AES128CTR/RISCV64XorBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_ctr": "Crypto.AES128CTR.RISCV64.aes128_ctr.equal",
+          "crypto_aes128_ctr_xor": "Crypto.AES128CTR.RISCV64.aes128_ctr_xor.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_ctr",
+          "crypto_aes128_ctr_xor"
+        ],
+        "statement_modules": {
+          "crypto_aes128_ctr": "lean/Proofs/AES128CTR/ARM64WrapperBaseline.lean",
+          "crypto_aes128_ctr_xor": "lean/Proofs/AES128CTR/ARM64XorBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_ctr": "Crypto.AES128CTR.ARM64.aes128_ctr.equal",
+          "crypto_aes128_ctr_xor": "Crypto.AES128CTR.ARM64.aes128_ctr_xor.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_ctr",
+          "crypto_aes128_ctr_xor"
+        ],
+        "statement_modules": {
+          "crypto_aes128_ctr": "lean/Proofs/AES128CTR/X86WrapperBaseline.lean",
+          "crypto_aes128_ctr_xor": "lean/Proofs/AES128CTR/X86XorBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_ctr": "Crypto.AES128CTR.X86_64.aes128_ctr.equal",
+          "crypto_aes128_ctr_xor": "Crypto.AES128CTR.X86_64.aes128_ctr_xor.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_ctr",
+          "crypto_aes128_ctr_xor"
+        ],
+        "statement_modules": {
+          "crypto_aes128_ctr": "lean/Proofs/AES128CTR/ARM64WrapperBaseline.lean",
+          "crypto_aes128_ctr_xor": "lean/Proofs/AES128CTR/ARM64XorBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_ctr": "Crypto.AES128CTR.ARM64.aes128_ctr.equal",
+          "crypto_aes128_ctr_xor": "Crypto.AES128CTR.ARM64.aes128_ctr_xor.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_ctr",
+          "crypto_aes128_ctr_xor"
+        ],
+        "statement_modules": {
+          "crypto_aes128_ctr": "lean/Proofs/AES128CTR/X86WrapperBaseline.lean",
+          "crypto_aes128_ctr_xor": "lean/Proofs/AES128CTR/X86XorBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_ctr": "Crypto.AES128CTR.X86_64.aes128_ctr.equal",
+          "crypto_aes128_ctr_xor": "Crypto.AES128CTR.X86_64.aes128_ctr_xor.equal"
+        }
+      }
+    },
+    "reference": {
+      "module": "lean/Reference/AES128CTR.lean",
+      "entries": [
+        "EthLib.Cryptography.Aes.ctr",
+        "EthLib.Cryptography.Aes.cipher",
+        "EthLib.Cryptography.Aes.keyExpansion"
+      ]
+    },
+    "image": "lean/Models/AES128CTRImage.lean",
+    "artifact": "The linked AES-128-CTR wrapper and local XOR helper, their reachable AES routines and constants in the recorded ELF runners and ELF, COFF and Mach-O library archives.",
+    "artifact_check": "tests/runner/check_aes128_ctr_linked_images.py",
+    "artifact_trust": "llvm-nm, llvm-objdump, ELF segment extraction, archive-member lookup, relocation application and byte comparison. Lean checks decoding and fetch against the recorded instruction bytes.",
+    "runtime_binding": "The loader maps executable bytes and read-only constants at the checked offsets without writable physical aliases. The caller supplies the core ABI, declared extents, alignment and borrows. The target supplies the recorded timing profile and the scheduler respects the borrow scope.",
+    "expected_manifest_variable": "AES128_CTR_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "AES128_CTR_EXPECTED_MANIFEST_SHA256",
+    "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
+    "checked_targets_evidence": "build/verification/checked-equal-aes128-ctr.json"
   }
 }

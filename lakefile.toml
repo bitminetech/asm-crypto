@@ -22,7 +22,7 @@ globs = ["Arm64.Trusted.ISA.*", "Arm64.Trusted.Syscalls.*", "Arm64.Trusted.Sysca
 name = "ImportedEthLib"
 srcDir = "lean/Imports/ethlib"
 roots = ["EthLib"]
-globs = ["EthLib.Base.Bytes", "EthLib.Cryptography.Hash.Padding", "EthLib.Cryptography.Hash.Sha256", "EthLib.Cryptography.Proofs.Hash.Sha256", "EthLib.Cryptography.Hash.Hmac", "EthLib.Cryptography.Proofs.Hash.Hmac", "EthLib.Base.Proofs.CodeInjective", "EthLib.Cryptography.Hash.Hkdf", "EthLib.Cryptography.Proofs.Hash.Hkdf", "EthLib.Cryptography.Hash.Keccak", "EthLib.Base.ByteOrder", "EthLib.Base.Word32", "EthLib.Cryptography.ChaCha20Poly1305", "EthLib.Base.Proofs.Bytes", "EthLib.Base.Proofs.Word32", "EthLib.Cryptography.Proofs.ChaCha20Poly1305"]
+globs = ["EthLib.Base.Bytes", "EthLib.Cryptography.Hash.Padding", "EthLib.Cryptography.Hash.Sha256", "EthLib.Cryptography.Proofs.Hash.Sha256", "EthLib.Cryptography.Hash.Hmac", "EthLib.Cryptography.Proofs.Hash.Hmac", "EthLib.Base.Proofs.CodeInjective", "EthLib.Cryptography.Hash.Hkdf", "EthLib.Cryptography.Proofs.Hash.Hkdf", "EthLib.Cryptography.Hash.Keccak", "EthLib.Base.ByteOrder", "EthLib.Base.Word32", "EthLib.Cryptography.ChaCha20Poly1305", "EthLib.Base.Proofs.Bytes", "EthLib.Base.Proofs.Word32", "EthLib.Cryptography.Proofs.ChaCha20Poly1305", "EthLib.Base.Proofs.ByteOrder", "EthLib.Cryptography.Aes.Block", "EthLib.Cryptography.Aes.Ctr", "EthLib.Cryptography.Proofs.Aes.Ctr"]
 
 [[lean_lib]]
 name = "Reference"

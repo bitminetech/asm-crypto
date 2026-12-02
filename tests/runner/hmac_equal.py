@@ -108,6 +108,16 @@ CHACHA20_POLY1305 = Proof(
 )
 
 
+def check_ctr_artifacts(build, nm, root):
+    from check_aes128_ctr_linked_images import check
+    return check(build, nm, root)
+
+
+CTR = Proof("aes128-ctr", "AES128CTR", "docs/reference/ctr.md",
+            ("crypto_aes128_ctr", "crypto_aes128_ctr_xor"), check_ctr_artifacts, KECCAK.targets,
+            review_name="aes128-ctr")
+
+
 def expected_statement(proof=HMAC):
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
@@ -240,6 +250,7 @@ def main():
     selection.add_argument("--chacha", dest="proof", action="store_const", const=CHACHA)
     selection.add_argument("--poly1305", dest="proof", action="store_const", const=POLY1305)
     selection.add_argument("--aead", dest="proof", action="store_const", const=CHACHA20_POLY1305)
+    selection.add_argument("--ctr", dest="proof", action="store_const", const=CTR)
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")

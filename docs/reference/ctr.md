@@ -145,6 +145,28 @@ The first counter block T1.
   - Counters that carry out of the low 32 bits, the low 64 bits and all 128 bits.
   - Expected results: `cryptography` 50.0.2 (OpenSSL), pinned with hashes in [tests/generator/requirements.txt](../../tests/generator/requirements.txt).
 
+## Reference
+
+The Lean reference uses EthLib's [CTR mode](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Aes/Ctr.lean)
+and [AES cipher and key expansion](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Aes/Block.lean).
+The [local adapter](../../lean/Reference/AES128CTR.lean) supplies the byte-list layout and capacity check for the public function, and selects the counter width for the helper.
+
+## Proofs
+
+Both functions have Lean statements of the [stateless `equal` baseline](../../lean/Proofs/StatelessBaseline.lean).
+The wrapper covers success and insufficient output capacity. The helper covers both counter widths and partial final blocks.
+
+| Core ABI | `crypto_aes128_ctr` | `crypto_aes128_ctr_xor` | Helper stack including callees |
+|---|---|---|---|
+| ARM64 AAPCS64 | [Statement](../../lean/Proofs/AES128CTR/ARM64WrapperBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/ARM64XorBaseline.lean) | 544 bytes |
+| x86-64 System V AMD64 | [Statement](../../lean/Proofs/AES128CTR/X86WrapperBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/X86XorBaseline.lean) | 552 bytes including the return address |
+| RV64GC LP64D | [Statement](../../lean/Proofs/AES128CTR/RISCV64WrapperBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/RISCV64XorBaseline.lean) | 608 bytes |
+
+- The caller supplies the declared ABI, aligned buffers with independently established extents, and an exclusive stack and writable output. The helper also requires a valid expanded schedule and a supported counter mode.
+- The loader binds the checked instruction bytes and constants from the linked image at their recorded offsets and prevents writable aliases. The scheduler respects the borrow scope. Neither routine invokes the OS.
+- Addresses, lengths, layout fields, counter mode, and return target are public. The key, expanded schedule, counter bytes, and input contents are secret. The wrapper exposes its status and successful output, and the helper exposes its target bytes. Caller preparation, invocation timing, and use of returned bytes must respect that disclosure policy. The target timing profiles require that modeled instruction costs depend only on the public architectural trace.
+- CI records a checked result after validating the independent statement pin, replaying the Lean kernel checks, auditing axioms, and matching the linked code and constants for each supported target. The [verification scope](../../lean/verification-scope.json) lists the exact theorem names and target profiles.
+
 ## Results
 
 <!-- CI generates the tick table for each function here. -->
