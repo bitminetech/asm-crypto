@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Negative tests for the trusted bootstrap; all manifests here are fixtures."""
 import base64
+import bz2
 import copy
 import gzip
 import hashlib
@@ -53,6 +54,8 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(bootstrap.selected_manifest(encoded, selected), self.manifest)
         compressed = base64.b64encode(gzip.compress(raw, mtime=0)).decode()
         self.assertEqual(bootstrap.selected_manifest(compressed, selected), self.manifest)
+        compact = base64.b64encode(bz2.compress(raw)).decode()
+        self.assertEqual(bootstrap.selected_manifest(compact, selected), self.manifest)
 
     def test_all_three_raw_pins_precede_any_candidate_import(self):
         sentinel = self.root / "executed"
