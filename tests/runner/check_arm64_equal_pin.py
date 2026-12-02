@@ -15,6 +15,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_lean_dependencies import check
+from check_arm64_artifacts import TARGETS, verify_evidence
 from prepare_arm64_equal_review import EXPECTED, source_digest, source_paths
 
 
@@ -64,21 +65,9 @@ def checked_receipt(root, manifest, selected_hash, support, build_dir=None):
         if source_digest(root, path) != snapshot[relative]:
             raise ValueError("supporting evidence is stale: " + relative)
     artifacts = support.get("arm64_artifact_identity", {}).get("artifacts", [])
-    targets = ["linux-arm64", "windows-arm64", "macos-arm64"]
-    if sorted(a.get("target", "") for a in artifacts) != sorted(targets):
-        raise ValueError("all three exact ARM64 artifacts are required")
-    for artifact in artifacts:
-        if artifact.get("object_unwind_checked") is not True or artifact.get("metadata_relocations_checked") is not True:
-            raise ValueError("artifact unwind/relocation validation is missing")
-        for name in ("object_sha256", "archive_sha256", "text_sha256"):
-            if not re.fullmatch("[0-9a-f]{64}", artifact.get(name, "")):
-                raise ValueError("artifact digest is missing: " + name)
-        directory = build_dir / artifact["target"]
-        for name, filename in (("object_sha256", "sha256.o"), ("archive_sha256", "libasm-crypto.a")):
-            if hashlib.sha256((directory / filename).read_bytes()).hexdigest() != artifact[name]:
-                raise ValueError("checked artifact bytes are stale: " + artifact["target"] + "/" + filename)
+    verify_evidence(root, build_dir, artifacts)
     return {"schema": 1, "function": "crypto_sha256", "proof_id": "equal", "isa": "arm64",
-            "theorem": "Crypto.ARM64.sha256.equal", "checked": True, "targets": targets,
+            "theorem": "Crypto.ARM64.sha256.equal", "checked": True, "targets": TARGETS,
             "expected_manifest_sha256": selected_hash,
             "expected_statement_sha256": hashlib.sha256(EXPECTED.encode()).hexdigest(),
             "source_sha256": manifest["source_sha256"], "artifacts": artifacts,

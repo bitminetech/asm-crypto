@@ -25,7 +25,7 @@ def main():
         + [root / name for name in ("lakefile.toml", "lake-manifest.json", "lean-toolchain",
                                     "README.md", "docs/reference/sha-256.md",
                                     ".github/workflows/ci.yml",
-                                    "lean/verification-scope.json", "lean/Models/arm64-sha256.text.hex")]))
+                                    "lean/verification-scope.json")]))
     source_hashes = {str(p.relative_to(root)): source_digest(root, p)
                      for p in source_paths}
     scope = json.loads((root / "lean/verification-scope.json").read_text())

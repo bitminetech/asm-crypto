@@ -1,5 +1,5 @@
 import Arm64.Trusted.ISA.Semantics
-import Models.ARM64Program
+import Models.ARM64SHA256Image
 
 /-!
 Unchanged upstream AArch64 execution semantics, pinned by the `lean/Imports/arm64` Git submodule.

@@ -1,4 +1,4 @@
-import Models.ARM64Program
+import Models.ARM64SHA256Image
 import EthLib.Cryptography.Hash.Sha256
 
 namespace Crypto.ARM64

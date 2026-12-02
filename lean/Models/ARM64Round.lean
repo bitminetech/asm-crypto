@@ -1,4 +1,4 @@
-import Models.ARM64Program
+import Models.ARM64SHA256Image
 
 /-!
 A restricted local A64 model for the straight-line compression-round fragment.

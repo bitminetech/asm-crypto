@@ -150,7 +150,7 @@ def source_paths(root):
            if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc", ".pyo")]
         + [root / name for name in (
             "lakefile.toml", "lake-manifest.json", "lean-toolchain", ".gitmodules",
-            "lean/Models/arm64-sha256.text.hex", "lean/verification-scope.json",
+            "lean/verification-scope.json",
             "docs/reference/sha-256.md", "README.md")])
 
 

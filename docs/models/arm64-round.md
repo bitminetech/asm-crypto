@@ -7,8 +7,8 @@ Model: [ARM64Round.lean](../../lean/Models/ARM64Round.lean).
 - The model executes the compression round at offsets `0x124` through `0x198`.
 - The fragment contains 30 instructions.
 - The loop counter update and branch follow the fragment.
-- The recorded program is [ARM64Program.lean](../../lean/Models/ARM64Program.lean).
-- [check_arm64_artifacts.py](../../tests/runner/check_arm64_artifacts.py) compares that image with Linux, Windows and macOS objects and archives.
+- The recorded program is [ARM64SHA256Image.lean](../../lean/Models/ARM64SHA256Image.lean).
+- [check_arm64_artifacts.py](../../tests/runner/check_arm64_artifacts.py) compares that image with the objects and the executables linked from the Linux, Windows and macOS archives.
 - The full text image is 896 bytes, including alignment and constants.
 - Its SHA-256 is `8c341cfdb8ad9f28a3c84008c8993ba79f1059ac316539aee04885fcbb174744`.
 

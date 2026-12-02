@@ -4,6 +4,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 import tempfile
 import unittest
@@ -12,6 +13,10 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location("tick_tables", Path(__file__).with_name("tick_tables.py"))
 tick = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tick)
+
+from check_arm64_artifacts import IMAGE, LINKED_NAME, check as check_artifacts, model_image
+
+REPOSITORY = Path(__file__).resolve().parents[2]
 
 
 def digest(data):
@@ -29,23 +34,16 @@ class ReceiptTests(unittest.TestCase):
         self.source = self.root / "lean/Proofs/ARM64/NativeEqual.lean"
         self.source.parent.mkdir(parents=True)
         self.source.write_text("-- synthetic source fixture\n")
-        self.image = self.root / "lean/Models/arm64-sha256.text.hex"
-        self.image.parent.mkdir(parents=True)
-        self.image.write_text((b"\x00" * 896).hex())
-        artifacts = []
+        image = self.root / IMAGE
+        image.parent.mkdir(parents=True)
+        shutil.copyfile(REPOSITORY / IMAGE, image)
         for target in tick.ARM64_TARGETS:
             directory = self.build / target
             directory.mkdir(parents=True)
-            obj, archive = ("object:" + target).encode(), ("archive:" + target).encode()
-            (directory / "sha256.o").write_bytes(obj)
-            (directory / "libasm-crypto.a").write_bytes(archive)
-            artifacts.append({"target": target, "object_sha256": digest(obj), "archive_sha256": digest(archive),
-                              "text_sha256": digest(b"\x00" * 896), "text_bytes": 896,
-                              "text_alignment_at_least": 16, "entry_offset": 0, "function_bytes": 604,
-                              "object_unwind_checked": True, "metadata_relocations_checked": True,
-                              "final_link_and_runtime_binding_checked": False})
-            os_name, isa = target.split("-")
-            (self.results / f"results-{os_name}-{isa}.txt").write_text("FUNCTION crypto_sha256 PASS\n")
+            for name in ("sha256.o", "libasm-crypto.a", LINKED_NAME):
+                shutil.copyfile(REPOSITORY / "build" / target / name, directory / name)
+            (self.results / f"results-{target}.txt").write_text("FUNCTION crypto_sha256 PASS\n")
+        artifacts = check_artifacts(self.build, model_image(self.root))
         self.commit = "1" * 40
         self.receipt = {"schema": 1, "function": "crypto_sha256", "proof_id": "equal", "isa": "arm64",
                         "theorem": "Crypto.ARM64.sha256.equal", "checked": True,
@@ -111,12 +109,12 @@ class ReceiptTests(unittest.TestCase):
     def test_reject_stale_build(self):
         self.write()
         (self.build / "macos-arm64/sha256.o").write_bytes(b"changed")
-        with self.assertRaisesRegex(ValueError, "artifact differs"):
+        with self.assertRaisesRegex(ValueError, "archive differs"):
             tick.validate_equal_receipt(self.path, self.build, self.root)
 
     def test_reject_incomplete_artifact_checks(self):
         self.receipt["artifacts"][1]["object_unwind_checked"] = False
-        with self.assertRaisesRegex(ValueError, "image/unwind"):
+        with self.assertRaisesRegex(ValueError, "artifact evidence differs"):
             self.valid()
 
     def test_reject_source_escape(self):

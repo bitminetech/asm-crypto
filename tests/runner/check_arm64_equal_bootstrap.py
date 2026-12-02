@@ -19,7 +19,8 @@ from read_equal_manifest import decode
 
 BOOTSTRAP_SOURCES = ("tests/runner/prepare_arm64_equal_review.py",
                      "tests/runner/check_arm64_equal_pin.py",
-                     "tests/runner/check_lean_dependencies.py")
+                     "tests/runner/check_lean_dependencies.py",
+                     "tests/runner/check_arm64_artifacts.py")
 
 
 def load_module(name, path):
@@ -122,6 +123,7 @@ def validate(root, evidence, build, manifest, selected_hash):
     verify_candidate_sources(root, manifest)
     # All candidate sources are now matched to the external immutable pin.
     load_module("check_lean_dependencies", root / BOOTSTRAP_SOURCES[2])
+    load_module("check_arm64_artifacts", root / BOOTSTRAP_SOURCES[3])
     checker = load_module("check_arm64_equal_pin", root / BOOTSTRAP_SOURCES[1])
     tables = load_module("tick_tables", root / "tests/runner/tick_tables.py")
     support = json.loads((evidence / "status.json").read_text())

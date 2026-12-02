@@ -32,6 +32,7 @@ import subprocess
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_arm64_artifacts import TARGETS as ARM64_TARGETS, verify_evidence
 from prepare_arm64_equal_review import EXPECTED, source_digest
 
 OSES = ("linux", "windows", "macos")
@@ -39,10 +40,6 @@ ISAS = (("x86_64", "x86-64"), ("arm64", "ARM64"), ("riscv64", "RISC-V"))
 SUPPORTED = {(o, i) for o in OSES for i, _ in ISAS} - {("windows", "riscv64"), ("macos", "riscv64")}
 TICK = "✅"
 MARKER = "<!-- CI generates the tick table for each function here. -->"
-
-
-
-ARM64_TARGETS = ["linux-arm64", "windows-arm64", "macos-arm64"]
 
 
 def validate_equal_receipt(receipt_path, build_dir, root):
@@ -78,23 +75,7 @@ def validate_equal_receipt(receipt_path, build_dir, root):
         path = (root / relative).resolve()
         if not path.is_relative_to(root) or source_digest(root, path) != digest:
             raise ValueError("receipt semantic dependency differs: " + relative)
-    artifacts = receipt.get("artifacts")
-    if not isinstance(artifacts, list) or len(artifacts) != 3 or any(not isinstance(a, dict) for a in artifacts):
-        raise ValueError("receipt must bind three ARM64 artifacts")
-    if sorted(a.get("target", "") for a in artifacts) != sorted(ARM64_TARGETS):
-        raise ValueError("receipt ARM64 target set differs")
-    image = bytes.fromhex((root / "lean/Models/arm64-sha256.text.hex").read_text())
-    image_hash = hashlib.sha256(image).hexdigest()
-    for artifact in artifacts:
-        if (artifact.get("text_sha256") != image_hash or artifact.get("text_bytes") != 896 or
-                len(image) != 896 or artifact.get("function_bytes") != 604 or artifact.get("entry_offset") != 0 or
-                type(artifact.get("text_alignment_at_least")) is not int or artifact["text_alignment_at_least"] < 16 or
-                artifact.get("object_unwind_checked") is not True or artifact.get("metadata_relocations_checked") is not True):
-            raise ValueError("receipt lacks exact image/unwind evidence")
-        directory = build_dir / artifact["target"]
-        for filename, field in (("sha256.o", "object_sha256"), ("libasm-crypto.a", "archive_sha256")):
-            if hashlib.sha256((directory / filename).read_bytes()).hexdigest() != artifact.get(field):
-                raise ValueError("receipt artifact differs: " + artifact["target"] + "/" + filename)
+    verify_evidence(root, build_dir, receipt.get("artifacts"))
     return True
 
 

@@ -10,7 +10,7 @@ SPEC = importlib.util.spec_from_file_location("artifacts", HERE / "check_arm64_a
 artifacts = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(artifacts)
 ROOT = HERE.parents[1]
-EXPECTED = bytes.fromhex((ROOT / "lean/Models/arm64-sha256.text.hex").read_text())
+EXPECTED = artifacts.model_image(ROOT)
 
 
 def section_locations(data, os):
@@ -51,16 +51,16 @@ class ArtifactBoundary(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.build = Path(self.temp.name) / "build"
         for os in ("linux", "windows", "macos"):
             source = ROOT / "build" / (os + "-arm64")
-            dest = self.root / "build" / source.name
+            dest = self.build / source.name
             dest.mkdir(parents=True)
-            for name in ("sha256.o", "libasm-crypto.a"):
+            for name in ("sha256.o", "libasm-crypto.a", artifacts.LINKED_NAME):
                 (dest / name).write_bytes((source / name).read_bytes())
 
     def change_object_and_archive(self, os, mutate):
-        directory = self.root / "build" / (os + "-arm64")
+        directory = self.build / (os + "-arm64")
         path = directory / "sha256.o"
         before = path.read_bytes()
         after = mutate(before)
@@ -71,7 +71,7 @@ class ArtifactBoundary(unittest.TestCase):
         path.write_bytes(after)
 
     def test_original_objects_and_archives(self):
-        self.assertEqual(len(artifacts.check(self.root, EXPECTED)), 3)
+        self.assertEqual(len(artifacts.check(self.build, EXPECTED)), 3)
 
     def test_changed_instruction_and_constant_rejected_on_each_os(self):
         for os in ("linux", "windows", "macos"):
@@ -82,32 +82,32 @@ class ArtifactBoundary(unittest.TestCase):
                         return data[:offset] + bytes([data[offset] ^ 1]) + data[offset + 1:]
                     self.change_object_and_archive(os, mutate)
                     with self.assertRaisesRegex(ValueError, "instructions/constants"):
-                        artifacts.check(self.root, EXPECTED)
+                        artifacts.check(self.build, EXPECTED)
                     # Restore both artifacts for the next independent mutation.
                     for name in ("sha256.o", "libasm-crypto.a"):
                         source = ROOT / "build" / (os + "-arm64") / name
-                        (self.root / "build" / source.parent.name / name).write_bytes(source.read_bytes())
+                        (self.build / source.parent.name / name).write_bytes(source.read_bytes())
 
     def test_archive_object_mismatch_rejected(self):
-        obj = self.root / "build/linux-arm64/sha256.o"
+        obj = self.build / "linux-arm64/sha256.o"
         obj.write_bytes(obj.read_bytes() + b"different")
         with self.assertRaisesRegex(ValueError, "archive differs"):
-            artifacts.check(self.root, EXPECTED)
+            artifacts.check(self.build, EXPECTED)
 
     def test_export_rename_rejected(self):
         self.change_object_and_archive("linux", lambda data: data.replace(b"crypto_sha256\0", b"other_symbol!\0"))
         with self.assertRaisesRegex(ValueError, "exports"):
-            artifacts.check(self.root, EXPECTED)
+            artifacts.check(self.build, EXPECTED)
 
     def assert_bad_metadata(self, os, mutate, pattern):
         self.change_object_and_archive(os, mutate)
         try:
             with self.assertRaisesRegex(ValueError, pattern):
-                artifacts.check(self.root, EXPECTED)
+                artifacts.check(self.build, EXPECTED)
         finally:
             source = ROOT / "build" / (os + "-arm64")
             for name in ("sha256.o", "libasm-crypto.a"):
-                (self.root / "build" / source.name / name).write_bytes((source / name).read_bytes())
+                (self.build / source.name / name).write_bytes((source / name).read_bytes())
 
     def test_insufficient_text_alignment_rejected_on_each_os(self):
         for os in ("linux", "windows", "macos"):
@@ -225,9 +225,24 @@ class ArtifactBoundary(unittest.TestCase):
             with self.subTest(os=os), self.assertRaises((ValueError, IndexError)):
                 artifacts.text_bytes(data[:32])
 
-    def test_lean_image_matches_recorded_bytes(self):
-        self.assertEqual((ROOT / "lean/Models/ARM64Program.lean").read_text(),
-                         artifacts.render_program(EXPECTED))
+    def test_lean_image_is_generated_from_the_linked_linux_probe(self):
+        linked = (self.build / "linux-arm64" / artifacts.LINKED_NAME).read_bytes()
+        self.assertEqual((ROOT / artifacts.IMAGE).read_text(),
+                         artifacts.render_program(artifacts.linked_elf(linked)[1]))
+
+    def test_linker_output_cannot_change_instructions_or_constants(self):
+        for target in artifacts.TARGETS:
+            path = self.build / target / artifacts.LINKED_NAME
+            original = path.read_bytes()
+            start = original.index(EXPECTED)
+            for byte_offset in (0, 608, 864):
+                with self.subTest(target=target, byte_offset=byte_offset):
+                    changed = bytearray(original)
+                    changed[start + byte_offset] ^= 1
+                    path.write_bytes(changed)
+                    with self.assertRaisesRegex(ValueError, "linked instructions/constants"):
+                        artifacts.check(self.build, EXPECTED)
+                    path.write_bytes(original)
 
 
 if __name__ == "__main__":

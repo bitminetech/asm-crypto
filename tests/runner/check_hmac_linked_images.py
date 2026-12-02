@@ -8,7 +8,9 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_arm64_artifacts import chunk, require, unpack
+from check_arm64_artifacts import FUNCTION_BYTES as ARM_SHA_CODE_BYTES
+from check_arm64_artifacts import IMAGE_BYTES as ARM_SHA_IMAGE_BYTES
+from check_arm64_artifacts import chunk, model_image as arm_sha256_image, require, unpack
 from check_riscv64_sha256_artifacts import CODE_BYTES as RISCV_SHA_CODE_BYTES
 from check_riscv64_sha256_artifacts import IMAGE_BYTES as RISCV_SHA_IMAGE_BYTES
 from check_riscv64_sha256_artifacts import model_image as riscv_sha256_image
@@ -17,7 +19,7 @@ from check_x86_sha256_artifacts import image_source as x86_sha256_source
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "lean/Models/HMACSHA256Image.lean"
 TARGETS = {
-    "arm64": ("ARM64", 183, 604, 896),
+    "arm64": ("ARM64", 183, ARM_SHA_CODE_BYTES, ARM_SHA_IMAGE_BYTES),
     "x86_64": ("X86_64", 62, 901, 1200),
     "riscv64": ("RISCV64", 243, RISCV_SHA_CODE_BYTES, RISCV_SHA_IMAGE_BYTES),
 }
@@ -134,7 +136,7 @@ def checked_images(build, nm, root):
         routines = read_images(executable, nm, machine, sha_code_size, sha_image_size)
         sha256 = routines["sha256"][1]
         if target == "arm64":
-            expected = bytes.fromhex((root / "lean/Models/arm64-sha256.text.hex").read_text())
+            expected = arm_sha256_image(root)
             require(sha256 == expected, "linked ARM64 SHA-256 image differs from the proof image")
         elif target == "x86_64":
             expected = (root / "lean/Models/X86SHA256Image.lean").read_text()

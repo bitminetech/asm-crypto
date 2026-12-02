@@ -7,6 +7,7 @@ checks the real pinned imports.
 import hashlib
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -16,6 +17,10 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location("equal_pin", Path(__file__).with_name("check_arm64_equal_pin.py"))
 pin = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pin)
+
+from check_arm64_artifacts import IMAGE, LINKED_NAME, TARGETS, check as check_artifacts, model_image
+
+REPOSITORY = Path(__file__).resolve().parents[2]
 
 
 class PinTests(unittest.TestCase):
@@ -27,11 +32,16 @@ class PinTests(unittest.TestCase):
         self.root.mkdir()
         self.source = self.root / "Definitions.lean"
         self.source.write_text("def requirement : Prop := True\n")
-        for target in ("linux-arm64", "windows-arm64", "macos-arm64"):
-            directory = self.root / "build" / target
+        self.build = self.root / "build"
+        image = self.root / IMAGE
+        image.parent.mkdir(parents=True)
+        shutil.copyfile(REPOSITORY / IMAGE, image)
+        for target in TARGETS:
+            directory = self.build / target
             directory.mkdir(parents=True)
-            (directory / "sha256.o").write_bytes(b"object fixture")
-            (directory / "libasm-crypto.a").write_bytes(b"archive fixture")
+            for name in ("sha256.o", "libasm-crypto.a", LINKED_NAME):
+                shutil.copyfile(REPOSITORY / "build" / target / name, directory / name)
+        self.artifacts = check_artifacts(self.build, model_image(self.root))
         self.manifest = {
             "schema": 1,
             "theorem": "Crypto.ARM64.sha256.equal",
@@ -99,11 +109,7 @@ class PinTests(unittest.TestCase):
         return {"supporting_checks": "passed", "kernel_replay": "fresh kernel; successful exit",
                 "axiom_audit": ["AXIOMS PASS Crypto.ARM64.sha256.equal: [propext]"],
                 "source_sha256": self.manifest["source_sha256"], "git_commit": "0" * 40,
-                "arm64_artifact_identity": {"artifacts": [
-                    {"target": target, "object_unwind_checked": True, "metadata_relocations_checked": True,
-                     "object_sha256": hashlib.sha256(b"object fixture").hexdigest(),
-                     "archive_sha256": hashlib.sha256(b"archive fixture").hexdigest(), "text_sha256": "2" * 64}
-                    for target in ("linux-arm64", "windows-arm64", "macos-arm64")]}}
+                "arm64_artifact_identity": {"artifacts": self.artifacts}}
 
     def test_complete_receipt(self):
         receipt = pin.checked_receipt(self.root, self.manifest, "0" * 64, self.support())
@@ -130,7 +136,7 @@ class PinTests(unittest.TestCase):
     def test_reject_missing_artifact(self):
         support = self.support()
         support["arm64_artifact_identity"]["artifacts"].pop()
-        with self.assertRaisesRegex(ValueError, "three exact ARM64"):
+        with self.assertRaisesRegex(ValueError, "artifact evidence differs"):
             pin.checked_receipt(self.root, self.manifest, "0" * 64, support)
 
     def test_reject_missing_nonlean_snapshot(self):
@@ -144,7 +150,7 @@ class PinTests(unittest.TestCase):
 
     def test_reject_replaced_artifact(self):
         (self.root / "build/linux-arm64/sha256.o").write_bytes(b"replaced")
-        with self.assertRaisesRegex(ValueError, "artifact bytes are stale"):
+        with self.assertRaisesRegex(ValueError, "archive differs"):
             pin.checked_receipt(self.root, self.manifest, "0" * 64, self.support())
 
 

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Compare ARM64 objects/archives with the recorded program, without disassembly.
-
-This is an artifact identity check, not a proof of the program's behavior.
-The extraction/parsing code and unwind interpretation are trusted until their
-correspondence is proved. Object metadata is checked before linking; final link,
-loaded permissions/addresses, unwind registration and runtime binding are not
-established by these checks.
-"""
+"""Check the ARM64 SHA-256 archive members and linked probe images against Lean."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
+
+
+IMAGE = "lean/Models/ARM64SHA256Image.lean"
+IMAGE_BYTES = 896
+FUNCTION_BYTES = 604
+LINKED_NAME = "sha256-linked"
 
 
 def require(condition, message):
@@ -279,53 +279,179 @@ def archive_object(data, selected="sha256.o"):
     return members[selected]
 
 
-def check(root, expected):
-    reports = []
-    for os in ("linux", "windows", "macos"):
-        directory = root / "build" / (os + "-arm64")
-        obj = (directory / "sha256.o").read_bytes()
-        archive = (directory / "libasm-crypto.a").read_bytes()
-        require(archive_object(archive) == obj, os + ": archive differs from object")
-        actual = text_bytes(obj)
-        require(actual == expected, os + ": instructions/constants differ from recorded program")
-        reports.append({"target": os + "-arm64", "object_sha256": hashlib.sha256(obj).hexdigest(),
-                        "archive_sha256": hashlib.sha256(archive).hexdigest(),
-                        "text_sha256": hashlib.sha256(actual).hexdigest(), "text_bytes": len(actual), "text_alignment_at_least": 16,
-                        "entry_offset": 0, "function_bytes": 604,
-                        "object_unwind_checked": True, "metadata_relocations_checked": True,
-                        "final_link_and_runtime_binding_checked": False})
-    return reports
+def linked_range(data, entry, mappings):
+    """Resolve the entry through exactly one file-backed, read/execute mapping."""
+    require(entry % 16 == 0 and entry + IMAGE_BYTES <= 1 << 64, "invalid linked entry")
+    end = entry + IMAGE_BYTES
+    covering = []
+    for address, size, offset, file_size, rx in mappings:
+        chunk(data, offset, file_size)
+        require(file_size <= size and address + size <= 1 << 64, "invalid linked load mapping")
+        if size and address < end and entry < address + size:
+            covering.append((address, offset, file_size, rx))
+    require(len(covering) == 1, "expected one linked image load mapping")
+    address, offset, file_size, rx = covering[0]
+    require(rx and address <= entry and end <= address + file_size, "linked image must be file-backed and RX")
+    return chunk(data, offset + entry - address, IMAGE_BYTES)
 
 
-def render_program(expected):
-    require(len(expected) == 896, "unexpected ARM64 image length")
-    words = struct.unpack("<224I", expected)
+def linked_elf(data):
+    require(data[:7] == b"\x7fELF\x02\x01\x01" and unpack("<HH", data, 16) == (2, 183),
+            "expected an AArch64 ELF executable")
+    entry, table = unpack("<QQ", data, 24)
+    stride, count = unpack("<HH", data, 54)
+    require(stride == 56 and count > 0, "invalid ELF program header table")
+    mappings = []
+    for index in range(count):
+        kind, flags, offset, address, _, file_size, size, align = unpack("<II6Q", data, table + stride * index)
+        require(kind not in (2, 3), "ELF probe requires static binding")
+        if kind == 1:
+            alignment(align, 1, "ELF load")
+            require(offset % align == address % align, "ELF load address and offset disagree")
+            mappings.append((address, size, offset, file_size, flags == 5))
+    require(any(address == entry and size == IMAGE_BYTES for address, size, *_ in mappings),
+            "ELF probe entry does not start its image")
+    return entry, linked_range(data, entry, mappings)
+
+
+def linked_pe(data):
+    header, = unpack("<I", data, 0x3c)
+    require(data[:2] == b"MZ" and chunk(data, header, 4) == b"PE\0\0", "expected a PE executable")
+    machine, count, _, _, _, opt_size, flags = unpack("<HHIIIHH", data, header + 4)
+    opt = header + 24
+    require(machine == 0xaa64 and flags & 0x2002 == 2 and count > 0 and opt_size == 240 and
+            unpack("<H", data, opt) == (0x20b,), "expected an ARM64 PE32+ executable")
+    rva, = unpack("<I", data, opt + 16)
+    base, = unpack("<Q", data, opt + 24)
+    require(unpack("<I", data, opt + 108) == (16,), "invalid PE data directories")
+    # The exception table is allowed. The isolated leaf needs no imports,
+    # delay-load table or loader fixups.
+    directories = [unpack("<II", data, opt + 112 + 8 * i) for i in range(16)]
+    require(not any(address or size for i, (address, size) in enumerate(directories) if i != 3),
+            "unexpected PE loader directory")
+    mappings, text = [], []
+    for index in range(count):
+        name, size, address, file_size, offset, reloc, _, nreloc, _, props = unpack(
+            "<8s6I2HI", data, opt + opt_size + 40 * index)
+        chunk(data, offset, file_size)
+        require(reloc == nreloc == 0, "unexpected PE section relocations")
+        if name == b".text\0\0\0":
+            text.append((address, size))
+        mappings.append((base + address, size, offset, min(file_size, size), props & 0xe0000000 == 0x60000000))
+    require(text == [(rva, IMAGE_BYTES)], "PE probe entry does not start its text image")
+    return base + rva, linked_range(data, base + rva, mappings)
+
+
+def linked_macho(data):
+    magic, cpu, subtype, kind, count, command_bytes, _, _ = unpack("<8I", data, 0)
+    require((magic, cpu, subtype, kind) == (0xfeedfacf, 0x100000c, 0, 2), "expected an ARM64 Mach-O executable")
+    end = 32 + command_bytes
+    chunk(data, 32, command_bytes)
+    cursor = 32
+    entries, mappings, text = [], [], []
+    for _ in range(count):
+        command, size = unpack("<II", data, cursor)
+        require(size >= 8 and cursor + size <= end, "invalid Mach-O load command")
+        if command == 0x19:  # LC_SEGMENT_64
+            name, address, length, offset, file_size, max_prot, init_prot, sections, _ = unpack(
+                "<16s4QiiII", data, cursor + 8)
+            require(size == 72 + 80 * sections, "invalid Mach-O segment")
+            mappings.append((address, length, offset, file_size, max_prot == init_prot == 5))
+            if name.rstrip(b"\0") == b"__TEXT":
+                for index in range(sections):
+                    section, segment, addr, length, file_offset, align, reloc, nreloc, *_ = unpack(
+                        "<16s16sQQ8I", data, cursor + 72 + 80 * index)
+                    if section.rstrip(b"\0") == b"__text":
+                        require(segment.rstrip(b"\0") == b"__TEXT" and align >= 4 and reloc == nreloc == 0
+                                and addr - address == file_offset - offset, "invalid Mach-O text mapping")
+                        text.append((addr, length, file_offset))
+        elif command == 0x80000028:  # LC_MAIN
+            require(size == 24, "invalid Mach-O entry command")
+            entries.append(unpack("<Q", data, cursor + 8)[0])
+        elif command in (0x22, 0x80000022):  # LC_DYLD_INFO(_ONLY)
+            require(size == 48 and unpack("<8I", data, cursor + 8) == (0,) * 8,
+                    "unexpected Mach-O rebasing or binding")
+        else:
+            require(command != 0x80000034, "unexpected Mach-O chained fixups")
+        cursor += size
+    require(cursor == end and len(text) == len(entries) == 1, "invalid Mach-O entry or text section")
+    address, size, offset = text[0]
+    require(size == IMAGE_BYTES and entries[0] == offset, "Mach-O probe entry does not start its text image")
+    return address, linked_range(data, address, mappings)
+
+
+LINKED_EXTRACTORS = {"linux-arm64": linked_elf, "windows-arm64": linked_pe, "macos-arm64": linked_macho}
+TARGETS = list(LINKED_EXTRACTORS)
+
+
+def render_program(image):
+    require(len(image) == IMAGE_BYTES, "unexpected ARM64 image length")
+    words = struct.unpack("<224I", image)
     lines = ["import Init.Data.BitVec.Basic", "",
-             "/-! Recorded ARM64 image, including code, alignment and SHA-256 constants.",
-             "Generated from arm64-sha256.text.hex; no execution correctness is asserted. -/",
+             "/-! ARM64 SHA-256 instructions, alignment padding and constants.",
+             "Generated by check_arm64_artifacts.py --render from the linked archive. -/",
              "", "namespace Crypto.ARM64", "",
              "def imageWords : Array (BitVec 32) := #["]
     for i in range(0, len(words), 4):
-        lines.append("  " + ", ".join(f"0x{w:08x}#32" for w in words[i:i + 4])
+        lines.append("  " + ", ".join(f"0x{word:08x}#32" for word in words[i:i + 4])
                      + ("," if i + 4 < len(words) else ""))
-    lines.extend(["]", "", "def functionBytes : Nat := 604",
+    lines.extend(["]", "", f"def functionBytes : Nat := {FUNCTION_BYTES}",
                   "def constantsOffset : Nat := 608", "def initialHashOffset : Nat := 864",
                   "", "end Crypto.ARM64", ""])
     return "\n".join(lines)
 
 
+def model_image(root):
+    source = (root / IMAGE).read_text()
+    words = re.findall(r"0x([0-9a-f]{8})#32", source)
+    image = b"".join(int(word, 16).to_bytes(4, "little") for word in words)
+    require(source == render_program(image), "invalid generated ARM64 SHA-256 Lean image")
+    return image
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def check(build, expected):
+    reports = []
+    for target, extract in LINKED_EXTRACTORS.items():
+        directory = build / target
+        obj = (directory / "sha256.o").read_bytes()
+        archive = (directory / "libasm-crypto.a").read_bytes()
+        require(archive_object(archive) == obj, target + ": archive differs from object")
+        actual = text_bytes(obj)
+        require(actual == expected, target + ": object instructions/constants differ from Lean")
+        executable = (directory / LINKED_NAME).read_bytes()
+        entry, linked = extract(executable)
+        require(linked == expected, target + ": linked instructions/constants differ from Lean")
+        reports.append({"target": target, "object_sha256": digest(obj), "archive_sha256": digest(archive),
+                        "text_sha256": digest(actual), "text_bytes": len(actual), "text_alignment_at_least": 16,
+                        "entry_offset": 0, "function_bytes": FUNCTION_BYTES,
+                        "object_unwind_checked": True, "metadata_relocations_checked": True,
+                        "linked_sha256": digest(executable), "linked_entry_address": entry,
+                        "linked_text_sha256": digest(linked)})
+    return reports
+
+
+def verify_evidence(root, build, recorded):
+    require(check(build, model_image(root)) == recorded, "ARM64 artifact evidence differs from the current builds")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--render", action="store_true", help="emit a Lean image from the linked Linux archive")
     args = parser.parse_args()
-    expected_path = args.root / "lean/Models/arm64-sha256.text.hex"
-    expected = bytes.fromhex(expected_path.read_text())
-    require((args.root / "lean/Models/ARM64Program.lean").read_text() == render_program(expected),
-            "Lean program differs from recorded instruction/constant bytes")
-    print(json.dumps({"claim": "artifact identity only; equal is not established",
-                      "unwind_scope": "Pinned relocatable-object descriptions and metadata relocation targets only; final linked unwind tables and registration are not checked",
-                      "trust": "Python object/archive parsers and interpretation of pinned LLVM unwind encodings",
-                      "artifacts": check(args.root, expected)}, indent=2))
+    build = args.root / "build"
+    if args.render:
+        _, image = linked_elf((build / "linux-arm64" / LINKED_NAME).read_bytes())
+        print(render_program(image), end="")
+        return
+    print(json.dumps({"claim": "object and linked image identity",
+                      "unwind_scope": "object metadata and its relocation targets",
+                      "trust": "pinned linker and Python object/archive/load-map parsers",
+                      "artifacts": check(build, model_image(args.root))}, indent=2))
 
 
 if __name__ == "__main__":

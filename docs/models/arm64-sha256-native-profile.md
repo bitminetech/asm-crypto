@@ -72,9 +72,22 @@ preservation and independence from old output/stack bytes. Dynamic scheduling
 and paired traces are separate composed obligations in the native baseline.
 
 `tests/runner/check_supporting_proofs.sh` performs the axiom whitelist audit,
-fresh kernel replay, reference vectors and Linux/Windows/macOS ARM64 object and
-archive identity/unwind checks. Final consuming-application binding remains an
-explicit deployment premise.
+fresh kernel replay, reference vectors, ARM64 archive and object unwind checks, and a byte comparison
+of the final ELF, PE and Mach-O probe executables against the checked-in
+[Lean image](../../lean/Models/ARM64SHA256Image.lean). The build links each probe
+from its target archive with `crypto_sha256` as the executable entry point.
+The checker follows the executable's load map to compare the instructions,
+padding and constants. The checked receipt records each executable's hash and
+entry address. Consuming-application binding and unwind registration remain
+deployment assumptions.
+
+To regenerate the Lean image after a deliberate assembly change, run
+`platform/build-all.sh` in the pinned build image and then run:
+
+```sh
+python3 -I tests/runner/check_arm64_artifacts.py --render > build/ARM64SHA256Image.lean &&
+  mv build/ARM64SHA256Image.lean lean/Models/ARM64SHA256Image.lean
+```
 
 `prepare_arm64_equal_review.py` generates the expected-statement and source-hash
 manifest. `check_arm64_equal_pin.py` compares it with the external technical pin

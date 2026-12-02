@@ -52,7 +52,7 @@ jobs:
             fi
           done
           exit 1
-      - name: Check supporting statements, axioms, kernel replay, vectors and objects
+      - name: Check supporting statements, axioms, kernel replay, vectors and linked artifacts
         run: tests/runner/check_supporting_proofs.sh "$PWD/vectors"
       - name: Check RV64 model, fresh kernel replay and linked artifacts
         run: |

@@ -21,6 +21,8 @@ spec = importlib.util.spec_from_file_location("equal_bootstrap", Path(__file__).
 bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)
 
+from check_arm64_artifacts import LINKED_NAME, TARGETS, check as check_artifacts, model_image
+
 
 class BootstrapTests(unittest.TestCase):
     def setUp(self):
@@ -57,7 +59,7 @@ class BootstrapTests(unittest.TestCase):
         compact = base64.b64encode(bz2.compress(raw)).decode()
         self.assertEqual(bootstrap.selected_manifest(compact, selected), self.manifest)
 
-    def test_all_three_raw_pins_precede_any_candidate_import(self):
+    def test_all_validator_pins_precede_any_candidate_import(self):
         sentinel = self.root / "executed"
         first = self.root / bootstrap.BOOTSTRAP_SOURCES[0]
         first.write_text("from pathlib import Path\nPath(" + repr(str(sentinel)) + ").write_text('executed')\n")
@@ -183,20 +185,12 @@ class BootstrapTests(unittest.TestCase):
         manifest = {"schema": 1, "theorem": "Crypto.ARM64.sha256.equal",
                     "expected_statement": prepare.EXPECTED, "source_sha256": sources}
         selected = hashlib.sha256(json.dumps(manifest).encode()).hexdigest()
-        image = bytes.fromhex((candidate / "lean/Models/arm64-sha256.text.hex").read_text())
-        artifacts = []
-        for target in ("linux-arm64", "windows-arm64", "macos-arm64"):
+        for target in TARGETS:
             directory = build / target
             directory.mkdir(parents=True)
-            obj, archive = ("fixture-object:" + target).encode(), ("fixture-archive:" + target).encode()
-            (directory / "sha256.o").write_bytes(obj)
-            (directory / "libasm-crypto.a").write_bytes(archive)
-            artifacts.append({"target": target, "object_sha256": hashlib.sha256(obj).hexdigest(),
-                              "archive_sha256": hashlib.sha256(archive).hexdigest(),
-                              "text_sha256": hashlib.sha256(image).hexdigest(), "text_bytes": 896,
-                              "function_bytes": 604, "entry_offset": 0, "text_alignment_at_least": 16,
-                              "object_unwind_checked": True, "metadata_relocations_checked": True,
-                              "final_link_and_runtime_binding_checked": False})
+            for name in ("sha256.o", "libasm-crypto.a", LINKED_NAME):
+                shutil.copyfile(repository / "build" / target / name, directory / name)
+        artifacts = check_artifacts(build, model_image(candidate))
         support = {"supporting_checks": "passed", "kernel_replay": "fresh kernel; successful exit",
                    "axiom_audit": ["AXIOMS PASS Crypto.ARM64.sha256.equal: fixture"],
                    "source_sha256": sources, "git_commit": "1" * 40,
@@ -209,8 +203,9 @@ class BootstrapTests(unittest.TestCase):
         self.assertFalse((candidate / "build").exists())
         with patch.object(subprocess, "check_output", return_value="1" * 40 + "\n"):
             self.assertEqual(bootstrap.validate(candidate, evidence, build, manifest, selected), receipt)
-        (build / "windows-arm64/sha256.o").write_bytes(b"changed artifact")
-        with self.assertRaisesRegex(ValueError, "artifact bytes are stale"):
+        linked = build / "windows-arm64" / LINKED_NAME
+        linked.write_bytes(linked.read_bytes() + b"changed artifact")
+        with self.assertRaisesRegex(ValueError, "artifact evidence differs"):
             bootstrap.validate(candidate, evidence, build, manifest, selected)
 
 

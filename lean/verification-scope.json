@@ -808,6 +808,7 @@
       ],
       "boundary": "pure effect-free common-ABI leaf; no OS/library callee boundaries",
       "artifact_evidence": "build/verification/arm64-artifacts.json",
+      "linked_probe": "Each recorded static library is linked into a final ELF, PE or Mach-O executable with crypto_sha256 at the entry. The checker compares the mapped instruction and constant bytes with the Lean image.",
       "runtime_binding": "Exact loaded symbol,604 fetched instruction bytes,288 constant bytes, load mapping, feature prerequisites and unwind registration are caller/deployment profile assumptions.",
       "review_profile": "docs/models/arm64-sha256-native-profile.md",
       "independent_statement_pin": {
@@ -825,7 +826,7 @@
     "Pinned Lean kernel and release distribution",
     "Pinned upstream AArch64 decoder/semantics and its correspondence to the declared hardware profile; upstream differential testing is evidence, not a physical-hardware proof",
     "Auxiliary local ARM64 model is used for supporting proofs/tests; no complete refinement to the imported model or equal theorem is claimed",
-    "Python ELF/Mach-O/COFF/archive extraction/comparison and pinned-object unwind interpretation; final link/unwind registration and runtime binding remain caller/loader assumptions",
+    "Python ELF/Mach-O/COFF/archive and linked ELF/PE/Mach-O load-map extraction and comparison, plus pinned-object unwind interpretation; consuming-application unwind registration and runtime binding remain caller/loader assumptions",
     "Pinned LLVM assembler, archiver, linker and platform unwind metadata",
     "Caller establishes actual accessible extents, alignment, ownership/lifetime and physical memory/profile facts; typed logical CallerEntry implies operational CallInputs by proof",
     "Loaded code, immutable constants, ISA implementation and hardware obey the declared model; not yet bound by a full equal claim",
