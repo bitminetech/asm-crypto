@@ -14,7 +14,7 @@ PermissionViewInputs supplies the independent extent, truthful layout/bytes,
 alignment, loading and semantic accessibility/separation. The environment may
 advance unrelated state and reuse private stack space outside its allocation.
 Model, hardware, ABI, timing and deployment assumptions are documented in
-arm64-sha256-native-profile.md and the linked model definitions.
+docs/models/arm64-*.md and the linked model definitions.
 -/
 namespace Crypto.ARM64.NativeRequirements
 open Crypto.ARM64.Imported
