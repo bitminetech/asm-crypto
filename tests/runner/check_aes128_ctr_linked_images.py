@@ -144,9 +144,38 @@ def read_build_images(build, nm, objdump):
     return images, instructions
 
 
+def recorded_instructions(source):
+    """Read the boundaries from the instruction arrays checked by Lean."""
+    instructions = {}
+    byte_array = r"  #\[0x[0-9a-f]{2}(?:, 0x[0-9a-f]{2})*\]"
+    for isa, (namespace, *_) in TARGETS.items():
+        region = re.search(rf"^namespace {namespace}\n(.*?)^end {namespace}$", source, re.M | re.S)
+        require(region is not None, f"{isa}: missing AES-128-CTR image namespace")
+        for routine in ROUTINES:
+            recorded = re.search(
+                rf"^def {routine}Instructions : List \(Array UInt8\) := \[\n"
+                rf"({byte_array}(?:,\n{byte_array})*)\n\]$",
+                region[1],
+                re.M,
+            )
+            require(recorded is not None, f"{isa}: invalid Lean instruction array for {routine}")
+            instructions[isa, routine] = [
+                bytes(int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})", row))
+                for row in recorded[1].splitlines()
+            ]
+    return instructions
+
+
 def check(build, nm, root=ROOT, objdump="llvm-objdump", linker="ld.lld"):
-    images, instructions = read_build_images(build, nm, objdump)
-    require((root / IMAGE).read_text() == render(images, instructions),
+    source = (root / IMAGE).read_text()
+    instructions = recorded_instructions(source)
+    images = {}
+    for isa in TARGETS:
+        image = images[isa] = linked_image(build / f"linux-{isa}" / "runner", isa, nm)
+        for routine in ROUTINES:
+            require(b"".join(instructions[isa, routine]) == image[routine][1],
+                    f"{isa}: linked {routine} instructions differ from Lean")
+    require(source == render(images, instructions),
             "linked AES-128 CTR layout differs from Lean")
     report = {}
     targets = [f"linux-{isa}" for isa in TARGETS] + [
