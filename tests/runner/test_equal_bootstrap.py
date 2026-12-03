@@ -47,6 +47,12 @@ class BootstrapTests(unittest.TestCase):
     def digest(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
+    def test_loading_dependency_checker_does_not_import_sail_platform(self):
+        path = Path(__file__).with_name("check_lean_dependencies.py")
+        with patch.dict(sys.modules, {"prepare_riscv64_sail_profile": None}):
+            checker = bootstrap.load_module("_bootstrap_dependency_fixture", path)
+            self.assertTrue(callable(checker.check))
+
     def test_external_hash_is_mandatory(self):
         raw = json.dumps(self.manifest).encode()
         encoded = base64.b64encode(raw).decode()

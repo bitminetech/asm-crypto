@@ -7,15 +7,16 @@ import re
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import prepare_riscv64_sail_profile as sail
-
 
 def git(directory, *args):
     return subprocess.check_output(["git", "-C", str(directory), *args], text=True).strip()
 
 
 def check(root):
+    # The external receipt bootstrap loads this module without running the
+    # checkout's dependency checks or importing its platform helper.
+    import prepare_riscv64_sail_profile as sail
+
     manifest = json.loads((root / "lake-manifest.json").read_text())
     report = []
     for package in manifest["packages"]:
@@ -71,5 +72,6 @@ def check(root):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     root = Path(__file__).resolve().parents[2]
     print(json.dumps(check(root), indent=2))
