@@ -191,14 +191,14 @@ Status of `crypto_chacha20_aead_decrypt` when the tag does not match, or `sealed
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `crypto_chacha20_aead_decrypt`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |

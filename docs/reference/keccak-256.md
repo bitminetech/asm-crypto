@@ -126,6 +126,6 @@ A Keccak-256 result.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
