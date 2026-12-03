@@ -112,8 +112,8 @@ private theorem run_decode_mul_op (word : BitVec 3) (s : RegisterMachine) :
 
 /-- Check one generated certificate against the original decoder and the image's
 reference instruction. The kernel infers the AST from the decoder reduction. -/
-macro "sail_decode16 " word:term:max " in " s:term:max " under " profile:term:max
-    " as " project:term:max " agrees " legacy:term : tactic =>
+macro "sail_decode16 " word:term:max " in " s:term:max &" under " profile:term:max
+    " as " project:term:max &" agrees " legacy:term : tactic =>
   `(tactic|
     (change ∃ (bytes : Nat) (ast : LeanRV64D.instruction) (op : _),
       some (2, (encdec_compressed_backwards $word).run $s) =
@@ -126,8 +126,8 @@ macro "sail_decode16 " word:term:max " in " s:term:max " under " profile:term:ma
      decide +kernel))
 
 /-- Check a base-width linked instruction under the same runtime CSR profile. -/
-macro "sail_decode32 " word:term:max " in " s:term:max " under " profile:term:max
-    " as " project:term:max " agrees " legacy:term : tactic =>
+macro "sail_decode32 " word:term:max " in " s:term:max &" under " profile:term:max
+    " as " project:term:max &" agrees " legacy:term : tactic =>
   `(tactic|
     (change ∃ (bytes : Nat) (ast : LeanRV64D.instruction) (op : _),
       some (4, (encdec_backwards $word).run $s) =

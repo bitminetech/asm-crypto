@@ -52,7 +52,8 @@ theorem AeadInvocation.target_contains {base mode} (call : AeadInvocation base m
   change mode.minimumCapacity + cipherCount call ≤ call.capacity at capacity
   unfold targetAddr
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-  exact caller_region_contains_offset _ call.outputExtent (24 + i) (by change 24+i < call.capacity; omega)
+  have bound : 24 + i < call.capacity := by omega
+  exact caller_region_contains_offset _ call.outputExtent (24 + i) bound
 
 theorem AeadInvocation.source_read {base mode} (call : AeadInvocation base mode) (i : Nat) (hi : i < cipherCount call) :
     call.cpu.mem.canRead (atByte (sourceAddr call) i) 1 = true := by
