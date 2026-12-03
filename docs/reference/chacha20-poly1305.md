@@ -80,6 +80,10 @@ crypto_chacha20_aead_encrypt(key, nonce, plaintext, aad, sealed) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `key`, `nonce`, `plaintext`, `aad`, `sealed`.
 
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/Poly1305/RISCV64AeadEqual.lean#L189) · [`Crypto.Poly1305.RISCV64.chacha20_aead_encrypt.equal`](../../lean/Proofs/Poly1305/RISCV64AeadEqual.lean#L191)
+
 ## Function `crypto_chacha20_aead_decrypt`
 
 Checks the tag of C || T and writes the plaintext P.
@@ -140,6 +144,10 @@ crypto_chacha20_aead_decrypt(key, nonce, sealed, aad, plaintext) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `key`, `nonce`, `sealed`, `aad`, `plaintext`.
 
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/Poly1305/RISCV64AeadEqual.lean#L200) · [`Crypto.Poly1305.RISCV64.chacha20_aead_decrypt.equal`](../../lean/Proofs/Poly1305/RISCV64AeadEqual.lean#L202)
+
 ## Constant `CRYPTO_CHACHA20_POLY1305_FAIL`
 
 Status of `crypto_chacha20_aead_decrypt` when the tag does not match, or `sealed` is shorter than a tag.
@@ -159,21 +167,21 @@ Status of `crypto_chacha20_aead_decrypt` when the tag does not match, or `sealed
 
 ## Proofs
 
-The `equal` theorems cover both common-ABI assembly entry points and their linked ChaCha20 and Poly1305 calls. The stateless baseline covers reference conformance, memory safety, concurrent execution, public control and addresses, permitted disclosures, and instruction timing under the caller and target assumptions. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean)
+- The `equal` theorems cover both common-ABI assembly entry points and their linked ChaCha20 and Poly1305 calls. The stateless baseline covers reference conformance, memory safety, concurrent execution, public control and addresses, permitted disclosures, and instruction timing under the caller and target assumptions. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean)
 
-The public inputs are pointers, the return address, byte-list offsets and counts, and output capacity. The key, nonce, payload and additional data can be private. Encryption exposes the reference ciphertext and tag. Decryption exposes the authentication result after the public length and capacity checks, and plaintext on success. The caller keeps private stack and caller-clobbered register contents protected and applies this disclosure policy to preparation, invocation timing and use of results.
+- The public inputs are pointers, the return address, byte-list offsets and counts, and output capacity. The key, nonce, payload and additional data can be private. Encryption exposes the reference ciphertext and tag. Decryption exposes the authentication result after the public length and capacity checks, and plaintext on success. The caller keeps private stack and caller-clobbered register contents protected and applies this disclosure policy to preparation, invocation timing and use of results.
 
-The timing argument compares modeled instruction and address traces. The target profile assumes that the admitted instructions have operand-independent timing under the same observations.
+- The timing argument compares modeled instruction and address traces. The target profile assumes that the admitted instructions have operand-independent timing under the same observations.
 
-The Lean reference wraps EthLib’s `encrypt` and `decrypt` with the library’s `ByteList` layout and status codes. [Lean reference](../../lean/Reference/Poly1305.lean) · [Pinned EthLib source](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/ChaCha20Poly1305.lean)
+- The Lean reference wraps EthLib’s `encrypt` and `decrypt` with the library’s `ByteList` layout and status codes. [Lean reference](../../lean/Reference/Poly1305.lean) · [Pinned EthLib source](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/ChaCha20Poly1305.lean)
+- The Linux RV64 claims use Sail execution of both entry points and their linked ChaCha20 and Poly1305 calls for safety and modeled timing. [RISC-V model and caller assumptions](../models/riscv64.md)
 
 | ISA | Statements and proofs | Target artifacts |
 |---|---|---|
 | ARM64 | [Encrypt and decrypt](../../lean/Proofs/Poly1305/ARM64AeadEqual.lean) | Linux, Windows, macOS |
 | x86-64 | [Encrypt and decrypt](../../lean/Proofs/Poly1305/X86AeadEqual.lean) | Linux, Windows, macOS |
-| RV64 | [Encrypt and decrypt](../../lean/Proofs/Poly1305/RISCV64AeadEqual.lean) | Linux |
 
-CI populates the `equal` column after it validates the external statement pin, fresh kernel replay, axiom audit, linked artifact checks and checked receipts for both callees. [Verification scope](../../lean/verification-scope.json)
+- CI populates the `equal` column after it validates the external statement pin, fresh kernel replay, axiom audit, linked artifact checks and checked receipts for both callees. [Verification scope](../../lean/verification-scope.json)
 
 ## Results
 
@@ -183,14 +191,14 @@ CI populates the `equal` column after it validates the external statement pin, f
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_chacha20_aead_decrypt`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |

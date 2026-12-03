@@ -74,6 +74,10 @@ crypto_keccak256(message, digest) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `message`, `digest`.
 
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/Keccak256/RISCV64Equal.lean#L243) · [`Crypto.Keccak256.RISCV64.keccak256.equal`](../../lean/Proofs/Keccak256/RISCV64Equal.lean#L245)
+
 ## Type `KeccakDigest`
 
 A Keccak-256 result.
@@ -100,19 +104,19 @@ A Keccak-256 result.
 
 ## Proofs
 
-The `equal` statements apply the shared [stateless baseline](../../lean/Proofs/StatelessBaseline.lean) to the common-ABI assembly entry and the pinned EthLib reference.
+- The `equal` statements apply the shared [stateless baseline](../../lean/Proofs/StatelessBaseline.lean) to the common-ABI assembly entry and the pinned EthLib reference.
+- The Linux RV64 claim uses Sail execution of the linked Keccak-256 routine for safety and modeled timing. [RISC-V model and caller assumptions](../models/riscv64.md)
 
 | ISA | Expected statement and theorem | Targets |
 |---|---|---|
 | ARM64 | [`Crypto.Keccak256.ARM64.keccak256.equal`](../../lean/Proofs/Keccak256/ARM64Equal.lean) | Linux, Windows and macOS |
 | x86-64 | [`Crypto.Keccak256.X86_64.keccak256.equal`](../../lean/Proofs/Keccak256/X86Equal.lean) | Linux, Windows and macOS |
-| RV64 | [`Crypto.Keccak256.RISCV64.keccak256.equal`](../../lean/Proofs/Keccak256/RISCV64Equal.lean) | Linux |
 
-The caller supplies an independently established accessible extent for the `ByteList`, the writable digest, the stack, and the declared ownership and ABI conditions. The loader establishes the recorded code and constant mapping. The scheduler permits unrelated progress while preserving borrowed memory and resumes the invocation at each instruction boundary. The routine makes no OS calls and retains no buffers.
+- The caller supplies an independently established accessible extent for the `ByteList`, the writable digest, the stack, and the declared ownership and ABI conditions. The loader establishes the recorded code and constant mapping. The scheduler permits unrelated progress while preserving borrowed memory and resumes the invocation at each instruction boundary. The routine makes no OS calls and retains no buffers.
 
-The trace policy treats argument addresses, the payload offset and byte count, the stack and return addresses, and the code mapping as public. It permits disclosure of the digest and zero status. The caller must protect secret-dependent preparation, invocation timing and use of the digest. Instruction timing is modeled by a target cost that depends only on the architectural instruction and its public observation.
+- The trace policy treats argument addresses, the payload offset and byte count, the stack and return addresses, and the code mapping as public. It permits disclosure of the digest and zero status. The caller must protect secret-dependent preparation, invocation timing and use of the digest. Instruction timing is modeled by a target cost that depends only on the architectural instruction and its public observation.
 
-CI requires the external statement and dependency pin, the axiom audit, fresh kernel replay, and the exact artifact check. All supported platform tests must pass for an ISA before its `equal` tick appears. [Verification scope and trusted inputs](../../lean/verification-scope.json).
+- CI requires the external statement and dependency pin, the axiom audit, fresh kernel replay, and the exact artifact check. All supported platform tests must pass for an ISA before its `equal` tick appears. [Verification scope and trusted inputs](../../lean/verification-scope.json).
 
 ## Results
 
@@ -122,6 +126,6 @@ CI requires the external statement and dependency pin, the axiom audit, fresh ke
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |

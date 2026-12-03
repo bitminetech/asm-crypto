@@ -94,6 +94,10 @@ Code and return addresses, buffer addresses and accessible extents, stack placem
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `key`, `message`, `scratch`, `mac`.
 
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L10) · [`Crypto.HMACSHA256.RISCV64.hmac_sha256.equal`](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L13)
+
 ## Function `crypto_hmac_key`
 
 Writes K0 for a key: the key bytes, or the SHA-256 of a key longer than 64 bytes, then zeros to 64 bytes.
@@ -140,6 +144,10 @@ crypto_hmac_key(key, k0) -> nothing
 - Symbol: `crypto_hmac_key`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `key`, `k0`.
+
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L20) · [`Crypto.HMACSHA256.RISCV64.hmac_key.equal`](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L23)
 
 ## Function `crypto_hmac_finish`
 
@@ -190,6 +198,10 @@ crypto_hmac_finish(inner, k0, mac) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `inner`, `k0`, `mac`.
 
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L30) · [`Crypto.HMACSHA256.RISCV64.hmac_finish.equal`](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean#L33)
+
 ## Type `HmacScratch`
 
 The workspace for the inner hash input.
@@ -236,19 +248,19 @@ The scratch size of `crypto_hmac_sha256` is this plus the message bytes: 8 for `
 
 ## Proofs
 
-The Lean `equal` statements cover `crypto_hmac_sha256`, `crypto_hmac_key`, and `crypto_hmac_finish` in the recorded Linux runners. They apply the shared stateless baseline and reuse the SHA-256 proof at each linked call. The three targets use the ARM64 AAPCS64, x86-64 System V AMD64, and RV64GC LP64D conventions. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean)
+- The Lean `equal` statements cover `crypto_hmac_sha256`, `crypto_hmac_key`, and `crypto_hmac_finish` in the recorded Linux runners. They apply the shared stateless baseline and reuse the SHA-256 proof at each linked call. The three targets use the ARM64 AAPCS64, x86-64 System V AMD64, and RV64GC LP64D conventions. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean)
+- The Linux RV64 claims use Sail execution of the linked HMAC and SHA-256 code for safety and modeled timing. [RISC-V model and caller assumptions](../models/riscv64.md)
 
 | ISA | Lean statements and theorems |
 |---|---|
 | ARM64 | [ARM64Equal.lean](../../lean/Proofs/HMACSHA256/ARM64Equal.lean) |
 | x86-64 | [X86Equal.lean](../../lean/Proofs/HMACSHA256/X86Equal.lean) |
-| RV64 | [RISCV64Equal.lean](../../lean/Proofs/HMACSHA256/RISCV64Equal.lean) |
 
-The caller supplies valid, aligned byte ranges backed by independently established extents. Code is loaded at the recorded relative addresses and stays read-only during the call. The caller reserves the stack and owns the writable buffers throughout the call. The environment may advance between instructions if it preserves the active borrows and satisfies the target's scheduling assumptions. The pinned decoders and their correspondence to the target CPUs and loader are trusted.
+- The caller supplies valid, aligned byte ranges backed by independently established extents. Code is loaded at the recorded relative addresses and stays read-only during the call. The caller reserves the stack and owns the writable buffers throughout the call. The environment may advance between instructions if it preserves the active borrows and satisfies the target's scheduling assumptions. The proofs assume that the checked models and loader profiles match the target environment.
 
-The total stack reservations for the entry, key helper and finishing helper are 800, 512 and 640 bytes on ARM64 and 896, 592 and 720 bytes on RV64. On x86-64 they are 832, 576 and 704 bytes, including the incoming return slot. The Lean statements bound modeled steps as functions of the public input lengths. The timing proof uses profiles whose step costs obey the stated public observation law. Physical timing depends on the target satisfying that law.
+- The total stack reservations for the entry, key helper and finishing helper are 800, 512 and 640 bytes on ARM64 and 896, 592 and 720 bytes on RV64. On x86-64 they are 832, 576 and 704 bytes, including the incoming return slot. The Lean statements bound modeled steps as functions of the public input lengths. The timing proof uses profiles whose step costs obey the stated public observation law. Physical timing depends on the target satisfying that law.
 
-CI requires the external statement and source pin, fresh kernel replay, the axiom audit, matching linked Linux executables and passing Linux vectors before reporting a checked result in the heatmap. [Registered scope and artifact checks](../../lean/verification-scope.json)
+- CI requires the external statement and source pin, fresh kernel replay, the axiom audit, matching linked Linux executables and passing Linux vectors before reporting a checked result in the heatmap. [Registered scope and artifact checks](../../lean/verification-scope.json)
 
 ## Results
 
@@ -258,22 +270,22 @@ CI requires the external statement and source pin, fresh kernel replay, the axio
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_hmac_key`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_hmac_finish`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |

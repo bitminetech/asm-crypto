@@ -78,6 +78,10 @@ crypto_hkdf_extract(salt, ikm, scratch, prk) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `salt`, `ikm`, `scratch`, `prk`.
 
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HKDFSHA256/RISCV64ExtractEqual.lean#L10) · [`Crypto.HKDFSHA256.RISCV64.hkdf_extract.equal`](../../lean/Proofs/HKDFSHA256/RISCV64ExtractEqual.lean#L13)
+
 ## Function `crypto_hkdf_expand`
 
 Computes OKM, the first `length` bytes of T(1) || T(2) || ..., with T(i) = HMAC-SHA-256(PRK, T(i - 1) || info || i) and T(0) empty.
@@ -142,6 +146,10 @@ crypto_hkdf_expand(prk, info, length, scratch, okm) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `prk`, `info`, `length`, `scratch`, `okm`.
 
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/HKDFSHA256/RISCV64ExpandEqual.lean#L10) · [`Crypto.HKDFSHA256.RISCV64.hkdf_expand.equal`](../../lean/Proofs/HKDFSHA256/RISCV64ExpandEqual.lean#L13)
+
 ## Type `HkdfScratch`
 
 The workspace for the inner hash inputs of `crypto_hkdf_expand`.
@@ -195,17 +203,17 @@ The scratch size of `crypto_hkdf_expand` is this plus the info bytes: 8 for `siz
 
 ## Proofs
 
-The `equal` statements apply the stateless baseline to each Linux entry point.
+- The `equal` statements apply the stateless baseline to each Linux entry point.
+- The Linux RV64 claims use Sail execution of the linked HKDF, HMAC and SHA-256 code for safety and modeled timing. [RISC-V model and caller assumptions](../models/riscv64.md)
 
 | ISA | Extract statement | Expand statement |
 |---|---|---|
 | ARM64 | [Lean](../../lean/Proofs/HKDFSHA256/ARM64ExtractEqual.lean) | [Lean](../../lean/Proofs/HKDFSHA256/ARM64ExpandEqual.lean) |
 | x86-64 | [Lean](../../lean/Proofs/HKDFSHA256/X86ExtractEqual.lean) | [Lean](../../lean/Proofs/HKDFSHA256/X86ExpandEqual.lean) |
-| RV64 | [Lean](../../lean/Proofs/HKDFSHA256/RISCV64ExtractEqual.lean) | [Lean](../../lean/Proofs/HKDFSHA256/RISCV64ExpandEqual.lean) |
 
-Lengths, capacities, buffer locations and the return status are public. Key material and the contents of the encoded input byte arrays are secret. The caller owns invocation timing, aliasing and use of the result and scratch. The result and declared scratch footprint can contain key material.
+- Lengths, capacities, buffer locations and the return status are public. Key material and the contents of the encoded input byte arrays are secret. The caller owns invocation timing, aliasing and use of the result and scratch. The result and declared scratch footprint can contain key material.
 
-The [verification registry](../../lean/verification-scope.json) records the exact Linux build scope and model. CI checks the external statement pin, axiom audit, fresh kernel replay and bytes of the entry points and their linked callees.
+- The [verification registry](../../lean/verification-scope.json) records the exact Linux build scope and model. CI checks the external statement pin, axiom audit, fresh kernel replay and bytes of the entry points and their linked callees.
 
 ## Results
 
@@ -215,14 +223,14 @@ The [verification registry](../../lean/verification-scope.json) records the exac
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_hkdf_expand`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |

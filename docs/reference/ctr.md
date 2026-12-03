@@ -78,6 +78,10 @@ crypto_aes128_ctr(key, counter, input, output) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `key`, `counter`, `input`, `output`.
 
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/AES128CTR/RISCV64WrapperBaseline.lean#L234) · [`Crypto.AES128CTR.RISCV64.aes128_ctr.equal`](../../lean/Proofs/AES128CTR/RISCV64WrapperBaseline.lean#L236)
+
 ## Function `crypto_aes128_ctr_xor`
 
 XORs `count` bytes of key stream into `target` from `source`, 4 counter blocks at a time.
@@ -123,6 +127,10 @@ crypto_aes128_ctr_xor(schedule, counter, source, target, count, mode) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `schedule`, `counter`, `source`, `target`, `count`, `mode`.
 
+### Proofs
+
+- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/AES128CTR/RISCV64XorBaseline.lean#L129) · [`Crypto.AES128CTR.RISCV64.aes128_ctr_xor.equal`](../../lean/Proofs/AES128CTR/RISCV64XorBaseline.lean#L131)
+
 ## Type `CounterBlock`
 
 The first counter block T1.
@@ -153,14 +161,15 @@ The [local adapter](../../lean/Reference/AES128CTR.lean) supplies the byte-list 
 
 ## Proofs
 
-Both functions have Lean statements of the [stateless `equal` baseline](../../lean/Proofs/StatelessBaseline.lean).
-The wrapper covers success and insufficient output capacity. The helper covers both counter widths and partial final blocks.
+- Both functions have Lean statements of the [stateless `equal` baseline](../../lean/Proofs/StatelessBaseline.lean).
+- The wrapper covers success and insufficient output capacity. The helper covers both counter widths and partial final blocks.
+- The Linux RV64 claims use Sail execution of the linked AES-128-CTR routines and their callees for safety and modeled timing. [RISC-V model and caller assumptions](../models/riscv64.md)
 
 | Core ABI | `crypto_aes128_ctr` | `crypto_aes128_ctr_xor` | Helper stack including callees |
 |---|---|---|---|
 | ARM64 AAPCS64 | [Statement](../../lean/Proofs/AES128CTR/ARM64WrapperBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/ARM64XorBaseline.lean) | 544 bytes |
 | x86-64 System V AMD64 | [Statement](../../lean/Proofs/AES128CTR/X86WrapperBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/X86XorBaseline.lean) | 552 bytes including the return address |
-| RV64GC LP64D | [Statement](../../lean/Proofs/AES128CTR/RISCV64WrapperBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/RISCV64XorBaseline.lean) | 608 bytes |
+| RV64GC LP64D | [Wrapper](#function-crypto_aes128_ctr) | [XOR helper](#function-crypto_aes128_ctr_xor) | 608 bytes |
 
 - The caller supplies the declared ABI, aligned buffers with independently established extents, and an exclusive stack and writable output. The helper also requires a valid expanded schedule and a supported counter mode.
 - The loader binds the checked instruction bytes and constants from the linked image at their recorded offsets and prevents writable aliases. The scheduler respects the borrow scope. Neither routine invokes the OS.
@@ -175,14 +184,14 @@ The wrapper covers success and insufficient output capacity. The helper covers b
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_aes128_ctr_xor`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
