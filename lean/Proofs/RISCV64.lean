@@ -11,4 +11,5 @@ import Proofs.RISCV64.Layout
 import Proofs.RISCV64.ModeledBaseline
 import Proofs.RISCV64.PaddingSuffix
 import Proofs.RISCV64.Preparation
+import Proofs.RISCV64.Sail
 import Proofs.RISCV64.TailCopy

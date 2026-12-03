@@ -7,7 +7,7 @@ output=build/verification
 mkdir -p "$output"
 rm -f "$output/aes128-ctr-status.json" "$output/checked-equal-aes128-ctr.json"
 python3 -I tests/runner/check_lean_dependencies.py > "$output/aes128-ctr-dependencies.json"
-lake build +Proofs.AES128CTR:olean
+lake build +Proofs.AES128CTR:olean +Proofs.SailClaimAudit:olean
 lake env lean --run tests/runner/lean/AES128CTRVectors.lean \
   "$vectors/aes-kat.bin" "$vectors/aes-ctr-generated.bin" > "$output/aes128-ctr-vectors.log"
 lake env lean tests/runner/lean/CheckAES128CTR.lean > "$output/aes128-ctr-axioms.log"

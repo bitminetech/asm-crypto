@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from prepare_riscv64_sail_profile import model_pin
 from prepare_arm64_equal_review import source_digest, source_paths as shared_source_paths
 
 THEOREM = "Crypto.RISCV64.modeled_baseline"
@@ -47,6 +48,8 @@ def metadata(root):
         "expected_statement": EXPECTED,
         "external_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "arm64_memory_dependency_commit": gitlink[2],
+        "sail_model_repository": scope["riscv64_isa_model"]["repository"],
+        "sail_model_commit": model_pin(root),
         "standard_commit": scope["riscv64_isa_model"]["standard_commit"],
     }
 

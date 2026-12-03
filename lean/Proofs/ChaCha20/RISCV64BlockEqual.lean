@@ -1,3 +1,5 @@
+import Proofs.ChaCha20.RISCV64SailBlockSchedule
+import Proofs.HMACSHA256.RISCV64SailCall
 import Proofs.ChaCha20.RISCV64BlockScheduling
 import Proofs.HMACSHA256.BorrowedNative
 import Proofs.ARM64.ImportedCallerEntry
@@ -6,9 +8,10 @@ namespace Crypto.ChaCha20.RISCV64
 
 open Crypto.RISCV64 (Addr Reg CPU Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.Baseline
+open Crypto.RISCV64.SailPort
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset caller_region_read caller_region_write)
 open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
+open Crypto.HMACSHA256.RISCV64 (ScopedPermissions SailTransfer)
 
 def blockKeyRegion (s : CPU) : Region := ⟨key s, 32⟩
 def blockNonceRegion (s : CPU) : Region := ⟨nonce s, 12⟩
@@ -200,9 +203,9 @@ def blockSpecification : BorrowedNative where
 
 namespace chacha20_block
 
-def requirements : Stateless.Requirements := blockSpecification.requirements
+def symbolicRequirements : Stateless.Requirements := blockSpecification.requirements
 
-theorem equal : Stateless.Equal requirements := by
+theorem symbolicEqual : Stateless.Equal symbolicRequirements := by
   refine blockSpecification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
     obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduled_block c env
@@ -218,6 +221,54 @@ theorem equal : Stateless.Equal requirements := by
     exact ⟨outC, outD, eventsC, eventsC.length, ⟨actualC, rfl⟩, ⟨actualD, rfl⟩⟩
   · intro base c env profile events out cost exec
     exact exec.1
+
+/-- Live Sail machine and board constraints for each scheduled memory snapshot. -/
+structure SailEnvironment {base : Addr} (call : BlockInvocation base) where
+  legacy : call.Environment
+  machine : Machine
+  board : ScalarBoard machine
+  initial : StateAgrees machine call.cpu
+  placement : ChunkCodePlacement blockInstructions base call.cpu.mem
+  codeExecutable : ∀ tick cpu, cpu.mem.canExec base (Crypto.Keccak256.byteLength blockInstructions + 2) = true →
+    (legacy.schedule.advance tick cpu).canExec base (Crypto.Keccak256.byteLength blockInstructions + 2) = true
+  ram : ∀ p, (blockScope base call.cpu).protected p → RAMWindow p 1
+
+
+def sailTransfer : SailTransfer blockSpecification where
+  Environment := SailEnvironment
+  lower env := env.legacy
+  execution := fun {_base} {call} env events out actual =>
+    OpSchedule chachaInstruction Op.width Op.step Op.accesses env.legacy.schedule 0 env.machine
+      call.cpu events actual out ∧ StateAgrees actual out ∧ SystemRegistersAgree env.machine actual
+  realize := by
+    intro base call env events out path
+    have certify (m : Machine) (idx : Nat) (profile : DecodeProfile m)
+        (hi : idx < blockInstructions.length) :
+        ChunkImageDecodeAt chachaInstruction decodeChunk blockInstructions m idx := by
+      apply chacha20blockDecodeAtStarts m profile idx
+      rw [← Option.some.inj chacha20blockDecodeStartsComplete]
+      exact List.mem_range.mpr hi
+    have valid : (blockInstructions.all fun bytes => (decodeChunk bytes).any validChaCha) = true := by
+      decide +kernel
+    obtain ⟨_, _, _, checked, _, _, allowed⟩ := scheduled_block call env.legacy
+    have observed := ScheduledBlockExecution.events_eq path checked
+    have length : Crypto.Keccak256.byteLength blockInstructions = blockSize := by decide +kernel
+    have facts := ScheduledBlockExecution.placement path call.image env.placement (by
+      intro j hj
+      exact .inl (.inr (.inr (caller_region_contains_offset _ call.imageExtent j (by simpa [length] using hj)))))
+      env.codeExecutable (by
+        intro e he a ha kind
+        exact data_window_of_scope (allowed e (observed ▸ he) a ha) env.ram kind)
+    obtain ⟨actual, run, final, system⟩ :=
+      ScheduledBlockExecution.to_sail path facts valid certify env.board env.initial
+    exact ⟨actual, run, final, system⟩
+
+def requirements : Stateless.Requirements := sailTransfer.specification.requirements
+
+theorem equal : Stateless.Equal requirements :=
+  sailTransfer.equal symbolicEqual (fun _ => ()) (fun timed => timed.1)
+
+#print axioms equal
 
 end chacha20_block
 end Crypto.ChaCha20.RISCV64

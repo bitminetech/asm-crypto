@@ -1,3 +1,6 @@
+import Proofs.Poly1305.RISCV64SailSchedule
+import Proofs.RISCV64.Generated.SailPoly1305InitDecode
+import Proofs.HMACSHA256.RISCV64SailCall
 import Proofs.Poly1305.RISCV64InitPath
 import Proofs.Poly1305.Key
 import Proofs.HMACSHA256.BorrowedNative
@@ -6,9 +9,10 @@ namespace Crypto.Poly1305.RISCV64
 
 open Crypto.RISCV64 (Addr Reg CPU Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.Baseline
+open Crypto.RISCV64.SailPort
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset caller_region_read caller_region_write)
 open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions within_scope)
+open Crypto.HMACSHA256.RISCV64 (ScopedPermissions within_scope SailTransfer)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.ChaCha20 (readBytes)
 
@@ -130,9 +134,9 @@ def initSpecification : BorrowedNative where
 
 namespace poly1305_init
 
-def requirements : Stateless.Requirements := initSpecification.requirements
+def symbolicRequirements : Stateless.Requirements := initSpecification.requirements
 
-theorem equal : Stateless.Equal requirements := by
+theorem symbolicEqual : Stateless.Equal symbolicRequirements := by
   refine initSpecification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base call env
     obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduled_init call env
@@ -147,6 +151,53 @@ theorem equal : Stateless.Equal requirements := by
     exact ⟨outA, outB, obsA, obsA.length, ⟨actualA, rfl⟩, ⟨actualB, rfl⟩⟩
   · intro base call env profile events out cost h
     exact h.1
+
+/-- Live Sail machine and board constraints for each scheduled memory snapshot. -/
+structure SailEnvironment {base : Addr} (call : InitInvocation base) where
+  legacy : call.Environment
+  machine : Machine
+  board : ScalarBoard machine
+  initial : StateAgrees machine call.cpu
+  placement : ChunkCodePlacement initInstructions base call.cpu.mem
+  codeExecutable : ∀ tick cpu, cpu.mem.canExec base (Crypto.Keccak256.byteLength initInstructions + 2) = true →
+    (legacy.schedule.advance tick cpu).canExec base (Crypto.Keccak256.byteLength initInstructions + 2) = true
+  ram : ∀ p, (initScope base call.cpu).protected p → RAMWindow p 1
+
+
+def sailTransfer : SailTransfer initSpecification where
+  Environment := SailEnvironment
+  lower env := env.legacy
+  execution := fun {_base} {call} env events out actual =>
+    OpSchedule polyInstruction Op.width Op.step Op.accesses env.legacy.schedule 0 env.machine
+      call.cpu events actual out ∧ StateAgrees actual out ∧ SystemRegistersAgree env.machine actual
+  realize := by
+    intro base call env events out path
+    have certify (m : Machine) (idx : Nat) (profile : DecodeProfile m)
+        (hi : idx < initInstructions.length) :
+        ChunkImageDecodeAt polyInstruction decodeChunk initInstructions m idx := by
+      apply poly1305initDecodeAtStarts m profile idx
+      rw [← Option.some.inj poly1305initDecodeStartsComplete]
+      exact List.mem_range.mpr hi
+    have valid : (initInstructions.all fun bytes => (decodeChunk bytes).any validPoly) = true := by
+      decide +kernel
+    obtain ⟨_, _, _, checked, _, _, allowed⟩ := scheduled_init call env.legacy
+    have observed := ScheduledExecution.events_eq path checked
+    have facts := ScheduledExecution.placement path call.image env.placement (by
+      intro j hj
+      have length : Crypto.Keccak256.byteLength initInstructions = initSize := by decide +kernel
+      exact .inl (.inr (caller_region_contains_offset _ call.imageExtent j (by simpa [length] using hj)))) env.codeExecutable (by
+      intro e he a ha kind
+      exact data_window_of_scope (allowed e (observed ▸ he) a ha) env.ram kind)
+    obtain ⟨actual, run, final, system⟩ :=
+      ScheduledExecution.to_sail path facts valid certify env.board env.initial
+    exact ⟨actual, run, final, system⟩
+
+def requirements : Stateless.Requirements := sailTransfer.specification.requirements
+
+theorem equal : Stateless.Equal requirements :=
+  sailTransfer.equal symbolicEqual (fun _ => ()) (fun timed => timed.1)
+
+#print axioms equal
 
 end poly1305_init
 end Crypto.Poly1305.RISCV64

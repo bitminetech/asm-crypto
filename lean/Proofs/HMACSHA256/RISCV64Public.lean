@@ -67,6 +67,22 @@ theorem entry_same_trace {base : Addr} {s t : CPU} {keyA keyB messageA messageB 
 /-- Identical public entry data yields the same retired instruction and
 operand trace in any two permitted schedules, including an undersized
 call and either key-length branch. The target timing law gives equal cost. -/
+theorem entry_public_execution_owned {base : Addr} {s t : CPU} {keyA keyB messageA messageB : ByteList}
+    {nA mA nB mB capacity : Nat} (left : EntryCall base s keyA messageA nA mA capacity)
+    (right : EntryCall base t keyB messageB nB mB capacity)
+    (envA : EntryEnvironment base s nA mA capacity) (envB : EntryEnvironment base t nB mB capacity)
+    (agree : EntryPublic s t keyA keyB messageA messageB) (profile : LinkedTimingProfile base) :
+    ∃ a b events cost, CostedScheduledExecution profile envA.schedule 0 s events a cost ∧
+      CostedScheduledExecution profile envB.schedule 0 t events b cost ∧
+      AllowedTrace (entryBorrow base s nA mA capacity) envA events ∧ AllowedTrace (entryBorrow base t nB mB capacity) envB events := by
+  obtain ⟨a, xs, runA, _, traceA, resultA, safeA⟩ := entry_execution_concurrent left envA
+  obtain ⟨b, ys, runB, _, traceB, resultB, safeB⟩ := entry_execution_concurrent right envB
+  have trace := entry_same_trace traceA traceB agree
+  have pc := resultA.2.2.1.trans (agree.link.trans resultB.2.2.1.symm)
+  rw [← trace] at runB safeB
+  obtain ⟨cost, first, second⟩ := scheduled_equal_timing runA runB pc profile
+  exact ⟨a, b, xs, cost, first, second, safeA, safeB⟩
+
 theorem entry_public_execution {base : Addr} {s t : CPU} {keyA keyB messageA messageB : ByteList}
     {nA mA nB mB capacity : Nat} (left : EntryCall base s keyA messageA nA mA capacity)
     (right : EntryCall base t keyB messageB nB mB capacity)
@@ -74,13 +90,25 @@ theorem entry_public_execution {base : Addr} {s t : CPU} {keyA keyB messageA mes
     (agree : EntryPublic s t keyA keyB messageA messageB) (profile : LinkedTimingProfile base) :
     ∃ a b events cost, CostedScheduledExecution profile envA.schedule 0 s events a cost ∧
       CostedScheduledExecution profile envB.schedule 0 t events b cost := by
-  obtain ⟨a, xs, runA, _, traceA, resultA, _⟩ := entry_execution_concurrent left envA
-  obtain ⟨b, ys, runB, _, traceB, resultB, _⟩ := entry_execution_concurrent right envB
-  have trace := entry_same_trace traceA traceB agree
-  have pc := resultA.2.2.1.trans (agree.link.trans resultB.2.2.1.symm)
-  rw [← trace] at runB
-  obtain ⟨cost, first, second⟩ := scheduled_equal_timing runA runB pc profile
-  exact ⟨a, b, xs, cost, first, second⟩
+  obtain ⟨u, v, events, cost, ranA, ranB, _, _⟩ := entry_public_execution_owned left right envA envB agree profile
+  exact ⟨u, v, events, cost, ranA, ranB⟩
+
+theorem key_public_execution_owned {base : Addr} {s t : CPU} {a b : ByteList} {n m : Nat}
+    (left : KeyCall base s a n) (right : KeyCall base t b m)
+    (envA : NativeEnvironment (keyBorrow base s n) s) (envB : NativeEnvironment (keyBorrow base t m) t)
+    (sp : s.reg 2#5 = t.reg 2#5) (link : s.reg 1#5 = t.reg 1#5)
+    (input : s.reg 10#5 = t.reg 10#5) (output : s.reg 11#5 = t.reg 11#5)
+    (offset : a.offset = b.offset) (count : a.bytes.size = b.bytes.size)
+    (profile : LinkedTimingProfile base) :
+    ∃ u v events cost, CostedScheduledExecution profile envA.schedule 0 s events u cost ∧
+      CostedScheduledExecution profile envB.schedule 0 t events v cost ∧
+      AllowedTrace (keyBorrow base s n) envA events ∧ AllowedTrace (keyBorrow base t m) envB events := by
+  obtain ⟨u, xs, runA, _, traceA, returnA, _, _, _, _, safeA⟩ := key_execution_concurrent left envA
+  obtain ⟨v, ys, runB, _, traceB, returnB, _, _, _, _, safeB⟩ := key_execution_concurrent right envB
+  have agreement := key_same_trace traceA traceB (left.pc.trans right.pc.symm) sp input output offset count
+  rw [← agreement] at runB safeB
+  obtain ⟨cost, first, second⟩ := scheduled_equal_timing runA runB (returnA.trans (link.trans returnB.symm)) profile
+  exact ⟨u, v, xs, cost, first, second, safeA, safeB⟩
 
 theorem key_public_execution {base : Addr} {s t : CPU} {a b : ByteList} {n m : Nat}
     (left : KeyCall base s a n) (right : KeyCall base t b m)
@@ -91,12 +119,25 @@ theorem key_public_execution {base : Addr} {s t : CPU} {a b : ByteList} {n m : N
     (profile : LinkedTimingProfile base) :
     ∃ u v events cost, CostedScheduledExecution profile envA.schedule 0 s events u cost ∧
       CostedScheduledExecution profile envB.schedule 0 t events v cost := by
-  obtain ⟨u, xs, runA, _, traceA, returnA, _⟩ := key_execution_concurrent left envA
-  obtain ⟨v, ys, runB, _, traceB, returnB, _⟩ := key_execution_concurrent right envB
-  have agreement := key_same_trace traceA traceB (left.pc.trans right.pc.symm) sp input output offset count
-  rw [← agreement] at runB
+  obtain ⟨u, v, events, cost, ranA, ranB, _, _⟩ := key_public_execution_owned left right envA envB sp link input output offset count profile
+  exact ⟨u, v, events, cost, ranA, ranB⟩
+
+theorem finish_public_execution_owned {base : Addr} {s t : CPU} {a b : ByteList} {k0 k1 : HmacKeyBlock} {n m : Nat}
+    (left : FinishCall base s a k0 n) (right : FinishCall base t b k1 m)
+    (envA : NativeEnvironment (finishBorrow base s n) s) (envB : NativeEnvironment (finishBorrow base t m) t)
+    (sp : s.reg 2#5 = t.reg 2#5) (link : s.reg 1#5 = t.reg 1#5)
+    (input : s.reg 10#5 = t.reg 10#5) (keyPtr : s.reg 11#5 = t.reg 11#5) (output : s.reg 12#5 = t.reg 12#5)
+    (offset : a.offset = b.offset) (count : a.bytes.size = b.bytes.size)
+    (profile : LinkedTimingProfile base) :
+    ∃ u v events cost, CostedScheduledExecution profile envA.schedule 0 s events u cost ∧
+      CostedScheduledExecution profile envB.schedule 0 t events v cost ∧
+      AllowedTrace (finishBorrow base s n) envA events ∧ AllowedTrace (finishBorrow base t m) envB events := by
+  obtain ⟨u, xs, runA, _, traceA, returnA, _, _, _, _, safeA⟩ := finish_execution_concurrent left envA
+  obtain ⟨v, ys, runB, _, traceB, returnB, _, _, _, _, safeB⟩ := finish_execution_concurrent right envB
+  have agreement := finish_same_trace traceA traceB (left.pc.trans right.pc.symm) sp input keyPtr output offset count
+  rw [← agreement] at runB safeB
   obtain ⟨cost, first, second⟩ := scheduled_equal_timing runA runB (returnA.trans (link.trans returnB.symm)) profile
-  exact ⟨u, v, xs, cost, first, second⟩
+  exact ⟨u, v, xs, cost, first, second, safeA, safeB⟩
 
 theorem finish_public_execution {base : Addr} {s t : CPU} {a b : ByteList} {k0 k1 : HmacKeyBlock} {n m : Nat}
     (left : FinishCall base s a k0 n) (right : FinishCall base t b k1 m)
@@ -107,11 +148,7 @@ theorem finish_public_execution {base : Addr} {s t : CPU} {a b : ByteList} {k0 k
     (profile : LinkedTimingProfile base) :
     ∃ u v events cost, CostedScheduledExecution profile envA.schedule 0 s events u cost ∧
       CostedScheduledExecution profile envB.schedule 0 t events v cost := by
-  obtain ⟨u, xs, runA, _, traceA, returnA, _⟩ := finish_execution_concurrent left envA
-  obtain ⟨v, ys, runB, _, traceB, returnB, _⟩ := finish_execution_concurrent right envB
-  have agreement := finish_same_trace traceA traceB (left.pc.trans right.pc.symm) sp input keyPtr output offset count
-  rw [← agreement] at runB
-  obtain ⟨cost, first, second⟩ := scheduled_equal_timing runA runB (returnA.trans (link.trans returnB.symm)) profile
-  exact ⟨u, v, xs, cost, first, second⟩
+  obtain ⟨u, v, events, cost, ranA, ranB, _, _⟩ := finish_public_execution_owned left right envA envB sp link input keyPtr output offset count profile
+  exact ⟨u, v, events, cost, ranA, ranB⟩
 
 end Crypto.HMACSHA256.RISCV64

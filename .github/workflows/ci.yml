@@ -11,12 +11,16 @@ on:
 permissions:
   contents: read
 
+# The imported Sail decoder and generated proofs can each occupy several GB.
+env:
+  LEAN_NUM_THREADS: "2"
+
 jobs:
   supporting-proofs:
     # Each SHA-256 receipt is bound to its external pin and library builds.
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

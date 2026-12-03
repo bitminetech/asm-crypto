@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_hmac_linked_images import check as check_artifacts
+from prepare_riscv64_sail_profile import model_pin
 from prepare_arm64_equal_review import source_digest as shared_digest, source_paths as shared_paths
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -182,6 +183,7 @@ def manifest(root, proof=HMAC):
         "expected_statement": expected_statement(proof),
         "source_closure_sha256": sha256(raw_json(source_hashes(root, proof))),
         "arm64_isa_commit": gitlink[2],
+        "sail_model_commit": model_pin(root),
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
     }

@@ -1,6 +1,7 @@
 import Proofs.AES128CTR.RISCV64CtrGeometry
 import Proofs.AES128CTR.RISCV64Schedule
 import Proofs.HMACSHA256.BorrowedNative
+import Proofs.AES128CTR.RISCV64SailImages
 
 namespace Crypto.AES128CTR.RISCV64
 
@@ -30,6 +31,7 @@ structure XorInvocation (base : BitVec 64) where
   code : CtrCodeLoaded base cpu.mem
   executable : CodeExecutable base cpu
   permissions : ScopedPermissions (xorScope base cpu) cpu.mem
+  platform : CtrBoard base cpu (xorScope base cpu)
   length : input.size = (cpu.reg 14#5).toNat
   encoded : ∀ i (fit : i < input.size), cpu.mem.read8 (atByte (cpu.reg 12#5) i) = input[i].toBitVec
   represented : CtrXorSchedule cpu schedule
@@ -97,6 +99,13 @@ theorem xor_scheduled {base : BitVec 64} (call : XorInvocation base) (env : call
       rw [← ctr_floor]
       exact stack))
 
+private theorem sail_execution {base : BitVec 64} (call : XorInvocation base)
+    (env : call.Environment) {events : List (List Access)} {out : CPU}
+    (run : CtrScheduledRun base env.schedule 0 call.cpu events out)
+    (rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess (xorScope base call.cpu) (memoryEvent a)) :
+    call.platform.Execution env events out :=
+  call.platform.execute call.code run (fun _ h => .inl (.inr (.inr (.inr (.inl h))))) rights
+
 def xorSpecification : BorrowedNative where
   State := CPU
   Event := List Access
@@ -109,8 +118,10 @@ def xorSpecification : BorrowedNative where
   permittedEnvironment env tick state := env.permitted tick state
   result := XorResult
   stepBound := XorInvocation.bound
-  scheduled := fun {base} call env events out => CtrScheduledRun base env.schedule 0 call.cpu events out
-  costed := fun {base} call env profile events out cost => CtrCostedRun base profile env.schedule 0 call.cpu events out cost
+  scheduled := fun {base} call env events out => CtrScheduledRun base env.schedule 0 call.cpu events out ∧
+    call.platform.Execution env events out
+  costed := fun {base} call env profile events out cost => CtrCostedRun base profile env.schedule 0 call.cpu events out cost ∧
+    call.platform.Execution env events out
   samePublic a b := PublicFlow ctrXorPublicRegisters a.cpu b.cpu ∧ a.cpu.reg 1#5 = b.cpu.reg 1#5
 
 namespace aes128_ctr_xor
@@ -121,20 +132,22 @@ theorem equal : Stateless.Equal requirements := by
   refine xorSpecification.equal ?_ ?_ (fun _ => instructionUnits) ?_
   · intro base call env
     obtain ⟨out, ran, bound, result, rights⟩ := xor_scheduled call env
-    refine ⟨out, _, ran, bound, result, ?_⟩
+    refine ⟨out, _, ⟨ran,sail_execution call env ran rights⟩, bound, result, ?_⟩
     intro e present access hit
     obtain ⟨a, found, rfl⟩ := List.mem_map.mp hit
     exact rights e present a found
   · intro base a b envA envB same profile
-    obtain ⟨outA, traceA, _, _, _⟩ := xor_scheduled a envA
-    obtain ⟨outB, traceB, _, _, _⟩ := xor_scheduled b envB
+    obtain ⟨outA, traceA, _, _, rightsA⟩ := xor_scheduled a envA
+    obtain ⟨outB, traceB, _, _, rightsB⟩ := xor_scheduled b envB
     have accessA := ctr_xor_separation_of_regions base a.cpu a.schedule a.pc a.aligned a.regions.layout a.apart a.represented
     have accessB := ctr_xor_separation_of_regions base b.cpu b.schedule b.pc b.aligned b.regions.layout b.apart b.represented
     have sameTrace := ctr_xor_public_trace base same.1 a.pc a.aligned a.schedule b.schedule accessA accessB
-    rw [← sameTrace] at traceB
-    exact ⟨outA, outB, ctrXorEvents a.cpu, profile.traceCost (ctrXorEvents a.cpu), traceA.costed profile, traceB.costed profile⟩
+    have sailA := sail_execution a envA traceA rightsA
+    have sailB := sail_execution b envB traceB rightsB
+    rw [← sameTrace] at traceB sailB
+    exact ⟨outA, outB, ctrXorEvents a.cpu, profile.traceCost (ctrXorEvents a.cpu), ⟨traceA.costed profile,sailA⟩, ⟨traceB.costed profile,sailB⟩⟩
   · intro base call env profile events out cost ran
-    exact ran.erase
+    exact ⟨ran.1.erase,ran.2⟩
 
 end aes128_ctr_xor
 end Crypto.AES128CTR.RISCV64

@@ -1,10 +1,10 @@
 import Proofs.HMACSHA256.Reference
 import Proofs.ARM64.NativeEqual
 import Proofs.X86_64.NativeEqual
-import Proofs.RISCV64.ModeledBaseline
+import Proofs.RISCV64.CallResults
 
-/-! Instantiate the existing SHA-256 baseline at a call boundary and express
-its output bytes in the form used by EthLib's HMAC. Each invocation must
+/-! Express the SHA-256 call results as the bytes used by EthLib's HMAC.
+The RV64 symbolic result supports the linked Sail execution proof. Each invocation must
 establish the corresponding SHA-256 entry predicate. -/
 namespace Crypto.HMACSHA256
 
@@ -44,9 +44,7 @@ theorem RISCV64.sha256_callee (base : Crypto.RISCV64.Addr) (state : Crypto.RISCV
       Crypto.RISCV64.CallResult state out input ∧ Crypto.RISCV64.FrameResult state out ∧
       Crypto.ARM64.Imported.memoryBytes32 out.mem (state.reg 11) =
         (Sha256.hash32 input.bytes).map UInt8.toBitVec := by
-  have serial : Crypto.RISCV64.FunctionalSafety :=
-    Crypto.RISCV64.modeled_baseline.referenceAndSafety
-  obtain ⟨out, executed, result, frame⟩ := serial base state input extent entry
+  obtain ⟨out, executed, result, frame⟩ := Crypto.RISCV64.caller_result base state input extent entry
   refine ⟨out, executed, result, frame, ?_⟩
   rw [result.digest, sha256_digest_eq_ethlib input entry.length]
 

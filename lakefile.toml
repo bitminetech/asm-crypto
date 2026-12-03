@@ -12,6 +12,26 @@ name = "mathlib"
 git = "https://github.com/leanprover-community/mathlib4"
 rev = "5e932f97dd25535344f80f9dd8da3aab83df0fe6"
 
+[[require]]
+name = "Sail"
+git = "https://github.com/rems-project/lean-sail"
+rev = "079463134b9c50450b8393e1566a09fc492a34d9"
+
+[[lean_lib]]
+name = "ImportedRISCV64"
+srcDir = "lean/Imports/sail-riscv-lean"
+roots = ["LeanRV64D"]
+moreLeanArgs = ["--tstack=400000"]
+moreLeancArgs = ["-fbracket-depth=500"]
+leanOptions.weak.linter.style.nameCheck = false
+
+# Lake resolves the more recently declared library first. Only the external
+# platform services module is supplied locally. CI checks its exact contents.
+[[lean_lib]]
+name = "RISCV64Platform"
+srcDir = "lean/Models/SailPlatform"
+roots = ["LeanRV64D.RiscvExtras"]
+
 [[lean_lib]]
 name = "ImportedARM64"
 srcDir = "lean/Imports/arm64/arm64-semantics"
@@ -31,10 +51,12 @@ srcDir = "lean"
 [[lean_lib]]
 name = "Proofs"
 srcDir = "lean"
+moreLeanArgs = ["--tstack=400000"]
 
 [[lean_lib]]
 name = "Models"
 srcDir = "lean"
+moreLeanArgs = ["--tstack=400000"]
 
 [[lean_exe]]
 name = "reference-vectors"

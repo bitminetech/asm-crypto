@@ -4,6 +4,9 @@ import Proofs.Keccak256.RISCV64Scheduling
 import Proofs.HMACSHA256.BorrowedNative
 import Proofs.HMACSHA256.RISCV64Frame
 import Reference.Keccak256
+import Proofs.Keccak256.RISCV64SailExecution
+import Proofs.RISCV64.Generated.SailKeccak256InstructionsDecode
+import Models.RISCV64SailWindow
 
 namespace Crypto.Keccak256.RISCV64
 
@@ -12,6 +15,7 @@ open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset m
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions aligned_link)
 open Crypto.Baseline
+open Crypto.RISCV64.SailPort
 
 def body : List Op := roundCode.getD []
 
@@ -29,6 +33,11 @@ structure Invocation (base : Addr) where
   extent : Nat
   authority : Authority
   caller : MemoryEntry base cpu message extent authority
+  machine : Machine
+  board : ScalarBoard machine
+  registersAndRAM : StateAgrees machine (logicalState (callMemory base cpu extent) message cpu)
+  imageWindow : RAMWindow base (byteLength instructions + 2)
+  borrowWindow : ∀ p, (callMemory base cpu extent).scope.protected p → RAMWindow p 1
 
 def Invocation.memory {base : Addr} (call : Invocation base) : CallMemory :=
   callMemory base call.cpu call.extent
@@ -174,6 +183,42 @@ theorem call_under_schedule {base : Addr} (call : Invocation base) (env : Enviro
     have untouched := caller_outside_delta call.memory.digest call.caller.memory.digestValid p offDigest
     exact (read8_of_cell _ ((agreement.memory p held).symm.trans (outside p dead untouched))).trans rfl
 
+def Invocation.SailExecution {base : Addr} (call : Invocation base) (environment : Environment call)
+    (events : List Access) (out : CPU) : Prop :=
+  ∃ final, SailSchedule base environment.schedule 0 call.machine call.view events final out ∧ StateAgrees final out
+
+private theorem placed_execution {base : Addr} {call : Invocation base} {env : Environment call}
+    {events : List Access} {out : CPU} (run : call.Execution env events out) :
+    call.SailExecution env events out := by
+  obtain ⟨image,protectedImage,_⟩ := logical_image call.caller
+  have extent : byteLength instructions + 2 ≤ call.memory.image.bytes := by
+    change byteLength instructions + 2 ≤ 0x620
+    decide +kernel
+  have imageByte (j : Nat) (h : j < byteLength instructions + 2) :
+      call.memory.image.Contains (base + BitVec.ofNat 64 j) :=
+    caller_region_contains_offset call.memory.image call.caller.memory.imageValid j (Nat.lt_of_lt_of_le h extent)
+  have place : ChunkCodePlacement instructions base call.view.mem := by
+    refine ⟨call.imageWindow, ?_, keccak_chunks_packed⟩
+    apply (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mpr
+    intro j hj
+    change ((logicalMemory call.memory call.message call.cpu.mem).perm _).x = true
+    rw [logical_perm]
+    simp [logicalPermission, imageByte j hj, Arm64.Perm.rx]
+  apply schedule_sail run.1 _ image protectedImage place
+    (fun j h => Or.inl (Or.inr (imageByte j h))) _ call.board call.registersAndRAM
+  · intro m profile n hn
+    apply keccak256instructionsDecodeAtStarts m profile
+    rw [← Option.some.inj keccak256instructionsDecodeStartsComplete]
+    exact List.mem_range.mpr hn
+  · intro a h kind
+    have bounded := run.2 a h
+    cases a with
+    | fetch => cases kind
+    | read address w =>
+      exact RAMWindow.of_bytes (fun j hj => call.borrowWindow _ (call.caller.memory.read_protected (bounded j hj)))
+    | write address w =>
+      exact RAMWindow.of_bytes (fun j hj => call.borrowWindow _ (Or.inr (bounded j hj)))
+
 def specification : BorrowedNative where
   State := CPU
   Event := Access
@@ -186,10 +231,11 @@ def specification : BorrowedNative where
   permittedEnvironment env tick state := env.allowed tick state
   result := Result
   stepBound := Invocation.bound
-  scheduled := Invocation.Execution
+  scheduled := fun call env events out => call.Execution env events out ∧ call.SailExecution env events out
   costed := fun {base} call env profile events out cost =>
     CostedExecution base profile env.schedule 0 call.view call.code events out cost ∧
-      ∀ e ∈ events, AccessBound (call.memory.reads call.message) call.memory.scope.exclusive call.memory.image.Contains e
+      (∀ e ∈ events, AccessBound (call.memory.reads call.message) call.memory.scope.exclusive call.memory.image.Contains e) ∧
+      call.SailExecution env events out
   samePublic a b := SamePublicCall a.cpu b.cpu a.message b.message
 
 namespace keccak256
@@ -200,7 +246,7 @@ theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ => accessUnits) ?_
   · intro base call env
     obtain ⟨out, events, run, bound, result, permitted, _⟩ := call_under_schedule call env
-    exact ⟨out, events, run, bound, result, fun e hit a seen => (List.mem_singleton.mp seen).symm ▸ permitted e hit⟩
+    exact ⟨out, events, ⟨run,placed_execution run⟩, bound, result, fun e hit a seen => (List.mem_singleton.mp seen).symm ▸ permitted e hit⟩
   · intro base a b envA envB same profile
     obtain ⟨outA, obsA, runA, _, _, _, traceA⟩ := call_under_schedule a envA
     obtain ⟨outB, obsB, runB, _, _, _, traceB⟩ := call_under_schedule b envB
@@ -211,9 +257,9 @@ theorem equal : Stateless.Equal requirements := by
       (logical_call_entry a.caller) (logical_call_entry b.caller) view
     have observations := traceA.trans (publicInputs.trans traceB.symm)
     rw [← observations] at runB
-    exact ⟨outA, outB, obsA, profile.traceCost obsA, ⟨runA.1.costed profile, runA.2⟩, ⟨runB.1.costed profile, runB.2⟩⟩
+    exact ⟨outA, outB, obsA, profile.traceCost obsA, ⟨runA.1.costed profile, runA.2, placed_execution runA⟩, ⟨runB.1.costed profile, runB.2, placed_execution runB⟩⟩
   · intro base call env profile events out cost run
-    exact ⟨run.1.erase, run.2⟩
+    exact ⟨⟨run.1.erase, run.2.1⟩,run.2.2⟩
 
 end keccak256
 end Crypto.Keccak256.RISCV64

@@ -1,5 +1,5 @@
 import Proofs.HKDFSHA256.RISCV64ExpandExecution
-import Proofs.HMACSHA256.RISCV64Equal
+import Proofs.HMACSHA256.RISCV64SymbolicEqual
 
 namespace Crypto.HKDFSHA256.RISCV64
 

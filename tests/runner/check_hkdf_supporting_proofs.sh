@@ -6,7 +6,7 @@ output=build/verification
 mkdir -p "$output"
 rm -f "$output/hkdf-sha256-status.json" "$output/checked-equal-hkdf-sha256.json"
 python3 -I tests/runner/check_lean_dependencies.py > "$output/hkdf-sha256-dependencies.json"
-lake build +Proofs.HKDFSHA256:olean
+lake build +Proofs.HKDFSHA256:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/CheckHkdfSHA256.lean > "$output/hkdf-sha256-axioms.log"
 echo "Replaying all six HKDF statements and their imports in a fresh kernel"
 lake env leanchecker --fresh Proofs.HKDFSHA256 > "$output/hkdf-sha256-kernel.log" 2>&1

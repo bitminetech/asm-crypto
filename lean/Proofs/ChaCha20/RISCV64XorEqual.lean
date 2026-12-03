@@ -1,3 +1,7 @@
+import Proofs.ChaCha20.RISCV64SailLinkedSchedule
+import Proofs.RISCV64.Generated.SailChaCha20BlockDecode
+import Proofs.RISCV64.Generated.SailChaCha20XorDecode
+import Proofs.HMACSHA256.RISCV64SailCall
 import Proofs.ChaCha20.RISCV64XorTrace
 import Proofs.ChaCha20.RISCV64BlockEqual
 
@@ -5,6 +9,8 @@ namespace Crypto.ChaCha20.RISCV64
 
 open Crypto.RISCV64 (Addr CPU Reg Access MemorySchedule memoryEvent)
 open Crypto.Baseline
+open Crypto.RISCV64.SailPort
+open Crypto.HMACSHA256.RISCV64 (SailTransfer)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions frameSlot)
@@ -207,9 +213,9 @@ def xorSpecification : BorrowedNative where
 
 namespace chacha20_xor
 
-def requirements : Stateless.Requirements := xorSpecification.requirements
+def symbolicRequirements : Stateless.Requirements := xorSpecification.requirements
 
-theorem equal : Stateless.Equal requirements := by
+theorem symbolicEqual : Stateless.Equal symbolicRequirements := by
   refine xorSpecification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
     obtain ⟨out, replay, result, allowed⟩ := scheduled_xor c env
@@ -227,6 +233,66 @@ theorem equal : Stateless.Equal requirements := by
     exact ⟨outA, outB, _, _, ⟨execA, rfl⟩, ⟨execB, rfl⟩⟩
   · intro base c env profile events out cost execution
     exact execution.1
+
+/-- Live Sail machine and board constraints for each scheduled memory snapshot. -/
+structure SailEnvironment {base : Addr} (call : XorInvocation base) where
+  legacy : call.Environment
+  machine : Machine
+  board : ScalarBoard machine
+  initial : StateAgrees machine call.cpu
+  placement : SailLinkedPlacement base call.cpu.mem
+  codeExecutable : ∀ tick cpu address n, cpu.mem.canExec address n = true →
+    (address, n) ∈ [(base, Crypto.Keccak256.byteLength blockInstructions + 2),
+      (atByte base xorOffset, Crypto.Keccak256.byteLength xorInstructions + 2)] →
+    (legacy.schedule.advance tick cpu).canExec address n = true
+  ram : ∀ p, (xorScope base call.cpu).protected p → RAMWindow p 1
+
+
+def sailTransfer : SailTransfer xorSpecification where
+  Environment := SailEnvironment
+  lower env := env.legacy
+  execution := fun {_base} {call} env events out actual =>
+    OpSchedule chachaInstruction Op.width Op.step Op.accesses env.legacy.schedule 0 env.machine
+      call.cpu events actual out ∧ StateAgrees actual out ∧ SystemRegistersAgree env.machine actual
+  realize := by
+    intro base call env events out path
+    have certify (m : Machine) (idx : Nat) (profile : DecodeProfile m)
+        (hi : idx < blockInstructions.length) :
+        ChunkImageDecodeAt chachaInstruction decodeChunk blockInstructions m idx := by
+      apply chacha20blockDecodeAtStarts m profile idx
+      rw [← Option.some.inj chacha20blockDecodeStartsComplete]
+      exact List.mem_range.mpr hi
+    have certifyXor (m : Machine) (idx : Nat) (profile : DecodeProfile m)
+        (hi : idx < xorInstructions.length) :
+        ChunkImageDecodeAt chachaInstruction decodeChunk xorInstructions m idx := by
+      apply chacha20xorDecodeAtStarts m profile idx
+      rw [← Option.some.inj chacha20xorDecodeStartsComplete]
+      exact List.mem_range.mpr hi
+    have valid : ((blockInstructions ++ xorInstructions).all fun bytes => (decodeChunk bytes).any validChaCha) = true := by
+      decide +kernel
+    obtain ⟨_, checked, _, allowed⟩ := scheduled_xor call env.legacy
+    have observed := ScheduledLinkedExecution.events_eq path checked
+    have blockLength : Crypto.Keccak256.byteLength blockInstructions = blockSize := by decide +kernel
+    have xorLength : Crypto.Keccak256.byteLength xorInstructions = xorSize := by decide +kernel
+    have block (i : Nat) (fit : i < Crypto.Keccak256.byteLength blockInstructions) :
+        (xorScope base call.cpu).protected (atByte base i) :=
+      .inl (.inr (.inr (.inr (.inl (caller_region_contains_offset _ call.blockExtent i (by simpa [blockLength] using fit))))))
+    have wrapper (i : Nat) (fit : i < Crypto.Keccak256.byteLength xorInstructions) :
+        (xorScope base call.cpu).protected (atByte (atByte base xorOffset) i) :=
+      .inl (.inr (.inr (.inr (.inr (caller_region_contains_offset _ call.imageExtent i (by simpa [xorLength] using fit))))))
+    have facts := ScheduledLinkedExecution.placement path call.code env.placement block wrapper env.codeExecutable (by
+      intro e he a ha kind
+      exact data_window_of_scope (allowed e (observed ▸ he) a ha) env.ram kind)
+    obtain ⟨actual, run, final, system⟩ :=
+      ScheduledLinkedExecution.to_sail path facts valid certify certifyXor env.board env.initial
+    exact ⟨actual, run, final, system⟩
+
+def requirements : Stateless.Requirements := sailTransfer.specification.requirements
+
+theorem equal : Stateless.Equal requirements :=
+  sailTransfer.equal symbolicEqual (fun _ => ()) (fun timed => timed.1)
+
+#print axioms equal
 
 end chacha20_xor
 end Crypto.ChaCha20.RISCV64

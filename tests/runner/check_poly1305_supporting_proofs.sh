@@ -6,7 +6,7 @@ output=build/verification
 mkdir -p "$output"
 rm -f "$output/poly1305-status.json" "$output/checked-equal-poly1305.json"
 python3 -I tests/runner/check_lean_dependencies.py > "$output/poly1305-dependencies.json"
-lake build +Proofs.Poly1305:olean
+lake build +Proofs.Poly1305:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/CheckPoly1305.lean > "$output/poly1305-axioms.log"
 echo "Replaying all twelve Poly1305 statements and their imports in a fresh kernel"
 lake env leanchecker --fresh Proofs.Poly1305 > "$output/poly1305-kernel.log" 2>&1

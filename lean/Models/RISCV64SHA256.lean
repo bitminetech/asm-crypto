@@ -1,10 +1,8 @@
 import Arm64.Trusted.ISA.Memory
 
-/-! RV64GC instruction subset used by the scalar SHA-256 routine. Register
-arithmetic wraps at XLEN, W-form instructions sign extend their 32-bit result,
-and memory is little-endian. This semantics describes successful instructions
-over byte memory. Mapping it to a platform that enforces permissions and
-handles faults requires a separate refinement. -/
+/-! Symbolic RV64 instructions and caller state for the arithmetic and loop
+proofs. The Sail caller theorems connect these operations to upstream fetch,
+decode and retirement on a physically placed machine. -/
 namespace Crypto.RISCV64
 
 abbrev Addr := BitVec 64

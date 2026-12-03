@@ -9,7 +9,7 @@ open Crypto.HMACSHA256.RISCV64 (ScopedPermissions within_scope)
 open Crypto.Keccak256 (byteLength)
 
 def codeBytes (base : BitVec 64) (p : BitVec 64) : Prop :=
-  ∃ (r : CtrRoutine) (i : Nat), i < byteLength r.bytes ∧ p = r.address base + BitVec.ofNat 64 i
+  ∃ (r : CtrRoutine) (i : Nat), i < byteLength r.bytes + 2 ∧ p = r.address base + BitVec.ofNat 64 i
 
 structure CtrEnvironment (scope : BorrowScope) where
   schedule : MemorySchedule scope.protected
@@ -25,7 +25,7 @@ theorem CtrNativeRun.scheduled_borrowed {base : BitVec 64} {s out : CPU} {events
   have allowed := run.borrowed_accesses permissions
   obtain ⟨actual, executed, agrees⟩ := run.scheduled env.schedule 0 (BorrowAgreement.refl _ _)
     (fun e present a found => within_scope (allowed e present a found))
-    (fun r i fit => code _ ⟨r, i, fit, rfl⟩)
+    (fun r i fit => code _ ⟨r, i, by omega, rfl⟩)
   exact ⟨actual, executed, agrees, allowed⟩
 
 /-- The target timing assumptions equip each admitted instruction with a cost

@@ -5,6 +5,10 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import prepare_riscv64_sail_profile as sail
 
 
 def git(directory, *args):
@@ -50,6 +54,19 @@ def check(root):
     report.append({"name": "arm64-model", "commit": model_pin,
                    "url": "https://github.com/google-deepmind/code-verification",
                    "path": model_path, "scope": "unchanged ISA/Syscalls source closure; no upstream proof tactics"})
+    scope = json.loads((root / "lean/verification-scope.json").read_text())["riscv64_isa_model"]
+    if scope["repository"] != sail.REPOSITORY or scope["commit"] != sail.REVISION:
+        raise ValueError("RISC-V model metadata differs from the pinned upstream source")
+    model = root / sail.IMPORT
+    sail.model_pin(root)
+    if not (model / ".git").exists() or git(model, "rev-parse", "HEAD") != sail.REVISION:
+        raise ValueError("initialize the pinned RISC-V Sail model with git submodule update --init")
+    if git(model, "status", "--porcelain", "--untracked-files=all"):
+        raise ValueError("RISC-V Sail source has local modifications")
+    sail.check_platform(root)
+    report.append({"name": "sail-riscv-lean", "commit": sail.REVISION,
+                   "url": sail.REPOSITORY, "path": str(sail.IMPORT),
+                   "platform_module": str(sail.PLATFORM)})
     return report
 
 

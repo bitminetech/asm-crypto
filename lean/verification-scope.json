@@ -851,8 +851,12 @@
   },
   "riscv64_isa_model": {
     "standard_commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
-    "semantics": "lean/Models/RISCV64SHA256.lean",
-    "decoder": "lean/Models/RISCV64SHA256Decode.lean",
+    "repository": "https://github.com/opencompl/sail-riscv-lean",
+    "commit": "51c635c460125ac87955d061fcd902ce03b8011f",
+    "semantics": "lean/Models/RISCV64Sail.lean",
+    "decoder": "lean/Imports/sail-riscv-lean/LeanRV64D/InstsEnd.lean",
+    "scalar_board": "lean/Models/RISCV64SailBoard.lean",
+    "review_profile": "docs/models/riscv64.md",
     "image": "lean/Models/RISCV64SHA256Image.lean",
     "artifact_check": "tests/runner/check_riscv64_sha256_artifacts.py",
     "equal_candidate": {
@@ -862,7 +866,7 @@
       "profiles": [
         "linux-riscv64"
       ],
-      "boundary": "Scalar RV64GC LP64D leaf, first return. Loader, external caller, borrow and timing premises are in the model.",
+      "boundary": "LP64D register ABI, successful Sail scalar execution in ordinary physical RAM, through first return. The loader supplies a placed image and fetch padding. The scheduled run records architectural operand/fetch events and observation-dependent cost.",
       "review_generator": "tests/runner/prepare_riscv64_equal_review.py",
       "independent_expected_statement_pin": {
         "manifest_variable": "RISCV64_SHA256_EXPECTED_MANIFEST_B64",

@@ -6,7 +6,7 @@ output=build/verification
 mkdir -p "$output"
 rm -f "$output/keccak-256-status.json" "$output/checked-equal-keccak-256.json"
 python3 -I tests/runner/check_lean_dependencies.py > "$output/keccak-256-dependencies.json"
-lake build +Proofs.Keccak256:olean
+lake build +Proofs.Keccak256:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/CheckKeccak256.lean > "$output/keccak-256-axioms.log"
 echo "Replaying all three Keccak-256 statements and their imports in a fresh kernel"
 lake env leanchecker --fresh Proofs.Keccak256 > "$output/keccak-256-kernel.log" 2>&1

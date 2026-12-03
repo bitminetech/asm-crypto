@@ -1,6 +1,7 @@
 import Proofs.AES128CTR.RISCV64WrapperGeometry
 import Proofs.AES128CTR.RISCV64Schedule
 import Proofs.HMACSHA256.EncodedByteList
+import Proofs.AES128CTR.RISCV64SailLinked
 
 namespace Crypto.AES128CTR.RISCV64
 
@@ -34,6 +35,7 @@ structure WrapperInvocation (base : BitVec 64) where
   executable : CodeExecutable base cpu
   literals : CtrLiteralsLoaded base cpu.mem
   permissions : ScopedPermissions (wrapperScope base cpu inputExtent outputExtent) cpu.mem
+  platform : CtrBoard base cpu (wrapperScope base cpu inputExtent outputExtent)
 
 def WrapperInvocation.scope {base : BitVec 64} (call : WrapperInvocation base) :=
   wrapperScope base call.cpu call.inputExtent call.outputExtent

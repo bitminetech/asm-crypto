@@ -1,3 +1,6 @@
+import Proofs.Poly1305.RISCV64SailSchedule
+import Proofs.HMACSHA256.RISCV64SailCall
+import Proofs.RISCV64.Generated.SailPoly1305BlocksDecode
 import Proofs.Poly1305.RISCV64BlocksTrace
 import Proofs.HMACSHA256.BorrowedNative
 import Proofs.Poly1305.Key
@@ -6,6 +9,8 @@ namespace Crypto.Poly1305.RISCV64
 
 open Crypto.RISCV64 (Addr Reg CPU Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.Baseline
+open Crypto.RISCV64.SailPort
+open Crypto.HMACSHA256.RISCV64 (SailTransfer)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset caller_region_read caller_region_write)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions within_scope)
@@ -281,9 +286,9 @@ def blocksSpecification : BorrowedNative where
 
 namespace poly1305_blocks
 
-def requirements : Stateless.Requirements := blocksSpecification.requirements
+def symbolicRequirements : Stateless.Requirements := blocksSpecification.requirements
 
-theorem equal : Stateless.Equal requirements := by
+theorem symbolicEqual : Stateless.Equal symbolicRequirements := by
   refine blocksSpecification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base call env
     obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduled_blocks call env
@@ -298,6 +303,52 @@ theorem equal : Stateless.Equal requirements := by
     exact ⟨outA, outB, obsA, obsA.length, ⟨actualA, rfl⟩, ⟨actualB, rfl⟩⟩
   · intro base call env profile events out cost h
     exact h.1
+
+/-- Live Sail machine and board constraints for each scheduled memory snapshot. -/
+structure SailEnvironment {base : Addr} (call : BlocksInvocation base) where
+  legacy : call.Environment
+  machine : Machine
+  board : ScalarBoard machine
+  initial : StateAgrees machine call.cpu
+  placement : ChunkCodePlacement blocksInstructions base call.cpu.mem
+  codeExecutable : ∀ tick cpu, cpu.mem.canExec base (Crypto.Keccak256.byteLength blocksInstructions + 2) = true →
+    (legacy.schedule.advance tick cpu).canExec base (Crypto.Keccak256.byteLength blocksInstructions + 2) = true
+  ram : ∀ p, (blocksScope base call.cpu).protected p → RAMWindow p 1
+
+
+def sailTransfer : SailTransfer blocksSpecification where
+  Environment := SailEnvironment
+  lower env := env.legacy
+  execution := fun {_base} {call} env events out actual =>
+    OpSchedule polyInstruction Op.width Op.step Op.accesses env.legacy.schedule 0 env.machine
+      call.cpu events actual out ∧ StateAgrees actual out ∧ SystemRegistersAgree env.machine actual
+  realize := by
+    intro base call env events out path
+    have certify (m : Machine) (idx : Nat) (profile : DecodeProfile m)
+        (hi : idx < blocksInstructions.length) :
+        ChunkImageDecodeAt polyInstruction decodeChunk blocksInstructions m idx := by
+      apply poly1305blocksDecodeAtStarts m profile idx
+      rw [← Option.some.inj poly1305blocksDecodeStartsComplete]
+      exact List.mem_range.mpr hi
+    have valid : (blocksInstructions.all fun bytes => (decodeChunk bytes).any validPoly) = true := by
+      decide +kernel
+    obtain ⟨_, _, _, checked, _, _, allowed⟩ := scheduled_blocks call env.legacy
+    have observed := ScheduledExecution.events_eq path checked
+    have facts := ScheduledExecution.placement path call.code env.placement (by
+      intro j hj
+      exact .inl (.inr (caller_region_contains_offset _ call.codeExtent j hj))) env.codeExecutable (by
+      intro e he a ha kind
+      exact data_window_of_scope (allowed e (observed ▸ he) a ha) env.ram kind)
+    obtain ⟨actual, run, final, system⟩ :=
+      ScheduledExecution.to_sail path facts valid certify env.board env.initial
+    exact ⟨actual, run, final, system⟩
+
+def requirements : Stateless.Requirements := sailTransfer.specification.requirements
+
+theorem equal : Stateless.Equal requirements :=
+  sailTransfer.equal symbolicEqual (fun _ => ()) (fun timed => timed.1)
+
+#print axioms equal
 
 end poly1305_blocks
 end Crypto.Poly1305.RISCV64

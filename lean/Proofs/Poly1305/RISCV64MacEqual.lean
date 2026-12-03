@@ -1,9 +1,17 @@
+import Proofs.RISCV64.Generated.SailPoly1305InitDecode
+import Proofs.RISCV64.Generated.SailPoly1305BlocksDecode
+import Proofs.RISCV64.Generated.SailPoly1305EmitDecode
+import Proofs.RISCV64.Generated.SailPoly1305MacDecode
+import Proofs.Poly1305.RISCV64SailLinkedSchedule
+import Proofs.HMACSHA256.RISCV64SailCall
 import Proofs.Poly1305.RISCV64MacTrace
 
 namespace Crypto.Poly1305.RISCV64
 
 open Crypto.RISCV64 (CPU Reg Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.Baseline
+open Crypto.RISCV64.SailPort
+open Crypto.HMACSHA256.RISCV64 (SailTransfer)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta address_reconstruct read8_of_cell)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.RISCV64 (frameSlot within_scope)
@@ -103,6 +111,10 @@ private theorem mac_scheduled {base : Word} (call : MacInvocation base) (env : c
     refine (preserved.memory p owned).symm.trans ?_
     exact result.frame p (caller_outside_delta _ call.stackExtent p stack) (caller_outside_delta _ call.tagExtent p tag)
 
+private def MacScopeTrace {base : Word} (call : MacInvocation base)
+    (events : List (List Access)) : Prop :=
+  ∀ e ∈ events, ∀ a ∈ e, CallAccess (macScope base call.cpu call.message) (memoryEvent a)
+
 def macSpecification : BorrowedNative where
   State := CPU
   Event := List Access
@@ -116,30 +128,89 @@ def macSpecification : BorrowedNative where
   result := MacResult
   stepBound := fun call => 2876 + 160 * macFullLength call.message.bytes.size
   scheduled := fun {base} call env events out =>
-    LinkedSchedule macRoutines base env.schedule 0 call.cpu events out
+    LinkedSchedule macRoutines base env.schedule 0 call.cpu events out ∧ MacScopeTrace call events
   costed := fun {base} call env _ events out cost =>
-    LinkedSchedule macRoutines base env.schedule 0 call.cpu events out ∧ cost = events.length
+    LinkedSchedule macRoutines base env.schedule 0 call.cpu events out ∧ MacScopeTrace call events ∧ cost = events.length
   samePublic := SameMacPublic
 
 namespace poly1305_mac
 
-def requirements : Stateless.Requirements := macSpecification.requirements
+def symbolicRequirements : Stateless.Requirements := macSpecification.requirements
 
-theorem equal : Stateless.Equal requirements := by
+theorem symbolicEqual : Stateless.Equal symbolicRequirements := by
   refine macSpecification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base call env
     obtain ⟨out, events, actual, bound, result, _, allowed⟩ := mac_scheduled call env
-    refine ⟨out, events, actual, bound, result, ?_⟩
+    refine ⟨out, events, ⟨actual, allowed⟩, bound, result, ?_⟩
     intro e he access ha
     obtain ⟨a, member, rfl⟩ := List.mem_map.mp ha
     exact allowed e he a member
   · intro base a b envA envB same _
-    obtain ⟨outA, obsA, actualA, _, _, traceA, _⟩ := mac_scheduled a envA
-    obtain ⟨outB, obsB, actualB, _, _, traceB, _⟩ := mac_scheduled b envB
-    rw [← traceA.public same traceB] at actualB
-    exact ⟨outA, outB, obsA, obsA.length, ⟨actualA, rfl⟩, ⟨actualB, rfl⟩⟩
+    obtain ⟨outA, obsA, actualA, _, _, traceA, allowedA⟩ := mac_scheduled a envA
+    obtain ⟨outB, obsB, actualB, _, _, traceB, allowedB⟩ := mac_scheduled b envB
+    rw [← traceA.public same traceB] at actualB allowedB
+    exact ⟨outA, outB, obsA, obsA.length, ⟨actualA, allowedA, rfl⟩, ⟨actualB, allowedB, rfl⟩⟩
   · intro base call env profile events out cost h
-    exact h.1
+    exact ⟨h.1, h.2.1⟩
+
+/-- Live Sail machine and board constraints for each scheduled memory snapshot. -/
+structure SailEnvironment {base : Word} (call : MacInvocation base) where
+  legacy : call.Environment
+  machine : Machine
+  board : ScalarBoard machine
+  initial : StateAgrees machine call.cpu
+  placement : ∀ r ∈ macRoutines, ChunkCodePlacement (routineInstructions r) (routineAddress base r) call.cpu.mem
+  codeExecutable : ∀ tick cpu r, r ∈ macRoutines →
+    cpu.mem.canExec (routineAddress base r) (Crypto.Keccak256.byteLength (routineInstructions r) + 2) = true →
+    (legacy.schedule.advance tick cpu).canExec (routineAddress base r)
+      (Crypto.Keccak256.byteLength (routineInstructions r) + 2) = true
+  ram : ∀ p, (macScope base call.cpu call.message).protected p → RAMWindow p 1
+
+
+def sailTransfer : SailTransfer macSpecification where
+  Environment := SailEnvironment
+  lower env := env.legacy
+  execution := fun {_base} {call} env events out actual =>
+    OpSchedule polyInstruction Op.width Op.step Op.accesses env.legacy.schedule 0 env.machine
+      call.cpu events actual out ∧ StateAgrees actual out ∧ SystemRegistersAgree env.machine actual
+  realize := by
+    intro base call env events out path
+    have certify (m : Machine) (r : CallRoutine) (member : r ∈ macRoutines)
+        (idx : Nat) (profile : DecodeProfile m) (hi : idx < (routineInstructions r).length) :
+        ChunkImageDecodeAt polyInstruction decodeChunk (routineInstructions r) m idx := by
+      cases r <;> simp [macRoutines] at member
+      · apply poly1305initDecodeAtStarts m profile idx
+        rw [← Option.some.inj poly1305initDecodeStartsComplete]
+        exact List.mem_range.mpr hi
+      · apply poly1305blocksDecodeAtStarts m profile idx
+        rw [← Option.some.inj poly1305blocksDecodeStartsComplete]
+        exact List.mem_range.mpr hi
+      · apply poly1305emitDecodeAtStarts m profile idx
+        rw [← Option.some.inj poly1305emitDecodeStartsComplete]
+        exact List.mem_range.mpr hi
+      · apply poly1305macDecodeAtStarts m profile idx
+        rw [← Option.some.inj poly1305macDecodeStartsComplete]
+        exact List.mem_range.mpr hi
+    have valid : ∀ r ∈ macRoutines, ((routineInstructions r).all
+        fun bytes => (decodeChunk bytes).any validPoly) = true := by
+      intro r member
+      cases r <;> simp [macRoutines] at member <;> decide +kernel
+    have facts := LinkedSchedule.placement path.1 call.code env.placement (by
+      intro r member j hj
+      exact .inl (.inr (.inr (.inr ⟨r, member, caller_region_contains_offset _ (call.codeExtent r member) j hj⟩))))
+      env.codeExecutable (by
+        intro e he a ha kind
+        exact data_window_of_scope (path.2 e he a ha) env.ram kind)
+    obtain ⟨actual, run, final, system⟩ :=
+      LinkedSchedule.to_sail path.1 facts valid certify env.board env.initial
+    exact ⟨actual, run, final, system⟩
+
+def requirements : Stateless.Requirements := sailTransfer.specification.requirements
+
+theorem equal : Stateless.Equal requirements :=
+  sailTransfer.equal symbolicEqual (fun _ => ()) (fun timed => ⟨timed.1, timed.2.1⟩)
+
+#print axioms equal
 
 end poly1305_mac
 end Crypto.Poly1305.RISCV64

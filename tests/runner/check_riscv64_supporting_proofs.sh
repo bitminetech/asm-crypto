@@ -5,7 +5,8 @@ cd "$(dirname "$0")/../.."
 mkdir -p build/verification
 rm -f build/verification/riscv64-status.json build/verification/checked-equal-riscv64.json
 python3 -I tests/runner/check_lean_dependencies.py > build/verification/riscv64-dependencies.json
-lake build +Proofs.RISCV64:olean
+python3 -I tests/runner/generate_riscv64_sail_decode.py --output lean --module-prefix Proofs.RISCV64.Generated --image all --check
+lake build +Proofs.RISCV64:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/CheckRISCV64.lean > build/verification/riscv64-axioms.log
 lake env leanchecker --fresh Proofs.RISCV64 > build/verification/riscv64-kernel.log 2>&1
 python3 -I tests/runner/check_riscv64_sha256_artifacts.py > build/verification/riscv64-artifacts.json

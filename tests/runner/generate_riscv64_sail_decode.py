@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Generate Lean certificates for the upstream Sail RV64 decoder."""
+import argparse
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import sys
+from typing import Union
+
+ROOT = Path(__file__).resolve().parents[2]
+MODELS = ROOT / "lean/Models"
+
+HEADER = """namespace Crypto.RISCV64.SailPort
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 40000000
+set_option linter.unusedSimpArgs false
+
+private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
+    (h : P start) (hs : ∀ off ∈ starts, P off) :
+    ∀ off ∈ start :: starts, P off := by
+  intro off hoff
+  rcases List.mem_cons.mp hoff with rfl | hmem
+  · exact h
+  · exact hs off hmem
+
+"""
+
+
+def image_bytes(text):
+    return bytes(int(byte, 16) for byte in re.findall(r"0x[\da-fA-F]{2}\b", text))
+
+
+def rv64_namespace(source):
+    return source.read_text(encoding="utf-8").split("namespace RISCV64", 1)[1]
+
+
+def sha_image():
+    text = (MODELS / "RISCV64SHA256Image.lean").read_text(encoding="utf-8")
+    code_end = int(re.search(r"def codeEnd : Nat := (0x[\da-fA-F]+)", text)[1], 16)
+    image = image_bytes(re.search(r"def image : Array UInt8 := #\[(.*?)\]", text, re.S)[1])
+    if code_end > len(image):
+        raise ValueError("SHA-256 code extends past the end of the image")
+    return image[:code_end]
+
+
+def routine_image(algo, name):
+    text = rv64_namespace(MODELS / f"{algo}Image.lean")
+    pat = rf"def {name} : [^\n]*Routine := ⟨[^#]*#\[(.*?)\]"
+    return image_bytes(re.search(pat, text, re.S)[1])
+
+
+def instruction_chunks(algo, name):
+    text = rv64_namespace(MODELS / f"{algo}Image.lean")
+    pat = rf"def {name} : List \(Array UInt8\) := \[(.*?)^\]"
+    return tuple(image_bytes(chunk) for chunk in re.findall(
+        r"#\[(.*?)\]", re.search(pat, text, re.M | re.S)[1], re.S
+    ))
+
+
+def instructions(image):
+    offset = 0
+    while offset < len(image):
+        low = image[offset]
+        width = 4 if low & 3 == 3 else 2
+        if width == 4 and low & 31 == 31:
+            raise ValueError(f"Unsupported instruction width at offset {offset:#x}")
+        if offset + width > len(image):
+            raise ValueError(f"Incomplete instruction at offset {offset:#x}")
+        word = int.from_bytes(image[offset:offset + width], "little")
+        yield offset, width, word
+        offset += width
+
+
+@dataclass(frozen=True)
+class Image:
+    name: str
+    imports: tuple
+    data: Union[bytes, tuple[bytes, ...]]
+    relation: str
+    legacy_decode: str
+    project: str
+    starts: str
+    indexed: bool = False
+
+    @property
+    def module(self):
+        return f"Sail{self.name}Decode"
+
+    def instructions(self):
+        if not self.indexed:
+            yield from instructions(self.data)
+            return
+        for idx, chunk in enumerate(self.data):
+            words = list(instructions(chunk))
+            if len(words) != 1:
+                raise ValueError(f"{self.name} chunk {idx} is not one instruction")
+            _, width, word = words[0]
+            yield idx, width, word
+
+
+CHUNK_GROUPS = {
+    "keccak256": ("Keccak256", "keccak", ("instructions",)),
+    "chacha20": ("ChaCha20", "chacha", ("blockInstructions", "xorInstructions")),
+    "poly1305": ("Poly1305", "poly", (
+        "encryptInstructions", "decryptInstructions", "macInstructions",
+        "initInstructions", "blocksInstructions", "emitInstructions",
+    )),
+    "aes128-ctr": ("AES128CTR", "aes", (
+        "ctrInstructions", "expandInstructions", "ctrXorInstructions", "encrypt4Instructions",
+        "bitsliceInstructions", "sboxInstructions", "mixInstructions",
+    )),
+}
+IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", *CHUNK_GROUPS)
+
+
+def images(family):
+    if family == "sha256":
+        yield Image("SHA256", ("Models.RISCV64SailDecodeProof",), sha_image(),
+                    "SHAImageDecodeAt", "decodeAt", "shaInstruction",
+                    "shaInstructionStarts")
+        return
+    if family in CHUNK_GROUPS:
+        algo, projection, names = CHUNK_GROUPS[family]
+        namespace = f"Crypto.{algo}.RISCV64"
+        projection_module = {"chacha": "ChaCha", "keccak": "Keccak", "poly": "Poly", "aes": "AES"}[projection]
+        for name in names:
+            chunks = f"{namespace}.{name}"
+            legacy = f"{namespace}.decodeChunk"
+            project = f"{projection}Instruction"
+            yield Image(
+                f"{algo}{name.removesuffix('Instructions').capitalize()}",
+                (f"Models.RISCV64SailDecode{projection_module}",),
+                instruction_chunks(algo, name),
+                f"(ChunkImageDecodeAt {project} {legacy} {chunks})",
+                f"(fun idx => {legacy} {chunks}[idx]!)",
+                project, f"some (List.range {chunks}.length)",
+                indexed=True,
+            )
+        return
+    algo, names = (
+        ("HMACSHA256", ("entry", "key", "finish")) if family == "hmac-sha256"
+        else ("HKDFSHA256", ("extract", "expand"))
+    )
+    for name in names:
+        routine = f"Crypto.{algo}.RISCV64.{name}"
+        yield Image(
+            f"{algo}{name.title()}", ("Models.RISCV64SailDecodeHMAC", f"Models.{algo}Image"),
+            routine_image(algo, name), f"(HMACImageDecodeAt {routine})",
+            f"(fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound {routine} off {routine}.image.size)",
+            "hmacInstruction",
+            f"(instructionStarts (fun idx => {routine}.image[idx]!.toBitVec) "
+            f"{routine}.image.size 0 ({routine}.image.size / 2))",
+        )
+
+
+def certificate(image, offset, width, word):
+    bits = width * 8
+    return f"""private theorem agrees_{offset:x} (s : RegisterMachine)
+    (profile : DecodeProfile s) : {image.relation} s 0x{offset:x} := by
+  sail_decode{bits} (0x{word:x}#{bits}) in s under profile as {image.project}
+    agrees ({image.legacy_decode} 0x{offset:x})
+
+"""
+
+
+def part(image, part_id, entries):
+    output = [*(f"import {module}\n" for module in image.imports), "\n", HEADER]
+    for offset, width, word in entries:
+        output.append(certificate(image, offset, width, word))
+
+    offsets = ", ".join(f"0x{off:x}" for off, _, _ in entries)
+    prefix = image.name.lower()
+    output.append(f"""def {prefix}DecodeStarts{part_id} : List Nat := [{offsets}]
+
+theorem {prefix}DecodePart{part_id} (s : RegisterMachine) (profile : DecodeProfile s)
+    (off : Nat) (h : off ∈ {prefix}DecodeStarts{part_id}) : {image.relation} s off :=
+  (""")
+    for off, _, _ in entries:
+        output.append(f"agreeCons (P := {image.relation} s) (agrees_{off:x} s profile) (\n      ")
+    output.append(f"(by simp){')' * len(entries)}) off h\n\nend Crypto.RISCV64.SailPort\n")
+    return "".join(output)
+
+
+def aggregate(image, parts, module_prefix=""):
+    name = image.name
+    prefix = name.lower()
+    root = f"{module_prefix}.{image.module}" if module_prefix else image.module
+    imports = "".join(f"import {root}.Part{i}\n" for i in range(parts))
+    starts = " ++ (".join(f"{prefix}DecodeStarts{i}" for i in range(parts)) + ")" * (parts - 1)
+    branches = " | ".join(f"h{i}" for i in range(parts))
+    proof = "".join(f"  · exact {prefix}DecodePart{i} s profile off h{i}\n" for i in range(parts))
+    split = (
+        f"  simp only [checked{name}Starts, List.mem_append] at h\n"
+        f"  rcases h with {branches}\n{proof}"
+        if parts > 1 else f"  exact {prefix}DecodePart0 s profile off h\n"
+    )
+    static_agreement = "" if name != "SHA256" else """
+theorem sha256DecodeAgreesAtStarts (off : Nat) (h : off ∈ checkedSHA256Starts) :
+    decodeSHAImage off = decodeAt off :=
+  SHAImageDecodeAt.agrees off (sha256DecodeAtStarts decodeState decodeState_profile off h)
+
+#print axioms sha256DecodeAgreesAtStarts
+"""
+    return f"""{imports}
+namespace Crypto.RISCV64.SailPort
+
+set_option maxRecDepth 16384
+set_option maxHeartbeats 10000000
+
+def checked{name}Starts : List Nat := {starts}
+
+theorem {prefix}DecodeStartsComplete : {image.starts} = some checked{name}Starts := by
+  decide +kernel
+
+theorem {prefix}DecodeAtStarts (s : RegisterMachine) (profile : DecodeProfile s)
+    (off : Nat) (h : off ∈ checked{name}Starts) : {image.relation} s off := by
+{split}
+#print axioms {prefix}DecodeStartsComplete
+#print axioms {prefix}DecodeAtStarts
+{static_agreement}
+end Crypto.RISCV64.SailPort
+"""
+
+
+def write_generated(path, text):
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--module-prefix", default="")
+    parser.add_argument("--check", action="store_true", help="compare generated sources without writing")
+    parser.add_argument(
+        "--image", choices=(*IMAGE_GROUPS, "all"), default="sha256"
+    )
+    parser.add_argument("--batch-size", type=int, default=75)
+    options = parser.parse_args()
+    if options.batch_size <= 0:
+        parser.error("--batch-size must be positive")
+    if options.module_prefix and not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", options.module_prefix):
+        parser.error("--module-prefix must be a dotted Lean module name")
+    directory = options.output.joinpath(*options.module_prefix.split("."))
+    selected = IMAGE_GROUPS if options.image == "all" else (options.image,)
+    mismatch = False
+    for image in (image for group in selected for image in images(group)):
+        entries = list(image.instructions())
+        if not entries:
+            raise ValueError(f"{image.name} image contains no instructions")
+        parts = [
+            entries[start:start + options.batch_size]
+            for start in range(0, len(entries), options.batch_size)
+        ]
+        modules = directory / image.module
+        expected = {
+            modules / f"Part{part_id}.lean": part(image, part_id, subset)
+            for part_id, subset in enumerate(parts)
+        }
+        expected[directory / f"{image.module}.lean"] = aggregate(image, len(parts), options.module_prefix)
+        if options.check:
+            for path, text in expected.items():
+                if not path.is_file() or path.read_text(encoding="utf-8") != text:
+                    print(f"Missing or stale generated source: {path}", file=sys.stderr)
+                    mismatch = True
+            for path in set(modules.glob("Part*.lean")) - expected.keys():
+                print(f"Unexpected generated part: {path}", file=sys.stderr)
+                mismatch = True
+        else:
+            modules.mkdir(parents=True, exist_ok=True)
+            for path, text in expected.items():
+                write_generated(path, text)
+    return int(mismatch)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,5 +1,6 @@
 import Proofs.AES128CTR.RISCV64WrapperContract
 import Proofs.HMACSHA256.BorrowedNative
+import Proofs.AES128CTR.RISCV64SailImages
 
 namespace Crypto.AES128CTR.RISCV64
 
@@ -203,6 +204,13 @@ private theorem wrapper_trace_public {base : BitVec 64} (a b : WrapperInvocation
     exact wrapper_success_public_trace base same a.pc a.aligned aRoom a.key b.key a.input.bytes b.input.bytes
       (count_of_input a).symm (count_of_input b).symm a.keyEncoding b.keyEncoding (bytes_of_input a) (bytes_of_input b) accessA accessB
 
+private theorem sail_execution {base : BitVec 64} (call : WrapperInvocation base)
+    (env : call.Environment) {events : List (List Access)} {out : CPU}
+    (run : CtrScheduledRun base env.schedule 0 call.cpu events out)
+    (rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess call.scope (memoryEvent a)) :
+    call.platform.Execution env events out :=
+  call.platform.execute call.code run (fun _ h => .inl (.inr (.inr (.inr (.inl h))))) rights
+
 def wrapperSpecification : BorrowedNative where
   State := CPU
   Event := List Access
@@ -215,8 +223,10 @@ def wrapperSpecification : BorrowedNative where
   permittedEnvironment env tick state := env.permitted tick state
   result := WrapperResult
   stepBound := WrapperInvocation.bound
-  scheduled := fun {base} call env events out => CtrScheduledRun base env.schedule 0 call.cpu events out
-  costed := fun {base} call env profile events out cost => CtrCostedRun base profile env.schedule 0 call.cpu events out cost
+  scheduled := fun {base} call env events out => CtrScheduledRun base env.schedule 0 call.cpu events out ∧
+    call.platform.Execution env events out
+  costed := fun {base} call env profile events out cost => CtrCostedRun base profile env.schedule 0 call.cpu events out cost ∧
+    call.platform.Execution env events out
   samePublic a b := WrapperPublic a.cpu b.cpu ∧ a.cpu.reg 1#5 = b.cpu.reg 1#5
 
 namespace aes128_ctr
@@ -227,17 +237,19 @@ theorem equal : Stateless.Equal requirements := by
   refine wrapperSpecification.equal ?_ ?_ (fun _ => instructionUnits) ?_
   · intro base call env
     obtain ⟨out, run, bound, result, rights⟩ := wrapper_scheduled call env
-    refine ⟨out, _, run, bound, result, ?_⟩
+    refine ⟨out, _, ⟨run,sail_execution call env run rights⟩, bound, result, ?_⟩
     intro e present action picked
     obtain ⟨a, found, rfl⟩ := List.mem_map.mp picked
     exact rights e present a found
   · intro base a b envA envB same profile
-    obtain ⟨outA, runA, _, _, _⟩ := wrapper_scheduled a envA
-    obtain ⟨outB, runB, _, _, _⟩ := wrapper_scheduled b envB
-    rw [← wrapper_trace_public a b same.1] at runB
-    exact ⟨outA, outB, wrapperEvents a, profile.traceCost (wrapperEvents a), runA.costed profile, runB.costed profile⟩
+    obtain ⟨outA, runA, _, _, rightsA⟩ := wrapper_scheduled a envA
+    obtain ⟨outB, runB, _, _, rightsB⟩ := wrapper_scheduled b envB
+    have sailA := sail_execution a envA runA rightsA
+    have sailB := sail_execution b envB runB rightsB
+    rw [← wrapper_trace_public a b same.1] at runB sailB
+    exact ⟨outA, outB, wrapperEvents a, profile.traceCost (wrapperEvents a), ⟨runA.costed profile,sailA⟩, ⟨runB.costed profile,sailB⟩⟩
   · intro base call env profile events out cost path
-    exact path.erase
+    exact ⟨path.1.erase,path.2⟩
 
 end aes128_ctr
 end Crypto.AES128CTR.RISCV64

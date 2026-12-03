@@ -1,3 +1,6 @@
 [submodule "lean/Imports/arm64"]
 	path = lean/Imports/arm64
 	url = https://github.com/google-deepmind/code-verification
+[submodule "lean/Imports/sail-riscv-lean"]
+	path = lean/Imports/sail-riscv-lean
+	url = https://github.com/opencompl/sail-riscv-lean
