@@ -810,7 +810,7 @@
       "artifact_evidence": "build/verification/arm64-artifacts.json",
       "linked_probe": "Each recorded static library is linked into a final ELF, PE or Mach-O executable with crypto_sha256 at the entry. The checker compares the mapped instruction and constant bytes with the Lean image.",
       "runtime_binding": "Exact loaded symbol,604 fetched instruction bytes,288 constant bytes, load mapping, feature prerequisites and unwind registration are caller/deployment profile assumptions.",
-      "review_profile": "docs/models/arm64-sha256-native-profile.md",
+      "review_profile": "docs/reference/sha-256.md",
       "independent_statement_pin": {
         "manifest_variable": "ARM64_SHA256_EXPECTED_MANIFEST_B64",
         "sha256_variable": "ARM64_SHA256_EXPECTED_MANIFEST_SHA256",
@@ -894,7 +894,7 @@
         "windows-x86_64"
       ],
       "boundary": "Scalar System V AMD64 core entry with exclusive stack reservation through first RET. OS resumption restores the current thread context. Actual aliases and access events are established at the environment boundary.",
-      "review_profile": "docs/models/x86-64-sha256.md",
+      "review_profile": "docs/reference/sha-256.md",
       "artifact_evidence": "build/verification/x86-sha256-artifacts.json",
       "review_generator": "tests/runner/prepare_x86_64_equal_review.py",
       "independent_expected_statement_pin": {
