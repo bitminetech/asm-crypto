@@ -22,6 +22,9 @@ private theorem local_frame {s : Cpu} {i : Instr} (f : LocalForm i) (live : s.ms
     platformState (step i s) = platformState s := by
   cases f with
   | scalar allowed => exact scalar_platform_frame i s allowed
+  | selectRegister _ _ _ _ same =>
+    subst i
+    simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, Cpu.setRip, Cpu.setReg, platformState]
   | select _ _ _ _ unlocked same =>
     subst i
     simp [step, Cpu.stopped, live, Op.lockIllegal, unlocked, Cpu.setRip, Cpu.setReg, platformState]
