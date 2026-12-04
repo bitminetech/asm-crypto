@@ -718,9 +718,15 @@ crypto_kzg_check_cell_indices(indices, n) -> status
 - `CRYPTO_OK`: each index is below 128.
 - `CRYPTO_KZG_CELL_INDEX`: an index is 128 or more.
 
+### Caller must
+
+- For nonzero `n`, provide a readable, 8-byte-aligned array of `n` unsigned 64-bit indices.
+- Treat the count and every supplied index as public. The caller controls preparation, invocation timing, and use of the status.
+
 ### Function does
 
-- Reads the indices in order.
+- Reads the indices in order and returns at the first index at or above 128.
+- For zero `n`, returns `CRYPTO_OK` without reading the array.
 
 ### Function never
 
@@ -730,6 +736,7 @@ crypto_kzg_check_cell_indices(indices, n) -> status
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (the return address), 0 bytes on ARM64 and RISC-V.
+- Modeled instruction bounds are `5 * n + 3` on ARM64 and `5 * n + 4` on x86-64 and RV64.
 
 ### ABI
 
@@ -737,6 +744,25 @@ crypto_kzg_check_cell_indices(indices, n) -> status
 - Symbol: `crypto_kzg_check_cell_indices`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `indices`, `n`.
+
+### Equivalence proof
+
+The Lean reference uses EthLib's little-endian decoder for each index.
+The proof links the return status, memory frame and core ABI to the
+recorded instructions. Control flow and read addresses depend on the
+public parameter values. Timing uses costs determined by each modeled
+public event.
+
+The linked-image check uses `llvm-nm` to identify the local symbol and
+checks its bytes through executable load mappings. It links each
+Darwin archive with `ld64.lld`. On RV64 the final compressed return
+requires two additional mapped bytes that its four-byte Sail fetch
+ignores. The runtime loader establishes the checked image at entry.
+
+- [Reference](../../lean/Reference/KzgCellIndices.lean)
+- [ARM64](../../lean/Proofs/KzgCellIndices/ARM64Baseline.lean)
+- [x86-64](../../lean/Proofs/KzgCellIndices/X86Baseline.lean)
+- [RV64 Sail](../../lean/Proofs/KzgCellIndices/RISCV64Baseline.lean)
 
 ## Function `crypto_kzg_interpolate`
 

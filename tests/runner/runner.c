@@ -788,7 +788,24 @@ static int case_sha512(cursor *c, const char *name) {
 
     uint64_t cut[4] = {0, msg.n / 3, msg.n - msg.n / 5, msg.n};
     output st = out_new(200), d2 = out_new(64);
-    int parts = CALL(F_SHA512_INIT, st.p) == 0;
+    static const uint64_t initial[8] = {
+        UINT64_C(0x6a09e667f3bcc908), UINT64_C(0xbb67ae8584caa73b),
+        UINT64_C(0x3c6ef372fe94f82b), UINT64_C(0xa54ff53a5f1d36f1),
+        UINT64_C(0x510e527fade682d1), UINT64_C(0x9b05688c2b3e6c1f),
+        UINT64_C(0x1f83d9abfb41bd6b), UINT64_C(0x5be0cd19137e2179),
+    };
+    uint8_t old_buffer[128];
+    for (size_t i = 0; i < sizeof(old_buffer); i++) {
+        old_buffer[i] = (uint8_t)(msg.n + i);
+    }
+    memcpy(st.p + 72, old_buffer, sizeof(old_buffer));
+    int init_ok = CALL(F_SHA512_INIT, st.p) == 0;
+    for (size_t i = 0; i < sizeof(initial) / sizeof(initial[0]); i++) {
+        init_ok &= rd64(st.p + 8 * i) == initial[i];
+    }
+    init_ok &= rd64(st.p + 64) == 0 && out_guards(&st) &&
+               memcmp(st.p + 72, old_buffer, sizeof(old_buffer)) == 0;
+    int parts = init_ok;
     for (int i = 0; i < 3; i++) {
         input part = in_list(msg.p + cut[i], cut[i + 1] - cut[i]);
         parts &= CALL(F_SHA512_UPDATE, st.p, part.p) == 0;
@@ -798,7 +815,7 @@ static int case_sha512(cursor *c, const char *name) {
     parts &= out_guards(&st) && out_guards(&d2) && memcmp(d2.p, want, 64) == 0;
     out_free(&st);
     out_free(&d2);
-    note(F_SHA512_INIT, parts, c->name, name);
+    note(F_SHA512_INIT, init_ok, c->name, name);
     note(F_SHA512_UPDATE, parts, c->name, name);
     note(F_SHA512_FINAL, parts, c->name, name);
     return ok && parts;

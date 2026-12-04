@@ -5,7 +5,8 @@ of its document (ARCHITECTURE.md section 10).
 Usage: python3 -I tests/runner/tick_tables.py RESULTS_DIR BUILD_DIR [ARM64_EQUAL_RECEIPT]
        [--x86-equal-receipt PATH] [--riscv64-equal-receipt PATH] [--hmac-equal-receipt PATH] [--hkdf-equal-receipt PATH]
        [--keccak-equal-receipt PATH] [--chacha-equal-receipt PATH] [--poly1305-equal-receipt PATH]
-       [--aead-equal-receipt PATH] [--ctr-equal-receipt PATH] [--aes-core-equal-receipt PATH]
+       [--aead-equal-receipt PATH] [--ctr-equal-receipt PATH] [--aes-core-equal-receipt PATH] [--sha512-init-equal-receipt PATH] [--x25519-cswap-equal-receipt PATH]
+       [--kzg-cell-indices-equal-receipt PATH] [--x25519-add-equal-receipt PATH] [--ed25519-fe-add-equal-receipt PATH] [--x25519-sub-equal-receipt PATH] [--ed25519-fe-sub-equal-receipt PATH]
 Runs from the repo root.
 
 - RESULTS_DIR holds results-<os>-<isa>.txt: the runner output of each target.
@@ -204,11 +205,15 @@ def tick(function, role, os_name, isa, results_dir, graph, roles):
     return bool(tested_by) and tested_by <= ok
 
 
-def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=False, chacha=False, poly1305=False, aead=False, ctr=False, aes_core=False):
+def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=False, chacha=False, poly1305=False, aead=False, ctr=False, aes_core=False,
+                       sha512_init=False, x25519_cswap=False,
+                       kzg_cell_indices=False, x25519_add=False, ed25519_fe_add=False, x25519_sub=False, ed25519_fe_sub=False):
     if receipt_path is None:
         return {}
     try:
-        from hmac_equal import AES_CORE, CHACHA, CHACHA20_POLY1305, CTR, HKDF, HMAC, KECCAK, POLY1305, validate_receipt
+        from hmac_equal import (AES_CORE, CHACHA, CHACHA20_POLY1305, CTR, HKDF, HMAC, KECCAK, POLY1305,
+                                SHA512_INIT, X25519_CSWAP,
+                                KZG_CELL_INDICES, X25519_ADD, ED25519_FE_ADD, X25519_SUB, ED25519_FE_SUB, validate_receipt)
         proof = HMAC
         if hkdf:
             proof = HKDF
@@ -224,6 +229,20 @@ def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=Fals
             proof = CTR
         if aes_core:
             proof = AES_CORE
+        if sha512_init:
+            proof = SHA512_INIT
+        if x25519_cswap:
+            proof = X25519_CSWAP
+        if kzg_cell_indices:
+            proof = KZG_CELL_INDICES
+        if x25519_add:
+            proof = X25519_ADD
+        if ed25519_fe_add:
+            proof = ED25519_FE_ADD
+        if x25519_sub:
+            proof = X25519_SUB
+        if ed25519_fe_sub:
+            proof = ED25519_FE_SUB
         receipt = json.loads(Path(receipt_path).read_text())
         return validate_receipt(Path(root).resolve(), Path(build_dir).resolve(), receipt, proof)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
@@ -233,7 +252,9 @@ def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=Fals
 
 def table(function, role, results_dir, graphs, roles, equal_checked=False, x86_equal_checked=False,
           riscv64_equal_checked=False, hmac_claims=None, hkdf_claims=None, keccak_claims=None, chacha_claims=None,
-          poly1305_claims=None, aead_claims=None, ctr_claims=None, aes_core_claims=None):
+          poly1305_claims=None, aead_claims=None, ctr_claims=None, aes_core_claims=None,
+          sha512_init_claims=None, x25519_cswap_claims=None,
+          kzg_cell_indices_claims=None, x25519_add_claims=None, ed25519_fe_add_claims=None, x25519_sub_claims=None, ed25519_fe_sub_claims=None):
     lines = [f"### `{function}`", "", "| ISA | Linux | Windows | macOS | `equal` |", "|---|---|---|---|---|"]
     for isa, label in ISAS:
         cells = [TICK if tick(function, role, o, isa, results_dir, graphs[isa], roles) else "" for o in OSES]
@@ -246,14 +267,17 @@ def table(function, role, results_dir, graphs, roles, equal_checked=False, x86_e
         all_targets_proof = any(all(
             cell == TICK and function in (claims or {}).get(f"{os_name}-{isa}", ())
             for os_name, cell in zip(OSES, cells) if (os_name, isa) in SUPPORTED)
-            for claims in (keccak_claims, chacha_claims, poly1305_claims, aead_claims, ctr_claims, aes_core_claims))
+            for claims in (keccak_claims, chacha_claims, poly1305_claims, aead_claims, ctr_claims, aes_core_claims,
+                           sha512_init_claims, x25519_cswap_claims, kzg_cell_indices_claims, x25519_add_claims, ed25519_fe_add_claims, x25519_sub_claims, ed25519_fe_sub_claims))
         lines.append("| " + " | ".join([label] + cells + [TICK if proof or linux_proof or all_targets_proof else ""]) + " |")
     return "\n".join(lines)
 
 
 def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv64_receipt_path=None,
          hmac_receipt_path=None, hkdf_receipt_path=None, keccak_receipt_path=None, chacha_receipt_path=None,
-         poly1305_receipt_path=None, aead_receipt_path=None, ctr_receipt_path=None, aes_core_receipt_path=None):
+         poly1305_receipt_path=None, aead_receipt_path=None, ctr_receipt_path=None, aes_core_receipt_path=None,
+         sha512_init_receipt_path=None, x25519_cswap_receipt_path=None,
+         kzg_cell_indices_receipt_path=None, x25519_add_receipt_path=None, ed25519_fe_add_receipt_path=None, x25519_sub_receipt_path=None, ed25519_fe_sub_receipt_path=None):
     root = Path(__file__).resolve().parents[2]
     equal_checked = checked_equal(receipt_path, build_dir, root)
     x86_equal_checked = checked_x86_equal(x86_receipt_path, build_dir, root)
@@ -270,6 +294,13 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
         aead_claims = checked_hmac_equal(aead_receipt_path, build_dir, root, aead=True)
     ctr_claims = checked_hmac_equal(ctr_receipt_path, build_dir, root, ctr=True)
     aes_core_claims = checked_hmac_equal(aes_core_receipt_path, build_dir, root, aes_core=True)
+    sha512_init_claims = checked_hmac_equal(sha512_init_receipt_path, build_dir, root, sha512_init=True)
+    x25519_cswap_claims = checked_hmac_equal(x25519_cswap_receipt_path, build_dir, root, x25519_cswap=True)
+    kzg_cell_indices_claims = checked_hmac_equal(kzg_cell_indices_receipt_path, build_dir, root, kzg_cell_indices=True)
+    x25519_add_claims = checked_hmac_equal(x25519_add_receipt_path, build_dir, root, x25519_add=True)
+    ed25519_fe_add_claims = checked_hmac_equal(ed25519_fe_add_receipt_path, build_dir, root, ed25519_fe_add=True)
+    x25519_sub_claims = checked_hmac_equal(x25519_sub_receipt_path, build_dir, root, x25519_sub=True)
+    ed25519_fe_sub_claims = checked_hmac_equal(ed25519_fe_sub_receipt_path, build_dir, root, ed25519_fe_sub=True)
     docs = documented()
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {isa: callers(build_dir, isa) for isa, _ in ISAS}
@@ -281,7 +312,8 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
             sys.exit(f"{path}: no Results section")
         end = re.search(r"^## ", text[m.end():], re.M)
         rest = text[m.end() + end.start():] if end else ""
-        tables = "\n\n".join(table(f, r, results_dir, graphs, roles, equal_checked, x86_equal_checked, riscv64_equal_checked, hmac_claims, hkdf_claims, keccak_claims, chacha_claims, poly1305_claims, aead_claims, ctr_claims, aes_core_claims)
+        tables = "\n\n".join(table(f, r, results_dir, graphs, roles, equal_checked, x86_equal_checked, riscv64_equal_checked, hmac_claims, hkdf_claims, keccak_claims, chacha_claims, poly1305_claims, aead_claims, ctr_claims, aes_core_claims,
+                                  sha512_init_claims, x25519_cswap_claims, kzg_cell_indices_claims, x25519_add_claims, ed25519_fe_add_claims, x25519_sub_claims, ed25519_fe_sub_claims)
                              for f, r in functions)
         new = text[: m.end()] + "\n" + MARKER + "\n\n" + tables + "\n" + ("\n" + rest if rest else "")
         if new != text:
@@ -305,7 +337,16 @@ if __name__ == "__main__":
     parser.add_argument("--aead-equal-receipt")
     parser.add_argument("--ctr-equal-receipt")
     parser.add_argument("--aes-core-equal-receipt")
+    parser.add_argument("--sha512-init-equal-receipt")
+    parser.add_argument("--x25519-cswap-equal-receipt")
+    parser.add_argument("--kzg-cell-indices-equal-receipt")
+    parser.add_argument("--x25519-add-equal-receipt")
+    parser.add_argument("--ed25519-fe-add-equal-receipt")
+    parser.add_argument("--x25519-sub-equal-receipt")
+    parser.add_argument("--ed25519-fe-sub-equal-receipt")
     args = parser.parse_args()
     main(args.results_dir, args.build_dir, args.arm64_receipt, args.x86_equal_receipt, args.riscv64_equal_receipt,
          args.hmac_equal_receipt, args.hkdf_equal_receipt, args.keccak_equal_receipt, args.chacha_equal_receipt,
-         args.poly1305_equal_receipt, args.aead_equal_receipt, args.ctr_equal_receipt, args.aes_core_equal_receipt)
+         args.poly1305_equal_receipt, args.aead_equal_receipt, args.ctr_equal_receipt, args.aes_core_equal_receipt,
+         args.sha512_init_equal_receipt, args.x25519_cswap_equal_receipt,
+         args.kzg_cell_indices_equal_receipt, args.x25519_add_equal_receipt, args.ed25519_fe_add_equal_receipt, args.x25519_sub_equal_receipt, args.ed25519_fe_sub_equal_receipt)

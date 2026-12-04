@@ -12,6 +12,9 @@ permissions:
   contents: read
   actions: read
 
+env:
+  EXPECTED_SOURCE_TABLE_B64: ${{ format('{0}{1}', vars.EQUAL_SOURCE_TABLE_B64, vars.EQUAL_SOURCE_TABLE_B64_SUFFIX) }}
+
 jobs:
   check-external-pin:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
@@ -357,3 +360,200 @@ jobs:
         with:
           name: aes128-core-equal-checked
           path: checked/checked-equal-aes128-core.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        if: vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != ''
+        with:
+          name: sha512-init-proof-checks
+          path: sha512-init-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate SHA-512 init external pin
+        if: vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.SHA512_INIT_EXPECTED_MANIFEST_B64, vars.SHA512_INIT_EXPECTED_MANIFEST_B64_SUFFIX) }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha512-init-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --sha512-init \
+            --candidate candidate --evidence sha512-init-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/sha512-init-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-sha512-init.json
+      - name: Publish SHA-512 init technical receipt
+        if: vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: sha512-init-equal-checked
+          path: checked/checked-equal-sha512-init.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        if: vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != ''
+        with:
+          name: x25519-cswap-proof-checks
+          path: x25519-cswap-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate X25519 conditional swap external pin
+        if: vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.X25519_CSWAP_EXPECTED_MANIFEST_B64, vars.X25519_CSWAP_EXPECTED_MANIFEST_B64_SUFFIX) }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-cswap-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-cswap \
+            --candidate candidate --evidence x25519-cswap-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/x25519-cswap-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-x25519-cswap.json
+      - name: Publish X25519 conditional swap technical receipt
+        if: vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: x25519-cswap-equal-checked
+          path: checked/checked-equal-x25519-cswap.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        if: vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != ''
+        with:
+          name: kzg-cell-indices-proof-checks
+          path: kzg-cell-indices-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate KZG cell indices external pin
+        if: vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64, vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64_SUFFIX) }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-cell-indices-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-cell-indices \
+            --candidate candidate --evidence kzg-cell-indices-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-cell-indices-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-cell-indices.json
+      - name: Publish KZG cell indices technical receipt
+        if: vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-cell-indices-equal-checked
+          path: checked/checked-equal-kzg-cell-indices.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        if: vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        with:
+          name: x25519-add-proof-checks
+          path: x25519-add-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate X25519 add external pin
+        if: vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.X25519_ADD_EXPECTED_MANIFEST_B64, vars.X25519_ADD_EXPECTED_MANIFEST_B64_SUFFIX) }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-add-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-add \
+            --candidate candidate --evidence x25519-add-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/x25519-add-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-x25519-add.json
+      - name: Publish X25519 add technical receipt
+        if: vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: x25519-add-equal-checked
+          path: checked/checked-equal-x25519-add.json
+
+      - name: Validate Ed25519 field add external pin
+        if: vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64, vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64_SUFFIX) }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-fe-add-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-fe-add \
+            --candidate candidate --evidence x25519-add-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-fe-add-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-fe-add.json
+      - name: Publish Ed25519 field add technical receipt
+        if: vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-fe-add-equal-checked
+          path: checked/checked-equal-ed25519-fe-add.json
+      - name: Download that run's Curve25519 subtraction proof evidence
+        if: >-
+          vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != '' ||
+          vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: curve25519-sub-proof-checks
+          path: curve25519-sub-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate X25519 field subtraction on the seven targets
+        if: vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.X25519_SUB_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-sub-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-sub \
+            --candidate candidate --evidence curve25519-sub-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/x25519-sub-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-x25519-sub.json
+      - name: Publish X25519 field subtraction technical receipt
+        if: vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: x25519-sub-equal-checked
+          path: checked/checked-equal-x25519-sub.json
+      - name: Validate Ed25519 field subtraction on the seven targets
+        if: vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-fe-sub-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-fe-sub \
+            --candidate candidate --evidence curve25519-sub-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-fe-sub-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-fe-sub.json
+      - name: Publish Ed25519 field subtraction technical receipt
+        if: vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-fe-sub-equal-checked
+          path: checked/checked-equal-ed25519-fe-sub.json

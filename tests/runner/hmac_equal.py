@@ -33,6 +33,7 @@ class Proof:
     targets: dict = field(default_factory=lambda: TARGETS)
     module: str = ""
     review_name: str = ""
+    result_functions: tuple = ()
 
     @property
     def claims(self):
@@ -125,6 +126,130 @@ AES_CORE = Proof(
 )
 
 
+def check_sha512_init_artifacts(build, nm, root):
+    from check_sha512_init_linked_images import check
+    return check(build, nm, root)
+
+
+SHA512_INIT = Proof(
+    "sha512-init", "SHA512", "docs/reference/sha-512.md", ("crypto_sha512_init",),
+    check_sha512_init_artifacts, KECCAK.targets, module="SHA512Init", review_name="sha512-init",
+    result_functions=("crypto_sha512", "crypto_sha512_init", "crypto_sha512_update", "crypto_sha512_final",
+                      "crypto_sha512_blocks"),
+)
+
+
+def check_x25519_cswap_artifacts(build, nm, root):
+    from check_x25519_cswap_linked_images import check
+    return check(build, nm, root)
+
+
+X25519_CSWAP = Proof(
+    "x25519-cswap", "X25519Cswap", "docs/reference/x25519.md", ("crypto_x25519_cswap",),
+    check_x25519_cswap_artifacts, KECCAK.targets, module="X25519Cswap", review_name="x25519-cswap",
+    result_functions=("crypto_x25519", "crypto_x25519_invert", "crypto_x25519_mul", "crypto_x25519_mul_a24",
+                      "crypto_x25519_add", "crypto_x25519_sub", "crypto_x25519_cswap"),
+)
+
+
+def check_kzg_cell_indices_artifacts(build, nm, root):
+    from check_kzg_cell_indices_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_CELL_INDICES = Proof(
+    "kzg-cell-indices", "KzgCellIndices", "docs/reference/kzg-cells.md", ("crypto_kzg_check_cell_indices",),
+    check_kzg_cell_indices_artifacts, KECCAK.targets, module="KzgCellIndices", review_name="kzg-cell-indices",
+    result_functions=(
+        "crypto_kzg_compute_cells",
+        "crypto_kzg_compute_cells_and_kzg_proofs",
+        "crypto_kzg_verify_cell_kzg_proof_batch",
+        "crypto_kzg_recover_cells_and_kzg_proofs",
+        "crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge",
+        "crypto_kzg_fft",
+        "crypto_kzg_shift_vals",
+        "crypto_kzg_coset_fft",
+        "crypto_kzg_eval_to_coeff",
+        "crypto_kzg_extended_cells",
+        "crypto_kzg_g1_fft",
+        "crypto_kzg_fk20",
+        "crypto_kzg_cell_challenge",
+        "crypto_kzg_check_cell_indices",
+        "crypto_kzg_interpolate",
+    ),
+)
+
+
+def check_x25519_add_artifacts(build, nm, root):
+    from check_x25519_add_linked_images import check
+    return check(build, nm, root)
+
+
+X25519_ADD = Proof(
+    "x25519-add", "X25519.Add", "docs/reference/x25519.md", ("crypto_x25519_add",),
+    check_x25519_add_artifacts, KECCAK.targets, module="X25519AddEqual", review_name="x25519-add",
+    result_functions=("crypto_x25519", "crypto_x25519_invert", "crypto_x25519_mul",
+                      "crypto_x25519_mul_a24", "crypto_x25519_add", "crypto_x25519_sub",
+                      "crypto_x25519_cswap"),
+)
+
+
+def check_ed25519_fe_add_artifacts(build, nm, root):
+    from check_x25519_add_linked_images import check
+    return check(build, nm, root, member="ed25519.o",
+                 exported_name="crypto_ed25519_public_key", leaf="crypto_ed25519_fe_add")
+
+
+ED25519_FE_ADD = Proof(
+    "ed25519-fe-add", "Ed25519.Field", "docs/reference/ed25519.md", ("crypto_ed25519_fe_add",),
+    check_ed25519_fe_add_artifacts, KECCAK.targets, module="Ed25519FeAddEqual", review_name="ed25519-fe-add",
+    result_functions=(
+        "crypto_ed25519_public_key",
+        "crypto_ed25519_sign",
+        "crypto_ed25519_verify",
+        "crypto_ed25519_expand",
+        "crypto_ed25519_hash",
+        "crypto_ed25519_scalar_reduce",
+        "crypto_ed25519_scalar_mul",
+        "crypto_ed25519_scalar_add",
+        "crypto_ed25519_point_mul",
+        "crypto_ed25519_point_add",
+        "crypto_ed25519_point_double",
+        "crypto_ed25519_point_encode",
+        "crypto_ed25519_point_decode",
+        "crypto_ed25519_fe_pow",
+        "crypto_ed25519_fe_mul",
+        "crypto_ed25519_fe_add",
+        "crypto_ed25519_fe_sub",
+        "crypto_ed25519_fe_freeze",
+    ),
+)
+
+
+def check_curve25519_sub_artifacts(build, nm, root, symbol):
+    from check_curve25519_sub_linked_images import check
+    report = check(build, nm, root)
+    return {
+        target: {**evidence, "routines": {symbol: evidence["routines"][symbol]}}
+        for target, evidence in report.items()
+    }
+
+
+X25519_SUB = Proof(
+    "x25519-sub", "Curve25519Sub", "docs/reference/x25519.md", ("crypto_x25519_sub",),
+    lambda build, nm, root: check_curve25519_sub_artifacts(build, nm, root, "crypto_x25519_sub"),
+    KECCAK.targets, module="Curve25519Sub", review_name="x25519-sub",
+    result_functions=X25519_ADD.result_functions,
+)
+
+ED25519_FE_SUB = Proof(
+    "ed25519-fe-sub", "Curve25519Sub", "docs/reference/ed25519.md", ("crypto_ed25519_fe_sub",),
+    lambda build, nm, root: check_curve25519_sub_artifacts(build, nm, root, "crypto_ed25519_fe_sub"),
+    KECCAK.targets, module="Curve25519Sub", review_name="ed25519-fe-sub",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
 def expected_statement(proof=HMAC):
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
@@ -159,7 +284,7 @@ def source_digest(root, path, proof=HMAC):
         return re.escape(f"### `{function}`\n\n") + header + "\n" + rows
 
     expected = re.escape("<!-- CI generates the tick table for each function here. -->\n\n")
-    expected += "\n\n".join(map(table, proof.functions))
+    expected += "\n\n".join(map(table, proof.result_functions or proof.functions))
     if not re.fullmatch(expected, results.group(1).strip()):
         raise ValueError(f"unrecognized {proof.name} Results content")
     normalized = text[:results.start(1)] + "\n<!-- generated Results tables -->\n\n" + text[results.end(1):]
@@ -260,6 +385,13 @@ def main():
     selection.add_argument("--aead", dest="proof", action="store_const", const=CHACHA20_POLY1305)
     selection.add_argument("--ctr", dest="proof", action="store_const", const=CTR)
     selection.add_argument("--aes-core", dest="proof", action="store_const", const=AES_CORE)
+    selection.add_argument("--sha512-init", dest="proof", action="store_const", const=SHA512_INIT)
+    selection.add_argument("--x25519-cswap", dest="proof", action="store_const", const=X25519_CSWAP)
+    selection.add_argument("--kzg-cell-indices", dest="proof", action="store_const", const=KZG_CELL_INDICES)
+    selection.add_argument("--x25519-add", dest="proof", action="store_const", const=X25519_ADD)
+    selection.add_argument("--ed25519-fe-add", dest="proof", action="store_const", const=ED25519_FE_ADD)
+    selection.add_argument("--x25519-sub", dest="proof", action="store_const", const=X25519_SUB)
+    selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")
@@ -301,7 +433,8 @@ def main():
         if not args.trusted_sha256:
             parser.error("the selected manifest digest is required")
         selected = validate_manifest(ROOT, args.trusted_manifest.read_bytes(), args.trusted_sha256, proof)
-        expected = output / f"ExternallyPinnedExpected{proof.module or proof.namespace}.lean"
+        identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
+        expected = output / f"ExternallyPinnedExpected{identity}.lean"
         expected.write_text(selected["expected_statement"])
         subprocess.run(["lake", "env", "lean", expected], cwd=ROOT, check=True)
         support = json.loads((output / proof.support).read_text())
