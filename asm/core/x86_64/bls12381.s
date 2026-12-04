@@ -430,14 +430,19 @@ LOCAL_FUNCTION crypto_bls_fp_add
     sbb     900f+32(%rip), %r10
     sbb     900f+40(%rip), %r11
     sbb     $0, %rsi                        /* borrow when sum < p and no carry out */
-    jc      1f
+    cmovc   (%rdi), %rax
+    cmovc   8(%rdi), %rcx
+    cmovc   16(%rdi), %r8
+    cmovc   24(%rdi), %r9
+    cmovc   32(%rdi), %r10
+    cmovc   40(%rdi), %r11
     mov     %rax, (%rdi)
     mov     %rcx, 8(%rdi)
     mov     %r8, 16(%rdi)
     mov     %r9, 24(%rdi)
     mov     %r10, 32(%rdi)
     mov     %r11, 40(%rdi)
-1:  ret
+    ret
 END_FUNCTION crypto_bls_fp_add
 
 /* crypto_bls_fp_sub(result, a, b): a - b mod p, for a, b < p. result may be a or b. */
@@ -455,18 +460,40 @@ LOCAL_FUNCTION crypto_bls_fp_sub
     sbb     24(%rdx), %r9
     sbb     32(%rdx), %r10
     sbb     40(%rdx), %r11
-    jnc     1f
-    add     900f(%rip), %rax                /* a borrow: add p */
-    adc     900f+8(%rip), %rcx
-    adc     900f+16(%rip), %r8
-    adc     900f+24(%rip), %r9
-    adc     900f+32(%rip), %r10
-    adc     900f+40(%rip), %r11
-1:  mov     %rax, (%rdi)
+    sbb     %rsi, %rsi                      /* all ones on borrow */
+    mov     900f(%rip), %rdx
+    and     %rsi, %rdx
+    add     %rdx, %rax
+    mov     %rax, (%rdi)
+    sbb     %rax, %rax                      /* save carry across and */
+    mov     900f+8(%rip), %rdx
+    and     %rsi, %rdx
+    neg     %rax                           /* restore carry */
+    adc     %rdx, %rcx
     mov     %rcx, 8(%rdi)
+    sbb     %rax, %rax                      /* save carry across and */
+    mov     900f+16(%rip), %rdx
+    and     %rsi, %rdx
+    neg     %rax                           /* restore carry */
+    adc     %rdx, %r8
     mov     %r8, 16(%rdi)
+    sbb     %rax, %rax                      /* save carry across and */
+    mov     900f+24(%rip), %rdx
+    and     %rsi, %rdx
+    neg     %rax                           /* restore carry */
+    adc     %rdx, %r9
     mov     %r9, 24(%rdi)
+    sbb     %rax, %rax                      /* save carry across and */
+    mov     900f+32(%rip), %rdx
+    and     %rsi, %rdx
+    neg     %rax                           /* restore carry */
+    adc     %rdx, %r10
     mov     %r10, 32(%rdi)
+    sbb     %rax, %rax                      /* save carry across and */
+    mov     900f+40(%rip), %rdx
+    and     %rsi, %rdx
+    neg     %rax                           /* restore carry */
+    adc     %rdx, %r11
     mov     %r11, 40(%rdi)
     ret
 END_FUNCTION crypto_bls_fp_sub
@@ -3933,23 +3960,24 @@ LOCAL_FUNCTION crypto_kzg_fr_add
     add     (%rdx), %rax
     adc     8(%rdx), %rcx
     adc     16(%rdx), %r8
-    adc     24(%rdx), %r9
-    sbb     %rsi, %rsi                      /* -1 on a carry out */
-    mov     %rax, (%rdi)                    /* the sum, then the sum - r when it is r or more */
-    mov     %rcx, 8(%rdi)
-    mov     %r8, 16(%rdi)
-    mov     %r9, 24(%rdi)
+    adc     24(%rdx), %r9                   /* canonical Fr operands sum to less than 2^256 */
+    mov     %rax, %rsi
+    mov     %rcx, %rdx
+    mov     %r8, %r10
+    mov     %r9, %r11
     sub     940f(%rip), %rax
     sbb     940f+8(%rip), %rcx
     sbb     940f+16(%rip), %r8
     sbb     940f+24(%rip), %r9
-    sbb     $0, %rsi                        /* borrow when sum < r and no carry out */
-    jc      1f
+    cmovb   %rsi, %rax
+    cmovb   %rdx, %rcx
+    cmovb   %r10, %r8
+    cmovb   %r11, %r9
     mov     %rax, (%rdi)
     mov     %rcx, 8(%rdi)
     mov     %r8, 16(%rdi)
     mov     %r9, 24(%rdi)
-1:  ret
+    ret
 END_FUNCTION crypto_kzg_fr_add
 
 /* crypto_kzg_fr_sub(result, a, b): a - b mod r, for a, b < r. result may be a or b. A leaf. */

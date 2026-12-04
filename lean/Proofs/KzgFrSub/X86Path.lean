@@ -267,6 +267,9 @@ private theorem step_platform (s : Cpu) {i : Instr} (form : LocalForm i) (live :
     platformState (step i s) = platformState s := by
   cases form with
   | scalar known => exact scalar_platform_frame _ s known
+  | selectRegister condition dst source len eq =>
+    subst i
+    simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, Cpu.setRip, Cpu.setReg, platformState]
   | select condition dst source len unlocked eq =>
     subst i
     simp [step, Cpu.stopped, live, Op.lockIllegal, unlocked, Cpu.setRip, Cpu.setReg, platformState]

@@ -80,20 +80,22 @@ private theorem scalar_sound {i : Instr} {f : ScalarForm} (h : scalarShape i.op 
   split at h <;> simp_all [ScalarForm.op]
   all_goals (subst f; rfl)
 
-private def supported (i : Instr) : Bool :=
+def supported (i : Instr) : Bool :=
   (scalarShape i.op).isSome ||
   match i with
   | ⟨.un .neg .q (.reg .rax false), _⟩ => decide (i = ⟨.un .neg .q (.reg .rax), 3⟩)
   | _ => false
 
-set_option maxRecDepth 8192 in
-theorem local_form (i : Instr) (member : i ∈ program) : LocalForm i := by
-  have checked : program.all supported = true := by decide +kernel
-  have good := List.all_eq_true.mp checked i member
+theorem local_form_of {i : Instr} (good : supported i = true) : LocalForm i := by
   simp only [supported, Bool.or_eq_true, Option.isSome_iff_exists] at good
   rcases good with ⟨_, f⟩ | extra
   · exact .scalar (scalar_sound f)
   · split at extra <;> simp only [Bool.false_eq_true, decide_eq_true_eq] at extra
     · exact .negate extra
+
+set_option maxRecDepth 8192 in
+theorem local_form (i : Instr) (member : i ∈ program) : LocalForm i := by
+  have checked : program.all supported = true := by decide +kernel
+  exact local_form_of (List.all_eq_true.mp checked i member)
 
 end Crypto.BlsFpNeg.X86_64

@@ -34,7 +34,7 @@ theorem testZero_effect (s : Arm64.State) :
     Arm64.State.readReg, Arm64.State.writeReg, Arm64.shiftVal, Arm64.shift64,
     inputWords, Words.orReduce, nonzeroMask, zeroFlag]
 
-private theorem armSubWord (a b : Word) (carry : Bool) :
+theorem armSubWord (a b : Word) (carry : Bool) :
     (Arm64.AddWithCarry64 a (~~~b) carry).1 = (subWord a b (!carry)).1 ∧
       (Arm64.AddWithCarry64 a (~~~b) carry).2.c = !((subWord a b (!carry)).2) := by
   obtain ⟨result, flag⟩ := addWithCarry64_word a (~~~b) carry

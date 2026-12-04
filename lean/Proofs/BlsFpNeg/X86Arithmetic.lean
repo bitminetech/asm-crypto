@@ -57,15 +57,15 @@ private theorem sbb_word (a b : Word) (borrow : Bool) :
     Flags.sbbResult .q a b borrow = (subWord a b borrow).1 := by
   cases borrow <;> simp [Flags.sbbResult, Flags.carryVal, subWord]
 
-private theorem sbb_carry (a b : Word) (borrow : Bool) (flags : Flags) :
+theorem sbb_carry (a b : Word) (borrow : Bool) (flags : Flags) :
     (Flags.sbb .q a b borrow flags).cf = (subWord a b borrow).2 := by
   cases borrow <;> simp [Flags.sbb, Flags.sbbCF, Value.uval, subWord]
 
-private theorem sub_carry (a b : Word) (flags : Flags) :
+theorem sub_carry (a b : Word) (flags : Flags) :
     (Flags.sub .q a b flags).cf = (subWord a b false).2 := by
   simp [Flags.sub, Flags.subCF, Value.uval, subWord]
 
-private theorem step_sub_operand (s : Cpu) (dst : GPR) (src : Operand) (len : Nat)
+theorem step_sub_operand (s : Cpu) (dst : GPR) (src : Operand) (len : Nat)
     (live : s.ms = none) (unlocked : (Op.bin .sub .q (.reg dst) src).lockIllegal = false) :
     step ⟨.bin .sub .q (.reg dst) src, len⟩ s =
       let a := s.regs.get dst
@@ -77,7 +77,7 @@ private theorem step_sub_operand (s : Cpu) (dst : GPR) (src : Operand) (len : Na
   simp only [Cpu.stopped, live, Option.isSome_none, Bool.false_eq_true, if_false, unlocked, shape, Bool.not_true]
   simp [Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Flags.subResult, sub_word_no_borrow]
 
-private theorem step_sbb_operand (s : Cpu) (dst : GPR) (src : Operand) (len : Nat)
+theorem step_sbb_operand (s : Cpu) (dst : GPR) (src : Operand) (len : Nat)
     (live : s.ms = none) (unlocked : (Op.bin .sbb .q (.reg dst) src).lockIllegal = false) :
     step ⟨.bin .sbb .q (.reg dst) src, len⟩ s =
       let a := s.regs.get dst

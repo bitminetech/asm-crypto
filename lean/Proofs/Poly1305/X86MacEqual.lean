@@ -31,6 +31,11 @@ private theorem linked_platform {i : Instr} (form : LinkedForm i) (s : Cpu) (liv
       cases imm <;>
         simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, Cpu.getReg, Cpu.readOperand,
           Cpu.setReg, Cpu.setFlags, Cpu.setRip, Cpu.undefBit, imulrEncodable, Flags.mulFlags, platformState]
+    | multiplyMemory ea len unlocked same =>
+      subst i
+      change platformState (step (Crypto.X86_64.mulOperand (.mem ea) len) s) = platformState s
+      rw [Crypto.X86_64.step_multiply_memory s ea len live unlocked]
+      rfl
   | directCall d h =>
     subst i
     by_cases can : canonical (s.rip + 5#64 + d) = true

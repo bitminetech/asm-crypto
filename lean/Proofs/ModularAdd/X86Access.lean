@@ -13,12 +13,14 @@ open Crypto.Poly1305.X86_64 (DataPermitted execute_live_before step_add_operand 
 private def forms (i : Instr) : Option (List AccessForm) :=
   match i.op with
   | .cmov _ .q _ (.mem a) => some [⟨false, a, 8⟩]
+  | .cmov _ .q _ (.reg _ false) => some []
   | _ => Crypto.X86_64.accessForms i
 
 private theorem matches_forms (s : Cpu) (i : Instr) (form : LocalForm i) :
     dataAccesses s i = (forms i).map (List.map (AccessForm.eval s (s.rip + BitVec.ofNat 64 i.len))) := by
   cases form with
   | select _ _ _ _ _ shape => subst i; rfl
+  | selectRegister _ _ _ _ shape => subst i; rfl
   | scalar known =>
     rw [scalar_accesses known, dataAccesses_forms i s known]
     have same : forms i = Crypto.X86_64.accessForms i := by

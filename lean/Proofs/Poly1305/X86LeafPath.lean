@@ -118,6 +118,11 @@ theorem LocalForm.next_pc {s : Cpu} {i : Instr} (form : LocalForm i) (live : s.m
     cases imm <;>
       simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.setRip,
         Cpu.setFlags, Cpu.undefBit, imulrEncodable]
+  | multiplyMemory ea len unlocked same =>
+    subst i
+    change (step (Crypto.X86_64.mulOperand (.mem ea) len) s).rip = _
+    rw [Crypto.X86_64.step_multiply_memory s ea len live unlocked]
+    rfl
 
 def checkLeafPath (img : LeafImage) : Nat → List Instr → Bool
   | _, [] => true

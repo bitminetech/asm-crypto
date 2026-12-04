@@ -27,6 +27,7 @@ def scalarShape : (op : Op) → Option {shape : ScalarForm // op = shape.op}
 def operationChecked (op : Op) : Bool :=
   match op with
   | .muldiv .mul .q (.reg _ false) | .imulr .q _ (.reg _ false) _ => true
+  | .muldiv .mul .q (.mem ea) => !(Operand.mem ea).locked
   | _ => (scalarShape op).isSome
 
 theorem operation_checked {i : Instr} (check : operationChecked i.op = true) : LocalForm i := by
@@ -36,6 +37,7 @@ theorem operation_checked {i : Instr} (check : operationChecked i.op = true) : L
   split at check
   · exact .multiply _ _ rfl
   · exact .multiplyLow _ _ _ _ rfl
+  · exact .multiplyMemory _ _ (by simpa using check) rfl
   · have ⟨⟨form, shape⟩, _⟩ := Option.isSome_iff_exists.mp check
     exact .scalar ⟨form, shape⟩
 

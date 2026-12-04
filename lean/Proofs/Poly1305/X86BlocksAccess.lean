@@ -49,6 +49,7 @@ theorem data_grants_of_events {authority : Authority} {ops : List Instr} {s : Cp
 private def forms (i : Instr) : Option (List AccessForm) :=
   match i.op with
   | .muldiv .mul .q (.reg _ false) | .imulr .q _ (.reg _ false) _ | .cmov .ne .q _ (.reg _ false) => some []
+  | .muldiv .mul .q (.mem ea) => if (Operand.mem ea).locked then none else some [⟨false, ea, 8⟩]
   | _ => accessForms i
 
 private theorem forms_eval (i : Instr) (s : Cpu) (known : LocalForm i) :
@@ -64,6 +65,9 @@ private theorem forms_eval (i : Instr) (s : Cpu) (known : LocalForm i) :
     rw [scalar_accesses sample, Crypto.X86_64.dataAccesses_forms _ _ sample, eqForms]
   | conditional d r len eq => subst i; rfl
   | multiply r len eq => subst i; rfl
+  | multiplyMemory ea len unlocked eq =>
+    subst i
+    simp [localAccesses, forms, unlocked, AccessForm.eval]
   | multiplyLow d r imm len eq => subst i; rfl
 
 theorem local_data_arity (i : Instr) (s t : Cpu) (known : LocalForm i) :
@@ -80,6 +84,9 @@ theorem local_data_defined (i : Instr) (s : Cpu) (known : LocalForm i) :
   | conditional _ _ _ eq | multiply _ _ eq | multiplyLow _ _ _ _ eq =>
     subst i
     exact ⟨[], rfl⟩
+  | multiplyMemory ea len unlocked eq =>
+    subst i
+    exact ⟨[⟨false, ea.addr s (s.rip + BitVec.ofNat 64 len), 8⟩], by simp [localAccesses, unlocked]⟩
 
 def dataFree (i : Instr) : Bool :=
   operationChecked i.op && (match forms i with | some [] => true | _ => false)

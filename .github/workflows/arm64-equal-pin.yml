@@ -361,6 +361,34 @@ jobs:
           name: aes128-core-equal-checked
           path: checked/checked-equal-aes128-core.json
 
+      - name: Download that run's AES-128 GHASH proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: aes128-ghash-proof-checks
+          path: aes128-ghash-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate AES-128 GHASH on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.AES128_GHASH_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_GHASH_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-ghash-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --aes-ghash \
+            --candidate candidate --evidence aes128-ghash-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/aes128-ghash-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-aes128-ghash.json
+      - name: Publish AES-128 GHASH technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: aes128-ghash-equal-checked
+          path: checked/checked-equal-aes128-ghash.json
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         if: vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != ''
         with:
@@ -694,6 +722,66 @@ jobs:
         with:
           name: x25519-mul-a24-equal-checked
           path: checked/checked-equal-x25519-mul-a24.json
+      - name: Download that run's X25519 multiplication proof evidence
+        if: vars.X25519_MUL_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: x25519-mul-proof-checks
+          path: x25519-mul-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate X25519 multiplication on the seven targets
+        if: vars.X25519_MUL_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.X25519_MUL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-mul-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-mul \
+            --candidate candidate --evidence x25519-mul-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/x25519-mul-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-x25519-mul.json
+      - name: Publish X25519 multiplication technical receipt
+        if: vars.X25519_MUL_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: x25519-mul-equal-checked
+          path: checked/checked-equal-x25519-mul.json
+      - name: Download that run's Ed25519 field multiplication proof evidence
+        if: vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: x25519-mul-proof-checks
+          path: ed25519-fe-mul-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate Ed25519 field multiplication on the seven targets
+        if: vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-fe-mul-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-fe-mul \
+            --candidate candidate --evidence ed25519-fe-mul-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-fe-mul-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-fe-mul.json
+      - name: Publish Ed25519 field multiplication technical receipt
+        if: vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-fe-mul-equal-checked
+          path: checked/checked-equal-ed25519-fe-mul.json
       - name: Download that run's modular subtraction proof evidence
         if: >-
           vars.P256_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_SUB_EXPECTED_MANIFEST_SHA256 != '' ||
@@ -782,6 +870,65 @@ jobs:
           name: bls-fp-neg-equal-checked
           path: checked/checked-equal-bls-fp-neg.json
 
+      - name: Download that run's BLS Fp subtraction proof evidence
+        if: vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: bls-fp-sub-proof-checks
+          path: bls-fp-sub-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate BLS Fp subtraction on the seven targets
+        if: vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-sub-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-sub \
+            --candidate candidate --evidence bls-fp-sub-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp-sub-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp-sub.json
+      - name: Publish BLS Fp subtraction technical receipt
+        if: vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp-sub-equal-checked
+          path: checked/checked-equal-bls-fp-sub.json
+
+      - name: Download that run's BLS Fp addition proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: bls-fp-add-proof-checks
+          path: bls-fp-add-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate BLS Fp addition on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_ADD_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_ADD_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-add-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-add \
+            --candidate candidate --evidence bls-fp-add-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp-add-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp-add.json
+      - name: Publish BLS Fp addition technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp-add-equal-checked
+          path: checked/checked-equal-bls-fp-add.json
+
       - name: Download that run's KZG scalar-field subtraction proof evidence
         if: vars.KZG_FR_SUB_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_SUB_EXPECTED_MANIFEST_SHA256 != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -812,6 +959,37 @@ jobs:
         with:
           name: kzg-fr-sub-equal-checked
           path: checked/checked-equal-kzg-fr-sub.json
+
+      - name: Download that run's KZG scalar-field addition proof evidence
+        if: vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: kzg-fr-add-proof-checks
+          path: kzg-fr-add-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate KZG scalar-field addition on the seven targets
+        if: vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-add-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-add \
+            --candidate candidate --evidence kzg-fr-add-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-fr-add-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-fr-add.json
+      - name: Publish KZG scalar-field addition technical receipt
+        if: vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-fr-add-equal-checked
+          path: checked/checked-equal-kzg-fr-add.json
 
       - name: Download that run's KZG scalar-field negation proof evidence
         if: vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 != ''

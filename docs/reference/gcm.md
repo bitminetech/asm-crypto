@@ -165,7 +165,9 @@ crypto_aes128_ghash(y, h, data, count) -> nothing
 
 ### Caller must
 
-- Keep `y` apart from `h` and `data`.
+- Supply 16 readable and writable bytes at `y`, 16 readable bytes at `h`, and `count` readable bytes at `data`. These extents must fit in the address space. A zero count requires no readable bytes at `data`.
+- Give the call exclusive use of `y` and its stack frame. Keep these regions disjoint from one another and from the shared input, loaded code and return linkage. The caller and scheduler preserve these borrows until return.
+- Supply the core ABI entry state with a valid return address and an aligned stack. On ARM64, align `y` and `h` to eight bytes. On x86-64, use canonical addresses and clear the direction flag. The RV64 model requires the pinned scalar Sail execution profile and mapped RAM, including two executable bytes after the last compressed instruction.
 
 ### Function does
 
@@ -188,6 +190,12 @@ crypto_aes128_ghash(y, h, data, count) -> nothing
 - Symbol: `crypto_aes128_ghash`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `y`, `h`, `data`, `count`.
+
+### `equal` claim
+
+The Lean statement relates the exact linked GHASH leaf to a big-endian NIST GHASH update with EthLib byte decoding. It covers the full and padded blocks, empty input, return linkage, preserved registers, borrowed memory and the exterior memory frame. The public trace includes instruction fetches and data access addresses. The instruction timing model counts architectural execution steps. The hash key, accumulator and input bytes are secret. The count, buffer addresses, stack address and caller linkage are public. [Reference](../../lean/Reference/AES128GHASH.lean)
+
+The x86-64 and ARM64 statements bind to Linux, Windows and macOS builds. The RV64 statement binds to the Linux build and uses the generated Sail decoder and execution semantics. [x86-64 statement](../../lean/Proofs/AES128GHASH/X86/Equal.lean), [ARM64 statement](../../lean/Proofs/AES128GHASH/ARM64/Equal.lean), [RV64 statement](../../lean/Proofs/AES128GHASH/RISCV64/Equal.lean)
 
 ## Type `GcmIv`
 

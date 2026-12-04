@@ -583,6 +583,11 @@ crypto_kzg_fr_add(result, a, b) -> nothing
 | `a` | input | `FrElement` |
 | `b` | input | `FrElement` |
 
+### Caller must
+
+- Supply canonical 32-byte little-endian Montgomery representatives of Fr elements.
+- Provide two readable input regions and a writable 32-byte result. The result may alias either input.
+
 ### Function does
 
 - Adds, then subtracts r when the sum is r or more.
@@ -590,6 +595,7 @@ crypto_kzg_fr_add(result, a, b) -> nothing
 
 ### Function never
 
+- Branches or picks an address based on either field element.
 - Writes more than `result`.
 - Makes an OS call.
 
@@ -603,6 +609,14 @@ crypto_kzg_fr_add(result, a, b) -> nothing
 - Symbol: `crypto_kzg_fr_add`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `result`, `a`, `b`.
+
+### Reference
+
+- Fr addition on Montgomery representatives using EthLib byte order. [Lean reference](../../lean/Reference/KzgFrAdd.lean)
+
+### Proofs
+
+- `equal` proves modular addition, the ABI frame, the public instruction trace and the bound linked modulus. [ARM64 statement](../../lean/Proofs/KzgFrAdd/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgFrAdd/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrAdd/RISCVEqual.lean)
 
 ## Function `crypto_kzg_fr_sub`
 

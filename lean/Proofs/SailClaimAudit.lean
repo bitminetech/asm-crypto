@@ -10,7 +10,8 @@ open Lean Meta Elab Command
 private def scheduleRelations : Array Name := #[
   `Crypto.RISCV64.SailPort.OpSchedule,
   `Crypto.Keccak256.RISCV64.SailSchedule,
-  `Crypto.HMACSHA256.RISCV64.LinkedSailRun]
+  `Crypto.HMACSHA256.RISCV64.LinkedSailRun,
+  `AES128GHASH.RV64.ScheduledSail]
 
 private def isSailRun (e : Expr) : Bool :=
   let fn := e.getAppFn

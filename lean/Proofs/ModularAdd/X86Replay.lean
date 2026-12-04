@@ -100,6 +100,7 @@ private theorem data_accesses_overlay (s : Cpu) (m : Mem) (i : Instr) :
 def operationChecked (op : Op) : Bool :=
   match op with
   | .cmov _ .q _ (.mem source) => !source.lock
+  | .cmov _ .q _ (.reg _ false) => true
   | _ => (scalarShape op).isSome
 
 theorem operation_checked {i : Instr} (check : operationChecked i.op = true) : LocalForm i := by
@@ -108,6 +109,7 @@ theorem operation_checked {i : Instr} (check : operationChecked i.op = true) : L
   unfold operationChecked at check
   split at check
   · exact .select _ _ _ _ (by simpa using check) rfl
+  · exact .selectRegister _ _ _ _ rfl
   · have ⟨⟨form, shape⟩, _⟩ := Option.isSome_iff_exists.mp check
     exact .scalar ⟨form, shape⟩
 
@@ -116,6 +118,9 @@ theorem LocalForm.next_pc {s : Cpu} {i : Instr} (form : LocalForm i) (live : s.m
     (step i s).rip = s.rip + BitVec.ofNat 64 i.len := by
   cases form with
   | scalar known => exact Crypto.X86_64.linear_pc known live after linear
+  | selectRegister _ dst source len shape =>
+    subst i
+    simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, Cpu.setReg, Cpu.setRip]
   | select _ dst source len unlocked shape =>
     subst i
     simp [step, Cpu.stopped, live, Op.lockIllegal, unlocked, Cpu.setReg, Cpu.setRip]

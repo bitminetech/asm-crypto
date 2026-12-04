@@ -1,4 +1,5 @@
 import Proofs.Poly1305.X86Init
+import Proofs.X86_64.UnsignedMultiply
 import Proofs.HMACSHA256.X86Scheduling
 import Proofs.Keccak256.InstructionBytes
 
@@ -89,6 +90,8 @@ theorem fetch_agrees {scope : BorrowScope} {bytes : List (Array UInt8)} {base : 
 def localAccesses (s : Cpu) (i : Instr) : Option (List DataAccess) :=
   match i.op with
   | .muldiv .mul .q (.reg _ false) | .imulr .q _ (.reg _ false) _ => some []
+  | .muldiv .mul .q (.mem ea) => if (Operand.mem ea).locked then none
+    else some [⟨false, ea.addr s (s.rip + BitVec.ofNat 64 i.len), 8⟩]
   | _ => Crypto.HMACSHA256.X86_64.localAccesses s i
 
 theorem scalar_accesses {s : Cpu} {i : Instr} (form : Crypto.X86_64.ScalarLeaf i) :
@@ -108,6 +111,8 @@ inductive LocalForm (i : Instr) : Prop where
   | scalar (form : Crypto.X86_64.ScalarLeaf i)
   | conditional (dst src : GPR) (size : Nat) (same : i = ⟨.cmov .ne .q dst (.reg src), size⟩)
   | multiply (src : GPR) (size : Nat) (same : i = ⟨.muldiv .mul .q (.reg src), size⟩)
+  | multiplyMemory (ea : Ea) (size : Nat) (unlocked : (Operand.mem ea).locked = false)
+      (same : i = ⟨.muldiv .mul .q (.mem ea), size⟩)
   | multiplyLow (dst src : GPR) (imm : Option Val) (size : Nat)
       (same : i = ⟨.imulr .q dst (.reg src) imm, size⟩)
 
@@ -136,6 +141,12 @@ theorem local_memory_effect (i : Instr) (s : Cpu) (m : Mem) (data : List DataAcc
     cases imm <;> refine ⟨.none, fun _ h => h.elim, ?_, ?_⟩ <;>
       simp (config := {decide := true}) [X86.step, Op.lockIllegal, Cpu.stopped, live, Cpu.readOperand, Cpu.getReg,
         Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, imulrEncodable, MemoryEffect.apply]
+  | multiplyMemory ea len unlocked same =>
+    subst i
+    simp only [localAccesses, unlocked, Bool.false_eq_true, if_false, Option.some.injEq] at observed
+    subst data
+    exact Crypto.X86_64.memory_multiply_overlay s m ea len live unlocked reads
+
 
 inductive Replay (bytes : List (Array UInt8)) (base : Val) (authority : Authority) :
     Cpu → List Instr → List Event → Cpu → Prop where

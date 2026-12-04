@@ -184,6 +184,11 @@ private theorem local_extension {i : Instr} (form : LocalForm i) (s : Cpu) (live
       simp (config := {decide := true}) [step, Op.lockIllegal, Cpu.stopped, live, Cpu.readOperand, Cpu.getReg,
         Cpu.setReg, Cpu.setFlags, Cpu.setRip, Cpu.undefBit, imulrEncodable]
     all_goals exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | multiplyMemory ea len unlocked same =>
+    subst i
+    change ExtensionFrame s (step (Crypto.X86_64.mulOperand (.mem ea) len) s)
+    rw [Crypto.X86_64.step_multiply_memory s ea len live unlocked]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Replay.extension {bytes : List (Array UInt8)} {base : Word} {a : Authority} {s out : Cpu}
     {path : List Instr} {events : List Event} (run : Replay bytes base a s path events out) : ExtensionFrame s out := by

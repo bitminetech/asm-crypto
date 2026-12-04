@@ -37,10 +37,10 @@ private theorem accesses_forms (op : Op) (s : CPU) :
   | loadUnsignedWord | setIfZero | xorImmediate | branchNonnegative => rfl
 
 private def bases (read write : List Reg) := read ++ write
-private def inWindow (read write : List Reg) (a : Operand) : Bool :=
-  decide (a.offset.toNat + 8 ≤ 32 ∧ a.offset.toNat % 8 = 0 ∧ a.width = .double) && (if a.write then write else read).contains a.base
+private def inWindow (extent : Nat) (read write : List Reg) (a : Operand) : Bool :=
+  decide (a.offset.toNat + 8 ≤ extent ∧ a.offset.toNat % 8 = 0 ∧ a.width = .double) && (if a.write then write else read).contains a.base
 
-private theorem window_base {a : Operand} {read write : List Reg} (c : inWindow read write a = true) :
+private theorem window_base {a : Operand} {extent : Nat} {read write : List Reg} (c : inWindow extent read write a = true) :
     a.base ∈ bases read write := by
   simp only [inWindow, Bool.and_eq_true, List.contains_iff_mem] at c
   unfold bases
@@ -48,8 +48,8 @@ private theorem window_base {a : Operand} {read write : List Reg} (c : inWindow 
   · exact List.mem_append_left _ c.2
   · exact List.mem_append_right _ c.2
 
-private theorem window_address {a : Operand} {read write : List Reg} {s t : CPU}
-    (c : inWindow read write a = true) (same : ∀ r ∈ bases read write, s.reg r = t.reg r) : a.eval s = a.eval t := by
+private theorem window_address {a : Operand} {extent : Nat} {read write : List Reg} {s t : CPU}
+    (c : inWindow extent read write a = true) (same : ∀ r ∈ bases read write, s.reg r = t.reg r) : a.eval s = a.eval t := by
   simp only [Operand.eval, same _ (window_base c)]
 
 private def keeps (regs : List Reg) (op : Op) : Bool := regs.all (fun r => decide (op.registerTarget ≠ some r))
@@ -58,15 +58,15 @@ private theorem keepsAddress {regs : List Reg} {op : Op} (s : CPU) (c : keeps re
     (r : Reg) (hr : r ∈ regs) : (op.step s).reg r = s.reg r :=
   op.keeps_register s r (of_decide_eq_true (List.all_eq_true.mp c r hr))
 
-def phaseChecked (read write : List Reg) (ops : List Op) : Bool :=
-  ops.all (fun op => (forms op).all (inWindow read write) && keeps (bases read write) op)
+def sizedPhaseChecked (extent : Nat) (read write : List Reg) (ops : List Op) : Bool :=
+  ops.all (fun op => (forms op).all (inWindow extent read write) && keeps (bases read write) op)
 
-structure Windows (read write : List Reg) (s : CPU) : Prop where
-  read : ∀ r ∈ read, ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg r + BitVec.ofNat 64 off) .double).permitted s.mem = true
-  write : ∀ r ∈ write, ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.write (s.reg r + BitVec.ofNat 64 off) .double).permitted s.mem = true
+structure SizedWindows (extent : Nat) (read write : List Reg) (s : CPU) : Prop where
+  read : ∀ r ∈ read, ∀ off, off % 8 = 0 → off + 8 ≤ extent → (Access.read (s.reg r + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  write : ∀ r ∈ write, ∀ off, off % 8 = 0 → off + 8 ≤ extent → (Access.write (s.reg r + BitVec.ofNat 64 off) .double).permitted s.mem = true
 
-private theorem Windows.grant {read write : List Reg} {s : CPU} (w : Windows read write s) (a : Operand)
-    (tested : inWindow read write a = true) : (a.eval s).permitted s.mem = true := by
+private theorem SizedWindows.grant {extent : Nat} {read write : List Reg} {s : CPU} (w : SizedWindows extent read write s) (a : Operand)
+    (tested : inWindow extent read write a = true) : (a.eval s).permitted s.mem = true := by
   simp only [inWindow, Bool.and_eq_true, decide_eq_true_eq, List.contains_iff_mem] at tested
   obtain ⟨⟨fits, aligned, width⟩, region⟩ := tested
   cases kind : a.write
@@ -75,8 +75,8 @@ private theorem Windows.grant {read write : List Reg} {s : CPU} (w : Windows rea
   · simp only [kind, if_true] at region
     simpa only [Operand.eval, kind, if_true, BitVec.ofNat_toNat, width] using w.write _ region _ aligned fits
 
-private theorem Windows.advance {read write : List Reg} {s : CPU} (w : Windows read write s) (op : Op)
-    (frame : ∀ r ∈ bases read write, (op.step s).reg r = s.reg r) : Windows read write (op.step s) := by
+private theorem SizedWindows.advance {extent : Nat} {read write : List Reg} {s : CPU} (w : SizedWindows extent read write s) (op : Op)
+    (frame : ∀ r ∈ bases read write, (op.step s).reg r = s.reg r) : SizedWindows extent read write (op.step s) := by
   constructor
   · intro r member off aligned fits
     rw [frame r (List.mem_append_left _ member)]
@@ -85,12 +85,12 @@ private theorem Windows.advance {read write : List Reg} {s : CPU} (w : Windows r
     rw [frame r (List.mem_append_right _ member)]
     exact op.permitted_after s _ (w.write _ member _ aligned fits)
 
-theorem phase_grants {s : CPU} {read write : List Reg} {ops : List Op} (w : Windows read write s)
-    (checked : phaseChecked read write ops = true) : DataGrants ops s := by
+theorem sized_phase_grants {s : CPU} {extent : Nat} {read write : List Reg} {ops : List Op} (w : SizedWindows extent read write s)
+    (checked : sizedPhaseChecked extent read write ops = true) : DataGrants ops s := by
   induction ops generalizing s with
   | nil => exact True.intro
   | cons op next ih =>
-    simp only [phaseChecked, List.all_cons, Bool.and_eq_true] at checked
+    simp only [sizedPhaseChecked, List.all_cons, Bool.and_eq_true] at checked
     refine ⟨?_, ih (w.advance op (keepsAddress s checked.1.2)) checked.2⟩
     have decode := accesses_forms op s
     change ((op.accesses s).drop 1).all (Access.permitted s.mem) = true
@@ -106,14 +106,14 @@ def publicPath (ops : List Op) : Bool :=
   | [] | [_] => true
   | op :: next :: tail => op.linear && publicPath (next :: tail)
 
-theorem phase_public {s t : CPU} {read write : List Reg} {ops : List Op}
-    (checked : phaseChecked read write ops = true) (straight : publicPath ops = true)
+theorem sized_phase_public {s t : CPU} {extent : Nat} {read write : List Reg} {ops : List Op}
+    (checked : sizedPhaseChecked extent read write ops = true) (straight : publicPath ops = true)
     (pc : s.pc = t.pc) (same : ∀ r ∈ bases read write, s.reg r = t.reg r) :
     observations ops s = observations ops t := by
   induction ops generalizing s t with
   | nil => rfl
   | cons op tail ih =>
-    simp only [phaseChecked, List.all_cons, Bool.and_eq_true] at checked
+    simp only [sizedPhaseChecked, List.all_cons, Bool.and_eq_true] at checked
     have operands : op.accesses s = op.accesses t := by
       rw [accesses_forms op s, accesses_forms op t, pc]
       apply congrArg (_ :: ·)
@@ -129,6 +129,20 @@ theorem phase_public {s t : CPU} {read write : List Reg} {ops : List Op}
       have regs (r : Reg) (hr : r ∈ bases read write) : (op.step s).reg r = (op.step t).reg r := by
         rw [keepsAddress s checked.1.2 r hr, keepsAddress t checked.1.2 r hr, same r hr]
       rw [ih checked.2 straight.2 pc' regs]
+
+
+abbrev Windows := SizedWindows 32
+abbrev phaseChecked := sizedPhaseChecked 32
+
+theorem phase_grants {s : CPU} {read write : List Reg} {ops : List Op} (w : Windows read write s)
+    (checked : phaseChecked read write ops = true) : DataGrants ops s :=
+  sized_phase_grants w checked
+
+theorem phase_public {s t : CPU} {read write : List Reg} {ops : List Op}
+    (checked : phaseChecked read write ops = true) (straight : publicPath ops = true)
+    (pc : s.pc = t.pc) (same : ∀ r ∈ bases read write, s.reg r = t.reg r) :
+    observations ops s = observations ops t :=
+  sized_phase_public checked straight pc same
 
 private def afterAdd (s : CPU) : CPU := execute addCode s
 private def afterSub (s : CPU) : CPU := execute subtractCode (afterAdd s)

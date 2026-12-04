@@ -11,12 +11,15 @@ inductive LocalForm (i : Instr) : Prop where
   | scalar (attached : ScalarLeaf i)
   | select (condition : Cc) (dst : GPR) (source : Ea) (width : Nat) (unlocked : source.lock = false)
       (shape : i = ⟨.cmov condition .q dst (.mem source), width⟩)
+  | selectRegister (condition : Cc) (dst source : GPR) (width : Nat)
+      (shape : i = ⟨.cmov condition .q dst (.reg source), width⟩)
 
 /-- Record the source address for memory CMOV for either flag value. -/
 def dataAccesses (s : Cpu) (i : Instr) : Option (List DataAccess) :=
   match i.op with
   | .cmov _ .q _ (.mem source) =>
     some [⟨false, source.addr s (s.rip + BitVec.ofNat 64 i.len), 8⟩]
+  | .cmov _ .q _ (.reg _ false) => some []
   | _ => Crypto.X86_64.dataAccesses i s
 
 theorem scalar_accesses {s : Cpu} {i : Instr} (form : ScalarLeaf i) :
@@ -35,6 +38,11 @@ theorem local_memory_effect (s : Cpu) (m : Mem) (i : Instr) (data : List DataAcc
       step i {s with mem := m} = {(step i s) with mem := effect.apply m} := by
   cases form with
   | scalar safe => exact scalar_memory_effect i s m data safe (scalar_accesses safe ▸ observes) reads
+  | selectRegister condition dst source width shape =>
+    subst i
+    refine ⟨.none, fun _ p => p.elim, ?_, ?_⟩ <;>
+      simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, Cpu.readOperand, Cpu.setReg,
+        Cpu.setRip, Cpu.getReg, MemoryEffect.apply]
   | select condition dst source width unlocked shape =>
     subst i
     let address := source.addr s (s.rip + BitVec.ofNat 64 width)

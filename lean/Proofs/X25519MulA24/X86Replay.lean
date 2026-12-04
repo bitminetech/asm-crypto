@@ -140,6 +140,11 @@ private theorem platform_local (i : Instr) (s : Cpu) (live : s.ms = none) (form 
     cases imm <;>
       simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, Cpu.getReg, Cpu.readOperand,
         Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, imulrEncodable, Flags.mulFlags, platformState]
+  | multiplyMemory ea len unlocked same =>
+    subst i
+    change platformState (step (Crypto.X86_64.mulOperand (.mem ea) len) s) = platformState s
+    rw [Crypto.X86_64.step_multiply_memory s ea len live unlocked]
+    rfl
 
 theorem replay_keeps_platform {base : Val} {authority : Authority} {s t : Cpu}
     {ops : List Instr} {events : List Event} (run : Replay instructions base authority s ops events t) :

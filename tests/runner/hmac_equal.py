@@ -126,6 +126,18 @@ AES_CORE = Proof(
 )
 
 
+def check_aes_ghash_artifacts(build, nm, root):
+    from check_aes128_ghash_linked_images import check
+    return check(build, nm, root)
+
+
+AES_GHASH = Proof(
+    "aes128-ghash", "AES128CTR", "docs/reference/gcm.md", ("crypto_aes128_ghash",),
+    check_aes_ghash_artifacts, KECCAK.targets, module="AES128GHASHEqual", review_name="aes128-ghash",
+    result_functions=("crypto_aes128_gcm_ae", "crypto_aes128_gcm_ad", "crypto_aes128_ghash"),
+)
+
+
 def check_sha512_init_artifacts(build, nm, root):
     from check_sha512_init_linked_images import check
     return check(build, nm, root)
@@ -368,6 +380,30 @@ X25519_MUL_A24 = Proof(
 )
 
 
+def check_x25519_mul_artifacts(build, nm, root):
+    from check_x25519_mul_linked_images import check
+    return check(build, nm, root)
+
+
+X25519_MUL = Proof(
+    "x25519-mul", "X25519.Mul", "docs/reference/x25519.md", ("crypto_x25519_mul",),
+    check_x25519_mul_artifacts, KECCAK.targets, module="X25519Mul", review_name="x25519-mul",
+    result_functions=X25519_ADD.result_functions,
+)
+
+
+def check_ed25519_fe_mul_artifacts(build, nm, root):
+    from check_ed25519_fe_mul_linked_images import check
+    return check(build, nm, root)
+
+
+ED25519_FE_MUL = Proof(
+    "ed25519-fe-mul", "Ed25519.FeMul", "docs/reference/ed25519.md", ("crypto_ed25519_fe_mul",),
+    check_ed25519_fe_mul_artifacts, KECCAK.targets, module="Ed25519FeMul", review_name="ed25519-fe-mul",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
 def check_bls_fp_neg_artifacts(build, nm, root):
     from check_bls_fp_neg_linked_images import check
     return check(build, nm, root)
@@ -441,6 +477,32 @@ BLS_FP_NEG = Proof(
 )
 
 
+def check_bls_fp_sub_artifacts(build, nm, root):
+    from check_bls_fp_sub_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_SUB = Proof(
+    "bls-fp-sub", "BlsFpSub", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_sub",), check_bls_fp_sub_artifacts, KECCAK.targets,
+    module="BlsFpSubEqual", review_name="bls-fp-sub",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp_add_artifacts(build, nm, root):
+    from check_bls_fp_add_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_ADD = Proof(
+    "bls-fp-add", "BlsFpAdd", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_add",), check_bls_fp_add_artifacts, KECCAK.targets,
+    module="BlsFpAddEqual", review_name="bls-fp-add",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_kzg_fr_sub_artifacts(build, nm, root):
     from check_kzg_fr_sub_linked_images import check
     return check(build, nm, root)
@@ -482,6 +544,18 @@ KZG_FR_SUB = Proof(
         "crypto_kzg_proof_impl",
         "crypto_kzg_verify_impl",
     ),
+)
+
+
+def check_kzg_fr_add_artifacts(build, nm, root):
+    from check_kzg_fr_add_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_ADD = Proof(
+    "kzg-fr-add", "Kzg.FrAdd", "docs/reference/kzg.md", ("crypto_kzg_fr_add",),
+    check_kzg_fr_add_artifacts, KECCAK.targets, module="KzgFrAdd", review_name="kzg-fr-add",
+    result_functions=KZG_FR_SUB.result_functions,
 )
 
 
@@ -665,6 +739,7 @@ def main():
     selection.add_argument("--aead", dest="proof", action="store_const", const=CHACHA20_POLY1305)
     selection.add_argument("--ctr", dest="proof", action="store_const", const=CTR)
     selection.add_argument("--aes-core", dest="proof", action="store_const", const=AES_CORE)
+    selection.add_argument("--aes-ghash", dest="proof", action="store_const", const=AES_GHASH)
     selection.add_argument("--sha512-init", dest="proof", action="store_const", const=SHA512_INIT)
     selection.add_argument("--x25519-cswap", dest="proof", action="store_const", const=X25519_CSWAP)
     selection.add_argument("--kzg-cell-indices", dest="proof", action="store_const", const=KZG_CELL_INDICES)
@@ -674,10 +749,15 @@ def main():
     selection.add_argument("--x25519-sub", dest="proof", action="store_const", const=X25519_SUB)
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
     selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
+    selection.add_argument("--bls-fp-sub", dest="proof", action="store_const", const=BLS_FP_SUB)
+    selection.add_argument("--bls-fp-add", dest="proof", action="store_const", const=BLS_FP_ADD)
     selection.add_argument("--kzg-fr-sub", dest="proof", action="store_const", const=KZG_FR_SUB)
+    selection.add_argument("--kzg-fr-add", dest="proof", action="store_const", const=KZG_FR_ADD)
     for name, proof in MODULAR_PROOFS.items():
         selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)
     selection.add_argument("--x25519-mul-a24", dest="proof", action="store_const", const=X25519_MUL_A24)
+    selection.add_argument("--x25519-mul", dest="proof", action="store_const", const=X25519_MUL)
+    selection.add_argument("--ed25519-fe-mul", dest="proof", action="store_const", const=ED25519_FE_MUL)
     selection.add_argument("--kzg-fr-neg", dest="proof", action="store_const", const=KZG_FR_NEG)
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
