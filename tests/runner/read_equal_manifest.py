@@ -1,15 +1,59 @@
 #!/usr/bin/env python3
 """Decode an externally selected equal proof manifest."""
+import argparse
 import base64
 import bz2
 import gzip
+import hashlib
+import json
+import lzma
 import os
 from pathlib import Path
+import struct
 import sys
+
+PACKED_SOURCES = b"ASM-EQUAL-SOURCES1\n"
+SOURCE_HASH_LENGTH = 32
+
+
+def canonical_bytes(manifest):
+    return (json.dumps(manifest, separators=(",", ":"), sort_keys=True) + "\n").encode()
+
+
+def pack_sources(raw):
+    """Use binary SHA-256 values for the three large source-closure manifests."""
+    manifest = json.loads(raw)
+    sources = manifest["source_sha256"]
+    manifest["source_sha256"] = sorted(sources)
+    metadata = canonical_bytes(manifest)
+    hashes = [bytes.fromhex(sources[name]) for name in manifest["source_sha256"]]
+    if any(len(value) != SOURCE_HASH_LENGTH for value in hashes):
+        raise ValueError("invalid source hash length")
+    payload = struct.pack(">I", len(metadata)) + metadata + b"".join(hashes)
+    return base64.b64encode(PACKED_SOURCES + lzma.compress(payload))
+
+
+def unpack_sources(raw):
+    payload = lzma.decompress(raw)
+    (length,) = struct.unpack_from(">I", payload)
+    manifest = json.loads(payload[4:4 + length])
+    hashes = payload[4 + length:]
+    names = manifest["source_sha256"]
+    if type(names) is not list or any(type(name) is not str for name in names) or names != sorted(set(names)):
+        raise ValueError("invalid packed source paths")
+    if len(hashes) != SOURCE_HASH_LENGTH * len(names):
+        raise ValueError("invalid packed source hashes")
+    manifest["source_sha256"] = {
+        name: hashes[i:i + SOURCE_HASH_LENGTH].hex()
+        for name, i in zip(names, range(0, len(hashes), SOURCE_HASH_LENGTH))
+    }
+    return canonical_bytes(manifest)
 
 
 def decode(encoded):
     raw = base64.b64decode(encoded, validate=True)
+    if raw.startswith(PACKED_SOURCES):
+        return unpack_sources(raw[len(PACKED_SOURCES):])
     if raw.startswith(b"\x1f\x8b"):
         return gzip.decompress(raw)
     if raw.startswith(b"BZh"):
@@ -18,4 +62,13 @@ def decode(encoded):
 
 
 if __name__ == "__main__":
-    Path(sys.argv[1]).write_bytes(decode(os.environ["EXPECTED_MANIFEST_B64"]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--pack-sources", action="store_true", help="encode the input manifest and print its decoded SHA-256")
+    args = parser.parse_args()
+    if args.pack_sources:
+        encoded = pack_sources(args.path.read_bytes())
+        print(encoded.decode("ascii"))
+        print(hashlib.sha256(decode(encoded)).hexdigest(), file=sys.stderr)
+    else:
+        args.path.write_bytes(decode(os.environ["EXPECTED_MANIFEST_B64"]))

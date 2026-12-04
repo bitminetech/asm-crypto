@@ -93,7 +93,7 @@ abbrev CtrSailRun {P : Addr → Prop} (env : MemorySchedule P) :=
 abbrev CtrCerts := ∀ (m : Machine) (r : CtrRoutine) i, DecodeProfile m → i < r.bytes.length →
   ChunkImageDecodeAt aesInstruction decodeChunk r.bytes m i
 
-theorem scheduled_transfer {base : Addr} {scope : BorrowScope} {env : MemorySchedule scope.protected}
+theorem scheduled_transfer_preserves_system {base : Addr} {scope : BorrowScope} {env : MemorySchedule scope.protected}
     {tick : Nat} {s out : CPU} {events : List (List Access)}
     (path : CtrScheduledRun base env tick s events out) (code : CtrCodeLoaded base s.mem)
     (place : ∀ r : CtrRoutine, ChunkCodePlacement r.bytes (r.address base) s.mem)
@@ -101,9 +101,9 @@ theorem scheduled_transfer {base : Addr} {scope : BorrowScope} {env : MemorySche
     (data : ∀ p, scope.protected p → RAMWindow p 1)
     (rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess scope (memoryEvent a))
     (cert : CtrCerts) {m : Machine} (board : ScalarBoard m) (view : StateAgrees m s) :
-    ∃ final, CtrSailRun env tick m s events final out ∧ StateAgrees final out := by
+    ∃ final, CtrSailRun env tick m s events final out ∧ StateAgrees final out ∧ SystemRegistersAgree m final := by
   induction path generalizing m with
-  | nil => exact ⟨m,.nil ..,view⟩
+  | nil => exact ⟨m, .nil .., view, fun _ _ => rfl⟩
   | @step tick s out r op tail fetched grants later ih =>
     let c := s.write (env.advance tick s)
     let resumed := resumeRAM m c.mem
@@ -151,8 +151,21 @@ theorem scheduled_transfer {base : Addr} {scope : BorrowScope} {env : MemorySche
       intro j hj
       rw [op.permissions]
       exact (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mp (placed rt).executable j hj
-    obtain ⟨final,run,agree⟩ := ih (code'.after_step grants) nextPlace
+    obtain ⟨final,run,agree,system⟩ := ih (code'.after_step grants) nextPlace
       (fun e h => rights e (List.mem_cons_of_mem _ h)) (rb.of_system stable) nextView
-    exact ⟨final,.cons dec proj step run,agree⟩
+    have resumedRegisters : SystemRegistersAgree m resumed := fun _ _ => rfl
+    exact ⟨final, .cons dec proj step run, agree, resumedRegisters.trans (stable.trans system)⟩
+
+theorem scheduled_transfer {base : Addr} {scope : BorrowScope} {env : MemorySchedule scope.protected}
+    {tick : Nat} {s out : CPU} {events : List (List Access)}
+    (path : CtrScheduledRun base env tick s events out) (code : CtrCodeLoaded base s.mem)
+    (place : ∀ r : CtrRoutine, ChunkCodePlacement r.bytes (r.address base) s.mem)
+    (held : ∀ p, codeBytes base p → scope.protected p)
+    (data : ∀ p, scope.protected p → RAMWindow p 1)
+    (rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess scope (memoryEvent a))
+    (cert : CtrCerts) {m : Machine} (board : ScalarBoard m) (view : StateAgrees m s) :
+    ∃ final, CtrSailRun env tick m s events final out ∧ StateAgrees final out := by
+  obtain ⟨final, run, agreement, _⟩ := scheduled_transfer_preserves_system path code place held data rights cert board view
+  exact ⟨final, run, agreement⟩
 
 end Crypto.AES128CTR.RISCV64

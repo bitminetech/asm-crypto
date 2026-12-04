@@ -471,6 +471,16 @@ jobs:
           python3 -I tests/runner/hmac_equal.py check --ctr \
             --trusted-manifest "$RUNNER_TEMP/aes128-ctr-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - name: Check externally pinned AES-128 core equal
+        if: vars.AES128_CORE_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CORE_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.AES128_CORE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_CORE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-core-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --aes-core \
+            --trusted-manifest "$RUNNER_TEMP/aes128-core-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
@@ -728,12 +738,18 @@ jobs:
              [ -f aead-proof-checks/checked-equal-chacha20-poly1305.json ]; then
             args+=(--aead-equal-receipt aead-proof-checks/checked-equal-chacha20-poly1305.json)
           fi
-          if [ "$CTR_PROOFS_RESULT" = success ] && [ -f ctr-proof-checks/checked-equal-aes128-ctr.json ]; then
+          if [ "$CTR_PROOFS_RESULT" = success ] &&
+             { [ -f ctr-proof-checks/checked-equal-aes128-ctr.json ] || [ -f ctr-proof-checks/checked-equal-aes128-core.json ]; }; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--ctr-equal-receipt ctr-proof-checks/checked-equal-aes128-ctr.json)
+            if [ -f ctr-proof-checks/checked-equal-aes128-ctr.json ]; then
+              args+=(--ctr-equal-receipt ctr-proof-checks/checked-equal-aes128-ctr.json)
+            fi
+            if [ -f ctr-proof-checks/checked-equal-aes128-core.json ]; then
+              args+=(--aes-core-equal-receipt ctr-proof-checks/checked-equal-aes128-core.json)
+            fi
           fi
           python3 -I tests/runner/tick_tables.py "${args[@]}"
       - name: Write the verification heatmap

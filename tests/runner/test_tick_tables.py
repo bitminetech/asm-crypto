@@ -295,5 +295,39 @@ class KeccakReceiptTests(unittest.TestCase):
             self.assertIn("| x86-64 | ✅ |  | ✅ |  |", incomplete)
 
 
+class AesCoreReceiptTests(unittest.TestCase):
+    def test_aes_leaf_requires_complete_target_receipt_and_caller_vectors(self):
+        from hmac_equal import AES_CORE, receipt_fields
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            path = root / AES_CORE.receipt
+            artifacts = {target: {"image_sha256": "2" * 64} for target in AES_CORE.targets}
+            with (patch("hmac_equal.commit", return_value="4" * 40),
+                  patch("hmac_equal.source_hashes", return_value={"proof.lean": "3" * 64}),
+                  patch("check_aes128_ctr_linked_images.check", return_value=artifacts)):
+                receipt = receipt_fields(root, root, "5" * 64, AES_CORE)
+                path.write_text(json.dumps(receipt))
+                claims = tick.checked_hmac_equal(path, root, root, aes_core=True)
+                self.assertEqual(set(claims), set(AES_CORE.targets))
+                receipt["claims"]["macos-arm64"]["theorems"].pop("crypto_aes128_mix")
+                path.write_text(json.dumps(receipt))
+                with patch.object(tick, "print"):
+                    self.assertFalse(tick.checked_hmac_equal(path, root, root, aes_core=True))
+
+            helper = "crypto_aes128_mix"
+            entry = "crypto_aes128_ctr"
+            graphs = {isa: {helper: {entry}} for isa, _ in tick.ISAS}
+            roles = {helper: "L0", entry: "L2"}
+            for target in AES_CORE.targets:
+                (root / f"results-{target}.txt").write_text(f"FUNCTION {entry} PASS\n")
+            ready = tick.table(helper, "L0", root, graphs, roles, aes_core_claims=claims)
+            self.assertIn("| ARM64 | ✅ | ✅ | ✅ | ✅ |", ready)
+            self.assertIn("| RISC-V | ✅ |  |  | ✅ |", ready)
+            (root / "results-macos-arm64.txt").write_text(f"FUNCTION {entry} FAIL\n")
+            incomplete = tick.table(helper, "L0", root, graphs, roles, aes_core_claims=claims)
+            self.assertIn("| ARM64 | ✅ | ✅ |  |  |", incomplete)
+
+
 if __name__ == "__main__":
     unittest.main()

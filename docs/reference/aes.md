@@ -66,6 +66,14 @@ crypto_aes128_expand(key, schedule) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `key`, `schedule`.
 
+### Reference
+
+[`aes128Expand`](../../lean/Reference/AES128CTR.lean) instantiates EthLib KeyExpansion for AES-128.
+
+### Proofs
+
+- [`equal` statements for `crypto_aes128_expand`](#equal-proof-profiles)
+
 ## Function `crypto_aes128_encrypt4`
 
 Encrypts 4 blocks of 16 bytes with the Cipher of FIPS 197 section 5.1, in place.
@@ -109,6 +117,14 @@ crypto_aes128_encrypt4(schedule, blocks) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `schedule`, `blocks`.
 
+### Reference
+
+The proof applies EthLib `cipher` to each of the four blocks using the encoded schedule. [EthLib AES block cipher](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Aes/Block.lean)
+
+### Proofs
+
+- [`equal` statements for `crypto_aes128_encrypt4`](#equal-proof-profiles)
+
 ## Function `crypto_aes128_bitslice`
 
 Turns 64 bytes into 8 bit planes in place, or the planes back into bytes.
@@ -125,6 +141,10 @@ crypto_aes128_bitslice(blocks, inverse) -> nothing
 |---|---|---|
 | `blocks` | state | 64 bytes, or `Planes` |
 | `inverse` | input | u64 by value: 0 for bytes to planes, 1 for planes to bytes |
+
+### Caller must
+
+- Supply a writable 64-byte buffer aligned to 8 bytes and pass `inverse` as 0 or 1.
 
 ### Function does
 
@@ -147,6 +167,14 @@ crypto_aes128_bitslice(blocks, inverse) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `blocks`, `inverse`.
 
+### Reference
+
+[`aes128Bitslice`](../../lean/Reference/AES128Bitslice.lean) specifies both directions of the bit permutation. [EthLib block interpretation](../../lean/Proofs/AES128CTR/BitsliceEthLib.lean)
+
+### Proofs
+
+- [`equal` statements for `crypto_aes128_bitslice`](#equal-proof-profiles)
+
 ## Function `crypto_aes128_sbox`
 
 Applies SubBytes to the 64 bytes in `Planes`, in place.
@@ -162,6 +190,10 @@ crypto_aes128_sbox(planes) -> nothing
 | Name | Role | Type |
 |---|---|---|
 | `planes` | state | `Planes` |
+
+### Caller must
+
+- Supply an exclusive writable `Planes` buffer.
 
 ### Function does
 
@@ -186,6 +218,14 @@ crypto_aes128_sbox(planes) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `planes`.
 
+### Reference
+
+[`aes128Sbox`](../../lean/Reference/AES128Sbox.lean) applies EthLib `sbox` to all 64 byte lanes.
+
+### Proofs
+
+- [`equal` statements for `crypto_aes128_sbox`](#equal-proof-profiles)
+
 ## Function `crypto_aes128_mix`
 
 Applies ShiftRows, then MixColumns when asked, then AddRoundKey, to the 64 bytes in `Planes`, in place.
@@ -203,6 +243,10 @@ crypto_aes128_mix(planes, round_key, columns) -> nothing
 | `planes` | state | `Planes` |
 | `round_key` | input | `Planes`, one round key of a `Schedule` |
 | `columns` | input | u64 by value: 1 for MixColumns, 0 for the last round |
+
+### Caller must
+
+- Keep the writable `planes` buffer apart from the read-only `round_key` and pass `columns` as 0 or 1.
 
 ### Function does
 
@@ -225,6 +269,14 @@ crypto_aes128_mix(planes, round_key, columns) -> nothing
 - Symbol: `crypto_aes128_mix`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `planes`, `round_key`, `columns`.
+
+### Reference
+
+[`aes128Mix`](../../lean/Reference/AES128Mix.lean) composes EthLib ShiftRows, optional MixColumns, and AddRoundKey.
+
+### Proofs
+
+- [`equal` statements for `crypto_aes128_mix`](#equal-proof-profiles)
 
 ## Type `Aes128Key`
 
@@ -276,6 +328,24 @@ The 11 round keys of FIPS 197 section 5.2, each repeated 4 times, as `Planes`.
   - File: [`KAT_AES.zip`](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/aes/KAT_AES.zip), SHA-256 `a203b16c9246b2ebae31dee5de21a606be80cf78ceabaca37150236fa098eb60`.
   - Run through `crypto_aes128_ctr` with the plaintext as the counter block and 16 zero bytes as input, so the output is the ciphertext.
 - The CTR and GCM vectors in [ctr.md](ctr.md) and [gcm.md](gcm.md).
+
+## Equal proof profiles
+
+Each linked statement applies the stateless `equal` baseline to one core routine. The ARM64 and x86-64 profiles cover Linux, Windows, and macOS with the corresponding artifact checks. Sail models the Linux RV64 executions. [Baseline definition](../../lean/Proofs/StatelessBaseline.lean)
+
+| Routine | x86-64 System V AMD64 | ARM64 AAPCS64 | Linux RV64GC LP64D |
+|---|---|---|---|
+| `crypto_aes128_expand` | [Statement](../../lean/Proofs/AES128CTR/X86ExpandEqual.lean) | [Statement](../../lean/Proofs/AES128CTR/ARM64ExpandEqual.lean) | [Statement](../../lean/Proofs/AES128CTR/RISCV64ExpandEqual.lean) |
+| `crypto_aes128_encrypt4` | [Statement](../../lean/Proofs/AES128CTR/X86EncryptEqual.lean) | [Statement](../../lean/Proofs/AES128CTR/ARM64EncryptEqual.lean) | [Statement](../../lean/Proofs/AES128CTR/RISCV64EncryptEqual.lean) |
+| `crypto_aes128_bitslice` | [Statement](../../lean/Proofs/AES128CTR/X86BitsliceEqual.lean) | [Statement](../../lean/Proofs/AES128CTR/ARM64BitsliceEqual.lean) | [Statement](../../lean/Proofs/AES128CTR/RISCV64BitsliceEqual.lean) |
+| `crypto_aes128_sbox` | [Statement](../../lean/Proofs/AES128CTR/X86SboxBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/ARM64SboxBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/RISCV64SboxBaseline.lean) |
+| `crypto_aes128_mix` | [Statement](../../lean/Proofs/AES128CTR/X86MixBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/ARM64MixBaseline.lean) | [Statement](../../lean/Proofs/AES128CTR/RISCV64MixBaseline.lean) |
+
+- The caller establishes the buffer extents, separation, alignment, return state, ABI, and exclusive stack and writable regions. The proved stack bounds including callees for expansion are 664 bytes on x86-64, 624 on ARM64, and 672 on RV64. The corresponding `encrypt4` bounds are 424, 384, and 432 bytes. The x86-64 bounds include the return slot.
+- The loader maps the linked code and constants at the checked offsets without writable aliases. The scheduler respects the borrow scope throughout the call. The routines finish synchronously and make no OS calls.
+- Hardware is assumed to implement the pinned instruction models. On ARM64, preservation of FPCR and any SME state outside the imported model is an assumption of the scalar profile. [ARM64 model](../models/arm64.md)
+- Addresses, selector arguments, and the return target are public. Keys, schedules, block contents, and planes are secret. The designated output or updated state is the only payload result. The caller protects stack temporaries and call-clobbered registers and applies the disclosure policy during preparation, invocation, and use of outputs. The timing models require that each executed instruction's cost depends only on its public architectural observation.
+- CI checks the external statement pin, allowed axioms, fresh kernel replay, and linked instruction bytes and constants before updating the generated result cells. [Verification scope](../../lean/verification-scope.json)
 
 ## Results
 

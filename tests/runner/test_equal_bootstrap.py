@@ -22,6 +22,7 @@ bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)
 
 from check_arm64_artifacts import LINKED_NAME, TARGETS, check as check_artifacts, model_image
+from read_equal_manifest import canonical_bytes, pack_sources
 
 
 class BootstrapTests(unittest.TestCase):
@@ -64,6 +65,11 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(bootstrap.selected_manifest(compressed, selected), self.manifest)
         compact = base64.b64encode(bz2.compress(raw)).decode()
         self.assertEqual(bootstrap.selected_manifest(compact, selected), self.manifest)
+        packed = pack_sources(raw).decode()
+        packed_hash = hashlib.sha256(canonical_bytes(self.manifest)).hexdigest()
+        self.assertEqual(bootstrap.selected_manifest(packed, packed_hash), self.manifest)
+        with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+            bootstrap.selected_manifest(packed, "0" * 64)
 
     def test_all_validator_pins_precede_any_candidate_import(self):
         sentinel = self.root / "executed"

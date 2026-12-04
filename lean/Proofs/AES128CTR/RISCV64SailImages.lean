@@ -59,4 +59,22 @@ theorem CtrBoard.execute {base : Addr} {s out : CPU} {scope : BorrowScope} {env 
   scheduled_transfer run code (fun r => ⟨platform.image r,platform.fetch r,ctr_chunks_packed r⟩)
     held platform.ram rights ctr_certificates platform.board platform.state
 
+/-- The scheduled Sail execution also preserves all registers outside the integer
+    and PC projection, including the floating-point register file. -/
+def CtrBoard.SystemExecution {base : Addr} {s : CPU} {scope : BorrowScope}
+    (platform : CtrBoard base s scope) (env : CtrEnvironment scope)
+    (events : List (List Crypto.RISCV64.Access)) (out : CPU) : Prop :=
+  ∃ final, CtrSailRun env.schedule 0 platform.machine s events final out ∧ StateAgrees final out ∧
+    SystemRegistersAgree platform.machine final
+
+theorem CtrBoard.execute_preserves_system {base : Addr} {s out : CPU} {scope : BorrowScope}
+    {env : CtrEnvironment scope} {events : List (List Crypto.RISCV64.Access)}
+    (platform : CtrBoard base s scope)
+    (code : CtrCodeLoaded base s.mem) (run : CtrScheduledRun base env.schedule 0 s events out)
+    (held : ∀ p, codeBytes base p → scope.protected p)
+    (rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess scope (memoryEvent a)) :
+    platform.SystemExecution env events out :=
+  scheduled_transfer_preserves_system run code (fun r => ⟨platform.image r, platform.fetch r, ctr_chunks_packed r⟩)
+    held platform.ram rights ctr_certificates platform.board platform.state
+
 end Crypto.AES128CTR.RISCV64

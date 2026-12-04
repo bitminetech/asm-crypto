@@ -1628,5 +1628,201 @@
     "expected_manifest_sha256_variable": "AES128_CTR_EXPECTED_MANIFEST_SHA256",
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-aes128-ctr.json"
+  },
+  "aes128_core_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_expand",
+          "crypto_aes128_encrypt4",
+          "crypto_aes128_bitslice",
+          "crypto_aes128_sbox",
+          "crypto_aes128_mix"
+        ],
+        "statement_modules": {
+          "crypto_aes128_expand": "lean/Proofs/AES128CTR/ARM64ExpandEqual.lean",
+          "crypto_aes128_encrypt4": "lean/Proofs/AES128CTR/ARM64EncryptEqual.lean",
+          "crypto_aes128_bitslice": "lean/Proofs/AES128CTR/ARM64BitsliceEqual.lean",
+          "crypto_aes128_sbox": "lean/Proofs/AES128CTR/ARM64SboxBaseline.lean",
+          "crypto_aes128_mix": "lean/Proofs/AES128CTR/ARM64MixBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_expand": "Crypto.AES128CTR.ARM64.aes128_expand.equal",
+          "crypto_aes128_encrypt4": "Crypto.AES128CTR.ARM64.aes128_encrypt4.equal",
+          "crypto_aes128_bitslice": "Crypto.AES128CTR.ARM64.aes128_bitslice.equal",
+          "crypto_aes128_sbox": "Crypto.AES128CTR.ARM64.aes128_sbox.equal",
+          "crypto_aes128_mix": "Crypto.AES128CTR.ARM64.aes128_mix.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_expand",
+          "crypto_aes128_encrypt4",
+          "crypto_aes128_bitslice",
+          "crypto_aes128_sbox",
+          "crypto_aes128_mix"
+        ],
+        "statement_modules": {
+          "crypto_aes128_expand": "lean/Proofs/AES128CTR/X86ExpandEqual.lean",
+          "crypto_aes128_encrypt4": "lean/Proofs/AES128CTR/X86EncryptEqual.lean",
+          "crypto_aes128_bitslice": "lean/Proofs/AES128CTR/X86BitsliceEqual.lean",
+          "crypto_aes128_sbox": "lean/Proofs/AES128CTR/X86SboxBaseline.lean",
+          "crypto_aes128_mix": "lean/Proofs/AES128CTR/X86MixBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_expand": "Crypto.AES128CTR.X86_64.aes128_expand.equal",
+          "crypto_aes128_encrypt4": "Crypto.AES128CTR.X86_64.aes128_encrypt4.equal",
+          "crypto_aes128_bitslice": "Crypto.AES128CTR.X86_64.aes128_bitslice.equal",
+          "crypto_aes128_sbox": "Crypto.AES128CTR.X86_64.aes128_sbox.equal",
+          "crypto_aes128_mix": "Crypto.AES128CTR.X86_64.aes128_mix.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_aes128_expand",
+          "crypto_aes128_encrypt4",
+          "crypto_aes128_bitslice",
+          "crypto_aes128_sbox",
+          "crypto_aes128_mix"
+        ],
+        "statement_modules": {
+          "crypto_aes128_expand": "lean/Proofs/AES128CTR/RISCV64ExpandEqual.lean",
+          "crypto_aes128_encrypt4": "lean/Proofs/AES128CTR/RISCV64EncryptEqual.lean",
+          "crypto_aes128_bitslice": "lean/Proofs/AES128CTR/RISCV64BitsliceEqual.lean",
+          "crypto_aes128_sbox": "lean/Proofs/AES128CTR/RISCV64SboxBaseline.lean",
+          "crypto_aes128_mix": "lean/Proofs/AES128CTR/RISCV64MixBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_expand": "Crypto.AES128CTR.RISCV64.aes128_expand.equal",
+          "crypto_aes128_encrypt4": "Crypto.AES128CTR.RISCV64.aes128_encrypt4.equal",
+          "crypto_aes128_bitslice": "Crypto.AES128CTR.RISCV64.aes128_bitslice.equal",
+          "crypto_aes128_sbox": "Crypto.AES128CTR.RISCV64.aes128_sbox.equal",
+          "crypto_aes128_mix": "Crypto.AES128CTR.RISCV64.aes128_mix.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_expand",
+          "crypto_aes128_encrypt4",
+          "crypto_aes128_bitslice",
+          "crypto_aes128_sbox",
+          "crypto_aes128_mix"
+        ],
+        "statement_modules": {
+          "crypto_aes128_expand": "lean/Proofs/AES128CTR/ARM64ExpandEqual.lean",
+          "crypto_aes128_encrypt4": "lean/Proofs/AES128CTR/ARM64EncryptEqual.lean",
+          "crypto_aes128_bitslice": "lean/Proofs/AES128CTR/ARM64BitsliceEqual.lean",
+          "crypto_aes128_sbox": "lean/Proofs/AES128CTR/ARM64SboxBaseline.lean",
+          "crypto_aes128_mix": "lean/Proofs/AES128CTR/ARM64MixBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_expand": "Crypto.AES128CTR.ARM64.aes128_expand.equal",
+          "crypto_aes128_encrypt4": "Crypto.AES128CTR.ARM64.aes128_encrypt4.equal",
+          "crypto_aes128_bitslice": "Crypto.AES128CTR.ARM64.aes128_bitslice.equal",
+          "crypto_aes128_sbox": "Crypto.AES128CTR.ARM64.aes128_sbox.equal",
+          "crypto_aes128_mix": "Crypto.AES128CTR.ARM64.aes128_mix.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_expand",
+          "crypto_aes128_encrypt4",
+          "crypto_aes128_bitslice",
+          "crypto_aes128_sbox",
+          "crypto_aes128_mix"
+        ],
+        "statement_modules": {
+          "crypto_aes128_expand": "lean/Proofs/AES128CTR/X86ExpandEqual.lean",
+          "crypto_aes128_encrypt4": "lean/Proofs/AES128CTR/X86EncryptEqual.lean",
+          "crypto_aes128_bitslice": "lean/Proofs/AES128CTR/X86BitsliceEqual.lean",
+          "crypto_aes128_sbox": "lean/Proofs/AES128CTR/X86SboxBaseline.lean",
+          "crypto_aes128_mix": "lean/Proofs/AES128CTR/X86MixBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_expand": "Crypto.AES128CTR.X86_64.aes128_expand.equal",
+          "crypto_aes128_encrypt4": "Crypto.AES128CTR.X86_64.aes128_encrypt4.equal",
+          "crypto_aes128_bitslice": "Crypto.AES128CTR.X86_64.aes128_bitslice.equal",
+          "crypto_aes128_sbox": "Crypto.AES128CTR.X86_64.aes128_sbox.equal",
+          "crypto_aes128_mix": "Crypto.AES128CTR.X86_64.aes128_mix.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_expand",
+          "crypto_aes128_encrypt4",
+          "crypto_aes128_bitslice",
+          "crypto_aes128_sbox",
+          "crypto_aes128_mix"
+        ],
+        "statement_modules": {
+          "crypto_aes128_expand": "lean/Proofs/AES128CTR/ARM64ExpandEqual.lean",
+          "crypto_aes128_encrypt4": "lean/Proofs/AES128CTR/ARM64EncryptEqual.lean",
+          "crypto_aes128_bitslice": "lean/Proofs/AES128CTR/ARM64BitsliceEqual.lean",
+          "crypto_aes128_sbox": "lean/Proofs/AES128CTR/ARM64SboxBaseline.lean",
+          "crypto_aes128_mix": "lean/Proofs/AES128CTR/ARM64MixBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_expand": "Crypto.AES128CTR.ARM64.aes128_expand.equal",
+          "crypto_aes128_encrypt4": "Crypto.AES128CTR.ARM64.aes128_encrypt4.equal",
+          "crypto_aes128_bitslice": "Crypto.AES128CTR.ARM64.aes128_bitslice.equal",
+          "crypto_aes128_sbox": "Crypto.AES128CTR.ARM64.aes128_sbox.equal",
+          "crypto_aes128_mix": "Crypto.AES128CTR.ARM64.aes128_mix.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_expand",
+          "crypto_aes128_encrypt4",
+          "crypto_aes128_bitslice",
+          "crypto_aes128_sbox",
+          "crypto_aes128_mix"
+        ],
+        "statement_modules": {
+          "crypto_aes128_expand": "lean/Proofs/AES128CTR/X86ExpandEqual.lean",
+          "crypto_aes128_encrypt4": "lean/Proofs/AES128CTR/X86EncryptEqual.lean",
+          "crypto_aes128_bitslice": "lean/Proofs/AES128CTR/X86BitsliceEqual.lean",
+          "crypto_aes128_sbox": "lean/Proofs/AES128CTR/X86SboxBaseline.lean",
+          "crypto_aes128_mix": "lean/Proofs/AES128CTR/X86MixBaseline.lean"
+        },
+        "theorems": {
+          "crypto_aes128_expand": "Crypto.AES128CTR.X86_64.aes128_expand.equal",
+          "crypto_aes128_encrypt4": "Crypto.AES128CTR.X86_64.aes128_encrypt4.equal",
+          "crypto_aes128_bitslice": "Crypto.AES128CTR.X86_64.aes128_bitslice.equal",
+          "crypto_aes128_sbox": "Crypto.AES128CTR.X86_64.aes128_sbox.equal",
+          "crypto_aes128_mix": "Crypto.AES128CTR.X86_64.aes128_mix.equal"
+        }
+      }
+    },
+    "reference": {
+      "upstream": [
+        "EthLib.Cryptography.Aes.keyExpansion",
+        "EthLib.Cryptography.Aes.cipher",
+        "EthLib.Cryptography.Aes.sbox",
+        "EthLib.Cryptography.Aes.shiftRows",
+        "EthLib.Cryptography.Aes.mixColumns",
+        "EthLib.Cryptography.Aes.addRoundKey"
+      ],
+      "modules": [
+        "lean/Reference/AES128CTR.lean",
+        "lean/Reference/AES128Bitslice.lean",
+        "lean/Reference/AES128Sbox.lean",
+        "lean/Reference/AES128Mix.lean"
+      ]
+    },
+    "image": "lean/Models/AES128CTRImage.lean",
+    "artifact_check": "tests/runner/check_aes128_ctr_linked_images.py",
+    "runtime_binding": "The loader maps the recorded core code and constants without writable aliases. The caller establishes the ABI, extents, alignment and borrows. The scheduler respects the borrow scope. Instruction timing is modeled from public architectural observations.",
+    "expected_manifest_variable": "AES128_CORE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "AES128_CORE_EXPECTED_MANIFEST_SHA256",
+    "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
+    "checked_targets_evidence": "build/verification/checked-equal-aes128-core.json"
   }
 }

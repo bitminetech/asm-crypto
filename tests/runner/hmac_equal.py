@@ -118,6 +118,12 @@ CTR = Proof("aes128-ctr", "AES128CTR", "docs/reference/ctr.md",
             ("crypto_aes128_ctr", "crypto_aes128_ctr_xor"), check_ctr_artifacts, KECCAK.targets,
             review_name="aes128-ctr")
 
+AES_CORE = Proof(
+    "aes128-core", "AES128CTR", "docs/reference/aes.md",
+    ("crypto_aes128_expand", "crypto_aes128_encrypt4", "crypto_aes128_bitslice", "crypto_aes128_sbox", "crypto_aes128_mix"),
+    check_ctr_artifacts, KECCAK.targets, module="AES128Core", review_name="aes128-core",
+)
+
 
 def expected_statement(proof=HMAC):
     examples = []
@@ -253,6 +259,7 @@ def main():
     selection.add_argument("--poly1305", dest="proof", action="store_const", const=POLY1305)
     selection.add_argument("--aead", dest="proof", action="store_const", const=CHACHA20_POLY1305)
     selection.add_argument("--ctr", dest="proof", action="store_const", const=CTR)
+    selection.add_argument("--aes-core", dest="proof", action="store_const", const=AES_CORE)
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")

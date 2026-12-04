@@ -34,19 +34,20 @@ private def registerWriteSafe (keep : Nat → Bool) (r : Arm64.Reg) : Bool :=
   | .gpr i => !keep i.toNat
   | _ => true
 
-private def noWriteback (mode : Arm64.AddrMode) : Bool :=
+private def addressWriteSafe (keep : Nat → Bool) (mode : Arm64.AddrMode) : Bool :=
   match mode with
-  | .Offset .. | .RegOffset .. => true
-  | _ => false
+  | .PreIndex base _ | .PostIndex base _ => registerWriteSafe keep base
+  | .Offset .. | .UnscaledOffset .. | .RegOffset .. => true
 
 def preservesRegisters (keep : Nat → Bool) (instr : Arm64.Instr) : Bool :=
   match instr with
   | .addSubImm _ _ d .. | .addSubShift _ _ d .. | .addSubExt _ _ d .. | .addSubCarry _ _ d ..
   | .logicalImm _ _ d .. | .logicalShift _ _ d .. | .moveWide _ _ d ..
-  | .dataProc1 _ _ d .. | .dataProc3 _ _ d .. | .bitfield _ _ d .. | .adr _ d _ => registerWriteSafe keep d
-  | .ldr _ _ _ d m => noWriteback m && registerWriteSafe keep d
-  | .ldp _ _ d e m => noWriteback m && registerWriteSafe keep d && registerWriteSafe keep e
-  | .str _ _ m | .stp _ _ _ m => noWriteback m
+  | .dataProc1 _ _ d .. | .dataProc3 _ _ d .. | .bitfield _ _ d .. | .adr _ d _
+  | .extr _ d .. | .condSelect _ _ d .. => registerWriteSafe keep d
+  | .ldr _ _ _ d m => addressWriteSafe keep m && registerWriteSafe keep d
+  | .ldp _ _ d e m => addressWriteSafe keep m && registerWriteSafe keep d && registerWriteSafe keep e
+  | .str _ _ m | .stp _ _ _ m => addressWriteSafe keep m
   | .b .. | .bCond .. | .cbz .. | .ret .. => true
   | _ => false
 
@@ -74,25 +75,28 @@ private theorem write_sized_frame (keep : Nat → Bool) (s : Arm64.State) (width
   · exact write_register_frame _ _ _ _ safe
   · exact write_register_frame _ _ _ _ safe
 
+private theorem store_writeback_frame (keep : Nat → Bool) (s : Arm64.State) (m : Arm64.Memory)
+    (base : Arm64.Reg) (v : BitVec 64) (safe : registerWriteSafe keep base = true) :
+    RegisterFrame keep s ((s.setMem m).writeReg64 base v).advancePC := by
+  have stored : RegisterFrame keep s (s.setMem m) := ⟨fun _ _ => rfl, rfl, rfl, rfl⟩
+  exact (stored.trans (write_register_frame keep (s.setMem m) base v safe)).advance
+
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 4900000 in
 theorem instruction_register_frame (keep : Nat → Bool) (s : Arm64.State) (instr : Arm64.Instr)
     (safe : preservesRegisters keep instr = true) :
     RegisterFrame keep s (Arm64.execInstWithSvc Arm64.noSyscalls instr s) := by
   cases instr <;> simp only [preservesRegisters, Bool.false_eq_true, Bool.and_eq_true] at safe
-  all_goals try contradiction
   all_goals try
     rename_i mode
     have addressMode : Arm64.AddrMode := mode
     clear addressMode
-    cases mode <;> simp only [noWriteback, Bool.false_eq_true, Bool.true_eq, true_and, false_and, and_false] at safe
-  all_goals try contradiction
+    cases mode <;> simp only [addressWriteSafe, true_and] at safe
   all_goals
     simp only [Arm64.execInstWithSvc, Arm64.execAddSubImm, Arm64.execAddSubExt, Arm64.execAddSubCarry,
       Arm64.execLdr, Arm64.execLdp, Arm64.execStr, Arm64.execStp, Arm64.execMoveWide, Arm64.execLogicalImm,
       Arm64.execDataProc1, Arm64.execDataProc3, Arm64.execAddSubShift, Arm64.execLogicalShift, Arm64.execBitfield,
-      Arm64.evalAddrMode]
-  all_goals try dsimp only
+      Arm64.execCondSelect, Arm64.evalAddrMode]
   all_goals repeat' split
   all_goals first
     | exact ⟨fun _ _ => rfl, rfl, rfl, rfl⟩
@@ -100,8 +104,10 @@ theorem instruction_register_frame (keep : Nat → Bool) (s : Arm64.State) (inst
     | exact ((write_sized_frame _ _ _ _ _ safe).flags _).advance
     | exact (write_register_frame _ _ _ _ safe).advance
     | exact ((write_sized_frame _ _ _ _ _ safe.1).trans (write_sized_frame _ _ _ _ _ safe.2)).advance
-    | skip
-  all_goals done
+    | exact ((write_register_frame _ _ _ _ safe.1).trans (write_sized_frame _ _ _ _ _ safe.2)).advance
+    | exact (((write_register_frame _ _ _ _ safe.1.1).trans (write_sized_frame _ _ _ _ _ safe.1.2)).trans
+        (write_sized_frame _ _ _ _ _ safe.2)).advance
+    | exact store_writeback_frame _ _ _ _ _ safe
 
 theorem decoded_register_frame (keep : Nat → Bool) (code : List Arm64.Instr) (s : Arm64.State)
     (safe : code.all (preservesRegisters keep) = true) : RegisterFrame keep s (runDecoded code s) := by
