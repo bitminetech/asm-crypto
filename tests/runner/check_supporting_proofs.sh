@@ -1,14 +1,14 @@
 #!/bin/sh
 # Check the reference, ARM64 and x86-64 proofs, axioms, fresh kernel replay, vectors
 # and artifacts. CI then checks the external statement pin and issues the
-# checked receipt. Run with pinned Lean 4.29.1 after dependency/cache setup.
+# checked receipt. Run with pinned Lean 4.36.0 after dependency/cache setup.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 vectors=${1:?usage: check_supporting_proofs.sh VECTOR_DIRECTORY}
 case "$(lean --version)" in
-  'Lean (version 4.29.1,'*) ;;
-  *) echo 'Expected pinned Lean 4.29.1' >&2; exit 1 ;;
+  'Lean (version 4.36.0,'*) ;;
+  *) echo 'Expected pinned Lean 4.36.0' >&2; exit 1 ;;
 esac
 mkdir -p build/verification
 rm -f build/verification/status.json

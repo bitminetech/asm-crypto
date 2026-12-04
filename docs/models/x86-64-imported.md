@@ -14,4 +14,4 @@ How each x86-64 instruction changes the machine state.
 - The local decoders read the legacy long mode encodings, including REX, ModR/M and SIB, as the CPU does: trusted.
 - Bits the Intel manual leaves undefined come from an oracle in the state: defined in the model.
 - Memory is byte addressed: the proof that uses it confines each access to the caller's regions.
-- Lean 4.29.1 checks the imported files, though upstream uses Lean 4.32.0-rc1: CI replays the proofs in a fresh Lean 4.29.1 kernel.
+- Lean 4.36.0 checks the imported files, though upstream uses Lean 4.32.0-rc1: CI replays the proofs in a fresh Lean 4.36.0 kernel.

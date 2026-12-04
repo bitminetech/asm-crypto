@@ -14,4 +14,4 @@ How each ARM64 instruction changes the machine state.
 - No instruction is replaced by a hook: the program has no extern or override hooks, and a supervisor call faults.
 - The model runs one thread at EL0: the dynamic environment proofs compose the permitted interleavings.
 - Linux, Windows and macOS load the code as the model expects: the [ARM64 platform profile](arm64-platform-profile.md) and the artifact checks.
-- Lean 4.29.1 checks the imported files, though upstream uses Lean 4.34.0: CI replays the proofs in a fresh Lean 4.29.1 kernel.
+- Lean 4.36.0 checks the imported files, though upstream uses Lean 4.34.0: CI replays the proofs in a fresh Lean 4.36.0 kernel.

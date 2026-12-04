@@ -10,7 +10,7 @@ How Sail executes the library’s scalar RV64 instructions.
 ## Assumptions
 
 - ISA semantics and hardware correspondence: Trusted at the pinned Sail revision for the supported scalar instructions.
-- Lean runtime: The repository and upstream manifests pin the same [Sail runtime at `0794631`](https://raw.githubusercontent.com/rems-project/lean-sail/079463134b9c50450b8393e1566a09fc492a34d9/lakefile.toml). The local proof toolchain is [Lean 4.29.1](../../lean-toolchain).
+- Lean runtime: The repository and upstream manifests pin the same [Sail runtime at `0794631`](https://raw.githubusercontent.com/rems-project/lean-sail/079463134b9c50450b8393e1566a09fc492a34d9/lakefile.toml). The local proof toolchain is [Lean 4.36.0](../../lean-toolchain).
 - Platform services: The [local platform module](../../lean/Models/SailPlatform/LeanRV64D/RiscvExtras.lean) supplies seven external definitions. Terminal I/O and reservation creation or cancellation return an error. Reservation checks and experimental-extension enablement return false.
 - Source integrity: The [dependency checker](../../tests/runner/check_lean_dependencies.py) checks the Git pin and unchanged upstream checkout. It compares the local platform module byte for byte with the pinned source plus the seven [platform bindings](../../tests/runner/prepare_riscv64_sail_profile.py).
 - Caller state: The caller supplies the LP64D entry state and mapped bytes. The [Sail board profile](../../lean/Models/RISCV64SailBoard.lean) requires machine mode, compressed instructions, bare address translation and disabled PMP. Correspondence between this physical-memory profile and a deployed Linux process is trusted.
