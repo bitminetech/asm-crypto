@@ -65,11 +65,11 @@ def execute_BTYPE (imm : BitVec 13) (rs2 rs1 : regidx) (op : bop) : SailM Execut
   dsimp% only [LeanRV64D.Functions.execute, LeanRV64D.Functions.execute_Make_instruction_B]
     (LeanRV64D.Functions.execute (.Make_instruction_B (.BTYPE (imm, rs2, rs1, op))))
 
-def execute_LOAD (imm : BitVec 12) (rs1 rd : regidx) (is_unsigned : Bool) (width : Nat) : SailM ExecutionResult :=
+def execute_LOAD (imm : BitVec 12) (rs1 rd : regidx) (is_unsigned : Bool) (width : Int) : SailM ExecutionResult :=
   dsimp% only [LeanRV64D.Functions.execute, LeanRV64D.Functions.execute_Make_instruction_L]
     (LeanRV64D.Functions.execute (.Make_instruction_L (.LOAD (imm, rs1, rd, is_unsigned, width))))
 
-def execute_STORE (imm : BitVec 12) (rs2 rs1 : regidx) (width : Nat) : SailM ExecutionResult :=
+def execute_STORE (imm : BitVec 12) (rs2 rs1 : regidx) (width : Int) : SailM ExecutionResult :=
   dsimp% only [LeanRV64D.Functions.execute, LeanRV64D.Functions.execute_Make_instruction_S]
     (LeanRV64D.Functions.execute (.Make_instruction_S (.STORE (imm, rs2, rs1, width))))
 

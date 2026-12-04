@@ -64,20 +64,13 @@ private theorem zca_at_misa (m : RegisterMachine) (value : Addr)
     (currentlyEnabled .Ext_Zca).run m = .ok true m := by
   have hc : (currentlyEnabled .Ext_C).run m = .ok true m := by
     rw [currentlyEnabled.eq_def]
-    simp [run_readRegister m .misa value hmisa, hzca, hartSupports,
+    simp [run_readRegister m .misa value hmisa, hzca, hartSupports, run_map, run_andM, run_orM,
       LeanRV64D.Functions.xlen, LeanRV64D.Functions.not]
   rw [currentlyEnabled.eq_def]
   simp [hc, hartSupports]
 
 private theorem lift_sail {α β : Type} (a : SailM α) :
     (monadLift a : SailME β α) = ExceptT.lift a := rfl
-
-private theorem run_map {α β : Type} (f : α → β) (a : SailM α) (m : RegisterMachine) :
-    ((f <$> a : SailM β).run m) = match a.run m with
-    | .ok v m' => .ok (f v) m'
-    | .error e m' => .error e m' := by
-  simp only [EStateM.run, Functor.map, EStateM.map]
-  cases a m <;> rfl
 
 /-- Every even target is legal for instruction alignment when the C extension
 is enabled via misa.C. The Sail write is to nextPC, with retirement separate. -/

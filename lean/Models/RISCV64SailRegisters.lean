@@ -132,6 +132,33 @@ theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Regist
 theorem run_pure {α : Type} (a : α) (m : RegisterMachine) :
     (pure a : SailM α).run m = .ok a m := rfl
 
+theorem run_map {α β : Type} (f : α → β) (a : SailM α) (m : RegisterMachine) :
+    ((f <$> a : SailM β).run m) = match a.run m with
+    | .ok v m' => .ok (f v) m'
+    | .error e m' => .error e m' := by
+  simp only [EStateM.run, Functor.map, EStateM.map]
+  cases a m <;> rfl
+
+theorem run_andM (x y : SailM Bool) (m : RegisterMachine) :
+    ((x <&&> y : SailM Bool).run m) = match x.run m with
+    | .ok true m' => y.run m'
+    | .ok false m' => .ok false m'
+    | .error e m' => .error e m' := by
+  simp only [andM, run_bind]
+  cases h : x.run m with
+  | ok b m' => cases b <;> rfl
+  | error e m' => rfl
+
+theorem run_orM (x y : SailM Bool) (m : RegisterMachine) :
+    ((x <||> y : SailM Bool).run m) = match x.run m with
+    | .ok true m' => .ok true m'
+    | .ok false m' => y.run m'
+    | .error e m' => .error e m' := by
+  simp only [orM, run_bind]
+  cases h : x.run m with
+  | ok b m' => cases b <;> rfl
+  | error e m' => rfl
+
 theorem run_readRegister (m : RegisterMachine) (r : Register) (v : RegisterType r)
     (h : m.regs.get? r = some v) :
     (LeanRV64D.readReg r).run m = .ok v m := by

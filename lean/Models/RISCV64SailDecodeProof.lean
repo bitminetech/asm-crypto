@@ -9,7 +9,7 @@ open LeanRV64D LeanRV64D.Functions
 theorem run_currentlyEnabled_zca (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
     (currentlyEnabled .Ext_Zca).run s = .ok true s := by
-  simp only [currentlyEnabled, hartSupports, run_bind, run_pure]
+  simp only [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM]
   rw [run_readRegister s .misa _ h]
   rfl
 
@@ -41,14 +41,14 @@ theorem decode_sha256_entry : decodeSHAImage 0 = decodeAt 0 := by
 
 private theorem run_currentlyEnabled_pause (s : RegisterMachine) :
     (currentlyEnabled .Ext_Zihintpause).run s = .ok true s := by
-  simp only [currentlyEnabled, hartSupports, run_pure]
+  simp only [currentlyEnabled, hartSupports, run_pure, run_map, run_andM, run_orM]
 
 /-- Machine mode with a zero security configuration disables landing-pad decoding. -/
 theorem run_currentlyEnabled_zicfilp (s : RegisterMachine)
     (priv : s.regs.get? .cur_privilege = some .Machine)
     (sec : s.regs.get? .mseccfg = some 0) :
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s := by
-  simp only [currentlyEnabled, hartSupports, run_bind, run_pure]
+  simp only [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM]
   rw [run_readRegister s .cur_privilege _ priv]
   simp only [get_xLPE, run_bind, run_pure]
   rw [run_readRegister s .mseccfg _ sec]
@@ -72,14 +72,14 @@ theorem decodeState_profile : DecodeProfile decodeState :=
 theorem run_currentlyEnabled_mul (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
     (currentlyEnabled .Ext_M).run s = .ok true s := by
-  simp only [currentlyEnabled, hartSupports, run_bind, run_pure]
+  simp only [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM]
   rw [run_readRegister s .misa _ h]
   rfl
 
 theorem run_currentlyEnabled_zmmul (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
     (currentlyEnabled .Ext_Zmmul).run s = .ok true s := by
-  simp only [currentlyEnabled, hartSupports, run_bind, run_pure]
+  simp only [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM]
   rw [run_readRegister s .misa _ h]
   rfl
 
