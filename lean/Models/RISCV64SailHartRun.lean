@@ -10,7 +10,7 @@ private theorem success_commit {r : ExecutionResult} {t out : Machine}
       | .Retire_Success () => do tick_pc (); pure true
       | _ => pure false : SailM Bool)).run t = .ok true out) :
     r = .Retire_Success () ∧ (tick_pc ()).run t = .ok () out := by
-  cases r <;> simp only [run_bind,run_pure] at h <;> try (cases h)
+  cases r <;> simp only [run_bind, run_map,run_pure] at h <;> try (cases h)
   next u => cases u; cases e : (tick_pc ()).run t <;> simp_all
 
 /-- Successful scalar retirement factors into an actual instruction dispatch
@@ -18,7 +18,7 @@ and the separate PC commit used by the upstream active hart. -/
 theorem retire_dispatch {m out : Machine} {s : CPU} {n : Nat} {i : instruction}
     (regs : RegistersAgree m s) (ran : (retireScalar n i).run m = .ok true out) :
     ∃ t, Executes (setNextPC m (s.advance n).pc) i t ∧ (tick_pc ()).run t = .ok () out := by
-  simp only [retireScalar,run_bind,run_get_arch_pc m s regs,run_set_next_pc,← pc_advance] at ran
+  simp only [retireScalar,run_bind, run_map,run_get_arch_pc m s regs,run_set_next_pc,← pc_advance] at ran
   cases e : (executeSupported i).run (setNextPC m (s.advance n).pc) with
   | error err t => rw [e] at ran; cases ran
   | ok result t =>
@@ -28,7 +28,7 @@ theorem retire_dispatch {m out : Machine} {s : CPU} {n : Nat} {i : instruction}
       cases e' : (executeSupported j).run t with
       | error err u => simp [e'] at ran
       | ok r u =>
-        simp only [run_bind,e'] at ran
+        simp only [run_bind, run_map,e'] at ran
         obtain ⟨rfl,commit⟩ := success_commit (r := r) (t := u) ran
         exact ⟨u,.expanded j t e e',commit⟩
     | Retire_Success v =>

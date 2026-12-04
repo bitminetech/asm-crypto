@@ -13,7 +13,7 @@ theorem run_retireScalar (m m' : RegisterMachine) (s : CPU) (h : RegistersAgree 
       .ok (.Retire_Success ()) m')
     (htarget : m'.regs.get? .nextPC = some target) :
     (retireScalar bytes i).run m = .ok true (setPC m' target) := by
-  simp only [retireScalar, run_bind, run_get_arch_pc m s h, run_set_next_pc, hrun, run_pure,
+  simp only [retireScalar, run_bind, run_map, run_get_arch_pc m s h, run_set_next_pc, hrun, run_pure,
     run_tick_pc _ _ htarget]
 
 theorem run_retireScalar_expanded (m m' : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
@@ -24,7 +24,7 @@ theorem run_retireScalar_expanded (m m' : RegisterMachine) (s : CPU) (h : Regist
       .ok (.Retire_Success ()) m')
     (htarget : m'.regs.get? .nextPC = some target) :
     (retireScalar bytes i).run m = .ok true (setPC m' target) := by
-  simp only [retireScalar, run_bind, run_get_arch_pc m s h, run_set_next_pc, hexpand, hrun,
+  simp only [retireScalar, run_bind, run_map, run_get_arch_pc m s h, run_set_next_pc, hexpand, hrun,
     run_pure, run_tick_pc _ _ htarget]
 
 /-- The instruction's Sail action cannot request a further AST expansion. -/
@@ -45,7 +45,7 @@ theorem retireScalar_of_expansion (m : RegisterMachine) (s : CPU) (h : Registers
       .ok (.ExecuteAs expanded) (setNextPC m (s.advance bytes).pc))
     (terminal : NoRedirect (setNextPC m (s.advance bytes).pc) expanded) :
     (retireScalar bytes i).run m = (retireScalar bytes expanded).run m := by
-  simp only [retireScalar, run_bind, run_get_arch_pc m s h, run_set_next_pc, ← pc_advance,
+  simp only [retireScalar, run_bind, run_map, run_get_arch_pc m s h, run_set_next_pc, ← pc_advance,
     redirect]
   cases observed : (executeSupported expanded).run (setNextPC m (s.advance bytes).pc) with
   | ok result out =>
@@ -83,7 +83,7 @@ theorem run_jump_to (m : RegisterMachine) (target misaValue : Addr)
   simp only [jump_to, ext_control_check_pc, haligned, PreSail.assert, PreSail.sail_assert, LeanRV64D.sail_assert, SailME.run,
     PreSail.PreSailME.run, liftM, lift_sail, beq_self_eq_true, if_true,
     ExceptT.run_bind, ExceptT.run_pure, ExceptT.run_lift, run_map, andM, orM, toBool,
-    run_bind, run_pure, run_set_next_pc, hc, LeanRV64D.Functions.not, RETIRE_SUCCESS,
+    run_bind, run_map, run_pure, run_set_next_pc, hc, LeanRV64D.Functions.not, RETIRE_SUCCESS,
     Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
 
 /-- Branch predicates as used by the compact symbolic machine. -/
@@ -134,7 +134,7 @@ theorem zicfilp_disabled_in_machine (m : RegisterMachine)
     simp [hartSupports]
   have hlpe : (get_xLPE .Machine).run m = .ok false m := by
     rw [get_xLPE.eq_def]
-    simp only [run_bind, run_readRegister m .mseccfg 0 hcfg, run_pure]
+    simp only [run_bind, run_map, run_readRegister m .mseccfg 0 hcfg, run_pure]
     rfl
   rw [currentlyEnabled.eq_def]
   simp [hcsr, hlpe, run_readRegister m .cur_privilege .Machine hpriv, hartSupports]
@@ -156,7 +156,7 @@ theorem run_JALR (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
   have hJump := run_jump_to m _ misaValue (hAligned (s.reg x + imm.signExtend 64)) hmisa hzca
   have hElp : (update_elp_state (.Regidx x)).run m = .ok () m := by
     simp [update_elp_state, hcf]
-  simp only [execute_JALR, run_bind, run_pure, hElp, get_next_pc, sign_extend,
+  simp only [execute_JALR, run_bind, run_map, run_pure, hElp, get_next_pc, sign_extend,
     Sail.BitVec.signExtend, run_readGpr _ _ h, run_readRegister _ .nextPC _ hlink, hMask,
     hJump, run_writeGpr]
 

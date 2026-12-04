@@ -26,7 +26,7 @@ theorem run_decode_sha256_entry (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
     (encdec_compressed_backwards 0x7105#16).run s =
       .ok (.Make_instruction_C (.C_ADDI16SP 34)) s := by
-  simp (config := {decide := true}) only [encdec_compressed_backwards, run_bind, run_pure,
+  simp (config := {decide := true}) only [encdec_compressed_backwards, run_bind, run_map, run_pure,
     run_currentlyEnabled_zca s h, if_false, if_true]
   rfl
 
@@ -50,7 +50,7 @@ theorem run_currentlyEnabled_zicfilp (s : RegisterMachine)
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s := by
   simp only [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM, andM, orM, toBool]
   rw [run_readRegister s .cur_privilege _ priv]
-  simp only [get_xLPE, run_bind, run_pure]
+  simp only [get_xLPE, run_bind, run_map, run_pure]
   rw [run_readRegister s .mseccfg _ sec]
   rfl
 
@@ -120,7 +120,7 @@ macro "sail_decode16 " word:term:max " in " s:term:max &" under " profile:term:m
         some (bytes, .ok ast $s) ∧
       $project (bytes, ast) = some op ∧ $legacy = some op
      unfold encdec_compressed_backwards
-     simp (config := {decide := true}) only [↓run_bind, ↓run_pure, run_decode_register,
+     simp (config := {decide := true}) only [↓run_bind, run_map, ↓run_pure, run_decode_register,
        run_currentlyEnabled_zca $s ($profile).misa, if_false, if_true]
      refine ⟨_, _, _, rfl, rfl, ?_⟩
      decide +kernel))
@@ -134,7 +134,7 @@ macro "sail_decode32 " word:term:max " in " s:term:max &" under " profile:term:m
         some (bytes, .ok ast $s) ∧
       $project (bytes, ast) = some op ∧ $legacy = some op
      unfold encdec_backwards
-     simp (config := {decide := true}) only [↓run_bind, ↓run_pure, run_decode_register,
+     simp (config := {decide := true}) only [↓run_bind, run_map, ↓run_pure, run_decode_register,
        run_decode_mul_op,
        run_currentlyEnabled_pause, run_currentlyEnabled_zicfilp $s ($profile).privilege ($profile).security,
        run_currentlyEnabled_mul $s ($profile).misa, run_currentlyEnabled_zmmul $s ($profile).misa,
@@ -152,7 +152,7 @@ theorem run_decode_sha256_first_load (s : RegisterMachine)
     (encdec_backwards 0x00853283#32).run s =
       .ok (.Make_instruction_L (.LOAD (8, .Regidx 10, .Regidx 5, false, 8))) s := by
   unfold encdec_backwards
-  simp (config := {decide := true}) only [↓run_bind, ↓run_pure,
+  simp (config := {decide := true}) only [↓run_bind, run_map, ↓run_pure,
     run_currentlyEnabled_pause, run_currentlyEnabled_zicfilp s priv sec, if_false, if_true]
   rfl
 

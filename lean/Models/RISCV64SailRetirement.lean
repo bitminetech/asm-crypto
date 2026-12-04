@@ -30,7 +30,7 @@ theorem active_compressed (s t : Machine) (pc : Addr) (tick : Nat) (w : BitVec 1
   have lp := run_readRegister _ _ _ hart.noLandingPad
   have pcRead := run_readRegister _ _ _ regPC
   have clearLP : (is_landing_pad_expected ()).run s = .ok false s := by
-    simp only [is_landing_pad_expected, run_bind, lp, run_pure]
+    simp only [is_landing_pad_expected, run_bind, run_map, lp, run_pure]
     rfl
   have pending := hart.uninterrupted
   have fallthrough : (LeanRV64D.writeReg .nextPC (Sail.BitVec.addInt pc 2)).run s =
@@ -64,7 +64,7 @@ theorem active_base (s t : Machine) (pc : Addr) (tick : Nat) (w : BitVec 32)
   have lp := run_readRegister _ _ _ hart.noLandingPad
   have pcRead := run_readRegister _ _ _ regPC
   have clearLP : (is_landing_pad_expected ()).run s = .ok false s := by
-    simp only [is_landing_pad_expected, run_bind, lp, run_pure]
+    simp only [is_landing_pad_expected, run_bind, run_map, lp, run_pure]
     rfl
   have pending := hart.uninterrupted
   have fallthrough : (LeanRV64D.writeReg .nextPC (Sail.BitVec.addInt pc 4)).run s =

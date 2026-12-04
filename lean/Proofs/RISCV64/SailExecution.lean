@@ -99,7 +99,7 @@ theorem run_image {base : Addr} {s out : CPU} {code : List Instruction}
           cases op <;> simp [Op.accesses] at ha
       obtain ⟨ast,after,step,form,_,agree,sys⟩ := imageStep board view loaded decoded
         (cert m board.decode _ boundary) site.1 fetchPlace data allowed
-      simp only [List.length_cons, runToReturn, run_bind, step]
+      simp only [List.length_cons, runToReturn, run_bind, run_map, step]
       by_cases returns : i.op = .ret
       · have endOfCall := last returns
         subst tail
