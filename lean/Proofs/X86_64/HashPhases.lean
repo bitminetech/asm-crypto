@@ -136,7 +136,7 @@ theorem hash_phases_loaded (base : Val) (s : Cpu) (n k : Nat) (live : s.ms = non
   rw [padding.stack,stackB] at testBTrace
   have observations : ObservedExecution base s
       (hashPhasesEvents base (s.regs.get .rsp) (s.regs.get .rbp) n k) out :=
-    by simpa only [hashPhasesEvents, List.append_assoc] using msgTrace.append (testATrace.append (switchTrace.append (padTrace.append testBTrace)))
+    by simpa only [hashPhasesEvents, phaseTestEvents, List.append_assoc] using msgTrace.append (testATrace.append (switchTrace.append (padTrace.append testBTrace)))
   refine ⟨out, ?_, ⟨ok, rip, (congrArg (fun r : Regs => r.get .rsp) regs).trans (padding.stack.trans stackB),
     fun p hp => (congrArg (fun m : Mem => m.read p) mem).trans (qFrame _ hp), ?_, observations⟩⟩
   · rw [show 3975*(n+k)+13 = (3975*n+2)+(2+(5+((3975*k+2)+2))) by omega]

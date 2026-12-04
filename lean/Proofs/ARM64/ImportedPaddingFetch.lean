@@ -50,7 +50,9 @@ theorem header_linear_path (base : BitVec 64) (s out : Arm64.State)
   obtain ⟨path, finalPC⟩ := sequential_slice_path base 0 4 s out (by decide) sequential pc executed running
   refine ⟨path, ?_⟩
   rw [pc]
-  simpa only [BitVec.add_assoc] using finalPC
+  first
+    | simpa only [BitVec.add_assoc] using finalPC
+    | simpa [BitVec.add_assoc] using finalPC
 
 theorem zero_pad_linear_path (base : BitVec 64) (s out : Arm64.State)
     (pc : s.pc = base + 16#64) (executed : runWords zeroPadCode s = some out)
@@ -61,7 +63,9 @@ theorem zero_pad_linear_path (base : BitVec 64) (s out : Arm64.State)
   obtain ⟨path, finalPC⟩ := sequential_slice_path base 4 9 s out (by decide) sequential pc executed running
   refine ⟨path, ?_⟩
   rw [pc]
-  simpa only [BitVec.add_assoc] using finalPC
+  first
+    | simpa only [BitVec.add_assoc] using finalPC
+    | simpa [BitVec.add_assoc] using finalPC
 
 theorem padding_setup_linear_path (base : BitVec 64) (s out : Arm64.State)
     (pc : s.pc = base + 52#64) (executed : runWords paddingSetupCode s = some out)
@@ -72,7 +76,9 @@ theorem padding_setup_linear_path (base : BitVec 64) (s out : Arm64.State)
   obtain ⟨path, finalPC⟩ := sequential_slice_path base 13 4 s out (by decide) sequential pc executed running
   refine ⟨path, ?_⟩
   rw [pc]
-  simpa only [BitVec.add_assoc] using finalPC
+  first
+    | simpa only [BitVec.add_assoc] using finalPC
+    | simpa [BitVec.add_assoc] using finalPC
 
 theorem marker_linear_path (base : BitVec 64) (s out : Arm64.State)
     (pc : s.pc = base + 92#64) (executed : runWords markerCode s = some out)
@@ -83,7 +89,9 @@ theorem marker_linear_path (base : BitVec 64) (s out : Arm64.State)
   obtain ⟨path, finalPC⟩ := sequential_slice_path base 23 2 s out (by decide) sequential pc executed running
   refine ⟨path, ?_⟩
   rw [pc]
-  simpa only [BitVec.add_assoc] using finalPC
+  first
+    | simpa only [BitVec.add_assoc] using finalPC
+    | simpa [BitVec.add_assoc] using finalPC
 
 theorem length_linear_path (base : BitVec 64) (s out : Arm64.State)
     (pc : s.pc = base + 116#64) (executed : runWords lengthCode s = some out)
@@ -94,7 +102,9 @@ theorem length_linear_path (base : BitVec 64) (s out : Arm64.State)
   obtain ⟨path, finalPC⟩ := sequential_slice_path base 29 4 s out (by decide) sequential pc executed running
   refine ⟨path, ?_⟩
   rw [pc]
-  simpa only [BitVec.add_assoc] using finalPC
+  first
+    | simpa only [BitVec.add_assoc] using finalPC
+    | simpa [BitVec.add_assoc] using finalPC
 
 theorem hash_init_linear_path (base : BitVec 64) (s out : Arm64.State)
     (pc : s.pc = base + 132#64) (executed : runWords hashInitCode s = some out)
@@ -105,7 +115,9 @@ theorem hash_init_linear_path (base : BitVec 64) (s out : Arm64.State)
   obtain ⟨path, finalPC⟩ := sequential_slice_path base 33 8 s out (by decide) sequential pc executed running
   refine ⟨path, ?_⟩
   rw [pc]
-  simpa only [BitVec.add_assoc] using finalPC
+  first
+    | simpa only [BitVec.add_assoc] using finalPC
+    | simpa [BitVec.add_assoc] using finalPC
 
 theorem tail_cycle_words_permitted : PermittedWords tailCopyCycleCode := permittedWords_of_all _ (by decide +kernel)
 

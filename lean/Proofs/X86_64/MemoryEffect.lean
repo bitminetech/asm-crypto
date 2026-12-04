@@ -169,7 +169,7 @@ private theorem store_push (accesses : List DataAccess) (s : Cpu) (m : Mem) (nr 
   unfold Cpu.setRipChecked
   split <;> simp
 
-set_option maxHeartbeats 12000000 in
+set_option maxHeartbeats 40000000 in
 set_option maxRecDepth 20000 in
 theorem scalar_memory_effect (i : Instr) (s : Cpu) (m : Mem) (accesses : List DataAccess)
     (leaf : ScalarLeaf i) (known : dataAccesses i s = some accesses) (agree : ReadsAgree accesses s.mem m) :

@@ -83,7 +83,9 @@ private theorem select_count (base : Val) (s : Cpu) (live : s.ms = none) (pc : s
     · rw [small_step _ _ co]; simp [cpc,BitVec.add_assoc]
     · rw [small_step _ _ co]; exact cm
     · rw [small_step _ _ co]; simp [cr,Regs.set,padBlocks,h]
-    · simpa only [choosePaddingEvents, if_neg h] using initial.append optional
+    · first
+        | simpa only [choosePaddingEvents, if_neg h] using initial.append optional
+        | simpa [choosePaddingEvents, if_neg h] using initial.append optional
 
 private theorem bits_step (s : Cpu) (live : s.ms = none) :
     X86.step saveBits s = {s with
@@ -166,10 +168,16 @@ theorem padding_suffix_loaded (base : Val) (s : Cpu) (r : Nat) (live : s.ms = no
       simpa [saveBits,dataAccesses,operandAccess,Ea.addr,Ea.offset,Size.bytes,Scale.toVal,sp,indexValue,padBase] using stored)
   rw [bs] at savedTrace
   have observations : ObservedExecution base s (suffixEvents base (s.regs.get .rsp) r) (X86.step saveBits d) :=
-    by simpa only [suffixEvents,List.append_assoc] using firstTrace.append (choiceTrace.append (savedTrace.append lastTrace))
+    by first
+        | simpa only [suffixEvents,List.append_assoc] using firstTrace.append (choiceTrace.append (savedTrace.append lastTrace))
+        | simpa [suffixEvents,List.append_assoc, savePadding, bitLength] using firstTrace.append (choiceTrace.append (savedTrace.append lastTrace))
   refine ⟨X86.step saveBits d,?_,?_⟩
   · have run := steps_append first (steps_append choose (steps_append save (steps_append arithmetic last)))
-    simpa only [show 9+optionalMove r = 1+(3+optionalMove r+(1+(3+1))) by omega] using run
+    first
+      | simpa only [show 9+optionalMove r = 1+(3+optionalMove r+(1+(3+1))) by omega] using run
+      | (have e : 1+(3+optionalMove r+(List.length savePadding+(List.length bitLength+1))) = 9+optionalMove r := by
+           simp only [savePadding, bitLength, List.length_cons, List.length_nil]; omega
+         rw [e] at run; exact run)
   · change SuffixState base s (X86.step saveBits d) r
     refine ⟨?_,?_,?_,?_,?_,observations⟩ <;> rw [bits_step _ dok]
     · exact dok

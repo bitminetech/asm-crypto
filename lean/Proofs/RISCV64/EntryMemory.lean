@@ -65,7 +65,9 @@ theorem cleared_zero (m : Memory) (p : Addr) (i : Fin 128) :
     simp only [BitVec.ofNat_add, ← BitVec.add_assoc]
     simp only [sp, mem]
     rfl
-  simpa only [same, sp] using Crypto.ARM64.Imported.zeroPadMemory_byte state i
+  first
+    | simpa only [same, sp] using Crypto.ARM64.Imported.zeroPadMemory_byte state i
+    | simpa [same, sp] using Crypto.ARM64.Imported.zeroPadMemory_byte state i
 
 private def copyFixed (m : Memory) (src dst : Addr) : Memory :=
   (List.range 4).foldl (fun before i =>

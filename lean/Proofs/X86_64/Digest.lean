@@ -122,8 +122,11 @@ private theorem digest_prefix (base dst : Val) (s : Cpu) (live : s.ms = none) (p
     have read : mid.mem.readSize .d (s.regs.get .rsp + hashSlot i) = s.mem.readSize .d (s.regs.get .rsp + hashSlot i) :=
       Mem.readN_congr _ _ _ 4 (fun k hk => prev.frame _ (src i ⟨k,hk⟩))
     have old : (hashWords (project mid))[i.val] = (hashWords (project s))[i.val] := by
-      simpa only [hashWords, wordVector, project, Vector.getElem_ofFn, prev.stack, ← byteView_read32,
-        hashSlot, BitVec.ofNat_add, BitVec.add_assoc] using congrArg (BitVec.setWidth 32) read
+      first
+        | simpa only [hashWords, wordVector, project, Vector.getElem_ofFn, prev.stack, ← byteView_read32,
+            hashSlot, BitVec.ofNat_add, BitVec.add_assoc] using congrArg (BitVec.setWidth 32) read
+        | simpa [hashWords, wordVector, project, Vector.getElem_ofFn, prev.stack, ← byteView_read32,
+            hashSlot, BitVec.ofNat_add, BitVec.add_assoc] using congrArg (BitVec.setWidth 32) read
     rw [prev.ptr] at store
     rw [prev.stack,prev.ptr] at observed
     have fullObservation := prev.observations.append observed
@@ -165,7 +168,7 @@ theorem digest_loaded (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = 
   have mem : mid.mem = s.mem := by simp [mid, ptr_step _ live]
   obtain ⟨out, run, post⟩ := digest_prefix base (digestPtr s) mid
     (by simp [mid, ptr_step _ live, live]) (by simp [mid, ptr_step _ live, pc, BitVec.add_assoc])
-    (by simp [mid, ptr_step _ live, digestPtr]) (mem ▸ loaded) sep (by simpa only [stack] using src) 8 (by decide)
+    (by simp [mid, ptr_step _ live, digestPtr]) (mem ▸ loaded) sep (by first | simpa only [stack] using src | simpa [stack, hashSlot, BitVec.ofNat_add] using src) 8 (by decide)
   have hash : hashWords (project mid) = hashWords (project s) := by simp only [hashWords, project, mem, stack]
   have getObservation := steps_observe_fragment one pc (by decide +kernel)
   have rest := post.observations
