@@ -502,6 +502,19 @@ BLS_G1_NEG = Proof(
 )
 
 
+def check_bls_g2_neg_artifacts(build, nm, root):
+    from check_bls_g2_neg_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G2_NEG = Proof(
+    "bls-g2-neg", "BlsG2Neg", "docs/reference/bls12-381.md",
+    ("crypto_bls_g2_neg",), check_bls_g2_neg_artifacts, KECCAK.targets,
+    module="BlsG2NegEqual", review_name="bls-g2-neg",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_fp_sub_artifacts(build, nm, root):
     from check_bls_fp_sub_linked_images import check
     return check(build, nm, root)
@@ -580,6 +593,58 @@ BLS_FP6_ADD = Proof(
 )
 
 
+def check_bls_fp6_sub_artifacts(build, nm, root):
+    from check_bls_fp6_sub_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP6_SUB = Proof(
+    "bls-fp6-sub", "BlsFp6Sub", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp6_sub",), check_bls_fp6_sub_artifacts, KECCAK.targets,
+    module="BlsFp6SubEqual", review_name="bls-fp6-sub",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp6_neg_artifacts(build, nm, root):
+    from check_bls_fp6_neg_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP6_NEG = Proof(
+    "bls-fp6-neg", "BlsFp6Neg", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp6_neg",), check_bls_fp6_neg_artifacts, KECCAK.targets,
+    module="BlsFp6NegEqual", review_name="bls-fp6-neg",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp12_conjugate_artifacts(build, nm, root):
+    from check_bls_fp12_conjugate_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP12_CONJUGATE = Proof(
+    "bls-fp12-conjugate", "BlsFp12Conjugate", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp12_conjugate",), check_bls_fp12_conjugate_artifacts, KECCAK.targets,
+    module="BlsFp12ConjugateEqual", review_name="bls-fp12-conjugate",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp2_mul_nr_artifacts(build, nm, root):
+    from check_bls_fp2_mul_nr_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_MUL_NR = Proof(
+    "bls-fp2-mul-nr", "BlsFp2MulNr", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_mul_nr",), check_bls_fp2_mul_nr_artifacts, KECCAK.targets,
+    module="BlsFp2MulNrEqual", review_name="bls-fp2-mul-nr",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_kzg_fr_sub_artifacts(build, nm, root):
     from check_kzg_fr_sub_linked_images import check
     return check(build, nm, root)
@@ -644,6 +709,43 @@ def check_kzg_fr_mul_artifacts(build, nm, root):
 KZG_FR_MUL = Proof(
     "kzg-fr-mul", "Kzg.FrMul", "docs/reference/kzg.md", ("crypto_kzg_fr_mul",),
     check_kzg_fr_mul_artifacts, KECCAK.targets, module="KzgFrMul", review_name="kzg-fr-mul",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_fr_from_digest_artifacts(build, nm, root):
+    from check_kzg_fr_from_digest_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_FROM_DIGEST = Proof(
+    "kzg-fr-from-digest", "Kzg.FrFromDigest", "docs/reference/kzg.md", ("crypto_kzg_fr_from_digest",),
+    check_kzg_fr_from_digest_artifacts, KECCAK.targets, module="KzgFrFromDigest", review_name="kzg-fr-from-digest",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_fr_canonical_artifacts(build, nm, root):
+    from check_kzg_fr_canonical_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_CANONICAL = Proof(
+    "kzg-fr-canonical", "Kzg.FrCanonical", "docs/reference/kzg.md",
+    ("crypto_kzg_fr_canonical",), check_kzg_fr_canonical_artifacts, KECCAK.targets,
+    module="KzgFrCanonicalEqual", review_name="kzg-fr-canonical",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_fr_from_u64_artifacts(build, nm, root):
+    from check_kzg_fr_from_u64_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_FROM_U64 = Proof(
+    "kzg-fr-from-u64", "Kzg.FrFromU64", "docs/reference/kzg.md", ("crypto_kzg_fr_from_u64",),
+    check_kzg_fr_from_u64_artifacts, KECCAK.targets, module="KzgFrFromU64", review_name="kzg-fr-from-u64",
     result_functions=KZG_FR_SUB.result_functions,
 )
 
@@ -851,16 +953,24 @@ def main():
     selection.add_argument("--x25519-sub", dest="proof", action="store_const", const=X25519_SUB)
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
     selection.add_argument("--bls-g1-neg", dest="proof", action="store_const", const=BLS_G1_NEG)
+    selection.add_argument("--bls-g2-neg", dest="proof", action="store_const", const=BLS_G2_NEG)
     selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
     selection.add_argument("--bls-fp-sub", dest="proof", action="store_const", const=BLS_FP_SUB)
     selection.add_argument("--bls-fp-add", dest="proof", action="store_const", const=BLS_FP_ADD)
     selection.add_argument("--bls-fp2-add", dest="proof", action="store_const", const=BLS_FP2_ADD)
     selection.add_argument("--bls-fp2-sub", dest="proof", action="store_const", const=BLS_FP2_SUB)
     selection.add_argument("--bls-fp2-neg", dest="proof", action="store_const", const=BLS_FP2_NEG)
+    selection.add_argument("--bls-fp6-neg", dest="proof", action="store_const", const=BLS_FP6_NEG)
+    selection.add_argument("--bls-fp12-conjugate", dest="proof", action="store_const", const=BLS_FP12_CONJUGATE)
+    selection.add_argument("--bls-fp2-mul-nr", dest="proof", action="store_const", const=BLS_FP2_MUL_NR)
+    selection.add_argument("--kzg-fr-canonical", dest="proof", action="store_const", const=KZG_FR_CANONICAL)
+    selection.add_argument("--bls-fp6-sub", dest="proof", action="store_const", const=BLS_FP6_SUB)
     selection.add_argument("--bls-fp6-add", dest="proof", action="store_const", const=BLS_FP6_ADD)
     selection.add_argument("--kzg-fr-sub", dest="proof", action="store_const", const=KZG_FR_SUB)
     selection.add_argument("--kzg-fr-add", dest="proof", action="store_const", const=KZG_FR_ADD)
     selection.add_argument("--kzg-fr-mul", dest="proof", action="store_const", const=KZG_FR_MUL)
+    selection.add_argument("--kzg-fr-from-digest", dest="proof", action="store_const", const=KZG_FR_FROM_DIGEST)
+    selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)
     for name, proof in MODULAR_PROOFS.items():
         selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)
     selection.add_argument("--x25519-mul-a24", dest="proof", action="store_const", const=X25519_MUL_A24)

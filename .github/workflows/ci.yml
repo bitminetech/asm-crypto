@@ -807,6 +807,58 @@ jobs:
           name: bls-g1-neg-proof-checks
           path: build/verification/
 
+  bls-g2-neg-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check BLS G2 negation axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_bls_g2_neg_supporting_proofs.sh
+      - name: Check externally pinned BLS G2 negation equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_NEG_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G2_NEG_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g2-neg-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --bls-g2-neg \
+            --trusted-manifest "$RUNNER_TEMP/bls-g2-neg-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bls-g2-neg-proof-checks
+          path: build/verification/
+
   bls-fp-sub-proofs:
     needs: build
     runs-on: ubuntu-24.04
@@ -1120,6 +1172,266 @@ jobs:
           name: bls-fp6-add-proof-checks
           path: build/verification/
 
+  bls-fp6-sub-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check BLS Fp6 subtraction axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_bls_fp6_sub_supporting_proofs.sh
+      - name: Check externally pinned BLS Fp6 subtraction equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_SUB_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_SUB_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-sub-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --bls-fp6-sub \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp6-sub-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bls-fp6-sub-proof-checks
+          path: build/verification/
+
+  bls-fp6-neg-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check BLS Fp6 negation axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_bls_fp6_neg_supporting_proofs.sh
+      - name: Check externally pinned BLS Fp6 negation equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_NEG_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_NEG_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-neg-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --bls-fp6-neg \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp6-neg-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bls-fp6-neg-proof-checks
+          path: build/verification/
+
+  bls-fp12-conjugate-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check BLS Fp12 conjugation axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_bls_fp12_conjugate_supporting_proofs.sh
+      - name: Check externally pinned BLS Fp12 conjugation equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-conjugate-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --bls-fp12-conjugate \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp12-conjugate-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bls-fp12-conjugate-proof-checks
+          path: build/verification/
+
+  bls-fp2-mul-nr-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check BLS Fp2 multiplication by 1 + u axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_bls_fp2_mul_nr_supporting_proofs.sh
+      - name: Check externally pinned BLS Fp2 multiplication by 1 + u equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_NR_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_MUL_NR_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-mul-nr-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --bls-fp2-mul-nr \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp2-mul-nr-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bls-fp2-mul-nr-proof-checks
+          path: build/verification/
+
+  kzg-fr-canonical-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check KZG scalar canonicalization axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_kzg_fr_canonical_supporting_proofs.sh
+      - name: Check externally pinned KZG scalar canonicalization equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_CANONICAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_CANONICAL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-canonical-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --kzg-fr-canonical \
+            --trusted-manifest "$RUNNER_TEMP/kzg-fr-canonical-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: kzg-fr-canonical-proof-checks
+          path: build/verification/
+
   kzg-fr-sub-proofs:
     needs: build
     runs-on: ubuntu-24.04
@@ -1276,6 +1588,110 @@ jobs:
         if: always()
         with:
           name: kzg-fr-mul-proof-checks
+          path: build/verification/
+
+  kzg-fr-from-digest-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check KZG scalar encoding from digest axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_kzg_fr_from_digest_supporting_proofs.sh
+      - name: Check externally pinned KZG scalar encoding from digest equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_DIGEST_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_FROM_DIGEST_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-from-digest-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --kzg-fr-from-digest \
+            --trusted-manifest "$RUNNER_TEMP/kzg-fr-from-digest-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: kzg-fr-from-digest-proof-checks
+          path: build/verification/
+
+  kzg-fr-from-u64-proofs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Check KZG scalar encoding from u64 axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          tests/runner/check_kzg_fr_from_u64_supporting_proofs.sh
+      - name: Check externally pinned KZG scalar encoding from u64 equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_U64_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_FROM_U64_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-from-u64-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --kzg-fr-from-u64 \
+            --trusted-manifest "$RUNNER_TEMP/kzg-fr-from-u64-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: kzg-fr-from-u64-proof-checks
           path: build/verification/
 
   kzg-fr-neg-proofs:
@@ -1967,7 +2383,7 @@ jobs:
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   results:
-    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, poly1305-proofs, aead-proofs, ctr-proofs, aes128-ghash-proofs, sha512-init-proofs, x25519-cswap-proofs, kzg-cell-indices-proofs, bls-fp-neg-proofs, bls-g1-neg-proofs, bls-fp-sub-proofs, bls-fp-add-proofs, bls-fp2-add-proofs, bls-fp2-sub-proofs, bls-fp2-neg-proofs, bls-fp6-add-proofs, kzg-fr-sub-proofs, kzg-fr-add-proofs, kzg-fr-mul-proofs, kzg-fr-neg-proofs, kzg-bit-reversal-proofs, x25519-add-proofs, curve25519-sub-proofs, x25519-mul-a24-proofs, x25519-mul-proofs, x25519-invert-proofs, modular-add-proofs, modular-sub-proofs, build, linux, windows, macos]
+    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, poly1305-proofs, aead-proofs, ctr-proofs, aes128-ghash-proofs, sha512-init-proofs, x25519-cswap-proofs, kzg-cell-indices-proofs, bls-fp-neg-proofs, bls-g1-neg-proofs, bls-g2-neg-proofs, bls-fp-sub-proofs, bls-fp-add-proofs, bls-fp2-add-proofs, bls-fp2-sub-proofs, bls-fp2-neg-proofs, bls-fp6-add-proofs, bls-fp6-sub-proofs, bls-fp6-neg-proofs, bls-fp12-conjugate-proofs, bls-fp2-mul-nr-proofs, kzg-fr-canonical-proofs, kzg-fr-sub-proofs, kzg-fr-add-proofs, kzg-fr-mul-proofs, kzg-fr-from-digest-proofs, kzg-fr-from-u64-proofs, kzg-fr-neg-proofs, kzg-bit-reversal-proofs, x25519-add-proofs, curve25519-sub-proofs, x25519-mul-a24-proofs, x25519-mul-proofs, x25519-invert-proofs, modular-add-proofs, modular-sub-proofs, build, linux, windows, macos]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -2035,6 +2451,9 @@ jobs:
         with: { name: bls-g1-neg-proof-checks, path: bls-g1-neg-proof-checks }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
+        with: { name: bls-g2-neg-proof-checks, path: bls-g2-neg-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
         with: { name: bls-fp-sub-proof-checks, path: bls-fp-sub-proof-checks }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
@@ -2053,6 +2472,21 @@ jobs:
         with: { name: bls-fp6-add-proof-checks, path: bls-fp6-add-proof-checks }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
+        with: { name: bls-fp6-sub-proof-checks, path: bls-fp6-sub-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with: { name: bls-fp6-neg-proof-checks, path: bls-fp6-neg-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with: { name: bls-fp12-conjugate-proof-checks, path: bls-fp12-conjugate-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with: { name: bls-fp2-mul-nr-proof-checks, path: bls-fp2-mul-nr-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with: { name: kzg-fr-canonical-proof-checks, path: kzg-fr-canonical-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
         with: { name: kzg-fr-sub-proof-checks, path: kzg-fr-sub-proof-checks }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
@@ -2060,6 +2494,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
         with: { name: kzg-fr-mul-proof-checks, path: kzg-fr-mul-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with: { name: kzg-fr-from-digest-proof-checks, path: kzg-fr-from-digest-proof-checks }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with: { name: kzg-fr-from-u64-proof-checks, path: kzg-fr-from-u64-proof-checks }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
         with: { name: kzg-fr-neg-proof-checks, path: kzg-fr-neg-proof-checks }
@@ -2103,15 +2543,23 @@ jobs:
           KZG_CELL_INDICES_PROOFS_RESULT: ${{ needs.kzg-cell-indices-proofs.result }}
           BLS_FP_NEG_PROOFS_RESULT: ${{ needs.bls-fp-neg-proofs.result }}
           BLS_G1_NEG_PROOFS_RESULT: ${{ needs.bls-g1-neg-proofs.result }}
+          BLS_G2_NEG_PROOFS_RESULT: ${{ needs.bls-g2-neg-proofs.result }}
           BLS_FP_SUB_PROOFS_RESULT: ${{ needs.bls-fp-sub-proofs.result }}
           BLS_FP_ADD_PROOFS_RESULT: ${{ needs.bls-fp-add-proofs.result }}
           BLS_FP2_ADD_PROOFS_RESULT: ${{ needs.bls-fp2-add-proofs.result }}
           BLS_FP2_SUB_PROOFS_RESULT: ${{ needs.bls-fp2-sub-proofs.result }}
           BLS_FP2_NEG_PROOFS_RESULT: ${{ needs.bls-fp2-neg-proofs.result }}
           BLS_FP6_ADD_PROOFS_RESULT: ${{ needs.bls-fp6-add-proofs.result }}
+          BLS_FP6_SUB_PROOFS_RESULT: ${{ needs.bls-fp6-sub-proofs.result }}
+          BLS_FP6_NEG_PROOFS_RESULT: ${{ needs.bls-fp6-neg-proofs.result }}
+          BLS_FP12_CONJUGATE_PROOFS_RESULT: ${{ needs.bls-fp12-conjugate-proofs.result }}
+          BLS_FP2_MUL_NR_PROOFS_RESULT: ${{ needs.bls-fp2-mul-nr-proofs.result }}
+          KZG_FR_CANONICAL_PROOFS_RESULT: ${{ needs.kzg-fr-canonical-proofs.result }}
           KZG_FR_SUB_PROOFS_RESULT: ${{ needs.kzg-fr-sub-proofs.result }}
           KZG_FR_ADD_PROOFS_RESULT: ${{ needs.kzg-fr-add-proofs.result }}
           KZG_FR_MUL_PROOFS_RESULT: ${{ needs.kzg-fr-mul-proofs.result }}
+          KZG_FR_FROM_DIGEST_PROOFS_RESULT: ${{ needs.kzg-fr-from-digest-proofs.result }}
+          KZG_FR_FROM_U64_PROOFS_RESULT: ${{ needs.kzg-fr-from-u64-proofs.result }}
           KZG_FR_NEG_PROOFS_RESULT: ${{ needs.kzg-fr-neg-proofs.result }}
           KZG_BIT_REVERSAL_PROOFS_RESULT: ${{ needs.kzg-bit-reversal-proofs.result }}
           X25519_ADD_PROOFS_RESULT: ${{ needs.x25519-add-proofs.result }}
@@ -2238,6 +2686,13 @@ jobs:
             fi
             args+=(--bls-g1-neg-equal-receipt bls-g1-neg-proof-checks/checked-equal-bls-g1-neg.json)
           fi
+          if [ "$BLS_G2_NEG_PROOFS_RESULT" = success ] && [ -f bls-g2-neg-proof-checks/checked-equal-bls-g2-neg.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--bls-g2-neg-equal-receipt bls-g2-neg-proof-checks/checked-equal-bls-g2-neg.json)
+          fi
           if [ "$BLS_FP_SUB_PROOFS_RESULT" = success ] && [ -f bls-fp-sub-proof-checks/checked-equal-bls-fp-sub.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
@@ -2280,6 +2735,41 @@ jobs:
             fi
             args+=(--bls-fp6-add-equal-receipt bls-fp6-add-proof-checks/checked-equal-bls-fp6-add.json)
           fi
+          if [ "$BLS_FP6_SUB_PROOFS_RESULT" = success ] && [ -f bls-fp6-sub-proof-checks/checked-equal-bls-fp6-sub.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--bls-fp6-sub-equal-receipt bls-fp6-sub-proof-checks/checked-equal-bls-fp6-sub.json)
+          fi
+          if [ "$BLS_FP6_NEG_PROOFS_RESULT" = success ] && [ -f bls-fp6-neg-proof-checks/checked-equal-bls-fp6-neg.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--bls-fp6-neg-equal-receipt bls-fp6-neg-proof-checks/checked-equal-bls-fp6-neg.json)
+          fi
+          if [ "$BLS_FP12_CONJUGATE_PROOFS_RESULT" = success ] && [ -f bls-fp12-conjugate-proof-checks/checked-equal-bls-fp12-conjugate.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--bls-fp12-conjugate-equal-receipt bls-fp12-conjugate-proof-checks/checked-equal-bls-fp12-conjugate.json)
+          fi
+          if [ "$BLS_FP2_MUL_NR_PROOFS_RESULT" = success ] && [ -f bls-fp2-mul-nr-proof-checks/checked-equal-bls-fp2-mul-nr.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--bls-fp2-mul-nr-equal-receipt bls-fp2-mul-nr-proof-checks/checked-equal-bls-fp2-mul-nr.json)
+          fi
+          if [ "$KZG_FR_CANONICAL_PROOFS_RESULT" = success ] && [ -f kzg-fr-canonical-proof-checks/checked-equal-kzg-fr-canonical.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--kzg-fr-canonical-equal-receipt kzg-fr-canonical-proof-checks/checked-equal-kzg-fr-canonical.json)
+          fi
           if [ "$KZG_FR_SUB_PROOFS_RESULT" = success ] && [ -f kzg-fr-sub-proof-checks/checked-equal-kzg-fr-sub.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
@@ -2300,6 +2790,20 @@ jobs:
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
             args+=(--kzg-fr-mul-equal-receipt kzg-fr-mul-proof-checks/checked-equal-kzg-fr-mul.json)
+          fi
+          if [ "$KZG_FR_FROM_DIGEST_PROOFS_RESULT" = success ] && [ -f kzg-fr-from-digest-proof-checks/checked-equal-kzg-fr-from-digest.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--kzg-fr-from-digest-equal-receipt kzg-fr-from-digest-proof-checks/checked-equal-kzg-fr-from-digest.json)
+          fi
+          if [ "$KZG_FR_FROM_U64_PROOFS_RESULT" = success ] && [ -f kzg-fr-from-u64-proof-checks/checked-equal-kzg-fr-from-u64.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--kzg-fr-from-u64-equal-receipt kzg-fr-from-u64-proof-checks/checked-equal-kzg-fr-from-u64.json)
           fi
           if [ "$KZG_FR_NEG_PROOFS_RESULT" = success ] && [ -f kzg-fr-neg-proof-checks/checked-equal-kzg-fr-neg.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"

@@ -912,6 +912,18 @@ crypto_kzg_fr_from_digest(result, bytes) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `result`, `bytes`.
 
+### Reference and proof
+
+- [Lean Montgomery encoding reference](../../lean/Reference/KzgFrFromDigest.lean).
+- [ARM64 equal statement](../../lean/Proofs/KzgFrFromDigest/ARMEqual.lean).
+- [x86-64 equal statement](../../lean/Proofs/KzgFrFromDigest/X86Equal.lean).
+- [RV64 equal statement](../../lean/Proofs/KzgFrFromDigest/RISCVEqual.lean).
+
+The proof covers every 32-byte big-endian digest and checks the linked
+Montgomery multiplication call against its independent little-endian
+reference. The writable memory footprint includes the result and the
+wrapper and callee stack frames.
+
 ## Function `crypto_kzg_fr_from_u64`
 
 Writes the value as an element of Fr (`Fr.ofNat`).
@@ -949,6 +961,18 @@ crypto_kzg_fr_from_u64(result, value) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `result`, `value`.
 
+### Reference and proof
+
+- [Lean Montgomery encoding reference](../../lean/Reference/KzgFrFromU64.lean).
+- [ARM64 equal statement](../../lean/Proofs/KzgFrFromU64/ARMEqual.lean).
+- [x86-64 equal statement](../../lean/Proofs/KzgFrFromU64/X86Equal.lean).
+- [RV64 equal statement](../../lean/Proofs/KzgFrFromU64/RISCVEqual.lean).
+
+The proof covers every unsigned 64-bit register value and checks the linked
+Montgomery multiplication call against its independent little-endian
+reference. The writable memory footprint includes the result and the
+wrapper and callee stack frames.
+
 ## Function `crypto_kzg_fr_canonical`
 
 Writes the value of a as 4 limbs, out of Montgomery form (`Fr.val`).
@@ -966,19 +990,37 @@ crypto_kzg_fr_canonical(result, a) -> nothing
 | `result` | output | [`Scalar`](bls12-381.md#type-scalar) |
 | `a` | input | `FrElement` |
 
+### Caller must
+
+- Provide a readable 32-byte Fr element and a writable 32-byte result, each at an 8-byte-aligned address. The result may use the input address. Otherwise the two regions must be disjoint.
+- Provide the core ABI stack and return linkage. Keep the input, result, linked code and modulus outside the call’s stack footprint. Keep the result disjoint from executable code and the modulus.
+
 ### Function does
 
-- Computes the Montgomery product of a and 1.
-- `result` may be `a`.
+- Places the value 1 in its stack frame and calls the linked `crypto_kzg_fr_mul` routine.
+- Writes the canonical scalar as four little-endian limbs.
 
 ### Function never
 
-- Writes more than `result` and its own stack.
+- Bases a branch or memory address on the input scalar.
+- Writes outside the result and the stack used by the call.
 - Makes an OS call.
+
+### Confidentiality
+
+The input scalar is secret. Argument addresses, the stack address and the return linkage are public.
+
+### Reference
+
+The reference interprets the input bytes in little-endian order with EthLib, multiplies by the inverse of 2²⁵⁶ modulo r, and encodes the canonical scalar. [Lean reference](../../lean/Reference/KzgFrCanonical.lean)
+
+### Proofs
+
+The `equal` proof covers the output, ABI frame, public trace and linked Fr multiplication call. The RV64 proof follows both linked images through Sail retirement. [ARM64 statement](../../lean/Proofs/KzgFrCanonical/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgFrCanonical/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrCanonical/RISCVEqual.lean)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Maximum stack use across the wrapper and nested call is 144 bytes on x86-64 including the caller return address, 128 bytes on ARM64 and 224 bytes on RV64.
 
 ### ABI
 
