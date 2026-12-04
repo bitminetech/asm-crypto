@@ -14,8 +14,6 @@ permissions:
 # The imported Sail decoder and generated proofs can each occupy several GB.
 env:
   LEAN_NUM_THREADS: "2"
-
-env:
   EXPECTED_SOURCE_TABLE_B64: ${{ format('{0}{1}', vars.EQUAL_SOURCE_TABLE_B64, vars.EQUAL_SOURCE_TABLE_B64_SUFFIX) }}
 
 jobs:
