@@ -250,6 +250,286 @@ ED25519_FE_SUB = Proof(
 )
 
 
+def check_ed25519_fe_freeze_artifacts(build, nm, root):
+    from check_x25519_add_linked_images import check
+    layout = {
+        "arm64": ("arm64Instructions", 183, 120),
+        "x86_64": ("x86Instructions", 62, 142),
+        "riscv64": ("riscvInstructions", 243, 184),
+    }
+    return check(build, nm, root, member="ed25519.o",
+                 exported_name="crypto_ed25519_public_key", leaf="crypto_ed25519_fe_freeze",
+                 image="lean/Models/Ed25519FreezeImage.lean", layout=layout)
+
+
+ED25519_FE_FREEZE = Proof(
+    "ed25519-fe-freeze", "Ed25519.Freeze", "docs/reference/ed25519.md",
+    ("crypto_ed25519_fe_freeze",), check_ed25519_fe_freeze_artifacts, KECCAK.targets,
+    module="Ed25519FreezeEqual", review_name="ed25519-fe-freeze",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
+
+def check_modular_add_artifacts(build, nm, root, kind):
+    from check_modular_add_linked_images import check
+    return check(build, nm, root, kind=kind)
+
+
+P256_MOD_ADD = Proof(
+    "p256-mod-add", "P256.ModAdd", "docs/reference/p256.md", ("crypto_p256_mod_add",),
+    lambda build, nm, root: check_modular_add_artifacts(build, nm, root, "p256"),
+    KECCAK.targets, module="ModularAdd", review_name="p256-mod-add",
+    result_functions=(
+        "crypto_p256_public_key",
+        "crypto_p256_ecdh",
+        "crypto_p256_sign",
+        "crypto_p256_verify",
+        "crypto_p256_point_load",
+        "crypto_p256_point_mul",
+        "crypto_p256_point_add",
+        "crypto_p256_point_double",
+        "crypto_p256_point_affine",
+        "crypto_p256_mod_pow",
+        "crypto_p256_mod_mul",
+        "crypto_p256_mod_add",
+        "crypto_p256_mod_sub",
+    ),
+)
+
+
+SECP256K1_MOD_ADD = Proof(
+    "secp256k1-mod-add", "Secp256k1.ModAdd", "docs/reference/secp256k1.md", ("crypto_secp256k1_mod_add",),
+    lambda build, nm, root: check_modular_add_artifacts(build, nm, root, "secp256k1"),
+    KECCAK.targets, module="ModularAdd", review_name="secp256k1-mod-add",
+    result_functions=(
+        "crypto_secp256k1_public_key",
+        "crypto_secp256k1_decompress",
+        "crypto_secp256k1_ecdh",
+        "crypto_secp256k1_sign",
+        "crypto_secp256k1_verify",
+        "crypto_secp256k1_lift_x",
+        "crypto_secp256k1_point_mul",
+        "crypto_secp256k1_point_add",
+        "crypto_secp256k1_point_double",
+        "crypto_secp256k1_point_affine",
+        "crypto_secp256k1_mod_pow",
+        "crypto_secp256k1_mod_mul",
+        "crypto_secp256k1_mod_add",
+        "crypto_secp256k1_mod_sub",
+    ),
+)
+
+
+ED25519_SCALAR_ADD = Proof(
+    "ed25519-scalar-add", "Ed25519.ScalarAdd", "docs/reference/ed25519.md", ("crypto_ed25519_scalar_add",),
+    lambda build, nm, root: check_modular_add_artifacts(build, nm, root, "ed25519"),
+    KECCAK.targets, module="ModularAdd", review_name="ed25519-scalar-add",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
+def check_modular_sub_artifacts(build, nm, root, kind):
+    from check_modular_sub_linked_images import check
+    return check(build, nm, root, kind=kind)
+
+
+P256_MOD_SUB = Proof(
+    "p256-mod-sub", "P256.ModSub", "docs/reference/p256.md", ("crypto_p256_mod_sub",),
+    lambda build, nm, root: check_modular_sub_artifacts(build, nm, root, "p256"),
+    KECCAK.targets, module="ModularSub", review_name="p256-mod-sub",
+    result_functions=P256_MOD_ADD.result_functions,
+)
+
+
+SECP256K1_MOD_SUB = Proof(
+    "secp256k1-mod-sub", "Secp256k1.ModSub", "docs/reference/secp256k1.md", ("crypto_secp256k1_mod_sub",),
+    lambda build, nm, root: check_modular_sub_artifacts(build, nm, root, "secp256k1"),
+    KECCAK.targets, module="ModularSub", review_name="secp256k1-mod-sub",
+    result_functions=SECP256K1_MOD_ADD.result_functions,
+)
+
+
+MODULAR_PROOFS = {
+    proof.name: proof for proof in
+    (P256_MOD_ADD, SECP256K1_MOD_ADD, ED25519_SCALAR_ADD, P256_MOD_SUB, SECP256K1_MOD_SUB)
+}
+
+
+def check_x25519_mul_a24_artifacts(build, nm, root):
+    from check_x25519_mul_a24_linked_images import check
+    return check(build, nm, root)
+
+
+X25519_MUL_A24 = Proof(
+    "x25519-mul-a24", "X25519.MulA24", "docs/reference/x25519.md", ("crypto_x25519_mul_a24",),
+    check_x25519_mul_a24_artifacts, KECCAK.targets, module="X25519MulA24", review_name="x25519-mul-a24",
+    result_functions=X25519_ADD.result_functions,
+)
+
+
+def check_bls_fp_neg_artifacts(build, nm, root):
+    from check_bls_fp_neg_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_NEG = Proof(
+    "bls-fp-neg", "BlsFpNeg", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_neg",), check_bls_fp_neg_artifacts, KECCAK.targets,
+    module="BlsFpNegEqual", review_name="bls-fp-neg",
+    result_functions=(
+        "crypto_bls_g1_decode",
+        "crypto_bls_g1_compress",
+        "crypto_bls_g1_add",
+        "crypto_bls_g1_neg",
+        "crypto_bls_g2_decode",
+        "crypto_bls_g2_compress",
+        "crypto_bls_fp_mul",
+        "crypto_bls_fp_add",
+        "crypto_bls_fp_sub",
+        "crypto_bls_fp_neg",
+        "crypto_bls_fp_pow",
+        "crypto_bls_fp_inverse",
+        "crypto_bls_fp_sqrt",
+        "crypto_bls_fp_from_bytes",
+        "crypto_bls_fp_canonical",
+        "crypto_bls_fp_to_bytes",
+        "crypto_bls_fp_sign_bit",
+        "crypto_bls_g1_double",
+        "crypto_bls_g1_add_affine",
+        "crypto_bls_g1_mul",
+        "crypto_bls_g1_affine",
+        "crypto_bls_g1_in_subgroup",
+        "crypto_bls_g1_uncompress",
+        "crypto_bls_fp2_add",
+        "crypto_bls_fp2_sub",
+        "crypto_bls_fp2_neg",
+        "crypto_bls_fp2_mul",
+        "crypto_bls_fp2_square",
+        "crypto_bls_fp2_mul_fp",
+        "crypto_bls_fp2_mul_nr",
+        "crypto_bls_fp2_inverse",
+        "crypto_bls_fp2_sqrt",
+        "crypto_bls_fp2_sign_bit",
+        "crypto_bls_g2_double",
+        "crypto_bls_g2_add",
+        "crypto_bls_g2_neg",
+        "crypto_bls_g2_mul",
+        "crypto_bls_g2_affine",
+        "crypto_bls_g2_in_subgroup",
+        "crypto_bls_g2_uncompress",
+        "crypto_bls_fp6_add",
+        "crypto_bls_fp6_sub",
+        "crypto_bls_fp6_neg",
+        "crypto_bls_fp6_mul",
+        "crypto_bls_fp6_mul_v",
+        "crypto_bls_fp6_inverse",
+        "crypto_bls_fp12_mul",
+        "crypto_bls_fp12_square",
+        "crypto_bls_fp12_mul_line",
+        "crypto_bls_fp12_conjugate",
+        "crypto_bls_fp12_inverse",
+        "crypto_bls_fp12_frobenius",
+        "crypto_bls_fp12_cyclotomic_square",
+        "crypto_bls_fp12_cyclotomic_pow",
+        "crypto_bls_miller_double",
+        "crypto_bls_miller_add",
+        "crypto_bls_miller_loop",
+        "crypto_bls_final_exponentiation",
+        "crypto_bls_pairing_check",
+    ),
+)
+
+
+def check_kzg_fr_sub_artifacts(build, nm, root):
+    from check_kzg_fr_sub_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_SUB = Proof(
+    "kzg-fr-sub", "Kzg.FrSub", "docs/reference/kzg.md", ("crypto_kzg_fr_sub",),
+    check_kzg_fr_sub_artifacts, KECCAK.targets, module="KzgFrSub", review_name="kzg-fr-sub",
+    result_functions=(
+        "crypto_kzg_trusted_setup_of_bytes",
+        "crypto_kzg_blob_to_kzg_commitment",
+        "crypto_kzg_compute_kzg_proof",
+        "crypto_kzg_verify_kzg_proof",
+        "crypto_kzg_compute_blob_kzg_proof",
+        "crypto_kzg_verify_blob_kzg_proof",
+        "crypto_kzg_verify_blob_kzg_proof_batch",
+        "crypto_kzg_compute_challenge",
+        "crypto_kzg_fr_mul",
+        "crypto_kzg_fr_add",
+        "crypto_kzg_fr_sub",
+        "crypto_kzg_fr_neg",
+        "crypto_kzg_fr_pow",
+        "crypto_kzg_fr_inverse",
+        "crypto_kzg_fr_from_bytes",
+        "crypto_kzg_fr_from_digest",
+        "crypto_kzg_fr_from_u64",
+        "crypto_kzg_fr_canonical",
+        "crypto_kzg_fr_to_bytes",
+        "crypto_kzg_roots_of_unity",
+        "crypto_kzg_bit_reversal",
+        "crypto_kzg_batch_inverse",
+        "crypto_kzg_blob_to_poly",
+        "crypto_kzg_validate_g1",
+        "crypto_kzg_challenge",
+        "crypto_kzg_g1_lincomb",
+        "crypto_kzg_domain",
+        "crypto_kzg_evaluate",
+        "crypto_kzg_quotient_in_domain",
+        "crypto_kzg_proof_impl",
+        "crypto_kzg_verify_impl",
+    ),
+)
+
+
+def check_kzg_fr_neg_artifacts(build, nm, root):
+    from check_kzg_fr_neg_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_NEG = Proof(
+    "kzg-fr-neg", "KzgFrNeg", "docs/reference/kzg.md",
+    ("crypto_kzg_fr_neg",), check_kzg_fr_neg_artifacts, KECCAK.targets,
+    module="KzgFrNegEqual", review_name="kzg-fr-neg",
+    result_functions=(
+        "crypto_kzg_trusted_setup_of_bytes",
+        "crypto_kzg_blob_to_kzg_commitment",
+        "crypto_kzg_compute_kzg_proof",
+        "crypto_kzg_verify_kzg_proof",
+        "crypto_kzg_compute_blob_kzg_proof",
+        "crypto_kzg_verify_blob_kzg_proof",
+        "crypto_kzg_verify_blob_kzg_proof_batch",
+        "crypto_kzg_compute_challenge",
+        "crypto_kzg_fr_mul",
+        "crypto_kzg_fr_add",
+        "crypto_kzg_fr_sub",
+        "crypto_kzg_fr_neg",
+        "crypto_kzg_fr_pow",
+        "crypto_kzg_fr_inverse",
+        "crypto_kzg_fr_from_bytes",
+        "crypto_kzg_fr_from_digest",
+        "crypto_kzg_fr_from_u64",
+        "crypto_kzg_fr_canonical",
+        "crypto_kzg_fr_to_bytes",
+        "crypto_kzg_roots_of_unity",
+        "crypto_kzg_bit_reversal",
+        "crypto_kzg_batch_inverse",
+        "crypto_kzg_blob_to_poly",
+        "crypto_kzg_validate_g1",
+        "crypto_kzg_challenge",
+        "crypto_kzg_g1_lincomb",
+        "crypto_kzg_domain",
+        "crypto_kzg_evaluate",
+        "crypto_kzg_quotient_in_domain",
+        "crypto_kzg_proof_impl",
+        "crypto_kzg_verify_impl",
+    ),
+)
+
+
 def expected_statement(proof=HMAC):
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
@@ -390,8 +670,15 @@ def main():
     selection.add_argument("--kzg-cell-indices", dest="proof", action="store_const", const=KZG_CELL_INDICES)
     selection.add_argument("--x25519-add", dest="proof", action="store_const", const=X25519_ADD)
     selection.add_argument("--ed25519-fe-add", dest="proof", action="store_const", const=ED25519_FE_ADD)
+    selection.add_argument("--ed25519-fe-freeze", dest="proof", action="store_const", const=ED25519_FE_FREEZE)
     selection.add_argument("--x25519-sub", dest="proof", action="store_const", const=X25519_SUB)
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
+    selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
+    selection.add_argument("--kzg-fr-sub", dest="proof", action="store_const", const=KZG_FR_SUB)
+    for name, proof in MODULAR_PROOFS.items():
+        selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)
+    selection.add_argument("--x25519-mul-a24", dest="proof", action="store_const", const=X25519_MUL_A24)
+    selection.add_argument("--kzg-fr-neg", dest="proof", action="store_const", const=KZG_FR_NEG)
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")

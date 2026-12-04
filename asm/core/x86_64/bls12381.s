@@ -480,7 +480,8 @@ LOCAL_FUNCTION crypto_bls_fp_neg
     or      24(%rsi), %rax
     or      32(%rsi), %rax
     or      40(%rsi), %rax
-    jz      1f
+    neg     %rax                           /* carry is set when a != 0 */
+    sbb     %rdx, %rdx                     /* all ones when a != 0 */
     mov     900f(%rip), %rax
     mov     900f+8(%rip), %rcx
     mov     900f+16(%rip), %r8
@@ -493,19 +494,18 @@ LOCAL_FUNCTION crypto_bls_fp_neg
     sbb     24(%rsi), %r9
     sbb     32(%rsi), %r10
     sbb     40(%rsi), %r11
+    and     %rdx, %rax
+    and     %rdx, %rcx
+    and     %rdx, %r8
+    and     %rdx, %r9
+    and     %rdx, %r10
+    and     %rdx, %r11
     mov     %rax, (%rdi)
     mov     %rcx, 8(%rdi)
     mov     %r8, 16(%rdi)
     mov     %r9, 24(%rdi)
     mov     %r10, 32(%rdi)
     mov     %r11, 40(%rdi)
-    ret
-1:  mov     %rax, (%rdi)                    /* rax is 0 */
-    mov     %rax, 8(%rdi)
-    mov     %rax, 16(%rdi)
-    mov     %rax, 24(%rdi)
-    mov     %rax, 32(%rdi)
-    mov     %rax, 40(%rdi)
     ret
 END_FUNCTION crypto_bls_fp_neg
 
@@ -3963,12 +3963,19 @@ LOCAL_FUNCTION crypto_kzg_fr_sub
     sbb     8(%rdx), %rcx
     sbb     16(%rdx), %r8
     sbb     24(%rdx), %r9
-    jnc     1f
-    add     940f(%rip), %rax                /* a borrow: add r */
-    adc     940f+8(%rip), %rcx
-    adc     940f+16(%rip), %r8
-    adc     940f+24(%rip), %r9
-1:  mov     %rax, (%rdi)
+    sbb     %rdx, %rdx                      /* all ones on a borrow */
+    mov     940f(%rip), %rsi
+    mov     940f+8(%rip), %r10
+    mov     940f+16(%rip), %r11
+    and     %rdx, %rsi
+    and     %rdx, %r10
+    and     %rdx, %r11
+    and     940f+24(%rip), %rdx
+    add     %rsi, %rax
+    adc     %r10, %rcx
+    adc     %r11, %r8
+    adc     %rdx, %r9
+    mov     %rax, (%rdi)
     mov     %rcx, 8(%rdi)
     mov     %r8, 16(%rdi)
     mov     %r9, 24(%rdi)
@@ -3982,7 +3989,8 @@ LOCAL_FUNCTION crypto_kzg_fr_neg
     or      8(%rsi), %rax
     or      16(%rsi), %rax
     or      24(%rsi), %rax
-    jz      1f
+    neg     %rax
+    sbb     %rdx, %rdx                     /* all ones when a != 0 */
     mov     940f(%rip), %rax
     mov     940f+8(%rip), %rcx
     mov     940f+16(%rip), %r8
@@ -3991,15 +3999,14 @@ LOCAL_FUNCTION crypto_kzg_fr_neg
     sbb     8(%rsi), %rcx
     sbb     16(%rsi), %r8
     sbb     24(%rsi), %r9
+    and     %rdx, %rax
+    and     %rdx, %rcx
+    and     %rdx, %r8
+    and     %rdx, %r9
     mov     %rax, (%rdi)
     mov     %rcx, 8(%rdi)
     mov     %r8, 16(%rdi)
     mov     %r9, 24(%rdi)
-    ret
-1:  mov     %rax, (%rdi)                    /* rax is 0 */
-    mov     %rax, 8(%rdi)
-    mov     %rax, 16(%rdi)
-    mov     %rax, 24(%rdi)
     ret
 END_FUNCTION crypto_kzg_fr_neg
 

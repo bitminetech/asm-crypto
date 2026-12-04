@@ -88,7 +88,7 @@ theorem fetch_agrees {scope : BorrowScope} {bytes : List (Array UInt8)} {base : 
 
 def localAccesses (s : Cpu) (i : Instr) : Option (List DataAccess) :=
   match i.op with
-  | .muldiv .mul .q (.reg _ false) | .imulr .q _ (.reg _ false) none => some []
+  | .muldiv .mul .q (.reg _ false) | .imulr .q _ (.reg _ false) _ => some []
   | _ => Crypto.HMACSHA256.X86_64.localAccesses s i
 
 theorem scalar_accesses {s : Cpu} {i : Instr} (form : Crypto.X86_64.ScalarLeaf i) :
@@ -108,7 +108,8 @@ inductive LocalForm (i : Instr) : Prop where
   | scalar (form : Crypto.X86_64.ScalarLeaf i)
   | conditional (dst src : GPR) (size : Nat) (same : i = ⟨.cmov .ne .q dst (.reg src), size⟩)
   | multiply (src : GPR) (size : Nat) (same : i = ⟨.muldiv .mul .q (.reg src), size⟩)
-  | multiplyLow (dst src : GPR) (size : Nat) (same : i = ⟨.imulr .q dst (.reg src) none, size⟩)
+  | multiplyLow (dst src : GPR) (imm : Option Val) (size : Nat)
+      (same : i = ⟨.imulr .q dst (.reg src) imm, size⟩)
 
 theorem local_memory_effect (i : Instr) (s : Cpu) (m : Mem) (data : List DataAccess)
     (form : LocalForm i) (live : s.ms = none) (observed : localAccesses s i = some data)
@@ -125,11 +126,16 @@ theorem local_memory_effect (i : Instr) (s : Cpu) (m : Mem) (data : List DataAcc
         Cpu.setReg, Cpu.setRip, MemoryEffect.apply]
 
 
-  | multiply r len same | multiplyLow d r len same =>
+  | multiply r len same =>
     subst i
     refine ⟨.none, fun _ h => h.elim, ?_, ?_⟩ <;>
       simp (config := {decide := true}) [X86.step, Op.lockIllegal, Cpu.stopped, live, Cpu.readOperand, Cpu.getReg,
         Cpu.setReg, Cpu.setRip, Cpu.setMdPair, Cpu.setFlags, Cpu.undefBit, imulrEncodable, MemoryEffect.apply]
+  | multiplyLow d r imm len same =>
+    subst i
+    cases imm <;> refine ⟨.none, fun _ h => h.elim, ?_, ?_⟩ <;>
+      simp (config := {decide := true}) [X86.step, Op.lockIllegal, Cpu.stopped, live, Cpu.readOperand, Cpu.getReg,
+        Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, imulrEncodable, MemoryEffect.apply]
 
 inductive Replay (bytes : List (Array UInt8)) (base : Val) (authority : Authority) :
     Cpu → List Instr → List Event → Cpu → Prop where

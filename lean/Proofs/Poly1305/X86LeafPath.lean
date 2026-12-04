@@ -108,10 +108,16 @@ theorem LocalForm.next_pc {s : Cpu} {i : Instr} (form : LocalForm i) (live : s.m
     subst i
     simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.setRip]
 
-  | multiply r len same | multiplyLow d r len same =>
+  | multiply r len same =>
     subst i
     simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.setRip,
       Cpu.setMdPair, Cpu.setFlags, Cpu.undefBit, imulrEncodable]
+
+  | multiplyLow d r imm len same =>
+    subst i
+    cases imm <;>
+      simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.setRip,
+        Cpu.setFlags, Cpu.undefBit, imulrEncodable]
 
 def checkLeafPath (img : LeafImage) : Nat → List Instr → Bool
   | _, [] => true

@@ -26,6 +26,8 @@ private def arithmetic (bytes : Array UInt8) : ByteReader Op := do
     match opcode with
     | 0x11 => return .bin .adc .q f.rm (.reg f.r)
     | 0x13 => return .bin .adc .q (.reg f.r) f.rm
+    | 0x19 => return .bin .sbb .q f.rm (.reg f.r)
+    | 0x6b => return .imulr .q f.r f.rm (some (← immediate bytes 1))
     | 0x83 =>
       guard (f.ext = 2)
       return .bin .adc .q f.rm (.imm (← immediate bytes 1))

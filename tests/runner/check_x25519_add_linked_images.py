@@ -61,6 +61,11 @@ def loaded_code(path, machine, size, nm, *, leaf=LEAF):
 
 
 def macho_code(path, isa, size, nm, *, leaf):
+    address, _ = symbol(path, nm, leaf=leaf)
+    return address, macho_code_at(path, isa, address, size, leaf=leaf)
+
+
+def macho_code_at(path, isa, address, size, *, leaf):
     data = path.read_bytes()
     magic, cpu, subtype, kind, count, command_size, _, _ = struct.unpack_from("<8I", data)
     expected_cpu = {"arm64": (0x100000c, (0,)), "x86_64": (0x1000007, (3, 0x80000003))}
@@ -68,7 +73,6 @@ def macho_code(path, isa, size, nm, *, leaf):
     require(magic == 0xfeedfacf and cpu == cpu_type and subtype in subtypes and kind == 2,
             f"{path}: expected a {isa} Mach-O executable")
     require(32 + command_size <= len(data), f"{path}: load commands exceed file size")
-    address, _ = symbol(path, nm, leaf=leaf)
     cursor = 32
     mappings = []
     for _ in range(count):
@@ -100,10 +104,15 @@ def macho_code(path, isa, size, nm, *, leaf):
         cursor += width
     require(cursor == 32 + command_size and len(mappings) == 1,
             f"{path}: expected a unique executable section for {leaf}")
-    return address, data[mappings[0]:mappings[0] + size]
+    return data[mappings[0]:mappings[0] + size]
 
 
 def pe_code(path, isa, size, nm, *, leaf):
+    address, _ = symbol(path, nm, leaf=leaf)
+    return address, pe_code_at(path, isa, address, size, leaf=leaf)
+
+
+def pe_code_at(path, isa, address, size, *, leaf):
     data = path.read_bytes()
     require(data[:2] == b"MZ", f"{path}: missing PE DOS signature")
     pe, = struct.unpack_from("<I", data, 0x3c)
@@ -116,7 +125,6 @@ def pe_code(path, isa, size, nm, *, leaf):
             f"{path}: invalid PE32+ optional header")
     require(struct.unpack_from("<I", data, opt + 108)[0] == 16, f"{path}: invalid PE directory count")
     base, = struct.unpack_from("<Q", data, opt + 24)
-    address, _ = symbol(path, nm, leaf=leaf)
     rva = address - base
     require(0 <= rva < 1 << 32, f"{path}: invalid {leaf} address")
     table = opt + optional_size
@@ -154,7 +162,7 @@ def pe_code(path, isa, size, nm, *, leaf):
     iat, iat_size = struct.unpack_from("<II", data, opt + 112 + 8 * 12)
     require(iat_size == 0 or iat + iat_size <= rva or rva + size <= iat,
             f"{path}: import table overlaps {leaf}")
-    return address, extract(rva, size, executable=True)
+    return extract(rva, size, executable=True)
 
 
 def object_code(path, os_name, size, nm, objdump, *, leaf=LEAF):
@@ -189,11 +197,11 @@ def sha256(data):
 
 def check(build, nm="llvm-nm", root=ROOT, objdump="llvm-objdump", linker="ld.lld", *,
           member=MEMBER, exported_name=EXPORT, leaf=LEAF,
-          macho_linker="ld64.lld", pe_linker="lld-link"):
-    source = (root / IMAGE).read_text()
+          macho_linker="ld64.lld", pe_linker="lld-link", image=IMAGE, layout=LAYOUT):
+    source = (root / image).read_text()
     receipt = {}
     with TemporaryDirectory() as scratch:
-        for isa, (name, machine, size) in LAYOUT.items():
+        for isa, (name, machine, size) in layout.items():
             expected = model_code(source, name, size)
             platform_names = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
             for os_name in platform_names:

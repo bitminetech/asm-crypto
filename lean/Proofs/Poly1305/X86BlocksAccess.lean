@@ -48,7 +48,7 @@ theorem data_grants_of_events {authority : Authority} {ops : List Instr} {s : Cp
 
 private def forms (i : Instr) : Option (List AccessForm) :=
   match i.op with
-  | .muldiv .mul .q (.reg _ false) | .imulr .q _ (.reg _ false) none | .cmov .ne .q _ (.reg _ false) => some []
+  | .muldiv .mul .q (.reg _ false) | .imulr .q _ (.reg _ false) _ | .cmov .ne .q _ (.reg _ false) => some []
   | _ => accessForms i
 
 private theorem forms_eval (i : Instr) (s : Cpu) (known : LocalForm i) :
@@ -64,7 +64,7 @@ private theorem forms_eval (i : Instr) (s : Cpu) (known : LocalForm i) :
     rw [scalar_accesses sample, Crypto.X86_64.dataAccesses_forms _ _ sample, eqForms]
   | conditional d r len eq => subst i; rfl
   | multiply r len eq => subst i; rfl
-  | multiplyLow d r len eq => subst i; rfl
+  | multiplyLow d r imm len eq => subst i; rfl
 
 theorem local_data_arity (i : Instr) (s t : Cpu) (known : LocalForm i) :
     ((localAccesses s i).getD []).length = ((localAccesses t i).getD []).length := by
@@ -77,7 +77,7 @@ theorem local_data_defined (i : Instr) (s : Cpu) (known : LocalForm i) :
   | scalar sample =>
     rw [scalar_accesses sample]
     exact Crypto.X86_64.scalar_accesses_defined _ _ sample
-  | conditional _ _ _ eq | multiply _ _ eq | multiplyLow _ _ _ eq =>
+  | conditional _ _ _ eq | multiply _ _ eq | multiplyLow _ _ _ _ eq =>
     subst i
     exact ⟨[], rfl⟩
 

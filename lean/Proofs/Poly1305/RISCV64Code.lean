@@ -50,6 +50,12 @@ def decodeChunk (bytes : Array UInt8) : Option Op := do
     let op := if field low 13 3 = 3 then Crypto.RISCV64.Op.load .double r base off
       else Crypto.RISCV64.Op.store .double r base off
     return .core (.core (.scalar ⟨op, 2⟩))
+  if low % 4 = 1 ∧ field low 13 3 = 3 then
+    let dst := field low 7 5
+    let imm := 32 * field low 12 1 + field low 2 5
+    if dst ≠ 0 ∧ dst ≠ 2 ∧ imm ≠ 0 then
+      let value := (BitVec.ofNat 6 imm ++ 0#12).signExtend 64
+      return .core (.core (.scalar ⟨.addi (reg dst) 0 value, 2⟩))
   if low % 4 = 1 ∧ field low 13 3 = 4 ∧ field low 10 2 = 2 then
     let dst := reg (8 + field low 7 3)
     let mask := BitVec.ofNat 6 (32 * field low 12 1 + field low 2 5)

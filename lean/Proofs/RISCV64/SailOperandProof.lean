@@ -25,8 +25,30 @@ theorem OperandMemory.data {s : CPU} {events : List Access} (mem : OperandMemory
   | fetch => cases kind
   | read | write => exact ⟨window,beq_iff_eq.mp (Bool.and_eq_true_iff.mp allowed).1⟩
 
+private theorem scalar_addi_valid {inst : instruction} {dst src : Reg} {imm : Addr}
+    (decoded : scalar inst = some (.addi dst src imm)) : validOperands (.addi dst src imm) = true := by
+  unfold scalar at decoded
+  split at decoded <;> try cases decoded
+  · simp [validOperands]
+    bv_kernel
+  · rename_i branch
+    cases branch <;> cases decoded
+
+private theorem scalarOp_addi_valid {inst : instruction} {dst src : Reg} {imm : Addr}
+    (decoded : scalarOp inst = some (.addi dst src imm)) : validOperands (.addi dst src imm) = true := by
+  unfold scalarOp at decoded
+  split at decoded
+  · cases decoded
+    decide
+  · split at decoded <;> exact scalar_addi_valid decoded
+
 def validHmac : Crypto.HMACSHA256.RISCV64.Op → Bool
-  | .scalar i => validOperands i.op
+  | .scalar i =>
+    match i.op with
+    | .addi _ src imm =>
+      validOperands i.op ||
+        (i.bytes == 2 && src == 0 && (imm.extractLsb' 12 6 ++ 0#12).signExtend 64 == imm)
+    | _ => validOperands i.op
   | .jal _ v => v.toNat % 2 == 0
   | _ => true
 
@@ -73,7 +95,11 @@ theorem hmacOperand_retire {m : Machine} {s : CPU} {ast : instruction}
       have same : Crypto.HMACSHA256.RISCV64.Op.scalar ⟨o,bytes⟩ = op := by
         simpa [shaInstruction,form] using projection
       subst op
-      apply projected_retires board view even valid form
+      have baseValid : validOperands o = true := by
+        cases o with
+        | addi => exact scalarOp_addi_valid form
+        | _ => exact valid
+      apply projected_retires board view even baseValid form
       · intro a h
         apply memory.data (List.mem_cons_of_mem _ h)
         cases a with

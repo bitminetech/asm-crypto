@@ -622,15 +622,34 @@ crypto_kzg_fr_sub(result, a, b) -> nothing
 | `a` | input | `FrElement` |
 | `b` | input | `FrElement` |
 
+### Caller must
+
+- Supply canonical 32-byte little-endian Montgomery representatives of Fr elements.
+- Provide two readable input regions and a writable 32-byte result region. The result may alias either input.
+
 ### Function does
 
-- Subtracts, then adds r when the difference borrows.
+- Subtracts, then adds the modulus masked by the borrow bit.
 - Writes `result` last, so it may be `a` or `b`.
 
 ### Function never
 
+- Branches or picks an address based on either field element.
 - Writes more than `result`.
 - Makes an OS call.
+
+### Confidentiality
+
+The input field elements are secret. The caller-visible result is their difference.
+The instruction trace depends on the public argument addresses and return linkage.
+
+### Reference
+
+- EthLib byte order for canonical Montgomery representatives. [Lean reference](../../lean/Reference/KzgFrSub.lean)
+
+### Proofs
+
+- `equal` proves modular subtraction, the ABI frame, the public instruction trace and the bound linked modulus. [ARM64 statement](../../lean/Proofs/KzgFrSub/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgFrSub/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrSub/RISCVEqual.lean)
 
 ### Limits
 
@@ -658,7 +677,12 @@ crypto_kzg_fr_neg(result, a) -> nothing
 | Name | Role | Type |
 |---|---|---|
 | `result` | output | `FrElement` |
-| `a` | input | `FrElement` |
+| `a` | secret input | `FrElement` |
+
+### Caller must
+
+- Supply a canonical 32-byte little-endian Montgomery representative of an Fr element.
+- Provide a readable input region and a writable 32-byte result. The result may alias the input.
 
 ### Function does
 
@@ -667,8 +691,22 @@ crypto_kzg_fr_neg(result, a) -> nothing
 
 ### Function never
 
+- Branches or picks an address based on the field element.
 - Writes more than `result`.
 - Makes an OS call.
+
+### Trace and disclosure
+
+- Public trace inputs are the two buffer addresses and return linkage, with fixed 32-byte field elements.
+- The output is the intended negation of the input.
+
+### Reference
+
+- Negation of a canonical 32-byte Montgomery representative, using EthLib byte order. [Lean reference](../../lean/Reference/KzgFrNeg.lean)
+
+### Proofs
+
+- `equal` proves field negation, the ABI frame, the public instruction trace and the bound linked modulus. [ARM64 statement](../../lean/Proofs/KzgFrNeg/ARM64Equal.lean), [x86-64 statement](../../lean/Proofs/KzgFrNeg/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrNeg/RISCV64Equal.lean)
 
 ### Limits
 

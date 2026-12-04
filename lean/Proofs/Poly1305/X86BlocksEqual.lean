@@ -172,10 +172,17 @@ private theorem local_extension {i : Instr} (form : LocalForm i) (s : Cpu) (live
         Cpu.writeMem, Cpu.halt, Cpu.undefBit, Cpu.popValue, Cpu.setRipChecked]
       repeat' split
       all_goals exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  | conditional d r len same | multiply r len same | multiplyLow d r len same =>
+  | conditional d r len same | multiply r len same =>
     subst i
     simp (config := {decide := true}) [step, Op.lockIllegal, Cpu.stopped, live, Cpu.readOperand, Cpu.getReg,
       Cpu.setReg, Cpu.setFlags, Cpu.setRip, Cpu.setMdPair, Cpu.undefBit]
+    all_goals exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+  | multiplyLow d r imm len same =>
+    subst i
+    cases imm <;>
+      simp (config := {decide := true}) [step, Op.lockIllegal, Cpu.stopped, live, Cpu.readOperand, Cpu.getReg,
+        Cpu.setReg, Cpu.setFlags, Cpu.setRip, Cpu.undefBit, imulrEncodable]
     all_goals exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Replay.extension {bytes : List (Array UInt8)} {base : Word} {a : Authority} {s out : Cpu}

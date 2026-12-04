@@ -26,10 +26,11 @@ private theorem linked_platform {i : Instr} (form : LinkedForm i) (s : Cpu) (liv
       subst i
       simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.getReg, Cpu.readOperand, Cpu.setReg, Cpu.setFlags,
         Cpu.setRip, Cpu.undefBit, Cpu.setMdPair, Flags.mulFlags, platformState]
-    | multiplyLow d r n h =>
+    | multiplyLow d r imm n h =>
       subst i
-      rw [step_imulr _ _ _ _ live (by decide) rfl]
-      rfl
+      cases imm <;>
+        simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, Cpu.getReg, Cpu.readOperand,
+          Cpu.setReg, Cpu.setFlags, Cpu.setRip, Cpu.undefBit, imulrEncodable, Flags.mulFlags, platformState]
   | directCall d h =>
     subst i
     by_cases can : canonical (s.rip + 5#64 + d) = true
