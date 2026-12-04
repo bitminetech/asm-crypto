@@ -9,7 +9,7 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Crypto.RISCV64 (CPU Addr Memory)
 open Crypto.RISCV64.SailPort
 
-def maskAST : instruction := .SHIFTIOP (63#6, .Regidx 14#5, .Regidx 30#5, .SRAI)
+def maskAST : instruction := .Make_instruction_S (.SHIFTIOP (63#6, .Regidx 14#5, .Regidx 30#5, .SRAI))
 
 private theorem pause_decoder_enabled (s : RegisterMachine) :
     (currentlyEnabled .Ext_Zihintpause).run s = .ok true s := by

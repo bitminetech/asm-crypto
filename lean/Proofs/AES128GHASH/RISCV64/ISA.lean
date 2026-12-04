@@ -32,7 +32,7 @@ def decodeGhash (bytes : Array UInt8) : Option GhashOp :=
 
 def projectGhash (decoded : Nat × instruction) : Option GhashOp :=
   match decoded with
-  | (width, .SHIFTIOP (amount, .Regidx source, .Regidx target, .SRAI)) =>
+  | (width, .Make_instruction_S (.SHIFTIOP (amount, .Regidx source, .Regidx target, .SRAI))) =>
     if width = 4 ∧ amount = 63#6 ∧ source = 14#5 ∧ target = 30#5 then some .mask else none
   | other => (Crypto.RISCV64.SailPort.polyInstruction other).map (fun op => .aes (.core op))
 
