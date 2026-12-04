@@ -40,7 +40,7 @@ private theorem release_address (s : State) {stack returnAddress : Word}
     (released s).mem.read64 ((released s).sp + 8#64) = returnAddress :=
   (congrArg (fun p => s.mem.read64 (p + 8#64)) sp).trans read
 
-private theorem suffix_at (s : State) {pc sp returnAddress : Word}
+theorem suffix_at (s : State) {pc sp returnAddress : Word}
     (start : s.pc = pc) (stack : s.sp = sp)
     (alignment : (released s).spAligned = true)
     (read : ∀ i : Fin 12, (released s).mem.canRead ((released s).sp + BitVec.ofNat 64 (8 * i.val)) 8 = true)

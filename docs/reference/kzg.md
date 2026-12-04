@@ -871,6 +871,18 @@ crypto_kzg_fr_from_bytes(result, bytes) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `result`, `bytes`.
 
+### Reference and proof
+
+- [Lean canonical scalar parser](../../lean/Reference/KzgFrFromBytes.lean).
+- [ARM64 equal statement](../../lean/Proofs/KzgFrFromBytes/ARMEqual.lean).
+- [x86-64 equal statement](../../lean/Proofs/KzgFrFromBytes/X86Equal.lean).
+- [RV64 equal statement](../../lean/Proofs/KzgFrFromBytes/RISCVEqual.lean).
+
+The proof covers all 32-byte public field encodings. An encoding of a number
+below r succeeds and writes its little-endian Montgomery representation.
+Every other encoding returns `CRYPTO_INVALID_ENCODING` with the output
+bytes unchanged. Paired traces use the same public encoding.
+
 ## Function `crypto_kzg_fr_from_digest`
 
 Reads 32 big-endian bytes as a number n below 2^256, and writes n mod r (`Fr.ofNat` in `hashToBlsField`).
@@ -1065,6 +1077,20 @@ crypto_kzg_fr_to_bytes(bytes, a) -> nothing
 - Symbol: `crypto_kzg_fr_to_bytes`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `bytes`, `a`.
+
+### Reference and proof
+
+- [Lean scalar serialization reference](../../lean/Reference/KzgFrToBytes.lean).
+- [ARM64 equal statement](../../lean/Proofs/KzgFrToBytes/ARMEqual.lean).
+- [x86-64 equal statement](../../lean/Proofs/KzgFrToBytes/X86Equal.lean).
+- [RV64 equal statement](../../lean/Proofs/KzgFrToBytes/RISCVEqual.lean).
+
+The proof covers every 32-byte little-endian Montgomery representative.
+It checks the linked canonical conversion and Montgomery multiplication
+before serializing the result as 32 big-endian bytes. The input may overlap
+the output. The private stack below the entry pointer spans 256 bytes on
+ARM64, 232 bytes on x86-64, and 368 bytes on RV64. The x86-64 call also
+lends its 8-byte return slot.
 
 ## Function `crypto_kzg_roots_of_unity`
 

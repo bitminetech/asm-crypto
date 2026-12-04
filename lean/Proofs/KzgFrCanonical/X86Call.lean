@@ -64,9 +64,12 @@ structure Invocation (base : Val) where
   returnCanonical : canonical (cpu.mem.readSize .q (stack cpu)) = true
   modulusImage : Crypto.Kzg.FrMul.pack (Crypto.Kzg.FrMul.X86_64.correctionConstants cpu (multiplyBase base)) = modulus
   inverseImage : Crypto.Kzg.FrMul.X86_64.constantWord cpu (multiplyBase base) 32 = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
-  permissions : ScopedAuthority (scope base cpu) authority
 
-private theorem within (r : Region) (valid : r.Valid) (offset width : Nat) (nonempty : 0 < width)
+structure BorrowedInvocation (base : Val) where
+  serial : Invocation base
+  permissions : ScopedAuthority (scope base serial.cpu) serial.authority
+
+theorem within (r : Region) (valid : r.Valid) (offset width : Nat) (nonempty : 0 < width)
     (fits : offset + width ≤ r.bytes) :
     let inner : Region := ⟨r.base + BitVec.ofNat 64 offset, width⟩
     inner.Valid ∧ (∀ p, inner.Contains p → r.Contains p) := by

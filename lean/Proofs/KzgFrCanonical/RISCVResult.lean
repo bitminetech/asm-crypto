@@ -174,6 +174,18 @@ private theorem preserved_fixed {base : Addr} {c : Invocation base} {a b d : Lis
     ((path.inner.keeps_register r (closure (child r member))).trans
       (path.wrapper.keeps_register r (closure (wrapper r member))))
 
+theorem outside_writes {base : Addr} (c : Invocation base) {w : Words}
+    (returned : SerialResult (called c.cpu) (multiplied c.cpu) w) (p : Addr)
+    (noOutput : ¬(outputRegion c.cpu).Contains p) (noStack : ¬(stackRegion c.cpu).Contains p) :
+    (finished c.cpu).mem.cells p = c.cpu.mem.cells p := by
+  have noChild : ¬(Crypto.Kzg.FrMul.RISCV64.stackRegion (called c.cpu)).Contains p :=
+    fun h => noStack (c.nested_region.2 p h)
+  have noLocal : ¬(localRegion c.cpu).Contains p := fun h => noStack (c.local_region.2 p h)
+  have addr : (called c.cpu).reg 10 = (outputRegion c.cpu).base := (prepared c).output
+  rw [c.finished_memory, returned.memory, addr, writeLimbs, writeWords_outside _ _ _ _ _
+    (caller_outside_delta _ c.outputValid _ noOutput), save_outside _ c.nested_region.1 _ noChild]
+  exact (prepared c).outside p (caller_outside_delta _ c.local_region.1 _ noLocal)
+
 theorem result_of_schedule {base : Addr} (c : Invocation base) {out : CPU} {w : Words}
     {a b d : List (List Crypto.RISCV64.Access)} (path : Path c a b d)
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) w)
@@ -183,15 +195,7 @@ theorem result_of_schedule {base : Addr} (c : Invocation base) {out : CPU} {w : 
   refine ⟨output, same.pc.symm.trans (c.return_pc w returned), (reg _).trans (c.finished_sp w returned),
     fun i => (reg _).trans (c.saved w returned i), fun r hit => (reg r).trans (preserved_fixed path r hit), ?_⟩
   intro p held outside
-  have noStack : ¬(stackRegion c.cpu).Contains p := fun h => outside (.inr h)
-  have noOutput : ¬(outputRegion c.cpu).Contains p := fun h => outside (.inl h)
-  have noChild : ¬(Crypto.Kzg.FrMul.RISCV64.stackRegion (called c.cpu)).Contains p :=
-    fun h => noStack (c.nested_region.2 p h)
-  have noLocal : ¬(localRegion c.cpu).Contains p := fun h => noStack (c.local_region.2 p h)
-  have addr : (called c.cpu).reg 10 = (outputRegion c.cpu).base := (prepared c).output
-  refine (same.memory p held).symm.trans ?_
-  rw [c.finished_memory, returned.memory, addr, writeLimbs, writeWords_outside _ _ _ _ _
-    (caller_outside_delta _ c.outputValid _ noOutput), save_outside _ c.nested_region.1 _ noChild]
-  exact (prepared c).outside p (caller_outside_delta _ c.local_region.1 _ noLocal)
+  exact (same.memory p held).symm.trans
+    (outside_writes c returned p (fun h => outside (.inl h)) (fun h => outside (.inr h)))
 
 end Crypto.Kzg.FrCanonical.RISCV64

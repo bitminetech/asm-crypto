@@ -56,7 +56,7 @@ private theorem preserved_registers {base : Word} (c : Invocation base) :
     decoded_register_frame _ afterCall _ (by decide +kernel)
   exact (entry.trans body).trans tail
 
-private theorem other_saved (i : Fin 13) (notX18 : i.val ≠ 0) :
+theorem other_saved (i : Fin 13) (notX18 : i.val ≠ 0) :
     ∃ slot : Fin 12, savedRegister slot.val = .gpr (BitVec.ofNat 5 (18 + i.val)) := by
   let index : Nat := if i.val = 11 then 0 else if i.val = 12 then 1 else i.val + 1
   have bounded : index < 12 := by
@@ -90,7 +90,7 @@ private theorem serial_abi {base : Word} {c : Invocation base} (frame : ReturnFr
     rw [← reg]
     exact frame.saves slot
 
-private theorem limbs_written (m : Arm64.Memory) (address : Word) (output : Words) :
+theorem limbs_written (m : Arm64.Memory) (address : Word) (output : Words) :
     readLimbs (writeLimbs m address output) address = output := by
   have limb (i : Fin 4) := writeWords_word m address (wordAt output) 4 i.val i.isLt (by decide)
   cases output

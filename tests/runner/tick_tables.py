@@ -6,7 +6,7 @@ Usage: python3 -I tests/runner/tick_tables.py RESULTS_DIR BUILD_DIR [ARM64_EQUAL
        [--x86-equal-receipt PATH] [--riscv64-equal-receipt PATH] [--hmac-equal-receipt PATH] [--hkdf-equal-receipt PATH]
        [--keccak-equal-receipt PATH] [--chacha-equal-receipt PATH] [--poly1305-equal-receipt PATH]
        [--aead-equal-receipt PATH] [--ctr-equal-receipt PATH] [--aes-core-equal-receipt PATH] [--sha512-init-equal-receipt PATH] [--x25519-cswap-equal-receipt PATH]
-       [--kzg-cell-indices-equal-receipt PATH] [--x25519-add-equal-receipt PATH] [--ed25519-fe-add-equal-receipt PATH] [--ed25519-fe-freeze-equal-receipt PATH] [--x25519-sub-equal-receipt PATH] [--ed25519-fe-sub-equal-receipt PATH] [--x25519-mul-a24-equal-receipt PATH] [--x25519-mul-equal-receipt PATH] [--x25519-invert-equal-receipt PATH] [--ed25519-fe-mul-equal-receipt PATH] [--bls-fp-neg-equal-receipt PATH] [--bls-g1-neg-equal-receipt PATH] [--bls-g2-neg-equal-receipt PATH] [--bls-fp-sub-equal-receipt PATH] [--bls-fp-add-equal-receipt PATH] [--bls-fp2-add-equal-receipt PATH] [--bls-fp2-sub-equal-receipt PATH] [--bls-fp2-neg-equal-receipt PATH] [--bls-fp6-add-equal-receipt PATH] [--bls-fp6-sub-equal-receipt PATH] [--bls-fp6-neg-equal-receipt PATH] [--bls-fp12-conjugate-equal-receipt PATH] [--bls-fp2-mul-nr-equal-receipt PATH] [--kzg-fr-canonical-equal-receipt PATH] [--kzg-fr-sub-equal-receipt PATH] [--kzg-fr-add-equal-receipt PATH] [--kzg-fr-mul-equal-receipt PATH] [--kzg-fr-from-digest-equal-receipt PATH] [--kzg-fr-from-u64-equal-receipt PATH] [--kzg-fr-neg-equal-receipt PATH] [--kzg-bit-reversal-equal-receipt PATH]
+       [--kzg-cell-indices-equal-receipt PATH] [--x25519-add-equal-receipt PATH] [--ed25519-fe-add-equal-receipt PATH] [--ed25519-fe-freeze-equal-receipt PATH] [--x25519-sub-equal-receipt PATH] [--ed25519-fe-sub-equal-receipt PATH] [--x25519-mul-a24-equal-receipt PATH] [--x25519-mul-equal-receipt PATH] [--x25519-invert-equal-receipt PATH] [--ed25519-fe-mul-equal-receipt PATH] [--bls-fp-neg-equal-receipt PATH] [--bls-g1-neg-equal-receipt PATH] [--bls-g2-neg-equal-receipt PATH] [--bls-fp-sub-equal-receipt PATH] [--bls-fp-add-equal-receipt PATH] [--bls-fp2-add-equal-receipt PATH] [--bls-fp2-sub-equal-receipt PATH] [--bls-fp2-neg-equal-receipt PATH] [--bls-fp6-add-equal-receipt PATH] [--bls-fp6-sub-equal-receipt PATH] [--bls-fp6-neg-equal-receipt PATH] [--bls-fp12-conjugate-equal-receipt PATH] [--bls-fp2-mul-nr-equal-receipt PATH] [--p256-mod-mul-equal-receipt PATH] [--secp256k1-mod-mul-equal-receipt PATH] [--bls-fp-mul-equal-receipt PATH] [--bls-fp6-mul-v-equal-receipt PATH] [--kzg-fr-canonical-equal-receipt PATH] [--kzg-fr-sub-equal-receipt PATH] [--kzg-fr-add-equal-receipt PATH] [--kzg-fr-mul-equal-receipt PATH] [--kzg-fr-from-digest-equal-receipt PATH] [--kzg-fr-to-bytes-equal-receipt PATH] [--kzg-fr-from-bytes-equal-receipt PATH] [--kzg-fr-from-u64-equal-receipt PATH] [--kzg-fr-neg-equal-receipt PATH] [--kzg-bit-reversal-equal-receipt PATH]
        [--modular-equal-receipt FAMILY PATH] ...
 Runs from the repo root.
 
@@ -208,13 +208,13 @@ def tick(function, role, os_name, isa, results_dir, graph, roles):
 
 def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=False, chacha=False, poly1305=False, aead=False, ctr=False, aes_core=False,
                        sha512_init=False, x25519_cswap=False,
-                       kzg_cell_indices=False, x25519_add=False, ed25519_fe_add=False, ed25519_fe_freeze=False, x25519_sub=False, ed25519_fe_sub=False, x25519_mul_a24=False, x25519_mul=False, ed25519_fe_mul=False, bls_fp_neg=False, bls_g1_neg=False, bls_g2_neg=False, bls_fp_sub=False, kzg_fr_sub=False, kzg_fr_add=False, kzg_fr_mul=False, kzg_fr_from_digest=False, kzg_fr_from_u64=False, kzg_fr_neg=False, kzg_bit_reversal=False, aes_ghash=False, bls_fp_add=False, bls_fp2_add=False, bls_fp2_sub=False, bls_fp2_neg=False, bls_fp6_add=False, bls_fp6_sub=False, bls_fp6_neg=False, bls_fp12_conjugate=False, bls_fp2_mul_nr=False, kzg_fr_canonical=False, x25519_invert=False):
+                       kzg_cell_indices=False, x25519_add=False, ed25519_fe_add=False, ed25519_fe_freeze=False, x25519_sub=False, ed25519_fe_sub=False, x25519_mul_a24=False, x25519_mul=False, ed25519_fe_mul=False, bls_fp_neg=False, bls_g1_neg=False, bls_g2_neg=False, bls_fp_sub=False, kzg_fr_sub=False, kzg_fr_add=False, kzg_fr_mul=False, kzg_fr_from_digest=False, kzg_fr_to_bytes=False, kzg_fr_from_bytes=False, kzg_fr_from_u64=False, kzg_fr_neg=False, kzg_bit_reversal=False, aes_ghash=False, bls_fp_add=False, bls_fp2_add=False, bls_fp2_sub=False, bls_fp2_neg=False, bls_fp6_add=False, bls_fp6_sub=False, bls_fp6_neg=False, bls_fp12_conjugate=False, bls_fp2_mul_nr=False, p256_mod_mul=False, secp256k1_mod_mul=False, bls_fp_mul=False, bls_fp6_mul_v=False, kzg_fr_canonical=False, x25519_invert=False, x25519=False):
     if receipt_path is None:
         return {}
     try:
         from hmac_equal import (AES_CORE, AES_GHASH, CHACHA, CHACHA20_POLY1305, CTR, HKDF, HMAC, KECCAK, POLY1305,
                                 SHA512_INIT, X25519_CSWAP,
-                                KZG_CELL_INDICES, X25519_ADD, ED25519_FE_ADD, ED25519_FE_FREEZE, X25519_SUB, ED25519_FE_SUB, BLS_FP_NEG, BLS_G1_NEG, BLS_G2_NEG, BLS_FP_SUB, BLS_FP_ADD, BLS_FP2_ADD, BLS_FP2_SUB, BLS_FP2_NEG, BLS_FP6_ADD, BLS_FP6_SUB, BLS_FP6_NEG, BLS_FP12_CONJUGATE, BLS_FP2_MUL_NR, KZG_FR_CANONICAL, KZG_FR_SUB, KZG_FR_ADD, KZG_FR_MUL, KZG_FR_FROM_DIGEST, KZG_FR_FROM_U64, KZG_FR_NEG, KZG_BIT_REVERSAL, X25519_MUL_A24, X25519_MUL, X25519_INVERT, ED25519_FE_MUL, validate_receipt)
+                                KZG_CELL_INDICES, X25519_ADD, ED25519_FE_ADD, ED25519_FE_FREEZE, X25519_SUB, ED25519_FE_SUB, BLS_FP_NEG, BLS_G1_NEG, BLS_G2_NEG, BLS_FP_SUB, BLS_FP_ADD, BLS_FP2_ADD, BLS_FP2_SUB, BLS_FP2_NEG, BLS_FP6_ADD, BLS_FP6_SUB, BLS_FP6_NEG, BLS_FP12_CONJUGATE, BLS_FP2_MUL_NR, P256_MOD_MUL, SECP256K1_MOD_MUL, BLS_FP_MUL, BLS_FP6_MUL_V, KZG_FR_CANONICAL, KZG_FR_SUB, KZG_FR_ADD, KZG_FR_MUL, KZG_FR_FROM_DIGEST, KZG_FR_TO_BYTES, KZG_FR_FROM_BYTES, KZG_FR_FROM_U64, KZG_FR_NEG, KZG_BIT_REVERSAL, X25519_MUL_A24, X25519_MUL, X25519_INVERT, X25519, ED25519_FE_MUL, validate_receipt)
         proof = HMAC
         if hkdf:
             proof = HKDF
@@ -274,6 +274,14 @@ def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=Fals
             proof = BLS_FP12_CONJUGATE
         if bls_fp2_mul_nr:
             proof = BLS_FP2_MUL_NR
+        if p256_mod_mul:
+            proof = P256_MOD_MUL
+        if secp256k1_mod_mul:
+            proof = SECP256K1_MOD_MUL
+        if bls_fp_mul:
+            proof = BLS_FP_MUL
+        if bls_fp6_mul_v:
+            proof = BLS_FP6_MUL_V
         if kzg_fr_canonical:
             proof = KZG_FR_CANONICAL
         if kzg_fr_sub:
@@ -284,6 +292,10 @@ def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=Fals
             proof = KZG_FR_MUL
         if kzg_fr_from_digest:
             proof = KZG_FR_FROM_DIGEST
+        if kzg_fr_to_bytes:
+            proof = KZG_FR_TO_BYTES
+        if kzg_fr_from_bytes:
+            proof = KZG_FR_FROM_BYTES
         if kzg_fr_from_u64:
             proof = KZG_FR_FROM_U64
         if kzg_fr_neg:
@@ -296,6 +308,8 @@ def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=Fals
             proof = X25519_MUL
         if x25519_invert:
             proof = X25519_INVERT
+        if x25519:
+            proof = X25519
         if ed25519_fe_mul:
             proof = ED25519_FE_MUL
         receipt = json.loads(Path(receipt_path).read_text())
@@ -322,7 +336,7 @@ def table(function, role, results_dir, graphs, roles, equal_checked=False, x86_e
           riscv64_equal_checked=False, hmac_claims=None, hkdf_claims=None, keccak_claims=None, chacha_claims=None,
           poly1305_claims=None, aead_claims=None, ctr_claims=None, aes_core_claims=None,
           sha512_init_claims=None, x25519_cswap_claims=None,
-          kzg_cell_indices_claims=None, x25519_add_claims=None, ed25519_fe_add_claims=None, ed25519_fe_freeze_claims=None, x25519_sub_claims=None, ed25519_fe_sub_claims=None, modular_claims=(), x25519_mul_a24_claims=None, x25519_mul_claims=None, ed25519_fe_mul_claims=None, bls_fp_neg_claims=None, bls_g1_neg_claims=None, bls_g2_neg_claims=None, bls_fp_sub_claims=None, kzg_fr_sub_claims=None, kzg_fr_add_claims=None, kzg_fr_mul_claims=None, kzg_fr_from_digest_claims=None, kzg_fr_from_u64_claims=None, kzg_fr_neg_claims=None, kzg_bit_reversal_claims=None, aes_ghash_claims=None, bls_fp_add_claims=None, bls_fp2_add_claims=None, bls_fp2_sub_claims=None, bls_fp2_neg_claims=None, bls_fp6_add_claims=None, bls_fp6_sub_claims=None, bls_fp6_neg_claims=None, bls_fp12_conjugate_claims=None, bls_fp2_mul_nr_claims=None, kzg_fr_canonical_claims=None, x25519_invert_claims=None):
+          kzg_cell_indices_claims=None, x25519_add_claims=None, ed25519_fe_add_claims=None, ed25519_fe_freeze_claims=None, x25519_sub_claims=None, ed25519_fe_sub_claims=None, modular_claims=(), x25519_mul_a24_claims=None, x25519_mul_claims=None, ed25519_fe_mul_claims=None, bls_fp_neg_claims=None, bls_g1_neg_claims=None, bls_g2_neg_claims=None, bls_fp_sub_claims=None, kzg_fr_sub_claims=None, kzg_fr_add_claims=None, kzg_fr_mul_claims=None, kzg_fr_from_digest_claims=None, kzg_fr_to_bytes_claims=None, kzg_fr_from_bytes_claims=None, kzg_fr_from_u64_claims=None, kzg_fr_neg_claims=None, kzg_bit_reversal_claims=None, aes_ghash_claims=None, bls_fp_add_claims=None, bls_fp2_add_claims=None, bls_fp2_sub_claims=None, bls_fp2_neg_claims=None, bls_fp6_add_claims=None, bls_fp6_sub_claims=None, bls_fp6_neg_claims=None, bls_fp12_conjugate_claims=None, bls_fp2_mul_nr_claims=None, p256_mod_mul_claims=None, secp256k1_mod_mul_claims=None, bls_fp_mul_claims=None, bls_fp6_mul_v_claims=None, kzg_fr_canonical_claims=None, x25519_invert_claims=None, x25519_claims=None):
     lines = [f"### `{function}`", "", "| ISA | Linux | Windows | macOS | `equal` |", "|---|---|---|---|---|"]
     for isa, label in ISAS:
         cells = [TICK if tick(function, role, o, isa, results_dir, graphs[isa], roles) else "" for o in OSES]
@@ -336,7 +350,7 @@ def table(function, role, results_dir, graphs, roles, equal_checked=False, x86_e
             cell == TICK and function in (claims or {}).get(f"{os_name}-{isa}", ())
             for os_name, cell in zip(OSES, cells) if (os_name, isa) in SUPPORTED)
             for claims in (keccak_claims, chacha_claims, poly1305_claims, aead_claims, ctr_claims, aes_core_claims,
-                           sha512_init_claims, x25519_cswap_claims, kzg_cell_indices_claims, x25519_add_claims, ed25519_fe_add_claims, ed25519_fe_freeze_claims, x25519_sub_claims, ed25519_fe_sub_claims, x25519_mul_a24_claims, x25519_mul_claims, ed25519_fe_mul_claims, bls_fp_neg_claims, bls_g1_neg_claims, bls_g2_neg_claims, bls_fp_sub_claims, kzg_fr_sub_claims, kzg_fr_add_claims, kzg_fr_mul_claims, kzg_fr_from_digest_claims, kzg_fr_from_u64_claims, kzg_fr_neg_claims, kzg_bit_reversal_claims, aes_ghash_claims, bls_fp_add_claims, bls_fp2_add_claims, bls_fp2_sub_claims, bls_fp2_neg_claims, bls_fp6_add_claims, bls_fp6_sub_claims, bls_fp6_neg_claims, bls_fp12_conjugate_claims, bls_fp2_mul_nr_claims, kzg_fr_canonical_claims, x25519_invert_claims, *modular_claims))
+                           sha512_init_claims, x25519_cswap_claims, kzg_cell_indices_claims, x25519_add_claims, ed25519_fe_add_claims, ed25519_fe_freeze_claims, x25519_sub_claims, ed25519_fe_sub_claims, x25519_mul_a24_claims, x25519_mul_claims, ed25519_fe_mul_claims, bls_fp_neg_claims, bls_g1_neg_claims, bls_g2_neg_claims, bls_fp_sub_claims, kzg_fr_sub_claims, kzg_fr_add_claims, kzg_fr_mul_claims, kzg_fr_from_digest_claims, kzg_fr_to_bytes_claims, kzg_fr_from_bytes_claims, kzg_fr_from_u64_claims, kzg_fr_neg_claims, kzg_bit_reversal_claims, aes_ghash_claims, bls_fp_add_claims, bls_fp2_add_claims, bls_fp2_sub_claims, bls_fp2_neg_claims, bls_fp6_add_claims, bls_fp6_sub_claims, bls_fp6_neg_claims, bls_fp12_conjugate_claims, bls_fp2_mul_nr_claims, p256_mod_mul_claims, secp256k1_mod_mul_claims, bls_fp_mul_claims, bls_fp6_mul_v_claims, kzg_fr_canonical_claims, x25519_invert_claims, x25519_claims, *modular_claims))
         lines.append("| " + " | ".join([label] + cells + [TICK if proof or linux_proof or all_targets_proof else ""]) + " |")
     return "\n".join(lines)
 
@@ -346,7 +360,7 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
          poly1305_receipt_path=None, aead_receipt_path=None, ctr_receipt_path=None, aes_core_receipt_path=None,
          sha512_init_receipt_path=None, x25519_cswap_receipt_path=None,
          kzg_cell_indices_receipt_path=None, x25519_add_receipt_path=None, ed25519_fe_add_receipt_path=None, ed25519_fe_freeze_receipt_path=None, x25519_sub_receipt_path=None, ed25519_fe_sub_receipt_path=None,
-         modular_receipts=(), x25519_mul_a24_receipt_path=None, x25519_mul_receipt_path=None, ed25519_fe_mul_receipt_path=None, bls_fp_neg_receipt_path=None, bls_g1_neg_receipt_path=None, bls_g2_neg_receipt_path=None, bls_fp_sub_receipt_path=None, kzg_fr_sub_receipt_path=None, kzg_fr_add_receipt_path=None, kzg_fr_mul_receipt_path=None, kzg_fr_from_digest_receipt_path=None, kzg_fr_from_u64_receipt_path=None, kzg_fr_neg_receipt_path=None, kzg_bit_reversal_receipt_path=None, aes_ghash_receipt_path=None, bls_fp_add_receipt_path=None, bls_fp2_add_receipt_path=None, bls_fp2_sub_receipt_path=None, bls_fp2_neg_receipt_path=None, bls_fp6_add_receipt_path=None, bls_fp6_sub_receipt_path=None, bls_fp6_neg_receipt_path=None, bls_fp12_conjugate_receipt_path=None, bls_fp2_mul_nr_receipt_path=None, kzg_fr_canonical_receipt_path=None, x25519_invert_receipt_path=None):
+         modular_receipts=(), x25519_mul_a24_receipt_path=None, x25519_mul_receipt_path=None, ed25519_fe_mul_receipt_path=None, bls_fp_neg_receipt_path=None, bls_g1_neg_receipt_path=None, bls_g2_neg_receipt_path=None, bls_fp_sub_receipt_path=None, kzg_fr_sub_receipt_path=None, kzg_fr_add_receipt_path=None, kzg_fr_mul_receipt_path=None, kzg_fr_from_digest_receipt_path=None, kzg_fr_to_bytes_receipt_path=None, kzg_fr_from_bytes_receipt_path=None, kzg_fr_from_u64_receipt_path=None, kzg_fr_neg_receipt_path=None, kzg_bit_reversal_receipt_path=None, aes_ghash_receipt_path=None, bls_fp_add_receipt_path=None, bls_fp2_add_receipt_path=None, bls_fp2_sub_receipt_path=None, bls_fp2_neg_receipt_path=None, bls_fp6_add_receipt_path=None, bls_fp6_sub_receipt_path=None, bls_fp6_neg_receipt_path=None, bls_fp12_conjugate_receipt_path=None, bls_fp2_mul_nr_receipt_path=None, p256_mod_mul_receipt_path=None, secp256k1_mod_mul_receipt_path=None, bls_fp_mul_receipt_path=None, bls_fp6_mul_v_receipt_path=None, kzg_fr_canonical_receipt_path=None, x25519_invert_receipt_path=None, x25519_receipt_path=None):
     root = Path(__file__).resolve().parents[2]
     equal_checked = checked_equal(receipt_path, build_dir, root)
     x86_equal_checked = checked_x86_equal(x86_receipt_path, build_dir, root)
@@ -376,6 +390,7 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
     x25519_mul_a24_claims = checked_hmac_equal(x25519_mul_a24_receipt_path, build_dir, root, x25519_mul_a24=True)
     x25519_mul_claims = checked_hmac_equal(x25519_mul_receipt_path, build_dir, root, x25519_mul=True)
     x25519_invert_claims = checked_hmac_equal(x25519_invert_receipt_path, build_dir, root, x25519_invert=True)
+    x25519_claims = checked_hmac_equal(x25519_receipt_path, build_dir, root, x25519=True)
     ed25519_fe_mul_claims = checked_hmac_equal(ed25519_fe_mul_receipt_path, build_dir, root, ed25519_fe_mul=True)
     bls_g1_neg_claims = checked_hmac_equal(bls_g1_neg_receipt_path, build_dir, root, bls_g1_neg=True)
     bls_g2_neg_claims = checked_hmac_equal(bls_g2_neg_receipt_path, build_dir, root, bls_g2_neg=True)
@@ -388,6 +403,10 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
     bls_fp6_neg_claims = checked_hmac_equal(bls_fp6_neg_receipt_path, build_dir, root, bls_fp6_neg=True)
     bls_fp12_conjugate_claims = checked_hmac_equal(bls_fp12_conjugate_receipt_path, build_dir, root, bls_fp12_conjugate=True)
     bls_fp2_mul_nr_claims = checked_hmac_equal(bls_fp2_mul_nr_receipt_path, build_dir, root, bls_fp2_mul_nr=True)
+    p256_mod_mul_claims = checked_hmac_equal(p256_mod_mul_receipt_path, build_dir, root, p256_mod_mul=True)
+    secp256k1_mod_mul_claims = checked_hmac_equal(secp256k1_mod_mul_receipt_path, build_dir, root, secp256k1_mod_mul=True)
+    bls_fp_mul_claims = checked_hmac_equal(bls_fp_mul_receipt_path, build_dir, root, bls_fp_mul=True)
+    bls_fp6_mul_v_claims = checked_hmac_equal(bls_fp6_mul_v_receipt_path, build_dir, root, bls_fp6_mul_v=True)
     kzg_fr_canonical_claims = checked_hmac_equal(kzg_fr_canonical_receipt_path, build_dir, root, kzg_fr_canonical=True)
     bls_fp6_sub_claims = checked_hmac_equal(bls_fp6_sub_receipt_path, build_dir, root, bls_fp6_sub=True)
     bls_fp6_add_claims = checked_hmac_equal(bls_fp6_add_receipt_path, build_dir, root, bls_fp6_add=True)
@@ -395,6 +414,8 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
     kzg_fr_add_claims = checked_hmac_equal(kzg_fr_add_receipt_path, build_dir, root, kzg_fr_add=True)
     kzg_fr_mul_claims = checked_hmac_equal(kzg_fr_mul_receipt_path, build_dir, root, kzg_fr_mul=True)
     kzg_fr_from_digest_claims = checked_hmac_equal(kzg_fr_from_digest_receipt_path, build_dir, root, kzg_fr_from_digest=True)
+    kzg_fr_to_bytes_claims = checked_hmac_equal(kzg_fr_to_bytes_receipt_path, build_dir, root, kzg_fr_to_bytes=True)
+    kzg_fr_from_bytes_claims = checked_hmac_equal(kzg_fr_from_bytes_receipt_path, build_dir, root, kzg_fr_from_bytes=True)
     kzg_fr_from_u64_claims = checked_hmac_equal(kzg_fr_from_u64_receipt_path, build_dir, root, kzg_fr_from_u64=True)
     kzg_fr_neg_claims = checked_hmac_equal(kzg_fr_neg_receipt_path, build_dir, root, kzg_fr_neg=True)
     kzg_bit_reversal_claims = checked_hmac_equal(kzg_bit_reversal_receipt_path, build_dir, root, kzg_bit_reversal=True)
@@ -410,7 +431,7 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
         end = re.search(r"^## ", text[m.end():], re.M)
         rest = text[m.end() + end.start():] if end else ""
         tables = "\n\n".join(table(f, r, results_dir, graphs, roles, equal_checked, x86_equal_checked, riscv64_equal_checked, hmac_claims, hkdf_claims, keccak_claims, chacha_claims, poly1305_claims, aead_claims, ctr_claims, aes_core_claims,
-                                  sha512_init_claims, x25519_cswap_claims, kzg_cell_indices_claims, x25519_add_claims, ed25519_fe_add_claims, ed25519_fe_freeze_claims, x25519_sub_claims, ed25519_fe_sub_claims, modular_claims, x25519_mul_a24_claims, x25519_mul_claims, ed25519_fe_mul_claims, bls_fp_neg_claims, bls_g1_neg_claims, bls_g2_neg_claims, bls_fp_sub_claims, kzg_fr_sub_claims, kzg_fr_add_claims, kzg_fr_mul_claims, kzg_fr_from_digest_claims, kzg_fr_from_u64_claims, kzg_fr_neg_claims, kzg_bit_reversal_claims, aes_ghash_claims, bls_fp_add_claims, bls_fp2_add_claims, bls_fp2_sub_claims, bls_fp2_neg_claims, bls_fp6_add_claims, bls_fp6_sub_claims, bls_fp6_neg_claims, bls_fp12_conjugate_claims, bls_fp2_mul_nr_claims, kzg_fr_canonical_claims, x25519_invert_claims)
+                                  sha512_init_claims, x25519_cswap_claims, kzg_cell_indices_claims, x25519_add_claims, ed25519_fe_add_claims, ed25519_fe_freeze_claims, x25519_sub_claims, ed25519_fe_sub_claims, modular_claims, x25519_mul_a24_claims, x25519_mul_claims, ed25519_fe_mul_claims, bls_fp_neg_claims, bls_g1_neg_claims, bls_g2_neg_claims, bls_fp_sub_claims, kzg_fr_sub_claims, kzg_fr_add_claims, kzg_fr_mul_claims, kzg_fr_from_digest_claims, kzg_fr_to_bytes_claims, kzg_fr_from_bytes_claims, kzg_fr_from_u64_claims, kzg_fr_neg_claims, kzg_bit_reversal_claims, aes_ghash_claims, bls_fp_add_claims, bls_fp2_add_claims, bls_fp2_sub_claims, bls_fp2_neg_claims, bls_fp6_add_claims, bls_fp6_sub_claims, bls_fp6_neg_claims, bls_fp12_conjugate_claims, bls_fp2_mul_nr_claims, p256_mod_mul_claims, secp256k1_mod_mul_claims, bls_fp_mul_claims, bls_fp6_mul_v_claims, kzg_fr_canonical_claims, x25519_invert_claims, x25519_claims)
                              for f, r in functions)
         new = text[: m.end()] + "\n" + MARKER + "\n\n" + tables + "\n" + ("\n" + rest if rest else "")
         if new != text:
@@ -447,6 +468,7 @@ if __name__ == "__main__":
     parser.add_argument("--x25519-mul-a24-equal-receipt")
     parser.add_argument("--x25519-mul-equal-receipt")
     parser.add_argument("--x25519-invert-equal-receipt")
+    parser.add_argument("--x25519-equal-receipt")
     parser.add_argument("--ed25519-fe-mul-equal-receipt")
     parser.add_argument("--bls-fp-neg-equal-receipt")
     parser.add_argument("--bls-g1-neg-equal-receipt")
@@ -461,11 +483,17 @@ if __name__ == "__main__":
     parser.add_argument("--bls-fp6-neg-equal-receipt")
     parser.add_argument("--bls-fp12-conjugate-equal-receipt")
     parser.add_argument("--bls-fp2-mul-nr-equal-receipt")
+    parser.add_argument("--p256-mod-mul-equal-receipt")
+    parser.add_argument("--secp256k1-mod-mul-equal-receipt")
+    parser.add_argument("--bls-fp-mul-equal-receipt")
+    parser.add_argument("--bls-fp6-mul-v-equal-receipt")
     parser.add_argument("--kzg-fr-canonical-equal-receipt")
     parser.add_argument("--kzg-fr-sub-equal-receipt")
     parser.add_argument("--kzg-fr-add-equal-receipt")
     parser.add_argument("--kzg-fr-mul-equal-receipt")
     parser.add_argument("--kzg-fr-from-digest-equal-receipt")
+    parser.add_argument("--kzg-fr-to-bytes-equal-receipt")
+    parser.add_argument("--kzg-fr-from-bytes-equal-receipt")
     parser.add_argument("--kzg-fr-from-u64-equal-receipt")
     parser.add_argument("--kzg-fr-neg-equal-receipt")
     parser.add_argument("--kzg-bit-reversal-equal-receipt")
@@ -480,6 +508,6 @@ if __name__ == "__main__":
          args.poly1305_equal_receipt, args.aead_equal_receipt, args.ctr_equal_receipt, args.aes_core_equal_receipt,
          args.sha512_init_equal_receipt, args.x25519_cswap_equal_receipt,
          args.kzg_cell_indices_equal_receipt, args.x25519_add_equal_receipt, args.ed25519_fe_add_equal_receipt, args.ed25519_fe_freeze_equal_receipt, args.x25519_sub_equal_receipt, args.ed25519_fe_sub_equal_receipt,
-         args.modular_equal_receipt, args.x25519_mul_a24_equal_receipt, args.x25519_mul_equal_receipt, args.ed25519_fe_mul_equal_receipt, args.bls_fp_neg_equal_receipt, args.bls_g1_neg_equal_receipt, args.bls_g2_neg_equal_receipt, args.bls_fp_sub_equal_receipt, args.kzg_fr_sub_equal_receipt, args.kzg_fr_add_equal_receipt, args.kzg_fr_mul_equal_receipt, args.kzg_fr_from_digest_equal_receipt, args.kzg_fr_from_u64_equal_receipt, args.kzg_fr_neg_equal_receipt, args.kzg_bit_reversal_equal_receipt,
-         aes_ghash_receipt_path=args.aes_ghash_equal_receipt, bls_fp_add_receipt_path=args.bls_fp_add_equal_receipt, bls_fp2_add_receipt_path=args.bls_fp2_add_equal_receipt, bls_fp2_sub_receipt_path=args.bls_fp2_sub_equal_receipt, bls_fp2_neg_receipt_path=args.bls_fp2_neg_equal_receipt, bls_fp6_add_receipt_path=args.bls_fp6_add_equal_receipt, bls_fp6_sub_receipt_path=args.bls_fp6_sub_equal_receipt, bls_fp6_neg_receipt_path=args.bls_fp6_neg_equal_receipt, bls_fp12_conjugate_receipt_path=args.bls_fp12_conjugate_equal_receipt, bls_fp2_mul_nr_receipt_path=args.bls_fp2_mul_nr_equal_receipt, kzg_fr_canonical_receipt_path=args.kzg_fr_canonical_equal_receipt,
-         x25519_invert_receipt_path=args.x25519_invert_equal_receipt)
+         args.modular_equal_receipt, args.x25519_mul_a24_equal_receipt, args.x25519_mul_equal_receipt, args.ed25519_fe_mul_equal_receipt, args.bls_fp_neg_equal_receipt, args.bls_g1_neg_equal_receipt, args.bls_g2_neg_equal_receipt, args.bls_fp_sub_equal_receipt, args.kzg_fr_sub_equal_receipt, args.kzg_fr_add_equal_receipt, args.kzg_fr_mul_equal_receipt, args.kzg_fr_from_digest_equal_receipt, args.kzg_fr_to_bytes_equal_receipt, args.kzg_fr_from_bytes_equal_receipt, args.kzg_fr_from_u64_equal_receipt, args.kzg_fr_neg_equal_receipt, args.kzg_bit_reversal_equal_receipt,
+         aes_ghash_receipt_path=args.aes_ghash_equal_receipt, bls_fp_add_receipt_path=args.bls_fp_add_equal_receipt, bls_fp2_add_receipt_path=args.bls_fp2_add_equal_receipt, bls_fp2_sub_receipt_path=args.bls_fp2_sub_equal_receipt, bls_fp2_neg_receipt_path=args.bls_fp2_neg_equal_receipt, bls_fp6_add_receipt_path=args.bls_fp6_add_equal_receipt, bls_fp6_sub_receipt_path=args.bls_fp6_sub_equal_receipt, bls_fp6_neg_receipt_path=args.bls_fp6_neg_equal_receipt, bls_fp12_conjugate_receipt_path=args.bls_fp12_conjugate_equal_receipt, bls_fp2_mul_nr_receipt_path=args.bls_fp2_mul_nr_equal_receipt, p256_mod_mul_receipt_path=args.p256_mod_mul_equal_receipt, secp256k1_mod_mul_receipt_path=args.secp256k1_mod_mul_equal_receipt, bls_fp_mul_receipt_path=args.bls_fp_mul_equal_receipt, bls_fp6_mul_v_receipt_path=args.bls_fp6_mul_v_equal_receipt, kzg_fr_canonical_receipt_path=args.kzg_fr_canonical_equal_receipt,
+         x25519_invert_receipt_path=args.x25519_invert_equal_receipt, x25519_receipt_path=args.x25519_equal_receipt)

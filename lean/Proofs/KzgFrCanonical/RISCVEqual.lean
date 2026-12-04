@@ -67,7 +67,7 @@ private theorem tail_trace (s t : CPU) (pc : s.pc = t.pc) (stack : s.reg 2#5 = t
   have event (u : CPU) : observations [ret] u = [[.fetch u.pc 2]] := rfl
   rw [event, event, final.2.pc]
 
-private theorem same_trace {base : Addr} {a b : Invocation base} (same : SamePublic a b)
+theorem same_trace {base : Addr} {a b : Invocation base} (same : SamePublic a b)
     {a₀ a₁ a₂ b₀ b₁ b₂ : List (List Access)} (left : Path a a₀ a₁ a₂) (right : Path b b₀ b₁ b₂) :
     a₀ ++ a₁ ++ a₂ = b₀ ++ b₁ ++ b₂ := by
   have pre := left.wrapper.observations_eq.trans ((first_trace same).trans right.wrapper.observations_eq.symm)
@@ -83,33 +83,35 @@ private theorem same_trace {base : Addr} {a b : Invocation base} (same : SamePub
 
 def stepBound : Nat := transfer.length + Crypto.Kzg.FrMul.RISCV64.program.length + afterCall.length
 
-theorem run_call {base : Addr} (c : Invocation base) (env : c.Environment) :
+theorem run_call {base : Addr} (borrow : BorrowedInvocation base) (env : borrow.serial.Environment) :
+    let c := borrow.serial
     ∃ out a b d, Path c a b d ∧
       let seen := a ++ b ++ d
       SailExecution c env seen out ∧ seen.length ≤ stepBound ∧ Result c out.1 ∧
       ∀ e ∈ seen, ∀ access ∈ e, CallAccess (scope base c.cpu) (memoryEvent access) := by
+  let c := borrow.serial
   obtain ⟨w, returned⟩ := c.native_mul
   obtain ⟨a, b, d, path⟩ := native_path c w returned
-  obtain ⟨out, native, agrees⟩ := path.scheduled env
+  obtain ⟨out, native, agrees⟩ := path.scheduled env borrow.permissionScope
   have bound : (a ++ b ++ d).length ≤ stepBound := by
     simp only [List.length_append, path.wrapper.event_count, path.inner.event_count, path.tail.event_count, stepBound, Nat.le_refl]
-  exact ⟨out, a, b, d, path, native, bound, result_of_schedule c path returned agrees, path.allowed⟩
+  exact ⟨out, a, b, d, path, native, bound, result_of_schedule c path returned agrees, path.allowed borrow.permissionScope⟩
 
 def specification : BorrowedNative where
   State := EndState
   Event := List Access
-  Call := Invocation
-  Environment := Invocation.Environment
+  Call := BorrowedInvocation
+  Environment := fun c => c.serial.Environment
   Profile := fun _ => List Access → Nat
-  scope := fun {base} c => scope base c.cpu
+  scope := fun {base} c => scope base c.serial.cpu
   accesses := List.map memoryEvent
   environmentAccess env tick s := env.event tick s.1
   permittedEnvironment env tick s := env.permitted tick s.1
-  result := fun c out => Result c out.1
+  result := fun c out => Result c.serial out.1
   stepBound := fun _ => stepBound
-  scheduled := SailExecution
-  costed := fun c env profile seen out cost => SailExecution c env seen out ∧ cost = (seen.map profile).sum
-  samePublic := SamePublic
+  scheduled := fun c env seen out => SailExecution c.serial env seen out
+  costed := fun c env profile seen out cost => SailExecution c.serial env seen out ∧ cost = (seen.map profile).sum
+  samePublic := fun a b => SamePublic a.serial b.serial
 
 namespace kzg_fr_canonical
 

@@ -55,7 +55,7 @@ inductive LinkedForm : Image → Instr → Prop where
   | multiply {i : Instr} (form : Crypto.Kzg.FrMul.X86_64.LocalForm i) : LinkedForm .callee i
   | directCall {i : Instr} (disp : Val) (form : i = ⟨.call (.rel disp), 5⟩) : LinkedForm .wrapper i
 
-private theorem LinkedForm.memory_effect {r : Image} {i : Instr} (form : LinkedForm r i) (s : Cpu) (other : Mem)
+theorem LinkedForm.memory_effect {r : Image} {i : Instr} (form : LinkedForm r i) (s : Cpu) (other : Mem)
     (data : List DataAccess) (live : s.ms = none) (observed : r.observes s i = some data)
     (reads : ReadsAgree data s.mem other) :
     ∃ effect : MemoryEffect, (∀ p, effect.touches p → ObservedByte data true p) ∧
@@ -125,7 +125,7 @@ theorem call_replay {base : Val} {authority : Authority}
   rw [← effect]
   exact .step (r := .wrapper) live present (.directCall _ rfl) rfl grants (.nil _)
 
-private theorem LinkedForm.platform {r : Image} {i : Instr} (form : LinkedForm r i) (s : Cpu) (live : s.ms = none) :
+theorem LinkedForm.platform {r : Image} {i : Instr} (form : LinkedForm r i) (s : Cpu) (live : s.ms = none) :
     platformState (step i s) = platformState s := by
   cases form with
   | wrapper shape => exact shape.platform s live

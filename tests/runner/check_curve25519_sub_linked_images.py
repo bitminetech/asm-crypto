@@ -29,13 +29,13 @@ TARGETS = {
 }
 
 
-def symbol_bytes_macho(path, isa, size, nm, symbol):
+def symbol_bytes_macho(path, isa, size, nm, symbol, *, symbol_kind="t"):
     data = path.read_bytes()
     magic, cpu, subtype, kind, commands, byte_count, _, _ = struct.unpack_from("<8I", data, 0)
     expected_cpu, expected_subtype = {"arm64": (0x100000c, 0), "x86_64": (0x1000007, 3)}[isa]
     require((magic, cpu, subtype & 0xffffff, kind) == (0xfeedfacf, expected_cpu, expected_subtype, 2), f"{path}: invalid linked field-subtraction mapping")
     rows = [row.split() for row in subprocess.check_output([nm, "-n", path], text=True).splitlines()]
-    sym = [row for row in rows if len(row) == 3 and row[1:] == ["t", symbol]]
+    sym = [row for row in rows if len(row) == 3 and row[1:] == [symbol_kind, symbol]]
     require(len(sym) == 1, f"{path}: invalid linked field-subtraction mapping")
     address = int(sym[0][0], 16)
     require(32 + byte_count <= len(data), f"{path}: truncated Mach-O load commands")
@@ -58,7 +58,7 @@ def symbol_bytes_macho(path, isa, size, nm, symbol):
     return address, data[off:off + size]
 
 
-def symbol_bytes_pe(path, machine, size, nm, symbol):
+def symbol_bytes_pe(path, machine, size, nm, symbol, *, symbol_kind="t"):
     data = path.read_bytes()
     require(data.startswith(b"MZ"), f"{path}: invalid linked field-subtraction mapping")
     pe, = struct.unpack_from("<I", data, 0x3c)
@@ -69,7 +69,7 @@ def symbol_bytes_pe(path, machine, size, nm, symbol):
     require(struct.unpack_from("<H", data, opt)[0] == 0x20b, f"{path}: invalid linked field-subtraction mapping")
     base, = struct.unpack_from("<Q", data, opt + 24)
     records = [row.split() for row in subprocess.check_output([nm, "-n", path], text=True).splitlines()]
-    sym = [row for row in records if len(row) == 3 and row[1:] == ["t", symbol]]
+    sym = [row for row in records if len(row) == 3 and row[1:] == [symbol_kind, symbol]]
     require(len(sym) == 1, f"{path}: invalid linked field-subtraction mapping")
     va = int(sym[0][0], 16)
     rva = va - base

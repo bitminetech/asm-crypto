@@ -54,36 +54,38 @@ private theorem trace_bound {base : Word} {c : Invocation base} {a b d : List In
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 8000000 in
-theorem run_call {base : Word} (c : Invocation base) (env : c.Environment) :
+theorem run_call {base : Word} (borrow : BorrowedInvocation base) (env : borrow.Environment) :
+    let c := borrow.serial
     ∃ out a b d, Path c a b d ∧
       let events := a ++ [instructionObservation call (entered c.cpu)] ++ b ++ d
       LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ events.length ≤ 239 ∧ Result c out ∧
       ∀ e ∈ events, CallAccess (scope base c.cpu) (observedAccessEvent e) := by
+  let c := borrow.serial
   have ready := call_ready c
   obtain ⟨output, memory, value, pc, live⟩ := ready.multiply
   have frame := return_frame ready output memory
   obtain ⟨a, b, d, path⟩ := actual_path c ready pc live frame
-  obtain ⟨out, scheduled, cpu, cells⟩ := path.linked.scheduled env c.permissions 0 c.cpu rfl (fun _ _ => rfl)
+  obtain ⟨out, scheduled, cpu, cells⟩ := path.linked.scheduled env borrow.permissions 0 c.cpu rfl (fun _ _ => rfl)
   exact ⟨out, a, b, d, path, scheduled, trace_bound path,
     transport_result cpu cells (serial_result ready output memory value live frame),
-    path.linked.borrowed_accesses c.permissions⟩
+    path.linked.borrowed_accesses borrow.permissions⟩
 
 def specification : BorrowedNative where
   State := State
   Event := InstructionObservation
-  Call := Invocation
-  Environment := Invocation.Environment
+  Call := BorrowedInvocation
+  Environment := BorrowedInvocation.Environment
   Profile := fun _ => InstructionObservation → Nat
-  scope := fun {base} c => scope base c.cpu
+  scope := fun {base} c => scope base c.serial.cpu
   accesses e := [observedAccessEvent e]
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.accesses tick state trivial
-  result := Result
+  result := fun c => Result c.serial
   stepBound := fun _ => 239
-  scheduled := fun {base} c env seen out => LinkedSchedule (imageAt base) env 0 c.cpu seen out
+  scheduled := fun {base} c env seen out => LinkedSchedule (imageAt base) env 0 c.serial.cpu seen out
   costed := fun {base} c env profile seen out cost =>
-    LinkedSchedule (imageAt base) env 0 c.cpu seen out ∧ cost = (seen.map profile).sum
-  samePublic := SamePublic
+    LinkedSchedule (imageAt base) env 0 c.serial.cpu seen out ∧ cost = (seen.map profile).sum
+  samePublic := fun a b => SamePublic a.serial b.serial
 
 namespace kzg_fr_canonical
 

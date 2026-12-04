@@ -1,4 +1,4 @@
-import Models.RISCV64SailStep
+import Models.RISCV64SailProjection
 import Proofs.AES128CTR.RISCV64Code
 
 /-! Local Sail retirement correspondence for the additional scalar operations
@@ -43,6 +43,27 @@ theorem hmac_sub_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     RetiresTo m 4 (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .SUB))
       (Crypto.HMACSHA256.RISCV64.Op.step (.sub d x y) s) :=
   retireGpr_to m s view 4 _ d _ (run_RTYPE _ s (view.regs.next _) d x y .SUB)
+
+theorem hmac_c_sub_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
+    (d r : cregidx) :
+    let dst := index (creg2reg_idx d)
+    let rhs := index (creg2reg_idx r)
+    RetiresTo m 2 (.C_SUB (d, r)) (Crypto.HMACSHA256.RISCV64.Op.step (.sub dst dst rhs true) s) := by
+  intro dst rhs
+  cases hdest : creg2reg_idx d with
+  | Regidx rd =>
+    cases hsource : creg2reg_idx r with
+    | Regidx rr =>
+      have names : dst = rd ∧ rhs = rr := by simp only [dst, rhs, hdest, hsource, index, and_self]
+      obtain ⟨hd, hr⟩ := names
+      rw [hd, hr]
+      apply retireGpr_expanded_to m s view 2 (.C_SUB (d,r))
+        (.RTYPE (.Regidx rr, .Regidx rd, .Regidx rd, .SUB)) rd _
+      · rw [executes_expanded (show expanded (.C_SUB (d,r)) = some
+          (.ExecuteAs (.RTYPE (.Regidx rr, .Regidx rd, .Regidx rd, .SUB))) by
+          simp only [expanded, execute_C_SUB, hdest, hsource])]
+        rfl
+      · exact run_RTYPE _ s (view.regs.next _) rd rd rr .SUB
 
 theorem hmac_lui_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d : Reg) (imm : BitVec 20) :

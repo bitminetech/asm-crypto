@@ -116,7 +116,7 @@ private def fitsPool (next : Nat) (f : AccessForm) : Bool :=
 private def fitsForm (ws : List AddressWindow) (next : Nat) (pool : Bool) (f : AccessForm) : Bool :=
   decide (f.ea.index = none ∧ f.ea.seg = none) && (ws.any (fun w => fitsWindow w f) || (pool && fitsPool next f))
 
-private def bodyChecked (ws : List AddressWindow) (pool : Bool) : Nat → List Instr → Bool
+def bodyChecked (ws : List AddressWindow) (pool : Bool) : Nat → List Instr → Bool
   | _, [] => true
   | off, i :: tail =>
     instructionAllowed i.op && linear i && ws.all (fun w => keepsAddress w.reg i) &&
@@ -165,7 +165,7 @@ private theorem step_rights {ws : List AddressWindow} {pool : Bool} {base : Val}
   rw [keeps_address s i w.reg (List.all_eq_true.mp kept w member) live]
   exact rights.window w member off width fits
 
-private theorem body_grants {ws : List AddressWindow} {pool : Bool} {base : Val} {off : Nat}
+theorem body_grants {ws : List AddressWindow} {pool : Bool} {base : Val} {off : Nat}
     {s : Cpu} {context : Authority} {ops : List Instr}
     (check : bodyChecked ws pool off ops = true) (rights : BodyRights context base ws pool s)
     (pc : s.rip = base + BitVec.ofNat 64 off) (live : (execute ops s).ms = none) : DataGrants context ops s := by
@@ -199,7 +199,7 @@ private theorem checked_forms_agree {ws : List AddressWindow} {pool : Bool} {bas
   · rw [window_eval s _ w f checked.1 fit, window_eval t _ w f checked.1 fit, same w member]
   · rw [pool_eval s base next f checked.1 fit, pool_eval t base next f checked.1 fit]
 
-private theorem body_observes {ws : List AddressWindow} {pool : Bool} {base : Val} {off : Nat} {s t : Cpu} {ops : List Instr}
+theorem body_observes {ws : List AddressWindow} {pool : Bool} {base : Val} {off : Nat} {s t : Cpu} {ops : List Instr}
     (checked : bodyChecked ws pool off ops = true)
     (same : ∀ w ∈ ws, s.regs.get w.reg = t.regs.get w.reg)
     (pc : s.rip = base + BitVec.ofNat 64 off) (pc' : t.rip = base + BitVec.ofNat 64 off)

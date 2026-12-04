@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+output=build/verification
+mkdir -p "$output"
+rm -f "$output/x25519-status.json" "$output/checked-equal-x25519.json"
+python3 -I tests/runner/check_lean_dependencies.py > "$output/x25519-dependencies.json"
+python3 -I tests/runner/test_x25519_registration.py
+lake build +Proofs.X25519.AllEqual:olean +Proofs.SailClaimAudit:olean
+lake env lean tests/runner/lean/CheckX25519.lean > "$output/x25519-axioms.log"
+lake env lean --run tests/runner/lean/X25519Vectors.lean \
+  vectors/x25519-rfc.bin vectors/x25519-wycheproof.bin vectors/x25519-generated.bin > "$output/x25519-reference-vectors.log"
+lake env leanchecker --fresh Proofs.X25519.AllEqual > "$output/x25519-kernel.log" 2>&1
+python3 -I tests/runner/hmac_equal.py report --x25519

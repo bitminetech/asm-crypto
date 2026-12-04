@@ -82,6 +82,10 @@ theorem hmacOperand_retire {m : Machine} {s : CPU} {ast : instruction}
     obtain rfl := Option.some.inj projection
     cases d; subst bytes
     exact hmac_jal_retires m s view _ _ _ board.misa (by decide) (evenAddress_add even (beq_iff_eq.mp valid))
+  next =>
+    obtain rfl := Option.some.inj projection
+    subst bytes
+    exact hmac_c_sub_retires m s view _ _
   next operands =>
     obtain ⟨imm,d⟩ := operands
     cases d

@@ -61,10 +61,13 @@ structure Invocation (base : Word) where
   writeOutput : ∀ p, (outputRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   constantsMatch : readLimbs cpu.mem (constantsRegion base).base = modulusWords
   inverseMatch : cpu.mem.read64 ((constantsRegion base).base + 32#64) = BitVec.ofNat 64 negInverse
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
-def Invocation.Environment {base : Word} (c : Invocation base) :=
-  BorrowEnvironment (scope base c.cpu) (fun _ => True)
+structure BorrowedInvocation (base : Word) where
+  serial : Invocation base
+  permissions : ScopedPermissions (scope base serial.cpu) serial.cpu.mem
+
+def BorrowedInvocation.Environment {base : Word} (c : BorrowedInvocation base) :=
+  BorrowEnvironment (scope base c.serial.cpu) (fun _ => True)
 
 theorem prefix_decodes : checkStraightLine (routineImage arm64Instructions) 0 beforeCall = true := by
   decide +kernel

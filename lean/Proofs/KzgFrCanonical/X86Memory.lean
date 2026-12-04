@@ -25,7 +25,7 @@ theorem literal_outside (m : Mem) (base p : Val) (outside : 32 ≤ (p - base).to
   rw [store64_outside _ _ _ _ (by omega), store64_outside _ _ _ _ (away 24 (by decide)),
     store64_outside _ _ _ _ (away 16 (by decide)), store64_outside _ _ _ _ (away 8 (by decide))]
 
-private theorem word_separate (m : Mem) (base value : Val) (read write : Nat)
+theorem word_separate (m : Mem) (base value : Val) (read write : Nat)
     (limit : max read write + 8 < 2 ^ 64) (apart : read + 8 ≤ write ∨ write + 8 ≤ read) :
     (m.writeSize .q (base + BitVec.ofNat 64 write) value).readSize .q (base + BitVec.ofNat 64 read) =
     m.readSize .q (base + BitVec.ofNat 64 read) := by

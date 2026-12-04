@@ -68,7 +68,10 @@ structure Invocation (base : Addr) where
   writeOutput : ∀ p, (outputRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   constants : readLimbs cpu.mem (constantRegion base).base = modulusWords
   inverse : cpu.mem.read64 ((constantRegion base).base + 32#64) = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
-  permissionScope : ScopedPermissions (scope base cpu) cpu.mem
+
+structure BorrowedInvocation (base : Addr) where
+  serial : Invocation base
+  permissionScope : ScopedPermissions (scope base serial.cpu) serial.cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected

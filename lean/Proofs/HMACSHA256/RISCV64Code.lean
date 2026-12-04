@@ -16,6 +16,11 @@ def decodeAtBound (routine : Routine) (offset limit : Nat) : Option Op := do
   let low ← routine.readLittle offset 2
   -- The compressed LUI used by HKDF writes the sign-extended immediate.
   if low == 0x6289 then return .scalar ⟨.addi 5#5 0#5 0x2000#64, 2⟩
+  if low % 4 = 1 ∧ field low 13 3 = 4 ∧ field low 10 2 = 3 ∧
+      field low 12 1 = 0 ∧ field low 5 2 = 0 then
+    let dst := BitVec.ofNat 5 (8 + field low 7 3)
+    let rhs := BitVec.ofNat 5 (8 + field low 2 3)
+    return .sub dst dst rhs true
   if low % 4 = 3 then
     let w ← routine.readLittle offset 4
     let d := BitVec.ofNat 5 (field w 7 5)

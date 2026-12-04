@@ -20,6 +20,8 @@ TARGETS = {
     "linux-x86_64": ("X86_64", "System V AMD64"),
     "linux-riscv64": ("RISCV64", "RV64GC LP64D"),
 }
+COMPACT_MANIFEST = b"ASM-EQUAL-COMPACT1\n"
+COMPACT_MANIFEST_FIELDS = ("expected_statement", "source_closure_sha256")
 PROOF_CHECKS = {"supporting_checks": "passed", "kernel_replay": "fresh kernel; successful exit"}
 
 
@@ -404,6 +406,18 @@ X25519_INVERT = Proof(
 )
 
 
+def check_x25519_artifacts(build, nm, root):
+    from check_x25519_linked_images import check
+    return check(build, nm, root=root)
+
+
+X25519 = Proof(
+    "x25519", "X25519.Ladder", "docs/reference/x25519.md", ("crypto_x25519",),
+    check_x25519_artifacts, KECCAK.targets, module="X25519.AllEqual", review_name="x25519",
+    result_functions=X25519_ADD.result_functions,
+)
+
+
 def check_ed25519_fe_mul_artifacts(build, nm, root):
     from check_ed25519_fe_mul_linked_images import check
     return check(build, nm, root)
@@ -645,6 +659,58 @@ BLS_FP2_MUL_NR = Proof(
 )
 
 
+def check_p256_mod_mul_artifacts(build, nm, root):
+    from check_p256_mod_mul_linked_images import check
+    return check(build, nm, root)
+
+
+P256_MOD_MUL = Proof(
+    "p256-mod-mul", "P256.ModMul", "docs/reference/p256.md",
+    ("crypto_p256_mod_mul",), check_p256_mod_mul_artifacts, KECCAK.targets,
+    module="P256ModMulEqual", review_name="p256-mod-mul",
+    result_functions=P256_MOD_ADD.result_functions,
+)
+
+
+def check_secp256k1_mod_mul_artifacts(build, nm, root):
+    from check_secp256k1_mod_mul_linked_images import check
+    return check(build, nm, root)
+
+
+SECP256K1_MOD_MUL = Proof(
+    "secp256k1-mod-mul", "Secp256k1.ModMul", "docs/reference/secp256k1.md",
+    ("crypto_secp256k1_mod_mul",), check_secp256k1_mod_mul_artifacts, KECCAK.targets,
+    module="P256ModMulEqual", review_name="secp256k1-mod-mul",
+    result_functions=SECP256K1_MOD_ADD.result_functions,
+)
+
+
+def check_bls_fp_mul_artifacts(build, nm, root):
+    from check_bls_fp_mul_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_MUL = Proof(
+    "bls-fp-mul", "BlsFpMul", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_mul",), check_bls_fp_mul_artifacts, KECCAK.targets,
+    module="BlsFpMulEqual", review_name="bls-fp-mul",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp6_mul_v_artifacts(build, nm, root):
+    from check_bls_fp6_mul_v_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP6_MUL_V = Proof(
+    "bls-fp6-mul-v", "BlsFp6MulV", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp6_mul_v",), check_bls_fp6_mul_v_artifacts, KECCAK.targets,
+    module="BlsFp6MulVEqual", review_name="bls-fp6-mul-v",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_kzg_fr_sub_artifacts(build, nm, root):
     from check_kzg_fr_sub_linked_images import check
     return check(build, nm, root)
@@ -721,6 +787,30 @@ def check_kzg_fr_from_digest_artifacts(build, nm, root):
 KZG_FR_FROM_DIGEST = Proof(
     "kzg-fr-from-digest", "Kzg.FrFromDigest", "docs/reference/kzg.md", ("crypto_kzg_fr_from_digest",),
     check_kzg_fr_from_digest_artifacts, KECCAK.targets, module="KzgFrFromDigest", review_name="kzg-fr-from-digest",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_fr_to_bytes_artifacts(build, nm, root):
+    from check_kzg_fr_to_bytes_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_TO_BYTES = Proof(
+    "kzg-fr-to-bytes", "Kzg.FrToBytes", "docs/reference/kzg.md", ("crypto_kzg_fr_to_bytes",),
+    check_kzg_fr_to_bytes_artifacts, KECCAK.targets, module="KzgFrToBytes", review_name="kzg-fr-to-bytes",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_fr_from_bytes_artifacts(build, nm, root):
+    from check_kzg_fr_from_bytes_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_FROM_BYTES = Proof(
+    "kzg-fr-from-bytes", "Kzg.FrFromBytes", "docs/reference/kzg.md", ("crypto_kzg_fr_from_bytes",),
+    check_kzg_fr_from_bytes_artifacts, KECCAK.targets, module="KzgFrFromBytes", review_name="kzg-fr-from-bytes",
     result_functions=KZG_FR_SUB.result_functions,
 )
 
@@ -879,7 +969,22 @@ def manifest(root, proof=HMAC):
 
 
 def validate_manifest(root, raw, expected_sha256, proof=HMAC):
-    if not re.fullmatch(r"[a-f0-9]{64}", expected_sha256) or sha256(raw) != expected_sha256:
+    if not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
+        raise ValueError(f"external {proof.name} manifest digest differs")
+    if raw.startswith(COMPACT_MANIFEST):
+        pinned = json.loads(raw[len(COMPACT_MANIFEST):])
+        if type(pinned) is not dict or set(pinned) != set(COMPACT_MANIFEST_FIELDS):
+            raise ValueError(f"invalid compact {proof.name} manifest")
+        selected = manifest(root, proof)
+        if any(pinned[field] != selected[field] for field in COMPACT_MANIFEST_FIELDS):
+            raise ValueError(f"external {proof.name} statements or semantic source closure differ")
+        # The external payload carries the reviewed statement and closure hash.
+        # Its separate digest still selects the complete canonical manifest.
+        selected.update(pinned)
+        if sha256(raw_json(selected)) != expected_sha256:
+            raise ValueError(f"external {proof.name} manifest digest differs")
+        return selected
+    if sha256(raw) != expected_sha256:
         raise ValueError(f"external {proof.name} manifest digest differs")
     selected = json.loads(raw)
     if selected != manifest(root, proof):
@@ -963,6 +1068,10 @@ def main():
     selection.add_argument("--bls-fp6-neg", dest="proof", action="store_const", const=BLS_FP6_NEG)
     selection.add_argument("--bls-fp12-conjugate", dest="proof", action="store_const", const=BLS_FP12_CONJUGATE)
     selection.add_argument("--bls-fp2-mul-nr", dest="proof", action="store_const", const=BLS_FP2_MUL_NR)
+    selection.add_argument("--p256-mod-mul", dest="proof", action="store_const", const=P256_MOD_MUL)
+    selection.add_argument("--secp256k1-mod-mul", dest="proof", action="store_const", const=SECP256K1_MOD_MUL)
+    selection.add_argument("--bls-fp-mul", dest="proof", action="store_const", const=BLS_FP_MUL)
+    selection.add_argument("--bls-fp6-mul-v", dest="proof", action="store_const", const=BLS_FP6_MUL_V)
     selection.add_argument("--kzg-fr-canonical", dest="proof", action="store_const", const=KZG_FR_CANONICAL)
     selection.add_argument("--bls-fp6-sub", dest="proof", action="store_const", const=BLS_FP6_SUB)
     selection.add_argument("--bls-fp6-add", dest="proof", action="store_const", const=BLS_FP6_ADD)
@@ -970,12 +1079,15 @@ def main():
     selection.add_argument("--kzg-fr-add", dest="proof", action="store_const", const=KZG_FR_ADD)
     selection.add_argument("--kzg-fr-mul", dest="proof", action="store_const", const=KZG_FR_MUL)
     selection.add_argument("--kzg-fr-from-digest", dest="proof", action="store_const", const=KZG_FR_FROM_DIGEST)
+    selection.add_argument("--kzg-fr-to-bytes", dest="proof", action="store_const", const=KZG_FR_TO_BYTES)
+    selection.add_argument("--kzg-fr-from-bytes", dest="proof", action="store_const", const=KZG_FR_FROM_BYTES)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)
     for name, proof in MODULAR_PROOFS.items():
         selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)
     selection.add_argument("--x25519-mul-a24", dest="proof", action="store_const", const=X25519_MUL_A24)
     selection.add_argument("--x25519-mul", dest="proof", action="store_const", const=X25519_MUL)
     selection.add_argument("--x25519-invert", dest="proof", action="store_const", const=X25519_INVERT)
+    selection.add_argument("--x25519", dest="proof", action="store_const", const=X25519)
     selection.add_argument("--ed25519-fe-mul", dest="proof", action="store_const", const=ED25519_FE_MUL)
     selection.add_argument("--kzg-fr-neg", dest="proof", action="store_const", const=KZG_FR_NEG)
     selection.add_argument("--kzg-bit-reversal", dest="proof", action="store_const", const=KZG_BIT_REVERSAL)

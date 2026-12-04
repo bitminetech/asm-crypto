@@ -24,7 +24,7 @@ private theorem one_grant {authority : Authority} {s : Cpu} {op : Instr} {a : Da
     DataGrants authority [op] s := by
   exact ⟨⟨[a], observed, fun b hb => List.mem_singleton.mp hb ▸ permit⟩, trivial⟩
 
-private theorem push_grants {authority : Authority} (slots : List (GPR × Nat)) (bottom : Val) (s : Cpu)
+theorem push_grants {authority : Authority} (slots : List (GPR × Nat)) (bottom : Val) (s : Cpu)
     (live : s.ms = none) (stack : s.regs.get .rsp = bottom + BitVec.ofNat 64 (8 * slots.length))
     (rights : ∀ off, off + 8 ≤ 8 * slots.length →
       DataPermitted authority ⟨true, bottom + BitVec.ofNat 64 off, 8⟩) :
@@ -45,7 +45,7 @@ private theorem push_grants {authority : Authority} (slots : List (GPR × Nat)) 
         simpa only [saveRegister, Regs.get_set_same] using address
       exact ih _ live nextStack (fun off fit => rights off (by simp only [List.length_cons]; omega))
 
-private theorem push_observe (slots : List (GPR × Nat)) {s t : Cpu} (live : s.ms = none) (live' : t.ms = none)
+theorem push_observe (slots : List (GPR × Nat)) {s t : Cpu} (live : s.ms = none) (live' : t.ms = none)
     (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
     observe (slots.map pushInstruction) s = observe (slots.map pushInstruction) t := by
   induction slots generalizing s t with
@@ -65,7 +65,7 @@ private theorem pop_stack (s : Cpu) (slot : GPR × Nat) (safe : slot.1 ≠ .rsp)
     (restoreSlot s slot).regs.get .rsp = s.regs.get .rsp + 8#64 := by
   rw [restoreSlot, Regs.get_set_ne _ _ _ _ safe, Regs.get_set_same]
 
-private theorem restore_grants {authority : Authority} (slots : List (GPR × Nat)) (bottom : Val) (off : Nat) (s : Cpu)
+theorem restore_grants {authority : Authority} (slots : List (GPR × Nat)) (bottom : Val) (off : Nat) (s : Cpu)
     (live : s.ms = none) (stack : s.regs.get .rsp = bottom + BitVec.ofNat 64 off)
     (safe : ∀ r ∈ slots, r.1 ≠ .rsp) (aligned : off % 8 = 0)
     (rights : ∀ j, off ≤ j → j % 8 = 0 → j + 8 ≤ off + 8 * slots.length + 8 →
@@ -90,7 +90,7 @@ private theorem restore_grants {authority : Authority} (slots : List (GPR × Nat
     · intro j start alignment extent
       exact rights j (by omega) alignment (by simp only [List.length_cons]; omega)
 
-private theorem restore_observe (slots : List (GPR × Nat)) {s t : Cpu} (live : s.ms = none) (live' : t.ms = none)
+theorem restore_observe (slots : List (GPR × Nat)) {s t : Cpu} (live : s.ms = none) (live' : t.ms = none)
     (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
     (safe : ∀ r ∈ slots, r.1 ≠ .rsp) :
     observe (slots.map popInstruction ++ [returnInstr]) s = observe (slots.map popInstruction ++ [returnInstr]) t := by
@@ -137,7 +137,7 @@ private theorem reload_result (s : Cpu) (live : s.ms = none) :
 
 def codeSpan (ops : List Instr) : Nat := (ops.map Instr.len).sum
 
-private theorem walk_pc (s : Cpu) (ops : List Instr)
+theorem walk_pc (s : Cpu) (ops : List Instr)
     (straight : ops.all (fun i => instructionAllowed i.op && linear i) = true)
     (live : (execute ops s).ms = none) : (execute ops s).rip = s.rip + BitVec.ofNat 64 (codeSpan ops) := by
   induction ops generalizing s with

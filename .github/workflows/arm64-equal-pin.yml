@@ -785,6 +785,36 @@ jobs:
         with:
           name: x25519-invert-equal-checked
           path: checked/checked-equal-x25519-invert.json
+      - name: Download that run's X25519 proof evidence
+        if: vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: x25519-proof-checks
+          path: x25519-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate X25519 on the seven targets
+        if: vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != ''
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.X25519_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --x25519 \
+            --candidate candidate --evidence x25519-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/x25519-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-x25519.json
+      - name: Publish X25519 technical receipt
+        if: vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: x25519-equal-checked
+          path: checked/checked-equal-x25519.json
       - name: Download that run's Ed25519 field multiplication proof evidence
         if: vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -1240,6 +1270,107 @@ jobs:
         with:
           name: bls-fp2-mul-nr-equal-checked
           path: checked/checked-equal-bls-fp2-mul-nr.json
+      - name: Download that run's P-256 modular Montgomery multiplication proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: p256-mod-mul-proof-checks
+          path: p256-mod-mul-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate P-256 modular Montgomery multiplication on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_MUL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.P256_MOD_MUL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-mod-mul-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --p256-mod-mul \
+            --candidate candidate --evidence p256-mod-mul-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/p256-mod-mul-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-p256-mod-mul.json
+      - name: Publish P-256 modular Montgomery multiplication technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: p256-mod-mul-equal-checked
+          path: checked/checked-equal-p256-mod-mul.json
+      - name: Validate secp256k1 modular Montgomery multiplication on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_MOD_MUL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_MOD_MUL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/secp256k1-mod-mul-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --secp256k1-mod-mul \
+            --candidate candidate --evidence p256-mod-mul-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/secp256k1-mod-mul-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-secp256k1-mod-mul.json
+      - name: Publish secp256k1 modular Montgomery multiplication technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: secp256k1-mod-mul-equal-checked
+          path: checked/checked-equal-secp256k1-mod-mul.json
+      - name: Download that run's BLS base-field Montgomery multiplication proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: bls-fp-mul-proof-checks
+          path: bls-fp-mul-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate BLS base-field Montgomery multiplication on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_MUL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_MUL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-mul-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-mul \
+            --candidate candidate --evidence bls-fp-mul-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp-mul-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp-mul.json
+      - name: Publish BLS base-field Montgomery multiplication technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp-mul-equal-checked
+          path: checked/checked-equal-bls-fp-mul.json
+      - name: Download that run's BLS Fp6 multiplication by v proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: bls-fp6-mul-v-proof-checks
+          path: bls-fp6-mul-v-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate BLS Fp6 multiplication by v on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_MUL_V_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_MUL_V_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-mul-v-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp6-mul-v \
+            --candidate candidate --evidence bls-fp6-mul-v-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp6-mul-v-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp6-mul-v.json
+      - name: Publish BLS Fp6 multiplication by v technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp6-mul-v-equal-checked
+          path: checked/checked-equal-bls-fp6-mul-v.json
 
       - name: Download that run's KZG scalar canonicalization proof evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -1386,6 +1517,62 @@ jobs:
         with:
           name: kzg-fr-from-digest-equal-checked
           path: checked/checked-equal-kzg-fr-from-digest.json
+
+      - name: Download that run's KZG big-endian scalar serialization proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: kzg-fr-to-bytes-proof-checks
+          path: kzg-fr-to-bytes-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate KZG big-endian scalar serialization on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_TO_BYTES_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_TO_BYTES_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-to-bytes-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-to-bytes \
+            --candidate candidate --evidence kzg-fr-to-bytes-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-fr-to-bytes-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-fr-to-bytes.json
+      - name: Publish KZG big-endian scalar serialization technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-fr-to-bytes-equal-checked
+          path: checked/checked-equal-kzg-fr-to-bytes.json
+
+      - name: Download that run's KZG canonical scalar parsing proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: kzg-fr-from-bytes-proof-checks
+          path: kzg-fr-from-bytes-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate KZG canonical scalar parsing on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-from-bytes-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-from-bytes \
+            --candidate candidate --evidence kzg-fr-from-bytes-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-fr-from-bytes-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-fr-from-bytes.json
+      - name: Publish KZG canonical scalar parsing technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-fr-from-bytes-equal-checked
+          path: checked/checked-equal-kzg-fr-from-bytes.json
 
       - name: Download that run's KZG scalar encoding from u64 proof evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2

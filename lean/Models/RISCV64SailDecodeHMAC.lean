@@ -13,6 +13,10 @@ def hmacInstruction (decoded : Nat × instruction) : Option Crypto.HMACSHA256.RI
   | .RTYPE (r, l, d, .SUB) => return .sub (index d) (index l) (index r)
   | .UTYPE (imm, d, .LUI) => return .lui (index d) ((imm ++ 0#12).signExtend 64)
   | .JAL (imm, d) => return .jal (index d) (imm.signExtend 64)
+  | .C_SUB (d, r) =>
+    let dst := index (Functions.creg2reg_idx d)
+    let rhs := index (Functions.creg2reg_idx r)
+    return .sub dst dst rhs true
   | .C_LUI _ =>
     match expanded ast with
     | some (.ExecuteAs (.UTYPE (imm, d, .LUI))) =>

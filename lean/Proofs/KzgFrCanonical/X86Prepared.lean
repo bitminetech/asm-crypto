@@ -54,7 +54,7 @@ theorem framed_stack (s : Cpu) : (framed s).regs.get .rsp = locals s := by
     locals, stack, BitVec.sub_sub]
   rfl
 
-private theorem framed_reg (s : Cpu) (r : GPR) (apart : r ≠ .rsp) :
+theorem framed_reg (s : Cpu) (r : GPR) (apart : r ≠ .rsp) :
     (framed s).regs.get r = s.regs.get r := by
   have keep : ∀ (s : Cpu) (slots : List (GPR × Nat)),
       (slots.foldl saveRegister s).regs.get r = s.regs.get r := by
@@ -72,7 +72,7 @@ theorem framed_pc (s : Cpu) : (framed s).rip = s.rip + 14#64 := by
   simp only [framed, saveSlots, List.foldl_cons, List.foldl_nil, saveRegister, BitVec.add_assoc]
   rfl
 
-private theorem framed_memory (s : Cpu) : (framed s).mem = pushedMemory s 6 :=
+theorem framed_memory (s : Cpu) : (framed s).mem = pushedMemory s 6 :=
   frame_saved_memory .key s
 
 set_option maxRecDepth 12000 in

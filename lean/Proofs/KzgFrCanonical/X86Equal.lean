@@ -57,7 +57,7 @@ private theorem output_words {base : Val} (c : Invocation base) {memory : Mem}
   simp [readLimbs, outputWord, byteView_read64] at a b d e ⊢
   exact ⟨a, b, d, e⟩
 
-private theorem outside_writes {base : Val} (c : Invocation base) (p : Val)
+theorem outside_writes {base : Val} (c : Invocation base) (p : Val)
     (out : ¬(outputRegion c.cpu).Contains p) (stack : ¬(ownedStack c.cpu).Contains p) :
     (finished c.cpu).mem.read p = c.cpu.mem.read p := by
   have valid : (ownedStack c.cpu).Valid := by
@@ -87,7 +87,7 @@ attribute [local irreducible] finished multiplied
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4000000 in
-private theorem transport {base : Val} (c : Invocation base) {m : Mem}
+theorem transport {base : Val} (c : Invocation base) {m : Mem}
     (same : KeepsBorrowed (scope base c.cpu) (finished c.cpu).mem.read m.read)
     (kept : platformState (finished c.cpu) = platformState c.cpu) :
     Result c {(finished c.cpu) with mem := m} := by
@@ -104,7 +104,7 @@ def SamePublic {base : Val} (a b : Invocation base) : Prop :=
     (outputRegion a.cpu).base = (outputRegion b.cpu).base ∧
     a.cpu.mem.readSize .q (stack a.cpu) = b.cpu.mem.readSize .q (stack b.cpu)
 
-private theorem public_trace {base : Val} {a b : Invocation base} (same : SamePublic a b)
+theorem public_trace {base : Val} {a b : Invocation base} (same : SamePublic a b)
     {a₀ a₁ a₂ b₀ b₁ b₂ : List Event} (left : Path a a₀ a₁ a₂) (right : Path b b₀ b₁ b₂) :
     a₀ ++ [callEvent a.cpu] ++ a₁ ++ a₂ = b₀ ++ [callEvent b.cpu] ++ b₁ ++ b₂ := by
   have atA := entry_ready a.cpu a.live
@@ -134,37 +134,39 @@ private theorem public_trace {base : Val} {a b : Invocation base} (same : SamePu
 
 def stepBound : Nat := beforeCall.length + 1 + Crypto.Kzg.FrMul.X86_64.program.length + afterCall.length
 
-theorem run_call {base : Val} (c : Invocation base) (env : c.Environment) :
+theorem run_call {base : Val} (borrow : BorrowedInvocation base) (env : borrow.serial.Environment) :
+    let c := borrow.serial
     ∃ out a b d, Path c a b d ∧
       let events := a ++ [callEvent c.cpu] ++ b ++ d
       LinkedSchedule base c.authority env 0 c.cpu events out ∧ events.length ≤ stepBound ∧ Result c out ∧
       ∀ e ∈ events, CallAccess (scope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
+  let c := borrow.serial
   obtain ⟨a,b,d,path⟩ := native_path c
-  obtain ⟨m, run, memory⟩ := path.linked.scheduled env c.permissions c.code_held 0 c.cpu.mem (fun _ _ => rfl)
+  obtain ⟨m, run, memory⟩ := path.linked.scheduled env borrow.permissions c.code_held 0 c.cpu.mem (fun _ _ => rfl)
   have initial : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [initial] at run
   have bound : (a ++ [callEvent c.cpu] ++ b ++ d).length ≤ stepBound := by
     simp only [List.length_append, List.length_singleton, path.wrapper.event_count, path.inner.event_count,
       path.tail.event_count, stepBound, Nat.le_refl]
   exact ⟨_, a, b, d, path, run, bound, transport c memory path.linked.keeps_platform,
-    path.linked.borrowed_accesses c.permissions⟩
+    path.linked.borrowed_accesses borrow.permissions⟩
 
 def specification : BorrowedNative where
   State := Cpu
   Event := Event
-  Call := Invocation
-  Environment := Invocation.Environment
+  Call := BorrowedInvocation
+  Environment := fun c => c.serial.Environment
   Profile := fun _ => Event → Nat
-  scope := fun {base} c => scope base c.cpu
+  scope := fun {base} c => scope base c.serial.cpu
   accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.permitted tick state
-  result := Result
+  result := fun c => Result c.serial
   stepBound := fun _ => stepBound
-  scheduled := fun {base} c env seen out => LinkedSchedule base c.authority env 0 c.cpu seen out
+  scheduled := fun {base} c env seen out => LinkedSchedule base c.serial.authority env 0 c.serial.cpu seen out
   costed := fun {base} c env profile seen out cost =>
-    LinkedSchedule base c.authority env 0 c.cpu seen out ∧ cost = (seen.map profile).sum
-  samePublic := SamePublic
+    LinkedSchedule base c.serial.authority env 0 c.serial.cpu seen out ∧ cost = (seen.map profile).sum
+  samePublic := fun a b => SamePublic a.serial b.serial
 
 namespace kzg_fr_canonical
 

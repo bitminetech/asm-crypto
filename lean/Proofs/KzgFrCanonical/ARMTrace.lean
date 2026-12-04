@@ -10,7 +10,7 @@ open Crypto.HMACSHA256.ARM64 (decodedEvents)
 open Crypto.AES128CTR.ARM64 (PublicRegisters call_observation_public)
 open Crypto.Poly1305.ARM64 (Replay)
 
-private theorem replay_observes {image : Arm64.Program} {ops : List Arm64.Instr} {s out : State}
+theorem replay_observes {image : Arm64.Program} {ops : List Arm64.Instr} {s out : State}
     {events : List InstructionObservation} (path : Replay image s ops events out) :
     events = decodedEvents ops s := by
   induction path with

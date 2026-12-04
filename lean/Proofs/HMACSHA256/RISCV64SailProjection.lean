@@ -49,6 +49,12 @@ theorem hmac_retiresTo_of_projected_width (m : Machine) (s : CPU) (view : StateA
     subst bytes
     cases d
     exact hmac_jal_retires m s view _ imm misaValue misa zca (jumpAligned _ _ rfl)
+  next =>
+    injection projection with same
+    subst op
+    change 2 = bytes at width
+    subst bytes
+    exact hmac_c_sub_retires m s view _ _
   next operands =>
     obtain ⟨imm, d⟩ := operands
     cases d
@@ -97,6 +103,9 @@ theorem hmac_projection_shared (bytes : Nat) (ast : instruction) (op : Op) (refe
     have nonzero : r ≠ 0#5 := noZeroJump (index (.Regidx r)) _ rfl
     simp [shaInstruction, scalarOp, scalar, expanded] at shared
     split at shared <;> simp_all
+  next operands =>
+    obtain ⟨d, r⟩ := operands
+    simp [shaInstruction, scalarOp, scalar, expanded, execute_C_SUB] at shared
   next operands =>
     obtain ⟨imm, d⟩ := operands
     simp [shaInstruction, scalarOp, scalar, expanded, execute_C_LUI] at shared

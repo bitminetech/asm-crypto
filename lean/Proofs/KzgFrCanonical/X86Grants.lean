@@ -32,7 +32,7 @@ private theorem supported_code {offset : Nat} {ops : List Instr} (checked : chec
       | negate same => subst i; rfl
     · exact ih checked.2 i later s
 
-private theorem push_offset (slots : List (GPR × Nat)) (pc sp : Val) {e : Event} {a : DataAccess}
+theorem push_offset (slots : List (GPR × Nat)) (pc sp : Val) {e : Event} {a : DataAccess}
     (seen : e ∈ saveEvents pc sp slots) (belongs : a ∈ e.2.2) :
     ∃ i < slots.length, a = ⟨true, sp - BitVec.ofNat 64 (8 * (i + 1)), 8⟩ := by
   induction slots generalizing pc sp with
@@ -48,7 +48,7 @@ private theorem push_offset (slots : List (GPR × Nat)) (pc sp : Val) {e : Event
       rw [whereAt, BitVec.sub_sub, ← BitVec.ofNat_add,
         show 8 + 8 * (i + 1) = 8 * (i + 1 + 1) by omega]
 
-private theorem pop_offset (slots : List (GPR × Nat)) (pc sp : Val) {e : Event} {a : DataAccess}
+theorem pop_offset (slots : List (GPR × Nat)) (pc sp : Val) {e : Event} {a : DataAccess}
     (seen : e ∈ restoreEvents pc sp slots) (belongs : a ∈ e.2.2) :
     ∃ i ≤ slots.length, a = ⟨false, sp + BitVec.ofNat 64 (8 * i), 8⟩ := by
   induction slots generalizing pc sp with
@@ -81,7 +81,7 @@ theorem grants_from_observations (ops : List Instr) (authority : Authority) (s :
       exact accesses e (List.mem_cons_of_mem _ hit)
     · exact fun op hit => supported op (List.mem_cons_of_mem _ hit)
 
-private theorem window {r : Region} {a : Authority} (write : Bool) (valid : r.Valid)
+theorem window {r : Region} {a : Authority} (write : Bool) (valid : r.Valid)
     (access : ∀ p, r.Contains p → canonical p = true ∧ if write then a.writable p else a.readable p)
     (off bytes : Nat) (fits : off + bytes ≤ r.bytes) :
     DataPermitted a ⟨write, r.base + BitVec.ofNat 64 off, bytes⟩ := by

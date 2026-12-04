@@ -29,14 +29,14 @@ private theorem aligned_addr (p : Addr) (off : Nat) (pa : p.toNat % 8 = 0) (oa :
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-private theorem read_window (s : CPU) (r : Region) (valid : r.Valid) (aligned : r.base.toNat % 8 = 0)
+theorem read_window (s : CPU) (r : Region) (valid : r.Valid) (aligned : r.base.toNat % 8 = 0)
     (allow : ∀ p, r.Contains p → s.mem.canRead p 1 = true)
     (off : Nat) (multiple : off % 8 = 0) (fits : off + 8 ≤ r.bytes) :
     (Access.read (r.base + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
   simp only [Access.permitted, Width.bytes, Bool.and_eq_true, beq_iff_eq]
   exact ⟨aligned_addr _ _ aligned multiple, caller_region_read _ _ valid allow _ _ fits⟩
 
-private theorem write_window (s : CPU) (r : Region) (valid : r.Valid) (aligned : r.base.toNat % 8 = 0)
+theorem write_window (s : CPU) (r : Region) (valid : r.Valid) (aligned : r.base.toNat % 8 = 0)
     (allow : ∀ p, r.Contains p → s.mem.canWrite p 1 = true)
     (off : Nat) (multiple : off % 8 = 0) (fits : off + 8 ≤ r.bytes) :
     (Access.write (r.base + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
@@ -114,7 +114,7 @@ private theorem tail_grants {base : Addr} (c : Invocation base) (w : Words)
   rw [split, dataGrants_append]
   exact ⟨phase_grants windows (by decide +kernel), ⟨rfl, rfl, trivial⟩⟩
 
-private theorem keep_image {bytes other : List (Array UInt8)} {base atOther : Addr} {s t : CPU}
+theorem keep_image {bytes other : List (Array UInt8)} {base atOther : Addr} {s t : CPU}
     {ops : List Op} {events : List (List Access)} (path : Replay bytes base s ops events t)
     (declared : loaded other atOther s) (granted : CodeGrants other atOther s) :
     loaded other atOther t ∧ CodeGrants other atOther t := by

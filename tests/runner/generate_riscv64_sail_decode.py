@@ -31,7 +31,8 @@ def image_bytes(text):
 
 
 def rv64_namespace(source):
-    return source.read_text(encoding="utf-8").split("namespace RISCV64", 1)[1]
+    return re.split(r"^namespace (?:[\w.]+\.)?RISCV64$",
+                    source.read_text(encoding="utf-8"), maxsplit=1, flags=re.M)[1]
 
 
 def sha_image():
@@ -110,7 +111,7 @@ CHUNK_GROUPS = {
         "bitsliceInstructions", "sboxInstructions", "mixInstructions",
     )),
 }
-IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", *CHUNK_GROUPS)
+IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", *CHUNK_GROUPS)
 
 
 def images(family):
@@ -118,6 +119,15 @@ def images(family):
         yield Image("SHA256", ("Models.RISCV64SailDecodeProof",), sha_image(),
                     "SHAImageDecodeAt", "decodeAt", "shaInstruction",
                     "shaInstructionStarts")
+        return
+    if family == "p256-mod-mul":
+        chunks = "Crypto.P256.ModMul.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("P256ModMul", ("Models.RISCV64SailDecodePoly", "Models.P256ModMulImage"),
+                    instruction_chunks("P256ModMul", "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
         return
     if family in CHUNK_GROUPS:
         algo, projection, names = CHUNK_GROUPS[family]

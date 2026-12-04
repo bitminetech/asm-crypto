@@ -80,7 +80,7 @@ theorem Op.step_agree {P : Addr → Prop} {s t : CPU} (op : Op)
   cases op with
   | scalar instr =>
     exact instr.step_local agree (fun a h => inside a (List.mem_cons_of_mem _ h))
-  | sub d x y =>
+  | sub d x y compressed =>
     exact ⟨by simp [Op.step, agree.pc],
       by simp [Op.step, CPU.advance, CPU.put, agree.registers, rt], agree.memory⟩
   | lui d imm =>

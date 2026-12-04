@@ -62,6 +62,7 @@ def expanded : instruction → Option ExecutionResult
   | .C_LUI (i, d) => some (execute_C_LUI i d)
   | .C_ADDIW (i, d) => some (execute_C_ADDIW i d)
   | .C_ANDI (i, d) => some (execute_C_ANDI i d)
+  | .C_SUB (d, r) => some (execute_C_SUB d r)
   | .C_AND (d, r) => some (execute_C_AND d r)
   | .C_ADDW (d, r) => some (execute_C_ADDW d r)
   | .C_LW (i, r, d) => some (execute_C_LW i r d)
