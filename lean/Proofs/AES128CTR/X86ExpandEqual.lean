@@ -55,26 +55,26 @@ private theorem expand_invocation_access {base : Val} (call : ExpandInvocation b
 
 attribute [local irreducible] executeExpand expandEvents
 
-set_option maxRecDepth 8192 in
-theorem expand_scheduled {base : Val} (call : ExpandInvocation base) (env : Environment (expandScope base call.cpu)) :
-    ∃ out, CtrScheduledRun base call.authority env 0 call.cpu (expandEvents call.cpu) out ∧
-      (expandEvents call.cpu).length ≤ expandBudget ∧ ExpandResult call out ∧
-      ∀ e ∈ expandEvents call.cpu, CallAccess (expandScope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  let s := call.cpu
+private theorem expand_serial_result {base : Val} (call : ExpandInvocation base)
+    (platform : platformState (executeExpand call.cpu) = platformState call.cpu) :
+    ExpandResult call (executeExpand call.cpu) := by
   have access := expand_invocation_access call
-  obtain ⟨native, bound⟩ := expand_observed base call.authority s call.key call.live call.pc call.link access
-    call.encoded (expand_permissions_of_regions base call.authority s call.regions call.literalRights) call.code call.codeRights
-  have effect := expand_leaf_effect base s call.key call.live call.pc call.link access call.encoded
-  have reference := expand_leaf_ref base s call.key call.live call.pc call.link access call.encoded
-  generalize executeExpand s = serial at native effect reference
-  obtain ⟨_, sp, ret, live, saved, frame⟩ := effect
-  have platform : platformState serial = platformState s := native.keeps_platform
-  obtain ⟨mem, run, same, rights⟩ := native.scheduled_borrowed env call.permissions
-    (fun _ h => .inl (.inr (.inl h)))
-  refine ⟨_, run, bound, ⟨ret, sp, live, platform, saved, ?_, ?_⟩, rights⟩
+  obtain ⟨_, sp, ret, live, saved, frame⟩ :=
+    expand_leaf_effect base call.cpu call.key call.live call.pc call.link access call.encoded
+  refine ⟨ret, sp, live, platform, saved, ?_, ?_⟩
+  · exact expand_leaf_ref base call.cpu call.key call.live call.pc call.link access call.encoded
+  · intro p _ stack output
+    have away := caller_outside_delta _ call.layout.outputValid p output
+    have off := caller_outside_delta _ call.layout.stackValid p stack
+    exact frame p away (Nat.le_trans (by decide : 656 ≤ 664) off)
+
+private theorem expand_replace_memory {base : Val} (call : ExpandInvocation base) (serial : Cpu) (mem : Mem)
+    (result : ExpandResult call serial) (same : KeepsBorrowed (expandScope base call.cpu) serial.mem.read mem.read) :
+    ExpandResult call {serial with mem := mem} := by
+  refine ⟨result.link, result.stack, result.live, result.platform, result.saved, ?_, ?_⟩
   · intro r b
-    have planes : encryptReadPlanes ({serial with mem := mem} : Cpu) (expandOutputSlot s r) =
-        encryptReadPlanes serial (expandOutputSlot s r) := by
+    have planes : encryptReadPlanes ({serial with mem := mem} : Cpu) (expandOutputSlot call.cpu r) =
+        encryptReadPlanes serial (expandOutputSlot call.cpu r) := by
       funext i
       apply Mem.readN_congr _ _ _ 8
       intro j fit
@@ -86,11 +86,31 @@ theorem expand_scheduled {base : Val} (call : ExpandInvocation base) (env : Envi
       apply same _ (.inr (.inr ?_))
       simpa only [expandOutputSlot, expandScheduleRegion, laneAddress, BitVec.ofNat_add, BitVec.add_assoc] using here
     rw [planes]
-    exact reference r b
+    exact result.schedule r b
   · intro p owned stack output
-    have away := caller_outside_delta _ call.layout.outputValid p output
-    have off := caller_outside_delta _ call.layout.stackValid p stack
-    exact (same p owned).trans (frame p away (Nat.le_trans (by decide : 656 ≤ 664) off))
+    exact (same p owned).trans (result.frame p owned stack output)
+
+private theorem expand_schedule_from_serial {base : Val} (call : ExpandInvocation base)
+    (env : Environment (expandScope base call.cpu)) {serial : Cpu} {events : List Event}
+    (native : CtrNativeRun base call.authority call.cpu events serial) (result : ExpandResult call serial) :
+    ∃ out, CtrScheduledRun base call.authority env 0 call.cpu events out ∧ ExpandResult call out ∧
+      ∀ e ∈ events, CallAccess (expandScope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
+  obtain ⟨mem, run, same, rights⟩ := native.scheduled_borrowed env call.permissions
+    (fun _ h => .inl (.inr (.inl h)))
+  exact ⟨_, run, expand_replace_memory call serial mem result same, rights⟩
+
+set_option maxRecDepth 8192 in
+theorem expand_scheduled {base : Val} (call : ExpandInvocation base) (env : Environment (expandScope base call.cpu)) :
+    ∃ out, CtrScheduledRun base call.authority env 0 call.cpu (expandEvents call.cpu) out ∧
+      (expandEvents call.cpu).length ≤ expandBudget ∧ ExpandResult call out ∧
+      ∀ e ∈ expandEvents call.cpu, CallAccess (expandScope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
+  let s := call.cpu
+  have access := expand_invocation_access call
+  obtain ⟨native, bound⟩ := expand_observed base call.authority s call.key call.live call.pc call.link access
+    call.encoded (expand_permissions_of_regions base call.authority s call.regions call.literalRights) call.code call.codeRights
+  have serial := expand_serial_result call native.keeps_platform
+  obtain ⟨out, scheduled, result, rights⟩ := expand_schedule_from_serial call env native serial
+  exact ⟨out, scheduled, bound, result, rights⟩
 
 def expandSpecification : BorrowedNative where
   State := Cpu

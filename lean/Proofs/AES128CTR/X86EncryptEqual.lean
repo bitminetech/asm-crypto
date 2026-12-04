@@ -54,25 +54,32 @@ private theorem encrypt4_invocation_access {base : Val} (call : Encrypt4Invocati
 
 attribute [local irreducible] executeEncrypt4 encrypt4Events
 
-set_option maxRecDepth 8192 in
-theorem encrypt4_scheduled {base : Val} (call : Encrypt4Invocation base) (env : Environment (encrypt4Scope base call.cpu)) :
-    ∃ out, CtrScheduledRun base call.authority env 0 call.cpu (encrypt4Events call.cpu) out ∧
-      (encrypt4Events call.cpu).length ≤ encrypt4Budget ∧ Encrypt4Result call out ∧
-      ∀ e ∈ encrypt4Events call.cpu, CallAccess (encrypt4Scope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  let s := call.cpu
-  have access := encrypt4_invocation_access call
-  obtain ⟨native, bound⟩ := encrypt4_observed base call.authority s call.live call.pc access call.link
-    (encrypt_permissions_of_regions base call.authority s call.regions call.literalRights) call.code call.codeRights
-  have effect := encrypt4_leaf_effect base s call.live call.pc access call.link
-  generalize executeEncrypt4 s = serial at native effect
-  obtain ⟨words, sp, ret, live, saved, frame⟩ := effect
-  have platform : platformState serial = platformState s := native.keeps_platform
+private theorem encrypt4_serial_result {base : Val} (call : Encrypt4Invocation base)
+    (platform : platformState (executeEncrypt4 call.cpu) = platformState call.cpu) :
+    Encrypt4Result call (executeEncrypt4 call.cpu) := by
+  obtain ⟨words, sp, ret, live, saved, frame⟩ :=
+    encrypt4_leaf_effect base call.cpu call.live call.pc (encrypt4_invocation_access call) call.link
+  refine ⟨ret, sp, live, platform, saved, ?_, ?_⟩
+  · intro b
+    rw [words]
+    exact encryptWords_block _ _ _ b (fun r => call.represented r b)
+  · intro p _ stack output
+    have away := caller_outside_delta _ call.layout.dataValid p output
+    have off := caller_outside_delta _ call.layout.stackValid p stack
+    exact frame p away (Nat.le_trans (by decide : 416 ≤ 424) off)
+
+private theorem encrypt4_schedule_serial {base : Val} (call : Encrypt4Invocation base)
+    (env : Environment (encrypt4Scope base call.cpu)) {serial : Cpu} {events : List Event}
+    (native : CtrNativeRun base call.authority call.cpu events serial) (effect : Encrypt4Result call serial) :
+    ∃ out, CtrScheduledRun base call.authority env 0 call.cpu events out ∧
+      Encrypt4Result call out ∧
+      ∀ e ∈ events, CallAccess (encrypt4Scope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
   obtain ⟨mem, run, same, rights⟩ := native.scheduled_borrowed env call.permissions
     (fun _ h => .inl (.inr (.inl h)))
-  refine ⟨_, run, bound, ⟨ret, sp, live, platform, saved, ?_, ?_⟩, rights⟩
+  refine ⟨_, run, ⟨effect.link, effect.stack, effect.live, effect.platform, effect.saved, ?_, ?_⟩, rights⟩
   · intro b
-    have planes : encryptReadPlanes ({serial with mem := mem} : Cpu) (encrypt4Buffer s) =
-        encryptReadPlanes serial (encrypt4Buffer s) := by
+    have planes : encryptReadPlanes ({serial with mem := mem} : Cpu) (encrypt4Buffer call.cpu) =
+        encryptReadPlanes serial (encrypt4Buffer call.cpu) := by
       funext i
       apply Mem.readN_congr _ _ _ 8
       intro j fit
@@ -82,12 +89,21 @@ theorem encrypt4_scheduled {base : Val} (call : Encrypt4Invocation base) (env : 
         omega)
       apply same _ (.inr (.inr ?_))
       simpa only [encryptBufferRegion, laneAddress, BitVec.ofNat_add, BitVec.add_assoc] using here
-    rw [planes, words]
-    exact encryptWords_block _ _ _ b (fun r => call.represented r b)
+    rw [planes]
+    exact effect.blocks b
   · intro p owned stack output
-    have away := caller_outside_delta _ call.layout.dataValid p output
-    have off := caller_outside_delta _ call.layout.stackValid p stack
-    exact (same p owned).trans (frame p away (Nat.le_trans (by decide : 416 ≤ 424) off))
+    exact (same p owned).trans (effect.frame p owned stack output)
+
+theorem encrypt4_scheduled {base : Val} (call : Encrypt4Invocation base) (env : Environment (encrypt4Scope base call.cpu)) :
+    ∃ out, CtrScheduledRun base call.authority env 0 call.cpu (encrypt4Events call.cpu) out ∧
+      (encrypt4Events call.cpu).length ≤ encrypt4Budget ∧ Encrypt4Result call out ∧
+      ∀ e ∈ encrypt4Events call.cpu, CallAccess (encrypt4Scope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
+  obtain ⟨native, bound⟩ := encrypt4_observed base call.authority call.cpu call.live call.pc
+    (encrypt4_invocation_access call) call.link
+    (encrypt_permissions_of_regions base call.authority call.cpu call.regions call.literalRights) call.code call.codeRights
+  obtain ⟨out, run, effect, rights⟩ :=
+    encrypt4_schedule_serial call env native (encrypt4_serial_result call native.keeps_platform)
+  exact ⟨out, run, bound, effect, rights⟩
 
 def encrypt4Specification : BorrowedNative where
   State := Cpu
