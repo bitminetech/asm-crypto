@@ -112,22 +112,17 @@ theorem byteArray_ext_get! {a b : ByteArray} (hsz : a.size = b.size)
   rwa [show a.get! i = a.data[i]! from rfl, show b.get! i = b.data[i]! from rfl,
     getElem!_pos a.data i hi1, getElem!_pos b.data i hi2] at this
 
-private theorem size_set! (b : ByteArray) (i : Nat) (v : UInt8) :
-    (b.set! i v).size = b.size := by
-  change (b.data.setIfInBounds i v).size = b.data.size
-  exact Array.size_setIfInBounds
-
 /-- Writing the same position twice keeps only the second write. -/
 theorem byteArray_set!_set! (b : ByteArray) (j : Nat) (u v : UInt8) :
     (b.set! j u).set! j v = b.set! j v := by
   -- Compare the two arrays byte by byte.
-  refine byteArray_ext_get! (by rw [size_set!, size_set!,
-    size_set!]) (fun i hi => ?_)
-  rw [size_set!, size_set!] at hi
+  refine byteArray_ext_get! (by rw [ByteArray.size_set!, ByteArray.size_set!,
+    ByteArray.size_set!]) (fun i hi => ?_)
+  rw [ByteArray.size_set!, ByteArray.size_set!] at hi
   by_cases hij : i = j
   -- At the written position both sides hold the second value.
   · subst hij
-    rw [byteArray_get!_set!_self _ _ (by rw [size_set!]; exact hi),
+    rw [byteArray_get!_set!_self _ _ (by rw [ByteArray.size_set!]; exact hi),
       byteArray_get!_set!_self _ _ hi]
   -- Elsewhere both sides hold the original byte.
   · rw [byteArray_get!_set!_ne _ _ hij, byteArray_get!_set!_ne _ _ hij,
@@ -137,8 +132,8 @@ theorem byteArray_set!_set! (b : ByteArray) (j : Nat) (u v : UInt8) :
 theorem byteArray_set!_get!_self (b : ByteArray) {j : Nat} (hj : j < b.size) :
     b.set! j (b.get! j) = b := by
   -- Compare the two arrays byte by byte.
-  refine byteArray_ext_get! (size_set! b j _) (fun i hi => ?_)
-  rw [size_set!] at hi
+  refine byteArray_ext_get! (ByteArray.size_set! b j _) (fun i hi => ?_)
+  rw [ByteArray.size_set!] at hi
   by_cases hij : i = j
   -- At the written position the new byte is the old byte.
   · subst hij; exact byteArray_get!_set!_self b _ hj
@@ -178,12 +173,12 @@ theorem packBytes_injective {n : Nat} :
 /-- An array of the wanted length reads as its own elements. -/
 theorem exactArray?_of_size_eq {α : Type} {n : Nat} {a : Array α} (h : a.size = n) :
     exactArray? n a = some ⟨a, h⟩ :=
-  dif_pos h
+  dite_eq_left h
 
 /-- An array of any other length reads as nothing. -/
 theorem exactArray?_of_size_ne {α : Type} {n : Nat} {a : Array α} (h : a.size ≠ n) :
     exactArray? n a = none :=
-  dif_neg h
+  dite_eq_right h
 
 /-- The elements of a vector, read back at its length, give the vector. -/
 @[simp] theorem exactArray?_toArray {α : Type} {n : Nat} (v : Vector α n) :
@@ -306,7 +301,7 @@ theorem packBytes_set {n : Nat} (v : Vector UInt8 n) (i : Nat) (x : UInt8) (h : 
     packBytes (v.set i x h) = (packBytes v).set! i x := by
   change ByteArray.mk (v.toArray.set i x (by simpa using h)) =
     ByteArray.mk (v.toArray.setIfInBounds i x)
-  rw [Array.setIfInBounds_def, dif_pos (by simpa using h)]
+  rw [Array.setIfInBounds_def, dite_eq_left (by simpa using h)]
 
 /-- The exclusive or of two byte strings does not depend on their order. -/
 theorem xorBytes_comm {n : Nat} (a b : Vector UInt8 n) : xorBytes a b = xorBytes b a := by
@@ -345,13 +340,13 @@ theorem byteAtOrZero_append (a b : ByteArray) (i : Nat) :
   have hs := @ByteArray.size_append a b
   unfold byteAtOrZero
   by_cases ha : i < a.size
-  · rw [if_pos ha, dif_pos ha, dif_pos (show i < (a ++ b).size by omega),
+  · rw [ite_eq_left ha, dite_eq_left ha, dite_eq_left (show i < (a ++ b).size by omega),
       ByteArray.getElem_append_left ha]
-  · rw [if_neg ha]
+  · rw [ite_eq_right ha]
     by_cases hb : i - a.size < b.size
-    · rw [dif_pos hb, dif_pos (show i < (a ++ b).size by omega),
+    · rw [dite_eq_left hb, dite_eq_left (show i < (a ++ b).size by omega),
         ByteArray.getElem_append_right (Nat.le_of_not_lt ha)]
-    · rw [dif_neg hb, dif_neg (show ¬i < (a ++ b).size by omega)]
+    · rw [dite_eq_right hb, dite_eq_right (show ¬i < (a ++ b).size by omega)]
 
 /-- Padding the buffer with zero bytes on the right changes no byte. -/
 theorem byteAtOrZero_append_zeros (data : ByteArray) (n i : Nat) :
@@ -371,9 +366,9 @@ theorem byteAtOrZero_extract (b : ByteArray) (start stop j : Nat) :
   have hm := Nat.min_le_right stop b.size
   unfold byteAtOrZero
   by_cases hj : start + j < min stop b.size
-  · rw [if_pos hj, dif_pos (show j < (b.extract start stop).size by omega),
-      dif_pos (show start + j < b.size by omega), ByteArray.getElem_extract]
-  · rw [if_neg hj, dif_neg (show ¬j < (b.extract start stop).size by omega)]
+  · rw [ite_eq_left hj, dite_eq_left (show j < (b.extract start stop).size by omega),
+      dite_eq_left (show start + j < b.size by omega), ByteArray.getElem_extract]
+  · rw [ite_eq_right hj, dite_eq_right (show ¬j < (b.extract start stop).size by omega)]
 
 /-- Two strings of one size are equal when they agree on every byte. -/
 theorem eq_of_byteAtOrZero {a b : ByteArray} (size : a.size = b.size)
@@ -383,7 +378,7 @@ theorem eq_of_byteAtOrZero {a b : ByteArray} (size : a.size = b.size)
   intro i ha hb
   have h := bytes i
   unfold byteAtOrZero at h
-  rw [dif_pos (show i < a.size from ha), dif_pos (show i < b.size from hb)] at h
+  rw [dite_eq_left (show i < a.size from ha), dite_eq_left (show i < b.size from hb)] at h
   exact h
 
 /-- Writing one byte of a buffer changes that byte and no other. -/
@@ -394,14 +389,13 @@ theorem byteAtOrZero_set {acc : ByteArray} {i : Nat} (h : i < acc.size) (v : UIn
   unfold byteAtOrZero
   by_cases hj : j = i
   · subst hj
-    rw [if_pos rfl, dif_pos (show j < (acc.set j v h).size by omega)]
-    simp [ByteArray.set, ByteArray.getElem_eq_getElem_data, Array.getElem_set]
-  · rw [if_neg hj]
+    rw [ite_eq_left rfl, dite_eq_left (show j < (acc.set j v h).size by omega)]
+    simp [ByteArray.set, ByteArray.getElem_eq_getElem_data]
+  · rw [ite_eq_right hj]
     by_cases hlt : j < acc.size
-    · rw [dif_pos (show j < (acc.set i v h).size by omega), dif_pos hlt]
+    · rw [dite_eq_left (show j < (acc.set i v h).size by omega), dite_eq_left hlt]
       simp [ByteArray.set, ByteArray.getElem_eq_getElem_data, Array.getElem_set, Ne.symm hj]
-      rfl
-    · rw [dif_neg (show ¬j < (acc.set i v h).size by omega), dif_neg hlt]
+    · rw [dite_eq_right (show ¬j < (acc.set i v h).size by omega), dite_eq_right hlt]
 
 /-- A byte of the exclusive or is the exclusive or of both bytes, or zero past the first string. -/
 theorem byteAtOrZero_xorByteArray (a b : ByteArray) (j : Nat) :
@@ -416,20 +410,20 @@ theorem byteAtOrZero_xorByteArray (a b : ByteArray) (j : Nat) :
   intro i acc
   induction i, acc using xorByteArray.go.induct b with
   | case1 i acc h ih =>
-    rw [xorByteArray.go, dif_pos h, ih, byteAtOrZero_set h]
+    rw [xorByteArray.go, dite_eq_left h, ih, byteAtOrZero_set h]
     have hs : (acc.set i (acc[i] ^^^ byteAtOrZero b i) h).size = acc.size := by
       simp only [ByteArray.set, ByteArray.size, Array.size_set]
     rw [hs]
     by_cases hji : j = i
     · subst hji
-      have hacc : acc[j] = byteAtOrZero acc j := by unfold byteAtOrZero; rw [dif_pos h]
+      have hacc : acc[j] = byteAtOrZero acc j := by unfold byteAtOrZero; rw [dite_eq_left h]
       simp [hacc, h, show ¬(j + 1 ≤ j) by omega]
     · by_cases hle : i + 1 ≤ j ∧ j < acc.size
       · simp [hji, hle, show i ≤ j by omega]
       · have : ¬(i ≤ j ∧ j < acc.size) := by omega
         simp [hji, hle, this]
   | case2 i acc h =>
-    rw [xorByteArray.go, dif_neg h]
+    rw [xorByteArray.go, dite_eq_right h]
     have : ¬(i ≤ j ∧ j < acc.size) := by omega
     simp [this]
 

@@ -128,8 +128,8 @@ theorem xorByteArray_size (a b : ByteArray) : (xorByteArray a b).size = a.size :
   intro i acc
   induction i, acc using xorByteArray.go.induct b with
   | case1 i acc h ih =>
-    rw [xorByteArray.go, dif_pos h, ih]
+    rw [xorByteArray.go, dite_eq_left h, ih]
     simp only [ByteArray.set, ByteArray.size, Array.size_set]
-  | case2 i acc h => rw [xorByteArray.go, dif_neg h]
+  | case2 i acc h => rw [xorByteArray.go, dite_eq_right h]
 
 end EthLib.Base

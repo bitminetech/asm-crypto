@@ -61,7 +61,7 @@ theorem decrypt_eq_error_of_tag_ne (key : Key) (nonce : Nonce)
     (hlengths : checkLengths aad.size ciphertext.size = .ok ())
     (htag : poly1305 (poly1305Key key nonce) (macData aad ciphertext) ≠ tag) :
     decrypt key nonce aad ciphertext tag = .error .authenticationFailed := by
-  simp only [decrypt, hlengths, if_neg htag]
+  simp only [decrypt, hlengths, ite_eq_right htag]
   rfl
 
 /-- Running the cipher on its own output gives back the input, RFC 8439 §2.4.
@@ -75,7 +75,7 @@ theorem crypt_crypt (key : Key) (counter : UInt32) (nonce : Nonce) (input output
   · contradiction
   · rename_i hc
     cases h
-    rw [EthLib.Base.xorByteArray_size, if_neg hc,
+    rw [EthLib.Base.xorByteArray_size, ite_eq_right hc,
       EthLib.Base.xorByteArray_xorByteArray_cancel_right]
 
 /-- Decryption of an honest ciphertext and tag returns the plaintext, RFC 8439 §2.8. -/
@@ -285,7 +285,7 @@ theorem byteAtOrZero_keyStream (key : Key) (counter : UInt32) (nonce : Nonce) (b
         have hlt : j < 64 * (n + 1) := by omega
         have hm : j - 64 * n = j % 64 := by omega
         simp [hj, hlt, hq, Base.byteAtOrZero, hm, Base.packBytes, ByteArray.getElem_eq_getElem_data]
-        exact dif_pos (by omega)
+        exact dite_eq_left (by omega)
       · simp [hj, show ¬j < 64 * (n + 1) by omega]
         exact Base.byteAtOrZero_of_size_le (by simp; omega)
 
@@ -310,7 +310,7 @@ theorem crypt_eq_ok_iff (key : Key) (counter : UInt32) (nonce : Nonce)
   have hks : ∀ j < input.size,
       Base.byteAtOrZero (keyStream key counter nonce ((input.size + 63) / 64)) j
         = (block key (counter + UInt32.ofNat (j / 64)) nonce)[j % 64]'(Nat.mod_lt _ (by decide)) :=
-    fun j hj => by rw [byteAtOrZero_keyStream, if_pos (by omega)]
+    fun j hj => by rw [byteAtOrZero_keyStream, ite_eq_left (by omega)]
   unfold crypt
   constructor
   · intro h
@@ -318,16 +318,16 @@ theorem crypt_eq_ok_iff (key : Key) (counter : UInt32) (nonce : Nonce)
     · contradiction
     · cases h
       refine ⟨by omega, Base.xorByteArray_size _ _, fun j hj => ?_⟩
-      rw [Base.byteAtOrZero_xorByteArray, if_pos hj, hks j hj]
+      rw [Base.byteAtOrZero_xorByteArray, ite_eq_left hj, hks j hj]
   · rintro ⟨hc, hs, hb⟩
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
     congr 1
     apply Base.eq_of_byteAtOrZero (by rw [Base.xorByteArray_size, hs])
     intro j
     rw [Base.byteAtOrZero_xorByteArray]
     by_cases hj : j < input.size
-    · rw [if_pos hj, hb j hj, hks j hj]
-    · rw [if_neg hj, Base.byteAtOrZero_of_size_le (by omega)]
+    · rw [ite_eq_left hj, hb j hj, hks j hj]
+    · rw [ite_eq_right hj, Base.byteAtOrZero_of_size_le (by omega)]
 
 /-- The AEAD accepts exactly when the AAD length fits in 64 bits and the counter does not wrap.
 
@@ -369,7 +369,7 @@ theorem encrypt_eq_ok_iff (key : Key) (nonce : Nonce) (aad plaintext ciphertext 
   | error e =>
     -- A plaintext of at most `2 ^ 32 - 1` blocks leaves room for them after counter 1.
     simp only [crypt] at hc
-    rw [if_neg (by simp; omega)] at hc
+    rw [ite_eq_right (by simp; omega)] at hc
     contradiction
   | ok c =>
     obtain ⟨_, hs, hb⟩ := (crypt_eq_ok_iff key 1 nonce plaintext c).mp hc

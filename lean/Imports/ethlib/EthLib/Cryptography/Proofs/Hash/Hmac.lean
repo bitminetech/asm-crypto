@@ -28,14 +28,14 @@ namespace EthLib.Cryptography.Hash.Hmac
 /-- A key of at most `B` bytes is padded with zero bytes to `B` bytes. -/
 theorem blockKey_of_le {key : ByteArray} (h : key.size ≤ Sha256.BLOCK_SIZE_BYTES) :
     blockKey key = key ++ ⟨Array.replicate (Sha256.BLOCK_SIZE_BYTES - key.size) 0⟩ := by
-  rw [blockKey, if_neg (Nat.not_lt.mpr h)]
+  rw [blockKey, ite_eq_right (Nat.not_lt.mpr h)]
 
 /-- A key longer than `B` bytes is hashed first.
 
 Its 32-byte hash is padded with zero bytes to `B` bytes. -/
 theorem blockKey_of_lt {key : ByteArray} (h : Sha256.BLOCK_SIZE_BYTES < key.size) :
     blockKey key = Sha256.hash key ++ ⟨Array.replicate (Sha256.BLOCK_SIZE_BYTES - 32) 0⟩ := by
-  rw [blockKey, if_pos h, Sha256.hash_size]
+  rw [blockKey, ite_eq_left h, Sha256.hash_size]
 
 /-- The key block has `B = 64` bytes. -/
 theorem blockKey_size (key : ByteArray) : (blockKey key).size = Sha256.BLOCK_SIZE_BYTES := by

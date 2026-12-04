@@ -2,6 +2,7 @@ module
 
 public import EthLib.Cryptography.Aes.Ctr
 public import EthLib.Base.Proofs.ByteOrder
+public import EthLib.Base.Proofs.Nat
 
 /-!
 # Proofs: `Aes.Ctr`
@@ -16,12 +17,6 @@ With `m <= 128`, the standard increment gives `2^m` distinct counters before it 
 @[expose] public section
 
 namespace EthLib.Cryptography.Aes
-
-private theorem repeat_apply_eq_repeat_succ {α : Type} (f : α → α) (k : Nat) (a : α) :
-    Nat.repeat f k (f a) = Nat.repeat f (k + 1) a := by
-  induction k with
-  | zero => rfl
-  | succ k ih => exact congrArg f ih
 
 /-! ## Blocks as integers -/
 
@@ -165,7 +160,7 @@ theorem xorKeystream_block (ciph : Block → Block) (m : Nat) {n j : Nat} (hj : 
       exact List.take_of_length_le (by simp; omega)
   | succ j ih =>
     obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
-    rw [xorKeystream_succ, ← repeat_apply_eq_repeat_succ]
+    rw [xorKeystream_succ, ← Base.repeat_apply_eq_repeat_succ]
     by_cases full : 16 ≤ data.length
     · -- The first output block has 16 bytes, so block `j + 1` is block `j` of the rest.
       have hfirst :

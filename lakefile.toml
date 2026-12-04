@@ -10,7 +10,7 @@ rev = "2a32a6ec0b5ddfe625f3720ac647082830390917"
 [[require]]
 name = "mathlib"
 git = "https://github.com/leanprover-community/mathlib4"
-rev = "5e932f97dd25535344f80f9dd8da3aab83df0fe6"
+rev = "fc4f59e577feb1a4956671bc04ac18aaaf8cd842"
 
 [[require]]
 name = "Sail"
@@ -36,13 +36,13 @@ roots = ["LeanRV64D.RiscvExtras"]
 name = "ImportedARM64"
 srcDir = "lean/Imports/arm64/arm64-semantics"
 roots = ["Arm64"]
-globs = ["Arm64.Trusted.ISA.*", "Arm64.Trusted.Syscalls.*", "Arm64.Trusted.Syscalls"]
+globs = ["Arm64.Trusted.ISA.+", "Arm64.Trusted.Syscalls.*", "Arm64.Trusted.Syscalls"]
 
 [[lean_lib]]
 name = "ImportedEthLib"
 srcDir = "lean/Imports/ethlib"
 roots = ["EthLib"]
-globs = ["EthLib.Base.Bytes", "EthLib.Cryptography.Hash.Padding", "EthLib.Cryptography.Hash.Sha256", "EthLib.Cryptography.Proofs.Hash.Sha256", "EthLib.Cryptography.Hash.Hmac", "EthLib.Cryptography.Proofs.Hash.Hmac", "EthLib.Base.Proofs.CodeInjective", "EthLib.Cryptography.Hash.Hkdf", "EthLib.Cryptography.Proofs.Hash.Hkdf", "EthLib.Cryptography.Hash.Keccak", "EthLib.Base.ByteOrder", "EthLib.Base.Word32", "EthLib.Cryptography.ChaCha20Poly1305", "EthLib.Base.Proofs.Bytes", "EthLib.Base.Proofs.Word32", "EthLib.Cryptography.Proofs.ChaCha20Poly1305", "EthLib.Base.Proofs.ByteOrder", "EthLib.Cryptography.Aes.Block", "EthLib.Cryptography.Aes.Ctr", "EthLib.Cryptography.Proofs.Aes.Ctr"]
+globs = ["EthLib.Base.Bytes", "EthLib.Cryptography.Hash.Padding", "EthLib.Cryptography.Hash.Sha256", "EthLib.Cryptography.Proofs.Hash.Sha256", "EthLib.Cryptography.Hash.Hmac", "EthLib.Cryptography.Proofs.Hash.Hmac", "EthLib.Base.Proofs.CodeInjective", "EthLib.Cryptography.Hash.Hkdf", "EthLib.Cryptography.Proofs.Hash.Hkdf", "EthLib.Cryptography.Hash.Keccak", "EthLib.Base.ByteOrder", "EthLib.Base.Word32", "EthLib.Cryptography.ChaCha20Poly1305", "EthLib.Base.Proofs.Bytes", "EthLib.Base.Proofs.Word32", "EthLib.Cryptography.Proofs.ChaCha20Poly1305", "EthLib.Base.Proofs.ByteOrder", "EthLib.Cryptography.Aes.Block", "EthLib.Cryptography.Aes.Ctr", "EthLib.Cryptography.Proofs.Aes.Ctr", "EthLib.Base.Proofs.Nat"]
 
 [[lean_lib]]
 name = "Reference"

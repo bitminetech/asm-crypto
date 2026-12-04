@@ -121,8 +121,7 @@ theorem foldr_toLE (k n : Nat) :
 /-- The bytes of a number below `256^k`, folded back, give the number. -/
 theorem foldr_toLE_of_lt {k n : Nat} (h : n < 256 ^ k) :
     (toLE k n).foldr (fun byte acc => byte.toNat + 256 * acc) 0 = n := by
-  change ofLE (toLE k n) = n
-  rw [ofLE_toLE, Nat.mod_eq_of_lt h]
+  rw [← Vector.foldr_toList, foldr_toLE, Nat.mod_eq_of_lt h]
 
 /-- At most eight bytes read as a number that a `UInt64` holds exactly. -/
 theorem toNat_ofNat_ofLE {k : Nat} (data : Vector UInt8 k) (h : k ≤ 8) :
@@ -202,11 +201,7 @@ theorem toList_toBE_succ (n x : Nat) :
 /-- The big-endian bytes, as a list, are the little-endian bytes in reverse order. -/
 theorem toList_toBE (n x : Nat) : (toBE n x).toList = (toLE n x).toList.reverse := by
   induction n generalizing x with
-  | zero =>
-    rw [toList_toBE_eq_go, toBE.go]
-    have empty : (toLE 0 x).toList = [] := List.length_eq_zero_iff.mp (by simp)
-    rw [empty]
-    rfl
+  | zero => rfl
   | succ n ih =>
     -- The last big-endian byte is the first little-endian byte, the low byte of `x`.
     rw [toList_toLE_succ, List.reverse_cons, ← ih, toList_toBE_succ]
