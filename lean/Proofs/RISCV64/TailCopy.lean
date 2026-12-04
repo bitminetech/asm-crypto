@@ -86,7 +86,7 @@ private theorem tail_cycle (base : Addr) (s : CPU) (n rem : Nat)
   have finish := dataPath.append jump (fun i hi => Instruction.linear_ne_return (List.all_eq_true.mp linear i hi))
   refine ⟨.cons (by rw [offset_eq pc (by decide)]; exact tailGuard_decoded)
     (by simp [tailGuard]) finish, ?_⟩
-  dsimp only
+  try dsimp only
   rw [tailCycle, run_cons, falls]
   change s.reg 30#5 = BitVec.ofNat 64 n at idx
   simp (config := { decide := true }) [run, copyByte, tailBack, Instruction.step, pc,

@@ -85,7 +85,10 @@ theorem sequential_image_path (base : BitVec 64) (words : List (BitVec 32))
       obtain ⟨tailPath, finalPC⟩ := ih (Arm64.execInstWithSvc Arm64.noSyscalls instruction s) (offset + 1)
         sequential.tail (by simp only [List.length_cons] at bound; omega) tailIdentity nextAddress executed
       have headWord : word = imageWords[offset]! := by
-        simpa only [List.getElem_cons_zero, Nat.add_zero] using identity 0 (by simp)
+        first
+          | exact identity 0 (by simp)
+          | simpa only [List.getElem_cons_zero, Nat.add_zero] using identity 0 (by simp)
+          | simpa using identity 0 (by simp)
       have fetched : (program base).fetch s.pc = some instruction := by
         rw [pc, image_fetch base ⟨offset, by simp only [List.length_cons] at bound; omega⟩, ← headWord, decoded]
       refine ⟨?_, ?_⟩

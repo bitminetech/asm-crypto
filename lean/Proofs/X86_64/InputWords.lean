@@ -91,7 +91,7 @@ private theorem input_cycle (base : Val) (s : Cpu) (t : Fin 16) (live : s.ms = n
   refine ⟨out, steps_append runBody latched, live', ?_, ?_, stack, ?_, ?_, ?_, ?_,
     WordLoop.input.observed_iteration live ok pc bodyPC index runBody latched⟩
   · rw [next, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := t.isLt; omega), back, bodyPC] at pc'
-    simpa only [BitVec.add_assoc] using pc'
+    simpa [BitVec.add_assoc] using pc'
   · rw [regs, Regs.get_set_same, next]
   · rw [regs, Regs.get_set_ne _ _ _ _ (by decide)]; exact rdi
   · rw [regs, Regs.get_set_ne _ _ _ _ (by decide)]; exact rbp

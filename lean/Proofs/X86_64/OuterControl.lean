@@ -62,8 +62,13 @@ theorem blocks_test (base : Val) (s : Cpu) (live : s.ms = none) (loaded : ImageL
       out.rip = if blocksLeft s = 0 then base+0x2d3 else base+0x16b := by
   obtain ⟨out,run,ok,mem,regs,rip⟩ := slot_branch base s 0x15c 6 424 0x168 .e live loaded pc
     check_bytes.1 check_bytes.2.1 (by decide) (by decide) (by simpa [pc, BitVec.add_assoc] using valid)
-  exact ⟨out,run,ok,mem,regs,by simpa [Cc.eval, Flags.sub, Flags.fromResult, Flags.subResult,
-    Value.isZero, testSlot, blocksLeft, pc, BitVec.add_assoc] using rip⟩
+  refine ⟨out,run,ok,mem,regs,?_⟩
+  first
+    | simpa [Cc.eval, Flags.sub, Flags.fromResult, Flags.subResult,
+        Value.isZero, testSlot, blocksLeft, pc, BitVec.add_assoc] using rip
+    | (simp [Cc.eval, Flags.sub, Flags.fromResult, Flags.subResult,
+        Value.isZero, testSlot, blocksLeft, pc, BitVec.add_assoc] at rip ⊢
+       convert rip using 3)
 
 theorem phase_test (base : Val) (s : Cpu) (live : s.ms = none) (loaded : ImageLoaded base s.mem)
     (pc : s.rip = base + 0x2d3) (valid : canonical (base + 0x307) = true) :
@@ -71,8 +76,13 @@ theorem phase_test (base : Val) (s : Cpu) (live : s.ms = none) (loaded : ImageLo
       out.rip = if phase s = 0 then base+0x2de else base+0x307 := by
   obtain ⟨out,run,ok,mem,regs,rip⟩ := slot_branch base s 0x2d3 2 432 0x29 .ne live loaded pc
     check_bytes.2.2.1 check_bytes.2.2.2 (by decide) (by decide) (by simpa [pc, BitVec.add_assoc] using valid)
-  exact ⟨out,run,ok,mem,regs,by simpa [Cc.eval, Flags.sub, Flags.fromResult, Flags.subResult,
-    Value.isZero, testSlot, phase, pc, BitVec.add_assoc] using rip⟩
+  refine ⟨out,run,ok,mem,regs,?_⟩
+  first
+    | simpa [Cc.eval, Flags.sub, Flags.fromResult, Flags.subResult,
+        Value.isZero, testSlot, phase, pc, BitVec.add_assoc] using rip
+    | (simp [Cc.eval, Flags.sub, Flags.fromResult, Flags.subResult,
+        Value.isZero, testSlot, phase, pc, BitVec.add_assoc] at rip ⊢
+       convert rip using 3)
 
 
 private def nextPtr : Instr := ⟨.bin .add .q (.reg .rbp) (.imm 64),4⟩

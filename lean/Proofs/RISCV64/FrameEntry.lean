@@ -22,6 +22,7 @@ private theorem stack_store_values (slots : List (Reg × Nat)) (s : CPU) :
     have memory : (step.step s).mem =
         s.mem.write64 (s.reg 2 + BitVec.ofNat 64 i) (s.reg r) := rfl
     exact ⟨fun q => ((ih (step.step s)).1 q).trans (keep q), by
+      show (run (stackStores tail) (step.step s)).mem = _
       simpa only [List.foldl_cons, keep, memory] using (ih (step.step s)).2⟩
 
 def savedSlots : List (Reg × Nat) :=

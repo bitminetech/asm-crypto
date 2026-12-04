@@ -73,7 +73,7 @@ theorem round_prefix (base : Val) (s : Cpu) (W : Vector Word 64)
     · rw [Nat.succ_mul]
       exact steps_append reached (steps_append runBody latched)
     · rw [next, BitVec.toNat_ofNat, Nat.mod_eq_of_lt natBound, back, bodyPC] at endPC
-      simpa only [BitVec.add_assoc] using endPC
+      simpa [BitVec.add_assoc] using endPC
     · rw [regs, Regs.get_set_same, next]
     · rw [regs, Regs.get_set_ne _ _ _ _ (by decide), rdi, state.constants]
     · rw [regs, Regs.get_set_ne _ _ _ _ (by decide), rsp, state.stack]

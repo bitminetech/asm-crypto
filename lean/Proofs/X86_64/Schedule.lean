@@ -70,7 +70,7 @@ private theorem schedule_step (base : Val) (s : Cpu) (M : Vector Word 16) (t : F
     WordLoop.expansion.observed_iteration live ok pc bodyPC index runBody latched⟩
   · exact steps_append runBody latched
   · rw [next, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := t.isLt; omega), back, bodyPC] at pc'
-    simpa only [BitVec.add_assoc] using pc'
+    simpa [BitVec.add_assoc] using pc'
   · rw [regs, Regs.get_set_same, next]
   · rw [regs, Regs.get_set_ne _ _ _ _ (by decide)]; exact rdi
   · rw [regs, Regs.get_set_ne _ _ _ _ (by decide)]; exact rbp

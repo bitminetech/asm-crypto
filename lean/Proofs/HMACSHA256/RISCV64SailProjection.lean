@@ -99,7 +99,7 @@ theorem hmac_projection_shared (bytes : Nat) (ast : instruction) (op : Op) (refe
     split at shared <;> simp_all
   next operands =>
     obtain ⟨imm, d⟩ := operands
-    simp [shaInstruction, scalarOp, scalar, expanded, execute_C_LUI] at shared
+    simp [shaInstruction, scalarOp, scalar, expanded] at shared
   next =>
     rw [shared] at projected
     change some (.scalar reference) = some op at projected

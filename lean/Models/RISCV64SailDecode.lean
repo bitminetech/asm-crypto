@@ -54,36 +54,100 @@ def scalar : instruction → Option Op
   | _ => none
 
 /-- Sail compressed execution returns the expanded scalar instruction. -/
+open instruction instruction_A instruction_B instruction_I instruction_J instruction_L
+  instruction_R instruction_S instruction_U ExecutionResult iop sop bop rop ropw sopw uop in
 def expanded : instruction → Option ExecutionResult
-  | .Make_instruction_C (.C_ADDI4SPN (d, i)) => some (execute_C_ADDI4SPN d i)
-  | .Make_instruction_C (.C_ADDI (i, d)) => some (execute_C_ADDI i d)
-  | .Make_instruction_C (.C_LI (i, d)) => some (execute_C_LI i d)
-  | .Make_instruction_C (.C_ADDI16SP i) => some (execute_C_ADDI16SP i)
-  | .Make_instruction_C (.C_LUI (i, d)) => some (execute_C_LUI i d)
-  | .Make_instruction_C (.C_ADDIW (i, d)) => some (execute_C_ADDIW i d)
-  | .Make_instruction_C (.C_ANDI (i, d)) => some (execute_C_ANDI i d)
-  | .Make_instruction_C (.C_AND (d, r)) => some (execute_C_AND d r)
-  | .Make_instruction_C (.C_ADDW (d, r)) => some (execute_C_ADDW d r)
-  | .Make_instruction_C (.C_LW (i, r, d)) => some (execute_C_LW i r d)
-  | .Make_instruction_C (.C_SW (i, r, d)) => some (execute_C_SW i r d)
-  | .Make_instruction_C (.C_LD (i, r, d)) => some (execute_C_LD i r d)
-  | .Make_instruction_C (.C_SD (i, r, d)) => some (execute_C_SD i r d)
-  | .Make_instruction_C (.C_LWSP (i, d)) => some (execute_C_LWSP i d)
-  | .Make_instruction_C (.C_SWSP (i, r)) => some (execute_C_SWSP i r)
-  | .Make_instruction_C (.C_SRLI (n, d)) => some (execute_C_SRLI n d)
-  | .Make_instruction_C (.C_XOR (d, r)) => some (execute_C_XOR d r)
-  | .Make_instruction_C (.C_OR (d, r)) => some (execute_C_OR d r)
-  | .Make_instruction_C (.C_J i) => some (execute_C_J i)
-  | .Make_instruction_C (.C_BEQZ (i, r)) => some (execute_C_BEQZ i r)
-  | .Make_instruction_C (.C_BNEZ (i, r)) => some (execute_C_BNEZ i r)
-  | .Make_instruction_C (.C_SLLI (n, d)) => some (execute_C_SLLI n d)
-  | .Make_instruction_C (.C_LDSP (i, d)) => some (execute_C_LDSP i d)
-  | .Make_instruction_C (.C_SDSP (i, r)) => some (execute_C_SDSP i r)
-  | .Make_instruction_C (.C_JR r) => some (execute_C_JR r)
-  | .Make_instruction_C (.C_MV (d, r)) => some (execute_C_MV d r)
-  | .Make_instruction_C (.C_ADD (d, r)) => some (execute_C_ADD d r)
+  | .Make_instruction_C (.C_ADDI4SPN (rdc, nzimm)) =>
+    some ((let imm : (BitVec 12) := (0b00#2 +++ (nzimm +++ 0b00#2))
+    let rd := (creg2reg_idx rdc)
+    ((ExecuteAs (Make_instruction_I (ITYPE (imm, sp, rd, ADDI)))))))
+  | .Make_instruction_C (.C_ADDI (imm, rsd)) =>
+    some ((let imm : (BitVec 12) := (sign_extend (m := 12) imm)
+    ((ExecuteAs (Make_instruction_I (ITYPE (imm, rsd, rsd, ADDI)))))))
+  | .Make_instruction_C (.C_LI (imm, rd)) =>
+    some ((let imm : (BitVec 12) := (sign_extend (m := 12) imm)
+    ((ExecuteAs (Make_instruction_I (ITYPE (imm, zreg, rd, ADDI)))))))
+  | .Make_instruction_C (.C_ADDI16SP imm) =>
+    some ((let imm : (BitVec 12) := (sign_extend (m := 12) (imm +++ 0x0#4))
+    ((ExecuteAs (Make_instruction_I (ITYPE (imm, sp, sp, ADDI)))))))
+  | .Make_instruction_C (.C_LUI (imm, rd)) =>
+    some ((let res : (BitVec 20) := (sign_extend (m := 20) imm)
+    ((ExecuteAs (Make_instruction_U (UTYPE (res, rd, LUI)))))))
+  | .Make_instruction_C (.C_ADDIW (imm, rsd)) =>
+    some (((ExecuteAs (Make_instruction_A (ADDIW ((sign_extend (m := 12) imm), rsd, rsd))))))
+  | .Make_instruction_C (.C_ANDI (imm, rsd)) =>
+    some ((let rsd := (creg2reg_idx rsd)
+    ((ExecuteAs (Make_instruction_I (ITYPE ((sign_extend (m := 12) imm), rsd, rsd, ANDI)))))))
+  | .Make_instruction_C (.C_AND (rsd, rs2)) =>
+    some ((let rsd := (creg2reg_idx rsd)
+    let rs2 := (creg2reg_idx rs2)
+    ((ExecuteAs (Make_instruction_R (RTYPE (rs2, rsd, rsd, AND)))))))
+  | .Make_instruction_C (.C_ADDW (rsd, rs2)) =>
+    some ((let rsd := (creg2reg_idx rsd)
+    let rs2 := (creg2reg_idx rs2)
+    ((ExecuteAs (Make_instruction_R (RTYPEW (rs2, rsd, rsd, ADDW)))))))
+  | .Make_instruction_C (.C_LW (uimm, rsc, rdc)) =>
+    some ((let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b00#2))
+    let rd := (creg2reg_idx rdc)
+    let rs := (creg2reg_idx rsc)
+    ((ExecuteAs (Make_instruction_L (LOAD (imm, rs, rd, false, 4)))))))
+  | .Make_instruction_C (.C_SW (uimm, rsc1, rsc2)) =>
+    some ((let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b00#2))
+    let rs1 := (creg2reg_idx rsc1)
+    let rs2 := (creg2reg_idx rsc2)
+    ((ExecuteAs (Make_instruction_S (STORE (imm, rs2, rs1, 4)))))))
+  | .Make_instruction_C (.C_LD (uimm, rsc, rdc)) =>
+    some ((let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b000#3))
+    let rd := (creg2reg_idx rdc)
+    let rs := (creg2reg_idx rsc)
+    ((ExecuteAs (Make_instruction_L (LOAD (imm, rs, rd, false, 8)))))))
+  | .Make_instruction_C (.C_SD (uimm, rsc1, rsc2)) =>
+    some ((let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b000#3))
+    let rs1 := (creg2reg_idx rsc1)
+    let rs2 := (creg2reg_idx rsc2)
+    ((ExecuteAs (Make_instruction_S (STORE (imm, rs2, rs1, 8)))))))
+  | .Make_instruction_C (.C_LWSP (uimm, rd)) =>
+    some ((let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b00#2))
+    ((ExecuteAs (Make_instruction_L (LOAD (imm, sp, rd, false, 4)))))))
+  | .Make_instruction_C (.C_SWSP (uimm, rs2)) =>
+    some ((let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b00#2))
+    ((ExecuteAs (Make_instruction_S (STORE (imm, rs2, sp, 4)))))))
+  | .Make_instruction_C (.C_SRLI (shamt, rsd)) =>
+    some ((let rsd := (creg2reg_idx rsd)
+    ((ExecuteAs (Make_instruction_S (SHIFTIOP (shamt, rsd, rsd, SRLI)))))))
+  | .Make_instruction_C (.C_XOR (rsd, rs2)) =>
+    some ((let rsd := (creg2reg_idx rsd)
+    let rs2 := (creg2reg_idx rs2)
+    ((ExecuteAs (Make_instruction_R (RTYPE (rs2, rsd, rsd, XOR)))))))
+  | .Make_instruction_C (.C_OR (rsd, rs2)) =>
+    some ((let rsd := (creg2reg_idx rsd)
+    let rs2 := (creg2reg_idx rs2)
+    ((ExecuteAs (Make_instruction_R (RTYPE (rs2, rsd, rsd, OR)))))))
+  | .Make_instruction_C (.C_J imm) =>
+    some (((ExecuteAs (Make_instruction_J (JAL ((sign_extend (m := 21) (imm +++ 0#1)), zreg))))))
+  | .Make_instruction_C (.C_BEQZ (imm, rs)) =>
+    some (((ExecuteAs
+        (Make_instruction_B
+          (BTYPE ((sign_extend (m := 13) (imm +++ 0#1)), zreg, (creg2reg_idx rs), BEQ))))))
+  | .Make_instruction_C (.C_BNEZ (imm, rs)) =>
+    some (((ExecuteAs
+        (Make_instruction_B
+          (BTYPE ((sign_extend (m := 13) (imm +++ 0#1)), zreg, (creg2reg_idx rs), BNE))))))
+  | .Make_instruction_C (.C_SLLI (shamt, rsd)) =>
+    some (((ExecuteAs (Make_instruction_S (SHIFTIOP (shamt, rsd, rsd, SLLI))))))
+  | .Make_instruction_C (.C_LDSP (uimm, rd)) =>
+    some ((let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b000#3))
+    ((ExecuteAs (Make_instruction_L (LOAD (imm, sp, rd, false, 8)))))))
+  | .Make_instruction_C (.C_SDSP (uimm, rs2)) =>
+    some ((let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b000#3))
+    ((ExecuteAs (Make_instruction_S (STORE (imm, rs2, sp, 8)))))))
+  | .Make_instruction_C (.C_JR rs1) =>
+    some (((ExecuteAs (Make_instruction_J (JALR ((zeros (n := 12)), rs1, zreg))))))
+  | .Make_instruction_C (.C_MV (rd, rs2)) =>
+    some (((ExecuteAs (Make_instruction_R (RTYPE (rs2, zreg, rd, ADD))))))
+  | .Make_instruction_C (.C_ADD (rsd, rs2)) =>
+    some (((ExecuteAs (Make_instruction_R (RTYPE (rs2, rsd, rsd, ADD))))))
   | _ => none
-
 
 abbrev DecodeResult :=
   EStateM.Result (Sail.Error exception) (SequentialState RegisterType trivialChoiceSource) instruction
