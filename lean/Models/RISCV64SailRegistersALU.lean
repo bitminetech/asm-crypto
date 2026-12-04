@@ -12,7 +12,7 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 local macro "runAlu " h:term : tactic =>
   `(tactic| simp [run_bind, run_pure, run_map, SailME.run, PreSail.PreSailME.run, liftM, lift_sail,
     ExceptT.run_bind, ExceptT.run_pure, ExceptT.run_lift, ExceptT.run_map,
-    run_readGpr _ _ $h, run_writeGpr, RETIRE_SUCCESS,
+    run_readGpr _ _ $h, run_writeGpr, run_writeGpr_xlen, RETIRE_SUCCESS,
     sign_extend, Sail.BitVec.signExtend, get_arch_pc, run_readRegister _ .PC _ ($h).pc])
 
 private theorem setWidth_bool (b : Bool) :
@@ -128,8 +128,11 @@ theorem run_ADDIW (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
     simp [BitVec.getElem_signExtend, show i < 64 by omega]
   unfold execute_ADDIW
   runAlu h
-  change writeGpr m d ((((s.reg x) + imm.signExtend 64).setWidth 32).signExtend 64) = _
-  rw [BitVec.setWidth_add _ _ (by decide), hExtend]
+  have hLow : Sail.BitVec.extractLsb (s.reg x + imm.signExtend 64) 31 0 =
+      (s.reg x + imm.signExtend 64).setWidth 32 := by
+    ext i hi
+    simp [Sail.BitVec.extractLsb, BitVec.extractLsb]
+  simp only [Except.map, run_pure, hLow, BitVec.setWidth_add _ _ (by decide : 32 ≤ 64), hExtend]
 
 private theorem extract_low_product (p : Int) :
     (BitVec.ofInt 129 p).extractLsb' 0 64 = BitVec.ofInt 64 p := by
@@ -174,7 +177,7 @@ theorem run_MUL (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
     let value := BitVec.ofNat 64 (if high then product / 2 ^ 64 else product)
     (execute_MUL (.Regidx y) (.Regidx x) (.Regidx d) op).run m =
       .ok (.Retire_Success ()) (writeGpr m d value) := by
-  cases high <;> simp only [Bool.false_eq_true, if_false, if_true]
+  cases high <;> simp only [Bool.false_eq_true, ite_false, ite_true]
   all_goals
     unfold execute_MUL
     runAlu h

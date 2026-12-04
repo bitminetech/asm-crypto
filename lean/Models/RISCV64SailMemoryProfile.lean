@@ -1,4 +1,5 @@
 import Models.RISCV64SailMemoryPlatform
+import Models.RISCV64SailRegisters
 
 namespace Crypto.RISCV64.SailPort
 
@@ -16,17 +17,24 @@ theorem ordinary_mmio (s : RAMState) (a : Addr) (n : Nat)
     (noSig : ¬ (0x0c000000 ≤ a.toNat ∧ a.toNat + n ≤ 0x0c000020)) :
     (within_mmio_readable (.Physaddr a) n).run s = .ok false s ∧
     (within_mmio_writable (.Physaddr a) n).run s = .ok false s := by
+  have b1 : BitVec.toNat plat_clint_base = 33554432 := rfl
+  have s1 : BitVec.toNat plat_clint_size = 786432 := rfl
+  have b2 : BitVec.toNat plat_sig_base = 201326592 := rfl
+  have s2 : BitVec.toNat plat_sig_size = 32 := rfl
+  have hcl : (decide (33554432 ≤ BitVec.toNat a) &&
+      decide ((BitVec.toNat a : Int) + (n : Int) ≤ 34340864)) = false := by
+    simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
+  have hsig : (decide (201326592 ≤ BitVec.toNat a) &&
+      decide ((BitVec.toNat a : Int) + (n : Int) ≤ 201326624)) = false := by
+    simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
   constructor <;>
-    simp [within_mmio_readable, within_mmio_writable, within_clint, within_sig,
+  · simp [within_mmio_readable, within_mmio_writable, within_clint, within_sig,
       within_htif_readable, within_htif_writable, get_config_rvfi, plat_have_clint,
-      plat_have_sig, Functions.not, andM, orM, toBool,
-      EStateM.run, bind, EStateM.bind, pure, EStateM.pure, PreSail.readReg, get,
-      MonadState.get, getThe, MonadStateOf.get, EStateM.get, htif,
-      Sail.BitVec.toNatInt]
-  all_goals
-    change (0x02000000 ≤ a.toNat → (0x020c0000 : Int) < (a.toNat : Int) + n) ∧
-      (0x0c000000 ≤ a.toNat → (0x0c000020 : Int) < (a.toNat : Int) + n)
-    omega
+      plat_have_sig, Functions.not, run_bind, run_pure, run_map, run_andM, run_orM,
+      run_readRegister s Register.htif_tohost_base none htif,
+      Sail.BitVec.toNatInt, b1, s1, b2, s2]
+    simp only [hcl, hsig]
+    simp [run_readRegister s Register.htif_tohost_base none htif]
 
 /-- A naturally aligned access that matches a permissive PMA region takes the
     nonsplit path through Sail's PMA checks. -/
@@ -129,7 +137,6 @@ private theorem scalarRAMState_regions :
 private theorem scalarRAMState_htif :
     scalarRAMState.regs.get? Register.htif_tohost_base = some none := by
   simp [scalarRAMState, Std.ExtDHashMap.get?_insert]
-  rfl
 
 theorem scalarRAMState_bare : BareMachine scalarRAMState := by
   refine ⟨?_, ⟨0, scalarRAMState_status, rfl⟩⟩

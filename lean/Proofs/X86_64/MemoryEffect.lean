@@ -169,6 +169,13 @@ private theorem store_push (accesses : List DataAccess) (s : Cpu) (m : Mem) (nr 
   unfold Cpu.setRipChecked
   split <;> simp
 
+private theorem replay_ite {accesses : List DataAccess} {old m : Mem} {P : Prop} [Decidable P]
+    {a b c d : Cpu} (t : P → Replay accesses old m a c) (e : ¬P → Replay accesses old m b d) :
+    Replay accesses old m (if P then a else b) (if P then c else d) := by
+  by_cases h : P
+  · simp only [h, ↓reduceIte]; exact t h
+  · simp only [h, ↓reduceIte]; exact e h
+
 set_option maxHeartbeats 3000000 in
 theorem scalar_memory_effect (i : Instr) (s : Cpu) (m : Mem) (accesses : List DataAccess)
     (leaf : ScalarLeaf i) (known : dataAccesses i s = some accesses) (agree : ReadsAgree accesses s.mem m) :
@@ -192,10 +199,6 @@ theorem scalar_memory_effect (i : Instr) (s : Cpu) (m : Mem) (accesses : List Da
   all_goals simp only [ScalarForm.op, X86.step, replace_stopped, live, Bool.false_eq_true,
     ↓reduceIte, Op.lockIllegal, replace_pc]
   all_goals repeat (rw [read_agree_operand agree _ _ _ (by intro a member; first | simp [member] <;> done | simp [operandAccess] at member)])
-  all_goals try
-    simp only [Cpu.popValue, replace_regs, replace_flags]
-    rw [read_agree_mem (s := s) (m := m) agree]
-    case present => simp [Size.bytes]
   all_goals try simp only [replace_flags, replace_offset, replace_regs, replace_getReg,
     undef_value, undef_state, set_flags, write_reg]
   all_goals repeat' first
@@ -208,7 +211,10 @@ theorem scalar_memory_effect (i : Instr) (s : Cpu) (m : Mem) (accesses : List Da
        · intro a member
          simp [member])
     | (apply store_push; simp)
+    | (refine (fun top => ?_) (read_agree_mem (s := s) (m := m) agree Size.q (s.regs.get GPR.rsp) ?present)
+       case present => simp [Size.bytes]
+       simp only [Cpu.popValue, replace_regs, top])
+    | (apply replay_ite <;> intro hc)
     | split
-  all_goals done
 
 end Crypto.X86_64

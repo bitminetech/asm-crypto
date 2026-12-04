@@ -141,7 +141,7 @@ theorem loop_effect (n : Nat) (bounded : n ≤ 10) (cpu : Cpu)
     by_cases done : n = 0
     · subst n
       change readWords next.xmm = _ ∧ _
-      refine ⟨nextWords, by simpa using pcmove, ?_, nextMem, nextLive, ?_⟩
+      refine ⟨nextWords, by first | simpa using pcmove | (simp at pcmove; exact pcmove), ?_, nextMem, nextLive, ?_⟩
       · change next.regs.get .rax = 0#64
         rw [regsNext, Regs.get_set_same]
       · intro r hr

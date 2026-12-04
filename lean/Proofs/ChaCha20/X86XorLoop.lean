@@ -37,7 +37,7 @@ theorem copy_loop (w : CopyWidth) (n : Nat) (s : Cpu) (entry : CopyEntry w n s) 
   induction n generalizing s with
   | zero =>
     refine ⟨by simp [XorWrites, runCopy], entry.live, ?_, ?_, fun _ _ _ => rfl⟩
-    · simpa using entry.limit.symm
+    · first | exact entry.limit.symm | simpa using entry.limit.symm
     · simp [runCopy]
   | succ n ih =>
     let copied := execute w.copy s
@@ -103,7 +103,7 @@ theorem copy_loop (w : CopyWidth) (n : Nat) (s : Cpu) (entry : CopyEntry w n s) 
     change CopyResult w (n + 1) s (runCopy w n next)
     by_cases done : n = 0
     · subst n
-      refine ⟨by simpa using first, control.live, ?_, ?_, keeps⟩
+      refine ⟨by first | exact first | simpa [runCopy] using first | simpa using first, control.live, ?_, ?_, keeps⟩
       · change (copyIndex next).toNat = _
         rw [indexNat, entry.limit]
         simp

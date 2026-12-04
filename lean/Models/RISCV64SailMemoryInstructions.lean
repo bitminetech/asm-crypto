@@ -214,9 +214,9 @@ theorem execute_STORE_RAM (m : RAMState) (s : CPU) (base src : Reg) (imm : BitVe
     rfl
   refine ⟨putByteList m (storeBytes a v), ?_, putByteList_regs _ _, ?_⟩
   · have rd := run_readGpr m s regs src
-    simp only [EStateM.run] at write rd
     have widthCheck : w.bytes ≤ Functions.xlen_bytes := by cases w <;> decide
-    simp [execute_STORE, EStateM.run, bind, EStateM.bind, pure, EStateM.pure,
+    simp [execute_STORE, run_bind, run_pure, run_map, SailME.run, PreSail.PreSailME.run, liftM, lift_sail,
+      ExceptT.run_bind, ExceptT.run_pure, ExceptT.run_lift, ExceptT.run_map,
       PreSail.assert, PreSail.sail_assert, LeanRV64D.sail_assert, widthCheck, sign_extend, Sail.BitVec.signExtend, rd, write,
       extractWord (s.reg src) w, v, RETIRE_SUCCESS]
   · rw [← writeByteList_storeWidth]

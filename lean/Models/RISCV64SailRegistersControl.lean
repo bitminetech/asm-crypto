@@ -67,7 +67,7 @@ private theorem zca_at_misa (m : RegisterMachine) (value : Addr)
     simp [run_readRegister m .misa value hmisa, hzca, hartSupports, run_map, run_andM, run_orM, andM, orM, toBool,
       LeanRV64D.Functions.xlen, LeanRV64D.Functions.not]
   rw [currentlyEnabled.eq_def]
-  simp [hc, hartSupports]
+  simp [hc, hartSupports, run_andM, run_map]
 
 /-- Every even target is legal for instruction alignment when the C extension
 is enabled via misa.C. The Sail write is to nextPC, with retirement separate. -/
@@ -77,11 +77,12 @@ theorem run_jump_to (m : RegisterMachine) (target misaValue : Addr)
     (hzca : _get_Misa_C misaValue = 1#1) :
     (jump_to target).run m = .ok (.Retire_Success ()) (setNextPC m target) := by
   have hc := zca_at_misa m misaValue hmisa hzca
+  cases hb : bit_to_bool (Sail.BitVec.access target 1) <;>
   simp only [jump_to, ext_control_check_pc, haligned, PreSail.assert, PreSail.sail_assert, LeanRV64D.sail_assert, SailME.run,
-    PreSail.PreSailME.run, liftM, lift_sail, beq_self_eq_true, if_true,
+    PreSail.PreSailME.run, liftM, lift_sail, beq_self_eq_true, ite_true,
     ExceptT.run_bind, ExceptT.run_pure, ExceptT.run_lift, run_map, andM, orM, toBool,
     run_bind, run_map, run_pure, run_set_next_pc, hc, LeanRV64D.Functions.not, RETIRE_SUCCESS,
-    Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
+    Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false, hb]
 
 /-- Branch predicates as used by the compact symbolic machine. -/
 def branchTaken (op : bop) (a b : Addr) : Bool :=
@@ -119,7 +120,7 @@ theorem run_JAL (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
       .ok (.Retire_Success ()) (writeGpr (setNextPC m (s.pc + imm.signExtend 64)) d link) := by
   have hJump := run_jump_to m _ misaValue haligned hmisa hzca
   simp [execute_JAL, get_next_pc, sign_extend, Sail.BitVec.signExtend, run_readRegister _ .PC _ h.pc,
-    run_readRegister _ .nextPC _ hlink, hJump, run_writeGpr]
+    run_readRegister _ .nextPC _ hlink, hJump, run_writeGpr, run_map]
 
 /-- The machine-mode profile disables landing-pad checks through mseccfg.MLPE. -/
 theorem zicfilp_disabled_in_machine (m : RegisterMachine)
@@ -134,7 +135,7 @@ theorem zicfilp_disabled_in_machine (m : RegisterMachine)
     simp only [run_bind, run_map, run_readRegister m .mseccfg 0 hcfg, run_pure]
     rfl
   rw [currentlyEnabled.eq_def]
-  simp [hcsr, hlpe, run_readRegister m .cur_privilege .Machine hpriv, hartSupports]
+  simp [hcsr, hlpe, run_readRegister m .cur_privilege .Machine hpriv, hartSupports, run_andM, run_bind, run_pure]
 
 theorem run_JALR (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
     (d x : Reg) (imm : BitVec 12) (link misaValue : Addr)

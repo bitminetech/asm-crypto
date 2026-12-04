@@ -103,7 +103,7 @@ theorem addPair_value (a b : Word × Word)
       _ = a.1.toNat + b.1.toNat + radix * (a.2.toNat + b.2.toNat) := by ring
       _ = lo.1.toNat + radix * (a.2.toNat + b.2.toNat + lo.2.toNat) := by
         have same := congrArg (· + radix * (a.2.toNat + b.2.toNat)) first
-        dsimp only at same
+        try dsimp only at same
         simp only [Nat.add_zero] at same
         rw [← same]
         ring

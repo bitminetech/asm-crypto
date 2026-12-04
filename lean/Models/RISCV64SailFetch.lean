@@ -43,29 +43,26 @@ theorem fetch_of_granules (s : RegisterMachine) (m : Memory) (pc : Addr)
   cases aligned : is_aligned_vaddr (.Virtaddr pc) 4 with
   | true =>
     specialize word aligned
-    simp only [EStateM.run] at readPC compressed wordFetch word
-    cases short : isRVC (m.read16 pc) <;> simp [fetch, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind,
-      ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
-      MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
-      pure, EStateM.pure, get_config_rvfi, ext_fetch_check_pc, readPC, halfAligned,
+    cases short : isRVC (m.read16 pc) <;> simp [fetch, SailME.run, PreSailME.run, liftM, lift_sail,
+      ExceptT.run_bind, ExceptT.run_pure, ExceptT.run_lift, ExceptT.run_map,
+      run_bind, run_pure, run_map, run_andM_pure, run_orM_pure, run_exceptT_andM_pure, run_exceptT_orM_pure, Except.map,
+      get_config_rvfi, ext_fetch_check_pc, readPC, halfAligned,
       compressed, wordFetch, aligned, word, first, short, instructionBits, Functions.not]
   | false =>
     specialize low aligned
     cases short : isRVC (m.read16 pc) with
     | false => specialize high aligned short
-               simp only [EStateM.run] at readPC compressed wordFetch low high
-               simp [fetch, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind,
-                 ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
-                 MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
-                 pure, EStateM.pure, get_config_rvfi, ext_fetch_check_pc, readPC, halfAligned,
-                 compressed, wordFetch, aligned, low, upper, high, short,
-                 instructionBits, Functions.not]
+               simp [fetch, SailME.run, PreSailME.run, liftM, lift_sail,
+                 ExceptT.run_bind, ExceptT.run_pure, ExceptT.run_lift, ExceptT.run_map,
+                 run_bind, run_pure, run_map, run_andM_pure, run_orM_pure, run_exceptT_andM_pure, run_exceptT_orM_pure, Except.map,
+                 get_config_rvfi, ext_fetch_check_pc, readPC, halfAligned,
+                 compressed, wordFetch, aligned, low, upper, high,
+                 short, instructionBits, Functions.not]
                exact joined
-    | true => simp only [EStateM.run] at readPC compressed wordFetch low
-              simp [fetch, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind,
-                ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
-                MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
-                pure, EStateM.pure, get_config_rvfi, ext_fetch_check_pc, readPC, halfAligned,
+    | true => simp [fetch, SailME.run, PreSailME.run, liftM, lift_sail,
+                ExceptT.run_bind, ExceptT.run_pure, ExceptT.run_lift, ExceptT.run_map,
+                run_bind, run_pure, run_map, run_andM_pure, run_orM_pure, run_exceptT_andM_pure, run_exceptT_orM_pure, Except.map,
+                get_config_rvfi, ext_fetch_check_pc, readPC, halfAligned,
                 compressed, wordFetch, aligned, low, short, instructionBits, Functions.not]
 
 /-- The executable mapping and protection metadata for one physical fetch.
@@ -89,15 +86,15 @@ theorem fetch_RAM (s : RegisterMachine) (m : Memory) (pc : Addr)
   apply fetch_of_granules s m pc regPC halfAligned compressed
   · intro aligned
     have g := grants.aligned aligned
-    simpa only [readValue_four] using fetchBytes_RAM m s pc pc 4 (by decide) bare
+    simpa only [readValue_four, Nat.reduceMul, BitVec.setWidth_eq] using fetchBytes_RAM m s pc pc 4 (by decide) bare
       g.physical g.ordinary agree g.executable
   · intro unaligned
     have g := grants.lower unaligned
-    simpa only [readValue_two] using fetchBytes_RAM m s pc pc 2 (by decide) bare
+    simpa only [readValue_two, Nat.reduceMul, BitVec.setWidth_eq] using fetchBytes_RAM m s pc pc 2 (by decide) bare
       g.physical g.ordinary agree g.executable
   · intro unaligned long
     have g := grants.upper unaligned long
-    simpa only [readValue_two] using fetchBytes_RAM m s pc (pc + 2#64) 2 (by decide) bare
+    simpa only [readValue_two, Nat.reduceMul, BitVec.setWidth_eq] using fetchBytes_RAM m s pc (pc + 2#64) 2 (by decide) bare
       g.physical g.ordinary agree g.executable
 
 end Crypto.RISCV64.SailPort

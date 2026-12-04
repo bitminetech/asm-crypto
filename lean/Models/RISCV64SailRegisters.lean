@@ -159,6 +159,27 @@ theorem run_orM (x y : SailM Bool) (m : RegisterMachine) :
   | ok b m' => cases b <;> rfl
   | error e m' => rfl
 
+/-- `<&&>` with a pure first operand: an `if`, so that both arms can meet. -/
+theorem run_andM_pure (b : Bool) (y : SailM Bool) (m : RegisterMachine) :
+    ((pure b <&&> y : SailM Bool).run m) = if b = true then y.run m else .ok false m := by
+  cases b <;> rfl
+
+/-- `<||>` with a pure first operand. -/
+theorem run_orM_pure (b : Bool) (y : SailM Bool) (m : RegisterMachine) :
+    ((pure b <||> y : SailM Bool).run m) = if b = true then .ok true m else y.run m := by
+  cases b <;> rfl
+
+/-- The same inside `SailME` (for Sail functions that use early return). -/
+theorem run_exceptT_andM_pure {ε : Type} (b : Bool) (y : ExceptT ε SailM Bool) (m : RegisterMachine) :
+    ((ExceptT.run (pure b <&&> y : ExceptT ε SailM Bool)).run m) =
+      if b = true then (ExceptT.run y).run m else .ok (.ok false) m := by
+  cases b <;> rfl
+
+theorem run_exceptT_orM_pure {ε : Type} (b : Bool) (y : ExceptT ε SailM Bool) (m : RegisterMachine) :
+    ((ExceptT.run (pure b <||> y : ExceptT ε SailM Bool)).run m) =
+      if b = true then .ok (.ok true) m else (ExceptT.run y).run m := by
+  cases b <;> rfl
+
 theorem lift_sail {α β : Type} (a : SailM α) :
     (monadLift a : SailME β α) = ExceptT.lift a := rfl
 
@@ -201,6 +222,11 @@ theorem run_writeGpr (m : RegisterMachine) (r : Reg) (v : Addr) :
     (wX_bits (.Regidx r) v).run m = .ok () (writeGpr m r v)) ?_ r
   intro n hn
   interval_cases n <;> rfl
+
+/-- Sail's multiplication helpers produce `BitVec Functions.xlen`, which simp
+does not identify with `Addr` (the width is not reducible). -/
+theorem run_writeGpr_xlen (m : RegisterMachine) (r : Reg) (v : BitVec Functions.xlen) :
+    (wX_bits (.Regidx r) v).run m = .ok () (writeGpr m r v) := run_writeGpr m r v
 
 private theorem get_insert_other
     (m : RegisterMachine) (a b : Register) (v : RegisterType a) (h : a ≠ b) :

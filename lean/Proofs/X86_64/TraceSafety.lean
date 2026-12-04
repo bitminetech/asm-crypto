@@ -169,7 +169,7 @@ private theorem words_within (loop : WordLoop) (base sp ptr k : Val) (n : Nat)
         · exact readStack p inside
         · exact readInput p inside
         · exact readK p inside
-      simpa only [writing,if_false] using readable
+      simpa only [writing, Bool.false_eq_true, ↓reduceIte] using readable
   · simp only [latchEvents,List.mem_cons,List.not_mem_nil,or_false] at latch
     rcases latch with rfl|rfl|rfl <;> simp at ha
 
@@ -279,7 +279,9 @@ private theorem phase_within {base sp ptr : Val} {read write : Val → Prop} {n 
     unfold phaseEvents
     apply DataWithin.append _ tail
     unfold cycleEvents
-    simpa only [List.append_assoc] using guard.append (reset.append (block.append advance))
+    have whole := guard.append (reset.append (block.append advance))
+    rw [List.append_assoc, List.append_assoc]
+    exact whole
 
 end Crypto.X86_64
 

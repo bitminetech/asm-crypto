@@ -9,9 +9,8 @@ open LeanRV64D LeanRV64D.Functions
 theorem run_currentlyEnabled_zca (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
     (currentlyEnabled .Ext_Zca).run s = .ok true s := by
-  simp only [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM, andM, orM, toBool]
-  rw [run_readRegister s .misa _ h]
-  rfl
+  simp [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM,
+    Functions.xlen, Functions.not, run_readRegister s .misa _ h] <;> rfl
 
 theorem decodeState_misa : decodeState.regs.get? .misa = some 0x800000000014112d := by
   have hsec : Register.mseccfg ≠ .misa := by decide
@@ -26,9 +25,9 @@ theorem run_decode_sha256_entry (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
     (encdec_compressed_backwards 0x7105#16).run s =
       .ok (.Make_instruction_C (.C_ADDI16SP 34)) s := by
-  simp (config := {decide := true}) only [encdec_compressed_backwards, run_bind, run_map, run_pure,
-    run_currentlyEnabled_zca s h, if_false, if_true]
-  rfl
+  simp (config := {decide := true}) [encdec_compressed_backwards, run_bind, run_map, run_pure, run_andM, run_orM,
+    show (Functions.xlen == 32) = false from rfl, run_currentlyEnabled_zca s h,
+    Sail.BitVec.extractLsb, BitVec.extractLsb]
 
 set_option maxRecDepth 16384 in
 /-- The linked SHA-256 image starts with the same instruction under both decoders. -/
@@ -41,18 +40,16 @@ theorem decode_sha256_entry : decodeSHAImage 0 = decodeAt 0 := by
 
 private theorem run_currentlyEnabled_pause (s : RegisterMachine) :
     (currentlyEnabled .Ext_Zihintpause).run s = .ok true s := by
-  simp only [currentlyEnabled, hartSupports, run_pure, run_map, run_andM, run_orM, andM, orM, toBool]
+  simp [currentlyEnabled, hartSupports, run_pure, run_map, run_andM, run_orM, Functions.xlen, Functions.not]
 
 /-- Machine mode with a zero security configuration disables landing-pad decoding. -/
 theorem run_currentlyEnabled_zicfilp (s : RegisterMachine)
     (priv : s.regs.get? .cur_privilege = some .Machine)
     (sec : s.regs.get? .mseccfg = some 0) :
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s := by
-  simp only [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM, andM, orM, toBool]
-  rw [run_readRegister s .cur_privilege _ priv]
-  simp only [get_xLPE, run_bind, run_map, run_pure]
-  rw [run_readRegister s .mseccfg _ sec]
-  rfl
+  simp [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM, Functions.xlen,
+    Functions.not, run_readRegister s .cur_privilege _ priv, get_xLPE,
+    run_readRegister s .mseccfg _ sec] <;> rfl
 
 theorem decodeState_privilege : decodeState.regs.get? .cur_privilege = some .Machine := by
   have h : Register.mseccfg ≠ .cur_privilege := by decide
@@ -72,16 +69,14 @@ theorem decodeState_profile : DecodeProfile decodeState :=
 theorem run_currentlyEnabled_mul (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
     (currentlyEnabled .Ext_M).run s = .ok true s := by
-  simp only [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM, andM, orM, toBool]
-  rw [run_readRegister s .misa _ h]
-  rfl
+  simp [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM,
+    Functions.xlen, Functions.not, run_readRegister s .misa _ h] <;> rfl
 
 theorem run_currentlyEnabled_zmmul (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
     (currentlyEnabled .Ext_Zmmul).run s = .ok true s := by
-  simp only [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM, andM, orM, toBool]
-  rw [run_readRegister s .misa _ h]
-  rfl
+  simp [currentlyEnabled, hartSupports, run_bind, run_pure, run_map, run_andM, run_orM,
+    Functions.xlen, Functions.not, run_readRegister s .misa _ h] <;> rfl
 
 /-- Sail's byte decoder returns its original AST, preserves the input machine,
 and agrees with the legacy decoder on the instruction's width and operands. -/
@@ -94,7 +89,8 @@ def SHAImageDecodeAt (s : RegisterMachine) (off : Nat) : Prop :=
 theorem SHAImageDecodeAt.agrees (off : Nat) (h : SHAImageDecodeAt decodeState off) :
     decodeSHAImage off = decodeAt off := by
   obtain ⟨bytes, inst, legacy, hsail, hproject, hlegacy⟩ := h
-  simpa only [decodeSHAImage, decode, decodeOn, hsail, Option.bind, hlegacy] using hproject
+  simp only [decodeSHAImage, decode, decodeOn, hsail, Option.bind, hlegacy]
+  exact hproject
 
 private theorem run_decode_register (word : BitVec 5) (s : RegisterMachine) :
     (encdec_reg_backwards word).run s =
