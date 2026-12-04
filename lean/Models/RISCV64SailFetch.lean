@@ -45,7 +45,7 @@ theorem fetch_of_granules (s : RegisterMachine) (m : Memory) (pc : Addr)
     specialize word aligned
     simp only [EStateM.run] at readPC compressed wordFetch word
     cases short : isRVC (m.read16 pc) <;> simp [fetch, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind,
-      ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+      ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
       MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
       pure, EStateM.pure, get_config_rvfi, ext_fetch_check_pc, readPC, halfAligned,
       compressed, wordFetch, aligned, word, first, short, instructionBits, Functions.not]
@@ -55,7 +55,7 @@ theorem fetch_of_granules (s : RegisterMachine) (m : Memory) (pc : Addr)
     | false => specialize high aligned short
                simp only [EStateM.run] at readPC compressed wordFetch low high
                simp [fetch, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind,
-                 ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+                 ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
                  MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
                  pure, EStateM.pure, get_config_rvfi, ext_fetch_check_pc, readPC, halfAligned,
                  compressed, wordFetch, aligned, low, upper, high, short,
@@ -63,7 +63,7 @@ theorem fetch_of_granules (s : RegisterMachine) (m : Memory) (pc : Addr)
                exact joined
     | true => simp only [EStateM.run] at readPC compressed wordFetch low
               simp [fetch, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind,
-                ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+                ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
                 MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
                 pure, EStateM.pure, get_config_rvfi, ext_fetch_check_pc, readPC, halfAligned,
                 compressed, wordFetch, aligned, low, short, instructionBits, Functions.not]

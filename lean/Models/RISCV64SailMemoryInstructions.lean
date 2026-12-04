@@ -26,7 +26,7 @@ private theorem eq_bare : (SATPMode.Bare == .Bare) = true := rfl
 /-- Expands the state and error monads in the generated Sail terms. -/
 local macro "simpState" "[" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| simp [$args,*, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk,
-    ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+    ExceptT.bind, ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
     MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
     pure, EStateM.pure, PreSail.readReg, get, MonadState.get, getThe, MonadStateOf.get,
     EStateM.get, effectivePrivilege, translationMode, Functions.not, bare_translation_mode, same_bare, eq_bare])

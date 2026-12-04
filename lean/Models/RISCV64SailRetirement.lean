@@ -40,7 +40,7 @@ theorem active_compressed (s t : Machine) (pc : Addr) (tick : Nat) (w : BitVec 1
   | direct exec =>
     simp only [EStateM.run] at exec
     simp [activeScalar, activeWith, SailME.run, PreSailME.run, ExceptT.run,
-      ExceptT.mk, ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift,
+      ExceptT.mk, ExceptT.bind, ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift,
       liftM, MonadLiftT.monadLift, MonadLift.monadLift, Functor.map, EStateM.map,
       EStateM.run, bind, EStateM.bind, pure, EStateM.pure, get_config_print_instr,
       ext_fetch_hook, ext_decode_compressed, pending, priv, clearLP, pcRead, fallthrough,
@@ -48,7 +48,7 @@ theorem active_compressed (s t : Machine) (pc : Addr) (tick : Nat) (w : BitVec 1
   | expanded next middle expand exec =>
     simp only [EStateM.run] at expand exec
     simp [activeScalar, activeWith, SailME.run, PreSailME.run, ExceptT.run,
-      ExceptT.mk, ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift,
+      ExceptT.mk, ExceptT.bind, ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift,
       liftM, MonadLiftT.monadLift, MonadLift.monadLift, Functor.map, EStateM.map,
       EStateM.run, bind, EStateM.bind, pure, EStateM.pure, get_config_print_instr,
       ext_fetch_hook, ext_decode_compressed, pending, priv, clearLP, pcRead, fallthrough,
@@ -74,7 +74,7 @@ theorem active_base (s t : Machine) (pc : Addr) (tick : Nat) (w : BitVec 32)
   | direct exec =>
     simp only [EStateM.run] at exec
     simp [activeScalar, activeWith, SailME.run, PreSailME.run, ExceptT.run,
-      ExceptT.mk, ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift,
+      ExceptT.mk, ExceptT.bind, ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift,
       liftM, MonadLiftT.monadLift, MonadLift.monadLift, Functor.map, EStateM.map,
       EStateM.run, bind, EStateM.bind, pure, EStateM.pure, get_config_print_instr,
       ext_fetch_hook, ext_decode, pending, priv, clearLP, pcRead, fallthrough,
@@ -82,7 +82,7 @@ theorem active_base (s t : Machine) (pc : Addr) (tick : Nat) (w : BitVec 32)
   | expanded next middle expand exec =>
     simp only [EStateM.run] at expand exec
     simp [activeScalar, activeWith, SailME.run, PreSailME.run, ExceptT.run,
-      ExceptT.mk, ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift,
+      ExceptT.mk, ExceptT.bind, ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift,
       liftM, MonadLiftT.monadLift, MonadLift.monadLift, Functor.map, EStateM.map,
       EStateM.run, bind, EStateM.bind, pure, EStateM.pure, get_config_print_instr,
       ext_fetch_hook, ext_decode, pending, priv, clearLP, pcRead, fallthrough,

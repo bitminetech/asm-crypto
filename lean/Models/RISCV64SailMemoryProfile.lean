@@ -19,7 +19,7 @@ theorem ordinary_mmio (s : RAMState) (a : Addr) (n : Nat)
   constructor <;>
     simp [within_mmio_readable, within_mmio_writable, within_clint, within_sig,
       within_htif_readable, within_htif_writable, get_config_rvfi, plat_have_clint,
-      plat_have_sig, Functions.not,
+      plat_have_sig, Functions.not, andM, orM, toBool,
       EStateM.run, bind, EStateM.bind, pure, EStateM.pure, PreSail.readReg, get,
       MonadState.get, getThe, MonadStateOf.get, EStateM.get, htif,
       Sail.BitVec.toNatInt]
@@ -42,7 +42,7 @@ theorem pma_aligned (s : RAMState) (a : Addr) (n : Nat)
       .ok (.Ok { splittable := .CannotSplit, granule_size_exp := 0 }) s := by
   rcases allowed with ⟨rfl, right⟩ | ⟨rfl, right⟩ | ⟨rfl, right⟩ <;>
     simp [pmaCheck, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind,
-      ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+      ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
       MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
       pure, EStateM.pure, PreSail.readReg, get, MonadState.get, getThe, MonadStateOf.get,
       EStateM.get, lookup, matched, override_PMA, right, Functions.not,
@@ -85,7 +85,7 @@ theorem pmp_disabled (s : RAMState) (a : Addr) (n : Nat) (access : MemoryAccessT
   have addrRead (i : Nat) (h : i < 64) := pmpAddr_zero s i h cfg adrs
   simp only [EStateM.run] at cfgRead
   simp [pmpCheck, sys_pmp_count, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk,
-    ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+    ExceptT.bind, ExceptT.bindCont, andM, orM, toBool, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
     MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
     pure, EStateM.pure, ForIn.forIn, ForIn'.forIn', IntRange.forIn',
     IntRange.forIn'.loop, Membership.mem, cfgRead, addrRead, pmpMatch_off,
