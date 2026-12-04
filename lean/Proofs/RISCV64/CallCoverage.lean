@@ -135,7 +135,9 @@ theorem call_data_footprint (base : Addr) (s : CPU) (data : ByteArray) (entry : 
   have withHeader : Coverage f _ frame := Coverage.follow header (header_accesses base s frame _ frameInput) withZero
   have complete : Coverage f _ s := Coverage.follow save (save_accesses base s _) withHeader
   apply complete a
-  simpa only [callCode, callBeforeReturn, selectPadding, phaseChecks, paddingBlockCount, List.append_assoc] using found
+  first
+    | simpa only [callCode, callBeforeReturn, selectPadding, phaseChecks, paddingBlockCount, List.append_assoc] using found
+    | simpa [callCode, callBeforeReturn, selectPadding, phaseChecks, paddingBlockCount, List.append_assoc] using found
 
 theorem call_initial_data_permitted (base : Addr) (s : CPU) (data : ByteArray)
     (entry : CallEntry base s data) (grants : CallRegionPermissions base s data.size) :

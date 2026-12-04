@@ -350,7 +350,10 @@ theorem whole_call_stack_positions (count : BitVec 64) (s out : Arm64.State)
 
 theorem stack_bottom_toNat (top : BitVec 64) (bound : 416 ≤ top.toNat) :
     (top - 416#64).toNat = top.toNat - 416 := by
-  have le : 416#64 ≤ top := by simpa only [BitVec.le_def] using bound
+  have le : 416#64 ≤ top := by
+    first
+      | simpa only [BitVec.le_def] using bound
+      | simpa [BitVec.le_def] using bound
   simpa using BitVec.toNat_sub_of_le le
 
 theorem stack_positions_bounded (top : BitVec 64) (observation : InstructionObservation)

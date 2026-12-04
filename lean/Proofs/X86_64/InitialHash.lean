@@ -99,7 +99,7 @@ private theorem iv_prefix (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.ri
       simp [ivPairEvents,ivPair, moveEvents,FrameMove.eval,prev.stack,prev.pc,prev.pool,Regs.get_set_ne,i]
     rw [eq] at oneTrace
     have trace := prev.observations.append oneTrace
-    refine ⟨out, by first | simpa only [show 1+2*(n+1) = (1+2*n)+2 by omega] using steps_append run pair | simpa [show 1+2*(n+1) = (1+2*n)+2 by omega, ivPair] using steps_append run pair,
+    refine ⟨out, by first | simpa only [show 1+2*(n+1) = (1+2*n)+2 by omega] using steps_append run pair | simpa [show 1+2*(n+1) = (1+2*n)+2 by omega, ivPair, out] using steps_append run pair,
       ⟨?_,?_,?_,?_,?_,?_,?_, by simpa only [ivPrefixEvents,dif_pos (show n < 4 by omega)] using trace⟩⟩
     · exact prev.live
     · rw [← next]

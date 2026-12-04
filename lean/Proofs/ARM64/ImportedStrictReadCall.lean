@@ -141,7 +141,10 @@ theorem sha256_strict_read_call (base : BitVec 64) (s : Arm64.State)
   have path := raw_whole_call_staticPath base (strictState base s message) message.bytes inputs out executed running
   have erase : returnStable (strictState base s message) = returnStable s := by cases s; rfl
   refine ⟨out, observations, executed, observed, running, path, state.trans erase, ?_, ?_, ?_, zero, ?_⟩
-  · simpa only [nonvolatile, strictState_readReg] using nv
+  · first
+      | simpa only [nonvolatile, strictState_readReg] using nv
+      | simpa [nonvolatile, strictState_readReg] using nv
+      | (funext i; simpa [nonvolatile, strictState_readReg] using congrFun nv i)
   · simpa only [strictState_sp] using sp
   · simpa only [strictState_readReg] using pc
   · simpa only [strictState_readReg, Crypto.Reference.sha256] using digest

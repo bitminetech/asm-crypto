@@ -81,7 +81,8 @@ theorem Instruction.step_local {P : Addr → Prop} {s t : CPU} (i : Instruction)
     exact ⟨rfl, rfl, w.store_agrees s.mem t.mem _ _ P agree.memory⟩
   case branch b x y off =>
     simp only [Instruction.step, reg_write]
-    split <;> exact ⟨rfl, rfl, agree.memory⟩
+    repeat' split
+    all_goals first | exact ⟨rfl, rfl, agree.memory⟩ | (exfalso; simp_all)
   all_goals exact ⟨rfl, rfl, agree.memory⟩
 
 end Crypto.RISCV64
