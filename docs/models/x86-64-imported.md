@@ -4,7 +4,7 @@ How each x86-64 instruction changes the machine state.
 
 ## Source
 
-- Model: [x86lean@2a32a6e](https://github.com/jyh/x86lean/blob/2a32a6ec0b5ddfe625f3720ac647082830390917/X86/Semantics.lean) (`X86.step`), imported unchanged, with local decoders in [X86SHA256Decode.lean](../../lean/Models/X86SHA256Decode.lean) and each function's `X86Code.lean` under [lean/Proofs](../../lean/Proofs).
+- Model: [x86lean@cb33c2d](https://github.com/bitminetech/x86lean/blob/cb33c2dcb6ccdb6fe8ebab1abef3907e8a74ab6d/X86/Semantics.lean) (`X86.step`), fork branch `lean-4.36`: upstream 2a32a6e plus one line in X86/Theorems.lean, with local decoders in [X86SHA256Decode.lean](../../lean/Models/X86SHA256Decode.lean) and each function's `X86Code.lean` under [lean/Proofs](../../lean/Proofs).
 - Used by: the `equal` proofs on x86-64 of every function in [sha-256](../reference/sha-256.md), [hmac](../reference/hmac.md), [hkdf](../reference/hkdf.md), [keccak-256](../reference/keccak-256.md), [chacha20](../reference/chacha20.md), [poly1305](../reference/poly1305.md), [chacha20-poly1305](../reference/chacha20-poly1305.md) and [ctr](../reference/ctr.md).
 
 ## Assumptions

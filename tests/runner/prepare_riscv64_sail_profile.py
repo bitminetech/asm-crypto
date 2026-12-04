@@ -5,8 +5,8 @@ from pathlib import Path
 import subprocess
 
 
-REPOSITORY = "https://github.com/opencompl/sail-riscv-lean"
-REVISION = "51c635c460125ac87955d061fcd902ce03b8011f"
+REPOSITORY = "https://github.com/bitminetech/sail-riscv-lean"
+REVISION = "4eacee5d3dc791a4bf4a20696ee5a147db922409"
 PLATFORM_FILE = Path("LeanRV64D/RiscvExtras.lean")
 ROOT = Path(__file__).resolve().parents[2]
 IMPORT = Path("lean/Imports/sail-riscv-lean")

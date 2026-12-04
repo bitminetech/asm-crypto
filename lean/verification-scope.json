@@ -853,8 +853,8 @@
   },
   "riscv64_isa_model": {
     "standard_commit": "0db3e07f58a9ba89c5b6a46925b179de265ee7e8",
-    "repository": "https://github.com/opencompl/sail-riscv-lean",
-    "commit": "51c635c460125ac87955d061fcd902ce03b8011f",
+    "repository": "https://github.com/bitminetech/sail-riscv-lean",
+    "commit": "4eacee5d3dc791a4bf4a20696ee5a147db922409",
     "semantics": "lean/Models/RISCV64Sail.lean",
     "decoder": "lean/Imports/sail-riscv-lean/LeanRV64D/InstsEnd.lean",
     "scalar_board": "lean/Models/RISCV64SailBoard.lean",
@@ -879,8 +879,8 @@
     }
   },
   "x86_64_isa_model": {
-    "repository": "https://github.com/jyh/x86lean",
-    "commit": "2a32a6ec0b5ddfe625f3720ac647082830390917",
+    "repository": "https://github.com/bitminetech/x86lean",
+    "commit": "cb33c2dcb6ccdb6fe8ebab1abef3907e8a74ab6d",
     "license": "Apache-2.0",
     "semantics": "X86.step",
     "decoder": "lean/Models/X86SHA256Decode.lean",

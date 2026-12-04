@@ -4,8 +4,8 @@ defaultTargets = ["Reference", "Proofs"]
 
 [[require]]
 name = "x86lean"
-git = "https://github.com/jyh/x86lean"
-rev = "2a32a6ec0b5ddfe625f3720ac647082830390917"
+git = "https://github.com/bitminetech/x86lean"
+rev = "cb33c2dcb6ccdb6fe8ebab1abef3907e8a74ab6d"
 
 [[require]]
 name = "mathlib"
@@ -15,7 +15,7 @@ rev = "fc4f59e577feb1a4956671bc04ac18aaaf8cd842"
 [[require]]
 name = "Sail"
 git = "https://github.com/rems-project/lean-sail"
-rev = "079463134b9c50450b8393e1566a09fc492a34d9"
+rev = "e4745c82fe329f162700020dcd31da6b342473b9"
 
 [[lean_lib]]
 name = "ImportedRISCV64"
