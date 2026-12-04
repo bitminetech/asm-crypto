@@ -89,6 +89,11 @@ private theorem agrees_ba (s : RegisterMachine)
   sail_decode16 (0xd8#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HKDFSHA256.RISCV64.expand off Crypto.HKDFSHA256.RISCV64.expand.image.size) 0xba)
 
+private theorem agrees_be (s : RegisterMachine)
+    (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HKDFSHA256.RISCV64.expand) s 0xbe := by
+  sail_decode16 (0x8d9d#16) in s under profile as hmacInstruction
+    agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HKDFSHA256.RISCV64.expand off Crypto.HKDFSHA256.RISCV64.expand.image.size) 0xbe)
+
 private theorem agrees_c4 (s : RegisterMachine)
     (profile : DecodeProfile s) : (HMACImageDecodeAt Crypto.HKDFSHA256.RISCV64.expand) s 0xc4 := by
   sail_decode16 (0xb1bd#16) in s under profile as hmacInstruction
@@ -224,7 +229,7 @@ private theorem agrees_1c4 (s : RegisterMachine)
   sail_decode16 (0x20c#16) in s under profile as hmacInstruction
     agrees ((fun off => Crypto.HMACSHA256.RISCV64.decodeAtBound Crypto.HKDFSHA256.RISCV64.expand off Crypto.HKDFSHA256.RISCV64.expand.image.size) 0x1c4)
 
-def expandExtraOffsets : List Nat := [0x30, 0x36, 0x3e, 0x42, 0x4a, 0x54, 0x5c, 0x64, 0x68, 0x6e, 0x7e, 0x92, 0xa4, 0xb6, 0xba, 0xc4, 0xd4, 0xd8, 0xde, 0xe8, 0xf8, 0x10e, 0x114, 0x11a, 0x120, 0x124, 0x12e, 0x138, 0x142, 0x14c, 0x156, 0x160, 0x16a, 0x174, 0x178, 0x180, 0x188, 0x192, 0x196, 0x1a4, 0x1b8, 0x1c4]
+def expandExtraOffsets : List Nat := [0x30, 0x36, 0x3e, 0x42, 0x4a, 0x54, 0x5c, 0x64, 0x68, 0x6e, 0x7e, 0x92, 0xa4, 0xb6, 0xba, 0xbe, 0xc4, 0xd4, 0xd8, 0xde, 0xe8, 0xf8, 0x10e, 0x114, 0x11a, 0x120, 0x124, 0x12e, 0x138, 0x142, 0x14c, 0x156, 0x160, 0x16a, 0x174, 0x178, 0x180, 0x188, 0x192, 0x196, 0x1a4, 0x1b8, 0x1c4]
 
 /-- Runtime decodes at additional halfwords accepted by the linked symbolic resolver. -/
 theorem expandExtraDecode (s : RegisterMachine) (profile : DecodeProfile s)
@@ -246,6 +251,7 @@ theorem expandExtraDecode (s : RegisterMachine) (profile : DecodeProfile s)
   apply agreeCons (agrees_a4 s profile)
   apply agreeCons (agrees_b6 s profile)
   apply agreeCons (agrees_ba s profile)
+  apply agreeCons (agrees_be s profile)
   apply agreeCons (agrees_c4 s profile)
   apply agreeCons (agrees_d4 s profile)
   apply agreeCons (agrees_d8 s profile)
