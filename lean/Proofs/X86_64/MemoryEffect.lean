@@ -169,8 +169,7 @@ private theorem store_push (accesses : List DataAccess) (s : Cpu) (m : Mem) (nr 
   unfold Cpu.setRipChecked
   split <;> simp
 
-set_option maxHeartbeats 40000000 in
-set_option maxRecDepth 20000 in
+set_option maxHeartbeats 3000000 in
 theorem scalar_memory_effect (i : Instr) (s : Cpu) (m : Mem) (accesses : List DataAccess)
     (leaf : ScalarLeaf i) (known : dataAccesses i s = some accesses) (agree : ReadsAgree accesses s.mem m) :
     ∃ effect : MemoryEffect, (∀ p, effect.touches p → ObservedByte accesses true p) ∧
@@ -195,7 +194,8 @@ theorem scalar_memory_effect (i : Instr) (s : Cpu) (m : Mem) (accesses : List Da
   all_goals repeat (rw [read_agree_operand agree _ _ _ (by intro a member; first | simp [member] <;> done | simp [operandAccess] at member)])
   all_goals try
     simp only [Cpu.popValue, replace_regs, replace_flags]
-    rw [read_agree_mem agree _ _ (by simp [Size.bytes])]
+    rw [read_agree_mem agree]
+    case present => simp [Size.bytes]
   all_goals try simp only [replace_flags, replace_offset, replace_regs, replace_getReg,
     undef_value, undef_state, set_flags, write_reg]
   all_goals repeat' first
