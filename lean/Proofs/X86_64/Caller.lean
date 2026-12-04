@@ -157,7 +157,9 @@ theorem sha256_observed (base : Val) (s : Cpu) (message : Crypto.Reference.ByteL
     apply Eq.trans (done.saved i)
     apply Eq.trans (reads _ (slots i))
     have index : 496-8*i.val = 456+(40-8*i.val) := by have := i.isLt; omega
-    simpa only [saves,index,BitVec.ofNat_add,BitVec.add_assoc] using pro.saved i
+    first
+      | simpa only [saves,index,BitVec.ofNat_add,BitVec.add_assoc] using pro.saved i
+      | simpa [saves,index,BitVec.ofNat_add,BitVec.add_assoc] using pro.saved i
   · intro p hd hs
     have outside := caller_outside_delta _ entry.stackValid p hs
     exact (done.frame p (by rw [spB]; exact outside) (by rw [dst]; exact caller_outside_delta _ entry.outputValid _ hd)).trans

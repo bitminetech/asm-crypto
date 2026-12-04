@@ -82,7 +82,12 @@ theorem Instruction.step_local {P : Addr → Prop} {s t : CPU} (i : Instruction)
   case branch b x y off =>
     simp only [Instruction.step, reg_write]
     repeat' split
-    all_goals first | exact ⟨rfl, rfl, agree.memory⟩ | (exfalso; simp_all)
+    all_goals (try split_ifs)
+    all_goals first
+      | exact ⟨rfl, rfl, agree.memory⟩
+      | (simp_all; done)
+      | (simp_all; exact ⟨rfl, rfl, agree.memory⟩)
+      | (exfalso; simp_all)
   all_goals exact ⟨rfl, rfl, agree.memory⟩
 
 end Crypto.RISCV64

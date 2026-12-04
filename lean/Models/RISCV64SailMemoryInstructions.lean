@@ -1,4 +1,5 @@
 import LeanRV64D.InstsEnd
+import Models.RISCV64Sail
 import Models.RISCV64SailMemoryPlatform
 import Models.RISCV64SailRegisters
 

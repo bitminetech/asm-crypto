@@ -61,7 +61,11 @@ theorem memory_observation_stack_preserving (instruction : Arm64.Instr)
     (form : memoryObservationForm instruction = true) : stackPreservingInstruction instruction = true := by
   cases instruction <;> simp only [memoryObservationForm, stackPreservingInstruction,
     Bool.false_eq_true] at form ⊢
-  all_goals simpa only [noWritebackAddress, stackNoWriteback] using form
+  all_goals first
+    | simpa only [noWritebackAddress, stackNoWriteback] using form
+    | (simp only [noWritebackAddress, stackNoWriteback] at form ⊢; exact form)
+    | exact form
+    | simpa [noWritebackAddress, stackNoWriteback] using form
 
 theorem memory_observation_sp (instruction : Arm64.Instr) (s : Arm64.State)
     (form : memoryObservationForm instruction = true) :

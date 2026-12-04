@@ -54,7 +54,11 @@ theorem observed_call_access (base : BitVec 64) (s : Arm64.State)
   · rintro p ⟨access, present, writing, i, bound, address⟩
     subst p
     have inside := result.confined observation member access present i bound
-    simpa only [writing, ↓reduceIte] using inside
+    first
+      | simpa only [writing, ↓reduceIte] using inside
+      | exact inside
+      | (simp only [writing, ↓reduceIte] at inside ⊢; exact inside)
+      | simpa [writing] using inside
   · intro p impossible; exact impossible
   · intro p impossible; exact impossible
 
