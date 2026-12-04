@@ -87,7 +87,7 @@ theorem run_jump_to (m : RegisterMachine) (target misaValue : Addr)
     (hzca : _get_Misa_C misaValue = 1#1) :
     (jump_to target).run m = .ok (.Retire_Success ()) (setNextPC m target) := by
   have hc := zca_at_misa m misaValue hmisa hzca
-  simp only [jump_to, ext_control_check_pc, haligned, PreSail.assert, SailME.run,
+  simp only [jump_to, ext_control_check_pc, haligned, PreSail.assert, PreSail.sail_assert, SailME.run,
     PreSail.PreSailME.run, liftM, lift_sail, beq_self_eq_true, if_true,
     ExceptT.run_bind, ExceptT.run_pure, ExceptT.run_lift, run_map,
     run_bind, run_pure, run_set_next_pc, hc, LeanRV64D.Functions.not, RETIRE_SUCCESS,

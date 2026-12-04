@@ -46,7 +46,7 @@ theorem pma_aligned (s : RAMState) (a : Addr) (n : Nat)
       MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
       pure, EStateM.pure, PreSail.readReg, get, MonadState.get, getThe, MonadStateOf.get,
       EStateM.get, lookup, matched, override_PMA, right, Functions.not,
-      PreSail.assert, mag_pma_check, is_mag_applicable_access, aligned]
+      PreSail.assert, PreSail.sail_assert, mag_pma_check, is_mag_applicable_access, aligned]
 
 private theorem readRegister_run (s : RAMState) (r : Register) (v : RegisterType r)
     (h : s.regs.get? r = some v) :

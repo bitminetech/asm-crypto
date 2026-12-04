@@ -107,7 +107,7 @@ theorem vmem_write_addr_RAM (s : RAMState) (a : Addr) (n : Nat) (v : BitVec (8 *
   simp only [EStateM.run] at page addr ea write
   simpState [vmem_write_addr, hStatus, hMprv, hPriv, page, alignment, addr, ea, write,
     sys_misaligned_order_decreasing, bits_of_virtaddr, is_store_conditional,
-    PreSail.assert, storeSlice n v positive]
+    PreSail.assert, PreSail.sail_assert, storeSlice n v positive]
 
 private theorem transformedGprAddress (m : RAMState) (s : CPU) (base : Reg)
     (offset : Addr) (n : Nat) (access : MemoryAccessType mem_payload)
@@ -153,7 +153,7 @@ private theorem execute_LOAD_RAM_extend (m : RAMState) (s : CPU) (base dst : Reg
   simp only [EStateM.run] at read wr
   have widthCheck : w.bytes ≤ Functions.xlen_bytes := by cases w <;> decide
   simp [execute_LOAD, EStateM.run, bind, EStateM.bind, pure, EStateM.pure,
-    PreSail.assert, widthCheck, sign_extend, Sail.BitVec.signExtend, read, wr,
+    PreSail.assert, PreSail.sail_assert, widthCheck, sign_extend, Sail.BitVec.signExtend, read, wr,
     RETIRE_SUCCESS]
 
 theorem execute_LOAD_RAM (m : RAMState) (s : CPU) (base dst : Reg) (imm : BitVec 12)
@@ -216,7 +216,7 @@ theorem execute_STORE_RAM (m : RAMState) (s : CPU) (base src : Reg) (imm : BitVe
     simp only [EStateM.run] at write rd
     have widthCheck : w.bytes ≤ Functions.xlen_bytes := by cases w <;> decide
     simp [execute_STORE, EStateM.run, bind, EStateM.bind, pure, EStateM.pure,
-      PreSail.assert, widthCheck, sign_extend, Sail.BitVec.signExtend, rd, write,
+      PreSail.assert, PreSail.sail_assert, widthCheck, sign_extend, Sail.BitVec.signExtend, rd, write,
       extractWord (s.reg src) w, v, RETIRE_SUCCESS]
   · rw [← writeByteList_storeWidth]
     exact storeBytes_agrees s.mem m a w.bytes v agree ram.inRange

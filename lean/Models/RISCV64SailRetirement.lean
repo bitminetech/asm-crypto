@@ -116,7 +116,7 @@ theorem hartStep_retired_inhibited (s t : Machine) (tick : Nat) (wait : Bool)
   have set := run_writeCSR s .minstret_increment false
   simp only [EStateM.run] at cur start act commit count set inhibit exec
   simp [hartStep, stepWith, EStateM.run, bind, EStateM.bind, pure, EStateM.pure,
-    cur, inhibit, set, start, exec, act, commit, count, PreSail.assert, hart_is_active,
+    cur, inhibit, set, start, exec, act, commit, count, PreSail.assert, PreSail.sail_assert, hart_is_active,
     get_config_rvfi]
 
 end Crypto.RISCV64.SailPort
