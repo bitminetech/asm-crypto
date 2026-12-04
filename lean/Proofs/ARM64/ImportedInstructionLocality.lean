@@ -78,7 +78,7 @@ theorem memory_free_setMem (instruction : Arm64.Instr) (free : memoryFreeInstruc
     Arm64.State.readReg, Arm64.State.readReg64, Arm64.State.readReg32]
   all_goals repeat' split
   all_goals (try split_ifs)
-  all_goals first | rfl | simp
+  all_goals first | rfl | simp_all | (split_ifs <;> simp_all)
 
 theorem locality_ldr_setMem (width : Arm64.Width) (size : Arm64.MemWidth) (signed : Bool)
     (rt : Arm64.Reg) (addr : Arm64.AddrMode) (s : Arm64.State) (m : Arm64.Memory)

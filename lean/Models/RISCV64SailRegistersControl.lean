@@ -64,7 +64,7 @@ private theorem zca_at_misa (m : RegisterMachine) (value : Addr)
     (currentlyEnabled .Ext_Zca).run m = .ok true m := by
   have hc : (currentlyEnabled .Ext_C).run m = .ok true m := by
     rw [currentlyEnabled.eq_def]
-    simp [run_readRegister m .misa value hmisa, hzca, hartSupports, run_map, run_andM, run_orM,
+    simp [run_readRegister m .misa value hmisa, hzca, hartSupports, run_map, run_andM, run_orM, andM, orM, toBool,
       LeanRV64D.Functions.xlen, LeanRV64D.Functions.not]
   rw [currentlyEnabled.eq_def]
   simp [hc, hartSupports]

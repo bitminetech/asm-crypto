@@ -159,6 +159,9 @@ theorem sha256_observed (base : Val) (s : Cpu) (message : Crypto.Reference.ByteL
     have index : 496-8*i.val = 456+(40-8*i.val) := by have := i.isLt; omega
     first
       | simpa only [saves,index,BitVec.ofNat_add,BitVec.add_assoc] using pro.saved i
+      | (have h := pro.saved i
+         simp only [saves,index,BitVec.ofNat_add,BitVec.add_assoc] at h ⊢
+         exact h)
       | simpa [saves,index,BitVec.ofNat_add,BitVec.add_assoc] using pro.saved i
   · intro p hd hs
     have outside := caller_outside_delta _ entry.stackValid p hs

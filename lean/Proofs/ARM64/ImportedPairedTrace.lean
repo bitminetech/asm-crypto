@@ -221,7 +221,7 @@ theorem wholeCallCode_header_suffix (count : BitVec 64) :
     wholeCallCode count = headerCode ++ ((wholeCallIndices count).drop 4).map (fun i => imageWords[i]!) := by
   have mapped := congrArg (fun indices : List Nat => indices.map fun i => imageWords[i]!)
     (wholeCallIndices_header_split count)
-  dsimp only at mapped
+  try dsimp only at mapped
   rw [List.map_append, wholeCallIndices_header_words] at mapped
   exact (wholeCallIndices_words count).symm.trans mapped
 

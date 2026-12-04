@@ -14,7 +14,7 @@ def instructionBits (m : Memory) (pc : Addr) : FetchResult :=
 
 private theorem ziccif (s : RegisterMachine) :
     (currentlyEnabled .Ext_Ziccif).run s = .ok true s := by
-  simp only [currentlyEnabled, hartSupports, run_pure, run_map, run_andM, run_orM]
+  simp only [currentlyEnabled, hartSupports, run_pure, run_map, run_andM, run_orM, andM, orM, toBool]
 
 theorem fetch_of_granules (s : RegisterMachine) (m : Memory) (pc : Addr)
     (regPC : s.regs.get? .PC = some pc)

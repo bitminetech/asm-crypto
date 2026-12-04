@@ -194,7 +194,7 @@ theorem scalar_memory_effect (i : Instr) (s : Cpu) (m : Mem) (accesses : List Da
   all_goals repeat (rw [read_agree_operand agree _ _ _ (by intro a member; first | simp [member] <;> done | simp [operandAccess] at member)])
   all_goals try
     simp only [Cpu.popValue, replace_regs, replace_flags]
-    rw [read_agree_mem agree]
+    rw [read_agree_mem (s := s) (m := m) agree]
     case present => simp [Size.bytes]
   all_goals try simp only [replace_flags, replace_offset, replace_regs, replace_getReg,
     undef_value, undef_state, set_flags, write_reg]
