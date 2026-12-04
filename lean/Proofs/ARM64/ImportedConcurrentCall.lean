@@ -185,7 +185,10 @@ theorem concurrent_schedule_from_serial (base : BitVec 64) (original : Arm64.Sta
         (by simpa only [atAdvanced] using allocatedRunning)
         (permitted_global_tail allocate allocateAllowed _)
         (ScheduledWords.done 1 _)
-    simpa only [atAdvanced] using native
+    first
+      | simpa only [atAdvanced] using native
+      | exact native
+      | (simp only [atAdvanced] at native ⊢; exact native)
   have allocationSafe : EnvironmentSafePath environment.static 0 concurrentAllocateCode view := by
     simp only [EnvironmentSafePath, concurrentAllocateCode, stack_allocate_decode]
     exact ⟨True.intro, environment.staticAccesses 0 view, True.intro⟩
