@@ -1802,9 +1802,9 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `crypto_kzg_fr_sub`
 
