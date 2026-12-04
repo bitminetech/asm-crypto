@@ -19,7 +19,7 @@ are separate from these supporting instruction-level lemmas.
 -/
 namespace Crypto.ARM64.Imported
 set_option maxRecDepth 16384
-set_option maxHeartbeats 16000000
+set_option maxHeartbeats 4000000
 
 def CPUState (s : Arm64.State) : Arm64.State := s.setMem Arm64.Memory.empty
 
@@ -69,6 +69,7 @@ theorem memory_free_setMem (instruction : Arm64.Instr) (free : memoryFreeInstruc
     Arm64.execInstWithSvc Arm64.noSyscalls instruction (s.setMem m) =
       (Arm64.execInstWithSvc Arm64.noSyscalls instruction s).setMem m := by
   cases instruction <;> simp only [memoryFreeInstruction, Bool.false_eq_true] at free
+  case extr w rd rn rm lsb => cases w <;> rfl
   all_goals simp only [Arm64.execInstWithSvc, Arm64.execAddSubImm, Arm64.execLogicalImm,
     Arm64.execMoveWide, Arm64.execBitfield, Arm64.execLogicalShift,
     Arm64.execAddSubShift, Arm64.execAddSubExt, Arm64.execDataProc1,
@@ -76,7 +77,8 @@ theorem memory_free_setMem (instruction : Arm64.Instr) (free : memoryFreeInstruc
     Arm64.State.setPState, Arm64.State.writeReg, Arm64.State.writeReg64,
     Arm64.State.readReg, Arm64.State.readReg64, Arm64.State.readReg32]
   all_goals repeat' split
-  all_goals rfl
+  all_goals (try split_ifs)
+  all_goals first | rfl | simp
 
 theorem locality_ldr_setMem (width : Arm64.Width) (size : Arm64.MemWidth) (signed : Bool)
     (rt : Arm64.Reg) (addr : Arm64.AddrMode) (s : Arm64.State) (m : Arm64.Memory)

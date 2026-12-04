@@ -56,6 +56,8 @@ theorem stack_ldr_sp (w : Arm64.RegWidth) (size : Arm64.MemWidth) (signed : Bool
   all_goals simp_all
   all_goals (repeat' split)
   all_goals simp_all
+  all_goals (try split_ifs)
+  all_goals simp_all
 
 theorem stack_str_sp (size : Arm64.MemWidth) (rd : Arm64.Reg) (addr : Arm64.AddrMode) (s : Arm64.State)
     (ha : stackNoWriteback addr = true) : (Arm64.execStr size rd addr s).sp = s.sp := by
@@ -64,6 +66,8 @@ theorem stack_str_sp (size : Arm64.MemWidth) (rd : Arm64.Reg) (addr : Arm64.Addr
   all_goals repeat' split
   all_goals simp_all
   all_goals (repeat' split)
+  all_goals simp_all
+  all_goals (try split_ifs)
   all_goals simp_all
 
 theorem stack_ldp_sp (w : Arm64.RegWidth) (signed : Bool) (rd1 rd2 : Arm64.Reg)
@@ -76,6 +80,8 @@ theorem stack_ldp_sp (w : Arm64.RegWidth) (signed : Bool) (rd1 rd2 : Arm64.Reg)
   all_goals simp_all
   all_goals (repeat' split)
   all_goals simp_all
+  all_goals (try split_ifs)
+  all_goals simp_all
 
 theorem stack_stp_sp (w : Arm64.RegWidth) (rd1 rd2 : Arm64.Reg)
     (addr : Arm64.AddrMode) (s : Arm64.State) (ha : stackNoWriteback addr = true) :
@@ -85,6 +91,8 @@ theorem stack_stp_sp (w : Arm64.RegWidth) (rd1 rd2 : Arm64.Reg)
   all_goals repeat' split
   all_goals simp_all
   all_goals (repeat' split)
+  all_goals simp_all
+  all_goals (try split_ifs)
   all_goals simp_all
 
 theorem stack_preserving_sp (instruction : Arm64.Instr) (s : Arm64.State)
@@ -102,6 +110,8 @@ theorem stack_preserving_sp (instruction : Arm64.Instr) (s : Arm64.State)
   all_goals repeat' split
   all_goals simp_all
   all_goals (repeat' split)
+  all_goals simp_all
+  all_goals (try split_ifs)
   all_goals simp_all
 
 def StackPreservingWords (words : List (BitVec 32)) : Prop :=
