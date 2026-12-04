@@ -70,7 +70,7 @@ theorem checked_mem_read_RAM (m : Memory) (s : RAMState) (a : Addr) (n : Nat)
     MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
     pure, EStateM.pure, pma, pmp, ordinary, rd, Functions.split_misaligned,
     Functions.bits_of_physaddr, Functions.misaligned_order, sys_misaligned_order_decreasing,
-    read_kind_of_flags, untilFuelM, untilFuelM.go, PreSail.assert, PreSail.sail_assert, addInt_zero,
+    read_kind_of_flags, untilFuelM, untilFuelM.go, PreSail.assert, PreSail.sail_assert, LeanRV64D.sail_assert, addInt_zero,
     show (Splittability.CannotSplit == .CannotSplit) = true from rfl,
     default_meta]
   have fullWidth : (8 * (n : Int)).toNat = 8 * n := by omega
@@ -135,7 +135,7 @@ theorem checked_mem_write_RAM (s : RAMState) (a : Addr) (n : Nat) (v : BitVec (8
     MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
     pure, EStateM.pure, pma, pmp, ordinary, Functions.split_misaligned,
     Functions.bits_of_physaddr, Functions.misaligned_order, sys_misaligned_order_decreasing,
-    write_kind_of_flags, untilFuelM, untilFuelM.go, PreSail.assert, PreSail.sail_assert, addInt_zero,
+    write_kind_of_flags, untilFuelM, untilFuelM.go, PreSail.assert, PreSail.sail_assert, LeanRV64D.sail_assert, addInt_zero,
     show (Splittability.CannotSplit == .CannotSplit) = true from rfl,
     extractForStore n v positive, wr]
 
@@ -167,7 +167,7 @@ theorem mem_write_ea_RAM (s : RAMState) (a : Addr) (n : Nat) (bare : BareMachine
     MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
     pure, EStateM.pure, pma, pmp, Functions.split_misaligned, Functions.bits_of_physaddr,
     Functions.misaligned_order, sys_misaligned_order_decreasing, write_kind_of_flags,
-    untilFuelM, untilFuelM.go, PreSail.assert, PreSail.sail_assert, addInt_zero,
+    untilFuelM, untilFuelM.go, PreSail.assert, PreSail.sail_assert, LeanRV64D.sail_assert, addInt_zero,
     show (Splittability.CannotSplit == .CannotSplit) = true from rfl, write_ram_ea,
     effectivePrivilege, PreSail.readReg, get, MonadState.get, getThe, MonadStateOf.get,
     EStateM.get, hStatus, hMprv, hPriv]

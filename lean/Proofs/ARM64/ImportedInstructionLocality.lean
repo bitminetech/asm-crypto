@@ -19,7 +19,7 @@ are separate from these supporting instruction-level lemmas.
 -/
 namespace Crypto.ARM64.Imported
 set_option maxRecDepth 16384
-set_option maxHeartbeats 4000000
+set_option maxHeartbeats 16000000
 
 def CPUState (s : Arm64.State) : Arm64.State := s.setMem Arm64.Memory.empty
 

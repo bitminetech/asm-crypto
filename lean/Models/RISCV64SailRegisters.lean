@@ -161,9 +161,9 @@ theorem run_readGpr (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s) (r 
       | simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg,
           run_readRegister _ _ _ hx]
       | (obtain ⟨a, ha, hav⟩ := hx
-         try dsimp only at ha
-         simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg,
-           run_readRegister _ _ _ ha, ← hav])
+         have key := run_readRegister _ _ _ ha
+         simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, ← hav]
+         exact key)
 
 theorem run_writeGpr (m : RegisterMachine) (r : Reg) (v : Addr) :
     (wX_bits (.Regidx r) v).run m = .ok () (writeGpr m r v) := by

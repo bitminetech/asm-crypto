@@ -68,7 +68,8 @@ theorem blocks_test (base : Val) (s : Cpu) (live : s.ms = none) (loaded : ImageL
         Value.isZero, testSlot, blocksLeft, pc, BitVec.add_assoc] using rip
     | (simp [Cc.eval, Flags.sub, Flags.fromResult, Flags.subResult,
         Value.isZero, testSlot, blocksLeft, pc, BitVec.add_assoc] at rip ⊢
-       convert rip using 3)
+       refine rip.trans ?_
+       first | rfl | congr 1 | (split_ifs <;> rfl))
 
 theorem phase_test (base : Val) (s : Cpu) (live : s.ms = none) (loaded : ImageLoaded base s.mem)
     (pc : s.rip = base + 0x2d3) (valid : canonical (base + 0x307) = true) :
@@ -82,7 +83,8 @@ theorem phase_test (base : Val) (s : Cpu) (live : s.ms = none) (loaded : ImageLo
         Value.isZero, testSlot, phase, pc, BitVec.add_assoc] using rip
     | (simp [Cc.eval, Flags.sub, Flags.fromResult, Flags.subResult,
         Value.isZero, testSlot, phase, pc, BitVec.add_assoc] at rip ⊢
-       convert rip using 3)
+       refine rip.trans ?_
+       first | rfl | congr 1 | (split_ifs <;> rfl))
 
 
 private def nextPtr : Instr := ⟨.bin .add .q (.reg .rbp) (.imm 64),4⟩

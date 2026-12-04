@@ -53,9 +53,9 @@ def scalar : instruction → Option Op
   | .Make_instruction_J (.JALR (0#12, .Regidx 1#5, .Regidx 0#5)) => some .ret
   | _ => none
 
-/-- Sail compressed execution returns the expanded scalar instruction. -/
 open instruction instruction_A instruction_B instruction_I instruction_J instruction_L
   instruction_R instruction_S instruction_U ExecutionResult iop sop bop rop ropw sopw uop in
+/-- Sail compressed execution returns the expanded scalar instruction. -/
 def expanded : instruction → Option ExecutionResult
   | .Make_instruction_C (.C_ADDI4SPN (rdc, nzimm)) =>
     some ((let imm : (BitVec 12) := (0b00#2 +++ (nzimm +++ 0b00#2))
