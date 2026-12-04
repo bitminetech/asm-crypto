@@ -274,6 +274,9 @@ private theorem form_platform {i : Instr} (form : LocalForm i) (s : Cpu) (live :
     platformState (X86.step i s) = platformState s := by
   cases form with
   | scalar attached => exact scalar_platform_frame i s attached
+  | selectRegister condition dst source width shape =>
+    subst i
+    simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, Cpu.setReg, Cpu.setRip, platformState]
   | select condition dst source width unlocked shape =>
     subst i
     simp [step, Cpu.stopped, live, Op.lockIllegal, unlocked, Cpu.setReg, Cpu.setRip, platformState]
