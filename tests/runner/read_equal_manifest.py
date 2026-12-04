@@ -14,6 +14,7 @@ import sys
 
 PACKED_SOURCES = b"ASM-EQUAL-SOURCES1\n"
 REFERENCED_SOURCES = b"ASM-EQUAL-SOURCE-TABLE1\n"
+INDEXED_SOURCES = b"ASM-EQUAL-SOURCE-TABLE2\n"
 SOURCE_HASH_LENGTH = 32
 
 
@@ -29,7 +30,9 @@ def pack_sources(raw, source_table=None):
     if source_table is not None:
         if any(source_table.get(name) != digest for name, digest in sources.items()):
             raise ValueError("source table does not cover the manifest")
-        return base64.b64encode(REFERENCED_SOURCES + lzma.compress(canonical_bytes(manifest)))
+        positions = {name: index for index, name in enumerate(sorted(source_table))}
+        manifest["source_sha256"] = [positions[name] for name in manifest["source_sha256"]]
+        return base64.b64encode(INDEXED_SOURCES + lzma.compress(canonical_bytes(manifest)))
     metadata = canonical_bytes(manifest)
     hashes = [bytes.fromhex(sources[name]) for name in manifest["source_sha256"]]
     if any(len(value) != SOURCE_HASH_LENGTH for value in hashes):
@@ -62,17 +65,31 @@ def source_paths(manifest):
 
 def decode(encoded, shared_sources_b64=None):
     raw = base64.b64decode(encoded, validate=True)
-    if raw.startswith(REFERENCED_SOURCES):
-        manifest = json.loads(lzma.decompress(raw[len(REFERENCED_SOURCES):]))
+    if raw.startswith((REFERENCED_SOURCES, INDEXED_SOURCES)):
+        indexed = raw.startswith(INDEXED_SOURCES)
+        prefix = INDEXED_SOURCES if indexed else REFERENCED_SOURCES
+        manifest = json.loads(lzma.decompress(raw[len(prefix):]))
         if shared_sources_b64 is None:
-            shared_sources_b64 = os.environ.get("EXPECTED_SOURCE_TABLE_B64", "")
+            shared_sources_b64 = "".join(
+                os.environ.get(f"EXPECTED_SOURCE_TABLE_B64{suffix}", "")
+                for suffix in ("", "_SUFFIX", "_TAIL", "_FINAL")
+            )
         table = base64.b64decode(shared_sources_b64, validate=True)
         if not table.startswith(PACKED_SOURCES):
             raise ValueError("invalid shared source table")
         sources = json.loads(unpack_sources(table[len(PACKED_SOURCES):]))["source_sha256"]
-        names = source_paths(manifest)
-        if not set(names) <= sources.keys():
-            raise ValueError("source table does not cover the manifest")
+        if indexed:
+            keys = sorted(sources)
+            positions = manifest["source_sha256"]
+            if (type(positions) is not list
+                    or any(type(index) is not int or not 0 <= index < len(keys) for index in positions)
+                    or positions != sorted(set(positions))):
+                raise ValueError("invalid shared source indices")
+            names = [keys[index] for index in positions]
+        else:
+            names = source_paths(manifest)
+            if not set(names) <= sources.keys():
+                raise ValueError("source table does not cover the manifest")
         manifest["source_sha256"] = {name: sources[name] for name in names}
         return canonical_bytes(manifest)
     if raw.startswith(PACKED_SOURCES):

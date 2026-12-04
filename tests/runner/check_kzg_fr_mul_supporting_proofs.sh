@@ -1,0 +1,14 @@
+#!/bin/sh
+# Run with the pinned Lean toolchain and all seven target builds.
+set -eu
+cd "$(dirname "$0")/../.."
+output=build/verification
+mkdir -p "$output"
+rm -f "$output/kzg-fr-mul-status.json" "$output/checked-equal-kzg-fr-mul.json"
+python3 -I tests/runner/check_lean_dependencies.py > "$output/kzg-fr-mul-dependencies.json"
+lake build +Proofs.KzgFrMul:olean +Proofs.SailClaimAudit:olean
+lake env lean tests/runner/lean/KzgFrMulVectors.lean > "$output/kzg-fr-mul-vectors.log"
+lake env lean tests/runner/lean/CheckKzgFrMul.lean > "$output/kzg-fr-mul-axioms.log"
+python3 -I tests/runner/check_kzg_fr_mul_linked_images.py > "$output/kzg-fr-mul-artifacts.json"
+lake env leanchecker --fresh Proofs.KzgFrMul > "$output/kzg-fr-mul-kernel.log" 2>&1
+python3 -I tests/runner/hmac_equal.py report --kzg-fr-mul

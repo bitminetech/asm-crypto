@@ -4233,6 +4233,8 @@ END_FUNCTION crypto_kzg_roots_of_unity
  */
 LOCAL_FUNCTION crypto_kzg_bit_reversal
     ENTER   8
+    test    %rdx, %rdx                     /* zero-sized entries need no loads or stores */
+    jz      6f
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -4243,10 +4245,9 @@ LOCAL_FUNCTION crypto_kzg_bit_reversal
     mov     %r13, %rcx
 2:  test    %rcx, %rcx
     jz      3f
-    shl     $1, %r15
-    mov     %rax, %rdx
+    mov     %eax, %edx
     and     $1, %edx
-    or      %rdx, %r15
+    lea     (%rdx,%r15,2), %r15              /* append the low bit of rax */
     shr     $1, %rax
     sub     $1, %rcx
     jmp     2b
@@ -4267,10 +4268,10 @@ LOCAL_FUNCTION crypto_kzg_bit_reversal
     add     $8, %rdi
     sub     $8, %rcx
     jnz     4b
-5:  add     $1, %r14
+5:  inc     %r14
     cmp     %rbp, %r14
     jb      1b
-    LEAVE   8
+6:  LEAVE   8
 END_FUNCTION crypto_kzg_bit_reversal
 
 /*

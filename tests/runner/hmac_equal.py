@@ -392,6 +392,18 @@ X25519_MUL = Proof(
 )
 
 
+def check_x25519_invert_artifacts(build, nm, root):
+    from check_x25519_invert_linked_images import check
+    return check(build, nm, root)
+
+
+X25519_INVERT = Proof(
+    "x25519-invert", "X25519.Invert", "docs/reference/x25519.md", ("crypto_x25519_invert",),
+    check_x25519_invert_artifacts, KECCAK.targets, module="X25519Invert", review_name="x25519-invert",
+    result_functions=X25519_ADD.result_functions,
+)
+
+
 def check_ed25519_fe_mul_artifacts(build, nm, root):
     from check_ed25519_fe_mul_linked_images import check
     return check(build, nm, root)
@@ -477,6 +489,19 @@ BLS_FP_NEG = Proof(
 )
 
 
+def check_bls_g1_neg_artifacts(build, nm, root):
+    from check_bls_g1_neg_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G1_NEG = Proof(
+    "bls-g1-neg", "BlsG1Neg", "docs/reference/bls12-381.md",
+    ("crypto_bls_g1_neg",), check_bls_g1_neg_artifacts, KECCAK.targets,
+    module="BlsG1NegEqual", review_name="bls-g1-neg",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_fp_sub_artifacts(build, nm, root):
     from check_bls_fp_sub_linked_images import check
     return check(build, nm, root)
@@ -499,6 +524,58 @@ BLS_FP_ADD = Proof(
     "bls-fp-add", "BlsFpAdd", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_add",), check_bls_fp_add_artifacts, KECCAK.targets,
     module="BlsFpAddEqual", review_name="bls-fp-add",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp2_add_artifacts(build, nm, root):
+    from check_bls_fp2_add_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_ADD = Proof(
+    "bls-fp2-add", "BlsFp2Add", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_add",), check_bls_fp2_add_artifacts, KECCAK.targets,
+    module="BlsFp2AddEqual", review_name="bls-fp2-add",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp2_sub_artifacts(build, nm, root):
+    from check_bls_fp2_sub_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_SUB = Proof(
+    "bls-fp2-sub", "BlsFp2Sub", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_sub",), check_bls_fp2_sub_artifacts, KECCAK.targets,
+    module="BlsFp2SubEqual", review_name="bls-fp2-sub",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp2_neg_artifacts(build, nm, root):
+    from check_bls_fp2_neg_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_NEG = Proof(
+    "bls-fp2-neg", "BlsFp2Neg", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_neg",), check_bls_fp2_neg_artifacts, KECCAK.targets,
+    module="BlsFp2NegEqual", review_name="bls-fp2-neg",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp6_add_artifacts(build, nm, root):
+    from check_bls_fp6_add_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP6_ADD = Proof(
+    "bls-fp6-add", "BlsFp6Add", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp6_add",), check_bls_fp6_add_artifacts, KECCAK.targets,
+    module="BlsFp6AddEqual", review_name="bls-fp6-add",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -559,6 +636,18 @@ KZG_FR_ADD = Proof(
 )
 
 
+def check_kzg_fr_mul_artifacts(build, nm, root):
+    from check_kzg_fr_mul_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_MUL = Proof(
+    "kzg-fr-mul", "Kzg.FrMul", "docs/reference/kzg.md", ("crypto_kzg_fr_mul",),
+    check_kzg_fr_mul_artifacts, KECCAK.targets, module="KzgFrMul", review_name="kzg-fr-mul",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
 def check_kzg_fr_neg_artifacts(build, nm, root):
     from check_kzg_fr_neg_linked_images import check
     return check(build, nm, root)
@@ -601,6 +690,19 @@ KZG_FR_NEG = Proof(
         "crypto_kzg_proof_impl",
         "crypto_kzg_verify_impl",
     ),
+)
+
+
+def check_kzg_bit_reversal_artifacts(build, nm, root):
+    from check_kzg_bit_reversal_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_BIT_REVERSAL = Proof(
+    "kzg-bit-reversal", "KzgBitReversal", "docs/reference/kzg.md",
+    ("crypto_kzg_bit_reversal",), check_kzg_bit_reversal_artifacts, KECCAK.targets,
+    module="KzgBitReversalEqual", review_name="kzg-bit-reversal",
+    result_functions=KZG_FR_NEG.result_functions,
 )
 
 
@@ -748,17 +850,25 @@ def main():
     selection.add_argument("--ed25519-fe-freeze", dest="proof", action="store_const", const=ED25519_FE_FREEZE)
     selection.add_argument("--x25519-sub", dest="proof", action="store_const", const=X25519_SUB)
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
+    selection.add_argument("--bls-g1-neg", dest="proof", action="store_const", const=BLS_G1_NEG)
     selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
     selection.add_argument("--bls-fp-sub", dest="proof", action="store_const", const=BLS_FP_SUB)
     selection.add_argument("--bls-fp-add", dest="proof", action="store_const", const=BLS_FP_ADD)
+    selection.add_argument("--bls-fp2-add", dest="proof", action="store_const", const=BLS_FP2_ADD)
+    selection.add_argument("--bls-fp2-sub", dest="proof", action="store_const", const=BLS_FP2_SUB)
+    selection.add_argument("--bls-fp2-neg", dest="proof", action="store_const", const=BLS_FP2_NEG)
+    selection.add_argument("--bls-fp6-add", dest="proof", action="store_const", const=BLS_FP6_ADD)
     selection.add_argument("--kzg-fr-sub", dest="proof", action="store_const", const=KZG_FR_SUB)
     selection.add_argument("--kzg-fr-add", dest="proof", action="store_const", const=KZG_FR_ADD)
+    selection.add_argument("--kzg-fr-mul", dest="proof", action="store_const", const=KZG_FR_MUL)
     for name, proof in MODULAR_PROOFS.items():
         selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)
     selection.add_argument("--x25519-mul-a24", dest="proof", action="store_const", const=X25519_MUL_A24)
     selection.add_argument("--x25519-mul", dest="proof", action="store_const", const=X25519_MUL)
+    selection.add_argument("--x25519-invert", dest="proof", action="store_const", const=X25519_INVERT)
     selection.add_argument("--ed25519-fe-mul", dest="proof", action="store_const", const=ED25519_FE_MUL)
     selection.add_argument("--kzg-fr-neg", dest="proof", action="store_const", const=KZG_FR_NEG)
+    selection.add_argument("--kzg-bit-reversal", dest="proof", action="store_const", const=KZG_BIT_REVERSAL)
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")

@@ -4585,6 +4585,7 @@ END_FUNCTION crypto_kzg_roots_of_unity
  */
 LOCAL_FUNCTION crypto_kzg_bit_reversal
     UNWIND_END_PROLOGUE
+    beqz    a2, 4f                          # zero-sized entries need no loads or stores
     LOG2    a1                              # t0 = log2 n
     mv      a3, t0
     li      a4, 0                           # i
@@ -4607,7 +4608,7 @@ LOCAL_FUNCTION crypto_kzg_bit_reversal
     bnez    t3, 2b
 3:  addi    a4, a4, 1
     bltu    a4, a1, 1b
-    ret
+4:  ret
 END_FUNCTION crypto_kzg_bit_reversal
 
 /*

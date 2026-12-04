@@ -543,6 +543,11 @@ crypto_kzg_fr_mul(result, a, b) -> nothing
 | `a` | input | `FrElement`, or a number below 2^256 |
 | `b` | input | `FrElement` |
 
+### Caller must
+
+- Supply a 32-byte little-endian value for `a` and a canonical 32-byte little-endian Montgomery representative of Fr for `b`.
+- Provide two readable input regions and a writable 32-byte result region. The result may alias either input.
+
 ### Function does
 
 - Runs CIOS on 4 limbs: for each limb b_i of b, adds a * b_i to T, then q * r with q = T_0 * (-r^-1 mod 2^64), and drops the low limb of T.
@@ -551,6 +556,7 @@ crypto_kzg_fr_mul(result, a, b) -> nothing
 
 ### Function never
 
+- Branches or picks an address based on either input value.
 - Writes more than `result` and its own stack.
 - Makes an OS call.
 
@@ -564,6 +570,14 @@ crypto_kzg_fr_mul(result, a, b) -> nothing
 - Symbol: `crypto_kzg_fr_mul`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `result`, `a`, `b`.
+
+### Reference
+
+- Fr Montgomery multiplication using EthLib byte order. [Lean reference](../../lean/Reference/KzgFrMul.lean)
+
+### Proofs
+
+- `equal` proves the Montgomery product, the ABI frame, the public instruction trace and the bound linked constants. [ARM64 statement](../../lean/Proofs/KzgFrMul/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgFrMul/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrMul/RISCVEqual.lean)
 
 ## Function `crypto_kzg_fr_add`
 
@@ -1062,11 +1076,12 @@ crypto_kzg_bit_reversal(array, n, size) -> nothing
 | Name | Role | Type |
 |---|---|---|
 | `array` | state | n entries of size bytes |
-| `n` | input | u64 in a register: a power of two from 2 up |
-| `size` | input | u64 in a register: a multiple of 16 |
+| `n` | public input | u64 in a register: a power of two from 2 up |
+| `size` | public input | u64 in a register: a multiple of 16 |
 
 ### Function does
 
+- Returns without accessing the array when `size` is zero.
 - Swaps entry i with entry rev(i) for each i < rev(i), with rev the reversal of log2 n bits (`reverseBits`).
 
 ### Function never
@@ -1077,6 +1092,14 @@ crypto_kzg_bit_reversal(array, n, size) -> nothing
 ### Limits
 
 - Stack of its own: 64 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
+
+### Reference
+
+- Fixed-width reversal of the binary index. [Lean reference](../../lean/Reference/KzgBitReversal.lean)
+
+### Proofs
+
+- `equal` proves the in-place permutation, caller ABI, memory frame, and public instruction and address trace against exact executable bytes. [ARM64 statement](../../lean/Proofs/KzgBitReversal/ARM64Equal.lean), [x86-64 statement](../../lean/Proofs/KzgBitReversal/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgBitReversal/RISCV64Equal.lean)
 
 ### ABI
 

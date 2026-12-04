@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import lzma
 import py_compile
 import shutil
 import subprocess
@@ -22,7 +23,7 @@ bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)
 
 from check_arm64_artifacts import LINKED_NAME, TARGETS, check as check_artifacts, model_image
-from read_equal_manifest import canonical_bytes, pack_sources
+from read_equal_manifest import INDEXED_SOURCES, REFERENCED_SOURCES, canonical_bytes, decode, pack_sources
 
 
 class BootstrapTests(unittest.TestCase):
@@ -70,6 +71,29 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(bootstrap.selected_manifest(packed, packed_hash), self.manifest)
         with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
             bootstrap.selected_manifest(packed, "0" * 64)
+
+    def test_shared_source_manifest_keeps_the_pinned_bytes(self):
+        source_table = {**self.manifest["source_sha256"], "Extra.lean": "0" * 64}
+        shared = pack_sources(canonical_bytes({"source_sha256": source_table}))
+        raw = canonical_bytes(self.manifest)
+        compact = pack_sources(raw, source_table)
+        self.assertEqual(decode(compact, shared), raw)
+        old = {**self.manifest, "source_sha256": sorted(self.manifest["source_sha256"])}
+        previous = base64.b64encode(REFERENCED_SOURCES + lzma.compress(canonical_bytes(old)))
+        self.assertEqual(decode(previous, shared), raw)
+        parts = [shared[:16], shared[16:32], shared[32:48], shared[48:]]
+        names = [f"EXPECTED_SOURCE_TABLE_B64{suffix}" for suffix in ("", "_SUFFIX", "_TAIL", "_FINAL")]
+        with patch.dict("os.environ", {name: value.decode() for name, value in zip(names, parts)}):
+            self.assertEqual(bootstrap.selected_manifest(compact, hashlib.sha256(raw).hexdigest()), self.manifest)
+
+    def test_shared_source_manifest_rejects_noncanonical_indices(self):
+        shared = pack_sources(canonical_bytes({"source_sha256": {"a": "0" * 64, "b": "1" * 64}}))
+        for positions in ([True], [-1], [2], [0, 0], [1, 0], ["0"]):
+            with self.subTest(positions=positions):
+                payload = canonical_bytes({"source_sha256": positions})
+                compact = base64.b64encode(INDEXED_SOURCES + lzma.compress(payload))
+                with self.assertRaisesRegex(ValueError, "invalid shared source indices"):
+                    decode(compact, shared)
 
     def test_all_validator_pins_precede_any_candidate_import(self):
         sentinel = self.root / "executed"

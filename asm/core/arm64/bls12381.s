@@ -5331,6 +5331,7 @@ END_FUNCTION crypto_kzg_roots_of_unity
  */
 LOCAL_FUNCTION crypto_kzg_bit_reversal
     UNWIND_END_PROLOGUE
+    cbz     x2, 4f                         /* zero-sized entries need no loads or stores */
     clz     x9, x1                          /* 64 - log2 n */
     add     x9, x9, #1
     mov     x10, #0                         /* i */
@@ -5352,7 +5353,7 @@ LOCAL_FUNCTION crypto_kzg_bit_reversal
 3:  add     x10, x10, #1
     cmp     x10, x1
     b.lo    1b
-    ret
+4:  ret
 END_FUNCTION crypto_kzg_bit_reversal
 
 /*

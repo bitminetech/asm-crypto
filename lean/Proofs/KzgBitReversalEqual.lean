@@ -1,0 +1,3 @@
+import Proofs.KzgBitReversal.ARM64Equal
+import Proofs.KzgBitReversal.X86Equal
+import Proofs.KzgBitReversal.RISCV64Equal
