@@ -87,7 +87,9 @@ private theorem repeatCompression_correct (content : ByteArray) (size : Nat)
     have next : repeatCompression content (n+1) =
       compress (repeatCompression content n) (repeatedBytes content 64) 0 (by simp [BLOCK_SIZE_BYTES]) := by
       simp only [repeatCompression, Fin.foldl_succ_last]
-    rw [next, compress_toState, ih (by omega), Spec.blocks, Nat.mul_comm 64 n]
+    rw [next]
+    erw [compress_toState]
+    rw [ih (by omega), Spec.blocks, Nat.mul_comm 64 n]
     rw [repeated_block_words content size period aligned ⟨n, by omega⟩]
 
 /-- The bounded-memory evaluator returns the pinned EthLib digest. -/
@@ -107,7 +109,9 @@ theorem repeatedAlignedDigest_eq_reference (content : ByteArray) (size : Nat)
   change (hash32 (repeatedBytes content size)).toArray = (Spec.hash (repeatedBytes content size)).data at eth
   change (EthLib.Cryptography.Hash.Sha256.digest
     (compress (repeatCompression content (size / 64)) (alignedPadding size) 0 _)).data = _
-  rw [eth, digest_eq_spec, compress_toState, repeatCompression_correct content size period aligned _ (Nat.le_refl _),
+  rw [eth, digest_eq_spec]
+  erw [compress_toState]
+  rw [repeatCompression_correct content size period aligned _ (Nat.le_refl _),
     Spec.hash, ← pad_eq_spec _ admitted, count, Spec.blocks, index, last_block_words content size aligned]
 
 end Crypto.Reference
