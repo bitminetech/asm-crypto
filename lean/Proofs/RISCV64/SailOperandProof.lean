@@ -111,14 +111,14 @@ theorem hmacOperand_retire {m : Machine} {s : CPU} {ast : instruction}
 returns it as a compressed redirection. -/
 private theorem addiw_at_width {m : Machine} {s : CPU} (view : StateAgrees m s)
     {ast : instruction} {n : Nat} {raw : BitVec 12} {x d : regidx}
-    (normal : (match expanded ast with | some (.ExecuteAs i) => i | _ => ast) = .ADDIW (raw,x,d)) :
+    (normal : (match expanded ast with | some (.ExecuteAs i) => i | _ => ast) = .Make_instruction_A (.ADDIW (raw,x,d))) :
     RetiresTo m n ast ((s.advance n).put (index d) (((s.reg (index x)).setWidth 32 + raw.signExtend 32).signExtend 64)) := by
   cases x with | Regidx x =>
     cases d with | Regidx d =>
       split at normal
       next inner expansion =>
         rw [normal] at expansion
-        apply retireGpr_expanded_to m s view n ast (.ADDIW (raw,.Regidx x,.Regidx d)) d _
+        apply retireGpr_expanded_to m s view n ast (.Make_instruction_A (.ADDIW (raw,.Regidx x,.Regidx d))) d _
         · rw [executes_expanded expansion]; rfl
         · exact run_ADDIW _ s (view.regs.next _) d x raw
       next =>

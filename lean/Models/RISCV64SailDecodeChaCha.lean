@@ -13,7 +13,7 @@ def chachaInstruction (decoded : Nat × instruction) : Option Crypto.ChaCha20.RI
     | some (.ExecuteAs i) => i
     | _ => ast
   match scalarInst with
-  | .ADDIW (imm, r, d) => return .addImmediateWord (index d) (index r) (imm.signExtend 32) width
+  | .Make_instruction_A (.ADDIW (imm, r, d)) => return .addImmediateWord (index d) (index r) (imm.signExtend 32) width
   | _ => return .core (← hmacInstruction decoded)
 
 end Crypto.RISCV64.SailPort

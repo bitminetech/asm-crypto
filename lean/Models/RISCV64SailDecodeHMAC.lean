@@ -10,12 +10,12 @@ HKDF proofs. Their compressed LUI encoding is expressed as an immediate move. -/
 def hmacInstruction (decoded : Nat × instruction) : Option Crypto.HMACSHA256.RISCV64.Op := do
   let (width, ast) := decoded
   match ast with
-  | .RTYPE (r, l, d, .SUB) => return .sub (index d) (index l) (index r)
-  | .UTYPE (imm, d, .LUI) => return .lui (index d) ((imm ++ 0#12).signExtend 64)
-  | .JAL (imm, d) => return .jal (index d) (imm.signExtend 64)
-  | .C_LUI _ =>
+  | .Make_instruction_R (.RTYPE (r, l, d, .SUB)) => return .sub (index d) (index l) (index r)
+  | .Make_instruction_U (.UTYPE (imm, d, .LUI)) => return .lui (index d) ((imm ++ 0#12).signExtend 64)
+  | .Make_instruction_J (.JAL (imm, d)) => return .jal (index d) (imm.signExtend 64)
+  | .Make_instruction_C (.C_LUI _) =>
     match expanded ast with
-    | some (.ExecuteAs (.UTYPE (imm, d, .LUI))) =>
+    | some (.ExecuteAs (.Make_instruction_U (.UTYPE (imm, d, .LUI)))) =>
       return .scalar ⟨.addi (index d) 0 ((imm ++ 0#12).signExtend 64), width⟩
     | _ => none
   | _ => return .scalar (← shaInstruction decoded)

@@ -30,10 +30,10 @@ theorem sha256_sail_entry (m : Machine) (s : CPU) (tick : Nat)
   have fetched := fetch_RAM m s.mem s.pc regs.pc aligned enabled bare ram grants
   rw [instructionBits, half] at fetched
   change (fetch ()).run m = .ok (.F_RVC 0x7105) m at fetched
-  apply active_compressed m _ s.pc tick 0x7105 (.C_ADDI16SP 34) hart regs.pc fetched enabled
+  apply active_compressed m _ s.pc tick 0x7105 (.Make_instruction_C (.C_ADDI16SP 34)) hart regs.pc fetched enabled
     (run_decode_sha256_entry m misa)
   let start := setNextPC m (s.pc + 2#64)
-  apply Executes.expanded (.ITYPE ((-480 : BitVec 12), .Regidx 2, .Regidx 2, .ADDI)) start
+  apply Executes.expanded (.Make_instruction_I (.ITYPE ((-480 : BitVec 12), .Regidx 2, .Regidx 2, .ADDI))) start
   · rfl
   · change (execute_ITYPE (-480#12) (.Regidx 2) (.Regidx 2) .ADDI).run start = _
     have value : ((-480#12).signExtend 64) = -480#64 := by decide

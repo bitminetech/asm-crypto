@@ -37,13 +37,13 @@ theorem load_retiresAs (m : Machine) (s : CPU) (view : StateAgrees m s)
     BareMachine next → ScalarDataRAM next a w.bytes → PhysicalRAM next a w.bytes (.Load .Data) →
     (within_mmio_readable (.Physaddr a) w.bytes).run next = .ok false next →
     s.mem.canRead a w.bytes = true →
-    RetiresAs m s (.LOAD (imm, .Regidx base, .Regidx dst, w == .byte, (w.bytes : Int)))
+    RetiresAs m s (.Make_instruction_L (.LOAD (imm, .Regidx base, .Regidx dst, w == .byte, (w.bytes : Int))))
       ⟨.load w dst base (imm.signExtend 64), bytes⟩ := by
   intro next a bare geometry physical ordinary allowed
   have ram := view.ram.of_mem_eq (after := next) rfl
   have effect := execute_LOAD_RAM next s base dst imm w bare (view.regs.next _) ram
     geometry physical ordinary allowed
-  let ins : instruction := .LOAD (imm, .Regidx base, .Regidx dst, w == .byte, (w.bytes : Int))
+  let ins : instruction := .Make_instruction_L (.LOAD (imm, .Regidx base, .Regidx dst, w == .byte, (w.bytes : Int)))
   have run : (executeSupported ins).run next =
       .ok (.Retire_Success ()) (writeGpr next dst (w.load s.mem a)) := by
     cases w <;> exact effect
@@ -57,13 +57,13 @@ theorem store_retiresAs (m : Machine) (s : CPU) (view : StateAgrees m s)
     let a := s.reg base + imm.signExtend 64
     BareMachine next → ScalarDataRAM next a w.bytes → PhysicalRAM next a w.bytes (.Store .Data) →
     (within_mmio_writable (.Physaddr a) w.bytes).run next = .ok false next →
-    RetiresAs m s (.STORE (imm, .Regidx src, .Regidx base, (w.bytes : Int)))
+    RetiresAs m s (.Make_instruction_S (.STORE (imm, .Regidx src, .Regidx base, (w.bytes : Int))))
       ⟨.store w src base (imm.signExtend 64), bytes⟩ := by
   intro next a bare geometry physical ordinary
   have ram := view.ram.of_mem_eq (after := next) rfl
   obtain ⟨out, effect, same, memory⟩ := execute_STORE_RAM next s base src imm w bare
     (view.regs.next _) ram geometry physical ordinary
-  let ins : instruction := .STORE (imm, .Regidx src, .Regidx base, (w.bytes : Int))
+  let ins : instruction := .Make_instruction_S (.STORE (imm, .Regidx src, .Regidx base, (w.bytes : Int)))
   have run : (executeSupported ins).run next = .ok (.Retire_Success ()) out := by
     cases w <;> exact effect
   have target : out.regs.get? .nextPC = some (s.advance bytes).pc := by

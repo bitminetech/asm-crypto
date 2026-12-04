@@ -78,7 +78,7 @@ theorem sha_load_noRedirect (m : Machine) (s : CPU) (view : StateAgrees m s)
     BareMachine m → ScalarDataRAM m a w.bytes → PhysicalRAM m a w.bytes (.Load .Data) →
     (within_mmio_readable (.Physaddr a) w.bytes).run m = .ok false m →
     s.mem.canRead a w.bytes = true →
-    NoRedirect m (.LOAD (imm, .Regidx base, .Regidx dst, w == .byte, w.bytes)) := by
+    NoRedirect m (.Make_instruction_L (.LOAD (imm, .Regidx base, .Regidx dst, w == .byte, w.bytes))) := by
   intro a bare geometry physical ordinary allowed
   have effect := execute_LOAD_RAM m s base dst imm w bare view.regs view.ram
     geometry physical ordinary allowed
@@ -89,7 +89,7 @@ theorem sha_store_noRedirect (m : Machine) (s : CPU) (view : StateAgrees m s)
     let a := s.reg base + imm.signExtend 64
     BareMachine m → ScalarDataRAM m a w.bytes → PhysicalRAM m a w.bytes (.Store .Data) →
     (within_mmio_writable (.Physaddr a) w.bytes).run m = .ok false m →
-    NoRedirect m (.STORE (imm, .Regidx src, .Regidx base, w.bytes)) := by
+    NoRedirect m (.Make_instruction_S (.STORE (imm, .Regidx src, .Regidx base, w.bytes))) := by
   intro a bare geometry physical ordinary
   obtain ⟨out, effect, _, _⟩ := execute_STORE_RAM m s base src imm w bare view.regs view.ram
     geometry physical ordinary

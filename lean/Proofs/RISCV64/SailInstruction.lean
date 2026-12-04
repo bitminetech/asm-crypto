@@ -97,7 +97,7 @@ theorem projected_retires {m : Machine} {s : CPU} {i : instruction} {op : Op} {b
     have eq : ((⟨.addi 0 0 0, bytes⟩ : Instruction).step s) = (s.advance bytes).put 0 0 := by
       simp [Instruction.step, show s.reg 0#5 = 0 from reg_zero s]
     rw [eq]
-    exact retireGpr m s view.regs bytes (.C_NOP raw) 0 0 rfl
+    exact retireGpr m s view.regs bytes (.Make_instruction_C (.C_NOP raw)) 0 0 rfl
   case h_2 =>
     split at project
     case h_1 base redirect =>

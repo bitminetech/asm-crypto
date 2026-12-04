@@ -70,7 +70,7 @@ theorem hmac_retiresTo_of_projected_width (m : Machine) (s : CPU) (view : StateA
 theorem hmac_retiresTo_of_projection (m : Machine) (s : CPU) (view : StateAgrees m s)
     (bytes : Nat) (ast : instruction) (op : Op) (misaValue : Addr)
     (projection : hmacInstruction (bytes, ast) = some op) (width : op.width = bytes)
-    (_compressedLuiWidth : ∀ imm d, ast = .C_LUI (imm, d) → bytes = 2)
+    (_compressedLuiWidth : ∀ imm d, ast = .Make_instruction_C (.C_LUI (imm, d)) → bytes = 2)
     (misa : m.regs.get? .misa = some misaValue) (zca : _get_Misa_C misaValue = 1#1)
     (jumpAligned : ∀ d displacement, op = .jal d displacement →
       Sail.BitVec.access (s.pc + displacement) 0 = 0#1)
@@ -136,7 +136,7 @@ theorem hmac_retiresTo_of_placement (m : Machine) (s : CPU) (view : StateAgrees 
     (bytes : Nat) (ast : instruction) (op : Op)
     (projection : hmacInstruction (bytes, ast) = some op)
     (width : op.width = bytes)
-    (_compressedLuiWidth : ∀ imm d, ast = .C_LUI (imm, d) → bytes = 2)
+    (_compressedLuiWidth : ∀ imm d, ast = .Make_instruction_C (.C_LUI (imm, d)) → bytes = 2)
     (jumpAligned : ∀ d displacement, op = .jal d displacement →
       Sail.BitVec.access (s.pc + displacement) 0 = 0#1)
     (shared : ∀ reference, shaInstruction (bytes, ast) = some reference →
@@ -260,7 +260,7 @@ theorem hmac_scheduled_step_of_projection (r : Routine) (base : Addr)
     (bare : BareMachine m) (aligned : Sail.BitVec.access s.pc 0 = 0#1)
     (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m)
     (grants : FetchGrants s.mem m s.pc)
-    (compressedLuiWidth : ∀ imm d, ast = .C_LUI (imm, d) → bytes = 2)
+    (compressedLuiWidth : ∀ imm d, ast = .Make_instruction_C (.C_LUI (imm, d)) → bytes = 2)
     (misa : m.regs.get? .misa = some misaValue) (zca : _get_Misa_C misaValue = 1#1)
     (jumpAligned : ∀ d displacement, op = .jal d displacement →
       Sail.BitVec.access (s.pc + displacement) 0 = 0#1)

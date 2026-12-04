@@ -6,8 +6,8 @@ namespace Crypto.RISCV64.SailPort
 open LeanRV64D LeanRV64D.Functions
 
 def memoryInstruction : Op → Option instruction
-  | .load w d b off => some (.LOAD (off.setWidth 12, .Regidx b, .Regidx d, w == .byte, w.bytes))
-  | .store w r b off => some (.STORE (off.setWidth 12, .Regidx r, .Regidx b, w.bytes))
+  | .load w d b off => some (.Make_instruction_L (.LOAD (off.setWidth 12, .Regidx b, .Regidx d, w == .byte, w.bytes)))
+  | .store w r b off => some (.Make_instruction_S (.STORE (off.setWidth 12, .Regidx r, .Regidx b, w.bytes)))
   | _ => none
 
 def represents (i : instruction) (op : Op) : Prop :=
@@ -39,10 +39,10 @@ theorem scalar_represents (i : instruction) (op : Op) (h : scalar i = some op) :
     case BLT => exact nomatch h
     case BGE => exact nomatch h
     all_goals obtain rfl := Option.some.inj h; cases r; cases l
-    case BEQ.Regidx.Regidx rr ll => exact Or.inr (Or.inl (congrArg (fun v : BitVec 13 => some (instruction.BTYPE (v, .Regidx rr, .Regidx ll, .BEQ))) (imm_truncate off (by decide))))
-    case BNE.Regidx.Regidx rr ll => exact Or.inr (Or.inl (congrArg (fun v : BitVec 13 => some (instruction.BTYPE (v, .Regidx rr, .Regidx ll, .BNE))) (imm_truncate off (by decide))))
-    case BLTU.Regidx.Regidx rr ll => exact Or.inr (Or.inl (congrArg (fun v : BitVec 13 => some (instruction.BTYPE (v, .Regidx rr, .Regidx ll, .BLTU))) (imm_truncate off (by decide))))
-    case BGEU.Regidx.Regidx rr ll => exact Or.inr (Or.inl (congrArg (fun v : BitVec 13 => some (instruction.BTYPE (v, .Regidx rr, .Regidx ll, .BGEU))) (imm_truncate off (by decide))))
+    case BEQ.Regidx.Regidx rr ll => exact Or.inr (Or.inl (congrArg (fun v : BitVec 13 => some (instruction.Make_instruction_B (instruction_B.BTYPE (v, .Regidx rr, .Regidx ll, .BEQ)))) (imm_truncate off (by decide))))
+    case BNE.Regidx.Regidx rr ll => exact Or.inr (Or.inl (congrArg (fun v : BitVec 13 => some (instruction.Make_instruction_B (instruction_B.BTYPE (v, .Regidx rr, .Regidx ll, .BNE)))) (imm_truncate off (by decide))))
+    case BLTU.Regidx.Regidx rr ll => exact Or.inr (Or.inl (congrArg (fun v : BitVec 13 => some (instruction.Make_instruction_B (instruction_B.BTYPE (v, .Regidx rr, .Regidx ll, .BLTU)))) (imm_truncate off (by decide))))
+    case BGEU.Regidx.Regidx rr ll => exact Or.inr (Or.inl (congrArg (fun v : BitVec 13 => some (instruction.Make_instruction_B (instruction_B.BTYPE (v, .Regidx rr, .Regidx ll, .BGEU)))) (imm_truncate off (by decide))))
   all_goals have hop := Option.some.inj h; subst op
   case h_13 => apply Or.inr; apply Or.inr; simp [memoryInstruction, Width.bytes, imm_truncate, reg_index]
   case h_14 => apply Or.inr; apply Or.inr; simp [memoryInstruction, Width.bytes, imm_truncate, reg_index]
@@ -50,7 +50,7 @@ theorem scalar_represents (i : instruction) (op : Op) (h : scalar i = some op) :
   case h_16 => apply Or.inr; apply Or.inr; simp [memoryInstruction, Width.bytes, imm_truncate, reg_index]
   case h_17 => apply Or.inr; apply Or.inr; simp [memoryInstruction, Width.bytes, imm_truncate, reg_index]
   case h_18 => apply Or.inr; apply Or.inr; simp [memoryInstruction, Width.bytes, imm_truncate, reg_index]
-  case h_20 imm => exact Or.inr (Or.inl (congrArg (fun v : BitVec 21 => some (instruction.JAL (v, .Regidx 0))) (imm_truncate imm (by decide))))
+  case h_20 imm => exact Or.inr (Or.inl (congrArg (fun v : BitVec 21 => some (instruction.Make_instruction_J (instruction_J.JAL (v, .Regidx 0)))) (imm_truncate imm (by decide))))
   case h_21 => exact Or.inr (Or.inl rfl)
   all_goals apply Or.inl; simp [arithmeticInstruction, reg_index, imm_truncate, upper_truncate]
 

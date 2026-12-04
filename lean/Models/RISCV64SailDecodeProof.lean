@@ -25,7 +25,7 @@ The decoder reads MISA and preserves the machine state. -/
 theorem run_decode_sha256_entry (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
     (encdec_compressed_backwards 0x7105#16).run s =
-      .ok (.C_ADDI16SP 34) s := by
+      .ok (.Make_instruction_C (.C_ADDI16SP 34)) s := by
   simp (config := {decide := true}) only [encdec_compressed_backwards, run_bind, run_pure,
     run_currentlyEnabled_zca s h, if_false, if_true]
   rfl
@@ -150,7 +150,7 @@ theorem run_decode_sha256_first_load (s : RegisterMachine)
     (priv : s.regs.get? .cur_privilege = some .Machine)
     (sec : s.regs.get? .mseccfg = some 0) :
     (encdec_backwards 0x00853283#32).run s =
-      .ok (.LOAD (8, .Regidx 10, .Regidx 5, false, 8)) s := by
+      .ok (.Make_instruction_L (.LOAD (8, .Regidx 10, .Regidx 5, false, 8))) s := by
   unfold encdec_backwards
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure,
     run_currentlyEnabled_pause, run_currentlyEnabled_zicfilp s priv sec, if_false, if_true]

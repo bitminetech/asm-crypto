@@ -11,18 +11,18 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 /-- The symbolic arithmetic operands represented in Sail's instruction AST.
 The only narrowing is on immediates, whose representability is checked below. -/
 def arithmeticInstruction : Op → Option instruction
-  | .add d x y => some (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .ADD))
-  | .addw d x y => some (.RTYPEW (.Regidx y, .Regidx x, .Regidx d, .ADDW))
-  | .and d x y => some (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .AND))
-  | .or d x y => some (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .OR))
-  | .xor d x y => some (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .XOR))
-  | .addi d x imm => some (.ITYPE (imm.setWidth 12, .Regidx x, .Regidx d, .ADDI))
-  | .andi d x imm => some (.ITYPE (imm.setWidth 12, .Regidx x, .Regidx d, .ANDI))
-  | .slli d x n => some (.SHIFTIOP (n, .Regidx x, .Regidx d, .SLLI))
-  | .srli d x n => some (.SHIFTIOP (n, .Regidx x, .Regidx d, .SRLI))
-  | .slliw d x n => some (.SHIFTIWOP (n, .Regidx x, .Regidx d, .SLLIW))
-  | .srliw d x n => some (.SHIFTIWOP (n, .Regidx x, .Regidx d, .SRLIW))
-  | .auipc d imm => some (.UTYPE (imm.extractLsb' 12 20, .Regidx d, .AUIPC))
+  | .add d x y => some (.Make_instruction_R (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .ADD)))
+  | .addw d x y => some (.Make_instruction_R (.RTYPEW (.Regidx y, .Regidx x, .Regidx d, .ADDW)))
+  | .and d x y => some (.Make_instruction_R (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .AND)))
+  | .or d x y => some (.Make_instruction_R (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .OR)))
+  | .xor d x y => some (.Make_instruction_R (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .XOR)))
+  | .addi d x imm => some (.Make_instruction_I (.ITYPE (imm.setWidth 12, .Regidx x, .Regidx d, .ADDI)))
+  | .andi d x imm => some (.Make_instruction_I (.ITYPE (imm.setWidth 12, .Regidx x, .Regidx d, .ANDI)))
+  | .slli d x n => some (.Make_instruction_S (.SHIFTIOP (n, .Regidx x, .Regidx d, .SLLI)))
+  | .srli d x n => some (.Make_instruction_S (.SHIFTIOP (n, .Regidx x, .Regidx d, .SRLI)))
+  | .slliw d x n => some (.Make_instruction_S (.SHIFTIWOP (n, .Regidx x, .Regidx d, .SLLIW)))
+  | .srliw d x n => some (.Make_instruction_S (.SHIFTIWOP (n, .Regidx x, .Regidx d, .SRLIW)))
+  | .auipc d imm => some (.Make_instruction_U (.UTYPE (imm.extractLsb' 12 20, .Regidx d, .AUIPC)))
   | _ => none
 
 def arithmeticImmediate : Op → Prop
@@ -130,14 +130,14 @@ theorem retireScalar_sha_arithmetic_expanded (m : RegisterMachine) (s : CPU)
 advances the PC by the width of the compressed instruction. -/
 theorem retireScalar_sha_nop (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
     (raw : BitVec 6) :
-    ∃ m', (retireScalar 2 (.C_NOP raw)).run m = .ok true m' ∧
+    ∃ m', (retireScalar 2 (.Make_instruction_C (.C_NOP raw))).run m = .ok true m' ∧
       RegistersAgree m' ((⟨.addi 0 0 0, 2⟩ : Instruction).step s) ∧
       m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
   have hstep : (⟨.addi 0 0 0, 2⟩ : Instruction).step s = (s.advance 2).put 0 0 := by
     simp only [Instruction.step, reg_zero]
     rfl
   rw [hstep]
-  exact retireGpr m s h 2 (.C_NOP raw) 0 0 rfl
+  exact retireGpr m s h 2 (.Make_instruction_C (.C_NOP raw)) 0 0 rfl
 
 private theorem lookup_setNextPC_other (m : RegisterMachine) (pc : Addr) (r : Register)
     (h : .nextPC ≠ r) :
@@ -157,7 +157,7 @@ theorem retireScalar_sha_branch (m : RegisterMachine) (s : CPU) (h : RegistersAg
     (haligned : Sail.BitVec.access (s.pc + imm.signExtend 64) 0 = 0#1)
     (hmisa : m.regs.get? .misa = some misaValue)
     (hzca : _get_Misa_C misaValue = 1#1) :
-    let i : instruction := .BTYPE (imm, .Regidx y, .Regidx x, branchForm test)
+    let i : instruction := .Make_instruction_B (.BTYPE (imm, .Regidx y, .Regidx x, branchForm test))
     let op : Op := .branch test x y (imm.signExtend 64)
     ∃ m', (retireScalar bytes i).run m = .ok true m' ∧
       RegistersAgree m' ((⟨op, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
@@ -193,7 +193,7 @@ theorem retireScalar_sha_jump (m : RegisterMachine) (s : CPU) (h : RegistersAgre
     (haligned : Sail.BitVec.access (s.pc + imm.signExtend 64) 0 = 0#1)
     (hmisa : m.regs.get? .misa = some misaValue)
     (hzca : _get_Misa_C misaValue = 1#1) :
-    ∃ m', (retireScalar bytes (.JAL (imm, .Regidx 0))).run m = .ok true m' ∧
+    ∃ m', (retireScalar bytes (.Make_instruction_J (.JAL (imm, .Regidx 0)))).run m = .ok true m' ∧
       RegistersAgree m' ((⟨.jump (imm.signExtend 64), bytes⟩ : Instruction).step s) ∧
       m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
   let seqPC := (s.advance bytes).pc
@@ -214,7 +214,7 @@ theorem retireScalar_sha_ret (m : RegisterMachine) (s : CPU) (h : RegistersAgree
     (hzca : _get_Misa_C misaValue = 1#1)
     (hpriv : m.regs.get? .cur_privilege = some .Machine)
     (hcfg : m.regs.get? .mseccfg = some 0) :
-    ∃ m', (retireScalar bytes (.JALR (0, .Regidx 1, .Regidx 0))).run m = .ok true m' ∧
+    ∃ m', (retireScalar bytes (.Make_instruction_J (.JALR (0, .Regidx 1, .Regidx 0)))).run m = .ok true m' ∧
       RegistersAgree m' ((⟨.ret, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
   let seqPC := (s.advance bytes).pc
   let dst := s.reg 1 &&& ~~~(1 : Addr)
@@ -234,9 +234,9 @@ theorem retireScalar_sha_ret (m : RegisterMachine) (s : CPU) (h : RegistersAgree
 /-- The general-jump, return, and conditional-branch Sail forms represented by
 the symbolic control-flow operations. -/
 def controlInstruction : Op → Option instruction
-  | .branch test x y imm => some (.BTYPE (imm.setWidth 13, .Regidx y, .Regidx x, branchForm test))
-  | .jump imm => some (.JAL (imm.setWidth 21, .Regidx 0))
-  | .ret => some (.JALR (0, .Regidx 1, .Regidx 0))
+  | .branch test x y imm => some (.Make_instruction_B (.BTYPE (imm.setWidth 13, .Regidx y, .Regidx x, branchForm test)))
+  | .jump imm => some (.Make_instruction_J (.JAL (imm.setWidth 21, .Regidx 0)))
+  | .ret => some (.Make_instruction_J (.JALR (0, .Regidx 1, .Regidx 0)))
   | _ => none
 
 /-- The branch or jump displacement must fit its instruction field and produce
@@ -331,8 +331,8 @@ theorem sha_control_noRedirect (m : RegisterMachine) (s : CPU) (h : RegistersAgr
 /-- MUL and MULHU are the low signed-product and high unsigned-product
 encodings used by the RV64 Poly1305 routine. -/
 def mulInstruction (high : Bool) (d x y : Reg) : instruction :=
-  .MUL (.Regidx y, .Regidx x, .Regidx d,
-    if high then ⟨.High, .Unsigned, .Unsigned⟩ else ⟨.Low, .Signed, .Signed⟩)
+  .Make_instruction_M (.MUL (.Regidx y, .Regidx x, .Regidx d,
+    if high then ⟨.High, .Unsigned, .Unsigned⟩ else ⟨.Low, .Signed, .Signed⟩))
 
 theorem retireScalar_mul (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
     (high : Bool) (d x y : Reg) :

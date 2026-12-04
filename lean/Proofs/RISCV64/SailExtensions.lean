@@ -40,13 +40,13 @@ theorem retireGpr_expanded_to (m : Machine) (s : CPU) (view : StateAgrees m s)
 
 theorem hmac_sub_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d x y : Reg) :
-    RetiresTo m 4 (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .SUB))
+    RetiresTo m 4 (.Make_instruction_R (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .SUB)))
       (Crypto.HMACSHA256.RISCV64.Op.step (.sub d x y) s) :=
   retireGpr_to m s view 4 _ d _ (run_RTYPE _ s (view.regs.next _) d x y .SUB)
 
 theorem hmac_lui_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d : Reg) (imm : BitVec 20) :
-    RetiresTo m 4 (.UTYPE (imm, .Regidx d, .LUI))
+    RetiresTo m 4 (.Make_instruction_U (.UTYPE (imm, .Regidx d, .LUI)))
       (Crypto.HMACSHA256.RISCV64.Op.step (.lui d ((imm ++ 0#12).signExtend 64)) s) :=
   retireGpr_to m s view 4 _ d _ (run_UTYPE _ s (view.regs.next _) d imm .LUI)
 
@@ -55,21 +55,21 @@ already expanded upper immediate. Sail retires it through LUI. -/
 theorem hmac_c_lui_retires_at_width (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d : Reg) (imm : BitVec 6) (bytes : Nat) :
     let value := (((imm.signExtend 20) ++ 0#12).signExtend 64)
-    RetiresTo m bytes (.C_LUI (imm, .Regidx d))
+    RetiresTo m bytes (.Make_instruction_C (.C_LUI (imm, .Regidx d)))
       (Crypto.HMACSHA256.RISCV64.Op.step (.scalar ⟨.addi d 0 value, bytes⟩) s) := by
   intro value
   have hstep : Crypto.HMACSHA256.RISCV64.Op.step (.scalar ⟨.addi d 0 value, bytes⟩) s =
       (s.advance bytes).put d value := by
     simp [Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step, show s.reg 0#5 = 0 from reg_zero s]
   rw [hstep]
-  exact retireGpr_expanded_to m s view bytes (.C_LUI (imm, .Regidx d))
-    (.UTYPE (imm.signExtend 20, .Regidx d, .LUI)) d value rfl
+  exact retireGpr_expanded_to m s view bytes (.Make_instruction_C (.C_LUI (imm, .Regidx d)))
+    (.Make_instruction_U (.UTYPE (imm.signExtend 20, .Regidx d, .LUI))) d value rfl
     (run_UTYPE _ s (view.regs.next _) d (imm.signExtend 20) .LUI)
 
 theorem hmac_c_lui_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d : Reg) (imm : BitVec 6) :
     let value := (((imm.signExtend 20) ++ 0#12).signExtend 64)
-    RetiresTo m 2 (.C_LUI (imm, .Regidx d))
+    RetiresTo m 2 (.Make_instruction_C (.C_LUI (imm, .Regidx d)))
       (Crypto.HMACSHA256.RISCV64.Op.step (.scalar ⟨.addi d 0 value, 2⟩) s) :=
   hmac_c_lui_retires_at_width m s view d imm 2
 
@@ -78,7 +78,7 @@ theorem hmac_jal_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (hmisa : m.regs.get? .misa = some misaValue)
     (hzca : _get_Misa_C misaValue = 1#1)
     (aligned : Sail.BitVec.access (s.pc + imm.signExtend 64) 0 = 0#1) :
-    RetiresTo m 4 (.JAL (imm, .Regidx d))
+    RetiresTo m 4 (.Make_instruction_J (.JAL (imm, .Regidx d)))
       (Crypto.HMACSHA256.RISCV64.Op.step (.jal d (imm.signExtend 64)) s) := by
   let link := (s.advance 4).pc
   let target := s.pc + imm.signExtend 64
@@ -104,21 +104,21 @@ theorem hmac_jal_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
 
 theorem keccak_xori_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d x : Reg) (imm : BitVec 12) :
-    RetiresTo m 4 (.ITYPE (imm, .Regidx x, .Regidx d, .XORI))
+    RetiresTo m 4 (.Make_instruction_I (.ITYPE (imm, .Regidx x, .Regidx d, .XORI)))
       (Crypto.Keccak256.RISCV64.Op.step (.xorImmediate d x (imm.signExtend 64)) s) :=
   retireGpr_to m s view 4 _ d _ (run_ITYPE _ s (view.regs.next _) d x imm .XORI)
 
 theorem chacha_addiw_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d x : Reg) (imm : BitVec 12) :
-    RetiresTo m 4 (.ADDIW (imm, .Regidx x, .Regidx d))
+    RetiresTo m 4 (.Make_instruction_A (.ADDIW (imm, .Regidx x, .Regidx d)))
       (Crypto.ChaCha20.RISCV64.Op.step (.addImmediateWord d x (imm.signExtend 32) 4) s) :=
   retireGpr_to m s view 4 _ d _ (run_ADDIW _ s (view.regs.next _) d x imm)
 
 theorem chacha_c_addiw_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d : Reg) (imm : BitVec 6) :
-    RetiresTo m 2 (.C_ADDIW (imm, .Regidx d))
+    RetiresTo m 2 (.Make_instruction_C (.C_ADDIW (imm, .Regidx d)))
       (Crypto.ChaCha20.RISCV64.Op.step (.addImmediateWord d d (imm.signExtend 32) 2) s) := by
-  let expanded : instruction := .ADDIW (imm.signExtend 12, .Regidx d, .Regidx d)
+  let expanded : instruction := .Make_instruction_A (.ADDIW (imm.signExtend 12, .Regidx d, .Regidx d))
   let value := (((s.reg d).setWidth 32) + (imm.signExtend 12).signExtend 32).signExtend 64
   have hExtend : (imm.signExtend 12).signExtend 32 = imm.signExtend 32 := by
     ext i hi
@@ -129,7 +129,7 @@ theorem chacha_c_addiw_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
       (s.advance 2).put d value := by
     simp only [Crypto.ChaCha20.RISCV64.Op.step, value, hExtend]
   rw [hstep]
-  exact retireGpr_expanded_to m s view 2 (.C_ADDIW (imm, .Regidx d)) expanded d value rfl
+  exact retireGpr_expanded_to m s view 2 (.Make_instruction_C (.C_ADDIW (imm, .Regidx d))) expanded d value rfl
     (run_ADDIW _ s (view.regs.next _) d d (imm.signExtend 12))
 
 theorem poly_mul_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
@@ -142,13 +142,13 @@ theorem poly_mul_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
 
 theorem poly_sltu_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d x y : Reg) :
-    RetiresTo m 4 (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .SLTU))
+    RetiresTo m 4 (.Make_instruction_R (.RTYPE (.Regidx y, .Regidx x, .Regidx d, .SLTU)))
       (Crypto.Poly1305.RISCV64.Op.step (.sltu d x y) s) :=
   retireGpr_to m s view 4 _ d _ (run_RTYPE _ s (view.regs.next _) d x y .SLTU)
 
 theorem aes_seqz_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d x : Reg) :
-    RetiresTo m 4 (.ITYPE (1#12, .Regidx x, .Regidx d, .SLTIU))
+    RetiresTo m 4 (.Make_instruction_I (.ITYPE (1#12, .Regidx x, .Regidx d, .SLTIU)))
       (Crypto.AES128CTR.RISCV64.Op.step (.setIfZero d x) s) := by
   have hZero : (s.reg x).toNat < (BitVec.signExtend 64 (1#12)).toNat ↔ s.reg x = 0 := by
     change (s.reg x).toNat < 1 ↔ s.reg x = 0
@@ -162,7 +162,7 @@ theorem aes_seqz_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
 
 theorem aes_xori_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (d x : Reg) (imm : BitVec 12) :
-    RetiresTo m 4 (.ITYPE (imm, .Regidx x, .Regidx d, .XORI))
+    RetiresTo m 4 (.Make_instruction_I (.ITYPE (imm, .Regidx x, .Regidx d, .XORI)))
       (Crypto.AES128CTR.RISCV64.Op.step (.xorImmediate d x (imm.signExtend 64)) s) :=
   keccak_xori_retires m s view d x imm
 
@@ -171,12 +171,12 @@ theorem aes_bgez_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     (hmisa : m.regs.get? .misa = some misaValue)
     (hzca : _get_Misa_C misaValue = 1#1)
     (aligned : Sail.BitVec.access (s.pc + imm.signExtend 64) 0 = 0#1) :
-    RetiresTo m 4 (.BTYPE (imm, .Regidx 0, .Regidx x, .BGE))
+    RetiresTo m 4 (.Make_instruction_B (.BTYPE (imm, .Regidx 0, .Regidx x, .BGE)))
       (Crypto.AES128CTR.RISCV64.Op.step (.branchNonnegative x (imm.signExtend 64)) s) := by
   let pc := (s.advance 4).pc
   let target := s.pc + imm.signExtend 64
   let next := setNextPC m pc
-  let ast : instruction := .BTYPE (imm, .Regidx 0, .Regidx x, .BGE)
+  let ast : instruction := .Make_instruction_B (.BTYPE (imm, .Regidx 0, .Regidx x, .BGE))
   have hnext := view.regs.next pc
   have hsNext := SystemRegistersAgree.setNextPC m pc
   have hmisaNext : next.regs.get? .misa = some misaValue :=
@@ -208,7 +208,7 @@ theorem aes_lwu_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     BareMachine next → ScalarDataRAM next a 4 → PhysicalRAM next a 4 (.Load .Data) →
     (within_mmio_readable (.Physaddr a) 4).run next = .ok false next →
     s.mem.canRead a 4 = true →
-    RetiresTo m 4 (.LOAD (imm, .Regidx base, .Regidx d, true, 4))
+    RetiresTo m 4 (.Make_instruction_L (.LOAD (imm, .Regidx base, .Regidx d, true, 4)))
       (Crypto.AES128CTR.RISCV64.Op.step (.loadUnsignedWord d base (imm.signExtend 64)) s) := by
   intro next a bare geometry physical ordinary allowed
   have ram := view.ram.of_mem_eq (after := next) rfl
