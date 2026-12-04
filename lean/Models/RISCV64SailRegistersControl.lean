@@ -69,9 +69,6 @@ private theorem zca_at_misa (m : RegisterMachine) (value : Addr)
   rw [currentlyEnabled.eq_def]
   simp [hc, hartSupports]
 
-private theorem lift_sail {α β : Type} (a : SailM α) :
-    (monadLift a : SailME β α) = ExceptT.lift a := rfl
-
 /-- Every even target is legal for instruction alignment when the C extension
 is enabled via misa.C. The Sail write is to nextPC, with retirement separate. -/
 theorem run_jump_to (m : RegisterMachine) (target misaValue : Addr)

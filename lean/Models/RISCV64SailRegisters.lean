@@ -159,6 +159,9 @@ theorem run_orM (x y : SailM Bool) (m : RegisterMachine) :
   | ok b m' => cases b <;> rfl
   | error e m' => rfl
 
+theorem lift_sail {α β : Type} (a : SailM α) :
+    (monadLift a : SailME β α) = ExceptT.lift a := rfl
+
 theorem run_readRegister (m : RegisterMachine) (r : Register) (v : RegisterType r)
     (h : m.regs.get? r = some v) :
     (LeanRV64D.readReg r).run m = .ok v m := by
