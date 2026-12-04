@@ -3,7 +3,9 @@
 import argparse
 import json
 from pathlib import Path
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_modular_add_linked_images import check_leaf
 from check_p256_mod_mul_linked_images import IMAGE, ROOT
 
