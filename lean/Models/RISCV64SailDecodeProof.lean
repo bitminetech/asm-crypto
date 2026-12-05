@@ -106,6 +106,14 @@ private theorem run_decode_mul_op (word : BitVec 3) (s : RegisterMachine) :
   obtain ⟨⟨n, hn⟩⟩ := word
   interval_cases n <;> rfl
 
+theorem decode_zero_reg : zreg = .Regidx 0#5 := rfl
+
+theorem decode_reg_beq (r q : BitVec 5) :
+    ((.Regidx r : regidx) == .Regidx q) = (r == q) := rfl
+
+theorem decode_reg_bne (r q : BitVec 5) :
+    ((.Regidx r : regidx) != .Regidx q) = (r != q) := rfl
+
 /-- Check one generated certificate against the original decoder and the image's
 reference instruction. The kernel infers the AST from the decoder reduction. -/
 macro "sail_decode16 " word:term:max " in " s:term:max &" under " profile:term:max
@@ -116,10 +124,13 @@ macro "sail_decode16 " word:term:max " in " s:term:max &" under " profile:term:m
         some (bytes, .ok ast $s) ∧
       $project (bytes, ast) = some op ∧ $legacy = some op
      unfold encdec_compressed_backwards
-     simp (config := {decide := true}) only [↓run_bind, run_map, ↓run_pure, run_decode_register,
-       run_currentlyEnabled_zca $s ($profile).misa, if_false, if_true]
-     refine ⟨_, _, _, rfl, rfl, ?_⟩
-     decide +kernel))
+     simp (config := {decide := true}) [run_map,
+       run_andM_pure, run_orM_pure, run_andM, run_orM, run_decode_register,
+       decode_zero_reg, decode_reg_beq, decode_reg_bne, Functions.xlen,
+       Sail.BitVec.extractLsb, BitVec.extractLsb,
+       run_currentlyEnabled_zca $s ($profile).misa] <;> first
+       | decide +kernel
+       | exact ⟨_, _, _, rfl, rfl, by decide +kernel⟩))
 
 /-- Check a base-width linked instruction under the same runtime CSR profile. -/
 macro "sail_decode32 " word:term:max " in " s:term:max &" under " profile:term:max
@@ -130,13 +141,15 @@ macro "sail_decode32 " word:term:max " in " s:term:max &" under " profile:term:m
         some (bytes, .ok ast $s) ∧
       $project (bytes, ast) = some op ∧ $legacy = some op
      unfold encdec_backwards
-     simp (config := {decide := true}) only [↓run_bind, run_map, ↓run_pure, run_decode_register,
-       run_decode_mul_op,
-       run_currentlyEnabled_pause, run_currentlyEnabled_zicfilp $s ($profile).privilege ($profile).security,
-       run_currentlyEnabled_mul $s ($profile).misa, run_currentlyEnabled_zmmul $s ($profile).misa,
-       if_false, if_true]
-     refine ⟨_, _, _, rfl, rfl, ?_⟩
-     decide +kernel))
+     simp (config := {decide := true}) [run_map,
+       run_andM_pure, run_orM_pure, run_andM, run_orM, run_decode_register,
+       decode_zero_reg, decode_reg_beq, decode_reg_bne, Functions.xlen,
+       Sail.BitVec.extractLsb, BitVec.extractLsb,
+       encdec_bop_backwards, encdec_iop_backwards, encdec_uop_backwards, run_decode_mul_op, run_currentlyEnabled_pause,
+       run_currentlyEnabled_zicfilp $s ($profile).privilege ($profile).security,
+       run_currentlyEnabled_mul $s ($profile).misa, run_currentlyEnabled_zmmul $s ($profile).misa] <;> first
+       | decide +kernel
+       | exact ⟨_, _, _, rfl, rfl, by decide +kernel⟩))
 
 set_option maxRecDepth 1000000 in
 set_option maxHeartbeats 40000000 in

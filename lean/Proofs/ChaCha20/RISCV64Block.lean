@@ -50,6 +50,7 @@ private theorem byte_view (before after : Arm64.Memory) (base : Addr) (n : Nat)
 
 attribute [local irreducible] execute runLoop
 
+set_option maxRecDepth 65536 in
 set_option maxHeartbeats 4400000 in
 theorem block_serial (cpu : CPU) (entry : BlockEntry cpu) :
     BlockResult cpu (runBlock cpu) := by

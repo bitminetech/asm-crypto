@@ -187,7 +187,7 @@ theorem aes_bgez_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     rfl
   by_cases taken : 0 ≤ (s.reg x).toInt
   · have run : (executeSupported ast).run next = .ok (.Retire_Success ()) (setNextPC next target) := by
-      simpa only [htest, decide_eq_true taken, if_true] using effect
+      simpa only [htest, decide_eq_true taken, if_true, ast, target, executeSupported, executeScalar, Option.getD_some] using effect
     have retired := run_retireScalar m (setNextPC next target) s view.regs 4 ast target
       run (lookup_setNextPC next target)
     simp only [Crypto.AES128CTR.RISCV64.Op.step, if_pos taken]
@@ -195,7 +195,7 @@ theorem aes_bgez_retires (m : Machine) (s : CPU) (view : StateAgrees m s)
     exact (hsNext.trans (SystemRegistersAgree.setNextPC next target)).trans
       (SystemRegistersAgree.setPC _ _)
   · have run : (executeSupported ast).run next = .ok (.Retire_Success ()) next := by
-      simpa only [htest, decide_eq_false taken, Bool.false_eq_true, if_false] using effect
+      simpa only [htest, decide_eq_false taken, Bool.false_eq_true, if_false, ast, executeSupported, executeScalar, Option.getD_some] using effect
     have retired := run_retireScalar m next s view.regs 4 ast pc run (lookup_setNextPC m pc)
     simp only [Crypto.AES128CTR.RISCV64.Op.step, if_neg taken]
     exact ⟨_, retired, ⟨hnext.setPC pc, view.ram.of_mem_eq rfl⟩,

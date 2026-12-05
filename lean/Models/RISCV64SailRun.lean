@@ -41,11 +41,11 @@ theorem stepScalar_of_fetch {m out : Machine} {bits : FetchResult} {bytes : Nat}
   | F_RVC low =>
     simp only [decodeFetched, Option.some.injEq, Prod.mk.injEq] at decode
     obtain ⟨rfl, dec⟩ := decode
-    simp [stepScalar, fetched, enabled, ext_decode_compressed, dec, retired]
+    simp [stepScalar, run_map, fetched, enabled, ext_decode_compressed, dec, retired]
   | F_Base full =>
     simp only [decodeFetched, Option.some.injEq, Prod.mk.injEq] at decode
     obtain ⟨rfl, dec⟩ := decode
-    simp [stepScalar, fetched, ext_decode, dec, retired]
+    simp [stepScalar, run_map, fetched, ext_decode, dec, retired]
   | F_Error | F_Ext_Error => cases decode
 
 end Crypto.RISCV64.SailPort

@@ -223,11 +223,11 @@ theorem hmac_decode_from_linked_memory (r : Routine) (base : Addr) (m : Machine)
       s.mem.read8 (s.pc + BitVec.ofNat 64 j) = r.image[off + j]!.toBitVec :=
     loaded j bound
   apply decodeFetched_of_image_prefix _ _ certificate
-  · simpa only [Arm64.Memory.read16, Nat.add_zero] using
-      congrArg₂ BitVec.append (lo 1 (by omega)) (lo 0 (by omega))
+  · simp only [Arm64.Memory.read16, Nat.add_zero]
+    exact congrArg₂ BitVec.append (lo 1 (by omega)) (lo 0 (by omega))
   · intro four
-    simpa only [Arm64.Memory.read32, littleWord, Nat.add_zero] using
-      congrArg₂ BitVec.append
+    simp only [Arm64.Memory.read32, littleWord, Nat.add_zero]
+    exact congrArg₂ BitVec.append
         (congrArg₂ BitVec.append (congrArg₂ BitVec.append (lo 3 (by omega)) (lo 2 (by omega)))
           (lo 1 (by omega)))
         (lo 0 (by omega))

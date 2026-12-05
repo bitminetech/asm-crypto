@@ -185,7 +185,7 @@ theorem retireScalar_sha_branch (m : RegisterMachine) (s : CPU) (h : RegistersAg
     refine ⟨setPC next seqPC, ?_, ?_, rfl, ?_⟩
     · exact run_retireScalar m _ s h bytes _ seqPC he (lookup_setNextPC m seqPC)
     · exact hn.setPC seqPC
-        |> fun hfinal => by simpa only [Instruction.step, ht, if_false] using hfinal
+        |> fun hfinal => by simpa only [Instruction.step, ht, Bool.false_eq_true, ↓reduceIte, seqPC, CPU.advance] using hfinal
     · exact (SystemRegistersAgree.setNextPC m seqPC).trans (SystemRegistersAgree.setPC _ seqPC)
 
 theorem retireScalar_sha_jump (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
@@ -204,7 +204,7 @@ theorem retireScalar_sha_jump (m : RegisterMachine) (s : CPU) (h : RegistersAgre
     ((lookup_setNextPC_other m seqPC .misa (by decide)).trans hmisa) hzca
   refine ⟨setPC (setNextPC next dst) dst, ?_, (hn.next dst).setPC dst, rfl, ?_⟩
   · apply run_retireScalar m _ s h bytes _ dst _ (lookup_setNextPC next dst)
-    simpa [writeGpr] using he
+    simpa [writeGpr, executeSupported, executeScalar, next, seqPC, dst] using he
   · exact ((SystemRegistersAgree.setNextPC m seqPC).trans
       (SystemRegistersAgree.setNextPC next dst)).trans (SystemRegistersAgree.setPC _ dst)
 
@@ -227,7 +227,7 @@ theorem retireScalar_sha_ret (m : RegisterMachine) (s : CPU) (h : RegistersAgree
     ((lookup_setNextPC_other m seqPC .misa (by decide)).trans hmisa) hzca hcf
   refine ⟨setPC (setNextPC next dst) dst, ?_, (hn.next dst).setPC dst, rfl, ?_⟩
   · apply run_retireScalar m _ s h bytes _ dst _ (lookup_setNextPC next dst)
-    simpa [writeGpr, dst] using he
+    simpa [writeGpr, executeSupported, executeScalar, next, seqPC, dst] using he
   · exact ((SystemRegistersAgree.setNextPC m seqPC).trans
       (SystemRegistersAgree.setNextPC next dst)).trans (SystemRegistersAgree.setPC _ dst)
 

@@ -50,7 +50,6 @@ def scalarBoardState : RegisterMachine :=
 
 theorem scalarBoardState_board : ScalarBoard scalarBoardState := by
   constructor <;> simp [scalarBoardState, scalarRAMState, Std.ExtDHashMap.get?_insert]
-  rfl
 
 /-- The whole byte span lies in the board's ordinary RAM region. -/
 def RAMWindow (a : Addr) (n : Nat) : Prop :=

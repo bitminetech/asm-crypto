@@ -53,8 +53,11 @@ theorem fetch_at (routine : Routine) (base : Address) (s : Arm64.State) (off : N
   have delta : (s.pc - base).toNat = off := by
     rw [pc, BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat,
       Nat.mod_eq_of_lt addressable]
-  simpa [Arm64.Program.fetch, Arm64.Program.externAt?, Arm64.Program.hookAtOff?,
-    Arm64.Program.ofSvc, programAt, decodeAt, delta] using decoded
+  have external : ((programAt routine base).externAt? s.pc).isSome = false := rfl
+  simp only [Arm64.Program.fetch, external, Bool.false_eq_true, if_false]
+  change ((programAt routine base).readWordOff (s.pc - base).toNat).bind Arm64.decode = _
+  rw [delta]
+  exact decoded
 
 theorem step_at (routine : Routine) (base : Address) (s : Arm64.State) (off : Nat)
     (ins : Arm64.Instr) (loaded : (programAt routine base).CodeLoaded s.mem)
