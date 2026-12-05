@@ -6477,6 +6477,108 @@
     "expected_manifest_sha256_variable": "BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-cyclotomic-square.json"
   },
+  "bls_fp12_frobenius_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.bls_fp12_frobenius.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.bls_fp12_frobenius.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.RISCV64.bls_fp12_frobenius.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.bls_fp12_frobenius.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.bls_fp12_frobenius.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.ARM64.bls_fp12_frobenius.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_frobenius"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_frobenius": "lean/Proofs/BlsFp12Frobenius/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_frobenius": "Crypto.BlsFp12Frobenius.X86_64.bls_fp12_frobenius.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp12Frobenius.reference",
+      "modules": [
+        "lean/Reference/BlsFp12Frobenius.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFp12FrobeniusImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp12_frobenius_linked_images.py",
+    "runtime_binding": "The caller lends an eight-byte-aligned readable 576-byte canonical Montgomery Fp12 input and an aligned writable 576-byte result. The regions may coincide or be disjoint. The stack borrows extend 472, 576, or 592 bytes below entry SP on x86-64, ARM64, or RV64, respectively. x86-64 also borrows the readable eight-byte incoming return slot. The loader binds six repetitions of Fp negation and Fp2 multiplication, their descendant images and constants, and both linked public tables. RV64 requires Sail RAM placement and executable fetch suffixes.",
+    "expected_manifest_variable": "BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-frobenius.json"
+  },
   "kzg_fr_sub_equal": {
     "proof_id": "equal",
     "targets": {

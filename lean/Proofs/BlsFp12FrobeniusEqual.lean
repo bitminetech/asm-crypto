@@ -1,0 +1,3 @@
+import Proofs.BlsFp12Frobenius.ARMEqual
+import Proofs.BlsFp12Frobenius.X86Equal
+import Proofs.BlsFp12Frobenius.RISCVEqual

@@ -21,12 +21,106 @@ private def isSailRun (e : Expr) : Bool :=
     e.getAppArgs[3]!.getAppFn.isConstOf `Crypto.RISCV64.SailPort.runToReturn
   else false
 
+private def fp12SailPath := `Crypto.BlsFp12Frobenius.RISCV64.SailPath
+private def fp12SailRun := `Crypto.BlsFp12Frobenius.RISCV64.SailRun
+private def officialSchedule := `Crypto.RISCV64.SailPort.OpSchedule
+
+private def scheduleArguments (relation : Name) (goal : Expr) : MetaM (Option (Array Expr)) := do
+  let goal ← whnf goal
+  let args := goal.getAppArgs
+  if goal.getAppFn.isConstOf relation && args.size ≥ 7 then
+    return some (args.extract (args.size - 7) args.size)
+  return none
+
+private def constructorFields (fields : Array Expr) (relation : Name) : MetaM (Array (Array Expr)) := do
+  let mut found := #[]
+  for field in fields do
+    if let some args ← scheduleArguments relation (← inferType field) then
+      found := found.push args
+  return found
+
+private def zeroSchedule (args : Array Expr) : MetaM Bool := do
+  let observations ← whnf args[4]!
+  return observations.getAppFn.isConstOf `List.nil &&
+    (← isDefEq args[2]! args[5]!) && (← isDefEq args[3]! args[6]!)
+
+private def retirementBetween (field : Expr) (before after : Expr) : MetaM Bool := do
+  let type ← whnf (← inferType field)
+  unless type.isAppOfArity `Eq 3 do return false
+  let left := type.getAppArgs[1]!
+  let right := type.getAppArgs[2]!
+  unless left.isAppOfArity `EStateM.run 5 &&
+      left.getAppArgs[3]!.getAppFn.isConstOf `Crypto.RISCV64.SailPort.stepScalar &&
+      right.getAppFn.isConstOf `EStateM.Result.ok do return false
+  let resumed := left.getAppArgs[4]!
+  unless resumed.getAppFn.isConstOf `Crypto.RISCV64.SailPort.resumeRAM do return false
+  return (← isDefEq resumed.getAppArgs[0]! before) && (← isDefEq right.getAppArgs.back! after)
+
+private def scalarScheduleChecked (relation : Name) : MetaM Bool := do
+  let .inductInfo info ← getConstInfo relation | return false
+  let mut empty := 0
+  let mut step := 0
+  for name in info.ctors do
+    let passes ← forallTelescopeReducing (← getConstInfo name).type fun fields goal => do
+      let some args ← scheduleArguments relation goal | return none
+      if ← zeroSchedule args then return some false
+      let recurs ← constructorFields fields relation
+      unless recurs.size == 1 do return none
+      let tail := recurs[0]!
+      unless (← isDefEq args[0]! tail[0]!) && (← isDefEq args[5]! tail[5]!) &&
+          (← isDefEq args[6]! tail[6]!) do return none
+      for field in fields do
+        if ← retirementBetween field args[2]! tail[2]! then return some true
+      return none
+    match passes with
+    | some false => empty := empty + 1
+    | some true => step := step + 1
+    | none => return false
+  return empty == 1 && step == 1
+
+/-- Audit a concatenated RV64 schedule through the declared constructor
+premises. An empty branch may only keep the same machine and CPU with an
+empty trace. Each other branch must connect an official schedule, or a
+checked scalar retirement schedule, to its recursive continuation. -/
+def composedScheduleChecked (relation scalar : Name) : MetaM Bool := do
+  unless ← scalarScheduleChecked scalar do return false
+  let .inductInfo info ← getConstInfo relation | return false
+  let mut empty := 0
+  let mut scalarSegments := 0
+  let mut officialSegments := 0
+  for name in info.ctors do
+    let passes ← forallTelescopeReducing (← getConstInfo name).type fun fields goal => do
+      let some args ← scheduleArguments relation goal | return none
+      if ← zeroSchedule args then return some 0
+      let recurs ← constructorFields fields relation
+      unless recurs.size == 1 do return none
+      let continuation := recurs[0]!
+      let scalarHeads ← constructorFields fields scalar
+      let officialHeads ← constructorFields fields officialSchedule
+      let heads := scalarHeads ++ officialHeads
+      unless heads.size == 1 do return none
+      let head := heads[0]!
+      unless (← isDefEq args[0]! head[0]!) && (← isDefEq args[0]! continuation[0]!) &&
+          (← isDefEq args[1]! head[1]!) && (← isDefEq args[2]! head[2]!) &&
+          (← isDefEq args[3]! head[3]!) && (← isDefEq head[5]! continuation[2]!) &&
+          (← isDefEq head[6]! continuation[3]!) && (← isDefEq args[5]! continuation[5]!) &&
+          (← isDefEq args[6]! continuation[6]!) do return none
+      return some (if scalarHeads.size == 1 then 1 else 2)
+    match passes with
+    | some 0 => empty := empty + 1
+    | some 1 => scalarSegments := scalarSegments + 1
+    | some 2 => officialSegments := officialSegments + 1
+    | _ => return false
+  return empty == 1 && scalarSegments == 1 && officialSegments == 2
+
 /-- Only positive conclusions count. In particular, the type of a universal
 binder may be an execution hypothesis and contributes no execution result. -/
 private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM Nat := do
   if remaining == 0 then return 0
   let goal ← whnf goal
   if scheduleRelations.any (fun name => goal.getAppFn.isConstOf name) then return 1
+  if goal.getAppFn.isConstOf fp12SailPath then
+    return if ← composedScheduleChecked fp12SailPath fp12SailRun then 1 else 0
   if goal.isAppOfArity `Eq 3 then
     let args := goal.getAppArgs
     return if isSailRun args[1]! || isSailRun args[2]! then 1 else 0
