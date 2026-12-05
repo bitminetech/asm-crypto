@@ -516,6 +516,19 @@ BLS_G1_NEG = Proof(
 )
 
 
+def check_bls_g1_double_artifacts(build, nm, root):
+    from check_bls_g1_double_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G1_DOUBLE = Proof(
+    "bls-g1-double", "BlsG1Double", "docs/reference/bls12-381.md",
+    ("crypto_bls_g1_double",), check_bls_g1_double_artifacts, KECCAK.targets,
+    module="BlsG1DoubleEqual", review_name="bls-g1-double",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_g2_neg_artifacts(build, nm, root):
     from check_bls_g2_neg_linked_images import check
     return check(build, nm, root)
@@ -1379,6 +1392,7 @@ def main():
     selection.add_argument("--x25519-sub", dest="proof", action="store_const", const=X25519_SUB)
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
     selection.add_argument("--bls-g1-neg", dest="proof", action="store_const", const=BLS_G1_NEG)
+    selection.add_argument("--bls-g1-double", dest="proof", action="store_const", const=BLS_G1_DOUBLE)
     selection.add_argument("--bls-g2-neg", dest="proof", action="store_const", const=BLS_G2_NEG)
     selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
     selection.add_argument("--bls-fp-sub", dest="proof", action="store_const", const=BLS_FP_SUB)

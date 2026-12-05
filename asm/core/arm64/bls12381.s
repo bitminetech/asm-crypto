@@ -967,11 +967,7 @@ LOCAL_FUNCTION crypto_bls_g1_double
     ENTER   0, GD_SIZE
     mov     x19, x0
     mov     x20, x1
-    IS_ZERO x20, 96, 48
-    b.ne    1f
-    COPY    x19, 0, x20, 0, 144
-    LEAVE   0, GD_SIZE
-1:  FMUL    sp, GD_A, x20, 0, x20, 0        /* A = X * X */
+    FMUL    sp, GD_A, x20, 0, x20, 0        /* A = X * X */
     FMUL    sp, GD_B, x20, 48, x20, 48      /* B = Y * Y */
     FMUL    sp, GD_C, sp, GD_B, sp, GD_B    /* C = B * B */
     FADD    sp, GD_T, x20, 0, sp, GD_B      /* t = (X + B)^2 - A - C */
@@ -992,8 +988,21 @@ LOCAL_FUNCTION crypto_bls_g1_double
     FSUB    sp, GD_Y, sp, GD_Y, sp, GD_T
     FADD    sp, GD_T, x20, 48, x20, 48      /* z' = (Y + Y) Z */
     FMUL    sp, GD_Z, sp, GD_T, x20, 96
-    COPY    x19, 0, sp, GD_X, 144
+    /* Select the original coordinates at infinity with the same access pattern. */
+    IS_ZERO x20, 96, 48
+    add     x11, sp, #GD_X
+    mov     x12, x19
+    mov     x13, x20
+    .rept   9
+    ldp     x9, x10, [x13], #16
+    ldp     x15, x16, [x11], #16
+    csel    x9, x9, x15, eq
+    csel    x10, x10, x16, eq
+    stp     x9, x10, [x12], #16
+    .endr
     LEAVE   0, GD_SIZE
+    /* Preserve the linked layout of the surrounding routines. */
+    nop
 END_FUNCTION crypto_bls_g1_double
 
 /*

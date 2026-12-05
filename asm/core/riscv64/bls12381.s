@@ -1357,11 +1357,7 @@ LOCAL_FUNCTION crypto_bls_g1_double
     ENTER   GD_SIZE
     mv      s1, a0
     mv      s2, a1
-    IS_ZERO s2, 96, 48
-    bnez    t0, 1f
-    COPY    s1, 0, s2, 0, 144
-    LEAVE   GD_SIZE
-1:  FMUL    sp, GD_A, s2, 0, s2, 0          # A = X * X
+    FMUL    sp, GD_A, s2, 0, s2, 0          # A = X * X
     FMUL    sp, GD_B, s2, 48, s2, 48        # B = Y * Y
     FMUL    sp, GD_C, sp, GD_B, sp, GD_B    # C = B * B
     FADD    sp, GD_T, s2, 0, sp, GD_B       # t = (X + B)^2 - A - C
@@ -1382,8 +1378,28 @@ LOCAL_FUNCTION crypto_bls_g1_double
     FSUB    sp, GD_Y, sp, GD_Y, sp, GD_T
     FADD    sp, GD_T, s2, 48, s2, 48        # z' = (Y + Y) Z
     FMUL    sp, GD_Z, sp, GD_T, s2, 96
-    COPY    s1, 0, sp, GD_X, 144
+    # Select the original coordinates at infinity with the same access pattern.
+    IS_ZERO s2, 96, 48
+    snez    t0, t0
+    neg     t0, t0
+    mv      t4, s2
+    mv      t5, s1
+    addi    t6, sp, GD_X
+    li      t2, 18
+1:  ld      t1, 0(t4)
+    ld      t3, 0(t6)
+    xor     t3, t3, t1
+    and     t3, t3, t0
+    xor     t1, t1, t3
+    sd      t1, 0(t5)
+    addi    t4, t4, 8
+    addi    t5, t5, 8
+    addi    t6, t6, 8
+    addi    t2, t2, -1
+    bnez    t2, 1b
     LEAVE   GD_SIZE
+    # Preserve the linked layout of the surrounding routines.
+    .fill   25, 2, 0x0001
 END_FUNCTION crypto_bls_g1_double
 
 /*

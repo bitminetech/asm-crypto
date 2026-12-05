@@ -1015,11 +1015,7 @@ LOCAL_FUNCTION crypto_bls_g1_double
     ENTER   GD_SIZE
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    IS_ZERO %rbp, 96, 48
-    jnz     1f
-    COPY    %rbx, 0, %rbp, 0, 144
-    LEAVE   GD_SIZE
-1:  FMUL    %rsp, GD_A, %rbp, 0, %rbp, 0
+    FMUL    %rsp, GD_A, %rbp, 0, %rbp, 0
     FMUL    %rsp, GD_B, %rbp, 48, %rbp, 48
     FMUL    %rsp, GD_C, %rsp, GD_B, %rsp, GD_B
     FADD    %rsp, GD_T, %rbp, 0, %rsp, GD_B
@@ -1040,8 +1036,17 @@ LOCAL_FUNCTION crypto_bls_g1_double
     FSUB    %rsp, GD_Y, %rsp, GD_Y, %rsp, GD_T
     FADD    %rsp, GD_T, %rbp, 48, %rbp, 48
     FMUL    %rsp, GD_Z, %rsp, GD_T, %rbp, 96
-    COPY    %rbx, 0, %rsp, GD_X, 144
+    /* Select the original coordinates at infinity with the same access pattern. */
+    IS_ZERO %rbp, 96, 48
+    .irp    off, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136
+    mov     GD_X+\off(%rsp), %rax
+    mov     \off(%rbp), %r9
+    cmovz   %r9, %rax
+    mov     %rax, \off(%rbx)
+    .endr
     LEAVE   GD_SIZE
+    /* Preserve the linked layout of the surrounding routines. */
+    .fill   175, 1, 0x90
 END_FUNCTION crypto_bls_g1_double
 
 /* crypto_bls_g1_add(first, second, point) -> status: first + second (G1.add). point may be first or second. */
