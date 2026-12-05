@@ -50,8 +50,9 @@ def routine_image(algo, name):
     return image_bytes(re.search(pat, text, re.S)[1])
 
 
-def instruction_chunks(algo, name):
-    text = rv64_namespace(MODELS / f"{algo}Image.lean")
+def instruction_chunks(algo, name, *, has_namespace=True):
+    source = MODELS / f"{algo}Image.lean"
+    text = rv64_namespace(source) if has_namespace else source.read_text(encoding="utf-8")
     pat = rf"def {name} : List \(Array UInt8\) := \[(.*?)^\]"
     return tuple(image_bytes(chunk) for chunk in re.findall(
         r"#\[(.*?)\]", re.search(pat, text, re.M | re.S)[1], re.S
@@ -111,7 +112,7 @@ CHUNK_GROUPS = {
         "bitsliceInstructions", "sboxInstructions", "mixInstructions",
     )),
 }
-IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", *CHUNK_GROUPS)
+IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", *CHUNK_GROUPS)
 
 
 def images(family):
@@ -119,6 +120,15 @@ def images(family):
         yield Image("SHA256", ("Models.RISCV64SailDecodeProof",), sha_image(),
                     "SHAImageDecodeAt", "decodeAt", "shaInstruction",
                     "shaInstructionStarts")
+        return
+    if family == "bls-g1-double":
+        chunks = "Crypto.BlsG1Double.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsG1Double", ("Models.RISCV64SailDecodeAES", "Models.BlsG1DoubleImage",),
+                    instruction_chunks("BlsG1Double", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True)
         return
     if family == "p256-mod-mul":
         chunks = "Crypto.P256.ModMul.RISCV64.instructions"
