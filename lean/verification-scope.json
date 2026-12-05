@@ -5864,6 +5864,108 @@
     "expected_manifest_sha256_variable": "BLS_FP_CANONICAL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-canonical.json"
   },
+  "bls_fp_pow_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.bls_fp_pow.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.bls_fp_pow.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.RISCV64.bls_fp_pow.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.bls_fp_pow.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.bls_fp_pow.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.bls_fp_pow.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.bls_fp_pow.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFpPow.reference",
+      "modules": [
+        "lean/Reference/BlsFpPow.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFpPowImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp_pow_linked_images.py",
+    "runtime_binding": "The caller supplies a readable canonical 48-byte Montgomery base, a readable public 48-byte little-endian exponent, and a writable 48-byte result. The result may exactly alias the base and is disjoint from the exponent. The caller lends 936 bytes below x86-64 entry RSP and a readable incoming return slot, 944 bytes below ARM64 entry SP, or 1008 bytes below RV64 entry SP. The loader binds the wrapper, six linked Montgomery multiplication calls, and the constants. RV64 retires both linked images in Sail RAM.",
+    "expected_manifest_variable": "BLS_FP_POW_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP_POW_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp-pow.json"
+  },
   "bls_fp_from_bytes_equal": {
     "proof_id": "equal",
     "targets": {

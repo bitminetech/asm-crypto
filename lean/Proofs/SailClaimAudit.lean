@@ -23,6 +23,7 @@ private def isSailRun (e : Expr) : Bool :=
 
 private def fp12SailPath := `Crypto.BlsFp12Frobenius.RISCV64.SailPath
 private def fp12SailRun := `Crypto.BlsFp12Frobenius.RISCV64.SailRun
+private def fpPowSailPath := `Crypto.BlsFpPow.RISCV64.SailPath
 private def officialSchedule := `Crypto.RISCV64.SailPort.OpSchedule
 
 private def scheduleArguments (relation : Name) (goal : Expr) : MetaM (Option (Array Expr)) := do
@@ -78,12 +79,9 @@ private def scalarScheduleChecked (relation : Name) : MetaM Bool := do
     | none => return false
   return empty == 1 && step == 1
 
-/-- Audit a concatenated RV64 schedule through the declared constructor
-premises. An empty branch may only keep the same machine and CPU with an
-empty trace. Each other branch must connect an official schedule, or a
-checked scalar retirement schedule, to its recursive continuation. -/
-def composedScheduleChecked (relation scalar : Name) : MetaM Bool := do
-  unless ← scalarScheduleChecked scalar do return false
+private def checkComposition (relation : Name) (scalar : Option Name) : MetaM Bool := do
+  if let some scalar := scalar then
+    unless ← scalarScheduleChecked scalar do return false
   let .inductInfo info ← getConstInfo relation | return false
   let mut empty := 0
   let mut scalarSegments := 0
@@ -95,7 +93,9 @@ def composedScheduleChecked (relation scalar : Name) : MetaM Bool := do
       let recurs ← constructorFields fields relation
       unless recurs.size == 1 do return none
       let continuation := recurs[0]!
-      let scalarHeads ← constructorFields fields scalar
+      let scalarHeads ← match scalar with
+        | some name => constructorFields fields name
+        | none => pure #[]
       let officialHeads ← constructorFields fields officialSchedule
       let heads := scalarHeads ++ officialHeads
       unless heads.size == 1 do return none
@@ -105,13 +105,26 @@ def composedScheduleChecked (relation scalar : Name) : MetaM Bool := do
           (← isDefEq args[3]! head[3]!) && (← isDefEq head[5]! continuation[2]!) &&
           (← isDefEq head[6]! continuation[3]!) && (← isDefEq args[5]! continuation[5]!) &&
           (← isDefEq args[6]! continuation[6]!) do return none
+      let length ← mkAppM `List.length #[head[4]!]
+      let nextTick ← mkAppM `HAdd.hAdd #[args[1]!, length]
+      unless ← isDefEq nextTick continuation[1]! do return none
+      if scalar.isNone then
+        let joined ← mkAppM `List.append #[head[4]!, continuation[4]!]
+        unless ← isDefEq args[4]! joined do return none
       return some (if scalarHeads.size == 1 then 1 else 2)
     match passes with
     | some 0 => empty := empty + 1
     | some 1 => scalarSegments := scalarSegments + 1
     | some 2 => officialSegments := officialSegments + 1
     | _ => return false
-  return empty == 1 && scalarSegments == 1 && officialSegments == 2
+  return empty == 1 && scalarSegments == (if scalar.isSome then 1 else 0) && officialSegments == 2
+
+/-- Audit a concatenated RV64 schedule through the declared constructor
+premises. An empty branch may only keep the same machine and CPU with an
+empty trace. Each other branch must connect an official schedule, or a
+checked scalar retirement schedule, to its recursive continuation. -/
+def composedScheduleChecked (relation scalar : Name) : MetaM Bool :=
+  checkComposition relation (some scalar)
 
 /-- Only positive conclusions count. In particular, the type of a universal
 binder may be an execution hypothesis and contributes no execution result. -/
@@ -121,6 +134,8 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
   if scheduleRelations.any (fun name => goal.getAppFn.isConstOf name) then return 1
   if goal.getAppFn.isConstOf fp12SailPath then
     return if ← composedScheduleChecked fp12SailPath fp12SailRun then 1 else 0
+  if goal.getAppFn.isConstOf fpPowSailPath then
+    return if ← checkComposition fpPowSailPath none then 1 else 0
   if goal.isAppOfArity `Eq 3 then
     let args := goal.getAppArgs
     return if isSailRun args[1]! || isSailRun args[2]! then 1 else 0
