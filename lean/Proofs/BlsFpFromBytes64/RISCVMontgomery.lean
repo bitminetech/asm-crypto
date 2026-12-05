@@ -1,0 +1,42 @@
+import Proofs.BlsFpFromBytes64.RISCVLinked
+import Proofs.BlsFpMul.RISCVGrants
+
+namespace Crypto.BlsFpFromBytes64.RISCV64
+
+open Crypto.RISCV64 (CPU)
+open Crypto.AES128CTR.RISCV64 (Op DataGrants observations runDecoded run_core)
+open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
+
+def montgomeryCode : List Op := Crypto.BlsFpMul.RISCV64.code.map .core
+
+set_option maxRecDepth 30000 in
+set_option maxHeartbeats 16000000 in
+private theorem montgomery_code : checkFragment Image.mul.bytes 0 montgomeryCode = true := by
+  decide +kernel
+
+private theorem core_grants (ops : List Crypto.Poly1305.RISCV64.Op) (s : CPU) :
+    DataGrants (ops.map .core) s ↔ Crypto.Poly1305.RISCV64.DataGrants ops s := by
+  induction ops generalizing s with
+  | nil => rfl
+  | cons op tail ih =>
+    simp only [List.map_cons, DataGrants, Crypto.Poly1305.RISCV64.DataGrants,
+      Op.accesses, Op.step, ih]
+
+theorem execute_montgomery {start curr : CPU} (placed : Placed start curr)
+    (pc : curr.pc = Image.mul.addr start)
+    (input : Crypto.BlsFpMul.RISCV64.Inputs curr)
+    (allowed : Crypto.BlsFpMul.RISCV64.CallGrants curr) :
+    ∃ answer,
+      Path start curr (observations montgomeryCode curr)
+        (Crypto.Poly1305.RISCV64.execute Crypto.BlsFpMul.RISCV64.code curr) ∧
+      Crypto.BlsFpMul.RISCV64.SerialResult curr
+        (Crypto.Poly1305.RISCV64.execute Crypto.BlsFpMul.RISCV64.code curr) answer := by
+  obtain ⟨answer, serial⟩ := Crypto.BlsFpMul.RISCV64.serial_effect curr input
+  have data := (core_grants Crypto.BlsFpMul.RISCV64.code curr).mpr
+    (Crypto.BlsFpMul.RISCV64.call_grants curr allowed)
+  have path := Path.one placed .mul montgomery_code (by simpa using pc) data
+  rw [show runDecoded montgomeryCode curr = Crypto.Poly1305.RISCV64.execute Crypto.BlsFpMul.RISCV64.code curr
+    by exact run_core _ _] at path
+  exact ⟨answer, path, serial⟩
+
+end Crypto.BlsFpFromBytes64.RISCV64

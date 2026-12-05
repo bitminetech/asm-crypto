@@ -8515,5 +8515,107 @@
     "expected_manifest_variable": "BLS_FP2_SGN0_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP2_SGN0_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-sgn0.json"
-  }
+  },
+  "bls_fp_from_bytes64_equal": {
+      "proof_id": "equal",
+      "targets": {
+        "linux-arm64": {
+          "abi": "AAPCS64",
+          "entries": [
+            "crypto_bls_fp_from_bytes64"
+          ],
+          "statement_modules": {
+            "crypto_bls_fp_from_bytes64": "lean/Proofs/BlsFpFromBytes64/ARMEqual.lean"
+          },
+          "theorems": {
+            "crypto_bls_fp_from_bytes64": "Crypto.BlsFpFromBytes64.ARM64.bls_fp_from_bytes64.equal"
+          }
+        },
+        "linux-x86_64": {
+          "abi": "System V AMD64",
+          "entries": [
+            "crypto_bls_fp_from_bytes64"
+          ],
+          "statement_modules": {
+            "crypto_bls_fp_from_bytes64": "lean/Proofs/BlsFpFromBytes64/X86Equal.lean"
+          },
+          "theorems": {
+            "crypto_bls_fp_from_bytes64": "Crypto.BlsFpFromBytes64.X86_64.bls_fp_from_bytes64.equal"
+          }
+        },
+        "linux-riscv64": {
+          "abi": "RV64GC LP64D",
+          "entries": [
+            "crypto_bls_fp_from_bytes64"
+          ],
+          "statement_modules": {
+            "crypto_bls_fp_from_bytes64": "lean/Proofs/BlsFpFromBytes64/RISCVEqual.lean"
+          },
+          "theorems": {
+            "crypto_bls_fp_from_bytes64": "Crypto.BlsFpFromBytes64.RISCV64.bls_fp_from_bytes64.equal"
+          }
+        },
+        "windows-arm64": {
+          "abi": "AAPCS64",
+          "entries": [
+            "crypto_bls_fp_from_bytes64"
+          ],
+          "statement_modules": {
+            "crypto_bls_fp_from_bytes64": "lean/Proofs/BlsFpFromBytes64/ARMEqual.lean"
+          },
+          "theorems": {
+            "crypto_bls_fp_from_bytes64": "Crypto.BlsFpFromBytes64.ARM64.bls_fp_from_bytes64.equal"
+          }
+        },
+        "windows-x86_64": {
+          "abi": "System V AMD64",
+          "entries": [
+            "crypto_bls_fp_from_bytes64"
+          ],
+          "statement_modules": {
+            "crypto_bls_fp_from_bytes64": "lean/Proofs/BlsFpFromBytes64/X86Equal.lean"
+          },
+          "theorems": {
+            "crypto_bls_fp_from_bytes64": "Crypto.BlsFpFromBytes64.X86_64.bls_fp_from_bytes64.equal"
+          }
+        },
+        "macos-arm64": {
+          "abi": "AAPCS64",
+          "entries": [
+            "crypto_bls_fp_from_bytes64"
+          ],
+          "statement_modules": {
+            "crypto_bls_fp_from_bytes64": "lean/Proofs/BlsFpFromBytes64/ARMEqual.lean"
+          },
+          "theorems": {
+            "crypto_bls_fp_from_bytes64": "Crypto.BlsFpFromBytes64.ARM64.bls_fp_from_bytes64.equal"
+          }
+        },
+        "macos-x86_64": {
+          "abi": "System V AMD64",
+          "entries": [
+            "crypto_bls_fp_from_bytes64"
+          ],
+          "statement_modules": {
+            "crypto_bls_fp_from_bytes64": "lean/Proofs/BlsFpFromBytes64/X86Equal.lean"
+          },
+          "theorems": {
+            "crypto_bls_fp_from_bytes64": "Crypto.BlsFpFromBytes64.X86_64.bls_fp_from_bytes64.equal"
+          }
+        }
+      },
+      "reference": {
+        "entry": "Crypto.BlsFpFromBytes64.reference",
+        "modules": [
+          "lean/Reference/BlsFpFromBytes64.lean"
+        ],
+        "word_layout": "EthLib.Base.ByteOrder.ofBE"
+      },
+      "image": "lean/Models/BlsFpFromBytes64Image.lean",
+      "artifact_check": "tests/runner/check_bls_fp_from_bytes64_linked_images.py",
+      "runtime_binding": "The caller lends a readable 64-byte big-endian input and a disjoint writable aligned 48-byte canonical Montgomery result. The x86-64 contract also grants result reads and the incoming return slot. The exclusive stack extent including callees is 264 bytes below entry on x86-64, 272 on ARM64, or 336 on RV64. Exact bindings cover the wrapper, its two Montgomery multiplication calls, its field addition call, and both radix-power constants. RV64 replays the checked instructions in Sail RAM.",
+      "expected_manifest_variable": "BLS_FP_FROM_BYTES64_EXPECTED_MANIFEST_B64",
+      "expected_manifest_sha256_variable": "BLS_FP_FROM_BYTES64_EXPECTED_MANIFEST_SHA256",
+      "checked_targets_evidence": "build/verification/checked-equal-bls-fp-from-bytes64.json"
+    }
 }
