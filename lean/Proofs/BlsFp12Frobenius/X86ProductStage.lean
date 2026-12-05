@@ -54,6 +54,61 @@ private theorem aligned_child {base : Val} (c : Invocation base) {s : Cpu}
 
 attribute [local irreducible] execute
 
+/-- Keep the result proof abstract over the callee's native endpoint. -/
+private theorem completed_product {base : Val} (c : Invocation base) {before s called out : Cpu} (i : Fin 6)
+    (ready : ScratchLane base c.cpu before s i)
+    (applied : MultiplyReady base c.cpu called i)
+    (mul : MultiplyEffect called out)
+    (sp : called.regs.get .rsp = scratch c.cpu - 8#64)
+    (returnSlot : called.mem.readSize .q (called.regs.get .rsp) = base + 179#64)
+    (calledFrame : ∀ p : Val, ¬(child c.cpu).Contains p →
+      (byteView called.mem).cells p = (byteView s.mem).cells p)
+    (calledSaved : ∀ j : Fin 6, called.regs.get (savedReg j) = s.regs.get (savedReg j))
+    (conj : readFp2 (byteView called.mem) (scratch c.cpu) = readFp2 (byteView s.mem) (scratch c.cpu)) :
+    CompletedLane base c.cpu before out i := by
+  have memHere (p : Val) (outside : ¬(child c.cpu).Contains p)
+      (dest : ¬(fp2Region (laneAddr (output c.cpu) i)).Contains p) :
+      (byteView out.mem).cells p = (byteView s.mem).cells p := by
+    have noStack : ¬(BlsFp2Mul.X86_64.stackRegion called).Contains p := by
+      rw [callee_stack sp]
+      exact fun h => outside (slice_inside _ 0 312 (child_valid c) (by change 312 ≤ 320; decide) (by decide) _ h)
+    have noDest : ¬(BlsFp2Mul.X86_64.outputRegion called).Contains p := by
+      simpa only [BlsFp2Mul.X86_64.outputRegion, fp2Region, applied.dst] using dest
+    exact (mul.frame p noDest noStack).trans (calledFrame p outside)
+  have keep (j : Fin 6) : out.regs.get (savedReg j) = s.regs.get (savedReg j) :=
+    (mul.saved j).trans (calledSaved j)
+  have outPc := mul.returns.trans returnSlot
+  have outSp := mul.stack.trans (congrArg (· + 8#64) sp)
+  change out.regs.get .rsp = scratch c.cpu - 8#64 + 8#64 at outSp
+  rw [BitVec.sub_add_cancel] at outSp
+  refine ⟨⟨?_, ?_, ?_, ?_, outSp⟩, outPc, mul.live, ?_, ?_⟩
+  · exact (keep 0).trans ready.pointers.dst
+  · exact (keep 1).trans ready.pointers.src
+  · exact (keep 2).trans ready.pointers.factor
+  · exact (keep 3).trans ready.pointers.index
+  · refine ⟨?_, ?_⟩
+    · have result := mul.value
+      rw [applied.dst, applied.src, applied.factor, applied.powerValue, conj, ready.value,
+        conjugate_words _ ready.canonical] at result
+      exact result
+    · intro p notStack notDest
+      exact (memHere p (fun h => notStack (child_inside c p h)) notDest).trans
+        (ready.frame p (fun h => notStack (temporary_inside c p h)) (fun h => notStack (child_inside c p h)))
+  · intro p held
+    have noChild : ¬(child c.cpu).Contains p := fun hit => child_spill c p ⟨hit, held⟩
+    have noTemp : ¬(temporary c.cpu).Contains p := fun hit => temporary_spill c p ⟨hit, held⟩
+    have noDest : ¬(fp2Region (laneAddr (output c.cpu) i)).Contains p :=
+      fun hit => c.stackOutput p ⟨spill_inside c p held, lane_inside c.outputValid i p hit⟩
+    exact (memHere p noChild noDest).trans (ready.frame p noTemp noChild)
+
+private theorem multiply_with_endpoint {base : Val} (c : Invocation base) {s : Cpu} (i : Fin 6)
+    (ready : MultiplyReady base c.cpu s i) :
+    ∃ out events, Path base c.authority s events out ∧ MultiplyEffect s out ∧
+      BlsFp2Mul.X86_64.CallObservation s
+        (BlsFp6Mul.X86_64.restrict c.authority (BlsFp2Mul.X86_64.parameters s)) events := by
+  obtain ⟨events, run, effect, trace⟩ := multiply_effect c i ready
+  exact ⟨_, events, run, effect, trace⟩
+
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 8000000 in
 theorem product_stage {base : Val} (c : Invocation base) {before s : Cpu} (i : Fin 6)
@@ -63,7 +118,6 @@ theorem product_stage {base : Val} (c : Invocation base) {before s : Cpu} (i : F
       events.length = productSteps ∧ ProductTrace base c s i events := by
   let prepared := execute readyMultiply s
   let called := callState prepared (multiplySite base) (base + 179#64)
-  let out := BlsFp2Mul.X86_64.complete called
   have prep := prepare_multiply s i ready.live ready.degree ready.offset
   have prepLive : prepared.ms = none := prep.2.2.2.2.2.1
   have prepSp : prepared.regs.get .rsp = scratch c.cpu := prep.2.2.2.2.2.2.trans ready.pointers.stack
@@ -113,44 +167,14 @@ theorem product_stage {base : Val} (c : Invocation base) {before s : Cpu} (i : F
     modulus := TablesStable.modulusValue c tables
     inverse := TablesStable.inverseValue c tables
   }
-  obtain ⟨mulObs, mulPath, mul, mulTrace⟩ := multiply_effect c i applied
-  have memHere (p : Val) (outside : ¬(child c.cpu).Contains p)
-      (dest : ¬(fp2Region (laneAddr (output c.cpu) i)).Contains p) :
-      (byteView out.mem).cells p = (byteView s.mem).cells p := by
-    have noStack : ¬(BlsFp2Mul.X86_64.stackRegion called).Contains p := by
-      rw [callee_stack sp]
-      exact fun h => outside (slice_inside _ 0 312 (child_valid c) (by change 312 ≤ 320; decide) (by decide) _ h)
-    have noDest : ¬(BlsFp2Mul.X86_64.outputRegion called).Contains p := by
-      simpa only [BlsFp2Mul.X86_64.outputRegion, fp2Region, applied.dst] using dest
-    exact (mul.frame p noDest noStack).trans (calledFrame p outside)
-  have keep (j : Fin 6) : out.regs.get (savedReg j) = s.regs.get (savedReg j) := by
+  obtain ⟨out, mulObs, mulPath, mul, mulTrace⟩ := multiply_with_endpoint c i applied
+  have calledSaved (j : Fin 6) : called.regs.get (savedReg j) = s.regs.get (savedReg j) := by
     have callKeeps : called.regs.get (savedReg j) = prepared.regs.get (savedReg j) := by
       change (prepared.regs.set .rsp (prepared.regs.get .rsp - 8#64)).get (savedReg j) = _
       exact Regs.get_set_ne _ _ _ _ (by fin_cases j <;> decide)
-    exact (mul.saved j).trans (callKeeps.trans (prepare_mul_keeps s ready.live _ (by fin_cases j <;> decide)))
-  have outPc := mul.returns.trans returnSlot
-  have outSp := mul.stack.trans (congrArg (· + 8#64) sp)
-  change out.regs.get .rsp = scratch c.cpu - 8#64 + 8#64 at outSp
-  rw [BitVec.sub_add_cancel] at outSp
-  refine ⟨out, _, prepPath.append (callPath.append mulPath), ⟨⟨?_, ?_, ?_, ?_, outSp⟩, outPc, mul.live, ?_, ?_⟩, ?_, ?_⟩
-  · exact (keep 0).trans ready.pointers.dst
-  · exact (keep 1).trans ready.pointers.src
-  · exact (keep 2).trans ready.pointers.factor
-  · exact (keep 3).trans ready.pointers.index
-  · refine ⟨?_, ?_⟩
-    · have result := mul.value
-      rw [applied.dst, applied.src, applied.factor, applied.powerValue, conj, ready.value,
-        conjugate_words _ ready.canonical] at result
-      exact result
-    · intro p notStack notDest
-      exact (memHere p (fun h => notStack (child_inside c p h)) notDest).trans
-        (ready.frame p (fun h => notStack (temporary_inside c p h)) (fun h => notStack (child_inside c p h)))
-  · intro p held
-    have noChild : ¬(child c.cpu).Contains p := fun hit => child_spill c p ⟨hit, held⟩
-    have noTemp : ¬(temporary c.cpu).Contains p := fun hit => temporary_spill c p ⟨hit, held⟩
-    have noDest : ¬(fp2Region (laneAddr (output c.cpu) i)).Contains p :=
-      fun hit => c.stackOutput p ⟨spill_inside c p held, lane_inside c.outputValid i p hit⟩
-    exact (memHere p noChild noDest).trans (ready.frame p noTemp noChild)
+    exact callKeeps.trans (prepare_mul_keeps s ready.live _ (by fin_cases j <;> decide))
+  refine ⟨out, _, prepPath.append (callPath.append mulPath),
+    completed_product c i ready applied mul sp returnSlot calledFrame calledSaved conj, ?_, ?_⟩
   · have args : Fragment.prepareMultiply.ops.length = 4 := rfl
     simp only [List.length_append, List.length_singleton, prepCount, BlsFp2Mul.X86_64.call_length mulTrace,
       args, productSteps]
