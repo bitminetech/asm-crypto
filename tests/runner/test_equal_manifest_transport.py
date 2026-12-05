@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from hmac_equal import COMPACT_MANIFEST, HMAC, raw_json, sha256, validate_manifest
-from read_equal_manifest import decode
+from read_equal_manifest import decode, pack_sources
 
 
 class ManifestTransportTests(unittest.TestCase):
@@ -51,3 +51,18 @@ class ManifestTransportTests(unittest.TestCase):
         with patch("hmac_equal.manifest", return_value=stale):
             with self.assertRaisesRegex(ValueError, "semantic source closure differ"):
                 validate_manifest(self.root, self.raw, self.digest)
+
+    def test_shared_source_table_reads_all_six_parts(self):
+        sources = {f"source/{index}.lean": sha256(str(index).encode()) for index in range(20)}
+        canonical = raw_json({"source_sha256": sources})
+        table = pack_sources(canonical).decode()
+        encoded = pack_sources(canonical, sources)
+        suffixes = ("", "_SUFFIX", "_TAIL", "_FINAL", "_EXTRA", "_END")
+        step = len(table) // len(suffixes)
+        parts = {
+            "EXPECTED_SOURCE_TABLE_B64" + suffix: table[index * step:(index + 1) * step]
+            for index, suffix in enumerate(suffixes[:-1])
+        }
+        parts["EXPECTED_SOURCE_TABLE_B64_END"] = table[(len(suffixes) - 1) * step:]
+        with patch.dict("os.environ", parts):
+            self.assertEqual(decode(encoded), canonical)

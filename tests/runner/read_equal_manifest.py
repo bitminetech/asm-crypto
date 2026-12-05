@@ -72,7 +72,7 @@ def decode(encoded, shared_sources_b64=None):
         if shared_sources_b64 is None:
             shared_sources_b64 = "".join(
                 os.environ.get(f"EXPECTED_SOURCE_TABLE_B64{suffix}", "")
-                for suffix in ("", "_SUFFIX", "_TAIL", "_FINAL")
+                for suffix in ("", "_SUFFIX", "_TAIL", "_FINAL", "_EXTRA", "_END")
             )
         table = base64.b64decode(shared_sources_b64, validate=True)
         if not table.startswith(PACKED_SOURCES):
