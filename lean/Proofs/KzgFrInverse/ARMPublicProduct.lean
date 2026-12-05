@@ -5,6 +5,7 @@ import Proofs.KzgFrMul.ARMTrace
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.AES128CTR.ARM64 (PublicRegisters replay_public call_observation_public)
@@ -28,10 +29,10 @@ theorem ProductSite.public_inputs (site : ProductSite) {base : Word} {s t : Stat
   · exact lrS.trans ((congrArg (· + 16#64) samePC).trans lrT.symm)
 
 set_option maxRecDepth 8192 in
-theorem ProductSite.paired (site : ProductSite) {base : Word} {s t : State}
+theorem ProductSite.paired (site : ProductSite) {base : Word} {s t : State} {e : ExponentWords}
     (siteS : s.pc = powerBase base + BitVec.ofNat 64 site.prepareOffset)
     (siteT : t.pc = powerBase base + BitVec.ofNat 64 site.prepareOffset)
-    (left : RoundResources base s) (right : RoundResources base t)
+    (left : RoundResources base s e) (right : RoundResources base t e)
     (sameStack : s.sp = t.sp) :
     ∃ events, events.length = 222 ∧ LinkedExecution (imageAt base) s events (site.result s) ∧
       LinkedExecution (imageAt base) t events (site.result t) := by

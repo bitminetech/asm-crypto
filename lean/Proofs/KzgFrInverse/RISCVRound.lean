@@ -2,6 +2,8 @@ import Proofs.KzgFrInverse.RISCVRoundProduct
 
 namespace Crypto.Kzg.FrInverse.RISCV64
 
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
+
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Poly1305.RISCV64 (CodeGrants)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
@@ -22,31 +24,31 @@ def beforeLatchEvents (s : CPU) (bit : Bool) : List (List Access) :=
 def roundEvents (s : CPU) (bit : Bool) : List (List Access) :=
   beforeLatchEvents s bit ++ observations TestSite.round.latch (selected s bit)
 
-structure RoundReady (base : Addr) (s : CPU) (i : Fin 256) : Prop where
+structure RoundReady (base : Addr) (s : CPU) (i : Fin 256) (e : ExponentWords := inverseWords) : Prop where
   square : RoundProductReady .square base s
-  exponent : ExponentLoaded (squared s)
+  exponent : ExponentLoaded (squared s) e
   readable : (squared s).mem.canRead (tableAddress (squared s) i.val) 8 = true
   aligned : (tableAddress (squared s) i.val).toNat % 8 = 0
-  multiply : inverseExponent.testBit i.val = true → RoundProductReady .multiply base (inspected s)
+  multiply : e.value.testBit i.val = true → RoundProductReady .multiply base (inspected s)
 
-structure BeforeRoundLatch (base : Addr) (s t : CPU) (i : Fin 256) (a accumulatorValue : Fr) : Prop where
-  path : LinkedReplay base s (beforeLatchEvents s (inverseExponent.testBit i.val)) t
+structure BeforeRoundLatch (base : Addr) (s t : CPU) (i : Fin 256) (a accumulatorValue : Fr) (e : ExponentWords := inverseWords) : Prop where
+  path : LinkedReplay base s (beforeLatchEvents s (e.value.testBit i.val)) t
   pc : t.pc = powerBase base + 0xac#64
   stack : t.reg 2#5 = s.reg 2#5
   destination : t.reg 9#5 = s.reg 9#5
   exponent : t.reg 18#5 = s.reg 18#5
   count : t.reg 19#5 = s.reg 19#5
   value : (readLimbs t.mem (accumulator t)).value =
-    encodeValue (if inverseExponent.testBit i.val then (accumulatorValue * accumulatorValue) * a else
+    encodeValue (if e.value.testBit i.val then (accumulatorValue * accumulatorValue) * a else
       accumulatorValue * accumulatorValue)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1200000 in
-theorem RoundReady.before_latch {base : Addr} {s : CPU} {i : Fin 256} (ready : RoundReady base s i)
+theorem RoundReady.before_latch {e : ExponentWords} {base : Addr} {s : CPU} {i : Fin 256} (ready : RoundReady base s i e)
     (a current : Fr) (count : s.reg 19#5 = BitVec.ofNat 64 i.val)
     (word : (readLimbs s.mem (accumulator s)).value = encodeValue current)
     (input : (readLimbs (inspected s).mem (copyAddress (inspected s))).value = encodeValue a) :
-    BeforeRoundLatch base s (selected s (inverseExponent.testBit i.val)) i a current := by
+    BeforeRoundLatch base s (selected s (e.value.testBit i.val)) i a current e := by
   have right : (readLimbs s.mem (s.reg 2#5 + ProductSite.square.rightOffset)).value = encodeValue current := by
     change (readLimbs s.mem (s.reg 2#5 + 0#64)).value = _
     rw [BitVec.add_zero]
@@ -71,10 +73,10 @@ theorem RoundReady.before_latch {base : Addr} {s : CPU} {i : Fin 256} (ready : R
     have address : accumulator (inspected s) = accumulator (squared s) := sp
     rw [memory, address]
     exact sq.output
-  cases bit : inverseExponent.testBit i.val
+  cases bit : e.value.testBit i.val
   · have pc : (inspected s).pc = powerBase base + 0xac#64 := by
       have atSite : (inspected s).pc = TestSite.round.next ((squared s).pc + 12#64)
-          (inverseExponent.testBit i.val) := tested.1
+          (e.value.testBit i.val) := tested.1
       rw [atSite, bit, toTest]
       simp only [TestSite.next, Bool.false_eq_true, if_false, BitVec.add_assoc]
       rfl

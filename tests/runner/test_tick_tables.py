@@ -194,6 +194,28 @@ class RISCV64ReceiptTests(unittest.TestCase):
 
 
 class HmacReceiptTests(unittest.TestCase):
+    def test_artifact_sequences_survive_receipt_json(self):
+        from hmac_equal import checked_receipt, evidence, HMAC, raw_json, validate_receipt
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            artifacts = {"linux-riscv64": {"calls": [(24, "leaf")], "runner_sha256": "2" * 64}}
+            (root / f"{HMAC.name}-axioms.log").write_text(
+                "".join(f"AXIOMS PASS {theorem}: passed\n" for theorem in sorted(HMAC.theorems))
+            )
+            with (patch("hmac_equal.commit", return_value="4" * 40),
+                  patch("hmac_equal.source_hashes", return_value={"proof.lean": "3" * 64}),
+                  patch("hmac_equal.check_artifacts", return_value=artifacts)):
+                support = json.loads(raw_json(evidence(root, root, root)))
+                selected = {"source_closure_sha256": support["source_closure_sha256"]}
+                receipt = checked_receipt(root, root, selected, "5" * 64, support)
+                stored = json.loads(raw_json(receipt))
+                self.assertEqual(receipt, stored)
+                self.assertEqual(set(validate_receipt(root, root, stored)), set(HMAC.targets))
+                support["artifacts"]["linux-riscv64"]["runner_sha256"] = "6" * 64
+                with self.assertRaisesRegex(ValueError, "proof evidence differs: artifacts"):
+                    checked_receipt(root, root, selected, "5" * 64, support)
+
     def test_requires_current_linux_claim_and_transitive_vector_pass(self):
         from hmac_equal import receipt_fields
 

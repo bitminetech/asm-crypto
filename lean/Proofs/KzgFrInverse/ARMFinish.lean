@@ -4,6 +4,7 @@ import Proofs.KzgFrInverse.ARMReturn
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords)
 open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
@@ -19,7 +20,7 @@ structure OutputArea (s : State) : Prop where
   apart : Region.Disjoint ⟨s.sp, 32⟩ ⟨s.readReg64 .x19, 32⟩
   write : WriteBlock s.mem (s.readReg64 .x19)
 
-theorem output_copy {base : Word} {s : State} (resources : RoundResources base s) (permission : OutputArea s) :
+theorem output_copy {base : Word} {s : State} {e : ExponentWords} (resources : RoundResources base s e) (permission : OutputArea s) :
     (copiedResult s).mem = writeLimbs s.mem (s.readReg64 .x19) (readLimbs s.mem s.sp) ∧
       (copiedResult s).sp = s.sp ∧ (copiedResult s).status = s.status := by
   have source : (resultPointers s).readReg64 .x11 = s.sp := rfl
@@ -36,7 +37,8 @@ theorem output_copy {base : Word} {s : State} (resources : RoundResources base s
 
 def finishedPower (s : State) : State := runDecoded powerReturn s
 
-theorem return_path_effect {base : Word} {entry s : State} (leave : BodyResult base entry s)
+theorem return_path_effect {base : Word} {entry s : State} {e : ExponentWords} {value : Nat}
+    (leave : BodyResult base entry s e value)
     (can : OutputArea s) (saved : Restoration entry (released (copiedResult s))) :
     (∃ events, LinkedExecution (imageAt base) s events (finishedPower s)) ∧
       (finishedPower s).mem = writeLimbs s.mem (entry.readReg64 .x0) (readLimbs s.mem s.sp) ∧

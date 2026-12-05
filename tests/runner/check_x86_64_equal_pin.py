@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_lean_dependencies import check as check_dependencies
 from check_x86_sha256_artifacts import check as check_artifacts
+from read_equal_manifest import expand_source_digest, hash_sources
 from prepare_x86_64_equal_review import EXPECTED, THEOREM, source_digest, source_paths
 
 TARGETS = ["linux-x86_64", "macos-x86_64", "windows-x86_64"]
@@ -74,7 +75,7 @@ def main():
     manifest_path = args.trusted_manifest.resolve()
     if manifest_path.is_relative_to(root) or not re.fullmatch("[0-9a-f]{64}", args.trusted_sha256):
         raise ValueError("an externally selected manifest and SHA-256 are required")
-    raw = manifest_path.read_bytes()
+    raw = expand_source_digest(manifest_path.read_bytes(), lambda: hash_sources(root, source_paths(root), source_digest))
     if hashlib.sha256(raw).hexdigest() != args.trusted_sha256:
         raise ValueError("expected x86-64 manifest does not match externally selected SHA-256")
     manifest = json.loads(raw)

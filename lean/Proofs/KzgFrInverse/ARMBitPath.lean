@@ -5,6 +5,7 @@ import Proofs.Poly1305.ARM64MacTraceModel
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution PureOperation replay_linked)
 open Crypto.ChaCha20.ARM64 (execute)
@@ -33,15 +34,15 @@ private theorem BitSite.pure (site : BitSite) : PureOperation site.instruction :
   · exact test_bit_pure true 16
   · exact test_bit_pure false 20
 
-private theorem BitSite.next_correct (site : BitSite) (s : State) (i : Nat) (bound : i < 256) :
-    (execute site.instruction (checkedBit s i)).pc = site.next s.pc (inverseExponent.testBit i) := by
+private theorem BitSite.next_correct_for (e : ExponentWords) (site : BitSite) (s : State) (i : Nat) (bound : i < 256) :
+    (execute site.instruction (checkedBitFor e s i)).pc = site.next s.pc (e.value.testBit i) := by
   cases site
-  · rw [BitSite.instruction, scan_effect s i bound]
-    cases inverseExponent.testBit i <;> rfl
-  · rw [BitSite.instruction, round_test_effect s i bound]
-    cases inverseExponent.testBit i <;> rfl
+  · rw [BitSite.instruction, scan_effect_for e s i bound]
+    cases e.value.testBit i <;> rfl
+  · rw [BitSite.instruction, round_test_effect_for e s i bound]
+    cases e.value.testBit i <;> rfl
 
-private theorem pure_fetched {base : Word} {s : State} {op : Instr} {off : Nat}
+theorem pure_fetched {base : Word} {s : State} {op : Instr} {off : Nat}
     (pure : PureOperation op) (pc : s.pc = powerBase base + BitVec.ofNat 64 off)
     (fits : off < 2 ^ 64) (exactBytes : decodeAt powerImage off = some op)
     (loaded : (imageAt base .power).CodeLoaded s.mem)
@@ -56,19 +57,19 @@ private theorem pure_fetched {base : Word} {s : State} {op : Instr} {off : Nat}
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 7000000 in
-theorem BitSite.path_trace (site : BitSite) {base : Word} {s : State} {i : Nat}
+theorem BitSite.path_trace_for (e : ExponentWords) (site : BitSite) {base : Word} {s : State} {i : Nat}
     (pc : s.pc = powerBase base + BitVec.ofNat 64 site.offset)
     (loaded : (imageAt base .power).CodeLoaded s.mem)
     (range : i < 256) (counter : s.readReg64 .x21 = BitVec.ofNat 64 i)
     (readable : s.mem.canRead (exponentAddress s i) 8 = true)
-    (literal : s.mem.read64 (exponentAddress s i) = exponentWord (i / 64))
+    (literal : s.mem.read64 (exponentAddress s i) = e.word (i / 64))
     (live : s.status = .Running) :
-    let out := execute site.instruction (checkedBit s i)
+    let out := execute site.instruction (checkedBitFor e s i)
     LinkedExecution (imageAt base) s (decodedEvents (examineBit ++ [site.instruction]) s) out ∧
-      out.pc = site.next s.pc (inverseExponent.testBit i) ∧ out.mem = s.mem ∧ out.status = s.status := by
+      out.pc = site.next s.pc (e.value.testBit i) ∧ out.mem = s.mem ∧ out.status = s.status := by
   let read := runDecoded (examineBit.take 2) s
-  have test : execute shiftWord read = checkedBit s i := bit_effect s i range counter readable literal
-  have shifted : (checkedBit s i).status = .Running := live
+  have test : execute shiftWord read = checkedBitFor e s i := bit_effect_for e s i range counter readable literal
+  have shifted : (checkedBitFor e s i).status = .Running := live
   have readLive : read.status = .Running := by
     have same : (execute shiftWord read).status = read.status := rfl
     exact same.symm.trans ((congrArg State.status test).trans shifted)
@@ -86,7 +87,7 @@ theorem BitSite.path_trace (site : BitSite) {base : Word} {s : State} {i : Nat}
   have readPC : read.pc = powerBase base + BitVec.ofNat 64 (site.offset + 8) := by
     have progress : (execute shiftWord read).pc = read.pc + 4#64 := rfl
     rw [test] at progress
-    have checkedPC : (checkedBit s i).pc = s.pc + 12#64 := rfl
+    have checkedPC : (checkedBitFor e s i).pc = s.pc + 12#64 := rfl
     have plus : s.pc + 12#64 = (powerBase base + BitVec.ofNat 64 (site.offset + 8)) + 4#64 := by
       rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_assoc]
     rw [checkedPC, plus] at progress
@@ -96,25 +97,37 @@ theorem BitSite.path_trace (site : BitSite) {base : Word} {s : State} {i : Nat}
   have shiftLive : (execute shiftWord read).status = .Running := (congrArg State.status test).trans shifted
   have step := pure_fetched shift_pure readPC shiftFits shiftBytes code readLive shiftLive
   rw [test] at step
-  have testPC : (checkedBit s i).pc = powerBase base + BitVec.ofNat 64 (site.offset + 12) := by
+  have testPC : (checkedBitFor e s i).pc = powerBase base + BitVec.ofNat 64 (site.offset + 12) := by
     change s.pc + 12#64 = _
     rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add]
   have testBytes : decodeAt powerImage (site.offset + 12) = some site.instruction := by cases site <;> decide +kernel
   have testFits : site.offset + 12 < 2 ^ 64 := by cases site <;> decide +kernel
-  have testCode : (imageAt base .power).CodeLoaded (checkedBit s i).mem := loaded
-  have sameStatus : (execute site.instruction (checkedBit s i)).status = s.status := by
+  have testCode : (imageAt base .power).CodeLoaded (checkedBitFor e s i).mem := loaded
+  have sameStatus : (execute site.instruction (checkedBitFor e s i)).status = s.status := by
     cases site <;> simp only [BitSite.instruction, scanBranch, roundBranch, test_bit_effect] <;> split <;> rfl
   have branch := pure_fetched site.pure testPC testFits testBytes testCode shifted (sameStatus.trans live)
   have start := replay_linked (imageAt := imageAt base) (routine := Image.power) firstSteps safe
   have observed : decodedEvents (examineBit ++ [site.instruction]) s =
-      (readEvents ++ [instructionObservation shiftWord read]) ++ [instructionObservation site.instruction (checkedBit s i)] := by
+      (readEvents ++ [instructionObservation shiftWord read]) ++ [instructionObservation site.instruction (checkedBitFor e s i)] := by
     rw [firstSteps.decoded_events]
     have e : decodedEvents (examineBit ++ [site.instruction]) s =
         (decodedEvents (examineBit.take 2) s ++ [instructionObservation shiftWord read]) ++
           [instructionObservation site.instruction (execute shiftWord read)] := rfl
     exact e.trans (congrArg (fun st => (decodedEvents (examineBit.take 2) s ++ [instructionObservation shiftWord read]) ++
       [instructionObservation site.instruction st]) test)
-  exact ⟨observed.symm ▸ (start.append step).append branch, site.next_correct s i range, site.pure.keepsMemory _, sameStatus⟩
+  exact ⟨observed.symm ▸ (start.append step).append branch, site.next_correct_for e s i range, site.pure.keepsMemory _, sameStatus⟩
+
+theorem BitSite.path_trace (site : BitSite) {base : Word} {s : State} {i : Nat}
+    (pc : s.pc = powerBase base + BitVec.ofNat 64 site.offset)
+    (loaded : (imageAt base .power).CodeLoaded s.mem)
+    (range : i < 256) (counter : s.readReg64 .x21 = BitVec.ofNat 64 i)
+    (readable : s.mem.canRead (exponentAddress s i) 8 = true)
+    (literal : s.mem.read64 (exponentAddress s i) = exponentWord (i / 64))
+    (live : s.status = .Running) :
+    let out := execute site.instruction (checkedBit s i)
+    LinkedExecution (imageAt base) s (decodedEvents (examineBit ++ [site.instruction]) s) out ∧
+      out.pc = site.next s.pc (inverseExponent.testBit i) ∧ out.mem = s.mem ∧ out.status = s.status :=
+  site.path_trace_for inverseWords pc loaded range counter readable literal live
 
 theorem BitSite.path (site : BitSite) {base : Word} {s : State} {i : Nat}
     (pc : s.pc = powerBase base + BitVec.ofNat 64 site.offset)

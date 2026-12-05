@@ -16,6 +16,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_lean_dependencies import check
 from check_arm64_artifacts import TARGETS, verify_evidence
+from read_equal_manifest import expand_source_digest, hash_sources
 from prepare_arm64_equal_review import EXPECTED, source_digest, source_paths
 
 
@@ -26,7 +27,7 @@ def validate(root, manifest_path, selected_hash):
         raise ValueError("expected manifest must be supplied outside the candidate checkout")
     if not re.fullmatch("[0-9a-f]{64}", selected_hash):
         raise ValueError("an externally selected SHA-256 is required")
-    raw = manifest_path.read_bytes()
+    raw = expand_source_digest(manifest_path.read_bytes(), lambda: hash_sources(root, source_paths(root), source_digest))
     if hashlib.sha256(raw).hexdigest() != selected_hash:
         raise ValueError("expected manifest does not match externally selected SHA-256")
     manifest = json.loads(raw)

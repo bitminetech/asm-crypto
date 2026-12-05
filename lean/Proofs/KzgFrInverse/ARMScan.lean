@@ -3,25 +3,28 @@ import Proofs.KzgFrInverse.ARMControlFrame
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Poly1305.ARM64 (fragment_replay checkStraightLine_permitted)
 
-structure ExponentMemory (s : State) : Prop where
+structure ExponentMemory (s : State) (e : ExponentWords := inverseWords) : Prop where
   readable : ∀ index : Nat, index < 256 → s.mem.canRead (exponentAddress s index) 8 = true
-  literal : ∀ index : Nat, index < 256 → s.mem.read64 (exponentAddress s index) = exponentWord (index / 64)
+  literal : ∀ index : Nat, index < 256 → s.mem.read64 (exponentAddress s index) = e.word (index / 64)
 
-theorem ExponentMemory.keep {s t : State} (grant : ExponentMemory s)
-    (pointer : t.readReg64 .x20 = s.readReg64 .x20) (cells : t.mem = s.mem) : ExponentMemory t := by
+theorem ExponentMemory.keep {s t : State} {e : ExponentWords} (grant : ExponentMemory s e)
+    (pointer : t.readReg64 .x20 = s.readReg64 .x20) (cells : t.mem = s.mem) : ExponentMemory t e := by
   constructor
   · intro i bound
     simpa only [cells, exponentAddress, pointer] using grant.readable i bound
   · intro i bound
     simpa only [cells, exponentAddress, pointer] using grant.literal i bound
 
-def tested (site : BitSite) (s : State) (index : Nat) : State :=
-  execute site.instruction (checkedBit s index)
+def testedFor (e : ExponentWords) (site : BitSite) (s : State) (index : Nat) : State :=
+  execute site.instruction (checkedBitFor e s index)
+
+abbrev tested := testedFor inverseWords
 
 def scanFirst (s : State) : State := tested .scan s 255
 def scanSecond (s : State) : State := runDecoded scanLatch (scanFirst s)

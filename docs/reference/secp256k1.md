@@ -516,9 +516,17 @@ crypto_secp256k1_mod_pow(result, base, exponent, modulus) -> nothing
 | `exponent` | input | `Number`, plain, public |
 | `modulus` | input | `Modulus` |
 
+### Caller must
+
+- Pass a base below the positive odd modulus. Provide the modulus, its negative inverse modulo 2^64 and Montgomery one, 2^256 mod the modulus.
+- Provide readable inputs and a writable result at 8-byte-aligned addresses. Keep the private stack separate from the inputs, result and code. The result may alias an input.
+- Supply the linked exponentiation and multiplication images. RV64 also requires Sail RAM placement and a two-byte executable suffix for instruction fetch at each image.
+
 ### Function does
 
-- Squares, and multiplies where a bit of the exponent is 1, from bit 255 down.
+- Computes the Montgomery encoding of the decoded base raised to the public exponent. An exponent of zero returns Montgomery one.
+- Squares and multiplies at set bits of the exponent from bit 255 down. The address and control-flow trace is determined by public arguments and the exponent.
+- Uses the [Lean reference](../../lean/Reference/P256ModPow.lean), with EthLib little-endian byte conversion.
 
 ### Function never
 
@@ -527,7 +535,7 @@ crypto_secp256k1_mod_pow(result, base, exponent, modulus) -> nothing
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V. Including the nested multiplier, the stack reserve below the incoming pointer is 176 bytes on x86-64, 160 bytes on ARM64 and 208 bytes on RISC-V.
 
 ### ABI
 

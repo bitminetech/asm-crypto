@@ -3,6 +3,7 @@ import Proofs.KzgFrInverse.ARMInitialGrants
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords)
 open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported
 open Crypto.HMACSHA256.ARM64 (frameMem savedRegister writeWords_canRead writeWords_canWrite)
@@ -12,25 +13,25 @@ open Crypto.P256.ModAdd (Words)
 
 namespace PowerInputs
 
-variable {base : Word} {s : State}
+variable {base : Word} {s : State} {e : ExponentWords}
 
-theorem init_memory (a : PowerInputs base s) :
+theorem init_memory (a : PowerInputs base s e) :
     (initialized s).mem = writeLimbs
       (writeLimbs (frameMem s 96) (powerLocals s + 32#64) (readLimbs (frameMem s 96) (s.readReg64 .x1)))
       (powerLocals s) oneWords := by
   rw [(initialization_result s a.initialization).2.2.2.2.2.2, (after_input s a.before_copy).mem]
 
-theorem init_read (a : PowerInputs base s) (p : Word) (bytes : Nat)
+theorem init_read (a : PowerInputs base s e) (p : Word) (bytes : Nat)
     (old : s.mem.canRead p bytes = true) : (initialized s).mem.canRead p bytes = true := by
   rw [a.init_memory]
   exact writeWords_canRead _ _ _ _ _ _ (writeWords_canRead _ _ _ _ _ _ (writeWords_canRead _ _ _ _ _ _ old))
 
-theorem init_write_eq (a : PowerInputs base s) (p : Word) (bytes : Nat) :
+theorem init_write_eq (a : PowerInputs base s e) (p : Word) (bytes : Nat) :
     (initialized s).mem.canWrite p bytes = s.mem.canWrite p bytes := by
   rw [a.init_memory]
   simp only [writeLimbs, frameMem, writeWords_canWrite]
 
-theorem static_limbs (a : PowerInputs base s) (region : Region) (valid : region.Valid)
+theorem static_limbs (a : PowerInputs base s e) (region : Region) (valid : region.Valid)
     (outside : (localArea s).Disjoint region) (fits : 32 ≤ region.bytes) :
     readLimbs (initialized s).mem region.base = readLimbs s.mem region.base := by
   let source := readLimbs (frameMem s 96) (s.readReg64 .x1)
@@ -43,7 +44,7 @@ theorem static_limbs (a : PowerInputs base s) (region : Region) (valid : region.
   rw [local_copy_base] at one
   exact zero.trans (one.trans (a.preserve_saved_write valid outside fits))
 
-theorem static_word (a : PowerInputs base s) (region : Region) (valid : region.Valid)
+theorem static_word (a : PowerInputs base s e) (region : Region) (valid : region.Valid)
     (outside : (localArea s).Disjoint region) (off : Nat) (fits : off + 8 ≤ region.bytes) :
     (initialized s).mem.read64 (region.base + BitVec.ofNat 64 off) =
       s.mem.read64 (region.base + BitVec.ofNat 64 off) := by
@@ -70,7 +71,7 @@ attribute [local irreducible] initialized afterInput
 
 set_option maxHeartbeats 1800000 in
 set_option maxRecDepth 8192 in
-theorem copied (a : PowerInputs base s) :
+theorem copied (a : PowerInputs base s e) :
     copyValue (initialized s) = (readLimbs s.mem (s.readReg64 .x1)).value := by
   have sp := (initialization_result s a.initialization).2.1
   let source := readLimbs (frameMem s 96) (s.readReg64 .x1)
@@ -90,7 +91,7 @@ theorem copied (a : PowerInputs base s) :
     a.preserve_saved_write (src := sourceArea s) a.source a.stackSource (by change 32 ≤ 32; decide)
   exact congrArg Words.value (words.trans savedWords)
 
-theorem exponent_ready (a : PowerInputs base s) : ExponentMemory (initialized s) := by
+theorem exponent_ready (a : PowerInputs base s e) : ExponentMemory (initialized s) e := by
   have exp := (initialization_result s a.initialization).2.2.2.2.2.1
   constructor
   · intro index bound
@@ -102,7 +103,7 @@ theorem exponent_ready (a : PowerInputs base s) : ExponentMemory (initialized s)
     exact (a.static_word (literalExponent s) a.exponent a.stackExponent _
       (by change 8 * (index / 64) + 8 ≤ 32; omega)).trans (a.exponentMatch _ (by omega))
 
-theorem iteration_grants (a : PowerInputs base s) : RoundResources base (initialized s) := by
+theorem iteration_grants (a : PowerInputs base s e) : RoundResources base (initialized s) e := by
   let t := initialized s
   have init := initialization_result s a.initialization
   have sp : t.sp = powerLocals s := init.2.1

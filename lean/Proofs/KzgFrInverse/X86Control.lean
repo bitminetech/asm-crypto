@@ -1,10 +1,11 @@
 import Proofs.KzgFrInverse.X86Code
-import Proofs.KzgFrInverse.Literals
+import Proofs.KzgFrPow.ExponentWords
 import Proofs.X25519Invert.X86ExponentBranch
 
 namespace Crypto.Kzg.FrInverse.X86_64
 
 open X86
+open Crypto.Kzg.FrPow (ExponentWords)
 open Crypto.X25519.Invert.X86_64
   (shiftByCL testLowBit shift_data test_data decrement decrement_effect)
 
@@ -36,24 +37,24 @@ def TestKind.taken (kind : TestKind) (bit : Bool) : Bool :=
   | .scan => bit
   | .round => !bit
 
-theorem exponent_branch (kind : TestKind) (s : Cpu) (i : Fin 256) (live : s.ms = none)
+theorem exponent_branch (kind : TestKind) {e : ExponentWords} (s : Cpu) (i : Fin 256) (live : s.ms = none)
     (counter : s.regs.get .rcx = BitVec.ofNat 64 i.val)
-    (limb : s.regs.get .rax = exponentWord (i.val / 64))
+    (limb : s.regs.get .rax = e.word (i.val / 64))
     (canonicalTarget : canonical (s.rip + (7#64 + kind.displacement)) = true) :
     let out := step ⟨.jcc kind.condition kind.displacement, 2⟩ (step testLowBit (step shiftByCL s))
-    out.rip = s.rip + (if kind.taken (inverseExponent.testBit i.val) then 7#64 + kind.displacement else 7#64) ∧
+    out.rip = s.rip + (if kind.taken (e.value.testBit i.val) then 7#64 + kind.displacement else 7#64) ∧
       out.ms = none ∧ out.mem = s.mem := by
   let shifted := step shiftByCL s
   let tested := step testLowBit shifted
   obtain ⟨word, shiftPC, shiftLive, shiftMemory⟩ := shift_data s live
   obtain ⟨flag, testPC, testLive, testMemory⟩ := test_data shifted shiftLive
-  have bit : (shifted.regs.get .rax).getLsbD 0 = inverseExponent.testBit i.val := by
+  have bit : (shifted.regs.get .rax).getLsbD 0 = e.value.testBit i.val := by
     change ((step shiftByCL s).regs.get .rax).getLsbD 0 = _
     have count : (BitVec.ofNat 64 i.val).toNat = i.val := by
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := i.isLt; omega)]
     rw [word, counter, limb, count, BitVec.getLsbD_ushiftRight, Nat.add_zero]
-    exact exponent_bit i.val i.isLt
-  have checkedFlag : kind.condition.eval tested.flags = kind.taken (inverseExponent.testBit i.val) := by
+    exact e.bit_correct i.val i.isLt
+  have checkedFlag : kind.condition.eval tested.flags = kind.taken (e.value.testBit i.val) := by
     change Cc.e.eval tested.flags = _ at flag
     cases kind
     · change Bool.not (Cc.e.eval tested.flags) = _

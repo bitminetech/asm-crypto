@@ -2,6 +2,8 @@ import Proofs.KzgFrInverse.RISCVRoundResources
 
 namespace Crypto.Kzg.FrInverse.RISCV64
 
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
+
 open Crypto.RISCV64 (CPU Addr Reg Access)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
 open EthLib.Cryptography.Bls (Fr)
@@ -26,19 +28,19 @@ theorem RoundFrame.trans {s t u : CPU} (left : RoundFrame s t) (right : RoundFra
   intro p outside
   exact (right p (region.symm ▸ outside)).trans (left p outside)
 
-structure RoundState (base : Addr) (s t : CPU) (i : Fin 256) (a current : Fr) : Prop where
-  trace : LinkedReplay base s (roundEvents s (inverseExponent.testBit i.val)) t
-  resources : RoundResources base t
+structure RoundState (base : Addr) (s t : CPU) (i : Fin 256) (a current : Fr) (e : ExponentWords := inverseWords) : Prop where
+  trace : LinkedReplay base s (roundEvents s (e.value.testBit i.val)) t
+  resources : RoundResources base t e
   frame : RoundFrame s t
   pc : t.pc = powerBase base + (if i.val = 0 then 0xb2#64 else 0x80#64)
   stack : t.reg 2#5 = s.reg 2#5
   destination : t.reg 9#5 = s.reg 9#5
   exponentPtr : t.reg 18#5 = s.reg 18#5
-  atLatch : (selected s (inverseExponent.testBit i.val)).pc = powerBase base + 0xac#64
+  atLatch : (selected s (e.value.testBit i.val)).pc = powerBase base + 0xac#64
   count : t.reg 19#5 = BitVec.ofNat 64 i.val - 1#64
   input : (readLimbs t.mem (copyAddress t)).value = encodeValue a
   value : (readLimbs t.mem (accumulator t)).value =
-    encodeValue (if inverseExponent.testBit i.val then (current * current) * a else current * current)
+    encodeValue (if e.value.testBit i.val then (current * current) * a else current * current)
 
 private theorem same_memory_at_copy {s t : CPU} (mem : t.mem = s.mem) (stack : t.reg 2#5 = s.reg 2#5) :
     readLimbs t.mem (copyAddress t) = readLimbs s.mem (copyAddress s) := by
@@ -46,19 +48,19 @@ private theorem same_memory_at_copy {s t : CPU} (mem : t.mem = s.mem) (stack : t
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1600000 in
-theorem RoundResources.step {base : Addr} {s : CPU} (resources : RoundResources base s)
+theorem RoundResources.step {e : ExponentWords} {base : Addr} {s : CPU} (resources : RoundResources base s e)
     (pc : s.pc = powerBase base + 0x80#64) (i : Fin 256) (a current : Fr)
     (idx : s.reg 19#5 = BitVec.ofNat 64 i.val)
     (input : (readLimbs s.mem (copyAddress s)).value = encodeValue a)
     (value : (readLimbs s.mem (accumulator s)).value = encodeValue current) :
-    RoundState base s (afterRound s (inverseExponent.testBit i.val)) i a current := by
+    RoundState base s (afterRound s (e.value.testBit i.val)) i a current e := by
   have square := resources.product .square pc
   have arg : (readLimbs s.mem (s.reg 2#5 + ProductSite.square.rightOffset)).value = encodeValue current := by
     change (readLimbs s.mem (s.reg 2#5 + 0#64)).value = _
     rw [BitVec.add_zero]
     exact value
   have sq := square.retire current current value arg
-  have afterSquare : RoundResources base (squared s) := resources.after_product sq pc
+  have afterSquare : RoundResources base (squared s) e := resources.after_product sq pc
   have grant := afterSquare.exponent_access i
   have counted := sq.registers.counter.trans idx
   have bit := read_exponent_effect .round (squared s) i counted afterSquare.exponent
@@ -69,25 +71,25 @@ theorem RoundResources.step {base : Addr} {s : CPU} (resources : RoundResources 
   have copy : (readLimbs (inspected s).mem (copyAddress (inspected s))).value = encodeValue a := by
     rw [same_memory_at_copy memBit spBit, squared, sq.keeps_copy pc resources.memory.frame]
     exact input
-  have atMul (set : inverseExponent.testBit i.val = true) :
+  have atMul (set : e.value.testBit i.val = true) :
       (inspected s).pc = powerBase base + BitVec.ofNat 64 ProductSite.multiply.prepareOffset := by
-    have seen : (inspected s).pc = TestSite.round.next ((squared s).pc + 12#64) (inverseExponent.testBit i.val) := bit.1
+    have seen : (inspected s).pc = TestSite.round.next ((squared s).pc + 12#64) (e.value.testBit i.val) := bit.1
     rw [seen, set, show (squared s).pc = powerBase base + 0x8a#64 from sq.registers.pc]
     simp only [TestSite.next, if_true, BitVec.add_assoc]
     rfl
-  have ready : RoundReady base s i :=
+  have ready : RoundReady base s i e :=
     ⟨square, afterSquare.exponent, grant.1, grant.2, fun yes => afterTest.product .multiply (atMul yes)⟩
-  let before := selected s (inverseExponent.testBit i.val)
-  have middle : BeforeRoundLatch base s before i a current := ready.before_latch a current idx value copy
+  let before := selected s (e.value.testBit i.val)
+  have middle : BeforeRoundLatch base s before i a current e := ready.before_latch a current idx value copy
   have testFrame : RoundFrame s (inspected s) := by
     intro p outside
     rw [memBit]
     exact sq.outside_round pc resources.memory.frame p outside
-  have selectedEvidence : RoundResources base before ∧
+  have selectedEvidence : RoundResources base before e ∧
       (readLimbs before.mem (copyAddress before)).value = encodeValue a ∧ RoundFrame s before := by
-    cases chosen : inverseExponent.testBit i.val
-    · change RoundResources base (selected s (inverseExponent.testBit i.val)) ∧
-        (readLimbs (selected s (inverseExponent.testBit i.val)).mem (copyAddress (selected s (inverseExponent.testBit i.val)))).value = _ ∧ RoundFrame s (selected s (inverseExponent.testBit i.val))
+    cases chosen : e.value.testBit i.val
+    · change RoundResources base (selected s (e.value.testBit i.val)) e ∧
+        (readLimbs (selected s (e.value.testBit i.val)).mem (copyAddress (selected s (e.value.testBit i.val)))).value = _ ∧ RoundFrame s (selected s (e.value.testBit i.val))
       simpa only [selected, chosen, Bool.false_eq_true, if_false] using And.intro afterTest (And.intro copy testFrame)
     · have readyMul := ready.multiply chosen
       have squareValue : (readLimbs (inspected s).mem (accumulator (inspected s))).value = encodeValue (current * current) := by
@@ -102,16 +104,16 @@ theorem RoundResources.step {base : Addr} {s : CPU} (resources : RoundResources 
         exact copy
       have mulFrame : RoundFrame s (ProductSite.multiply.result (inspected s)) :=
         testFrame.trans (mul.outside_round (atMul chosen) afterTest.memory.frame) (spBit.trans sq.registers.stack)
-      change RoundResources base (selected s (inverseExponent.testBit i.val)) ∧
-        (readLimbs (selected s (inverseExponent.testBit i.val)).mem (copyAddress (selected s (inverseExponent.testBit i.val)))).value = _ ∧
-        RoundFrame s (selected s (inverseExponent.testBit i.val))
+      change RoundResources base (selected s (e.value.testBit i.val)) e ∧
+        (readLimbs (selected s (e.value.testBit i.val)).mem (copyAddress (selected s (e.value.testBit i.val)))).value = _ ∧
+        RoundFrame s (selected s (e.value.testBit i.val))
       simpa only [selected, chosen, if_true] using And.intro afterMul (And.intro copyMul mulFrame)
   obtain ⟨afterChoice, copyChoice, frameChoice⟩ := selectedEvidence
 
   have latch := TestSite.round.latch_replay middle.pc afterChoice.code afterChoice.powerExec
   have latchCount : before.reg 19#5 = BitVec.ofNat 64 i.val := middle.count.trans idx
   have effect := latch_effect before i TestSite.round.displacement latchCount
-  let out := afterRound s (inverseExponent.testBit i.val)
+  let out := afterRound s (e.value.testBit i.val)
   have sp : out.reg 2#5 = before.reg 2#5 := latch_keeps .round before _ (by decide)
   have exp : out.reg 18#5 = before.reg 18#5 := latch_keeps .round before _ (by decide)
   have dst : out.reg 9#5 = before.reg 9#5 := latch_keeps .round before _ (by decide)

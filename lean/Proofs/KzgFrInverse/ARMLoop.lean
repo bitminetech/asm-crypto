@@ -3,16 +3,17 @@ import Proofs.KzgFrInverse.ARMRound
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
 open Crypto.Poly1305.ARM64 (fragment_replay checkStraightLine_permitted)
 
-structure IterationResult (base : Word) (s out : State) (index : Nat) : Prop where
+structure IterationResult (base : Word) (s out : State) (index : Nat) (e : ExponentWords := inverseWords) : Prop where
   path : ∃ events, LinkedExecution (imageAt base) s events out
-  resources : RoundResources base out
+  resources : RoundResources base out e
   pc : out.pc = powerBase base + (if 0 < index then 0x7c#64 else 0xb4#64)
   counter : 0 < index → out.readReg64 .x21 = BitVec.ofNat 64 (index - 1)
-  output : squareValue out = updatePower (copyValue s) (squareValue s) (inverseExponent.testBit index)
+  output : squareValue out = updatePower (copyValue s) (squareValue s) (e.value.testBit index)
   input : copyValue out = copyValue s
   pointer : out.readReg64 .x19 = s.readReg64 .x19
   stack : out.sp = s.sp
@@ -20,12 +21,12 @@ structure IterationResult (base : Word) (s out : State) (index : Nat) : Prop whe
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 7000000 in
-theorem iteration {base : Word} {s : State} (resources : RoundResources base s)
-    (pc : s.pc = powerBase base + 0x7c#64) (index : Nat) (range : index < 255)
+theorem iteration {base : Word} {s : State} {e : ExponentWords} (resources : RoundResources base s e)
+    (pc : s.pc = powerBase base + 0x7c#64) (index : Nat) (range : index < 256)
     (counter : s.readReg64 .x21 = BitVec.ofNat 64 index) :
-    IterationResult base s (roundResult s index) index := by
-  let before := choseMultiply s index
-  let out := roundResult s index
+    IterationResult base s (roundResultFor e s index) index e := by
+  let before := choseMultiplyFor e s index
+  let out := roundResultFor e s index
   have products := products resources pc index range counter
   have reg : before.readReg64 .x21 = BitVec.ofNat 64 index := products.register.trans counter
   have frame : ControlFrame before out := latch_frame before 52
@@ -62,59 +63,76 @@ theorem iteration {base : Word} {s : State} (resources : RoundResources base s)
     rw [show out.mem = _ from frame.memory]
     exact products.frame p outside
 
+def runRoundsFor (e : ExponentWords) : Nat → State → State
+  | 0, s => roundResultFor e s 0
+  | n + 1, s => runRoundsFor e n (roundResultFor e s (n + 1))
+
 def runRounds : Nat → State → State
   | 0, s => roundResult s 0
   | n + 1, s => runRounds n (roundResult s (n + 1))
 
-structure LoopResult (base : Word) (s out : State) (index : Nat) : Prop where
+theorem runRounds_agrees (n : Nat) (s : State) :
+    runRounds n s = runRoundsFor inverseWords n s := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => exact ih _
+
+structure LoopResult (base : Word) (s out : State) (index : Nat) (e : ExponentWords := inverseWords) : Prop where
   path : ∃ events, LinkedExecution (imageAt base) s events out
-  resources : RoundResources base out
+  resources : RoundResources base out e
   pc : out.pc = powerBase base + 0xb4#64
   value : squareValue out =
-    (bitsFromHigh inverseExponent (index + 1)).foldl (updatePower (copyValue s)) (squareValue s)
+    (bitsFromHigh e.value (index + 1)).foldl (updatePower (copyValue s)) (squareValue s)
   pointer : out.readReg64 .x19 = s.readReg64 .x19
   stack : out.sp = s.sp
   frame : AccumulatorFrame s out
 
-attribute [local irreducible] roundResult
+attribute [local irreducible] roundResultFor
 
 private theorem fold_zero {α : Type} (exp : Nat) (step : α → Bool → α) (value : α) :
     (bitsFromHigh exp 1).foldl step value = step value (exp.testBit 0) := rfl
 
 attribute [local irreducible] inverseExponent updatePower
 
-private theorem loop_zero {base : Word} {s out : State} (one : IterationResult base s out 0) :
-    LoopResult base s out 0 :=
-  ⟨one.path, one.resources, one.pc, one.output.trans (fold_zero inverseExponent _ _).symm,
+private theorem loop_zero {base : Word} {s out : State} {e : ExponentWords} (one : IterationResult base s out 0 e) :
+    LoopResult base s out 0 e :=
+  ⟨one.path, one.resources, one.pc, one.output.trans (fold_zero e.value _ _).symm,
     one.pointer, one.stack, one.frame⟩
 
-private theorem loop_more {base : Word} {s t out : State} {i : Nat}
-    (first : IterationResult base s t (i + 1)) (later : LoopResult base t out i) :
-    LoopResult base s out (i + 1) := by
+private theorem loop_more {base : Word} {s t out : State} {i : Nat} {e : ExponentWords}
+    (first : IterationResult base s t (i + 1) e) (later : LoopResult base t out i e) :
+    LoopResult base s out (i + 1) e := by
   obtain ⟨a, start⟩ := first.path
   obtain ⟨b, rest⟩ := later.path
   refine ⟨⟨a ++ b, start.append rest⟩, later.resources, later.pc, ?_,
     later.pointer.trans first.pointer, later.stack.trans first.stack,
     first.frame.trans later.frame first.stack⟩
   change squareValue out =
-    (bitsFromHigh inverseExponent ((i + 1) + 1)).foldl (updatePower (copyValue s)) (squareValue s)
+    (bitsFromHigh e.value ((i + 1) + 1)).foldl (updatePower (copyValue s)) (squareValue s)
   rw [bitsFromHigh, List.foldl_cons, later.value, first.input, first.output]
+
+theorem loop_for {base : Word} {e : ExponentWords} (s : State) (index : Nat) (range : index < 256)
+    (resources : RoundResources base s e) (pc : s.pc = powerBase base + 0x7c#64)
+    (counter : s.readReg64 .x21 = BitVec.ofNat 64 index) :
+    LoopResult base s (runRoundsFor e index s) index e := by
+  induction index generalizing s with
+  | zero =>
+    rw [runRoundsFor]
+    exact loop_zero (iteration resources pc 0 range counter)
+  | succ i ih =>
+    let after := roundResultFor e s (i + 1)
+    have first := iteration resources pc (i + 1) range counter
+    have nextPC : after.pc = powerBase base + 0x7c#64 := by simpa only [Nat.zero_lt_succ, if_true] using first.pc
+    have nextCounter : after.readReg64 .x21 = BitVec.ofNat 64 i := first.counter (by omega)
+    have later := ih after (by omega) first.resources nextPC nextCounter
+    change LoopResult base s (runRoundsFor e i after) (i + 1) e
+    exact loop_more first later
 
 theorem loop {base : Word} (s : State) (index : Nat) (range : index < 255)
     (resources : RoundResources base s) (pc : s.pc = powerBase base + 0x7c#64)
     (counter : s.readReg64 .x21 = BitVec.ofNat 64 index) :
     LoopResult base s (runRounds index s) index := by
-  induction index generalizing s with
-  | zero =>
-    rw [runRounds]
-    exact loop_zero (iteration resources pc 0 range counter)
-  | succ i ih =>
-    let after := roundResult s (i + 1)
-    have first := iteration resources pc (i + 1) range counter
-    have nextPC : after.pc = powerBase base + 0x7c#64 := by simpa only [Nat.zero_lt_succ, if_true] using first.pc
-    have nextCounter : after.readReg64 .x21 = BitVec.ofNat 64 i := first.counter (by omega)
-    have later := ih after (by omega) first.resources nextPC nextCounter
-    change LoopResult base s (runRounds i after) (i + 1)
-    exact loop_more first later
+  rw [runRounds_agrees]
+  exact loop_for s index (by omega) resources pc counter
 
 end Crypto.Kzg.FrInverse.ARM64

@@ -11,7 +11,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_lean_dependencies import check as check_dependencies
 from check_riscv64_sha256_artifacts import check as check_artifacts
-from prepare_riscv64_equal_review import EXPECTED, TARGETS, THEOREM, metadata, source_hashes
+from read_equal_manifest import expand_source_digest, hash_sources
+from prepare_riscv64_equal_review import EXPECTED, TARGETS, THEOREM, metadata, source_digest, source_hashes, source_paths
 
 RECEIPT = "checked-equal-riscv64.json"
 PROOF_CHECKS = {
@@ -21,6 +22,7 @@ PROOF_CHECKS = {
 
 
 def validate_manifest(root, raw, selected_hash):
+    raw = expand_source_digest(raw, lambda: hash_sources(root, source_paths(root), source_digest))
     if not re.fullmatch(r"[0-9a-f]{64}", selected_hash) or hashlib.sha256(raw).hexdigest() != selected_hash:
         raise ValueError("external RV64 manifest SHA-256 differs")
     manifest = json.loads(raw)

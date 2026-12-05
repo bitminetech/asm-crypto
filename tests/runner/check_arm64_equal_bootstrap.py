@@ -15,7 +15,8 @@ import sys
 from types import ModuleType
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from read_equal_manifest import decode
+from read_equal_manifest import DIGESTED_SOURCES, decode, expand_source_digest, hash_sources
+from prepare_arm64_equal_review import source_digest, source_paths
 
 BOOTSTRAP_SOURCES = ("tests/runner/prepare_arm64_equal_review.py",
                      "tests/runner/check_arm64_equal_pin.py",
@@ -73,10 +74,15 @@ def validate_ci_run(run, registered, repository, expected_sha=None):
     return sha, run_id
 
 
-def selected_manifest(encoded, selected_hash):
+def selected_manifest(encoded, selected_hash, root=None):
     if not re.fullmatch(r"[0-9a-f]{64}", selected_hash):
         raise ValueError("externally selected manifest SHA-256 is required")
     raw = decode(encoded)
+    if raw.startswith(DIGESTED_SOURCES):
+        if root is None:
+            raise ValueError("compact expected manifest requires the candidate checkout")
+        root = root.resolve()
+        raw = expand_source_digest(raw, lambda: hash_sources(root, source_paths(root), source_digest))
     if hashlib.sha256(raw).hexdigest() != selected_hash:
         raise ValueError("external manifest SHA-256 differs")
     manifest = json.loads(raw)
@@ -144,7 +150,7 @@ def main():
     args = parser.parse_args()
     args.output.unlink(missing_ok=True)
     selected_hash = os.environ.get("EXPECTED_MANIFEST_SHA256", "")
-    manifest = selected_manifest(os.environ.get("EXPECTED_MANIFEST_B64", ""), selected_hash)
+    manifest = selected_manifest(os.environ.get("EXPECTED_MANIFEST_B64", ""), selected_hash, args.candidate)
     receipt = validate(args.candidate, args.evidence, args.build, manifest, selected_hash)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(receipt, indent=2) + "\n")

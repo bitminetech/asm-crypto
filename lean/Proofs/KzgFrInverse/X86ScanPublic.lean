@@ -18,7 +18,9 @@ private theorem scan_states {base : Val} {auth : Authority} {s : Cpu} (r : Round
   obtain ⟨fp, live, _, idx, ptr⟩ := read_exponent_effect .scan s i r.live count r.exponent target
   have firstPC : first.rip = powerBase base + 0x99#64 := by
     change first.rip = _ at fp
-    rw [fp, leading_scan_bit, pc, BitVec.add_assoc]
+    rw [fp]
+    have bit : Crypto.Kzg.FrPow.inverseWords.value.testBit i.val = false := leading_scan_bit
+    rw [bit, pc, BitVec.add_assoc]
     rfl
   have legal : canonical (first.rip + (6#64 + TestKind.scan.latchDisplacement)) = true := by
     rw [firstPC, BitVec.add_assoc]

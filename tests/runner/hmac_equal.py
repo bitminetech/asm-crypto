@@ -685,6 +685,29 @@ SECP256K1_MOD_MUL = Proof(
 )
 
 
+def modular_pow_artifacts(function):
+    def bind(build, nm, root):
+        from check_modular_pow_linked_images import check
+        artifacts = check(build, nm, root)
+        return {target: leaves[function] for target, leaves in artifacts.items()}
+    return bind
+
+
+P256_MOD_POW = Proof(
+    "p256-mod-pow", "P256.ModPow", "docs/reference/p256.md",
+    ("crypto_p256_mod_pow",), modular_pow_artifacts("crypto_p256_mod_pow"), KECCAK.targets,
+    module="P256ModPowEqual", review_name="p256-mod-pow",
+    result_functions=P256_MOD_ADD.result_functions,
+)
+SECP256K1_MOD_POW = Proof(
+    "secp256k1-mod-pow", "P256.ModPow", "docs/reference/secp256k1.md",
+    ("crypto_secp256k1_mod_pow",), modular_pow_artifacts("crypto_secp256k1_mod_pow"), KECCAK.targets,
+    module="P256ModPowEqual", review_name="secp256k1-mod-pow",
+    result_functions=SECP256K1_MOD_ADD.result_functions,
+)
+MODULAR_PROOFS.update({proof.name: proof for proof in (P256_MOD_POW, SECP256K1_MOD_POW)})
+
+
 def check_bls_fp_mul_artifacts(build, nm, root):
     from check_bls_fp_mul_linked_images import check
     return check(build, nm, root)
@@ -720,6 +743,45 @@ BLS_FP2_SQUARE = Proof(
     "bls-fp2-square", "BlsFp2Square", "docs/reference/bls12-381.md",
     ("crypto_bls_fp2_square",), check_bls_fp2_square_artifacts, KECCAK.targets,
     module="BlsFp2SquareEqual", review_name="bls-fp2-square",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp2_mul_fp_artifacts(build, nm, root):
+    from check_bls_fp2_mul_fp_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_MUL_FP = Proof(
+    "bls-fp2-mul-fp", "BlsFp2MulFp", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_mul_fp",), check_bls_fp2_mul_fp_artifacts, KECCAK.targets,
+    module="BlsFp2MulFpEqual", review_name="bls-fp2-mul-fp",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp_canonical_artifacts(build, nm, root):
+    from check_bls_fp_canonical_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_CANONICAL = Proof(
+    "bls-fp-canonical", "BlsFpCanonical", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_canonical",), check_bls_fp_canonical_artifacts, KECCAK.targets,
+    module="BlsFpCanonicalEqual", review_name="bls-fp-canonical",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp_to_bytes_artifacts(build, nm, root):
+    from check_bls_fp_to_bytes_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_TO_BYTES = Proof(
+    "bls-fp-to-bytes", "BlsFpToBytes", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_to_bytes",), check_bls_fp_to_bytes_artifacts, KECCAK.targets,
+    module="BlsFpToBytesEqual", review_name="bls-fp-to-bytes",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -825,6 +887,18 @@ def check_kzg_fr_inverse_artifacts(build, nm, root):
 KZG_FR_INVERSE = Proof(
     "kzg-fr-inverse", "Kzg.FrInverse", "docs/reference/kzg.md", ("crypto_kzg_fr_inverse",),
     check_kzg_fr_inverse_artifacts, KECCAK.targets, module="KzgFrInverse", review_name="kzg-fr-inverse",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_fr_pow_artifacts(build, nm, root):
+    from check_kzg_fr_inverse_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_POW = Proof(
+    "kzg-fr-pow", "Kzg.FrPow", "docs/reference/kzg.md", ("crypto_kzg_fr_pow",),
+    check_kzg_fr_pow_artifacts, KECCAK.targets, module="KzgFrPow", review_name="kzg-fr-pow",
     result_functions=KZG_FR_SUB.result_functions,
 )
 
@@ -1043,12 +1117,14 @@ def evidence(root, build, output, proof=HMAC):
 
 
 def receipt_fields(root, build, selected_hash, proof=HMAC):
+    artifacts = (proof.check_artifacts or check_artifacts)(build, "llvm-nm", root)
+    # Match the JSON representation read back from the producer and trusted receipts.
     return {
         **PROOF_CHECKS, "schema": 1, "proof_id": "equal", "checked": True, "claims": proof.claims,
         "git_commit": commit(root), "source_closure_sha256": sha256(raw_json(source_hashes(root, proof))),
         "expected_manifest_sha256": selected_hash,
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
-        "artifacts": (proof.check_artifacts or check_artifacts)(build, "llvm-nm", root),
+        "artifacts": json.loads(raw_json(artifacts)),
     }
 
 
@@ -1111,6 +1187,9 @@ def main():
     selection.add_argument("--bls-fp-mul", dest="proof", action="store_const", const=BLS_FP_MUL)
     selection.add_argument("--bls-fp2-mul", dest="proof", action="store_const", const=BLS_FP2_MUL)
     selection.add_argument("--bls-fp2-square", dest="proof", action="store_const", const=BLS_FP2_SQUARE)
+    selection.add_argument("--bls-fp2-mul-fp", dest="proof", action="store_const", const=BLS_FP2_MUL_FP)
+    selection.add_argument("--bls-fp-canonical", dest="proof", action="store_const", const=BLS_FP_CANONICAL)
+    selection.add_argument("--bls-fp-to-bytes", dest="proof", action="store_const", const=BLS_FP_TO_BYTES)
     selection.add_argument("--bls-fp6-mul-v", dest="proof", action="store_const", const=BLS_FP6_MUL_V)
     selection.add_argument("--kzg-fr-canonical", dest="proof", action="store_const", const=KZG_FR_CANONICAL)
     selection.add_argument("--bls-fp6-sub", dest="proof", action="store_const", const=BLS_FP6_SUB)
@@ -1120,6 +1199,7 @@ def main():
     selection.add_argument("--kzg-fr-mul", dest="proof", action="store_const", const=KZG_FR_MUL)
     selection.add_argument("--kzg-fr-from-digest", dest="proof", action="store_const", const=KZG_FR_FROM_DIGEST)
     selection.add_argument("--kzg-fr-inverse", dest="proof", action="store_const", const=KZG_FR_INVERSE)
+    selection.add_argument("--kzg-fr-pow", dest="proof", action="store_const", const=KZG_FR_POW)
     selection.add_argument("--kzg-fr-to-bytes", dest="proof", action="store_const", const=KZG_FR_TO_BYTES)
     selection.add_argument("--kzg-fr-from-bytes", dest="proof", action="store_const", const=KZG_FR_FROM_BYTES)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)

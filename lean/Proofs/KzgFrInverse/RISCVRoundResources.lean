@@ -3,6 +3,8 @@ import Proofs.KzgFrInverse.RISCVRoundPreservation
 
 namespace Crypto.Kzg.FrInverse.RISCV64
 
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
+
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.ARM64.Imported (caller_region_read)
@@ -12,7 +14,7 @@ open EthLib.Cryptography.Bls (Fr)
 
 def exponentArea (s : CPU) : Region := ⟨s.reg 18#5, 32⟩
 
-structure RoundResources (base : Addr) (s : CPU) : Prop where
+structure RoundResources (base : Addr) (s : CPU) (e : ExponentWords := inverseWords) : Prop where
   memory : RoundMemory base s
   code : LinkedCodeLoaded base s.mem
   powerExec : CodeGrants Routine.power.bytes (Routine.power.address base) s
@@ -21,11 +23,11 @@ structure RoundResources (base : Addr) (s : CPU) : Prop where
   expAlign : (exponentArea s).base.toNat % 8 = 0
   expSeparate : (roundStack s).Disjoint (exponentArea s)
   expRead : ∀ p, (exponentArea s).Contains p → s.mem.canRead p 1 = true
-  exponent : ExponentLoaded s
+  exponent : ExponentLoaded s e
 
-theorem RoundResources.after_product {site : ProductSite} {base : Addr} {s t : CPU} {a b : Fr}
-    (resources : RoundResources base s) (ran : RoundProductResult site base s t a b)
-    (pc : s.pc = powerBase base + BitVec.ofNat 64 site.prepareOffset) : RoundResources base t := by
+theorem RoundResources.after_product {e : ExponentWords} {site : ProductSite} {base : Addr} {s t : CPU} {a b : Fr}
+    (resources : RoundResources base s e) (ran : RoundProductResult site base s t a b)
+    (pc : s.pc = powerBase base + BitVec.ofNat 64 site.prepareOffset) : RoundResources base t e := by
   have region : exponentArea t = exponentArea s := congrArg (fun p => (⟨p, 32⟩ : Region)) ran.registers.exponent
   have stack : roundStack t = roundStack s := congrArg (fun p => (⟨p - 80#64, 144⟩ : Region)) ran.registers.stack
   have replay := ran.path
@@ -48,10 +50,10 @@ theorem RoundResources.after_product {site : ProductSite} {base : Addr} {s t : C
     rw [region, untouched]
     exact resources.exponent i
 
-theorem RoundResources.after_control {base : Addr} {s t : CPU}
-    (resources : RoundResources base s) (memory : t.mem = s.mem)
+theorem RoundResources.after_control {e : ExponentWords} {base : Addr} {s t : CPU}
+    (resources : RoundResources base s e) (memory : t.mem = s.mem)
     (stack : t.reg 2#5 = s.reg 2#5) (exponentPtr : t.reg 18#5 = s.reg 18#5) :
-    RoundResources base t := by
+    RoundResources base t e := by
   have still : roundStack t = roundStack s :=
     congrArg (fun p => (⟨p - 80#64, 144⟩ : Region)) stack
   have acc : accumulator t = accumulator s := stack
@@ -86,13 +88,13 @@ theorem RoundResources.after_control {base : Addr} {s t : CPU}
     rw [memory, exponentPtr]
     exact resources.exponent i
 
-theorem RoundResources.exponent_access {base : Addr} {s : CPU} (resources : RoundResources base s) (i : Fin 256) :
+theorem RoundResources.exponent_access {e : ExponentWords} {base : Addr} {s : CPU} (resources : RoundResources base s e) (i : Fin 256) :
     s.mem.canRead (tableAddress s i.val) 8 = true ∧ (tableAddress s i.val).toNat % 8 = 0 := by
   have space : 8 * (i.val / 64) + 8 ≤ 32 := by have := i.isLt; omega
   have offset : (BitVec.ofNat 64 (8 * (i.val / 64))).toNat % 8 = 0 := by rw [BitVec.toNat_ofNat]; omega
   exact ⟨caller_region_read s.mem _ resources.expExtent resources.expRead _ 8 space, aligned_add _ _ resources.expAlign offset⟩
 
-theorem RoundResources.product {base : Addr} {s : CPU} (resources : RoundResources base s) (site : ProductSite)
+theorem RoundResources.product {e : ExponentWords} {base : Addr} {s : CPU} (resources : RoundResources base s e) (site : ProductSite)
     (pc : s.pc = powerBase base + BitVec.ofNat 64 site.prepareOffset) : RoundProductReady site base s :=
   resources.memory.product_ready site pc resources.code resources.powerExec resources.productExec
 

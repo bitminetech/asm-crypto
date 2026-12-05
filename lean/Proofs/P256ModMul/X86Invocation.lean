@@ -128,24 +128,36 @@ private theorem pushed_limbs {s : Cpu} {r : Region} (validR : r.Valid) (validScr
 
 attribute [local irreducible] pushedMemory
 
+theorem initial_values (s : Cpu)
+    (vl : (leftRegion s).Valid) (vr : (rightRegion s).Valid) (vt : (tableRegion s).Valid)
+    (vs : (scratchRegion s).Valid) (sl : (scratchRegion s).Disjoint (leftRegion s))
+    (sr : (scratchRegion s).Disjoint (rightRegion s)) (st : (scratchRegion s).Disjoint (tableRegion s)) :
+    initialModulus s = (readLimbs s.mem (tableRegion s).base).value ∧
+      initialLeft s = (readLimbs s.mem (leftRegion s).base).value ∧
+      initialRight s = (readLimbs s.mem (rightRegion s).base).value ∧
+      initialInverse s = (s.mem.readSize .q ((tableRegion s).base + 32#64)).toNat := by
+  have table := pushed_limbs (s := s) (r := tableRegion s) vt vs st (by change 32 ≤ 40; decide)
+  have left := pushed_limbs (s := s) (r := leftRegion s) vl vs sl (by change 32 ≤ 32; decide)
+  have right := pushed_limbs (s := s) (r := rightRegion s) vr vs sr (by change 32 ≤ 32; decide)
+  have inverse := pushed_read (s := s) (r := tableRegion s) vt vs st 32 (by change 40 ≤ 40; decide)
+  exact ⟨congrArg Words.value table, congrArg Words.value left, congrArg Words.value right, congrArg BitVec.toNat inverse⟩
+
+private theorem Invocation.entryValues {base : Val} (c : Invocation base) :
+    initialModulus c.cpu = (readLimbs c.cpu.mem (tableRegion c.cpu).base).value ∧
+      initialLeft c.cpu = (readLimbs c.cpu.mem (leftRegion c.cpu).base).value ∧
+      initialRight c.cpu = (readLimbs c.cpu.mem (rightRegion c.cpu).base).value ∧
+      initialInverse c.cpu = (c.cpu.mem.readSize .q ((tableRegion c.cpu).base + 32#64)).toNat :=
+  initial_values c.cpu c.left.extent c.right.extent c.table.extent c.scratch.extent c.scratchLeft c.scratchRight c.scratchTable
+
 theorem Invocation.initial {base : Val} (c : Invocation base) :
     initialModulus c.cpu = (readLimbs c.cpu.mem (tableRegion c.cpu).base).value ∧
       initialLeft c.cpu = (readLimbs c.cpu.mem (leftRegion c.cpu).base).value ∧
       initialRight c.cpu = (readLimbs c.cpu.mem (rightRegion c.cpu).base).value := by
-  have table := pushed_limbs (s := c.cpu) (r := tableRegion c.cpu) c.table.extent
-    c.scratch.extent c.scratchTable (by change 32 ≤ 40; decide)
-  have left := pushed_limbs (s := c.cpu) (r := leftRegion c.cpu) c.left.extent
-    c.scratch.extent c.scratchLeft (by change 32 ≤ 32; decide)
-  have right := pushed_limbs (s := c.cpu) (r := rightRegion c.cpu) c.right.extent
-    c.scratch.extent c.scratchRight (by change 32 ≤ 32; decide)
-  exact ⟨congrArg Words.value table, congrArg Words.value left, congrArg Words.value right⟩
+  obtain ⟨table, left, right, _⟩ := c.entryValues
+  exact ⟨table, left, right⟩
 
 theorem Invocation.inputs {base : Val} (c : Invocation base) : InputValues c.cpu := by
-  obtain ⟨table, left, right⟩ := c.initial
-  have inv : initialInverse c.cpu = (c.cpu.mem.readSize .q ((tableRegion c.cpu).base + 32#64)).toNat := by
-    have keep := pushed_read (s := c.cpu) (r := tableRegion c.cpu) c.table.extent c.scratch.extent
-      c.scratchTable 32 (by change 40 ≤ 40; decide)
-    exact congrArg BitVec.toNat keep
+  obtain ⟨table, left, right, inv⟩ := c.entryValues
   exact ⟨c.live, by simpa only [table, inv] using c.modulus, by simpa only [table, left] using c.leftBound,
     by simpa only [table, right] using c.rightBound⟩
 

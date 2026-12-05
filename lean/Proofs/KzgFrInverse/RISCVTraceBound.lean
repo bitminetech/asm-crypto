@@ -2,6 +2,8 @@ import Proofs.KzgFrInverse.RISCVFinish
 
 namespace Crypto.Kzg.FrInverse.RISCV64
 
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
+
 open Crypto.RISCV64 (CPU)
 open Crypto.X25519.Invert.RISCV64 (Op observations)
 
@@ -44,14 +46,17 @@ theorem round_events_bound (s : CPU) (bit : Bool) : (roundEvents s bit).length �
     cases bit <;> simp [ProductSite.events_length]
   omega
 
-theorem loop_events_bound (n : Nat) (s : CPU) : (loopEvents n s).length ≤ n * roundBound := by
+theorem loop_events_bound_for (e : ExponentWords) (n : Nat) (s : CPU) : (loopEventsFor e n s).length ≤ n * roundBound := by
   induction n generalizing s with
-  | zero => simp only [loopEvents, List.length_nil, Nat.zero_mul, le_refl]
+  | zero => simp only [loopEventsFor, List.length_nil, Nat.zero_mul, le_refl]
   | succ n ih =>
-    simp only [loopEvents, List.length_append, Nat.succ_mul]
-    have first := round_events_bound s (inverseExponent.testBit n)
-    have remaining := ih (afterRound s (inverseExponent.testBit n))
+    simp only [loopEventsFor, List.length_append, Nat.succ_mul]
+    have first := round_events_bound s (e.value.testBit n)
+    have remaining := ih (afterRound s (e.value.testBit n))
     omega
+
+abbrev loop_events_bound (n : Nat) (s : CPU) : (loopEvents n s).length ≤ n * roundBound :=
+  loop_events_bound_for inverseWords n s
 
 def serialBound : Nat := 163 + 255 * roundBound
 

@@ -2,6 +2,8 @@ import Proofs.KzgFrInverse.X86Finish
 
 namespace Crypto.Kzg.FrInverse.X86_64
 
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
+
 open X86
 open Crypto.X25519.Mul.X86_64 (publicEvents)
 open Crypto.Kzg.FrMul.X86_64 (observe program)
@@ -36,12 +38,15 @@ theorem round_bound (s : Cpu) (bit : Bool) : (roundEvents s bit).length ≤ roun
     rw [control, latch]
     omega
 
-theorem loop_bound (n : Nat) (s : Cpu) : (loopEvents n s).length ≤ n * roundBound := by
+theorem loop_bound_for (e : ExponentWords) (n : Nat) (s : Cpu) : (loopEventsFor e n s).length ≤ n * roundBound := by
   induction n generalizing s with
-  | zero => simp [loopEvents]
+  | zero => simp [loopEventsFor]
   | succ n ih =>
-    rw [loopEvents, List.length_append, Nat.succ_mul]
+    rw [loopEventsFor, List.length_append, Nat.succ_mul]
     exact Nat.add_le_add (round_bound _ _) (ih _) |>.trans (Nat.add_comm ..).le
+
+abbrev loop_bound (n : Nat) (s : Cpu) : (loopEvents n s).length ≤ n * roundBound :=
+  loop_bound_for inverseWords n s
 
 def stepBound : Nat :=
   inverseSetup.length + powerFrame.length + basePrep.length + onePrep.length +

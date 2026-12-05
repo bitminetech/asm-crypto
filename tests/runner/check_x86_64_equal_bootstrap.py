@@ -9,16 +9,16 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from read_equal_manifest import decode
+from read_equal_manifest import decode, expand_source_digest, hash_sources
 from check_arm64_equal_bootstrap import load_module, safe_sources
-from prepare_arm64_equal_review import source_digest
+from prepare_x86_64_equal_review import source_digest, source_paths
 
 
 def validate(root, evidence, build, encoded, selected_hash):
     root = root.resolve()
     if not re.fullmatch("[0-9a-f]{64}", selected_hash):
         raise ValueError("externally selected x86-64 manifest SHA-256 is required")
-    raw = decode(encoded)
+    raw = expand_source_digest(decode(encoded), lambda: hash_sources(root, source_paths(root), source_digest))
     if hashlib.sha256(raw).hexdigest() != selected_hash:
         raise ValueError("external x86-64 manifest SHA-256 differs")
     manifest = json.loads(raw)

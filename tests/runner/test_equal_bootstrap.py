@@ -23,7 +23,7 @@ bootstrap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bootstrap)
 
 from check_arm64_artifacts import LINKED_NAME, TARGETS, check as check_artifacts, model_image
-from read_equal_manifest import INDEXED_SOURCES, REFERENCED_SOURCES, canonical_bytes, decode, pack_sources
+from read_equal_manifest import INDEXED_SOURCES, REFERENCED_SOURCES, canonical_bytes, compact_sources, decode, pack_sources
 
 
 class BootstrapTests(unittest.TestCase):
@@ -71,6 +71,21 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(bootstrap.selected_manifest(packed, packed_hash), self.manifest)
         with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
             bootstrap.selected_manifest(packed, "0" * 64)
+
+    def test_source_digest_transport_preserves_full_pin_and_checks_semantics(self):
+        raw = canonical_bytes(self.manifest)
+        encoded = compact_sources(raw)
+        selected = hashlib.sha256(raw).hexdigest()
+        with (patch.object(bootstrap, "source_paths", return_value=self.paths),
+              patch.object(bootstrap, "source_digest", side_effect=self.prepare.source_digest),
+              patch.object(bootstrap, "load_module") as load):
+            self.assertEqual(bootstrap.selected_manifest(encoded, selected, self.root), self.manifest)
+            with self.assertRaisesRegex(ValueError, "external manifest SHA-256 differs"):
+                bootstrap.selected_manifest(encoded, "0" * 64, self.root)
+            self.definition.write_text("-- changed semantic source\n")
+            with self.assertRaisesRegex(ValueError, "source closure digest differs"):
+                bootstrap.selected_manifest(encoded, selected, self.root)
+            load.assert_not_called()
 
     def test_shared_source_manifest_keeps_the_pinned_bytes(self):
         source_table = {**self.manifest["source_sha256"], "Extra.lean": "0" * 64}

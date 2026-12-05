@@ -6,6 +6,7 @@ noncomputable section
 namespace Crypto.Kzg.FrInverse.X86_64
 
 open X86 Crypto.Baseline
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
 open Crypto.X86_64 (Event byteView)
 open Crypto.X25519.Mul.X86_64 (publicEvents)
 open Crypto.P256.ModAdd.X86_64 (readLimbs)
@@ -33,19 +34,19 @@ theorem RoundFrame.trans {s t u : Cpu} (a : RoundFrame s t) (b : RoundFrame t u)
   intro p outside
   exact (b p (region.symm ▸ outside)).trans (a p outside)
 
-structure ProductStep (site : ProductSite) (base : Val) (auth : Authority) (s t : Cpu) (a b : Fr) : Prop where
+structure ProductStep (site : ProductSite) (base : Val) (auth : Authority) (s t : Cpu) (a b : Fr) (e : ExponentWords := inverseWords) : Prop where
   path : LinkedReplay base auth s (site.events s) t
   registers : ProductRegisters site base s t
-  memory : RoundResources base auth t
+  memory : RoundResources base auth t e
   frame : RoundFrame s t
   copy : readLimbs t.mem (copyAddress t) = readLimbs s.mem (copyAddress s)
   product : (readLimbs t.mem (accumulator t)).value = encodeValue (a * b)
 
-theorem RoundResources.multiply {base : Val} {auth : Authority} {s : Cpu} (res : RoundResources base auth s)
+theorem RoundResources.multiply {e : ExponentWords} {base : Val} {auth : Authority} {s : Cpu} (res : RoundResources base auth s e)
     (site : ProductSite) (pc : s.rip = powerBase base + BitVec.ofNat 64 site.offset)
     (a b : Fr) (left : (readLimbs s.mem (accumulator s)).value = encodeValue a)
     (right : (readLimbs s.mem (s.regs.get .rsp + BitVec.ofNat 64 site.right)).value = encodeValue b) :
-    ProductStep site base auth s (site.result s) a b := by
+    ProductStep site base auth s (site.result s) a b e := by
   have ready := res.product site pc
   have input := site.enter pc res.live ready.target
   have regions := site.regions input
@@ -54,9 +55,9 @@ theorem RoundResources.multiply {base : Val} {auth : Authority} {s : Cpu} (res :
   exact ⟨ready.linked, ready.retire_registers.2, res.after_product ready a b value,
     ready.frame_outside res.memory.span, ready.copy_held res.memory, value⟩
 
-structure RoundState (base : Val) (auth : Authority) (s t : Cpu) (i : Fin 256) (a current : Fr) : Prop where
-  trace : LinkedReplay base auth s (roundEvents s (inverseExponent.testBit i.val)) t
-  resources : RoundResources base auth t
+structure RoundState (base : Val) (auth : Authority) (s t : Cpu) (i : Fin 256) (a current : Fr) (e : ExponentWords := inverseWords) : Prop where
+  trace : LinkedReplay base auth s (roundEvents s (e.value.testBit i.val)) t
+  resources : RoundResources base auth t e
   frame : RoundFrame s t
   pc : t.rip = powerBase base + (if i.val = 0 then 0xe0#64 else 0xa1#64)
   stack : t.regs.get .rsp = s.regs.get .rsp
@@ -65,11 +66,11 @@ structure RoundState (base : Val) (auth : Authority) (s t : Cpu) (i : Fin 256) (
   count : t.regs.get .r12 = BitVec.ofNat 64 i.val - 1#64
   input : (readLimbs t.mem (copyAddress t)).value = encodeValue a
   value : (readLimbs t.mem (accumulator t)).value =
-    encodeValue (if inverseExponent.testBit i.val then (current * current) * a else current * current)
+    encodeValue (if e.value.testBit i.val then (current * current) * a else current * current)
 
-structure BeforeLatch (base : Val) (auth : Authority) (s t : Cpu) (i : Fin 256) (a current : Fr) : Prop where
-  trace : LinkedReplay base auth s (beforeLatchEvents s (inverseExponent.testBit i.val)) t
-  resources : RoundResources base auth t
+structure BeforeLatch (base : Val) (auth : Authority) (s t : Cpu) (i : Fin 256) (a current : Fr) (e : ExponentWords := inverseWords) : Prop where
+  trace : LinkedReplay base auth s (beforeLatchEvents s (e.value.testBit i.val)) t
+  resources : RoundResources base auth t e
   frame : RoundFrame s t
   pc : t.rip = powerBase base + 0xda#64
   stack : t.regs.get .rsp = s.regs.get .rsp
@@ -78,15 +79,15 @@ structure BeforeLatch (base : Val) (auth : Authority) (s t : Cpu) (i : Fin 256) 
   count : t.regs.get .r12 = s.regs.get .r12
   input : (readLimbs t.mem (copyAddress t)).value = encodeValue a
   value : (readLimbs t.mem (accumulator t)).value =
-    encodeValue (if inverseExponent.testBit i.val then (current * current) * a else current * current)
+    encodeValue (if e.value.testBit i.val then (current * current) * a else current * current)
 
 set_option maxRecDepth 8192 in
-theorem RoundResources.before_latch {base : Val} {auth : Authority} {s : Cpu} (r : RoundResources base auth s)
+theorem RoundResources.before_latch {e : ExponentWords} {base : Val} {auth : Authority} {s : Cpu} (r : RoundResources base auth s e)
     (pc : s.rip = powerBase base + 0xa1#64) (i : Fin 256) (a current : Fr)
     (count : s.regs.get .r12 = BitVec.ofNat 64 i.val)
     (input : (readLimbs s.mem (copyAddress s)).value = encodeValue a)
     (value : (readLimbs s.mem (accumulator s)).value = encodeValue current) :
-    BeforeLatch base auth s (selected s (inverseExponent.testBit i.val)) i a current := by
+    BeforeLatch base auth s (selected s (e.value.testBit i.val)) i a current e := by
   have rhs : (readLimbs s.mem (s.regs.get .rsp + BitVec.ofNat 64 ProductSite.square.right)).value = encodeValue current := by
     change (readLimbs s.mem (s.regs.get .rsp + 0#64)).value = _
     rw [BitVec.add_zero]
@@ -117,11 +118,11 @@ theorem RoundResources.before_latch {base : Val} {auth : Authority} {s : Cpu} (r
   have afterValue : (readLimbs u.mem (accumulator u)).value = encodeValue (current * current) := by
     rw [mem, show accumulator u = accumulator t from sp]
     exact sq.product
-  have goes : u.rip = t.rip + (if TestKind.round.taken (inverseExponent.testBit i.val) then
+  have goes : u.rip = t.rip + (if TestKind.round.taken (e.value.testBit i.val) then
       22#64 + TestKind.round.displacement else 22#64) := tested.1
   have frame : RoundFrame s u := fun p outside =>
     (congrArg (fun m : Mem => (byteView m).cells p) mem).trans (sq.frame p outside)
-  cases bit : inverseExponent.testBit i.val
+  cases bit : e.value.testBit i.val
   · have now : u.rip = powerBase base + 0xda#64 := by
       rw [goes, bit, loc]
       simp only [TestKind.taken, TestKind.displacement, Bool.not_false, if_true, BitVec.add_assoc]; rfl
@@ -144,14 +145,14 @@ theorem RoundResources.before_latch {base : Val} {auth : Authority} {s : Cpu} (r
     · exact (congrArg Crypto.P256.ModAdd.Words.value mul.copy).trans exposed
 
 set_option maxRecDepth 8192 in
-theorem RoundResources.step {base : Val} {auth : Authority} {s : Cpu} (r : RoundResources base auth s)
+theorem RoundResources.step {e : ExponentWords} {base : Val} {auth : Authority} {s : Cpu} (r : RoundResources base auth s e)
     (pc : s.rip = powerBase base + 0xa1#64) (i : Fin 256) (a current : Fr)
     (count : s.regs.get .r12 = BitVec.ofNat 64 i.val)
     (input : (readLimbs s.mem (copyAddress s)).value = encodeValue a)
     (value : (readLimbs s.mem (accumulator s)).value = encodeValue current) :
-    RoundState base auth s (afterRound s (inverseExponent.testBit i.val)) i a current := by
-  let before := selected s (inverseExponent.testBit i.val)
-  let out := afterRound s (inverseExponent.testBit i.val)
+    RoundState base auth s (afterRound s (e.value.testBit i.val)) i a current e := by
+  let before := selected s (e.value.testBit i.val)
+  let out := afterRound s (e.value.testBit i.val)
   have ready := r.before_latch pc i a current count input value
   have live := ready.resources.live
   have target : canonical (before.rip + (6#64 + TestKind.round.latchDisplacement)) = true := by

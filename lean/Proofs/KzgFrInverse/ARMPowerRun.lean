@@ -3,6 +3,7 @@ import Proofs.KzgFrInverse.ARMInitializedGrants
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords)
 open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
@@ -18,7 +19,7 @@ variable {base : Word} {s : State}
 theorem arithmetic (a : PowerInputs base s) : BodyResult base s (afterRounds s) :=
   initialized_body a.initialization a.pc a.live a.power a.iteration_grants a.canonical a.copied
 
-theorem output_grant (a : PowerInputs base s) {t : State} (body : BodyResult base s t) : OutputArea t := by
+theorem output_grant {e : ExponentWords} {value : Nat} (a : PowerInputs base s e) {t : State} (body : BodyResult base s t e value) : OutputArea t := by
   have acc : (⟨t.sp, 32⟩ : Region) = localAcc s := by
     change (⟨t.sp, 32⟩ : Region) = ⟨(localAcc s).base, 32⟩
     rw [body.locals, local_acc_base]
@@ -44,7 +45,7 @@ private theorem saved_word_address (s : State) (i : Fin 12) (j : Fin 8) :
   have start : s.sp - 96#64 = powerLocals s + 64#64 := local_save_base s |>.symm
   simp only [start, BitVec.ofNat_add, BitVec.add_assoc]
 
-theorem saved_cell (a : PowerInputs base s) {t : State} (body : BodyResult base s t)
+theorem saved_cell {e : ExponentWords} {value : Nat} (a : PowerInputs base s e) {t : State} (body : BodyResult base s t e value)
     (i : Fin 12) (j : Fin 8) :
     (copiedResult t).mem.cells ((s.sp - 96#64) + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) =
       (frameMem s 96).cells ((s.sp - 96#64) + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) := by
@@ -68,7 +69,7 @@ theorem saved_cell (a : PowerInputs base s) {t : State} (body : BodyResult base 
   rw [memory, body.destination, writeLimbs, writeWords_outside _ _ _ _ _ notOutput, body.frame p below,
     (after_input s a.before_copy).mem, writeLimbs, writeWords_outside _ _ _ _ _ copied]
 
-theorem restore_grants (a : PowerInputs base s) {t : State} (body : BodyResult base s t) :
+theorem restore_grants {e : ExponentWords} {value : Nat} (a : PowerInputs base s e) {t : State} (body : BodyResult base s t e value) :
     Restoration s (released (copiedResult t)) := by
   have output := output_copy body.returnGrants (a.output_grant body)
   have stack : (released (copiedResult t)).sp = s.sp - 96#64 := by
@@ -100,20 +101,20 @@ end PowerInputs
 
 def powerResult (s : State) : State := finishedPower (afterRounds s)
 
-structure PowerResult (base : Word) (s out : State) : Prop where
+structure PowerResult (base : Word) (s out : State) (wanted : Nat := inverseAnswer s) : Prop where
   path : ∃ events, LinkedExecution (imageAt base) s events out
   pc : out.pc = s.readReg64 .lr
   sp : out.sp = s.sp
   status : out.status = .Running
   saved : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)
   frame : ∀ p, ¬(localArea s).Contains p → ¬(outputArea s).Contains p → out.mem.cells p = s.mem.cells p
-  value : (readLimbs out.mem (s.readReg64 .x0)).value =
-    encodeValue (Fr.inverse (decodeValue (readLimbs s.mem (s.readReg64 .x1)).value))
+  value : (readLimbs out.mem (s.readReg64 .x0)).value = wanted
 
 attribute [local irreducible] afterInput
 
-private theorem power_frame {base : Word} {s t : State} (a : PowerInputs base s)
-    (body : BodyResult base s t) (m : Arm64.Memory)
+private theorem power_frame {base : Word} {s t : State} {e : ExponentWords} {value : Nat}
+    (a : PowerInputs base s e)
+    (body : BodyResult base s t e value) (m : Arm64.Memory)
     (mem : m = writeLimbs t.mem (s.readReg64 .x0) (readLimbs t.mem t.sp)) :
     ∀ p, ¬(localArea s).Contains p → ¬(outputArea s).Contains p → m.cells p = s.mem.cells p := by
   intro p outside avoids
@@ -141,21 +142,24 @@ private theorem power_frame {base : Word} {s t : State} (a : PowerInputs base s)
     (congrArg (fun mm : Arm64.Memory => mm.cells p) mem).trans (writeWords_outside _ _ _ 4 p afterWrite)
   exact outputFrame.trans ((body.frame p afterAcc).trans (copyFrame.trans saveFrame))
 
-private theorem power_value {base : Word} {s t : State} (body : BodyResult base s t)
+private theorem power_value {base : Word} {s t : State} {e : ExponentWords} {value : Nat}
+    (body : BodyResult base s t e value)
     (m : Arm64.Memory) (mem : m = writeLimbs t.mem (s.readReg64 .x0) (readLimbs t.mem t.sp)) :
-    (readLimbs m (s.readReg64 .x0)).value =
-      encodeValue (Fr.inverse (decodeValue (readLimbs s.mem (s.readReg64 .x1)).value)) := by
+    (readLimbs m (s.readReg64 .x0)).value = value := by
   rw [mem, written_limbs]
   exact body.result
 
 attribute [local irreducible] afterRounds finishedPower
 
-theorem run_power {base : Word} {s : State} (a : PowerInputs base s) : PowerResult base s (powerResult s) := by
-  have body := a.arithmetic
+theorem finish_power {base : Word} {s t : State} {e : ExponentWords} {value : Nat}
+    (a : PowerInputs base s e) (body : BodyResult base s t e value) : PowerResult base s (finishedPower t) value := by
   obtain ⟨aEvents, aPath⟩ := body.path
   obtain ⟨⟨bEvents, bPath⟩, mem, sp, pc, status, keep⟩ :=
     return_path_effect body (a.output_grant body) (a.restore_grants body)
   exact ⟨⟨aEvents ++ bEvents, aPath.append bPath⟩, pc, sp, status, keep, power_frame a body _ mem,
     power_value body _ mem⟩
+
+theorem run_power {base : Word} {s : State} (a : PowerInputs base s) : PowerResult base s (powerResult s) :=
+  finish_power a a.arithmetic
 
 end Crypto.Kzg.FrInverse.ARM64

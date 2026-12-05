@@ -6,7 +6,7 @@ namespace Crypto.Kzg.FrToBytes.ARM64
 open Arm64 (State)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
-open Crypto.Poly1305.ARM64 (Replay LinkedOperation checkStraightLine_permitted fragment_replay local_codeLoaded routineImage)
+open Crypto.Poly1305.ARM64 (Replay checkStraightLine_permitted fragment_replay routineImage)
 
 inductive Image where
   | wrapper | canonical | multiply
@@ -30,16 +30,6 @@ private theorem lift_child {base : Word} {s t : State} {events : List Instructio
   | nil _ live => exact .nil _ live
   | @step _ _ _ routine _ allowed live site fetched _ ih =>
     exact .step (routine := childImage routine) allowed live (by rwa [child_image_eq]) (by rwa [child_image_eq]) ih
-
-private theorem linked_keeps_code {base : Word} {s t : State} {events : List InstructionObservation} {saved : Arm64.Program}
-    (path : LinkedExecution (imageAt base) s events t) (loaded : saved.CodeLoaded s.mem) : saved.CodeLoaded t.mem := by
-  induction path with
-  | nil => exact loaded
-  | @step s _ op _ _ admitted _ _ _ _ ih =>
-    apply ih
-    cases admitted with
-    | localStep allowed => exact local_codeLoaded op allowed s loaded
-    | call displacement => exact loaded
 
 set_option maxRecDepth 32768 in
 private theorem fetched_branch {base : Word} (c : Invocation base)
@@ -91,7 +81,7 @@ theorem Invocation.native_path {base : Word} (c : Invocation base)
   have loaded := start.keeps_code entryAllowed c.image
   have childCode := c.preserves_code c.image
   have middle := lift_child (base := base) nested.linked
-  have loadedForEncode := linked_keeps_code middle childCode
+  have loadedForEncode := middle.keeps_code childCode
   have atEncode := (c.child_return result).1
   have encodeLive := enc.status.trans result.running
   obtain ⟨encode, encoding⟩ := fragment_replay encode_decodes atEncode loadedForEncode encodeLive

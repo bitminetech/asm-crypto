@@ -48,7 +48,7 @@ private theorem result_memory {base : Word} (c : Invocation base) {actual expect
   change readLimbs actual.mem p = readLimbs expected.mem p
   simp only [readLimbs, a, b, d, e]
 
-private theorem transfer_abi {s expected actual : State} (beforeABI : ModeledCPUABI s expected)
+theorem transfer_abi {s expected actual : State} (beforeABI : ModeledCPUABI s expected)
     (cpu : CPUProjection expected = CPUProjection actual) : ModeledCPUABI s actual := by
   have regs := congrArg nonvolatile cpu
   have stack := congrArg State.sp cpu

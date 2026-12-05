@@ -786,6 +786,13 @@ crypto_kzg_fr_pow(result, base, exponent) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `result`, `base`, `exponent`.
 
+### Reference and proof
+
+- [Lean Fr exponentiation reference](../../lean/Reference/KzgFrPow.lean).
+- [ARM64 equal statement](../../lean/Proofs/KzgFrPow/ARMEqual.lean).
+- [x86-64 equal statement](../../lean/Proofs/KzgFrPow/X86Equal.lean).
+- [RV64 equal statement](../../lean/Proofs/KzgFrPow/RISCVEqual.lean).
+
 ## Function `crypto_kzg_fr_inverse`
 
 Computes a^(r - 2), which is 1 / a for a not 0, and 0 for a = 0 (`Fr.inverse`).

@@ -1319,6 +1319,53 @@ jobs:
         with:
           name: secp256k1-mod-mul-equal-checked
           path: checked/checked-equal-secp256k1-mod-mul.json
+      - name: Download that run's P-256 modular Montgomery exponentiation proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: p256-mod-pow-proof-checks
+          path: p256-mod-pow-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate P-256 modular Montgomery exponentiation on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_POW_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.P256_MOD_POW_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-mod-pow-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --p256-mod-pow \
+            --candidate candidate --evidence p256-mod-pow-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/p256-mod-pow-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-p256-mod-pow.json
+      - name: Publish P-256 modular Montgomery exponentiation technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: p256-mod-pow-equal-checked
+          path: checked/checked-equal-p256-mod-pow.json
+      - name: Validate secp256k1 modular Montgomery exponentiation on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_MOD_POW_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_MOD_POW_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/secp256k1-mod-pow-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --secp256k1-mod-pow \
+            --candidate candidate --evidence p256-mod-pow-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/secp256k1-mod-pow-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-secp256k1-mod-pow.json
+      - name: Publish secp256k1 modular Montgomery exponentiation technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: secp256k1-mod-pow-equal-checked
+          path: checked/checked-equal-secp256k1-mod-pow.json
       - name: Download that run's BLS base-field Montgomery multiplication proof evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -1400,6 +1447,87 @@ jobs:
         with:
           name: bls-fp2-square-equal-checked
           path: checked/checked-equal-bls-fp2-square.json
+      - name: Download that run's BLS quadratic-extension Montgomery scaling proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: bls-fp2-mul-fp-proof-checks
+          path: bls-fp2-mul-fp-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate BLS quadratic-extension Montgomery scaling on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_FP_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_MUL_FP_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-mul-fp-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-mul-fp \
+            --candidate candidate --evidence bls-fp2-mul-fp-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp2-mul-fp-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp2-mul-fp.json
+      - name: Publish BLS quadratic-extension Montgomery scaling technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp2-mul-fp-equal-checked
+          path: checked/checked-equal-bls-fp2-mul-fp.json
+      - name: Download that run's BLS base-field Montgomery normalization proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: bls-fp-canonical-proof-checks
+          path: bls-fp-canonical-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate BLS base-field Montgomery normalization on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_CANONICAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_CANONICAL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-canonical-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-canonical \
+            --candidate candidate --evidence bls-fp-canonical-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp-canonical-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp-canonical.json
+      - name: Publish BLS base-field Montgomery normalization technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp-canonical-equal-checked
+          path: checked/checked-equal-bls-fp-canonical.json
+      - name: Download that run's BLS base-field big-endian serialization proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: bls-fp-to-bytes-proof-checks
+          path: bls-fp-to-bytes-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate BLS base-field big-endian serialization on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_TO_BYTES_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_TO_BYTES_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-to-bytes-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-to-bytes \
+            --candidate candidate --evidence bls-fp-to-bytes-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp-to-bytes-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp-to-bytes.json
+      - name: Publish BLS base-field big-endian serialization technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp-to-bytes-equal-checked
+          path: checked/checked-equal-bls-fp-to-bytes.json
       - name: Download that run's BLS Fp6 multiplication by v proof evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -1601,6 +1729,34 @@ jobs:
         with:
           name: kzg-fr-inverse-equal-checked
           path: checked/checked-equal-kzg-fr-inverse.json
+
+      - name: Download that run's KZG scalar-field exponentiation proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: kzg-fr-pow-proof-checks
+          path: kzg-fr-pow-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate KZG scalar-field exponentiation on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_POW_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_POW_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-pow-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-pow \
+            --candidate candidate --evidence kzg-fr-pow-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-fr-pow-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-fr-pow.json
+      - name: Publish KZG scalar-field exponentiation technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-fr-pow-equal-checked
+          path: checked/checked-equal-kzg-fr-pow.json
 
       - name: Download that run's KZG big-endian scalar serialization proof evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2

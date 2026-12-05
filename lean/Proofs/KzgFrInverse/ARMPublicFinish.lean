@@ -4,6 +4,7 @@ import Proofs.KzgFrInverse.ARMPublicReturn
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
 open Crypto.Poly1305.ARM64 (Replay fragment_replay checkStraightLine_permitted)
@@ -11,7 +12,8 @@ open Crypto.AES128CTR.ARM64 (PublicRegisters replay_public)
 open Crypto.HMACSHA256.ARM64 (restoreCode)
 open Crypto.P256.ModAdd.ARM64 (ReadBlock)
 
-private theorem finish_replay {base : Word} {s t : State} (input : PowerInputs base s) (body : BodyResult base s t) :
+private theorem finish_replay {base : Word} {s t : State} {e : ExponentWords} {value : Nat}
+    (input : PowerInputs base s e) (body : BodyResult base s t e value) :
     ∃ events, Replay (imageAt base .power) t powerReturn events (finishedPower t) := by
   have done := return_path_effect body (input.output_grant body) (input.restore_grants body)
   exact fragment_replay power_exit_fetched body.exitPC body.returnGrants.powerCode done.2.2.2.2.1
@@ -97,8 +99,9 @@ private theorem finish_trace_eq {base : Word} {entryS entryT s t : State} {a b :
   have done := restore_public afterS afterT restoreS restoreT paired.2.pc paired.2.stack link
   rw [eventS, eventT, paired.1, done]
 
-theorem PowerInputs.paired_finish {base : Word} {s t u v : State}
-    (a : PowerInputs base s) (b : PowerInputs base t) (left : BodyResult base s u) (right : BodyResult base t v)
+theorem PowerInputs.paired_finish {base : Word} {s t u v : State} {e : ExponentWords} {aValue bValue : Nat}
+    (a : PowerInputs base s e) (b : PowerInputs base t e)
+    (left : BodyResult base s u e aValue) (right : BodyResult base t v e bValue)
     (stack : s.sp = t.sp) (dest : s.readReg64 .x0 = t.readReg64 .x0) (link : s.readReg64 .lr = t.readReg64 .lr) :
     ∃ events, events.length = 14 ∧ LinkedExecution (imageAt base) u events (finishedPower u) ∧
       LinkedExecution (imageAt base) v events (finishedPower v) := by

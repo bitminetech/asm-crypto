@@ -1,0 +1,18 @@
+import Reference.BlsFpCanonical
+
+open EthLib.Base.ByteOrder (ofLE toLE)
+
+private def answers : List (Nat × Nat) := [
+  (0x0, 0x0),
+  (0x1, 0x14fec701e8fb0ce9ed5e64273c4f538b1797ab1458a88de9343ea97914956dc87fe11274d898fafbf4d38259380b4820),
+  (0x2, 0xffc7c19987633398fa120983552fa3ecab80aa3bdcc0913014c80513279e56ce11624eaffddf5f82fa804b27016e595),
+  (0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaaa, 0x5024ae85084d9b05dbd438f06fc594c4cdfa0709adc84d632f22927e21b885b9ecaed89d8bb0503c52b7da6c7f4628b),
+  (0xd0088f51cbff34d258dd3db21a5d66bb23ba5c279c2895fb39869507b587b120f55ffff58a9ffffdcff7fffffffd555, 0xf81ae6945026025546c75a2a5240311d8ab75fac730cbcacd117de46c663f3fdebb76c445078281bf953ed363fa069b),
+  (0x10000000000000000, 0xaa2a05ca9bba8c2d584cad20047e061972f3048b195492c15bc821de7c116c972debbfc4e254cc0a55b89e154a30124),
+  (0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff, 0x1305a6836e85963e8abd109e291670a7ac967202be17c0399515af0c7f2b770bfc19f71701debea72f7627bb85fc0693),
+  (0x15f65ec3fa80e4935c071a97a256ec6d77ce5853705257455f48985753c758baebf4000bc40c0002760900000002fffd, 0x1),
+  (0x40ab3263eff0206ef148d1ea0f4c069eca8f3318332bb7a07e83a49a2e99d6932b7fff2ed47fffd43f5fffffffcaaae, 0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaaa)
+]
+
+#guard answers.all (fun (raw, expected) =>
+  ofLE (Crypto.BlsFpCanonical.referenceBytes (toLE 48 raw)) == expected)

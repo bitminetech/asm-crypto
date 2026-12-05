@@ -3,6 +3,7 @@ import Proofs.KzgFrInverse.ARMPowerInputs
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords)
 open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported
 open Crypto.HMACSHA256.ARM64
@@ -21,7 +22,7 @@ theorem words_writable (m : Arm64.Memory) (dst src : Word) (n : Nat) (words : Na
     by simpa only [writeWords_canWrite] using write.third,
     by simpa only [writeWords_canWrite] using write.fourth⟩
 
-theorem PowerInputs.before_copy {base : Word} {s : State} (a : PowerInputs base s) : InputGrants s := by
+theorem PowerInputs.before_copy {base : Word} {s : State} {e : ExponentWords} (a : PowerInputs base s e) : InputGrants s := by
   have source : ReadBlock s.mem (sourceArea s).base :=
     read_block _ _ a.source a.sourceRead (by change 32 ≤ 32; decide)
   have write := a.local_write 32 (by decide)
@@ -31,7 +32,7 @@ theorem PowerInputs.before_copy {base : Word} {s : State} (a : PowerInputs base 
   · exact words_readable _ _ _ _ _ source
   · exact words_writable _ _ _ _ _ write
 
-theorem PowerInputs.preserve_saved_write {base : Word} {s : State} (a : PowerInputs base s)
+theorem PowerInputs.preserve_saved_write {base : Word} {s : State} {e : ExponentWords} (a : PowerInputs base s e)
     {src : Region} (valid : src.Valid) (apart : (localArea s).Disjoint src) (fits : 32 ≤ src.bytes) :
     readLimbs (frameMem s 96) src.base = readLimbs s.mem src.base := by
   have matchSaved := write_other_words s.mem (fun i => s.readReg64 (savedRegister i)) 12 (localSave s) src
@@ -39,7 +40,7 @@ theorem PowerInputs.preserve_saved_write {base : Word} {s : State} (a : PowerInp
   rw [local_save_base] at matchSaved
   exact matchSaved
 
-theorem PowerInputs.initialization {base : Word} {s : State} (a : PowerInputs base s) : InitialGrants s := by
+theorem PowerInputs.initialization {base : Word} {s : State} {e : ExponentWords} (a : PowerInputs base s e) : InitialGrants s := by
   let input := a.before_copy
   have after := after_input s input
   have one : ReadBlock s.mem (literalOne s).base := read_block _ _ a.one a.oneRead (by change 32 ≤ 32; decide)

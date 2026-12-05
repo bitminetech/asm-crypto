@@ -6,24 +6,24 @@ open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (move move_effect)
 
-private theorem shiftImmediate_keeps (s : Cpu) (live : s.ms = none) (r : GPR) (held : r ≠ .rax) :
+theorem shiftImmediate_keeps (s : Cpu) (live : s.ms = none) (r : GPR) (held : r ≠ .rax) :
     (step selectLimb s).regs.get r = s.regs.get r := by
   simp (config := {decide := true}) [selectLimb, step, Cpu.stopped, live, Op.lockIllegal, Flags.shiftCount,
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
     Value.trunc_q, Value.writeView_q, Regs.get_set_ne, Ne.symm held]
 
-private theorem shiftCL_keeps (s : Cpu) (live : s.ms = none) (r : GPR) (held : r ≠ .rax) :
+theorem shiftCL_keeps (s : Cpu) (live : s.ms = none) (r : GPR) (held : r ≠ .rax) :
     (step shiftByCL s).regs.get r = s.regs.get r := by
   by_cases zero : Flags.shiftCount .q ((Value.trunc .b (s.regs.get .rcx)).setWidth 8) = 0 <;>
     simp (config := {decide := true}) [shiftByCL, step, Cpu.stopped, live, Op.lockIllegal,
       Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
       Value.trunc_q, Value.writeView_q, Regs.get_set_ne, Ne.symm held, zero]
 
-private theorem test_regs (s : Cpu) (live : s.ms = none) : (step testLowBit s).regs = s.regs := by
+theorem test_regs (s : Cpu) (live : s.ms = none) : (step testLowBit s).regs = s.regs := by
   simp [testLowBit, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem, Operand.locked,
     Cpu.readOperand, Cpu.getReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit]
 
-private theorem jcc_regs (s : Cpu) (cc : Cc) (disp : Val) (live : s.ms = none) :
+theorem jcc_regs (s : Cpu) (cc : Cc) (disp : Val) (live : s.ms = none) :
     (step ⟨.jcc cc disp, 2⟩ s).regs = s.regs := by
   by_cases taken : cc.eval s.flags = true <;> by_cases target : canonical (s.rip + 2#64 + disp) = true <;>
     simp [step, Op.lockIllegal, Cpu.stopped, live, Cpu.setRipChecked, Cpu.halt, Cpu.setRip, taken, target]

@@ -4,6 +4,7 @@ import Proofs.KzgFrInverse.ARMFinish
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
 open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported
 open Crypto.HMACSHA256.ARM64
@@ -31,7 +32,7 @@ theorem local_save_base (s : State) : (localSave s).base = s.sp - 96#64 := by
   rw [BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-structure PowerInputs (base : Word) (s : State) : Prop where
+structure PowerInputs (base : Word) (s : State) (e : ExponentWords := inverseWords) : Prop where
   live : s.status = .Running
   pc : s.pc = powerBase base
   power : (imageAt base .power).CodeLoaded s.mem
@@ -58,27 +59,27 @@ structure PowerInputs (base : Word) (s : State) : Prop where
   modulusRead : ∀ p, (poolRegion base).Contains p → s.mem.canRead p 1 = true
   oneMatch : readLimbs s.mem (literalOne s).base = oneWords
   exponentMatch : ∀ i, i < 4 →
-    s.mem.read64 ((literalExponent s).base + BitVec.ofNat 64 (8 * i)) = exponentWord i
+    s.mem.read64 ((literalExponent s).base + BitVec.ofNat 64 (8 * i)) = e.word i
   modulusMatch : readLimbs s.mem (poolRegion base).base = modulusWords
   inverseMatch : s.mem.read64 ((poolRegion base).base + 32#64) = BitVec.ofNat 64 negInverse
   canonical : (readLimbs s.mem (sourceArea s).base).value < modulus
 
-theorem PowerInputs.acc_valid {base : Word} {s : State} (args : PowerInputs base s) : (localAcc s).Valid :=
+theorem PowerInputs.acc_valid {base : Word} {s : State} {e : ExponentWords} (args : PowerInputs base s e) : (localAcc s).Valid :=
   subregion_valid args.stack (by change 32 ≤ 160; decide)
 
-theorem PowerInputs.copy_valid {base : Word} {s : State} (args : PowerInputs base s) : (localCopy s).Valid :=
+theorem PowerInputs.copy_valid {base : Word} {s : State} {e : ExponentWords} (args : PowerInputs base s e) : (localCopy s).Valid :=
   subregion_valid args.stack (by change 64 ≤ 160; decide)
 
-theorem PowerInputs.saved_valid {base : Word} {s : State} (args : PowerInputs base s) : (localSave s).Valid :=
+theorem PowerInputs.saved_valid {base : Word} {s : State} {e : ExponentWords} (args : PowerInputs base s e) : (localSave s).Valid :=
   subregion_valid args.stack (by change 160 ≤ 160; decide)
 
-theorem PowerInputs.disjoint {base : Word} {s : State} (args : PowerInputs base s) {r : Region}
+theorem PowerInputs.disjoint {base : Word} {s : State} {e : ExponentWords} (args : PowerInputs base s e) {r : Region}
     (separate : (localArea s).Disjoint r) (off width : Nat) (bound : off + width ≤ 160) :
     (subregion (localArea s) off width).Disjoint r := by
   intro p h
   exact separate p ⟨subregion_member args.stack bound h.1, h.2⟩
 
-theorem PowerInputs.frame_grants {base : Word} {s : State} (args : PowerInputs base s) : SaveGrants s := by
+theorem PowerInputs.frame_grants {base : Word} {s : State} {e : ExponentWords} (args : PowerInputs base s e) : SaveGrants s := by
   refine ⟨args.aligned, args.savedAligned, ?_⟩
   intro i
   rw [← local_save_base]
@@ -86,13 +87,13 @@ theorem PowerInputs.frame_grants {base : Word} {s : State} (args : PowerInputs b
     args.stackWrite p (subregion_member args.stack (by change 160 ≤ 160; decide) h)) _ _
       (by change 8 * i.val + 8 ≤ 96; have := i.isLt; omega)
 
-theorem PowerInputs.local_read {base : Word} {s : State} (args : PowerInputs base s) (off : Nat)
+theorem PowerInputs.local_read {base : Word} {s : State} {e : ExponentWords} (args : PowerInputs base s e) (off : Nat)
     (fits : off + 32 ≤ 160) : ReadBlock s.mem (subregion (localArea s) off 32).base := by
   apply read_block _ _ (subregion_valid args.stack fits) _ (by change 32 ≤ 32; decide)
   intro p h
   exact args.stackRead p (subregion_member args.stack fits h)
 
-theorem PowerInputs.local_write {base : Word} {s : State} (args : PowerInputs base s) (off : Nat)
+theorem PowerInputs.local_write {base : Word} {s : State} {e : ExponentWords} (args : PowerInputs base s e) (off : Nat)
     (fits : off + 32 ≤ 160) : WriteBlock s.mem (subregion (localArea s) off 32).base := by
   apply write_block _ _ (subregion_valid args.stack fits) _ (by change 32 ≤ 32; decide)
   intro p h

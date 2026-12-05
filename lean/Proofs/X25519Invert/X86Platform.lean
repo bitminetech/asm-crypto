@@ -26,7 +26,7 @@ private theorem local_platform (s : Cpu) (i : Instr) (form : LocalForm i) (live 
       simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, Cpu.getReg, Cpu.readOperand,
         Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, imulrEncodable, Flags.mulFlags, platformState]
 
-private theorem linked_platform {i : Instr} (form : LinkedForm i) (s : Cpu) (live : s.ms = none) :
+theorem linked_platform {i : Instr} (form : LinkedForm i) (s : Cpu) (live : s.ms = none) :
     platformState (step i s) = platformState s := by
   cases form with
   | localInstruction known => exact local_platform s i known live

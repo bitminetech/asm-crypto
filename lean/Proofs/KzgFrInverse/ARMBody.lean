@@ -4,6 +4,7 @@ import Proofs.KzgFrInverse.ARMLoop
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.P256.ModAdd (Words)
@@ -14,14 +15,18 @@ open EthLib.Cryptography.Bls (Fr)
 
 def afterRounds (s : State) : State := runRounds 254 (scanResult (initialized s))
 
-structure BodyResult (base : Word) (s t : State) : Prop where
+def inverseAnswer (s : State) : Nat :=
+  encodeValue (Fr.inverse (decodeValue (readLimbs s.mem (s.readReg64 .x1)).value))
+
+structure BodyResult (base : Word) (s t : State) (e : ExponentWords := inverseWords)
+    (value : Nat := inverseAnswer s) : Prop where
   path : ∃ events, LinkedExecution (imageAt base) s events t
   exitPC : t.pc = powerBase base + 0xb4#64
   locals : t.sp = powerLocals s
   destination : t.readReg64 .x19 = s.readReg64 .x0
-  returnGrants : RoundResources base t
+  returnGrants : RoundResources base t e
   frame : ∀ p, 32 ≤ (p - powerLocals s).toNat → t.mem.cells p = (afterInput s).mem.cells p
-  result : squareValue t = encodeValue (Fr.inverse (decodeValue (readLimbs s.mem (s.readReg64 .x1)).value))
+  result : squareValue t = value
 
 theorem loop_value {base : Word} {s t : State} (completed : LoopResult base s t 254) (raw : Nat)
     (canon : raw < modulus) (copied : copyValue s = raw)
@@ -35,9 +40,9 @@ theorem loop_value {base : Word} {s t : State} (completed : LoopResult base s t 
       congrArg (fun input => inverseBits.foldl (updatePower input) (radix % modulus)) encoded.symm
     _ = _ := inverse_value (decodeValue raw)
 
-structure ReadyForScan (base : Word) (s t : State) : Prop where
+structure ReadyForScan (base : Word) (s t : State) (e : ExponentWords := inverseWords) : Prop where
   path : ∃ events, LinkedExecution (imageAt base) s events t
-  resources : RoundResources base t
+  resources : RoundResources base t e
   site : t.pc = powerBase base + 0x60#64
   counter : t.readReg64 .x21 = 255#64
   accumulator : squareValue t = radix % modulus
@@ -48,12 +53,12 @@ structure ReadyForScan (base : Word) (s t : State) : Prop where
 
 attribute [local irreducible] initialized scanResult runRounds
 
-theorem at_scan {base : Word} {s : State} (start : InitialGrants s)
+theorem at_scan {base : Word} {s : State} {e : ExponentWords} (start : InitialGrants s)
     (pc : s.pc = powerBase base) (live : s.status = .Running)
     (loaded : (imageAt base .power).CodeLoaded s.mem)
-    (resources : RoundResources base (initialized s))
+    (resources : RoundResources base (initialized s) e)
     (copy : copyValue (initialized s) = (readLimbs s.mem (s.readReg64 .x1)).value) :
-    ReadyForScan base s (initialized s) := by
+    ReadyForScan base s (initialized s) e := by
   rcases initialization_result s start with ⟨atScan, stack, _, counter, dest, _, readyMem⟩
   refine ⟨initialization_path s start pc loaded live, resources, ?_, counter, ?_, copy, stack, readyMem, dest⟩
   · rw [atScan, pc]

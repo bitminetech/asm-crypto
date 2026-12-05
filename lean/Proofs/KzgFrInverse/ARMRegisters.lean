@@ -110,7 +110,7 @@ theorem path_keeps {base : Word} {s out : State} {events : List InstructionObser
   | nil => exact RegisterFrame.refl _ _
   | step _ _ site _ _ ih => exact (keep_frame _ (image_keeps site) _).trans ih
 
-private theorem nonvolatile_saved (s out : State)
+theorem nonvolatile_saved (s out : State)
     (saved : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val))
     (guarded : out.readReg64 .x18 = s.readReg64 .x18) : nonvolatile out = nonvolatile s := by
   funext i

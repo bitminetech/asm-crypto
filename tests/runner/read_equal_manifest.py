@@ -15,11 +15,40 @@ import sys
 PACKED_SOURCES = b"ASM-EQUAL-SOURCES1\n"
 REFERENCED_SOURCES = b"ASM-EQUAL-SOURCE-TABLE1\n"
 INDEXED_SOURCES = b"ASM-EQUAL-SOURCE-TABLE2\n"
+DIGESTED_SOURCES = b"ASM-EQUAL-SOURCE-DIGEST1\n"
 SOURCE_HASH_LENGTH = 32
 
 
 def canonical_bytes(manifest):
     return (json.dumps(manifest, separators=(",", ":"), sort_keys=True) + "\n").encode()
+
+
+def compact_sources(raw):
+    manifest = json.loads(raw)
+    sources = manifest.pop("source_sha256")
+    manifest["source_sha256_digest"] = hashlib.sha256(canonical_bytes(sources)).hexdigest()
+    return base64.b64encode(gzip.compress(DIGESTED_SOURCES + canonical_bytes(manifest), mtime=0))
+
+
+def expand_source_digest(raw, source_hashes):
+    """Rebuild the canonical manifest from bytes read by the trusted verifier."""
+    if not raw.startswith(DIGESTED_SOURCES):
+        return raw
+    manifest = json.loads(raw[len(DIGESTED_SOURCES):])
+    if type(manifest) is not dict or "source_sha256" in manifest or "source_sha256_digest" not in manifest:
+        raise ValueError("invalid compact expected source manifest")
+    expected = manifest.pop("source_sha256_digest")
+    sources = source_hashes()
+    if hashlib.sha256(canonical_bytes(sources)).hexdigest() != expected:
+        raise ValueError("externally selected source closure digest differs")
+    manifest["source_sha256"] = sources
+    return canonical_bytes(manifest)
+
+
+def hash_sources(root, paths, digest):
+    if any(path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root) for path in paths):
+        raise ValueError("expected proof sources must be regular files inside the candidate checkout")
+    return {path.relative_to(root).as_posix(): digest(root, path) for path in paths}
 
 
 def pack_sources(raw, source_table=None):

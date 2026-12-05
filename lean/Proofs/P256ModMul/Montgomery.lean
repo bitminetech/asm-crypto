@@ -109,6 +109,10 @@ private theorem radix_coprime (m negInverse : Nat) (h : Modulus m negInverse) : 
     rwa [Nat.add_sub_cancel] at diff
   exact (Nat.coprime_pow_left_iff (n := 4) (by decide) wordRadix m).2 (Nat.dvd_one.mp one)
 
+/-- A valid Montgomery reduction record determines a modulus coprime to its radix. -/
+theorem Modulus.coprime_radix {m negInverse : Nat} (h : Modulus m negInverse) : Nat.Coprime radix m :=
+  radix_coprime m negInverse h
+
 /-- The bounded loop result, after its final subtraction, equals ordinary Montgomery multiplication. -/
 theorem reduce (m negInverse a : Nat) (h : Modulus m negInverse)
     (digits : List Nat) (size : digits.length = 4) (left : a < radix) (right : encoded digits < m) :

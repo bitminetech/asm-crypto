@@ -4,6 +4,7 @@ import Proofs.KzgFrInverse.X86ControlPath
 namespace Crypto.Kzg.FrInverse.X86_64
 
 open X86 Crypto.Baseline
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.X86_64 (byteView byteView_read64)
@@ -13,7 +14,7 @@ open Crypto.Kzg.FrMul.X86_64 (DataPermitted correctionConstants constantWord poo
 open Crypto.P256.ModAdd.X86_64 (readLimbs)
 open EthLib.Cryptography.Bls (Fr)
 
-structure RoundResources (base : Val) (auth : Authority) (s : Cpu) : Prop where
+structure RoundResources (base : Val) (auth : Authority) (s : Cpu) (e : ExponentWords := inverseWords) : Prop where
   live : s.ms = none
   memory : RoundMemory base auth s
   code : loaded Wrapper.power.bytes (Wrapper.power.address base) s
@@ -23,9 +24,9 @@ structure RoundResources (base : Val) (auth : Authority) (s : Cpu) : Prop where
   expExtent : (⟨s.regs.get .rbp, 32⟩ : Region).Valid
   expRead : ∀ p, (⟨s.regs.get .rbp, 32⟩ : Region).Contains p → canonical p = true ∧ auth.readable p
   expSeparate : (roundStack s).Disjoint ⟨s.regs.get .rbp, 32⟩
-  exponent : ExponentLoaded s
+  exponent : ExponentLoaded s e
 
-theorem RoundResources.product {base : Val} {auth : Authority} {s : Cpu} (res : RoundResources base auth s)
+theorem RoundResources.product {e : ExponentWords} {base : Val} {auth : Authority} {s : Cpu} (res : RoundResources base auth s e)
     (site : ProductSite) (pc : s.rip = powerBase base + BitVec.ofNat 64 site.offset) :
     RoundProductReady site base auth s := by
   have target := (res.productExec.code 0 (by decide +kernel)).1
@@ -34,13 +35,13 @@ theorem RoundResources.product {base : Val} {auth : Authority} {s : Cpu} (res : 
   have input : InputsReady site base auth s := ⟨pc, res.live, canonical, res.memory⟩
   exact input.ready res.code res.powerExec res.productCode res.productExec (site.link_canonical res.powerExec)
 
-theorem RoundResources.exp_grant {base : Val} {auth : Authority} {s : Cpu} (r : RoundResources base auth s)
+theorem RoundResources.exp_grant {e : ExponentWords} {base : Val} {auth : Authority} {s : Cpu} (r : RoundResources base auth s e)
     (i : Fin 256) : DataPermitted auth ⟨false, tableAddress s i.val, 8⟩ := by
   exact region_data auth ⟨s.regs.get .rbp, 32⟩ r.expExtent false r.expRead (8 * (i.val / 64)) 8
     (by change 8 * (i.val / 64) + 8 ≤ 32; have := i.isLt; omega)
 
-theorem RoundResources.branch_target {base : Val} {auth : Authority} {s : Cpu}
-    (r : RoundResources base auth s) (i : Nat) (inside : i < Crypto.Keccak256.byteLength Wrapper.power.bytes) :
+theorem RoundResources.branch_target {e : ExponentWords} {base : Val} {auth : Authority} {s : Cpu}
+    (r : RoundResources base auth s e) (i : Nat) (inside : i < Crypto.Keccak256.byteLength Wrapper.power.bytes) :
     canonical (powerBase base + BitVec.ofNat 64 i) = true :=
   (r.powerExec.code i inside).1
 
@@ -59,10 +60,10 @@ theorem RoundProductReady.outside_read {base : Val} {auth : Authority} {site : P
 attribute [local irreducible] ProductSite.callee ProductSite.result
 
 set_option maxRecDepth 8192 in
-theorem RoundResources.after_product {base : Val} {auth : Authority} {s : Cpu} {site : ProductSite}
-    (r : RoundResources base auth s) (ready : RoundProductReady site base auth s) (a b : Fr)
+theorem RoundResources.after_product {e : ExponentWords} {base : Val} {auth : Authority} {s : Cpu} {site : ProductSite}
+    (r : RoundResources base auth s e) (ready : RoundProductReady site base auth s) (a b : Fr)
     (word : (readLimbs (site.result s).mem (accumulator (site.result s))).value = encodeValue (a * b)) :
-    RoundResources base auth (site.result s) := by
+    RoundResources base auth (site.result s) e := by
   let t := site.result s
   have regs := ready.retire_registers.2
   have stack : roundStack t = roundStack s :=
@@ -95,10 +96,10 @@ theorem RoundResources.after_product {base : Val} {auth : Authority} {s : Cpu} {
     exact (ready.outside_read r.memory.span _ r.expExtent r.expSeparate (8 * i.val)
       (by change 8 * i.val + 8 ≤ 32; have := i.isLt; omega)).trans (r.exponent i)
 
-theorem RoundResources.after_control {base : Val} {auth : Authority} {s t : Cpu}
-    (r : RoundResources base auth s) (live : t.ms = none) (same : t.mem = s.mem)
+theorem RoundResources.after_control {e : ExponentWords} {base : Val} {auth : Authority} {s t : Cpu}
+    (r : RoundResources base auth s e) (live : t.ms = none) (same : t.mem = s.mem)
     (stackEq : t.regs.get .rsp = s.regs.get .rsp) (ptrEq : t.regs.get .rbp = s.regs.get .rbp) :
-    RoundResources base auth t := by
+    RoundResources base auth t e := by
   have stack : roundStack t = roundStack s := congrArg (fun p => (⟨p - 48#64, 112⟩ : Region)) stackEq
   have exponent : (⟨t.regs.get .rbp, 32⟩ : Region) = ⟨s.regs.get .rbp, 32⟩ :=
     congrArg (fun p => (⟨p, 32⟩ : Region)) ptrEq

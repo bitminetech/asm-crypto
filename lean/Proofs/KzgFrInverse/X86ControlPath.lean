@@ -4,6 +4,7 @@ import Proofs.KzgFrInverse.X86Fragments
 namespace Crypto.Kzg.FrInverse.X86_64
 
 open X86 Crypto.Baseline
+open Crypto.Kzg.FrPow (ExponentWords)
 open Crypto.Poly1305.X86_64 (CodeAuthority DataGrants loaded localAccesses execute_append move move_effect)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.X25519.Mul.X86_64 (publicEvents)
@@ -84,13 +85,13 @@ theorem TestKind.grants (kind : TestKind) {a : Authority} {s : Cpu}
   cases kind <;> exact ⟨empty_data _ _ rfl, empty_data _ _ rfl, load,
     empty_data _ _ rfl, empty_data _ _ rfl, empty_data _ _ rfl, empty_data _ _ rfl, trivial⟩
 
-theorem TestKind.replay (kind : TestKind) {base : Val} {a : Authority} {s : Cpu}
+theorem TestKind.replay (kind : TestKind) {e : ExponentWords} {base : Val} {a : Authority} {s : Cpu}
     (pc : s.rip = powerBase base + BitVec.ofNat 64 kind.offset)
     (code : loaded Wrapper.power.bytes (Wrapper.power.address base) s)
     (exec : CodeAuthority Wrapper.power.bytes (Wrapper.power.address base) a)
     (index : Fin 256) (alive : s.ms = none) (count : s.regs.get .r12 = BitVec.ofNat 64 index.val)
     (mayRead : DataPermitted a ⟨false, tableAddress s index.val, 8⟩)
-    (literal : ExponentLoaded s) (target : canonical (s.rip + (22#64 + kind.displacement)) = true) :
+    (literal : ExponentLoaded s e) (target : canonical (s.rip + (22#64 + kind.displacement)) = true) :
     LinkedReplay base a s (publicEvents kind.code s) (readExponent kind s) := by
   have safe := (read_exponent_effect kind s index alive count literal target).2.1
   have effect : execute kind.code s = readExponent kind s := by rw [TestKind.code, execute_append]; rfl

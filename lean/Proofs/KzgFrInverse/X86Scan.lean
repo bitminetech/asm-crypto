@@ -3,6 +3,7 @@ import Proofs.KzgFrInverse.X86ExponentTable
 namespace Crypto.Kzg.FrInverse.X86_64
 
 open X86
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.X25519.Invert.X86_64 (shiftByCL testLowBit shift_data test_data decrement decrement_effect)
 
@@ -11,8 +12,8 @@ def afterTest (kind : TestKind) (s : Cpu) :=
 
 def readExponent (kind : TestKind) (s : Cpu) := afterTest kind (execute exponentPrefix s)
 
-def ExponentLoaded (s : Cpu) : Prop :=
-  ∀ j : Fin 4, s.mem.readSize .q (s.regs.get .rbp + BitVec.ofNat 64 (8 * j.val)) = exponentWord j.val
+def ExponentLoaded (s : Cpu) (e : ExponentWords := inverseWords) : Prop :=
+  ∀ j : Fin 4, s.mem.readSize .q (s.regs.get .rbp + BitVec.ofNat 64 (8 * j.val)) = e.word j.val
 
 theorem after_test_keeps (kind : TestKind) (s : Cpu) (r : GPR) (outside : GPR.rax ≠ r) (live : s.ms = none)
     (target : canonical (s.rip + (7#64 + kind.displacement)) = true) :
@@ -40,28 +41,28 @@ theorem after_test_keeps (kind : TestKind) (s : Cpu) (r : GPR) (outside : GPR.ra
   rw [flagsOnly]
   exact shiftKeeps
 
-theorem read_exponent_effect (kind : TestKind) (s : Cpu) (i : Fin 256) (live : s.ms = none)
-    (count : s.regs.get .r12 = BitVec.ofNat 64 i.val) (loaded : ExponentLoaded s)
+theorem read_exponent_effect (kind : TestKind) {e : ExponentWords} (s : Cpu) (i : Fin 256) (live : s.ms = none)
+    (count : s.regs.get .r12 = BitVec.ofNat 64 i.val) (loaded : ExponentLoaded s e)
     (target : canonical (s.rip + (22#64 + kind.displacement)) = true) :
     let out := readExponent kind s
-    out.rip = s.rip + (if kind.taken (inverseExponent.testBit i.val) then 22#64 + kind.displacement else 22#64) ∧
+    out.rip = s.rip + (if kind.taken (e.value.testBit i.val) then 22#64 + kind.displacement else 22#64) ∧
       out.ms = none ∧ out.mem = s.mem ∧ out.regs.get .r12 = s.regs.get .r12 ∧ out.regs.get .rbp = s.regs.get .rbp := by
   let table := execute exponentPrefix s
   obtain ⟨pc, idx, gotLimb, running, memory, carryCounter, carryPointer⟩ := exponent_prefix s i live count
   have index : i.val / 64 < 4 := by have := i.isLt; omega
-  have word : table.regs.get .rax = exponentWord (i.val / 64) := gotLimb.trans (loaded ⟨i.val / 64, index⟩)
+  have word : table.regs.get .rax = e.word (i.val / 64) := gotLimb.trans (loaded ⟨i.val / 64, index⟩)
   have addr : table.rip + (7#64 + kind.displacement) = s.rip + (22#64 + kind.displacement) := by
     change (execute exponentPrefix s).rip + _ = _
     rw [pc, BitVec.add_assoc, ← BitVec.add_assoc (15#64)]
     rfl
   have check : canonical (table.rip + (7#64 + kind.displacement)) = true := addr.symm ▸ target
-  have bit := exponent_branch kind table i running idx word check
+  have bit := exponent_branch kind (e := e) table i running idx word check
   refine ⟨?_, bit.2.1, bit.2.2.trans memory, ?_, ?_⟩
   · change (afterTest kind table).rip = _
     have observed : (afterTest kind table).rip = table.rip +
-        (if kind.taken (inverseExponent.testBit i.val) then 7#64 + kind.displacement else 7#64) := bit.1
+        (if kind.taken (e.value.testBit i.val) then 7#64 + kind.displacement else 7#64) := bit.1
     rw [observed]
-    cases kind.taken (inverseExponent.testBit i.val) with
+    cases kind.taken (e.value.testBit i.val) with
     | false =>
       change (execute exponentPrefix s).rip + 7#64 = _
       rw [pc, BitVec.add_assoc]

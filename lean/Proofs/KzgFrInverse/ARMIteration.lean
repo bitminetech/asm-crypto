@@ -4,6 +4,7 @@ import Proofs.KzgFrInverse.ARMProductMemory
 namespace Crypto.Kzg.FrInverse.ARM64
 
 open Arm64
+open Crypto.Kzg.FrPow (ExponentWords inverseWords)
 open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
@@ -15,18 +16,18 @@ open Crypto.Kzg.FrMul (referenceValue)
 
 def exponentRegion (s : State) : Region := ⟨s.readReg64 .x20, 32⟩
 
-structure RoundResources (base : Word) (s : State) : Prop where
+structure RoundResources (base : Word) (s : State) (e : ExponentWords := inverseWords) : Prop where
   powerCode : (imageAt base .power).CodeLoaded s.mem
   productCode : (imageAt base .product).CodeLoaded s.mem
   live : s.status = .Running
   areas : ProductAreas base s
   productMemory : ProductMemory base s
-  exponent : ExponentMemory s
+  exponent : ExponentMemory s e
   exponentValid : (exponentRegion s).Valid
   exponentSeparate : (accumulatorRegion s).Disjoint (exponentRegion s)
 
-theorem RoundResources.after_control {base : Word} {s t : State}
-    (r : RoundResources base s) (frame : ControlFrame s t) : RoundResources base t := by
+theorem RoundResources.after_control {base : Word} {s t : State} {e : ExponentWords}
+    (r : RoundResources base s e) (frame : ControlFrame s t) : RoundResources base t e := by
   have accum : accumulatorRegion t = accumulatorRegion s := by simp [accumulatorRegion, frame.stack]
   have exponent : exponentRegion t = exponentRegion s := by simp [exponentRegion, frame.exponent]
   refine ⟨?_, ?_, frame.status.trans r.live, r.areas.same_stack frame.stack,
@@ -47,10 +48,10 @@ theorem RoundResources.after_control {base : Word} {s t : State}
 
 attribute [local irreducible] ProductSite.result
 
-theorem RoundResources.after_product {base : Word} {s : State} (r : RoundResources base s)
+theorem RoundResources.after_product {base : Word} {s : State} {e : ExponentWords} (r : RoundResources base s e)
     (site : ProductSite) (atSite : s.pc = powerBase base + BitVec.ofNat 64 site.prepareOffset) :
     let t := site.result s
-    (∃ events, LinkedExecution (imageAt base) s events t) ∧ RoundResources base t ∧
+    (∃ events, LinkedExecution (imageAt base) s events t) ∧ RoundResources base t e ∧
       t.pc = s.pc + 16#64 ∧ t.sp = s.sp ∧
       t.readReg64 .x19 = s.readReg64 .x19 ∧ t.readReg64 .x21 = s.readReg64 .x21 ∧
       (readLimbs t.mem (t.sp + 32#64)).value = (readLimbs s.mem (s.sp + 32#64)).value ∧
@@ -68,7 +69,7 @@ theorem RoundResources.after_product {base : Word} {s : State} (r : RoundResourc
     simp [accumulatorRegion, sp]
   have exp : exponentRegion (site.result s) = exponentRegion s := by simp [exponentRegion, show (site.result s).readReg64 .x20 = _ from x20]
   have expPC (i : Nat) : exponentAddress t i = exponentAddress s i := by simp [exponentAddress, x20]
-  have exponent : ExponentMemory t := by
+  have exponent : ExponentMemory t e := by
     constructor
     · intro i bounded
       rw [mem, expPC]
@@ -94,7 +95,7 @@ theorem AccumulatorFrame.trans {s t out : State} (a : AccumulatorFrame s t) (b :
   have apart : 32 ≤ (p - t.sp).toNat := stack.symm ▸ outside
   exact (b p apart).trans (a p outside)
 
-theorem product_writes_accumulator {base : Word} {s : State} (r : RoundResources base s)
+theorem product_writes_accumulator {base : Word} {s : State} {e : ExponentWords} (r : RoundResources base s e)
     (site : ProductSite) (pc : s.pc = powerBase base + BitVec.ofNat 64 site.prepareOffset) :
     AccumulatorFrame s (site.result s) := by
   obtain ⟨words, mem, _, _⟩ := site.serial_product s (powerBase base) pc (r.productMemory.operands site pc)

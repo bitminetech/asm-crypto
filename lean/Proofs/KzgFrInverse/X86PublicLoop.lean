@@ -6,6 +6,7 @@ noncomputable section
 namespace Crypto.Kzg.FrInverse.X86_64
 
 open X86 Crypto.Baseline
+open Crypto.Kzg.FrPow (ExponentWords)
 open EthLib.Cryptography.Bls (Fr)
 open Crypto.P256.ModAdd.X86_64 (readLimbs)
 open Crypto.X25519.Mul.X86_64 (publicEvents)
@@ -14,15 +15,15 @@ structure RoundPointers (s t : Cpu) : Prop where
   stack : s.regs.get .rsp = t.regs.get .rsp
   exponent : s.regs.get .rbp = t.regs.get .rbp
 
-theorem RoundResources.inspect {base : Val} {auth : Authority} {s : Cpu} (r : RoundResources base auth s)
+theorem RoundResources.inspect {base : Val} {auth : Authority} {s : Cpu} {e : ExponentWords} (r : RoundResources base auth s e)
     (pc : s.rip = powerBase base + 0xa1#64) (i : Fin 256) (count : s.regs.get .r12 = BitVec.ofNat 64 i.val)
     (current : Fr) (value : (readLimbs s.mem (accumulator s)).value = encodeValue current) :
     let t := squared s
     let u := inspected s
-    RoundResources base auth t ∧ t.rip = powerBase base + 0xb2#64 ∧
+    RoundResources base auth t e ∧ t.rip = powerBase base + 0xb2#64 ∧
       t.regs.get .rbp = s.regs.get .rbp ∧ t.regs.get .r12 = BitVec.ofNat 64 i.val ∧
-      RoundResources base auth u ∧ u.regs.get .rsp = s.regs.get .rsp ∧
-      (inverseExponent.testBit i.val = true → u.rip = powerBase base + 0xc8#64) := by
+      RoundResources base auth u e ∧ u.regs.get .rsp = s.regs.get .rsp ∧
+      (e.value.testBit i.val = true → u.rip = powerBase base + 0xc8#64) := by
   have rhs : (readLimbs s.mem (s.regs.get .rsp + BitVec.ofNat 64 ProductSite.square.right)).value = encodeValue current := by
     change (readLimbs s.mem (s.regs.get .rsp + 0#64)).value = _
     rw [BitVec.add_zero]
@@ -42,15 +43,15 @@ theorem RoundResources.inspect {base : Val} {auth : Authority} {s : Cpu} (r : Ro
     sq.memory.after_control seen.2.1 seen.2.2.1 stack seen.2.2.2.2,
     stack.trans sq.registers.stack, ?_⟩
   intro bit
-  have moved : u.rip = t.rip + (if TestKind.round.taken (inverseExponent.testBit i.val) then
+  have moved : u.rip = t.rip + (if TestKind.round.taken (e.value.testBit i.val) then
     22#64 + TestKind.round.displacement else 22#64) := seen.1
   rw [moved, bit, pos]
   simp only [TestKind.taken, Bool.not_true, Bool.false_eq_true, if_false, BitVec.add_assoc]
   rfl
 
 set_option maxRecDepth 8192 in
-theorem RoundResources.round_public {base : Val} {authL authR : Authority} {s t : Cpu}
-    (left : RoundResources base authL s) (right : RoundResources base authR t)
+theorem RoundResources.round_public {base : Val} {authL authR : Authority} {s t : Cpu} {e : ExponentWords}
+    (left : RoundResources base authL s e) (right : RoundResources base authR t e)
     (ps : s.rip = powerBase base + 0xa1#64) (pt : t.rip = powerBase base + 0xa1#64)
     (ptr : RoundPointers s t) (i : Fin 256)
     (indexS : s.regs.get .r12 = BitVec.ofNat 64 i.val) (it : t.regs.get .r12 = BitVec.ofNat 64 i.val)
@@ -59,7 +60,7 @@ theorem RoundResources.round_public {base : Val} {authL authR : Authority} {s t 
     (bt : (readLimbs t.mem (copyAddress t)).value = encodeValue b)
     (us : (readLimbs s.mem (accumulator s)).value = encodeValue u)
     (vt : (readLimbs t.mem (accumulator t)).value = encodeValue v) :
-    roundEvents s (inverseExponent.testBit i.val) = roundEvents t (inverseExponent.testBit i.val) := by
+    roundEvents s (e.value.testBit i.val) = roundEvents t (e.value.testBit i.val) := by
   have sq := (left.product .square ps).public (right.product .square pt) ptr.stack
   obtain ⟨ls, lpc, lp, li, lu, lsp, lpos⟩ := left.inspect ps i indexS u us
   obtain ⟨rs, rpc, rp, ri, ru, rsp, rpos⟩ := right.inspect pt i it v vt
@@ -69,9 +70,9 @@ theorem RoundResources.round_public {base : Val} {authL authR : Authority} {s t 
   have effectR := right.before_latch pt i b v it bt vt
   have latch := TestKind.round.latch_public effectL.resources.live effectR.resources.live (effectL.pc.trans effectR.pc.symm)
   have mul :
-      (if inverseExponent.testBit i.val then ProductSite.multiply.events (inspected s) else []) =
-      (if inverseExponent.testBit i.val then ProductSite.multiply.events (inspected t) else []) := by
-    cases bit : inverseExponent.testBit i.val with
+      (if e.value.testBit i.val then ProductSite.multiply.events (inspected s) else []) =
+      (if e.value.testBit i.val then ProductSite.multiply.events (inspected t) else []) := by
+    cases bit : e.value.testBit i.val with
     | false => simp only [Bool.false_eq_true, if_false]
     | true =>
       simp only [if_true]
@@ -81,25 +82,25 @@ theorem RoundResources.round_public {base : Val} {authL authR : Authority} {s t 
   exact congrArg₂ List.append (congrArg₂ List.append (congrArg₂ List.append sq control) mul) latch
 
 set_option maxRecDepth 8192 in
-theorem RoundResources.loop_public {base : Val} {authL authR : Authority} {s t : Cpu}
-    (left : RoundResources base authL s) (right : RoundResources base authR t)
+theorem RoundResources.loop_public {base : Val} {authL authR : Authority} {s t : Cpu} {e : ExponentWords}
+    (left : RoundResources base authL s e) (right : RoundResources base authR t e)
     (ps : s.rip = powerBase base + 0xa1#64) (pt : t.rip = powerBase base + 0xa1#64)
-    (ptr : RoundPointers s t) (n : Nat) (fits : n < 255)
+    (ptr : RoundPointers s t) (n : Nat) (fits : n < 256)
     (indexS : s.regs.get .r12 = BitVec.ofNat 64 n) (it : t.regs.get .r12 = BitVec.ofNat 64 n)
     (a b u v : Fr)
     (inputS : (readLimbs s.mem (copyAddress s)).value = encodeValue a)
     (bt : (readLimbs t.mem (copyAddress t)).value = encodeValue b)
     (us : (readLimbs s.mem (accumulator s)).value = encodeValue u)
     (vt : (readLimbs t.mem (accumulator t)).value = encodeValue v) :
-    loopEvents (n + 1) s = loopEvents (n + 1) t := by
+    loopEventsFor e (n + 1) s = loopEventsFor e (n + 1) t := by
   induction n generalizing s t u v with
   | zero =>
-    simpa only [loopEvents, List.append_nil] using
+    simpa only [loopEventsFor, List.append_nil] using
       left.round_public right ps pt ptr (⟨0, by decide⟩ : Fin 256) indexS it a b u v inputS bt us vt
   | succ n recurse =>
     let i : Fin 256 := ⟨n + 1, by omega⟩
-    let sl := afterRound s (inverseExponent.testBit (n + 1))
-    let tr := afterRound t (inverseExponent.testBit (n + 1))
+    let sl := afterRound s (e.value.testBit (n + 1))
+    let tr := afterRound t (e.value.testBit (n + 1))
     have publicRound := left.round_public right ps pt ptr i indexS it a b u v inputS bt us vt
     have l := left.step ps i a u indexS inputS us
     have r := right.step pt i b v it bt vt

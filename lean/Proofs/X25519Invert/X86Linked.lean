@@ -56,7 +56,7 @@ inductive LinkedForm (i : Instr) : Prop where
   | testByte (form : i = testLowBit)
   | roundBranch (form : i = continueRound)
 
-private theorem LinkedForm.memory_effect {i : Instr} (form : LinkedForm i) (s : Cpu) (other : Mem)
+theorem LinkedForm.memory_effect {i : Instr} (form : LinkedForm i) (s : Cpu) (other : Mem)
     (data : List DataAccess) (live : s.ms = none) (observed : localAccesses s i = some data)
     (reads : ReadsAgree data s.mem other) :
     ∃ effect : MemoryEffect, (∀ p, effect.touches p → ObservedByte data true p) ∧
