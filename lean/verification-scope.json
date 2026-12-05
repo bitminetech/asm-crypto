@@ -6681,6 +6681,108 @@
     "expected_manifest_sha256_variable": "BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-cyclotomic-square.json"
   },
+  "bls_fp12_cyclotomic_pow_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.RISCV64.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.ARM64.bls_fp12_cyclotomic_pow.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_pow": "lean/Proofs/BlsFp12CyclotomicPow/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_pow": "Crypto.BlsFp12CyclotomicPow.X86_64.bls_fp12_cyclotomic_pow.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp12CyclotomicPow.reference",
+      "modules": [
+        "lean/Reference/BlsFp12CyclotomicPow.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFp12CyclotomicPowImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp12_cyclotomic_pow_linked_images.py",
+    "runtime_binding": "The caller lends a readable 576-byte canonical Montgomery Fp12 input in the cyclotomic subgroup and a 576-byte result, disjoint or at the same address. Both addresses are eight-byte aligned. The x86-64 result also needs read permission for the nested Fp2 addition. The x86-64, ARM64, and RV64 stack borrows extend 1144, 1248, and 1264 bytes below entry SP, with a separate readable incoming x86-64 return slot. The loader binds 46 ordered Fp2 calls, their descendants and constants, and RV64 Sail RAM placement with executable fetch suffixes.",
+    "expected_manifest_variable": "BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-cyclotomic-pow.json"
+  },
   "bls_fp12_frobenius_equal": {
     "proof_id": "equal",
     "targets": {
