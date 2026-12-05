@@ -786,6 +786,19 @@ BLS_FP_TO_BYTES = Proof(
 )
 
 
+def check_bls_fp_sign_bit_artifacts(build, nm, root):
+    from check_bls_fp_sign_bit_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_SIGN_BIT = Proof(
+    "bls-fp-sign-bit", "BlsFpSignBit", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_sign_bit",), check_bls_fp_sign_bit_artifacts, KECCAK.targets,
+    module="BlsFpSignBitEqual", review_name="bls-fp-sign-bit",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_fp6_mul_v_artifacts(build, nm, root):
     from check_bls_fp6_mul_v_linked_images import check
     return check(build, nm, root)
@@ -795,6 +808,19 @@ BLS_FP6_MUL_V = Proof(
     "bls-fp6-mul-v", "BlsFp6MulV", "docs/reference/bls12-381.md",
     ("crypto_bls_fp6_mul_v",), check_bls_fp6_mul_v_artifacts, KECCAK.targets,
     module="BlsFp6MulVEqual", review_name="bls-fp6-mul-v",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp6_mul_artifacts(build, nm, root):
+    from check_bls_fp6_mul_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP6_MUL = Proof(
+    "bls-fp6-mul", "BlsFp6Mul", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp6_mul",), check_bls_fp6_mul_artifacts, KECCAK.targets,
+    module="BlsFp6MulEqual", review_name="bls-fp6-mul",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -1190,7 +1216,9 @@ def main():
     selection.add_argument("--bls-fp2-mul-fp", dest="proof", action="store_const", const=BLS_FP2_MUL_FP)
     selection.add_argument("--bls-fp-canonical", dest="proof", action="store_const", const=BLS_FP_CANONICAL)
     selection.add_argument("--bls-fp-to-bytes", dest="proof", action="store_const", const=BLS_FP_TO_BYTES)
+    selection.add_argument("--bls-fp-sign-bit", dest="proof", action="store_const", const=BLS_FP_SIGN_BIT)
     selection.add_argument("--bls-fp6-mul-v", dest="proof", action="store_const", const=BLS_FP6_MUL_V)
+    selection.add_argument("--bls-fp6-mul", dest="proof", action="store_const", const=BLS_FP6_MUL)
     selection.add_argument("--kzg-fr-canonical", dest="proof", action="store_const", const=KZG_FR_CANONICAL)
     selection.add_argument("--bls-fp6-sub", dest="proof", action="store_const", const=BLS_FP6_SUB)
     selection.add_argument("--bls-fp6-add", dest="proof", action="store_const", const=BLS_FP6_ADD)

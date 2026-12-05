@@ -8,7 +8,7 @@ for family in p256-mod-pow secp256k1-mod-pow; do
   rm -f "$output/$family-status.json" "$output/checked-equal-$family.json"
 done
 python3 -I tests/runner/check_lean_dependencies.py > "$output/p256-mod-pow-dependencies.json"
-lake build +Proofs.P256ModPowEqual:olean +Proofs.SailClaimAudit:olean
+lake build +Proofs.P256ModPowEqual:olean +Proofs.SailClaimAudit:olean +Proofs.P256ModPow.Executable:olean
 lake env lean tests/runner/lean/P256ModPowVectors.lean > "$output/p256-mod-pow-vectors.log"
 lake env lean tests/runner/lean/CheckP256ModPow.lean > "$output/p256-mod-pow-axioms.log"
 lake env lean tests/runner/lean/CheckSecp256k1ModPow.lean > "$output/secp256k1-mod-pow-axioms.log"

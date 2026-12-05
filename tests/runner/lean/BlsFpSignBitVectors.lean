@@ -1,0 +1,22 @@
+import Reference.BlsFpSignBit
+
+open EthLib.Base.ByteOrder (toLE)
+
+-- Independently computed signs at zero, the half-modulus boundary and a limb boundary.
+private def answers : List (Nat × Nat) := [
+  (0x0, 0),
+  (0x15f65ec3fa80e4935c071a97a256ec6d77ce5853705257455f48985753c758baebf4000bc40c0002760900000002fffd, 0),
+  (0x11ebab9dbb81e28c6cf28d7901622c038b256521ed1f9bcb57605e0db0ddbb51b93c0018d6c40005321300000006554f, 0),
+  (0x40ab3263eff0206ef148d1ea0f4c069eca8f3318332bb7a07e83a49a2e99d6932b7fff2ed47fffd43f5fffffffcaaae, 1),
+  (0x815664c7dfe040dde291a3d41e980d3d951e663066576f40fd0749345d33ad2656fffe5da8ffffa87ebfffffff9555c, 1),
+  (0x6100cb95e7e830a669ed3adf16f209ee2fd6cca44cc19370bdc576e745e6c1dcc13ffec63ebfffbe5f0fffffffb0005, 0),
+  (0x20559931f7f8103778a468f507a6034f6547998c1995dbd03f41d24d174ceb4995bfff976a3fffea1fafffffffe5557, 0),
+  (0x17fbb8571a006596d3916126f2d14ca26e22d1ec31ebb502633cb57c253c276f855000053ab000011804000000015554, 1),
+  (0x13f10530db01638fe47cd40851dc8c388179debaaeb8f9885b547b3282528a06529800124d680003d40e00000004aaa6, 1),
+  (0x81c80c35fd6e5a04855c4eb2a9e71250d183caf7fe273ecbaa155e764df4f52aa3c8941149a5bc086adfde37db73e14, 0),
+  (0x411cd9d20d7e399594137cc89a9b0bb206f497dfcafb872b2b91b9dc1f5b1e97784894e27525bc342b7fde37dba9366, 0),
+  (0x71a76e1d8e1926a2caaade8b4f05133c6564c797cfcf8aad0e1541f0c148044cc895b3a0a5bc5fec1fde37dbde8b8, 0)
+]
+
+#guard answers.all (fun (raw, expected) =>
+  (Crypto.BlsFpSignBit.reference (toLE 48 raw)).toNat == expected)
