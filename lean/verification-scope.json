@@ -91,7 +91,7 @@
   },
   "supporting_claims": [
     {
-      "claim": "The scalar x86-64 entry terminates at its first RET with the FIPS-reference digest, zero status and the caller’s saved registers restored.",
+      "claim": "The scalar x86-64 entry terminates at its first RET with the FIPS-reference digest, zero status and the caller\u2019s saved registers restored.",
       "scope": "Baseline Linux, Windows and macOS archive members, serial execution under CallerEntry. Exact public-length instruction count and a final memory frame outside the 32-byte output and 512-byte stack. The upstream data memory is total. All executed instruction boundaries and the exact RSP at each, including the maximum 504-byte allocation below entry RSP and the original eight-byte return slot.",
       "theorems": [
         "Crypto.X86_64.sha256_serial_contract",
@@ -2065,7 +2065,7 @@
       }
     },
     "reference": {
-      "standard_section": "FIPS 180-4 §5.3.5",
+      "standard_section": "FIPS 180-4 \u00a75.3.5",
       "entry": "Crypto.Reference.sha512Init",
       "modules": [
         "lean/Reference/SHA512.lean"
@@ -2168,7 +2168,7 @@
       }
     },
     "reference": {
-      "standard_section": "RFC 7748 §5",
+      "standard_section": "RFC 7748 \u00a75",
       "entry": "Crypto.Reference.x25519Cswap",
       "modules": [
         "lean/Reference/X25519Cswap.lean"
@@ -3921,7 +3921,7 @@
     },
     "image": "lean/Models/BlsFpNegImage.lean",
     "artifact_check": "tests/runner/check_bls_fp_neg_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. The caller borrows 48 readable input bytes and 48 writable result bytes. An overlapping byte belongs to the result’s exclusive borrow.",
+    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. The caller borrows 48 readable input bytes and 48 writable result bytes. An overlapping byte belongs to the result\u2019s exclusive borrow.",
     "expected_manifest_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-neg.json"
@@ -4023,7 +4023,7 @@
     },
     "image": "lean/Models/BlsG1NegImage.lean",
     "artifact_check": "tests/runner/check_bls_g1_neg_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. The caller borrows 48 readable input bytes and 48 writable result bytes. An overlapping byte belongs to the result’s exclusive borrow.",
+    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. The caller borrows 48 readable input bytes and 48 writable result bytes. An overlapping byte belongs to the result\u2019s exclusive borrow.",
     "expected_manifest_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-neg.json"
@@ -4125,7 +4125,7 @@
     },
     "image": "lean/Models/BlsG2NegImage.lean",
     "artifact_check": "tests/runner/check_bls_g2_neg_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. The caller borrows 48 readable input bytes and 48 writable result bytes. An overlapping byte belongs to the result’s exclusive borrow.",
+    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. The caller borrows 48 readable input bytes and 48 writable result bytes. An overlapping byte belongs to the result\u2019s exclusive borrow.",
     "expected_manifest_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-neg.json"
@@ -4227,7 +4227,7 @@
     },
     "image": "lean/Models/BlsFpSubImage.lean",
     "artifact_check": "tests/runner/check_bls_fp_sub_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. RV64 additionally supplies the declared Sail RAM and instruction-fetch padding. The caller borrows two 48-byte readable inputs and 48 writable result bytes. An overlapping byte belongs to the result’s exclusive borrow.",
+    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. RV64 additionally supplies the declared Sail RAM and instruction-fetch padding. The caller borrows two 48-byte readable inputs and 48 writable result bytes. An overlapping byte belongs to the result\u2019s exclusive borrow.",
     "expected_manifest_variable": "BLS_FP_SUB_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_SUB_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-sub.json"
@@ -4329,7 +4329,7 @@
     },
     "image": "lean/Models/BlsFpAddImage.lean",
     "artifact_check": "tests/runner/check_bls_fp_add_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. RV64 additionally supplies the declared Sail RAM and instruction-fetch padding. The caller borrows two 48-byte readable inputs and 48 writable result bytes. An overlapping byte belongs to the result’s exclusive borrow. x86-64 also requires read permission on the result region for its freshly stored intermediate sum.",
+    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. RV64 additionally supplies the declared Sail RAM and instruction-fetch padding. The caller borrows two 48-byte readable inputs and 48 writable result bytes. An overlapping byte belongs to the result\u2019s exclusive borrow. x86-64 also requires read permission on the result region for its freshly stored intermediate sum.",
     "expected_manifest_variable": "BLS_FP_ADD_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_ADD_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-add.json"
@@ -4431,7 +4431,7 @@
     },
     "image": "lean/Models/BlsFp2AddImage.lean",
     "artifact_check": "tests/runner/check_bls_fp2_add_linked_images.py",
-    "runtime_binding": "The caller lends two readable 96-byte Fp2 inputs and a writable 96-byte result. An aliased argument belongs to the result’s exclusive borrow. x86-64 reads freshly stored sums under that borrow. The loader binds the wrapper, local Fp add target or ARM64 inline instructions, and modulus. RV64 supplies Sail RAM placement and both instruction-fetch suffixes.",
+    "runtime_binding": "The caller lends two readable 96-byte Fp2 inputs and a writable 96-byte result. An aliased argument belongs to the result\u2019s exclusive borrow. x86-64 reads freshly stored sums under that borrow. The loader binds the wrapper, local Fp add target or ARM64 inline instructions, and modulus. RV64 supplies Sail RAM placement and both instruction-fetch suffixes.",
     "expected_manifest_variable": "BLS_FP2_ADD_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP2_ADD_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-add.json"
@@ -4533,7 +4533,7 @@
     },
     "image": "lean/Models/BlsFp2SubImage.lean",
     "artifact_check": "tests/runner/check_bls_fp2_sub_linked_images.py",
-    "runtime_binding": "The caller lends two readable 96-byte Fp2 inputs and a writable 96-byte result. An aliased argument belongs to the result’s exclusive borrow. The loader binds the wrapper, local Fp sub target or ARM64 inline instructions, and modulus. RV64 supplies Sail RAM placement and both instruction-fetch suffixes.",
+    "runtime_binding": "The caller lends two readable 96-byte Fp2 inputs and a writable 96-byte result. An aliased argument belongs to the result\u2019s exclusive borrow. The loader binds the wrapper, local Fp sub target or ARM64 inline instructions, and modulus. RV64 supplies Sail RAM placement and both instruction-fetch suffixes.",
     "expected_manifest_variable": "BLS_FP2_SUB_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP2_SUB_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-sub.json"
@@ -4635,7 +4635,7 @@
     },
     "image": "lean/Models/BlsFp2NegImage.lean",
     "artifact_check": "tests/runner/check_bls_fp2_neg_linked_images.py",
-    "runtime_binding": "The caller lends one readable 96-byte Fp2 input and a writable 96-byte result. An aliased argument belongs to the result’s exclusive borrow. The loader binds the wrapper, local Fp neg target or ARM64 inline instructions, and modulus. RV64 supplies Sail RAM placement and both instruction-fetch suffixes.",
+    "runtime_binding": "The caller lends one readable 96-byte Fp2 input and a writable 96-byte result. An aliased argument belongs to the result\u2019s exclusive borrow. The loader binds the wrapper, local Fp neg target or ARM64 inline instructions, and modulus. RV64 supplies Sail RAM placement and both instruction-fetch suffixes.",
     "expected_manifest_variable": "BLS_FP2_NEG_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP2_NEG_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-neg.json"
@@ -4737,7 +4737,7 @@
     },
     "image": "lean/Models/BlsFp6AddImage.lean",
     "artifact_check": "tests/runner/check_bls_fp6_add_linked_images.py",
-    "runtime_binding": "The caller lends two readable 288-byte Fp6 inputs and a writable 288-byte result. An aliased argument belongs to the result’s exclusive borrow. The loader binds the wrapper and all three Fp2 calls, the Fp2 leaves and their Fp addition target, or the six inline ARM64 additions, and checks the linked modulus table. The x86-64 call reads its newly stored intermediate sums. The active stack footprint is 128 bytes on x86-64 and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image’s instruction-fetch suffix.",
+    "runtime_binding": "The caller lends two readable 288-byte Fp6 inputs and a writable 288-byte result. An aliased argument belongs to the result\u2019s exclusive borrow. The loader binds the wrapper and all three Fp2 calls, the Fp2 leaves and their Fp addition target, or the six inline ARM64 additions, and checks the linked modulus table. The x86-64 call reads its newly stored intermediate sums. The active stack footprint is 128 bytes on x86-64 and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s instruction-fetch suffix.",
     "expected_manifest_variable": "BLS_FP6_ADD_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP6_ADD_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp6-add.json"
@@ -4839,7 +4839,7 @@
     },
     "image": "lean/Models/BlsFp6SubImage.lean",
     "artifact_check": "tests/runner/check_bls_fp6_sub_linked_images.py",
-    "runtime_binding": "The caller lends two readable 288-byte Fp6 inputs and a writable 288-byte result. An aliased argument belongs to the result’s exclusive borrow. The loader binds the wrapper and all three Fp2 calls, the linked Fp2 and Fp subtraction routines, or the six inline ARM64 subtractions, and checks the linked modulus table. The active stack footprint is 128 bytes on x86-64 and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image’s instruction-fetch suffix.",
+    "runtime_binding": "The caller lends two readable 288-byte Fp6 inputs and a writable 288-byte result. An aliased argument belongs to the result\u2019s exclusive borrow. The loader binds the wrapper and all three Fp2 calls, the linked Fp2 and Fp subtraction routines, or the six inline ARM64 subtractions, and checks the linked modulus table. The active stack footprint is 128 bytes on x86-64 and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s instruction-fetch suffix.",
     "expected_manifest_variable": "BLS_FP6_SUB_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP6_SUB_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp6-sub.json"
@@ -4941,7 +4941,7 @@
     },
     "image": "lean/Models/BlsFp6NegImage.lean",
     "artifact_check": "tests/runner/check_bls_fp6_neg_linked_images.py",
-    "runtime_binding": "The caller lends one readable 288-byte Fp6 input and a writable 288-byte result. An aliased argument belongs to the result’s exclusive borrow. The loader binds the wrapper and all three Fp2 calls, the linked Fp2 and Fp negation routines, or the six inline ARM64 negations, and checks the linked modulus table. The active stack footprint is 128 bytes on x86-64 and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image’s instruction-fetch suffix.",
+    "runtime_binding": "The caller lends one readable 288-byte Fp6 input and a writable 288-byte result. An aliased argument belongs to the result\u2019s exclusive borrow. The loader binds the wrapper and all three Fp2 calls, the linked Fp2 and Fp negation routines, or the six inline ARM64 negations, and checks the linked modulus table. The active stack footprint is 128 bytes on x86-64 and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s instruction-fetch suffix.",
     "expected_manifest_variable": "BLS_FP6_NEG_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP6_NEG_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp6-neg.json"
@@ -5043,7 +5043,7 @@
     },
     "image": "lean/Models/BlsFp12ConjugateImage.lean",
     "artifact_check": "tests/runner/check_bls_fp12_conjugate_linked_images.py",
-    "runtime_binding": "The caller lends one readable 576-byte Fp12 input and a writable 576-byte result. An alias is included in the result’s exclusive borrow. The loader binds the wrapper, one call to Fp6 negation, and the Fp2 and Fp code reached by that call on x86-64 and RV64. The active stack footprint is 192 bytes on x86-64, 96 bytes on ARM64 and 336 bytes on RV64. RV64 supplies Sail RAM placement and each executable image’s instruction-fetch suffix.",
+    "runtime_binding": "The caller lends one readable 576-byte Fp12 input and a writable 576-byte result. An alias is included in the result\u2019s exclusive borrow. The loader binds the wrapper, one call to Fp6 negation, and the Fp2 and Fp code reached by that call on x86-64 and RV64. The active stack footprint is 192 bytes on x86-64, 96 bytes on ARM64 and 336 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s instruction-fetch suffix.",
     "expected_manifest_variable": "BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-conjugate.json"
@@ -5145,7 +5145,7 @@
     },
     "image": "lean/Models/BlsFp2MulNrImage.lean",
     "artifact_check": "tests/runner/check_bls_fp2_mul_nr_linked_images.py",
-    "runtime_binding": "The caller lends a readable 96-byte input and a writable 96-byte result with an exclusive borrow covering any exact alias. The loader binds the wrapper, its linked Fp subtraction and addition callees and their modulus tables. The stack footprint below entry is 112 bytes on x86-64, 144 bytes on ARM64 and 160 bytes on RV64. RV64 supplies Sail RAM placement and each executable image’s fetch suffix.",
+    "runtime_binding": "The caller lends a readable 96-byte input and a writable 96-byte result with an exclusive borrow covering any exact alias. The loader binds the wrapper, its linked Fp subtraction and addition callees and their modulus tables. The stack footprint below entry is 112 bytes on x86-64, 144 bytes on ARM64 and 160 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s fetch suffix.",
     "expected_manifest_variable": "BLS_FP2_MUL_NR_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP2_MUL_NR_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-mul-nr.json"
@@ -5864,6 +5864,108 @@
     "expected_manifest_sha256_variable": "BLS_FP_CANONICAL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-canonical.json"
   },
+  "bls_fp_from_bytes_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.ARM64.bls_fp_from_bytes.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.X86_64.bls_fp_from_bytes.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.RISCV64.bls_fp_from_bytes.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.ARM64.bls_fp_from_bytes.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.X86_64.bls_fp_from_bytes.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.ARM64.bls_fp_from_bytes.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.X86_64.bls_fp_from_bytes.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFpFromBytes.reference",
+      "modules": [
+        "lean/Reference/BlsFpFromBytes.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFpFromBytesImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp_from_bytes_linked_images.py",
+    "runtime_binding": "The caller supplies a readable 48-byte big-endian encoding and a disjoint eight-byte-aligned writable 48-byte field element. It lends 168 stack bytes below x86-64 entry RSP and a readable incoming return slot, 176 below ARM64 entry SP, or 240 below RV64 entry SP. The loader binds the parser, the exact multiplication call, and the constant record including R-squared. RV64 executes both linked images in Sail RAM.",
+    "expected_manifest_variable": "BLS_FP_FROM_BYTES_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP_FROM_BYTES_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp-from-bytes.json"
+  },
   "bls_fp6_mul_v_equal": {
     "proof_id": "equal",
     "targets": {
@@ -5961,7 +6063,7 @@
     },
     "image": "lean/Models/BlsFp6MulVImage.lean",
     "artifact_check": "tests/runner/check_bls_fp6_mul_v_linked_images.py",
-    "runtime_binding": "The caller lends a readable 288-byte input and writable 288-byte result with an exclusive borrow covering any exact alias. The loader binds the wrapper, the Fp2 nonresidue multiplier and its linked Fp subtraction and addition callees and modulus tables. The stack footprint below entry is 272 bytes on x86-64, 336 bytes on ARM64 and 368 bytes on RV64. RV64 supplies Sail RAM placement and each executable image’s fetch suffix.",
+    "runtime_binding": "The caller lends a readable 288-byte input and writable 288-byte result with an exclusive borrow covering any exact alias. The loader binds the wrapper, the Fp2 nonresidue multiplier and its linked Fp subtraction and addition callees and modulus tables. The stack footprint below entry is 272 bytes on x86-64, 336 bytes on ARM64 and 368 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s fetch suffix.",
     "expected_manifest_variable": "BLS_FP6_MUL_V_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP6_MUL_V_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp6-mul-v.json"
@@ -6778,7 +6880,7 @@
     },
     "image": "lean/Models/KzgFrNegImage.lean",
     "artifact_check": "tests/runner/check_kzg_fr_neg_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 32-byte modulus table and the return linkage. The caller borrows 32 readable input bytes and 32 writable result bytes. An overlapping byte belongs to the result’s exclusive borrow.",
+    "runtime_binding": "The loader supplies the checked local code, the 32-byte modulus table and the return linkage. The caller borrows 32 readable input bytes and 32 writable result bytes. An overlapping byte belongs to the result\u2019s exclusive borrow.",
     "expected_manifest_variable": "KZG_FR_NEG_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_NEG_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-neg.json"
@@ -7186,7 +7288,7 @@
     },
     "image": "lean/Models/KzgFrInverseImage.lean",
     "artifact_check": "tests/runner/check_kzg_fr_inverse_linked_images.py",
-    "runtime_binding": "The loader supplies the checked inverse and fixed-exponent power wrappers and FrMul, the modulus and inverse table, the read-only Montgomery one and r − 2, and return linkage. The caller lends a canonical 32-byte Fr input and a writable 32-byte result, which may alias. The caller also reserves the complete stack footprint of the linked call chain.",
+    "runtime_binding": "The loader supplies the checked inverse and fixed-exponent power wrappers and FrMul, the modulus and inverse table, the read-only Montgomery one and r \u2212 2, and return linkage. The caller lends a canonical 32-byte Fr input and a writable 32-byte result, which may alias. The caller also reserves the complete stack footprint of the linked call chain.",
     "expected_manifest_variable": "KZG_FR_INVERSE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_INVERSE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-inverse.json"
@@ -7899,7 +8001,7 @@
     },
     "image": "lean/Models/KzgBitReversalImage.lean",
     "artifact_check": "tests/runner/check_kzg_bit_reversal_linked_images.py",
-    "runtime_binding": "The loader supplies the exact checked local code and return linkage. The caller exclusively borrows n consecutive entries of size bytes. When size is zero, the array borrow is empty. x86-64 restores the six saved registers from its 56-byte stack scratch and reads the caller’s 8-byte return link.",
+    "runtime_binding": "The loader supplies the exact checked local code and return linkage. The caller exclusively borrows n consecutive entries of size bytes. When size is zero, the array borrow is empty. x86-64 restores the six saved registers from its 56-byte stack scratch and reads the caller\u2019s 8-byte return link.",
     "expected_manifest_variable": "KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-bit-reversal.json"
@@ -8001,7 +8103,7 @@
     },
     "image": "lean/Models/KzgFrCanonicalImage.lean",
     "artifact_check": "tests/runner/check_kzg_fr_canonical_linked_images.py",
-    "runtime_binding": "The caller lends a readable 32-byte Fr input and a writable 32-byte result. Exact aliasing is supported through the result’s exclusive borrow. The wrapper’s linked direct call executes the checked Fr multiplication image with the literal 1 and the stable modulus and inverse. Active stack footprint is 128 bytes on ARM64, 144 bytes on x86-64 including the caller return address, and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image’s instruction-fetch suffix.",
+    "runtime_binding": "The caller lends a readable 32-byte Fr input and a writable 32-byte result. Exact aliasing is supported through the result\u2019s exclusive borrow. The wrapper\u2019s linked direct call executes the checked Fr multiplication image with the literal 1 and the stable modulus and inverse. Active stack footprint is 128 bytes on ARM64, 144 bytes on x86-64 including the caller return address, and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s instruction-fetch suffix.",
     "expected_manifest_variable": "KZG_FR_CANONICAL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_CANONICAL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-canonical.json"
