@@ -760,6 +760,19 @@ BLS_FP2_MUL_FP = Proof(
 )
 
 
+def check_bls_fp_pow_artifacts(build, nm, root):
+    from check_bls_fp_pow_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_POW = Proof(
+    "bls-fp-pow", "BlsFpPow", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_pow",), check_bls_fp_pow_artifacts, KECCAK.targets,
+    module="BlsFpPowEqual", review_name="bls-fp-pow",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_fp_canonical_artifacts(build, nm, root):
     from check_bls_fp_canonical_linked_images import check
     return check(build, nm, root)
@@ -1370,6 +1383,7 @@ def main():
     selection.add_argument("--bls-fp2-square", dest="proof", action="store_const", const=BLS_FP2_SQUARE)
     selection.add_argument("--bls-fp2-mul-fp", dest="proof", action="store_const", const=BLS_FP2_MUL_FP)
     selection.add_argument("--bls-fp-canonical", dest="proof", action="store_const", const=BLS_FP_CANONICAL)
+    selection.add_argument("--bls-fp-pow", dest="proof", action="store_const", const=BLS_FP_POW)
     selection.add_argument("--bls-fp-from-bytes", dest="proof", action="store_const", const=BLS_FP_FROM_BYTES)
     selection.add_argument("--bls-fp-to-bytes", dest="proof", action="store_const", const=BLS_FP_TO_BYTES)
     selection.add_argument("--bls-fp-sign-bit", dest="proof", action="store_const", const=BLS_FP_SIGN_BIT)
