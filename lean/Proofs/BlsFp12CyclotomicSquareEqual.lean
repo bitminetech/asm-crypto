@@ -1,0 +1,3 @@
+import Proofs.BlsFp12CyclotomicSquare.ARMEqual
+import Proofs.BlsFp12CyclotomicSquare.X86Equal
+import Proofs.BlsFp12CyclotomicSquare.RISCVEqual

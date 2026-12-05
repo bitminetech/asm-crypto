@@ -15,8 +15,21 @@
     "lean": "leanprover/lean4:v4.29.1",
     "license": "CC0-1.0",
     "path": "lean/Imports/ethlib",
-    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1. The AES ByteOrder proof uses the definition of ofLE and an explicit empty-vector lemma. The CTR proof includes the single Nat.repeat lemma it needs, so it can omit the upstream Nat proof module.",
+    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1. The AES ByteOrder proof uses the definition of ofLE and an explicit empty-vector lemma. The CTR proof includes the single Nat.repeat lemma it needs, so it can omit the upstream Nat proof module. The cyclotomic square proof uses a kernel-checked Nat.powMod backport and ite lemma aliases in the proof-only PowMod, Inverse and generic Fp2 modules. Its BLS Fp2 proof omits the unused compression import and square-root and sign results. The operational BLS Fp12 reference is byte-identical to the pinned upstream source.",
     "files_sha256": {
+      "EthLib/Cryptography/Montgomery/Fin.lean": "021df8c84b8981b75256a183e695ffbb3a165fec5db8cc71b7610c0b1b820649",
+      "EthLib/Cryptography/Proofs/BaseField.lean": "716f50985bf989973e126f2d4a75d79f069b7bdc166ff5a7343263178995de5a",
+      "EthLib/Cryptography/Proofs/Bls/BaseFieldMap.lean": "8ea8184e2da9c0d7edab4dcb8d18678958d6b7b30ffdd963c427dba05fd7eb5f",
+      "EthLib/Cryptography/Proofs/Bls/Fp12.lean": "15cb4acd1f25512fdf6a41e6cf987b688549c5838074ad2478a8733272375d2e",
+      "EthLib/Cryptography/Proofs/Bls/Fp2.lean": "a79b356b771de219c87c285e68f4bbdbd2091e7467e57445d4fb8b6617cd0bb2",
+      "EthLib/Cryptography/Proofs/Bls/Fp6.lean": "2dbf11625e58ace72b115cdf0b13a3b3270f7c5e91893559e0090f1d40ebe31a",
+      "EthLib/Cryptography/Proofs/Bls/FpModel.lean": "b4f603775bfc6185909fea18f8c28bbd51afe520c77eb19ff2224f85cf9df3d2",
+      "EthLib/Cryptography/Proofs/Bls/FpZMod.lean": "ee15409a016c9ed3a51dc4b25f87dc58fec7e0216fa19840a960c36f7d2bec21",
+      "EthLib/Cryptography/Proofs/Fp2.lean": "eb5bd97bcc3c432aaebc8a695b0c0bb559a970a9e72aa7d4de50276e8e25f5a4",
+      "EthLib/Cryptography/Proofs/Inverse.lean": "bab5e464b16975854f326ff743285daa8a87ecce200ad6cfe03fd2d2bd5ea945",
+      "EthLib/Cryptography/Proofs/Montgomery/ZMod.lean": "31eed3e5c812a8d73667ba8f2e0f86adec2de0885fc077ddaba454a621f405cd",
+      "EthLib/Cryptography/Proofs/PowMod.lean": "8338c6cba966403f3c53b95d1ca80c7147724ba1b1762639f48e3312ec2eab20",
+      "EthLib/Cryptography/Proofs/Pratt.lean": "800c487cf5a26fc3b61ce8c6e4a0c33b1ea79de493d1164ab7cf3f0c0ee39ced",
       "EthLib/Cryptography/Bls/Constants.lean": "d67ccc2de181f02210db493d6c99105f02affc9739bebe11264421f2bd364b95",
       "EthLib/Cryptography/Bls/HashToCurve.lean": "fb5f7d0f09d22b13362665db03a5fd09aa48a16c0665c1c8906383ad7c6c6eb3",
       "EthLib/Cryptography/Bls/KeyDerivation.lean": "d43a4ffff4340f9085cb35440397a9509aec7aeb11121b7e3b93e78585aac8ff",
@@ -6361,6 +6374,108 @@
     "expected_manifest_variable": "BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-mul-line.json"
+  },
+  "bls_fp12_cyclotomic_square_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_square": "lean/Proofs/BlsFp12CyclotomicSquare/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_square": "Crypto.BlsFp12CyclotomicSquare.ARM64.bls_fp12_cyclotomic_square.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_square": "lean/Proofs/BlsFp12CyclotomicSquare/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_square": "Crypto.BlsFp12CyclotomicSquare.X86_64.bls_fp12_cyclotomic_square.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_square": "lean/Proofs/BlsFp12CyclotomicSquare/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_square": "Crypto.BlsFp12CyclotomicSquare.RISCV64.bls_fp12_cyclotomic_square.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_square": "lean/Proofs/BlsFp12CyclotomicSquare/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_square": "Crypto.BlsFp12CyclotomicSquare.ARM64.bls_fp12_cyclotomic_square.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_square": "lean/Proofs/BlsFp12CyclotomicSquare/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_square": "Crypto.BlsFp12CyclotomicSquare.X86_64.bls_fp12_cyclotomic_square.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_square": "lean/Proofs/BlsFp12CyclotomicSquare/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_square": "Crypto.BlsFp12CyclotomicSquare.ARM64.bls_fp12_cyclotomic_square.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_cyclotomic_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_cyclotomic_square": "lean/Proofs/BlsFp12CyclotomicSquare/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_cyclotomic_square": "Crypto.BlsFp12CyclotomicSquare.X86_64.bls_fp12_cyclotomic_square.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp12CyclotomicSquare.reference",
+      "modules": [
+        "lean/Reference/BlsFp12CyclotomicSquare.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFp12CyclotomicSquareImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp12_cyclotomic_square_linked_images.py",
+    "runtime_binding": "The caller lends a readable 576-byte canonical Montgomery Fp12 input in the cyclotomic subgroup and a 576-byte result, disjoint or at the same address. Both addresses are eight-byte aligned. The x86-64 result also needs read permission for the nested Fp2 addition. The x86-64, ARM64, and RV64 stack borrows extend 1144, 1248, and 1264 bytes below entry SP, with a separate readable incoming x86-64 return slot. The loader binds 46 ordered Fp2 calls, their descendants and constants, and RV64 Sail RAM placement with executable fetch suffixes.",
+    "expected_manifest_variable": "BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-cyclotomic-square.json"
   },
   "kzg_fr_sub_equal": {
     "proof_id": "equal",
