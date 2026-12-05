@@ -16,7 +16,7 @@ open Crypto.P256.ModAdd.RISCV64 (readLimbs wordAt)
 open Crypto.P256.ModAdd (Words)
 open EthLib.Cryptography.Bls (Fr)
 
-theorem Invocation.base_copied_memory {base : Addr} (c : Invocation base) :
+theorem Invocation.base_copied_memory {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (baseCopied (powerFrame c.cpu)).mem =
       writeWords (powerFrame c.cpu).mem (originalCopy c.cpu).base
         (fun i => (powerFrame c.cpu).mem.read64 ((sourceArea c.cpu).base + BitVec.ofNat 64 (8 * i))) 4 := by
@@ -32,7 +32,7 @@ theorem Invocation.base_copied_memory {base : Addr} (c : Invocation base) :
   rw [← src, ← dst] at result
   exact result
 
-theorem Invocation.ready_scan_memory {base : Addr} (c : Invocation base) :
+theorem Invocation.ready_scan_memory {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (readyScan c.cpu).mem =
       writeWords (baseCopied (powerFrame c.cpu)).mem (originalAccumulator c.cpu).base
         (fun i => (baseCopied (powerFrame c.cpu)).mem.read64 ((linkedOne base).base + BitVec.ofNat 64 (8 * i))) 4 := by
@@ -46,13 +46,13 @@ theorem Invocation.ready_scan_memory {base : Addr} (c : Invocation base) :
 
 attribute [local irreducible] readyScan baseCopied powerFrame
 
-theorem Invocation.before_one_cell {base : Addr} (c : Invocation base) (p : Addr) (outside : ¬(totalStack c.cpu).Contains p) :
+theorem Invocation.before_one_cell {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Addr) (outside : ¬(totalStack c.cpu).Contains p) :
     (baseCopied (powerFrame c.cpu)).mem.cells p = c.cpu.mem.cells p :=
   frame_after_copy (powerFrame c.cpu).mem (baseCopied (powerFrame c.cpu)).mem c.cpu.mem
     (originalCopy c.cpu) (sourceArea c.cpu).base c.base_copied_memory c.copy_valid rfl p
     (fun h => outside (c.copy_inside p h)) (c.entry_cell p outside)
 
-theorem Invocation.scan_cell {base : Addr} (c : Invocation base) (p : Addr) (outside : ¬(totalStack c.cpu).Contains p) :
+theorem Invocation.scan_cell {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Addr) (outside : ¬(totalStack c.cpu).Contains p) :
     (readyScan c.cpu).mem.cells p = c.cpu.mem.cells p :=
   frame_after_copy (baseCopied (powerFrame c.cpu)).mem (readyScan c.cpu).mem c.cpu.mem
     (originalAccumulator c.cpu) (linkedOne base).base c.ready_scan_memory c.acc_valid rfl p
@@ -62,7 +62,7 @@ def originalFr (s : CPU) : Fr := decodeValue (readLimbs s.mem (sourceArea s).bas
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
-theorem Invocation.setup_values {base : Addr} (c : Invocation base) :
+theorem Invocation.setup_values {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (readLimbs (readyScan c.cpu).mem (accumulator (readyScan c.cpu))).value = encodeValue Fr.one ∧
       (readLimbs (readyScan c.cpu).mem (copyAddress (readyScan c.cpu))).value = encodeValue (originalFr c.cpu) := by
   let u := powerFrame c.cpu

@@ -799,6 +799,46 @@ BLS_FP_SIGN_BIT = Proof(
 )
 
 
+def check_bls_fp2_sign_bit_artifacts(build, nm, root):
+    from check_bls_fp2_sign_bit_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_SIGN_BIT = Proof(
+    "bls-fp2-sign-bit", "BlsFp2SignBit", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_sign_bit",), check_bls_fp2_sign_bit_artifacts, KECCAK.targets,
+    module="BlsFp2SignBitEqual", review_name="bls-fp2-sign-bit",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp2_sgn0_artifacts(build, nm, root):
+    from check_bls_fp2_sgn0_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_SGN0 = Proof(
+    "bls-fp2-sgn0", "BlsFp2Sgn0", "docs/reference/hash-to-curve.md",
+    ("crypto_bls_fp2_sgn0",), check_bls_fp2_sgn0_artifacts, KECCAK.targets,
+    module="BlsFp2Sgn0Equal", review_name="bls-fp2-sgn0",
+    result_functions=(
+        "crypto_bls_expand_message_xmd",
+        "crypto_bls_hash_to_g2",
+        "crypto_bls_xmd",
+        "crypto_bls_fp_from_bytes64",
+        "crypto_bls_fp2_sgn0",
+        "crypto_bls_simple_swu",
+        "crypto_bls_swu_g",
+        "crypto_bls_iso_map_g2",
+        "crypto_bls_psi",
+        "crypto_bls_psi2",
+        "crypto_bls_g2_mul_neg_x",
+        "crypto_bls_clear_cofactor",
+        "crypto_bls_hash_to_g2_point",
+    ),
+)
+
+
 def check_bls_fp6_mul_v_artifacts(build, nm, root):
     from check_bls_fp6_mul_v_linked_images import check
     return check(build, nm, root)
@@ -821,6 +861,45 @@ BLS_FP6_MUL = Proof(
     "bls-fp6-mul", "BlsFp6Mul", "docs/reference/bls12-381.md",
     ("crypto_bls_fp6_mul",), check_bls_fp6_mul_artifacts, KECCAK.targets,
     module="BlsFp6MulEqual", review_name="bls-fp6-mul",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp12_mul_artifacts(build, nm, root):
+    from check_bls_fp12_mul_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP12_MUL = Proof(
+    "bls-fp12-mul", "BlsFp12Mul", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp12_mul",), check_bls_fp12_mul_artifacts, KECCAK.targets,
+    module="BlsFp12MulEqual", review_name="bls-fp12-mul",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp12_square_artifacts(build, nm, root):
+    from check_bls_fp12_square_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP12_SQUARE = Proof(
+    "bls-fp12-square", "BlsFp12Square", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp12_square",), check_bls_fp12_square_artifacts, KECCAK.targets,
+    module="BlsFp12SquareEqual", review_name="bls-fp12-square",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp12_mul_line_artifacts(build, nm, root):
+    from check_bls_fp12_mul_line_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP12_MUL_LINE = Proof(
+    "bls-fp12-mul-line", "BlsFp12MulLine", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp12_mul_line",), check_bls_fp12_mul_line_artifacts, KECCAK.targets,
+    module="BlsFp12MulLineEqual", review_name="bls-fp12-mul-line",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -913,6 +992,30 @@ def check_kzg_fr_inverse_artifacts(build, nm, root):
 KZG_FR_INVERSE = Proof(
     "kzg-fr-inverse", "Kzg.FrInverse", "docs/reference/kzg.md", ("crypto_kzg_fr_inverse",),
     check_kzg_fr_inverse_artifacts, KECCAK.targets, module="KzgFrInverse", review_name="kzg-fr-inverse",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_roots_of_unity_artifacts(build, nm, root):
+    from check_kzg_roots_of_unity_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_ROOTS_OF_UNITY = Proof(
+    "kzg-roots-of-unity", "Kzg.RootsOfUnity", "docs/reference/kzg.md", ("crypto_kzg_roots_of_unity",),
+    check_kzg_roots_of_unity_artifacts, KECCAK.targets, module="KzgRootsOfUnity", review_name="kzg-roots-of-unity",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_domain_artifacts(build, nm, root):
+    from check_kzg_domain_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_DOMAIN = Proof(
+    "kzg-domain", "Kzg.Domain", "docs/reference/kzg.md", ("crypto_kzg_domain",),
+    check_kzg_domain_artifacts, KECCAK.targets, module="KzgDomain", review_name="kzg-domain",
     result_functions=KZG_FR_SUB.result_functions,
 )
 
@@ -1217,8 +1320,13 @@ def main():
     selection.add_argument("--bls-fp-canonical", dest="proof", action="store_const", const=BLS_FP_CANONICAL)
     selection.add_argument("--bls-fp-to-bytes", dest="proof", action="store_const", const=BLS_FP_TO_BYTES)
     selection.add_argument("--bls-fp-sign-bit", dest="proof", action="store_const", const=BLS_FP_SIGN_BIT)
+    selection.add_argument("--bls-fp2-sign-bit", dest="proof", action="store_const", const=BLS_FP2_SIGN_BIT)
+    selection.add_argument("--bls-fp2-sgn0", dest="proof", action="store_const", const=BLS_FP2_SGN0)
     selection.add_argument("--bls-fp6-mul-v", dest="proof", action="store_const", const=BLS_FP6_MUL_V)
     selection.add_argument("--bls-fp6-mul", dest="proof", action="store_const", const=BLS_FP6_MUL)
+    selection.add_argument("--bls-fp12-mul", dest="proof", action="store_const", const=BLS_FP12_MUL)
+    selection.add_argument("--bls-fp12-square", dest="proof", action="store_const", const=BLS_FP12_SQUARE)
+    selection.add_argument("--bls-fp12-mul-line", dest="proof", action="store_const", const=BLS_FP12_MUL_LINE)
     selection.add_argument("--kzg-fr-canonical", dest="proof", action="store_const", const=KZG_FR_CANONICAL)
     selection.add_argument("--bls-fp6-sub", dest="proof", action="store_const", const=BLS_FP6_SUB)
     selection.add_argument("--bls-fp6-add", dest="proof", action="store_const", const=BLS_FP6_ADD)
@@ -1227,6 +1335,8 @@ def main():
     selection.add_argument("--kzg-fr-mul", dest="proof", action="store_const", const=KZG_FR_MUL)
     selection.add_argument("--kzg-fr-from-digest", dest="proof", action="store_const", const=KZG_FR_FROM_DIGEST)
     selection.add_argument("--kzg-fr-inverse", dest="proof", action="store_const", const=KZG_FR_INVERSE)
+    selection.add_argument("--kzg-roots-of-unity", dest="proof", action="store_const", const=KZG_ROOTS_OF_UNITY)
+    selection.add_argument("--kzg-domain", dest="proof", action="store_const", const=KZG_DOMAIN)
     selection.add_argument("--kzg-fr-pow", dest="proof", action="store_const", const=KZG_FR_POW)
     selection.add_argument("--kzg-fr-to-bytes", dest="proof", action="store_const", const=KZG_FR_TO_BYTES)
     selection.add_argument("--kzg-fr-from-bytes", dest="proof", action="store_const", const=KZG_FR_FROM_BYTES)

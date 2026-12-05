@@ -14,7 +14,7 @@ open EthLib.Cryptography.Bls (Fr)
 attribute [local irreducible] powerFrame readyScan bodyOutput copiedOutput baseCopied
 
 set_option maxRecDepth 8192 in
-theorem Invocation.power_cell {base : Addr} (c : Invocation base) (p : Addr)
+theorem Invocation.power_cell {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Addr)
     (notRound : ¬(operandSlots c.cpu).Contains p) (notResult : ¬(resultArea c.cpu).Contains p) :
     (copiedOutput c.cpu).mem.cells p = (powerFrame c.cpu).mem.cells p := by
   have apartAcc : ¬(originalAccumulator c.cpu).Contains p := fun h =>
@@ -34,14 +34,14 @@ theorem Invocation.power_cell {base : Addr} (c : Invocation base) (p : Addr)
   exact frame_after_copy (bodyOutput c.cpu).mem (copiedOutput c.cpu).mem (powerFrame c.cpu).mem
     (resultArea c.cpu) (originalAccumulator c.cpu).base c.output_copied c.resultExtent rfl p notResult result
 
-theorem Invocation.power_saved_cell {base : Addr} (c : Invocation base) (p : Addr)
+theorem Invocation.power_saved_cell {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Addr)
     (saved : (powerSaved c.cpu).Contains p) : (copiedOutput c.cpu).mem.cells p = (powerFrame c.cpu).mem.cells p := by
   have apart : (operandSlots c.cpu).Disjoint (powerSaved c.cpu) :=
     regionSlices_disjoint _ 0 144 144 104 c.stack_extent (by decide) (by change 248 ≤ 256; decide)
   exact c.power_cell p (fun h => apart p ⟨h, saved⟩)
     (fun h => c.stackResult p ⟨power_save_contains c p saved, h⟩)
 
-theorem Invocation.copied_value {base : Addr} (c : Invocation base) :
+theorem Invocation.copied_value {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (readLimbs (copiedOutput c.cpu).mem (resultArea c.cpu).base).value = answer c.cpu := by
   let u := bodyOutput c.cpu
   have words := (write32_result u.mem (resultArea c.cpu).base (originalAccumulator c.cpu).base

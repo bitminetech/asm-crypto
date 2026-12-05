@@ -1123,6 +1123,13 @@ crypto_kzg_roots_of_unity(roots, order) -> nothing
 | `roots` | output | order `FrElement` values |
 | `order` | input | u64 in a register: a power of two from 2 to 2^32 |
 
+### Caller must
+
+- Supply a public order that is a power of two in 2 through 2^32.
+- Lend a readable and writable table of `32 * order` bytes with eight-byte alignment, disjoint from the stack, linked code and constants.
+- Lend ABI-aligned, readable and writable stack below the entry pointer. Including nested calls, this needs 320 bytes on ARM64, 296 bytes on x86-64, or 432 bytes on RV64. The incoming x86-64 return slot must be readable.
+- Use the ABI of the selected target. The loader supplies the linked code and constants at the verified addresses.
+
 ### Function does
 
 - Computes (r - 1) / order by a shift, w with `crypto_kzg_fr_pow`, then each power from the one before (`computePowers`).
@@ -1131,6 +1138,18 @@ crypto_kzg_roots_of_unity(roots, order) -> nothing
 
 - Writes more than `roots` and its own stack.
 - Makes an OS call.
+
+### Confidentiality
+
+The group order, table address, stack placement and return linkage are public. The roots depend on the order alone.
+
+### Reference
+
+- Uses the pinned EthLib roots of unity and writes the Montgomery-encoded powers in ascending order. [Lean reference](../../lean/Reference/KzgRootsOfUnity.lean)
+
+### Proofs
+
+- `equal` proves the emitted roots, borrow safety, ABI preservation and paired architectural instruction and address traces for the linked code. RV64 includes scheduled Sail retirement. [ARM64 statement](../../lean/Proofs/KzgRootsOfUnity/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgRootsOfUnity/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgRootsOfUnity/RISCVEqual.lean)
 
 ### Limits
 
@@ -1142,6 +1161,7 @@ crypto_kzg_roots_of_unity(roots, order) -> nothing
 - Symbol: `crypto_kzg_roots_of_unity`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `roots`, `order`.
+
 
 ## Function `crypto_kzg_bit_reversal`
 
@@ -1433,6 +1453,12 @@ crypto_kzg_domain(domain) -> nothing
 |---|---|---|
 | `domain` | output | 4096 `FrElement` values |
 
+### Caller must
+
+- Lend an eight-byte-aligned, readable and writable table of 131,072 bytes, disjoint from the stack, linked code and constants.
+- Lend ABI-aligned, readable and writable stack below the entry pointer. Including nested calls, this needs 416 bytes on ARM64, 360 bytes on x86-64, or 544 bytes on RV64. The incoming x86-64 return slot must be readable.
+- Use the ABI of the selected target. The loader supplies the linked code and constants at the verified addresses.
+
 ### Function does
 
 - Calls `crypto_kzg_roots_of_unity`, then `crypto_kzg_bit_reversal`.
@@ -1441,6 +1467,18 @@ crypto_kzg_domain(domain) -> nothing
 
 - Writes more than `domain` and its own stack.
 - Makes an OS call.
+
+### Confidentiality
+
+The mathematical output is public and fixed. The table address, stack placement and return linkage are public.
+
+### Reference
+
+- Writes the pinned EthLib roots of unity in bit-reversed order as Montgomery residues. [Lean reference](../../lean/Reference/KzgDomain.lean)
+
+### Proofs
+
+- `equal` proves the result, borrow safety, ABI preservation and paired architectural instruction and address traces of both linked child calls. RV64 includes scheduled Sail retirement. [ARM64 statement](../../lean/Proofs/KzgDomain/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgDomain/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgDomain/RISCVEqual.lean)
 
 ### Limits
 
@@ -1452,6 +1490,7 @@ crypto_kzg_domain(domain) -> nothing
 - Symbol: `crypto_kzg_domain`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `domain`.
+
 
 ## Function `crypto_kzg_evaluate`
 

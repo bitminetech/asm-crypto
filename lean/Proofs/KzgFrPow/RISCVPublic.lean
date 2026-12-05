@@ -14,7 +14,8 @@ open Crypto.P256.ModAdd.RISCV64 (readLimbs)
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.X25519.Invert.RISCV64 (observations)
 
-structure PublicCall {base : Addr} (a b : Invocation base) : Prop where
+structure PublicCall {base : Addr} {leftScope rightScope : CPU → Crypto.Baseline.BorrowScope}
+    (a : Invocation base leftScope) (b : Invocation base rightScope) : Prop where
   stack : a.cpu.reg 2#5 = b.cpu.reg 2#5
   destination : a.cpu.reg 10#5 = b.cpu.reg 10#5
   source : a.cpu.reg 11#5 = b.cpu.reg 11#5
@@ -22,7 +23,8 @@ structure PublicCall {base : Addr} (a b : Invocation base) : Prop where
   bits : (exponentAt a.cpu).value = (exponentAt b.cpu).value
   link : a.cpu.reg 1#5 = b.cpu.reg 1#5
 
-private theorem setup_prefix_public {base : Addr} {a b : Invocation base} (same : PublicCall a b) :
+private theorem setup_prefix_public {base : Addr} {leftScope rightScope : CPU → Crypto.Baseline.BorrowScope}
+    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : PublicCall a b) :
     enterScanEvents a.cpu = enterScanEvents b.cpu := by
   have entry : entryEvents a.cpu = entryEvents b.cpu := by
     unfold entryEvents
@@ -32,7 +34,8 @@ private theorem setup_prefix_public {base : Addr} {a b : Invocation base} (same 
     ((power_frame_register a.cpu).2.1.trans (same.source.trans (power_frame_register b.cpu).2.1.symm)))
 
 set_option maxRecDepth 8192 in
-theorem body_public {base : Addr} {a b : Invocation base} (same : PublicCall a b) :
+theorem body_public {base : Addr} {leftScope rightScope : CPU → Crypto.Baseline.BorrowScope}
+    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : PublicCall a b) :
     bodyEvents a.cpu = bodyEvents b.cpu := by
   have argsA := a.scan_registers
   have argsB := b.scan_registers
@@ -76,7 +79,7 @@ theorem body_public {base : Addr} {a b : Invocation base} (same : PublicCall a b
     have da := sa.frame.output.trans (argsA.2.2.2.1.trans (power_frame_register a.cpu).1)
     have db := sb.frame.output.trans (argsB.2.2.2.1.trans (power_frame_register b.cpu).1)
     have shared : RoundPublic s t := ⟨sp, da.trans (same.destination.trans db.symm), ex⟩
-    have values {u v : CPU} (c : Invocation base) (origin : u = readyScan c.cpu) (st : ScanFrame u v) :
+    have values {u v : CPU} {borrow : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base borrow) (origin : u = readyScan c.cpu) (st : ScanFrame u v) :
         (readLimbs v.mem (copyAddress v)).value = encodeValue (originalFr c.cpu) ∧
           (readLimbs v.mem (accumulator v)).value = encodeValue (Fr.powNat (originalFr c.cpu) 0) := by
       rw [st.memory, show copyAddress v = copyAddress u from congrArg (· + 32#64) st.stack,
@@ -97,7 +100,8 @@ private theorem same_accumulator {s t : CPU} (stack : s.reg 2#5 = t.reg 2#5) :
     (originalAccumulator s).base = (originalAccumulator t).base :=
   congrArg (fun addr => (Crypto.HMACSHA256.regionSlice (Crypto.HMACSHA256.stackRegion addr 256) 80 32).base) stack
 
-private theorem output_public {base : Addr} {a b : Invocation base} (same : PublicCall a b) :
+private theorem output_public {base : Addr} {leftScope rightScope : CPU → Crypto.Baseline.BorrowScope}
+    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : PublicCall a b) :
     outputEvents a.cpu = outputEvents b.cpu := by
   have l := a.body
   have r := b.body
@@ -115,7 +119,8 @@ private theorem output_public {base : Addr} {a b : Invocation base} (same : Publ
       dstA.trans (dest.trans dstB.symm), countA.trans countB.symm⟩
   exact congrArg₂ List.append observational (copy_events_public 4 publicCursors)
 
-private theorem power_exit_public {base : Addr} {a b : Invocation base} (same : PublicCall a b) :
+private theorem power_exit_public {base : Addr} {leftScope rightScope : CPU → Crypto.Baseline.BorrowScope}
+    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : PublicCall a b) :
     finishEvents a.cpu = finishEvents b.cpu := by
   have one := a.output_pointer
   have two := b.output_pointer
@@ -125,7 +130,8 @@ private theorem power_exit_public {base : Addr} {a b : Invocation base} (same : 
   rw [(restored_frame_observations (copiedOutput a.cpu)).2, (restored_frame_observations (copiedOutput b.cpu)).2,
     one.1, two.1, ptr]
 
-theorem serial_events_public {base : Addr} {a b : Invocation base} (same : PublicCall a b) :
+theorem serial_events_public {base : Addr} {leftScope rightScope : CPU → Crypto.Baseline.BorrowScope}
+    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : PublicCall a b) :
     serialEvents a.cpu = serialEvents b.cpu := by
   unfold serialEvents beforePowerReturnEvents
   rw [setup_prefix_public same, body_public same, output_public same, power_exit_public same]

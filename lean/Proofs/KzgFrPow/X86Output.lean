@@ -36,12 +36,12 @@ structure OutputReady (s : Cpu) : Prop where
   memory : (outputReady s).mem = (bodyOutput s).mem
   live : (outputReady s).ms = none
 
-theorem Invocation.output_ready {base : Val} (c : Invocation base) : OutputReady c.cpu := by
+theorem Invocation.output_ready {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : OutputReady c.cpu := by
   have b := c.body
   obtain ⟨src, dst, sp, _, mem, live⟩ := result_cursors (bodyOutput c.cpu) b.resources.live
   exact ⟨src.trans b.stack, dst.trans b.destination, sp.trans b.stack, mem, live⟩
 
-theorem Invocation.output_regs {base : Val} (c : Invocation base) :
+theorem Invocation.output_regs {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (outputCopied c.cpu).rip = powerBase base + 0x11f#64 ∧
       (outputCopied c.cpu).regs.get .rsp = (accumulatorSlot c.cpu).base ∧ (outputCopied c.cpu).ms = none := by
   have b := c.body
@@ -54,7 +54,7 @@ theorem Invocation.output_regs {base : Val} (c : Invocation base) :
   rw [copied.pc, start, b.pc, BitVec.add_assoc, BitVec.add_assoc]
   rfl
 
-theorem Invocation.output_trace {base : Val} (c : Invocation base) :
+theorem Invocation.output_trace {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base c.authority (bodyOutput c.cpu) (outputEvents c.cpu) (outputCopied c.cpu) := by
   have b := c.body
   have r := c.output_ready
@@ -78,11 +78,11 @@ theorem Invocation.output_trace {base : Val} (c : Invocation base) :
   exact effect ▸ fragment_replay output_setup_checked b.pc loaded (c.codeAccess .power) grants
     (effect.symm ▸ c.output_regs.2.2)
 
-theorem Invocation.through_output {base : Val} (c : Invocation base) :
+theorem Invocation.through_output {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base c.authority c.cpu (throughOutputEvents c.cpu) (outputCopied c.cpu) :=
   (c.power_prefix.append c.body.trace).append c.output_trace
 
-theorem Invocation.output_memory {base : Val} (c : Invocation base) :
+theorem Invocation.output_memory {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     byteView (outputCopied c.cpu).mem = writeWords (byteView (bodyOutput c.cpu).mem) (outputArea c.cpu).base
       (fun i => (byteView (bodyOutput c.cpu).mem).read64 ((accumulatorSlot c.cpu).base + BitVec.ofNat 64 (8 * i))) 4 := by
   have r := c.output_ready
@@ -96,11 +96,11 @@ theorem Invocation.output_memory {base : Val} (c : Invocation base) :
   rw [r.memory, r.source, r.target] at exactCopy
   exact exactCopy
 
-theorem Invocation.output_value {base : Val} (c : Invocation base) :
+theorem Invocation.output_value {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (readLimbs (outputCopied c.cpu).mem (outputArea c.cpu).base).value = answer c.cpu :=
   (congrArg Crypto.P256.ModAdd.Words.value (copy32_value c.output_memory)).trans c.body.value
 
-theorem Invocation.output_keeps {base : Val} (c : Invocation base) (p : Val)
+theorem Invocation.output_keeps {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Val)
     (outsideOutput : ¬(outputArea c.cpu).Contains p) (outsideWork : ¬(innerFrame c.cpu).Contains p) :
     (byteView (outputCopied c.cpu).mem).cells p = (byteView (initialized c.cpu).mem).cells p :=
   (copy32_frame c.outputExtent rfl c.output_memory p outsideOutput).trans

@@ -10,11 +10,13 @@ open Crypto.Poly1305.RISCV64 (Op PublicFlow publicPath public_path observations 
 open Crypto.X25519.Add.RISCV64 (scalar)
 open Crypto.Kzg.FrMul.RISCV64 (SerialResult)
 
-def SamePublic {base : Addr} (a b : Invocation base) : Prop :=
+def SamePublic {base : Addr} {leftScope rightScope : CPU → BorrowScope}
+    (a : Invocation base leftScope) (b : Invocation base rightScope) : Prop :=
   a.cpu.reg 2#5 = b.cpu.reg 2#5 ∧
     (outputRegion a.cpu).base = (outputRegion b.cpu).base ∧ a.cpu.reg 1#5 = b.cpu.reg 1#5
 
-private theorem first_trace {base : Addr} {a b : Invocation base} (same : SamePublic a b) :
+theorem first_trace {base : Addr} {leftScope rightScope : CPU → BorrowScope}
+    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : SamePublic a b) :
     observations transfer a.cpu = observations transfer b.cpu := by
   have checked : (publicPath transfer [0#5, 1#5, 2#5, 10#5]).isSome = true := by decide +kernel
   obtain ⟨last, cert⟩ := Option.isSome_iff_exists.mp checked
@@ -29,7 +31,8 @@ private theorem first_trace {base : Addr} {a b : Invocation base} (same : SamePu
     · exact same.2.1
   exact (public_path cert start).1
 
-private theorem mul_trace {base : Addr} {a b : Invocation base} (same : SamePublic a b) :
+theorem mul_trace {base : Addr} {leftScope rightScope : CPU → BorrowScope}
+    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : SamePublic a b) :
     observations Crypto.Kzg.FrMul.RISCV64.program (called a.cpu) =
       observations Crypto.Kzg.FrMul.RISCV64.program (called b.cpu) := by
   have one := prepared a
@@ -52,7 +55,7 @@ private theorem observations_append (a b : List Op) (s : CPU) :
   | nil => rfl
   | cons head rest ih => simp only [observations, List.cons_append, ih, execute, List.foldl_cons]
 
-private theorem tail_trace (s t : CPU) (pc : s.pc = t.pc) (stack : s.reg 2#5 = t.reg 2#5) :
+theorem tail_trace (s t : CPU) (pc : s.pc = t.pc) (stack : s.reg 2#5 = t.reg 2#5) :
     observations afterCall s = observations afterCall t := by
   let body := restoreLoads saved.zipIdx ++ [scalar (.addi 2 2 144) 2]
   let ret := scalar .ret 2
@@ -66,7 +69,8 @@ private theorem tail_trace (s t : CPU) (pc : s.pc = t.pc) (stack : s.reg 2#5 = t
   have event (u : CPU) : observations [ret] u = [[.fetch u.pc 2]] := rfl
   rw [event, event, final.2.pc]
 
-private theorem same_trace {base : Addr} {a b : Invocation base} (same : SamePublic a b)
+theorem same_trace {base : Addr} {leftScope rightScope : CPU → BorrowScope}
+    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : SamePublic a b)
     {a₀ a₁ a₂ b₀ b₁ b₂ : List (List Access)} (left : Path a a₀ a₁ a₂) (right : Path b b₀ b₁ b₂) :
     a₀ ++ a₁ ++ a₂ = b₀ ++ b₁ ++ b₂ := by
   have pre := left.wrapper.observations_eq.trans ((first_trace same).trans right.wrapper.observations_eq.symm)

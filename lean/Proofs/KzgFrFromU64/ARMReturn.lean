@@ -18,13 +18,13 @@ theorem release_effect (s : State) :
     Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.setPC,
     Arm64.State.advancePC, addWithCarry64_add]
 
-theorem multiplied_stack {base : Word} {c : Invocation base} (ready : CallReady c) :
+theorem multiplied_stack {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) :
     (multiplied c.cpu).sp = locals c.cpu :=
   (Crypto.Kzg.FrMul.ARM64.stack_preserved _).trans ready.stack
 
 attribute [local irreducible] multiplied called
 
-theorem released_stack {base : Word} {c : Invocation base} (ready : CallReady c) :
+theorem released_stack {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) :
     (released (multiplied c.cpu)).sp = c.cpu.sp - 96#64 := by
   change (multiplied c.cpu).sp + 32#64 = _
   rw [multiplied_stack ready]
@@ -35,7 +35,7 @@ private theorem saved_address (s : State) : s.sp - 96#64 = locals s + 32#64 := b
   simp only [locals, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-private theorem stack_byte {base : Word} {c : Invocation base} (ready : CallReady c) (output : Words)
+private theorem stack_byte {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output)
     (off : Nat) (above : 32 ≤ off) (below : off < 128) :
     (multiplied c.cpu).mem.cells (locals c.cpu + BitVec.ofNat 64 off) =
@@ -50,7 +50,7 @@ private theorem stack_byte {base : Word} {c : Invocation base} (ready : CallRead
   rw [memory, writeLimbs, writeWords_outside _ _ _ _ _ (caller_outside_delta _ c.outputValid _ apart),
     ready.memory, writeWords_outside _ _ _ _ _ offset]
 
-theorem frame_saved {base : Word} {c : Invocation base} (ready : CallReady c) (output : Words)
+theorem frame_saved {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output)
     (i : Fin 12) :
     (multiplied c.cpu).mem.read64 (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
@@ -65,7 +65,7 @@ theorem frame_saved {base : Word} {c : Invocation base} (ready : CallReady c) (o
   exact agrees.trans (writeWords_word c.cpu.mem (c.cpu.sp - 96#64)
     (fun j => c.cpu.readReg64 (savedRegister j)) 12 i.val i.isLt (by decide))
 
-theorem frame_readable {base : Word} {c : Invocation base} (ready : CallReady c) (output : Words)
+theorem frame_readable {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output)
     (i : Fin 12) :
     (multiplied c.cpu).mem.canRead (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
@@ -77,7 +77,7 @@ theorem frame_readable {base : Word} {c : Invocation base} (ready : CallReady c)
 
 def finished (s : State) : State := runDecoded afterCall (multiplied s)
 
-structure ReturnFrame {base : Word} (c : Invocation base) : Prop where
+structure ReturnFrame {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : Prop where
   link : (finished c.cpu).pc = c.cpu.readReg64 .lr
   stack : (finished c.cpu).sp = c.cpu.sp
   memory : (finished c.cpu).mem = (multiplied c.cpu).mem
@@ -110,7 +110,7 @@ theorem release_readable (s : State) {stack : Word} (rest : (released s).sp = st
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 8000000 in
-theorem finish_state {base : Word} {c : Invocation base} (ready : CallReady c) (output : Words)
+theorem finish_state {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output) :
     finished c.cpu = restoreState (released (multiplied c.cpu)) 96#64 := by
   exact exit_effect (multiplied c.cpu) (release_aligned _ (released_stack ready) c.savedAligned)
@@ -118,7 +118,7 @@ theorem finish_state {base : Word} {c : Invocation base} (ready : CallReady c) (
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 8000000 in
-theorem return_frame {base : Word} {c : Invocation base} (ready : CallReady c) (output : Words)
+theorem return_frame {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output) :
     ReturnFrame c := by
   let rest := released (multiplied c.cpu)

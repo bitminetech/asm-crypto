@@ -20,12 +20,12 @@ def serial (s : Cpu) := execute (returnCode 72#64 4) (outputCopied s)
 def finishEvents (s : Cpu) : List Event := publicEvents (returnCode 72#64 4) (outputCopied s)
 def serialEvents (s : Cpu) : List Event := throughOutputEvents s ++ finishEvents s
 
-theorem Invocation.final_cells {base : Val} (c : Invocation base) (p : Val)
+theorem Invocation.final_cells {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Val)
     (away : ¬(outputArea c.cpu).Contains p) (stack : ¬(totalStack c.cpu).Contains p) :
     (byteView (outputCopied c.cpu).mem).cells p = (byteView c.cpu.mem).cells p :=
   (c.output_keeps p away (fun hit => stack (c.inside_stack 0 112 (by decide) p hit))).trans (c.initial_memory p stack)
 
-private theorem Invocation.saved_word {base : Val} (c : Invocation base) (i : Fin 6) :
+private theorem Invocation.saved_word {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (i : Fin 6) :
     (outputCopied c.cpu).mem.readSize .q ((innerSaves c.cpu).base + BitVec.ofNat 64 (savedOffset i)) =
       c.cpu.regs.get (savedReg i) := by
   have fit : savedOffset i + 8 ≤ 48 := by unfold savedOffset; have := i.isLt; omega
@@ -45,21 +45,21 @@ private theorem Invocation.saved_word {base : Val} (c : Invocation base) (i : Fi
     rfl
   exact held.trans (start.symm ▸ frame_saved_word HmacRoutine.entry c.cpu i)
 
-private theorem Invocation.return_base {base : Val} (c : Invocation base) :
+private theorem Invocation.return_base {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (outputCopied c.cpu).regs.get .rsp + 72#64 = (innerSaves c.cpu).base := by
   rw [c.output_regs.2.1]
   change (totalStack c.cpu).base + 48#64 + 72#64 = (totalStack c.cpu).base + 120#64
   rw [BitVec.add_assoc]
   rfl
 
-private theorem Invocation.return_slot {base : Val} (c : Invocation base) :
+private theorem Invocation.return_slot {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (outputCopied c.cpu).regs.get .rsp + 72#64 + 48#64 = c.cpu.regs.get .rsp := by
   rw [c.return_base]
   change (totalStack c.cpu).base + 120#64 + 48#64 = _
   rw [BitVec.add_assoc]
   exact BitVec.sub_add_cancel _ _
 
-theorem Invocation.return_link {base : Val} (c : Invocation base) :
+theorem Invocation.return_link {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (outputCopied c.cpu).mem.readSize .q ((outputCopied c.cpu).regs.get .rsp + 72#64 + 48#64) =
       c.cpu.mem.readSize .q (c.cpu.regs.get .rsp) := by
   rw [c.return_slot]
@@ -69,7 +69,7 @@ theorem Invocation.return_link {base : Val} (c : Invocation base) :
       exact c.final_cells p (fun hit => c.outputReturn p ⟨hit, h⟩) (fun hit => c.returnSeparate p ⟨hit, h⟩))
   simpa only [linkedReturn, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using read
 
-structure SerialResult {base : Val} (c : Invocation base) (s : Cpu) : Prop where
+structure SerialResult {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (s : Cpu) : Prop where
   pc : s.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
   stack : s.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
   preserved : ∀ i : Fin 6, s.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
@@ -77,7 +77,7 @@ structure SerialResult {base : Val} (c : Invocation base) (s : Cpu) : Prop where
   frame : ∀ p, ¬(totalStack c.cpu).Contains p → ¬(outputArea c.cpu).Contains p →
     (byteView s.mem).cells p = (byteView c.cpu.mem).cells p
 
-theorem Invocation.serial_facts {base : Val} (c : Invocation base) : SerialResult c (serial c.cpu) := by
+theorem Invocation.serial_facts {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : SerialResult c (serial c.cpu) := by
   have facts := execute_return (outputCopied c.cpu) 72#64 c.output_regs.2.2 (c.return_link.symm ▸ c.returnTarget)
   have same : (serial c.cpu).mem = (outputCopied c.cpu).mem := facts.2.2.1
   refine ⟨facts.2.1.trans c.return_link, ?_, ?_, ?_, ?_⟩
@@ -93,7 +93,7 @@ theorem Invocation.serial_facts {base : Val} (c : Invocation base) : SerialResul
     rw [same]
     exact c.final_cells p output stack
 
-theorem Invocation.finish_trace {base : Val} (c : Invocation base) :
+theorem Invocation.finish_trace {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base c.authority (outputCopied c.cpu) (finishEvents c.cpu) (serial c.cpu) := by
   have grants : Crypto.Poly1305.X86_64.DataGrants c.authority (returnCode 72#64 4) (outputCopied c.cpu) := by
     apply return_grants (totalStack c.cpu).base 120 _ 72#64 c.output_regs.2.2 c.return_base
@@ -110,7 +110,7 @@ theorem Invocation.finish_trace {base : Val} (c : Invocation base) :
   exact fragment_replay after_copy_checked c.output_regs.1
     (c.through_output.keeps_code (c.codeAccess .power) (c.code .power)) (c.codeAccess .power) grants facts.2.2.2.1
 
-theorem Invocation.serial_trace {base : Val} (c : Invocation base) :
+theorem Invocation.serial_trace {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base c.authority c.cpu (serialEvents c.cpu) (serial c.cpu) :=
   c.through_output.append c.finish_trace
 

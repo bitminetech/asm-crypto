@@ -350,7 +350,7 @@ private theorem sized_store_readable (m : Arm64.Memory) (size : Arm64.MemWidth) 
   · exact canRead_write32 _ _ _ _ _ read
   · exact canRead_write64 _ _ _ _ _ read
 
-private theorem local_readable (i : Arm64.Instr) (s : Arm64.State) (p : Addr) (n : Nat)
+theorem local_readable (i : Arm64.Instr) (s : Arm64.State) (p : Addr) (n : Nat)
     (allowed : permittedInstruction i = true) (read : s.mem.canRead p n = true) :
     (Arm64.execInstWithSvc Arm64.noSyscalls i s).mem.canRead p n = true := by
   cases i <;> simp only [permittedInstruction, Bool.false_eq_true] at allowed

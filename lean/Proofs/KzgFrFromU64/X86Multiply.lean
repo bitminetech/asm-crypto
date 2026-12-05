@@ -14,7 +14,7 @@ open Crypto.Kzg.FrMul (pack)
 open Crypto.Kzg.FrMul.X86_64 (constantWord correctionConstants pack_words pushed pushed_byte wordsAt)
 open EthLib.Base.ByteOrder (ofLE toLE)
 
-private theorem pool_word {base : Val} (c : Invocation base) (off : Nat) (fits : off + 8 ≤ 40) :
+private theorem pool_word {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off : Nat) (fits : off + 8 ≤ 40) :
     constantWord (pushed (called c.cpu)) (multiplyBase base) off = constantWord c.cpu (multiplyBase base) off := by
   have inner := c.inner_bound
   have outer := c.outer_bound
@@ -25,7 +25,7 @@ private theorem pool_word {base : Val} (c : Invocation base) (off : Nat) (fits :
   simpa only [constantWord, constantsRegion, Crypto.Kzg.FrMul.X86_64.poolRegion, BitVec.add_assoc,
     ← BitVec.ofNat_add] using read
 
-private theorem radix_word {base : Val} (c : Invocation base) (off : Nat) (fits : off + 8 ≤ 32) :
+private theorem radix_word {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off : Nat) (fits : off + 8 ≤ 32) :
     (pushed (called c.cpu)).mem.readSize .q ((radixRegion base).base + BitVec.ofNat 64 off) =
       c.cpu.mem.readSize .q ((radixRegion base).base + BitVec.ofNat 64 off) := by
   have inner := c.inner_bound
@@ -35,7 +35,7 @@ private theorem radix_word {base : Val} (c : Invocation base) (off : Nat) (fits 
     (fun p ⟨a,b⟩ => c.stackRadix p ⟨outer.2 p a,b⟩)
     off fits
 
-private theorem radix_words {base : Val} (c : Invocation base) :
+private theorem radix_words {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     readLimbs (pushed (called c.cpu)).mem ((called c.cpu).regs.get .rdx) =
       readLimbs c.cpu.mem (radixRegion base).base := by
   have low := radix_word c 0 (by decide)
@@ -75,7 +75,7 @@ private theorem literal_pushed {base : Val} {s : Cpu} (r : CallReady base s) :
     literal_pushed_word r 24 (by decide)]
   exact literal
 
-theorem Invocation.mul_inputs {base : Val} (c : Invocation base) : MulCPU (called c.cpu) (multiplyBase base) := by
+theorem Invocation.mul_inputs {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : MulCPU (called c.cpu) (multiplyBase base) := by
   refine ⟨c.ready.live, c.ready.pc, ?_, (pool_word c 32 (by decide)).trans c.inverseImage, ?_⟩
   · simp only [correctionConstants, pool_word c 0 (by decide), pool_word c 8 (by decide),
       pool_word c 16 (by decide), pool_word c 24 (by decide)]
@@ -85,17 +85,17 @@ theorem Invocation.mul_inputs {base : Val} (c : Invocation base) : MulCPU (calle
 
 def multiplied (s : Cpu) : Cpu := execute Crypto.Kzg.FrMul.X86_64.program (called s)
 
-private theorem inner_stack {base : Val} (c : Invocation base) :
+private theorem inner_stack {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     Crypto.Kzg.FrMul.X86_64.stackRegion (called c.cpu) = ⟨(wideStack c.cpu).base,48⟩ := by
   unfold Crypto.Kzg.FrMul.X86_64.stackRegion
   rw [c.ready.saved_base]
 
-private theorem result_region {base : Val} (c : Invocation base) :
+private theorem result_region {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     Crypto.Kzg.FrMul.X86_64.resultRegion (called c.cpu) = outputRegion c.cpu := by
   unfold Crypto.Kzg.FrMul.X86_64.resultRegion outputRegion
   rw [c.ready.destination]
 
-private theorem stack_full {base : Val} (c : Invocation base) :
+private theorem stack_full {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (Crypto.Kzg.FrMul.X86_64.stackRegion (called c.cpu)).Valid ∧
       (∀ p, (Crypto.Kzg.FrMul.X86_64.stackRegion (called c.cpu)).Contains p → (wideStack c.cpu).Contains p) := by
   rw [inner_stack c]
@@ -112,7 +112,7 @@ private theorem stack_full {base : Val} (c : Invocation base) :
 
 abbrev answer (s : Cpu) := Crypto.Kzg.FrMul.X86_64.accumWords (Crypto.Kzg.FrMul.X86_64.reducedState (called s))
 
-theorem Invocation.mul_result {base : Val} (c : Invocation base) :
+theorem Invocation.mul_result {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     Crypto.Kzg.FrMul.X86_64.NativeResult (called c.cpu) (multiplied c.cpu) (answer c.cpu) := by
   have frame := stack_full c
   apply Crypto.Kzg.FrMul.X86_64.native_result _ _ c.mul_inputs frame.1
@@ -121,7 +121,7 @@ theorem Invocation.mul_result {base : Val} (c : Invocation base) :
     exact fun p ⟨h₁,h₂⟩ => c.stackOutput p ⟨frame.2 p h₁,h₂⟩
   · exact c.mul_return
 
-theorem Invocation.mul_value {base : Val} (c : Invocation base) :
+theorem Invocation.mul_value {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     toLE 32 (answer c.cpu).value = referenceBytes (c.cpu.regs.get .rsi) := by
   have value := c.mul_result.value
   rw [pack_words, pack_words, literal_pushed c.ready, radix_words c, c.radixImage] at value

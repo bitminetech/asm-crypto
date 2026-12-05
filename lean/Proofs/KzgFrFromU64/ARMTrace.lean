@@ -19,11 +19,11 @@ private theorem replay_observes {image : Arm64.Program} {ops : List Arm64.Instr}
     rw [decodedEvents, ih]
     rfl
 
-def SamePublic {base : Word} (a b : Invocation base) : Prop :=
+def SamePublic {base : Word} {nativeScope otherScope : State → Crypto.Baseline.BorrowScope} (a : Invocation base nativeScope) (b : Invocation base otherScope) : Prop :=
   a.cpu.sp = b.cpu.sp ∧
   (outputRegion a.cpu).base = (outputRegion b.cpu).base ∧ a.cpu.readReg64 .lr = b.cpu.readReg64 .lr
 
-private theorem public_multiply {base : Word} {a b : Invocation base} (same : SamePublic a b)
+private theorem public_multiply {base : Word} {nativeScope otherScope : State → Crypto.Baseline.BorrowScope} {a : Invocation base nativeScope} {b : Invocation base otherScope} (same : SamePublic a b)
     (one : CallReady a) (two : CallReady b) :
     PublicRegisters (Crypto.Kzg.FrMul.ARM64.publicArgs false) (called a.cpu) (called b.cpu) := by
   have stack := congrArg (· - 128#64) same.1
@@ -36,7 +36,7 @@ private theorem public_multiply {base : Word} {a b : Invocation base} (same : Sa
   · exact one.data.trans two.data.symm
   · exact one.link.trans two.link.symm
 
-theorem public_trace {base : Word} {a b : Invocation base} (same : SamePublic a b)
+theorem public_trace {base : Word} {nativeScope otherScope : State → Crypto.Baseline.BorrowScope} {a : Invocation base nativeScope} {b : Invocation base otherScope} (same : SamePublic a b)
     {a₀ a₁ a₂ b₀ b₁ b₂ : List InstructionObservation}
     (left : Path a a₀ a₁ a₂) (right : Path b b₀ b₁ b₂) :
     a₀ ++ [instructionObservation call (entered a.cpu)] ++ a₁ ++ a₂ =

@@ -21,7 +21,7 @@ open EthLib.Cryptography.Bls (Fr)
 
 def originalFr (s : Cpu) : Fr := decodeValue (readLimbs s.mem (inputArea s).base).value
 
-theorem Invocation.initial_stack {base : Val} (c : Invocation base) :
+theorem Invocation.initial_stack {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     roundStack (initialized c.cpu) = innerFrame c.cpu ∧
       accumulator (initialized c.cpu) = (accumulatorSlot c.cpu).base ∧
       copyAddress (initialized c.cpu) = (copySlot c.cpu).base := by
@@ -37,7 +37,7 @@ theorem Invocation.initial_stack {base : Val} (c : Invocation base) :
     rw [BitVec.add_assoc]
     rfl
 
-theorem Invocation.initial_words {base : Val} (c : Invocation base) :
+theorem Invocation.initial_words {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (readLimbs (initialized c.cpu).mem (accumulator (initialized c.cpu))).value = encodeValue Fr.one ∧
       (readLimbs (initialized c.cpu).mem (copyAddress (initialized c.cpu))).value = encodeValue (originalFr c.cpu) := by
   refine ⟨?_, ?_⟩
@@ -50,7 +50,7 @@ theorem Invocation.initial_words {base : Val} (c : Invocation base) :
         (congrArg Crypto.P256.ModAdd.Words.value copy)
     exact vals.trans (encode_decodeValue (readLimbs c.cpu.mem (inputArea c.cpu).base).value c.canonicalInput).symm
 
-theorem Invocation.initial_word {base : Val} (c : Invocation base)
+theorem Invocation.initial_word {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope)
     (r : Region) (valid : r.Valid) (apart : (totalStack c.cpu).Disjoint r) (off : Nat) (fit : off + 8 ≤ r.bytes) :
     (initialized c.cpu).mem.readSize .q (r.base + BitVec.ofNat 64 off) =
       c.cpu.mem.readSize .q (r.base + BitVec.ofNat 64 off) :=
@@ -66,7 +66,7 @@ theorem exponent_at_word (s : Cpu) (i : Fin 4) :
   fin_cases i <;> simpa [exponentAt, ExponentWords.ofNat, limbAt, Crypto.P256.ModAdd.X86_64.readLimbs] using word.symm
 
 set_option maxRecDepth 8192 in
-theorem Invocation.initial_resources {base : Val} (c : Invocation base) :
+theorem Invocation.initial_resources {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     RoundResources base c.authority (initialized c.cpu) (exponentAt c.cpu) := by
   let s := initialized c.cpu
   have setup := setup_pointers c.pc c.live
@@ -116,7 +116,7 @@ structure BodyResult (base : Val) (auth : Authority) (s : Cpu) : Prop where
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
-theorem Invocation.body {base : Val} (c : Invocation base) : BodyResult base c.authority c.cpu := by
+theorem Invocation.body {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : BodyResult base c.authority c.cpu := by
   let s := initialized c.cpu
   let e := exponentAt c.cpu
   let t := roundStart c.cpu

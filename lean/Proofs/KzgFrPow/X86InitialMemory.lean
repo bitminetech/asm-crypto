@@ -16,16 +16,16 @@ open Crypto.X86_64 (byteView byteView_write64 byteView_read64 savedReg)
 open Crypto.P256.ModAdd.X86_64 (readLimbs)
 open Crypto.BlsG1Neg (copyRegion)
 
-theorem Invocation.inside_stack {base : Val} (c : Invocation base) (off bytes : Nat)
+theorem Invocation.inside_stack {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off bytes : Nat)
     (fits : off + bytes ≤ 168) :
     ∀ p, (regionSlice (totalStack c.cpu) off bytes).Contains p → (totalStack c.cpu).Contains p :=
   regionSlice_inside _ _ _ c.stack_extent fits
 
-theorem Invocation.slice_valid {base : Val} (c : Invocation base) (off bytes : Nat)
+theorem Invocation.slice_valid {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off bytes : Nat)
     (fits : off + bytes ≤ 168) : (regionSlice (totalStack c.cpu) off bytes).Valid :=
   regionSlice_valid _ _ _ c.stack_extent fits
 
-theorem Invocation.slice_disjoint {base : Val} (c : Invocation base) (off bytes start length : Nat)
+theorem Invocation.slice_disjoint {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off bytes start length : Nat)
     (l : off + bytes ≤ 168) (r : start + length ≤ 168) (apart : off + bytes ≤ start ∨ start + length ≤ off) :
     (regionSlice (totalStack c.cpu) off bytes).Disjoint (regionSlice (totalStack c.cpu) start length) := by
   rcases apart with low | high
@@ -35,7 +35,7 @@ theorem Invocation.slice_disjoint {base : Val} (c : Invocation base) (off bytes 
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 900000 in
-theorem Invocation.base_copy_memory {base : Val} (c : Invocation base) :
+theorem Invocation.base_copy_memory {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     byteView (baseCopied c.cpu).mem = writeWords (byteView (savedPowerFrame c.cpu).mem) (copySlot c.cpu).base
       (fun i => (byteView (savedPowerFrame c.cpu).mem).read64 ((inputArea c.cpu).base + BitVec.ofNat 64 (8 * i))) 4 := by
   have args := setup_pointers c.pc c.live
@@ -52,7 +52,7 @@ theorem Invocation.base_copy_memory {base : Val} (c : Invocation base) :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 900000 in
-theorem Invocation.one_copy_memory {base : Val} (c : Invocation base) :
+theorem Invocation.one_copy_memory {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     byteView (initialized c.cpu).mem = writeWords (byteView (baseCopied c.cpu).mem) (accumulatorSlot c.cpu).base
       (fun i => (byteView (baseCopied c.cpu).mem).read64 ((linkedOne base).base + BitVec.ofNat 64 (8 * i))) 4 := by
   have args := setup_pointers c.pc c.live
@@ -72,7 +72,7 @@ theorem Invocation.one_copy_memory {base : Val} (c : Invocation base) :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 900000 in
-theorem Invocation.prefix_memory {base : Val} (c : Invocation base) (p : Val)
+theorem Invocation.prefix_memory {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Val)
     (outsideInner : ¬(innerSaves c.cpu).Contains p) :
     (byteView (savedPowerFrame c.cpu).mem).cells p = (byteView c.cpu.mem).cells p := by
   have outsideI := caller_outside_delta _ (c.slice_valid 120 48 (by decide)) p outsideInner
@@ -83,7 +83,7 @@ theorem Invocation.prefix_memory {base : Val} (c : Invocation base) (p : Val)
   change 48 ≤ (p - (innerSaves c.cpu).base).toNat at outsideI
   exact same_cell_of_read (frame_saved_outside HmacRoutine.entry c.cpu p (saved ▸ outsideI))
 
-theorem Invocation.initial_memory {base : Val} (c : Invocation base) (p : Val)
+theorem Invocation.initial_memory {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Val)
     (outside : ¬(totalStack c.cpu).Contains p) :
     (byteView (initialized c.cpu).mem).cells p = (byteView c.cpu.mem).cells p := by
   have out (off len : Nat) (fits : off + len ≤ 168) :
@@ -93,7 +93,7 @@ theorem Invocation.initial_memory {base : Val} (c : Invocation base) (p : Val)
     ((copy32_frame (c.slice_valid 80 32 (by decide)) rfl c.base_copy_memory p (out 80 32 (by decide))).trans
       (c.prefix_memory p (out 120 48 (by decide))))
 
-theorem Invocation.initial_values {base : Val} (c : Invocation base) :
+theorem Invocation.initial_values {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     readLimbs (initialized c.cpu).mem (accumulatorSlot c.cpu).base = oneWords ∧
       readLimbs (initialized c.cpu).mem (copySlot c.cpu).base = readLimbs c.cpu.mem (inputArea c.cpu).base := by
   have out (r : Region) (apart : (totalStack c.cpu).Disjoint r) (off len : Nat)

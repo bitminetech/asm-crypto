@@ -22,7 +22,7 @@ def initEvents (s : Cpu) : List Event :=
   (publicEvents powerFrame s ++ publicEvents basePrep (savedPowerFrame s)) ++
     publicEvents onePrep (baseCopied s)
 
-theorem Invocation.stack_grant {base : Val} (c : Invocation base) (write : Bool) (off width : Nat)
+theorem Invocation.stack_grant {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (write : Bool) (off width : Nat)
     (fit : off + width ≤ 168) :
     DataPermitted c.authority ⟨write, (totalStack c.cpu).base + BitVec.ofNat 64 off, width⟩ := by
   apply region_data c.authority _ c.stack_extent write _ off width fit
@@ -30,7 +30,7 @@ theorem Invocation.stack_grant {base : Val} (c : Invocation base) (write : Bool)
   · exact c.stackRead
   · exact c.stackWrite
 
-theorem frame_grants {base : Val} (c : Invocation base) (s : Cpu) (start : Nat)
+theorem frame_grants {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (s : Cpu) (start : Nat)
     (fits : start + 48 ≤ 168) (live : s.ms = none)
     (stack : s.regs.get .rsp = (totalStack c.cpu).base + BitVec.ofNat 64 (start + 48))
     (locals : Val) :
@@ -47,7 +47,7 @@ theorem frame_grants {base : Val} (c : Invocation base) (s : Cpu) (start : Nat)
   exact c.stack_grant true (start + offset) 8 (by change offset + 8 ≤ 48 at inside; omega)
 
 set_option maxRecDepth 8192 in
-theorem Invocation.power_prefix {base : Val} (c : Invocation base) :
+theorem Invocation.power_prefix {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base c.authority c.cpu (initEvents c.cpu) (initialized c.cpu) := by
   let e := c.cpu
   let f := savedPowerFrame c.cpu

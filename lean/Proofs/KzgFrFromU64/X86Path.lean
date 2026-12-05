@@ -12,7 +12,7 @@ open Crypto.Keccak256 (byteLength)
 def edgeEvents (s : Cpu) : List Event :=
   [((entered s).rip, call, [⟨true, (entered s).regs.get .rsp - 8#64, 8⟩])]
 
-structure Path {base : Val} (c : Invocation base) (early middle late : List Event) : Prop where
+structure Path {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (early middle late : List Event) : Prop where
   entry : Replay wrapperDecoder x86Instructions base c.authority c.cpu beforeCall early (entered c.cpu)
   child : Crypto.Kzg.FrMul.X86_64.Replay (multiplyBase base) c.authority (called c.cpu)
     Crypto.Kzg.FrMul.X86_64.program middle (multiplied c.cpu)
@@ -21,7 +21,7 @@ structure Path {base : Val} (c : Invocation base) (early middle late : List Even
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4000000 in
-theorem Invocation.path {base : Val} (c : Invocation base) : ∃ early middle late, Path c early middle late := by
+theorem Invocation.path {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : ∃ early middle late, Path c early middle late := by
   have e := entry_effect c.cpu c.live
   have atEntry : c.cpu.rip = base + BitVec.ofNat 64 0 := by simpa using c.pc
   have ready := entry_ready c.cpu c.live
@@ -58,12 +58,14 @@ private theorem wrapper_observe {base : Val} {authority : Authority} {s t : Cpu}
   | nil => rfl
   | step _ _ _ access _ _ ih => simp [observe, access, ih]
 
-def SamePublic {base : Val} (a b : Invocation base) : Prop :=
+def SamePublic {base : Val} {leftScope rightScope : Cpu → Crypto.Baseline.BorrowScope}
+    (a : Invocation base leftScope) (b : Invocation base rightScope) : Prop :=
   stack a.cpu = stack b.cpu ∧ (outputRegion a.cpu).base = (outputRegion b.cpu).base ∧
     a.cpu.mem.readSize .q (stack a.cpu) = b.cpu.mem.readSize .q (stack b.cpu)
 
 set_option maxRecDepth 18000 in
-theorem public_trace {base : Val} {a b : Invocation base} (same : SamePublic a b)
+theorem public_trace {base : Val} {leftScope rightScope : Cpu → Crypto.Baseline.BorrowScope}
+    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : SamePublic a b)
     {a₀ a₁ a₂ b₀ b₁ b₂ : List Event} (left : Path a a₀ a₁ a₂) (right : Path b b₀ b₁ b₂) :
     a₀ ++ edgeEvents a.cpu ++ a₁ ++ a₂ = b₀ ++ edgeEvents b.cpu ++ b₁ ++ b₂ := by
   have first := wrapper_observe left.entry

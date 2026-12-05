@@ -1637,11 +1637,13 @@ LOCAL_FUNCTION crypto_bls_fp2_sign_bit
     ENTER   8
     mov     %rdi, %rbx
     mov     %rsi, %rbp
+    C2      crypto_bls_fp_sign_bit, %rsp, 0, %rbp, 0
+    mov     (%rsp), %r12
+    C2      crypto_bls_fp_sign_bit, %rsp, 0, %rbp, 48
     IS_ZERO %rbp, 48, 48
-    jz      1f
-    C2      crypto_bls_fp_sign_bit, %rbx, 0, %rbp, 48
-    LEAVE   8
-1:  C2      crypto_bls_fp_sign_bit, %rbx, 0, %rbp, 0
+    mov     (%rsp), %rax
+    cmovz   %r12, %rax
+    mov     %rax, (%rbx)
     LEAVE   8
 END_FUNCTION crypto_bls_fp2_sign_bit
 

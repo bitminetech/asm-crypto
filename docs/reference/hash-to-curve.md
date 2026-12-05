@@ -259,14 +259,33 @@ crypto_bls_fp2_sgn0(bit, a) -> nothing
 | `bit` | output | [`Valid`](secp256k1.md#type-valid) |
 | `a` | input | [`Fp2Element`](bls12-381.md#type-fp2element) |
 
+### Caller must
+
+- Supply two canonical Montgomery residues in the readable 96-byte Fp2 input.
+- Lend a disjoint writable eight-byte output word. Align the input and output to eight bytes.
+- Lend a disjoint stack with the target ABI alignment and readable and writable space below the entry pointer. The full call needs 280 bytes on x86-64, 320 bytes on ARM64, or 400 bytes on RV64. The incoming x86-64 return slot must be readable.
+- Use the ABI of the selected target. The loader supplies the linked code and read-only field constants at the verified addresses.
+
 ### Function does
 
-- Reads the values with `crypto_bls_fp_canonical`.
+- Normalizes both coefficients with `crypto_bls_fp_canonical`, then writes the RFC 9380 sign to `bit`.
 
 ### Function never
 
-- Writes more than `bit` and its own stack.
+- Writes outside `bit` and the borrowed stack.
 - Makes an OS call.
+
+### Confidentiality
+
+Both coefficients are secret. The result releases one RFC 9380 sign bit. Argument addresses, stack placement and return linkage are public. The caller must arrange preparation, invocation timing and use of the returned bit under its own confidentiality policy.
+
+### Reference
+
+- Decodes the Montgomery coefficients and applies pinned EthLib `Fp2.sgn0`. [Lean reference](../../lean/Reference/BlsFp2Sgn0.lean)
+
+### Proofs
+
+- `equal` proves the result, borrow safety, ABI preservation and paired architectural instruction and address traces for the linked code. RV64 includes actual scheduled Sail retirement. [ARM64 statement](../../lean/Proofs/BlsFp2Sgn0/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/BlsFp2Sgn0/X86Equal.lean), [RV64 statement](../../lean/Proofs/BlsFp2Sgn0/RISCVEqual.lean)
 
 ### Limits
 

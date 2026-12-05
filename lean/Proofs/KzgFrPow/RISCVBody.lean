@@ -17,7 +17,7 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
 open EthLib.Cryptography.Bls (Fr)
 
-theorem Invocation.operand_contains {base : Addr} (c : Invocation base) (p : Addr)
+theorem Invocation.operand_contains {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Addr)
     (h : (operandSlots c.cpu).Contains p) : (totalStack c.cpu).Contains p :=
   regionSlice_inside _ 0 144 c.stack_extent (by change 144 ≤ 256; decide) p h
 
@@ -25,7 +25,7 @@ private theorem bit_at_byte (m : Arm64.Memory) (p : Addr) :
     (Access.read p .byte).permitted m = m.canRead p 1 ∧ (Access.write p .byte).permitted m = m.canWrite p 1 := by
   simp [Access.permitted, Crypto.RISCV64.Width.bytes, Nat.mod_one]
 
-theorem Invocation.memory_word_after_setup {base : Addr} (c : Invocation base)
+theorem Invocation.memory_word_after_setup {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope)
     (region : Region) (extent : region.Valid) (apart : (totalStack c.cpu).Disjoint region) (off : Nat)
     (fits : off + 8 ≤ region.bytes) :
     (readyScan c.cpu).mem.read64 (region.base + BitVec.ofNat 64 off) =
@@ -47,7 +47,7 @@ theorem exponent_at_word (s : CPU) (i : Fin 4) :
     Crypto.P256.ModAdd.RISCV64.wordAt] using word.symm
 
 attribute [local irreducible] readyScan powerFrame
-theorem Invocation.initial_resources {base : Addr} (c : Invocation base) :
+theorem Invocation.initial_resources {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     RoundResources base (readyScan c.cpu) (exponentAt c.cpu) := by
   let s := readyScan c.cpu
   have path := c.initialize
@@ -105,7 +105,7 @@ structure BodyResult (base : Addr)  (s : CPU) : Prop where
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
-theorem Invocation.body {base : Addr} (c : Invocation base) : BodyResult base c.cpu := by
+theorem Invocation.body {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : BodyResult base c.cpu := by
   let s := readyScan c.cpu
   let e := exponentAt c.cpu
   let t := roundStart c.cpu

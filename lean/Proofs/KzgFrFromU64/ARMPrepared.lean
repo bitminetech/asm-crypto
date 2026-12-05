@@ -10,7 +10,7 @@ open Crypto.P256.ModAdd.ARM64 (readLimbs)
 
 def called (s : State) : State := runDecoded [call] (entered s)
 
-structure CallReady {base : Word} (c : Invocation base) : Prop where
+structure CallReady {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : Prop where
   code : (called c.cpu).pc = multiplyBase base
   link : (called c.cpu).readReg64 .lr = base + 56#64
   stack : (called c.cpu).sp = locals c.cpu
@@ -56,7 +56,7 @@ attribute [local irreducible] entered called
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 4000000 in
-theorem call_ready {base : Word} (c : Invocation base) : CallReady c := by
+theorem call_ready {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : CallReady c := by
   let current := entered c.cpu
   have entry := entered_result c.cpu
   have atCall : current.pc = base + BitVec.ofNat 64 arm64CallOffset := by
@@ -80,12 +80,12 @@ theorem call_ready {base : Word} (c : Invocation base) : CallReady c := by
   · exact (branch_mem _ _ _).trans (entered_mem c.cpu)
   · exact (branch_status _ _ _).trans (entry.status.trans c.live)
 
-theorem CallReady.canRead {base : Word} {c : Invocation base} (ready : CallReady c) {p : Word} {n : Nat}
+theorem CallReady.canRead {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) {p : Word} {n : Nat}
     (allowed : c.cpu.mem.canRead p n = true) : (called c.cpu).mem.canRead p n = true := by
   rw [ready.memory, frameMem]
   exact writeWords_canRead _ _ _ _ _ _ (writeWords_canRead _ _ _ _ _ _ allowed)
 
-theorem CallReady.canWrite {base : Word} {c : Invocation base} (ready : CallReady c) {p : Word} {n : Nat}
+theorem CallReady.canWrite {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) {p : Word} {n : Nat}
     (allowed : c.cpu.mem.canWrite p n = true) : (called c.cpu).mem.canWrite p n = true := by
   rw [ready.memory, frameMem]
   simpa only [Crypto.HMACSHA256.ARM64.writeWords_canWrite] using allowed
@@ -100,14 +100,14 @@ private theorem after_saved_region (s : State) (address : Word) (away : 128 ≤ 
   simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
   omega
 
-theorem CallReady.frame {base : Word} {c : Invocation base} (ready : CallReady c) (p : Word)
+theorem CallReady.frame {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) (p : Word)
     (outside : ¬(stackRegion c.cpu).Contains p) :
     (called c.cpu).mem.cells p = c.cpu.mem.cells p := by
   have away : 128 ≤ (p - locals c.cpu).toNat := caller_outside_delta _ c.stackValid p outside
   rw [ready.memory, writeWords_outside _ _ _ _ _ (Nat.le_trans (by decide : 32 ≤ 128) away), frameMem]
   exact writeWords_outside _ _ _ _ _ (after_saved_region _ _ away)
 
-theorem CallReady.readWord {base : Word} {c : Invocation base} (ready : CallReady c)
+theorem CallReady.readWord {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c)
     (r : Region) (valid : r.Valid) (apart : (stackRegion c.cpu).Disjoint r) (off : Nat)
     (fits : off + 8 ≤ r.bytes) :
     (called c.cpu).mem.read64 (r.base + BitVec.ofNat 64 off) =
@@ -120,7 +120,7 @@ theorem CallReady.readWord {base : Word} {c : Invocation base} (ready : CallRead
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact caller_region_contains_offset r valid _ (by have := i.isLt; omega)
 
-theorem CallReady.readBlock {base : Word} {c : Invocation base} (ready : CallReady c)
+theorem CallReady.readBlock {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c)
     (r : Region) (valid : r.Valid) (apart : (stackRegion c.cpu).Disjoint r) (fits : 32 ≤ r.bytes) :
     readLimbs (called c.cpu).mem r.base = readLimbs c.cpu.mem r.base := by
   have low := ready.readWord r valid apart 0 (by omega)

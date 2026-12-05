@@ -15,7 +15,7 @@ def imageAt (base : Word) : Image → Arm64.Program
   | .fromU64 => codeImage base
   | .multiply => Crypto.Kzg.FrMul.ARM64.program (multiplyBase base)
 
-theorem before_site {base : Word} (c : Invocation base) :
+theorem before_site {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (entered c.cpu).pc = base + BitVec.ofNat 64 arm64CallOffset := by
   rw [(entered_result c.cpu).pc, c.pc]
   rfl
@@ -27,13 +27,13 @@ private theorem branch_mem_at {base : Word} (s : State)
   rfl
 
 set_option maxRecDepth 32768 in
-theorem branch_memory {base : Word} (c : Invocation base) :
+theorem branch_memory {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (called c.cpu).mem = (entered c.cpu).mem :=
   branch_mem_at (entered c.cpu) (before_site c)
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 5000000 in
-private theorem fetched_branch {base : Word} (c : Invocation base)
+private theorem fetched_branch {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope)
     (live : (entered c.cpu).status = .Running)
     (loaded : (codeImage base).CodeLoaded (entered c.cpu).mem) :
     LinkedExecution (imageAt base) (entered c.cpu) [instructionObservation call (entered c.cpu)] (called c.cpu) := by
@@ -63,7 +63,7 @@ private theorem preserve_other_image {running saved : Arm64.Program} {s t : Stat
     simp only [List.all_cons, Bool.and_eq_true] at admitted
     exact ih admitted.2 (local_codeLoaded instruction admitted.1 state loaded)
 
-structure Path {base : Word} (c : Invocation base) (before body after : List InstructionObservation) : Prop where
+structure Path {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (before body after : List InstructionObservation) : Prop where
   entry : Replay (codeImage base) c.cpu beforeCall before (entered c.cpu)
   multiply : Replay (imageAt base .multiply) (called c.cpu) Crypto.Kzg.FrMul.ARM64.code body (multiplied c.cpu)
   tail : Replay (codeImage base) (multiplied c.cpu) afterCall after (finished c.cpu)
@@ -72,7 +72,7 @@ structure Path {base : Word} (c : Invocation base) (before body after : List Ins
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 6000000 in
-theorem actual_path {base : Word} (c : Invocation base) (ready : CallReady c)
+theorem actual_path {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (ready : CallReady c)
     (pc : (multiplied c.cpu).pc = base + 56#64) (live : (multiplied c.cpu).status = .Running)
     (frame : ReturnFrame c) :
     ∃ before body after, Path c before body after := by

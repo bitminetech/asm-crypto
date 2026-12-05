@@ -27,7 +27,7 @@ def scope (base : Word) (s : State) : BorrowScope where
     (radixRegion base).Contains p
   exclusive p := (stackRegion s).Contains p ∨ (outputRegion s).Contains p
 
-structure Invocation (base : Word) where
+structure Invocation (base : Word) (nativeScope : State → BorrowScope := scope base) where
   cpu : State
   live : cpu.status = .Running
   pc : cpu.pc = base
@@ -63,7 +63,7 @@ structure Invocation (base : Word) where
   radixMatch : (readLimbs cpu.mem (radixRegion base).base).value = radixSquared
   constantsMatch : readLimbs cpu.mem (constantsRegion base).base = modulusWords
   inverseMatch : cpu.mem.read64 ((constantsRegion base).base + 32#64) = BitVec.ofNat 64 negInverse
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
+  permissions : ScopedPermissions (nativeScope cpu) cpu.mem
 
 def Invocation.Environment {base : Word} (c : Invocation base) :=
   BorrowEnvironment (scope base c.cpu) (fun _ => True)
@@ -78,7 +78,7 @@ private theorem saved_address (s : State) : s.sp - 96#64 = locals s + 32#64 := b
   simp only [locals, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem Invocation.entryGrants {base : Word} (c : Invocation base) : EntryGrants c.cpu := by
+theorem Invocation.entryGrants {base : Word} {nativeScope : State → BorrowScope} (c : Invocation base nativeScope) : EntryGrants c.cpu := by
   refine ⟨c.stackAligned, c.savedAligned, c.localAligned, ?_, ?_⟩
   · intro i
     rw [saved_address, BitVec.add_assoc, ← BitVec.ofNat_add]

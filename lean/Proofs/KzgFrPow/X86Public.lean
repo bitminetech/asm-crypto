@@ -21,7 +21,7 @@ open Crypto.HMACSHA256.X86_64 (saveSlots saveRegister)
 open Crypto.Kzg.FrMul.X86_64 (pushInstruction call_push_step)
 open EthLib.Cryptography.Bls (Fr)
 
-structure SamePublic {base : Val} (a b : Invocation base) : Prop where
+structure SamePublic {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (a b : Invocation base nativeScope) : Prop where
   stack : a.cpu.regs.get .rsp = b.cpu.regs.get .rsp
   input : a.cpu.regs.get .rsi = b.cpu.regs.get .rsi
   exponent : a.cpu.regs.get .rdx = b.cpu.regs.get .rdx
@@ -29,18 +29,18 @@ structure SamePublic {base : Val} (a b : Invocation base) : Prop where
   output : a.cpu.regs.get .rdi = b.cpu.regs.get .rdi
   link : a.cpu.mem.readSize .q (a.cpu.regs.get .rsp) = b.cpu.mem.readSize .q (b.cpu.regs.get .rsp)
 
-theorem SamePublic.slots {base : Val} {a b : Invocation base} (same : SamePublic a b) :
+theorem SamePublic.slots {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} {a b : Invocation base nativeScope} (same : SamePublic a b) :
     totalStack a.cpu = totalStack b.cpu := congrArg (fun p => Crypto.HMACSHA256.stackRegion p 168) same.stack
 
-theorem SamePublic.accumulator {base : Val} {a b : Invocation base} (same : SamePublic a b) :
+theorem SamePublic.accumulator {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} {a b : Invocation base nativeScope} (same : SamePublic a b) :
     (accumulatorSlot a.cpu).base = (accumulatorSlot b.cpu).base :=
   congrArg (fun r : Crypto.Baseline.Region => (Crypto.HMACSHA256.regionSlice r 48 32).base) same.slots
 
-theorem SamePublic.base_copy {base : Val} {a b : Invocation base} (same : SamePublic a b) :
+theorem SamePublic.base_copy {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} {a b : Invocation base nativeScope} (same : SamePublic a b) :
     (copySlot a.cpu).base = (copySlot b.cpu).base :=
   congrArg (fun r : Crypto.Baseline.Region => (Crypto.HMACSHA256.regionSlice r 80 32).base) same.slots
 
-private theorem input_copy_public {base : Val} {a b : Invocation base} (same : SamePublic a b) :
+private theorem input_copy_public {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} {a b : Invocation base nativeScope} (same : SamePublic a b) :
     publicEvents basePrep (savedPowerFrame a.cpu) = publicEvents basePrep (savedPowerFrame b.cpu) := by
   have argS := setup_pointers a.pc a.live
   have bs := setup_pointers b.pc b.live
@@ -56,7 +56,7 @@ private theorem input_copy_public {base : Val} {a b : Invocation base} (same : S
   rw [basePrep, publicEvents_append, publicEvents_append]
   exact congrArg₂ List.append head tail
 
-private theorem one_ready {base : Val} (c : Invocation base) :
+private theorem one_ready {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (baseCopied c.cpu).rip = powerBase base + 0x54#64 ∧ (baseCopied c.cpu).ms = none := by
   have setup := setup_pointers c.pc c.live
   have facts := copy_effect (baseCopyInput c.cpu) setup.copiesLive
@@ -65,7 +65,7 @@ private theorem one_ready {base : Val} (c : Invocation base) :
   rw [facts.pc, setup.copiesPC, BitVec.add_assoc]
   rfl
 
-private theorem one_copy_public {base : Val} {a b : Invocation base} (same : SamePublic a b) :
+private theorem one_copy_public {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} {a b : Invocation base nativeScope} (same : SamePublic a b) :
     publicEvents onePrep (baseCopied a.cpu) = publicEvents onePrep (baseCopied b.cpu) := by
   have argS := setup_pointers a.pc a.live
   have bs := setup_pointers b.pc b.live
@@ -90,7 +90,7 @@ private theorem one_copy_public {base : Val} {a b : Invocation base} (same : Sam
     change [((oneCopied a.cpu).rip, setBitIndex, ([] : List DataAccess))] =
       [((oneCopied b.cpu).rip, setBitIndex, [])]
     rw [pcA, pcB]
-  have observations {c : Invocation base} (live : (oneCopyInput c.cpu).ms = none) :
+  have observations {c : Invocation base nativeScope} (live : (oneCopyInput c.cpu).ms = none) :
       publicEvents onePrep (baseCopied c.cpu) =
         (publicEvents addressOps (baseCopied c.cpu) ++ publicEvents copyOne (oneCopyInput c.cpu)) ++
           publicEvents [setBitIndex] (oneCopied c.cpu) := by
@@ -102,7 +102,7 @@ private theorem one_copy_public {base : Val} {a b : Invocation base} (same : Sam
   rw [observations argS.oneLive, observations bs.oneLive]
   exact congrArg₂ List.append (congrArg₂ List.append pref middle) tail
 
-theorem initialize_public {base : Val} {a b : Invocation base} (same : SamePublic a b) :
+theorem initialize_public {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} {a b : Invocation base nativeScope} (same : SamePublic a b) :
     initEvents a.cpu = initEvents b.cpu := by
   have argS := setup_pointers a.pc a.live
   have bs := setup_pointers b.pc b.live
@@ -113,7 +113,7 @@ theorem initialize_public {base : Val} {a b : Invocation base} (same : SamePubli
     (one_copy_public same)
 
 set_option maxRecDepth 8192 in
-theorem body_public {base : Val} {a b : Invocation base} (same : SamePublic a b) :
+theorem body_public {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} {a b : Invocation base nativeScope} (same : SamePublic a b) :
     bodyEvents a.cpu = bodyEvents b.cpu := by
   have argsA := setup_pointers a.pc a.live
   have argsB := setup_pointers b.pc b.live
@@ -154,7 +154,7 @@ theorem body_public {base : Val} {a b : Invocation base} (same : SamePublic a b)
     have sp := sa.frame.stack.trans (frameStack.trans sb.frame.stack.symm)
     have ex := sa.frame.exp.trans (exp.trans sb.frame.exp.symm)
     have shared : RoundPointers s t := ⟨sp, ex⟩
-    have values {u v : Cpu} (c : Invocation base) (origin : u = initialized c.cpu) (st : ScanFrame u v) :
+    have values {u v : Cpu} (c : Invocation base nativeScope) (origin : u = initialized c.cpu) (st : ScanFrame u v) :
         (readLimbs v.mem (copyAddress v)).value = encodeValue (originalFr c.cpu) ∧
           (readLimbs v.mem (accumulator v)).value = encodeValue Fr.one := by
       rw [st.memory, show copyAddress v = copyAddress u from congrArg (· + 32#64) st.stack,
@@ -168,7 +168,7 @@ theorem body_public {base : Val} {a b : Invocation base} (same : SamePublic a b)
     rw [sum] at tail
     rw [tail]
 
-theorem output_public {base : Val} {a b : Invocation base} (same : SamePublic a b) :
+theorem output_public {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} {a b : Invocation base nativeScope} (same : SamePublic a b) :
     outputEvents a.cpu = outputEvents b.cpu := by
   have ar := a.output_ready
   have br := b.output_ready
@@ -189,7 +189,7 @@ theorem output_public {base : Val} {a b : Invocation base} (same : SamePublic a 
   rw [outputEvents, outputEvents, outputSetup, publicEvents_append, publicEvents_append]
   exact congrArg₂ List.append head tail
 
-theorem trace_public {base : Val} {a b : Invocation base} (same : SamePublic a b) :
+theorem trace_public {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} {a b : Invocation base nativeScope} (same : SamePublic a b) :
     serialEvents a.cpu = serialEvents b.cpu := by
   obtain ⟨ap, ax, al⟩ := a.output_regs
   obtain ⟨bp, bx, bl⟩ := b.output_regs

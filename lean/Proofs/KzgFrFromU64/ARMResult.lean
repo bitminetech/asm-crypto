@@ -12,7 +12,7 @@ open EthLib.Base.ByteOrder (toLE)
 
 abbrev encode (w : Words) := toLE 32 w.value
 
-structure Result {base : Word} (c : Invocation base) (out : State) : Prop where
+structure Result {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (out : State) : Prop where
   bytes : encode (readLimbs out.mem (outputRegion c.cpu).base) =
     referenceBytes (c.cpu.readReg64 .x1)
   returns : out.pc = c.cpu.readReg64 .lr
@@ -36,7 +36,7 @@ private theorem branch_registers (s : State) :
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 8000000 in
-private theorem registers_after_call {base : Word} (c : Invocation base) :
+private theorem registers_after_call {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     RegisterFrame keepX18 c.cpu (called c.cpu) := by
   have entry := decoded_register_frame keepX18 beforeCall c.cpu (by decide +kernel)
   have prepared : RegisterFrame keepX18 c.cpu (entered c.cpu) :=
@@ -48,7 +48,7 @@ set_option maxHeartbeats 8000000 in
 private theorem multiplied_registers (s : State) : RegisterFrame keepX18 (called s) (multiplied s) :=
   decoded_register_frame _ Crypto.Kzg.FrMul.ARM64.code _ (by decide +kernel)
 
-private theorem preserved_registers {base : Word} (c : Invocation base) :
+private theorem preserved_registers {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     RegisterFrame keepX18 c.cpu (finished c.cpu) := by
   have entry := registers_after_call c
   have body := multiplied_registers c.cpu
@@ -78,7 +78,7 @@ private theorem other_saved (i : Fin 13) (notX18 : i.val ≠ 0) :
   have offset : 17 + (i.val + 1) = 18 + i.val := by omega
   simp only [index, fp, last, if_false, savedRegister, positive, above, offset]
 
-private theorem serial_abi {base : Word} {c : Invocation base} (frame : ReturnFrame c) :
+private theorem serial_abi {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (frame : ReturnFrame c) :
     ModeledCPUABI c.cpu (finished c.cpu) := by
   have held := preserved_registers c
   refine ⟨?_, frame.stack, held.vectors, held.fpsr, held.threadPointer⟩
@@ -97,7 +97,7 @@ private theorem limbs_written (m : Arm64.Memory) (address : Word) (output : Word
   simp [readLimbs, writeLimbs, wordAt] at limb ⊢
   exact ⟨by simpa using limb 0, limb 1, limb 2, limb 3⟩
 
-theorem serial_result {base : Word} {c : Invocation base} (ready : CallReady c) (output : Words)
+theorem serial_result {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} {c : Invocation base nativeScope} (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output)
     (value : encode output = referenceBytes (c.cpu.readReg64 .x1))
     (live : (multiplied c.cpu).status = .Running) (frame : ReturnFrame c) : Result c (finished c.cpu) := by

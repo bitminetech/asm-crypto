@@ -27,7 +27,7 @@ def scope (base : Val) (s : Cpu) : BorrowScope where
     (poolRegion (multiplyAddress base)).Contains p ∨ ((inputArea s).Contains p ∧ ¬(outputArea s).Contains p)
   exclusive p := (totalStack s).Contains p ∨ (outputArea s).Contains p
 
-structure Invocation (base : Val) where
+structure Invocation (base : Val) (nativeScope : Cpu → BorrowScope := scope base) where
   cpu : Cpu
   authority : Authority
   pc : cpu.rip = powerBase base
@@ -66,16 +66,16 @@ structure Invocation (base : Val) where
   inverseMatches : constantWord cpu (multiplyAddress base) 32 = BitVec.ofNat 64 negInverse
   stackPool : (totalStack cpu).Disjoint (poolRegion (multiplyAddress base))
   canonicalInput : (readLimbs cpu.mem (inputArea cpu).base).value < modulus
-  permissions : ScopedAuthority (scope base cpu) authority
+  permissions : ScopedAuthority (nativeScope cpu) authority
 
-theorem Invocation.stack_extent {base : Val} (c : Invocation base) : (totalStack c.cpu).Valid :=
+theorem Invocation.stack_extent {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : (totalStack c.cpu).Valid :=
   Crypto.HMACSHA256.stackRegion_valid (c.cpu.regs.get .rsp) 168 c.stackAvailable
 
-theorem Invocation.wrapper_held {base : Val} (c : Invocation base) (w : Wrapper) (i : Nat) (inside : i < byteLength w.bytes) :
+theorem Invocation.wrapper_held {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Wrapper) (i : Nat) (inside : i < byteLength w.bytes) :
     (scope base c.cpu).protected (w.address base + BitVec.ofNat 64 i) :=
   .inl (.inl ⟨w, Crypto.ARM64.Imported.caller_region_contains_offset _ (c.codeExtent w) i inside⟩)
 
-theorem Invocation.multiply_held {base : Val} (c : Invocation base) (i : Nat) (inside : i < byteLength mulInstructions) :
+theorem Invocation.multiply_held {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (i : Nat) (inside : i < byteLength mulInstructions) :
     (scope base c.cpu).protected (multiplyAddress base + BitVec.ofNat 64 i) :=
   .inl (.inr (.inl (Crypto.ARM64.Imported.caller_region_contains_offset _ c.productExtent i inside)))
 

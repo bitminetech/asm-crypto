@@ -1,0 +1,137 @@
+import Proofs.KzgDomain.X86Restoration
+
+set_option autoImplicit false
+
+namespace Crypto.Kzg.Domain.X86_64
+
+open X86 Crypto.Baseline
+open Crypto.X86_64 (Event ReportedAccess DataByte MemoryEffect savedReg platformState byteView_read64)
+open Crypto.Kzg.FrInverse.X86_64 (execute_return return_grants return_public region_data same_cell_of_read)
+open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
+open Crypto.HMACSHA256.X86_64 (savedBase savedOffset)
+open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
+open Crypto.Poly1305.X86_64 (DataGrants)
+open Crypto.ChaCha20.X86_64 (execute)
+open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
+open Crypto.Keccak256 (byteLength)
+
+private theorem granted_observations {authority : Authority} {code : List Instr} {s : Cpu}
+    (same : ∀ i ∈ code, ∀ u, Crypto.Poly1305.X86_64.localAccesses u i = Crypto.HMACSHA256.X86_64.localAccesses u i)
+    (grants : DataGrants authority code s) :
+    ∀ e ∈ observations code s, ∀ a ∈ e.2.2, ∀ p, DataByte a p →
+      canonical p = true ∧ (if a.write then authority.writable p else authority.readable p) := by
+  induction code generalizing s with
+  | nil => simp [observations, Crypto.HMACSHA256.X86_64.rangeEvents]
+  | cons op rest ih =>
+    obtain ⟨⟨data, obs, permit⟩, later⟩ := grants
+    rw [same op List.mem_cons_self s] at obs
+    intro e hit a member p byte
+    rw [observations, Crypto.HMACSHA256.X86_64.rangeEvents, obs, Option.getD_some] at hit
+    rcases List.mem_cons.mp hit with rfl | seen
+    · exact permit a member p byte
+    · exact ih (fun j selected => same j (List.mem_cons_of_mem _ selected)) later e seen a member p byte
+
+private theorem finish_observes (i : Instr) (hit : i ∈ finishCode) (s : Cpu) :
+    Crypto.Poly1305.X86_64.localAccesses s i = Crypto.HMACSHA256.X86_64.localAccesses s i := by
+  simp only [finishCode, Crypto.HMACSHA256.X86_64.returnCode, Crypto.HMACSHA256.X86_64.returnSlots,
+    List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hit
+  rcases hit with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+private theorem Invocation.return_rights {base : Val} {s : Cpu} (c : Invocation base s) (j : Nat)
+    (above : 312 ≤ j) (aligned : j % 8 = 0) (fit : j + 8 ≤ 368) :
+    Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨false, (frame s).base + BitVec.ofNat 64 j, 8⟩ := by
+  by_cases owned : j + 8 ≤ 360
+  · exact region_data c.authority (frame s) c.frame_valid false (fun p h => c.readable p (.inr (.inl h))) j 8 owned
+  · have last : j = 360 := by omega
+    subst j
+    have address : (frame s).base + BitVec.ofNat 64 360 = (incoming s).base := by
+      change s.regs.get .rsp - 360#64 + 360#64 = s.regs.get .rsp
+      rw [BitVec.sub_add_cancel]
+    rw [address, ← BitVec.add_zero (incoming s).base]
+    exact region_data c.authority (incoming s) (c.fixedValid _ List.mem_cons_self) false
+      (fun p h => c.readable p (.inl ⟨_, List.mem_cons_self, h⟩)) 0 8 (by change 0 + 8 ≤ 8; decide)
+
+structure FinishRun {base : Val} {s reversed : Cpu} (c : Invocation base s) (env : Environment c)
+    (tick : Nat) (trace : List Event) (out : Cpu) : Prop where
+  ran : LinkedSchedule (family base) c.authority env tick reversed trace out
+  accesses : ∀ e ∈ trace, CallAccess (scope base s) (ReportedAccess e.1 e.2.1 e.2.2)
+  link : out.rip = s.mem.readSize .q (s.regs.get .rsp)
+  stack : out.regs.get .rsp = s.regs.get .rsp + 8#64
+  live : out.ms = none
+  saved : ∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)
+  cells : KeepsBorrowed (scope base s) reversed.mem.read out.mem.read
+  nativeTrace : trace = observations finishCode reversed
+
+set_option maxHeartbeats 4500000 in
+theorem FirstCall.run_finish {base : Val} {s mid entry reversed : Cpu} {c : Invocation base s} {env : Environment c}
+    {firstObs rootObs secondObs revObs : List Event} {m : Mem}
+    (first : FirstCall c env firstObs m) (root : RootsRun c env firstObs.length m rootObs mid)
+    (second : SecondCall (mid := mid) c env (firstObs.length + rootObs.length) secondObs entry)
+    (bit : ReversalRun c second.ready env (firstObs.length + rootObs.length + secondObs.length) revObs reversed) :
+    ∃ trace out, FinishRun (reversed := reversed) c env
+      (firstObs.length + rootObs.length + secondObs.length + revObs.length) trace out := by
+  have pc := bit.result.abi.link.trans second.ready.link
+  have live := bit.result.abi.live
+  have stack : reversed.regs.get .rsp = s.regs.get .rsp - 56#64 := by
+    rw [bit.result.abi.stack]
+    change entry.regs.get .rsp + 8#64 = _
+    rw [second.ready.stack, childStack]
+    rw [show (64#64 : Val) = 56#64 + 8#64 from rfl, ← BitVec.sub_sub, BitVec.sub_add_cancel]
+  have readPos : reversed.regs.get .rsp + 8#64 + 48#64 = s.regs.get .rsp := by
+    rw [stack, BitVec.add_assoc]
+    exact BitVec.sub_add_cancel _ _
+  have sameLink : reversed.mem.readSize .q (s.regs.get .rsp) = s.mem.readSize .q (s.regs.get .rsp) := by
+    rw [byteView_read64, byteView_read64]
+    apply read64_eq_of_cells
+    intro j
+    exact same_cell_of_read (first.keep_fixed root second bit List.mem_cons_self _
+      (caller_region_contains_offset _ (c.fixedValid (incoming s) List.mem_cons_self) j.val j.isLt))
+  have target : canonical (reversed.mem.readSize .q (reversed.regs.get .rsp + 8#64 + 48#64)) = true := by
+    rw [readPos, sameLink]
+    exact c.returnAddress
+  have facts := execute_return reversed 8#64 live target
+  let serial := execute finishCode reversed
+  change serial.regs.get .rsp = reversed.regs.get .rsp + 8#64 + 56#64 ∧
+    serial.rip = reversed.mem.readSize .q (reversed.regs.get .rsp + 8#64 + 48#64) ∧
+    serial.mem = reversed.mem ∧ serial.ms = none ∧ _ at facts
+  have stackMemory : reversed.regs.get .rsp + 8#64 = (frame s).base + BitVec.ofNat 64 312 := by
+    rw [stack]
+    change s.regs.get .rsp - 56#64 + 8#64 = _
+    have shift := frame_shifted (s.regs.get .rsp) 48 (by decide)
+    change s.regs.get .rsp - 48#64 = (frame s).base + BitVec.ofNat 64 312 at shift
+    rw [← shift, show (56#64 : Val) = 48#64 + 8#64 from rfl, ← BitVec.sub_sub, BitVec.sub_add_cancel]
+  have grant : DataGrants c.authority finishCode reversed :=
+    return_grants (frame s).base 312 reversed 8#64 live stackMemory (by decide) c.return_rights
+  have code : Crypto.X86_64.FieldReplay.loaded x86Instructions base reversed := by
+    intro j fits
+    have listed : codeRegion base ∈ fixedRegions base s := List.mem_cons_of_mem _ List.mem_cons_self
+    have cell := first.keep_fixed root second bit listed _ (caller_region_contains_offset _ (c.fixedValid _ listed) j fits)
+    exact (congrArg UInt8.ofBitVec cell).trans (c.parentCode j fits)
+  have replay := fragment_replay finish_checked pc code c.wrapper_code
+    (granted_observations finish_observes grant) facts.2.2.2.1
+  obtain ⟨memory, ran, held⟩ := replay.scheduled env c.permissions c.wrapper_held
+    (firstObs.length + rootObs.length + secondObs.length + revObs.length) reversed.mem (KeepsBorrowed.refl _ _)
+  let out : Cpu := {serial with mem := memory}
+  have initial : ({reversed with mem := reversed.mem} : Cpu) = reversed := by cases reversed; rfl
+  have scheduled : LinkedSchedule (family base) c.authority env
+      (firstObs.length + rootObs.length + secondObs.length + revObs.length) reversed (observations finishCode reversed) out :=
+    Eq.mp (congrArg (fun u : Cpu => LinkedSchedule (family base) c.authority env
+      (firstObs.length + rootObs.length + secondObs.length + revObs.length) u (observations finishCode reversed) out) initial) ran
+  refine ⟨_, out, scheduled, replay.borrowed_accesses c.permissions, ?_, ?_, facts.2.2.2.1, ?_, ?_, rfl⟩
+  · exact facts.2.1.trans ((congrArg (reversed.mem.readSize .q) readPos).trans sameLink)
+  · change serial.regs.get .rsp = _
+    rw [facts.1, stack, BitVec.add_assoc,
+      show (8#64 : Val) + 56#64 = 56#64 + 8#64 from rfl, ← BitVec.add_assoc, BitVec.sub_add_cancel]
+  · intro i
+    change serial.regs.get (savedReg i) = _
+    calc
+      serial.regs.get (savedReg i) = reversed.mem.readSize .q
+          (reversed.regs.get .rsp + 8#64 + BitVec.ofNat 64 (savedOffset i)) := facts.2.2.2.2 i
+      _ = reversed.mem.readSize .q (savedBase s + BitVec.ofNat 64 (savedOffset i)) := by
+        rw [stackMemory, ← outer_saves_base]
+        rfl
+      _ = _ := first.saved_word root second bit i
+  · intro p owned
+    exact (held p owned).trans (congrArg (fun m : Mem => m.read p) facts.2.2.1)
+
+end Crypto.Kzg.Domain.X86_64

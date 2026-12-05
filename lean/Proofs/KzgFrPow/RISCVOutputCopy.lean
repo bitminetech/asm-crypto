@@ -18,12 +18,12 @@ def copiedOutput (s : CPU) := copyIterations 4 (outputCursors s)
 def outputEvents (s : CPU) : List (List Access) :=
   observations outputSetup (bodyOutput s) ++ copyEvents 4 (outputCursors s)
 
-private theorem output_source {base : Addr} (c : Invocation base) :
+private theorem output_source {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     originalAccumulator c.cpu = ⟨(bodyOutput c.cpu).reg 2#5, 32⟩ := by
   change originalAccumulator c.cpu = ⟨(bodyOutput c.cpu).reg 2#5, (originalAccumulator c.cpu).bytes⟩
   rw [c.body.stack]
 
-theorem Invocation.copy_out {base : Addr} (c : Invocation base) :
+theorem Invocation.copy_out {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base (bodyOutput c.cpu) (outputEvents c.cpu) (copiedOutput c.cpu) := by
   let s := bodyOutput c.cpu
   let u := outputCursors c.cpu
@@ -54,7 +54,7 @@ theorem Invocation.copy_out {base : Addr} (c : Invocation base) :
   exact path.append (CopySite.output.iterations start count (by decide) (path.keeps_code body.resources.code)
     (path.keeps_exec body.resources.powerExec) readonly writeable)
 
-theorem Invocation.output_copied {base : Addr} (c : Invocation base) :
+theorem Invocation.output_copied {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (copiedOutput c.cpu).mem = writeWords (bodyOutput c.cpu).mem (resultArea c.cpu).base
       (fun i => (bodyOutput c.cpu).mem.read64 ((originalAccumulator c.cpu).base + BitVec.ofNat 64 (8 * i))) 4 := by
   let s := bodyOutput c.cpu
@@ -74,7 +74,7 @@ theorem Invocation.output_copied {base : Addr} (c : Invocation base) :
   rw [source, goal, memory] at copy
   exact copy
 
-theorem Invocation.output_pointer {base : Addr} (c : Invocation base) :
+theorem Invocation.output_pointer {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (copiedOutput c.cpu).pc = powerBase base + 0xca#64 ∧
       (copiedOutput c.cpu).reg 2#5 = (bodyOutput c.cpu).reg 2#5 := by
   let s := bodyOutput c.cpu

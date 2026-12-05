@@ -41,7 +41,7 @@ def scope (base : Addr) (s : CPU) : BorrowScope where
     (radixRegion base).Contains p
   exclusive p := (outputRegion s).Contains p ∨ (stackRegion s).Contains p
 
-structure Invocation (base : Addr) where
+structure Invocation (base : Addr) (nativeScope : CPU → BorrowScope := scope base) where
   cpu : CPU
   pc : cpu.pc = base
   image : ∀ i : Image, loaded i.bytes (i.address base) cpu
@@ -70,7 +70,7 @@ structure Invocation (base : Addr) where
   radix : (readLimbs cpu.mem (radixRegion base).base).value = radixSquared
   constants : readLimbs cpu.mem (constantRegion base).base = modulusWords
   inverse : cpu.mem.read64 ((constantRegion base).base + 32#64) = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
-  permissionScope : ScopedPermissions (scope base cpu) cpu.mem
+  permissionScope : ScopedPermissions (nativeScope cpu) cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected
@@ -84,7 +84,7 @@ structure Invocation.Environment {base : Addr} (c : Invocation base) where
     (schedule.advance tick s).canExec (i.address base) (byteLength i.bytes + 2) = true
   ram : ∀ p, (scope base c.cpu).protected p → RAMWindow p 1
 
-theorem Invocation.code_grant {base : Addr} (c : Invocation base) (i : Image) :
+theorem Invocation.code_grant {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (i : Image) :
     CodeGrants i.bytes (i.address base) c.cpu := by
   refine ⟨?_, (allPerm_true_iff _ _ _ _).mpr ?_⟩
   · cases i
@@ -92,7 +92,7 @@ theorem Invocation.code_grant {base : Addr} (c : Invocation base) (i : Image) :
     · exact c.multiplyAlign
   · exact fun j hj => (allPerm_true_iff _ _ _ _).mp (c.executable i) j (by omega)
 
-theorem Invocation.image_held {base : Addr} (c : Invocation base) (i : Image) (off : Nat)
+theorem Invocation.image_held {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (i : Image) (off : Nat)
     (inside : off < byteLength i.bytes + 2) :
     (scope base c.cpu).protected (i.address base + BitVec.ofNat 64 off) :=
   .inl (.inl ⟨i, caller_region_contains_offset _ (c.imageValid i) _ inside⟩)
@@ -103,7 +103,7 @@ theorem stack_sub {value : Addr} (width : Nat) (room : width ≤ value.toNat) :
   rw [BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : width < 2 ^ 64)]
   omega
 
-theorem Invocation.local_region {base : Addr} (c : Invocation base) :
+theorem Invocation.local_region {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (localRegion c.cpu).Valid ∧ (∀ p, (localRegion c.cpu).Contains p → (stackRegion c.cpu).Contains p) := by
   have room := c.stackRoom
   have outer : (stackRegion c.cpu).base.toNat = (c.cpu.reg 2#5).toNat - 224 := stack_sub 224 room

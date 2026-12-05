@@ -77,7 +77,7 @@ private theorem literal_events (s : State) (aligned : (argumentAddress s) &&& 15
     literalEvents, BitVec.add_assoc, BitVec.add_zero, zero]
   rfl
 
-theorem prefix_events {base : Word} (c : Invocation base) :
+theorem prefix_events {base : Word} {nativeScope : State → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     decodedEvents beforeCall c.cpu =
     frameEnterEvents base c.cpu.sp 96#64 ++ literalEvents (base + 28#64) (c.cpu.sp - 96#64) := by
   have g := c.entryGrants

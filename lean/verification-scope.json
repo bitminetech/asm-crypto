@@ -17,6 +17,20 @@
     "path": "lean/Imports/ethlib",
     "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1. The AES ByteOrder proof uses the definition of ofLE and an explicit empty-vector lemma. The CTR proof includes the single Nat.repeat lemma it needs, so it can omit the upstream Nat proof module.",
     "files_sha256": {
+      "EthLib/Cryptography/Bls/Constants.lean": "d67ccc2de181f02210db493d6c99105f02affc9739bebe11264421f2bd364b95",
+      "EthLib/Cryptography/Bls/HashToCurve.lean": "fb5f7d0f09d22b13362665db03a5fd09aa48a16c0665c1c8906383ad7c6c6eb3",
+      "EthLib/Cryptography/Bls/KeyDerivation.lean": "d43a4ffff4340f9085cb35440397a9509aec7aeb11121b7e3b93e78585aac8ff",
+      "EthLib/Cryptography/Bls/KeyGen.lean": "cf94738b9e00668166d4eb29738c496fe6fb1b9b1e297216a000ce078585672b",
+      "EthLib/Cryptography/Bls/KeyPath.lean": "a81f2adb3c67a9c851397d134777e46b342daa25655c3dc11bdc8aec5c5c0ca2",
+      "EthLib/Cryptography/Bls/MapToCurve.lean": "47a47995acd53b55c506aef958f16721797a6458ae69ef071506f44296dca659",
+      "EthLib/Cryptography/Bls/Pairing.lean": "a1671775e1d6fb0be5a1547b93f8c2574172eb6ebf78ae72cfda04602ab4fc82",
+      "EthLib/Cryptography/Bls/Signatures.lean": "679b339349d51e680e0cb89f26773856cd26ad886aec4fc8f60a04bd771cffc5",
+      "EthLib/Cryptography/Bls.lean": "5de74e63f3922e746b02f600a3211a054139724b7812902d1fa9372e47e740c7",
+      "EthLib/Cryptography/Kzg/BitReversal.lean": "184ee5278d793267c4495612bee6a408227061c439344727b53ffcd407bb1789",
+      "EthLib/Cryptography/Kzg/Constants.lean": "6a71fa8975821c4f223819c2c6f4c9da711c30057061995c85bf01638565e4bc",
+      "EthLib/Cryptography/Kzg/Errors.lean": "3f1f68b8354e9fed338813dc220b752d311b5fd2eaffd798cafac979ba0e50a8",
+      "EthLib/Cryptography/Kzg/Fft.lean": "e414f80de07150a3d2694dda24b47386d53a96d02b640e7b33a871a1ba435d68",
+      "EthLib/Cryptography/Kzg/Polynomials.lean": "bb3c67c85a52b7e8f6a41a576b52844d0437f3f4d860b5c0dbccf91409cad529",
       "EthLib/Base/Proofs/ByteOrder.lean": "1cfd03295824643492e03d3267ef94a61c2e3d438f21a936a760fd96dea412ec",
       "EthLib/Cryptography/Aes/Block.lean": "f38580fe8fd9a29b671b3c8357babf40ee00043c4c56f61adb198d6f9fbe0926",
       "EthLib/Cryptography/Aes/Ctr.lean": "16d9054a21b0fce072b6f53d9ec9fdd378dd6757cc98748160b1c31c1aafe762",
@@ -53,6 +67,7 @@
       "EthLib/Cryptography/Bls/Compress.lean": "731aee9f8707d69022bcbe06df65e53b1e4c49102140e96fab75e0becdfcd45a",
       "EthLib/Cryptography/Bls/Fp2.lean": "fb3e1316c553d01dab4d47d22a69f3b2dba9e85143d198b6c3179d5f20c0f11a",
       "EthLib/Cryptography/Bls/Fp6.lean": "767959dfd31329aa513d91102d65cac287824900f52713d38de52b0e3f34fc2c",
+      "EthLib/Cryptography/Bls/Fp12.lean": "3d477785b2ac25d83f92a8443690ee440e6e0feb1770e56afa43949ff38d9693",
       "EthLib/Cryptography/Bls/G1.lean": "52c41bf264ec38632e21694e484bf2c0834003c300c7a57329aff2edfa0ec556",
       "EthLib/Cryptography/Bls/G2.lean": "429ff9d20e269965aa7639988026d4c58c70fefef8d3874595ffad953848db5b",
       "EthLib/Cryptography/Fp2.lean": "0bca553792aa58e8c33afa67fb6fc3c00fb052fb9a1d4d330742d2010904ace0"
@@ -6041,6 +6056,312 @@
     "expected_manifest_sha256_variable": "BLS_FP6_MUL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp6-mul.json"
   },
+  "bls_fp12_mul_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_mul"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul": "lean/Proofs/BlsFp12Mul/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul": "Crypto.BlsFp12Mul.ARM64.bls_fp12_mul.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_mul"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul": "lean/Proofs/BlsFp12Mul/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul": "Crypto.BlsFp12Mul.X86_64.bls_fp12_mul.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp12_mul"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul": "lean/Proofs/BlsFp12Mul/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul": "Crypto.BlsFp12Mul.RISCV64.bls_fp12_mul.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_mul"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul": "lean/Proofs/BlsFp12Mul/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul": "Crypto.BlsFp12Mul.ARM64.bls_fp12_mul.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_mul"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul": "lean/Proofs/BlsFp12Mul/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul": "Crypto.BlsFp12Mul.X86_64.bls_fp12_mul.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_mul"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul": "lean/Proofs/BlsFp12Mul/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul": "Crypto.BlsFp12Mul.ARM64.bls_fp12_mul.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_mul"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul": "lean/Proofs/BlsFp12Mul/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul": "Crypto.BlsFp12Mul.X86_64.bls_fp12_mul.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp12Mul.reference",
+      "modules": [
+        "lean/Reference/BlsFp12Mul.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFp12MulImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp12_mul_linked_images.py",
+    "runtime_binding": "The caller lends two readable 576-byte canonical Montgomery operands and a writable 576-byte result. The result may exactly alias either operand and the read-only operands may overlap. The x86-64, ARM64, and RV64 stack borrows extend 2360, 2496, and 2528 bytes below entry SP, with a separate readable incoming x86-64 return slot. The low result on x86-64 admits reads of words previously initialized by the linked Fp6 addition. The loader binds nine linked Fp6 calls and their nested routines, constants, and RV64 Sail RAM placement including executable fetch suffixes.",
+    "expected_manifest_variable": "BLS_FP12_MUL_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP12_MUL_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-mul.json"
+  },
+  "bls_fp12_square_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_square": "lean/Proofs/BlsFp12Square/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_square": "Crypto.BlsFp12Square.ARM64.bls_fp12_square.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_square": "lean/Proofs/BlsFp12Square/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_square": "Crypto.BlsFp12Square.X86_64.bls_fp12_square.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp12_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_square": "lean/Proofs/BlsFp12Square/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_square": "Crypto.BlsFp12Square.RISCV64.bls_fp12_square.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_square": "lean/Proofs/BlsFp12Square/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_square": "Crypto.BlsFp12Square.ARM64.bls_fp12_square.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_square": "lean/Proofs/BlsFp12Square/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_square": "Crypto.BlsFp12Square.X86_64.bls_fp12_square.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_square": "lean/Proofs/BlsFp12Square/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_square": "Crypto.BlsFp12Square.ARM64.bls_fp12_square.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_square"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_square": "lean/Proofs/BlsFp12Square/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_square": "Crypto.BlsFp12Square.X86_64.bls_fp12_square.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp12Square.reference",
+      "modules": [
+        "lean/Reference/BlsFp12Square.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFp12SquareImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp12_square_linked_images.py",
+    "runtime_binding": "The caller lends a readable 576-byte canonical Montgomery operand and a writable 576-byte result. The result may exactly alias the operand. The x86-64, ARM64, and RV64 stack borrows extend 2072, 2208, and 2240 bytes below entry SP, with a separate readable incoming x86-64 return slot. The x86-64 result admits reads of words initialized by the final linked Fp6 subtraction and addition. The loader binds nine ordered Fp6 calls, their descendants and constants, and RV64 Sail RAM placement with executable fetch suffixes.",
+    "expected_manifest_variable": "BLS_FP12_SQUARE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP12_SQUARE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-square.json"
+  },
+  "bls_fp12_mul_line_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.ARM64.bls_fp12_mul_line.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.X86_64.bls_fp12_mul_line.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.RISCV64.bls_fp12_mul_line.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.ARM64.bls_fp12_mul_line.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.X86_64.bls_fp12_mul_line.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.ARM64.bls_fp12_mul_line.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_mul_line"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_mul_line": "lean/Proofs/BlsFp12MulLine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_mul_line": "Crypto.BlsFp12MulLine.X86_64.bls_fp12_mul_line.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp12MulLine.reference",
+      "modules": [
+        "lean/Reference/BlsFp12MulLine.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFp12MulLineImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp12_mul_line_linked_images.py",
+    "runtime_binding": "The caller lends a readable and writable 576-byte canonical Montgomery accumulator and a disjoint readable 288-byte line containing three canonical Fp2 coefficients. The x86-64, ARM64, and RV64 stack borrows extend 1720, 1824, and 1840 bytes below entry SP, with a separate readable incoming x86-64 return slot. The loader binds 34 ordered Fp2 and Fp6 calls, their descendants and constants, and RV64 Sail RAM placement with executable fetch suffixes.",
+    "expected_manifest_variable": "BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-mul-line.json"
+  },
   "kzg_fr_sub_equal": {
     "proof_id": "equal",
     "targets": {
@@ -6652,6 +6973,210 @@
     "expected_manifest_variable": "KZG_FR_INVERSE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_INVERSE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-inverse.json"
+  },
+  "kzg_roots_of_unity_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.ARM64.kzg_roots_of_unity.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.X86_64.kzg_roots_of_unity.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.RISCV64.kzg_roots_of_unity.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.ARM64.kzg_roots_of_unity.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.X86_64.kzg_roots_of_unity.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.ARM64.kzg_roots_of_unity.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.X86_64.kzg_roots_of_unity.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.RootsOfUnity.reference",
+      "modules": [
+        "lean/Reference/KzgRootsOfUnity.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE/toLE"
+    },
+    "image": "lean/Models/KzgRootsOfUnityImage.lean",
+    "artifact_check": "tests/runner/check_kzg_roots_of_unity_linked_images.py",
+    "runtime_binding": "The loader binds the checked roots wrapper, FrFromU64, FrPow and FrMul code, their Montgomery constants and return sites. The power-of-two order in 2 through 2^32 is public. The table is read and written, with an independent stack footprint of 320 ARM64 bytes, 296 x86-64 writable bytes plus the incoming 8-byte return slot, or 432 RV64 bytes.",
+    "expected_manifest_variable": "KZG_ROOTS_OF_UNITY_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_ROOTS_OF_UNITY_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-roots-of-unity.json"
+  },
+  "kzg_domain_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.ARM64.kzg_domain.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.X86_64.kzg_domain.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.RISCV64.kzg_domain.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.ARM64.kzg_domain.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.X86_64.kzg_domain.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.ARM64.kzg_domain.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.X86_64.kzg_domain.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.Domain.reference",
+      "modules": [
+        "lean/Reference/KzgDomain.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE/toLE"
+    },
+    "image": "lean/Models/KzgDomainImage.lean",
+    "artifact_check": "tests/runner/check_kzg_domain_linked_images.py",
+    "runtime_binding": "The linked wrapper calls the checked powers-of-unity generator with order 4096 and the checked in-place bit reversal with order 4096 and stride 32. It borrows the full output region as readable and writable. The separated stack footprint including callees is 416 ARM64 bytes, 360 x86-64 writable bytes plus the incoming 8-byte return slot, or 544 RV64 bytes.",
+    "expected_manifest_variable": "KZG_DOMAIN_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_DOMAIN_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-domain.json"
   },
   "kzg_fr_pow_equal": {
     "proof_id": "equal",
@@ -7467,5 +7992,209 @@
     "expected_manifest_variable": "BLS_FP_SIGN_BIT_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_SIGN_BIT_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-sign-bit.json"
+  },
+  "bls_fp2_sign_bit_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.bls_fp2_sign_bit.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.bls_fp2_sign_bit.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.RISCV64.bls_fp2_sign_bit.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.bls_fp2_sign_bit.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.bls_fp2_sign_bit.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.bls_fp2_sign_bit.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.bls_fp2_sign_bit.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp2SignBit.reference",
+      "modules": [
+        "lean/Reference/BlsFp2SignBit.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFp2SignBitImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp2_sign_bit_linked_images.py",
+    "runtime_binding": "The caller lends a readable aligned canonical 96-byte Montgomery input and a disjoint aligned writable 8-byte sign word. Lend readable and writable stack bytes below the entry pointer, 344 on x86-64, 432 on ARM64, or 528 on RV64. Lend the readable incoming x86-64 return slot. The loader binds both direct field sign calls, their linked normalization and scalar product, and the modulus table. RV64 uses all linked executable fetch extents in Sail RAM.",
+    "expected_manifest_variable": "BLS_FP2_SIGN_BIT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP2_SIGN_BIT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-sign-bit.json"
+  },
+  "bls_fp2_sgn0_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.ARM64.bls_fp2_sgn0.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.X86_64.bls_fp2_sgn0.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.RISCV64.bls_fp2_sgn0.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.ARM64.bls_fp2_sgn0.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.X86_64.bls_fp2_sgn0.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.ARM64.bls_fp2_sgn0.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.X86_64.bls_fp2_sgn0.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFp2Sgn0.reference",
+      "modules": [
+        "lean/Reference/BlsFp2Sgn0.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/BlsFp2Sgn0Image.lean",
+    "artifact_check": "tests/runner/check_bls_fp2_sgn0_linked_images.py",
+    "runtime_binding": "The caller lends a readable aligned canonical 96-byte Montgomery input and a disjoint aligned writable 8-byte sgn0 word. The stack grants are 280 bytes below entry on x86-64 plus the readable incoming return slot, 320 bytes below entry on ARM64, or 400 bytes below entry on RV64. The loader binds both actual field normalization calls, their Montgomery multiplication, and the modulus table. RV64 uses the three contiguous wrapper fetch extents and both linked child images in Sail RAM.",
+    "expected_manifest_variable": "BLS_FP2_SGN0_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP2_SGN0_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-sgn0.json"
   }
 }

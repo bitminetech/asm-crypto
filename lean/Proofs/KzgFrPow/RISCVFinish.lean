@@ -23,7 +23,7 @@ private theorem saved_slot_inside (s : CPU) (offset : Nat) (r : Region) (valid :
   rw [BitVec.ofNat_add, ← BitVec.add_assoc, ← baseEq]
   exact caller_region_contains_offset r valid i.val (size.symm ▸ i.isLt)
 
-private theorem frame_reads {base : Addr} (c : Invocation base) (s : CPU)
+private theorem frame_reads {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (s : CPU)
     {events : List (List Access)} (path : LinkedReplay base c.cpu events s)
     (offset : Nat) (r : Region) (valid : r.Valid) (size : r.bytes = 104)
     (baseEq : r.base = s.reg 2#5 + BitVec.ofNat 64 offset)
@@ -34,7 +34,7 @@ private theorem frame_reads {base : Addr} (c : Invocation base) (s : CPU)
   exact path.keeps_access _ (read_access c.cpu.mem r valid aligned
     (fun p h => c.stackRead p (inside p h)) (8 * i.val) (by omega) (by rw [size]; have := i.isLt; omega))
 
-theorem Invocation.power_return_slot {base : Addr} (c : Invocation base) :
+theorem Invocation.power_return_slot {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (powerSaved c.cpu).base = (copiedOutput c.cpu).reg 2#5 + 64#64 := by
   rw [power_saved_base, c.output_pointer.2, c.body.stack]
   change c.cpu.reg 2#5 - 112#64 = c.cpu.reg 2#5 - 256#64 + 80#64 + 64#64
@@ -42,11 +42,11 @@ theorem Invocation.power_return_slot {base : Addr} (c : Invocation base) :
 
 def beforePowerReturnEvents (s : CPU) := (enterScanEvents s ++ bodyEvents s) ++ outputEvents s
 
-theorem Invocation.before_power_return {base : Addr} (c : Invocation base) :
+theorem Invocation.before_power_return {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base c.cpu (beforePowerReturnEvents c.cpu) (copiedOutput c.cpu) :=
   (c.initialize.append c.body.trace).append c.copy_out
 
-private theorem Invocation.power_frame_cells {base : Addr} (c : Invocation base) (i : Fin 104) :
+private theorem Invocation.power_frame_cells {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (i : Fin 104) :
     let stage := copiedOutput c.cpu
     let p := stage.reg 2#5 + BitVec.ofNat 64 (64 + i.val)
     stage.mem.cells p =
@@ -61,7 +61,7 @@ private theorem Invocation.power_frame_cells {base : Addr} (c : Invocation base)
     exact (entered_frame_matches start).2
   exact held.trans (congrArg (fun u : CPU => u.mem.cells p) exactFrame)
 
-private theorem Invocation.power_frame_stack {base : Addr} (c : Invocation base) :
+private theorem Invocation.power_frame_stack {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (copiedOutput c.cpu).reg 2#5 =
       (Crypto.HMACSHA256.RISCV64.enteredFrame .entry c.cpu).reg 2#5 := by
   rw [c.output_pointer.2, c.body.stack, accumulator_range c, power_frame_sp c.cpu, enteredFrame_sp]
@@ -78,13 +78,13 @@ private theorem restore_from_frame (s t : CPU)
   rw [(restored_frame_matches t).2]
   exact epilogue_restores .entry s t sp align cells
 
-private theorem Invocation.serial_memory {base : Addr} (c : Invocation base) :
+private theorem Invocation.serial_memory {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (serial c.cpu).mem = (copiedOutput c.cpu).mem := by
   have split : serial c.cpu = Crypto.HMACSHA256.RISCV64.restoredFrame .entry (copiedOutput c.cpu) :=
     (restored_frame_matches _).2
   exact (congrArg CPU.mem split).trans (restoredFrame_memory .entry _)
 
-private theorem Invocation.power_return_replay {base : Addr} (c : Invocation base) :
+private theorem Invocation.power_return_replay {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base (copiedOutput c.cpu) (finishEvents c.cpu) (serial c.cpu) := by
   let m := copiedOutput c.cpu
   have baseAlign : (powerSaved c.cpu).base.toNat % 8 = 0 := by
@@ -97,7 +97,7 @@ private theorem Invocation.power_return_replay {base : Addr} (c : Invocation bas
   exact FrameSite.power.exit c.output_pointer.1 (body.keeps_code c.code)
     (body.keeps_exec (c.code_grants .power)) readable
 
-structure SerialResult {base : Addr} (c : Invocation base) (out : CPU) : Prop where
+structure SerialResult {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (out : CPU) : Prop where
   pc : out.pc = c.cpu.reg 1#5
   stack : out.reg 2#5 = c.cpu.reg 2#5
   saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = c.cpu.reg (frameSlot i.val).register
@@ -106,7 +106,7 @@ structure SerialResult {base : Addr} (c : Invocation base) (out : CPU) : Prop wh
 
 def serialEvents (s : CPU) := beforePowerReturnEvents s ++ finishEvents s
 
-theorem Invocation.serial_result {base : Addr} (c : Invocation base) :
+theorem Invocation.serial_result {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base c.cpu (serialEvents c.cpu) (serial c.cpu) ∧ SerialResult c (serial c.cpu) := by
   have frame := restore_from_frame c.cpu (copiedOutput c.cpu) c.power_frame_stack c.returnAligned c.power_frame_cells
   refine ⟨c.before_power_return.append c.power_return_replay, ⟨frame.2.1, frame.1, frame.2.2, ?_, ?_⟩⟩

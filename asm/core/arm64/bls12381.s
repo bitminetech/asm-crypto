@@ -2769,15 +2769,22 @@ END_FUNCTION crypto_bls_fp2_sqrt
  * is not 0, else that of c0, as the u64 1 or 0.
  */
 LOCAL_FUNCTION crypto_bls_fp2_sign_bit
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
+    C2      crypto_bls_fp_sign_bit, sp, 96, x20, 0
+    C2      crypto_bls_fp_sign_bit, sp, 104, x20, 48
     IS_ZERO x20, 48, 48
-    b.eq    1f
-    C2      crypto_bls_fp_sign_bit, x19, 0, x20, 48
-    LEAVE   0
-1:  C2      crypto_bls_fp_sign_bit, x19, 0, x20, 0
-    LEAVE   0
+    ldr     x10, [sp, #96]
+    ldr     x11, [sp, #104]
+    csel    x10, x10, x11, eq
+    str     x10, [x19]
+    LEAVE   16
+    /* Preserve the linked addresses of the following routines. */
+    nop
+    nop
+    nop
+    nop
 END_FUNCTION crypto_bls_fp2_sign_bit
 
 /* ---------------------------------------------------------------- G2 */

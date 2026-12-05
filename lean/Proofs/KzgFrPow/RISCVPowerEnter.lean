@@ -24,10 +24,10 @@ theorem power_saved_base (s : CPU) : (powerSaved s).base = s.reg 2#5 - 112#64 :=
   unfold powerSaved totalStack
   rw [stackRegion_slice _ _ _ _ (by decide)]
 
-theorem power_save_valid {base : Addr} (c : Invocation base) : (powerSaved c.cpu).Valid :=
+theorem power_save_valid {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : (powerSaved c.cpu).Valid :=
   regionSlice_valid _ 144 104 c.stack_extent (by change 248 ≤ 256; decide)
 
-theorem power_save_contains {base : Addr} (c : Invocation base) (p : Addr) (h : (powerSaved c.cpu).Contains p) :
+theorem power_save_contains {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Addr) (h : (powerSaved c.cpu).Contains p) :
     (totalStack c.cpu).Contains p := regionSlice_inside _ 144 104 c.stack_extent (by change 248 ≤ 256; decide) p h
 
 theorem power_frame_sp (s : CPU) : (powerFrame s).reg 2#5 = s.reg 2#5 - 176#64 := by
@@ -56,7 +56,7 @@ private theorem power_frame_address (s : CPU) :
   simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem Invocation.enter_frames {base : Addr} (c : Invocation base) :
+theorem Invocation.enter_frames {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     LinkedReplay base c.cpu (entryEvents c.cpu) (powerFrame c.cpu) := by
   have align : (powerSaved c.cpu).base.toNat % 8 = 0 := by
     rw [power_saved_base, BitVec.toNat_sub]
@@ -73,7 +73,7 @@ theorem Invocation.enter_frames {base : Addr} (c : Invocation base) :
     exact good
   exact FrameSite.power.enter c.pc c.code (c.code_grants .power) allowed
 
-theorem Invocation.entry_cell {base : Addr} (c : Invocation base) (p : Addr)
+theorem Invocation.entry_cell {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (p : Addr)
     (outside : ¬(totalStack c.cpu).Contains p) :
     (powerFrame c.cpu).mem.cells p = c.cpu.mem.cells p := by
   have noPower : ¬(powerSaved c.cpu).Contains p := fun h => outside (power_save_contains c p h)

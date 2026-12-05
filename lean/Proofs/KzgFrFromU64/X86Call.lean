@@ -29,7 +29,7 @@ def scope (base : Val) (s : Cpu) : BorrowScope where
       (radixRegion base).Contains p
   exclusive p := (ownedStack s).Contains p ∨ (outputRegion s).Contains p
 
-structure Invocation (base : Val) where
+structure Invocation (base : Val) (nativeScope : Cpu → BorrowScope := scope base) where
   cpu : Cpu
   authority : Authority
   pc : cpu.rip = base
@@ -67,7 +67,7 @@ structure Invocation (base : Val) where
   radixImage : (readLimbs cpu.mem (radixRegion base).base).value = radixSquared
   modulusImage : Crypto.Kzg.FrMul.pack (Crypto.Kzg.FrMul.X86_64.correctionConstants cpu (multiplyBase base)) = modulus
   inverseImage : Crypto.Kzg.FrMul.X86_64.constantWord cpu (multiplyBase base) 32 = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
-  permissions : ScopedAuthority (scope base cpu) authority
+  permissions : ScopedAuthority (nativeScope cpu) authority
 
 private theorem within (r : Region) (valid : r.Valid) (offset width : Nat) (nonempty : 0 < width)
     (fits : offset + width ≤ r.bytes) :
@@ -80,32 +80,32 @@ private theorem within (r : Region) (valid : r.Valid) (offset width : Nat) (none
     Nat.mod_eq_of_lt off, Nat.mod_eq_of_lt sum]
   exact ⟨by omega, fun p h => by omega⟩
 
-theorem Invocation.target {base : Val} (c : Invocation base) : canonical (multiplyBase base) = true := by
+theorem Invocation.target {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : canonical (multiplyBase base) = true := by
   have inside := caller_region_contains_offset _ c.calleeValid 0 (by change 0 < byteLength Crypto.Kzg.FrMul.x86Instructions; decide +kernel)
   have valid := (c.calleeRights _ inside).1
   simpa [multiplyCodeRegion, Crypto.Kzg.FrMul.X86_64.codeRegion] using valid
 
-theorem Invocation.nextCanonical {base : Val} (c : Invocation base) : canonical (continueAt base) = true :=
+theorem Invocation.nextCanonical {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : canonical (continueAt base) = true :=
   (c.codeRights _ (caller_region_contains_offset _ c.codeValid 51 (by change 51 < byteLength x86Instructions; decide +kernel))).1
 
-theorem Invocation.ready {base : Val} (c : Invocation base) : CallReady base c.cpu :=
+theorem Invocation.ready {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : CallReady base c.cpu :=
   call_ready c.cpu c.pc c.live c.target
 
 private theorem outer_at (s : Cpu) : nestedEntry s = (wideStack s).base + 40#64 := by
   simp only [nestedEntry, wideStack, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem Invocation.outer_bound {base : Val} (c : Invocation base) :
+theorem Invocation.outer_bound {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (wrapperWrites c.cpu).Valid ∧ (∀ p, (wrapperWrites c.cpu).Contains p → (wideStack c.cpu).Contains p) := by
   have facts := within _ c.stackValid 40 96 (by decide) (by change 136 ≤ 144; decide)
   simpa only [wrapperWrites, outer_at] using facts
 
-theorem Invocation.inner_bound {base : Val} (c : Invocation base) :
+theorem Invocation.inner_bound {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (nestedScratch c.cpu).Valid ∧ (∀ p, (nestedScratch c.cpu).Contains p → (wideStack c.cpu).Contains p) := by
   have facts := within _ c.stackValid 0 40 (by decide) (by change 40 ≤ 144; decide)
   simpa only [BitVec.add_zero, nestedScratch] using facts
 
-theorem Invocation.mul_return {base : Val} (c : Invocation base) :
+theorem Invocation.mul_return {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     canonical ((called c.cpu).mem.readSize .q ((called c.cpu).regs.get .rsp)) = true := by
   rw [c.ready.return_word]
   exact c.nextCanonical

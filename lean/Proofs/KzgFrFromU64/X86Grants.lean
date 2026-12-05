@@ -17,17 +17,17 @@ private theorem window {authority : Authority} {r : Region} {write : Bool}
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact allowed _ (caller_region_contains_offset _ valid _ (by omega))
 
-private theorem write_valid {base : Val} (c : Invocation base) : (ownedStack c.cpu).Valid := by
+private theorem write_valid {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : (ownedStack c.cpu).Valid := by
   have full := c.stackValid
   change (wideStack c.cpu).base.toNat + 136 ≤ 2 ^ 64
   change (wideStack c.cpu).base.toNat + 144 ≤ 2 ^ 64 at full
   omega
 
-theorem stack_read {base : Val} (c : Invocation base) (off width : Nat) (within : off + width ≤ 144) :
+theorem stack_read {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off width : Nat) (within : off + width ≤ 144) :
     Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨false, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
   window (write := false) c.stackValid c.readStack off width within
 
-theorem stack_write {base : Val} (c : Invocation base) (off width : Nat) (within : off + width ≤ 136) :
+theorem stack_write {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off width : Nat) (within : off + width ≤ 136) :
     Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨true, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
   window (write := true) (write_valid c) c.writeStack off width within
 
@@ -38,7 +38,7 @@ private theorem stack_at (s : Cpu) (off : Nat) (fits : off ≤ 136) :
   bv_omega
 
 
-theorem Invocation.mul_grants {base : Val} (c : Invocation base) :
+theorem Invocation.mul_grants {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     Crypto.Kzg.FrMul.X86_64.CallGrants c.authority (multiplyBase base) (called c.cpu) := by
   constructor
   · intro off width fits
@@ -65,14 +65,14 @@ theorem Invocation.mul_grants {base : Val} (c : Invocation base) :
     simpa only [constantsRegion, Crypto.Kzg.FrMul.X86_64.poolRegion, BitVec.add_assoc, ← BitVec.ofNat_add,
       Nat.add_sub_of_le atLeast] using grant
 
-theorem Invocation.wrapperCode {base : Val} (c : Invocation base) : CodeAuthority x86Instructions base c.authority :=
+theorem Invocation.wrapperCode {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : CodeAuthority x86Instructions base c.authority :=
   ⟨fun j inside => c.codeRights _ (caller_region_contains_offset _ c.codeValid _ inside), c.codeReadOnly⟩
 
-theorem Invocation.calleeCode {base : Val} (c : Invocation base) :
+theorem Invocation.calleeCode {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.authority :=
   ⟨fun j inside => c.calleeRights _ (caller_region_contains_offset _ c.calleeValid _ inside), c.codeReadOnly⟩
 
-theorem Invocation.edge_grant {base : Val} (c : Invocation base) :
+theorem Invocation.edge_grant {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     Crypto.HMACSHA256.X86_64.PermittedAccesses c.authority (entered c.cpu) call
       [⟨true, (entered c.cpu).regs.get .rsp - 8#64, 8⟩] := by
   have ready := entry_ready c.cpu c.live
@@ -90,7 +90,7 @@ theorem Invocation.edge_grant {base : Val} (c : Invocation base) :
     rw [loc] at hit ⊢
     exact stack_write c 40 8 (by decide) p hit
 
-theorem Invocation.entry_grants {base : Val} (c : Invocation base) :
+theorem Invocation.entry_grants {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     DataGrants c.authority beforeCall c.cpu := by
   apply grants_of_observes (observe_entry c.cpu c.live)
   intro e member access part ptr hit
@@ -109,7 +109,7 @@ attribute [local irreducible] multiplied
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4000000 in
-theorem Invocation.tail_grants {base : Val} (c : Invocation base) :
+theorem Invocation.tail_grants {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     DataGrants c.authority afterCall (multiplied c.cpu) := by
   apply grants_of_observes (observe_tail _ c.mul_result.live)
   intro e member access part ptr hit

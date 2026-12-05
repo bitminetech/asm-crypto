@@ -18,7 +18,7 @@ open EthLib.Base.ByteOrder (ofLE toLE)
 
 abbrev encode (w : Words) := toLE 32 w.value
 
-structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
+structure Result {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (out : CPU) : Prop where
   bytes : encode (readLimbs out.mem (outputRegion c.cpu).base) =
     referenceBytes (c.cpu.reg 11#5)
   pc : out.pc = c.cpu.reg 1#5
@@ -28,7 +28,7 @@ structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
   frame : ∀ p, (scope base c.cpu).protected p → ¬(scope base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
 
-private theorem saved_area {base : Addr} (c : Invocation base) (off : Nat) (inside : off < 136) :
+private theorem saved_area {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off : Nat) (inside : off < 136) :
     let p := frameBase c.cpu + BitVec.ofNat 64 off
     ¬(Crypto.Kzg.FrMul.RISCV64.stackRegion (called c.cpu)).Contains p ∧
       (stackRegion c.cpu).Contains p := by
@@ -50,7 +50,7 @@ private theorem saved_area {base : Addr} (c : Invocation base) (off : Nat) (insi
   change (stackRegion c.cpu).base.toNat ≤ p.toNat ∧ p.toNat < (stackRegion c.cpu).base.toNat + 80 at hit
   omega
 
-private theorem saved_byte {base : Addr} (c : Invocation base) (w : Words)
+private theorem saved_byte {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) w) (off : Nat) (above : 32 ≤ off) (fits : off < 136) :
     (multiplied c.cpu).mem.cells (frameBase c.cpu + BitVec.ofNat 64 off) =
       (frameMemory c.cpu).cells (frameBase c.cpu + BitVec.ofNat 64 off) := by
@@ -66,7 +66,7 @@ private theorem saved_byte {base : Addr} (c : Invocation base) (w : Words)
     save_outside _ c.nested_region.1 _ membership.1, (prepared c).memory,
     writeWords_outside _ _ _ _ _ (by omega)]
 
-private theorem saved_word {base : Addr} (c : Invocation base) (w : Words)
+private theorem saved_word {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) w) (i : Fin 13) :
     (multiplied c.cpu).mem.read64 (frameBase c.cpu + BitVec.ofNat 64 (32 + 8 * i.val)) =
       c.cpu.reg (savedReg i) := by
@@ -84,7 +84,7 @@ private theorem saved_word {base : Addr} (c : Invocation base) (w : Words)
   rw [Crypto.RISCV64.reg_put]
   simp only [show savedReg i ≠ (0 : Reg) from nonzero, if_false, (frame_held c.cpu i).2]
 
-theorem Invocation.saved {base : Addr} (c : Invocation base) (w : Words)
+theorem Invocation.saved {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) w) (i : Fin 13) :
     (finished c.cpu).reg (savedReg i) = c.cpu.reg (savedReg i) := by
   change (execute epilogue (multiplied c.cpu)).reg (savedReg i) = _
@@ -92,7 +92,7 @@ theorem Invocation.saved {base : Addr} (c : Invocation base) (w : Words)
   rw [frame_exit, saved_register_restored, stack]
   exact saved_word c w returned i
 
-theorem Invocation.return_pc {base : Addr} (c : Invocation base) (w : Words)
+theorem Invocation.return_pc {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) w) :
     (finished c.cpu).pc = c.cpu.reg 1#5 := by
   have stack : (multiplied c.cpu).reg 2#5 = frameBase c.cpu := returned.stack.trans (prepared c).sp
@@ -105,7 +105,7 @@ theorem Invocation.return_pc {base : Addr} (c : Invocation base) (w : Words)
   rw [link]
   exact align_link _ c.returnAlign
 
-private theorem serial_value {base : Addr} (c : Invocation base) (out : Words)
+theorem serial_value {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (out : Words)
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) out) :
     encode out = referenceBytes (c.cpu.reg 11#5) := by
   let prep := prepared c
@@ -126,7 +126,7 @@ private theorem serial_value {base : Addr} (c : Invocation base) (out : Words)
   exact congrArg (EthLib.Base.ByteOrder.toLE 32) (result.trans (reference_mul _))
 
 
-private theorem result_words {base : Addr} (c : Invocation base) {out : CPU} {w : Words}
+theorem result_words {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) {out : CPU} {w : Words}
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) w)
     (same : BorrowAgreement (scope base c.cpu).protected (finished c.cpu) out) :
     readLimbs out.mem (outputRegion c.cpu).base = w := by
@@ -154,7 +154,7 @@ private theorem result_words {base : Addr} (c : Invocation base) {out : CPU} {w 
   simp [readLimbs, wordAt] at low second third high ⊢
   exact ⟨low, second, third, high⟩
 
-private theorem preserved_fixed {base : Addr} {c : Invocation base} {a b d : List (List Crypto.RISCV64.Access)}
+private theorem preserved_fixed {base : Addr} {nativeScope : CPU → BorrowScope} {c : Invocation base nativeScope} {a b d : List (List Crypto.RISCV64.Access)}
     (path : Path c a b d) (r : Reg) (member : r ∈ ([3#5, 4#5] : List Reg)) :
     (finished c.cpu).reg r = c.cpu.reg r := by
   have closure {ops : List Op} (tested : ops.all (fun i => !(i.target == some r)) = true) :
@@ -169,7 +169,7 @@ private theorem preserved_fixed {base : Addr} {c : Invocation base} {a b d : Lis
     ((path.inner.keeps_register r (closure (child r member))).trans
       (path.wrapper.keeps_register r (closure (wrapper r member))))
 
-theorem result_of_schedule {base : Addr} (c : Invocation base) {out : CPU} {w : Words}
+theorem result_of_schedule {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) {out : CPU} {w : Words}
     {a b d : List (List Crypto.RISCV64.Access)} (path : Path c a b d)
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) w)
     (same : BorrowAgreement (scope base c.cpu).protected (finished c.cpu) out) : Result c out := by

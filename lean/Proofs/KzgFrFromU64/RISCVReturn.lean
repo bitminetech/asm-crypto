@@ -104,11 +104,11 @@ theorem frame_held (s : CPU) (i : Fin 13) :
 
 def multiplied (s : CPU) := execute Crypto.Kzg.FrMul.RISCV64.program (called s)
 
-theorem Invocation.native_mul {base : Addr} (c : Invocation base) :
+theorem Invocation.native_mul {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     ∃ output : Words, Crypto.Kzg.FrMul.RISCV64.SerialResult (called c.cpu) (multiplied c.cpu) output :=
   Crypto.Kzg.FrMul.RISCV64.serial_effect _ c.multiply_inputs
 
-theorem Invocation.mul_pc {base : Addr} (c : Invocation base) (w : Words)
+theorem Invocation.mul_pc {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
     (h : Crypto.Kzg.FrMul.RISCV64.SerialResult (called c.cpu) (multiplied c.cpu) w) :
     (multiplied c.cpu).pc = continueAt base := by
   have pc : (multiplied c.cpu).pc = (called c.cpu).reg 1#5 &&& ~~~(1 : Addr) := h.pc
@@ -122,12 +122,12 @@ theorem Invocation.mul_pc {base : Addr} (c : Invocation base) (w : Words)
 
 def finished (s : CPU) : CPU := execute afterCall (multiplied s)
 
-theorem Invocation.finished_memory {base : Addr} (c : Invocation base) :
+theorem Invocation.finished_memory {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
     (finished c.cpu).mem = (multiplied c.cpu).mem := by
   change (execute epilogue (multiplied c.cpu)).mem = _
   rw [frame_exit, after_frame_memory]
 
-theorem Invocation.finished_sp {base : Addr} (c : Invocation base) (w : Words)
+theorem Invocation.finished_sp {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
     (h : Crypto.Kzg.FrMul.RISCV64.SerialResult (called c.cpu) (multiplied c.cpu) w) :
     (finished c.cpu).reg 2#5 = c.cpu.reg 2#5 := by
   change (execute epilogue (multiplied c.cpu)).reg 2#5 = _
