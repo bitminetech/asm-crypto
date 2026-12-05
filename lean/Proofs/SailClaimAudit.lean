@@ -24,6 +24,7 @@ private def isSailRun (e : Expr) : Bool :=
 private def fp12SailPath := `Crypto.BlsFp12Frobenius.RISCV64.SailPath
 private def fp12SailRun := `Crypto.BlsFp12Frobenius.RISCV64.SailRun
 private def fpPowSailPath := `Crypto.BlsFpPow.RISCV64.SailPath
+private def cyclotomicPowSailPath := `Crypto.BlsFp12CyclotomicPow.RISCV64.SailPath
 private def officialSchedule := `Crypto.RISCV64.SailPort.OpSchedule
 
 private def scheduleArguments (relation : Name) (goal : Expr) : MetaM (Option (Array Expr)) := do
@@ -79,7 +80,11 @@ private def scalarScheduleChecked (relation : Name) : MetaM Bool := do
     | none => return false
   return empty == 1 && step == 1
 
-private def checkComposition (relation : Name) (scalar : Option Name) : MetaM Bool := do
+/-- Audit a concatenated RV64 schedule through the declared constructor
+premises. An empty branch may only keep the same machine and CPU with an
+empty trace. Each other branch must connect an official schedule, or a
+checked scalar retirement schedule, to its recursive continuation. -/
+private def checkComposedSchedule (relation : Name) (scalar : Option Name) (officialCount : Nat) : MetaM Bool := do
   if let some scalar := scalar then
     unless ← scalarScheduleChecked scalar do return false
   let .inductInfo info ← getConstInfo relation | return false
@@ -94,7 +99,7 @@ private def checkComposition (relation : Name) (scalar : Option Name) : MetaM Bo
       unless recurs.size == 1 do return none
       let continuation := recurs[0]!
       let scalarHeads ← match scalar with
-        | some name => constructorFields fields name
+        | some scalar => constructorFields fields scalar
         | none => pure #[]
       let officialHeads ← constructorFields fields officialSchedule
       let heads := scalarHeads ++ officialHeads
@@ -117,14 +122,13 @@ private def checkComposition (relation : Name) (scalar : Option Name) : MetaM Bo
     | some 1 => scalarSegments := scalarSegments + 1
     | some 2 => officialSegments := officialSegments + 1
     | _ => return false
-  return empty == 1 && scalarSegments == (if scalar.isSome then 1 else 0) && officialSegments == 2
+  return empty == 1 && scalarSegments == (if scalar.isSome then 1 else 0) && officialSegments == officialCount
 
-/-- Audit a concatenated RV64 schedule through the declared constructor
-premises. An empty branch may only keep the same machine and CPU with an
-empty trace. Each other branch must connect an official schedule, or a
-checked scalar retirement schedule, to its recursive continuation. -/
 def composedScheduleChecked (relation scalar : Name) : MetaM Bool :=
-  checkComposition relation (some scalar)
+  checkComposedSchedule relation (some scalar) 2
+
+def officialCompositionChecked (relation : Name) (segments : Nat) : MetaM Bool :=
+  checkComposedSchedule relation none segments
 
 /-- Only positive conclusions count. In particular, the type of a universal
 binder may be an execution hypothesis and contributes no execution result. -/
@@ -135,7 +139,9 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
   if goal.getAppFn.isConstOf fp12SailPath then
     return if ← composedScheduleChecked fp12SailPath fp12SailRun then 1 else 0
   if goal.getAppFn.isConstOf fpPowSailPath then
-    return if ← checkComposition fpPowSailPath none then 1 else 0
+    return if ← officialCompositionChecked fpPowSailPath 2 then 1 else 0
+  if goal.getAppFn.isConstOf cyclotomicPowSailPath then
+    return if ← officialCompositionChecked cyclotomicPowSailPath 3 then 1 else 0
   if goal.isAppOfArity `Eq 3 then
     let args := goal.getAppArgs
     return if isSailRun args[1]! || isSailRun args[2]! then 1 else 0

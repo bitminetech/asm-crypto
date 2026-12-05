@@ -956,6 +956,19 @@ BLS_FP12_CYCLOTOMIC_SQUARE = Proof(
 )
 
 
+def check_bls_fp12_cyclotomic_pow_artifacts(build, nm, root):
+    from check_bls_fp12_cyclotomic_pow_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP12_CYCLOTOMIC_POW = Proof(
+    "bls-fp12-cyclotomic-pow", "BlsFp12CyclotomicPow", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp12_cyclotomic_pow",), check_bls_fp12_cyclotomic_pow_artifacts, KECCAK.targets,
+    module="BlsFp12CyclotomicPowEqual", review_name="bls-fp12-cyclotomic-pow",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_fp12_frobenius_artifacts(build, nm, root):
     from check_bls_fp12_frobenius_linked_images import check
     return check(build, nm, root)
@@ -1396,6 +1409,7 @@ def main():
     selection.add_argument("--bls-fp12-square", dest="proof", action="store_const", const=BLS_FP12_SQUARE)
     selection.add_argument("--bls-fp12-mul-line", dest="proof", action="store_const", const=BLS_FP12_MUL_LINE)
     selection.add_argument("--bls-fp12-cyclotomic-square", dest="proof", action="store_const", const=BLS_FP12_CYCLOTOMIC_SQUARE)
+    selection.add_argument("--bls-fp12-cyclotomic-pow", dest="proof", action="store_const", const=BLS_FP12_CYCLOTOMIC_POW)
     selection.add_argument("--bls-fp12-frobenius", dest="proof", action="store_const", const=BLS_FP12_FROBENIUS)
     selection.add_argument("--kzg-fr-canonical", dest="proof", action="store_const", const=KZG_FR_CANONICAL)
     selection.add_argument("--bls-fp6-sub", dest="proof", action="store_const", const=BLS_FP6_SUB)
