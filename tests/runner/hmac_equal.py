@@ -852,6 +852,19 @@ BLS_FP2_SGN0 = Proof(
 )
 
 
+def check_bls_fp_from_bytes64_artifacts(build, nm, root):
+    from check_bls_fp_from_bytes64_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_FROM_BYTES64 = Proof(
+    "bls-fp-from-bytes64", "BlsFpFromBytes64", "docs/reference/hash-to-curve.md",
+    ("crypto_bls_fp_from_bytes64",), check_bls_fp_from_bytes64_artifacts, KECCAK.targets,
+    module="BlsFpFromBytes64Equal", review_name="bls-fp-from-bytes64",
+    result_functions=BLS_FP2_SGN0.result_functions,
+)
+
+
 def check_bls_fp6_mul_v_artifacts(build, nm, root):
     from check_bls_fp6_mul_v_linked_images import check
     return check(build, nm, root)
@@ -1362,6 +1375,7 @@ def main():
     selection.add_argument("--bls-fp-sign-bit", dest="proof", action="store_const", const=BLS_FP_SIGN_BIT)
     selection.add_argument("--bls-fp2-sign-bit", dest="proof", action="store_const", const=BLS_FP2_SIGN_BIT)
     selection.add_argument("--bls-fp2-sgn0", dest="proof", action="store_const", const=BLS_FP2_SGN0)
+    selection.add_argument("--bls-fp-from-bytes64", dest="proof", action="store_const", const=BLS_FP_FROM_BYTES64)
     selection.add_argument("--bls-fp6-mul-v", dest="proof", action="store_const", const=BLS_FP6_MUL_V)
     selection.add_argument("--bls-fp6-mul", dest="proof", action="store_const", const=BLS_FP6_MUL)
     selection.add_argument("--bls-fp12-mul", dest="proof", action="store_const", const=BLS_FP12_MUL)

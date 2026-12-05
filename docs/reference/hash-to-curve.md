@@ -203,7 +203,7 @@ crypto_bls_xmd(message, dst, length, work, uniform) -> nothing
 
 ## Function `crypto_bls_fp_from_bytes64`
 
-Reads 64 big-endian bytes as a number n below 2^512, and writes n mod p (`fpFromBytesL`).
+Reads 64 big-endian bytes as a number n below 2^512, and writes n mod p in canonical Montgomery representation (`fpFromBytesL`).
 
 ### Signature
 
@@ -220,11 +220,13 @@ crypto_bls_fp_from_bytes64(result, bytes) -> nothing
 
 ### Caller must
 
-- Keep `result` apart from `bytes`.
+- Lend 64 readable input bytes and a disjoint writable 48-byte result aligned to eight bytes. On x86-64, also lend read access to the result and the incoming return address.
+- Lend disjoint readable and writable stack space below the entry pointer as specified under Limits. Follow the selected ABI's stack and return-address alignment.
+- The loader supplies the linked code and read-only Montgomery constants at the verified addresses.
 
 ### Function does
 
-- Splits n = hi 2^384 + lo, and computes lo * 2^768 / 2^384 + hi * 2^1152 / 2^384 mod p with two Montgomery products.
+- Splits n = hi 2^384 + lo, and computes lo * 2^768 / 2^384 + hi * 2^1152 / 2^384 mod p with two Montgomery products and a field addition.
 
 ### Function never
 
@@ -233,7 +235,7 @@ crypto_bls_fp_from_bytes64(result, bytes) -> nothing
 
 ### Limits
 
-- Stack of its own: 208 bytes on x86-64 (return address included), 240 bytes on ARM64, 256 bytes on RISC-V.
+- Stack of its own: 208 bytes on x86-64 (return address included), 240 bytes on ARM64, 256 bytes on RISC-V. Including the linked callees, it uses 264 bytes below entry on x86-64, 272 bytes on ARM64, and 336 bytes on RV64.
 
 ### ABI
 
@@ -241,6 +243,10 @@ crypto_bls_fp_from_bytes64(result, bytes) -> nothing
 - Symbol: `crypto_bls_fp_from_bytes64`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `result`, `bytes`.
+
+### Verification
+
+The [Lean reference](../../lean/Reference/BlsFpFromBytes64.lean) uses the pinned EthLib conversion. The [ARM64](../../lean/Proofs/BlsFpFromBytes64/ARMEqual.lean), [x86-64](../../lean/Proofs/BlsFpFromBytes64/X86Equal.lean), and [RV64](../../lean/Proofs/BlsFpFromBytes64/RISCVEqual.lean) statements bind the exact wrapper and linked field arithmetic.
 
 ## Function `crypto_bls_fp2_sgn0`
 
