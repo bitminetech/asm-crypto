@@ -4,16 +4,49 @@ namespace Crypto.ARM64.Linked
 
 open Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.ChaCha20.ARM64 (execute)
-open Crypto.Poly1305.ARM64 (LinkedOperation Replay localInstruction local_permissions local_accesses local_interleaving)
+open Crypto.Poly1305.ARM64 (Replay localInstruction local_codeLoaded local_permissions local_accesses local_interleaving)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions fetch_same_cells)
 
 abbrev Word := BitVec 64
 variable {Image : Type}
 
+structure PureOperation (op : Arm64.Instr) : Prop where
+  noAccess : ∀ s, dataAccesses op s = []
+  keepsMemory : ∀ s, (execute op s).mem = s.mem
+  projects : ∀ s, CPUProjection (execute op s) = execute op (CPUProjection s)
+  keepsPlatform : ∀ s, GlobalTail (execute op s) = GlobalTail s
+
+theorem test_bit_step (width : Arm64.RegWidth) (nonzero : Bool) (source : Arm64.Reg)
+    (bit : Nat) (offset : Word) (s : Arm64.State) :
+    execute (.tbz width nonzero source bit offset) s =
+      if (s.readReg64 source).getLsbD bit == nonzero then s.setPC (s.pc + offset) else s.advancePC := rfl
+
+theorem PureOperation.testBit (width : Arm64.RegWidth) (nonzero : Bool) (source : Arm64.Reg)
+    (bit : Nat) (offset : Word) : PureOperation (.tbz width nonzero source bit offset) where
+  noAccess := by intro s; simp [dataAccesses]
+  keepsMemory := by intro s; rw [test_bit_step]; split <;> rfl
+  projects := by
+    intro s
+    rw [test_bit_step, test_bit_step, projection_read64, projection_pc]
+    split <;> cases s <;> rfl
+  keepsPlatform := by intro s; rw [test_bit_step]; split <;> cases s <;> rfl
+
+theorem PureOperation.variableShiftRight64 (destination source count : Arm64.Reg) :
+    PureOperation (.dataProc2 .W64 .LSRV destination source count) where
+  noAccess := by intro s; simp [dataAccesses]
+  keepsMemory := by intro s; cases destination <;> rfl
+  projects := by intro s; cases s; cases destination <;> rfl
+  keepsPlatform := by intro s; cases s; cases destination <;> rfl
+
+inductive Operation : Arm64.Instr → Prop where
+  | localStep {op} (allowed : localInstruction op = true) : Operation op
+  | call (displacement : Word) : Operation (.bl displacement)
+  | pure {op} (effect : PureOperation op) : Operation op
+
 inductive LinkedExecution (imageAt : Image → Arm64.Program) : Arm64.State → List InstructionObservation → Arm64.State → Prop where
   | nil (s : Arm64.State) (running : s.status = .Running) : LinkedExecution imageAt s [] s
   | step {s out : Arm64.State} {op : Arm64.Instr} {routine : Image} {events : List InstructionObservation}
-      (allowed : LinkedOperation op) (running : s.status = .Running)
+      (allowed : Operation op) (running : s.status = .Running)
       (site : (imageAt routine).fetch s.pc = some op)
       (fetched : (imageAt routine).fetchMem s.mem s.pc = some op)
       (rest : LinkedExecution imageAt (execute op s) events out) :
@@ -30,6 +63,18 @@ theorem LinkedExecution.first_running {imageAt : Image → Arm64.Program} {s t :
     (run : LinkedExecution imageAt s events t) : s.status = .Running := by
   cases run <;> assumption
 
+theorem LinkedExecution.keeps_code {imageAt : Image → Arm64.Program} {s t : Arm64.State}
+    {events : List InstructionObservation} (run : LinkedExecution imageAt s events t)
+    {image : Arm64.Program} (loaded : image.CodeLoaded s.mem) : image.CodeLoaded t.mem := by
+  induction run with
+  | nil => exact loaded
+  | @step before _ op _ _ form _ _ _ _ ih =>
+    apply ih
+    cases form with
+    | localStep allowed => exact local_codeLoaded _ allowed before loaded
+    | call => exact loaded
+    | pure effect => simpa only [effect.keepsMemory] using loaded
+
 theorem replay_linked {imageAt : Image → Arm64.Program} {routine : Image} {s t : Arm64.State} {ops : List Arm64.Instr}
     {visited : List InstructionObservation} (run : Replay (imageAt routine) s ops visited t)
     (allowed : ops.all localInstruction = true) : LinkedExecution imageAt s visited t := by
@@ -39,24 +84,33 @@ theorem replay_linked {imageAt : Image → Arm64.Program} {routine : Image} {s t
     simp only [List.all_cons, Bool.and_eq_true] at allowed
     exact .step (.localStep allowed.1) live site fetch (ih allowed.2)
 
-private theorem operation_permissions {op : Arm64.Instr} (admitted : LinkedOperation op) (s : Arm64.State)
+private theorem operation_permissions {op : Arm64.Instr} (admitted : Operation op) (s : Arm64.State)
     (p : Word) : (execute op s).mem.perm p = s.mem.perm p := by
   cases admitted with
   | localStep localOp => exact local_permissions _ localOp s p
   | call => rfl
+  | pure effects => rw [effects.keepsMemory]
 
-private theorem operation_accesses {op : Arm64.Instr} (admitted : LinkedOperation op) (s : Arm64.State)
+theorem LinkedExecution.keeps_permissions {imageAt : Image → Arm64.Program} {s out : Arm64.State}
+    {events : List InstructionObservation} (run : LinkedExecution imageAt s events out) (p : Word) :
+    out.mem.perm p = s.mem.perm p := by
+  induction run with
+  | nil => rfl
+  | step form _ _ _ _ ih => exact ih.trans (operation_permissions form _ p)
+
+private theorem operation_accesses {op : Arm64.Instr} (admitted : Operation op) (s : Arm64.State)
     (live : (execute op s).status = .Running) : ∀ a ∈ dataAccesses op s, a.Allowed s.mem := by
   cases admitted with
   | localStep localOp => exact local_accesses _ s localOp live
   | call => simp [dataAccesses]
+  | pure effects => simp [effects.noAccess]
 
 private theorem call_projection (s : Arm64.State) (d : Word) :
     CPUProjection (execute (.bl d) s) = execute (.bl d) (CPUProjection s) := by
   cases s
   rfl
 
-private theorem operation_interleaves {op : Arm64.Instr} (admitted : LinkedOperation op) (protectedRegion : Word → Prop)
+private theorem operation_interleaves {op : Arm64.Instr} (admitted : Operation op) (protectedRegion : Word → Prop)
     (s t : Arm64.State) (cpu : CPUProjection s = CPUProjection t) (memory : SameCellsOn protectedRegion s.mem t.mem)
     (accesses : ProtectedAccesses protectedRegion op s) (live : (execute op s).status = .Running) :
     CPUProjection (execute op s) = CPUProjection (execute op t) ∧
@@ -67,9 +121,13 @@ private theorem operation_interleaves {op : Arm64.Instr} (admitted : LinkedOpera
   | call d =>
     refine ⟨?_, memory, rfl⟩
     rw [call_projection, call_projection, cpu]
+  | pure effects =>
+    refine ⟨?_, ?_, effects.keepsPlatform t⟩
+    · rw [effects.projects, effects.projects, cpu]
+    · rwa [effects.keepsMemory, effects.keepsMemory]
 
 private theorem observation_permission {program : Arm64.Program} {scope : BorrowScope} {s : Arm64.State}
-    {op : Arm64.Instr} (g : ScopedPermissions scope s.mem) (allowed : LinkedOperation op)
+    {op : Arm64.Instr} (g : ScopedPermissions scope s.mem) (allowed : Operation op)
     (fetched : program.fetchMem s.mem s.pc = some op)
     (running : (execute op s).status = .Running) :
     CallAccess scope (observedAccessEvent (instructionObservation op s)) := by
@@ -102,7 +160,7 @@ inductive LinkedSchedule (imageAt : Image → Arm64.Program) {scope : BorrowScop
     Nat → Arm64.State → List InstructionObservation → Arm64.State → Prop where
   | nil (tick : Nat) (s : Arm64.State) : LinkedSchedule imageAt env tick s [] s
   | step {tick : Nat} {s out : Arm64.State} {op : Arm64.Instr} {routine : Image} {rest : List InstructionObservation}
-      (allowed : LinkedOperation op)
+      (allowed : Operation op)
       (running : (env.advance tick s).status = .Running)
       (site : (imageAt routine).fetch (env.advance tick s).pc = some op)
       (fetched : (imageAt routine).fetchMem (env.advance tick s).mem (env.advance tick s).pc = some op)

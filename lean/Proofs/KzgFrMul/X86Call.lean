@@ -136,7 +136,7 @@ theorem pack_words (m : Mem) (ptr : Val) : pack (wordsAt m ptr) = (readLimbs m p
   simp only [wordsAt, pack, readLimbs, Words.value, byteView_read64]
   ring
 
-private theorem pushed_words {s : Cpu} {r : Region} (validR : r.Valid) (validScratch : (scratchRegion s).Valid)
+theorem pushed_words {s : Cpu} {r : Region} (validR : r.Valid) (validScratch : (scratchRegion s).Valid)
     (apart : (scratchRegion s).Disjoint r) (fits : 32 ≤ r.bytes) :
     wordsAt (pushed s).mem r.base = wordsAt s.mem r.base := by
   unfold wordsAt

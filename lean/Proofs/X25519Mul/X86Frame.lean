@@ -84,7 +84,7 @@ private theorem register_step (s : Cpu) (i : Instr) (r : GPR) (kept : keeps r i 
     split <;> simp [h, Ne.symm h, Regs.get_set_ne]
   · exact Crypto.AES128CTR.X86_64.keeps_register s r _ kept
 
-private theorem platform_step (s : Cpu) (i : Instr) (form : LocalForm i) (live : s.ms = none) :
+theorem platform_step (s : Cpu) (i : Instr) (form : LocalForm i) (live : s.ms = none) :
     platformState (step i s) = platformState s := by
   cases form with
   | scalar known => exact scalar_platform_frame i s known

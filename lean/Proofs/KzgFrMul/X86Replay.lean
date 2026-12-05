@@ -81,7 +81,7 @@ private theorem fetch_at_agrees {scope : BorrowScope} {base pc : Val} {m n : Mem
       exact image _ (by omega)
     exact congrArg UInt8.ofBitVec (agreement _ protectedByte)
 
-private theorem fetch_agrees {scope : BorrowScope} {base : Val} {s : Cpu} {m : Mem}
+theorem fetch_agrees {scope : BorrowScope} {base : Val} {s : Cpu} {m : Mem}
     (agree : KeepsBorrowed scope s.mem.read m.read)
     (image : ∀ off < byteLength x86Instructions, scope.protected (base + BitVec.ofNat 64 off)) :
     fetch base {s with mem := m} = fetch base s :=

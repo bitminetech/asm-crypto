@@ -824,6 +824,13 @@ crypto_kzg_fr_inverse(result, a) -> nothing
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `result`, `a`.
 
+### Reference and proof
+
+- [Lean Fr inversion reference](../../lean/Reference/KzgFrInverse.lean).
+- [ARM64 equal statement](../../lean/Proofs/KzgFrInverse/ARMEqual.lean).
+- [x86-64 equal statement](../../lean/Proofs/KzgFrInverse/X86Equal.lean).
+- [RV64 equal statement](../../lean/Proofs/KzgFrInverse/RISCVEqual.lean).
+
 ## Function `crypto_kzg_fr_from_bytes`
 
 Reads 32 big-endian bytes as an element of Fr (`Fr.fromBytesBE`, `bytesToBlsField`).

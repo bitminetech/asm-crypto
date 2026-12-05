@@ -1,0 +1,65 @@
+import Proofs.BlsFp2Mul.RISCVCode
+import Proofs.BlsFp12Conjugate.RISCVCopy
+
+namespace Crypto.BlsFp2Mul.RISCV64
+
+open Crypto.RISCV64 (CPU)
+open Crypto.AES128CTR.RISCV64 (runDecoded)
+open Crypto.BlsFp12Conjugate (copiedRegion copyWords source_word)
+open Crypto.BlsFp12Conjugate.RISCV64 (source target runCopy copyLoop copy_iteration)
+
+structure CopyEffect (s out : CPU) (n : Nat) : Prop where
+  memory : out.mem = copyWords s.mem (target s) (source s) n
+  pc : out.pc = (if n = 6 then s.pc + 18#64 else s.pc)
+  src : source out = source s + BitVec.ofNat 64 (8 * n)
+  dst : target out = target s + BitVec.ofNat 64 (8 * n)
+  count : out.reg 7#5 = 6#64 - BitVec.ofNat 64 n
+  stack : out.reg 2#5 = s.reg 2#5
+  dstSaved : out.reg 9#5 = s.reg 9#5
+  srcSaved : out.reg 18#5 = s.reg 18#5
+
+private theorem last_word (n : Nat) (fit : n < 6) :
+    (6#64 - BitVec.ofNat 64 n = 1#64) ↔ n + 1 = 6 := by
+  constructor
+  · intro h
+    have word : 6#64 = BitVec.ofNat 64 (n + 1) := by
+      rw [BitVec.ofNat_add]
+      have restore := BitVec.sub_add_cancel (6#64) (BitVec.ofNat 64 n)
+      rw [h, BitVec.add_comm] at restore
+      exact restore.symm
+    have values := congrArg BitVec.toNat word
+    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n + 1 < 2 ^ 64)] at values
+    omega
+  · intro h
+    have : n = 5 := by omega
+    subst n
+    decide
+
+set_option maxRecDepth 10000 in
+theorem copy_six (s : CPU) (initial : s.reg 7#5 = 6#64)
+    (d : (copiedRegion (target s) 6).Valid) (r : (copiedRegion (source s) 6).Valid)
+    (shares : target s = source s ∨ (copiedRegion (target s) 6).Disjoint (copiedRegion (source s) 6))
+    (n : Nat) (fits : n ≤ 6) : CopyEffect s (runCopy s n) n := by
+  induction n with
+  | zero => exact ⟨rfl, rfl, by simp [runCopy], by simp [runCopy], by simpa using initial, rfl, rfl, rfl⟩
+  | succ n ih =>
+    have earlier := ih (by omega)
+    let mid := runCopy s n
+    obtain ⟨mem, src, dst, counter, pc, stack, savedDst, savedSrc⟩ := copy_iteration mid
+    have stepCount : n < 6 := by omega
+    change CopyEffect s (runDecoded copyLoop mid) (n + 1)
+    refine ⟨?_, ?_, ?_, ?_, ?_, stack.trans earlier.stack,
+      savedDst.trans earlier.dstSaved, savedSrc.trans earlier.srcSaved⟩
+    · rw [mem, earlier.dst, earlier.src, earlier.memory]
+      rw [source_word _ _ _ _ _ _ d r shares (Nat.le_refl _) stepCount]
+      rfl
+    · rw [pc, earlier.pc, if_neg (by omega : n ≠ 6), earlier.count]
+      by_cases last : n + 1 = 6
+      · simp only [if_pos last, if_pos ((last_word _ stepCount).mpr last)]
+      · simp only [if_neg last, if_neg (mt (last_word _ stepCount).mp last)]
+    · rw [src, earlier.src, Nat.mul_succ, BitVec.ofNat_add, BitVec.add_assoc]
+    · rw [dst, earlier.dst, Nat.mul_succ, BitVec.ofNat_add, BitVec.add_assoc]
+    · rw [counter, earlier.count, BitVec.sub_sub, BitVec.ofNat_add]
+
+
+end Crypto.BlsFp2Mul.RISCV64

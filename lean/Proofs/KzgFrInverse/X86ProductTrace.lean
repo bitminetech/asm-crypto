@@ -1,0 +1,67 @@
+import Proofs.KzgFrInverse.X86ProductRun
+import Proofs.KzgFrInverse.X86Platform
+import Proofs.KzgFrInverse.Scalar
+
+namespace Crypto.Kzg.FrInverse.X86_64
+
+open X86 Crypto.Baseline
+open Crypto.ChaCha20.X86_64 (execute)
+open Crypto.Kzg.FrMul (referenceValue pack)
+open Crypto.Kzg.FrMul.X86_64
+  (Inputs NativeResult CallGrants scratchRegion resultRegion leftRegion rightRegion
+   pushed wordsAt outputWord pack_words pushed_words fragment_replay image_checked call_grants)
+open Crypto.P256.ModAdd (Words)
+open Crypto.P256.ModAdd.X86_64 (readLimbs)
+open Crypto.X86_64 (byteView byteView_read64)
+open Crypto.HMACSHA256.ARM64 (writeWords_word)
+open EthLib.Cryptography.Bls (Fr)
+
+private theorem output_words {s u : Cpu} {answer : Words} (result : NativeResult s u answer)
+    (valid : (resultRegion s).Valid) :
+    readLimbs u.mem (resultRegion s).base = answer := by
+  have word (i : Fin 4) :
+      u.mem.readSize .q ((resultRegion s).base + BitVec.ofNat 64 (8 * i.val)) = outputWord answer i.val := by
+    rw [byteView_read64, result.memory]
+    exact writeWords_word _ _ _ _ _ i.isLt (by decide)
+  have a := word 0
+  have b := word 1
+  have d := word 2
+  have e := word 3
+  cases answer
+  simp [readLimbs, outputWord, byteView_read64] at a b d e ⊢
+  exact ⟨a, b, d, e⟩
+
+structure ProductAreas (s : Cpu) : Prop where
+  scratch : (scratchRegion s).Valid
+  left : (leftRegion s).Valid
+  right : (rightRegion s).Valid
+  output : (resultRegion s).Valid
+  leftSeparate : (scratchRegion s).Disjoint (leftRegion s)
+  rightSeparate : (scratchRegion s).Disjoint (rightRegion s)
+
+theorem product_value {s u : Cpu} {answer : Words} (areas : ProductAreas s)
+    (native : NativeResult s u answer) (a b : Fr)
+    (left : (readLimbs s.mem (leftRegion s).base).value = encodeValue a)
+    (right : (readLimbs s.mem (rightRegion s).base).value = encodeValue b) :
+    (readLimbs u.mem (resultRegion s).base).value = encodeValue (a * b) := by
+  have originalL := pushed_words areas.left areas.scratch areas.leftSeparate (by change 32 ≤ 32; decide)
+  have originalR := pushed_words areas.right areas.scratch areas.rightSeparate (by change 32 ≤ 32; decide)
+  have numeric := native.value
+  change answer.value = referenceValue (pack (wordsAt (pushed s).mem (leftRegion s).base))
+    (pack (wordsAt (pushed s).mem (rightRegion s).base)) at numeric
+  rw [originalL, originalR, pack_words, pack_words, left, right, encode_mul] at numeric
+  rw [output_words native areas.output, numeric]
+
+theorem multiply_replays {base : Val} {authority : Authority} (s : Cpu)
+    (pc : s.rip = multiplyAddress base)
+    (code : Crypto.Kzg.FrMul.X86_64.loaded (multiplyAddress base) s)
+    (exec : Crypto.Poly1305.X86_64.CodeAuthority mulInstructions (multiplyAddress base) authority)
+    (inputs : Inputs s (multiplyAddress base)) (grants : CallGrants authority (multiplyAddress base) s)
+    (alive : (execute Crypto.Kzg.FrMul.X86_64.program s).ms = none) :
+    LinkedReplay base authority s (Crypto.Kzg.FrMul.X86_64.observe Crypto.Kzg.FrMul.X86_64.program s)
+      (execute Crypto.Kzg.FrMul.X86_64.program s) := by
+  have atEntry : s.rip = multiplyAddress base + BitVec.ofNat 64 0 := by simpa using pc
+  obtain ⟨events, path⟩ := fragment_replay image_checked atEntry code exec (call_grants inputs grants) alive
+  exact path.observes ▸ of_multiply path
+
+end Crypto.Kzg.FrInverse.X86_64

@@ -698,6 +698,32 @@ BLS_FP_MUL = Proof(
 )
 
 
+def check_bls_fp2_mul_artifacts(build, nm, root):
+    from check_bls_fp2_mul_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_MUL = Proof(
+    "bls-fp2-mul", "BlsFp2Mul", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_mul",), check_bls_fp2_mul_artifacts, KECCAK.targets,
+    module="BlsFp2MulEqual", review_name="bls-fp2-mul",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp2_square_artifacts(build, nm, root):
+    from check_bls_fp2_square_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_SQUARE = Proof(
+    "bls-fp2-square", "BlsFp2Square", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_square",), check_bls_fp2_square_artifacts, KECCAK.targets,
+    module="BlsFp2SquareEqual", review_name="bls-fp2-square",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_fp6_mul_v_artifacts(build, nm, root):
     from check_bls_fp6_mul_v_linked_images import check
     return check(build, nm, root)
@@ -787,6 +813,18 @@ def check_kzg_fr_from_digest_artifacts(build, nm, root):
 KZG_FR_FROM_DIGEST = Proof(
     "kzg-fr-from-digest", "Kzg.FrFromDigest", "docs/reference/kzg.md", ("crypto_kzg_fr_from_digest",),
     check_kzg_fr_from_digest_artifacts, KECCAK.targets, module="KzgFrFromDigest", review_name="kzg-fr-from-digest",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_fr_inverse_artifacts(build, nm, root):
+    from check_kzg_fr_inverse_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_INVERSE = Proof(
+    "kzg-fr-inverse", "Kzg.FrInverse", "docs/reference/kzg.md", ("crypto_kzg_fr_inverse",),
+    check_kzg_fr_inverse_artifacts, KECCAK.targets, module="KzgFrInverse", review_name="kzg-fr-inverse",
     result_functions=KZG_FR_SUB.result_functions,
 )
 
@@ -1071,6 +1109,8 @@ def main():
     selection.add_argument("--p256-mod-mul", dest="proof", action="store_const", const=P256_MOD_MUL)
     selection.add_argument("--secp256k1-mod-mul", dest="proof", action="store_const", const=SECP256K1_MOD_MUL)
     selection.add_argument("--bls-fp-mul", dest="proof", action="store_const", const=BLS_FP_MUL)
+    selection.add_argument("--bls-fp2-mul", dest="proof", action="store_const", const=BLS_FP2_MUL)
+    selection.add_argument("--bls-fp2-square", dest="proof", action="store_const", const=BLS_FP2_SQUARE)
     selection.add_argument("--bls-fp6-mul-v", dest="proof", action="store_const", const=BLS_FP6_MUL_V)
     selection.add_argument("--kzg-fr-canonical", dest="proof", action="store_const", const=KZG_FR_CANONICAL)
     selection.add_argument("--bls-fp6-sub", dest="proof", action="store_const", const=BLS_FP6_SUB)
@@ -1079,6 +1119,7 @@ def main():
     selection.add_argument("--kzg-fr-add", dest="proof", action="store_const", const=KZG_FR_ADD)
     selection.add_argument("--kzg-fr-mul", dest="proof", action="store_const", const=KZG_FR_MUL)
     selection.add_argument("--kzg-fr-from-digest", dest="proof", action="store_const", const=KZG_FR_FROM_DIGEST)
+    selection.add_argument("--kzg-fr-inverse", dest="proof", action="store_const", const=KZG_FR_INVERSE)
     selection.add_argument("--kzg-fr-to-bytes", dest="proof", action="store_const", const=KZG_FR_TO_BYTES)
     selection.add_argument("--kzg-fr-from-bytes", dest="proof", action="store_const", const=KZG_FR_FROM_BYTES)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)
