@@ -2,6 +2,7 @@
 """Regressions for the protected Lean proof reuse boundary."""
 
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -169,6 +170,18 @@ class ReplayCommand(unittest.TestCase):
             output = root / "hashes.json"
             subprocess.run([sys.executable, "-I", script, "vectors", root, output], check=True)
             self.assertEqual(output.read_bytes(), evidence.canonical(expected))
+
+
+class ReplaySelection(unittest.TestCase):
+    def test_every_workflow_selector_is_registered(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/ci.yml").read_text()
+        command = [sys.executable, "-I", str(root / "tests/runner/hmac_equal.py"), "--help"]
+        accepted = set(re.findall(r"--[a-z0-9][a-z0-9-]*", subprocess.check_output(command, text=True)))
+        groups = re.findall(r"(?m)^ +proofs: (.+)$", workflow)
+        self.assertTrue(groups)
+        for group in groups:
+            self.assertLessEqual(set(group.split()), accepted)
 
 
 class ContractIdentity(unittest.TestCase):

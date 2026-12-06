@@ -4360,7 +4360,7 @@ jobs:
       - uses: ./.github/actions/select-lean-replay
         id: replay
         with:
-          proofs: --p256-mod-sub --secp256k1-mod-sub --ed25519-scalar-sub
+          proofs: --p256-mod-sub --secp256k1-mod-sub
       - name: Install pinned Lean
         if: steps.replay.outputs.matched != 'true'
         run: |
