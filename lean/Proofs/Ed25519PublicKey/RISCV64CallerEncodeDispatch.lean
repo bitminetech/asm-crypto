@@ -10,18 +10,18 @@ open Crypto.SHA512Block.RISCV64
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 
 structure CallerEncoderImages (s : CPU) : Prop where
-  encoder : CallerText encodeInstructions (s.pc + 3936#64) 158 s
-  power : CallerText powerInstructions (s.pc + 4720#64) 178 s
-  mul : CallerText FieldOperation.mul.image (s.pc + 5088#64) 660 s
-  freeze : CallerText freezeImage (s.pc + 4896#64) 186 s
-  exp : ∀ j : Fin 4, ExponentWordMemory s (s.pc + 6136#64 + BitVec.ofNat 64 (8 * j.val))
+  encoder : CallerText encodeInstructions (s.pc + 3952#64) 158 s
+  power : CallerText powerInstructions (s.pc + 4736#64) 178 s
+  mul : CallerText FieldOperation.mul.image (s.pc + 5104#64) 660 s
+  freeze : CallerText freezeImage (s.pc + 4912#64) 186 s
+  exp : ∀ j : Fin 4, ExponentWordMemory s (s.pc + 6152#64 + BitVec.ofNat 64 (8 * j.val))
 
 structure CallerEncoderDispatch (s : CPU) : Prop where
   memory : EncoderMemory (publicKeyEncodeEntry s).pc (reservedStack (publicKeyEncodeEntry s) 96)
     ((publicKeyEncodeEntry s).reg 11#5) ((publicKeyEncodeEntry s).reg 10#5) (publicKeyEncodeEntry s)
   call : SegmentAccess publicKeyEncodeImage publicKeyEncodeCall (publicKeyMultiplied s) (publicKeyEncodeEntry s)
   path : BorrowedPhase (publicKeyScope s).protected s (publicKeyEncodeEntry s)
-  pc : (publicKeyEncodeEntry s).pc = s.pc + 3936#64
+  pc : (publicKeyEncodeEntry s).pc = s.pc + 3952#64
   ret : (publicKeyEncodeEntry s).reg 1#5 = s.pc + 62#64
   stack : (publicKeyEncodeEntry s).reg 2#5 = reservedStack s 192
   point : (publicKeyEncodeEntry s).reg 11#5 = reservedStack s 192 + 64#64
@@ -77,7 +77,7 @@ theorem publicKeyEncoder_dispatch {s : CPU}
   have last := borrowedSegmentFromPermissions call (by decide +kernel) (by decide +kernel) publicKeyEncode_decode
     (rights.preserved prior.permissions)
   have ran : BorrowedPhase (publicKeyScope s).protected s t := prior.trans last
-  have pc : t.pc = s.pc + 3936#64 := by rw [show t.pc = _ from (top_encode s).1, site, BitVec.add_assoc]; rfl
+  have pc : t.pc = s.pc + 3952#64 := by rw [show t.pc = _ from (top_encode s).1, site, BitVec.add_assoc]; rfl
   have ret : t.reg 1#5 = s.pc + 62#64 := by
     rw [show t.reg 1#5 = _ from (top_encode s).2, site, BitVec.add_assoc]
     rfl
@@ -123,7 +123,7 @@ theorem publicKeyEncoder_dispatch {s : CPU}
     · rw [pc, BitVec.add_assoc]; exact powText
     · rw [pc, BitVec.add_assoc]; exact mulText
     · rw [pc, BitVec.add_assoc]; exact freezeText
-    · rw [pc]; exact forwardEven s.pc 3936 entry.pcEven (by decide)
+    · rw [pc]; exact forwardEven s.pc 3952 entry.pcEven (by decide)
     · rw [locals]; exact fs.slice 1152 208 (by decide) (by decide) (by decide)
     · rw [powerArea]; exact fs.slice 976 176 (by decide) (by decide) (by decide)
     · rw [scratch]; exact fs.slice 912 64 (by decide) (by decide) (by decide)

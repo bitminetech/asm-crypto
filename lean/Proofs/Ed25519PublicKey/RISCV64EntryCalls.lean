@@ -15,7 +15,7 @@ private def direct (site target : Nat) : Op :=
 def expandArgs : List Op := [copy 8 11, copy 11 10, copy 10 2]
 def pointMulArgs : List Op :=
   [offset 10 2 64#64, copy 11 2, scalar (.auipc 12 0x2000#64) 4,
-    scalar (.addi 12 12 (-0x70a#64)) 4]
+    scalar (.addi 12 12 (-0x6fa#64)) 4]
 def encodeArgs : List Op := [copy 10 8, offset 11 2 64#64]
 
 def publicKeyBody : List Op :=

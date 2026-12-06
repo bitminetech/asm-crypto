@@ -37,7 +37,7 @@ structure Readable (r : Region) (a : Authority) : Prop where
   extent : r.Valid
   read : ∀ p, r.Contains p → canonical p = true ∧ a.readable p
 
-structure Invocation (base : Val) where
+structure Invocation (base : Val) (requireReducedLeft : Bool := true) where
   cpu : Cpu
   authority : Authority
   pc : cpu.rip = base
@@ -68,15 +68,15 @@ structure Invocation (base : Val) where
   returnCanonical : canonical (cpu.mem.readSize .q (cpu.regs.get .rsp)) = true
   modulus : Modulus (readLimbs cpu.mem (tableRegion cpu).base).value
     (cpu.mem.readSize .q ((tableRegion cpu).base + 32#64)).toNat
-  leftBound : (readLimbs cpu.mem (leftRegion cpu).base).value < (readLimbs cpu.mem (tableRegion cpu).base).value
+  leftBound : requireReducedLeft = true → (readLimbs cpu.mem (leftRegion cpu).base).value < (readLimbs cpu.mem (tableRegion cpu).base).value
   rightBound : (readLimbs cpu.mem (rightRegion cpu).base).value < (readLimbs cpu.mem (tableRegion cpu).base).value
 
-def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (callScope base c.cpu)
+def Invocation.Environment {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) := Crypto.X86_64.Environment (callScope base c.cpu)
 
-theorem Invocation.codeRights {base : Val} (c : Invocation base) : CodeAuthority instructions base c.authority :=
+theorem Invocation.codeRights {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) : CodeAuthority instructions base c.authority :=
   ⟨fun off fits => c.codeAccess _ (caller_region_contains_offset _ c.codeExtent _ fits), c.executableReadOnly⟩
 
-theorem Invocation.codeProtected {base : Val} (c : Invocation base) (off : Nat) (fits : off < byteLength instructions) :
+theorem Invocation.codeProtected {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) (off : Nat) (fits : off < byteLength instructions) :
     (callScope base c.cpu).protected (base + BitVec.ofNat 64 off) :=
   .inl (.inl (caller_region_contains_offset _ c.codeExtent off fits))
 
@@ -89,7 +89,7 @@ private theorem checked_window {r : Region} {a : Authority} (write : Bool)
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact access _ (caller_region_contains_offset _ valid _ (by omega))
 
-theorem Invocation.dataRights {base : Val} (c : Invocation base) : CallGrants c.authority c.cpu := by
+theorem Invocation.dataRights {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) : CallGrants c.authority c.cpu := by
   refine ⟨checked_window false c.left.extent c.left.read, checked_window false c.right.extent c.right.read,
     checked_window false c.table.extent c.table.read, checked_window true c.resultExtent c.resultWrite,
     fun o => checked_window false c.scratch.extent c.scratch.read o 8,
@@ -142,23 +142,23 @@ theorem initial_values (s : Cpu)
   have inverse := pushed_read (s := s) (r := tableRegion s) vt vs st 32 (by change 40 ≤ 40; decide)
   exact ⟨congrArg Words.value table, congrArg Words.value left, congrArg Words.value right, congrArg BitVec.toNat inverse⟩
 
-private theorem Invocation.entryValues {base : Val} (c : Invocation base) :
+private theorem Invocation.entryValues {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) :
     initialModulus c.cpu = (readLimbs c.cpu.mem (tableRegion c.cpu).base).value ∧
       initialLeft c.cpu = (readLimbs c.cpu.mem (leftRegion c.cpu).base).value ∧
       initialRight c.cpu = (readLimbs c.cpu.mem (rightRegion c.cpu).base).value ∧
       initialInverse c.cpu = (c.cpu.mem.readSize .q ((tableRegion c.cpu).base + 32#64)).toNat :=
   initial_values c.cpu c.left.extent c.right.extent c.table.extent c.scratch.extent c.scratchLeft c.scratchRight c.scratchTable
 
-theorem Invocation.initial {base : Val} (c : Invocation base) :
+theorem Invocation.initial {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) :
     initialModulus c.cpu = (readLimbs c.cpu.mem (tableRegion c.cpu).base).value ∧
       initialLeft c.cpu = (readLimbs c.cpu.mem (leftRegion c.cpu).base).value ∧
       initialRight c.cpu = (readLimbs c.cpu.mem (rightRegion c.cpu).base).value := by
   obtain ⟨table, left, right, _⟩ := c.entryValues
   exact ⟨table, left, right⟩
 
-theorem Invocation.inputs {base : Val} (c : Invocation base) : InputValues c.cpu := by
+theorem Invocation.inputs {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) : InputValues c.cpu := by
   obtain ⟨table, left, right, inv⟩ := c.entryValues
-  exact ⟨c.live, by simpa only [table, inv] using c.modulus, by simpa only [table, left] using c.leftBound,
+  exact ⟨c.live, by simpa only [table, inv] using c.modulus,
     by simpa only [table, right] using c.rightBound⟩
 
 end Crypto.P256.ModMul.X86_64

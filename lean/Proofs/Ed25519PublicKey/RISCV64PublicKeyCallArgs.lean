@@ -27,7 +27,7 @@ theorem publicKeyExpand_callArgs (s : CPU) :
 private theorem multiplyArgs (s : CPU) :
     let call := execute publicKeyMultiplyCall s
     call.reg 10#5 = s.reg 2#5 + 64#64 ∧ call.reg 11#5 = s.reg 2#5 ∧
-      call.reg 12#5 = s.pc + 6394#64 ∧ call.mem = s.mem := by
+      call.reg 12#5 = s.pc + 6410#64 ∧ call.mem = s.mem := by
   simp (config := {decide := true}) [execute, publicKeyMultiplyCall, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step, CPU.reg, CPU.put, CPU.advance, BitVec.add_assoc]
 
@@ -35,7 +35,7 @@ theorem publicKeyMultiply_callArgs (s : CPU) :
     let call := publicKeyMultiplyEntry s
     let before := publicKeyExpanded s
     call.reg 10#5 = before.reg 2#5 + 64#64 ∧ call.reg 11#5 = before.reg 2#5 ∧
-      call.reg 12#5 = before.pc + 6394#64 ∧ call.mem = before.mem := multiplyArgs (publicKeyExpanded s)
+      call.reg 12#5 = before.pc + 6410#64 ∧ call.mem = before.mem := multiplyArgs (publicKeyExpanded s)
 
 private theorem encodeArgs (s : CPU) :
     let call := execute publicKeyEncodeCall s

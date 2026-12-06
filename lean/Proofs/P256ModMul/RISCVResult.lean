@@ -19,7 +19,7 @@ def expected (s : CPU) := referenceBytes (encoded (readLimbs s.mem (constantRegi
 
 def stableRegisters : List Reg := [3, 4, 20, 21, 22, 23, 24, 25, 26, 27]
 
-structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
+structure Result {requireReducedLeft : Bool} {base : Addr} (c : Invocation base requireReducedLeft) (out : CPU) : Prop where
   output : encoded (readLimbs out.mem (resultRegion c.cpu).base) = expected c.cpu
   pc : out.pc = c.cpu.reg 1
   link : out.reg 1 = c.cpu.reg 1
@@ -32,7 +32,7 @@ private theorem decode (w : Words) : ofLE (encoded w) = w.value := by
   rw [encoded, EthLib.Base.ByteOrder.ofLE_toLE]
   exact Nat.mod_eq_of_lt w.value_lt
 
-private theorem serial_reference {base : Addr} (c : Invocation base) {serial : CPU} {answer : Words}
+private theorem serial_reference {requireReducedLeft : Bool} {base : Addr} (c : Invocation base requireReducedLeft) {serial : CPU} {answer : Words}
     (result : SerialResult c.cpu serial answer) : encoded answer = expected c.cpu := by
   have left := load_limbs_outside c.cpu c.regions.stack (leftRegion c.cpu) c.regions.left c.regions.leftSeparate
     (by change 32 ≤ 32; decide)
@@ -46,7 +46,7 @@ private theorem serial_reference {base : Addr} (c : Invocation base) {serial : C
   simpa only [encoded, expected, initialModulus, initialLeft, initialRight, left, right, table,
     constantRegion, leftRegion, rightRegion] using result.functional
 
-private theorem retained {base : Addr} (c : Invocation base) {events : List (List Access)}
+private theorem retained {requireReducedLeft : Bool} {base : Addr} (c : Invocation base requireReducedLeft) {events : List (List Access)}
     (path : Replay instructions base c.cpu program events (execute program c.cpu))
     (r : Reg) (keep : r ∈ stableRegisters) : (execute program c.cpu).reg r = c.cpu.reg r := by
   apply path.keeps_register r
@@ -54,7 +54,7 @@ private theorem retained {base : Addr} (c : Invocation base) {events : List (Lis
   intro op member
   simpa only [Bool.not_eq_true', beq_eq_false_iff_ne] using List.all_eq_true.mp (checked r keep) op member
 
-private theorem result_words {base : Addr} (c : Invocation base) {final out : CPU} {answer : Words}
+private theorem result_words {requireReducedLeft : Bool} {base : Addr} (c : Invocation base requireReducedLeft) {final out : CPU} {answer : Words}
     (agree : BorrowAgreement (scope base c.cpu).protected final out) (serial : SerialResult c.cpu final answer) :
     readLimbs out.mem (resultRegion c.cpu).base = answer := by
   have readWord (i : Fin 4) : out.mem.read64 ((resultRegion c.cpu).base + BitVec.ofNat 64 (8 * i.val)) = wordAt answer i.val := by
@@ -79,7 +79,7 @@ private theorem result_words {base : Addr} (c : Invocation base) {final out : CP
   simp [readLimbs, wordAt] at a b d e ⊢
   exact ⟨a, b, d, e⟩
 
-theorem result_from_agreement {base : Addr} (c : Invocation base) {out : CPU} {events : List (List Access)}
+theorem result_from_agreement {requireReducedLeft : Bool} {base : Addr} (c : Invocation base requireReducedLeft) {out : CPU} {events : List (List Access)}
     (path : Replay instructions base c.cpu program events (execute program c.cpu))
     (agree : BorrowAgreement (scope base c.cpu).protected (execute program c.cpu) out) : Result c out := by
   let final := execute program c.cpu

@@ -15,10 +15,10 @@ structure PublicKeyTraceInvocation (windows : Bool) (base : Word) (s : Arm64.Sta
   caller : PublicKeyEntryCall windows base s
   native : PublicKeyPlacement windows base s
   expand : ExpandTraceInvocation windows (base + 832#64) (publicKeyExpandEntry s)
-  multiply : MulPublicInvocation (base + 2352#64) (publicKeyMultiplyEntry windows s)
+  multiply : MulPublicInvocation (base + 2384#64) (publicKeyMultiplyEntry windows s)
   multiplyABI : SeedFrameRestored (publicKeyMultiplyEntry windows s) (mulOutput (publicKeyMultiplyEntry windows s))
     (publicKeyMultiplied windows s)
-  encode : EncoderPublicInvocation (base + 3760#64) (publicKeyEncodeEntry windows s)
+  encode : EncoderPublicInvocation (base + 3792#64) (publicKeyEncodeEntry windows s)
   saved : PublicKeySavedFrame s (publicKeyReadyReturn windows base s)
 
 private theorem trace_savedBottom {windows base s} (a : PublicKeyEntryCall windows base s) :
@@ -75,8 +75,8 @@ private theorem mulArguments_linkedTrace {base : Word} {s t : Arm64.State}
     (textS : (publicKeyProgram base).CodeLoaded s.mem) (textT : (publicKeyProgram base).CodeLoaded t.mem)
     (liveS : (Crypto.ARM64.Imported.runDecoded publicKeyMultiplyArgs s).status = .Running)
     (liveT : (Crypto.ARM64.Imported.runDecoded publicKeyMultiplyArgs t).status = .Running) (sp : s.sp = t.sp) :
-    ∃ es, LinkedReplay s es (linkedBranch (Crypto.ARM64.Imported.runDecoded publicKeyMultiplyArgs s) (2352#64 - 60#64)) ∧
-      LinkedReplay t es (linkedBranch (Crypto.ARM64.Imported.runDecoded publicKeyMultiplyArgs t) (2352#64 - 60#64)) ∧ es.length = publicKeyMultiplyArgs.length + 1 :=
+    ∃ es, LinkedReplay s es (linkedBranch (Crypto.ARM64.Imported.runDecoded publicKeyMultiplyArgs s) (2384#64 - 60#64)) ∧
+      LinkedReplay t es (linkedBranch (Crypto.ARM64.Imported.runDecoded publicKeyMultiplyArgs t) (2384#64 - 60#64)) ∧ es.length = publicKeyMultiplyArgs.length + 1 :=
   publicKey_callArgumentsTrace_count (by decide) publicKey_decodes.2.2.2.1 (by decide +kernel) (by decide +kernel)
     publicKey_decodes.2.2.2.2.1 pcS pcT siteS siteT textS textT liveS liveT sp
 
@@ -87,8 +87,8 @@ private theorem encodeArguments_linkedTrace {base : Word} {s t : Arm64.State}
     (textS : (publicKeyProgram base).CodeLoaded s.mem) (textT : (publicKeyProgram base).CodeLoaded t.mem)
     (liveS : (Crypto.ARM64.Imported.runDecoded publicKeyEncodeArgs s).status = .Running)
     (liveT : (Crypto.ARM64.Imported.runDecoded publicKeyEncodeArgs t).status = .Running) (sp : s.sp = t.sp) :
-    ∃ es, LinkedReplay s es (linkedBranch (Crypto.ARM64.Imported.runDecoded publicKeyEncodeArgs s) (3760#64 - 72#64)) ∧
-      LinkedReplay t es (linkedBranch (Crypto.ARM64.Imported.runDecoded publicKeyEncodeArgs t) (3760#64 - 72#64)) ∧ es.length = publicKeyEncodeArgs.length + 1 :=
+    ∃ es, LinkedReplay s es (linkedBranch (Crypto.ARM64.Imported.runDecoded publicKeyEncodeArgs s) (3792#64 - 72#64)) ∧
+      LinkedReplay t es (linkedBranch (Crypto.ARM64.Imported.runDecoded publicKeyEncodeArgs t) (3792#64 - 72#64)) ∧ es.length = publicKeyEncodeArgs.length + 1 :=
   publicKey_callArgumentsTrace_count (by decide) publicKey_decodes.2.2.2.2.2.1 (by decide +kernel) (by decide +kernel)
     publicKey_decodes.2.2.2.2.2.2.1 pcS pcT siteS siteT textS textT liveS liveT sp
 
@@ -105,10 +105,10 @@ private theorem publicKey_traceMultiply {windows base s t}
   have stack := aArgs.2.2.2.2.1.trans (sp.trans bArgs.2.2.2.2.1.symm)
   have dst := aArgs.1.trans ((congrArg (· + 64#64) sp).trans bArgs.1.symm)
   have scalar := aArgs.2.1.trans (sp.trans bArgs.2.1.symm)
-  have table := aArgs.2.2.1.trans ((congrArg (· + 6080#64) (a.native.expandedPC.trans b.native.expandedPC.symm)).trans
+  have table := aArgs.2.2.1.trans ((congrArg (· + 6112#64) (a.native.expandedPC.trans b.native.expandedPC.symm)).trans
     bArgs.2.2.1.symm)
-  have linkA := (linkedBranch_effect (publicKeyMultiplySite windows s) (2352#64 - 60#64)).link
-  have linkB := (linkedBranch_effect (publicKeyMultiplySite windows t) (2352#64 - 60#64)).link
+  have linkA := (linkedBranch_effect (publicKeyMultiplySite windows s) (2384#64 - 60#64)).link
+  have linkB := (linkedBranch_effect (publicKeyMultiplySite windows t) (2384#64 - 60#64)).link
   have lr := linkA.trans ((congrArg (· + 4#64) (a.native.mulSite.trans b.native.mulSite.symm)).trans linkB.symm)
   obtain ⟨_, runS, runT, mulCount⟩ := pointMul_linkedTracePublic_count a.multiply b.multiply stack dst scalar table lr
   exact ⟨_, enterS.append runS, enterT.append runT,
@@ -136,8 +136,8 @@ private theorem publicKey_traceEncode {windows base s t}
   have stack := aArgs.2.2.1.trans (sp.trans bArgs.2.2.1.symm)
   have pt := aArgs.2.1.trans ((congrArg (· + 64#64) sp).trans bArgs.2.1.symm)
   have target := (trace_encoderDestination a).trans (dst.trans (trace_encoderDestination b).symm)
-  have linkA := (linkedBranch_effect (publicKeyEncodeSite windows s) (3760#64 - 72#64)).link
-  have linkB := (linkedBranch_effect (publicKeyEncodeSite windows t) (3760#64 - 72#64)).link
+  have linkA := (linkedBranch_effect (publicKeyEncodeSite windows s) (3792#64 - 72#64)).link
+  have linkB := (linkedBranch_effect (publicKeyEncodeSite windows t) (3792#64 - 72#64)).link
   have lr := linkA.trans ((congrArg (· + 4#64) (a.native.encodeSite.trans b.native.encodeSite.symm)).trans linkB.symm)
   obtain ⟨_, runS, runT, encodeCount⟩ := encoder_linkedTracePublic_count a.encode b.encode stack target pt lr
   exact ⟨_, enterS.append runS, enterT.append runT,

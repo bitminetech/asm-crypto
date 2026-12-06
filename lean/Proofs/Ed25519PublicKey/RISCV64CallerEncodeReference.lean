@@ -38,7 +38,7 @@ private theorem exponentMember (s : CPU)
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (i : Fin 4) (j : Fin 8) :
     (literalRegion .rvLinux s.pc .exponent).Contains
-      (s.pc + 6136#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) := by
+      (s.pc + 6152#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) := by
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact caller_region_contains_offset _ (geometry.literalExtent .exponent) _ (by
     have hi := i.isLt
@@ -58,12 +58,12 @@ theorem callerPowerTable {s : CPU} (d : CallerEncoderDispatch s)
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (rights : ScopedPermissions (publicKeyScope s) s.mem)
     (a : EncoderOperands (publicKeyEncodeEntry s))
-    (literal : ∀ i : Fin 4, s.mem.read64 (s.pc + 6136#64 + BitVec.ofNat 64 (8 * i.val)) = exponentWord i.val) :
+    (literal : ∀ i : Fin 4, s.mem.read64 (s.pc + 6152#64 + BitVec.ofNat 64 (8 * i.val)) = exponentWord i.val) :
     PowerTableBinding (encodePowerEntry (publicKeyEncodeEntry s)) := by
   let u := publicKeyEncodeEntry s
   let power := encodePowerEntry u
   let floor := s.reg 2#5 - 1664#64
-  have exponent : power.reg 11#5 = s.pc + 6136#64 := by
+  have exponent : power.reg 11#5 = s.pc + 6152#64 := by
     rw [show power.reg 11#5 = _ from a.exponent, show u.pc = _ from d.pc, BitVec.add_assoc]
     rfl
   have stack : power.reg 2#5 = floor + 1152#64 := a.powerSP.trans (encoderStackFloor s d)
@@ -84,18 +84,18 @@ theorem callerPowerTable {s : CPU} (d : CallerEncoderDispatch s)
     rfl
   have gap (i : Fin 4) (j : Fin 8) (p : Addr) (off n : Nat) (fit : off + n ≤ 1664)
       (pos : p = floor + BitVec.ofNat 64 off) :
-      n ≤ (s.pc + 6136#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val - p).toNat := by
+      n ≤ (s.pc + 6152#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val - p).toNat := by
     apply stackOutsideSpan _ p n (stackAllocation .rvLinux (s.reg 2#5)) geometry.stackValid off fit pos
     intro inStack
     exact geometry.literalStack .exponent _ ⟨exponentMember s geometry i j, inStack⟩
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro i
     rw [exponent]
-    have keeps : power.mem.read64 (s.pc + 6136#64 + BitVec.ofNat 64 (8 * i.val)) =
-        s.mem.read64 (s.pc + 6136#64 + BitVec.ofNat 64 (8 * i.val)) := by
+    have keeps : power.mem.read64 (s.pc + 6152#64 + BitVec.ofNat 64 (8 * i.val)) =
+        s.mem.read64 (s.pc + 6152#64 + BitVec.ofNat 64 (8 * i.val)) := by
       apply read64_eq_of_cells
       intro j
-      let b := s.pc + 6136#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
+      let b := s.pc + 6152#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
       have allowed : ((s.mem.perm b).w && !(s.mem.perm b).x) = false := by
         apply Bool.eq_false_iff.mpr
         intro h

@@ -38,7 +38,7 @@ structure Readable (r : Region) (m : Arm64.Memory) : Prop where
   valid : r.Valid
   read : ∀ p, r.Contains p → m.canRead p 1 = true
 
-structure Invocation (base : Word) where
+structure Invocation (base : Word) (requireReducedLeft : Bool := true) where
   cpu : Arm64.State
   pc : cpu.pc = base
   live : cpu.status = .Running
@@ -58,10 +58,10 @@ structure Invocation (base : Word) where
   resultCode : (resultRegion cpu).Disjoint (programRegion base)
   writable : ∀ p, (resultRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
-  leftBound : (readLimbs cpu.mem (cpu.readReg64 .x1)).value < (readLimbs cpu.mem (cpu.readReg64 .x3)).value
+  leftBound : requireReducedLeft = true → (readLimbs cpu.mem (cpu.readReg64 .x1)).value < (readLimbs cpu.mem (cpu.readReg64 .x3)).value
   rightBound : (readLimbs cpu.mem (cpu.readReg64 .x2)).value < (readLimbs cpu.mem (cpu.readReg64 .x3)).value
 
-def Invocation.Environment {base : Word} (call : Invocation base) :=
+def Invocation.Environment {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft) :=
   BorrowEnvironment (scopeAt base call.cpu) (fun _ => True)
 
 private theorem readable_block {r : Region} {m : Arm64.Memory} (size : 32 ≤ r.bytes)
@@ -70,7 +70,7 @@ private theorem readable_block {r : Region} {m : Arm64.Memory} (size : 32 ≤ r.
     caller_region_read _ _ h.valid h.read off 8 (Nat.le_trans fit size)
   exact ⟨by simpa using each 0 (by decide), each 8 (by decide), each 16 (by decide), each 24 (by decide)⟩
 
-private theorem Invocation.access {base : Word} (call : Invocation base) : Operands call.cpu := by
+private theorem Invocation.access {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft) : Operands call.cpu := by
   have write (off : Nat) (fit : off + 8 ≤ 32) :
       call.cpu.mem.canWrite (call.cpu.readReg64 .x0 + BitVec.ofNat 64 off) 8 = true :=
     caller_region_write _ _ call.resultValid call.writable off 8 fit
@@ -80,14 +80,14 @@ private theorem Invocation.access {base : Word} (call : Invocation base) : Opera
     caller_region_read _ _ call.constants.valid call.constants.read 32 8 (by change 40 ≤ 40; decide),
     call.inverseValid,
     ⟨by simpa using write 0 (by decide), write 8 (by decide), write 16 (by decide), write 24 (by decide)⟩,
-    call.leftBound, call.rightBound⟩
+    call.rightBound⟩
 
-def resultOf {base : Word} (call : Invocation base) : NumberBytes :=
+def resultOf {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft) : NumberBytes :=
   let s := call.cpu
   referenceBytes (encodeLimbs (readLimbs s.mem (s.readReg64 .x3)))
     (encodeLimbs (readLimbs s.mem (s.readReg64 .x1))) (encodeLimbs (readLimbs s.mem (s.readReg64 .x2)))
 
-structure Result {base : Word} (call : Invocation base) (out : Arm64.State) : Prop where
+structure Result {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft) (out : Arm64.State) : Prop where
   bytes : encodeLimbs (readLimbs out.mem (call.cpu.readReg64 .x0)) = resultOf call
   returns : out.pc = call.cpu.readReg64 .lr
   status : out.status = .Running
@@ -95,7 +95,7 @@ structure Result {base : Word} (call : Invocation base) (out : Arm64.State) : Pr
   frame : ∀ p, (scopeAt base call.cpu).protected p → ¬(resultRegion call.cpu).Contains p →
     out.mem.cells p = call.cpu.mem.cells p
 
-private theorem result_held {base : Word} (call : Invocation base) (limb : Fin 4) (j : Fin 8) :
+private theorem result_held {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft) (limb : Fin 4) (j : Fin 8) :
     (scopeAt base call.cpu).protected
       (call.cpu.readReg64 .x0 + BitVec.ofNat 64 (8 * limb.val) + BitVec.ofNat 64 j.val) := by
   apply Or.inr
@@ -122,7 +122,7 @@ private def SerialResult (s done : Arm64.State) : Prop :=
     done.pc = s.readReg64 .lr ∧ done.status = s.status
 
 set_option maxRecDepth 8192 in
-private theorem read_result_words {base : Word} (call : Invocation base) {done out : Arm64.State}
+private theorem read_result_words {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft) {done out : Arm64.State}
     (words : Words) (memory : done.mem = writeLimbs call.cpu.mem (call.cpu.readReg64 .x0) words)
     (cells : SameCellsOn (scopeAt base call.cpu).protected done.mem out.mem) :
     readLimbs out.mem (call.cpu.readReg64 .x0) = words := by
@@ -139,7 +139,7 @@ private theorem read_result_words {base : Word} (call : Invocation base) {done o
   · simpa [readLimbs, wordAt] using word 3
 
 set_option maxRecDepth 8192 in
-private theorem result_from_serial {base : Word} (call : Invocation base)
+private theorem result_from_serial {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft)
     {done out : Arm64.State} (effect : SerialResult call.cpu done)
     (preserved : Crypto.AES128CTR.ARM64.RegisterFrame nativeSaved call.cpu done)
     (stack : done.sp = call.cpu.sp) (cpu : CPUProjection done = CPUProjection out)
@@ -164,10 +164,10 @@ private theorem result_from_serial {base : Word} (call : Invocation base)
       apply writeWords_outside
       exact caller_outside_delta _ call.resultValid p outside)
 
-private theorem serial_result {base : Word} (call : Invocation base) :
+private theorem serial_result {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft) :
     SerialResult call.cpu (execute call.cpu) := serial_effect call.cpu call.access
 
-private theorem native_path {base : Word} (call : Invocation base) :
+private theorem native_path {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft) :
     ∃ events, Replay (program base) call.cpu code events (execute call.cpu) := by
   have entry : call.cpu.pc = base + BitVec.ofNat 64 0 := by simpa using call.pc
   obtain ⟨_, _, _, _, status⟩ := serial_result call
@@ -182,7 +182,7 @@ private theorem serial_stack (s : Arm64.State) : (execute s).sp = s.sp := stack_
 
 attribute [local irreducible] execute
 
-private theorem scheduled {base : Word} (call : Invocation base) (env : call.Environment) :
+private theorem scheduled {requireReducedLeft : Bool} {base : Word} (call : Invocation base requireReducedLeft) (env : call.Environment) :
     ∃ out events, Replay (program base) call.cpu code events (execute call.cpu) ∧
       ScheduledExecution (program base) env 0 call.cpu events out ∧ events.length ≤ 218 ∧
       Result call out ∧ ∀ e ∈ events, CallAccess (scopeAt base call.cpu) (observedAccessEvent e) := by
@@ -193,10 +193,10 @@ private theorem scheduled {base : Word} (call : Invocation base) (env : call.Env
   exact ⟨out, events, path, schedule, by rw [path.event_count, verified_code.1], result,
     path.borrowed_accesses allowed call.permissions⟩
 
-def specification : BorrowedNative where
+def specificationFor (requireReducedLeft : Bool) : BorrowedNative where
   State := Arm64.State
   Event := InstructionObservation
-  Call := Invocation
+  Call := fun base => Invocation base requireReducedLeft
   Environment := Invocation.Environment
   Profile := fun _ => Unit
   scope := fun {base} call => scopeAt base call.cpu
@@ -210,8 +210,8 @@ def specification : BorrowedNative where
     ScheduledExecution (program base) env 0 call.cpu events out ∧ cost = events.length
   samePublic a b := PublicRegisters publicArgs a.cpu b.cpu
 
-theorem equal_of_extent : Stateless.Equal specification.requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+theorem equal_for (requireReducedLeft : Bool) : Stateless.Equal (specificationFor requireReducedLeft).requirements := by
+  refine (specificationFor requireReducedLeft).equal ?_ ?_ (fun _ => ()) ?_
   · intro base call env
     obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduled call env
     exact ⟨out, events, native, bound, result, fun e he a ha => (List.mem_singleton.mp ha).symm ▸ allowed e he⟩
@@ -222,6 +222,10 @@ theorem equal_of_extent : Stateless.Equal specification.requirements := by
     exact ⟨outA, outB, eventsA, eventsA.length, ⟨scheduledA, rfl⟩, ⟨scheduledB, rfl⟩⟩
   · intro base c env profile events out cost run
     exact run.1
+
+def specification := specificationFor true
+
+theorem equal_of_extent : Stateless.Equal specification.requirements := equal_for true
 
 namespace p256_mod_mul
 

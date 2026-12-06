@@ -31,12 +31,12 @@ private theorem agrees_2 (s : RegisterMachine)
 
 private theorem agrees_3 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.publicKeyMultiplyImage) s 0x3 := by
-  sail_decode32 (0x8f660613#32) in s under profile as polyInstruction
+  sail_decode32 (0x90660613#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.publicKeyMultiplyImage[idx]!) 0x3)
 
 private theorem agrees_4 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.publicKeyMultiplyImage) s 0x4 := by
-  sail_decode32 (0x27f000ef#32) in s under profile as polyInstruction
+  sail_decode32 (0x28f000ef#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.publicKeyMultiplyImage[idx]!) 0x4)
 
 def ed25519publickeymultiplyDecodeStarts0 : List Nat := [0x0, 0x1, 0x2, 0x3, 0x4]

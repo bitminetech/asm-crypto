@@ -472,6 +472,19 @@ SHA512_ONE_SHOT = Proof(
 )
 
 
+def check_ed25519_scalar_mul_artifacts(build, nm, root):
+    from check_ed25519_scalar_mul_linked_images import check
+    return check(build, nm, root)
+
+
+ED25519_SCALAR_MUL = Proof(
+    "ed25519-scalar-mul", "Ed25519.ScalarMul", "docs/reference/ed25519.md",
+    ("crypto_ed25519_scalar_mul",), check_ed25519_scalar_mul_artifacts, KECCAK.targets,
+    module="Ed25519ScalarMulEqual", review_name="ed25519-scalar-mul",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
 def check_ed25519_fe_pow_artifacts(build, nm, root):
     from check_ed25519_fe_pow_linked_images import check
     return check(build, nm, root)
@@ -1736,6 +1749,7 @@ def main():
     selection.add_argument("--x25519-mul", dest="proof", action="store_const", const=X25519_MUL)
     selection.add_argument("--x25519-invert", dest="proof", action="store_const", const=X25519_INVERT)
     selection.add_argument("--x25519", dest="proof", action="store_const", const=X25519)
+    selection.add_argument("--ed25519-scalar-mul", dest="proof", action="store_const", const=ED25519_SCALAR_MUL)
     selection.add_argument("--ed25519-fe-pow", dest="proof", action="store_const", const=ED25519_FE_POW)
     selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
     selection.add_argument("--sha512-one-shot", dest="proof", action="store_const", const=SHA512_ONE_SHOT)

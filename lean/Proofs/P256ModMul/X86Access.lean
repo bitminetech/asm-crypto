@@ -36,7 +36,7 @@ set_option maxHeartbeats 17000000 in
 private theorem body_checked : bodyChecked windows false 28 body = true := by decide +kernel
 
 set_option maxRecDepth 24000 in
-private theorem written_pc {s : Cpu} {base : Val} (atEntry : s.rip = base) (live : (writtenState s).ms = none) :
+theorem written_pc {s : Cpu} {base : Val} (atEntry : s.rip = base) (live : (writtenState s).ms = none) :
     (writtenState s).rip = base + 945#64 := by
   rw [← body_state, walk_pc _ _ body_linear (body_state s ▸ live), (entry_effect s (by
     have h : (execute body (execute entry s)).ms = none := body_state s ▸ live

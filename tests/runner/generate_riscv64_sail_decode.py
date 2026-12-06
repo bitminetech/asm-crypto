@@ -113,7 +113,10 @@ CHUNK_GROUPS = {
         "bitsliceInstructions", "sboxInstructions", "mixInstructions",
     )),
 }
-IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add", "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-fe-pow", *CHUNK_GROUPS)
+IMAGE_GROUPS = (
+    "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
+    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", *CHUNK_GROUPS,
+)
 
 
 def images(family):
@@ -192,6 +195,15 @@ def images(family):
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
         yield Image("P256ModMul", ("Models.RISCV64SailDecodePoly", "Models.P256ModMulImage"),
                     instruction_chunks("P256ModMul", "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "ed25519-scalar-mul":
+        chunks = "Crypto.Ed25519.ScalarMulImage.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("Ed25519ScalarMul", ("Models.RISCV64SailDecodePoly", "Models.Ed25519ScalarMulImage"),
+                    instruction_chunks("Ed25519ScalarMul", "instructions"),
                     f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)

@@ -171,7 +171,7 @@ structure PublicKeyOperandPlacement (windows : Bool) (base : Val) (authority : A
     loopState.mem.read (loopState.regs.get .rbp + BitVec.ofNat 64 j.val) =
       (publicExpanded windows s).mem.read ((publicExpandEntry s).regs.get .rdi + BitVec.ofNat 64 j.val)
   mulReturn : MulReturnMath (publicMultiplyEntry windows s)
-  encoder : EncodeReferencePlacement (base + 4672#64) (publicEncodeEntry windows s)
+  encoder : EncodeReferencePlacement (base + 4688#64) (publicEncodeEntry windows s)
   expandKeeps : (publicExpanded windows s).regs.get .rbx = (publicExpandEntry s).regs.get .rbx
   mulKeeps : (publicMultiplied windows s).regs.get .rbx = (publicMultiplyEntry windows s).regs.get .rbx
   mulStack : (publicMultiplied windows s).regs.get .rsp = (publicExpanded windows s).regs.get .rsp

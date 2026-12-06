@@ -5,7 +5,7 @@ namespace Crypto.Ed25519.PublicKey.X86_64
 open X86 Crypto.Baseline
 
 theorem encodingOffsets (windows : Bool) (base : Val) :
-    base + 4672#64 = imageBase windows base .pointEncode ∧
+    base + 4688#64 = imageBase windows base .pointEncode ∧
     imageBase windows base .pointEncode + 1296#64 = imageBase windows base .fieldPower ∧
     imageBase windows base .pointEncode + 1664#64 = imageBase windows base .fieldMul ∧
     imageBase windows base .pointEncode + 1520#64 = imageBase windows base .fieldFreeze ∧
@@ -91,8 +91,8 @@ attribute [local irreducible] encodeAfter encodeReturned
 
 set_option maxRecDepth 8192 in
 theorem EncodeExecution.linked {windows base authority s}
-    (native : EncodeExecution (base + 4672#64) authority s) :
-    LinkedPath windows base authority s (encodeReturned (base + 4672#64) s) := by
+    (native : EncodeExecution (base + 4688#64) authority s) :
+    LinkedPath windows base authority s (encodeReturned (base + 4688#64) s) := by
   have position := (encodingOffsets windows base).1
   rw [position] at native ⊢
   have start := LinkedPath.fromScalar (routine := .pointEncode) (fun _ => rfl) native.save

@@ -179,4 +179,16 @@ theorem restore_effect (s : Cpu) (live : s.ms = none)
   · intro i
     exact (outReg _ (saved_diff i)).trans (popped_register s i)
 
+theorem restore_keeps_rax (s : Cpu) (live : s.ms = none)
+    (ret : canonical (s.mem.readSize .q (s.regs.get .rsp + 48#64)) = true) :
+    (execute restore s).regs.get .rax = s.regs.get .rax := by
+  obtain ⟨memory, ms⟩ := popped_fields s
+  have target : canonical ((poppedCPU s).mem.readSize .q ((poppedCPU s).regs.get .rsp)) = true := by
+    rw [popped_stack, memory]
+    exact ret
+  rw [pop_then_return s live, return_step _ (ms.trans live) target]
+  rw [(finish_frame _).2.2.2.2 .rax (by decide)]
+  unfold poppedCPU
+  simp [returnSlots, restoreSlot]
+
 end Crypto.P256.ModMul.X86_64

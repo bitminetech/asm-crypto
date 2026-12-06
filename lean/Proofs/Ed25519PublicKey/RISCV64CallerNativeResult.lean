@@ -23,14 +23,14 @@ structure PublicKeyCallerMemory (s : CPU) : Prop where
   tableRead : ∀ i < 80, s.mem.canRead (s.pc - 704#64 + wordOffset i) 8 = true
   constants : ∀ i : Fin 80,
     s.mem.read64 ((literalRegion .rvLinux s.pc .roundConstants).base + wordOffset i.val) = roundConstant i
-  point : CallerText pointMulInstructions (s.pc + 2736#64) 386 s
+  point : CallerText pointMulInstructions (s.pc + 2752#64) 386 s
   pointImages : CallerPointImages s
-  basePointRAM : RAMWindow (s.pc + 6432#64) 128
-  basePointAligned : (s.pc + 6432#64).toNat % 8 = 0
-  basePointRead : ∀ i < 16, s.mem.canRead (s.pc + 6432#64 + wordOffset i) 8 = true
-  basePointValue : pointAt s (s.pc + 6432#64) = linkedBasePoint
+  basePointRAM : RAMWindow (s.pc + 6448#64) 128
+  basePointAligned : (s.pc + 6448#64).toNat % 8 = 0
+  basePointRead : ∀ i < 16, s.mem.canRead (s.pc + 6448#64 + wordOffset i) 8 = true
+  basePointValue : pointAt s (s.pc + 6448#64) = linkedBasePoint
   encoder : CallerEncoderImages s
-  exponent : ∀ i : Fin 4, s.mem.read64 (s.pc + 6136#64 + BitVec.ofNat 64 (8 * i.val)) = exponentWord i.val
+  exponent : ∀ i : Fin 4, s.mem.read64 (s.pc + 6152#64 + BitVec.ofNat 64 (8 * i.val)) = exponentWord i.val
 
 def PublicKeyCallerReplay (s : CPU) (seed : Vector UInt8 32) : Prop :=
   ∃ (place : PublicKeyPlacement s) (read : PublicKeyReadPlacement s seed),

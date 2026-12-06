@@ -13,11 +13,11 @@ structure PublicPointMemory (windows : Bool) (base : Val) (auth : Authority) (s 
   images : CallerRoundImages windows base auth s
   readable : FieldReadBytes auth (rootPointStackFloor s) 1416
   writable : FieldWriteBytes auth (rootPointStackFloor s) 1416
-  basePoint : FieldReadBytes auth (base + 7336#64) 128
-  coefficient : FieldReadBytes auth (base + 7104#64) 32
-  coefficientScratch : SpanOutside (base + 7104#64) (rootPointStackFloor s)
+  basePoint : FieldReadBytes auth (base + 7352#64) 128
+  coefficient : FieldReadBytes auth (base + 7120#64) 32
+  coefficientScratch : SpanOutside (base + 7120#64) (rootPointStackFloor s)
   coefficientLink : ∀ j : Fin 32,
-    8 ≤ (base + 7104#64 + BitVec.ofNat 64 j.val - (rootPointStackFloor s + 72#64)).toNat
+    8 ≤ (base + 7120#64 + BitVec.ofNat 64 j.val - (rootPointStackFloor s + 72#64)).toNat
 
 private theorem rootPointRead {windows base auth s} (mem : PublicPointMemory windows base auth s)
     (off len : Nat) (fit : off + len ≤ 1416) :
@@ -34,11 +34,11 @@ private theorem rootPointWrite {windows base auth s} (mem : PublicPointMemory wi
   exact mem.writable (off + j) (by omega)
 
 private theorem rootPointOffset (windows : Bool) (base : Val) :
-    imageBase windows base .pointMul = base + 2624#64 := by cases windows <;> rfl
+    imageBase windows base .pointMul = base + 2640#64 := by cases windows <;> rfl
 
 private theorem rootPointAddCoefficient (windows : Bool) (base : Val) :
     imageBase windows base .pointMul + roundTargetOffset .addition + 3840#64 =
-      base + 7104#64 := by
+      base + 7120#64 := by
   rw [rootPointOffset, BitVec.add_assoc, BitVec.add_assoc]
   rfl
 
@@ -46,11 +46,11 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5500000 in
 private theorem publicPoint_fromLinkedState {windows base auth s called} (mem : PublicPointMemory windows base auth s)
     (top : PublicKeyEntryMemory base auth s) (path : LinkedPath windows base auth s called)
-    (atPC : called.rip = base + 2624#64) (active : called.ms = none)
+    (atPC : called.rip = base + 2640#64) (active : called.ms = none)
     (atStack : called.regs.get .rsp = s.regs.get .rsp - 256#64)
     (atScalar : called.regs.get .rsi = s.regs.get .rsp - 248#64)
     (atOutput : called.regs.get .rdi = s.regs.get .rsp - 184#64)
-    (readBase : called.regs.get .rdx = base + 7336#64)
+    (readBase : called.regs.get .rdx = base + 7352#64)
     (ret : called.mem.readSize .q (called.regs.get .rsp) = base + 53#64) :
     PointMulCallerMemory windows base auth called := by
   let cursor := mulEntered called
