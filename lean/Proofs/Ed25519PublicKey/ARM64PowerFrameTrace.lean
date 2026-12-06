@@ -39,7 +39,7 @@ private theorem powerSetup_observes (s : Arm64.State) (a : PowerSeedAccess s) :
   have w5 := a.write 5
   have w6 := a.write 6
   have w7 := a.write 7
-  simp (config := {decide := true}) [Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc]
+  simp (config := {decide := true}) [powerSeedSource, Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc]
     at r0 r1 r2 r3 w0 w1 w2 w3 w4 w5 w6 w7
   change decodedEvents [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0,
     .logicalShift .W64 .ORR .x21 .xzr .x2 .LSL 0,
@@ -74,7 +74,7 @@ theorem powerSetup_control (s : Arm64.State) (a : PowerSeedAccess s) :
   have w5 := a.write 5
   have w6 := a.write 6
   have w7 := a.write 7
-  simp (config := {decide := true}) [Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc]
+  simp (config := {decide := true}) [powerSeedSource, Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc]
     at r0 r1 r2 r3 w0 w1 w2 w3 w4 w5 w6 w7
   change let out := runDecoded [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0,
     .logicalShift .W64 .ORR .x21 .xzr .x2 .LSL 0,
