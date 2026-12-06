@@ -414,11 +414,43 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def requirement_sections(document, functions):
+    """Select the function contracts and their named in-document dependencies."""
+    sections = {}
+    shared = []
+    shared_dependencies = []
+    for section in re.split(r"(?m)(?=^## )", document):
+        heading = section.partition("\n")[0]
+        if heading == "## Results":
+            continue
+        match = re.fullmatch(r"## Function `(crypto_[a-z0-9_]+)`", heading)
+        if match:
+            if match[1] in sections:
+                return None
+            sections[match[1]] = section
+        else:
+            shared.append(section)
+            describes_users = (heading in ("## Contents", "## Test vectors")
+                               or heading.startswith(("## Type `", "## Constant `")))
+            if not describes_users:
+                shared_dependencies.extend(re.findall(r"\bcrypto_[a-z0-9_]+\b", section))
+    if not functions or any(name not in sections for name in functions):
+        return None
+    selected = {}
+    todo = [*functions, *shared_dependencies]
+    while todo:
+        name = todo.pop()
+        if name in sections and name not in selected:
+            selected[name] = sections[name]
+            todo.extend(re.findall(r"\bcrypto_[a-z0-9_]+\b", sections[name]))
+    return sha(canonical({"version": 1, "shared": shared, "contracts": selected}))
+
+
 def job_name(proof_name):
     return PROOF_JOBS.get(proof_name, proof_name)
 
 
-def key(root, build, name, statement, requirements, claims):
+def keys(root, build, name, statement, requirements, claims, scoped_requirements=None):
     job_id = job_name(name)
     if job_id not in RECIPES:
         raise Ineligible(f"{name} has no replay recipe")
@@ -445,7 +477,7 @@ def key(root, build, name, statement, requirements, claims):
         if any(not isinstance(value, str) or re.fullmatch(r"[a-f0-9]{64}", value) is None
                for value in vectors.values()):
             raise Ineligible(f"invalid vector hashes for {job_id}")
-    return sha(canonical({
+    data = {
         "vectors": vectors,
         "source": source_identity(root, (module, expected_module[1]), inputs),
         "job": sha(job[0].encode()),
@@ -453,7 +485,15 @@ def key(root, build, name, statement, requirements, claims):
         "requirements": requirements,
         "statement": sha(statement.encode()),
         "claims": claims,
-    }))
+    }
+    full = sha(canonical(data))
+    scoped = None if scoped_requirements is None else sha(canonical({**data, "requirements": scoped_requirements,
+                                                                    "requirements_scope_version": 1}))
+    return full, scoped
+
+
+def key(root, build, name, statement, requirements, claims):
+    return keys(root, build, name, statement, requirements, claims)[0]
 
 
 def github_api(repository, path):
@@ -491,10 +531,12 @@ def downloaded_index(repository, run_id):
             if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
                 raise ValueError("invalid verified replay artifact")
             data = json.loads(path.read_bytes())
-            if (type(data) is not dict or set(data) != {"version", "proof", "key", "commit"}
+            fields = {"version", "proof", "key", "commit"}
+            if (type(data) is not dict or set(data) not in (fields, fields | {"scope_key"})
                     or type(data["version"]) is not int or data["version"] != 1 or data["proof"] != path.stem
                     or not re.fullmatch(r"[a-f0-9]{64}", data["key"])
-                    or not re.fullmatch(r"[a-f0-9]{40}", data["commit"])):
+                    or not re.fullmatch(r"[a-f0-9]{40}", data["commit"])
+                    or ("scope_key" in data and not re.fullmatch(r"[a-f0-9]{64}", data["scope_key"]))):
                 raise ValueError("invalid verified replay record")
             proofs[path.stem] = {**data, "run_id": run_id}
         return {"run_id": run_id, "proofs": proofs}
@@ -531,24 +573,32 @@ def verify_index(untrusted):
     return trusted
 
 
-def lookup(index, name, identity):
+def matches(record, name, identity, scope=None):
+    return (isinstance(record, dict) and record.get("proof") == name
+            and (record.get("key") == identity or (scope is not None and record.get("scope_key") == scope)))
+
+
+def lookup(index, name, identity, scope=None):
     record = index.get("proofs", {}).get(name)
-    if record and record.get("proof") == name and record.get("key") == identity:
+    if matches(record, name, identity, scope):
         return record
     return None
 
 
-def verify(record, name, identity, index):
+def verify(record, name, identity, index, scope=None):
     if type(record) is not dict or type(record.get("run_id")) is not int or record["run_id"] <= 0:
         raise ValueError("missing trusted replay run identity")
-    if lookup(index, name, identity) != record:
+    if lookup(index, name, identity, scope) != record:
         raise ValueError("verified replay record differs from these proof inputs")
 
 
-def issue(root, name, identity, output):
+def issue(root, name, identity, output, scope=None):
     commit = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(canonical({"version": 1, "proof": name, "key": identity, "commit": commit}))
+    record = {"version": 1, "proof": name, "key": identity, "commit": commit}
+    if scope is not None:
+        record["scope_key"] = scope
+    output.write_bytes(canonical(record))
 
 
 def main():
