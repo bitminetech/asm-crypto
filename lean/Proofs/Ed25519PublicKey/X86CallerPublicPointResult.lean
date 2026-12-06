@@ -8,9 +8,9 @@ open Crypto.Ed25519.PublicKey.RISCV64 (scalarByte scalarByte_pruned)
 open Crypto.Reference.SHA512Block (hashSeed)
 
 structure PublicPointLiterals (windows : Bool) (base : Val) (auth : Authority) (s : Cpu) : Prop where
-  table : BasePointLoaded s (base + 7352#64)
-  readOnly : ∀ j < 128, ¬auth.writable (base + 7352#64 + BitVec.ofNat 64 j)
-  coefficient : PointCoefficientLiteral auth (imageBase windows base .pointAdd + 3856#64) s
+  table : BasePointLoaded s (base + 7336#64)
+  readOnly : ∀ j < 128, ¬auth.writable (base + 7336#64 + BitVec.ofNat 64 j)
+  coefficient : PointCoefficientLiteral auth (imageBase windows base .pointAdd + 3840#64) s
 
 structure CallerPublicPointResult (windows : Bool) (base : Val) (auth : Authority) (s : Cpu)
     (seed : Vector UInt8 32) : Prop where

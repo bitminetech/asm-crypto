@@ -17,7 +17,7 @@ structure MulRoundCaller (root base : Word) (s : Arm64.State) : Prop where
   mulText : (pointMulProgram base).CodeLoaded s.mem
   doubleText : LinkedPointFieldImages .doubling (base + 1008#64) s
   addText : LinkedPointFieldImages .addition (base + 448#64) s
-  coefficient : ∀ j : Fin 4, s.mem.canRead ((base + 448#64) + 3080#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true
+  coefficient : ∀ j : Fin 4, s.mem.canRead ((base + 448#64) + 3096#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true
   byteRights : ∀ j : Fin 32, s.mem.canRead (s.readReg64 .x20 + BitVec.ofNat 64 j.val) 1 = true
 
 private theorem prepareDouble (s : Arm64.State) :

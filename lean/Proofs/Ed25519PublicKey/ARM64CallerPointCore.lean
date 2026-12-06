@@ -17,7 +17,7 @@ structure PointCoreCaller (op : PointOperation) (root base : Word) (s : Arm64.St
   right : op = .addition → s.readReg64 .x2 = s.sp + 256#64
   rights : PointStackGrants root s
   images : LinkedPointFieldImages op base s
-  coefficient : op = .addition → ∀ i : Fin 4, s.mem.canRead (base + 3080#64 + BitVec.ofNat 64 (i.val * 8)) 8 = true
+  coefficient : op = .addition → ∀ i : Fin 4, s.mem.canRead (base + 3096#64 + BitVec.ofNat 64 (i.val * 8)) 8 = true
   stackFits : 1504 ≤ root.toNat
   stackAligned : root &&& 15#64 = 0#64
 

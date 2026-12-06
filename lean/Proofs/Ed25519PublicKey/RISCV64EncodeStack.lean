@@ -14,7 +14,7 @@ private theorem callerEnter_stack (s : CPU) (bytes : Nat) :
   simp
 
 theorem powerEntry_stack (s : CPU) : (powerEntered s).reg 2#5 = reservedStack s 64 := by
-  let tail : List Op := [scalar (.add 8 0 10) 2, scalar (.add 18 0 12) 2] ++ snapshotCode 11#5 0 4 ++
+  let tail : List Op := [scalar (.add 8 0 12) 2, scalar (.add 18 0 11) 2] ++ snapshotCode 10#5 0 4 ++
     [scalar (.addi 5 0 1#64) 2, scalar (.store .double 5 2 32#64) 2,
       scalar (.store .double 0 2 40#64) 2, scalar (.store .double 0 2 48#64) 2,
       scalar (.store .double 0 2 56#64) 2, scalar (.addi 9 0 254#64) 4]
@@ -41,8 +41,14 @@ theorem powerReturned_stack (s : CPU) (rounds : ∀ i < 255, PowerRoundGeometry 
     (powerLoop_stack (powerEntered s) 255 rounds).trans (powerEntry_stack s)
   have copied : (powerCopied s).reg 2#5 = (powerComputed s).reg 2#5 :=
     execute_keeps_register powerOutputCode (powerComputed s) 2#5 (by decide +kernel)
-  unfold powerReturned powerReturnCode
-  rw [caller_return_stack, copied, computed, reservedStack, BitVec.sub_add_cancel]
+  have restored : (execute powerReturnCode (powerStatusReady (powerCopied s))).reg 2#5 =
+      (powerStatusReady (powerCopied s)).reg 2#5 + 176#64 :=
+    caller_return_stack 64 (powerStatusReady (powerCopied s))
+  have finalized : ((powerStatusReady (powerCopied s)).reg 2#5 + 176#64) = s.reg 2#5 := by
+    rw [(powerStatus_frame _).1, copied, computed, reservedStack, BitVec.sub_add_cancel]
+  unfold powerReturned
+  exact (congrArg (fun t : CPU => t.reg 2#5) (powerReturnWithStatus_serial (powerCopied s))).trans
+    (restored.trans finalized)
 
 theorem encodeSaved_stack (s : CPU) :
     (encodeSaved s).reg 2#5 = reservedStack s 96 := by

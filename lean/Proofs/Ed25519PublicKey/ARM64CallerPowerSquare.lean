@@ -61,7 +61,7 @@ structure PowerCallerSquare (root base table : Word) (s : Arm64.State) (i : Fin 
   site : (squareSite s).pc = base + 84#64
   siteLive : (squareSite s).status = .Running
   access : FieldAccess .mul (squareEntry s)
-  calleeText : (fieldProgram .mul (base + 304#64)).CodeLoaded (squareEntry s).mem
+  calleeText : (fieldProgram .mul (base + 320#64)).CodeLoaded (squareEntry s).mem
   squaredPC : (squared s).pc = base + 88#64
   squaredLive : (squared s).status = .Running
   squaredStack : (squared s).sp = root - 640#64
@@ -79,11 +79,11 @@ theorem callerPower_squares {root base table s} (call : PowerLoopCaller root bas
     rfl
   have live := before.2.trans call.live
   have prep := PowerPath.fragment power_decodes.2.2.1 call.pc call.text.code live
-  have branch := linkedBranch_replays Ed25519PublicKeyImage.ARM64.fe_pow base (squareSite s) 84 (304#64 - 84#64)
+  have branch := linkedBranch_replays Ed25519PublicKeyImage.ARM64.fe_pow base (squareSite s) 84 (320#64 - 84#64)
     (by decide) power_decodes.2.2.2.1 site (prep.keepCode call.text.code) live
-  have forms : [Arm64.Instr.bl (304#64 - 84#64)].all linkedInstruction = true := by decide +kernel
+  have forms : [Arm64.Instr.bl (320#64 - 84#64)].all linkedInstruction = true := by decide +kernel
   have toward : LinkedPath s (squareEntry s) := prep.linked.trans (LinkedPath.from branch forms)
-  have view := linkedBranch_effect (squareSite s) (304#64 - 84#64)
+  have view := linkedBranch_effect (squareSite s) (320#64 - 84#64)
   have args := squareArguments s
   have moved := args.2.2.2.1.symm
   have stack := args.2.2.2.1.trans call.stack
@@ -92,11 +92,11 @@ theorem callerPower_squares {root base table s} (call : PowerLoopCaller root bas
       (args.1.trans (congrArg (· + 32#64) moved)) (args.2.1.trans (congrArg (· + 32#64) moved))
       (args.2.2.1.trans (congrArg (· + 32#64) moved)) call.stackFits call.stackAligned (call.rights.transport toward)
   have code := (call.text.transport toward).multiplication
-  have destination : (squareEntry s).pc = base + 304#64 := by
+  have destination : (squareEntry s).pc = base + 320#64 := by
     rw [show (squareEntry s).pc = _ from view.target, site, BitVec.add_assoc]
     rfl
   have working := view.status.trans live
-  have actual := field_replays .mul (base + 304#64) (squareEntry s) access destination working code
+  have actual := field_replays .mul (base + 320#64) (squareEntry s) access destination working code
   have path := toward.trans (PowerMulPath.linked actual)
   have result := field_result .mul (squareEntry s) access
   have link := result.returned.trans view.link

@@ -24,7 +24,7 @@ private def powerSetupEvents (pc sp source : Word) : List InstructionObservation
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
 private theorem powerSetup_observes (s : Arm64.State) (a : PowerSeedAccess s) :
-    decodedEvents powerSetup s = powerSetupEvents s.pc s.sp (s.readReg64 .x1) := by
+    decodedEvents powerSetup s = powerSetupEvents s.pc s.sp (s.readReg64 .x0) := by
   have aligned := a.aligned
   unfold Arm64.State.spAligned at aligned
   have r0 := a.read 0
@@ -39,11 +39,11 @@ private theorem powerSetup_observes (s : Arm64.State) (a : PowerSeedAccess s) :
   have w5 := a.write 5
   have w6 := a.write 6
   have w7 := a.write 7
-  simp (config := {decide := true}) [Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc]
+  simp (config := {decide := true}) [powerSeedSource, Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc]
     at r0 r1 r2 r3 w0 w1 w2 w3 w4 w5 w6 w7
-  change decodedEvents [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0,
-    .logicalShift .W64 .ORR .x21 .xzr .x2 .LSL 0,
-    .ldp .W64 false .x9 .x10 (.Offset .x1 0), .ldp .W64 false .x11 .x12 (.Offset .x1 16#64),
+  change decodedEvents [.logicalShift .W64 .ORR .x19 .xzr .x2 .LSL 0,
+    .logicalShift .W64 .ORR .x21 .xzr .x1 .LSL 0,
+    .ldp .W64 false .x9 .x10 (.Offset .x0 0), .ldp .W64 false .x11 .x12 (.Offset .x0 16#64),
     .stp .W64 .x9 .x10 (.Offset .sp 0), .stp .W64 .x11 .x12 (.Offset .sp 16#64),
     .moveWide .W64 .MOVZ .x9 1#16 0, .stp .W64 .x9 .xzr (.Offset .sp 32#64),
     .stp .W64 .xzr .xzr (.Offset .sp 48#64), .moveWide .W64 .MOVZ .x20 254#16 0] s = _
@@ -59,7 +59,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
 theorem powerSetup_control (s : Arm64.State) (a : PowerSeedAccess s) :
     let out := runDecoded powerSetup s
-    out.status = s.status ∧ out.readReg64 .x20 = 254#64 ∧ out.readReg64 .x21 = s.readReg64 .x2 := by
+    out.status = s.status ∧ out.readReg64 .x20 = 254#64 ∧ out.readReg64 .x21 = s.readReg64 .x1 := by
   have aligned := a.aligned
   unfold Arm64.State.spAligned at aligned
   have r0 := a.read 0
@@ -74,15 +74,15 @@ theorem powerSetup_control (s : Arm64.State) (a : PowerSeedAccess s) :
   have w5 := a.write 5
   have w6 := a.write 6
   have w7 := a.write 7
-  simp (config := {decide := true}) [Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc]
+  simp (config := {decide := true}) [powerSeedSource, Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc]
     at r0 r1 r2 r3 w0 w1 w2 w3 w4 w5 w6 w7
-  change let out := runDecoded [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0,
-    .logicalShift .W64 .ORR .x21 .xzr .x2 .LSL 0,
-    .ldp .W64 false .x9 .x10 (.Offset .x1 0), .ldp .W64 false .x11 .x12 (.Offset .x1 16#64),
+  change let out := runDecoded [.logicalShift .W64 .ORR .x19 .xzr .x2 .LSL 0,
+    .logicalShift .W64 .ORR .x21 .xzr .x1 .LSL 0,
+    .ldp .W64 false .x9 .x10 (.Offset .x0 0), .ldp .W64 false .x11 .x12 (.Offset .x0 16#64),
     .stp .W64 .x9 .x10 (.Offset .sp 0), .stp .W64 .x11 .x12 (.Offset .sp 16#64),
     .moveWide .W64 .MOVZ .x9 1#16 0, .stp .W64 .x9 .xzr (.Offset .sp 32#64),
     .stp .W64 .xzr .xzr (.Offset .sp 48#64), .moveWide .W64 .MOVZ .x20 254#16 0] s
-    out.status = s.status ∧ out.readReg64 .x20 = 254#64 ∧ out.readReg64 .x21 = s.readReg64 .x2
+    out.status = s.status ∧ out.readReg64 .x20 = 254#64 ∧ out.readReg64 .x21 = s.readReg64 .x1
   simp (config := {decide := true}) [runDecoded,
     Arm64.execInstWithSvc, Arm64.execLdp, Arm64.execStp, Arm64.execMoveWide, Arm64.execLogicalShift,
     Arm64.evalLogical, Arm64.shiftVal, Arm64.shift64, Arm64.evalAddrMode, Arm64.State.spAligned,
@@ -100,7 +100,7 @@ theorem powerSetup_nextPC (s : Arm64.State) (a : PowerSeedAccess s) : (runDecode
   exact Option.some.inj event
 
 theorem powerSetup_tracePublic {s t : Arm64.State} (a : PowerSeedAccess s) (b : PowerSeedAccess t)
-    (pc : s.pc = t.pc) (sp : s.sp = t.sp) (src : s.readReg64 .x1 = t.readReg64 .x1) :
+    (pc : s.pc = t.pc) (sp : s.sp = t.sp) (src : s.readReg64 .x0 = t.readReg64 .x0) :
     decodedEvents powerSetup s = decodedEvents powerSetup t := by
   rw [powerSetup_observes s a, powerSetup_observes t b, pc, sp, src]
 

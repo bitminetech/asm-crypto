@@ -13,7 +13,7 @@ attribute [local reducible] encPowerEntry encXEntry encYEntry encFreezeXEntry en
   encodePowered encodeX encodeY encodeFrozenX encodeFrozenY
 
 structure CallerEncoderBodyValues (base : Val) (s : Cpu) : Prop where
-  z : fieldAt (encPowerEntry s) ((encPowerEntry s).regs.get .rsi) = (encodingPoint s).z
+  z : fieldAt (encPowerEntry s) ((encPowerEntry s).regs.get .rdi) = (encodingPoint s).z
   x : fieldAt (encXEntry base s) ((encXEntry base s).regs.get .rsi) = (encodingPoint s).x
   y : fieldAt (encYEntry base s) ((encYEntry base s).regs.get .rsi) = (encodingPoint s).y
   inverseX : fieldAt (encXEntry base s) ((encXEntry base s).regs.get .rdx) = encodingInverse base s
@@ -116,12 +116,12 @@ theorem callerEncoderBody_values {windows root auth s}
   have yf : encodeLocalFloor y = encodeLocalFloor x := floorEq body.affineY.native.stack
   have cf : encodeLocalFloor cx = encodeLocalFloor y := floorEq body.freezeX.native.stack
   have df : encodeLocalFloor cy = encodeLocalFloor cx := floorEq body.freezeY.native.stack
-  have powerDst : (encPowerEntry s).regs.get .rdi = encodeLocalFloor saved + 208#64 := by
-    rw [body.power.native.arguments.dest, EncodeCall.destination]
-    exact localFieldPosition saved 0
-  have z : fieldAt (encPowerEntry s) ((encPowerEntry s).regs.get .rsi) = (encodingPoint s).z := by
-    have addr : (encPowerEntry s).regs.get .rsi = encodeLocalFloor saved + 496#64 := by
-      rw [body.power.native.arguments.left, EncodeCall.firstInput, body.start.point, BitVec.add_assoc]
+  have powerDst : (encPowerEntry s).regs.get .rdx = encodeLocalFloor saved + 208#64 := by
+    rw [body.power.native.arguments.right, EncodeCall.secondInput]
+    simpa only [BitVec.add_zero] using localFieldPosition saved 0
+  have z : fieldAt (encPowerEntry s) ((encPowerEntry s).regs.get .rdi) = (encodingPoint s).z := by
+    have addr : (encPowerEntry s).regs.get .rdi = encodeLocalFloor saved + 496#64 := by
+      rw [body.power.native.arguments.dest, EncodeCall.destination, body.start.point, BitVec.add_assoc]
       exact localFieldPosition saved 288
     rw [addr, branchField body.power.native body.start.live 496 (by decide) (by decide)]
     exact encoderSaved_inputField memory body.start 64 (by decide)

@@ -63,8 +63,8 @@ theorem callerPowerTable {s : CPU} (d : CallerEncoderDispatch s)
   let u := publicKeyEncodeEntry s
   let power := encodePowerEntry u
   let floor := s.reg 2#5 - 1664#64
-  have exponent : power.reg 12#5 = s.pc + 6136#64 := by
-    rw [show power.reg 12#5 = _ from a.exponent, show u.pc = _ from d.pc, BitVec.add_assoc]
+  have exponent : power.reg 11#5 = s.pc + 6136#64 := by
+    rw [show power.reg 11#5 = _ from a.exponent, show u.pc = _ from d.pc, BitVec.add_assoc]
     rfl
   have stack : power.reg 2#5 = floor + 1152#64 := a.powerSP.trans (encoderStackFloor s d)
   have saved : savedBase power = floor + BitVec.ofNat 64 1040 := by

@@ -8,9 +8,9 @@ open Crypto.SHA512Block.RISCV64
 
 structure EncoderOperands (s : CPU) : Prop where
   powerSP : (encodePowerEntry s).reg 2#5 = reservedStack s 96
-  powerOutput : (encodePowerEntry s).reg 10#5 = reservedStack s 96
-  powerInput : (encodePowerEntry s).reg 11#5 = s.reg 11#5 + 64#64
-  exponent : (encodePowerEntry s).reg 12#5 = s.pc + 2200#64
+  powerOutput : (encodePowerEntry s).reg 12#5 = reservedStack s 96
+  powerInput : (encodePowerEntry s).reg 10#5 = s.reg 11#5 + 64#64
+  exponent : (encodePowerEntry s).reg 11#5 = s.pc + 2200#64
   xSP : (encodeXEntry s).reg 2#5 = reservedStack s 96
   xOutput : (encodeXEntry s).reg 10#5 = reservedStack s 96 + 32#64
   xInput : (encodeXEntry s).reg 11#5 = s.reg 11#5
@@ -36,10 +36,10 @@ theorem encoderOperands_fromFlow (s : CPU) (flow : EncoderBodyFlow s) : EncoderO
   refine ⟨encodePowerEntry_stack s |>.trans (encodeSaved_stack s), ?_, ?_, ?_,
     x.stack.trans flow.afterPower.stack, ?_, x.left.trans flow.afterPower.pointee, x.right.trans flow.afterPower.stack,
     y.stack.trans flow.afterX.stack, ?_, ?_, y.right.trans flow.afterX.stack, ?_, ?_, ?_, ?_⟩
-  · have q : (encodePowerEntry s).reg 10#5 = (encodeSaved s).reg 2#5 + 0#64 := t.destination
-    rw [q, BitVec.add_zero, encodeSaved_stack]
-  · exact t.left.trans (congrArg (· + 64#64) initial.2)
-  · have q : (encodePowerEntry s).reg 12#5 = (encodeSaved s).pc + 2168#64 := t.right
+  · have q : (encodePowerEntry s).reg 12#5 = (encodeSaved s).reg 2#5 := t.right
+    rw [q, encodeSaved_stack]
+  · exact t.destination.trans (congrArg (· + 64#64) initial.2)
+  · have q : (encodePowerEntry s).reg 11#5 = (encodeSaved s).pc + 2168#64 := t.left
     rw [q, savedCursor, BitVec.add_assoc]
     rfl
   · exact x.destination.trans (congrArg (· + 32#64) flow.afterPower.stack)
@@ -66,8 +66,8 @@ theorem encoderPowerGeometry (s : CPU) (flow : EncoderBodyFlow s) (args : Encode
   let t := encodePowerEntry s
   refine ⟨?_, ?_⟩
   · intro i
-    have source : t.reg 11#5 = reservedStack s 96 + 336#64 := by
-      rw [show t.reg 11#5 = _ from args.powerInput, point, reservedStack]
+    have source : t.reg 10#5 = reservedStack s 96 + 336#64 := by
+      rw [show t.reg 10#5 = _ from args.powerInput, point, reservedStack]
       simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]
       rfl
     rw [source, savedBase, show t.reg 2#5 = _ from args.powerSP]
@@ -76,7 +76,7 @@ theorem encoderPowerGeometry (s : CPU) (flow : EncoderBodyFlow s) (args : Encode
     have current : reservedStack t 64 = reservedStack s 96 - 176#64 := by
       rw [reservedStack, show t.reg 2#5 = _ from args.powerSP]
     rw [powerSnapshot_source, snapshotBase, snapshot_start_stack, show BitVec.ofNat 64 0 = 0#64 from rfl,
-      BitVec.add_zero, show t.reg 11#5 = _ from args.powerInput, current,
+      BitVec.add_zero, show t.reg 10#5 = _ from args.powerInput, current,
       BitVec.add_assoc (s.reg 11#5 + 64#64), ← BitVec.ofNat_add]
     exact flow.afterPower.memory.powerInputGap ⟨8 * i.val + j.val, by have := i.isLt; have := j.isLt; omega⟩
 

@@ -103,7 +103,7 @@ theorem callerPointInitial_reference {windows root auth s scalar}
     (memory : PointMulCallerMemory windows root auth s)
     (table : BasePointLoaded s (s.regs.get .rdx))
     (readonly : ∀ j < 128, ¬auth.writable (s.regs.get .rdx + BitVec.ofNat 64 j))
-    (coefficient : PointCoefficientLiteral auth (imageBase windows root .pointAdd + 3856#64) s)
+    (coefficient : PointCoefficientLiteral auth (imageBase windows root .pointAdd + 3840#64) s)
     (scalarPtr : s.regs.get .rsi = s.regs.get .rsp + 8#64)
     (bytes : ∀ j : Fin 32, s.mem.read (s.regs.get .rsi + BitVec.ofNat 64 j.val) = scalarByte scalar j.val) :
     CallerPointLoopInputs windows root auth (mulEntered s) basePoint scalar := by

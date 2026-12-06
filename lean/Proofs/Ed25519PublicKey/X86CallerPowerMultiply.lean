@@ -15,15 +15,17 @@ def powerMultiplyDisp (product : Bool) : Val := 368#64 - BitVec.ofNat 64 (powerM
 def powerMultiplyReady (product : Bool) (s : Cpu) := run (powerMultiplyArgs product) s
 def powerMultiplyEntry (product : Bool) (s : Cpu) := step (seedCall (powerMultiplyDisp product)) (powerMultiplyReady product s)
 
-structure PowerMultiplyMemory (base : Val) (auth : Authority) (s : Cpu) : Prop where
-  image : loaded powerImage base s
-  code : CodeAuthority powerImage base auth
+structure PowerMultiplyMemoryFor (imageBytes : List (Array UInt8)) (base : Val) (auth : Authority) (s : Cpu) : Prop where
+  image : loaded imageBytes base s
+  code : CodeAuthority imageBytes base auth
   mul : fieldLoaded .mul (base + 368#64) s
   mulCode : CodeAuthority (fieldImage .mul) (base + 368#64) auth
   read : FieldReadBytes auth (s.regs.get .rsp) 64
   write : FieldWriteBytes auth (s.regs.get .rsp) 64
   scratchRead : FieldReadBytes auth (s.regs.get .rsp - 80#64) 80
   scratchWrite : FieldWriteBytes auth (s.regs.get .rsp - 80#64) 80
+
+abbrev PowerMultiplyMemory := PowerMultiplyMemoryFor powerImage
 
 private theorem argumentsNoAccess (product : Bool) (auth : Authority) (s : Cpu) :
     observedDataGrants auth (powerMultiplyArgs product) s := by
@@ -119,27 +121,34 @@ private theorem powerLinkApart (sp : Val) (j : Fin 8) :
   rw [gap, BitVec.toNat_sub, BitVec.toNat_zero, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 40 - j.val < 2^64)]
   omega
 
-structure CallerPowerMultiply (product : Bool) (base : Val) (auth : Authority) (s : Cpu) : Prop where
-  args : PowerAccess base auth s (powerMultiplyArgs product)
-  call : SeedCallPlacement powerImage base auth (powerMultiplyReady product s) (powerMultiplySite product) (powerMultiplyDisp product)
-  native : MachineSeedCallView pointDecode powerImage base auth (powerMultiplyReady product s)
+structure BoundPowerMultiply (image : List (Array UInt8)) (product : Bool) (base : Val) (auth : Authority) (s : Cpu) : Prop where
+  args : MachineSeedAccess pointDecode image base auth s (powerMultiplyArgs product)
+  call : SeedCallPlacement image base auth (powerMultiplyReady product s) (powerMultiplySite product) (powerMultiplyDisp product)
+  native : MachineSeedCallView pointDecode image base auth (powerMultiplyReady product s)
     (powerMultiplyEntry product s) (powerMultiplyDisp product)
   mul : FieldPlacement .mul (base + 368#64) auth (powerMultiplyEntry product s)
   result : FieldResult .mul (powerMultiplyEntry product s)
     (Crypto.ChaCha20.X86_64.execute (fieldOperations .mul) (powerMultiplyEntry product s))
 
+abbrev CallerPowerMultiply := BoundPowerMultiply powerImage
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8000000 in
-theorem callerPowerMultiply_fromMemory {product base auth s} (input : PowerMultiplyMemory base auth s)
+theorem callerPowerMultiply_fromCheckedText {image product base auth s}
+    (input : PowerMultiplyMemoryFor image base auth s)
+    (decoded : checkedFragment pointDecode image (powerMultiplyStart product) (powerMultiplyArgs product) = true)
+    (callDecoded : Crypto.X86_64.FieldReplay.decodeAt pointDecode image (powerMultiplySite product) =
+      some (seedCall (powerMultiplyDisp product)))
+    (within : powerMultiplySite product + 5 < Crypto.Keccak256.byteLength image)
     (pc : s.rip = base + BitVec.ofNat 64 (powerMultiplyStart product)) (live : s.ms = none) :
-    CallerPowerMultiply product base auth s := by
+    BoundPowerMultiply image product base auth s := by
   let ready := powerMultiplyReady product s
   let entered := powerMultiplyEntry product s
   let target := base + 368#64
   have argView := powerMultiplyArguments product s live
   have initial := fragmentPlacement_fromText (off := powerMultiplyStart product)
-    (decoder := pointDecode) (image := powerImage) (code := powerMultiplyArgs product)
-    (by cases product <;> decide +kernel) pc input.image input.code (argumentsNoAccess product auth s) argView.2.2.2.2.2.1
+    (decoder := pointDecode) (image := image) (code := powerMultiplyArgs product)
+    decoded pc input.image input.code (argumentsNoAccess product auth s) argView.2.2.2.2.2.1
   have readyPC : ready.rip = base + BitVec.ofNat 64 (powerMultiplySite product) := by
     rw [show ready.rip = _ from argView.2.2.2.2.1, pc, BitVec.add_assoc, ← BitVec.ofNat_add]
     cases product <;> rfl
@@ -153,13 +162,12 @@ theorem callerPowerMultiply_fromMemory {product base auth s} (input : PowerMulti
     exact input.scratchWrite (72 + j) (by omega)
   have knownTarget : canonical target = true := by
     simpa only [BitVec.add_zero] using (input.mulCode.code 0 (by decide +kernel)).1
-  have branch : SeedCallPlacement powerImage base auth ready (powerMultiplySite product) (powerMultiplyDisp product) := by
+  have branch : SeedCallPlacement image base auth ready (powerMultiplySite product) (powerMultiplyDisp product) := by
     refine ⟨readyPC, fragment_keepsText initial input.code input.image, argView.2.2.2.2.2.1, ⟨?_, ?_⟩, jump.symm ▸ knownTarget⟩
     · rintro p ⟨j, fit, eq⟩
       change j < 5 at fit
       subst p
       rw [readyPC, BitVec.add_assoc, ← BitVec.ofNat_add]
-      have bounds : powerMultiplySite product + 5 < Crypto.Keccak256.byteLength powerImage := by cases product <;> decide +kernel
       exact input.code.code _ (by omega)
     · intro event seen p region
       unfold seedCallAccess at seen
@@ -170,9 +178,9 @@ theorem callerPowerMultiply_fromMemory {product base auth s} (input : PowerMulti
       subst p
       rw [show ready.regs.get .rsp = _ from argView.2.2.2.1]
       exact branchStack j fit
-  have native : MachineSeedCallView pointDecode powerImage base auth ready entered (powerMultiplyDisp product) :=
-    machineSeedCall_replays pointDecode powerImage base auth _ _ _ (by cases product <;> decide)
-      (by cases product <;> decide +kernel) branch
+  have native : MachineSeedCallView pointDecode image base auth ready entered (powerMultiplyDisp product) :=
+    machineSeedCall_replays pointDecode image base auth _ _ _ (by cases product <;> decide)
+      callDecoded branch
   have values := call_operands ready (powerMultiplyDisp product) branch.live branch.canonical
   have dst : entered.regs.get .rdi = s.regs.get .rsp + 32#64 := values.1.trans argView.1
   have left : entered.regs.get .rsi = s.regs.get .rsp + 32#64 := values.2.1.trans argView.2.1
@@ -184,7 +192,7 @@ theorem callerPowerMultiply_fromMemory {product base auth s} (input : PowerMulti
     refine ⟨?_, ?_⟩
     · rw [show entered.mem.readSize .q (entered.regs.get .rsp) = _ from native.returnWord, readyPC,
         BitVec.add_assoc, ← show BitVec.ofNat 64 5 = 5#64 from rfl, ← BitVec.ofNat_add]
-      exact (input.code.code _ (by cases product <;> decide +kernel)).1
+      exact (input.code.code _ within).1
     · intro j; rw [sp, dst]; exact powerLinkApart _ j
   have frame : stackBase entered = s.regs.get .rsp - 80#64 := by
     rw [stackBase, sp, BitVec.sub_sub]
@@ -219,7 +227,13 @@ theorem callerPowerMultiply_fromMemory {product base auth s} (input : PowerMulti
     fun _ => by rw [right, frame]; cases product <;> first | exact powerOperandApart _ 32 (by decide) | exact powerOperandApart _ 0 (by decide)⟩
   exact ⟨initial, branch, native, place, field_result place ret⟩
 
-theorem callerPowerMultiply_keeps {product base auth s} (mul : CallerPowerMultiply product base auth s)
+theorem callerPowerMultiply_fromMemory {product base auth s} (input : PowerMultiplyMemory base auth s)
+    (pc : s.rip = base + BitVec.ofNat 64 (powerMultiplyStart product)) (live : s.ms = none) :
+    CallerPowerMultiply product base auth s :=
+  callerPowerMultiply_fromCheckedText input (by cases product <;> decide +kernel)
+    (by cases product <;> decide +kernel) (by cases product <;> decide +kernel) pc live
+
+theorem callerPowerMultiply_keeps {image product base auth s} (mul : BoundPowerMultiply image product base auth s)
     (live : s.ms = none) (i : Fin 6) :
     (Crypto.ChaCha20.X86_64.execute (fieldOperations .mul) (powerMultiplyEntry product s)).regs.get
       (Crypto.X86_64.savedReg i) = s.regs.get (Crypto.X86_64.savedReg i) := by

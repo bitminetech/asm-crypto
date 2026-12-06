@@ -77,11 +77,12 @@ structure PowerLoopPublicMatch (s t : CPU) : Prop where
 
 set_option maxRecDepth 8192 in
 private theorem powerNextMatch {s t : CPU} (i : Fin 255) (gs : PowerRoundGeometry s) (gt : PowerRoundGeometry t)
-    (is : PowerProbePublicInput (powerSquared s) i) (it : PowerProbePublicInput (powerSquared t) i)
+    (indexS : (powerSquared s).reg 9#5 = BitVec.ofNat 64 i.val)
+    (indexT : (powerSquared t).reg 9#5 = BitVec.ofNat 64 i.val)
     (same : PowerLoopPublicMatch s t) (selected : (powerSelected s).pc = (powerSelected t).pc) :
     PowerLoopPublicMatch (powerIteration s) (powerIteration t) := by
-  have indexS := (powerSelected_keeps s gs 9#5 (.inr (.inl rfl))).trans is.index
-  have indexT := (powerSelected_keeps t gt 9#5 (.inr (.inl rfl))).trans it.index
+  have indexS := (powerSelected_keeps s gs 9#5 (.inr (.inl rfl))).trans indexS
+  have indexT := (powerSelected_keeps t gt 9#5 (.inr (.inl rfl))).trans indexT
   have nextS := (exponentAdvance_effect (powerSelected s) i indexS).1
   have nextT := (exponentAdvance_effect (powerSelected t) i indexT).1
   have pc : (powerIteration s).pc = (powerIteration t).pc :=
@@ -92,12 +93,20 @@ private theorem powerNextMatch {s t : CPU} (i : Fin 255) (gs : PowerRoundGeometr
     (iterationKeeps s gs 18#5 (.inr rfl)).trans (same.exponent.trans (iterationKeeps t gt 18#5 (.inr rfl)).symm)⟩
 
 set_option maxRecDepth 8192 in
-theorem powerLoop_sailTracePublic_count {s t : CPU} {a b : BorrowScope} {baseS baseT : FieldElement}
+theorem powerLoop_sailTraceMatched_count {s t : CPU} {a b : BorrowScope}
     (rs : ScopedPermissions a s.mem) (rt : ScopedPermissions b t.mem)
     (start : PowerLoopPublicMatch s t) (n : Nat) (bound : n ≤ 255)
     (ps : ∀ i < 255, PowerIterationPlacement (powerLoop s i))
     (pt : ∀ i < 255, PowerIterationPlacement (powerLoop t i))
-    (ms : PowerReferenceInput s baseS) (mt : PowerReferenceInput t baseT) :
+    (geometryS : ∀ i < 255, PowerRoundGeometry (powerLoop s i))
+    (geometryT : ∀ i < 255, PowerRoundGeometry (powerLoop t i))
+    (indexS : ∀ n < 255, (powerSquared (powerLoop s n)).reg 9#5 = BitVec.ofNat 64 (254 - n))
+    (indexT : ∀ n < 255, (powerSquared (powerLoop t n)).reg 9#5 = BitVec.ofNat 64 (254 - n))
+    (words : ∀ n < 255,
+      let left := powerSquared (powerLoop s n)
+      let right := powerSquared (powerLoop t n)
+      let atWord := BitVec.ofNat 64 (8 * ((254 - n) / 64))
+      left.mem.read64 (left.reg 18#5 + atWord) = right.mem.read64 (right.reg 18#5 + atWord)) :
     ∃ es, BorrowedSailTrace a.protected s es (powerLoop s n) ∧
       BorrowedSailTrace b.protected t es (powerLoop t n) ∧ PowerLoopPublicMatch (powerLoop s n) (powerLoop t n) ∧ es.length ≤ n * 8256 := by
   induction n with
@@ -106,15 +115,25 @@ theorem powerLoop_sailTracePublic_count {s t : CPU} {a b : BorrowScope} {baseS b
     have within : n < 255 := by omega
     let i : Fin 255 := ⟨254 - n, by omega⟩
     obtain ⟨_, prevS, prevT, same, before⟩ := ih (by omega)
-    have gs := ms.round n within
-    have gt := mt.round n within
-    have is : PowerProbePublicInput (powerSquared (powerLoop s n)) i := ⟨ms.index n within, ms.constant n within⟩
-    have it : PowerProbePublicInput (powerSquared (powerLoop t n)) i := ⟨mt.index n within, mt.constant n within⟩
+    have gs := geometryS n within
+    have gt := geometryT n within
     have table := (squaredKeeps (powerLoop s n) gs 18#5 (.inr (.inr rfl))).trans
       (same.exponent.trans (squaredKeeps (powerLoop t n) gt 18#5 (.inr (.inr rfl))).symm)
-    obtain ⟨_, stepS, stepT, selected, after⟩ := powerIteration_sailTracePublic_count i (ps n within) (pt n within)
-      (rs.preserved prevS.permissions) (rt.preserved prevT.permissions) same.pc same.stack gs gt is it table
-    exact ⟨_, prevS.append stepS, prevT.append stepT, powerNextMatch i gs gt is it same selected, by simp only [List.length_append]; omega⟩
+    obtain ⟨_, stepS, stepT, selected, after⟩ := powerIteration_sailTraceMatched_count i (ps n within) (pt n within)
+      (rs.preserved prevS.permissions) (rt.preserved prevT.permissions) same.pc same.stack gs gt (indexS n within) (indexT n within) (words n within) table
+    exact ⟨_, prevS.append stepS, prevT.append stepT, powerNextMatch i gs gt (indexS n within) (indexT n within) same selected, by simp only [List.length_append]; omega⟩
+
+set_option maxRecDepth 8192 in
+theorem powerLoop_sailTracePublic_count {s t : CPU} {a b : BorrowScope} {baseS baseT : FieldElement}
+    (rs : ScopedPermissions a s.mem) (rt : ScopedPermissions b t.mem)
+    (start : PowerLoopPublicMatch s t) (n : Nat) (bound : n ≤ 255)
+    (ps : ∀ i < 255, PowerIterationPlacement (powerLoop s i))
+    (pt : ∀ i < 255, PowerIterationPlacement (powerLoop t i))
+    (ms : PowerReferenceInput s baseS) (mt : PowerReferenceInput t baseT) :
+    ∃ es, BorrowedSailTrace a.protected s es (powerLoop s n) ∧
+      BorrowedSailTrace b.protected t es (powerLoop t n) ∧ PowerLoopPublicMatch (powerLoop s n) (powerLoop t n) ∧ es.length ≤ n * 8256 :=
+  powerLoop_sailTraceMatched_count rs rt start n bound ps pt ms.round mt.round ms.index mt.index
+    (fun i hi => (ms.constant i hi).trans (mt.constant i hi).symm)
 
 set_option maxRecDepth 8192 in
 theorem powerLoop_sailTracePublic {s t : CPU} {a b : BorrowScope} {baseS baseT : FieldElement}

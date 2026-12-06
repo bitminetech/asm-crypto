@@ -16,22 +16,22 @@ private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
 
 private theorem agrees_0 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodePowerImage) s 0x0 := by
-  sail_decode16 (0x850a#16) in s under profile as polyInstruction
+  sail_decode32 (0x4048513#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodePowerImage[idx]!) 0x0)
 
 private theorem agrees_1 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodePowerImage) s 0x1 := by
-  sail_decode32 (0x4048593#32) in s under profile as polyInstruction
+  sail_decode32 (0x1597#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodePowerImage[idx]!) 0x1)
 
 private theorem agrees_2 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodePowerImage) s 0x2 := by
-  sail_decode32 (0x1617#32) in s under profile as polyInstruction
+  sail_decode32 (0x87458593#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodePowerImage[idx]!) 0x2)
 
 private theorem agrees_3 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodePowerImage) s 0x3 := by
-  sail_decode32 (0x87260613#32) in s under profile as polyInstruction
+  sail_decode16 (0x860a#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodePowerImage[idx]!) 0x3)
 
 private theorem agrees_4 (s : RegisterMachine)

@@ -16,7 +16,7 @@ structure PowerRoundMath (base : Val) (s : Cpu) (i : Fin 255) : Prop where
   latch : (powerBeforeLatch base s).ms = none ∧ canonical ((powerBeforeLatch base s).rip - 60#64) = true
   kept : fieldAt (powerRound base s) ((powerRound base s).regs.get .rsp) = fieldAt s (s.regs.get .rsp)
 
-private theorem powerLatch_memory (s : Cpu) (live : s.ms = none) (legal : canonical (s.rip - 60#64) = true) :
+theorem powerLatch_memory (s : Cpu) (live : s.ms = none) (legal : canonical (s.rip - 60#64) = true) :
     (run powerLatchCode s).mem = s.mem := by
   let next := step Crypto.X25519.Invert.X86_64.decrement s
   have dec := Crypto.X25519.Invert.X86_64.decrement_effect s live
@@ -29,19 +29,19 @@ private theorem powerLatch_memory (s : Cpu) (live : s.ms = none) (legal : canoni
   change (step Crypto.X25519.Invert.X86_64.decrement s).mem = s.mem
   rw [dec]
 
-private theorem fieldAt_sameMem (s t : Cpu) (p : Val) (eq : s.mem = t.mem) :
+theorem fieldAt_sameMem (s t : Cpu) (p : Val) (eq : s.mem = t.mem) :
     fieldAt s p = fieldAt t p := by
   unfold fieldAt Crypto.X25519.Add.X86_64.memoryWords
   rw [eq]
 
 set_option maxRecDepth 8192 in
-private theorem powerSquareBinding {s} (values : PowerMultiplyValue false s)
+theorem powerSquareBinding {s} (values : PowerMultiplyValue false s)
     (sp : (powerSquared s).regs.get .rsp = s.regs.get .rsp) : SquareBindings s := by
   refine ⟨values.left, values.right, ?_⟩
   exact values.destination.trans (congrArg (· + 32#64) sp.symm)
 
 set_option maxRecDepth 8192 in
-private theorem powerProductBinding {s} (values : PowerMultiplyValue true (powerProbed s))
+theorem powerProductBinding {s} (values : PowerMultiplyValue true (powerProbed s))
     (skipped : powerAccumulator (powerProbed s) = powerAccumulator (powerSquared s))
     (input : fieldAt (powerProbed s) ((powerProbed s).regs.get .rsp) = fieldAt s (s.regs.get .rsp)) :
     ProductBindings s (fieldAt s (s.regs.get .rsp)) := by
@@ -53,14 +53,14 @@ private theorem powerProductBinding {s} (values : PowerMultiplyValue true (power
   have stack : (powerProducted s).regs.get .rsp = (powerProbed s).regs.get .rsp := values.resultStack
   exact values.destination.trans (congrArg (· + 32#64) stack.symm)
 
-private theorem powerProbeValues {s t : Cpu} (mem : t.mem = s.mem) (stack : t.regs.get .rsp = s.regs.get .rsp) :
+theorem powerProbeValues {s t : Cpu} (mem : t.mem = s.mem) (stack : t.regs.get .rsp = s.regs.get .rsp) :
     powerAccumulator t = powerAccumulator s ∧ fieldAt t (t.regs.get .rsp) = fieldAt s (s.regs.get .rsp) := by
   unfold powerAccumulator
   rw [stack]
   exact ⟨fieldAt_sameMem _ _ _ mem, fieldAt_sameMem _ _ _ mem⟩
 
 set_option maxRecDepth 8192 in
-private theorem powerRoundInputInvariant {base s} (stack : (powerProbed s).regs.get .rsp = s.regs.get .rsp)
+theorem powerRoundInputInvariant {base s} (stack : (powerProbed s).regs.get .rsp = s.regs.get .rsp)
     (original : fieldAt (powerProbed s) ((powerProbed s).regs.get .rsp) = fieldAt s (s.regs.get .rsp))
     (taken : takesProduct base s → PowerMultiplyValue true (powerProbed s)) :
     fieldAt (powerBeforeLatch base s) (s.regs.get .rsp) = fieldAt s (s.regs.get .rsp) := by

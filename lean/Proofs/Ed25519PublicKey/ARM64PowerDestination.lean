@@ -55,14 +55,14 @@ theorem powerRound_destination {base s i} (ready : PowerRoundPlacement base s i)
   exact ((decoded_register_frame keep19 powerLatch _ (by decide +kernel)).regs 19 (by decide)).trans pick
 
 theorem powerEntered_destination (s : Arm64.State) :
-    (powerEntered s).readReg64 .x19 = s.readReg64 .x0 := by
+    (powerEntered s).readReg64 .x19 = s.readReg64 .x2 := by
   let start := powerSaved s
-  let move : List Arm64.Instr := [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0]
+  let move : List Arm64.Instr := [.logicalShift .W64 .ORR .x19 .xzr .x2 .LSL 0]
   let rest := powerSetup.drop 1
   have setup : powerSetup = move ++ rest := rfl
-  have x0 : start.readReg64 .x0 = s.readReg64 .x0 :=
-    (decoded_register_frame (· == 0) powerSave s (by decide +kernel)).regs 0 (by decide)
-  have copied (t : Arm64.State) : (runDecoded move t).readReg64 .x19 = t.readReg64 .x0 := by
+  have x2 : start.readReg64 .x2 = s.readReg64 .x2 :=
+    (decoded_register_frame (· == 2) powerSave s (by decide +kernel)).regs 2 (by decide)
+  have copied (t : Arm64.State) : (runDecoded move t).readReg64 .x19 = t.readReg64 .x2 := by
     simp (config := {decide := true}) [move, runDecoded, Arm64.execInstWithSvc, Arm64.execLogicalShift,
       Arm64.evalLogical, Arm64.shiftVal, Arm64.shift64, Arm64.State.readReg64, Arm64.State.readReg,
       Arm64.State.writeReg64, Arm64.State.writeReg, Arm64.State.advancePC, Arm64.RegFile.read, Arm64.RegFile.write]
@@ -70,13 +70,13 @@ theorem powerEntered_destination (s : Arm64.State) :
     (decoded_register_frame keep19 rest _ (by decide +kernel)).regs 19 (by decide)
   unfold powerEntered
   rw [setup, run_append]
-  exact fixed.trans ((copied start).trans x0)
+  exact fixed.trans ((copied start).trans x2)
 
 attribute [local irreducible] powerPrefix powerEntered
 
 set_option maxRecDepth 8192 in
 theorem powerPrefix_destination {base s} (path : PowerPlacement base s)
-    (n : Nat) (fits : n ≤ 255) : (powerPrefix base s n).readReg64 .x19 = s.readReg64 .x0 := by
+    (n : Nat) (fits : n ≤ 255) : (powerPrefix base s n).readReg64 .x19 = s.readReg64 .x2 := by
   induction n with
   | zero => rw [powerPrefix]; exact powerEntered_destination s
   | succ n ih =>

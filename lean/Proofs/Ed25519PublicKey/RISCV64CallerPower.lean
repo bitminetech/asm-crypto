@@ -15,12 +15,12 @@ structure CallerPowerMemory (s : CPU) : Prop where
   enter : PowerEntryMemory s
   mulCode : CallerText mul.image (s.pc + 368#64) 660 s
   scratch : PointByteArea s (reservedStack s 64 - 64#64) 64
-  output : PointByteArea s (s.reg 10#5) 32
-  outputStack : s.reg 10#5 = s.reg 2#5
-  exp : ∀ j : Fin 4, ExponentWordMemory s (s.reg 12#5 + BitVec.ofNat 64 (8 * j.val))
+  output : PointByteArea s (s.reg 12#5) 32
+  outputStack : s.reg 12#5 = s.reg 2#5
+  exp : ∀ j : Fin 4, ExponentWordMemory s (s.reg 11#5 + BitVec.ofNat 64 (8 * j.val))
   link : (s.reg 1#5).toNat % 2 = 0
   inputApart : ∀ i : Fin 4, ∀ j : Fin 8,
-    32 ≤ ((powerSnapshotStart s).reg 11#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val -
+    32 ≤ ((powerSnapshotStart s).reg 10#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val -
       snapshotBase (powerSnapshotStart s) 0).toNat
 
 private theorem finalPowerPC (s : CPU) (pc : s.pc.toNat % 2 = 0) (index : s.reg 9#5 = 254#64) :
@@ -56,13 +56,13 @@ theorem callerPower_fromMemory {s : CPU} (memory : CallerPowerMemory s)
   let place := powerEntry_fromMemory memory.enter
   have first : BorrowedPhase scope.protected s start :=
     borrowedSegmentFromPermissions place (by decide +kernel) (by decide +kernel) powerEntry_decode rights
-  have initialAreas : PowerRoundMemory s.pc sp (s.reg 12#5) s := by
+  have initialAreas : PowerRoundMemory s.pc sp (s.reg 11#5) s := by
     have left := memory.enter.frame.slice 0 32 (by decide) (by decide) (by decide)
     rw [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at left
     exact ⟨memory.enter.text, memory.mulCode, memory.enter.even, memory.scratch,
       memory.enter.frame.slice 32 32 (by decide) (by decide) (by decide), left, memory.exp⟩
   have cursor := powerEntered_control s
-  have init : CallerPowerStart s.pc sp (s.reg 12#5) start :=
+  have init : CallerPowerStart s.pc sp (s.reg 11#5) start :=
     ⟨initialAreas.follow first, cursor.1, powerEntry_stack s, powerEntered_exponent s, cursor.2⟩
   let rounds := callerPower_loop init (rights.preserved first.permissions) 255 (by decide)
   have body : BorrowedPhase scope.protected s done := first.trans rounds.borrowed
@@ -91,7 +91,7 @@ theorem callerPower_fromMemory {s : CPU} (memory : CallerPowerMemory s)
     rfl
   have restoredStack : copied.reg 2#5 = sp :=
     (execute_keeps_register powerOutputCode done 2#5 (by decide +kernel)).trans stack
-  have endText : CallerText powerInstructions s.pc 176 copied := by
+  have endText : CallerText powerInstructions s.pc 178 copied := by
     obtain ⟨_, path⟩ := emitted
     exact finalAreas.text.native path
   have saved : PointByteArea copied (copied.reg 2#5 + 64#64) 104 := by

@@ -10,7 +10,7 @@ open Crypto.SHA512Block.ARM64 (wrapperInitEntry wrapperInitSite wrapperStart_rep
 open Crypto.Reference.SHA512Block (Word initial)
 
 def initHashAddress (windows : Bool) (base : Word) : Word :=
-  if windows then base + 27312#64 else base - 64#64
+  if windows then base + 27328#64 else base - 64#64
 
 def InitHashLoaded (windows : Bool) (base : Word) (s : Arm64.State) : Prop :=
   ∀ i : Fin 8, s.mem.read64 (initHashAddress windows base + BitVec.ofNat 64 (8 * i.val)) =

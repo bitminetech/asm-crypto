@@ -6,9 +6,9 @@ open X86 Crypto.Baseline
 
 theorem encodingOffsets (windows : Bool) (base : Val) :
     base + 4672#64 = imageBase windows base .pointEncode ∧
-    imageBase windows base .pointEncode + 1312#64 = imageBase windows base .fieldPower ∧
-    imageBase windows base .pointEncode + 1680#64 = imageBase windows base .fieldMul ∧
-    imageBase windows base .pointEncode + 1536#64 = imageBase windows base .fieldFreeze ∧
+    imageBase windows base .pointEncode + 1296#64 = imageBase windows base .fieldPower ∧
+    imageBase windows base .pointEncode + 1664#64 = imageBase windows base .fieldMul ∧
+    imageBase windows base .pointEncode + 1520#64 = imageBase windows base .fieldFreeze ∧
     imageBase windows base .fieldPower + 368#64 = imageBase windows base .fieldMul := by
   cases windows <;> simp [imageBase, x86Profile, routineExtent, BitVec.add_assoc]
 
@@ -65,16 +65,16 @@ private theorem encodeCalleeLinked {windows base authority s} (call : EncodeCall
   have offsets := encodingOffsets windows base
   cases call
   case power =>
-    change PowerExecution (imageBase windows base .pointEncode + 1312#64) authority s at execution
-    change LinkedPath windows base authority s (powerReturned (imageBase windows base .pointEncode + 1312#64) s)
+    change PowerExecution (imageBase windows base .pointEncode + 1296#64) authority s at execution
+    change LinkedPath windows base authority s (powerReturned (imageBase windows base .pointEncode + 1296#64) s)
     rw [offsets.2.1] at execution ⊢
     exact PowerExecution.linked execution
   case affineX | affineY =>
-    change FieldPath .mul (imageBase windows base .pointEncode + 1680#64) authority s _ at execution
+    change FieldPath .mul (imageBase windows base .pointEncode + 1664#64) authority s _ at execution
     rw [offsets.2.2.1] at execution
     exact FieldPath.linked .mul execution
   case freezeX | freezeY =>
-    change FreezePath (imageBase windows base .pointEncode + 1536#64) authority s _ at execution
+    change FreezePath (imageBase windows base .pointEncode + 1520#64) authority s _ at execution
     rw [offsets.2.2.2.1] at execution
     obtain ⟨events, steps⟩ := execution
     exact ⟨events, LinkedReplay.fromFreeze (routine := .fieldFreeze) (fun _ => rfl) steps⟩
