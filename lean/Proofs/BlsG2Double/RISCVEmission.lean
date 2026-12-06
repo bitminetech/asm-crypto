@@ -40,7 +40,7 @@ structure SelectorSetup (s t : CPU) : Prop where
   mem : t.mem = s.mem
   source : t.reg 29#5 = s.reg 18#5
   destination : t.reg 30#5 = s.reg 9#5
-  output : t.reg 31#5 = s.reg 2#5+672#64
+  output : t.reg 31#5 = s.reg 2#5+96#64
   count : t.reg 7#5 = 36#64
   acc : t.reg 5#5 = mask (s.reg 5#5)
   pc : t.pc = s.pc+20#64
@@ -58,7 +58,7 @@ theorem phase_regs {ops : List Op} (s : CPU) (checked : keepsPointers ops = true
 
 theorem selector_setup (s : CPU) : SelectorSetup s (execute selectArgs s) := by
   let rest : List Op := [scalar (.add 29 0 18) 2, scalar (.add 30 0 9) 2,
-    scalar (.addi 31 2 672#64) 4, scalar (.addi 7 0 36#64) 4]
+    scalar (.addi 31 2 96#64) 4, scalar (.addi 7 0 36#64) 4]
   have split : selectArgs = makeMask ++ rest := rfl
   rw [split,Crypto.Poly1305.RISCV64.execute_append]
   let t := execute makeMask s
@@ -92,27 +92,51 @@ theorem selection_stack (s : CPU) (n : Nat) :
   | succ n ih =>
     exact (phase_regs (loop selectCycle n (selectionStart s)) (by decide +kernel) 2#5 (by decide)).trans ih
 
+private abbrev checksSaved (ops : List Op) : Prop :=
+  ∀ i : Fin 13, unspilled i → (aesOps ops).all
+    (fun op => decide (op.registerTarget ≠ some (savedReg i))) = true
+
+private theorem phase_retains {ops : List Op} (s : CPU) (checked : checksSaved ops)
+    (i : Fin 13) (kept : unspilled i) : (execute ops s).reg (savedReg i) = s.reg (savedReg i) := by
+  rw [← run_core ops s]
+  apply Crypto.AES128CTR.RISCV64.run_keeps_register
+  intro op member
+  exact of_decide_eq_true (List.all_eq_true.mp (checked i kept) op member)
+
+private theorem loop_retains {ops : List Op} (s : CPU) (checked : checksSaved ops)
+    (i : Fin 13) (kept : unspilled i) (n : Nat) : (loop ops n s).reg (savedReg i) = s.reg (savedReg i) := by
+  induction n with
+  | zero => rfl
+  | succ n ih => exact (phase_retains (loop ops n s) checked i kept).trans ih
+
+theorem emitted_retains (s : CPU) (i : Fin 13) (kept : unspilled i) :
+    (emitted s).reg (savedReg i) = s.reg (savedReg i) :=
+  (loop_retains (ops := selectCycle) (selectionStart s) (by decide +kernel) i kept 36).trans
+    ((phase_retains (ops := selectArgs) (scanned s) (by decide +kernel) i kept).trans
+      ((loop_retains (ops := testCycle) (scanStart s) (by decide +kernel) i kept 12).trans
+        (phase_retains (ops := testArgs) s (by decide +kernel) i kept)))
+
 private theorem computed_region {base : Addr} (c : Invocation base) :
-    pointRegion (computedBase (layout c.cpu)) = slice (workRegion (layout c.cpu)) 672 288 := rfl
+    pointRegion (computedBase (layout c.cpu)) = slice (workRegion (layout c.cpu)) 96 288 := rfl
 
 structure Emission {base : Addr} (c : Invocation base) (s : CPU) : Prop where
   memory : (emitted s).mem = selectMemory s.mem (layout c.cpu).destination (layout c.cpu).source
     (computedBase (layout c.cpu)) (zeroPair (inputValue (layout c.cpu) s.mem 2)) 36
   sp : (emitted s).reg 2#5 = (layout c.cpu).work
-  pc : (emitted s).pc = c.cpu.pc+348#64
+  pc : (emitted s).pc = c.cpu.pc+300#64
   placed : Placed c.cpu (emitted s)
   path : Path c.cpu s
     (observations (aesOps testArgs) s ++ loopEvents testCycle (scanStart s) 12 ++
     observations (aesOps selectArgs) (scanned s) ++ loopEvents selectCycle (selectionStart s) 36) (emitted s)
 
 theorem emission {base : Addr} (c : Invocation base) {s : CPU}
-    (atTail : AtWrapper c.cpu s 268) (incoming : ∀ a : Access, a.permitted c.cpu.mem = true → a.permitted s.mem = true) :
+    (atTail : AtWrapper c.cpu s 220) (incoming : ∀ a : Access, a.permitted c.cpu.mem = true → a.permitted s.mem = true) :
     Emission c s := by
   let scan := scanStart s
   let test := scanned s
   let pick := selectionStart s
   have args := scan_setup s
-  have pcScan : scan.pc = c.cpu.pc+276#64 := by
+  have pcScan : scan.pc = c.cpu.pc+228#64 := by
     rw [show scan.pc = s.pc+8#64 from args.pc,atTail.pc,BitVec.add_assoc]; rfl
   have first := fragment_path atTail.placed atTail.pc wrapper_sites.2.1 (DataGrants.no_memory _ _ rfl)
   have traceScan : Path c.cpu scan (loopEvents testCycle scan 12) test := by
@@ -130,7 +154,7 @@ theorem emission {base : Addr} (c : Invocation base) {s : CPU}
       rw [show 192#64 = BitVec.ofNat 64 192 from rfl, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact atTail.windows.source (192+8*n) (by omega) (by change 192+8*n+8 ≤ 288; omega)
   have testMemory : test.mem = s.mem := (scan_loop scan args.count 12 (by decide)).1.memory.trans args.memory
-  have testPC : test.pc = c.cpu.pc+292#64 := by
+  have testPC : test.pc = c.cpu.pc+244#64 := by
     have loopPC := (scan_loop scan args.count 12 (by decide)).2
     rw [if_pos rfl,pcScan,BitVec.add_assoc] at loopPC
     exact loopPC
@@ -147,28 +171,28 @@ theorem emission {base : Addr} (c : Invocation base) {s : CPU}
     setup.destination.trans ((scan_regs s 12 9#5 (by decide)).trans atTail.output)
   have tmp : pick.reg 31#5 = computedBase (layout c.cpu) := by
     have sp : test.reg 2#5 = (layout c.cpu).work := (scan_regs s 12 2#5 (by decide)).trans atTail.stack
-    rw [show pick.reg 31#5 = test.reg 2#5+672#64 from setup.output,sp]
+    rw [show pick.reg 31#5 = test.reg 2#5+96#64 from setup.output,sp]
     rfl
   have setupGrants : DataGrants (aesOps selectArgs) test := ⟨rfl,rfl,rfl,rfl,rfl,rfl,trivial⟩
   have phase2 := fragment_path (traceScan.keeps_placed (first.keeps_placed atTail.placed))
     testPC wrapper_sites.2.2.2.1 setupGrants
-  have pcPick : pick.pc = c.cpu.pc+312#64 := by
+  have pcPick : pick.pc = c.cpu.pc+264#64 := by
     rw [show pick.pc = test.pc+20#64 from setup.pc,testPC,BitVec.add_assoc]; rfl
   have code := wrapper_sites.2.2.2.2.1
   have valid := layout_valid c
   have good : (pointRegion (computedBase (layout c.cpu))).Valid := by
     rw [computed_region c]
-    exact slice_valid _ 672 288 valid.work (by change 960 ≤ 960; decide) (by decide)
+    exact slice_valid _ 96 288 valid.work (by change 384 ≤ 384; decide) (by decide)
   have apart : (pointRegion (layout c.cpu).destination).Disjoint (pointRegion (computedBase (layout c.cpu))) := by
     intro p both
     apply c.stackOutput p ⟨?_, both.1⟩
     have inside : (workRegion (layout c.cpu)).Contains p := by
       rw [computed_region c] at both
-      exact Crypto.BlsFp12Conjugate.slice_inside _ 672 288 valid.work
-        (by change 960 ≤ 960; decide) (by decide) _ both.2
+      exact Crypto.BlsFp12Conjugate.slice_inside _ 96 288 valid.work
+        (by change 384 ≤ 384; decide) (by decide) _ both.2
     rw [work_slice] at inside
-    exact Crypto.BlsFp12Conjugate.slice_inside _ 384 960 c.stackValid
-      (by change 1344 ≤ 1456; decide) (by decide) _ inside
+    exact Crypto.BlsFp12Conjugate.slice_inside _ 384 384 c.stackValid
+      (by change 768 ≤ 800; decide) (by decide) _ inside
   have shape (n : Nat) (fits : n ≤ 36) := select_loop pick setup.count (test.reg 5#5) setup.acc
     (by rw [dst]; exact c.outputValid) (by rw [src]; exact c.sourceValid) (by rw [tmp]; exact good)
     (by rw [src,dst]; exact c.aliases) (by rw [tmp,dst]; exact apart) n fits
@@ -189,9 +213,9 @@ theorem emission {base : Addr} (c : Invocation base) {s : CPU}
       · rw [values.computed,tmp]
         apply earlier.keeps_grant
         apply pointPerm
-        change (Access.read ((layout c.cpu).work+672#64+BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
-        rw [show 672#64 = BitVec.ofNat 64 672 from rfl, BitVec.add_assoc, ← BitVec.ofNat_add]
-        exact atTail.windows.workRead (672+8*n) (by omega) (by change 672+8*n+8 ≤ 960; omega)
+        change (Access.read ((layout c.cpu).work+96#64+BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
+        rw [show 96#64 = BitVec.ofNat 64 96 from rfl, BitVec.add_assoc, ← BitVec.ofNat_add]
+        exact atTail.windows.workRead (96+8*n) (by omega) (by change 96+8*n+8 ≤ 384; omega)
       · rw [values.destination,dst]
         exact earlier.keeps_grant _ (pointPerm _ (incoming _ (c.writeOutput (8*n) (by omega) (by change 8*n+8 ≤ 288; omega))))
   have last := selectPath 36 (by decide)

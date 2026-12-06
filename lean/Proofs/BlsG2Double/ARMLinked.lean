@@ -17,7 +17,6 @@ open Crypto.Poly1305.ARM64 (Replay localInstruction local_permissions local_acce
   local_interleaving routineImage)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions fetch_same_cells)
 
-open Crypto.BlsG1Double (Stage)
 
 /-- The wrapper, its quadratic-extension leaf calls, and square's nested scalar calls. -/
 inductive Image where

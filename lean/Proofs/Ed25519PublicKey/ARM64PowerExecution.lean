@@ -14,7 +14,13 @@ def powerPrefix (base : Word) (s : Arm64.State) : Nat → Arm64.State
 
 def powerFinished (base : Word) (s : Arm64.State) := powerPrefix base s 255
 def powerCopied (base : Word) (s : Arm64.State) := runDecoded powerOutput (powerFinished base s)
-def powerReturned (base : Word) (s : Arm64.State) := runDecoded powerRestore (powerCopied base s)
+def powerStatusReady (s : Arm64.State) := runDecoded [powerStatus] s
+def powerReturned (base : Word) (s : Arm64.State) := runDecoded powerRestore (powerStatusReady (powerCopied base s))
+
+theorem powerStatus_frame (s : Arm64.State) :
+    (powerStatusReady s).sp = s.sp ∧ (powerStatusReady s).mem = s.mem ∧
+      (powerStatusReady s).status = s.status ∧ (powerStatusReady s).pc = s.pc + 4#64 :=
+  ⟨rfl, rfl, rfl, rfl⟩
 
 def exponentRound (i : Fin 255) : Fin 255 := ⟨254 - i.val, by omega⟩
 
@@ -45,8 +51,13 @@ theorem power_replays (base : Word) (s : Arm64.State) (place : PowerPlacement ba
   have setup := PowerPath.fragment power_decodes.2.1 place.savePC (save.keepCode place.text) place.enterLive
   have output := PowerPath.fragment power_decodes.2.2.2.2.2.2.2.2.1
     place.finishPC place.finishText place.copyLive
+  have status := PowerPath.fragment powerStatus_decodes place.copyPC
+    (output.keepCode place.finishText) ((powerStatus_frame _).2.2.1.trans place.copyLive)
+  have pc : (powerStatusReady (powerCopied base s)).pc = base + 148#64 := by
+    rw [(powerStatus_frame _).2.2.2, place.copyPC, BitVec.add_assoc]
+    rfl
   have restore := PowerPath.fragment power_decodes.2.2.2.2.2.2.2.2.2
-    place.copyPC (output.keepCode place.finishText) place.retLive
-  exact ⟨save.trans setup, fun i => powerRound_replays base _ (exponentRound i) (place.rounds i), output.trans restore⟩
+    pc (status.keepCode (output.keepCode place.finishText)) place.retLive
+  exact ⟨save.trans setup, fun i => powerRound_replays base _ (exponentRound i) (place.rounds i), output.trans (status.trans restore)⟩
 
 end Crypto.Ed25519.PublicKey.ARM64

@@ -11,14 +11,14 @@ open Crypto.X25519.Add (FieldElement)
 open Crypto.BlsFpNeg.X86_64 (localAccesses)
 
 def powerPointers : List Instr :=
-  [⟨.mov .q (.reg .rbx) (.reg .rdi), 3⟩, ⟨.mov .q (.reg .r13) (.reg .rdx), 3⟩]
+  [⟨.mov .q (.reg .rbx) (.reg .rdx), 3⟩, ⟨.mov .q (.reg .r13) (.reg .rsi), 3⟩]
 
 def powerInit : List Instr :=
   [⟨.mov .q (atBase .rsp 32) (.imm 1#64), 9⟩, ⟨.mov .q (atBase .rsp 40) (.imm 0#64), 9⟩,
     ⟨.mov .q (atBase .rsp 48) (.imm 0#64), 9⟩, ⟨.mov .q (atBase .rsp 56) (.imm 0#64), 9⟩,
     ⟨.mov .d (.reg .r12) (.imm 254#64), 6⟩]
 
-theorem setupSplit : powerSetup = powerPointers ++ snapshotWords .rsi 0 4 ++ powerInit := rfl
+theorem setupSplit : powerSetup = powerPointers ++ snapshotWords .rdi 0 4 ++ powerInit := rfl
 
 private theorem observation_append (a b : List Instr) (s : Cpu) :
     blockObservation (a ++ b) s = blockObservation a s ++ blockObservation b (run a s) := by
@@ -33,19 +33,19 @@ set_option maxHeartbeats 1500000 in
 theorem powerPointers_view (s : Cpu) (live : s.ms = none) :
     let out := run powerPointers s
     out.rip = s.rip + 6#64 ∧ out.regs.get .rsp = s.regs.get .rsp ∧
-      out.regs.get .rsi = s.regs.get .rsi ∧ out.ms = none := by
-  let i : Instr := ⟨.mov .q (.reg .rbx) (.reg .rdi), 3⟩
-  let j : Instr := ⟨.mov .q (.reg .r13) (.reg .rdx), 3⟩
-  have first : step i s = {s with regs := s.regs.set .rbx (s.regs.get .rdi), rip := s.rip + 3#64} := by
+      out.regs.get .rdi = s.regs.get .rdi ∧ out.ms = none := by
+  let i : Instr := ⟨.mov .q (.reg .rbx) (.reg .rdx), 3⟩
+  let j : Instr := ⟨.mov .q (.reg .r13) (.reg .rsi), 3⟩
+  have first : step i s = {s with regs := s.regs.set .rbx (s.regs.get .rdx), rip := s.rip + 3#64} := by
     simp [i, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
       Cpu.setRip, Cpu.setReg, Cpu.getReg, Value.writeView, Value.trunc_q]
   have second (u : Cpu) (awake : u.ms = none) :
-      step j u = {u with regs := u.regs.set .r13 (u.regs.get .rdx), rip := u.rip + 3#64} := by
+      step j u = {u with regs := u.regs.set .r13 (u.regs.get .rsi), rip := u.rip + 3#64} := by
     simp [j, step, Cpu.stopped, awake, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
       Cpu.setRip, Cpu.setReg, Cpu.getReg, Value.writeView, Value.trunc_q]
   have after : (step i s).ms = none := (congrArg Cpu.ms first).trans live
   change (step j (step i s)).rip = _ ∧ (step j (step i s)).regs.get .rsp = _ ∧
-    (step j (step i s)).regs.get .rsi = _ ∧ (step j (step i s)).ms = _
+    (step j (step i s)).regs.get .rdi = _ ∧ (step j (step i s)).ms = _
   rw [second _ after, first]
   simp (config := {decide := true}) [Regs.get_set_ne, live, BitVec.add_assoc]
 
@@ -73,7 +73,7 @@ private def outputEvents (pc sp dst : Val) : List Event :=
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-private theorem powerOutput_observed (s : Cpu) (live : s.ms = none) :
+theorem powerOutput_observed (s : Cpu) (live : s.ms = none) :
     blockObservation powerOutputCode s = outputEvents s.rip (s.regs.get .rsp) (s.regs.get .rbx) := by
   have shape : powerOutputCode =
       [⟨.mov .q (.reg .rax) (atBase .rsp 32), 5⟩, ⟨.mov .q (atBase .rbx 0) (.reg .rax), 3⟩,
@@ -91,7 +91,7 @@ structure PowerCallerPublicMatch (base : Val) (s t : Cpu) : Prop where
   sp : s.regs.get .rsp = t.regs.get .rsp
   savedPC : (powerSaved s).rip = (powerSaved t).rip
   savedSP : (powerSaved s).regs.get .rsp = (powerSaved t).regs.get .rsp
-  input : (powerSaved s).regs.get .rsi = (powerSaved t).regs.get .rsi
+  input : (powerSaved s).regs.get .rdi = (powerSaved t).regs.get .rdi
   loop : ∀ i : Fin 255, PowerRoundPublicMatch (powerPrefix base s i.val) (powerPrefix base t i.val)
   outputPC : (powerFinished base s).rip = (powerFinished base t).rip
   outputSP : (powerFinished base s).regs.get .rsp = (powerFinished base t).regs.get .rsp
@@ -103,16 +103,16 @@ private theorem setup_observed {base s t}
     (same : PowerCallerPublicMatch base s t) (ls : (powerSaved s).ms = none) (lt : (powerSaved t).ms = none) :
     blockObservation powerSetup (powerSaved s) = blockObservation powerSetup (powerSaved t) := by
   have reg : blockObservation powerPointers (powerSaved s) = blockObservation powerPointers (powerSaved t) :=
-    twoRegisterMoves_observed .rbx .rdi .r13 .rdx ls lt same.savedPC
+    twoRegisterMoves_observed .rbx .rdx .r13 .rsi ls lt same.savedPC
   have vs := powerPointers_view (powerSaved s) ls
   have vt := powerPointers_view (powerSaved t) lt
   have pc := vs.1.trans ((congrArg (· + 6#64) same.savedPC).trans vt.1.symm)
   have sp := vs.2.1.trans (same.savedSP.trans vt.2.1.symm)
   have src := vs.2.2.1.trans (same.input.trans vt.2.2.1.symm)
   obtain ⟨observed, line, stackS, stackT, _, _, _, _, liveS, liveT⟩ :=
-    snapshotWords_tracePublic .rsi 0 (by decide) pc sp src vs.2.2.2 vt.2.2.2 4
-  have snap : blockObservation (snapshotWords .rsi 0 4) (run powerPointers (powerSaved s)) =
-      blockObservation (snapshotWords .rsi 0 4) (run powerPointers (powerSaved t)) := by
+    snapshotWords_tracePublic .rdi 0 (by decide) pc sp src vs.2.2.2 vt.2.2.2 4
+  have snap : blockObservation (snapshotWords .rdi 0 4) (run powerPointers (powerSaved s)) =
+      blockObservation (snapshotWords .rdi 0 4) (run powerPointers (powerSaved t)) := by
     rw [blockObservation_eq_scalar, blockObservation_eq_scalar]
     exact observed
   simp only [setupSplit, observation_append]
@@ -120,6 +120,22 @@ private theorem setup_observed {base s t}
 
 private theorem access_live {base auth s i tail} (p : PowerAccess base auth s (i :: tail)) :
     s.ms = none := by cases p with | next first _ => exact first.live
+
+private theorem nativeRestore_tracePublic {s t : Cpu}
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (liveS : s.ms = none) (liveT : t.ms = none) :
+    blockObservation powerNativeRestore s = blockObservation powerNativeRestore t := by
+  have ss := powerStatus_frame s liveS
+  have st := powerStatus_frame t liveT
+  have tail : blockObservation powerRestore (powerStatusReady s) =
+      blockObservation powerRestore (powerStatusReady t) := by
+    rw [blockObservation_eq_scalar, blockObservation_eq_scalar]
+    exact callerReturn_tracePublic 72 4
+      (ss.2.2.1.trans ((congrArg (· + 2#64) pc).trans st.2.2.1.symm))
+      (ss.2.1.trans (sp.trans st.2.1.symm)) ss.2.2.2 st.2.2.2
+  change (s.rip, powerStatus, []) :: blockObservation powerRestore (powerStatusReady s) =
+    (t.rip, powerStatus, []) :: blockObservation powerRestore (powerStatusReady t)
+  exact congrArg₂ List.cons (congrArg (fun x => (x, powerStatus, [])) pc) tail
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
@@ -143,17 +159,15 @@ theorem power_linkedTracePublic_count {windows base a b s t} {inputS inputT : Fi
     rw [powerOutput_observed _ (access_live ps.output), powerOutput_observed _ (access_live pt.output),
       same.outputPC, same.outputSP, same.outputAddr]
   obtain ⟨_, emitS, emitT⟩ := seedReplay_matched ps.output pt.output output
-  have restore : blockObservation powerRestore (powerOutput (imageBase windows base .fieldPower) s) =
-      blockObservation powerRestore (powerOutput (imageBase windows base .fieldPower) t) := by
-    rw [blockObservation_eq_scalar, blockObservation_eq_scalar]
-    exact callerReturn_tracePublic 72 4 same.restoredPC same.restoredSP (access_live ps.restore) (access_live pt.restore)
+  have restore := nativeRestore_tracePublic same.restoredPC same.restoredSP
+    (access_live ps.restore) (access_live pt.restore)
   obtain ⟨_, retS, retT⟩ := seedReplay_matched ps.restore pt.restore restore
   have attach {auth state out code es} (p : Crypto.SHA512Block.X86_64.MachineSeedReplay pointDecode powerImage
       (imageBase windows base .fieldPower) auth state code es out) : LinkedReplay windows base auth state es out :=
     LinkedReplay.fromScalar (routine := .fieldPower) (fun _ => rfl) p
   refine ⟨_, ((((attach saveS).append (attach setupS)).append loopS).append (attach emitS)).append (attach retS),
     ((((attach saveT).append (attach setupT)).append loopT).append (attach emitT)).append (attach retT), ?_⟩
-  have budget : powerSave.length + powerSetup.length + powerOutputCode.length + powerRestore.length ≤ 128 := by
+  have budget : powerSave.length + powerSetup.length + powerOutputCode.length + powerNativeRestore.length ≤ 128 := by
     decide +kernel
   simp only [List.length_append, saveS.event_count, setupS.event_count, emitS.event_count, retS.event_count]
   omega

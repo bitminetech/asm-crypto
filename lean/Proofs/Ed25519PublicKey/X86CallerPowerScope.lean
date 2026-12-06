@@ -24,7 +24,7 @@ private theorem restrictedPowerCaller {windows root auth s} (mem : CallerPowerMe
     CallerPowerMemory windows root (scopedPowerAuth auth s) s := by
   have loopBase : callerStack s 72#64 - 80#64 = powerOwnFloor s := by
     rw [ownPowerStackShift, BitVec.add_sub_cancel]
-  have destination : s.regs.get .rdi = powerOwnFloor s + 208#64 := by
+  have destination : s.regs.get .rdx = powerOwnFloor s + 208#64 := by
     rw [mem.target]
     simp only [powerOwnFloor, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl

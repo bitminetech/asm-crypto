@@ -42,12 +42,12 @@ private theorem freezeResult (s : CPU) :
   exact canon
 
 def encodingPoint (s : CPU) := pointAt s (s.reg 11#5)
-def encodingInverse (s : CPU) := fieldAt (encodeReciprocal s) ((encodePowerEntry s).reg 10#5)
+def encodingInverse (s : CPU) := fieldAt (encodeReciprocal s) ((encodePowerEntry s).reg 12#5)
 def encodingXProduct (s : CPU) := fieldAt (encodeRawX s) ((encodeXEntry s).reg 10#5)
 def encodingYProduct (s : CPU) := fieldAt (encodeRawY s) ((encodeYEntry s).reg 10#5)
 
 structure EncodeReadBindings (s : CPU) : Prop where
-  z : fieldAt (encodePowerEntry s) ((encodePowerEntry s).reg 11#5) = (encodingPoint s).z
+  z : fieldAt (encodePowerEntry s) ((encodePowerEntry s).reg 10#5) = (encodingPoint s).z
   x : fieldAt (encodeXEntry s) ((encodeXEntry s).reg 11#5) = (encodingPoint s).x
   y : fieldAt (encodeYEntry s) ((encodeYEntry s).reg 11#5) = (encodingPoint s).y
   reciprocalX : fieldAt (encodeXEntry s) ((encodeXEntry s).reg 12#5) = encodingInverse s
@@ -65,9 +65,9 @@ set_option maxHeartbeats 3000000 in
 structure EncodeReferencePlacement (s : CPU) where
   readable : EncodeReadBindings s
   power : PowerReferenceInput (powerEntered (encodePowerEntry s))
-    (fieldAt (encodePowerEntry s) ((encodePowerEntry s).reg 11#5))
+    (fieldAt (encodePowerEntry s) ((encodePowerEntry s).reg 10#5))
   powerOutput : PowerOutputAccess (powerComputed (encodePowerEntry s))
-  powerDst : (powerComputed (encodePowerEntry s)).reg 8#5 = (encodePowerEntry s).reg 10#5
+  powerDst : (powerComputed (encodePowerEntry s)).reg 8#5 = (encodePowerEntry s).reg 12#5
   xEven : ((encodeXEntry s).reg 1#5).toNat % 2 = 0
   yEven : ((encodeYEntry s).reg 1#5).toNat % 2 = 0
   finish : StackOutputAccess (signReady (encodeCanonicalY s)) 64

@@ -8,7 +8,6 @@ namespace Crypto.BlsG2Double
 
 open Crypto.Baseline (Region)
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (Operand Stage runPlan)
 open Crypto.BlsFp6Neg (readFp2 fp2_bytes_agree)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
 
@@ -19,9 +18,9 @@ structure Layout where
   spill : Region
 
 def pointRegion (p : Word) : Region := ⟨p, 288⟩
-def workRegion (l : Layout) : Region := ⟨l.work, 960⟩
+def workRegion (l : Layout) : Region := ⟨l.work, 384⟩
 def inputSlot (l : Layout) (i : Fin 3) : Region := slice (pointRegion l.source) (96 * i.val) 96
-def workSlot (l : Layout) (i : Fin 10) : Region := slice (workRegion l) (96 * i.val) 96
+def workSlot (l : Layout) (i : Fin 4) : Region := slice (workRegion l) (96 * i.val) 96
 
 def operandRegion (l : Layout) : Operand → Region
   | .input i => inputSlot l i
@@ -37,31 +36,31 @@ structure Layout.Valid (l : Layout) : Prop where
 theorem inputSlot_valid {l : Layout} (valid : l.Valid) (i : Fin 3) : (inputSlot l i).Valid :=
   slice_valid _ _ _ valid.input (by change 96 * i.val + 96 ≤ 288; have := i.isLt; omega) (by decide)
 
-theorem workSlot_valid {l : Layout} (valid : l.Valid) (i : Fin 10) : (workSlot l i).Valid :=
-  slice_valid _ _ _ valid.work (by change 96 * i.val + 96 ≤ 960; have := i.isLt; omega) (by decide)
+theorem workSlot_valid {l : Layout} (valid : l.Valid) (i : Fin 4) : (workSlot l i).Valid :=
+  slice_valid _ _ _ valid.work (by change 96 * i.val + 96 ≤ 384; have := i.isLt; omega) (by decide)
 
 theorem inputSlot_inside {l : Layout} (valid : l.Valid) (i : Fin 3) (p : Word) :
     (inputSlot l i).Contains p → (pointRegion l.source).Contains p :=
   slice_inside _ _ _ valid.input (by change 96 * i.val + 96 ≤ 288; have := i.isLt; omega) (by decide) p
 
-theorem workSlot_inside {l : Layout} (valid : l.Valid) (i : Fin 10) (p : Word) :
+theorem workSlot_inside {l : Layout} (valid : l.Valid) (i : Fin 4) (p : Word) :
     (workSlot l i).Contains p → (workRegion l).Contains p :=
-  slice_inside _ _ _ valid.work (by change 96 * i.val + 96 ≤ 960; have := i.isLt; omega) (by decide) p
+  slice_inside _ _ _ valid.work (by change 96 * i.val + 96 ≤ 384; have := i.isLt; omega) (by decide) p
 
-theorem workSlots_disjoint {l : Layout} (valid : l.Valid) (i j : Fin 10) (diff : i ≠ j) :
+theorem workSlots_disjoint {l : Layout} (valid : l.Valid) (i j : Fin 4) (diff : i ≠ j) :
     (workSlot l i).Disjoint (workSlot l j) := by
-  have ni : i.val < 10 := i.isLt
-  have nj : j.val < 10 := j.isLt
+  have ni : i.val < 4 := i.isLt
+  have nj : j.val < 4 := j.isLt
   have ne : i.val ≠ j.val := fun h => diff (Fin.ext h)
   by_cases ordered : i.val < j.val
-  · exact slices_disjoint _ _ _ _ _ valid.work (by omega) (by change 96 * j.val + 96 ≤ 960; omega)
+  · exact slices_disjoint _ _ _ _ _ valid.work (by omega) (by change 96 * j.val + 96 ≤ 384; omega)
       (by decide) (by decide)
   · intro p hit
     exact slices_disjoint _ (96 * j.val) 96 (96 * i.val) 96 valid.work (by omega)
-      (by change 96 * i.val + 96 ≤ 960; omega) (by decide) (by decide) p ⟨hit.2, hit.1⟩
+      (by change 96 * i.val + 96 ≤ 384; omega) (by decide) (by decide) p ⟨hit.2, hit.1⟩
 
 def inputValue (l : Layout) (m : Arm64.Memory) (i : Fin 3) : Pair := (readFp2 m (inputSlot l i).base).values
-def temporaryValue (l : Layout) (m : Arm64.Memory) (i : Fin 10) : Pair := (readFp2 m (workSlot l i).base).values
+def temporaryValue (l : Layout) (m : Arm64.Memory) (i : Fin 4) : Pair := (readFp2 m (workSlot l i).base).values
 def operandValue (l : Layout) (m : Arm64.Memory) (op : Operand) : Pair := (readFp2 m (operandRegion l op).base).values
 
 structure StageEffect (l : Layout) (stage : Stage) (before after : Arm64.Memory) : Prop where
@@ -80,7 +79,7 @@ theorem StageEffect.keeps_input {l : Layout} {stage : Stage} {before after : Arm
     (fun hit => valid.inputWork p ⟨inside, workSlot_inside valid stage.output p hit⟩)
 
 theorem StageEffect.keeps_work {l : Layout} {stage : Stage} {before after : Arm64.Memory}
-    (h : StageEffect l stage before after) (valid : l.Valid) (i : Fin 10) (different : i ≠ stage.output) :
+    (h : StageEffect l stage before after) (valid : l.Valid) (i : Fin 4) (different : i ≠ stage.output) :
     temporaryValue l after i = temporaryValue l before i := by
   apply congrArg Crypto.BlsFp2Add.Coefficients.values
   apply fp2_bytes_agree _ _ (workSlot_valid valid i)
@@ -89,11 +88,11 @@ theorem StageEffect.keeps_work {l : Layout} {stage : Stage} {before after : Arm6
     (fun hit => workSlots_disjoint valid i stage.output different p ⟨inField, hit⟩)
 
 structure View (l : Layout) (m : Arm64.Memory) (input : Fin 3 → Pair)
-    (work : Fin 10 → Option Pair) : Prop where
+    (work : Fin 4 → Option Pair) : Prop where
   source : ∀ i, inputValue l m i = input i
   initialized : ∀ i n, work i = some n → temporaryValue l m i = n
 
-theorem View.read {l : Layout} {m : Arm64.Memory} {input : Fin 3 → Pair} {work : Fin 10 → Option Pair}
+theorem View.read {l : Layout} {m : Arm64.Memory} {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
     (view : View l m input work) {op : Operand} {n : Pair} (initialized : op.read input work = some n) :
     operandValue l m op = n := by
   cases op with
@@ -101,7 +100,7 @@ theorem View.read {l : Layout} {m : Arm64.Memory} {input : Fin 3 → Pair} {work
   | temporary i => exact view.initialized i n initialized
 
 theorem StageEffect.updates_view {l : Layout} {stage : Stage} {before after : Arm64.Memory}
-    {input : Fin 3 → Pair} {work : Fin 10 → Option Pair}
+    {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
     (view : View l before input work) (h : StageEffect l stage before after) (valid : l.Valid)
     {x y : Pair} (left : stage.left.read input work = some x) (right : stage.right.read input work = some y) :
     View l after input (fun i => if i = stage.output then some (residue stage.operation x y) else work i) := by
@@ -123,7 +122,7 @@ inductive PlanExecution (l : Layout) : List Stage → Arm64.Memory → Arm64.Mem
 
 theorem PlanExecution.values {l : Layout} {stages : List Stage} {before after : Arm64.Memory}
     (steps : PlanExecution l stages before after) (valid : l.Valid)
-    {input : Fin 3 → Pair} {work result : Fin 10 → Option Pair}
+    {input : Fin 3 → Pair} {work result : Fin 4 → Option Pair}
     (view : View l before input work) (calculated : runPlan residue input work stages = some result) :
     View l after input result := by
   induction steps generalizing work with

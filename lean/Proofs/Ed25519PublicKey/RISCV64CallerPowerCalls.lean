@@ -57,7 +57,7 @@ theorem powerProduct_args (s : CPU) : PowerCallArgs s (powerProductEntry s) 0#64
 
 set_option maxRecDepth 8192 in
 theorem powerSquare_fromText {base : Addr} {s : CPU}
-    (text : CallerText powerInstructions base 176 s) (pc : s.pc = base + 70#64)
+    (text : CallerText powerInstructions base 178 s) (pc : s.pc = base + 70#64)
     (even : base.toNat % 2 = 0) :
     SegmentAccess powerSquareCallImage squareCall s (powerSquareEntry s) := by
   have split : powerInstructions.take 30 ++ powerSquareCallImage ++ powerInstructions.drop 34 =
@@ -65,14 +65,14 @@ theorem powerSquare_fromText {base : Addr} {s : CPU}
   have atPC : s.pc.toNat % 2 = 0 := by rw [pc]; exact forwardEven base 70 even (by decide)
   have empty : dataEvents squareCall s = [] := rfl
   exact segmentFromLoadedText base (powerInstructions.take 30) powerSquareCallImage (powerInstructions.drop 34)
-    squareCall pc atPC (by rw [split]; exact text.loaded) 176 text.ram text.exec
+    squareCall pc atPC (by rw [split]; exact text.loaded) 178 text.ram text.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
     (fun a h => by rw [empty] at h; exact False.elim (List.not_mem_nil h))
     (fun a h => by rw [empty] at h; exact False.elim (List.not_mem_nil h))
 
 set_option maxRecDepth 8192 in
 theorem powerProduct_fromText {base : Addr} {s : CPU}
-    (text : CallerText powerInstructions base 176 s) (pc : s.pc = base + 104#64)
+    (text : CallerText powerInstructions base 178 s) (pc : s.pc = base + 104#64)
     (even : base.toNat % 2 = 0) :
     SegmentAccess powerProductCallImage productCall s (powerProductEntry s) := by
   have split : powerInstructions.take 41 ++ powerProductCallImage ++ powerInstructions.drop 45 =
@@ -80,7 +80,7 @@ theorem powerProduct_fromText {base : Addr} {s : CPU}
   have atPC : s.pc.toNat % 2 = 0 := by rw [pc]; exact forwardEven base 104 even (by decide)
   have empty : dataEvents productCall s = [] := rfl
   exact segmentFromLoadedText base (powerInstructions.take 41) powerProductCallImage (powerInstructions.drop 45)
-    productCall pc atPC (by rw [split]; exact text.loaded) 176 text.ram text.exec
+    productCall pc atPC (by rw [split]; exact text.loaded) 178 text.ram text.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
     (fun a h => by rw [empty] at h; exact False.elim (List.not_mem_nil h))
     (fun a h => by rw [empty] at h; exact False.elim (List.not_mem_nil h))

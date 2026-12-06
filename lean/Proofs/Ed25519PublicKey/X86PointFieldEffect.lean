@@ -43,18 +43,18 @@ def rightArgument (call : PointCall) (s : Cpu) : Val :=
   | .data arg => fieldArgument arg s
   | .twiceCoefficient =>
     s.rip + BitVec.ofNat 64 (prepareAddress call.destination .rdi).len +
-      BitVec.ofNat 64 (prepareAddress call.left .rsi).len + 7#64 + 0xcde#64
+      BitVec.ofNat 64 (prepareAddress call.left .rsi).len + 7#64 + 0xcce#64
 
 def rightMove (call : PointCall) : Instr :=
   match call.right with
   | .data arg => prepareAddress arg .rdx
-  | .twiceCoefficient => ⟨.lea .q .rdx {ripRel := true, disp := 0xcde#64}, 7⟩
+  | .twiceCoefficient => ⟨.lea .q .rdx {ripRel := true, disp := 0xcce#64}, 7⟩
 
 theorem rightEffect (call : PointCall) (s : Cpu) (live : s.ms = none) :
     step (rightMove call) s = {s with
       regs := s.regs.set .rdx (match call.right with
         | .data arg => fieldArgument arg s
-        | .twiceCoefficient => s.rip + 7#64 + 0xcde#64),
+        | .twiceCoefficient => s.rip + 7#64 + 0xcce#64),
       rip := s.rip + BitVec.ofNat 64 (rightMove call).len} := by
   cases hr : call.right with
   | data arg =>

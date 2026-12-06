@@ -1407,6 +1407,74 @@ jobs:
           name: bls-g1-add-affine-proof-checks
           path: build/verification/
 
+  bls-g2-add-proofs:
+    needs: [build, lean-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-g2-add
+      - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
+        run: |
+          mapfile -t roots < <(
+            git grep -hE '^(public )?import Mathlib\.' -- \
+              lean/Imports/ethlib lean/Models lean/Proofs lean/Reference tests/runner/lean |
+              awk '{print ($1 == "public" ? $3 : $2)}' | sort -u
+          )
+          test "${#roots[@]}" -gt 0
+          lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+      - name: Check BLS G2 addition axioms, fresh kernel replay and artifacts
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_g2_add_supporting_proofs.sh
+          fi
+      - name: Check externally pinned BLS G2 addition equal
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_ADD_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G2_ADD_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g2-add-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --bls-g2-add \
+            --trusted-manifest "$RUNNER_TEMP/bls-g2-add-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bls-g2-add-proof-checks
+          path: build/verification/
+
   bls-g2-double-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
@@ -1441,7 +1509,13 @@ jobs:
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
-          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
+          mapfile -t roots < <(
+            git grep -hE '^(public )?import Mathlib\.' -- \
+              lean/Imports/ethlib lean/Models lean/Proofs lean/Reference tests/runner/lean |
+              awk '{print ($1 == "public" ? $3 : $2)}' | sort -u
+          )
+          test "${#roots[@]}" -gt 0
+          lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
       - uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
       - name: Check BLS G2 doubling axioms, fresh kernel replay and artifacts
@@ -5376,6 +5450,78 @@ jobs:
           name: x25519-proof-checks
           path: build/verification/
 
+  ed25519-fe-pow-proofs:
+    needs: [build, lean-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Clear pre-existing bytecode and reject source symlinks
+        run: |
+          find tests platform -type l -name '__pycache__' -delete
+          find tests platform \( -type f -o -type l \) \( -name '*.pyc' -o -name '*.pyo' \) -delete
+          if [ -n "$(find tests platform .github -type l -print -quit)" ]; then
+            echo 'Symbolic links in CI source trees are not permitted' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --ed25519-fe-pow
+      - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
+        run: |
+          mapfile -t roots < <(
+            git grep -hE '^(public )?import Mathlib\.' -- \
+              lean/Imports/ethlib lean/Models lean/Proofs lean/Reference tests/runner/lean |
+              awk '{print ($1 == "public" ? $3 : $2)}' | sort -u
+          )
+          test "${#roots[@]}" -gt 0
+          lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
+      - name: Check Ed25519 field exponentiation reference vectors, axioms, fresh kernel replay and artifacts
+        id: ed25519_fe_pow_support
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_ed25519_fe_pow_supporting_proofs.sh
+          fi
+      - name: Check externally pinned Ed25519 field exponentiation equal
+        if: >-
+          always() && steps.ed25519_fe_pow_support.outcome == 'success' &&
+          (vars.ED25519_FE_POW_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_POW_EXPECTED_MANIFEST_SHA256 != '')
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_FE_POW_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_FE_POW_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          python3 -I tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-fe-pow-expected.json"
+          python3 -I tests/runner/hmac_equal.py check --ed25519-fe-pow \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-fe-pow-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: ed25519-fe-pow-proof-checks
+          path: build/verification/
+
   ed25519-public-key-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
@@ -5412,7 +5558,13 @@ jobs:
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
-          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+          mapfile -t roots < <(
+            git grep -hE '^(public )?import Mathlib\.' -- \
+              lean/Imports/ethlib lean/Models lean/Proofs lean/Reference tests/runner/lean |
+              awk '{print ($1 == "public" ? $3 : $2)}' | sort -u
+          )
+          test "${#roots[@]}" -gt 0
+          lake exe cache get "${roots[@]}" Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
       - uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
       - name: Check Ed25519 public-key reference vectors, axioms, fresh kernel replay and artifacts
@@ -5663,7 +5815,7 @@ jobs:
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   results:
-    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, poly1305-proofs, aead-proofs, ctr-proofs, aes128-ghash-proofs, aes128-gcm-ae-proofs, aes128-gcm-ad-proofs, sha512-init-proofs, x25519-cswap-proofs, kzg-cell-indices-proofs, bls-fp-neg-proofs, bls-g1-neg-proofs, bls-g1-double-proofs, bls-g1-add-proofs, bls-g1-add-select-proofs, bls-g1-add-affine-proofs, bls-g2-double-proofs, bls-fp-sqrt-proofs, bls-g2-neg-proofs, bls-fp-sub-proofs, bls-fp-add-proofs, bls-fp2-add-proofs, bls-fp2-sub-proofs, bls-fp2-neg-proofs, bls-fp6-add-proofs, bls-fp6-sub-proofs, bls-fp6-neg-proofs, bls-fp12-conjugate-proofs, bls-fp2-mul-nr-proofs, p256-mod-mul-proofs, p256-mod-pow-proofs, bls-fp-mul-proofs, bls-fp2-mul-proofs, bls-fp2-square-proofs, bls-fp2-mul-fp-proofs, bls-fp-pow-proofs, bls-fp-canonical-proofs, bls-fp-from-bytes-proofs, bls-fp-to-bytes-proofs, bls-fp-sign-bit-proofs, bls-fp2-sign-bit-proofs, bls-fp2-sgn0-proofs, bls-fp-from-bytes64-proofs, bls-fp6-mul-v-proofs, bls-fp6-mul-proofs, bls-fp12-mul-proofs, bls-fp12-square-proofs, bls-fp12-mul-line-proofs, bls-fp12-cyclotomic-square-proofs, bls-fp12-cyclotomic-pow-proofs, bls-fp12-frobenius-proofs, kzg-fr-canonical-proofs, kzg-fr-sub-proofs, kzg-fr-add-proofs, kzg-fr-mul-proofs, kzg-fr-from-digest-proofs, kzg-fr-inverse-proofs, kzg-roots-of-unity-proofs, kzg-domain-proofs, kzg-shift-vals-proofs, kzg-fr-pow-proofs, kzg-fr-to-bytes-proofs, kzg-fr-from-bytes-proofs, bls-secret-key-proofs, kzg-blob-to-poly-proofs, kzg-challenge-proofs, kzg-cell-challenge-proofs, kzg-fr-from-u64-proofs, kzg-fr-neg-proofs, kzg-bit-reversal-proofs, x25519-add-proofs, curve25519-sub-proofs, x25519-mul-a24-proofs, x25519-mul-proofs, x25519-invert-proofs, x25519-proofs, ed25519-public-key-proofs, sha512-one-shot-proofs, modular-add-proofs, modular-sub-proofs, build, linux, windows, macos]
+    needs: [supporting-proofs, hmac-proofs, hkdf-proofs, keccak-proofs, chacha-proofs, poly1305-proofs, aead-proofs, ctr-proofs, aes128-ghash-proofs, aes128-gcm-ae-proofs, aes128-gcm-ad-proofs, sha512-init-proofs, x25519-cswap-proofs, kzg-cell-indices-proofs, bls-fp-neg-proofs, bls-g1-neg-proofs, bls-g1-double-proofs, bls-g1-add-proofs, bls-g1-add-select-proofs, bls-g1-add-affine-proofs, bls-g2-add-proofs, bls-g2-double-proofs, bls-fp-sqrt-proofs, bls-g2-neg-proofs, bls-fp-sub-proofs, bls-fp-add-proofs, bls-fp2-add-proofs, bls-fp2-sub-proofs, bls-fp2-neg-proofs, bls-fp6-add-proofs, bls-fp6-sub-proofs, bls-fp6-neg-proofs, bls-fp12-conjugate-proofs, bls-fp2-mul-nr-proofs, p256-mod-mul-proofs, p256-mod-pow-proofs, bls-fp-mul-proofs, bls-fp2-mul-proofs, bls-fp2-square-proofs, bls-fp2-mul-fp-proofs, bls-fp-pow-proofs, bls-fp-canonical-proofs, bls-fp-from-bytes-proofs, bls-fp-to-bytes-proofs, bls-fp-sign-bit-proofs, bls-fp2-sign-bit-proofs, bls-fp2-sgn0-proofs, bls-fp-from-bytes64-proofs, bls-fp6-mul-v-proofs, bls-fp6-mul-proofs, bls-fp12-mul-proofs, bls-fp12-square-proofs, bls-fp12-mul-line-proofs, bls-fp12-cyclotomic-square-proofs, bls-fp12-cyclotomic-pow-proofs, bls-fp12-frobenius-proofs, kzg-fr-canonical-proofs, kzg-fr-sub-proofs, kzg-fr-add-proofs, kzg-fr-mul-proofs, kzg-fr-from-digest-proofs, kzg-fr-inverse-proofs, kzg-roots-of-unity-proofs, kzg-domain-proofs, kzg-shift-vals-proofs, kzg-fr-pow-proofs, kzg-fr-to-bytes-proofs, kzg-fr-from-bytes-proofs, bls-secret-key-proofs, kzg-blob-to-poly-proofs, kzg-challenge-proofs, kzg-cell-challenge-proofs, kzg-fr-from-u64-proofs, kzg-fr-neg-proofs, kzg-bit-reversal-proofs, x25519-add-proofs, curve25519-sub-proofs, x25519-mul-a24-proofs, x25519-mul-proofs, x25519-invert-proofs, x25519-proofs, ed25519-fe-pow-proofs, ed25519-public-key-proofs, sha512-one-shot-proofs, modular-add-proofs, modular-sub-proofs, build, linux, windows, macos]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -5715,6 +5867,7 @@ jobs:
           BLS_G1_ADD_PROOFS_RESULT: ${{ needs.bls-g1-add-proofs.result }}
           BLS_G1_ADD_SELECT_PROOFS_RESULT: ${{ needs.bls-g1-add-select-proofs.result }}
           BLS_G1_ADD_AFFINE_PROOFS_RESULT: ${{ needs.bls-g1-add-affine-proofs.result }}
+          BLS_G2_ADD_PROOFS_RESULT: ${{ needs.bls-g2-add-proofs.result }}
           BLS_G2_DOUBLE_PROOFS_RESULT: ${{ needs.bls-g2-double-proofs.result }}
           BLS_G2_NEG_PROOFS_RESULT: ${{ needs.bls-g2-neg-proofs.result }}
           BLS_FP_SUB_PROOFS_RESULT: ${{ needs.bls-fp-sub-proofs.result }}
@@ -5777,6 +5930,7 @@ jobs:
           X25519_MUL_PROOFS_RESULT: ${{ needs.x25519-mul-proofs.result }}
           X25519_INVERT_PROOFS_RESULT: ${{ needs.x25519-invert-proofs.result }}
           X25519_PROOFS_RESULT: ${{ needs.x25519-proofs.result }}
+          ED25519_FE_POW_PROOFS_RESULT: ${{ needs.ed25519-fe-pow-proofs.result }}
           ED25519_PUBLIC_KEY_PROOFS_RESULT: ${{ needs.ed25519-public-key-proofs.result }}
           SHA512_ONE_SHOT_PROOFS_RESULT: ${{ needs.sha512-one-shot-proofs.result }}
         run: |
@@ -5937,6 +6091,13 @@ jobs:
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
             args+=(--bls-g1-add-affine-equal-receipt proof-downloads/bls-g1-add-affine-proof-checks/checked-equal-bls-g1-add-affine.json)
+          fi
+          if [ "$BLS_G2_ADD_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-g2-add-proof-checks/checked-equal-bls-g2-add.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--bls-g2-add-equal-receipt proof-downloads/bls-g2-add-proof-checks/checked-equal-bls-g2-add.json)
           fi
           if [ "$BLS_G2_DOUBLE_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-g2-double-proof-checks/checked-equal-bls-g2-double.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -6419,6 +6580,13 @@ jobs:
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
             args+=(--x25519-equal-receipt proof-downloads/x25519-proof-checks/checked-equal-x25519.json)
+          fi
+          if [ "$ED25519_FE_POW_PROOFS_RESULT" = success ] && [ -f proof-downloads/ed25519-fe-pow-proof-checks/checked-equal-ed25519-fe-pow.json ]; then
+            export PATH="/usr/lib/llvm-18/bin:$PATH"
+            if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+              sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+            fi
+            args+=(--ed25519-fe-pow-equal-receipt proof-downloads/ed25519-fe-pow-proof-checks/checked-equal-ed25519-fe-pow.json)
           fi
           if [ "$ED25519_PUBLIC_KEY_PROOFS_RESULT" = success ] && [ -f proof-downloads/ed25519-public-key-proof-checks/checked-equal-ed25519-public-key.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"

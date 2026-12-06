@@ -58,7 +58,7 @@ private theorem pointDelta (sp : Addr) (off : Nat) :
     _ = _ := rfl
 
 private theorem zBeforePower (s : CPU) (a : EncoderOperands s) (bounds : CallerEncodeBounds s) :
-    fieldAt (encodePowerEntry s) ((encodePowerEntry s).reg 11#5) = (encodingPoint s).z := by
+    fieldAt (encodePowerEntry s) ((encodePowerEntry s).reg 10#5) = (encodingPoint s).z := by
   rw [a.powerInput]
   change fieldAt (encodePowerEntry s) (s.reg 11#5 + 64#64) = fieldAt s (s.reg 11#5 + 64#64)
   apply fieldAt_agrees

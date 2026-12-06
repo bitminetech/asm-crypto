@@ -680,9 +680,9 @@ LOCAL_FUNCTION crypto_ed25519_point_encode
     ENTER   0, 96
     mov     x19, x0
     mov     x20, x1
-    mov     x0, sp
-    add     x1, x20, #64
-    adr     x2, 300f
+    add     x0, x20, #64
+    adr     x1, 300f
+    mov     x2, sp
     bl      crypto_ed25519_fe_pow
     add     x0, sp, #32
     mov     x1, x20
@@ -777,8 +777,8 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     FMUL    DC_V7, DC_V7, DC_V
     FMUL    DC_T, DC_U, DC_V7               /* x = u v^3 (u v^7)^((p - 5) / 8) */
     add     x0, sp, #DC_T
-    add     x1, sp, #DC_T
-    adr     x2, 301f
+    adr     x1, 301f
+    mov     x2, x0
     bl      crypto_ed25519_fe_pow
     FMUL    DC_X, DC_U, DC_V3
     FMUL    DC_X, DC_X, DC_T
@@ -833,16 +833,16 @@ END_FUNCTION crypto_ed25519_point_decode
 /* ---------------------------------------------------------------- Field arithmetic */
 
 /*
- * crypto_ed25519_fe_pow(result, a, exponent): a^exponent for a public
+ * crypto_ed25519_fe_pow(a, exponent, result): a^exponent for a public
  * exponent below 2^255, by squaring and multiplying from bit 254 down.
  * x19 result, x20 bit, x21 exponent. a at sp, the running value at sp + 32.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_pow
     ENTER   0, 64
-    mov     x19, x0
-    mov     x21, x2
-    ldp     x9, x10, [x1]
-    ldp     x11, x12, [x1, #16]
+    mov     x19, x2
+    mov     x21, x1
+    ldp     x9, x10, [x0]
+    ldp     x11, x12, [x0, #16]
     stp     x9, x10, [sp]
     stp     x11, x12, [sp, #16]
     mov     x9, #1
@@ -867,6 +867,7 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
     ldp     x11, x12, [sp, #48]
     stp     x9, x10, [x19]
     stp     x11, x12, [x19, #16]
+    mov     x0, #CRYPTO_OK
     LEAVE   0, 64
 END_FUNCTION crypto_ed25519_fe_pow
 

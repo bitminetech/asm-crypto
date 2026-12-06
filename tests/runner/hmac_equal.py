@@ -472,6 +472,19 @@ SHA512_ONE_SHOT = Proof(
 )
 
 
+def check_ed25519_fe_pow_artifacts(build, nm, root):
+    from check_ed25519_fe_pow_linked_images import check
+    return check(build, nm, root)
+
+
+ED25519_FE_POW = Proof(
+    "ed25519-fe-pow", "Ed25519.FePow", "docs/reference/ed25519.md",
+    ("crypto_ed25519_fe_pow",), check_ed25519_fe_pow_artifacts, KECCAK.targets,
+    module="Ed25519FePow.AllEqual", review_name="ed25519-fe-pow",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
 def check_ed25519_fe_mul_artifacts(build, nm, root):
     from check_ed25519_fe_mul_linked_images import check
     return check(build, nm, root)
@@ -614,6 +627,19 @@ BLS_G1_ADD_AFFINE = Proof(
     "bls-g1-add-affine", "BlsG1AddAffine", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_add_affine",), check_bls_g1_add_affine_artifacts, KECCAK.targets,
     module="BlsG1AddAffineEqual", review_name="bls-g1-add-affine",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_g2_add_artifacts(build, nm, root):
+    from check_bls_g2_add_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G2_ADD = Proof(
+    "bls-g2-add", "BlsG2Add", "docs/reference/bls12-381.md",
+    ("crypto_bls_g2_add",), check_bls_g2_add_artifacts, KECCAK.targets,
+    module="BlsG2AddEqual", review_name="bls-g2-add",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -1650,6 +1676,7 @@ def main():
     selection.add_argument("--bls-g1-add", dest="proof", action="store_const", const=BLS_G1_ADD)
     selection.add_argument("--bls-g1-add-select", dest="proof", action="store_const", const=BLS_G1_ADD_SELECT)
     selection.add_argument("--bls-g1-add-affine", dest="proof", action="store_const", const=BLS_G1_ADD_AFFINE)
+    selection.add_argument("--bls-g2-add", dest="proof", action="store_const", const=BLS_G2_ADD)
     selection.add_argument("--bls-g2-double", dest="proof", action="store_const", const=BLS_G2_DOUBLE)
     selection.add_argument("--bls-g2-neg", dest="proof", action="store_const", const=BLS_G2_NEG)
     selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
@@ -1709,6 +1736,7 @@ def main():
     selection.add_argument("--x25519-mul", dest="proof", action="store_const", const=X25519_MUL)
     selection.add_argument("--x25519-invert", dest="proof", action="store_const", const=X25519_INVERT)
     selection.add_argument("--x25519", dest="proof", action="store_const", const=X25519)
+    selection.add_argument("--ed25519-fe-pow", dest="proof", action="store_const", const=ED25519_FE_POW)
     selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
     selection.add_argument("--sha512-one-shot", dest="proof", action="store_const", const=SHA512_ONE_SHOT)
     selection.add_argument("--ed25519-fe-mul", dest="proof", action="store_const", const=ED25519_FE_MUL)

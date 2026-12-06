@@ -11,23 +11,19 @@ private theorem encoderByteAt (s : Cpu) (offset : Nat) : s.regs.get .rsp + BitVe
     encodeLocalFloor s + BitVec.ofNat 64 (208 + offset) := by
   rw [BitVec.ofNat_add, ← BitVec.add_assoc, encodeLocalFloor, show BitVec.ofNat 64 208 = 208#64 from rfl, BitVec.sub_add_cancel]
 
-private theorem encoderDstOffset (c : EncodeCall) (s : Cpu) : c.destination s =
-    encodeLocalFloor s + BitVec.ofNat 64 (match c with
-      | .power => 208
-      | .affineX | .freezeX => 240
-      | .affineY | .freezeY => 272) := by
-  cases c
-  · have position := encoderByteAt s 0
-    simpa only [EncodeCall.destination, BitVec.add_zero, Nat.add_zero] using position
-  · exact encoderByteAt s 32
-  · exact encoderByteAt s 64
-  · exact encoderByteAt s 32
-  · exact encoderByteAt s 64
-
 def encoderDestinationOffset : EncodeCall → Nat
   | .power => 208
   | .affineX | .freezeX => 240
   | .affineY | .freezeY => 272
+
+private theorem encoderDstOffset (c : EncodeCall) (s : Cpu) (nonPower : c ≠ .power) : c.destination s =
+    encodeLocalFloor s + BitVec.ofNat 64 (encoderDestinationOffset c) := by
+  cases c
+  · exact False.elim (nonPower rfl)
+  · exact encoderByteAt s 32
+  · exact encoderByteAt s 64
+  · exact encoderByteAt s 32
+  · exact encoderByteAt s 64
 
 set_option maxRecDepth 8192 in
 theorem encoderBranch_keepsByte {windows root auth call s}
@@ -48,8 +44,10 @@ theorem encoderAffine_keepsByte {windows root auth call s}
       s.mem.read (encodeLocalFloor s + BitVec.ofNat 64 j) := by
   let called := encodeCallEntry call s
   let p := encodeLocalFloor s + BitVec.ofNat 64 j
+  have leaf : call ≠ .power := by
+    rcases ran.which with h | h <;> rw [h] <;> decide
   have dst : called.regs.get .rdi = encodeLocalFloor s + BitVec.ofNat 64 (encoderDestinationOffset call) :=
-    ran.native.arguments.dest.trans (encoderDstOffset call s)
+    ran.native.arguments.dest.trans (encoderDstOffset call s leaf)
   have scratch : stackBase called = encodeLocalFloor s + 128#64 := by
     rw [stackBase, show called.regs.get .rsp = _ from ran.native.branch.stack, BitVec.sub_sub]
     simp only [encodeLocalFloor, BitVec.sub_eq_add_neg, BitVec.add_assoc]
@@ -72,8 +70,10 @@ theorem encoderFreeze_keepsByte {windows root auth call s}
       s.mem.read (encodeLocalFloor s + BitVec.ofNat 64 j) := by
   let called := encodeCallEntry call s
   let p := encodeLocalFloor s + BitVec.ofNat 64 j
+  have leaf : call ≠ .power := by
+    rcases ran.which with h | h <;> rw [h] <;> decide
   have dst : called.regs.get .rdi = encodeLocalFloor s + BitVec.ofNat 64 (encoderDestinationOffset call) :=
-    ran.native.arguments.dest.trans (encoderDstOffset call s)
+    ran.native.arguments.dest.trans (encoderDstOffset call s leaf)
   have gap : 32 ≤ (p - called.regs.get .rdi).toNat := by
     rw [dst]
     have fit : encoderDestinationOffset call < 1024 := by cases call <;> decide

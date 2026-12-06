@@ -8,8 +8,8 @@ open Crypto.Poly1305.RISCV64
 def encodeInstructions := Ed25519PublicKeyImage.RISCV64.point_encode
 
 def encodeEntryCode : List Op := callerEnter 96 ++ [scalar (.add 8 0 10) 2, scalar (.add 9 0 11) 2]
-def encodePowerCall : List Op := [scalar (.add 10 0 2) 2, scalar (.addi 11 9 64#64) 4,
-  scalar (.auipc 12 4096#64) 4, scalar (.addi 12 12 (-0x78e#64)) 4, .core (.core (.jal 1#5 738#64))]
+def encodePowerCall : List Op := [scalar (.addi 10 9 64#64) 4, scalar (.auipc 11 4096#64) 4,
+  scalar (.addi 11 11 (-0x78c#64)) 4, scalar (.add 12 0 2) 2, .core (.core (.jal 1#5 738#64))]
 def encodeXCall : List Op := [scalar (.addi 10 2 32#64) 2, scalar (.add 11 0 9) 2, scalar (.add 12 0 2) 2,
   .core (.core (.jal 1#5 1096#64))]
 def encodeYCall : List Op := [scalar (.addi 10 2 64#64) 2, scalar (.addi 11 9 32#64) 4, scalar (.add 12 0 2) 2,
