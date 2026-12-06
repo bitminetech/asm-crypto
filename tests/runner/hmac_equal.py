@@ -1234,6 +1234,16 @@ KZG_FR_FROM_BYTES = Proof(
     result_functions=KZG_FR_SUB.result_functions,
 )
 
+def check_bls_secret_key_artifacts(build, nm, root):
+    from check_bls_secret_key_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_SECRET_KEY = Proof(
+    "bls-secret-key", "BlsSecretKey", "docs/reference/bls-signatures.md", ("crypto_bls_secret_key",),
+    check_bls_secret_key_artifacts, KECCAK.targets, module="BlsSecretKey", review_name="bls-secret-key",
+)
+
 
 def check_kzg_blob_to_poly_artifacts(build, nm, root):
     from check_kzg_blob_to_poly_linked_images import check
@@ -1590,6 +1600,7 @@ def main():
     selection.add_argument("--kzg-fr-pow", dest="proof", action="store_const", const=KZG_FR_POW)
     selection.add_argument("--kzg-fr-to-bytes", dest="proof", action="store_const", const=KZG_FR_TO_BYTES)
     selection.add_argument("--kzg-fr-from-bytes", dest="proof", action="store_const", const=KZG_FR_FROM_BYTES)
+    selection.add_argument("--bls-secret-key", dest="proof", action="store_const", const=BLS_SECRET_KEY)
     selection.add_argument("--kzg-blob-to-poly", dest="proof", action="store_const", const=KZG_BLOB_TO_POLY)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)
     for name, proof in MODULAR_PROOFS.items():

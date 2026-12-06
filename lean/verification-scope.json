@@ -8627,6 +8627,108 @@
     "expected_manifest_sha256_variable": "KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-from-bytes.json"
   },
+  "bls_secret_key_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.ARM64.bls_secret_key.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.X86_64.bls_secret_key.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.RISCV64.bls_secret_key.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.ARM64.bls_secret_key.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.X86_64.bls_secret_key.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.ARM64.bls_secret_key.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.X86_64.bls_secret_key.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsSecretKey.reference",
+      "modules": [
+        "lean/Reference/BlsSecretKey.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE"
+    },
+    "image": "lean/Models/BlsSecretKeyImage.lean",
+    "artifact_check": "tests/runner/check_bls_secret_key_linked_images.py",
+    "runtime_binding": "The loader supplies the exact linked parser and scalar modulus. The caller lends aligned, disjoint 32-byte input and output buffers and provides the ordinary return linkage. Only the validation status is public. Rejection preserves the destination without writing it.",
+    "expected_manifest_variable": "BLS_SECRET_KEY_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_SECRET_KEY_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-secret-key.json"
+  },
   "kzg_fr_from_u64_equal": {
     "proof_id": "equal",
     "targets": {
