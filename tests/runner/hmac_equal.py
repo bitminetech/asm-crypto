@@ -1242,6 +1242,24 @@ def check_bls_secret_key_artifacts(build, nm, root):
 BLS_SECRET_KEY = Proof(
     "bls-secret-key", "BlsSecretKey", "docs/reference/bls-signatures.md", ("crypto_bls_secret_key",),
     check_bls_secret_key_artifacts, KECCAK.targets, module="BlsSecretKey", review_name="bls-secret-key",
+    result_functions=(
+        "crypto_bls_sk_to_pk",
+        "crypto_bls_sign",
+        "crypto_bls_verify",
+        "crypto_bls_aggregate",
+        "crypto_bls_fast_aggregate_verify",
+        "crypto_bls_key_validate",
+        "crypto_bls_eth_aggregate_pubkeys",
+        "crypto_bls_eth_fast_aggregate_verify",
+        "crypto_bls_fast_aggregate_verify_cached",
+        "crypto_bls_key_cache_fill",
+        "crypto_bls_secret_key",
+        "crypto_bls_key_validate_point",
+        "crypto_bls_aggregate_keys",
+        "crypto_bls_core_verify",
+        "crypto_bls_core_verify_point",
+        "crypto_bls_fast_verify",
+    ),
 )
 
 
