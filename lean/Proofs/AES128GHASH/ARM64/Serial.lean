@@ -57,9 +57,9 @@ def ghashPath (size : Nat) : List Arm64.Instr :=
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3300000 in
-theorem Invocation.serial {base : BitVec 64} (call : Invocation base) :
+theorem SerialInvocation.serial {base : BitVec 64} (call : SerialInvocation base) :
     ∃ obs out, Replay (image base) call.cpu (ghashPath (count call.cpu).toNat) obs out ∧
-      (ghashPath (count call.cpu).toNat).all localInstruction = true ∧ obs.length ≤ budget (count call.cpu).toNat ∧ Result call out := by
+      (ghashPath (count call.cpu).toNat).all localInstruction = true ∧ obs.length ≤ budget (count call.cpu).toNat ∧ SerialResult call out := by
   let entered := runDecoded beginCode call.cpu
   obtain ⟨beginObs, beginRun, enteredPC, y, h, args, enteredSP, enteredMem, enteredPtr, enteredCount⟩ :=
     call.load_replay
@@ -176,10 +176,18 @@ theorem Invocation.serial {base : BitVec 64} (call : Invocation base) :
     · simp [abiSafety_fragments.1, full_abi, tailABI, finish_abi]
     · rw [restored, completedSP]
       exact BitVec.sub_add_cancel _ _
-  · intro p _ outsideY outsideScratch
+  · intro p outsideY outsideScratch
     refine (finalFrame p ?_).trans (completedFrame p outsideScratch)
     rw [finalY]
     exact caller_outside_delta _ call.stateExtent p outsideY
 
+theorem Invocation.serial {base : BitVec 64} (call : Invocation base) :
+    ∃ obs out, Replay (image base) call.cpu (ghashPath (count call.cpu).toNat) obs out ∧
+      (ghashPath (count call.cpu).toNat).all localInstruction = true ∧ obs.length ≤ budget (count call.cpu).toNat ∧ Result call out := by
+  obtain ⟨obs, out, run, allowed, bounded, result⟩ := call.toSerialInvocation.serial
+  exact ⟨obs, out, run, allowed, bounded, result.output, result.returns, result.running, result.abi,
+    fun p _ outsideY outsideStack => result.frame p outsideY outsideStack⟩
+
 #print axioms Invocation.serial
+#print axioms SerialInvocation.serial
 end AES128GHASH.ARM64

@@ -1,0 +1,119 @@
+import Proofs.KzgBlobToPoly.RISCVParserEntry
+import Proofs.KzgBlobToPoly.RISCVControl
+import Proofs.Poly1305.RISCV64TraceFlow
+import Proofs.ModularAdd.RISCVAccess
+
+set_option autoImplicit false
+
+namespace Crypto.Kzg.BlobToPoly.RISCV64
+
+open Crypto.RISCV64 (CPU Addr Reg Access Width reg_put reg_advance pc_advance)
+open Crypto.Baseline (Region)
+open Crypto.Poly1305.RISCV64 (Op execute CodeGrants loaded DataGrants checkFragment
+  observations fragment_replay dataGrants_append)
+open Crypto.X25519.Add.RISCV64 (scalar)
+open Crypto.HMACSHA256 (regionSlice stackRegion_slice regionSlice_valid regionSlice_inside stackRegion_aligned)
+open Crypto.HMACSHA256.RISCV64 (enteredFrame enteredFrame_pc enteredFrame_reg enteredFrame_sp)
+open Crypto.ARM64.Imported (caller_region_write caller_region_read)
+open Crypto.P256.ModAdd.RISCV64 (SizedWindows)
+open Crypto.Kzg.FrFromDigest.RISCV64 (phase_grants)
+
+structure Cursor {base : Addr} (c : Invocation base) (s : CPU) (i : Nat) : Prop where
+  pc : s.pc = base + 36#64
+  stack : s.reg 2#5 = c.cpu.reg 2#5 - 112#64
+  output : s.reg 9#5 = c.cpu.reg 10#5
+  input : s.reg 18#5 = c.cpu.reg 11#5
+  count : s.reg 19#5 = BitVec.ofNat 64 c.n
+  index : s.reg 20#5 = BitVec.ofNat 64 i
+
+theorem initialized {base : Addr} (c : Invocation base) : Cursor c (entered c.cpu) 0 := by
+  let t := enteredFrame .key c.cpu
+  have slot (r : Reg) (other : r ≠ 2#5) := enteredFrame_reg .key c.cpu r other
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · change t.pc + 8#64 = _
+    rw [enteredFrame_pc, c.pc, BitVec.add_assoc]
+    rfl
+  · change (((((t.put 9#5 _).put 18#5 _).put 19#5 _).put 20#5 _).advance 8).reg 2#5 = _
+    simpa only [reg_advance, reg_put, if_neg (by decide : (2#5 : Reg) ≠ 20#5),
+      if_neg (by decide : (2#5 : Reg) ≠ 19#5), if_neg (by decide : (2#5 : Reg) ≠ 18#5),
+      if_neg (by decide : (2#5 : Reg) ≠ 9#5), if_neg (by decide : (2#5 : Reg) ≠ 0#5)] using
+        enteredFrame_sp .key c.cpu
+  · unfold entered copiedArgs
+    simpa (config := {decide := true}) only [reg_advance, reg_put, if_true, if_false] using slot 10#5 (by decide)
+  · unfold entered copiedArgs
+    simpa (config := {decide := true}) only [reg_advance, reg_put, if_true, if_false] using slot 11#5 (by decide)
+  · unfold entered copiedArgs
+    simpa (config := {decide := true}) only [reg_advance, reg_put, if_true, if_false] using
+      (slot 12#5 (by decide)).trans c.count
+  · simp (config := {decide := true}) [entered, copiedArgs, reg_advance, reg_put]
+
+theorem saved_slice (s : CPU) : regionSlice (stackArea s) 224 112 = savedArea s :=
+  stackRegion_slice _ _ _ _ (by decide)
+
+theorem saved_valid {base : Addr} (c : Invocation base) : (savedArea c.cpu).Valid := by
+  rw [← saved_slice]
+  exact regionSlice_valid _ _ _ c.stack_valid (by change 224 + 112 ≤ 336; decide)
+
+theorem saved_inside {base : Addr} (c : Invocation base) (p : Addr) (held : (savedArea c.cpu).Contains p) :
+    (stackArea c.cpu).Contains p := by
+  rw [← saved_slice] at held
+  exact regionSlice_inside _ _ _ c.stack_valid (by change 224 + 112 ≤ 336; decide) p held
+
+theorem saved_aligned {base : Addr} (c : Invocation base) : (savedArea c.cpu).base.toNat % 8 = 0 := by
+  have aligned := stackRegion_aligned (c.cpu.reg 2#5) 112 c.stackAlign (by decide)
+    (by have := c.stackRoom; omega)
+  change (savedArea c.cpu).base.toNat % 16 = 0 at aligned
+  omega
+
+private theorem aligned_addr (p : Addr) (offset : Nat) (baseAlign : p.toNat % 8 = 0)
+    (align : offset % 8 = 0) : (p + BitVec.ofNat 64 offset).toNat % 8 = 0 := by
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64)]
+  rw [Nat.add_mod, baseAlign]
+  simpa only [Nat.zero_add, Nat.mod_mod, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64)] using align
+
+theorem read_window (s : CPU) (r : Region) (extent : r.Valid) (aligned : r.base.toNat % 8 = 0)
+    (allows : ∀ p, r.Contains p → s.mem.canRead p 1 = true)
+    (off : Nat) (word : off % 8 = 0) (fits : off + 8 ≤ r.bytes) :
+    (Access.read (r.base + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
+  simp only [Access.permitted, Width.bytes, Bool.and_eq_true, beq_iff_eq]
+  exact ⟨aligned_addr _ _ aligned word, caller_region_read _ _ extent allows _ _ fits⟩
+
+private theorem write_window (s : CPU) (r : Region) (extent : r.Valid) (aligned : r.base.toNat % 8 = 0)
+    (allows : ∀ p, r.Contains p → s.mem.canWrite p 1 = true)
+    (off : Nat) (word : off % 8 = 0) (fits : off + 8 ≤ r.bytes) :
+    (Access.write (r.base + BitVec.ofNat 64 off) .double).permitted s.mem = true := by
+  simp only [Access.permitted, Width.bytes, Bool.and_eq_true, beq_iff_eq]
+  exact ⟨aligned_addr _ _ aligned word, caller_region_write _ _ extent allows _ _ fits⟩
+
+set_option maxRecDepth 8192 in
+theorem entry_grants {base : Addr} (c : Invocation base) : DataGrants enter c.cpu := by
+  let reserve := scalar (.addi 2 2 (-112#64)) 2
+  have h : enter = [reserve] ++ storeSlots ++ entryArgs := rfl
+  have windows : SizedWindows 112 [] [2#5] (reserve.step c.cpu) := by
+    refine ⟨by simp, ?_⟩
+    intro reg inListed off alignment fits
+    have which : reg = 2#5 := by simpa using inListed
+    subst reg
+    have sp : (reserve.step c.cpu).reg 2#5 = (savedArea c.cpu).base := by
+      change ((c.cpu.advance 2).put 2#5 (c.cpu.reg 2#5 + (-112#64))).reg 2#5 = _
+      have putSP (u : CPU) (value : Addr) : (u.put 2#5 value).reg 2#5 = value := by rw [reg_put]; rfl
+      rw [putSP]
+      change c.cpu.reg 2#5 + (-112#64) = c.cpu.reg 2#5 - 112#64
+      rw [BitVec.sub_eq_add_neg]
+    rw [sp]
+    exact write_window c.cpu (savedArea c.cpu) (saved_valid c) (saved_aligned c)
+      (fun p held => c.stackWrite p (saved_inside c p held)) off alignment fits
+  have stores := phase_grants (ops := storeSlots) windows (by decide +kernel)
+  rw [h, dataGrants_append, dataGrants_append]
+  exact ⟨⟨⟨rfl, trivial⟩, stores⟩, ⟨rfl, rfl, rfl, rfl, trivial⟩⟩
+
+theorem entry_path {base : Addr} (c : Invocation base) :
+    Path base c.cpu (observations enter c.cpu) (entered c.cpu) := by
+  have site : c.cpu.pc = base + BitVec.ofNat 64 0 := by simpa using c.pc
+  obtain ⟨events, replay⟩ := fragment_replay fragments_checked.1 site
+    (c.images .wrapper) (c.code_rights .wrapper) (entry_grants c)
+  have ran := Path.single .wrapper replay
+  rw [replay.observations_eq, enter_effect] at ran
+  exact ran
+
+end Crypto.Kzg.BlobToPoly.RISCV64

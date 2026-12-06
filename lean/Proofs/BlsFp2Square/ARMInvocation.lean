@@ -29,12 +29,11 @@ def scopeAt (base : Word) (s : Arm64.State) : BorrowScope where
     ((pairRegion (layout s).input).Contains p ∧ ¬(pairRegion (layout s).output).Contains p)
   exclusive p := (pairRegion (layout s).output).Contains p ∨ (stack s).Contains p
 
-structure Invocation (base : Word) where
+structure LocalInvocation (base : Word) where
   cpu : Arm64.State
   pc : cpu.pc = base
   live : cpu.status = .Running
   map : ∀ i : Image, (i.program base).CodeLoaded cpu.mem
-  permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
   codesValid : ∀ i : Image, (imageRegion base i).Valid
   inputValid : (pairRegion (layout cpu).input).Valid
   outputValid : (pairRegion (layout cpu).output).Valid
@@ -63,6 +62,10 @@ structure Invocation (base : Word) where
   inputAligned : (layout cpu).input.toNat % 8 = 0
   outputAligned : (layout cpu).output.toNat % 8 = 0
 
+/-- The local serial premises are reusable under a containing routine's borrow. -/
+structure Invocation (base : Word) extends LocalInvocation base where
+  permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
+
 theorem scratch_region (s : Arm64.State) : temporaryRegion (layout s).scratch = slice (stack s) 32 192 := by
   have addr : s.sp - 288#64 = s.sp - 320#64 + 32#64 := by bv_omega
   simp only [layout, temporaryRegion, slice, stack, addr]
@@ -74,28 +77,28 @@ theorem frame_eq (s : Arm64.State) : (saveRegion s).base = s.sp - 96#64 := by
   change (s.sp - 320#64) + 224#64 = _
   bv_omega
 
-theorem scratch_inside {base : Word} (c : Invocation base) (p : Word) :
+theorem scratch_inside {base : Word} (c : LocalInvocation base) (p : Word) :
     (temporaryRegion (layout c.cpu).scratch).Contains p → (stack c.cpu).Contains p := by
   rw [scratch_region]
   exact slice_inside _ _ _ c.stackValid (by change _ ≤ 320; decide) (by decide) p
 
-theorem spill_inside {base : Word} (c : Invocation base) (p : Word) :
+theorem spill_inside {base : Word} (c : LocalInvocation base) (p : Word) :
     (layout c.cpu).leafSpill.Contains p → (stack c.cpu).Contains p := by
   rw [spill_region]
   exact slice_inside _ _ _ c.stackValid (by change _ ≤ 320; decide) (by decide) p
 
-theorem saved_inside {base : Word} (c : Invocation base) (p : Word) :
+theorem saved_inside {base : Word} (c : LocalInvocation base) (p : Word) :
     (saveRegion c.cpu).Contains p → (stack c.cpu).Contains p :=
   slice_inside _ _ _ c.stackValid (by change _ ≤ 320; decide) (by decide) p
 
-theorem save_valid {base : Word} (c : Invocation base) : (saveRegion c.cpu).Valid :=
+theorem save_valid {base : Word} (c : LocalInvocation base) : (saveRegion c.cpu).Valid :=
   slice_valid _ _ _ c.stackValid (by change _ ≤ 320; decide) (by decide)
 
-theorem spill_valid {base : Word} (c : Invocation base) : (layout c.cpu).leafSpill.Valid := by
+theorem spill_valid {base : Word} (c : LocalInvocation base) : (layout c.cpu).leafSpill.Valid := by
   rw [spill_region]
   exact slice_valid _ _ _ c.stackValid (by change _ ≤ 320; decide) (by decide)
 
-theorem layout_valid {base : Word} (c : Invocation base) : (layout c.cpu).Valid := by
+theorem layout_valid {base : Word} (c : LocalInvocation base) : (layout c.cpu).Valid := by
   refine ⟨c.inputValid, c.outputValid, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [scratch_region]
     exact slice_valid _ _ _ c.stackValid (by change _ ≤ 320; decide) (by decide)
@@ -107,13 +110,13 @@ theorem layout_valid {base : Word} (c : Invocation base) : (layout c.cpu).Valid 
     exact slices_disjoint (stack c.cpu) 0 32 32 192 c.stackValid (by decide)
       (by change _ ≤ 320; decide) (by decide) (by decide)
 
-theorem frame_write {base : Word} (c : Invocation base) (i : Fin 12) :
+theorem frame_write {base : Word} (c : LocalInvocation base) (i : Fin 12) :
     c.cpu.mem.canWrite (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
   rw [← frame_eq]
   exact caller_region_write _ _ (save_valid c) (fun p inFrame => c.writeStack p (saved_inside c p inFrame)) _ _
     (by have := i.isLt; change _ ≤ 96; omega)
 
-theorem captured_facts {base : Word} (c : Invocation base) : Captured c.cpu (captured c.cpu) :=
+theorem captured_facts {base : Word} (c : LocalInvocation base) : Captured c.cpu (captured c.cpu) :=
   capture_effect c.cpu c.spAligned c.saveAligned (frame_write c)
 
 end Crypto.BlsFp2Square.ARM64

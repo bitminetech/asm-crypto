@@ -1,0 +1,3 @@
+import Proofs.Ed25519PublicKey.ARM64Equal
+import Proofs.Ed25519PublicKey.X86Equal
+import Proofs.Ed25519PublicKey.RISCV64Equal

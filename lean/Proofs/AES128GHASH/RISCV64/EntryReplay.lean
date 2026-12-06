@@ -15,7 +15,7 @@ private theorem stack_enter_ops :
     [scalarGhash (.addi 2 2 (-32#64)) 2, scalarGhash (.store .double 8 2 16) 2,
       scalarGhash (.store .double 9 2 24) 2] := rfl
 
-private theorem stack_grants {base : Addr} (call : Invocation base) :
+private theorem stack_grants {base : Addr} (call : SerialInvocation base) :
     OperandGrants (stackEnter.map GhashOp.aes) call.cpu := by
   let allocated := (scalarGhash (.addi 2 2 (-32#64)) 2).step call.cpu
   let saved := (scalarGhash (.store .double 8 2 16) 2).step allocated
@@ -67,7 +67,7 @@ private theorem pair_grants (s : CPU) (hi lo ptr : Reg)
     rw [stablePtr, stableMem, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact readable _ (by omega)
 
-private theorem enter_grants {base : Addr} (call : Invocation base) :
+private theorem enter_grants {base : Addr} (call : SerialInvocation base) :
     OperandGrants (enterCode.map GhashOp.aes) call.cpu := by
   let initial := call.cpu
   let pushed := runDecoded stackEnter initial
@@ -111,7 +111,7 @@ private theorem enter_grants {base : Addr} (call : Invocation base) :
   simp only [fold]
   exact ⟨⟨⟨stack_grants call, yData⟩, hData⟩, reduction⟩
 
-theorem replay_entry {base : Addr} (call : Invocation base) :
+theorem replay_serial_entry {base : Addr} (call : SerialInvocation base) :
     Replay base call.cpu (enterCode.map GhashOp.aes) (observations (enterCode.map GhashOp.aes) call.cpu)
       (runDecoded enterCode call.cpu) := by
   have links : checkMemoryFragment 0 (enterCode.map GhashOp.aes) = true := by decide +kernel
@@ -121,6 +121,10 @@ theorem replay_entry {base : Addr} (call : Invocation base) :
     exact call.entry
   have path := replay_memory_fragment links address call.code call.executable (enter_grants call)
   rwa [map_run] at path
+
+theorem replay_entry {base : Addr} (call : Invocation base) :
+    Replay base call.cpu (enterCode.map GhashOp.aes) (observations (enterCode.map GhashOp.aes) call.cpu)
+      (runDecoded enterCode call.cpu) := replay_serial_entry call.serial
 
 #print axioms replay_entry
 end AES128GHASH.RV64

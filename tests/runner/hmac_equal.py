@@ -143,6 +143,18 @@ AES_GHASH = Proof(
 )
 
 
+def check_aes_gcm_ae_artifacts(build, nm, root):
+    from check_aes128_gcm_ae_linked_images import check
+    return check(build, nm, root)
+
+
+AES_GCM_AE = Proof(
+    "aes128-gcm-ae", "AES128GCMAE", "docs/reference/gcm.md", ("crypto_aes128_gcm_ae",),
+    check_aes_gcm_ae_artifacts, KECCAK.targets, module="AES128GCMAEEqual", review_name="aes128-gcm-ae",
+    result_functions=AES_GHASH.result_functions,
+)
+
+
 def check_sha512_init_artifacts(build, nm, root):
     from check_sha512_init_linked_images import check
     return check(build, nm, root)
@@ -421,6 +433,19 @@ X25519 = Proof(
 )
 
 
+def check_ed25519_public_key_artifacts(build, nm, root):
+    from check_ed25519_public_key_linked_images import check
+    return check(build, nm, root)
+
+
+ED25519_PUBLIC_KEY = Proof(
+    "ed25519-public-key", "Ed25519.PublicKey", "docs/reference/ed25519.md",
+    ("crypto_ed25519_public_key",), check_ed25519_public_key_artifacts, KECCAK.targets,
+    module="Ed25519PublicKey.AllEqual", review_name="ed25519-public-key",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
 def check_ed25519_fe_mul_artifacts(build, nm, root):
     from check_ed25519_fe_mul_linked_images import check
     return check(build, nm, root)
@@ -528,6 +553,19 @@ BLS_G1_DOUBLE = Proof(
     "bls-g1-double", "BlsG1Double", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_double",), check_bls_g1_double_artifacts, KECCAK.targets,
     module="BlsG1DoubleEqual", review_name="bls-g1-double",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_g2_double_artifacts(build, nm, root):
+    from check_bls_g2_double_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G2_DOUBLE = Proof(
+    "bls-g2-double", "BlsG2Double", "docs/reference/bls12-381.md",
+    ("crypto_bls_g2_double",), check_bls_g2_double_artifacts, KECCAK.targets,
+    module="BlsG2DoubleEqual", review_name="bls-g2-double",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -1127,6 +1165,18 @@ KZG_DOMAIN = Proof(
 )
 
 
+def check_kzg_shift_vals_artifacts(build, nm, root):
+    from check_kzg_shift_vals_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_SHIFT_VALS = Proof(
+    "kzg-shift-vals", "Kzg.ShiftVals", "docs/reference/kzg-cells.md", ("crypto_kzg_shift_vals",),
+    check_kzg_shift_vals_artifacts, KECCAK.targets, module="KzgShiftVals", review_name="kzg-shift-vals",
+    result_functions=KZG_CELL_INDICES.result_functions,
+)
+
+
 def check_kzg_fr_pow_artifacts(build, nm, root):
     from check_kzg_fr_inverse_linked_images import check
     return check(build, nm, root)
@@ -1159,6 +1209,18 @@ def check_kzg_fr_from_bytes_artifacts(build, nm, root):
 KZG_FR_FROM_BYTES = Proof(
     "kzg-fr-from-bytes", "Kzg.FrFromBytes", "docs/reference/kzg.md", ("crypto_kzg_fr_from_bytes",),
     check_kzg_fr_from_bytes_artifacts, KECCAK.targets, module="KzgFrFromBytes", review_name="kzg-fr-from-bytes",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_blob_to_poly_artifacts(build, nm, root):
+    from check_kzg_blob_to_poly_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_BLOB_TO_POLY = Proof(
+    "kzg-blob-to-poly", "Kzg.BlobToPoly", "docs/reference/kzg.md", ("crypto_kzg_blob_to_poly",),
+    check_kzg_blob_to_poly_artifacts, KECCAK.targets, module="KzgBlobToPoly", review_name="kzg-blob-to-poly",
     result_functions=KZG_FR_SUB.result_functions,
 )
 
@@ -1419,6 +1481,7 @@ def main():
     selection.add_argument("--ctr", dest="proof", action="store_const", const=CTR)
     selection.add_argument("--aes-core", dest="proof", action="store_const", const=AES_CORE)
     selection.add_argument("--aes-ghash", dest="proof", action="store_const", const=AES_GHASH)
+    selection.add_argument("--aes-gcm-ae", dest="proof", action="store_const", const=AES_GCM_AE)
     selection.add_argument("--sha512-init", dest="proof", action="store_const", const=SHA512_INIT)
     selection.add_argument("--x25519-cswap", dest="proof", action="store_const", const=X25519_CSWAP)
     selection.add_argument("--kzg-cell-indices", dest="proof", action="store_const", const=KZG_CELL_INDICES)
@@ -1429,6 +1492,7 @@ def main():
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
     selection.add_argument("--bls-g1-neg", dest="proof", action="store_const", const=BLS_G1_NEG)
     selection.add_argument("--bls-g1-double", dest="proof", action="store_const", const=BLS_G1_DOUBLE)
+    selection.add_argument("--bls-g2-double", dest="proof", action="store_const", const=BLS_G2_DOUBLE)
     selection.add_argument("--bls-g2-neg", dest="proof", action="store_const", const=BLS_G2_NEG)
     selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
     selection.add_argument("--bls-fp-sub", dest="proof", action="store_const", const=BLS_FP_SUB)
@@ -1472,9 +1536,11 @@ def main():
     selection.add_argument("--kzg-fr-inverse", dest="proof", action="store_const", const=KZG_FR_INVERSE)
     selection.add_argument("--kzg-roots-of-unity", dest="proof", action="store_const", const=KZG_ROOTS_OF_UNITY)
     selection.add_argument("--kzg-domain", dest="proof", action="store_const", const=KZG_DOMAIN)
+    selection.add_argument("--kzg-shift-vals", dest="proof", action="store_const", const=KZG_SHIFT_VALS)
     selection.add_argument("--kzg-fr-pow", dest="proof", action="store_const", const=KZG_FR_POW)
     selection.add_argument("--kzg-fr-to-bytes", dest="proof", action="store_const", const=KZG_FR_TO_BYTES)
     selection.add_argument("--kzg-fr-from-bytes", dest="proof", action="store_const", const=KZG_FR_FROM_BYTES)
+    selection.add_argument("--kzg-blob-to-poly", dest="proof", action="store_const", const=KZG_BLOB_TO_POLY)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)
     for name, proof in MODULAR_PROOFS.items():
         selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)
@@ -1482,6 +1548,7 @@ def main():
     selection.add_argument("--x25519-mul", dest="proof", action="store_const", const=X25519_MUL)
     selection.add_argument("--x25519-invert", dest="proof", action="store_const", const=X25519_INVERT)
     selection.add_argument("--x25519", dest="proof", action="store_const", const=X25519)
+    selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
     selection.add_argument("--ed25519-fe-mul", dest="proof", action="store_const", const=ED25519_FE_MUL)
     selection.add_argument("--kzg-fr-neg", dest="proof", action="store_const", const=KZG_FR_NEG)
     selection.add_argument("--kzg-bit-reversal", dest="proof", action="store_const", const=KZG_BIT_REVERSAL)

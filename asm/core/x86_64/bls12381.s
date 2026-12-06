@@ -1670,11 +1670,7 @@ LOCAL_FUNCTION crypto_bls_g2_double
     ENTER   HD_SIZE
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    IS_ZERO %rbp, 192, 96
-    jnz     1f
-    COPY    %rbx, 0, %rbp, 0, 288
-    LEAVE   HD_SIZE
-1:  F2SQR   %rsp, HD_A, %rbp, 0
+    F2SQR   %rsp, HD_A, %rbp, 0
     F2SQR   %rsp, HD_B, %rbp, 96
     F2SQR   %rsp, HD_C, %rsp, HD_B
     F2ADD   %rsp, HD_T, %rbp, 0, %rsp, HD_B
@@ -1695,8 +1691,17 @@ LOCAL_FUNCTION crypto_bls_g2_double
     F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_T
     F2ADD   %rsp, HD_T, %rbp, 96, %rbp, 96
     F2MUL   %rsp, HD_Z, %rsp, HD_T, %rbp, 192
-    COPY    %rbx, 0, %rsp, HD_X, 288
+    /* Select each word with the same memory accesses. */
+    IS_ZERO %rbp, 192, 96
+    .irp    off, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 264, 272, 280
+    mov     HD_X+\off(%rsp), %rax
+    mov     \off(%rbp), %r9
+    cmovz   %r9, %rax
+    mov     %rax, \off(%rbx)
+    .endr
     LEAVE   HD_SIZE
+    /* Preserve the surrounding symbols' linked positions. */
+    .fill   211, 1, 0x90
 END_FUNCTION crypto_bls_g2_double
 
 /* crypto_bls_g2_add(result, first, second): first + second (G2.add). result may be first or second. */

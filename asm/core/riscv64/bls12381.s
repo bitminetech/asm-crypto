@@ -2020,11 +2020,7 @@ LOCAL_FUNCTION crypto_bls_g2_double
     ENTER   HD_SIZE
     mv      s1, a0
     mv      s2, a1
-    IS_ZERO s2, 192, 96
-    bnez    t0, 1f
-    COPY    s1, 0, s2, 0, 288
-    LEAVE   HD_SIZE
-1:  F2SQR   sp, HD_A, s2, 0          # A = X * X
+    F2SQR   sp, HD_A, s2, 0          # A = X * X
     F2SQR   sp, HD_B, s2, 96        # B = Y * Y
     F2SQR   sp, HD_C, sp, HD_B    # C = B * B
     F2ADD   sp, HD_T, s2, 0, sp, HD_B       # D = 2 ((X + B)^2 - A - C)
@@ -2045,8 +2041,28 @@ LOCAL_FUNCTION crypto_bls_g2_double
     F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_T
     F2ADD   sp, HD_T, s2, 96, s2, 96        # z' = 2 Y Z
     F2MUL   sp, HD_Z, sp, HD_T, s2, 192
-    COPY    s1, 0, sp, HD_X, 288
+    # Both cases read the same coordinates and make the same stores.
+    IS_ZERO s2, 192, 96
+    snez    t0, t0
+    neg     t0, t0
+    mv      t4, s2
+    mv      t5, s1
+    addi    t6, sp, HD_X
+    li      t2, 36
+1:  ld      t1, 0(t4)
+    ld      t3, 0(t6)
+    xor     t3, t3, t1
+    and     t3, t3, t0
+    xor     t1, t1, t3
+    sd      t1, 0(t5)
+    addi    t4, t4, 8
+    addi    t5, t5, 8
+    addi    t6, t6, 8
+    addi    t2, t2, -1
+    bnez    t2, 1b
     LEAVE   HD_SIZE
+    # Preserve the surrounding symbols' linked positions.
+    .fill   30, 2, 0x0001
 END_FUNCTION crypto_bls_g2_double
 
 /*

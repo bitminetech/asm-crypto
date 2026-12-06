@@ -6,7 +6,7 @@ namespace Crypto.AES128CTR.X86_64
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event platformState scalar_platform_frame)
 
-private theorem ctr_platform_step {i : Instr} (form : CtrLocalForm i) (s : Cpu) (live : s.ms = none) :
+theorem CtrLocalForm.platform {i : Instr} (form : CtrLocalForm i) (s : Cpu) (live : s.ms = none) :
     platformState (step i s) = platformState s := by
   cases form with
   | scalar known => exact scalar_platform_frame i s known
@@ -32,6 +32,6 @@ theorem CtrNativeRun.keeps_platform {base : Val} {authority : Authority} {s out 
     (run : CtrNativeRun base authority s events out) : platformState out = platformState s := by
   induction run with
   | nil => rfl
-  | step live _ form _ _ _ ih => exact ih.trans (ctr_platform_step form _ live)
+  | step live _ form _ _ _ ih => exact ih.trans (form.platform _ live)
 
 end Crypto.AES128CTR.X86_64

@@ -38,10 +38,11 @@ private theorem no_windows {size : Nat} {code : List Op} {s : CPU}
 
 theorem allocated_registers (s : CPU) :
     (runDecoded allocate s).pc = s.pc + 2#64 ∧ (runDecoded allocate s).reg 2 = (layout s).scratch := by
-  simp (config := {decide := true}) [allocate, runDecoded, layout, callerEnter, scalar, Op.step,
-    Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
-    Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, CPU.reg, CPU.put,
-    CPU.advance, BitVec.sub_eq_add_neg]
+  let allocated := (s.advance 2).put 2#5 (s.reg 2#5 + (-304#64))
+  change allocated.pc = s.pc + 2#64 ∧ allocated.reg 2#5 = s.reg 2#5 - 304#64
+  refine ⟨rfl, ?_⟩
+  simp only [allocated, Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance,
+    if_neg (by decide : (2#5 : Crypto.RISCV64.Reg) ≠ 0), if_true, BitVec.sub_eq_add_neg]
 
 private theorem work_write {s curr : CPU} (p : Permissions s curr) (off : Nat)
     (aligned : off % 8 = 0) (fits : off+8 ≤ 304) :

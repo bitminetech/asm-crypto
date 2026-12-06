@@ -85,6 +85,14 @@ crypto_aes128_gcm_ae(key, iv, plaintext, aad, sealed) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `key`, `iv`, `plaintext`, `aad`, `sealed`.
 
+### Reference
+
+- [AES-128-GCM sealing with the pinned EthLib AES cipher](../../lean/Reference/AES128GCMAE.lean).
+
+### Proofs
+
+- `equal`: Covers successful sealing, the buffer-too-small return, borrowed buffers and stack, and paired instruction and access traces. The checked profiles record the core ABI, alignment, linked image and pinned ISA models. Statement: [ARM64, x86-64 and RV64](../../lean/Proofs/AES128GCMAEEqual.lean).
+
 ## Function `crypto_aes128_gcm_ad`
 
 Checks the tag of C || T and writes the plaintext P.

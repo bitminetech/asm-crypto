@@ -1273,11 +1273,11 @@ crypto_kzg_blob_to_poly(poly, bytes, count) -> status
 ### Returns
 
 - `CRYPTO_OK`: `poly` holds the values.
-- `CRYPTO_INVALID_ENCODING`: a value is r or more. The values before it are written.
+- `CRYPTO_INVALID_ENCODING`: a value is r or more. Earlier decoded values are written. The failing slot and all following slots stay unchanged.
 
 ### Caller must
 
-- Keep `poly` apart from `bytes`.
+- Lend disjoint arrays of `32 * count` bytes. The encodings in `bytes` are public. The caller discards the output after a failure.
 
 ### Function does
 
@@ -1287,10 +1287,12 @@ crypto_kzg_blob_to_poly(poly, bytes, count) -> status
 
 - Writes more than `poly` and its own stack.
 - Makes an OS call.
+- Accesses either array when `count` is zero.
 
 ### Limits
 
 - Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Peak transitive writable stack: 200 bytes on x86-64, plus the shared incoming return slot, 224 bytes on ARM64, and 336 bytes on RV64.
 
 ### ABI
 
@@ -1298,6 +1300,15 @@ crypto_kzg_blob_to_poly(poly, bytes, count) -> status
 - Symbol: `crypto_kzg_blob_to_poly`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `poly`, `bytes`, `count`.
+
+### Reference
+
+- [EthLib reference adapter](../../lean/Reference/KzgBlobToPoly.lean).
+
+### Proofs
+
+- [First-invalid reference bridge](../../lean/Proofs/KzgBlobToPoly/ReferencePrefix.lean).
+- Linked equality statements for [ARM64](../../lean/Proofs/KzgBlobToPoly/ARMEqual.lean), [x86-64](../../lean/Proofs/KzgBlobToPoly/X86Equal.lean), and [RV64](../../lean/Proofs/KzgBlobToPoly/RISCVEqual.lean).
 
 ## Function `crypto_kzg_validate_g1`
 
