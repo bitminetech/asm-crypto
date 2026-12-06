@@ -154,6 +154,24 @@ class ReplayProvenance(unittest.TestCase):
         self.assertIsNone(evidence.lookup(index, record["proof"], identity, scope_v2=record["scope_key"]))
         evidence.verify(record, record["proof"], identity, index, scope_v2=record["scope_key_v2"])
 
+    def test_partial_index_keeps_missing_checks_from_previous_protected_run(self):
+        latest = {"run_id": 98, "proofs": {self.record["proof"]: {**self.record, "run_id": 98}}}
+        inherited = {**self.record, "proof": "kzg-domain"}
+        previous = {"run_id": 97, "proofs": {self.record["proof"]: self.record, "kzg-domain": inherited}}
+        merged = evidence.include_previous(latest, previous)
+        self.assertEqual(merged["proofs"][self.record["proof"]]["run_id"], 98)
+        self.assertEqual(merged["proofs"]["kzg-domain"], inherited)
+        with patch.object(evidence, "context", return_value=(self.repository, 51, "main")), \
+             patch.object(evidence, "github_api", side_effect=(self.workflow, self.run_data(), self.run_data())), \
+             patch.object(evidence, "downloaded_index", side_effect=(latest, previous)):
+            self.assertEqual(evidence.verify_index(merged), merged)
+        with patch.object(evidence, "context", return_value=(self.repository, 51, "main")), \
+             patch.object(evidence, "github_api", side_effect=(
+                 self.workflow, self.run_data(), self.run_data(head_branch="feature"))), \
+             patch.object(evidence, "downloaded_index", return_value=latest):
+            with self.assertRaisesRegex(ValueError, "protected verifier"):
+                evidence.verify_index(merged)
+
     def test_model_archive_selection_requires_successful_default_branch_producer(self):
         workflow = {"id": 200, "path": ".github/workflows/ci.yml"}
         commit = "a" * 40
