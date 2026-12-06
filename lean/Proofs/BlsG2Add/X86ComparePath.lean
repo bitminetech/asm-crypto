@@ -57,7 +57,7 @@ theorem compare_grants (a : Authority) (s : Cpu) (live : s.ms = none)
   have addr : next.regs.get .rdx = s.regs.get .rdx := by rw [load]; exact Regs.get_set_ne _ _ _ _ (show GPR.r8 ≠ .rdx by decide)
   have firstObs : access s (loadQ .r8 (fromReg .rcx) 3) = some [⟨false,s.regs.get .rcx,8⟩] := by
     change some ([⟨false,(fromReg .rcx).addr s (s.rip+3#64),8⟩] : List DataAccess) = _
-    rw [ea_reg] 
+    rw [ea_reg]
   have secondObs : access next ⟨.bin .xor .q (.reg .r8) (.mem (fromReg .rdx)),3⟩ =
       some [⟨false,s.regs.get .rdx,8⟩] := by
     change some ([⟨false,(fromReg .rdx).addr next (next.rip+3#64),8⟩] : List DataAccess) = _

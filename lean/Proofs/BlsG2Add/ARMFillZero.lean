@@ -81,7 +81,7 @@ theorem zero_output (s : State) (offset : BitVec 12) (pairs : Nat)
     rw [ptr]
     exact writes i
   obtain ⟨mem,_,pc,sp,live⟩ := zero_prefix mid pairs pairs (Nat.le_refl _) writable
-  change _ ∧ _ ∧ _ ∧ _ 
+  change _ ∧ _ ∧ _ ∧ _
   exact ⟨by rw [← show mid.mem = s.mem from rfl,← ptr]; exact mem,
     pc,sp,live⟩
 
