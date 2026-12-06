@@ -40,6 +40,11 @@ RECIPES = {
         "tests/runner/lean/Ed25519ScalarMulVectors.lean",
         "tests/runner/lean/CheckEd25519ScalarMul.lean",
     ),
+    "ed25519-scalar-reduce": (
+        "Proofs.Ed25519ScalarReduceEqual",
+        "tests/runner/lean/Ed25519ScalarReduceVectors.lean",
+        "tests/runner/lean/CheckEd25519ScalarReduce.lean",
+    ),
     "ed25519-fe-pow": (
         "Proofs.Ed25519FePow.AllEqual",
         "tests/runner/lean/Ed25519FePowVectors.lean",

@@ -248,6 +248,15 @@ def images(family):
                 f"some (List.range {window}.length)", indexed=True,
             )
         return
+    if family == "ed25519-scalar-reduce":
+        chunks = "Crypto.Ed25519.ScalarReduceImage.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("Ed25519ScalarReduce", ("Models.RISCV64SailDecodePoly", "Models.Ed25519ScalarReduceImage"),
+                    instruction_chunks("Ed25519ScalarReduce", "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
     if family in CHUNK_GROUPS:
         algo, projection, names = CHUNK_GROUPS[family]
         namespace = f"Crypto.{algo}.RISCV64"
