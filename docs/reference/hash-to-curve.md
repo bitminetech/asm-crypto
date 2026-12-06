@@ -730,17 +730,17 @@ The point is the point at infinity, which has no affine form.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `crypto_bls_fp2_sgn0`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `crypto_bls_simple_swu`
 
