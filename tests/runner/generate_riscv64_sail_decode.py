@@ -112,7 +112,7 @@ CHUNK_GROUPS = {
         "bitsliceInstructions", "sboxInstructions", "mixInstructions",
     )),
 }
-IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", *CHUNK_GROUPS)
+IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-secret-key", *CHUNK_GROUPS)
 
 
 def images(family):
@@ -149,6 +149,15 @@ def images(family):
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "bls-secret-key":
+        chunks = "Crypto.BlsSecretKey.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("BlsSecretKey", ("Models.RISCV64SailDecodePoly", "Models.BlsSecretKeyImage"),
+                    instruction_chunks("BlsSecretKey", "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
         return
     if family == "p256-mod-mul":
         chunks = "Crypto.P256.ModMul.RISCV64.instructions"

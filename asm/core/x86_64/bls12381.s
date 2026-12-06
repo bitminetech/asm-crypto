@@ -2545,39 +2545,39 @@ END_FUNCTION crypto_bls_hash_to_g2
 /* ---------------------------------------------------------------- Signatures (Signatures.lean) */
 
 /*
- * crypto_bls_secret_key(scalar, secret_key) -> status: the 32 big-endian
+ * crypto_bls_secret_key(secret_key, scalar) -> status: the 32 big-endian
  * bytes as 4 little-endian limbs (SecretKey.fromBytes).
  * CRYPTO_INVALID_PRIVATE_KEY when the key is 0, or r or more; nothing is
  * written then.
  */
 LOCAL_FUNCTION crypto_bls_secret_key
     UNWIND_END_PROLOGUE
-    mov     24(%rsi), %rax
+    mov     24(%rdi), %rax
     bswap   %rax
-    mov     16(%rsi), %rcx
+    mov     16(%rdi), %rcx
     bswap   %rcx
-    mov     8(%rsi), %rdx
+    mov     8(%rdi), %rdx
     bswap   %rdx
-    mov     (%rsi), %r8
+    mov     (%rdi), %r8
     bswap   %r8
     mov     %rax, %r9
     or      %rcx, %r9
     or      %rdx, %r9
     or      %r8, %r9
+    cmp     924f(%rip), %rax              /* below r? */
+    mov     %rcx, %r10
+    sbb     924f+8(%rip), %r10
+    mov     %rdx, %r10
+    sbb     924f+16(%rip), %r10
+    mov     %r8, %r10
+    sbb     924f+24(%rip), %r10
+    sbb     %r10, %r10
+    test    %r9, %r10                    /* accept iff nonzero and below r */
     jz      8f
-    mov     %rax, %r9                       /* below r? */
-    sub     924f(%rip), %r9
-    mov     %rcx, %r9
-    sbb     924f+8(%rip), %r9
-    mov     %rdx, %r9
-    sbb     924f+16(%rip), %r9
-    mov     %r8, %r9
-    sbb     924f+24(%rip), %r9
-    jnc     8f
-    mov     %rax, (%rdi)
-    mov     %rcx, 8(%rdi)
-    mov     %rdx, 16(%rdi)
-    mov     %r8, 24(%rdi)
+    mov     %rax, (%rsi)
+    mov     %rcx, 8(%rsi)
+    mov     %rdx, 16(%rsi)
+    mov     %r8, 24(%rsi)
     mov     $CRYPTO_OK, %eax
     ret
 8:  mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
@@ -2592,8 +2592,8 @@ FUNCTION crypto_bls_sk_to_pk
     ENTER   SP_SIZE
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    lea     SP_K(%rsp), %rdi
-    mov     %rbx, %rsi
+    mov     %rbx, %rdi
+    lea     SP_K(%rsp), %rsi
     call    crypto_bls_secret_key
     test    %rax, %rax
     jnz     9f
@@ -2619,8 +2619,8 @@ FUNCTION crypto_bls_sign
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rcx, %r13
-    lea     SN_K(%rsp), %rdi
-    mov     %rbx, %rsi
+    mov     %rbx, %rdi
+    lea     SN_K(%rsp), %rsi
     call    crypto_bls_secret_key
     test    %rax, %rax
     jnz     9f
