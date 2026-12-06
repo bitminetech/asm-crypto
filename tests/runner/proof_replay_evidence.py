@@ -29,6 +29,11 @@ RECIPES = {
         "tests/runner/lean/AES128GCMAEVectors.lean",
         "tests/runner/lean/CheckAES128GCMAE.lean",
     ),
+    "aes128-gcm-ad": (
+        "Proofs.AES128GCMADEqual",
+        "tests/runner/lean/AES128GCMADVectors.lean",
+        "tests/runner/lean/CheckAES128GCMAD.lean",
+    ),
     "ed25519-public-key": (
         "Proofs.Ed25519PublicKey.AllEqual",
         "tests/runner/lean/Ed25519PublicKeyVectors.lean",
@@ -223,6 +228,11 @@ RECIPES = {
         "tests/runner/lean/BlsG1AddSelectVectors.lean",
         "tests/runner/lean/CheckBlsG1AddSelect.lean",
     ),
+    "bls-g1-add-affine": (
+        "Proofs.BlsG1AddAffineEqual",
+        "tests/runner/lean/BlsG1AddAffineVectors.lean",
+        "tests/runner/lean/CheckBlsG1AddAffine.lean",
+    ),
     "bls-g2-double": (
         "Proofs.BlsG2DoubleEqual",
         "tests/runner/lean/BlsG2DoubleVectors.lean",
@@ -268,10 +278,20 @@ RECIPES = {
         "tests/runner/lean/KzgFrFromBytesVectors.lean",
         "tests/runner/lean/CheckKzgFrFromBytes.lean",
     ),
+    "bls-secret-key": (
+        "Proofs.BlsSecretKey",
+        "tests/runner/lean/BlsSecretKeyVectors.lean",
+        "tests/runner/lean/CheckBlsSecretKey.lean",
+    ),
     "kzg-blob-to-poly": (
         "Proofs.KzgBlobToPoly",
         "tests/runner/lean/KzgBlobToPolyVectors.lean",
         "tests/runner/lean/CheckKzgBlobToPoly.lean",
+    ),
+    "kzg-challenge": (
+        "Proofs.KzgChallenge",
+        "tests/runner/lean/KzgChallengeVectors.lean",
+        "tests/runner/lean/CheckKzgChallenge.lean",
     ),
     "kzg-fr-from-digest": (
         "Proofs.KzgFrFromDigest",
@@ -450,7 +470,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def requirement_sections(document, functions):
+def requirement_sections(document, functions, *, include_unrelated_contents=True):
     """Select the function contracts and their named in-document dependencies."""
     sections = {}
     shared = []
@@ -479,6 +499,11 @@ def requirement_sections(document, functions):
         if name in sections and name not in selected:
             selected[name] = sections[name]
             todo.extend(re.findall(r"\bcrypto_[a-z0-9_]+\b", sections[name]))
+    if not include_unrelated_contents:
+        unrelated = sections.keys() - selected.keys()
+        navigation = re.compile(r"(?m)^- \[`(crypto_[a-z0-9_]+)`\]\(#function-\1\): [^\n]+\n")
+        shared = [navigation.sub(lambda link: "" if link[1] in unrelated else link[0], section)
+                  if section.startswith("## Contents\n") else section for section in shared]
     return sha(canonical({"version": 1, "shared": shared, "contracts": selected}))
 
 
@@ -486,7 +511,8 @@ def job_name(proof_name):
     return PROOF_JOBS.get(proof_name, proof_name)
 
 
-def keys(root, build, name, statement, requirements, claims, scoped_requirements=None):
+def keys(root, build, name, statement, requirements, claims, scoped_requirements=None,
+         navigation_requirements=None):
     job_id = job_name(name)
     if job_id not in RECIPES:
         raise Ineligible(f"{name} has no replay recipe")
@@ -523,9 +549,11 @@ def keys(root, build, name, statement, requirements, claims, scoped_requirements
         "claims": claims,
     }
     full = sha(canonical(data))
-    scoped = None if scoped_requirements is None else sha(canonical({**data, "requirements": scoped_requirements,
-                                                                    "requirements_scope_version": 1}))
-    return full, scoped
+    def scoped(requirements, version):
+        if requirements is None:
+            return None
+        return sha(canonical({**data, "requirements": requirements, "requirements_scope_version": version}))
+    return full, scoped(scoped_requirements, 1), scoped(navigation_requirements, 2)
 
 
 def key(root, build, name, statement, requirements, claims):
@@ -568,14 +596,23 @@ def downloaded_index(repository, run_id):
                 raise ValueError("invalid verified replay artifact")
             data = json.loads(path.read_bytes())
             fields = {"version", "proof", "key", "commit"}
-            if (type(data) is not dict or set(data) not in (fields, fields | {"scope_key"})
+            optional = {"scope_key", "scope_key_v2"}
+            if (type(data) is not dict or not fields <= data.keys() <= fields | optional
                     or type(data["version"]) is not int or data["version"] != 1 or data["proof"] != path.stem
                     or not re.fullmatch(r"[a-f0-9]{64}", data["key"])
                     or not re.fullmatch(r"[a-f0-9]{40}", data["commit"])
-                    or ("scope_key" in data and not re.fullmatch(r"[a-f0-9]{64}", data["scope_key"]))):
+                    or any(not isinstance(data[field], str) or not re.fullmatch(r"[a-f0-9]{64}", data[field])
+                           for field in optional.intersection(data))):
                 raise ValueError("invalid verified replay record")
             proofs[path.stem] = {**data, "run_id": run_id}
         return {"run_id": run_id, "proofs": proofs}
+
+
+def include_previous(latest, previous):
+    missing = {name: record for name, record in previous["proofs"].items() if name not in latest["proofs"]}
+    if not missing:
+        return latest
+    return {**latest, "previous_run_id": previous["run_id"], "proofs": latest["proofs"] | missing}
 
 
 def select_index():
@@ -584,56 +621,74 @@ def select_index():
     if workflow.get("path") != f".github/workflows/{WORKFLOW}":
         raise ValueError("registered verifier workflow differs")
     runs = github_api(repository, f"actions/workflows/{WORKFLOW}/runs?status=success&per_page=12")
+    latest = None
     for run in runs["workflow_runs"]:
         if not valid_run(run, workflow["id"], repository, repo_id, branch):
             continue
         run_id = run["id"]
         artifacts = github_api(repository, f"actions/runs/{run_id}/artifacts?name={INDEX}")
         if any(item.get("name") == INDEX and not item.get("expired", True) for item in artifacts["artifacts"]):
-            return downloaded_index(repository, run_id)
-    return None
+            index = downloaded_index(repository, run_id)
+            if latest is not None:
+                return include_previous(latest, index)
+            latest = index
+    return latest
 
 
 def verify_index(untrusted):
     run_id = untrusted.get("run_id") if isinstance(untrusted, dict) else None
     if type(run_id) is not int or run_id <= 0:
         raise ValueError("missing trusted replay run identity")
+    previous_run_id = untrusted.get("previous_run_id")
+    if "previous_run_id" in untrusted and (
+            type(previous_run_id) is not int or previous_run_id <= 0 or previous_run_id == run_id):
+        raise ValueError("invalid previous replay run identity")
     repository, repo_id, branch = context()
     workflow = github_api(repository, f"actions/workflows/{WORKFLOW}")
-    run = github_api(repository, f"actions/runs/{run_id}")
-    if not valid_run(run, workflow["id"], repository, repo_id, branch):
-        raise ValueError("replay evidence did not come from the protected verifier")
-    trusted = downloaded_index(repository, run_id)
+
+    def authenticate(selected_id):
+        run = github_api(repository, f"actions/runs/{selected_id}")
+        if not valid_run(run, workflow["id"], repository, repo_id, branch):
+            raise ValueError("replay evidence did not come from the protected verifier")
+        return downloaded_index(repository, selected_id)
+
+    trusted = authenticate(run_id)
+    if previous_run_id is not None:
+        trusted = include_previous(trusted, authenticate(previous_run_id))
     if trusted != untrusted:
         raise ValueError("verified replay index differs")
     return trusted
 
 
-def matches(record, name, identity, scope=None):
+def matches(record, name, identity, scope=None, scope_v2=None):
     return (isinstance(record, dict) and record.get("proof") == name
-            and (record.get("key") == identity or (scope is not None and record.get("scope_key") == scope)))
+            and (record.get("key") == identity
+                 or (scope is not None and record.get("scope_key") == scope)
+                 or (scope_v2 is not None and record.get("scope_key_v2") == scope_v2)))
 
 
-def lookup(index, name, identity, scope=None):
+def lookup(index, name, identity, scope=None, scope_v2=None):
     record = index.get("proofs", {}).get(name)
-    if matches(record, name, identity, scope):
+    if matches(record, name, identity, scope, scope_v2):
         return record
     return None
 
 
-def verify(record, name, identity, index, scope=None):
+def verify(record, name, identity, index, scope=None, scope_v2=None):
     if type(record) is not dict or type(record.get("run_id")) is not int or record["run_id"] <= 0:
         raise ValueError("missing trusted replay run identity")
-    if lookup(index, name, identity, scope) != record:
+    if lookup(index, name, identity, scope, scope_v2) != record:
         raise ValueError("verified replay record differs from these proof inputs")
 
 
-def issue(root, name, identity, output, scope=None):
+def issue(root, name, identity, output, scope=None, scope_v2=None):
     commit = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
     output.parent.mkdir(parents=True, exist_ok=True)
     record = {"version": 1, "proof": name, "key": identity, "commit": commit}
     if scope is not None:
         record["scope_key"] = scope
+    if scope_v2 is not None:
+        record["scope_key_v2"] = scope_v2
     output.write_bytes(canonical(record))
 
 

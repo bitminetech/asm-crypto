@@ -1116,7 +1116,7 @@ FUNCTION crypto_bls_g1_add
 END_FUNCTION crypto_bls_g1_add
 
 /*
- * crypto_bls_g1_add_affine(result, point, xy): point + (x, y), for the
+ * crypto_bls_g1_add_affine(point, xy, result) -> status: point + (x, y), for the
  * affine (x, y) of a point that is not the point at infinity
  * (madd-2007-bl). Each coordinate is that of crypto_bls_g1_add with second =
  * (x, y, 1): with z1z1 = Z1^2, u2 = x z1z1 and s2 = y Z1 z1z1, h = u2 - X1,
@@ -1140,14 +1140,14 @@ END_FUNCTION crypto_bls_g1_add
 .set GB_SIZE, 632
 LOCAL_FUNCTION crypto_bls_g1_add_affine
     ENTER   GB_SIZE
-    mov     %rdi, %rbx                      /* result */
-    mov     %rsi, %rbp                      /* point */
-    mov     %rdx, %r12                      /* xy */
+    mov     %rdx, %rbx                      /* result */
+    mov     %rdi, %rbp                      /* point */
+    mov     %rsi, %r12                      /* xy */
     IS_ZERO %rbp, 96, 48
     jnz     1f
     COPY    %rbx, 0, %r12, 0, 96              /* point at infinity: (x, y, 1) */
     SET_ONE %rbx, 96
-    LEAVE   GB_SIZE
+    jmp     5f
 1:  FMUL    %rsp, GB_Z1Z1, %rbp, 96, %rbp, 96
     FMUL    %rsp, GB_U2, %r12, 0, %rsp, GB_Z1Z1
     FMUL    %rsp, GB_S2, %r12, 48, %rbp, 96
@@ -1159,11 +1159,11 @@ LOCAL_FUNCTION crypto_bls_g1_add_affine
     mov     %rbx, %rdi                      /* equal points: double */
     mov     %rbp, %rsi
     call    crypto_bls_g1_double
-    LEAVE   GB_SIZE
+    jmp     5f
 3:  SET_ONE %rbx, 0                          /* opposite points: infinity */
     SET_ONE %rbx, 48
     ZERO    %rbx, 96, 48
-    LEAVE   GB_SIZE
+    jmp     5f
 4:  FSUB    %rsp, GB_H, %rsp, GB_U2, %rbp, 0     /* h = u2 - X1 */
     FMUL    %rsp, GB_HH, %rsp, GB_H, %rsp, GB_H   /* hh = h^2, i = 4 hh, j = h i */
     FADD    %rsp, GB_I, %rsp, GB_HH, %rsp, GB_HH
@@ -1186,8 +1186,13 @@ LOCAL_FUNCTION crypto_bls_g1_add_affine
     FSUB    %rsp, GB_T, %rsp, GB_T, %rsp, GB_Z1Z1
     FSUB    %rsp, GB_Z, %rsp, GB_T, %rsp, GB_HH
     COPY    %rbx, 0, %rsp, GB_X, 144
+5:
+    xor     %eax, %eax
     LEAVE   GB_SIZE
 END_FUNCTION crypto_bls_g1_add_affine
+
+/* Preserve the linked offsets of the following routines. */
+    .fill 37, 1, 0x90        /* nop */
 
 /* crypto_bls_g1_neg(point, negated) -> status: (X, -Y, Z) (G1.neg). */
 FUNCTION crypto_bls_g1_neg
@@ -2545,39 +2550,39 @@ END_FUNCTION crypto_bls_hash_to_g2
 /* ---------------------------------------------------------------- Signatures (Signatures.lean) */
 
 /*
- * crypto_bls_secret_key(scalar, secret_key) -> status: the 32 big-endian
+ * crypto_bls_secret_key(secret_key, scalar) -> status: the 32 big-endian
  * bytes as 4 little-endian limbs (SecretKey.fromBytes).
  * CRYPTO_INVALID_PRIVATE_KEY when the key is 0, or r or more; nothing is
  * written then.
  */
 LOCAL_FUNCTION crypto_bls_secret_key
     UNWIND_END_PROLOGUE
-    mov     24(%rsi), %rax
+    mov     24(%rdi), %rax
     bswap   %rax
-    mov     16(%rsi), %rcx
+    mov     16(%rdi), %rcx
     bswap   %rcx
-    mov     8(%rsi), %rdx
+    mov     8(%rdi), %rdx
     bswap   %rdx
-    mov     (%rsi), %r8
+    mov     (%rdi), %r8
     bswap   %r8
     mov     %rax, %r9
     or      %rcx, %r9
     or      %rdx, %r9
     or      %r8, %r9
+    cmp     924f(%rip), %rax              /* below r? */
+    mov     %rcx, %r10
+    sbb     924f+8(%rip), %r10
+    mov     %rdx, %r10
+    sbb     924f+16(%rip), %r10
+    mov     %r8, %r10
+    sbb     924f+24(%rip), %r10
+    sbb     %r10, %r10
+    test    %r9, %r10                    /* accept iff nonzero and below r */
     jz      8f
-    mov     %rax, %r9                       /* below r? */
-    sub     924f(%rip), %r9
-    mov     %rcx, %r9
-    sbb     924f+8(%rip), %r9
-    mov     %rdx, %r9
-    sbb     924f+16(%rip), %r9
-    mov     %r8, %r9
-    sbb     924f+24(%rip), %r9
-    jnc     8f
-    mov     %rax, (%rdi)
-    mov     %rcx, 8(%rdi)
-    mov     %rdx, 16(%rdi)
-    mov     %r8, 24(%rdi)
+    mov     %rax, (%rsi)
+    mov     %rcx, 8(%rsi)
+    mov     %rdx, 16(%rsi)
+    mov     %r8, 24(%rsi)
     mov     $CRYPTO_OK, %eax
     ret
 8:  mov     $CRYPTO_INVALID_PRIVATE_KEY, %eax
@@ -2592,8 +2597,8 @@ FUNCTION crypto_bls_sk_to_pk
     ENTER   SP_SIZE
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    lea     SP_K(%rsp), %rdi
-    mov     %rbx, %rsi
+    mov     %rbx, %rdi
+    lea     SP_K(%rsp), %rsi
     call    crypto_bls_secret_key
     test    %rax, %rax
     jnz     9f
@@ -2619,8 +2624,8 @@ FUNCTION crypto_bls_sign
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rcx, %r13
-    lea     SN_K(%rsp), %rdi
-    mov     %rbx, %rsi
+    mov     %rbx, %rdi
+    lea     SN_K(%rsp), %rsi
     call    crypto_bls_secret_key
     test    %rax, %rax
     jnz     9f
@@ -2751,7 +2756,7 @@ LOCAL_FUNCTION crypto_bls_aggregate_keys
     call    crypto_bls_key_validate_point
     test    %rax, %rax
     jnz     9f
-    C3      crypto_bls_g1_add_affine, %rsp, AK_ACC, %rsp, AK_ACC, %rsp, AK_P  /* the key has Z = 1 */
+    C3      crypto_bls_g1_add_affine, %rsp, AK_ACC, %rsp, AK_P, %rsp, AK_ACC  /* the key has Z = 1 */
     add     $48, %r12
     sub     $1, %r13
     jnz     1b
@@ -3736,7 +3741,7 @@ FUNCTION crypto_bls_fast_aggregate_verify_cached
     jmp     4f
 32: movq    $2, CRYPTO_BLS_ENTRY_STATUS(%r15)
     jmp     9f
-4:  C3      crypto_bls_g1_add_affine, %rsp, FC_ACC, %rsp, FC_ACC, %rsp, FC_P  /* the affine point */
+4:  C3      crypto_bls_g1_add_affine, %rsp, FC_ACC, %rsp, FC_P, %rsp, FC_ACC  /* the affine point */
     subq    $1, FC_LEFT(%rsp)
     jnz     1b
     IS_ZERO %rsp, FC_ACC + 96, 48           /* the sum at infinity: 0 */

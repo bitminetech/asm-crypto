@@ -1979,6 +1979,110 @@
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-aes128-gcm-ae.json"
   },
+  "aes128_gcm_ad_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.ARM64.aes128_gcm_ad.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.X86_64.aes128_gcm_ad.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.RISCV64.aes128_gcm_ad.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.ARM64.aes128_gcm_ad.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.X86_64.aes128_gcm_ad.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.ARM64.aes128_gcm_ad.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.X86_64.aes128_gcm_ad.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Reference.gcmAD",
+      "modules": [
+        "lean/Reference/AES128GCMAD.lean"
+      ],
+      "specification": "NIST SP 800-38D section 7.2, 96-bit IV and 128-bit tag, with pinned EthLib AES"
+    },
+    "image": "lean/Models/AES128GCMADImage.lean",
+    "artifact_check": "tests/runner/check_aes128_gcm_ae_linked_images.py",
+    "artifact": "The artifact checker uses --open to verify the opening wrapper and its six call sites across the seven target archives.",
+    "runtime_binding": "The loader binds the checked open, expansion, encryption, CTR and GHASH code. The caller supplies the core ABI, return linkage, aligned input and output extents and the private stack. The scheduled RV64 path uses the pinned scalar Sail profile and the declared mapped RAM window. The timing model counts architectural steps.",
+    "expected_manifest_variable": "AES128_GCM_AD_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "AES128_GCM_AD_EXPECTED_MANIFEST_SHA256",
+    "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
+    "checked_targets_evidence": "build/verification/checked-equal-aes128-gcm-ad.json"
+  },
   "aes128_ghash_equal": {
     "proof_id": "equal",
     "targets": {
@@ -4442,6 +4546,108 @@
     "expected_manifest_variable": "BLS_G1_ADD_SELECT_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_G1_ADD_SELECT_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-g1-add-select.json"
+  },
+  "bls_g1_add_affine_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.ARM64.bls_g1_add_affine.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.X86_64.bls_g1_add_affine.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.RISCV64.bls_g1_add_affine.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.ARM64.bls_g1_add_affine.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.X86_64.bls_g1_add_affine.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.ARM64.bls_g1_add_affine.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.X86_64.bls_g1_add_affine.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsG1AddAffine.reference",
+      "modules": [
+        "lean/Reference/BlsG1AddAffine.lean"
+      ],
+      "word_layout": "Three little-endian 48-byte canonical Jacobian Montgomery coordinates and two canonical affine input coordinates"
+    },
+    "image": "lean/Models/BlsG1AddAffineImage.lean",
+    "artifact_check": "tests/runner/check_bls_g1_add_affine_linked_images.py",
+    "runtime_binding": "The loader supplies exact linked code, field constants and Montgomery one. Both canonical points and the incoming link are public, the affine point is finite, and the writable output may exactly alias the Jacobian input. Stack, code and constants are disjoint from the output.",
+    "expected_manifest_variable": "BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-g1-add-affine.json"
   },
   "bls_g2_neg_equal": {
     "proof_id": "equal",
@@ -8422,6 +8628,109 @@
     "expected_manifest_sha256_variable": "KZG_FR_TO_BYTES_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-to-bytes.json"
   },
+  "kzg_challenge_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.ARM64.kzg_challenge.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.X86_64.kzg_challenge.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.RISCV64.kzg_challenge.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.ARM64.kzg_challenge.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.X86_64.kzg_challenge.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.ARM64.kzg_challenge.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.X86_64.kzg_challenge.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.Challenge.reference",
+      "modules": [
+        "lean/Reference/KzgChallenge.lean",
+        "lean/Proofs/KzgChallenge/HashDigest.lean"
+      ],
+      "word_layout": "EthLib.Cryptography.Kzg.computeChallenge and Fr.hashToBlsField"
+    },
+    "image": "lean/Models/KzgChallengeImage.lean",
+    "artifact_check": "tests/runner/check_kzg_challenge_linked_images.py",
+    "runtime_binding": "The loader supplies the exact linked local wrapper, SHA-256, Fr-from-digest and Montgomery multiply, including the transcript-domain and field literals. The ordinary entry borrows 131072 blob and 48 commitment bytes, an exclusive 32-byte result and 131232-byte work buffer, and the transitive stack. Writable stack is 96+416 bytes on ARM64, 568 bytes plus the shared incoming return slot on x86-64, and 112+480 bytes on RV64. The result matches computeChallenge in the Montgomery layout and the paired traces match for equal public entry addresses and return linkage.",
+    "expected_manifest_variable": "KZG_CHALLENGE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_CHALLENGE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-challenge.json"
+  },
   "kzg_blob_to_poly_equal": {
     "proof_id": "equal",
     "targets": {
@@ -8626,6 +8935,108 @@
     "expected_manifest_variable": "KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-from-bytes.json"
+  },
+  "bls_secret_key_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.ARM64.bls_secret_key.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.X86_64.bls_secret_key.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.RISCV64.bls_secret_key.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.ARM64.bls_secret_key.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.X86_64.bls_secret_key.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.ARM64.bls_secret_key.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_secret_key"
+        ],
+        "statement_modules": {
+          "crypto_bls_secret_key": "lean/Proofs/BlsSecretKey/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_secret_key": "Crypto.BlsSecretKey.X86_64.bls_secret_key.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsSecretKey.reference",
+      "modules": [
+        "lean/Reference/BlsSecretKey.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE"
+    },
+    "image": "lean/Models/BlsSecretKeyImage.lean",
+    "artifact_check": "tests/runner/check_bls_secret_key_linked_images.py",
+    "runtime_binding": "The loader supplies the exact linked parser and scalar modulus. The caller lends aligned, disjoint 32-byte input and output buffers and provides the ordinary return linkage. Only the validation status is public. Rejection preserves the destination without writing it.",
+    "expected_manifest_variable": "BLS_SECRET_KEY_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_SECRET_KEY_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-secret-key.json"
   },
   "kzg_fr_from_u64_equal": {
     "proof_id": "equal",

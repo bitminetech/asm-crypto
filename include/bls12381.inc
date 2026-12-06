@@ -78,6 +78,7 @@
  * |--------------------------------------|------|--------------------------------------------------------|------------------------------------|
  * | crypto_bls_sk_to_pk                  | L2   | secret_key, public_key                                 | docs/reference/bls-signatures.md   |
  * | crypto_bls_sign                      | L2   | secret_key, message, scratch, signature                | docs/reference/bls-signatures.md   |
+ * | crypto_bls_secret_key                | L0   | secret_key, scalar                                     | docs/reference/bls-signatures.md#function-crypto_bls_secret_key |
  * | crypto_bls_verify                    | L2   | public_key, message, signature, scratch, valid         | docs/reference/bls-signatures.md   |
  * | crypto_bls_aggregate                 | L2   | signatures, signature                                  | docs/reference/bls-signatures.md   |
  * | crypto_bls_fast_aggregate_verify     | L2   | public_keys, message, signature, scratch, valid        | docs/reference/bls-signatures.md   |
@@ -88,6 +89,7 @@
  * | crypto_bls_g1_compress               | L2   | point, bytes                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_g1_add                    | L2   | first, second, point                                   | docs/reference/bls12-381.md        |
  * | crypto_bls_g1_add_select             | L0   | first, second, work                                    | docs/reference/bls12-381.md#function-crypto_bls_g1_add_select |
+ * | crypto_bls_g1_add_affine             | L0   | point, xy, result                                      | docs/reference/bls12-381.md#function-crypto_bls_g1_add_affine |
  * | crypto_bls_g1_neg                    | L2   | point, negated                                         | docs/reference/bls12-381.md        |
  * | crypto_bls_g2_decode                 | L2   | bytes, point                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_g2_compress               | L2   | point, bytes                                           | docs/reference/bls12-381.md        |

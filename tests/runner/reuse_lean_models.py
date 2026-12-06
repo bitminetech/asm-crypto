@@ -48,7 +48,9 @@ def seed(root, output):
     baseline = replay.select_index()
     if not baseline:
         return
-    commits = {record["commit"] for record in baseline["proofs"].values()}
+    # Older receipts can fill gaps in a partial run without choosing its imported models.
+    commits = {record["commit"] for record in baseline["proofs"].values()
+               if record["run_id"] == baseline["run_id"]}
     if len(commits) != 1:
         return
     previous, = commits
