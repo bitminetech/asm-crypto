@@ -123,6 +123,22 @@ class ReplayProvenance(unittest.TestCase):
                 self.authenticate(run, {})
 
 
+class ReplayCommand(unittest.TestCase):
+    def test_vector_command_runs_in_isolated_python(self):
+        script = Path(evidence.__file__).resolve()
+        with tempfile.TemporaryDirectory(prefix="replay-vector-command-") as directory:
+            root = Path(directory)
+            expected = {}
+            for files in evidence.VECTOR_FILES.values():
+                for name in files:
+                    data = name.encode()
+                    (root / name).write_bytes(data)
+                    expected[name] = evidence.sha(data)
+            output = root / "hashes.json"
+            subprocess.run([sys.executable, "-I", script, "vectors", root, output], check=True)
+            self.assertEqual(output.read_bytes(), evidence.canonical(expected))
+
+
 class ReplayGrouping(unittest.TestCase):
     def test_scoped_replay_assigns_every_claim_once(self):
         with tempfile.TemporaryDirectory(prefix="replay-audit-group-") as directory:

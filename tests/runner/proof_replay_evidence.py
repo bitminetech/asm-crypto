@@ -7,8 +7,10 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from proof_replay_inputs import Ineligible, source_identity
 
 
