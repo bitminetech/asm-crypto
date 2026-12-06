@@ -158,7 +158,7 @@ def images(family):
                     instruction_chunks("BlsG2Add", "riscvInstructions", has_namespace=False),
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
-                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True)
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=60)
         return
     if family == "aes128-gcm-ad":
         chunks = "Crypto.AES128GCMAD.RISCV64.instructions"
