@@ -155,6 +155,18 @@ AES_GCM_AE = Proof(
 )
 
 
+def check_aes_gcm_ad_artifacts(build, nm, root):
+    from check_aes128_gcm_ae_linked_images import OPEN, check
+    return check(build, nm, root, wrapper=OPEN)
+
+
+AES_GCM_AD = Proof(
+    "aes128-gcm-ad", "AES128GCMAD", "docs/reference/gcm.md", ("crypto_aes128_gcm_ad",),
+    check_aes_gcm_ad_artifacts, KECCAK.targets, module="AES128GCMADEqual", review_name="aes128-gcm-ad",
+    result_functions=AES_GHASH.result_functions,
+)
+
+
 def check_sha512_init_artifacts(build, nm, root):
     from check_sha512_init_linked_images import check
     return check(build, nm, root)
@@ -1530,6 +1542,7 @@ def main():
     selection.add_argument("--aes-core", dest="proof", action="store_const", const=AES_CORE)
     selection.add_argument("--aes-ghash", dest="proof", action="store_const", const=AES_GHASH)
     selection.add_argument("--aes-gcm-ae", dest="proof", action="store_const", const=AES_GCM_AE)
+    selection.add_argument("--aes-gcm-ad", dest="proof", action="store_const", const=AES_GCM_AD)
     selection.add_argument("--sha512-init", dest="proof", action="store_const", const=SHA512_INIT)
     selection.add_argument("--x25519-cswap", dest="proof", action="store_const", const=X25519_CSWAP)
     selection.add_argument("--kzg-cell-indices", dest="proof", action="store_const", const=KZG_CELL_INDICES)

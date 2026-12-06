@@ -1979,6 +1979,110 @@
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
     "checked_targets_evidence": "build/verification/checked-equal-aes128-gcm-ae.json"
   },
+  "aes128_gcm_ad_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.ARM64.aes128_gcm_ad.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.X86_64.aes128_gcm_ad.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.RISCV64.aes128_gcm_ad.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.ARM64.aes128_gcm_ad.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.X86_64.aes128_gcm_ad.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.ARM64.aes128_gcm_ad.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_aes128_gcm_ad"
+        ],
+        "statement_modules": {
+          "crypto_aes128_gcm_ad": "lean/Proofs/AES128GCMADEqual.lean"
+        },
+        "theorems": {
+          "crypto_aes128_gcm_ad": "Crypto.AES128GCMAD.X86_64.aes128_gcm_ad.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Reference.gcmAD",
+      "modules": [
+        "lean/Reference/AES128GCMAD.lean"
+      ],
+      "specification": "NIST SP 800-38D section 7.2, 96-bit IV and 128-bit tag, with pinned EthLib AES"
+    },
+    "image": "lean/Models/AES128GCMADImage.lean",
+    "artifact_check": "tests/runner/check_aes128_gcm_ae_linked_images.py",
+    "artifact": "The artifact checker uses --open to verify the opening wrapper and its six call sites across the seven target archives.",
+    "runtime_binding": "The loader binds the checked open, expansion, encryption, CTR and GHASH code. The caller supplies the core ABI, return linkage, aligned input and output extents and the private stack. The scheduled RV64 path uses the pinned scalar Sail profile and the declared mapped RAM window. The timing model counts architectural steps.",
+    "expected_manifest_variable": "AES128_GCM_AD_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "AES128_GCM_AD_EXPECTED_MANIFEST_SHA256",
+    "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
+    "checked_targets_evidence": "build/verification/checked-equal-aes128-gcm-ad.json"
+  },
   "aes128_ghash_equal": {
     "proof_id": "equal",
     "targets": {
