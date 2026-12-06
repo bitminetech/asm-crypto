@@ -1,4 +1,5 @@
 import Models.Ed25519FePowImage
+import Models.Ed25519PublicKeyImage
 import Proofs.Poly1305.ARM64CallerFrame
 import Proofs.Poly1305.ARM64Replay
 
