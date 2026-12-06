@@ -1030,15 +1030,7 @@ FUNCTION crypto_bls_g1_add
     mov     x19, x0                         /* first */
     mov     x20, x1                         /* second */
     mov     x21, x2                         /* point */
-    IS_ZERO x19, 96, 48
-    b.ne    1f
-    COPY    x21, 0, x20, 0, 144             /* first at infinity: second */
-    b       9f
-1:  IS_ZERO x20, 96, 48
-    b.ne    2f
-    COPY    x21, 0, x19, 0, 144             /* second at infinity: first */
-    b       9f
-2:  FMUL    sp, GA_Z1Z1, x19, 96, x19, 96
+    FMUL    sp, GA_Z1Z1, x19, 96, x19, 96
     FMUL    sp, GA_Z2Z2, x20, 96, x20, 96
     FMUL    sp, GA_U1, x19, 0, sp, GA_Z2Z2
     FMUL    sp, GA_U2, x20, 0, sp, GA_Z1Z1
@@ -1046,19 +1038,7 @@ FUNCTION crypto_bls_g1_add
     FMUL    sp, GA_S1, sp, GA_S1, sp, GA_Z2Z2
     FMUL    sp, GA_S2, x20, 48, x19, 96     /* s2 = Y2 Z1 z1z1 */
     FMUL    sp, GA_S2, sp, GA_S2, sp, GA_Z1Z1
-    EQUAL   sp, GA_U1, sp, GA_U2, 48
-    b.ne    4f
-    EQUAL   sp, GA_S1, sp, GA_S2, 48
-    b.ne    3f
-    mov     x0, x21                         /* equal points: double */
-    mov     x1, x19
-    bl      crypto_bls_g1_double
-    b       9f
-3:  SET_ONE x21, 0                          /* opposite points: infinity */
-    SET_ONE x21, 48
-    ZERO    x21, 96, 48
-    b       9f
-4:  FSUB    sp, GA_H, sp, GA_U2, sp, GA_U1  /* h = u2 - u1 */
+    FSUB    sp, GA_H, sp, GA_U2, sp, GA_U1  /* h = u2 - u1 */
     FADD    sp, GA_T, sp, GA_H, sp, GA_H    /* i = (2 h)^2 */
     FMUL    sp, GA_I, sp, GA_T, sp, GA_T
     FMUL    sp, GA_J, sp, GA_H, sp, GA_I    /* j = h i */
@@ -1079,9 +1059,19 @@ FUNCTION crypto_bls_g1_add
     FSUB    sp, GA_T, sp, GA_T, sp, GA_Z1Z1
     FSUB    sp, GA_T, sp, GA_T, sp, GA_Z2Z2
     FMUL    sp, GA_Z, sp, GA_T, sp, GA_H
+    add     x0, sp, #GA_H
+    mov     x1, x19
+    bl      crypto_bls_g1_double
+    mov     x0, x19
+    mov     x1, x20
+    mov     x2, sp
+    bl      crypto_bls_g1_add_select
     COPY    x21, 0, sp, GA_X, 144
-9:  mov     x0, #CRYPTO_OK
+    mov     x0, #CRYPTO_OK
     LEAVE   0, GA_SIZE
+    .rept   134                           /* retain downstream symbol addresses */
+    nop
+    .endr
 END_FUNCTION crypto_bls_g1_add
 
 /*
@@ -7960,3 +7950,59 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 932:
     .short  0, 0, 96, 2, 192, 4, 288, 1, 384, 3, 480, 5
     .p2align 3
+
+
+/* Leaf selection for G1 addition. x0/x1 are the inputs, x2 the output and
+ * x3 the parent workspace. The same five candidates are read per pair. */
+LOCAL_FUNCTION crypto_bls_g1_add_select
+    UNWIND_END_PROLOGUE
+    mov     x3, x2
+    add     x2, x2, #GA_X
+    EQUAL   x3, GA_S1, x3, GA_S2, 48
+    cset    x4, eq
+    EQUAL   x3, GA_U1, x3, GA_U2, 48
+    cset    x5, eq
+    IS_ZERO x1, 96, 48
+    cset    x6, eq
+    IS_ZERO x0, 96, 48
+    cset    x7, eq
+
+    adr     x11, 900b
+    add     x11, x11, #BLS_FP_RECORD_ONE
+    add     x12, x3, #GA_Z1Z1
+    .rept   3
+    ldp     x9, x10, [x11], #16
+    stp     x9, x10, [x12]
+    stp     x9, x10, [x12, #48]
+    stp     xzr, xzr, [x12, #96]
+    add     x12, x12, #16
+    .endr
+
+    add     x9, x3, #GA_X
+    add     x10, x3, #GA_H
+    add     x11, x3, #GA_Z1Z1
+    mov     x12, #9
+83:
+    ldp     x13, x14, [x9], #16
+    ldp     x15, x16, [x10], #16
+    ldp     x8, x17, [x11], #16
+    cmp     x4, #0
+    csel    x8, x15, x8, ne
+    csel    x17, x16, x17, ne
+    cmp     x5, #0
+    csel    x13, x8, x13, ne
+    csel    x14, x17, x14, ne
+    ldp     x15, x16, [x0], #16
+    cmp     x6, #0
+    csel    x13, x15, x13, ne
+    csel    x14, x16, x14, ne
+    ldp     x15, x16, [x1], #16
+    cmp     x7, #0
+    csel    x13, x15, x13, ne
+    csel    x14, x16, x14, ne
+    stp     x13, x14, [x2], #16
+    sub     x12, x12, #1
+    cbnz    x12, 83b
+    mov     x0, #CRYPTO_OK
+    ret
+END_FUNCTION crypto_bls_g1_add_select

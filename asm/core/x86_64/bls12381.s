@@ -1071,15 +1071,7 @@ FUNCTION crypto_bls_g1_add
     mov     %rdi, %rbx                      /* first */
     mov     %rsi, %rbp                      /* second */
     mov     %rdx, %r12                      /* point */
-    IS_ZERO %rbx, 96, 48
-    jnz     1f
-    COPY    %r12, 0, %rbp, 0, 144
-    jmp     9f
-1:  IS_ZERO %rbp, 96, 48
-    jnz     2f
-    COPY    %r12, 0, %rbx, 0, 144
-    jmp     9f
-2:  FMUL    %rsp, GA_Z1Z1, %rbx, 96, %rbx, 96
+    FMUL    %rsp, GA_Z1Z1, %rbx, 96, %rbx, 96
     FMUL    %rsp, GA_Z2Z2, %rbp, 96, %rbp, 96
     FMUL    %rsp, GA_U1, %rbx, 0, %rsp, GA_Z2Z2
     FMUL    %rsp, GA_U2, %rbp, 0, %rsp, GA_Z1Z1
@@ -1087,19 +1079,7 @@ FUNCTION crypto_bls_g1_add
     FMUL    %rsp, GA_S1, %rsp, GA_S1, %rsp, GA_Z2Z2
     FMUL    %rsp, GA_S2, %rbp, 48, %rbx, 96
     FMUL    %rsp, GA_S2, %rsp, GA_S2, %rsp, GA_Z1Z1
-    EQUAL   %rsp, GA_U1, %rsp, GA_U2, 48
-    jne     4f
-    EQUAL   %rsp, GA_S1, %rsp, GA_S2, 48
-    jne     3f
-    mov     %r12, %rdi
-    mov     %rbx, %rsi
-    call    crypto_bls_g1_double
-    jmp     9f
-3:  SET_ONE %r12, 0
-    SET_ONE %r12, 48
-    ZERO    %r12, 96, 48
-    jmp     9f
-4:  FSUB    %rsp, GA_H, %rsp, GA_U2, %rsp, GA_U1
+    FSUB    %rsp, GA_H, %rsp, GA_U2, %rsp, GA_U1
     FADD    %rsp, GA_T, %rsp, GA_H, %rsp, GA_H
     FMUL    %rsp, GA_I, %rsp, GA_T, %rsp, GA_T
     FMUL    %rsp, GA_J, %rsp, GA_H, %rsp, GA_I
@@ -1120,9 +1100,19 @@ FUNCTION crypto_bls_g1_add
     FSUB    %rsp, GA_T, %rsp, GA_T, %rsp, GA_Z1Z1
     FSUB    %rsp, GA_T, %rsp, GA_T, %rsp, GA_Z2Z2
     FMUL    %rsp, GA_Z, %rsp, GA_T, %rsp, GA_H
+    /* Evaluate both candidates, then select one without exposing the case. */
+    lea     GA_H(%rsp), %rdi
+    mov     %rbx, %rsi
+    call    crypto_bls_g1_double
+
+    mov     %rbx, %rdi
+    mov     %rbp, %rsi
+    mov     %rsp, %rdx
+    call    crypto_bls_g1_add_select
     COPY    %r12, 0, %rsp, GA_X, 144
-9:  mov     $CRYPTO_OK, %eax
+    mov     $CRYPTO_OK, %eax
     LEAVE   GA_SIZE
+    .fill   1049, 1, 0x90                 /* retain downstream symbol addresses */
 END_FUNCTION crypto_bls_g1_add
 
 /*
@@ -7013,3 +7003,56 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 932:
     .short  0, 0, 96, 2, 192, 4, 288, 1, 384, 3, 480, 5
     .p2align 3
+
+
+/* Select the result from the completed candidates, including exact aliases. */
+LOCAL_FUNCTION crypto_bls_g1_add_select
+    ENTER   8
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    lea     GA_X(%rdx), %r12
+    mov     %rdx, %r13
+    mov     $1, %r15d
+    EQUAL   %r13, GA_S1, %r13, GA_S2, 48
+    mov     $0, %r9d
+    cmove   %r15, %r9
+    EQUAL   %r13, GA_U1, %r13, GA_U2, 48
+    mov     $0, %r10d
+    cmove   %r15, %r10
+    IS_ZERO %rbp, 96, 48
+    mov     $0, %r11d
+    cmove   %r15, %r11
+    IS_ZERO %rbx, 96, 48
+    mov     $0, %r8d
+    cmove   %r15, %r8
+    lea     900b+BLS_FP_RECORD_ONE(%rip), %rcx
+    .irp i, 0, 8, 16, 24, 32, 40
+    mov     \i(%rcx), %rax
+    mov     %rax, GA_Z1Z1+\i(%r13)
+    mov     %rax, GA_Z2Z2+\i(%r13)
+    .endr
+    ZERO    %r13, GA_U1, 48
+
+    xor     %edi, %edi
+    mov     $18, %r14d
+83:
+    mov     GA_X(%r13,%rdi), %rax
+    mov     GA_H(%r13,%rdi), %rcx
+    mov     GA_Z1Z1(%r13,%rdi), %rdx
+    test    %r9, %r9
+    cmovne  %rcx, %rdx
+    test    %r10, %r10
+    cmovne  %rdx, %rax
+    mov     (%rbx,%rdi), %rcx
+    test    %r11, %r11
+    cmovne  %rcx, %rax
+    mov     (%rbp,%rdi), %rcx
+    test    %r8, %r8
+    cmovne  %rcx, %rax
+    mov     %rax, (%r12,%rdi)
+    add     $8, %rdi
+    sub     $1, %r14
+    jnz     83b
+    mov     $CRYPTO_OK, %eax
+    LEAVE   8
+END_FUNCTION crypto_bls_g1_add_select

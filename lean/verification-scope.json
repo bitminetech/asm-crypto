@@ -4239,6 +4239,210 @@
     "expected_manifest_sha256_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-neg.json"
   },
+  "bls_g1_add_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.ARM64.bls_g1_add.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.X86_64.bls_g1_add.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_g1_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.RISCV64.bls_g1_add.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.ARM64.bls_g1_add.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.X86_64.bls_g1_add.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.ARM64.bls_g1_add.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.X86_64.bls_g1_add.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsG1Add.reference",
+      "modules": [
+        "lean/Reference/BlsG1Add.lean"
+      ],
+      "word_layout": "Three canonical little-endian 48-byte Jacobian Montgomery coordinates"
+    },
+    "image": "lean/Models/BlsG1AddImage.lean",
+    "artifact_check": "tests/runner/check_bls_g1_add_linked_images.py",
+    "runtime_binding": "The loader supplies the exact linked entry, local selector, field and doubling callees, and public Montgomery constants. Each 144-byte input is readable and may alias the writable result exactly. The stack and code are disjoint from the result and inputs. The x86-64 incoming return slot is readable.",
+    "expected_manifest_variable": "BLS_G1_ADD_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_G1_ADD_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-g1-add.json"
+  },
+  "bls_g1_add_select_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add_select"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_select": "lean/Proofs/BlsG1AddSelect/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_select": "Crypto.BlsG1AddSelect.ARM64.bls_g1_add_select.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add_select"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_select": "lean/Proofs/BlsG1AddSelect/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_select": "Crypto.BlsG1AddSelect.X86_64.bls_g1_add_select.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_g1_add_select"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_select": "lean/Proofs/BlsG1AddSelect/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_select": "Crypto.BlsG1AddSelect.RISCV64.bls_g1_add_select.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add_select"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_select": "lean/Proofs/BlsG1AddSelect/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_select": "Crypto.BlsG1AddSelect.ARM64.bls_g1_add_select.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add_select"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_select": "lean/Proofs/BlsG1AddSelect/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_select": "Crypto.BlsG1AddSelect.X86_64.bls_g1_add_select.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add_select"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_select": "lean/Proofs/BlsG1AddSelect/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_select": "Crypto.BlsG1AddSelect.ARM64.bls_g1_add_select.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add_select"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_select": "lean/Proofs/BlsG1AddSelect/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_select": "Crypto.BlsG1AddSelect.X86_64.bls_g1_add_select.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsG1AddSelect.reference",
+      "modules": [
+        "lean/Reference/BlsG1AddSelect.lean"
+      ],
+      "word_layout": "Selected point and canonical infinity, each with three canonical little-endian 48-byte Jacobian Montgomery coordinates"
+    },
+    "image": "lean/Models/BlsG1AddImage.lean",
+    "artifact_check": "tests/runner/check_bls_g1_add_linked_images.py",
+    "runtime_binding": "The loader supplies the exact local selector and Montgomery one. Its two canonical point inputs are readable. The 720-byte initialized workspace state is disjoint from both inputs, constants, code and the selector's stack. The workspace's generic candidate is replaced with the output point. The x86-64 incoming link slot is readable.",
+    "expected_manifest_variable": "BLS_G1_ADD_SELECT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_G1_ADD_SELECT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-g1-add-select.json"
+  },
   "bls_g2_neg_equal": {
     "proof_id": "equal",
     "targets": {
