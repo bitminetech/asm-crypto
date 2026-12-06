@@ -8,7 +8,7 @@ open Crypto.X25519.Add (FieldElement)
 open Crypto.X25519.Invert (ProductChain exponent exponentWord)
 open EthLib.Base.ByteOrder (ofLE)
 
-private theorem exponentIndex : ∀ i : Fin 255,
+theorem exponentIndex : ∀ i : Fin 255,
     ((BitVec.ofNat 64 i.val >>> 6) <<< 3) = BitVec.ofNat 64 (8 * (i.val / 64)) ∧
       (BitVec.ofNat 64 i.val).toNat % 64 = i.val % 64 := by decide +kernel
 

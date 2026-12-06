@@ -23,7 +23,7 @@ structure EntryValues (s : Cpu) : Prop where
   input : fieldAt (powerEntered s) ((powerEntered s).regs.get .rsp) = fieldAt s (s.regs.get .rdi)
   one : ofLE (powerAccumulator (powerEntered s)) = 1
 
-private theorem argument_moves (s : Cpu) (live : s.ms = none) :
+theorem argument_moves (s : Cpu) (live : s.ms = none) :
     let out := run [move .rbx .rdx, move .r13 .rsi] s
     out.regs = (s.regs.set .rbx (s.regs.get .rdx)).set .r13 (s.regs.get .rsi) ∧
       out.mem = s.mem ∧ out.ms = none := by

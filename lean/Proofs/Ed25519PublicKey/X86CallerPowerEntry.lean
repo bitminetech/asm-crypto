@@ -26,7 +26,7 @@ structure CallerPowerEntryProof (base : Val) (auth : Authority) (s : Cpu) : Prop
   stack : (powerEntered s).regs.get .rsp = callerStack s 72#64
   index : (powerEntered s).regs.get .r12 = 254#64
 
-private theorem powerPush (s : Cpu) (i j : Nat) (valid : i < 6) :
+theorem powerPush (s : Cpu) (i j : Nat) (valid : i < 6) :
     s.regs.get .rsp - BitVec.ofNat 64 (8 * (i + 1)) + BitVec.ofNat 64 j =
     callerStack s 72#64 + BitVec.ofNat 64 (120 - 8 * (i + 1) + j) := by
   rw [callerStack, BitVec.sub_sub, ← show BitVec.ofNat 64 120 = 48#64 + 72#64 from rfl,
@@ -52,7 +52,7 @@ private theorem powerInitIndex (s : Cpu) (live : s.ms = none) :
   simp (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same, live, Value.writeView, Value.trunc]
 
 set_option maxRecDepth 8192 in
-private theorem powerLocalInit (s : Cpu) (live : s.ms = none) :
+theorem powerLocalInit (s : Cpu) (live : s.ms = none) :
     let out := run powerInit s
     out.rip = s.rip + 42#64 ∧ out.regs.get .rsp = s.regs.get .rsp ∧
     out.regs.get .r12 = 254#64 ∧ out.ms = none := by
@@ -74,7 +74,7 @@ private theorem powerLocalInit (s : Cpu) (live : s.ms = none) :
   simp only [BitVec.add_assoc]
   rfl
 
-private theorem powerInit_grants {auth s} (live : s.ms = none) (write : FieldWriteBytes auth (s.regs.get .rsp) 64) :
+theorem powerInit_grants {auth s} (live : s.ms = none) (write : FieldWriteBytes auth (s.regs.get .rsp) 64) :
     observedDataGrants auth powerInit s := by
   apply fragmentDataGrants_fromObservations
   · intro i member u

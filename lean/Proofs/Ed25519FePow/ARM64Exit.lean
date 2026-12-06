@@ -164,6 +164,27 @@ private theorem run_copy {base : Word} (call : Invocation base) (run : Powered b
     copyStack, restoreAddress, ⟨copyEvents, copyTrace⟩⟩
 
 set_option maxRecDepth 8192 in
+private theorem setup_saved_cell {base : Word} (call : Invocation base) (j : Fin 96) :
+    let s := call.cpu
+    let initial := powerEntered s
+    let p := initial.sp + 64#64 + BitVec.ofNat 64 j.val
+    initial.mem.cells p = (frameMem s 96#64).cells p := by
+  let s := call.cpu
+  let initial := powerEntered s
+  let p := initial.sp + 64#64 + BitVec.ofNat 64 j.val
+  let saved := powerSaved s
+  have savedMem : saved.mem = frameMem s 96#64 := (save_frame s call.setupAccess.save).2
+  have seed := powerSeed_memory true saved (seed_grants s call.setupAccess)
+  have seedSP : saved.sp = initial.sp := (show initial.sp = saved.sp from seed.1).symm
+  have gap := local_offsets initial j
+  have right : 32 ≤ (p - (saved.sp + 32#64)).toNat := by rw [seedSP]; exact gap.2.1
+  have left : 32 ≤ (p - saved.sp).toNat := by rw [seedSP]; exact gap.1
+  change initial.mem.cells p = _
+  rw [show initial.mem = _ from seed.2]
+  rw [powerStoreWords_outside _ _ _ _ right, powerStoreWords_outside _ _ _ _ left, savedMem]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3000000 in
 private theorem saved_cell {base : Word} (call : Invocation base) (run : Powered base call.cpu)
     (copied : Copied base call.cpu) (j : Fin 96) :
     let s := call.cpu
@@ -187,19 +208,25 @@ private theorem saved_cell {base : Word} (call : Invocation base) (run : Powered
     rw [run.start.stack, show 160#64 = 96#64 + 64#64 from rfl, ← BitVec.sub_sub, BitVec.sub_add_cancel]
   have addr : p = initial.sp + 64#64 + BitVec.ofNat 64 j.val := by rw [top]
   have gap := local_offsets initial j
-  have keep : last.mem.cells p = initial.mem.cells p := by
-    rw [addr]
-    exact run.loop.keepsCell _ gap.2.1 gap.2.2
-  have access := call.setupAccess
-  have saved := save_frame s access.save
-  have seed := powerSeed_memory true (powerSaved s) (seed_grants s access)
-  have seedSP : (powerSaved s).sp = initial.sp := (show initial.sp = (powerSaved s).sp from seed.1).symm
-  have effects := copy_effect last copied.placement.access
-  change (powerCopied last).mem.cells p = _
-  rw [effects.2.2.2, powerStoreWords_outside _ _ _ _ outside, keep]
-  rw [show initial.mem = _ from seed.2]
-  rw [powerStoreWords_outside _ _ _ _ (by rw [seedSP, addr]; exact gap.2.1),
-    powerStoreWords_outside _ _ _ _ (by rw [seedSP, addr]; exact gap.1), saved.2]
+  let frameAddress := initial.sp + 64#64 + BitVec.ofNat 64 j.val
+  have loopKeeps : (powerLoop base (powerEntered s) 255).mem.cells frameAddress = initial.mem.cells frameAddress :=
+    run.loop.keepsCell frameAddress gap.2.1 gap.2.2
+  have position : last = powerLoop base (powerEntered s) 255 := rfl
+  have atFrameAddress : last.mem.cells frameAddress = initial.mem.cells frameAddress :=
+    (congrArg (fun state : State => state.mem.cells frameAddress) position).trans loopKeeps
+  have keep : last.mem.cells p = initial.mem.cells p :=
+    (congrArg (fun address => last.mem.cells address) addr).trans
+      (atFrameAddress.trans (congrArg (fun address => initial.mem.cells address) addr.symm))
+  have initialCell : initial.mem.cells p = (frameMem s 96#64).cells p :=
+    (congrArg (fun address => initial.mem.cells address) addr).trans
+      ((setup_saved_cell call j).trans (congrArg (fun address => (frameMem s 96#64).cells address) addr.symm))
+  let words := Crypto.X25519.Add.ARM64.readWords last.mem (last.sp + 32#64)
+  let stored := Crypto.X25519.Add.ARM64.storeWords last.mem (last.readReg64 .x19) words
+  have memory : (powerCopied last).mem = stored := (copy_effect last copied.placement.access).2.2.2
+  have afterCopy : (powerCopied last).mem.cells p = last.mem.cells p :=
+    (congrArg (fun m : Memory => m.cells p) memory).trans
+      (powerStoreWords_outside last.mem (last.readReg64 .x19) p words outside)
+  exact afterCopy.trans (keep.trans initialCell)
 
 private theorem saved_word {base : Word} (call : Invocation base) (run : Powered base call.cpu)
     (copied : Copied base call.cpu) (i : Fin 12) :
@@ -207,15 +234,21 @@ private theorem saved_word {base : Word} (call : Invocation base) (run : Powered
     (powerCopied (powerFinished base s)).mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
       s.readReg64 (savedRegister i.val) := by
   let s := call.cpu
-  have row : (powerCopied (powerFinished base s)).mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
-      (frameMem s 96#64).read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) := by
-    apply read64_eq_of_cells
-    intro j
-    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact saved_cell call run copied ⟨8 * i.val + j.val, by have := i.isLt; have := j.isLt; omega⟩
-  change _ = _
-  rw [row, frameMem]
-  exact writeWords_word _ _ _ 12 i.val i.isLt (by decide)
+  let resultMem := (powerCopied (powerFinished base s)).mem
+  let savedMem := frameMem s 96#64
+  let position := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)
+  have cells (j : Fin 8) : resultMem.cells (position + BitVec.ofNat 64 j.val) =
+      savedMem.cells (position + BitVec.ofNat 64 j.val) := by
+    have address : position + BitVec.ofNat 64 j.val = s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val + j.val) := by
+      unfold position
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact (congrArg resultMem.cells address).trans
+      ((saved_cell call run copied ⟨8 * i.val + j.val, by have := i.isLt; have := j.isLt; omega⟩).trans
+        (congrArg savedMem.cells address.symm))
+  have same : resultMem.read64 position = savedMem.read64 position := read64_eq_of_cells _ cells
+  have slot : savedMem.read64 position = s.readReg64 (savedRegister i.val) :=
+    writeWords_word _ _ _ 12 i.val i.isLt (by decide)
+  exact same.trans slot
 
 set_option maxRecDepth 8192 in
 theorem finish {base : Word} (call : Invocation base) : Finished base call.cpu := by

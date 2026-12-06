@@ -59,7 +59,7 @@ theorem setup_initial (s : CPU) : ofLE (powerAccumulator (powerEntered s)) = 1 :
   rw [a, b, c, d]
   decide +kernel
 
-private theorem successCode (s : CPU) :
+theorem successCode (s : CPU) :
     let out := execute [successStatus] s
     out.mem = s.mem ∧ out.reg 10#5 = 0#64 := by
   simp (config := {decide := true}) [execute, successStatus, Op.step, Crypto.Poly1305.RISCV64.scalar,

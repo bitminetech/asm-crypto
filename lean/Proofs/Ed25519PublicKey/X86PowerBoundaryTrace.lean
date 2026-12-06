@@ -73,7 +73,7 @@ private def outputEvents (pc sp dst : Val) : List Event :=
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-private theorem powerOutput_observed (s : Cpu) (live : s.ms = none) :
+theorem powerOutput_observed (s : Cpu) (live : s.ms = none) :
     blockObservation powerOutputCode s = outputEvents s.rip (s.regs.get .rsp) (s.regs.get .rbx) := by
   have shape : powerOutputCode =
       [⟨.mov .q (.reg .rax) (atBase .rsp 32), 5⟩, ⟨.mov .q (atBase .rbx 0) (.reg .rax), 3⟩,

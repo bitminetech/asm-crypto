@@ -31,7 +31,7 @@ private theorem powerCallDistance (sp : Val) (off j : Nat) (fit : off + j < 96) 
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8000000 in
-theorem powerMultiply_values {product base auth s} (proof : CallerPowerMultiply product base auth s)
+theorem powerMultiply_values {image product base auth s} (proof : BoundPowerMultiply image product base auth s)
     (live : s.ms = none) : PowerMultiplyValue product s := by
   let ready := powerMultiplyReady product s
   let call := powerMultiplyEntry product s

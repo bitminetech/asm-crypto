@@ -19,7 +19,7 @@ structure InputApart (s : CPU) : Prop where
     ((powerSnapshotStart s).reg 10#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val -
       snapshotBase (powerSnapshotStart s) 0).toNat
 
-private theorem arguments_memory (s : CPU) : (execute powerArguments s).mem = s.mem := rfl
+theorem arguments_memory (s : CPU) : (execute powerArguments s).mem = s.mem := rfl
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
