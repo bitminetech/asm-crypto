@@ -7,13 +7,12 @@ set_option maxRecDepth 16000
 namespace Crypto.BlsG2Double.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access)
-open Crypto.BlsG1Double (Stage Operand stages runPlan)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.RISCV64.SailPort (evenAddress_add)
 
-def WorkCanonical (work : Fin 10 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
+def WorkCanonical (work : Fin 4 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
 
-private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 10 → Option Pair}
+private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
     (ip : ∀ i, reduced (input i)) (tmp : WorkCanonical work)
     {operand : Operand} {x : Pair} (read : operand.read input work = some x) : reduced x := by
   cases operand with
@@ -34,17 +33,17 @@ inductive StagesWalk {base : Addr} (c : Invocation base) :
 
 theorem run_plan {base : Addr} (c : Invocation base) {plan : List (Stage × Nat)}
     {s : CPU} {offset : Nat} {input : Fin 3 → Pair}
-    {work result : Fin 10 → Option Pair}
+    {work result : Fin 4 → Option Pair}
     (code : checkedSites plan offset = true) (atStart : AtWrapper c.cpu s offset)
     (view : View (layout c.cpu) s.mem input work)
     (canonical : ∀ i, reduced (input i)) (temps : WorkCanonical work)
     (calculated : runPlan residue input work (plan.map Prod.fst) = some result) :
-    ∃ out trace, Path c.cpu s trace out ∧ StagesWalk c plan s trace out ∧ AtWrapper c.cpu out 268 ∧
+    ∃ out trace, Path c.cpu s trace out ∧ StagesWalk c plan s trace out ∧ AtWrapper c.cpu out 220 ∧
       View (layout c.cpu) out.mem input result ∧
       PlanExecution (layout c.cpu) (plan.map Prod.fst) s.mem out.mem := by
   induction plan generalizing s offset work with
   | nil =>
-    have same : offset = 268 := beq_iff_eq.mp code
+    have same : offset = 220 := beq_iff_eq.mp code
     have resultSame : work = result := Option.some.inj calculated
     exact ⟨s,[],.nil _,.nil _,same ▸ atStart,resultSame ▸ view,.nil _⟩
   | cons pair tail ih =>

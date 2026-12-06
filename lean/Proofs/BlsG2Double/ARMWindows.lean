@@ -8,7 +8,6 @@ namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (Operand Stage)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFp2Mul (fieldRegion read_field_agree)
@@ -39,23 +38,23 @@ theorem area_read {base : Word} (c : Invocation base) {s : Arm64.State} (ctx : C
   | temporary i => exact c.readStack p (work_inside c p (workSlot_inside (layout_valid c) i p hit))
 
 theorem area_write {base : Word} (c : Invocation base) {s : Arm64.State} (ctx : Context base c.cpu s)
-    (i : Fin 10) (p : Word) (hit : (workSlot (layout c.cpu) i).Contains p) :
+    (i : Fin 4) (p : Word) (hit : (workSlot (layout c.cpu) i).Contains p) :
     s.mem.canWrite p 1 = true :=
   ctx.writable p 1 (c.writeStack p (work_inside c p (workSlot_inside (layout_valid c) i p hit)))
 
-theorem result_code {base : Word} (c : Invocation base) (i : Fin 10) (image : Image) :
+theorem result_code {base : Word} (c : Invocation base) (i : Fin 4) (image : Image) :
     (workSlot (layout c.cpu) i).Disjoint (imageRegion base image) :=
   fun p both => c.stackCode image p ⟨work_inside c p (workSlot_inside (layout_valid c) i p both.1), both.2⟩
 
-theorem result_constants {base : Word} (c : Invocation base) (i : Fin 10) :
+theorem result_constants {base : Word} (c : Invocation base) (i : Fin 4) :
     (workSlot (layout c.cpu) i).Disjoint (constantPool base) :=
   fun p both => c.stackPool p ⟨work_inside c p (workSlot_inside (layout_valid c) i p both.1), both.2⟩
 
-theorem result_squared {base : Word} (c : Invocation base) (i : Fin 10) :
+theorem result_squared {base : Word} (c : Invocation base) (i : Fin 4) :
     (workSlot (layout c.cpu) i).Disjoint (squaredPool base) :=
   fun p both => c.stackSquared p ⟨work_inside c p (workSlot_inside (layout_valid c) i p both.1), both.2⟩
 
-theorem area_alias {base : Word} (c : Invocation base) (i : Fin 10) (a : Operand) :
+theorem area_alias {base : Word} (c : Invocation base) (i : Fin 4) (a : Operand) :
     (workSlot (layout c.cpu) i).base = (operandRegion (layout c.cpu) a).base ∨
       (workSlot (layout c.cpu) i).Disjoint (operandRegion (layout c.cpu) a) := by
   cases a with
@@ -94,14 +93,14 @@ theorem child_allocated {base : Word} (c : Invocation base) {s : Arm64.State}
     BlsFp2Mul.ARM64.stackRegion s = (layout c.cpu).spill := by
   unfold BlsFp2Mul.ARM64.stackRegion BlsFp2Mul.ARM64.allocated BlsFp2Mul.ARM64.frameBytes
   rw [atWork]
-  have addr : c.cpu.sp - 1056#64 - 384#64 = c.cpu.sp - 1440#64 := by bv_omega
+  have addr : c.cpu.sp - 480#64 - 384#64 = c.cpu.sp - 864#64 := by bv_omega
   simp [layout, addr]
 
 theorem child_alignment {base : Word} (c : Invocation base) {s : Arm64.State}
     (atWork : s.sp = (layout c.cpu).work) :
     BlsFp2Mul.ARM64.allocated s &&& 15#64 = 0#64 := by
   have below := congrArg Region.base (child_allocated c atWork)
-  change BlsFp2Mul.ARM64.allocated s = c.cpu.sp - 1440#64 at below
+  change BlsFp2Mul.ARM64.allocated s = c.cpu.sp - 864#64 at below
   rw [below]
   exact aligned_sub _ _ (beq_iff_eq.mp c.aligned) (by decide)
 

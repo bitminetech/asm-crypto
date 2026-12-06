@@ -52,7 +52,7 @@ theorem select_pair (s : State)
 structure PreparedSelection (s t : State) : Prop where
   memory : t.mem = s.mem
   original : original t = s.readReg64 .x20
-  computed : computed t = s.sp + 672#64
+  computed : computed t = s.sp + 96#64
   target : target t = s.readReg64 .x19
   counter : t.readReg64 .x14 = 18#64
   pc : t.pc = s.pc + 16#64

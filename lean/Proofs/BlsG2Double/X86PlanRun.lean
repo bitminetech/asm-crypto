@@ -9,7 +9,6 @@ namespace Crypto.BlsG2Double.X86_64
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.X86_64.Linked (LinkedReplay)
-open Crypto.BlsG1Double (Stage stages runPlan)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.X86_64 (savedReg)
 open Crypto.Keccak256 (byteLength)
@@ -79,11 +78,11 @@ theorem same_stages : sites.map Prod.fst = stages := by decide +kernel
 
 theorem same_calls : sites.map Prod.snd = x86Calls := by decide +kernel
 
-def WorkCanonical (work : Fin 10 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
+def WorkCanonical (work : Fin 4 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
 
-private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 10 → Option Pair}
+private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
     (ip : ∀ i, reduced (input i)) (tmp : WorkCanonical work)
-    {operand : BlsG1Double.Operand} {x : Pair} (read : operand.read input work = some x) : reduced x := by
+    {operand : BlsG2Double.Operand} {x : Pair} (read : operand.read input work = some x) : reduced x := by
   cases operand with
   | input i => exact (Option.some.inj read) ▸ ip i
   | temporary i => exact tmp i x read
@@ -100,7 +99,7 @@ inductive StagesWalk {base : Val} (c : Invocation base) :
       StagesWalk c ((stage,site)::rest) s (front++tail) out
 
 theorem run_plan {base : Val} (c : Invocation base) {plan : List (Stage × Nat)}
-    {s : Cpu} {offset : Nat} {input : Fin 3 → Pair} {work result : Fin 10 → Option Pair}
+    {s : Cpu} {offset : Nat} {input : Fin 3 → Pair} {work result : Fin 4 → Option Pair}
     (checked : checkedSites plan offset = true) (subset : ∀ p ∈ plan, p ∈ sites)
     (atStart : AtWrapper c s offset) (view : View (layout c.cpu) (byteView s.mem) input work)
     (canonical : ∀ i, reduced (input i)) (temps : WorkCanonical work)

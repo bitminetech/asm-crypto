@@ -8,7 +8,6 @@ namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (Stage)
 open Crypto.Poly1305.ARM64 (Replay call_state)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.AES128CTR.ARM64 (RegisterFrame preservesRegisters instruction_register_frame)

@@ -8,7 +8,6 @@ set_option maxHeartbeats 7000000
 
 namespace Crypto.BlsG2Double.RISCV64
 
-open Crypto.BlsG1Double (Stage Operand)
 open Crypto.BlsFp6Mul.RISCV64 (view)
 open Crypto.RISCV64 (CPU Addr Reg Access)
 open Crypto.AES128CTR.RISCV64 (observations observations_append run_core linear_run_pc)
@@ -51,21 +50,21 @@ private theorem linear_end (ops : List Op) {s t : CPU} (linear : (aesOps ops).al
 
 private theorem capture_public {s t : CPU} (same : SamePublic s t) :
     observations (aesOps capture) s = observations (aesOps capture) t := by
-  let allocate : List Op := [scalar (.addi 2 2 (-1072#64)) 4]
+  let allocate : List Op := [scalar (.addi 2 2 (-416#64)) 2]
   let rest := capture.drop 1
   have split : aesOps capture = aesOps allocate ++ aesOps rest := rfl
   have head : observations (aesOps allocate) s = observations (aesOps allocate) t := by
     exact sized_phase_public (extent := 0) (read := []) (write := []) (by decide +kernel)
       (by decide +kernel) same.pc (empty_regs _ _)
   have afterPC := linear_end allocate (by decide +kernel) same.pc
-  have allocated_sp (q : CPU) : (execute allocate q).reg 2#5 = q.reg 2#5 + (-1072#64) := by
-    change ((q.advance 4).put 2#5 (q.reg 2+(-1072#64))).reg 2#5 = _
+  have allocated_sp (q : CPU) : (execute allocate q).reg 2#5 = q.reg 2#5 + (-416#64) := by
+    change ((q.advance 2).put 2#5 (q.reg 2+(-416#64))).reg 2#5 = _
     rw [Crypto.RISCV64.reg_put,if_neg (by decide : (2#5 : Reg) ≠ 0),if_pos rfl]
     rfl
   have sp : (execute allocate s).reg 2#5 = (execute allocate t).reg 2#5 := by
     rw [allocated_sp,allocated_sp,same.sp]
   have tail : observations (aesOps rest) (execute allocate s) = observations (aesOps rest) (execute allocate t) := by
-    exact sized_phase_public (extent := 1072) (read := []) (write := [2#5]) (by decide +kernel)
+    exact sized_phase_public (extent := 416) (read := []) (write := [2#5]) (by decide +kernel)
       (by decide +kernel) afterPC (single_reg sp)
   rw [split,observations_append,observations_append]
   exact congrArg₂ List.append head (by
@@ -227,7 +226,7 @@ private theorem select_events_same {p q : CPU}
     exact congrArg₂ List.append (ih (by omega)) tail
 
 private theorem select_loop_public {base : Addr} (a b : Invocation base) {s t : CPU}
-    (same : SamePublic a.cpu b.cpu) (pa : AtWrapper a.cpu s 268) (pb : AtWrapper b.cpu t 268)
+    (same : SamePublic a.cpu b.cpu) (pa : AtWrapper a.cpu s 220) (pb : AtWrapper b.cpu t 220)
     (n : Nat) (fits : n ≤ 36) :
     loopEvents selectCycle (selectionStart s) n = loopEvents selectCycle (selectionStart t) n := by
   let p := selectionStart s
@@ -242,7 +241,7 @@ private theorem select_loop_public {base : Addr} (a b : Invocation base) {s t : 
     (pa.source.trans ((congrArg Layout.source same.layout).trans pb.source.symm))).trans sb.source.symm)
   have dst : p.reg 30#5 = q.reg 30#5 := sa.destination.trans ((ips 9#5 (by decide)
     (pa.output.trans ((congrArg Layout.destination same.layout).trans pb.output.symm))).trans sb.destination.symm)
-  have tmp : p.reg 31#5 = q.reg 31#5 := sa.output.trans ((congrArg (·+672#64) (ips 2#5 (by decide)
+  have tmp : p.reg 31#5 = q.reg 31#5 := sa.output.trans ((congrArg (·+96#64) (ips 2#5 (by decide)
     (pa.stack.trans ((congrArg Layout.work same.layout).trans pb.stack.symm)))).trans sb.output.symm)
   have lpc : u.pc = v.pc := by
     have x := (scan_loop (scanStart s) (scan_setup s).count 12 (by decide)).2
@@ -256,10 +255,10 @@ private theorem select_loop_public {base : Addr} (a b : Invocation base) {s t : 
 
 private theorem return_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
     observations (aesOps release) s = observations (aesOps release) t := by
-  let reload := release.take 13
-  let finish := release.drop 13
+  let reload := release.take 3
+  let finish := release.drop 3
   have front : observations (aesOps reload) s = observations (aesOps reload) t := by
-    exact sized_phase_public (extent := 1072) (read := [2#5]) (write := []) (by decide +kernel)
+    exact sized_phase_public (extent := 416) (read := [2#5]) (write := []) (by decide +kernel)
       (by decide +kernel) pc (single_reg sp)
   have tail := access_free_public (ops := finish) (by decide +kernel) (by decide +kernel)
     (linear_end reload (by decide +kernel) pc)

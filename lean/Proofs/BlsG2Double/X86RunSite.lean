@@ -8,7 +8,6 @@ set_option maxHeartbeats 6500000
 namespace Crypto.BlsG2Double.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.BlsG1Double (Stage)
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset caller_outside_delta)
 open Crypto.Keccak256 (byteLength)
 open Crypto.Poly1305.X86_64 (execute_append)
@@ -39,11 +38,11 @@ structure AtLeaf (l : Layout) (stage : Stage) (s : Cpu) : Prop where
 def callSlot (s : Cpu) : Region := slice (stackRegion s) 312 8
 
 theorem call_base (s : Cpu) : (callSlot s).base = (layout s).work-8#64 := by
-  change s.regs.get .rsp-1336#64+312#64 = s.regs.get .rsp-1016#64-8#64
+  change s.regs.get .rsp-760#64+312#64 = s.regs.get .rsp-440#64-8#64
   bv_omega
 
 theorem call_slot_valid {base : Val} (c : Invocation base) : (callSlot c.cpu).Valid :=
-  slice_valid _ _ _ c.stackValid (by change 320 ≤ 1336; decide) (by decide)
+  slice_valid _ _ _ c.stackValid (by change 320 ≤ 760; decide) (by decide)
 
 theorem call_slot_inside {base : Val} (c : Invocation base) (p : Val) :
     (callSlot c.cpu).Contains p → (layout c.cpu).spill.Contains p := by
@@ -52,7 +51,7 @@ theorem call_slot_inside {base : Val} (c : Invocation base) (p : Val) :
     simp [callSlot, slice, BitVec.add_zero]
   rw [slot]
   exact slice_inside _ 312 8
-    (slice_valid _ 0 320 c.stackValid (by change 320 ≤ 1336; decide) (by decide))
+    (slice_valid _ 0 320 c.stackValid (by change 320 ≤ 760; decide) (by decide))
     (by change 320 ≤ 320; decide) (by decide) p
 
 private theorem address_grants (a : Authority) (s : Cpu) (stage : Stage) :
@@ -136,7 +135,7 @@ theorem enter_call {base : Val} (c : Invocation base) {s : Cpu} (stage : Stage) 
     exact LinkedReplay.step (family := family base) (r := ()) argInfo.live fetched
       (.call _) rfl permission (.nil _)
   have path := replay.append followed
-  have resolve (o : BlsG1Double.Operand) : operandAddress s o = (operandRegion (layout c.cpu) o).base := by
+  have resolve (o : BlsG2Double.Operand) : operandAddress s o = (operandRegion (layout c.cpu) o).base := by
     cases o
     · rw [operandAddress,before.pointers.source]; rfl
     · rw [operandAddress,before.pointers.workspace]; rfl

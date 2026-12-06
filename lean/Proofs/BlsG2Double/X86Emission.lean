@@ -89,19 +89,20 @@ private theorem per_word_grants {base : Val} (c : Invocation base) {s : Cpu} (pt
     (live : s.ms = none) (i : Nat) (fits : i < 36) :
     DataGrants c.authority (selectWord i) s := by
   let off := 8*i
-  let readNew := Crypto.Poly1305.X86_64.loadWord .rax .rsp (BitVec.ofNat 64 (672+off)) 8
+  let readNew := Crypto.Poly1305.X86_64.loadWord .rax .rsp (BitVec.ofNat 64 (96+off)) (if 96 + off < 128 then 5 else 8)
   let readOld := Crypto.Poly1305.X86_64.loadWord .r9 .rbp (BitVec.ofNat 64 off) (if off < 128 then 4 else 7)
   let cmove : Instr := ⟨.cmov .e .q .rax (.reg .r9),4⟩
   let a := step readNew s
   let b := step readOld a
   let t := step cmove b
   have effA : a = {s with
-      regs := s.regs.set .rax (s.mem.readSize .q (s.regs.get .rsp+BitVec.ofNat 64 (672+off))),
-      rip := s.rip+8#64} := load_word_effect s .rax .rsp _ 8 live
+      regs := s.regs.set .rax (s.mem.readSize .q (s.regs.get .rsp+BitVec.ofNat 64 (96+off))),
+      rip := s.rip+BitVec.ofNat 64 (if 96 + off < 128 then 5 else 8)} :=
+    load_word_effect s .rax .rsp _ (if 96 + off < 128 then 5 else 8) live
   have effB := load_word_effect a .r9 .rbp (BitVec.ofNat 64 off) (if off < 128 then 4 else 7)
     ((congrArg Cpu.ms effA).trans live)
   have effT := cmove_effect b ((congrArg Cpu.ms effB).trans ((congrArg Cpu.ms effA).trans live))
-  have newAddr : s.regs.get .rsp+BitVec.ofNat 64 (672+off) = (workRegion (layout c.cpu)).base+BitVec.ofNat 64 (672+off) := by
+  have newAddr : s.regs.get .rsp+BitVec.ofNat 64 (96+off) = (workRegion (layout c.cpu)).base+BitVec.ofNat 64 (96+off) := by
     rw [ptr.workspace]; rfl
   have oldAddr : a.regs.get .rbp+BitVec.ofNat 64 off = (layout c.cpu).source+BitVec.ofNat 64 off := by
     rw [effA,Regs.get_set_ne _ _ _ _ (by decide),ptr.source]
@@ -111,7 +112,7 @@ private theorem per_word_grants {base : Val} (c : Invocation base) {s : Cpu} (pt
     dsimp only [b]
     rw [effB,Regs.get_set_ne _ _ _ _ (by decide),
       effA,Regs.get_set_ne _ _ _ _ (by decide),ptr.destination]
-  refine ⟨⟨[⟨false,s.regs.get .rsp+BitVec.ofNat 64 (672+off),8⟩],?_ ,?_⟩,
+  refine ⟨⟨[⟨false,s.regs.get .rsp+BitVec.ofNat 64 (96+off),8⟩],?_ ,?_⟩,
     ⟨[⟨false,a.regs.get .rbp+BitVec.ofNat 64 off,8⟩],?_,?_⟩,
     ⟨[],rfl,by simp⟩,⟨[⟨true,t.regs.get .rbx+BitVec.ofNat 64 off,8⟩],?_,?_⟩,trivial⟩
   · simp [Crypto.P256.ModAdd.X86_64.dataAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, Crypto.Poly1305.X86_64.loadWord, fromReg, Ea.addr, Ea.offset, Size.bytes, a, b, t, off, cmove, readOld, readNew]
@@ -119,7 +120,7 @@ private theorem per_word_grants {base : Val} (c : Invocation base) {s : Cpu} (pt
     intro j range
     rw [newAddr,BitVec.add_assoc,← BitVec.ofNat_add]
     exact c.readStack _ (work_inside c _ (caller_region_contains_offset _ (layout_valid c).work _ (by
-      change 672+8*i+j < 960; omega)))
+      change 96+8*i+j < 384; omega)))
   · simp [Crypto.P256.ModAdd.X86_64.dataAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, Crypto.Poly1305.X86_64.loadWord, fromReg, Ea.addr, Ea.offset, Size.bytes, a, b, t, off, cmove, readOld, readNew]
   · apply one_grant
     intro j range
@@ -134,17 +135,17 @@ private theorem per_word_grants {base : Val} (c : Invocation base) {s : Cpu} (pt
 theorem selection_slots {base : Val} (c : Invocation base) {s : Cpu} (ptr : Pointers (layout c.cpu) s) :
     SelectionSlots s := by
   have computedEq : computed s = computedBase (layout c.cpu) := by rw [computed,ptr.workspace]; rfl
-  have subregion : pointRegion (computedBase (layout c.cpu)) = slice (workRegion (layout c.cpu)) 672 288 := rfl
+  have subregion : pointRegion (computedBase (layout c.cpu)) = slice (workRegion (layout c.cpu)) 96 288 := rfl
   have space := (layout_valid c).work
   have good : (pointRegion (computedBase (layout c.cpu))).Valid := by
     rw [subregion]
-    exact slice_valid _ 672 288 space (by change 960 ≤ 960; decide) (by decide)
+    exact slice_valid _ 96 288 space (by change 384 ≤ 384; decide) (by decide)
   have apart : (pointRegion (layout c.cpu).destination).Disjoint (pointRegion (computedBase (layout c.cpu))) := by
     intro p both
     have small := both.2
     rw [subregion] at small
-    exact c.stackOutput p ⟨work_inside c p (slice_inside _ 672 288 space
-      (by change 960 ≤ 960; decide) (by decide) p small),both.1⟩
+    exact c.stackOutput p ⟨work_inside c p (slice_inside _ 96 288 space
+      (by change 384 ≤ 384; decide) (by decide) p small),both.1⟩
   refine ⟨?_,?_,?_,?_,?_⟩
   · rw [ptr.destination]; exact c.outputValid
   · rw [ptr.source]; exact c.sourceValid

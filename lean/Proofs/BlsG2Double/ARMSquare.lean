@@ -11,7 +11,6 @@ namespace Crypto.BlsG2Double.ARM64
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
-open Crypto.BlsG1Double (Operand)
 open Crypto.BlsFp2Mul (pairRegion)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.HMACSHA256.ARM64 (savedRegister)
@@ -35,7 +34,7 @@ private theorem square_stack {base : Word} (c : Invocation base) {s : Arm64.Stat
     BlsFp2Square.ARM64.stack s = slice ((layout c.cpu).spill) 64 320 := by
   unfold BlsFp2Square.ARM64.stack
   rw [atWork]
-  have addr : c.cpu.sp - 1056#64 - 320#64 = c.cpu.sp - 1440#64 + 64#64 := by bv_omega
+  have addr : c.cpu.sp - 480#64 - 320#64 = c.cpu.sp - 864#64 + 64#64 := by bv_omega
   simp only [layout, slice, addr]
 
 private theorem square_inside {base : Word} (c : Invocation base) {s : Arm64.State}
@@ -45,7 +44,7 @@ private theorem square_inside {base : Word} (c : Invocation base) {s : Arm64.Sta
   exact slice_inside _ _ _ (spill_valid c) (by change 384 ≤ 384; decide) (by decide) p
 
 def square_inputs {base : Word} (c : Invocation base) {s : Arm64.State}
-    (i : Fin 10) (a : Operand) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
+    (i : Fin 4) (a : Operand) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
     (go : AtChild base (layout c.cpu) ⟨.mul, i, a, a⟩ s)
     (canonical : reduced (operandValue (layout c.cpu) s.mem a)) :
     BlsFp2Square.ARM64.LocalInvocation (squareBase base) := by
@@ -57,7 +56,7 @@ def square_inputs {base : Word} (c : Invocation base) {s : Arm64.State}
     change (⟨s.readReg64 .x0, 96⟩ : Region) = _
     rw [go.output]
     rfl
-  have atWork : s.sp = c.cpu.sp - 1056#64 := go.pointers.work
+  have atWork : s.sp = c.cpu.sp - 480#64 := go.pointers.work
   have sp : s.sp &&& 15#64 = 0#64 := by
     rw [atWork]
     exact aligned_sub _ _ (beq_iff_eq.mp c.aligned) (by decide)
@@ -117,7 +116,7 @@ def square_inputs {base : Word} (c : Invocation base) {s : Arm64.State}
   }
 
 theorem square_execution {base : Word} (c : Invocation base) {s : Arm64.State}
-    (i : Fin 10) (a : Operand) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
+    (i : Fin 4) (a : Operand) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
     (go : AtChild base (layout c.cpu) ⟨.mul, i, a, a⟩ s)
     (canonical : reduced (operandValue (layout c.cpu) s.mem a)) :
     let out := BlsFp2Square.ARM64.complete s

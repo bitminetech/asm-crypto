@@ -7,7 +7,6 @@ set_option linter.unusedSimpArgs false
 
 namespace Crypto.BlsG2Double.RISCV64
 
-open Crypto.BlsG1Double (Stage Operand)
 open Crypto.RISCV64 (CPU Addr Reg reg_zero reg_put reg_advance pc_advance pc_put)
 open Crypto.Poly1305.RISCV64 (Op execute)
 

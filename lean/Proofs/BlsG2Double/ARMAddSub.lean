@@ -14,7 +14,6 @@ open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsFp2Add.ARM64 (offset high_outside)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.BlsFp6Mul.ARM64 (BinaryAccess keepPlatform storePair pair_stored pair_outside)
-open Crypto.BlsG1Double (Operand)
 open Crypto.AES128CTR.ARM64 (RegisterFrame decoded_register_frame)
 
 private theorem lane_offset (high : Bool) : offset high = BitVec.ofNat 64 (if high then 48 else 0) := by
@@ -26,7 +25,7 @@ private theorem laneFits (high : Bool) (i : Fin 6) :
   cases high <;> simp <;> omega
 
 theorem binary_access {base : Word} (c : Invocation base) {s : Arm64.State}
-    (i : Fin 10) (a b : Operand) (ctx : Context base c.cpu s)
+    (i : Fin 4) (a b : Operand) (ctx : Context base c.cpu s)
     (x : s.readReg64 .x1 = (operandRegion (layout c.cpu) a).base) (y : s.readReg64 .x2 = (operandRegion (layout c.cpu) b).base)
     (z : s.readReg64 .x0 = (workSlot (layout c.cpu) i).base)
     (canA : reduced (operandValue (layout c.cpu) s.mem a)) (canB : reduced (operandValue (layout c.cpu) s.mem b)) :
@@ -117,7 +116,7 @@ attribute [local irreducible] runDecoded
 set_option maxRecDepth 15000 in
 set_option maxHeartbeats 6500000 in
 theorem addition_execution {base : Word} (c : Invocation base) {s : Arm64.State}
-    (i : Fin 10) (a b : Operand) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
+    (i : Fin 4) (a b : Operand) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
     (go : AtChild base (layout c.cpu) ⟨.add, i, a, b⟩ s)
     (canA : reduced (operandValue (layout c.cpu) s.mem a)) (canB : reduced (operandValue (layout c.cpu) s.mem b)) :
     let out := BlsFp2Add.ARM64.execute s
@@ -174,7 +173,7 @@ theorem addition_execution {base : Word} (c : Invocation base) {s : Arm64.State}
 set_option maxRecDepth 15000 in
 set_option maxHeartbeats 6500000 in
 theorem subtraction_execution {base : Word} (c : Invocation base) {s : Arm64.State}
-    (i : Fin 10) (a b : Operand) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
+    (i : Fin 4) (a b : Operand) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
     (go : AtChild base (layout c.cpu) ⟨.sub, i, a, b⟩ s)
     (canA : reduced (operandValue (layout c.cpu) s.mem a)) (canB : reduced (operandValue (layout c.cpu) s.mem b)) :
     let out := BlsFp2Sub.ARM64.execute s

@@ -17,9 +17,9 @@ open Crypto.HMACSHA256.RISCV64 (allPerm_eq_of_perm)
 open Crypto.Baseline (Region)
 
 def layout (s : CPU) : Layout :=
-  ⟨s.reg 11, s.reg 10, s.reg 2 - 1072#64, ⟨s.reg 2 - 1456#64, 384⟩⟩
+  ⟨s.reg 11, s.reg 10, s.reg 2 - 416#64, ⟨s.reg 2 - 800#64, 384⟩⟩
 
-def stack (s : CPU) : Region := ⟨s.reg 2 - 1456#64, 1456⟩
+def stack (s : CPU) : Region := ⟨s.reg 2 - 800#64, 800⟩
 def constants (s : CPU) : Region := ⟨s.pc + BitVec.ofInt 64 riscvMulDelta + 34520#64, 56⟩
 
 def anchor (s : CPU) (c : Callee) : CPU := { s with pc := s.pc + BitVec.ofInt 64 (Callee.delta c) }

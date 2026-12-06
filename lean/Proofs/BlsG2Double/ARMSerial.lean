@@ -9,7 +9,7 @@ namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (Stage stages runPlan selectMemory)
+open Crypto.BlsG1Double (selectMemory)
 open Crypto.Poly1305.ARM64 (Replay)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 

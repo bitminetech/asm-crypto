@@ -113,7 +113,7 @@ CHUNK_GROUPS = {
         "bitsliceInstructions", "sboxInstructions", "mixInstructions",
     )),
 }
-IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", *CHUNK_GROUPS)
+IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add", "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", *CHUNK_GROUPS)
 
 
 def images(family):
@@ -150,6 +150,15 @@ def images(family):
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "bls-g2-add":
+        chunks = "Crypto.BlsG2Add.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsG2Add", ("Models.RISCV64SailDecodeAES", "Models.BlsG2AddImage",),
+                    instruction_chunks("BlsG2Add", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=60)
         return
     if family == "aes128-gcm-ad":
         chunks = "Crypto.AES128GCMAD.RISCV64.instructions"

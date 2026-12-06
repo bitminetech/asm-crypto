@@ -7,7 +7,6 @@ set_option maxHeartbeats 10000000
 namespace Crypto.BlsG2Double.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.BlsG1Double (Stage)
 open Crypto.X86_64 (Event DataByte)
 open Crypto.X86_64.FieldReplay (loaded fetch_loaded)
 open Crypto.X86_64.Linked (LinkedReplay CodeAuthority)

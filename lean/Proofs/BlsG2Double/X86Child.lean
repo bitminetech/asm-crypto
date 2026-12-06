@@ -10,7 +10,6 @@ namespace Crypto.BlsG2Double.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView savedReg)
-open Crypto.BlsG1Double (Stage)
 open Crypto.BlsFp6Mul (reduced)
 
 inductive LeafTrace (s : Cpu) (authority : Authority) : Callee → List Event → Prop where
