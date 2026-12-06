@@ -20,6 +20,7 @@ BASELINE = "lean-replay-index.json"
 VECTOR_HASHES = "lean-vector-inputs.json"
 VECTOR_FILES = {
     "ed25519-public-key": ("ed25519-rfc8032.bin", "ed25519-generated.bin"),
+    "sha512-one-shot": ("sha512-cavp.bin", "sha512-generated.bin"),
     "ctr": ("aes-kat.bin", "aes-ctr-generated.bin"),
     "x25519": ("x25519-rfc.bin", "x25519-wycheproof.bin", "x25519-generated.bin"),
 }
@@ -38,6 +39,11 @@ RECIPES = {
         "Proofs.Ed25519PublicKey.AllEqual",
         "tests/runner/lean/Ed25519PublicKeyVectors.lean",
         "tests/runner/lean/CheckEd25519PublicKey.lean",
+    ),
+    "sha512-one-shot": (
+        "Proofs.SHA512OneShot.AllEqual",
+        "tests/runner/lean/SHA512DigestVectors.lean",
+        "tests/runner/lean/CheckSHA512OneShot.lean",
     ),
     "ctr": (
         "Proofs.AES128Core",
@@ -233,6 +239,11 @@ RECIPES = {
         "tests/runner/lean/BlsG1AddAffineVectors.lean",
         "tests/runner/lean/CheckBlsG1AddAffine.lean",
     ),
+    "bls-g2-add": (
+        "Proofs.BlsG2AddEqual",
+        "tests/runner/lean/BlsG2AddVectors.lean",
+        "tests/runner/lean/CheckBlsG2Add.lean",
+    ),
     "bls-g2-double": (
         "Proofs.BlsG2DoubleEqual",
         "tests/runner/lean/BlsG2DoubleVectors.lean",
@@ -292,6 +303,11 @@ RECIPES = {
         "Proofs.KzgChallenge",
         "tests/runner/lean/KzgChallengeVectors.lean",
         "tests/runner/lean/CheckKzgChallenge.lean",
+    ),
+    "kzg-cell-challenge": (
+        "Proofs.KzgCellChallenge",
+        "tests/runner/lean/KzgCellChallengeVectors.lean",
+        "tests/runner/lean/CheckKzgCellChallenge.lean",
     ),
     "kzg-fr-from-digest": (
         "Proofs.KzgFrFromDigest",

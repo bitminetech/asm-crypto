@@ -900,6 +900,32 @@ jobs:
         with:
           name: ed25519-public-key-equal-checked
           path: checked/checked-equal-ed25519-public-key.json
+      - name: Validate one-shot SHA-512 on the seven targets
+        if: >-
+          (vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-one-shot-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha512-one-shot-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --sha512-one-shot \
+            --candidate candidate --evidence proof-downloads/sha512-one-shot-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/sha512-one-shot-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-sha512-one-shot.json
+      - name: Publish one-shot SHA-512 technical receipt
+        if: >-
+          (vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-one-shot-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: sha512-one-shot-equal-checked
+          path: checked/checked-equal-sha512-one-shot.json
       - name: Validate Ed25519 field multiplication on the seven targets
         if: >-
           (vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != '') &&
@@ -1122,6 +1148,29 @@ jobs:
         with:
           name: bls-g1-add-affine-equal-checked
           path: checked/checked-equal-bls-g1-add-affine.json
+
+      - name: Validate BLS G2 addition on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-add-proofs')
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_ADD_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G2_ADD_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g2-add-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g2-add \
+            --candidate candidate --evidence proof-downloads/bls-g2-add-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-g2-add-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-g2-add.json
+      - name: Publish BLS G2 addition technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-add-proofs')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-g2-add-equal-checked
+          path: checked/checked-equal-bls-g2-add.json
 
       - name: Validate BLS G2 doubling on the seven targets
         if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-double-proofs')
@@ -2311,6 +2360,29 @@ jobs:
         with:
           name: kzg-challenge-equal-checked
           path: checked/checked-equal-kzg-challenge.json
+
+      - name: Validate KZG cell challenge on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-cell-challenge-proofs')
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-cell-challenge-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-cell-challenge \
+            --candidate candidate --evidence proof-downloads/kzg-cell-challenge-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-cell-challenge-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-cell-challenge.json
+      - name: Publish KZG cell challenge technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-cell-challenge-proofs')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-cell-challenge-equal-checked
+          path: checked/checked-equal-kzg-cell-challenge.json
 
       - name: Validate KZG scalar encoding from u64 on the seven targets
         if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-u64-proofs')

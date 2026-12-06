@@ -3417,6 +3417,110 @@
     "expected_manifest_sha256_variable": "ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-fe-mul.json"
   },
+  "sha512_one_shot_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.ARM64.sha512.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.X86_64.sha512.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.RISCV64.sha512.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.ARM64.sha512.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.X86_64.sha512.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.ARM64.sha512.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.X86_64.sha512.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Reference.SHA512Digest.sha512",
+      "modules": [
+        "lean/Reference/SHA512Digest.lean",
+        "lean/Reference/SHA512Block.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE and EthLib.Base.ByteOrder.toBE"
+    },
+    "image": "lean/Models/SHA512SeedImage.lean",
+    "artifact_check": "tests/runner/check_sha512_linked_images.py",
+    "runtime_binding": "Matches the one-shot entry, all four linked helpers, each direct call target, and both literal pools on all seven targets. RV64 also checks every trailing return-fetch parcel.",
+    "expected_manifest_variable": "SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SHA512_ONE_SHOT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-sha512-one-shot.json"
+  },
   "ed25519_public_key_equal": {
     "proof_id": "equal",
     "targets": {
@@ -8730,6 +8834,109 @@
     "expected_manifest_variable": "KZG_CHALLENGE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_CHALLENGE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-challenge.json"
+  },
+  "kzg_cell_challenge_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.ARM64.kzg_cell_challenge.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.X86_64.kzg_cell_challenge.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.RISCV64.kzg_cell_challenge.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.ARM64.kzg_cell_challenge.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.X86_64.kzg_cell_challenge.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.ARM64.kzg_cell_challenge.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.X86_64.kzg_cell_challenge.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.CellChallenge.reference",
+      "modules": [
+        "lean/Reference/KzgCellChallenge.lean",
+        "lean/Proofs/KzgCellChallenge/HashDigest.lean"
+      ],
+      "word_layout": "Pinned EthLib cell challenge transcript and Fr.hashToBlsField, with little-endian Montgomery output"
+    },
+    "image": "lean/Models/KzgCellChallengeImage.lean",
+    "artifact_check": "tests/runner/check_kzg_cell_challenge_linked_images.py",
+    "runtime_binding": "The loader binds the exact linked local wrapper, SHA-256, Fr-from-digest and Montgomery multiply, including the domain and field literals. The wrapper reads the request, commitment table and canonical cells, and borrows the exclusive 32-byte result, exact work extent and transitive stack. The digest starts after the declared SHA-256 input extent. The result has the EthLib cell challenge value in Montgomery layout. Paired instruction and data-address observations agree for equal public entry geometry, counts, pointers and return linkage.",
+    "expected_manifest_variable": "KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-cell-challenge.json"
   },
   "kzg_blob_to_poly_equal": {
     "proof_id": "equal",
