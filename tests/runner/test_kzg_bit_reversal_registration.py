@@ -6,8 +6,10 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_kzg_bit_reversal_linked_images as binder
 from hmac_equal import KZG_BIT_REVERSAL, expected_statement, source_digest
 from tick_tables import ISAS, table
 
@@ -18,6 +20,32 @@ CALLER = "crypto_kzg_recover_cells_and_kzg_proofs"
 
 
 class KzgBitReversalRegistrationTests(unittest.TestCase):
+    def test_riscv_relocations_ignore_duplicate_unreferenced_symbols(self):
+        rows = "0010 t .L0\n0012 t .L0\n0104 t .Ltarget\n"
+        with patch.object(binder, "relocs_at", return_value=[(0, "R_RISCV_BRANCH", ".Ltarget")]), \
+             patch.object(binder.subprocess, "check_output", return_value=rows):
+            self.assertEqual(
+                binder.resolve_object(Path("bls12381.o"), "riscv64", 0x100,
+                                      [bytes.fromhex("63000000"), bytes.fromhex("13000000")],
+                                      "llvm-nm", "llvm-objdump", ".text"),
+                bytes.fromhex("6302000013000000"),
+            )
+
+    def test_riscv_relocations_require_unique_local_instruction_targets(self):
+        for rows, error in [
+            ("0104 t .Ltarget\n0104 t .Ltarget\n", "duplicate local relocation target"),
+            ("0104 T .Ltarget\n", "must be a local code symbol"),
+            ("0102 t .Ltarget\n", "relocation must target an instruction"),
+            ("0108 t .Ltarget\n", "relocation must target an instruction"),
+        ]:
+            with self.subTest(rows=rows), \
+                 patch.object(binder, "relocs_at", return_value=[(0, "R_RISCV_BRANCH", ".Ltarget")]), \
+                 patch.object(binder.subprocess, "check_output", return_value=rows):
+                with self.assertRaisesRegex(ValueError, error):
+                    binder.resolve_object(Path("bls12381.o"), "riscv64", 0x100,
+                                          [bytes.fromhex("63000000"), bytes.fromhex("13000000")],
+                                          "llvm-nm", "llvm-objdump", ".text")
+
     def test_external_pin_revalidates_the_proof_receipt(self):
         pins = (ROOT / ".github/workflows/arm64-equal-pin.yml").read_text()
         self.assertIn("hmac_equal.py verify --kzg-bit-reversal", pins)
