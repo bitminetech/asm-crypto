@@ -7,6 +7,11 @@ on:
     workflows: [ci]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      producer_run_id:
+        description: Completed main CI run whose proof receipts should be checked
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -22,7 +27,12 @@ env:
 
 jobs:
   check-external-pin:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success' ||
+      (github.event.workflow_run.conclusion == 'failure' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     env:
       VERIFIED_REPLAY_INDEX: trusted-replay-index.json
@@ -34,7 +44,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           path: trusted
           persist-credentials: false
-      - name: Select the successful candidate CI run
+      - name: Select candidate CI and identify successful proof jobs
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,7 +55,7 @@ jobs:
           import runpy
           import subprocess
           from pathlib import Path
-          validate = runpy.run_path("trusted/tests/runner/check_arm64_equal_bootstrap.py")["validate_ci_run"]
+          bootstrap = runpy.run_path("trusted/tests/runner/check_arm64_equal_bootstrap.py")
           repository = os.environ["GITHUB_REPOSITORY"]
           def api(path):
               return json.loads(subprocess.check_output(["gh", "api", "repos/" + repository + path], text=True))
@@ -55,6 +65,9 @@ jobs:
               selected = event["workflow_run"]
               expected_sha = selected["head_sha"]
               run_id = selected["id"]
+          elif requested := event.get("inputs", {}).get("producer_run_id"):
+              run_id = int(requested)
+              expected_sha = None
           else:
               expected_sha = os.environ["GITHUB_SHA"]
               runs = api("/actions/workflows/ci.yml/runs?head_sha=" + expected_sha + "&status=success&per_page=100")["workflow_runs"]
@@ -65,9 +78,24 @@ jobs:
           if type(run_id) is not int or run_id <= 0:
               raise SystemExit("Invalid candidate CI run ID")
           run = api("/actions/runs/" + str(run_id))
-          sha, run_id = validate(run, registered, repository, expected_sha)
+          branch = event["repository"]["default_branch"]
+          if event.get("inputs", {}).get("producer_run_id") and (
+              run.get("event") != "push" or run.get("head_branch") != branch
+          ):
+              raise SystemExit("The selected producer must be a default-branch push")
+          sha, run_id = bootstrap["validate_ci_run"](
+              run, registered, repository, expected_sha, partial_branch=branch)
+          partial = run.get("conclusion") == "failure"
+          successful = []
+          if partial:
+              jobs = bootstrap["successful_ci_jobs"](repository, run_id)
+              if "build" not in jobs:
+                  raise SystemExit("Partial replay reuse needs the successful producer build")
+              successful = sorted(jobs)
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write("sha=" + sha + "\nrun_id=" + str(run_id) + "\n")
+              output.write("partial=" + str(partial).lower() + "\n")
+              output.write("successful_jobs=" + json.dumps(successful) + "\n")
           PYTHON
       - name: Check out candidate without running its code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -111,6 +139,7 @@ jobs:
       - name: Check the exact SHA-256 vector hashes
         run: python3 -I trusted/tests/runner/legacy_sha256_replay.py vectors current-vectors
       - name: Validate external pin before importing candidate validators
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'supporting-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.ARM64_SHA256_EXPECTED_MANIFEST_GZIP_B64 || vars.ARM64_SHA256_EXPECTED_MANIFEST_B64, vars.ARM64_SHA256_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ARM64_SHA256_EXPECTED_MANIFEST_GZIP_SHA256 || vars.ARM64_SHA256_EXPECTED_MANIFEST_SHA256 }}
@@ -119,11 +148,13 @@ jobs:
             --candidate candidate --evidence proof-downloads/supporting-proof-checks --build build \
             --output checked/checked-equal.json
       - name: Publish ARM64 technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'supporting-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: arm64-equal-checked
           path: checked/checked-equal.json
       - name: Validate x86-64 external pin before importing candidate validators
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'supporting-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.X86_64_SHA256_EXPECTED_MANIFEST_GZIP_B64 || vars.X86_64_SHA256_EXPECTED_MANIFEST_B64, vars.X86_64_SHA256_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X86_64_SHA256_EXPECTED_MANIFEST_GZIP_SHA256 || vars.X86_64_SHA256_EXPECTED_MANIFEST_SHA256 }}
@@ -132,12 +163,15 @@ jobs:
             --candidate candidate --evidence proof-downloads/supporting-proof-checks --build build \
             --output checked/checked-equal-x86_64.json
       - name: Publish x86-64 technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'supporting-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x86-64-equal-checked
           path: checked/checked-equal-x86_64.json
       - name: Validate Linux RV64 external pin
-        if: vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.RISCV64_SHA256_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.RISCV64_SHA256_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'supporting-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64, vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.RISCV64_SHA256_EXPECTED_MANIFEST_SHA256 }}
@@ -150,18 +184,24 @@ jobs:
             --candidate candidate --evidence proof-downloads/supporting-proof-checks --build build \
             --output checked/checked-equal-riscv64.json
       - name: Publish Linux RV64 technical receipt
-        if: vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.RISCV64_SHA256_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.RISCV64_SHA256_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'supporting-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: riscv64-equal-checked
           path: checked/checked-equal-riscv64.json
       - name: Register verified legacy SHA-256 replay
-        if: vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.RISCV64_SHA256_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.RISCV64_SHA256_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'supporting-proofs'))
         run: |
           python3 -I trusted/tests/runner/legacy_sha256_replay.py issue \
             candidate checked "$VERIFIED_REPLAY_DIR/legacy-sha256.json"
       - name: Validate all nine Linux HMAC-SHA-256 claims
-        if: vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hmac-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 }}
@@ -177,13 +217,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-hmac-sha256.json
       - name: Publish HMAC-SHA-256 technical receipt
-        if: vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hmac-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: hmac-sha256-equal-checked
           path: checked/checked-equal-hmac-sha256.json
       - name: Validate all six Linux HKDF-SHA-256 claims
-        if: vars.HKDF_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HKDF_SHA256_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.HKDF_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HKDF_SHA256_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hkdf-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.HKDF_SHA256_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.HKDF_SHA256_EXPECTED_MANIFEST_SHA256 }}
@@ -199,13 +243,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-hkdf-sha256.json
       - name: Publish HKDF-SHA-256 technical receipt
-        if: vars.HKDF_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HKDF_SHA256_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.HKDF_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HKDF_SHA256_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'hkdf-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: hkdf-sha256-equal-checked
           path: checked/checked-equal-hkdf-sha256.json
       - name: Validate the seven Keccak-256 targets
-        if: vars.KECCAK256_EXPECTED_MANIFEST_B64 != '' || vars.KECCAK256_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KECCAK256_EXPECTED_MANIFEST_B64 != '' || vars.KECCAK256_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'keccak-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KECCAK256_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KECCAK256_EXPECTED_MANIFEST_SHA256 }}
@@ -221,13 +269,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-keccak-256.json
       - name: Publish Keccak-256 technical receipt
-        if: vars.KECCAK256_EXPECTED_MANIFEST_B64 != '' || vars.KECCAK256_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KECCAK256_EXPECTED_MANIFEST_B64 != '' || vars.KECCAK256_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'keccak-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: keccak-256-equal-checked
           path: checked/checked-equal-keccak-256.json
       - name: Validate both ChaCha20 routines on the seven targets
-        if: vars.CHACHA20_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.CHACHA20_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.CHACHA20_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.CHACHA20_EXPECTED_MANIFEST_SHA256 }}
@@ -243,13 +295,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-chacha20.json
       - name: Publish ChaCha20 technical receipt
-        if: vars.CHACHA20_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.CHACHA20_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'chacha-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: chacha20-equal-checked
           path: checked/checked-equal-chacha20.json
       - name: Validate the four Poly1305 routines on the seven targets
-        if: vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.POLY1305_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.POLY1305_EXPECTED_MANIFEST_SHA256 }}
@@ -265,13 +321,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-poly1305.json
       - name: Publish Poly1305 technical receipt
-        if: vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'poly1305-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: poly1305-equal-checked
           path: checked/checked-equal-poly1305.json
       - name: Validate both ChaCha20-Poly1305 routines on the seven targets
-        if: vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_SHA256 }}
@@ -287,13 +347,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-chacha20-poly1305.json
       - name: Publish ChaCha20-Poly1305 technical receipt
-        if: vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aead-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: chacha20-poly1305-equal-checked
           path: checked/checked-equal-chacha20-poly1305.json
       - name: Validate both AES-128-CTR routines on the seven targets
-        if: vars.AES128_CTR_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CTR_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.AES128_CTR_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CTR_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ctr-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_CTR_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_CTR_EXPECTED_MANIFEST_SHA256 }}
@@ -309,13 +373,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-aes128-ctr.json
       - name: Publish AES-128-CTR technical receipt
-        if: vars.AES128_CTR_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CTR_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.AES128_CTR_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CTR_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ctr-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: aes128-ctr-equal-checked
           path: checked/checked-equal-aes128-ctr.json
       - name: Validate the five AES-128 core routines on the seven targets
-        if: vars.AES128_CORE_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CORE_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.AES128_CORE_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CORE_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ctr-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_CORE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_CORE_EXPECTED_MANIFEST_SHA256 }}
@@ -331,13 +399,16 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-aes128-core.json
       - name: Publish AES-128 core technical receipt
-        if: vars.AES128_CORE_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CORE_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.AES128_CORE_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CORE_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ctr-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: aes128-core-equal-checked
           path: checked/checked-equal-aes128-core.json
 
       - name: Validate AES-128 GHASH on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-ghash-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_GHASH_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.AES128_GHASH_EXPECTED_MANIFEST_SHA256 }}
@@ -353,13 +424,16 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-aes128-ghash.json
       - name: Publish AES-128 GHASH technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'aes128-ghash-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: aes128-ghash-equal-checked
           path: checked/checked-equal-aes128-ghash.json
 
       - name: Validate SHA-512 init external pin
-        if: vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-init-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.SHA512_INIT_EXPECTED_MANIFEST_B64, vars.SHA512_INIT_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 }}
@@ -375,14 +449,18 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-sha512-init.json
       - name: Publish SHA-512 init technical receipt
-        if: vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-init-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: sha512-init-equal-checked
           path: checked/checked-equal-sha512-init.json
 
       - name: Validate X25519 conditional swap external pin
-        if: vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-cswap-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.X25519_CSWAP_EXPECTED_MANIFEST_B64, vars.X25519_CSWAP_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 }}
@@ -398,14 +476,18 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-cswap.json
       - name: Publish X25519 conditional swap technical receipt
-        if: vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-cswap-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-cswap-equal-checked
           path: checked/checked-equal-x25519-cswap.json
 
       - name: Validate KZG cell indices external pin
-        if: vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-cell-indices-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64, vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 }}
@@ -421,14 +503,18 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-cell-indices.json
       - name: Publish KZG cell indices technical receipt
-        if: vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-cell-indices-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-cell-indices-equal-checked
           path: checked/checked-equal-kzg-cell-indices.json
 
       - name: Validate X25519 add external pin
-        if: vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.X25519_ADD_EXPECTED_MANIFEST_B64, vars.X25519_ADD_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 }}
@@ -444,14 +530,18 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-add.json
       - name: Publish X25519 add technical receipt
-        if: vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-add-equal-checked
           path: checked/checked-equal-x25519-add.json
 
       - name: Validate Ed25519 field add external pin
-        if: vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64, vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256 }}
@@ -467,14 +557,18 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-fe-add.json
       - name: Publish Ed25519 field add technical receipt
-        if: vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ed25519-fe-add-equal-checked
           path: checked/checked-equal-ed25519-fe-add.json
 
       - name: Validate Ed25519 field freeze external pin
-        if: vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_B64, vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_B64_SUFFIX) }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_SHA256 }}
@@ -490,14 +584,18 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-fe-freeze.json
       - name: Publish Ed25519 field freeze technical receipt
-        if: vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ed25519-fe-freeze-equal-checked
           path: checked/checked-equal-ed25519-fe-freeze.json
 
       - name: Validate X25519 field subtraction on the seven targets
-        if: vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'curve25519-sub-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.X25519_SUB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 }}
@@ -513,13 +611,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-sub.json
       - name: Publish X25519 field subtraction technical receipt
-        if: vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'curve25519-sub-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-sub-equal-checked
           path: checked/checked-equal-x25519-sub.json
       - name: Validate Ed25519 field subtraction on the seven targets
-        if: vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'curve25519-sub-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 }}
@@ -535,13 +637,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-fe-sub.json
       - name: Publish Ed25519 field subtraction technical receipt
-        if: vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'curve25519-sub-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ed25519-fe-sub-equal-checked
           path: checked/checked-equal-ed25519-fe-sub.json
       - name: Validate P-256 modular addition on the seven targets
-        if: vars.P256_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.P256_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_ADD_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.P256_MOD_ADD_EXPECTED_MANIFEST_SHA256 }}
@@ -558,13 +664,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-p256-mod-add.json
       - name: Publish P-256 modular addition technical receipt
-        if: vars.P256_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.P256_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: p256-mod-add-equal-checked
           path: checked/checked-equal-p256-mod-add.json
       - name: Validate secp256k1 modular addition on the seven targets
-        if: vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_SHA256 }}
@@ -581,13 +691,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-secp256k1-mod-add.json
       - name: Publish secp256k1 modular addition technical receipt
-        if: vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: secp256k1-mod-add-equal-checked
           path: checked/checked-equal-secp256k1-mod-add.json
       - name: Validate Ed25519 scalar addition on the seven targets
-        if: vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_SHA256 }}
@@ -604,13 +718,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-scalar-add.json
       - name: Publish Ed25519 scalar addition technical receipt
-        if: vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ed25519-scalar-add-equal-checked
           path: checked/checked-equal-ed25519-scalar-add.json
       - name: Validate X25519 A24 on the seven targets
-        if: vars.X25519_MUL_A24_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_A24_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_MUL_A24_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_A24_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-mul-a24-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.X25519_MUL_A24_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_MUL_A24_EXPECTED_MANIFEST_SHA256 }}
@@ -626,13 +744,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-mul-a24.json
       - name: Publish X25519 A24 technical receipt
-        if: vars.X25519_MUL_A24_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_A24_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_MUL_A24_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_A24_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-mul-a24-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-mul-a24-equal-checked
           path: checked/checked-equal-x25519-mul-a24.json
       - name: Validate X25519 multiplication on the seven targets
-        if: vars.X25519_MUL_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_MUL_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-mul-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.X25519_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -648,13 +770,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-mul.json
       - name: Publish X25519 multiplication technical receipt
-        if: vars.X25519_MUL_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_MUL_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-mul-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-mul-equal-checked
           path: checked/checked-equal-x25519-mul.json
       - name: Validate X25519 inversion on the seven targets
-        if: vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-invert-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.X25519_INVERT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 }}
@@ -670,13 +796,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-invert.json
       - name: Publish X25519 inversion technical receipt
-        if: vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-invert-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-invert-equal-checked
           path: checked/checked-equal-x25519-invert.json
       - name: Validate X25519 on the seven targets
-        if: vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.X25519_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_EXPECTED_MANIFEST_SHA256 }}
@@ -692,13 +822,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519.json
       - name: Publish X25519 technical receipt
-        if: vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-equal-checked
           path: checked/checked-equal-x25519.json
       - name: Validate Ed25519 field multiplication on the seven targets
-        if: vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-mul-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -714,13 +848,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-fe-mul.json
       - name: Publish Ed25519 field multiplication technical receipt
-        if: vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-mul-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ed25519-fe-mul-equal-checked
           path: checked/checked-equal-ed25519-fe-mul.json
       - name: Validate P-256 modular subtraction on the seven targets
-        if: vars.P256_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.P256_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-sub-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_SUB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.P256_MOD_SUB_EXPECTED_MANIFEST_SHA256 }}
@@ -737,13 +875,17 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-p256-mod-sub.json
       - name: Publish P-256 modular subtraction technical receipt
-        if: vars.P256_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.P256_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-sub-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: p256-mod-sub-equal-checked
           path: checked/checked-equal-p256-mod-sub.json
       - name: Validate secp256k1 modular subtraction on the seven targets
-        if: vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-sub-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_SHA256 }}
@@ -760,14 +902,18 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-secp256k1-mod-sub.json
       - name: Publish secp256k1 modular subtraction technical receipt
-        if: vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'modular-sub-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: secp256k1-mod-sub-equal-checked
           path: checked/checked-equal-secp256k1-mod-sub.json
 
       - name: Validate BLS Fp negation on the seven targets
-        if: vars.BLS_FP_NEG_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_NEG_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.BLS_FP_NEG_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_NEG_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-neg-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_NEG_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_NEG_EXPECTED_MANIFEST_SHA256 }}
@@ -783,13 +929,16 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-neg.json
       - name: Publish BLS Fp negation technical receipt
-        if: vars.BLS_FP_NEG_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_NEG_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.BLS_FP_NEG_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_NEG_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-neg-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-neg-equal-checked
           path: checked/checked-equal-bls-fp-neg.json
 
       - name: Validate BLS G1 negation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-neg-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_NEG_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_NEG_EXPECTED_MANIFEST_SHA256 }}
@@ -805,12 +954,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-g1-neg.json
       - name: Publish BLS G1 negation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-neg-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-g1-neg-equal-checked
           path: checked/checked-equal-bls-g1-neg.json
 
       - name: Validate BLS G1 doubling on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-double-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_DOUBLE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_DOUBLE_EXPECTED_MANIFEST_SHA256 }}
@@ -826,12 +977,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-g1-double.json
       - name: Publish BLS G1 doubling technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-double-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-g1-double-equal-checked
           path: checked/checked-equal-bls-g1-double.json
 
       - name: Validate BLS G2 negation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-neg-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_NEG_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G2_NEG_EXPECTED_MANIFEST_SHA256 }}
@@ -847,13 +1000,16 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-g2-neg.json
       - name: Publish BLS G2 negation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-neg-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-g2-neg-equal-checked
           path: checked/checked-equal-bls-g2-neg.json
 
       - name: Validate BLS Fp subtraction on the seven targets
-        if: vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-sub-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 }}
@@ -869,13 +1025,16 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-sub.json
       - name: Publish BLS Fp subtraction technical receipt
-        if: vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-sub-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-sub-equal-checked
           path: checked/checked-equal-bls-fp-sub.json
 
       - name: Validate BLS Fp addition on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-add-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_ADD_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_ADD_EXPECTED_MANIFEST_SHA256 }}
@@ -891,12 +1050,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-add.json
       - name: Publish BLS Fp addition technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-add-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-add-equal-checked
           path: checked/checked-equal-bls-fp-add.json
 
       - name: Validate BLS Fp2 addition on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-add-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_ADD_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_ADD_EXPECTED_MANIFEST_SHA256 }}
@@ -912,12 +1073,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-add.json
       - name: Publish BLS Fp2 addition technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-add-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp2-add-equal-checked
           path: checked/checked-equal-bls-fp2-add.json
 
       - name: Validate BLS Fp2 subtraction on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sub-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SUB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_SUB_EXPECTED_MANIFEST_SHA256 }}
@@ -933,12 +1096,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-sub.json
       - name: Publish BLS Fp2 subtraction technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sub-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp2-sub-equal-checked
           path: checked/checked-equal-bls-fp2-sub.json
 
       - name: Validate BLS Fp2 negation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-neg-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_NEG_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_NEG_EXPECTED_MANIFEST_SHA256 }}
@@ -954,12 +1119,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-neg.json
       - name: Publish BLS Fp2 negation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-neg-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp2-neg-equal-checked
           path: checked/checked-equal-bls-fp2-neg.json
 
       - name: Validate BLS Fp6 addition on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-add-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_ADD_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_ADD_EXPECTED_MANIFEST_SHA256 }}
@@ -975,12 +1142,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-add.json
       - name: Publish BLS Fp6 addition technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-add-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp6-add-equal-checked
           path: checked/checked-equal-bls-fp6-add.json
 
       - name: Validate BLS Fp6 subtraction on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-sub-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_SUB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_SUB_EXPECTED_MANIFEST_SHA256 }}
@@ -996,12 +1165,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-sub.json
       - name: Publish BLS Fp6 subtraction technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-sub-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp6-sub-equal-checked
           path: checked/checked-equal-bls-fp6-sub.json
 
       - name: Validate BLS Fp6 negation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-neg-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_NEG_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_NEG_EXPECTED_MANIFEST_SHA256 }}
@@ -1017,12 +1188,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-neg.json
       - name: Publish BLS Fp6 negation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-neg-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp6-neg-equal-checked
           path: checked/checked-equal-bls-fp6-neg.json
 
       - name: Validate BLS Fp12 conjugation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-conjugate-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_SHA256 }}
@@ -1038,11 +1211,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-conjugate.json
       - name: Publish BLS Fp12 conjugation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-conjugate-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp12-conjugate-equal-checked
           path: checked/checked-equal-bls-fp12-conjugate.json
       - name: Validate BLS Fp2 multiplication by 1 + u on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-mul-nr-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_NR_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_MUL_NR_EXPECTED_MANIFEST_SHA256 }}
@@ -1058,11 +1233,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-mul-nr.json
       - name: Publish BLS Fp2 multiplication by 1 + u technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-mul-nr-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp2-mul-nr-equal-checked
           path: checked/checked-equal-bls-fp2-mul-nr.json
       - name: Validate P-256 modular Montgomery multiplication on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-mod-mul-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.P256_MOD_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -1078,11 +1255,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-p256-mod-mul.json
       - name: Publish P-256 modular Montgomery multiplication technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-mod-mul-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: p256-mod-mul-equal-checked
           path: checked/checked-equal-p256-mod-mul.json
       - name: Validate secp256k1 modular Montgomery multiplication on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-mod-mul-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_MOD_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_MOD_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -1098,11 +1277,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-secp256k1-mod-mul.json
       - name: Publish secp256k1 modular Montgomery multiplication technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-mod-mul-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: secp256k1-mod-mul-equal-checked
           path: checked/checked-equal-secp256k1-mod-mul.json
       - name: Validate P-256 modular Montgomery exponentiation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-mod-pow-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_POW_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.P256_MOD_POW_EXPECTED_MANIFEST_SHA256 }}
@@ -1118,11 +1299,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-p256-mod-pow.json
       - name: Publish P-256 modular Montgomery exponentiation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-mod-pow-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: p256-mod-pow-equal-checked
           path: checked/checked-equal-p256-mod-pow.json
       - name: Validate secp256k1 modular Montgomery exponentiation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-mod-pow-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.SECP256K1_MOD_POW_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.SECP256K1_MOD_POW_EXPECTED_MANIFEST_SHA256 }}
@@ -1138,11 +1321,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-secp256k1-mod-pow.json
       - name: Publish secp256k1 modular Montgomery exponentiation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-mod-pow-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: secp256k1-mod-pow-equal-checked
           path: checked/checked-equal-secp256k1-mod-pow.json
       - name: Validate BLS base-field Montgomery multiplication on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-mul-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -1158,11 +1343,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-mul.json
       - name: Publish BLS base-field Montgomery multiplication technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-mul-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-mul-equal-checked
           path: checked/checked-equal-bls-fp-mul.json
       - name: Validate BLS quadratic-extension Montgomery multiplication on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-mul-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -1178,11 +1365,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-mul.json
       - name: Publish BLS quadratic-extension Montgomery multiplication technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-mul-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp2-mul-equal-checked
           path: checked/checked-equal-bls-fp2-mul.json
       - name: Validate BLS quadratic-extension Montgomery squaring on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-square-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SQUARE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_SQUARE_EXPECTED_MANIFEST_SHA256 }}
@@ -1198,11 +1387,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-square.json
       - name: Publish BLS quadratic-extension Montgomery squaring technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-square-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp2-square-equal-checked
           path: checked/checked-equal-bls-fp2-square.json
       - name: Validate BLS quadratic-extension Montgomery scaling on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-mul-fp-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_FP_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_MUL_FP_EXPECTED_MANIFEST_SHA256 }}
@@ -1218,11 +1409,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-mul-fp.json
       - name: Publish BLS quadratic-extension Montgomery scaling technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-mul-fp-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp2-mul-fp-equal-checked
           path: checked/checked-equal-bls-fp2-mul-fp.json
       - name: Validate BLS base-field exponentiation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-pow-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_POW_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_POW_EXPECTED_MANIFEST_SHA256 }}
@@ -1238,11 +1431,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-pow.json
       - name: Publish BLS base-field exponentiation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-pow-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-pow-equal-checked
           path: checked/checked-equal-bls-fp-pow.json
       - name: Validate BLS base-field Montgomery normalization on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-canonical-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_CANONICAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_CANONICAL_EXPECTED_MANIFEST_SHA256 }}
@@ -1258,11 +1453,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-canonical.json
       - name: Publish BLS base-field Montgomery normalization technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-canonical-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-canonical-equal-checked
           path: checked/checked-equal-bls-fp-canonical.json
       - name: Validate BLS base-field big-endian decoding on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-from-bytes-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_FROM_BYTES_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_FROM_BYTES_EXPECTED_MANIFEST_SHA256 }}
@@ -1278,11 +1475,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-from-bytes.json
       - name: Publish BLS base-field big-endian decoding technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-from-bytes-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-from-bytes-equal-checked
           path: checked/checked-equal-bls-fp-from-bytes.json
       - name: Validate BLS base-field big-endian serialization on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-to-bytes-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_TO_BYTES_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_TO_BYTES_EXPECTED_MANIFEST_SHA256 }}
@@ -1298,11 +1497,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-to-bytes.json
       - name: Publish BLS base-field big-endian serialization technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-to-bytes-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-to-bytes-equal-checked
           path: checked/checked-equal-bls-fp-to-bytes.json
       - name: Validate BLS base-field sign bit on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-sign-bit-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_SIGN_BIT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_SIGN_BIT_EXPECTED_MANIFEST_SHA256 }}
@@ -1318,11 +1519,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-sign-bit.json
       - name: Publish BLS base-field sign bit technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-sign-bit-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-sign-bit-equal-checked
           path: checked/checked-equal-bls-fp-sign-bit.json
       - name: Validate BLS extension-field sign bit on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sign-bit-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SIGN_BIT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_SIGN_BIT_EXPECTED_MANIFEST_SHA256 }}
@@ -1338,11 +1541,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-sign-bit.json
       - name: Publish BLS extension-field sign bit technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sign-bit-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp2-sign-bit-equal-checked
           path: checked/checked-equal-bls-fp2-sign-bit.json
       - name: Validate BLS Fp2 sgn0 on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sgn0-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SGN0_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_SGN0_EXPECTED_MANIFEST_SHA256 }}
@@ -1358,11 +1563,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-sgn0.json
       - name: Publish BLS Fp2 sgn0 technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sgn0-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp2-sgn0-equal-checked
           path: checked/checked-equal-bls-fp2-sgn0.json
       - name: Validate BLS 64-byte base-field conversion on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-from-bytes64-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_FROM_BYTES64_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_FROM_BYTES64_EXPECTED_MANIFEST_SHA256 }}
@@ -1378,11 +1585,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-from-bytes64.json
       - name: Publish BLS 64-byte base-field conversion technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-from-bytes64-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-from-bytes64-equal-checked
           path: checked/checked-equal-bls-fp-from-bytes64.json
       - name: Validate BLS base-field square root on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-sqrt-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_SQRT_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_SQRT_EXPECTED_MANIFEST_SHA256 }}
@@ -1398,11 +1607,13 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-sqrt.json
       - name: Publish BLS base-field square root technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-sqrt-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp-sqrt-equal-checked
           path: checked/checked-equal-bls-fp-sqrt.json
       - name: Validate BLS Fp6 multiplication by v on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-mul-v-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_MUL_V_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_MUL_V_EXPECTED_MANIFEST_SHA256 }}
@@ -1418,12 +1629,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-mul-v.json
       - name: Publish BLS Fp6 multiplication by v technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-mul-v-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp6-mul-v-equal-checked
           path: checked/checked-equal-bls-fp6-mul-v.json
 
       - name: Validate BLS Fp6 Montgomery multiplication on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-mul-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP6_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -1439,12 +1652,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-mul.json
       - name: Publish BLS Fp6 Montgomery multiplication technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp6-mul-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp6-mul-equal-checked
           path: checked/checked-equal-bls-fp6-mul.json
 
       - name: Validate BLS Fp12 Montgomery multiplication on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -1460,12 +1675,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-mul.json
       - name: Publish BLS Fp12 Montgomery multiplication technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp12-mul-equal-checked
           path: checked/checked-equal-bls-fp12-mul.json
 
       - name: Validate BLS Fp12 Montgomery squaring on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-square-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_SQUARE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_SQUARE_EXPECTED_MANIFEST_SHA256 }}
@@ -1481,12 +1698,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-square.json
       - name: Publish BLS Fp12 Montgomery squaring technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-square-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp12-square-equal-checked
           path: checked/checked-equal-bls-fp12-square.json
 
       - name: Validate BLS Fp12 Montgomery line multiplication on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-line-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_SHA256 }}
@@ -1502,12 +1721,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-mul-line.json
       - name: Publish BLS Fp12 Montgomery line multiplication technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-mul-line-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp12-mul-line-equal-checked
           path: checked/checked-equal-bls-fp12-mul-line.json
 
       - name: Validate BLS Fp12 cyclotomic squaring on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-square-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_SHA256 }}
@@ -1523,12 +1744,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-cyclotomic-square.json
       - name: Publish BLS Fp12 cyclotomic squaring technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-square-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp12-cyclotomic-square-equal-checked
           path: checked/checked-equal-bls-fp12-cyclotomic-square.json
 
       - name: Validate BLS Fp12 cyclotomic exponentiation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-pow-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_SHA256 }}
@@ -1544,12 +1767,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-cyclotomic-pow.json
       - name: Publish BLS Fp12 cyclotomic exponentiation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-cyclotomic-pow-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp12-cyclotomic-pow-equal-checked
           path: checked/checked-equal-bls-fp12-cyclotomic-pow.json
 
       - name: Validate BLS Fp12 Montgomery Frobenius on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-frobenius-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_SHA256 }}
@@ -1565,12 +1790,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-frobenius.json
       - name: Publish BLS Fp12 Montgomery Frobenius technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp12-frobenius-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bls-fp12-frobenius-equal-checked
           path: checked/checked-equal-bls-fp12-frobenius.json
 
       - name: Validate KZG scalar canonicalization on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-canonical-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_CANONICAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_CANONICAL_EXPECTED_MANIFEST_SHA256 }}
@@ -1586,13 +1813,16 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-canonical.json
       - name: Publish KZG scalar canonicalization technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-canonical-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-canonical-equal-checked
           path: checked/checked-equal-kzg-fr-canonical.json
 
       - name: Validate KZG scalar-field subtraction on the seven targets
-        if: vars.KZG_FR_SUB_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_FR_SUB_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-sub-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_SUB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_SUB_EXPECTED_MANIFEST_SHA256 }}
@@ -1608,14 +1838,18 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-sub.json
       - name: Publish KZG scalar-field subtraction technical receipt
-        if: vars.KZG_FR_SUB_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_SUB_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_FR_SUB_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_SUB_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-sub-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-sub-equal-checked
           path: checked/checked-equal-kzg-fr-sub.json
 
       - name: Validate KZG scalar-field addition on the seven targets
-        if: vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-add-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 }}
@@ -1631,13 +1865,16 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-add.json
       - name: Publish KZG scalar-field addition technical receipt
-        if: vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-add-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-add-equal-checked
           path: checked/checked-equal-kzg-fr-add.json
 
       - name: Validate KZG scalar-field multiplication on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-mul-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -1653,12 +1890,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-mul.json
       - name: Publish KZG scalar-field multiplication technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-mul-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-mul-equal-checked
           path: checked/checked-equal-kzg-fr-mul.json
 
       - name: Validate KZG scalar encoding from digest on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-digest-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_DIGEST_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_FROM_DIGEST_EXPECTED_MANIFEST_SHA256 }}
@@ -1674,12 +1913,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-from-digest.json
       - name: Publish KZG scalar encoding from digest technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-digest-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-from-digest-equal-checked
           path: checked/checked-equal-kzg-fr-from-digest.json
 
       - name: Validate KZG scalar-field inversion on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-inverse-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_INVERSE_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_INVERSE_EXPECTED_MANIFEST_SHA256 }}
@@ -1695,12 +1936,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-inverse.json
       - name: Publish KZG scalar-field inversion technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-inverse-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-inverse-equal-checked
           path: checked/checked-equal-kzg-fr-inverse.json
 
       - name: Validate KZG roots of unity on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-roots-of-unity-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_ROOTS_OF_UNITY_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_ROOTS_OF_UNITY_EXPECTED_MANIFEST_SHA256 }}
@@ -1716,12 +1959,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-roots-of-unity.json
       - name: Publish KZG roots of unity technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-roots-of-unity-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-roots-of-unity-equal-checked
           path: checked/checked-equal-kzg-roots-of-unity.json
 
       - name: Validate KZG domain setup on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-domain-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_DOMAIN_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_DOMAIN_EXPECTED_MANIFEST_SHA256 }}
@@ -1737,12 +1982,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-domain.json
       - name: Publish KZG domain setup technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-domain-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-domain-equal-checked
           path: checked/checked-equal-kzg-domain.json
 
       - name: Validate KZG scalar-field exponentiation on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-pow-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_POW_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_POW_EXPECTED_MANIFEST_SHA256 }}
@@ -1758,12 +2005,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-pow.json
       - name: Publish KZG scalar-field exponentiation technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-pow-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-pow-equal-checked
           path: checked/checked-equal-kzg-fr-pow.json
 
       - name: Validate KZG big-endian scalar serialization on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-to-bytes-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_TO_BYTES_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_TO_BYTES_EXPECTED_MANIFEST_SHA256 }}
@@ -1779,12 +2028,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-to-bytes.json
       - name: Publish KZG big-endian scalar serialization technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-to-bytes-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-to-bytes-equal-checked
           path: checked/checked-equal-kzg-fr-to-bytes.json
 
       - name: Validate KZG canonical scalar parsing on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-bytes-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_SHA256 }}
@@ -1800,12 +2051,14 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-from-bytes.json
       - name: Publish KZG canonical scalar parsing technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-bytes-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-from-bytes-equal-checked
           path: checked/checked-equal-kzg-fr-from-bytes.json
 
       - name: Validate KZG scalar encoding from u64 on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-u64-proofs')
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_U64_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_FROM_U64_EXPECTED_MANIFEST_SHA256 }}
@@ -1821,13 +2074,16 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-from-u64.json
       - name: Publish KZG scalar encoding from u64 technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-u64-proofs')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-from-u64-equal-checked
           path: checked/checked-equal-kzg-fr-from-u64.json
 
       - name: Validate KZG scalar-field negation on the seven targets
-        if: vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-neg-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 }}
@@ -1843,14 +2099,18 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-neg.json
       - name: Publish KZG scalar-field negation technical receipt
-        if: vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-neg-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-neg-equal-checked
           path: checked/checked-equal-kzg-fr-neg.json
 
       - name: Validate KZG bit reversal on the seven targets
-        if: vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64 != '' || vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64 != '' || vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-bit-reversal-proofs'))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256 }}
@@ -1866,7 +2126,9 @@ jobs:
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-bit-reversal.json
       - name: Publish KZG bit reversal technical receipt
-        if: vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64 != '' || vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256 != ''
+        if: >-
+          (vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64 != '' || vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-bit-reversal-proofs'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-bit-reversal-equal-checked

@@ -2,6 +2,7 @@
 """Regressions for the protected Lean proof reuse boundary."""
 
 from pathlib import Path
+import json
 import re
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proof_replay_evidence as evidence
+import check_arm64_equal_bootstrap as bootstrap
 from proof_replay_inputs import GITLINKS, TOOLCHAIN_FILES, Ineligible, imports, source_identity
 import replay_audited_proofs
 import reuse_lean_models
@@ -154,6 +156,38 @@ class ReplayProvenance(unittest.TestCase):
                    {"artifacts": [{"name": "lean-dependencies", "expired": False}]}]
         with patch.object(evidence, "github_api", side_effect=replies):
             self.assertEqual(reuse_lean_models.producer_run(self.repository, commit, "main"), 30)
+
+    def test_partial_recovery_requires_a_completed_default_branch_push(self):
+        workflow = {"id": 200, "path": ".github/workflows/ci.yml"}
+        commit = "a" * 40
+        run = self.run_data(id=30, workflow_id=200, path=workflow["path"], event="push",
+                            head_sha=commit, conclusion="failure")
+        self.assertEqual(bootstrap.validate_ci_run(run, workflow, self.repository, commit,
+                                                  partial_branch="main"), (commit, 30))
+        with self.assertRaises(ValueError):
+            bootstrap.validate_ci_run(run, workflow, self.repository, commit)
+        for update in ({"head_branch": "feature"}, {"event": "pull_request"}, {"status": "in_progress"}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                bootstrap.validate_ci_run({**run, **update}, workflow, self.repository, commit, partial_branch="main")
+
+    def test_partial_results_are_limited_to_successful_jobs(self):
+        jobs = [{"name": "build", "status": "completed", "conclusion": "success"},
+                {"name": "failed-proofs", "status": "completed", "conclusion": "failure"},
+                {"name": "active-proofs", "status": "in_progress", "conclusion": None}]
+        with patch.object(bootstrap.subprocess, "check_output", return_value="\n".join(map(json.dumps, jobs))):
+            self.assertEqual(bootstrap.successful_ci_jobs(self.repository, 30), {"build"})
+
+    def test_partial_model_archive_requires_its_build_job_to_have_passed(self):
+        workflow = {"id": 200, "path": ".github/workflows/ci.yml"}
+        commit = "a" * 40
+        run = self.run_data(id=30, workflow_id=200, path=workflow["path"], event="push",
+                            head_sha=commit, conclusion="failure")
+        for successful, expected in (({"build"}, None), ({"lean-dependencies"}, 30)):
+            replies = [workflow, {"workflow_runs": [run]},
+                       {"artifacts": [{"name": "lean-dependencies", "expired": False}]}]
+            with patch.object(evidence, "github_api", side_effect=replies), \
+                 patch.object(reuse_lean_models, "successful_ci_jobs", return_value=successful):
+                self.assertEqual(reuse_lean_models.producer_run(self.repository, commit, "main"), expected)
 
 
 class ReplayCommand(unittest.TestCase):

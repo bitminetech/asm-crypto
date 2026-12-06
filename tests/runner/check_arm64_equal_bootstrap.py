@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 from types import ModuleType
 
@@ -49,7 +50,7 @@ def load_module(name, path):
 
 
 
-def validate_ci_run(run, registered, repository, expected_sha=None):
+def validate_ci_run(run, registered, repository, expected_sha=None, *, partial_branch=None):
     """Accept only the registered CI workflow from the authoritative repo API."""
     if (registered.get("path") != ".github/workflows/ci.yml" or
             type(registered.get("id")) is not int or run.get("workflow_id") != registered["id"] or
@@ -57,7 +58,10 @@ def validate_ci_run(run, registered, repository, expected_sha=None):
         raise ValueError("candidate run is not the registered CI workflow")
     sha, run_id = run.get("head_sha"), run.get("id")
     repo, head = run.get("repository", {}), run.get("head_repository", {})
-    if (run.get("conclusion") != "success" or not isinstance(sha, str) or
+    partial = (partial_branch is not None and run.get("status") == "completed" and
+               run.get("conclusion") == "failure" and run.get("event") == "push" and
+               run.get("head_branch") == partial_branch)
+    if ((run.get("conclusion") != "success" and not partial) or not isinstance(sha, str) or
             not re.fullmatch(r"[0-9a-f]{40}", sha) or type(run_id) is not int or run_id <= 0 or
             repo.get("full_name") != repository or type(repo.get("id")) is not int or
             not isinstance(head.get("full_name"), str) or type(head.get("id")) is not int):
@@ -74,6 +78,19 @@ def validate_ci_run(run, registered, repository, expected_sha=None):
     elif run.get("event") != "push" or head.get("full_name") != repository or head["id"] != repo["id"]:
         raise ValueError("candidate push head repository differs")
     return sha, run_id
+
+
+def successful_ci_jobs(repository, run_id):
+    """Get the completed successful jobs in the current registered run attempt."""
+    raw = subprocess.check_output([
+        "gh", "api", "--paginate", f"repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100",
+        "--jq", ".jobs[] | tojson",
+    ], text=True)
+    jobs = [json.loads(line) for line in raw.splitlines()]
+    names = [job["name"] for job in jobs]
+    if len(names) != len(set(names)):
+        raise ValueError("candidate CI has ambiguous job names")
+    return {job["name"] for job in jobs if job["status"] == "completed" and job["conclusion"] == "success"}
 
 
 def selected_manifest(encoded, selected_hash, root=None):

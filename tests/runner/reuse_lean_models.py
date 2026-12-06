@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_arm64_equal_bootstrap import validate_ci_run
+from check_arm64_equal_bootstrap import successful_ci_jobs, validate_ci_run
 import proof_replay_evidence as replay
 
 
@@ -28,11 +28,14 @@ def identity(root, commit):
 
 def producer_run(repository, commit, branch):
     workflow = replay.github_api(repository, "actions/workflows/ci.yml")
-    runs = replay.github_api(repository, f"actions/workflows/ci.yml/runs?head_sha={commit}&status=success&per_page=10")
+    runs = replay.github_api(repository, f"actions/workflows/ci.yml/runs?head_sha={commit}&status=completed&per_page=10")
     for run in runs["workflow_runs"]:
-        if run.get("event") != "push" or run.get("head_branch") != branch:
+        if (run.get("event") != "push" or run.get("head_branch") != branch
+                or run.get("conclusion") not in ("success", "failure")):
             continue
-        _, run_id = validate_ci_run(run, workflow, repository, commit)
+        _, run_id = validate_ci_run(run, workflow, repository, commit, partial_branch=branch)
+        if run["conclusion"] == "failure" and "lean-dependencies" not in successful_ci_jobs(repository, run_id):
+            continue
         artifacts = replay.github_api(repository, f"actions/runs/{run_id}/artifacts?name=lean-dependencies")
         if any(item.get("name") == "lean-dependencies" and not item.get("expired", True)
                for item in artifacts["artifacts"]):
