@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from threading import Lock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_hmac_linked_images import check as check_artifacts
@@ -1460,15 +1461,17 @@ class ProofSources:
     def __init__(self, root):
         self.root = root
         self._shared = None
+        self._shared_lock = Lock()
 
     def hashes(self, proof):
         root = self.root
-        if self._shared is None:
-            paths = set(shared_paths(root))
-            for isa in ("x86_64", "riscv64"):
-                paths.update((root / f"asm/core/{isa}").rglob("*.s"))
-            _regular_sources(root, paths)
-            self._shared = {path.relative_to(root).as_posix(): shared_digest(root, path) for path in sorted(paths)}
+        with self._shared_lock:
+            if self._shared is None:
+                paths = set(shared_paths(root))
+                for isa in ("x86_64", "riscv64"):
+                    paths.update((root / f"asm/core/{isa}").rglob("*.s"))
+                _regular_sources(root, paths)
+                self._shared = {path.relative_to(root).as_posix(): shared_digest(root, path) for path in sorted(paths)}
         documents = {root / HMAC.documentation, root / proof.documentation}
         _regular_sources(root, documents)
         return self._shared | {path.relative_to(root).as_posix(): source_digest(root, path, proof)
