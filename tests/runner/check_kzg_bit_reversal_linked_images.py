@@ -55,13 +55,16 @@ def resolve_object(path, isa, entry, operations, nm, objdump, section):
     if isa != "riscv64":
         require(not relocations, f"{path}: unexpected local instruction relocations")
         return b"".join(operations)
+    targets = {target for _, _, target in relocations}
     symbols = {}
     rows = subprocess.check_output([nm, "-an", path], text=True).splitlines()
     for row in rows:
-        match = re.fullmatch(r"([0-9a-f]+) t (\S+)", row)
-        if match:
-            require(match[2] not in symbols, f"{path}: duplicate local target symbol")
-            symbols[match[2]] = int(match[1], 16)
+        match = re.fullmatch(r"([0-9a-f]+) (\S) (\S+)", row)
+        if match and match[3] in targets:
+            name = match[3]
+            require(match[2] == "t", f"{path}: relocation target {name} must be a local code symbol")
+            require(name not in symbols, f"{path}: duplicate local relocation target {name}")
+            symbols[name] = int(match[1], 16)
     sites = {}
     off = 0
     for operation in operations:
