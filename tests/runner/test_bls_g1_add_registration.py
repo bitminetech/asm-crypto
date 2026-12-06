@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
 
-from hmac_equal import BLS_G1_ADD, BLS_G1_ADD_SELECT, BLS_FP_NEG, expected_statement, source_digest
+from hmac_equal import BLS_G1_ADD, BLS_G1_ADD_AFFINE, BLS_G1_ADD_SELECT, BLS_FP_NEG, expected_statement, source_digest
 from proof_replay_evidence import RECIPES
 
 
@@ -60,6 +60,27 @@ class BlsG1AddRegistrationTests(unittest.TestCase):
         self.assertIn("hmac_equal.py check --bls-g1-add-select ", block)
         self.assertIn("Proofs.BlsG1AddSelectEqual", RECIPES["bls-g1-add-select"])
 
+    def test_affine_claim_has_its_own_replay_and_outside_pin(self):
+        proof = BLS_G1_ADD_AFFINE
+        self.assertEqual(proof.functions, ("crypto_bls_g1_add_affine",))
+        self.assertEqual(len(proof.targets), 7)
+        statement = expected_statement(proof)
+        self.assertEqual(statement.count(".bls_g1_add_affine.equal"), 3)
+        self.assertNotIn(".bls_g1_add.equal", statement)
+
+        scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["bls_g1_add_affine_equal"]
+        self.assertEqual(sorted(scope["targets"]), sorted(proof.targets))
+        for target, entry in scope["targets"].items():
+            claim = entry["theorems"]["crypto_bls_g1_add_affine"]
+            self.assertIn(claim, statement, target)
+            self.assertTrue((ROOT / entry["statement_modules"]["crypto_bls_g1_add_affine"]).is_file(), target)
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        start = workflow.split("  bls-g1-add-affine-proofs:\n", 1)[1]
+        block = re.split(r"\n  [\w-]+:\n", start, maxsplit=1)[0]
+        self.assertIn("BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_SHA256", block)
+        self.assertIn("hmac_equal.py check --bls-g1-add-affine ", block)
+        self.assertIn("Proofs.BlsG1AddAffineEqual", RECIPES["bls-g1-add-affine"])
+
     def test_selector_results_are_counted_and_generated_ticks_preserve_the_manifest(self):
         document = ROOT / BLS_G1_ADD.documentation
         text = document.read_text(encoding="utf-8")
@@ -93,7 +114,7 @@ class BlsG1AddRegistrationTests(unittest.TestCase):
         results = next(line for line in workflow.splitlines() if "needs: [supporting-proofs," in line)
         dependencies = results.split("[", 1)[1].split("]", 1)[0].split(", ")
         self.assertEqual(len(dependencies), len(set(dependencies)))
-        for proof in ("bls-g1-add", "bls-g1-add-select", "bls-g2-double", "aes128-gcm-ae", "kzg-shift-vals", "kzg-blob-to-poly"):
+        for proof in ("bls-g1-add", "bls-g1-add-select", "bls-g1-add-affine", "bls-g2-double", "aes128-gcm-ae", "kzg-shift-vals", "kzg-blob-to-poly"):
             flag = "aes-gcm-ae" if proof == "aes128-gcm-ae" else proof
             with self.subTest(proof=proof):
                 self.assertEqual(dependencies.count(f"{proof}-proofs"), 1)

@@ -4547,6 +4547,108 @@
     "expected_manifest_sha256_variable": "BLS_G1_ADD_SELECT_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-g1-add-select.json"
   },
+  "bls_g1_add_affine_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.ARM64.bls_g1_add_affine.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.X86_64.bls_g1_add_affine.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.RISCV64.bls_g1_add_affine.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.ARM64.bls_g1_add_affine.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.X86_64.bls_g1_add_affine.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.ARM64.bls_g1_add_affine.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_add_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_add_affine": "lean/Proofs/BlsG1AddAffine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_add_affine": "Crypto.BlsG1AddAffine.X86_64.bls_g1_add_affine.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsG1AddAffine.reference",
+      "modules": [
+        "lean/Reference/BlsG1AddAffine.lean"
+      ],
+      "word_layout": "Three little-endian 48-byte canonical Jacobian Montgomery coordinates and two canonical affine input coordinates"
+    },
+    "image": "lean/Models/BlsG1AddAffineImage.lean",
+    "artifact_check": "tests/runner/check_bls_g1_add_affine_linked_images.py",
+    "runtime_binding": "The loader supplies exact linked code, field constants and Montgomery one. Both canonical points and the incoming link are public, the affine point is finite, and the writable output may exactly alias the Jacobian input. Stack, code and constants are disjoint from the output.",
+    "expected_manifest_variable": "BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-g1-add-affine.json"
+  },
   "bls_g2_neg_equal": {
     "proof_id": "equal",
     "targets": {
