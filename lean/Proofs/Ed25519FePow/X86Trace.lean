@@ -83,30 +83,33 @@ attribute [local irreducible] powerFinished
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-private theorem copy_returns {base : Val} {a b : Invocation base} (left : Finished a) (right : Finished b)
-    (matched : PublicLoopState (powerFinished base a.cpu) (powerFinished base b.cpu))
-    (liveA : (powerFinished base a.cpu).ms = none) (liveB : (powerFinished base b.cpu).ms = none) :
-    ∃ events, LinkedReplay base a.auth (powerFinished base a.cpu) events (powerReturned (powerFinished base a.cpu)) ∧
-      LinkedReplay base b.auth (powerFinished base b.cpu) events (powerReturned (powerFinished base b.cpu)) ∧
-      events.length ≤ 32 := by
-  let sa := powerFinished base a.cpu
-  let sb := powerFinished base b.cpu
+private theorem copy_returns {base : Val} {auth other : Authority} {sa sb : Cpu}
+    (leftCopy : PowerAccess base auth sa powerOutputCode) (rightCopy : PowerAccess base other sb powerOutputCode)
+    (leftZero : PowerAccess base auth (powerCopied sa) [successStatus])
+    (rightZero : PowerAccess base other (powerCopied sb) [successStatus])
+    (leftRestore : PowerAccess base auth (powerStatus sa) powerRestore)
+    (rightRestore : PowerAccess base other (powerStatus sb) powerRestore)
+    (copiedPC : (powerCopied sa).rip = (powerCopied sb).rip)
+    (leftStack : (powerCopied sa).regs.get .rsp = sa.regs.get .rsp)
+    (rightStack : (powerCopied sb).regs.get .rsp = sb.regs.get .rsp)
+    (matched : PublicLoopState sa sb) (liveA : sa.ms = none) (liveB : sb.ms = none) :
+    ∃ events, LinkedReplay base auth sa events (powerReturned sa) ∧
+      LinkedReplay base other sb events (powerReturned sb) ∧ events.length ≤ 32 := by
   have output : observeScalarCode powerOutputCode sa = observeScalarCode powerOutputCode sb := by
     rw [← blockObservation_eq_scalar, ← blockObservation_eq_scalar, powerOutput_observed _ liveA,
       powerOutput_observed _ liveB, matched.pc, matched.stack, matched.output]
-  obtain ⟨_, copyA, copyB, copied⟩ := scalar_matched left.copy right.copy output
-  have copiedPC : (powerCopied sa).rip = (powerCopied sb).rip := left.copyPC.trans right.copyPC.symm
+  obtain ⟨_, copyA, copyB, copied⟩ := scalar_matched leftCopy rightCopy output
   have beforeZero : observeScalarCode [successStatus] (powerCopied sa) = observeScalarCode [successStatus] (powerCopied sb) := by
     change [((powerCopied sa).rip, successStatus, [])] = [((powerCopied sb).rip, successStatus, [])]
     rw [copiedPC]
-  obtain ⟨_, zeroA, zeroB, cleared⟩ := scalar_matched left.zero right.zero beforeZero
-  have va := after_zero left.zero
-  have vb := after_zero right.zero
+  obtain ⟨_, zeroA, zeroB, cleared⟩ := scalar_matched leftZero rightZero beforeZero
+  have va := after_zero leftZero
+  have vb := after_zero rightZero
   have afterPC := va.2.1.trans ((congrArg (· + 2#64) copiedPC).trans vb.2.1.symm)
   have afterSP : (powerStatus sa).regs.get .rsp = (powerStatus sb).regs.get .rsp :=
-    va.1.trans (left.copyStack.trans (matched.stack.trans (vb.1.trans right.copyStack).symm))
+    va.1.trans (leftStack.trans (matched.stack.trans (vb.1.trans rightStack).symm))
   have ret := callerReturn_tracePublic 72#64 4 afterPC afterSP va.2.2 vb.2.2
-  obtain ⟨_, retA, retB, restored⟩ := scalar_matched left.restore right.restore ret
+  obtain ⟨_, retA, retB, restored⟩ := scalar_matched leftRestore rightRestore ret
   exact ⟨_, (copyA.append zeroA).append retA, (copyB.append zeroB).append retB,
     by simp only [List.length_append, copied, cleared, restored]; decide +kernel⟩
 
@@ -135,7 +138,10 @@ theorem matched_call {base : Val} {a b : Invocation base} (same : SamePublic a b
   have shape (u : Cpu) : powerFinished base u = powerLoop base (powerEntered u) 255 := by unfold powerFinished; rfl
   have done : PublicLoopState (powerFinished base a.cpu) (powerFinished base b.cpu) :=
     (congrArg₂ PublicLoopState (shape a.cpu) (shape b.cpu)).mpr loopAgrees
-  obtain ⟨_, tailA, tailB, tailCount⟩ := copy_returns left right done ra.live rb.live
+  obtain ⟨_, tailA, tailB, tailCount⟩ := copy_returns (base := base) (auth := a.auth) (other := b.auth)
+    (sa := powerFinished base a.cpu) (sb := powerFinished base b.cpu)
+    left.copy right.copy left.zero right.zero left.restore right.restore (left.copyPC.trans right.copyPC.symm)
+    left.copyStack right.copyStack done ra.live rb.live
   have headA' := headA.weaken (other := a.auth) (fun _ w => w.1) (fun _ r => r) (fun _ x => x)
   have headB' := headB.weaken (other := b.auth) (fun _ w => w.1) (fun _ r => r) (fun _ x => x)
   have loopA' := loopA.weaken (other := a.auth) (fun _ w => w.1) (fun _ r => r) (fun _ x => x)
