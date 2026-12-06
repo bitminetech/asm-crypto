@@ -5,7 +5,7 @@ namespace Crypto.Ed25519.FePow
 
 open Crypto.X25519.Add (FieldElement modulus)
 open Crypto.X25519.Invert (ProductChain powerRounds powerRounds_correct)
-open EthLib.Base.ByteOrder (ofLE toLE)
+open EthLib.Base.ByteOrder (ofLE)
 
 def reference (input publicExponent : FieldElement) : Nat :=
   ofLE input ^ ofLE publicExponent % modulus
