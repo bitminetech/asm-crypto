@@ -135,6 +135,14 @@ class ReplayProvenance(unittest.TestCase):
             with self.subTest(run=run), self.assertRaisesRegex(ValueError, "protected verifier"):
                 self.authenticate(run, {})
 
+    def test_scoped_record_requires_the_same_approved_contract_and_proof_inputs(self):
+        record = {**self.record, "scope_key": "f" * 64}
+        index = {"run_id": 97, "proofs": {record["proof"]: record}}
+        identity = "b" * 64
+        self.assertIsNone(evidence.lookup(index, record["proof"], identity))
+        self.assertIsNone(evidence.lookup(index, record["proof"], identity, "e" * 64))
+        evidence.verify(record, record["proof"], identity, index, record["scope_key"])
+
     def test_model_archive_selection_requires_successful_default_branch_producer(self):
         workflow = {"id": 200, "path": ".github/workflows/ci.yml"}
         commit = "a" * 40
@@ -161,6 +169,30 @@ class ReplayCommand(unittest.TestCase):
             output = root / "hashes.json"
             subprocess.run([sys.executable, "-I", script, "vectors", root, output], check=True)
             self.assertEqual(output.read_bytes(), evidence.canonical(expected))
+
+
+class ContractIdentity(unittest.TestCase):
+    def test_unrelated_function_changes_do_not_change_the_contract_slice(self):
+        document = ("# Example\n\n## Spec\nShared requirements\n\n"
+                    "## Contents\nSee `crypto_unrelated`.\n\n"
+                    "## Function `crypto_wrapper`\nCalls `crypto_leaf`.\n\n"
+                    "## Function `crypto_leaf`\nLeaf requirement\n\n"
+                    "## Function `crypto_unrelated`\nUnrelated requirement\n\n"
+                    "## Type `Example`\nUsed by `crypto_unrelated`.\n\n"
+                    "## Results\nGenerated table\n")
+        def key(text):
+            return evidence.requirement_sections(text, ("crypto_wrapper",))
+        original = key(document)
+        self.assertIsNotNone(original)
+        self.assertEqual(key(document.replace("Unrelated requirement", "New requirement")), original)
+        self.assertEqual(key(document.replace("Generated table", "Updated table")), original)
+        self.assertNotEqual(key(document.replace("Leaf requirement", "New leaf requirement")), original)
+        self.assertNotEqual(key(document.replace("Shared requirements", "New shared requirements")), original)
+        self.assertNotEqual(key(document.replace("Used by", "Aligned for")), original)
+        shared_requires_unrelated = document.replace("Shared requirements", "See `crypto_unrelated`")
+        self.assertNotEqual(key(shared_requires_unrelated),
+                            key(shared_requires_unrelated.replace("Unrelated requirement", "New requirement")))
+        self.assertIsNone(key(document.replace("## Function `crypto_wrapper`", "## Undeclared Function")))
 
 
 class ReplayGrouping(unittest.TestCase):
