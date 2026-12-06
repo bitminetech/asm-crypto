@@ -1,0 +1,14 @@
+#!/bin/sh
+# Check the Ed25519 scalar Montgomery multiplier on all seven linked targets.
+set -eu
+cd "$(dirname "$0")/../.."
+output=build/verification
+mkdir -p "$output"
+rm -f "$output/ed25519-scalar-mul-status.json" "$output/checked-equal-ed25519-scalar-mul.json"
+python3 -I tests/runner/check_lean_dependencies.py > "$output/ed25519-scalar-mul-dependencies.json"
+lake build +Proofs.Ed25519ScalarMulEqual:olean +Proofs.SailClaimAudit:olean
+lake env lean tests/runner/lean/Ed25519ScalarMulVectors.lean > "$output/ed25519-scalar-mul-vectors.log"
+lake env lean tests/runner/lean/CheckEd25519ScalarMul.lean > "$output/ed25519-scalar-mul-axioms.log"
+python3 -I tests/runner/check_ed25519_scalar_mul_linked_images.py > "$output/ed25519-scalar-mul-artifacts.json"
+python3 -I tests/runner/replay_audited_proofs.py Proofs.Ed25519ScalarMulEqual "$output/ed25519-scalar-mul-axioms.log" > "$output/ed25519-scalar-mul-kernel.log" 2>&1
+python3 -I tests/runner/hmac_equal.py report --ed25519-scalar-mul

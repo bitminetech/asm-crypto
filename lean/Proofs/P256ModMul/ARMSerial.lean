@@ -21,7 +21,6 @@ structure Operands (s : Arm64.State) : Prop where
   inverseRead : s.mem.canRead (s.readReg64 .x3 + 32#64) 8 = true
   inverseValid : Modulus (readLimbs s.mem (s.readReg64 .x3)).value (inverse s)
   output : WriteBlock s.mem (s.readReg64 .x0)
-  leftReduced : (readLimbs s.mem (s.readReg64 .x1)).value < (readLimbs s.mem (s.readReg64 .x3)).value
   rightReduced : (readLimbs s.mem (s.readReg64 .x2)).value < (readLimbs s.mem (s.readReg64 .x3)).value
 
 private theorem readWords_value (m : Arm64.Memory) (p : Word) :

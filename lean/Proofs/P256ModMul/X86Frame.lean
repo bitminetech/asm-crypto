@@ -99,7 +99,7 @@ theorem native_result_with_frame (s : Cpu) (inputs : InputValues s)
       (savedBase s + BitVec.ofNat 64 (savedOffset i)) = _
     exact frame_saved_word .entry s i
 
-theorem native_result {base : Val} (c : Invocation base) :
+theorem native_result {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) :
     ∃ answer, NativeResult c.cpu (execute code c.cpu) answer :=
   native_result_with_frame c.cpu c.inputs c.stackExtent c.resultExtent c.stackResult c.returnCanonical
 

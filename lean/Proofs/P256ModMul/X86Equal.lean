@@ -19,7 +19,7 @@ def expected (s : Cpu) := referenceBytes (encoded (readLimbs s.mem (tableRegion 
   (encoded (readLimbs s.mem (leftRegion s).base))
   (encoded (readLimbs s.mem (rightRegion s).base))
 
-structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
+structure Result {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) (out : Cpu) : Prop where
   result : encoded (readLimbs out.mem (resultRegion c.cpu).base) = expected c.cpu
   pc : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
   stack : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
@@ -29,12 +29,12 @@ structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
   frame : ∀ p, (callScope base c.cpu).protected p → ¬(resultRegion c.cpu).Contains p →
     ¬(scratchRegion c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p
 
-private theorem result_reference {base : Val} (c : Invocation base) {out : Cpu} {answer : Words}
+private theorem result_reference {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) {out : Cpu} {answer : Words}
     (result : NativeResult c.cpu out answer) : encoded answer = expected c.cpu := by
   obtain ⟨m, a, b⟩ := c.initial
   simpa only [encoded, expected, m, a, b] using result.value
 
-private theorem output_byte_protected {base : Val} (c : Invocation base) (i : Fin 4) (j : Fin 8) :
+private theorem output_byte_protected {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) (i : Fin 4) (j : Fin 8) :
     (callScope base c.cpu).protected ((resultRegion c.cpu).base + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) := by
   apply Or.inr
   apply Or.inl
@@ -45,7 +45,7 @@ private theorem output_byte_protected {base : Val} (c : Invocation base) (i : Fi
     have := j.isLt
     omega)
 
-private theorem output_read {base : Val} (c : Invocation base) {serial : Cpu} {memory : Mem} {answer : Words}
+private theorem output_read {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) {serial : Cpu} {memory : Mem} {answer : Words}
     (same : KeepsBorrowed (callScope base c.cpu) serial.mem.read memory.read)
     (effect : NativeResult c.cpu serial answer) : readLimbs memory (resultRegion c.cpu).base = answer := by
   have word (i : Fin 4) : memory.readSize .q ((resultRegion c.cpu).base + BitVec.ofNat 64 (8 * i.val)) =
@@ -65,7 +65,7 @@ private theorem output_read {base : Val} (c : Invocation base) {serial : Cpu} {m
   simp [readLimbs, outputWord] at a b d e ⊢
   exact ⟨a, b, d, e⟩
 
-private theorem assembled_result {base : Val} (c : Invocation base) {serial : Cpu} {memory : Mem} {answer : Words}
+private theorem assembled_result {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) {serial : Cpu} {memory : Mem} {answer : Words}
     (same : KeepsBorrowed (callScope base c.cpu) serial.mem.read memory.read)
     (effect : NativeResult c.cpu serial answer) (platform : platformState serial = platformState c.cpu) :
     Result c {serial with mem := memory} := by
@@ -81,7 +81,7 @@ private theorem assembled_result {base : Val} (c : Invocation base) {serial : Cp
   exact (by simpa only [byteView_read] using read8_of_cell p cell :
     serial.mem.read p = (pushedMemory c.cpu 6).read p).trans (pushed_byte c.cpu p boundS)
 
-private theorem realize {base : Val} (c : Invocation base) (env : c.Environment)
+private theorem realize {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) (env : c.Environment)
     {s : Cpu} {events : List Event} {answer : Words} (path : Replay base c.authority c.cpu code events s)
     (effect : NativeResult c.cpu s answer) :
     ∃ out, ScheduledExecution base c.authority env 0 c.cpu events out ∧ Result c out := by
@@ -91,7 +91,7 @@ private theorem realize {base : Val} (c : Invocation base) (env : c.Environment)
   rw [initial] at run
   exact ⟨_, run, assembled_result c state effect path.platform⟩
 
-private theorem scheduled {base : Val} (c : Invocation base) (env : c.Environment) :
+private theorem scheduled {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) (env : c.Environment) :
     ∃ out events, Replay base c.authority c.cpu code events (execute code c.cpu) ∧
       ScheduledExecution base c.authority env 0 c.cpu events out ∧ Result c out ∧
       ∀ e ∈ events, CallAccess (callScope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
@@ -101,10 +101,10 @@ private theorem scheduled {base : Val} (c : Invocation base) (env : c.Environmen
   obtain ⟨out, native, result⟩ := realize c env path proof
   exact ⟨out, events, path, native, result, path.borrowed_accesses c.permissions⟩
 
-def specification : BorrowedNative where
+def specificationFor (requireReducedLeft : Bool) : BorrowedNative where
   State := Cpu
   Event := Event
-  Call := Invocation
+  Call := fun base => Invocation base requireReducedLeft
   Environment := Invocation.Environment
   Profile := fun _ => Unit
   scope := fun {base} c => callScope base c.cpu
@@ -118,12 +118,8 @@ def specification : BorrowedNative where
     ScheduledExecution base c.authority env 0 c.cpu events out ∧ cost = events.length
   samePublic a b := PublicPointers a.cpu b.cpu
 
-namespace p256_mod_mul
-
-def requirements : Stateless.Requirements := specification.requirements
-
-theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+theorem equal_for (requireReducedLeft : Bool) : Stateless.Equal (specificationFor requireReducedLeft).requirements := by
+  refine (specificationFor requireReducedLeft).equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
     obtain ⟨out, events, path, native, result, accesses⟩ := scheduled c env
     exact ⟨out, events, native, path.event_count.le, result, fun e he a ha => (List.mem_singleton.mp ha).symm ▸ accesses e he⟩
@@ -135,6 +131,14 @@ theorem equal : Stateless.Equal requirements := by
     exact ⟨outA, outB, eventsA, eventsA.length, ⟨nativeA, rfl⟩, ⟨nativeB, rfl⟩⟩
   · intro base c env profile events out cost h
     exact h.1
+
+def specification := specificationFor true
+
+namespace p256_mod_mul
+
+def requirements : Stateless.Requirements := specification.requirements
+
+theorem equal : Stateless.Equal requirements := equal_for true
 
 #print axioms equal
 
