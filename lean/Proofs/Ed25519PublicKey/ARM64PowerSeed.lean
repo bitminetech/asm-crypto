@@ -10,50 +10,59 @@ open Crypto.X25519.Add.ARM64 (readWords storeWords nthWord)
 open Crypto.Reference.SHA512Block (Word)
 open EthLib.Base.ByteOrder (ofLE)
 
-private def powerBaseCopy : List Arm64.Instr := [
-  .ldp .W64 false .x9 .x10 (.Offset .x1 0), .ldp .W64 false .x11 .x12 (.Offset .x1 16),
+def powerSeedSource (inputFirst : Bool) : Arm64.Reg := if inputFirst then .x0 else .x1
+
+private def powerBaseCopy (inputFirst : Bool) : List Arm64.Instr := [
+  .ldp .W64 false .x9 .x10 (.Offset (powerSeedSource inputFirst) 0),
+  .ldp .W64 false .x11 .x12 (.Offset (powerSeedSource inputFirst) 16),
   .stp .W64 .x9 .x10 (.Offset .sp 0), .stp .W64 .x11 .x12 (.Offset .sp 16)]
 
 private def powerOneStore : List Arm64.Instr := [
   .moveWide .W64 .MOVZ .x9 1#16 0, .stp .W64 .x9 .xzr (.Offset .sp 32),
   .stp .W64 .xzr .xzr (.Offset .sp 48)]
 
-private def powerPointerMoves : List Arm64.Instr := [
-  .logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0, .logicalShift .W64 .ORR .x21 .xzr .x2 .LSL 0]
+private def powerPointerMoves (inputFirst : Bool) : List Arm64.Instr := [
+  .logicalShift .W64 .ORR .x19 .xzr (if inputFirst then .x2 else .x0) .LSL 0,
+  .logicalShift .W64 .ORR .x21 .xzr (if inputFirst then .x1 else .x2) .LSL 0]
 
 private def powerCounter := Arm64.Instr.moveWide .W64 .MOVZ .x20 254#16 0
 
-structure PowerSeedAccess (s : Arm64.State) : Prop where
+def powerSeedCode (inputFirst : Bool) : List Arm64.Instr :=
+  powerPointerMoves inputFirst ++ powerBaseCopy inputFirst ++ powerOneStore ++ [powerCounter]
+
+structure PowerSeedAccess (s : Arm64.State) (inputFirst : Bool := false) : Prop where
   aligned : s.spAligned = true
-  read : ∀ i : Fin 4, s.mem.canRead (s.readReg64 .x1 + BitVec.ofNat 64 (8 * i.val)) 8 = true
+  read : ∀ i : Fin 4, s.mem.canRead (s.readReg64 (powerSeedSource inputFirst) + BitVec.ofNat 64 (8 * i.val)) 8 = true
   write : ∀ i : Fin 8, s.mem.canWrite (s.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true
 
 private def oneWords : Words := ⟨1#64, 0#64, 0#64, 0#64⟩
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-private theorem powerBaseCopied (s : Arm64.State) (ready : PowerSeedAccess s) :
-    let out := runDecoded powerBaseCopy s
+private theorem powerBaseCopied (inputFirst : Bool) (s : Arm64.State) (ready : PowerSeedAccess s inputFirst) :
+    let out := runDecoded (powerBaseCopy inputFirst) s
     out.sp = s.sp ∧
-      out.mem = storeWords s.mem s.sp (readWords s.mem (s.readReg64 .x1)) := by
-  have aligned := ready.aligned
-  unfold Arm64.State.spAligned at aligned
-  have r0 := ready.read 0
-  have r1 := ready.read 1
-  have r2 := ready.read 2
-  have r3 := ready.read 3
-  have w0 := ready.write 0
-  have w1 := ready.write 1
-  have w2 := ready.write 2
-  have w3 := ready.write 3
-  simp (config := {decide := true}) [Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc] at r0 r1 r2 r3 w0 w1 w2 w3
-  constructor <;> simp (config := {decide := true}) [powerBaseCopy, runDecoded, readWords, storeWords,
-    Arm64.execInstWithSvc, Arm64.execLdp, Arm64.execStp, Arm64.evalAddrMode,
-    Arm64.State.spAligned, Arm64.checkAddrSPAligned, Arm64.checkRegSPAligned, Arm64.AddrMode.baseReg,
-    Arm64.State.readReg64, Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.readReg,
-    Arm64.State.advancePC, Arm64.State.setMem, Arm64.RegFile.read, Arm64.RegFile.write,
-    Arm64.Memory.readSized, Arm64.Memory.writeSized, aligned, r0, r1, r2, r3, w0, w1, w2, w3,
-    BitVec.add_assoc]
+      out.mem = storeWords s.mem s.sp (readWords s.mem (s.readReg64 (powerSeedSource inputFirst))) := by
+  cases inputFirst <;>
+    next =>
+      have aligned := ready.aligned
+      unfold Arm64.State.spAligned at aligned
+      have r0 := ready.read 0
+      have r1 := ready.read 1
+      have r2 := ready.read 2
+      have r3 := ready.read 3
+      have w0 := ready.write 0
+      have w1 := ready.write 1
+      have w2 := ready.write 2
+      have w3 := ready.write 3
+      simp (config := {decide := true}) [powerSeedSource, Arm64.State.readReg64, Arm64.RegFile.read, BitVec.add_assoc] at r0 r1 r2 r3 w0 w1 w2 w3
+      constructor <;> simp (config := {decide := true}) [powerBaseCopy, powerSeedSource, runDecoded, readWords, storeWords,
+        Arm64.execInstWithSvc, Arm64.execLdp, Arm64.execStp, Arm64.evalAddrMode,
+        Arm64.State.spAligned, Arm64.checkAddrSPAligned, Arm64.checkRegSPAligned, Arm64.AddrMode.baseReg,
+        Arm64.State.readReg64, Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.readReg,
+        Arm64.State.advancePC, Arm64.State.setMem, Arm64.RegFile.read, Arm64.RegFile.write,
+        Arm64.Memory.readSized, Arm64.Memory.writeSized, aligned, r0, r1, r2, r3, w0, w1, w2, w3,
+        BitVec.add_assoc]
 
 set_option maxRecDepth 8192 in
 private theorem oneStored (s : Arm64.State) (aligned : s.spAligned = true)
@@ -70,11 +79,15 @@ private theorem oneStored (s : Arm64.State) (aligned : s.spAligned = true)
       Arm64.State.advancePC, Arm64.State.setMem, Arm64.RegFile.read, Arm64.RegFile.write,
       Arm64.Memory.writeSized, BitVec.add_assoc, aligned, w0, w1, w2, w3]
 
-private theorem pointerMoves_access (s : Arm64.State) (access : PowerSeedAccess s) :
-    PowerSeedAccess (runDecoded powerPointerMoves s) := by
-  have sp : (runDecoded powerPointerMoves s).sp = s.sp := rfl
-  have mem : (runDecoded powerPointerMoves s).mem = s.mem := rfl
-  have source : (runDecoded powerPointerMoves s).readReg64 .x1 = s.readReg64 .x1 := rfl
+private theorem pointerMoves_preserve (inputFirst : Bool) (s : Arm64.State) :
+    let moved := runDecoded (powerPointerMoves inputFirst) s
+    moved.sp = s.sp ∧ moved.mem = s.mem ∧
+      moved.readReg64 (powerSeedSource inputFirst) = s.readReg64 (powerSeedSource inputFirst) := by
+  cases inputFirst <;> exact ⟨rfl, rfl, rfl⟩
+
+private theorem pointerMoves_access (inputFirst : Bool) (s : Arm64.State) (access : PowerSeedAccess s inputFirst) :
+    PowerSeedAccess (runDecoded (powerPointerMoves inputFirst) s) inputFirst := by
+  obtain ⟨sp, mem, source⟩ := pointerMoves_preserve inputFirst s
   exact ⟨by unfold Arm64.State.spAligned; rw [sp]; exact access.aligned,
     fun i => by rw [mem, source]; exact access.read i,
     fun i => by rw [mem, sp]; exact access.write i⟩
@@ -83,45 +96,46 @@ private theorem oneWord_value : ofLE oneWords.bytes = 1 := by decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-theorem powerSetup_memory (s : Arm64.State) (access : PowerSeedAccess s) :
-    let ready := runDecoded powerSetup s
+theorem powerSeed_memory (inputFirst : Bool) (s : Arm64.State) (access : PowerSeedAccess s inputFirst) :
+    let ready := runDecoded (powerSeedCode inputFirst) s
     ready.sp = s.sp ∧
-      ready.mem = storeWords (storeWords s.mem s.sp (readWords s.mem (s.readReg64 .x1))) (s.sp + 32#64) oneWords := by
-  let moved := runDecoded powerPointerMoves s
-  let copied := runDecoded powerBaseCopy moved
+      ready.mem = storeWords (storeWords s.mem s.sp (readWords s.mem (s.readReg64 (powerSeedSource inputFirst)))) (s.sp + 32#64) oneWords := by
+  let moved := runDecoded (powerPointerMoves inputFirst) s
+  let copied := runDecoded (powerBaseCopy inputFirst) moved
   let one := runDecoded powerOneStore copied
-  have copy := powerBaseCopied moved (pointerMoves_access s access)
-  have sp : copied.sp = s.sp := copy.1
-  have placed : copied.mem = storeWords s.mem s.sp (readWords s.mem (s.readReg64 .x1)) := copy.2
+  have copy := powerBaseCopied inputFirst moved (pointerMoves_access inputFirst s access)
+  obtain ⟨movedSP, movedMem, movedSource⟩ := pointerMoves_preserve inputFirst s
+  have sp : copied.sp = s.sp := copy.1.trans movedSP
+  have placed : copied.mem =
+      storeWords s.mem s.sp (readWords s.mem (s.readReg64 (powerSeedSource inputFirst))) :=
+    copy.2.trans (by rw [movedSP, movedMem, movedSource])
   have canWrite (i : Fin 8) : copied.mem.canWrite (copied.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [sp, placed]
-    have words : storeWords s.mem s.sp (readWords s.mem (s.readReg64 .x1)) =
-        writeWords s.mem s.sp (nthWord (readWords s.mem (s.readReg64 .x1))) 4 := by
+    have words : storeWords s.mem s.sp (readWords s.mem (s.readReg64 (powerSeedSource inputFirst))) =
+        writeWords s.mem s.sp (nthWord (readWords s.mem (s.readReg64 (powerSeedSource inputFirst)))) 4 := by
       simp [storeWords, writeWords, nthWord]
     rw [words, writeWords_canWrite]
     exact access.write i
   have copyAlign : copied.spAligned = true := by unfold Arm64.State.spAligned; rw [sp]; exact access.aligned
   have effect := oneStored copied copyAlign (canWrite 4) (canWrite 5) (canWrite 6) (canWrite 7)
-  have code : powerSetup = powerPointerMoves ++ powerBaseCopy ++ powerOneStore ++ [powerCounter] := rfl
-  have running : runDecoded powerSetup s = runDecoded [powerCounter] one := by
-    rw [code]
-    simp only [run_append]
+  have running : runDecoded (powerSeedCode inputFirst) s = runDecoded [powerCounter] one := by
+    simp only [powerSeedCode, run_append]
     rfl
-  have endSP : (runDecoded powerSetup s).sp = s.sp := by rw [running]; exact effect.1.trans sp
-  have endMem : (runDecoded powerSetup s).mem = storeWords copied.mem (s.sp + 32#64) oneWords := by
-    rw [running, ← sp]
-    exact effect.2
-  exact ⟨endSP, endMem.trans (congrArg (fun mem => storeWords mem (s.sp + 32#64) oneWords) placed)⟩
+  have counterSP : (runDecoded [powerCounter] one).sp = one.sp := rfl
+  have counterMem : (runDecoded [powerCounter] one).mem = one.mem := rfl
+  refine ⟨(congrArg Arm64.State.sp running).trans (counterSP.trans (effect.1.trans sp)), ?_⟩
+  exact (congrArg Arm64.State.mem running).trans (counterMem.trans (effect.2.trans
+    (congrArg₂ (fun m p => storeWords m (p + 32#64) oneWords) placed sp)))
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-theorem powerSetup_initial (s : Arm64.State) (access : PowerSeedAccess s) :
-    let ready := runDecoded powerSetup s
-    ofLE (powerAccumulator ready) = 1 ∧ powerInput ready = fieldAt s (s.readReg64 .x1) := by
-  let copied := storeWords s.mem s.sp (readWords s.mem (s.readReg64 .x1))
-  have effect := powerSetup_memory s access
+theorem powerSeed_initial (inputFirst : Bool) (s : Arm64.State) (access : PowerSeedAccess s inputFirst) :
+    let ready := runDecoded (powerSeedCode inputFirst) s
+    ofLE (powerAccumulator ready) = 1 ∧ powerInput ready = fieldAt s (s.readReg64 (powerSeedSource inputFirst)) := by
+  let copied := storeWords s.mem s.sp (readWords s.mem (s.readReg64 (powerSeedSource inputFirst)))
+  have effect := powerSeed_memory inputFirst s access
   have endSP := effect.1
-  have endMem : (runDecoded powerSetup s).mem = storeWords copied (s.sp + 32#64) oneWords := effect.2
+  have endMem : (runDecoded (powerSeedCode inputFirst) s).mem = storeWords copied (s.sp + 32#64) oneWords := effect.2
   constructor
   · unfold powerAccumulator fieldAt
     rw [endSP, endMem, readStoredWords]
@@ -157,6 +171,17 @@ theorem powerSetup_initial (s : Arm64.State) (access : PowerSeedAccess s) :
           copied.read64 (s.sp + 24) := word 24 (by decide)
       rw [low, midLow, midHigh, high]
     rw [intact, show copied = _ from rfl, readStoredWords]
+
+theorem powerSetup_memory (s : Arm64.State) (access : PowerSeedAccess s) :
+    let ready := runDecoded powerSetup s
+    ready.sp = s.sp ∧
+      ready.mem = storeWords (storeWords s.mem s.sp (readWords s.mem (s.readReg64 .x1))) (s.sp + 32#64) oneWords :=
+  powerSeed_memory false s access
+
+theorem powerSetup_initial (s : Arm64.State) (access : PowerSeedAccess s) :
+    let ready := runDecoded powerSetup s
+    ofLE (powerAccumulator ready) = 1 ∧ powerInput ready = fieldAt s (s.readReg64 .x1) :=
+  powerSeed_initial false s access
 
 theorem powerStoreWords_outside (mem : Arm64.Memory) (a p : Word) (words : Words)
     (apart : 32 ≤ (p - a).toNat) : (storeWords mem a words).cells p = mem.cells p := by
