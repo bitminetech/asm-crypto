@@ -688,6 +688,7 @@ crypto_kzg_cell_challenge(result, request, work) -> nothing
 
 - Writes the data of `crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge` in `work` as a `ByteList`, hashes it with `crypto_sha256`, and reads the digest with `crypto_kzg_fr_from_digest`.
 - Copies the bytes of the cells: they hold canonical values, so they are those of `blsFieldToBytes`.
+- Sets the `ByteList` size to its header and transcript. Its 32-byte digest starts immediately after that extent, within the declared work buffer.
 
 ### Function never
 
@@ -704,6 +705,18 @@ crypto_kzg_cell_challenge(result, request, work) -> nothing
 - Symbol: `crypto_kzg_cell_challenge`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `result`, `request`, `work`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/KzgCellChallenge.lean) serializes the cell batch transcript using pinned EthLib types and field codecs. It applies EthLib's `Fr.hashToBlsField` and encodes the result as a little-endian Montgomery scalar.
+
+### Proofs
+
+- [ARM64](../../lean/Proofs/KzgCellChallenge/ARMEqual.lean)
+- [x86-64](../../lean/Proofs/KzgCellChallenge/X86Equal.lean)
+- [RV64](../../lean/Proofs/KzgCellChallenge/RISCVEqual.lean)
+
+The requirements cover the linked SHA-256 and field conversion, the exclusive work, result and stack regions, the ABI, and paired instruction and data-address observations under equal public counts, pointers and return linkage.
 
 ## Function `crypto_kzg_check_cell_indices`
 

@@ -459,6 +459,19 @@ ED25519_PUBLIC_KEY = Proof(
 )
 
 
+def check_sha512_one_shot_artifacts(build, nm, root):
+    from check_sha512_linked_images import check
+    return check(build, nm, root)
+
+
+SHA512_ONE_SHOT = Proof(
+    "sha512-one-shot", "SHA512OneShot", "docs/reference/sha-512.md",
+    ("crypto_sha512",), check_sha512_one_shot_artifacts, KECCAK.targets,
+    module="SHA512OneShot.AllEqual", review_name="sha512-one-shot",
+    result_functions=SHA512_INIT.result_functions,
+)
+
+
 def check_ed25519_fe_mul_artifacts(build, nm, root):
     from check_ed25519_fe_mul_linked_images import check
     return check(build, nm, root)
@@ -601,6 +614,19 @@ BLS_G1_ADD_AFFINE = Proof(
     "bls-g1-add-affine", "BlsG1AddAffine", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_add_affine",), check_bls_g1_add_affine_artifacts, KECCAK.targets,
     module="BlsG1AddAffineEqual", review_name="bls-g1-add-affine",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_g2_add_artifacts(build, nm, root):
+    from check_bls_g2_add_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G2_ADD = Proof(
+    "bls-g2-add", "BlsG2Add", "docs/reference/bls12-381.md",
+    ("crypto_bls_g2_add",), check_bls_g2_add_artifacts, KECCAK.targets,
+    module="BlsG2AddEqual", review_name="bls-g2-add",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -1326,6 +1352,18 @@ KZG_CHALLENGE = Proof(
 )
 
 
+def check_kzg_cell_challenge_artifacts(build, nm, root):
+    from check_kzg_cell_challenge_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_CELL_CHALLENGE = Proof(
+    "kzg-cell-challenge", "Kzg.CellChallenge", "docs/reference/kzg-cells.md", ("crypto_kzg_cell_challenge",),
+    check_kzg_cell_challenge_artifacts, KECCAK.targets, module="KzgCellChallenge", review_name="kzg-cell-challenge",
+    result_functions=KZG_CELL_INDICES.result_functions,
+)
+
+
 def check_kzg_fr_canonical_artifacts(build, nm, root):
     from check_kzg_fr_canonical_linked_images import check
     return check(build, nm, root)
@@ -1625,6 +1663,7 @@ def main():
     selection.add_argument("--bls-g1-add", dest="proof", action="store_const", const=BLS_G1_ADD)
     selection.add_argument("--bls-g1-add-select", dest="proof", action="store_const", const=BLS_G1_ADD_SELECT)
     selection.add_argument("--bls-g1-add-affine", dest="proof", action="store_const", const=BLS_G1_ADD_AFFINE)
+    selection.add_argument("--bls-g2-add", dest="proof", action="store_const", const=BLS_G2_ADD)
     selection.add_argument("--bls-g2-double", dest="proof", action="store_const", const=BLS_G2_DOUBLE)
     selection.add_argument("--bls-g2-neg", dest="proof", action="store_const", const=BLS_G2_NEG)
     selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
@@ -1676,6 +1715,7 @@ def main():
     selection.add_argument("--bls-secret-key", dest="proof", action="store_const", const=BLS_SECRET_KEY)
     selection.add_argument("--kzg-blob-to-poly", dest="proof", action="store_const", const=KZG_BLOB_TO_POLY)
     selection.add_argument("--kzg-challenge", dest="proof", action="store_const", const=KZG_CHALLENGE)
+    selection.add_argument("--kzg-cell-challenge", dest="proof", action="store_const", const=KZG_CELL_CHALLENGE)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)
     for name, proof in MODULAR_PROOFS.items():
         selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)
@@ -1684,6 +1724,7 @@ def main():
     selection.add_argument("--x25519-invert", dest="proof", action="store_const", const=X25519_INVERT)
     selection.add_argument("--x25519", dest="proof", action="store_const", const=X25519)
     selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
+    selection.add_argument("--sha512-one-shot", dest="proof", action="store_const", const=SHA512_ONE_SHOT)
     selection.add_argument("--ed25519-fe-mul", dest="proof", action="store_const", const=ED25519_FE_MUL)
     selection.add_argument("--kzg-fr-neg", dest="proof", action="store_const", const=KZG_FR_NEG)
     selection.add_argument("--kzg-bit-reversal", dest="proof", action="store_const", const=KZG_BIT_REVERSAL)
