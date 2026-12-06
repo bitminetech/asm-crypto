@@ -606,15 +606,15 @@ Reads a secret key as a number below r (`SecretKey.fromBytes`).
 ### Signature
 
 ```
-crypto_bls_secret_key(scalar, secret_key) -> status
+crypto_bls_secret_key(secret_key, scalar) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `scalar` | output | [`Scalar`](bls12-381.md#type-scalar) |
 | `secret_key` | input | `BlsSecretKey` |
+| `scalar` | output | [`Scalar`](bls12-381.md#type-scalar) |
 
 ### Returns
 
@@ -623,11 +623,12 @@ crypto_bls_secret_key(scalar, secret_key) -> status
 
 ### Caller must
 
-- Keep `scalar` apart from `secret_key`.
+- Lend disjoint 32-byte input and output buffers aligned to 8 bytes. Supply readable linked code and the scalar modulus.
+- Treat argument and return addresses and the key-validation status as public. Keep the key and scalar bytes secret.
 
 ### Function does
 
-- Reads the 32 big-endian bytes as 4 limbs, and checks that the number is not 0 and is below r.
+- Reads the 32 big-endian bytes as four limbs. Checks both validity conditions before branching on the returned status.
 
 ### Function never
 
@@ -643,7 +644,7 @@ crypto_bls_secret_key(scalar, secret_key) -> status
 - Role: L0.
 - Symbol: `crypto_bls_secret_key`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `scalar`, `secret_key`.
+- Argument order: `secret_key`, `scalar`.
 
 ## Function `crypto_bls_key_validate_point`
 
