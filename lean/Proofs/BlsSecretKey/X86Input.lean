@@ -30,7 +30,7 @@ theorem load_limb (s : Cpu) (reg : GPR) (offset : Val) (width : Nat) (live : s.m
   simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setRip, Cpu.setReg, Cpu.getReg, reverse_word,
     loadedLimb, byteView_read64, ← reverse_load_word, BitVec.ofNat_add, BitVec.add_assoc]
 
-private theorem or_word_effect (s : Cpu) (dst src : GPR) (len : Nat) (live : s.ms = none) :
+theorem or_word_effect (s : Cpu) (dst src : GPR) (len : Nat) (live : s.ms = none) :
     step ⟨.bin .or .q (.reg dst) (.reg src), len⟩ s =
       let value := s.regs.get dst ||| s.regs.get src
       { s with
