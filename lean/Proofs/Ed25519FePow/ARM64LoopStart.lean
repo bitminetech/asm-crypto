@@ -92,7 +92,7 @@ private theorem square_site_control (s : Arm64.State) :
   simp only [BitVec.add_assoc]
   rfl
 
-private theorem square_keeps (s : Arm64.State) (i : Fin 3) :
+theorem square_keeps (s : Arm64.State) (i : Fin 3) :
     let r := .gpr (BitVec.ofNat 5 (19 + i.val))
     (squareEntry s).readReg64 r = s.readReg64 r := by
   have small : ∀ i : Fin 3, i = 0 ∨ i = 1 ∨ i = 2 := by decide +kernel

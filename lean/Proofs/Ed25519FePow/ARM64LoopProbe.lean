@@ -30,22 +30,20 @@ theorem ExponentTable.transport {address e s t}
   exact cells ⟨8 * i.val + j.val, by have := i.isLt; have := j.isLt; omega⟩
 
 set_option maxRecDepth 8192 in
-theorem square_keeps_table {s address} (access : FieldAccess .mul (squareEntry s)) (apart : TableApart address s.sp) :
-    ∀ i : Fin 32, let p := address + BitVec.ofNat 64 i.val; (squared s).mem.cells p = s.mem.cells p := by
+theorem square_keeps_cell {s p} (access : FieldAccess .mul (squareEntry s))
+    (acc : 32 ≤ (p - (s.sp + 32#64)).toNat) (work : 64 ≤ (p - (s.sp - 64#64)).toNat) :
+    (squared s).mem.cells p = s.mem.cells p := by
   have args : let t := squareEntry s
       t.readReg64 .x0 = s.sp + 32#64 ∧ t.readReg64 .x1 = s.sp + 32#64 ∧
         t.readReg64 .x2 = s.sp + 32#64 ∧ t.sp = s.sp ∧ t.mem = s.mem := by
     unfold squareEntry
     exact call_arguments s 32#12 _
-  intro i
-  let p := address + BitVec.ofNat 64 i.val
-  have allowed := apart i
   have scratchAt : scratch (squareEntry s) = s.sp - 64#64 := by
     unfold scratch
     rw [args.2.2.2.1]
     rfl
   have keep := field_outside .mul (squareEntry s) access p
-    (by rw [args.1]; exact allowed.1) (fun _ => by rw [scratchAt]; exact allowed.2)
+    (by rw [args.1]; exact acc) (fun _ => by rw [scratchAt]; exact work)
   unfold squared
   exact keep.trans (congrArg (fun m : Arm64.Memory => m.cells p) args.2.2.2.2)
 
@@ -89,7 +87,7 @@ theorem run_probe {base address : Word} {s : Arm64.State} {i : Fin 255} {e : Nat
     (apart : TableApart address s.sp) :
     ProbeRun base s i e := by
   have square := run_square start
-  have atSquare := table.transport square.path (square_keeps_table square.access apart)
+  have atSquare := table.transport square.path (fun j => square_keeps_cell square.access (apart j).1 (apart j).2)
   have index := (square.keeps 1).trans counter
   have ptr : (squared s).readReg64 .x21 = address := (square.keeps 2).trans pointer
   let word : Fin 4 := ⟨i.val / 64, by have := i.isLt; omega⟩

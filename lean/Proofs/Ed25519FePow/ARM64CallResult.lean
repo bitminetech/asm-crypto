@@ -18,6 +18,21 @@ structure SetupAccess (s : Arm64.State) : Prop where
   locals : ∀ i : Fin 8, s.mem.canWrite (s.sp - 160#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true
   sourceApart : ∀ i : Fin 32, 96 ≤ (s.readReg64 .x0 + BitVec.ofNat 64 i.val - (s.sp - 96#64)).toNat
 
+theorem seed_grants (s : Arm64.State) (access : SetupAccess s) : PowerSeedAccess (powerSaved s) true := by
+  have frame := save_frame s access.save
+  have saved := save_source s
+  refine ⟨?_, ?_, ?_⟩
+  · have aligned : s.sp &&& 15#64 = 0#64 := beq_iff_eq.mp access.save.aligned
+    unfold Arm64.State.spAligned
+    rw [frame.1]
+    exact beq_iff_eq.mpr (subAligned s.sp 160 access.stackFits (by decide) aligned)
+  · intro i
+    rw [show powerSeedSource true = Arm64.Reg.x0 from rfl, saved, frame.2, frameMem]
+    exact writeWords_canRead _ _ _ _ _ _ (access.source i)
+  · intro i
+    rw [frame.1, frame.2, frameMem, writeWords_canWrite]
+    exact access.locals i
+
 theorem setup_from_caller (s : Arm64.State) (access : SetupAccess s) :
     ofLE (powerAccumulator (powerEntered s)) = 1 ∧
       powerInput (powerEntered s) = fieldAt s (s.readReg64 .x0) := by
@@ -29,19 +44,7 @@ theorem setup_from_caller (s : Arm64.State) (access : SetupAccess s) :
     intro i
     rw [frame.2, frameMem]
     exact writeWords_outside _ _ _ _ _ (access.sourceApart i)
-  have grants : PowerSeedAccess (powerSaved s) true := by
-    refine ⟨?_, ?_, ?_⟩
-    · have aligned : s.sp &&& 15#64 = 0#64 := beq_iff_eq.mp access.save.aligned
-      unfold Arm64.State.spAligned
-      rw [frame.1]
-      exact beq_iff_eq.mpr (subAligned s.sp 160 access.stackFits (by decide) aligned)
-    · intro i
-      rw [show powerSeedSource true = Arm64.Reg.x0 from rfl, saved, frame.2, frameMem]
-      exact writeWords_canRead _ _ _ _ _ _ (access.source i)
-    · intro i
-      rw [frame.1, frame.2, frameMem, writeWords_canWrite]
-      exact access.locals i
-  have result := setup_initial (powerSaved s) grants
+  have result := setup_initial (powerSaved s) (seed_grants s access)
   exact ⟨result.1, result.2.trans original⟩
 
 theorem exponent_read (s : Arm64.State) (p : Word) (i : Fin 4) :

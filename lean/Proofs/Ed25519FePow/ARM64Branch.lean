@@ -14,7 +14,7 @@ def powerLoaded (s : State) : State := runDecoded powerProbeLoad s
 def powerShifted (s : State) : State := execute variableShift (powerLoaded s)
 def powerChosen (s : State) : State := execute skipProduct (powerShifted s)
 
-private def wordOffset (i : Nat) : BitVec 64 := BitVec.ofNat 64 (8 * i)
+def wordOffset (i : Nat) : BitVec 64 := BitVec.ofNat 64 (8 * i)
 
 def exponentAddress (s : State) (i : Fin 255) : BitVec 64 :=
   s.readReg64 .x21 + wordOffset (i.val / 64)
