@@ -124,6 +124,9 @@ crypto_aes128_gcm_ad(key, iv, sealed, aad, plaintext) -> status
 - Pass valid `ByteList` values in `sealed` and `aad`. They are not checked.
 - Set the `size` field of `plaintext` to its buffer size.
 - Keep `plaintext` apart from the inputs.
+- Lend the stack and readable linked code used by the core ABI. Keep the private stack disjoint from the arguments.
+- Treat buffer addresses, lengths, offsets, capacity, return linkage and whole-tag acceptance status as public. Keep key bytes and intermediate values secret.
+- Prepare the inputs and invoke the routine independently of secrets. Use the returned authentication status only where that disclosure is permitted.
 
 ### Function does
 
@@ -151,6 +154,14 @@ crypto_aes128_gcm_ad(key, iv, sealed, aad, plaintext) -> status
 - Symbol: `crypto_aes128_gcm_ad` (`_crypto_aes128_gcm_ad` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `key`, `iv`, `sealed`, `aad`, `plaintext`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/AES128GCMAD.lean) opens the NIST ciphertext and tag with the pinned EthLib AES primitives and models each native status and output layout.
+
+### Proofs
+
+- [`equal`](../../lean/Proofs/AES128GCMADEqual.lean) covers successful opening, short ciphertext, insufficient output capacity and tag mismatch. It proves the returned status, output, borrowed memory bounds, preserved registers and paired instruction and access traces under the declared disclosure policy. The RV64 statement retires the linked code in the pinned Sail model.
 
 ## Function `crypto_aes128_ghash`
 

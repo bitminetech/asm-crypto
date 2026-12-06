@@ -29,6 +29,11 @@ RECIPES = {
         "tests/runner/lean/AES128GCMAEVectors.lean",
         "tests/runner/lean/CheckAES128GCMAE.lean",
     ),
+    "aes128-gcm-ad": (
+        "Proofs.AES128GCMADEqual",
+        "tests/runner/lean/AES128GCMADVectors.lean",
+        "tests/runner/lean/CheckAES128GCMAD.lean",
+    ),
     "ed25519-public-key": (
         "Proofs.Ed25519PublicKey.AllEqual",
         "tests/runner/lean/Ed25519PublicKeyVectors.lean",
