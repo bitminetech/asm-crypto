@@ -27,7 +27,7 @@ structure PublicKeyReferencePlacement (windows : Bool) (base : Word) (s : Arm64.
     loopState.mem.read8 (loopState.readReg64 .x20 + BitVec.ofNat 64 j.val) =
       (publicKeyExpanded windows s).mem.read8 ((publicKeyExpandEntry s).readReg64 .x0 + BitVec.ofNat 64 j.val)
   mulReturn : MulReturnMath (publicKeyMultiplyEntry windows s)
-  encoder : EncodeReferencePlacement (base + 3760#64) (publicKeyEncodeEntry windows s)
+  encoder : EncodeReferencePlacement (base + 3792#64) (publicKeyEncodeEntry windows s)
   pointRead : encodingPoint (publicKeyEncodeEntry windows s) =
     pointAt (publicKeyMultiplied windows s) ((publicKeyMultiplyEntry windows s).readReg64 .x0)
   destination : (publicKeyEncodeEntry windows s).readReg64 .x0 = s.readReg64 .x1
@@ -55,7 +55,7 @@ theorem publicKeyReturned_reference {windows base s seed} (path : PublicKeyPlace
     fieldAt (publicKeyReturned windows base s) (s.readReg64 .x1) = reference seed ∧
       PublicKeyABI s (publicKeyReturned windows base s) := by
   have abi := publicKeyReturned_abi windows base s data.running data.saved
-  have source : MulReferencePlacement (base + 2352#64) (publicKeyMultiplyEntry windows s)
+  have source : MulReferencePlacement (base + 2384#64) (publicKeyMultiplyEntry windows s)
       basePoint (signingScalar seed) :=
     ⟨data.initial, data.mulData, data.counter, fun i h => expandedBit path data i h⟩
   have point := mulReturned_reference path.mul source data.mulReturn

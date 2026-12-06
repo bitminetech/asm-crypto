@@ -20,10 +20,10 @@ structure CallerPointDispatch (s : CPU) (seed : Vector UInt8 32) where
   expansion : ExpandPlacement (publicKeyExpandEntry s)
   multiply : SegmentAccess publicKeyMultiplyImage publicKeyMultiplyCall (publicKeyExpanded s) (publicKeyMultiplyEntry s)
   path : BorrowedPhase (publicKeyScope s).protected s (publicKeyMultiplyEntry s)
-  pc : (publicKeyMultiplyEntry s).pc = s.pc + 2736#64
-  text : CallerText pointImage (s.pc + 2736#64) 386 (publicKeyMultiplyEntry s)
+  pc : (publicKeyMultiplyEntry s).pc = s.pc + 2752#64
+  text : CallerText pointImage (s.pc + 2752#64) 386 (publicKeyMultiplyEntry s)
   stack : (publicKeyMultiplyEntry s).reg 2#5 = (s.reg 2#5 - 1664#64) + 1360#64
-  table : (publicKeyMultiplyEntry s).reg 12#5 = s.pc + 6432#64
+  table : (publicKeyMultiplyEntry s).reg 12#5 = s.pc + 6448#64
   permissions : ∀ p, (publicKeyMultiplyEntry s).mem.perm p = s.mem.perm p
   readable : ∀ p n, s.mem.canRead p n = true → (publicKeyMultiplyEntry s).mem.canRead p n = true
 
@@ -35,7 +35,7 @@ noncomputable def publicKeyMultiply_dispatch {s : CPU} {seed : Vector UInt8 32} 
     (bytes : ∀ j : Fin 32, s.mem.read8 (s.reg 10#5 + BitVec.ofNat 64 j.val) = seed[j.val].toBitVec)
     (wrapped : CallerSHAWrapper s (expandSeedHashEntry (publicKeyExpandEntry s)) seed)
     (stackRead : ∀ j < 1664, s.mem.canRead ((s.reg 2#5 - 1664#64) + BitVec.ofNat 64 j) 1 = true)
-    (point : CallerText pointImage (s.pc + 2736#64) 386 s) :
+    (point : CallerText pointImage (s.pc + 2752#64) 386 s) :
     CallerPointDispatch s seed := by
   let saved := publicKeySaved s
   let expand := publicKeyExpandEntry s
@@ -71,10 +71,10 @@ noncomputable def publicKeyMultiply_dispatch {s : CPU} {seed : Vector UInt8 32} 
   have next := borrowedSegmentFromPermissions multiply (by decide +kernel) (by decide +kernel)
     publicKeyMultiply_decode (rights.preserved before.permissions)
   have traced := before.trans next
-  have targetText : CallerText pointImage (s.pc + 2736#64) 386 target := by
+  have targetText : CallerText pointImage (s.pc + 2752#64) 386 target := by
     obtain ⟨_, path⟩ := traced
     exact point.native path
-  have table : target.reg 12#5 = s.pc + 6432#64 := by
+  have table : target.reg 12#5 = s.pc + 6448#64 := by
     rw [show target.reg 12#5 = _ from (publicKeyMultiply_callArgs s).2.2.1, pc, BitVec.add_assoc]
     rfl
   have stack : target.reg 2#5 = frame + 1360#64 := by
@@ -82,7 +82,7 @@ noncomputable def publicKeyMultiply_dispatch {s : CPU} {seed : Vector UInt8 32} 
       show expand.reg 2#5 = _ from publicKeyExpand_entryStack s, reservedStack]
     simp only [frame, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
-  have targetPC : target.pc = s.pc + 2736#64 := by
+  have targetPC : target.pc = s.pc + 2752#64 := by
     rw [show target.pc = _ from (top_multiply s).1, pc, BitVec.add_assoc]
     rfl
   refine ⟨setup, first, init, place, multiply, traced, targetPC, targetText, stack, table, traced.permissions, ?_⟩

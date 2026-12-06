@@ -29,10 +29,10 @@ structure RootPublicKeyBodyResult (windows : Bool) (base : Val) (auth : Authorit
 
 private theorem rootPointCode {windows base auth s}
     (memory : RootPointResources windows base auth s) :
-    let p := base + 2624#64
+    let p := base + 2640#64
     Crypto.X86_64.FieldReplay.loaded pointMulImage p s ∧
       Crypto.Poly1305.X86_64.CodeAuthority pointMulImage p auth := by
-  have addr : imageBase windows base .pointMul = base + 2624#64 := by cases windows <;> rfl
+  have addr : imageBase windows base .pointMul = base + 2640#64 := by cases windows <;> rfl
   exact ⟨addr ▸ memory.images.pointText, addr ▸ memory.images.pointCode⟩
 
 private structure RootPointRun (windows : Bool) (base : Val) (auth : Authority) (s : Cpu)

@@ -26,7 +26,7 @@ private theorem agrees_1 (s : RegisterMachine)
 
 private theorem agrees_2 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.publicKeyEncodeImage) s 0x2 := by
-  sail_decode32 (0x727000ef#32) in s under profile as polyInstruction
+  sail_decode32 (0x737000ef#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.publicKeyEncodeImage[idx]!) 0x2)
 
 def ed25519publickeyencodeDecodeStarts0 : List Nat := [0x0, 0x1, 0x2]

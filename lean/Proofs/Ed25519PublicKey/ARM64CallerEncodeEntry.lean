@@ -11,7 +11,7 @@ structure CallerEncodeEntry (windows : Bool) (base : Word) (s : Arm64.State) : P
   multipliedText : (publicKeyProgram base).CodeLoaded (publicKeyMultiplied windows s).mem
   sitePC : (publicKeyEncodeSite windows s).pc = base + 72#64
   siteLive : (publicKeyEncodeSite windows s).status = .Running
-  entryPC : (publicKeyEncodeEntry windows s).pc = base + 3760#64
+  entryPC : (publicKeyEncodeEntry windows s).pc = base + 3792#64
   entryLive : (publicKeyEncodeEntry windows s).status = .Running
   entrySP : (publicKeyEncodeEntry windows s).sp = s.sp - 288#64
   pointPtr : (publicKeyEncodeEntry windows s).readReg64 .x1 = s.sp - 224#64
@@ -50,16 +50,16 @@ theorem publicKey_encodeEntryFromMulABI {windows : Bool} {base : Word} {s : Arm6
     rfl
   have siteLive := args.2.trans alive
   have prepared := PublicKeyPath.fragment publicKey_decodes.2.2.2.2.2.1 pc text siteLive
-  have branch := linkedBranch_replays Ed25519PublicKeyImage.ARM64.public_key base site 72 (3760#64 - 72#64)
+  have branch := linkedBranch_replays Ed25519PublicKeyImage.ARM64.public_key base site 72 (3792#64 - 72#64)
     (by decide) publicKey_decodes.2.2.2.2.2.2.1 sitePC (prepared.keepCode text) siteLive
-  have view := linkedBranch_effect site (3760#64 - 72#64)
-  have entryPC : (publicKeyEncodeEntry windows s).pc = base + 3760#64 := by
+  have view := linkedBranch_effect site (3792#64 - 72#64)
+  have entryPC : (publicKeyEncodeEntry windows s).pc = base + 3792#64 := by
     rw [show (publicKeyEncodeEntry windows s).pc = _ from view.target, sitePC, BitVec.add_assoc]
     rfl
   have returnPC : (publicKeyEncodeEntry windows s).readReg64 .lr = base + 76#64 := by
     rw [show (publicKeyEncodeEntry windows s).readReg64 .lr = _ from view.link, sitePC, BitVec.add_assoc]
     rfl
-  have allowed : [Arm64.Instr.bl (3760#64 - 72#64)].all linkedInstruction = true := by decide +kernel
+  have allowed : [Arm64.Instr.bl (3792#64 - 72#64)].all linkedInstruction = true := by decide +kernel
   have passed := publicKeyEncode_arguments windows s
   have sp := abi.stack.trans entry.entrySP
   have ptr := passed.2.1.trans ((congrArg (· + 64#64) sp).trans (pointPointer s.sp))

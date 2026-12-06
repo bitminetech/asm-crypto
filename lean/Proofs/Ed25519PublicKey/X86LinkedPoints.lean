@@ -68,7 +68,7 @@ theorem PointCoreExecution.linked {windows base authority s} (op : PointOperatio
   exact (chain _ (Nat.le_refl _)).trans (LinkedPath.fromScalar (pointFetch windows base op) execution.ret)
 
 theorem multiplyOffsets (windows : Bool) (base : Val) :
-    base + 2624#64 = imageBase windows base .pointMul ∧
+    base + 2640#64 = imageBase windows base .pointMul ∧
     imageBase windows base .pointMul + 1504#64 = imageBase windows base .pointDouble ∧
     imageBase windows base .pointMul + 640#64 = imageBase windows base .pointAdd := by
   cases windows <;> simp [imageBase, x86Profile, routineExtent, BitVec.add_assoc]
@@ -100,7 +100,7 @@ attribute [local irreducible] mulRound mulReturned
 
 set_option maxRecDepth 8192 in
 theorem PointMulExecution.linked {windows base authority s}
-    (native : PointMulExecution (base + 2624#64) authority s) :
+    (native : PointMulExecution (base + 2640#64) authority s) :
     LinkedPath windows base authority s (mulReturned s) := by
   have execution : PointMulExecution (imageBase windows base .pointMul) authority s := by
     rw [← (multiplyOffsets windows base).1]

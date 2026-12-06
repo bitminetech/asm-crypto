@@ -132,8 +132,8 @@ theorem publicKey_encoderPowerWithResources {windows base s} (path : PublicKeyPl
     (write : ∀ p, (stackAllocation (armProfile windows) s.sp).Contains p →
       ((s.mem.perm p).w && !(s.mem.perm p).x) = true)
     (multiplyStack : (publicKeyMultiplied windows s).sp = (publicKeyMultiplyEntry windows s).sp) :
-    EncoderPowerBindings (base + 3760#64) (publicKeyEncodeEntry windows s) ∧
-      EncoderPowerResources (base + 3760#64) (publicKeyEncodeEntry windows s) := by
+    EncoderPowerBindings (base + 3792#64) (publicKeyEncodeEntry windows s) ∧
+      EncoderPowerResources (base + 3792#64) (publicKeyEncodeEntry windows s) := by
   let enc := publicKeyEncodeEntry windows s
   let pow := encPowerEntry enc
   have avail : 1504 ≤ s.sp.toNat := by cases windows <;> exact geometry.available
@@ -165,7 +165,7 @@ theorem publicKey_encoderPowerWithResources {windows base s} (path : PublicKeyPl
   have out : pow.readReg64 .x2 = s.sp - 480#64 := powArgs.1.trans powerSP
   have power := powerReturnMath_fromCallerStack path.encode.power powerFrame avail rootAlign powerSP input out powerMemory
   have abi := powerABI_fromCallerStack path.encode.power powerFrame power avail rootAlign powerSP input out powerMemory
-  let powered := encPowered (base + 3760#64) enc
+  let powered := encPowered (base + 3792#64) enc
   have destination : powered.readReg64 .x19 = enc.readReg64 .x0 := by
     unfold powered encPowered
     exact (abi.registers ⟨2, by decide⟩).trans powArgs.2.2.2.1
@@ -220,7 +220,7 @@ theorem publicKey_encoderPower {windows base s} (path : PublicKeyPlacement windo
     (write : ∀ p, (stackAllocation (armProfile windows) s.sp).Contains p →
       ((s.mem.perm p).w && !(s.mem.perm p).x) = true)
     (multiplyStack : (publicKeyMultiplied windows s).sp = (publicKeyMultiplyEntry windows s).sp) :
-    EncoderPowerBindings (base + 3760#64) (publicKeyEncodeEntry windows s) :=
+    EncoderPowerBindings (base + 3792#64) (publicKeyEncodeEntry windows s) :=
   (publicKey_encoderPowerWithResources path geometry aligned frameAligned read stable write multiplyStack).1
 
 end Crypto.Ed25519.PublicKey.ARM64

@@ -102,7 +102,7 @@ theorem publicKey_readyReturnStack {windows base s} (path : PublicKeyPlacement w
     (write : ∀ p, (stackAllocation (armProfile windows) s.sp).Contains p →
       ((s.mem.perm p).w && !(s.mem.perm p).x) = true)
     (multiplyStack : (publicKeyMultiplied windows s).sp = (publicKeyMultiplyEntry windows s).sp)
-    (encoder : EncodeReferencePlacement (base + 3760#64) (publicKeyEncodeEntry windows s)) :
+    (encoder : EncodeReferencePlacement (base + 3792#64) (publicKeyEncodeEntry windows s)) :
     (publicKeyReadyReturn windows base s).sp = (publicKeySaved s).sp := by
   have avail : 1504 ≤ s.sp.toNat := by cases windows <;> exact geometry.available
   have grants i := publicKey_savedSlot_grants windows s avail read stable write i

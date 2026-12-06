@@ -11,15 +11,15 @@ open Crypto.ARM64.Imported (caller_region_contains_offset address_reconstruct)
 
 structure RootEncoderResources (windows : Bool) (base : Val) (auth : Authority) (s : Cpu) : Prop where
   images : EncoderNativeImages windows base auth s
-  expRead : FieldReadBytes auth (base + 7040#64) 32
-  expWords : ∀ j : Fin 4, s.mem.readSize .q (base + 7040#64 + BitVec.ofNat 64 (8 * j.val)) =
+  expRead : FieldReadBytes auth (base + 7056#64) 32
+  expWords : ∀ j : Fin 4, s.mem.readSize .q (base + 7056#64 + BitVec.ofNat 64 (8 * j.val)) =
     Crypto.X25519.Invert.exponentWord j.val
   stackRead : FieldReadBytes auth (rootPointStackFloor s) 1416
   stackWrite : FieldWriteBytes auth (rootPointStackFloor s) 1416
   output : FieldWriteBytes auth (s.regs.get .rsi) 32
 
 theorem rootEncoderOffset (windows : Bool) (base : Val) :
-    imageBase windows base .pointEncode = base + 4672#64 := by cases windows <;> rfl
+    imageBase windows base .pointEncode = base + 4688#64 := by cases windows <;> rfl
 
 set_option maxRecDepth 8192 in
 private theorem rootEncoderExponent (windows : Bool) (base : Val) :
@@ -61,7 +61,7 @@ theorem rootEncoder_table {windows base auth s called}
     (rights : ScopedAuthority (publicKeyScope windows base s) auth)
     (dispatch : CallerEncodeDispatchState windows base auth s called) :
     EncoderExponentMemory auth (imageBase windows base .pointEncode + 2368#64) called := by
-  have addr : imageBase windows base .pointEncode + 2368#64 = base + 7040#64 := by
+  have addr : imageBase windows base .pointEncode + 2368#64 = base + 7056#64 := by
     rw [rootEncoderOffset, BitVec.add_assoc]
     rfl
   have table : EncoderExponentMemory auth (imageBase windows base .pointEncode + 2368#64) s := by

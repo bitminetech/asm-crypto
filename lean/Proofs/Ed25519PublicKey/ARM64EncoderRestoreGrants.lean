@@ -46,7 +46,7 @@ private theorem encoderWorkSP (pointer root active : Word)
 
 set_option maxRecDepth 8192 in
 private theorem publicKeyEncoderStoredPath {windows base s} (path : PublicKeyPlacement windows base s) :
-    LinkedPath s (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)) := by
+    LinkedPath s (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)) := by
   have serial := publicKey_replays windows base s path
   exact serial.linkedEncodeEntry.trans (serial.encode.linkedStored path.encode)
 
@@ -70,10 +70,10 @@ theorem publicKey_encoderRestoreGrants {windows base s} (path : PublicKeyPlaceme
     (write : ∀ p, (stackAllocation (armProfile windows) s.sp).Contains p →
       ((s.mem.perm p).w && !(s.mem.perm p).x) = true)
     (multiplyStack : (publicKeyMultiplied windows s).sp = (publicKeyMultiplyEntry windows s).sp)
-    (power : EncoderPowerBindings (base + 3760#64) (publicKeyEncodeEntry windows s)) :
-    EncoderRestoreAccess (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)) := by
+    (power : EncoderPowerBindings (base + 3792#64) (publicKeyEncodeEntry windows s)) :
+    EncoderRestoreAccess (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)) := by
   let enc := publicKeyEncodeEntry windows s
-  let ep := base + 3760#64
+  let ep := base + 3792#64
   let stored := encodeStored ep enc
   have avail : 1504 ≤ s.sp.toNat := by cases windows <;> exact geometry.available
   have grants i := publicKey_savedSlot_grants windows s avail read stable write i

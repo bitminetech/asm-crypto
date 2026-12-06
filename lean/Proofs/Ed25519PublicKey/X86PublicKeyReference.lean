@@ -28,7 +28,7 @@ structure PublicKeyReferencePlacement (windows : Bool) (base : Val) (authority :
     loopState.mem.read (loopState.regs.get .rbp + BitVec.ofNat 64 j.val) =
       (publicExpanded windows s).mem.read ((publicExpandEntry s).regs.get .rdi + BitVec.ofNat 64 j.val)
   mulReturn : MulReturnMath (publicMultiplyEntry windows s)
-  encoder : EncodeReferencePlacement (base + 4672#64) (publicEncodeEntry windows s)
+  encoder : EncodeReferencePlacement (base + 4688#64) (publicEncodeEntry windows s)
   pointRead : encodingPoint (publicEncodeEntry windows s) =
     pointAt (publicMultiplied windows s) ((publicMultiplyEntry windows s).regs.get .rdi)
   destination : (publicEncodeEntry windows s).regs.get .rdi = s.regs.get .rsi

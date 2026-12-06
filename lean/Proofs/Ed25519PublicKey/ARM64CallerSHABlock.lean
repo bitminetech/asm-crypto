@@ -13,7 +13,7 @@ abbrev callerSHABlock (windows : Bool) (s : Arm64.State) :=
   finalBlockEntry (finalStarted (callerSHAFinalState windows s))
 
 def roundTableAddress (windows : Bool) (base : Word) : Word :=
-  if windows then base + 26688#64 else base - 704#64
+  if windows then base + 26720#64 else base - 704#64
 
 def CallerRoundTable (windows : Bool) (base : Word) (s : Arm64.State) : Prop :=
   ∀ i : Fin 80, s.mem.canRead (roundTableAddress windows base + wordOffset i.val) 8 = true ∧

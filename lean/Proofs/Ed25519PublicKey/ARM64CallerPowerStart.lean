@@ -42,10 +42,10 @@ structure PowerLoopCaller (root base table : Word) (s : Arm64.State) : Prop wher
 
 structure CallerPowerStart (windows : Bool) (base : Word) (s : Arm64.State) : Prop where
   front : CallerEncodePowerEntry windows base s
-  savedPC : (powerSaved (encPowerEntry (publicKeyEncodeEntry windows s))).pc = base + 3760#64 + 976#64 + 32#64
+  savedPC : (powerSaved (encPowerEntry (publicKeyEncodeEntry windows s))).pc = base + 3792#64 + 976#64 + 32#64
   savedLive : (powerSaved (encPowerEntry (publicKeyEncodeEntry windows s))).status = .Running
   path : LinkedPath s (powerEntered (encPowerEntry (publicKeyEncodeEntry windows s)))
-  loop : PowerLoopCaller s.sp (base + 3760#64 + 976#64) (base + 5832#64)
+  loop : PowerLoopCaller s.sp (base + 3792#64 + 976#64) (base + 5864#64)
     (powerEntered (encPowerEntry (publicKeyEncodeEntry windows s)))
   index : (powerEntered (encPowerEntry (publicKeyEncodeEntry windows s))).readReg64 .x20 = 254#64
 
@@ -67,13 +67,13 @@ private theorem powerSaveExponent (s : Arm64.State) (frame : SnapshotFrameGrant 
 set_option maxRecDepth 8192 in
 theorem publicKey_powerStartFromEntry {windows : Bool} {base : Word} {s : Arm64.State} {scope : BorrowScope}
     (call : PublicKeyEntryCall windows base s) (front : CallerEncodePowerEntry windows base s)
-    (text : PowerLoopText (base + 3760#64 + 976#64) s)
-    (literal : PowerLoopTable (base + 5832#64) s) (permissions : ScopedPermissions scope s.mem)
-    (outside : ∀ j : Fin 32, ¬scope.exclusive (base + 5832#64 + BitVec.ofNat 64 j.val)) :
+    (text : PowerLoopText (base + 3792#64 + 976#64) s)
+    (literal : PowerLoopTable (base + 5864#64) s) (permissions : ScopedPermissions scope s.mem)
+    (outside : ∀ j : Fin 32, ¬scope.exclusive (base + 5864#64 + BitVec.ofNat 64 j.val)) :
     CallerPowerStart windows base s := by
   let entry := encPowerEntry (publicKeyEncodeEntry windows s)
   let saved := powerSaved entry
-  let eb := base + 3760#64 + 976#64
+  let eb := base + 3792#64 + 976#64
   obtain ⟨_, enterRun⟩ := front.path
   have save := powerSaveCursor entry front.seedFrame
   have savedPC := save.1.trans (congrArg (· + 32#64) front.entryPC)
@@ -92,7 +92,7 @@ theorem publicKey_powerStartFromEntry {windows : Bool} {base : Word} {s : Arm64.
   have pc : (powerEntered entry).pc = eb + 72#64 := by
     rw [show (powerEntered entry).pc = _ from powerSetup_nextPC saved front.seed, savedPC, BitVec.add_assoc]
     rfl
-  have exponentPtr : (powerEntered entry).readReg64 .x21 = base + 5832#64 :=
+  have exponentPtr : (powerEntered entry).readReg64 .x21 = base + 5864#64 :=
     body.2.2.trans ((powerSaveExponent entry front.seedFrame).trans front.exponent)
   have rights := front.rights.transport ((openFrame.trans setup).linked)
   exact ⟨front, savedPC, savedLive, path,

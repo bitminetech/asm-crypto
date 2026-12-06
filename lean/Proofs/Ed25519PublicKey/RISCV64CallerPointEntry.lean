@@ -16,9 +16,9 @@ open Crypto.ARM64.Imported (allPerm_true_iff)
 set_option maxRecDepth 8192 in
 theorem publicKeyPointEntry_memory {s : CPU} {seed : Vector UInt8 32}
     (caller : CallerSHAInitialization s) (dispatch : CallerPointDispatch s seed)
-    (literal : RAMWindow (s.pc + 6432#64) 128)
-    (literalAligned : (s.pc + 6432#64).toNat % 8 = 0)
-    (literalRead : ∀ i < 16, s.mem.canRead (s.pc + 6432#64 + wordOffset i) 8 = true) :
+    (literal : RAMWindow (s.pc + 6448#64) 128)
+    (literalAligned : (s.pc + 6448#64).toNat % 8 = 0)
+    (literalRead : ∀ i < 16, s.mem.canRead (s.pc + 6448#64 + wordOffset i) 8 = true) :
     PointMulEntryMemory (publicKeyMultiplyEntry s) := by
   let target := publicKeyMultiplyEntry s
   let frame := s.reg 2#5 - 1664#64
@@ -60,9 +60,9 @@ theorem publicKeyPointEntry_memory {s : CPU} {seed : Vector UInt8 32}
 
 theorem publicKeyPointEntry_native {s : CPU} {seed : Vector UInt8 32}
     (caller : CallerSHAInitialization s) (dispatch : CallerPointDispatch s seed)
-    (literal : RAMWindow (s.pc + 6432#64) 128)
-    (literalAligned : (s.pc + 6432#64).toNat % 8 = 0)
-    (literalRead : ∀ i < 16, s.mem.canRead (s.pc + 6432#64 + wordOffset i) 8 = true) :
+    (literal : RAMWindow (s.pc + 6448#64) 128)
+    (literalAligned : (s.pc + 6448#64).toNat % 8 = 0)
+    (literalRead : ∀ i < 16, s.mem.canRead (s.pc + 6448#64 + wordOffset i) 8 = true) :
     NativePhase (publicKeyMultiplyEntry s) (pointMulEntry (publicKeyMultiplyEntry s)) :=
   pointMulEntry_sail _ (pointMulEntry_fromMemory (publicKeyPointEntry_memory caller dispatch literal literalAligned literalRead))
 
@@ -70,7 +70,7 @@ theorem publicKeyPointEntry_initial {s : CPU} {seed : Vector UInt8 32}
     (dispatch : CallerPointDispatch s seed) (expanded : PointCoreABI (publicKeyExpandEntry s) (publicKeyExpanded s))
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (rights : ScopedPermissions (publicKeyScope s) s.mem)
-    (loaded : pointAt s (s.pc + 6432#64) = linkedBasePoint) :
+    (loaded : pointAt s (s.pc + 6448#64) = linkedBasePoint) :
     let target := publicKeyMultiplyEntry s
     let actual := pointMulEntry target
     MulEntryView target actual ∧

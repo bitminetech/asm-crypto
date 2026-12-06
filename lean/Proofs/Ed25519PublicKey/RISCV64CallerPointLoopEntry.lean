@@ -12,22 +12,22 @@ open Crypto.ARM64.Imported (caller_region_contains_offset address_reconstruct al
 open Crypto.Ed25519.PublicKey (CallerGeometry literalRegion stackAllocation linkedTwiceCoefficient)
 
 structure CallerPointImages (s : CPU) : Prop where
-  doubling : PointFieldLinkage .doubling (s.pc + 3632#64) s
-  addition : PointFieldLinkage .addition (s.pc + 3120#64) s
-  coefficient : PointCoefficientRead s (s.pc + 6200#64)
-  value : fieldAt s (s.pc + 6200#64) = linkedTwiceCoefficient
+  doubling : PointFieldLinkage .doubling (s.pc + 3648#64) s
+  addition : PointFieldLinkage .addition (s.pc + 3136#64) s
+  coefficient : PointCoefficientRead s (s.pc + 6216#64)
+  value : fieldAt s (s.pc + 6216#64) = linkedTwiceCoefficient
 
 private theorem coefficientMember {s : CPU}
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5)) (j : Fin 32) :
-    (literalRegion .rvLinux s.pc .twiceCoefficient).Contains (s.pc + 6200#64 + BitVec.ofNat 64 j.val) :=
+    (literalRegion .rvLinux s.pc .twiceCoefficient).Contains (s.pc + 6216#64 + BitVec.ofNat 64 j.val) :=
   caller_region_contains_offset _ (geometry.literalExtent .twiceCoefficient) j.val j.isLt
 
 private theorem coefficientGap {s : CPU}
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (j : Fin 32) (offset bytes : Nat) (fit : offset + bytes ≤ 1664) :
-    bytes ≤ (s.pc + 6200#64 + BitVec.ofNat 64 j.val -
+    bytes ≤ (s.pc + 6216#64 + BitVec.ofNat 64 j.val -
       ((s.reg 2#5 - 1664#64) + BitVec.ofNat 64 offset)).toNat := by
-  let p := s.pc + 6200#64 + BitVec.ofNat 64 j.val
+  let p := s.pc + 6216#64 + BitVec.ofNat 64 j.val
   let stack := (s.reg 2#5 - 1664#64) + BitVec.ofNat 64 offset
   let delta := (p - stack).toNat
   change bytes ≤ delta
@@ -62,29 +62,29 @@ theorem callerPointLoop_memory {s : CPU}
     (entry : PublicKeyEntryMemory s) (shape : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (rights : ScopedPermissions (publicKeyScope s) s.mem)
     (read : ∀ j < 1664, s.mem.canRead ((s.reg 2#5 - 1664#64) + BitVec.ofNat 64 j) 1 = true)
-    (point : CallerText pointMulInstructions (s.pc + 2736#64) 386 s) (images : CallerPointImages s) :
-    PointRoundMemory (s.pc + 2736#64) ((s.reg 2#5 - 1664#64) + 864#64)
+    (point : CallerText pointMulInstructions (s.pc + 2752#64) 386 s) (images : CallerPointImages s) :
+    PointRoundMemory (s.pc + 2752#64) ((s.reg 2#5 - 1664#64) + 864#64)
       ((s.reg 2#5 - 1664#64) + 1360#64) s := by
   let floor := s.reg 2#5 - 1664#64
   let stack := floor + 864#64
   let scalar := floor + 1360#64
   have area := rootStackArea entry read
-  have dbl : s.pc + 2736#64 + 896#64 = s.pc + 3632#64 := by simp only [BitVec.add_assoc]; rfl
-  have add : s.pc + 2736#64 + 384#64 = s.pc + 3120#64 := by simp only [BitVec.add_assoc]; rfl
-  have coeff : s.pc + 2736#64 + 3464#64 = s.pc + 6200#64 := by simp only [BitVec.add_assoc]; rfl
+  have dbl : s.pc + 2752#64 + 896#64 = s.pc + 3648#64 := by simp only [BitVec.add_assoc]; rfl
+  have add : s.pc + 2752#64 + 384#64 = s.pc + 3136#64 := by simp only [BitVec.add_assoc]; rfl
+  have coeff : s.pc + 2752#64 + 3464#64 = s.pc + 6216#64 := by simp only [BitVec.add_assoc]; rfl
   have dStack : stack - 560#64 = floor + BitVec.ofNat 64 304 := by
     simp only [stack, BitVec.sub_eq_add_neg, BitVec.add_assoc]; rfl
   have aStack : stack - 752#64 = floor + BitVec.ofNat 64 112 := by
     simp only [stack, BitVec.sub_eq_add_neg, BitVec.add_assoc]; rfl
   have out : stack + 128#64 = floor + BitVec.ofNat 64 992 := by simp only [stack, BitVec.add_assoc]; rfl
   have sh (j : Fin 32) :
-      ((s.mem.perm (s.pc + 6200#64 + BitVec.ofNat 64 j.val)).w &&
-        !(s.mem.perm (s.pc + 6200#64 + BitVec.ofNat 64 j.val)).x) = false := by
+      ((s.mem.perm (s.pc + 6216#64 + BitVec.ofNat 64 j.val)).w &&
+        !(s.mem.perm (s.pc + 6216#64 + BitVec.ofNat 64 j.val)).x) = false := by
     apply Bool.eq_false_iff.mpr
     intro writable
     apply shape.separates _ (.inr (.inl ⟨.twiceCoefficient, coefficientMember shape j⟩))
     exact rights.write _ writable
-  refine ⟨point, forwardEven _ 2736 entry.pcEven (by decide),
+  refine ⟨point, forwardEven _ 2752 entry.pcEven (by decide),
     dbl.symm ▸ images.doubling, add.symm ▸ images.addition,
     dStack.symm ▸ area.slice 304 560 (by decide) (by decide) (by decide),
     aStack.symm ▸ area.slice 112 752 (by decide) (by decide) (by decide),
@@ -97,11 +97,11 @@ theorem callerPointLoop_memory {s : CPU}
     rw [coeff]
     exact sh j
   · intro j
-    change 752 ≤ (s.pc + 2736#64 + 3464#64 + BitVec.ofNat 64 j.val - (stack - 752#64)).toNat
+    change 752 ≤ (s.pc + 2752#64 + 3464#64 + BitVec.ofNat 64 j.val - (stack - 752#64)).toNat
     rw [coeff, aStack]
     exact coefficientGap shape j 112 752 (by decide)
   · intro j
-    change 128 ≤ (s.pc + 2736#64 + 3464#64 + BitVec.ofNat 64 j.val - (stack + 128#64)).toNat
+    change 128 ≤ (s.pc + 2752#64 + 3464#64 + BitVec.ofNat 64 j.val - (stack + 128#64)).toNat
     rw [coeff, out]
     exact coefficientGap shape j 992 128 (by decide)
 
@@ -113,9 +113,9 @@ theorem publicKeyPointLoop_entry {s : CPU} {seed : Vector UInt8 32}
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (rights : ScopedPermissions (publicKeyScope s) s.mem)
     (read : ∀ j < 1664, s.mem.canRead ((s.reg 2#5 - 1664#64) + BitVec.ofNat 64 j) 1 = true)
-    (point : CallerText pointMulInstructions (s.pc + 2736#64) 386 s) (images : CallerPointImages s) :
+    (point : CallerText pointMulInstructions (s.pc + 2752#64) 386 s) (images : CallerPointImages s) :
     let start := mulStart s
-    CallerPointLoopState (s.pc + 2736#64) ((s.reg 2#5 - 1664#64) + 864#64)
+    CallerPointLoopState (s.pc + 2752#64) ((s.reg 2#5 - 1664#64) + 864#64)
       ((s.reg 2#5 - 1664#64) + 1360#64) 0 start ∧
     BorrowedPhase (publicKeyScope s).protected s start := by
   let v := publicKeyMultiplyEntry s
@@ -135,7 +135,7 @@ theorem publicKeyPointLoop_entry {s : CPU} {seed : Vector UInt8 32}
   have arg : v.reg 11#5 = (publicKeyExpanded s).reg 2#5 := (publicKeyMultiply_callArgs s).2.1
   have scalar : u.reg 9#5 = frame + 1360#64 :=
     view.scalar.trans (arg.trans ((publicKeyMultiply_entryStack s).symm.trans dispatch.stack))
-  have pc : u.pc = s.pc + 2736#64 + 172#64 := by
+  have pc : u.pc = s.pc + 2752#64 + 172#64 := by
     rw [show u.pc = _ from pointMulEntry_pc v, show v.pc = _ from dispatch.pc]
   exact ⟨⟨live, pc, sp, scalar, view.index⟩, whole⟩
 

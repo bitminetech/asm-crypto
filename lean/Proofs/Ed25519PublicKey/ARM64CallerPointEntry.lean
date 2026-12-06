@@ -12,7 +12,7 @@ structure CallerPointEntry (windows : Bool) (base : Word) (s : Arm64.State) : Pr
   expandedText : (publicKeyProgram base).CodeLoaded (publicKeyExpanded windows s).mem
   sitePC : (publicKeyMultiplySite windows s).pc = base + 60#64
   siteLive : (publicKeyMultiplySite windows s).status = .Running
-  entryPC : (publicKeyMultiplyEntry windows s).pc = base + 2352#64
+  entryPC : (publicKeyMultiplyEntry windows s).pc = base + 2384#64
   entryLive : (publicKeyMultiplyEntry windows s).status = .Running
   entrySP : (publicKeyMultiplyEntry windows s).sp = s.sp - 288#64
   returnAddress : (publicKeyMultiplyEntry windows s).readReg64 .lr = base + 64#64
@@ -28,9 +28,9 @@ private theorem multiplyArgsControl (s : Arm64.State) :
   · rfl
 
 private theorem multiplyBranchAddresses (base : Word) (site : Arm64.State) (pc : site.pc = base + 60#64) :
-    (linkedBranch site (2352#64 - 60#64)).pc = base + 2352#64 ∧
-      (linkedBranch site (2352#64 - 60#64)).readReg64 .lr = base + 64#64 := by
-  have view := linkedBranch_effect site (2352#64 - 60#64)
+    (linkedBranch site (2384#64 - 60#64)).pc = base + 2384#64 ∧
+      (linkedBranch site (2384#64 - 60#64)).readReg64 .lr = base + 64#64 := by
+  have view := linkedBranch_effect site (2384#64 - 60#64)
   constructor
   · rw [view.target, pc, BitVec.add_assoc]
     rfl
@@ -73,13 +73,13 @@ theorem publicKey_pointEntryFromExpansion {windows : Bool} {base : Word} {s : Ar
   have siteLive : site.status = .Running := args.2.trans expandedLive
   have prepared := PublicKeyPath.fragment publicKey_decodes.2.2.2.1 expandedPC expandedText siteLive
   have loaded := prepared.keepCode expandedText
-  have branch := linkedBranch_replays Ed25519PublicKeyImage.ARM64.public_key base site 60 (2352#64 - 60#64)
+  have branch := linkedBranch_replays Ed25519PublicKeyImage.ARM64.public_key base site 60 (2384#64 - 60#64)
     (by decide) publicKey_decodes.2.2.2.2.1 sitePC loaded siteLive
-  have forms : [Arm64.Instr.bl (2352#64 - 60#64)].all linkedInstruction = true := by decide +kernel
+  have forms : [Arm64.Instr.bl (2384#64 - 60#64)].all linkedInstruction = true := by decide +kernel
   have path : LinkedPath s (publicKeyMultiplyEntry windows s) :=
     (show LinkedPath s expanded from ⟨_, done⟩).trans (prepared.linked.trans (LinkedPath.from branch forms))
   have addr := multiplyBranchAddresses base site sitePC
-  have active := (linkedBranch_effect site (2352#64 - 60#64)).status.trans siteLive
+  have active := (linkedBranch_effect site (2384#64 - 60#64)).status.trans siteLive
   have stack := (publicKeyMultiply_arguments windows s).2.2.2.2.1.trans
     (native.abi.stack.trans ((publicKeyExpand_arguments s).2.2.2.1.trans rootFrame.1))
   exact ⟨expandedPC, expandedText, sitePC, siteLive, addr.1, active, stack, addr.2, path⟩

@@ -14,10 +14,10 @@ def publicKeyExpandCall : List Op :=
 
 def publicKeyMultiplyCall : List Op :=
   [scalar (.addi 10 2 64#64) 2, scalar (.add 11 0 2) 2,
-    scalar (.auipc 12 8192#64) 4, scalar (.addi 12 12 (-0x70a#64)) 4, .core (.core (.jal 1#5 2686#64))]
+    scalar (.auipc 12 8192#64) 4, scalar (.addi 12 12 (-0x6fa#64)) 4, .core (.core (.jal 1#5 2702#64))]
 
 def publicKeyEncodeCall : List Op :=
-  [scalar (.add 10 0 8) 2, scalar (.addi 11 2 64#64) 2, .core (.core (.jal 1#5 3878#64))]
+  [scalar (.add 10 0 8) 2, scalar (.addi 11 2 64#64) 2, .core (.core (.jal 1#5 3894#64))]
 
 def publicKeyReturnCode : List Op := scalar (.addi 10 0 0#64) 2 :: callerLeave 192
 
