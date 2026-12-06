@@ -18,7 +18,7 @@ lake env lean --run tests/runner/lean/AES128CTRVectors.lean \
 } > "$output/aes128-core-vectors.log"
 lake env lean tests/runner/lean/CheckAES128CTR.lean > "$output/aes128-ctr-axioms.log"
 lake env lean tests/runner/lean/CheckAES128Core.lean > "$output/aes128-core-axioms.log"
-echo "Replaying AES-128-CTR and AES-128 core statements and their imports in a fresh kernel"
-lake env leanchecker --fresh Proofs.AES128Core > "$output/aes128-ctr-kernel.log" 2>&1
+echo "Replaying AES-128-CTR and AES-128 core statements and their dependencies in a fresh kernel"
+python3 -I tests/runner/replay_audited_proofs.py Proofs.AES128Core "$output/aes128-ctr-axioms.log" "$output/aes128-core-axioms.log" > "$output/aes128-ctr-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --ctr
 python3 -I tests/runner/hmac_equal.py report --aes-core

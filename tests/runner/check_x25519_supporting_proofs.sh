@@ -10,5 +10,5 @@ lake build +Proofs.X25519.AllEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/CheckX25519.lean > "$output/x25519-axioms.log"
 lake env lean --run tests/runner/lean/X25519Vectors.lean \
   vectors/x25519-rfc.bin vectors/x25519-wycheproof.bin vectors/x25519-generated.bin > "$output/x25519-reference-vectors.log"
-lake env leanchecker --fresh Proofs.X25519.AllEqual > "$output/x25519-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.X25519.AllEqual "$output/x25519-axioms.log" > "$output/x25519-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --x25519

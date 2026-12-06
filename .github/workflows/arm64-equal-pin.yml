@@ -24,6 +24,9 @@ jobs:
   check-external-pin:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
+    env:
+      VERIFIED_REPLAY_INDEX: trusted-replay-index.json
+      VERIFIED_REPLAY_DIR: verified-replays
     steps:
       - name: Check out trusted default-branch bootstrap
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -86,6 +89,27 @@ jobs:
           path: build
           github-token: ${{ github.token }}
           run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Authenticate the earlier Lean check index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I trusted/tests/runner/proof_replay_evidence.py verify \
+            build/lean-replay-index.json "$VERIFIED_REPLAY_INDEX"
+      - name: Download the current reference-vector inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: vectors
+          path: current-vectors
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Check the recorded reference-vector hashes
+        if: hashFiles('build/lean-vector-inputs.json') != ''
+        run: |
+          python3 -I trusted/tests/runner/proof_replay_evidence.py vectors \
+            current-vectors "$RUNNER_TEMP/lean-vector-inputs.json"
+          cmp build/lean-vector-inputs.json "$RUNNER_TEMP/lean-vector-inputs.json"
+      - name: Check the exact SHA-256 vector hashes
+        run: python3 -I trusted/tests/runner/legacy_sha256_replay.py vectors current-vectors
       - name: Validate external pin before importing candidate validators
         env:
           EXPECTED_MANIFEST_B64: ${{ format('{0}{1}', vars.ARM64_SHA256_EXPECTED_MANIFEST_GZIP_B64 || vars.ARM64_SHA256_EXPECTED_MANIFEST_B64, vars.ARM64_SHA256_EXPECTED_MANIFEST_B64_SUFFIX) }}
@@ -131,6 +155,11 @@ jobs:
         with:
           name: riscv64-equal-checked
           path: checked/checked-equal-riscv64.json
+      - name: Register verified legacy SHA-256 replay
+        if: vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.RISCV64_SHA256_EXPECTED_MANIFEST_SHA256 != ''
+        run: |
+          python3 -I trusted/tests/runner/legacy_sha256_replay.py issue \
+            candidate checked "$VERIFIED_REPLAY_DIR/legacy-sha256.json"
       - name: Download that run's HMAC proof evidence
         if: vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -2372,3 +2401,10 @@ jobs:
         with:
           name: kzg-bit-reversal-equal-checked
           path: checked/checked-equal-kzg-bit-reversal.json
+      - name: Publish independently verified Lean check inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: verified-lean-replays
+          path: verified-replays/
+          if-no-files-found: ignore
+          overwrite: true

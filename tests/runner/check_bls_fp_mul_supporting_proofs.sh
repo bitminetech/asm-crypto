@@ -10,5 +10,5 @@ lake build +Proofs.BlsFpMulEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/BlsFpMulVectors.lean > "$output/bls-fp-mul-vectors.log"
 lake env lean tests/runner/lean/CheckBlsFpMul.lean > "$output/bls-fp-mul-axioms.log"
 python3 -I tests/runner/check_bls_fp_mul_linked_images.py > "$output/bls-fp-mul-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFpMulEqual > "$output/bls-fp-mul-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFpMulEqual "$output/bls-fp-mul-axioms.log" > "$output/bls-fp-mul-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp-mul

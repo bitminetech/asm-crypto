@@ -10,5 +10,5 @@ lake build +Proofs.KzgDomain:olean +Proofs.SailClaimAudit:olean
 lake env lean lean/Proofs/KzgDomain/Vectors.lean > "$output/kzg-domain-vectors.log"
 lake env lean tests/runner/lean/CheckKzgDomain.lean > "$output/kzg-domain-axioms.log"
 python3 -I tests/runner/check_kzg_domain_linked_images.py > "$output/kzg-domain-artifacts.json"
-lake env leanchecker --fresh Proofs.KzgDomain > "$output/kzg-domain-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.KzgDomain "$output/kzg-domain-axioms.log" > "$output/kzg-domain-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --kzg-domain

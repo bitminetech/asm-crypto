@@ -12,7 +12,7 @@ def git(directory, *args):
     return subprocess.check_output(["git", "-C", str(directory), *args], text=True).strip()
 
 
-def check(root):
+def check(root, *, check_package_checkouts=True):
     # The external receipt bootstrap loads this module without running the
     # checkout's dependency checks or importing its platform helper.
     import prepare_riscv64_sail_profile as sail
@@ -23,11 +23,12 @@ def check(root):
         if package["type"] != "git" or not re.fullmatch("[0-9a-f]{40}", package["rev"]):
             raise ValueError("every imported dependency must have an exact Git pin")
         name = package["name"].strip("«»")
-        directory = root / manifest["packagesDir"] / name
-        if git(directory, "rev-parse", "HEAD") != package["rev"]:
-            raise ValueError(name + ": dependency revision differs from pin")
-        if git(directory, "status", "--porcelain", "--untracked-files=all"):
-            raise ValueError(name + ": imported dependency was modified")
+        if check_package_checkouts:
+            directory = root / manifest["packagesDir"] / name
+            if git(directory, "rev-parse", "HEAD") != package["rev"]:
+                raise ValueError(name + ": dependency revision differs from pin")
+            if git(directory, "status", "--porcelain", "--untracked-files=all"):
+                raise ValueError(name + ": imported dependency was modified")
         report.append({"name": name, "commit": package["rev"], "url": package["url"]})
     reference = json.loads((root / "lean/verification-scope.json").read_text())["reference"]
     if reference["commit"] != "784bccaf1632af158cbe8fd7c056137cfd6c47b8":

@@ -10,5 +10,5 @@ lake build +Proofs.BlsFpFromBytesEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/BlsFpFromBytesVectors.lean > "$output/bls-fp-from-bytes-vectors.log"
 lake env lean tests/runner/lean/CheckBlsFpFromBytes.lean > "$output/bls-fp-from-bytes-axioms.log"
 python3 -I tests/runner/check_bls_fp_from_bytes_linked_images.py > "$output/bls-fp-from-bytes-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFpFromBytesEqual > "$output/bls-fp-from-bytes-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFpFromBytesEqual "$output/bls-fp-from-bytes-axioms.log" > "$output/bls-fp-from-bytes-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp-from-bytes

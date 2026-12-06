@@ -10,5 +10,5 @@ lake build +Proofs.BlsFpSubEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/BlsFpSubVectors.lean > "$output/bls-fp-sub-vectors.log"
 lake env lean tests/runner/lean/CheckBlsFpSub.lean > "$output/bls-fp-sub-axioms.log"
 python3 -I tests/runner/check_bls_fp_sub_linked_images.py > "$output/bls-fp-sub-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFpSubEqual > "$output/bls-fp-sub-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFpSubEqual "$output/bls-fp-sub-axioms.log" > "$output/bls-fp-sub-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp-sub

@@ -14,13 +14,14 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from legacy_sha256_replay import replay_fields
 from check_lean_dependencies import check
 from check_arm64_artifacts import TARGETS, verify_evidence
 from read_equal_manifest import expand_source_digest, hash_sources
 from prepare_arm64_equal_review import EXPECTED, source_digest, source_paths
 
 
-def validate(root, manifest_path, selected_hash):
+def validate(root, manifest_path, selected_hash, support=None):
     root = root.resolve()
     manifest_path = manifest_path.resolve()
     if manifest_path.is_relative_to(root):
@@ -42,7 +43,8 @@ def validate(root, manifest_path, selected_hash):
         path = (root / relative).resolve()
         if not path.is_relative_to(root) or source_digest(root, path) != digest:
             raise ValueError("expected semantic dependency differs: " + relative)
-    check(root)
+    if support is None or "replay_origin" not in replay_fields(root, support, root / "build"):
+        check(root)
     statement = manifest.get("expected_statement")
     if not isinstance(statement, str) or not statement.strip():
         raise ValueError("trusted expected statement is missing")
@@ -54,9 +56,10 @@ def validate(root, manifest_path, selected_hash):
 def checked_receipt(root, manifest, selected_hash, support, build_dir=None):
     """Combine the statement gate with the completed proof/build evidence."""
     build_dir = root / "build" if build_dir is None else build_dir
-    if support.get("supporting_checks") != "passed" or support.get("kernel_replay") != "fresh kernel; successful exit":
-        raise ValueError("complete supporting checks and fresh kernel replay are required")
-    if not any(line.startswith("AXIOMS PASS Crypto.ARM64.sha256.equal:") for line in support.get("axiom_audit", [])):
+    if support.get("supporting_checks") != "passed":
+        raise ValueError("complete supporting checks are required")
+    kernel = replay_fields(root, support, build_dir)
+    if "replay_origin" not in kernel and not any(line.startswith("AXIOMS PASS Crypto.ARM64.sha256.equal:") for line in support.get("axiom_audit", [])):
         raise ValueError("native equal axiom audit is missing")
     snapshot = support.get("source_sha256", {})
     for relative in manifest["source_sha256"]:
@@ -72,7 +75,7 @@ def checked_receipt(root, manifest, selected_hash, support, build_dir=None):
             "expected_manifest_sha256": selected_hash,
             "expected_statement_sha256": hashlib.sha256(EXPECTED.encode()).hexdigest(),
             "source_sha256": manifest["source_sha256"], "artifacts": artifacts,
-            "supporting_checks": "passed", "kernel_replay": support["kernel_replay"],
+            "supporting_checks": "passed", **kernel,
             "statement_comparison": "passed", "git_commit": support["git_commit"],
             "scope": "Recorded ARM64 library artifacts under explicit caller, ISA, memory, ABI, scheduling, timing and runtime-binding profile assumptions; no other ISA or consuming application claim."}
 
@@ -86,17 +89,19 @@ def main():
     output = root / "build/verification"
     for name in ("checked-equal.json", "equal-statement-pin.json"):
         (output / name).unlink(missing_ok=True)
-    manifest, statement = validate(root, args.trusted_manifest, args.trusted_sha256)
+    support = json.loads((output / "status.json").read_text())
+    manifest, statement = validate(root, args.trusted_manifest, args.trusted_sha256, support)
     output.mkdir(parents=True, exist_ok=True)
     expected_path = output / "ExternallyPinnedExpected.lean"
     expected_path.write_text(statement)
-    subprocess.run(["lake", "env", "lean", str(expected_path)], cwd=root, check=True)
+    kernel = replay_fields(root, support, root / "build")
+    if "replay_origin" not in kernel:
+        subprocess.run(["lake", "env", "lean", str(expected_path)], cwd=root, check=True)
     evidence = {"theorem": manifest["theorem"], "expected_manifest_sha256": args.trusted_sha256,
-                "statement_comparison": "passed",
+                "statement_comparison": "passed", **kernel,
                 "full_verified_mark": False,
                 "scope": "Statement and semantic-closure evidence only; trusted external invocation/policy, axiom audit, fresh kernel and artifact/profile checks are separately required."}
     (output / "equal-statement-pin.json").write_text(json.dumps(evidence, indent=2) + "\n")
-    support = json.loads((output / "status.json").read_text())
     receipt = checked_receipt(root, manifest, args.trusted_sha256, support)
     (output / "checked-equal.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print("Externally pinned expected statement and semantic closure matched.")

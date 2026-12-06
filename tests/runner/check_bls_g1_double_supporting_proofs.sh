@@ -10,5 +10,5 @@ lake build +Proofs.BlsG1DoubleEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/BlsG1DoubleVectors.lean > "$output/bls-g1-double-vectors.log"
 lake env lean tests/runner/lean/CheckBlsG1Double.lean > "$output/bls-g1-double-axioms.log"
 python3 -I tests/runner/check_bls_g1_double_linked_images.py > "$output/bls-g1-double-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsG1DoubleEqual > "$output/bls-g1-double-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsG1DoubleEqual "$output/bls-g1-double-axioms.log" > "$output/bls-g1-double-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-g1-double

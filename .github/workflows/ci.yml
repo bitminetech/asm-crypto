@@ -22,9 +22,74 @@ env:
   EXPECTED_SOURCE_TABLE_B64_END: ${{ vars.EQUAL_SOURCE_TABLE_B64_END }}
 
 jobs:
+  lean-dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Fetch and verify pinned Lean dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if lake exe cache get \
+                Mathlib.Algebra.QuadraticAlgebra.Basic \
+                Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point \
+                Mathlib.Data.Fintype.Fin \
+                Mathlib.Data.List.Induction \
+                Mathlib.Data.List.Range \
+                Mathlib.Data.Nat.Find \
+                Mathlib.Data.Nat.ModEq \
+                Mathlib.Data.Nat.Sqrt \
+                Mathlib.FieldTheory.Finite.Basic \
+                Mathlib.Logic.Basic \
+                Mathlib.NumberTheory.LucasPrimality \
+                Mathlib.Tactic.FinCases \
+                Mathlib.Tactic.IntervalCases \
+                Mathlib.Tactic.Linarith \
+                Mathlib.Tactic.LinearCombination \
+                Mathlib.Tactic.Module \
+                Mathlib.Tactic.NormNum \
+                Mathlib.Tactic.Ring; then
+              python3 -I tests/runner/check_lean_dependencies.py
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 5))"; fi
+          done
+          exit 1
+      - name: Elaborate pinned imported models and reference dependencies
+        run: |
+          mapfile -t roots < <(
+            git grep -hE '^(public )?import (Arm64|EthLib)\.' -- lean/Models lean/Proofs lean/Reference tests/runner/lean |
+              awk '{module = ($1 == "public" ? $3 : $2); print "+" module ":olean"}' |
+              sort -u
+          )
+          test "${#roots[@]}" -gt 0
+          lake build ImportedRISCV64:leanArts RISCV64Platform:leanArts "${roots[@]}"
+      - name: Package this run's reusable outputs
+        run: |
+          archive="$RUNNER_TEMP/asm-crypto-lean-dependencies"
+          mkdir -p "$archive"
+          git rev-parse HEAD > "$archive/commit"
+          tar --zstd -cf "$archive/imported-models.tar.zst" .lake/build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: lean-dependencies
+          path: ${{ runner.temp }}/asm-crypto-lean-dependencies/
+          if-no-files-found: error
+          compression-level: 0
+
   supporting-proofs:
     # Each SHA-256 receipt is bound to its external pin and library builds.
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -44,7 +109,17 @@ jobs:
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: vectors, path: vectors }
+      - name: Select protected legacy SHA-256 replay evidence
+        id: legacy-replay
+        run: |
+          prior="$RUNNER_TEMP/legacy-sha256-replay.json"
+          python3 -I tests/runner/legacy_sha256_replay.py probe "$prior"
+          if [ -f "$prior" ]; then
+            echo "ASM_CRYPTO_LEGACY_SHA_REPLAY=$prior" >> "$GITHUB_ENV"
+            echo "matched=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install pinned Lean
+        if: steps.legacy-replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -52,6 +127,7 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.legacy-replay.outputs.matched != 'true'
         run: |
           for attempt in 1 2 3; do
             if lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring; then
@@ -62,6 +138,8 @@ jobs:
             fi
           done
           exit 1
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.legacy-replay.outputs.matched != 'true'
       - name: Check supporting statements, axioms, kernel replay, vectors and linked artifacts
         run: tests/runner/check_supporting_proofs.sh "$PWD/vectors"
       - name: Check RV64 model, fresh kernel replay and linked artifacts
@@ -111,7 +189,7 @@ jobs:
           path: build/verification/
 
   hmac-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -129,7 +207,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --hmac
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -137,8 +220,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check HMAC-SHA-256 proofs, fresh kernel replay and linked Linux artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -146,7 +232,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_hmac_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_hmac_supporting_proofs.sh
+          fi
       - name: Check externally pinned Linux HMAC-SHA-256 equal
         if: vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -164,7 +252,7 @@ jobs:
           path: build/verification/
 
   hkdf-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -182,7 +270,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --hkdf
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -190,8 +283,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check HKDF-SHA-256 proofs, fresh kernel replay and linked Linux artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -199,7 +295,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_hkdf_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_hkdf_supporting_proofs.sh
+          fi
       - name: Check externally pinned Linux HKDF-SHA-256 equal
         if: vars.HKDF_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HKDF_SHA256_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -217,7 +315,7 @@ jobs:
           path: build/verification/
 
   keccak-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -235,7 +333,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --keccak
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -243,8 +346,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check Keccak-256 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -252,7 +358,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_keccak_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_keccak_supporting_proofs.sh
+          fi
       - name: Check externally pinned Keccak-256 equal
         if: vars.KECCAK256_EXPECTED_MANIFEST_B64 != '' || vars.KECCAK256_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -270,7 +378,7 @@ jobs:
           path: build/verification/
 
   chacha-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -288,7 +396,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --chacha
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -296,8 +409,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check ChaCha20 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -305,7 +421,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_chacha20_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_chacha20_supporting_proofs.sh
+          fi
       - name: Check externally pinned ChaCha20 equal
         if: vars.CHACHA20_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -323,7 +441,7 @@ jobs:
           path: build/verification/
 
   poly1305-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -341,7 +459,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --poly1305
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -349,8 +472,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check Poly1305 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -358,7 +484,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_poly1305_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_poly1305_supporting_proofs.sh
+          fi
       - name: Check externally pinned Poly1305 equal
         if: vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -376,7 +504,7 @@ jobs:
           path: build/verification/
 
   aead-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -394,7 +522,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --aead
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -402,8 +535,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check ChaCha20-Poly1305 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -411,7 +547,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_chacha20_poly1305_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_chacha20_poly1305_supporting_proofs.sh
+          fi
       - name: Check externally pinned ChaCha20-Poly1305 equal
         if: vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -429,7 +567,7 @@ jobs:
           path: build/verification/
 
   ctr-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -449,7 +587,12 @@ jobs:
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: vectors, path: vectors }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --ctr --aes-core
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -457,8 +600,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check AES-128-CTR axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -466,7 +612,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_aes128_ctr_supporting_proofs.sh "$PWD/vectors"
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_aes128_ctr_supporting_proofs.sh "$PWD/vectors"
+          fi
       - name: Check externally pinned AES-128-CTR equal
         if: vars.AES128_CTR_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CTR_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -494,7 +642,7 @@ jobs:
           path: build/verification/
 
   aes128-ghash-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -512,7 +660,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --aes-ghash
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -520,8 +673,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check AES-128 GHASH axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -529,7 +685,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_aes128_ghash_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_aes128_ghash_supporting_proofs.sh
+          fi
       - name: Check externally pinned AES-128 GHASH equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_GHASH_EXPECTED_MANIFEST_B64 }}
@@ -546,7 +704,7 @@ jobs:
           path: build/verification/
 
   sha512-init-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -564,7 +722,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --sha512-init
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -572,8 +735,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check SHA-512 init axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -581,7 +747,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_sha512_init_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_sha512_init_supporting_proofs.sh
+          fi
       - name: Check externally pinned SHA-512 init equal
         if: vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -599,7 +767,7 @@ jobs:
           path: build/verification/
 
   x25519-cswap-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -617,7 +785,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --x25519-cswap
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -625,8 +798,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check X25519 conditional swap axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -634,7 +810,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_x25519_cswap_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_x25519_cswap_supporting_proofs.sh
+          fi
       - name: Check externally pinned X25519 conditional swap equal
         if: vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -652,7 +830,7 @@ jobs:
           path: build/verification/
 
   kzg-cell-indices-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -670,7 +848,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-cell-indices
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -678,8 +861,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG cell indices axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -687,7 +873,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_cell_indices_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_cell_indices_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG cell indices equal
         if: vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -705,7 +893,7 @@ jobs:
           path: build/verification/
 
   bls-fp-neg-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -723,7 +911,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-neg
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -731,8 +924,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp negation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -740,7 +936,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_neg_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_neg_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp negation equal
         if: vars.BLS_FP_NEG_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_NEG_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -758,7 +956,7 @@ jobs:
           path: build/verification/
 
   bls-g1-neg-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -776,7 +974,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-g1-neg
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -784,8 +987,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS G1 negation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -793,7 +999,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_g1_neg_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_g1_neg_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS G1 negation equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_NEG_EXPECTED_MANIFEST_B64 }}
@@ -810,7 +1018,7 @@ jobs:
           path: build/verification/
 
   bls-g1-double-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -828,7 +1036,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-g1-double
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -836,8 +1049,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS G1 doubling axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -845,7 +1061,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_g1_double_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_g1_double_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS G1 doubling equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_DOUBLE_EXPECTED_MANIFEST_B64 }}
@@ -862,7 +1080,7 @@ jobs:
           path: build/verification/
 
   bls-g2-neg-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -880,7 +1098,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-g2-neg
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -888,8 +1111,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS G2 negation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -897,7 +1123,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_g2_neg_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_g2_neg_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS G2 negation equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_NEG_EXPECTED_MANIFEST_B64 }}
@@ -914,7 +1142,7 @@ jobs:
           path: build/verification/
 
   bls-fp-sub-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -932,7 +1160,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-sub
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -940,8 +1173,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp subtraction axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -949,7 +1185,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_sub_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_sub_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp subtraction equal
         if: vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -967,7 +1205,7 @@ jobs:
           path: build/verification/
 
   bls-fp-add-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -985,7 +1223,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-add
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -993,8 +1236,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1002,7 +1248,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_add_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_add_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp addition equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_ADD_EXPECTED_MANIFEST_B64 }}
@@ -1019,7 +1267,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-add-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1037,7 +1285,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp2-add
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1045,8 +1298,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp2 addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1054,7 +1310,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp2_add_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp2_add_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp2 addition equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_ADD_EXPECTED_MANIFEST_B64 }}
@@ -1071,7 +1329,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-sub-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1089,7 +1347,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp2-sub
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1097,8 +1360,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp2 subtraction axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1106,7 +1372,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp2_sub_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp2_sub_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp2 subtraction equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SUB_EXPECTED_MANIFEST_B64 }}
@@ -1123,7 +1391,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-neg-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1141,7 +1409,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp2-neg
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1149,8 +1422,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp2 negation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1158,7 +1434,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp2_neg_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp2_neg_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp2 negation equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_NEG_EXPECTED_MANIFEST_B64 }}
@@ -1175,7 +1453,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-add-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1193,7 +1471,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp6-add
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1201,8 +1484,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp6 addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1210,7 +1496,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp6_add_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp6_add_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp6 addition equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_ADD_EXPECTED_MANIFEST_B64 }}
@@ -1227,7 +1515,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-sub-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1245,7 +1533,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp6-sub
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1253,8 +1546,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp6 subtraction axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1262,7 +1558,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp6_sub_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp6_sub_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp6 subtraction equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_SUB_EXPECTED_MANIFEST_B64 }}
@@ -1279,7 +1577,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-neg-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1297,7 +1595,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp6-neg
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1305,8 +1608,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp6 negation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1314,7 +1620,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp6_neg_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp6_neg_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp6 negation equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_NEG_EXPECTED_MANIFEST_B64 }}
@@ -1331,7 +1639,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-conjugate-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1349,7 +1657,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp12-conjugate
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1357,8 +1670,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp12 conjugation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1366,7 +1682,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp12_conjugate_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp12_conjugate_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp12 conjugation equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_B64 }}
@@ -1383,7 +1701,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-mul-nr-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1401,7 +1719,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp2-mul-nr
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1409,8 +1732,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp2 multiplication by 1 + u axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1418,7 +1744,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp2_mul_nr_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp2_mul_nr_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp2 multiplication by 1 + u equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_NR_EXPECTED_MANIFEST_B64 }}
@@ -1435,7 +1763,7 @@ jobs:
           path: build/verification/
 
   p256-mod-mul-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1453,7 +1781,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --p256-mod-mul --secp256k1-mod-mul
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1461,8 +1794,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check P-256 modular Montgomery multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1470,7 +1806,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_p256_mod_mul_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_p256_mod_mul_supporting_proofs.sh
+          fi
       - name: Check externally pinned P-256 modular Montgomery multiplication equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_MUL_EXPECTED_MANIFEST_B64 }}
@@ -1496,7 +1834,7 @@ jobs:
           path: build/verification/
 
   p256-mod-pow-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1514,7 +1852,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --p256-mod-pow --secp256k1-mod-pow
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1522,8 +1865,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check P-256 modular Montgomery exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1531,7 +1877,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_p256_mod_pow_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_p256_mod_pow_supporting_proofs.sh
+          fi
       - name: Check externally pinned P-256 modular Montgomery exponentiation equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_POW_EXPECTED_MANIFEST_B64 }}
@@ -1557,7 +1905,7 @@ jobs:
           path: build/verification/
 
   bls-fp-mul-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1575,7 +1923,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-mul
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1583,8 +1936,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS base-field Montgomery multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1592,7 +1948,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_mul_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_mul_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS base-field Montgomery multiplication equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_MUL_EXPECTED_MANIFEST_B64 }}
@@ -1609,7 +1967,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-mul-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1627,7 +1985,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp2-mul
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1635,8 +1998,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS quadratic-extension Montgomery multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1644,7 +2010,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp2_mul_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp2_mul_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS quadratic-extension Montgomery multiplication equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_EXPECTED_MANIFEST_B64 }}
@@ -1661,7 +2029,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-square-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1679,7 +2047,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp2-square
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1687,8 +2060,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS quadratic-extension Montgomery squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1696,7 +2072,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp2_square_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp2_square_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS quadratic-extension Montgomery squaring equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SQUARE_EXPECTED_MANIFEST_B64 }}
@@ -1713,7 +2091,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-mul-fp-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -1731,7 +2109,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp2-mul-fp
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1739,8 +2122,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS quadratic-extension Montgomery scaling axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1748,7 +2134,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp2_mul_fp_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp2_mul_fp_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS quadratic-extension Montgomery scaling equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_FP_EXPECTED_MANIFEST_B64 }}
@@ -1765,7 +2153,7 @@ jobs:
           path: build/verification/
 
   bls-fp-pow-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -1783,7 +2171,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-pow
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1791,8 +2184,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS base-field exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1800,7 +2196,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_pow_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_pow_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS base-field exponentiation equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_POW_EXPECTED_MANIFEST_B64 }}
@@ -1817,7 +2215,7 @@ jobs:
           path: build/verification/
 
   bls-fp-canonical-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -1835,7 +2233,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-canonical
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1843,8 +2246,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS base-field Montgomery normalization axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1852,7 +2258,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_canonical_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_canonical_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS base-field Montgomery normalization equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_CANONICAL_EXPECTED_MANIFEST_B64 }}
@@ -1869,7 +2277,7 @@ jobs:
           path: build/verification/
 
   bls-fp-from-bytes-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -1887,7 +2295,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-from-bytes
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1895,8 +2308,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS base-field big-endian decoding axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1904,7 +2320,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_from_bytes_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_from_bytes_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS base-field big-endian decoding equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_FROM_BYTES_EXPECTED_MANIFEST_B64 }}
@@ -1921,7 +2339,7 @@ jobs:
           path: build/verification/
 
   bls-fp-to-bytes-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -1939,7 +2357,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-to-bytes
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1947,8 +2370,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS base-field big-endian serialization axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -1956,7 +2382,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_to_bytes_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_to_bytes_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS base-field big-endian serialization equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_TO_BYTES_EXPECTED_MANIFEST_B64 }}
@@ -1973,7 +2401,7 @@ jobs:
           path: build/verification/
 
   bls-fp-sign-bit-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -1991,7 +2419,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-sign-bit
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -1999,8 +2432,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS base-field sign bit axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2008,7 +2444,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_sign_bit_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_sign_bit_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS base-field sign bit equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_SIGN_BIT_EXPECTED_MANIFEST_B64 }}
@@ -2025,7 +2463,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-sign-bit-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -2043,7 +2481,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp2-sign-bit
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2051,8 +2494,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS extension-field sign bit axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2060,7 +2506,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp2_sign_bit_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp2_sign_bit_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS extension-field sign bit equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SIGN_BIT_EXPECTED_MANIFEST_B64 }}
@@ -2077,7 +2525,7 @@ jobs:
           path: build/verification/
 
   bls-fp2-sgn0-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -2095,7 +2543,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp2-sgn0
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2103,8 +2556,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp2 sgn0 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2112,7 +2568,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp2_sgn0_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp2_sgn0_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp2 sgn0 equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SGN0_EXPECTED_MANIFEST_B64 }}
@@ -2129,7 +2587,7 @@ jobs:
           path: build/verification/
 
   bls-fp-from-bytes64-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -2147,7 +2605,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-from-bytes64
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2155,8 +2618,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS 64-byte base-field conversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2164,7 +2630,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_from_bytes64_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_from_bytes64_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS 64-byte base-field conversion equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_FROM_BYTES64_EXPECTED_MANIFEST_B64 }}
@@ -2181,7 +2649,7 @@ jobs:
           path: build/verification/
 
   bls-fp-sqrt-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -2199,7 +2667,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp-sqrt
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2207,8 +2680,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS base-field square root axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2216,7 +2692,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp_sqrt_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp_sqrt_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS base-field square root equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_SQRT_EXPECTED_MANIFEST_B64 }}
@@ -2233,7 +2711,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-mul-v-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -2251,7 +2729,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp6-mul-v
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2259,8 +2742,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp6 multiplication by v axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2268,7 +2754,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp6_mul_v_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp6_mul_v_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp6 multiplication by v equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_MUL_V_EXPECTED_MANIFEST_B64 }}
@@ -2285,7 +2773,7 @@ jobs:
           path: build/verification/
 
   bls-fp6-mul-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -2303,7 +2791,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp6-mul
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2311,8 +2804,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp6 Montgomery multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2320,7 +2816,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp6_mul_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp6_mul_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp6 Montgomery multiplication equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_MUL_EXPECTED_MANIFEST_B64 }}
@@ -2337,7 +2835,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-mul-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -2355,7 +2853,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp12-mul
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2363,8 +2866,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp12 Montgomery multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2372,7 +2878,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp12_mul_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp12_mul_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp12 Montgomery multiplication equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_MUL_EXPECTED_MANIFEST_B64 }}
@@ -2389,7 +2897,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-square-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -2407,7 +2915,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp12-square
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2415,8 +2928,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp12 Montgomery squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2424,7 +2940,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp12_square_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp12_square_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp12 Montgomery squaring equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_SQUARE_EXPECTED_MANIFEST_B64 }}
@@ -2441,7 +2959,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-mul-line-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -2459,7 +2977,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp12-mul-line
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2467,8 +2990,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp12 Montgomery line multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2476,7 +3002,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp12_mul_line_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp12_mul_line_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp12 Montgomery line multiplication equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_B64 }}
@@ -2493,7 +3021,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-cyclotomic-square-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -2511,7 +3039,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp12-cyclotomic-square
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2519,8 +3052,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp12 cyclotomic squaring axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2528,7 +3064,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp12_cyclotomic_square_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp12_cyclotomic_square_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp12 cyclotomic squaring equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_B64 }}
@@ -2545,7 +3083,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-cyclotomic-pow-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -2563,7 +3101,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp12-cyclotomic-pow
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2571,8 +3114,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp12 cyclotomic exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2580,7 +3126,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp12_cyclotomic_pow_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp12_cyclotomic_pow_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp12 cyclotomic exponentiation equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_B64 }}
@@ -2597,7 +3145,7 @@ jobs:
           path: build/verification/
 
   bls-fp12-frobenius-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -2615,7 +3163,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --bls-fp12-frobenius
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2623,8 +3176,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check BLS Fp12 Montgomery Frobenius axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2632,7 +3188,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_bls_fp12_frobenius_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_bls_fp12_frobenius_supporting_proofs.sh
+          fi
       - name: Check externally pinned BLS Fp12 Montgomery Frobenius equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_B64 }}
@@ -2649,7 +3207,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-canonical-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -2667,7 +3225,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-canonical
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2675,8 +3238,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG scalar canonicalization axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2684,7 +3250,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_canonical_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_canonical_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG scalar canonicalization equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_CANONICAL_EXPECTED_MANIFEST_B64 }}
@@ -2701,7 +3269,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-sub-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -2719,7 +3287,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-sub
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2727,8 +3300,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG scalar-field subtraction axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2736,7 +3312,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_sub_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_sub_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG scalar-field subtraction equal
         if: vars.KZG_FR_SUB_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_SUB_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -2754,7 +3332,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-add-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -2772,7 +3350,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-add
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2780,8 +3363,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG scalar-field addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2789,7 +3375,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_add_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_add_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG scalar-field addition equal
         if: vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -2807,7 +3395,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-mul-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -2825,7 +3413,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-mul
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2833,8 +3426,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG scalar-field multiplication axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2842,7 +3438,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_mul_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_mul_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG scalar-field multiplication equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_MUL_EXPECTED_MANIFEST_B64 }}
@@ -2859,7 +3457,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-from-digest-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -2877,7 +3475,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-from-digest
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2885,8 +3488,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG scalar encoding from digest axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2894,7 +3500,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_from_digest_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_from_digest_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG scalar encoding from digest equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_DIGEST_EXPECTED_MANIFEST_B64 }}
@@ -2911,7 +3519,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-inverse-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -2929,7 +3537,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-inverse
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2937,8 +3550,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG scalar-field inversion axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2946,7 +3562,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_inverse_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_inverse_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG scalar-field inversion equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_INVERSE_EXPECTED_MANIFEST_B64 }}
@@ -2963,7 +3581,7 @@ jobs:
           path: build/verification/
 
   kzg-roots-of-unity-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -2981,7 +3599,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-roots-of-unity
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -2989,8 +3612,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG roots of unity axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -2998,7 +3624,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_roots_of_unity_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_roots_of_unity_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG roots of unity equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_ROOTS_OF_UNITY_EXPECTED_MANIFEST_B64 }}
@@ -3015,7 +3643,7 @@ jobs:
           path: build/verification/
 
   kzg-domain-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -3033,7 +3661,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-domain
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3041,8 +3674,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG domain setup axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3050,7 +3686,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_domain_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_domain_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG domain setup equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_DOMAIN_EXPECTED_MANIFEST_B64 }}
@@ -3067,7 +3705,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-pow-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -3085,7 +3723,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-pow
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3093,8 +3736,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG scalar-field exponentiation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3102,7 +3748,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_pow_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_pow_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG scalar-field exponentiation equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_POW_EXPECTED_MANIFEST_B64 }}
@@ -3119,7 +3767,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-to-bytes-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3137,7 +3785,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-to-bytes
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3145,8 +3798,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG big-endian scalar serialization axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3154,7 +3810,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_to_bytes_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_to_bytes_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG big-endian scalar serialization equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_TO_BYTES_EXPECTED_MANIFEST_B64 }}
@@ -3171,7 +3829,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-from-bytes-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3189,7 +3847,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-from-bytes
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3197,8 +3860,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG canonical scalar parsing axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3206,7 +3872,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_from_bytes_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_from_bytes_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG canonical scalar parsing equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_B64 }}
@@ -3223,7 +3891,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-from-u64-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3241,7 +3909,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-from-u64
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3249,8 +3922,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG scalar encoding from u64 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3258,7 +3934,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_from_u64_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_from_u64_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG scalar encoding from u64 equal
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_U64_EXPECTED_MANIFEST_B64 }}
@@ -3275,7 +3953,7 @@ jobs:
           path: build/verification/
 
   kzg-fr-neg-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3293,7 +3971,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-fr-neg
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3301,8 +3984,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG Fr negation axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3310,7 +3996,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_fr_neg_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_fr_neg_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG Fr negation equal
         if: vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -3328,7 +4016,7 @@ jobs:
           path: build/verification/
 
   kzg-bit-reversal-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3346,7 +4034,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --kzg-bit-reversal
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3354,8 +4047,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check KZG bit reversal axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3363,7 +4059,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_kzg_bit_reversal_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_kzg_bit_reversal_supporting_proofs.sh
+          fi
       - name: Check externally pinned KZG bit reversal equal
         if: vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64 != '' || vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -3381,7 +4079,7 @@ jobs:
           path: build/verification/
 
   x25519-add-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3399,7 +4097,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --x25519-add --ed25519-fe-add --ed25519-fe-freeze
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3407,8 +4110,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check X25519 add axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3417,7 +4123,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_x25519_add_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_x25519_add_supporting_proofs.sh
+          fi
       - name: Check externally pinned X25519 add equal
         if: vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -3455,7 +4163,7 @@ jobs:
           path: build/verification/
 
   curve25519-sub-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3473,7 +4181,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --x25519-sub --ed25519-fe-sub
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3481,8 +4194,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check Curve25519 subtraction axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3490,7 +4206,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_curve25519_sub_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_curve25519_sub_supporting_proofs.sh
+          fi
       - name: Check externally pinned X25519 field subtraction equal
         if: vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -3518,7 +4236,7 @@ jobs:
           path: build/verification/
 
   modular-add-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3536,7 +4254,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --p256-mod-add --secp256k1-mod-add --ed25519-scalar-add
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3544,8 +4267,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check modular addition axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3554,7 +4280,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_modular_add_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_modular_add_supporting_proofs.sh
+          fi
       - name: Check externally pinned P-256 modular addition
         if: vars.P256_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_ADD_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -3592,7 +4320,7 @@ jobs:
           path: build/verification/
 
   modular-sub-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3612,7 +4340,12 @@ jobs:
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: vectors, path: vectors }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --p256-mod-sub --secp256k1-mod-sub --ed25519-scalar-sub
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3620,8 +4353,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check modular subtraction axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3630,7 +4366,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_modular_sub_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_modular_sub_supporting_proofs.sh
+          fi
       - name: Check externally pinned P-256 modular subtraction
         if: vars.P256_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_SUB_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -3658,7 +4396,7 @@ jobs:
           path: build/verification/
 
   x25519-mul-a24-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3676,7 +4414,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --x25519-mul-a24
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3684,8 +4427,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check X25519 A24 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
@@ -3693,7 +4439,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_x25519_mul_a24_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_x25519_mul_a24_supporting_proofs.sh
+          fi
       - name: Check externally pinned X25519 A24 equal
         if: vars.X25519_MUL_A24_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_A24_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -3711,7 +4459,7 @@ jobs:
           path: build/verification/
 
   x25519-mul-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3729,7 +4477,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --x25519-mul --ed25519-fe-mul
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3737,8 +4490,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check X25519 and Ed25519 multiplication axioms, fresh kernel replay and artifacts
         id: field_mul_support
         run: |
@@ -3747,7 +4503,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_x25519_mul_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_x25519_mul_supporting_proofs.sh
+          fi
       - name: Check externally pinned X25519 multiplication equal
         if: >-
           always() && steps.field_mul_support.outcome == 'success' &&
@@ -3779,7 +4537,7 @@ jobs:
           path: build/verification/
 
   x25519-invert-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -3797,7 +4555,12 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --x25519-invert
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3805,8 +4568,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check X25519 inversion axioms, fresh kernel replay and artifacts
         id: x25519_invert_support
         run: |
@@ -3815,7 +4581,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_x25519_invert_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_x25519_invert_supporting_proofs.sh
+          fi
       - name: Check externally pinned X25519 inversion equal
         if: >-
           always() && steps.x25519_invert_support.outcome == 'success' &&
@@ -3835,7 +4603,7 @@ jobs:
           path: build/verification/
 
   x25519-proofs:
-    needs: build
+    needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -3855,7 +4623,12 @@ jobs:
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: vectors, path: vectors }
+      - uses: ./.github/actions/select-lean-replay
+        id: replay
+        with:
+          proofs: --x25519
       - name: Install pinned Lean
+        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -3863,8 +4636,11 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
+        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+        if: steps.replay.outputs.matched != 'true'
       - name: Check X25519 reference vectors, axioms, fresh kernel replay and artifacts
         id: x25519_support
         run: |
@@ -3873,7 +4649,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          tests/runner/check_x25519_supporting_proofs.sh
+          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
+            tests/runner/check_x25519_supporting_proofs.sh
+          fi
       - name: Check externally pinned X25519 equal
         if: >-
           always() && steps.x25519_support.outcome == 'success' &&
@@ -3894,6 +4672,9 @@ jobs:
 
   build:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -3912,8 +4693,19 @@ jobs:
         run: tests/generator/run.sh "$RUNNER_TEMP/vectors"
       - name: Build and check all targets
         run: |
+          mkdir -p build
           docker build -t asm-crypto-build -f platform/linux/Dockerfile platform/linux
           docker run --rm -v "$PWD:/src" asm-crypto-build platform/build-all.sh
+      - name: Record exact inputs to executable Lean vector checks
+        run: python3 -I tests/runner/proof_replay_evidence.py vectors "$RUNNER_TEMP/vectors" build/lean-vector-inputs.json
+      - name: Check replay input and provenance guards
+        run: |
+          python3 -I tests/runner/test_proof_replay.py
+          python3 -I tests/runner/test_legacy_sha256_replay.py
+      - name: Select verified Lean checks for reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tests/runner/proof_replay_evidence.py select build/lean-replay-index.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: build

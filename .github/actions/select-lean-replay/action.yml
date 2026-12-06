@@ -1,0 +1,29 @@
+name: Select verified Lean checks
+description: Match this proof's input identity against the earlier protected verifier index
+inputs:
+  proofs:
+    description: Equal proof selection flags for this job
+    required: true
+outputs:
+  matched:
+    description: A verified prior replay covers these inputs
+    value: ${{ steps.select.outputs.matched }}
+runs:
+  using: composite
+  steps:
+    - id: select
+      shell: bash
+      env:
+        ASM_CRYPTO_PROOFS: ${{ inputs.proofs }}
+      run: |
+        directory=$(mktemp -d "$RUNNER_TEMP/lean-replay.XXXXXXXX")
+        read -r -a proofs <<< "$ASM_CRYPTO_PROOFS"
+        for proof in "${proofs[@]}"; do
+          python3 -I tests/runner/hmac_equal.py probe-replay "$proof" --replay-dir "$directory"
+        done
+        shopt -s nullglob
+        records=("$directory"/*.json)
+        if [ "${#proofs[@]}" -gt 0 ] && [ "${#records[@]}" -eq "${#proofs[@]}" ]; then
+          echo "ASM_CRYPTO_REPLAY_DIR=$directory" >> "$GITHUB_ENV"
+          echo 'matched=true' >> "$GITHUB_OUTPUT"
+        fi

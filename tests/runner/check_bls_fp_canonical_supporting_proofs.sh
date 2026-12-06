@@ -10,5 +10,5 @@ lake build +Proofs.BlsFpCanonicalEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/BlsFpCanonicalVectors.lean > "$output/bls-fp-canonical-vectors.log"
 lake env lean tests/runner/lean/CheckBlsFpCanonical.lean > "$output/bls-fp-canonical-axioms.log"
 python3 -I tests/runner/check_bls_fp_canonical_linked_images.py > "$output/bls-fp-canonical-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFpCanonicalEqual > "$output/bls-fp-canonical-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFpCanonicalEqual "$output/bls-fp-canonical-axioms.log" > "$output/bls-fp-canonical-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp-canonical

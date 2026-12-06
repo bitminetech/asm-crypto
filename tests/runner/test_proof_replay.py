@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Regressions for the protected Lean proof reuse boundary."""
+
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import proof_replay_evidence as evidence
+from proof_replay_inputs import GITLINKS, TOOLCHAIN_FILES, Ineligible, imports, source_identity
+import replay_audited_proofs
+
+
+class InputIdentity(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix="proof-replay-inputs-")
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.git("init", "-q")
+        for path in GITLINKS:
+            self.git("update-index", "--add", "--cacheinfo", "160000," + "a" * 40 + "," + path)
+        self.git("-c", "user.name=CI", "-c", "user.email=ci@example.com", "commit", "-qm", "Pin imports")
+        for path in TOOLCHAIN_FILES:
+            self.write(path, "test pin\n")
+        self.write("lean/Proofs/Example.lean", "import Proofs.Callee\n\ntheorem equal : True := trivial\n")
+        self.write("lean/Proofs/Callee.lean", "import Mathlib.Data.Nat.Basic\n\ndef callee := 1\n")
+        self.write("audit.lean", "import Proofs.Example\nimport Proofs.Callee\n\nrun_cmd pure ()\n")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.root, *args], check=True)
+
+    def write(self, relative, content):
+        file = self.root / relative
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content)
+
+    def identity(self):
+        return source_identity(self.root, ("Proofs.Example",), ("audit.lean",))
+
+    def test_unrelated_source_has_no_effect(self):
+        before = self.identity()
+        self.write("lean/Proofs/Unrelated.lean", "def other := 8\n")
+        self.assertEqual(self.identity(), before)
+
+    def test_transitive_source_or_toolchain_change_invalidates(self):
+        before = self.identity()
+        self.write("lean/Proofs/Callee.lean", "def callee := 2\n")
+        after = self.identity()
+        self.assertNotEqual(after, before)
+        self.write("lean-toolchain", "new toolchain\n")
+        self.assertNotEqual(self.identity(), after)
+
+    def test_direct_audit_input_is_bound(self):
+        before = self.identity()
+        self.write("audit.lean", "import Proofs.Example\n\nrun_cmd pure ()\n")
+        self.assertNotEqual(self.identity(), before)
+
+    def test_changes_to_reference_vector_bytes_invalidate_the_job_key(self):
+        self.write("lean/verification-scope.json", '{"standard": {"commit": "pin"}}')
+        self.write(".github/workflows/ci.yml", "jobs:\n  example-proofs:\n    runs-on: ubuntu-24.04\n")
+        self.write("tests/runner/check_example_supporting_proofs.sh", "#!/bin/sh\n")
+        with patch.dict(evidence.RECIPES, {"example": ("Proofs.Example", "audit.lean")}), \
+             patch.dict(evidence.VECTOR_FILES, {"example": ("sample.bin",)}):
+            def key():
+                return evidence.key(self.root, self.root, "example", "import Proofs.Example\n", "requirements", {})
+            with self.assertRaises(Ineligible):
+                key()
+            self.write(evidence.VECTOR_HASHES, '{"sample.bin": "' + "a" * 64 + '"}')
+            before = key()
+            self.write(evidence.VECTOR_HASHES, '{"sample.bin": "' + "b" * 64 + '"}')
+            self.assertNotEqual(key(), before)
+
+    def test_unknown_import_or_ambiguous_source_fails_closed(self):
+        self.write("lean/Proofs/Callee.lean", "import Unknown.Callee\n")
+        with self.assertRaises(Ineligible):
+            self.identity()
+        self.write("lean/Imports/ethlib/Proofs/Callee.lean", "def other := 1\n")
+        with self.assertRaisesRegex(Ineligible, "ambiguous"):
+            self.identity()
+
+    def test_imports_handle_comments_and_reject_unhandled_headers(self):
+        self.assertEqual(list(imports("module\n/- nested /- note -/ -/\n"
+                                      "public meta import Proofs.Example -- comment\n"
+                                      "noncomputable section\n")), ["Proofs.Example"])
+        with self.assertRaises(Ineligible):
+            list(imports("import\nProofs.Example\n"))
+
+
+class ReplayProvenance(unittest.TestCase):
+    repository = "org/asm-crypto"
+    workflow = {"id": 123, "path": ".github/workflows/arm64-equal-pin.yml"}
+    record = {"version": 1, "proof": "bls-fp6-mul", "run_id": 97, "commit": "b" * 40, "key": "c" * 64}
+
+    def run_data(self, **updates):
+        repository = {"id": 51, "full_name": self.repository}
+        return {"workflow_id": 123, "path": self.workflow["path"], "event": "workflow_run",
+                "status": "completed", "conclusion": "success", "head_branch": "main",
+                "repository": repository, "head_repository": repository, **updates}
+
+    def authenticate(self, run, artifact):
+        index = {"run_id": 97, "proofs": {self.record["proof"]: self.record}}
+        with patch.object(evidence, "context", return_value=(self.repository, 51, "main")), \
+             patch.object(evidence, "github_api", side_effect=(self.workflow, run)), \
+             patch.object(evidence, "downloaded_index", return_value=artifact):
+            return evidence.verify_index(index)
+
+    def test_accepts_only_matching_protected_artifact(self):
+        index = {"run_id": 97, "proofs": {self.record["proof"]: self.record}}
+        trusted = self.authenticate(self.run_data(), index)
+        evidence.verify(self.record, self.record["proof"], self.record["key"], trusted)
+        with self.assertRaisesRegex(ValueError, "index differs"):
+            self.authenticate(self.run_data(), {**index, "proofs": {}})
+        with self.assertRaisesRegex(ValueError, "record differs"):
+            evidence.verify({**self.record, "commit": "d" * 40}, self.record["proof"], self.record["key"], trusted)
+
+    def test_rejects_other_workflows_branches_and_failed_runs(self):
+        for run in (self.run_data(workflow_id=124), self.run_data(head_branch="feature"),
+                    self.run_data(event="pull_request"), self.run_data(conclusion="failure")):
+            with self.subTest(run=run), self.assertRaisesRegex(ValueError, "protected verifier"):
+                self.authenticate(run, {})
+
+
+class ReplayGrouping(unittest.TestCase):
+    def test_scoped_replay_assigns_every_claim_once(self):
+        with tempfile.TemporaryDirectory(prefix="replay-audit-group-") as directory:
+            audit = Path(directory) / "audit.log"
+            audit.write_text("AXIOMS PASS Example.ARM64.equal: []\nAXIOMS PASS Example.RISCV64.equal: []\n")
+            args = ["replay", "Proofs.Example", str(audit), "--isa-module", "ARM64", "Proofs.ARM",
+                    "--isa-module", "RISCV64", "Proofs.RV"]
+            with patch.object(sys, "argv", args), patch("subprocess.run") as run:
+                replay_audited_proofs.main()
+                self.assertEqual([call.args[0][-2:] for call in run.call_args_list],
+                                 [["Proofs.ARM", "Example.ARM64.equal"], ["Proofs.RV", "Example.RISCV64.equal"]])
+            with patch.object(sys, "argv", args[:-3]), patch("subprocess.run") as run, self.assertRaises(SystemExit):
+                replay_audited_proofs.main()
+            run.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,5 +9,5 @@ python3 -I tests/runner/check_lean_dependencies.py > "$output/x25519-cswap-depen
 lake build +Proofs.X25519Cswap:olean +Proofs.SailClaimAudit:olean
 lake env lean --run tests/runner/lean/X25519CswapVectors.lean > "$output/x25519-cswap-vectors.log"
 lake env lean tests/runner/lean/CheckX25519Cswap.lean > "$output/x25519-cswap-axioms.log"
-lake env leanchecker --fresh Proofs.X25519Cswap > "$output/x25519-cswap-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.X25519Cswap "$output/x25519-cswap-axioms.log" > "$output/x25519-cswap-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --x25519-cswap

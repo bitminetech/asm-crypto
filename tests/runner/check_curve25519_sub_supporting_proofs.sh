@@ -12,7 +12,7 @@ python3 -I tests/runner/test_curve25519_sub_registration.py
 lake build +Proofs.Curve25519Sub:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/Curve25519SubVectors.lean > "$output/curve25519-sub-vectors.log"
 lake env lean tests/runner/lean/CheckCurve25519Sub.lean > "$output/curve25519-sub-axioms.log"
-lake env leanchecker --fresh Proofs.Curve25519Sub > "$output/curve25519-sub-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.Curve25519Sub "$output/curve25519-sub-axioms.log" > "$output/curve25519-sub-kernel.log" 2>&1
 grep -F '.x25519_sub.equal:' "$output/curve25519-sub-axioms.log" > "$output/x25519-sub-axioms.log"
 grep -F '.ed25519_fe_sub.equal:' "$output/curve25519-sub-axioms.log" > "$output/ed25519-fe-sub-axioms.log"
 python3 -I tests/runner/hmac_equal.py report --x25519-sub

@@ -9,5 +9,5 @@ python3 -I tests/runner/check_lean_dependencies.py > "$output/kzg-cell-indices-d
 lake build +Proofs.KzgCellIndices:olean +Proofs.SailClaimAudit:olean
 lake env lean --run tests/runner/lean/KzgCellIndicesVectors.lean > "$output/kzg-cell-indices-vectors.log"
 lake env lean tests/runner/lean/CheckKzgCellIndices.lean > "$output/kzg-cell-indices-axioms.log"
-lake env leanchecker --fresh Proofs.KzgCellIndices > "$output/kzg-cell-indices-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.KzgCellIndices "$output/kzg-cell-indices-axioms.log" > "$output/kzg-cell-indices-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --kzg-cell-indices
