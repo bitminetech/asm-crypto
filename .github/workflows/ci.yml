@@ -25,12 +25,26 @@ jobs:
   lean-dependencies:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: true
+      - name: Find previously verified builds of these imported models
+        id: imported
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="$RUNNER_TEMP/asm-crypto-lean-dependencies"
+          python3 -I tests/runner/reuse_lean_models.py "$archive"
+          if [ -f "$archive/imported-models.tar.zst" ]; then
+            echo 'matched=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Install pinned Lean
+        if: steps.imported.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -38,6 +52,7 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch and verify pinned Lean dependencies
+        if: steps.imported.outputs.matched != 'true'
         run: |
           for attempt in 1 2 3; do
             if lake exe cache get \
@@ -66,6 +81,7 @@ jobs:
           done
           exit 1
       - name: Elaborate pinned imported models and reference dependencies
+        if: steps.imported.outputs.matched != 'true'
         run: |
           mapfile -t roots < <(
             git grep -hE '^(public )?import (Arm64|EthLib)\.' -- lean/Models lean/Proofs lean/Reference tests/runner/lean |
@@ -75,6 +91,7 @@ jobs:
           test "${#roots[@]}" -gt 0
           lake build ImportedRISCV64:leanArts RISCV64Platform:leanArts "${roots[@]}"
       - name: Package this run's reusable outputs
+        if: steps.imported.outputs.matched != 'true'
         run: |
           archive="$RUNNER_TEMP/asm-crypto-lean-dependencies"
           mkdir -p "$archive"
