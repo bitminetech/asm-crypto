@@ -53,7 +53,7 @@ theorem encoderPowerOutside (s : CPU) (a : EncoderOperands s) (p : Addr)
   · rw [reservedStack, show t.reg 2#5 = _ from a.powerSP, show BitVec.ofNat 64 (112 + 64) = 176#64 from rfl,
       r.2.2.2.1]
     exact zero
-  · rw [show t.reg 10#5 = sp from a.powerOutput, r.2.2.2.2.1]
+  · rw [show t.reg 12#5 = sp from a.powerOutput, r.2.2.2.2.1]
     exact span 240 32 (by decide)
 
 theorem encoderMulCell (k : EncodeCallKind) (s : CPU) (p : Addr)

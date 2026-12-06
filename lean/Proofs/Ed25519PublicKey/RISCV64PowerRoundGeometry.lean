@@ -119,7 +119,7 @@ private theorem powerSnapshotStart_pc (s : CPU) : (powerSnapshotStart s).pc = s.
   rfl
 
 private theorem snapshotFour_pc (s : CPU) :
-    (execute (snapshotCode 11#5 0 4) s).pc = s.pc + 24#64 := by
+    (execute (snapshotCode 10#5 0 4) s).pc = s.pc + 24#64 := by
   change s.pc + 4#64 + 2#64 + 4#64 + 2#64 + 4#64 + 2#64 + 4#64 + 2#64 = _
   simp only [BitVec.add_assoc]
   rfl
@@ -132,16 +132,16 @@ private theorem powerAccumulatorSet_control (s : CPU) :
     Crypto.RISCV64.Width.store, CPU.reg, CPU.put, CPU.advance, CPU.write, BitVec.add_assoc]
 
 theorem powerEntryShape (s : CPU) : powerEntered s =
-    execute powerSetAccumulator (execute (snapshotCode 11#5 0 4) (powerSnapshotStart s)) := by
+    execute powerSetAccumulator (execute (snapshotCode 10#5 0 4) (powerSnapshotStart s)) := by
   have code : powerEntryCode = Crypto.Poly1305.RISCV64.callerEnter 64 ++ powerEntryArgs ++
-      snapshotCode 11#5 0 4 ++ powerSetAccumulator := rfl
+      snapshotCode 10#5 0 4 ++ powerSetAccumulator := rfl
   rw [powerEntered, code, execute_append, execute_append, execute_append]
   rfl
 
 theorem powerEntered_control (s : CPU) :
     (powerEntered s).pc = s.pc + 70#64 ∧ (powerEntered s).reg 9#5 = 254#64 := by
   rw [powerEntryShape]
-  have ready := powerAccumulatorSet_control (execute (snapshotCode 11#5 0 4) (powerSnapshotStart s))
+  have ready := powerAccumulatorSet_control (execute (snapshotCode 10#5 0 4) (powerSnapshotStart s))
   refine ⟨?_, ready.2⟩
   rw [ready.1, snapshotFour_pc, powerSnapshotStart_pc]
   simp only [BitVec.add_assoc]

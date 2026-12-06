@@ -147,6 +147,54 @@ structure PowerProbePublicInput (s : CPU) (i : Fin 255) : Prop where
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3000000 in
+theorem powerIteration_sailTraceMatched_count {s t : CPU} {a b : BorrowScope} (i : Fin 255)
+    (ps : PowerIterationPlacement s) (pt : PowerIterationPlacement t)
+    (rs : ScopedPermissions a s.mem) (rt : ScopedPermissions b t.mem)
+    (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5)
+    (gs : PowerRoundGeometry s) (gt : PowerRoundGeometry t)
+    (indexS : (powerSquared s).reg 9#5 = BitVec.ofNat 64 i.val)
+    (indexT : (powerSquared t).reg 9#5 = BitVec.ofNat 64 i.val)
+    (sameWord : (powerSquared s).mem.read64 ((powerSquared s).reg 18#5 + BitVec.ofNat 64 (8 * (i.val / 64))) =
+      (powerSquared t).mem.read64 ((powerSquared t).reg 18#5 + BitVec.ofNat 64 (8 * (i.val / 64))))
+    (table : (powerSquared s).reg 18#5 = (powerSquared t).reg 18#5) :
+    ∃ es, BorrowedSailTrace a.protected s es (powerIteration s) ∧
+      BorrowedSailTrace b.protected t es (powerIteration t) ∧
+      (powerSelected s).pc = (powerSelected t).pc ∧ es.length ≤ 8256 := by
+  obtain ⟨_, squareS, squareT, squarePC, squareCount⟩ := powerFieldCall_sailTracePublic_count true ps.squareCall pt.squareCall
+    ps.square pt.square rs rt (powerCallPublic pc sp)
+  have probeS := exponentProbe_borrowedPublic (powerSquared s) ps.probe (rs.preserved squareS.permissions)
+  have probeT := exponentProbe_borrowedPublic (powerSquared t) pt.probe (rt.preserved squareT.permissions)
+  have offset : ((BitVec.ofNat 64 i.val >>> 6) <<< 3) = BitVec.ofNat 64 (8 * (i.val / 64)) := exponentIndex i |>.1
+  have bit : exponentBit (powerSquared s) = exponentBit (powerSquared t) := by
+    unfold exponentBit
+    dsimp only
+    rw [indexS, indexT, offset, BitVec.add_comm (BitVec.ofNat 64 (8 * (i.val / 64))),
+      BitVec.add_comm (BitVec.ofNat 64 (8 * (i.val / 64))) ((powerSquared t).reg 18#5), sameWord]
+  have afterS := (exponentProbe_effect (powerSquared s)).pc
+  have afterT := (exponentProbe_effect (powerSquared t)).pc
+  change (powerSquared s).pc = (powerSquared t).pc at squarePC
+  have probeEvents : exponentProbeEvents (powerSquared s).pc ((powerSquared s).reg 9#5) ((powerSquared s).reg 18#5) =
+      exponentProbeEvents (powerSquared t).pc ((powerSquared t).reg 9#5) ((powerSquared t).reg 18#5) := by
+    rw [squarePC, indexS, indexT, table]
+  have probedS := squareS.append probeS
+  have probedT := squareT.append (probeEvents.symm ▸ probeT)
+  rw [← bit] at afterT
+  have nextPC : (powerProbeResult s).pc = (powerProbeResult t).pc :=
+    afterS.trans ((congrArg (· + (if exponentBit (powerSquared s) then 24#64 else 34#64)) squarePC).trans afterT.symm)
+  have beforeSP := (powerSquare_product s gs.squareEven).stack.trans (sp.trans (powerSquare_product t gt.squareEven).stack.symm)
+  have nextSP := (exponentProbe_effect (powerSquared s)).stack.trans
+    (beforeSP.trans (exponentProbe_effect (powerSquared t)).stack.symm)
+  obtain ⟨_, pickS, pickT, selectedPC, pickCount⟩ := powerSelectionTrace ps pt
+    (rs.preserved probedS.permissions) (rt.preserved probedT.permissions) nextPC nextSP bit
+  have selectedS := probedS.append pickS
+  have selectedT := probedT.append pickT
+  obtain ⟨_, latchS, latchT, latchCount⟩ := powerLatchTrace ps.latch pt.latch
+    (rs.preserved selectedS.permissions) (rt.preserved selectedT.permissions) selectedPC
+  exact ⟨_, selectedS.append latchS, selectedT.append latchT, selectedPC,
+    by simp only [List.length_append, exponentProbeEvents, List.length_cons, List.length_nil]; omega⟩
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3000000 in
 theorem powerIteration_sailTracePublic_count {s t : CPU} {a b : BorrowScope} (i : Fin 255)
     (ps : PowerIterationPlacement s) (pt : PowerIterationPlacement t)
     (rs : ScopedPermissions a s.mem) (rt : ScopedPermissions b t.mem)
@@ -156,34 +204,9 @@ theorem powerIteration_sailTracePublic_count {s t : CPU} {a b : BorrowScope} (i 
     (table : (powerSquared s).reg 18#5 = (powerSquared t).reg 18#5) :
     ∃ es, BorrowedSailTrace a.protected s es (powerIteration s) ∧
       BorrowedSailTrace b.protected t es (powerIteration t) ∧
-      (powerSelected s).pc = (powerSelected t).pc ∧ es.length ≤ 8256 := by
-  obtain ⟨_, squareS, squareT, squarePC, squareCount⟩ := powerFieldCall_sailTracePublic_count true ps.squareCall pt.squareCall
-    ps.square pt.square rs rt (powerCallPublic pc sp)
-  obtain ⟨probeS, afterS⟩ := exponentProbe_borrowedReference (powerSquared s) ps.probe i
-    (rs.preserved squareS.permissions) is.index is.constant
-  obtain ⟨probeT, afterT⟩ := exponentProbe_borrowedReference (powerSquared t) pt.probe i
-    (rt.preserved squareT.permissions) it.index it.constant
-  change (powerSquared s).pc = (powerSquared t).pc at squarePC
-  have probeEvents : exponentProbeEvents (powerSquared s).pc ((powerSquared s).reg 9#5) ((powerSquared s).reg 18#5) =
-      exponentProbeEvents (powerSquared t).pc ((powerSquared t).reg 9#5) ((powerSquared t).reg 18#5) := by
-    rw [squarePC, is.index, it.index, table]
-  have probedS := squareS.append probeS
-  have probedT := squareT.append (probeEvents.symm ▸ probeT)
-  have nextPC : (powerProbeResult s).pc = (powerProbeResult t).pc :=
-    afterS.trans ((congrArg (· + (if Crypto.X25519.Invert.exponent.testBit i.val then 24#64 else 34#64)) squarePC).trans afterT.symm)
-  have beforeSP := (powerSquare_product s gs.squareEven).stack.trans (sp.trans (powerSquare_product t gt.squareEven).stack.symm)
-  have nextSP := (exponentProbe_effect (powerSquared s)).stack.trans
-    (beforeSP.trans (exponentProbe_effect (powerSquared t)).stack.symm)
-  have bit := (exponentBit_reference (powerSquared s) i is.index is.constant).trans
-    (exponentBit_reference (powerSquared t) i it.index it.constant).symm
-  obtain ⟨_, pickS, pickT, selectedPC, pickCount⟩ := powerSelectionTrace ps pt
-    (rs.preserved probedS.permissions) (rt.preserved probedT.permissions) nextPC nextSP bit
-  have selectedS := probedS.append pickS
-  have selectedT := probedT.append pickT
-  obtain ⟨_, latchS, latchT, latchCount⟩ := powerLatchTrace ps.latch pt.latch
-    (rs.preserved selectedS.permissions) (rt.preserved selectedT.permissions) selectedPC
-  exact ⟨_, selectedS.append latchS, selectedT.append latchT, selectedPC,
-    by simp only [List.length_append, exponentProbeEvents, List.length_cons, List.length_nil]; omega⟩
+      (powerSelected s).pc = (powerSelected t).pc ∧ es.length ≤ 8256 :=
+  powerIteration_sailTraceMatched_count i ps pt rs rt pc sp gs gt is.index it.index
+    (is.constant.trans it.constant.symm) table
 
 set_option maxRecDepth 8192 in
 theorem powerIteration_sailTracePublic {s t : CPU} {a b : BorrowScope} (i : Fin 255)

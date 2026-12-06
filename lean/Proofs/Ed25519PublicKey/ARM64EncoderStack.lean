@@ -20,22 +20,22 @@ theorem encoderPowerEntry_stack (s : Arm64.State) (frame : SnapshotFrameGrant s)
 
 private theorem encoderXEntry_stack (base) (s : Arm64.State) :
     (encXEntry base s).sp = (encPowered base s).sp := by
-  have args (t : Arm64.State) : (encodeCallEntry 68 1280#64 encodeXArgs t).sp = t.sp := rfl
+  have args (t : Arm64.State) : (encodeCallEntry 68 1296#64 encodeXArgs t).sp = t.sp := rfl
   exact args _
 
 private theorem encoderYEntry_stack (base) (s : Arm64.State) :
     (encYEntry base s).sp = (encX base s).sp := by
-  have args (t : Arm64.State) : (encodeCallEntry 84 1280#64 encodeYArgs t).sp = t.sp := rfl
+  have args (t : Arm64.State) : (encodeCallEntry 84 1296#64 encodeYArgs t).sp = t.sp := rfl
   exact args _
 
 private theorem freezeXEntry_stack (base) (s : Arm64.State) :
     (encFreezeXEntry base s).sp = (encY base s).sp := by
-  have args (t : Arm64.State) : (encodeCallEntry 96 1152#64 (encodeFreezeArgs 32#12) t).sp = t.sp := rfl
+  have args (t : Arm64.State) : (encodeCallEntry 96 1168#64 (encodeFreezeArgs 32#12) t).sp = t.sp := rfl
   exact args _
 
 private theorem freezeYEntry_stack (base) (s : Arm64.State) :
     (encFreezeYEntry base s).sp = (encCanonX base s).sp := by
-  have args (t : Arm64.State) : (encodeCallEntry 108 1152#64 (encodeFreezeArgs 64#12) t).sp = t.sp := rfl
+  have args (t : Arm64.State) : (encodeCallEntry 108 1168#64 (encodeFreezeArgs 64#12) t).sp = t.sp := rfl
   exact args _
 
 private theorem encoderRestore_stack (s : Arm64.State)

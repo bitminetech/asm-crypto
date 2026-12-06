@@ -12,7 +12,7 @@ open Crypto.SHA512Block.RISCV64 (SegmentAccess SeedPhase)
 
 def powerComputed (s : CPU) := powerLoop (powerEntered s) 255
 def powerCopied (s : CPU) := execute powerOutputCode (powerComputed s)
-def powerReturned (s : CPU) := execute powerReturnCode (powerCopied s)
+def powerReturned (s : CPU) := execute powerReturnWithStatus (powerCopied s)
 
 theorem powerEntry_decode (m : Machine) (n : Nat) (profile : DecodeProfile m)
     (bound : n < powerEntryImage.length) :
@@ -39,7 +39,7 @@ structure PowerPlacement (s : CPU) where
   entry : SegmentAccess powerEntryImage powerEntryCode s (powerEntered s)
   loop : ∀ i < 255, PowerIterationPlacement (powerLoop (powerEntered s) i)
   output : SegmentAccess powerOutputImage powerOutputCode (powerComputed s) (powerCopied s)
-  ret : SegmentAccess powerReturnImage powerReturnCode (powerCopied s) (powerReturned s)
+  ret : SegmentAccess powerReturnImage powerReturnWithStatus (powerCopied s) (powerReturned s)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3000000 in

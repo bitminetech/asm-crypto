@@ -16,7 +16,7 @@ structure PointStartGrants (s : Arm64.State) : Prop where
 theorem publicKey_pointStartGrants {windows : Bool} {base : Word} {s : Arm64.State}
     (call : PublicKeyEntryCall windows base s) (entry : CallerPointEntry windows base s)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6112#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true) :
+      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true) :
     PointStartGrants (publicKeyMultiplyEntry windows s) := by
   have frame := publicKey_mulFrameFromEntry entry.path entry.entrySP call.available call.aligned call.read call.stable call.write
   obtain ⟨table, neutral⟩ := publicKey_mulInitialGrantsFromEntry entry.path entry.entrySP entry.expandedPC
@@ -108,7 +108,7 @@ theorem publicKey_pointStartFromEntry {windows : Bool} {base : Word} {s : Arm64.
     (call : PublicKeyEntryCall windows base s) (entry : CallerPointEntry windows base s)
     (text : (pointMulProgram (base + 2352#64)).CodeLoaded s.mem)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6112#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true) :
+      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true) :
     MulEntryPlacement (base + 2352#64) (publicKeyMultiplyEntry windows s) ∧
       PointStartGrants (publicKeyMultiplyEntry windows s) := by
   have grants := publicKey_pointStartGrants call entry readBase

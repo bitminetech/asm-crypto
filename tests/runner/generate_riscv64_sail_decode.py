@@ -113,7 +113,10 @@ CHUNK_GROUPS = {
         "bitsliceInstructions", "sboxInstructions", "mixInstructions",
     )),
 }
-IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", *CHUNK_GROUPS)
+IMAGE_GROUPS = (
+    "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double",
+    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-fe-pow", *CHUNK_GROUPS,
+)
 
 
 def images(family):
@@ -186,6 +189,24 @@ def images(family):
                     f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "ed25519-fe-pow":
+        chunks = "Crypto.Ed25519.FePow.RISCV64.instructions"
+        data = instruction_chunks("Ed25519FePow", "instructions")
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        windows = (
+            ("Entry", 0, 30, f"({chunks}.take 30)"),
+            ("Output", 47, 55, f"(({chunks}.drop 47).take 8)"),
+            ("Status", 55, 56, f"(({chunks}.drop 55).take 1)"),
+            ("Return", 56, len(data), f"({chunks}.drop 56)"),
+        )
+        for name, start, end, window in windows:
+            yield Image(
+                f"Ed25519FePow{name}", ("Models.RISCV64SailDecodePoly", "Models.Ed25519FePowImage"),
+                data[start:end], f"(ChunkImageDecodeAt polyInstruction {legacy} {window})",
+                f"(fun idx => {legacy} {window}[idx]!)", "polyInstruction",
+                f"some (List.range {window}.length)", indexed=True,
+            )
         return
     if family in CHUNK_GROUPS:
         algo, projection, names = CHUNK_GROUPS[family]

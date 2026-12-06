@@ -125,7 +125,7 @@ private theorem encoder_yValue {base s} (path : PointEncodePlacement base s) (po
 private theorem encoder_inverseX {base s} (power : EncoderPowerBindings base s) :
     fieldAt (encXEntry base s) ((encXEntry base s).readReg64 .x2) = encodingInverse base s := by
   let X := encXEntry_geometry base s
-  let p := (encPowerEntry s).readReg64 .x0
+  let p := (encPowerEntry s).readReg64 .x2
   have source : (encXEntry base s).readReg64 .x2 = p := X.other.trans power.inversePointer.symm
   unfold encodingInverse
   exact (congrArg (fieldAt (encXEntry base s)) source).trans (fieldsOfMemory p X.memory)
@@ -146,7 +146,7 @@ private theorem encoder_inverseY {base s} (path : PointEncodePlacement base s) (
       congrArg (fieldAt (encYEntry base s)) source
     _ = fieldAt x powered.sp := fieldsOfMemory _ Y.memory
     _ = fieldAt powered powered.sp := kept
-    _ = fieldAt powered ((encPowerEntry s).readReg64 .x0) := congrArg (fieldAt powered) power.inversePointer.symm
+    _ = fieldAt powered ((encPowerEntry s).readReg64 .x2) := congrArg (fieldAt powered) power.inversePointer.symm
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
