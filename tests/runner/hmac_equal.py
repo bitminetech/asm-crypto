@@ -1408,10 +1408,12 @@ def raw_json(value):
 def replay_keys(root, proof, build=None):
     build = root / "build" if build is None else build
     documentation = root / proof.documentation
-    return replay_evidence.keys(root, build, proof.name, expected_statement(proof),
-                                source_digest(root, documentation, proof), proof.claims,
-                                replay_evidence.requirement_sections(documentation.read_text(encoding="utf-8"),
-                                                                     proof.functions))
+    text = documentation.read_text(encoding="utf-8")
+    return replay_evidence.keys(
+        root, build, proof.name, expected_statement(proof), source_digest(root, documentation, proof), proof.claims,
+        replay_evidence.requirement_sections(text, proof.functions),
+        replay_evidence.requirement_sections(text, proof.functions, include_unrelated_contents=False),
+    )
 
 
 def manifest(root, proof=HMAC):
@@ -1480,8 +1482,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "artifacts": json.loads(raw_json(artifacts)),
     }
     if replay is not None:
-        identity, scope = replay_keys(root, proof, build)
-        if not replay_evidence.matches(replay, proof.name, identity, scope):
+        identity, scope, scope_v2 = replay_keys(root, proof, build)
+        if not replay_evidence.matches(replay, proof.name, identity, scope, scope_v2):
             raise ValueError(f"{proof.name} replay origin differs from these proof inputs")
         receipt["replay_origin"] = replay
     return receipt
@@ -1492,8 +1494,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
     replay = support.get("replay_origin")
     if replay is not None:
-        identity, scope = replay_keys(root, proof, build)
-        replay_evidence.verify(replay, proof.name, identity, index or {}, scope)
+        identity, scope, scope_v2 = replay_keys(root, proof, build)
+        replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
     for key in (*PROOF_CHECKS, "git_commit", "source_closure_sha256", "artifacts"):
         if support.get(key) != result[key]:
@@ -1642,11 +1644,12 @@ def main():
         args.output.write_bytes(raw_json(result))
         if args.verified_replay_dir and replay_evidence.job_name(proof.name) in replay_evidence.RECIPES:
             try:
-                identity, scope = replay_keys(root, proof, args.build)
+                identity, scope, scope_v2 = replay_keys(root, proof, args.build)
             except Ineligible as err:
                 print(f"No replay record issued for {proof.name}: {err}")
             else:
-                replay_evidence.issue(root, proof.name, identity, args.verified_replay_dir / f"{proof.name}.json", scope)
+                output = args.verified_replay_dir / f"{proof.name}.json"
+                replay_evidence.issue(root, proof.name, identity, output, scope, scope_v2)
         return
 
     build = ROOT / "build"
@@ -1677,8 +1680,8 @@ def main():
             check_dependencies(ROOT, check_package_checkouts=False)
             replay = json.loads(replay_path.read_bytes())
             index = json.loads((build / replay_evidence.BASELINE).read_bytes())
-            identity, scope = replay_keys(ROOT, proof, build)
-            replay_evidence.verify(replay, proof.name, identity, index, scope)
+            identity, scope, scope_v2 = replay_keys(ROOT, proof, build)
+            replay_evidence.verify(replay, proof.name, identity, index, scope, scope_v2)
             result = receipt_fields(ROOT, build, args.trusted_sha256, proof, replay)
             support = {**result, "axiom_audit": sorted(proof.theorems)}
             (output / proof.support).write_bytes(raw_json(support))
