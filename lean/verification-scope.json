@@ -8731,6 +8731,109 @@
     "expected_manifest_sha256_variable": "KZG_CHALLENGE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-challenge.json"
   },
+  "kzg_cell_challenge_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.ARM64.kzg_cell_challenge.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.X86_64.kzg_cell_challenge.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.RISCV64.kzg_cell_challenge.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.ARM64.kzg_cell_challenge.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.X86_64.kzg_cell_challenge.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.ARM64.kzg_cell_challenge.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_cell_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_cell_challenge": "lean/Proofs/KzgCellChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_cell_challenge": "Crypto.Kzg.CellChallenge.X86_64.kzg_cell_challenge.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.CellChallenge.reference",
+      "modules": [
+        "lean/Reference/KzgCellChallenge.lean",
+        "lean/Proofs/KzgCellChallenge/HashDigest.lean"
+      ],
+      "word_layout": "Pinned EthLib cell challenge transcript and Fr.hashToBlsField, with little-endian Montgomery output"
+    },
+    "image": "lean/Models/KzgCellChallengeImage.lean",
+    "artifact_check": "tests/runner/check_kzg_cell_challenge_linked_images.py",
+    "runtime_binding": "The loader binds the exact linked local wrapper, SHA-256, Fr-from-digest and Montgomery multiply, including the domain and field literals. The wrapper reads the request, commitment table and canonical cells, and borrows the exclusive 32-byte result, exact work extent and transitive stack. The digest starts after the declared SHA-256 input extent. The result has the EthLib cell challenge value in Montgomery layout. Paired instruction and data-address observations agree for equal public entry geometry, counts, pointers and return linkage.",
+    "expected_manifest_variable": "KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-cell-challenge.json"
+  },
   "kzg_blob_to_poly_equal": {
     "proof_id": "equal",
     "targets": {
