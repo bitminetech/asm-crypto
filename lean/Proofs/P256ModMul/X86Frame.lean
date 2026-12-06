@@ -63,13 +63,15 @@ private theorem execute_append (a b : List Instr) (s : Cpu) :
 
 attribute [local irreducible] execute
 
-theorem native_result_with_frame (s : Cpu) (inputs : InputValues s)
+theorem native_result_from_written (s out : Cpu) (word : Words)
     (stackExtent : (stackRegion s).Valid) (resultExtent : (resultRegion s).Valid)
     (stackResult : (stackRegion s).Disjoint (resultRegion s))
-    (returnCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
-    ∃ answer, NativeResult s (execute code s) answer := by
-  let out := writtenState s
-  obtain ⟨word, mem, sp, live, outValue⟩ := computed_output s inputs
+    (returnCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
+    (mem : out.mem = writeLimbs (pushedMemory s 6) (s.regs.get .rdi) word)
+    (sp : out.regs.get .rsp = s.regs.get .rsp - 48#64) (live : out.ms = none)
+    (outValue : toLE 32 word.value = referenceBytes (toLE 32 (initialModulus s))
+      (toLE 32 (initialLeft s)) (toLE 32 (initialRight s))) :
+    NativeResult s (execute restore out) word ∧ (execute restore out).regs.get .rax = out.regs.get .rax := by
   have saved : out.regs.get .rsp = savedBase s := sp
   have unchanged (off : Nat) (fits : off + 8 ≤ 56) :
       out.mem.readSize .q (savedBase s + BitVec.ofNat 64 off) =
@@ -85,10 +87,8 @@ theorem native_result_with_frame (s : Cpu) (inputs : InputValues s)
     rw [ret]
     exact returnCanonical
   have finish := restore_effect out live checked
-  have run : execute code s = execute restore out := by
-    rw [code_sections, execute_append, execute_append, body_state]
-  rw [run]
-  refine ⟨word, ⟨?_, finish.live, ?_, finish.link.trans ret, ?_, outValue⟩⟩
+  refine ⟨⟨?_, finish.live, ?_, finish.link.trans ret, ?_, outValue⟩,
+    restore_keeps_rax out live checked⟩
   · rw [finish.memory, show out.mem = _ from mem, write_bytes]
   · rw [finish.stack, saved, savedBase, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
@@ -98,6 +98,19 @@ theorem native_result_with_frame (s : Cpu) (inputs : InputValues s)
     change (Crypto.HMACSHA256.X86_64.enteredFrame .entry s).mem.readSize .q
       (savedBase s + BitVec.ofNat 64 (savedOffset i)) = _
     exact frame_saved_word .entry s i
+
+theorem native_result_with_frame (s : Cpu) (inputs : InputValues s)
+    (stackExtent : (stackRegion s).Valid) (resultExtent : (resultRegion s).Valid)
+    (stackResult : (stackRegion s).Disjoint (resultRegion s))
+    (returnCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
+    ∃ answer, NativeResult s (execute code s) answer := by
+  let out := writtenState s
+  obtain ⟨word, mem, sp, live, outValue⟩ := computed_output s inputs
+  have run : execute code s = execute restore out := by
+    rw [code_sections, execute_append, execute_append, body_state]
+  rw [run]
+  exact ⟨word, (native_result_from_written s out word stackExtent resultExtent stackResult
+    returnCanonical mem sp live outValue).1⟩
 
 theorem native_result {requireReducedLeft : Bool} {base : Val} (c : Invocation base requireReducedLeft) :
     ∃ answer, NativeResult c.cpu (execute code c.cpu) answer :=

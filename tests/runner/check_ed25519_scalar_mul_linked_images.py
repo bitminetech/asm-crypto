@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_modular_add_linked_images import check_leaf
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = "lean/Models/P256ModMulImage.lean"
+IMAGE = "lean/Models/Ed25519ScalarMulImage.lean"
 LEAF = "crypto_ed25519_scalar_mul"
 
 
