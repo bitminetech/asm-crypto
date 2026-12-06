@@ -13,10 +13,10 @@ def poolWords (s : Cpu) (base : Val) : Words :=
   ⟨s.mem.readSize .q src, s.mem.readSize .q (src + 8), s.mem.readSize .q (src + 16),
     s.mem.readSize .q (src + 24)⟩
 
-private def moveCompare (src : GPR) (limb site : Nat) : List Instr :=
+def moveCompare (src : GPR) (limb site : Nat) : List Instr :=
   [move .r10 src, compareLimb .sbb .r10 limb site]
 
-private theorem move_compare (s : Cpu) (base : Val) (src : GPR) (limb site : Nat)
+theorem move_compare (s : Cpu) (base : Val) (src : GPR) (limb site : Nat)
     (live : s.ms = none) (position : s.rip + 3#64 = base + BitVec.ofNat 64 site)
     (offset : BitVec.ofNat 64 site + 7#64 + BitVec.ofInt 64 (modulusOffset + limb - (site + 7)) =
       BitVec.ofInt 64 modulusOffset + BitVec.ofNat 64 limb) :

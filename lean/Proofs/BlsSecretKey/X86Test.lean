@@ -29,7 +29,7 @@ def masked (s : Cpu) : Cpu :=
     flags := Flags.sbb .q value value s.flags.cf s.flags
     rip := s.rip + 3#64 }
 
-private theorem mask_effect (s : Cpu) (live : s.ms = none) : step maskInstr s = masked s := by
+theorem mask_effect (s : Cpu) (live : s.ms = none) : step maskInstr s = masked s := by
   rw [maskInstr, step_sbb_operand _ _ _ _ live (by decide)]
   simp [masked, Cpu.readOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip, sbb_self]
 
@@ -40,7 +40,7 @@ def tested (s : Cpu) : Cpu :=
     oracle := { s.oracle with cursor := s.oracle.cursor + 1 }
     rip := s.rip + 3#64 }
 
-private theorem test_effect (s : Cpu) (live : s.ms = none) : step zeroInstr s = tested s := by
+theorem test_effect (s : Cpu) (live : s.ms = none) : step zeroInstr s = tested s := by
   simp [zeroInstr, tested, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2,
     Operand.isMem, Operand.locked, Cpu.readOperand, Cpu.getReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit]
   rfl
