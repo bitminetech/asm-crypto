@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import proof_replay_evidence as evidence
 from proof_replay_inputs import GITLINKS, TOOLCHAIN_FILES, Ineligible, imports, source_identity
 import replay_audited_proofs
+import reuse_lean_models
 
 
 class InputIdentity(unittest.TestCase):
@@ -52,6 +53,18 @@ class InputIdentity(unittest.TestCase):
         self.assertNotEqual(after, before)
         self.write("lean-toolchain", "new toolchain\n")
         self.assertNotEqual(self.identity(), after)
+
+    def test_model_archive_identity_ignores_proof_changes_and_pins_imports(self):
+        self.git("add", "lean-toolchain")
+        self.git("-c", "user.name=CI", "-c", "user.email=ci@example.com", "commit", "-qm", "Pin Lean")
+        original = reuse_lean_models.identity(self.root, "HEAD")
+        self.git("add", "lean/Proofs/Example.lean")
+        self.git("-c", "user.name=CI", "-c", "user.email=ci@example.com", "commit", "-qm", "Change proof")
+        self.assertEqual(reuse_lean_models.identity(self.root, "HEAD"), original)
+        self.write("lean-toolchain", "new toolchain\n")
+        self.git("add", "lean-toolchain")
+        self.git("-c", "user.name=CI", "-c", "user.email=ci@example.com", "commit", "-qm", "Update Lean")
+        self.assertNotEqual(reuse_lean_models.identity(self.root, "HEAD"), original)
 
     def test_direct_audit_input_is_bound(self):
         before = self.identity()
@@ -121,6 +134,17 @@ class ReplayProvenance(unittest.TestCase):
                     self.run_data(event="pull_request"), self.run_data(conclusion="failure")):
             with self.subTest(run=run), self.assertRaisesRegex(ValueError, "protected verifier"):
                 self.authenticate(run, {})
+
+    def test_model_archive_selection_requires_successful_default_branch_producer(self):
+        workflow = {"id": 200, "path": ".github/workflows/ci.yml"}
+        commit = "a" * 40
+        wrong = self.run_data(id=20, workflow_id=200, path=workflow["path"], event="push",
+                              head_branch="feature", head_sha=commit)
+        valid = {**wrong, "id": 30, "head_branch": "main"}
+        replies = [workflow, {"workflow_runs": [wrong, valid]},
+                   {"artifacts": [{"name": "lean-dependencies", "expired": False}]}]
+        with patch.object(evidence, "github_api", side_effect=replies):
+            self.assertEqual(reuse_lean_models.producer_run(self.repository, commit, "main"), 30)
 
 
 class ReplayCommand(unittest.TestCase):
