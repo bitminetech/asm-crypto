@@ -27,7 +27,7 @@ class BlsG2NegRegistrationTests(unittest.TestCase):
         pins = (ROOT / ".github/workflows/arm64-equal-pin.yml").read_text()
         self.assertIn("hmac_equal.py verify --bls-g2-neg", pins)
         self.assertIn("name: bls-g2-neg-equal-checked", pins)
-        self.assertIn("args+=(--bls-g2-neg-equal-receipt bls-g2-neg-proof-checks/checked-equal-bls-g2-neg.json)", ci)
+        self.assertIn("args+=(--bls-g2-neg-equal-receipt proof-downloads/bls-g2-neg-proof-checks/checked-equal-bls-g2-neg.json)", ci)
         self.assertIn("check_bls_g2_neg_linked_images.py",
                       (ROOT / "tests/runner/check_bls_g2_neg_supporting_proofs.sh").read_text())
 
