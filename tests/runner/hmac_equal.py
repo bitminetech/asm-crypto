@@ -1371,13 +1371,34 @@ def source_digest(root, path, proof=HMAC):
     return sha256(normalized.encode())
 
 
-def source_hashes(root, proof=HMAC):
-    paths = set(shared_paths(root)) | {root / HMAC.documentation, root / proof.documentation}
-    for isa in ("x86_64", "riscv64"):
-        paths.update((root / f"asm/core/{isa}").rglob("*.s"))
+def _regular_sources(root, paths):
     if any(path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root) for path in paths):
         raise ValueError("proof sources must be regular files inside the checkout")
-    return {path.relative_to(root).as_posix(): source_digest(root, path, proof) for path in sorted(paths)}
+
+
+class ProofSources:
+    """Read shared source bytes once during a receipt validation pass."""
+
+    def __init__(self, root):
+        self.root = root
+        self._shared = None
+
+    def hashes(self, proof):
+        root = self.root
+        if self._shared is None:
+            paths = set(shared_paths(root))
+            for isa in ("x86_64", "riscv64"):
+                paths.update((root / f"asm/core/{isa}").rglob("*.s"))
+            _regular_sources(root, paths)
+            self._shared = {path.relative_to(root).as_posix(): shared_digest(root, path) for path in sorted(paths)}
+        documents = {root / HMAC.documentation, root / proof.documentation}
+        _regular_sources(root, documents)
+        return self._shared | {path.relative_to(root).as_posix(): source_digest(root, path, proof)
+                               for path in documents}
+
+
+def source_hashes(root, proof=HMAC):
+    return ProofSources(root).hashes(proof)
 
 
 def raw_json(value):
@@ -1445,12 +1466,15 @@ def evidence(root, build, output, proof=HMAC):
     }
 
 
-def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None):
+def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sources=None):
+    if sources is not None and sources.root != root:
+        raise ValueError("proof source reader belongs to a different checkout")
+    source_hash = sha256(raw_json(sources.hashes(proof) if sources is not None else source_hashes(root, proof)))
     artifacts = (proof.check_artifacts or check_artifacts)(build, "llvm-nm", root)
     # Match the JSON representation read back from the producer and trusted receipts.
     receipt = {
         **PROOF_CHECKS, "schema": 1, "proof_id": "equal", "checked": True, "claims": proof.claims,
-        "git_commit": commit(root), "source_closure_sha256": sha256(raw_json(source_hashes(root, proof))),
+        "git_commit": commit(root), "source_closure_sha256": source_hash,
         "expected_manifest_sha256": selected_hash,
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
@@ -1479,13 +1503,13 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
     return result
 
 
-def validate_receipt(root, build, result, proof=HMAC):
+def validate_receipt(root, build, result, proof=HMAC, *, sources=None):
     if type(result) is not dict or type(result.get("schema")) is not int or result.get("checked") is not True:
         raise ValueError(f"invalid {proof.name} proof receipt")
     pin = result.get("expected_manifest_sha256")
     if not isinstance(pin, str) or re.fullmatch(r"[a-f0-9]{64}", pin) is None:
         raise ValueError(f"{proof.name} proof receipt lacks the external pin")
-    if result != receipt_fields(root, build, pin, proof, result.get("replay_origin")):
+    if result != receipt_fields(root, build, pin, proof, result.get("replay_origin"), sources=sources):
         raise ValueError(f"{proof.name} proof receipt does not match this build")
     return {target: set(claim["theorems"]) for target, claim in proof.claims.items()}
 

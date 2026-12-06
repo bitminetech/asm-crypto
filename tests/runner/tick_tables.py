@@ -33,6 +33,7 @@ import os
 import re
 import sys
 import subprocess
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -211,7 +212,7 @@ def tick(function, role, os_name, isa, results_dir, graph, roles):
     return bool(tested_by) and tested_by <= ok
 
 
-def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=False, chacha=False, poly1305=False, aead=False, ctr=False, aes_core=False,
+def checked_hmac_equal(receipt_path, build_dir, root, *, sources=None, hkdf=False, keccak=False, chacha=False, poly1305=False, aead=False, ctr=False, aes_core=False,
                        sha512_init=False, x25519_cswap=False,
                        kzg_cell_indices=False, x25519_add=False, ed25519_fe_add=False, ed25519_fe_freeze=False, x25519_sub=False, ed25519_fe_sub=False, x25519_mul_a24=False, x25519_mul=False, ed25519_fe_mul=False, bls_fp_neg=False, bls_g1_neg=False, bls_g1_double=False, bls_g1_add=False, bls_g1_add_select=False, bls_g2_double=False, bls_fp_sqrt=False, bls_g2_neg=False, bls_fp_sub=False, kzg_fr_sub=False, kzg_fr_add=False, kzg_fr_mul=False, kzg_fr_from_digest=False, kzg_fr_inverse=False, kzg_domain=False, kzg_shift_vals=False, kzg_roots_of_unity=False, kzg_fr_pow=False, kzg_fr_to_bytes=False, kzg_fr_from_bytes=False, kzg_blob_to_poly=False, kzg_fr_from_u64=False, kzg_fr_neg=False, kzg_bit_reversal=False, aes_ghash=False, aes_gcm_ae=False, bls_fp_add=False, bls_fp2_add=False, bls_fp2_sub=False, bls_fp2_neg=False, bls_fp6_add=False, bls_fp6_sub=False, bls_fp6_neg=False, bls_fp12_conjugate=False, bls_fp2_mul_nr=False, p256_mod_mul=False, secp256k1_mod_mul=False, bls_fp_mul=False, bls_fp2_mul=False, bls_fp2_square=False, bls_fp2_mul_fp=False, bls_fp_canonical=False, bls_fp_pow=False, bls_fp_from_bytes=False, bls_fp_to_bytes=False, bls_fp_sign_bit=False, bls_fp2_sign_bit=False, bls_fp2_sgn0=False, bls_fp_from_bytes64=False, bls_fp6_mul_v=False, bls_fp6_mul=False, bls_fp12_mul=False, bls_fp12_square=False, bls_fp12_mul_line=False, bls_fp12_cyclotomic_square=False, bls_fp12_cyclotomic_pow=False, bls_fp12_frobenius=False, kzg_fr_canonical=False, x25519_invert=False, x25519=False, ed25519_public_key=False):
     if receipt_path is None:
@@ -380,20 +381,20 @@ def checked_hmac_equal(receipt_path, build_dir, root, *, hkdf=False, keccak=Fals
         if ed25519_fe_mul:
             proof = ED25519_FE_MUL
         receipt = json.loads(Path(receipt_path).read_text())
-        return validate_receipt(Path(root).resolve(), Path(build_dir).resolve(), receipt, proof)
+        return validate_receipt(Path(root).resolve(), Path(build_dir).resolve(), receipt, proof, sources=sources)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"{proof.name} equal receipt ignored: {error}", file=sys.stderr)
         return {}
 
 
-def checked_modular_equal(receipts, build_dir, root):
+def checked_modular_equal(receipts, build_dir, root, *, sources=None):
     from hmac_equal import MODULAR_PROOFS, validate_receipt
     claims = []
     for family, path in receipts:
         proof = MODULAR_PROOFS[family]
         try:
             result = json.loads(Path(path).read_text())
-            claims.append(validate_receipt(root, Path(build_dir).resolve(), result, proof))
+            claims.append(validate_receipt(root, Path(build_dir).resolve(), result, proof, sources=sources))
         except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError) as error:
             print(f"{family} equal receipt ignored: {error}", file=sys.stderr)
     return claims
@@ -428,95 +429,99 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
          sha512_init_receipt_path=None, x25519_cswap_receipt_path=None,
          kzg_cell_indices_receipt_path=None, x25519_add_receipt_path=None, ed25519_fe_add_receipt_path=None, ed25519_fe_freeze_receipt_path=None, x25519_sub_receipt_path=None, ed25519_fe_sub_receipt_path=None,
          modular_receipts=(), x25519_mul_a24_receipt_path=None, x25519_mul_receipt_path=None, ed25519_fe_mul_receipt_path=None, bls_fp_neg_receipt_path=None, bls_g1_neg_receipt_path=None, bls_g1_double_receipt_path=None, bls_g1_add_receipt_path=None, bls_g1_add_select_receipt_path=None, bls_g2_double_receipt_path=None, bls_fp_sqrt_receipt_path=None, bls_g2_neg_receipt_path=None, bls_fp_sub_receipt_path=None, kzg_fr_sub_receipt_path=None, kzg_fr_add_receipt_path=None, kzg_fr_mul_receipt_path=None, kzg_fr_from_digest_receipt_path=None, kzg_fr_inverse_receipt_path=None, kzg_domain_receipt_path=None, kzg_shift_vals_receipt_path=None, kzg_roots_of_unity_receipt_path=None, kzg_fr_pow_receipt_path=None, kzg_fr_to_bytes_receipt_path=None, kzg_fr_from_bytes_receipt_path=None, kzg_blob_to_poly_receipt_path=None, kzg_fr_from_u64_receipt_path=None, kzg_fr_neg_receipt_path=None, kzg_bit_reversal_receipt_path=None, aes_ghash_receipt_path=None, aes_gcm_ae_receipt_path=None, bls_fp_add_receipt_path=None, bls_fp2_add_receipt_path=None, bls_fp2_sub_receipt_path=None, bls_fp2_neg_receipt_path=None, bls_fp6_add_receipt_path=None, bls_fp6_sub_receipt_path=None, bls_fp6_neg_receipt_path=None, bls_fp12_conjugate_receipt_path=None, bls_fp2_mul_nr_receipt_path=None, p256_mod_mul_receipt_path=None, secp256k1_mod_mul_receipt_path=None, bls_fp_mul_receipt_path=None, bls_fp2_mul_receipt_path=None, bls_fp2_square_receipt_path=None, bls_fp2_mul_fp_receipt_path=None, bls_fp_canonical_receipt_path=None, bls_fp_pow_receipt_path=None, bls_fp_from_bytes_receipt_path=None, bls_fp_to_bytes_receipt_path=None, bls_fp_sign_bit_receipt_path=None, bls_fp2_sign_bit_receipt_path=None, bls_fp2_sgn0_receipt_path=None, bls_fp_from_bytes64_receipt_path=None, bls_fp6_mul_v_receipt_path=None, bls_fp6_mul_receipt_path=None, bls_fp12_mul_receipt_path=None, bls_fp12_square_receipt_path=None, bls_fp12_mul_line_receipt_path=None, bls_fp12_cyclotomic_square_receipt_path=None, bls_fp12_cyclotomic_pow_receipt_path=None, bls_fp12_frobenius_receipt_path=None, kzg_fr_canonical_receipt_path=None, x25519_invert_receipt_path=None, x25519_receipt_path=None, ed25519_public_key_receipt_path=None):
+    from hmac_equal import ProofSources
+
     root = Path(__file__).resolve().parents[2]
+    sources = ProofSources(root)
+    checked_proof = partial(checked_hmac_equal, sources=sources)
     equal_checked = checked_equal(receipt_path, build_dir, root)
     x86_equal_checked = checked_x86_equal(x86_receipt_path, build_dir, root)
     riscv64_equal_checked = checked_riscv64_equal(riscv64_receipt_path, build_dir, root)
-    hmac_claims = checked_hmac_equal(hmac_receipt_path, build_dir, root)
+    hmac_claims = checked_proof(hmac_receipt_path, build_dir, root)
     hkdf_claims = {}
     if equal_checked and x86_equal_checked and riscv64_equal_checked and hmac_claims:
-        hkdf_claims = checked_hmac_equal(hkdf_receipt_path, build_dir, root, hkdf=True)
-    keccak_claims = checked_hmac_equal(keccak_receipt_path, build_dir, root, keccak=True)
-    chacha_claims = checked_hmac_equal(chacha_receipt_path, build_dir, root, chacha=True)
-    poly1305_claims = checked_hmac_equal(poly1305_receipt_path, build_dir, root, poly1305=True)
+        hkdf_claims = checked_proof(hkdf_receipt_path, build_dir, root, hkdf=True)
+    keccak_claims = checked_proof(keccak_receipt_path, build_dir, root, keccak=True)
+    chacha_claims = checked_proof(chacha_receipt_path, build_dir, root, chacha=True)
+    poly1305_claims = checked_proof(poly1305_receipt_path, build_dir, root, poly1305=True)
     aead_claims = {}
     if chacha_claims and poly1305_claims:
-        aead_claims = checked_hmac_equal(aead_receipt_path, build_dir, root, aead=True)
-    ctr_claims = checked_hmac_equal(ctr_receipt_path, build_dir, root, ctr=True)
-    aes_core_claims = checked_hmac_equal(aes_core_receipt_path, build_dir, root, aes_core=True)
-    aes_ghash_claims = checked_hmac_equal(aes_ghash_receipt_path, build_dir, root, aes_ghash=True)
-    aes_gcm_ae_claims = checked_hmac_equal(aes_gcm_ae_receipt_path, build_dir, root, aes_gcm_ae=True)
-    sha512_init_claims = checked_hmac_equal(sha512_init_receipt_path, build_dir, root, sha512_init=True)
-    x25519_cswap_claims = checked_hmac_equal(x25519_cswap_receipt_path, build_dir, root, x25519_cswap=True)
-    kzg_cell_indices_claims = checked_hmac_equal(kzg_cell_indices_receipt_path, build_dir, root, kzg_cell_indices=True)
-    x25519_add_claims = checked_hmac_equal(x25519_add_receipt_path, build_dir, root, x25519_add=True)
-    ed25519_fe_add_claims = checked_hmac_equal(ed25519_fe_add_receipt_path, build_dir, root, ed25519_fe_add=True)
-    ed25519_fe_freeze_claims = checked_hmac_equal(ed25519_fe_freeze_receipt_path, build_dir, root, ed25519_fe_freeze=True)
-    x25519_sub_claims = checked_hmac_equal(x25519_sub_receipt_path, build_dir, root, x25519_sub=True)
-    ed25519_fe_sub_claims = checked_hmac_equal(ed25519_fe_sub_receipt_path, build_dir, root, ed25519_fe_sub=True)
-    modular_claims = checked_modular_equal(modular_receipts, build_dir, root)
-    x25519_mul_a24_claims = checked_hmac_equal(x25519_mul_a24_receipt_path, build_dir, root, x25519_mul_a24=True)
-    x25519_mul_claims = checked_hmac_equal(x25519_mul_receipt_path, build_dir, root, x25519_mul=True)
-    x25519_invert_claims = checked_hmac_equal(x25519_invert_receipt_path, build_dir, root, x25519_invert=True)
-    x25519_claims = checked_hmac_equal(x25519_receipt_path, build_dir, root, x25519=True)
-    ed25519_public_key_claims = checked_hmac_equal(ed25519_public_key_receipt_path, build_dir, root, ed25519_public_key=True)
-    ed25519_fe_mul_claims = checked_hmac_equal(ed25519_fe_mul_receipt_path, build_dir, root, ed25519_fe_mul=True)
-    bls_g1_neg_claims = checked_hmac_equal(bls_g1_neg_receipt_path, build_dir, root, bls_g1_neg=True)
-    bls_g1_double_claims = checked_hmac_equal(bls_g1_double_receipt_path, build_dir, root, bls_g1_double=True)
-    bls_g1_add_claims = checked_hmac_equal(bls_g1_add_receipt_path, build_dir, root, bls_g1_add=True)
-    bls_g1_add_select_claims = checked_hmac_equal(bls_g1_add_select_receipt_path, build_dir, root, bls_g1_add_select=True)
-    bls_g2_double_claims = checked_hmac_equal(bls_g2_double_receipt_path, build_dir, root, bls_g2_double=True)
-    bls_g2_neg_claims = checked_hmac_equal(bls_g2_neg_receipt_path, build_dir, root, bls_g2_neg=True)
-    bls_fp_neg_claims = checked_hmac_equal(bls_fp_neg_receipt_path, build_dir, root, bls_fp_neg=True)
-    bls_fp_sub_claims = checked_hmac_equal(bls_fp_sub_receipt_path, build_dir, root, bls_fp_sub=True)
-    bls_fp_add_claims = checked_hmac_equal(bls_fp_add_receipt_path, build_dir, root, bls_fp_add=True)
-    bls_fp2_add_claims = checked_hmac_equal(bls_fp2_add_receipt_path, build_dir, root, bls_fp2_add=True)
-    bls_fp2_sub_claims = checked_hmac_equal(bls_fp2_sub_receipt_path, build_dir, root, bls_fp2_sub=True)
-    bls_fp2_neg_claims = checked_hmac_equal(bls_fp2_neg_receipt_path, build_dir, root, bls_fp2_neg=True)
-    bls_fp6_neg_claims = checked_hmac_equal(bls_fp6_neg_receipt_path, build_dir, root, bls_fp6_neg=True)
-    bls_fp12_conjugate_claims = checked_hmac_equal(bls_fp12_conjugate_receipt_path, build_dir, root, bls_fp12_conjugate=True)
-    bls_fp2_mul_nr_claims = checked_hmac_equal(bls_fp2_mul_nr_receipt_path, build_dir, root, bls_fp2_mul_nr=True)
-    p256_mod_mul_claims = checked_hmac_equal(p256_mod_mul_receipt_path, build_dir, root, p256_mod_mul=True)
-    secp256k1_mod_mul_claims = checked_hmac_equal(secp256k1_mod_mul_receipt_path, build_dir, root, secp256k1_mod_mul=True)
-    bls_fp_mul_claims = checked_hmac_equal(bls_fp_mul_receipt_path, build_dir, root, bls_fp_mul=True)
-    bls_fp2_mul_claims = checked_hmac_equal(bls_fp2_mul_receipt_path, build_dir, root, bls_fp2_mul=True)
-    bls_fp2_square_claims = checked_hmac_equal(bls_fp2_square_receipt_path, build_dir, root, bls_fp2_square=True)
-    bls_fp2_mul_fp_claims = checked_hmac_equal(bls_fp2_mul_fp_receipt_path, build_dir, root, bls_fp2_mul_fp=True)
-    bls_fp_canonical_claims = checked_hmac_equal(bls_fp_canonical_receipt_path, build_dir, root, bls_fp_canonical=True)
-    bls_fp_pow_claims = checked_hmac_equal(bls_fp_pow_receipt_path, build_dir, root, bls_fp_pow=True)
-    bls_fp_from_bytes_claims = checked_hmac_equal(bls_fp_from_bytes_receipt_path, build_dir, root, bls_fp_from_bytes=True)
-    bls_fp_to_bytes_claims = checked_hmac_equal(bls_fp_to_bytes_receipt_path, build_dir, root, bls_fp_to_bytes=True)
-    bls_fp_sign_bit_claims = checked_hmac_equal(bls_fp_sign_bit_receipt_path, build_dir, root, bls_fp_sign_bit=True)
-    bls_fp2_sign_bit_claims = checked_hmac_equal(bls_fp2_sign_bit_receipt_path, build_dir, root, bls_fp2_sign_bit=True)
-    bls_fp2_sgn0_claims = checked_hmac_equal(bls_fp2_sgn0_receipt_path, build_dir, root, bls_fp2_sgn0=True)
-    bls_fp_from_bytes64_claims = checked_hmac_equal(bls_fp_from_bytes64_receipt_path, build_dir, root, bls_fp_from_bytes64=True)
-    bls_fp_sqrt_claims = checked_hmac_equal(bls_fp_sqrt_receipt_path, build_dir, root, bls_fp_sqrt=True)
-    bls_fp6_mul_v_claims = checked_hmac_equal(bls_fp6_mul_v_receipt_path, build_dir, root, bls_fp6_mul_v=True)
-    bls_fp6_mul_claims = checked_hmac_equal(bls_fp6_mul_receipt_path, build_dir, root, bls_fp6_mul=True)
-    bls_fp12_mul_claims = checked_hmac_equal(bls_fp12_mul_receipt_path, build_dir, root, bls_fp12_mul=True)
-    bls_fp12_square_claims = checked_hmac_equal(bls_fp12_square_receipt_path, build_dir, root, bls_fp12_square=True)
-    bls_fp12_mul_line_claims = checked_hmac_equal(bls_fp12_mul_line_receipt_path, build_dir, root, bls_fp12_mul_line=True)
-    bls_fp12_cyclotomic_square_claims = checked_hmac_equal(bls_fp12_cyclotomic_square_receipt_path, build_dir, root, bls_fp12_cyclotomic_square=True)
-    bls_fp12_cyclotomic_pow_claims = checked_hmac_equal(bls_fp12_cyclotomic_pow_receipt_path, build_dir, root, bls_fp12_cyclotomic_pow=True)
-    bls_fp12_frobenius_claims = checked_hmac_equal(bls_fp12_frobenius_receipt_path, build_dir, root, bls_fp12_frobenius=True)
-    kzg_fr_canonical_claims = checked_hmac_equal(kzg_fr_canonical_receipt_path, build_dir, root, kzg_fr_canonical=True)
-    bls_fp6_sub_claims = checked_hmac_equal(bls_fp6_sub_receipt_path, build_dir, root, bls_fp6_sub=True)
-    bls_fp6_add_claims = checked_hmac_equal(bls_fp6_add_receipt_path, build_dir, root, bls_fp6_add=True)
-    kzg_fr_sub_claims = checked_hmac_equal(kzg_fr_sub_receipt_path, build_dir, root, kzg_fr_sub=True)
-    kzg_fr_add_claims = checked_hmac_equal(kzg_fr_add_receipt_path, build_dir, root, kzg_fr_add=True)
-    kzg_fr_mul_claims = checked_hmac_equal(kzg_fr_mul_receipt_path, build_dir, root, kzg_fr_mul=True)
-    kzg_fr_from_digest_claims = checked_hmac_equal(kzg_fr_from_digest_receipt_path, build_dir, root, kzg_fr_from_digest=True)
-    kzg_fr_inverse_claims = checked_hmac_equal(kzg_fr_inverse_receipt_path, build_dir, root, kzg_fr_inverse=True)
-    kzg_domain_claims = checked_hmac_equal(kzg_domain_receipt_path, build_dir, root, kzg_domain=True)
-    kzg_shift_vals_claims = checked_hmac_equal(kzg_shift_vals_receipt_path, build_dir, root, kzg_shift_vals=True)
-    kzg_roots_of_unity_claims = checked_hmac_equal(kzg_roots_of_unity_receipt_path, build_dir, root, kzg_roots_of_unity=True)
-    kzg_fr_pow_claims = checked_hmac_equal(kzg_fr_pow_receipt_path, build_dir, root, kzg_fr_pow=True)
-    kzg_fr_to_bytes_claims = checked_hmac_equal(kzg_fr_to_bytes_receipt_path, build_dir, root, kzg_fr_to_bytes=True)
-    kzg_fr_from_bytes_claims = checked_hmac_equal(kzg_fr_from_bytes_receipt_path, build_dir, root, kzg_fr_from_bytes=True)
-    kzg_blob_to_poly_claims = checked_hmac_equal(kzg_blob_to_poly_receipt_path, build_dir, root, kzg_blob_to_poly=True)
-    kzg_fr_from_u64_claims = checked_hmac_equal(kzg_fr_from_u64_receipt_path, build_dir, root, kzg_fr_from_u64=True)
-    kzg_fr_neg_claims = checked_hmac_equal(kzg_fr_neg_receipt_path, build_dir, root, kzg_fr_neg=True)
-    kzg_bit_reversal_claims = checked_hmac_equal(kzg_bit_reversal_receipt_path, build_dir, root, kzg_bit_reversal=True)
+        aead_claims = checked_proof(aead_receipt_path, build_dir, root, aead=True)
+    ctr_claims = checked_proof(ctr_receipt_path, build_dir, root, ctr=True)
+    aes_core_claims = checked_proof(aes_core_receipt_path, build_dir, root, aes_core=True)
+    aes_ghash_claims = checked_proof(aes_ghash_receipt_path, build_dir, root, aes_ghash=True)
+    aes_gcm_ae_claims = checked_proof(aes_gcm_ae_receipt_path, build_dir, root, aes_gcm_ae=True)
+    sha512_init_claims = checked_proof(sha512_init_receipt_path, build_dir, root, sha512_init=True)
+    x25519_cswap_claims = checked_proof(x25519_cswap_receipt_path, build_dir, root, x25519_cswap=True)
+    kzg_cell_indices_claims = checked_proof(kzg_cell_indices_receipt_path, build_dir, root, kzg_cell_indices=True)
+    x25519_add_claims = checked_proof(x25519_add_receipt_path, build_dir, root, x25519_add=True)
+    ed25519_fe_add_claims = checked_proof(ed25519_fe_add_receipt_path, build_dir, root, ed25519_fe_add=True)
+    ed25519_fe_freeze_claims = checked_proof(ed25519_fe_freeze_receipt_path, build_dir, root, ed25519_fe_freeze=True)
+    x25519_sub_claims = checked_proof(x25519_sub_receipt_path, build_dir, root, x25519_sub=True)
+    ed25519_fe_sub_claims = checked_proof(ed25519_fe_sub_receipt_path, build_dir, root, ed25519_fe_sub=True)
+    modular_claims = checked_modular_equal(modular_receipts, build_dir, root, sources=sources)
+    x25519_mul_a24_claims = checked_proof(x25519_mul_a24_receipt_path, build_dir, root, x25519_mul_a24=True)
+    x25519_mul_claims = checked_proof(x25519_mul_receipt_path, build_dir, root, x25519_mul=True)
+    x25519_invert_claims = checked_proof(x25519_invert_receipt_path, build_dir, root, x25519_invert=True)
+    x25519_claims = checked_proof(x25519_receipt_path, build_dir, root, x25519=True)
+    ed25519_public_key_claims = checked_proof(ed25519_public_key_receipt_path, build_dir, root, ed25519_public_key=True)
+    ed25519_fe_mul_claims = checked_proof(ed25519_fe_mul_receipt_path, build_dir, root, ed25519_fe_mul=True)
+    bls_g1_neg_claims = checked_proof(bls_g1_neg_receipt_path, build_dir, root, bls_g1_neg=True)
+    bls_g1_double_claims = checked_proof(bls_g1_double_receipt_path, build_dir, root, bls_g1_double=True)
+    bls_g1_add_claims = checked_proof(bls_g1_add_receipt_path, build_dir, root, bls_g1_add=True)
+    bls_g1_add_select_claims = checked_proof(bls_g1_add_select_receipt_path, build_dir, root, bls_g1_add_select=True)
+    bls_g2_double_claims = checked_proof(bls_g2_double_receipt_path, build_dir, root, bls_g2_double=True)
+    bls_g2_neg_claims = checked_proof(bls_g2_neg_receipt_path, build_dir, root, bls_g2_neg=True)
+    bls_fp_neg_claims = checked_proof(bls_fp_neg_receipt_path, build_dir, root, bls_fp_neg=True)
+    bls_fp_sub_claims = checked_proof(bls_fp_sub_receipt_path, build_dir, root, bls_fp_sub=True)
+    bls_fp_add_claims = checked_proof(bls_fp_add_receipt_path, build_dir, root, bls_fp_add=True)
+    bls_fp2_add_claims = checked_proof(bls_fp2_add_receipt_path, build_dir, root, bls_fp2_add=True)
+    bls_fp2_sub_claims = checked_proof(bls_fp2_sub_receipt_path, build_dir, root, bls_fp2_sub=True)
+    bls_fp2_neg_claims = checked_proof(bls_fp2_neg_receipt_path, build_dir, root, bls_fp2_neg=True)
+    bls_fp6_neg_claims = checked_proof(bls_fp6_neg_receipt_path, build_dir, root, bls_fp6_neg=True)
+    bls_fp12_conjugate_claims = checked_proof(bls_fp12_conjugate_receipt_path, build_dir, root, bls_fp12_conjugate=True)
+    bls_fp2_mul_nr_claims = checked_proof(bls_fp2_mul_nr_receipt_path, build_dir, root, bls_fp2_mul_nr=True)
+    p256_mod_mul_claims = checked_proof(p256_mod_mul_receipt_path, build_dir, root, p256_mod_mul=True)
+    secp256k1_mod_mul_claims = checked_proof(secp256k1_mod_mul_receipt_path, build_dir, root, secp256k1_mod_mul=True)
+    bls_fp_mul_claims = checked_proof(bls_fp_mul_receipt_path, build_dir, root, bls_fp_mul=True)
+    bls_fp2_mul_claims = checked_proof(bls_fp2_mul_receipt_path, build_dir, root, bls_fp2_mul=True)
+    bls_fp2_square_claims = checked_proof(bls_fp2_square_receipt_path, build_dir, root, bls_fp2_square=True)
+    bls_fp2_mul_fp_claims = checked_proof(bls_fp2_mul_fp_receipt_path, build_dir, root, bls_fp2_mul_fp=True)
+    bls_fp_canonical_claims = checked_proof(bls_fp_canonical_receipt_path, build_dir, root, bls_fp_canonical=True)
+    bls_fp_pow_claims = checked_proof(bls_fp_pow_receipt_path, build_dir, root, bls_fp_pow=True)
+    bls_fp_from_bytes_claims = checked_proof(bls_fp_from_bytes_receipt_path, build_dir, root, bls_fp_from_bytes=True)
+    bls_fp_to_bytes_claims = checked_proof(bls_fp_to_bytes_receipt_path, build_dir, root, bls_fp_to_bytes=True)
+    bls_fp_sign_bit_claims = checked_proof(bls_fp_sign_bit_receipt_path, build_dir, root, bls_fp_sign_bit=True)
+    bls_fp2_sign_bit_claims = checked_proof(bls_fp2_sign_bit_receipt_path, build_dir, root, bls_fp2_sign_bit=True)
+    bls_fp2_sgn0_claims = checked_proof(bls_fp2_sgn0_receipt_path, build_dir, root, bls_fp2_sgn0=True)
+    bls_fp_from_bytes64_claims = checked_proof(bls_fp_from_bytes64_receipt_path, build_dir, root, bls_fp_from_bytes64=True)
+    bls_fp_sqrt_claims = checked_proof(bls_fp_sqrt_receipt_path, build_dir, root, bls_fp_sqrt=True)
+    bls_fp6_mul_v_claims = checked_proof(bls_fp6_mul_v_receipt_path, build_dir, root, bls_fp6_mul_v=True)
+    bls_fp6_mul_claims = checked_proof(bls_fp6_mul_receipt_path, build_dir, root, bls_fp6_mul=True)
+    bls_fp12_mul_claims = checked_proof(bls_fp12_mul_receipt_path, build_dir, root, bls_fp12_mul=True)
+    bls_fp12_square_claims = checked_proof(bls_fp12_square_receipt_path, build_dir, root, bls_fp12_square=True)
+    bls_fp12_mul_line_claims = checked_proof(bls_fp12_mul_line_receipt_path, build_dir, root, bls_fp12_mul_line=True)
+    bls_fp12_cyclotomic_square_claims = checked_proof(bls_fp12_cyclotomic_square_receipt_path, build_dir, root, bls_fp12_cyclotomic_square=True)
+    bls_fp12_cyclotomic_pow_claims = checked_proof(bls_fp12_cyclotomic_pow_receipt_path, build_dir, root, bls_fp12_cyclotomic_pow=True)
+    bls_fp12_frobenius_claims = checked_proof(bls_fp12_frobenius_receipt_path, build_dir, root, bls_fp12_frobenius=True)
+    kzg_fr_canonical_claims = checked_proof(kzg_fr_canonical_receipt_path, build_dir, root, kzg_fr_canonical=True)
+    bls_fp6_sub_claims = checked_proof(bls_fp6_sub_receipt_path, build_dir, root, bls_fp6_sub=True)
+    bls_fp6_add_claims = checked_proof(bls_fp6_add_receipt_path, build_dir, root, bls_fp6_add=True)
+    kzg_fr_sub_claims = checked_proof(kzg_fr_sub_receipt_path, build_dir, root, kzg_fr_sub=True)
+    kzg_fr_add_claims = checked_proof(kzg_fr_add_receipt_path, build_dir, root, kzg_fr_add=True)
+    kzg_fr_mul_claims = checked_proof(kzg_fr_mul_receipt_path, build_dir, root, kzg_fr_mul=True)
+    kzg_fr_from_digest_claims = checked_proof(kzg_fr_from_digest_receipt_path, build_dir, root, kzg_fr_from_digest=True)
+    kzg_fr_inverse_claims = checked_proof(kzg_fr_inverse_receipt_path, build_dir, root, kzg_fr_inverse=True)
+    kzg_domain_claims = checked_proof(kzg_domain_receipt_path, build_dir, root, kzg_domain=True)
+    kzg_shift_vals_claims = checked_proof(kzg_shift_vals_receipt_path, build_dir, root, kzg_shift_vals=True)
+    kzg_roots_of_unity_claims = checked_proof(kzg_roots_of_unity_receipt_path, build_dir, root, kzg_roots_of_unity=True)
+    kzg_fr_pow_claims = checked_proof(kzg_fr_pow_receipt_path, build_dir, root, kzg_fr_pow=True)
+    kzg_fr_to_bytes_claims = checked_proof(kzg_fr_to_bytes_receipt_path, build_dir, root, kzg_fr_to_bytes=True)
+    kzg_fr_from_bytes_claims = checked_proof(kzg_fr_from_bytes_receipt_path, build_dir, root, kzg_fr_from_bytes=True)
+    kzg_blob_to_poly_claims = checked_proof(kzg_blob_to_poly_receipt_path, build_dir, root, kzg_blob_to_poly=True)
+    kzg_fr_from_u64_claims = checked_proof(kzg_fr_from_u64_receipt_path, build_dir, root, kzg_fr_from_u64=True)
+    kzg_fr_neg_claims = checked_proof(kzg_fr_neg_receipt_path, build_dir, root, kzg_fr_neg=True)
+    kzg_bit_reversal_claims = checked_proof(kzg_bit_reversal_receipt_path, build_dir, root, kzg_bit_reversal=True)
     docs = documented()
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {isa: callers(build_dir, isa) for isa, _ in ISAS}
