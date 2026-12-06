@@ -588,32 +588,53 @@ def downloaded_index(repository, run_id):
         return {"run_id": run_id, "proofs": proofs}
 
 
+def include_previous(latest, previous):
+    missing = {name: record for name, record in previous["proofs"].items() if name not in latest["proofs"]}
+    if not missing:
+        return latest
+    return {**latest, "previous_run_id": previous["run_id"], "proofs": latest["proofs"] | missing}
+
+
 def select_index():
     repository, repo_id, branch = context()
     workflow = github_api(repository, f"actions/workflows/{WORKFLOW}")
     if workflow.get("path") != f".github/workflows/{WORKFLOW}":
         raise ValueError("registered verifier workflow differs")
     runs = github_api(repository, f"actions/workflows/{WORKFLOW}/runs?status=success&per_page=12")
+    latest = None
     for run in runs["workflow_runs"]:
         if not valid_run(run, workflow["id"], repository, repo_id, branch):
             continue
         run_id = run["id"]
         artifacts = github_api(repository, f"actions/runs/{run_id}/artifacts?name={INDEX}")
         if any(item.get("name") == INDEX and not item.get("expired", True) for item in artifacts["artifacts"]):
-            return downloaded_index(repository, run_id)
-    return None
+            index = downloaded_index(repository, run_id)
+            if latest is not None:
+                return include_previous(latest, index)
+            latest = index
+    return latest
 
 
 def verify_index(untrusted):
     run_id = untrusted.get("run_id") if isinstance(untrusted, dict) else None
     if type(run_id) is not int or run_id <= 0:
         raise ValueError("missing trusted replay run identity")
+    previous_run_id = untrusted.get("previous_run_id")
+    if "previous_run_id" in untrusted and (
+            type(previous_run_id) is not int or previous_run_id <= 0 or previous_run_id == run_id):
+        raise ValueError("invalid previous replay run identity")
     repository, repo_id, branch = context()
     workflow = github_api(repository, f"actions/workflows/{WORKFLOW}")
-    run = github_api(repository, f"actions/runs/{run_id}")
-    if not valid_run(run, workflow["id"], repository, repo_id, branch):
-        raise ValueError("replay evidence did not come from the protected verifier")
-    trusted = downloaded_index(repository, run_id)
+
+    def authenticate(selected_id):
+        run = github_api(repository, f"actions/runs/{selected_id}")
+        if not valid_run(run, workflow["id"], repository, repo_id, branch):
+            raise ValueError("replay evidence did not come from the protected verifier")
+        return downloaded_index(repository, selected_id)
+
+    trusted = authenticate(run_id)
+    if previous_run_id is not None:
+        trusted = include_previous(trusted, authenticate(previous_run_id))
     if trusted != untrusted:
         raise ValueError("verified replay index differs")
     return trusted
