@@ -49,6 +49,7 @@ structure Invocation (base : Addr) where
   input : Readable (inputRegion cpu) cpu.mem
   stack : Readable (localsRegion cpu) cpu.mem
   outputValid : (outputRegion cpu).Valid
+  inputOutput : (inputRegion cpu).Disjoint (outputRegion cpu)
   stackWrite : ∀ p, (localsRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   outputWrite : ∀ p, (outputRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   stackInput : (localsRegion cpu).Disjoint (inputRegion cpu)

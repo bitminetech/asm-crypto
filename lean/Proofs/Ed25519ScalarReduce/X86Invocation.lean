@@ -62,6 +62,7 @@ structure Invocation (base : Val) where
   scratch : Readable (scratchRegion cpu) authority
   link : Readable (linkRegion cpu) authority
   outputValid : (outputRegion cpu).Valid
+  inputOutput : (inputRegion cpu).Disjoint (outputRegion cpu)
   scratchWrite : ∀ p, (scratchRegion cpu).Contains p → canonical p = true ∧ authority.writable p
   outputWrite : ∀ p, (outputRegion cpu).Contains p → canonical p = true ∧ authority.writable p
   scratchInput : (scratchRegion cpu).Disjoint (inputRegion cpu)
