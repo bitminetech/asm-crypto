@@ -8,7 +8,6 @@ namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (Stage)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.Poly1305.ARM64 (Replay checkStraightLine checkStraightLine_permitted decodeAt fragment_replay)
 

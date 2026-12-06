@@ -38,11 +38,11 @@ theorem double_output_slice (s : CPU) : doubleRegion s = slice (stackRegion s) 1
   bv_omega
 
 theorem double_stack {base : Addr} {c : Invocation base} {s : CPU} (ready : AtDouble c s) :
-    BlsG2Double.RISCV64.stackRegion s = slice (stackRegion c.cpu) 0 1456 := by
-  change Region.mk (s.reg 2-1456#64) 1456 = Region.mk (c.cpu.reg 2-2624#64+0#64) 1456
+    BlsG2Double.RISCV64.stackRegion s = slice (stackRegion c.cpu) 656 800 := by
+  change Region.mk (s.reg 2-800#64) 800 = Region.mk (c.cpu.reg 2-2624#64+656#64) 800
   rw [ready.stack]
-  apply congrArg (fun p => Region.mk p 1456)
-  change c.cpu.reg 2-1168#64-1456#64 = _
+  apply congrArg (fun p => Region.mk p 800)
+  change c.cpu.reg 2-1168#64-800#64 = _
   bv_omega
 
 private theorem work_alignment {base : Addr} (c : Invocation base) :
@@ -52,7 +52,7 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
     BlsG2Double.RISCV64.Invocation (doubleAnchor c.cpu).pc := by
   let scope := BlsG2Double.RISCV64.scopeAt s
   let cpu := view scope s
-  have stack : BlsG2Double.RISCV64.stackRegion cpu = slice (stackRegion c.cpu) 0 1456 :=
+  have stack : BlsG2Double.RISCV64.stackRegion cpu = slice (stackRegion c.cpu) 656 800 :=
     show BlsG2Double.RISCV64.stackRegion s = _ from double_stack ready
   have source : (BlsG2Double.RISCV64.layout cpu).source = (layout c.cpu).first := ready.src
   have target : pointRegion (BlsG2Double.RISCV64.layout cpu).destination = doubleRegion c.cpu := by
@@ -107,7 +107,7 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
   have perms : BlsG2Double.RISCV64.scopeAt cpu = scope := rfl
   have wS : WriteWindow (BlsG2Double.RISCV64.stackRegion cpu) s.mem := by
     rw [stack]
-    exact fun off a h => ready.context.grants _ (write_slice c.writeStack 0 1456 (by decide) (by change _ ≤ 2624; decide) off a h)
+    exact fun off a h => ready.context.grants _ (write_slice c.writeStack 656 800 (by decide) (by change _ ≤ 2624; decide) off a h)
   have wD : WriteWindow (pointRegion (BlsG2Double.RISCV64.layout cpu).destination) s.mem := by
     rw [target,double_output_slice]
     exact fun off a h => ready.context.grants _ (write_slice c.writeStack 1456 288 (by decide) (by change _ ≤ 2624; decide) off a h)
@@ -162,7 +162,7 @@ noncomputable def doubleInvocation {base : Addr} (c : Invocation base) {s : CPU}
       · exact .inl (.inr (.inr ⟨h,w⟩))
   · apply restrict_reads (scope := scope) fitS _ (fun p h => .inr (.inr h))
     rw [stack]
-    exact fun off a h => ready.context.grants _ (read_slice c.readStack 0 1456 (by decide) (by change _ ≤ 2624; decide) off a h)
+    exact fun off a h => ready.context.grants _ (read_slice c.readStack 656 800 (by decide) (by change _ ≤ 2624; decide) off a h)
   · apply restrict_reads (scope := scope) fitPool _ (fun p h => .inl (.inr (.inl h)))
     rw [pool]
     exact fun off a h => ready.context.grants _ (c.readPool off a h)

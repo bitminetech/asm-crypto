@@ -87,7 +87,7 @@ private theorem keep_double_tail {base : Addr} (c : Invocation base) {core out :
     (p : Addr) (hit : (slice (stackRegion c.cpu) off count).Contains p) : out.mem.cells p = core.mem.cells p := by
   have awayStack : ¬(BlsG2Double.RISCV64.stackRegion (enteredDouble core)).Contains p := by
     rw [double_stack double.callee]
-    exact fun bad => slices_disjoint _ 0 1456 off count c.stackValid (by omega) fits (by decide) positive p ⟨bad,hit⟩
+    exact fun bad => slices_disjoint _ 656 800 off count c.stackValid (by omega) fits (by decide) positive p ⟨bad,hit⟩
   have awayDst : ¬(doubleRegion c.cpu).Contains p := by
     rw [double_output_slice]
     exact fun bad => slices_disjoint _ 1456 288 off count c.stackValid past fits (by decide) positive p ⟨bad,hit⟩

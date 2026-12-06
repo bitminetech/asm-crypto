@@ -3,7 +3,6 @@ import Proofs.BlsFp2Sub.RISCVEqual
 
 namespace Crypto.BlsG2Double.RISCV64
 
-open Crypto.BlsG1Double (Stage Operand)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.BlsFp6Mul.RISCV64 (view restrictMem view_mem view_register view_read_coefficients default_view_read_words
   shifted_read restrict_reads restrict_writes)
@@ -31,7 +30,7 @@ open Crypto.BlsFpSub.RISCV64 (readLimbs)
 set_option maxRecDepth 24000 in
 set_option maxHeartbeats 6000000 in
 theorem inputs {base : Addr} (c : Invocation base) {s : CPU} (placed : RISCV64.Placed c.cpu s)
-    (ctx : Context c.cpu s) (i : Fin 10) (a b : Operand) (go : Located c.cpu s ⟨.sub, i, a, b⟩)
+    (ctx : Context c.cpu s) (i : Fin 4) (a b : Operand) (go : Located c.cpu s ⟨.sub, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) (bCan : reduced (operandValue (layout c.cpu) s.mem b)) :
     let cpu := view (childScope c.cpu ⟨.sub, i, a, b⟩) s
     Boundary cpu ∧ BlsFp2Sub.RISCV64.Placed cpu cpu ∧ Permissions cpu cpu := by
@@ -150,7 +149,7 @@ private theorem platform (s : CPU) (r : Reg) (held : r = 3#5 ∨ r = 4#5) :
 set_option maxRecDepth 17000 in
 set_option maxHeartbeats 6500000 in
 theorem execute {base : Addr} (c : Invocation base) {s : CPU}
-    (placed : RISCV64.Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 10) (a b : Operand)
+    (placed : RISCV64.Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 4) (a b : Operand)
     (go : Located c.cpu s ⟨.sub, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) (bCan : reduced (operandValue (layout c.cpu) s.mem b)) :
     ∃ out, Path c.cpu s (observation (view (childScope c.cpu ⟨.sub, i, a, b⟩) s)) out ∧

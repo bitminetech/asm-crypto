@@ -2794,42 +2794,37 @@ END_FUNCTION crypto_bls_fp2_sign_bit
 /* ---------------------------------------------------------------- G2 */
 
 /* crypto_bls_g2_double(result, point): 2 * point (G2.double). result may be point. */
-.set HD_A, 0
-.set HD_B, 96
-.set HD_C, 192
-.set HD_D, 288
-.set HD_E, 384
-.set HD_F, 480
-.set HD_T, 576
-.set HD_X, 672
-.set HD_Y, 768
-.set HD_Z, 864
-.set HD_SIZE, 960
+/* Four field elements suffice. The final X, Y and Z slots are contiguous. */
+.set HD_C, 0
+.set HD_X, 96
+.set HD_Y, 192
+.set HD_Z, 288
+.set HD_SIZE, 384
 LOCAL_FUNCTION crypto_bls_g2_double
     ENTER   0, HD_SIZE
     mov     x19, x0
     mov     x20, x1
-    F2SQR   sp, HD_A, x20, 0        /* A = X * X */
-    F2SQR   sp, HD_B, x20, 96      /* B = Y * Y */
-    F2SQR   sp, HD_C, sp, HD_B    /* C = B * B */
-    F2ADD   sp, HD_T, x20, 0, sp, HD_B      /* D = 2 ((X + B)^2 - A - C) */
-    F2SQR   sp, HD_T, sp, HD_T
-    F2SUB   sp, HD_T, sp, HD_T, sp, HD_A
-    F2SUB   sp, HD_T, sp, HD_T, sp, HD_C
-    F2ADD   sp, HD_D, sp, HD_T, sp, HD_T
-    F2ADD   sp, HD_E, sp, HD_A, sp, HD_A    /* E = 3 A */
-    F2ADD   sp, HD_E, sp, HD_E, sp, HD_A
-    F2SQR   sp, HD_F, sp, HD_E    /* F = E * E */
-    F2ADD   sp, HD_T, sp, HD_D, sp, HD_D    /* x' = F - 2 D */
-    F2SUB   sp, HD_X, sp, HD_F, sp, HD_T
-    F2SUB   sp, HD_T, sp, HD_D, sp, HD_X    /* y' = E (D - x') - 8 C */
-    F2MUL   sp, HD_Y, sp, HD_E, sp, HD_T
-    F2ADD   sp, HD_T, sp, HD_C, sp, HD_C
-    F2ADD   sp, HD_T, sp, HD_T, sp, HD_T
-    F2ADD   sp, HD_T, sp, HD_T, sp, HD_T
-    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_T
-    F2ADD   sp, HD_T, x20, 96, x20, 96      /* z' = 2 Y Z */
-    F2MUL   sp, HD_Z, sp, HD_T, x20, 192
+    F2SQR   sp, HD_Z, x20, 0
+    F2SQR   sp, HD_Y, x20, 96
+    F2SQR   sp, HD_C, sp, HD_Y
+    F2ADD   sp, HD_Y, x20, 0, sp, HD_Y
+    F2SQR   sp, HD_Y, sp, HD_Y
+    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_Z
+    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_C
+    F2ADD   sp, HD_Y, sp, HD_Y, sp, HD_Y
+    F2ADD   sp, HD_X, sp, HD_Z, sp, HD_Z
+    F2ADD   sp, HD_Z, sp, HD_X, sp, HD_Z
+    F2SQR   sp, HD_X, sp, HD_Z
+    F2SUB   sp, HD_X, sp, HD_X, sp, HD_Y
+    F2SUB   sp, HD_X, sp, HD_X, sp, HD_Y
+    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_X
+    F2MUL   sp, HD_Y, sp, HD_Z, sp, HD_Y
+    F2ADD   sp, HD_C, sp, HD_C, sp, HD_C
+    F2ADD   sp, HD_C, sp, HD_C, sp, HD_C
+    F2ADD   sp, HD_C, sp, HD_C, sp, HD_C
+    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_C
+    F2ADD   sp, HD_Z, x20, 96, x20, 96
+    F2MUL   sp, HD_Z, sp, HD_Z, x20, 192
     /* Use a public loop count while preserving the zero test's flags. */
     IS_ZERO x20, 192, 96
     add     x11, sp, #HD_X

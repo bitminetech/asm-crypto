@@ -13,7 +13,6 @@ open Crypto.X86_64.FieldReplay (Replay ScheduledExecution fetch fetch_agrees)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses ScopedAuthority authorized_event)
 open Crypto.Keccak256 (byteLength)
 
-open Crypto.BlsG1Double (Stage stages)
 open Crypto.X86_64.Linked (Family LinkedReplay LinkedSchedule)
 
 def anchor (s : Cpu) (op : Callee) : Cpu :=
@@ -232,8 +231,10 @@ theorem decode_at_eq (offset : Nat) : decodeAt offset = instructionAt offset := 
 
 def sites : List (Stage × Nat) := List.zip stages x86Calls
 
+def zeroOffset : Nat := x86Calls.getLast! + 5
+
 def scheduledSites : List (Stage × Nat) → Nat → Bool
-  | [], start => start == 542
+  | [], start => start == zeroOffset
   | (stage,site) :: rest, start =>
     (start + argumentBytes stage == site) && fragment start (arguments stage) &&
       decide (instructionAt site = some (call stage site)) && scheduledSites rest (site+5)
@@ -242,7 +243,6 @@ set_option maxRecDepth 42000 in
 set_option maxHeartbeats 16000000 in
 theorem exact_sites : scheduledSites sites 23 = true := by decide +kernel
 
-def zeroOffset : Nat := 542
 def selectionOffset : Nat := zeroOffset + ((zeroTest.map Instr.len).sum)
 def releaseOffset : Nat := selectionOffset + ((select.map Instr.len).sum)
 

@@ -7,12 +7,12 @@ set_option maxHeartbeats 2500000
 namespace Crypto.BlsG2Double
 
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (output selectMemory)
+open Crypto.BlsG1Double (selectMemory)
 open Crypto.BlsFp6Neg (readFp2)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 
-def computedBase (l : Layout) : Word := l.work + 672#64
+def computedBase (l : Layout) : Word := l.work + 96#64
 
 theorem chosen_point (m : Arm64.Memory) (dst source computed : Word) (zero : Bool) :
     pointValue (selectMemory m dst source computed zero 36) dst =
@@ -27,11 +27,11 @@ theorem chosen_point (m : Arm64.Memory) (dst source computed : Word) (zero : Boo
   exact Prod.ext (Prod.ext x0 (component 1)) (Prod.ext (Prod.ext (component 2) (component 3))
     (Prod.ext (component 4) (component 5)))
 
-theorem computed_point {l : Layout} {m : Arm64.Memory} {input : Fin 3 → Pair} {work : Fin 10 → Option Pair}
+theorem computed_point {l : Layout} {m : Arm64.Memory} {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
     {expected : Coordinates} (view : View l m input work) (calculated : output work = some expected) :
     pointValue m (computedBase l) = expected := by
   unfold output at calculated
-  cases x : work 7 <;> cases y : work 8 <;> cases z : work 9 <;> simp only [x, y, z, reduceCtorEq] at calculated
+  cases x : work 1 <;> cases y : work 2 <;> cases z : work 3 <;> simp only [x, y, z, reduceCtorEq] at calculated
   rename_i X Y Z
   have same : (X,Y,Z) = expected := Option.some.inj calculated
   rw [← same]
@@ -39,13 +39,13 @@ theorem computed_point {l : Layout} {m : Arm64.Memory} {input : Fin 3 → Pair} 
   have hY := view.initialized _ _ y
   have hZ := view.initialized _ _ z
   unfold pointValue computedBase
-  change (readFp2 m (l.work + 672#64)).values = X at hX
-  change (readFp2 m (l.work + 768#64)).values = Y at hY
-  change (readFp2 m (l.work + 864#64)).values = Z at hZ
-  simpa only [BitVec.add_assoc, show 672#64 + 96#64 = 768#64 from rfl, show 672#64 + 192#64 = 864#64 from rfl,
+  change (readFp2 m (l.work + 96#64)).values = X at hX
+  change (readFp2 m (l.work + 192#64)).values = Y at hY
+  change (readFp2 m (l.work + 288#64)).values = Z at hZ
+  simpa only [BitVec.add_assoc, show 96#64 + 96#64 = 192#64 from rfl, show 96#64 + 192#64 = 288#64 from rfl,
     hX,hY,hZ]
 
-theorem original_point {l : Layout} {m original : Arm64.Memory} {work : Fin 10 → Option Pair}
+theorem original_point {l : Layout} {m original : Arm64.Memory} {work : Fin 4 → Option Pair}
     (view : View l m (inputValue l original) work) : pointValue m l.source = pointValue original l.source := by
   have a := view.source 0
   have b := view.source 1
@@ -56,7 +56,7 @@ theorem original_point {l : Layout} {m original : Arm64.Memory} {work : Fin 10 �
 
 def zeroPair (a : Pair) : Bool := (a.1 == 0) && (a.2 == 0)
 
-theorem output_value {l : Layout} {m start : Arm64.Memory} {work : Fin 10 → Option Pair}
+theorem output_value {l : Layout} {m start : Arm64.Memory} {work : Fin 4 → Option Pair}
     (canonical : ∀ i, reduced (inputValue l start i))
     (visible : View l m (inputValue l start) work)
     (calculated : output work = some (coordinates (arithmetic (decode (readPoint start l.source))))) :

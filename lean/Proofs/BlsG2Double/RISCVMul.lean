@@ -15,14 +15,13 @@ open Crypto.Keccak256 (byteLength)
 open Crypto.BlsFp12Conjugate (slice_valid slice_inside)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
-open Crypto.BlsG1Double (Operand)
 open Crypto.BlsFp6Mul (reduced product_reference)
 open Crypto.BlsFp6Mul.RISCV64 (view restrictMem view_mem restricted_read64 restricted_exec
   view_read_coefficients default_view_read_words restrict_reads restrict_writes restricted_scope view_register)
 
 theorem wrapper_stack_aligned {base : Addr} (c : Invocation base) :
     (layout c.cpu).work.toNat % 16 = 0 := by
-  change (c.cpu.reg 2 - 1072#64).toNat % 16 = 0
+  change (c.cpu.reg 2 - 416#64).toNat % 16 = 0
   rw [BitVec.toNat_sub, Nat.mod_mod_of_dvd _ (by decide : 16 ∣ 2^64), Nat.add_mod, c.stackAligned]
   decide
 
@@ -50,14 +49,14 @@ private theorem mul_text {start s : CPU} (rip : s.pc = (anchor start .mul).pc)
 
 private theorem mul_stack {start curr : CPU} (sp : curr.reg 2#5 = (layout start).work) :
     BlsFp2Mul.RISCV64.stack curr = (layout start).spill := by
-  change (⟨curr.reg 2#5 - 384#64, 384⟩ : Region) = ⟨start.reg 2#5 - 1456#64, 384⟩
+  change (⟨curr.reg 2#5 - 384#64, 384⟩ : Region) = ⟨start.reg 2#5 - 800#64, 384⟩
   rw [sp]
   congr 1
-  change start.reg 2#5 - 1072#64 - 384#64 = _
+  change start.reg 2#5 - 416#64 - 384#64 = _
   bv_omega
 
 noncomputable def nested_multiply_inputs {base : Addr} (c : Invocation base) {s : CPU}
-    (placed : Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 10) (a b : Operand) (distinct : a ≠ b)
+    (placed : Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 4) (a b : Operand) (distinct : a ≠ b)
     (go : Located c.cpu s ⟨.mul, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) (bCan : reduced (operandValue (layout c.cpu) s.mem b)) :
     BlsFp2Mul.RISCV64.Invocation (anchor c.cpu .mul).pc := by
@@ -190,7 +189,7 @@ noncomputable def nested_multiply_inputs {base : Addr} (c : Invocation base) {s 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6500000 in
 theorem multiply_execution {base : Addr} (c : Invocation base) {s : CPU} (placed : Placed c.cpu s)
-    (ctx : Context c.cpu s) (i : Fin 10) (a b : Operand) (distinct : a ≠ b) (go : Located c.cpu s ⟨.mul, i, a, b⟩)
+    (ctx : Context c.cpu s) (i : Fin 4) (a b : Operand) (distinct : a ≠ b) (go : Located c.cpu s ⟨.mul, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) (bCan : reduced (operandValue (layout c.cpu) s.mem b)) :
     ∃ out events, Path c.cpu s events out ∧ StageEffect (layout c.cpu) ⟨.mul, i, a, b⟩ s.mem out.mem ∧
       out.pc = s.reg 1#5 ∧ out.reg 2#5 = (layout c.cpu).work ∧

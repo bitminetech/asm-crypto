@@ -97,7 +97,7 @@ theorem zero_flag (s : Cpu) (live : s.ms = none) :
 structure Selection (i : Nat) (s t : Cpu) : Prop where
   memory : t.mem = s.mem.writeSize .q (s.regs.get .rbx+BitVec.ofNat 64 (8*i))
     (if s.flags.zf then s.mem.readSize .q (s.regs.get .rbp+BitVec.ofNat 64 (8*i))
-      else s.mem.readSize .q (s.regs.get .rsp+BitVec.ofNat 64 (672+8*i)))
+      else s.mem.readSize .q (s.regs.get .rsp+BitVec.ofNat 64 (96+8*i)))
   live : t.ms = none
   flag : t.flags.zf = s.flags.zf
   kept (r : GPR) (notAcc : r ≠ .rax) (notInput : r ≠ .r9) : t.regs.get r = s.regs.get r
@@ -108,14 +108,14 @@ theorem select_effect (i : Nat) (s : Cpu) (live : s.ms = none) :
   let off := 8*i
   let oldWidth := if off < 128 then 4 else 7
   let outWidth := if off = 0 then 3 else if off < 128 then 4 else 7
-  let loadNew := loadWord .rax .rsp (BitVec.ofNat 64 (672+off)) 8
+  let loadNew := loadWord .rax .rsp (BitVec.ofNat 64 (96+off)) (if 96 + off < 128 then 5 else 8)
   let loadOld := loadWord .r9 .rbp (BitVec.ofNat 64 off) oldWidth
   let cmove : Instr := ⟨.cmov .e .q .rax (.reg .r9), 4⟩
   let store := saveWord .rbx (BitVec.ofNat 64 off) .rax outWidth
   let a := step loadNew s
   let b := step loadOld a
   let c := step cmove b
-  have new := load_word_effect s .rax .rsp (BitVec.ofNat 64 (672+off)) 8 live
+  have new := load_word_effect s .rax .rsp (BitVec.ofNat 64 (96+off)) (if 96 + off < 128 then 5 else 8) live
   have old := load_word_effect a .r9 .rbp (BitVec.ofNat 64 off) oldWidth ((congrArg Cpu.ms new).trans live)
   have select := cmove_effect b ((congrArg Cpu.ms old).trans ((congrArg Cpu.ms new).trans live))
   have save := save_word_effect c .rbx (BitVec.ofNat 64 off) .rax outWidth

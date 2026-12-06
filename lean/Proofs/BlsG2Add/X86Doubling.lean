@@ -34,12 +34,12 @@ private theorem link_slot {base : Val} (c : Invocation base) {s : Cpu} (entry : 
   rfl
 
 theorem nested_double_stack {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :
-    BlsG2Double.X86_64.stackRegion s = slice (stackRegion c.cpu) 0 1336 := by
+    BlsG2Double.X86_64.stackRegion s = slice (stackRegion c.cpu) 576 760 := by
   unfold BlsG2Double.X86_64.stackRegion
   rw [entry.stack]
-  have address (x : Val) : x-1112#64-8#64-1336#64 = x-2456#64+0#64 := by bv_omega
-  change Region.mk (c.cpu.regs.get .rsp-1112#64-8#64-1336#64) 1336 =
-    Region.mk (c.cpu.regs.get .rsp-2456#64+0#64) 1336
+  have address (x : Val) : x-1112#64-8#64-760#64 = x-2456#64+576#64 := by bv_omega
+  change Region.mk (c.cpu.regs.get .rsp-1112#64-8#64-760#64) 760 =
+    Region.mk (c.cpu.regs.get .rsp-2456#64+576#64) 760
   rw [address]
 
 private theorem nested_output {base : Val} (c : Invocation base) {s : Cpu} (entry : DoubleArrival c s) :
@@ -154,9 +154,9 @@ theorem double_invocation {base : Val} (c : Invocation base) {s : Cpu} (entry : 
     exact ⟨h.1,h.2,.inl (.inl ⟨r,Crypto.ARM64.Imported.caller_region_contains_offset _
       (same.symm ▸ c.codeExtent (.child r)) i hi⟩)⟩
   · rw [stack,output]
-    exact slices_disjoint _ 0 1336 1344 288 c.stackValid (by decide) (by change _ ≤ 2456; decide) (by decide) (by decide)
+    exact slices_disjoint _ 576 760 1344 288 c.stackValid (by decide) (by change _ ≤ 2456; decide) (by decide) (by decide)
   · rw [stack,link]
-    exact slices_disjoint _ 0 1336 1336 8 c.stackValid (by decide) (by change _ ≤ 2456; decide) (by decide) (by decide)
+    exact slices_disjoint _ 576 760 1336 8 c.stackValid (by decide) (by change _ ≤ 2456; decide) (by decide) (by decide)
   · rw [output,link]
     exact fun p h => slices_disjoint _ 1336 8 1344 288 c.stackValid
       (by decide) (by change _ ≤ 2456; decide) (by decide) (by decide) p ⟨h.2,h.1⟩

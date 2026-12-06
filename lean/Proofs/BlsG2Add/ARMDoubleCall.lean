@@ -130,7 +130,7 @@ theorem run_double {base : Word} (c : Invocation base) {s : State} (ready : AtDo
     apply writes p
     · rw [double_stack ready]
       intro h
-      have wide := Crypto.BlsFp12Conjugate.slice_inside _ 0 1440 c.stackValid (by change _ ≤ 2592; decide)
+      have wide := Crypto.BlsFp12Conjugate.slice_inside _ 576 864 c.stackValid (by change _ ≤ 2592; decide)
         (by decide) p h
       rcases hit with pool | squared
       · exact c.stackPool p ⟨wide,pool⟩

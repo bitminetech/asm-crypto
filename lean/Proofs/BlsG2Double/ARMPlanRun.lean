@@ -8,7 +8,6 @@ namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (Stage Operand runPlan stages)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.Poly1305.ARM64 (checkStraightLine decodeAt)
 
@@ -23,9 +22,9 @@ def checkedSites : List (Stage × Nat) → Nat → Nat → Bool
 theorem exact_sites : checkedSites sites 40 356 = true := by decide +kernel
 theorem exact_plan : sites.map Prod.fst = stages := by decide +kernel
 
-def WorkCanonical (work : Fin 10 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
+def WorkCanonical (work : Fin 4 → Option Pair) : Prop := ∀ i x, work i = some x → reduced x
 
-private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 10 → Option Pair}
+private theorem read_canonical {input : Fin 3 → Pair} {work : Fin 4 → Option Pair}
     (ip : ∀ i, reduced (input i)) (tmp : WorkCanonical work)
     {operand : Operand} {x : Pair} (read : operand.read input work = some x) : reduced x := by
   cases operand with
@@ -44,7 +43,7 @@ inductive StagesReplay (base : Word) (initial : Arm64.State) : List (Stage × Na
 
 theorem run_plan {base : Word} (c : Invocation base) (baseAligned : base.toNat % 4 = 0)
     {plan : List (Stage × Nat)} {s : Arm64.State} {offset finish : Nat} {input : Fin 3 → Pair}
-    {work result : Fin 10 → Option Pair}
+    {work result : Fin 4 → Option Pair}
     (code : checkedSites plan offset finish = true) (atStart : AtWrapper base c.cpu s offset)
     (view : View (layout c.cpu) s.mem input work)
     (canonical : ∀ i, reduced (input i)) (temps : WorkCanonical work)

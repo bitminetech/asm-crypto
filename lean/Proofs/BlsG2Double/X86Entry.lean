@@ -9,13 +9,12 @@ set_option maxHeartbeats 4500000
 namespace Crypto.BlsG2Double.X86_64
 
 open X86
-open Crypto.BlsG1Double (Stage)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Neg.X86_64 (lea_reg)
 open Crypto.Poly1305.X86_64 (callerEnter caller_enter_execution enteredCaller entered_caller_state)
 open Crypto.KzgBitReversal.X86_64 (move)
 
-def operandAddress (s : Cpu) : BlsG1Double.Operand → Val
+def operandAddress (s : Cpu) : BlsG2Double.Operand → Val
   | .input i => s.regs.get .rbp + BitVec.ofNat 64 (96 * i.val)
   | .temporary i => s.regs.get .rsp + BitVec.ofNat 64 (96 * i.val)
 
@@ -69,7 +68,7 @@ theorem call_effect (base : Val) (stage : Stage) (offset : Nat) (s : Cpu)
   rfl
 
 def layout (s : Cpu) : Layout :=
-  ⟨s.regs.get .rsi, s.regs.get .rdi, s.regs.get .rsp-1016#64, ⟨s.regs.get .rsp-1336#64, 320⟩⟩
+  ⟨s.regs.get .rsi, s.regs.get .rdi, s.regs.get .rsp-440#64, ⟨s.regs.get .rsp-760#64, 320⟩⟩
 
 structure Pointers (l : Layout) (s : Cpu) : Prop where
   source : s.regs.get .rbp = l.source
@@ -84,8 +83,8 @@ structure Captured (s t : Cpu) : Prop where
 
 theorem capture_effect (s : Cpu) (live : s.ms = none) : Captured s (execute capture s) := by
   rw [capture, Crypto.Poly1305.X86_64.execute_append, caller_enter_execution _ _ _ live]
-  let entered := enteredCaller s 968#64 7
-  obtain ⟨running, enteredPc, regs, mem⟩ := entered_caller_state s 968#64 7
+  let entered := enteredCaller s 392#64 7
+  obtain ⟨running, enteredPc, regs, mem⟩ := entered_caller_state s 392#64 7
   have ready : entered.ms = none := running.trans live
   have asPoly (d r : GPR) : move d r = Crypto.Poly1305.X86_64.move d r := rfl
   simp (config := {decide := true}) [asPoly, execute, Crypto.Poly1305.X86_64.move_effect, ready, live,

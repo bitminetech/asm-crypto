@@ -6,7 +6,6 @@ set_option autoImplicit false
 namespace Crypto.BlsG2Double
 
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (runPlan stages output)
 open Crypto.BlsFp6Neg (readFp2)
 open Crypto.BlsFp6Mul (fromFp2 reduced)
 

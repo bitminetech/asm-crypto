@@ -10,7 +10,7 @@ set_option maxHeartbeats 5500000
 namespace Crypto.BlsG2Double.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.BlsG1Double (Stage runPlan selectMemory)
+open Crypto.BlsG1Double (selectMemory)
 open Crypto.X86_64 (byteView Event)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ChaCha20.X86_64 (execute)
