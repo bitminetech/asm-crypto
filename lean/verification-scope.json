@@ -3417,6 +3417,110 @@
     "expected_manifest_sha256_variable": "ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-fe-mul.json"
   },
+  "ed25519_fe_pow_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_fe_pow"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_pow": "lean/Proofs/Ed25519FePow/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_pow": "Crypto.Ed25519.FePow.ARM64.ed25519_fe_pow.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_fe_pow"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_pow": "lean/Proofs/Ed25519FePow/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_pow": "Crypto.Ed25519.FePow.X86_64.ed25519_fe_pow.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_ed25519_fe_pow"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_pow": "lean/Proofs/Ed25519FePow/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_pow": "Crypto.Ed25519.FePow.RISCV64.ed25519_fe_pow.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_fe_pow"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_pow": "lean/Proofs/Ed25519FePow/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_pow": "Crypto.Ed25519.FePow.ARM64.ed25519_fe_pow.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_fe_pow"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_pow": "lean/Proofs/Ed25519FePow/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_pow": "Crypto.Ed25519.FePow.X86_64.ed25519_fe_pow.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_fe_pow"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_pow": "lean/Proofs/Ed25519FePow/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_pow": "Crypto.Ed25519.FePow.ARM64.ed25519_fe_pow.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_fe_pow"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_pow": "lean/Proofs/Ed25519FePow/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_pow": "Crypto.Ed25519.FePow.X86_64.ed25519_fe_pow.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Ed25519.FePow.reference",
+      "modules": [
+        "lean/Reference/Ed25519PublicKey.lean",
+        "lean/Reference/SHA512Block.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+    },
+    "image": "lean/Models/Ed25519PublicKeyImage.lean",
+    "artifact_check": "tests/runner/check_ed25519_fe_pow_linked_images.py",
+    "runtime_binding": "The exact entry, all linked callees including the fixed 32-byte SHA-512 path, four link-relative Ed25519/SHA-512 table loads and the SHA-512 initialization pool are bound on all seven targets. RV64 includes the trailing compressed-return fetch parcels.",
+    "expected_manifest_variable": "ED25519_FE_POW_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "ED25519_FE_POW_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-ed25519-fe-pow.json"
+  },
   "ed25519_public_key_equal": {
     "proof_id": "equal",
     "targets": {

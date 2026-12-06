@@ -11,6 +11,7 @@ open Crypto.SHA512Block.X86_64 (MachineSeedPath)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
 open Crypto.HMACSHA256.X86_64 (savedBase)
 open Crypto.X86_64 (byteView)
+open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.Ed25519.PublicKey.X86_64
   (FieldReadBytes PowerNativeRestored PowerSavedCells ReadingCopy callerPower_nativeRestore fieldAt
     fragmentPlacement_fromText fragment_keepsText observedDataGrants pointDecode powerCopy_code powerCopy_fromImage
@@ -155,23 +156,34 @@ structure Finished {base : Val} (call : Invocation base) : Prop where
   restore : PowerAccess base call.auth (powerStatus (powerFinished base call.cpu)) powerRestore
   path : LinkedPath base call.auth call.cpu (powerReturned (powerFinished base call.cpu))
 
+private structure ExitRun {base : Val} (call : Invocation base) (last : Cpu) : Prop where
+  abi : PowerNativeRestored call.cpu (powerStatus last)
+  copyPC : (powerCopied last).rip = base + 197#64
+  copyStack : (powerCopied last).regs.get .rsp = last.regs.get .rsp
+  copyLive : (powerCopied last).ms = none
+  copy : PowerAccess base call.auth last powerOutputCode
+  zero : PowerAccess base call.auth (powerCopied last) [successStatus]
+  restore : PowerAccess base call.auth (powerStatus last) powerRestore
+  path : LinkedPath base call.auth last (powerReturned last)
+
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 3500000 in
-theorem finish {base : Val} (call : Invocation base) : Finished call := by
+private theorem exit_run {base : Val} (call : Invocation base) (last : Cpu)
+    (text : loaded powerImage base last) (initialPC : last.rip = base + 162#64) (initialLive : last.ms = none)
+    (initialStack : last.regs.get .rsp = callerStack call.cpu 72#64)
+    (destination : last.regs.get .rbx = call.cpu.regs.get .rdx)
+    (savedCells : (powerCopied last).ms = none → PowerSavedCells call.cpu (powerStatus last)) :
+    ExitRun call last := by
   let s := call.cpu
-  let last := powerFinished base s
-  let ran := run_power call
-  obtain ⟨_, path⟩ := ran.path
   have input : FieldReadBytes call.auth (last.regs.get .rsp + 32#64) 32 := by
     intro j fit
     have address : last.regs.get .rsp + 32#64 + BitVec.ofNat 64 j =
         (stackRegion s).base + BitVec.ofNat 64 (112 + j) := by
-      rw [ran.stack, local_stack call, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.add_assoc (80#64 : Val),
+      rw [initialStack, local_stack call, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.add_assoc (80#64 : Val),
         ← show BitVec.ofNat 64 112 = (80#64 : Val) + 32#64 from rfl, ← BitVec.ofNat_add]
     rw [address]
     exact call.stackRead (112 + j) (by omega)
   have copy := powerCopy_fromImage (image := powerImage) (base := base) (auth := call.auth) (s := last) (by decide +kernel) call.code
-    (path.keeps_text call.text call.code) ran.pc ran.live input (ran.destination.symm ▸ call.outputWrite)
+    text initialPC initialLive input (destination.symm ▸ call.outputWrite)
   have status := status_view (powerCopied last) copy.live
   have noData : observedDataGrants call.auth [successStatus] (powerCopied last) :=
     ⟨⟨[], rfl, by simp⟩, trivial⟩
@@ -181,8 +193,8 @@ theorem finish {base : Val} (call : Invocation base) : Finished call := by
   have pc : (powerStatus last).rip = base + 199#64 := by
     rw [show (powerStatus last).rip = _ from status.2.2.1, copyPC, BitVec.add_assoc]
     rfl
-  have stack : (powerStatus last).regs.get .rsp = callerStack s 72#64 := status.2.1.trans (copy.stack.trans ran.stack)
-  have restore := callerPower_nativeRestore call.live status.2.2.2 stack (saved_after_status call ran copy.live) call.returnPC
+  have stack : (powerStatus last).regs.get .rsp = callerStack s 72#64 := status.2.1.trans (copy.stack.trans initialStack)
+  have restore := callerPower_nativeRestore call.live status.2.2.2 stack (savedCells copy.live) call.returnPC
   have savedSlot : (powerStatus last).regs.get .rsp + 72#64 = savedBase s := restore.slot
   have grants : FieldReadBytes call.auth ((powerStatus last).regs.get .rsp + 72#64) 56 := by
     rw [savedSlot]
@@ -202,8 +214,19 @@ theorem finish {base : Val} (call : Invocation base) : Finished call := by
   have rest : PowerPath base call.auth last (powerReturned last) :=
     .trans (.fragment (MachineSeedPath.fragment copy.placement))
       (.trans (.fragment (MachineSeedPath.fragment zero)) (.fragment (MachineSeedPath.fragment tail)))
+  exact ⟨restore, copy.pc, copy.stack, copy.live, copy.placement, zero, tail, rest.linked⟩
+
+set_option maxRecDepth 8192 in
+theorem finish {base : Val} (call : Invocation base) : Finished call := by
+  let s := call.cpu
+  let last := powerFinished base s
+  have ran := run_power call
+  obtain ⟨_, path⟩ := ran.path
+  have tail := exit_run call last (path.keeps_text call.text call.code) ran.pc ran.live ran.stack
+    ran.destination (saved_after_status call ran)
   have math := returned_reference base _ s call.exponentFits ran.rounds (reading_copy call ran)
-    ran.destination ran.live copy.live restore.target
-  exact ⟨restore, math.1, math.2, copy.pc, copy.stack, copy.placement, zero, tail, ran.path.trans rest.linked⟩
+    ran.destination ran.live tail.copyLive tail.abi.target
+  exact ⟨tail.abi, math.1, math.2, tail.copyPC, tail.copyStack, tail.copy, tail.zero, tail.restore,
+    ran.path.trans tail.path⟩
 
 end Crypto.Ed25519.FePow.X86_64
