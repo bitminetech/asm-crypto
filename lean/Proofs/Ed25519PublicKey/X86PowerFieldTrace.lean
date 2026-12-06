@@ -44,7 +44,7 @@ private theorem powerSetup_view (square : Bool) (s : Cpu) (live : s.ms = none) :
     constructor <;> simp (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc]
 
 set_option maxRecDepth 8192 in
-private theorem powerSetupObserved (square : Bool) {s t : Cpu} (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
+theorem powerSetupObserved (square : Bool) {s t : Cpu} (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
     observeScalarCode (powerFieldArgs square) s = observeScalarCode (powerFieldArgs square) t := by
   let first : Instr := ⟨.lea .q .rdi {base := some .rsp, disp := 32#64}, 5⟩
   let second : Instr := ⟨.lea .q .rsi {base := some .rsp, disp := 32#64}, 5⟩

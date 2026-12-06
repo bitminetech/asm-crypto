@@ -33,7 +33,7 @@ private theorem powerOutput_data (s : CPU) (apart : PowerOutputAccess s) (n : Na
 
 set_option maxRecDepth 8192 in
 theorem powerOutput_fromMemory {s : CPU} {base : Addr}
-    (text : CallerText powerInstructions base 176 s) (pc : s.pc = base + 120#64) (baseEven : base.toNat % 2 = 0)
+    (text : CallerText powerInstructions base 178 s) (pc : s.pc = base + 120#64) (baseEven : base.toNat % 2 = 0)
     (source : PointByteArea s (s.reg 2#5 + 32#64) 32) (target : PointByteArea s (s.reg 8#5) 32)
     (apart : PowerOutputAccess s) :
     SegmentAccess powerOutputImage powerOutputCode s (execute powerOutputCode s) := by
@@ -51,21 +51,26 @@ theorem powerOutput_fromMemory {s : CPU} {base : Addr}
     · exact source.readWord (8 * i) (by omega) (by omega)
     · exact target.writeWord (8 * i) (by omega) (by omega)
   exact segmentFromLoadedText base (powerInstructions.take 47) powerOutputImage (powerInstructions.drop 55)
-    powerOutputCode pc even (by rw [split]; exact text.loaded) 176 text.ram text.exec
+    powerOutputCode pc even (by rw [split]; exact text.loaded) 178 text.ram text.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
     (fun a h => (allowed a h).1) (fun a h => (allowed a h).2)
 
 set_option maxRecDepth 8192 in
 theorem powerReturn_fromMemory {s : CPU} {base : Addr}
-    (text : CallerText powerInstructions base 176 s) (pc : s.pc = base + 144#64) (baseEven : base.toNat % 2 = 0)
+    (text : CallerText powerInstructions base 178 s) (pc : s.pc = base + 144#64) (baseEven : base.toNat % 2 = 0)
     (frame : PointByteArea s (s.reg 2#5 + 64#64) 104) :
-    SegmentAccess powerReturnImage powerReturnCode s (execute powerReturnCode s) := by
+    SegmentAccess powerReturnImage powerReturnWithStatus s (execute powerReturnWithStatus s) := by
   have split : powerInstructions.take 55 ++ powerReturnImage = powerInstructions := List.take_append_drop _ _
   have even : s.pc.toNat % 2 = 0 := by rw [pc]; exact forwardEven base 144 baseEven (by decide)
-  have allowed (a : Access) (present : a ∈ dataEvents powerReturnCode s) :
+  have allowed (a : Access) (present : a ∈ dataEvents powerReturnWithStatus s) :
       a.permitted s.mem = true ∧ RAMWindow a.span.1 a.span.2 := by
-    unfold powerReturnCode at present
-    rw [callerLeaveData] at present
+    have statusFrame (u : CPU) : (Op.step powerStatus u).reg 2#5 = u.reg 2#5 := by
+      simp (config := {decide := true}) [powerStatus, Crypto.Poly1305.RISCV64.scalar,
+        Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+        Crypto.RISCV64.Instruction.step, CPU.reg, CPU.put, CPU.advance]
+    change a ∈ dataEvents (powerStatus :: callerLeave 64) s at present
+    change a ∈ dataEvents (callerLeave 64) (Op.step powerStatus s) at present
+    rw [callerLeaveData, statusFrame] at present
     obtain ⟨slot, used, eq⟩ := List.mem_map.mp present
     have bound := of_decide_eq_true (List.all_eq_true.mp
       (show frameSlots.all (fun r => decide (r.index < 13)) = true by decide +kernel) slot used)
@@ -75,7 +80,7 @@ theorem powerReturn_fromMemory {s : CPU} {base : Addr}
     rw [savedOffset, BitVec.ofNat_add, ← BitVec.add_assoc]
     exact frame.readWord (8 * slot.index) (by omega) (by omega)
   exact segmentFromLoadedText base (powerInstructions.take 55) powerReturnImage []
-    powerReturnCode pc even (by rw [List.append_nil, split]; exact text.loaded) 176 text.ram text.exec
+    powerReturnWithStatus pc even (by rw [List.append_nil, split]; exact text.loaded) 178 text.ram text.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
     (fun a h => (allowed a h).1) (fun a h => (allowed a h).2)
 

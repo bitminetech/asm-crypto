@@ -795,9 +795,9 @@ LOCAL_FUNCTION crypto_ed25519_point_encode
     ENTER   96
     mv      s0, a0
     mv      s1, a1
-    mv      a0, sp
-    addi    a1, s1, 64
-    lla     a2, 300f
+    addi    a0, s1, 64
+    lla     a1, 300f
+    mv      a2, sp
     call    crypto_ed25519_fe_pow
     addi    a0, sp, 32
     mv      a1, s1
@@ -888,8 +888,8 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     FMUL    DC_V7, DC_V7, DC_V
     FMUL    DC_T, DC_U, DC_V7               # x = u v^3 (u v^7)^((p - 5) / 8)
     addi    a0, sp, DC_T
-    addi    a1, sp, DC_T
-    lla     a2, 301f
+    lla     a1, 301f
+    mv      a2, a0
     call    crypto_ed25519_fe_pow
     FMUL    DC_X, DC_U, DC_V3
     FMUL    DC_X, DC_X, DC_T
@@ -942,15 +942,15 @@ END_FUNCTION crypto_ed25519_point_decode
 /* ---------------------------------------------------------------- Field arithmetic */
 
 /*
- * crypto_ed25519_fe_pow(result, a, exponent): a^exponent for a public
+ * crypto_ed25519_fe_pow(a, exponent, result): a^exponent for a public
  * exponent below 2^255, by squaring and multiplying from bit 254 down.
  * s0 result, s1 bit, s2 exponent. a at sp, the running value at sp + 32.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_pow
     ENTER   64
-    mv      s0, a0
-    mv      s2, a2
-    COPY32  sp, 0, a1, 0
+    mv      s0, a2
+    mv      s2, a1
+    COPY32  sp, 0, a0, 0
     SETSMALL sp, 32, 1
     li      s1, 254
 1:  addi    a0, sp, 32
@@ -971,6 +971,7 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
 2:  addi    s1, s1, -1
     bgez    s1, 1b
     COPY32  s0, 0, sp, 32
+    li      a0, CRYPTO_OK
     LEAVE   64
 END_FUNCTION crypto_ed25519_fe_pow
 

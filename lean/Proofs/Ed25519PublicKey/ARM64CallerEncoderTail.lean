@@ -28,8 +28,8 @@ structure EncoderTailState (root base dst : Word) (s : Arm64.State) (pc : Nat) :
   rights : PointStackGrants root s
   outputRights : ∀ i : Fin 4, s.mem.canWrite (dst + BitVec.ofNat 64 (i.val * 8)) 8 = true
   code : (encodeProgram base).CodeLoaded s.mem
-  fieldCode : (fieldProgram .mul (base + 1280#64)).CodeLoaded s.mem
-  freezeCode : (freezeProgram (base + 1152#64)).CodeLoaded s.mem
+  fieldCode : (fieldProgram .mul (base + 1296#64)).CodeLoaded s.mem
+  freezeCode : (freezeProgram (base + 1168#64)).CodeLoaded s.mem
   available : 1504 ≤ root.toNat
   aligned : root &&& 15#64 = 0#64
 
@@ -45,8 +45,8 @@ theorem callerEncoderAfterPower {windows : Bool} {base : Word} {s : Arm64.State}
     (entry : CallerEncodeEntry windows base s) (power : CallerEncodePowerEntry windows base s)
     (finish : CallerPowerFinish windows base s) (call : PublicKeyEntryCall windows base s)
     (encCode : (encodeProgram (base + 3760#64)).CodeLoaded s.mem)
-    (mulCode : (fieldProgram .mul (base + 3760#64 + 1280#64)).CodeLoaded s.mem)
-    (freezeCode : (freezeProgram (base + 3760#64 + 1152#64)).CodeLoaded s.mem)
+    (mulCode : (fieldProgram .mul (base + 3760#64 + 1296#64)).CodeLoaded s.mem)
+    (freezeCode : (freezeProgram (base + 3760#64 + 1168#64)).CodeLoaded s.mem)
     (outputRights : ∀ i : Fin 4, s.mem.canWrite
       ((publicKeyEncodeEntry windows s).readReg64 .x0 + BitVec.ofNat 64 (i.val * 8)) 8 = true) :
     EncoderTailState s.sp (base + 3760#64) ((publicKeyEncodeEntry windows s).readReg64 .x0)
@@ -92,34 +92,34 @@ private theorem encodeTailMulAccess {root base dst s entry} {pc : Nat} (call : E
     exact beq_iff_eq.mpr (subAligned root 480 (by have := call.available; omega) (by decide) call.aligned)
 
 structure EncoderMulStage (root base dst : Word) (s : Arm64.State) (site : Nat) (args : List Arm64.Instr) : Prop where
-  link : EncodeCall site 1280#64 args base s
-  access : FieldAccess .mul (encodeCallEntry site 1280#64 args s)
-  text : (fieldProgram .mul (base + 1280#64)).CodeLoaded (encodeCallEntry site 1280#64 args s).mem
-  next : EncoderTailState root base dst (runDecoded (fieldOperations .mul) (encodeCallEntry site 1280#64 args s)) (site + 4)
-  path : LinkedPath s (runDecoded (fieldOperations .mul) (encodeCallEntry site 1280#64 args s))
+  link : EncodeCall site 1296#64 args base s
+  access : FieldAccess .mul (encodeCallEntry site 1296#64 args s)
+  text : (fieldProgram .mul (base + 1296#64)).CodeLoaded (encodeCallEntry site 1296#64 args s).mem
+  next : EncoderTailState root base dst (runDecoded (fieldOperations .mul) (encodeCallEntry site 1296#64 args s)) (site + 4)
+  path : LinkedPath s (runDecoded (fieldOperations .mul) (encodeCallEntry site 1296#64 args s))
 
 set_option maxRecDepth 8192 in
 theorem encoderMulStage {root base dst : Word} {s : Arm64.State} {site : Nat} {instructions : List Arm64.Instr}
     (call : EncoderTailState root base dst s (site - 4 * instructions.length))
     (fits : site < 2^64) (decode : checkStraightLine encodeProgram (site - 4 * instructions.length) instructions = true)
-    (target : decodeAt encodeProgram site = some (.bl (1280#64 - BitVec.ofNat 64 site)))
+    (target : decodeAt encodeProgram site = some (.bl (1296#64 - BitVec.ofNat 64 site)))
     (sitePC : (runDecoded instructions s).pc = base + BitVec.ofNat 64 site)
     (siteLive : (runDecoded instructions s).status = .Running)
     (out input : Nat) (outFits : 1056 + out ≤ 1504) (inputFits : 1312 + input ≤ 1504)
-    (geometry : EncodeCallGeometry s (encodeCallEntry site 1280#64 instructions s)
+    (geometry : EncodeCallGeometry s (encodeCallEntry site 1296#64 instructions s)
       (s.sp + BitVec.ofNat 64 out) (s.readReg64 .x20 + BitVec.ofNat 64 input) s.sp) :
     EncoderMulStage root base dst s site instructions := by
   let args := runDecoded instructions s
-  let entry := encodeCallEntry site 1280#64 instructions s
-  let delta := 1280#64 - BitVec.ofNat 64 site
-  have link : EncodeCall site 1280#64 instructions base s := ⟨call.entry, call.code, sitePC, siteLive⟩
-  have actual := encodeLinked_replays site 1280#64 instructions base s link fits decode target
+  let entry := encodeCallEntry site 1296#64 instructions s
+  let delta := 1296#64 - BitVec.ofNat 64 site
+  have link : EncodeCall site 1296#64 instructions base s := ⟨call.entry, call.code, sitePC, siteLive⟩
+  have actual := encodeLinked_replays site 1296#64 instructions base s link fits decode target
   have forms : [Arm64.Instr.bl delta].all linkedInstruction = true := by simp [linkedInstruction, linkedControl]
   have prefixPath : LinkedPath s entry := actual.prepare.linked.trans (LinkedPath.from actual.entry forms)
   obtain ⟨events, ran⟩ := prefixPath
   have code := ran.keepsCode call.fieldCode
   have ops := encodeTailMulAccess call out input outFits inputFits geometry
-  have body := field_replays .mul (base + 1280#64) entry ops actual.pc actual.live code
+  have body := field_replays .mul (base + 1296#64) entry ops actual.pc actual.live code
   have bodyPath : LinkedPath entry (runDecoded (fieldOperations .mul) entry) := by
     obtain ⟨_, replay⟩ := body
     have allowed : (fieldOperations .mul).all linkedInstruction = true := by decide +kernel

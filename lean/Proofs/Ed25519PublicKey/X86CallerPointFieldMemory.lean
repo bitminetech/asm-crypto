@@ -31,10 +31,10 @@ structure PointFieldWindows (op : PointOperation) (base : Val) (auth : Authority
   outputRead : FieldReadBytes auth (s.regs.get .rbx) 128
   outputWrite : FieldWriteBytes auth (s.regs.get .rbx) 128
   output : s.regs.get .rbx = s.regs.get .rsp + coreResultDelta op
-  coefficient : op = .addition → FieldReadBytes auth (base + 3856#64) 32
-  coefficientOutside : op = .addition → SpanOutside (base + 3856#64) (s.regs.get .rsp - 80#64)
+  coefficient : op = .addition → FieldReadBytes auth (base + 3840#64) 32
+  coefficientOutside : op = .addition → SpanOutside (base + 3840#64) (s.regs.get .rsp - 80#64)
   coefficientOutsideLink : op = .addition → ∀ j : Fin 32,
-    8 ≤ (base + 3856#64 + BitVec.ofNat 64 j.val - (s.regs.get .rsp - 8#64)).toNat
+    8 ≤ (base + 3840#64 + BitVec.ofNat 64 j.val - (s.regs.get .rsp - 8#64)).toNat
 
 def slotFits (op : PointOperation) (slot : DataArg) : Prop :=
   match slot with
@@ -163,7 +163,7 @@ theorem literalMatches (op : PointOperation) :
       | .data _ => true
       | .twiceCoefficient =>
         decide (BitVec.ofNat 64 (pointCallArgsOffset op i) + BitVec.ofNat 64 (prepareAddress (callAt op i).destination .rdi).len +
-          BitVec.ofNat 64 (prepareAddress (callAt op i).left .rsi).len + 7#64 + 0xcde#64 = 3856#64)) = true := by
+          BitVec.ofNat 64 (prepareAddress (callAt op i).left .rsi).len + 7#64 + 0xcce#64 = 3840#64)) = true := by
   cases op <;> decide +kernel
 
 set_option maxRecDepth 8192 in
@@ -251,7 +251,7 @@ theorem pointField_fromWindows {op base auth s} (i : Fin (pointCallList op).leng
       have lit := literalMatches op i
       change (match c.right with | .data _ => true | .twiceCoefficient => _) = true at lit
       rw [right] at lit
-      have eq : rightArgument c s = base + 3856#64 := by
+      have eq : rightArgument c s = base + 3840#64 := by
         rw [rightArgument, right, pc]
         have x := of_decide_eq_true lit
         simp only [BitVec.add_assoc] at x ⊢

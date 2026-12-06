@@ -29,10 +29,10 @@ private theorem KeepsStack.append {first next : List Arm64.Instr}
   rw [run_append, b, a]
 
 private theorem powerSetup_stack (s : Arm64.State) : (runDecoded powerSetup s).sp = s.sp := by
-  let beginCode : List Arm64.Instr := [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0,
-    .logicalShift .W64 .ORR .x21 .xzr .x2 .LSL 0]
-  let load1 : Arm64.Instr := .ldp .W64 false .x9 .x10 (.Offset .x1 0)
-  let load2 : Arm64.Instr := .ldp .W64 false .x11 .x12 (.Offset .x1 16)
+  let beginCode : List Arm64.Instr := [.logicalShift .W64 .ORR .x19 .xzr .x2 .LSL 0,
+    .logicalShift .W64 .ORR .x21 .xzr .x1 .LSL 0]
+  let load1 : Arm64.Instr := .ldp .W64 false .x9 .x10 (.Offset .x0 0)
+  let load2 : Arm64.Instr := .ldp .W64 false .x11 .x12 (.Offset .x0 16)
   let store1 : Arm64.Instr := .stp .W64 .x9 .x10 (.Offset .sp 0)
   let store2 : Arm64.Instr := .stp .W64 .x11 .x12 (.Offset .sp 16)
   let one : Arm64.Instr := .moveWide .W64 .MOVZ .x9 1#16 0
@@ -42,8 +42,8 @@ private theorem powerSetup_stack (s : Arm64.State) : (runDecoded powerSetup s).s
   have code : powerSetup = beginCode ++ [load1] ++ [load2] ++ [store1] ++ [store2] ++ [one] ++
       [store3] ++ [store4] ++ [count] := rfl
   have init : KeepsStack beginCode := fun _ => rfl
-  have l1 : KeepsStack [load1] := fun t => loadOffset_stack t 9 10 .x1 0
-  have l2 : KeepsStack [load2] := fun t => loadOffset_stack t 11 12 .x1 16
+  have l1 : KeepsStack [load1] := fun t => loadOffset_stack t 9 10 .x0 0
+  have l2 : KeepsStack [load2] := fun t => loadOffset_stack t 11 12 .x0 16
   have s1 : KeepsStack [store1] := fun t => storeOffset_stack t .x9 .x10 .sp 0
   have s2 : KeepsStack [store2] := fun t => storeOffset_stack t .x11 .x12 .sp 16
   have s3 : KeepsStack [store3] := fun t => storeOffset_stack t .x9 .xzr .sp 32
@@ -157,7 +157,7 @@ theorem powerReturned_stack {base s} (place : PowerPlacement base s) (input : Po
     exact (powerOutput_stack _).trans final
   have restored : (powerReturned base s).sp = (powerCopied base s).sp + 64#64 + 96#64 := by
     unfold powerReturned
-    exact powerRestore_stack _ input.aligned input.readable
+    exact powerRestore_stack (powerStatusReady (powerCopied base s)) input.aligned input.readable
   rw [restored, copied, BitVec.sub_add_cancel, BitVec.sub_add_cancel]
 
 end Crypto.Ed25519.PublicKey.ARM64

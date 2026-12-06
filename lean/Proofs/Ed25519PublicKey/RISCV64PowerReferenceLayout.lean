@@ -45,7 +45,7 @@ private theorem powerSquared_table (s : CPU) (n : Nat) (table : PowerExponentTab
 set_option maxRecDepth 8192 in
 def powerReference_fromLinkedTable (s : CPU) (pcEven : s.pc.toNat % 2 = 0)
     (geom : PowerInputCopyGeometry s) (table : PowerExponentTable (powerEntered s)) :
-    PowerReferenceInput (powerEntered s) (fieldAt s (s.reg 11#5)) := by
+    PowerReferenceInput (powerEntered s) (fieldAt s (s.reg 10#5)) := by
   let start := powerEntered s
   let rounds := powerEntered_roundGeometry s pcEven
   have entered := powerEntered_control s

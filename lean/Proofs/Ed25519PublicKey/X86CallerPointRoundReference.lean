@@ -47,7 +47,7 @@ theorem callerPointRound_data {windows root auth s q} (i : Fin 256)
     (pc : s.rip = imageBase windows root .pointMul + 363#64)
     (count : s.regs.get .r12 = BitVec.ofNat 64 i.val)
     (coefficient : PointRoundCoefficient .addition (imageBase windows root .pointMul) auth s)
-    (literal : PointCoefficientLiteral auth (imageBase windows root .pointAdd + 3856#64) s)
+    (literal : PointCoefficientLiteral auth (imageBase windows root .pointAdd + 3840#64) s)
     (baseInput : (pointAt (mulDoubled s) ((mulDoubled s).regs.get .rsp + 256#64)).point = q) :
     MulRoundData auth s q := by
   let doubled := mulDoubled s
@@ -64,7 +64,7 @@ theorem callerPointRound_data {windows root auth s q} (i : Fin 256)
   have nextMemory := mem.follow doubleStack
   have nextCoeff := coefficient.follow doubleStack
   have addLiteral (h : PointOperation.addition = .addition) :
-      PointCoefficientLiteral auth (imageBase windows root (pointRoutine .addition) + 3856#64) doubled :=
+      PointCoefficientLiteral auth (imageBase windows root (pointRoutine .addition) + 3840#64) doubled :=
     literal.follow doublePath
   have addData := callerPointCoreReference nextImage nextMemory doubleLive core.addCall nextCoeff addLiteral
   have doubleSnap := callerSnapshots_fromMemory (op := .doubling) images mem live pc

@@ -90,9 +90,9 @@ private theorem encoderArg_control (call : EncodeCall) (i : Instr) (seen : i ∈
     rcases seen with rfl | rfl | rfl | rfl | rfl
     · exact encoderMov_control s .rbx .rdi live (by decide)
     · exact encoderMov_control s .rbp .rsi live (by decide)
-    · exact encoderMov_control s .rdi .rsp live (by decide)
-    · exact encoderLea_control s .rsi {base := some .rbp, disp := 64#64} 4 live (by decide) rfl
-    · exact encoderLea_control s .rdx {ripRel := true, disp := 2350#64} 7 live (by decide) rfl
+    · exact encoderLea_control s .rdi {base := some .rbp, disp := 64#64} 4 live (by decide) rfl
+    · exact encoderLea_control s .rsi {ripRel := true, disp := 2337#64} 7 live (by decide) rfl
+    · exact encoderMov_control s .rdx .rsp live (by decide)
   | affineX =>
     simp only [EncodeCall.args, encodeXArgs, List.mem_cons, List.mem_nil_iff, or_false] at seen
     rcases seen with rfl | rfl | rfl

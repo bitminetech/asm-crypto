@@ -19,7 +19,7 @@ theorem parentExpandArgs (s : Cpu) (live : s.ms = none) :
 theorem parentMultiplyArgs (s : Cpu) (live : s.ms = none) :
     let ready := run publicKeyMultiplyArgs s
     ready.regs.get .rdi = s.regs.get .rsp + 64#64 ∧ ready.regs.get .rsi = s.regs.get .rsp ∧
-      ready.regs.get .rdx = s.rip + 7320#64 ∧ ready.regs.get .rbx = s.regs.get .rbx ∧
+      ready.regs.get .rdx = s.rip + 7304#64 ∧ ready.regs.get .rbx = s.regs.get .rbx ∧
       ready.regs.get .rsp = s.regs.get .rsp ∧ ready.mem = s.mem := by
   simp only [publicKeyMultiplyArgs, run, List.foldl_cons, List.foldl_nil]
   rw [step_lea .q .rdi _ live rfl]
@@ -66,7 +66,7 @@ theorem publicKeyMultiply_arguments {windows base authority s} (path : PublicKey
     let called := publicMultiplyEntry windows s
     let parent := publicExpanded windows s
     called.regs.get .rdi = parent.regs.get .rsp + 64#64 ∧ called.regs.get .rsi = parent.regs.get .rsp ∧
-      called.regs.get .rdx = parent.rip + 7320#64 ∧ called.regs.get .rbx = parent.regs.get .rbx ∧
+      called.regs.get .rdx = parent.rip + 7304#64 ∧ called.regs.get .rbx = parent.regs.get .rbx ∧
       called.regs.get .rsp = parent.regs.get .rsp - 8#64 := by
   have before := parentMultiplyArgs (publicExpanded windows s) running
   have call := call_operands (publicMultiplyReady windows s) publicMultiplyDisplacement path.multiplyCall.live path.multiplyCall.canonical

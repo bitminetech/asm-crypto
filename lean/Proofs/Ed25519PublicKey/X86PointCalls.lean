@@ -22,12 +22,12 @@ def callOffsets : PointOperation → List Nat
   | .doubling => [178, 201, 224, 253, 282, 304, 333, 362, 391, 420, 444, 469, 494, 519]
 
 def fieldTarget : PointOperation → FieldOperation → Nat
-  | .addition, .add => 3632
-  | .addition, .sub => 3712
-  | .addition, .mul => 3088
-  | .doubling, .add => 2768
-  | .doubling, .sub => 2848
-  | .doubling, .mul => 2224
+  | .addition, .add => 3616
+  | .addition, .sub => 3696
+  | .addition, .mul => 3072
+  | .doubling, .add => 2752
+  | .doubling, .sub => 2832
+  | .doubling, .mul => 2208
 
 def prepareAddress (p : DataArg) (destination : GPR) : Instr :=
   match p with
@@ -40,7 +40,7 @@ def pointArgs (call : PointCall) : List Instr :=
   [prepareAddress call.destination .rdi, prepareAddress call.left .rsi,
     match call.right with
     | .data arg => prepareAddress arg .rdx
-    | .twiceCoefficient => ⟨.lea .q .rdx {ripRel := true, disp := 0xcde#64}, 7⟩]
+    | .twiceCoefficient => ⟨.lea .q .rdx {ripRel := true, disp := 0xcce#64}, 7⟩]
 
 def fieldBranch (op : PointOperation) (offset : Nat) (call : PointCall) : Instr :=
   ⟨.call (.rel (BitVec.ofNat 64 (fieldTarget op call.operation) - BitVec.ofNat 64 (offset + 5))), 5⟩

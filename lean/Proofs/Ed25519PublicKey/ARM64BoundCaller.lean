@@ -15,9 +15,9 @@ theorem publicKey_scheduledResultFromCaller {windows base s} {seed : Vector UInt
     (loadedSeed : CallerSeedLoaded s seed) (loadedIV : InitHashLoaded windows base s)
     (readSeed : ∀ i : Fin 4, s.mem.canRead (s.readReg64 .x0 + BitVec.ofNat 64 (8 * i.val)) 8 = true)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6112#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
-    (loadedBase : BasePointLoaded s (base + 6112#64))
-    (loadedCoefficient : fieldAt s (base + 5880#64) = linkedTwiceCoefficient)
+      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
+    (loadedBase : BasePointLoaded s (base + 6128#64))
+    (loadedCoefficient : fieldAt s (base + 5896#64) = linkedTwiceCoefficient)
     (keptAfterExpand : ∀ (i : Fin 12) (j : Fin 8),
       let addr := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
       (publicKeyExpanded windows s).mem.cells addr = (publicKeySaved s).mem.cells addr)

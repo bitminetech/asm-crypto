@@ -63,11 +63,11 @@ theorem callerPower_product {root base table s i} (call : PowerLoopCaller root b
   have alive := control.2.trans probe.live
   have text := (call.text.transport probe.path).code
   have prep := PowerPath.fragment power_decodes.2.2.2.2.2.1 taken text alive
-  have branch := linkedBranch_replays Ed25519PublicKeyImage.ARM64.fe_pow base site 116 (304#64 - 116#64)
+  have branch := linkedBranch_replays Ed25519PublicKeyImage.ARM64.fe_pow base site 116 (320#64 - 116#64)
     (by decide) power_decodes.2.2.2.2.2.2.1 sitePC (prep.keepCode text) alive
-  have forms : [Arm64.Instr.bl (304#64 - 116#64)].all linkedInstruction = true := by decide +kernel
+  have forms : [Arm64.Instr.bl (320#64 - 116#64)].all linkedInstruction = true := by decide +kernel
   have toward : LinkedPath s (productEntry s) := probe.path.trans (prep.linked.trans (LinkedPath.from branch forms))
-  have view := linkedBranch_effect site (304#64 - 116#64)
+  have view := linkedBranch_effect site (320#64 - 116#64)
   have args := productArguments s
   have moved := args.2.2.2.1.symm
   have stack := args.2.2.2.1.trans probe.stack
@@ -76,11 +76,11 @@ theorem callerPower_product {root base table s i} (call : PowerLoopCaller root b
       (args.1.trans (congrArg (· + 32#64) moved)) (args.2.1.trans (congrArg (· + 32#64) moved))
       (args.2.2.1.trans (moved.trans (BitVec.add_zero _).symm)) call.stackFits call.stackAligned (call.rights.transport toward)
   have code := (call.text.transport toward).multiplication
-  have destination : (productEntry s).pc = base + 304#64 := by
+  have destination : (productEntry s).pc = base + 320#64 := by
     rw [show (productEntry s).pc = _ from view.target, sitePC, BitVec.add_assoc]
     rfl
   have entering := view.status.trans alive
-  have body := field_replays .mul (base + 304#64) (productEntry s) access destination entering code
+  have body := field_replays .mul (base + 320#64) (productEntry s) access destination entering code
   have result := field_result .mul (productEntry s) access
   have link := result.returned.trans view.link
   have back : (multiplied s).pc = base + 120#64 := by

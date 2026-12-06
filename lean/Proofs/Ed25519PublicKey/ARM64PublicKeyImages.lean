@@ -15,7 +15,7 @@ def publicKeyExpandArgs : List Arm64.Instr :=
     .addSubImm .W64 .ADD .x0 .sp 0#12 false]
 def publicKeyMultiplyArgs : List Arm64.Instr :=
   [.addSubImm .W64 .ADD .x0 .sp 64#12 false, .addSubImm .W64 .ADD .x1 .sp 0#12 false,
-    .adr false .x2 0x17a8#64]
+    .adr false .x2 0x17b8#64]
 def publicKeyEncodeArgs : List Arm64.Instr :=
   [.logicalShift .W64 .ORR .x0 .xzr .x19 .LSL 0, .addSubImm .W64 .ADD .x1 .sp 64#12 false]
 def publicKeyStatusCode : List Arm64.Instr := [.moveWide .W64 .MOVZ .x0 0#16 0]

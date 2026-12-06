@@ -25,8 +25,8 @@ def EncodeFieldCall.offset : EncodeFieldCall → Nat
   | .freezeY => 108
 
 def EncodeFieldCall.target : EncodeFieldCall → Word
-  | .mulX | .mulY => 1280#64
-  | .freezeX | .freezeY => 1152#64
+  | .mulX | .mulY => 1296#64
+  | .freezeX | .freezeY => 1168#64
 
 def EncodeFieldCall.site (call : EncodeFieldCall) (s : Arm64.State) := runDecoded call.args s
 

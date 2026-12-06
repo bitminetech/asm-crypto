@@ -34,7 +34,7 @@ structure EncoderPublicMatch (base : Val) (s t : Cpu) : Prop where
   pc : s.rip = t.rip
   sp : s.regs.get .rsp = t.regs.get .rsp
   powerCall : EncodeCallPublicMatch .power (encodeSaved s) (encodeSaved t)
-  power : PowerCallerPublicMatch (base + 1312#64) (encPowerEntry s) (encPowerEntry t)
+  power : PowerCallerPublicMatch (base + 1296#64) (encPowerEntry s) (encPowerEntry t)
   affineXCall : EncodeCallPublicMatch .affineX (encodePowered base s) (encodePowered base t)
   affineX : FieldPublicAddresses (encXEntry base s) (encXEntry base t)
   affineYCall : EncodeCallPublicMatch .affineY (encodeX base s) (encodeX base t)
@@ -65,35 +65,35 @@ theorem encoder_linkedTracePublic_count {windows base a b s t}
     exact callerEnter_tracePublic 104 4 same.pc same.sp (access_live ps.save) (access_live pt.save)
   obtain ⟨_, saveS, saveT⟩ := seedReplay_matched ps.save pt.save save
   obtain ⟨_, powerCallS, powerCallT, powerCallCount⟩ := encodeCall_linkedTracePublic_count ps.power pt.power same.powerCall
-  have powS : PowerPlacement (code + 1312#64) a (encPowerEntry s) := ps.power.callee
-  have powT : PowerPlacement (code + 1312#64) b (encPowerEntry t) := pt.power.callee
+  have powS : PowerPlacement (code + 1296#64) a (encPowerEntry s) := ps.power.callee
+  have powT : PowerPlacement (code + 1296#64) b (encPowerEntry t) := pt.power.callee
   have mathS := ms.power.math
   have mathT := mt.power.math
   have powerSame := same.power
-  have powerOffset : code + 1312#64 = imageBase windows base .fieldPower := offsets.2.1
+  have powerOffset : code + 1296#64 = imageBase windows base .fieldPower := offsets.2.1
   rw [powerOffset] at powS powT mathS mathT powerSame
   obtain ⟨_, powerS, powerT, powerCount⟩ := power_linkedTracePublic_count powS powT mathS mathT powerSame
   rw [← powerOffset] at powerS powerT
   obtain ⟨_, xCallS, xCallT, xCallCount⟩ := encodeCall_linkedTracePublic_count ps.affineX pt.affineX same.affineXCall
-  have xS : FieldPlacement .mul (code + 1680#64) a (encXEntry code s) := ps.affineX.callee
-  have xT : FieldPlacement .mul (code + 1680#64) b (encXEntry code t) := pt.affineX.callee
-  have mulOffset : code + 1680#64 = imageBase windows base .fieldMul := offsets.2.2.1
+  have xS : FieldPlacement .mul (code + 1664#64) a (encXEntry code s) := ps.affineX.callee
+  have xT : FieldPlacement .mul (code + 1664#64) b (encXEntry code t) := pt.affineX.callee
+  have mulOffset : code + 1664#64 = imageBase windows base .fieldMul := offsets.2.2.1
   rw [mulOffset] at xS xT
   obtain ⟨_, mulXS, mulXT, mulXCount⟩ := field_linkedTracePublic_count .mul xS xT same.affineX
   obtain ⟨_, yCallS, yCallT, yCallCount⟩ := encodeCall_linkedTracePublic_count ps.affineY pt.affineY same.affineYCall
-  have yS : FieldPlacement .mul (code + 1680#64) a (encYEntry code s) := ps.affineY.callee
-  have yT : FieldPlacement .mul (code + 1680#64) b (encYEntry code t) := pt.affineY.callee
+  have yS : FieldPlacement .mul (code + 1664#64) a (encYEntry code s) := ps.affineY.callee
+  have yT : FieldPlacement .mul (code + 1664#64) b (encYEntry code t) := pt.affineY.callee
   rw [mulOffset] at yS yT
   obtain ⟨_, mulYS, mulYT, mulYCount⟩ := field_linkedTracePublic_count .mul yS yT same.affineY
   obtain ⟨_, fxCallS, fxCallT, fxCallCount⟩ := encodeCall_linkedTracePublic_count ps.freezeX pt.freezeX same.freezeXCall
-  have fxS : FreezePlacement (code + 1536#64) a (encFreezeXEntry code s) := ps.freezeX.callee
-  have fxT : FreezePlacement (code + 1536#64) b (encFreezeXEntry code t) := pt.freezeX.callee
-  have freezeOffset : code + 1536#64 = imageBase windows base .fieldFreeze := offsets.2.2.2.1
+  have fxS : FreezePlacement (code + 1520#64) a (encFreezeXEntry code s) := ps.freezeX.callee
+  have fxT : FreezePlacement (code + 1520#64) b (encFreezeXEntry code t) := pt.freezeX.callee
+  have freezeOffset : code + 1520#64 = imageBase windows base .fieldFreeze := offsets.2.2.2.1
   rw [freezeOffset] at fxS fxT
   obtain ⟨_, freezeXS, freezeXT, freezeXCount⟩ := freeze_linkedTracePublic fxS fxT same.freezeX
   obtain ⟨_, fyCallS, fyCallT, fyCallCount⟩ := encodeCall_linkedTracePublic_count ps.freezeY pt.freezeY same.freezeYCall
-  have fyS : FreezePlacement (code + 1536#64) a (encFreezeYEntry code s) := ps.freezeY.callee
-  have fyT : FreezePlacement (code + 1536#64) b (encFreezeYEntry code t) := pt.freezeY.callee
+  have fyS : FreezePlacement (code + 1520#64) a (encFreezeYEntry code s) := ps.freezeY.callee
+  have fyT : FreezePlacement (code + 1520#64) b (encFreezeYEntry code t) := pt.freezeY.callee
   rw [freezeOffset] at fyS fyT
   obtain ⟨_, freezeYS, freezeYT, freezeYCount⟩ := freeze_linkedTracePublic fyS fyT same.freezeY
   obtain ⟨_, finishS, finishT, finishCount⟩ := encodeOutput_linkedTracePublic_count ps pt same.finish

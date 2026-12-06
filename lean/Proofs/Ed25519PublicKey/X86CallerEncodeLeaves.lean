@@ -53,6 +53,7 @@ structure EncoderLeafResult (windows : Bool) (root : Val) (auth : Authority) (ca
   live : (encodeAfter call (imageBase windows root .pointEncode) s).ms = none
 
 structure EncoderAffineRun (windows : Bool) (root : Val) (auth : Authority) (call : EncodeCall) (s : Cpu) : Prop where
+  which : call = .affineX ∨ call = .affineY
   native : EncoderLeafResult windows root auth call s
   value : FieldResult .mul (encodeCallEntry call s) (encodeAfter call (imageBase windows root .pointEncode) s)
 
@@ -86,10 +87,11 @@ theorem callerEncoder_affineRun {windows root auth call s} (which : call = .affi
   have value : FieldResult .mul entered after := outputEq.symm ▸ field_result place ⟨input.linkCanonical, input.linkApart⟩
   have stack : after.regs.get .rsp = s.regs.get .rsp := by
     rw [value.stack, show entered.regs.get .rsp = _ from branch.stack, BitVec.sub_add_cancel]
-  exact ⟨⟨branch, bind, ⟨branch.args, branch.direct, calleePlace⟩, pre.trans linked, pre,
+  exact ⟨which, ⟨branch, bind, ⟨branch.args, branch.direct, calleePlace⟩, pre.trans linked, pre,
     value.link.trans branch.link, stack, (value.regs 0).trans bind.out, (value.regs 1).trans bind.point, value.live⟩, value⟩
 
 structure EncoderFreezeRun (windows : Bool) (root : Val) (auth : Authority) (call : EncodeCall) (s : Cpu) : Prop where
+  which : call = .freezeX ∨ call = .freezeY
   native : EncoderLeafResult windows root auth call s
   value : CallerFreezeResult (encodeCallEntry call s) (encodeAfter call (imageBase windows root .pointEncode) s)
   transfer : FieldReturn (encodeCallEntry call s)
@@ -125,7 +127,7 @@ theorem callerEncoder_freezeRun {windows root auth call s} (which : call = .free
   have value : CallerFreezeResult entered after := outputEq.symm ▸ callerFreeze_result _ input.live input.transfer
   have stack : after.regs.get .rsp = s.regs.get .rsp := by
     rw [value.stack, show entered.regs.get .rsp = _ from branch.stack, BitVec.sub_add_cancel]
-  exact ⟨⟨branch, bind, ⟨branch.args, branch.direct, calleePlace⟩, pre.trans linked, pre,
+  exact ⟨which, ⟨branch, bind, ⟨branch.args, branch.direct, calleePlace⟩, pre.trans linked, pre,
     value.link.trans branch.link, stack, (value.regs 0).trans bind.out, (value.regs 1).trans bind.point, value.live⟩, value, input.transfer⟩
 
 end Crypto.Ed25519.PublicKey.X86_64

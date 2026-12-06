@@ -17,27 +17,27 @@ private theorem encodeLea (s : Cpu) (dst src : GPR) (off len : Nat) (live : s.ms
   simp [Ea.offset, Value.writeView_q]
 
 private theorem encodeExponent (s : Cpu) (live : s.ms = none) :
-    step ⟨.lea .q .rdx {ripRel := true, disp := 2350#64}, 7⟩ s =
-      {s with regs := s.regs.set .rdx (s.rip + 7#64 + 2350#64), rip := s.rip + 7#64} := by
+    step ⟨.lea .q .rsi {ripRel := true, disp := 2337#64}, 7⟩ s =
+      {s with regs := s.regs.set .rsi (s.rip + 7#64 + 2337#64), rip := s.rip + 7#64} := by
   rw [step_lea _ _ _ live rfl]
   simp [Ea.offset, Value.writeView_q]
 
 def EncodeCall.destination (c : EncodeCall) (s : Cpu) : Val :=
-  s.regs.get .rsp + match c with
-  | .power => 0#64
-  | .affineX | .freezeX => 32#64
-  | .affineY | .freezeY => 64#64
+  match c with
+  | .power => s.regs.get .rsi + 64#64
+  | .affineX | .freezeX => s.regs.get .rsp + 32#64
+  | .affineY | .freezeY => s.regs.get .rsp + 64#64
 
 def EncodeCall.firstInput (c : EncodeCall) (s : Cpu) : Val :=
   match c with
-  | .power => s.regs.get .rsi + 64#64
+  | .power => s.rip + 2354#64
   | .affineX => s.regs.get .rbp
   | .affineY => s.regs.get .rbp + 32#64
   | .freezeX | .freezeY => c.destination s
 
 def EncodeCall.secondInput (c : EncodeCall) (s : Cpu) : Val :=
   match c with
-  | .power => s.rip + 2370#64
+  | .power => s.regs.get .rsp
   | .affineX | .affineY => s.regs.get .rsp
   | .freezeX | .freezeY => s.regs.get .rdx
 
@@ -61,19 +61,19 @@ private theorem powerEncoderArgs_values (s : Cpu) (live : s.ms = none) :
     EncodeArgumentValues .power s (encodeCallReady .power s) := by
   let a := step (encoderMov .rbx .rdi) s
   let b := step (encoderMov .rbp .rsi) a
-  let c := step (encoderMov .rdi .rsp) b
-  let d := step (encoderLea .rsi .rbp 64 4) c
-  let target : Instr := ⟨.lea .q .rdx {ripRel := true, disp := 2350#64}, 7⟩
+  let c := step (encoderLea .rdi .rbp 64 4) b
+  let d := step ⟨.lea .q .rsi {ripRel := true, disp := 2337#64}, 7⟩ c
   have aShape := encodeMove s .rbx .rdi live
-  have bShape := encodeMove a .rbp .rsi ((congrArg Cpu.ms aShape).trans live)
-  have cShape := encodeMove b .rdi .rsp ((congrArg Cpu.ms bShape).trans ((congrArg Cpu.ms aShape).trans live))
-  have cLive : c.ms = none := (congrArg Cpu.ms cShape).trans ((congrArg Cpu.ms bShape).trans
-    ((congrArg Cpu.ms aShape).trans live))
-  have dShape := encodeLea c .rsi .rbp 64 4 cLive
-  have last := encodeExponent d ((congrArg Cpu.ms dShape).trans cLive)
-  change EncodeArgumentValues .power s (step target d)
-  rw [show step target d = _ from last, show d = _ from dShape, show c = _ from cShape,
-    show b = _ from bShape, show a = _ from aShape]
+  have aLive := (congrArg Cpu.ms aShape).trans live
+  have bShape := encodeMove a .rbp .rsi aLive
+  have bLive := (congrArg Cpu.ms bShape).trans aLive
+  have cShape := encodeLea b .rdi .rbp 64 4 bLive
+  have cLive := (congrArg Cpu.ms cShape).trans bLive
+  have dShape := encodeExponent c cLive
+  have dLive := (congrArg Cpu.ms dShape).trans cLive
+  have last := encodeMove d .rdx .rsp dLive
+  change EncodeArgumentValues .power s (step (encoderMov .rdx .rsp) d)
+  rw [last, show d = _ from dShape, show c = _ from cShape, show b = _ from bShape, show a = _ from aShape]
   constructor <;> simp (config := {decide := true}) [EncodeCall.destination, EncodeCall.firstInput, EncodeCall.secondInput,
     EncodeCall.savedOutput, EncodeCall.savedPoint, Regs.get_set_same, Regs.get_set_ne, BitVec.add_assoc]
 

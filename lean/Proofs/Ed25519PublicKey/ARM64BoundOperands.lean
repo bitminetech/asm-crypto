@@ -29,9 +29,9 @@ theorem publicKey_bindOperands {windows base s seed}
     (path : PublicKeyPlacement windows base s)
     (hash : SeedWrapperSource (expandSHAEntry windows (publicKeyExpandEntry s)) seed)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6112#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
-    (loadedBase : BasePointLoaded s (base + 6112#64))
-    (loadedCoefficient : fieldAt s (base + 5880#64) = linkedTwiceCoefficient)
+      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
+    (loadedBase : BasePointLoaded s (base + 6128#64))
+    (loadedCoefficient : fieldAt s (base + 5896#64) = linkedTwiceCoefficient)
     (keptAfterExpand : ∀ (i : Fin 12) (j : Fin 8),
       let addr := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
       (publicKeyExpanded windows s).mem.cells addr = (publicKeySaved s).mem.cells addr)
@@ -128,9 +128,9 @@ theorem publicKey_scheduledResultFromOperands {windows base s seed}
     (path : PublicKeyPlacement windows base s)
     (hash : SeedWrapperSource (expandSHAEntry windows (publicKeyExpandEntry s)) seed)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6112#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
-    (loadedBase : BasePointLoaded s (base + 6112#64))
-    (loadedCoefficient : fieldAt s (base + 5880#64) = linkedTwiceCoefficient)
+      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
+    (loadedBase : BasePointLoaded s (base + 6128#64))
+    (loadedCoefficient : fieldAt s (base + 5896#64) = linkedTwiceCoefficient)
     (keptAfterExpand : ∀ (i : Fin 12) (j : Fin 8),
       let addr := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
       (publicKeyExpanded windows s).mem.cells addr = (publicKeySaved s).mem.cells addr)

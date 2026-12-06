@@ -12,8 +12,8 @@ private def addressFrom (dst src : GPR) (off : Val) (width : Nat) : Instr :=
   ⟨.lea .q dst {base := some src, disp := off}, width⟩
 
 private def powerSetupArgs : List Instr :=
-  [moveFrom .rbx .rdi, moveFrom .rbp .rsi, moveFrom .rdi .rsp, addressFrom .rsi .rbp 64 4,
-    ⟨.lea .q .rdx {ripRel := true, disp := 2350#64}, 7⟩]
+  [moveFrom .rbx .rdi, moveFrom .rbp .rsi, addressFrom .rdi .rbp 64 4,
+    ⟨.lea .q .rsi {ripRel := true, disp := 2337#64}, 7⟩, moveFrom .rdx .rsp]
 private def affineXArgs : List Instr :=
   [addressFrom .rdi .rsp 32 5, moveFrom .rsi .rbp, moveFrom .rdx .rsp]
 private def affineYArgs : List Instr :=
@@ -24,7 +24,7 @@ private def freezeArgs (off : Val) : List Instr :=
 private def encodeArgsEvents (call : EncodeCall) (pc : Val) : List Event :=
   match call with
   | .power => [(pc, powerSetupArgs[0]!, []), (pc + 3#64, powerSetupArgs[1]!, []),
-      (pc + 6#64, powerSetupArgs[2]!, []), (pc + 9#64, powerSetupArgs[3]!, []), (pc + 13#64, powerSetupArgs[4]!, [])]
+      (pc + 6#64, powerSetupArgs[2]!, []), (pc + 10#64, powerSetupArgs[3]!, []), (pc + 17#64, powerSetupArgs[4]!, [])]
   | .affineX => [(pc, affineXArgs[0]!, []), (pc + 5#64, affineXArgs[1]!, []), (pc + 8#64, affineXArgs[2]!, [])]
   | .affineY => [(pc, affineYArgs[0]!, []), (pc + 5#64, affineYArgs[1]!, []), (pc + 9#64, affineYArgs[2]!, [])]
   | .freezeX => [(pc, (freezeArgs 32)[0]!, []), (pc + 5#64, (freezeArgs 32)[1]!, [])]
