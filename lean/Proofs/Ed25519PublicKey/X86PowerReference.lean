@@ -56,7 +56,7 @@ private theorem exponentPrefix_bit (i : Nat) : exponent.testBit (254 - i) = deci
   rw [same]
 
 set_option maxRecDepth 8192 in
-private theorem latchKeeps (s : Cpu) (live : s.ms = none) (canonicalPC : canonical (s.rip - 60#64) = true) :
+theorem power_latch_keeps_accumulator (s : Cpu) (live : s.ms = none) (canonicalPC : canonical (s.rip - 60#64) = true) :
     powerAccumulator (run powerLatchCode s) = powerAccumulator s := by
   let decrement := Crypto.X25519.Invert.X86_64.decrement
   let updated := step decrement s
@@ -119,7 +119,7 @@ theorem powerPrefix_reference {base authority s original}
     have safe := math.latch i
     have next : powerAccumulator (powerPrefix base s (n + 1)) = powerAccumulator (powerBeforeLatch base mid) := by
       rw [poweredState]
-      exact latchKeeps _ safe.1 safe.2
+      exact power_latch_keeps_accumulator _ safe.1 safe.2
     rw [next]
     have probe := math.probe i
     have branch : takesProduct base mid ↔ exponentPrefix (n + 1) % 2 = 1 := by

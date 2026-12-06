@@ -57,7 +57,7 @@ structure CallerPointDispatch (windows : Bool) (base : Val) (auth : Authority) (
   stack : (publicMultiplyEntry windows root).regs.get .rsp = root.regs.get .rsp - 256#64
   scalar : (publicMultiplyEntry windows root).regs.get .rsi = root.regs.get .rsp - 248#64
   output : (publicMultiplyEntry windows root).regs.get .rdi = root.regs.get .rsp - 184#64
-  table : (publicMultiplyEntry windows root).regs.get .rdx = base + 7352#64
+  table : (publicMultiplyEntry windows root).regs.get .rdx = base + 7336#64
   returnPC : (publicMultiplyEntry windows root).mem.readSize .q ((publicMultiplyEntry windows root).regs.get .rsp) =
     base + 53#64
   scalarMemory : ∀ j : Fin 32, (publicMultiplyEntry windows root).mem.read

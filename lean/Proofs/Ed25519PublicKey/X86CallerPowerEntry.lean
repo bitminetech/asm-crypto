@@ -15,7 +15,7 @@ structure PowerEntryMemory (base : Val) (auth : Authority) (s : Cpu) : Prop wher
   pc : s.rip = base
   live : s.ms = none
   writes : FieldWriteBytes auth (callerStack s 72#64) 120
-  source : FieldReadBytes auth (s.regs.get .rsi) 32
+  source : FieldReadBytes auth (s.regs.get .rdi) 32
 
 structure CallerPowerEntryProof (base : Val) (auth : Authority) (s : Cpu) : Prop where
   save : PowerAccess base auth s powerSave
@@ -26,7 +26,7 @@ structure CallerPowerEntryProof (base : Val) (auth : Authority) (s : Cpu) : Prop
   stack : (powerEntered s).regs.get .rsp = callerStack s 72#64
   index : (powerEntered s).regs.get .r12 = 254#64
 
-private theorem powerPush (s : Cpu) (i j : Nat) (valid : i < 6) :
+theorem powerPush (s : Cpu) (i j : Nat) (valid : i < 6) :
     s.regs.get .rsp - BitVec.ofNat 64 (8 * (i + 1)) + BitVec.ofNat 64 j =
     callerStack s 72#64 + BitVec.ofNat 64 (120 - 8 * (i + 1) + j) := by
   rw [callerStack, BitVec.sub_sub, ← show BitVec.ofNat 64 120 = 48#64 + 72#64 from rfl,
@@ -52,7 +52,7 @@ private theorem powerInitIndex (s : Cpu) (live : s.ms = none) :
   simp (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same, live, Value.writeView, Value.trunc]
 
 set_option maxRecDepth 8192 in
-private theorem powerLocalInit (s : Cpu) (live : s.ms = none) :
+theorem powerLocalInit (s : Cpu) (live : s.ms = none) :
     let out := run powerInit s
     out.rip = s.rip + 42#64 ∧ out.regs.get .rsp = s.regs.get .rsp ∧
     out.regs.get .r12 = 254#64 ∧ out.ms = none := by
@@ -74,7 +74,7 @@ private theorem powerLocalInit (s : Cpu) (live : s.ms = none) :
   simp only [BitVec.add_assoc]
   rfl
 
-private theorem powerInit_grants {auth s} (live : s.ms = none) (write : FieldWriteBytes auth (s.regs.get .rsp) 64) :
+theorem powerInit_grants {auth s} (live : s.ms = none) (write : FieldWriteBytes auth (s.regs.get .rsp) 64) :
     observedDataGrants auth powerInit s := by
   apply fragmentDataGrants_fromObservations
   · intro i member u
@@ -105,12 +105,12 @@ private theorem appendPowerAccess {base auth s first second}
 
 def powerMoved (s : Cpu) := run powerPointers (powerSaved s)
 
-def powerCopied (s : Cpu) := run (snapshotWords .rsi 0 4) (powerMoved s)
+def powerCopied (s : Cpu) := run (snapshotWords .rdi 0 4) (powerMoved s)
 
 structure PowerCopyPrelude (base : Val) (auth : Authority) (s : Cpu) : Prop where
   save : PowerAccess base auth s powerSave
   move : PowerAccess base auth (powerSaved s) powerPointers
-  copy : PowerAccess base auth (powerMoved s) (snapshotWords .rsi 0 4)
+  copy : PowerAccess base auth (powerMoved s) (snapshotWords .rdi 0 4)
   text : loaded powerImage base (powerCopied s)
   pc : (powerCopied s).rip = base + 54#64
   live : (powerCopied s).ms = none
@@ -122,7 +122,7 @@ private structure PowerSavePrelude (base : Val) (auth : Authority) (s : Cpu) : P
   pc : (powerSaved s).rip = base + 14#64
   live : (powerSaved s).ms = none
   stack : (powerSaved s).regs.get .rsp = callerStack s 72#64
-  source : (powerSaved s).regs.get .rsi = s.regs.get .rsi
+  source : (powerSaved s).regs.get .rdi = s.regs.get .rdi
 
 set_option maxRecDepth 8192 in
 private theorem callerPowerSavePrelude {base auth s} (entry : PowerEntryMemory base auth s) :
@@ -133,7 +133,7 @@ private theorem callerPowerSavePrelude {base auth s} (entry : PowerEntryMemory b
   have savedLive : saved.ms = none := by rw [made]; exact status.1.trans entry.live
   have savedSP : saved.regs.get .rsp = callerStack s 72#64 := by rw [made, status.2.2.1, Regs.get_set_same]
   have savedPC : saved.rip = base + 14#64 := by rw [made, status.2.1, entry.pc]; rfl
-  have savedSource : saved.regs.get .rsi = s.regs.get .rsi := by
+  have savedSource : saved.regs.get .rdi = s.regs.get .rdi := by
     rw [made, status.2.2.1, Regs.get_set_ne _ _ _ _ (by decide)]
   have save := fragmentPlacement_fromText (off := 0) (decoder := pointDecode) (image := powerImage)
     (code := powerSave) (by decide +kernel) (by rw [BitVec.add_zero]; exact entry.pc) entry.text entry.code
@@ -151,7 +151,7 @@ private structure PowerMovePrelude (base : Val) (auth : Authority) (s : Cpu) : P
   pc : (powerMoved s).rip = base + 20#64
   live : (powerMoved s).ms = none
   stack : (powerMoved s).regs.get .rsp = callerStack s 72#64
-  source : (powerMoved s).regs.get .rsi = s.regs.get .rsi
+  source : (powerMoved s).regs.get .rdi = s.regs.get .rdi
 
 set_option maxRecDepth 8192 in
 private theorem callerPowerMovePrelude {base auth s}
@@ -169,16 +169,16 @@ private theorem callerPowerMovePrelude {base auth s}
 
 set_option maxRecDepth 8192 in
 private theorem powerSnapshotAdmission (auth : Authority) (u : Cpu) (live : u.ms = none)
-    (read : FieldReadBytes auth (u.regs.get .rsi) 32)
+    (read : FieldReadBytes auth (u.regs.get .rdi) 32)
     (write : FieldWriteBytes auth (u.regs.get .rsp) 32) :
-    observedDataGrants auth (snapshotWords .rsi 0 4) u ∧
-      SnapshotWordControl .rsi u (run (snapshotWords .rsi 0 4) u) (snapshotLength 0 4) := by
-  exact snapshotWords_admitted u auth .rsi 0 4 (by decide) live (by
+    observedDataGrants auth (snapshotWords .rdi 0 4) u ∧
+      SnapshotWordControl .rdi u (run (snapshotWords .rdi 0 4) u) (snapshotLength 0 4) := by
+  exact snapshotWords_admitted u auth .rdi 0 4 (by decide) live (by
     intro i fit p region
     obtain ⟨j, bound, eq⟩ := region
     change j < 8 at bound
     subst p
-    change canonical (u.regs.get .rsi + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 j) = true ∧ _
+    change canonical (u.regs.get .rdi + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 j) = true ∧ _
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact read (8 * i + j) (by omega)) (by
     intro i fit p region
@@ -198,28 +198,28 @@ theorem callerPowerCopyPrelude {base auth s} (entry : PowerEntryMemory base auth
   let copied := powerCopied s
   have save := callerPowerSavePrelude entry
   have move := callerPowerMovePrelude save entry.code
-  have source : FieldReadBytes auth (moved.regs.get .rsi) 32 := move.source.symm ▸ entry.source
+  have source : FieldReadBytes auth (moved.regs.get .rdi) 32 := move.source.symm ▸ entry.source
   have target : FieldWriteBytes auth (moved.regs.get .rsp) 32 :=
     move.stack.symm ▸ (fun j fit => entry.writes j (by omega))
   have capture := powerSnapshotAdmission auth moved move.live source target
   have copiedPC : copied.rip = base + 54#64 := by
     rw [show copied.rip = _ from capture.2.pc, move.pc, BitVec.add_assoc]; rfl
-  have copyPlace : PowerAccess base auth moved (snapshotWords .rsi 0 4) :=
+  have copyPlace : PowerAccess base auth moved (snapshotWords .rdi 0 4) :=
     fragmentPlacement_fromText (off := 20) (by decide +kernel) move.pc move.text entry.code capture.1 capture.2.running
   exact ⟨save.access, move.access, copyPlace, fragment_keepsText copyPlace entry.code move.text,
     copiedPC, capture.2.running, capture.2.stack.trans move.stack⟩
 
 private theorem powerSetupCopied (s : Cpu) :
-    run (powerPointers ++ snapshotWords .rsi 0 4) (powerSaved s) = powerCopied s :=
+    run (powerPointers ++ snapshotWords .rdi 0 4) (powerSaved s) = powerCopied s :=
   List.foldl_append
 
 theorem powerEnteredCopied (s : Cpu) :
     powerEntered s = run powerInit (powerCopied s) := by
   unfold powerEntered
   rw [setupSplit]
-  change run ((powerPointers ++ snapshotWords .rsi 0 4) ++ powerInit) (powerSaved s) = _
-  rw [show run ((powerPointers ++ snapshotWords .rsi 0 4) ++ powerInit) (powerSaved s) =
-    run powerInit (run (powerPointers ++ snapshotWords .rsi 0 4) (powerSaved s)) from List.foldl_append]
+  change run ((powerPointers ++ snapshotWords .rdi 0 4) ++ powerInit) (powerSaved s) = _
+  rw [show run ((powerPointers ++ snapshotWords .rdi 0 4) ++ powerInit) (powerSaved s) =
+    run powerInit (run (powerPointers ++ snapshotWords .rdi 0 4) (powerSaved s)) from List.foldl_append]
   rw [powerSetupCopied]
 
 set_option maxRecDepth 8192 in
@@ -239,7 +239,7 @@ theorem callerPowerEntry_fromMemory {base auth s} (entry : PowerEntryMemory base
   let pre := callerPowerCopyPrelude entry
   have advance := powerLocalInit (powerCopied s) pre.live
   have initPlace := callerPowerInitFragment entry.code pre entry.writes
-  have front : PowerAccess base auth (powerSaved s) (powerPointers ++ snapshotWords .rsi 0 4) :=
+  have front : PowerAccess base auth (powerSaved s) (powerPointers ++ snapshotWords .rdi 0 4) :=
     appendPowerAccess pre.move pre.copy
   have setup : PowerAccess base auth (powerSaved s) powerSetup := by
     rw [setupSplit]

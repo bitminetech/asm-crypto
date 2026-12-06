@@ -30,22 +30,22 @@ structure Returned (initial before out : Cpu) : Prop where
 
 theorem return_facts {base : Val} (c : Invocation base) {s : Cpu} (ready : ReturnReady c s) :
     Returned c.cpu s (execute release s) := by
-  have eq : s.regs.get .rsp + 968#64 + 48#64 = (linkRegion c.cpu).base := by
+  have eq : s.regs.get .rsp + 392#64 + 48#64 = (linkRegion c.cpu).base := by
     rw [ready.stack]
-    change c.cpu.regs.get .rsp - 1016#64 + 968#64 + 48#64 = c.cpu.regs.get .rsp
+    change c.cpu.regs.get .rsp - 440#64 + 392#64 + 48#64 = c.cpu.regs.get .rsp
     bv_omega
-  have target : canonical (s.mem.readSize .q (s.regs.get .rsp+968#64+48#64)) = true := by
+  have target : canonical (s.mem.readSize .q (s.regs.get .rsp+392#64+48#64)) = true := by
     rw [eq,ready.link]
     exact c.returnCanonical
-  rw [show release = returnCode 968#64 7 from rfl, Crypto.Poly1305.X86_64.caller_leave_execution _ _ _ ready.live target]
-  obtain ⟨sp,pc,memory⟩ := restored_stack_and_link s 968#64 7
+  rw [show release = returnCode 392#64 7 from rfl, Crypto.Poly1305.X86_64.caller_leave_execution _ _ _ ready.live target]
+  obtain ⟨sp,pc,memory⟩ := restored_stack_and_link s 392#64 7
   refine ⟨by rw [pc,eq,ready.link], ?_, ?_, (restored_live ..).trans ready.live,memory⟩
   · rw [sp,ready.stack]
-    change c.cpu.regs.get .rsp-1016#64+968#64+56#64 = c.cpu.regs.get .rsp+8#64
+    change c.cpu.regs.get .rsp-440#64+392#64+56#64 = c.cpu.regs.get .rsp+8#64
     bv_omega
   · intro i
     rw [restored_register]
-    have addr : s.regs.get .rsp+968#64+BitVec.ofNat 64 (8*(5-i.val)) =
+    have addr : s.regs.get .rsp+392#64+BitVec.ofNat 64 (8*(5-i.val)) =
         (savedArea c.cpu).base+BitVec.ofNat 64 (savedOffset i) := by
       rw [ready.stack,saved_area_base]
       unfold savedBase savedOffset layout

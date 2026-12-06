@@ -26,7 +26,7 @@ private theorem armStackBase (windows : Bool) (sp : Word) :
 private theorem armBasePool {windows : Bool} {base : Word} {s : Arm64.State}
     (geometry : CallerGeometry (armProfile windows) base s.sp (s.readReg64 .x0) (s.readReg64 .x1))
     (j : Fin 128) :
-    (literalRegion (armProfile windows) base .basePoint).Contains (base + 6112#64 + BitVec.ofNat 64 j.val) := by
+    (literalRegion (armProfile windows) base .basePoint).Contains (base + 6128#64 + BitVec.ofNat 64 j.val) := by
   have extent := geometry.literalExtent .basePoint
   cases windows <;> exact caller_region_contains_offset _ extent j.val j.isLt
 
@@ -34,8 +34,8 @@ private theorem armPrivateStackGap {windows : Bool} {base : Word} {s : Arm64.Sta
     (geometry : CallerGeometry (armProfile windows) base s.sp (s.readReg64 .x0) (s.readReg64 .x1))
     (j : Fin 128) (start : Word) (offset bytes : Nat) (fits : offset + bytes ≤ 1504)
     (onStack : start = (stackAllocation (armProfile windows) s.sp).base + BitVec.ofNat 64 offset) :
-    bytes ≤ (base + 6112#64 + BitVec.ofNat 64 j.val - start).toNat := by
-  let addr := base + 6112#64 + BitVec.ofNat 64 j.val
+    bytes ≤ (base + 6128#64 + BitVec.ofNat 64 j.val - start).toNat := by
+  let addr := base + 6128#64 + BitVec.ofNat 64 j.val
   let off := (addr - start).toNat
   change bytes ≤ off
   by_contra! below
@@ -66,17 +66,17 @@ theorem publicKey_basePointPlacement {windows : Bool} {base : Word} {s : Arm64.S
     (scope : ScopedPermissions (publicKeyScope windows base s) s.mem)
     (aligned : s.spAligned = true) (frameAligned : (s.sp - 96#64) &&& 15#64 = 0#64)
     (writable : ∀ i : Fin 12, s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true)
-    (frame : SnapshotFrameGrant (publicKeyMultiplyEntry windows s)) (loaded : BasePointLoaded s (base + 6112#64)) :
+    (frame : SnapshotFrameGrant (publicKeyMultiplyEntry windows s)) (loaded : BasePointLoaded s (base + 6128#64)) :
     let ready := mulPointers (publicKeyMultiplyEntry windows s)
     SnapshotSourceSeparate ready .x2 256 ∧ (pointAt ready (ready.readReg64 .x2)).point = basePoint := by
   let entry := publicKeyMultiplyEntry windows s
   let ready := mulPointers entry
   have pointers := mulPointers_geometry entry frame
   have args := publicKeyMultiply_arguments windows s
-  have callBase : entry.readReg64 .x2 = base + 6112#64 := by
+  have callBase : entry.readReg64 .x2 = base + 6128#64 := by
     rw [show entry.readReg64 .x2 = _ from args.2.2.1, path.expandedPC, BitVec.add_assoc]
     rfl
-  have src : ready.readReg64 .x2 = base + 6112#64 := pointers.2.1.trans callBase
+  have src : ready.readReg64 .x2 = base + 6128#64 := pointers.2.1.trans callBase
   have expanded : (publicKeyExpanded windows s).sp = (publicKeyExpandEntry s).sp := by
     unfold publicKeyExpanded
     exact (expand_abi windows (publicKeyExpandEntry s) path.expand.tailFrame).stack
@@ -97,10 +97,10 @@ theorem publicKey_basePointPlacement {windows : Bool} {base : Word} {s : Arm64.S
     rw [src]
     exact armPrivateStackGap geometry j _ _ 32 (by have := i.isLt; omega) (asStack i)
   · obtain ⟨events, trace⟩ := (publicKey_replays windows base s path).linkedMulEntry
-    have unchanged : pointAt ready (base + 6112#64) = pointAt s (base + 6112#64) := by
+    have unchanged : pointAt ready (base + 6128#64) = pointAt s (base + 6128#64) := by
       apply pointAt_of_cells
       intro j
-      let p := base + 6112#64 + BitVec.ofNat 64 j.val
+      let p := base + 6128#64 + BitVec.ofNat 64 j.val
       have outside := geometry.separates p (.inr (.inl ⟨.basePoint, armBasePool geometry j⟩))
       have saved : ready.mem.cells p = entry.mem.cells p := by
         rw [show ready.mem = _ from pointers.2.2]

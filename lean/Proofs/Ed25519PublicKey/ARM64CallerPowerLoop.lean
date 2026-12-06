@@ -13,7 +13,7 @@ structure CallerPowerPrefix (root base table : Word) (entry : Arm64.State) (n : 
   live : (powerPrefix base entry n).status = .Running
   stack : (powerPrefix base entry n).sp = root - 640#64
   exponentPtr : (powerPrefix base entry n).readReg64 .x21 = table
-  destination : (powerPrefix base entry n).readReg64 .x19 = entry.readReg64 .x0
+  destination : (powerPrefix base entry n).readReg64 .x19 = entry.readReg64 .x2
   counter : (powerPrefix base entry n).readReg64 .x20 = (if n = 255 then -1#64 else BitVec.ofNat 64 (254 - n))
 
 private theorem transportPowerCaller {root base table entry n} {scope : BorrowScope}

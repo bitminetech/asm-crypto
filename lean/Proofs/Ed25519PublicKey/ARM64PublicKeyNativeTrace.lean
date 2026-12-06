@@ -105,7 +105,7 @@ private theorem publicKey_traceMultiply {windows base s t}
   have stack := aArgs.2.2.2.2.1.trans (sp.trans bArgs.2.2.2.2.1.symm)
   have dst := aArgs.1.trans ((congrArg (· + 64#64) sp).trans bArgs.1.symm)
   have scalar := aArgs.2.1.trans (sp.trans bArgs.2.1.symm)
-  have table := aArgs.2.2.1.trans ((congrArg (· + 6064#64) (a.native.expandedPC.trans b.native.expandedPC.symm)).trans
+  have table := aArgs.2.2.1.trans ((congrArg (· + 6080#64) (a.native.expandedPC.trans b.native.expandedPC.symm)).trans
     bArgs.2.2.1.symm)
   have linkA := (linkedBranch_effect (publicKeyMultiplySite windows s) (2352#64 - 60#64)).link
   have linkB := (linkedBranch_effect (publicKeyMultiplySite windows t) (2352#64 - 60#64)).link

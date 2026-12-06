@@ -24,7 +24,7 @@ MODEL = "lean/Models/BlsG2DoubleImage.lean"
 SIZES = {"arm64": 0x32C, "x86_64": 0x6AA, "riscv64": 0x1D2}
 CALLEES = (add, sub, square, mul)
 ORDER = (square, square, square, add, square, sub, sub, add, add, add, square,
-         add, sub, sub, mul, add, add, add, sub, add, mul)
+         sub, sub, sub, mul, add, add, add, sub, add, mul)
 
 
 def bind_callee(path, os_name, isa, callee, model, nm):

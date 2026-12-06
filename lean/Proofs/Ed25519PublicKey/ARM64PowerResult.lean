@@ -53,9 +53,9 @@ theorem powerOutput_memory (s : Arm64.State) (access : PowerCopyAccess s) :
     Arm64.Memory.readSized, Arm64.Memory.writeSized, aligned, a, b, c, d, e, f, g, h, BitVec.add_assoc]
 
 structure PowerReturnMath (base : Word) (s : Arm64.State) : Prop where
-  math : PowerMathPlacement base s (fieldAt s (s.readReg64 .x1))
+  math : PowerMathPlacement base s (fieldAt s (s.readReg64 .x0))
   copy : PowerCopyAccess (powerFinished base s)
-  destination : (powerFinished base s).readReg64 .x19 = s.readReg64 .x0
+  destination : (powerFinished base s).readReg64 .x19 = s.readReg64 .x2
   aligned : (((powerCopied base s).sp + 64#64) &&& 15#64 == 0#64) = true
   readable : ∀ i : Fin 12, (powerCopied base s).mem.canRead
     ((powerCopied base s).sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true
@@ -85,19 +85,37 @@ attribute [local irreducible] powerPrefix runDecoded powerFinished powerCopied p
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
 theorem powerReturned_reference {base s} (place : PowerPlacement base s) (input : PowerReturnMath base s) :
-    ProductChain (fieldAt s (s.readReg64 .x1)) 255 exponent
-      (fieldAt (powerReturned base s) (s.readReg64 .x0)) := by
+    ProductChain (fieldAt s (s.readReg64 .x0)) 255 exponent
+      (fieldAt (powerReturned base s) (s.readReg64 .x2)) := by
   have refines := powerPrefix_reference base s _ place input.math 255 (by decide)
-  have memory : fieldAt (powerReturned base s) (s.readReg64 .x0) =
-      fieldAt (powerCopied base s) (s.readReg64 .x0) := by
+  have memory : fieldAt (powerReturned base s) (s.readReg64 .x2) =
+      fieldAt (powerCopied base s) (s.readReg64 .x2) := by
+    let copied := powerCopied base s
+    let ready := powerStatusReady copied
+    have frame := powerStatus_frame copied
+    have aligned : ((ready.sp + 64#64) &&& 15#64 == 0#64) = true := by
+      change (((powerStatusReady copied).sp + 64#64) &&& 15#64 == 0#64) = true
+      rw [frame.1]
+      exact input.aligned
+    have readable : ∀ i : Fin 12, ready.mem.canRead
+        (ready.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+      intro i
+      change (powerStatusReady copied).mem.canRead
+        ((powerStatusReady copied).sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true
+      rw [frame.1, frame.2.1]
+      exact input.readable i
     unfold powerReturned
-    exact powerEpilogue_field (powerCopied base s) _ input.aligned input.readable
+    exact (powerEpilogue_field ready _ aligned readable).trans
+      (congrArg (fun mem => (readWords mem (s.readReg64 .x2)).bytes) frame.2.1)
   have copied : fieldAt (powerCopied base s) ((powerFinished base s).readReg64 .x19) =
       powerAccumulator (powerFinished base s) := by
     unfold powerCopied
     exact powerCopy_field _ input.copy
-  rw [memory, ← input.destination, copied]
-  unfold powerFinished
-  exact refines
+  have output := memory.trans ((congrArg (fieldAt (powerCopied base s)) input.destination.symm).trans copied)
+  have product : ProductChain (fieldAt s (s.readReg64 .x0)) 255 exponent
+      (powerAccumulator (powerFinished base s)) := by
+    unfold powerFinished
+    exact refines
+  exact Eq.mpr (congrArg (ProductChain (fieldAt s (s.readReg64 .x0)) 255 exponent) output) product
 
 end Crypto.Ed25519.PublicKey.ARM64

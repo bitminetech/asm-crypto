@@ -8,7 +8,7 @@ namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (stages selectMemory)
+open Crypto.BlsG1Double (selectMemory)
 open Crypto.Poly1305.ARM64 (Replay fragment_replay checkStraightLine_permitted callerLeave leave_caller releaseLocals)
 open Crypto.BlsFp12Conjugate (copiedRegion slice slices_disjoint)
 open Crypto.HMACSHA256.ARM64 (frameMem savedRegister read64_eq_of_cells writeWords_word
@@ -31,27 +31,27 @@ private theorem return_from_emission {base : Word} (c : Invocation base) {s sele
     (arithmetic : PlanExecution (layout c.cpu) stages (captured c.cpu).mem s.mem)
     (copied : Emission (layout c.cpu) s selected) :
     ReturnFacts c.cpu (runDecoded release selected) ∧ (runDecoded release selected).mem = selected.mem := by
-  have sp : selected.sp + 960#64 = c.cpu.sp - 96#64 := by
+  have sp : selected.sp + 384#64 = c.cpu.sp - 96#64 := by
     rw [copied.stack, atTail.pointers.work, layout]
     bv_omega
-  have aligned : ((selected.sp + (960#12).zeroExtend 64) &&& 15#64 == 0#64) = true := by
-    change ((selected.sp + 960#64) &&& 15#64 == 0#64) = true
+  have aligned : ((selected.sp + (384#12).zeroExtend 64) &&& 15#64 == 0#64) = true := by
+    change ((selected.sp + 384#64) &&& 15#64 == 0#64) = true
     rw [sp]
     exact beq_iff_eq.mpr (saved_aligned _ (beq_iff_eq.mp c.aligned))
   have readable (i : Fin 12) :
-      selected.mem.canRead (selected.sp + (960#12).zeroExtend 64 + BitVec.ofNat 64 (8*i.val)) 8 = true := by
-    change selected.mem.canRead (selected.sp + 960#64 + BitVec.ofNat 64 (8*i.val)) 8 = true
+      selected.mem.canRead (selected.sp + (384#12).zeroExtend 64 + BitVec.ofNat 64 (8*i.val)) 8 = true := by
+    change selected.mem.canRead (selected.sp + 384#64 + BitVec.ofNat 64 (8*i.val)) 8 = true
     rw [sp, copied.memory, selectMemory]
     apply writeWords_canRead
     apply atTail.context.readable
     exact caller_region_read _ _ (saved_valid c) (fun p hit => c.readStack p (saved_inside c p hit)) _ _
       (by change _ ≤ 96; have := i.isLt; omega)
-  have leave := leave_caller selected (960#12) aligned readable
-  have body : runDecoded release selected = restoreState (releaseLocals selected 960) 96#64 := leave
-  have released : (releaseLocals selected 960).sp = c.cpu.sp-96#64 := sp
+  have leave := leave_caller selected (384#12) aligned readable
+  have body : runDecoded release selected = restoreState (releaseLocals selected 384) 96#64 := leave
+  have released : (releaseLocals selected 384).sp = c.cpu.sp-96#64 := sp
   have holds (i : Fin 12) :
-      (releaseLocals selected 960).mem.read64
-        ((releaseLocals selected 960).sp + BitVec.ofNat 64 (8*i.val)) =
+      (releaseLocals selected 384).mem.read64
+        ((releaseLocals selected 384).sp + BitVec.ofNat 64 (8*i.val)) =
       c.cpu.readReg64 (savedRegister i.val) := by
     rw [released]
     change selected.mem.read64 (c.cpu.sp-96#64 + BitVec.ofNat 64 (8*i.val)) = _
@@ -68,13 +68,13 @@ private theorem return_from_emission {base : Word} (c : Invocation base) {s sele
       have noSpill : ¬(layout c.cpu).spill.Contains p := by
         rw [saved_slice] at inSaved
         rw [spill_slice]
-        exact fun h => slices_disjoint _ 0 384 1344 96 c.stackValid (by decide)
-          (by change 1440 ≤ 1440; decide) (by decide) (by decide) p ⟨h, inSaved⟩
+        exact fun h => slices_disjoint _ 0 384 768 96 c.stackValid (by decide)
+          (by change 864 ≤ 864; decide) (by decide) (by decide) p ⟨h, inSaved⟩
       have noWork : ¬(workRegion (layout c.cpu)).Contains p := by
         rw [saved_slice] at inSaved
         rw [work_slice]
-        exact fun h => slices_disjoint _ 384 960 1344 96 c.stackValid (by decide)
-          (by change 1440 ≤ 1440; decide) (by decide) (by decide) p ⟨h, inSaved⟩
+        exact fun h => slices_disjoint _ 384 384 768 96 c.stackValid (by decide)
+          (by change 864 ≤ 864; decide) (by decide) (by decide) p ⟨h, inSaved⟩
       change selected.mem.cells p = _
       rw [copied.memory, selectMemory]
       have write := writeWords_outside s.mem (layout c.cpu).destination
@@ -85,7 +85,7 @@ private theorem return_from_emission {base : Word} (c : Invocation base) {s sele
     · exact writeWords_word _ _ _ 12 i.val i.isLt (by decide)
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩ <;> rw [body]
   · exact holds 1
-  · change (releaseLocals selected 960).sp + 96#64 = c.cpu.sp
+  · change (releaseLocals selected 384).sp + 96#64 = c.cpu.sp
     rw [released, BitVec.sub_add_cancel]
   · exact copied.running.trans atTail.live
   · exact fun i => (restored_register _ _ i).trans (holds i)

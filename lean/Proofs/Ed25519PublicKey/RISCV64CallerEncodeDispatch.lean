@@ -11,7 +11,7 @@ open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 
 structure CallerEncoderImages (s : CPU) : Prop where
   encoder : CallerText encodeInstructions (s.pc + 3936#64) 158 s
-  power : CallerText powerInstructions (s.pc + 4720#64) 176 s
+  power : CallerText powerInstructions (s.pc + 4720#64) 178 s
   mul : CallerText FieldOperation.mul.image (s.pc + 5088#64) 660 s
   freeze : CallerText freezeImage (s.pc + 4896#64) 186 s
   exp : ∀ j : Fin 4, ExponentWordMemory s (s.pc + 6136#64 + BitVec.ofNat 64 (8 * j.val))

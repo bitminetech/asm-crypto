@@ -3,7 +3,6 @@ import Proofs.BlsG2Double.X86RunSite
 namespace Crypto.BlsG2Double.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.BlsG1Double (Stage)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.X86_64 (byteView)
 open Crypto.BlsFp6Neg (fp2Region readFp2)
@@ -16,8 +15,8 @@ theorem short_frame {start curr : Cpu} (sp : curr.regs.get .rsp = (layout start)
     (n : Nat) (small : n ≤ 312) :
     (⟨curr.regs.get .rsp - BitVec.ofNat 64 n, n⟩ : Region) = shortFrame start n := by
   rw [sp]
-  change (⟨start.regs.get .rsp - 1016#64 - 8#64 - BitVec.ofNat 64 n, n⟩ : Region) =
-    ⟨start.regs.get .rsp - 1336#64 + BitVec.ofNat 64 (312-n), n⟩
+  change (⟨start.regs.get .rsp - 440#64 - 8#64 - BitVec.ofNat 64 n, n⟩ : Region) =
+    ⟨start.regs.get .rsp - 760#64 + BitVec.ofNat 64 (312-n), n⟩
   congr 1
   have eq : BitVec.ofNat 64 (312-n) = 312#64 - BitVec.ofNat 64 n := by
     have add : 312 - n + n = 312 := by omega
@@ -29,7 +28,7 @@ theorem short_frame {start curr : Cpu} (sp : curr.regs.get .rsp = (layout start)
 
 theorem short_valid {base : Val} (c : Invocation base) (n : Nat) (small : n ≤ 312) (positive : 0 < n) :
     (shortFrame c.cpu n).Valid :=
-  slice_valid _ _ _ c.stackValid (by change _ ≤ 1336; omega) positive
+  slice_valid _ _ _ c.stackValid (by change _ ≤ 760; omega) positive
 
 theorem short_inside {base : Val} (c : Invocation base) (n : Nat) (small : n ≤ 312) (positive : 0 < n) (p : Val) :
     (shortFrame c.cpu n).Contains p → (layout c.cpu).spill.Contains p := by
@@ -39,14 +38,14 @@ theorem short_inside {base : Val} (c : Invocation base) (n : Nat) (small : n ≤
   rw [← s]
   have childValid : (layout c.cpu).spill.Valid := by
     rw [spill_slice]
-    exact slice_valid _ _ _ c.stackValid (by change 320 ≤ 1336; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change 320 ≤ 760; decide) (by decide)
   exact slice_inside _ _ _ childValid (by change _ ≤ 320; omega) positive p
 
 theorem short_link {start curr : Cpu} (sp : curr.regs.get .rsp = (layout start).work - 8#64) :
     (⟨curr.regs.get .rsp, 8⟩ : Region) = callSlot start := by
   rw [sp]
-  change (⟨start.regs.get .rsp - 1016#64 - 8#64, 8⟩ : Region) =
-    ⟨start.regs.get .rsp - 1336#64 + 312#64, 8⟩
+  change (⟨start.regs.get .rsp - 440#64 - 8#64, 8⟩ : Region) =
+    ⟨start.regs.get .rsp - 760#64 + 312#64, 8⟩
   congr 1
   bv_omega
 
@@ -58,19 +57,19 @@ theorem short_link_inside {base : Val} (c : Invocation base) (p : Val) :
   rw [← eq]
   have valid : (layout c.cpu).spill.Valid := by
     rw [spill_slice]
-    exact slice_valid _ _ _ c.stackValid (by change 320 ≤ 1336; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change 320 ≤ 760; decide) (by decide)
   exact slice_inside _ _ _ valid (by change 312+8 ≤ 320; decide) (by decide) p
 
 theorem short_pool_inside {base : Val} (c : Invocation base) (p : Val) :
     (shortPool base).Contains p → (poolRegion base).Contains p :=
   slice_inside _ _ _ c.poolValid (by change 48 ≤ 56; decide) (by decide) p
 
-theorem operand_width (l : Layout) (a : BlsG1Double.Operand) : (operandRegion l a).bytes = 96 := by cases a <;> rfl
+theorem operand_width (l : Layout) (a : BlsG2Double.Operand) : (operandRegion l a).bytes = 96 := by cases a <;> rfl
 
-theorem operand_pair (l : Layout) (a : BlsG1Double.Operand) :
+theorem operand_pair (l : Layout) (a : BlsG2Double.Operand) :
     fp2Region (operandRegion l a).base = operandRegion l a := by cases a <;> rfl
 
-theorem fp2_outside_child {base : Val} (c : Invocation base) (a : BlsG1Double.Operand) :
+theorem fp2_outside_child {base : Val} (c : Invocation base) (a : BlsG2Double.Operand) :
     (layout c.cpu).spill.Disjoint (operandRegion (layout c.cpu) a) := by
   intro p ⟨inner, op⟩
   cases a with
@@ -86,14 +85,14 @@ structure Located (base : Val) (initial s : Cpu) (stage : Stage) : Prop extends 
   returnCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true
   live : s.ms = none
 
-theorem operand_read {base : Val} (c : Invocation base) (a : BlsG1Double.Operand) :
+theorem operand_read {base : Val} (c : Invocation base) (a : BlsG2Double.Operand) :
     CanRead (operandRegion (layout c.cpu) a) c.authority := (region_operand c a).2
 
-theorem operand_write {base : Val} (c : Invocation base) (i : Fin 10) :
+theorem operand_write {base : Val} (c : Invocation base) (i : Fin 4) :
     CanWrite (workSlot (layout c.cpu) i) c.authority :=
   fun p h => c.writeStack p (work_inside c p (workSlot_inside (layout_valid c) i p h))
 
-theorem operand_alias {base : Val} (c : Invocation base) (i : Fin 10) (a : BlsG1Double.Operand) :
+theorem operand_alias {base : Val} (c : Invocation base) (i : Fin 4) (a : BlsG2Double.Operand) :
     (workSlot (layout c.cpu) i).base = (operandRegion (layout c.cpu) a).base ∨
       (workSlot (layout c.cpu) i).Disjoint (operandRegion (layout c.cpu) a) := by
   cases a with
@@ -122,15 +121,15 @@ theorem short_regions {base : Val} {start curr : Cpu} {stage : Stage}
 
 theorem shortFrame_link {base : Val} (c : Invocation base) (n : Nat) (small : n ≤ 312)
     (positive : 0 < n) : (shortFrame c.cpu n).Disjoint (callSlot c.cpu) :=
-  slices_disjoint _ _ _ _ _ c.stackValid (by omega) (by change 312+8 ≤ 1336; decide) positive (by decide)
+  slices_disjoint _ _ _ _ _ c.stackValid (by omega) (by change 312+8 ≤ 760; decide) positive (by decide)
 
 theorem child_slot_borrow {base : Val} (c : Invocation base) (p : Val) (held : (callSlot c.cpu).Contains p) :
     (stackRegion c.cpu).Contains p := spill_inside c p (short_link_inside c p held)
 
-theorem operand_aligned {base : Val} (c : Invocation base) (a : BlsG1Double.Operand) :
+theorem operand_aligned {base : Val} (c : Invocation base) (a : BlsG2Double.Operand) :
     (operandRegion (layout c.cpu) a).base.toNat % 8 = 0 := by
   have alignedWork : (layout c.cpu).work.toNat % 8 = 0 := by
-    change (c.cpu.regs.get .rsp - 1016#64).toNat % 8 = 0
+    change (c.cpu.regs.get .rsp - 440#64).toNat % 8 = 0
     rw [BitVec.toNat_sub, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64),
       Nat.add_mod, ← Nat.mod_mod_of_dvd (c.cpu.regs.get .rsp).toNat (by decide : 8 ∣ 16), c.alignedStack]
     decide
@@ -148,9 +147,9 @@ theorem nested_stack_aligned {base : Val} (c : Invocation base) {curr : Cpu}
     (sp : curr.regs.get .rsp = (layout c.cpu).work - 8#64) :
     (curr.regs.get .rsp).toNat % 16 = 8 := by
   rw [sp]
-  change (c.cpu.regs.get .rsp - 1016#64 - 8#64).toNat % 16 = 8
+  change (c.cpu.regs.get .rsp - 440#64 - 8#64).toNat % 16 = 8
   rw [BitVec.sub_sub]
-  change (c.cpu.regs.get .rsp - 1024#64).toNat % 16 = 8
+  change (c.cpu.regs.get .rsp - 448#64).toNat % 16 = 8
   rw [BitVec.toNat_sub, Nat.mod_mod_of_dvd _ (by decide : 16 ∣ 2^64), Nat.add_mod, c.alignedStack]
   decide
 

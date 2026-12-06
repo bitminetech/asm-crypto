@@ -25,31 +25,31 @@ def child_stack (s : Cpu) : Region := slice (stackRegion s) 0 312
 
 theorem child_stack_eq {c s : Cpu} (sp : s.regs.get .rsp = (layout c).work - 8#64) :
     BlsFp2Mul.X86_64.stackRegion s = child_stack c := by
-  change (⟨s.regs.get .rsp - 312#64, 312⟩ : Region) = ⟨c.regs.get .rsp - 1336#64 + 0#64, 312⟩
+  change (⟨s.regs.get .rsp - 312#64, 312⟩ : Region) = ⟨c.regs.get .rsp - 760#64 + 0#64, 312⟩
   rw [sp, BitVec.add_zero]
   congr 1
-  change c.regs.get .rsp - 1016#64 - 8#64 - 312#64 = c.regs.get .rsp - 1336#64
+  change c.regs.get .rsp - 440#64 - 8#64 - 312#64 = c.regs.get .rsp - 760#64
   bv_omega
 
 theorem child_link_eq {c s : Cpu} (sp : s.regs.get .rsp = (layout c).work - 8#64) :
     BlsFp2Mul.X86_64.linkRegion s = callSlot c := by
-  change (⟨s.regs.get .rsp, 8⟩ : Region) = ⟨c.regs.get .rsp - 1336#64 + 312#64, 8⟩
+  change (⟨s.regs.get .rsp, 8⟩ : Region) = ⟨c.regs.get .rsp - 760#64 + 312#64, 8⟩
   rw [sp]
   congr 1
-  change c.regs.get .rsp - 1016#64 - 8#64 = _
+  change c.regs.get .rsp - 440#64 - 8#64 = _
   bv_omega
 
 theorem small_stack_child {base : Val} (c : Invocation base) (p : Val) :
     (child_stack c.cpu).Contains p → (layout c.cpu).spill.Contains p := by
   intro h
-  change (c.cpu.regs.get .rsp - 1336#64 + 0#64).toNat ≤ p.toNat ∧
-    p.toNat < (c.cpu.regs.get .rsp - 1336#64 + 0#64).toNat + 312 at h
-  change (c.cpu.regs.get .rsp - 1336#64).toNat ≤ p.toNat ∧
-    p.toNat < (c.cpu.regs.get .rsp - 1336#64).toNat + 320
+  change (c.cpu.regs.get .rsp - 760#64 + 0#64).toNat ≤ p.toNat ∧
+    p.toNat < (c.cpu.regs.get .rsp - 760#64 + 0#64).toNat + 312 at h
+  change (c.cpu.regs.get .rsp - 760#64).toNat ≤ p.toNat ∧
+    p.toNat < (c.cpu.regs.get .rsp - 760#64).toNat + 320
   rw [BitVec.add_zero] at h
   exact ⟨h.1, by have := h.2; omega⟩
 
-theorem small_stack_sep {base : Val} (c : Invocation base) (a : BlsG1Double.Operand) :
+theorem small_stack_sep {base : Val} (c : Invocation base) (a : BlsG2Double.Operand) :
     (child_stack c.cpu).Disjoint (operandRegion (layout c.cpu) a) := by
   intro p ⟨inner, op⟩
   have inChild := small_stack_child c p inner
@@ -57,7 +57,7 @@ theorem small_stack_sep {base : Val} (c : Invocation base) (a : BlsG1Double.Oper
 
 def nested_multiply_inputs {base : Val} (c : Invocation base) {s : Cpu}
     (placed : Placed c.cpu s) (ctx : Context base s)
-    (i : Fin 10) (a b : BlsG1Double.Operand) (distinct : a ≠ b) (go : Located base c.cpu s ⟨.mul, i, a, b⟩)
+    (i : Fin 4) (a b : BlsG2Double.Operand) (distinct : a ≠ b) (go : Located base c.cpu s ⟨.mul, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) (byteView s.mem) a))
     (bCan : reduced (operandValue (layout c.cpu) (byteView s.mem) b)) :
     BlsFp2Mul.X86_64.Invocation (anchor c.cpu .mul).rip := by
@@ -83,13 +83,13 @@ def nested_multiply_inputs {base : Val} (c : Invocation base) {s : Cpu}
     simp only [BlsFp2Mul.X86_64.poolRegion, poolRegion, pc, anchor, c.pc, Callee.delta, BitVec.add_assoc]
     rfl
   have sValid : (child_stack c.cpu).Valid :=
-    slice_valid _ _ _ c.stackValid (by change 312 ≤ 1336; decide) (by decide)
+    slice_valid _ _ _ c.stackValid (by change 312 ≤ 760; decide) (by decide)
   have lValid : (callSlot c.cpu).Valid :=
-    slice_valid _ _ _ c.stackValid (by change 312+8 ≤ 1336; decide) (by decide)
+    slice_valid _ _ _ c.stackValid (by change 312+8 ≤ 760; decide) (by decide)
   have st (p : Val) : (child_stack c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
     fun h => spill_inside c p (small_stack_child c p h)
   have ln (p : Val) : (callSlot c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
-    slice_inside _ _ _ c.stackValid (by change 312+8 ≤ 1336; decide) (by decide) p
+    slice_inside _ _ _ c.stackValid (by change 312+8 ≤ 760; decide) (by decide) p
   have dstWork (p : Val) : (workSlot (layout c.cpu) i).Contains p → (workRegion (layout c.cpu)).Contains p :=
     workSlot_inside (layout_valid c) i p
   have operand {p : Val}
@@ -132,7 +132,7 @@ def nested_multiply_inputs {base : Val} (c : Invocation base) {s : Cpu}
     stackLink := by
       rw [rs, rl]
       exact slices_disjoint _ 0 312 312 8 c.stackValid
-        (by decide) (by change 312+8 ≤ 1336; decide) (by decide) (by decide)
+        (by decide) (by change 312+8 ≤ 760; decide) (by decide) (by decide)
     stackPool := by rw [rs, rt]; exact fun p h => c.stackPool p ⟨st p h.1, h.2⟩
     outputLink := ?_
     outputPool := ?_
@@ -163,8 +163,8 @@ def nested_multiply_inputs {base : Val} (c : Invocation base) {s : Cpu}
     exact fun p h => c.stackCode (.multiply j) p ⟨work_inside c p (dstWork p h.1), h.2⟩
   · rw [ru, rl]
     intro p h
-    exact (slices_disjoint (stackRegion c.cpu) 312 8 320 960 c.stackValid (by decide)
-      (by change 320+960 ≤ 1336; decide) (by decide) (by decide)) p
+    exact (slices_disjoint (stackRegion c.cpu) 312 8 320 384 c.stackValid (by decide)
+      (by change 320+384 ≤ 760; decide) (by decide) (by decide)) p
       ⟨h.2, work_slice c.cpu ▸ dstWork p h.1⟩
   · rw [ru, rt]
     exact fun p h => c.stackPool p ⟨work_inside c p (dstWork p h.1), h.2⟩
@@ -183,7 +183,7 @@ def nested_multiply_inputs {base : Val} (c : Invocation base) {s : Cpu}
         (by cases site <;> decide +kernel)).1
 
 theorem multiply_execution {base : Val} (c : Invocation base) {s : Cpu} (placed : Placed c.cpu s)
-    (ctx : Context base s) (i : Fin 10) (a b : BlsG1Double.Operand) (distinct : a ≠ b) (go : Located base c.cpu s ⟨.mul, i, a, b⟩)
+    (ctx : Context base s) (i : Fin 4) (a b : BlsG2Double.Operand) (distinct : a ≠ b) (go : Located base c.cpu s ⟨.mul, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) (byteView s.mem) a))
     (bCan : reduced (operandValue (layout c.cpu) (byteView s.mem) b)) :
     let out := BlsFp2Mul.X86_64.complete s

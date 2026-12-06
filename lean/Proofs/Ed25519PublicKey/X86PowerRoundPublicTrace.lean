@@ -10,7 +10,7 @@ open Crypto.X25519.Invert.X86_64 (decrement decrement_effect)
 
 private def powerBranch : Instr := ⟨.jcc .ge (-66#64), 2⟩
 
-private theorem powerLatch_observed {s t : Cpu} (pc : s.rip = t.rip) (ls : s.ms = none) (lt : t.ms = none) :
+theorem powerLatch_observed {s t : Cpu} (pc : s.rip = t.rip) (ls : s.ms = none) (lt : t.ms = none) :
     observeScalarCode powerLatchCode s = observeScalarCode powerLatchCode t := by
   change [(s.rip, decrement, []), ((step decrement s).rip, powerBranch, [])] =
     [(t.rip, decrement, []), ((step decrement t).rip, powerBranch, [])]

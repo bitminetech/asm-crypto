@@ -9,7 +9,6 @@ set_option maxHeartbeats 4000000
 namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.ARM64.Imported
-open Crypto.BlsG1Double (Operand Stage)
 open Crypto.Poly1305 (Word)
 open Crypto.Poly1305.ARM64 (addImm callerEnter enter_caller reserveLocals run_append call_state)
 open Crypto.BlsFp12Conjugate.ARM64 (move)
@@ -17,7 +16,7 @@ open Crypto.HMACSHA256.ARM64 (enteredState frameMem)
 open Crypto.ChaCha20.ARM64 (execute)
 
 def layout (initial : Arm64.State) : Layout :=
-  ⟨initial.readReg64 .x1, initial.readReg64 .x0, initial.sp - 1056#64, ⟨initial.sp - 1440#64, 384⟩⟩
+  ⟨initial.readReg64 .x1, initial.readReg64 .x0, initial.sp - 480#64, ⟨initial.sp - 864#64, 384⟩⟩
 
 structure Pointers (l : Layout) (state : Arm64.State) : Prop where
   src : state.readReg64 .x20 = l.source
@@ -37,7 +36,7 @@ theorem capture_effect (s : Arm64.State) (aligned : s.spAligned = true)
     (writable : ∀ i : Fin 12, s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8*i.val)) 8 = true) :
     Captured s (captured s) := by
   unfold captured
-  change Captured s (runDecoded (callerEnter 960 ++ [move .x19 .x0, move .x20 .x1]) s)
+  change Captured s (runDecoded (callerEnter 384 ++ [move .x19 .x0, move .x20 .x1]) s)
   rw [run_append, enter_caller _ _ aligned frameAligned writable]
   refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
     simp (config := {decide := true}) [layout, reserveLocals, enteredState, runDecoded, move,

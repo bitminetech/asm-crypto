@@ -10,7 +10,6 @@ namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG1Double (Operand)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.Kzg.FrMul (pack)
 open Crypto.BlsFpNeg (Words modulus modulusWords)
@@ -23,7 +22,7 @@ def constantPool (base : Word) : Region := BlsFp2Mul.ARM64.constants (base + Bit
 
 def squaredPool (base : Word) : Region :=
   BlsFp2Mul.ARM64.squared (base + BitVec.ofInt 64 arm64MulDelta)
-def stackRegion (s : Arm64.State) : Region := ⟨s.sp - 1440#64, 1440⟩
+def stackRegion (s : Arm64.State) : Region := ⟨s.sp - 864#64, 864⟩
 def imageRegion (base : Word) : Image → Region
   | .wrapper => ⟨base, 812⟩
   | .add => Crypto.BlsFp2Add.ARM64.imageRegion (base + BitVec.ofInt 64 arm64AddDelta)
@@ -83,35 +82,35 @@ structure Invocation (base : Word) where
 theorem spill_slice (s : Arm64.State) : (layout s).spill = slice (stackRegion s) 0 384 := by
   simp [layout, stackRegion, slice]
 
-theorem work_slice (s : Arm64.State) : workRegion (layout s) = slice (stackRegion s) 384 960 := by
+theorem work_slice (s : Arm64.State) : workRegion (layout s) = slice (stackRegion s) 384 384 := by
   unfold layout workRegion stackRegion slice
   congr 1
   bv_omega
 
 theorem spill_valid {base : Word} (c : Invocation base) : (layout c.cpu).spill.Valid := by
   rw [spill_slice]
-  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 1440; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change _ ≤ 864; decide) (by decide)
 
 theorem spill_inside {base : Word} (c : Invocation base) (p : Word) :
     (layout c.cpu).spill.Contains p → (stackRegion c.cpu).Contains p := by
   rw [spill_slice]
-  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 1440; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 864; decide) (by decide) p
 
 theorem work_inside {base : Word} (c : Invocation base) (p : Word) :
     (workRegion (layout c.cpu)).Contains p → (stackRegion c.cpu).Contains p := by
   rw [work_slice]
-  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 1440; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change _ ≤ 864; decide) (by decide) p
 
 theorem layout_valid {base : Word} (c : Invocation base) : (layout c.cpu).Valid := by
   refine ⟨c.sourceValid, ?_, ?_, ?_, ?_⟩
   · rw [work_slice]
-    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 1440; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change _ ≤ 864; decide) (by decide)
   · intro p h
     exact c.stackSource p ⟨work_inside c p h.2, h.1⟩
   · intro p h
     exact c.stackSource p ⟨spill_inside c p h.1, h.2⟩
   · rw [spill_slice, work_slice]
-    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 1440; decide) (by decide) (by decide)
+    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change _ ≤ 864; decide) (by decide) (by decide)
 
 theorem operand_valid {base : Word} (c : Invocation base) (op : Operand) :
     (operandRegion (layout c.cpu) op).Valid := by
@@ -156,7 +155,7 @@ theorem read_operand {base : Word} (c : Invocation base) {s : Arm64.State}
     omega
 
 theorem write_work {base : Word} (c : Invocation base) {s : Arm64.State}
-    (ctx : Context base c.cpu s) (i : Fin 10) : ∀ j : Fin 12, s.mem.canWrite ((workSlot (layout c.cpu) i).base + BitVec.ofNat 64 (8 * j.val)) 8 = true := by
+    (ctx : Context base c.cpu s) (i : Fin 4) : ∀ j : Fin 12, s.mem.canWrite ((workSlot (layout c.cpu) i).base + BitVec.ofNat 64 (8 * j.val)) 8 = true := by
   intro j
   apply ctx.writable
   apply caller_region_write _ _ (workSlot_valid (layout_valid c) i)

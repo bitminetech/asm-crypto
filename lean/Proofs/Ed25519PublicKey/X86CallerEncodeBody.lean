@@ -21,7 +21,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12000000 in
 theorem callerEncoderBody_fromMemory {windows root auth s}
     (memory : CallerEncoderStartMemory windows root auth s)
-    (table : EncoderExponentMemory auth (imageBase windows root .pointEncode + 2384#64) s) :
+    (table : EncoderExponentMemory auth (imageBase windows root .pointEncode + 2368#64) s) :
     CallerEncoderBody windows root auth s := by
   let base := imageBase windows root .pointEncode
   let saved := encodeSaved s

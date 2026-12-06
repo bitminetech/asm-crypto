@@ -3,7 +3,6 @@ import Proofs.BlsFp6Mul.RISCVMulChild
 
 namespace Crypto.BlsG2Double.RISCV64
 
-open Crypto.BlsG1Double (Stage Operand)
 open Crypto.BlsFp6Mul.RISCV64 (view restrictMem view_mem restricted_read8 restricted_exec shifted_read shifted_write
   restore_replay restrict_reads restrict_writes)
 open Crypto.RISCV64 (CPU Addr Reg Access Memory memoryEvent)
@@ -24,8 +23,8 @@ theorem short_frame {start curr : CPU} (sp : curr.reg 2#5 = (layout start).work)
     (n : Nat) (small : n ≤ 384) :
     (⟨curr.reg 2#5 - BitVec.ofNat 64 n, n⟩ : Region) = shortFrame start n := by
   rw [sp]
-  change (⟨start.reg 2 - 1072#64 - BitVec.ofNat 64 n, n⟩ : Region) =
-    ⟨start.reg 2 - 1456#64 + BitVec.ofNat 64 (384 - n), n⟩
+  change (⟨start.reg 2 - 416#64 - BitVec.ofNat 64 n, n⟩ : Region) =
+    ⟨start.reg 2 - 800#64 + BitVec.ofNat 64 (384 - n), n⟩
   congr 1
   have terms := congrArg (BitVec.ofNat 64) (show 384 - n + n = 384 by omega)
   rw [BitVec.ofNat_add] at terms
@@ -33,7 +32,7 @@ theorem short_frame {start curr : CPU} (sp : curr.reg 2#5 = (layout start).work)
 
 theorem child_valid {base : Addr} (c : Invocation base) : (layout c.cpu).spill.Valid := by
   rw [spill_slice]
-  exact slice_valid _ _ _ c.stackValid (by change 384 ≤ 1456; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change 384 ≤ 800; decide) (by decide)
 
 theorem short_valid {base : Addr} (c : Invocation base) (n : Nat) (small : n ≤ 384) (positive : 0 < n) :
     (shortFrame c.cpu n).Valid :=
@@ -76,14 +75,14 @@ theorem operand_read {base : Addr} (c : Invocation base) {s : CPU} (ctx : Contex
     ReadWindow (operandRegion (layout c.cpu) a) s.mem :=
   operand_reads ((entry_windows c).transport ctx.grants) a
 
-theorem operand_write {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c.cpu s) (i : Fin 10) :
+theorem operand_write {base : Addr} (c : Invocation base) {s : CPU} (ctx : Context c.cpu s) (i : Fin 4) :
     WriteWindow (workSlot (layout c.cpu) i) s.mem :=
   result_writes ((entry_windows c).transport ctx.grants) i
 
 theorem operand_pair (l : Layout) (a : Operand) : fp2Region (operandRegion l a).base = operandRegion l a := by
   cases a <;> rfl
 
-theorem operand_alias {base : Addr} (c : Invocation base) (i : Fin 10) (a : Operand) :
+theorem operand_alias {base : Addr} (c : Invocation base) (i : Fin 4) (a : Operand) :
     (workSlot (layout c.cpu) i).base = (operandRegion (layout c.cpu) a).base ∨
       (workSlot (layout c.cpu) i).Disjoint (operandRegion (layout c.cpu) a) := by
   cases a with

@@ -11,7 +11,7 @@ open Crypto.SHA512Block.RISCV64
 private abbrev mul := FieldOperation.mul
 
 structure PowerRoundMemory (base sp exponent : Addr) (s : CPU) : Prop where
-  text : CallerText powerInstructions base 176 s
+  text : CallerText powerInstructions base 178 s
   mul : CallerText FieldOperation.mul.image (base + 368#64) 660 s
   even : base.toNat % 2 = 0
   scratch : PointByteArea s (sp - 64#64) 64

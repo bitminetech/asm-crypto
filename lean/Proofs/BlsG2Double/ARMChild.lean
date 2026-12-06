@@ -10,7 +10,6 @@ namespace Crypto.BlsG2Double.ARM64
 open Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
 open Crypto.Poly1305.ARM64 (Replay)
-open Crypto.BlsG1Double (Stage)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.BlsFp6Mul.ARM64 (keepPlatform)
 open Crypto.AES128CTR.ARM64 (RegisterFrame)

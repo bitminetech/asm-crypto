@@ -20,12 +20,12 @@ def callSite : PointOperation → Nat → Nat
   | .doubling, i => 148 + 16 * i
 
 def fieldTarget : PointOperation → FieldOperation → Nat
-  | .addition, .add => 2832
-  | .addition, .sub => 2928
-  | .addition, .mul => 2240
-  | .doubling, .add => 2272
-  | .doubling, .sub => 2368
-  | .doubling, .mul => 1680
+  | .addition, .add => 2848
+  | .addition, .sub => 2944
+  | .addition, .mul => 2256
+  | .doubling, .add => 2288
+  | .doubling, .sub => 2384
+  | .doubling, .mul => 1696
 
 def prepareAddress (p : DataArg) (destination : Arm64.Reg) : Arm64.Instr :=
   match p with
@@ -37,7 +37,7 @@ def pointArgs (call : PointCall) : List Arm64.Instr :=
   [prepareAddress call.destination .x0, prepareAddress call.left .x1,
     match call.right with
     | .data input => prepareAddress input .x2
-    | .twiceCoefficient => .adr false .x2 2728#64]
+    | .twiceCoefficient => .adr false .x2 2744#64]
 
 def fieldBranch (op : PointOperation) (i : Nat) (call : PointCall) : Arm64.Instr :=
   .bl (BitVec.ofNat 64 (fieldTarget op call.operation) - BitVec.ofNat 64 (callSite op i))

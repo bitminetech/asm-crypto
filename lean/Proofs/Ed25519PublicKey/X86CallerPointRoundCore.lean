@@ -91,10 +91,10 @@ theorem callerRoundCore_arguments {op base auth s}
     rfl
 
 structure PointRoundCoefficient (op : PointOperation) (base : Val) (auth : Authority) (s : Cpu) : Prop where
-  bytes : op = .addition → FieldReadBytes auth (base + roundTargetOffset op + 3856#64) 32
-  scratch : op = .addition → SpanOutside (base + roundTargetOffset op + 3856#64) (pointRoundStackFloor s)
+  bytes : op = .addition → FieldReadBytes auth (base + roundTargetOffset op + 3840#64) 32
+  scratch : op = .addition → SpanOutside (base + roundTargetOffset op + 3840#64) (pointRoundStackFloor s)
   link : op = .addition → ∀ j : Fin 32,
-    8 ≤ (base + roundTargetOffset op + 3856#64 + BitVec.ofNat 64 j.val -
+    8 ≤ (base + roundTargetOffset op + 3840#64 + BitVec.ofNat 64 j.val -
       (pointRoundStackFloor s + 72#64)).toNat
 
 theorem pointRoundCoreEntry {op base auth s} (mem : PointRoundCoreStack op auth s)
