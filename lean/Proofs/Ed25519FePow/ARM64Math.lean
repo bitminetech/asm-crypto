@@ -35,7 +35,7 @@ def powerLoop (base : Word) (s : Arm64.State) : Nat → Arm64.State
   | 0 => s
   | n + 1 => powerRound base (powerLoop base s n)
 
-private theorem probeStack (s : Arm64.State) :
+theorem probe_keeps_stack (s : Arm64.State) :
     (powerChosen s).sp = s.sp := by
   have loaded : (powerLoaded s).sp = s.sp := by
     simp (config := {decide := true}) [powerLoaded, powerProbeLoad, powerProbe, runDecoded,
@@ -116,7 +116,7 @@ theorem loop_reference (base : Word) (s : Arm64.State) (input : FieldElement) (e
       exact .squareMultiply old odd squareResult result
     · have bit : e.testBit (254 - n) = false := by simp [exponentPrefix_bit, odd]
       have same : powerAccumulator (powerChosen (squared mid)) = powerAccumulator (squared mid) := by
-        simp only [powerAccumulator, fieldAt, probe.2, probeStack (squared mid)]
+        simp only [powerAccumulator, fieldAt, probe.2, probe_keeps_stack (squared mid)]
       have skipped : (powerChosen (squared mid)).pc ≠ base + 104#64 := by
         intro taken
         have contradiction := branch.mp taken
