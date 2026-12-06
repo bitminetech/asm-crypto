@@ -12,7 +12,7 @@ open Crypto.Ed25519.PublicKey.X86_64
 open Crypto.HMACSHA256.X86_64 (restored_status return_run)
 open EthLib.Base.ByteOrder (ofLE)
 
-private def powerArguments : List Instr := [encoderMov .rbx .rdx, encoderMov .r13 .rsi]
+def powerArguments : List Instr := [encoderMov .rbx .rdx, encoderMov .r13 .rsi]
 
 def powerSaved (s : Cpu) := run powerSave s
 def powerSnapshotStart (s : Cpu) := run powerArguments (powerSaved s)
@@ -35,7 +35,7 @@ theorem setup_initial (s : Cpu) (live : (powerSnapshot s).ms = none) :
   rw [setup_code]
   exact powerInit_value _ live
 
-private theorem status_effect (s : Cpu) (live : s.ms = none) :
+theorem status_effect (s : Cpu) (live : s.ms = none) :
     let out := step successStatus s
     out.mem = s.mem ∧ out.ms = none ∧ out.regs.get .rax = 0#64 := by
   simp [successStatus, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.readOperand,
