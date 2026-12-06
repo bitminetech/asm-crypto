@@ -1699,7 +1699,7 @@ LOCAL_FUNCTION crypto_bls_g2_double
     .fill   211, 1, 0x90
 END_FUNCTION crypto_bls_g2_double
 
-/* crypto_bls_g2_add(result, first, second): first + second (G2.add). result may be first or second. */
+/* crypto_bls_g2_add(first, second, result): first + second (G2.add). result may be first or second. */
 .set HA_Z1Z1, 0
 .set HA_Z2Z2, 96
 .set HA_U1, 192
@@ -1714,18 +1714,10 @@ END_FUNCTION crypto_bls_g2_double
 .set HA_SIZE, 1064
 LOCAL_FUNCTION crypto_bls_g2_add
     ENTER   HA_SIZE
-    mov     %rdi, %r12                      /* result */
-    mov     %rsi, %rbx                      /* first */
-    mov     %rdx, %rbp                      /* second */
-    IS_ZERO %rbx, 192, 96
-    jnz     1f
-    COPY    %r12, 0, %rbp, 0, 288
-    jmp     9f
-1:  IS_ZERO %rbp, 192, 96
-    jnz     2f
-    COPY    %r12, 0, %rbx, 0, 288
-    jmp     9f
-2:  F2SQR   %rsp, HA_Z1Z1, %rbx, 192
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    F2SQR   %rsp, HA_Z1Z1, %rbx, 192
     F2SQR   %rsp, HA_Z2Z2, %rbp, 192
     F2MUL   %rsp, HA_U1, %rbx, 0, %rsp, HA_Z2Z2
     F2MUL   %rsp, HA_U2, %rbp, 0, %rsp, HA_Z1Z1
@@ -1734,19 +1726,14 @@ LOCAL_FUNCTION crypto_bls_g2_add
     F2MUL   %rsp, HA_S2, %rbp, 96, %rbx, 192
     F2MUL   %rsp, HA_S2, %rsp, HA_S2, %rsp, HA_Z1Z1
     EQUAL   %rsp, HA_U1, %rsp, HA_U2, 96
-    jne     4f
+    sete    %r14b
+    movzbq  %r14b, %r14
+    neg     %r14
     EQUAL   %rsp, HA_S1, %rsp, HA_S2, 96
-    jne     3f
-    mov     %r12, %rdi
-    mov     %rbx, %rsi
-    call    crypto_bls_g2_double
-    jmp     9f
-3:  SET_ONE %r12, 0
-    ZERO    %r12, 48, 48
-    SET_ONE %r12, 96
-    ZERO    %r12, 144, 144
-    jmp     9f
-4:  F2SUB   %rsp, HA_U2, %rsp, HA_U2, %rsp, HA_U1
+    sete    %r15b
+    movzbq  %r15b, %r15
+    neg     %r15
+    F2SUB   %rsp, HA_U2, %rsp, HA_U2, %rsp, HA_U1
     F2ADD   %rsp, HA_I, %rsp, HA_U2, %rsp, HA_U2
     F2SQR   %rsp, HA_I, %rsp, HA_I
     F2MUL   %rsp, HA_J, %rsp, HA_U2, %rsp, HA_I
@@ -1767,9 +1754,49 @@ LOCAL_FUNCTION crypto_bls_g2_add
     F2SUB   %rsp, HA_I, %rsp, HA_I, %rsp, HA_Z1Z1
     F2SUB   %rsp, HA_I, %rsp, HA_I, %rsp, HA_Z2Z2
     F2MUL   %rsp, HA_Z, %rsp, HA_I, %rsp, HA_U2
-    COPY    %r12, 0, %rsp, HA_X, 288
-9:  LEAVE   HA_SIZE
+    C2      crypto_bls_g2_double, %rsp, 0, %rbx, 0
+    IS_ZERO %rbx, 192, 96
+    sete    %r10b
+    movzbq  %r10b, %r10
+    neg     %r10
+    IS_ZERO %rbp, 192, 96
+    sete    %r11b
+    movzbq  %r11b, %r11
+    neg     %r11
+    not     %r14
+    lea     288(%rsp), %r13
+    SET_ONE %r13, 0
+    ZERO    %r13, 48, 48
+    SET_ONE %r13, 96
+    ZERO    %r13, 144, 144
+    xor     %ecx, %ecx
+81: mov     (%r13,%rcx), %rax
+    mov     (%rsp,%rcx), %rdx
+    xor     %rax, %rdx
+    and     %r15, %rdx
+    xor     %rdx, %rax
+    mov     HA_X(%rsp,%rcx), %rdx
+    xor     %rax, %rdx
+    and     %r14, %rdx
+    xor     %rdx, %rax
+    mov     (%rbx,%rcx), %rdx
+    xor     %rax, %rdx
+    and     %r11, %rdx
+    xor     %rdx, %rax
+    mov     (%rbp,%rcx), %rdx
+    xor     %rax, %rdx
+    and     %r10, %rdx
+    xor     %rdx, %rax
+    mov     %rax, (%r12,%rcx)
+    add     $8, %rcx
+    cmp     $288, %rcx
+    jne     81b
+    xor     %eax, %eax
+    LEAVE   HA_SIZE
 END_FUNCTION crypto_bls_g2_add
+
+    /* Retain the linked layout of subsequent routines and constants. */
+    .fill 1440, 1, 0x90
 
 /* crypto_bls_g2_neg(result, point): (X, -Y, Z) (G2.neg). result may be point. */
 LOCAL_FUNCTION crypto_bls_g2_neg
@@ -1820,7 +1847,7 @@ LOCAL_FUNCTION crypto_bls_g2_mul
     shr     %cl, %rax
     test    $1, %al
     jz      2f
-    C3      crypto_bls_g2_add, %rsp, HM_ACC, %rsp, HM_ACC, %rsp, HM_P
+    C3      crypto_bls_g2_add, %rsp, HM_ACC, %rsp, HM_P, %rsp, HM_ACC
 2:  sub     $1, %r12
     jns     1b
 4:  COPY    %rbx, 0, %rsp, HM_ACC, 288
@@ -2412,14 +2439,14 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     C2      crypto_bls_g2_double, %r12, CC_T3, %rbp, 0      /* t3 = psi2(2 P) */
     C2      crypto_bls_psi2, %r12, CC_T3, %r12, CC_T3
     C2      crypto_bls_g2_neg, %r12, CC_T4, %r12, CC_T2     /* t3 = t3 - t2 */
-    C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T3, %r12, CC_T4
-    C3      crypto_bls_g2_add, %r12, CC_T2, %r12, CC_T1, %r12, CC_T2   /* t2 = t1 + t2 */
+    C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T4, %r12, CC_T3
+    C3      crypto_bls_g2_add, %r12, CC_T1, %r12, CC_T2, %r12, CC_T2   /* t2 = t1 + t2 */
     C2      crypto_bls_g2_mul_neg_x, %r12, CC_T2, %r12, CC_T2         /* t2 = x t2 */
-    C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T3, %r12, CC_T2   /* t3 = t3 + t2 */
+    C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T2, %r12, CC_T3   /* t3 = t3 + t2 */
     C2      crypto_bls_g2_neg, %r12, CC_T1, %r12, CC_T1     /* t3 = t3 - t1 */
-    C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T3, %r12, CC_T1
+    C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T1, %r12, CC_T3
     C2      crypto_bls_g2_neg, %r12, CC_T4, %rbp, 0         /* result = t3 - P */
-    C3      crypto_bls_g2_add, %rbx, 0, %r12, CC_T3, %r12, CC_T4
+    C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T4, %rbx, 0
     LEAVE   8
 END_FUNCTION crypto_bls_clear_cofactor
 
@@ -2463,7 +2490,7 @@ LOCAL_FUNCTION crypto_bls_hash_to_g2_point
     jnz     9f
     C2      crypto_bls_iso_map_g2, %r12, HW_Q0, %r12, HW_XY0
     C2      crypto_bls_iso_map_g2, %r12, HW_Q1, %r12, HW_XY1
-    C3      crypto_bls_g2_add, %r12, HW_Q0, %r12, HW_Q0, %r12, HW_Q1
+    C3      crypto_bls_g2_add, %r12, HW_Q0, %r12, HW_Q1, %r12, HW_Q0
     C3      crypto_bls_clear_cofactor, %r13, 0, %r12, HW_Q0, %r12, HW_CC
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   8
@@ -2718,7 +2745,7 @@ FUNCTION crypto_bls_aggregate
     call    crypto_bls_g2_uncompress
     test    %rax, %rax
     jnz     8f
-    C3      crypto_bls_g2_add, %rsp, AG_ACC, %rsp, AG_ACC, %rsp, AG_P
+    C3      crypto_bls_g2_add, %rsp, AG_ACC, %rsp, AG_P, %rsp, AG_ACC
     add     $96, %r12
     sub     $1, %r13
     jnz     1b
@@ -3291,7 +3318,7 @@ LOCAL_FUNCTION crypto_bls_miller_add
     COPY    %r14, 0, %r12, 0, 192             /* Q = (xq, yq, 1) */
     SET_ONE %r14, 192
     ZERO    %r14, 240, 48
-    C3      crypto_bls_g2_add, %rbp, 0, %rbp, 0, %r14, 0
+    C3      crypto_bls_g2_add, %rbp, 0, %r14, 0, %rbp, 0
     LEAVE   8
 END_FUNCTION crypto_bls_miller_add
 
@@ -5296,7 +5323,7 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     C2      crypto_kzg_fr_canonical, %rbp, VI_K, %rbp, VI_K
     G2_GEN  %r13, 584
     C3      crypto_bls_g2_mul, %r13, 584, %r13, 584, %rbp, VI_K
-    C3      crypto_bls_g2_add, %r13, 584, %rbx, 0, %r13, 584
+    C3      crypto_bls_g2_add, %rbx, 0, %r13, 584, %r13, 584
     movq    $2, (%r13)
     mov     %r13, %rdi
     lea     VI_WORK(%rbp), %rsi
