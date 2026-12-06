@@ -59,6 +59,13 @@ theorem field_access {s : Arm64.State} (slots : FieldSlots s) (square : Bool)
     rw [output]
     exact slots.accWrite i
 
+theorem PowerPath.linked {base s t} (path : PowerPath base s t) : LinkedPath s t := by
+  obtain ⟨code, _, native, localForms⟩ := path
+  apply LinkedPath.from native
+  apply List.all_eq_true.mpr
+  intro op member
+  simp [linkedInstruction, (List.all_eq_true.mp localForms) op member]
+
 structure LoopStart (base : Word) (s : Arm64.State) : Prop where
   pc : s.pc = base + 72#64
   live : s.status = .Running
@@ -109,13 +116,8 @@ theorem run_square {base s} (start : LoopStart base s) : SquareRun base s := by
         t.readReg64 .x2 = s.sp + 32#64 ∧ t.sp = s.sp ∧ t.mem = s.mem := by
     unfold squareEntry
     exact call_arguments s 32#12 disp
-  obtain ⟨code, _, localPath, localForms⟩ := prelude
-  have forms : code.all linkedInstruction = true := by
-    apply List.all_eq_true.mpr
-    intro op member
-    simp [linkedInstruction, (List.all_eq_true.mp localForms) op member]
   have toward : LinkedPath s (squareEntry s) :=
-    (LinkedPath.from localPath forms).trans (LinkedPath.from call (by decide +kernel))
+    prelude.linked.trans (LinkedPath.from call (by decide +kernel))
   have stack := args.2.2.2.1
   have access := field_access (start.slots.transport toward stack) true
     (args.1.trans (congrArg (· + 32#64) stack.symm))

@@ -26,10 +26,13 @@ def powerReturned (s : Cpu) := run powerRestore (powerStatus s)
 private theorem run_append (a b : List Instr) (s : Cpu) :
     run (a ++ b) s = run b (run a s) := List.foldl_append
 
+theorem setup_code (s : Cpu) : powerEntered s = run powerInit (powerSnapshot s) := by
+  have code : powerSetup = powerArguments ++ snapshotWords .rdi 0 4 ++ powerInit := rfl
+  simp only [powerEntered, code, run_append, powerSnapshot, powerSnapshotStart]
+
 theorem setup_initial (s : Cpu) (live : (powerSnapshot s).ms = none) :
     ofLE (powerAccumulator (powerEntered s)) = 1 := by
-  have code : powerSetup = powerArguments ++ snapshotWords .rdi 0 4 ++ powerInit := rfl
-  simp only [powerEntered, code, run_append]
+  rw [setup_code]
   exact powerInit_value _ live
 
 private theorem status_effect (s : Cpu) (live : s.ms = none) :

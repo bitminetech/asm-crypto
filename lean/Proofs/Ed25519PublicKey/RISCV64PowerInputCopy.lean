@@ -37,7 +37,7 @@ private theorem snapshotSource_words (s : CPU) (separate : PowerInputCopyGeometr
   rw [BitVec.ofNat_add, ← BitVec.add_assoc] at away
   exact writeWords_outside _ _ _ 13 _ away
 
-private theorem powerAccumulatorSet_keepsBase (s : CPU) :
+theorem powerAccumulatorSet_keepsBase (s : CPU) :
     powerBase (execute powerSetAccumulator s) = powerBase s := by
   have stack : (execute powerSetAccumulator s).reg 2#5 = s.reg 2#5 :=
     execute_keeps_register _ _ _ (by decide +kernel)

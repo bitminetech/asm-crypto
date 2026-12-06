@@ -15,7 +15,7 @@ open Crypto.X25519.Add (Words)
 open Crypto.X25519.Add.RISCV64 (memoryWords)
 open EthLib.Base.ByteOrder (ofLE)
 
-private def powerArguments : List Op := [scalar (.add 8 0 12) 2, scalar (.add 18 0 11) 2]
+def powerArguments : List Op := [scalar (.add 8 0 12) 2, scalar (.add 18 0 11) 2]
 
 def powerSaved (s : CPU) := execute (callerEnter 64) s
 def powerSnapshotStart (s : CPU) := execute powerArguments (powerSaved s)
