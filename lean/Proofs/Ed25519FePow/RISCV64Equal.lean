@@ -57,6 +57,7 @@ private theorem permission_trace {p : Addr → Prop} {s out : CPU} {events}
   | step one rest ih => exact .step _ one.permitted.permitted ih
 
 set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3500000 in
 private theorem lift_result {base : Addr} (call : Invocation base) (env : call.Environment)
     {serial : CPU} {events} (trace : BorrowedSailTrace (scope base call.cpu).protected call.cpu events serial)
     (abi : PointCoreABI call.cpu serial) (status : serial.reg 10#5 = 0#64)
@@ -75,7 +76,9 @@ private theorem lift_result {base : Addr} (call : Invocation base) (env : call.E
       · rfl
       · exact (outside (call.permissions.write p h)).elim
     exact (same.memory p (.inl shared)).symm.trans ((permission_trace trace).readOnly p readonly)
-  exact ⟨out, ⟨next, run, initial, system⟩, output.symm ▸ value, (regs _).trans status,
+  have goal := (congrArg (RepresentsPower (fieldAt call.cpu (call.cpu.reg 10#5))
+    (fieldAt call.cpu (call.cpu.reg 11#5))) output).mpr value
+  exact ⟨out, ⟨next, run, initial, system⟩, goal, (regs _).trans status,
     ⟨(regs _).trans abi.stack, same.pc.symm.trans abi.returns, fun i => (regs _).trans (abi.regs i)⟩, stays⟩
 
 attribute [local irreducible] powerComputed powerReturned
