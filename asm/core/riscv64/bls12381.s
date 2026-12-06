@@ -2909,21 +2909,21 @@ END_FUNCTION crypto_bls_hash_to_g2
 /* ---------------------------------------------------------------- Signatures (Signatures.lean) */
 
 /*
- * crypto_bls_secret_key(scalar, secret_key) -> status: the 32 big-endian
+ * crypto_bls_secret_key(secret_key, scalar) -> status: the 32 big-endian
  * bytes as 4 little-endian limbs (SecretKey.fromBytes).
  * CRYPTO_INVALID_PRIVATE_KEY when the key is 0, or r or more; nothing is
  * written then.
  */
 LOCAL_FUNCTION crypto_bls_secret_key
     UNWIND_END_PROLOGUE
-    LOAD_BE64 a2, a1, 24, t6
-    LOAD_BE64 a3, a1, 16, t6
-    LOAD_BE64 a4, a1, 8, t6
-    LOAD_BE64 a5, a1, 0, t6
+    LOAD_BE64 a2, a0, 24, t6
+    LOAD_BE64 a3, a0, 16, t6
+    LOAD_BE64 a4, a0, 8, t6
+    LOAD_BE64 a5, a0, 0, t6
     or      t0, a2, a3
     or      t1, a4, a5
-    or      t0, t0, t1
-    beqz    t0, 8f
+    or      t5, t0, t1
+    snez    t5, t5
     lla     t4, 924f                        # below r?
     li      t0, 0
     ld      t1, 0(t4)
@@ -2934,11 +2934,12 @@ LOCAL_FUNCTION crypto_bls_secret_key
     BORROWOF a4, t1, t0, t2, t3
     ld      t1, 24(t4)
     BORROWOF a5, t1, t0, t2, t3
+    and     t0, t0, t5                  # accept iff nonzero and below r
     beqz    t0, 8f
-    sd      a2, 0(a0)
-    sd      a3, 8(a0)
-    sd      a4, 16(a0)
-    sd      a5, 24(a0)
+    sd      a2, 0(a1)
+    sd      a3, 8(a1)
+    sd      a4, 16(a1)
+    sd      a5, 24(a1)
     li      a0, CRYPTO_OK
     ret
 8:  li      a0, CRYPTO_INVALID_PRIVATE_KEY
@@ -2953,8 +2954,8 @@ FUNCTION crypto_bls_sk_to_pk
     ENTER   SP_SIZE
     mv      s1, a0
     mv      s2, a1
-    ADDR    a0, sp, SP_K
-    mv      a1, s1
+    mv      a0, s1
+    ADDR    a1, sp, SP_K
     call    crypto_bls_secret_key
     bnez    a0, 9f
     lla     t0, 904f                        # the generator of G1: (x, y, 1)
@@ -2979,8 +2980,8 @@ FUNCTION crypto_bls_sign
     mv      s2, a1
     mv      s3, a2
     mv      s4, a3
-    mv      a0, sp
-    mv      a1, s1
+    mv      a0, s1
+    mv      a1, sp
     call    crypto_bls_secret_key
     bnez    a0, 9f
     ld      t0, CRYPTO_BYTES_COUNT(s2)

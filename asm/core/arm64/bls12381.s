@@ -3714,23 +3714,22 @@ END_FUNCTION crypto_bls_hash_to_g2
 /* ---------------------------------------------------------------- Signatures (Signatures.lean) */
 
 /*
- * crypto_bls_secret_key(scalar, secret_key) -> status: the 32 big-endian
+ * crypto_bls_secret_key(secret_key, scalar) -> status: the 32 big-endian
  * bytes as 4 little-endian limbs (SecretKey.fromBytes).
  * CRYPTO_INVALID_PRIVATE_KEY when the key is 0, or r or more; nothing is
  * written then.
  */
 LOCAL_FUNCTION crypto_bls_secret_key
     UNWIND_END_PROLOGUE
-    ldp     x12, x11, [x1]
-    ldp     x10, x9, [x1, #16]
+    ldp     x12, x11, [x0]
+    ldp     x10, x9, [x0, #16]
     rev     x9, x9
     rev     x10, x10
     rev     x11, x11
     rev     x12, x12
     orr     x13, x9, x10
     orr     x14, x11, x12
-    orr     x13, x13, x14
-    cbz     x13, 8f
+    orr     x17, x13, x14
     adr     x15, 924f
     ldp     x13, x14, [x15]
     ldp     x15, x16, [x15, #16]
@@ -3738,9 +3737,10 @@ LOCAL_FUNCTION crypto_bls_secret_key
     sbcs    xzr, x10, x14
     sbcs    xzr, x11, x15
     sbcs    xzr, x12, x16
-    b.hs    8f
-    stp     x9, x10, [x0]
-    stp     x11, x12, [x0, #16]
+    csel    x17, x17, xzr, lo           /* accept iff nonzero and below r */
+    cbz     x17, 8f
+    stp     x9, x10, [x1]
+    stp     x11, x12, [x1, #16]
     mov     x0, #CRYPTO_OK
     ret
 8:  mov     x0, #CRYPTO_INVALID_PRIVATE_KEY
@@ -3755,8 +3755,8 @@ FUNCTION crypto_bls_sk_to_pk
     ENTER   0, SP_SIZE
     mov     x19, x0
     mov     x20, x1
-    add     x0, sp, #SP_K
-    mov     x1, x19
+    mov     x0, x19
+    add     x1, sp, #SP_K
     bl      crypto_bls_secret_key
     cbnz    x0, 9f
     adr     x9, 904f                        /* the generator of G1: (x, y, 1) */
@@ -3781,8 +3781,8 @@ FUNCTION crypto_bls_sign
     mov     x20, x1
     mov     x21, x2
     mov     x22, x3
-    mov     x0, sp
-    mov     x1, x19
+    mov     x0, x19
+    mov     x1, sp
     bl      crypto_bls_secret_key
     cbnz    x0, 9f
     ldr     x9, [x20, #CRYPTO_BYTES_COUNT]

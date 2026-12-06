@@ -1246,6 +1246,34 @@ KZG_FR_FROM_BYTES = Proof(
     result_functions=KZG_FR_SUB.result_functions,
 )
 
+def check_bls_secret_key_artifacts(build, nm, root):
+    from check_bls_secret_key_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_SECRET_KEY = Proof(
+    "bls-secret-key", "BlsSecretKey", "docs/reference/bls-signatures.md", ("crypto_bls_secret_key",),
+    check_bls_secret_key_artifacts, KECCAK.targets, module="BlsSecretKey", review_name="bls-secret-key",
+    result_functions=(
+        "crypto_bls_sk_to_pk",
+        "crypto_bls_sign",
+        "crypto_bls_verify",
+        "crypto_bls_aggregate",
+        "crypto_bls_fast_aggregate_verify",
+        "crypto_bls_key_validate",
+        "crypto_bls_eth_aggregate_pubkeys",
+        "crypto_bls_eth_fast_aggregate_verify",
+        "crypto_bls_fast_aggregate_verify_cached",
+        "crypto_bls_key_cache_fill",
+        "crypto_bls_secret_key",
+        "crypto_bls_key_validate_point",
+        "crypto_bls_aggregate_keys",
+        "crypto_bls_core_verify",
+        "crypto_bls_core_verify_point",
+        "crypto_bls_fast_verify",
+    ),
+)
+
 
 def check_kzg_blob_to_poly_artifacts(build, nm, root):
     from check_kzg_blob_to_poly_linked_images import check
@@ -1628,6 +1656,7 @@ def main():
     selection.add_argument("--kzg-fr-pow", dest="proof", action="store_const", const=KZG_FR_POW)
     selection.add_argument("--kzg-fr-to-bytes", dest="proof", action="store_const", const=KZG_FR_TO_BYTES)
     selection.add_argument("--kzg-fr-from-bytes", dest="proof", action="store_const", const=KZG_FR_FROM_BYTES)
+    selection.add_argument("--bls-secret-key", dest="proof", action="store_const", const=BLS_SECRET_KEY)
     selection.add_argument("--kzg-blob-to-poly", dest="proof", action="store_const", const=KZG_BLOB_TO_POLY)
     selection.add_argument("--kzg-challenge", dest="proof", action="store_const", const=KZG_CHALLENGE)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)

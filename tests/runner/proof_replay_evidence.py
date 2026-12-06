@@ -273,6 +273,11 @@ RECIPES = {
         "tests/runner/lean/KzgFrFromBytesVectors.lean",
         "tests/runner/lean/CheckKzgFrFromBytes.lean",
     ),
+    "bls-secret-key": (
+        "Proofs.BlsSecretKey",
+        "tests/runner/lean/BlsSecretKeyVectors.lean",
+        "tests/runner/lean/CheckBlsSecretKey.lean",
+    ),
     "kzg-blob-to-poly": (
         "Proofs.KzgBlobToPoly",
         "tests/runner/lean/KzgBlobToPolyVectors.lean",
