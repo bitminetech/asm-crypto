@@ -11,12 +11,11 @@ open Crypto.BlsFp6Neg (readFp2)
 open Crypto.BlsFp6Mul (reduced product_reference)
 open Crypto.BlsFp6Mul.ARM64 (packed_words packed_coefficients encoded_representation)
 open Crypto.BlsFp6Mul.ARM64.LeafMul (full_serial)
-open Crypto.BlsG1Double (Operand)
 open Crypto.Kzg.FrMul (pack)
 open Crypto.Poly1305.ARM64 (Replay)
 
 def multiply_inputs {base : Word} (c : Invocation base) {s : Arm64.State}
-    (i : Fin 10) (a b : Operand) (different : a ≠ b)
+    (i : Fin 4) (a b : Operand) (different : a ≠ b)
     (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
     (go : AtChild base (layout c.cpu) ⟨.mul, i, a, b⟩ s)
     (canA : reduced (operandValue (layout c.cpu) s.mem a)) (canB : reduced (operandValue (layout c.cpu) s.mem b)) :
@@ -109,7 +108,7 @@ attribute [local irreducible] runDecoded
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 7000000 in
 theorem multiply_execution {base : Word} (c : Invocation base) {s : Arm64.State}
-    (i : Fin 10) (a b : Operand) (different : a ≠ b) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
+    (i : Fin 4) (a b : Operand) (different : a ≠ b) (placed : ImagesLoaded base s) (ctx : Context base c.cpu s)
     (go : AtChild base (layout c.cpu) ⟨.mul, i, a, b⟩ s)
     (canA : reduced (operandValue (layout c.cpu) s.mem a)) (canB : reduced (operandValue (layout c.cpu) s.mem b)) :
     let out := runDecoded BlsFp2Mul.ARM64.code s

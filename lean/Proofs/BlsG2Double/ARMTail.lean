@@ -12,7 +12,7 @@ namespace Crypto.BlsG2Double.ARM64
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Poly1305 (Word)
 open Crypto.Poly1305.ARM64 (Replay fragment_replay checkStraightLine_permitted)
-open Crypto.BlsG1Double (Operand selectMemory)
+open Crypto.BlsG1Double (selectMemory)
 open Crypto.BlsFp12Conjugate (copiedRegion slice slice_inside slice_valid)
 open Crypto.HMACSHA256.ARM64 (writeWords_perm writeWords_canRead writeWords_outside)
 
@@ -31,7 +31,7 @@ theorem scan_rights {base : Word} (c : Invocation base) {s : Arm64.State}
   exact reads
 
 private theorem computed_slice (s : Arm64.State) :
-    (copiedRegion (computedBase (layout s)) 36) = slice (workRegion (layout s)) 672 288 := rfl
+    (copiedRegion (computedBase (layout s)) 36) = slice (workRegion (layout s)) 96 288 := rfl
 
 theorem selection_rights {base : Word} (c : Invocation base) {s : Arm64.State}
     (atTail : AtWrapper base c.cpu s 356) :
@@ -43,16 +43,16 @@ theorem selection_rights {base : Word} (c : Invocation base) {s : Arm64.State}
   have dst : target (atSelect s) = (layout c.cpu).destination :=
     ready.target.trans (zero.output.trans atTail.pointers.dst)
   have cmp : computed (atSelect s) = computedBase (layout c.cpu) := by
-    change computed (atSelect s) = (layout c.cpu).work + 672#64
+    change computed (atSelect s) = (layout c.cpu).work + 96#64
     rw [ready.computed, show (tested s).sp = s.sp from zero.stack, atTail.pointers.work]
   have mem : (atSelect s).mem = s.mem := ready.memory.trans zero.memory
   have cmpValid : (copiedRegion (computedBase (layout c.cpu)) 36).Valid := by
     rw [computed_slice]
-    exact slice_valid _ _ _ (layout_valid c).work (by change 960 ≤ 960; decide) (by decide)
+    exact slice_valid _ _ _ (layout_valid c).work (by change 384 ≤ 384; decide) (by decide)
   have cmpInside (a : Word) (inCmp : (copiedRegion (computedBase (layout c.cpu)) 36).Contains a) :
       (stackRegion c.cpu).Contains a := by
     rw [computed_slice] at inCmp
-    exact work_inside c a (slice_inside _ _ _ (layout_valid c).work (by change 960 ≤ 960; decide)
+    exact work_inside c a (slice_inside _ _ _ (layout_valid c).work (by change 384 ≤ 384; decide)
       (by decide) a inCmp)
   refine ⟨src.symm ▸ c.sourceValid, cmp.symm ▸ cmpValid, dst.symm ▸ c.outputValid,
     ?_, ?_, ?_, ?_, ?_⟩

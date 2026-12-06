@@ -36,18 +36,6 @@ theorem generic_inside {base : Word} (c : Invocation base) (p : Word)
   rw [generic_region_slice] at hit
   exact slice_inside _ _ _ c.stackValid (by change _ ≤ 2592; decide) (by decide) p hit
 
-theorem memory_point_agrees {start out : Arm64.Memory} {src : Word} (valid : (pointRegion src).Valid)
-    (same : ∀ p, (pointRegion src).Contains p → out.cells p = start.cells p) :
-    pointValue out src = pointValue start src := by
-  apply point_agrees
-  intro i
-  unfold wordAt
-  apply read64_eq_of_cells
-  intro j
-  rw [BitVec.add_assoc,← BitVec.ofNat_add]
-  apply same
-  exact caller_region_contains_offset _ valid _ (by change (8 * Fin.val i + Fin.val j : Nat) < 288; have := i.isLt; have := j.isLt; omega)
-
 theorem fill_ready {base : Word} (c : Invocation base) {s t : State} (fill : Filled c s t) :
     SelectionReady t := by
   have work := fill.ready.pointers.work

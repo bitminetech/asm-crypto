@@ -9,7 +9,6 @@ namespace Crypto.BlsG2Double.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Baseline (BorrowScope)
-open Crypto.BlsG1Double (Stage Operand)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 open Crypto.BlsFp2Mul (read_field_agree fieldRegion)
@@ -85,6 +84,8 @@ theorem stage_run {base : Addr} (c : Invocation base) (stage : Stage) {s : CPU} 
     ⟨back.trans enteredLink, src.trans ((enteredReg 18 (by decide)).trans (p.inputPointer.trans atStart.source)),
       dst.trans ((enteredReg 9 (by decide)).trans (p.outPointer.trans atStart.output)), sp,
       walk.keeps_placed atStart.placed, atStart.windows.transport (fun a h => walk.keeps_grant a h), frame.1,
-      pool_kept c walk atStart.scope atStart.pool, fun a h => walk.keeps_grant _ (atStart.grants _ h)⟩, effect⟩
+      pool_kept c walk atStart.scope atStart.pool, (fun a h => walk.keeps_grant _ (atStart.grants _ h)),
+      fun i stable => (regs i).trans ((prelude ▸ transfer_keeps stage offset s i stable).trans
+        (atStart.retained i stable))⟩, effect⟩
 
 end Crypto.BlsG2Double.RISCV64

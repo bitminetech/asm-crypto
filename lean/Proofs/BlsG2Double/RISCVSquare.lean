@@ -16,7 +16,6 @@ open Crypto.Keccak256 (byteLength)
 open Crypto.BlsFp12Conjugate (slice_valid slice_inside)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
-open Crypto.BlsG1Double (Operand)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.BlsFp6Mul.RISCV64 (view restrictMem view_mem restricted_read64 restricted_exec
   view_read_coefficients default_view_read_words restrict_reads restrict_writes restricted_scope view_register)
@@ -29,14 +28,14 @@ private theorem square_text {start s : CPU} (rip : s.pc = (anchor start .square)
 
 private theorem square_stack {start curr : CPU} (sp : curr.reg 2#5 = (layout start).work) :
     BlsFp2Square.RISCV64.stack curr = (layout start).spill := by
-  change (⟨curr.reg 2#5 - 384#64, 384⟩ : Region) = ⟨start.reg 2#5 - 1456#64, 384⟩
+  change (⟨curr.reg 2#5 - 384#64, 384⟩ : Region) = ⟨start.reg 2#5 - 800#64, 384⟩
   rw [sp]
   congr 1
-  change start.reg 2#5 - 1072#64 - 384#64 = _
+  change start.reg 2#5 - 416#64 - 384#64 = _
   bv_omega
 
 noncomputable def nested_square_inputs {base : Addr} (c : Invocation base) {s : CPU}
-    (placed : Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 10) (a : Operand)
+    (placed : Placed c.cpu s) (ctx : Context c.cpu s) (i : Fin 4) (a : Operand)
     (go : Located c.cpu s ⟨.mul, i, a, a⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) :
     BlsFp2Square.RISCV64.Invocation (anchor c.cpu .square).pc := by
@@ -156,7 +155,7 @@ noncomputable def nested_square_inputs {base : Addr} (c : Invocation base) {s : 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6500000 in
 theorem square_execution {base : Addr} (c : Invocation base) {s : CPU} (placed : Placed c.cpu s)
-    (ctx : Context c.cpu s) (i : Fin 10) (a : Operand) (go : Located c.cpu s ⟨.mul, i, a, a⟩)
+    (ctx : Context c.cpu s) (i : Fin 4) (a : Operand) (go : Located c.cpu s ⟨.mul, i, a, a⟩)
     (aCan : reduced (operandValue (layout c.cpu) s.mem a)) :
     ∃ out events, Path c.cpu s events out ∧ StageEffect (layout c.cpu) ⟨.mul, i, a, a⟩ s.mem out.mem ∧
       out.pc = s.reg 1#5 ∧ out.reg 2#5 = (layout c.cpu).work ∧

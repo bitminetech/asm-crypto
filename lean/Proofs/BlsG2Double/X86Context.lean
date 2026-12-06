@@ -7,7 +7,6 @@ namespace Crypto.BlsG2Double.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView byteView_read64)
-open Crypto.BlsG1Double (Stage)
 open Crypto.BlsFp6Neg (fp2_bytes_agree)
 open Crypto.BlsFp6Mul.X86_64 (byte_from_cells)
 open Crypto.BlsFp12Conjugate (words_agree)
@@ -72,7 +71,7 @@ theorem call_outside {base : Val} (c : Invocation base) {s entered : Cpu} {site 
 
 theorem call_operand {base : Val} (c : Invocation base) {s entered : Cpu} {site : Nat}
     (pushed : entered.mem = s.mem.writeSize .q (callSlot c.cpu).base (resume base site))
-    (a : BlsG1Double.Operand) :
+    (a : BlsG2Double.Operand) :
     operandValue (layout c.cpu) (byteView entered.mem) a = operandValue (layout c.cpu) (byteView s.mem) a := by
   unfold operandValue
   apply congrArg Crypto.BlsFp2Add.Coefficients.values

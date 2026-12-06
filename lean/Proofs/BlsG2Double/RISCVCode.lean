@@ -8,7 +8,6 @@ set_option maxRecDepth 17000
 
 namespace Crypto.BlsG2Double.RISCV64
 
-open Crypto.BlsG1Double (Operand Stage stages)
 open Crypto.RISCV64 (Reg)
 open Crypto.Poly1305.RISCV64 (Op decodeChunk)
 open Crypto.Poly1305.RISCV64 (savedOffset)
@@ -18,11 +17,14 @@ open Crypto.Keccak256 (decodeSequence byteLength instructionAt)
 def scalar (op : Crypto.RISCV64.Op) (width : Nat) : Op :=
   Crypto.Poly1305.RISCV64.scalar op width
 
+def compactSaved (i : Nat) : Reg :=
+  if i = 0 then 1 else if i = 1 then 9 else 18
+
 def enter : List Op :=
-  scalar (.addi 2 2 (-1072#64)) 4 ::
-    frameSlots.map (fun slot =>
-      let offset := savedOffset 960 slot
-      scalar (.store .double slot.register 2 offset) (if offset.toNat < 512 then 2 else 4))
+  [scalar (.addi 2 2 (-416#64)) 2,
+   scalar (.store .double 1 2 384) 2,
+   scalar (.store .double 9 2 392) 2,
+   scalar (.store .double 18 2 400) 2]
 
 def capture : List Op := enter ++
   [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2]
@@ -61,7 +63,7 @@ def testCycle : List Op :=
 
 def selectArgs : List Op :=
   [.sltu 5 0 5, .core (.core (.sub 5 0 5)), scalar (.add 29 0 18) 2,
-   scalar (.add 30 0 9) 2, scalar (.addi 31 2 672#64) 4, scalar (.addi 7 0 36#64) 4]
+   scalar (.add 30 0 9) 2, scalar (.addi 31 2 96#64) 4, scalar (.addi 7 0 36#64) 4]
 
 def selectCycle : List Op :=
   [scalar (.load .double 6 29 0#64) 4, scalar (.load .double 28 31 0#64) 4,
@@ -71,10 +73,10 @@ def selectCycle : List Op :=
    scalar (.addi 7 7 (-1#64)) 2, scalar (.branch .ne 7 0 (-32#64)) 4]
 
 def release : List Op :=
-  frameSlots.map (fun slot =>
-    let offset := savedOffset 960 slot
-    scalar (.load .double slot.register 2 offset) (if offset.toNat < 512 then 2 else 4)) ++
-  [scalar (.addi 2 2 1072#64) 4, scalar .ret 2]
+  [scalar (.load .double 18 2 400) 2,
+   scalar (.load .double 9 2 392) 2,
+   scalar (.load .double 1 2 384) 2,
+   scalar (.addi 2 2 416#64) 2, scalar .ret 2]
 def code : List Op := capture ++ operations ++ testArgs ++ testCycle ++ selectArgs ++ selectCycle ++ release
 
 theorem exact_code :

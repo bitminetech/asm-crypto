@@ -1,18 +1,78 @@
 import Reference.BlsG2Double
 import Proofs.BlsG1Double.FieldAdapter
 import Proofs.BlsFp6Mul.EthLibAdapter
+import EthLib.Cryptography.Proofs.Bls.Fp2
 
 set_option autoImplicit false
 set_option maxRecDepth 16000
 
 namespace Crypto.BlsG2Double
 
-open Crypto.BlsG1Double (Stage Operation Operand stages runPlan output)
+open Crypto.BlsG1Double (Operation)
 open Crypto.BlsG2Neg (ValidCoordinate)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFp6Mul (fromFp2 fromFp_toFp fp2_add fp2_sub fp2_mul)
 open EthLib.Cryptography (FieldOps)
 open EthLib.Cryptography.Bls (Fp Fp2 G1 G2)
+
+inductive Operand where
+  | input (coordinate : Fin 3)
+  | temporary (slot : Fin 4)
+  deriving DecidableEq
+
+structure Stage where
+  operation : Operation
+  output : Fin 4
+  left : Operand
+  right : Operand
+  deriving DecidableEq
+
+/-- The final coordinates occupy the three consecutive slots above C. -/
+def stages : List Stage :=
+  let x : Operand := .input 0
+  let y : Operand := .input 1
+  let z : Operand := .input 2
+  let c : Operand := .temporary 0
+  let u : Operand := .temporary 1
+  let v : Operand := .temporary 2
+  let w : Operand := .temporary 3
+  [⟨.mul, 3, x, x⟩, ⟨.mul, 2, y, y⟩, ⟨.mul, 0, v, v⟩,
+   ⟨.add, 2, x, v⟩, ⟨.mul, 2, v, v⟩, ⟨.sub, 2, v, w⟩, ⟨.sub, 2, v, c⟩,
+   ⟨.add, 2, v, v⟩, ⟨.add, 1, w, w⟩, ⟨.add, 3, u, w⟩, ⟨.mul, 1, w, w⟩,
+   ⟨.sub, 1, u, v⟩, ⟨.sub, 1, u, v⟩, ⟨.sub, 2, v, u⟩, ⟨.mul, 2, w, v⟩,
+   ⟨.add, 0, c, c⟩, ⟨.add, 0, c, c⟩, ⟨.add, 0, c, c⟩,
+   ⟨.sub, 2, v, c⟩, ⟨.add, 3, y, y⟩, ⟨.mul, 3, w, z⟩]
+
+def Operand.read {α : Type} (input : Fin 3 → α) (work : Fin 4 → Option α) : Operand → Option α
+  | .input i => some (input i)
+  | .temporary i => work i
+
+def runPlan {α : Type} (arith : Operation → α → α → α) (input : Fin 3 → α)
+    (work : Fin 4 → Option α) : List Stage → Option (Fin 4 → Option α)
+  | [] => some work
+  | stage :: rest =>
+    match stage.left.read input work, stage.right.read input work with
+    | some lhs, some rhs =>
+      let result := arith stage.operation lhs rhs
+      runPlan arith input (fun i => if i = stage.output then some result else work i) rest
+    | _, _ => none
+
+def output {α : Type} (work : Fin 4 → Option α) : Option (α × α × α) :=
+  match work 1, work 2, work 3 with
+  | some x, some y, some z => some (x, y, z)
+  | _, _, _ => none
+
+/-- Every read in the linked plan is initialized by an earlier field operation or by the input. -/
+def initializedAfter : List Stage → (Fin 4 → Bool) → Bool
+  | [], _ => true
+  | stage :: rest, work =>
+    let available : Operand → Bool
+      | .input _ => true
+      | .temporary i => work i
+    available stage.left && available stage.right &&
+      initializedAfter rest (fun i => i == stage.output || work i)
+
+theorem plan_initialized : initializedAfter stages (fun _ => false) = true := by decide +kernel
 
 inductive Callee where
   | add | sub | square | mul
@@ -28,7 +88,7 @@ def callee (stage : Stage) : Callee :=
 
 theorem exact_callees : stages.map callee =
     [.square,.square,.square,.add,.square,.sub,.sub,.add,.add,.add,.square,
-      .add,.sub,.sub,.mul,.add,.add,.add,.sub,.add,.mul] := by decide +kernel
+      .sub,.sub,.sub,.mul,.add,.add,.add,.sub,.add,.mul] := by decide +kernel
 
 def residue : Operation → Pair → Pair → Pair
   | .add => Crypto.BlsFp6Mul.add
@@ -47,10 +107,10 @@ theorem operation_compat (operation : Operation) (a b : Fp2) :
   · exact fp2_sub a b
   · exact fp2_mul a b
 
-theorem runPlan_map (ip : Fin 3 → Fp2) (work : Fin 10 → Option Fp2) (plan : List Stage) :
+theorem runPlan_map (ip : Fin 3 → Fp2) (work : Fin 4 → Option Fp2) (plan : List Stage) :
     runPlan residue (fromFp2 ∘ ip) (fun i => (work i).map fromFp2) plan =
       (runPlan field ip work plan).map (fun w i => (w i).map fromFp2) := by
-  have mapRead (operand : Operand) (slots : Fin 10 → Option Fp2) :
+  have mapRead (operand : Operand) (slots : Fin 4 → Option Fp2) :
       operand.read (fromFp2 ∘ ip) (fun i => (slots i).map fromFp2) =
         (operand.read ip slots).map fromFp2 := by cases operand <;> rfl
   induction plan generalizing work with
@@ -90,11 +150,32 @@ def pointInput (p : G2) : Fin 3 → Fp2
   | 1 => p.y
   | 2 => p.z
 
-private theorem field_plan (p : G2) (work : Fin 10 → Option Fp2) :
-    (runPlan field (pointInput p) work stages).bind output =
-      some ((arithmetic p).x,(arithmetic p).y,(arithmetic p).z) := rfl
+private def compactArithmetic (p : G2) : G2 :=
+  let A := p.x * p.x
+  let B := p.y * p.y
+  let C := B * B
+  let t := (p.x+B)*(p.x+B)-A-C
+  let D := t+t
+  let E := A+A+A
+  let x := E*E-D-D
+  let C2 := C+C
+  let C4 := C2+C2
+  ⟨x,E*(D-x)-(C4+C4),(p.y+p.y)*p.z⟩
 
-theorem residue_plan (p : G2) (work : Fin 10 → Option Fp2) :
+open scoped EthLib.Cryptography.Bls.Fp in
+private theorem subtract_twice (u d : Fp2) : u - d - d = u - (d + d) := by
+  ext <;> simp only [Fp2.sub_c0, Fp2.sub_c1, Fp2.add_c0, Fp2.add_c1, sub_sub]
+
+private theorem compact_arithmetic (p : G2) : compactArithmetic p = arithmetic p := by
+  simp only [compactArithmetic, arithmetic, subtract_twice]
+
+private theorem field_plan (p : G2) (work : Fin 4 → Option Fp2) :
+    (runPlan field (pointInput p) work stages).bind output =
+      some ((arithmetic p).x,(arithmetic p).y,(arithmetic p).z) := by
+  rw [← compact_arithmetic]
+  rfl
+
+theorem residue_plan (p : G2) (work : Fin 4 → Option Fp2) :
     (runPlan residue (fromFp2 ∘ pointInput p) (fun i => (work i).map fromFp2) stages).bind output =
       some (coordinates (arithmetic p)) := by
   rw [runPlan_map]
@@ -105,7 +186,7 @@ theorem residue_plan (p : G2) (work : Fin 10 → Option Fp2) :
     rw [h] at checked
     simp only [Option.bind_some] at checked ⊢
     unfold output at checked ⊢
-    cases a : result 7 <;> cases b : result 8 <;> cases c : result 9 <;> simp_all [coordinates]
+    cases a : result 1 <;> cases b : result 2 <;> cases c : result 3 <;> simp_all [coordinates]
 
 theorem coordinate_roundtrip (a : Crypto.BlsFp2Add.Element) (valid : ValidCoordinate a) :
     fromFp2 (Crypto.BlsFp6Mul.toFp2 (representative a)) = representative a := by

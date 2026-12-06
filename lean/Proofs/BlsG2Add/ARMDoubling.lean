@@ -44,11 +44,11 @@ theorem double_region_slice (s : Arm64.State) : doubleRegion s = slice (stackReg
   bv_omega
 
 theorem double_stack {base : Word} {i s : Arm64.State} (r : AtDouble base i s) :
-    BlsG2Double.ARM64.stackRegion s = slice (stackRegion i) 0 1440 := by
-  change Region.mk (s.sp-1440#64) 1440 = Region.mk (i.sp-2592#64+0#64) 1440
+    BlsG2Double.ARM64.stackRegion s = slice (stackRegion i) 576 864 := by
+  change Region.mk (s.sp-864#64) 864 = Region.mk (i.sp-2592#64+576#64) 864
   rw [r.pointers.work]
-  change Region.mk (i.sp-1152#64-1440#64) 1440 = _
-  apply congrArg (fun p => Region.mk p 1440)
+  change Region.mk (i.sp-1152#64-864#64) 864 = _
+  apply congrArg (fun p => Region.mk p 864)
   bv_omega
 
 private theorem inside_double {base : Word} (parent : Invocation base) (p : Word) :
@@ -96,7 +96,7 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
     (r : AtDouble base parent.cpu s) : BlsG2Double.ARM64.Invocation (doubleBase base) := by
   let sc := nestedScope base s
   let small := view sc s
-  have st : BlsG2Double.ARM64.stackRegion small = slice (stackRegion parent.cpu) 0 1440 := by
+  have st : BlsG2Double.ARM64.stackRegion small = slice (stackRegion parent.cpu) 576 864 := by
     change BlsG2Double.ARM64.stackRegion s = _
     exact double_stack r
   have src : (BlsG2Double.ARM64.layout small).source = source (layout parent.cpu) false := r.src
@@ -136,7 +136,7 @@ noncomputable def doubleInvocation {base : Word} (parent : Invocation base) {s :
   · rw [src]
     exact fun p hit => parent.stackSource false p ⟨writeStack p hit.1,hit.2⟩
   · rw [st,output,double_region_slice]
-    exact slices_disjoint _ 0 1440 1440 288 parent.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)
+    exact slices_disjoint _ 576 864 1440 288 parent.stackValid (by decide) (by change _ ≤ 2592; decide) (by decide) (by decide)
   · exact fun p hit => parent.stackPool p ⟨writeStack p hit.1,hit.2⟩
   · exact fun p hit => parent.stackSquared p ⟨writeStack p hit.1,hit.2⟩
   · exact fun image p hit => parent.stackCode (.child image) p ⟨writeStack p hit.1,hit.2⟩

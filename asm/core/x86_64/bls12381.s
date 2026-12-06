@@ -1650,42 +1650,37 @@ END_FUNCTION crypto_bls_fp2_sign_bit
 /* ---------------------------------------------------------------- G2 */
 
 /* crypto_bls_g2_double(result, point): 2 * point (G2.double). result may be point. */
-.set HD_A, 0
-.set HD_B, 96
-.set HD_C, 192
-.set HD_D, 288
-.set HD_E, 384
-.set HD_F, 480
-.set HD_T, 576
-.set HD_X, 672
-.set HD_Y, 768
-.set HD_Z, 864
-.set HD_SIZE, 968
+/* Four field elements suffice. The final X, Y and Z slots are contiguous. */
+.set HD_C, 0
+.set HD_X, 96
+.set HD_Y, 192
+.set HD_Z, 288
+.set HD_SIZE, 392
 LOCAL_FUNCTION crypto_bls_g2_double
     ENTER   HD_SIZE
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    F2SQR   %rsp, HD_A, %rbp, 0
-    F2SQR   %rsp, HD_B, %rbp, 96
-    F2SQR   %rsp, HD_C, %rsp, HD_B
-    F2ADD   %rsp, HD_T, %rbp, 0, %rsp, HD_B
-    F2SQR   %rsp, HD_T, %rsp, HD_T
-    F2SUB   %rsp, HD_T, %rsp, HD_T, %rsp, HD_A
-    F2SUB   %rsp, HD_T, %rsp, HD_T, %rsp, HD_C
-    F2ADD   %rsp, HD_D, %rsp, HD_T, %rsp, HD_T
-    F2ADD   %rsp, HD_E, %rsp, HD_A, %rsp, HD_A
-    F2ADD   %rsp, HD_E, %rsp, HD_E, %rsp, HD_A
-    F2SQR   %rsp, HD_F, %rsp, HD_E
-    F2ADD   %rsp, HD_T, %rsp, HD_D, %rsp, HD_D
-    F2SUB   %rsp, HD_X, %rsp, HD_F, %rsp, HD_T
-    F2SUB   %rsp, HD_T, %rsp, HD_D, %rsp, HD_X
-    F2MUL   %rsp, HD_Y, %rsp, HD_E, %rsp, HD_T
-    F2ADD   %rsp, HD_T, %rsp, HD_C, %rsp, HD_C
-    F2ADD   %rsp, HD_T, %rsp, HD_T, %rsp, HD_T
-    F2ADD   %rsp, HD_T, %rsp, HD_T, %rsp, HD_T
-    F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_T
-    F2ADD   %rsp, HD_T, %rbp, 96, %rbp, 96
-    F2MUL   %rsp, HD_Z, %rsp, HD_T, %rbp, 192
+    F2SQR   %rsp, HD_Z, %rbp, 0
+    F2SQR   %rsp, HD_Y, %rbp, 96
+    F2SQR   %rsp, HD_C, %rsp, HD_Y
+    F2ADD   %rsp, HD_Y, %rbp, 0, %rsp, HD_Y
+    F2SQR   %rsp, HD_Y, %rsp, HD_Y
+    F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_Z
+    F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_C
+    F2ADD   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_Y
+    F2ADD   %rsp, HD_X, %rsp, HD_Z, %rsp, HD_Z
+    F2ADD   %rsp, HD_Z, %rsp, HD_X, %rsp, HD_Z
+    F2SQR   %rsp, HD_X, %rsp, HD_Z
+    F2SUB   %rsp, HD_X, %rsp, HD_X, %rsp, HD_Y
+    F2SUB   %rsp, HD_X, %rsp, HD_X, %rsp, HD_Y
+    F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_X
+    F2MUL   %rsp, HD_Y, %rsp, HD_Z, %rsp, HD_Y
+    F2ADD   %rsp, HD_C, %rsp, HD_C, %rsp, HD_C
+    F2ADD   %rsp, HD_C, %rsp, HD_C, %rsp, HD_C
+    F2ADD   %rsp, HD_C, %rsp, HD_C, %rsp, HD_C
+    F2SUB   %rsp, HD_Y, %rsp, HD_Y, %rsp, HD_C
+    F2ADD   %rsp, HD_Z, %rbp, 96, %rbp, 96
+    F2MUL   %rsp, HD_Z, %rsp, HD_Z, %rbp, 192
     /* Select each word with the same memory accesses. */
     IS_ZERO %rbp, 192, 96
     .irp    off, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 264, 272, 280
@@ -1696,7 +1691,7 @@ LOCAL_FUNCTION crypto_bls_g2_double
     .endr
     LEAVE   HD_SIZE
     /* Preserve the surrounding symbols' linked positions. */
-    .fill   211, 1, 0x90
+    .fill   266, 1, 0x90
 END_FUNCTION crypto_bls_g2_double
 
 /* crypto_bls_g2_add(first, second, result): first + second (G2.add). result may be first or second. */

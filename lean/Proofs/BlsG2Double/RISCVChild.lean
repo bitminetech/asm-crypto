@@ -9,7 +9,6 @@ set_option maxHeartbeats 7500000
 namespace Crypto.BlsG2Double.RISCV64
 
 open Crypto.RISCV64 (CPU Access Addr)
-open Crypto.BlsG1Double (Stage)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.BlsFp6Mul.RISCV64 (view)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)

@@ -6,9 +6,11 @@ set_option maxRecDepth 18000
 namespace Crypto.BlsG2Add
 
 open Crypto.Poly1305 (Word)
-open Crypto.BlsG2Double (Coordinates Pair pointValue)
+open Crypto.BlsG2Double (Coordinates Pair pointRegion pointValue)
 open Crypto.BlsFp6Neg (readFp2)
 open Crypto.BlsFpNeg.ARM64 (readWords)
+open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
+open Crypto.ARM64.Imported (caller_region_contains_offset)
 
 def wordAt (m : Arm64.Memory) (p : Word) (i : Nat) : Word := m.read64 (p + BitVec.ofNat 64 (8 * i))
 
@@ -43,6 +45,18 @@ theorem point_agrees {before after : Arm64.Memory} {p q : Word}
   simp only [BitVec.add_assoc,show 96#64+48#64 = 144#64 from rfl,show 192#64+48#64 = 240#64 from rfl]
   exact Prod.ext (Prod.ext x0 (component 1)) (Prod.ext (Prod.ext (component 2) (component 3))
     (Prod.ext (component 4) (component 5)))
+
+theorem memory_point_agrees {start out : Arm64.Memory} {src : Word} (valid : (pointRegion src).Valid)
+    (same : ∀ p, (pointRegion src).Contains p → out.cells p = start.cells p) :
+    pointValue out src = pointValue start src := by
+  apply point_agrees
+  intro i
+  unfold wordAt
+  apply read64_eq_of_cells
+  intro j
+  rw [BitVec.add_assoc,← BitVec.ofNat_add]
+  apply same
+  exact caller_region_contains_offset _ valid _ (by change (8 * Fin.val i + Fin.val j : Nat) < 288; have := i.isLt; have := j.isLt; omega)
 
 theorem output_selected {m start : Arm64.Memory} {dst p q d g inf : Word}
     {pZero qZero sameX sameY : Bool}

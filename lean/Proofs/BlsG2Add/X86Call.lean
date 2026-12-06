@@ -3,7 +3,7 @@ import Proofs.BlsG2Add.X86DoubleHandoff
 import Proofs.BlsG2Add.X86IdentityPath
 import Proofs.BlsG2Add.X86Selected
 import Proofs.BlsG2Add.X86Return
-import Proofs.BlsG2Add.ARMEmission
+import Proofs.BlsG2Add.Output
 
 set_option autoImplicit false
 set_option maxRecDepth 23000
@@ -22,7 +22,6 @@ open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint words_agree)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside read64_eq_of_cells)
-open Crypto.BlsG2Add.ARM64 (memory_point_agrees)
 
 structure CallResult {base : Val} (c : Invocation base) (out : Cpu) : Prop where
   caller : BlsG1Double.X86_64.Returned c.cpu out out
@@ -84,8 +83,8 @@ private theorem double_keeps_tail {base : Val} (c : Invocation base) {s out : Cp
     (after : 1632 ≤ off) (fits : off+bytes ≤ 2456) (positive : 0 < bytes)
     (p : Val) (here : (slice (stackRegion c.cpu) off bytes).Contains p) :
     (byteView out.mem).cells p = (byteView s.mem).cells p := by
-  have awayStack : ¬(slice (stackRegion c.cpu) 0 1336).Contains p :=
-    fun hit => slices_disjoint _ 0 1336 off bytes c.stackValid (by omega) fits (by decide) positive p ⟨hit,here⟩
+  have awayStack : ¬(slice (stackRegion c.cpu) 576 760).Contains p :=
+    fun hit => slices_disjoint _ 576 760 off bytes c.stackValid (by omega) fits (by decide) positive p ⟨hit,here⟩
   have awayOutput : ¬(pointRegion (layout c.cpu).work).Contains p := by
     rw [double_slice]
     exact fun hit => slices_disjoint _ 1344 288 off bytes c.stackValid after fits (by decide) positive p ⟨hit,here⟩

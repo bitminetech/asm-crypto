@@ -9,7 +9,6 @@ set_option maxHeartbeats 4000000
 namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.ARM64.Imported
-open Crypto.BlsG1Double (Stage)
 open Crypto.Kzg.FrSub.ARM64 (trace_of_public_for)
 open Crypto.Poly1305 (Word)
 open Crypto.Poly1305.ARM64 (Replay)

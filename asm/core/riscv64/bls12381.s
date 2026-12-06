@@ -1998,42 +1998,45 @@ END_FUNCTION crypto_bls_fp2_sign_bit
 /* ---------------------------------------------------------------- G2 */
 
 /* crypto_bls_g2_double(result, point): 2 * point (G2.double). result may be point. */
-.set HD_A, 0
-.set HD_B, 96
-.set HD_C, 192
-.set HD_D, 288
-.set HD_E, 384
-.set HD_F, 480
-.set HD_T, 576
-.set HD_X, 672
-.set HD_Y, 768
-.set HD_Z, 864
-.set HD_SIZE, 960
+/* Four field elements suffice. The final X, Y and Z slots are contiguous. */
+.set HD_C, 0
+.set HD_X, 96
+.set HD_Y, 192
+.set HD_Z, 288
+.set HD_SIZE, 384
 LOCAL_FUNCTION crypto_bls_g2_double
-    ENTER   HD_SIZE
+    addi    sp, sp, -(HD_SIZE + 32)
+    UNWIND_ALLOC (HD_SIZE + 32)
+    sd      ra, HD_SIZE(sp)
+    UNWIND_SAVE ra, HD_SIZE
+    sd      s1, HD_SIZE+8(sp)
+    UNWIND_SAVE s1, HD_SIZE+8
+    sd      s2, HD_SIZE+16(sp)
+    UNWIND_SAVE s2, HD_SIZE+16
+    UNWIND_END_PROLOGUE
     mv      s1, a0
     mv      s2, a1
-    F2SQR   sp, HD_A, s2, 0          # A = X * X
-    F2SQR   sp, HD_B, s2, 96        # B = Y * Y
-    F2SQR   sp, HD_C, sp, HD_B    # C = B * B
-    F2ADD   sp, HD_T, s2, 0, sp, HD_B       # D = 2 ((X + B)^2 - A - C)
-    F2SQR   sp, HD_T, sp, HD_T
-    F2SUB   sp, HD_T, sp, HD_T, sp, HD_A
-    F2SUB   sp, HD_T, sp, HD_T, sp, HD_C
-    F2ADD   sp, HD_D, sp, HD_T, sp, HD_T
-    F2ADD   sp, HD_E, sp, HD_A, sp, HD_A    # E = 3 A
-    F2ADD   sp, HD_E, sp, HD_E, sp, HD_A
-    F2SQR   sp, HD_F, sp, HD_E    # F = E * E
-    F2ADD   sp, HD_T, sp, HD_D, sp, HD_D    # x' = F - 2 D
-    F2SUB   sp, HD_X, sp, HD_F, sp, HD_T
-    F2SUB   sp, HD_T, sp, HD_D, sp, HD_X    # y' = E (D - x') - 8 C
-    F2MUL   sp, HD_Y, sp, HD_E, sp, HD_T
-    F2ADD   sp, HD_T, sp, HD_C, sp, HD_C
-    F2ADD   sp, HD_T, sp, HD_T, sp, HD_T
-    F2ADD   sp, HD_T, sp, HD_T, sp, HD_T
-    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_T
-    F2ADD   sp, HD_T, s2, 96, s2, 96        # z' = 2 Y Z
-    F2MUL   sp, HD_Z, sp, HD_T, s2, 192
+    F2SQR   sp, HD_Z, s2, 0
+    F2SQR   sp, HD_Y, s2, 96
+    F2SQR   sp, HD_C, sp, HD_Y
+    F2ADD   sp, HD_Y, s2, 0, sp, HD_Y
+    F2SQR   sp, HD_Y, sp, HD_Y
+    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_Z
+    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_C
+    F2ADD   sp, HD_Y, sp, HD_Y, sp, HD_Y
+    F2ADD   sp, HD_X, sp, HD_Z, sp, HD_Z
+    F2ADD   sp, HD_Z, sp, HD_X, sp, HD_Z
+    F2SQR   sp, HD_X, sp, HD_Z
+    F2SUB   sp, HD_X, sp, HD_X, sp, HD_Y
+    F2SUB   sp, HD_X, sp, HD_X, sp, HD_Y
+    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_X
+    F2MUL   sp, HD_Y, sp, HD_Z, sp, HD_Y
+    F2ADD   sp, HD_C, sp, HD_C, sp, HD_C
+    F2ADD   sp, HD_C, sp, HD_C, sp, HD_C
+    F2ADD   sp, HD_C, sp, HD_C, sp, HD_C
+    F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_C
+    F2ADD   sp, HD_Z, s2, 96, s2, 96
+    F2MUL   sp, HD_Z, sp, HD_Z, s2, 192
     # Both cases read the same coordinates and make the same stores.
     IS_ZERO s2, 192, 96
     snez    t0, t0
@@ -2053,9 +2056,19 @@ LOCAL_FUNCTION crypto_bls_g2_double
     addi    t6, t6, 8
     addi    t2, t2, -1
     bnez    t2, 1b
-    LEAVE   HD_SIZE
+    UNWIND_BEGIN_EPILOGUE
+    ld      s2, HD_SIZE+16(sp)
+    UNWIND_RESTORE s2
+    ld      s1, HD_SIZE+8(sp)
+    UNWIND_RESTORE s1
+    ld      ra, HD_SIZE(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, (HD_SIZE + 32)
+    UNWIND_FREE (HD_SIZE + 32)
+    ret
+    UNWIND_END_EPILOGUE
     # Preserve the surrounding symbols' linked positions.
-    .fill   30, 2, 0x0001
+    .fill   78, 2, 0x0001
 END_FUNCTION crypto_bls_g2_double
 
 /*
