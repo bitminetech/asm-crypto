@@ -39,4 +39,6 @@ theorem power_decodes :
     decodeAt pointDecode instructions 151 = some (seedCall (BitVec.ofNat 64 multiplierOffset - 156#64)) := by
   decide +kernel
 
+theorem multiplier_bytes : multiplierInstructions = Ed25519PublicKeyImage.X86_64.fe_mul := rfl
+
 end Crypto.Ed25519.FePow.X86_64

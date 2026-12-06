@@ -45,4 +45,6 @@ theorem power_decodes :
     checkStraightLine powerProgram 128 powerOutput = true ∧
     checkStraightLine powerProgram 148 powerRestore = true := by decide +kernel
 
+theorem multiplier_bytes : multiplierInstructions = Ed25519PublicKeyImage.ARM64.fe_mul := rfl
+
 end Crypto.Ed25519.FePow.ARM64
