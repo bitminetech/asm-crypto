@@ -3417,6 +3417,110 @@
     "expected_manifest_sha256_variable": "ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-fe-mul.json"
   },
+  "sha512_one_shot_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.ARM64.sha512.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.X86_64.sha512.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.RISCV64.sha512.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.ARM64.sha512.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.X86_64.sha512.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.ARM64.sha512.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512"
+        ],
+        "statement_modules": {
+          "crypto_sha512": "lean/Proofs/SHA512OneShot/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512": "Crypto.SHA512OneShot.X86_64.sha512.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Reference.SHA512Digest.sha512",
+      "modules": [
+        "lean/Reference/SHA512Digest.lean",
+        "lean/Reference/SHA512Block.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE and EthLib.Base.ByteOrder.toBE"
+    },
+    "image": "lean/Models/SHA512SeedImage.lean",
+    "artifact_check": "tests/runner/check_sha512_linked_images.py",
+    "runtime_binding": "Matches the one-shot entry, all four linked helpers, each direct call target, and both literal pools on all seven targets. RV64 also checks every trailing return-fetch parcel.",
+    "expected_manifest_variable": "SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SHA512_ONE_SHOT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-sha512-one-shot.json"
+  },
   "ed25519_public_key_equal": {
     "proof_id": "equal",
     "targets": {
