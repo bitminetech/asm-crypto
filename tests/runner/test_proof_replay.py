@@ -172,6 +172,22 @@ class ReplayProvenance(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "protected verifier"):
                 evidence.verify_index(merged)
 
+    def test_model_archive_uses_primary_index_with_previous_receipts(self):
+        current = "a" * 40
+        older = "b" * 40
+        latest = {"run_id": 98, "proofs": {"bls-g1-add": {"commit": current, "run_id": 98}}}
+        previous = {"run_id": 97, "proofs": {"kzg-domain": {"commit": older, "run_id": 97}}}
+        index = evidence.include_previous(latest, previous)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (patch.object(evidence, "context", return_value=(self.repository, 51, "main")),
+                  patch.object(evidence, "select_index", return_value=index),
+                  patch.object(reuse_lean_models, "git", return_value=current.encode()),
+                  patch.object(reuse_lean_models, "identity", return_value="c" * 64),
+                  patch.object(reuse_lean_models, "producer_run", return_value=None) as producer):
+                reuse_lean_models.seed(root, root / "models")
+            producer.assert_called_once_with(self.repository, current, "main")
+
     def test_model_archive_selection_requires_successful_default_branch_producer(self):
         workflow = {"id": 200, "path": ".github/workflows/ci.yml"}
         commit = "a" * 40
