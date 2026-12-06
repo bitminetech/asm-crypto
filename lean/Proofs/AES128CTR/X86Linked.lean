@@ -142,7 +142,7 @@ theorem ctr_scalar_accesses {s : Cpu} {i : Instr} (form : ScalarLeaf i) :
   rename_i increment _ _
   cases increment <;> rfl
 
-private theorem CtrLocalForm.memory_effect {i : Instr} (form : CtrLocalForm i) (s : Cpu) (m : Mem)
+theorem CtrLocalForm.memory_effect {i : Instr} (form : CtrLocalForm i) (s : Cpu) (m : Mem)
     (data : List DataAccess) (live : s.ms = none) (seen : ctrAccesses s i = some data)
     (reads : ReadsAgree data s.mem m) :
     ∃ effect : MemoryEffect, (∀ p, effect.touches p → ObservedByte data true p) ∧

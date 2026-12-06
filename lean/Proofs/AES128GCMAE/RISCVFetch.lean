@@ -69,6 +69,30 @@ private theorem decoder_certificate (m : Machine) (i : Nat) (profile : DecodePro
   exact List.mem_range.mpr inside
 
 set_option maxHeartbeats 8000000 in
+theorem fetched_retires_from_certificate {chunks : List (Array UInt8)}
+    {s : CPU} {m : Machine} {base : Addr} {off : Nat} {op : Op}
+    (site : DecodedBytes decodeChunk Op.width chunks 0 off op)
+    (pc : s.pc = base + BitVec.ofNat 64 off)
+    (code : CodeLoaded (fun p => UInt8.ofBitVec (s.mem.read8 p)) base chunks)
+    (placement : ChunkCodePlacement chunks base s.mem)
+    (memory : OperandMemory s (op.accesses s)) (board : ScalarBoard m) (view : StateAgrees m s)
+    (certified : ∀ i, i < chunks.length → ChunkImageDecodeAt aesInstruction decodeChunk chunks m i)
+    (checked : (chunks.all fun chunk => (decodeChunk chunk).any validAES) = true) :
+    ∃ ast next, decodeFetched m (instructionBits s.mem s.pc) = some (op.width, .ok ast m) ∧
+      aesInstruction (op.width, ast) = some op ∧ stepScalar.run m = .ok (some ast) next ∧
+      StateAgrees next (op.step s) ∧ SystemRegistersAgree m next := by
+  have permitted := List.all_eq_true.mp memory.permitted _ (fetch_mem op s)
+  have even := beq_iff_eq.mp (Bool.and_eq_true_iff.mp permitted).1
+  obtain ⟨packed, fetchPlace⟩ := placement.site_fetch site pc even
+  obtain ⟨ast, decode, projected⟩ := certified_packed_chunk_fetched site code pc packed
+    (certified site.before.length (DecodedBytes.live_chunk site code).1)
+  have member := (congrArg (site.bytes ∈ ·) site.partition).mpr (List.mem_append_right _ List.mem_cons_self)
+  have valid : validAES op = true := by
+    simpa [site.decoded] using List.all_eq_true.mp checked site.bytes member
+  obtain ⟨next, retired, related, unchanged⟩ := aesOperands_retire board view even valid memory projected
+  exact ⟨ast, next, decode, projected,
+    stepScalar_of_fetch (board.fetch view.regs.pc view.ram fetchPlace) decode board.compressed retired, related, unchanged⟩
+
 theorem fetched_retires {s : CPU} {m : Machine} {base : Addr} {off : Nat} {op : Op}
     (site : DecodedBytes decodeChunk Op.width instructions 0 off op)
     (pc : s.pc = base + BitVec.ofNat 64 off)
@@ -77,17 +101,8 @@ theorem fetched_retires {s : CPU} {m : Machine} {base : Addr} {off : Nat} {op : 
     (memory : OperandMemory s (op.accesses s)) (board : ScalarBoard m) (view : StateAgrees m s) :
     ∃ ast next, decodeFetched m (instructionBits s.mem s.pc) = some (op.width, .ok ast m) ∧
       aesInstruction (op.width, ast) = some op ∧ stepScalar.run m = .ok (some ast) next ∧
-      StateAgrees next (op.step s) ∧ SystemRegistersAgree m next := by
-  have permitted := List.all_eq_true.mp memory.permitted _ (fetch_mem op s)
-  have even := beq_iff_eq.mp (Bool.and_eq_true_iff.mp permitted).1
-  obtain ⟨packed, fetchPlace⟩ := placement.site_fetch site pc even
-  obtain ⟨ast, decode, projected⟩ := certified_packed_chunk_fetched site code pc packed
-    (decoder_certificate m site.before.length board.decode (DecodedBytes.live_chunk site code).1)
-  have member := (congrArg (site.bytes ∈ ·) site.partition).mpr (List.mem_append_right _ List.mem_cons_self)
-  have valid : validAES op = true := by
-    simpa [site.decoded] using List.all_eq_true.mp operands_checked site.bytes member
-  obtain ⟨next, retired, related, unchanged⟩ := aesOperands_retire board view even valid memory projected
-  exact ⟨ast, next, decode, projected,
-    stepScalar_of_fetch (board.fetch view.regs.pc view.ram fetchPlace) decode board.compressed retired, related, unchanged⟩
+      StateAgrees next (op.step s) ∧ SystemRegistersAgree m next :=
+  fetched_retires_from_certificate site pc code placement memory board view
+    (fun i inside => decoder_certificate m i board.decode inside) operands_checked
 
 end Crypto.AES128GCMAE.RISCV64
