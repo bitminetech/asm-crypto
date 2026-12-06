@@ -635,6 +635,14 @@ crypto_bls_secret_key(secret_key, scalar) -> status
 - Writes more than `scalar`.
 - Makes an OS call.
 
+### Reference
+
+The pinned [EthLib parser](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Signatures.lean) checks the scalar range. The [Lean reference](../../lean/Reference/BlsSecretKey.lean) writes an accepted scalar in little-endian order.
+
+### Proofs
+
+The `equal` proofs cover the linked instructions, output bytes, return status, register preservation, memory permissions and paired traces for calls with the same validation status. The RV64 proof uses Sail instruction retirement. [ARM64](../../lean/Proofs/BlsSecretKey/ARMEqual.lean), [x86‑64](../../lean/Proofs/BlsSecretKey/X86Equal.lean), [RV64](../../lean/Proofs/BlsSecretKey/RISCVEqual.lean)
+
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (the return address), 0 bytes on ARM64 and RISC-V.
