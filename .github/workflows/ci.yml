@@ -4856,219 +4856,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: supporting-proof-checks, path: proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: hmac-proof-checks, path: hmac-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: hkdf-proof-checks, path: hkdf-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: keccak-proof-checks, path: keccak-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: chacha-proof-checks, path: chacha-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: poly1305-proof-checks, path: poly1305-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: aead-proof-checks, path: aead-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: ctr-proof-checks, path: ctr-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: aes128-ghash-proof-checks, path: aes128-ghash-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: sha512-init-proof-checks, path: sha512-init-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: x25519-cswap-proof-checks, path: x25519-cswap-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-cell-indices-proof-checks, path: kzg-cell-indices-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-neg-proof-checks, path: bls-fp-neg-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-g1-neg-proof-checks, path: bls-g1-neg-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-g1-double-proof-checks, path: bls-g1-double-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-g2-neg-proof-checks, path: bls-g2-neg-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-sub-proof-checks, path: bls-fp-sub-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-add-proof-checks, path: bls-fp-add-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp2-add-proof-checks, path: bls-fp2-add-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp2-sub-proof-checks, path: bls-fp2-sub-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp2-neg-proof-checks, path: bls-fp2-neg-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp6-add-proof-checks, path: bls-fp6-add-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp6-sub-proof-checks, path: bls-fp6-sub-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp6-neg-proof-checks, path: bls-fp6-neg-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp12-conjugate-proof-checks, path: bls-fp12-conjugate-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp2-mul-nr-proof-checks, path: bls-fp2-mul-nr-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: p256-mod-mul-proof-checks, path: p256-mod-mul-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: p256-mod-pow-proof-checks, path: p256-mod-pow-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-mul-proof-checks, path: bls-fp-mul-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp2-mul-proof-checks, path: bls-fp2-mul-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp2-square-proof-checks, path: bls-fp2-square-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp2-mul-fp-proof-checks, path: bls-fp2-mul-fp-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-pow-proof-checks, path: bls-fp-pow-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-canonical-proof-checks, path: bls-fp-canonical-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-from-bytes-proof-checks, path: bls-fp-from-bytes-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-to-bytes-proof-checks, path: bls-fp-to-bytes-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-sign-bit-proof-checks, path: bls-fp-sign-bit-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp2-sign-bit-proof-checks, path: bls-fp2-sign-bit-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp2-sgn0-proof-checks, path: bls-fp2-sgn0-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-from-bytes64-proof-checks, path: bls-fp-from-bytes64-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp-sqrt-proof-checks, path: bls-fp-sqrt-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp6-mul-v-proof-checks, path: bls-fp6-mul-v-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp6-mul-proof-checks, path: bls-fp6-mul-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp12-mul-proof-checks, path: bls-fp12-mul-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp12-square-proof-checks, path: bls-fp12-square-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp12-mul-line-proof-checks, path: bls-fp12-mul-line-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp12-cyclotomic-square-proof-checks, path: bls-fp12-cyclotomic-square-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp12-cyclotomic-pow-proof-checks, path: bls-fp12-cyclotomic-pow-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: bls-fp12-frobenius-proof-checks, path: bls-fp12-frobenius-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-canonical-proof-checks, path: kzg-fr-canonical-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-sub-proof-checks, path: kzg-fr-sub-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-add-proof-checks, path: kzg-fr-add-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-mul-proof-checks, path: kzg-fr-mul-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-from-digest-proof-checks, path: kzg-fr-from-digest-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-inverse-proof-checks, path: kzg-fr-inverse-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-roots-of-unity-proof-checks, path: kzg-roots-of-unity-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-domain-proof-checks, path: kzg-domain-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-pow-proof-checks, path: kzg-fr-pow-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-to-bytes-proof-checks, path: kzg-fr-to-bytes-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-from-bytes-proof-checks, path: kzg-fr-from-bytes-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-from-u64-proof-checks, path: kzg-fr-from-u64-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-fr-neg-proof-checks, path: kzg-fr-neg-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: kzg-bit-reversal-proof-checks, path: kzg-bit-reversal-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: x25519-add-proof-checks, path: x25519-add-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: curve25519-sub-proof-checks, path: curve25519-sub-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: x25519-mul-a24-proof-checks, path: x25519-mul-a24-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: x25519-mul-proof-checks, path: x25519-mul-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: x25519-invert-proof-checks, path: x25519-invert-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: x25519-proof-checks, path: x25519-proof-checks }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: modular-add-proofs, path: modular-add-proofs }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        continue-on-error: true
-        with: { name: modular-sub-proofs, path: modular-sub-proofs }
+      - name: Download proof job evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: '{*-proof-checks,modular-add-proofs,modular-sub-proofs}'
+          path: proof-downloads
       - name: Write the tick tables
         env:
           SUPPORTING_PROOFS_RESULT: ${{ needs.supporting-proofs.result }}
@@ -5145,504 +4938,504 @@ jobs:
         run: |
           args=(results build)
           if [ "$SUPPORTING_PROOFS_RESULT" = success ]; then
-            if [ -f proof-checks/checked-equal.json ]; then
-              args+=(proof-checks/checked-equal.json)
+            if [ -f proof-downloads/supporting-proof-checks/checked-equal.json ]; then
+              args+=(proof-downloads/supporting-proof-checks/checked-equal.json)
             fi
-            if [ -f proof-checks/checked-equal-x86_64.json ]; then
-              args+=(--x86-equal-receipt proof-checks/checked-equal-x86_64.json)
+            if [ -f proof-downloads/supporting-proof-checks/checked-equal-x86_64.json ]; then
+              args+=(--x86-equal-receipt proof-downloads/supporting-proof-checks/checked-equal-x86_64.json)
             fi
-            if [ -f proof-checks/checked-equal-riscv64.json ]; then
+            if [ -f proof-downloads/supporting-proof-checks/checked-equal-riscv64.json ]; then
               export PATH="/usr/lib/llvm-18/bin:$PATH"
               if ! command -v llvm-nm || ! command -v ld.lld; then
                 sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
               fi
-              args+=(--riscv64-equal-receipt proof-checks/checked-equal-riscv64.json)
+              args+=(--riscv64-equal-receipt proof-downloads/supporting-proof-checks/checked-equal-riscv64.json)
             fi
           fi
           if [ "$SUPPORTING_PROOFS_RESULT" = success ] && [ "$HMAC_PROOFS_RESULT" = success ] &&
-             [ -f hmac-proof-checks/checked-equal-hmac-sha256.json ]; then
+             [ -f proof-downloads/hmac-proof-checks/checked-equal-hmac-sha256.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm; then
               sudo apt-get update && sudo apt-get install -y llvm-18
             fi
-            args+=(--hmac-equal-receipt hmac-proof-checks/checked-equal-hmac-sha256.json)
+            args+=(--hmac-equal-receipt proof-downloads/hmac-proof-checks/checked-equal-hmac-sha256.json)
           fi
           if [ "$SUPPORTING_PROOFS_RESULT" = success ] && [ "$HMAC_PROOFS_RESULT" = success ] &&
              [ "$HKDF_PROOFS_RESULT" = success ] &&
-             [ -f proof-checks/checked-equal.json ] &&
-             [ -f proof-checks/checked-equal-x86_64.json ] &&
-             [ -f proof-checks/checked-equal-riscv64.json ] &&
-             [ -f hmac-proof-checks/checked-equal-hmac-sha256.json ] &&
-             [ -f hkdf-proof-checks/checked-equal-hkdf-sha256.json ]; then
-            args+=(--hkdf-equal-receipt hkdf-proof-checks/checked-equal-hkdf-sha256.json)
+             [ -f proof-downloads/supporting-proof-checks/checked-equal.json ] &&
+             [ -f proof-downloads/supporting-proof-checks/checked-equal-x86_64.json ] &&
+             [ -f proof-downloads/supporting-proof-checks/checked-equal-riscv64.json ] &&
+             [ -f proof-downloads/hmac-proof-checks/checked-equal-hmac-sha256.json ] &&
+             [ -f proof-downloads/hkdf-proof-checks/checked-equal-hkdf-sha256.json ]; then
+            args+=(--hkdf-equal-receipt proof-downloads/hkdf-proof-checks/checked-equal-hkdf-sha256.json)
           fi
-          if [ "$KECCAK_PROOFS_RESULT" = success ] && [ -f keccak-proof-checks/checked-equal-keccak-256.json ]; then
+          if [ "$KECCAK_PROOFS_RESULT" = success ] && [ -f proof-downloads/keccak-proof-checks/checked-equal-keccak-256.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm; then
               sudo apt-get update && sudo apt-get install -y llvm-18
             fi
-            args+=(--keccak-equal-receipt keccak-proof-checks/checked-equal-keccak-256.json)
+            args+=(--keccak-equal-receipt proof-downloads/keccak-proof-checks/checked-equal-keccak-256.json)
           fi
-          if [ "$CHACHA_PROOFS_RESULT" = success ] && [ -f chacha-proof-checks/checked-equal-chacha20.json ]; then
+          if [ "$CHACHA_PROOFS_RESULT" = success ] && [ -f proof-downloads/chacha-proof-checks/checked-equal-chacha20.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm; then
               sudo apt-get update && sudo apt-get install -y llvm-18
             fi
-            args+=(--chacha-equal-receipt chacha-proof-checks/checked-equal-chacha20.json)
+            args+=(--chacha-equal-receipt proof-downloads/chacha-proof-checks/checked-equal-chacha20.json)
           fi
-          if [ "$POLY1305_PROOFS_RESULT" = success ] && [ -f poly1305-proof-checks/checked-equal-poly1305.json ]; then
+          if [ "$POLY1305_PROOFS_RESULT" = success ] && [ -f proof-downloads/poly1305-proof-checks/checked-equal-poly1305.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v ld.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--poly1305-equal-receipt poly1305-proof-checks/checked-equal-poly1305.json)
+            args+=(--poly1305-equal-receipt proof-downloads/poly1305-proof-checks/checked-equal-poly1305.json)
           fi
           if [ "$CHACHA_PROOFS_RESULT" = success ] && [ "$POLY1305_PROOFS_RESULT" = success ] &&
              [ "$AEAD_PROOFS_RESULT" = success ] &&
-             [ -f chacha-proof-checks/checked-equal-chacha20.json ] &&
-             [ -f poly1305-proof-checks/checked-equal-poly1305.json ] &&
-             [ -f aead-proof-checks/checked-equal-chacha20-poly1305.json ]; then
-            args+=(--aead-equal-receipt aead-proof-checks/checked-equal-chacha20-poly1305.json)
+             [ -f proof-downloads/chacha-proof-checks/checked-equal-chacha20.json ] &&
+             [ -f proof-downloads/poly1305-proof-checks/checked-equal-poly1305.json ] &&
+             [ -f proof-downloads/aead-proof-checks/checked-equal-chacha20-poly1305.json ]; then
+            args+=(--aead-equal-receipt proof-downloads/aead-proof-checks/checked-equal-chacha20-poly1305.json)
           fi
           if [ "$CTR_PROOFS_RESULT" = success ] &&
-             { [ -f ctr-proof-checks/checked-equal-aes128-ctr.json ] || [ -f ctr-proof-checks/checked-equal-aes128-core.json ]; }; then
+             { [ -f proof-downloads/ctr-proof-checks/checked-equal-aes128-ctr.json ] || [ -f proof-downloads/ctr-proof-checks/checked-equal-aes128-core.json ]; }; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            if [ -f ctr-proof-checks/checked-equal-aes128-ctr.json ]; then
-              args+=(--ctr-equal-receipt ctr-proof-checks/checked-equal-aes128-ctr.json)
+            if [ -f proof-downloads/ctr-proof-checks/checked-equal-aes128-ctr.json ]; then
+              args+=(--ctr-equal-receipt proof-downloads/ctr-proof-checks/checked-equal-aes128-ctr.json)
             fi
-            if [ -f ctr-proof-checks/checked-equal-aes128-core.json ]; then
-              args+=(--aes-core-equal-receipt ctr-proof-checks/checked-equal-aes128-core.json)
+            if [ -f proof-downloads/ctr-proof-checks/checked-equal-aes128-core.json ]; then
+              args+=(--aes-core-equal-receipt proof-downloads/ctr-proof-checks/checked-equal-aes128-core.json)
             fi
           fi
-          if [ "$AES128_GHASH_PROOFS_RESULT" = success ] && [ -f aes128-ghash-proof-checks/checked-equal-aes128-ghash.json ]; then
+          if [ "$AES128_GHASH_PROOFS_RESULT" = success ] && [ -f proof-downloads/aes128-ghash-proof-checks/checked-equal-aes128-ghash.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--aes-ghash-equal-receipt aes128-ghash-proof-checks/checked-equal-aes128-ghash.json)
+            args+=(--aes-ghash-equal-receipt proof-downloads/aes128-ghash-proof-checks/checked-equal-aes128-ghash.json)
           fi
-          if [ "$SHA512_INIT_PROOFS_RESULT" = success ] && [ -f sha512-init-proof-checks/checked-equal-sha512-init.json ]; then
+          if [ "$SHA512_INIT_PROOFS_RESULT" = success ] && [ -f proof-downloads/sha512-init-proof-checks/checked-equal-sha512-init.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--sha512-init-equal-receipt sha512-init-proof-checks/checked-equal-sha512-init.json)
+            args+=(--sha512-init-equal-receipt proof-downloads/sha512-init-proof-checks/checked-equal-sha512-init.json)
           fi
-          if [ "$X25519_CSWAP_PROOFS_RESULT" = success ] && [ -f x25519-cswap-proof-checks/checked-equal-x25519-cswap.json ]; then
+          if [ "$X25519_CSWAP_PROOFS_RESULT" = success ] && [ -f proof-downloads/x25519-cswap-proof-checks/checked-equal-x25519-cswap.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--x25519-cswap-equal-receipt x25519-cswap-proof-checks/checked-equal-x25519-cswap.json)
+            args+=(--x25519-cswap-equal-receipt proof-downloads/x25519-cswap-proof-checks/checked-equal-x25519-cswap.json)
           fi
-          if [ "$KZG_CELL_INDICES_PROOFS_RESULT" = success ] && [ -f kzg-cell-indices-proof-checks/checked-equal-kzg-cell-indices.json ]; then
+          if [ "$KZG_CELL_INDICES_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-cell-indices-proof-checks/checked-equal-kzg-cell-indices.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-cell-indices-equal-receipt kzg-cell-indices-proof-checks/checked-equal-kzg-cell-indices.json)
+            args+=(--kzg-cell-indices-equal-receipt proof-downloads/kzg-cell-indices-proof-checks/checked-equal-kzg-cell-indices.json)
           fi
-          if [ "$BLS_FP_NEG_PROOFS_RESULT" = success ] && [ -f bls-fp-neg-proof-checks/checked-equal-bls-fp-neg.json ]; then
+          if [ "$BLS_FP_NEG_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-neg-proof-checks/checked-equal-bls-fp-neg.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-neg-equal-receipt bls-fp-neg-proof-checks/checked-equal-bls-fp-neg.json)
+            args+=(--bls-fp-neg-equal-receipt proof-downloads/bls-fp-neg-proof-checks/checked-equal-bls-fp-neg.json)
           fi
-          if [ "$BLS_G1_NEG_PROOFS_RESULT" = success ] && [ -f bls-g1-neg-proof-checks/checked-equal-bls-g1-neg.json ]; then
+          if [ "$BLS_G1_NEG_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-g1-neg-proof-checks/checked-equal-bls-g1-neg.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-g1-neg-equal-receipt bls-g1-neg-proof-checks/checked-equal-bls-g1-neg.json)
+            args+=(--bls-g1-neg-equal-receipt proof-downloads/bls-g1-neg-proof-checks/checked-equal-bls-g1-neg.json)
           fi
-          if [ "$BLS_G1_DOUBLE_PROOFS_RESULT" = success ] && [ -f bls-g1-double-proof-checks/checked-equal-bls-g1-double.json ]; then
+          if [ "$BLS_G1_DOUBLE_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-g1-double-proof-checks/checked-equal-bls-g1-double.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-g1-double-equal-receipt bls-g1-double-proof-checks/checked-equal-bls-g1-double.json)
+            args+=(--bls-g1-double-equal-receipt proof-downloads/bls-g1-double-proof-checks/checked-equal-bls-g1-double.json)
           fi
-          if [ "$BLS_G2_NEG_PROOFS_RESULT" = success ] && [ -f bls-g2-neg-proof-checks/checked-equal-bls-g2-neg.json ]; then
+          if [ "$BLS_G2_NEG_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-g2-neg-proof-checks/checked-equal-bls-g2-neg.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-g2-neg-equal-receipt bls-g2-neg-proof-checks/checked-equal-bls-g2-neg.json)
+            args+=(--bls-g2-neg-equal-receipt proof-downloads/bls-g2-neg-proof-checks/checked-equal-bls-g2-neg.json)
           fi
-          if [ "$BLS_FP_SUB_PROOFS_RESULT" = success ] && [ -f bls-fp-sub-proof-checks/checked-equal-bls-fp-sub.json ]; then
+          if [ "$BLS_FP_SUB_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-sub-proof-checks/checked-equal-bls-fp-sub.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-sub-equal-receipt bls-fp-sub-proof-checks/checked-equal-bls-fp-sub.json)
+            args+=(--bls-fp-sub-equal-receipt proof-downloads/bls-fp-sub-proof-checks/checked-equal-bls-fp-sub.json)
           fi
-          if [ "$BLS_FP_ADD_PROOFS_RESULT" = success ] && [ -f bls-fp-add-proof-checks/checked-equal-bls-fp-add.json ]; then
+          if [ "$BLS_FP_ADD_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-add-proof-checks/checked-equal-bls-fp-add.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-add-equal-receipt bls-fp-add-proof-checks/checked-equal-bls-fp-add.json)
+            args+=(--bls-fp-add-equal-receipt proof-downloads/bls-fp-add-proof-checks/checked-equal-bls-fp-add.json)
           fi
-          if [ "$BLS_FP2_ADD_PROOFS_RESULT" = success ] && [ -f bls-fp2-add-proof-checks/checked-equal-bls-fp2-add.json ]; then
+          if [ "$BLS_FP2_ADD_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp2-add-proof-checks/checked-equal-bls-fp2-add.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp2-add-equal-receipt bls-fp2-add-proof-checks/checked-equal-bls-fp2-add.json)
+            args+=(--bls-fp2-add-equal-receipt proof-downloads/bls-fp2-add-proof-checks/checked-equal-bls-fp2-add.json)
           fi
-          if [ "$BLS_FP2_SUB_PROOFS_RESULT" = success ] && [ -f bls-fp2-sub-proof-checks/checked-equal-bls-fp2-sub.json ]; then
+          if [ "$BLS_FP2_SUB_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp2-sub-proof-checks/checked-equal-bls-fp2-sub.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp2-sub-equal-receipt bls-fp2-sub-proof-checks/checked-equal-bls-fp2-sub.json)
+            args+=(--bls-fp2-sub-equal-receipt proof-downloads/bls-fp2-sub-proof-checks/checked-equal-bls-fp2-sub.json)
           fi
-          if [ "$BLS_FP2_NEG_PROOFS_RESULT" = success ] && [ -f bls-fp2-neg-proof-checks/checked-equal-bls-fp2-neg.json ]; then
+          if [ "$BLS_FP2_NEG_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp2-neg-proof-checks/checked-equal-bls-fp2-neg.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp2-neg-equal-receipt bls-fp2-neg-proof-checks/checked-equal-bls-fp2-neg.json)
+            args+=(--bls-fp2-neg-equal-receipt proof-downloads/bls-fp2-neg-proof-checks/checked-equal-bls-fp2-neg.json)
           fi
-          if [ "$BLS_FP6_ADD_PROOFS_RESULT" = success ] && [ -f bls-fp6-add-proof-checks/checked-equal-bls-fp6-add.json ]; then
+          if [ "$BLS_FP6_ADD_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp6-add-proof-checks/checked-equal-bls-fp6-add.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp6-add-equal-receipt bls-fp6-add-proof-checks/checked-equal-bls-fp6-add.json)
+            args+=(--bls-fp6-add-equal-receipt proof-downloads/bls-fp6-add-proof-checks/checked-equal-bls-fp6-add.json)
           fi
-          if [ "$BLS_FP6_SUB_PROOFS_RESULT" = success ] && [ -f bls-fp6-sub-proof-checks/checked-equal-bls-fp6-sub.json ]; then
+          if [ "$BLS_FP6_SUB_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp6-sub-proof-checks/checked-equal-bls-fp6-sub.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp6-sub-equal-receipt bls-fp6-sub-proof-checks/checked-equal-bls-fp6-sub.json)
+            args+=(--bls-fp6-sub-equal-receipt proof-downloads/bls-fp6-sub-proof-checks/checked-equal-bls-fp6-sub.json)
           fi
-          if [ "$BLS_FP6_NEG_PROOFS_RESULT" = success ] && [ -f bls-fp6-neg-proof-checks/checked-equal-bls-fp6-neg.json ]; then
+          if [ "$BLS_FP6_NEG_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp6-neg-proof-checks/checked-equal-bls-fp6-neg.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp6-neg-equal-receipt bls-fp6-neg-proof-checks/checked-equal-bls-fp6-neg.json)
+            args+=(--bls-fp6-neg-equal-receipt proof-downloads/bls-fp6-neg-proof-checks/checked-equal-bls-fp6-neg.json)
           fi
-          if [ "$BLS_FP12_CONJUGATE_PROOFS_RESULT" = success ] && [ -f bls-fp12-conjugate-proof-checks/checked-equal-bls-fp12-conjugate.json ]; then
+          if [ "$BLS_FP12_CONJUGATE_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp12-conjugate-proof-checks/checked-equal-bls-fp12-conjugate.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp12-conjugate-equal-receipt bls-fp12-conjugate-proof-checks/checked-equal-bls-fp12-conjugate.json)
+            args+=(--bls-fp12-conjugate-equal-receipt proof-downloads/bls-fp12-conjugate-proof-checks/checked-equal-bls-fp12-conjugate.json)
           fi
-          if [ "$BLS_FP2_MUL_NR_PROOFS_RESULT" = success ] && [ -f bls-fp2-mul-nr-proof-checks/checked-equal-bls-fp2-mul-nr.json ]; then
+          if [ "$BLS_FP2_MUL_NR_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp2-mul-nr-proof-checks/checked-equal-bls-fp2-mul-nr.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp2-mul-nr-equal-receipt bls-fp2-mul-nr-proof-checks/checked-equal-bls-fp2-mul-nr.json)
+            args+=(--bls-fp2-mul-nr-equal-receipt proof-downloads/bls-fp2-mul-nr-proof-checks/checked-equal-bls-fp2-mul-nr.json)
           fi
-          if [ "$P256_MOD_MUL_PROOFS_RESULT" = success ] && [ -f p256-mod-mul-proof-checks/checked-equal-p256-mod-mul.json ]; then
+          if [ "$P256_MOD_MUL_PROOFS_RESULT" = success ] && [ -f proof-downloads/p256-mod-mul-proof-checks/checked-equal-p256-mod-mul.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--p256-mod-mul-equal-receipt p256-mod-mul-proof-checks/checked-equal-p256-mod-mul.json)
+            args+=(--p256-mod-mul-equal-receipt proof-downloads/p256-mod-mul-proof-checks/checked-equal-p256-mod-mul.json)
           fi
-          if [ "$P256_MOD_MUL_PROOFS_RESULT" = success ] && [ -f p256-mod-mul-proof-checks/checked-equal-secp256k1-mod-mul.json ]; then
+          if [ "$P256_MOD_MUL_PROOFS_RESULT" = success ] && [ -f proof-downloads/p256-mod-mul-proof-checks/checked-equal-secp256k1-mod-mul.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--secp256k1-mod-mul-equal-receipt p256-mod-mul-proof-checks/checked-equal-secp256k1-mod-mul.json)
+            args+=(--secp256k1-mod-mul-equal-receipt proof-downloads/p256-mod-mul-proof-checks/checked-equal-secp256k1-mod-mul.json)
           fi
-          if [ "$P256_MOD_POW_PROOFS_RESULT" = success ] && [ -f p256-mod-pow-proof-checks/checked-equal-p256-mod-pow.json ]; then
+          if [ "$P256_MOD_POW_PROOFS_RESULT" = success ] && [ -f proof-downloads/p256-mod-pow-proof-checks/checked-equal-p256-mod-pow.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--modular-equal-receipt p256-mod-pow p256-mod-pow-proof-checks/checked-equal-p256-mod-pow.json)
+            args+=(--modular-equal-receipt p256-mod-pow proof-downloads/p256-mod-pow-proof-checks/checked-equal-p256-mod-pow.json)
           fi
-          if [ "$P256_MOD_POW_PROOFS_RESULT" = success ] && [ -f p256-mod-pow-proof-checks/checked-equal-secp256k1-mod-pow.json ]; then
+          if [ "$P256_MOD_POW_PROOFS_RESULT" = success ] && [ -f proof-downloads/p256-mod-pow-proof-checks/checked-equal-secp256k1-mod-pow.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--modular-equal-receipt secp256k1-mod-pow p256-mod-pow-proof-checks/checked-equal-secp256k1-mod-pow.json)
+            args+=(--modular-equal-receipt secp256k1-mod-pow proof-downloads/p256-mod-pow-proof-checks/checked-equal-secp256k1-mod-pow.json)
           fi
-          if [ "$BLS_FP_MUL_PROOFS_RESULT" = success ] && [ -f bls-fp-mul-proof-checks/checked-equal-bls-fp-mul.json ]; then
+          if [ "$BLS_FP_MUL_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-mul-proof-checks/checked-equal-bls-fp-mul.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-mul-equal-receipt bls-fp-mul-proof-checks/checked-equal-bls-fp-mul.json)
+            args+=(--bls-fp-mul-equal-receipt proof-downloads/bls-fp-mul-proof-checks/checked-equal-bls-fp-mul.json)
           fi
-          if [ "$BLS_FP2_MUL_PROOFS_RESULT" = success ] && [ -f bls-fp2-mul-proof-checks/checked-equal-bls-fp2-mul.json ]; then
+          if [ "$BLS_FP2_MUL_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp2-mul-proof-checks/checked-equal-bls-fp2-mul.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp2-mul-equal-receipt bls-fp2-mul-proof-checks/checked-equal-bls-fp2-mul.json)
+            args+=(--bls-fp2-mul-equal-receipt proof-downloads/bls-fp2-mul-proof-checks/checked-equal-bls-fp2-mul.json)
           fi
-          if [ "$BLS_FP2_SQUARE_PROOFS_RESULT" = success ] && [ -f bls-fp2-square-proof-checks/checked-equal-bls-fp2-square.json ]; then
+          if [ "$BLS_FP2_SQUARE_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp2-square-proof-checks/checked-equal-bls-fp2-square.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp2-square-equal-receipt bls-fp2-square-proof-checks/checked-equal-bls-fp2-square.json)
+            args+=(--bls-fp2-square-equal-receipt proof-downloads/bls-fp2-square-proof-checks/checked-equal-bls-fp2-square.json)
           fi
-          if [ "$BLS_FP2_MUL_FP_PROOFS_RESULT" = success ] && [ -f bls-fp2-mul-fp-proof-checks/checked-equal-bls-fp2-mul-fp.json ]; then
+          if [ "$BLS_FP2_MUL_FP_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp2-mul-fp-proof-checks/checked-equal-bls-fp2-mul-fp.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp2-mul-fp-equal-receipt bls-fp2-mul-fp-proof-checks/checked-equal-bls-fp2-mul-fp.json)
+            args+=(--bls-fp2-mul-fp-equal-receipt proof-downloads/bls-fp2-mul-fp-proof-checks/checked-equal-bls-fp2-mul-fp.json)
           fi
-          if [ "$BLS_FP_POW_PROOFS_RESULT" = success ] && [ -f bls-fp-pow-proof-checks/checked-equal-bls-fp-pow.json ]; then
+          if [ "$BLS_FP_POW_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-pow-proof-checks/checked-equal-bls-fp-pow.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-pow-equal-receipt bls-fp-pow-proof-checks/checked-equal-bls-fp-pow.json)
+            args+=(--bls-fp-pow-equal-receipt proof-downloads/bls-fp-pow-proof-checks/checked-equal-bls-fp-pow.json)
           fi
-          if [ "$BLS_FP_CANONICAL_PROOFS_RESULT" = success ] && [ -f bls-fp-canonical-proof-checks/checked-equal-bls-fp-canonical.json ]; then
+          if [ "$BLS_FP_CANONICAL_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-canonical-proof-checks/checked-equal-bls-fp-canonical.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-canonical-equal-receipt bls-fp-canonical-proof-checks/checked-equal-bls-fp-canonical.json)
+            args+=(--bls-fp-canonical-equal-receipt proof-downloads/bls-fp-canonical-proof-checks/checked-equal-bls-fp-canonical.json)
           fi
-          if [ "$BLS_FP_FROM_BYTES_PROOFS_RESULT" = success ] && [ -f bls-fp-from-bytes-proof-checks/checked-equal-bls-fp-from-bytes.json ]; then
+          if [ "$BLS_FP_FROM_BYTES_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-from-bytes-proof-checks/checked-equal-bls-fp-from-bytes.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-from-bytes-equal-receipt bls-fp-from-bytes-proof-checks/checked-equal-bls-fp-from-bytes.json)
+            args+=(--bls-fp-from-bytes-equal-receipt proof-downloads/bls-fp-from-bytes-proof-checks/checked-equal-bls-fp-from-bytes.json)
           fi
-          if [ "$BLS_FP_TO_BYTES_PROOFS_RESULT" = success ] && [ -f bls-fp-to-bytes-proof-checks/checked-equal-bls-fp-to-bytes.json ]; then
+          if [ "$BLS_FP_TO_BYTES_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-to-bytes-proof-checks/checked-equal-bls-fp-to-bytes.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-to-bytes-equal-receipt bls-fp-to-bytes-proof-checks/checked-equal-bls-fp-to-bytes.json)
+            args+=(--bls-fp-to-bytes-equal-receipt proof-downloads/bls-fp-to-bytes-proof-checks/checked-equal-bls-fp-to-bytes.json)
           fi
-          if [ "$BLS_FP_SIGN_BIT_PROOFS_RESULT" = success ] && [ -f bls-fp-sign-bit-proof-checks/checked-equal-bls-fp-sign-bit.json ]; then
+          if [ "$BLS_FP_SIGN_BIT_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-sign-bit-proof-checks/checked-equal-bls-fp-sign-bit.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-sign-bit-equal-receipt bls-fp-sign-bit-proof-checks/checked-equal-bls-fp-sign-bit.json)
+            args+=(--bls-fp-sign-bit-equal-receipt proof-downloads/bls-fp-sign-bit-proof-checks/checked-equal-bls-fp-sign-bit.json)
           fi
-          if [ "$BLS_FP2_SIGN_BIT_PROOFS_RESULT" = success ] && [ -f bls-fp2-sign-bit-proof-checks/checked-equal-bls-fp2-sign-bit.json ]; then
+          if [ "$BLS_FP2_SIGN_BIT_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp2-sign-bit-proof-checks/checked-equal-bls-fp2-sign-bit.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp2-sign-bit-equal-receipt bls-fp2-sign-bit-proof-checks/checked-equal-bls-fp2-sign-bit.json)
+            args+=(--bls-fp2-sign-bit-equal-receipt proof-downloads/bls-fp2-sign-bit-proof-checks/checked-equal-bls-fp2-sign-bit.json)
           fi
-          if [ "$BLS_FP2_SGN0_PROOFS_RESULT" = success ] && [ -f bls-fp2-sgn0-proof-checks/checked-equal-bls-fp2-sgn0.json ]; then
+          if [ "$BLS_FP2_SGN0_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp2-sgn0-proof-checks/checked-equal-bls-fp2-sgn0.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp2-sgn0-equal-receipt bls-fp2-sgn0-proof-checks/checked-equal-bls-fp2-sgn0.json)
+            args+=(--bls-fp2-sgn0-equal-receipt proof-downloads/bls-fp2-sgn0-proof-checks/checked-equal-bls-fp2-sgn0.json)
           fi
-          if [ "$BLS_FP_FROM_BYTES64_PROOFS_RESULT" = success ] && [ -f bls-fp-from-bytes64-proof-checks/checked-equal-bls-fp-from-bytes64.json ]; then
+          if [ "$BLS_FP_FROM_BYTES64_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-from-bytes64-proof-checks/checked-equal-bls-fp-from-bytes64.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-from-bytes64-equal-receipt bls-fp-from-bytes64-proof-checks/checked-equal-bls-fp-from-bytes64.json)
+            args+=(--bls-fp-from-bytes64-equal-receipt proof-downloads/bls-fp-from-bytes64-proof-checks/checked-equal-bls-fp-from-bytes64.json)
           fi
-          if [ "$BLS_FP_SQRT_PROOFS_RESULT" = success ] && [ -f bls-fp-sqrt-proof-checks/checked-equal-bls-fp-sqrt.json ]; then
+          if [ "$BLS_FP_SQRT_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp-sqrt-proof-checks/checked-equal-bls-fp-sqrt.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp-sqrt-equal-receipt bls-fp-sqrt-proof-checks/checked-equal-bls-fp-sqrt.json)
+            args+=(--bls-fp-sqrt-equal-receipt proof-downloads/bls-fp-sqrt-proof-checks/checked-equal-bls-fp-sqrt.json)
           fi
-          if [ "$BLS_FP6_MUL_V_PROOFS_RESULT" = success ] && [ -f bls-fp6-mul-v-proof-checks/checked-equal-bls-fp6-mul-v.json ]; then
+          if [ "$BLS_FP6_MUL_V_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp6-mul-v-proof-checks/checked-equal-bls-fp6-mul-v.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp6-mul-v-equal-receipt bls-fp6-mul-v-proof-checks/checked-equal-bls-fp6-mul-v.json)
+            args+=(--bls-fp6-mul-v-equal-receipt proof-downloads/bls-fp6-mul-v-proof-checks/checked-equal-bls-fp6-mul-v.json)
           fi
-          if [ "$BLS_FP6_MUL_PROOFS_RESULT" = success ] && [ -f bls-fp6-mul-proof-checks/checked-equal-bls-fp6-mul.json ]; then
+          if [ "$BLS_FP6_MUL_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp6-mul-proof-checks/checked-equal-bls-fp6-mul.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp6-mul-equal-receipt bls-fp6-mul-proof-checks/checked-equal-bls-fp6-mul.json)
+            args+=(--bls-fp6-mul-equal-receipt proof-downloads/bls-fp6-mul-proof-checks/checked-equal-bls-fp6-mul.json)
           fi
-          if [ "$BLS_FP12_MUL_PROOFS_RESULT" = success ] && [ -f bls-fp12-mul-proof-checks/checked-equal-bls-fp12-mul.json ]; then
+          if [ "$BLS_FP12_MUL_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp12-mul-proof-checks/checked-equal-bls-fp12-mul.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp12-mul-equal-receipt bls-fp12-mul-proof-checks/checked-equal-bls-fp12-mul.json)
+            args+=(--bls-fp12-mul-equal-receipt proof-downloads/bls-fp12-mul-proof-checks/checked-equal-bls-fp12-mul.json)
           fi
-          if [ "$BLS_FP12_SQUARE_PROOFS_RESULT" = success ] && [ -f bls-fp12-square-proof-checks/checked-equal-bls-fp12-square.json ]; then
+          if [ "$BLS_FP12_SQUARE_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp12-square-proof-checks/checked-equal-bls-fp12-square.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp12-square-equal-receipt bls-fp12-square-proof-checks/checked-equal-bls-fp12-square.json)
+            args+=(--bls-fp12-square-equal-receipt proof-downloads/bls-fp12-square-proof-checks/checked-equal-bls-fp12-square.json)
           fi
-          if [ "$BLS_FP12_MUL_LINE_PROOFS_RESULT" = success ] && [ -f bls-fp12-mul-line-proof-checks/checked-equal-bls-fp12-mul-line.json ]; then
+          if [ "$BLS_FP12_MUL_LINE_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp12-mul-line-proof-checks/checked-equal-bls-fp12-mul-line.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp12-mul-line-equal-receipt bls-fp12-mul-line-proof-checks/checked-equal-bls-fp12-mul-line.json)
+            args+=(--bls-fp12-mul-line-equal-receipt proof-downloads/bls-fp12-mul-line-proof-checks/checked-equal-bls-fp12-mul-line.json)
           fi
-          if [ "$BLS_FP12_CYCLOTOMIC_SQUARE_PROOFS_RESULT" = success ] && [ -f bls-fp12-cyclotomic-square-proof-checks/checked-equal-bls-fp12-cyclotomic-square.json ]; then
+          if [ "$BLS_FP12_CYCLOTOMIC_SQUARE_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp12-cyclotomic-square-proof-checks/checked-equal-bls-fp12-cyclotomic-square.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp12-cyclotomic-square-equal-receipt bls-fp12-cyclotomic-square-proof-checks/checked-equal-bls-fp12-cyclotomic-square.json)
+            args+=(--bls-fp12-cyclotomic-square-equal-receipt proof-downloads/bls-fp12-cyclotomic-square-proof-checks/checked-equal-bls-fp12-cyclotomic-square.json)
           fi
-          if [ "$BLS_FP12_CYCLOTOMIC_POW_PROOFS_RESULT" = success ] && [ -f bls-fp12-cyclotomic-pow-proof-checks/checked-equal-bls-fp12-cyclotomic-pow.json ]; then
+          if [ "$BLS_FP12_CYCLOTOMIC_POW_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp12-cyclotomic-pow-proof-checks/checked-equal-bls-fp12-cyclotomic-pow.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp12-cyclotomic-pow-equal-receipt bls-fp12-cyclotomic-pow-proof-checks/checked-equal-bls-fp12-cyclotomic-pow.json)
+            args+=(--bls-fp12-cyclotomic-pow-equal-receipt proof-downloads/bls-fp12-cyclotomic-pow-proof-checks/checked-equal-bls-fp12-cyclotomic-pow.json)
           fi
-          if [ "$BLS_FP12_FROBENIUS_PROOFS_RESULT" = success ] && [ -f bls-fp12-frobenius-proof-checks/checked-equal-bls-fp12-frobenius.json ]; then
+          if [ "$BLS_FP12_FROBENIUS_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-fp12-frobenius-proof-checks/checked-equal-bls-fp12-frobenius.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-fp12-frobenius-equal-receipt bls-fp12-frobenius-proof-checks/checked-equal-bls-fp12-frobenius.json)
+            args+=(--bls-fp12-frobenius-equal-receipt proof-downloads/bls-fp12-frobenius-proof-checks/checked-equal-bls-fp12-frobenius.json)
           fi
-          if [ "$KZG_FR_CANONICAL_PROOFS_RESULT" = success ] && [ -f kzg-fr-canonical-proof-checks/checked-equal-kzg-fr-canonical.json ]; then
+          if [ "$KZG_FR_CANONICAL_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-canonical-proof-checks/checked-equal-kzg-fr-canonical.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-canonical-equal-receipt kzg-fr-canonical-proof-checks/checked-equal-kzg-fr-canonical.json)
+            args+=(--kzg-fr-canonical-equal-receipt proof-downloads/kzg-fr-canonical-proof-checks/checked-equal-kzg-fr-canonical.json)
           fi
-          if [ "$KZG_FR_SUB_PROOFS_RESULT" = success ] && [ -f kzg-fr-sub-proof-checks/checked-equal-kzg-fr-sub.json ]; then
+          if [ "$KZG_FR_SUB_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-sub-proof-checks/checked-equal-kzg-fr-sub.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-sub-equal-receipt kzg-fr-sub-proof-checks/checked-equal-kzg-fr-sub.json)
+            args+=(--kzg-fr-sub-equal-receipt proof-downloads/kzg-fr-sub-proof-checks/checked-equal-kzg-fr-sub.json)
           fi
-          if [ "$KZG_FR_ADD_PROOFS_RESULT" = success ] && [ -f kzg-fr-add-proof-checks/checked-equal-kzg-fr-add.json ]; then
+          if [ "$KZG_FR_ADD_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-add-proof-checks/checked-equal-kzg-fr-add.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-add-equal-receipt kzg-fr-add-proof-checks/checked-equal-kzg-fr-add.json)
+            args+=(--kzg-fr-add-equal-receipt proof-downloads/kzg-fr-add-proof-checks/checked-equal-kzg-fr-add.json)
           fi
-          if [ "$KZG_FR_MUL_PROOFS_RESULT" = success ] && [ -f kzg-fr-mul-proof-checks/checked-equal-kzg-fr-mul.json ]; then
+          if [ "$KZG_FR_MUL_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-mul-proof-checks/checked-equal-kzg-fr-mul.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-mul-equal-receipt kzg-fr-mul-proof-checks/checked-equal-kzg-fr-mul.json)
+            args+=(--kzg-fr-mul-equal-receipt proof-downloads/kzg-fr-mul-proof-checks/checked-equal-kzg-fr-mul.json)
           fi
-          if [ "$KZG_FR_FROM_DIGEST_PROOFS_RESULT" = success ] && [ -f kzg-fr-from-digest-proof-checks/checked-equal-kzg-fr-from-digest.json ]; then
+          if [ "$KZG_FR_FROM_DIGEST_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-from-digest-proof-checks/checked-equal-kzg-fr-from-digest.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-from-digest-equal-receipt kzg-fr-from-digest-proof-checks/checked-equal-kzg-fr-from-digest.json)
+            args+=(--kzg-fr-from-digest-equal-receipt proof-downloads/kzg-fr-from-digest-proof-checks/checked-equal-kzg-fr-from-digest.json)
           fi
-          if [ "$KZG_FR_INVERSE_PROOFS_RESULT" = success ] && [ -f kzg-fr-inverse-proof-checks/checked-equal-kzg-fr-inverse.json ]; then
+          if [ "$KZG_FR_INVERSE_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-inverse-proof-checks/checked-equal-kzg-fr-inverse.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-inverse-equal-receipt kzg-fr-inverse-proof-checks/checked-equal-kzg-fr-inverse.json)
+            args+=(--kzg-fr-inverse-equal-receipt proof-downloads/kzg-fr-inverse-proof-checks/checked-equal-kzg-fr-inverse.json)
           fi
-          if [ "$KZG_ROOTS_OF_UNITY_PROOFS_RESULT" = success ] && [ -f kzg-roots-of-unity-proof-checks/checked-equal-kzg-roots-of-unity.json ]; then
+          if [ "$KZG_ROOTS_OF_UNITY_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-roots-of-unity-proof-checks/checked-equal-kzg-roots-of-unity.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-roots-of-unity-equal-receipt kzg-roots-of-unity-proof-checks/checked-equal-kzg-roots-of-unity.json)
+            args+=(--kzg-roots-of-unity-equal-receipt proof-downloads/kzg-roots-of-unity-proof-checks/checked-equal-kzg-roots-of-unity.json)
           fi
-          if [ "$KZG_DOMAIN_PROOFS_RESULT" = success ] && [ -f kzg-domain-proof-checks/checked-equal-kzg-domain.json ]; then
+          if [ "$KZG_DOMAIN_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-domain-proof-checks/checked-equal-kzg-domain.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-domain-equal-receipt kzg-domain-proof-checks/checked-equal-kzg-domain.json)
+            args+=(--kzg-domain-equal-receipt proof-downloads/kzg-domain-proof-checks/checked-equal-kzg-domain.json)
           fi
-          if [ "$KZG_FR_POW_PROOFS_RESULT" = success ] && [ -f kzg-fr-pow-proof-checks/checked-equal-kzg-fr-pow.json ]; then
+          if [ "$KZG_FR_POW_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-pow-proof-checks/checked-equal-kzg-fr-pow.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-pow-equal-receipt kzg-fr-pow-proof-checks/checked-equal-kzg-fr-pow.json)
+            args+=(--kzg-fr-pow-equal-receipt proof-downloads/kzg-fr-pow-proof-checks/checked-equal-kzg-fr-pow.json)
           fi
-          if [ "$KZG_FR_TO_BYTES_PROOFS_RESULT" = success ] && [ -f kzg-fr-to-bytes-proof-checks/checked-equal-kzg-fr-to-bytes.json ]; then
+          if [ "$KZG_FR_TO_BYTES_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-to-bytes-proof-checks/checked-equal-kzg-fr-to-bytes.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-to-bytes-equal-receipt kzg-fr-to-bytes-proof-checks/checked-equal-kzg-fr-to-bytes.json)
+            args+=(--kzg-fr-to-bytes-equal-receipt proof-downloads/kzg-fr-to-bytes-proof-checks/checked-equal-kzg-fr-to-bytes.json)
           fi
-          if [ "$KZG_FR_FROM_BYTES_PROOFS_RESULT" = success ] && [ -f kzg-fr-from-bytes-proof-checks/checked-equal-kzg-fr-from-bytes.json ]; then
+          if [ "$KZG_FR_FROM_BYTES_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-from-bytes-proof-checks/checked-equal-kzg-fr-from-bytes.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-from-bytes-equal-receipt kzg-fr-from-bytes-proof-checks/checked-equal-kzg-fr-from-bytes.json)
+            args+=(--kzg-fr-from-bytes-equal-receipt proof-downloads/kzg-fr-from-bytes-proof-checks/checked-equal-kzg-fr-from-bytes.json)
           fi
-          if [ "$KZG_FR_FROM_U64_PROOFS_RESULT" = success ] && [ -f kzg-fr-from-u64-proof-checks/checked-equal-kzg-fr-from-u64.json ]; then
+          if [ "$KZG_FR_FROM_U64_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-from-u64-proof-checks/checked-equal-kzg-fr-from-u64.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-from-u64-equal-receipt kzg-fr-from-u64-proof-checks/checked-equal-kzg-fr-from-u64.json)
+            args+=(--kzg-fr-from-u64-equal-receipt proof-downloads/kzg-fr-from-u64-proof-checks/checked-equal-kzg-fr-from-u64.json)
           fi
-          if [ "$KZG_FR_NEG_PROOFS_RESULT" = success ] && [ -f kzg-fr-neg-proof-checks/checked-equal-kzg-fr-neg.json ]; then
+          if [ "$KZG_FR_NEG_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-fr-neg-proof-checks/checked-equal-kzg-fr-neg.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-fr-neg-equal-receipt kzg-fr-neg-proof-checks/checked-equal-kzg-fr-neg.json)
+            args+=(--kzg-fr-neg-equal-receipt proof-downloads/kzg-fr-neg-proof-checks/checked-equal-kzg-fr-neg.json)
           fi
-          if [ "$KZG_BIT_REVERSAL_PROOFS_RESULT" = success ] && [ -f kzg-bit-reversal-proof-checks/checked-equal-kzg-bit-reversal.json ]; then
+          if [ "$KZG_BIT_REVERSAL_PROOFS_RESULT" = success ] && [ -f proof-downloads/kzg-bit-reversal-proof-checks/checked-equal-kzg-bit-reversal.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--kzg-bit-reversal-equal-receipt kzg-bit-reversal-proof-checks/checked-equal-kzg-bit-reversal.json)
+            args+=(--kzg-bit-reversal-equal-receipt proof-downloads/kzg-bit-reversal-proof-checks/checked-equal-kzg-bit-reversal.json)
           fi
-          if [ "$X25519_ADD_PROOFS_RESULT" = success ] && [ -f x25519-add-proof-checks/checked-equal-x25519-add.json ]; then
+          if [ "$X25519_ADD_PROOFS_RESULT" = success ] && [ -f proof-downloads/x25519-add-proof-checks/checked-equal-x25519-add.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld ||
             ! command -v ld64.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--x25519-add-equal-receipt x25519-add-proof-checks/checked-equal-x25519-add.json)
+            args+=(--x25519-add-equal-receipt proof-downloads/x25519-add-proof-checks/checked-equal-x25519-add.json)
           fi
-          if [ "$X25519_ADD_PROOFS_RESULT" = success ] && [ -f x25519-add-proof-checks/checked-equal-ed25519-fe-add.json ]; then
+          if [ "$X25519_ADD_PROOFS_RESULT" = success ] && [ -f proof-downloads/x25519-add-proof-checks/checked-equal-ed25519-fe-add.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld ||
             ! command -v ld64.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--ed25519-fe-add-equal-receipt x25519-add-proof-checks/checked-equal-ed25519-fe-add.json)
+            args+=(--ed25519-fe-add-equal-receipt proof-downloads/x25519-add-proof-checks/checked-equal-ed25519-fe-add.json)
           fi
-          if [ "$X25519_ADD_PROOFS_RESULT" = success ] && [ -f x25519-add-proof-checks/checked-equal-ed25519-fe-freeze.json ]; then
+          if [ "$X25519_ADD_PROOFS_RESULT" = success ] && [ -f proof-downloads/x25519-add-proof-checks/checked-equal-ed25519-fe-freeze.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld.lld ||
             ! command -v ld64.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--ed25519-fe-freeze-equal-receipt x25519-add-proof-checks/checked-equal-ed25519-fe-freeze.json)
+            args+=(--ed25519-fe-freeze-equal-receipt proof-downloads/x25519-add-proof-checks/checked-equal-ed25519-fe-freeze.json)
           fi
           if [ "$CURVE25519_SUB_PROOFS_RESULT" = success ]; then
             for proof in x25519-sub ed25519-fe-sub; do
-              receipt="curve25519-sub-proof-checks/checked-equal-${proof}.json"
+              receipt="proof-downloads/curve25519-sub-proof-checks/checked-equal-${proof}.json"
               if [ -f "$receipt" ]; then
                 export PATH="/usr/lib/llvm-18/bin:$PATH"
                 if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
@@ -5659,7 +5452,7 @@ jobs:
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
             for proof in p256-mod-add secp256k1-mod-add ed25519-scalar-add; do
-              receipt="modular-add-proofs/checked-equal-${proof}.json"
+              receipt="proof-downloads/modular-add-proofs/checked-equal-${proof}.json"
               if [ -f "$receipt" ]; then
                 args+=(--modular-equal-receipt "$proof" "$receipt")
               fi
@@ -5672,46 +5465,46 @@ jobs:
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
             for proof in p256-mod-sub secp256k1-mod-sub; do
-              receipt="modular-sub-proofs/checked-equal-${proof}.json"
+              receipt="proof-downloads/modular-sub-proofs/checked-equal-${proof}.json"
               if [ -f "$receipt" ]; then
                 args+=(--modular-equal-receipt "$proof" "$receipt")
               fi
             done
           fi
-          if [ "$X25519_MUL_A24_PROOFS_RESULT" = success ] && [ -f x25519-mul-a24-proof-checks/checked-equal-x25519-mul-a24.json ]; then
+          if [ "$X25519_MUL_A24_PROOFS_RESULT" = success ] && [ -f proof-downloads/x25519-mul-a24-proof-checks/checked-equal-x25519-mul-a24.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--x25519-mul-a24-equal-receipt x25519-mul-a24-proof-checks/checked-equal-x25519-mul-a24.json)
+            args+=(--x25519-mul-a24-equal-receipt proof-downloads/x25519-mul-a24-proof-checks/checked-equal-x25519-mul-a24.json)
           fi
-          if [ "$X25519_MUL_PROOFS_RESULT" = success ] && [ -f x25519-mul-proof-checks/checked-equal-x25519-mul.json ]; then
+          if [ "$X25519_MUL_PROOFS_RESULT" = success ] && [ -f proof-downloads/x25519-mul-proof-checks/checked-equal-x25519-mul.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--x25519-mul-equal-receipt x25519-mul-proof-checks/checked-equal-x25519-mul.json)
+            args+=(--x25519-mul-equal-receipt proof-downloads/x25519-mul-proof-checks/checked-equal-x25519-mul.json)
           fi
-          if [ "$X25519_INVERT_PROOFS_RESULT" = success ] && [ -f x25519-invert-proof-checks/checked-equal-x25519-invert.json ]; then
+          if [ "$X25519_INVERT_PROOFS_RESULT" = success ] && [ -f proof-downloads/x25519-invert-proof-checks/checked-equal-x25519-invert.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--x25519-invert-equal-receipt x25519-invert-proof-checks/checked-equal-x25519-invert.json)
+            args+=(--x25519-invert-equal-receipt proof-downloads/x25519-invert-proof-checks/checked-equal-x25519-invert.json)
           fi
-          if [ "$X25519_PROOFS_RESULT" = success ] && [ -f x25519-proof-checks/checked-equal-x25519.json ]; then
+          if [ "$X25519_PROOFS_RESULT" = success ] && [ -f proof-downloads/x25519-proof-checks/checked-equal-x25519.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--x25519-equal-receipt x25519-proof-checks/checked-equal-x25519.json)
+            args+=(--x25519-equal-receipt proof-downloads/x25519-proof-checks/checked-equal-x25519.json)
           fi
-          if [ "$X25519_MUL_PROOFS_RESULT" = success ] && [ -f x25519-mul-proof-checks/checked-equal-ed25519-fe-mul.json ]; then
+          if [ "$X25519_MUL_PROOFS_RESULT" = success ] && [ -f proof-downloads/x25519-mul-proof-checks/checked-equal-ed25519-fe-mul.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--ed25519-fe-mul-equal-receipt x25519-mul-proof-checks/checked-equal-ed25519-fe-mul.json)
+            args+=(--ed25519-fe-mul-equal-receipt proof-downloads/x25519-mul-proof-checks/checked-equal-ed25519-fe-mul.json)
           fi
           python3 -I tests/runner/tick_tables.py "${args[@]}"
       - name: Write the verification heatmap

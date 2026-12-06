@@ -75,11 +75,11 @@ jobs:
           ref: ${{ steps.candidate.outputs.sha }}
           path: candidate
           persist-credentials: false
-      - name: Download that run's proof evidence
+      - name: Download that run's proof job evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: supporting-proof-checks
-          path: proof-checks
+          pattern: '{*-proof-checks,modular-add-proofs,modular-sub-proofs}'
+          path: proof-downloads
           github-token: ${{ github.token }}
           run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Download that run's library builds
@@ -116,7 +116,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.ARM64_SHA256_EXPECTED_MANIFEST_GZIP_SHA256 || vars.ARM64_SHA256_EXPECTED_MANIFEST_SHA256 }}
         run: |
           python3 -I trusted/tests/runner/check_arm64_equal_bootstrap.py \
-            --candidate candidate --evidence proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/supporting-proof-checks --build build \
             --output checked/checked-equal.json
       - name: Publish ARM64 technical receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -129,7 +129,7 @@ jobs:
           EXPECTED_MANIFEST_SHA256: ${{ vars.X86_64_SHA256_EXPECTED_MANIFEST_GZIP_SHA256 || vars.X86_64_SHA256_EXPECTED_MANIFEST_SHA256 }}
         run: |
           python3 -I trusted/tests/runner/check_x86_64_equal_bootstrap.py \
-            --candidate candidate --evidence proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/supporting-proof-checks --build build \
             --output checked/checked-equal-x86_64.json
       - name: Publish x86-64 technical receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -147,7 +147,7 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           python3 -I trusted/tests/runner/check_riscv64_equal_bootstrap.py \
-            --candidate candidate --evidence proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/supporting-proof-checks --build build \
             --output checked/checked-equal-riscv64.json
       - name: Publish Linux RV64 technical receipt
         if: vars.RISCV64_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.RISCV64_SHA256_EXPECTED_MANIFEST_SHA256 != ''
@@ -160,14 +160,6 @@ jobs:
         run: |
           python3 -I trusted/tests/runner/legacy_sha256_replay.py issue \
             candidate checked "$VERIFIED_REPLAY_DIR/legacy-sha256.json"
-      - name: Download that run's HMAC proof evidence
-        if: vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: hmac-proof-checks
-          path: hmac-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate all nine Linux HMAC-SHA-256 claims
         if: vars.HMAC_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HMAC_SHA256_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -180,7 +172,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/hmac-sha256-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify \
-            --candidate candidate --evidence hmac-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/hmac-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/hmac-sha256-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-hmac-sha256.json
@@ -190,14 +182,6 @@ jobs:
         with:
           name: hmac-sha256-equal-checked
           path: checked/checked-equal-hmac-sha256.json
-      - name: Download that run's HKDF proof evidence
-        if: vars.HKDF_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HKDF_SHA256_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: hkdf-proof-checks
-          path: hkdf-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate all six Linux HKDF-SHA-256 claims
         if: vars.HKDF_SHA256_EXPECTED_MANIFEST_B64 != '' || vars.HKDF_SHA256_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -210,7 +194,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/hkdf-sha256-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --hkdf \
-            --candidate candidate --evidence hkdf-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/hkdf-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/hkdf-sha256-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-hkdf-sha256.json
@@ -220,14 +204,6 @@ jobs:
         with:
           name: hkdf-sha256-equal-checked
           path: checked/checked-equal-hkdf-sha256.json
-      - name: Download that run's Keccak-256 proof evidence
-        if: vars.KECCAK256_EXPECTED_MANIFEST_B64 != '' || vars.KECCAK256_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: keccak-proof-checks
-          path: keccak-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate the seven Keccak-256 targets
         if: vars.KECCAK256_EXPECTED_MANIFEST_B64 != '' || vars.KECCAK256_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -240,7 +216,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/keccak-256-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --keccak \
-            --candidate candidate --evidence keccak-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/keccak-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/keccak-256-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-keccak-256.json
@@ -250,14 +226,6 @@ jobs:
         with:
           name: keccak-256-equal-checked
           path: checked/checked-equal-keccak-256.json
-      - name: Download that run's ChaCha20 proof evidence
-        if: vars.CHACHA20_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: chacha-proof-checks
-          path: chacha-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate both ChaCha20 routines on the seven targets
         if: vars.CHACHA20_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -270,7 +238,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/chacha20-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --chacha \
-            --candidate candidate --evidence chacha-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/chacha-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/chacha20-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-chacha20.json
@@ -280,14 +248,6 @@ jobs:
         with:
           name: chacha20-equal-checked
           path: checked/checked-equal-chacha20.json
-      - name: Download that run's Poly1305 proof evidence
-        if: vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: poly1305-proof-checks
-          path: poly1305-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate the four Poly1305 routines on the seven targets
         if: vars.POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.POLY1305_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -300,7 +260,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/poly1305-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --poly1305 \
-            --candidate candidate --evidence poly1305-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/poly1305-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/poly1305-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-poly1305.json
@@ -310,14 +270,6 @@ jobs:
         with:
           name: poly1305-equal-checked
           path: checked/checked-equal-poly1305.json
-      - name: Download that run's ChaCha20-Poly1305 proof evidence
-        if: vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: aead-proof-checks
-          path: aead-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate both ChaCha20-Poly1305 routines on the seven targets
         if: vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_B64 != '' || vars.CHACHA20_POLY1305_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -330,7 +282,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/chacha20-poly1305-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --aead \
-            --candidate candidate --evidence aead-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/aead-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/chacha20-poly1305-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-chacha20-poly1305.json
@@ -340,16 +292,6 @@ jobs:
         with:
           name: chacha20-poly1305-equal-checked
           path: checked/checked-equal-chacha20-poly1305.json
-      - name: Download that run's AES-128-CTR proof evidence
-        if: >-
-          vars.AES128_CTR_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CTR_EXPECTED_MANIFEST_SHA256 != '' ||
-          vars.AES128_CORE_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CORE_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: ctr-proof-checks
-          path: ctr-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate both AES-128-CTR routines on the seven targets
         if: vars.AES128_CTR_EXPECTED_MANIFEST_B64 != '' || vars.AES128_CTR_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -362,7 +304,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-ctr-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ctr \
-            --candidate candidate --evidence ctr-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/ctr-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/aes128-ctr-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-aes128-ctr.json
@@ -384,7 +326,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-core-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --aes-core \
-            --candidate candidate --evidence ctr-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/ctr-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/aes128-core-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-aes128-core.json
@@ -395,13 +337,6 @@ jobs:
           name: aes128-core-equal-checked
           path: checked/checked-equal-aes128-core.json
 
-      - name: Download that run's AES-128 GHASH proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: aes128-ghash-proof-checks
-          path: aes128-ghash-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate AES-128 GHASH on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.AES128_GHASH_EXPECTED_MANIFEST_B64 }}
@@ -413,7 +348,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/aes128-ghash-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --aes-ghash \
-            --candidate candidate --evidence aes128-ghash-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/aes128-ghash-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/aes128-ghash-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-aes128-ghash.json
@@ -423,13 +358,6 @@ jobs:
           name: aes128-ghash-equal-checked
           path: checked/checked-equal-aes128-ghash.json
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        if: vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != ''
-        with:
-          name: sha512-init-proof-checks
-          path: sha512-init-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate SHA-512 init external pin
         if: vars.SHA512_INIT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_INIT_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -442,7 +370,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha512-init-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --sha512-init \
-            --candidate candidate --evidence sha512-init-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/sha512-init-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/sha512-init-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-sha512-init.json
@@ -453,13 +381,6 @@ jobs:
           name: sha512-init-equal-checked
           path: checked/checked-equal-sha512-init.json
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        if: vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != ''
-        with:
-          name: x25519-cswap-proof-checks
-          path: x25519-cswap-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate X25519 conditional swap external pin
         if: vars.X25519_CSWAP_EXPECTED_MANIFEST_B64 != '' || vars.X25519_CSWAP_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -472,7 +393,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-cswap-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-cswap \
-            --candidate candidate --evidence x25519-cswap-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-cswap-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/x25519-cswap-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-cswap.json
@@ -483,13 +404,6 @@ jobs:
           name: x25519-cswap-equal-checked
           path: checked/checked-equal-x25519-cswap.json
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        if: vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != ''
-        with:
-          name: kzg-cell-indices-proof-checks
-          path: kzg-cell-indices-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG cell indices external pin
         if: vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_B64 != '' || vars.KZG_CELL_INDICES_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -502,7 +416,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-cell-indices-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-cell-indices \
-            --candidate candidate --evidence kzg-cell-indices-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-cell-indices-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-cell-indices-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-cell-indices.json
@@ -513,16 +427,6 @@ jobs:
           name: kzg-cell-indices-equal-checked
           path: checked/checked-equal-kzg-cell-indices.json
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        if: >-
-          vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != '' ||
-          vars.ED25519_FE_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256 != '' ||
-          vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_FREEZE_EXPECTED_MANIFEST_SHA256 != ''
-        with:
-          name: x25519-add-proof-checks
-          path: x25519-add-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate X25519 add external pin
         if: vars.X25519_ADD_EXPECTED_MANIFEST_B64 != '' || vars.X25519_ADD_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -535,7 +439,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-add-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-add \
-            --candidate candidate --evidence x25519-add-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-add-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/x25519-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-add.json
@@ -558,7 +462,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-fe-add-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-fe-add \
-            --candidate candidate --evidence x25519-add-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-add-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/ed25519-fe-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-fe-add.json
@@ -581,7 +485,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-fe-freeze-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-fe-freeze \
-            --candidate candidate --evidence x25519-add-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-add-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/ed25519-fe-freeze-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-fe-freeze.json
@@ -592,16 +496,6 @@ jobs:
           name: ed25519-fe-freeze-equal-checked
           path: checked/checked-equal-ed25519-fe-freeze.json
 
-      - name: Download that run's Curve25519 subtraction proof evidence
-        if: >-
-          vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != '' ||
-          vars.ED25519_FE_SUB_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_SUB_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: curve25519-sub-proof-checks
-          path: curve25519-sub-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate X25519 field subtraction on the seven targets
         if: vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -614,7 +508,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-sub-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-sub \
-            --candidate candidate --evidence curve25519-sub-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/curve25519-sub-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/x25519-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-sub.json
@@ -636,7 +530,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-fe-sub-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-fe-sub \
-            --candidate candidate --evidence curve25519-sub-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/curve25519-sub-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/ed25519-fe-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-fe-sub.json
@@ -646,17 +540,6 @@ jobs:
         with:
           name: ed25519-fe-sub-equal-checked
           path: checked/checked-equal-ed25519-fe-sub.json
-      - name: Download that run's modular addition proof evidence
-        if: >-
-          vars.P256_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_ADD_EXPECTED_MANIFEST_SHA256 != '' ||
-          vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_ADD_EXPECTED_MANIFEST_SHA256 != '' ||
-          vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_SCALAR_ADD_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: modular-add-proofs
-          path: modular-add-proofs
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate P-256 modular addition on the seven targets
         if: vars.P256_MOD_ADD_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_ADD_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -670,7 +553,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-mod-add-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --p256-mod-add \
-            --candidate candidate --evidence modular-add-proofs --build build \
+            --candidate candidate --evidence proof-downloads/modular-add-proofs --build build \
             --trusted-manifest "$RUNNER_TEMP/p256-mod-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-p256-mod-add.json
@@ -693,7 +576,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/secp256k1-mod-add-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --secp256k1-mod-add \
-            --candidate candidate --evidence modular-add-proofs --build build \
+            --candidate candidate --evidence proof-downloads/modular-add-proofs --build build \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-mod-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-secp256k1-mod-add.json
@@ -716,7 +599,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-scalar-add-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-scalar-add \
-            --candidate candidate --evidence modular-add-proofs --build build \
+            --candidate candidate --evidence proof-downloads/modular-add-proofs --build build \
             --trusted-manifest "$RUNNER_TEMP/ed25519-scalar-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-scalar-add.json
@@ -726,14 +609,6 @@ jobs:
         with:
           name: ed25519-scalar-add-equal-checked
           path: checked/checked-equal-ed25519-scalar-add.json
-      - name: Download that run's X25519 A24 proof evidence
-        if: vars.X25519_MUL_A24_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_A24_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: x25519-mul-a24-proof-checks
-          path: x25519-mul-a24-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate X25519 A24 on the seven targets
         if: vars.X25519_MUL_A24_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_A24_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -746,7 +621,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-mul-a24-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-mul-a24 \
-            --candidate candidate --evidence x25519-mul-a24-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-mul-a24-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/x25519-mul-a24-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-mul-a24.json
@@ -756,14 +631,6 @@ jobs:
         with:
           name: x25519-mul-a24-equal-checked
           path: checked/checked-equal-x25519-mul-a24.json
-      - name: Download that run's X25519 multiplication proof evidence
-        if: vars.X25519_MUL_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: x25519-mul-proof-checks
-          path: x25519-mul-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate X25519 multiplication on the seven targets
         if: vars.X25519_MUL_EXPECTED_MANIFEST_B64 != '' || vars.X25519_MUL_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -776,7 +643,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-mul \
-            --candidate candidate --evidence x25519-mul-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-mul-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/x25519-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-mul.json
@@ -786,14 +653,6 @@ jobs:
         with:
           name: x25519-mul-equal-checked
           path: checked/checked-equal-x25519-mul.json
-      - name: Download that run's X25519 inversion proof evidence
-        if: vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: x25519-invert-proof-checks
-          path: x25519-invert-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate X25519 inversion on the seven targets
         if: vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -806,7 +665,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-invert-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-invert \
-            --candidate candidate --evidence x25519-invert-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-invert-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/x25519-invert-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-invert.json
@@ -816,14 +675,6 @@ jobs:
         with:
           name: x25519-invert-equal-checked
           path: checked/checked-equal-x25519-invert.json
-      - name: Download that run's X25519 proof evidence
-        if: vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: x25519-proof-checks
-          path: x25519-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate X25519 on the seven targets
         if: vars.X25519_EXPECTED_MANIFEST_B64 != '' || vars.X25519_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -836,7 +687,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --x25519 \
-            --candidate candidate --evidence x25519-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/x25519-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519.json
@@ -846,14 +697,6 @@ jobs:
         with:
           name: x25519-equal-checked
           path: checked/checked-equal-x25519.json
-      - name: Download that run's Ed25519 field multiplication proof evidence
-        if: vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: x25519-mul-proof-checks
-          path: ed25519-fe-mul-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate Ed25519 field multiplication on the seven targets
         if: vars.ED25519_FE_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -866,7 +709,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-fe-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-fe-mul \
-            --candidate candidate --evidence ed25519-fe-mul-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-mul-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/ed25519-fe-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-ed25519-fe-mul.json
@@ -876,16 +719,6 @@ jobs:
         with:
           name: ed25519-fe-mul-equal-checked
           path: checked/checked-equal-ed25519-fe-mul.json
-      - name: Download that run's modular subtraction proof evidence
-        if: >-
-          vars.P256_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_SUB_EXPECTED_MANIFEST_SHA256 != '' ||
-          vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.SECP256K1_MOD_SUB_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: modular-sub-proofs
-          path: modular-sub-proofs
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate P-256 modular subtraction on the seven targets
         if: vars.P256_MOD_SUB_EXPECTED_MANIFEST_B64 != '' || vars.P256_MOD_SUB_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -899,7 +732,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-mod-sub-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --p256-mod-sub \
-            --candidate candidate --evidence modular-sub-proofs --build build \
+            --candidate candidate --evidence proof-downloads/modular-sub-proofs --build build \
             --trusted-manifest "$RUNNER_TEMP/p256-mod-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-p256-mod-sub.json
@@ -922,7 +755,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/secp256k1-mod-sub-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --secp256k1-mod-sub \
-            --candidate candidate --evidence modular-sub-proofs --build build \
+            --candidate candidate --evidence proof-downloads/modular-sub-proofs --build build \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-mod-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-secp256k1-mod-sub.json
@@ -933,14 +766,6 @@ jobs:
           name: secp256k1-mod-sub-equal-checked
           path: checked/checked-equal-secp256k1-mod-sub.json
 
-      - name: Download that run's BLS Fp negation proof evidence
-        if: vars.BLS_FP_NEG_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_NEG_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-neg-proof-checks
-          path: bls-fp-neg-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp negation on the seven targets
         if: vars.BLS_FP_NEG_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_NEG_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -953,7 +778,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-neg-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-neg \
-            --candidate candidate --evidence bls-fp-neg-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-neg-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-neg.json
@@ -964,13 +789,6 @@ jobs:
           name: bls-fp-neg-equal-checked
           path: checked/checked-equal-bls-fp-neg.json
 
-      - name: Download that run's BLS G1 negation proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-g1-neg-proof-checks
-          path: bls-g1-neg-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS G1 negation on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_NEG_EXPECTED_MANIFEST_B64 }}
@@ -982,7 +800,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-neg-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g1-neg \
-            --candidate candidate --evidence bls-g1-neg-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-g1-neg-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-g1-neg.json
@@ -992,13 +810,6 @@ jobs:
           name: bls-g1-neg-equal-checked
           path: checked/checked-equal-bls-g1-neg.json
 
-      - name: Download that run's BLS G1 doubling proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-g1-double-proof-checks
-          path: bls-g1-double-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS G1 doubling on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_DOUBLE_EXPECTED_MANIFEST_B64 }}
@@ -1010,7 +821,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-double-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g1-double \
-            --candidate candidate --evidence bls-g1-double-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-g1-double-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-g1-double-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-g1-double.json
@@ -1020,13 +831,6 @@ jobs:
           name: bls-g1-double-equal-checked
           path: checked/checked-equal-bls-g1-double.json
 
-      - name: Download that run's BLS G2 negation proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-g2-neg-proof-checks
-          path: bls-g2-neg-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS G2 negation on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_G2_NEG_EXPECTED_MANIFEST_B64 }}
@@ -1038,7 +842,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g2-neg-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g2-neg \
-            --candidate candidate --evidence bls-g2-neg-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-g2-neg-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-g2-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-g2-neg.json
@@ -1048,14 +852,6 @@ jobs:
           name: bls-g2-neg-equal-checked
           path: checked/checked-equal-bls-g2-neg.json
 
-      - name: Download that run's BLS Fp subtraction proof evidence
-        if: vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-sub-proof-checks
-          path: bls-fp-sub-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp subtraction on the seven targets
         if: vars.BLS_FP_SUB_EXPECTED_MANIFEST_B64 != '' || vars.BLS_FP_SUB_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -1068,7 +864,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-sub-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-sub \
-            --candidate candidate --evidence bls-fp-sub-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-sub-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-sub.json
@@ -1079,13 +875,6 @@ jobs:
           name: bls-fp-sub-equal-checked
           path: checked/checked-equal-bls-fp-sub.json
 
-      - name: Download that run's BLS Fp addition proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-add-proof-checks
-          path: bls-fp-add-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp addition on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_ADD_EXPECTED_MANIFEST_B64 }}
@@ -1097,7 +886,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-add-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-add \
-            --candidate candidate --evidence bls-fp-add-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-add-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-add.json
@@ -1107,13 +896,6 @@ jobs:
           name: bls-fp-add-equal-checked
           path: checked/checked-equal-bls-fp-add.json
 
-      - name: Download that run's BLS Fp2 addition proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp2-add-proof-checks
-          path: bls-fp2-add-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp2 addition on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_ADD_EXPECTED_MANIFEST_B64 }}
@@ -1125,7 +907,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-add-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-add \
-            --candidate candidate --evidence bls-fp2-add-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp2-add-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-add.json
@@ -1135,13 +917,6 @@ jobs:
           name: bls-fp2-add-equal-checked
           path: checked/checked-equal-bls-fp2-add.json
 
-      - name: Download that run's BLS Fp2 subtraction proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp2-sub-proof-checks
-          path: bls-fp2-sub-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp2 subtraction on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SUB_EXPECTED_MANIFEST_B64 }}
@@ -1153,7 +928,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-sub-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-sub \
-            --candidate candidate --evidence bls-fp2-sub-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp2-sub-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-sub.json
@@ -1163,13 +938,6 @@ jobs:
           name: bls-fp2-sub-equal-checked
           path: checked/checked-equal-bls-fp2-sub.json
 
-      - name: Download that run's BLS Fp2 negation proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp2-neg-proof-checks
-          path: bls-fp2-neg-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp2 negation on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_NEG_EXPECTED_MANIFEST_B64 }}
@@ -1181,7 +949,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-neg-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-neg \
-            --candidate candidate --evidence bls-fp2-neg-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp2-neg-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-neg.json
@@ -1191,13 +959,6 @@ jobs:
           name: bls-fp2-neg-equal-checked
           path: checked/checked-equal-bls-fp2-neg.json
 
-      - name: Download that run's BLS Fp6 addition proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp6-add-proof-checks
-          path: bls-fp6-add-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp6 addition on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_ADD_EXPECTED_MANIFEST_B64 }}
@@ -1209,7 +970,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-add-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp6-add \
-            --candidate candidate --evidence bls-fp6-add-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp6-add-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-add.json
@@ -1219,13 +980,6 @@ jobs:
           name: bls-fp6-add-equal-checked
           path: checked/checked-equal-bls-fp6-add.json
 
-      - name: Download that run's BLS Fp6 subtraction proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp6-sub-proof-checks
-          path: bls-fp6-sub-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp6 subtraction on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_SUB_EXPECTED_MANIFEST_B64 }}
@@ -1237,7 +991,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-sub-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp6-sub \
-            --candidate candidate --evidence bls-fp6-sub-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp6-sub-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-sub.json
@@ -1247,13 +1001,6 @@ jobs:
           name: bls-fp6-sub-equal-checked
           path: checked/checked-equal-bls-fp6-sub.json
 
-      - name: Download that run's BLS Fp6 negation proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp6-neg-proof-checks
-          path: bls-fp6-neg-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp6 negation on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_NEG_EXPECTED_MANIFEST_B64 }}
@@ -1265,7 +1012,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-neg-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp6-neg \
-            --candidate candidate --evidence bls-fp6-neg-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp6-neg-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-neg.json
@@ -1275,13 +1022,6 @@ jobs:
           name: bls-fp6-neg-equal-checked
           path: checked/checked-equal-bls-fp6-neg.json
 
-      - name: Download that run's BLS Fp12 conjugation proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp12-conjugate-proof-checks
-          path: bls-fp12-conjugate-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp12 conjugation on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_B64 }}
@@ -1293,7 +1033,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-conjugate-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-conjugate \
-            --candidate candidate --evidence bls-fp12-conjugate-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp12-conjugate-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-conjugate-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-conjugate.json
@@ -1302,13 +1042,6 @@ jobs:
         with:
           name: bls-fp12-conjugate-equal-checked
           path: checked/checked-equal-bls-fp12-conjugate.json
-      - name: Download that run's BLS Fp2 multiplication by 1 + u proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp2-mul-nr-proof-checks
-          path: bls-fp2-mul-nr-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp2 multiplication by 1 + u on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_NR_EXPECTED_MANIFEST_B64 }}
@@ -1320,7 +1053,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-mul-nr-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-mul-nr \
-            --candidate candidate --evidence bls-fp2-mul-nr-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp2-mul-nr-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-mul-nr-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-mul-nr.json
@@ -1329,13 +1062,6 @@ jobs:
         with:
           name: bls-fp2-mul-nr-equal-checked
           path: checked/checked-equal-bls-fp2-mul-nr.json
-      - name: Download that run's P-256 modular Montgomery multiplication proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: p256-mod-mul-proof-checks
-          path: p256-mod-mul-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate P-256 modular Montgomery multiplication on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_MUL_EXPECTED_MANIFEST_B64 }}
@@ -1347,7 +1073,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-mod-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --p256-mod-mul \
-            --candidate candidate --evidence p256-mod-mul-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/p256-mod-mul-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/p256-mod-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-p256-mod-mul.json
@@ -1367,7 +1093,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/secp256k1-mod-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --secp256k1-mod-mul \
-            --candidate candidate --evidence p256-mod-mul-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/p256-mod-mul-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-mod-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-secp256k1-mod-mul.json
@@ -1376,13 +1102,6 @@ jobs:
         with:
           name: secp256k1-mod-mul-equal-checked
           path: checked/checked-equal-secp256k1-mod-mul.json
-      - name: Download that run's P-256 modular Montgomery exponentiation proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: p256-mod-pow-proof-checks
-          path: p256-mod-pow-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate P-256 modular Montgomery exponentiation on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.P256_MOD_POW_EXPECTED_MANIFEST_B64 }}
@@ -1394,7 +1113,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-mod-pow-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --p256-mod-pow \
-            --candidate candidate --evidence p256-mod-pow-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/p256-mod-pow-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/p256-mod-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-p256-mod-pow.json
@@ -1414,7 +1133,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/secp256k1-mod-pow-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --secp256k1-mod-pow \
-            --candidate candidate --evidence p256-mod-pow-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/p256-mod-pow-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/secp256k1-mod-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-secp256k1-mod-pow.json
@@ -1423,13 +1142,6 @@ jobs:
         with:
           name: secp256k1-mod-pow-equal-checked
           path: checked/checked-equal-secp256k1-mod-pow.json
-      - name: Download that run's BLS base-field Montgomery multiplication proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-mul-proof-checks
-          path: bls-fp-mul-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS base-field Montgomery multiplication on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_MUL_EXPECTED_MANIFEST_B64 }}
@@ -1441,7 +1153,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-mul \
-            --candidate candidate --evidence bls-fp-mul-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-mul-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-mul.json
@@ -1450,13 +1162,6 @@ jobs:
         with:
           name: bls-fp-mul-equal-checked
           path: checked/checked-equal-bls-fp-mul.json
-      - name: Download that run's BLS quadratic-extension Montgomery multiplication proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp2-mul-proof-checks
-          path: bls-fp2-mul-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS quadratic-extension Montgomery multiplication on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_EXPECTED_MANIFEST_B64 }}
@@ -1468,7 +1173,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-mul \
-            --candidate candidate --evidence bls-fp2-mul-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp2-mul-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-mul.json
@@ -1477,13 +1182,6 @@ jobs:
         with:
           name: bls-fp2-mul-equal-checked
           path: checked/checked-equal-bls-fp2-mul.json
-      - name: Download that run's BLS quadratic-extension Montgomery squaring proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp2-square-proof-checks
-          path: bls-fp2-square-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS quadratic-extension Montgomery squaring on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SQUARE_EXPECTED_MANIFEST_B64 }}
@@ -1495,7 +1193,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-square-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-square \
-            --candidate candidate --evidence bls-fp2-square-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp2-square-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-square-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-square.json
@@ -1504,13 +1202,6 @@ jobs:
         with:
           name: bls-fp2-square-equal-checked
           path: checked/checked-equal-bls-fp2-square.json
-      - name: Download that run's BLS quadratic-extension Montgomery scaling proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp2-mul-fp-proof-checks
-          path: bls-fp2-mul-fp-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS quadratic-extension Montgomery scaling on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_MUL_FP_EXPECTED_MANIFEST_B64 }}
@@ -1522,7 +1213,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-mul-fp-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-mul-fp \
-            --candidate candidate --evidence bls-fp2-mul-fp-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp2-mul-fp-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-mul-fp-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-mul-fp.json
@@ -1531,13 +1222,6 @@ jobs:
         with:
           name: bls-fp2-mul-fp-equal-checked
           path: checked/checked-equal-bls-fp2-mul-fp.json
-      - name: Download that run's BLS base-field exponentiation proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-pow-proof-checks
-          path: bls-fp-pow-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS base-field exponentiation on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_POW_EXPECTED_MANIFEST_B64 }}
@@ -1549,7 +1233,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-pow-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-pow \
-            --candidate candidate --evidence bls-fp-pow-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-pow-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-pow.json
@@ -1558,13 +1242,6 @@ jobs:
         with:
           name: bls-fp-pow-equal-checked
           path: checked/checked-equal-bls-fp-pow.json
-      - name: Download that run's BLS base-field Montgomery normalization proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-canonical-proof-checks
-          path: bls-fp-canonical-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS base-field Montgomery normalization on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_CANONICAL_EXPECTED_MANIFEST_B64 }}
@@ -1576,7 +1253,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-canonical-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-canonical \
-            --candidate candidate --evidence bls-fp-canonical-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-canonical-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-canonical-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-canonical.json
@@ -1585,13 +1262,6 @@ jobs:
         with:
           name: bls-fp-canonical-equal-checked
           path: checked/checked-equal-bls-fp-canonical.json
-      - name: Download that run's BLS base-field big-endian decoding proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-from-bytes-proof-checks
-          path: bls-fp-from-bytes-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS base-field big-endian decoding on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_FROM_BYTES_EXPECTED_MANIFEST_B64 }}
@@ -1603,7 +1273,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-from-bytes-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-from-bytes \
-            --candidate candidate --evidence bls-fp-from-bytes-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-from-bytes-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-from-bytes-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-from-bytes.json
@@ -1612,13 +1282,6 @@ jobs:
         with:
           name: bls-fp-from-bytes-equal-checked
           path: checked/checked-equal-bls-fp-from-bytes.json
-      - name: Download that run's BLS base-field big-endian serialization proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-to-bytes-proof-checks
-          path: bls-fp-to-bytes-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS base-field big-endian serialization on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_TO_BYTES_EXPECTED_MANIFEST_B64 }}
@@ -1630,7 +1293,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-to-bytes-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-to-bytes \
-            --candidate candidate --evidence bls-fp-to-bytes-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-to-bytes-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-to-bytes-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-to-bytes.json
@@ -1639,13 +1302,6 @@ jobs:
         with:
           name: bls-fp-to-bytes-equal-checked
           path: checked/checked-equal-bls-fp-to-bytes.json
-      - name: Download that run's BLS base-field sign bit proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-sign-bit-proof-checks
-          path: bls-fp-sign-bit-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS base-field sign bit on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_SIGN_BIT_EXPECTED_MANIFEST_B64 }}
@@ -1657,7 +1313,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-sign-bit-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-sign-bit \
-            --candidate candidate --evidence bls-fp-sign-bit-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-sign-bit-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-sign-bit-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-sign-bit.json
@@ -1666,13 +1322,6 @@ jobs:
         with:
           name: bls-fp-sign-bit-equal-checked
           path: checked/checked-equal-bls-fp-sign-bit.json
-      - name: Download that run's BLS extension-field sign bit proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp2-sign-bit-proof-checks
-          path: bls-fp2-sign-bit-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS extension-field sign bit on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SIGN_BIT_EXPECTED_MANIFEST_B64 }}
@@ -1684,7 +1333,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-sign-bit-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-sign-bit \
-            --candidate candidate --evidence bls-fp2-sign-bit-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp2-sign-bit-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-sign-bit-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-sign-bit.json
@@ -1693,13 +1342,6 @@ jobs:
         with:
           name: bls-fp2-sign-bit-equal-checked
           path: checked/checked-equal-bls-fp2-sign-bit.json
-      - name: Download that run's BLS Fp2 sgn0 proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp2-sgn0-proof-checks
-          path: bls-fp2-sgn0-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp2 sgn0 on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_SGN0_EXPECTED_MANIFEST_B64 }}
@@ -1711,7 +1353,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-sgn0-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-sgn0 \
-            --candidate candidate --evidence bls-fp2-sgn0-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp2-sgn0-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp2-sgn0-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp2-sgn0.json
@@ -1720,13 +1362,6 @@ jobs:
         with:
           name: bls-fp2-sgn0-equal-checked
           path: checked/checked-equal-bls-fp2-sgn0.json
-      - name: Download that run's BLS 64-byte base-field conversion proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-from-bytes64-proof-checks
-          path: bls-fp-from-bytes64-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS 64-byte base-field conversion on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_FROM_BYTES64_EXPECTED_MANIFEST_B64 }}
@@ -1738,7 +1373,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-from-bytes64-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-from-bytes64 \
-            --candidate candidate --evidence bls-fp-from-bytes64-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-from-bytes64-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-from-bytes64-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-from-bytes64.json
@@ -1747,13 +1382,6 @@ jobs:
         with:
           name: bls-fp-from-bytes64-equal-checked
           path: checked/checked-equal-bls-fp-from-bytes64.json
-      - name: Download that run's BLS base-field square root proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp-sqrt-proof-checks
-          path: bls-fp-sqrt-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS base-field square root on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_SQRT_EXPECTED_MANIFEST_B64 }}
@@ -1765,7 +1393,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-sqrt-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-sqrt \
-            --candidate candidate --evidence bls-fp-sqrt-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp-sqrt-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp-sqrt-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp-sqrt.json
@@ -1774,13 +1402,6 @@ jobs:
         with:
           name: bls-fp-sqrt-equal-checked
           path: checked/checked-equal-bls-fp-sqrt.json
-      - name: Download that run's BLS Fp6 multiplication by v proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp6-mul-v-proof-checks
-          path: bls-fp6-mul-v-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp6 multiplication by v on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_MUL_V_EXPECTED_MANIFEST_B64 }}
@@ -1792,7 +1413,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-mul-v-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp6-mul-v \
-            --candidate candidate --evidence bls-fp6-mul-v-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp6-mul-v-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-mul-v-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-mul-v.json
@@ -1802,13 +1423,6 @@ jobs:
           name: bls-fp6-mul-v-equal-checked
           path: checked/checked-equal-bls-fp6-mul-v.json
 
-      - name: Download that run's BLS Fp6 Montgomery multiplication proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp6-mul-proof-checks
-          path: bls-fp6-mul-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp6 Montgomery multiplication on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP6_MUL_EXPECTED_MANIFEST_B64 }}
@@ -1820,7 +1434,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp6-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp6-mul \
-            --candidate candidate --evidence bls-fp6-mul-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp6-mul-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp6-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp6-mul.json
@@ -1830,13 +1444,6 @@ jobs:
           name: bls-fp6-mul-equal-checked
           path: checked/checked-equal-bls-fp6-mul.json
 
-      - name: Download that run's BLS Fp12 Montgomery multiplication proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp12-mul-proof-checks
-          path: bls-fp12-mul-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp12 Montgomery multiplication on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_MUL_EXPECTED_MANIFEST_B64 }}
@@ -1848,7 +1455,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-mul \
-            --candidate candidate --evidence bls-fp12-mul-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp12-mul-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-mul.json
@@ -1858,13 +1465,6 @@ jobs:
           name: bls-fp12-mul-equal-checked
           path: checked/checked-equal-bls-fp12-mul.json
 
-      - name: Download that run's BLS Fp12 Montgomery squaring proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp12-square-proof-checks
-          path: bls-fp12-square-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp12 Montgomery squaring on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_SQUARE_EXPECTED_MANIFEST_B64 }}
@@ -1876,7 +1476,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-square-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-square \
-            --candidate candidate --evidence bls-fp12-square-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp12-square-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-square-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-square.json
@@ -1886,13 +1486,6 @@ jobs:
           name: bls-fp12-square-equal-checked
           path: checked/checked-equal-bls-fp12-square.json
 
-      - name: Download that run's BLS Fp12 Montgomery line multiplication proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp12-mul-line-proof-checks
-          path: bls-fp12-mul-line-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp12 Montgomery line multiplication on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_MUL_LINE_EXPECTED_MANIFEST_B64 }}
@@ -1904,7 +1497,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-mul-line-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-mul-line \
-            --candidate candidate --evidence bls-fp12-mul-line-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp12-mul-line-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-mul-line-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-mul-line.json
@@ -1914,13 +1507,6 @@ jobs:
           name: bls-fp12-mul-line-equal-checked
           path: checked/checked-equal-bls-fp12-mul-line.json
 
-      - name: Download that run's BLS Fp12 cyclotomic squaring proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp12-cyclotomic-square-proof-checks
-          path: bls-fp12-cyclotomic-square-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp12 cyclotomic squaring on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CYCLOTOMIC_SQUARE_EXPECTED_MANIFEST_B64 }}
@@ -1932,7 +1518,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-cyclotomic-square-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-cyclotomic-square \
-            --candidate candidate --evidence bls-fp12-cyclotomic-square-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp12-cyclotomic-square-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-cyclotomic-square-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-cyclotomic-square.json
@@ -1942,13 +1528,6 @@ jobs:
           name: bls-fp12-cyclotomic-square-equal-checked
           path: checked/checked-equal-bls-fp12-cyclotomic-square.json
 
-      - name: Download that run's BLS Fp12 cyclotomic exponentiation proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp12-cyclotomic-pow-proof-checks
-          path: bls-fp12-cyclotomic-pow-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp12 cyclotomic exponentiation on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_CYCLOTOMIC_POW_EXPECTED_MANIFEST_B64 }}
@@ -1960,7 +1539,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-cyclotomic-pow-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-cyclotomic-pow \
-            --candidate candidate --evidence bls-fp12-cyclotomic-pow-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp12-cyclotomic-pow-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-cyclotomic-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-cyclotomic-pow.json
@@ -1970,13 +1549,6 @@ jobs:
           name: bls-fp12-cyclotomic-pow-equal-checked
           path: checked/checked-equal-bls-fp12-cyclotomic-pow.json
 
-      - name: Download that run's BLS Fp12 Montgomery Frobenius proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: bls-fp12-frobenius-proof-checks
-          path: bls-fp12-frobenius-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate BLS Fp12 Montgomery Frobenius on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP12_FROBENIUS_EXPECTED_MANIFEST_B64 }}
@@ -1988,7 +1560,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp12-frobenius-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp12-frobenius \
-            --candidate candidate --evidence bls-fp12-frobenius-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/bls-fp12-frobenius-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/bls-fp12-frobenius-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-bls-fp12-frobenius.json
@@ -1998,13 +1570,6 @@ jobs:
           name: bls-fp12-frobenius-equal-checked
           path: checked/checked-equal-bls-fp12-frobenius.json
 
-      - name: Download that run's KZG scalar canonicalization proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-canonical-proof-checks
-          path: kzg-fr-canonical-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG scalar canonicalization on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_CANONICAL_EXPECTED_MANIFEST_B64 }}
@@ -2016,7 +1581,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-canonical-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-canonical \
-            --candidate candidate --evidence kzg-fr-canonical-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-canonical-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-canonical-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-canonical.json
@@ -2026,14 +1591,6 @@ jobs:
           name: kzg-fr-canonical-equal-checked
           path: checked/checked-equal-kzg-fr-canonical.json
 
-      - name: Download that run's KZG scalar-field subtraction proof evidence
-        if: vars.KZG_FR_SUB_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_SUB_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-sub-proof-checks
-          path: kzg-fr-sub-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG scalar-field subtraction on the seven targets
         if: vars.KZG_FR_SUB_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_SUB_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -2046,7 +1603,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-sub-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-sub \
-            --candidate candidate --evidence kzg-fr-sub-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-sub-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-sub.json
@@ -2057,14 +1614,6 @@ jobs:
           name: kzg-fr-sub-equal-checked
           path: checked/checked-equal-kzg-fr-sub.json
 
-      - name: Download that run's KZG scalar-field addition proof evidence
-        if: vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-add-proof-checks
-          path: kzg-fr-add-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG scalar-field addition on the seven targets
         if: vars.KZG_FR_ADD_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_ADD_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -2077,7 +1626,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-add-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-add \
-            --candidate candidate --evidence kzg-fr-add-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-add-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-add-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-add.json
@@ -2088,13 +1637,6 @@ jobs:
           name: kzg-fr-add-equal-checked
           path: checked/checked-equal-kzg-fr-add.json
 
-      - name: Download that run's KZG scalar-field multiplication proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-mul-proof-checks
-          path: kzg-fr-mul-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG scalar-field multiplication on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_MUL_EXPECTED_MANIFEST_B64 }}
@@ -2106,7 +1648,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-mul-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-mul \
-            --candidate candidate --evidence kzg-fr-mul-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-mul-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-mul-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-mul.json
@@ -2116,13 +1658,6 @@ jobs:
           name: kzg-fr-mul-equal-checked
           path: checked/checked-equal-kzg-fr-mul.json
 
-      - name: Download that run's KZG scalar encoding from digest proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-from-digest-proof-checks
-          path: kzg-fr-from-digest-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG scalar encoding from digest on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_DIGEST_EXPECTED_MANIFEST_B64 }}
@@ -2134,7 +1669,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-from-digest-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-from-digest \
-            --candidate candidate --evidence kzg-fr-from-digest-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-from-digest-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-from-digest-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-from-digest.json
@@ -2144,13 +1679,6 @@ jobs:
           name: kzg-fr-from-digest-equal-checked
           path: checked/checked-equal-kzg-fr-from-digest.json
 
-      - name: Download that run's KZG scalar-field inversion proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-inverse-proof-checks
-          path: kzg-fr-inverse-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG scalar-field inversion on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_INVERSE_EXPECTED_MANIFEST_B64 }}
@@ -2162,7 +1690,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-inverse-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-inverse \
-            --candidate candidate --evidence kzg-fr-inverse-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-inverse-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-inverse-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-inverse.json
@@ -2172,13 +1700,6 @@ jobs:
           name: kzg-fr-inverse-equal-checked
           path: checked/checked-equal-kzg-fr-inverse.json
 
-      - name: Download that run's KZG roots of unity proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-roots-of-unity-proof-checks
-          path: kzg-roots-of-unity-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG roots of unity on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_ROOTS_OF_UNITY_EXPECTED_MANIFEST_B64 }}
@@ -2190,7 +1711,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-roots-of-unity-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-roots-of-unity \
-            --candidate candidate --evidence kzg-roots-of-unity-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-roots-of-unity-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-roots-of-unity-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-roots-of-unity.json
@@ -2200,13 +1721,6 @@ jobs:
           name: kzg-roots-of-unity-equal-checked
           path: checked/checked-equal-kzg-roots-of-unity.json
 
-      - name: Download that run's KZG domain setup proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-domain-proof-checks
-          path: kzg-domain-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG domain setup on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_DOMAIN_EXPECTED_MANIFEST_B64 }}
@@ -2218,7 +1732,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-domain-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-domain \
-            --candidate candidate --evidence kzg-domain-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-domain-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-domain-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-domain.json
@@ -2228,13 +1742,6 @@ jobs:
           name: kzg-domain-equal-checked
           path: checked/checked-equal-kzg-domain.json
 
-      - name: Download that run's KZG scalar-field exponentiation proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-pow-proof-checks
-          path: kzg-fr-pow-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG scalar-field exponentiation on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_POW_EXPECTED_MANIFEST_B64 }}
@@ -2246,7 +1753,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-pow-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-pow \
-            --candidate candidate --evidence kzg-fr-pow-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-pow-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-pow-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-pow.json
@@ -2256,13 +1763,6 @@ jobs:
           name: kzg-fr-pow-equal-checked
           path: checked/checked-equal-kzg-fr-pow.json
 
-      - name: Download that run's KZG big-endian scalar serialization proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-to-bytes-proof-checks
-          path: kzg-fr-to-bytes-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG big-endian scalar serialization on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_TO_BYTES_EXPECTED_MANIFEST_B64 }}
@@ -2274,7 +1774,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-to-bytes-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-to-bytes \
-            --candidate candidate --evidence kzg-fr-to-bytes-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-to-bytes-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-to-bytes-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-to-bytes.json
@@ -2284,13 +1784,6 @@ jobs:
           name: kzg-fr-to-bytes-equal-checked
           path: checked/checked-equal-kzg-fr-to-bytes.json
 
-      - name: Download that run's KZG canonical scalar parsing proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-from-bytes-proof-checks
-          path: kzg-fr-from-bytes-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG canonical scalar parsing on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_B64 }}
@@ -2302,7 +1795,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-from-bytes-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-from-bytes \
-            --candidate candidate --evidence kzg-fr-from-bytes-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-from-bytes-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-from-bytes-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-from-bytes.json
@@ -2312,13 +1805,6 @@ jobs:
           name: kzg-fr-from-bytes-equal-checked
           path: checked/checked-equal-kzg-fr-from-bytes.json
 
-      - name: Download that run's KZG scalar encoding from u64 proof evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-from-u64-proof-checks
-          path: kzg-fr-from-u64-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG scalar encoding from u64 on the seven targets
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_FROM_U64_EXPECTED_MANIFEST_B64 }}
@@ -2330,7 +1816,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-from-u64-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-from-u64 \
-            --candidate candidate --evidence kzg-fr-from-u64-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-from-u64-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-from-u64-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-from-u64.json
@@ -2340,14 +1826,6 @@ jobs:
           name: kzg-fr-from-u64-equal-checked
           path: checked/checked-equal-kzg-fr-from-u64.json
 
-      - name: Download that run's KZG scalar-field negation proof evidence
-        if: vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-fr-neg-proof-checks
-          path: kzg-fr-neg-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG scalar-field negation on the seven targets
         if: vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -2360,7 +1838,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-neg-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-neg \
-            --candidate candidate --evidence kzg-fr-neg-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-fr-neg-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-fr-neg-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-fr-neg.json
@@ -2371,14 +1849,6 @@ jobs:
           name: kzg-fr-neg-equal-checked
           path: checked/checked-equal-kzg-fr-neg.json
 
-      - name: Download that run's KZG bit reversal proof evidence
-        if: vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64 != '' || vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256 != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: kzg-bit-reversal-proof-checks
-          path: kzg-bit-reversal-proof-checks
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidate.outputs.run_id }}
       - name: Validate KZG bit reversal on the seven targets
         if: vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64 != '' || vars.KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256 != ''
         env:
@@ -2391,7 +1861,7 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-bit-reversal-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-bit-reversal \
-            --candidate candidate --evidence kzg-bit-reversal-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/kzg-bit-reversal-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/kzg-bit-reversal-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-kzg-bit-reversal.json
