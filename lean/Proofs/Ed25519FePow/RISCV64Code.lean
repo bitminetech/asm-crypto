@@ -29,4 +29,8 @@ theorem power_decodes :
     (instructions.drop 56).mapM decodeChunk = some powerReturnCode := by
   decide +kernel
 
+theorem multiplier_bytes : multiplierInstructions = Ed25519PublicKeyImage.RISCV64.fe_mul := rfl
+
+theorem multiplier_suffix : multiplierFetchSuffix = Ed25519PublicKeyImage.RISCV64.fe_mulFetchSuffix := rfl
+
 end Crypto.Ed25519.FePow.RISCV64
