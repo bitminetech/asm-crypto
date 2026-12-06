@@ -7,10 +7,10 @@ namespace Crypto.AES128GCMAD.X86_64
 open X86 Crypto.Baseline
 open Crypto.AES128GCMAE.X86_64 (decodeChunk hashObserve hash_memory_effect hash_platform)
 open Crypto.ARM64.Imported (DataAccess)
-open Crypto.X86_64 (DataByte Event MemoryEffect ObservedByte ReadsAgree)
+open Crypto.X86_64 (DataByte Event MemoryEffect ObservedByte ReadsAgree scalar_memory_effect)
 open Crypto.X86_64.Linked (Family LinkedReplay)
 open Crypto.X86_64.FieldReplay (loaded)
-open Crypto.AES128CTR.X86_64 (CtrRoutine CtrLocalForm CtrNativeRun ctrAccesses ctr_accesses_overlay)
+open Crypto.AES128CTR.X86_64 (CtrRoutine CtrLocalForm CtrNativeRun ctrAccesses ctr_accesses_overlay ctr_scalar_accesses)
 
 inductive Image
   | wrapper
@@ -43,6 +43,38 @@ def Image.form : Image → Instr → Prop
   | .wrapper | .cipher _ => CtrLocalForm
   | .hash => AES128GHASH.X86_64.LocalForm
 
+private theorem ctr_memory_effect {i : Instr} (form : CtrLocalForm i) (s : Cpu) (m : Mem)
+    (data : List DataAccess) (live : s.ms = none) (seen : ctrAccesses s i = some data)
+    (reads : ReadsAgree data s.mem m) :
+    ∃ effect : MemoryEffect, (∀ p, effect.touches p → ObservedByte data true p) ∧
+      (step i s).mem = effect.apply s.mem ∧
+      step i {s with mem := m} = {step i s with mem := effect.apply m} := by
+  cases form with
+  | scalar known => exact scalar_memory_effect i s m data known (ctr_scalar_accesses known ▸ seen) reads
+  | call d shape =>
+    subst i
+    by_cases canonicalTarget : canonical (s.rip + 5#64 + d) = true
+    · rw [step_call_rel (s := s) _ live canonicalTarget, step_call_rel (s := {s with mem := m}) _ live canonicalTarget]
+      refine ⟨.write .q (s.regs.get .rsp - 8#64) (s.rip + 5#64), ?_, rfl, rfl⟩
+      intro p hit
+      change some [⟨true, s.regs.get .rsp - 8#64, 8⟩] = some data at seen
+      obtain rfl := Option.some.inj seen
+      exact ⟨_, List.mem_singleton_self _, rfl, hit⟩
+    · refine ⟨.none, fun _ h => h.elim, ?_, ?_⟩ <;>
+        simp [step, Cpu.stopped, live, Cpu.halt, canonicalTarget, MemoryEffect.apply]
+  | select shape =>
+    subst i
+    refine ⟨.none, fun _ h => h.elim, ?_, ?_⟩ <;>
+      simp [step, Cpu.stopped, live, MemoryEffect.apply, Cpu.readOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip]
+  | lastRound shape =>
+    subst i
+    rw [step_setcc_reg .ne .rdx live, step_setcc_reg .ne .rdx (by exact live)]
+    exact ⟨.none, fun _ h => h.elim, rfl, rfl⟩
+  | complement r shape =>
+    subst i
+    rw [step_not_reg .q r live, step_not_reg .q r (by exact live)]
+    exact ⟨.none, fun _ h => h.elim, rfl, rfl⟩
+
 def family (base : Val) : Family Image where
   bytes := Image.bytes
   address := Image.address base
@@ -53,7 +85,7 @@ def family (base : Val) : Family Image where
   memory_effect {r i} form s m data live seen reads := by
     cases r
     case hash => exact hash_memory_effect form s m data live seen reads
-    all_goals exact CtrLocalForm.memory_effect form s m data live seen reads
+    all_goals exact ctr_memory_effect form s m data live seen reads
   platform {r i} form s live := by
     cases r
     case hash => exact hash_platform form s live
