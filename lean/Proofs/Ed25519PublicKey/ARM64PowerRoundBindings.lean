@@ -49,7 +49,7 @@ private theorem field_memory {s t : Arm64.State} (p : Word) (equal : s.mem = t.m
 
 def powerInput (s : Arm64.State) : FieldElement := fieldAt s s.sp
 
-private theorem inputOutsideMul {s t : Arm64.State}
+theorem power_input_outside_multiplier {s t : Arm64.State}
     (access : FieldAccess .mul t) (destination : t.readReg64 .x0 = s.sp + 32#64)
     (stack : t.sp = s.sp) : ∀ j : Fin 32,
     (runDecoded (fieldOperations .mul) t).mem.cells (s.sp + BitVec.ofNat 64 j.val) =
@@ -92,7 +92,7 @@ private theorem squareInput {base s i} (path : PowerRoundPlacement base s i) :
     rw [sp]
     apply fieldAt_agrees
     intro j
-    have same := inputOutsideMul path.square a.1 a.2.2.2.1 j
+    have same := power_input_outside_multiplier path.square a.1 a.2.2.2.1 j
     unfold squared
     exact same.trans (congrArg (fun m : Arm64.Memory => m.cells _) a.2.2.2.2)
 
@@ -121,7 +121,7 @@ private theorem productInput {base s i} (path : PowerRoundPlacement base s i)
   · rw [out, sp]
   · unfold powerInput
     rw [sp]
-    have gap (j : Fin 32) := inputOutsideMul p.field out EntrySP j
+    have gap (j : Fin 32) := power_input_outside_multiplier p.field out EntrySP j
     have paired : fieldAt (multiplied s) s.sp = fieldAt (squared s) s.sp := by
       apply fieldAt_agrees
       intro j
