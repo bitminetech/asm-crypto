@@ -6292,8 +6292,8 @@ LOCAL_FUNCTION crypto_kzg_cell_challenge
     add     t1, t1, t2
     addi    t1, t1, 48
     sd      t1, 16(s3)
-    addi    t1, t1, 24 + 32                 # size, with room for the digest
-    sd      t1, 0(s3)
+    addi    t0, t1, 24                      # extent of the SHA input
+    sd      t0, 0(s3)
     li      t0, 24
     sd      t0, 8(s3)
     lla     t1, 947f

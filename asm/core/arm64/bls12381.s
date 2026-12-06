@@ -6941,7 +6941,7 @@ END_FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
  * m commitment addresses, n, then the addresses of the n commitment
  * indices, cell indices (u64 each), cells and proofs. The cells hold
  * canonical values, so their bytes are those of blsFieldToBytes. work holds
- * 136 + 48 m + 2112 n bytes.
+ * 104 + 48 m + 2112 n bytes.
  */
 .set CQ_M, 0
 .set CQ_COMMITMENTS, 8
@@ -6962,7 +6962,7 @@ LOCAL_FUNCTION crypto_kzg_cell_challenge
     mov     x9, #2112
     madd    x10, x23, x9, x10
     add     x10, x10, #48
-    add     x9, x10, #(24 + 32)             /* size, with room for the digest */
+    add     x9, x10, #24                    /* extent of the SHA input */
     mov     x11, #24
     stp     x9, x11, [x21]
     str     x10, [x21, #16]

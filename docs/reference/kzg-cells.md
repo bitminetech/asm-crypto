@@ -688,6 +688,7 @@ crypto_kzg_cell_challenge(result, request, work) -> nothing
 
 - Writes the data of `crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge` in `work` as a `ByteList`, hashes it with `crypto_sha256`, and reads the digest with `crypto_kzg_fr_from_digest`.
 - Copies the bytes of the cells: they hold canonical values, so they are those of `blsFieldToBytes`.
+- Sets the `ByteList` size to its header and transcript. Its 32-byte digest starts immediately after that extent, within the declared work buffer.
 
 ### Function never
 
