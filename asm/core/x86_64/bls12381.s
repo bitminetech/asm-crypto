@@ -605,267 +605,22 @@ LOCAL_FUNCTION crypto_bls_fp_pow
 END_FUNCTION crypto_bls_fp_pow
 
 /*
- * crypto_bls_fp_inverse(result, a): 1 / a (Fp.inverse); 0 gives 0. result may be a. The binary extended Euclid
- * algorithm, in variable time: u = a, v = p, b = R^2, d = 0, with b a = u R^2 and d a = v R^2 mod p kept by each
- * step. It halves u and b (mod p) while u is even, and v and d while v is even, then takes the smaller of u and v
- * from the other, with b and d alike. When u = 1, b = R^2 / a, the Montgomery form of 1 / a for a in Montgomery
- * form; when v = 1, d is. u r8 to r13, v r14, r15, rbx, rbp, rsi, rcx; b at 0(rsp), d at 48(rsp).
+ * crypto_bls_fp_inverse(a, result) -> CRYPTO_OK: computes a^(p - 2) with
+ * the fixed public exponent, including the zero input. The buffers are disjoint.
  */
-.set FI_B, 0
-.set FI_D, 48
-.set FI_RESULT, 96
-.set FI_SIZE, 104
 LOCAL_FUNCTION crypto_bls_fp_inverse
-    ENTER   FI_SIZE
-    mov     %rdi, FI_RESULT(%rsp)
-    mov     (%rsi), %r8                     /* u = a */
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
-    mov     32(%rsi), %r12
-    mov     40(%rsi), %r13
-    mov     %r8, %rax
-    or      %r9, %rax
-    or      %r10, %rax
-    or      %r11, %rax
-    or      %r12, %rax
-    or      %r13, %rax
-    jz      8f                              /* 0 gives 0 */
-    mov     900f(%rip), %r14                /* v = p */
-    mov     900f+8(%rip), %r15
-    mov     900f+16(%rip), %rbx
-    mov     900f+24(%rip), %rbp
-    mov     900f+32(%rip), %rsi
-    mov     900f+40(%rip), %rcx
-    mov     900f+BLS_FP_RECORD_R2+0(%rip), %rax                /* b = R^2, d = 0 */
-    mov     %rax, 0(%rsp)
-    movq    $0, 48(%rsp)
-    mov     900f+BLS_FP_RECORD_R2+8(%rip), %rax
-    mov     %rax, 8(%rsp)
-    movq    $0, 56(%rsp)
-    mov     900f+BLS_FP_RECORD_R2+16(%rip), %rax
-    mov     %rax, 16(%rsp)
-    movq    $0, 64(%rsp)
-    mov     900f+BLS_FP_RECORD_R2+24(%rip), %rax
-    mov     %rax, 24(%rsp)
-    movq    $0, 72(%rsp)
-    mov     900f+BLS_FP_RECORD_R2+32(%rip), %rax
-    mov     %rax, 32(%rsp)
-    movq    $0, 80(%rsp)
-    mov     900f+BLS_FP_RECORD_R2+40(%rip), %rax
-    mov     %rax, 40(%rsp)
-    movq    $0, 88(%rsp)
-1:
-    cmp     $1, %r8
-    jne     60f
-    mov     %r9, %rax
-    or      %r10, %rax
-    or      %r11, %rax
-    or      %r12, %rax
-    or      %r13, %rax
-    jz      6f
-60:
-    cmp     $1, %r14
-    jne     70f
-    mov     %r15, %rax
-    or      %rbx, %rax
-    or      %rbp, %rax
-    or      %rsi, %rax
-    or      %rcx, %rax
-    jz      7f
-70:
-    test    $1, %r8b
-    jnz     3f
-2:                                          /* u even: u / 2, b / 2 mod p */
-    shrd    $1, %r9, %r8
-    shrd    $1, %r10, %r9
-    shrd    $1, %r11, %r10
-    shrd    $1, %r12, %r11
-    shrd    $1, %r13, %r12
-    shr     $1, %r13
-    testb   $1, 0(%rsp)
-    jz      21f
-    mov     900f+0(%rip), %rax
-    add     %rax, 0(%rsp)
-    mov     900f+8(%rip), %rax
-    adc     %rax, 8(%rsp)
-    mov     900f+16(%rip), %rax
-    adc     %rax, 16(%rsp)
-    mov     900f+24(%rip), %rax
-    adc     %rax, 24(%rsp)
-    mov     900f+32(%rip), %rax
-    adc     %rax, 32(%rsp)
-    mov     900f+40(%rip), %rax
-    adc     %rax, 40(%rsp)
-21:
-    mov     8(%rsp), %rax
-    shrd    $1, %rax, 0(%rsp)
-    mov     16(%rsp), %rax
-    shrd    $1, %rax, 8(%rsp)
-    mov     24(%rsp), %rax
-    shrd    $1, %rax, 16(%rsp)
-    mov     32(%rsp), %rax
-    shrd    $1, %rax, 24(%rsp)
-    mov     40(%rsp), %rax
-    shrd    $1, %rax, 32(%rsp)
-    shrq    $1, 40(%rsp)
-    test    $1, %r8b
-    jz      2b
-3:  test    $1, %r14b
-    jnz     5f
-4:                                          /* v even: v / 2, d / 2 mod p */
-    shrd    $1, %r15, %r14
-    shrd    $1, %rbx, %r15
-    shrd    $1, %rbp, %rbx
-    shrd    $1, %rsi, %rbp
-    shrd    $1, %rcx, %rsi
-    shr     $1, %rcx
-    testb   $1, 48(%rsp)
-    jz      41f
-    mov     900f+0(%rip), %rax
-    add     %rax, 48(%rsp)
-    mov     900f+8(%rip), %rax
-    adc     %rax, 56(%rsp)
-    mov     900f+16(%rip), %rax
-    adc     %rax, 64(%rsp)
-    mov     900f+24(%rip), %rax
-    adc     %rax, 72(%rsp)
-    mov     900f+32(%rip), %rax
-    adc     %rax, 80(%rsp)
-    mov     900f+40(%rip), %rax
-    adc     %rax, 88(%rsp)
-41:
-    mov     56(%rsp), %rax
-    shrd    $1, %rax, 48(%rsp)
-    mov     64(%rsp), %rax
-    shrd    $1, %rax, 56(%rsp)
-    mov     72(%rsp), %rax
-    shrd    $1, %rax, 64(%rsp)
-    mov     80(%rsp), %rax
-    shrd    $1, %rax, 72(%rsp)
-    mov     88(%rsp), %rax
-    shrd    $1, %rax, 80(%rsp)
-    shrq    $1, 88(%rsp)
-    test    $1, %r14b
-    jz      4b
-5:  cmp     %r14, %r8                       /* u >= v: u - v, b - d; else v - u, d - b */
-    mov     %r9, %rax
-    sbb     %r15, %rax
-    mov     %r10, %rax
-    sbb     %rbx, %rax
-    mov     %r11, %rax
-    sbb     %rbp, %rax
-    mov     %r12, %rax
-    sbb     %rsi, %rax
-    mov     %r13, %rax
-    sbb     %rcx, %rax
-    jb      9f
-    sub     %r14, %r8
-    sbb     %r15, %r9
-    sbb     %rbx, %r10
-    sbb     %rbp, %r11
-    sbb     %rsi, %r12
-    sbb     %rcx, %r13
-    mov     48(%rsp), %rax
-    sub     %rax, 0(%rsp)
-    mov     56(%rsp), %rax
-    sbb     %rax, 8(%rsp)
-    mov     64(%rsp), %rax
-    sbb     %rax, 16(%rsp)
-    mov     72(%rsp), %rax
-    sbb     %rax, 24(%rsp)
-    mov     80(%rsp), %rax
-    sbb     %rax, 32(%rsp)
-    mov     88(%rsp), %rax
-    sbb     %rax, 40(%rsp)
-    jnc     51f
-    mov     900f+0(%rip), %rax
-    add     %rax, 0(%rsp)
-    mov     900f+8(%rip), %rax
-    adc     %rax, 8(%rsp)
-    mov     900f+16(%rip), %rax
-    adc     %rax, 16(%rsp)
-    mov     900f+24(%rip), %rax
-    adc     %rax, 24(%rsp)
-    mov     900f+32(%rip), %rax
-    adc     %rax, 32(%rsp)
-    mov     900f+40(%rip), %rax
-    adc     %rax, 40(%rsp)
-51:
-    jmp     1b
-9:
-    sub     %r8, %r14
-    sbb     %r9, %r15
-    sbb     %r10, %rbx
-    sbb     %r11, %rbp
-    sbb     %r12, %rsi
-    sbb     %r13, %rcx
-    mov     0(%rsp), %rax
-    sub     %rax, 48(%rsp)
-    mov     8(%rsp), %rax
-    sbb     %rax, 56(%rsp)
-    mov     16(%rsp), %rax
-    sbb     %rax, 64(%rsp)
-    mov     24(%rsp), %rax
-    sbb     %rax, 72(%rsp)
-    mov     32(%rsp), %rax
-    sbb     %rax, 80(%rsp)
-    mov     40(%rsp), %rax
-    sbb     %rax, 88(%rsp)
-    jnc     91f
-    mov     900f+0(%rip), %rax
-    add     %rax, 48(%rsp)
-    mov     900f+8(%rip), %rax
-    adc     %rax, 56(%rsp)
-    mov     900f+16(%rip), %rax
-    adc     %rax, 64(%rsp)
-    mov     900f+24(%rip), %rax
-    adc     %rax, 72(%rsp)
-    mov     900f+32(%rip), %rax
-    adc     %rax, 80(%rsp)
-    mov     900f+40(%rip), %rax
-    adc     %rax, 88(%rsp)
-91:
-    jmp     1b
-6:
-    mov     FI_RESULT(%rsp), %rdi
-    mov     0(%rsp), %rax
-    mov     %rax, 0(%rdi)
-    mov     8(%rsp), %rax
-    mov     %rax, 8(%rdi)
-    mov     16(%rsp), %rax
-    mov     %rax, 16(%rdi)
-    mov     24(%rsp), %rax
-    mov     %rax, 24(%rdi)
-    mov     32(%rsp), %rax
-    mov     %rax, 32(%rdi)
-    mov     40(%rsp), %rax
-    mov     %rax, 40(%rdi)
-    jmp     10f
-7:
-    mov     FI_RESULT(%rsp), %rdi
-    mov     48(%rsp), %rax
-    mov     %rax, 0(%rdi)
-    mov     56(%rsp), %rax
-    mov     %rax, 8(%rdi)
-    mov     64(%rsp), %rax
-    mov     %rax, 16(%rdi)
-    mov     72(%rsp), %rax
-    mov     %rax, 24(%rdi)
-    mov     80(%rsp), %rax
-    mov     %rax, 32(%rdi)
-    mov     88(%rsp), %rax
-    mov     %rax, 40(%rdi)
-    jmp     10f
-8:
-    movq    $0, 0(%rdi)
-    movq    $0, 8(%rdi)
-    movq    $0, 16(%rdi)
-    movq    $0, 24(%rdi)
-    movq    $0, 32(%rdi)
-    movq    $0, 40(%rdi)
-10: LEAVE   FI_SIZE
+    ENTER   8
+    mov     %rdi, %rax
+    mov     %rsi, %rdi
+    mov     %rax, %rsi
+    lea     917f(%rip), %rdx
+    call    crypto_bls_fp_pow
+    mov     $CRYPTO_OK, %eax
+    LEAVE   8
 END_FUNCTION crypto_bls_fp_inverse
+
+/* Preserve the following linked function addresses. */
+    .fill   1144, 1, 0x90
 
 /*
  * crypto_bls_fp_sqrt(result, a) -> status: c = a^((p + 1) / 4) (Fp.sqrt).
@@ -1263,7 +1018,7 @@ LOCAL_FUNCTION crypto_bls_g1_affine
     jnz     1f
     ZERO    %rbx, 0, 96
     LEAVE   GF_SIZE
-1:  C2      crypto_bls_fp_inverse, %rsp, GF_ZI, %rbp, 96
+1:  C2      crypto_bls_fp_inverse, %rbp, 96, %rsp, GF_ZI
     FMUL    %rsp, GF_ZI2, %rsp, GF_ZI, %rsp, GF_ZI
     FMUL    %rsp, GF_ZI3, %rsp, GF_ZI2, %rsp, GF_ZI
     FMUL    %rbx, 0, %rbp, 0, %rsp, GF_ZI2
@@ -1565,8 +1320,10 @@ LOCAL_FUNCTION crypto_bls_fp2_inverse
     mov     %rsi, %rbp
     FMUL    %rsp, I2_N, %rbp, 0, %rbp, 0
     FMUL    %rsp, I2_T, %rbp, 48, %rbp, 48
-    FADD    %rsp, I2_N, %rsp, I2_N, %rsp, I2_T
-    C2      crypto_bls_fp_inverse, %rsp, I2_N, %rsp, I2_N
+    FADD    %rsp, I2_T, %rsp, I2_N, %rsp, I2_T
+    lea     I2_T(%rsp), %rdi
+    mov     %rsp, %rsi
+    call    crypto_bls_fp_inverse
     FMUL    %rbx, 0, %rbp, 0, %rsp, I2_N
     FMUL    %rsp, I2_T, %rbp, 48, %rsp, I2_N
     C2      crypto_bls_fp_neg, %rbx, 48, %rsp, I2_T
@@ -1623,8 +1380,8 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     test    %rax, %rax
     jnz     8f
 4:  FADD    %rsp, Q2_T, %rsp, Q2_C0, %rsp, Q2_C0
-    C2      crypto_bls_fp_inverse, %rsp, Q2_T, %rsp, Q2_T
-    FMUL    %rsp, Q2_C1, %rbp, 48, %rsp, Q2_T
+    C2      crypto_bls_fp_inverse, %rsp, Q2_T, %rsp, Q2_S
+    FMUL    %rsp, Q2_C1, %rbp, 48, %rsp, Q2_S
 7:  COPY    %rbx, 0, %rsp, Q2_C0, 96
     mov     $CRYPTO_OK, %eax
     LEAVE   Q2_SIZE

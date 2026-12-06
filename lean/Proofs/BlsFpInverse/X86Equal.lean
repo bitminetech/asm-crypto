@@ -1,0 +1,95 @@
+import Proofs.BlsFpInverse.X86Paired
+import Proofs.HMACSHA256.BorrowedNative
+
+namespace Crypto.BlsFpInverse.X86_64
+
+open X86 Crypto.Baseline
+open Crypto.X86_64 (Event Environment ReportedAccess platformState savedReg)
+open Crypto.HMACSHA256 (BorrowedNative)
+open Crypto.BlsFpMul.X86_64 (readLimbs)
+open EthLib.Base.ByteOrder (ofLE toLE ofLE_toLE)
+
+def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (scope base c.cpu)
+
+
+private theorem scheduled_result {base : Val} (c : Invocation base) {out : Cpu} (memory : Mem)
+    (onScope : KeepsBorrowed (scope base c.cpu) out.mem.read memory.read) (serial : SerialResult c out) :
+    ∀ p, (scope base c.cpu).protected p → ¬(frame c.cpu).Contains p → ¬(outputArea c.cpu).Contains p →
+      memory.read p = c.cpu.mem.read p :=
+  fun p inside stack output => (onScope p inside).trans (serial.frame p stack output)
+
+-- The scheduler can replace cells outside the protected regions.
+def inputBytes (s : Cpu) : Crypto.BlsFpNeg.FieldElement := toLE 48 (inputValue s)
+def resultBytes (initial out : Cpu) : Crypto.BlsFpNeg.FieldElement :=
+  toLE 48 (readLimbs out.mem (outputArea initial).base).value
+
+structure ObservedResult {base : Val} (c : Invocation base) (out : Cpu) : Prop where
+  value : resultBytes c.cpu out = reference (inputBytes c.cpu)
+  code : out.regs.get .rax = 0#64
+  pc : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
+  stack : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
+  live : out.ms = none
+  saved : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
+  platform : platformState out = platformState c.cpu
+  frame : ∀ p, (scope base c.cpu).protected p → ¬(frame c.cpu).Contains p →
+    ¬(outputArea c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p
+
+private theorem realize {base : Val} (c : Invocation base) (env : c.Environment)
+    {out : Cpu} {events : List Event} (path : Native c c.cpu events out) (serial : SerialResult c out) :
+    ∃ actual, Scheduled c env 0 c.cpu events actual ∧ ObservedResult c actual ∧
+      ∀ e ∈ events, CallAccess (scope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
+  obtain ⟨memory, run, held⟩ := path.scheduled env 0 c.cpu.mem (fun _ _ => rfl)
+  have outSame := limbs_kept out.mem memory (outputArea c.cpu) c.outputValid
+    (by change 48 ≤ 48; decide) (fun p inside => held p (.inr (.inr inside)))
+  refine ⟨_, run, ⟨?_, serial.code, serial.pc, serial.stack, serial.live, serial.preserved,
+    path.platform, scheduled_result c memory held serial⟩, path.borrowed⟩
+  · change toLE 48 (readLimbs memory (outputArea c.cpu).base).value = _
+    rw [outSame, serial.value]
+    unfold reference inputBytes inverseValue
+    have fits : inputValue c.cpu < 256 ^ 48 := by
+      have bound := (readLimbs c.cpu.mem (inputArea c.cpu).base).value_lt
+      rw [show Crypto.X25519.Add.B ^ 6 = 256 ^ 48 by decide] at bound
+      exact bound
+    rw [ofLE_toLE, Nat.mod_eq_of_lt fits]
+
+def specification : BorrowedNative where
+  State := Cpu
+  Event := Event
+  Call := Invocation
+  Environment := Invocation.Environment
+  Profile := fun _ => Unit
+  scope := fun {base} c => scope base c.cpu
+  accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
+  environmentAccess env := env.event
+  permittedEnvironment env tick s := env.permitted tick s
+  result := ObservedResult
+  stepBound := fun _ => instructionBound
+  scheduled := fun {base} c env events out => Scheduled c env 0 c.cpu events out
+  costed := fun {base} c env _ events out cost =>
+    Scheduled c env 0 c.cpu events out ∧ cost = events.length
+  samePublic := SamePublic
+
+namespace bls_fp_inverse
+
+def requirements : Stateless.Requirements := specification.requirements
+
+theorem equal : Stateless.Equal requirements := by
+  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  · intro base c env
+    have own : SamePublic c c := ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨_, _, trace, bound, native, _, facts, _⟩ := paired own
+    obtain ⟨out, scheduled, value, permitted⟩ := realize c env native facts
+    exact ⟨out, trace, scheduled, bound, value,
+      fun e seen a ha => (List.mem_singleton.mp ha).symm ▸ permitted e seen⟩
+  · intro base c d envS envT shared _
+    obtain ⟨_, _, trace, _, serialS, serialT, valueS, valueT⟩ := paired shared
+    obtain ⟨outS, runS, _, _⟩ := realize c envS serialS valueS
+    obtain ⟨outT, runT, _, _⟩ := realize d envT serialT valueT
+    exact ⟨outS, outT, trace, trace.length, ⟨runS, rfl⟩, ⟨runT, rfl⟩⟩
+  · intro base c env profile events out cost proof
+    exact proof.1
+
+#print axioms equal
+
+end bls_fp_inverse
+end Crypto.BlsFpInverse.X86_64

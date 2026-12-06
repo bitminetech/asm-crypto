@@ -584,235 +584,22 @@ LOCAL_FUNCTION crypto_bls_fp_pow
 END_FUNCTION crypto_bls_fp_pow
 
 /*
- * crypto_bls_fp_inverse(result, a): 1 / a (Fp.inverse); 0 gives 0. result
- * may be a. The binary extended Euclid algorithm, in variable time: u = a,
- * v = p, b = R^2, d = 0, with b a = u R^2 and d a = v R^2 mod p kept by each
- * step. It halves u and b (mod p) while u is even, and v and d while v is
- * even, then takes the smaller of u and v from the other, with b and d alike.
- * When u = 1, b = R^2 / a, the Montgomery form of 1 / a for a in Montgomery
- * form; when v = 1, d is. u x2 to x7, v x8 to x13, b x14 to x17, x19, x20,
- * d x21 to x26, p record x1.
+ * crypto_bls_fp_inverse(a, result) -> CRYPTO_OK: computes a^(p - 2) with
+ * the fixed public exponent, including the zero input. The buffers are disjoint.
  */
 LOCAL_FUNCTION crypto_bls_fp_inverse
-    sub     sp, sp, #80
-    UNWIND_ALLOC 80
-    stp     x19, x20, [sp]
-    UNWIND_SAVE_REGP x19, x20, 0, 80
-    stp     x21, x22, [sp, #16]
-    UNWIND_SAVE_REGP x21, x22, 16, 80
-    stp     x23, x24, [sp, #32]
-    UNWIND_SAVE_REGP x23, x24, 32, 80
-    stp     x25, x26, [sp, #48]
-    UNWIND_SAVE_REGP x25, x26, 48, 80
-    stp     x27, x28, [sp, #64]
-    UNWIND_SAVE_REGP x27, x28, 64, 80
-    UNWIND_END_PROLOGUE
-    ldp     x2, x3, [x1]                    /* u = a */
-    ldp     x4, x5, [x1, #16]
-    ldp     x6, x7, [x1, #32]
-    adr     x1, 900f
-    orr     x27, x2, x3
-    orr     x27, x27, x4
-    orr     x27, x27, x5
-    orr     x27, x27, x6
-    orr     x27, x27, x7
-    cbz     x27, 8f                         /* 0 gives 0 */
-    ldp     x8, x9, [x1]                    /* v = p */
-    ldp     x10, x11, [x1, #16]
-    ldp     x12, x13, [x1, #32]
-    ldp     x14, x15, [x1, #BLS_FP_RECORD_R2]       /* b = R^2 */
-    ldp     x16, x17, [x1, #BLS_FP_RECORD_R2 + 16]
-    ldp     x19, x20, [x1, #BLS_FP_RECORD_R2 + 32]
-    mov     x21, #0                         /* d = 0 */
-    mov     x22, #0
-    mov     x23, #0
-    mov     x24, #0
-    mov     x25, #0
-    mov     x26, #0
-1:
-    cmp     x2, #1
-    orr     x27, x3, x4
-    orr     x27, x27, x5
-    orr     x27, x27, x6
-    orr     x27, x27, x7
-    ccmp    x27, #0, #0, eq
-    b.eq    6f
-    cmp     x8, #1
-    orr     x27, x9, x10
-    orr     x27, x27, x11
-    orr     x27, x27, x12
-    orr     x27, x27, x13
-    ccmp    x27, #0, #0, eq
-    b.eq    7f
-    tbnz    x2, #0, 3f
-2:                                          /* u even: u / 2, b / 2 mod p */
-    extr    x2, x3, x2, #1
-    extr    x3, x4, x3, #1
-    extr    x4, x5, x4, #1
-    extr    x5, x6, x5, #1
-    extr    x6, x7, x6, #1
-    lsr     x7, x7, #1
-    sbfx    x27, x14, #0, #1
-    ldr     x28, [x1, #0]
-    and     x28, x28, x27
-    adds    x14, x14, x28
-    ldr     x28, [x1, #8]
-    and     x28, x28, x27
-    adcs    x15, x15, x28
-    ldr     x28, [x1, #16]
-    and     x28, x28, x27
-    adcs    x16, x16, x28
-    ldr     x28, [x1, #24]
-    and     x28, x28, x27
-    adcs    x17, x17, x28
-    ldr     x28, [x1, #32]
-    and     x28, x28, x27
-    adcs    x19, x19, x28
-    ldr     x28, [x1, #40]
-    and     x28, x28, x27
-    adcs    x20, x20, x28
-    extr    x14, x15, x14, #1
-    extr    x15, x16, x15, #1
-    extr    x16, x17, x16, #1
-    extr    x17, x19, x17, #1
-    extr    x19, x20, x19, #1
-    lsr     x20, x20, #1
-    tbz     x2, #0, 2b
-3:  tbnz    x8, #0, 5f
-4:                                          /* v even: v / 2, d / 2 mod p */
-    extr    x8, x9, x8, #1
-    extr    x9, x10, x9, #1
-    extr    x10, x11, x10, #1
-    extr    x11, x12, x11, #1
-    extr    x12, x13, x12, #1
-    lsr     x13, x13, #1
-    sbfx    x27, x21, #0, #1
-    ldr     x28, [x1, #0]
-    and     x28, x28, x27
-    adds    x21, x21, x28
-    ldr     x28, [x1, #8]
-    and     x28, x28, x27
-    adcs    x22, x22, x28
-    ldr     x28, [x1, #16]
-    and     x28, x28, x27
-    adcs    x23, x23, x28
-    ldr     x28, [x1, #24]
-    and     x28, x28, x27
-    adcs    x24, x24, x28
-    ldr     x28, [x1, #32]
-    and     x28, x28, x27
-    adcs    x25, x25, x28
-    ldr     x28, [x1, #40]
-    and     x28, x28, x27
-    adcs    x26, x26, x28
-    extr    x21, x22, x21, #1
-    extr    x22, x23, x22, #1
-    extr    x23, x24, x23, #1
-    extr    x24, x25, x24, #1
-    extr    x25, x26, x25, #1
-    lsr     x26, x26, #1
-    tbz     x8, #0, 4b
-5:  cmp     x2, x8                          /* u >= v: u - v, b - d; else v - u, d - b */
-    sbcs    xzr, x3, x9
-    sbcs    xzr, x4, x10
-    sbcs    xzr, x5, x11
-    sbcs    xzr, x6, x12
-    sbcs    xzr, x7, x13
-    b.lo    9f
-    subs    x2, x2, x8
-    sbcs    x3, x3, x9
-    sbcs    x4, x4, x10
-    sbcs    x5, x5, x11
-    sbcs    x6, x6, x12
-    sbcs    x7, x7, x13
-    subs    x14, x14, x21
-    sbcs    x15, x15, x22
-    sbcs    x16, x16, x23
-    sbcs    x17, x17, x24
-    sbcs    x19, x19, x25
-    sbcs    x20, x20, x26
-    csetm   x27, lo
-    ldr     x28, [x1, #0]
-    and     x28, x28, x27
-    adds    x14, x14, x28
-    ldr     x28, [x1, #8]
-    and     x28, x28, x27
-    adcs    x15, x15, x28
-    ldr     x28, [x1, #16]
-    and     x28, x28, x27
-    adcs    x16, x16, x28
-    ldr     x28, [x1, #24]
-    and     x28, x28, x27
-    adcs    x17, x17, x28
-    ldr     x28, [x1, #32]
-    and     x28, x28, x27
-    adcs    x19, x19, x28
-    ldr     x28, [x1, #40]
-    and     x28, x28, x27
-    adcs    x20, x20, x28
-    b       1b
-9:
-    subs    x8, x8, x2
-    sbcs    x9, x9, x3
-    sbcs    x10, x10, x4
-    sbcs    x11, x11, x5
-    sbcs    x12, x12, x6
-    sbcs    x13, x13, x7
-    subs    x21, x21, x14
-    sbcs    x22, x22, x15
-    sbcs    x23, x23, x16
-    sbcs    x24, x24, x17
-    sbcs    x25, x25, x19
-    sbcs    x26, x26, x20
-    csetm   x27, lo
-    ldr     x28, [x1, #0]
-    and     x28, x28, x27
-    adds    x21, x21, x28
-    ldr     x28, [x1, #8]
-    and     x28, x28, x27
-    adcs    x22, x22, x28
-    ldr     x28, [x1, #16]
-    and     x28, x28, x27
-    adcs    x23, x23, x28
-    ldr     x28, [x1, #24]
-    and     x28, x28, x27
-    adcs    x24, x24, x28
-    ldr     x28, [x1, #32]
-    and     x28, x28, x27
-    adcs    x25, x25, x28
-    ldr     x28, [x1, #40]
-    and     x28, x28, x27
-    adcs    x26, x26, x28
-    b       1b
-6:
-    stp     x14, x15, [x0]
-    stp     x16, x17, [x0, #16]
-    stp     x19, x20, [x0, #32]
-    b       10f
-7:
-    stp     x21, x22, [x0]
-    stp     x23, x24, [x0, #16]
-    stp     x25, x26, [x0, #32]
-    b       10f
-8:  stp     xzr, xzr, [x0]
-    stp     xzr, xzr, [x0, #16]
-    stp     xzr, xzr, [x0, #32]
-10: UNWIND_BEGIN_EPILOGUE
-    ldp     x27, x28, [sp, #64]
-    UNWIND_RESTORE_REGP x27, x28, 64
-    ldp     x25, x26, [sp, #48]
-    UNWIND_RESTORE_REGP x25, x26, 48
-    ldp     x23, x24, [sp, #32]
-    UNWIND_RESTORE_REGP x23, x24, 32
-    ldp     x21, x22, [sp, #16]
-    UNWIND_RESTORE_REGP x21, x22, 16
-    ldp     x19, x20, [sp]
-    UNWIND_RESTORE_REGP x19, x20, 0
-    add     sp, sp, #80
-    UNWIND_FREE 80
-    UNWIND_END_EPILOGUE
-    ret
+    ENTER   0
+    mov     x3, x0
+    mov     x0, x1
+    mov     x1, x3
+    adr     x2, 917f
+    bl      crypto_bls_fp_pow
+    mov     x0, #CRYPTO_OK
+    LEAVE   0
 END_FUNCTION crypto_bls_fp_inverse
+
+/* Preserve the following linked function addresses. */
+    .fill   177, 4, 0xd503201f
 
 /*
  * crypto_bls_fp_sqrt(result, a) -> status: c = a^((p + 1) / 4) (Fp.sqrt).
@@ -1220,7 +1007,7 @@ LOCAL_FUNCTION crypto_bls_g1_affine
     b.ne    1f
     ZERO    x19, 0, 96
     LEAVE   0, GF_SIZE
-1:  C2      crypto_bls_fp_inverse, sp, GF_ZI, x20, 96
+1:  C2      crypto_bls_fp_inverse, x20, 96, sp, GF_ZI
     FMUL    sp, GF_ZI2, sp, GF_ZI, sp, GF_ZI
     FMUL    sp, GF_ZI3, sp, GF_ZI2, sp, GF_ZI
     FMUL    x19, 0, x20, 0, sp, GF_ZI2
@@ -2706,8 +2493,8 @@ LOCAL_FUNCTION crypto_bls_fp2_inverse
     mov     x20, x1
     FMUL    sp, I2_N, x20, 0, x20, 0
     FMUL    sp, I2_T, x20, 48, x20, 48
-    FADD    sp, I2_N, sp, I2_N, sp, I2_T
-    C2      crypto_bls_fp_inverse, sp, I2_N, sp, I2_N
+    FADD    sp, I2_T, sp, I2_N, sp, I2_T
+    C2      crypto_bls_fp_inverse, sp, I2_T, sp, I2_N
     FMUL    x19, 0, x20, 0, sp, I2_N
     FMUL    sp, I2_T, x20, 48, sp, I2_N
     C2      crypto_bls_fp_neg, x19, 48, sp, I2_T
@@ -2759,8 +2546,8 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     C2      crypto_bls_fp_sqrt, sp, Q2_C0, sp, Q2_T
     cbnz    x0, 8f
 4:  FADD    sp, Q2_T, sp, Q2_C0, sp, Q2_C0   /* c1 = a1 / (2 c0) */
-    C2      crypto_bls_fp_inverse, sp, Q2_T, sp, Q2_T
-    FMUL    sp, Q2_C1, x20, 48, sp, Q2_T
+    C2      crypto_bls_fp_inverse, sp, Q2_T, sp, Q2_S
+    FMUL    sp, Q2_C1, x20, 48, sp, Q2_S
 7:  COPY    x19, 0, sp, Q2_C0, 96
     mov     x0, #CRYPTO_OK
     LEAVE   0, Q2_SIZE

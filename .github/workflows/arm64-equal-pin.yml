@@ -1700,6 +1700,28 @@ jobs:
         with:
           name: bls-fp-pow-equal-checked
           path: checked/checked-equal-bls-fp-pow.json
+      - name: Validate BLS base-field inversion on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-inverse-proofs')
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_INVERSE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_INVERSE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-inverse-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-inverse \
+            --candidate candidate --evidence proof-downloads/bls-fp-inverse-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp-inverse-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp-inverse.json
+      - name: Publish BLS base-field inversion technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-inverse-proofs')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp-inverse-equal-checked
+          path: checked/checked-equal-bls-fp-inverse.json
       - name: Validate BLS base-field Montgomery normalization on the seven targets
         if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-canonical-proofs')
         env:
