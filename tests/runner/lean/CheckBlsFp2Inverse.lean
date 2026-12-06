@@ -1,6 +1,6 @@
 import Proofs.BlsFp2InverseEqual
 import Lean.Util.CollectAxioms
-import Proofs.SailClaimAudit
+import Proofs.BlsFp2Inverse.SailClaimAudit
 
 namespace MissingInversionRetirement
 
@@ -36,7 +36,7 @@ run_cmd do
     unless forbidden.isEmpty do
       throwError "Forbidden axioms in {name}: {forbidden}"
     logInfo m!"AXIOMS PASS {name}: {axioms}"
-  Crypto.SailClaimAudit.checkRegistered names 1
+  Crypto.BlsFp2Inverse.SailClaimAudit.checkRegistered names 1
   liftTermElabM do
-    if ← Crypto.SailClaimAudit.inversionCompositionChecked ``MissingInversionRetirement.Path then
+    if ← Crypto.BlsFp2Inverse.SailClaimAudit.inversionCompositionChecked ``MissingInversionRetirement.Path then
       throwError "The inversion composition audit accepted a call without retirement evidence"
