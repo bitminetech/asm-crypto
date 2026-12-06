@@ -1,0 +1,17 @@
+import Reference.BlsFpSqrt
+
+open Crypto.BlsFpSqrt (reference)
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 24000000
+set_option exponentiation.threshold 1024
+
+example : reference 0x0 = some 0x0 := by decide +kernel
+
+example : reference 0x15f65ec3fa80e4935c071a97a256ec6d77ce5853705257455f48985753c758baebf4000bc40c0002760900000002fffd = some 0x15f65ec3fa80e4935c071a97a256ec6d77ce5853705257455f48985753c758baebf4000bc40c0002760900000002fffd := by decide +kernel
+
+example : reference 0x9d645513d83de7e8ec9733bbf78ab2fb1d37ebee6ba24d7478fe97a6b0a807f53cc0032fc34000aaa270000000cfff3 = some 0x815664c7dfe040dde291a3d41e980d3d951e663066576f40fd0749345d33ad2656fffe5da8ffffa87ebfffffff9555c := by decide +kernel
+
+example : reference 0x740e86947ecdc0e4a9c16aa7f643c521d6294645fb807fa8d18b19582cf03d86e8280ee9cc0be901836c40708fd614b = some 0x898d53308c970be700090d84ca991650496fd81c728b3c1e38f60e784e54d2562151082321e5185e84248d3c0e0711c := by decide +kernel
+
+example : reference 0x40ab3263eff0206ef148d1ea0f4c069eca8f3318332bb7a07e83a49a2e99d6932b7fff2ed47fffd43f5fffffffcaaae = none := by decide +kernel
