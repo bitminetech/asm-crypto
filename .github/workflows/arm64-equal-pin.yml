@@ -1100,6 +1100,29 @@ jobs:
           name: bls-g1-add-select-equal-checked
           path: checked/checked-equal-bls-g1-add-select.json
 
+      - name: Validate BLS G1 affine addition on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-add-affine-proofs')
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-g1-add-affine-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-g1-add-affine \
+            --candidate candidate --evidence proof-downloads/bls-g1-add-affine-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-g1-add-affine-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-g1-add-affine.json
+      - name: Publish BLS G1 affine addition technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g1-add-affine-proofs')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-g1-add-affine-equal-checked
+          path: checked/checked-equal-bls-g1-add-affine.json
+
       - name: Validate BLS G2 doubling on the seven targets
         if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-double-proofs')
         env:
