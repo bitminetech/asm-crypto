@@ -10,5 +10,5 @@ lake build +Proofs.BlsFp12CyclotomicPowEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/BlsFp12CyclotomicPowVectors.lean > "$output/bls-fp12-cyclotomic-pow-vectors.log"
 lake env lean tests/runner/lean/CheckBlsFp12CyclotomicPow.lean > "$output/bls-fp12-cyclotomic-pow-axioms.log"
 python3 -I tests/runner/check_bls_fp12_cyclotomic_pow_linked_images.py > "$output/bls-fp12-cyclotomic-pow-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFp12CyclotomicPowEqual > "$output/bls-fp12-cyclotomic-pow-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFp12CyclotomicPowEqual "$output/bls-fp12-cyclotomic-pow-axioms.log" > "$output/bls-fp12-cyclotomic-pow-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp12-cyclotomic-pow

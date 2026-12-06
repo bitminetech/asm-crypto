@@ -52,14 +52,17 @@ def validate_equal_receipt(receipt_path, build_dir, root):
     Receipt authenticity comes from the successful proof job and its artifact;
     this consumer does not authenticate an arbitrary user-supplied JSON file.
     """
+    from legacy_sha256_replay import replay_fields
+
     root, build_dir = Path(root).resolve(), Path(build_dir).resolve()
     receipt = json.loads(Path(receipt_path).read_text())
     required = {"function": "crypto_sha256", "proof_id": "equal", "isa": "arm64",
                 "theorem": "Crypto.ARM64.sha256.equal", "targets": ARM64_TARGETS,
-                "supporting_checks": "passed", "kernel_replay": "fresh kernel; successful exit",
+                "supporting_checks": "passed",
                 "statement_comparison": "passed"}
     if not isinstance(receipt, dict) or any(receipt.get(k) != v for k, v in required.items()):
         raise ValueError("receipt does not identify the complete checked ARM64 SHA-256 claim")
+    replay_fields(root, receipt, build_dir)
     if type(receipt.get("schema")) is not int or receipt["schema"] != 1 or receipt.get("checked") is not True:
         raise ValueError("receipt is not checked schema 1")
     for key in ("expected_manifest_sha256", "expected_statement_sha256"):
@@ -97,15 +100,17 @@ def checked_x86_equal(receipt_path, build_dir, root):
     if receipt_path is None:
         return False
     try:
+        from legacy_sha256_replay import replay_fields
         from check_x86_64_equal_pin import EXPECTED as expected, TARGETS, THEOREM, check_artifacts, source_paths
         root = Path(root).resolve()
         receipt = json.loads(Path(receipt_path).read_text())
         fields = {"schema": 1, "function": "crypto_sha256", "proof_id": "equal", "isa": "x86_64",
                   "theorem": THEOREM, "targets": TARGETS, "supporting_checks": "passed",
-                  "kernel_replay": "fresh kernel; successful exit", "statement_comparison": "passed"}
+                  "statement_comparison": "passed"}
         if (not isinstance(receipt, dict) or any(receipt.get(k) != v for k, v in fields.items()) or
                 type(receipt.get("schema")) is not int or receipt.get("checked") is not True):
             raise ValueError("receipt does not identify the complete checked x86-64 SHA-256 proof")
+        replay_fields(root, receipt, Path(build_dir).resolve())
         if (not re.fullmatch("[0-9a-f]{64}", receipt.get("expected_manifest_sha256", "")) or
                 receipt.get("expected_statement_sha256") != hashlib.sha256(expected.encode()).hexdigest()):
             raise ValueError("receipt lacks its selected x86-64 statement pin")

@@ -10,5 +10,8 @@ lake build +Proofs.BlsFpSqrtEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean --tstack=400000 tests/runner/lean/BlsFpSqrtVectors.lean > "$output/bls-fp-sqrt-vectors.log"
 lake env lean --tstack=400000 tests/runner/lean/CheckBlsFpSqrt.lean > "$output/bls-fp-sqrt-axioms.log"
 python3 -I tests/runner/check_bls_fp_sqrt_linked_images.py > "$output/bls-fp-sqrt-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFpSqrtEqual > "$output/bls-fp-sqrt-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFpSqrtEqual "$output/bls-fp-sqrt-axioms.log" \
+    --isa-module ARM64 Proofs.BlsFpSqrt.ARMEqual \
+    --isa-module X86_64 Proofs.BlsFpSqrt.X86Equal \
+    --isa-module RISCV64 Proofs.BlsFpSqrt.RISCVEqual > "$output/bls-fp-sqrt-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp-sqrt

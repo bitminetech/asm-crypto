@@ -17,6 +17,8 @@ from types import ModuleType
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from read_equal_manifest import DIGESTED_SOURCES, decode, expand_source_digest, hash_sources
 from prepare_arm64_equal_review import source_digest, source_paths
+# Resolve the replay validator from the protected checkout before loading candidate code.
+import legacy_sha256_replay
 
 BOOTSTRAP_SOURCES = ("tests/runner/prepare_arm64_equal_review.py",
                      "tests/runner/check_arm64_equal_pin.py",

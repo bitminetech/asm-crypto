@@ -145,6 +145,8 @@ def source_paths(root):
            if p.is_file() and "__pycache__" not in p.parts]
         + list((root / ".github/workflows").glob("*.yml"))
         + list((root / ".github/workflows").glob("*.yaml"))
+        + list((root / ".github/actions").rglob("action.yml"))
+        + list((root / ".github/actions").rglob("action.yaml"))
         + list((root / "docs/models").glob("*.md"))
         + [p for p in (root / "platform").rglob("*")
            if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc", ".pyo")]

@@ -13,7 +13,7 @@ lake env lean tests/runner/lean/Curve25519FieldMulVectors.lean > "$output/curve2
 lake env lean tests/runner/lean/CheckX25519Mul.lean > "$output/x25519-mul-axioms.log"
 lake env lean tests/runner/lean/CheckEd25519FeMul.lean > "$output/ed25519-fe-mul-axioms.log"
 # Ed25519FeMul imports the full X25519Mul aggregate, so one fresh kernel checks both leaves.
-lake env leanchecker --fresh Proofs.Ed25519FeMul > "$output/curve25519-field-mul-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.Ed25519FeMul "$output/x25519-mul-axioms.log" "$output/ed25519-fe-mul-axioms.log" > "$output/curve25519-field-mul-kernel.log" 2>&1
 result=0
 python3 -I tests/runner/hmac_equal.py report --x25519-mul || result=1
 python3 -I tests/runner/hmac_equal.py report --ed25519-fe-mul || result=1

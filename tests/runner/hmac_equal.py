@@ -4,6 +4,7 @@ import argparse
 from dataclasses import dataclass, field
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -13,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_hmac_linked_images import check as check_artifacts
 from prepare_riscv64_sail_profile import model_pin
 from prepare_arm64_equal_review import source_digest as shared_digest, source_paths as shared_paths
+import proof_replay_evidence as replay_evidence
+from proof_replay_inputs import Ineligible
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGETS = {
@@ -1297,6 +1300,12 @@ def raw_json(value):
     return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
 
+def replay_key(root, proof, build=None):
+    build = root / "build" if build is None else build
+    return replay_evidence.key(root, build, proof.name, expected_statement(proof),
+                               source_digest(root, root / proof.documentation, proof), proof.claims)
+
+
 def manifest(root, proof=HMAC):
     gitlink = subprocess.check_output(["git", "-C", root, "ls-tree", "HEAD", "lean/Imports/arm64"], text=True).split()
     if len(gitlink) != 4 or gitlink[:2] != ["160000", "commit"]:
@@ -1349,22 +1358,30 @@ def evidence(root, build, output, proof=HMAC):
     }
 
 
-def receipt_fields(root, build, selected_hash, proof=HMAC):
+def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None):
     artifacts = (proof.check_artifacts or check_artifacts)(build, "llvm-nm", root)
     # Match the JSON representation read back from the producer and trusted receipts.
-    return {
+    receipt = {
         **PROOF_CHECKS, "schema": 1, "proof_id": "equal", "checked": True, "claims": proof.claims,
         "git_commit": commit(root), "source_closure_sha256": sha256(raw_json(source_hashes(root, proof))),
         "expected_manifest_sha256": selected_hash,
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if replay is not None:
+        if type(replay) is not dict or replay.get("proof") != proof.name or replay.get("key") != replay_key(root, proof, build):
+            raise ValueError(f"{proof.name} replay origin differs from these proof inputs")
+        receipt["replay_origin"] = replay
+    return receipt
 
 
-def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC):
-    result = receipt_fields(root, build, selected_hash, proof)
+def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, index=None):
     if type(support) is not dict or set(support.get("axiom_audit", [])) != proof.theorems:
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
+    replay = support.get("replay_origin")
+    if replay is not None:
+        replay_evidence.verify(replay, proof.name, replay_key(root, proof, build), index or {})
+    result = receipt_fields(root, build, selected_hash, proof, replay)
     for key in (*PROOF_CHECKS, "git_commit", "source_closure_sha256", "artifacts"):
         if support.get(key) != result[key]:
             raise ValueError(f"{proof.name} proof evidence differs: {key}")
@@ -1379,15 +1396,16 @@ def validate_receipt(root, build, result, proof=HMAC):
     pin = result.get("expected_manifest_sha256")
     if not isinstance(pin, str) or re.fullmatch(r"[a-f0-9]{64}", pin) is None:
         raise ValueError(f"{proof.name} proof receipt lacks the external pin")
-    if result != receipt_fields(root, build, pin, proof):
+    if result != receipt_fields(root, build, pin, proof, result.get("replay_origin")):
         raise ValueError(f"{proof.name} proof receipt does not match this build")
     return {target: set(claim["theorems"]) for target, claim in proof.claims.items()}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "report", "check", "verify"))
+    parser.add_argument("action", choices=("prepare", "report", "check", "verify", "probe-replay"))
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--hmac", dest="proof", action="store_const", const=HMAC)
     selection.add_argument("--hkdf", dest="proof", action="store_const", const=HKDF)
     selection.add_argument("--keccak", dest="proof", action="store_const", const=KECCAK)
     selection.add_argument("--chacha", dest="proof", action="store_const", const=CHACHA)
@@ -1465,21 +1483,50 @@ def main():
     parser.set_defaults(proof=HMAC)
     parser.add_argument("--trusted-manifest", type=Path)
     parser.add_argument("--trusted-sha256")
+    parser.add_argument("--replay", type=Path)
+    parser.add_argument("--replay-dir", type=Path, default=os.environ.get("ASM_CRYPTO_REPLAY_DIR"))
+    parser.add_argument("--verified-replay-dir", type=Path, default=os.environ.get("VERIFIED_REPLAY_DIR"))
     for name in ("candidate", "evidence", "build", "output"):
         parser.add_argument("--" + name, type=Path)
     args = parser.parse_args()
     proof = args.proof
+    replay_path = args.replay or (args.replay_dir / f"{proof.name}.json" if args.replay_dir else None)
+    if args.action == "probe-replay":
+        output = args.output or replay_path
+        if output is None:
+            parser.error("probe-replay requires an output path")
+        output.unlink(missing_ok=True)
+        try:
+            index = json.loads((ROOT / "build" / replay_evidence.BASELINE).read_bytes())
+            prior = replay_evidence.lookup(index, proof.name, replay_key(ROOT, proof))
+        except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as err:
+            print(f"No reusable Lean checks for {proof.name}: {err}")
+            return
+        if prior is not None:
+            output.write_bytes(raw_json(prior))
+            print(f"{proof.name}: matched protected verifier run {prior['run_id']}")
+        return
     if args.action == "verify":
         if not all((args.candidate, args.evidence, args.build, args.output, args.trusted_manifest, args.trusted_sha256)):
             parser.error("verify requires the candidate, external pin, CI evidence, build and receipt output")
         root = args.candidate.resolve()
         selected = validate_manifest(root, args.trusted_manifest.read_bytes(), args.trusted_sha256, proof)
         support = json.loads((args.evidence / proof.support).read_text())
-        result = checked_receipt(root, args.build, selected, args.trusted_sha256, support, proof)
+        index = None
+        if isinstance(support, dict) and support.get("replay_origin") is not None:
+            index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
+        result = checked_receipt(root, args.build, selected, args.trusted_sha256, support, proof, index)
         if result != json.loads((args.evidence / proof.receipt).read_text()):
             raise ValueError(f"{proof.name} receipt differs from the trusted validation")
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_bytes(raw_json(result))
+        if args.verified_replay_dir and replay_evidence.job_name(proof.name) in replay_evidence.RECIPES:
+            try:
+                identity = replay_key(root, proof, args.build)
+            except Ineligible as err:
+                print(f"No replay record issued for {proof.name}: {err}")
+            else:
+                replay_evidence.issue(root, proof.name, identity, args.verified_replay_dir / f"{proof.name}.json")
         return
 
     build = ROOT / "build"
@@ -1503,12 +1550,25 @@ def main():
         if not args.trusted_sha256:
             parser.error("the selected manifest digest is required")
         selected = validate_manifest(ROOT, args.trusted_manifest.read_bytes(), args.trusted_sha256, proof)
-        identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
-        expected = output / f"ExternallyPinnedExpected{identity}.lean"
-        expected.write_text(selected["expected_statement"])
-        subprocess.run(["lake", "env", "lean", expected], cwd=ROOT, check=True)
-        support = json.loads((output / proof.support).read_text())
-        receipt.write_bytes(raw_json(checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)))
+        if replay_path is not None:
+            from check_lean_dependencies import check as check_dependencies
+            # The approved replay identity includes the exact Lake package pins.
+            # This runner reads only the vendored sources and current binaries.
+            check_dependencies(ROOT, check_package_checkouts=False)
+            replay = json.loads(replay_path.read_bytes())
+            index = json.loads((build / replay_evidence.BASELINE).read_bytes())
+            replay_evidence.verify(replay, proof.name, replay_key(ROOT, proof, build), index)
+            result = receipt_fields(ROOT, build, args.trusted_sha256, proof, replay)
+            support = {**result, "axiom_audit": sorted(proof.theorems)}
+            (output / proof.support).write_bytes(raw_json(support))
+        else:
+            identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
+            expected = output / f"ExternallyPinnedExpected{identity}.lean"
+            expected.write_text(selected["expected_statement"])
+            subprocess.run(["lake", "env", "lean", expected], cwd=ROOT, check=True)
+            support = json.loads((output / proof.support).read_text())
+            result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)
+        receipt.write_bytes(raw_json(result))
 
 
 if __name__ == "__main__":

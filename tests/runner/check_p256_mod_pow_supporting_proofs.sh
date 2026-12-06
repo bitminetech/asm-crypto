@@ -13,7 +13,7 @@ lake env lean tests/runner/lean/P256ModPowVectors.lean > "$output/p256-mod-pow-v
 lake env lean tests/runner/lean/CheckP256ModPow.lean > "$output/p256-mod-pow-axioms.log"
 lake env lean tests/runner/lean/CheckSecp256k1ModPow.lean > "$output/secp256k1-mod-pow-axioms.log"
 python3 -I tests/runner/check_modular_pow_linked_images.py > "$output/p256-mod-pow-artifacts.json"
-lake env leanchecker --fresh Proofs.P256ModPowEqual > "$output/p256-mod-pow-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.P256ModPowEqual "$output/p256-mod-pow-axioms.log" "$output/secp256k1-mod-pow-axioms.log" > "$output/p256-mod-pow-kernel.log" 2>&1
 for family in p256-mod-pow secp256k1-mod-pow; do
   python3 -I tests/runner/hmac_equal.py report "--$family"
 done

@@ -9,5 +9,5 @@ python3 -I tests/runner/test_x25519_mul_a24_registration.py
 lake build +Proofs.X25519MulA24:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/X25519MulA24Vectors.lean > "$output/x25519-mul-a24-vectors.log"
 lake env lean tests/runner/lean/CheckX25519MulA24.lean > "$output/x25519-mul-a24-axioms.log"
-lake env leanchecker --fresh Proofs.X25519MulA24 > "$output/x25519-mul-a24-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.X25519MulA24 "$output/x25519-mul-a24-axioms.log" > "$output/x25519-mul-a24-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --x25519-mul-a24

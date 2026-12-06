@@ -60,7 +60,7 @@ class KzgBitReversalRegistrationTests(unittest.TestCase):
         self.assertIn("args+=(--kzg-bit-reversal-equal-receipt "
                       "kzg-bit-reversal-proof-checks/checked-equal-kzg-bit-reversal.json)", workflow)
         runner = (ROOT / "tests/runner/check_kzg_bit_reversal_supporting_proofs.sh").read_text()
-        self.assertIn("leanchecker --fresh Proofs.KzgBitReversalEqual", runner)
+        self.assertIn("replay_audited_proofs.py Proofs.KzgBitReversalEqual", runner)
         self.assertIn("lake env lean tests/runner/lean/KzgBitReversalVectors.lean", runner)
         self.assertIn("tests/runner/hmac_equal.py report --kzg-bit-reversal", runner)
 

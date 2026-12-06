@@ -10,5 +10,5 @@ lake build +Proofs.BlsFp6NegEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/BlsFp6NegVectors.lean > "$output/bls-fp6-neg-vectors.log"
 lake env lean tests/runner/lean/CheckBlsFp6Neg.lean > "$output/bls-fp6-neg-axioms.log"
 python3 -I tests/runner/check_bls_fp6_neg_linked_images.py > "$output/bls-fp6-neg-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFp6NegEqual > "$output/bls-fp6-neg-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFp6NegEqual "$output/bls-fp6-neg-axioms.log" > "$output/bls-fp6-neg-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp6-neg

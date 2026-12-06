@@ -31,14 +31,18 @@ def case(pattern, length):
     return u64(len(pattern)) + pattern + u64(length) + hashlib.sha256(message).digest()
 
 
-def main():
-    root = Path(__file__).resolve().parents[2]
-    vectors = Path(sys.argv[1])
+def check_official(vectors):
     for name, expected in OFFICIAL.items():
         actual = hashlib.sha256((vectors / name).read_bytes()).hexdigest()
         if actual != expected:
             raise ValueError(name + ": vector coverage/content differs from the recorded generator output")
     print("All seven official vector files have the recorded checksums")
+
+
+def main():
+    root = Path(__file__).resolve().parents[2]
+    vectors = Path(sys.argv[1])
+    check_official(vectors)
     output = root / "build/verification/reference-fixtures"
     output.mkdir(parents=True, exist_ok=True)
     cases = [case(bytes((i * 17 + 3) % 256 for i in range(period)), length)

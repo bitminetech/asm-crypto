@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from legacy_sha256_replay import replay_fields
 from check_lean_dependencies import check as check_dependencies
 from check_riscv64_sha256_artifacts import check as check_artifacts
 from read_equal_manifest import expand_source_digest, hash_sources
@@ -36,9 +37,10 @@ def validate_manifest(root, raw, selected_hash):
 
 
 def checked_receipt(root, manifest, selected_hash, support, build_dir):
-    if any(support.get(key) != value for key, value in PROOF_CHECKS.items()):
-        raise ValueError("supporting checks and fresh RV64 kernel replay are required")
-    if not any(line.startswith(f"AXIOMS PASS {THEOREM}:") for line in support.get("axiom_audit", [])):
+    if support.get("supporting_checks") != "passed":
+        raise ValueError("complete RV64 supporting checks are required")
+    kernel = replay_fields(root, support, build_dir)
+    if "replay_origin" not in kernel and not any(line.startswith(f"AXIOMS PASS {THEOREM}:") for line in support.get("axiom_audit", [])):
         raise ValueError("RV64 axiom audit is missing")
     commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if support.get("git_commit") != commit or support.get("source_sha256") != manifest["source_sha256"]:
@@ -46,7 +48,7 @@ def checked_receipt(root, manifest, selected_hash, support, build_dir):
     artifacts = check_artifacts(build_dir, root=root)
     if artifacts != support.get("artifact"):
         raise ValueError("RV64 artifact differs from supporting evidence")
-    return receipt_fields(commit, artifacts, manifest["source_sha256"], selected_hash)
+    return {**receipt_fields(commit, artifacts, manifest["source_sha256"], selected_hash), **kernel}
 
 
 def receipt_fields(commit, artifacts, sources, selected_hash):
@@ -67,7 +69,9 @@ def validate_receipt(root, build_dir, receipt):
         raise ValueError("RV64 receipt lacks the selected external pin")
     commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     artifacts = check_artifacts(build_dir, root=root)
-    if receipt != receipt_fields(commit, artifacts, source_hashes(root), digest):
+    expected = {**receipt_fields(commit, artifacts, source_hashes(root), digest),
+                **replay_fields(root, receipt, build_dir)}
+    if receipt != expected:
         raise ValueError("RV64 receipt differs from the current statement, source or artifact")
     return True
 
@@ -85,11 +89,12 @@ def main():
     if path.is_relative_to(root):
         raise ValueError("the RV64 pin must be supplied outside the candidate checkout")
     manifest = validate_manifest(root, path.read_bytes(), args.trusted_sha256)
-    check_dependencies(root)
     expected = output / "ExternallyPinnedExpectedRISCV64.lean"
     expected.write_text(manifest["expected_statement"])
-    subprocess.run(["lake", "env", "lean", str(expected)], cwd=root, check=True)
     support = json.loads((output / "riscv64-status.json").read_text())
+    if "replay_origin" not in replay_fields(root, support, root / "build"):
+        check_dependencies(root)
+        subprocess.run(["lake", "env", "lean", str(expected)], cwd=root, check=True)
     checked = checked_receipt(root, manifest, args.trusted_sha256, support, root / "build")
     receipt.write_text(json.dumps(checked, indent=2) + "\n")
     print("Externally pinned RV64 SHA-256 statement and evidence matched.")

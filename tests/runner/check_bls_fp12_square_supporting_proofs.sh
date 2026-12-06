@@ -10,5 +10,5 @@ lake build +Proofs.BlsFp12SquareEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/BlsFp12SquareVectors.lean > "$output/bls-fp12-square-vectors.log"
 lake env lean tests/runner/lean/CheckBlsFp12Square.lean > "$output/bls-fp12-square-axioms.log"
 python3 -I tests/runner/check_bls_fp12_square_linked_images.py > "$output/bls-fp12-square-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFp12SquareEqual > "$output/bls-fp12-square-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFp12SquareEqual "$output/bls-fp12-square-axioms.log" > "$output/bls-fp12-square-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp12-square

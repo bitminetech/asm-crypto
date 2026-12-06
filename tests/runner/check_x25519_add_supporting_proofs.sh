@@ -17,7 +17,7 @@ lake env lean tests/runner/lean/CheckX25519Add.lean > "$output/x25519-add-axioms
 lake env lean tests/runner/lean/CheckEd25519FeAdd.lean > "$output/ed25519-fe-add-axioms.log"
 lake env lean tests/runner/lean/Ed25519FeFreezeVectors.lean > "$output/ed25519-fe-freeze-vectors.log"
 lake env lean tests/runner/lean/CheckEd25519FeFreeze.lean > "$output/ed25519-fe-freeze-axioms.log"
-lake env leanchecker --fresh Proofs.Ed25519FreezeEqual > "$output/x25519-add-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.Ed25519FreezeEqual "$output/x25519-add-axioms.log" "$output/ed25519-fe-add-axioms.log" "$output/ed25519-fe-freeze-axioms.log" > "$output/x25519-add-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --x25519-add
 python3 -I tests/runner/hmac_equal.py report --ed25519-fe-add
 python3 -I tests/runner/hmac_equal.py report --ed25519-fe-freeze

@@ -1,0 +1,583 @@
+"""Reuse Lean checks attested by the protected external-verification workflow."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from proof_replay_inputs import Ineligible, source_identity
+
+
+WORKFLOW = "arm64-equal-pin.yml"
+INDEX = "verified-lean-replays"
+BASELINE = "lean-replay-index.json"
+VECTOR_HASHES = "lean-vector-inputs.json"
+VECTOR_FILES = {
+    "ctr": ("aes-kat.bin", "aes-ctr-generated.bin"),
+    "x25519": ("x25519-rfc.bin", "x25519-wycheproof.bin", "x25519-generated.bin"),
+}
+RECIPES = {
+    "ctr": (
+        "Proofs.AES128Core",
+        "tests/runner/lean/AES128CTRVectors.lean",
+        "tests/runner/lean/AES128BitsliceVectors.lean",
+        "tests/runner/lean/AES128MixVectors.lean",
+        "tests/runner/lean/AES128SboxVectors.lean",
+        "tests/runner/lean/CheckAES128CTR.lean",
+        "tests/runner/lean/CheckAES128Core.lean",
+    ),
+    "x25519": (
+        "Proofs.X25519.AllEqual",
+        "tests/runner/lean/X25519Vectors.lean",
+        "tests/runner/lean/CheckX25519.lean",
+    ),
+    "bls-fp-add": (
+        "Proofs.BlsFpAddEqual",
+        "tests/runner/lean/BlsFpAddVectors.lean",
+        "tests/runner/lean/CheckBlsFpAdd.lean",
+    ),
+    "bls-fp-canonical": (
+        "Proofs.BlsFpCanonicalEqual",
+        "tests/runner/lean/BlsFpCanonicalVectors.lean",
+        "tests/runner/lean/CheckBlsFpCanonical.lean",
+    ),
+    "bls-fp-from-bytes": (
+        "Proofs.BlsFpFromBytesEqual",
+        "tests/runner/lean/BlsFpFromBytesVectors.lean",
+        "tests/runner/lean/CheckBlsFpFromBytes.lean",
+    ),
+    "bls-fp-from-bytes64": (
+        "Proofs.BlsFpFromBytes64Equal",
+        "tests/runner/lean/BlsFpFromBytes64Vectors.lean",
+        "tests/runner/lean/CheckBlsFpFromBytes64.lean",
+    ),
+    "bls-fp-mul": (
+        "Proofs.BlsFpMulEqual",
+        "tests/runner/lean/BlsFpMulVectors.lean",
+        "tests/runner/lean/CheckBlsFpMul.lean",
+    ),
+    "bls-fp-neg": (
+        "Proofs.BlsFpNegEqual",
+        "tests/runner/lean/BlsFpNegVectors.lean",
+        "tests/runner/lean/CheckBlsFpNeg.lean",
+    ),
+    "bls-fp-pow": (
+        "Proofs.BlsFpPowEqual",
+        "tests/runner/lean/BlsFpPowVectors.lean",
+        "tests/runner/lean/CheckBlsFpPow.lean",
+    ),
+    "bls-fp-sign-bit": (
+        "Proofs.BlsFpSignBitEqual",
+        "tests/runner/lean/BlsFpSignBitVectors.lean",
+        "tests/runner/lean/CheckBlsFpSignBit.lean",
+    ),
+    "bls-fp-sqrt": (
+        "Proofs.BlsFpSqrtEqual",
+        "tests/runner/lean/BlsFpSqrtVectors.lean",
+        "tests/runner/lean/CheckBlsFpSqrt.lean",
+    ),
+    "bls-fp-sub": (
+        "Proofs.BlsFpSubEqual",
+        "tests/runner/lean/BlsFpSubVectors.lean",
+        "tests/runner/lean/CheckBlsFpSub.lean",
+    ),
+    "bls-fp-to-bytes": (
+        "Proofs.BlsFpToBytesEqual",
+        "tests/runner/lean/BlsFpToBytesVectors.lean",
+        "tests/runner/lean/CheckBlsFpToBytes.lean",
+    ),
+    "bls-fp12-conjugate": (
+        "Proofs.BlsFp12ConjugateEqual",
+        "tests/runner/lean/BlsFp12ConjugateVectors.lean",
+        "tests/runner/lean/CheckBlsFp12Conjugate.lean",
+    ),
+    "bls-fp12-cyclotomic-pow": (
+        "Proofs.BlsFp12CyclotomicPowEqual",
+        "tests/runner/lean/BlsFp12CyclotomicPowVectors.lean",
+        "tests/runner/lean/CheckBlsFp12CyclotomicPow.lean",
+    ),
+    "bls-fp12-cyclotomic-square": (
+        "Proofs.BlsFp12CyclotomicSquareEqual",
+        "tests/runner/lean/BlsFp12CyclotomicSquareVectors.lean",
+        "tests/runner/lean/CheckBlsFp12CyclotomicSquare.lean",
+    ),
+    "bls-fp12-frobenius": (
+        "Proofs.BlsFp12FrobeniusEqual",
+        "tests/runner/lean/BlsFp12FrobeniusVectors.lean",
+        "tests/runner/lean/CheckBlsFp12Frobenius.lean",
+    ),
+    "bls-fp12-mul": (
+        "Proofs.BlsFp12MulEqual",
+        "tests/runner/lean/BlsFp12MulVectors.lean",
+        "tests/runner/lean/CheckBlsFp12Mul.lean",
+    ),
+    "bls-fp12-mul-line": (
+        "Proofs.BlsFp12MulLineEqual",
+        "tests/runner/lean/BlsFp12MulLineVectors.lean",
+        "tests/runner/lean/CheckBlsFp12MulLine.lean",
+    ),
+    "bls-fp12-square": (
+        "Proofs.BlsFp12SquareEqual",
+        "tests/runner/lean/BlsFp12SquareVectors.lean",
+        "tests/runner/lean/CheckBlsFp12Square.lean",
+    ),
+    "bls-fp2-add": (
+        "Proofs.BlsFp2AddEqual",
+        "tests/runner/lean/BlsFp2AddVectors.lean",
+        "tests/runner/lean/CheckBlsFp2Add.lean",
+    ),
+    "bls-fp2-mul": (
+        "Proofs.BlsFp2MulEqual",
+        "tests/runner/lean/BlsFp2MulVectors.lean",
+        "tests/runner/lean/CheckBlsFp2Mul.lean",
+    ),
+    "bls-fp2-mul-fp": (
+        "Proofs.BlsFp2MulFpEqual",
+        "tests/runner/lean/BlsFp2MulFpVectors.lean",
+        "tests/runner/lean/CheckBlsFp2MulFp.lean",
+    ),
+    "bls-fp2-mul-nr": (
+        "Proofs.BlsFp2MulNrEqual",
+        "tests/runner/lean/BlsFp2MulNrVectors.lean",
+        "tests/runner/lean/CheckBlsFp2MulNr.lean",
+    ),
+    "bls-fp2-neg": (
+        "Proofs.BlsFp2NegEqual",
+        "tests/runner/lean/BlsFp2NegVectors.lean",
+        "tests/runner/lean/CheckBlsFp2Neg.lean",
+    ),
+    "bls-fp2-sgn0": (
+        "Proofs.BlsFp2Sgn0Equal",
+        "tests/runner/lean/BlsFp2Sgn0Vectors.lean",
+        "tests/runner/lean/CheckBlsFp2Sgn0.lean",
+    ),
+    "bls-fp2-sign-bit": (
+        "Proofs.BlsFp2SignBitEqual",
+        "tests/runner/lean/BlsFp2SignBitVectors.lean",
+        "tests/runner/lean/CheckBlsFp2SignBit.lean",
+    ),
+    "bls-fp2-square": (
+        "Proofs.BlsFp2SquareEqual",
+        "tests/runner/lean/BlsFp2SquareVectors.lean",
+        "tests/runner/lean/CheckBlsFp2Square.lean",
+    ),
+    "bls-fp2-sub": (
+        "Proofs.BlsFp2SubEqual",
+        "tests/runner/lean/BlsFp2SubVectors.lean",
+        "tests/runner/lean/CheckBlsFp2Sub.lean",
+    ),
+    "bls-fp6-add": (
+        "Proofs.BlsFp6AddEqual",
+        "tests/runner/lean/BlsFp6AddVectors.lean",
+        "tests/runner/lean/CheckBlsFp6Add.lean",
+    ),
+    "bls-fp6-mul": (
+        "Proofs.BlsFp6MulEqual",
+        "tests/runner/lean/BlsFp6MulVectors.lean",
+        "tests/runner/lean/CheckBlsFp6Mul.lean",
+    ),
+    "bls-fp6-mul-v": (
+        "Proofs.BlsFp6MulVEqual",
+        "tests/runner/lean/BlsFp6MulVVectors.lean",
+        "tests/runner/lean/CheckBlsFp6MulV.lean",
+    ),
+    "bls-fp6-neg": (
+        "Proofs.BlsFp6NegEqual",
+        "tests/runner/lean/BlsFp6NegVectors.lean",
+        "tests/runner/lean/CheckBlsFp6Neg.lean",
+    ),
+    "bls-fp6-sub": (
+        "Proofs.BlsFp6SubEqual",
+        "tests/runner/lean/BlsFp6SubVectors.lean",
+        "tests/runner/lean/CheckBlsFp6Sub.lean",
+    ),
+    "bls-g1-double": (
+        "Proofs.BlsG1DoubleEqual",
+        "tests/runner/lean/BlsG1DoubleVectors.lean",
+        "tests/runner/lean/CheckBlsG1Double.lean",
+    ),
+    "bls-g1-neg": (
+        "Proofs.BlsG1NegEqual",
+        "tests/runner/lean/BlsG1NegVectors.lean",
+        "tests/runner/lean/CheckBlsG1Neg.lean",
+    ),
+    "bls-g2-neg": (
+        "Proofs.BlsG2NegEqual",
+        "tests/runner/lean/BlsG2NegVectors.lean",
+        "tests/runner/lean/CheckBlsG2Neg.lean",
+    ),
+    "kzg-bit-reversal": (
+        "Proofs.KzgBitReversalEqual",
+        "tests/runner/lean/KzgBitReversalVectors.lean",
+        "tests/runner/lean/CheckKzgBitReversal.lean",
+    ),
+    "kzg-domain": (
+        "Proofs.KzgDomain",
+        "lean/Proofs/KzgDomain/Vectors.lean",
+        "tests/runner/lean/CheckKzgDomain.lean",
+    ),
+    "kzg-fr-add": (
+        "Proofs.KzgFrAdd",
+        "tests/runner/lean/KzgFrAddVectors.lean",
+        "tests/runner/lean/CheckKzgFrAdd.lean",
+    ),
+    "kzg-fr-canonical": (
+        "Proofs.KzgFrCanonicalEqual",
+        "tests/runner/lean/KzgFrCanonicalVectors.lean",
+        "tests/runner/lean/CheckKzgFrCanonical.lean",
+    ),
+    "kzg-fr-from-bytes": (
+        "Proofs.KzgFrFromBytes",
+        "tests/runner/lean/KzgFrFromBytesVectors.lean",
+        "tests/runner/lean/CheckKzgFrFromBytes.lean",
+    ),
+    "kzg-fr-from-digest": (
+        "Proofs.KzgFrFromDigest",
+        "tests/runner/lean/KzgFrFromDigestVectors.lean",
+        "tests/runner/lean/CheckKzgFrFromDigest.lean",
+    ),
+    "kzg-fr-from-u64": (
+        "Proofs.KzgFrFromU64",
+        "tests/runner/lean/KzgFrFromU64Vectors.lean",
+        "tests/runner/lean/CheckKzgFrFromU64.lean",
+    ),
+    "kzg-fr-inverse": (
+        "Proofs.KzgFrInverse",
+        "lean/Proofs/KzgFrInverse/Vectors.lean",
+        "tests/runner/lean/CheckKzgFrInverse.lean",
+    ),
+    "kzg-fr-mul": (
+        "Proofs.KzgFrMul",
+        "tests/runner/lean/KzgFrMulVectors.lean",
+        "tests/runner/lean/CheckKzgFrMul.lean",
+    ),
+    "kzg-fr-neg": (
+        "Proofs.KzgFrNegEqual",
+        "tests/runner/lean/KzgFrNegVectors.lean",
+        "tests/runner/lean/CheckKzgFrNeg.lean",
+    ),
+    "kzg-fr-pow": (
+        "Proofs.KzgFrPow",
+        "lean/Proofs/KzgFrPow/Vectors.lean",
+        "tests/runner/lean/CheckKzgFrPow.lean",
+    ),
+    "kzg-fr-sub": (
+        "Proofs.KzgFrSub",
+        "tests/runner/lean/KzgFrSubVectors.lean",
+        "tests/runner/lean/CheckKzgFrSub.lean",
+    ),
+    "kzg-fr-to-bytes": (
+        "Proofs.KzgFrToBytes",
+        "tests/runner/lean/KzgFrToBytesVectors.lean",
+        "tests/runner/lean/CheckKzgFrToBytes.lean",
+    ),
+    "kzg-roots-of-unity": (
+        "Proofs.KzgRootsOfUnity",
+        "lean/Proofs/KzgRootsOfUnity/Vectors.lean",
+        "tests/runner/lean/CheckKzgRootsOfUnity.lean",
+    ),
+    "poly1305": (
+        "Proofs.Poly1305",
+        "tests/runner/lean/CheckPoly1305.lean",
+    ),
+    "sha512-init": (
+        "Proofs.SHA512Init",
+        "tests/runner/lean/SHA512InitVectors.lean",
+        "tests/runner/lean/CheckSHA512Init.lean",
+    ),
+    "x25519-invert": (
+        "Proofs.X25519Invert",
+        "tests/runner/lean/CheckX25519Invert.lean",
+    ),
+    "x25519-mul-a24": (
+        "Proofs.X25519MulA24",
+        "tests/runner/lean/X25519MulA24Vectors.lean",
+        "tests/runner/lean/CheckX25519MulA24.lean",
+    ),
+    "aead": (
+        "Proofs.ChaCha20Poly1305",
+        "tests/runner/lean/CheckChaCha20Poly1305.lean",
+    ),
+    "aes128-ghash": (
+        "Proofs.AES128GHASHEqual",
+        "tests/runner/lean/AES128GhashVectors.lean",
+        "tests/runner/lean/CheckAES128Ghash.lean",
+    ),
+    "chacha": (
+        "Proofs.ChaCha20",
+        "tests/runner/lean/CheckChaCha20.lean",
+    ),
+    "curve25519-sub": (
+        "Proofs.Curve25519Sub",
+        "tests/runner/lean/Curve25519SubVectors.lean",
+        "tests/runner/lean/CheckCurve25519Sub.lean",
+    ),
+    "hkdf": (
+        "Proofs.HKDFSHA256",
+        "tests/runner/lean/CheckHkdfSHA256.lean",
+    ),
+    "hmac": (
+        "Proofs.HMACSHA256",
+        "tests/runner/lean/CheckHmacSHA256.lean",
+    ),
+    "keccak": (
+        "Proofs.Keccak256",
+        "tests/runner/lean/CheckKeccak256.lean",
+    ),
+    "kzg-cell-indices": (
+        "Proofs.KzgCellIndices",
+        "tests/runner/lean/KzgCellIndicesVectors.lean",
+        "tests/runner/lean/CheckKzgCellIndices.lean",
+    ),
+    "modular-add": (
+        "Proofs.ModularAdd",
+        "tests/runner/lean/ModularAddVectors.lean",
+        "tests/runner/lean/CheckModularAdd.lean",
+    ),
+    "modular-sub": (
+        "Proofs.ModularSub",
+        "tests/runner/lean/ModularSubVectors.lean",
+        "tests/runner/lean/CheckModularSub.lean",
+    ),
+    "p256-mod-mul": (
+        "Proofs.P256ModMulEqual",
+        "tests/runner/lean/P256ModMulVectors.lean",
+        "tests/runner/lean/CheckP256ModMul.lean",
+        "tests/runner/lean/CheckSecp256k1ModMul.lean",
+    ),
+    "p256-mod-pow": (
+        "Proofs.P256ModPowEqual",
+        "tests/runner/lean/P256ModPowVectors.lean",
+        "tests/runner/lean/CheckP256ModPow.lean",
+        "tests/runner/lean/CheckSecp256k1ModPow.lean",
+    ),
+    "x25519-add": (
+        "Proofs.Ed25519FreezeEqual",
+        "tests/runner/lean/X25519AddVectors.lean",
+        "tests/runner/lean/CheckX25519Add.lean",
+        "tests/runner/lean/CheckEd25519FeAdd.lean",
+        "tests/runner/lean/Ed25519FeFreezeVectors.lean",
+        "tests/runner/lean/CheckEd25519FeFreeze.lean",
+    ),
+    "x25519-cswap": (
+        "Proofs.X25519Cswap",
+        "tests/runner/lean/X25519CswapVectors.lean",
+        "tests/runner/lean/CheckX25519Cswap.lean",
+    ),
+    "x25519-mul": (
+        "Proofs.Ed25519FeMul",
+        "tests/runner/lean/Curve25519FieldMulVectors.lean",
+        "tests/runner/lean/CheckX25519Mul.lean",
+        "tests/runner/lean/CheckEd25519FeMul.lean",
+    ),
+}
+PROOF_JOBS = {
+    "aes128-core": "ctr",
+    "aes128-ctr": "ctr",
+    "chacha20": "chacha",
+    "chacha20-poly1305": "aead",
+    "ed25519-fe-add": "x25519-add",
+    "ed25519-fe-freeze": "x25519-add",
+    "ed25519-fe-mul": "x25519-mul",
+    "ed25519-fe-sub": "curve25519-sub",
+    "ed25519-scalar-add": "modular-add",
+    "ed25519-scalar-sub": "modular-sub",
+    "hkdf-sha256": "hkdf",
+    "hmac-sha256": "hmac",
+    "keccak-256": "keccak",
+    "p256-mod-add": "modular-add",
+    "p256-mod-sub": "modular-sub",
+    "secp256k1-mod-add": "modular-add",
+    "secp256k1-mod-mul": "p256-mod-mul",
+    "secp256k1-mod-pow": "p256-mod-pow",
+    "secp256k1-mod-sub": "modular-sub",
+    "x25519-sub": "curve25519-sub",
+}
+RUNNER_NAMES = {
+    "ctr": "aes128_ctr",
+    "aead": "chacha20_poly1305",
+    "chacha": "chacha20",
+}
+
+
+def canonical(value):
+    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def job_name(proof_name):
+    return PROOF_JOBS.get(proof_name, proof_name)
+
+
+def key(root, build, name, statement, requirements, claims):
+    job_id = job_name(name)
+    if job_id not in RECIPES:
+        raise Ineligible(f"{name} has no replay recipe")
+    module, *inputs = RECIPES[job_id]
+    runner = RUNNER_NAMES.get(job_id, job_id.replace("-", "_"))
+    inputs.append(f"tests/runner/check_{runner}_supporting_proofs.sh")
+    expected_module = re.match(r"^import (Proofs\.[\w.]+)\n", statement)
+    if expected_module is None:
+        raise Ineligible(f"unrecognized external statement import for {name}")
+    # The dispatch step, release checksum and Lean-side commands are part of
+    # the recipe. Changes to other jobs leave this job's identity stable.
+    workflow = (root / ".github/workflows/ci.yml").read_text()
+    job = re.search(rf"^  {re.escape(job_id)}-proofs:\n.*?(?=^  [\w-]+:|\Z)", workflow, re.M | re.S)
+    if job is None:
+        raise Ineligible(f"missing {name} producer job")
+    vector_files = VECTOR_FILES.get(job_id, ())
+    vectors = {}
+    if vector_files:
+        try:
+            hashes = json.loads((build / VECTOR_HASHES).read_bytes())
+            vectors = {name: hashes[name] for name in vector_files}
+        except (OSError, KeyError, TypeError, ValueError) as err:
+            raise Ineligible(f"missing exact vector inputs for {job_id}") from err
+        if any(not isinstance(value, str) or re.fullmatch(r"[a-f0-9]{64}", value) is None
+               for value in vectors.values()):
+            raise Ineligible(f"invalid vector hashes for {job_id}")
+    return sha(canonical({
+        "vectors": vectors,
+        "source": source_identity(root, (module, expected_module[1]), inputs),
+        "job": sha(job[0].encode()),
+        "standard": json.loads((root / "lean/verification-scope.json").read_bytes())["standard"],
+        "requirements": requirements,
+        "statement": sha(statement.encode()),
+        "claims": claims,
+    }))
+
+
+def github_api(repository, path):
+    return json.loads(subprocess.check_output(["gh", "api", f"repos/{repository}/{path}"]))
+
+
+def context():
+    repository = os.environ["GITHUB_REPOSITORY"]
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+    if event["repository"]["full_name"] != repository:
+        raise ValueError("GitHub event repository differs")
+    return repository, event["repository"]["id"], event["repository"]["default_branch"]
+
+
+def valid_run(run, workflow_id, repository, repo_id, branch):
+    return (
+        type(workflow_id) is int
+        and run.get("workflow_id") == workflow_id
+        and run.get("path", "").split("@", 1)[0] == f".github/workflows/{WORKFLOW}"
+        and run.get("event") in {"workflow_run", "workflow_dispatch"}
+        and run.get("status") == "completed"
+        and run.get("conclusion") == "success"
+        and run.get("head_branch") == branch
+        and all(run.get(field, {}).get("full_name") == repository and run[field].get("id") == repo_id
+                for field in ("repository", "head_repository"))
+    )
+
+
+def downloaded_index(repository, run_id):
+    with tempfile.TemporaryDirectory(prefix="verified-lean-replay-") as directory:
+        subprocess.run(["gh", "run", "download", str(run_id), "-R", repository,
+                        "-n", INDEX, "-D", directory], check=True, stdout=subprocess.DEVNULL)
+        proofs = {}
+        for path in sorted(Path(directory).glob("*.json")):
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
+                raise ValueError("invalid verified replay artifact")
+            data = json.loads(path.read_bytes())
+            if (type(data) is not dict or set(data) != {"version", "proof", "key", "commit"}
+                    or type(data["version"]) is not int or data["version"] != 1 or data["proof"] != path.stem
+                    or not re.fullmatch(r"[a-f0-9]{64}", data["key"])
+                    or not re.fullmatch(r"[a-f0-9]{40}", data["commit"])):
+                raise ValueError("invalid verified replay record")
+            proofs[path.stem] = {**data, "run_id": run_id}
+        return {"run_id": run_id, "proofs": proofs}
+
+
+def select_index():
+    repository, repo_id, branch = context()
+    workflow = github_api(repository, f"actions/workflows/{WORKFLOW}")
+    if workflow.get("path") != f".github/workflows/{WORKFLOW}":
+        raise ValueError("registered verifier workflow differs")
+    runs = github_api(repository, f"actions/workflows/{WORKFLOW}/runs?status=success&per_page=12")
+    for run in runs["workflow_runs"]:
+        if not valid_run(run, workflow["id"], repository, repo_id, branch):
+            continue
+        run_id = run["id"]
+        artifacts = github_api(repository, f"actions/runs/{run_id}/artifacts?name={INDEX}")
+        if any(item.get("name") == INDEX and not item.get("expired", True) for item in artifacts["artifacts"]):
+            return downloaded_index(repository, run_id)
+    return None
+
+
+def verify_index(untrusted):
+    run_id = untrusted.get("run_id") if isinstance(untrusted, dict) else None
+    if type(run_id) is not int or run_id <= 0:
+        raise ValueError("missing trusted replay run identity")
+    repository, repo_id, branch = context()
+    workflow = github_api(repository, f"actions/workflows/{WORKFLOW}")
+    run = github_api(repository, f"actions/runs/{run_id}")
+    if not valid_run(run, workflow["id"], repository, repo_id, branch):
+        raise ValueError("replay evidence did not come from the protected verifier")
+    trusted = downloaded_index(repository, run_id)
+    if trusted != untrusted:
+        raise ValueError("verified replay index differs")
+    return trusted
+
+
+def lookup(index, name, identity):
+    record = index.get("proofs", {}).get(name)
+    if record and record.get("proof") == name and record.get("key") == identity:
+        return record
+    return None
+
+
+def verify(record, name, identity, index):
+    if type(record) is not dict or type(record.get("run_id")) is not int or record["run_id"] <= 0:
+        raise ValueError("missing trusted replay run identity")
+    if lookup(index, name, identity) != record:
+        raise ValueError("verified replay record differs from these proof inputs")
+
+
+def issue(root, name, identity, output):
+    commit = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(canonical({"version": 1, "proof": name, "key": identity, "commit": commit}))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    select = commands.add_parser("select")
+    select.add_argument("output", type=Path)
+    vectors_cmd = commands.add_parser("vectors")
+    vectors_cmd.add_argument("vectors", type=Path)
+    vectors_cmd.add_argument("output", type=Path)
+    verify_cmd = commands.add_parser("verify")
+    verify_cmd.add_argument("index", type=Path)
+    verify_cmd.add_argument("output", type=Path)
+    args = parser.parse_args()
+    args.output.unlink(missing_ok=True)
+    if args.action == "vectors":
+        files = sorted({name for names in VECTOR_FILES.values() for name in names})
+        args.output.write_bytes(canonical({name: sha((args.vectors / name).read_bytes()) for name in files}))
+        return
+    if args.action == "select":
+        try:
+            index = select_index()
+        except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as err:
+            print(f"No verified Lean replay index is available: {err}")
+            return
+    else:
+        index = verify_index(json.loads(args.index.read_bytes())) if args.index.is_file() else None
+    if index:
+        args.output.write_bytes(canonical(index))
+        print(f"Loaded verified Lean checks from verifier run {index['run_id']}")
+
+
+if __name__ == "__main__":
+    main()

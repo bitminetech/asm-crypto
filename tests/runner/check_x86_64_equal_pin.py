@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from legacy_sha256_replay import replay_fields
 from check_lean_dependencies import check as check_dependencies
 from check_x86_sha256_artifacts import check as check_artifacts
 from read_equal_manifest import expand_source_digest, hash_sources
@@ -40,10 +41,10 @@ def validate_sources(root, manifest):
 
 
 def checked_receipt(root, manifest, selected_hash, support, build_dir=None):
-    if (support.get("supporting_checks") != "passed" or
-            support.get("kernel_replay") != "fresh kernel; successful exit"):
-        raise ValueError("complete supporting checks and fresh kernel replay are required")
-    if not any(line.startswith(f"AXIOMS PASS {THEOREM}:") for line in support.get("axiom_audit", [])):
+    if support.get("supporting_checks") != "passed":
+        raise ValueError("complete supporting checks are required")
+    kernel = replay_fields(root, support, build_dir or root / "build")
+    if "replay_origin" not in kernel and not any(line.startswith(f"AXIOMS PASS {THEOREM}:") for line in support.get("axiom_audit", [])):
         raise ValueError("x86-64 equal axiom audit is missing")
     commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if support.get("git_commit") != commit:
@@ -59,7 +60,7 @@ def checked_receipt(root, manifest, selected_hash, support, build_dir=None):
             "expected_manifest_sha256": selected_hash,
             "expected_statement_sha256": hashlib.sha256(EXPECTED.encode()).hexdigest(),
             "source_sha256": manifest["source_sha256"], "artifacts": artifacts,
-            "supporting_checks": "passed", "kernel_replay": support["kernel_replay"],
+            "supporting_checks": "passed", **kernel,
             "statement_comparison": "passed"}
 
 
@@ -80,11 +81,12 @@ def main():
         raise ValueError("expected x86-64 manifest does not match externally selected SHA-256")
     manifest = json.loads(raw)
     validate_sources(root, manifest)
-    check_dependencies(root)
     expected_path = output / "ExternallyPinnedExpectedX86_64.lean"
     expected_path.write_text(manifest["expected_statement"])
-    subprocess.run(["lake", "env", "lean", str(expected_path)], cwd=root, check=True)
     support = json.loads((output / "status.json").read_text())
+    if "replay_origin" not in replay_fields(root, support, root / "build"):
+        check_dependencies(root)
+        subprocess.run(["lake", "env", "lean", str(expected_path)], cwd=root, check=True)
     receipt.write_text(json.dumps(checked_receipt(root, manifest, args.trusted_sha256, support), indent=2) + "\n")
     print("Externally pinned scalar x86-64 SHA-256 statement and evidence matched.")
 

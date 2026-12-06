@@ -9,6 +9,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_arm64_equal_review import source_paths as pinned_source_paths, source_digest
+from legacy_sha256_replay import replay_status
 
 
 def main():
@@ -29,18 +30,25 @@ def main():
     source_hashes = {str(p.relative_to(root)): source_digest(root, p)
                      for p in source_paths}
     scope = json.loads((root / "lean/verification-scope.json").read_text())
+    kernel = replay_status(root)
+
+    def lean_log(name):
+        if "replay_origin" in kernel:
+            return []
+        return (output / name).read_text().splitlines()
+
     report = {
         "recorded_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip(),
         "working_tree_modified": bool(subprocess.check_output(
             ["git", "-C", str(root), "status", "--porcelain"], text=True).strip()),
-        "lean_version": subprocess.check_output(["lean", "--version"], text=True).strip(),
+        "lean_toolchain": (root / "lean-toolchain").read_text().strip(),
         "source_sha256": source_hashes,
         "supporting_checks": "passed",
-        "axiom_audit": (output / "axioms.log").read_text().splitlines(),
-        "kernel_replay": "fresh kernel; successful exit",
-        "reference_vectors": (output / "reference-vectors.log").read_text().splitlines(),
-        "arm64_model_checks": (output / "arm64-model-check.log").read_text().splitlines(),
+        "axiom_audit": lean_log("axioms.log"),
+        **kernel,
+        "reference_vectors": lean_log("reference-vectors.log"),
+        "arm64_model_checks": lean_log("arm64-model-check.log"),
         "arm64_artifact_identity": json.loads((output / "arm64-artifacts.json").read_text()),
         "x86_sha256_artifact_identity": json.loads((output / "x86-sha256-artifacts.json").read_text()),
         "equal_status": scope["equal"]["status"],
@@ -51,6 +59,8 @@ def main():
         "fully_verified_library": False,
         "scope": "lean/verification-scope.json"
     }
+    if "replay_origin" not in kernel:
+        report["lean_version"] = subprocess.check_output(["lean", "--version"], text=True).strip()
     (output / "status.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

@@ -10,5 +10,5 @@ lake build +Proofs.BlsFp12ConjugateEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/BlsFp12ConjugateVectors.lean > "$output/bls-fp12-conjugate-vectors.log"
 lake env lean tests/runner/lean/CheckBlsFp12Conjugate.lean > "$output/bls-fp12-conjugate-axioms.log"
 python3 -I tests/runner/check_bls_fp12_conjugate_linked_images.py > "$output/bls-fp12-conjugate-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFp12ConjugateEqual > "$output/bls-fp12-conjugate-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFp12ConjugateEqual "$output/bls-fp12-conjugate-axioms.log" > "$output/bls-fp12-conjugate-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp12-conjugate

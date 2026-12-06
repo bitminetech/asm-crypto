@@ -59,7 +59,7 @@ class KzgFrNegRegistrationTests(unittest.TestCase):
         self.assertIn("tests/runner/hmac_equal.py check --kzg-fr-neg", job)
         self.assertIn("kzg-fr-neg-proof-checks/checked-equal-kzg-fr-neg.json", workflow)
         runner = (ROOT / "tests/runner/check_kzg_fr_neg_supporting_proofs.sh").read_text()
-        self.assertIn("leanchecker --fresh Proofs.KzgFrNegEqual", runner)
+        self.assertIn("replay_audited_proofs.py Proofs.KzgFrNegEqual", runner)
         self.assertIn("lake env lean tests/runner/lean/KzgFrNegVectors.lean", runner)
         self.assertIn("tests/runner/hmac_equal.py report --kzg-fr-neg", runner)
 

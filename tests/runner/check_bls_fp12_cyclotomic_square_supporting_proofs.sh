@@ -10,5 +10,5 @@ lake build +Proofs.BlsFp12CyclotomicSquareEqual:olean +Proofs.SailClaimAudit:ole
 lake env lean tests/runner/lean/BlsFp12CyclotomicSquareVectors.lean > "$output/bls-fp12-cyclotomic-square-vectors.log"
 lake env lean tests/runner/lean/CheckBlsFp12CyclotomicSquare.lean > "$output/bls-fp12-cyclotomic-square-axioms.log"
 python3 -I tests/runner/check_bls_fp12_cyclotomic_square_linked_images.py > "$output/bls-fp12-cyclotomic-square-artifacts.json"
-lake env leanchecker --fresh Proofs.BlsFp12CyclotomicSquareEqual > "$output/bls-fp12-cyclotomic-square-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFp12CyclotomicSquareEqual "$output/bls-fp12-cyclotomic-square-axioms.log" > "$output/bls-fp12-cyclotomic-square-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp12-cyclotomic-square

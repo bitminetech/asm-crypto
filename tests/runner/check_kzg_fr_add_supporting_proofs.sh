@@ -10,5 +10,5 @@ lake build +Proofs.KzgFrAdd:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/KzgFrAddVectors.lean > "$output/kzg-fr-add-vectors.log"
 lake env lean tests/runner/lean/CheckKzgFrAdd.lean > "$output/kzg-fr-add-axioms.log"
 python3 -I tests/runner/check_kzg_fr_add_linked_images.py > "$output/kzg-fr-add-artifacts.json"
-lake env leanchecker --fresh Proofs.KzgFrAdd > "$output/kzg-fr-add-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.KzgFrAdd "$output/kzg-fr-add-axioms.log" > "$output/kzg-fr-add-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --kzg-fr-add
