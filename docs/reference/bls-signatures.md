@@ -521,7 +521,7 @@ crypto_bls_fast_aggregate_verify_cached(keys, indices, cache, message, signature
 - Writes no entry when the entry of every index below `count` of `cache` has a status other than 0 and the same 48 bytes of key.
 - Writes 0 for a key of status 2.
 - On x86-64 and ARM64, before it takes a key, gives the CPU a prefetch hint (`prefetcht0`, `prfm`) for the key and the entry of the next index, when that index is below `count` of `cache`. A hint reads and writes nothing.
-- Adds the points with `crypto_bls_g1_add_affine`, and writes 0 when the sum is the point at infinity. The sum is the one `crypto_bls_g1_add` gives, coordinate for coordinate.
+- Adds the points with `crypto_bls_g1_add_affine`, and writes 0 when the sum is the point at infinity. Both points are public: the affine point comes from the validated public key or its matching cache entry, and the accumulator contains the previously validated public-key sum. The sum is the one `crypto_bls_g1_add` gives, coordinate for coordinate.
 - Checks the signature against the sum as `crypto_bls_core_verify` does, without the compressed form and subgroup check of the sum: every point is in G1, so the sum is.
 
 ### Function never
@@ -731,7 +731,7 @@ crypto_bls_aggregate_keys(public_keys, point) -> status
 ### Function does
 
 - Stops at the first key that fails its check.
-- Adds with `crypto_bls_g1_add_affine`: each checked key has Z = 1, so its first 96 bytes are its affine (x, y). The sum is the one `crypto_bls_g1_add` gives, coordinate for coordinate.
+- Adds with `crypto_bls_g1_add_affine`: each checked public key has Z = 1, so its first 96 bytes are its affine (x, y), and the other input is the public accumulator of the previously checked keys. The sum is the one `crypto_bls_g1_add` gives, coordinate for coordinate.
 
 ### Function never
 

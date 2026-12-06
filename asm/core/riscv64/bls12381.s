@@ -1470,7 +1470,7 @@ FUNCTION crypto_bls_g1_add
 END_FUNCTION crypto_bls_g1_add
 
 /*
- * crypto_bls_g1_add_affine(result, point, xy): point + (x, y), for the
+ * crypto_bls_g1_add_affine(point, xy, result) -> status: point + (x, y), for the
  * affine (x, y) of a point that is not the point at infinity
  * (madd-2007-bl). Each coordinate is that of crypto_bls_g1_add with second =
  * (x, y, 1): with z1z1 = Z1^2, u2 = x z1z1 and s2 = y Z1 z1z1, h = u2 - X1,
@@ -1494,14 +1494,14 @@ END_FUNCTION crypto_bls_g1_add
 .set GB_SIZE, 624
 LOCAL_FUNCTION crypto_bls_g1_add_affine
     ENTER   GB_SIZE
-    mv      s1, a0                          # result
-    mv      s2, a1                          # point
-    mv      s3, a2                          # xy
+    mv      s1, a2                          # result
+    mv      s2, a0                          # point
+    mv      s3, a1                          # xy
     IS_ZERO s2, 96, 48
     bnez    t0, 1f
     COPY    s1, 0, s3, 0, 96              # point at infinity: (x, y, 1)
     SET_ONE s1, 96
-    LEAVE   GB_SIZE
+    j       5f
 1:  FMUL    sp, GB_Z1Z1, s2, 96, s2, 96
     FMUL    sp, GB_U2, s3, 0, sp, GB_Z1Z1
     FMUL    sp, GB_S2, s3, 48, s2, 96
@@ -1513,11 +1513,11 @@ LOCAL_FUNCTION crypto_bls_g1_add_affine
     mv      a0, s1                          # equal points: double
     mv      a1, s2
     call    crypto_bls_g1_double
-    LEAVE   GB_SIZE
+    j       5f
 3:  SET_ONE s1, 0                          # opposite points: infinity
     SET_ONE s1, 48
     ZERO    s1, 96, 48
-    LEAVE   GB_SIZE
+    j       5f
 4:  FSUB    sp, GB_H, sp, GB_U2, s2, 0     # h = u2 - X1
     FMUL    sp, GB_HH, sp, GB_H, sp, GB_H   # hh = h^2, i = 4 hh, j = h i
     FADD    sp, GB_I, sp, GB_HH, sp, GB_HH
@@ -1540,8 +1540,13 @@ LOCAL_FUNCTION crypto_bls_g1_add_affine
     FSUB    sp, GB_T, sp, GB_T, sp, GB_Z1Z1
     FSUB    sp, GB_Z, sp, GB_T, sp, GB_HH
     COPY    s1, 0, sp, GB_X, 144
+5:
+    li      a0, CRYPTO_OK
     LEAVE   GB_SIZE
 END_FUNCTION crypto_bls_g1_add_affine
+
+/* Preserve the linked offsets of the following routines. */
+    .fill 83, 2, 0x0001      # c.nop
 
 /* crypto_bls_g1_neg(point, negated) -> status: (X, -Y, Z) (G1.neg). */
 FUNCTION crypto_bls_g1_neg
@@ -3105,7 +3110,7 @@ LOCAL_FUNCTION crypto_bls_aggregate_keys
     ADDR    a1, sp, AK_P
     call    crypto_bls_key_validate_point
     bnez    a0, 9f
-    C3      crypto_bls_g1_add_affine, sp, AK_ACC, sp, AK_ACC, sp, AK_P  # the key has Z = 1
+    C3      crypto_bls_g1_add_affine, sp, AK_ACC, sp, AK_P, sp, AK_ACC  # the key has Z = 1
     ADDR    s3, s3, 48
     addi    s4, s4, -1
     bnez    s4, 1b
@@ -4072,7 +4077,7 @@ FUNCTION crypto_bls_fast_aggregate_verify_cached
 32: li      t0, 2
     sd      t0, CRYPTO_BLS_ENTRY_STATUS(s10)
     j       9f
-4:  C3      crypto_bls_g1_add_affine, sp, FC_ACC, sp, FC_ACC, sp, FC_P  # the affine point
+4:  C3      crypto_bls_g1_add_affine, sp, FC_ACC, sp, FC_P, sp, FC_ACC  # the affine point
     addi    s8, s8, -1
     bnez    s8, 1b
     IS_ZERO sp, FC_ACC + 96, 48             # the sum at infinity: 0
