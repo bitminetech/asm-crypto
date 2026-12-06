@@ -87,20 +87,34 @@ theorem powerOutput_value (s : CPU) (access : PowerOutputAccess s) :
   change fieldAt out (s.reg 8#5) = _
   simp only [fieldAt, powerAccumulator, memoryWords, a, b, c, d]
 
+theorem powerReturnWithStatus_serial (s : CPU) :
+    execute powerReturnWithStatus s = execute powerReturnCode (powerStatusReady s) := by
+  simp only [powerReturnWithStatus, powerStatusReady, execute, List.foldl_cons, List.foldl_nil]
+
+theorem nativePowerReturn_memory (s : CPU) :
+    (execute powerReturnWithStatus s).mem = s.mem := by
+  have restore : (execute powerReturnCode (powerStatusReady s)).mem = (powerStatusReady s).mem :=
+    caller_return_memory 64 (powerStatusReady s)
+  exact (congrArg CPU.mem (powerReturnWithStatus_serial s)).trans (restore.trans (powerStatus_frame s).2)
+
 set_option maxRecDepth 8192 in
-theorem powerReturned_productChain (s : CPU) (inv : PowerReferenceInput (powerEntered s) (fieldAt s (s.reg 11#5)))
-    (output : PowerOutputAccess (powerComputed s)) (dst : (powerComputed s).reg 8#5 = s.reg 10#5) :
-    ProductChain (fieldAt s (s.reg 11#5)) 255 exponent (fieldAt (powerReturned s) (s.reg 10#5)) := by
+set_option maxHeartbeats 2500000 in
+theorem powerReturned_productChain (s : CPU) (inv : PowerReferenceInput (powerEntered s) (fieldAt s (s.reg 10#5)))
+    (output : PowerOutputAccess (powerComputed s)) (dst : (powerComputed s).reg 8#5 = s.reg 12#5) :
+    ProductChain (fieldAt s (s.reg 10#5)) 255 exponent (fieldAt (powerReturned s) (s.reg 12#5)) := by
   have chain := powerLoop_productChain (powerEntered s) _ inv
   have data := powerOutput_value (powerComputed s) output
-  have memory : (powerReturned s).mem = (powerCopied s).mem := caller_return_memory 64 (powerCopied s)
-  have same : fieldAt (powerReturned s) (s.reg 10#5) = fieldAt (powerCopied s) (s.reg 10#5) := by
+  have memory : (powerReturned s).mem = (powerCopied s).mem :=
+    nativePowerReturn_memory (powerCopied s)
+  have same : fieldAt (powerReturned s) (s.reg 12#5) = fieldAt (powerCopied s) (s.reg 12#5) := by
     apply fieldAt_agrees (powerCopied s) (powerReturned s)
     intro j
-    exact congrArg (fun m : Arm64.Memory => m.cells (s.reg 10#5 + BitVec.ofNat 64 j.val)) memory
-  rw [dst] at data
-  change fieldAt (powerCopied s) (s.reg 10#5) = powerAccumulator (powerComputed s) at data
-  rw [same, data]
-  exact chain
+    exact congrArg (fun m : Arm64.Memory => m.cells (s.reg 12#5 + BitVec.ofNat 64 j.val)) memory
+  have copied : fieldAt (powerCopied s) ((powerComputed s).reg 8#5) =
+      powerAccumulator (powerComputed s) := data
+  have eq := same.trans ((congrArg (fieldAt (powerCopied s)) dst.symm).trans copied)
+  have actual : ProductChain (fieldAt s (s.reg 10#5)) 255 exponent
+      (powerAccumulator (powerComputed s)) := chain
+  exact Eq.mpr (congrArg (ProductChain (fieldAt s (s.reg 10#5)) 255 exponent) eq) actual
 
 end Crypto.Ed25519.PublicKey.RISCV64

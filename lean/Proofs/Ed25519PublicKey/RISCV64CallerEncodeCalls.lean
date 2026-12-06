@@ -52,18 +52,21 @@ def EncodeCallKind.image (k : EncodeCallKind) : List (Array UInt8) :=
   (encodeInstructions.drop k.start).take k.count
 
 def EncodeCallKind.destination (k : EncodeCallKind) (s : CPU) : Addr :=
-  s.reg 2#5 + (match k with | .power => 0#64 | .xProduct | .xFreeze => 32#64 | .yProduct | .yFreeze => 64#64)
+  match k with
+  | .power => s.reg 9#5 + 64#64
+  | .xProduct | .xFreeze => s.reg 2#5 + 32#64
+  | .yProduct | .yFreeze => s.reg 2#5 + 64#64
 
 def EncodeCallKind.left (k : EncodeCallKind) (s : CPU) : Addr :=
   match k with
-  | .power => s.reg 9#5 + 64#64
+  | .power => s.pc + 2168#64
   | .xProduct => s.reg 9#5
   | .yProduct => s.reg 9#5 + 32#64
   | .xFreeze | .yFreeze => k.destination s
 
 def EncodeCallKind.right (k : EncodeCallKind) (s : CPU) : Addr :=
   match k with
-  | .power => s.pc + 2168#64
+  | .power => s.reg 2#5
   | .xProduct | .yProduct => s.reg 2#5
   | .xFreeze | .yFreeze => s.reg 12#5
 

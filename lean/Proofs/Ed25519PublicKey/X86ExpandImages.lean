@@ -14,7 +14,7 @@ def expandImage (windows : Bool) :=
   if windows then Ed25519PublicKeyImage.X86_64.expand.set 21 Ed25519PublicKeyImage.X86_64.expand_windowsSha512Call
   else Ed25519PublicKeyImage.X86_64.expand
 
-def hashOffset (windows : Bool) : Val := if windows then 30768#64 else -3552#64
+def hashOffset (windows : Bool) : Val := if windows then 30752#64 else -3552#64
 def expandCall (windows : Bool) : Instr := ⟨.call (.rel (hashOffset windows - 89#64)), 5⟩
 def expandSave := callerEnter 72#64 4
 def expandRestore := returnCode 72#64 4

@@ -7,18 +7,18 @@ open Crypto.Poly1305.X86_64 (callerStack caller_enter_execution entered_caller_s
 
 structure PowerCallPublicArgs (s t : Cpu) : Prop where
   stack : s.regs.get .rsp = t.regs.get .rsp
-  source : s.regs.get .rsi = t.regs.get .rsi
-  dest : s.regs.get .rdi = t.regs.get .rdi
-  table : s.regs.get .rdx = t.regs.get .rdx
+  source : s.regs.get .rdi = t.regs.get .rdi
+  dest : s.regs.get .rdx = t.regs.get .rdx
+  table : s.regs.get .rsi = t.regs.get .rsi
 
 private theorem powerSaved_public (s : Cpu) (live : s.ms = none) :
     let saved := powerSaved s
-    saved.rip = s.rip + 14#64 ∧ saved.regs.get .rsp = callerStack s 72#64 ∧ saved.regs.get .rsi = s.regs.get .rsi := by
+    saved.rip = s.rip + 14#64 ∧ saved.regs.get .rsp = callerStack s 72#64 ∧ saved.regs.get .rdi = s.regs.get .rdi := by
   have made := caller_enter_execution s 72#64 4 live
   have view := entered_caller_state s 72#64 4
-  change (powerSaved s).rip = _ ∧ (powerSaved s).regs.get .rsp = _ ∧ (powerSaved s).regs.get .rsi = _
+  change (powerSaved s).rip = _ ∧ (powerSaved s).regs.get .rsp = _ ∧ (powerSaved s).regs.get .rdi = _
   rw [show powerSaved s = _ from made, view.2.1, view.2.2.1, Regs.get_set_same,
-    Regs.get_set_ne _ _ _ _ (by decide : .rsp ≠ .rsi)]
+    Regs.get_set_ne _ _ _ _ (by decide : .rsp ≠ .rdi)]
   exact ⟨rfl, rfl, rfl⟩
 
 private theorem powerRoundTraceMatch {windows root authS authT s t}

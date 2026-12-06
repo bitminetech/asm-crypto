@@ -7,13 +7,13 @@ open Crypto.Reference.SHA512Block (Word)
 
 structure EncoderPowerBindings (base : Word) (s : Arm64.State) : Prop where
   power : PowerReturnMath (base + 976#64) (encPowerEntry s)
-  z : fieldAt (encPowerEntry s) ((encPowerEntry s).readReg64 .x1) = (encodingPoint s).z
-  exponentPointer : (encPowerEntry s).readReg64 .x2 = base + 2056#64
+  z : fieldAt (encPowerEntry s) ((encPowerEntry s).readReg64 .x0) = (encodingPoint s).z
+  exponentPointer : (encPowerEntry s).readReg64 .x1 = base + 2072#64
   frame : (encPowered base s).sp = (encPowerEntry s).sp
   localStack : (encPowered base s).sp = s.sp - 192#64
   destination : (encPowered base s).readReg64 .x19 = s.readReg64 .x0
   pointPointer : (encPowered base s).readReg64 .x20 = s.readReg64 .x1
-  inversePointer : (encPowerEntry s).readReg64 .x0 = (encPowered base s).sp
+  inversePointer : (encPowerEntry s).readReg64 .x2 = (encPowered base s).sp
   pointOffset : s.readReg64 .x1 = (encPowered base s).sp + 256#64
   input : pointAt (encPowered base s) (s.readReg64 .x1) = encodingPoint s
   above : ∀ off ≤ 672, let p := s.sp + BitVec.ofNat 64 off
@@ -53,7 +53,7 @@ private theorem encoderSavedPointCells (s : Arm64.State) (memory : Arm64.Memory)
 private theorem afterPowerPointCells {base s} (path : PointEncodePlacement base s)
     (powerFrame : SnapshotFrameGrant (encPowerEntry s)) (tail : PowerReturnMath (base + 976#64) (encPowerEntry s))
     (seed : PowerSeedAccess (powerSaved (encPowerEntry s)))
-    (output : (encPowerEntry s).readReg64 .x0 = (encPowerEntry s).sp)
+    (output : (encPowerEntry s).readReg64 .x2 = (encPowerEntry s).sp)
     (after : Arm64.Memory) (memory : after = (powerCopied (base + 976#64) (encPowerEntry s)).mem) :
     ∀ j : Fin 128, let p := (encPowerEntry s).sp + BitVec.ofNat 64 (256 + j.val)
       after.cells p = (encPowerEntry s).mem.cells p := by
@@ -159,10 +159,10 @@ theorem publicKey_encoderPowerWithResources {windows base s} (path : PublicKeyPl
   have powerMemory := before.transport (encPath.trans serial.encode.linkedPowerEntry)
   have powerFrame := (snapshotFrame_fromStack 480 avail rootAlign (by decide) (by decide) powerSP powerMemory).1
   have powArgs := encPowerEntry_arguments enc frame
-  have input : pow.readReg64 .x1 = s.sp - 160#64 := by
-    rw [show pow.readReg64 .x1 = _ from powArgs.2.1, pointPtr,
+  have input : pow.readReg64 .x0 = s.sp - 160#64 := by
+    rw [show pow.readReg64 .x0 = _ from powArgs.2.1, pointPtr,
       show 224#64 = 160#64 + 64#64 from rfl, ← BitVec.sub_sub, BitVec.sub_add_cancel]
-  have out : pow.readReg64 .x0 = s.sp - 480#64 := powArgs.1.trans powerSP
+  have out : pow.readReg64 .x2 = s.sp - 480#64 := powArgs.1.trans powerSP
   have power := powerReturnMath_fromCallerStack path.encode.power powerFrame avail rootAlign powerSP input out powerMemory
   have abi := powerABI_fromCallerStack path.encode.power powerFrame power avail rootAlign powerSP input out powerMemory
   let powered := encPowered (base + 3760#64) enc
@@ -196,7 +196,7 @@ theorem publicKey_encoderPowerWithResources {windows base s} (path : PublicKeyPl
     rw [show 2^64 - 1120 + (1344 + j.val) = 2^64 + (224 + j.val) by omega, Nat.add_mod_left,
       Nat.mod_eq_of_lt (by have := j.isLt; omega)]
     omega
-  · rw [show pow.readReg64 .x2 = _ from powArgs.2.2.1, show enc.pc = _ from path.encode.pc]
+  · rw [show pow.readReg64 .x1 = _ from powArgs.2.2.1, show enc.pc = _ from path.encode.pc]
   · have before (j : Fin 128) : 96 ≤
         (enc.readReg64 .x1 + BitVec.ofNat 64 j.val - (enc.sp - 96#64)).toNat := by
       rw [pointPtr, stack, BitVec.sub_sub, show 288#64 + 96#64 = 384#64 from rfl,

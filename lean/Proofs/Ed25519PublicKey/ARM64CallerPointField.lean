@@ -40,7 +40,7 @@ private def rightOperandFits (op : PointOperation) (i : Nat) : Crypto.Ed25519.Pu
   | .data arg => arg.offset < 4096 ∧ pointOffset op arg + 32 ≤ 1504
   | .twiceCoefficient =>
       match op with
-      | .addition => callSite .addition i - 12 + 8 + 2728 = 3080
+      | .addition => callSite .addition i - 12 + 8 + 2744 = 3096
       | .doubling => False
 
 private instance (op : PointOperation) (i : Nat) (arg : Crypto.Ed25519.PublicKey.RISCV64.RightArg) :
@@ -71,7 +71,7 @@ structure LinkedPointFieldContext (op : PointOperation) (root base : Word) (s : 
   output : s.readReg64 .x19 = pointStackAddress root (pointOutputStart op)
   aligned : s.spAligned = true
   rights : PointStackGrants root s
-  coefficient : op = .addition → ∀ i : Fin 4, s.mem.canRead (base + 3080#64 + BitVec.ofNat 64 (i.val * 8)) 8 = true
+  coefficient : op = .addition → ∀ i : Fin 4, s.mem.canRead (base + 3096#64 + BitVec.ofNat 64 (i.val * 8)) 8 = true
 
 structure PointFieldArguments (op : PointOperation) (i : Fin (pointCallList op).length)
     (s : Arm64.State) : Prop where
@@ -129,17 +129,17 @@ theorem pointFieldAccess_fromContext {op root base s} (i : Fin (pointCallList op
       rw [interpretPointOffset arg loc.1 ctx.stack ctx.output]
       exact pointField_readFromStack wr _ loc.2 j
     | twiceCoefficient =>
-      change f.mem.canRead (s.pc + 8#64 + 2728#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true
+      change f.mem.canRead (s.pc + 8#64 + 2744#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true
       rw [show f.mem = _ from args.memory]
       rw [equal] at loc
-      have witness : op = .addition ∧ callSite op i.val - 12 + 8 + 2728 = 3080 := by
+      have witness : op = .addition ∧ callSite op i.val - 12 + 8 + 2744 = 3096 := by
         cases op with
         | addition => exact ⟨rfl, loc⟩
         | doubling => exact False.elim loc
-      have offset : BitVec.ofNat 64 (callSite op i.val - 12) + (8#64 + 2728#64) = 3080#64 := by
-        rw [← show BitVec.ofNat 64 8 = 8#64 from rfl, ← show BitVec.ofNat 64 2728 = 2728#64 from rfl,
+      have offset : BitVec.ofNat 64 (callSite op i.val - 12) + (8#64 + 2744#64) = 3096#64 := by
+        rw [← show BitVec.ofNat 64 8 = 8#64 from rfl, ← show BitVec.ofNat 64 2744 = 2744#64 from rfl,
           ← BitVec.ofNat_add, ← BitVec.ofNat_add, ← Nat.add_assoc, witness.2]
-      have addr : s.pc + 8#64 + 2728#64 = base + 3080#64 := by
+      have addr : s.pc + 8#64 + 2744#64 = base + 3096#64 := by
         rw [entry, BitVec.add_assoc (base + BitVec.ofNat 64 (callSite op i.val - 12)), BitVec.add_assoc base, offset]
       rw [addr]
       exact ctx.coefficient witness.1 j

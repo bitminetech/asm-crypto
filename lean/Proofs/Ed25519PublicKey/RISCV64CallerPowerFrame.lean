@@ -12,7 +12,7 @@ structure PowerCellOutside (s : CPU) (p : Addr) : Prop where
   base : 32 ≤ (p - reservedStack s 64).toNat
   accumulator : 32 ≤ (p - (reservedStack s 64 + 32#64)).toNat
   scratch : 64 ≤ (p - (reservedStack s 64 - 64#64)).toNat
-  output : 32 ≤ (p - s.reg 10#5).toNat
+  output : 32 ≤ (p - s.reg 12#5).toNat
 
 private theorem powerComputedShape (s : CPU) : powerComputed s = powerLoop (powerEntered s) 255 := rfl
 private theorem powerCopiedShape (s : CPU) : powerCopied s = writePowerOutput (powerComputed s) 4 := rfl
@@ -21,7 +21,7 @@ attribute [local irreducible] powerComputed powerEntered powerCopied powerLoop
 
 set_option maxRecDepth 8192 in
 theorem callerPower_preservesCell (s : CPU) (even : s.pc.toNat % 2 = 0)
-    (output : s.reg 10#5 = s.reg 2#5) (input : PowerInputCopyGeometry s)
+    (output : s.reg 12#5 = s.reg 2#5) (input : PowerInputCopyGeometry s)
     (p : Addr) (away : PowerCellOutside s p) :
     (powerReturned s).mem.cells p = s.mem.cells p := by
   have stage := powerEntered_preserves_cell s input p away.saves away.base away.accumulator
@@ -37,9 +37,9 @@ theorem callerPower_preservesCell (s : CPU) (even : s.pc.toNat % 2 = 0)
     rw [powerCopiedShape, (output_prefix (powerComputed s) scope 4 (by decide)).1]
     exact writeWords_outside _ _ _ 4 p (by rw [dst]; exact away.output)
   have final : (powerReturned s).mem = (powerCopied s).mem :=
-    caller_return_memory 64 (powerCopied s)
-  rw [final]
-  exact copy.trans (computed.trans stage)
+    nativePowerReturn_memory (powerCopied s)
+  exact (congrArg (fun m : Arm64.Memory => m.cells p) final).trans
+    (copy.trans (computed.trans stage))
 
 theorem stackOutsideSpan (p base : Addr) (bytes : Nat) (region : Crypto.Baseline.Region)
     (valid : region.Valid)

@@ -7,7 +7,7 @@ open Crypto.RISCV64 (CPU Instruction)
 open Crypto.Poly1305.RISCV64 (Op execute)
 
 private theorem encodePowerEntry_output (s : CPU) :
-    (encodePowerEntry s).reg 10#5 = (encodePowerEntry s).reg 2#5 := by
+    (encodePowerEntry s).reg 12#5 = (encodePowerEntry s).reg 2#5 := by
   rw [encodePowerEntry_stack]
   simp (config := {decide := true}) [encodePowerEntry, encodePowerCall, execute, Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
@@ -15,7 +15,7 @@ private theorem encodePowerEntry_output (s : CPU) :
 
 set_option maxRecDepth 8192 in
 private theorem encodePowerEntry_pc (s : CPU) : (encodePowerEntry s).pc = s.pc + 784#64 := by
-  change (encodeSaved s).pc + 2#64 + 4#64 + 4#64 + 4#64 + 738#64 = _
+  change (encodeSaved s).pc + 4#64 + 4#64 + 4#64 + 2#64 + 738#64 = _
   rw [savedCursor]
   simp only [BitVec.add_assoc]
   rfl
@@ -33,7 +33,7 @@ private theorem encodePowerEntry_linkEven (s : CPU) (aligned : s.pc.toNat % 2 = 
 def encodePower_reference (s : CPU) (aligned : s.pc.toNat % 2 = 0)
     (input : PowerInputCopyGeometry (encodePowerEntry s)) (table : PowerTableBinding (encodePowerEntry s)) :
     PowerReferenceInput (powerEntered (encodePowerEntry s))
-      (fieldAt (encodePowerEntry s) ((encodePowerEntry s).reg 11#5)) :=
+      (fieldAt (encodePowerEntry s) ((encodePowerEntry s).reg 10#5)) :=
   powerReference_fromInput (encodePowerEntry s) (encodePowerEntry_pcEven s aligned) input table
 
 set_option maxRecDepth 8192 in

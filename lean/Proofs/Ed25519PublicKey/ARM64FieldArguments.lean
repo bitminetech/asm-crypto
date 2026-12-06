@@ -15,7 +15,7 @@ def fieldArgument (p : DataArg) (s : Arm64.State) : Word :=
 def rightArgument (call : PointCall) (s : Arm64.State) : Word :=
   match call.right with
   | .data p => fieldArgument p s
-  | .twiceCoefficient => s.pc + 8#64 + 2728#64
+  | .twiceCoefficient => s.pc + 8#64 + 2744#64
 
 def callArgumentReg (j : Fin 3) : Arm64.Reg := .gpr (BitVec.ofNat 5 j.val)
 
@@ -50,7 +50,7 @@ theorem singleFieldArgument (p : DataArg) (s : Arm64.State) (j : Fin 3) :
     all_goals intro k neq; fin_cases k <;> simp_all
 
 private theorem coefficientArg_effect (s : Arm64.State) :
-    PointArgStep s (runDecoded [.adr false .x2 2728#64] s) ⟨2, by decide⟩ (s.pc + 2728#64) := by
+    PointArgStep s (runDecoded [.adr false .x2 2744#64] s) ⟨2, by decide⟩ (s.pc + 2744#64) := by
   constructor <;> simp (config := {decide := true}) [callArgumentReg, runDecoded, Arm64.execInstWithSvc,
     Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.RegFile.read, Arm64.RegFile.write]
   intro k neq
@@ -78,22 +78,22 @@ theorem pointArgs_effect (call : PointCall) (s : Arm64.State) :
   let b := runDecoded [prepareAddress call.left .x1] a
   let third := match call.right with
     | .data p => prepareAddress p .x2
-    | .twiceCoefficient => .adr false .x2 2728#64
+    | .twiceCoefficient => .adr false .x2 2744#64
   let out := runDecoded [third] b
   have first : PointArgStep s a ⟨0, by decide⟩ (fieldArgument call.destination s) :=
     singleFieldArgument call.destination s ⟨0, by decide⟩
   have second : PointArgStep a b ⟨1, by decide⟩ (fieldArgument call.left a) :=
     singleFieldArgument call.left a ⟨1, by decide⟩
   have argRight : PointArgStep b out ⟨2, by decide⟩
-      (match call.right with | .data p => fieldArgument p b | .twiceCoefficient => b.pc + 2728#64) := by
+      (match call.right with | .data p => fieldArgument p b | .twiceCoefficient => b.pc + 2744#64) := by
     cases eq : call.right with
     | data p =>
       have path : third = prepareAddress p .x2 := by simp [third, eq]
       rw [show out = runDecoded [prepareAddress p .x2] b by rw [show out = runDecoded [third] b from rfl, path]]
       exact singleFieldArgument p b ⟨2, by decide⟩
     | twiceCoefficient =>
-      have path : third = .adr false .x2 2728#64 := by simp [third, eq]
-      rw [show out = runDecoded [.adr false .x2 2728#64] b by rw [show out = runDecoded [third] b from rfl, path]]
+      have path : third = .adr false .x2 2744#64 := by simp [third, eq]
+      rw [show out = runDecoded [.adr false .x2 2744#64] b by rw [show out = runDecoded [third] b from rfl, path]]
       exact coefficientArg_effect b
   have view : runDecoded (pointArgs call) s = out := rfl
   rw [view]

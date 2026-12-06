@@ -29,7 +29,7 @@ theorem EncoderExponentMemory.follow {windows root auth p s t}
     (trace.keepsReadOnly _ (table.readonly (8 * j.val + k.val) (by have := j.isLt; have := k.isLt; omega)))
 
 theorem encoderPowerLinkedOffset (windows : Bool) (root : Val) :
-    imageBase windows root .pointEncode + 1312#64 = imageBase windows root .fieldPower := by
+    imageBase windows root .pointEncode + 1296#64 = imageBase windows root .fieldPower := by
   cases windows <;> simp only [imageBase, x86Profile, routineExtent, BitVec.add_assoc] <;> rfl
 
 private theorem powerEncoderScratch (s : Cpu) (t : Cpu) (sp : t.regs.get .rsp = s.regs.get .rsp - 8#64) :
@@ -63,23 +63,23 @@ theorem callerEncoder_powerMemory {windows root auth s}
     (leaf : fieldLoaded .mul (imageBase windows root .fieldPower + 368#64) (encodeCallEntry .power s))
     (leafCode : CodeAuthority (fieldImage .mul) (imageBase windows root .fieldPower + 368#64) auth)
     (encoderCode : CodeAuthority encodeImage (imageBase windows root .pointEncode) auth)
-    (table : EncoderExponentMemory auth (imageBase windows root .pointEncode + 2384#64) s) :
+    (table : EncoderExponentMemory auth (imageBase windows root .pointEncode + 2368#64) s) :
     CallerPowerMemory windows root auth (encodeCallEntry .power s) := by
   let called := encodeCallEntry .power s
   let base := imageBase windows root .pointEncode
   have args := encodeBranch_values branch live
   have main := powerEncoderScratch s called branch.stack
-  have source : called.regs.get .rsi = encodeLocalFloor s + 496#64 :=
-    args.left.trans (powerEncoderSourceAddress s point)
-  have exponent : called.regs.get .rdx = base + 2384#64 := by
-    rw [args.right, EncodeCall.secondInput, pc, BitVec.add_assoc]
+  have source : called.regs.get .rdi = encodeLocalFloor s + 496#64 :=
+    args.dest.trans (powerEncoderSourceAddress s point)
+  have exponent : called.regs.get .rsi = base + 2368#64 := by
+    rw [args.left, EncodeCall.firstInput, pc, BitVec.add_assoc]
     rfl
   have linkCanonical : canonical (called.mem.readSize .q (called.regs.get .rsp)) = true := by
     rw [show called.mem.readSize .q (called.regs.get .rsp) = _ from branch.link]
     exact (encoderCode.code 39 (by decide +kernel)).1
   have tableAtCall := table.follow (encodeBranch_linked branch)
-  have target : called.regs.get .rdi = s.regs.get .rsp := by
-    rw [args.dest, EncodeCall.destination, BitVec.add_zero]
+  have target : called.regs.get .rdx = s.regs.get .rsp := by
+    exact args.right
   have outPosition : s.regs.get .rsp = encodeLocalFloor s + 208#64 := by
     rw [encodeLocalFloor, BitVec.sub_add_cancel]
   refine ⟨⟨power, powerCode, branch.target.trans (encoderPowerLinkedOffset windows root),

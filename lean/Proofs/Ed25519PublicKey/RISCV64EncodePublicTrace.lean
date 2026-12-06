@@ -16,7 +16,7 @@ private def entryOutputs := (publicPath encodeEntryCode entryInputs).getD []
 private def powerCallOutputs := (publicPath encodePowerCall entryOutputs).getD []
 
 private theorem exponentAddress (s : CPU) :
-    (execute encodePowerCall s).reg 12#5 = s.pc + 2168#64 := by
+    (execute encodePowerCall s).reg 11#5 = s.pc + 2168#64 := by
   simp (config := {decide := true}) [execute, encodePowerCall, Op.step, Crypto.Poly1305.RISCV64.scalar,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step,
     CPU.reg, CPU.put, CPU.advance, BitVec.add_assoc]
@@ -36,11 +36,11 @@ theorem encode_power_sailTracePublic_count {s t : CPU} {a b : BorrowScope}
   obtain ⟨_, callsS, callsT, called, c1⟩ := borrowedSegment_matchedPublic_count ps.power pt.power
     (rs.preserved savedS.permissions) (rt.preserved savedT.permissions)
     (by decide +kernel) (by decide +kernel) encodePower_decode callFlow saved
-  have subset : ∀ r : Reg, r ∈ [0, 2, 10, 11] → r ∈ powerCallOutputs := by decide +kernel
+  have subset : ∀ r : Reg, r ∈ [0, 2, 10, 12] → r ∈ powerCallOutputs := by decide +kernel
   have publicArgs : PublicFlow [0, 2, 10, 11, 12] (encodePowerEntry s) (encodePowerEntry t) := by
     refine ⟨called.pc, ?_⟩
     intro r member
-    by_cases table : r = 12#5
+    by_cases table : r = 11#5
     · subst r
       exact (exponentAddress (encodeSaved s)).trans ((congrArg (· + 2168#64) saved.pc).trans (exponentAddress (encodeSaved t)).symm)
     · exact called.regs r (subset r (by simpa [table] using member))

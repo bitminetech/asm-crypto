@@ -9,25 +9,25 @@ open Crypto.HMACSHA256.ARM64 (writeWords_word writeWords_outside read64_eq_of_ce
 
 structure PowerInputCopyGeometry (s : CPU) : Prop where
   saved : ∀ i : Fin 32, 104 ≤
-    (s.reg 11#5 + BitVec.ofNat 64 i.val - savedBase s).toNat
+    (s.reg 10#5 + BitVec.ofNat 64 i.val - savedBase s).toNat
   snapshot : ∀ i : Fin 4, ∀ j : Fin 8, 32 ≤
-    ((powerSnapshotStart s).reg 11#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val -
+    ((powerSnapshotStart s).reg 10#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val -
       snapshotBase (powerSnapshotStart s) 0).toNat
 
 private theorem snapshotStart_args (s : CPU) :
-    (powerSnapshotStart s).reg 11#5 = s.reg 11#5 ∧ (powerSnapshotStart s).mem =
+    (powerSnapshotStart s).reg 10#5 = s.reg 10#5 ∧ (powerSnapshotStart s).mem =
       (powerEntrySaved s).mem := by
-  have inSaved : (powerEntrySaved s).reg 11#5 = s.reg 11#5 := by
+  have inSaved : (powerEntrySaved s).reg 10#5 = s.reg 10#5 := by
     unfold powerEntrySaved CPU.reg
     rw [(Crypto.Poly1305.RISCV64.caller_enter_execution s 64).1]
-    change (s.put 2#5 (reservedStack s 64)).reg 11#5 = _
+    change (s.put 2#5 (reservedStack s 64)).reg 10#5 = _
     simp (config := {decide := true}) [CPU.reg, CPU.put]
   have setup (u : CPU) : (execute powerEntryArgs u).mem = u.mem := rfl
-  exact ⟨(execute_keeps_register powerEntryArgs _ 11#5 (by decide +kernel)).trans inSaved, setup _⟩
+  exact ⟨(execute_keeps_register powerEntryArgs _ 10#5 (by decide +kernel)).trans inSaved, setup _⟩
 
 private theorem snapshotSource_words (s : CPU) (separate : PowerInputCopyGeometry s) (i : Fin 4) :
-    snapshotWord (powerSnapshotStart s) 11#5 i.val =
-      s.mem.read64 (s.reg 11#5 + BitVec.ofNat 64 (8 * i.val)) := by
+    snapshotWord (powerSnapshotStart s) 10#5 i.val =
+      s.mem.read64 (s.reg 10#5 + BitVec.ofNat 64 (8 * i.val)) := by
   unfold snapshotWord
   rw [(snapshotStart_args s).1, (snapshotStart_args s).2, powerEntrySaved,
     (Crypto.Poly1305.RISCV64.caller_enter_execution s 64).2.2]
@@ -37,7 +37,7 @@ private theorem snapshotSource_words (s : CPU) (separate : PowerInputCopyGeometr
   rw [BitVec.ofNat_add, ← BitVec.add_assoc] at away
   exact writeWords_outside _ _ _ 13 _ away
 
-private theorem powerAccumulatorSet_keepsBase (s : CPU) :
+theorem powerAccumulatorSet_keepsBase (s : CPU) :
     powerBase (execute powerSetAccumulator s) = powerBase s := by
   have stack : (execute powerSetAccumulator s).reg 2#5 = s.reg 2#5 :=
     execute_keeps_register _ _ _ (by decide +kernel)
@@ -65,23 +65,23 @@ private theorem powerAccumulatorSet_keepsBase (s : CPU) :
 
 set_option maxRecDepth 8192 in
 theorem powerEntered_base (s : CPU) (g : PowerInputCopyGeometry s) :
-    powerBase (powerEntered s) = fieldAt s (s.reg 11#5) := by
+    powerBase (powerEntered s) = fieldAt s (s.reg 10#5) := by
   let mid := powerSnapshotStart s
-  let copied := execute (snapshotCode 11#5 0 4) mid
+  let copied := execute (snapshotCode 10#5 0 4) mid
   rw [powerEntryShape, powerAccumulatorSet_keepsBase]
-  have m := snapshot_effect_bounded mid 11#5 (by decide) 0 4 g.snapshot
+  have m := snapshot_effect_bounded mid 10#5 (by decide) 0 4 g.snapshot
   have ptr : copied.reg 2#5 = mid.reg 2#5 := m.preserved 2#5 (by decide)
   have word (i : Fin 4) : copied.mem.read64 (mid.reg 2#5 + BitVec.ofNat 64 (8 * i.val)) =
-      s.mem.read64 (s.reg 11#5 + BitVec.ofNat 64 (8 * i.val)) := by
+      s.mem.read64 (s.reg 10#5 + BitVec.ofNat 64 (8 * i.val)) := by
     have base : snapshotBase mid 0 = mid.reg 2#5 := by simp [snapshotBase]
     rw [m.memory, ← base]
     exact (writeWords_word _ _ _ 4 i.val i.isLt (by decide)).trans (snapshotSource_words s g i)
-  have a : copied.mem.read64 (mid.reg 2#5) = s.mem.read64 (s.reg 11#5) := by
+  have a : copied.mem.read64 (mid.reg 2#5) = s.mem.read64 (s.reg 10#5) := by
     simpa using word ⟨0, by decide⟩
-  have b : copied.mem.read64 (mid.reg 2#5 + 8) = s.mem.read64 (s.reg 11#5 + 8) := word ⟨1, by decide⟩
-  have c : copied.mem.read64 (mid.reg 2#5 + 16) = s.mem.read64 (s.reg 11#5 + 16) := word ⟨2, by decide⟩
-  have d : copied.mem.read64 (mid.reg 2#5 + 24) = s.mem.read64 (s.reg 11#5 + 24) := word ⟨3, by decide⟩
-  change fieldAt copied (copied.reg 2#5) = fieldAt s (s.reg 11#5)
+  have b : copied.mem.read64 (mid.reg 2#5 + 8) = s.mem.read64 (s.reg 10#5 + 8) := word ⟨1, by decide⟩
+  have c : copied.mem.read64 (mid.reg 2#5 + 16) = s.mem.read64 (s.reg 10#5 + 16) := word ⟨2, by decide⟩
+  have d : copied.mem.read64 (mid.reg 2#5 + 24) = s.mem.read64 (s.reg 10#5 + 24) := word ⟨3, by decide⟩
+  change fieldAt copied (copied.reg 2#5) = fieldAt s (s.reg 10#5)
   unfold fieldAt memoryWords
   rw [ptr, a, b, c, d]
 

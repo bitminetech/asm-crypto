@@ -81,14 +81,23 @@ def powerPrefix (base : Val) (s : Cpu) : Nat → Cpu
   | n + 1 => powerRound base (powerPrefix base s n)
 def powerFinished (base : Val) (s : Cpu) := powerPrefix base s 255
 def powerOutput (base : Val) (s : Cpu) := run powerOutputCode (powerFinished base s)
-def powerReturned (base : Val) (s : Cpu) := run powerRestore (powerOutput base s)
+def powerReturned (base : Val) (s : Cpu) := run powerNativeRestore (powerOutput base s)
+
+private theorem powerNativeRestore_afterStatus (s : Cpu) :
+    run powerNativeRestore s = run powerRestore (powerStatusReady s) := by
+  simp only [powerNativeRestore, powerStatusReady, run, List.foldl_cons]
+
+set_option maxRecDepth 8192 in
+theorem powerReturned_afterStatus (base : Val) (s : Cpu) :
+    powerReturned base s = run powerRestore (powerStatusReady (powerOutput base s)) :=
+  powerNativeRestore_afterStatus (powerOutput base s)
 
 structure PowerPlacement (base : Val) (authority : Authority) (s : Cpu) : Prop where
   save : PowerAccess base authority s powerSave
   setup : PowerAccess base authority (powerSaved s) powerSetup
   round : ∀ i : Fin 255, PowerRoundPlacement base authority (powerPrefix base s i.val)
   output : PowerAccess base authority (powerFinished base s) powerOutputCode
-  restore : PowerAccess base authority (powerOutput base s) powerRestore
+  restore : PowerAccess base authority (powerOutput base s) powerNativeRestore
 
 structure PowerExecution (base : Val) (authority : Authority) (s : Cpu) : Prop where
   entry : PowerPath base authority s (powerEntered s)
