@@ -278,6 +278,11 @@ RECIPES = {
         "tests/runner/lean/KzgBlobToPolyVectors.lean",
         "tests/runner/lean/CheckKzgBlobToPoly.lean",
     ),
+    "kzg-challenge": (
+        "Proofs.KzgChallenge",
+        "tests/runner/lean/KzgChallengeVectors.lean",
+        "tests/runner/lean/CheckKzgChallenge.lean",
+    ),
     "kzg-fr-from-digest": (
         "Proofs.KzgFrFromDigest",
         "tests/runner/lean/KzgFrFromDigestVectors.lean",
