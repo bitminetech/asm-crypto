@@ -16,7 +16,7 @@ open Crypto.X86_64 (byteView byteView_read64 byteView_write64)
 open Crypto.BlsFp12Conjugate (copiedRegion)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 
-def computed (s : Cpu) := s.regs.get .rsp+672#64
+def computed (s : Cpu) := s.regs.get .rsp+96#64
 
 def words (n : Nat) : List Instr := ((List.range n).map selectWord).flatten
 
@@ -64,7 +64,7 @@ theorem select_all (s : Cpu) (running : s.ms = none) (slots : SelectionSlots s) 
       (next.kept .rsp (by decide) (by decide)).trans prior.work, next.flag.trans prior.flag⟩
     · change byteView (execute (selectWord n) before).mem = _
       rw [next.memory, prior.input, prior.output, prior.work, prior.flag, byteView_write64,
-        show s.regs.get .rsp + BitVec.ofNat 64 (672+8*n) = computed s + BitVec.ofNat 64 (8*n) by
+        show s.regs.get .rsp + BitVec.ofNat 64 (96+8*n) = computed s + BitVec.ofNat 64 (8*n) by
           rw [computed,BitVec.ofNat_add,BitVec.add_assoc],
         byteView_read64, byteView_read64, prior.memory, selectMemory, input, work]
       unfold selectMemory

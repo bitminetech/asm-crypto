@@ -20,7 +20,7 @@ set_option maxRecDepth 14000 in
 set_option maxHeartbeats 6500000 in
 theorem inputs {base : Val} (c : Invocation base) {s : Cpu}
     (placed : Placed c.cpu s) (ctx : Context base s)
-    (i : Fin 10) (a b : BlsG1Double.Operand) (go : Located base c.cpu s ⟨.sub, i, a, b⟩)
+    (i : Fin 4) (a b : BlsG2Double.Operand) (go : Located base c.cpu s ⟨.sub, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) (byteView s.mem) a))
     (bCan : reduced (operandValue (layout c.cpu) (byteView s.mem) b)) :
     Boundary s ∧ Grants s c.authority ∧ BlsFp2Sub.X86_64.Placed s s c.authority := by
@@ -65,7 +65,7 @@ theorem inputs {base : Val} (c : Invocation base) {s : Cpu}
       (stackRegion c.cpu).Contains p :=
     work_inside c p (workSlot_inside (layout_valid c) i p h)
   have linkValid : (callSlot c.cpu).Valid :=
-    slice_valid _ _ _ c.stackValid (by change 312+8 ≤ 1336; decide) (by decide)
+    slice_valid _ _ _ c.stackValid (by change 312+8 ≤ 760; decide) (by decide)
   have poolValid : (shortPool base).Valid :=
     slice_valid _ _ _ c.poolValid (by change 48 ≤ 56; decide) (by decide)
   have bnd : Boundary s := {
@@ -131,7 +131,7 @@ set_option maxRecDepth 18000 in
 set_option maxHeartbeats 6000000 in
 theorem execute {base : Val} (c : Invocation base) {s : Cpu}
     (placed : Placed c.cpu s) (ctx : Context base s)
-    (i : Fin 10) (a b : BlsG1Double.Operand) (go : Located base c.cpu s ⟨.sub, i, a, b⟩)
+    (i : Fin 4) (a b : BlsG2Double.Operand) (go : Located base c.cpu s ⟨.sub, i, a, b⟩)
     (aCan : reduced (operandValue (layout c.cpu) (byteView s.mem) a))
     (bCan : reduced (operandValue (layout c.cpu) (byteView s.mem) b)) :
     let out := BlsFp2Sub.X86_64.fullRun s

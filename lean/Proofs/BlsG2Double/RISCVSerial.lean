@@ -7,7 +7,7 @@ set_option maxHeartbeats 5500000
 
 namespace Crypto.BlsG2Double.RISCV64
 
-open Crypto.BlsG1Double (Stage runPlan selectMemory selectWord)
+open Crypto.BlsG1Double (selectMemory selectWord)
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.AES128CTR.RISCV64 (observations observations_length)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
@@ -17,7 +17,7 @@ attribute [local irreducible] Crypto.Poly1305.RISCV64.execute
 
 structure Transcript {base : Addr} (c : Invocation base) (out : CPU) (events : List (List Access)) : Prop where
   phases : ∃ s middle,
-    StagesWalk c sites (captured c.cpu) middle s ∧ AtWrapper c.cpu s 268 ∧
+    StagesWalk c sites (captured c.cpu) middle s ∧ AtWrapper c.cpu s 220 ∧
     Emission c s ∧ out = finished s ∧ events = observations (aesOps capture) c.cpu ++ middle ++
       (observations (aesOps testArgs) s ++ loopEvents testCycle (scanStart s) 12 ++
        observations (aesOps selectArgs) (scanned s) ++ loopEvents selectCycle (selectionStart s) 36) ++
@@ -51,6 +51,7 @@ theorem serial {base : Addr} (c : Invocation base) :
     exact store.trans (written.outside (layout_valid c) p
       (fun h => saved_away_spill c p ⟨inside,h⟩) (fun h => saved_away_work c p ⟨inside,h⟩))
   obtain ⟨caller,unchanged⟩ := return_facts c finish.sp kept
+    (fun i stable => (emitted_retains s i stable).trans (atTail.retained i stable))
   have memory : (finished s).mem = (emitted s).mem := unchanged
   have releasePath := fragment_path finish.placed finish.pc wrapper_sites.2.2.2.2.2
     (return_grants c finish.sp (fun a h => completed.keeps_grant a h))

@@ -8,7 +8,6 @@ set_option maxRecDepth 16000
 
 namespace Crypto.BlsG2Double.ARM64
 
-open Crypto.BlsG1Double (Operand Stage stages)
 open Crypto.BlsFp12Conjugate.ARM64 (move)
 open Crypto.Poly1305.ARM64 (addImm checkStraightLine decodeAt routineImage)
 open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
@@ -16,7 +15,7 @@ open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 def program := routineImage arm64Instructions
 
 def capture : List Arm64.Instr :=
-  saveCode 96#64 ++ [.addSubImm .W64 .SUB .sp .sp 960#12 false, move .x19 .x0, move .x20 .x1]
+  saveCode 96#64 ++ [.addSubImm .W64 .SUB .sp .sp 384#12 false, move .x19 .x0, move .x20 .x1]
 
 def address (reg : Arm64.Reg) : Operand → Arm64.Instr
   | .input i => addImm reg .x20 (BitVec.ofNat 12 (96 * i.val))
@@ -48,7 +47,7 @@ def zeroTest : List Arm64.Instr :=
   (List.replicate 6 testPair).flatten ++ [.addSubImm .W64 .SUBS .xzr .x9 0#12 false]
 
 def selectArgs : List Arm64.Instr :=
-  [addImm .x11 .sp 672, move .x12 .x19, move .x13 .x20, .moveWide .W64 .MOVZ .x14 18#16 0]
+  [addImm .x11 .sp 96, move .x12 .x19, move .x13 .x20, .moveWide .W64 .MOVZ .x14 18#16 0]
 
 def selectPair : List Arm64.Instr :=
   [.ldp .W64 false .x9 .x10 (.PostIndex .x13 16#64),
@@ -60,7 +59,7 @@ def selectPair : List Arm64.Instr :=
 
 def selectBack : Arm64.Instr := .cbz .W64 true .x14 (18446744073709551592#64)
 
-def release : List Arm64.Instr := addImm .sp .sp 960 :: restoreCode 96#64
+def release : List Arm64.Instr := addImm .sp .sp 384 :: restoreCode 96#64
 
 def code : List Arm64.Instr :=
   capture ++ operations ++ zeroTest ++ selectArgs ++ selectPair ++ [selectBack] ++ release

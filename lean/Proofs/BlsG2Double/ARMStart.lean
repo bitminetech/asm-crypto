@@ -15,19 +15,19 @@ open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 
 def savedRegion (s : Arm64.State) : Region := ⟨s.sp-96#64, 96⟩
 
-theorem saved_slice (s : Arm64.State) : savedRegion s = slice (stackRegion s) 1344 96 := by
+theorem saved_slice (s : Arm64.State) : savedRegion s = slice (stackRegion s) 768 96 := by
   unfold savedRegion slice stackRegion
   congr 1
   bv_omega
 
 theorem saved_valid {base : Word} (c : Invocation base) : (savedRegion c.cpu).Valid := by
   rw [saved_slice]
-  exact slice_valid _ _ _ c.stackValid (by change 1440 ≤ 1440; decide) (by decide)
+  exact slice_valid _ _ _ c.stackValid (by change 864 ≤ 864; decide) (by decide)
 
 theorem saved_inside {base : Word} (c : Invocation base) (p : Word) :
     (savedRegion c.cpu).Contains p → (stackRegion c.cpu).Contains p := by
   rw [saved_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 1440 ≤ 1440; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 864 ≤ 864; decide) (by decide) p
 
 theorem frame_writable {base : Word} (c : Invocation base) (i : Fin 12) :
     c.cpu.mem.canWrite (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8*i.val)) 8 = true := by

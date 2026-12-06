@@ -6,7 +6,6 @@ set_option autoImplicit false
 namespace Crypto.BlsG2Double.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.BlsG1Double (stages)
 open Crypto.BlsFp6Mul (reduced)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsFpNeg (modulusWords modulus)
@@ -18,7 +17,7 @@ open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
 open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside slices_disjoint)
 open Crypto.Keccak256 (byteLength)
 
-def stackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp-1336#64,1336⟩
+def stackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp-760#64,760⟩
 def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp,8⟩
 def poolRegion (base : Val) : Region := ⟨base+57136#64,56⟩
 def imageRegion (s : Cpu) (r : Image) : Region := ⟨r.addr s, byteLength r.bytes⟩
@@ -73,7 +72,7 @@ structure Invocation (base : Val) where
   inverseMatches : cpu.mem.readSize .q ((poolRegion base).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   scopeAuthority : ScopedAuthority (scopeAt base cpu) authority
 
-theorem work_slice (s : Cpu) : workRegion (layout s) = slice (stackRegion s) 320 960 := by
+theorem work_slice (s : Cpu) : workRegion (layout s) = slice (stackRegion s) 320 384 := by
   unfold layout workRegion slice stackRegion
   congr 1
   bv_omega
@@ -84,27 +83,27 @@ theorem spill_slice (s : Cpu) : (layout s).spill = slice (stackRegion s) 0 320 :
 theorem work_inside {base : Val} (c : Invocation base) (p : Val) :
     (workRegion (layout c.cpu)).Contains p → (stackRegion c.cpu).Contains p := by
   rw [work_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 1280 ≤ 1336; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 704 ≤ 760; decide) (by decide) p
 
 theorem spill_inside {base : Val} (c : Invocation base) (p : Val) :
     (layout c.cpu).spill.Contains p → (stackRegion c.cpu).Contains p := by
   rw [spill_slice]
-  exact slice_inside _ _ _ c.stackValid (by change 320 ≤ 1336; decide) (by decide) p
+  exact slice_inside _ _ _ c.stackValid (by change 320 ≤ 760; decide) (by decide) p
 
 theorem layout_valid {base : Val} (c : Invocation base) : (layout c.cpu).Valid := by
   refine ⟨c.sourceValid, ?_, ?_, ?_, ?_⟩
   · rw [work_slice]
-    exact slice_valid _ _ _ c.stackValid (by change 1280 ≤ 1336; decide) (by decide)
+    exact slice_valid _ _ _ c.stackValid (by change 704 ≤ 760; decide) (by decide)
   · exact fun p h => c.stackSource p ⟨work_inside c p h.2,h.1⟩
   · exact fun p h => c.stackSource p ⟨spill_inside c p h.1,h.2⟩
   · rw [spill_slice, work_slice]
-    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change 1280 ≤ 1336; decide) (by decide) (by decide)
+    exact slices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change 704 ≤ 760; decide) (by decide) (by decide)
 
 theorem code_held {base : Val} (c : Invocation base) (r : Image) (i : Nat) (fit : i < byteLength r.bytes) :
     (scopeAt base c.cpu).protected (r.addr c.cpu + BitVec.ofNat 64 i) :=
   .inl (.inl ⟨r, caller_region_contains_offset _ (c.codeExtent r) i fit⟩)
 
-theorem region_operand {base : Val} (c : Invocation base) (op : BlsG1Double.Operand) :
+theorem region_operand {base : Val} (c : Invocation base) (op : BlsG2Double.Operand) :
     (operandRegion (layout c.cpu) op).Valid ∧ CanRead (operandRegion (layout c.cpu) op) c.authority := by
   cases op with
   | input i =>

@@ -9,7 +9,6 @@ set_option maxHeartbeats 6500000
 
 namespace Crypto.BlsG2Double.RISCV64
 
-open Crypto.BlsG1Double (Stage Operand)
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Baseline (BorrowScope)
 open Crypto.BlsFpNeg (modulus)
@@ -79,6 +78,13 @@ theorem pool_kept {base : Addr} (c : Invocation base) {s t : CPU} {events : List
     rw [show 48#64 = BitVec.ofNat 64 48 by rfl,BitVec.add_assoc,← BitVec.ofNat_add]
     exact caller_region_contains_offset _ c.poolValid _ (by change (48 : Nat) + i.val < 56; have := i.isLt; omega)
 
+def unspilled (i : Fin 13) : Prop := i.val ≠ 0 ∧ i.val ≠ 2 ∧ i.val ≠ 3
+
+instance (i : Fin 13) : Decidable (unspilled i) :=
+  inferInstanceAs (Decidable (i.val ≠ 0 ∧ i.val ≠ 2 ∧ i.val ≠ 3))
+
+abbrev savedReg (i : Fin 13) := (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register
+
 structure AtWrapper (initial s : CPU) (off : Nat) : Prop where
   pc : s.pc = initial.pc + BitVec.ofNat 64 off
   source : s.reg 18 = (layout initial).source
@@ -89,6 +95,8 @@ structure AtWrapper (initial s : CPU) (off : Nat) : Prop where
   scope : ScopedPermissions (scopeAt initial) s.mem
   pool : Pool initial s
   grants : ∀ a : Access, a.permitted initial.mem = true → a.permitted s.mem = true
+
+  retained : ∀ i : Fin 13, unspilled i → s.reg (savedReg i) = initial.reg (savedReg i)
 
 def transfer (stage : Stage) (off : Nat) : List Crypto.AES128CTR.RISCV64.Op :=
   (arguments stage ++ [call stage off]).map .core
@@ -103,5 +111,44 @@ theorem transfer_empty (stage : Stage) (off : Nat) :
     simp only [transfer, arguments, unary, if_true, if_false, List.append_nil, List.cons_append,
       List.nil_append, List.map_cons, List.map_nil, List.filterMap_cons, List.filterMap_nil, noAddress]
   all_goals rfl
+
+theorem transfer_keeps (stage : Stage) (off : Nat) (s : CPU) (i : Fin 13) (kept : unspilled i) :
+    (runDecoded (transfer stage off) s).reg (savedReg i) = s.reg (savedReg i) := by
+  have safe : ∀ r ∈ ([1#5, 10#5, 11#5, 12#5] : List Crypto.RISCV64.Reg), r ≠ savedReg i :=
+    (show ∀ j : Fin 13, unspilled j → ∀ r ∈ ([1#5, 10#5, 11#5, 12#5] : List Crypto.RISCV64.Reg),
+       r ≠ savedReg j by decide +kernel) i kept
+  have addressSafe (r : Crypto.RISCV64.Reg) (member : r ∈ ([1#5, 10#5, 11#5, 12#5] : List Crypto.RISCV64.Reg))
+      (operand : Operand) :
+      (Crypto.AES128CTR.RISCV64.Op.core (address r operand)).registerTarget ≠ some (savedReg i) := by
+    cases operand with
+    | input j =>
+      simp only [address]
+      by_cases zero : j.val = 0
+      · rw [if_pos zero]
+        exact fun h => safe r member (Option.some.inj h)
+      · rw [if_neg zero]
+        exact fun h => safe r member (Option.some.inj h)
+    | temporary j =>
+      simp only [address]
+      by_cases zero : j.val = 0
+      · rw [if_pos zero]
+        exact fun h => safe r member (Option.some.inj h)
+      · rw [if_neg zero]
+        exact fun h => safe r member (Option.some.inj h)
+  apply Crypto.AES128CTR.RISCV64.run_keeps_register
+  intro op member
+  have link : (Crypto.AES128CTR.RISCV64.Op.core (call stage off)).registerTarget ≠ some (savedReg i) :=
+    fun h => safe 1 (by decide) (Option.some.inj h)
+  by_cases unary : callee stage = .square <;>
+    simp [transfer, arguments, unary, List.mem_cons] at member
+  · rcases member with rfl | rfl | rfl
+    · exact addressSafe 10 (by decide) _
+    · exact addressSafe 11 (by decide) _
+    · exact link
+  · rcases member with rfl | rfl | rfl | rfl
+    · exact addressSafe 10 (by decide) _
+    · exact addressSafe 11 (by decide) _
+    · exact addressSafe 12 (by decide) _
+    · exact link
 
 end Crypto.BlsG2Double.RISCV64

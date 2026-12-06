@@ -11,7 +11,7 @@ set_option linter.unusedSimpArgs false
 namespace Crypto.BlsG2Double.ARM64
 
 open Crypto.ARM64.Imported
-open Crypto.BlsG1Double (stages selectMemory)
+open Crypto.BlsG1Double (selectMemory)
 open Crypto.BlsG1Double.ARM64 (observation)
 open Crypto.Poly1305 (Word)
 open Crypto.Poly1305.ARM64 (Replay run_append addImm subImm reserve_locals reserveLocals release_locals releaseLocals)
@@ -41,16 +41,16 @@ private theorem capture_aligned (sp : Word) (align : sp &&& 15#64 = 0#64) :
   exact aligned_sub sp 96#64 align (by decide +kernel)
 
 private theorem reserve_event (s : Arm64.State) :
-    instructionObservation (subImm .sp .sp 960) s = ⟨s.pc,s.pc+4#64,s.sp,s.sp-960#64,[]⟩ := by
+    instructionObservation (subImm .sp .sp 384) s = ⟨s.pc,s.pc+4#64,s.sp,s.sp-384#64,[]⟩ := by
   simp [instructionObservation, dataAccesses, subImm, Arm64.execInstWithSvc, Arm64.execAddSubImm,
     Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.writeReg64,
     Arm64.State.advancePC]
-  exact addWithCarry64_sub s.sp 960#64
+  exact addWithCarry64_sub s.sp 384#64
 
 def captureEvents (pc sp : Word) : List InstructionObservation :=
   frameEnterEvents pc sp 96#64 ++
-  [⟨pc+28#64,pc+32#64,sp-96#64,sp-1056#64,[]⟩,
-    observation (pc+32#64) (sp-1056#64) [], observation (pc+36#64) (sp-1056#64) []]
+  [⟨pc+28#64,pc+32#64,sp-96#64,sp-480#64,[]⟩,
+    observation (pc+32#64) (sp-480#64) [], observation (pc+36#64) (sp-480#64) []]
 
 private theorem moves_events (s : Arm64.State) :
     decodedEvents [move .x19 .x0, move .x20 .x1] s =
@@ -61,42 +61,42 @@ private theorem moves_events (s : Arm64.State) :
 
 theorem capture_trace {base : Word} (c : Invocation base) : decodedEvents capture c.cpu = captureEvents base c.cpu.sp := by
   have frameAligned := capture_aligned _ (beq_iff_eq.mp c.aligned)
-  have codeEq : capture = saveCode 96#64 ++ [subImm .sp .sp 960, move .x19 .x0, move .x20 .x1] := rfl
+  have codeEq : capture = saveCode 96#64 ++ [subImm .sp .sp 384, move .x19 .x0, move .x20 .x1] := rfl
   rw [codeEq, decodedEvents_append, save_code_events _ _ c.aligned frameAligned (frame_writable c),
     enter_code _ _ c.aligned frameAligned (frame_writable c)]
   let q := enteredState c.cpu 96#64
   change frameEnterEvents c.cpu.pc c.cpu.sp 96#64 ++
-    (instructionObservation (subImm .sp .sp 960) q ::
-      decodedEvents [move .x19 .x0, move .x20 .x1] (execute (subImm .sp .sp 960) q)) = _
+    (instructionObservation (subImm .sp .sp 384) q ::
+      decodedEvents [move .x19 .x0, move .x20 .x1] (execute (subImm .sp .sp 384) q)) = _
   have pc : q.pc = base+28#64 := congrArg (·+28#64) c.pc
   have sp : q.sp = c.cpu.sp-96#64 := rfl
-  have newSP : (reserveLocals q 960).sp = c.cpu.sp-1056#64 := by
-    change c.cpu.sp-96#64-960#64 = c.cpu.sp-1056#64
+  have newSP : (reserveLocals q 384).sp = c.cpu.sp-480#64 := by
+    change c.cpu.sp-96#64-384#64 = c.cpu.sp-480#64
     bv_omega
-  have newPC : (reserveLocals q 960).pc = base+32#64 := by
+  have newPC : (reserveLocals q 384).pc = base+32#64 := by
     change q.pc+4#64 = _
     rw [pc, BitVec.add_assoc]; rfl
   rw [reserve_event, reserve_locals, moves_events, newPC, newSP, pc, sp, c.pc, captureEvents]
   simp only [BitVec.sub_sub, BitVec.add_assoc, show 28#64+4#64 = 32#64 by rfl,
-    show 32#64+4#64 = 36#64 by rfl, show 96#64+960#64 = 1056#64 by rfl]
+    show 32#64+4#64 = 36#64 by rfl, show 96#64+384#64 = 480#64 by rfl]
 
 private theorem release_event (s : Arm64.State) :
-    instructionObservation (addImm .sp .sp 960) s = ⟨s.pc,s.pc+4#64,s.sp,s.sp+960#64,[]⟩ := by
+    instructionObservation (addImm .sp .sp 384) s = ⟨s.pc,s.pc+4#64,s.sp,s.sp+384#64,[]⟩ := by
   simp [instructionObservation, dataAccesses, addImm, Arm64.execInstWithSvc, Arm64.execAddSubImm,
     Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.writeReg64,
     Arm64.State.advancePC, addWithCarry64_add]
 
 def releaseEvents (pc sp link : Word) :=
-  ⟨pc,pc+4#64,sp,sp+960#64,[]⟩ :: frameReturnEvents (pc+4#64) (sp+960#64) 96#64 link
+  ⟨pc,pc+4#64,sp,sp+384#64,[]⟩ :: frameReturnEvents (pc+4#64) (sp+384#64) 96#64 link
 
 private theorem return_trace_from {base : Word} (c : Invocation base) {s stageEnd : Arm64.State}
     (atTail : AtWrapper base c.cpu s 356) (selected : Emission (layout c.cpu) s stageEnd)
     (exit : ReturnFacts c.cpu (runDecoded release stageEnd)) :
     decodedEvents release stageEnd = releaseEvents (base + 484#64) (layout c.cpu).work (c.cpu.readReg64 .lr) := by
-  let r := releaseLocals stageEnd 960
+  let r := releaseLocals stageEnd 384
   have stack : stageEnd.sp = (layout c.cpu).work := selected.stack.trans atTail.pointers.work
   have frame : r.sp = c.cpu.sp-96#64 := by
-    change stageEnd.sp+960#64 = _
+    change stageEnd.sp+384#64 = _
     rw [stack,layout]
     bv_omega
   have aligned : r.spAligned = true := by
@@ -115,20 +115,20 @@ private theorem return_trace_from {base : Word} (c : Invocation base) {s stageEn
     have restore := Crypto.HMACSHA256.ARM64.return_code r 96#64 aligned readable
     have complete : runDecoded release stageEnd = runDecoded (restoreCode 96#64) r := by
       unfold release
-      change runDecoded (restoreCode 96#64) (execute (addImm .sp .sp 960) stageEnd) = _
+      change runDecoded (restoreCode 96#64) (execute (addImm .sp .sp 384) stageEnd) = _
       rw [release_locals]
     have returned := exit.returns
     rw [complete,restore] at returned
     exact returned
   have atRelease : stageEnd.pc = base+484#64 := by
     rw [selected.pc,atTail.pc,BitVec.add_assoc]; rfl
-  change instructionObservation (addImm .sp .sp 960) stageEnd ::
-    decodedEvents (restoreCode 96#64) (execute (addImm .sp .sp 960) stageEnd) = _
+  change instructionObservation (addImm .sp .sp 384) stageEnd ::
+    decodedEvents (restoreCode 96#64) (execute (addImm .sp .sp 384) stageEnd) = _
   rw [release_event,release_locals]
   change _ :: decodedEvents (restoreCode 96#64) r = _
   rw [restore_code_events _ _ aligned readable, link]
   have rPC : r.pc = base+484#64+4#64 := congrArg (·+4#64) atRelease
-  have rSP : r.sp = (layout c.cpu).work+960#64 := congrArg (·+960#64) stack
+  have rSP : r.sp = (layout c.cpu).work+384#64 := congrArg (·+384#64) stack
   rw [atRelease,stack,rPC,rSP,releaseEvents]
 
 theorem return_trace {base : Word} (c : Invocation base) {s : Arm64.State}

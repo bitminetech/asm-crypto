@@ -37,7 +37,7 @@ theorem square_weaken {a b : Authority} (held : Subset a b) {start curr out : Cp
 
 def nested_square_inputs {base : Val} (c : Invocation base) {s : Cpu}
     (placed : Placed c.cpu s) (ctx : Context base s)
-    (i : Fin 10) (a : BlsG1Double.Operand) (go : Located base c.cpu s ⟨.mul, i, a, a⟩)
+    (i : Fin 4) (a : BlsG2Double.Operand) (go : Located base c.cpu s ⟨.mul, i, a, a⟩)
     (aCan : reduced (operandValue (layout c.cpu) (byteView s.mem) a)) :
     BlsFp2Square.X86_64.Invocation (anchor c.cpu .square).rip := by
   let sc := BlsFp2Square.X86_64.parameters s
@@ -58,13 +58,13 @@ def nested_square_inputs {base : Val} (c : Invocation base) {s : Cpu}
     simp only [BlsFp2Square.X86_64.poolRegion, poolRegion, pc, anchor, c.pc, Callee.delta, BitVec.add_assoc]
     rfl
   have sValid : (child_stack c.cpu).Valid :=
-    slice_valid _ _ _ c.stackValid (by change 312 ≤ 1336; decide) (by decide)
+    slice_valid _ _ _ c.stackValid (by change 312 ≤ 760; decide) (by decide)
   have lValid : (callSlot c.cpu).Valid :=
-    slice_valid _ _ _ c.stackValid (by change 312+8 ≤ 1336; decide) (by decide)
+    slice_valid _ _ _ c.stackValid (by change 312+8 ≤ 760; decide) (by decide)
   have st (p : Val) : (child_stack c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
     fun h => spill_inside c p (small_stack_child c p h)
   have ln (p : Val) : (callSlot c.cpu).Contains p → (stackRegion c.cpu).Contains p :=
-    slice_inside _ _ _ c.stackValid (by change 312+8 ≤ 1336; decide) (by decide) p
+    slice_inside _ _ _ c.stackValid (by change 312+8 ≤ 760; decide) (by decide) p
   have dstWork (p : Val) : (workSlot (layout c.cpu) i).Contains p → (workRegion (layout c.cpu)).Contains p :=
     workSlot_inside (layout_valid c) i p
   have operand {p : Val} (h : (BlsFp2Square.X86_64.inputRegion s).Contains p) : sc.protected p := by
@@ -103,7 +103,7 @@ def nested_square_inputs {base : Val} (c : Invocation base) {s : Cpu}
     stackLink := by
       rw [rs, rl]
       exact slices_disjoint _ 0 312 312 8 c.stackValid
-        (by decide) (by change 312+8 ≤ 1336; decide) (by decide) (by decide)
+        (by decide) (by change 312+8 ≤ 760; decide) (by decide) (by decide)
     stackPool := by rw [rs, rt]; exact fun p h => c.stackPool p ⟨st p h.1, h.2⟩
     outputLink := ?_
     outputPool := ?_
@@ -146,8 +146,8 @@ def nested_square_inputs {base : Val} (c : Invocation base) {s : Cpu}
     exact fun p h => c.stackCode (.square j) p ⟨work_inside c p (dstWork p h.1), h.2⟩
   · rw [ru, rl]
     intro p h
-    exact (slices_disjoint (stackRegion c.cpu) 312 8 320 960 c.stackValid (by decide)
-      (by change 320+960 ≤ 1336; decide) (by decide) (by decide)) p
+    exact (slices_disjoint (stackRegion c.cpu) 312 8 320 384 c.stackValid (by decide)
+      (by change 320+384 ≤ 760; decide) (by decide) (by decide)) p
       ⟨h.2, work_slice c.cpu ▸ dstWork p h.1⟩
   · rw [ru, rt]
     exact fun p h => c.stackPool p ⟨work_inside c p (dstWork p h.1), h.2⟩
@@ -164,7 +164,7 @@ def nested_square_inputs {base : Val} (c : Invocation base) {s : Cpu}
         (by cases site <;> decide +kernel)).1
 
 theorem square_execution {base : Val} (c : Invocation base) {s : Cpu} (placed : Placed c.cpu s)
-    (ctx : Context base s) (i : Fin 10) (a : BlsG1Double.Operand) (go : Located base c.cpu s ⟨.mul, i, a, a⟩)
+    (ctx : Context base s) (i : Fin 4) (a : BlsG2Double.Operand) (go : Located base c.cpu s ⟨.mul, i, a, a⟩)
     (canonical : reduced (operandValue (layout c.cpu) (byteView s.mem) a)) :
     let out := BlsFp2Square.X86_64.complete s
     ∃ events, Path c.cpu c.authority s events out ∧
