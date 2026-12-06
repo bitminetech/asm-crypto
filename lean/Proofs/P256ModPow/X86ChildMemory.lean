@@ -95,11 +95,9 @@ theorem ChildEntry.abstract_inputs {site : ProductSite} {base : Val} {s t : Cpu}
 theorem ChildEntry.inputs {site : ProductSite} {base : Val} {s t : Cpu} (e : ChildEntry site base s t)
     (resources : RoundReady s) : InputValues t := by
   have r := e.abstract_inputs resources.layout
-  refine ⟨e.live, ?_, ?_, ?_⟩
+  refine ⟨e.live, ?_, ?_⟩
   · rw [r.table, r.inverse]
     exact resources.modulus
-  · rw [r.lhs, r.table]
-    exact resources.productReduced
   · rw [r.rhs, r.table]
     cases site
     · exact resources.productReduced
