@@ -115,7 +115,8 @@ CHUNK_GROUPS = {
 }
 IMAGE_GROUPS = (
     "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
-    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp2-inverse", *CHUNK_GROUPS,
+    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp2-inverse",
+    "ed25519-scalar-reduce", *CHUNK_GROUPS,
 )
 
 
