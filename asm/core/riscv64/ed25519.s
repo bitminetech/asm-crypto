@@ -254,8 +254,8 @@ FUNCTION crypto_ed25519_sign
     li      a2, 32
     mv      a3, s0
     call    crypto_ed25519_hash
-    addi    a0, sp, SG_R
-    addi    a1, sp, SG_RH
+    addi    a1, sp, SG_R
+    addi    a0, sp, SG_RH
     call    crypto_ed25519_scalar_reduce
     addi    a0, sp, SG_P                    # R = [r]B
     addi    a1, sp, SG_R
@@ -269,22 +269,22 @@ FUNCTION crypto_ed25519_sign
     li      a2, 64
     mv      a3, s0
     call    crypto_ed25519_hash
-    addi    a0, sp, SG_K
-    addi    a1, sp, SG_KH
+    addi    a1, sp, SG_K
+    addi    a0, sp, SG_KH
     call    crypto_ed25519_scalar_reduce
-    addi    a0, sp, SG_T                    # k * a / 2^256, then * 2^512 / 2^256
-    addi    a1, sp, SG_H
-    addi    a2, sp, SG_K
-    mv      a3, s2
+    addi    a0, sp, SG_H
+    addi    a1, sp, SG_K
+    mv      a2, s2
+    addi    a3, sp, SG_T                    # k * a / 2^256, then * 2^512 / 2^256
     call    crypto_ed25519_scalar_mul
     addi    a0, sp, SG_T
-    addi    a1, sp, SG_T
-    addi    a2, s2, CRYPTO_ED25519_MOD_R2
-    mv      a3, s2
+    addi    a1, s2, CRYPTO_ED25519_MOD_R2
+    mv      a2, s2
+    addi    a3, sp, SG_RH
     call    crypto_ed25519_scalar_mul
     addi    a0, s1, 32                      # S = r + k * a mod L
     addi    a1, sp, SG_R
-    addi    a2, sp, SG_T
+    addi    a2, sp, SG_RH
     mv      a3, s2
     call    crypto_ed25519_scalar_add
     COPY32  s1, 0, sp, SG_RA
@@ -338,8 +338,8 @@ FUNCTION crypto_ed25519_verify
     li      a2, 64
     mv      a3, s1
     call    crypto_ed25519_hash
-    addi    a0, sp, VF_K
-    addi    a1, sp, VF_KH
+    addi    a1, sp, VF_K
+    addi    a0, sp, VF_KH
     call    crypto_ed25519_scalar_reduce
     addi    a0, sp, VF_P1                   # [S]B
     addi    a1, s2, 32
@@ -443,45 +443,45 @@ END_FUNCTION crypto_ed25519_hash
 /* ---------------------------------------------------------------- Numbers mod L */
 
 /*
- * crypto_ed25519_scalar_reduce(result, h): the 64-byte little-endian h
+ * crypto_ed25519_scalar_reduce(h, result) -> status: the 64-byte little-endian h
  * mod L. With lo and hi the halves: lo * 2^256 + hi * 2^512 mod L, from
  * two Montgomery products, then one more by 1 removes the 2^256.
- * s0 result, s1 the modulus record. lo at sp, hi at sp + 32, the sum at
- * sp + 64, 1 at sp + 96.
+ * s0 result, s1 the modulus record. lo/hi snapshots at sp + 0/32, products at sp + 64/96.
  */
 LOCAL_FUNCTION crypto_ed25519_scalar_reduce
     ENTER   128
-    mv      s0, a0
+    mv      s0, a1
     lla     s1, 320f
-    COPY32  sp, 0, a1, 0
-    COPY32  sp, 32, a1, 32
+    COPY32  sp, 0, a0, 0
+    COPY32  sp, 32, a0, 32
     mv      a0, sp
-    mv      a1, sp
-    addi    a2, s1, CRYPTO_ED25519_MOD_R2
-    mv      a3, s1
+    addi    a1, s1, CRYPTO_ED25519_MOD_R2
+    mv      a2, s1
+    addi    a3, sp, 64
     call    crypto_ed25519_scalar_mul
     addi    a0, sp, 32
-    addi    a1, sp, 32
-    addi    a2, s1, CRYPTO_ED25519_MOD_R3
-    mv      a3, s1
+    addi    a1, s1, CRYPTO_ED25519_MOD_R3
+    mv      a2, s1
+    addi    a3, sp, 96
     call    crypto_ed25519_scalar_mul
-    addi    a0, sp, 64
-    mv      a1, sp
-    addi    a2, sp, 32
-    mv      a3, s1
-    call    crypto_ed25519_scalar_add
-    SETSMALL sp, 96, 1
-    mv      a0, s0
+    mv      a0, sp
     addi    a1, sp, 64
     addi    a2, sp, 96
     mv      a3, s1
+    call    crypto_ed25519_scalar_add
+    SETSMALL sp, 32, 1
+    mv      a0, sp
+    addi    a1, sp, 32
+    mv      a2, s1
+    mv      a3, s0
     call    crypto_ed25519_scalar_mul
+    li      a0, CRYPTO_OK
     LEAVE   128
 END_FUNCTION crypto_ed25519_scalar_reduce
 
 /*
- * crypto_ed25519_scalar_mul(result, a, b, modulus): a * b / 2^256 mod m, for
- * a below 2^256 and b below m (CIOS). result may be a or b.
+ * crypto_ed25519_scalar_mul(a, b, modulus, result) -> status: a * b / 2^256 mod m, for
+ * a below 2^256 and b below m (CIOS).
  * a a4 to a7, T t0 to t5, b_i t6, q s0, product s1 and s2, carry s3.
  */
 LOCAL_FUNCTION crypto_ed25519_scalar_mul
@@ -496,6 +496,11 @@ LOCAL_FUNCTION crypto_ed25519_scalar_mul
     sd      s3, 24(sp)
     UNWIND_SAVE s3, 24
     UNWIND_END_PROLOGUE
+    mv      t0, a0
+    mv      a0, a3
+    mv      a3, a2
+    mv      a2, a1
+    mv      a1, t0
     ld      a4, 0(a1)
     ld      a5, 8(a1)
     ld      a6, 16(a1)
@@ -545,6 +550,7 @@ LOCAL_FUNCTION crypto_ed25519_scalar_mul
     sd      t1, 8(a0)
     sd      t2, 16(a0)
     sd      t3, 24(a0)
+    li      a0, CRYPTO_OK
     UNWIND_BEGIN_EPILOGUE
     ld      s0, 0(sp)
     UNWIND_RESTORE s0
