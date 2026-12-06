@@ -54,17 +54,18 @@ theorem schedule_segment {authority : BorrowScope} {env : MemorySchedule authori
   obtain ⟨final, run, view, preserved⟩ := scheduled.to_sail facts valid certificate board related
   exact ⟨final, actual, run, view, preserved, same⟩
 
-theorem schedule_link {base : Addr} (c : Invocation base)
-    {env : MemorySchedule (scope base c.cpu).protected} (tick : Nat) {s : CPU}
-    (agreement : BorrowAgreement (scope base c.cpu).protected (entered c.cpu) s)
+theorem schedule_link_enclosing {base : Addr} (c : Invocation base)
+    {authority : BorrowScope} (included : ∀ p, (scope base c.cpu).protected p → authority.protected p)
+    {env : MemorySchedule authority.protected} (tick : Nat) {s : CPU}
+    (agreement : BorrowAgreement authority.protected (entered c.cpu) s)
     {machine : Machine} (board : ScalarBoard machine) (related : StateAgrees machine s) :
     ∃ final actual, stepScalar.run (resumeRAM machine (env.advance tick s)) =
         .ok (some linkInstruction) final ∧
       actual = linkStep (s.write (env.advance tick s)) ∧ StateAgrees final actual ∧
-      SystemRegistersAgree machine final ∧ BorrowAgreement (scope base c.cpu).protected (powerEntry c.cpu) actual := by
+      SystemRegistersAgree machine final ∧ BorrowAgreement authority.protected (powerEntry c.cpu) actual := by
   let live := s.write (env.advance tick s)
   let resumed := resumeRAM machine (env.advance tick s)
-  have liveScope : BorrowAgreement (scope base c.cpu).protected (entered c.cpu) live :=
+  have liveScope : BorrowAgreement authority.protected (entered c.cpu) live :=
     agreement.trans ⟨rfl, rfl, env.preserves tick s⟩
   have pc : live.pc = base + 46#64 := liveScope.pc.symm.trans ((prepare c.cpu).pc.trans (by rw [c.pc]))
   have incEven : live.pc.toNat % 2 = 0 := by
@@ -74,7 +75,7 @@ theorem schedule_link {base : Addr} (c : Invocation base)
       (inverseArea base).Contains (base + BitVec.ofNat 64 j) :=
     Crypto.ARM64.Imported.caller_region_contains_offset (inverseArea base) c.inversePlacement.window.noWrap j fits
   have held (j : Nat) (fits : j < byteLength riscvInstructions + 2) :
-      (scope base c.cpu).protected (base + BitVec.ofNat 64 j) := .inl (.inl (contains j fits))
+      authority.protected (base + BitVec.ofNat 64 j) := included _ (.inl (.inl (contains j fits)))
   have incoming (j : Nat) (fits : j < byteLength riscvInstructions + 2) :
       c.cpu.mem.cells (base + BitVec.ofNat 64 j) = live.mem.cells (base + BitVec.ofNat 64 j) := by
     have before := prelude_bytes c (base + BitVec.ofNat 64 j)
@@ -92,8 +93,8 @@ theorem schedule_link {base : Addr} (c : Invocation base)
   have resumedSystem : SystemRegistersAgree machine resumed := fun _ _ => rfl
   obtain ⟨final, retire, view, stable⟩ :=
     linked_sail_step pc incEven loaded place (board.of_system resumedSystem) liveView
-  have agreement_step {x y : CPU} (same : BorrowAgreement (scope base c.cpu).protected x y) :
-      BorrowAgreement (scope base c.cpu).protected (linkStep x) (linkStep y) := by
+  have agreement_step {x y : CPU} (same : BorrowAgreement authority.protected x y) :
+      BorrowAgreement authority.protected (linkStep x) (linkStep y) := by
     have link : x.reg 1#5 = y.reg 1#5 := by unfold CPU.reg; rw [same.registers]
     unfold linkStep
     refine ⟨?_, ?_, same.memory⟩
@@ -104,5 +105,15 @@ theorem schedule_link {base : Addr} (c : Invocation base)
   refine ⟨final, linkStep live, retire, rfl, view, resumedSystem.trans stable, ?_⟩
   rw [← legal]
   exact agreement_step liveScope
+
+theorem schedule_link {base : Addr} (c : Invocation base)
+    {env : MemorySchedule (scope base c.cpu).protected} (tick : Nat) {s : CPU}
+    (agreement : BorrowAgreement (scope base c.cpu).protected (entered c.cpu) s)
+    {machine : Machine} (board : ScalarBoard machine) (related : StateAgrees machine s) :
+    ∃ final actual, stepScalar.run (resumeRAM machine (env.advance tick s)) =
+        .ok (some linkInstruction) final ∧
+      actual = linkStep (s.write (env.advance tick s)) ∧ StateAgrees final actual ∧
+      SystemRegistersAgree machine final ∧ BorrowAgreement (scope base c.cpu).protected (powerEntry c.cpu) actual :=
+  schedule_link_enclosing c (fun _ h => h) tick agreement board related
 
 end Crypto.BlsFpInverse.RISCV64

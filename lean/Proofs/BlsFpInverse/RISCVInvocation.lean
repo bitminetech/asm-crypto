@@ -73,7 +73,6 @@ structure Invocation (base : Addr) where
   poolMatch : readLimbs cpu.mem (poolArea base).base = modulusWords
   inverseMatch : cpu.mem.read64 ((poolArea base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   inputReduced : inputValue cpu < modulus
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 theorem Invocation.frame_valid {base : Addr} (c : Invocation base) : (frame c.cpu).Valid :=
   stackRegion_valid _ _ c.stackAvailable

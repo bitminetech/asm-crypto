@@ -2481,25 +2481,45 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_nr
 END_FUNCTION crypto_bls_fp2_mul_nr
 
 /*
- * crypto_bls_fp2_inverse(result, a): (a0 / n, -a1 / n), n = a0^2 + a1^2
- * (Fp2.inverse); 0 gives 0. result may be a.
+ * crypto_bls_fp2_inverse(a, result) -> CRYPTO_OK: (a0 / n, -a1 / n), n = a0^2 + a1^2
+ * (Fp2.inverse); 0 gives 0. Buffers are disjoint.
  */
 .set I2_N, 0
 .set I2_T, 48
 .set I2_SIZE, 96
 LOCAL_FUNCTION crypto_bls_fp2_inverse
-    ENTER   0, I2_SIZE
-    mov     x19, x0
-    mov     x20, x1
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 32
+    sub     sp, sp, #I2_SIZE
+    UNWIND_ALLOC I2_SIZE
+    UNWIND_END_PROLOGUE
+    mov     x19, x1
+    mov     x20, x0
     FMUL    sp, I2_N, x20, 0, x20, 0
     FMUL    sp, I2_T, x20, 48, x20, 48
-    FADD    sp, I2_T, sp, I2_N, sp, I2_T
-    C2      crypto_bls_fp_inverse, sp, I2_T, sp, I2_N
+    FADD    x19, 0, sp, I2_N, sp, I2_T
+    C2      crypto_bls_fp_inverse, x19, 0, sp, I2_N
     FMUL    x19, 0, x20, 0, sp, I2_N
     FMUL    sp, I2_T, x20, 48, sp, I2_N
     C2      crypto_bls_fp_neg, x19, 48, sp, I2_T
-    LEAVE   0, I2_SIZE
+    mov     x0, #CRYPTO_OK
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #I2_SIZE
+    UNWIND_FREE I2_SIZE
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION crypto_bls_fp2_inverse
+
+/* Preserve the following linked function addresses. */
+    .fill   7, 4, 0xd503201f
 
 /*
  * crypto_bls_fp2_sqrt(result, a) -> status: a square root of a, by the steps
@@ -2792,7 +2812,7 @@ LOCAL_FUNCTION crypto_bls_g2_affine
     b.ne    1f
     ZERO    x19, 0, 192
     LEAVE   0, HF_SIZE
-1:  C2      crypto_bls_fp2_inverse, sp, HF_ZI, x20, 192
+1:  C2      crypto_bls_fp2_inverse, x20, 192, sp, HF_ZI
     F2SQR   sp, HF_ZI2, sp, HF_ZI
     F2MUL   sp, HF_ZI3, sp, HF_ZI2, sp, HF_ZI
     F2MUL   x19, 0, x20, 0, sp, HF_ZI2
@@ -3182,13 +3202,13 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     IS_ZERO sp, SW_DEN, 96
     b.ne    1f
     F2MUL   sp, SW_T, x21, 192, x21, 0      /* x1 = B' / (Z A') */
-    C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_T
-    F2MUL   sp, SW_X1, x21, 96, sp, SW_T
+    C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_S
+    F2MUL   sp, SW_X1, x21, 96, sp, SW_S
     b       2f
 1:  C2      crypto_bls_fp2_neg, sp, SW_S, x21, 96      /* x1 = (-B' / A') (1 + 1 / denom) */
-    C2      crypto_bls_fp2_inverse, sp, SW_T, x21, 0
+    C2      crypto_bls_fp2_inverse, x21, 0, sp, SW_T
     F2MUL   sp, SW_S, sp, SW_S, sp, SW_T
-    C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_DEN
+    C2      crypto_bls_fp2_inverse, sp, SW_DEN, sp, SW_T
     adr     x9, 900f
     add     x9, x9, #BLS_FP_RECORD_ONE
     add     x0, sp, #SW_T
@@ -3280,10 +3300,10 @@ LOCAL_FUNCTION crypto_bls_iso_map_g2
     b.eq    1f
     IS_ZERO sp, IM_YD, 96
     b.eq    1f
-    C2      crypto_bls_fp2_inverse, sp, IM_T, sp, IM_XD
+    C2      crypto_bls_fp2_inverse, sp, IM_XD, sp, IM_T
     F2MUL   x19, 0, sp, IM_XN, sp, IM_T
     F2MUL   sp, IM_YN, x20, 96, sp, IM_YN
-    C2      crypto_bls_fp2_inverse, sp, IM_T, sp, IM_YD
+    C2      crypto_bls_fp2_inverse, sp, IM_YD, sp, IM_T
     F2MUL   x19, 96, sp, IM_YN, sp, IM_T
     SET_ONE x19, 192
     ZERO    x19, 240, 48
@@ -3884,10 +3904,10 @@ LOCAL_FUNCTION crypto_bls_fp6_inverse
     F2MUL   sp, N6_U, x20, 96, sp, N6_T2
     F2NR    sp, N6_U, sp, N6_U
     F2ADD   sp, N6_D, sp, N6_D, sp, N6_U
-    C2      crypto_bls_fp2_inverse, sp, N6_D, sp, N6_D
-    F2MUL   x19, 0, sp, N6_T0, sp, N6_D
-    F2MUL   x19, 96, sp, N6_T1, sp, N6_D
-    F2MUL   x19, 192, sp, N6_T2, sp, N6_D
+    C2      crypto_bls_fp2_inverse, sp, N6_D, sp, N6_U
+    F2MUL   x19, 0, sp, N6_T0, sp, N6_U
+    F2MUL   x19, 96, sp, N6_T1, sp, N6_U
+    F2MUL   x19, 192, sp, N6_T2, sp, N6_U
     LEAVE   0, N6_SIZE
 END_FUNCTION crypto_bls_fp6_inverse
 

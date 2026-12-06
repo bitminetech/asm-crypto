@@ -940,6 +940,19 @@ BLS_FP_INVERSE = Proof(
 )
 
 
+def check_bls_fp2_inverse_artifacts(build, nm, root):
+    from check_bls_fp2_inverse_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_INVERSE = Proof(
+    "bls-fp2-inverse", "BlsFp2Inverse", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_inverse",), check_bls_fp2_inverse_artifacts, KECCAK.targets,
+    module="BlsFp2InverseEqual", review_name="bls-fp2-inverse",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_fp_canonical_artifacts(build, nm, root):
     from check_bls_fp_canonical_linked_images import check
     return check(build, nm, root)
@@ -1723,6 +1736,7 @@ def main():
     selection.add_argument("--bls-fp-canonical", dest="proof", action="store_const", const=BLS_FP_CANONICAL)
     selection.add_argument("--bls-fp-pow", dest="proof", action="store_const", const=BLS_FP_POW)
     selection.add_argument("--bls-fp-inverse", dest="proof", action="store_const", const=BLS_FP_INVERSE)
+    selection.add_argument("--bls-fp2-inverse", dest="proof", action="store_const", const=BLS_FP2_INVERSE)
     selection.add_argument("--bls-fp-from-bytes", dest="proof", action="store_const", const=BLS_FP_FROM_BYTES)
     selection.add_argument("--bls-fp-to-bytes", dest="proof", action="store_const", const=BLS_FP_TO_BYTES)
     selection.add_argument("--bls-fp-sign-bit", dest="proof", action="store_const", const=BLS_FP_SIGN_BIT)

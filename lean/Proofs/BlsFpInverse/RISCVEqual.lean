@@ -22,6 +22,12 @@ open EthLib.Base.ByteOrder (ofLE ofLE_toLE toLE)
 set_option maxRecDepth 20000
 set_option maxHeartbeats 7000000
 
+/-- The top-level caller bounds machine permissions to this leaf's borrow.
+A nested caller can instead carry permission evidence for its enclosing borrow. -/
+structure ClosedInvocation (base : Addr) where
+  call : Invocation base
+  permissions : Crypto.HMACSHA256.RISCV64.ScopedPermissions (scope base call.cpu) call.cpu.mem
+
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected
   event : Nat → CPU → AccessEvent
@@ -104,47 +110,47 @@ private theorem link_borrowed {base : Addr} (c : Invocation base)
   exact .inl (.inl (caller_region_contains_offset (inverseArea base)
     c.inversePlacement.window.noWrap (46 + i) bound))
 
-private theorem prelude_valid : (preludeImage.all fun data => (decodeChunk data).any validPoly) = true := by
+theorem prelude_valid : (preludeImage.all fun data => (decodeChunk data).any validPoly) = true := by
   decide +kernel
 
-private theorem tail_valid : (tailImage.all fun data => (decodeChunk data).any validPoly) = true := by
+theorem tail_valid : (tailImage.all fun data => (decodeChunk data).any validPoly) = true := by
   decide +kernel
 
-private theorem prelude_decode (m : Machine) (idx : Nat) (profile : DecodeProfile m) (fits : idx < preludeImage.length) :
+theorem prelude_decode (m : Machine) (idx : Nat) (profile : DecodeProfile m) (fits : idx < preludeImage.length) :
     ChunkImageDecodeAt polyInstruction decodeChunk preludeImage m idx := by
   apply blsfpinversepreludeDecodeAtStarts m profile
   have starts := Option.some.inj blsfpinversepreludeDecodeStartsComplete
   rw [← starts]
   exact List.mem_range.mpr fits
 
-private theorem tail_decode (m : Machine) (idx : Nat) (profile : DecodeProfile m) (fits : idx < tailImage.length) :
+theorem tail_decode (m : Machine) (idx : Nat) (profile : DecodeProfile m) (fits : idx < tailImage.length) :
     ChunkImageDecodeAt polyInstruction decodeChunk tailImage m idx := by
   apply blsfpinversetailDecodeAtStarts m profile
   have starts := Option.some.inj blsfpinversetailDecodeStartsComplete
   rw [← starts]
   exact List.mem_range.mpr fits
 
-private theorem run_scheduled {base : Addr} (c : Invocation base) (env : c.Environment)
-    {events : List (List Access)} {serial : CPU} (native : Native c events serial) :
-    ∃ out, SailExecution env events out ∧ Result c out ∧
-      ∀ e ∈ events, ∀ a ∈ e.map memoryEvent, CallAccess (scope base c.cpu) a := by
+private theorem run_scheduled {base : Addr} (c : ClosedInvocation base) (env : c.call.Environment)
+    {events : List (List Access)} {serial : CPU} (native : Native c.call events serial) :
+    ∃ out, SailExecution env events out ∧ Result c.call out ∧
+      ∀ e ∈ events, ∀ a ∈ e.map memoryEvent, CallAccess (scope base c.call.cpu) a := by
   have platform := native.platform
   cases native with
   | @call s front middle back prologue power powered tail =>
     have prefixRights := prologue.borrowed_accesses c.permissions
-    have childPermissions := c.permissions.preserved (prelude_permissions c.cpu)
+    have childPermissions := c.permissions.preserved (prelude_permissions c.call.cpu)
     have midRights := power.borrowed childPermissions
     have tailPermissions := c.permissions.preserved powered.permission
     have endRights := tail.borrowed_accesses tailPermissions
     obtain ⟨mEntry, afterEntry, first, entryView, entryStable, entryAgrees⟩ :=
-      schedule_segment (env := env.schedule) (prelude_access c) prologue c.permissions 0
+      schedule_segment (env := env.schedule) (prelude_access c.call) prologue c.permissions 0
         (BorrowAgreement.refl _ _) prelude_valid prelude_decode env.board env.initial
     obtain ⟨mPower, enteredChild, link, enteredEq, childView, linkStable, childAgrees⟩ :=
-      schedule_link c (env := env.schedule) front.length entryAgrees (env.board.of_system entryStable) entryView
+      schedule_link c.call (env := env.schedule) front.length entryAgrees (env.board.of_system entryStable) entryView
     obtain ⟨afterChild, middleSchedule, middleAgrees⟩ :=
-      power.schedule env.schedule (held_power c) midRights (front.length + 1) enteredChild childAgrees
+      power.schedule env.schedule (held_power c.call) midRights (front.length + 1) enteredChild childAgrees
     obtain ⟨mReturn, childRun, afterView, powerStable⟩ :=
-      middleSchedule.to_sail ⟨held_power c, env.ram⟩ midRights
+      middleSchedule.to_sail ⟨held_power c.call, env.ram⟩ midRights
         (env.board.of_system (entryStable.trans linkStable)) childView
     obtain ⟨final, out, last, outView, tailStable, outAgrees⟩ :=
       schedule_segment (env := env.schedule) (tail_access powered) tail tailPermissions
@@ -153,31 +159,31 @@ private theorem run_scheduled {base : Addr} (c : Invocation base) (env : c.Envir
     refine ⟨out, ⟨front, middle, back, mEntry, mPower, mReturn, final, afterEntry, enteredChild,
       afterChild, rfl, first, link, enteredEq, childRun, last, outView,
       ((entryStable.trans linkStable).trans powerStable).trans tailStable⟩,
-      scheduled_result c (serial_result powered) platform outAgrees, ?_⟩
+      scheduled_result c.call (serial_result powered) platform outAgrees, ?_⟩
     intro e observed a member
     obtain ⟨access, inside, rfl⟩ := List.mem_map.mp member
     simp only [List.mem_append] at observed
     rcases observed with h | h | h | h
     · exact prefixRights e h access inside
-    · exact link_borrowed c e h access inside
+    · exact link_borrowed c.call e h access inside
     · exact midRights e h access inside
     · exact endRights e h access inside
 
 def specification : BorrowedNative where
   State := CPU
   Event := List Access
-  Call := Invocation
-  Environment := Invocation.Environment
+  Call := ClosedInvocation
+  Environment c := c.call.Environment
   Profile := fun _ => List Access → Nat
-  scope := fun {base} c => scope base c.cpu
+  scope := fun {base} c => scope base c.call.cpu
   accesses := List.map memoryEvent
   environmentAccess env := env.event
   permittedEnvironment env tick s := env.permitted tick s
-  result := Result
+  result c := Result c.call
   stepBound := fun _ => instructionBound
   scheduled := fun _ env events out => SailExecution env events out
   costed := fun _ env profile events out cost => SailExecution env events out ∧ cost = (events.map profile).sum
-  samePublic := SamePublic
+  samePublic c d := SamePublic c.call d.call
 
 namespace bls_fp_inverse
 
@@ -186,7 +192,7 @@ def requirements : Stateless.Requirements := specification.requirements
 theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ _ => 1) (fun proof => proof.1)
   · intro base c env
-    obtain ⟨_, _, events, bound, native, _⟩ := paired (c := c) (d := c) ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨_, _, events, bound, native, _⟩ := paired (c := c.call) (d := c.call) ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨out, run, value, grants⟩ := run_scheduled c env native
     exact ⟨out, events, run, bound, value, grants⟩
   · intro base c d envC envD same profile

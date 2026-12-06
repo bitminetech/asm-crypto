@@ -115,7 +115,7 @@ CHUNK_GROUPS = {
 }
 IMAGE_GROUPS = (
     "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
-    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", *CHUNK_GROUPS,
+    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp2-inverse", *CHUNK_GROUPS,
 )
 
 
@@ -202,6 +202,15 @@ def images(family):
                         f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
                         f"(fun idx => {legacy} {chunks}[idx]!)",
                         "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "bls-fp2-inverse":
+        chunks = "Crypto.BlsFp2Inverse.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsFp2Inverse", ("Models.RISCV64SailDecodeAES", "Models.BlsFp2InverseImage"),
+                    instruction_chunks("BlsFp2Inverse", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=18)
         return
     if family == "p256-mod-mul":
         chunks = "Crypto.P256.ModMul.RISCV64.instructions"

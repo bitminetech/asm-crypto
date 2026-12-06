@@ -24,7 +24,7 @@ EXPONENT = (power.mul.P - 2).to_bytes(48, "little")
 SIZES = {"arm64": 0x50, "x86_64": 0x37, "riscv64": 0x52}
 CALLERS = {
     "crypto_bls_g1_affine": {"arm64": 0x104, "x86_64": 0x11E, "riscv64": 0xBE},
-    "crypto_bls_fp2_inverse": {"arm64": 0xB0, "x86_64": 0x96, "riscv64": 0x88},
+    "crypto_bls_fp2_inverse": {"arm64": 0x94, "x86_64": 0x94, "riscv64": 0x62},
     "crypto_bls_fp2_sqrt": {"arm64": 0x1FC, "x86_64": 0x2D7, "riscv64": 0x16E},
 }
 
