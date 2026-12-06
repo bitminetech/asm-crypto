@@ -61,6 +61,8 @@ private theorem local_stack {base : Val} (call : Invocation base) :
   rw [BitVec.sub_sub]
   rfl
 
+attribute [local irreducible] powerFinished
+
 private theorem reading_copy {base : Val} (call : Invocation base) (ran : Powered call) :
     ReadingCopy (powerFinished base call.cpu) 32 4 := by
   let s := call.cpu
@@ -71,10 +73,10 @@ private theorem reading_copy {base : Val} (call : Invocation base) (ran : Powere
     have := i.isLt; have := j.isLt; omega
   rw [stackCopySource, stackCopyTarget, ran.stack, ran.destination, local_stack call,
     BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add, ← BitVec.ofNat_add,
-    ← show BitVec.ofNat 64 80 = 80#64 from rfl, ← BitVec.ofNat_add]
+    ← show BitVec.ofNat 64 80 = 80#64 from rfl, ← BitVec.ofNat_add, ← Nat.add_assoc 80 32]
   let p := (stackRegion s).base + BitVec.ofNat 64 (112 + (8 * i.val + j.val))
   change 8 * i.val ≤ (p - (outputRegion s).base).toNat
-  have bound := caller_outside_delta (outputRegion s) call.outputValid p
+  have bound : 32 ≤ (p - (outputRegion s).base).toNat := caller_outside_delta (outputRegion s) call.outputValid p
     (fun h => call.stackOutput p ⟨caller_region_contains_offset _ call.stack_valid _ span, h⟩)
   exact le_trans (by have := i.isLt; omega) bound
 
@@ -87,14 +89,15 @@ private theorem saved_before_copy {base : Val} (call : Invocation base) (ran : P
     rw [ran.entryStack, local_stack call, BitVec.add_sub_cancel]
   have address : p = (stackRegion s).base + BitVec.ofNat 64 (152 + i.val) := by
     rw [show p = _ from saved_position s i, local_stack call, BitVec.add_assoc, ← BitVec.ofNat_add, ← Nat.add_assoc]
-    rfl
   have outside : ¬(loopAuthority call.auth ((powerEntered s).regs.get .rsp)).writable p := by
     intro write
     have short := write.2
     rw [pointer, address, address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := i.isLt; omega)] at short
     omega
   obtain ⟨_, path⟩ := ran.loop
-  have keep := congrArg (fun b : BitVec 8 => some (none, b)) (path.keeps_unwritable p outside)
+  have keep : (byteView (powerFinished base s).mem).cells p = (byteView (powerEntered s).mem).cells p :=
+    congrArg (fun b : BitVec 8 => some (none, b)) (path.keeps_unwritable p outside)
+  change (byteView (powerFinished base s).mem).cells p = (byteView (powerSaved s).mem).cells p
   exact keep.trans (entered_saved s call.live i)
 
 theorem status_view (s : Cpu) (live : s.ms = none) :
@@ -118,16 +121,16 @@ private theorem saved_after_status {base : Val} (call : Invocation base) (ran : 
     by_cases fit : i.val < 48
     · have address : p = (stackRegion s).base + BitVec.ofNat 64 (152 + i.val) := by
         rw [show p = _ from saved_position s i, local_stack call, BitVec.add_assoc, ← BitVec.ofNat_add, ← Nat.add_assoc]
-        rfl
       rw [address] at h
       exact call.stackOutput _ ⟨caller_region_contains_offset _ call.stack_valid _ (by
         change 152 + i.val < 200; omega), h⟩
     · have address : p = (returnRegion s).base + BitVec.ofNat 64 (i.val - 48) := by
         have index : i.val = 48 + (i.val - 48) := by omega
+        have delta : BitVec.ofNat 64 i.val = 48#64 + BitVec.ofNat 64 (i.val - 48) := by
+          rw [← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add, ← index]
         unfold p
-        rw [index, BitVec.ofNat_add, ← BitVec.add_assoc]
-        rw [savedBase, show BitVec.ofNat 64 48 = 48#64 from rfl, BitVec.sub_add_cancel]
-        rfl
+        change savedBase s + BitVec.ofNat 64 i.val = s.regs.get .rsp + BitVec.ofNat 64 (i.val - 48)
+        rw [delta, ← BitVec.add_assoc, savedBase, BitVec.sub_add_cancel]
       rw [address] at h
       exact call.outputReturn _ ⟨h, caller_region_contains_offset _ call.returnValid _ (by
         change i.val - 48 < 8
@@ -161,29 +164,37 @@ theorem finish {base : Val} (call : Invocation base) : Finished call := by
   obtain ⟨_, path⟩ := ran.path
   have input : FieldReadBytes call.auth (last.regs.get .rsp + 32#64) 32 := by
     intro j fit
-    rw [ran.stack, local_stack call, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add]
+    have address : last.regs.get .rsp + 32#64 + BitVec.ofNat 64 j =
+        (stackRegion s).base + BitVec.ofNat 64 (112 + j) := by
+      rw [ran.stack, local_stack call, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.add_assoc (80#64 : Val),
+        ← show BitVec.ofNat 64 112 = (80#64 : Val) + 32#64 from rfl, ← BitVec.ofNat_add]
+    rw [address]
     exact call.stackRead (112 + j) (by omega)
   have copy := powerCopy_fromImage (image := powerImage) (base := base) (auth := call.auth) (s := last) (by decide +kernel) call.code
     (path.keeps_text call.text call.code) ran.pc ran.live input (ran.destination.symm ▸ call.outputWrite)
   have status := status_view (powerCopied last) copy.live
   have noData : observedDataGrants call.auth [successStatus] (powerCopied last) :=
-    ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
+    ⟨⟨[], rfl, by simp⟩, trivial⟩
   have zero : PowerAccess base call.auth (powerCopied last) [successStatus] :=
     fragmentPlacement_fromText (off := 197) (by decide +kernel) copy.pc copy.text call.code noData status.2.2.2
+  have copyPC : (powerCopied last).rip = base + 197#64 := copy.pc
   have pc : (powerStatus last).rip = base + 199#64 := by
-    rw [show (powerStatus last).rip = _ from status.2.2.1, copy.pc, BitVec.add_assoc]
+    rw [show (powerStatus last).rip = _ from status.2.2.1, copyPC, BitVec.add_assoc]
     rfl
   have stack : (powerStatus last).regs.get .rsp = callerStack s 72#64 := status.2.1.trans (copy.stack.trans ran.stack)
   have restore := callerPower_nativeRestore call.live status.2.2.2 stack (saved_after_status call ran copy.live) call.returnPC
+  have savedSlot : (powerStatus last).regs.get .rsp + 72#64 = savedBase s := restore.slot
   have grants : FieldReadBytes call.auth ((powerStatus last).regs.get .rsp + 72#64) 56 := by
-    rw [restore.slot]
+    rw [savedSlot]
     intro j fit
     by_cases inside : j < 48
-    · rw [← stack_pointer s 152 48 (by decide), BitVec.add_assoc, ← BitVec.ofNat_add]
+    · have source : savedBase s = (stackRegion s).base + 152#64 := (stack_pointer s 152 48 (by decide)).symm
+      rw [source, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact call.stackRead (152 + j) (by omega)
     · have jShape : j = 48 + (j - 48) := by omega
-      rw [jShape, BitVec.ofNat_add, ← BitVec.add_assoc, savedBase,
-        show BitVec.ofNat 64 48 = 48#64 from rfl, BitVec.sub_add_cancel]
+      have delta : BitVec.ofNat 64 j = 48#64 + BitVec.ofNat 64 (j - 48) := by
+        rw [← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add, ← jShape]
+      rw [delta, ← BitVec.add_assoc, savedBase, BitVec.sub_add_cancel]
       exact call.returnRead (j - 48) (by omega)
   have tail : PowerAccess base call.auth (powerStatus last) powerRestore :=
     powerRestore_fromImage (offset := 199) (by decide +kernel)

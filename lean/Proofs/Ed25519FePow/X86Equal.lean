@@ -48,23 +48,31 @@ private theorem borrowed_code {base : Val} (call : Invocation base) (routine : R
 
 set_option maxRecDepth 8192 in
 private theorem lift_result {base : Val} (call : Invocation base) (env : call.environment)
-    (finished : Finished call) {events}
-    (path : LinkedReplay base call.auth call.cpu events (powerReturned (powerFinished base call.cpu))) :
+    {serial : Cpu} {events} (path : LinkedReplay base call.auth call.cpu events serial)
+    (value : RepresentsPower (fieldAt call.cpu (call.cpu.regs.get .rdi)) (fieldAt call.cpu (call.cpu.regs.get .rsi))
+      (fieldAt serial (call.cpu.regs.get .rdx)))
+    (status : serial.regs.get .rax = 0#64) (pc : serial.rip = call.cpu.mem.readSize .q (call.cpu.regs.get .rsp))
+    (stack : serial.regs.get .rsp = call.cpu.regs.get .rsp + 8#64)
+    (regs : ∀ i : Fin 6, serial.regs.get (savedReg i) = call.cpu.regs.get (savedReg i))
+    (live : serial.ms = none) :
     ∃ out, LinkedSchedule base call.auth env 0 call.cpu events out ∧ Result call out := by
-  let serial := powerReturned (powerFinished base call.cpu)
-  obtain ⟨memory, run, held⟩ := path.scheduled call.permissions (borrowed_code call) env 0 call.cpu.mem
-    (KeepsBorrowed.refl _ _)
+  obtain ⟨memory, run, held⟩ := path.scheduled (scope := scope base call.cpu) call.permissions
+    (borrowed_code call) env 0 call.cpu.mem (KeepsBorrowed.refl _ _)
   let out : Cpu := {serial with mem := memory}
   have dest : fieldAt out (call.cpu.regs.get .rdx) = fieldAt serial (call.cpu.regs.get .rdx) := by
     apply fieldAt_agrees
     intro j
-    exact congrArg (fun b : BitVec 8 => some (none, b))
-      (held _ (.inr (.inr (caller_region_contains_offset _ call.outputValid j.val j.isLt)))).symm
+    let p := (outputRegion call.cpu).base + BitVec.ofNat 64 j.val
+    have protectedByte : (scope base call.cpu).protected p :=
+      .inr (.inr (caller_region_contains_offset (outputRegion call.cpu) call.outputValid j.val j.isLt))
+    have same : memory.read p = serial.mem.read p := held p protectedByte
+    exact congrArg (fun b : BitVec 8 => some (none, b)) same
   have shared (p : Val) (read : (scope base call.cpu).shared p) (outside : ¬(scope base call.cpu).exclusive p) :
       out.mem.read p = call.cpu.mem.read p :=
-    (held p (.inl read)).symm.trans (path.keeps_unwritable p (fun write => outside (call.permissions.write p write)))
-  exact ⟨out, run, dest.symm ▸ finished.value, finished.status, finished.abi.pc,
-    finished.abi.rsp, finished.abi.registers, finished.abi.live, path.platform, shared⟩
+    (held p (.inl read)).trans (path.keeps_unwritable p (fun write => outside (call.permissions.write p write)))
+  have good := (congrArg (RepresentsPower (fieldAt call.cpu (call.cpu.regs.get .rdi))
+    (fieldAt call.cpu (call.cpu.regs.get .rsi))) dest).mpr value
+  exact ⟨out, run, good, status, pc, stack, regs, live, path.platform, shared⟩
 
 attribute [local irreducible] powerFinished powerReturned
 
@@ -74,7 +82,17 @@ private theorem complete : specification.Complete := by
   have self : SamePublic call call := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   have finished := finish call
   obtain ⟨events, path, _, bound⟩ := matched_call self finished finished
-  obtain ⟨out, ran, valid⟩ := lift_result call env finished path
+  let last := powerFinished base call.cpu
+  have shape : powerReturned last = run Crypto.Ed25519.PublicKey.X86_64.powerRestore (powerStatus last) := by
+    unfold powerReturned; rfl
+  have pc : (powerReturned last).rip = call.cpu.mem.readSize .q (call.cpu.regs.get .rsp) :=
+    (congrArg Cpu.rip shape).trans finished.abi.pc
+  have stack : (powerReturned last).regs.get .rsp = call.cpu.regs.get .rsp + 8#64 :=
+    (congrArg (fun cpu : Cpu => cpu.regs.get .rsp) shape).trans finished.abi.rsp
+  have saved (i : Fin 6) : (powerReturned last).regs.get (savedReg i) = call.cpu.regs.get (savedReg i) :=
+    (congrArg (fun cpu : Cpu => cpu.regs.get (savedReg i)) shape).trans (finished.abi.registers i)
+  have live : (powerReturned last).ms = none := (congrArg Cpu.ms shape).trans finished.abi.live
+  obtain ⟨out, ran, valid⟩ := lift_result call env path finished.value finished.status pc stack saved live
   exact ⟨out, events, ran, bound, valid, fun e present _ member =>
     (List.mem_singleton.mp member).symm ▸ path.borrowed call.permissions e present⟩
 

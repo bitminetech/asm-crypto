@@ -228,13 +228,11 @@ private theorem saved_cell {base : Word} (call : Invocation base) (run : Powered
       (powerStoreWords_outside last.mem (last.readReg64 .x19) p words outside)
   exact afterCopy.trans (keep.trans initialCell)
 
-private theorem saved_word {base : Word} (call : Invocation base) (run : Powered base call.cpu)
-    (copied : Copied base call.cpu) (i : Fin 12) :
-    let s := call.cpu
-    (powerCopied (powerFinished base s)).mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+private theorem saved_word (s : State) (resultMem : Memory)
+    (savedCells : ∀ j : Fin 96, let p := s.sp - 96#64 + BitVec.ofNat 64 j.val
+      resultMem.cells p = (frameMem s 96#64).cells p)
+    (i : Fin 12) : resultMem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
       s.readReg64 (savedRegister i.val) := by
-  let s := call.cpu
-  let resultMem := (powerCopied (powerFinished base s)).mem
   let savedMem := frameMem s 96#64
   let position := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)
   have cells (j : Fin 8) : resultMem.cells (position + BitVec.ofNat 64 j.val) =
@@ -243,7 +241,7 @@ private theorem saved_word {base : Word} (call : Invocation base) (run : Powered
       unfold position
       rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact (congrArg resultMem.cells address).trans
-      ((saved_cell call run copied ⟨8 * i.val + j.val, by have := i.isLt; have := j.isLt; omega⟩).trans
+      ((savedCells ⟨8 * i.val + j.val, by have := i.isLt; have := j.isLt; omega⟩).trans
         (congrArg savedMem.cells address.symm))
   have same : resultMem.read64 position = savedMem.read64 position := read64_eq_of_cells _ cells
   have slot : savedMem.read64 position = s.readReg64 (savedRegister i.val) :=
@@ -251,6 +249,7 @@ private theorem saved_word {base : Word} (call : Invocation base) (run : Powered
   exact same.trans slot
 
 set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3500000 in
 theorem finish {base : Word} (call : Invocation base) : Finished base call.cpu := by
   let s := call.cpu
   let last := powerFinished base s
@@ -260,10 +259,12 @@ theorem finish {base : Word} (call : Invocation base) : Finished base call.cpu :
   have regularSP : copy.sp = s.sp - 96#64 - 64#64 := by
     rw [copied.stack, BitVec.sub_sub]
     rfl
-  have abi := caller_restores s copy 64#12 call.setupAccess.save.frameAligned (fun i => by
-    change copy.mem.canRead (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true
-    rw [← copied.savedAddress]
-    exact copied.placement.restoreReadable i) (saved_word call run copied) regularSP
+  have reads (i : Fin 12) : copy.mem.canRead (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+    have address := congrArg (· + BitVec.ofNat 64 (8 * i.val)) copied.savedAddress
+    exact (congrArg (fun p => copy.mem.canRead p 8) address).symm.trans (copied.placement.restoreReadable i)
+  have words : ∀ i : Fin 12, copy.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+      s.readReg64 (savedRegister i.val) := saved_word s copy.mem (saved_cell call run copied)
+  have abi := caller_restores s copy 64#12 call.setupAccess.save.frameAligned reads words regularSP
     (copied.placement.copyLive.trans call.live.symm)
   have returnLive : (powerReturned last).status = .Running := abi.2.2.1.trans call.live
   have returnPath := PowerPath.fragment power_decodes.2.2.2.2.2.2.2.2.2 copied.placement.copyPC

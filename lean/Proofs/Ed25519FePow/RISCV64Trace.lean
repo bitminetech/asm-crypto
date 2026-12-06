@@ -88,26 +88,27 @@ private theorem matched_exit {s t : CPU} {a b : BorrowScope}
     ∃ events, BorrowedSailTrace a.protected s events (powerReturned s) ∧
       BorrowedSailTrace b.protected t events (powerReturned t) ∧
       events.length = powerOutputCode.length + [successStatus].length + powerReturnCode.length := by
-  obtain ⟨_, copyA, copyB, copied, copyCount⟩ := borrowedSegment_matchedPublic_count ea.copy eb.copy
+  obtain ⟨copyEvents, copyA, copyB, copied, copyCount⟩ := borrowedSegment_matchedPublic_count ea.copy eb.copy
     sa sb
     (by decide +kernel) (by decide +kernel) output_decode
     (show publicPath powerOutputCode [0, 2, 8] = some outputRegs from by decide +kernel) (output_public ready)
-  obtain ⟨_, zeroA, zeroB, zeroed, zeroCount⟩ := borrowedSegment_matchedPublic_count ea.status eb.status
+  obtain ⟨zeroEvents, zeroA, zeroB, zeroed, zeroCount⟩ := borrowedSegment_matchedPublic_count ea.status eb.status
     (sa.preserved copyA.permissions) (sb.preserved copyB.permissions)
     (by decide +kernel) (by decide +kernel) status_decode
     (show publicPath [successStatus] outputRegs = some statusRegs from by decide +kernel) copied
   have copyShape (u : CPU) : powerCopied u = execute [successStatus] (execute powerOutputCode u) := by
     simp only [powerCopied, execute_append]
-  have tailA : BorrowedSailTrace a.protected (execute powerOutputCode s) _ (powerCopied s) :=
-    (copyShape s).symm ▸ zeroA
-  have tailB : BorrowedSailTrace b.protected (execute powerOutputCode t) _ (powerCopied t) :=
-    (copyShape t).symm ▸ zeroB
-  have fullA := copyA.append tailA
-  have fullB := copyB.append tailB
-  have finalFlow : PublicFlow [0, 2] (powerCopied s) (powerCopied t) := by
-    rw [copyShape, copyShape]
-    have included : ∀ r : Reg, r ∈ [0, 2] → r ∈ statusRegs := by decide +kernel
-    exact ⟨zeroed.pc, fun r hr => zeroed.regs r (included r hr)⟩
+  have tailA : BorrowedSailTrace a.protected (execute powerOutputCode s) zeroEvents (powerCopied s) :=
+    (congrArg (BorrowedSailTrace a.protected (execute powerOutputCode s) zeroEvents) (copyShape s)).mpr zeroA
+  have tailB : BorrowedSailTrace b.protected (execute powerOutputCode t) zeroEvents (powerCopied t) :=
+    (congrArg (BorrowedSailTrace b.protected (execute powerOutputCode t) zeroEvents) (copyShape t)).mpr zeroB
+  have fullA : BorrowedSailTrace a.protected s (copyEvents ++ zeroEvents) (powerCopied s) := copyA.append tailA
+  have fullB : BorrowedSailTrace b.protected t (copyEvents ++ zeroEvents) (powerCopied t) := copyB.append tailB
+  have included : ∀ r : Reg, r ∈ [0, 2] → r ∈ statusRegs := by decide +kernel
+  have flow : PublicFlow [0, 2] (execute [successStatus] (execute powerOutputCode s))
+      (execute [successStatus] (execute powerOutputCode t)) := ⟨zeroed.pc, fun r hr => zeroed.regs r (included r hr)⟩
+  have finalFlow : PublicFlow [0, 2] (powerCopied s) (powerCopied t) :=
+    (congrArg₂ (PublicFlow [0, 2]) (copyShape s) (copyShape t)).mpr flow
   have restoreA := borrowedSegment_observed ea.restore (by decide +kernel) (by decide +kernel) restore_decode
     (sa.preserved fullA.permissions)
   have restoreB := borrowedSegment_observed eb.restore (by decide +kernel) (by decide +kernel) restore_decode
@@ -146,8 +147,8 @@ theorem matched_call {base : Addr} {a b : Invocation base} (same : SamePublic a 
   obtain ⟨_, loopA, loopB, finished, loopCount⟩ := powerLoop_sailTraceMatched_count
     (a.permissions.preserved entryA.permissions) (b.permissions.preserved entryB.permissions)
     start 255 (by decide) ra.rounds rb.rounds m.round n.round m.index n.index words
-  have beforeA := entryA.append (shapeA.symm ▸ loopA)
-  have beforeB := entryB.append (shapeB.symm ▸ loopB)
+  have beforeA := entryA.append ((congrArg (fun last => BorrowedSailTrace (scope base a.cpu).protected s _ last) shapeA).mpr loopA)
+  have beforeB := entryB.append ((congrArg (fun last => BorrowedSailTrace (scope base b.cpu).protected t _ last) shapeB).mpr loopB)
   have ready : PowerLoopPublicMatch (powerComputed a.cpu) (powerComputed b.cpu) := shapeA.symm ▸ shapeB.symm ▸ finished
   let ea := exit_steps a ra
   let eb := exit_steps b rb
