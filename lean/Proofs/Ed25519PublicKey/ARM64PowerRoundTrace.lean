@@ -90,7 +90,7 @@ private theorem powerSquare_linkedTracePublic {base s t i} (a : PowerRoundPlacem
   obtain ⟨body, x, y, count⟩ := fieldMulPublic nativeS.square nativeT.square same
   have samePrepare : decodedEvents powerSquareArgs s = decodedEvents powerSquareArgs t :=
     powerArgs_tracePublic false (a.start.trans b.start.symm) sp
-  have sameBranch := branchObserved (304#64 - 84#64) site ((argsStack false s).trans (sp.trans (argsStack false t).symm))
+  have sameBranch := branchObserved (320#64 - 84#64) site ((argsStack false s).trans (sp.trans (argsStack false t).symm))
   have startS := powerArgs_replay power_decodes.2.2.1 a.start a.text a.squareLive
   have startT := powerArgs_replay power_decodes.2.2.1 b.start b.text b.squareLive
   have callS := LinkedReplay.from nativeS.squareLink (BLForms _)
@@ -135,7 +135,7 @@ private theorem powerProduct_linkedTracePublic {base s t i} (a : PowerRoundPlace
   obtain ⟨body, x, y, count⟩ := fieldMulPublic nativeS nativeT same
   have samePrepare : decodedEvents powerProductArgs left = decodedEvents powerProductArgs right :=
     powerArgs_tracePublic true (takesS.trans takesT.symm) sp
-  have sameBranch := branchObserved (304#64 - 116#64) site
+  have sameBranch := branchObserved (320#64 - 116#64) site
     ((argsStack true left).trans (sp.trans (argsStack true right).symm))
   have startS := powerArgs_replay power_decodes.2.2.2.2.2.1 takesS a'.text a'.siteLive
   have startT := powerArgs_replay power_decodes.2.2.2.2.2.1 takesT b'.text b'.siteLive

@@ -31,7 +31,7 @@ structure CallerPointLoopInputs (windows : Bool) (root : Val) (auth : Authority)
   frame : PointRoundStack auth s
   scalarRead : FieldReadBytes auth (s.regs.get .rbp) 32
   coeff : PointRoundCoefficient .addition (imageBase windows root .pointMul) auth s
-  literal : PointCoefficientLiteral auth (imageBase windows root .pointAdd + 3856#64) s
+  literal : PointCoefficientLiteral auth (imageBase windows root .pointAdd + 3840#64) s
   initial : accumulator s = prefixPoint q scalar 256 0
   point : (pointAt s (s.regs.get .rsp + 256#64)).point = q
   scalarPtr : s.regs.get .rbp = pointRoundStackFloor s + 1168#64

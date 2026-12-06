@@ -21,7 +21,7 @@ private theorem freezeResult (s : Arm64.State) (access : Crypto.Ed25519.Freeze.A
 
 def encodingPoint (s : Arm64.State) := pointAt s (s.readReg64 .x1)
 def encodingInverse (base : Word) (s : Arm64.State) :=
-  fieldAt (encPowered base s) ((encPowerEntry s).readReg64 .x0)
+  fieldAt (encPowered base s) ((encPowerEntry s).readReg64 .x2)
 def encodingXProduct (base : Word) (s : Arm64.State) :=
   fieldAt (encX base s) ((encXEntry base s).readReg64 .x0)
 def encodingYProduct (base : Word) (s : Arm64.State) :=
@@ -47,7 +47,7 @@ structure EncodeAfterPowerPlacement (base : Word) (s : Arm64.State) : Prop where
 structure EncodeReferencePlacement (base : Word) (s : Arm64.State) : Prop
     extends EncodeAfterPowerPlacement base s where
   power : PowerReturnMath (base + 976#64) (encPowerEntry s)
-  z : fieldAt (encPowerEntry s) ((encPowerEntry s).readReg64 .x1) = (encodingPoint s).z
+  z : fieldAt (encPowerEntry s) ((encPowerEntry s).readReg64 .x0) = (encodingPoint s).z
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in

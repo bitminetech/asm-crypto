@@ -16,7 +16,7 @@ private theorem expandArgs_effect (s : Arm64.State) :
 
 private theorem multiplyArgs_effect (s : Arm64.State) :
     let out := linkedBranch (runDecoded publicKeyMultiplyArgs s) (2352#64 - 60#64)
-    out.readReg64 .x0 = s.sp + 64#64 ∧ out.readReg64 .x1 = s.sp ∧ out.readReg64 .x2 = s.pc + 6064#64 ∧
+    out.readReg64 .x0 = s.sp + 64#64 ∧ out.readReg64 .x1 = s.sp ∧ out.readReg64 .x2 = s.pc + 6080#64 ∧
       out.readReg64 .x19 = s.readReg64 .x19 ∧ out.sp = s.sp ∧ out.mem = s.mem := by
   simp (config := {decide := true}) [publicKeyMultiplyArgs, linkedBranch, runDecoded, Arm64.execInstWithSvc,
     Arm64.evalAddSub, Arm64.State.readReg64, Arm64.State.readReg, Arm64.State.writeReg64, Arm64.State.writeReg,
@@ -43,7 +43,7 @@ theorem publicKeyMultiply_arguments (windows : Bool) (s : Arm64.State) :
     let out := publicKeyMultiplyEntry windows s
     let before := publicKeyExpanded windows s
     out.readReg64 .x0 = before.sp + 64#64 ∧ out.readReg64 .x1 = before.sp ∧
-      out.readReg64 .x2 = before.pc + 6064#64 ∧ out.readReg64 .x19 = before.readReg64 .x19 ∧
+      out.readReg64 .x2 = before.pc + 6080#64 ∧ out.readReg64 .x19 = before.readReg64 .x19 ∧
       out.sp = before.sp ∧ out.mem = before.mem :=
   multiplyArgs_effect (publicKeyExpanded windows s)
 

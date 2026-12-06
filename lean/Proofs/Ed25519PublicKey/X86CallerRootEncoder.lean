@@ -11,8 +11,8 @@ open Crypto.ARM64.Imported (caller_region_contains_offset address_reconstruct)
 
 structure RootEncoderResources (windows : Bool) (base : Val) (auth : Authority) (s : Cpu) : Prop where
   images : EncoderNativeImages windows base auth s
-  expRead : FieldReadBytes auth (base + 7056#64) 32
-  expWords : ∀ j : Fin 4, s.mem.readSize .q (base + 7056#64 + BitVec.ofNat 64 (8 * j.val)) =
+  expRead : FieldReadBytes auth (base + 7040#64) 32
+  expWords : ∀ j : Fin 4, s.mem.readSize .q (base + 7040#64 + BitVec.ofNat 64 (8 * j.val)) =
     Crypto.X25519.Invert.exponentWord j.val
   stackRead : FieldReadBytes auth (rootPointStackFloor s) 1416
   stackWrite : FieldWriteBytes auth (rootPointStackFloor s) 1416
@@ -24,7 +24,7 @@ theorem rootEncoderOffset (windows : Bool) (base : Val) :
 set_option maxRecDepth 8192 in
 private theorem rootEncoderExponent (windows : Bool) (base : Val) :
     literalRegion (x86Profile windows) base .exponent =
-      ⟨imageBase windows base .pointEncode + 2384#64, 32⟩ := by
+      ⟨imageBase windows base .pointEncode + 2368#64, 32⟩ := by
   cases windows <;> simp only [x86Profile, literalRegion, literalExtent, regionAt, imageBase, routineExtent, BitVec.add_assoc] <;> rfl
 
 private theorem encoderPosition {windows base auth s called} (dispatch : CallerEncodeDispatchState windows base auth s called) :
@@ -60,11 +60,11 @@ theorem rootEncoder_table {windows base auth s called}
     (geometry : CallerGeometry (x86Profile windows) base (s.regs.get .rsp) (s.regs.get .rdi) (s.regs.get .rsi))
     (rights : ScopedAuthority (publicKeyScope windows base s) auth)
     (dispatch : CallerEncodeDispatchState windows base auth s called) :
-    EncoderExponentMemory auth (imageBase windows base .pointEncode + 2384#64) called := by
-  have addr : imageBase windows base .pointEncode + 2384#64 = base + 7056#64 := by
+    EncoderExponentMemory auth (imageBase windows base .pointEncode + 2368#64) called := by
+  have addr : imageBase windows base .pointEncode + 2368#64 = base + 7040#64 := by
     rw [rootEncoderOffset, BitVec.add_assoc]
     rfl
-  have table : EncoderExponentMemory auth (imageBase windows base .pointEncode + 2384#64) s := by
+  have table : EncoderExponentMemory auth (imageBase windows base .pointEncode + 2368#64) s := by
     refine ⟨addr.symm ▸ memory.expRead, ?_, addr.symm ▸ memory.expWords⟩
     intro j fit
     have hit : j < (literalRegion (x86Profile windows) base .exponent).bytes := by
@@ -127,7 +127,7 @@ private theorem encoderNativeResult {windows root auth s}
 set_option maxRecDepth 8192 in
 theorem callerEncoder_fromMemory {windows root auth s}
     (start : CallerEncoderStartMemory windows root auth s)
-    (table : EncoderExponentMemory auth (imageBase windows root .pointEncode + 2384#64) s)
+    (table : EncoderExponentMemory auth (imageBase windows root .pointEncode + 2368#64) s)
     (dest : FieldWriteBytes auth (s.regs.get .rdi) 32) (apart : EncoderOutputSeparation s)
     (link : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
     CallerEncoderResult windows root auth s := by

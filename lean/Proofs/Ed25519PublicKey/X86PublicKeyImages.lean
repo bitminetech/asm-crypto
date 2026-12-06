@@ -19,7 +19,7 @@ def publicKeyExpandArgs : List Instr :=
     ⟨.lea .q .rdi {base := some .rsp}, 4⟩]
 def publicKeyMultiplyArgs : List Instr :=
   [⟨.lea .q .rdi {base := some .rsp, disp := 64#64}, 5⟩,
-    ⟨.lea .q .rsi {base := some .rsp}, 4⟩, ⟨.lea .q .rdx {ripRel := true, disp := 0x1c88#64}, 7⟩]
+    ⟨.lea .q .rsi {base := some .rsp}, 4⟩, ⟨.lea .q .rdx {ripRel := true, disp := 0x1c78#64}, 7⟩]
 def publicKeyEncodeArgs : List Instr :=
   [⟨.mov .q (.reg .rdi) (.reg .rbx), 3⟩, ⟨.lea .q .rsi {base := some .rsp, disp := 64#64}, 5⟩]
 def publicKeyRestore := [⟨.mov .d (.reg .rax) (.imm 0#64), 5⟩] ++ returnCode 200#64 7

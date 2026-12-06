@@ -39,7 +39,7 @@ private theorem exponentSavedCells {base s} (path : PowerPlacement base s) (fram
 
 set_option maxRecDepth 8192 in
 private theorem inverseCopy_savedCells {base root s} (tail : PowerReturnMath base s)
-    (stack : s.sp = root - 480#64) (out : s.readReg64 .x0 = root - 480#64)
+    (stack : s.sp = root - 480#64) (out : s.readReg64 .x2 = root - 480#64)
     (j : Fin 96) :
     let p := s.sp - 96#64 + BitVec.ofNat 64 j.val
     (powerCopied base s).mem.cells p = (powerFinished base s).mem.cells p := by
@@ -82,10 +82,21 @@ private theorem finishPowerABI {base s} (frame : SnapshotFrameGrant s) (tail : P
       (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [← saveSP]
     exact tail.readable i
+  let before := powerCopied base s
+  let ready := powerStatusReady before
+  have shape := powerStatus_frame before
+  have loads (i : Fin 12) : ready.mem.canRead (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+    rw [show ready.mem = before.mem from shape.2.1]
+    exact reads i
+  have saved (i : Fin 12) : ready.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+      s.readReg64 (savedRegister i.val) := by
+    rw [show ready.mem = before.mem from shape.2.1]
+    exact words i
   obtain ⟨pc, sp, live, memory, regs⟩ :=
-    Crypto.AES128CTR.ARM64.caller_restores s (powerCopied base s) 64#12 frame.frameAligned reads words stack status
+    Crypto.AES128CTR.ARM64.caller_restores s ready 64#12 frame.frameAligned loads saved
+      (shape.1.trans stack) (shape.2.2.1.trans status)
   unfold powerReturned powerRestore
-  exact ⟨memory, sp, pc, live, regs⟩
+  exact ⟨memory.trans shape.2.1, sp, pc, live, regs⟩
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
@@ -93,7 +104,7 @@ theorem powerABI_fromCallerStack {base root s} (path : PowerPlacement base s)
     (frame : SnapshotFrameGrant s) (tail : PowerReturnMath base s)
     (avail : 1504 ≤ root.toNat) (align : root &&& 15#64 = 0#64)
     (stack : s.sp = root - 480#64)
-    (inp : s.readReg64 .x1 = root - 160#64) (out : s.readReg64 .x0 = root - 480#64)
+    (inp : s.readReg64 .x0 = root - 160#64) (out : s.readReg64 .x2 = root - 480#64)
     (grants : PointStackGrants root s) :
     SeedFrameRestored s (powerCopied base s) (powerReturned base s) := by
   have seed := (powerSeed_fromCallerStack frame avail align stack inp grants).1
@@ -114,7 +125,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
 theorem powerCopied_keepsAbove {base s} (path : PowerPlacement base s)
     (frame : SnapshotFrameGrant s) (tail : PowerReturnMath base s)
-    (seed : PowerSeedAccess (powerSaved s)) (dst : s.readReg64 .x0 = s.sp)
+    (seed : PowerSeedAccess (powerSaved s)) (dst : s.readReg64 .x2 = s.sp)
     (off : Nat) (above : 32 ≤ off) (limit : off ≤ 864) :
     let p := s.sp + BitVec.ofNat 64 off
     (powerCopied base s).mem.cells p = s.mem.cells p := by

@@ -96,7 +96,7 @@ private theorem pointArgs_observations (s : Arm64.State) (call : PointCall) :
   let cpuB := runDecoded [prepareAddress call.left .x1] cpuA
   let third := match call.right with
     | .data p => prepareAddress p .x2
-    | .twiceCoefficient => .adr false .x2 2728#64
+    | .twiceCoefficient => .adr false .x2 2744#64
   have first := singleFieldArgument call.destination s ⟨0, by decide⟩
   have second := singleFieldArgument call.left cpuA ⟨1, by decide⟩
   have e0 : instructionObservation (prepareAddress call.destination .x0) s = noAccess s.pc s.sp :=

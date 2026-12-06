@@ -60,7 +60,7 @@ theorem powerReturnMath_fromCallerStack {base root s} (path : PowerPlacement bas
     (frame : SnapshotFrameGrant s)
     (avail : 1504 ≤ root.toNat) (align : root &&& 15#64 = 0#64)
     (stack : s.sp = root - 480#64)
-    (inp : s.readReg64 .x1 = root - 160#64) (out : s.readReg64 .x0 = root - 480#64)
+    (inp : s.readReg64 .x0 = root - 160#64) (out : s.readReg64 .x2 = root - 480#64)
     (grants : PointStackGrants root s) : PowerReturnMath base s := by
   let finished := powerFinished base s
   have entrySP : (powerEntered s).sp = root - 640#64 := by
@@ -69,7 +69,7 @@ theorem powerReturnMath_fromCallerStack {base root s} (path : PowerPlacement bas
   have finalSP : finished.sp = root - 640#64 := by
     unfold finished powerFinished
     exact (powerPrefix_stack path 255 (by decide)).trans entrySP
-  have destination : finished.readReg64 .x19 = s.readReg64 .x0 := by
+  have destination : finished.readReg64 .x19 = s.readReg64 .x2 := by
     unfold finished powerFinished
     exact powerPrefix_destination path 255 (by decide)
   have ready : PointStackGrants root finished := by

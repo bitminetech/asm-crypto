@@ -122,7 +122,7 @@ theorem publicKey_mulInitialGrantsFromEntry {windows base s} (path : LinkedPath 
     (write : ∀ p, (stackAllocation (armProfile windows) s.sp).Contains p →
       ((s.mem.perm p).w && !(s.mem.perm p).x) = true)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6112#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
+      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
     (frame : SnapshotFrameGrant (publicKeyMultiplyEntry windows s)) :
     SnapshotSequenceGrant (mulPointers (publicKeyMultiplyEntry windows s)) .x2 256 ∧
       MulNeutralGrant (publicKeyMultiplyEntry windows s) := by
@@ -135,7 +135,7 @@ theorem publicKey_mulInitialGrantsFromEntry {windows base s} (path : LinkedPath 
     rw [ptr.1, show entry.sp = s.sp - 288#64 from mulSP, stackBase]
     exact localPtrAsStack s.sp
   have args := publicKeyMultiply_arguments windows s
-  have source : (mulPointers entry).readReg64 .x2 = base + 6112#64 := by
+  have source : (mulPointers entry).readReg64 .x2 = base + 6128#64 := by
     rw [ptr.2.1, show entry.readReg64 .x2 = _ from args.2.2.1, expandedPC, BitVec.add_assoc]
     rfl
   obtain ⟨events, trace⟩ := path
@@ -179,7 +179,7 @@ theorem publicKey_mulInitialGrants {windows base s} (path : PublicKeyPlacement w
     (write : ∀ p, (stackAllocation (armProfile windows) s.sp).Contains p →
       ((s.mem.perm p).w && !(s.mem.perm p).x) = true)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6112#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
+      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
     (frame : SnapshotFrameGrant (publicKeyMultiplyEntry windows s)) :
     SnapshotSequenceGrant (mulPointers (publicKeyMultiplyEntry windows s)) .x2 256 ∧
       MulNeutralGrant (publicKeyMultiplyEntry windows s) := by
