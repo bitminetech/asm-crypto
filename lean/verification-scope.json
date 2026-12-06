@@ -8526,6 +8526,109 @@
     "expected_manifest_sha256_variable": "KZG_FR_TO_BYTES_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-to-bytes.json"
   },
+  "kzg_challenge_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.ARM64.kzg_challenge.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.X86_64.kzg_challenge.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.RISCV64.kzg_challenge.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.ARM64.kzg_challenge.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.X86_64.kzg_challenge.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.ARM64.kzg_challenge.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_challenge"
+        ],
+        "statement_modules": {
+          "crypto_kzg_challenge": "lean/Proofs/KzgChallenge/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_challenge": "Crypto.Kzg.Challenge.X86_64.kzg_challenge.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Kzg.Challenge.reference",
+      "modules": [
+        "lean/Reference/KzgChallenge.lean",
+        "lean/Proofs/KzgChallenge/HashDigest.lean"
+      ],
+      "word_layout": "EthLib.Cryptography.Kzg.computeChallenge and Fr.hashToBlsField"
+    },
+    "image": "lean/Models/KzgChallengeImage.lean",
+    "artifact_check": "tests/runner/check_kzg_challenge_linked_images.py",
+    "runtime_binding": "The loader supplies the exact linked local wrapper, SHA-256, Fr-from-digest and Montgomery multiply, including the transcript-domain and field literals. The ordinary entry borrows 131072 blob and 48 commitment bytes, an exclusive 32-byte result and 131232-byte work buffer, and the transitive stack. Writable stack is 96+416 bytes on ARM64, 568 bytes plus the shared incoming return slot on x86-64, and 112+480 bytes on RV64. The result matches computeChallenge in the Montgomery layout and the paired traces match for equal public entry addresses and return linkage.",
+    "expected_manifest_variable": "KZG_CHALLENGE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_CHALLENGE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-challenge.json"
+  },
   "kzg_blob_to_poly_equal": {
     "proof_id": "equal",
     "targets": {

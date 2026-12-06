@@ -1272,6 +1272,31 @@ KZG_FR_CANONICAL = Proof(
 )
 
 
+def check_kzg_challenge_artifacts(build, nm, root):
+    from check_kzg_challenge_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_CHALLENGE = Proof(
+    "kzg-challenge", "Kzg.Challenge", "docs/reference/kzg.md", ("crypto_kzg_challenge",),
+    check_kzg_challenge_artifacts, KECCAK.targets, module="KzgChallenge", review_name="kzg-challenge",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_fr_canonical_artifacts(build, nm, root):
+    from check_kzg_fr_canonical_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_CANONICAL = Proof(
+    "kzg-fr-canonical", "Kzg.FrCanonical", "docs/reference/kzg.md",
+    ("crypto_kzg_fr_canonical",), check_kzg_fr_canonical_artifacts, KECCAK.targets,
+    module="KzgFrCanonicalEqual", review_name="kzg-fr-canonical",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
 def check_kzg_fr_from_u64_artifacts(build, nm, root):
     from check_kzg_fr_from_u64_linked_images import check
     return check(build, nm, root)
@@ -1604,6 +1629,7 @@ def main():
     selection.add_argument("--kzg-fr-to-bytes", dest="proof", action="store_const", const=KZG_FR_TO_BYTES)
     selection.add_argument("--kzg-fr-from-bytes", dest="proof", action="store_const", const=KZG_FR_FROM_BYTES)
     selection.add_argument("--kzg-blob-to-poly", dest="proof", action="store_const", const=KZG_BLOB_TO_POLY)
+    selection.add_argument("--kzg-challenge", dest="proof", action="store_const", const=KZG_CHALLENGE)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)
     for name, proof in MODULAR_PROOFS.items():
         selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)
