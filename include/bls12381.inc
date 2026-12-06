@@ -78,6 +78,7 @@
  * |--------------------------------------|------|--------------------------------------------------------|------------------------------------|
  * | crypto_bls_sk_to_pk                  | L2   | secret_key, public_key                                 | docs/reference/bls-signatures.md   |
  * | crypto_bls_sign                      | L2   | secret_key, message, scratch, signature                | docs/reference/bls-signatures.md   |
+ * | crypto_bls_secret_key                | L0   | secret_key, scalar                                     | docs/reference/bls-signatures.md#function-crypto_bls_secret_key |
  * | crypto_bls_verify                    | L2   | public_key, message, signature, scratch, valid         | docs/reference/bls-signatures.md   |
  * | crypto_bls_aggregate                 | L2   | signatures, signature                                  | docs/reference/bls-signatures.md   |
  * | crypto_bls_fast_aggregate_verify     | L2   | public_keys, message, signature, scratch, valid        | docs/reference/bls-signatures.md   |
