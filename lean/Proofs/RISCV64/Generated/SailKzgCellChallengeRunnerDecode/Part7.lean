@@ -111,7 +111,7 @@ private theorem agrees_9e (s : RegisterMachine)
 
 private theorem agrees_9f (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.CellChallenge.RISCV64.runnerInstructions) s 0x9f := by
-  sail_decode32 (0x9ebe90ef#32) in s under profile as polyInstruction
+  sail_decode32 (0x9dbe90ef#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.CellChallenge.RISCV64.runnerInstructions[idx]!) 0x9f)
 
 def kzgcellchallengerunnerDecodeStarts7 : List Nat := [0x8c, 0x8d, 0x8e, 0x8f, 0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0x9b, 0x9c, 0x9d, 0x9e, 0x9f]
