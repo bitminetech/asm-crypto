@@ -5994,7 +5994,7 @@ LOCAL_FUNCTION crypto_kzg_cell_challenge
     imul    $2112, %r14, %rcx
     lea     48(%rax,%rcx), %rax
     mov     %rax, 16(%r12)
-    add     $24+32, %rax                    /* size, with room for the digest */
+    add     $24, %rax                       /* extent of the SHA input */
     mov     %rax, (%r12)
     movq    $24, 8(%r12)
     mov     947f(%rip), %rax
