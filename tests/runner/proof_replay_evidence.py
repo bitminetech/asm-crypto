@@ -213,6 +213,16 @@ RECIPES = {
         "tests/runner/lean/BlsG1DoubleVectors.lean",
         "tests/runner/lean/CheckBlsG1Double.lean",
     ),
+    "bls-g1-add": (
+        "Proofs.BlsG1AddEqual",
+        "tests/runner/lean/BlsG1AddVectors.lean",
+        "tests/runner/lean/CheckBlsG1Add.lean",
+    ),
+    "bls-g1-add-select": (
+        "Proofs.BlsG1AddSelectEqual",
+        "tests/runner/lean/BlsG1AddSelectVectors.lean",
+        "tests/runner/lean/CheckBlsG1AddSelect.lean",
+    ),
     "bls-g2-double": (
         "Proofs.BlsG2DoubleEqual",
         "tests/runner/lean/BlsG2DoubleVectors.lean",

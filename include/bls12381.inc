@@ -87,6 +87,7 @@
  * | crypto_bls_g1_decode                 | L2   | bytes, point                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_g1_compress               | L2   | point, bytes                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_g1_add                    | L2   | first, second, point                                   | docs/reference/bls12-381.md        |
+ * | crypto_bls_g1_add_select             | L0   | first, second, work                                    | docs/reference/bls12-381.md#function-crypto_bls_g1_add_select |
  * | crypto_bls_g1_neg                    | L2   | point, negated                                         | docs/reference/bls12-381.md        |
  * | crypto_bls_g2_decode                 | L2   | bytes, point                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_g2_compress               | L2   | point, bytes                                           | docs/reference/bls12-381.md        |

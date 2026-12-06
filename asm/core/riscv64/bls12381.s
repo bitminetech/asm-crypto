@@ -1427,15 +1427,7 @@ FUNCTION crypto_bls_g1_add
     mv      s1, a0                          # first
     mv      s2, a1                          # second
     mv      s3, a2                          # point
-    IS_ZERO s1, 96, 48
-    bnez    t0, 1f
-    COPY    s3, 0, s2, 0, 144               # first at infinity: second
-    j       9f
-1:  IS_ZERO s2, 96, 48
-    bnez    t0, 2f
-    COPY    s3, 0, s1, 0, 144               # second at infinity: first
-    j       9f
-2:  FMUL    sp, GA_Z1Z1, s1, 96, s1, 96
+    FMUL    sp, GA_Z1Z1, s1, 96, s1, 96
     FMUL    sp, GA_Z2Z2, s2, 96, s2, 96
     FMUL    sp, GA_U1, s1, 0, sp, GA_Z2Z2
     FMUL    sp, GA_U2, s2, 0, sp, GA_Z1Z1
@@ -1443,19 +1435,7 @@ FUNCTION crypto_bls_g1_add
     FMUL    sp, GA_S1, sp, GA_S1, sp, GA_Z2Z2
     FMUL    sp, GA_S2, s2, 48, s1, 96       # s2 = Y2 Z1 z1z1
     FMUL    sp, GA_S2, sp, GA_S2, sp, GA_Z1Z1
-    EQUAL   sp, GA_U1, sp, GA_U2, 48
-    bnez    t0, 4f
-    EQUAL   sp, GA_S1, sp, GA_S2, 48
-    bnez    t0, 3f
-    mv      a0, s3                          # equal points: double
-    mv      a1, s1
-    call    crypto_bls_g1_double
-    j       9f
-3:  SET_ONE s3, 0                           # opposite points: infinity
-    SET_ONE s3, 48
-    ZERO    s3, 96, 48
-    j       9f
-4:  FSUB    sp, GA_H, sp, GA_U2, sp, GA_U1  # h = u2 - u1
+    FSUB    sp, GA_H, sp, GA_U2, sp, GA_U1  # h = u2 - u1
     FADD    sp, GA_T, sp, GA_H, sp, GA_H    # i = (2 h)^2
     FMUL    sp, GA_I, sp, GA_T, sp, GA_T
     FMUL    sp, GA_J, sp, GA_H, sp, GA_I    # j = h i
@@ -1476,9 +1456,17 @@ FUNCTION crypto_bls_g1_add
     FSUB    sp, GA_T, sp, GA_T, sp, GA_Z1Z1
     FSUB    sp, GA_T, sp, GA_T, sp, GA_Z2Z2
     FMUL    sp, GA_Z, sp, GA_T, sp, GA_H
+    addi    a0, sp, GA_H
+    mv      a1, s1
+    call    crypto_bls_g1_double
+    mv      a0, s1
+    mv      a1, s2
+    mv      a2, sp
+    call    crypto_bls_g1_add_select
     COPY    s3, 0, sp, GA_X, 144
-9:  li      a0, CRYPTO_OK
+    li      a0, CRYPTO_OK
     LEAVE   GA_SIZE
+    .fill   135, 2, 0x0001                # retain downstream symbol addresses
 END_FUNCTION crypto_bls_g1_add
 
 /*
@@ -7325,3 +7313,68 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 /* Fp12.frobenius: the offset of each coefficient a_k in an element, then k */
 932:
     .short  0, 0, 96, 2, 192, 4, 288, 1, 384, 3, 480, 5
+
+
+# Leaf selection for G1 addition. a0/a1 are the inputs, a2 the output and
+# a3 the parent workspace. The same five candidates are read for each word.
+LOCAL_FUNCTION crypto_bls_g1_add_select
+    UNWIND_END_PROLOGUE
+    mv      a3, a2
+    addi    a2, a2, GA_X
+    EQUAL   a3, GA_S1, a3, GA_S2, 48
+    seqz    a4, t0
+    neg     a4, a4
+    EQUAL   a3, GA_U1, a3, GA_U2, 48
+    seqz    a5, t0
+    neg     a5, a5
+    IS_ZERO a1, 96, 48
+    seqz    a6, t0
+    neg     a6, a6
+    IS_ZERO a0, 96, 48
+    seqz    a7, t0
+    neg     a7, a7
+
+    lla     t4, 900b
+    addi    t4, t4, BLS_FP_RECORD_ONE
+    addi    t5, a3, GA_Z1Z1
+    li      t2, 6
+.Lg1_add_infinity:
+    ld      t3, 0(t4)
+    sd      t3, 0(t5)
+    sd      t3, 48(t5)
+    sd      zero, 96(t5)
+    addi    t4, t4, 8
+    addi    t5, t5, 8
+    addi    t2, t2, -1
+    bnez    t2, .Lg1_add_infinity
+
+    mv      t4, a3
+    li      t2, 18
+.Lg1_add_select:
+    ld      t0, GA_X(t4)
+    ld      t1, GA_H(t4)
+    ld      t3, GA_Z1Z1(t4)
+    xor     t1, t1, t3
+    and     t1, t1, a4
+    xor     t3, t3, t1
+    xor     t3, t3, t0
+    and     t3, t3, a5
+    xor     t0, t0, t3
+    ld      t1, 0(a0)
+    xor     t1, t1, t0
+    and     t1, t1, a6
+    xor     t0, t0, t1
+    ld      t1, 0(a1)
+    xor     t1, t1, t0
+    and     t1, t1, a7
+    xor     t0, t0, t1
+    sd      t0, 0(a2)
+    addi    t4, t4, 8
+    addi    a0, a0, 8
+    addi    a1, a1, 8
+    addi    a2, a2, 8
+    addi    t2, t2, -1
+    bnez    t2, .Lg1_add_select
+    li      a0, CRYPTO_OK
+    ret
+END_FUNCTION crypto_bls_g1_add_select
