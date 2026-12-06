@@ -517,7 +517,7 @@ def main(results_dir, build_dir, receipt_path=None, x86_receipt_path=None, riscv
             print(f"updated {path}")
 
 
-if __name__ == "__main__":
+def cli(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results_dir")
     parser.add_argument("build_dir")
@@ -599,16 +599,93 @@ if __name__ == "__main__":
     parser.add_argument("--kzg-fr-neg-equal-receipt")
     parser.add_argument("--kzg-bit-reversal-equal-receipt")
     parser.add_argument("--aes-ghash-equal-receipt")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     from hmac_equal import MODULAR_PROOFS
     for family, _ in args.modular_equal_receipt:
         if family not in MODULAR_PROOFS:
             parser.error(f"unknown modular proof family: {family}")
-    main(args.results_dir, args.build_dir, args.arm64_receipt, args.x86_equal_receipt, args.riscv64_equal_receipt,
-         args.hmac_equal_receipt, args.hkdf_equal_receipt, args.keccak_equal_receipt, args.chacha_equal_receipt,
-         args.poly1305_equal_receipt, args.aead_equal_receipt, args.ctr_equal_receipt, args.aes_core_equal_receipt,
-         args.sha512_init_equal_receipt, args.x25519_cswap_equal_receipt,
-         args.kzg_cell_indices_equal_receipt, args.x25519_add_equal_receipt, args.ed25519_fe_add_equal_receipt, args.ed25519_fe_freeze_equal_receipt, args.x25519_sub_equal_receipt, args.ed25519_fe_sub_equal_receipt,
-         args.modular_equal_receipt, args.x25519_mul_a24_equal_receipt, args.x25519_mul_equal_receipt, args.ed25519_fe_mul_equal_receipt, args.bls_fp_neg_equal_receipt, args.bls_g1_neg_equal_receipt, args.bls_g2_neg_equal_receipt, args.bls_fp_sub_equal_receipt, args.kzg_fr_sub_equal_receipt, args.kzg_fr_add_equal_receipt, args.kzg_fr_mul_equal_receipt, args.kzg_fr_from_digest_equal_receipt, args.kzg_fr_inverse_equal_receipt, args.kzg_domain_equal_receipt, args.kzg_roots_of_unity_equal_receipt, args.kzg_fr_pow_equal_receipt, args.kzg_fr_to_bytes_equal_receipt, args.kzg_fr_from_bytes_equal_receipt, args.kzg_fr_from_u64_equal_receipt, args.kzg_fr_neg_equal_receipt, args.kzg_bit_reversal_equal_receipt,
-         bls_g1_double_receipt_path=args.bls_g1_double_equal_receipt, bls_fp_sqrt_receipt_path=args.bls_fp_sqrt_equal_receipt, aes_ghash_receipt_path=args.aes_ghash_equal_receipt, bls_fp_add_receipt_path=args.bls_fp_add_equal_receipt, bls_fp2_add_receipt_path=args.bls_fp2_add_equal_receipt, bls_fp2_sub_receipt_path=args.bls_fp2_sub_equal_receipt, bls_fp2_neg_receipt_path=args.bls_fp2_neg_equal_receipt, bls_fp6_add_receipt_path=args.bls_fp6_add_equal_receipt, bls_fp6_sub_receipt_path=args.bls_fp6_sub_equal_receipt, bls_fp6_neg_receipt_path=args.bls_fp6_neg_equal_receipt, bls_fp12_conjugate_receipt_path=args.bls_fp12_conjugate_equal_receipt, bls_fp2_mul_nr_receipt_path=args.bls_fp2_mul_nr_equal_receipt, p256_mod_mul_receipt_path=args.p256_mod_mul_equal_receipt, secp256k1_mod_mul_receipt_path=args.secp256k1_mod_mul_equal_receipt, bls_fp_mul_receipt_path=args.bls_fp_mul_equal_receipt, bls_fp2_mul_receipt_path=args.bls_fp2_mul_equal_receipt, bls_fp2_square_receipt_path=args.bls_fp2_square_equal_receipt, bls_fp2_mul_fp_receipt_path=args.bls_fp2_mul_fp_equal_receipt, bls_fp_canonical_receipt_path=args.bls_fp_canonical_equal_receipt, bls_fp_pow_receipt_path=args.bls_fp_pow_equal_receipt, bls_fp_from_bytes_receipt_path=args.bls_fp_from_bytes_equal_receipt, bls_fp_to_bytes_receipt_path=args.bls_fp_to_bytes_equal_receipt, bls_fp_sign_bit_receipt_path=args.bls_fp_sign_bit_equal_receipt, bls_fp2_sign_bit_receipt_path=args.bls_fp2_sign_bit_equal_receipt, bls_fp2_sgn0_receipt_path=args.bls_fp2_sgn0_equal_receipt, bls_fp_from_bytes64_receipt_path=args.bls_fp_from_bytes64_equal_receipt, bls_fp6_mul_v_receipt_path=args.bls_fp6_mul_v_equal_receipt, bls_fp6_mul_receipt_path=args.bls_fp6_mul_equal_receipt, bls_fp12_mul_receipt_path=args.bls_fp12_mul_equal_receipt, bls_fp12_square_receipt_path=args.bls_fp12_square_equal_receipt, bls_fp12_mul_line_receipt_path=args.bls_fp12_mul_line_equal_receipt, bls_fp12_cyclotomic_square_receipt_path=args.bls_fp12_cyclotomic_square_equal_receipt, bls_fp12_cyclotomic_pow_receipt_path=args.bls_fp12_cyclotomic_pow_equal_receipt, bls_fp12_frobenius_receipt_path=args.bls_fp12_frobenius_equal_receipt, kzg_fr_canonical_receipt_path=args.kzg_fr_canonical_equal_receipt,
-         x25519_invert_receipt_path=args.x25519_invert_equal_receipt, x25519_receipt_path=args.x25519_equal_receipt)
+    main(
+        args.results_dir,
+        args.build_dir,
+        receipt_path=args.arm64_receipt,
+        x86_receipt_path=args.x86_equal_receipt,
+        riscv64_receipt_path=args.riscv64_equal_receipt,
+        hmac_receipt_path=args.hmac_equal_receipt,
+        hkdf_receipt_path=args.hkdf_equal_receipt,
+        keccak_receipt_path=args.keccak_equal_receipt,
+        chacha_receipt_path=args.chacha_equal_receipt,
+        poly1305_receipt_path=args.poly1305_equal_receipt,
+        aead_receipt_path=args.aead_equal_receipt,
+        ctr_receipt_path=args.ctr_equal_receipt,
+        aes_core_receipt_path=args.aes_core_equal_receipt,
+        sha512_init_receipt_path=args.sha512_init_equal_receipt,
+        x25519_cswap_receipt_path=args.x25519_cswap_equal_receipt,
+        kzg_cell_indices_receipt_path=args.kzg_cell_indices_equal_receipt,
+        x25519_add_receipt_path=args.x25519_add_equal_receipt,
+        ed25519_fe_add_receipt_path=args.ed25519_fe_add_equal_receipt,
+        ed25519_fe_freeze_receipt_path=args.ed25519_fe_freeze_equal_receipt,
+        x25519_sub_receipt_path=args.x25519_sub_equal_receipt,
+        ed25519_fe_sub_receipt_path=args.ed25519_fe_sub_equal_receipt,
+        modular_receipts=args.modular_equal_receipt,
+        x25519_mul_a24_receipt_path=args.x25519_mul_a24_equal_receipt,
+        x25519_mul_receipt_path=args.x25519_mul_equal_receipt,
+        ed25519_fe_mul_receipt_path=args.ed25519_fe_mul_equal_receipt,
+        bls_fp_neg_receipt_path=args.bls_fp_neg_equal_receipt,
+        bls_g1_neg_receipt_path=args.bls_g1_neg_equal_receipt,
+        bls_g1_double_receipt_path=args.bls_g1_double_equal_receipt,
+        bls_fp_sqrt_receipt_path=args.bls_fp_sqrt_equal_receipt,
+        bls_g2_neg_receipt_path=args.bls_g2_neg_equal_receipt,
+        bls_fp_sub_receipt_path=args.bls_fp_sub_equal_receipt,
+        kzg_fr_sub_receipt_path=args.kzg_fr_sub_equal_receipt,
+        kzg_fr_add_receipt_path=args.kzg_fr_add_equal_receipt,
+        kzg_fr_mul_receipt_path=args.kzg_fr_mul_equal_receipt,
+        kzg_fr_from_digest_receipt_path=args.kzg_fr_from_digest_equal_receipt,
+        kzg_fr_inverse_receipt_path=args.kzg_fr_inverse_equal_receipt,
+        kzg_domain_receipt_path=args.kzg_domain_equal_receipt,
+        kzg_roots_of_unity_receipt_path=args.kzg_roots_of_unity_equal_receipt,
+        kzg_fr_pow_receipt_path=args.kzg_fr_pow_equal_receipt,
+        kzg_fr_to_bytes_receipt_path=args.kzg_fr_to_bytes_equal_receipt,
+        kzg_fr_from_bytes_receipt_path=args.kzg_fr_from_bytes_equal_receipt,
+        kzg_fr_from_u64_receipt_path=args.kzg_fr_from_u64_equal_receipt,
+        kzg_fr_neg_receipt_path=args.kzg_fr_neg_equal_receipt,
+        kzg_bit_reversal_receipt_path=args.kzg_bit_reversal_equal_receipt,
+        aes_ghash_receipt_path=args.aes_ghash_equal_receipt,
+        bls_fp_add_receipt_path=args.bls_fp_add_equal_receipt,
+        bls_fp2_add_receipt_path=args.bls_fp2_add_equal_receipt,
+        bls_fp2_sub_receipt_path=args.bls_fp2_sub_equal_receipt,
+        bls_fp2_neg_receipt_path=args.bls_fp2_neg_equal_receipt,
+        bls_fp6_add_receipt_path=args.bls_fp6_add_equal_receipt,
+        bls_fp6_sub_receipt_path=args.bls_fp6_sub_equal_receipt,
+        bls_fp6_neg_receipt_path=args.bls_fp6_neg_equal_receipt,
+        bls_fp12_conjugate_receipt_path=args.bls_fp12_conjugate_equal_receipt,
+        bls_fp2_mul_nr_receipt_path=args.bls_fp2_mul_nr_equal_receipt,
+        p256_mod_mul_receipt_path=args.p256_mod_mul_equal_receipt,
+        secp256k1_mod_mul_receipt_path=args.secp256k1_mod_mul_equal_receipt,
+        bls_fp_mul_receipt_path=args.bls_fp_mul_equal_receipt,
+        bls_fp2_mul_receipt_path=args.bls_fp2_mul_equal_receipt,
+        bls_fp2_square_receipt_path=args.bls_fp2_square_equal_receipt,
+        bls_fp2_mul_fp_receipt_path=args.bls_fp2_mul_fp_equal_receipt,
+        bls_fp_canonical_receipt_path=args.bls_fp_canonical_equal_receipt,
+        bls_fp_pow_receipt_path=args.bls_fp_pow_equal_receipt,
+        bls_fp_from_bytes_receipt_path=args.bls_fp_from_bytes_equal_receipt,
+        bls_fp_to_bytes_receipt_path=args.bls_fp_to_bytes_equal_receipt,
+        bls_fp_sign_bit_receipt_path=args.bls_fp_sign_bit_equal_receipt,
+        bls_fp2_sign_bit_receipt_path=args.bls_fp2_sign_bit_equal_receipt,
+        bls_fp2_sgn0_receipt_path=args.bls_fp2_sgn0_equal_receipt,
+        bls_fp_from_bytes64_receipt_path=args.bls_fp_from_bytes64_equal_receipt,
+        bls_fp6_mul_v_receipt_path=args.bls_fp6_mul_v_equal_receipt,
+        bls_fp6_mul_receipt_path=args.bls_fp6_mul_equal_receipt,
+        bls_fp12_mul_receipt_path=args.bls_fp12_mul_equal_receipt,
+        bls_fp12_square_receipt_path=args.bls_fp12_square_equal_receipt,
+        bls_fp12_mul_line_receipt_path=args.bls_fp12_mul_line_equal_receipt,
+        bls_fp12_cyclotomic_square_receipt_path=args.bls_fp12_cyclotomic_square_equal_receipt,
+        bls_fp12_cyclotomic_pow_receipt_path=args.bls_fp12_cyclotomic_pow_equal_receipt,
+        bls_fp12_frobenius_receipt_path=args.bls_fp12_frobenius_equal_receipt,
+        kzg_fr_canonical_receipt_path=args.kzg_fr_canonical_equal_receipt,
+        x25519_invert_receipt_path=args.x25519_invert_equal_receipt,
+        x25519_receipt_path=args.x25519_equal_receipt,
+    )
+
+
+if __name__ == "__main__":
+    cli()

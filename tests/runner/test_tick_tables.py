@@ -23,6 +23,36 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+class CommandLineTests(unittest.TestCase):
+    def test_bls_and_kzg_receipts_reach_their_named_parameters(self):
+        with patch.object(tick, "main", autospec=True) as write_tables:
+            tick.cli([
+                "results", "build", "arm64.json",
+                "--bls-g1-neg-equal-receipt", "g1-neg.json",
+                "--bls-g1-double-equal-receipt", "g1-double.json",
+                "--bls-fp-sqrt-equal-receipt", "fp-sqrt.json",
+                "--bls-g2-neg-equal-receipt", "g2-neg.json",
+                "--bls-fp-sub-equal-receipt", "fp-sub.json",
+                "--kzg-domain-equal-receipt", "domain.json",
+                "--kzg-fr-neg-equal-receipt", "fr-neg.json",
+                "--modular-equal-receipt", "p256-mod-sub", "mod-sub.json",
+            ])
+        self.assertEqual(write_tables.call_args.args, ("results", "build"))
+        for parameter, expected in {
+            "receipt_path": "arm64.json",
+            "bls_g1_neg_receipt_path": "g1-neg.json",
+            "bls_g1_double_receipt_path": "g1-double.json",
+            "bls_fp_sqrt_receipt_path": "fp-sqrt.json",
+            "bls_g2_neg_receipt_path": "g2-neg.json",
+            "bls_fp_sub_receipt_path": "fp-sub.json",
+            "kzg_domain_receipt_path": "domain.json",
+            "kzg_fr_neg_receipt_path": "fr-neg.json",
+            "modular_receipts": [["p256-mod-sub", "mod-sub.json"]],
+        }.items():
+            with self.subTest(parameter=parameter):
+                self.assertEqual(write_tables.call_args.kwargs[parameter], expected)
+
+
 class ReceiptTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
