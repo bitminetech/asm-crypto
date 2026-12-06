@@ -83,6 +83,7 @@ class Image:
     project: str
     starts: str
     indexed: bool = False
+    batch_size: int = 75
 
     @property
     def module(self):
@@ -157,7 +158,7 @@ def images(family):
                     instruction_chunks("AES128GCMAD", "instructions"),
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
-                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True)
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=24)
         return
     if family == "bls-secret-key":
         chunks = "Crypto.BlsSecretKey.RISCV64.instructions"
@@ -166,7 +167,7 @@ def images(family):
                     instruction_chunks("BlsSecretKey", "instructions"),
                     f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
-                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=26)
         return
     if family == "bls-g1-add-affine":
         chunks = "Crypto.BlsG1AddAffine.riscvInstructions"
@@ -302,9 +303,9 @@ def main():
     parser.add_argument(
         "--image", choices=(*IMAGE_GROUPS, "all"), default="sha256"
     )
-    parser.add_argument("--batch-size", type=int, default=75)
+    parser.add_argument("--batch-size", type=int, help="override the image-specific certificate batch size")
     options = parser.parse_args()
-    if options.batch_size <= 0:
+    if options.batch_size is not None and options.batch_size <= 0:
         parser.error("--batch-size must be positive")
     if options.module_prefix and not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", options.module_prefix):
         parser.error("--module-prefix must be a dotted Lean module name")
@@ -315,10 +316,8 @@ def main():
         entries = list(image.instructions())
         if not entries:
             raise ValueError(f"{image.name} image contains no instructions")
-        parts = [
-            entries[start:start + options.batch_size]
-            for start in range(0, len(entries), options.batch_size)
-        ]
+        batch_size = image.batch_size if options.batch_size is None else options.batch_size
+        parts = [entries[start:start + batch_size] for start in range(0, len(entries), batch_size)]
         modules = directory / image.module
         expected = {
             modules / f"Part{part_id}.lean": part(image, part_id, subset)
