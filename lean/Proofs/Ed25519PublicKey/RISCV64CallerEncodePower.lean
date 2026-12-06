@@ -11,7 +11,7 @@ open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 
 structure EncoderMemory (base sp input output : Addr) (s : CPU) : Prop where
   text : CallerText encodeInstructions base 158 s
-  power : CallerText powerInstructions (base + 784#64) 176 s
+  power : CallerText powerInstructions (base + 784#64) 178 s
   mul : CallerText FieldOperation.mul.image (base + 1152#64) 660 s
   freeze : CallerText freezeImage (base + 960#64) 186 s
   even : base.toNat % 2 = 0
@@ -89,28 +89,28 @@ theorem encoderPowerMemory {base sp input output : Addr} {s : CPU}
   have stack : t.reg 2#5 = sp := args.stack.trans entry.stack
   have privateSP : reservedStack t 64 = sp - 176#64 := by
     rw [reservedStack, stack]
-  have point : t.reg 11#5 = input + 64#64 := by
-    rw [show t.reg 11#5 = _ from args.left, EncodeCallKind.left, entry.pointee]
-  have dst : t.reg 10#5 = t.reg 2#5 := by
-    rw [show t.reg 10#5 = _ from args.destination, EncodeCallKind.destination, BitVec.add_zero, entry.stack, stack]
-  have exponent : t.reg 12#5 = base + 2200#64 := by
-    rw [show t.reg 12#5 = _ from args.right, EncodeCallKind.right, entry.pc, BitVec.add_assoc]
+  have point : t.reg 10#5 = input + 64#64 := by
+    rw [show t.reg 10#5 = _ from args.destination, EncodeCallKind.destination, entry.pointee]
+  have dst : t.reg 12#5 = t.reg 2#5 := by
+    rw [show t.reg 12#5 = _ from args.right, EncodeCallKind.right, entry.stack, stack]
+  have exponent : t.reg 11#5 = base + 2200#64 := by
+    rw [show t.reg 11#5 = _ from args.left, EncodeCallKind.left, entry.pc, BitVec.add_assoc]
     rfl
-  have text : CallerText powerInstructions t.pc 176 t := pc.symm ▸ m.power
+  have text : CallerText powerInstructions t.pc 178 t := pc.symm ▸ m.power
   have mul : CallerText FieldOperation.mul.image (t.pc + 368#64) 660 t := by
     rw [pc, BitVec.add_assoc]
     exact m.mul
   have even : t.pc.toNat % 2 = 0 := by rw [pc]; exact forwardEven base 784 m.even (by decide)
   have gap (i : Fin 4) (j : Fin 8) : 32 ≤
-      ((powerSnapshotStart t).reg 11#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val -
+      ((powerSnapshotStart t).reg 10#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val -
         snapshotBase (powerSnapshotStart t) 0).toNat := by
     have fit := i.isLt
     have small := j.isLt
     rw [powerSnapshot_source, point, snapshotBase, snapshot_start_stack, privateSP,
       show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact m.powerInputGap ⟨8 * i.val + j.val, by omega⟩
-  have source : PointByteArea t (t.reg 11#5) 32 := by rw [point]; exact m.point.slice 64 32 (by decide) (by decide) (by decide)
-  have outputArea : PointByteArea t (t.reg 10#5) 32 := by
+  have source : PointByteArea t (t.reg 10#5) 32 := by rw [point]; exact m.point.slice 64 32 (by decide) (by decide) (by decide)
+  have outputArea : PointByteArea t (t.reg 12#5) 32 := by
     rw [dst, stack]
     simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using m.frame.slice 0 32 (by decide) (by decide) (by decide)
   refine ⟨⟨⟨text, even, privateSP.symm ▸ m.powerFrame, source⟩, mul, ?_, outputArea, dst, ?_, link, gap⟩, branch⟩

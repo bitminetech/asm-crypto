@@ -22,8 +22,8 @@ def encoderLea (dst base : GPR) (off len : Nat) : Instr :=
   ⟨.lea .q dst {base := some base, disp := BitVec.ofNat 64 off}, len⟩
 
 def encodePowerArgs : List Instr :=
-  [encoderMov .rbx .rdi, encoderMov .rbp .rsi, encoderMov .rdi .rsp, encoderLea .rsi .rbp 64 4,
-    ⟨.lea .q .rdx {ripRel := true, disp := 2350#64}, 7⟩]
+  [encoderMov .rbx .rdi, encoderMov .rbp .rsi, encoderLea .rdi .rbp 64 4,
+    ⟨.lea .q .rsi {ripRel := true, disp := 2337#64}, 7⟩, encoderMov .rdx .rsp]
 def encodeXArgs : List Instr := [encoderLea .rdi .rsp 32 5, encoderMov .rsi .rbp, encoderMov .rdx .rsp]
 def encodeYArgs : List Instr := [encoderLea .rdi .rsp 64 5, encoderLea .rsi .rbp 32 4, encoderMov .rdx .rsp]
 def encodeFreezeArgs (off : Nat) : List Instr := [encoderLea .rdi .rsp off 5, encoderLea .rsi .rsp off 5]
@@ -39,8 +39,8 @@ def encodeFinishCode : List Instr :=
   (List.range 3).flatMap (fun i => [loadLocal .rax (64+8*i), storeOutput .rax (8*i)])
 
 def powerSetup : List Instr :=
-  [encoderMov .rbx .rdi, encoderMov .r13 .rdx] ++
-  (List.range 4).flatMap (fun i => snapshotWord .rsi (8*i) (8*i)) ++
+  [encoderMov .rbx .rdx, encoderMov .r13 .rsi] ++
+  (List.range 4).flatMap (fun i => snapshotWord .rdi (8*i) (8*i)) ++
   (List.range 4).map (fun i => ⟨.mov .q
     (.mem {base := some .rsp, disp := BitVec.ofNat 64 (32+8*i)})
     (.imm (if i = 0 then 1#64 else 0#64)), 9⟩) ++
@@ -71,11 +71,11 @@ theorem encode_decodes :
     ((encodeImage.drop 24).take 2).mapM pointDecode = some (encodeFreezeArgs 64) ∧
     ((encodeImage.drop 27).take 11).mapM pointDecode = some encodeFinishCode ∧
     ((encodeImage.drop 38).take 8).mapM pointDecode = some encodeRestore ∧
-    decodeAt pointDecode encodeImage 34 = some (seedCall (1312#64 - 39#64)) ∧
-    decodeAt pointDecode encodeImage 50 = some (seedCall (1680#64 - 55#64)) ∧
-    decodeAt pointDecode encodeImage 67 = some (seedCall (1680#64 - 72#64)) ∧
-    decodeAt pointDecode encodeImage 82 = some (seedCall (1536#64 - 87#64)) ∧
-    decodeAt pointDecode encodeImage 97 = some (seedCall (1536#64 - 102#64)) := by decide +kernel
+    decodeAt pointDecode encodeImage 34 = some (seedCall (1296#64 - 39#64)) ∧
+    decodeAt pointDecode encodeImage 50 = some (seedCall (1664#64 - 55#64)) ∧
+    decodeAt pointDecode encodeImage 67 = some (seedCall (1664#64 - 72#64)) ∧
+    decodeAt pointDecode encodeImage 82 = some (seedCall (1520#64 - 87#64)) ∧
+    decodeAt pointDecode encodeImage 97 = some (seedCall (1520#64 - 102#64)) := by decide +kernel
 
 set_option maxRecDepth 8192 in
 theorem power_decodes :
@@ -88,8 +88,20 @@ theorem power_decodes :
     ((powerImage.drop 33).take 3).mapM pointDecode = some powerProductArgs ∧
     ((powerImage.drop 37).take 2).mapM pointDecode = some powerLatchCode ∧
     ((powerImage.drop 39).take 8).mapM pointDecode = some powerOutputCode ∧
-    ((powerImage.drop 47).take 8).mapM pointDecode = some powerRestore ∧
+    ((powerImage.drop 48).take 8).mapM pointDecode = some powerRestore ∧
     decodeAt pointDecode powerImage 111 = some (seedCall (368#64 - 116#64)) ∧
     decodeAt pointDecode powerImage 151 = some (seedCall (368#64 - 156#64)) := by decide +kernel
+
+def powerStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+def powerStatusReady (s : Cpu) := step powerStatus s
+def powerNativeRestore : List Instr := powerStatus :: powerRestore
+
+theorem powerStatus_frame (s : Cpu) (live : s.ms = none) :
+    (powerStatusReady s).mem = s.mem ∧ (powerStatusReady s).regs.get .rsp = s.regs.get .rsp ∧
+      (powerStatusReady s).rip = s.rip + 2#64 ∧ (powerStatusReady s).ms = none := by
+  simp [powerStatusReady, powerStatus, step, Cpu.stopped, live, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.getReg, Cpu.setRip, Cpu.setFlags, Value.writeView, Regs.get_set_ne]
+
+theorem powerStatus_decodes : decodeAt pointDecode powerImage 197 = some powerStatus := by decide +kernel
 
 end Crypto.Ed25519.PublicKey.X86_64

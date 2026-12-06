@@ -12,7 +12,7 @@ open Crypto.X25519.Invert (exponentWord)
 
 structure PowerLoopText (base : Word) (s : Arm64.State) : Prop where
   code : (powerProgram base).CodeLoaded s.mem
-  multiplication : (fieldProgram .mul (base + 304#64)).CodeLoaded s.mem
+  multiplication : (fieldProgram .mul (base + 320#64)).CodeLoaded s.mem
 
 structure PowerLoopTable (table : Word) (s : Arm64.State) : Prop where
   read : ∀ i : Fin 4, s.mem.canRead (table + BitVec.ofNat 64 (8 * i.val)) 8 = true
@@ -45,7 +45,7 @@ structure CallerPowerStart (windows : Bool) (base : Word) (s : Arm64.State) : Pr
   savedPC : (powerSaved (encPowerEntry (publicKeyEncodeEntry windows s))).pc = base + 3760#64 + 976#64 + 32#64
   savedLive : (powerSaved (encPowerEntry (publicKeyEncodeEntry windows s))).status = .Running
   path : LinkedPath s (powerEntered (encPowerEntry (publicKeyEncodeEntry windows s)))
-  loop : PowerLoopCaller s.sp (base + 3760#64 + 976#64) (base + 5816#64)
+  loop : PowerLoopCaller s.sp (base + 3760#64 + 976#64) (base + 5832#64)
     (powerEntered (encPowerEntry (publicKeyEncodeEntry windows s)))
   index : (powerEntered (encPowerEntry (publicKeyEncodeEntry windows s))).readReg64 .x20 = 254#64
 
@@ -59,7 +59,7 @@ private theorem powerSaveCursor (s : Arm64.State) (frame : SnapshotFrameGrant s)
   rfl
 
 private theorem powerSaveExponent (s : Arm64.State) (frame : SnapshotFrameGrant s) :
-    (powerSaved s).readReg64 .x2 = s.readReg64 .x2 := by
+    (powerSaved s).readReg64 .x1 = s.readReg64 .x1 := by
   unfold powerSaved powerSave
   rw [enter_caller s 64#12 frame.aligned frame.frameAligned frame.write]
   rfl
@@ -68,8 +68,8 @@ set_option maxRecDepth 8192 in
 theorem publicKey_powerStartFromEntry {windows : Bool} {base : Word} {s : Arm64.State} {scope : BorrowScope}
     (call : PublicKeyEntryCall windows base s) (front : CallerEncodePowerEntry windows base s)
     (text : PowerLoopText (base + 3760#64 + 976#64) s)
-    (literal : PowerLoopTable (base + 5816#64) s) (permissions : ScopedPermissions scope s.mem)
-    (outside : ∀ j : Fin 32, ¬scope.exclusive (base + 5816#64 + BitVec.ofNat 64 j.val)) :
+    (literal : PowerLoopTable (base + 5832#64) s) (permissions : ScopedPermissions scope s.mem)
+    (outside : ∀ j : Fin 32, ¬scope.exclusive (base + 5832#64 + BitVec.ofNat 64 j.val)) :
     CallerPowerStart windows base s := by
   let entry := encPowerEntry (publicKeyEncodeEntry windows s)
   let saved := powerSaved entry
@@ -92,7 +92,7 @@ theorem publicKey_powerStartFromEntry {windows : Bool} {base : Word} {s : Arm64.
   have pc : (powerEntered entry).pc = eb + 72#64 := by
     rw [show (powerEntered entry).pc = _ from powerSetup_nextPC saved front.seed, savedPC, BitVec.add_assoc]
     rfl
-  have exponentPtr : (powerEntered entry).readReg64 .x21 = base + 5816#64 :=
+  have exponentPtr : (powerEntered entry).readReg64 .x21 = base + 5832#64 :=
     body.2.2.trans ((powerSaveExponent entry front.seedFrame).trans front.exponent)
   have rights := front.rights.transport ((openFrame.trans setup).linked)
   exact ⟨front, savedPC, savedLive, path,

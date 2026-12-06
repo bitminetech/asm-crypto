@@ -18,7 +18,7 @@ private def outputInputs : List Reg := [0, 2, 8]
 private def outputRegisters := (publicPath powerOutputCode outputInputs).getD []
 private theorem outputFlow : publicPath powerOutputCode outputInputs = some outputRegisters := by decide +kernel
 
-private def returnPrefix := powerReturnCode.dropLast
+private def returnPrefix := powerReturnWithStatus.dropLast
 
 private theorem entryPublic {s t : CPU} (known : PublicFlow powerEntryOutputs (powerEntered s) (powerEntered t)) :
     PowerLoopPublicMatch (powerEntered s) (powerEntered t) :=
@@ -36,8 +36,8 @@ private theorem outputPublic {s t : CPU} (same : PowerLoopPublicMatch (powerComp
   · exact same.output
 
 private theorem outputReturn {s t : CPU} (same : PublicFlow outputRegisters (powerCopied s) (powerCopied t)) :
-    observePolyCode powerReturnCode (powerCopied s) = observePolyCode powerReturnCode (powerCopied t) := by
-  have split : powerReturnCode = returnPrefix ++ [scalar .ret 2] := by decide +kernel
+    observePolyCode powerReturnWithStatus (powerCopied s) = observePolyCode powerReturnWithStatus (powerCopied t) := by
+  have split : powerReturnWithStatus = returnPrefix ++ [scalar .ret 2] := by decide +kernel
   have subset : ∀ r : Reg, r ∈ [0, 2] → r ∈ outputRegisters := by decide +kernel
   rw [split]
   exact scalarReturn_observedPublic ⟨same.pc, fun r h => same.regs r (subset r h)⟩ (by decide +kernel)
@@ -68,7 +68,7 @@ theorem power_sailTracePublic_count {s t : CPU} {a b : BorrowScope} {baseS baseT
     (rt.preserved allT.permissions)
   exact ⟨_, allS.append restoreS, allT.append ((outputReturn copied).symm ▸ restoreT),
     by
-      have edge : powerEntryCode.length + powerOutputCode.length + powerReturnCode.length ≤ 128 := by decide +kernel
+      have edge : powerEntryCode.length + powerOutputCode.length + powerReturnWithStatus.length ≤ 128 := by decide +kernel
       simp only [List.length_append, enterCount, copyCount, observePolyCode_length]
       omega⟩
 

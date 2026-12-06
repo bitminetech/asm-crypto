@@ -14,10 +14,10 @@ structure CallerEncodePowerEntry (windows : Bool) (base : Word) (s : Arm64.State
   entryPC : (encPowerEntry (publicKeyEncodeEntry windows s)).pc = base + 3760#64 + 976#64
   live : (encPowerEntry (publicKeyEncodeEntry windows s)).status = .Running
   entryStack : (encPowerEntry (publicKeyEncodeEntry windows s)).sp = s.sp - 480#64
-  inputAddress : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x1 = s.sp - 160#64
-  outputAddress : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x0 = s.sp - 480#64
+  inputAddress : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x0 = s.sp - 160#64
+  outputAddress : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x2 = s.sp - 480#64
   returnPC : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .lr = base + 3760#64 + 56#64
-  exponent : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x2 = base + 5816#64
+  exponent : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x1 = base + 5832#64
   seedFrame : SnapshotFrameGrant (encPowerEntry (publicKeyEncodeEntry windows s))
   seed : PowerSeedAccess (powerSaved (encPowerEntry (publicKeyEncodeEntry windows s)))
   rights : PointStackGrants s.sp (encPowerEntry (publicKeyEncodeEntry windows s))
@@ -76,11 +76,11 @@ theorem publicKey_powerEntryFromEncoder {windows : Bool} {base : Word} {s : Arm6
     rw [show pw.sp = _ from encoderPowerEntry_stack enc frame, encode.entrySP, BitVec.sub_sub]
     rfl
   have arguments := encPowerEntry_arguments enc frame
-  have input : pw.readReg64 .x1 = s.sp - 160#64 := by
-    rw [show pw.readReg64 .x1 = _ from arguments.2.1, encode.pointPtr, show 224#64 = 160#64 + 64#64 from rfl,
+  have input : pw.readReg64 .x0 = s.sp - 160#64 := by
+    rw [show pw.readReg64 .x0 = _ from arguments.2.1, encode.pointPtr, show 224#64 = 160#64 + 64#64 from rfl,
       ← BitVec.sub_sub, BitVec.sub_add_cancel]
-  have index : pw.readReg64 .x2 = base + 5816#64 := by
-    rw [show pw.readReg64 .x2 = _ from arguments.2.2.1, encode.entryPC, BitVec.add_assoc]
+  have index : pw.readReg64 .x1 = base + 5832#64 := by
+    rw [show pw.readReg64 .x1 = _ from arguments.2.2.1, encode.entryPC, BitVec.add_assoc]
     rfl
   have link : pw.readReg64 .lr = eb + 56#64 := by
     rw [show pw.readReg64 .lr = _ from (linkedBranch_effect (runDecoded encodePowerArgs (encSaved enc)) _).link,

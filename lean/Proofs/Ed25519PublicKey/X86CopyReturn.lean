@@ -22,9 +22,9 @@ structure MulReturnMath (s : Cpu) : Prop where
   returnCanonical : canonical ((mulOutput s).mem.readSize .q ((mulOutput s).regs.get .rsp + 392#64 + 48#64)) = true
 
 structure PowerReturnMath (base : Val) (s : Cpu) : Prop where
-  math : PowerMathPlacement base s (fieldAt s (s.regs.get .rsi))
+  math : PowerMathPlacement base s (fieldAt s (s.regs.get .rdi))
   apart : ReadingCopy (powerFinished base s) 32 4
-  target : (powerFinished base s).regs.get .rbx = s.regs.get .rdi
+  target : (powerFinished base s).regs.get .rbx = s.regs.get .rdx
   live : (powerFinished base s).ms = none
   returnedLive : (powerOutput base s).ms = none
   returnCanonical : canonical ((powerOutput base s).mem.readSize .q ((powerOutput base s).regs.get .rsp + 72#64 + 48#64)) = true
@@ -53,13 +53,20 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
 theorem powerReturned_reference {base authority s} (path : PowerPlacement base authority s)
     (input : PowerReturnMath base s) :
-    ProductChain (fieldAt s (s.regs.get .rsi)) 255 exponent (fieldAt (powerReturned base s) (s.regs.get .rdi)) := by
+    ProductChain (fieldAt s (s.regs.get .rdi)) 255 exponent (fieldAt (powerReturned base s) (s.regs.get .rdx)) := by
   have copy := copiedPower (powerFinished base s) input.live input.apart
   rw [input.target] at copy
-  have output : fieldAt (powerOutput base s) (s.regs.get .rdi) = powerAccumulator (powerFinished base s) := copy
+  have output : fieldAt (powerOutput base s) (s.regs.get .rdx) = powerAccumulator (powerFinished base s) := copy
+  let out := powerOutput base s
+  let ready := powerStatusReady out
+  have frame := powerStatus_frame out input.returnedLive
+  have link : canonical (ready.mem.readSize .q (ready.regs.get .rsp + 72#64 + 48#64)) = true := by
+    rw [show ready.mem = out.mem from frame.1, show ready.regs.get .rsp = out.regs.get .rsp from frame.2.1]
+    exact input.returnCanonical
   have unchanged : (powerReturned base s).mem = (powerOutput base s).mem :=
-    return_preserves_memory (powerOutput base s) 72#64 4 input.returnedLive input.returnCanonical
-  have exactField : fieldAt (powerReturned base s) (s.regs.get .rdi) = fieldAt (powerOutput base s) (s.regs.get .rdi) := by
+    (congrArg Cpu.mem (powerReturned_afterStatus base s)).trans
+      ((return_preserves_memory ready 72#64 4 frame.2.2.2 link).trans frame.1)
+  have exactField : fieldAt (powerReturned base s) (s.regs.get .rdx) = fieldAt (powerOutput base s) (s.regs.get .rdx) := by
     unfold fieldAt Crypto.X25519.Add.X86_64.memoryWords
     rw [unchanged]
   rw [exactField, output]

@@ -41,8 +41,8 @@ theorem publicKey_mulStartFromEntry {windows : Bool} {base : Word} {s : Arm64.St
     (call : PublicKeyEntryCall windows base s) (entry : CallerPointEntry windows base s)
     (text : CallerMulText windows base s)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6112#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
-    (readCoefficient : ∀ j : Fin 4, s.mem.canRead (base + 5880#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true) :
+      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
+    (readCoefficient : ∀ j : Fin 4, s.mem.canRead (base + 5896#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true) :
     CallerMulStart windows base s := by
   let m := publicKeyMultiplyEntry windows s
   obtain ⟨place, grants⟩ := publicKey_pointStartFromEntry call entry text.multiplier readBase
@@ -68,7 +68,7 @@ theorem publicKey_mulStartFromEntry {windows : Bool} {base : Word} {s : Arm64.St
       cases windows <;> exact grant
     exact ⟨ran.keepsReadable _ _ rights.1, ran.keepsWritable _ _ rights.2⟩
   have coefficient : ∀ j : Fin 4,
-      (mulEntered m).mem.canRead ((base + 2352#64 + 448#64) + 3080#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true := by
+      (mulEntered m).mem.canRead ((base + 2352#64 + 448#64) + 3096#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true := by
     intro j
     rw [BitVec.add_assoc base 2352#64, BitVec.add_assoc base]
     exact ran.keepsReadable _ _ (readCoefficient j)

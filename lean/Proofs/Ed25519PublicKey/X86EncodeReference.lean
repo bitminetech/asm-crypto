@@ -19,7 +19,7 @@ def encXEntry (base : Val) (s : Cpu) := encodeCallEntry .affineX (encodePowered 
 def encYEntry (base : Val) (s : Cpu) := encodeCallEntry .affineY (encodeX base s)
 def encFreezeXEntry (base : Val) (s : Cpu) := encodeCallEntry .freezeX (encodeY base s)
 def encFreezeYEntry (base : Val) (s : Cpu) := encodeCallEntry .freezeY (encodeFrozenX base s)
-def encodingInverse (base : Val) (s : Cpu) := fieldAt (encodePowered base s) ((encPowerEntry s).regs.get .rdi)
+def encodingInverse (base : Val) (s : Cpu) := fieldAt (encodePowered base s) ((encPowerEntry s).regs.get .rdx)
 def encodingXProduct (base : Val) (s : Cpu) := fieldAt (encodeX base s) ((encXEntry base s).regs.get .rdi)
 def encodingYProduct (base : Val) (s : Cpu) := fieldAt (encodeY base s) ((encYEntry base s).regs.get .rdi)
 
@@ -27,8 +27,8 @@ attribute [local irreducible] run execute powerReturned powerPrefix
 
 set_option maxHeartbeats 3500000 in
 structure EncodeReferencePlacement (base : Val) (s : Cpu) : Prop where
-  power : PowerReturnMath (base + 1312#64) (encPowerEntry s)
-  z : fieldAt (encPowerEntry s) ((encPowerEntry s).regs.get .rsi) = (encodingPoint s).z
+  power : PowerReturnMath (base + 1296#64) (encPowerEntry s)
+  z : fieldAt (encPowerEntry s) ((encPowerEntry s).regs.get .rdi) = (encodingPoint s).z
   x : fieldAt (encXEntry base s) ((encXEntry base s).regs.get .rsi) = (encodingPoint s).x
   y : fieldAt (encYEntry base s) ((encYEntry base s).regs.get .rsi) = (encodingPoint s).y
   inverseX : fieldAt (encXEntry base s) ((encXEntry base s).regs.get .rdx) = encodingInverse base s
@@ -49,13 +49,13 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
 def nativeEncodingCalls {base authority s} (path : EncodePlacement base authority s)
     (input : EncodeReferencePlacement base s) : EncodingCalls (encodingPoint s) := by
-  have powerPlace : PowerPlacement (base + 1312#64) authority (encPowerEntry s) := path.power.callee
+  have powerPlace : PowerPlacement (base + 1296#64) authority (encPowerEntry s) := path.power.callee
   have power := powerReturned_reference powerPlace input.power
   have inverse : ProductChain (encodingPoint s).z 255 exponent (encodingInverse base s) := by
     rw [input.z] at power
     exact power
-  have xPlace : FieldPlacement .mul (base + 1680#64) authority (encXEntry base s) := path.affineX.callee
-  have yPlace : FieldPlacement .mul (base + 1680#64) authority (encYEntry base s) := path.affineY.callee
+  have xPlace : FieldPlacement .mul (base + 1664#64) authority (encXEntry base s) := path.affineX.callee
+  have yPlace : FieldPlacement .mul (base + 1664#64) authority (encYEntry base s) := path.affineY.callee
   have x := (fieldMul_result xPlace).reference
   have y := (fieldMul_result yPlace).reference
   change RepresentsProduct (fieldAt (encXEntry base s) ((encXEntry base s).regs.get .rsi))
@@ -64,8 +64,8 @@ def nativeEncodingCalls {base authority s} (path : EncodePlacement base authorit
     (fieldAt (encYEntry base s) ((encYEntry base s).regs.get .rdx)) (encodingYProduct base s) at y
   rw [input.x, input.inverseX] at x
   rw [input.y, input.inverseY] at y
-  have fX : FreezePlacement (base + 1536#64) authority (encFreezeXEntry base s) := path.freezeX.callee
-  have fY : FreezePlacement (base + 1536#64) authority (encFreezeYEntry base s) := path.freezeY.callee
+  have fX : FreezePlacement (base + 1520#64) authority (encFreezeXEntry base s) := path.freezeX.callee
+  have fY : FreezePlacement (base + 1520#64) authority (encFreezeYEntry base s) := path.freezeY.callee
   have canonX := freezeResult (encFreezeXEntry base s) fX.running input.freezeX
   have canonY := freezeResult (encFreezeYEntry base s) fY.running input.freezeY
   rw [input.rawX] at canonX

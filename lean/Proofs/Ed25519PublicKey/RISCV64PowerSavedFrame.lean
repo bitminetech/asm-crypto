@@ -10,7 +10,7 @@ open Crypto.SHA512Block.RISCV64 (scalar)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 
 def powerEntrySaved (s : CPU) := execute (callerEnter 64) s
-def powerEntryArgs : List Op := [scalar (.add 8 0 10) 2, scalar (.add 18 0 12) 2]
+def powerEntryArgs : List Op := [scalar (.add 8 0 12) 2, scalar (.add 18 0 11) 2]
 def powerSnapshotStart (s : CPU) := execute powerEntryArgs (powerEntrySaved s)
 
 def powerSetAccumulator : List Op :=
@@ -36,7 +36,7 @@ theorem snapshot_start_stack (s : CPU) : (powerSnapshotStart s).reg 2#5 = reserv
 
 structure PowerFrameGeometry (s : CPU) : Prop where
   snapshot : ∀ i : Fin 4, ∀ j : Fin 8, 32 ≤
-    ((powerSnapshotStart s).reg 11#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val -
+    ((powerSnapshotStart s).reg 10#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val -
       snapshotBase (powerSnapshotStart s) 0).toNat
   output : PowerOutputAccess (powerComputed s)
   separate : ∀ i : Fin 13, ∀ j : Fin 8, 32 ≤
@@ -66,14 +66,14 @@ private theorem powerEntry_savedOutside (s : CPU) (g : PowerFrameGeometry s) (i 
     let p := savedBase s + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
     (powerEntered s).mem.cells p = (powerEntrySaved s).mem.cells p := by
   let start := powerSnapshotStart s
-  let snapped := execute (snapshotCode 11#5 0 4) start
+  let snapped := execute (snapshotCode 10#5 0 4) start
   let p := savedBase s + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
-  have split : powerEntryCode = callerEnter 64 ++ powerEntryArgs ++ snapshotCode 11#5 0 4 ++ powerSetAccumulator := rfl
+  have split : powerEntryCode = callerEnter 64 ++ powerEntryArgs ++ snapshotCode 10#5 0 4 ++ powerSetAccumulator := rfl
   have entry : powerEntered s = execute powerSetAccumulator snapped := by
     unfold powerEntered
     rw [split, execute_append, execute_append, execute_append]
     rfl
-  have snapshot := snapshot_effect_bounded start 11#5 (by decide) 0 4 g.snapshot
+  have snapshot := snapshot_effect_bounded start 10#5 (by decide) 0 4 g.snapshot
   have base : (snapped.reg 2#5) = reservedStack s 64 :=
     (snapshot.preserved 2#5 (by decide)).trans (snapshot_start_stack s)
   have distance (off : Nat) (bound : off ≤ 56) : 8 ≤ (p - (reservedStack s 64 + BitVec.ofNat 64 off)).toNat := by

@@ -76,8 +76,8 @@ theorem publicKey_encoderAdmissionFromPower {windows : Bool} {base : Word} {s : 
     (call : PublicKeyEntryCall windows base s) (entry : CallerEncodeEntry windows base s)
     (power : CallerEncodePowerEntry windows base s) (finish : CallerPowerFinish windows base s)
     (encoderCode : (encodeProgram (base + 3760#64)).CodeLoaded s.mem)
-    (mulCode : (fieldProgram .mul (base + 3760#64 + 1280#64)).CodeLoaded s.mem)
-    (freezeCode : (freezeProgram (base + 3760#64 + 1152#64)).CodeLoaded s.mem)
+    (mulCode : (fieldProgram .mul (base + 3760#64 + 1296#64)).CodeLoaded s.mem)
+    (freezeCode : (freezeProgram (base + 3760#64 + 1168#64)).CodeLoaded s.mem)
     (outputRights : ∀ i : Fin 4, s.mem.canWrite
       ((publicKeyEncodeEntry windows s).readReg64 .x0 + BitVec.ofNat 64 (i.val * 8)) 8 = true) :
     CallerEncoderAdmission windows base s := by

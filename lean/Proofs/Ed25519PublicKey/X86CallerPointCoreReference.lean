@@ -32,7 +32,7 @@ theorem callerPointCoreReference {windows root auth op s}
     (images : CallerRoundImages windows root auth s) (mem : PointRoundStack auth s) (live : s.ms = none)
     (dispatch : CallerPointRoundDispatch op (imageBase windows root .pointMul) auth s)
     (coeff : PointRoundCoefficient op (imageBase windows root .pointMul) auth s)
-    (literal : op = .addition → PointCoefficientLiteral auth (imageBase windows root (pointRoutine op) + 3856#64) s) :
+    (literal : op = .addition → PointCoefficientLiteral auth (imageBase windows root (pointRoutine op) + 3840#64) s) :
     CallerPointCoreReference op s := by
   let called := roundCallEntry op s
   let operands := pointOperands op called

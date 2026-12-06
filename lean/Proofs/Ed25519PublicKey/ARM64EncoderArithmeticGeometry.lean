@@ -16,7 +16,7 @@ structure EncodeCallGeometry (s entry : Arm64.State) (dst src inverse : Word) : 
   memory : entry.mem = s.mem
 
 private theorem xCall_geometry (s : Arm64.State) :
-    EncodeCallGeometry s (encodeCallEntry 68 1280#64 encodeXArgs s)
+    EncodeCallGeometry s (encodeCallEntry 68 1296#64 encodeXArgs s)
       (s.sp + 32#64) (s.readReg64 .x20) s.sp := by
   have code : encodeXArgs = [.addSubImm .W64 .ADD .x0 .sp 32#12 false,
     .logicalShift .W64 .ORR .x1 .xzr .x20 .LSL 0, .addSubImm .W64 .ADD .x2 .sp 0#12 false] := rfl
@@ -28,7 +28,7 @@ private theorem xCall_geometry (s : Arm64.State) :
       Arm64.RegFile.read, Arm64.RegFile.write]
 
 private theorem yCall_geometry (s : Arm64.State) :
-    EncodeCallGeometry s (encodeCallEntry 84 1280#64 encodeYArgs s)
+    EncodeCallGeometry s (encodeCallEntry 84 1296#64 encodeYArgs s)
       (s.sp + 64#64) (s.readReg64 .x20 + 32#64) s.sp := by
   have code : encodeYArgs = [.addSubImm .W64 .ADD .x0 .sp 64#12 false,
     .addSubImm .W64 .ADD .x1 .x20 32#12 false, .addSubImm .W64 .ADD .x2 .sp 0#12 false] := rfl
@@ -49,7 +49,7 @@ theorem encYEntry_geometry (base : Word) (s : Arm64.State) :
   yCall_geometry _
 
 private theorem freezeCall_geometry (s : Arm64.State) (off : BitVec 12) (site : Nat) :
-    EncodeCallGeometry s (encodeCallEntry site 1152#64 (encodeFreezeArgs off) s)
+    EncodeCallGeometry s (encodeCallEntry site 1168#64 (encodeFreezeArgs off) s)
       (s.sp + off.zeroExtend 64) (s.sp + off.zeroExtend 64) (s.readReg64 .x2) := by
   have code : encodeFreezeArgs off = [.addSubImm .W64 .ADD .x0 .sp off false,
     .addSubImm .W64 .ADD .x1 .sp off false] := rfl

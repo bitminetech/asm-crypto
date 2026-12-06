@@ -79,9 +79,9 @@ theorem callerEncoder_traceMatch {windows root a b s t}
   have q := right.body.power.native
   have powArgs : PowerCallPublicArgs (encPowerEntry s) (encPowerEntry t) :=
     ⟨p.branch.stack.trans ((congrArg (· - 8#64) ss).trans q.branch.stack.symm),
-      p.arguments.left.trans ((congrArg (· + 64#64) si).trans q.arguments.left.symm),
-      p.arguments.dest.trans ((congrArg (· + 0#64) ss).trans q.arguments.dest.symm),
-      p.arguments.right.trans ((congrArg (· + 2370#64) (left.body.start.pc.trans right.body.start.pc.symm)).trans q.arguments.right.symm)⟩
+      p.arguments.dest.trans ((congrArg (· + 64#64) si).trans q.arguments.dest.symm),
+      p.arguments.right.trans (ss.trans q.arguments.right.symm),
+      p.arguments.left.trans ((congrArg (· + 2354#64) (left.body.start.pc.trans right.body.start.pc.symm)).trans q.arguments.left.symm)⟩
   have power := callerPower_traceMatch left.body.power.callee right.body.power.callee powArgs
   rw [← encoderPowerLinkedOffset] at power
   have spPower : (encodePowered base s).regs.get .rsp = (encodePowered base t).regs.get .rsp := pairedStacks p q ss

@@ -713,9 +713,9 @@ LOCAL_FUNCTION crypto_ed25519_point_encode
     ENTER   104
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    mov     %rsp, %rdi
-    lea     64(%rbp), %rsi
-    lea     300f(%rip), %rdx
+    lea     64(%rbp), %rdi
+    lea     300f(%rip), %rsi
+    mov     %rsp, %rdx
     call    crypto_ed25519_fe_pow
     lea     32(%rsp), %rdi
     mov     %rbp, %rsi
@@ -817,8 +817,8 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     FMUL    DC_V7, DC_V7, DC_V
     FMUL    DC_T, DC_U, DC_V7               /* x = u v^3 (u v^7)^((p - 5) / 8) */
     lea     DC_T(%rsp), %rdi
-    lea     DC_T(%rsp), %rsi
-    lea     301f(%rip), %rdx
+    lea     301f(%rip), %rsi
+    mov     %rdi, %rdx
     call    crypto_ed25519_fe_pow
     FMUL    DC_X, DC_U, DC_V3
     FMUL    DC_X, DC_X, DC_T
@@ -873,15 +873,15 @@ END_FUNCTION crypto_ed25519_point_decode
 /* ---------------------------------------------------------------- Field arithmetic */
 
 /*
- * crypto_ed25519_fe_pow(result, a, exponent): a^exponent for a public
+ * crypto_ed25519_fe_pow(a, exponent, result): a^exponent for a public
  * exponent below 2^255, by squaring and multiplying from bit 254 down.
  * rbx result, r12 bit, r13 exponent. a at rsp, the running value at rsp + 32.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_pow
     ENTER   72
-    mov     %rdi, %rbx
-    mov     %rdx, %r13
-    COPY32  %rsp, 0, %rsi, 0
+    mov     %rdx, %rbx
+    mov     %rsi, %r13
+    COPY32  %rsp, 0, %rdi, 0
     SETSMALL %rsp, 32, 1
     mov     $254, %r12d
 1:  lea     32(%rsp), %rdi
@@ -902,6 +902,7 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
 2:  sub     $1, %r12
     jge     1b
     COPY32  %rbx, 0, %rsp, 32
+    xor     %eax, %eax
     LEAVE   72
 END_FUNCTION crypto_ed25519_fe_pow
 

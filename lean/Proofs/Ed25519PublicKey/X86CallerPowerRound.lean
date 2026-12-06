@@ -204,7 +204,7 @@ structure CallerPowerRound (windows : Bool) (root : Val) (auth : Authority) (s :
   table : (powerRound (imageBase windows root .fieldPower) s).regs.get .r13 = s.regs.get .r13
   output : (powerRound (imageBase windows root .fieldPower) s).regs.get .rbx = s.regs.get .rbx
 
-private theorem powerLatch_regs (s : Cpu) (live : s.ms = none)
+theorem powerLatch_regs (s : Cpu) (live : s.ms = none)
     (legal : canonical (s.rip - 60#64) = true) :
     (run powerLatchCode s).regs = s.regs.set .r12 (s.regs.get .r12 - 1#64) := by
   let next := step Crypto.X25519.Invert.X86_64.decrement s

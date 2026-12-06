@@ -17,7 +17,7 @@ inductive EncodeCall where
 def EncodeCall.offset : EncodeCall → Nat
   | .power => 34 | .affineX => 50 | .affineY => 67 | .freezeX => 82 | .freezeY => 97
 def EncodeCall.target : EncodeCall → Val
-  | .power => 1312#64 | .affineX | .affineY => 1680#64 | .freezeX | .freezeY => 1536#64
+  | .power => 1296#64 | .affineX | .affineY => 1664#64 | .freezeX | .freezeY => 1520#64
 def EncodeCall.args : EncodeCall → List Instr
   | .power => encodePowerArgs | .affineX => encodeXArgs | .affineY => encodeYArgs
   | .freezeX => encodeFreezeArgs 32 | .freezeY => encodeFreezeArgs 64

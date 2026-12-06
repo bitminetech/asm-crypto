@@ -72,13 +72,13 @@ theorem encodeLinked_replays (where_ : Nat) (target : Word) (args : List Arm64.I
 def encSaved (s : Arm64.State) := runDecoded encodeSave s
 def encPowerEntry (s : Arm64.State) := encodeCallEntry 52 976#64 encodePowerArgs (encSaved s)
 def encPowered (base : Word) (s : Arm64.State) := powerReturned (base + 976#64) (encPowerEntry s)
-def encXEntry (base : Word) (s : Arm64.State) := encodeCallEntry 68 1280#64 encodeXArgs (encPowered base s)
+def encXEntry (base : Word) (s : Arm64.State) := encodeCallEntry 68 1296#64 encodeXArgs (encPowered base s)
 def encX (base : Word) (s : Arm64.State) := runDecoded (fieldOperations .mul) (encXEntry base s)
-def encYEntry (base : Word) (s : Arm64.State) := encodeCallEntry 84 1280#64 encodeYArgs (encX base s)
+def encYEntry (base : Word) (s : Arm64.State) := encodeCallEntry 84 1296#64 encodeYArgs (encX base s)
 def encY (base : Word) (s : Arm64.State) := runDecoded (fieldOperations .mul) (encYEntry base s)
-def encFreezeXEntry (base : Word) (s : Arm64.State) := encodeCallEntry 96 1152#64 (encodeFreezeArgs 32#12) (encY base s)
+def encFreezeXEntry (base : Word) (s : Arm64.State) := encodeCallEntry 96 1168#64 (encodeFreezeArgs 32#12) (encY base s)
 def encCanonX (base : Word) (s : Arm64.State) := runDecoded freezeOps (encFreezeXEntry base s)
-def encFreezeYEntry (base : Word) (s : Arm64.State) := encodeCallEntry 108 1152#64 (encodeFreezeArgs 64#12) (encCanonX base s)
+def encFreezeYEntry (base : Word) (s : Arm64.State) := encodeCallEntry 108 1168#64 (encodeFreezeArgs 64#12) (encCanonX base s)
 def encCanonY (base : Word) (s : Arm64.State) := runDecoded freezeOps (encFreezeYEntry base s)
 def encodeStored (base : Word) (s : Arm64.State) := encodedPointStored (encCanonY base s)
 def encodeReturned (base : Word) (s : Arm64.State) := runDecoded encodeRestore (encodeStored base s)
@@ -89,17 +89,17 @@ structure PointEncodePlacement (base : Word) (s : Arm64.State) : Prop where
   saveLive : (encSaved s).status = .Running
   powLink : EncodeCall 52 976#64 encodePowerArgs base (encSaved s)
   power : PowerPlacement (base + 976#64) (encPowerEntry s)
-  xLink : EncodeCall 68 1280#64 encodeXArgs base (encPowered base s)
+  xLink : EncodeCall 68 1296#64 encodeXArgs base (encPowered base s)
   xMul : FieldAccess .mul (encXEntry base s)
-  xText : (fieldProgram .mul (base + 1280#64)).CodeLoaded (encXEntry base s).mem
-  yLink : EncodeCall 84 1280#64 encodeYArgs base (encX base s)
+  xText : (fieldProgram .mul (base + 1296#64)).CodeLoaded (encXEntry base s).mem
+  yLink : EncodeCall 84 1296#64 encodeYArgs base (encX base s)
   yMul : FieldAccess .mul (encYEntry base s)
-  yText : (fieldProgram .mul (base + 1280#64)).CodeLoaded (encYEntry base s).mem
-  freezeX : EncodeCall 96 1152#64 (encodeFreezeArgs 32#12) base (encY base s)
-  freezeXText : (freezeProgram (base + 1152#64)).CodeLoaded (encFreezeXEntry base s).mem
+  yText : (fieldProgram .mul (base + 1296#64)).CodeLoaded (encYEntry base s).mem
+  freezeX : EncodeCall 96 1168#64 (encodeFreezeArgs 32#12) base (encY base s)
+  freezeXText : (freezeProgram (base + 1168#64)).CodeLoaded (encFreezeXEntry base s).mem
   freezeXAccess : Crypto.Ed25519.Freeze.ARM64.Operands (encFreezeXEntry base s)
-  freezeY : EncodeCall 108 1152#64 (encodeFreezeArgs 64#12) base (encCanonX base s)
-  freezeYText : (freezeProgram (base + 1152#64)).CodeLoaded (encFreezeYEntry base s).mem
+  freezeY : EncodeCall 108 1168#64 (encodeFreezeArgs 64#12) base (encCanonX base s)
+  freezeYText : (freezeProgram (base + 1168#64)).CodeLoaded (encFreezeYEntry base s).mem
   freezeYAccess : Crypto.Ed25519.Freeze.ARM64.Operands (encFreezeYEntry base s)
   finish : EncodeFinishAccess (encCanonY base s)
   finishPC : (encCanonY base s).pc = base + 112#64
@@ -111,14 +111,14 @@ structure PointEncodeExecution (base : Word) (s : Arm64.State) : Prop where
   save : EncodePath base s (encSaved s)
   powLink : EncodeCallExecution 52 976#64 encodePowerArgs base (encSaved s)
   power : PowerExecution (base + 976#64) (encPowerEntry s)
-  xLink : EncodeCallExecution 68 1280#64 encodeXArgs base (encPowered base s)
-  xMul : ∃ ev, Replay (fieldProgram .mul (base + 1280#64)) (encXEntry base s) (fieldOperations .mul) ev (encX base s)
-  yLink : EncodeCallExecution 84 1280#64 encodeYArgs base (encX base s)
-  yMul : ∃ ev, Replay (fieldProgram .mul (base + 1280#64)) (encYEntry base s) (fieldOperations .mul) ev (encY base s)
-  freezeX : EncodeCallExecution 96 1152#64 (encodeFreezeArgs 32#12) base (encY base s)
-  xFrozen : ∃ ev, Replay (freezeProgram (base + 1152#64)) (encFreezeXEntry base s) freezeOps ev (encCanonX base s)
-  freezeY : EncodeCallExecution 108 1152#64 (encodeFreezeArgs 64#12) base (encCanonX base s)
-  yFrozen : ∃ ev, Replay (freezeProgram (base + 1152#64)) (encFreezeYEntry base s) freezeOps ev (encCanonY base s)
+  xLink : EncodeCallExecution 68 1296#64 encodeXArgs base (encPowered base s)
+  xMul : ∃ ev, Replay (fieldProgram .mul (base + 1296#64)) (encXEntry base s) (fieldOperations .mul) ev (encX base s)
+  yLink : EncodeCallExecution 84 1296#64 encodeYArgs base (encX base s)
+  yMul : ∃ ev, Replay (fieldProgram .mul (base + 1296#64)) (encYEntry base s) (fieldOperations .mul) ev (encY base s)
+  freezeX : EncodeCallExecution 96 1168#64 (encodeFreezeArgs 32#12) base (encY base s)
+  xFrozen : ∃ ev, Replay (freezeProgram (base + 1168#64)) (encFreezeXEntry base s) freezeOps ev (encCanonX base s)
+  freezeY : EncodeCallExecution 108 1168#64 (encodeFreezeArgs 64#12) base (encCanonX base s)
+  yFrozen : ∃ ev, Replay (freezeProgram (base + 1168#64)) (encFreezeYEntry base s) freezeOps ev (encCanonY base s)
   complete : EncodePath base (encCanonY base s) (encodeReturned base s)
 
 attribute [local irreducible] runDecoded powerReturned
@@ -131,19 +131,19 @@ theorem pointEncode_replays (base : Word) (s : Arm64.State) (p : PointEncodePlac
   have pow := encodeLinked_replays 52 976#64 encodePowerArgs base (encSaved s)
     p.powLink (by decide) d.2.1 d.2.2.1
   have powered := power_replays (base + 976#64) (encPowerEntry s) p.power
-  have x := encodeLinked_replays 68 1280#64 encodeXArgs base (encPowered base s)
+  have x := encodeLinked_replays 68 1296#64 encodeXArgs base (encPowered base s)
     p.xLink (by decide) d.2.2.2.1 d.2.2.2.2.1
-  have xRun := field_replays .mul (base + 1280#64) (encXEntry base s) p.xMul x.pc x.live p.xText
-  have y := encodeLinked_replays 84 1280#64 encodeYArgs base (encX base s)
+  have xRun := field_replays .mul (base + 1296#64) (encXEntry base s) p.xMul x.pc x.live p.xText
+  have y := encodeLinked_replays 84 1296#64 encodeYArgs base (encX base s)
     p.yLink (by decide) d.2.2.2.2.2.1 d.2.2.2.2.2.2.1
-  have yRun := field_replays .mul (base + 1280#64) (encYEntry base s) p.yMul y.pc y.live p.yText
-  have fx := encodeLinked_replays 96 1152#64 (encodeFreezeArgs 32#12) base (encY base s)
+  have yRun := field_replays .mul (base + 1296#64) (encYEntry base s) p.yMul y.pc y.live p.yText
+  have fx := encodeLinked_replays 96 1168#64 (encodeFreezeArgs 32#12) base (encY base s)
     p.freezeX (by decide) d.2.2.2.2.2.2.2.1 d.2.2.2.2.2.2.2.2.1
-  have freezeX := freeze_replays (base + 1152#64) (encFreezeXEntry base s)
+  have freezeX := freeze_replays (base + 1168#64) (encFreezeXEntry base s)
     p.freezeXAccess fx.pc fx.live p.freezeXText
-  have fy := encodeLinked_replays 108 1152#64 (encodeFreezeArgs 64#12) base (encCanonX base s)
+  have fy := encodeLinked_replays 108 1168#64 (encodeFreezeArgs 64#12) base (encCanonX base s)
     p.freezeY (by decide) d.2.2.2.2.2.2.2.2.2.1 d.2.2.2.2.2.2.2.2.2.2.1
-  have freezeY := freeze_replays (base + 1152#64) (encFreezeYEntry base s)
+  have freezeY := freeze_replays (base + 1168#64) (encFreezeYEntry base s)
     p.freezeYAccess fy.pc fy.live p.freezeYText
   have out := encodeFinish_effect (encCanonY base s) p.finish
   have written := EncodePath.fragment d.2.2.2.2.2.2.2.2.2.2.2.1 p.finishPC p.finishText (out.status.trans p.finishLive)
