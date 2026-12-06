@@ -17,31 +17,31 @@ open EthLib.Base.ByteOrder (ofBE)
 def finishBody (s : CPU) : CPU := runDecoded stackLeave (runDecoded writeResult (runDecoded emptyGate s))
 def runCall (s : CPU) : CPU := finishBody (runBody (runDecoded enterCode s))
 
-structure SerialResult {base : Addr} (call : Invocation base) (result : CPU) : Prop where
+structure SerialCallResult {base : Addr} (call : SerialInvocation base) (result : CPU) : Prop where
   returned : result.pc = call.cpu.reg 1#5
   stack : result.reg 2#5 = call.cpu.reg 2#5
   saved : ∀ r, preservedReg r → result.reg r = call.cpu.reg r
   output : (fullWords result.mem (stateRegion call.cpu).base).pack = call.reference
-  frame : ∀ p, (callScope base call.cpu).protected p → ¬ (frameRegion call.cpu).Contains p →
+  frame : ∀ p, ¬ (frameRegion call.cpu).Contains p →
     ¬ (stateRegion call.cpu).Contains p → result.mem.cells p = call.cpu.mem.cells p
 
-private theorem exterior_frame {base : Addr} (call : Invocation base) (p : Addr)
+private theorem exterior_frame {base : Addr} (call : SerialInvocation base) (p : Addr)
     (outside : ¬ (frameRegion call.cpu).Contains p) : 32 ≤ (p - stackFloor call.cpu).toNat := by
   exact caller_outside_delta _ (stackRegion_valid _ _ call.stackAvailable) p outside
 
-private theorem source_outside_frame {base : Addr} (call : Invocation base) (p : Addr)
+private theorem source_outside_frame {base : Addr} (call : SerialInvocation base) (p : Addr)
     (source : (sourceRegion call.cpu).Contains p) : ¬ (frameRegion call.cpu).Contains p :=
   fun overlap => call.ownership p (.inr overlap) (.inr (.inl source))
 
-private theorem key_outside_frame {base : Addr} (call : Invocation base) (p : Addr)
+private theorem key_outside_frame {base : Addr} (call : SerialInvocation base) (p : Addr)
     (key : (keyRegion call.cpu).Contains p) : ¬ (frameRegion call.cpu).Contains p :=
   fun overlap => call.ownership p (.inr overlap) (.inl key)
 
-private theorem state_outside_frame {base : Addr} (call : Invocation base) (p : Addr)
+private theorem state_outside_frame {base : Addr} (call : SerialInvocation base) (p : Addr)
     (state : (stateRegion call.cpu).Contains p) : ¬ (frameRegion call.cpu).Contains p :=
   fun overlap => call.frameState p ⟨overlap, state⟩
 
-private theorem call_entry_reference {base : Addr} (call : Invocation base) :
+private theorem call_entry_reference {base : Addr} (call : SerialInvocation base) :
     bodyReference (runDecoded enterCode call.cpu) = call.reference := by
   let initial := call.cpu
   let opened := runDecoded enterCode initial
@@ -93,7 +93,7 @@ attribute [local irreducible] runDecoded runBody
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3600000 in
-theorem run_call_correct {base : Addr} (call : Invocation base) : SerialResult call (runCall call.cpu) := by
+theorem run_serial_call_correct {base : Addr} (call : SerialInvocation base) : SerialCallResult call (runCall call.cpu) := by
   let initial := call.cpu
   let opened := runDecoded enterCode initial
   let processed := runBody opened
@@ -215,11 +215,23 @@ theorem run_call_correct {base : Addr} (call : Invocation base) : SerialResult c
     unfold Limbs.pack
     rw [high, low]
     exact readyState.trans ended
-  · intro p _ outsideStack outsideY
+  · intro p outsideStack outsideY
     change out.mem.cells p = initial.mem.cells p
     rw [finalMem]
     have exterior := exterior_frame call p outsideStack
     exact (writtenFrame p outsideY (Nat.le_trans (by decide) exterior)).trans (entry_memory_frame initial p exterior)
+
+structure SerialResult {base : Addr} (call : Invocation base) (result : CPU) : Prop where
+  returned : result.pc = call.cpu.reg 1#5
+  stack : result.reg 2#5 = call.cpu.reg 2#5
+  saved : ∀ r, preservedReg r → result.reg r = call.cpu.reg r
+  output : (fullWords result.mem (stateRegion call.cpu).base).pack = call.reference
+  frame : ∀ p, (callScope base call.cpu).protected p → ¬ (frameRegion call.cpu).Contains p →
+    ¬ (stateRegion call.cpu).Contains p → result.mem.cells p = call.cpu.mem.cells p
+
+theorem run_call_correct {base : Addr} (call : Invocation base) : SerialResult call (runCall call.cpu) := by
+  have result := run_serial_call_correct call.serial
+  exact ⟨result.returned, result.stack, result.saved, result.output, fun p _ => result.frame p⟩
 
 #print axioms run_call_correct
 end AES128GHASH.RV64

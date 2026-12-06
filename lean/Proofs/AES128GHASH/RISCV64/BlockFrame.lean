@@ -16,6 +16,12 @@ private theorem explicit_init :
        scalar (.addi 6 0 0) 2, scalar (.addi 7 0 0) 2,
        scalar (.add 28 0 16) 2, scalar (.add 29 0 17) 2, scalar (.addi 8 0 128) 4] := rfl
 
+private theorem step_addi (s : CPU) (dst src : Reg) (imm : Crypto.RISCV64.Addr) (width : Nat) :
+    (scalar (.addi dst src imm) width).step s = (s.advance width).put dst (s.reg src + imm) := rfl
+
+private theorem step_add (s : CPU) (dst x y : Reg) (width : Nat) :
+    (scalar (.add dst x y) width).step s = (s.advance width).put dst (s.reg x + s.reg y) := rfl
+
 private def beforeSetup : List Op := ((firstLoad ++ mixWord 14) ++ secondLoad) ++ mixWord 15
 
 def headerRegs : List Reg := [1, 2, 3, 4, 9, 10, 11, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
@@ -46,9 +52,10 @@ theorem prepare_cursor (s : CPU) :
   have step (m : CPU) :
       let out := runDecoded initMultiply m
       out.reg 12#5 = m.reg 12#5 + 16#64 ∧ out.reg 13#5 = m.reg 13#5 - 16#64 := by
-    simp (config := {decide := true}) [explicit_init, scalar, runDecoded, Crypto.AES128CTR.RISCV64.Op.step,
-      Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
-      Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, BitVec.sub_eq_add_neg]
+    simp only [explicit_init, runDecoded, List.foldl_cons, List.foldl_nil, step_addi, step_add]
+    simp (config := {decide := true}) only [Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance,
+      Crypto.RISCV64.reg_zero, if_false, if_true, BitVec.sub_eq_add_neg]
+    all_goals exact ⟨rfl, rfl⟩
   have changed := step mid
   rw [src, len] at changed
   simp only [split, run]

@@ -19,10 +19,21 @@ INDEX = "verified-lean-replays"
 BASELINE = "lean-replay-index.json"
 VECTOR_HASHES = "lean-vector-inputs.json"
 VECTOR_FILES = {
+    "ed25519-public-key": ("ed25519-rfc8032.bin", "ed25519-generated.bin"),
     "ctr": ("aes-kat.bin", "aes-ctr-generated.bin"),
     "x25519": ("x25519-rfc.bin", "x25519-wycheproof.bin", "x25519-generated.bin"),
 }
 RECIPES = {
+    "aes128-gcm-ae": (
+        "Proofs.AES128GCMAEEqual",
+        "tests/runner/lean/AES128GCMAEVectors.lean",
+        "tests/runner/lean/CheckAES128GCMAE.lean",
+    ),
+    "ed25519-public-key": (
+        "Proofs.Ed25519PublicKey.AllEqual",
+        "tests/runner/lean/Ed25519PublicKeyVectors.lean",
+        "tests/runner/lean/CheckEd25519PublicKey.lean",
+    ),
     "ctr": (
         "Proofs.AES128Core",
         "tests/runner/lean/AES128CTRVectors.lean",
@@ -202,6 +213,11 @@ RECIPES = {
         "tests/runner/lean/BlsG1DoubleVectors.lean",
         "tests/runner/lean/CheckBlsG1Double.lean",
     ),
+    "bls-g2-double": (
+        "Proofs.BlsG2DoubleEqual",
+        "tests/runner/lean/BlsG2DoubleVectors.lean",
+        "tests/runner/lean/CheckBlsG2Double.lean",
+    ),
     "bls-g1-neg": (
         "Proofs.BlsG1NegEqual",
         "tests/runner/lean/BlsG1NegVectors.lean",
@@ -222,6 +238,11 @@ RECIPES = {
         "lean/Proofs/KzgDomain/Vectors.lean",
         "tests/runner/lean/CheckKzgDomain.lean",
     ),
+    "kzg-shift-vals": (
+        "Proofs.KzgShiftVals",
+        "lean/Proofs/KzgShiftVals/Vectors.lean",
+        "tests/runner/lean/CheckKzgShiftVals.lean",
+    ),
     "kzg-fr-add": (
         "Proofs.KzgFrAdd",
         "tests/runner/lean/KzgFrAddVectors.lean",
@@ -236,6 +257,11 @@ RECIPES = {
         "Proofs.KzgFrFromBytes",
         "tests/runner/lean/KzgFrFromBytesVectors.lean",
         "tests/runner/lean/CheckKzgFrFromBytes.lean",
+    ),
+    "kzg-blob-to-poly": (
+        "Proofs.KzgBlobToPoly",
+        "tests/runner/lean/KzgBlobToPolyVectors.lean",
+        "tests/runner/lean/CheckKzgBlobToPoly.lean",
     ),
     "kzg-fr-from-digest": (
         "Proofs.KzgFrFromDigest",

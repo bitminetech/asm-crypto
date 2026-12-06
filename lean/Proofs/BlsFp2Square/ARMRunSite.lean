@@ -31,7 +31,7 @@ private theorem pure_args_live (s : Arm64.State) (site : Site) :
     rfl
   exact eq.symm.trans facts.live
 
-private theorem pool_outside {base : Word} (c : Invocation base) (site : Site) (p : Word)
+private theorem pool_outside {base : Word} (c : LocalInvocation base) (site : Site) (p : Word)
     (within : (constants base).Contains p) :
     ¬(layout c.cpu).leafSpill.Contains p ∧
       ¬(fieldRegion ((layout c.cpu).resolve site.arguments.result)).Contains p := by
@@ -64,7 +64,7 @@ private theorem native_perms {op : Operation} {entry out : Arm64.State} (h : Nat
   · rfl
   · exact writeWords_perm _ _ _ _ _
 
-private theorem context_next {base : Word} (c : Invocation base) {site : Site} {curr entry out : Arm64.State}
+private theorem context_next {base : Word} (c : LocalInvocation base) {site : Site} {curr entry out : Arm64.State}
     (context : Context base c.cpu entry) (scalar : NativeScalar site.op entry out)
     (stores : ScalarStep site (layout c.cpu) curr.mem out.mem) (same : curr.mem = entry.mem) :
     Context base c.cpu out := by
@@ -93,7 +93,7 @@ private theorem context_next {base : Word} (c : Invocation base) {site : Site} {
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ c.poolValid _ (by change _ < 56; have := i.isLt; omega)
 
-structure Stage {base : Word} (c : Invocation base) (site : Site) (s t : Arm64.State) where
+structure Stage {base : Word} (c : LocalInvocation base) (site : Site) (s t : Arm64.State) where
   scalar : ScalarStep site (layout c.cpu) s.mem t.mem
   pointers : Pointers c.cpu t
   pc : t.pc = base + BitVec.ofNat 64 (site.armOffset + 4)
@@ -109,7 +109,7 @@ structure SiteRun (base : Word) (site : Site) (curr : Arm64.State) (events : Lis
 
 set_option maxRecDepth 19000 in
 set_option maxHeartbeats 7000000 in
-theorem one_stage {base : Word} (c : Invocation base) {curr : Arm64.State} (site : Site)
+theorem one_stage {base : Word} (c : LocalInvocation base) {curr : Arm64.State} (site : Site)
     (pointers : Pointers c.cpu curr) (pc : curr.pc = base + BitVec.ofNat 64 (setupOffset site))
     (live : curr.status = .Running) (loaded : ImagesLoaded base curr) (ctx : Context base c.cpu curr)
     (left : fieldValue curr.mem ((layout c.cpu).resolve site.arguments.left) < modulus)

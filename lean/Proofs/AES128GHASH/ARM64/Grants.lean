@@ -7,13 +7,13 @@ namespace AES128GHASH.ARM64
 open Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_read caller_region_write caller_region_contains_offset caller_outside_delta)
 
-theorem Invocation.yWritePair {base : BitVec 64} (call : Invocation base) :
+theorem SerialInvocation.yWritePair {base : BitVec 64} (call : SerialInvocation base) :
     writePair call.cpu (call.cpu.readReg64 .x0) := by
   have low := caller_region_write _ _ call.stateExtent call.stateWrite 0 8 (by change 0 + 8 ≤ 16; decide)
   have high := caller_region_write _ _ call.stateExtent call.stateWrite 8 8 (by change 8 + 8 ≤ 16; decide)
   exact ⟨by simpa using low, high⟩
 
-theorem Invocation.tail_access {base : BitVec 64} (call : Invocation base) (s : Arm64.State) (n : Nat)
+theorem SerialInvocation.tail_access {base : BitVec 64} (call : SerialInvocation base) (s : Arm64.State) (n : Nat)
     (mem : s.mem = call.cpu.mem) (stack : s.sp = (scratchRegion call.cpu).base)
     (source : s.readReg64 .x2 = call.cpu.readReg64 .x2 + BitVec.ofNat 64 (16 * n))
     (left : (count s).toNat = (count call.cpu).toNat - 16 * n)
@@ -49,7 +49,7 @@ theorem Invocation.tail_access {base : BitVec 64} (call : Invocation base) (s : 
     rw [stack]
     apply caller_outside_delta _ call.stackExtent
     intro belongs
-    exact call.separate _ (.inr belongs) (.inr (.inl (input i hi)))
+    exact call.stackInput _ ⟨belongs, input i hi⟩
   · intro i hi
     rw [mem]
     exact call.inputRead _ (input i hi)

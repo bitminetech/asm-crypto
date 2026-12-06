@@ -39,7 +39,7 @@ theorem complete_platform (s : Arm64.State) : RegisterFrame keepPlatform s (comp
   exact (((((head.trans (stage_platform .sum _)).trans (stage_platform .difference _)).trans
     (stage_platform .cross _)).trans (stage_platform .real _)).trans (stage_platform .imaginary _)).trans tail
 
-private theorem field_contains {base : Word} (c : Invocation base) (site : Site) (p : Word)
+private theorem field_contains {base : Word} (c : LocalInvocation base) (site : Site) (p : Word)
     (hit : (fieldRegion ((layout c.cpu).resolve site.arguments.result)).Contains p) :
     (stack c.cpu).Contains p ∨ (pairRegion (layout c.cpu).output).Contains p := by
   rw [(actual_windows _ site).1] at hit
@@ -51,7 +51,7 @@ private theorem field_contains {base : Word} (c : Invocation base) (site : Site)
   · exact .inr whereAt
   · exact .inr whereAt
 
-private theorem body_cells {base : Word} (c : Invocation base) (b : Body c) (p : Word)
+private theorem body_cells {base : Word} (c : LocalInvocation base) (b : Body c) (p : Word)
     (noSpill : ¬ (layout c.cpu).leafSpill.Contains p)
     (noWrite : ∀ site : Site, ¬(fieldRegion ((layout c.cpu).resolve site.arguments.result)).Contains p) :
     (afterBody c.cpu).mem.cells p = (captured c.cpu).mem.cells p := by
@@ -62,7 +62,7 @@ private theorem body_cells {base : Word} (c : Invocation base) (b : Body c) (p :
 
 set_option maxRecDepth 19000 in
 set_option maxHeartbeats 2000000 in
-theorem saved_bytes {base : Word} (c : Invocation base) (b : Body c) (i : Fin 12) :
+theorem saved_bytes {base : Word} (c : LocalInvocation base) (b : Body c) (i : Fin 12) :
     (afterBody c.cpu).mem.read64 (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
       c.cpu.readReg64 (savedRegister i.val) := by
   have words : (afterBody c.cpu).mem.read64 (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
@@ -98,7 +98,7 @@ theorem saved_bytes {base : Word} (c : Invocation base) (b : Body c) (i : Fin 12
   exact writeWords_word c.cpu.mem (c.cpu.sp - 96#64) (fun k => c.cpu.readReg64 (savedRegister k))
     12 i.val i.isLt (by decide)
 
-structure NativeResult {base : Word} (c : Invocation base) (out : Arm64.State) : Prop where
+structure NativeResult {base : Word} (c : LocalInvocation base) (out : Arm64.State) : Prop where
   value : (coeffs out.mem (layout c.cpu).output).values = reference (coeffs c.cpu.mem (layout c.cpu).input).bytes
   returns : out.pc = c.cpu.readReg64 .lr
   stack : out.sp = c.cpu.sp
@@ -115,8 +115,10 @@ structure CallRun (base : Word) (s : Arm64.State) (events : List InstructionObse
 
 set_option maxRecDepth 19000 in
 set_option maxHeartbeats 7500000 in
-theorem full_run {base : Word} (c : Invocation base) :
-    ∃ events, LinkedExecution base c.cpu events (complete c.cpu) ∧ NativeResult c (complete c.cpu) ∧ CallRun base c.cpu events := by
+theorem full_run {base : Word} (c : LocalInvocation base) :
+    ∃ events, LinkedExecution base c.cpu events (complete c.cpu) ∧ NativeResult c (complete c.cpu) ∧ CallRun base c.cpu events ∧
+      (∀ p, ¬(scopeAt base c.cpu).exclusive p →
+        (complete c.cpu).mem.cells p = c.cpu.mem.cells p) := by
   obtain ⟨_, path, ⟨body⟩, bodyRun⟩ := run_body c
   let ready := afterBody c.cpu
   have released : (releaseLocals ready 192).sp = c.cpu.sp - 96#64 := by
@@ -147,7 +149,16 @@ theorem full_run {base : Word} (c : Invocation base) :
   obtain ⟨_, epilogue⟩ := fragment_replay wrapper_fragments.2 body.imaginary.pc
     (body.imaginary.loaded .wrapper) living
   have endPath := replay_linked (routine := .wrapper) epilogue (checkStraightLine_permitted wrapper_fragments.2)
-  refine ⟨_, path.append endPath, ⟨?_, ?_, ?_, living, ?_, complete_platform _, ?_⟩, ⟨_, _, bodyRun, epilogue, rfl⟩⟩
+  have frame (p : Word) (outside : ¬(scopeAt base c.cpu).exclusive p) :
+      (complete c.cpu).mem.cells p = c.cpu.mem.cells p := by
+    rw [sameMem]
+    apply (body_cells c body p (fun h => outside (.inr (spill_inside c p h))) ?_).trans
+    · exact capture_outside c p (fun h => outside (.inr (saved_inside c p h)))
+    · intro site touched
+      rcases field_contains c site p touched with stack | output
+      · exact outside (.inr stack)
+      · exact outside (.inl output)
+  refine ⟨_, path.append endPath, ⟨?_, ?_, ?_, living, ?_, complete_platform _, fun p _ => frame p⟩, ⟨_, _, bodyRun, epilogue, rfl⟩, frame⟩
   · rw [sameMem]; exact body_value c body
   · rw [complete, returned]
     exact saved 1
@@ -157,13 +168,5 @@ theorem full_run {base : Word} (c : Invocation base) :
   · intro i
     rw [complete, returned]
     exact (restored_register _ _ i).trans (saved i)
-  · intro p _ outside
-    rw [sameMem]
-    apply (body_cells c body p (fun h => outside (.inr (spill_inside c p h))) ?_).trans
-    · exact capture_outside c p (fun h => outside (.inr (saved_inside c p h)))
-    · intro site touched
-      rcases field_contains c site p touched with stack | output
-      · exact outside (.inr stack)
-      · exact outside (.inl output)
 
 end Crypto.BlsFp2Square.ARM64

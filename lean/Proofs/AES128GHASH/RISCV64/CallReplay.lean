@@ -10,7 +10,7 @@ open Crypto.RISCV64.SailPort
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
 open Crypto.HMACSHA256 (stackRegion_valid)
 
-private theorem source_apart {base : Addr} (call : Invocation base) (i : Nat) (fit : i < (count call.cpu).toNat) :
+private theorem source_apart {base : Addr} (call : SerialInvocation base) (i : Nat) (fit : i < (count call.cpu).toNat) :
     32 ≤ (call.cpu.reg 12#5 + BitVec.ofNat 64 i - stackFloor call.cpu).toNat := by
   let p := call.cpu.reg 12#5 + BitVec.ofNat 64 i
   have readRegion : (sourceRegion call.cpu).Contains p :=
@@ -19,16 +19,16 @@ private theorem source_apart {base : Addr} (call : Invocation base) (i : Nat) (f
     fun overlap => call.ownership p (.inr overlap) (.inr (.inl readRegion))
   exact caller_outside_delta _ (stackRegion_valid _ _ call.stackAvailable) p outside
 
-private theorem initial_source_read {base : Addr} (call : Invocation base) (i : Nat) (fit : i < (count call.cpu).toNat) :
+private theorem initial_source_read {base : Addr} (call : SerialInvocation base) (i : Nat) (fit : i < (count call.cpu).toNat) :
     (Access.read (call.cpu.reg 12#5 + BitVec.ofNat 64 i) .byte).permitted call.cpu.mem = true :=
   read_byte_grant _ _ (call.sourceRead _ (caller_region_contains_offset _ call.sourceValid i fit))
 
-private theorem initial_stack_read {base : Addr} (call : Invocation base) (i : Nat) (fit : i < 32) :
+private theorem initial_stack_read {base : Addr} (call : SerialInvocation base) (i : Nat) (fit : i < 32) :
     (Access.read (stackFloor call.cpu + BitVec.ofNat 64 i) .byte).permitted call.cpu.mem = true :=
   read_byte_grant _ _ (call.stackRead _ (caller_region_contains_offset _
     (stackRegion_valid _ _ call.stackAvailable) i fit))
 
-private theorem initial_stack_write {base : Addr} (call : Invocation base) (i : Nat) (fit : i < 32) :
+private theorem initial_stack_write {base : Addr} (call : SerialInvocation base) (i : Nat) (fit : i < 32) :
     (Access.write (stackFloor call.cpu + BitVec.ofNat 64 i) .byte).permitted call.cpu.mem = true :=
   write_byte_grant _ _ (call.stackWrite _ (caller_region_contains_offset _
     (stackRegion_valid _ _ call.stackAvailable) i fit))
@@ -37,7 +37,7 @@ attribute [local irreducible] runDecoded runBody runFullBlocks runFullCycle runT
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1400000 in
-private theorem entered_body_replay {base : Addr} (call : Invocation base) :
+private theorem entered_body_replay {base : Addr} (call : SerialInvocation base) :
     let opened := runDecoded enterCode call.cpu
     ∃ events, Replay base opened (bodyCode (count call.cpu).toNat) events (runBody opened) := by
   let initial := call.cpu
@@ -45,7 +45,7 @@ private theorem entered_body_replay {base : Addr} (call : Invocation base) :
   let n := (count initial).toNat / 16
   let rem := (count initial).toNat % 16
   let complete := runFullBlocks opened n
-  have push := replay_entry call
+  have push := replay_serial_entry call
   have entry := enter_effect initial
   have cursor : opened.reg 12#5 = initial.reg 12#5 := entry_keeps initial 12#5 (by decide)
   have extent : count opened = count initial := entry_keeps initial 13#5 (by decide)
@@ -123,12 +123,12 @@ private theorem entered_body_replay {base : Addr} (call : Invocation base) :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1400000 in
-theorem replay_call {base : Addr} (call : Invocation base) :
+theorem replay_serial_call {base : Addr} (call : SerialInvocation base) :
     ∃ events, Replay base call.cpu (callCode (count call.cpu).toNat) events (runCall call.cpu) := by
   let initial := call.cpu
   let opened := runDecoded enterCode initial
   let processed := runBody opened
-  have push := replay_entry call
+  have push := replay_serial_entry call
   obtain ⟨eBody, body⟩ := entered_body_replay call
   have entry := enter_effect initial
   have cursor : opened.reg 12#5 = initial.reg 12#5 := entry_keeps initial 12#5 (by decide)
@@ -162,6 +162,10 @@ theorem replay_call {base : Addr} (call : Invocation base) :
   unfold callCode runCall
   simp only [List.append_assoc]
   exact ⟨_, push.append (body.append finish)⟩
+
+theorem replay_call {base : Addr} (call : Invocation base) :
+    ∃ events, Replay base call.cpu (callCode (count call.cpu).toNat) events (runCall call.cpu) :=
+  replay_serial_call call.serial
 
 #print axioms replay_call
 end AES128GHASH.RV64

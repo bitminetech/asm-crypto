@@ -41,10 +41,19 @@ private theorem platform_code_drop (bytes : List (BitVec 8)) (n : Nat) (checked 
     | a :: b :: c :: d :: rest => exact (Bool.and_eq_true_iff.mp checked).2
     | [] | [_] | [_, _] | [_, _, _] => rfl
 
-private theorem platform_fetch {r : CtrRoutine} {base pc : BitVec 64} {i : Arm64.Instr}
-    (fetched : (r.program base).fetch pc = some i) : platformInstruction i = true := by
-  let off := (pc - r.address base).toNat
-  let bytes := (r.program 0#64).code
+def checkPlatformImage (program : Arm64.Program) : Bool := platformCode program.code
+
+theorem ctr_platform_image (r : CtrRoutine) (base : BitVec 64) : checkPlatformImage (r.program base) = true := by
+  exact platform_images r
+
+private theorem platform_fetch {program : Arm64.Program} {pc : BitVec 64} {i : Arm64.Instr}
+    (checked : checkPlatformImage program = true) (fetched : program.fetch pc = some i) :
+    platformInstruction i = true := by
+  unfold Arm64.Program.fetch at fetched
+  split at fetched
+  · contradiction
+  let off := (pc - program.base).toNat
+  let bytes := program.code
   change ((if off % 4 ≠ 0 then none else match bytes.drop off with
     | a :: b :: c :: d :: _ => some (d ++ c ++ b ++ a)
     | _ => none).bind Arm64.decode) = some i at fetched
@@ -63,28 +72,31 @@ private theorem platform_fetch {r : CtrRoutine} {base pc : BitVec 64} {i : Arm64
         cases rest with
         | nil => simp [decodeWord]
         | cons c rest => cases rest <;> simp [decodeWord]
-  have safe := platform_code_drop bytes (off / 4) (platform_images r)
+  have safe := platform_code_drop bytes (off / 4) checked
   rw [show 4 * (off / 4) = off by omega, decoded] at safe
   exact safe
+
+theorem fetched_platform_frame {program : Arm64.Program} {s : Arm64.State} {op : Arm64.Instr}
+    (checked : checkPlatformImage program = true) (expected : program.fetch s.pc = some op) :
+    RegisterFrame platformReserved s (execute op s) := by
+  have valid := platform_fetch checked expected
+  cases op <;> simp only [platformInstruction] at valid
+  all_goals try exact instruction_register_frame _ s _ valid
+  rw [call_state]
+  refine ⟨?_, rfl, rfl, rfl⟩
+  intro r kept
+  have which : r = 18#5 := by
+    apply BitVec.eq_of_toNat_eq
+    simpa [platformReserved, beq_iff_eq] using kept
+  subst r
+  rfl
 
 theorem CtrNativeRun.keeps_platform {base : BitVec 64} {s out : Arm64.State} {events : List InstructionObservation}
     (run : CtrNativeRun base s events out) : RegisterFrame platformReserved s out := by
   induction run with
   | nil => exact RegisterFrame.refl _ _
-  | @step s out op routine events allowed _ expected _ _ ih =>
-    have frame : RegisterFrame platformReserved s (execute op s) := by
-      have valid := platform_fetch expected
-      cases op <;> simp only [platformInstruction] at valid
-      all_goals try exact instruction_register_frame _ s _ valid
-      rw [call_state]
-      refine ⟨?_, rfl, rfl, rfl⟩
-      intro r kept
-      have which : r = 18#5 := by
-        apply BitVec.eq_of_toNat_eq
-        simpa [platformReserved, beq_iff_eq] using kept
-      subst r
-      rfl
-    exact frame.trans ih
+  | @step s out op routine events _ _ expected _ _ ih =>
+    exact (fetched_platform_frame (ctr_platform_image routine base) expected).trans ih
 
 theorem RegisterFrame.of_projection {keep : Nat → Bool} {s serial actual : Arm64.State}
     (frame : RegisterFrame keep s serial) (projection : CPUProjection serial = CPUProjection actual) :

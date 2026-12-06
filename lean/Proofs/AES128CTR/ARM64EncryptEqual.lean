@@ -74,6 +74,12 @@ private theorem encrypt4_frame (s : Arm64.State) (regions : Encrypt4Regions s) (
   · rw [mix]
     exact span 224 64 (by decide)
 
+theorem encrypt4_serial_frame (s : Arm64.State) (regions : Encrypt4Regions s) (entry : EncryptFrameAccess s)
+    (body : EncryptBodyAccess (encrypt4BodyEntry s)) (p : BitVec 64)
+    (offStack : ¬(encryptStackRegion s).Contains p) (offData : ¬(encryptDataRegion s).Contains p) :
+    (executeEncrypt4 s).mem.cells p = s.mem.cells p :=
+  encrypt4_frame s regions entry body p offStack offData
+
 def Encrypt4Invocation.Environment {base : BitVec 64} (call : Encrypt4Invocation base) :=
   BorrowEnvironment (encrypt4Scope base call.cpu) (fun _ => True)
 

@@ -20,6 +20,29 @@ def ghashScope (base : BitVec 64) (s : Arm64.State) : BorrowScope where
   shared p := (hRegion s).Contains p ∨ (inputRegion s).Contains p ∨ (codeRegion base).Contains p
   exclusive p := (yRegion s).Contains p ∨ (scratchRegion s).Contains p
 
+structure SerialInvocation (base : BitVec 64) where
+  cpu : Arm64.State
+  entry : cpu.pc = base
+  live : cpu.status = .Running
+  code : (image base).CodeLoaded cpu.mem
+  stackAvailable : 16 ≤ cpu.sp.toNat
+  stackAligned : cpu.sp.toNat % 16 = 0
+  linkAligned : (cpu.readReg64 .lr).toNat % 4 = 0
+  stateAligned : (yRegion cpu).base.toNat % 8 = 0
+  keyAligned : (hRegion cpu).base.toNat % 8 = 0
+  stateExtent : (yRegion cpu).Valid
+  keyExtent : (hRegion cpu).Valid
+  inputExtent : (inputRegion cpu).Valid
+  stackExtent : (scratchRegion cpu).Valid
+  stateStack : (yRegion cpu).Disjoint (scratchRegion cpu)
+  stackInput : (scratchRegion cpu).Disjoint (inputRegion cpu)
+  stateRead : ∀ p, (yRegion cpu).Contains p → cpu.mem.canRead p 1 = true
+  stateWrite : ∀ p, (yRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
+  keyRead : ∀ p, (hRegion cpu).Contains p → cpu.mem.canRead p 1 = true
+  inputRead : ∀ p, (inputRegion cpu).Contains p → cpu.mem.canRead p 1 = true
+  stackRead : ∀ p, (scratchRegion cpu).Contains p → cpu.mem.canRead p 1 = true
+  stackWrite : ∀ p, (scratchRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
+
 structure Invocation (base : BitVec 64) where
   cpu : Arm64.State
   entry : cpu.pc = base
@@ -45,18 +68,53 @@ structure Invocation (base : BitVec 64) where
   stackWrite : ∀ p, (scratchRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   permissions : ScopedPermissions (ghashScope base cpu) cpu.mem
 
+def Invocation.toSerialInvocation {base : BitVec 64} (call : Invocation base) : SerialInvocation base where
+  cpu := call.cpu
+  entry := call.entry
+  live := call.live
+  code := call.code
+  stackAvailable := call.stackAvailable
+  stackAligned := call.stackAligned
+  linkAligned := call.linkAligned
+  stateAligned := call.stateAligned
+  keyAligned := call.keyAligned
+  stateExtent := call.stateExtent
+  keyExtent := call.keyExtent
+  inputExtent := call.inputExtent
+  stackExtent := call.stackExtent
+  stateStack := call.stateStack
+  stackInput p inside := call.separate p (.inr inside.1) (.inr (.inl inside.2))
+  stateRead := call.stateRead
+  stateWrite := call.stateWrite
+  keyRead := call.keyRead
+  inputRead := call.inputRead
+  stackRead := call.stackRead
+  stackWrite := call.stackWrite
+
 def Invocation.Environment {base : BitVec 64} (call : Invocation base) :=
   BorrowEnvironment (ghashScope base call.cpu) (fun _ => True)
 
-def Invocation.message {base : BitVec 64} (call : Invocation base) : ByteArray :=
+def SerialInvocation.message {base : BitVec 64} (call : SerialInvocation base) : ByteArray :=
   ⟨((List.range (inputRegion call.cpu).bytes).map
     (bytesAt call.cpu.mem (inputRegion call.cpu).base)).toArray⟩
 
-def Invocation.reference {base : BitVec 64} (call : Invocation base) : Block :=
+def SerialInvocation.reference {base : BitVec 64} (call : SerialInvocation base) : Block :=
   ethUpdate (limbsAt call.cpu.mem (yRegion call.cpu).base).pack
     (limbsAt call.cpu.mem (hRegion call.cpu).base).pack call.message
 
+def Invocation.message {base : BitVec 64} (call : Invocation base) := call.toSerialInvocation.message
+
+def Invocation.reference {base : BitVec 64} (call : Invocation base) := call.toSerialInvocation.reference
+
 def budget (n : Nat) : Nat := 14 + 1888 * ((n + 15) / 16)
+
+structure SerialResult {base : BitVec 64} (call : SerialInvocation base) (out : Arm64.State) : Prop where
+  output : (limbsAt out.mem (yRegion call.cpu).base).pack = call.reference
+  returns : out.pc = call.cpu.readReg64 .lr
+  running : out.status = .Running
+  abi : ModeledCPUABI call.cpu out
+  frame : ∀ p, ¬(yRegion call.cpu).Contains p → ¬(scratchRegion call.cpu).Contains p →
+    out.mem.cells p = call.cpu.mem.cells p
 
 structure Result {base : BitVec 64} (call : Invocation base) (out : Arm64.State) : Prop where
   output : (limbsAt out.mem (yRegion call.cpu).base).pack = call.reference

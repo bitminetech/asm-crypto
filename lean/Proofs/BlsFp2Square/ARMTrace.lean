@@ -39,7 +39,7 @@ private theorem moves (s : Arm64.State) :
     move, Arm64.execInstWithSvc, Arm64.execLogicalShift, Arm64.evalLogical, Arm64.State.readReg,
     Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.advancePC, BitVec.add_assoc]
 
-private theorem entry_events {base : Word} (c : Invocation base) :
+private theorem entry_events {base : Word} (c : LocalInvocation base) :
     decodedEvents capture c.cpu = frameEnterEvents c.cpu.pc c.cpu.sp 96#64 ++
       [⟨c.cpu.pc + 28#64, c.cpu.pc + 32#64, c.cpu.sp - 96#64, (layout c.cpu).scratch, []⟩,
        quiet (c.cpu.pc + 32#64) (layout c.cpu).scratch, quiet (c.cpu.pc + 36#64) (layout c.cpu).scratch] := by
@@ -116,7 +116,7 @@ private theorem phase_public {base : Word} {s t curr next : Arm64.State} (site :
   have leaf := leaf_public site.op leafA leafB pointers
   simp only [args, leaf, call, called]
 
-theorem body_public {base : Word} (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
+theorem body_public {base : Word} (a b : LocalInvocation base) (same : SamePublic a.cpu b.cpu)
     {e f : List InstructionObservation} (one : BodyRun base a.cpu e) (two : BodyRun base b.cpu f) :
     e = f := by
   obtain ⟨hA, aA, bA, cA, dA, eA, startA, firstA, secondA, crossA, realA, imagA, rfl⟩ := one.spec
@@ -136,7 +136,7 @@ theorem body_public {base : Word} (a b : Invocation base) (same : SamePublic a.c
   rw [entry, first, second, cross, real, imaginary]
 
 set_option maxHeartbeats 3700000 in
-private theorem return_events {base : Word} (c : Invocation base) (b : Body c) :
+private theorem return_events {base : Word} (c : LocalInvocation base) (b : Body c) :
     decodedEvents (callerLeave 192) (afterBody c.cpu) =
       [⟨base + 120#64, base + 124#64, (layout c.cpu).scratch, c.cpu.sp - 96#64, []⟩] ++
       frameReturnEvents (base + 124#64) (c.cpu.sp - 96#64) 96#64 (c.cpu.readReg64 .lr) := by
@@ -183,7 +183,7 @@ private theorem return_events {base : Word} (c : Invocation base) (b : Body c) :
   rw [release]
   rfl
 
-theorem public_trace {base : Word} (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
+theorem public_trace {base : Word} (a b : LocalInvocation base) (same : SamePublic a.cpu b.cpu)
     {e f : List InstructionObservation} (one : CallRun base a.cpu e) (two : CallRun base b.cpu f) :
     e = f := by
   obtain ⟨p, r, bodyA, finishA, rfl⟩ := one.spec

@@ -42,25 +42,25 @@ theorem write_byte_grant (m : Memory) (p : Addr) (allowed : m.canWrite p 1 = tru
     (Access.write p .byte).permitted m = true := by
   simp [Access.permitted, Width.bytes, allowed, Nat.mod_one]
 
-private theorem stack_slice {base : Addr} (call : Invocation base) (offset i : Nat)
+private theorem stack_slice {base : Addr} (call : SerialInvocation base) (offset i : Nat)
     (inside : offset + i < 32) :
     (frameRegion call.cpu).Contains (stackFloor call.cpu + BitVec.ofNat 64 offset + BitVec.ofNat 64 i) := by
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact caller_region_contains_offset _
     (stackRegion_valid _ _ call.stackAvailable) _ inside
 
-private theorem stack_floor_aligned {base : Addr} (call : Invocation base) :
+private theorem stack_floor_aligned {base : Addr} (call : SerialInvocation base) :
     (stackFloor call.cpu).toNat % 16 = 0 :=
   stackRegion_aligned _ 32 call.stackAligned (by decide) call.stackAvailable
 
-theorem stack_double_alignment {base : Addr} (call : Invocation base) (offset : Nat)
+theorem stack_double_alignment {base : Addr} (call : SerialInvocation base) (offset : Nat)
     (aligned : offset % 8 = 0) :
     (stackFloor call.cpu + BitVec.ofNat 64 offset).toNat % 8 = 0 := by
   have floor := stack_floor_aligned call
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-theorem Invocation.stack_write_double {base : Addr} (call : Invocation base) (offset : Nat)
+theorem SerialInvocation.stack_write_double {base : Addr} (call : SerialInvocation base) (offset : Nat)
     (aligned : offset % 8 = 0) (fits : offset + 8 ≤ 32) :
     (Access.write (stackFloor call.cpu + BitVec.ofNat 64 offset) .double).permitted call.cpu.mem = true := by
   have ok := stack_double_alignment call offset aligned
@@ -68,7 +68,7 @@ theorem Invocation.stack_write_double {base : Addr} (call : Invocation base) (of
     write_from_bytes _ _ _ (fun i bound => call.stackWrite _ (stack_slice call offset i (by omega)))
   exact Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr ok, write⟩
 
-theorem Invocation.stack_read_double {base : Addr} (call : Invocation base) (offset : Nat)
+theorem SerialInvocation.stack_read_double {base : Addr} (call : SerialInvocation base) (offset : Nat)
     (aligned : offset % 8 = 0) (fits : offset + 8 ≤ 32) :
     (Access.read (stackFloor call.cpu + BitVec.ofNat 64 offset) .double).permitted call.cpu.mem = true := by
   have ok := stack_double_alignment call offset aligned
@@ -76,5 +76,15 @@ theorem Invocation.stack_read_double {base : Addr} (call : Invocation base) (off
     read_from_bytes _ _ _ (fun i bound => call.stackRead _ (stack_slice call offset i (by omega)))
   exact Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr ok, read⟩
 
-#print axioms Invocation.stack_write_double
+theorem Invocation.stack_write_double {base : Addr} (call : Invocation base) (offset : Nat)
+    (aligned : offset % 8 = 0) (fits : offset + 8 ≤ 32) :
+    (Access.write (stackFloor call.cpu + BitVec.ofNat 64 offset) .double).permitted call.cpu.mem = true :=
+  call.serial.stack_write_double offset aligned fits
+
+theorem Invocation.stack_read_double {base : Addr} (call : Invocation base) (offset : Nat)
+    (aligned : offset % 8 = 0) (fits : offset + 8 ≤ 32) :
+    (Access.read (stackFloor call.cpu + BitVec.ofNat 64 offset) .double).permitted call.cpu.mem = true :=
+  call.serial.stack_read_double offset aligned fits
+
+#print axioms SerialInvocation.stack_write_double
 end AES128GHASH.RV64

@@ -25,7 +25,7 @@ private theorem site_length {base : Word} {site : Site} {s : Arm64.State} {event
   obtain ⟨head, tail, one, two, rfl⟩ := run.spec
   simp only [siteLength, List.length_append, List.length_singleton, one.event_count, two.event_count]
 
-private theorem call_length {base : Word} {s : Arm64.State} {events : List InstructionObservation}
+theorem call_length {base : Word} {s : Arm64.State} {events : List InstructionObservation}
     (run : CallRun base s events) : events.length = stepCount := by
   obtain ⟨body, endObs, core, finish, rfl⟩ := run.spec
   obtain ⟨h, a, b, c, d, e, head, sum, diff, cross, real, imag, rfl⟩ := core.spec
@@ -36,7 +36,7 @@ set_option maxRecDepth 17000 in
 private theorem transport {base : Word} (c : Invocation base) {serial out : Arm64.State}
     (cpu : CPUProjection serial = CPUProjection out)
     (cells : SameCellsOn (scopeAt base c.cpu).protected serial.mem out.mem)
-    (result : NativeResult c serial) : NativeResult c out := by
+    (result : NativeResult c.toLocalInvocation serial) : NativeResult c.toLocalInvocation out := by
   have register (r : Arm64.Reg) : out.readReg64 r = serial.readReg64 r := by
     simpa only [projection_read64] using (congrArg (fun s : Arm64.State => s.readReg64 r) cpu).symm
   have same (i : Fin 2) : readWords serial.mem (coefficientAddress (layout c.cpu).output i) =
@@ -62,8 +62,8 @@ private theorem transport {base : Word} (c : Invocation base) {serial out : Arm6
 
 private theorem checked_call {base : Word} (c : Invocation base) (env : c.Environment) :
     ∃ events out, CallRun base c.cpu events ∧ LinkedSchedule base env 0 c.cpu events out ∧
-      NativeResult c out ∧ ∀ event ∈ events, CallAccess (scopeAt base c.cpu) (observedAccessEvent event) := by
-  obtain ⟨events, execution, result, trace⟩ := full_run c
+      NativeResult c.toLocalInvocation out ∧ ∀ event ∈ events, CallAccess (scopeAt base c.cpu) (observedAccessEvent event) := by
+  obtain ⟨events, execution, result, trace, _⟩ := full_run c.toLocalInvocation
   obtain ⟨out, scheduled, cpu, cells⟩ := execution.scheduled env c.permissions 0 c.cpu rfl (fun _ _ => rfl)
   exact ⟨events, out, trace, scheduled, transport c cpu cells result, execution.borrowed_accesses c.permissions⟩
 
@@ -77,7 +77,7 @@ def specification : BorrowedNative where
   accesses e := [observedAccessEvent e]
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.accesses tick state trivial
-  result := NativeResult
+  result := fun c => NativeResult c.toLocalInvocation
   stepBound := fun _ => stepCount
   scheduled := fun {base} c env events out => LinkedSchedule base env 0 c.cpu events out
   costed := fun {base} c env _ events out cost => LinkedSchedule base env 0 c.cpu events out ∧ cost = events.length
@@ -96,7 +96,7 @@ theorem equal : Stateless.Equal requirements := by
   · intro base a b envA envB same _
     obtain ⟨e, outA, routeA, scheduleA, _, _⟩ := checked_call a envA
     obtain ⟨f, outB, routeB, scheduleB, _, _⟩ := checked_call b envB
-    rw [← public_trace a b same routeA routeB] at scheduleB
+    rw [← public_trace a.toLocalInvocation b.toLocalInvocation same routeA routeB] at scheduleB
     exact ⟨outA, outB, e, e.length, ⟨scheduleA, rfl⟩, ⟨scheduleB, rfl⟩⟩
 
 #print axioms equal

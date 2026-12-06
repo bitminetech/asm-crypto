@@ -25,7 +25,7 @@ structure Context (base : Word) (initial current : Arm64.State) : Prop where
   modulus : readWords current.mem (constants base).base = modulusWords
   inverse : current.mem.read64 ((constants base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
-theorem initial_context {base : Word} (c : Invocation base) : Context base c.cpu c.cpu :=
+theorem initial_context {base : Word} (c : LocalInvocation base) : Context base c.cpu c.cpu :=
   ⟨fun _ => rfl, fun _ _ h => h, c.modulus, c.inverse⟩
 
 private theorem write_at {m n : Arm64.Memory} (perms : ∀ p, m.perm p = n.perm p) (p : Word) (size : Nat)
@@ -34,7 +34,7 @@ private theorem write_at {m n : Arm64.Memory} (perms : ∀ p, m.perm p = n.perm 
   rw [allPerm_eq_of_perm perms]
   exact allowed
 
-structure Rights {base : Word} (c : Invocation base) (entry : Arm64.State) (site : Site) : Prop where
+structure Rights {base : Word} (c : LocalInvocation base) (entry : Arm64.State) (site : Site) : Prop where
   left : Reads entry.mem (entry.readReg64 .x1)
   right : Reads entry.mem (entry.readReg64 .x2)
   written : Writes entry.mem (entry.readReg64 .x0)
@@ -43,7 +43,7 @@ structure Rights {base : Word} (c : Invocation base) (entry : Arm64.State) (site
   leftValid : (fieldRegion (entry.readReg64 .x1)).Valid
   rightValid : (fieldRegion (entry.readReg64 .x2)).Valid
 
-theorem rights {base : Word} (c : Invocation base) {entry : Arm64.State} {site : Site}
+theorem rights {base : Word} (c : LocalInvocation base) {entry : Arm64.State} {site : Site}
     (call : CallState base c.cpu entry site) (context : Context base c.cpu entry) : Rights c entry site := by
   have lv := field_valid c (Left site)
   have rv := field_valid c (Right site)
@@ -70,13 +70,13 @@ private theorem table_reads (m : Arm64.Memory) (p : Word) (h : Reads m p) : Tabl
   rw [BitVec.add_zero] at zero
   exact ⟨zero, h 1, h 2, h 3, h 4, h 5⟩
 
-private theorem frame_at {base : Word} (c : Invocation base) {s : Arm64.State} {site : Site}
+private theorem frame_at {base : Word} (c : LocalInvocation base) {s : Arm64.State} {site : Site}
     (call : CallState base c.cpu s site) : Crypto.BlsFpMul.ARM64.frameAddress s = (layout c.cpu).leafSpill.base := by
   rw [Crypto.BlsFpMul.ARM64.frameAddress, call.stack]
   change c.cpu.sp - 288#64 - 32#64 = c.cpu.sp - 320#64
   bv_omega
 
-private theorem frame_preserved {base : Word} (c : Invocation base) {s : Arm64.State} {site : Site}
+private theorem frame_preserved {base : Word} (c : LocalInvocation base) {s : Arm64.State} {site : Site}
     (call : CallState base c.cpu s site) (op : site.op = .multiply) (p : Word)
     (outside : ¬(layout c.cpu).leafSpill.Contains p) :
     (backing site.op s).cells p = s.mem.cells p := by
@@ -85,7 +85,7 @@ private theorem frame_preserved {base : Word} (c : Invocation base) {s : Arm64.S
   rw [← frame_at c call] at safe
   exact Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ _ _ safe
 
-private theorem mul_operands {base : Word} (c : Invocation base) {s : Arm64.State} {site : Site}
+private theorem mul_operands {base : Word} (c : LocalInvocation base) {s : Arm64.State} {site : Site}
     (call : CallState base c.cpu s site) (op : site.op = .multiply) (context : Context base c.cpu s)
     (rightBound : fieldValue s.mem (s.readReg64 .x2) < modulus) :
     Crypto.BlsFpMul.ARM64.Operands s := by
@@ -129,7 +129,7 @@ private theorem mul_operands {base : Word} (c : Invocation base) {s : Arm64.Stat
       (fun p h => spill_disjoint c (Destination site) p h.symm)
 
 set_option maxRecDepth 15000 in
-theorem scalar_dispatch {base : Word} (c : Invocation base) {entry : Arm64.State} {site : Site}
+theorem scalar_dispatch {base : Word} (c : LocalInvocation base) {entry : Arm64.State} {site : Site}
     (whereAt : CallState base c.cpu entry site) (context : Context base c.cpu entry)
     (leftBound : fieldValue entry.mem (entry.readReg64 .x1) < modulus)
     (rightBound : fieldValue entry.mem (entry.readReg64 .x2) < modulus) :

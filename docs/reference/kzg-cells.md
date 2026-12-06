@@ -419,6 +419,7 @@ crypto_kzg_shift_vals(vals, n, factor) -> nothing
 ### Function does
 
 - Starts from 1, and multiplies the power by the factor after each value.
+- An empty array has no value accesses.
 
 ### Function never
 
@@ -427,7 +428,7 @@ crypto_kzg_shift_vals(vals, n, factor) -> nothing
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V. The writable stack footprint including its FrMul callees is 136 bytes on x86-64, 128 bytes on ARM64, and 224 bytes on RISC-V. The incoming x86-64 return slot is read separately.
 
 ### ABI
 
@@ -435,6 +436,14 @@ crypto_kzg_shift_vals(vals, n, factor) -> nothing
 - Symbol: `crypto_kzg_shift_vals`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `vals`, `n`, `factor`.
+
+### Reference
+
+- [Pinned EthLib shiftVals and Montgomery layout](../../lean/Reference/KzgShiftVals.lean).
+
+### Proofs
+
+- `equal`: Establishes the in-place shift for every allowed length, preserves the core ABI, and compares traces with matching array length, operand addresses, stack, and return link. Statement: [ARM64](../../lean/Proofs/KzgShiftVals/ARMEqual.lean), [x86-64](../../lean/Proofs/KzgShiftVals/X86Equal.lean) and [RV64](../../lean/Proofs/KzgShiftVals/RISCVEqual.lean).
 
 ## Function `crypto_kzg_coset_fft`
 

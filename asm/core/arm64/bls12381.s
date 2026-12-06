@@ -2814,11 +2814,7 @@ LOCAL_FUNCTION crypto_bls_g2_double
     ENTER   0, HD_SIZE
     mov     x19, x0
     mov     x20, x1
-    IS_ZERO x20, 192, 96
-    b.ne    1f
-    COPY    x19, 0, x20, 0, 288
-    LEAVE   0, HD_SIZE
-1:  F2SQR   sp, HD_A, x20, 0        /* A = X * X */
+    F2SQR   sp, HD_A, x20, 0        /* A = X * X */
     F2SQR   sp, HD_B, x20, 96      /* B = Y * Y */
     F2SQR   sp, HD_C, sp, HD_B    /* C = B * B */
     F2ADD   sp, HD_T, x20, 0, sp, HD_B      /* D = 2 ((X + B)^2 - A - C) */
@@ -2839,8 +2835,24 @@ LOCAL_FUNCTION crypto_bls_g2_double
     F2SUB   sp, HD_Y, sp, HD_Y, sp, HD_T
     F2ADD   sp, HD_T, x20, 96, x20, 96      /* z' = 2 Y Z */
     F2MUL   sp, HD_Z, sp, HD_T, x20, 192
-    COPY    x19, 0, sp, HD_X, 288
+    /* Use a public loop count while preserving the zero test's flags. */
+    IS_ZERO x20, 192, 96
+    add     x11, sp, #HD_X
+    mov     x12, x19
+    mov     x13, x20
+    mov     x14, #18
+1:  ldp     x9, x10, [x13], #16
+    ldp     x15, x16, [x11], #16
+    csel    x9, x9, x15, eq
+    csel    x10, x10, x16, eq
+    stp     x9, x10, [x12], #16
+    sub     x14, x14, #1
+    cbnz    x14, 1b
     LEAVE   0, HD_SIZE
+    /* Preserve the surrounding symbols' linked positions. */
+    .rept   74
+    nop
+    .endr
 END_FUNCTION crypto_bls_g2_double
 
 /*

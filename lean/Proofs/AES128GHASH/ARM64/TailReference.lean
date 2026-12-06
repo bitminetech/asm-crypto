@@ -3,7 +3,7 @@ import Proofs.AES128GHASH.ARM64.Reference
 
 namespace AES128GHASH.ARM64
 
-theorem Invocation.tail_ref {base : BitVec 64} (call : Invocation base) (s : Arm64.State) (n : Nat)
+theorem SerialInvocation.tail_ref {base : BitVec 64} (call : SerialInvocation base) (s : Arm64.State) (n : Nat)
     (mem : s.mem = call.cpu.mem)
     (ptr : s.readReg64 .x2 = call.cpu.readReg64 .x2 + BitVec.ofNat 64 (16 * n))
     (balance : (count s).toNat = (count call.cpu).toNat - 16 * n)
@@ -24,7 +24,7 @@ theorem Invocation.tail_ref {base : BitVec 64} (call : Invocation base) (s : Arm
     have missing : call.message[16 * n + i]? = none := getElem?_neg call.message (16 * n + i) absent
     simp [present, missing]
 
-theorem Invocation.reference_for_split {base : BitVec 64} (call : Invocation base) :
+theorem SerialInvocation.reference_for_split {base : BitVec 64} (call : SerialInvocation base) :
     let n := (count call.cpu).toNat / 16
     let rem := (count call.cpu).toNat % 16
     let y := (limbsAt call.cpu.mem (yRegion call.cpu).base).pack
