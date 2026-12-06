@@ -11,9 +11,9 @@ open Crypto.ARM64.Imported (allPerm_true_iff caller_read_of_bytes)
 open Crypto.Keccak256 (byteLength)
 
 private theorem powerWord_fromText {s : CPU} {base : Addr} {off : Nat} {parcel : Array UInt8}
-    (text : CallerText powerInstructions base 176 s)
+    (text : CallerText powerInstructions base 178 s)
     (pc : s.pc = base + BitVec.ofNat 64 off) (even : s.pc.toNat % 2 = 0)
-    (within : off + 4 ≤ 176) (length : off + 4 ≤ byteLength powerInstructions)
+    (within : off + 4 ≤ 178) (length : off + 4 ≤ byteLength powerInstructions)
     (size : parcel.size = 4)
     (bytes : ∀ j : Fin 4, (powerInstructions.flatMap Array.toList)[off + j.val]! = parcel[j.val]!) :
     FetchPlacement s.mem s.pc ∧
@@ -33,8 +33,8 @@ private theorem powerWord_fromText {s : CPU} {base : Addr} {off : Nat} {parcel :
     exact (congrArg UInt8.toBitVec value).trans (congrArg UInt8.toBitVec (bytes ⟨j, fit⟩))
 
 private theorem powerText_sameMem {s t : CPU} {base : Addr}
-    (text : CallerText powerInstructions base 176 s) (memory : t.mem = s.mem) :
-    CallerText powerInstructions base 176 t := by
+    (text : CallerText powerInstructions base 178 s) (memory : t.mem = s.mem) :
+    CallerText powerInstructions base 178 t := by
   refine ⟨?_, text.ram, ?_, text.length⟩
   · intro j fit
     change UInt8.ofBitVec (t.mem.read8 _) = _
@@ -65,7 +65,7 @@ structure ExponentWordMemory (s : CPU) (p : Addr) : Prop where
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3000000 in
 theorem powerProbe_fromText {base : Addr} {s : CPU}
-    (text : CallerText powerInstructions base 176 s)
+    (text : CallerText powerInstructions base 178 s)
     (pc : s.pc = base + 80#64) (baseEven : base.toNat % 2 = 0)
     (word : ExponentWordMemory s (((s.reg 9#5 >>> 6) <<< 3) + s.reg 18#5)) :
     PowerProbePlacement s := by
@@ -85,7 +85,7 @@ theorem powerProbe_fromText {base : Addr} {s : CPU}
     rfl
   have load : SegmentAccess powerProbeLoadImage powerProbeLoadCode s loaded :=
     segmentFromLoadedText base (powerInstructions.take 34) powerProbeLoadImage (powerInstructions.drop 38)
-      powerProbeLoadCode pc even (by rw [split]; exact text.loaded) 176 text.ram text.exec
+      powerProbeLoadCode pc even (by rw [split]; exact text.loaded) 178 text.ram text.exec
       (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
       (fun a h => (grant a h).1) (fun a h => (grant a h).2)
   have lp : loaded.pc = base + 92#64 := by
@@ -109,7 +109,7 @@ theorem powerProbe_fromText {base : Addr} {s : CPU}
   have noData : dataEvents powerProbeTailCode shifted = [] := rfl
   have finish : SegmentAccess powerProbeTailImage powerProbeTailCode shifted (exponentProbe s) :=
     segmentFromLoadedText base (powerInstructions.take 39) powerProbeTailImage (powerInstructions.drop 41)
-      powerProbeTailCode sp se (by rw [tail]; exact last.loaded) 176 last.ram last.exec
+      powerProbeTailCode sp se (by rw [tail]; exact last.loaded) 178 last.ram last.exec
       (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
       (fun a h => by rw [noData] at h; exact False.elim (List.not_mem_nil h))
       (fun a h => by rw [noData] at h; exact False.elim (List.not_mem_nil h))
@@ -122,7 +122,7 @@ private theorem latchBytes (j : Fin 4) :
 
 set_option maxRecDepth 8192 in
 theorem powerLatch_fromText {base : Addr} {s : CPU}
-    (text : CallerText powerInstructions base 176 s) (pc : s.pc = base + 114#64)
+    (text : CallerText powerInstructions base 178 s) (pc : s.pc = base + 114#64)
     (baseEven : base.toNat % 2 = 0) : PowerLatchPlacement s := by
   let next := powerDecremented s
   have even : s.pc.toNat % 2 = 0 := by rw [pc]; exact forwardEven base 114 baseEven (by decide)
@@ -131,7 +131,7 @@ theorem powerLatch_fromText {base : Addr} {s : CPU}
   have noData : dataEvents powerDecrementCode s = [] := rfl
   have step : SegmentAccess powerDecrementImage powerDecrementCode s next :=
     segmentFromLoadedText base (powerInstructions.take 45) powerDecrementImage (powerInstructions.drop 46)
-      powerDecrementCode pc even (by rw [split]; exact text.loaded) 176 text.ram text.exec
+      powerDecrementCode pc even (by rw [split]; exact text.loaded) 178 text.ram text.exec
       (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
       (fun a h => by rw [noData] at h; exact False.elim (List.not_mem_nil h))
       (fun a h => by rw [noData] at h; exact False.elim (List.not_mem_nil h))

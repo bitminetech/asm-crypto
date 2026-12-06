@@ -41,7 +41,7 @@ MACHINES = {"x86_64": 62, "arm64": 183, "riscv64": 243}
 CONSTANT_SITES = {
     "base_point": (ED25519 + "public_key", (0x29, 0x38, 0x2A)),
     "twice_curve_coefficient": (ED25519 + "point_add", (0x22B, 0x160, 0x144)),
-    "inverse_exponent": (ED25519 + "point_encode", (0x1B, 0x30, 0x26)),
+    "inverse_exponent": (ED25519 + "point_encode", (0x18, 0x2C, 0x24)),
     "round_constants": (SHA512 + "_blocks", (0xAA, 0x78, 0xEC)),
     "initial_hash": (SHA512 + "_init", (0, 0, 0)),
 }

@@ -30,7 +30,7 @@ private def powerCounter := Arm64.Instr.moveWide .W64 .MOVZ .x20 254#16 0
 def powerSeedCode (inputFirst : Bool) : List Arm64.Instr :=
   powerPointerMoves inputFirst ++ powerBaseCopy inputFirst ++ powerOneStore ++ [powerCounter]
 
-structure PowerSeedAccess (s : Arm64.State) (inputFirst : Bool := false) : Prop where
+structure PowerSeedAccess (s : Arm64.State) (inputFirst : Bool := true) : Prop where
   aligned : s.spAligned = true
   read : ∀ i : Fin 4, s.mem.canRead (s.readReg64 (powerSeedSource inputFirst) + BitVec.ofNat 64 (8 * i.val)) 8 = true
   write : ∀ i : Fin 8, s.mem.canWrite (s.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true
@@ -175,13 +175,13 @@ theorem powerSeed_initial (inputFirst : Bool) (s : Arm64.State) (access : PowerS
 theorem powerSetup_memory (s : Arm64.State) (access : PowerSeedAccess s) :
     let ready := runDecoded powerSetup s
     ready.sp = s.sp ∧
-      ready.mem = storeWords (storeWords s.mem s.sp (readWords s.mem (s.readReg64 .x1))) (s.sp + 32#64) oneWords :=
-  powerSeed_memory false s access
+      ready.mem = storeWords (storeWords s.mem s.sp (readWords s.mem (s.readReg64 .x0))) (s.sp + 32#64) oneWords :=
+  powerSeed_memory true s access
 
 theorem powerSetup_initial (s : Arm64.State) (access : PowerSeedAccess s) :
     let ready := runDecoded powerSetup s
-    ofLE (powerAccumulator ready) = 1 ∧ powerInput ready = fieldAt s (s.readReg64 .x1) :=
-  powerSeed_initial false s access
+    ofLE (powerAccumulator ready) = 1 ∧ powerInput ready = fieldAt s (s.readReg64 .x0) :=
+  powerSeed_initial true s access
 
 theorem powerStoreWords_outside (mem : Arm64.Memory) (a p : Word) (words : Words)
     (apart : 32 ≤ (p - a).toNat) : (storeWords mem a words).cells p = mem.cells p := by

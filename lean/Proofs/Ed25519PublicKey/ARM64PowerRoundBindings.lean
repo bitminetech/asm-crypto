@@ -25,7 +25,7 @@ theorem squareArguments (s : Arm64.State) :
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
 private theorem productArgumentsFrom (s : Arm64.State) :
-    let entry := linkedBranch (runDecoded powerProductArgs s) (304#64 - 116#64)
+    let entry := linkedBranch (runDecoded powerProductArgs s) (320#64 - 116#64)
     entry.readReg64 .x0 = s.sp + 32#64 ∧ entry.readReg64 .x1 = s.sp + 32#64 ∧
       entry.readReg64 .x2 = s.sp ∧ entry.sp = s.sp ∧ entry.mem = s.mem := by
   have code : powerProductArgs = [.addSubImm .W64 .ADD .x0 .sp 32#12 false,
@@ -158,8 +158,8 @@ theorem powerPrefix_keepsInput {base s} (path : PowerPlacement base s) (i : Nat)
 set_option maxRecDepth 8192 in
 theorem powerMath_fromInitial {base s} (path : PowerPlacement base s)
     (one : ofLE (powerAccumulator (powerEntered s)) = 1)
-    (original : powerInput (powerEntered s) = fieldAt s (s.readReg64 .x1)) :
-    PowerMathPlacement base s (fieldAt s (s.readReg64 .x1)) := by
+    (original : powerInput (powerEntered s) = fieldAt s (s.readReg64 .x0)) :
+    PowerMathPlacement base s (fieldAt s (s.readReg64 .x0)) := by
   refine ⟨one, fun i => (squareInput (path.rounds i)).1, ?_⟩
   intro i flag
   have built := path.rounds i

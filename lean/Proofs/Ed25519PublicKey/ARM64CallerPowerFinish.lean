@@ -27,13 +27,14 @@ private theorem nativePowerRestoreStatus (s : Arm64.State) (locals : BitVec 12)
 
 private theorem powerRetStatus {base : Word} {s : Arm64.State} (tail : PowerTailAccess base s) :
     (powerReturned base s).status = (powerCopied base s).status :=
-  nativePowerRestoreStatus (powerCopied base s) 64#12 tail.aligned tail.readable
+  (nativePowerRestoreStatus (powerStatusReady (powerCopied base s)) 64#12 tail.aligned tail.readable).trans
+    (powerStatus_frame _).2.2.1
 
 set_option maxRecDepth 8192 in
 theorem publicKey_powerFinishFromStart {windows : Bool} {base : Word} {s : Arm64.State} {scope : BorrowScope}
     (start : CallerPowerStart windows base s) (text : PowerLoopText (base + 3760#64 + 976#64) s)
     (permissions : ScopedPermissions scope s.mem)
-    (outside : ∀ j : Fin 32, ¬scope.exclusive (base + 5816#64 + BitVec.ofNat 64 j.val)) :
+    (outside : ∀ j : Fin 32, ¬scope.exclusive (base + 5832#64 + BitVec.ofNat 64 j.val)) :
     CallerPowerFinish windows base s := by
   let entry := encPowerEntry (publicKeyEncodeEntry windows s)
   let pb := base + 3760#64 + 976#64

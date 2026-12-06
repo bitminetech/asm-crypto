@@ -126,7 +126,20 @@ theorem powerRestore_fromImage {image offset base auth s}
   exact fragmentPlacement_fromText checked input.pc input.text input.code grants done
 
 theorem callerPowerRestore_fromMemory {base auth s} (input : PowerRestoreMemory base auth s) :
-    PowerAccess base auth s powerRestore :=
-  powerRestore_fromImage (by decide +kernel) input
+    PowerAccess base auth s powerNativeRestore := by
+  let ready := powerStatusReady s
+  have view := powerStatus_frame s input.live
+  have pc : ready.rip = base + BitVec.ofNat 64 199 := by
+    rw [show ready.rip = _ from view.2.2.1, input.pc, BitVec.add_assoc]
+    rfl
+  have zero : PowerAccess base auth s [powerStatus] :=
+    fragmentPlacement_fromText (off := 197) (by decide +kernel) input.pc input.text input.code
+      ⟨⟨[], rfl, by simp⟩, trivial⟩ view.2.2.2
+  have text := fragment_keepsText zero input.code input.text
+  have after : PowerRestoreMemoryFor powerImage 199 base auth ready := ⟨text, input.code, pc, view.2.2.2,
+    by rw [show ready.mem = _ from view.1, show ready.regs.get .rsp = _ from view.2.1]; exact input.link,
+    by rw [show ready.regs.get .rsp = _ from view.2.1]; exact input.stack⟩
+  have ret := powerRestore_fromImage (by decide +kernel) after
+  exact stackCopyAccess_append zero ret
 
 end Crypto.Ed25519.PublicKey.X86_64

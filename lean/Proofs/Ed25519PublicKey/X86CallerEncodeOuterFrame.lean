@@ -39,14 +39,14 @@ private theorem encoderScopedOutput {auth s} (m : FieldWriteBytes auth (s.regs.g
 set_option maxRecDepth 8192 in
 theorem callerEncoder_keepsOuter {windows root auth s}
     (memory : CallerEncoderStartMemory windows root auth s)
-    (table : EncoderExponentMemory auth (imageBase windows root .pointEncode + 2384#64) s)
+    (table : EncoderExponentMemory auth (imageBase windows root .pointEncode + 2368#64) s)
     (out : FieldWriteBytes auth (s.regs.get .rdi) 32) (separate : EncoderOutputSeparation s)
     (link : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (p : Val) (outside : 360 ≤ (p - encoderCallerFloor s).toNat)
     (outsideOutput : 32 ≤ (p - s.regs.get .rdi).toNat) :
     (encodeReturned (imageBase windows root .pointEncode) s).mem.read p = s.mem.read p := by
   have opening := encoderScopedStart memory
-  have tbl : EncoderExponentMemory (encoderCallerAuthority auth s) (imageBase windows root .pointEncode + 2384#64) s :=
+  have tbl : EncoderExponentMemory (encoderCallerAuthority auth s) (imageBase windows root .pointEncode + 2368#64) s :=
     ⟨table.read, fun j fit w => table.readonly j fit w.1, table.words⟩
   have body := callerEncoderBody_fromMemory opening tbl
   have finish := callerEncoder_tail opening body (encoderScopedOutput out) separate link

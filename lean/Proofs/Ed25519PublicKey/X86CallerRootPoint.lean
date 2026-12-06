@@ -25,20 +25,20 @@ theorem x86LiteralReadonly {windows base auth} {s : Cpu}
   exact fun w => geometry.separates p held (rights.write p w)
 
 private theorem coefficientAddress (windows : Bool) (base : Val) :
-    imageBase windows base .pointAdd + 3856#64 = base + 7120#64 := by
+    imageBase windows base .pointAdd + 3840#64 = base + 7104#64 := by
   cases windows <;> simp only [imageBase, x86Profile, routineExtent, BitVec.add_assoc] <;> rfl
 
 private theorem coefficientRegion (windows : Bool) (base : Val) :
-    literalRegion (x86Profile windows) base .twiceCoefficient = ⟨base + 7120#64, 32⟩ := by cases windows <;> rfl
+    literalRegion (x86Profile windows) base .twiceCoefficient = ⟨base + 7104#64, 32⟩ := by cases windows <;> rfl
 
 private theorem basePointRegion (windows : Bool) (base : Val) :
-    literalRegion (x86Profile windows) base .basePoint = ⟨base + 7352#64, 128⟩ := by cases windows <;> rfl
+    literalRegion (x86Profile windows) base .basePoint = ⟨base + 7336#64, 128⟩ := by cases windows <;> rfl
 
 private theorem coefficientAway {windows base} {s : Cpu}
     (geometry : CallerGeometry (x86Profile windows) base (s.regs.get .rsp) (s.regs.get .rdi) (s.regs.get .rsi))
     (j off bytes : Nat) (source : j < 32) (fits : off + bytes ≤ 1416) :
-    bytes ≤ (base + 7120#64 + BitVec.ofNat 64 j - (rootPointStackFloor s + BitVec.ofNat 64 off)).toNat := by
-  let p := base + 7120#64 + BitVec.ofNat 64 j
+    bytes ≤ (base + 7104#64 + BitVec.ofNat 64 j - (rootPointStackFloor s + BitVec.ofNat 64 off)).toNat := by
+  let p := base + 7104#64 + BitVec.ofNat 64 j
   let slot := rootPointStackFloor s + BitVec.ofNat 64 off
   let delta := (p - slot).toNat
   change bytes ≤ delta
@@ -51,7 +51,7 @@ private theorem coefficientAway {windows base} {s : Cpu}
     exact caller_region_contains_offset _ geometry.stackValid _ (by rw [x86StackLength]; omega)
   have literal : (literalRegion (x86Profile windows) base .twiceCoefficient).Contains p := by
     have shape := coefficientRegion windows base
-    have valid : (Region.mk (base + 7120#64) 32).Valid := shape ▸ geometry.literalExtent .twiceCoefficient
+    have valid : (Region.mk (base + 7104#64) 32).Valid := shape ▸ geometry.literalExtent .twiceCoefficient
     rw [shape]
     exact caller_region_contains_offset _ valid j source
   exact geometry.literalStack .twiceCoefficient p ⟨literal, inside⟩
@@ -60,10 +60,10 @@ structure RootPointResources (windows : Bool) (base : Val) (auth : Authority) (s
   images : CallerRoundImages windows base auth s
   read : FieldReadBytes auth (rootPointStackFloor s) 1416
   write : FieldWriteBytes auth (rootPointStackFloor s) 1416
-  tableRead : FieldReadBytes auth (base + 7352#64) 128
-  tableImage : BasePointLoaded s (base + 7352#64)
-  coefficientRead : FieldReadBytes auth (base + 7120#64) 32
-  coefficientImage : fieldAt s (base + 7120#64) = linkedTwiceCoefficient
+  tableRead : FieldReadBytes auth (base + 7336#64) 128
+  tableImage : BasePointLoaded s (base + 7336#64)
+  coefficientRead : FieldReadBytes auth (base + 7104#64) 32
+  coefficientImage : fieldAt s (base + 7104#64) = linkedTwiceCoefficient
 
 theorem rootPointMemory_fromGeometry {windows base auth s}
     (data : RootPointResources windows base auth s)
@@ -81,14 +81,14 @@ theorem rootPointLiterals_fromGeometry {windows base auth s}
     (geometry : CallerGeometry (x86Profile windows) base (s.regs.get .rsp) (s.regs.get .rdi) (s.regs.get .rsi))
     (rights : ScopedAuthority (publicKeyScope windows base s) auth) :
     PublicPointLiterals windows base auth s := by
-  have table : ∀ j < 128, ¬ auth.writable (base + 7352#64 + BitVec.ofNat 64 j) := by
+  have table : ∀ j < 128, ¬ auth.writable (base + 7336#64 + BitVec.ofNat 64 j) := by
     intro j fit
     have accepted : j < (literalRegion (x86Profile windows) base .basePoint).bytes := by
       rw [basePointRegion]
       exact fit
     have held := x86LiteralReadonly geometry rights .basePoint j accepted
     rwa [basePointRegion] at held
-  have coefficient : PointCoefficientLiteral auth (base + 7120#64) s := by
+  have coefficient : PointCoefficientLiteral auth (base + 7104#64) s := by
     refine ⟨data.coefficientImage, ?_⟩
     intro j
     have accepted : j.val < (literalRegion (x86Profile windows) base .twiceCoefficient).bytes := by

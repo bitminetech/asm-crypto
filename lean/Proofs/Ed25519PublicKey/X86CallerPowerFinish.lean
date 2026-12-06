@@ -21,13 +21,13 @@ structure CallerPowerMemory (windows : Bool) (root : Val) (auth : Authority) (s 
   loopRead : FieldReadBytes auth (callerStack s 72#64 - 80#64) 144
   loopWrite : FieldWriteBytes auth (callerStack s 72#64 - 80#64) 144
   readSaved : FieldReadBytes auth (savedBase s) 56
-  out : FieldWriteBytes auth (s.regs.get .rdi) 32
-  target : s.regs.get .rdi = s.regs.get .rsp + 8#64
-  expRead : FieldReadBytes auth (s.regs.get .rdx) 32
-  expReadonly : ∀ j < 32, ¬auth.writable (s.regs.get .rdx + BitVec.ofNat 64 j)
-  expWords : ∀ j : Fin 4, s.mem.readSize .q (s.regs.get .rdx + BitVec.ofNat 64 (8 * j.val)) = exponentWord j.val
-  inSavedApart : ∀ j : Fin 32, 48 ≤ (s.regs.get .rsi + BitVec.ofNat 64 j.val - savedBase s).toNat
-  inCopyApart : ∀ j : Fin 32, 32 ≤ (s.regs.get .rsi + BitVec.ofNat 64 j.val - callerStack s 72#64).toNat
+  out : FieldWriteBytes auth (s.regs.get .rdx) 32
+  target : s.regs.get .rdx = s.regs.get .rsp + 8#64
+  expRead : FieldReadBytes auth (s.regs.get .rsi) 32
+  expReadonly : ∀ j < 32, ¬auth.writable (s.regs.get .rsi + BitVec.ofNat 64 j)
+  expWords : ∀ j : Fin 4, s.mem.readSize .q (s.regs.get .rsi + BitVec.ofNat 64 (8 * j.val)) = exponentWord j.val
+  inSavedApart : ∀ j : Fin 32, 48 ≤ (s.regs.get .rdi + BitVec.ofNat 64 j.val - savedBase s).toNat
+  inCopyApart : ∀ j : Fin 32, 32 ≤ (s.regs.get .rdi + BitVec.ofNat 64 j.val - callerStack s 72#64).toNat
   link : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true
 
 private theorem powerLoopFieldRead {auth s} (grant : FieldReadBytes auth (callerStack s 72#64 - 80#64) 144) :
@@ -49,7 +49,7 @@ private theorem powerLoopFieldWrite {auth s} (grant : FieldWriteBytes auth (call
 structure PowerCallerStart (windows : Bool) (root : Val) (auth : Authority) (s : Cpu) : Prop where
   entry : CallerPowerEntryProof (imageBase windows root .fieldPower) auth s
   path : LinkedPath windows root auth s (powerEntered s)
-  input : PowerLoopReferenceInputs windows root auth s (fieldAt s (s.regs.get .rsi))
+  input : PowerLoopReferenceInputs windows root auth s (fieldAt s (s.regs.get .rdi))
   args : PowerEntryValues s
 
 set_option maxRecDepth 8192 in
@@ -146,16 +146,18 @@ structure CallerPowerProof (windows : Bool) (root : Val) (auth : Authority) (s :
   path : LinkedPath windows root auth s (powerReturned (imageBase windows root .fieldPower) s)
   place : PowerPlacement (imageBase windows root .fieldPower) auth s
   math : PowerReturnMath (imageBase windows root .fieldPower) s
-  restore : PowerNativeRestored s (powerOutput (imageBase windows root .fieldPower) s)
+  restore : PowerNativeRestored s (powerStatusReady (powerOutput (imageBase windows root .fieldPower) s))
   outputPC : (powerOutput (imageBase windows root .fieldPower) s).rip =
     imageBase windows root .fieldPower + 197#64
   outputSP : (powerOutput (imageBase windows root .fieldPower) s).regs.get .rsp = callerStack s 72#64
 
 private structure PowerTailProof (windows : Bool) (root : Val) (auth : Authority) (s done : Cpu) : Prop where
   copy : PowerAccess (imageBase windows root .fieldPower) auth done powerOutputCode
-  finish : PowerAccess (imageBase windows root .fieldPower) auth (run powerOutputCode done) powerRestore
+  finish : PowerAccess (imageBase windows root .fieldPower) auth (run powerOutputCode done) powerNativeRestore
   live : (run powerOutputCode done).ms = none
-  restore : PowerNativeRestored s (run powerOutputCode done)
+  target : canonical ((run powerOutputCode done).mem.readSize .q
+    ((run powerOutputCode done).regs.get .rsp + 72#64 + 48#64)) = true
+  restore : PowerNativeRestored s (powerStatusReady (run powerOutputCode done))
   pc : (run powerOutputCode done).rip = imageBase windows root .fieldPower + 197#64
   stack : (run powerOutputCode done).regs.get .rsp = callerStack s 72#64
 
@@ -165,7 +167,7 @@ private theorem callerPower_tail {windows root auth s done}
     (mem : CallerPowerMemory windows root auth s)
     (advance : PowerMultiplyMemory (imageBase windows root .fieldPower) auth done)
     (stack : done.regs.get .rsp = callerStack s 72#64)
-    (ptr : done.regs.get .rbx = s.regs.get .rdi)
+    (ptr : done.regs.get .rbx = s.regs.get .rdx)
     (pc : done.rip = imageBase windows root .fieldPower + 162#64) (live : done.ms = none)
     (inputFrame : PowerSavedCells s done) : PowerTailProof windows root auth s done := by
   let output := run powerOutputCode done
@@ -175,14 +177,25 @@ private theorem callerPower_tail {windows root auth s done}
     exact advance.read (32 + j) (by omega)
   have copy := callerPowerCopy_fromMemory advance.code advance.image pc live read (ptr.symm ▸ mem.out)
   have frame := powerCopyFrame stack (ptr.trans mem.target) live inputFrame
-  have restore := callerPower_nativeRestore mem.entry.live copy.live (copy.stack.trans stack) frame mem.link
-  have saved : FieldReadBytes auth (output.regs.get .rsp + 72#64) 56 := restore.slot.symm ▸ mem.readSaved
-  have finish := callerPowerRestore_fromMemory ⟨copy.text, mem.entry.code, copy.pc, copy.live, restore.target, saved⟩
-  exact ⟨copy.placement, finish, copy.live, restore, copy.pc, copy.stack.trans stack⟩
+  let ready := powerStatusReady output
+  have view := powerStatus_frame output copy.live
+  have keep : PowerSavedCells s ready := by
+    intro i
+    rw [show ready.mem = output.mem from view.1]
+    exact frame i
+  have restore := callerPower_nativeRestore mem.entry.live view.2.2.2
+    (view.2.1.trans (copy.stack.trans stack)) keep mem.link
+  have slot : output.regs.get .rsp + 72#64 = savedBase s := by rw [← view.2.1]; exact restore.slot
+  have saved : FieldReadBytes auth (output.regs.get .rsp + 72#64) 56 := slot.symm ▸ mem.readSaved
+  have target : canonical (output.mem.readSize .q (output.regs.get .rsp + 72#64 + 48#64)) = true := by
+    rw [← view.2.1, ← view.1]
+    exact restore.target
+  have finish := callerPowerRestore_fromMemory ⟨copy.text, mem.entry.code, copy.pc, copy.live, target, saved⟩
+  exact ⟨copy.placement, finish, copy.live, target, restore, copy.pc, copy.stack.trans stack⟩
 
 private theorem powerTail_linked {windows root auth s done} (tail : PowerTailProof windows root auth s done) :
-    LinkedPath windows root auth done (run powerRestore (run powerOutputCode done)) :=
-  let path : PowerPath (imageBase windows root .fieldPower) auth done (run powerRestore (run powerOutputCode done)) :=
+    LinkedPath windows root auth done (run powerNativeRestore (run powerOutputCode done)) :=
+  let path : PowerPath (imageBase windows root .fieldPower) auth done (run powerNativeRestore (run powerOutputCode done)) :=
     .trans (.fragment (MachineSeedPath.fragment tail.copy)) (.fragment (MachineSeedPath.fragment tail.finish))
   LinkedPath.fromControlled (routine := .fieldPower) (fun _ => rfl) path
 
@@ -195,7 +208,7 @@ theorem callerPower_fromMemory {windows root auth s} (mem : CallerPowerMemory wi
   have first := callerPowerStart_fromMemory mem
   have loop := callerPowerLoop_fromStart first.input.initial first.input.memory first.input.table 255 (by decide)
   have stack : done.regs.get .rsp = callerStack s 72#64 := loop.stack.trans first.entry.stack
-  have ptr : done.regs.get .rbx = s.regs.get .rdi := loop.output.trans first.args.target
+  have ptr : done.regs.get .rbx = s.regs.get .rdx := loop.output.trans first.args.target
   have advance : PowerMultiplyMemory base auth done := first.input.memory.follow loop.path loop.stack
   have pc : done.rip = base + 162#64 := loop.pc
   have live : done.ms = none := loop.live
@@ -207,7 +220,7 @@ theorem callerPower_fromMemory {windows root auth s} (mem : CallerPowerMemory wi
     ⟨first.entry.save, first.entry.setup, fun i => loop.placements i i.isLt, last.copy, last.finish⟩
   have math : PowerReturnMath base s :=
     ⟨callerPowerLoop_reference first.input, powerOutputApart s done stack (ptr.trans mem.target),
-      ptr, live, last.live, last.restore.target⟩
+      ptr, live, last.live, last.target⟩
   exact ⟨path, execution, math, last.restore, last.pc, last.stack⟩
 
 end Crypto.Ed25519.PublicKey.X86_64
