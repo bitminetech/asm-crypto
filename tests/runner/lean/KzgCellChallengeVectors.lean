@@ -1,0 +1,22 @@
+import Reference.KzgCellChallenge
+
+open Crypto.Kzg.CellChallenge
+open EthLib.Cryptography.Bls (Fr)
+open EthLib.Cryptography.Kzg (Bytes48)
+
+private def infinity : Bytes48 := ⟨#[0xc0] ++ Array.replicate 47 0, by simp⟩
+
+private def row : Entry :=
+  ⟨0, 7, Vector.replicate _ (Fr.ofNat 0), infinity⟩
+
+-- Independently serialized and hashed with Python hashlib, then reduced and
+-- converted to the Montgomery encoding used at the native ABI boundary.
+private def emptyExpected : Array UInt8 := #[0x1a, 0x7b, 0x7f, 0xe8, 0xb3, 0x0a, 0x9d, 0x82, 0x89, 0x58, 0xe8, 0x1e, 0xb3, 0x2e, 0xb2, 0xe1, 0x3c, 0x0e, 0x81, 0xdf, 0x24, 0xef, 0x36, 0x94, 0xdc, 0x82, 0x01, 0x7c, 0x4c, 0x2b, 0xb2, 0x0a]
+private def singleExpected : Array UInt8 := #[0x97, 0x7c, 0x63, 0x97, 0xf9, 0x64, 0x86, 0x08, 0x83, 0xfd, 0x07, 0xe1, 0x34, 0x59, 0xd9, 0xb0, 0x71, 0xe5, 0xe8, 0xc5, 0x6b, 0x44, 0x72, 0xb8, 0x0a, 0x0e, 0x6b, 0xdd, 0x21, 0x34, 0x26, 0x1f]
+
+set_option maxRecDepth 10000 in
+#eval show IO Unit from do
+  unless (referenceBytes #[] #[]).toArray == emptyExpected do
+    throw (IO.userError "KZG cell challenge: empty transcript differs")
+  unless (referenceBytes #[infinity] #[row]).toArray == singleExpected do
+    throw (IO.userError "KZG cell challenge: one-cell transcript differs")

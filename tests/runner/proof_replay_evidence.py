@@ -293,6 +293,11 @@ RECIPES = {
         "tests/runner/lean/KzgChallengeVectors.lean",
         "tests/runner/lean/CheckKzgChallenge.lean",
     ),
+    "kzg-cell-challenge": (
+        "Proofs.KzgCellChallenge",
+        "tests/runner/lean/KzgCellChallengeVectors.lean",
+        "tests/runner/lean/CheckKzgCellChallenge.lean",
+    ),
     "kzg-fr-from-digest": (
         "Proofs.KzgFrFromDigest",
         "tests/runner/lean/KzgFrFromDigestVectors.lean",
