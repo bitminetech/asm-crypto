@@ -146,6 +146,48 @@ class ReplayProvenance(unittest.TestCase):
         self.assertIsNone(evidence.lookup(index, record["proof"], identity, "e" * 64))
         evidence.verify(record, record["proof"], identity, index, record["scope_key"])
 
+    def test_navigation_scope_matches_only_the_same_version_and_identity(self):
+        record = {**self.record, "scope_key": "e" * 64, "scope_key_v2": "f" * 64}
+        index = {"run_id": 97, "proofs": {record["proof"]: record}}
+        identity = "b" * 64
+        self.assertIsNone(evidence.lookup(index, record["proof"], identity, record["scope_key_v2"]))
+        self.assertIsNone(evidence.lookup(index, record["proof"], identity, scope_v2=record["scope_key"]))
+        evidence.verify(record, record["proof"], identity, index, scope_v2=record["scope_key_v2"])
+
+    def test_partial_index_keeps_missing_checks_from_previous_protected_run(self):
+        latest = {"run_id": 98, "proofs": {self.record["proof"]: {**self.record, "run_id": 98}}}
+        inherited = {**self.record, "proof": "kzg-domain"}
+        previous = {"run_id": 97, "proofs": {self.record["proof"]: self.record, "kzg-domain": inherited}}
+        merged = evidence.include_previous(latest, previous)
+        self.assertEqual(merged["proofs"][self.record["proof"]]["run_id"], 98)
+        self.assertEqual(merged["proofs"]["kzg-domain"], inherited)
+        with patch.object(evidence, "context", return_value=(self.repository, 51, "main")), \
+             patch.object(evidence, "github_api", side_effect=(self.workflow, self.run_data(), self.run_data())), \
+             patch.object(evidence, "downloaded_index", side_effect=(latest, previous)):
+            self.assertEqual(evidence.verify_index(merged), merged)
+        with patch.object(evidence, "context", return_value=(self.repository, 51, "main")), \
+             patch.object(evidence, "github_api", side_effect=(
+                 self.workflow, self.run_data(), self.run_data(head_branch="feature"))), \
+             patch.object(evidence, "downloaded_index", return_value=latest):
+            with self.assertRaisesRegex(ValueError, "protected verifier"):
+                evidence.verify_index(merged)
+
+    def test_model_archive_uses_primary_index_with_previous_receipts(self):
+        current = "a" * 40
+        older = "b" * 40
+        latest = {"run_id": 98, "proofs": {"bls-g1-add": {"commit": current, "run_id": 98}}}
+        previous = {"run_id": 97, "proofs": {"kzg-domain": {"commit": older, "run_id": 97}}}
+        index = evidence.include_previous(latest, previous)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (patch.object(evidence, "context", return_value=(self.repository, 51, "main")),
+                  patch.object(evidence, "select_index", return_value=index),
+                  patch.object(reuse_lean_models, "git", return_value=current.encode()),
+                  patch.object(reuse_lean_models, "identity", return_value="c" * 64),
+                  patch.object(reuse_lean_models, "producer_run", return_value=None) as producer):
+                reuse_lean_models.seed(root, root / "models")
+            producer.assert_called_once_with(self.repository, current, "main")
+
     def test_model_archive_selection_requires_successful_default_branch_producer(self):
         workflow = {"id": 200, "path": ".github/workflows/ci.yml"}
         commit = "a" * 40
@@ -240,6 +282,30 @@ class ContractIdentity(unittest.TestCase):
         self.assertNotEqual(key(shared_requires_unrelated),
                             key(shared_requires_unrelated.replace("Unrelated requirement", "New requirement")))
         self.assertIsNone(key(document.replace("## Function `crypto_wrapper`", "## Undeclared Function")))
+
+    def test_navigation_scope_excludes_only_declared_unrelated_function_links(self):
+        document = ("# Example\n\n## Contents\n\n### Functions\n\n"
+                    "- [`crypto_wrapper`](#function-crypto_wrapper): runs the wrapper.\n"
+                    "- [`crypto_leaf`](#function-crypto_leaf): runs the leaf.\n"
+                    "Use only caller-provided memory.\n\n"
+                    "## Function `crypto_wrapper`\nCalls `crypto_leaf`.\n\n"
+                    "## Function `crypto_leaf`\nLeaf requirement.\n\n")
+        unrelated = ("- [`crypto_unrelated`](#function-crypto_unrelated): runs the unrelated function.\n")
+        expanded = document.replace("Use only", unrelated + "Use only")
+        expanded += "## Function `crypto_unrelated`\nUnrelated requirement.\n"
+
+        def key(text, **options):
+            return evidence.requirement_sections(text, ("crypto_wrapper",), **options)
+
+        def scoped(text):
+            return key(text, include_unrelated_contents=False)
+
+        self.assertNotEqual(key(document), key(expanded))
+        self.assertEqual(scoped(document), scoped(expanded))
+        self.assertNotEqual(scoped(document), scoped(document.replace("runs the leaf", "changes the leaf")))
+        self.assertNotEqual(scoped(document), scoped(document.replace("caller-provided", "shared")))
+        self.assertNotEqual(scoped(document), scoped(expanded.replace("#function-crypto_unrelated", "#other")))
+        self.assertNotEqual(scoped(document), scoped(document.replace("Use only", unrelated + "Use only")))
 
 
 class ReplayGrouping(unittest.TestCase):

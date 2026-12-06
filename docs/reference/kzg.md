@@ -1378,7 +1378,7 @@ crypto_kzg_challenge(result, blob, commitment, work) -> nothing
 
 ### Caller must
 
-- Keep `work` apart from the other arguments.
+- Lend `result`, `work`, and the writable stack as disjoint regions, separate from both inputs. The read-only blob and commitment may overlap. Align all four data pointers to 8 bytes.
 
 ### Function does
 
@@ -1391,7 +1391,7 @@ crypto_kzg_challenge(result, blob, commitment, work) -> nothing
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V. The writable stack including callees is 568 bytes on x86-64, 512 bytes on ARM64, and 592 bytes on RISC-V. The x86-64 return slot is shared for reading.
 
 ### ABI
 
@@ -1399,6 +1399,14 @@ crypto_kzg_challenge(result, blob, commitment, work) -> nothing
 - Symbol: `crypto_kzg_challenge`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
 - Argument order: `result`, `blob`, `commitment`, `work`.
+
+### Reference
+
+- [Pinned EthLib challenge and Montgomery encoding](../../lean/Reference/KzgChallenge.lean).
+
+### Proofs
+
+- Linked machine statements for [ARM64](../../lean/Proofs/KzgChallenge/ARMEqual.lean), [x86-64](../../lean/Proofs/KzgChallenge/X86Equal.lean), and [RV64](../../lean/Proofs/KzgChallenge/RISCVEqual.lean). They cover the ordinary return and ABI, both linked calls, the workspace borrow, and matching control and address observations at equal public addresses and return linkage.
 
 ## Function `crypto_kzg_g1_lincomb`
 
@@ -2061,9 +2069,9 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `crypto_kzg_validate_g1`
 

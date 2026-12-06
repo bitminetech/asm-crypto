@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from threading import Lock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_hmac_linked_images import check as check_artifacts
@@ -151,6 +152,18 @@ def check_aes_gcm_ae_artifacts(build, nm, root):
 AES_GCM_AE = Proof(
     "aes128-gcm-ae", "AES128GCMAE", "docs/reference/gcm.md", ("crypto_aes128_gcm_ae",),
     check_aes_gcm_ae_artifacts, KECCAK.targets, module="AES128GCMAEEqual", review_name="aes128-gcm-ae",
+    result_functions=AES_GHASH.result_functions,
+)
+
+
+def check_aes_gcm_ad_artifacts(build, nm, root):
+    from check_aes128_gcm_ae_linked_images import OPEN, check
+    return check(build, nm, root, wrapper=OPEN)
+
+
+AES_GCM_AD = Proof(
+    "aes128-gcm-ad", "AES128GCMAD", "docs/reference/gcm.md", ("crypto_aes128_gcm_ad",),
+    check_aes_gcm_ad_artifacts, KECCAK.targets, module="AES128GCMADEqual", review_name="aes128-gcm-ad",
     result_functions=AES_GHASH.result_functions,
 )
 
@@ -575,6 +588,19 @@ BLS_G1_ADD_SELECT = Proof(
     "bls-g1-add-select", "BlsG1AddSelect", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_add_select",), check_bls_g1_add_artifacts, KECCAK.targets,
     module="BlsG1AddSelectEqual", review_name="bls-g1-add-select",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_g1_add_affine_artifacts(build, nm, root):
+    from check_bls_g1_add_affine_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G1_ADD_AFFINE = Proof(
+    "bls-g1-add-affine", "BlsG1AddAffine", "docs/reference/bls12-381.md",
+    ("crypto_bls_g1_add_affine",), check_bls_g1_add_affine_artifacts, KECCAK.targets,
+    module="BlsG1AddAffineEqual", review_name="bls-g1-add-affine",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -1234,6 +1260,34 @@ KZG_FR_FROM_BYTES = Proof(
     result_functions=KZG_FR_SUB.result_functions,
 )
 
+def check_bls_secret_key_artifacts(build, nm, root):
+    from check_bls_secret_key_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_SECRET_KEY = Proof(
+    "bls-secret-key", "BlsSecretKey", "docs/reference/bls-signatures.md", ("crypto_bls_secret_key",),
+    check_bls_secret_key_artifacts, KECCAK.targets, module="BlsSecretKey", review_name="bls-secret-key",
+    result_functions=(
+        "crypto_bls_sk_to_pk",
+        "crypto_bls_sign",
+        "crypto_bls_verify",
+        "crypto_bls_aggregate",
+        "crypto_bls_fast_aggregate_verify",
+        "crypto_bls_key_validate",
+        "crypto_bls_eth_aggregate_pubkeys",
+        "crypto_bls_eth_fast_aggregate_verify",
+        "crypto_bls_fast_aggregate_verify_cached",
+        "crypto_bls_key_cache_fill",
+        "crypto_bls_secret_key",
+        "crypto_bls_key_validate_point",
+        "crypto_bls_aggregate_keys",
+        "crypto_bls_core_verify",
+        "crypto_bls_core_verify_point",
+        "crypto_bls_fast_verify",
+    ),
+)
+
 
 def check_kzg_blob_to_poly_artifacts(build, nm, root):
     from check_kzg_blob_to_poly_linked_images import check
@@ -1243,6 +1297,31 @@ def check_kzg_blob_to_poly_artifacts(build, nm, root):
 KZG_BLOB_TO_POLY = Proof(
     "kzg-blob-to-poly", "Kzg.BlobToPoly", "docs/reference/kzg.md", ("crypto_kzg_blob_to_poly",),
     check_kzg_blob_to_poly_artifacts, KECCAK.targets, module="KzgBlobToPoly", review_name="kzg-blob-to-poly",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_fr_canonical_artifacts(build, nm, root):
+    from check_kzg_fr_canonical_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_FR_CANONICAL = Proof(
+    "kzg-fr-canonical", "Kzg.FrCanonical", "docs/reference/kzg.md",
+    ("crypto_kzg_fr_canonical",), check_kzg_fr_canonical_artifacts, KECCAK.targets,
+    module="KzgFrCanonicalEqual", review_name="kzg-fr-canonical",
+    result_functions=KZG_FR_SUB.result_functions,
+)
+
+
+def check_kzg_challenge_artifacts(build, nm, root):
+    from check_kzg_challenge_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_CHALLENGE = Proof(
+    "kzg-challenge", "Kzg.Challenge", "docs/reference/kzg.md", ("crypto_kzg_challenge",),
+    check_kzg_challenge_artifacts, KECCAK.targets, module="KzgChallenge", review_name="kzg-challenge",
     result_functions=KZG_FR_SUB.result_functions,
 )
 
@@ -1382,15 +1461,17 @@ class ProofSources:
     def __init__(self, root):
         self.root = root
         self._shared = None
+        self._shared_lock = Lock()
 
     def hashes(self, proof):
         root = self.root
-        if self._shared is None:
-            paths = set(shared_paths(root))
-            for isa in ("x86_64", "riscv64"):
-                paths.update((root / f"asm/core/{isa}").rglob("*.s"))
-            _regular_sources(root, paths)
-            self._shared = {path.relative_to(root).as_posix(): shared_digest(root, path) for path in sorted(paths)}
+        with self._shared_lock:
+            if self._shared is None:
+                paths = set(shared_paths(root))
+                for isa in ("x86_64", "riscv64"):
+                    paths.update((root / f"asm/core/{isa}").rglob("*.s"))
+                _regular_sources(root, paths)
+                self._shared = {path.relative_to(root).as_posix(): shared_digest(root, path) for path in sorted(paths)}
         documents = {root / HMAC.documentation, root / proof.documentation}
         _regular_sources(root, documents)
         return self._shared | {path.relative_to(root).as_posix(): source_digest(root, path, proof)
@@ -1408,10 +1489,12 @@ def raw_json(value):
 def replay_keys(root, proof, build=None):
     build = root / "build" if build is None else build
     documentation = root / proof.documentation
-    return replay_evidence.keys(root, build, proof.name, expected_statement(proof),
-                                source_digest(root, documentation, proof), proof.claims,
-                                replay_evidence.requirement_sections(documentation.read_text(encoding="utf-8"),
-                                                                     proof.functions))
+    text = documentation.read_text(encoding="utf-8")
+    return replay_evidence.keys(
+        root, build, proof.name, expected_statement(proof), source_digest(root, documentation, proof), proof.claims,
+        replay_evidence.requirement_sections(text, proof.functions),
+        replay_evidence.requirement_sections(text, proof.functions, include_unrelated_contents=False),
+    )
 
 
 def manifest(root, proof=HMAC):
@@ -1480,8 +1563,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "artifacts": json.loads(raw_json(artifacts)),
     }
     if replay is not None:
-        identity, scope = replay_keys(root, proof, build)
-        if not replay_evidence.matches(replay, proof.name, identity, scope):
+        identity, scope, scope_v2 = replay_keys(root, proof, build)
+        if not replay_evidence.matches(replay, proof.name, identity, scope, scope_v2):
             raise ValueError(f"{proof.name} replay origin differs from these proof inputs")
         receipt["replay_origin"] = replay
     return receipt
@@ -1492,8 +1575,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
     replay = support.get("replay_origin")
     if replay is not None:
-        identity, scope = replay_keys(root, proof, build)
-        replay_evidence.verify(replay, proof.name, identity, index or {}, scope)
+        identity, scope, scope_v2 = replay_keys(root, proof, build)
+        replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
     for key in (*PROOF_CHECKS, "git_commit", "source_closure_sha256", "artifacts"):
         if support.get(key) != result[key]:
@@ -1528,6 +1611,7 @@ def main():
     selection.add_argument("--aes-core", dest="proof", action="store_const", const=AES_CORE)
     selection.add_argument("--aes-ghash", dest="proof", action="store_const", const=AES_GHASH)
     selection.add_argument("--aes-gcm-ae", dest="proof", action="store_const", const=AES_GCM_AE)
+    selection.add_argument("--aes-gcm-ad", dest="proof", action="store_const", const=AES_GCM_AD)
     selection.add_argument("--sha512-init", dest="proof", action="store_const", const=SHA512_INIT)
     selection.add_argument("--x25519-cswap", dest="proof", action="store_const", const=X25519_CSWAP)
     selection.add_argument("--kzg-cell-indices", dest="proof", action="store_const", const=KZG_CELL_INDICES)
@@ -1540,6 +1624,7 @@ def main():
     selection.add_argument("--bls-g1-double", dest="proof", action="store_const", const=BLS_G1_DOUBLE)
     selection.add_argument("--bls-g1-add", dest="proof", action="store_const", const=BLS_G1_ADD)
     selection.add_argument("--bls-g1-add-select", dest="proof", action="store_const", const=BLS_G1_ADD_SELECT)
+    selection.add_argument("--bls-g1-add-affine", dest="proof", action="store_const", const=BLS_G1_ADD_AFFINE)
     selection.add_argument("--bls-g2-double", dest="proof", action="store_const", const=BLS_G2_DOUBLE)
     selection.add_argument("--bls-g2-neg", dest="proof", action="store_const", const=BLS_G2_NEG)
     selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
@@ -1588,7 +1673,9 @@ def main():
     selection.add_argument("--kzg-fr-pow", dest="proof", action="store_const", const=KZG_FR_POW)
     selection.add_argument("--kzg-fr-to-bytes", dest="proof", action="store_const", const=KZG_FR_TO_BYTES)
     selection.add_argument("--kzg-fr-from-bytes", dest="proof", action="store_const", const=KZG_FR_FROM_BYTES)
+    selection.add_argument("--bls-secret-key", dest="proof", action="store_const", const=BLS_SECRET_KEY)
     selection.add_argument("--kzg-blob-to-poly", dest="proof", action="store_const", const=KZG_BLOB_TO_POLY)
+    selection.add_argument("--kzg-challenge", dest="proof", action="store_const", const=KZG_CHALLENGE)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)
     for name, proof in MODULAR_PROOFS.items():
         selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)
@@ -1642,11 +1729,12 @@ def main():
         args.output.write_bytes(raw_json(result))
         if args.verified_replay_dir and replay_evidence.job_name(proof.name) in replay_evidence.RECIPES:
             try:
-                identity, scope = replay_keys(root, proof, args.build)
+                identity, scope, scope_v2 = replay_keys(root, proof, args.build)
             except Ineligible as err:
                 print(f"No replay record issued for {proof.name}: {err}")
             else:
-                replay_evidence.issue(root, proof.name, identity, args.verified_replay_dir / f"{proof.name}.json", scope)
+                output = args.verified_replay_dir / f"{proof.name}.json"
+                replay_evidence.issue(root, proof.name, identity, output, scope, scope_v2)
         return
 
     build = ROOT / "build"
@@ -1677,8 +1765,8 @@ def main():
             check_dependencies(ROOT, check_package_checkouts=False)
             replay = json.loads(replay_path.read_bytes())
             index = json.loads((build / replay_evidence.BASELINE).read_bytes())
-            identity, scope = replay_keys(ROOT, proof, build)
-            replay_evidence.verify(replay, proof.name, identity, index, scope)
+            identity, scope, scope_v2 = replay_keys(ROOT, proof, build)
+            replay_evidence.verify(replay, proof.name, identity, index, scope, scope_v2)
             result = receipt_fields(ROOT, build, args.trusted_sha256, proof, replay)
             support = {**result, "axiom_audit": sorted(proof.theorems)}
             (output / proof.support).write_bytes(raw_json(support))

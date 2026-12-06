@@ -1,0 +1,123 @@
+import Proofs.KzgChallenge.X86Return
+
+set_option autoImplicit false
+set_option maxRecDepth 8192
+
+namespace Crypto.Kzg.Challenge.X86_64
+
+open X86 Crypto.Baseline
+open Crypto.ARM64.Imported (caller_region_contains_offset)
+open Crypto.X86_64 (Event ReportedAccess ScheduledExecution)
+open Crypto.X86_64.Linked (LinkedSchedule)
+open Crypto.HMACSHA256.X86_64 (authorized_event)
+open Crypto.Keccak256 (byteLength)
+open Crypto.P256.ModAdd.X86_64 (readLimbs)
+open EthLib.Base.ByteOrder (toLE)
+
+abbrev FullInvocation.Environment {image : Image} {base : Val} (c : FullInvocation image base) :=
+  c.toInvocation.Environment
+
+-- Each segment uses the same outer borrow and resumes at the true retired-instruction index.
+structure Scheduled {image : Image} {base : Val} {c : FullInvocation image base}
+    (env : c.Environment) (head hash edge mul tail : List Event) (out : Cpu) : Prop where
+  stages : ∃ inner hashed called done,
+    ∃ authority : Authority,
+      LinkedSchedule (family image base) c.authority env 0 c.cpu head inner ∧
+      ScheduledExecution (callTarget image base true) env head.length inner hash hashed ∧
+      LinkedSchedule (family image base) c.authority env (head.length + hash.length) hashed edge called ∧
+      Crypto.Kzg.FrFromDigest.X86_64.LinkedSchedule (callTarget image base false) authority env
+        (head.length + hash.length + edge.length) called mul done ∧
+      LinkedSchedule (family image base) c.authority env (head.length + hash.length + edge.length + mul.length)
+        done tail out
+
+private theorem wrapper_held {image : Image} {base : Val} (c : FullInvocation image base)
+    (r : Unit) (i : Nat) (j : i < byteLength ((family image base).bytes r)) :
+    (scope image base c.cpu).protected ((family image base).address r + BitVec.ofNat 64 i) := by
+  have mem : codeRegion image base ∈ sharedRegions image base c.cpu := by simp [sharedRegions]
+  exact .inl ⟨_, mem, caller_region_contains_offset _ (c.valid _ (List.mem_append_left _ mem)) i j⟩
+
+private theorem digest_held {image : Image} {base : Val} (c : FullInvocation image base)
+    (r : Crypto.Kzg.FrFromDigest.X86_64.Image) (i : Nat) (j : i < byteLength r.bytes) :
+    (scope image base c.cpu).protected (r.address (callTarget image base false) + BitVec.ofNat 64 i) := by
+  let addr := callTarget image base false
+  cases r
+  · let region := Crypto.Kzg.FrFromDigest.X86_64.codeRegion addr
+    have m : region ∈ sharedRegions image base c.cpu := by simp [region, addr, sharedRegions]
+    exact .inl ⟨_, m, caller_region_contains_offset _ (c.valid _ (List.mem_append_left _ m)) i j⟩
+  · let region := Crypto.Kzg.FrFromDigest.X86_64.multiplyCodeRegion addr
+    have m : region ∈ sharedRegions image base c.cpu := by simp [region, addr, sharedRegions]
+    exact .inl ⟨_, m, caller_region_contains_offset _ (c.valid _ (List.mem_append_left _ m)) i j⟩
+
+private theorem transferred {image : Image} {base : Val} {c : FullInvocation image base}
+    {serial : Cpu} {m : Mem} (same : KeepsBorrowed (scope image base c.cpu) serial.mem.read m.read)
+    (r : Result c serial) : Result c {serial with mem := m} := by
+  have mem : resultRegion c.cpu ∈ exclusiveRegions c.cpu := by simp [exclusiveRegions]
+  have valid := c.valid _ (List.mem_append_right _ mem)
+  have word (i : Nat) (fits : i + 8 ≤ 32) :
+      m.readSize .q ((resultRegion c.cpu).base + BitVec.ofNat 64 i) =
+        serial.mem.readSize .q ((resultRegion c.cpu).base + BitVec.ofNat 64 i) := by
+    apply word_frame
+    intro j hj
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact (same _ (.inr ⟨_, mem, caller_region_contains_offset _ valid _ (by change i + j < 32; omega)⟩))
+  have output : readLimbs m (resultRegion c.cpu).base = readLimbs serial.mem (resultRegion c.cpu).base := by
+    have low := word 0 (by decide)
+    simp only [BitVec.add_zero] at low
+    unfold readLimbs
+    simp only [← Crypto.X86_64.byteView_read64]
+    rw [low, word 8 (by decide), word 16 (by decide), word 24 (by decide)]
+  refine ⟨?_, r.returned, r.stack, r.live, r.saved, r.platform, ?_⟩
+  · change toLE 32 (readLimbs m (resultRegion c.cpu).base).value = _
+    rw [output]
+    exact r.value
+  · intro p held outside
+    exact (same p held).trans (r.frame p held outside)
+
+def eventAccess (e : Event) : AccessEvent := ReportedAccess e.1 e.2.1 e.2.2
+
+private theorem hash_access {image : Image} {base : Val} {c : FullInvocation image base}
+    {a : Cpu} {b : Cpu} {trace : List Event}
+    (sha : Crypto.X86_64.NativeSerial (callTarget image base true) a b (message c.blob c.commitment) 131200 c.authority trace) :
+    ∀ e ∈ trace, CallAccess (scope image base c.cpu) (eventAccess e) := by
+  intro e i
+  exact authorized_event c.grants
+    (fun p located => (sha.fetch _ ⟨e, i, located⟩).1)
+    (fun a used p located => (sha.data _ i a used p located).2)
+
+set_option maxHeartbeats 5000000 in
+theorem compose_schedule {image : Image} {base : Val} {c : FullInvocation image base} (env : c.Environment)
+    {head sha edge body tail : List Event} {ready shaEntry hashed before out : Cpu}
+    (h : HashPath c.toInvocation head sha ready shaEntry hashed)
+    {callee : Digest.ChildInvocation (callTarget image base false)}
+    (d : DigestPath c h callee edge body before)
+    (f : Finish c before out tail) :
+    ∃ actual, Scheduled env head sha edge body tail actual ∧ Result c actual ∧
+      ∀ e ∈ head ++ sha ++ edge ++ body ++ tail, CallAccess (scope image base c.cpu) (eventAccess e) := by
+  have start := h.entry.borrowed_accesses c.grants
+  have middle := hash_access h.hashRun
+  have move := d.linked.borrowed_accesses c.grants
+  have child := d.native.linked.borrowed_accesses d.authority
+  have leave := f.path.borrowed_accesses c.grants
+  obtain ⟨afterHead, headRun, headEq⟩ := h.entry.scheduled env c.grants (wrapper_held c)
+    0 c.cpu.mem (KeepsBorrowed.refl _ _)
+  obtain ⟨afterSHA, shaRun, shaEq⟩ := h.hashRun.execution.schedule env middle head.length afterHead headEq
+  obtain ⟨afterEdge, edgeRun, edgeEq⟩ := d.linked.scheduled env c.grants (wrapper_held c)
+    (head.length + sha.length) afterSHA shaEq
+  obtain ⟨afterChild, childRun, childEq⟩ := d.native.linked.scheduled env d.authority (digest_held c)
+    (head.length + sha.length + edge.length) afterEdge edgeEq
+  rw [← d.outputState] at childRun childEq
+  obtain ⟨afterTail, tailRun, tailEq⟩ := f.path.scheduled env c.grants (wrapper_held c)
+    (head.length + sha.length + edge.length + body.length) afterChild childEq
+  have initial : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
+  rw [initial] at headRun
+  refine ⟨_, ⟨_, _, _, _, callee.authority, headRun, shaRun, edgeRun, childRun, tailRun⟩, transferred tailEq f.result, ?_⟩
+  intro e seen
+  simp only [List.mem_append] at seen
+  rcases seen with ((((h | h) | h) | h) | h)
+  · exact start _ h
+  · exact middle _ h
+  · exact move _ h
+  · exact child _ h
+  · exact leave _ h
+
+end Crypto.Kzg.Challenge.X86_64
