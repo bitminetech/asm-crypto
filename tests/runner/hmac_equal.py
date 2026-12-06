@@ -891,6 +891,19 @@ BLS_FP_FROM_BYTES64 = Proof(
 )
 
 
+def check_bls_fp_sqrt_artifacts(build, nm, root):
+    from check_bls_fp_sqrt_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_SQRT = Proof(
+    "bls-fp-sqrt", "BlsFpSqrt", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_sqrt",), check_bls_fp_sqrt_artifacts, KECCAK.targets,
+    module="BlsFpSqrtEqual", review_name="bls-fp-sqrt",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_fp6_mul_v_artifacts(build, nm, root):
     from check_bls_fp6_mul_v_linked_images import check
     return check(build, nm, root)
@@ -1417,6 +1430,7 @@ def main():
     selection.add_argument("--bls-fp2-sign-bit", dest="proof", action="store_const", const=BLS_FP2_SIGN_BIT)
     selection.add_argument("--bls-fp2-sgn0", dest="proof", action="store_const", const=BLS_FP2_SGN0)
     selection.add_argument("--bls-fp-from-bytes64", dest="proof", action="store_const", const=BLS_FP_FROM_BYTES64)
+    selection.add_argument("--bls-fp-sqrt", dest="proof", action="store_const", const=BLS_FP_SQRT)
     selection.add_argument("--bls-fp6-mul-v", dest="proof", action="store_const", const=BLS_FP6_MUL_V)
     selection.add_argument("--bls-fp6-mul", dest="proof", action="store_const", const=BLS_FP6_MUL)
     selection.add_argument("--bls-fp12-mul", dest="proof", action="store_const", const=BLS_FP12_MUL)

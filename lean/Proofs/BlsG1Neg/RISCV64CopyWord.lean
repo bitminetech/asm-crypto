@@ -21,16 +21,42 @@ theorem copy_split : copyWord = copyBody ++ copyBranch := rfl
 @[local simp] private theorem register_after_put (s : CPU) (pc : Addr) (mem : Arm64.Memory)
     (w r : BitVec 5) (value : Addr) : (CPU.mk pc (s.put w value).regs mem).reg r = (s.put w value).reg r := rfl
 
-set_option maxRecDepth 8192 in
+private theorem copy_load (s : CPU) :
+    (scalar (.load .double 28 29 0) 4).step s =
+      (s.advance 4).put 28#5 (s.mem.read64 (s.reg 29#5 + 0#64)) := rfl
+
+private theorem copy_store (s : CPU) :
+    (scalar (.store .double 28 30 0) 4).step s =
+      (s.advance 4).write (s.mem.write64 (s.reg 30#5 + 0#64) (s.reg 28#5)) := rfl
+
+private theorem copy_add (s : CPU) (r : Crypto.RISCV64.Reg) (value : Addr) :
+    (scalar (.addi r r value) 2).step s = (s.advance 2).put r (s.reg r + value) := rfl
+
+private theorem copy_body_steps (s : CPU) :
+    let fetched := (s.advance 4).put 28#5 (s.mem.read64 (s.reg 29#5 + 0#64))
+    let stored := (fetched.advance 4).write (fetched.mem.write64 (fetched.reg 30#5 + 0#64) (fetched.reg 28#5))
+    let source := (stored.advance 2).put 29#5 (stored.reg 29#5 + 8#64)
+    let dest := (source.advance 2).put 30#5 (source.reg 30#5 + 8#64)
+    execute copyBody s = (dest.advance 2).put 7#5 (dest.reg 7#5 + (-1#64)) := by
+  change (scalar (.addi 7 7 (-1#64)) 2).step
+    ((scalar (.addi 30 30 8) 2).step
+      ((scalar (.addi 29 29 8) 2).step
+        ((scalar (.store .double 28 30 0) 4).step ((scalar (.load .double 28 29 0) 4).step s)))) = _
+  rw [copy_load, copy_store, copy_add, copy_add, copy_add]
+  rfl
+
 theorem copy_body_effect (s : CPU) :
     let out := execute copyBody s
     out.mem = s.mem.write64 (s.reg 30#5) (s.mem.read64 (s.reg 29#5)) ∧
     out.reg 29#5 = s.reg 29#5 + 8#64 ∧ out.reg 30#5 = s.reg 30#5 + 8#64 ∧
     out.reg 7#5 = s.reg 7#5 - 1#64 ∧ out.pc = s.pc + 14#64 := by
-  simp (config := {decide := true}) [copyBody, copyWord, execute, Op.step, scalar,
-    Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
-    Crypto.RISCV64.Instruction.step, Crypto.RISCV64.Width.load, Crypto.RISCV64.Width.store,
-    BitVec.add_assoc, BitVec.sub_eq_add_neg]
+  dsimp only
+  rw [copy_body_steps s]
+  simp (config := {decide := true}) only [Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance,
+    Crypto.RISCV64.reg_write, Crypto.RISCV64.memory_put, Crypto.RISCV64.memory_advance,
+    Crypto.RISCV64.memory_write, Crypto.RISCV64.pc_put, Crypto.RISCV64.pc_write, Crypto.RISCV64.pc_advance,
+    BitVec.add_assoc, BitVec.add_zero, BitVec.sub_eq_add_neg, if_true, if_false]
+  exact ⟨trivial, trivial, trivial, trivial, rfl⟩
 
 private theorem copy_branch_effect (s : CPU) :
     execute copyBranch s =

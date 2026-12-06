@@ -1,4 +1,5 @@
 import Proofs.BlsFp12Mul.ARMView
+import Proofs.ARM64.LinkedExecution
 
 namespace Crypto.BlsFp12Mul.ARM64
 
@@ -122,5 +123,70 @@ theorem restore_path {scope : BorrowScope} {base : Word} {small out : Arm64.Stat
     rw [event]
     exact ⟨endState, .step (routine := image) allowed running site (actual_fetch fetched) checked, endpoint,
       fun p away => (untouched p away).trans (operation_frame scope op actual allowed writes p away)⟩
+
+
+private theorem pure_view {op : Arm64.Instr} (effect : Crypto.ARM64.Linked.PureOperation op)
+    (sc : BorrowScope) (s : Arm64.State) : execute op (view sc s) = view sc (execute op s) := by
+  have project (t : Arm64.State) : CPUProjection (view sc t) = CPUProjection t := by cases t; rfl
+  have global (t : Arm64.State) : GlobalTail (view sc t) = GlobalTail t := by cases t; rfl
+  have complete (t : Arm64.State) : CPUOverlay ((CPUProjection t).setMem t.mem) (GlobalTail t) = t := by
+    cases t
+    rfl
+  have projection : CPUProjection (execute op (view sc s)) = CPUProjection (view sc (execute op s)) := by
+    rw [effect.projects, project, project, effect.projects]
+  have memory : (execute op (view sc s)).mem = (view sc (execute op s)).mem := by
+    rw [effect.keepsMemory, view_mem, view_mem, effect.keepsMemory]
+  have globals : GlobalTail (execute op (view sc s)) = GlobalTail (view sc (execute op s)) := by
+    rw [effect.keepsPlatform, global, global, effect.keepsPlatform]
+  calc
+    _ = CPUOverlay ((CPUProjection (execute op (view sc s))).setMem (execute op (view sc s)).mem)
+      (GlobalTail (execute op (view sc s))) := (complete _).symm
+    _ = CPUOverlay ((CPUProjection (view sc (execute op s))).setMem (view sc (execute op s)).mem)
+      (GlobalTail (view sc (execute op s))) := by rw [projection, memory, globals]
+    _ = _ := complete _
+
+private theorem linked_view {op : Arm64.Instr} (admitted : Crypto.ARM64.Linked.Operation op)
+    (sc : BorrowScope) (s : Arm64.State) (running : (execute op (view sc s)).status = .Running) :
+    execute op (view sc s) = view sc (execute op s) := by
+  cases admitted with
+  | localStep check => exact operation_view sc _ s (.localStep check) running
+  | call word => exact operation_view sc _ s (.call word) running
+  | pure effect => exact pure_view effect sc s
+
+private theorem linked_write_frame {op : Arm64.Instr} (admitted : Crypto.ARM64.Linked.Operation op)
+    (sc : BorrowScope) (s : Arm64.State) (running : (execute op (view sc s)).status = .Running)
+    (p : Word) (outside : ¬sc.exclusive p) : (execute op s).mem.cells p = s.mem.cells p := by
+  cases admitted with
+  | call => rfl
+  | pure effect => rw [effect.keepsMemory]
+  | localStep check =>
+    apply operation_frame sc _ s (.localStep check) _ p outside
+    intro a hit write i fits
+    have inView : a ∈ dataAccesses op (view sc s) := by rwa [data_view]
+    have perm := local_accesses op (view sc s) check running a inView
+    simp only [DataAccess.Allowed, write, if_true, view_mem] at perm
+    exact (view_scoped sc s.mem).write _ ((allPerm_true_iff _ _ _ _).mp perm i fits)
+
+/-- Lift a linked execution on a permission view to the complete caller memory.
+    The view restricts authority while preserving every physical byte value. -/
+theorem restore_linked_path {Image : Type} {imageAt : Image → Arm64.Program}
+    {scope : BorrowScope} {small out : Arm64.State} {events : List InstructionObservation}
+    (path : Crypto.ARM64.Linked.LinkedExecution imageAt small events out)
+    (actual : Arm64.State) (seen : small = view scope actual) :
+    ∃ final, Crypto.ARM64.Linked.LinkedExecution imageAt actual events final ∧
+      out = view scope final ∧ ∀ p, ¬scope.exclusive p → final.mem.cells p = actual.mem.cells p := by
+  induction path generalizing actual with
+  | nil s live =>
+    subst s
+    exact ⟨actual, .nil _ live, rfl, fun _ _ => rfl⟩
+  | @step s out op image obs allowed running site fetched rest ih =>
+    subst s
+    have runs := rest.first_running
+    have eq := linked_view allowed scope actual runs
+    have event := data_observation_view scope op actual eq
+    obtain ⟨endState, checked, endpoint, untouched⟩ := ih _ eq
+    rw [event]
+    exact ⟨endState, .step (routine := image) allowed running site (actual_fetch fetched) checked, endpoint,
+      fun p away => (untouched p away).trans (linked_write_frame allowed scope actual runs p away)⟩
 
 end Crypto.BlsFp12Mul.ARM64

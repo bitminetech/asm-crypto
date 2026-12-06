@@ -8720,6 +8720,108 @@
     "expected_manifest_sha256_variable": "BLS_FP2_SGN0_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-sgn0.json"
   },
+  "bls_fp_sqrt_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.bls_fp_sqrt.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.bls_fp_sqrt.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.RISCV64.bls_fp_sqrt.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.bls_fp_sqrt.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.bls_fp_sqrt.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.bls_fp_sqrt.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.bls_fp_sqrt.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFpSqrt.reference",
+      "modules": [
+        "lean/Reference/BlsFpSqrt.lean"
+      ],
+      "word_layout": "Six little-endian 64-bit limbs, a canonical Montgomery Fp representation"
+    },
+    "image": "lean/Models/BlsFpSqrtImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp_sqrt_linked_images.py",
+    "runtime_binding": "The input is a readable aligned canonical Montgomery Fp element. The 48-byte result may alias the complete input or be disjoint. It is writable on success. Failure performs no output stores and leaves every output byte unchanged. Returns 0 on success or 10 on failure. The status is public, and traces and instruction costs agree for matching public status. The exclusive stack extent including callees is 1096 bytes below entry plus the incoming return slot on x86-64, 1136 on ARM64, or 1216 on RV64. The exact executable image binds the square-root wrapper, fixed exponent, Montgomery one, modulus pool, and both linked arithmetic routines. RV64 executes the certified instructions in Sail.",
+    "expected_manifest_variable": "BLS_FP_SQRT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP_SQRT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp-sqrt.json"
+  },
   "bls_fp_from_bytes64_equal": {
       "proof_id": "equal",
       "targets": {

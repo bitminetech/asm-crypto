@@ -1718,6 +1718,33 @@ jobs:
         with:
           name: bls-fp-from-bytes64-equal-checked
           path: checked/checked-equal-bls-fp-from-bytes64.json
+      - name: Download that run's BLS base-field square root proof evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: bls-fp-sqrt-proof-checks
+          path: bls-fp-sqrt-proof-checks
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidate.outputs.run_id }}
+      - name: Validate BLS base-field square root on the seven targets
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_SQRT_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_SQRT_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-sqrt-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-sqrt \
+            --candidate candidate --evidence bls-fp-sqrt-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp-sqrt-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp-sqrt.json
+      - name: Publish BLS base-field square root technical receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp-sqrt-equal-checked
+          path: checked/checked-equal-bls-fp-sqrt.json
       - name: Download that run's BLS Fp6 multiplication by v proof evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
