@@ -618,6 +618,19 @@ BLS_G1_ADD_AFFINE = Proof(
 )
 
 
+def check_bls_g2_add_artifacts(build, nm, root):
+    from check_bls_g2_add_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G2_ADD = Proof(
+    "bls-g2-add", "BlsG2Add", "docs/reference/bls12-381.md",
+    ("crypto_bls_g2_add",), check_bls_g2_add_artifacts, KECCAK.targets,
+    module="BlsG2AddEqual", review_name="bls-g2-add",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_g2_double_artifacts(build, nm, root):
     from check_bls_g2_double_linked_images import check
     return check(build, nm, root)
@@ -1650,6 +1663,7 @@ def main():
     selection.add_argument("--bls-g1-add", dest="proof", action="store_const", const=BLS_G1_ADD)
     selection.add_argument("--bls-g1-add-select", dest="proof", action="store_const", const=BLS_G1_ADD_SELECT)
     selection.add_argument("--bls-g1-add-affine", dest="proof", action="store_const", const=BLS_G1_ADD_AFFINE)
+    selection.add_argument("--bls-g2-add", dest="proof", action="store_const", const=BLS_G2_ADD)
     selection.add_argument("--bls-g2-double", dest="proof", action="store_const", const=BLS_G2_DOUBLE)
     selection.add_argument("--bls-g2-neg", dest="proof", action="store_const", const=BLS_G2_NEG)
     selection.add_argument("--bls-fp-neg", dest="proof", action="store_const", const=BLS_FP_NEG)
