@@ -61,7 +61,7 @@ def publicInstruction (i : Arm64.Instr) : Bool :=
     publicControl i && preservesRegisters (publicKeep) i
 
 set_option maxRecDepth 8192 in
-private theorem public_step (i : Arm64.Instr) (s t : Arm64.State)
+theorem public_step (i : Arm64.Instr) (s t : Arm64.State)
     (same : PublicRegisters (publicArgs) s t) (checked : publicInstruction i = true)
     (liveS : (Crypto.ChaCha20.ARM64.execute i s).status = .Running) (liveT : (Crypto.ChaCha20.ARM64.execute i t).status = .Running) :
     instructionObservation i s = instructionObservation i t ∧ PublicRegisters (publicArgs) (Crypto.ChaCha20.ARM64.execute i s) (Crypto.ChaCha20.ARM64.execute i t) := by

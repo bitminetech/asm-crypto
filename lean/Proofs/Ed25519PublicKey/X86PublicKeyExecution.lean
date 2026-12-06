@@ -12,8 +12,8 @@ abbrev PublicAccess := SeedAccess publicKeyImage
 abbrev PublicPath := SeedPath publicKeyImage
 
 def publicExpandDisplacement : Val := 1040#64 - 32#64
-def publicMultiplyDisplacement : Val := 2624#64 - 53#64
-def publicEncodeDisplacement : Val := 4672#64 - 66#64
+def publicMultiplyDisplacement : Val := 2640#64 - 53#64
+def publicEncodeDisplacement : Val := 4688#64 - 66#64
 
 def publicSaved (s : Cpu) := run publicKeySave s
 def publicExpandReady (s : Cpu) := run publicKeyExpandArgs (publicSaved s)
@@ -27,7 +27,7 @@ def publicEncodeReady (windows : Bool) (s : Cpu) := run publicKeyEncodeArgs (pub
 def publicEncodeEntry (windows : Bool) (s : Cpu) :=
   step (seedCall publicEncodeDisplacement) (publicEncodeReady windows s)
 def publicEncoded (windows : Bool) (base : Val) (s : Cpu) :=
-  encodeReturned (base + 4672#64) (publicEncodeEntry windows s)
+  encodeReturned (base + 4688#64) (publicEncodeEntry windows s)
 def publicKeyReturned (windows : Bool) (base : Val) (s : Cpu) :=
   run publicKeyRestore (publicEncoded windows base s)
 
@@ -38,10 +38,10 @@ structure PublicKeyPlacement (windows : Bool) (base : Val) (authority : Authorit
   expand : ExpandPlacement windows (base + 1040#64) authority (publicExpandEntry s)
   multiplyArgs : PublicAccess base authority (publicExpanded windows s) publicKeyMultiplyArgs
   multiplyCall : SeedCallPlacement publicKeyImage base authority (publicMultiplyReady windows s) 48 publicMultiplyDisplacement
-  multiply : PointMulPlacement (base + 2624#64) authority (publicMultiplyEntry windows s)
+  multiply : PointMulPlacement (base + 2640#64) authority (publicMultiplyEntry windows s)
   encodeArgs : PublicAccess base authority (publicMultiplied windows s) publicKeyEncodeArgs
   encodeCall : SeedCallPlacement publicKeyImage base authority (publicEncodeReady windows s) 61 publicEncodeDisplacement
-  encode : EncodePlacement (base + 4672#64) authority (publicEncodeEntry windows s)
+  encode : EncodePlacement (base + 4688#64) authority (publicEncodeEntry windows s)
   restore : PublicAccess base authority (publicEncoded windows base s) publicKeyRestore
 
 structure PublicKeyExecution (windows : Bool) (base : Val) (authority : Authority) (s : Cpu) : Prop where
@@ -52,11 +52,11 @@ structure PublicKeyExecution (windows : Bool) (base : Val) (authority : Authorit
   multiplyArgs : PublicPath base authority (publicExpanded windows s) (publicMultiplyReady windows s)
   multiplyCall : SeedCallView publicKeyImage base authority (publicMultiplyReady windows s)
     (publicMultiplyEntry windows s) publicMultiplyDisplacement
-  multiply : PointMulExecution (base + 2624#64) authority (publicMultiplyEntry windows s)
+  multiply : PointMulExecution (base + 2640#64) authority (publicMultiplyEntry windows s)
   encodeArgs : PublicPath base authority (publicMultiplied windows s) (publicEncodeReady windows s)
   encodeCall : SeedCallView publicKeyImage base authority (publicEncodeReady windows s)
     (publicEncodeEntry windows s) publicEncodeDisplacement
-  encode : EncodeExecution (base + 4672#64) authority (publicEncodeEntry windows s)
+  encode : EncodeExecution (base + 4688#64) authority (publicEncodeEntry windows s)
   ret : PublicPath base authority (publicEncoded windows base s) (publicKeyReturned windows base s)
 
 attribute [local irreducible] run expandReturned mulReturned encodeReturned

@@ -34,7 +34,7 @@ structure PublicKeyBoundaryMatch (windows : Bool) (base : Val) (s t : Cpu) : Pro
   expanded : BoundaryPublicMatch (publicExpanded windows s) (publicExpanded windows t)
   mul : MulCallerPublicMatch (publicMultiplyEntry windows s) (publicMultiplyEntry windows t)
   multiplied : BoundaryPublicMatch (publicMultiplied windows s) (publicMultiplied windows t)
-  encoder : EncoderPublicMatch (base + 4672#64) (publicEncodeEntry windows s) (publicEncodeEntry windows t)
+  encoder : EncoderPublicMatch (base + 4688#64) (publicEncodeEntry windows s) (publicEncodeEntry windows t)
   encoded : BoundaryPublicMatch (publicEncoded windows base s) (publicEncoded windows base t)
 
 private def mulReference {windows base auth s seed}

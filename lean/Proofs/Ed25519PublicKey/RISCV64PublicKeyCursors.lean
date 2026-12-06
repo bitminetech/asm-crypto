@@ -13,14 +13,14 @@ private theorem expand_link (s : CPU) :
     CPU.reg, CPU.put, CPU.advance, BitVec.add_assoc]
 
 private theorem multiply_link (s : CPU) :
-    (execute publicKeyMultiplyCall s).pc = s.pc + 2698#64 ∧
+    (execute publicKeyMultiplyCall s).pc = s.pc + 2714#64 ∧
     (execute publicKeyMultiplyCall s).reg 1#5 = s.pc + 16#64 := by
   simp (config := {decide := true}) [execute, publicKeyMultiplyCall, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step,
     CPU.reg, CPU.put, CPU.advance, BitVec.add_assoc]
 
 private theorem encode_link (s : CPU) :
-    (execute publicKeyEncodeCall s).pc = s.pc + 3882#64 ∧
+    (execute publicKeyEncodeCall s).pc = s.pc + 3898#64 ∧
     (execute publicKeyEncodeCall s).reg 1#5 = s.pc + 8#64 := by
   simp (config := {decide := true}) [execute, publicKeyEncodeCall, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step,
@@ -35,12 +35,12 @@ theorem top_expand (s : CPU) :
   expand_link (publicKeySaved s)
 
 theorem top_multiply (s : CPU) :
-    (publicKeyMultiplyEntry s).pc = (publicKeyExpanded s).pc + 2698#64 ∧
+    (publicKeyMultiplyEntry s).pc = (publicKeyExpanded s).pc + 2714#64 ∧
     (publicKeyMultiplyEntry s).reg 1#5 = (publicKeyExpanded s).pc + 16#64 :=
   multiply_link (publicKeyExpanded s)
 
 theorem top_encode (s : CPU) :
-    (publicKeyEncodeEntry s).pc = (publicKeyMultiplied s).pc + 3882#64 ∧
+    (publicKeyEncodeEntry s).pc = (publicKeyMultiplied s).pc + 3898#64 ∧
     (publicKeyEncodeEntry s).reg 1#5 = (publicKeyMultiplied s).pc + 8#64 :=
   encode_link (publicKeyMultiplied s)
 
@@ -48,9 +48,9 @@ structure PublicKeyCursors (s : CPU) : Prop where
   saved : (publicKeySaved s).pc = s.pc + 28#64
   toExpand : (publicKeyExpandEntry s).pc = s.pc + 880#64
   fromExpand : (publicKeyExpanded s).pc = s.pc + 38#64
-  toMultiply : (publicKeyMultiplyEntry s).pc = s.pc + 2736#64
+  toMultiply : (publicKeyMultiplyEntry s).pc = s.pc + 2752#64
   fromMultiply : (publicKeyMultiplied s).pc = s.pc + 54#64
-  toEncode : (publicKeyEncodeEntry s).pc = s.pc + 3936#64
+  toEncode : (publicKeyEncodeEntry s).pc = s.pc + 3952#64
   fromEncode : (publicKeyEncoded s).pc = s.pc + 62#64
 
 attribute [local irreducible] publicKeySaved publicKeyExpanded publicKeyMultiplied publicKeyEncoded publicKeyExpandEntry

@@ -76,7 +76,7 @@ theorem publicKey_multiplyCall_sailTracePublic_count {s t : CPU} {a b : BorrowSc
   by_cases table : r = 12#5
   · subst r
     exact (publicKeyMultiply_callArgs s).2.2.1.trans
-      ((congrArg (· + 6394#64) same.pc).trans (publicKeyMultiply_callArgs t).2.2.1.symm)
+      ((congrArg (· + 6410#64) same.pc).trans (publicKeyMultiply_callArgs t).2.2.1.symm)
   · exact entered.regs r (subset r (by simpa [table] using member))
 
 set_option maxRecDepth 8192 in

@@ -10,14 +10,14 @@ open Crypto.Reference.SHA512Block (Word)
 structure CallerEncodePowerEntry (windows : Bool) (base : Word) (s : Arm64.State) : Prop where
   encoderFrame : SnapshotFrameGrant (publicKeyEncodeEntry windows s)
   encoderLive : (encSaved (publicKeyEncodeEntry windows s)).status = .Running
-  link : EncodeCall 52 976#64 encodePowerArgs (base + 3760#64) (encSaved (publicKeyEncodeEntry windows s))
-  entryPC : (encPowerEntry (publicKeyEncodeEntry windows s)).pc = base + 3760#64 + 976#64
+  link : EncodeCall 52 976#64 encodePowerArgs (base + 3792#64) (encSaved (publicKeyEncodeEntry windows s))
+  entryPC : (encPowerEntry (publicKeyEncodeEntry windows s)).pc = base + 3792#64 + 976#64
   live : (encPowerEntry (publicKeyEncodeEntry windows s)).status = .Running
   entryStack : (encPowerEntry (publicKeyEncodeEntry windows s)).sp = s.sp - 480#64
   inputAddress : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x0 = s.sp - 160#64
   outputAddress : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x2 = s.sp - 480#64
-  returnPC : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .lr = base + 3760#64 + 56#64
-  exponent : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x1 = base + 5832#64
+  returnPC : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .lr = base + 3792#64 + 56#64
+  exponent : (encPowerEntry (publicKeyEncodeEntry windows s)).readReg64 .x1 = base + 5864#64
   seedFrame : SnapshotFrameGrant (encPowerEntry (publicKeyEncodeEntry windows s))
   seed : PowerSeedAccess (powerSaved (encPowerEntry (publicKeyEncodeEntry windows s)))
   rights : PointStackGrants s.sp (encPowerEntry (publicKeyEncodeEntry windows s))
@@ -47,10 +47,10 @@ private theorem rootPointRights {windows base s} (call : PublicKeyEntryCall wind
 set_option maxRecDepth 8192 in
 theorem publicKey_powerEntryFromEncoder {windows : Bool} {base : Word} {s : Arm64.State}
     (call : PublicKeyEntryCall windows base s) (encode : CallerEncodeEntry windows base s)
-    (text : (encodeProgram (base + 3760#64)).CodeLoaded s.mem) : CallerEncodePowerEntry windows base s := by
+    (text : (encodeProgram (base + 3792#64)).CodeLoaded s.mem) : CallerEncodePowerEntry windows base s := by
   let enc := publicKeyEncodeEntry windows s
   let pw := encPowerEntry enc
-  let eb := base + 3760#64
+  let eb := base + 3792#64
   have align := beq_iff_eq.mp call.aligned
   have fromRoot := rootPointRights call
   have encodedRights := fromRoot.transport encode.path
@@ -79,7 +79,7 @@ theorem publicKey_powerEntryFromEncoder {windows : Bool} {base : Word} {s : Arm6
   have input : pw.readReg64 .x0 = s.sp - 160#64 := by
     rw [show pw.readReg64 .x0 = _ from arguments.2.1, encode.pointPtr, show 224#64 = 160#64 + 64#64 from rfl,
       ← BitVec.sub_sub, BitVec.sub_add_cancel]
-  have index : pw.readReg64 .x1 = base + 5832#64 := by
+  have index : pw.readReg64 .x1 = base + 5864#64 := by
     rw [show pw.readReg64 .x1 = _ from arguments.2.2.1, encode.entryPC, BitVec.add_assoc]
     rfl
   have link : pw.readReg64 .lr = eb + 56#64 := by

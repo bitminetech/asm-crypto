@@ -113,7 +113,11 @@ CHUNK_GROUPS = {
         "bitsliceInstructions", "sboxInstructions", "mixInstructions",
     )),
 }
-IMAGE_GROUPS = ("sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add", "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-fe-pow", *CHUNK_GROUPS)
+IMAGE_GROUPS = (
+    "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
+    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp2-inverse",
+    "ed25519-scalar-reduce", *CHUNK_GROUPS,
+)
 
 
 def images(family):
@@ -187,11 +191,42 @@ def images(family):
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True)
         return
+    if family == "bls-fp-inverse":
+        data = instruction_chunks("BlsFpInverse", "riscvInstructions", has_namespace=False)
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        for name, declaration, words in (
+            ("BlsFpInversePrelude", "preludeImage", data[:20]),
+            ("BlsFpInverseTail", "tailImage", data[21:]),
+        ):
+            chunks = f"Crypto.BlsFpInverse.RISCV64.{declaration}"
+            yield Image(name, ("Models.RISCV64SailDecodePoly", "Proofs.BlsFpInverse.RISCVImageParts"), words,
+                        f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                        f"(fun idx => {legacy} {chunks}[idx]!)",
+                        "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "bls-fp2-inverse":
+        chunks = "Crypto.BlsFp2Inverse.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsFp2Inverse", ("Models.RISCV64SailDecodeAES", "Models.BlsFp2InverseImage"),
+                    instruction_chunks("BlsFp2Inverse", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=18)
+        return
     if family == "p256-mod-mul":
         chunks = "Crypto.P256.ModMul.RISCV64.instructions"
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
         yield Image("P256ModMul", ("Models.RISCV64SailDecodePoly", "Models.P256ModMulImage"),
                     instruction_chunks("P256ModMul", "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "ed25519-scalar-mul":
+        chunks = "Crypto.Ed25519.ScalarMulImage.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("Ed25519ScalarMul", ("Models.RISCV64SailDecodePoly", "Models.Ed25519ScalarMulImage"),
+                    instruction_chunks("Ed25519ScalarMul", "instructions"),
                     f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
@@ -213,6 +248,15 @@ def images(family):
                 f"(fun idx => {legacy} {window}[idx]!)", "polyInstruction",
                 f"some (List.range {window}.length)", indexed=True,
             )
+        return
+    if family == "ed25519-scalar-reduce":
+        chunks = "Crypto.Ed25519.ScalarReduceImage.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("Ed25519ScalarReduce", ("Models.RISCV64SailDecodePoly", "Models.Ed25519ScalarReduceImage"),
+                    instruction_chunks("Ed25519ScalarReduce", "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
         return
     if family in CHUNK_GROUPS:
         algo, projection, names = CHUNK_GROUPS[family]

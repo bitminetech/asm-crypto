@@ -149,7 +149,6 @@ theorem ChildBinding.operands {site : ProductSite} {s t : CPU} (bind : ChildBind
   have data := bind.values ready.geometry
   constructor
   · rw [data.table, data.inverse]; exact ready.modulo
-  · rw [data.lhs, data.table]; exact ready.productReduced
   · rw [data.rhs, data.table]
     cases site
     · exact ready.productReduced

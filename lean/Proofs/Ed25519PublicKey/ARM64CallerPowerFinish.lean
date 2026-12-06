@@ -11,12 +11,12 @@ open Crypto.Reference.SHA512Block (Word)
 open Crypto.SHA512Block.ARM64 (SeedFrameRestored)
 
 structure CallerPowerFinish (windows : Bool) (base : Word) (s : Arm64.State) : Prop where
-  placement : PowerPlacement (base + 3760#64 + 976#64) (encPowerEntry (publicKeyEncodeEntry windows s))
-  reference : PowerReturnMath (base + 3760#64 + 976#64) (encPowerEntry (publicKeyEncodeEntry windows s))
+  placement : PowerPlacement (base + 3792#64 + 976#64) (encPowerEntry (publicKeyEncodeEntry windows s))
+  reference : PowerReturnMath (base + 3792#64 + 976#64) (encPowerEntry (publicKeyEncodeEntry windows s))
   abi : SeedFrameRestored (encPowerEntry (publicKeyEncodeEntry windows s))
-    (powerCopied (base + 3760#64 + 976#64) (encPowerEntry (publicKeyEncodeEntry windows s)))
-    (encPowered (base + 3760#64) (publicKeyEncodeEntry windows s))
-  path : LinkedPath s (encPowered (base + 3760#64) (publicKeyEncodeEntry windows s))
+    (powerCopied (base + 3792#64 + 976#64) (encPowerEntry (publicKeyEncodeEntry windows s)))
+    (encPowered (base + 3792#64) (publicKeyEncodeEntry windows s))
+  path : LinkedPath s (encPowered (base + 3792#64) (publicKeyEncodeEntry windows s))
 
 private theorem nativePowerRestoreStatus (s : Arm64.State) (locals : BitVec 12)
     (aligned : ((s.sp + locals.zeroExtend 64) &&& 15#64 == 0#64) = true)
@@ -32,12 +32,12 @@ private theorem powerRetStatus {base : Word} {s : Arm64.State} (tail : PowerTail
 
 set_option maxRecDepth 8192 in
 theorem publicKey_powerFinishFromStart {windows : Bool} {base : Word} {s : Arm64.State} {scope : BorrowScope}
-    (start : CallerPowerStart windows base s) (text : PowerLoopText (base + 3760#64 + 976#64) s)
+    (start : CallerPowerStart windows base s) (text : PowerLoopText (base + 3792#64 + 976#64) s)
     (permissions : ScopedPermissions scope s.mem)
-    (outside : ∀ j : Fin 32, ¬scope.exclusive (base + 5832#64 + BitVec.ofNat 64 j.val)) :
+    (outside : ∀ j : Fin 32, ¬scope.exclusive (base + 5864#64 + BitVec.ofNat 64 j.val)) :
     CallerPowerFinish windows base s := by
   let entry := encPowerEntry (publicKeyEncodeEntry windows s)
-  let pb := base + 3760#64 + 976#64
+  let pb := base + 3792#64 + 976#64
   let done := powerFinished pb entry
   obtain ⟨_, ranStart⟩ := start.path
   have established := permissions.transport ranStart.keepsPermissions

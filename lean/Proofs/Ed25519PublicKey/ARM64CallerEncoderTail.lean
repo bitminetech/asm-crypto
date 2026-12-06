@@ -44,17 +44,17 @@ theorem transportEncoderTail {root base dst s t pc next} (old : EncoderTailState
 theorem callerEncoderAfterPower {windows : Bool} {base : Word} {s : Arm64.State}
     (entry : CallerEncodeEntry windows base s) (power : CallerEncodePowerEntry windows base s)
     (finish : CallerPowerFinish windows base s) (call : PublicKeyEntryCall windows base s)
-    (encCode : (encodeProgram (base + 3760#64)).CodeLoaded s.mem)
-    (mulCode : (fieldProgram .mul (base + 3760#64 + 1296#64)).CodeLoaded s.mem)
-    (freezeCode : (freezeProgram (base + 3760#64 + 1168#64)).CodeLoaded s.mem)
+    (encCode : (encodeProgram (base + 3792#64)).CodeLoaded s.mem)
+    (mulCode : (fieldProgram .mul (base + 3792#64 + 1296#64)).CodeLoaded s.mem)
+    (freezeCode : (freezeProgram (base + 3792#64 + 1168#64)).CodeLoaded s.mem)
     (outputRights : ∀ i : Fin 4, s.mem.canWrite
       ((publicKeyEncodeEntry windows s).readReg64 .x0 + BitVec.ofNat 64 (i.val * 8)) 8 = true) :
-    EncoderTailState s.sp (base + 3760#64) ((publicKeyEncodeEntry windows s).readReg64 .x0)
-      (encPowered (base + 3760#64) (publicKeyEncodeEntry windows s)) 56 := by
+    EncoderTailState s.sp (base + 3792#64) ((publicKeyEncodeEntry windows s).readReg64 .x0)
+      (encPowered (base + 3792#64) (publicKeyEncodeEntry windows s)) 56 := by
   let enc := publicKeyEncodeEntry windows s
   have args := encPowerEntry_arguments enc power.encoderFrame
   obtain ⟨events, ran⟩ := finish.path
-  have path : LinkedPath s (encPowered (base + 3760#64) enc) := ⟨events, ran⟩
+  have path : LinkedPath s (encPowered (base + 3792#64) enc) := ⟨events, ran⟩
   have rootRights : PointStackGrants s.sp s := by
     intro off fits
     have rights := publicKey_stackGrants windows s call.available call.read call.stable call.write off 8 fits

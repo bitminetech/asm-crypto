@@ -472,6 +472,32 @@ SHA512_ONE_SHOT = Proof(
 )
 
 
+def check_ed25519_scalar_mul_artifacts(build, nm, root):
+    from check_ed25519_scalar_mul_linked_images import check
+    return check(build, nm, root)
+
+
+ED25519_SCALAR_MUL = Proof(
+    "ed25519-scalar-mul", "Ed25519.ScalarMul", "docs/reference/ed25519.md",
+    ("crypto_ed25519_scalar_mul",), check_ed25519_scalar_mul_artifacts, KECCAK.targets,
+    module="Ed25519ScalarMulEqual", review_name="ed25519-scalar-mul",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
+def check_ed25519_scalar_reduce_artifacts(build, nm, root):
+    from check_ed25519_scalar_reduce_linked_images import check
+    return check(build, nm, root)
+
+
+ED25519_SCALAR_REDUCE = Proof(
+    "ed25519-scalar-reduce", "Ed25519.ScalarReduce", "docs/reference/ed25519.md",
+    ("crypto_ed25519_scalar_reduce",), check_ed25519_scalar_reduce_artifacts, KECCAK.targets,
+    module="Ed25519ScalarReduceEqual", review_name="ed25519-scalar-reduce",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
 def check_ed25519_fe_pow_artifacts(build, nm, root):
     from check_ed25519_fe_pow_linked_images import check
     return check(build, nm, root)
@@ -910,6 +936,32 @@ BLS_FP_POW = Proof(
     "bls-fp-pow", "BlsFpPow", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_pow",), check_bls_fp_pow_artifacts, KECCAK.targets,
     module="BlsFpPowEqual", review_name="bls-fp-pow",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp_inverse_artifacts(build, nm, root):
+    from check_bls_fp_inverse_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP_INVERSE = Proof(
+    "bls-fp-inverse", "BlsFpInverse", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_inverse",), check_bls_fp_inverse_artifacts, KECCAK.targets,
+    module="BlsFpInverseEqual", review_name="bls-fp-inverse",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp2_inverse_artifacts(build, nm, root):
+    from check_bls_fp2_inverse_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_FP2_INVERSE = Proof(
+    "bls-fp2-inverse", "BlsFp2Inverse", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp2_inverse",), check_bls_fp2_inverse_artifacts, KECCAK.targets,
+    module="BlsFp2InverseEqual", review_name="bls-fp2-inverse",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -1696,6 +1748,8 @@ def main():
     selection.add_argument("--bls-fp2-mul-fp", dest="proof", action="store_const", const=BLS_FP2_MUL_FP)
     selection.add_argument("--bls-fp-canonical", dest="proof", action="store_const", const=BLS_FP_CANONICAL)
     selection.add_argument("--bls-fp-pow", dest="proof", action="store_const", const=BLS_FP_POW)
+    selection.add_argument("--bls-fp-inverse", dest="proof", action="store_const", const=BLS_FP_INVERSE)
+    selection.add_argument("--bls-fp2-inverse", dest="proof", action="store_const", const=BLS_FP2_INVERSE)
     selection.add_argument("--bls-fp-from-bytes", dest="proof", action="store_const", const=BLS_FP_FROM_BYTES)
     selection.add_argument("--bls-fp-to-bytes", dest="proof", action="store_const", const=BLS_FP_TO_BYTES)
     selection.add_argument("--bls-fp-sign-bit", dest="proof", action="store_const", const=BLS_FP_SIGN_BIT)
@@ -1736,6 +1790,8 @@ def main():
     selection.add_argument("--x25519-mul", dest="proof", action="store_const", const=X25519_MUL)
     selection.add_argument("--x25519-invert", dest="proof", action="store_const", const=X25519_INVERT)
     selection.add_argument("--x25519", dest="proof", action="store_const", const=X25519)
+    selection.add_argument("--ed25519-scalar-mul", dest="proof", action="store_const", const=ED25519_SCALAR_MUL)
+    selection.add_argument("--ed25519-scalar-reduce", dest="proof", action="store_const", const=ED25519_SCALAR_REDUCE)
     selection.add_argument("--ed25519-fe-pow", dest="proof", action="store_const", const=ED25519_FE_POW)
     selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
     selection.add_argument("--sha512-one-shot", dest="proof", action="store_const", const=SHA512_ONE_SHOT)

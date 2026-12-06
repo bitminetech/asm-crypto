@@ -25,7 +25,6 @@ def initialRight (s : Cpu) : Nat := (readLimbs (pushedMemory s 6) (s.regs.get .r
 structure InputValues (s : Cpu) : Prop where
   live : s.ms = none
   modulus : Modulus (initialModulus s) (initialInverse s)
-  left : initialLeft s < initialModulus s
   right : initialRight s < initialModulus s
 
 private theorem execute_append (a b : List Instr) (s : Cpu) :

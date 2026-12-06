@@ -12,7 +12,7 @@ open Crypto.RISCV64 (CPU Addr Access BorrowAgreement memoryEvent)
 open Crypto.RISCV64.SailPort
 
 set_option maxRecDepth 12000 in
-private theorem scheduled {base : Addr} (c : Invocation base) (env : c.Environment) :
+private theorem scheduled {requireReducedLeft : Bool} {base : Addr} (c : Invocation base requireReducedLeft) (env : c.Environment) :
     ∃ out events, Replay instructions base c.cpu program events (execute program c.cpu) ∧
       ScheduledExecution instructions base env.schedule 0 c.cpu program events out ∧ Result c out ∧
       ∀ step ∈ events, ∀ a ∈ step, CallAccess (scope base c.cpu) (memoryEvent a) := by
@@ -31,10 +31,10 @@ private theorem scheduled {base : Addr} (c : Invocation base) (env : c.Environme
     (fun j fits => c.code_borrowed j (by change _ < byteLength instructions + 2; omega))
   exact ⟨out, events, replay, native, result_from_agreement c replay agreement, allowed⟩
 
-def specification : BorrowedNative where
+def specificationFor (requireReducedLeft : Bool) : BorrowedNative where
   State := CPU
   Event := List Access
-  Call := Invocation
+  Call := fun base => Invocation base requireReducedLeft
   Environment := Invocation.Environment
   Profile := fun _ => Unit
   scope := fun {base} c => scope base c.cpu
@@ -48,17 +48,17 @@ def specification : BorrowedNative where
     ScheduledExecution instructions base env.schedule 0 c.cpu program events out ∧ cost = events.length
   samePublic a b := Crypto.Poly1305.RISCV64.PublicFlow initialRegisters a.cpu b.cpu
 
-private theorem access_record {base : Addr} (c : Invocation base) {events : List (List Access)}
+private theorem access_record {requireReducedLeft : Bool} {base : Addr} (c : Invocation base requireReducedLeft) {events : List (List Access)}
     (allowed : ∀ e ∈ events, ∀ a ∈ e, CallAccess (scope base c.cpu) (memoryEvent a)) :
     ∀ e ∈ events, ∀ a ∈ e.map memoryEvent, CallAccess (scope base c.cpu) a := by
   intro e yes a mem
   obtain ⟨access, seen, rfl⟩ := List.mem_map.mp mem
   exact allowed e yes access seen
 
-def symbolicRequirements := specification.requirements
+def symbolicRequirementsFor (requireReducedLeft : Bool) := (specificationFor requireReducedLeft).requirements
 
-private theorem symbolic_equal : Stateless.Equal symbolicRequirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+private theorem symbolic_equal_for (requireReducedLeft : Bool) : Stateless.Equal (symbolicRequirementsFor requireReducedLeft) := by
+  refine (specificationFor requireReducedLeft).equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
     obtain ⟨out, events, replay, run, result, allowed⟩ := scheduled c env
     exact ⟨out, events, run, replay.event_count.le, result, access_record c allowed⟩
@@ -71,7 +71,7 @@ private theorem symbolic_equal : Stateless.Equal symbolicRequirements := by
   · intro base c env profile events out cost h
     exact h.1
 
-structure SailEnvironment {base : Addr} (c : Invocation base) where
+structure SailEnvironment {requireReducedLeft : Bool} {base : Addr} (c : Invocation base requireReducedLeft) where
   legacy : c.Environment
   machine : Machine
   board : ScalarBoard machine
@@ -79,7 +79,7 @@ structure SailEnvironment {base : Addr} (c : Invocation base) where
   placement : ChunkCodePlacement instructions base c.cpu.mem
   ram : ∀ p, (scope base c.cpu).protected p → RAMWindow p 1
 
-private theorem SailEnvironment.executable {base : Addr} {c : Invocation base}
+private theorem SailEnvironment.executable {requireReducedLeft : Bool} {base : Addr} {c : Invocation base requireReducedLeft}
     (env : SailEnvironment c) (tick : Nat) (cpu : CPU)
     (before : cpu.mem.canExec base (byteLength instructions + 2) = true) :
     (env.legacy.schedule.advance tick cpu).canExec base (byteLength instructions + 2) = true := by
@@ -87,7 +87,7 @@ private theorem SailEnvironment.executable {base : Addr} {c : Invocation base}
     env.legacy.schedule.preserves tick cpu _ (c.code_borrowed j within)
   exact (Crypto.ARM64.Imported.canExec_cells_eq _ _ _ _ cells).symm.trans before
 
-def sailTransfer : SailTransfer specification where
+def sailTransferFor (requireReducedLeft : Bool) : SailTransfer (specificationFor requireReducedLeft) where
   Environment := SailEnvironment
   lower env := env.legacy
   execution := fun {_base} {c} env events out machine =>
@@ -105,6 +105,15 @@ def sailTransfer : SailTransfer specification where
     exact ScheduledExecution.to_sail native place operand_forms
       (fun m i profile within => sail_certificate m i profile within) env.board env.initial
 
+def specification := specificationFor true
+
+def symbolicRequirements := symbolicRequirementsFor true
+
+def sailTransfer := sailTransferFor true
+
+theorem equal_for (requireReducedLeft : Bool) : Stateless.Equal (sailTransferFor requireReducedLeft).specification.requirements :=
+  (sailTransferFor requireReducedLeft).equal (symbolic_equal_for requireReducedLeft) (fun _ => ()) (fun checked => checked.1)
+
 end Crypto.P256.ModMul.RISCV64
 
 namespace Crypto.P256.ModMul.RISCV64.p256_mod_mul
@@ -112,7 +121,7 @@ namespace Crypto.P256.ModMul.RISCV64.p256_mod_mul
 def requirements : Crypto.Baseline.Stateless.Requirements := sailTransfer.specification.requirements
 
 theorem equal : Crypto.Baseline.Stateless.Equal requirements :=
-  sailTransfer.equal symbolic_equal (fun _ => ()) (fun checked => checked.1)
+  equal_for true
 
 #print axioms equal
 

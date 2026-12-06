@@ -164,8 +164,8 @@ FUNCTION crypto_ed25519_sign
     mov     $32, %edx
     mov     %rbx, %rcx
     call    crypto_ed25519_hash
-    lea     SG_R(%rsp), %rdi
-    lea     SG_RH(%rsp), %rsi
+    lea     SG_R(%rsp), %rsi
+    lea     SG_RH(%rsp), %rdi
     call    crypto_ed25519_scalar_reduce
     lea     SG_P(%rsp), %rdi                /* R = [r]B */
     lea     SG_R(%rsp), %rsi
@@ -179,22 +179,22 @@ FUNCTION crypto_ed25519_sign
     mov     $64, %edx
     mov     %rbx, %rcx
     call    crypto_ed25519_hash
-    lea     SG_K(%rsp), %rdi
-    lea     SG_KH(%rsp), %rsi
+    lea     SG_K(%rsp), %rsi
+    lea     SG_KH(%rsp), %rdi
     call    crypto_ed25519_scalar_reduce
-    lea     SG_T(%rsp), %rdi                /* k * a / 2^256, then * 2^512 / 2^256 */
-    lea     SG_H(%rsp), %rsi
-    lea     SG_K(%rsp), %rdx
-    mov     %r12, %rcx
+    lea     SG_H(%rsp), %rdi
+    lea     SG_K(%rsp), %rsi
+    mov     %r12, %rdx
+    lea     SG_T(%rsp), %rcx                /* k * a / 2^256, then * 2^512 / 2^256 */
     call    crypto_ed25519_scalar_mul
     lea     SG_T(%rsp), %rdi
-    lea     SG_T(%rsp), %rsi
-    lea     CRYPTO_ED25519_MOD_R2(%r12), %rdx
-    mov     %r12, %rcx
+    lea     CRYPTO_ED25519_MOD_R2(%r12), %rsi
+    mov     %r12, %rdx
+    lea     SG_RH(%rsp), %rcx
     call    crypto_ed25519_scalar_mul
     lea     32(%rbp), %rdi                  /* S = r + k * a mod L */
     lea     SG_R(%rsp), %rsi
-    lea     SG_T(%rsp), %rdx
+    lea     SG_RH(%rsp), %rdx
     mov     %r12, %rcx
     call    crypto_ed25519_scalar_add
     COPY32  %rbp, 0, %rsp, SG_RA
@@ -248,8 +248,8 @@ FUNCTION crypto_ed25519_verify
     mov     $64, %edx
     mov     %rbp, %rcx
     call    crypto_ed25519_hash
-    lea     VF_K(%rsp), %rdi
-    lea     VF_KH(%rsp), %rsi
+    lea     VF_K(%rsp), %rsi
+    lea     VF_KH(%rsp), %rdi
     call    crypto_ed25519_scalar_reduce
     lea     VF_P1(%rsp), %rdi               /* [S]B */
     lea     32(%r12), %rsi
@@ -348,45 +348,45 @@ END_FUNCTION crypto_ed25519_hash
 /* ---------------------------------------------------------------- Numbers mod L */
 
 /*
- * crypto_ed25519_scalar_reduce(result, h): the 64-byte little-endian h
+ * crypto_ed25519_scalar_reduce(h, result) -> status: the 64-byte little-endian h
  * mod L. With lo and hi the halves: lo * 2^256 + hi * 2^512 mod L, from
  * two Montgomery products, then one more by 1 removes the 2^256.
- * rbx result, rbp the modulus record. lo at rsp, hi at rsp + 32, the sum
- * at rsp + 64, 1 at rsp + 96.
+ * rbx result, rbp the modulus record. lo/hi snapshots at rsp + 0/32, products at rsp + 64/96.
  */
 LOCAL_FUNCTION crypto_ed25519_scalar_reduce
     ENTER   136
-    mov     %rdi, %rbx
+    mov     %rsi, %rbx
     lea     320f(%rip), %rbp
-    COPY32  %rsp, 0, %rsi, 0
-    COPY32  %rsp, 32, %rsi, 32
+    COPY32  %rsp, 0, %rdi, 0
+    COPY32  %rsp, 32, %rdi, 32
     mov     %rsp, %rdi
-    mov     %rsp, %rsi
-    lea     CRYPTO_ED25519_MOD_R2(%rbp), %rdx
-    mov     %rbp, %rcx
+    lea     CRYPTO_ED25519_MOD_R2(%rbp), %rsi
+    mov     %rbp, %rdx
+    lea     64(%rsp), %rcx
     call    crypto_ed25519_scalar_mul
     lea     32(%rsp), %rdi
-    lea     32(%rsp), %rsi
-    lea     CRYPTO_ED25519_MOD_R3(%rbp), %rdx
-    mov     %rbp, %rcx
+    lea     CRYPTO_ED25519_MOD_R3(%rbp), %rsi
+    mov     %rbp, %rdx
+    lea     96(%rsp), %rcx
     call    crypto_ed25519_scalar_mul
-    lea     64(%rsp), %rdi
-    mov     %rsp, %rsi
-    lea     32(%rsp), %rdx
-    mov     %rbp, %rcx
-    call    crypto_ed25519_scalar_add
-    SETSMALL %rsp, 96, 1
-    mov     %rbx, %rdi
+    mov     %rsp, %rdi
     lea     64(%rsp), %rsi
     lea     96(%rsp), %rdx
     mov     %rbp, %rcx
+    call    crypto_ed25519_scalar_add
+    SETSMALL %rsp, 32, 1
+    mov     %rsp, %rdi
+    lea     32(%rsp), %rsi
+    mov     %rbp, %rdx
+    mov     %rbx, %rcx
     call    crypto_ed25519_scalar_mul
+    xor     %eax, %eax
     LEAVE   136
 END_FUNCTION crypto_ed25519_scalar_reduce
 
 /*
- * crypto_ed25519_scalar_mul(result, a, b, modulus): a * b / 2^256 mod m,
- * for a below 2^256 and b below m (CIOS). result may be a or b.
+ * crypto_ed25519_scalar_mul(a, b, modulus, result) -> status: a * b / 2^256 mod m,
+ * for a below 2^256 and b below m (CIOS).
  * b at rbx, T r8 to r13, b_i r14, q r15, the carry rbp.
  */
 LOCAL_FUNCTION crypto_ed25519_scalar_mul
@@ -403,6 +403,11 @@ LOCAL_FUNCTION crypto_ed25519_scalar_mul
     push    %r15
     UNWIND_PUSH %r15
     UNWIND_END_PROLOGUE
+    mov     %rdi, %rax
+    mov     %rcx, %rdi
+    mov     %rdx, %rcx
+    mov     %rsi, %rdx
+    mov     %rax, %rsi
     mov     %rdx, %rbx
     xor     %r8d, %r8d
     xor     %r9d, %r9d
@@ -491,6 +496,7 @@ LOCAL_FUNCTION crypto_ed25519_scalar_mul
     mov     %r9, 8(%rdi)
     mov     %r10, 16(%rdi)
     mov     %r11, 24(%rdi)
+    xor     %eax, %eax
     UNWIND_BEGIN_EPILOGUE
     pop     %r15
     UNWIND_POP %r15

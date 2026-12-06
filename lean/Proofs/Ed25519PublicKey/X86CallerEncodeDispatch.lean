@@ -21,8 +21,8 @@ private theorem publicKeyEncodeArgsCursor (s : Cpu) (active : s.ms = none) :
 
 structure CallerEncodeDispatchState (windows : Bool) (base : Val) (auth : Authority) (s called : Cpu) : Prop where
   path : LinkedPath windows base auth s called
-  text : loaded encodeImage (base + 4672#64) called
-  pc : called.rip = base + 4672#64
+  text : loaded encodeImage (base + 4688#64) called
+  pc : called.rip = base + 4688#64
   stack : called.regs.get .rsp = s.regs.get .rsp - 256#64
   out : called.regs.get .rdi = s.regs.get .rsi
   source : called.regs.get .rsi = s.regs.get .rsp - 184#64
@@ -40,8 +40,8 @@ private theorem publicKeyEncoder_dispatchFromState {windows base auth s parent}
     (priorSP : parent.regs.get .rsp = s.regs.get .rsp - 248#64)
     (priorDst : parent.regs.get .rbx = s.regs.get .rsi)
     (priorLive : parent.ms = none)
-    (encoding : loaded encodeImage (base + 4672#64) s)
-    (code : CodeAuthority encodeImage (base + 4672#64) auth) :
+    (encoding : loaded encodeImage (base + 4688#64) s)
+    (code : CodeAuthority encodeImage (base + 4688#64) auth) :
     CallerEncodeDispatchState windows base auth s
       (step (seedCall publicEncodeDisplacement) (run publicKeyEncodeArgs parent)) ∧
       PublicAccess base auth parent publicKeyEncodeArgs ∧
@@ -71,7 +71,7 @@ private theorem publicKeyEncoder_dispatchFromState {windows base auth s parent}
   have atStack : prepared.regs.get .rsp - 8#64 = s.regs.get .rsp - 256#64 := by
     rw [show prepared.regs.get .rsp = _ from vals.2.2.1, priorSP, BitVec.sub_sub]
     rfl
-  have branch : prepared.rip + 5#64 + publicEncodeDisplacement = base + 4672#64 := by
+  have branch : prepared.rip + 5#64 + publicEncodeDisplacement = base + 4688#64 := by
     rw [preparedPC, BitVec.add_assoc, BitVec.add_assoc]
     rfl
   have canonicalTarget : canonical (prepared.rip + 5#64 + publicEncodeDisplacement) = true := by
@@ -98,7 +98,7 @@ private theorem publicKeyEncoder_dispatchFromState {windows base auth s parent}
   have native := machineSeedCall_replays seedDecode publicKeyImage base auth prepared 61 publicEncodeDisplacement
     (by decide) (by decide +kernel) site
   have full := first.trans (LinkedPath.fromCall (routine := .publicKey) fetch native)
-  have freshImage : loaded encodeImage (base + 4672#64) called := by
+  have freshImage : loaded encodeImage (base + 4688#64) called := by
     obtain ⟨_, path⟩ := full
     exact path.keepsText encoding code
   have callValues := call_operands prepared publicEncodeDisplacement site.live site.canonical
@@ -123,8 +123,8 @@ theorem publicKeyEncoder_dispatchWithPlacement {windows base auth s}
     (priorSP : (publicMultiplied windows s).regs.get .rsp = s.regs.get .rsp - 248#64)
     (priorDst : (publicMultiplied windows s).regs.get .rbx = s.regs.get .rsi)
     (priorLive : (publicMultiplied windows s).ms = none)
-    (encoding : loaded encodeImage (base + 4672#64) s)
-    (code : CodeAuthority encodeImage (base + 4672#64) auth) :
+    (encoding : loaded encodeImage (base + 4688#64) s)
+    (code : CodeAuthority encodeImage (base + 4688#64) auth) :
     CallerEncodeDispatch windows base auth s ∧
       PublicAccess base auth (publicMultiplied windows s) publicKeyEncodeArgs ∧
       SeedCallPlacement publicKeyImage base auth (publicEncodeReady windows s) 61 publicEncodeDisplacement :=
@@ -138,8 +138,8 @@ theorem publicKeyEncoder_dispatch {windows base auth s}
     (priorSP : (publicMultiplied windows s).regs.get .rsp = s.regs.get .rsp - 248#64)
     (priorDst : (publicMultiplied windows s).regs.get .rbx = s.regs.get .rsi)
     (priorLive : (publicMultiplied windows s).ms = none)
-    (encoding : loaded encodeImage (base + 4672#64) s)
-    (code : CodeAuthority encodeImage (base + 4672#64) auth) :
+    (encoding : loaded encodeImage (base + 4688#64) s)
+    (code : CodeAuthority encodeImage (base + 4688#64) auth) :
     CallerEncodeDispatch windows base auth s :=
   (publicKeyEncoder_dispatchWithPlacement entry prefixRun priorPC priorSP priorDst priorLive encoding code).1
 

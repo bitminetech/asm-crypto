@@ -55,7 +55,6 @@ theorem ProductSite.operands (site : ProductSite) (s : Arm64.State) (ready : Rea
   · unfold inverse
     rw [mem, table]; exact ready.modulo
   · rw [mem, dst]; exact ready.accWrites
-  · rw [mem, left, table]; exact ready.accBound
   · rw [mem, right, table]; cases site <;> simpa [ProductSite.rightOffset] using (by first | exact ready.accBound | exact ready.baseBound)
 
 structure Registers (s out : Arm64.State) : Prop where

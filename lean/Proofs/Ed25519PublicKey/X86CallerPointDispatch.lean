@@ -51,13 +51,13 @@ private theorem rootAddr (windows : Bool) (base : Val) :
 
 structure CallerPointDispatch (windows : Bool) (base : Val) (auth : Authority) (root : Cpu) : Prop where
   path : LinkedPath windows base auth root (publicMultiplyEntry windows root)
-  code : loaded pointMulImage (base + 2624#64) (publicMultiplyEntry windows root)
+  code : loaded pointMulImage (base + 2640#64) (publicMultiplyEntry windows root)
   live : (publicMultiplyEntry windows root).ms = none
-  pc : (publicMultiplyEntry windows root).rip = base + 2624#64
+  pc : (publicMultiplyEntry windows root).rip = base + 2640#64
   stack : (publicMultiplyEntry windows root).regs.get .rsp = root.regs.get .rsp - 256#64
   scalar : (publicMultiplyEntry windows root).regs.get .rsi = root.regs.get .rsp - 248#64
   output : (publicMultiplyEntry windows root).regs.get .rdi = root.regs.get .rsp - 184#64
-  table : (publicMultiplyEntry windows root).regs.get .rdx = base + 7336#64
+  table : (publicMultiplyEntry windows root).regs.get .rdx = base + 7352#64
   returnPC : (publicMultiplyEntry windows root).mem.readSize .q ((publicMultiplyEntry windows root).regs.get .rsp) =
     base + 53#64
   scalarMemory : ∀ j : Fin 32, (publicMultiplyEntry windows root).mem.read
@@ -76,7 +76,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
 theorem publicKeyPoint_dispatch {windows base auth root seed}
     (c : PublicKeyEntryMemory base auth root) (expanded : CallerExpandResult windows base auth root seed)
-    (point : loaded pointMulImage (base + 2624#64) root) (code : CodeAuthority pointMulImage (base + 2624#64) auth) :
+    (point : loaded pointMulImage (base + 2640#64) root) (code : CodeAuthority pointMulImage (base + 2640#64) auth) :
     CallerPointDispatch windows base auth root := by
   let parent := publicExpanded windows root
   let ready := publicMultiplyReady windows root
@@ -109,7 +109,7 @@ theorem publicKeyPoint_dispatch {windows base auth root seed}
   have area : ready.regs.get .rsp - 8#64 = root.regs.get .rsp - 256#64 := by
     rw [actualReady, arg.2.2.2.2.1, parSP, BitVec.sub_sub]
     rfl
-  have branch : ready.rip + 5#64 + publicMultiplyDisplacement = base + 2624#64 := by
+  have branch : ready.rip + 5#64 + publicMultiplyDisplacement = base + 2640#64 := by
     rw [preparedPC, BitVec.add_assoc, BitVec.add_assoc]
     rfl
   have canonicalTarget : canonical (ready.rip + 5#64 + publicMultiplyDisplacement) = true := by
@@ -145,7 +145,7 @@ theorem publicKeyPoint_dispatch {windows base auth root seed}
     exact ⟨live, rfl⟩
   have actual := stable ready publicMultiplyDisplacement preparedLive canonicalTarget
   have registers := call_operands ready publicMultiplyDisplacement preparedLive canonicalTarget
-  have newText : loaded pointMulImage (base + 2624#64) entered := by
+  have newText : loaded pointMulImage (base + 2640#64) entered := by
     obtain ⟨_, phase⟩ := all
     exact phase.keepsText point code
   refine ⟨all, newText, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, args, assembly⟩

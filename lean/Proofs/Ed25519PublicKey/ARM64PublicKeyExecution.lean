@@ -16,12 +16,12 @@ def publicKeyExpanded (windows : Bool) (s : Arm64.State) := expandReturned windo
 def publicKeyMultiplySite (windows : Bool) (s : Arm64.State) :=
   runDecoded publicKeyMultiplyArgs (publicKeyExpanded windows s)
 def publicKeyMultiplyEntry (windows : Bool) (s : Arm64.State) :=
-  linkedBranch (publicKeyMultiplySite windows s) (2352#64 - 60#64)
+  linkedBranch (publicKeyMultiplySite windows s) (2384#64 - 60#64)
 def publicKeyMultiplied (windows : Bool) (s : Arm64.State) := mulReturned (publicKeyMultiplyEntry windows s)
 def publicKeyEncodeSite (windows : Bool) (s : Arm64.State) := runDecoded publicKeyEncodeArgs (publicKeyMultiplied windows s)
-def publicKeyEncodeEntry (windows : Bool) (s : Arm64.State) := linkedBranch (publicKeyEncodeSite windows s) (3760#64 - 72#64)
+def publicKeyEncodeEntry (windows : Bool) (s : Arm64.State) := linkedBranch (publicKeyEncodeSite windows s) (3792#64 - 72#64)
 def publicKeyEncoded (windows : Bool) (base : Word) (s : Arm64.State) :=
-  encodeReturned (base + 3760#64) (publicKeyEncodeEntry windows s)
+  encodeReturned (base + 3792#64) (publicKeyEncodeEntry windows s)
 def publicKeyReadyReturn (windows : Bool) (base : Word) (s : Arm64.State) :=
   runDecoded publicKeyStatusCode (publicKeyEncoded windows base s)
 def publicKeyReturned (windows : Bool) (base : Word) (s : Arm64.State) :=
@@ -61,12 +61,12 @@ structure PublicKeyPlacement (windows : Bool) (base : Word) (s : Arm64.State) : 
   expandedText : (publicKeyProgram base).CodeLoaded (publicKeyExpanded windows s).mem
   mulSite : (publicKeyMultiplySite windows s).pc = base + 60#64
   mulLive : (publicKeyMultiplySite windows s).status = .Running
-  mul : PointMulPlacement (base + 2352#64) (publicKeyMultiplyEntry windows s)
+  mul : PointMulPlacement (base + 2384#64) (publicKeyMultiplyEntry windows s)
   multipliedPC : (publicKeyMultiplied windows s).pc = base + 64#64
   multipliedText : (publicKeyProgram base).CodeLoaded (publicKeyMultiplied windows s).mem
   encodeSite : (publicKeyEncodeSite windows s).pc = base + 72#64
   encodeLive : (publicKeyEncodeSite windows s).status = .Running
-  encode : PointEncodePlacement (base + 3760#64) (publicKeyEncodeEntry windows s)
+  encode : PointEncodePlacement (base + 3792#64) (publicKeyEncodeEntry windows s)
   encodedPC : (publicKeyEncoded windows base s).pc = base + 76#64
   encodedText : (publicKeyProgram base).CodeLoaded (publicKeyEncoded windows base s).mem
   retPC : (publicKeyReadyReturn windows base s).pc = base + 80#64
@@ -78,11 +78,11 @@ structure PublicKeyExecution (windows : Bool) (base : Word) (s : Arm64.State) : 
   callExpand : BranchPath publicKeyProgram base (publicKeyExpandSite s) (832#64 - 44#64)
   expand : ExpandExecution windows (base + 832#64) (publicKeyExpandEntry s)
   prepareMul : PublicKeyPath base (publicKeyExpanded windows s) (publicKeyMultiplySite windows s)
-  callMul : BranchPath publicKeyProgram base (publicKeyMultiplySite windows s) (2352#64 - 60#64)
-  multiply : PointMulExecution (base + 2352#64) (publicKeyMultiplyEntry windows s)
+  callMul : BranchPath publicKeyProgram base (publicKeyMultiplySite windows s) (2384#64 - 60#64)
+  multiply : PointMulExecution (base + 2384#64) (publicKeyMultiplyEntry windows s)
   prepareEncode : PublicKeyPath base (publicKeyMultiplied windows s) (publicKeyEncodeSite windows s)
-  callEncode : BranchPath publicKeyProgram base (publicKeyEncodeSite windows s) (3760#64 - 72#64)
-  encode : PointEncodeExecution (base + 3760#64) (publicKeyEncodeEntry windows s)
+  callEncode : BranchPath publicKeyProgram base (publicKeyEncodeSite windows s) (3792#64 - 72#64)
+  encode : PointEncodeExecution (base + 3792#64) (publicKeyEncodeEntry windows s)
   complete : PublicKeyPath base (publicKeyEncoded windows base s) (publicKeyReturned windows base s)
 
 attribute [local irreducible] runDecoded expandReturned mulReturned encodeReturned
@@ -105,13 +105,13 @@ theorem publicKey_replays (windows : Bool) (base : Word) (s : Arm64.State)
   have expand := expand_replays windows (base + 832#64) (publicKeyExpandEntry s) inv.expand expandPC
     inv.expandText (expandView.status.trans inv.expandLive)
   have mulArgs := PublicKeyPath.fragment d.2.2.2.1 inv.expandedPC inv.expandedText inv.mulLive
-  have callMul := linkedBranch_replays image base (publicKeyMultiplySite windows s) 60 (2352#64 - 60#64)
+  have callMul := linkedBranch_replays image base (publicKeyMultiplySite windows s) 60 (2384#64 - 60#64)
     (by decide) d.2.2.2.2.1 inv.mulSite (mulArgs.keepCode inv.expandedText) inv.mulLive
-  have mul := pointMul_replays (base + 2352#64) (publicKeyMultiplyEntry windows s) inv.mul
+  have mul := pointMul_replays (base + 2384#64) (publicKeyMultiplyEntry windows s) inv.mul
   have encodeArgs := PublicKeyPath.fragment d.2.2.2.2.2.1 inv.multipliedPC inv.multipliedText inv.encodeLive
-  have callEncode := linkedBranch_replays image base (publicKeyEncodeSite windows s) 72 (3760#64 - 72#64)
+  have callEncode := linkedBranch_replays image base (publicKeyEncodeSite windows s) 72 (3792#64 - 72#64)
     (by decide) d.2.2.2.2.2.2.1 inv.encodeSite (encodeArgs.keepCode inv.multipliedText) inv.encodeLive
-  have encoded := pointEncode_replays (base + 3760#64) (publicKeyEncodeEntry windows s) inv.encode
+  have encoded := pointEncode_replays (base + 3792#64) (publicKeyEncodeEntry windows s) inv.encode
   have finish := PublicKeyPath.fragment d.2.2.2.2.2.2.2.1 inv.encodedPC inv.encodedText inv.retLive
   have ret := PublicKeyPath.fragment d.2.2.2.2.2.2.2.2 inv.retPC (finish.keepCode inv.encodedText) inv.returned
   exact ⟨save.trans args, linkExpand, expand, mulArgs, callMul, mul, encodeArgs, callEncode, encoded, finish.trans ret⟩

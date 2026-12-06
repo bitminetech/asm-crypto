@@ -44,7 +44,7 @@ private theorem returnedFrameStatus (s : Arm64.State) (tail : MulReturnMath s) :
   restoreStatus (mulOutput s) 384#12 tail.aligned tail.readable
 
 structure CallerMulFinish (windows : Bool) (base : Word) (s : Arm64.State) : Prop where
-  placement : PointMulPlacement (base + 2352#64) (publicKeyMultiplyEntry windows s)
+  placement : PointMulPlacement (base + 2384#64) (publicKeyMultiplyEntry windows s)
   resources : ∀ n < 256, MulRoundResources (mulPrefix (publicKeyMultiplyEntry windows s) n)
   tail : MulReturnMath (publicKeyMultiplyEntry windows s)
   abi : SeedFrameRestored (publicKeyMultiplyEntry windows s) (mulOutput (publicKeyMultiplyEntry windows s))
@@ -62,7 +62,7 @@ set_option maxRecDepth 8192 in
 theorem publicKey_mulFinishFromStart {windows : Bool} {base : Word} {s : Arm64.State}
     (start : CallerMulStart windows base s) : CallerMulFinish windows base s := by
   let m := publicKeyMultiplyEntry windows s
-  let mb := base + 2352#64
+  let mb := base + 2384#64
   let finished := mulFinished m
   have last := mulPrefix_fromEntry start.loop start.counter 256 (by decide)
   have prefixPath : LinkedPath (mulEntered m) finished := last.path

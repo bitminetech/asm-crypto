@@ -47,7 +47,7 @@ private theorem callerStackGap {s : CPU} (geometry : CallerGeometry .rvLinux s.p
 
 private theorem basePointer (s : CPU)
     (expanded : PointCoreABI (publicKeyExpandEntry s) (publicKeyExpanded s)) :
-    (publicKeyMultiplyEntry s).reg 12#5 = s.pc + 6432#64 := by
+    (publicKeyMultiplyEntry s).reg 12#5 = s.pc + 6448#64 := by
   rw [(publicKeyMultiply_callArgs s).2.2.1, publicKey_afterExpand s expanded.returns, BitVec.add_assoc]
   rfl
 
@@ -59,7 +59,7 @@ private theorem multiplyStack (s : CPU)
 private theorem basePool {s : CPU}
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (j : Fin 128) :
-    (literalRegion .rvLinux s.pc .basePoint).Contains (s.pc + 6432#64 + BitVec.ofNat 64 j.val) :=
+    (literalRegion .rvLinux s.pc .basePoint).Contains (s.pc + 6448#64 + BitVec.ofNat 64 j.val) :=
   caller_region_contains_offset _ (geometry.literalExtent .basePoint) j.val j.isLt
 
 set_option maxRecDepth 8192 in
@@ -69,7 +69,7 @@ theorem publicKey_snapshotPlacement (s : CPU)
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5)) :
     SnapshotDisjoint (mulEntryPointers (publicKeyMultiplyEntry s)) 12#5 256 := by
   let ready := mulEntryPointers (publicKeyMultiplyEntry s)
-  have ptr : ready.reg 12#5 = s.pc + 6432#64 :=
+  have ptr : ready.reg 12#5 = s.pc + 6448#64 :=
     (mulEntryPointers_baseReg _).trans (basePointer s expanded)
   have saved : snapshotBase ready 256 = (stackAllocation .rvLinux (s.reg 2#5)).base + 1120#64 := by
     rw [snapshotBase, show ready.reg 2#5 = _ from mulEntryPointers_stack (publicKeyMultiplyEntry s),
@@ -93,11 +93,11 @@ theorem publicKey_basePointPlacementFromPath (s : CPU)
     (expanded : PointCoreABI (publicKeyExpandEntry s) (publicKeyExpanded s))
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (rights : ScopedPermissions (publicKeyScope s) s.mem)
-    (loaded : pointAt s (s.pc + 6432#64) = linkedBasePoint) :
+    (loaded : pointAt s (s.pc + 6448#64) = linkedBasePoint) :
     let ready := mulEntryPointers (publicKeyMultiplyEntry s)
     (pointAt ready (ready.reg 12#5)).point = basePoint := by
   let call := publicKeyMultiplyEntry s
-  have ptr : call.reg 12#5 = s.pc + 6432#64 := basePointer s expanded
+  have ptr : call.reg 12#5 = s.pc + 6448#64 := basePointer s expanded
   have saved : savedBase call = (stackAllocation .rvLinux (s.reg 2#5)).base + 1248#64 := by
     rw [savedBase, show call.reg 2#5 = _ from multiplyStack s expanded, reservedStack, BitVec.sub_sub]
     change s.reg 2#5 - 416#64 = s.reg 2#5 - 1664#64 + 1248#64
@@ -105,10 +105,10 @@ theorem publicKey_basePointPlacementFromPath (s : CPU)
   have isolated (j : Fin 128) : 104 ≤ (call.reg 12#5 + BitVec.ofNat 64 j.val - savedBase call).toNat := by
     rw [ptr]
     exact callerStackGap geometry _ (basePool geometry j) (savedBase call) 1248 104 (by decide) saved
-  have literal : pointAt call (s.pc + 6432#64) = pointAt s (s.pc + 6432#64) := by
+  have literal : pointAt call (s.pc + 6448#64) = pointAt s (s.pc + 6448#64) := by
     apply pointAt_agrees
     intro j
-    let p := s.pc + 6432#64 + BitVec.ofNat 64 j.val
+    let p := s.pc + 6448#64 + BitVec.ofNat 64 j.val
     have readOnly : ((s.mem.perm p).w && !(s.mem.perm p).x) = false := by
       cases writable : ((s.mem.perm p).w && !(s.mem.perm p).x)
       · rfl
@@ -122,7 +122,7 @@ theorem publicKey_basePointPlacement (s : CPU) (seed : Vector UInt8 32)
     (expanded : PointCoreABI (publicKeyExpandEntry s) (publicKeyExpanded s))
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (rights : ScopedPermissions (publicKeyScope s) s.mem)
-    (loaded : pointAt s (s.pc + 6432#64) = linkedBasePoint) :
+    (loaded : pointAt s (s.pc + 6448#64) = linkedBasePoint) :
     let ready := mulEntryPointers (publicKeyMultiplyEntry s)
     (pointAt ready (ready.reg 12#5)).point = basePoint :=
   publicKey_basePointPlacementFromPath s (publicKey_borrowedToMultiply placement expand rights)

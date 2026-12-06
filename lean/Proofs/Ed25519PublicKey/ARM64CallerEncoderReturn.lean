@@ -56,11 +56,11 @@ private theorem encoderSavedLinkCell {windows : Bool} {base : Word} {s : Arm64.S
     (start : CallerEncodePowerEntry windows base s) (pow : CallerPowerFinish windows base s)
     (encode : CallerEncoderAdmission windows base s)
     (output : (publicKeyEncodeEntry windows s).readReg64 .x0 = s.readReg64 .x1) (j : Fin 8) :
-    (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)).mem.cells
+    (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)).mem.cells
       (s.sp - 384#64 + 8#64 + BitVec.ofNat 64 j.val) =
       (frameMem (publicKeyEncodeEntry windows s) 96#64).cells (s.sp - 384#64 + 8#64 + BitVec.ofNat 64 j.val) := by
   let enc := publicKeyEncodeEntry windows s
-  let eb := base + 3760#64
+  let eb := base + 3792#64
   let pw := encPowerEntry enc
   let result := encPowered eb enc
   let final := encCanonY eb enc
@@ -96,13 +96,13 @@ structure EncoderCallerReturn (windows : Bool) (base : Word) (s : Arm64.State) :
 
 private theorem encodedReturnShape (windows : Bool) (base : Word) (s : Arm64.State) :
     publicKeyEncoded windows base s =
-      runDecoded encodeRestore (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)) := rfl
+      runDecoded encodeRestore (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)) := rfl
 
 attribute [local irreducible] publicKeyEncoded
 
 private theorem encoderStoredStack {windows : Bool} {base : Word} {s : Arm64.State}
     (encode : CallerEncoderAdmission windows base s) :
-    (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)).sp = s.sp - 480#64 := by
+    (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)).sp = s.sp - 480#64 := by
   rw [storedEncoderShape]
   exact (encodeFinish_effect _ encode.place.finish).stack.trans encode.tail.stack
 
@@ -136,13 +136,13 @@ private theorem callerEncoderStoredLink {windows : Bool} {base : Word} {s : Arm6
     (entry : CallerEncodeEntry windows base s) (start : CallerEncodePowerEntry windows base s)
     (pow : CallerPowerFinish windows base s) (encode : CallerEncoderAdmission windows base s)
     (output : (publicKeyEncodeEntry windows s).readReg64 .x0 = s.readReg64 .x1) :
-    (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)).mem.read64 (s.sp - 384#64 + 8#64) =
+    (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)).mem.read64 (s.sp - 384#64 + 8#64) =
       (publicKeyEncodeEntry windows s).readReg64 .lr :=
   encoderStoredRead s.sp _ _ entry.entrySP (encoderSavedLinkCell geometry start pow encode output)
 
 private theorem callerEncoderCursors {windows : Bool} {base : Word} {s : Arm64.State}
     (encode : CallerEncoderAdmission windows base s)
-    (word : (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)).mem.read64 (s.sp - 384#64 + 8#64) =
+    (word : (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)).mem.read64 (s.sp - 384#64 + 8#64) =
       (publicKeyEncodeEntry windows s).readReg64 .lr) :
     (publicKeyEncoded windows base s).pc = (publicKeyEncodeEntry windows s).readReg64 .lr ∧
       (publicKeyEncoded windows base s).sp = s.sp - 288#64 := by

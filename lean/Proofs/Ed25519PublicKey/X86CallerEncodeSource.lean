@@ -29,11 +29,11 @@ private theorem encoderCallMemory {base : Val} {auth : Crypto.Baseline.Authority
     (shape : called = step (seedCall publicEncodeDisplacement) (run publicKeyEncodeArgs parent))
     (priorPC : parent.rip = base + 53#64)
     (priorLive : parent.ms = none)
-    (code : CodeAuthority encodeImage (base + 4672#64) auth) :
+    (code : CodeAuthority encodeImage (base + 4688#64) auth) :
     called.mem = parent.mem.writeSize .q (parent.regs.get .rsp - 8#64) ((run publicKeyEncodeArgs parent).rip + 5#64) := by
   let args := run publicKeyEncodeArgs parent
   have view := encoderArgs_keeps parent priorLive
-  have target : args.rip + 5#64 + publicEncodeDisplacement = base + 4672#64 := by
+  have target : args.rip + 5#64 + publicEncodeDisplacement = base + 4688#64 := by
     rw [show args.rip = _ from view.2.2.1, priorPC, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]
     rfl
   have canonicalTarget : canonical (args.rip + 5#64 + publicEncodeDisplacement) = true := by
@@ -51,7 +51,7 @@ private theorem encoderSourceFromState {base : Val} {auth : Crypto.Baseline.Auth
     (priorPC : parent.rip = base + 53#64)
     (priorSP : parent.regs.get .rsp = root.regs.get .rsp - 248#64)
     (priorLive : parent.ms = none)
-    (code : CodeAuthority encodeImage (base + 4672#64) auth) :
+    (code : CodeAuthority encodeImage (base + 4688#64) auth) :
     encodingPoint called = pointAt parent (root.regs.get .rsp - 184#64) := by
   let args := run publicKeyEncodeArgs parent
   have physical := encoderCallMemory shape priorPC priorLive code
@@ -68,7 +68,7 @@ theorem publicKeyEncoder_pointMemory {windows base auth s}
     (priorPC : (publicMultiplied windows s).rip = base + 53#64)
     (priorSP : (publicMultiplied windows s).regs.get .rsp = s.regs.get .rsp - 248#64)
     (priorLive : (publicMultiplied windows s).ms = none)
-    (code : CodeAuthority encodeImage (base + 4672#64) auth) :
+    (code : CodeAuthority encodeImage (base + 4688#64) auth) :
     encodingPoint (publicEncodeEntry windows s) = pointAt (publicMultiplied windows s) (s.regs.get .rsp - 184#64) :=
   encoderSourceFromState (publicEncodeEntryShape windows s) dispatch.source priorPC priorSP priorLive code
 
@@ -76,7 +76,7 @@ set_option maxRecDepth 8192 in
 private theorem encoderCallOutside {base : Val} {auth : Crypto.Baseline.Authority} {parent called : Cpu}
     (shape : called = step (seedCall publicEncodeDisplacement) (run publicKeyEncodeArgs parent))
     (priorPC : parent.rip = base + 53#64) (priorLive : parent.ms = none)
-    (code : CodeAuthority encodeImage (base + 4672#64) auth)
+    (code : CodeAuthority encodeImage (base + 4688#64) auth)
     (p : Val) (outside : 8 ≤ (p - (parent.regs.get .rsp - 8#64)).toNat) :
     called.mem.read p = parent.mem.read p := by
   rw [encoderCallMemory shape priorPC priorLive code]
@@ -85,7 +85,7 @@ private theorem encoderCallOutside {base : Val} {auth : Crypto.Baseline.Authorit
 theorem publicKeyEncoder_callOutside {windows base auth s}
     (priorPC : (publicMultiplied windows s).rip = base + 53#64)
     (priorLive : (publicMultiplied windows s).ms = none)
-    (code : CodeAuthority encodeImage (base + 4672#64) auth) (p : Val)
+    (code : CodeAuthority encodeImage (base + 4688#64) auth) (p : Val)
     (outside : 8 ≤ (p - ((publicMultiplied windows s).regs.get .rsp - 8#64)).toNat) :
     (publicEncodeEntry windows s).mem.read p = (publicMultiplied windows s).mem.read p :=
   encoderCallOutside (publicEncodeEntryShape windows s) priorPC priorLive code p outside

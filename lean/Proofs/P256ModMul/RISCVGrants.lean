@@ -53,7 +53,10 @@ private theorem allocate_frame (s : CPU) : (allocate.step s).reg 2 = savedStack 
   simp [allocate, savedStack, Crypto.X25519.Add.RISCV64.scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, BitVec.sub_eq_add_neg]
 
-private theorem save_grants (s : CPU) (call : CallGrants s) : DataGrants stackSaves s := by
+theorem save_grants (s : CPU)
+    (write : ∀ off, off % 8 = 0 → off + 8 ≤ 32 →
+      (Access.write (savedStack s + BitVec.ofNat 64 off) .double).permitted s.mem = true) :
+    DataGrants stackSaves s := by
   have setup := allocate_frame s
   have writes : SizedWindows 32 [] [2] (allocate.step s) := by
     constructor
@@ -62,7 +65,7 @@ private theorem save_grants (s : CPU) (call : CallGrants s) : DataGrants stackSa
       have same : r = 2 := by simpa using member
       subst r
       rw [setup.1, setup.2]
-      exact call.stackWrite off multiple fits
+      exact write off multiple fits
   have push := phase_grants writes (ops := saves) (by decide +kernel)
   rw [shape_saves, dataGrants_append]
   exact ⟨⟨rfl, trivial⟩, push⟩
@@ -79,7 +82,7 @@ private theorem entry_grants (s : CPU) (call : CallGrants s) : DataGrants entry 
     · simp
   have partition : entry = stackSaves ++ loadInputs := by decide +kernel
   rw [partition, dataGrants_append]
-  exact ⟨save_grants s call, phase_grants load (by decide +kernel)⟩
+  exact ⟨save_grants s call.stackWrite, phase_grants load (by decide +kernel)⟩
 
 structure RoundGrants (s : CPU) : Prop where
   right : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 12 + BitVec.ofNat 64 off) .double).permitted s.mem = true

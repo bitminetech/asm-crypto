@@ -874,6 +874,58 @@ jobs:
         with:
           name: x25519-equal-checked
           path: checked/checked-equal-x25519.json
+      - name: Validate Ed25519 scalar Montgomery multiplication on the seven targets
+        if: >-
+          (vars.ED25519_SCALAR_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_SCALAR_MUL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-scalar-mul-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_SCALAR_MUL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_SCALAR_MUL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-scalar-mul-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-scalar-mul \
+            --candidate candidate --evidence proof-downloads/ed25519-scalar-mul-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-scalar-mul-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-scalar-mul.json
+      - name: Publish Ed25519 scalar Montgomery multiplication technical receipt
+        if: >-
+          (vars.ED25519_SCALAR_MUL_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_SCALAR_MUL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-scalar-mul-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-scalar-mul-equal-checked
+          path: checked/checked-equal-ed25519-scalar-mul.json
+      - name: Validate Ed25519 scalar reduction on the seven targets
+        if: >-
+          (vars.ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-scalar-reduce-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-scalar-reduce-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-scalar-reduce \
+            --candidate candidate --evidence proof-downloads/ed25519-scalar-reduce-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/ed25519-scalar-reduce-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-ed25519-scalar-reduce.json
+      - name: Publish Ed25519 scalar reduction technical receipt
+        if: >-
+          (vars.ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-scalar-reduce-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ed25519-scalar-reduce-equal-checked
+          path: checked/checked-equal-ed25519-scalar-reduce.json
       - name: Validate Ed25519 field exponentiation on the seven targets
         if: >-
           (vars.ED25519_FE_POW_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_FE_POW_EXPECTED_MANIFEST_SHA256 != '') &&
@@ -1674,6 +1726,50 @@ jobs:
         with:
           name: bls-fp-pow-equal-checked
           path: checked/checked-equal-bls-fp-pow.json
+      - name: Validate BLS base-field inversion on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-inverse-proofs')
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP_INVERSE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP_INVERSE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp-inverse-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp-inverse \
+            --candidate candidate --evidence proof-downloads/bls-fp-inverse-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp-inverse-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp-inverse.json
+      - name: Publish BLS base-field inversion technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-inverse-proofs')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp-inverse-equal-checked
+          path: checked/checked-equal-bls-fp-inverse.json
+      - name: Validate BLS quadratic-field inversion on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-inverse-proofs')
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.BLS_FP2_INVERSE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.BLS_FP2_INVERSE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/bls-fp2-inverse-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --bls-fp2-inverse \
+            --candidate candidate --evidence proof-downloads/bls-fp2-inverse-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/bls-fp2-inverse-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-bls-fp2-inverse.json
+      - name: Publish BLS quadratic-field inversion technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-inverse-proofs')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bls-fp2-inverse-equal-checked
+          path: checked/checked-equal-bls-fp2-inverse.json
       - name: Validate BLS base-field Montgomery normalization on the seven targets
         if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp-canonical-proofs')
         env:

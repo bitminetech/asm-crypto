@@ -670,533 +670,25 @@ LOCAL_FUNCTION crypto_bls_fp_pow
 END_FUNCTION crypto_bls_fp_pow
 
 /*
- * crypto_bls_fp_inverse(result, a): 1 / a (Fp.inverse); 0 gives 0. result
- * may be a. The binary extended Euclid algorithm, in variable time: u = a,
- * v = p, b = R^2, d = 0, with b a = u R^2 and d a = v R^2 mod p kept by each
- * step. It halves u and b (mod p) while u is even, and v and d while v is
- * even, then takes the smaller of u and v from the other, with b and d alike.
- * When u = 1, b = R^2 / a, the Montgomery form of 1 / a for a in Montgomery
- * form; when v = 1, d is. u s0 to s5, v s6 to s11, b at 0(sp), d at 48(sp),
- * the p record t6.
+ * crypto_bls_fp_inverse(a, result) -> CRYPTO_OK: computes a^(p - 2) with
+ * the fixed public exponent, including the zero input. The buffers are disjoint.
  */
-.set FI_B, 0
-.set FI_D, 48
-.set FI_SIZE, 96
 LOCAL_FUNCTION crypto_bls_fp_inverse
-    ENTER   FI_SIZE
-    ld      s0, 0(a1)                       # u = a
-    ld      s1, 8(a1)
-    ld      s2, 16(a1)
-    ld      s3, 24(a1)
-    ld      s4, 32(a1)
-    ld      s5, 40(a1)
-    or      t0, s0, s1
-    or      t0, t0, s2
-    or      t0, t0, s3
-    or      t0, t0, s4
-    or      t0, t0, s5
-    bnez    t0, 11f
-    j       8f                              # 0 gives 0
-11: lla     t6, 900f
-    ld      s6, 0(t6)                       # v = p
-    ld      s7, 8(t6)
-    ld      s8, 16(t6)
-    ld      s9, 24(t6)
-    ld      s10, 32(t6)
-    ld      s11, 40(t6)
-    ld      t0, BLS_FP_RECORD_R2+0(t6)          # b = R^2, d = 0
-    sd      t0, 0(sp)
-    sd      zero, 48(sp)
-    ld      t0, BLS_FP_RECORD_R2+8(t6)
-    sd      t0, 8(sp)
-    sd      zero, 56(sp)
-    ld      t0, BLS_FP_RECORD_R2+16(t6)
-    sd      t0, 16(sp)
-    sd      zero, 64(sp)
-    ld      t0, BLS_FP_RECORD_R2+24(t6)
-    sd      t0, 24(sp)
-    sd      zero, 72(sp)
-    ld      t0, BLS_FP_RECORD_R2+32(t6)
-    sd      t0, 32(sp)
-    sd      zero, 80(sp)
-    ld      t0, BLS_FP_RECORD_R2+40(t6)
-    sd      t0, 40(sp)
-    sd      zero, 88(sp)
-1:
-    li      t0, 1
-    bne     s0, t0, 60f
-    or      t0, s1, s2
-    or      t0, t0, s3
-    or      t0, t0, s4
-    or      t0, t0, s5
-    bnez    t0, 60f
-    j       6f
-60:
-    li      t0, 1
-    bne     s6, t0, 70f
-    or      t0, s7, s8
-    or      t0, t0, s9
-    or      t0, t0, s10
-    or      t0, t0, s11
-    bnez    t0, 70f
-    j       7f
-70:
-    andi    t0, s0, 1
-    bnez    t0, 3f
-2:                                          # u even: u / 2, b / 2 mod p
-    srli    s0, s0, 1
-    slli    t0, s1, 63
-    or      s0, s0, t0
-    srli    s1, s1, 1
-    slli    t0, s2, 63
-    or      s1, s1, t0
-    srli    s2, s2, 1
-    slli    t0, s3, 63
-    or      s2, s2, t0
-    srli    s3, s3, 1
-    slli    t0, s4, 63
-    or      s3, s3, t0
-    srli    s4, s4, 1
-    slli    t0, s5, 63
-    or      s4, s4, t0
-    srli    s5, s5, 1
-    ld      a2, 0(sp)
-    ld      a3, 8(sp)
-    ld      a4, 16(sp)
-    ld      a5, 24(sp)
-    ld      a6, 32(sp)
-    ld      a7, 40(sp)
-    andi    t0, a2, 1
-    beqz    t0, 21f
-    ld      t1, 0(t6)
-    add     a2, a2, t1
-    sltu    t4, a2, t1
-    ld      t1, 8(t6)
-    add     a3, a3, t1
-    sltu    t2, a3, t1
-    add     a3, a3, t4
-    sltu    t3, a3, t4
-    or      t4, t2, t3
-    ld      t1, 16(t6)
-    add     a4, a4, t1
-    sltu    t2, a4, t1
-    add     a4, a4, t4
-    sltu    t3, a4, t4
-    or      t4, t2, t3
-    ld      t1, 24(t6)
-    add     a5, a5, t1
-    sltu    t2, a5, t1
-    add     a5, a5, t4
-    sltu    t3, a5, t4
-    or      t4, t2, t3
-    ld      t1, 32(t6)
-    add     a6, a6, t1
-    sltu    t2, a6, t1
-    add     a6, a6, t4
-    sltu    t3, a6, t4
-    or      t4, t2, t3
-    ld      t1, 40(t6)
-    add     a7, a7, t1
-    sltu    t2, a7, t1
-    add     a7, a7, t4
-    sltu    t3, a7, t4
-    or      t4, t2, t3
-21:
-    srli    a2, a2, 1
-    slli    t0, a3, 63
-    or      a2, a2, t0
-    srli    a3, a3, 1
-    slli    t0, a4, 63
-    or      a3, a3, t0
-    srli    a4, a4, 1
-    slli    t0, a5, 63
-    or      a4, a4, t0
-    srli    a5, a5, 1
-    slli    t0, a6, 63
-    or      a5, a5, t0
-    srli    a6, a6, 1
-    slli    t0, a7, 63
-    or      a6, a6, t0
-    srli    a7, a7, 1
-    sd      a2, 0(sp)
-    sd      a3, 8(sp)
-    sd      a4, 16(sp)
-    sd      a5, 24(sp)
-    sd      a6, 32(sp)
-    sd      a7, 40(sp)
-    andi    t0, s0, 1
-    bnez    t0, 3f
-    j       2b
-3:  andi    t0, s6, 1
-    bnez    t0, 5f
-4:                                          # v even: v / 2, d / 2 mod p
-    srli    s6, s6, 1
-    slli    t0, s7, 63
-    or      s6, s6, t0
-    srli    s7, s7, 1
-    slli    t0, s8, 63
-    or      s7, s7, t0
-    srli    s8, s8, 1
-    slli    t0, s9, 63
-    or      s8, s8, t0
-    srli    s9, s9, 1
-    slli    t0, s10, 63
-    or      s9, s9, t0
-    srli    s10, s10, 1
-    slli    t0, s11, 63
-    or      s10, s10, t0
-    srli    s11, s11, 1
-    ld      a2, 48(sp)
-    ld      a3, 56(sp)
-    ld      a4, 64(sp)
-    ld      a5, 72(sp)
-    ld      a6, 80(sp)
-    ld      a7, 88(sp)
-    andi    t0, a2, 1
-    beqz    t0, 41f
-    ld      t1, 0(t6)
-    add     a2, a2, t1
-    sltu    t4, a2, t1
-    ld      t1, 8(t6)
-    add     a3, a3, t1
-    sltu    t2, a3, t1
-    add     a3, a3, t4
-    sltu    t3, a3, t4
-    or      t4, t2, t3
-    ld      t1, 16(t6)
-    add     a4, a4, t1
-    sltu    t2, a4, t1
-    add     a4, a4, t4
-    sltu    t3, a4, t4
-    or      t4, t2, t3
-    ld      t1, 24(t6)
-    add     a5, a5, t1
-    sltu    t2, a5, t1
-    add     a5, a5, t4
-    sltu    t3, a5, t4
-    or      t4, t2, t3
-    ld      t1, 32(t6)
-    add     a6, a6, t1
-    sltu    t2, a6, t1
-    add     a6, a6, t4
-    sltu    t3, a6, t4
-    or      t4, t2, t3
-    ld      t1, 40(t6)
-    add     a7, a7, t1
-    sltu    t2, a7, t1
-    add     a7, a7, t4
-    sltu    t3, a7, t4
-    or      t4, t2, t3
-41:
-    srli    a2, a2, 1
-    slli    t0, a3, 63
-    or      a2, a2, t0
-    srli    a3, a3, 1
-    slli    t0, a4, 63
-    or      a3, a3, t0
-    srli    a4, a4, 1
-    slli    t0, a5, 63
-    or      a4, a4, t0
-    srli    a5, a5, 1
-    slli    t0, a6, 63
-    or      a5, a5, t0
-    srli    a6, a6, 1
-    slli    t0, a7, 63
-    or      a6, a6, t0
-    srli    a7, a7, 1
-    sd      a2, 48(sp)
-    sd      a3, 56(sp)
-    sd      a4, 64(sp)
-    sd      a5, 72(sp)
-    sd      a6, 80(sp)
-    sd      a7, 88(sp)
-    andi    t0, s6, 1
-    bnez    t0, 5f
-    j       4b
-5:                                          # u >= v: u - v, b - d; else v - u, d - b
-    sltu    t2, s0, s6
-    mv      t4, t2
-    sltu    t2, s1, s7
-    sub     t1, s1, s7
-    sltu    t3, t1, t4
-    or      t4, t2, t3
-    sltu    t2, s2, s8
-    sub     t1, s2, s8
-    sltu    t3, t1, t4
-    or      t4, t2, t3
-    sltu    t2, s3, s9
-    sub     t1, s3, s9
-    sltu    t3, t1, t4
-    or      t4, t2, t3
-    sltu    t2, s4, s10
-    sub     t1, s4, s10
-    sltu    t3, t1, t4
-    or      t4, t2, t3
-    sltu    t2, s5, s11
-    sub     t1, s5, s11
-    sltu    t3, t1, t4
-    or      t4, t2, t3
-    beqz    t4, 51f
-    j       9f
-51:
-    sltu    t2, s0, s6
-    sub     s0, s0, s6
-    mv      t4, t2
-    sltu    t2, s1, s7
-    sub     s1, s1, s7
-    sltu    t3, s1, t4
-    sub     s1, s1, t4
-    or      t4, t2, t3
-    sltu    t2, s2, s8
-    sub     s2, s2, s8
-    sltu    t3, s2, t4
-    sub     s2, s2, t4
-    or      t4, t2, t3
-    sltu    t2, s3, s9
-    sub     s3, s3, s9
-    sltu    t3, s3, t4
-    sub     s3, s3, t4
-    or      t4, t2, t3
-    sltu    t2, s4, s10
-    sub     s4, s4, s10
-    sltu    t3, s4, t4
-    sub     s4, s4, t4
-    or      t4, t2, t3
-    sltu    t2, s5, s11
-    sub     s5, s5, s11
-    sltu    t3, s5, t4
-    sub     s5, s5, t4
-    or      t4, t2, t3
-    ld      a2, 0(sp)
-    ld      a3, 8(sp)
-    ld      a4, 16(sp)
-    ld      a5, 24(sp)
-    ld      a6, 32(sp)
-    ld      a7, 40(sp)
-    ld      t1, 48(sp)
-    sltu    t2, a2, t1
-    sub     a2, a2, t1
-    mv      t4, t2
-    ld      t1, 56(sp)
-    sltu    t2, a3, t1
-    sub     a3, a3, t1
-    sltu    t3, a3, t4
-    sub     a3, a3, t4
-    or      t4, t2, t3
-    ld      t1, 64(sp)
-    sltu    t2, a4, t1
-    sub     a4, a4, t1
-    sltu    t3, a4, t4
-    sub     a4, a4, t4
-    or      t4, t2, t3
-    ld      t1, 72(sp)
-    sltu    t2, a5, t1
-    sub     a5, a5, t1
-    sltu    t3, a5, t4
-    sub     a5, a5, t4
-    or      t4, t2, t3
-    ld      t1, 80(sp)
-    sltu    t2, a6, t1
-    sub     a6, a6, t1
-    sltu    t3, a6, t4
-    sub     a6, a6, t4
-    or      t4, t2, t3
-    ld      t1, 88(sp)
-    sltu    t2, a7, t1
-    sub     a7, a7, t1
-    sltu    t3, a7, t4
-    sub     a7, a7, t4
-    or      t4, t2, t3
-    beqz    t4, 52f
-    ld      t1, 0(t6)
-    add     a2, a2, t1
-    sltu    t4, a2, t1
-    ld      t1, 8(t6)
-    add     a3, a3, t1
-    sltu    t2, a3, t1
-    add     a3, a3, t4
-    sltu    t3, a3, t4
-    or      t4, t2, t3
-    ld      t1, 16(t6)
-    add     a4, a4, t1
-    sltu    t2, a4, t1
-    add     a4, a4, t4
-    sltu    t3, a4, t4
-    or      t4, t2, t3
-    ld      t1, 24(t6)
-    add     a5, a5, t1
-    sltu    t2, a5, t1
-    add     a5, a5, t4
-    sltu    t3, a5, t4
-    or      t4, t2, t3
-    ld      t1, 32(t6)
-    add     a6, a6, t1
-    sltu    t2, a6, t1
-    add     a6, a6, t4
-    sltu    t3, a6, t4
-    or      t4, t2, t3
-    ld      t1, 40(t6)
-    add     a7, a7, t1
-    sltu    t2, a7, t1
-    add     a7, a7, t4
-    sltu    t3, a7, t4
-    or      t4, t2, t3
-52:
-    sd      a2, 0(sp)
-    sd      a3, 8(sp)
-    sd      a4, 16(sp)
-    sd      a5, 24(sp)
-    sd      a6, 32(sp)
-    sd      a7, 40(sp)
-    j       1b
-9:
-    sltu    t2, s6, s0
-    sub     s6, s6, s0
-    mv      t4, t2
-    sltu    t2, s7, s1
-    sub     s7, s7, s1
-    sltu    t3, s7, t4
-    sub     s7, s7, t4
-    or      t4, t2, t3
-    sltu    t2, s8, s2
-    sub     s8, s8, s2
-    sltu    t3, s8, t4
-    sub     s8, s8, t4
-    or      t4, t2, t3
-    sltu    t2, s9, s3
-    sub     s9, s9, s3
-    sltu    t3, s9, t4
-    sub     s9, s9, t4
-    or      t4, t2, t3
-    sltu    t2, s10, s4
-    sub     s10, s10, s4
-    sltu    t3, s10, t4
-    sub     s10, s10, t4
-    or      t4, t2, t3
-    sltu    t2, s11, s5
-    sub     s11, s11, s5
-    sltu    t3, s11, t4
-    sub     s11, s11, t4
-    or      t4, t2, t3
-    ld      a2, 48(sp)
-    ld      a3, 56(sp)
-    ld      a4, 64(sp)
-    ld      a5, 72(sp)
-    ld      a6, 80(sp)
-    ld      a7, 88(sp)
-    ld      t1, 0(sp)
-    sltu    t2, a2, t1
-    sub     a2, a2, t1
-    mv      t4, t2
-    ld      t1, 8(sp)
-    sltu    t2, a3, t1
-    sub     a3, a3, t1
-    sltu    t3, a3, t4
-    sub     a3, a3, t4
-    or      t4, t2, t3
-    ld      t1, 16(sp)
-    sltu    t2, a4, t1
-    sub     a4, a4, t1
-    sltu    t3, a4, t4
-    sub     a4, a4, t4
-    or      t4, t2, t3
-    ld      t1, 24(sp)
-    sltu    t2, a5, t1
-    sub     a5, a5, t1
-    sltu    t3, a5, t4
-    sub     a5, a5, t4
-    or      t4, t2, t3
-    ld      t1, 32(sp)
-    sltu    t2, a6, t1
-    sub     a6, a6, t1
-    sltu    t3, a6, t4
-    sub     a6, a6, t4
-    or      t4, t2, t3
-    ld      t1, 40(sp)
-    sltu    t2, a7, t1
-    sub     a7, a7, t1
-    sltu    t3, a7, t4
-    sub     a7, a7, t4
-    or      t4, t2, t3
-    beqz    t4, 92f
-    ld      t1, 0(t6)
-    add     a2, a2, t1
-    sltu    t4, a2, t1
-    ld      t1, 8(t6)
-    add     a3, a3, t1
-    sltu    t2, a3, t1
-    add     a3, a3, t4
-    sltu    t3, a3, t4
-    or      t4, t2, t3
-    ld      t1, 16(t6)
-    add     a4, a4, t1
-    sltu    t2, a4, t1
-    add     a4, a4, t4
-    sltu    t3, a4, t4
-    or      t4, t2, t3
-    ld      t1, 24(t6)
-    add     a5, a5, t1
-    sltu    t2, a5, t1
-    add     a5, a5, t4
-    sltu    t3, a5, t4
-    or      t4, t2, t3
-    ld      t1, 32(t6)
-    add     a6, a6, t1
-    sltu    t2, a6, t1
-    add     a6, a6, t4
-    sltu    t3, a6, t4
-    or      t4, t2, t3
-    ld      t1, 40(t6)
-    add     a7, a7, t1
-    sltu    t2, a7, t1
-    add     a7, a7, t4
-    sltu    t3, a7, t4
-    or      t4, t2, t3
-92:
-    sd      a2, 48(sp)
-    sd      a3, 56(sp)
-    sd      a4, 64(sp)
-    sd      a5, 72(sp)
-    sd      a6, 80(sp)
-    sd      a7, 88(sp)
-    j       1b
-6:
-    ld      t0, 0(sp)
-    sd      t0, 0(a0)
-    ld      t0, 8(sp)
-    sd      t0, 8(a0)
-    ld      t0, 16(sp)
-    sd      t0, 16(a0)
-    ld      t0, 24(sp)
-    sd      t0, 24(a0)
-    ld      t0, 32(sp)
-    sd      t0, 32(a0)
-    ld      t0, 40(sp)
-    sd      t0, 40(a0)
-    j       10f
-7:
-    ld      t0, 48(sp)
-    sd      t0, 0(a0)
-    ld      t0, 56(sp)
-    sd      t0, 8(a0)
-    ld      t0, 64(sp)
-    sd      t0, 16(a0)
-    ld      t0, 72(sp)
-    sd      t0, 24(a0)
-    ld      t0, 80(sp)
-    sd      t0, 32(a0)
-    ld      t0, 88(sp)
-    sd      t0, 40(a0)
-    j       10f
-8:
-    sd      zero, 0(a0)
-    sd      zero, 8(a0)
-    sd      zero, 16(a0)
-    sd      zero, 24(a0)
-    sd      zero, 32(a0)
-    sd      zero, 40(a0)
-10: LEAVE   FI_SIZE
+    ENTER   0
+    mv      a3, a0
+    mv      a0, a1
+    mv      a1, a3
+    lla     a2, 917f
+    .option push
+    .option norelax
+    call    crypto_bls_fp_pow
+    .option pop
+    li      a0, CRYPTO_OK
+    LEAVE   0
 END_FUNCTION crypto_bls_fp_inverse
+
+/* Preserve the following linked function addresses. */
+    .fill   825, 2, 0x0001
 
 /*
  * crypto_bls_fp_sqrt(result, a) -> status: c = a^((p + 1) / 4) (Fp.sqrt).
@@ -1611,7 +1103,7 @@ LOCAL_FUNCTION crypto_bls_g1_affine
     bnez    t0, 1f
     ZERO    s1, 0, 96
     LEAVE   GF_SIZE
-1:  C2      crypto_bls_fp_inverse, sp, GF_ZI, s2, 96
+1:  C2      crypto_bls_fp_inverse, s2, 96, sp, GF_ZI
     FMUL    sp, GF_ZI2, sp, GF_ZI, sp, GF_ZI
     FMUL    sp, GF_ZI3, sp, GF_ZI2, sp, GF_ZI
     FMUL    s1, 0, s2, 0, sp, GF_ZI2
@@ -1894,25 +1386,47 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_nr
 END_FUNCTION crypto_bls_fp2_mul_nr
 
 /*
- * crypto_bls_fp2_inverse(result, a): (a0 / n, -a1 / n), n = a0^2 + a1^2
- * (Fp2.inverse); 0 gives 0. result may be a.
+ * crypto_bls_fp2_inverse(a, result) -> CRYPTO_OK: (a0 / n, -a1 / n), n = a0^2 + a1^2
+ * (Fp2.inverse); 0 gives 0. Buffers are disjoint.
  */
 .set I2_N, 0
 .set I2_T, 48
 .set I2_SIZE, 96
 LOCAL_FUNCTION crypto_bls_fp2_inverse
-    ENTER   I2_SIZE
-    mv      s1, a0
-    mv      s2, a1
+    addi    sp, sp, -(I2_SIZE + 32)
+    UNWIND_ALLOC (I2_SIZE + 32)
+    sd      ra, I2_SIZE(sp)
+    UNWIND_SAVE ra, I2_SIZE
+    sd      s1, I2_SIZE+8(sp)
+    UNWIND_SAVE s1, I2_SIZE+8
+    sd      s2, I2_SIZE+16(sp)
+    UNWIND_SAVE s2, I2_SIZE+16
+    UNWIND_END_PROLOGUE
+    mv      s1, a1
+    mv      s2, a0
     FMUL    sp, I2_N, s2, 0, s2, 0
     FMUL    sp, I2_T, s2, 48, s2, 48
-    FADD    sp, I2_N, sp, I2_N, sp, I2_T
-    C2      crypto_bls_fp_inverse, sp, I2_N, sp, I2_N
+    FADD    s1, 0, sp, I2_N, sp, I2_T
+    C2      crypto_bls_fp_inverse, s1, 0, sp, I2_N
     FMUL    s1, 0, s2, 0, sp, I2_N
     FMUL    sp, I2_T, s2, 48, sp, I2_N
     C2      crypto_bls_fp_neg, s1, 48, sp, I2_T
-    LEAVE   I2_SIZE
+    li      a0, CRYPTO_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, I2_SIZE(sp)
+    UNWIND_RESTORE ra
+    ld      s1, I2_SIZE+8(sp)
+    UNWIND_RESTORE s1
+    ld      s2, I2_SIZE+16(sp)
+    UNWIND_RESTORE s2
+    addi    sp, sp, I2_SIZE + 32
+    UNWIND_FREE (I2_SIZE + 32)
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION crypto_bls_fp2_inverse
+
+/* Preserve the following linked function addresses. */
+    .fill   19, 2, 0x0001
 
 /*
  * crypto_bls_fp2_sqrt(result, a) -> status: a square root of a, by the steps
@@ -1959,8 +1473,8 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     C2      crypto_bls_fp_sqrt, sp, Q2_C0, sp, Q2_T
     bnez    a0, 8f
 4:  FADD    sp, Q2_T, sp, Q2_C0, sp, Q2_C0  # c1 = a1 / (2 c0)
-    C2      crypto_bls_fp_inverse, sp, Q2_T, sp, Q2_T
-    FMUL    sp, Q2_C1, s2, 48, sp, Q2_T
+    C2      crypto_bls_fp_inverse, sp, Q2_T, sp, Q2_S
+    FMUL    sp, Q2_C1, s2, 48, sp, Q2_S
 7:  COPY    s1, 0, sp, Q2_C0, 96
     li      a0, CRYPTO_OK
     LEAVE   Q2_SIZE
@@ -2249,7 +1763,7 @@ LOCAL_FUNCTION crypto_bls_g2_affine
     bnez    t0, 1f
     ZERO    s1, 0, 192
     LEAVE   HF_SIZE
-1:  C2      crypto_bls_fp2_inverse, sp, HF_ZI, s2, 192
+1:  C2      crypto_bls_fp2_inverse, s2, 192, sp, HF_ZI
     F2SQR   sp, HF_ZI2, sp, HF_ZI
     F2MUL   sp, HF_ZI3, sp, HF_ZI2, sp, HF_ZI
     F2MUL   s1, 0, s2, 0, sp, HF_ZI2
@@ -2633,13 +2147,13 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     IS_ZERO sp, SW_DEN, 96
     bnez    t0, 1f
     F2MUL   sp, SW_T, s3, 192, s3, 0        # x1 = B' / (Z A')
-    C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_T
-    F2MUL   sp, SW_X1, s3, 96, sp, SW_T
+    C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_S
+    F2MUL   sp, SW_X1, s3, 96, sp, SW_S
     j       2f
 1:  C2      crypto_bls_fp2_neg, sp, SW_S, s3, 96 # x1 = (-B' / A') (1 + 1 / denom)
-    C2      crypto_bls_fp2_inverse, sp, SW_T, s3, 0
+    C2      crypto_bls_fp2_inverse, s3, 0, sp, SW_T
     F2MUL   sp, SW_S, sp, SW_S, sp, SW_T
-    C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_DEN
+    C2      crypto_bls_fp2_inverse, sp, SW_DEN, sp, SW_T
     ADDR    a0, sp, SW_T
     ADDR    a1, sp, SW_T
     lla     a2, 900f
@@ -2729,10 +2243,10 @@ LOCAL_FUNCTION crypto_bls_iso_map_g2
     beqz    t0, 1f
     IS_ZERO sp, IM_YD, 96
     beqz    t0, 1f
-    C2      crypto_bls_fp2_inverse, sp, IM_T, sp, IM_XD
+    C2      crypto_bls_fp2_inverse, sp, IM_XD, sp, IM_T
     F2MUL   s1, 0, sp, IM_XN, sp, IM_T
     F2MUL   sp, IM_YN, s2, 96, sp, IM_YN
-    C2      crypto_bls_fp2_inverse, sp, IM_T, sp, IM_YD
+    C2      crypto_bls_fp2_inverse, sp, IM_YD, sp, IM_T
     F2MUL   s1, 96, sp, IM_YN, sp, IM_T
     SET_ONE s1, 192
     ZERO    s1, 240, 48
@@ -3336,10 +2850,10 @@ LOCAL_FUNCTION crypto_bls_fp6_inverse
     F2MUL   sp, N6_U, s2, 96, sp, N6_T2
     F2NR    sp, N6_U, sp, N6_U
     F2ADD   sp, N6_D, sp, N6_D, sp, N6_U
-    C2      crypto_bls_fp2_inverse, sp, N6_D, sp, N6_D
-    F2MUL   s1, 0, sp, N6_T0, sp, N6_D
-    F2MUL   s1, 96, sp, N6_T1, sp, N6_D
-    F2MUL   s1, 192, sp, N6_T2, sp, N6_D
+    C2      crypto_bls_fp2_inverse, sp, N6_D, sp, N6_U
+    F2MUL   s1, 0, sp, N6_T0, sp, N6_U
+    F2MUL   s1, 96, sp, N6_T1, sp, N6_U
+    F2MUL   s1, 192, sp, N6_T2, sp, N6_U
     LEAVE   N6_SIZE
 END_FUNCTION crypto_bls_fp6_inverse
 

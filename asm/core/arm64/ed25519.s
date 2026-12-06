@@ -169,8 +169,8 @@ FUNCTION crypto_ed25519_sign
     mov     x2, #32
     mov     x3, x19
     bl      crypto_ed25519_hash
-    add     x0, sp, #SG_R
-    add     x1, sp, #SG_RH
+    add     x1, sp, #SG_R
+    add     x0, sp, #SG_RH
     bl      crypto_ed25519_scalar_reduce
     add     x0, sp, #SG_P                   /* R = [r]B */
     add     x1, sp, #SG_R
@@ -184,22 +184,22 @@ FUNCTION crypto_ed25519_sign
     mov     x2, #64
     mov     x3, x19
     bl      crypto_ed25519_hash
-    add     x0, sp, #SG_K
-    add     x1, sp, #SG_KH
+    add     x1, sp, #SG_K
+    add     x0, sp, #SG_KH
     bl      crypto_ed25519_scalar_reduce
-    add     x0, sp, #SG_T                   /* k * a / 2^256, then * 2^512 / 2^256 */
-    add     x1, sp, #SG_H
-    add     x2, sp, #SG_K
-    mov     x3, x21
+    add     x0, sp, #SG_H
+    add     x1, sp, #SG_K
+    mov     x2, x21
+    add     x3, sp, #SG_T                   /* k * a / 2^256, then * 2^512 / 2^256 */
     bl      crypto_ed25519_scalar_mul
     add     x0, sp, #SG_T
-    add     x1, sp, #SG_T
-    add     x2, x21, #CRYPTO_ED25519_MOD_R2
-    mov     x3, x21
+    add     x1, x21, #CRYPTO_ED25519_MOD_R2
+    mov     x2, x21
+    add     x3, sp, #SG_RH
     bl      crypto_ed25519_scalar_mul
     add     x0, x20, #32                    /* S = r + k * a mod L */
     add     x1, sp, #SG_R
-    add     x2, sp, #SG_T
+    add     x2, sp, #SG_RH
     mov     x3, x21
     bl      crypto_ed25519_scalar_add
     mov     x15, sp
@@ -254,8 +254,8 @@ FUNCTION crypto_ed25519_verify
     mov     x2, #64
     mov     x3, x20
     bl      crypto_ed25519_hash
-    add     x0, sp, #VF_K
-    add     x1, sp, #VF_KH
+    add     x1, sp, #VF_K
+    add     x0, sp, #VF_KH
     bl      crypto_ed25519_scalar_reduce
     add     x0, sp, #VF_P1                  /* [S]B */
     add     x1, x21, #32
@@ -363,51 +363,56 @@ END_FUNCTION crypto_ed25519_hash
 /* ---------------------------------------------------------------- Numbers mod L */
 
 /*
- * crypto_ed25519_scalar_reduce(result, h): the 64-byte little-endian h
+ * crypto_ed25519_scalar_reduce(h, result) -> status: the 64-byte little-endian h
  * mod L. With lo and hi the halves: lo * 2^256 + hi * 2^512 mod L, from
  * two Montgomery products, then one more by 1 removes the 2^256.
- * x19 result, x20 the modulus record. lo at sp, hi at sp + 32, the sum
- * at sp + 64, 1 at sp + 96.
+ * x19 result, x20 the modulus record. lo/hi snapshots at sp + 0/32, products at sp + 64/96.
  */
 LOCAL_FUNCTION crypto_ed25519_scalar_reduce
     ENTER   0, 128
-    mov     x19, x0
+    mov     x19, x1
     adr     x20, 320f
     mov     x15, sp
-    COPY32  x15, 0, x1, 0
-    COPY32  x15, 32, x1, 32
+    COPY32  x15, 0, x0, 0
+    COPY32  x15, 32, x0, 32
     mov     x0, sp
-    mov     x1, sp
-    add     x2, x20, #CRYPTO_ED25519_MOD_R2
-    mov     x3, x20
+    add     x1, x20, #CRYPTO_ED25519_MOD_R2
+    mov     x2, x20
+    add     x3, sp, #64
     bl      crypto_ed25519_scalar_mul
     add     x0, sp, #32
-    add     x1, sp, #32
-    add     x2, x20, #CRYPTO_ED25519_MOD_R3
-    mov     x3, x20
+    add     x1, x20, #CRYPTO_ED25519_MOD_R3
+    mov     x2, x20
+    add     x3, sp, #96
     bl      crypto_ed25519_scalar_mul
-    add     x0, sp, #64
-    mov     x1, sp
-    add     x2, sp, #32
-    mov     x3, x20
-    bl      crypto_ed25519_scalar_add
-    mov     x15, sp
-    SETSMALL x15, 96, 1
-    mov     x0, x19
+    mov     x0, sp
     add     x1, sp, #64
     add     x2, sp, #96
     mov     x3, x20
+    bl      crypto_ed25519_scalar_add
+    mov     x15, sp
+    SETSMALL x15, 32, 1
+    mov     x0, sp
+    add     x1, sp, #32
+    mov     x2, x20
+    mov     x3, x19
     bl      crypto_ed25519_scalar_mul
+    mov     x0, #CRYPTO_OK
     LEAVE   0, 128
 END_FUNCTION crypto_ed25519_scalar_reduce
 
 /*
- * crypto_ed25519_scalar_mul(result, a, b, modulus): a * b / 2^256 mod m,
- * for a below 2^256 and b below m (CIOS). result may be a or b.
+ * crypto_ed25519_scalar_mul(a, b, modulus, result) -> status: a * b / 2^256 mod m,
+ * for a below 2^256 and b below m (CIOS).
  * a x4 to x7, T x8 to x13, b_i x14, q x15, product x16, m_j x17.
  */
 LOCAL_FUNCTION crypto_ed25519_scalar_mul
     UNWIND_END_PROLOGUE
+    mov     x4, x0
+    mov     x0, x3
+    mov     x3, x2
+    mov     x2, x1
+    mov     x1, x4
     ldp     x4, x5, [x1]
     ldp     x6, x7, [x1, #16]
     mov     x8, #0
@@ -480,6 +485,7 @@ LOCAL_FUNCTION crypto_ed25519_scalar_mul
     csel    x11, x7, x11, hs
     stp     x8, x9, [x0]
     stp     x10, x11, [x0, #16]
+    mov     x0, #CRYPTO_OK
     ret
 END_FUNCTION crypto_ed25519_scalar_mul
 

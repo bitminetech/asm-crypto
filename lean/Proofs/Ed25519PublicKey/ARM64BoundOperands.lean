@@ -29,9 +29,9 @@ theorem publicKey_bindOperands {windows base s seed}
     (path : PublicKeyPlacement windows base s)
     (hash : SeedWrapperSource (expandSHAEntry windows (publicKeyExpandEntry s)) seed)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
-    (loadedBase : BasePointLoaded s (base + 6128#64))
-    (loadedCoefficient : fieldAt s (base + 5896#64) = linkedTwiceCoefficient)
+      (base + 6160#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
+    (loadedBase : BasePointLoaded s (base + 6160#64))
+    (loadedCoefficient : fieldAt s (base + 5928#64) = linkedTwiceCoefficient)
     (keptAfterExpand : ∀ (i : Fin 12) (j : Fin 8),
       let addr := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
       (publicKeyExpanded windows s).mem.cells addr = (publicKeySaved s).mem.cells addr)
@@ -42,10 +42,10 @@ theorem publicKey_bindOperands {windows base s seed}
     (write : ∀ p, (stackAllocation (armProfile windows) s.sp).Contains p → ((s.mem.perm p).w && !(s.mem.perm p).x) = true)
     (scope : ScopedPermissions (publicKeyScope windows base s) s.mem) :
     PublicKeyReferencePlacement windows base s seed ∧
-      MulPublicInvocation (base + 2352#64) (publicKeyMultiplyEntry windows s) ∧
+      MulPublicInvocation (base + 2384#64) (publicKeyMultiplyEntry windows s) ∧
       SeedFrameRestored (publicKeyMultiplyEntry windows s) (mulOutput (publicKeyMultiplyEntry windows s))
         (publicKeyMultiplied windows s) ∧
-      EncoderPublicInvocation (base + 3760#64) (publicKeyEncodeEntry windows s) := by
+      EncoderPublicInvocation (base + 3792#64) (publicKeyEncodeEntry windows s) := by
   have available : 1504 ≤ s.sp.toNat := by cases windows <;> exact geometry.available
   have frameAligned : (s.sp - 96#64) &&& 15#64 = 0#64 :=
     subAligned s.sp 96 (by omega) (by decide) (beq_iff_eq.mp aligned)
@@ -80,10 +80,10 @@ theorem publicKey_bindOperands {windows base s seed}
   obtain ⟨power, timingPower⟩ := publicKey_encoderPowerWithResources path geometry aligned frameAligned read stable write mulFrame.stack
   have fields := encoder_fieldsFromPower path.encode power
   have restore := publicKey_encoderRestoreGrants path geometry aligned frameAligned read stable write mulFrame.stack power
-  have afterPower : EncodeAfterPowerPlacement (base + 3760#64) (publicKeyEncodeEntry windows s) :=
+  have afterPower : EncodeAfterPowerPlacement (base + 3792#64) (publicKeyEncodeEntry windows s) :=
     ⟨fields.x, fields.y, fields.inverseX, fields.inverseY, fields.rawX, fields.rawY,
      fields.savedX, fields.savedY, fields.target, restore.aligned, restore.read⟩
-  have encoder : EncodeReferencePlacement (base + 3760#64) (publicKeyEncodeEntry windows s) :=
+  have encoder : EncodeReferencePlacement (base + 3792#64) (publicKeyEncodeEntry windows s) :=
     ⟨afterPower, power.power, power.z⟩
   have readyStack := publicKey_readyReturnStack path geometry aligned frameAligned read stable write mulFrame.stack encoder
   have mulSP := mulEntry_stack path aligned frameAligned (fun i => (grants i).2)
@@ -107,10 +107,10 @@ theorem publicKey_bindOperands {windows base s seed}
   have inputs : PublicKeyReferencePlacement windows base s seed :=
     ⟨expand, initial, mulData, counter, scalarMemory, mulReturn, encoder, pointRead,
       destination, encodedLive.trans sLive.symm, saved⟩
-  have returned : (encodeReturned (base + 3760#64) (publicKeyEncodeEntry windows s)).pc =
+  have returned : (encodeReturned (base + 3792#64) (publicKeyEncodeEntry windows s)).pc =
       (publicKeyEncodeEntry windows s).readReg64 .lr := by
     have call : (publicKeyEncodeEntry windows s).readReg64 .lr = (publicKeyEncodeSite windows s).pc + 4#64 :=
-      (linkedBranch_effect (publicKeyEncodeSite windows s) (3760#64 - 72#64)).link
+      (linkedBranch_effect (publicKeyEncodeSite windows s) (3792#64 - 72#64)).link
     have done := path.encodedPC
     unfold publicKeyEncoded at done
     rw [call, path.encodeSite, BitVec.add_assoc]
@@ -128,9 +128,9 @@ theorem publicKey_scheduledResultFromOperands {windows base s seed}
     (path : PublicKeyPlacement windows base s)
     (hash : SeedWrapperSource (expandSHAEntry windows (publicKeyExpandEntry s)) seed)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
-    (loadedBase : BasePointLoaded s (base + 6128#64))
-    (loadedCoefficient : fieldAt s (base + 5896#64) = linkedTwiceCoefficient)
+      (base + 6160#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
+    (loadedBase : BasePointLoaded s (base + 6160#64))
+    (loadedCoefficient : fieldAt s (base + 5928#64) = linkedTwiceCoefficient)
     (keptAfterExpand : ∀ (i : Fin 12) (j : Fin 8),
       let addr := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
       (publicKeyExpanded windows s).mem.cells addr = (publicKeySaved s).mem.cells addr)

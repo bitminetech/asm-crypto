@@ -12,7 +12,7 @@ def expandImage (windows : Bool) :=
 
 def expandProgram (windows : Bool) := routineImage (expandImage windows)
 
-def expandHashOffset (windows : Bool) : BitVec 64 := if windows then 24304#64 else (-3088#64)
+def expandHashOffset (windows : Bool) : BitVec 64 := if windows then 24336#64 else (-3088#64)
 def expandCall (windows : Bool) : Arm64.Instr := .bl (expandHashOffset windows - 92#64)
 def expandSave := callerEnter 64#12
 def expandRestore := callerLeave 64#12

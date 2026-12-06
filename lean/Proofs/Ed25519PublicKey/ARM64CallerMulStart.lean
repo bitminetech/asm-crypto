@@ -6,16 +6,16 @@ open Crypto.ARM64.Imported (runDecoded)
 open Crypto.Reference.SHA512Block (Word)
 
 structure CallerMulText (windows : Bool) (base : Word) (s : Arm64.State) : Prop where
-  multiplier : (pointMulProgram (base + 2352#64)).CodeLoaded s.mem
-  double : LinkedPointFieldImages .doubling (base + 2352#64 + 1008#64) s
-  add : LinkedPointFieldImages .addition (base + 2352#64 + 448#64) s
+  multiplier : (pointMulProgram (base + 2384#64)).CodeLoaded s.mem
+  double : LinkedPointFieldImages .doubling (base + 2384#64 + 1008#64) s
+  add : LinkedPointFieldImages .addition (base + 2384#64 + 448#64) s
 
 structure CallerMulStart (windows : Bool) (base : Word) (s : Arm64.State) : Prop where
   entry : CallerPointEntry windows base s
   grants : PointStartGrants (publicKeyMultiplyEntry windows s)
-  placement : MulEntryPlacement (base + 2352#64) (publicKeyMultiplyEntry windows s)
+  placement : MulEntryPlacement (base + 2384#64) (publicKeyMultiplyEntry windows s)
   path : LinkedPath s (mulEntered (publicKeyMultiplyEntry windows s))
-  loop : MulRoundCaller s.sp (base + 2352#64) (mulEntered (publicKeyMultiplyEntry windows s))
+  loop : MulRoundCaller s.sp (base + 2384#64) (mulEntered (publicKeyMultiplyEntry windows s))
   counter : (mulEntered (publicKeyMultiplyEntry windows s)).readReg64 .x21 = 255#64
   output : (mulEntered (publicKeyMultiplyEntry windows s)).readReg64 .x19 = s.sp - 224#64
 
@@ -41,12 +41,12 @@ theorem publicKey_mulStartFromEntry {windows : Bool} {base : Word} {s : Arm64.St
     (call : PublicKeyEntryCall windows base s) (entry : CallerPointEntry windows base s)
     (text : CallerMulText windows base s)
     (readBase : ∀ (i k : Fin 4), s.mem.canRead
-      (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
-    (readCoefficient : ∀ j : Fin 4, s.mem.canRead (base + 5896#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true) :
+      (base + 6160#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true)
+    (readCoefficient : ∀ j : Fin 4, s.mem.canRead (base + 5928#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true) :
     CallerMulStart windows base s := by
   let m := publicKeyMultiplyEntry windows s
   obtain ⟨place, grants⟩ := publicKey_pointStartFromEntry call entry text.multiplier readBase
-  have path := entry.path.trans (mulEntry_replays (base + 2352#64) m place).linked
+  have path := entry.path.trans (mulEntry_replays (base + 2384#64) m place).linked
   obtain ⟨events, ran⟩ := path
   have path : LinkedPath s (mulEntered m) := ⟨events, ran⟩
   have args := mulInputAddresses entry
@@ -68,11 +68,11 @@ theorem publicKey_mulStartFromEntry {windows : Bool} {base : Word} {s : Arm64.St
       cases windows <;> exact grant
     exact ⟨ran.keepsReadable _ _ rights.1, ran.keepsWritable _ _ rights.2⟩
   have coefficient : ∀ j : Fin 4,
-      (mulEntered m).mem.canRead ((base + 2352#64 + 448#64) + 3096#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true := by
+      (mulEntered m).mem.canRead ((base + 2384#64 + 448#64) + 3096#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true := by
     intro j
-    rw [BitVec.add_assoc base 2352#64, BitVec.add_assoc base]
+    rw [BitVec.add_assoc base 2384#64, BitVec.add_assoc base]
     exact ran.keepsReadable _ _ (readCoefficient j)
-  have loop : MulRoundCaller s.sp (base + 2352#64) (mulEntered m) :=
+  have loop : MulRoundCaller s.sp (base + 2384#64) (mulEntered m) :=
     ⟨mulEnteredPC m _ place.neutralPC, place.enteredLive, sp, call.available, beq_iff_eq.mp call.aligned,
       stackGrants, ran.keepsCode text.multiplier, text.double.transport path, text.add.transport path, coefficient, bytes⟩
   exact ⟨entry, grants, place, path, loop, (mulIndex_effect (mulNeutral m)).2.2.1, geom.2.1.trans args.1⟩

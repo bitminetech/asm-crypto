@@ -42,9 +42,9 @@ structure PublicKeyStaticInputs (windows : Bool) (base : Word) (s : Arm64.State)
   initialHash : InitHashLoaded windows base s
   readSeed : ∀ i : Fin 4, s.mem.canRead (s.readReg64 .x0 + BitVec.ofNat 64 (8 * i.val)) 8 = true
   readBase : ∀ (i k : Fin 4), s.mem.canRead
-    (base + 6128#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true
-  basePoint : BasePointLoaded s (base + 6128#64)
-  coefficient : fieldAt s (base + 5896#64) = linkedTwiceCoefficient
+    (base + 6160#64 + BitVec.ofNat 64 (32 * i.val) + BitVec.ofNat 64 (8 * k.val)) 8 = true
+  basePoint : BasePointLoaded s (base + 6160#64)
+  coefficient : fieldAt s (base + 5928#64) = linkedTwiceCoefficient
   geometry : CallerGeometry (armProfile windows) base s.sp (s.readReg64 .x0) (s.readReg64 .x1)
   aligned : s.spAligned = true
   readStack : ∀ p, (stackAllocation (armProfile windows) s.sp).Contains p → (s.mem.perm p).r = true

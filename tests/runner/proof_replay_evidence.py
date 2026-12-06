@@ -35,6 +35,16 @@ RECIPES = {
         "tests/runner/lean/AES128GCMADVectors.lean",
         "tests/runner/lean/CheckAES128GCMAD.lean",
     ),
+    "ed25519-scalar-mul": (
+        "Proofs.Ed25519ScalarMulEqual",
+        "tests/runner/lean/Ed25519ScalarMulVectors.lean",
+        "tests/runner/lean/CheckEd25519ScalarMul.lean",
+    ),
+    "ed25519-scalar-reduce": (
+        "Proofs.Ed25519ScalarReduceEqual",
+        "tests/runner/lean/Ed25519ScalarReduceVectors.lean",
+        "tests/runner/lean/CheckEd25519ScalarReduce.lean",
+    ),
     "ed25519-fe-pow": (
         "Proofs.Ed25519FePow.AllEqual",
         "tests/runner/lean/Ed25519FePowVectors.lean",
@@ -98,6 +108,16 @@ RECIPES = {
         "Proofs.BlsFpPowEqual",
         "tests/runner/lean/BlsFpPowVectors.lean",
         "tests/runner/lean/CheckBlsFpPow.lean",
+    ),
+    "bls-fp-inverse": (
+        "Proofs.BlsFpInverseEqual",
+        "tests/runner/lean/BlsFpInverseVectors.lean",
+        "tests/runner/lean/CheckBlsFpInverse.lean",
+    ),
+    "bls-fp2-inverse": (
+        "Proofs.BlsFp2InverseEqual",
+        "tests/runner/lean/BlsFp2InverseVectors.lean",
+        "tests/runner/lean/CheckBlsFp2Inverse.lean",
     ),
     "bls-fp-sign-bit": (
         "Proofs.BlsFpSignBitEqual",

@@ -34,12 +34,12 @@ theorem publicKeyPointMul_fromCaller {s : CPU} {seed : Vector UInt8 32}
     (geometry : CallerGeometry .rvLinux s.pc (s.reg 2#5) (s.reg 10#5) (s.reg 11#5))
     (rights : ScopedPermissions (publicKeyScope s) s.mem)
     (read : ∀ j < 1664, s.mem.canRead ((s.reg 2#5 - 1664#64) + BitVec.ofNat 64 j) 1 = true)
-    (point : CallerText pointMulInstructions (s.pc + 2736#64) 386 s) (images : CallerPointImages s) :
+    (point : CallerText pointMulInstructions (s.pc + 2752#64) 386 s) (images : CallerPointImages s) :
     CallerPointMulRun (publicKeyScope s) s (publicKeyMultiplyEntry s) := by
   let call := publicKeyMultiplyEntry s
   let done := mulComputed call
   let copied := mulCopied call
-  let base := s.pc + 2736#64
+  let base := s.pc + 2752#64
   let floor := s.reg 2#5 - 1664#64
   let stack := floor + 864#64
   have inputs := publicKeyPointLoop_entry root dispatch entry expanded geometry rights read point images

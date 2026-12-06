@@ -13,14 +13,14 @@ private theorem coefficientOffset :
     ∀ i : Fin (pointCallList .addition).length,
     (match (PointOperation.addition.callAt i.val).right with
       | .data _ => true
-      | .twiceCoefficient => 2352 + 448 + (callSite .addition i.val - 12) + 8 + 2744 == 5896) = true := by
+      | .twiceCoefficient => 2384 + 448 + (callSite .addition i.val - 12) + 8 + 2744 == 5928) = true := by
   decide +kernel
 
 private theorem coefficientAddress (base : Word) (s : Arm64.State)
     (i : Fin (pointCallList .addition).length)
-    (here : s.pc = (base + 2352#64 + 448#64) + BitVec.ofNat 64 (callSite .addition i.val - 12))
+    (here : s.pc = (base + 2384#64 + 448#64) + BitVec.ofNat 64 (callSite .addition i.val - 12))
     (selected : (PointOperation.addition.callAt i.val).right = .twiceCoefficient) :
-    rightArgument (PointOperation.addition.callAt i.val) s = base + 5896#64 := by
+    rightArgument (PointOperation.addition.callAt i.val) s = base + 5928#64 := by
   have off := coefficientOffset i
   simp only [selected, beq_iff_eq] at off
   rw [rightArgument, selected, here]
@@ -37,7 +37,7 @@ theorem publicKey_coefficientPlacement {windows base s}
     (path : PublicKeyPlacement windows base s)
     (geometry : CallerGeometry (armProfile windows) base s.sp (s.readReg64 .x0) (s.readReg64 .x1))
     (scope : ScopedPermissions (publicKeyScope windows base s) s.mem)
-    (loaded : fieldAt s (base + 5896#64) = linkedTwiceCoefficient) :
+    (loaded : fieldAt s (base + 5928#64) = linkedTwiceCoefficient) :
     ∀ n < 256, CoefficientReads .addition (mulAddEntry (mulPrefix (publicKeyMultiplyEntry windows s) n)) := by
   intro n fits
   let mid := mulPrefix (publicKeyMultiplyEntry windows s) n
@@ -54,7 +54,7 @@ theorem publicKey_coefficientPlacement {windows base s}
         ((run.multiply.round round).add.linkedPrefix i.val (Nat.le_of_lt i.isLt))))
   apply fieldAt_agrees
   intro j
-  let p := base + 5896#64 + BitVec.ofNat 64 j.val
+  let p := base + 5928#64 + BitVec.ofNat 64 j.val
   have extent := geometry.literalExtent .twiceCoefficient
   have within : (literalRegion (armProfile windows) base .twiceCoefficient).Contains p := by
     cases windows <;> exact caller_region_contains_offset _ extent j.val j.isLt

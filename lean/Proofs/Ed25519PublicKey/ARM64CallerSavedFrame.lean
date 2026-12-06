@@ -68,7 +68,7 @@ private theorem statusMemory (s : Arm64.State) : (runDecoded publicKeyStatusCode
 
 private theorem publicKeyReadyMemory (windows : Bool) (base : Word) (s : Arm64.State) :
     (publicKeyReadyReturn windows base s).mem =
-      (encodeReturned (base + 3760#64) (publicKeyEncodeEntry windows s)).mem := by
+      (encodeReturned (base + 3792#64) (publicKeyEncodeEntry windows s)).mem := by
   unfold publicKeyReadyReturn publicKeyEncoded
   exact statusMemory _
 
@@ -80,15 +80,15 @@ private theorem encoderFrameMemory (ready returned entered previous : Arm64.Memo
 
 set_option maxRecDepth 8192 in
 private theorem savedCells_afterEncoderAt {windows base s} (path : PublicKeyPlacement windows base s)
-    (power : EncoderPowerBindings (base + 3760#64) (publicKeyEncodeEntry windows s))
-    (fields : EncoderFieldBindings (base + 3760#64) (publicKeyEncodeEntry windows s))
-    (restore : EncoderRestoreAccess (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)))
+    (power : EncoderPowerBindings (base + 3792#64) (publicKeyEncodeEntry windows s))
+    (fields : EncoderFieldBindings (base + 3792#64) (publicKeyEncodeEntry windows s))
+    (restore : EncoderRestoreAccess (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)))
     (p : Word) (off : Nat) (fits : off ≤ 672)
     (slot : (publicKeyEncodeEntry windows s).sp + BitVec.ofNat 64 off = p)
     (apart : 32 ≤ (p - (publicKeyEncodeEntry windows s).readReg64 .x0).toNat) :
     (publicKeyReadyReturn windows base s).mem.cells p = (publicKeyMultiplied windows s).mem.cells p := by
   let enc := publicKeyEncodeEntry windows s
-  let ep := base + 3760#64
+  let ep := base + 3792#64
   have encoded : (encodeReturned ep enc).mem.cells p = enc.mem.cells p :=
     encoder_keepsAtAddress (base := ep) (s := enc) path.encode power fields restore p off fits slot apart
   have args := (publicKeyEncode_arguments windows s).2.2.2
@@ -100,14 +100,14 @@ private theorem savedCells_afterEncoder {windows base s} (path : PublicKeyPlacem
     (geometry : CallerGeometry (armProfile windows) base s.sp (s.readReg64 .x0) (s.readReg64 .x1))
     (stack : (publicKeyEncodeEntry windows s).sp = s.sp - 288#64)
     (destination : (publicKeyEncodeEntry windows s).readReg64 .x0 = s.readReg64 .x1)
-    (power : EncoderPowerBindings (base + 3760#64) (publicKeyEncodeEntry windows s))
-    (fields : EncoderFieldBindings (base + 3760#64) (publicKeyEncodeEntry windows s))
-    (restore : EncoderRestoreAccess (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)))
+    (power : EncoderPowerBindings (base + 3792#64) (publicKeyEncodeEntry windows s))
+    (fields : EncoderFieldBindings (base + 3792#64) (publicKeyEncodeEntry windows s))
+    (restore : EncoderRestoreAccess (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)))
     (i : Fin 12) (j : Fin 8) :
     let p := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
     (publicKeyReadyReturn windows base s).mem.cells p = (publicKeyMultiplied windows s).mem.cells p := by
   let enc := publicKeyEncodeEntry windows s
-  let ep := base + 3760#64
+  let ep := base + 3792#64
   let p := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
   have slot : p = enc.sp + BitVec.ofNat 64 (192 + 8 * i.val + j.val) :=
     (savedFrame_offset s.sp i j).trans (congrArg (· + BitVec.ofNat 64 (192 + 8 * i.val + j.val)) stack.symm)
@@ -130,9 +130,9 @@ theorem publicKey_keepsSaveAfterExpand {windows base s} (path : PublicKeyPlaceme
     (abi : SeedFrameRestored (publicKeyMultiplyEntry windows s) (mulOutput (publicKeyMultiplyEntry windows s))
       (publicKeyMultiplied windows s))
     (destination : (publicKeyEncodeEntry windows s).readReg64 .x0 = s.readReg64 .x1)
-    (power : EncoderPowerBindings (base + 3760#64) (publicKeyEncodeEntry windows s))
-    (fields : EncoderFieldBindings (base + 3760#64) (publicKeyEncodeEntry windows s))
-    (restore : EncoderRestoreAccess (encodeStored (base + 3760#64) (publicKeyEncodeEntry windows s)))
+    (power : EncoderPowerBindings (base + 3792#64) (publicKeyEncodeEntry windows s))
+    (fields : EncoderFieldBindings (base + 3792#64) (publicKeyEncodeEntry windows s))
+    (restore : EncoderRestoreAccess (encodeStored (base + 3792#64) (publicKeyEncodeEntry windows s)))
     (i : Fin 12) (j : Fin 8) :
     let p := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
     (publicKeyReadyReturn windows base s).mem.cells p = (publicKeyExpanded windows s).mem.cells p := by

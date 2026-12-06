@@ -16,26 +16,26 @@ structure PublicKeyLinkedCaller (windows : Bool) (base : Word) (s : Arm64.State)
   entry : PublicKeyEntryCall windows base s
   sha : CallerSHAImages windows base s
   mul : CallerMulText windows base s
-  encoder : (encodeProgram (base + 3760#64)).CodeLoaded s.mem
-  power : PowerLoopText (base + 3760#64 + 976#64) s
-  fieldMul : (fieldProgram .mul (base + 3760#64 + 1296#64)).CodeLoaded s.mem
-  freeze : (freezeProgram (base + 3760#64 + 1168#64)).CodeLoaded s.mem
+  encoder : (encodeProgram (base + 3792#64)).CodeLoaded s.mem
+  power : PowerLoopText (base + 3792#64 + 976#64) s
+  fieldMul : (fieldProgram .mul (base + 3792#64 + 1296#64)).CodeLoaded s.mem
+  freeze : (freezeProgram (base + 3792#64 + 1168#64)).CodeLoaded s.mem
   iv : ∀ i < 8, s.mem.canRead (initHashAddress windows base + BitVec.ofNat 64 (8 * i)) 8 = true
   constants : CallerRoundTable windows base s
-  exponent : PowerLoopTable (base + 5832#64) s
-  coefficient : ∀ j : Fin 4, s.mem.canRead (base + 5896#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true
+  exponent : PowerLoopTable (base + 5864#64) s
+  coefficient : ∀ j : Fin 4, s.mem.canRead (base + 5928#64 + BitVec.ofNat 64 (j.val * 8)) 8 = true
   output : ∀ j : Fin 4, s.mem.canWrite (s.readReg64 .x1 + BitVec.ofNat 64 (j.val * 8)) 8 = true
 
 private theorem exponentOutside {windows : Bool} {base : Word} {s : Arm64.State}
     (geometry : CallerGeometry (armProfile windows) base s.sp (s.readReg64 .x0) (s.readReg64 .x1))
-    (j : Fin 32) : ¬(publicKeyScope windows base s).exclusive (base + 5832#64 + BitVec.ofNat 64 j.val) := by
-  let p := base + 5832#64 + BitVec.ofNat 64 j.val
+    (j : Fin 32) : ¬(publicKeyScope windows base s).exclusive (base + 5864#64 + BitVec.ofNat 64 j.val) := by
+  let p := base + 5864#64 + BitVec.ofNat 64 j.val
   have literal : (literalRegion (armProfile windows) base .exponent).Contains p := by
-    have shape : literalRegion (armProfile windows) base .exponent = ⟨base + 5832#64, 32⟩ := by
+    have shape : literalRegion (armProfile windows) base .exponent = ⟨base + 5864#64, 32⟩ := by
       cases windows <;> rfl
-    have valid : (Region.mk (base + 5832#64) 32).Valid := shape ▸ geometry.literalExtent .exponent
+    have valid : (Region.mk (base + 5864#64) 32).Valid := shape ▸ geometry.literalExtent .exponent
     rw [shape]
-    exact caller_region_contains_offset (Region.mk (base + 5832#64) 32) valid j.val j.isLt
+    exact caller_region_contains_offset (Region.mk (base + 5864#64) 32) valid j.val j.isLt
   exact geometry.separates p (Or.inr (Or.inl ⟨.exponent, literal⟩))
 
 private theorem statusCursor (s : Arm64.State) :
