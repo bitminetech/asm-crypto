@@ -1339,6 +1339,18 @@ KZG_CHALLENGE = Proof(
 )
 
 
+def check_kzg_cell_challenge_artifacts(build, nm, root):
+    from check_kzg_cell_challenge_linked_images import check
+    return check(build, nm, root)
+
+
+KZG_CELL_CHALLENGE = Proof(
+    "kzg-cell-challenge", "Kzg.CellChallenge", "docs/reference/kzg-cells.md", ("crypto_kzg_cell_challenge",),
+    check_kzg_cell_challenge_artifacts, KECCAK.targets, module="KzgCellChallenge", review_name="kzg-cell-challenge",
+    result_functions=KZG_CELL_INDICES.result_functions,
+)
+
+
 def check_kzg_fr_canonical_artifacts(build, nm, root):
     from check_kzg_fr_canonical_linked_images import check
     return check(build, nm, root)
@@ -1689,6 +1701,7 @@ def main():
     selection.add_argument("--bls-secret-key", dest="proof", action="store_const", const=BLS_SECRET_KEY)
     selection.add_argument("--kzg-blob-to-poly", dest="proof", action="store_const", const=KZG_BLOB_TO_POLY)
     selection.add_argument("--kzg-challenge", dest="proof", action="store_const", const=KZG_CHALLENGE)
+    selection.add_argument("--kzg-cell-challenge", dest="proof", action="store_const", const=KZG_CELL_CHALLENGE)
     selection.add_argument("--kzg-fr-from-u64", dest="proof", action="store_const", const=KZG_FR_FROM_U64)
     for name, proof in MODULAR_PROOFS.items():
         selection.add_argument("--" + name, dest="proof", action="store_const", const=proof)

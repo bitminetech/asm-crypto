@@ -2338,6 +2338,29 @@ jobs:
           name: kzg-challenge-equal-checked
           path: checked/checked-equal-kzg-challenge.json
 
+      - name: Validate KZG cell challenge on the seven targets
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-cell-challenge-proofs')
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_CELL_CHALLENGE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-cell-challenge-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-cell-challenge \
+            --candidate candidate --evidence proof-downloads/kzg-cell-challenge-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-cell-challenge-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-cell-challenge.json
+      - name: Publish KZG cell challenge technical receipt
+        if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-cell-challenge-proofs')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-cell-challenge-equal-checked
+          path: checked/checked-equal-kzg-cell-challenge.json
+
       - name: Validate KZG scalar encoding from u64 on the seven targets
         if: steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-u64-proofs')
         env:
