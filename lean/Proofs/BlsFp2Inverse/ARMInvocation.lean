@@ -63,7 +63,6 @@ structure Invocation (base : Address) where
   modulusValid : (Crypto.BlsFpInverse.ARM64.modulusArea (inverseAt base)).Valid
   noCodeWrite : ∀ p, (scope base cpu).exclusive p → ¬ codeMember base p
   noConstantWrite : ∀ p, (scope base cpu).exclusive p → ¬ constantsMember base p
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
   readInput : ∀ p, (inputArea (layout cpu)).Contains p → cpu.mem.canRead p 1 = true
   readOutput : ∀ p, (outputArea (layout cpu)).Contains p → cpu.mem.canRead p 1 = true
   writeOutput : ∀ p, (outputArea (layout cpu)).Contains p → cpu.mem.canWrite p 1 = true
@@ -78,6 +77,11 @@ structure Invocation (base : Address) where
   modulusValue : readWords cpu.mem (Crypto.BlsFpInverse.ARM64.modulusArea (inverseAt base)).base = modulusWords
   inverseValue : cpu.mem.read64 ((Crypto.BlsFpInverse.ARM64.modulusArea (inverseAt base)).base + 48#64) =
     BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+
+/-- The standalone invocation uses exactly its documented permissions. A containing
+    native call may supply the narrow read/write grants from its own larger borrow. -/
+structure ClosedInvocation (base : Address) extends Invocation base where
+  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 theorem frame_valid {base : Address} (c : Invocation base) : (frame c.cpu).Valid :=
   stackRegion_valid _ _ c.stackAvailable

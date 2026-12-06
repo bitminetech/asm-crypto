@@ -2676,9 +2676,9 @@ LOCAL_FUNCTION crypto_bls_fp6_mul_v
 END_FUNCTION crypto_bls_fp6_mul_v
 
 /*
- * crypto_bls_fp6_inverse(result, a): 1 / a (Fp6.inverse): t0 = a0^2 - xi
+ * crypto_bls_fp6_inverse(a, result): 1 / a (Fp6.inverse): t0 = a0^2 - xi
  * a1 a2, t1 = xi a2^2 - a0 a1, t2 = a1^2 - a0 a2, det = a0 t0 + xi a2 t1 +
- * xi a1 t2, and (t0, t1, t2) / det. result may be a.
+ * xi a1 t2, and (t0, t1, t2) / det. The result buffer is disjoint from a.
  */
 .set N6_T0, 0
 .set N6_T1, 96
@@ -2688,15 +2688,20 @@ END_FUNCTION crypto_bls_fp6_mul_v
 .set N6_SIZE, 488
 LOCAL_FUNCTION crypto_bls_fp6_inverse
     ENTER   N6_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    F2SQR   %rsp, N6_T0, %rbp, 0           /* t0 */
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    lea     N6_T0(%rsp), %rdi             /* t0 */
+    mov     %rbp, %rsi
+    call    crypto_bls_fp2_square
     F2MUL   %rsp, N6_U, %rbp, 96, %rbp, 192
     F2NR    %rsp, N6_U, %rsp, N6_U
     F2SUB   %rsp, N6_T0, %rsp, N6_T0, %rsp, N6_U
     F2SQR   %rsp, N6_T1, %rbp, 192       /* t1 */
     F2NR    %rsp, N6_T1, %rsp, N6_T1
-    F2MUL   %rsp, N6_U, %rbp, 0, %rbp, 96
+    lea     N6_U(%rsp), %rdi
+    mov     %rbp, %rsi
+    lea     96(%rbp), %rdx
+    call    crypto_bls_fp2_mul
     F2SUB   %rsp, N6_T1, %rsp, N6_T1, %rsp, N6_U
     F2SQR   %rsp, N6_T2, %rbp, 96         /* t2 */
     F2MUL   %rsp, N6_U, %rbp, 0, %rbp, 192
@@ -2712,6 +2717,7 @@ LOCAL_FUNCTION crypto_bls_fp6_inverse
     F2MUL   %rbx, 0, %rsp, N6_T0, %rsp, N6_U
     F2MUL   %rbx, 96, %rsp, N6_T1, %rsp, N6_U
     F2MUL   %rbx, 192, %rsp, N6_T2, %rsp, N6_U
+    xor     %eax, %eax
     LEAVE   N6_SIZE
 END_FUNCTION crypto_bls_fp6_inverse
 
@@ -2769,10 +2775,10 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     F6MUL   %rsp, N12_U, %rbp, 288, %rbp, 288
     C2      crypto_bls_fp6_mul_v, %rsp, N12_U, %rsp, N12_U
     F6SUB   %rsp, N12_N, %rsp, N12_N, %rsp, N12_U
-    C2      crypto_bls_fp6_inverse, %rsp, N12_N, %rsp, N12_N
-    F6MUL   %rsp, N12_U, %rbp, 288, %rsp, N12_N
-    C2      crypto_bls_fp6_neg, %rbx, 288, %rsp, N12_U
-    F6MUL   %rbx, 0, %rbp, 0, %rsp, N12_N
+    C2      crypto_bls_fp6_inverse, %rsp, N12_N, %rsp, N12_U
+    F6MUL   %rsp, N12_N, %rbp, 288, %rsp, N12_U
+    C2      crypto_bls_fp6_neg, %rbx, 288, %rsp, N12_N
+    F6MUL   %rbx, 0, %rbp, 0, %rsp, N12_U
     LEAVE   N12_SIZE
 END_FUNCTION crypto_bls_fp12_inverse
 

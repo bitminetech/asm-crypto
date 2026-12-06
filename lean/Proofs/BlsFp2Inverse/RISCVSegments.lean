@@ -69,14 +69,16 @@ theorem wrapper_call {base : Addr} (c : Invocation base) {s : CPU} (mapping : Ma
 theorem realize_segment {base : Addr} {c : Invocation base} {i : Image} {s t current : CPU}
     {events : List (List Access)} (path : Replay (codeBytes i) (codeBase base i) s events t)
     (certified : CheckedSailImage (codeBytes i)) (mapping : Mapped base s)
-    (permissions : ScopedPermissions (scope base c.cpu) s.mem)
-    (env : MemorySchedule (scope base c.cpu).protected) (tick : Nat)
-    (agree : BorrowAgreement (scope base c.cpu).protected s current)
-    (ram : ∀ p, (scope base c.cpu).protected p → RAMWindow p 1)
+    (permissions : ScopedPermissions c.ambient s.mem)
+    (env : MemorySchedule c.ambient.protected) (tick : Nat)
+    (agree : BorrowAgreement c.ambient.protected s current)
+    (ram : ∀ p, c.ambient.protected p → RAMWindow p 1)
     {machine : Machine} (board : ScalarBoard machine) (state : StateAgrees machine current) :
     ∃ final out, SailRun env tick machine current events final out ∧ StateAgrees final out ∧
-      SystemRegistersAgree machine final ∧ BorrowAgreement (scope base c.cpu).protected t out := by
-  have held := image_held c i
+      SystemRegistersAgree machine final ∧ BorrowAgreement c.ambient.protected t out := by
+  have held (off : Nat) (fits : off < byteLength (codeBytes i) + 2) :
+      c.ambient.protected (codeBase base i + BitVec.ofNat 64 off) :=
+    c.ambientIncludes _ (image_held c i off fits)
   have borrowed := path.borrowed_accesses permissions
   obtain ⟨out, scheduled, result⟩ := path.scheduled env tick agree
     (fun e he a ha => within_scope (borrowed e he a ha)) (fun j h => held j (by omega))

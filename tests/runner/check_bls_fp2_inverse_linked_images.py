@@ -23,7 +23,7 @@ CALLERS = {
     "crypto_bls_g2_affine": (1, {"arm64": 0x13C, "x86_64": 0x1A8, "riscv64": 0xBC}),
     "crypto_bls_simple_swu": (3, {"arm64": 0x2AC, "x86_64": 0x4B5, "riscv64": 0x1EA}),
     "crypto_bls_iso_map_g2": (2, {"arm64": 0x37C, "x86_64": 0x54B, "riscv64": 0x2B8}),
-    "crypto_bls_fp6_inverse": (1, {"arm64": 0x188, "x86_64": 0x210, "riscv64": 0x146}),
+    "crypto_bls_fp6_inverse": (1, {"arm64": 0x18C, "x86_64": 0x210, "riscv64": 0x146}),
 }
 
 

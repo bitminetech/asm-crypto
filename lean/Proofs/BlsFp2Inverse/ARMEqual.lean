@@ -10,10 +10,10 @@ open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.BlsFp2Mul (fieldRegion read_field_agree)
 open Crypto.BlsFpNeg (Words)
 
-def Invocation.Environment {base : Address} (c : Invocation base) :=
+def ClosedInvocation.Environment {base : Address} (c : ClosedInvocation base) :=
   BorrowEnvironment (scope base c.cpu) (fun _ => True)
 
-structure Result {base : Address} (c : Invocation base) (out : State) : Prop where
+structure Result {base : Address} (c : ClosedInvocation base) (out : State) : Prop where
   value : outputValue c.cpu out = reference (inputValue c.cpu)
   code : out.readReg64 .x0 = 0#64
   returns : out.pc = c.cpu.readReg64 .lr
@@ -42,13 +42,14 @@ private theorem projected_output {base : Address} (c : Invocation base) {serial 
   rw [lo, hi]
   rfl
 
-theorem realize {base : Address} (c : Invocation base) (env : c.Environment)
+set_option maxHeartbeats 1200000 in
+theorem realize {base : Address} (c : ClosedInvocation base) (env : c.Environment)
     {out : State} {events : List InstructionObservation}
-    (native : LinkedExecution (imageAt base) c.cpu events out) (result : SerialResult c out) :
+    (native : LinkedExecution (imageAt base) c.cpu events out) (result : SerialResult c.toInvocation out) :
     ∃ actual, LinkedSchedule (imageAt base) env 0 c.cpu events actual ∧ Result c actual ∧
       ∀ e ∈ events, CallAccess (scope base c.cpu) (observedAccessEvent e) := by
   obtain ⟨actual, scheduled, cpu, memory⟩ := native.scheduled env c.permissions 0 c.cpu rfl (fun _ _ => rfl)
-  have output := projected_output c memory
+  have output := projected_output c.toInvocation memory
   have abi := modeled_abi_of_projection c.cpu c.cpu out actual rfl cpu result.abi
   refine ⟨actual, scheduled, ⟨output.symm.trans result.value, ?_, ?_, abi, ?_, ?_⟩,
     native.borrowed_accesses c.permissions⟩
@@ -63,8 +64,8 @@ theorem realize {base : Address} (c : Invocation base) (env : c.Environment)
 def specification : BorrowedNative where
   State := State
   Event := InstructionObservation
-  Call := Invocation
-  Environment := Invocation.Environment
+  Call := ClosedInvocation
+  Environment := ClosedInvocation.Environment
   Profile := fun _ => Unit
   scope := fun {base} c => scope base c.cpu
   accesses e := [observedAccessEvent e]
@@ -84,12 +85,12 @@ def requirements : Stateless.Requirements := specification.requirements
 theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
-    obtain ⟨_, _, events, limit, walk, _, result, _⟩ := paired c c ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨_, _, events, limit, walk, _, result, _⟩ := paired c.toInvocation c.toInvocation ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨out, scheduled, outcome, accesses⟩ := realize c env walk result
     exact ⟨out, events, scheduled, limit, outcome,
       fun event seen access member => (List.mem_singleton.mp member).symm ▸ accesses event seen⟩
   · intro base c d envC envD same profile
-    obtain ⟨_, _, events, _, left, right, resultC, resultD⟩ := paired c d same
+    obtain ⟨_, _, events, _, left, right, resultC, resultD⟩ := paired c.toInvocation d.toInvocation same
     obtain ⟨outC, schedC, _, _⟩ := realize c envC left resultC
     obtain ⟨outD, schedD, _, _⟩ := realize d envD right resultD
     exact ⟨outC, outD, events, events.length, ⟨schedC, rfl⟩, ⟨schedD, rfl⟩⟩

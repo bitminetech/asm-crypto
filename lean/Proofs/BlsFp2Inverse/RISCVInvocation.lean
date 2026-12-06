@@ -81,7 +81,15 @@ structure Invocation (base : Addr) where
   inverseMatch : cpu.mem.read64 ((poolArea base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   inputReduced : (readLimbs cpu.mem (layout cpu).input).value < modulus ∧
     (readLimbs cpu.mem ((layout cpu).input + 48#64)).value < modulus
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
+  ambient : BorrowScope
+  ambientIncludes : ∀ p, (scope base cpu).protected p → ambient.protected p
+  ambientConstantReadOnly : ∀ p, constants base p → ¬ambient.exclusive p
+  permissions : ScopedPermissions ambient cpu.mem
+
+/-- Standalone callers use precisely the Fp2 inverse borrow. A containing native call
+    composes the same exact retirement under its wider borrow. -/
+structure ClosedInvocation (base : Addr) extends Invocation base where
+  exactScope : ambient = scope base cpu
 
 theorem frame_valid {base : Addr} (c : Invocation base) : (frame c.cpu).Valid :=
   stackRegion_valid _ _ c.stackAvailable

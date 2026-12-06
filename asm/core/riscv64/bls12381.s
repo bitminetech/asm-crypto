@@ -22,13 +22,15 @@
 .include "platform.inc"
 
 /* Frame of a non-leaf function: locals at sp, then ra and s0-s11. locals is a multiple of 16. */
-.macro ENTER locals
+.macro ENTER locals, save_s0=1
     addi    sp, sp, -(\locals + 112)
     UNWIND_ALLOC (\locals + 112)
     sd      ra, \locals(sp)
     UNWIND_SAVE ra, \locals
+    .if \save_s0
     sd      s0, \locals+8(sp)
     UNWIND_SAVE s0, \locals+8
+    .endif
     sd      s1, \locals+16(sp)
     UNWIND_SAVE s1, \locals+16
     sd      s2, \locals+24(sp)
@@ -54,12 +56,14 @@
     UNWIND_END_PROLOGUE
 .endm
 
-.macro LEAVE locals
+.macro LEAVE locals, save_s0=1
     UNWIND_BEGIN_EPILOGUE
     ld      ra, \locals(sp)
     UNWIND_RESTORE ra
+    .if \save_s0
     ld      s0, \locals+8(sp)
     UNWIND_RESTORE s0
+    .endif
     ld      s1, \locals+16(sp)
     UNWIND_RESTORE s1
     ld      s2, \locals+24(sp)
@@ -2818,9 +2822,9 @@ LOCAL_FUNCTION crypto_bls_fp6_mul_v
 END_FUNCTION crypto_bls_fp6_mul_v
 
 /*
- * crypto_bls_fp6_inverse(result, a): 1 / a (Fp6.inverse): t0 = a0^2 - xi
+ * crypto_bls_fp6_inverse(a, result): 1 / a (Fp6.inverse): t0 = a0^2 - xi
  * a1 a2, t1 = xi a2^2 - a0 a1, t2 = a1^2 - a0 a2, det = a0 t0 + xi a2 t1 +
- * xi a1 t2, and (t0, t1, t2) / det. result may be a.
+ * xi a1 t2, and (t0, t1, t2) / det. The result buffer is disjoint from a.
  */
 .set N6_T0, 0
 .set N6_T1, 96
@@ -2829,9 +2833,9 @@ END_FUNCTION crypto_bls_fp6_mul_v
 .set N6_U, 384
 .set N6_SIZE, 480
 LOCAL_FUNCTION crypto_bls_fp6_inverse
-    ENTER   N6_SIZE
-    mv      s1, a0
-    mv      s2, a1
+    ENTER   N6_SIZE, 0             # s0 is unused; retain the frame layout
+    mv      s1, a1
+    mv      s2, a0
     F2SQR   sp, N6_T0, s2, 0         # t0
     F2MUL   sp, N6_U, s2, 96, s2, 192
     F2NR    sp, N6_U, sp, N6_U
@@ -2854,7 +2858,11 @@ LOCAL_FUNCTION crypto_bls_fp6_inverse
     F2MUL   s1, 0, sp, N6_T0, sp, N6_U
     F2MUL   s1, 96, sp, N6_T1, sp, N6_U
     F2MUL   s1, 192, sp, N6_T2, sp, N6_U
-    LEAVE   N6_SIZE
+    .option push
+    .option norvc
+    addi    a0, zero, 0
+    .option pop
+    LEAVE   N6_SIZE, 0
 END_FUNCTION crypto_bls_fp6_inverse
 
 /* ---------------------------------------------------------------- Fp12 (Fp12.lean) */
@@ -2911,10 +2919,10 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     F6MUL   sp, N12_U, s2, 288, s2, 288
     C2      crypto_bls_fp6_mul_v, sp, N12_U, sp, N12_U
     F6SUB   sp, N12_N, sp, N12_N, sp, N12_U
-    C2      crypto_bls_fp6_inverse, sp, N12_N, sp, N12_N
-    F6MUL   sp, N12_U, s2, 288, sp, N12_N
-    C2      crypto_bls_fp6_neg, s1, 288, sp, N12_U
-    F6MUL   s1, 0, s2, 0, sp, N12_N
+    C2      crypto_bls_fp6_inverse, sp, N12_N, sp, N12_U
+    F6MUL   sp, N12_N, s2, 288, sp, N12_U
+    C2      crypto_bls_fp6_neg, s1, 288, sp, N12_N
+    F6MUL   s1, 0, s2, 0, sp, N12_U
     LEAVE   N12_SIZE
 END_FUNCTION crypto_bls_fp12_inverse
 

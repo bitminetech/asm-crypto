@@ -33,7 +33,7 @@ theorem Context.canWrite {base : Addr} {c : Invocation base} {s : CPU} (ctx : Co
 
 theorem segment_keeps_const {base address : Addr} {c : Invocation base}
     {bytes : List (Array UInt8)} {s t : CPU} {events : List (List Access)}
-    (path : Replay bytes address s events t) (permissions : ScopedPermissions (scope base c.cpu) s.mem)
+    (path : Replay bytes address s events t) (permissions : ScopedPermissions c.ambient s.mem)
     (p : Addr) (held : constants base p) : t.mem.cells p = s.mem.cells p := by
   induction path with
   | nil => rfl
@@ -42,7 +42,7 @@ theorem segment_keeps_const {base address : Addr} {c : Invocation base}
     have skip : ((curr.mem.perm p).w && !(curr.mem.perm p).x) = false := by
       cases own : (curr.mem.perm p).w && !(curr.mem.perm p).x
       · rfl
-      · exact False.elim (c.separated p (permissions.write p own) (.inr (.inl held)))
+      · exact False.elim (c.ambientConstantReadOnly p held (permissions.write p own))
     exact (ih (permissions.preserved same)).trans (op.protected_cell curr p grants skip)
 
 theorem Context.advance {base address : Addr} {c : Invocation base}

@@ -38,12 +38,12 @@ inductive SailPath {authority : BorrowScope} (env : MemorySchedule authority.pro
 
 theorem Native.borrowed {base : Addr} {c : Invocation base} {s t : CPU} {trace : List (List Access)}
     (path : Native c s trace t) :
-    ∀ e ∈ trace, ∀ a ∈ e, CallAccess (scope base c.cpu) (memoryEvent a) := by
+    ∀ e ∈ trace, ∀ a ∈ e, CallAccess c.ambient (memoryEvent a) := by
   induction path with
   | empty => simp
   | segment ctx _ path => exact path.borrowed_accesses (c.permissions.preserved ctx.permissions)
   | inverse ctx here path =>
-    exact Crypto.BlsFpInverse.RISCV64.native_borrowed_enclosing (inverse_held here)
+    exact Crypto.BlsFpInverse.RISCV64.native_borrowed_enclosing (fun p held => c.ambientIncludes p (inverse_held here p held))
       (c.permissions.preserved ctx.permissions) path
   | append _ _ first last =>
     intro e belongs a access
@@ -51,13 +51,13 @@ theorem Native.borrowed {base : Addr} {c : Invocation base} {s t : CPU} {trace :
       (fun firstHit => first e firstHit a access) (fun suffix => last e suffix a access)
 
 theorem Native.scheduled {base : Addr} {c : Invocation base} {s t : CPU} {trace : List (List Access)}
-    (path : Native c s trace t) (env : MemorySchedule (scope base c.cpu).protected)
-    (ram : ∀ p, (scope base c.cpu).protected p → RAMWindow p 1)
+    (path : Native c s trace t) (env : MemorySchedule c.ambient.protected)
+    (ram : ∀ p, c.ambient.protected p → RAMWindow p 1)
     (tick : Nat) {m : Machine} {current : CPU} (board : ScalarBoard m) (view : StateAgrees m current)
-    (agreement : BorrowAgreement (scope base c.cpu).protected s current) :
+    (agreement : BorrowAgreement c.ambient.protected s current) :
     ∃ mFinal out, SailPath env base tick m current trace mFinal out ∧
       StateAgrees mFinal out ∧ SystemRegistersAgree m mFinal ∧
-      BorrowAgreement (scope base c.cpu).protected t out := by
+      BorrowAgreement c.ambient.protected t out := by
   induction path generalizing tick m current with
   | empty => exact ⟨m, current, .empty _ _ _, view, fun _ _ => rfl, agreement⟩
   | segment ctx verified run =>
@@ -66,7 +66,7 @@ theorem Native.scheduled {base : Addr} {c : Invocation base} {s t : CPU} {trace 
     exact ⟨final, out, .segment path, state, stable, related⟩
   | inverse ctx here run =>
     obtain ⟨final, out, path, state, stable, related⟩ := Crypto.BlsFpInverse.RISCV64.enclosing_sail
-      _ (inverse_held here) (c.permissions.preserved ctx.permissions) run env tick agreement ram board view
+      _ (fun p held => c.ambientIncludes p (inverse_held here p held)) (c.permissions.preserved ctx.permissions) run env tick agreement ram board view
     exact ⟨final, out, .inverse path, state, stable, related⟩
   | @append s middle out head tail _ _ ihFirst ihLast =>
     obtain ⟨mMid, actual, first, midState, midStable, midRelated⟩ := ihFirst tick board view agreement

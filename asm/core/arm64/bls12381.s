@@ -3872,9 +3872,9 @@ LOCAL_FUNCTION crypto_bls_fp6_mul_v
 END_FUNCTION crypto_bls_fp6_mul_v
 
 /*
- * crypto_bls_fp6_inverse(result, a): 1 / a (Fp6.inverse): t0 = a0^2 - xi
+ * crypto_bls_fp6_inverse(a, result): 1 / a (Fp6.inverse): t0 = a0^2 - xi
  * a1 a2, t1 = xi a2^2 - a0 a1, t2 = a1^2 - a0 a2, det = a0 t0 + xi a2 t1 +
- * xi a1 t2, and (t0, t1, t2) / det. result may be a.
+ * xi a1 t2, and (t0, t1, t2) / det. The result buffer is disjoint from a.
  */
 .set N6_T0, 0
 .set N6_T1, 96
@@ -3884,8 +3884,8 @@ END_FUNCTION crypto_bls_fp6_mul_v
 .set N6_SIZE, 480
 LOCAL_FUNCTION crypto_bls_fp6_inverse
     ENTER   0, N6_SIZE
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    mov     x20, x0
     F2SQR   sp, N6_T0, x20, 0       /* t0 */
     F2MUL   sp, N6_U, x20, 96, x20, 192
     F2NR    sp, N6_U, sp, N6_U
@@ -3908,6 +3908,7 @@ LOCAL_FUNCTION crypto_bls_fp6_inverse
     F2MUL   x19, 0, sp, N6_T0, sp, N6_U
     F2MUL   x19, 96, sp, N6_T1, sp, N6_U
     F2MUL   x19, 192, sp, N6_T2, sp, N6_U
+    mov     w0, wzr
     LEAVE   0, N6_SIZE
 END_FUNCTION crypto_bls_fp6_inverse
 
@@ -3965,10 +3966,10 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     F6MUL   sp, N12_U, x20, 288, x20, 288
     C2      crypto_bls_fp6_mul_v, sp, N12_U, sp, N12_U
     F6SUB   sp, N12_N, sp, N12_N, sp, N12_U
-    C2      crypto_bls_fp6_inverse, sp, N12_N, sp, N12_N
-    F6MUL   sp, N12_U, x20, 288, sp, N12_N
-    C2      crypto_bls_fp6_neg, x19, 288, sp, N12_U
-    F6MUL   x19, 0, x20, 0, sp, N12_N
+    C2      crypto_bls_fp6_inverse, sp, N12_N, sp, N12_U
+    F6MUL   sp, N12_N, x20, 288, sp, N12_U
+    C2      crypto_bls_fp6_neg, x19, 288, sp, N12_N
+    F6MUL   x19, 0, x20, 0, sp, N12_U
     LEAVE   0, N12_SIZE
 END_FUNCTION crypto_bls_fp12_inverse
 

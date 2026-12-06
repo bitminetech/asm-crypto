@@ -103,7 +103,7 @@ def x86Instructions : List (Array UInt8) := [
 def x86BlsG2AffineCalls : List (Nat × String) := [(327, "488dbdc0000000488d3424e894ddffff")]
 def x86BlsSimpleSwuCalls : List (Nat × String) := [(249, "488dbc24a0020000488db42400030000e8a2c9ffff"), (315, "498d3c24488db424a0020000e860c9ffff"), (365, "488dbc24c0000000488db424a0020000e82ec9ffff")]
 def x86BlsIsoMapG2Calls : List (Nat × String) := [(812, "488dbc2420010000488db42440020000e82fc2ffff"), (882, "488dbc24e0010000488db42440020000e8e9c1ffff")]
-def x86BlsFp6InverseCalls : List (Nat × String) := [(435, "488dbc2420010000488db42480010000e828a1ffff")]
+def x86BlsFp6InverseCalls : List (Nat × String) := [(433, "488dbc2420010000488db42480010000e82aa1ffff")]
 
 def riscvCallOffsets : List Nat := [18, 32, 42, 50, 60, 72, 82]
 def riscvMulDelta : Int := -12240
@@ -153,6 +153,6 @@ def riscvInstructions : List (Array UInt8) := [
 def riscvBlsG2AffineCalls : List (Nat × String) := [(112, "1305090c8a85eff00fe1")]
 def riscvBlsSimpleSwuCalls : List (Nat × String) := [(150, "08150c06efe0bf9c"), (182, "4e850c15efe0bf9a"), (200, "88010c15efe09f99")]
 def riscvBlsIsoMapG2Calls : List (Nat × String) := [(374, "08128c04efe0afe7"), (404, "88138c04efe0cfe5")]
-def riscvBlsFp6InverseCalls : List (Nat × String) := [(238, "08120c03efd02fbc")]
+def riscvBlsFp6InverseCalls : List (Nat × String) := [(236, "08120c03efd04fbc")]
 
 end Crypto.BlsFp2Inverse
