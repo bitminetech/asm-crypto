@@ -1093,3 +1093,6 @@ END_FUNCTION crypto_p256_mod_sub
 /* n - 2: the exponent of 1 / a mod n. */
 327:
     .quad   0xF3B9CAC2FC63254F, 0xBCE6FAADA7179E84, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFF00000000
+
+/* Preserve the text extent used by the linked Ed25519 and KZG images. */
+    .space 16
