@@ -119,6 +119,11 @@ RECIPES = {
         "tests/runner/lean/BlsFp2InverseVectors.lean",
         "tests/runner/lean/CheckBlsFp2Inverse.lean",
     ),
+    "bls-g2-affine": (
+        "Proofs.BlsG2AffineEqual",
+        "tests/runner/lean/BlsG2AffineVectors.lean",
+        "tests/runner/lean/CheckBlsG2Affine.lean",
+    ),
     "bls-fp6-inverse": (
         "Proofs.BlsFp6InverseEqual",
         "tests/runner/lean/BlsFp6InverseVectors.lean",

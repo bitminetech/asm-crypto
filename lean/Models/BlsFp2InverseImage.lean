@@ -44,7 +44,7 @@ def arm64Instructions : List (Array UInt8) := [
   #[0xfd, 0x7b, 0xc2, 0xa8],
   #[0xc0, 0x03, 0x5f, 0xd6]
 ]
-def arm64BlsG2AffineCalls : List (Nat × String) := [(220, "80020391e10300919dfbff97")]
+def arm64BlsG2AffineCalls : List (Nat × String) := [(48, "80020391e1030091c8fbff97")]
 def arm64BlsSimpleSwuCalls : List (Nat × String) := [(212, "e0830a91e1030c9127f8ff97"), (256, "a0020091e1830a911cf8ff97"), (284, "e0030391e1830a9115f8ff97")]
 def arm64BlsIsoMapG2Calls : List (Nat × String) := [(584, "e0830491e1030991f6f6ff97"), (628, "e0830791e1030991ebf6ff97")]
 def arm64BlsFp6InverseCalls : List (Nat × String) := [(308, "e0830491e10306917befff97")]
@@ -100,7 +100,7 @@ def x86Instructions : List (Array UInt8) := [
   #[0x5b],
   #[0xc3]
 ]
-def x86BlsG2AffineCalls : List (Nat × String) := [(327, "488dbdc0000000488d3424e894ddffff")]
+def x86BlsG2AffineCalls : List (Nat × String) := [(34, "488dbdc0000000488d3424e8b9deffff")]
 def x86BlsSimpleSwuCalls : List (Nat × String) := [(249, "488dbc24a0020000488db42400030000e8a2c9ffff"), (315, "498d3c24488db424a0020000e860c9ffff"), (365, "488dbc24c0000000488db424a0020000e82ec9ffff")]
 def x86BlsIsoMapG2Calls : List (Nat × String) := [(812, "488dbc2420010000488db42440020000e82fc2ffff"), (882, "488dbc24e0010000488db42440020000e8e9c1ffff")]
 def x86BlsFp6InverseCalls : List (Nat × String) := [(433, "488dbc2420010000488db42480010000e82aa1ffff")]
@@ -150,7 +150,7 @@ def riscvInstructions : List (Array UInt8) := [
   #[0x09, 0x61],
   #[0x82, 0x80]
 ]
-def riscvBlsG2AffineCalls : List (Nat × String) := [(112, "1305090c8a85eff00fe1")]
+def riscvBlsG2AffineCalls : List (Nat × String) := [(38, "1305090c8a85eff0afe5")]
 def riscvBlsSimpleSwuCalls : List (Nat × String) := [(150, "08150c06efe0bf9c"), (182, "4e850c15efe0bf9a"), (200, "88010c15efe09f99")]
 def riscvBlsIsoMapG2Calls : List (Nat × String) := [(374, "08128c04efe0afe7"), (404, "88138c04efe0cfe5")]
 def riscvBlsFp6InverseCalls : List (Nat × String) := [(236, "08120c03efd04fbc")]

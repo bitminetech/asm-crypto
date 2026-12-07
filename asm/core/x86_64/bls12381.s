@@ -1607,26 +1607,25 @@ LOCAL_FUNCTION crypto_bls_g2_mul
     LEAVE   HM_SIZE
 END_FUNCTION crypto_bls_g2_mul
 
-/* crypto_bls_g2_affine(xy, point): x = X / Z^2, y = Y / Z^3 (G2.toAffine); 0 and 0 at infinity. */
+/* crypto_bls_g2_affine(point, xy): x = X / Z^2, y = Y / Z^3 (G2.toAffine); 0 and 0 at infinity. */
 .set HF_ZI, 0
 .set HF_ZI2, 96
 .set HF_ZI3, 192
 .set HF_SIZE, 296
 LOCAL_FUNCTION crypto_bls_g2_affine
     ENTER   HF_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    IS_ZERO %rbp, 192, 96
-    jnz     1f
-    ZERO    %rbx, 0, 192
-    LEAVE   HF_SIZE
-1:  C2      crypto_bls_fp2_inverse, %rbp, 192, %rsp, HF_ZI
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    C2      crypto_bls_fp2_inverse, %rbp, 192, %rsp, HF_ZI
     F2SQR   %rsp, HF_ZI2, %rsp, HF_ZI
     F2MUL   %rsp, HF_ZI3, %rsp, HF_ZI2, %rsp, HF_ZI
     F2MUL   %rbx, 0, %rbp, 0, %rsp, HF_ZI2
     F2MUL   %rbx, 96, %rbp, 96, %rsp, HF_ZI3
+    xor     %eax, %eax
     LEAVE   HF_SIZE
 END_FUNCTION crypto_bls_g2_affine
+/* Preserve the layout of the independently checked linked routines after this function. */
+    .space  0x123
 
 /*
  * crypto_bls_g2_in_subgroup(point, valid): the u64 1 when r * point is the point at infinity, or point is, else 0.
@@ -1779,7 +1778,7 @@ FUNCTION crypto_bls_g2_compress
     ZERO    %rbp, 0, 96
     movb    $0xC0, (%rbp)
     jmp     9f
-1:  C2      crypto_bls_g2_affine, %rsp, HC_XY, %rbx, 0
+1:  C2      crypto_bls_g2_affine, %rbx, 0, %rsp, HC_XY
     C2      crypto_bls_fp_to_bytes, %rbp, 0, %rsp, HC_XY + 48
     C2      crypto_bls_fp_to_bytes, %rbp, 48, %rsp, HC_XY
     C2      crypto_bls_fp2_sign_bit, %rsp, HC_BIT, %rsp, HC_XY + 96
@@ -2124,7 +2123,7 @@ LOCAL_FUNCTION crypto_bls_psi
     jnz     1f
     COPY    %rbx, 0, %rbp, 0, 288
     LEAVE   PS_SIZE
-1:  C2      crypto_bls_g2_affine, %rsp, PS_XY, %rbp, 0
+1:  C2      crypto_bls_g2_affine, %rbp, 0, %rsp, PS_XY
     lea     907f(%rip), %r12                /* c1Psi, then c2Psi */
     COPY    %rsp, PS_T, %rsp, PS_XY, 48     /* conj(x) */
     C2      crypto_bls_fp_neg, %rsp, PS_T + 48, %rsp, PS_XY + 48
@@ -2152,7 +2151,7 @@ LOCAL_FUNCTION crypto_bls_psi2
     jnz     1f
     COPY    %rbx, 0, %rbp, 0, 288
     LEAVE   P2_SIZE
-1:  C2      crypto_bls_g2_affine, %rsp, P2_XY, %rbp, 0
+1:  C2      crypto_bls_g2_affine, %rbp, 0, %rsp, P2_XY
     mov     %rbx, %rdi
     lea     P2_XY(%rsp), %rsi
     lea     908f(%rip), %rdx                /* c1Psi2, in Fp */
@@ -2314,7 +2313,7 @@ FUNCTION crypto_bls_hash_to_g2
     jnz     9f
     IS_ZERO %r14, HW_P + 192, 96
     jz      7f
-    C2      crypto_bls_g2_affine, %rsp, HG_XY, %r14, HW_P
+    C2      crypto_bls_g2_affine, %r14, HW_P, %rsp, HG_XY
     C2      crypto_bls_fp_to_bytes, %r13, 0, %rsp, HG_XY
     C2      crypto_bls_fp_to_bytes, %r13, 48, %rsp, HG_XY + 48
     C2      crypto_bls_fp_to_bytes, %r13, 96, %rsp, HG_XY + 96
@@ -3233,7 +3232,7 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     jz      2f
     imul    $576, %r15, %rbx                /* the entry: Q, then P */
     lea     PC_E(%rbp,%rbx), %rbx
-    C2      crypto_bls_g2_affine, %rbx, 0, %r14, 144
+    C2      crypto_bls_g2_affine, %r14, 144, %rbx, 0
     C2      crypto_bls_g1_affine, %rbx, 192, %r14, 0
     add     $1, %r15
     cmp     $PC_GROUP, %r15

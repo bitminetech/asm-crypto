@@ -92,6 +92,7 @@
  * | crypto_bls_g1_add_affine             | L0   | point, xy, result                                      | docs/reference/bls12-381.md#function-crypto_bls_g1_add_affine |
  * | crypto_bls_g1_neg                    | L2   | point, negated                                         | docs/reference/bls12-381.md        |
  * | crypto_bls_g2_add                    | L0   | first, second, result                                  | docs/reference/bls12-381.md#function-crypto_bls_g2_add |
+ * | crypto_bls_g2_affine                 | L0   | point, xy                                              | docs/reference/bls12-381.md#function-crypto_bls_g2_affine |
  * | crypto_bls_g2_decode                 | L2   | bytes, point                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_g2_compress               | L2   | point, bytes                                           | docs/reference/bls12-381.md        |
  * | crypto_bls_expand_message_xmd        | L2   | message, dst, length, scratch, uniform                 | docs/reference/hash-to-curve.md    |
