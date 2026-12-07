@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_ed25519_public_key_linked_images import linked_extents
+from check_ed25519_public_key_linked_images import LITERAL_CONSTRUCTORS, PROFILE_NAMES, linked_extents
 from hmac_equal import ED25519_PUBLIC_KEY, expected_statement, source_digest
 from tick_tables import ISAS, table
 
@@ -40,9 +40,18 @@ class Ed25519PublicKeyRegistrationTests(unittest.TestCase):
         routines = linked_extents(source, "routineExtent")
         constants = linked_extents(source, "literalExtent")
         self.assertEqual(len(routines), 5 * 16)
-        self.assertEqual(len(constants), 5 * 5)
+        profiles = set(PROFILE_NAMES.values())
+        self.assertEqual(set(constants), {
+            (profile, literal) for profile in profiles for literal in LITERAL_CONSTRUCTORS.values()
+        })
+        self.assertEqual({
+            profile: constants[profile, "blockCount"] for profile in profiles
+        }, {
+            "armUnix": (-8, 8), "armWindows": (27512, 8),
+            "x86Unix": (0, 0), "x86Windows": (0, 0), "rvLinux": (0, 0),
+        })
         self.assertEqual(routines["rvLinux", "publicKey"], (0, 96))
-        self.assertEqual(routines["rvLinux", "shaBlocks"], (-2240, 1536))
+        self.assertEqual(routines["rvLinux", "shaBlocks"], (-2256, 1540))
 
     def test_receipt_needs_runtime_results_and_does_not_tick_siblings(self):
         with TemporaryDirectory() as directory:
