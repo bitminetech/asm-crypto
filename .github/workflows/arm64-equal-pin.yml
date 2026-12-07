@@ -1782,6 +1782,110 @@ jobs:
         with:
           name: p256-point-load-equal-checked
           path: checked/checked-equal-p256-point-load.json
+      - name: Validate P-256 point addition on the seven targets
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-add-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.P256_POINT_ADD_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.P256_POINT_ADD_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-point-add-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --p256-point-add \
+            --candidate candidate --evidence proof-downloads/p256-point-add-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/p256-point-add-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-p256-point-add.json
+      - name: Publish P-256 point addition technical receipt
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-add-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: p256-point-add-equal-checked
+          path: checked/checked-equal-p256-point-add.json
+      - name: Validate P-256 point doubling on the seven targets
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-double-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.P256_POINT_DOUBLE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.P256_POINT_DOUBLE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-point-double-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --p256-point-double \
+            --candidate candidate --evidence proof-downloads/p256-point-double-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/p256-point-double-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-p256-point-double.json
+      - name: Publish P-256 point doubling technical receipt
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-double-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: p256-point-double-equal-checked
+          path: checked/checked-equal-p256-point-double.json
+      - name: Validate P-256 point affine conversion on the seven targets
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-affine-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.P256_POINT_AFFINE_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.P256_POINT_AFFINE_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-point-affine-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --p256-point-affine \
+            --candidate candidate --evidence proof-downloads/p256-point-affine-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/p256-point-affine-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-p256-point-affine.json
+      - name: Publish P-256 point affine conversion technical receipt
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-affine-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: p256-point-affine-equal-checked
+          path: checked/checked-equal-p256-point-affine.json
+      - name: Validate P-256 point multiplication on the seven targets
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-mul-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.P256_POINT_MUL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.P256_POINT_MUL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/p256-point-mul-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --p256-point-mul \
+            --candidate candidate --evidence proof-downloads/p256-point-mul-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/p256-point-mul-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-p256-point-mul.json
+      - name: Publish P-256 point multiplication technical receipt
+        if: >-
+          matrix.shard == 2 &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'p256-point-mul-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: p256-point-mul-equal-checked
+          path: checked/checked-equal-p256-point-mul.json
       - name: Validate secp256k1 modular Montgomery exponentiation on the seven targets
         if: >-
           matrix.shard == 2 &&

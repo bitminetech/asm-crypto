@@ -1,0 +1,36 @@
+import Proofs.P256PointMul.ARMBoundaryTrace
+import Proofs.P256PointMul.ARMLoopTrace
+
+namespace Crypto.P256.PointMul.ARM64
+
+open Arm64 (State)
+open Crypto.ARM64.Linked (LinkedExecution)
+
+set_option maxRecDepth 17000
+set_option maxHeartbeats 10000000
+
+theorem Invocation.execute_pair {base : BitVec 64} {s t : State}
+    (cS : Invocation base s) (cT : Invocation base t) (same : SameEntry s t)
+    (p q : Point) (sInput : PointAdd.ARM64.readPoint s (inputBuffer s).base = residues p)
+    (tInput : PointAdd.ARM64.readPoint t (inputBuffer t).base = residues q) :
+    ∃ a b events, LinkedExecution (imageAt base) s events a ∧ LinkedExecution (imageAt base) t events b ∧
+      Result s a (Crypto.P256.ModAdd.ARM64.readLimbs s.mem (scalarBuffer s).base).value p ∧
+      Result t b (Crypto.P256.ModAdd.ARM64.readLimbs t.mem (scalarBuffer t).base).value q := by
+  obtain ⟨a, sEvents, aPath, aResult, _, aTrace⟩ := cS.execute p sInput
+  obtain ⟨b, tEvents, bPath, bResult, _, bTrace⟩ := cT.execute q tInput
+  obtain ⟨aMid, ao, al, ac, aLoop, aFrame, aPC, aLive, aoEq, acEq, aEq⟩ := aTrace.phases
+  obtain ⟨bMid, bo, bl, bc, bLoop, bFrame, bPC, bLive, boEq, bcEq, bEq⟩ := bTrace.phases
+  obtain ⟨_, aStart⟩ := cS.start p sInput
+  obtain ⟨_, bStart⟩ := cT.start q tInput
+  have atStart : LoopPublic (enteredLoop s) (enteredLoop t) :=
+    ⟨aStart.stack.trans ((congrArg (fun v => v - 384#64) same.stack).trans bStart.stack.symm),
+      aStart.scalar.trans (same.input.trans bStart.scalar.symm),
+      aStart.output.trans (same.output.trans bStart.output.symm)⟩
+  obtain ⟨sameLoop, atEnd⟩ := aLoop.paired atStart bLoop
+  have sameEntry := cS.entry_pair cT same aStart.loop.work.active bStart.loop.work.active
+  have sameOutput := output_pair (aPC.trans bPC.symm) atEnd.stack atEnd.output aLive bLive
+  have sameAll : sEvents = tEvents := by
+    rw [aEq, bEq, aoEq, boEq, acEq, bcEq, sameEntry, sameLoop, sameOutput, same.stack, same.ret]
+  exact ⟨a, b, sEvents, aPath, sameAll.symm ▸ bPath, aResult, bResult⟩
+
+end Crypto.P256.PointMul.ARM64

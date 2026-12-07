@@ -516,6 +516,26 @@ RECIPES = {
         "tests/runner/lean/P256PointLoadVectors.lean",
         "tests/runner/lean/CheckP256PointLoad.lean",
     ),
+    "p256-point-double": (
+        "Proofs.P256PointDoubleEqual",
+        "tests/runner/lean/P256PointDoubleVectors.lean",
+        "tests/runner/lean/CheckP256PointDouble.lean",
+    ),
+    "p256-point-add": (
+        "Proofs.P256PointAddEqual",
+        "tests/runner/lean/P256PointAddVectors.lean",
+        "tests/runner/lean/CheckP256PointAdd.lean",
+    ),
+    "p256-point-affine": (
+        "Proofs.P256PointAffineEqual",
+        "tests/runner/lean/P256PointAffineVectors.lean",
+        "tests/runner/lean/CheckP256PointAffine.lean",
+    ),
+    "p256-point-mul": (
+        "Proofs.P256PointMulEqual",
+        "tests/runner/lean/P256PointMulVectors.lean",
+        "tests/runner/lean/CheckP256PointMul.lean",
+    ),
     "x25519-add": (
         "Proofs.Ed25519FreezeEqual",
         "tests/runner/lean/X25519AddVectors.lean",

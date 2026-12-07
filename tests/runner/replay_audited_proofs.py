@@ -16,6 +16,8 @@ def main():
     parser.add_argument("audits", nargs="+", type=Path)
     parser.add_argument("--isa-module", nargs=2, action="append", metavar=("ISA", "MODULE"),
                         help="replay this ISA in a separate process to bound memory use")
+    parser.add_argument("--lean-thread-stack-kb", type=int,
+                        help="override Lean's worker thread stack size for fresh replay")
     args = parser.parse_args()
     names = set()
     for audit in args.audits:
@@ -30,9 +32,12 @@ def main():
         assigned = set().union(*(claims for _, claims in runs))
         if assigned != names or sum(len(claims) for _, claims in runs) != len(names):
             parser.error("each audited declaration must belong to exactly one ISA replay")
+    lean_options = []
+    if args.lean_thread_stack_kb is not None:
+        lean_options.append(f"--tstack={args.lean_thread_stack_kb}")
     for module, claims in runs:
         subprocess.run(
-            ["lake", "env", "lean", "--run", "tests/runner/lean/ReplayEqual.lean", module, *sorted(claims)],
+            ["lake", "env", "lean", *lean_options, "--run", "tests/runner/lean/ReplayEqual.lean", module, *sorted(claims)],
             check=True,
         )
 

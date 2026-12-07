@@ -915,6 +915,62 @@ P256_POINT_LOAD = Proof(
 MODULAR_PROOFS[P256_POINT_LOAD.name] = P256_POINT_LOAD
 
 
+def check_p256_point_double_artifacts(build, nm, root):
+    from check_p256_point_double_linked_images import check
+    return check(build, nm, root)
+
+
+P256_POINT_DOUBLE = Proof(
+    "p256-point-double", "P256.PointDouble", "docs/reference/p256.md",
+    ("crypto_p256_point_double",), check_p256_point_double_artifacts, KECCAK.targets,
+    module="P256PointDoubleEqual", review_name="p256-point-double",
+    result_functions=P256_MOD_ADD.result_functions,
+)
+MODULAR_PROOFS[P256_POINT_DOUBLE.name] = P256_POINT_DOUBLE
+
+
+def check_p256_point_add_artifacts(build, nm, root):
+    from check_p256_point_add_linked_images import check
+    return check(build, nm, root)
+
+
+P256_POINT_ADD = Proof(
+    "p256-point-add", "P256.PointAdd", "docs/reference/p256.md",
+    ("crypto_p256_point_add",), check_p256_point_add_artifacts, KECCAK.targets,
+    module="P256PointAddEqual", review_name="p256-point-add",
+    result_functions=P256_MOD_ADD.result_functions,
+)
+MODULAR_PROOFS[P256_POINT_ADD.name] = P256_POINT_ADD
+
+
+def check_p256_point_affine_artifacts(build, nm, root):
+    from check_p256_point_affine_linked_images import check
+    return check(build, nm, root)
+
+
+P256_POINT_AFFINE = Proof(
+    "p256-point-affine", "P256.PointAffine", "docs/reference/p256.md",
+    ("crypto_p256_point_affine",), check_p256_point_affine_artifacts, KECCAK.targets,
+    module="P256PointAffineEqual", review_name="p256-point-affine",
+    result_functions=P256_MOD_ADD.result_functions,
+)
+MODULAR_PROOFS[P256_POINT_AFFINE.name] = P256_POINT_AFFINE
+
+
+def check_p256_point_mul_artifacts(build, nm, root):
+    from check_p256_point_mul_linked_images import check
+    return check(build, nm, root)
+
+
+P256_POINT_MUL = Proof(
+    "p256-point-mul", "P256.PointMul", "docs/reference/p256.md",
+    ("crypto_p256_point_mul",), check_p256_point_mul_artifacts, KECCAK.targets,
+    module="P256PointMulEqual", review_name="p256-point-mul",
+    result_functions=P256_MOD_ADD.result_functions,
+)
+MODULAR_PROOFS[P256_POINT_MUL.name] = P256_POINT_MUL
+
+
 def check_bls_fp_mul_artifacts(build, nm, root):
     from check_bls_fp_mul_linked_images import check
     return check(build, nm, root)

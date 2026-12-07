@@ -1,0 +1,78 @@
+import Proofs.P256PointAffine.RISCVPowerView
+import Proofs.P256PointAffine.Arithmetic
+import Proofs.P256ModPow.RISCVResult
+import Proofs.P256ModPow.RISCVPublicCall
+
+namespace Crypto.P256.PointAffine.RISCV64
+
+open Crypto.RISCV64 (Addr CPU BorrowAgreement)
+open Crypto.RISCV64.Linked (Replay)
+open Crypto.P256.ModAdd.RISCV64 (readLimbs)
+open Crypto.P256.ModAdd.ARM64 (wordAt)
+open Crypto.P256.ModPow.RISCV64 (Invocation initialModulus initialBase initialExponent configuration input
+  exponentInput destination scopeAt)
+open Crypto.BlsFp6Mul.RISCV64 (view view_mem view_register view_pc restricted_read64)
+open EthLib.Base.ByteOrder (ofLE ofLE_toLE)
+
+set_option maxRecDepth 19000
+set_option maxHeartbeats 6500000
+
+noncomputable def powerView (base : Addr) (s : CPU) : CPU :=
+  view (scopeAt (powerBase base) s) s
+
+theorem view_limbs (scope : Crypto.Baseline.BorrowScope) (s : CPU) (address : Addr) :
+    readLimbs (view scope s).mem address = readLimbs s.mem address := by
+  simp only [readLimbs, wordAt, view_mem, restricted_read64]
+
+theorem read_power_result {base : Addr} (c : Invocation base) (z : Nat)
+    (modulus : initialModulus c.cpu = prime) (initial : initialBase c.cpu = z)
+    (power : initialExponent c.cpu = exponent) :
+    (readLimbs c.returned.mem (destination c.cpu).base).value =
+      Crypto.P256.ModPow.referenceValue prime z exponent := by
+  have modulusFit : initialModulus c.cpu < 256 ^ 32 :=
+    (readLimbs c.cpu.mem (configuration c.cpu).base).value_lt
+  have inputFit : initialBase c.cpu < 256 ^ 32 := (readLimbs c.cpu.mem (input c.cpu).base).value_lt
+  have exponentFit : initialExponent c.cpu < 256 ^ 32 :=
+    (readLimbs c.cpu.mem (exponentInput c.cpu).base).value_lt
+  have actual := congrArg ofLE (c.result_bytes (BorrowAgreement.refl _ _))
+  have fits : (readLimbs c.returned.mem (destination c.cpu).base).value < 256 ^ 32 := (readLimbs c.returned.mem (destination c.cpu).base).value_lt
+  have resultFit : Crypto.P256.ModPow.referenceValue prime z exponent < 256 ^ 32 := by
+    unfold Crypto.P256.ModPow.referenceValue Crypto.P256.ModPow.encodeMont
+    exact (Nat.mod_lt _ (by decide : 0 < prime)).trans (by decide +kernel)
+  rw [Invocation.expected, Crypto.P256.ModPow.referenceBytes] at actual
+  simp only [ofLE_toLE, Nat.mod_eq_of_lt fits, Nat.mod_eq_of_lt modulusFit, Nat.mod_eq_of_lt inputFit,
+    Nat.mod_eq_of_lt exponentFit] at actual
+  simpa only [modulus, initial, power, Nat.mod_eq_of_lt resultFit] using actual
+
+structure Powered (base : Addr) (s t : CPU) (z : Nat) : Prop where
+  value : (readLimbs t.mem (destination s).base).value = Crypto.P256.ModPow.referenceValue prime z exponent
+  stack : t.reg 2#5 = s.reg 2#5
+  output : t.reg 9#5 = s.reg 9#5
+  input : t.reg 18#5 = s.reg 18#5
+  modulus : t.reg 27#5 = s.reg 27#5
+  pc : t.pc = s.reg 1#5
+  memory : ∀ p, ¬(scopeAt (powerBase base) s).exclusive p → t.mem.cells p = s.mem.cells p
+
+theorem execute_power {base : Addr} (s : CPU) (c : Invocation (powerBase base)) (z : Nat)
+    (entry : c.cpu = powerView base s)
+    (modulus : initialModulus c.cpu = prime) (initial : initialBase c.cpu = z)
+    (power : initialExponent c.cpu = exponent) :
+    ∃ t, Replay (imagesAt base) s c.trace t ∧ Powered base s t z := by
+  obtain ⟨t, path, result, outside⟩ := restore_power_view c.execution s entry
+  have value := read_power_result c z modulus initial power
+  have stable := c.restored
+  have stk := stable.1
+  have out := stable.2.2 2
+  have src := stable.2.2 3
+  have pool := stable.2.2 12
+  have ret := stable.2.1
+  rw [entry, result] at value stk out src pool ret
+  refine ⟨t, embed_power path, ?_, ?_, ?_, ?_, ?_, ?_, outside⟩
+  · simpa only [destination, powerView, view_register, view_limbs] using value
+  · simpa only [powerView, view_register] using stk
+  · simpa only [powerView, view_register] using out
+  · simpa only [powerView, view_register] using src
+  · simpa only [powerView, view_register] using pool
+  · simpa only [powerView, view_pc, view_register] using ret
+
+end Crypto.P256.PointAffine.RISCV64
