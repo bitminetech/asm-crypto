@@ -40,12 +40,12 @@ inductive SailPath {authority : BorrowScope} (env : MemorySchedule authority.pro
 
 theorem image_held {base : Addr} (c : Invocation base) (i : Image) (off : Nat)
     (valid : off < byteLength i.bytes + 2) :
-    (scope c.cpu).protected (i.address c.cpu + BitVec.ofNat 64 off) :=
-  .inl (.inl ⟨i, caller_region_contains_offset (i.region c.cpu) (c.placement i).window.noWrap off valid⟩)
+    c.ambient.protected (i.address c.cpu + BitVec.ofNat 64 off) :=
+  c.ambientIncludes _ (.inl (.inl ⟨i, caller_region_contains_offset (i.region c.cpu) (c.placement i).window.noWrap off valid⟩))
 
 theorem Native.borrowed {base : Addr} {c : Invocation base} {s t : CPU} {events}
     (path : Native c s events t) :
-    ∀ e ∈ events, ∀ a ∈ e, CallAccess (scope c.cpu) (memoryEvent a) := by
+    ∀ e ∈ events, ∀ a ∈ e, CallAccess c.ambient (memoryEvent a) := by
   induction path with
   | nil => simp
   | segment ctx _ run => exact run.borrowed_accesses (c.permissions.preserved ctx.permissions)
@@ -58,12 +58,12 @@ theorem Native.borrowed {base : Addr} {c : Invocation base} {s t : CPU} {events}
 private theorem realize_segment {base : Addr} {c : Invocation base} {i : Image} {s t initial : CPU}
     {events : List (List Access)} (path : Replay i.bytes (i.address c.cpu) s events t)
     (ordinary : ∀ r, i ≠ .inverse r) (ctx : Context c s)
-    (env : MemorySchedule (scope c.cpu).protected) (tick : Nat)
-    (agree : BorrowAgreement (scope c.cpu).protected s initial)
-    (ram : ∀ p, (scope c.cpu).protected p → RAMWindow p 1)
+    (env : MemorySchedule c.ambient.protected) (tick : Nat)
+    (agree : BorrowAgreement c.ambient.protected s initial)
+    (ram : ∀ p, c.ambient.protected p → RAMWindow p 1)
     {machine : Machine} (board : ScalarBoard machine) (state : StateAgrees machine initial) :
     ∃ final out, SailRun env tick machine initial events final out ∧ StateAgrees final out ∧
-      SystemRegistersAgree machine final ∧ BorrowAgreement (scope c.cpu).protected t out := by
+      SystemRegistersAgree machine final ∧ BorrowAgreement c.ambient.protected t out := by
   have held := image_held c i
   have permissions := c.permissions.preserved ctx.permissions
   have borrowed := path.borrowed_accesses permissions
@@ -85,14 +85,14 @@ private theorem realize_segment {base : Addr} {c : Invocation base} {i : Image} 
 
 set_option maxHeartbeats 4000000 in
 theorem Native.scheduled {base : Addr} {c : Invocation base} {s t : CPU} {events}
-    (path : Native c s events t) (env : MemorySchedule (scope c.cpu).protected)
-    (ram : ∀ p, (scope c.cpu).protected p → RAMWindow p 1)
+    (path : Native c s events t) (env : MemorySchedule c.ambient.protected)
+    (ram : ∀ p, c.ambient.protected p → RAMWindow p 1)
     (tick : Nat) {machine : Machine} {current : CPU}
     (board : ScalarBoard machine) (state : StateAgrees machine current)
-    (agree : BorrowAgreement (scope c.cpu).protected s current) :
+    (agree : BorrowAgreement c.ambient.protected s current) :
     ∃ final out, SailPath env (inverseBase c.cpu) tick machine current events final out ∧
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧
-      BorrowAgreement (scope c.cpu).protected t out := by
+      BorrowAgreement c.ambient.protected t out := by
   induction path generalizing tick machine current with
   | nil => exact ⟨machine, current, .nil _ _ _, state, fun _ _ => rfl, agree⟩
   | segment ctx ordinary run =>

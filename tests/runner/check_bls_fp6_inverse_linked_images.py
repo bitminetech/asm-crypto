@@ -27,7 +27,7 @@ CALL_ORDER = tuple(child.LEAF for child in (
     inverse, mul, mul, mul,
 ))
 PARENT = "crypto_bls_fp12_inverse"
-PARENT_SIZES = {"arm64": 0xBC, "x86_64": 0xCC, "riscv64": 0xC8}
+PARENT_SIZES = {"arm64": 0xC0, "x86_64": 0xCE, "riscv64": 0xC8}
 
 
 def inspect(path, os_name, isa, children, nm, objdump):

@@ -2905,16 +2905,16 @@ LOCAL_FUNCTION crypto_bls_fp12_conjugate
 END_FUNCTION crypto_bls_fp12_conjugate
 
 /*
- * crypto_bls_fp12_inverse(result, a): (a0 / n, -a1 / n), n = a0^2 - v a1^2
- * (Fp12.inverse). result may be a.
+ * crypto_bls_fp12_inverse(a, result): (a0 / n, -a1 / n), n = a0^2 - v a1^2
+ * (Fp12.inverse). The input and output are disjoint.
  */
 .set N12_N, 0
 .set N12_U, 288
 .set N12_SIZE, 576
 LOCAL_FUNCTION crypto_bls_fp12_inverse
-    ENTER   N12_SIZE
-    mv      s1, a0
-    mv      s2, a1
+    ENTER   N12_SIZE, 0
+    mv      s1, a1
+    mv      s2, a0
     F6MUL   sp, N12_N, s2, 0, s2, 0
     F6MUL   sp, N12_U, s2, 288, s2, 288
     C2      crypto_bls_fp6_mul_v, sp, N12_U, sp, N12_U
@@ -2923,7 +2923,16 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     F6MUL   sp, N12_N, s2, 288, sp, N12_U
     C2      crypto_bls_fp6_neg, s1, 288, sp, N12_N
     F6MUL   s1, 0, s2, 0, sp, N12_U
-    LEAVE   N12_SIZE
+    .option push
+    .option norvc
+    addi    a0, zero, 0
+    .option pop
+    LEAVE   N12_SIZE, 0
+    /* Keep following linked code at its existing offsets. */
+    .option push
+    .option norvc
+    nop
+    .option pop
 END_FUNCTION crypto_bls_fp12_inverse
 
 /*
@@ -3311,7 +3320,7 @@ LOCAL_FUNCTION crypto_bls_final_exponentiation
     mv      s2, a1
     mv      s3, a2                          # work
     lla     s4, 927f                        # |x|, |x| + 1, (|x| + 1) / 3
-    C2      crypto_bls_fp12_inverse, s3, FE_U, s2, 0 # t = conj(f) / f
+    C2      crypto_bls_fp12_inverse, s2, 0, s3, FE_U # t = conj(f) / f
     C2      crypto_bls_fp12_conjugate, s3, FE_T, s2, 0
     F12MUL  s3, FE_T, s3, FE_T, s3, FE_U
     C2      crypto_bls_fp12_frobenius, s3, FE_M, s3, FE_T # m = frob(frob(t)) t

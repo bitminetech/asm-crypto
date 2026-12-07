@@ -124,6 +124,11 @@ RECIPES = {
         "tests/runner/lean/BlsFp6InverseVectors.lean",
         "tests/runner/lean/CheckBlsFp6Inverse.lean",
     ),
+    "bls-fp12-inverse": (
+        "Proofs.BlsFp12InverseEqual",
+        "tests/runner/lean/BlsFp12InverseVectors.lean",
+        "tests/runner/lean/CheckBlsFp12Inverse.lean",
+    ),
     "bls-fp-sign-bit": (
         "Proofs.BlsFpSignBitEqual",
         "tests/runner/lean/BlsFpSignBitVectors.lean",

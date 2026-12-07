@@ -64,7 +64,7 @@ private theorem Context.step {base : Addr} {c : Invocation base} {s : CPU} (ctx 
     have cannotWrite : ((s.mem.perm p).w && !(s.mem.perm p).x) = false := by
       cases w : (s.mem.perm p).w && !(s.mem.perm p).x
       · rfl
-      · exact False.elim (c.separated p (permissions.write p w) (.inr (.inl held)))
+      · exact False.elim (c.ambientConstantReadOnly p held (permissions.write p w))
     exact (op.protected_cell s p granted cannotWrite).trans (ctx.constant p held)
 
 theorem Context.advance {base atCode : Addr} {c : Invocation base} {s t : CPU}
