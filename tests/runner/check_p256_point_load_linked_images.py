@@ -98,8 +98,8 @@ def inspect(path, os_name, isa, nm, expected, tables):
             data = pe_code_at(path, isa, address, len(table), leaf=ENTRY)
         require(data == table, f"{path}: P-256 constants differ")
     return {
-        "executable_sha256": sha256(path.read_bytes()),
         "entry": base,
+        "code_sha256": {symbol: sha256(image) for symbol, image in expected.items()},
         "calls": calls,
         "constants": [address - base for address in offsets],
         "constant_sha256": [sha256(table) for table in tables],
@@ -132,7 +132,10 @@ def check(build, nm, root):
                 }
                 if platform != "macos":
                     runner = path / ("runner.exe" if platform == "windows" else "runner")
-                    evidence["runner"] = inspect(runner, platform, isa, nm, expected, tables)
+                    evidence["runner"] = {
+                        **inspect(runner, platform, isa, nm, expected, tables),
+                        "executable_sha256": sha256(runner.read_bytes()),
+                    }
                 results[target] = evidence
     return results
 
