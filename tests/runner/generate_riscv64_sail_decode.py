@@ -116,7 +116,7 @@ CHUNK_GROUPS = {
 IMAGE_GROUPS = (
     "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
     "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-fp6-inverse", "bls-fp12-inverse",
-    "ed25519-scalar-reduce", "p256-point-load", "bls-g1-affine", "bls-g1-compress", "bls-g2-affine", *CHUNK_GROUPS,
+    "ed25519-scalar-reduce", "p256-point-load", "bls-g1-affine", "bls-g1-compress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
 
 
@@ -245,6 +245,15 @@ def images(family):
         legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
         yield Image("BlsG1Compress", ("Models.RISCV64SailDecodeAES", "Models.BlsG1CompressImage"),
                     instruction_chunks("BlsG1Compress", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=18)
+        return
+    if family == "bls-g2-compress":
+        chunks = "Crypto.BlsG2Compress.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsG2Compress", ("Models.RISCV64SailDecodeAES", "Models.BlsG2CompressImage"),
+                    instruction_chunks("BlsG2Compress", "riscvInstructions", has_namespace=False),
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=18)

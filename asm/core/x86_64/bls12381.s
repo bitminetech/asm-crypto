@@ -1803,21 +1803,23 @@ FUNCTION crypto_bls_g2_compress
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     IS_ZERO %rbx, 192, 96
-    jnz     1f
-    ZERO    %rbp, 0, 96
-    movb    $0xC0, (%rbp)
-    jmp     9f
-1:  C2      crypto_bls_g2_affine, %rbx, 0, %rsp, HC_XY
+    mov     $0x80, %r12d
+    mov     $0xC0, %eax
+    cmove   %rax, %r12
+    C2      crypto_bls_g2_affine, %rbx, 0, %rsp, HC_XY
     C2      crypto_bls_fp_to_bytes, %rbp, 0, %rsp, HC_XY + 48
     C2      crypto_bls_fp_to_bytes, %rbp, 48, %rsp, HC_XY
     C2      crypto_bls_fp2_sign_bit, %rsp, HC_BIT, %rsp, HC_XY + 96
     mov     HC_BIT(%rsp), %rax
     shl     $5, %eax
-    or      $0x80, %eax
+    or      %r12d, %eax
     or      %al, (%rbp)
-9:  mov     $CRYPTO_OK, %eax
+    mov     $CRYPTO_OK, %eax
     LEAVE   HC_SIZE
 END_FUNCTION crypto_bls_g2_compress
+
+/* Keep the subsequent linked BLS entry addresses stable. */
+.space 0x55
 
 /* ---------------------------------------------------------------- Hash to G2 (HashToCurve.lean) */
 

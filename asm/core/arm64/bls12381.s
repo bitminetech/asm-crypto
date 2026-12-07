@@ -3007,23 +3007,23 @@ FUNCTION crypto_bls_g2_compress
     mov     x19, x0
     mov     x20, x1
     IS_ZERO x19, 192, 96
-    b.ne    1f
-    ZERO    x20, 0, 96
-    mov     w9, #0xC0
-    strb    w9, [x20]
-    b       9f
-1:  C2      crypto_bls_g2_affine, x19, 0, sp, HC_XY
+    cset    x21, eq
+    C2      crypto_bls_g2_affine, x19, 0, sp, HC_XY
     C2      crypto_bls_fp_to_bytes, x20, 0, sp, HC_XY + 48     /* c1 */
     C2      crypto_bls_fp_to_bytes, x20, 48, sp, HC_XY          /* c0 */
     C2      crypto_bls_fp2_sign_bit, sp, HC_BIT, sp, HC_XY + 96
     ldr     x9, [sp, #HC_BIT]
     ldrb    w10, [x20]
     orr     w10, w10, #0x80
+    orr     w10, w10, w21, lsl #6
     orr     w10, w10, w9, lsl #5
     strb    w10, [x20]
-9:  mov     x0, #CRYPTO_OK
+    mov     x0, #CRYPTO_OK
     LEAVE   0, HC_SIZE
 END_FUNCTION crypto_bls_g2_compress
+
+/* Keep the subsequent linked BLS entry addresses stable. */
+.space 0x24
 
 /* ---------------------------------------------------------------- Hash to G2 (HashToCurve.lean) */
 

@@ -1031,6 +1031,19 @@ BLS_G1_COMPRESS = Proof(
 )
 
 
+def check_bls_g2_compress_artifacts(build, nm, root):
+    from check_bls_g2_compress_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G2_COMPRESS = Proof(
+    "bls-g2-compress", "BlsG2Compress", "docs/reference/bls12-381.md",
+    ("crypto_bls_g2_compress",), check_bls_g2_compress_artifacts, KECCAK.targets,
+    module="BlsG2CompressEqual", review_name="bls-g2-compress",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_g2_affine_artifacts(build, nm, root):
     from check_bls_g2_affine_linked_images import check
     return check(build, nm, root)
@@ -1882,6 +1895,7 @@ def main():
     selection.add_argument("--bls-fp2-inverse", dest="proof", action="store_const", const=BLS_FP2_INVERSE)
     selection.add_argument("--bls-g1-affine", dest="proof", action="store_const", const=BLS_G1_AFFINE)
     selection.add_argument("--bls-g1-compress", dest="proof", action="store_const", const=BLS_G1_COMPRESS)
+    selection.add_argument("--bls-g2-compress", dest="proof", action="store_const", const=BLS_G2_COMPRESS)
     selection.add_argument("--bls-g2-affine", dest="proof", action="store_const", const=BLS_G2_AFFINE)
     selection.add_argument("--bls-psi2", dest="proof", action="store_const", const=BLS_PSI2)
     selection.add_argument("--bls-fp6-inverse", dest="proof", action="store_const", const=BLS_FP6_INVERSE)
