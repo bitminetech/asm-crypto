@@ -3378,30 +3378,63 @@ LOCAL_FUNCTION crypto_bls_psi
 END_FUNCTION crypto_bls_psi
 
 /*
- * crypto_bls_psi2(result, point): psi2 of RFC 9380 appendix G.3 (psi2):
- * the affine (c1Psi2 x, -y, 1); the point at infinity stays. result may be
- * point.
+ * crypto_bls_psi2(point) -> status: normalize finite points while keeping all
+ * three coordinates at infinity. Once the affine child and zero mask have
+ * consumed the input, use Z as an exclusive temporary for each result.
  */
 .set P2_XY, 0
 .set P2_SIZE, 192
+.macro P2_SELECT
+    add     x14, x19, #192
+    mov     x15, #6
+81:
+    ldp     x9, x10, [x13]
+    ldp     x11, x12, [x14], #16
+    eor     x11, x9, x11
+    eor     x12, x10, x12
+    and     x11, x11, x20
+    and     x12, x12, x20
+    eor     x9, x9, x11
+    eor     x10, x10, x12
+    stp     x9, x10, [x13], #16
+    subs    x15, x15, #1
+    b.ne    81b
+.endm
 LOCAL_FUNCTION crypto_bls_psi2
+80:
     ENTER   0, P2_SIZE
     mov     x19, x0
-    mov     x20, x1
-    IS_ZERO x20, 192, 96
-    b.ne    1f
-    COPY    x19, 0, x20, 0, 288
-    LEAVE   0, P2_SIZE
-1:  C2      crypto_bls_g2_affine, x20, 0, sp, P2_XY
-    adr     x2, 908f                        /* c1Psi2, in Fp */
-    add     x0, x19, #0
+    IS_ZERO x19, 192, 96
+    csetm   x20, ne
+
+    C2      crypto_bls_g2_affine, x19, 0, sp, P2_XY
+    add     x0, x19, #192
     add     x1, sp, #P2_XY
+    adr     x2, 908f
     bl      crypto_bls_fp2_mul_fp
-    C2      crypto_bls_fp2_neg, x19, 96, sp, P2_XY + 96
-    SET_ONE x19, 192
+    mov     x13, x19
+    P2_SELECT
+
+    C2      crypto_bls_fp2_neg, x19, 192, sp, P2_XY + 96
+    add     x13, x19, #96
+    P2_SELECT
+
+    adr     x11, 900f
+    add     x11, x11, #BLS_FP_RECORD_ONE
+    add     x12, x19, #192
+    .rept   3
+    ldp     x9, x10, [x11], #16
+    and     x9, x9, x20
+    and     x10, x10, x20
+    stp     x9, x10, [x12], #16
+    .endr
     ZERO    x19, 240, 48
+    mov     x0, #0
     LEAVE   0, P2_SIZE
 END_FUNCTION crypto_bls_psi2
+    /* Keep the following functions and their linked constants at the same offsets. */
+    .space  0x1b4 - (. - 80b), 0
+.purgem P2_SELECT
 
 /* crypto_bls_g2_mul_neg_x(result, point): x * point, with the negative BLS parameter x = -|x| (mulNegX). */
 LOCAL_FUNCTION crypto_bls_g2_mul_neg_x
@@ -3430,7 +3463,10 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     C2      crypto_bls_g2_mul_neg_x, x21, CC_T1, x20, 0     /* t1 = x P */
     C2      crypto_bls_psi, x21, CC_T2, x20, 0              /* t2 = psi(P) */
     C2      crypto_bls_g2_double, x21, CC_T3, x20, 0        /* t3 = psi2(2 P) */
-    C2      crypto_bls_psi2, x21, CC_T3, x21, CC_T3
+    /* Psi2 borrows only t3. Preserve the existing call-site footprint. */
+    add     x0, x21, #CC_T3
+    nop
+    bl      crypto_bls_psi2
     C2      crypto_bls_g2_neg, x21, CC_T4, x21, CC_T2       /* t3 = t3 - t2 */
     C3      crypto_bls_g2_add, x21, CC_T3, x21, CC_T4, x21, CC_T3
     C3      crypto_bls_g2_add, x21, CC_T1, x21, CC_T2, x21, CC_T2    /* t2 = t1 + t2 */

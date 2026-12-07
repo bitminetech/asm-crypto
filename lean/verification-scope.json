@@ -6073,6 +6073,184 @@
       }
     }
   },
+  "bls_g1_compress_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.ARM64.bls_g1_compress.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.X86_64.bls_g1_compress.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.RISCV64.bls_g1_compress.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.ARM64.bls_g1_compress.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.X86_64.bls_g1_compress.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.ARM64.bls_g1_compress.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.X86_64.bls_g1_compress.equal"
+        }
+      }
+    }
+  },
+  "bls_g2_affine_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.ARM64.bls_g2_affine.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.X86_64.bls_g2_affine.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.RISCV64.bls_g2_affine.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.ARM64.bls_g2_affine.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.X86_64.bls_g2_affine.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.ARM64.bls_g2_affine.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g2_affine"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_affine": "lean/Proofs/BlsG2Affine/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_affine": "Crypto.BlsG2Affine.X86_64.bls_g2_affine.equal"
+        }
+      }
+    }
+  },
   "bls_fp6_inverse_equal": {
     "proof_id": "equal",
     "targets": {
@@ -6336,6 +6514,95 @@
         },
         "theorems": {
           "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.bls_fp2_sqrt.equal"
+        }
+      }
+    }
+  },
+  "bls_psi2_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.ARM64.bls_psi2.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.X86_64.bls_psi2.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.RISCV64.bls_psi2.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.ARM64.bls_psi2.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.X86_64.bls_psi2.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.ARM64.bls_psi2.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_psi2"
+        ],
+        "statement_modules": {
+          "crypto_bls_psi2": "lean/Proofs/BlsPsi2/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_psi2": "Crypto.BlsPsi2.X86_64.bls_psi2.equal"
         }
       }
     }
