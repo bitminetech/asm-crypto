@@ -3049,6 +3049,7 @@ jobs:
         with:
           name: bls-g2-affine-proof-checks
           path: build/verification/
+
   bls-psi2-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
