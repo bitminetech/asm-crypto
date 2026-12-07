@@ -1092,7 +1092,7 @@ LOCAL_FUNCTION crypto_bls_g1_mul
 END_FUNCTION crypto_bls_g1_mul
 
 /*
- * crypto_bls_g1_affine(xy, point): x = X / Z^2 and y = Y / Z^3
+ * crypto_bls_g1_affine(point, xy): x = X / Z^2 and y = Y / Z^3
  * (G1.toAffine); 0 and 0 at infinity.
  */
 .set GF_ZI, 0
@@ -1101,19 +1101,18 @@ END_FUNCTION crypto_bls_g1_mul
 .set GF_SIZE, 144
 LOCAL_FUNCTION crypto_bls_g1_affine
     ENTER   GF_SIZE
-    mv      s1, a0
-    mv      s2, a1
-    IS_ZERO s2, 96, 48
-    bnez    t0, 1f
-    ZERO    s1, 0, 96
-    LEAVE   GF_SIZE
-1:  C2      crypto_bls_fp_inverse, s2, 96, sp, GF_ZI
+    mv      s1, a1
+    mv      s2, a0
+    C2      crypto_bls_fp_inverse, s2, 96, sp, GF_ZI
     FMUL    sp, GF_ZI2, sp, GF_ZI, sp, GF_ZI
     FMUL    sp, GF_ZI3, sp, GF_ZI2, sp, GF_ZI
     FMUL    s1, 0, s2, 0, sp, GF_ZI2
     FMUL    s1, 48, s2, 48, sp, GF_ZI3
+    li      a0, 0
     LEAVE   GF_SIZE
 END_FUNCTION crypto_bls_g1_affine
+/* Keep the following linked field routines at their existing addresses. */
+.space 0x48
 
 /*
  * crypto_bls_g1_in_subgroup(point, valid): the u64 1 when r * point is the
@@ -1262,7 +1261,7 @@ FUNCTION crypto_bls_g1_compress
     li      t0, 0xC0
     sb      t0, 0(s2)
     j       9f
-1:  C2      crypto_bls_g1_affine, sp, GC_XY, s1, 0
+1:  C2      crypto_bls_g1_affine, s1, 0, sp, GC_XY
     C2      crypto_bls_fp_to_bytes, s2, 0, sp, GC_XY
     C2      crypto_bls_fp_sign_bit, sp, GC_BIT, sp, GC_XY + 48
     ld      t0, GC_BIT(sp)
@@ -3430,7 +3429,7 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     add     s7, s7, s2
     ADDR    s7, s7, PC_E
     C2      crypto_bls_g2_affine, s5, 144, s7, 0
-    C2      crypto_bls_g1_affine, s7, 192, s5, 0
+    C2      crypto_bls_g1_affine, s5, 0, s7, 192
     addi    s6, s6, 1
     li      t0, PC_GROUP
     bne     s6, t0, 2f

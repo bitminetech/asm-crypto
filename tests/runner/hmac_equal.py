@@ -979,6 +979,19 @@ BLS_FP2_INVERSE = Proof(
     result_functions=BLS_FP_NEG.result_functions,
 )
 
+def check_bls_g1_affine_artifacts(build, nm, root):
+    from check_bls_g1_affine_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G1_AFFINE = Proof(
+    "bls-g1-affine", "BlsG1Affine", "docs/reference/bls12-381.md",
+    ("crypto_bls_g1_affine",), check_bls_g1_affine_artifacts, KECCAK.targets,
+    module="BlsG1AffineEqual", review_name="bls-g1-affine",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_g2_affine_artifacts(build, nm, root):
     from check_bls_g2_affine_linked_images import check
     return check(build, nm, root)
@@ -1815,6 +1828,7 @@ def main():
     selection.add_argument("--bls-fp-pow", dest="proof", action="store_const", const=BLS_FP_POW)
     selection.add_argument("--bls-fp-inverse", dest="proof", action="store_const", const=BLS_FP_INVERSE)
     selection.add_argument("--bls-fp2-inverse", dest="proof", action="store_const", const=BLS_FP2_INVERSE)
+    selection.add_argument("--bls-g1-affine", dest="proof", action="store_const", const=BLS_G1_AFFINE)
     selection.add_argument("--bls-g2-affine", dest="proof", action="store_const", const=BLS_G2_AFFINE)
     selection.add_argument("--bls-fp6-inverse", dest="proof", action="store_const", const=BLS_FP6_INVERSE)
     selection.add_argument("--bls-fp12-inverse", dest="proof", action="store_const", const=BLS_FP12_INVERSE)

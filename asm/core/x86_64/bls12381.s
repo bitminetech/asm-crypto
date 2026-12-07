@@ -1005,26 +1005,25 @@ LOCAL_FUNCTION crypto_bls_g1_mul
     LEAVE   GM_SIZE
 END_FUNCTION crypto_bls_g1_mul
 
-/* crypto_bls_g1_affine(xy, point): x = X / Z^2, y = Y / Z^3 (G1.toAffine); 0 and 0 at infinity. */
+/* crypto_bls_g1_affine(point, xy): x = X / Z^2, y = Y / Z^3 (G1.toAffine); 0 and 0 at infinity. */
 .set GF_ZI, 0
 .set GF_ZI2, 48
 .set GF_ZI3, 96
 .set GF_SIZE, 152
 LOCAL_FUNCTION crypto_bls_g1_affine
     ENTER   GF_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    IS_ZERO %rbp, 96, 48
-    jnz     1f
-    ZERO    %rbx, 0, 96
-    LEAVE   GF_SIZE
-1:  C2      crypto_bls_fp_inverse, %rbp, 96, %rsp, GF_ZI
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    C2      crypto_bls_fp_inverse, %rbp, 96, %rsp, GF_ZI
     FMUL    %rsp, GF_ZI2, %rsp, GF_ZI, %rsp, GF_ZI
     FMUL    %rsp, GF_ZI3, %rsp, GF_ZI2, %rsp, GF_ZI
     FMUL    %rbx, 0, %rbp, 0, %rsp, GF_ZI2
     FMUL    %rbx, 48, %rbp, 48, %rsp, GF_ZI3
+    xor     %eax, %eax
     LEAVE   GF_SIZE
 END_FUNCTION crypto_bls_g1_affine
+/* Keep the following linked field routines at their existing addresses. */
+.space 0x9e
 
 /*
  * crypto_bls_g1_in_subgroup(point, valid): the u64 1 when r * point is the point at infinity, or point is, else 0.
@@ -1185,7 +1184,7 @@ FUNCTION crypto_bls_g1_compress
     ZERO    %rbp, 0, 48
     movb    $0xC0, (%rbp)
     jmp     9f
-1:  C2      crypto_bls_g1_affine, %rsp, GC_XY, %rbx, 0
+1:  C2      crypto_bls_g1_affine, %rbx, 0, %rsp, GC_XY
     C2      crypto_bls_fp_to_bytes, %rbp, 0, %rsp, GC_XY
     C2      crypto_bls_fp_sign_bit, %rsp, GC_BIT, %rsp, GC_XY + 48
     mov     GC_BIT(%rsp), %rax
@@ -3261,7 +3260,7 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     imul    $576, %r15, %rbx                /* the entry: Q, then P */
     lea     PC_E(%rbp,%rbx), %rbx
     C2      crypto_bls_g2_affine, %r14, 144, %rbx, 0
-    C2      crypto_bls_g1_affine, %rbx, 192, %r14, 0
+    C2      crypto_bls_g1_affine, %r14, 0, %rbx, 192
     add     $1, %r15
     cmp     $PC_GROUP, %r15
     jne     2f
