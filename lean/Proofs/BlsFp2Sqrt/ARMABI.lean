@@ -90,37 +90,54 @@ private theorem fetched_checked (bytes : List (Array UInt8)) (base pc : Word) (o
   simpa only [byteOffset, atSite, Option.map_some, Option.getD_some] using checked
 
 
-set_option maxRecDepth 40000 in
-set_option maxHeartbeats 18000000 in
-private theorem checked_part (i : Image) :
-    let (bytes, n) := match i with
-      | .wrapper => (arm64Instructions, 127)
-      | .power => (BlsFpPow.arm64Instructions, 117)
-      | .inverse => (BlsFpInverse.arm64Instructions, 20)
-      | .multiply => (BlsFpMul.arm64Instructions, 451)
-      | .addition => (BlsFpAdd.arm64Instructions, 34)
-    (routineImage bytes 0#64).code.length = 4 * n ∧
-      ∀ j : Fin n, ((decodeAt (routineImage bytes) (4 * j.val)).map keepsPlatform).getD true = true := by
-  cases i <;> decide +kernel
+set_option maxRecDepth 18000 in
+private theorem wrapper_platform_certificate :
+    (routineImage arm64Instructions 0#64).code.length = 4 * 127 ∧
+    ∀ j : Fin 127, ((decodeAt (routineImage arm64Instructions) (4 * j.val)).map keepsPlatform).getD true = true := by
+  decide +kernel
 
-private theorem checked_fetch {base : Address} {pc : Address} {op : Instr} {i : Image}
-    (fetched : (imageAt base i).fetch pc = some op) : keepsPlatform op = true := by
-  cases i
-  · exact fetched_checked arm64Instructions base pc op 127 (checked_part .wrapper).1 (checked_part .wrapper).2 fetched
-  · exact fetched_checked BlsFpPow.arm64Instructions (powerAt base) pc op 117
-      (checked_part .power).1 (checked_part .power).2 fetched
-  · exact fetched_checked BlsFpInverse.arm64Instructions (inverseAt base) pc op 20
-      (checked_part .inverse).1 (checked_part .inverse).2 fetched
-  · exact fetched_checked BlsFpMul.arm64Instructions (mulAt base) pc op 451
-      (checked_part .multiply).1 (checked_part .multiply).2 fetched
-  · exact fetched_checked BlsFpAdd.arm64Instructions (addAt base) pc op 34
-      (checked_part .addition).1 (checked_part .addition).2 fetched
+private theorem inverse_platform_certificate :
+    (routineImage BlsFpInverse.arm64Instructions 0#64).code.length = 4 * 20 ∧
+    ∀ j : Fin 20,
+      ((decodeAt (routineImage BlsFpInverse.arm64Instructions) (4 * j.val)).map keepsPlatform).getD true = true := by
+  decide +kernel
+
+private theorem addition_platform_certificate :
+    (routineImage BlsFpAdd.arm64Instructions 0#64).code.length = 4 * 34 ∧
+    ∀ j : Fin 34,
+      ((decodeAt (routineImage BlsFpAdd.arm64Instructions) (4 * j.val)).map keepsPlatform).getD true = true := by
+  decide +kernel
+
+private theorem nested_platform {base : Address} {s : State} {op : Instr}
+    (part : BlsFpPow.ARM64.Image) (allowed : Crypto.ARM64.Linked.Operation op)
+    (running : s.status = .Running) (next : (execute op s).status = .Running)
+    (declared : (BlsFpPow.ARM64.imageAt (powerAt base) part).fetch s.pc = some op)
+    (loaded : (BlsFpPow.ARM64.imageAt (powerAt base) part).fetchMem s.mem s.pc = some op) :
+    RegisterFrame keepPlatformRegister s (execute op s) := by
+  have step : LinkedExecution (BlsFpPow.ARM64.imageAt (powerAt base)) s
+      [instructionObservation op s] (execute op s) :=
+    .step (routine := part) allowed running declared loaded (.nil _ next)
+  exact BlsFpPow.ARM64.path_platform step
 
 theorem path_platform {base : Address} {s t : State} {events : List InstructionObservation}
     (walk : LinkedExecution (imageAt base) s events t) : RegisterFrame keepPlatformRegister s t := by
   induction walk with
   | nil => exact RegisterFrame.refl _ _
-  | step _ _ declared _ _ later => exact (frame_of_checked _ _ (checked_fetch declared)).trans later
+  | @step state _ op routine trace allowed running declared loaded rest later =>
+    apply RegisterFrame.trans _ later
+    cases routine
+    · exact frame_of_checked _ _ (fetched_checked arm64Instructions base state.pc op 127
+        wrapper_platform_certificate.1 wrapper_platform_certificate.2 declared)
+    · exact nested_platform .wrapper allowed running rest.first_running declared loaded
+    · exact frame_of_checked _ _ (fetched_checked BlsFpInverse.arm64Instructions (inverseAt base) state.pc op 20
+        inverse_platform_certificate.1 inverse_platform_certificate.2 declared)
+    · apply nested_platform .product allowed running rest.first_running
+      · rw [← power_image]
+        exact declared
+      · rw [← power_image]
+        exact loaded
+    · exact frame_of_checked _ _ (fetched_checked BlsFpAdd.arm64Instructions (addAt base) state.pc op 34
+        addition_platform_certificate.1 addition_platform_certificate.2 declared)
 
 private theorem saved_number : ∀ i : Fin 13, i.val ≠ 0 →
     ∃ j : Fin 12, savedRegister j.val = .gpr (BitVec.ofNat 5 (18 + i.val)) := by decide +kernel
