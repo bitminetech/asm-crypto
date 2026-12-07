@@ -103,9 +103,9 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     poolMatch := (pool.limbs c.pool.extent (by change 48 ≤ 56; decide)).trans c.poolMatch
     inverseMatch := (pool.word c.pool.extent 48 (by change 48 + 8 ≤ 56; decide)).trans c.inverseMatch
     inputReduced := ?_
-    ambient := scope c.cpu
+    ambient := c.ambient
     ambientIncludes := ?_
-    ambientConstantReadOnly := fun p held canWrite => c.separated p canWrite (.inr (.inl held))
+    ambientConstantReadOnly := c.ambientConstantReadOnly
     permissions := c.permissions.preserved ctx.permissions }
   · change (s.reg 1#5).toNat % 2 = 0
     rw [entry.link]
@@ -137,6 +137,7 @@ def inverse_invocation {base : Addr} (c : Invocation base) {s : CPU} {off : Nat}
     rw [x0]
     exact canonical
   · intro p held
+    apply c.ambientIncludes p
     rcases held with shared | written
     · rcases shared with ⟨im, code⟩ | const | input
       · exact .inl (parentCode p im code)

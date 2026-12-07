@@ -5968,6 +5968,95 @@
       }
     }
   },
+  "bls_fp12_inverse_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_inverse": "lean/Proofs/BlsFp12Inverse/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_inverse": "Crypto.BlsFp12Inverse.ARM64.bls_fp12_inverse.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_inverse": "lean/Proofs/BlsFp12Inverse/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_inverse": "Crypto.BlsFp12Inverse.X86_64.bls_fp12_inverse.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp12_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_inverse": "lean/Proofs/BlsFp12Inverse/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_inverse": "Crypto.BlsFp12Inverse.RISCV64.bls_fp12_inverse.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_inverse": "lean/Proofs/BlsFp12Inverse/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_inverse": "Crypto.BlsFp12Inverse.ARM64.bls_fp12_inverse.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_inverse": "lean/Proofs/BlsFp12Inverse/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_inverse": "Crypto.BlsFp12Inverse.X86_64.bls_fp12_inverse.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp12_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_inverse": "lean/Proofs/BlsFp12Inverse/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_inverse": "Crypto.BlsFp12Inverse.ARM64.bls_fp12_inverse.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp12_inverse"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_inverse": "lean/Proofs/BlsFp12Inverse/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_inverse": "Crypto.BlsFp12Inverse.X86_64.bls_fp12_inverse.equal"
+        }
+      }
+    }
+  },
   "bls_fp12_conjugate_equal": {
     "proof_id": "equal",
     "targets": {
