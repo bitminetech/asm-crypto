@@ -464,6 +464,11 @@ RECIPES = {
         "tests/runner/lean/CheckP256ModPow.lean",
         "tests/runner/lean/CheckSecp256k1ModPow.lean",
     ),
+    "p256-point-load": (
+        "Proofs.P256PointLoadEqual",
+        "tests/runner/lean/P256PointLoadVectors.lean",
+        "tests/runner/lean/CheckP256PointLoad.lean",
+    ),
     "x25519-add": (
         "Proofs.Ed25519FreezeEqual",
         "tests/runner/lean/X25519AddVectors.lean",

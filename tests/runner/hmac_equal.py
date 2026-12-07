@@ -875,6 +875,20 @@ SECP256K1_MOD_POW = Proof(
 MODULAR_PROOFS.update({proof.name: proof for proof in (P256_MOD_POW, SECP256K1_MOD_POW)})
 
 
+def check_p256_point_load_artifacts(build, nm, root):
+    from check_p256_point_load_linked_images import check
+    return check(build, nm, root)
+
+
+P256_POINT_LOAD = Proof(
+    "p256-point-load", "P256.PointLoad", "docs/reference/p256.md",
+    ("crypto_p256_point_load",), check_p256_point_load_artifacts, KECCAK.targets,
+    module="P256PointLoadEqual", review_name="p256-point-load",
+    result_functions=P256_MOD_ADD.result_functions,
+)
+MODULAR_PROOFS[P256_POINT_LOAD.name] = P256_POINT_LOAD
+
+
 def check_bls_fp_mul_artifacts(build, nm, root):
     from check_bls_fp_mul_linked_images import check
     return check(build, nm, root)

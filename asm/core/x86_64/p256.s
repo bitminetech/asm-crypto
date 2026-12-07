@@ -263,8 +263,8 @@ FUNCTION crypto_p256_ecdh
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    lea     E_Q(%rsp), %rdi
-    mov     %rbx, %rsi
+    mov     %rbx, %rdi
+    lea     E_Q(%rsp), %rsi
     call    crypto_p256_point_load
     test    %rax, %rax
     jnz     9f
@@ -446,8 +446,8 @@ FUNCTION crypto_p256_verify
     mov     %rdx, %r14
     mov     %rcx, %rbx
     lea     321f(%rip), %r15
-    lea     V_P(%rsp), %rdi
-    mov     %r12, %rsi
+    mov     %r12, %rdi
+    lea     V_P(%rsp), %rsi
     call    crypto_p256_point_load
     test    %rax, %rax
     jnz     9f
@@ -519,15 +519,15 @@ END_FUNCTION crypto_p256_verify
 .set L_FRAME, 136
 
 /*
- * crypto_p256_point_load(point, public_key) -> status: the point of an
+ * crypto_p256_point_load(public_key, point) -> status: the point of an
  * uncompressed public key (SEC 1 section 2.3.4), with Z = 1, after checking
  * that x, y < p and y^2 = x^3 - 3x + b. rbx point, rbp public_key,
  * r15 p record.
  */
 LOCAL_FUNCTION crypto_p256_point_load
     ENTER   L_FRAME
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
     lea     320f(%rip), %r15
     mov     $CRYPTO_INVALID_PUBLIC_KEY, %eax
     cmpb    $4, (%rbp)
@@ -558,7 +558,7 @@ LOCAL_FUNCTION crypto_p256_point_load
     mov     %rbx, %rdx
     mov     %r15, %rcx
     call    crypto_p256_mod_mul
-    lea     L_RHS(%rsp), %rdi
+    lea     L_X(%rsp), %rdi
     lea     L_RHS(%rsp), %rsi
     mov     %rbx, %rdx
     mov     %r15, %rcx
@@ -568,13 +568,13 @@ LOCAL_FUNCTION crypto_p256_point_load
     mov     %rbx, %rdx
     mov     %r15, %rcx
     call    crypto_p256_mod_add
-    lea     L_T(%rsp), %rdi
+    lea     L_Y(%rsp), %rdi
     lea     L_T(%rsp), %rsi
     mov     %rbx, %rdx
     mov     %r15, %rcx
     call    crypto_p256_mod_add
-    FSUB    L_RHS, L_RHS, L_T
-    lea     L_RHS(%rsp), %rdi
+    FSUB    L_RHS, L_X, L_Y
+    lea     L_X(%rsp), %rdi
     lea     L_RHS(%rsp), %rsi
     lea     323f(%rip), %rdx
     mov     %r15, %rcx
@@ -585,10 +585,10 @@ LOCAL_FUNCTION crypto_p256_point_load
     mov     %r15, %rcx
     call    crypto_p256_mod_mul
     LOAD_LIMBS %rsp, L_T
-    xor     L_RHS(%rsp), %r8
-    xor     L_RHS+8(%rsp), %r9
-    xor     L_RHS+16(%rsp), %r10
-    xor     L_RHS+24(%rsp), %r11
+    xor     L_X(%rsp), %r8
+    xor     L_X+8(%rsp), %r9
+    xor     L_X+16(%rsp), %r10
+    xor     L_X+24(%rsp), %r11
     or      %r9, %r8
     or      %r11, %r10
     or      %r10, %r8

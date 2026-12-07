@@ -322,8 +322,8 @@ FUNCTION crypto_p256_ecdh
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
-    addi    a0, sp, E_Q
-    mv      a1, s1
+    mv      a0, s1
+    addi    a1, sp, E_Q
     call    crypto_p256_point_load
     bnez    a0, 9f
     LOAD_BE s2
@@ -519,8 +519,8 @@ FUNCTION crypto_p256_verify
     mv      s3, a2
     mv      s4, a3
     lla     s9, 321f
-    addi    a0, sp, V_P
-    mv      a1, s1
+    mv      a0, s1
+    addi    a1, sp, V_P
     call    crypto_p256_point_load
     bnez    a0, 9f
     li      s5, 0
@@ -595,15 +595,15 @@ END_FUNCTION crypto_p256_verify
 .set L_FRAME, 128
 
 /*
- * crypto_p256_point_load(point, public_key) -> status: the point of an
+ * crypto_p256_point_load(public_key, point) -> status: the point of an
  * uncompressed public key (SEC 1 section 2.3.4), with Z = 1, after checking
  * that x, y < p and y^2 = x^3 - 3x + b. s1 point, s2 public_key,
  * s11 p record.
  */
 LOCAL_FUNCTION crypto_p256_point_load
     ENTER   L_FRAME
-    mv      s1, a0
-    mv      s2, a1
+    mv      s1, a1
+    mv      s2, a0
     lla     s11, 320f
     li      a0, CRYPTO_INVALID_PUBLIC_KEY
     lbu     t0, 0(s2)
@@ -635,7 +635,7 @@ LOCAL_FUNCTION crypto_p256_point_load
     mv      a2, s1
     mv      a3, s11
     call    crypto_p256_mod_mul
-    addi    a0, sp, L_RHS
+    addi    a0, sp, L_X
     addi    a1, sp, L_RHS
     mv      a2, s1
     mv      a3, s11
@@ -645,13 +645,13 @@ LOCAL_FUNCTION crypto_p256_point_load
     mv      a2, s1
     mv      a3, s11
     call    crypto_p256_mod_add
-    addi    a0, sp, L_T
+    addi    a0, sp, L_Y
     addi    a1, sp, L_T
     mv      a2, s1
     mv      a3, s11
     call    crypto_p256_mod_add
-    FSUB    L_RHS, L_RHS, L_T
-    addi    a0, sp, L_RHS
+    FSUB    L_RHS, L_X, L_Y
+    addi    a0, sp, L_X
     addi    a1, sp, L_RHS
     lla     a2, 323f
     mv      a3, s11
@@ -662,13 +662,13 @@ LOCAL_FUNCTION crypto_p256_point_load
     mv      a3, s11
     call    crypto_p256_mod_mul
     LOAD_LIMBS sp, L_T
-    ld      t0, L_RHS(sp)
+    ld      t0, L_X(sp)
     xor     a4, a4, t0
-    ld      t0, L_RHS+8(sp)
+    ld      t0, L_X+8(sp)
     xor     a5, a5, t0
-    ld      t0, L_RHS+16(sp)
+    ld      t0, L_X+16(sp)
     xor     a6, a6, t0
-    ld      t0, L_RHS+24(sp)
+    ld      t0, L_X+24(sp)
     xor     a7, a7, t0
     or      a4, a4, a5
     or      a6, a6, a7

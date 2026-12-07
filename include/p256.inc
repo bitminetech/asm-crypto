@@ -30,7 +30,7 @@
  * | crypto_p256_ecdh          | L2   | public_key, private_key, shared    | docs/reference/p256.md | crypto_p256_point_load, crypto_p256_point_mul, crypto_p256_point_affine |
  * | crypto_p256_sign          | L2   | private_key, hash, signature       | docs/reference/p256.md | crypto_hmac_sha256, crypto_p256_point_mul, crypto_p256_point_affine, crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_pow |
  * | crypto_p256_verify        | L2   | public_key, hash, signature, valid | docs/reference/p256.md | crypto_p256_point_load, crypto_p256_point_mul, crypto_p256_point_add, crypto_p256_point_affine, crypto_p256_mod_mul, crypto_p256_mod_pow |
- * | crypto_p256_point_load    | L0   | point, public_key                  | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_sub |
+ * | crypto_p256_point_load    | L0   | public_key, point                  | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_sub |
  * | crypto_p256_point_mul     | L0   | point, scalar, base                | docs/reference/p256.md | crypto_p256_point_double, crypto_p256_point_add |
  * | crypto_p256_point_add     | L0   | point, first, second               | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_sub |
  * | crypto_p256_point_double  | L0   | point, base                        | docs/reference/p256.md | crypto_p256_mod_mul, crypto_p256_mod_add, crypto_p256_mod_sub |

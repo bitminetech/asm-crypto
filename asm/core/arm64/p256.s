@@ -250,8 +250,8 @@ FUNCTION crypto_p256_ecdh
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
-    add     x0, sp, #E_Q
-    mov     x1, x19
+    mov     x0, x19
+    add     x1, sp, #E_Q
     bl      crypto_p256_point_load
     cbnz    x0, 9f
     LOAD_BE x20
@@ -457,8 +457,8 @@ FUNCTION crypto_p256_verify
     mov     x21, x2
     mov     x22, x3
     adr     x26, 321f
-    add     x0, sp, #V_P
-    mov     x1, x19
+    mov     x0, x19
+    add     x1, sp, #V_P
     bl      crypto_p256_point_load
     cbnz    x0, 9f
     mov     x23, #0
@@ -539,15 +539,15 @@ END_FUNCTION crypto_p256_verify
 .set L_FRAME, 128
 
 /*
- * crypto_p256_point_load(point, public_key) -> status: the point of an
+ * crypto_p256_point_load(public_key, point) -> status: the point of an
  * uncompressed public key (SEC 1 section 2.3.4), with Z = 1, after checking
  * that x, y < p and y^2 = x^3 - 3x + b. x19 point, x20 public_key,
  * x28 p record.
  */
 LOCAL_FUNCTION crypto_p256_point_load
     ENTER   0, L_FRAME
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    mov     x20, x0
     adr     x28, 320f
     mov     x0, #CRYPTO_INVALID_PUBLIC_KEY
     ldrb    w9, [x20]
@@ -582,7 +582,7 @@ LOCAL_FUNCTION crypto_p256_point_load
     mov     x2, x19
     mov     x3, x28
     bl      crypto_p256_mod_mul
-    add     x0, sp, #L_RHS
+    add     x0, sp, #L_X
     add     x1, sp, #L_RHS
     mov     x2, x19
     mov     x3, x28
@@ -592,13 +592,13 @@ LOCAL_FUNCTION crypto_p256_point_load
     mov     x2, x19
     mov     x3, x28
     bl      crypto_p256_mod_add
-    add     x0, sp, #L_T
+    add     x0, sp, #L_Y
     add     x1, sp, #L_T
     mov     x2, x19
     mov     x3, x28
     bl      crypto_p256_mod_add
-    FSUB    L_RHS, L_RHS, L_T
-    add     x0, sp, #L_RHS
+    FSUB    L_RHS, L_X, L_Y
+    add     x0, sp, #L_X
     add     x1, sp, #L_RHS
     adr     x2, 323f
     mov     x3, x28
@@ -610,7 +610,7 @@ LOCAL_FUNCTION crypto_p256_point_load
     bl      crypto_p256_mod_mul
     add     x15, sp, #L_T
     LOAD_LIMBS x15
-    add     x15, sp, #L_RHS
+    add     x15, sp, #L_X
     ldp     x13, x14, [x15]
     ldp     x15, x16, [x15, #16]
     eor     x9, x9, x13
