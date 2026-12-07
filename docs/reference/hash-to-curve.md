@@ -437,41 +437,61 @@ crypto_bls_iso_map_g2(point, xy) -> nothing
 
 ## Function `crypto_bls_psi`
 
-Computes psi of RFC 9380 appendix G.3 (`psi`): the affine (c1Psi conj(x), c2Psi conj(y), 1).
+Applies the G2 endomorphism in RFC 9380 appendix G.3.
 
 ### Signature
 
 ```
-crypto_bls_psi(result, point) -> nothing
+crypto_bls_psi(point, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | [`G2Point`](bls12-381.md#type-g2point) |
 | `point` | input | [`G2Point`](bls12-381.md#type-g2point) |
+| `result` | output | [`G2Point`](bls12-381.md#type-g2point) |
+
+### Returns
+
+- `CRYPTO_OK`. A finite point becomes the affine representative `(c1Psi conj(x), c2Psi conj(y), 1)`. A point at infinity retains its original coordinates.
+
+### Caller must
+
+- Supply a readable 288-byte point containing six canonical Montgomery coefficients and a disjoint, exclusively writable 288-byte result. Align both pointers to 8 bytes and keep them separate from the callee stack, code and constants.
+- Provide the core ABI stack alignment and a valid public return continuation. Keep both pointers, the stack and code placement public. All six input coefficients, including whether Z is zero, may be secret.
+- Control when the function is invoked and how its result is disclosed. The sole core caller, `crypto_bls_clear_cofactor`, lends its disjoint `t2` scratch point as the output.
 
 ### Function does
 
-- Keeps the point at infinity.
-- Takes the affine coordinates first, so `result` may be `point`.
+- Computes the affine candidate with a fixed sequence of field calls. Selects either the candidate or the original point over all 288 bytes using a fixed loop.
+- Leaves the input unchanged.
 
 ### Function never
 
-- Writes more than `result` and its own stack.
+- Reads previous result bytes.
+- Writes outside the result and its stack borrow.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 352 bytes on x86-64 (return address included), 384 bytes on ARM64, 400 bytes on RISC-V.
+- Own stack is 352 bytes on x86-64 including the incoming return address, 384 bytes on ARM64 and 400 bytes on RV64.
+- Including callees, reserve 1872 bytes on x86-64 including the incoming return address, 1936 bytes on ARM64 and 2048 bytes on RV64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_bls_psi`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `point`.
+- Convention: core ABI for each ISA.
+- Argument order: `point`, `result`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/BlsPsi.lean) decodes the canonical Montgomery coordinates and applies the pinned EthLib `HashToCurve.psi`.
+
+### Proofs
+
+The three [`equal` claims](../../lean/Proofs/BlsPsiEqual.lean) cover the out-of-place native call, including zero status, the result and frame, and the public branch and memory trace. The RISC-V claim includes positive execution in the pinned Sail model.
 
 ## Function `crypto_bls_psi2`
 

@@ -3349,33 +3349,52 @@ LOCAL_FUNCTION crypto_bls_iso_map_g2
 END_FUNCTION crypto_bls_iso_map_g2
 
 /*
- * crypto_bls_psi(result, point): psi of RFC 9380 appendix G.3 (psi): the
- * affine (c1Psi conj(x), c2Psi conj(y), 1); the point at infinity stays.
- * result may be point.
+ * crypto_bls_psi(point, result) -> status: compute the affine endomorphism
+ * candidate in scratch, then select it or the original point with a fixed
+ * traversal. A zero Z preserves the whole original representation.
  */
 .set PS_XY, 0
 .set PS_T, 192
 .set PS_SIZE, 288
 LOCAL_FUNCTION crypto_bls_psi
+80:
     ENTER   0, PS_SIZE
-    mov     x19, x0
-    mov     x20, x1
+    mov     x20, x0
+    mov     x19, x1
     IS_ZERO x20, 192, 96
-    b.ne    1f
-    COPY    x19, 0, x20, 0, 288
-    LEAVE   0, PS_SIZE
-1:  C2      crypto_bls_g2_affine, x20, 0, sp, PS_XY
-    adr     x21, 907f                       /* c1Psi, then c2Psi */
-    COPY    sp, PS_T, sp, PS_XY, 48         /* conj(x) */
+    csetm   x22, ne
+
+    C2      crypto_bls_g2_affine, x20, 0, sp, PS_XY
+    adr     x21, 907f
+    COPY    sp, PS_T, sp, PS_XY, 48
     C2      crypto_bls_fp_neg, sp, PS_T + 48, sp, PS_XY + 48
-    F2MUL   x19, 0, x21, 0, sp, PS_T
-    COPY    sp, PS_T, sp, PS_XY + 96, 48    /* conj(y) */
+    F2MUL   sp, PS_XY, x21, 0, sp, PS_T
+    COPY    sp, PS_T, sp, PS_XY + 96, 48
     C2      crypto_bls_fp_neg, sp, PS_T + 48, sp, PS_XY + 144
-    F2MUL   x19, 96, x21, 96, sp, PS_T
-    SET_ONE x19, 192
-    ZERO    x19, 240, 48
+    F2MUL   sp, PS_XY + 96, x21, 96, sp, PS_T
+    SET_ONE sp, PS_T
+    ZERO    sp, PS_T + 48, 48
+
+    mov     x13, x20
+    mov     x14, sp
+    mov     x16, x19
+    mov     x15, #18
+81:
+    ldp     x9, x10, [x13], #16
+    ldp     x11, x12, [x14], #16
+    eor     x11, x9, x11
+    eor     x12, x10, x12
+    and     x11, x11, x22
+    and     x12, x12, x22
+    eor     x9, x9, x11
+    eor     x10, x10, x12
+    stp     x9, x10, [x16], #16
+    subs    x15, x15, #1
+    b.ne    81b
+    mov     x0, #0
     LEAVE   0, PS_SIZE
 END_FUNCTION crypto_bls_psi
+    .space  0x220 - (. - 80b), 0
 
 /*
  * crypto_bls_psi2(point) -> status: normalize finite points while keeping all
@@ -3461,7 +3480,7 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     mov     x20, x1
     mov     x21, x2
     C2      crypto_bls_g2_mul_neg_x, x21, CC_T1, x20, 0     /* t1 = x P */
-    C2      crypto_bls_psi, x21, CC_T2, x20, 0              /* t2 = psi(P) */
+    C2      crypto_bls_psi, x20, 0, x21, CC_T2              /* t2 = psi(P) */
     C2      crypto_bls_g2_double, x21, CC_T3, x20, 0        /* t3 = psi2(2 P) */
     /* Psi2 borrows only t3. Preserve the existing call-site footprint. */
     add     x0, x21, #CC_T3
