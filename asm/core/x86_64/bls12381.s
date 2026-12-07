@@ -1005,26 +1005,25 @@ LOCAL_FUNCTION crypto_bls_g1_mul
     LEAVE   GM_SIZE
 END_FUNCTION crypto_bls_g1_mul
 
-/* crypto_bls_g1_affine(xy, point): x = X / Z^2, y = Y / Z^3 (G1.toAffine); 0 and 0 at infinity. */
+/* crypto_bls_g1_affine(point, xy): x = X / Z^2, y = Y / Z^3 (G1.toAffine); 0 and 0 at infinity. */
 .set GF_ZI, 0
 .set GF_ZI2, 48
 .set GF_ZI3, 96
 .set GF_SIZE, 152
 LOCAL_FUNCTION crypto_bls_g1_affine
     ENTER   GF_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    IS_ZERO %rbp, 96, 48
-    jnz     1f
-    ZERO    %rbx, 0, 96
-    LEAVE   GF_SIZE
-1:  C2      crypto_bls_fp_inverse, %rbp, 96, %rsp, GF_ZI
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    C2      crypto_bls_fp_inverse, %rbp, 96, %rsp, GF_ZI
     FMUL    %rsp, GF_ZI2, %rsp, GF_ZI, %rsp, GF_ZI
     FMUL    %rsp, GF_ZI3, %rsp, GF_ZI2, %rsp, GF_ZI
     FMUL    %rbx, 0, %rbp, 0, %rsp, GF_ZI2
     FMUL    %rbx, 48, %rbp, 48, %rsp, GF_ZI3
+    xor     %eax, %eax
     LEAVE   GF_SIZE
 END_FUNCTION crypto_bls_g1_affine
+/* Keep the following linked field routines at their existing addresses. */
+.space 0x9e
 
 /*
  * crypto_bls_g1_in_subgroup(point, valid): the u64 1 when r * point is the point at infinity, or point is, else 0.
@@ -1185,7 +1184,7 @@ FUNCTION crypto_bls_g1_compress
     ZERO    %rbp, 0, 48
     movb    $0xC0, (%rbp)
     jmp     9f
-1:  C2      crypto_bls_g1_affine, %rsp, GC_XY, %rbx, 0
+1:  C2      crypto_bls_g1_affine, %rbx, 0, %rsp, GC_XY
     C2      crypto_bls_fp_to_bytes, %rbp, 0, %rsp, GC_XY
     C2      crypto_bls_fp_sign_bit, %rsp, GC_BIT, %rsp, GC_XY + 48
     mov     GC_BIT(%rsp), %rax
@@ -1332,10 +1331,26 @@ LOCAL_FUNCTION crypto_bls_fp2_inverse
 END_FUNCTION crypto_bls_fp2_inverse
 
 /*
- * crypto_bls_fp2_sqrt(result, a) -> status: a square root of a, by the steps
- * of Fp2.sqrt. CRYPTO_INVALID_ENCODING when a is not a square; nothing is
- * written then. result may be a.
+ * crypto_bls_fp2_sqrt(a, result) -> status: exact EthLib complex-method root.
+ * Only the final returned status controls whether the result is written.
+ * Real-input selection and the root orientation use value selection.
+ * result may be a.
  */
+.macro Q2_EQUAL lo, hi
+    lea     \lo(%rsp), %rcx
+    lea     \hi(%rsp), %rdx
+    xor     %eax, %eax
+    mov     $6, %r9d
+81: mov     (%rcx), %r8
+    xor     (%rdx), %r8
+    or      %r8, %rax
+    add     $8, %rcx
+    add     $8, %rdx
+    dec     %r9d
+    jnz     81b
+    test    %rax, %rax
+.endm
+
 .set Q2_S, 0
 .set Q2_T, 48
 .set Q2_C0, 96
@@ -1343,51 +1358,63 @@ END_FUNCTION crypto_bls_fp2_inverse
 .set Q2_SIZE, 200
 LOCAL_FUNCTION crypto_bls_fp2_sqrt
     ENTER   Q2_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    IS_ZERO %rbp, 48, 48
-    jnz     3f
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_C0, %rbp, 0
-    test    %rax, %rax
-    jnz     1f
-    ZERO    %rsp, Q2_C1, 48
-    jmp     7f
-1:  C2      crypto_bls_fp_neg, %rsp, Q2_T, %rbp, 0
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_C1, %rsp, Q2_T
-    test    %rax, %rax
-    jnz     8f
-    ZERO    %rsp, Q2_C0, 48
-    jmp     7f
-3:  FMUL    %rsp, Q2_S, %rbp, 0, %rbp, 0
-    FMUL    %rsp, Q2_T, %rbp, 48, %rbp, 48
-    FADD    %rsp, Q2_S, %rsp, Q2_S, %rsp, Q2_T
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_S, %rsp, Q2_S
-    test    %rax, %rax
-    jnz     8f
+    mov     %rsi, %rbx                      /* pending output */
+    mov     %rdi, %rbp                      /* input */
+    lea     918f(%rip), %r14
+    FMUL    %rsp, Q2_T, %rbp, 0, %rbp, 0     /* norm */
+    FMUL    %rsp, Q2_S, %rbp, 48, %rbp, 48
+    FADD    %rsp, Q2_T, %rsp, Q2_T, %rsp, Q2_S
+    C3      crypto_bls_fp_pow, %rsp, Q2_S, %rsp, Q2_T, %r14, 0
+    FMUL    %rsp, Q2_C0, %rsp, Q2_S, %rsp, Q2_S
+    Q2_EQUAL Q2_C0, Q2_T
+    sete    %r12b                           /* norm is a square */
     FADD    %rsp, Q2_T, %rbp, 0, %rsp, Q2_S
     lea     Q2_T(%rsp), %rdi
-    lea     Q2_T(%rsp), %rsi
+    mov     %rdi, %rsi
     lea     903f(%rip), %rdx
     call    crypto_bls_fp_mul
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_C0, %rsp, Q2_T
+    mov     48(%rbp), %rax                 /* delta := a0 on real inputs */
+    or      56(%rbp), %rax
+    or      64(%rbp), %rax
+    or      72(%rbp), %rax
+    or      80(%rbp), %rax
+    or      88(%rbp), %rax
     test    %rax, %rax
-    jz      4f
-    FSUB    %rsp, Q2_T, %rbp, 0, %rsp, Q2_S
-    lea     Q2_T(%rsp), %rdi
-    lea     Q2_T(%rsp), %rsi
-    lea     903f(%rip), %rdx
-    call    crypto_bls_fp_mul
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_C0, %rsp, Q2_T
-    test    %rax, %rax
-    jnz     8f
-4:  FADD    %rsp, Q2_T, %rsp, Q2_C0, %rsp, Q2_C0
+    .set Q2_I, 0
+    .rept 6
+        mov     Q2_I(%rbp), %rdx
+        mov     (Q2_T+Q2_I)(%rsp), %rsi
+        cmovz   %rdx, %rsi
+        mov     %rsi, (Q2_T+Q2_I)(%rsp)
+        .set Q2_I, Q2_I+8
+    .endr
+    C3      crypto_bls_fp_pow, %rsp, Q2_C0, %rsp, Q2_T, %r14, 0
+    FMUL    %rsp, Q2_S, %rsp, Q2_C0, %rsp, Q2_C0
+    Q2_EQUAL Q2_S, Q2_T
+    sete    %r13b                           /* candidate squares to delta */
+    FADD    %rsp, Q2_T, %rsp, Q2_C0, %rsp, Q2_C0
     C2      crypto_bls_fp_inverse, %rsp, Q2_T, %rsp, Q2_S
     FMUL    %rsp, Q2_C1, %rbp, 48, %rsp, Q2_S
-7:  COPY    %rbx, 0, %rsp, Q2_C0, 96
-    mov     $CRYPTO_OK, %eax
-    LEAVE   Q2_SIZE
+    test    %r12b, %r12b
+    jz      8f                              /* public return status */
+    test    %r13b, %r13b
+    .set Q2_I, 0
+    .rept 6
+        mov     (Q2_C0+Q2_I)(%rsp), %rax
+        mov     (Q2_C1+Q2_I)(%rsp), %rdx
+        mov     %rax, %rsi
+        cmovz   %rdx, %rax
+        cmovz   %rsi, %rdx
+        mov     %rax, Q2_I(%rbx)
+        mov     %rdx, (48+Q2_I)(%rbx)
+        .set Q2_I, Q2_I+8
+    .endr
+    xor     %eax, %eax
+    jmp     9f
 8:  mov     $CRYPTO_INVALID_ENCODING, %eax
-    LEAVE   Q2_SIZE
+9:  LEAVE   Q2_SIZE
+    /* Keep unchanged linked function and constant addresses. */
+    .fill 14, 1, 0x90
 END_FUNCTION crypto_bls_fp2_sqrt
 
 /* crypto_bls_fp2_sign_bit(bit, a): Fp2.signBit: that of c1 when c1 is not 0, else that of c0. */
@@ -1607,26 +1634,25 @@ LOCAL_FUNCTION crypto_bls_g2_mul
     LEAVE   HM_SIZE
 END_FUNCTION crypto_bls_g2_mul
 
-/* crypto_bls_g2_affine(xy, point): x = X / Z^2, y = Y / Z^3 (G2.toAffine); 0 and 0 at infinity. */
+/* crypto_bls_g2_affine(point, xy): x = X / Z^2, y = Y / Z^3 (G2.toAffine); 0 and 0 at infinity. */
 .set HF_ZI, 0
 .set HF_ZI2, 96
 .set HF_ZI3, 192
 .set HF_SIZE, 296
 LOCAL_FUNCTION crypto_bls_g2_affine
     ENTER   HF_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    IS_ZERO %rbp, 192, 96
-    jnz     1f
-    ZERO    %rbx, 0, 192
-    LEAVE   HF_SIZE
-1:  C2      crypto_bls_fp2_inverse, %rbp, 192, %rsp, HF_ZI
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    C2      crypto_bls_fp2_inverse, %rbp, 192, %rsp, HF_ZI
     F2SQR   %rsp, HF_ZI2, %rsp, HF_ZI
     F2MUL   %rsp, HF_ZI3, %rsp, HF_ZI2, %rsp, HF_ZI
     F2MUL   %rbx, 0, %rbp, 0, %rsp, HF_ZI2
     F2MUL   %rbx, 96, %rbp, 96, %rsp, HF_ZI3
+    xor     %eax, %eax
     LEAVE   HF_SIZE
 END_FUNCTION crypto_bls_g2_affine
+/* Preserve the layout of the independently checked linked routines after this function. */
+    .space  0x123
 
 /*
  * crypto_bls_g2_in_subgroup(point, valid): the u64 1 when r * point is the point at infinity, or point is, else 0.
@@ -1725,7 +1751,7 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     lea     HU_RHS(%rsp), %rsi
     lea     901f(%rip), %rdx
     call    crypto_bls_fp2_add
-    C2      crypto_bls_fp2_sqrt, %rsp, HU_Y, %rsp, HU_RHS
+    C2      crypto_bls_fp2_sqrt, %rsp, HU_RHS, %rsp, HU_Y
     test    %rax, %rax
     jnz     8f
     C2      crypto_bls_fp2_sign_bit, %rsp, HU_BIT, %rsp, HU_Y
@@ -1779,7 +1805,7 @@ FUNCTION crypto_bls_g2_compress
     ZERO    %rbp, 0, 96
     movb    $0xC0, (%rbp)
     jmp     9f
-1:  C2      crypto_bls_g2_affine, %rsp, HC_XY, %rbx, 0
+1:  C2      crypto_bls_g2_affine, %rbx, 0, %rsp, HC_XY
     C2      crypto_bls_fp_to_bytes, %rbp, 0, %rsp, HC_XY + 48
     C2      crypto_bls_fp_to_bytes, %rbp, 48, %rsp, HC_XY
     C2      crypto_bls_fp2_sign_bit, %rsp, HC_BIT, %rsp, HC_XY + 96
@@ -2010,12 +2036,12 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     F2MUL   %rsp, SW_X1, %rsp, SW_S, %rsp, SW_T
 2:  COPY    %rsp, SW_X, %rsp, SW_X1, 96
     C2      crypto_bls_swu_g, %rsp, SW_GX, %rsp, SW_X  /* gx1 = x1^3 + A' x1 + B' */
-    C2      crypto_bls_fp2_sqrt, %rsp, SW_Y, %rsp, SW_GX
+    C2      crypto_bls_fp2_sqrt, %rsp, SW_GX, %rsp, SW_Y
     test    %rax, %rax
     jz      3f
     F2MUL   %rsp, SW_X, %rsp, SW_ZU2, %rsp, SW_X1      /* x2 = zu2 x1 */
     C2      crypto_bls_swu_g, %rsp, SW_GX, %rsp, SW_X
-    C2      crypto_bls_fp2_sqrt, %rsp, SW_Y, %rsp, SW_GX
+    C2      crypto_bls_fp2_sqrt, %rsp, SW_GX, %rsp, SW_Y
     test    %rax, %rax
     jnz     8f
 3:  C2      crypto_bls_fp2_sgn0, %rsp, SW_BIT, %rbp, 0
@@ -2124,7 +2150,7 @@ LOCAL_FUNCTION crypto_bls_psi
     jnz     1f
     COPY    %rbx, 0, %rbp, 0, 288
     LEAVE   PS_SIZE
-1:  C2      crypto_bls_g2_affine, %rsp, PS_XY, %rbp, 0
+1:  C2      crypto_bls_g2_affine, %rbp, 0, %rsp, PS_XY
     lea     907f(%rip), %r12                /* c1Psi, then c2Psi */
     COPY    %rsp, PS_T, %rsp, PS_XY, 48     /* conj(x) */
     C2      crypto_bls_fp_neg, %rsp, PS_T + 48, %rsp, PS_XY + 48
@@ -2152,7 +2178,7 @@ LOCAL_FUNCTION crypto_bls_psi2
     jnz     1f
     COPY    %rbx, 0, %rbp, 0, 288
     LEAVE   P2_SIZE
-1:  C2      crypto_bls_g2_affine, %rsp, P2_XY, %rbp, 0
+1:  C2      crypto_bls_g2_affine, %rbp, 0, %rsp, P2_XY
     mov     %rbx, %rdi
     lea     P2_XY(%rsp), %rsi
     lea     908f(%rip), %rdx                /* c1Psi2, in Fp */
@@ -2314,7 +2340,7 @@ FUNCTION crypto_bls_hash_to_g2
     jnz     9f
     IS_ZERO %r14, HW_P + 192, 96
     jz      7f
-    C2      crypto_bls_g2_affine, %rsp, HG_XY, %r14, HW_P
+    C2      crypto_bls_g2_affine, %r14, HW_P, %rsp, HG_XY
     C2      crypto_bls_fp_to_bytes, %r13, 0, %rsp, HG_XY
     C2      crypto_bls_fp_to_bytes, %r13, 48, %rsp, HG_XY + 48
     C2      crypto_bls_fp_to_bytes, %r13, 96, %rsp, HG_XY + 96
@@ -3233,8 +3259,8 @@ LOCAL_FUNCTION crypto_bls_pairing_check
     jz      2f
     imul    $576, %r15, %rbx                /* the entry: Q, then P */
     lea     PC_E(%rbp,%rbx), %rbx
-    C2      crypto_bls_g2_affine, %rbx, 0, %r14, 144
-    C2      crypto_bls_g1_affine, %rbx, 192, %r14, 0
+    C2      crypto_bls_g2_affine, %r14, 144, %rbx, 0
+    C2      crypto_bls_g1_affine, %r14, 0, %rbx, 192
     add     $1, %r15
     cmp     $PC_GROUP, %r15
     jne     2f

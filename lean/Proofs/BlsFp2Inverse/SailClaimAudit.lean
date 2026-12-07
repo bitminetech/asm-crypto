@@ -92,7 +92,7 @@ private def inverseRetirementChecked (nested : Expr) : MetaM Bool := do
         if hit then retires := true
     return traceAgrees && retires
 
-def inversionCompositionChecked (relation : Name) : MetaM Bool := do
+def inversionCompositionCheckedAt (relation inverseLocation : Name) : MetaM Bool := do
   let .inductInfo info ← getConstInfo relation | return false
   let mut counts := #[0, 0, 0, 0]
   for name in info.ctors do
@@ -134,7 +134,7 @@ def inversionCompositionChecked (relation : Name) : MetaM Bool := do
         let child := nested[0]!
         let call := child.getAppArgs
         unless call.size == 9 && (← isDefEq call[1]! env) do return none
-        let linked := mkApp (mkConst `Crypto.BlsFp2Inverse.RISCV64.inverseAt) args[0]!
+        let linked := mkApp (mkConst inverseLocation) args[0]!
         unless ← isDefEq call[2]! linked do return none
         for i in [1:7] do
           unless ← isDefEq call[i + 2]! args[i]! do return none
@@ -145,6 +145,9 @@ def inversionCompositionChecked (relation : Name) : MetaM Bool := do
     counts := counts.modify index (· + 1)
   return counts == #[1, 1, 1, 1]
 
+
+def inversionCompositionChecked (relation : Name) : MetaM Bool :=
+  inversionCompositionCheckedAt relation `Crypto.BlsFp2Inverse.RISCV64.inverseAt
 
 /-- Count the audited mixed schedule only in positive conclusions. An
 execution used as a premise does not certify retirement. -/

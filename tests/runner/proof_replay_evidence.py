@@ -119,6 +119,16 @@ RECIPES = {
         "tests/runner/lean/BlsFp2InverseVectors.lean",
         "tests/runner/lean/CheckBlsFp2Inverse.lean",
     ),
+    "bls-g1-affine": (
+        "Proofs.BlsG1AffineEqual",
+        "tests/runner/lean/BlsG1AffineVectors.lean",
+        "tests/runner/lean/CheckBlsG1Affine.lean",
+    ),
+    "bls-g2-affine": (
+        "Proofs.BlsG2AffineEqual",
+        "tests/runner/lean/BlsG2AffineVectors.lean",
+        "tests/runner/lean/CheckBlsG2Affine.lean",
+    ),
     "bls-fp6-inverse": (
         "Proofs.BlsFp6InverseEqual",
         "tests/runner/lean/BlsFp6InverseVectors.lean",
@@ -128,6 +138,11 @@ RECIPES = {
         "Proofs.BlsFp12InverseEqual",
         "tests/runner/lean/BlsFp12InverseVectors.lean",
         "tests/runner/lean/CheckBlsFp12Inverse.lean",
+    ),
+    "bls-fp2-sqrt": (
+        "Proofs.BlsFp2SqrtEqual",
+        "tests/runner/lean/BlsFp2SqrtVectors.lean",
+        "tests/runner/lean/CheckBlsFp2Sqrt.lean",
     ),
     "bls-fp-sign-bit": (
         "Proofs.BlsFpSignBitEqual",

@@ -115,8 +115,8 @@ CHUNK_GROUPS = {
 }
 IMAGE_GROUPS = (
     "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
-    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp2-inverse", "bls-fp6-inverse", "bls-fp12-inverse",
-    "ed25519-scalar-reduce", "p256-point-load", *CHUNK_GROUPS,
+    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-fp6-inverse", "bls-fp12-inverse",
+    "ed25519-scalar-reduce", "p256-point-load", "bls-g1-affine", "bls-g2-affine", *CHUNK_GROUPS,
 )
 
 
@@ -222,11 +222,38 @@ def images(family):
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=18)
         return
+    if family == "bls-g2-affine":
+        chunks = "Crypto.BlsG2Affine.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsG2Affine", ("Models.RISCV64SailDecodeAES", "Models.BlsG2AffineImage"),
+                    instruction_chunks("BlsG2Affine", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=18)
+        return
+    if family == "bls-g1-affine":
+        chunks = "Crypto.BlsG1Affine.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsG1Affine", ("Models.RISCV64SailDecodeAES", "Models.BlsG1AffineImage"),
+                    instruction_chunks("BlsG1Affine", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=18)
+        return
     if family == "bls-fp12-inverse":
         chunks = "Crypto.BlsFp12Inverse.riscvInstructions"
         legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
         yield Image("BlsFp12Inverse", ("Models.RISCV64SailDecodeAES", "Models.BlsFp12InverseImage"),
                     instruction_chunks("BlsFp12Inverse", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=18)
+        return
+    if family == "bls-fp2-sqrt":
+        chunks = "Crypto.BlsFp2Sqrt.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsFp2Sqrt", ("Models.RISCV64SailDecodeAES", "Models.BlsFp2SqrtImage"),
+                    instruction_chunks("BlsFp2Sqrt", "riscvInstructions", has_namespace=False),
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=18)
