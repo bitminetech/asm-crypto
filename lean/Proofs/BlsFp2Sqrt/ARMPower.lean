@@ -1,5 +1,5 @@
 import Proofs.BlsFp2Sqrt.ARMScalarOperands
-import Proofs.BlsFpPow.ARMWholePublic
+import Proofs.BlsFpPow.ARMAuthority
 import Proofs.BlsFp12Mul.ARMBorrowView
 
 namespace Crypto.BlsFp2Sqrt.ARM64
@@ -43,26 +43,49 @@ private theorem slot_aligned {base : Address} (c : Invocation base) {s : State}
     Nat.add_mod, aligned, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64)]
   omega
 
-set_option maxRecDepth 18000 in
-set_option maxHeartbeats 2100000 in
+private theorem code_size_fold (chunks : List (Array UInt8)) (prefixBytes : Array UInt8) :
+    (chunks.foldl (· ++ ·) prefixBytes).size =
+      chunks.foldl (fun acc bytes => acc + bytes.size) prefixBytes.size := by
+  induction chunks generalizing prefixBytes with
+  | nil => rfl
+  | cons first rest ih => simp only [List.foldl_cons, ih, Array.size_append]
+
+private theorem routine_code_size (base : Address) (chunks : List (Array UInt8)) :
+    (Crypto.Poly1305.ARM64.routineImage chunks base).code.length =
+      chunks.foldl (fun acc bytes => acc + bytes.size) 0 := by
+  simp [Crypto.Poly1305.ARM64.routineImage, Crypto.HMACSHA256.ARM64.programAt, code_size_fold]
+
+set_option maxRecDepth 16000 in
+private theorem wrapper_code_size (base : Address) :
+    (BlsFpPow.ARM64.imageAt base .wrapper).code.length = 468 :=
+  (routine_code_size _ _).trans (by decide +kernel)
+
+set_option maxRecDepth 16000 in
+private theorem product_code_size (base : Address) :
+    (BlsFpPow.ARM64.imageAt base .product).code.length = 1804 :=
+  (routine_code_size _ _).trans (by decide +kernel)
+
 private theorem power_code {base : Address} {s : State} (c : Invocation base)
     (ctx : Context base c.cpu s) (i : BlsFpPow.ARM64.Image) :
     (BlsFpPow.ARM64.imageAt (powerAt base) i).CodeLoaded (powerView base s).mem := by
   cases i with
   | wrapper =>
-    apply code_view (ctx.loaded .power)
-    intro n fits
-    exact .inl (.inl (.inl (caller_region_contains_offset _ (c.codeValid .power) _ fits)))
+    have loaded : (BlsFpPow.ARM64.imageAt (powerAt base) .wrapper).CodeLoaded s.mem := ctx.loaded .power
+    refine code_view loaded (fun off fits => .inl (.inl (.inl ?_)))
+    rw [wrapper_code_size] at fits
+    exact caller_region_contains_offset _ (c.codeValid .power) _ fits
   | product =>
-    apply code_view ((power_image base .product) ▸ ctx.loaded .multiply)
-    intro n fits
-    have addr := power_product base
-    have hit : (codeArea base .multiply).Contains
-        ((BlsFpPow.ARM64.imageAt (powerAt base) .product).base + BitVec.ofNat 64 n) := by
+    have loaded : (BlsFpPow.ARM64.imageAt (powerAt base) .product).CodeLoaded s.mem := by
       rw [← power_image]
-      exact caller_region_contains_offset _ (c.codeValid .multiply) _ fits
-    refine .inl (.inl (.inr ?_))
-    simpa only [BlsFpPow.ARM64.productArea, addr] using hit
+      exact ctx.loaded .multiply
+    refine code_view loaded (fun off fits => .inl (.inl (.inr ?_)))
+    rw [product_code_size] at fits
+    have present : (codeArea base .multiply).Contains (mulAt base + BitVec.ofNat 64 off) :=
+      caller_region_contains_offset _ (c.codeValid .multiply) _ fits
+    change (BlsFpMul.ARM64.imageRegion (BlsFpPow.ARM64.productBase (powerAt base))).Contains
+      (BlsFpPow.ARM64.productBase (powerAt base) + BitVec.ofNat 64 off)
+    rw [power_product]
+    exact present
 
 noncomputable def power_invocation {base : Address} (c : Invocation base) {s : State}
     (site : CallSite) (entry : Entered base c.cpu s site) (ctx : Context base c.cpu s)

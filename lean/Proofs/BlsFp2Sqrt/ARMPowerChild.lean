@@ -1,4 +1,5 @@
 import Proofs.BlsFp2Sqrt.ARMPower
+import Proofs.BlsFpPow.ARMWholePublic
 import Proofs.BlsFpPow.ARMABI
 import Proofs.BlsFp2Inverse.ARMStable
 
