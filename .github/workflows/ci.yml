@@ -5825,6 +5825,10 @@ jobs:
         if: steps.replay.outputs.matched != 'true'
       - name: Check Ed25519 public-key reference vectors, axioms, fresh kernel replay and artifacts
         id: ed25519_public_key_support
+        env:
+          # The ARM64 boundary and x86-64 encoder proofs have large elaboration peaks.
+          # Compile them serially within the hosted runner's memory budget.
+          LEAN_NUM_THREADS: '1'
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
