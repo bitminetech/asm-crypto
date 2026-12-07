@@ -156,6 +156,11 @@ RECIPES = {
         "tests/runner/lean/BlsPsi2Vectors.lean",
         "tests/runner/lean/CheckBlsPsi2.lean",
     ),
+    "bls-psi": (
+        "Proofs.BlsPsiEqual",
+        "tests/runner/lean/BlsPsiVectors.lean",
+        "tests/runner/lean/CheckBlsPsi.lean",
+    ),
     "bls-fp6-inverse": (
         "Proofs.BlsFp6InverseEqual",
         "tests/runner/lean/BlsFp6InverseVectors.lean",

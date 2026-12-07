@@ -1201,6 +1201,19 @@ BLS_PSI2 = Proof(
 )
 
 
+def check_bls_psi_artifacts(build, nm, root):
+    from check_bls_psi_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_PSI = Proof(
+    "bls-psi", "BlsPsi", "docs/reference/hash-to-curve.md",
+    ("crypto_bls_psi",), check_bls_psi_artifacts, KECCAK.targets,
+    module="BlsPsiEqual", review_name="bls-psi",
+    result_functions=BLS_FP2_SGN0.result_functions,
+)
+
+
 def check_bls_fp_from_bytes64_artifacts(build, nm, root):
     from check_bls_fp_from_bytes64_linked_images import check
     return check(build, nm, root)
@@ -1898,6 +1911,7 @@ def main():
     selection.add_argument("--bls-g2-compress", dest="proof", action="store_const", const=BLS_G2_COMPRESS)
     selection.add_argument("--bls-g2-affine", dest="proof", action="store_const", const=BLS_G2_AFFINE)
     selection.add_argument("--bls-psi2", dest="proof", action="store_const", const=BLS_PSI2)
+    selection.add_argument("--bls-psi", dest="proof", action="store_const", const=BLS_PSI)
     selection.add_argument("--bls-fp6-inverse", dest="proof", action="store_const", const=BLS_FP6_INVERSE)
     selection.add_argument("--bls-fp12-inverse", dest="proof", action="store_const", const=BLS_FP12_INVERSE)
     selection.add_argument("--bls-fp2-sqrt", dest="proof", action="store_const", const=BLS_FP2_SQRT)
