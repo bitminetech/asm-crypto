@@ -152,13 +152,19 @@ FUNCTION crypto_sha512_update
     mv      a0, s0
     addi    a1, s0, CRYPTO_SHA512_STATE_BUFFER
     li      a2, 1
+    sd      a2, 104(sp)
+    addi    a2, sp, 104
     call    crypto_sha512_blocks
+    andi    t0, s1, 7                       # refilling can leave a misaligned source
+    bnez    t0, 7f
 3:  srli    a2, s2, 7                       # full blocks straight from the message
     beqz    a2, 4f
     mv      a0, s0
     mv      a1, s1
     slli    t0, a2, 7
     add     s1, s1, t0
+    sd      a2, 104(sp)
+    addi    a2, sp, 104
     call    crypto_sha512_blocks
 4:  andi    t1, s2, 127                     # keep the rest
     addi    t2, s0, CRYPTO_SHA512_STATE_BUFFER
@@ -171,6 +177,23 @@ FUNCTION crypto_sha512_update
     j       5b
 9:  li      a0, CRYPTO_OK
     LEAVE   0
+7:  li      t0, 128
+    bltu    s2, t0, 4b
+    addi    t2, s0, CRYPTO_SHA512_STATE_BUFFER
+8:  lbu     t3, 0(s1)
+    sb      t3, 0(t2)
+    addi    s1, s1, 1
+    addi    t2, t2, 1
+    addi    t0, t0, -1
+    bnez    t0, 8b
+    addi    s2, s2, -128
+    mv      a0, s0
+    addi    a1, s0, CRYPTO_SHA512_STATE_BUFFER
+    li      a2, 1
+    sd      a2, 104(sp)
+    addi    a2, sp, 104
+    call    crypto_sha512_blocks
+    j       7b
 END_FUNCTION crypto_sha512_update
 
 /*
@@ -201,6 +224,8 @@ FUNCTION crypto_sha512_final
     mv      a0, s0                          # no room for the length: one more block
     mv      a1, s2
     li      a2, 1
+    sd      a2, 104(sp)
+    addi    a2, sp, 104
     call    crypto_sha512_blocks
     li      t0, 0
     li      t1, 112
@@ -240,6 +265,8 @@ FUNCTION crypto_sha512_final
     mv      a0, s0
     mv      a1, s2
     li      a2, 1
+    sd      a2, 104(sp)
+    addi    a2, sp, 104
     call    crypto_sha512_blocks
     li      t0, 0                           # digest = H as big-endian words
 7:  add     t1, s0, t0
@@ -298,13 +325,14 @@ END_FUNCTION crypto_sha512_final
 .endm
 
 /*
- * crypto_sha512_blocks(h, data, count): runs section 6.4.2 on count blocks
+ * crypto_sha512_blocks(h, data, count) -> status: runs section 6.4.2 on count blocks
  * of 128 bytes at data, updating the 8 words at h. a0 h, a1 data, a2 blocks
  * left, s0 to s7 a to h, s8 K, s9 W, s10 the round groups left, t0 to t6
  * temporaries. W[0..79] at sp.
  */
 LOCAL_FUNCTION crypto_sha512_blocks
     ENTER   640
+    ld      a2, 0(a2)
     beqz    a2, 9f
 1:  mv      s9, sp                          # W[0..15]: the block as big-endian words
     li      t3, 16
@@ -370,7 +398,8 @@ LOCAL_FUNCTION crypto_sha512_blocks
     .endr
     addi    a2, a2, -1
     bnez    a2, 1b
-9:  LEAVE   640
+9:  li      a0, CRYPTO_OK
+    LEAVE   640
 END_FUNCTION crypto_sha512_blocks
 
 /* ---------------------------------------------------------------- Constants */

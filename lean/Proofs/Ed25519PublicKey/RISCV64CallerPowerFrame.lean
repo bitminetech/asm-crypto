@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.RISCV64CallerEncodeDispatch
+import Proofs.Ed25519PublicKey.RISCV64CallerEncode
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 

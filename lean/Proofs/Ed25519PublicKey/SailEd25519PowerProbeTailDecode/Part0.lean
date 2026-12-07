@@ -16,12 +16,12 @@ private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
 
 private theorem agrees_0 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerProbeTailImage) s 0x0 := by
-  sail_decode32 (0x12f293#32) in s under profile as polyInstruction
+  sail_decode32 (0x0012f293#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerProbeTailImage[idx]!) 0x0)
 
 private theorem agrees_1 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerProbeTailImage) s 0x1 := by
-  sail_decode32 (0x28763#32) in s under profile as polyInstruction
+  sail_decode32 (0x00028763#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerProbeTailImage[idx]!) 0x1)
 
 def ed25519powerprobetailDecodeStarts0 : List Nat := [0x0, 0x1]

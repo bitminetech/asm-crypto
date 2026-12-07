@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.X86SharedCallerTrace
 import Proofs.Ed25519PublicKey.X86PointSelectLoop
 import Proofs.Ed25519PublicKey.X86PointMulLatch
 import Proofs.Ed25519PublicKey.X86LinkedReplay
@@ -11,10 +12,6 @@ open Crypto.SHA512Block.X86_64 (MachineSeedAccess)
 open Crypto.BlsFpNeg.X86_64 (LocalForm)
 open Crypto.X86_64.FieldReplay (Replay fetch_loaded)
 open Crypto.SHA512Block.RISCV64 (wordOffset)
-
-def observeScalarCode : List Instr → Cpu → List Event
-  | [], _ => []
-  | i :: tail, s => (s.rip, i, (localAccesses s i).getD []) :: observeScalarCode tail (step i s)
 
 def selectEvents (pc sp : Val) (i : Fin 16) : List Event :=
   let addr := sp + wordOffset i.val

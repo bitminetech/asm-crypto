@@ -1,3 +1,5 @@
+import Proofs.Ed25519PublicKey.ARM64PowerLoopTrace
+import Proofs.Ed25519PublicKey.ARM64CallerReturnTrace
 import Proofs.Ed25519PublicKey.ARM64PowerFrameTrace
 
 namespace Crypto.Ed25519.PublicKey.ARM64
@@ -85,29 +87,27 @@ private theorem powerStart_public {base s t} (a : PowerPublicInvocation base s) 
   exact ⟨_, powerStart_observed a.place, same.symm ▸ powerStart_observed b.place,
     by simp only [List.length_append, Crypto.HMACSHA256.ARM64.decodedEvents_length]; decide +kernel⟩
 
-attribute [local irreducible] runDecoded powerPrefix
-
 private theorem powerLeaving_pc (s : Arm64.State) (aligned : ((s.sp + 64#64) &&& 15#64 == 0#64) = true)
     (read : ∀ i : Fin 12, s.mem.canRead (s.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     (runDecoded powerRestore s).pc = s.mem.read64 (s.sp + 64#64 + 8#64) :=
   congrArg Arm64.State.pc (leave_caller s 64#12 aligned read)
 
-private theorem powerReturn_access {base s} (a : PowerPublicInvocation base s) :
-    let ready := powerStatusReady (powerCopied base s)
-    ((ready.sp + 64#64) &&& 15#64 == 0#64) = true ∧
-      ∀ i : Fin 12, ready.mem.canRead (ready.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
-  have frame := powerStatus_frame (powerCopied base s)
-  dsimp only
-  rw [frame.1, frame.2.1]
-  exact ⟨a.tail.aligned, a.tail.readable⟩
+private theorem powerLeaving_copiedPC (s : Arm64.State)
+    (aligned : ((s.sp + 64#64) &&& 15#64 == 0#64) = true)
+    (read : ∀ i : Fin 12, s.mem.canRead (s.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    (runDecoded powerRestore (powerStatusReady s)).pc =
+      s.mem.read64 (s.sp + 64#64 + 8#64) := by
+  have frame := powerStatus_frame s
+  have a : (((powerStatusReady s).sp + 64#64) &&& 15#64 == 0#64) = true := by
+    rw [frame.1]; exact aligned
+  have r : ∀ i : Fin 12, (powerStatusReady s).mem.canRead
+      ((powerStatusReady s).sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+    rw [frame.1, frame.2.1]; exact read
+  exact (powerLeaving_pc _ a r).trans (by rw [frame.1, frame.2.1])
 
 private theorem powerExit_link {base s} (a : PowerPublicInvocation base s) :
-    (powerCopied base s).mem.read64 ((powerCopied base s).sp + 64#64 + 8#64) = s.readReg64 .lr := by
-  have access := powerReturn_access a
-  have left := powerLeaving_pc (powerStatusReady (powerCopied base s)) access.1 access.2
-  have frame := powerStatus_frame (powerCopied base s)
-  rw [frame.1, frame.2.1] at left
-  exact left.symm.trans a.returns
+    (powerCopied base s).mem.read64 ((powerCopied base s).sp + 64#64 + 8#64) = s.readReg64 .lr :=
+  (powerLeaving_copiedPC (powerCopied base s) a.tail.aligned a.tail.readable).symm.trans a.returns
 
 private def powerEndEvents (base : Word) (s : Arm64.State) :=
   decodedEvents powerOutput (powerFinished base s) ++ decodedEvents [powerStatus] (powerCopied base s) ++
@@ -132,6 +132,24 @@ private theorem powerStatus_public {s t : Arm64.State} (pc : s.pc = t.pc) (sp : 
       [⟨t.pc, t.pc + 4#64, t.sp, t.sp, []⟩]
   rw [pc, sp]
 
+private theorem powerRestore_public (s t : Arm64.State)
+    (pc : (powerStatusReady s).pc = (powerStatusReady t).pc) (sp : s.sp = t.sp)
+    (as_ : ((s.sp + 64#64) &&& 15#64 == 0#64) = true)
+    (at_ : ((t.sp + 64#64) &&& 15#64 == 0#64) = true)
+    (rs : ∀ i : Fin 12, s.mem.canRead (s.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true)
+    (rt : ∀ i : Fin 12, t.mem.canRead (t.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true)
+    (lr : s.mem.read64 (s.sp + 64#64 + 8#64) = t.mem.read64 (t.sp + 64#64 + 8#64)) :
+    decodedEvents powerRestore (powerStatusReady s) =
+      decodedEvents powerRestore (powerStatusReady t) := by
+  have a := powerStatus_frame s
+  have b := powerStatus_frame t
+  apply callerLeave_tracePublic 64 pc (a.1.trans (sp.trans b.1.symm))
+  · rw [a.1]; exact as_
+  · rw [b.1]; exact at_
+  · rw [a.1, a.2.1]; exact rs
+  · rw [b.1, b.2.1]; exact rt
+  · rw [a.1, a.2.1, b.1, b.2.1]; exact lr
+
 private theorem powerFinish_public {base s t} (a : PowerPublicInvocation base s) (b : PowerPublicInvocation base t)
     (sp : (powerFinished base s).sp = (powerFinished base t).sp)
     (dst : s.readReg64 .x2 = t.readReg64 .x2) (lr : s.readReg64 .lr = t.readReg64 .lr) :
@@ -142,20 +160,9 @@ private theorem powerFinish_public {base s t} (a : PowerPublicInvocation base s)
   have lastStack := (powerOutput_stack (powerFinished base s)).trans (sp.trans (powerOutput_stack (powerFinished base t)).symm)
   have lastLR := (powerExit_link a).trans (lr.trans (powerExit_link b).symm)
   have moved := powerStatus_public (a.place.copyPC.trans b.place.copyPC.symm) lastStack
-  let left := powerStatus_frame (powerCopied base s)
-  let right := powerStatus_frame (powerCopied base t)
-  have endStack : (powerStatusReady (powerCopied base s)).sp = (powerStatusReady (powerCopied base t)).sp :=
-    left.1.trans (lastStack.trans right.1.symm)
-  have endLink : (powerStatusReady (powerCopied base s)).mem.read64
-      ((powerStatusReady (powerCopied base s)).sp + 64#64 + 8#64) =
-      (powerStatusReady (powerCopied base t)).mem.read64
-        ((powerStatusReady (powerCopied base t)).sp + 64#64 + 8#64) := by
-    rw [left.1, left.2.1, right.1, right.2.1]
-    exact lastLR
-  have accessA := powerReturn_access a
-  have accessB := powerReturn_access b
-  have tail := callerLeave_tracePublic 64 ((powerStatus_pc a.place).trans (powerStatus_pc b.place).symm) endStack
-    accessA.1 accessB.1 accessA.2 accessB.2 endLink
+  have tail := powerRestore_public (powerCopied base s) (powerCopied base t)
+    ((powerStatus_pc a.place).trans (powerStatus_pc b.place).symm) lastStack
+    a.tail.aligned b.tail.aligned a.tail.readable b.tail.readable lastLR
   have same : powerEndEvents base s = powerEndEvents base t := congrArg₂ List.append (congrArg₂ List.append copy moved) tail
   exact ⟨_, powerFinish_observed a.place, same.symm ▸ powerFinish_observed b.place,
     by simp only [powerEndEvents, List.length_append, Crypto.HMACSHA256.ARM64.decodedEvents_length]; decide +kernel⟩

@@ -19,8 +19,8 @@ structure CompressionInput (s : Cpu) : Prop where
   schedulePC : canonical (s.rip + 20#64) = true
   roundPC : canonical (s.rip + 143#64) = true
   hashRead : ∀ p : BitVec 64, (p - hashAddress s).toNat < 64 → 640 ≤ (p - s.regs.get .rsp).toNat
-  tableRead : ∀ p : BitVec 64, (p - (s.rip + 1100#64)).toNat < 640 → 640 ≤ (p - s.regs.get .rsp).toNat
-  constants : ∀ i : Fin 80, s.mem.readSize .q (s.rip + 1100#64 + wordOffset i.val) = roundConstant i
+  tableRead : ∀ p : BitVec 64, (p - (s.rip + 1097#64)).toNat < 640 → 640 ≤ (p - s.regs.get .rsp).toNat
+  constants : ∀ i : Fin 80, s.mem.readSize .q (s.rip + 1097#64 + wordOffset i.val) = roundConstant i
 
 theorem expandedSchedule_view (s : Cpu) (ready : CompressionInput s) :
     ScheduleLoopView (unpackRun s 16) (expandedSchedule s) 16 64 := by
@@ -111,7 +111,7 @@ theorem compressorDigest_reference (s : Cpu) (ready : CompressionInput s) (i : F
     apply compressorSchedule s ready j.val
     rw [show (messageSchedule (initialBlock s)).size = 80 from schedulePrefix_size _ 64]
     exact j.isLt
-  have tableBase : round.regs.get .rcx = s.rip + 1100#64 := by
+  have tableBase : round.regs.get .rcx = s.rip + 1097#64 := by
     rw [setup.table, show expanded.rip = _ from scheduled.pc, unpack.pc, if_pos rfl, if_pos (by decide : 64 ≠ 0 ∧ 16 + 64 = 80),
       BitVec.add_assoc s.rip, BitVec.add_assoc s.rip]
     rfl

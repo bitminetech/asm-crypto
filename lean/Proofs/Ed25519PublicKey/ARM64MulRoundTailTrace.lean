@@ -1,6 +1,6 @@
 import Proofs.Ed25519PublicKey.ARM64PointMaskTrace
 import Proofs.Ed25519PublicKey.ARM64PointLatchTrace
-import Proofs.Ed25519PublicKey.ARM64LinkedPath
+import Proofs.Ed25519PublicKey.ARM64LinkedPointPath
 
 namespace Crypto.Ed25519.PublicKey.ARM64
 

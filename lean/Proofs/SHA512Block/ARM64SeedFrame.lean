@@ -74,19 +74,19 @@ structure SeedFrameRestored (s ready out : Arm64.State) : Prop where
   status : out.status = s.status
   registers : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = s.readReg64 (savedRegister i.val)
 
-private theorem restoreSmall (s ready : Arm64.State) (aligned : (s.sp - 96#64) &&& 15#64 = 0#64)
-    (space : ready.sp = s.sp - 96#64)
-    (read : ∀ i : Fin 12, ready.mem.canRead (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true)
-    (words : ∀ i : Fin 12, ready.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+theorem restoreFromWords (s ready : Arm64.State) (bytes : Word) (aligned : (s.sp - bytes) &&& 15#64 = 0#64)
+    (space : ready.sp = s.sp - bytes)
+    (read : ∀ i : Fin 12, ready.mem.canRead (s.sp - bytes + BitVec.ofNat 64 (8 * i.val)) 8 = true)
+    (words : ∀ i : Fin 12, ready.mem.read64 (s.sp - bytes + BitVec.ofNat 64 (8 * i.val)) =
       s.readReg64 (savedRegister i.val)) (status : ready.status = s.status) :
-    SeedFrameRestored s ready (runDecoded (restoreCode 96#64) ready) := by
+    SeedFrameRestored s ready (runDecoded (restoreCode bytes) ready) := by
   have good : ready.spAligned = true := by
     change (ready.sp &&& 15#64 == 0#64) = true
     rw [space, aligned]
     rfl
   rw [return_code ready _ good (by rw [space]; exact read)]
   refine ⟨rfl, ?_, ?_, status, ?_⟩
-  · change ready.sp + 96#64 = s.sp
+  · change ready.sp + bytes = s.sp
     rw [space, BitVec.sub_add_cancel]
   · have link := words ⟨1, by decide⟩
     change ready.mem.read64 (ready.sp + 8#64) = s.readReg64 .lr
@@ -103,7 +103,7 @@ theorem seedFrame_leave (f : SeedRoutine) (s ready : Arm64.State) (frame : SeedF
       frame.aligned frame.read frame.words frame.stack frame.status
     exact ⟨memory, sp, pc, live, regs⟩
   all_goals
-    exact restoreSmall s ready frame.aligned (by simpa [SeedRoutine.locals] using frame.stack)
+    exact restoreFromWords s ready 96#64 frame.aligned (by simpa [SeedRoutine.locals] using frame.stack)
       frame.read frame.words frame.status
 
 end Crypto.SHA512Block.ARM64

@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.Poly1305.X86Code
 import Models.SHA512SeedImage
 
@@ -24,7 +25,7 @@ def decodeChunk (bytes : Array UInt8) : Option Instr := do
   return ⟨instruction, width⟩
 
 set_option maxRecDepth 8192 in
-theorem blocks_decode_widths : Crypto.SHA512SeedImage.X86_64.blocks.all (fun bytes =>
+theorem blocks_decode_widths : Crypto.SHA512Blocks.Image.X86_64.all (fun bytes =>
     (decodeChunk bytes).any (fun i => i.len == bytes.size)) = true := by decide +kernel
 
 end Crypto.SHA512Block.X86_64

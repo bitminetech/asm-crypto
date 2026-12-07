@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.RISCV64GroupFrame
 
 namespace Crypto.SHA512Block.RISCV64
@@ -11,7 +12,7 @@ def groupBackEdge : List Op :=
 
 set_option maxRecDepth 8192 in
 theorem groupBackEdge_decodes :
-    (((Crypto.SHA512SeedImage.RISCV64.blocks.drop 391).take 2).mapM decodeChunk) =
+    (((Crypto.SHA512Blocks.Image.RISCV64.drop 392).take 2).mapM decodeChunk) =
       some groupBackEdge := by decide +kernel
 
 private theorem cursor_add (c : ReadCursor) (n m : Nat) :

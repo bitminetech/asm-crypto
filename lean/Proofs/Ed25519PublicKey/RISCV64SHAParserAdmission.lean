@@ -1,3 +1,5 @@
+import Proofs.SHA512Block.RISCV64BlockCore
+import Models.SHA512BlocksImage
 import Proofs.Ed25519PublicKey.RISCV64SHAParserFootprint
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
@@ -8,11 +10,11 @@ open Crypto.Poly1305.RISCV64
 open Crypto.SHA512Block.RISCV64
 open Crypto.ARM64.Imported (allPerm_true_iff)
 
-private abbrev image := Crypto.SHA512SeedImage.RISCV64.blocks
+private abbrev image := Crypto.SHA512Blocks.Image.RISCV64
 
 structure SHAParserMemory (base : Addr) (s : CPU) : Prop where
-  text : CallerText image base 1536 s
-  pc : s.pc = base + 64#64
+  text : CallerText image base 1540 s
+  pc : s.pc = base + 66#64
   even : s.pc.toNat % 2 = 0
   count : s.reg 28#5 = 16#64
   layout : InitialScheduleLayout s
@@ -25,7 +27,7 @@ structure SHAParserMemory (base : Addr) (s : CPU) : Prop where
 set_option maxRecDepth 8192 in
 theorem seedSHAParser_fromMemory {base : Addr} {s : CPU} (entry : SHAParserMemory base s) :
     SegmentAccess inputLoopImage (inputBlockOps 16) s (blockParsed s) := by
-  have split : image.take 17 ++ inputLoopImage ++ image.drop 29 = image := by decide +kernel
+  have split : image.take 18 ++ inputLoopImage ++ image.drop 30 = image := by decide +kernel
   have grants (a : Access) (present : a ∈ dataEvents (inputBlockOps 16) s) :
       a.permitted s.mem = true ∧ RAMWindow a.span.1 a.span.2 := by
     rcases shaParser_dataBounds s entry.layout entry.count 16 (by decide) a present with read | write
@@ -44,8 +46,8 @@ theorem seedSHAParser_fromMemory {base : Addr} {s : CPU} (entry : SHAParserMemor
       rw [wordOffset, BitVec.add_assoc, ← BitVec.ofNat_add]
       have byte := (allPerm_true_iff _ _ _ _).mp (entry.write (8 * j + k) (by omega)) 0 (by decide)
       simpa using byte
-  have parse := segmentFromLoadedText base (image.take 17) inputLoopImage (image.drop 29)
-    (inputBlockOps 16) entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1536 entry.text.ram entry.text.exec
+  have parse := segmentFromLoadedText base (image.take 18) inputLoopImage (image.drop 30)
+    (inputBlockOps 16) entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1540 entry.text.ram entry.text.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel) (fun a h => (grants a h).1) (fun a h => (grants a h).2)
   change SegmentAccess inputLoopImage (inputBlockOps 16) s (loadWords s 16)
   rw [← inputBlock_exec s 16]

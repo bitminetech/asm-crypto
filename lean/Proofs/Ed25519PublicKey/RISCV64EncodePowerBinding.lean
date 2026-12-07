@@ -25,7 +25,7 @@ theorem encodePowerEntry_pcEven (s : CPU) (aligned : s.pc.toNat % 2 = 0) :
   rw [encodePowerEntry_pc]
   exact evenPlus _ _ aligned (by decide)
 
-private theorem encodePowerEntry_linkEven (s : CPU) (aligned : s.pc.toNat % 2 = 0) :
+theorem encodePowerEntry_linkEven (s : CPU) (aligned : s.pc.toNat % 2 = 0) :
     ((encodePowerEntry s).reg 1#5).toNat % 2 = 0 := by
   rw [encodedPowerLink, savedCursor, BitVec.add_assoc]
   exact evenPlus _ _ aligned (by decide)

@@ -1,4 +1,3 @@
-import Proofs.Ed25519PublicKey.X86CallerPointDispatch
 import Proofs.Ed25519PublicKey.X86PointMulEntryTrace
 
 namespace Crypto.Ed25519.PublicKey.X86_64

@@ -1,6 +1,6 @@
 import Proofs.Ed25519PublicKey.X86CallerPointLiterals
 import Proofs.Ed25519PublicKey.X86CallerPointEntryFrame
-import Proofs.Ed25519PublicKey.X86CallerPublicPoint
+import Proofs.Ed25519PublicKey.X86PublicPointAdmission
 import Proofs.Ed25519PublicKey.X86NeutralPoint
 
 namespace Crypto.Ed25519.PublicKey.X86_64

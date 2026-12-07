@@ -1,6 +1,5 @@
 import Proofs.SHA512Block.ARM64SeedZeroLoop
 import Proofs.SHA512Block.ARM64SeedDigestLoop
-import Proofs.SHA512Block.ARM64OneBlockReplay
 
 namespace Crypto.SHA512Block.ARM64
 

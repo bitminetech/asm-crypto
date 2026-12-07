@@ -6,8 +6,8 @@ namespace Crypto.SHA512OneShot.ARM64
 open Crypto.ARM64.Imported (InstructionObservation instructionObservation dataAccesses addWithCarry64_add
   runDecoded canWrite_write8)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
-open Crypto.Poly1305.ARM64 (Replay checkStraightLine checkStraightLine_permitted fragment_replay)
-open Crypto.SHA512Block.ARM64 (seedFinalProgram seedMarkerCode seedZeroPrefix zeroTestCode zeroTest_effect
+open Crypto.Poly1305.ARM64 (Replay routineImage checkStraightLine checkStraightLine_permitted fragment_replay)
+open Crypto.SHA512Block.ARM64 (seedFinalProgram seedMarkerCode seedZeroPrefix zeroTestCode zeroTest_effect zeroByteCode
   paddingLoopCode paddingLoopCode_local)
 open Crypto.Reference.SHA512Digest (tailCount)
 open Crypto.AES128CTR.ARM64 (PublicRegisters replay_public)
@@ -67,14 +67,17 @@ private theorem markerGrants {s : Arm64.State} (count : Word) (ready : PadInput 
   exact ready.clear i (by omega) hi
 
 set_option maxRecDepth 8192 in
-theorem padBlock_tracePublic {base : Word} {s t : Arm64.State} (count : Word)
+theorem padBlock_tracePublic_at {base : Word} {s t : Arm64.State} {bytes : List (Array UInt8)}
+    (marker : checkStraightLine (routineImage bytes) 40 seedMarkerCode = true)
+    (test : checkStraightLine (routineImage bytes) 60 zeroTestCode = true)
+    (write : checkStraightLine (routineImage bytes) 68 zeroByteCode = true) (count : Word)
     (a : PadInput s count) (b : PadInput t count) (pcS : s.pc = base + 40#64) (pcT : t.pc = base + 40#64)
-    (textS : (seedFinalProgram base).CodeLoaded s.mem) (textT : (seedFinalProgram base).CodeLoaded t.mem)
+    (textS : (routineImage bytes base).CodeLoaded s.mem) (textT : (routineImage bytes base).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running) (sp : s.sp = t.sp)
     (ctx : s.readReg64 .x19 = t.readReg64 .x19) (buffer : s.readReg64 .x21 = t.readReg64 .x21) :
     let n := count.toNat % 128
-    ∃ events, Replay (seedFinalProgram base) s (padTraceCode n) events (padBlock s n) ∧
-      Replay (seedFinalProgram base) t (padTraceCode n) events (padBlock t n) := by
+    ∃ events, Replay (routineImage bytes base) s (padTraceCode n) events (padBlock s n) ∧
+      Replay (routineImage bytes base) t (padTraceCode n) events (padBlock t n) := by
   let n := count.toNat % 128
   have fit : n < 128 := Nat.mod_lt _ (by decide)
   have occupied : n + 1 + (127 - n) = 128 := by omega
@@ -86,7 +89,6 @@ theorem padBlock_tracePublic {base : Word} {s t : Arm64.State} (count : Word)
   have mbPC : (mark t).pc = base + 60#64 := by
     rw [show (mark t).pc = _ from mb.pc, pcT, BitVec.add_assoc]
     rfl
-  have marker : checkStraightLine seedFinalProgram 40 seedMarkerCode = true := by decide +kernel
   obtain ⟨front, markS⟩ := fragment_replay marker pcS textS (ma.status.trans liveS)
   obtain ⟨_, markT⟩ := fragment_replay marker pcT textT (mb.status.trans liveT)
   have sameMarker := markS.decoded_events.trans
@@ -94,7 +96,7 @@ theorem padBlock_tracePublic {base : Word} {s t : Arm64.State} (count : Word)
   have markTextS := markS.keeps_code (checkStraightLine_permitted marker) textS
   have markTextT := markT.keeps_code (checkStraightLine_permitted marker) textT
   have markSP := ma.stack.trans (sp.trans mb.stack.symm)
-  obtain ⟨clear, clearS, clearT⟩ := paddingLoop_tracePublic (n + 1) maPC mbPC markTextS markTextT
+  obtain ⟨clear, clearS, clearT⟩ := paddingLoop_tracePublic_at test write (n + 1) maPC mbPC markTextS markTextT
     (ma.status.trans liveS) (mb.status.trans liveT) (markerCursor count a.marker) (markerCursor count b.marker)
     (markerGrants count a) (markerGrants count b) markSP (ma.buffer.trans (buffer.trans mb.buffer.symm))
     (127 - n) (by rw [occupied])
@@ -102,7 +104,6 @@ theorem padBlock_tracePublic {base : Word} {s t : Arm64.State} (count : Word)
     (by rw [occupied])
   have endT := zeroPrefix_effect (mark t) (n+1) (127-n) (markerCursor count b.marker) (markerGrants count b)
     (by rw [occupied])
-  have test : checkStraightLine seedFinalProgram 60 zeroTestCode = true := by decide +kernel
   have outS := padBlock_result s count a
   have outT := padBlock_result t count b
   obtain ⟨stop, testS⟩ := fragment_replay test (endS.pc.trans maPC)
@@ -118,5 +119,16 @@ theorem padBlock_tracePublic {base : Word} {s t : Arm64.State} (count : Word)
   have sameTest := (replay_public testS testT sameRegisters (by intro impossible; contradiction) (by decide +kernel)).1
   exact ⟨front ++ clear ++ stop, (markS.append clearS).append testS,
     (((sameMarker.symm ▸ markT).append clearT).append (sameTest.symm ▸ testT))⟩
+
+set_option maxRecDepth 8192 in
+theorem padBlock_tracePublic {base : Word} {s t : Arm64.State} (count : Word)
+    (a : PadInput s count) (b : PadInput t count) (pcS : s.pc = base + 40#64) (pcT : t.pc = base + 40#64)
+    (textS : (seedFinalProgram base).CodeLoaded s.mem) (textT : (seedFinalProgram base).CodeLoaded t.mem)
+    (liveS : s.status = .Running) (liveT : t.status = .Running) (sp : s.sp = t.sp)
+    (ctx : s.readReg64 .x19 = t.readReg64 .x19) (buffer : s.readReg64 .x21 = t.readReg64 .x21) :
+    let n := count.toNat % 128
+    ∃ events, Replay (seedFinalProgram base) s (padTraceCode n) events (padBlock s n) ∧
+      Replay (seedFinalProgram base) t (padTraceCode n) events (padBlock t n) :=
+  padBlock_tracePublic_at (by decide +kernel) (by decide +kernel) (by decide +kernel) count a b pcS pcT textS textT liveS liveT sp ctx buffer
 
 end Crypto.SHA512OneShot.ARM64

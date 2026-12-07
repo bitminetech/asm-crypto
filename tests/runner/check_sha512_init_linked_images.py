@@ -20,9 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "lean/Models/SHA512InitImage.lean"
 ENTRY = "crypto_sha512_init"
 TARGETS = {
-    "arm64": ("ARM64", 183, 48, 0x820),
-    "riscv64": ("RISCV64", 243, 80, 0xae0),
-    "x86_64": ("X86", 62, 83, 0x940),
+    "arm64": ("ARM64", 183, 48, 0x878),
+    "riscv64": ("RISCV64", 243, 80, 0xb38),
+    "x86_64": ("X86", 62, 83, 0x9b0),
 }
 
 

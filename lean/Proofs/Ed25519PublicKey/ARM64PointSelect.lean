@@ -1,3 +1,4 @@
+import Proofs.SHA512Block.RISCV64GroupEffect
 import Proofs.Ed25519PublicKey.ARM64PointMask
 import Proofs.HMACSHA256.ARM64Memory
 import Std.Tactic.BVDecide

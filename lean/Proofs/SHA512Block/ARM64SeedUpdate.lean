@@ -1,4 +1,5 @@
 import Proofs.SHA512Block.ARM64SeedUpdateReplay
+import Proofs.SHA512Block.ARM64FinalFrameEffects
 
 namespace Crypto.SHA512Block.ARM64
 
@@ -11,7 +12,6 @@ def updateFrontDone (s : Arm64.State) := runDecoded updateFrontCode (updateSaved
 def updateShortDone (s : Arm64.State) := runDecoded updateShortCode (updateFrontDone s)
 def updateCopyStart (s : Arm64.State) := runDecoded updateTailArgsCode (updateShortDone s)
 def updateCopied (s : Arm64.State) := copySeedBuffer (updateCopyStart s)
-def seedStatusZero : List Arm64.Instr := [.moveWide .W64 .MOVZ .x0 0#16 0]
 def updateReturning (s : Arm64.State) := runDecoded seedStatusZero (updateCopied s)
 def updateReturned (s : Arm64.State) := runDecoded SeedRoutine.update.restore (updateReturning s)
 

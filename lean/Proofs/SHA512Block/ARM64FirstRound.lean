@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Models.SHA512SeedImage
 import Proofs.Poly1305.ARM64Replay
 import Proofs.SHA512Block.RoundAlgebra
@@ -43,7 +44,7 @@ def majorityCode : List Arm64.Instr :=
 
 def firstRound := wordsCode ++ sigma1Code ++ chooseCode ++ sigma0Code ++ majorityCode
 
-def firstRoundImage := (Crypto.SHA512SeedImage.ARM64.blocks.drop (0x84 / 4)).take 22
+def firstRoundImage := (Crypto.SHA512Blocks.Image.ARM64.drop (0x88 / 4)).take 22
 
 set_option maxRecDepth 8192 in
 theorem firstRound_decodes : checkStraightLine (routineImage firstRoundImage) 0 firstRound = true := by

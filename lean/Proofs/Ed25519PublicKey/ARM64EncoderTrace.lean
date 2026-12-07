@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.ARM64EncoderPowerBindingCore
 import Proofs.Ed25519PublicKey.ARM64EncoderFinishTrace
 import Proofs.Ed25519PublicKey.ARM64PowerBoundaryTrace
 import Proofs.Ed25519PublicKey.ARM64EncoderPowerInputs

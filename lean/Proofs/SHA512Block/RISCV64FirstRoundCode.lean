@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Models.SHA512SeedImage
 import Proofs.Poly1305.RISCV64Init
 
@@ -67,7 +68,7 @@ def firstRound : List Op :=
   roundWords ++ roundSigma1 ++ roundChoose ++ roundSigma0 ++ roundMajority
 
 def firstRoundImage : List (Array UInt8) :=
-  (Crypto.SHA512SeedImage.RISCV64.blocks.drop 71).take 40
+  (Crypto.SHA512Blocks.Image.RISCV64.drop 72).take 40
 
 set_option maxRecDepth 8192 in
 theorem firstRound_decodes : firstRoundImage.mapM decodeChunk = some firstRound := by

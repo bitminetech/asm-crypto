@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.RISCV64CallerPointLoopEntry
+import Proofs.Ed25519PublicKey.RISCV64ReboundPointLoopMemory
 import Proofs.Ed25519PublicKey.RISCV64PointCoreFrameAdmission
 
 namespace Crypto.Ed25519.PublicKey.RISCV64

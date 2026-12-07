@@ -1,5 +1,5 @@
 import Proofs.Ed25519PublicKey.ARM64CallerMulRoundTail
-import Proofs.Ed25519PublicKey.ARM64CallerPointStart
+import Proofs.Ed25519PublicKey.ARM64MulDestination
 
 namespace Crypto.Ed25519.PublicKey.ARM64
 

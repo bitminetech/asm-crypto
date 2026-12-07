@@ -1,5 +1,5 @@
 import Proofs.Ed25519PublicKey.ARM64PointCalls
-import Proofs.SHA512Block.ARM64SeedFrame
+import Proofs.HMACSHA256.ARM64Frame
 
 namespace Crypto.Ed25519.PublicKey.ARM64
 

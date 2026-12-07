@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.ARM64EightRounds
 
 namespace Crypto.SHA512Block.ARM64
@@ -8,7 +9,7 @@ open Crypto.Reference.SHA512Block (State)
 def groupLatch : List Arm64.Instr :=
   [.addSubImm .W64 .SUBS .x15 .x15 1#12 false, .bCond .NE (-708#64)]
 
-def groupLatchImage := (Crypto.SHA512SeedImage.ARM64.blocks.drop 209).take 2
+def groupLatchImage := (Crypto.SHA512Blocks.Image.ARM64.drop 210).take 2
 
 theorem groupLatch_decodes :
     Crypto.Poly1305.ARM64.checkStraightLine (Crypto.Poly1305.ARM64.routineImage groupLatchImage) 0 groupLatch = true := by

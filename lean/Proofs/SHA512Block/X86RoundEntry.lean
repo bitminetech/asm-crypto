@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.X86FeedForward
 import Proofs.SHA512Block.X86InputLoop
 import Proofs.SHA512Block.X86ScheduleLoop
@@ -12,12 +13,12 @@ def loadHashWord (i : Nat) : Instr :=
     if i = 0 then 3 else 4⟩
 
 def roundSetupTail : List Instr :=
-    [⟨.lea .q .rcx {ripRel := true, disp := 0x3bf#64}, 7⟩,
+    [⟨.lea .q .rcx {ripRel := true, disp := 0x3bc#64}, 7⟩,
       ⟨.bin .xor .d (.reg .rbp) (.reg .rbp), 2⟩]
 
 def roundSetup : List Instr := (List.range 8).map loadHashWord ++ roundSetupTail
 
-def roundSetupImage := (Crypto.SHA512SeedImage.X86_64.blocks.drop 40).take 10
+def roundSetupImage := (Crypto.SHA512Blocks.Image.X86_64.drop 41).take 10
 
 theorem roundSetup_decodes :
     roundSetupImage.mapM (fun bytes => decodeAt bytes 0) = some roundSetup := by decide +kernel
@@ -26,7 +27,7 @@ structure RoundSetupView (s out : Cpu) : Prop where
   memory : out.mem = s.mem
   awake : out.ms = none
   hash : workingState (project out) = inputHash s
-  table : out.regs.get .rcx = s.rip + 997#64
+  table : out.regs.get .rcx = s.rip + 994#64
   counter : out.regs.get .rbp = 0#64
   stack : out.regs.get .rsp = s.regs.get .rsp
   hashPtr : out.regs.get .rdi = s.regs.get .rdi
@@ -96,8 +97,8 @@ theorem prefix_load (s : Cpu) (awake : s.ms = none) (n : Nat) (bound : n ≤ 8) 
         exact prev.2.2.2.2.2 i (by omega)
 
 theorem tableAddress_effect (s : Cpu) (awake : s.ms = none) :
-    step ⟨.lea .q .rcx {ripRel := true, disp := 0x3bf#64}, 7⟩ s =
-      {s with regs := s.regs.set .rcx (s.rip + 966#64), rip := s.rip + 7#64} := by
+    step ⟨.lea .q .rcx {ripRel := true, disp := 0x3bc#64}, 7⟩ s =
+      {s with regs := s.regs.set .rcx (s.rip + 963#64), rip := s.rip + 7#64} := by
   simp [X86.step, Cpu.stopped, awake, Cpu.setRip, Cpu.setReg, Ea.addr, Ea.offset,
     Value.writeView_q, BitVec.add_assoc]
 
@@ -110,11 +111,11 @@ private theorem clearIndex_effect (s : Cpu) (awake : s.ms = none) :
 
 private theorem setupTail_effect (s : Cpu) (awake : s.ms = none) :
     let out := run roundSetupTail s
-    out.regs = (s.regs.set .rcx (s.rip + 966#64)).set .rbp 0#64 ∧
+    out.regs = (s.regs.set .rcx (s.rip + 963#64)).set .rbp 0#64 ∧
       out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 9#64 := by
-  let t : Cpu := {s with regs := s.regs.set .rcx (s.rip + 966#64), rip := s.rip + 7#64}
+  let t : Cpu := {s with regs := s.regs.set .rcx (s.rip + 963#64), rip := s.rip + 7#64}
   have shape : run roundSetupTail s = step ⟨.bin .xor .d (.reg .rbp) (.reg .rbp), 2⟩ t := by
-    change step _ (step ⟨.lea .q .rcx {ripRel := true, disp := 0x3bf#64}, 7⟩ s) = _
+    change step _ (step ⟨.lea .q .rcx {ripRel := true, disp := 0x3bc#64}, 7⟩ s) = _
     rw [tableAddress_effect s awake]
   rw [shape]
   have effect := clearIndex_effect t awake

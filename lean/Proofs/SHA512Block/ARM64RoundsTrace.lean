@@ -96,7 +96,7 @@ private theorem groupWordsCode_good (n : Nat) (ok : n ≤ 8) :
 set_option maxRecDepth 8192 in
 theorem groupWords_tracePublic {base : Word} {s t : Arm64.State}
     (a : GroupReadAccess s) (b : GroupReadAccess t)
-    (pcS : s.pc = base + 132#64) (pcT : t.pc = base + 132#64)
+    (pcS : s.pc = base + 136#64) (pcT : t.pc = base + 136#64)
     (textS : (blockProgram base).CodeLoaded s.mem) (textT : (blockProgram base).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (sp : s.sp = t.sp) (k : s.readReg64 .x3 = t.readReg64 .x3) (w : s.readReg64 .x4 = t.readReg64 .x4) :
@@ -114,11 +114,11 @@ theorem groupWords_tracePublic {base : Word} {s t : Arm64.State}
     have nextS := (eightRoundRun_effect s a (n + 1) fit).2
     have nextT := (eightRoundRun_effect t b (n + 1) fit).2
     obtain ⟨before, x, y⟩ := ih (by omega)
-    have pcU : u.pc = base + BitVec.ofNat 64 (132 + 88 * n) := by
+    have pcU : u.pc = base + BitVec.ofNat 64 (136 + 88 * n) := by
       rw [show u.pc = _ from p.pc, pcS, BitVec.ofNat_add, BitVec.add_assoc]
-    have pcV : v.pc = base + BitVec.ofNat 64 (132 + 88 * n) := by
+    have pcV : v.pc = base + BitVec.ofNat 64 (136 + 88 * n) := by
       rw [show v.pc = _ from q.pc, pcT, BitVec.ofNat_add, BitVec.add_assoc]
-    have checked : ∀ j : Fin 8, checkStraightLine blockProgram (132 + 88 * j.val) (groupRound j.val) = true := by
+    have checked : ∀ j : Fin 8, checkStraightLine blockProgram (136 + 88 * j.val) (groupRound j.val) = true := by
       decide +kernel
     obtain ⟨m, stageS⟩ := fragment_replay (checked i) pcU
       (x.keeps_code (groupWordsCode_good n (by omega)) textS) (nextS.status.trans liveS)
@@ -156,7 +156,7 @@ set_option maxRecDepth 8192 in
 theorem runGroups_tracePublic {base : Word} {s t : Arm64.State}
     (a : RoundsReadAccess s) (b : RoundsReadAccess t)
     (cA : s.readReg64 .x15 = 10#64) (cB : t.readReg64 .x15 = 10#64)
-    (pcS : s.pc = base + 132#64) (pcT : t.pc = base + 132#64)
+    (pcS : s.pc = base + 136#64) (pcT : t.pc = base + 136#64)
     (textS : (blockProgram base).CodeLoaded s.mem) (textT : (blockProgram base).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (sp : s.sp = t.sp) (k : s.readReg64 .x3 = t.readReg64 .x3) (w : s.readReg64 .x4 = t.readReg64 .x4) :
@@ -175,8 +175,8 @@ theorem runGroups_tracePublic {base : Word} {s t : Arm64.State}
     have useS := groupAccess s u n (by omega) a p
     have useT := groupAccess t v n (by omega) b q
     obtain ⟨before, x, y⟩ := ih (by omega)
-    have uPC : u.pc = base + 132#64 := by rw [show u.pc = _ from p.pc, if_pos (by omega), BitVec.add_zero, pcS]
-    have vPC : v.pc = base + 132#64 := by rw [show v.pc = _ from q.pc, if_pos (by omega), BitVec.add_zero, pcT]
+    have uPC : u.pc = base + 136#64 := by rw [show u.pc = _ from p.pc, if_pos (by omega), BitVec.add_zero, pcS]
+    have vPC : v.pc = base + 136#64 := by rw [show v.pc = _ from q.pc, if_pos (by omega), BitVec.add_zero, pcT]
     have ts := x.keeps_code (allRoundGroupsCode_good n) textS
     have tt := y.keeps_code (allRoundGroupsCode_good n) textT
     have sp' := p.stack.trans (sp.trans q.stack.symm)
@@ -186,13 +186,13 @@ theorem runGroups_tracePublic {base : Word} {s t : Arm64.State}
       (p.status.trans liveS) (q.status.trans liveT) sp' k' w' 8 (by decide)
     have nextS := (eightRoundRun_effect u useS 8 (by decide)).2
     have nextT := (eightRoundRun_effect v useT 8 (by decide)).2
-    have siteS : (eightRoundRun u 8).pc = base + BitVec.ofNat 64 836 := by
+    have siteS : (eightRoundRun u 8).pc = base + BitVec.ofNat 64 840 := by
       rw [nextS.pc, uPC, BitVec.add_assoc]
       rfl
-    have siteT : (eightRoundRun v 8).pc = base + BitVec.ofNat 64 836 := by
+    have siteT : (eightRoundRun v 8).pc = base + BitVec.ofNat 64 840 := by
       rw [nextT.pc, vPC, BitVec.add_assoc]
       rfl
-    have check : checkStraightLine blockProgram 836 groupLatch = true := by decide +kernel
+    have check : checkStraightLine blockProgram 840 groupLatch = true := by decide +kernel
     obtain ⟨latchEvents, latchA⟩ := fragment_replay check siteS (x'.keeps_code (groupWordsCode_good 8 (by decide)) ts)
       (finS.status.trans liveS)
     obtain ⟨_, latchB⟩ := fragment_replay check siteT (y'.keeps_code (groupWordsCode_good 8 (by decide)) tt)

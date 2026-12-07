@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.X86Code
 import Proofs.SHA512Block.X86EightRounds
 import Proofs.X86_64.TracePaths
@@ -36,7 +37,7 @@ def scheduleWrite : List Instr :=
 
 def scheduleWordCode := scheduleLate ++ scheduleEarly ++ scheduleWrite
 
-def scheduleWordImage := (Crypto.SHA512SeedImage.X86_64.blocks.drop 17).take 20
+def scheduleWordImage := (Crypto.SHA512Blocks.Image.X86_64.drop 18).take 20
 
 theorem scheduleWord_decodes : scheduleWordImage.mapM decodeChunk = some scheduleWordCode := by decide +kernel
 

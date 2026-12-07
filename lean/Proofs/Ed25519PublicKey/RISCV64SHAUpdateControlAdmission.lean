@@ -19,10 +19,7 @@ structure SHAUpdateCopyFront (base : Addr) (s : CPU) where
   text : CallerText image base 208 (seedUpdateBeforeCopy s)
   view : SeedUpdatePrefixView s (seedUpdateBeforeCopy s)
 
-theorem forwardEven (p : Addr) (off : Nat) (even : p.toNat % 2 = 0) (delta : off % 2 = 0) :
-    (p + BitVec.ofNat 64 off).toNat % 2 = 0 := by
-  rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2 ^ 64), Nat.add_mod, even, BitVec.toNat_ofNat,
-    Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2 ^ 64), delta]
+
 
 set_option maxRecDepth 8192 in
 theorem seedUpdateCopyFront_fromMemory {base : Addr} {s : CPU} (entry : SHAUpdateDescriptorMemory base s)

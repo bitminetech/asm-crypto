@@ -1,5 +1,5 @@
 import Proofs.Ed25519PublicKey.ARM64EncoderFieldSequenceTrace
-import Proofs.Ed25519PublicKey.ARM64EncoderRestoreGrants
+import Proofs.Ed25519PublicKey.ARM64EncoderRestoreAccess
 import Proofs.Ed25519PublicKey.ARM64CallerReturnTrace
 
 namespace Crypto.Ed25519.PublicKey.ARM64

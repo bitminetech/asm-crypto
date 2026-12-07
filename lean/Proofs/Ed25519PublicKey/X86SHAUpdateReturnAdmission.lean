@@ -10,37 +10,6 @@ open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.HMACSHA256.X86_64 (returnCode returnSlots popInstruction restoreSlot pop_step
   restoredState readyReturn return_run releaseFrame release_step)
 
-theorem popAccesses {s : Cpu} {auth : Authority} (slots : List (GPR × Nat))
-    (live : s.ms = none) (safe : ∀ slot ∈ slots, slot.1 ≠ .rsp)
-    (grant : ∀ j < 8 * (slots.length + 1), canonical (s.regs.get .rsp + BitVec.ofNat 64 j) = true ∧
-      auth.readable (s.regs.get .rsp + BitVec.ofNat 64 j)) :
-    observedDataGrants auth (slots.map popInstruction ++ [⟨.ret, 1⟩]) s := by
-  induction slots generalizing s with
-  | nil =>
-    refine ⟨⟨[⟨false, s.regs.get .rsp, 8⟩], rfl, ?_⟩, trivial⟩
-    intro a present p ⟨j, fit, pos⟩
-    rw [List.mem_singleton] at present
-    subst a
-    subst p
-    exact grant j (by simpa using fit)
-  | cons slot rest ih =>
-    refine ⟨⟨[⟨false, s.regs.get .rsp, 8⟩], rfl, ?_⟩, ?_⟩
-    · intro a present p ⟨j, fit, pos⟩
-      rw [List.mem_singleton] at present
-      subst a
-      subst p
-      exact grant j (by
-        change j < 8 at fit
-        simp only [List.length_cons]
-        omega)
-    · rw [pop_step _ _ live]
-      apply ih (s := restoreSlot s slot) live (fun item present => safe item (List.mem_cons_of_mem _ present))
-      intro j fit
-      have same : (restoreSlot s slot).regs.get .rsp = s.regs.get .rsp + 8#64 := by
-        simp only [restoreSlot, Regs.get_set_ne _ _ _ _ (safe slot (by simp)), Regs.get_set_same]
-      rw [same, BitVec.add_assoc, ← show BitVec.ofNat 64 8 = 8#64 from rfl, ← BitVec.ofNat_add]
-      exact grant (8 + j) (by simp only [List.length_cons]; omega)
-
 theorem restored_live (s : Cpu) (frame : Val) (len : Nat) :
     (restoredState s frame len).ms = s.ms := by
   have saved (slots : List (GPR × Nat)) (u : Cpu) :

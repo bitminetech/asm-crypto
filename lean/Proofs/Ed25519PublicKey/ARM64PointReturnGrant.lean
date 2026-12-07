@@ -1,5 +1,6 @@
+import Proofs.Ed25519PublicKey.ARM64LinkedPointPath
 import Proofs.Ed25519PublicKey.ARM64MulRoundGeometry
-import Proofs.Ed25519PublicKey.ARM64LinkedGrants
+import Proofs.Ed25519PublicKey.ARM64LinkedGrantsCore
 
 namespace Crypto.Ed25519.PublicKey.ARM64
 

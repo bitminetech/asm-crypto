@@ -1,4 +1,7 @@
-import Proofs.Ed25519PublicKey.RISCV64CallerArgumentGeometry
+import Proofs.Ed25519PublicKey.RISCV64PointMulIndex
+import Proofs.Ed25519PublicKey.RISCV64PointMulCallArgs
+import Proofs.Ed25519PublicKey.RISCV64PointMulOutside
+import Proofs.Ed25519PublicKey.RISCV64PointCoreFrame
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 

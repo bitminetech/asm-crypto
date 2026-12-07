@@ -35,7 +35,7 @@ theorem finalPrefix_decode (m : Machine) (n : Nat) (profile : DecodeProfile m)
   rw [← indexes]
   exact List.mem_range.mpr bound
 
-private theorem finalPrefix_phase (s : CPU) (ready : Part seedFinalPrefixImage seedFinalPrefix s) :
+theorem finalPrefix_phase (s : CPU) (ready : Part seedFinalPrefixImage seedFinalPrefix s) :
     SeedPhase s (execute seedFinalPrefix s) :=
   SeedPhase.segment ready finalPrefix_checked.1 finalPrefix_checked.2 finalPrefix_decode
 
@@ -107,7 +107,7 @@ theorem lengthSetup_decode (m : Machine) (n : Nat) (profile : DecodeProfile m)
   rw [← indexes]
   exact List.mem_range.mpr bound
 
-private theorem lengthSetup_phase (s : CPU) (ready : Part lengthSetupImage lengthSetupCore s) :
+theorem lengthSetup_phase (s : CPU) (ready : Part lengthSetupImage lengthSetupCore s) :
     SeedPhase s (execute lengthSetupCore s) :=
   SeedPhase.segment ready lengthSetup_checked.1 lengthSetup_checked.2 lengthSetup_decode
 
@@ -143,7 +143,7 @@ theorem lengthReverseSetup_decode (m : Machine) (n : Nat) (profile : DecodeProfi
   rw [← indexes]
   exact List.mem_range.mpr bound
 
-private theorem lengthReverseSetup_phase (s : CPU) (ready : Part lengthReverseSetupImage lengthReverseSetup s) :
+theorem lengthReverseSetup_phase (s : CPU) (ready : Part lengthReverseSetupImage lengthReverseSetup s) :
     SeedPhase s (execute lengthReverseSetup s) :=
   SeedPhase.segment ready lengthReverseSetup_checked.1 lengthReverseSetup_checked.2 lengthReverseSetup_decode
 
@@ -161,7 +161,7 @@ theorem lengthReverseCycle_decode (m : Machine) (n : Nat) (profile : DecodeProfi
   rw [← indexes]
   exact List.mem_range.mpr bound
 
-private theorem lengthReverseCycle_phase (s : CPU) (ready : Part lengthReverseCycleImage lengthReverseCycle s) :
+theorem lengthReverseCycle_phase (s : CPU) (ready : Part lengthReverseCycleImage lengthReverseCycle s) :
     SeedPhase s (execute lengthReverseCycle s) :=
   SeedPhase.segment ready lengthReverseCycle_checked.1 lengthReverseCycle_checked.2 lengthReverseCycle_decode
 
@@ -170,7 +170,7 @@ structure ZeroPadPlacement (s : CPU) where
   guard : ∀ i : Fin 96, Part seedPadGuardImage [seedPadGuard] (runSeedZeroPad s i.val)
   zero : ∀ i : Fin 95, Part seedPadBodyImage seedPadBody (seedPadGuard.step (runSeedZeroPad s i.val))
 
-private theorem padGuard_state (s : CPU) : execute [seedPadGuard] s = seedPadGuard.step s := rfl
+theorem padGuard_state (s : CPU) : execute [seedPadGuard] s = seedPadGuard.step s := rfl
 
 theorem padCycle_step (s : CPU) (n : Nat) :
     execute seedPadBody (seedPadGuard.step (runSeedZeroPad s n)) = runSeedZeroPad s (n + 1) := by
@@ -253,15 +253,15 @@ theorem seedFinalPrepare_sail (s : CPU) (place : SeedFinalPlacement s) :
   exact entry.trans (zeros.trans (choose.trans ((finalLengthSetup_phase s place).trans
     ((finalLengthStore_phase s place).trans (reversal.trans (finalReverse_phase s place))))))
 
-private theorem finalPrefix_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part seedFinalPrefixImage seedFinalPrefix s) :
+theorem finalPrefix_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part seedFinalPrefixImage seedFinalPrefix s) :
     ScopedSeedPhase scope s (execute seedFinalPrefix s) :=
   ScopedSeedPhase.segment ready finalPrefix_checked.1 finalPrefix_checked.2 finalPrefix_decode
 
-private theorem padGuard_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part seedPadGuardImage [seedPadGuard] s) :
+theorem padGuard_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part seedPadGuardImage [seedPadGuard] s) :
     ScopedSeedPhase scope s (execute [seedPadGuard] s) :=
   ScopedSeedPhase.segment ready padGuard_checked.1 padGuard_checked.2 padGuard_decode
 
-private theorem padBody_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part seedPadBodyImage seedPadBody s) :
+theorem padBody_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part seedPadBodyImage seedPadBody s) :
     ScopedSeedPhase scope s (execute seedPadBody s) :=
   ScopedSeedPhase.segment ready padBody_checked.1 padBody_checked.2 padBody_decode
 
@@ -269,7 +269,7 @@ private theorem finalChooseBlock_borrowed {scope : Crypto.Baseline.BorrowScope} 
     ScopedSeedPhase scope s (execute seedFinalChooseBlock s) :=
   ScopedSeedPhase.segment ready finalChooseBlock_checked.1 finalChooseBlock_checked.2 finalChooseBlock_decode
 
-private theorem lengthSetup_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part lengthSetupImage lengthSetupCore s) :
+theorem lengthSetup_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part lengthSetupImage lengthSetupCore s) :
     ScopedSeedPhase scope s (execute lengthSetupCore s) :=
   ScopedSeedPhase.segment ready lengthSetup_checked.1 lengthSetup_checked.2 lengthSetup_decode
 
@@ -277,11 +277,11 @@ private theorem lengthWriteBody_borrowed {scope : Crypto.Baseline.BorrowScope} (
     ScopedSeedPhase scope s (execute lengthWriteCore s) :=
   ScopedSeedPhase.segment ready lengthWriteBody_checked.1 lengthWriteBody_checked.2 lengthWriteBody_decode
 
-private theorem lengthReverseSetup_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part lengthReverseSetupImage lengthReverseSetup s) :
+theorem lengthReverseSetup_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part lengthReverseSetupImage lengthReverseSetup s) :
     ScopedSeedPhase scope s (execute lengthReverseSetup s) :=
   ScopedSeedPhase.segment ready lengthReverseSetup_checked.1 lengthReverseSetup_checked.2 lengthReverseSetup_decode
 
-private theorem lengthReverseCycle_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part lengthReverseCycleImage lengthReverseCycle s) :
+theorem lengthReverseCycle_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (ready : Part lengthReverseCycleImage lengthReverseCycle s) :
     ScopedSeedPhase scope s (execute lengthReverseCycle s) :=
   ScopedSeedPhase.segment ready lengthReverseCycle_checked.1 lengthReverseCycle_checked.2 lengthReverseCycle_decode
 
@@ -298,7 +298,7 @@ theorem zeroPad_borrowed {scope : Crypto.Baseline.BorrowScope} (s : CPU) (place 
     rw [padGuard_state] at last
     exact last
 
-private theorem lengthStore_borrowed {scope : Crypto.Baseline.BorrowScope}
+theorem lengthStore_borrowed {scope : Crypto.Baseline.BorrowScope}
     (s : CPU) (place : LengthStorePlacement s) : ScopedSeedPhase scope s (lengthRun lengthStore s) := by
   rw [lengthStore_shape]
   exact (lengthWriteBody_borrowed s place.wrote).trans (lengthBranch_borrowed _ place.fetch place.loaded)

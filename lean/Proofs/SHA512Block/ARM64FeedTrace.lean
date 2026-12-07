@@ -31,7 +31,7 @@ private theorem feedPair_public {image : Arm64.Program} {s t u v : Arm64.State}
 
 set_option maxRecDepth 8192 in
 theorem feedRun_tracePublic {base : Word} {s t : Arm64.State} (a : FeedAccess s) (b : FeedAccess t)
-    (pcS : s.pc = base + 844#64) (pcT : t.pc = base + 844#64)
+    (pcS : s.pc = base + 848#64) (pcT : t.pc = base + 848#64)
     (textS : (blockProgram base).CodeLoaded s.mem) (textT : (blockProgram base).CodeLoaded t.mem)
     (aliveS : s.status = .Running) (aliveT : t.status = .Running) (sp : s.sp = t.sp)
     (ptr : hashAddress s = hashAddress t) :
@@ -49,11 +49,11 @@ theorem feedRun_tracePublic {base : Word} {s t : Arm64.State} (a : FeedAccess s)
     have afterS := feedRun_effect s a (n + 1) bound
     have afterT := feedRun_effect t b (n + 1) bound
     obtain ⟨before, x, y⟩ := ih (by omega)
-    have hereS : u.pc = base + BitVec.ofNat 64 (844 + 16 * n) := by
+    have hereS : u.pc = base + BitVec.ofNat 64 (848 + 16 * n) := by
       rw [show u.pc = _ from p.pc, pcS, BitVec.ofNat_add, BitVec.add_assoc]
-    have hereT : v.pc = base + BitVec.ofNat 64 (844 + 16 * n) := by
+    have hereT : v.pc = base + BitVec.ofNat 64 (848 + 16 * n) := by
       rw [show v.pc = _ from q.pc, pcT, BitVec.ofNat_add, BitVec.add_assoc]
-    have checks : ∀ j : Fin 4, checkStraightLine blockProgram (844 + 16 * j.val) (feedPair j.val) = true := by
+    have checks : ∀ j : Fin 4, checkStraightLine blockProgram (848 + 16 * j.val) (feedPair j.val) = true := by
       decide +kernel
     obtain ⟨tail, nextS⟩ := fragment_replay (checks i) hereS (x.keeps_code (feedCode_local n (by omega)) textS)
       (afterS.status.trans aliveS)

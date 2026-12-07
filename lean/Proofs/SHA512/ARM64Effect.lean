@@ -8,7 +8,7 @@ open Crypto.ARM64.Imported (runDecoded)
 open Crypto.HMACSHA256.ARM64
 open Crypto.AES128CTR.ARM64 (RegisterFrame nativeSaved decoded_register_frame)
 
-def entryCode : List Arm64.Instr := [.adr false .x9 0x820#64]
+def entryCode : List Arm64.Instr := [.adr false .x9 0x878#64]
 def exitCode : List Arm64.Instr :=
   [.str .W64 .xzr (.Offset .x0 64#64), .moveWide .W64 .MOVZ .x0 0#16 0, .ret .lr]
 
@@ -25,7 +25,7 @@ private theorem run_append (xs ys : List Arm64.Instr) (s : Arm64.State) :
 def armRun (s : Arm64.State) : Arm64.State := runDecoded ARM64Ops s
 
 def buffer (s : Arm64.State) := s.readReg64 .x0
-def pool (s : Arm64.State) := s.pc + 0x820#64
+def pool (s : Arm64.State) := s.pc + 0x878#64
 def readIV (s : Arm64.State) (i : Nat) := s.mem.read64 (pool s + BitVec.ofNat 64 (8 * i))
 def outputWord (s : Arm64.State) (i : Nat) := if i < 8 then readIV s i else 0#64
 

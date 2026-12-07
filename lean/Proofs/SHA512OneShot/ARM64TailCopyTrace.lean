@@ -8,7 +8,7 @@ open Crypto.SHA512Block.ARM64 (SeedRoutine seedCopyTest seedCopyByte seedCopyTes
 
 open Crypto.ARM64.Imported (InstructionObservation instructionObservation dataAccesses runDecoded addWithCarry64_sub)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
-open Crypto.Poly1305.ARM64 (Replay checkStraightLine_permitted fragment_replay)
+open Crypto.Poly1305.ARM64 (Replay routineImage checkStraightLine_permitted fragment_replay)
 open Crypto.Reference.SHA512Block (Word)
 
 private theorem copyTest_observed (s : Arm64.State) :
@@ -53,13 +53,17 @@ private theorem copyTest_keepsReg (s : Arm64.State) (reg : Arm64.Reg) :
   cases reg <;> simp [Arm64.State.readReg64, (seedCopyTest_effect s).regs, (seedCopyTest_effect s).stack]
 
 set_option maxRecDepth 8192 in
-theorem copyPrefix_tracePublic {base : Word} {s t : Arm64.State} (total : Nat) (a : CopyGrants s total) (b : CopyGrants t total)
-    (pcS : s.pc = base + 172#64) (pcT : t.pc = base + 172#64)
-    (textS : (SeedRoutine.update.image base).CodeLoaded s.mem) (textT : (SeedRoutine.update.image base).CodeLoaded t.mem)
+theorem copyPrefix_tracePublic_at {base : Word} {s t : Arm64.State}
+    {bytes : List (Array UInt8)} {off : Nat}
+    (test : Crypto.Poly1305.ARM64.checkStraightLine (routineImage bytes) off seedCopyTest = true)
+    (body : Crypto.Poly1305.ARM64.checkStraightLine (routineImage bytes) (off + 4) seedCopyByte = true)
+    (total : Nat) (a : CopyGrants s total) (b : CopyGrants t total)
+    (pcS : s.pc = base + BitVec.ofNat 64 off) (pcT : t.pc = base + BitVec.ofNat 64 off)
+    (textS : (routineImage bytes base).CodeLoaded s.mem) (textT : (routineImage bytes base).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (sp : s.sp = t.sp) (src : s.readReg64 .x20 = t.readReg64 .x20) (dst : s.readReg64 .x11 = t.readReg64 .x11) :
-    ∀ n ≤ total, ∃ events, Replay (SeedRoutine.update.image base) s (seedCopyCode n) events (copyPrefix s n) ∧
-      Replay (SeedRoutine.update.image base) t (seedCopyCode n) events (copyPrefix t n) := by
+    ∀ n ≤ total, ∃ events, Replay (routineImage bytes base) s (seedCopyCode n) events (copyPrefix s n) ∧
+      Replay (routineImage bytes base) t (seedCopyCode n) events (copyPrefix t n) := by
   intro n fit
   induction n with
   | zero => exact ⟨[], .nil _ liveS, .nil _ liveT⟩
@@ -84,8 +88,8 @@ theorem copyPrefix_tracePublic {base : Word} {s t : Arm64.State} (total : Nat) (
     obtain ⟨before, x, y⟩ := ih (by omega)
     have markedS := x.keeps_code (seedCopyCode_local n) textS
     have markedT := y.keeps_code (seedCopyCode_local n) textT
-    obtain ⟨tests, testS⟩ := fragment_replay seedCopy_decodes.1 uPC markedS (frameU.status.trans (p.status.trans liveS))
-    obtain ⟨_, testT⟩ := fragment_replay seedCopy_decodes.1 vPC markedT (frameV.status.trans (q.status.trans liveT))
+    obtain ⟨tests, testS⟩ := fragment_replay test uPC markedS (frameU.status.trans (p.status.trans liveS))
+    obtain ⟨_, testT⟩ := fragment_replay test vPC markedT (frameV.status.trans (q.status.trans liveT))
     have agreeTest : decodedEvents seedCopyTest u = decodedEvents seedCopyTest v := by
       rw [copyTest_observed, copyTest_observed, uPC, vPC, eqStack, eqCount]
     have sameTest := testS.decoded_events.trans (agreeTest.trans testT.decoded_events.symm)
@@ -97,16 +101,14 @@ theorem copyPrefix_tracePublic {base : Word} {s t : Arm64.State} (total : Nat) (
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := a.fits; omega : total < 2^64),
         Nat.mod_eq_of_lt (by have := a.fits; omega : n < 2^64)] at numbers
       omega
-    have siteS : ua.pc = base + 176#64 := by
-      rw [show ua.pc = _ from frameU.pc, show u.readReg64 .x10 = _ from p.left, if_neg more, uPC, BitVec.add_assoc]
-      rfl
-    have siteT : va.pc = base + 176#64 := by
-      rw [show va.pc = _ from frameV.pc, show v.readReg64 .x10 = _ from q.left, if_neg more, vPC, BitVec.add_assoc]
-      rfl
-    have testForms := checkStraightLine_permitted seedCopy_decodes.1
-    obtain ⟨bytes, byteS⟩ := fragment_replay seedCopy_decodes.2 siteS (testS.keeps_code testForms markedS)
+    have siteS : ua.pc = base + BitVec.ofNat 64 (off + 4) := by
+      rw [show ua.pc = _ from frameU.pc, show u.readReg64 .x10 = _ from p.left, if_neg more, uPC, BitVec.add_assoc, BitVec.ofNat_add]
+    have siteT : va.pc = base + BitVec.ofNat 64 (off + 4) := by
+      rw [show va.pc = _ from frameV.pc, show v.readReg64 .x10 = _ from q.left, if_neg more, vPC, BitVec.add_assoc, BitVec.ofNat_add]
+    have testForms := checkStraightLine_permitted test
+    obtain ⟨bytes, byteS⟩ := fragment_replay body siteS (testS.keeps_code testForms markedS)
       (endS.status.trans liveS)
-    obtain ⟨_, byteT⟩ := fragment_replay seedCopy_decodes.2 siteT (testT.keeps_code testForms markedT)
+    obtain ⟨_, byteT⟩ := fragment_replay body siteT (testT.keeps_code testForms markedT)
       (endT.status.trans liveT)
     have ru : ua.mem.canRead (ua.readReg64 .x20) 1 = true := by
       rw [show ua.mem = _ from frameU.memory, show ua.readReg64 .x20 = _ from copyTest_keepsReg u .x20,
@@ -136,25 +138,49 @@ theorem copyPrefix_tracePublic {base : Word} {s t : Arm64.State} (total : Nat) (
       y.append ((sameTest.symm ▸ testT).append (sameByte.symm ▸ byteT))⟩
 
 set_option maxRecDepth 8192 in
+theorem copy_tracePublic_at {base : Word} {s t : Arm64.State}
+    {bytes : List (Array UInt8)} {off : Nat}
+    (test : Crypto.Poly1305.ARM64.checkStraightLine (routineImage bytes) off seedCopyTest = true)
+    (body : Crypto.Poly1305.ARM64.checkStraightLine (routineImage bytes) (off + 4) seedCopyByte = true)
+    (total : Nat) (a : CopyGrants s total) (b : CopyGrants t total)
+    (pcS : s.pc = base + BitVec.ofNat 64 off) (pcT : t.pc = base + BitVec.ofNat 64 off)
+    (textS : (routineImage bytes base).CodeLoaded s.mem) (textT : (routineImage bytes base).CodeLoaded t.mem)
+    (liveS : s.status = .Running) (liveT : t.status = .Running)
+    (sp : s.sp = t.sp) (src : s.readReg64 .x20 = t.readReg64 .x20) (dst : s.readReg64 .x11 = t.readReg64 .x11) :
+    ∃ e, Replay (routineImage bytes base) s (seedCopyCode total ++ seedCopyTest) e (copyBuffer s total) ∧
+      Replay (routineImage bytes base) t (seedCopyCode total ++ seedCopyTest) e (copyBuffer t total) := by
+  obtain ⟨before, a', b'⟩ := copyPrefix_tracePublic_at test body total a b pcS pcT textS textT liveS liveT sp src dst total (by omega)
+  have p := copyPrefix_effect s total a total (by omega)
+  have q := copyPrefix_effect t total b total (by omega)
+  have stepS := seedCopyTest_effect (copyPrefix s total)
+  have stepT := seedCopyTest_effect (copyPrefix t total)
+  obtain ⟨tail, x⟩ := fragment_replay test (p.pc.trans pcS)
+    (a'.keeps_code (seedCopyCode_local total) textS) (stepS.status.trans (p.status.trans liveS))
+  obtain ⟨_, y⟩ := fragment_replay test (q.pc.trans pcT)
+    (b'.keeps_code (seedCopyCode_local total) textT) (stepT.status.trans (q.status.trans liveT))
+  have equal : decodedEvents seedCopyTest (copyPrefix s total) = decodedEvents seedCopyTest (copyPrefix t total) := by
+    rw [copyTest_observed, copyTest_observed, p.pc, q.pc, pcS, pcT, p.left, q.left, p.stack, q.stack, sp]
+  have same := x.decoded_events.trans (equal.trans y.decoded_events.symm)
+  exact ⟨before ++ tail, a'.append x, b'.append (same.symm ▸ y)⟩
+
+set_option maxRecDepth 8192 in
+theorem copyPrefix_tracePublic {base : Word} {s t : Arm64.State} (total : Nat) (a : CopyGrants s total) (b : CopyGrants t total)
+    (pcS : s.pc = base + 172#64) (pcT : t.pc = base + 172#64)
+    (textS : (SeedRoutine.update.image base).CodeLoaded s.mem) (textT : (SeedRoutine.update.image base).CodeLoaded t.mem)
+    (liveS : s.status = .Running) (liveT : t.status = .Running)
+    (sp : s.sp = t.sp) (src : s.readReg64 .x20 = t.readReg64 .x20) (dst : s.readReg64 .x11 = t.readReg64 .x11) :
+    ∀ n ≤ total, ∃ events, Replay (SeedRoutine.update.image base) s (seedCopyCode n) events (copyPrefix s n) ∧
+      Replay (SeedRoutine.update.image base) t (seedCopyCode n) events (copyPrefix t n) :=
+  copyPrefix_tracePublic_at seedCopy_decodes.1 seedCopy_decodes.2 total a b pcS pcT textS textT liveS liveT sp src dst
+
+set_option maxRecDepth 8192 in
 theorem copy_tracePublic {base : Word} {s t : Arm64.State} (total : Nat) (a : CopyGrants s total) (b : CopyGrants t total)
     (pcS : s.pc = base + 172#64) (pcT : t.pc = base + 172#64)
     (textS : (SeedRoutine.update.image base).CodeLoaded s.mem) (textT : (SeedRoutine.update.image base).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (sp : s.sp = t.sp) (src : s.readReg64 .x20 = t.readReg64 .x20) (dst : s.readReg64 .x11 = t.readReg64 .x11) :
     ∃ e, Replay (SeedRoutine.update.image base) s (seedCopyCode total ++ seedCopyTest) e (copyBuffer s total) ∧
-      Replay (SeedRoutine.update.image base) t (seedCopyCode total ++ seedCopyTest) e (copyBuffer t total) := by
-  obtain ⟨before, a', b'⟩ := copyPrefix_tracePublic total a b pcS pcT textS textT liveS liveT sp src dst total (by omega)
-  have p := copyPrefix_effect s total a total (by omega)
-  have q := copyPrefix_effect t total b total (by omega)
-  have stepS := seedCopyTest_effect (copyPrefix s total)
-  have stepT := seedCopyTest_effect (copyPrefix t total)
-  obtain ⟨tail, x⟩ := fragment_replay seedCopy_decodes.1 (p.pc.trans pcS)
-    (a'.keeps_code (seedCopyCode_local total) textS) (stepS.status.trans (p.status.trans liveS))
-  obtain ⟨_, y⟩ := fragment_replay seedCopy_decodes.1 (q.pc.trans pcT)
-    (b'.keeps_code (seedCopyCode_local total) textT) (stepT.status.trans (q.status.trans liveT))
-  have equal : decodedEvents seedCopyTest (copyPrefix s total) = decodedEvents seedCopyTest (copyPrefix t total) := by
-    rw [copyTest_observed, copyTest_observed, p.pc, q.pc, pcS, pcT, p.left, q.left, p.stack, q.stack, sp]
-  have same := x.decoded_events.trans (equal.trans y.decoded_events.symm)
-  exact ⟨before ++ tail, a'.append x, b'.append (same.symm ▸ y)⟩
+      Replay (SeedRoutine.update.image base) t (seedCopyCode total ++ seedCopyTest) e (copyBuffer t total) :=
+  copy_tracePublic_at seedCopy_decodes.1 seedCopy_decodes.2 total a b pcS pcT textS textT liveS liveT sp src dst
 
 end Crypto.SHA512OneShot.ARM64

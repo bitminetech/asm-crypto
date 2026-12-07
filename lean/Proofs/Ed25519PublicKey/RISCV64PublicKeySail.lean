@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.RISCV64RootEntryCode
 import Proofs.Ed25519PublicKey.RISCV64ExpandExecution
 import Proofs.Ed25519PublicKey.RISCV64PointMulSail
 import Proofs.Ed25519PublicKey.RISCV64EncodeSail
@@ -14,28 +15,12 @@ open Crypto.RISCV64.SailPort
 open Crypto.Poly1305.RISCV64
 open Crypto.SHA512Block.RISCV64 (SegmentAccess SeedPhase)
 
-def publicKeySaved (s : CPU) := execute publicKeySaveCode s
-def publicKeyExpandEntry (s : CPU) := execute publicKeyExpandCall (publicKeySaved s)
 def publicKeyExpanded (s : CPU) := expandReturned (publicKeyExpandEntry s)
 def publicKeyMultiplyEntry (s : CPU) := execute publicKeyMultiplyCall (publicKeyExpanded s)
 def publicKeyMultiplied (s : CPU) := mulReturned (publicKeyMultiplyEntry s)
 def publicKeyEncodeEntry (s : CPU) := execute publicKeyEncodeCall (publicKeyMultiplied s)
 def publicKeyEncoded (s : CPU) := encodeReturned (publicKeyEncodeEntry s)
 def publicKeyReturned (s : CPU) := execute publicKeyReturnCode (publicKeyEncoded s)
-
-theorem publicKeySave_decode (m : Machine) (n : Nat) (profile : DecodeProfile m)
-    (bound : n < publicKeySaveImage.length) :
-    ChunkImageDecodeAt polyInstruction decodeChunk publicKeySaveImage m n := by
-  apply ed25519publickeysaveDecodeAtStarts m profile
-  rw [← Option.some.inj ed25519publickeysaveDecodeStartsComplete]
-  exact List.mem_range.mpr bound
-
-theorem publicKeyExpand_decode (m : Machine) (n : Nat) (profile : DecodeProfile m)
-    (bound : n < publicKeyExpandImage.length) :
-    ChunkImageDecodeAt polyInstruction decodeChunk publicKeyExpandImage m n := by
-  apply ed25519publickeyexpandDecodeAtStarts m profile
-  rw [← Option.some.inj ed25519publickeyexpandDecodeStartsComplete]
-  exact List.mem_range.mpr bound
 
 theorem publicKeyMultiply_decode (m : Machine) (n : Nat) (profile : DecodeProfile m)
     (bound : n < publicKeyMultiplyImage.length) :

@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.RISCV64FieldPublicTrace
+import Proofs.Ed25519PublicKey.RISCV64BorrowedSegments
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 

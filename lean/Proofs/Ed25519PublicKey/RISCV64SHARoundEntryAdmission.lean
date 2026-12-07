@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.Ed25519PublicKey.RISCV64SHARoundFootprint
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
@@ -7,7 +8,7 @@ open Crypto.RISCV64.SailPort
 open Crypto.Poly1305.RISCV64
 open Crypto.SHA512Block.RISCV64
 
-private abbrev image := Crypto.SHA512SeedImage.RISCV64.blocks
+private abbrev image := Crypto.SHA512Blocks.Image.RISCV64
 
 private def initialHashOps (i : Nat) : Op :=
   Crypto.SHA512Block.RISCV64.scalar (.load .double (workingReg i) 10#5 (wordOffset i))
@@ -36,8 +37,8 @@ private theorem roundEntry_data (s : CPU) :
   exact hashLoads_data s _ (by simp)
 
 structure SHARoundsEntryMemory (base : Addr) (s : CPU) : Prop where
-  text : CallerText image base 1536 s
-  pc : s.pc = base + 208#64
+  text : CallerText image base 1540 s
+  pc : s.pc = base + 210#64
   even : s.pc.toNat % 2 = 0
   liveHash : RAMWindow (s.reg 10#5) 64
   hashAligned : (s.reg 10#5).toNat % 8 = 0
@@ -46,7 +47,7 @@ structure SHARoundsEntryMemory (base : Addr) (s : CPU) : Prop where
 set_option maxRecDepth 8192 in
 theorem seedSHARoundsEntry_fromMemory {base : Addr} {s : CPU} (entry : SHARoundsEntryMemory base s) :
     SegmentAccess roundEntryImage roundEntryCode s (execute roundEntryCode s) := by
-  have split : image.take 59 ++ roundEntryImage ++ image.drop 71 = image := by decide +kernel
+  have split : image.take 60 ++ roundEntryImage ++ image.drop 72 = image := by decide +kernel
   have grants (a : Access) (present : a ∈ dataEvents roundEntryCode s) :
       a.permitted s.mem = true ∧ RAMWindow a.span.1 a.span.2 := by
     rw [roundEntry_data, List.mem_map] at present
@@ -58,8 +59,8 @@ theorem seedSHARoundsEntry_fromMemory {base : Addr} {s : CPU} (entry : SHARounds
     simp only [Access.permitted, Width.bytes, Access.span, Bool.and_eq_true, beq_iff_eq]
     exact ⟨⟨aligned_add _ _ entry.hashAligned even, entry.hashRead j fit⟩,
       entry.liveHash.offset (k := 8 * j) (size := 8) (by omega) (by decide)⟩
-  exact segmentFromLoadedText base (image.take 59) roundEntryImage (image.drop 71) roundEntryCode
-    entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1536 entry.text.ram entry.text.exec
+  exact segmentFromLoadedText base (image.take 60) roundEntryImage (image.drop 72) roundEntryCode
+    entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1540 entry.text.ram entry.text.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
     (fun a h => (grants a h).1) (fun a h => (grants a h).2)
 

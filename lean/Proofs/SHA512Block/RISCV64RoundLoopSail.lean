@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.RISCV64BorrowedSHA
 import Proofs.SHA512Block.RISCV64RoundLoop
 import Proofs.SHA512Block.RISCV64GroupSail
@@ -9,7 +10,7 @@ open Crypto.RISCV64 (CPU Addr Access MemorySchedule)
 open Crypto.RISCV64.SailPort
 
 def roundLoopImage : List (Array UInt8) :=
-  roundGroupImage ++ (Crypto.SHA512SeedImage.RISCV64.blocks.drop 391).take 2
+  roundGroupImage ++ (Crypto.SHA512Blocks.Image.RISCV64.drop 392).take 2
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 10000000 in

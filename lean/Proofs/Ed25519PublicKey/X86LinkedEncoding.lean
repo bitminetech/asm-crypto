@@ -10,7 +10,7 @@ theorem encodingOffsets (windows : Bool) (base : Val) :
     imageBase windows base .pointEncode + 1664#64 = imageBase windows base .fieldMul ∧
     imageBase windows base .pointEncode + 1520#64 = imageBase windows base .fieldFreeze ∧
     imageBase windows base .fieldPower + 368#64 = imageBase windows base .fieldMul := by
-  cases windows <;> simp [imageBase, x86Profile, routineExtent, BitVec.add_assoc]
+  cases windows <;> simp only [imageBase, BitVec.add_assoc] <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 attribute [local irreducible] powerSquared powerProbed powerProducted powerRound powerReturned
 

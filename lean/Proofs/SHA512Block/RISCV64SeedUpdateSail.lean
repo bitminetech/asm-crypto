@@ -41,7 +41,7 @@ theorem checkBlocks_decode (m : Machine) (n : Nat) (profile : DecodeProfile m)
   rw [← indexes]
   exact List.mem_range.mpr bound
 
-private theorem copySetup_checked :
+theorem copySetup_checked :
     checkFragment seedUpdateCopySetupImage 0 seedUpdateCopySetup = true ∧
       (seedUpdateCopySetupImage.all fun bytes => (decodeChunk bytes).any validPoly) = true := by
   decide +kernel
@@ -55,7 +55,7 @@ theorem copySetup_decode (m : Machine) (n : Nat) (profile : DecodeProfile m)
   rw [← indexes]
   exact List.mem_range.mpr bound
 
-private theorem copyGuard_checked :
+theorem copyGuard_checked :
     checkFragment seedCopyGuardImage 0 [seedCopyGuard] = true ∧
       (seedCopyGuardImage.all fun bytes => (decodeChunk bytes).any validPoly) = true := by
   decide +kernel

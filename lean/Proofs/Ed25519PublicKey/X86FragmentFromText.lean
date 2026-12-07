@@ -96,16 +96,23 @@ theorem fragmentPlacement_fromText {decoder : Array UInt8 → Option Instr} {ima
       rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add] at nextPC
       exact .next head (ih rest nextPC (keepsLoaded text bytes form current observed granted) remaining live)
 
-theorem fragment_keepsText {decoder : Array UInt8 → Option Instr} {image : List (Array UInt8)}
-    {base : Val} {access : Authority} {s : Cpu} {code : List Instr}
+theorem fragment_keepsOtherText {decoder : Array UInt8 → Option Instr} {image : List (Array UInt8)}
+    {base otherBase : Val} {otherCode : List (Array UInt8)} {access : Authority} {s : Cpu} {code : List Instr}
     (path : MachineSeedAccess decoder image base access s code)
-    (text : CodeAuthority image base access) (bytes : loaded image base s) :
-    loaded image base (run code s) := by
+    (text : CodeAuthority otherCode otherBase access) (bytes : loaded otherCode otherBase s) :
+    loaded otherCode otherBase (run code s) := by
   induction path with
   | nil => exact bytes
   | @next state instr tail first rest ih =>
     obtain ⟨⟨kind, proof⟩, _⟩ := Option.isSome_iff_exists.mp first.allowedForm
     have form : LocalForm instr := .scalar ⟨kind, proof⟩
     exact ih (keepsLoaded text bytes form first.live first.reads first.grants)
+
+theorem fragment_keepsText {decoder : Array UInt8 → Option Instr} {image : List (Array UInt8)}
+    {base : Val} {access : Authority} {s : Cpu} {code : List Instr}
+    (path : MachineSeedAccess decoder image base access s code)
+    (text : CodeAuthority image base access) (bytes : loaded image base s) :
+    loaded image base (run code s) :=
+  fragment_keepsOtherText path text bytes
 
 end Crypto.Ed25519.PublicKey.X86_64

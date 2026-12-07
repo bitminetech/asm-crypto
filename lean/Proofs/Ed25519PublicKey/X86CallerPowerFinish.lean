@@ -200,27 +200,71 @@ private theorem powerTail_linked {windows root auth s done} (tail : PowerTailPro
   LinkedPath.fromControlled (routine := .fieldPower) (fun _ => rfl) path
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 10000000 in
-theorem callerPower_fromMemory {windows root auth s} (mem : CallerPowerMemory windows root auth s) :
+private theorem powerCallerAssembly {windows root auth s}
+    (first : PowerCallerStart windows root auth s)
+    (loop : CallerPowerLoop windows root auth s 255)
+    (last : PowerTailProof windows root auth s (powerFinished (imageBase windows root .fieldPower) s))
+    (gap : ReadingCopy (powerFinished (imageBase windows root .fieldPower) s) 32 4)
+    (ptr : (powerFinished (imageBase windows root .fieldPower) s).regs.get .rbx = s.regs.get .rdx) :
     CallerPowerProof windows root auth s := by
   let base := imageBase windows root .fieldPower
   let done := powerFinished base s
-  have first := callerPowerStart_fromMemory mem
-  have loop := callerPowerLoop_fromStart first.input.initial first.input.memory first.input.table 255 (by decide)
-  have stack : done.regs.get .rsp = callerStack s 72#64 := loop.stack.trans first.entry.stack
-  have ptr : done.regs.get .rbx = s.regs.get .rdx := loop.output.trans first.args.target
-  have advance : PowerMultiplyMemory base auth done := first.input.memory.follow loop.path loop.stack
-  have pc : done.rip = base + 162#64 := loop.pc
-  have live : done.ms = none := loop.live
-  have last := callerPower_tail mem advance stack ptr pc live (powerLoopFrame first mem.entry.live)
   have after : LinkedPath windows root auth done (powerReturned base s) := powerTail_linked last
   have path : LinkedPath windows root auth s (powerReturned base s) :=
     first.path.trans (loop.path.trans after)
   have execution : PowerPlacement base auth s :=
     ⟨first.entry.save, first.entry.setup, fun i => loop.placements i i.isLt, last.copy, last.finish⟩
   have math : PowerReturnMath base s :=
-    ⟨callerPowerLoop_reference first.input, powerOutputApart s done stack (ptr.trans mem.target),
-      ptr, live, last.live, last.target⟩
+    ⟨callerPowerLoop_reference first.input, gap, ptr, loop.live, last.live, last.target⟩
   exact ⟨path, execution, math, last.restore, last.pc, last.stack⟩
+
+private structure PowerTailInputs (windows : Bool) (root : Val) (auth : Authority) (s done : Cpu) : Prop where
+  memory : PowerMultiplyMemory (imageBase windows root .fieldPower) auth done
+  stack : done.regs.get .rsp = callerStack s 72#64
+  dst : done.regs.get .rbx = s.regs.get .rdx
+  pc : done.rip = imageBase windows root .fieldPower + 162#64
+  live : done.ms = none
+
+private theorem powerTailInputsOfRun {windows root auth s done}
+    (first : PowerCallerStart windows root auth s)
+    (run : LinkedPath windows root auth (powerEntered s) done)
+    (stack : done.regs.get .rsp = (powerEntered s).regs.get .rsp)
+    (dst : done.regs.get .rbx = (powerEntered s).regs.get .rbx)
+    (pc : done.rip = imageBase windows root .fieldPower + 162#64) (live : done.ms = none) :
+    PowerTailInputs windows root auth s done :=
+  ⟨first.input.memory.follow run stack, stack.trans first.entry.stack, dst.trans first.args.target, pc, live⟩
+
+private theorem powerTailFromInputs {windows root auth s done}
+    (mem : CallerPowerMemory windows root auth s)
+    (args : PowerTailInputs windows root auth s done) (kept : PowerSavedCells s done) :
+    PowerTailProof windows root auth s done ∧ ReadingCopy done 32 4 :=
+  ⟨callerPower_tail mem args.memory args.stack args.dst args.pc args.live kept,
+    powerOutputApart s done args.stack (args.dst.trans mem.target)⟩
+
+private theorem powerFinished_eq_prefix (base : Val) (s : Cpu) : powerFinished base s = powerPrefix base s 255 := rfl
+
+set_option maxRecDepth 8192 in
+private theorem powerCallerWithLoop {windows root auth s} (mem : CallerPowerMemory windows root auth s)
+    (first : PowerCallerStart windows root auth s) (loop : CallerPowerLoop windows root auth s 255)
+    (kept : PowerSavedCells s (powerFinished (imageBase windows root .fieldPower) s)) :
+    CallerPowerProof windows root auth s := by
+  let base := imageBase windows root .fieldPower
+  let done := powerPrefix base s 255
+  have args : PowerTailInputs windows root auth s done :=
+    powerTailInputsOfRun first loop.path loop.stack loop.output
+      (by simpa only [if_neg (by decide : ¬ 255 < 255)] using loop.pc) loop.live
+  have same : powerFinished base s = done := powerFinished_eq_prefix base s
+  have actual : PowerTailInputs windows root auth s (powerFinished base s) :=
+    Eq.mpr (congrArg (PowerTailInputs windows root auth s) same) args
+  have last := powerTailFromInputs mem actual kept
+  exact powerCallerAssembly first loop last.1 last.2 actual.dst
+
+set_option maxRecDepth 8192 in
+theorem callerPower_fromMemory {windows root auth s} (mem : CallerPowerMemory windows root auth s) :
+    CallerPowerProof windows root auth s := by
+  let first := callerPowerStart_fromMemory mem
+  have loop : CallerPowerLoop windows root auth s 255 :=
+    callerPowerLoop_fromStart first.input.initial first.input.memory first.input.table 255 (by decide)
+  exact powerCallerWithLoop mem first loop (powerLoopFrame first mem.entry.live)
 
 end Crypto.Ed25519.PublicKey.X86_64

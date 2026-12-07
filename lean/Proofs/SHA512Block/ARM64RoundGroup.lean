@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.ARM64FirstRound
 
 namespace Crypto.SHA512Block.ARM64
@@ -28,7 +29,7 @@ def renameCode (n : Nat) (code : List Arm64.Instr) := code.map (renameInstructio
 
 def groupRound (n : Nat) := renameCode n firstRound
 
-def groupImage (n : Nat) := (Crypto.SHA512SeedImage.ARM64.blocks.drop (33 + 22 * n)).take 22
+def groupImage (n : Nat) := (Crypto.SHA512Blocks.Image.ARM64.drop (34 + 22 * n)).take 22
 
 set_option maxRecDepth 8192 in
 theorem groupRound_decodes :

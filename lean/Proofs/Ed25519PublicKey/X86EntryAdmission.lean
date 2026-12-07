@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.X86SharedSHAFragment
 import Proofs.Ed25519PublicKey.X86FragmentFromText
 import Proofs.Ed25519PublicKey.X86PublicKeySave
 import Proofs.Ed25519PublicKey.X86LinkedReplay
@@ -12,49 +13,6 @@ open Crypto.HMACSHA256.X86_64 (saveSlots saveRegister run_save_registers)
 open Crypto.SHA512Block.X86_64 (seedDecode SeedCallPlacement)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.BlsFpNeg.X86_64 (localAccesses)
-
-theorem observedGrants_append (a b : List Instr) (access : Authority) (s : Cpu) :
-    observedDataGrants access (a ++ b) s ↔
-      observedDataGrants access a s ∧ observedDataGrants access b (run a s) := by
-  induction a generalizing s with
-  | nil => simp [observedDataGrants, run]
-  | cons i rest ih => simp only [List.cons_append, observedDataGrants, ih, run, List.foldl_cons, and_assoc]
-
-private theorem pushes_granted (slots : List (GPR × Nat)) (access : Authority) (s : Cpu) (live : s.ms = none)
-    (permitted : ∀ i < slots.length, ∀ p, DataByte ⟨true, s.regs.get .rsp - BitVec.ofNat 64 (8 * (i + 1)), 8⟩ p →
-      canonical p = true ∧ access.writable p) :
-    observedDataGrants access (slots.map fun (r, len) => ⟨.push .q (.reg r), len⟩) s := by
-  induction slots generalizing s with
-  | nil => exact trivial
-  | cons slot tail ih =>
-    let instr : Instr := ⟨.push .q (.reg slot.1), slot.2⟩
-    let event : DataAccess := ⟨true, s.regs.get .rsp - 8#64, 8⟩
-    have exactStep : step instr s = saveRegister s slot := run_save_registers [slot] s live
-    refine ⟨⟨[event], rfl, ?_⟩, ?_⟩
-    · intro a ha p hp
-      rw [List.mem_singleton] at ha
-      subst a
-      exact permitted 0 (by simp) p hp
-    · rw [show step instr s = _ from exactStep]
-      apply ih (saveRegister s slot) live
-      intro i hi p hp
-      apply permitted (i + 1) (by simp; omega) p
-      have pos : (saveRegister s slot).regs.get .rsp - BitVec.ofNat 64 (8 * (i + 1)) =
-          s.regs.get .rsp - BitVec.ofNat 64 (8 * (i + 1 + 1)) := by
-        simp only [saveRegister, Regs.get_set_same]
-        rw [BitVec.sub_sub, show 8 * (i + 1 + 1) = 8 * (i + 1) + 8 from Nat.mul_add _ _ _,
-          BitVec.ofNat_add]
-        ac_rfl
-      simpa only [pos] using hp
-
-theorem callerEnter_granted {s : Cpu} {auth : Authority} (size : Val) (len : Nat) (live : s.ms = none)
-    (slots : ∀ i < 6, ∀ p, DataByte ⟨true, s.regs.get .rsp - BitVec.ofNat 64 (8 * (i + 1)), 8⟩ p →
-      canonical p = true ∧ auth.writable p) :
-    observedDataGrants auth (callerEnter size len) s := by
-  unfold callerEnter
-  apply (observedGrants_append _ _ _ _).mpr
-  refine ⟨pushes_granted saveSlots auth s live (by exact slots), ?_⟩
-  refine ⟨⟨[], rfl, by simp⟩, trivial⟩
 
 structure PublicKeyEntryMemory (base : Val) (auth : Authority) (s : Cpu) : Prop where
   start : s.rip = base

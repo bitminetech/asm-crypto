@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.ARM64FeedLoop
 import Proofs.SHA512Block.ARM64InputLoop
 import Proofs.SHA512Block.ARM64ScheduleLoop
@@ -13,11 +14,11 @@ def loadHashPair (i : Nat) : Arm64.Instr :=
     (.Offset .x0 (BitVec.ofNat 64 (16 * i)))
 
 def roundSetupTail : List Arm64.Instr :=
-  [.adr false .x3 808#64, .addSubImm .W64 .ADD .x4 .sp 0#12 false, .moveWide .W64 .MOVZ .x15 10#16 0]
+  [.adr false .x3 812#64, .addSubImm .W64 .ADD .x4 .sp 0#12 false, .moveWide .W64 .MOVZ .x15 10#16 0]
 
 def roundSetup : List Arm64.Instr := (List.range 4).map loadHashPair ++ roundSetupTail
 
-def roundSetupImage := (Crypto.SHA512SeedImage.ARM64.blocks.drop 26).take 7
+def roundSetupImage := (Crypto.SHA512Blocks.Image.ARM64.drop 27).take 7
 
 theorem roundSetup_decodes :
     checkStraightLine (routineImage roundSetupImage) 0 roundSetup = true := by decide +kernel
@@ -125,7 +126,7 @@ structure RoundSetupView (s out : Arm64.State) : Prop where
   memory : out.mem = s.mem
   status : out.status = s.status
   hash : workingState out = inputHash s
-  table : out.readReg64 .x3 = s.pc + 824#64
+  table : out.readReg64 .x3 = s.pc + 828#64
   counter : out.readReg64 .x15 = 10#64
   schedule : out.readReg64 .x4 = s.sp
   hashPtr : hashAddress out = hashAddress s
@@ -134,14 +135,14 @@ structure RoundSetupView (s out : Arm64.State) : Prop where
 
 private theorem tail_shape (s : Arm64.State) :
     runDecoded roundSetupTail s =
-      (((s.writeReg64 .x3 (s.pc + 808#64)).writeReg64 .x4 s.sp).writeReg64 .x15 10#64).setPC (s.pc + 12#64) := by
+      (((s.writeReg64 .x3 (s.pc + 812#64)).writeReg64 .x4 s.sp).writeReg64 .x15 10#64).setPC (s.pc + 12#64) := by
   simp (config := {decide := true}) [roundSetupTail, runDecoded, Arm64.execInstWithSvc,
     Arm64.execMoveWide, Arm64.execAddSubImm, Arm64.evalAddSub, Arm64.State.setPC, Arm64.State.advancePC,
     Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.readReg64, Arm64.State.writeReg64,
     Arm64.RegFile.write, BitVec.add_assoc, Crypto.ARM64.Imported.addWithCarry64_add]
 
 private theorem tail_working (s : Arm64.State) :
-    workingState (((s.writeReg64 .x3 (s.pc + 808#64)).writeReg64 .x4 s.sp).writeReg64 .x15 10#64
+    workingState (((s.writeReg64 .x3 (s.pc + 812#64)).writeReg64 .x4 s.sp).writeReg64 .x15 10#64
       |>.setPC (s.pc + 12#64)) = workingState s := rfl
 
 private theorem equalityOfWords (s t : Arm64.State)
@@ -166,7 +167,7 @@ theorem roundSetup_effect (s : Arm64.State) (read : ∀ i : Fin 8,
   rw [tail_shape]
   refine ⟨loaded.memory, loaded.status, (tail_working mid).trans words, ?_, rfl,
     loaded.stack, loaded.hash, loaded.stack, ?_⟩
-  · change mid.pc + 808#64 = _
+  · change mid.pc + 812#64 = _
     rw [show mid.pc = s.pc + 16#64 from loaded.pc, BitVec.add_assoc]
     rfl
   · change mid.pc + 12#64 = _

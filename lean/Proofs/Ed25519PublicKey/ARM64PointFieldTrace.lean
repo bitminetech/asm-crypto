@@ -1,6 +1,6 @@
 import Proofs.Ed25519PublicKey.ARM64PointFieldEffect
 import Proofs.Poly1305.ARM64MacTraceModel
-import Proofs.Ed25519PublicKey.ARM64LinkedPath
+import Proofs.Ed25519PublicKey.ARM64LinkedPointPath
 
 namespace Crypto.Ed25519.PublicKey.ARM64
 

@@ -22,7 +22,7 @@ private theorem scheduleEntrySP (s : Arm64.State) (a : CompressionInput s) :
     (scheduleEntry s).sp = s.sp := (scheduleEntry_view s a).2.2.2.1
 
 private theorem schedulePC (s : Arm64.State) (a : CompressionInput s) {base : Word}
-    (pc : s.pc = base + 16#64) : (scheduleEntry s).pc = base + 40#64 := by
+    (pc : s.pc = base + 20#64) : (scheduleEntry s).pc = base + 44#64 := by
   rw [(scheduleEntry_view s a).2.2.2.2.2, pc, BitVec.add_assoc]
   rfl
 
@@ -31,17 +31,17 @@ private theorem scheduleStartLive (s : Arm64.State) (a : CompressionInput s) (al
   (scheduleCount_status (loadInputRun s 16)).trans ((loadInputRun_effect s a.input 16 (by decide)).status.trans alive)
 
 private theorem loadFinishedPC (s : Arm64.State) (a : CompressionInput s) {base : Word}
-    (pc : s.pc = base + 16#64) : (loadInputRun s 16).pc = base + 36#64 := by
+    (pc : s.pc = base + 20#64) : (loadInputRun s 16).pc = base + 40#64 := by
   rw [(loadInputRun_effect s a.input 16 (by decide)).pc, pc, if_pos rfl, BitVec.add_assoc]
   rfl
 
 private theorem expandedPC (s : Arm64.State) (a : CompressionInput s) {base : Word}
-    (pc : s.pc = base + 16#64) : (expandedSchedule s).pc = base + 104#64 := by
+    (pc : s.pc = base + 20#64) : (expandedSchedule s).pc = base + 108#64 := by
   rw [(expandedSchedule_view s a).pc, schedulePC s a pc, if_neg (by decide : 64 ≠ 0), BitVec.add_assoc]
   rfl
 
 private theorem roundsPC (s : Arm64.State) (a : CompressionInput s) {base : Word}
-    (pc : s.pc = base + 16#64) : (roundsEntry s).pc = base + 132#64 := by
+    (pc : s.pc = base + 20#64) : (roundsEntry s).pc = base + 136#64 := by
   rw [(setupReady s a).pc, expandedPC s a pc, BitVec.add_assoc]
   rfl
 
@@ -49,7 +49,7 @@ private theorem expandedHash (s : Arm64.State) (a : CompressionInput s) : hashAd
   (expandedSchedule_view s a).frame.hash.trans (scheduleEntry_view s a).2.2.2.2.1
 
 private theorem roundsTable (s : Arm64.State) (a : CompressionInput s) :
-    (roundsEntry s).readReg64 .x3 = s.pc + 912#64 := by
+    (roundsEntry s).readReg64 .x3 = s.pc + 916#64 := by
   rw [(setupReady s a).table, (expandedSchedule_view s a).pc, (scheduleEntry_view s a).2.2.2.2.2,
     if_neg (by decide : 64 ≠ 0), BitVec.add_assoc s.pc, BitVec.add_assoc s.pc]
   rfl
@@ -92,7 +92,7 @@ private theorem setup_tracePublic {img s t u v} {x y : List InstructionObservati
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
 theorem compressor_tracePublic {base : Word} {s t : Arm64.State} (a : CompressionInput s) (b : CompressionInput t)
-    (pcA : s.pc = base + 16#64) (pcB : t.pc = base + 16#64)
+    (pcA : s.pc = base + 20#64) (pcB : t.pc = base + 20#64)
     (textA : (blockProgram base).CodeLoaded s.mem) (textB : (blockProgram base).CodeLoaded t.mem)
     (liveA : s.status = .Running) (liveB : t.status = .Running)
     (sp : s.sp = t.sp) (src : s.readReg64 .x1 = t.readReg64 .x1) (hash : hashAddress s = hashAddress t) :
@@ -102,7 +102,7 @@ theorem compressor_tracePublic {base : Word} {s t : Arm64.State} (a : Compressio
     (a.base.trans (sp.trans b.base.symm)) 16 (by decide)
   have loadCodeA := l.keeps_code (loadInputCode_local 16) textA
   have loadCodeB := r.keeps_code (loadInputCode_local 16) textB
-  have countCheck : checkStraightLine blockProgram 36 scheduleCount = true := by decide +kernel
+  have countCheck : checkStraightLine blockProgram 40 scheduleCount = true := by decide +kernel
   obtain ⟨countEvents, x⟩ := fragment_replay countCheck (loadFinishedPC s a pcA) loadCodeA
     (scheduleStartLive s a liveA)
   obtain ⟨_, y⟩ := fragment_replay countCheck (loadFinishedPC t b pcB) loadCodeB
@@ -128,7 +128,7 @@ theorem compressor_tracePublic {base : Word} {s t : Arm64.State} (a : Compressio
   have expandedB := expandedSchedule_view t b
   have awakeA := readyA.status.trans (expandedA.status.trans (scheduleStartLive s a liveA))
   have awakeB := readyB.status.trans (expandedB.status.trans (scheduleStartLive t b liveB))
-  have roundCheck : checkStraightLine blockProgram 104 roundSetup = true := by decide +kernel
+  have roundCheck : checkStraightLine blockProgram 108 roundSetup = true := by decide +kernel
   obtain ⟨setupEvents, q⟩ := fragment_replay roundCheck (expandedPC s a pcA) scheduleCodeS awakeA
   obtain ⟨_, w⟩ := fragment_replay roundCheck (expandedPC t b pcB) scheduleCodeT awakeB
   have sideStack := expandedA.frame.stack.trans (expandedSP.trans expandedB.frame.stack.symm)
@@ -142,7 +142,7 @@ theorem compressor_tracePublic {base : Word} {s t : Arm64.State} (a : Compressio
   have slotsS := roundsGrants s a
   have slotsT := roundsGrants t b
   have coord := readyA.stack.trans (sideStack.trans readyB.stack.symm)
-  have constant := (roundsTable s a).trans ((congrArg (· + 912#64) (pcA.trans pcB.symm)).trans (roundsTable t b).symm)
+  have constant := (roundsTable s a).trans ((congrArg (· + 916#64) (pcA.trans pcB.symm)).trans (roundsTable t b).symm)
   have schedule := (roundsMsg s a).trans (sp.trans (roundsMsg t b).symm)
   have dS := q.keeps_code (checkStraightLine_permitted roundCheck) scheduleCodeS
   have dT := w.keeps_code (checkStraightLine_permitted roundCheck) scheduleCodeT
@@ -150,10 +150,10 @@ theorem compressor_tracePublic {base : Word} {s t : Arm64.State} (a : Compressio
     (roundsPC s a pcA) (roundsPC t b pcB) dS dT awakeA awakeB coord constant schedule 10 (by decide)
   have endA := runGroups_effect _ slotsS readyA.counter 10 (by decide)
   have endB := runGroups_effect _ slotsT readyB.counter 10 (by decide)
-  have feedA : (runGroups (roundsEntry s) 10).pc = base + 844#64 := by
+  have feedA : (runGroups (roundsEntry s) 10).pc = base + 848#64 := by
     rw [endA.pc, roundsPC s a pcA, if_neg (by decide : ¬ 10 < 10), BitVec.add_assoc]
     rfl
-  have feedB : (runGroups (roundsEntry t) 10).pc = base + 844#64 := by
+  have feedB : (runGroups (roundsEntry t) 10).pc = base + 848#64 := by
     rw [endB.pc, roundsPC t b pcB, if_neg (by decide : ¬ 10 < 10), BitVec.add_assoc]
     rfl
   obtain ⟨finalEvents, eA, eB⟩ := feedRun_tracePublic (feedGrants s a) (feedGrants t b) feedA feedB

@@ -1,5 +1,4 @@
-import Proofs.Ed25519PublicKey.ARM64PowerLoopTrace
-import Proofs.Ed25519PublicKey.ARM64CallerReturnTrace
+import Proofs.Ed25519PublicKey.ARM64PowerResult
 import Proofs.Ed25519PublicKey.ARM64PowerSeed
 
 namespace Crypto.Ed25519.PublicKey.ARM64

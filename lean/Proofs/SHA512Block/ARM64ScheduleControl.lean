@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.ARM64ScheduleWord
 
 namespace Crypto.SHA512Block.ARM64
@@ -66,7 +67,7 @@ private theorem write_frame (s : Arm64.State) (ready : ScheduleGrants s) :
 
 def scheduleLatch : List Arm64.Instr :=
   [.addSubImm .W64 .SUBS .x15 .x15 1#12 false, .bCond .NE (-60#64)]
-def scheduleLatchImage := (Crypto.SHA512SeedImage.ARM64.blocks.drop 24).take 2
+def scheduleLatchImage := (Crypto.SHA512Blocks.Image.ARM64.drop 25).take 2
 
 theorem scheduleLatch_decodes :
     checkStraightLine (routineImage scheduleLatchImage) 0 scheduleLatch = true := by decide +kernel

@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.X86ExpandPublicTrace
+import Proofs.Ed25519PublicKey.X86ExpandObservations
 import Proofs.Ed25519PublicKey.X86EntryAdmission
 
 namespace Crypto.Ed25519.PublicKey.X86_64

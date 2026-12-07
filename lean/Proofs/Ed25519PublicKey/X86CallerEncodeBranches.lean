@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.X86CallerEncodeDispatch
+import Proofs.Ed25519PublicKey.X86LinkedEffects
 import Proofs.Ed25519PublicKey.X86CallerFieldAdmission
 
 namespace Crypto.Ed25519.PublicKey.X86_64

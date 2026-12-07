@@ -61,7 +61,7 @@ structure BlockPublic (s t : Arm64.State) : Prop where
 set_option maxRecDepth 8192 in
 theorem runBlock_tracePublic {base : Word} {s t : Arm64.State} (left right : Block)
     (a : BlockOperand s left) (b : BlockOperand t right)
-    (pcS : s.pc = base + 8#64) (pcT : t.pc = base + 8#64)
+    (pcS : s.pc = base + 12#64) (pcT : t.pc = base + 12#64)
     (textS : (blockProgram base).CodeLoaded s.mem) (textT : (blockProgram base).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (same : BlockPublic s t) (remaining : BitVec 64)
@@ -70,14 +70,14 @@ theorem runBlock_tracePublic {base : Word} {s t : Arm64.State} (left right : Blo
       Replay (blockProgram base) s (blockSetup ++ compressorTraceCode ++ blockLatch) events (runBlock s) ∧
       Replay (blockProgram base) t (blockSetup ++ compressorTraceCode ++ blockLatch) events (runBlock t) ∧
       BlockPublic (runBlock s) (runBlock t) ∧
-      (runBlock s).pc = base + (if remaining = 0#64 then 916#64 else 8#64) ∧
+      (runBlock s).pc = base + (if remaining = 0#64 then 920#64 else 12#64) ∧
       (blockProgram base).CodeLoaded (runBlock s).mem ∧ (blockProgram base).CodeLoaded (runBlock t).mem := by
   let setupS := runDecoded blockSetup s
   let setupT := runDecoded blockSetup t
   let digestS := compressorDigest setupS
   let digestT := compressorDigest setupT
-  have setupCheck : checkStraightLine blockProgram 8 blockSetup = true := by decide +kernel
-  have latchCheck : checkStraightLine blockProgram 908 blockLatch = true := by decide +kernel
+  have setupCheck : checkStraightLine blockProgram 12 blockSetup = true := by decide +kernel
+  have latchCheck : checkStraightLine blockProgram 912 blockLatch = true := by decide +kernel
   have setupFacts (u : Arm64.State) :
       let prepared := runDecoded blockSetup u
       prepared.pc = u.pc + 8#64 ∧ prepared.status = u.status ∧ prepared.sp = u.sp ∧
@@ -93,10 +93,10 @@ theorem runBlock_tracePublic {base : Word} {s t : Arm64.State} (left right : Blo
     rw [setup_observed, setup_observed, same.pc, same.stack]
   have tableS := beginS.keeps_code (checkStraightLine_permitted setupCheck) textS
   have tableT := beginT.keeps_code (checkStraightLine_permitted setupCheck) textT
-  have placeS : setupS.pc = base + 16#64 := by
+  have placeS : setupS.pc = base + 20#64 := by
     rw [show setupS.pc = _ from initS.1, pcS, BitVec.add_assoc]
     rfl
-  have placeT : setupT.pc = base + 16#64 := by
+  have placeT : setupT.pc = base + 20#64 := by
     rw [show setupT.pc = _ from initT.1, pcT, BitVec.add_assoc]
     rfl
   obtain ⟨_, coreS, coreT⟩ := compressor_tracePublic a.compressor b.compressor placeS placeT tableS tableT
@@ -106,10 +106,10 @@ theorem runBlock_tracePublic {base : Word} {s t : Arm64.State} (left right : Blo
     (initS.2.2.2.2.1.trans (same.hash.trans initT.2.2.2.2.1.symm))
   have progressS := compressorDigest_control setupS a.compressor
   have progressT := compressorDigest_control setupT b.compressor
-  have posS : digestS.pc = base + 908#64 := by
+  have posS : digestS.pc = base + 912#64 := by
     rw [show digestS.pc = _ from progressS.pc, placeS, BitVec.add_assoc]
     rfl
-  have posT : digestT.pc = base + 908#64 := by
+  have posT : digestT.pc = base + 912#64 := by
     rw [show digestT.pc = _ from progressT.pc, placeT, BitVec.add_assoc]
     rfl
   have nS := progressS.blocks.trans (initS.2.2.2.2.2.trans countS)
@@ -124,7 +124,7 @@ theorem runBlock_tracePublic {base : Word} {s t : Arm64.State} (left right : Blo
     (initS.2.2.1.trans (same.stack.trans (initT.2.2.1.symm.trans progressT.stack.symm)))
   have endMatch : decodedEvents blockLatch digestS = decodedEvents blockLatch digestT := by
     rw [latch_observed _ _ nS, latch_observed _ _ nT, posS, posT, sharedSP]
-  have exit : (runBlock s).pc = base + (if remaining = 0#64 then 916#64 else 8#64) := by
+  have exit : (runBlock s).pc = base + (if remaining = 0#64 then 920#64 else 12#64) := by
     rw [show (runBlock s).pc = _ from latchS.cursor, posS]
     split <;> rw [BitVec.add_assoc] <;> rfl
   have samePC : (runBlock s).pc = (runBlock t).pc := by
@@ -151,7 +151,7 @@ set_option maxRecDepth 8192 in
 theorem runBlocks_tracePublic {base : Word} {s t : Arm64.State} (left right : List Block)
     (lengths : left.length = right.length) (fit : left.length < 2 ^ 64)
     (a : LoopInputs left s) (b : LoopInputs right t)
-    (pcS : left ≠ [] → s.pc = base + 8#64) (pcT : right ≠ [] → t.pc = base + 8#64)
+    (pcS : left ≠ [] → s.pc = base + 12#64) (pcT : right ≠ [] → t.pc = base + 12#64)
     (textS : (blockProgram base).CodeLoaded s.mem) (textT : (blockProgram base).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (same : BlockPublic s t)
@@ -161,7 +161,7 @@ theorem runBlocks_tracePublic {base : Word} {s t : Arm64.State} (left right : Li
       Replay (blockProgram base) s code events (runBlocks left.length s) ∧
       Replay (blockProgram base) t code events (runBlocks right.length t) ∧
       BlockPublic (runBlocks left.length s) (runBlocks right.length t) ∧
-      (left ≠ [] → (runBlocks left.length s).pc = base + 916#64) ∧
+      (left ≠ [] → (runBlocks left.length s).pc = base + 920#64) ∧
       (blockProgram base).CodeLoaded (runBlocks left.length s).mem ∧
       (blockProgram base).CodeLoaded (runBlocks right.length t).mem ∧
       code.all Crypto.Poly1305.ARM64.localInstruction = true ∧ events.length ≤ 16000 * left.length := by
@@ -194,9 +194,9 @@ theorem runBlocks_tracePublic {base : Word} {s t : Arm64.State} (left right : Li
         change left.length % 2 ^ 64 = 0 at number
         rw [Nat.mod_eq_of_lt fit'] at number
         exact nonempty (List.length_eq_zero_iff.mp number)
-      have nextPC (h : left ≠ []) : (runBlock s).pc = base + 8#64 := by
+      have nextPC (h : left ≠ []) : (runBlock s).pc = base + 12#64 := by
         rwa [if_neg (more h)] at pc
-      have nextPCT (h : right ≠ []) : (runBlock t).pc = base + 8#64 := by
+      have nextPCT (h : right ≠ []) : (runBlock t).pc = base + 12#64 := by
         rw [← next.pc]
         apply nextPC
         intro empty
@@ -208,7 +208,7 @@ theorem runBlocks_tracePublic {base : Word} {s t : Arm64.State} (left right : Li
         exact (runBlock_hash t r headB rem counterT).2
       obtain ⟨_, _, restS, restT, done, out, finalS, finalT, forms, cost⟩ := ih right lengths' fit' tailA tailB nextPC nextPCT
         codeS codeT oneS.done_running oneT.done_running next countNextS countNextT
-      have exit : (runBlocks left.length (runBlock s)).pc = base + 916#64 := by
+      have exit : (runBlocks left.length (runBlock s)).pc = base + 920#64 := by
         by_cases empty : left = []
         · subst left
           exact pc

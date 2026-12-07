@@ -1,3 +1,4 @@
+import Proofs.SHA512Block.RISCV64LoopDecode
 import Proofs.SHA512OneShot.RISCV64BlockLoopResult
 import Proofs.SHA512Block.RISCV64BlockPublicTrace
 

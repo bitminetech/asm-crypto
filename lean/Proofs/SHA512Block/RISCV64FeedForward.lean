@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.RISCV64RoundGroup
 import Proofs.HMACSHA256.ARM64Memory
 
@@ -25,7 +26,7 @@ def feedWords : Nat → List Op
   | 0 => []
   | n + 1 => feedWords n ++ feedWord n
 
-def feedForwardImage := (Crypto.SHA512SeedImage.RISCV64.blocks.drop 393).take 24
+def feedForwardImage := (Crypto.SHA512Blocks.Image.RISCV64.drop 394).take 24
 
 set_option maxRecDepth 8192 in
 theorem feedForward_decodes :

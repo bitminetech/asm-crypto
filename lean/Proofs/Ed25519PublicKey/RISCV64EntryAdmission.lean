@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.RISCV64PublicKeySail
+import Proofs.Ed25519PublicKey.RISCV64RootEntryCode
 import Proofs.Ed25519PublicKey.RISCV64SegmentFromText
 import Proofs.Poly1305.RISCV64MacStart
 

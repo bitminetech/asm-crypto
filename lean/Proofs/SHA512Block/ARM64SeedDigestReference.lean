@@ -1,4 +1,4 @@
-import Proofs.SHA512Block.ARM64SeedFinalBody
+import Proofs.SHA512Block.ARM64SeedDigestLoop
 import Proofs.ARM64.ImportedPaddingFinish
 
 namespace Crypto.SHA512Block.ARM64

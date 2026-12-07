@@ -1,6 +1,6 @@
 import Proofs.Ed25519PublicKey.X86CallerEncodeOperands
 import Proofs.Ed25519PublicKey.X86CallerFreeze
-import Proofs.Ed25519PublicKey.X86CallerRootPoint
+import Proofs.Ed25519PublicKey.X86CallerPointLink
 
 namespace Crypto.Ed25519.PublicKey.X86_64
 

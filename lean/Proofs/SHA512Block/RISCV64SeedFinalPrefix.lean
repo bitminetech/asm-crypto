@@ -16,6 +16,9 @@ def seedFinalChooseBlock : List Op :=
   [scalar (.load .double 5 8 64#64) 4, scalar (.andi 5 5 127#64) 4,
     scalar (.addi 6 0 112#64) 4, scalar (.branch .ltu 5 6 34#64) 4]
 
+def seedFinalChooseBlockAt (delta : Addr) : List Op :=
+  seedFinalChooseBlock.take 3 ++ [scalar (.branch .ltu 5 6 delta) 4]
+
 def seedFinalPrefixImage := (final.drop 14).take 10
 def seedFinalChooseBlockImage := (final.drop 29).take 4
 
@@ -51,13 +54,20 @@ theorem seedPadGuard_done (s : CPU) (index : s.reg 5#5 = 128#64) (stop : s.reg 2
   simp [seedPadGuard, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step, Branch.taken, index, stop, CPU.advance]
 
+theorem seedFinalChooseBlock_effect_at (s : CPU) (count : s.mem.read64 (s.reg 8#5 + 64#64) = 32#64)
+    (delta : Addr) :
+    let out := execute (seedFinalChooseBlockAt delta) s
+    out.pc = s.pc + (12#64 + delta) ∧ out.mem = s.mem ∧ out.reg 8#5 = s.reg 8#5 ∧
+      out.reg 9#5 = s.reg 9#5 ∧ out.reg 18#5 = s.reg 18#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+  have countRaw : s.mem.read64 (s.regs[8] + 64#64) = 32#64 := by simpa [CPU.reg] using count
+  simp (config := {decide := true}) [seedFinalChooseBlockAt, seedFinalChooseBlock, execute, scalar, Op.step,
+    Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step, Branch.taken,
+    CPU.put, CPU.reg, CPU.advance, Crypto.RISCV64.Width.load, countRaw, BitVec.add_assoc]
+
 theorem seedFinalChooseBlock_effect (s : CPU) (count : s.mem.read64 (s.reg 8#5 + 64#64) = 32#64) :
     let out := execute seedFinalChooseBlock s
     out.pc = s.pc + 46#64 ∧ out.mem = s.mem ∧ out.reg 8#5 = s.reg 8#5 ∧
-      out.reg 9#5 = s.reg 9#5 ∧ out.reg 18#5 = s.reg 18#5 ∧ out.reg 2#5 = s.reg 2#5 := by
-  have countRaw : s.mem.read64 (s.regs[8] + 64#64) = 32#64 := by simpa [CPU.reg] using count
-  simp (config := {decide := true}) [seedFinalChooseBlock, execute, scalar, Op.step,
-    Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step, Branch.taken,
-    CPU.put, CPU.reg, CPU.advance, Crypto.RISCV64.Width.load, countRaw, BitVec.add_assoc]
+      out.reg 9#5 = s.reg 9#5 ∧ out.reg 18#5 = s.reg 18#5 ∧ out.reg 2#5 = s.reg 2#5 :=
+  seedFinalChooseBlock_effect_at s count 34#64
 
 end Crypto.SHA512Block.RISCV64

@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.X86EightRounds
 import Proofs.Poly1305.X86Code
 
@@ -59,7 +60,7 @@ def groupLatch : List Instr := [
   ⟨.jcc .b (-884#64), 6⟩]
 
 theorem groupLatch_decodes :
-    ((Crypto.SHA512SeedImage.X86_64.blocks.drop 314).take 3).mapM
+    ((Crypto.SHA512Blocks.Image.X86_64.drop 315).take 3).mapM
       decodeChunk = some groupLatch := by decide +kernel
 
 private theorem increment_round (i : Fin 10) :

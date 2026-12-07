@@ -17,7 +17,7 @@ structure SeedUpdateCallPlacement (s : CPU) where
   status : SegmentAccess seedUpdateStatusImage seedFinalizeStatus (seedUpdateBody s) (seedUpdateReturning s)
   tail : SegmentAccess seedUpdateReturnImage (callerLeave 0) (seedUpdateReturning s) (seedUpdateReturned s)
 
-private theorem save_checked :
+theorem save_checked :
     checkFragment seedUpdateSaveImage 0 (callerEnter 0) = true ∧
       (seedUpdateSaveImage.all fun bytes => (decodeChunk bytes).any validPoly) = true := by
   decide +kernel
@@ -31,7 +31,7 @@ theorem seedUpdateSave_decode (m : Machine) (n : Nat) (profile : DecodeProfile m
   rw [← indexes]
   exact List.mem_range.mpr bound
 
-private theorem status_checked :
+theorem status_checked :
     checkFragment seedUpdateStatusImage 0 seedFinalizeStatus = true ∧
       (seedUpdateStatusImage.all fun bytes => (decodeChunk bytes).any validPoly) = true := by
   decide +kernel
@@ -45,7 +45,7 @@ theorem seedUpdateStatus_decode (m : Machine) (n : Nat) (profile : DecodeProfile
   rw [← indexes]
   exact List.mem_range.mpr bound
 
-private theorem tail_checked :
+theorem tail_checked :
     checkFragment seedUpdateReturnImage 0 (callerLeave 0) = true ∧
       (seedUpdateReturnImage.all fun bytes => (decodeChunk bytes).any validPoly) = true := by
   decide +kernel

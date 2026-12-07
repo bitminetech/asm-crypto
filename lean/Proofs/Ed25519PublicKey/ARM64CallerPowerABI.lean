@@ -1,3 +1,4 @@
+import Proofs.SHA512Block.ARM64SeedFrame
 import Proofs.Ed25519PublicKey.ARM64CallerPowerResult
 
 namespace Crypto.Ed25519.PublicKey.ARM64
@@ -71,32 +72,42 @@ private theorem readsSavedPowerWords (s : Arm64.State) (memory : Arm64.Memory)
     exact kept ⟨8 * i.val + j.val, by have := i.isLt; omega⟩
   exact equal.trans (writeWords_word _ _ _ 12 i.val i.isLt (by decide))
 
+private theorem finishPowerBodyABI (s before : Arm64.State)
+    (aligned : (s.sp - 96#64) &&& 15#64 = 0#64)
+    (stack : before.sp = s.sp - 96#64 - 64#64)
+    (reads : ∀ i : Fin 12, before.mem.canRead (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true)
+    (words : ∀ i : Fin 12, before.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+      s.readReg64 (savedRegister i.val))
+    (status : before.status = s.status) : SeedFrameRestored s before (runDecoded powerRestore (powerStatusReady before)) := by
+  let ready := powerStatusReady before
+  have shape := powerStatus_frame before
+  have loads (i : Fin 12) : ready.mem.canRead (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true :=
+    Eq.mpr (congrArg (fun m : Arm64.Memory => m.canRead (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true)
+      shape.2.1) (reads i)
+  have saved (i : Fin 12) : ready.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+      s.readReg64 (savedRegister i.val) :=
+    (congrArg (fun m : Arm64.Memory => m.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)))
+      shape.2.1).trans (words i)
+  obtain ⟨pc, sp, live, memory, regs⟩ :=
+    Crypto.AES128CTR.ARM64.caller_restores s ready 64#12 aligned loads saved
+      (shape.1.trans stack) (shape.2.2.1.trans status)
+  unfold powerRestore
+  exact ⟨memory.trans shape.2.1, sp, pc, live, regs⟩
+
 private theorem finishPowerABI {base s} (frame : SnapshotFrameGrant s) (tail : PowerReturnMath base s)
     (stack : (powerCopied base s).sp = s.sp - 96#64 - 64#64)
     (words : ∀ i : Fin 12, (powerCopied base s).mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
       s.readReg64 (savedRegister i.val))
     (status : (powerCopied base s).status = s.status) :
     SeedFrameRestored s (powerCopied base s) (powerReturned base s) := by
-  have saveSP : (powerCopied base s).sp + 64#64 = s.sp - 96#64 := by rw [stack, BitVec.sub_add_cancel]
+  have saveSP : (powerCopied base s).sp + 64#64 = s.sp - 96#64 :=
+    (congrArg (fun p : Word => p + 64#64) stack).trans (BitVec.sub_add_cancel _ _)
   have reads (i : Fin 12) : (powerCopied base s).mem.canRead
-      (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
-    rw [← saveSP]
-    exact tail.readable i
-  let before := powerCopied base s
-  let ready := powerStatusReady before
-  have shape := powerStatus_frame before
-  have loads (i : Fin 12) : ready.mem.canRead (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
-    rw [show ready.mem = before.mem from shape.2.1]
-    exact reads i
-  have saved (i : Fin 12) : ready.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
-      s.readReg64 (savedRegister i.val) := by
-    rw [show ready.mem = before.mem from shape.2.1]
-    exact words i
-  obtain ⟨pc, sp, live, memory, regs⟩ :=
-    Crypto.AES128CTR.ARM64.caller_restores s ready 64#12 frame.frameAligned loads saved
-      (shape.1.trans stack) (shape.2.2.1.trans status)
-  unfold powerReturned powerRestore
-  exact ⟨memory.trans shape.2.1, sp, pc, live, regs⟩
+      (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true :=
+    Eq.mp (congrArg (fun p : Word => (powerCopied base s).mem.canRead
+      (p + BitVec.ofNat 64 (8 * i.val)) 8 = true) saveSP) (tail.readable i)
+  unfold powerReturned
+  exact finishPowerBodyABI s (powerCopied base s) frame.frameAligned stack reads words status
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in

@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.X86Code
 import Proofs.X86_64.Memory64
 
@@ -18,7 +19,7 @@ def unpackWord : List Instr :=
 def unpackWordLatch : List Instr :=
   [⟨.un .inc .q (.reg .rbp), 3⟩, ⟨.bin .cmp .q (.reg .rbp) (.imm 16#64), 4⟩,
     ⟨.jcc .b (-20#64), 2⟩]
-def unpackWordImage := (Crypto.SHA512SeedImage.X86_64.blocks.drop 11).take 6
+def unpackWordImage := (Crypto.SHA512Blocks.Image.X86_64.drop 12).take 6
 
 theorem unpackWord_decodes :
     unpackWordImage.mapM decodeChunk = some (unpackWord ++ unpackWordLatch) := by decide +kernel

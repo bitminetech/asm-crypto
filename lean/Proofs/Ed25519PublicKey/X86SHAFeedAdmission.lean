@@ -10,7 +10,7 @@ open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.ARM64.Imported (DataAccess)
 
 structure SHAFeedMemory (base : Val) (auth : Authority) (s : Cpu) : Prop where
-  pc : s.rip = base + 1063#64
+  pc : s.rip = base + 1066#64
   text : loaded blockImage base s
   code : CodeAuthority blockImage base auth
   live : s.ms = none
@@ -19,7 +19,7 @@ structure SHAFeedMemory (base : Val) (auth : Authority) (s : Cpu) : Prop where
   write : ∀ j < 64, canonical (s.regs.get .rdi + BitVec.ofNat 64 j) = true ∧
     auth.writable (s.regs.get .rdi + BitVec.ofNat 64 j)
 
-private def feedOffset (i : Nat) := 1063 + (if i = 0 then 0 else 4 * i - 1)
+private def feedOffset (i : Nat) := 1066 + (if i = 0 then 0 else 4 * i - 1)
 
 set_option maxRecDepth 8192 in
 private theorem seedSHAFeed_step {base auth s} (entry : SHAFeedMemory base auth s) (i : Fin 8)

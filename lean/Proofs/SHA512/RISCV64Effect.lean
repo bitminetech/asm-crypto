@@ -15,7 +15,7 @@ def scalar (op : Crypto.RISCV64.Op) (width : Nat) : Op :=
   .core (.core (.scalar ⟨op, width⟩))
 
 def begin0 : Op := scalar (.auipc 5 0x1000#64) 4
-def begin1 : Op := scalar (.addi 5 5 (-0x520#64)) 4
+def begin1 : Op := scalar (.addi 5 5 (-0x4c8#64)) 4
 def zeroCount : Op := scalar (.store .double 0 10 64#64) 4
 def setStatus : Op := scalar (.addi 10 0 0#64) 2
 def ret : Op := scalar .ret 2
@@ -35,7 +35,7 @@ def endCode := [setStatus, ret]
 theorem code_parts : rvOps = startCode ++ middleCode ++ endCode := rfl
 
 def buffer (s : CPU) := s.reg 10#5
-def pool (s : CPU) := s.pc + 0xae0#64
+def pool (s : CPU) := s.pc + 0xb38#64
 def readIV (s : CPU) (i : Nat) := s.mem.read64 (pool s + BitVec.ofNat 64 (8 * i))
 def outputWord (s : CPU) (i : Nat) := if i < 8 then readIV s i else 0#64
 abbrev untouched (r : Reg) : Prop := r ≠ 5#5 ∧ r ≠ 6#5
@@ -62,7 +62,7 @@ private theorem put_twice (s : CPU) (r : Reg) (v w : Addr) :
 theorem start_effect (s : CPU) :
     execute startCode s = (s.advance 8).put 5#5 (pool s) := by
   change (((s.advance 4).put 5#5 (s.pc + 0x1000#64)).advance 4).put 5#5
-    (((s.advance 4).put 5#5 (s.pc + 0x1000#64)).reg 5#5 + (-0x520#64)) = _
+    (((s.advance 4).put 5#5 (s.pc + 0x1000#64)).reg 5#5 + (-0x4c8#64)) = _
   simp (config := {decide := true}) only [Crypto.RISCV64.reg_put, ↓reduceIte, advance_put,
     advance_twice, put_twice, BitVec.add_assoc, pool]
   rfl

@@ -1,6 +1,6 @@
 import Proofs.Ed25519PublicKey.X86CallerRootExpansion
 import Proofs.Ed25519PublicKey.X86CallerSHAWrapperTrace
-import Proofs.Ed25519PublicKey.X86ExpandPublicTrace
+import Proofs.Ed25519PublicKey.X86ExpandObservations
 
 namespace Crypto.Ed25519.PublicKey.X86_64
 

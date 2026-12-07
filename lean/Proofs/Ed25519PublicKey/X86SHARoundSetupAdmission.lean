@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.X86CallerSHASchedule
+import Proofs.Ed25519PublicKey.X86SHAScheduleAdmission
 
 namespace Crypto.Ed25519.PublicKey.X86_64
 
@@ -41,7 +41,7 @@ private theorem roundSetup_data (s : Cpu) (live : s.ms = none) :
   rw [List.append_nil]
 
 structure SHARoundSetupMemory (base : Val) (auth : Authority) (s : Cpu) : Prop where
-  pc : s.rip = base + 139#64
+  pc : s.rip = base + 142#64
   text : loaded blockImage base s
   code : CodeAuthority blockImage base auth
   live : s.ms = none
@@ -74,7 +74,7 @@ theorem seedSHARoundSetup_fromMemory {base auth s} (entry : SHARoundSetupMemory 
       rw [wordOffset, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact entry.read _ (by omega)
   have access : MachineSeedAccess decodeChunk blockImage base auth s roundSetup :=
-    fragmentPlacement_fromText (off := 139) (by decide +kernel) entry.pc entry.text entry.code grant
+    fragmentPlacement_fromText (off := 142) (by decide +kernel) entry.pc entry.text entry.code grant
       (roundSetup_effect s entry.live).awake
   exact ⟨compressorFragment access, fragment_keepsText access entry.code entry.text⟩
 

@@ -8,7 +8,7 @@ namespace Crypto.SHA512
 open Crypto.Poly1305.ARM64 (routineImage checkStraightLine)
 
 def ARM64Ops : List Arm64.Instr :=
-  [.adr false .x9 0x820#64, .ldp .W64 false .x10 .x11 (.Offset .x9 0),
+  [.adr false .x9 0x878#64, .ldp .W64 false .x10 .x11 (.Offset .x9 0),
    .stp .W64 .x10 .x11 (.Offset .x0 0), .ldp .W64 false .x10 .x11 (.Offset .x9 16),
    .stp .W64 .x10 .x11 (.Offset .x0 16), .ldp .W64 false .x10 .x11 (.Offset .x9 32),
    .stp .W64 .x10 .x11 (.Offset .x0 32), .ldp .W64 false .x10 .x11 (.Offset .x9 48),
@@ -25,7 +25,7 @@ def x86Copy (i : Fin 8) : List X86.Instr :=
    ⟨.mov .q (.mem {base := some .rdi, disp := offset}) (.reg .rax), size⟩]
 
 def x86Ops : List X86.Instr :=
-  [⟨.lea .q .rsi {ripRel := true, disp := 0x939#64}, 7⟩] ++
+  [⟨.lea .q .rsi {ripRel := true, disp := 0x9a9#64}, 7⟩] ++
   (List.finRange 8).flatMap x86Copy ++
   [⟨.mov .q (.mem {base := some .rdi, disp := 64#64}) (.imm 0#64), 8⟩,
    ⟨.mov .d (.reg .rax) (.imm 0#64), 5⟩, ⟨.ret, 1⟩]
@@ -41,7 +41,7 @@ def rvCopy (i : Fin 8) : List Crypto.Poly1305.RISCV64.Op :=
   [rvOp (.load .double 6 5 offset) 4, rvOp (.store .double 6 10 offset) 4]
 
 def rvOps : List Crypto.Poly1305.RISCV64.Op :=
-  [rvOp (.auipc 5 0x1000#64) 4, rvOp (.addi 5 5 (-0x520#64)) 4] ++
+  [rvOp (.auipc 5 0x1000#64) 4, rvOp (.addi 5 5 (-0x4c8#64)) 4] ++
   (List.finRange 8).flatMap rvCopy ++
   [rvOp (.store .double 0 10 64#64) 4, rvOp (.addi 10 0 0#64) 2, rvOp .ret 2]
 

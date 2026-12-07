@@ -16,12 +16,12 @@ private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
 
 private theorem agrees_0 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFreezeYImage) s 0x0 := by
-  sail_decode16 (0x88#16) in s under profile as polyInstruction
+  sail_decode16 (0x0088#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFreezeYImage[idx]!) 0x0)
 
 private theorem agrees_1 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFreezeYImage) s 0x1 := by
-  sail_decode16 (0x8c#16) in s under profile as polyInstruction
+  sail_decode16 (0x008c#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFreezeYImage[idx]!) 0x1)
 
 private theorem agrees_2 (s : RegisterMachine)

@@ -170,7 +170,7 @@ theorem equal : Stateless.Equal requirements := by
   · intro base a b envA envB same _
     obtain ⟨outA, eventsA, runA, scheduledA, _, _, _⟩ := scheduledInit a envA
     obtain ⟨outB, eventsB, runB, scheduledB, _, _, _⟩ := scheduledInit b envB
-    have shape : ARM64Ops = (.adr false .x9 0x820#64) :: ARM64Ops.drop 1 := by unfold ARM64Ops; rfl
+    have shape : ARM64Ops = (.adr false .x9 0x878#64) :: ARM64Ops.drop 1 := by unfold ARM64Ops; rfl
     rw [shape] at runA runB
     have observed := (replay_public_after_transfer (outputs := [0#5, 9#5, 30#5])
       runA runB same (by decide +kernel) (by decide +kernel) (by decide +kernel)).1

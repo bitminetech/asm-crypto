@@ -1,4 +1,5 @@
-import Proofs.Ed25519PublicKey.ARM64CallerEntryTrace
+import Proofs.Ed25519PublicKey.ARM64LinkedPointPath
+import Proofs.Ed25519PublicKey.ARM64CallerSaveTrace
 import Proofs.Ed25519PublicKey.ARM64SnapshotTrace
 
 namespace Crypto.Ed25519.PublicKey.ARM64

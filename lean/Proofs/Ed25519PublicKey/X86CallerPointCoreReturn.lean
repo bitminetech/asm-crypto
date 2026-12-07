@@ -1,5 +1,5 @@
 import Proofs.Ed25519PublicKey.X86CallerPointFieldSequence
-import Proofs.Ed25519PublicKey.X86ExpandSuffixAdmission
+import Proofs.Ed25519PublicKey.X86SharedSHAFragment
 
 namespace Crypto.Ed25519.PublicKey.X86_64
 
@@ -37,7 +37,7 @@ theorem callerPointCoreReturn {op base auth s} (entry : PointCoreReturnMemory op
     exact entry.stack j fit
   have done : (run (pointReturnCode op) s).ms = none :=
     (congrArg Cpu.ms (return_run s frame 7 entry.live entry.link)).trans
-      ((restored_live s frame 7).trans entry.live)
+      ((Crypto.HMACSHA256.X86_64.restored_live s frame 7).trans entry.live)
   exact fragmentPlacement_fromText (off := pointCoreReturnPC op) (by cases op <;> decide +kernel)
     entry.pc entry.text entry.code grants done
 

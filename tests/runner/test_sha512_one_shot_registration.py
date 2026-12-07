@@ -37,9 +37,9 @@ class SHA512OneShotRegistrationTests(unittest.TestCase):
 
     def test_exact_helper_and_literal_offsets(self):
         self.assertEqual(SUFFIXES, ("", "_init", "_update", "_final", "_blocks"))
-        self.assertEqual(OFFSETS["x86_64"], (0, 80, 176, 400, 672))
-        self.assertEqual(OFFSETS["arm64"], (0, 112, 160, 384, 624))
-        self.assertEqual(OFFSETS["riscv64"], (0, 96, 176, 384, 704))
+        self.assertEqual(OFFSETS["x86_64"], (0, 80, 176, 496, 784))
+        self.assertEqual(OFFSETS["arm64"], (0, 112, 160, 464, 704))
+        self.assertEqual(OFFSETS["riscv64"], (0, 96, 176, 464, 784))
         for arch, offsets in OFFSETS.items():
             self.assertLess(offsets[-1], POOLS[arch][0])
             self.assertEqual(POOLS[arch][1] - POOLS[arch][0], 640)

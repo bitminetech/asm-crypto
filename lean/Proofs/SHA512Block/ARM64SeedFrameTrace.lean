@@ -1,7 +1,7 @@
 import Proofs.SHA512Block.ARM64SeedFrame
 import Proofs.HMACSHA256.ARM64FrameTrace
 import Proofs.Poly1305.ARM64MacTraceModel
-import Proofs.Ed25519PublicKey.ARM64CallerReturnTrace
+import Proofs.Ed25519PublicKey.ARM64CallerStackTrace
 
 namespace Crypto.SHA512Block.ARM64
 

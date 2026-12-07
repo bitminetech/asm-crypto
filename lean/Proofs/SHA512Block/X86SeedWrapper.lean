@@ -1,6 +1,7 @@
 import Proofs.SHA512Block.X86SeedFinal
 import Proofs.SHA512Block.X86SeedUpdate
 import Proofs.SHA512.X86Replay
+import Proofs.SHA512Block.X86WrapperInstructions
 
 namespace Crypto.SHA512Block.X86_64
 
@@ -11,18 +12,6 @@ open Crypto.X86_64.FieldReplay (decodeAt loaded)
 
 def wrapperImage := Crypto.SHA512SeedImage.X86_64.entry
 def wrapperInitImage := Crypto.SHA512SeedImage.X86_64.init
-
-def wrapperSetup : List Instr := callerEnter 216#64 7 ++
-  [⟨.mov .q (.reg .rbx) (.reg .rdi), 3⟩, ⟨.mov .q (.reg .rbp) (.reg .rsi), 3⟩,
-    ⟨.mov .q (.reg .rdi) (.reg .rsp), 3⟩]
-
-def updateArgs : List Instr :=
-  [⟨.mov .q (.reg .rdi) (.reg .rsp), 3⟩, ⟨.mov .q (.reg .rsi) (.reg .rbx), 3⟩]
-
-def finalArgs : List Instr :=
-  [⟨.mov .q (.reg .rdi) (.reg .rsp), 3⟩, ⟨.mov .q (.reg .rsi) (.reg .rbp), 3⟩]
-
-def wrapperRestore : List Instr := [⟨.mov .d (.reg .rax) (.imm 0#64), 5⟩] ++ returnCode 216#64 7
 
 set_option maxRecDepth 8192 in
 theorem wrapperPaths_decode :

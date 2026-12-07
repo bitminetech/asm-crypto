@@ -1,6 +1,6 @@
 import Proofs.SHA512Block.RISCV64SeedInitCall
 import Proofs.Poly1305.RISCV64AeadGatePath
-import Proofs.Ed25519PublicKey.RISCV64CallerText
+import Proofs.Ed25519PublicKey.RISCV64SharedText
 
 namespace Crypto.SHA512Block.RISCV64
 

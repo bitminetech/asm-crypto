@@ -42,7 +42,7 @@ CONSTANT_SITES = {
     "base_point": (ED25519 + "public_key", (0x29, 0x38, 0x2A)),
     "twice_curve_coefficient": (ED25519 + "point_add", (0x22B, 0x160, 0x144)),
     "inverse_exponent": (ED25519 + "point_encode", (0x18, 0x2C, 0x24)),
-    "round_constants": (SHA512 + "_blocks", (0xAA, 0x78, 0xEC)),
+    "round_constants": (SHA512 + "_blocks", (0xAD, 0x7C, 0xEE)),
     "initial_hash": (SHA512 + "_init", (0, 0, 0)),
 }
 
@@ -112,6 +112,24 @@ def capture_constants(isa, images, mapped_bytes):
         actual = mapped_bytes(address, len(expected[name]))
         require(actual == expected[name], f"{isa}: wrong {name} at {address:#x}")
         constants[name] = {"address": address, "load_site": entry + off, "bytes": actual.hex()}
+    if isa == "arm64":
+        count_sites = (
+            (SHA512 + "_update", 132),
+            (SHA512 + "_update", 284),
+            (SHA512 + "_final", 100),
+            (SHA512 + "_final", 160),
+        )
+        locations = []
+        for symbol, offset in count_sites:
+            entry, code = images[symbol]
+            require(int.from_bytes(code[offset:offset + 4], "little") & 31 == 2,
+                    f"{symbol}: singleton count literal must load x2")
+            locations.append(constant_address(isa, entry, code, offset))
+        address = locations[0]
+        require(all(location == address for location in locations), "inconsistent singleton count targets")
+        value = mapped_bytes(address, 8)
+        require(value == (1).to_bytes(8, "little"), "invalid singleton count literal")
+        constants["block_count"] = {"address": address, "bytes": value.hex()}
     return constants
 
 
@@ -203,10 +221,12 @@ ARCH = {"x86_64": "X86_64", "arm64": "ARM64", "riscv64": "RISCV64"}
 
 def expected_models(root, isa, os_name):
     models = {}
-    for module, prefix in (("SHA512SeedImage", SHA512), ("Ed25519PublicKeyImage", ED25519)):
+    for module, prefix in (("SHA512CallerRebindImage", SHA512), ("Ed25519PublicKeyImage", ED25519)):
         source = (root / "lean/Models" / f"{module}.lean").read_text()
         body = namespace(source, ARCH[isa])
         for symbol in (name for name in ROUTINES if name.startswith(prefix)):
+            if symbol == SHA512 + "_blocks":
+                continue
             name = symbol.removeprefix(prefix).removeprefix("_") or "entry"
             instructions = chunks(body, name)
             patch = re.search(
@@ -229,6 +249,13 @@ def expected_models(root, isa, os_name):
                     raise ValueError(f"{symbol}: call patch does not align with an instruction")
             suffix = re.search(rf"^def {name}FetchSuffix : BitVec 16 := 0x([a-f0-9]{{4}})#16$", body, re.M)
             models[symbol] = instructions, int(suffix[1], 16).to_bytes(2, "little") if suffix else b""
+    blocks = (root / "lean/Models/SHA512BlocksImage.lean").read_text()
+    suffix = b""
+    if isa == "riscv64":
+        suffix_source = re.search(r"^def RISCV64FetchSuffix : Array UInt8 := #\[([^\]]+)\]$", blocks, re.M)
+        require(suffix_source is not None, "missing RISC-V SHA-512 block fetch suffix")
+        suffix = bytes(int(word.strip(), 16) for word in suffix_source[1].split(","))
+    models[SHA512 + "_blocks"] = chunks(blocks, ARCH[isa]), suffix
     return models
 
 
@@ -267,6 +294,7 @@ LITERAL_CONSTRUCTORS = {
     "inverse_exponent": "exponent",
     "round_constants": "roundConstants",
     "initial_hash": "initialHash",
+    "block_count": "blockCount",
 }
 
 

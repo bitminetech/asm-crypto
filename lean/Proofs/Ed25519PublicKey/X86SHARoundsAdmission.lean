@@ -9,10 +9,10 @@ open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.X86_64.FieldReplay (loaded)
 
 private def roundOffset (n : Nat) : Nat :=
-  179 + (((List.range n).map fun i => ((groupRound i).map Prod.snd).sum).sum)
+  182 + (((List.range n).map fun i => ((groupRound i).map Prod.snd).sum).sum)
 
 structure SHARoundsMemory (base : Val) (auth : Authority) (s : Cpu) : Prop where
-  pc : s.rip = base + 179#64
+  pc : s.rip = base + 182#64
   text : loaded blockImage base s
   code : CodeAuthority blockImage base auth
   live : s.ms = none
@@ -38,10 +38,10 @@ private theorem shaRound_nativeAccess {base auth s} (entry : SHARoundsMemory bas
       (instructions (groupRound r.val)) := by
   let group := runGroups s g.val
   let current := eightRoundRun group r.val
-  have can : canonical s.rip = true := by rw [entry.pc]; exact (entry.code.code 179 (by decide +kernel)).1
+  have can : canonical s.rip = true := by rw [entry.pc]; exact (entry.code.code 182 (by decide +kernel)).1
   have loop := runGroups_effect s entry.live entry.index can g.val (by omega)
   have first := eightRoundRun_effect group loop.live r.val (by omega)
-  have groupPC : group.rip = base + 179#64 := by
+  have groupPC : group.rip = base + 182#64 := by
     rw [show group.rip = _ from loop.pc, if_pos g.isLt, BitVec.add_zero, entry.pc]
   have pc : current.rip = base + BitVec.ofNat 64 (roundOffset r.val) := by
     rw [show current.rip = _ from eightRoundRun_pc group r.val loop.live (by omega),
@@ -88,7 +88,7 @@ private theorem shaRoundGroup_nativeAccess {base auth s} (entry : SHARoundsMemor
     groupPlacement base auth (runGroups s g.val) ∧ loaded blockImage base (runGroups s (g.val + 1)) := by
   let group := runGroups s g.val
   let tail := eightRoundRun group 8
-  have can : canonical s.rip = true := by rw [entry.pc]; exact (entry.code.code 179 (by decide +kernel)).1
+  have can : canonical s.rip = true := by rw [entry.pc]; exact (entry.code.code 182 (by decide +kernel)).1
   have loop := runGroups_effect s entry.live entry.index can g.val (by omega)
   have extend (n : Nat) (fit : n ≤ 8) : loaded blockImage base (eightRoundRun group n) := by
     induction n with
@@ -97,19 +97,19 @@ private theorem shaRoundGroup_nativeAccess {base auth s} (entry : SHARoundsMemor
       have before := ih (by omega)
       have one := shaRound_nativeAccess entry g ⟨n, by omega⟩ before
       exact fragment_keepsText one entry.code before
-  have groupPC : group.rip = base + 179#64 := by rw [show group.rip = _ from loop.pc, if_pos g.isLt, BitVec.add_zero, entry.pc]
-  have lastPC : tail.rip = base + 1049#64 := by
+  have groupPC : group.rip = base + 182#64 := by rw [show group.rip = _ from loop.pc, if_pos g.isLt, BitVec.add_zero, entry.pc]
+  have lastPC : tail.rip = base + 1052#64 := by
     rw [show tail.rip = _ from eightRoundRun_latch group loop.live, groupPC, BitVec.add_assoc]
     rfl
   have after := eightRoundRun_effect group loop.live 8 (by decide)
   have index : tail.regs.get .rbp = BitVec.ofNat 64 (8 * g.val) := after.2.2.2.2.2.trans loop.index
   have back : canonical (tail.rip - 870#64) = true := by
     rw [lastPC, BitVec.sub_eq_add_neg, BitVec.add_assoc]
-    exact (entry.code.code 179 (by decide +kernel)).1
+    exact (entry.code.code 182 (by decide +kernel)).1
   have jump := groupLatch_effect g tail after.2.1 index back
   have last := extend 8 (by decide)
   have latch : MachineSeedAccess decodeChunk blockImage base auth tail groupLatch :=
-    fragmentPlacement_fromText (off := 1049) (by decide +kernel) lastPC last entry.code
+    fragmentPlacement_fromText (off := 1052) (by decide +kernel) lastPC last entry.code
       ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩ jump.2.2.2
   refine ⟨⟨fun r => compressorFragment (shaRound_nativeAccess entry g r (extend r.val (by omega))),
     compressorFragment latch⟩, ?_⟩

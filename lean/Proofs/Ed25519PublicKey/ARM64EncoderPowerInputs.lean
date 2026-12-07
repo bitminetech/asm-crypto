@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.ARM64EncoderStack
+import Proofs.Ed25519PublicKey.ARM64EncoderPowerStack
 import Proofs.Ed25519PublicKey.ARM64PointDataFlow
 
 namespace Crypto.Ed25519.PublicKey.ARM64
@@ -53,7 +53,7 @@ theorem encPowerEntry_arguments (s : Arm64.State) (frame : SnapshotFrameGrant s)
 set_option maxRecDepth 8192 in
 theorem encPowerEntry_z (s : Arm64.State) (frame : SnapshotFrameGrant s)
     (outside : ∀ j : Fin 32, 96 ≤ (s.readReg64 .x1 + 64#64 + BitVec.ofNat 64 j.val - (s.sp - 96#64)).toNat) :
-    fieldAt (encPowerEntry s) ((encPowerEntry s).readReg64 .x0) = (encodingPoint s).z := by
+    fieldAt (encPowerEntry s) ((encPowerEntry s).readReg64 .x0) = fieldAt s (s.readReg64 .x1 + 64#64) := by
   have args := encPowerEntry_arguments s frame
   rw [args.2.1]
   change fieldAt (encPowerEntry s) (s.readReg64 .x1 + 64#64) = fieldAt s (s.readReg64 .x1 + 64#64)

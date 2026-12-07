@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.Ed25519PublicKey.RISCV64SHARoundEntryAdmission
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
@@ -7,7 +8,7 @@ open Crypto.RISCV64.SailPort
 open Crypto.Poly1305.RISCV64
 open Crypto.SHA512Block.RISCV64
 
-private abbrev image := Crypto.SHA512SeedImage.RISCV64.blocks
+private abbrev image := Crypto.SHA512Blocks.Image.RISCV64
 
 theorem groups_exec (n : Nat) (s : CPU) : execute (iterateGroups n) s = runGroups n s := by
   induction n generalizing s with
@@ -15,8 +16,8 @@ theorem groups_exec (n : Nat) (s : CPU) : execute (iterateGroups n) s = runGroup
   | succ n ih => rw [iterateGroups, execute_append, execute_append, ih, runGroups]
 
 structure SHARoundsMemory (base : Addr) (s : CPU) : Prop where
-  text : CallerText image base 1536 s
-  pc : s.pc = base + 248#64
+  text : CallerText image base 1540 s
+  pc : s.pc = base + 250#64
   even : s.pc.toNat % 2 = 0
   count : s.reg 26#5 = 10#64
   tableRAM : RAMWindow (s.reg 24#5) 640
@@ -29,7 +30,7 @@ structure SHARoundsMemory (base : Addr) (s : CPU) : Prop where
 set_option maxRecDepth 8192 in
 theorem seedSHARounds_fromMemory {base : Addr} {s : CPU} (entry : SHARoundsMemory base s) :
     SegmentAccess roundLoopImage (iterateGroups 10) s (runGroups 10 s) := by
-  have split : image.take 71 ++ roundLoopImage ++ image.drop 393 = image := by decide +kernel
+  have split : image.take 72 ++ roundLoopImage ++ image.drop 394 = image := by decide +kernel
   have read (p : Addr) (window : RAMWindow p 640) (alignment : p.toNat % 8 = 0)
       (grant : ∀ j < 80, s.mem.canRead (p + wordOffset j) 8 = true)
       (i : Nat) (fit : i < 80) :
@@ -48,8 +49,8 @@ theorem seedSHARounds_fromMemory {base : Addr} {s : CPU} (entry : SHARoundsMemor
       exact read _ entry.tableRAM entry.tableAligned entry.tableRead j fit
     · rw [sched]
       exact read _ entry.messageRAM entry.messageAligned entry.messageRead j fit
-  have placed := segmentFromLoadedText base (image.take 71) roundLoopImage (image.drop 393) (iterateGroups 10)
-    entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1536 entry.text.ram entry.text.exec
+  have placed := segmentFromLoadedText base (image.take 72) roundLoopImage (image.drop 394) (iterateGroups 10)
+    entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1540 entry.text.ram entry.text.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
     (fun a h => (grants a h).1) (fun a h => (grants a h).2)
   rw [groups_exec] at placed

@@ -1,4 +1,5 @@
-import Proofs.SHA512Block.ARM64OneBlockCall
+import Models.SHA512SeedImage
+import Proofs.Poly1305.ARM64Replay
 import Proofs.SHA512Block.SeedPadding
 
 namespace Crypto.SHA512Block.ARM64

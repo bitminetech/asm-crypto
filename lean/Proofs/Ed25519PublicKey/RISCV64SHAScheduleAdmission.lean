@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.Ed25519PublicKey.RISCV64SHAScheduleFootprint
 import Proofs.SHA512Block.RISCV64BlockStartImages
 
@@ -9,11 +10,11 @@ open Crypto.Poly1305.RISCV64
 open Crypto.SHA512Block.RISCV64
 open Crypto.ARM64.Imported (allPerm_true_iff)
 
-private abbrev image := Crypto.SHA512SeedImage.RISCV64.blocks
+private abbrev image := Crypto.SHA512Blocks.Image.RISCV64
 
 structure SHAScheduleMemory (base window : Addr) (s : CPU) : Prop where
-  text : CallerText image base 1536 s
-  pc : s.pc = base + 102#64
+  text : CallerText image base 1540 s
+  pc : s.pc = base + 104#64
   even : s.pc.toNat % 2 = 0
   count : s.reg 28#5 = 64#64
   pointer : s.reg 25#5 = window + 128#64
@@ -43,7 +44,7 @@ theorem shaReadFromBytes (m : Memory) (p : Addr) (n : Nat)
 set_option maxRecDepth 8192 in
 theorem seedSHASchedule_fromMemory {base window : Addr} {s : CPU} (entry : SHAScheduleMemory base window s) :
     SegmentAccess scheduleIterationImage (scheduleIterations 64) s (runSchedule 64 s) := by
-  have split : image.take 30 ++ scheduleIterationImage ++ image.drop 59 = image := by decide +kernel
+  have split : image.take 31 ++ scheduleIterationImage ++ image.drop 60 = image := by decide +kernel
   have atSchedule : s.reg 25#5 = window + wordOffset 16 := entry.pointer
   have ram (i : Nat) (fit : i < 80) : RAMWindow (window + wordOffset i) 8 :=
     entry.ram.offset (k := 8 * i) (size := 8) (by omega) (by decide)
@@ -68,8 +69,8 @@ theorem seedSHASchedule_fromMemory {base window : Addr} {s : CPU} (entry : SHASc
       rw [wordOffset, BitVec.add_assoc, ← BitVec.ofNat_add]
       have byte := (allPerm_true_iff _ _ _ _).mp (entry.write (8 * i + k) (by omega)) 0 (by decide)
       simpa using byte
-  have placed := segmentFromLoadedText base (image.take 30) scheduleIterationImage (image.drop 59)
-    (scheduleIterations 64) entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1536 entry.text.ram entry.text.exec
+  have placed := segmentFromLoadedText base (image.take 31) scheduleIterationImage (image.drop 60)
+    (scheduleIterations 64) entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1540 entry.text.ram entry.text.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel) (fun a h => (grants a h).1) (fun a h => (grants a h).2)
   rw [schedule_exec] at placed
   exact placed

@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.X86CallerExpandPrefix
 import Proofs.Ed25519PublicKey.X86CallerPointFieldMemory
 
 namespace Crypto.Ed25519.PublicKey.X86_64

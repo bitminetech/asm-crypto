@@ -4,7 +4,7 @@ import Proofs.SHA512OneShot.ARM64ZeroPad
 namespace Crypto.SHA512OneShot.ARM64
 
 open Crypto.AES128CTR.ARM64 (PublicRegisters checkPublicFragment replay_public)
-open Crypto.Poly1305.ARM64 (Replay checkStraightLine checkStraightLine_permitted fragment_replay)
+open Crypto.Poly1305.ARM64 (Replay routineImage checkStraightLine checkStraightLine_permitted fragment_replay)
 open Crypto.ARM64.Imported (InstructionObservation runDecoded)
 open Crypto.Reference.SHA512Block (Word)
 
@@ -22,16 +22,18 @@ private theorem paddingStore_public {image s t u v x y} (a : Replay image s zero
   (replay_public a b h (by intro impossible; contradiction) (by decide +kernel)).1
 
 set_option maxRecDepth 8192 in
-theorem paddingLoop_tracePublic {base : Word} {s t : Arm64.State}
+theorem paddingLoop_tracePublic_at {base : Word} {s t : Arm64.State} {bytes : List (Array UInt8)}
+    (check : checkStraightLine (routineImage bytes) 60 zeroTestCode = true)
+    (write : checkStraightLine (routineImage bytes) 68 zeroByteCode = true)
     (start : Nat) (pcS : s.pc = base + 60#64) (pcT : t.pc = base + 60#64)
-    (textS : (seedFinalProgram base).CodeLoaded s.mem) (textT : (seedFinalProgram base).CodeLoaded t.mem)
+    (textS : (routineImage bytes base).CodeLoaded s.mem) (textT : (routineImage bytes base).CodeLoaded t.mem)
     (awakeS : s.status = .Running) (awakeT : t.status = .Running)
     (firstS : s.readReg64 .x10 = BitVec.ofNat 64 start) (firstT : t.readReg64 .x10 = BitVec.ofNat 64 start)
     (writeS : ∀ i, start ≤ i → i < 128 → s.mem.canWrite (s.readReg64 .x21 + BitVec.ofNat 64 i) 1 = true)
     (writeT : ∀ i, start ≤ i → i < 128 → t.mem.canWrite (t.readReg64 .x21 + BitVec.ofNat 64 i) 1 = true)
     (sp : s.sp = t.sp) (buffer : s.readReg64 .x21 = t.readReg64 .x21) :
-    ∀ n, start + n ≤ 128 → ∃ e, Replay (seedFinalProgram base) s (paddingLoopCode n) e (seedZeroPrefix s n) ∧
-      Replay (seedFinalProgram base) t (paddingLoopCode n) e (seedZeroPrefix t n) := by
+    ∀ n, start + n ≤ 128 → ∃ e, Replay (routineImage bytes base) s (paddingLoopCode n) e (seedZeroPrefix s n) ∧
+      Replay (routineImage bytes base) t (paddingLoopCode n) e (seedZeroPrefix t n) := by
   intro n bound
   induction n with
   | zero => exact ⟨[], .nil _ awakeS, .nil _ awakeT⟩
@@ -48,7 +50,6 @@ theorem paddingLoop_tracePublic {base : Word} {s t : Arm64.State}
     obtain ⟨front, x, y⟩ := ih (by omega)
     have localS := x.keeps_code (paddingLoopCode_local n) textS
     have localT := y.keeps_code (paddingLoopCode_local n) textT
-    have check : checkStraightLine seedFinalProgram 60 zeroTestCode = true := by decide +kernel
     obtain ⟨test, testS⟩ := fragment_replay check (a.pc.trans pcS) localS (stepS.status.trans (a.status.trans awakeS))
     obtain ⟨_, testT⟩ := fragment_replay check (b.pc.trans pcT) localT (stepT.status.trans (b.status.trans awakeT))
     have same : PublicRegisters [10#5, 21#5] u v := by
@@ -65,7 +66,6 @@ theorem paddingLoop_tracePublic {base : Word} {s t : Arm64.State}
     have vPC : (runDecoded zeroTestCode v).pc = base + 68#64 := by
       rw [stepT.pc, if_neg (show i.val ≠ 128 by dsimp [i]; omega), b.pc, pcT, BitVec.add_assoc]
       rfl
-    have write : checkStraightLine seedFinalProgram 68 zeroByteCode = true := by decide +kernel
     obtain ⟨store, storeS⟩ := fragment_replay write uPC (testS.keeps_code (checkStraightLine_permitted check) localS)
       (finalS.status.trans awakeS)
     obtain ⟨_, storeT⟩ := fragment_replay write vPC (testT.keeps_code (checkStraightLine_permitted check) localT)
@@ -73,5 +73,18 @@ theorem paddingLoop_tracePublic {base : Word} {s t : Arm64.State}
     have done := paddingStore_public storeS storeT after.2
     exact ⟨front ++ (test ++ store), x.append (testS.append storeS),
       y.append ((after.1.symm ▸ testT).append (done.symm ▸ storeT))⟩
+
+set_option maxRecDepth 8192 in
+theorem paddingLoop_tracePublic {base : Word} {s t : Arm64.State}
+    (start : Nat) (pcS : s.pc = base + 60#64) (pcT : t.pc = base + 60#64)
+    (textS : (seedFinalProgram base).CodeLoaded s.mem) (textT : (seedFinalProgram base).CodeLoaded t.mem)
+    (awakeS : s.status = .Running) (awakeT : t.status = .Running)
+    (firstS : s.readReg64 .x10 = BitVec.ofNat 64 start) (firstT : t.readReg64 .x10 = BitVec.ofNat 64 start)
+    (writeS : ∀ i, start ≤ i → i < 128 → s.mem.canWrite (s.readReg64 .x21 + BitVec.ofNat 64 i) 1 = true)
+    (writeT : ∀ i, start ≤ i → i < 128 → t.mem.canWrite (t.readReg64 .x21 + BitVec.ofNat 64 i) 1 = true)
+    (sp : s.sp = t.sp) (buffer : s.readReg64 .x21 = t.readReg64 .x21) :
+    ∀ n, start + n ≤ 128 → ∃ e, Replay (seedFinalProgram base) s (paddingLoopCode n) e (seedZeroPrefix s n) ∧
+      Replay (seedFinalProgram base) t (paddingLoopCode n) e (seedZeroPrefix t n) :=
+  paddingLoop_tracePublic_at (by decide +kernel) (by decide +kernel) start pcS pcT textS textT awakeS awakeT firstS firstT writeS writeT sp buffer
 
 end Crypto.SHA512OneShot.ARM64

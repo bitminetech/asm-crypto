@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.X86CallerEncodeDispatch
+import Proofs.Ed25519PublicKey.X86SharedSHAFragment
 import Proofs.Ed25519PublicKey.X86ExpandSuffixAdmission
 
 namespace Crypto.Ed25519.PublicKey.X86_64
@@ -6,7 +6,7 @@ namespace Crypto.Ed25519.PublicKey.X86_64
 open X86 Crypto.Baseline
 open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.SHA512Block.X86_64
-open Crypto.HMACSHA256.X86_64 (returnCode returnSlots releaseFrame release_step return_run)
+open Crypto.HMACSHA256.X86_64 (returnCode returnSlots releaseFrame release_step return_run restored_live)
 open Crypto.X86_64.FieldReplay (loaded)
 
 private def publicZero : Instr := ⟨.mov .d (.reg .rax) (.imm 0#64), 5⟩

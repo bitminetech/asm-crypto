@@ -19,10 +19,10 @@ def seedFinalPrepared (s : CPU) := runLengthReverse (seedFinalReverseStart s) 4
 def SeedPrefixAvailable (s : CPU) (seed : Vector UInt8 32) : Prop :=
   ∀ i : Fin 32, s.mem.read8 (seedBuffer s + BitVec.ofNat 64 i.val) = seed[i.val].toBitVec
 
-structure PreparedSeed (s out : CPU) (seed : Vector UInt8 32) : Prop where
+structure PreparedSeed (s out : CPU) (seed : Vector UInt8 32) (advance : Addr := 194#64) : Prop where
   bytes : ∀ i : Fin 128, out.mem.read8 (seedBuffer s + BitVec.ofNat 64 i.val) = (paddedSeed seed)[i.val].toBitVec
   unchanged : ∀ p, 128 ≤ (p - seedBuffer s).toNat → out.mem.cells p = s.mem.cells p
-  pc : out.pc = s.pc + 194#64
+  pc : out.pc = s.pc + advance
   context : out.reg 8#5 = s.reg 10#5
   output : out.reg 9#5 = s.reg 11#5
   buffer : out.reg 18#5 = seedBuffer s
@@ -63,10 +63,10 @@ private theorem lengthMemory_outside (s : CPU) (p : Addr) (outside : 16 ≤ (p -
     (littleSeedLength_outside s 8 (by decide) p outside)
 
 private structure SeedPhaseFacts (s zero gate branch initialized little setup out : CPU)
-    (seed : Vector UInt8 32) : Prop where
+    (seed : Vector UInt8 32) (choiceAdvance : Addr) : Prop where
   zeros : SeedZeroPadded s zero seed
   gateStep : gate = zero.advance 16
-  chosen : branch.pc = gate.pc + 46#64 ∧ branch.mem = gate.mem ∧
+  chosen : branch.pc = gate.pc + choiceAdvance ∧ branch.mem = gate.mem ∧
     branch.reg 8#5 = gate.reg 8#5 ∧ branch.reg 9#5 = gate.reg 9#5 ∧
     branch.reg 18#5 = gate.reg 18#5 ∧ branch.reg 2#5 = gate.reg 2#5
   start : LengthSetupView branch initialized
@@ -78,8 +78,9 @@ private structure SeedPhaseFacts (s zero gate branch initialized little setup ou
   finalRegs : ∀ r, SeedFrameRegister r → out.reg r = setup.reg r
 
 private theorem assemblePrepared {s zero gate branch initialized little setup out : CPU}
-    {seed : Vector UInt8 32} (facts : SeedPhaseFacts s zero gate branch initialized little setup out seed) :
-    PreparedSeed s out seed := by
+    {seed : Vector UInt8 32} {choiceAdvance : Addr}
+    (facts : SeedPhaseFacts s zero gate branch initialized little setup out seed choiceAdvance) :
+    PreparedSeed s out seed (148#64 + choiceAdvance) := by
   let zeros := facts.zeros
   have gateShape := facts.gateStep
   have short := facts.chosen
@@ -117,14 +118,13 @@ private theorem assemblePrepared {s zero gate branch initialized little setup ou
     exact zeros.frame p (.inr away)
   · have zPC : zero.pc = s.pc + 34#64 := zeros.pc
     have gPC : gate.pc = zero.pc + 16#64 := by rw [gateShape]; rfl
-    have bPC : branch.pc = gate.pc + 46#64 := short.1
+    have bPC : branch.pc = gate.pc + choiceAdvance := short.1
     have iPC : initialized.pc = branch.pc + 16#64 := len.pc
     have lPC : little.pc = initialized.pc + 24#64 := wrote.pc
     have sPC : setup.pc = little.pc + 6#64 := reverse.2.2.2.1
     have endPC : out.pc = setup.pc + 52#64 := endView.pc
     rw [endPC, sPC, lPC, iPC, bPC, gPC, zPC]
-    simp only [BitVec.add_assoc]
-    rfl
+    bv_omega
   · exact (seen 8#5 (.inl rfl)).trans (wrote.context.trans (len.context.trans (short.2.2.1.trans gateHash)))
   · exact (seen 9#5 (.inr (.inl rfl))).trans (wrote.output.trans
       (len.output.trans (short.2.2.2.1.trans gateOutput)))
@@ -188,6 +188,38 @@ theorem seedFinalPrepared_effect (s : CPU) (seed : Vector UInt8 32)
   exact assemblePrepared (⟨zeros, finalZeroGate s seed zeros, choice.1, setup, finalLengthStores s setup,
     reverseSetup_view (seedFinalLengthLittle s), finalReverse s, finalPreserved s⟩ :
       SeedPhaseFacts s (afterSeedZeroPad s) (seedFinalEndZero s) (seedFinalChooseLength s)
-        (seedFinalLengthStart s) (seedFinalLengthLittle s) (seedFinalReverseStart s) (seedFinalPrepared s) seed)
+        (seedFinalLengthStart s) (seedFinalLengthLittle s) (seedFinalReverseStart s) (seedFinalPrepared s) seed 46#64)
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3500000 in
+theorem seedFinalPrepared_effect_at (s : CPU) (seed : Vector UInt8 32)
+    (count : s.mem.read64 (s.reg 10#5 + 64#64) = 32#64) (copied : SeedPrefixAvailable s seed)
+    (delta : Addr) :
+    let branch := execute (seedFinalChooseBlockAt delta) (seedFinalEndZero s)
+    let opened := lengthRun lengthSetup branch
+    let written := runLengthStores opened 8
+    let setup := execute lengthReverseSetup written
+    PreparedSeed s (runLengthReverse setup 4) seed (160#64 + delta) := by
+  let zero := afterSeedZeroPad s
+  let gate := seedFinalEndZero s
+  let branch := execute (seedFinalChooseBlockAt delta) gate
+  let opened := lengthRun lengthSetup branch
+  let written := runLengthStores opened 8
+  let setup := execute lengthReverseSetup written
+  have zeros := zeroPad_exact s seed count copied
+  have gateShape := finalZeroGate s seed zeros
+  have gateCount := finalZeroCount s zero gate seed count zeros gateShape
+  have choice := seedFinalChooseBlock_effect_at gate gateCount delta
+  have branchCount : branch.mem.read64 (branch.reg 8#5 + 64#64) = 32#64 := by
+    rw [show branch.mem = _ from choice.2.1, show branch.reg 8#5 = _ from choice.2.2.1]
+    exact gateCount
+  have len := lengthSetup_effect branch branchCount
+  have write := runLengthStores_effect opened len.upper len.lower len.index 8 (by decide)
+  have reverse := reverseSetup_view written
+  have shifted := lengthReverse_effect setup reverse.1 4 (by decide)
+  have facts : SeedPhaseFacts s zero gate branch opened written setup (runLengthReverse setup 4) seed (12#64 + delta) :=
+    ⟨zeros, gateShape, choice, len, write, reverse, shifted, fun r h => reverseLength_keeps setup 4 r h⟩
+  have offset : 148#64 + (12#64 + delta) = 160#64 + delta := by bv_omega
+  exact offset ▸ assemblePrepared facts
 
 end Crypto.SHA512Block.RISCV64

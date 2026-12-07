@@ -1,4 +1,8 @@
-import Proofs.Ed25519PublicKey.RISCV64SHAWrapperSaved
+import Proofs.Poly1305.RISCV64AeadGatePath
+import Proofs.Poly1305.RISCV64MacFinish
+import Proofs.Ed25519PublicKey.RISCV64SharedText
+import Proofs.Ed25519PublicKey.RISCV64ExpandPruneSail
+import Proofs.Poly1305.RISCV64BlocksGrants
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 
@@ -150,7 +154,7 @@ theorem ed25519Prune_fromMemory {base : Addr} {s : CPU} (entry : ExpandPruneMemo
     have even : (wordOffset slot.index).toNat % 8 = 0 := by rw [wordOffset, BitVec.toNat_ofNat]; omega
     refine ⟨⟨aligned_add _ _ entry.aligned even, ?_⟩,
       entry.stack.offset (k := 8 * slot.index) (size := 8) (by omega) (by decide)⟩
-    apply shaReadFromBytes
+    apply Crypto.ARM64.Imported.caller_read_of_bytes
     intro j small
     rw [show output.mem = _ from congrArg CPU.mem (runPrune_split s)]
     apply (execute_grants clampStoreCode masked _ 1).2

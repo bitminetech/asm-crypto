@@ -148,7 +148,7 @@ private theorem finishBlock (s setup finished out : Cpu) (block : Block) (remain
       progress.outside _ (by rw [sp]; exact (by decide : 640 ≤ 648).trans frame) (by rw [source]; exact hash),
       show setup.mem = s.mem by rw [show setup = _ from head]]
 
-private theorem latchAfterCompressor (s setup finished : Cpu) (remaining : Val)
+theorem latchAfterCompressor (s setup finished : Cpu) (remaining : Val)
     (progress : X86CompressorProgress setup finished)
     (setupPC : setup.rip = s.rip + 2#64)
     (setupCount : setup.mem.readSize .q (frameCount setup) = remaining + 1#64)

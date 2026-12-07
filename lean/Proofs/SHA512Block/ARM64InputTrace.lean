@@ -75,7 +75,7 @@ theorem loadInputCode_local (n : Nat) : (loadInputCode n).all Crypto.Poly1305.AR
 set_option maxRecDepth 8192 in
 theorem loadInput_tracePublic {base : Word} {s t : Arm64.State}
     (a : LoadInputGrant s) (b : LoadInputGrant t)
-    (leftPC : s.pc = base + 16#64) (rightPC : t.pc = base + 16#64)
+    (leftPC : s.pc = base + 20#64) (rightPC : t.pc = base + 20#64)
     (leftText : (blockProgram base).CodeLoaded s.mem) (rightText : (blockProgram base).CodeLoaded t.mem)
     (leftLive : s.status = .Running) (rightLive : t.status = .Running)
     (sp : s.sp = t.sp) (src : s.readReg64 .x1 = t.readReg64 .x1) (dst : s.readReg64 .x4 = t.readReg64 .x4) :
@@ -92,13 +92,13 @@ theorem loadInput_tracePublic {base : Word} {s t : Arm64.State}
     obtain ⟨prefixEvents, x, y⟩ := ih (by omega)
     have px := loadInputRun_effect s a n (by omega)
     have py := loadInputRun_effect t b n (by omega)
-    have siteS : s'.pc = base + 16#64 := by
+    have siteS : s'.pc = base + 20#64 := by
       rw [show s'.pc = _ from px.pc, if_neg (by omega), BitVec.add_zero, leftPC]
-    have siteT : t'.pc = base + 16#64 := by
+    have siteT : t'.pc = base + 20#64 := by
       rw [show t'.pc = _ from py.pc, if_neg (by omega), BitVec.add_zero, rightPC]
     have sx := loadInputRun_effect s a (n + 1) fit
     have sy := loadInputRun_effect t b (n + 1) fit
-    have checked : checkStraightLine blockProgram 16 (loadWordCode ++ loadWordLatch) = true := by decide +kernel
+    have checked : checkStraightLine blockProgram 20 (loadWordCode ++ loadWordLatch) = true := by decide +kernel
     have aliveS : (runDecoded (loadWordCode ++ loadWordLatch) s').status = .Running := by
       rw [run_append]
       exact sx.status.trans leftLive

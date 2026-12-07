@@ -5,7 +5,7 @@ namespace Crypto.SHA512OneShot.ARM64
 open Crypto.ARM64.Imported (runDecoded addWithCarry64_add)
 open Crypto.Poly1305.ARM64 (checkStraightLine decodeAt)
 open Crypto.Reference.SHA512Block (Word)
-open Crypto.SHA512Block.ARM64 (updateFrontCode updateShortCode updateTailArgsCode SeedRoutine)
+open Crypto.SHA512Block.ARM64 (updateFrontCode updateFrontCodeAt updateShortCode updateShortCodeAt updateTailArgsCode SeedRoutine)
 
 structure UpdateFrontGrants (s : Arm64.State) (bytes : Word) : Prop where
   offsetRead : s.mem.canRead (s.readReg64 .x1 + 8#64) 8 = true
@@ -15,24 +15,24 @@ structure UpdateFrontGrants (s : Arm64.State) (bytes : Word) : Prop where
   length : s.mem.read64 (s.readReg64 .x1 + 16#64) = bytes
   count : s.mem.read64 (s.readReg64 .x0 + 64#64) = 0#64
 
-structure UpdateFrontView (s out : Arm64.State) (bytes : Word) : Prop where
+structure UpdateFrontView (s out : Arm64.State) (bytes : Word) (advance : Word := 112#64) : Prop where
   memory : out.mem = s.mem.write64 (s.readReg64 .x0 + 64#64) bytes
   source : out.readReg64 .x20 = s.readReg64 .x1 + s.mem.read64 (s.readReg64 .x1 + 8#64)
   count : out.readReg64 .x21 = bytes
   context : out.readReg64 .x19 = s.readReg64 .x0
   stack : out.sp = s.sp
-  pc : out.pc = s.pc + 112#64
+  pc : out.pc = s.pc + advance
   status : out.status = s.status
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5000000 in
-theorem updateFront_effect (s : Arm64.State) (bytes : Word) (ready : UpdateFrontGrants s bytes) :
-    UpdateFrontView s (runDecoded updateFrontCode s) bytes := by
+theorem updateFront_effect_at (s : Arm64.State) (bytes : Word) (ready : UpdateFrontGrants s bytes) (delta : Word) :
+    UpdateFrontView s (runDecoded (updateFrontCodeAt delta) s) bytes (32#64 + delta) := by
   obtain ⟨off, len, count, write, length, empty⟩ := ready
   simp (config := {decide := true}) only [Arm64.State.readReg64, Arm64.RegFile.read, ↓reduceIte]
     at off len count write length empty
   constructor <;>
-    simp (config := {decide := true}) [updateFrontCode, runDecoded, Arm64.execInstWithSvc,
+    simp (config := {decide := true}) [updateFrontCodeAt, updateFrontCode, runDecoded, Arm64.execInstWithSvc,
       Arm64.execLogicalShift, Arm64.execLogicalImm, Arm64.shiftVal, Arm64.shift64, Arm64.evalLogical,
       Arm64.execAddSubShift, Arm64.evalAddSub, Arm64.execLdr, Arm64.execStr, Arm64.evalAddrMode,
       Arm64.checkAddrSPAligned, Arm64.checkRegSPAligned, Arm64.AddrMode.baseReg, Arm64.State.readReg,
@@ -41,23 +41,31 @@ theorem updateFront_effect (s : Arm64.State) (bytes : Word) (ready : UpdateFront
       Arm64.Memory.readSized, Arm64.Memory.writeSized, addWithCarry64_add,
       off, len, count, write, length, empty, BitVec.add_assoc]
 
-structure BlockGate (s out : Arm64.State) : Prop where
+theorem updateFront_effect (s : Arm64.State) (bytes : Word) (ready : UpdateFrontGrants s bytes) :
+    UpdateFrontView s (runDecoded updateFrontCode s) bytes :=
+  updateFront_effect_at s bytes ready 80#64
+
+structure BlockGate (s out : Arm64.State) (emptyAdvance : Word := 24#64) : Prop where
   count : out.readReg64 .x2 = s.readReg64 .x21 >>> 7
   length : out.readReg64 .x21 = s.readReg64 .x21
   source : out.readReg64 .x20 = s.readReg64 .x20
   context : out.readReg64 .x19 = s.readReg64 .x19
   stack : out.sp = s.sp
   memory : out.mem = s.mem
-  cursor : out.pc = s.pc + (if s.readReg64 .x21 >>> 7 = 0#64 then 24#64 else 8#64)
+  cursor : out.pc = s.pc + (if s.readReg64 .x21 >>> 7 = 0#64 then emptyAdvance else 8#64)
   status : out.status = s.status
 
 set_option maxHeartbeats 2000000 in
-theorem updateBlockGate_effect (s : Arm64.State) : BlockGate s (runDecoded updateShortCode s) := by
+theorem updateBlockGate_effect_at (s : Arm64.State) (delta : Word) :
+    BlockGate s (runDecoded (updateShortCodeAt delta) s) (4#64 + delta) := by
   by_cases empty : s.regs.regs 21#5 >>> 7 = 0#64 <;>
-    constructor <;> simp (config := {decide := true}) [updateShortCode, runDecoded, Arm64.execInstWithSvc,
+    constructor <;> simp (config := {decide := true}) [updateShortCodeAt, updateShortCode, runDecoded, Arm64.execInstWithSvc,
       Arm64.execBitfield, Arm64.evalBitfield, Arm64.State.readReg, Arm64.State.readReg64,
       Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.State.setPC,
       Arm64.RegFile.read, Arm64.RegFile.write, empty, BitVec.add_assoc]
+
+theorem updateBlockGate_effect (s : Arm64.State) : BlockGate s (runDecoded updateShortCode s) :=
+  updateBlockGate_effect_at s 20#64
 
 def fullCall : List Arm64.Instr :=
   [.logicalShift .W64 .ORR .x0 .xzr .x19 .LSL 0,

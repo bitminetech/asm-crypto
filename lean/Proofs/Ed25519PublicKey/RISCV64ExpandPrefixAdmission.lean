@@ -1,5 +1,4 @@
 import Proofs.Ed25519PublicKey.RISCV64ExpandPrefixFootprint
-import Proofs.Ed25519PublicKey.RISCV64PowerRoundGeometry
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 
@@ -71,7 +70,7 @@ def expandSetup_fromCaller (s : CPU) (entry : ExpandPrefixAdmission s) :
   have savedPc : (expandSave s).pc = s.pc + 28#64 := (caller_enter_execution s 64).2.1
   have savedEven : (expandSave s).pc.toNat % 2 = 0 := by
     rw [savedPc]
-    exact evenPlus _ _ entry.aligned (by decide)
+    exact forwardEven _ _ entry.aligned (by decide)
   have header : SegmentAccess expandHeaderImage expandHeader (expandSave s) (expandHeaderRun (expandSave s)) :=
     prefixSegment saved 14 7 expandHeader savedPc savedEven (by decide +kernel) headerPacked
       (prefixHeader_granted s entry.grants)
@@ -82,7 +81,7 @@ def expandSetup_fromCaller (s : CPU) (entry : ExpandPrefixAdmission s) :
     rfl
   have headEven : (expandHeaderRun (expandSave s)).pc.toNat % 2 = 0 := by
     rw [headPc]
-    exact evenPlus _ _ entry.aligned (by decide)
+    exact forwardEven _ _ entry.aligned (by decide)
   have copy : SegmentAccess expandCopyImage expandCopy (expandHeaderRun (expandSave s)) (expandCopied (expandSave s)) :=
     prefixSegment headed 21 8 expandCopy headPc headEven (by decide +kernel) copyPacked (prefixCopy_granted s entry.grants)
   have copied : CallerText expandText s.pc 138 (expandCopied (expandSave s)) :=
@@ -93,7 +92,7 @@ def expandSetup_fromCaller (s : CPU) (entry : ExpandPrefixAdmission s) :
     rfl
   have copyEven : (expandCopied (expandSave s)).pc.toNat % 2 = 0 := by
     rw [copyPc]
-    exact evenPlus _ _ entry.aligned (by decide)
+    exact forwardEven _ _ entry.aligned (by decide)
   have noData (u : CPU) : dataEvents expandCall u = [] := rfl
   have call : SegmentAccess expandCallImage expandCall (expandCopied (expandSave s)) (expandHashEntry (expandSave s)) :=
     prefixSegment copied 29 3 expandCall copyPc copyEven (by decide +kernel) callPacked

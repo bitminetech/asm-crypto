@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.RISCV64RoundRenaming
 
 namespace Crypto.SHA512Block.RISCV64
@@ -56,10 +57,10 @@ theorem roleRotation_next (k : Nat) (s : CPU) :
 def roundOps (k : Nat) : List Op := firstRound.map (rename (rotateRoles k))
 
 def roundGroupImage : List (Array UInt8) :=
-  (Crypto.SHA512SeedImage.RISCV64.blocks.drop 71).take (8 * 40)
+  (Crypto.SHA512Blocks.Image.RISCV64.drop 72).take (8 * 40)
 
 def roundImage (k : Nat) : List (Array UInt8) :=
-  (Crypto.SHA512SeedImage.RISCV64.blocks.drop (71 + 40 * k)).take 40
+  (Crypto.SHA512Blocks.Image.RISCV64.drop (72 + 40 * k)).take 40
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3000000 in

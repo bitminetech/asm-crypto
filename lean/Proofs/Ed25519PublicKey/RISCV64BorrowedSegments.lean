@@ -1,5 +1,6 @@
 import Proofs.Ed25519PublicKey.RISCV64BorrowedSail
 import Proofs.SHA512Block.RISCV64BorrowedPoly
+import Proofs.Poly1305.RISCV64TraceFlow
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 
@@ -156,5 +157,12 @@ theorem borrowedSegment_observed {bytes : List (Array UInt8)} {code : List Op} {
   rw [← observedPolyReplay path]
   exact BorrowedSailTrace.fromPolyReplay path place.imageBytes place.executable place.placement held rights
     (place.dataRAM events path) valid decode
+
+theorem observePoly_eq (code : List Op) (s : CPU) :
+    observePolyCode code s = Crypto.Poly1305.RISCV64.observations code s := by
+  induction code generalizing s with
+  | nil => rfl
+  | cons op tail ih =>
+    exact congrArg (List.cons (op.accesses s)) (ih (op.step s))
 
 end Crypto.Ed25519.PublicKey.RISCV64

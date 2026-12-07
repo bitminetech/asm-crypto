@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.X86CallerScope
 import Proofs.Ed25519PublicKey.X86ExpandHashEntryData
 import Proofs.Ed25519PublicKey.X86CallerExpandPrefix
 

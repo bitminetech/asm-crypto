@@ -1,4 +1,4 @@
-import Proofs.SHA512Block.ARM64SeedFinalReference
+import Proofs.SHA512Block.ARM64FinalFrameEffects
 
 namespace Crypto.SHA512Block.ARM64
 

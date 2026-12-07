@@ -1,3 +1,5 @@
+import Proofs.Ed25519PublicKey.ARM64MulResultGeometry
+import Proofs.Ed25519PublicKey.ARM64PointResources
 import Proofs.Ed25519PublicKey.ARM64PowerSeed
 import Proofs.Ed25519PublicKey.ARM64EncoderPowerInputs
 

@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512OneShot.RISCV64BlockStepAdmission
 
 namespace Crypto.SHA512OneShot.RISCV64
@@ -11,11 +12,11 @@ open Crypto.Reference.SHA512Block (Block)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions allPerm_eq_of_perm)
 open Crypto.Ed25519.PublicKey.RISCV64 (CallerText BorrowedSailTrace)
 
-private abbrev image := Crypto.SHA512SeedImage.RISCV64.blocks
+private abbrev image := Crypto.SHA512Blocks.Image.RISCV64
 
 structure LoopMemory (base : Addr) (s : CPU) (n : Nat) : Prop where
-  text : CallerText image base 1536 s
-  pc : s.pc = base + 60#64
+  text : CallerText image base 1540 s
+  pc : s.pc = base + 62#64
   even : s.pc.toNat % 2 = 0
   framesRAM : RAMWindow (s.reg 2#5) 640
   framesAligned : (s.reg 2#5).toNat % 8 = 0
@@ -23,7 +24,7 @@ structure LoopMemory (base : Addr) (s : CPU) (n : Nat) : Prop where
   framesWrite : ∀ j < 640, s.mem.canWrite (s.reg 2#5 + BitVec.ofNat 64 j) 1 = true
   hash : WordReadSpan s (s.reg 10#5) 8
   hashWrite : ∀ i < 8, s.mem.canWrite (s.reg 10#5 + wordOffset i) 8 = true
-  table : WordReadSpan s (base + 1536#64) 80
+  table : WordReadSpan s (base + 1544#64) 80
   inputRAM : RAMWindow (s.reg 11#5) (128 * n)
   inputRead : ∀ j < 128 * n, s.mem.canRead (s.reg 11#5 + BitVec.ofNat 64 j) 1 = true
 

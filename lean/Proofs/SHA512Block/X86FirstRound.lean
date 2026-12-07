@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Models.SHA512SeedImage
 import Proofs.X86_64.WordExecution
 import Proofs.SHA512Block.RoundAlgebra
@@ -135,7 +136,7 @@ def majorityCode : List (RoundOp × Nat) := [
 def roundAt (disp : Word) := wordsCodeAt disp ++ sigma1Code ++ chooseCode ++ sigma0Code ++ majorityCode
 
 def firstRound := roundAt 0#64
-def firstRoundImage := (Crypto.SHA512SeedImage.X86_64.blocks.drop 50).take 33
+def firstRoundImage := (Crypto.SHA512Blocks.Image.X86_64.drop 51).take 33
 
 set_option maxRecDepth 8192 in
 theorem firstRound_decodes : firstRoundImage.mapM (fun bytes => decodeAt bytes 0) =

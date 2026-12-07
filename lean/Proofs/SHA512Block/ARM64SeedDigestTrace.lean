@@ -4,7 +4,7 @@ import Proofs.AES128CTR.ARM64PublicFragment
 namespace Crypto.SHA512Block.ARM64
 
 open Crypto.AES128CTR.ARM64 (PublicRegisters checkPublicFragment replay_public)
-open Crypto.Poly1305.ARM64 (Replay checkStraightLine fragment_replay)
+open Crypto.Poly1305.ARM64 (Replay routineImage checkStraightLine fragment_replay)
 open Crypto.ARM64.Imported (InstructionObservation runDecoded)
 open Crypto.Reference.SHA512Block (Word)
 
@@ -24,13 +24,15 @@ private theorem digestWord_public {image s t u v x y} (a : Replay image s digest
   (replay_public a b h (by intro impossible; contradiction) (by decide +kernel)).1
 
 set_option maxRecDepth 8192 in
-theorem digestLoop_tracePublic {base : Word} {s t : Arm64.State} (a : DigestOutputGrant s) (b : DigestOutputGrant t)
+theorem digestLoop_tracePublic_at {bytes : List (Array UInt8)} {base : Word} {s t : Arm64.State}
+    (check : checkStraightLine (routineImage bytes) 172 digestWordCode = true)
+    (a : DigestOutputGrant s) (b : DigestOutputGrant t)
     (pcS : s.pc = base + 172#64) (pcT : t.pc = base + 172#64)
-    (textS : (seedFinalProgram base).CodeLoaded s.mem) (textT : (seedFinalProgram base).CodeLoaded t.mem)
+    (textS : (routineImage bytes base).CodeLoaded s.mem) (textT : (routineImage bytes base).CodeLoaded t.mem)
     (aliveS : s.status = .Running) (aliveT : t.status = .Running)
     (sp : s.sp = t.sp) (src : s.readReg64 .x19 = t.readReg64 .x19) (dst : s.readReg64 .x20 = t.readReg64 .x20) :
-    ∀ n ≤ 8, ∃ e, Replay (seedFinalProgram base) s (digestLoopCode n) e (emitDigest s n) ∧
-      Replay (seedFinalProgram base) t (digestLoopCode n) e (emitDigest t n) := by
+    ∀ n ≤ 8, ∃ e, Replay (routineImage bytes base) s (digestLoopCode n) e (emitDigest s n) ∧
+      Replay (routineImage bytes base) t (digestLoopCode n) e (emitDigest t n) := by
   intro n fit
   induction n with
   | zero => exact ⟨[], .nil _ aliveS, .nil _ aliveT⟩
@@ -46,7 +48,6 @@ theorem digestLoop_tracePublic {base : Word} {s t : Arm64.State} (a : DigestOutp
       rw [show u.pc = _ from left.pc, if_neg (by omega), BitVec.add_zero, pcS]
     have locT : v.pc = base + 172#64 := by
       rw [show v.pc = _ from right.pc, if_neg (by omega), BitVec.add_zero, pcT]
-    have check : checkStraightLine seedFinalProgram 172 digestWordCode = true := by decide +kernel
     obtain ⟨tail, x⟩ := fragment_replay check locS (first.keeps_code (digestLoopCode_local n) textS)
       (nextS.status.trans aliveS)
     obtain ⟨_, y⟩ := fragment_replay check locT (second.keeps_code (digestLoopCode_local n) textT)
@@ -60,5 +61,16 @@ theorem digestLoop_tracePublic {base : Word} {s t : Arm64.State} (a : DigestOutp
       · exact left.ctx.trans (src.trans right.ctx.symm)
       · exact left.dst.trans (dst.trans right.dst.symm)
     exact ⟨before ++ tail, first.append x, second.append ((digestWord_public x y same).symm ▸ y)⟩
+
+
+theorem digestLoop_tracePublic {base : Word} {s t : Arm64.State} (a : DigestOutputGrant s) (b : DigestOutputGrant t)
+    (pcS : s.pc = base + 172#64) (pcT : t.pc = base + 172#64)
+    (textS : (seedFinalProgram base).CodeLoaded s.mem) (textT : (seedFinalProgram base).CodeLoaded t.mem)
+    (aliveS : s.status = .Running) (aliveT : t.status = .Running)
+    (sp : s.sp = t.sp) (src : s.readReg64 .x19 = t.readReg64 .x19) (dst : s.readReg64 .x20 = t.readReg64 .x20) :
+    ∀ n ≤ 8, ∃ e, Replay (seedFinalProgram base) s (digestLoopCode n) e (emitDigest s n) ∧
+      Replay (seedFinalProgram base) t (digestLoopCode n) e (emitDigest t n) :=
+  digestLoop_tracePublic_at (bytes := Crypto.SHA512SeedImage.ARM64.final) (by decide +kernel)
+    a b pcS pcT textS textT aliveS aliveT sp src dst
 
 end Crypto.SHA512Block.ARM64

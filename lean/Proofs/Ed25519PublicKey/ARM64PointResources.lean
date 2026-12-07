@@ -1,4 +1,6 @@
-import Proofs.Ed25519PublicKey.ARM64MulEntryGrants
+import Proofs.Ed25519PublicKey.ARM64SnapshotGrants
+import Proofs.Ed25519PublicKey.ARM64AddressGeometry
+import Proofs.Ed25519PublicKey.ARM64LinkedGrantsCore
 import Proofs.Ed25519PublicKey.ARM64PointReturnGrant
 
 namespace Crypto.Ed25519.PublicKey.ARM64

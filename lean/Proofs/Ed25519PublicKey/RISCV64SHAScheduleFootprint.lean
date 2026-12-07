@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.RISCV64CallerSHAParser
+import Proofs.Ed25519PublicKey.RISCV64SHAParserAdmission
 import Proofs.SHA512Block.RISCV64ScheduleSail
 
 namespace Crypto.Ed25519.PublicKey.RISCV64

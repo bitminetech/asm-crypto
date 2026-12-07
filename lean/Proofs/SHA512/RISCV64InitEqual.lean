@@ -91,7 +91,7 @@ private theorem Invocation.grants {base : Addr} (c : Invocation base) :
   · simpa [leaf, LeafImage.source] using readable
   · have align : (pool c.cpu).toNat % 8 = 0 := by
       rw [pool, c.pc, BitVec.toNat_add]
-      change ((base.toNat + 2784) % 2 ^ 64) % 8 = 0
+      change ((base.toNat + 2872) % 2 ^ 64) % 8 = 0
       have := c.baseAligned
       omega
     simpa [leaf, LeafImage.source, Crypto.RISCV64.Width.bytes] using align

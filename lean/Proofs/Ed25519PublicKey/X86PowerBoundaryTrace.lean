@@ -1,6 +1,8 @@
+import Proofs.SHA512Block.X86SeedCopyPublicTrace
+import Proofs.SHA512Block.X86BlockPublicReplay
 import Proofs.Ed25519PublicKey.X86PowerLoopPublicTrace
 import Proofs.Ed25519PublicKey.X86PointSnapshotTrace
-import Proofs.Ed25519PublicKey.X86LinkedHashTrace
+import Proofs.Ed25519PublicKey.X86SharedRegisterTrace
 
 namespace Crypto.Ed25519.PublicKey.X86_64
 

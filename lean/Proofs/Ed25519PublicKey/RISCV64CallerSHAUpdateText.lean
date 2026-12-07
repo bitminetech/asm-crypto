@@ -10,15 +10,6 @@ open Crypto.SHA512Block.RISCV64
 open Crypto.Keccak256 (byteLength)
 
 set_option maxRecDepth 8192 in
-theorem CallerText.segment {image fragment : List (Array UInt8)} {base : Addr} {extent : Nat}
-    {s out : CPU} {ops : List Op}
-    (text : CallerText image base extent s) (segment : SegmentAccess fragment ops s out)
-    (decode : checkFragment fragment 0 ops = true) (result : out = execute ops s) :
-    CallerText image base extent out := by
-  obtain ⟨_, ran⟩ := fragment_replay decode (by simp) segment.imageBytes segment.executable segment.grants
-  exact result.symm ▸ text.replay ran
-
-set_option maxRecDepth 8192 in
 theorem seedWrapperInit_keepsText {image : List (Array UInt8)} {base : Addr} {extent : Nat} {s : CPU}
     (init : SeedWrapperInitialization s) (text : CallerText image base extent s) :
     CallerText image base extent (seedWrapperInitReturn s) := by

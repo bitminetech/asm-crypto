@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.RISCV64FieldPublicTrace
 import Proofs.Ed25519PublicKey.RISCV64PublicSegments
 import Proofs.Ed25519PublicKey.RISCV64PowerReference
 

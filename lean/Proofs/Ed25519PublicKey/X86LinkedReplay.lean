@@ -1,3 +1,4 @@
+import Models.SHA512CallerRebindImage
 import Proofs.Ed25519PublicKey.X86PublicKeyExecution
 import Proofs.Ed25519PublicKey.LinkedScope
 
@@ -31,11 +32,17 @@ def routineFetch (windows : Bool) (base : Val) (r : LinkedRoutine) (s : Cpu) : O
   | .fieldMul => Crypto.Poly1305.X86_64.fetch (fieldImage .mul) address s
   | .fieldAdd => Crypto.X25519.Add.X86_64.fetch (fieldImage .add) address s
   | .fieldSub => Crypto.X25519.Add.X86_64.fetch (fieldImage .sub) address s
-  | .sha512 => generic seedDecode wrapperImage
-  | .shaInit => Crypto.Poly1305.X86_64.fetch wrapperInitImage address s
-  | .shaUpdate => generic seedDecode updateImage
-  | .shaFinal => generic seedDecode finalImage
-  | .shaBlocks => generic decodeChunk blockImage
+  | .sha512 => Crypto.X86_64.FieldReplay.fetch seedDecode
+      Crypto.SHA512CallerRebindImage.X86_64.entry (imageBase windows base .sha512 + BitVec.ofNat 64 0) s
+  | .shaInit => Crypto.Poly1305.X86_64.fetch
+      Crypto.SHA512CallerRebindImage.X86_64.init (imageBase windows base .sha512 + BitVec.ofNat 64 80) s
+  | .shaUpdate => Crypto.X86_64.FieldReplay.fetch seedDecode
+      Crypto.SHA512CallerRebindImage.X86_64.update (imageBase windows base .sha512 + BitVec.ofNat 64 176) s
+  | .shaFinal => Crypto.X86_64.FieldReplay.fetch seedDecode
+      Crypto.SHA512CallerRebindImage.X86_64.final (imageBase windows base .sha512 + BitVec.ofNat 64 496) s
+  | .shaBlocks => Crypto.X86_64.FieldReplay.fetch decodeChunk
+      blockImage (imageBase windows base .sha512 + BitVec.ofNat 64 784) s
+
 
 inductive LinkedForm (s : Cpu) : Instr → List DataAccess → Prop where
   | scalar {i data} : s.ms = none →

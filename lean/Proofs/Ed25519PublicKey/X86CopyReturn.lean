@@ -49,28 +49,48 @@ theorem mulReturned_reference {base authority s q scalar} (path : PointMulPlacem
   unfold mulFinished
   exact (mulPrefix_reference path input 256 (by decide)).trans (prefixPoint_complete q scalar 256)
 
-set_option maxRecDepth 8192 in
-set_option maxHeartbeats 3500000 in
-theorem powerReturned_reference {base authority s} (path : PowerPlacement base authority s)
-    (input : PowerReturnMath base s) :
-    ProductChain (fieldAt s (s.regs.get .rdi)) 255 exponent (fieldAt (powerReturned base s) (s.regs.get .rdx)) := by
-  have copy := copiedPower (powerFinished base s) input.live input.apart
-  rw [input.target] at copy
-  have output : fieldAt (powerOutput base s) (s.regs.get .rdx) = powerAccumulator (powerFinished base s) := copy
-  let out := powerOutput base s
+private theorem copiedPower_at (done : Cpu) (target : Val) (live : done.ms = none)
+    (apart : ReadingCopy done 32 4) (dst : done.regs.get .rbx = target) :
+    fieldAt (run powerOutputCode done) target = powerAccumulator done :=
+  (congrArg (fieldAt (run powerOutputCode done)) dst.symm).trans (copiedPower done live apart)
+
+private theorem restoredPower_mem (out : Cpu) (live : out.ms = none)
+    (target : canonical (out.mem.readSize .q (out.regs.get .rsp + 72#64 + 48#64)) = true) :
+    (run powerRestore (powerStatusReady out)).mem = out.mem := by
   let ready := powerStatusReady out
-  have frame := powerStatus_frame out input.returnedLive
+  have frame := powerStatus_frame out live
   have link : canonical (ready.mem.readSize .q (ready.regs.get .rsp + 72#64 + 48#64)) = true := by
     rw [show ready.mem = out.mem from frame.1, show ready.regs.get .rsp = out.regs.get .rsp from frame.2.1]
-    exact input.returnCanonical
-  have unchanged : (powerReturned base s).mem = (powerOutput base s).mem :=
-    (congrArg Cpu.mem (powerReturned_afterStatus base s)).trans
-      ((return_preserves_memory ready 72#64 4 frame.2.2.2 link).trans frame.1)
-  have exactField : fieldAt (powerReturned base s) (s.regs.get .rdx) = fieldAt (powerOutput base s) (s.regs.get .rdx) := by
-    unfold fieldAt Crypto.X25519.Add.X86_64.memoryWords
-    rw [unchanged]
-  rw [exactField, output]
+    exact target
+  exact (return_preserves_memory ready 72#64 4 frame.2.2.2 link).trans frame.1
+
+private theorem fieldAt_sameMemory (a b : Cpu) (target : Val) (same : a.mem = b.mem) :
+    fieldAt a target = fieldAt b target := by
+  unfold fieldAt Crypto.X25519.Add.X86_64.memoryWords
+  rw [same]
+
+private theorem powerFinished_eq_prefix (base : Val) (s : Cpu) :
+    powerFinished base s = powerPrefix base s 255 := by
   unfold powerFinished
-  exact powerPrefix_reference path input.math 255 (by decide)
+  rfl
+
+private theorem powerFinished_reference {base authority s} (path : PowerPlacement base authority s)
+    (math : PowerMathPlacement base s (fieldAt s (s.regs.get .rdi))) :
+    ProductChain (fieldAt s (s.regs.get .rdi)) 255 exponent (powerAccumulator (powerFinished base s)) :=
+  (congrArg (fun done => ProductChain (fieldAt s (s.regs.get .rdi)) 255 exponent (powerAccumulator done))
+    (powerFinished_eq_prefix base s)).mpr (powerPrefix_reference path math 255 (by decide))
+
+private theorem powerReturned_field {base s} (input : PowerReturnMath base s) :
+    fieldAt (powerReturned base s) (s.regs.get .rdx) = powerAccumulator (powerFinished base s) := by
+  have memory := (congrArg Cpu.mem (powerReturned_afterStatus base s)).trans
+    (restoredPower_mem (powerOutput base s) input.returnedLive input.returnCanonical)
+  exact (fieldAt_sameMemory (powerReturned base s) (powerOutput base s) (s.regs.get .rdx) memory).trans
+    (copiedPower_at (powerFinished base s) (s.regs.get .rdx) input.live input.apart input.target)
+
+theorem powerReturned_reference {base authority s} (path : PowerPlacement base authority s)
+    (input : PowerReturnMath base s) :
+    ProductChain (fieldAt s (s.regs.get .rdi)) 255 exponent (fieldAt (powerReturned base s) (s.regs.get .rdx)) :=
+  (congrArg (ProductChain (fieldAt s (s.regs.get .rdi)) 255 exponent) (powerReturned_field input)).mpr
+    (powerFinished_reference path input.math)
 
 end Crypto.Ed25519.PublicKey.X86_64

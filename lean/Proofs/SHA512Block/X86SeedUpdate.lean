@@ -100,6 +100,13 @@ theorem updateDescriptor_observedMatch {s t : Cpu} (ls : s.ms = none) (lt : t.ms
     blockObservation updateDescriptorCode s = blockObservation updateDescriptorCode t := by
   rw [updateDescriptor_observed s ls, updateDescriptor_observed t lt, pc, state, descriptor]
 
+theorem updateDescriptor_dataEvents (s : Cpu) (live : s.ms = none) :
+    (blockObservation updateDescriptorCode s).flatMap (fun e => e.2.2) =
+      [⟨false, s.regs.get .rsi + 8#64, 8⟩, ⟨false, s.regs.get .rsi + 16#64, 8⟩,
+       ⟨false, s.regs.get .rdi + 64#64, 8⟩, ⟨true, s.regs.get .rdi + 64#64, 8⟩] := by
+  rw [updateDescriptor_observed s live]
+  rfl
+
 def updateCountWord (s : Cpu) := s.mem.readSize .q (s.regs.get .rdi + 64#64)
 def updateOffsetWord (s : Cpu) := s.mem.readSize .q (s.regs.get .rsi + 8#64)
 def updateLengthWord (s : Cpu) := s.mem.readSize .q (s.regs.get .rsi + 16#64)

@@ -1,5 +1,5 @@
 import Proofs.Ed25519PublicKey.RISCV64PointFieldMemory
-import Proofs.Ed25519PublicKey.RISCV64SHABlockFrameAdmission
+import Proofs.Ed25519PublicKey.RISCV64WideFrameEvents
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 

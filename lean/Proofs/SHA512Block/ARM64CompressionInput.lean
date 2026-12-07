@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.ARM64RoundEntry
 import Proofs.SHA512Block.ScheduleFrame
 import Proofs.AES128CTR.ARM64Registers
@@ -14,7 +15,7 @@ open Crypto.Poly1305.ARM64 (routineImage checkStraightLine)
 def scheduleCount : List Arm64.Instr := [.moveWide .W64 .MOVZ .x15 64#16 0]
 
 theorem scheduleCount_decodes :
-    checkStraightLine (routineImage ((Crypto.SHA512SeedImage.ARM64.blocks.drop 9).take 1)) 0 scheduleCount
+    checkStraightLine (routineImage ((Crypto.SHA512Blocks.Image.ARM64.drop 10).take 1)) 0 scheduleCount
       = true := by decide +kernel
 
 def scheduleEntry (s : Arm64.State) := runDecoded scheduleCount (loadInputRun s 16)
@@ -28,10 +29,10 @@ structure CompressionInput (s : Arm64.State) : Prop where
   scheduleRead : ∀ i : Fin 80, s.mem.canRead (s.sp + wordOffset i.val) 8 = true
   scheduleWrite : ∀ i : Fin 80, s.mem.canWrite (s.sp + wordOffset i.val) 8 = true
   hashAccess : FeedAccess s
-  tableRead : ∀ i : Fin 80, s.mem.canRead (s.pc + 912#64 + wordOffset i.val) 8 = true
-  constants : ∀ i : Fin 80, s.mem.read64 (s.pc + 912#64 + wordOffset i.val) = roundConstant i
+  tableRead : ∀ i : Fin 80, s.mem.canRead (s.pc + 916#64 + wordOffset i.val) 8 = true
+  constants : ∀ i : Fin 80, s.mem.read64 (s.pc + 916#64 + wordOffset i.val) = roundConstant i
   hashSeparate : ∀ p : BitVec 64, (p - hashAddress s).toNat < 64 → 640 ≤ (p - s.sp).toNat
-  tableSeparate : ∀ p : BitVec 64, (p - (s.pc + 912#64)).toNat < 640 → 640 ≤ (p - s.sp).toNat
+  tableSeparate : ∀ p : BitVec 64, (p - (s.pc + 916#64)).toNat < 640 → 640 ≤ (p - s.sp).toNat
 
 private theorem scheduleCount_effect (s : Arm64.State) :
     runDecoded scheduleCount s = (s.writeReg64 .x15 64#64).advancePC := rfl
@@ -168,7 +169,7 @@ theorem compressorDigest_reference (s : Arm64.State) (inv : CompressionInput s) 
   have hashStart : hashAddress mid = hashAddress s := extend.frame.hash.trans early.2.2.2.2.1
   have hashFinal : hashAddress round = hashAddress s := setup.hashPtr.trans hashStart
   have stack : round.readReg64 .x4 = s.sp := setup.schedule.trans (extend.frame.stack.trans early.2.2.2.1)
-  have tableBase : round.readReg64 .x3 = s.pc + 912#64 := by
+  have tableBase : round.readReg64 .x3 = s.pc + 916#64 := by
     rw [setup.table, show mid.pc = _ from extend.pc, early.2.2.2.2.2, if_neg (by decide : 64 ≠ 0),
       BitVec.add_assoc s.pc, BitVec.add_assoc s.pc]
     rfl
@@ -181,7 +182,7 @@ theorem compressorDigest_reference (s : Arm64.State) (inv : CompressionInput s) 
   have tableData (j : Fin 80) :
       round.mem.read64 (round.readReg64 .x3 + wordOffset j.val) = roundConstant j := by
     rw [setup.memory, tableBase,
-      show mid.mem.read64 (s.pc + 912#64 + wordOffset j.val) = _ from
+      show mid.mem.read64 (s.pc + 916#64 + wordOffset j.val) = _ from
         preservedWord s inv _ 640 _ (by have := j.isLt; omega) (by decide) inv.tableSeparate]
     exact inv.constants j
   have grants : RoundsReadAccess round := by
@@ -214,6 +215,7 @@ structure CompressorProgress (s out : Arm64.State) : Prop where
   context : hashAddress out = hashAddress s
   blocks : out.readReg64 .x2 = s.readReg64 .x2
   stack : out.sp = s.sp
+  status : out.status = s.status
   pc : out.pc = s.pc + 892#64
   preserved : ∀ p, 640 ≤ (p - s.sp).toNat → 64 ≤ (p - hashAddress s).toNat →
     out.mem.cells p = s.mem.cells p
@@ -226,7 +228,7 @@ theorem compressorDigest_control (s : Arm64.State) (inv : CompressionInput s) :
   have setup := setupReady s inv
   have base : hashAddress (roundsEntry s) = hashAddress s :=
     setup.hashPtr.trans (extend.frame.hash.trans early.2.2.2.2.1)
-  have addr : (roundsEntry s).readReg64 .x3 = s.pc + 912#64 := by
+  have addr : (roundsEntry s).readReg64 .x3 = s.pc + 916#64 := by
     rw [setup.table, extend.pc, early.2.2.2.2.2, if_neg (by decide : 64 ≠ 0),
       BitVec.add_assoc s.pc, BitVec.add_assoc s.pc]
     rfl
@@ -260,7 +262,7 @@ theorem compressorDigest_control (s : Arm64.State) (inv : CompressionInput s) :
   refine ⟨feed.hashPtr.trans hashRound, feed.counter.trans (group.blocks.trans
     (setupBlocks.trans (extend.frame.blocks.trans blocksAfterSet))),
     feed.stack.trans (group.stack.trans (setup.stack.trans (extend.frame.stack.trans early.2.2.2.1))),
-    ?_, ?_⟩
+    feed.status.trans (group.status.trans (setup.status.trans (extend.status.trans loaded.status))), ?_, ?_⟩
   · rw [compressorDigest, feed.pc, show rounds.pc = _ from group.pc, setup.pc, extend.pc, early.2.2.2.2.2]
     simp only [if_neg (by decide : ¬ 10 < 10), if_neg (by decide : 64 ≠ 0), BitVec.add_assoc]
     rfl

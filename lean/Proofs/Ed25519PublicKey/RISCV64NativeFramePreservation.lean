@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.RISCV64SHAFramePreservation
+import Proofs.Ed25519PublicKey.RISCV64SharedText
 import Proofs.Ed25519PublicKey.RISCV64BorrowedSegments
 
 namespace Crypto.Ed25519.PublicKey.RISCV64

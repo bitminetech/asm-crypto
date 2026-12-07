@@ -1,4 +1,5 @@
-import Proofs.SHA512Block.RISCV64OneBlockSail
+import Proofs.SHA512Block.RISCV64BlockBoundaries
+import Proofs.SHA512Block.RISCV64BlockCore
 
 namespace Crypto.SHA512OneShot.RISCV64
 

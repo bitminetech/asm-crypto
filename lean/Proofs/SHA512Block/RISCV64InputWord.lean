@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.RISCV64InputByte
 
 namespace Crypto.SHA512Block.RISCV64
@@ -10,7 +11,7 @@ def byteBackEdge : Op := scalar (.branch .ne 29 0 (-14#64)) 4
 
 def byteIteration : List Op := absorbByteCode ++ [byteBackEdge]
 
-def byteImage := (Crypto.SHA512SeedImage.RISCV64.blocks.drop 19).take 6
+def byteImage := (Crypto.SHA512Blocks.Image.RISCV64.drop 20).take 6
 
 set_option maxRecDepth 8192 in
 theorem byteIteration_decodes : byteImage.mapM decodeChunk = some byteIteration := by

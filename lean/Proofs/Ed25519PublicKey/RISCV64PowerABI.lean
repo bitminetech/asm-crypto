@@ -1,5 +1,5 @@
 import Proofs.Ed25519PublicKey.RISCV64EncodeStack
-import Proofs.Ed25519PublicKey.RISCV64CalleeABI
+import Proofs.Ed25519PublicKey.RISCV64PointReturnABI
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 

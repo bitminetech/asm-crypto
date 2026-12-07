@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.ARM64EncoderPowerStack
 import Proofs.Ed25519PublicKey.ARM64CallerMulABI
 import Proofs.Ed25519PublicKey.ARM64PowerStack
 
@@ -8,15 +9,6 @@ open Crypto.ARM64.Imported (runDecoded)
 open Crypto.Poly1305.ARM64 (enter_caller leave_caller)
 
 private theorem statusKeepsStack (s : Arm64.State) : (runDecoded publicKeyStatusCode s).sp = s.sp := rfl
-
-theorem encoderPowerEntry_stack (s : Arm64.State) (frame : SnapshotFrameGrant s) :
-    (encPowerEntry s).sp = s.sp - 192#64 := by
-  have afterSave (t : Arm64.State) : (encodeCallEntry 52 976#64 encodePowerArgs t).sp = t.sp := rfl
-  have link : (encPowerEntry s).sp = (encSaved s).sp := afterSave _
-  rw [link, encSaved, encodeSave, enter_caller s 96#12 frame.aligned frame.frameAligned frame.write]
-  change s.sp - 96#64 - 96#64 = _
-  rw [BitVec.sub_sub]
-  rfl
 
 private theorem encoderXEntry_stack (base) (s : Arm64.State) :
     (encXEntry base s).sp = (encPowered base s).sp := by

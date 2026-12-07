@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.X86CompressionInput
 import Proofs.X86_64.FieldReplay
 
@@ -10,7 +11,7 @@ open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
 open Crypto.X86_64 (ScalarLeaf ScalarForm Event)
 open Crypto.X86_64.FieldReplay (Replay fetch_loaded loaded)
 
-def blockImage := Crypto.SHA512SeedImage.X86_64.blocks
+def blockImage := Crypto.SHA512Blocks.Image.X86_64
 
 private def form : (op : Op) → Option {shape : ScalarForm // op = shape.op}
   | .mov sz dst src => some ⟨.mov sz dst src, rfl⟩

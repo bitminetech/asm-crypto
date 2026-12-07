@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.X86FirstRound
 
 namespace Crypto.SHA512Block.X86_64
@@ -93,7 +94,7 @@ private theorem renamed_block (n : Nat) (ops : List (RoundOp × Nat)) (s : DataS
 
 def groupRound (n : Nat) := renameCode n (roundAt (BitVec.ofNat 64 (8 * n)))
 
-def groupImage (n : Nat) := (Crypto.SHA512SeedImage.X86_64.blocks.drop (50 + 33 * n)).take 33
+def groupImage (n : Nat) := (Crypto.SHA512Blocks.Image.X86_64.drop (51 + 33 * n)).take 33
 
 set_option maxRecDepth 8192 in
 theorem groupRound_decodes :

@@ -38,7 +38,7 @@ private theorem setupLoadObserved {s t : Cpu} (ls : s.ms = none) (lt : t.ms = no
 
 private theorem setupTailObserved {s t : Cpu} (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
     blockObservation roundSetupTail s = blockObservation roundSetupTail t := by
-  let table : Instr := ⟨.lea .q .rcx {ripRel := true, disp := 0x3bf#64}, 7⟩
+  let table : Instr := ⟨.lea .q .rcx {ripRel := true, disp := 0x3bc#64}, 7⟩
   let clear : Instr := ⟨.bin .xor .d (.reg .rbp) (.reg .rbp), 2⟩
   change [(s.rip, table, []), ((step table s).rip, clear, [])] = [(t.rip, table, []), ((step table t).rip, clear, [])]
   rw [show (step table s).rip = _ from congrArg Cpu.rip (tableAddress_effect s ls),
@@ -140,7 +140,7 @@ theorem compressor_linkedReplayPublic_count {base a b s t} (ps : CompressionPlac
   have wT := roundSetup_effect (expandedSchedule t) vt.live
   have roundPC := wS.pc.trans ((congrArg (· + 40#64) expandedPC).trans wT.pc.symm)
   have roundStack := (wS.stack.trans vs.stack).trans (stack.trans (wT.stack.trans vt.stack).symm)
-  have roundTable := wS.table.trans ((congrArg (· + 997#64) expandedPC).trans wT.table.symm)
+  have roundTable := wS.table.trans ((congrArg (· + 994#64) expandedPC).trans wT.table.symm)
   have addresses : RoundAddressView (roundsEntry s) (roundsEntry t) := by
     refine ⟨roundPC, ?_⟩
     intro r hr

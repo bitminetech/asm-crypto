@@ -123,8 +123,11 @@ FUNCTION crypto_sha512_update
     jb      9f                              /* the message ended in the buffer */
     mov     %rbx, %rdi
     lea     CRYPTO_SHA512_STATE_BUFFER(%rbx), %rsi
-    mov     $1, %edx
+    movq    $1, (%rsp)
+    mov     %rsp, %rdx
     call    crypto_sha512_blocks
+    test    $7, %rbp                       /* refilling can leave a misaligned source */
+    jnz     7f
 3:  mov     %r12, %rdx                      /* full blocks straight from the message */
     shr     $7, %rdx
     jz      4f
@@ -133,6 +136,8 @@ FUNCTION crypto_sha512_update
     mov     %rdx, %rax
     shl     $7, %rax
     add     %rax, %rbp
+    mov     %rdx, (%rsp)
+    mov     %rsp, %rdx
     call    crypto_sha512_blocks
 4:  mov     %r12, %rcx                      /* keep the rest */
     and     $127, %rcx
@@ -147,6 +152,23 @@ FUNCTION crypto_sha512_update
     jmp     5b
 9:  mov     $CRYPTO_OK, %eax
     LEAVE   8
+7:  cmp     $128, %r12
+    jb      4b
+    lea     CRYPTO_SHA512_STATE_BUFFER(%rbx), %rdi
+    xor     %ecx, %ecx
+8:  movzbl  (%rbp,%rcx), %eax
+    mov     %al, (%rdi,%rcx)
+    inc     %rcx
+    cmp     $128, %rcx
+    jb      8b
+    add     $128, %rbp
+    sub     $128, %r12
+    mov     %rbx, %rdi
+    lea     CRYPTO_SHA512_STATE_BUFFER(%rbx), %rsi
+    movq    $1, (%rsp)
+    mov     %rsp, %rdx
+    call    crypto_sha512_blocks
+    jmp     7b
 END_FUNCTION crypto_sha512_update
 
 /*
@@ -173,7 +195,8 @@ FUNCTION crypto_sha512_final
     jb      4f
     mov     %rbx, %rdi                      /* no room for the length: one more block */
     mov     %r12, %rsi
-    mov     $1, %edx
+    movq    $1, (%rsp)
+    mov     %rsp, %rdx
     call    crypto_sha512_blocks
     xor     %ecx, %ecx
 3:  movq    $0, (%r12,%rcx)
@@ -190,7 +213,8 @@ FUNCTION crypto_sha512_final
     mov     %rax, 120(%r12)
     mov     %rbx, %rdi
     mov     %r12, %rsi
-    mov     $1, %edx
+    movq    $1, (%rsp)
+    mov     %rsp, %rdx
     call    crypto_sha512_blocks
     .irp off, 0, 8, 16, 24, 32, 40, 48, 56
     mov     \off(%rbx), %rax
@@ -245,7 +269,7 @@ END_FUNCTION crypto_sha512_final
 .endm
 
 /*
- * crypto_sha512_blocks(h, data, count): runs section 6.4.2 on count blocks
+ * crypto_sha512_blocks(h, data, count) -> status: runs section 6.4.2 on count blocks
  * of 128 bytes at data, updating the 8 words at h. rdi h, rsi data, rcx K,
  * rbp the word index t, r8 to r15 a to h, rax, rbx, rdx temporaries
  * (and rcx, before it holds K).
@@ -253,6 +277,7 @@ END_FUNCTION crypto_sha512_final
  */
 LOCAL_FUNCTION crypto_sha512_blocks
     ENTER   648
+    mov     (%rdx), %rdx
     test    %rdx, %rdx
     jz      9f
     mov     %rdx, 640(%rsp)
@@ -318,7 +343,8 @@ LOCAL_FUNCTION crypto_sha512_blocks
     sub     $-128, %rsi
     decq    640(%rsp)
     jnz     1b
-9:  LEAVE   648
+9:  xor     %eax, %eax
+    LEAVE   648
 END_FUNCTION crypto_sha512_blocks
 
 /* ---------------------------------------------------------------- Constants */

@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.RISCV64PointCoreSail
 import Proofs.Ed25519PublicKey.RISCV64PointSnapshotAdmission
 import Proofs.Ed25519PublicKey.RISCV64PointCoreFrameAdmission
 import Proofs.Ed25519PublicKey.RISCV64CallerPointFieldSequence

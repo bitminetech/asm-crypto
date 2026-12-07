@@ -102,7 +102,7 @@ END_FUNCTION crypto_sha512_init
  * x19 state, x20 the next message byte, x21 bytes left, x22 fill.
  */
 FUNCTION crypto_sha512_update
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     ldr     x9, [x1, #CRYPTO_BYTES_OFFSET]
     ldr     x21, [x1, #CRYPTO_BYTES_COUNT]
@@ -129,13 +129,17 @@ FUNCTION crypto_sha512_update
     b.lo    9f                              /* the message ended in the buffer */
     mov     x0, x19
     add     x1, x19, #CRYPTO_SHA512_STATE_BUFFER
-    mov     x2, #1
+    adr     x2, 22f
     bl      crypto_sha512_blocks
+    tst     x20, #7                         /* refilling can leave a misaligned source */
+    b.ne    7f
 3:  lsr     x2, x21, #7                     /* full blocks straight from the message */
     cbz     x2, 4f
     mov     x0, x19
     mov     x1, x20
     add     x20, x20, x2, lsl #7
+    str     x2, [sp, #96]
+    add     x2, sp, #96
     bl      crypto_sha512_blocks
 4:  and     x10, x21, #127                  /* keep the rest */
     add     x11, x19, #CRYPTO_SHA512_STATE_BUFFER
@@ -145,7 +149,21 @@ FUNCTION crypto_sha512_update
     sub     x10, x10, #1
     b       5b
 9:  mov     x0, #CRYPTO_OK
-    LEAVE   0
+    LEAVE   16
+7:  cmp     x21, #128
+    b.lo    4b
+    add     x11, x19, #CRYPTO_SHA512_STATE_BUFFER
+    mov     x10, #128
+8:  ldrb    w12, [x20], #1
+    strb    w12, [x11], #1
+    subs    x10, x10, #1
+    b.ne    8b
+    sub     x21, x21, #128
+    mov     x0, x19
+    add     x1, x19, #CRYPTO_SHA512_STATE_BUFFER
+    adr     x2, 22f
+    bl      crypto_sha512_blocks
+    b       7b
 END_FUNCTION crypto_sha512_update
 
 /*
@@ -172,7 +190,7 @@ FUNCTION crypto_sha512_final
     b.lo    4f
     mov     x0, x19                         /* no room for the length: one more block */
     mov     x1, x21
-    mov     x2, #1
+    adr     x2, 22f
     bl      crypto_sha512_blocks
     mov     x10, #0
 3:  str     xzr, [x21, x10]
@@ -187,7 +205,7 @@ FUNCTION crypto_sha512_final
     stp     x10, x11, [x21, #112]
     mov     x0, x19
     mov     x1, x21
-    mov     x2, #1
+    adr     x2, 22f
     bl      crypto_sha512_blocks
     mov     x10, #0
 5:  ldr     x11, [x19, x10]
@@ -233,7 +251,7 @@ END_FUNCTION crypto_sha512_final
 .endm
 
 /*
- * crypto_sha512_blocks(h, data, count): runs section 6.4.2 on count blocks
+ * crypto_sha512_blocks(h, data, count) -> status: runs section 6.4.2 on count blocks
  * of 128 bytes at data, updating the 8 words at h. A leaf: x0 h, x1 data,
  * x2 blocks left, x3 K, x4 W, x5 to x12 a to h, x13 to x17 temporaries.
  * W[0..79] at sp.
@@ -242,6 +260,7 @@ LOCAL_FUNCTION crypto_sha512_blocks
     sub     sp, sp, #640
     UNWIND_ALLOC 640
     UNWIND_END_PROLOGUE
+    ldr     x2, [x2]
     cbz     x2, 9f
 1:  mov     x4, sp                          /* W[0..15]: the block as big-endian words */
     mov     x15, #16
@@ -302,7 +321,8 @@ LOCAL_FUNCTION crypto_sha512_blocks
     stp     x11, x12, [x0, #48]
     subs    x2, x2, #1
     b.ne    1b
-9:  UNWIND_BEGIN_EPILOGUE
+9:  mov     x0, #CRYPTO_OK
+    UNWIND_BEGIN_EPILOGUE
     add     sp, sp, #640
     UNWIND_FREE 640
     UNWIND_END_EPILOGUE
@@ -337,3 +357,5 @@ END_FUNCTION crypto_sha512_blocks
 21:
     .quad   0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1
     .quad   0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179
+22:
+    .quad   1  /* count for a single block */

@@ -87,7 +87,7 @@ private theorem computeTrace_count {s t : CPU} {a b : BorrowScope}
   have entryS := roundEntry_effect (blockScheduled s)
   have entryT := roundEntry_effect (blockScheduled t)
   have constants : (blockRoundsStart s).reg 24#5 = (blockRoundsStart t).reg 24#5 :=
-    entryS.2.2.2.1.trans ((congrArg (· + 0x530#64) same.pc).trans entryT.2.2.2.1.symm)
+    entryS.2.2.2.1.trans ((congrArg (· + 0x536#64) same.pc).trans entryT.2.2.2.1.symm)
   have input : PublicFlow loopInputs (blockRoundsStart s) (blockRoundsStart t) := by
     refine ⟨entered.pc, ?_⟩
     intro r member

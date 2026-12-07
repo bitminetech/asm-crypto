@@ -1,4 +1,5 @@
-import Proofs.Ed25519PublicKey.ARM64CallerPowerStart
+import Proofs.Ed25519PublicKey.ARM64LinkedPowerPath
+import Proofs.Ed25519PublicKey.ARM64PowerLoopCore
 import Proofs.Ed25519PublicKey.ARM64CallerFieldAccess
 import Proofs.Ed25519PublicKey.ARM64PowerRoundBindings
 import Proofs.Ed25519PublicKey.ARM64PowerLatchTrace

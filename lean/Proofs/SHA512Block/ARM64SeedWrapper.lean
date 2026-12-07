@@ -1,3 +1,4 @@
+import Proofs.SHA512Block.ARM64SeedFinalReference
 import Proofs.SHA512Block.ARM64SeedWrapperPath
 
 namespace Crypto.SHA512Block.ARM64

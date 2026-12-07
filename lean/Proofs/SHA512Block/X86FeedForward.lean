@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.X86RoundReference
 import Proofs.X86_64.Memory64
 import Proofs.HMACSHA256.ARM64Memory
@@ -18,7 +19,7 @@ def digestAdd (i : Nat) : Instr :=
   ⟨.bin .add .q (.mem {base := some .rdi, disp := BitVec.ofNat 64 (8 * i)}) (.reg (feedReg i)),
     if i = 0 then 3 else 4⟩
 
-def feedImage := (Crypto.SHA512SeedImage.X86_64.blocks.drop 317).take 8
+def feedImage := (Crypto.SHA512Blocks.Image.X86_64.drop 318).take 8
 
 theorem feedForward_decodes :
     feedImage.mapM (fun bytes => decodeAt bytes 0) = some ((List.range 8).map digestAdd) := by decide +kernel

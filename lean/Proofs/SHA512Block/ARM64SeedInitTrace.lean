@@ -21,7 +21,7 @@ theorem seedInit_tracePublic {base : Word} {s t : Arm64.State}
       Replay (seedInitProgram base) t Crypto.SHA512.ARM64Ops es (Crypto.SHA512.ARM64.armRun t) := by
   obtain ⟨es, runS⟩ := seedInit_replays base s a pcS textS liveS
   obtain ⟨_, runT⟩ := seedInit_replays base t b pcT textT liveT
-  have shape : Crypto.SHA512.ARM64Ops = (.adr false .x9 0x820#64) :: Crypto.SHA512.ARM64Ops.drop 1 := by
+  have shape : Crypto.SHA512.ARM64Ops = (.adr false .x9 2168#64) :: Crypto.SHA512.ARM64Ops.drop 1 := by
     unfold Crypto.SHA512.ARM64Ops
     rfl
   have shared := (replay_public_after_transfer (outputs := [0#5, 9#5, 30#5])

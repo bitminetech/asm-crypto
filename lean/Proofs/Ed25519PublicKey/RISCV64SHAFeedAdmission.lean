@@ -1,4 +1,5 @@
-import Proofs.Ed25519PublicKey.RISCV64CallerSHARounds
+import Models.SHA512BlocksImage
+import Proofs.Ed25519PublicKey.RISCV64SHARoundsAdmission
 import Proofs.SHA512Block.RISCV64FeedForwardSail
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
@@ -8,7 +9,7 @@ open Crypto.RISCV64.SailPort
 open Crypto.Poly1305.RISCV64
 open Crypto.SHA512Block.RISCV64
 
-private abbrev image := Crypto.SHA512SeedImage.RISCV64.blocks
+private abbrev image := Crypto.SHA512Blocks.Image.RISCV64
 
 private theorem feedWord_data (s : CPU) (i : Nat) :
     dataEvents (feedWord i) s = [.read (s.reg 10#5 + wordOffset i) .double,
@@ -39,8 +40,8 @@ private theorem feedWords_data (s : CPU) (n : Nat) (bound : n ≤ 8) (a : Access
       exact ⟨n, by omega, last⟩
 
 structure SHAFeedMemory (base : Addr) (s : CPU) : Prop where
-  text : CallerText image base 1536 s
-  pc : s.pc = base + 1390#64
+  text : CallerText image base 1540 s
+  pc : s.pc = base + 1392#64
   even : s.pc.toNat % 2 = 0
   hashRAM : RAMWindow (s.reg 10#5) 64
   hashAligned : (s.reg 10#5).toNat % 8 = 0
@@ -50,7 +51,7 @@ structure SHAFeedMemory (base : Addr) (s : CPU) : Prop where
 set_option maxRecDepth 8192 in
 theorem seedSHAFeed_fromMemory {base : Addr} {s : CPU} (entry : SHAFeedMemory base s) :
     SegmentAccess feedForwardImage (feedWords 8) s (execute (feedWords 8) s) := by
-  have split : image.take 393 ++ feedForwardImage ++ image.drop 417 = image := by decide +kernel
+  have split : image.take 394 ++ feedForwardImage ++ image.drop 418 = image := by decide +kernel
   have grants (a : Access) (present : a ∈ dataEvents (feedWords 8) s) :
       a.permitted s.mem = true ∧ RAMWindow a.span.1 a.span.2 := by
     obtain ⟨i, fit, eq⟩ := feedWords_data s 8 (by decide) a present
@@ -64,8 +65,8 @@ theorem seedSHAFeed_fromMemory {base : Addr} {s : CPU} (entry : SHAFeedMemory ba
       exact ⟨⟨aligned, entry.hashRead i fit⟩, ram⟩
     · simp only [Access.permitted, Width.bytes, Access.span, Bool.and_eq_true, beq_iff_eq]
       exact ⟨⟨aligned, entry.hashWrite i fit⟩, ram⟩
-  exact segmentFromLoadedText base (image.take 393) feedForwardImage (image.drop 417) (feedWords 8)
-    entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1536 entry.text.ram entry.text.exec
+  exact segmentFromLoadedText base (image.take 394) feedForwardImage (image.drop 418) (feedWords 8)
+    entry.pc entry.even (by rw [split]; exact entry.text.loaded) 1540 entry.text.ram entry.text.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
     (fun a h => (grants a h).1) (fun a h => (grants a h).2)
 

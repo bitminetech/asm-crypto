@@ -1,3 +1,4 @@
+import Proofs.Poly1305.RISCV64AeadGatePath
 import Proofs.Ed25519PublicKey.RISCV64NativeFramePreservation
 import Proofs.Ed25519PublicKey.RISCV64PointMulEntryView
 import Proofs.Ed25519PublicKey.RISCV64SegmentFromText

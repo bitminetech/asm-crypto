@@ -3625,6 +3625,111 @@
     "expected_manifest_sha256_variable": "ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-fe-mul.json"
   },
+  "sha512_blocks_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_blocks"
+        ],
+        "statement_modules": {
+          "crypto_sha512_blocks": "lean/Proofs/SHA512Blocks/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_blocks": "Crypto.SHA512Blocks.ARM64.sha512_blocks.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_blocks"
+        ],
+        "statement_modules": {
+          "crypto_sha512_blocks": "lean/Proofs/SHA512Blocks/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_blocks": "Crypto.SHA512Blocks.X86_64.sha512_blocks.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_sha512_blocks"
+        ],
+        "statement_modules": {
+          "crypto_sha512_blocks": "lean/Proofs/SHA512Blocks/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_blocks": "Crypto.SHA512Blocks.RISCV64.sha512_blocks.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_blocks"
+        ],
+        "statement_modules": {
+          "crypto_sha512_blocks": "lean/Proofs/SHA512Blocks/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_blocks": "Crypto.SHA512Blocks.ARM64.sha512_blocks.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_blocks"
+        ],
+        "statement_modules": {
+          "crypto_sha512_blocks": "lean/Proofs/SHA512Blocks/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_blocks": "Crypto.SHA512Blocks.X86_64.sha512_blocks.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_blocks"
+        ],
+        "statement_modules": {
+          "crypto_sha512_blocks": "lean/Proofs/SHA512Blocks/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_blocks": "Crypto.SHA512Blocks.ARM64.sha512_blocks.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_blocks"
+        ],
+        "statement_modules": {
+          "crypto_sha512_blocks": "lean/Proofs/SHA512Blocks/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_blocks": "Crypto.SHA512Blocks.X86_64.sha512_blocks.equal"
+        }
+      }
+    },
+    "reference": {
+      "standard_section": "FIPS 180-4 \u00a76.4.2",
+      "entry": "Crypto.Reference.SHA512Blocks.sha512Blocks",
+      "modules": [
+        "lean/Reference/SHA512Blocks.lean",
+        "lean/Reference/SHA512Block.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE and EthLib.Base.ByteOrder.toBE"
+    },
+    "image": "lean/Models/SHA512BlocksImage.lean",
+    "artifact_check": "tests/runner/check_sha512_blocks_linked_images.py",
+    "runtime_binding": "Matches the local compressor, its addressed round table and the RV64 compressed return-fetch parcel in the linked SHA-512 archive member on all seven targets.",
+    "expected_manifest_variable": "SHA512_BLOCKS_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SHA512_BLOCKS_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-sha512-blocks.json"
+  },
   "sha512_one_shot_equal": {
     "proof_id": "equal",
     "targets": {
@@ -3722,7 +3827,7 @@
       ],
       "word_layout": "EthLib.Base.ByteOrder.ofBE and EthLib.Base.ByteOrder.toBE"
     },
-    "image": "lean/Models/SHA512SeedImage.lean",
+    "image": "lean/Models/SHA512CallerRebindImage.lean",
     "artifact_check": "tests/runner/check_sha512_linked_images.py",
     "runtime_binding": "Matches the one-shot entry, all four linked helpers, each direct call target, and both literal pools on all seven targets. RV64 also checks every trailing return-fetch parcel.",
     "expected_manifest_variable": "SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64",

@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.RISCV64InputWord
 import Proofs.SHA512Block.RISCV64GroupFrame
 import Proofs.SHA512Block.RISCV64CounterEdge
@@ -16,13 +17,13 @@ def inputWordWrite : List Op :=
 
 def inputWordTail : List Op := inputWordWrite ++ countdownCode 28#5 (-0x1e#64)
 
-def inputLoopImage := (Crypto.SHA512SeedImage.RISCV64.blocks.drop 17).take 12
+def inputLoopImage := (Crypto.SHA512Blocks.Image.RISCV64.drop 18).take 12
 
 set_option maxRecDepth 8192 in
 theorem inputWord_boundaries_decode :
-    (((Crypto.SHA512SeedImage.RISCV64.blocks.drop 17).take 2).mapM decodeChunk =
+    (((Crypto.SHA512Blocks.Image.RISCV64.drop 18).take 2).mapM decodeChunk =
       some inputWordHeader) ∧
-    (((Crypto.SHA512SeedImage.RISCV64.blocks.drop 25).take 4).mapM decodeChunk =
+    (((Crypto.SHA512Blocks.Image.RISCV64.drop 26).take 4).mapM decodeChunk =
       some inputWordTail) := by decide +kernel
 
 private theorem countdown_word (v : Nat) : BitVec.ofNat 64 (v+1) - 1#64 = BitVec.ofNat 64 v := by

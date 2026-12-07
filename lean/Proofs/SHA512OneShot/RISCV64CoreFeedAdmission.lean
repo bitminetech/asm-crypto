@@ -37,7 +37,7 @@ noncomputable def feed_fromMemory {base : Addr} {s : CPU} {scope : BorrowScope}
   let trace := (Classical.choice traced).trace
   have text := work.ready.text.borrowed trace
   have run := runGroups_effect 10 start (by decide) work.ready.count
-  have pc : finish.pc = base + 1390#64 := by
+  have pc : finish.pc = base + 1392#64 := by
     rw [show finish.pc = _ from run.2.2.2, show start.pc = _ from work.ready.pc, BitVec.add_assoc]
     rfl
   have even : finish.pc.toNat % 2 = 0 := by
@@ -64,7 +64,7 @@ noncomputable def feed_fromMemory {base : Addr} {s : CPU} {scope : BorrowScope}
 
 noncomputable def blockCore_fromMemory {base : Addr} {s : CPU} {scope : BorrowScope} {block : Block}
     (foot : BlockParserFootprint base s) (core : CoreInput s block) (rights : ScopedPermissions scope s.mem)
-    (hash : WordReadSpan s (s.reg 10#5) 8) (table : WordReadSpan s (base + 1536#64) 80)
+    (hash : WordReadSpan s (s.reg 10#5) 8) (table : WordReadSpan s (base + 1544#64) 80)
     (write : ∀ i < 8, s.mem.canWrite (s.reg 10#5 + wordOffset i) 8 = true) : BlockCorePlacement s :=
   let schedule := schedule_fromMemory foot rights core
   let rounds := rounds_fromMemory schedule rights hash table

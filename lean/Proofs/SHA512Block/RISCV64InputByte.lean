@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.RISCV64FirstRoundCode
 import EthLib.Base.Proofs.ByteOrder
 import Std.Tactic.BVDecide
@@ -14,7 +15,7 @@ def absorbByteCode : List Op :=
 
 set_option maxRecDepth 8192 in
 theorem absorbByte_decodes :
-    (((Crypto.SHA512SeedImage.RISCV64.blocks.drop 19).take 5).mapM decodeChunk) =
+    (((Crypto.SHA512Blocks.Image.RISCV64.drop 20).take 5).mapM decodeChunk) =
       some absorbByteCode := by decide +kernel
 
 def appendByte (acc : BitVec 64) (byte : BitVec 8) : BitVec 64 :=

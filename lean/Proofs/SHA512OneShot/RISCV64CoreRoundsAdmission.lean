@@ -33,7 +33,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2500000 in
 noncomputable def rounds_fromMemory {base : Addr} {s : CPU} {scope : BorrowScope}
     (scheduled : ScheduleStages base s) (rights : ScopedPermissions scope s.mem)
-    (hash : WordReadSpan s (s.reg 10#5) 8) (table : WordReadSpan s (base + 1536#64) 80) :
+    (hash : WordReadSpan s (s.reg 10#5) 8) (table : WordReadSpan s (base + 1544#64) 80) :
     RoundStages base s := by
   let begin := blockScheduleStart s
   let ready := blockScheduled s
@@ -47,7 +47,7 @@ noncomputable def rounds_fromMemory {base : Addr} {s : CPU} {scope : BorrowScope
   let trace := (Classical.choice traced).trace
   have text := scheduled.ready.text.borrowed trace
   have progress := runSchedule_effect 64 begin (by decide) scheduled.ready.count
-  have readyPC : ready.pc = base + 208#64 := by
+  have readyPC : ready.pc = base + 210#64 := by
     rw [show ready.pc = _ from progress.2.2.2, show begin.pc = _ from scheduled.ready.pc, BitVec.add_assoc]
     rfl
   have readyEven : ready.pc.toNat % 2 = 0 := by
@@ -68,10 +68,10 @@ noncomputable def rounds_fromMemory {base : Addr} {s : CPU} {scope : BorrowScope
   have setup := seedSHARoundsEntry_fromMemory entry
   have start := roundEntry_effect ready
   have mem : rounds.mem = ready.mem := start.2.1
-  have startPC : rounds.pc = base + 248#64 := by
+  have startPC : rounds.pc = base + 250#64 := by
     rw [show rounds.pc = _ from start.2.2.1, readyPC, BitVec.add_assoc]
     rfl
-  have tableBase : rounds.reg 24#5 = base + 1536#64 := by
+  have tableBase : rounds.reg 24#5 = base + 1544#64 := by
     rw [show rounds.reg 24#5 = _ from start.2.2.2.1, readyPC, BitVec.add_assoc]
     rfl
   have msgBase : rounds.reg 25#5 = frame := start.2.2.2.2.1.trans stack

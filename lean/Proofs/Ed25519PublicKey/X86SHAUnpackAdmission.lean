@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.X86SHACompressorOpen
+import Proofs.Ed25519PublicKey.X86SharedSHAFragment
 
 namespace Crypto.Ed25519.PublicKey.X86_64
 
@@ -9,7 +9,7 @@ open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.X86_64.FieldReplay (loaded)
 
 structure SHAUnpackMemory (base : Val) (auth : Authority) (s : Cpu) : Prop where
-  origin : s.rip = base + 36#64
+  origin : s.rip = base + 39#64
   text : loaded blockImage base s
   code : CodeAuthority blockImage base auth
   ready : UnpackInput s
@@ -29,7 +29,7 @@ private theorem unpack_step_ready {base auth s} (entry : SHAUnpackMemory base au
   let next := run unpackWord mid
   have cursor := unpackRun_effect s entry.ready n (by omega)
   have word := unpackWord_effect mid cursor.ready
-  have pc : mid.rip = base + 36#64 := by
+  have pc : mid.rip = base + 39#64 := by
     rw [show mid.rip = _ from cursor.pc, if_neg (by omega), BitVec.add_zero]
     exact entry.origin
   have src : readAddress mid = s.regs.get .rsi + wordOffset n := by
@@ -57,8 +57,8 @@ private theorem unpack_step_ready {base auth s} (entry : SHAUnpackMemory base au
         rw [dst, wordOffset, BitVec.add_assoc, ← BitVec.ofNat_add]
         exact entry.write _ (by change j < 8 at small; omega)
   have body : MachineSeedAccess decodeChunk blockImage base auth mid unpackWord :=
-    fragmentPlacement_fromText (off := 36) (by decide +kernel) pc text entry.code data word.live
-  have latchPC : next.rip = base + 47#64 := by
+    fragmentPlacement_fromText (off := 39) (by decide +kernel) pc text entry.code data word.live
+  have latchPC : next.rip = base + 50#64 := by
     rw [show next.rip = _ from word.pc, pc, BitVec.add_assoc]
     rfl
   have back : canonical (next.rip + 9#64 + (-20#64)) = true := by
@@ -66,7 +66,7 @@ private theorem unpack_step_ready {base auth s} (entry : SHAUnpackMemory base au
     exact entry.origin ▸ entry.ready.canonicalEntry
   have branch := indexLatch_effect next word.live 16#64 (-20#64) back
   have latch : MachineSeedAccess decodeChunk blockImage base auth next unpackWordLatch :=
-    fragmentPlacement_fromText (off := 47) (by decide +kernel) latchPC
+    fragmentPlacement_fromText (off := 50) (by decide +kernel) latchPC
       (fragment_keepsText body entry.code text) entry.code
       ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
       (unpackLatch_same.symm ▸ branch.2.2.1)

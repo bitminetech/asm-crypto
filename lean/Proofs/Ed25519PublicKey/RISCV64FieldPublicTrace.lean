@@ -11,12 +11,6 @@ open Crypto.SHA512Block.RISCV64 (SegmentAccess)
 
 def fieldPublicRegisters : List Reg := [1, 2, 10, 11, 12]
 
-theorem observePoly_eq (code : List Op) (s : CPU) :
-    observePolyCode code s = observations code s := by
-  induction code generalizing s with
-  | nil => rfl
-  | cons op tail ih =>
-    exact congrArg (List.cons (op.accesses s)) (ih (op.step s))
 
 set_option maxRecDepth 32768 in
 private theorem field_publicFlow (op : FieldOperation) :

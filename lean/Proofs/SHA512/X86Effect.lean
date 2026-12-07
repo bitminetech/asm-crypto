@@ -15,7 +15,7 @@ open Crypto.Poly1305.X86_64 (loadWord load_word_effect saveWord save_word_effect
 open Crypto.ChaCha20.X86_64 (execute returnInstr return_effect)
 open Crypto.HMACSHA256.ARM64 (writeWords read64_eq_of_cells writeWords_outside)
 
-def beginInstr : Instr := ⟨.lea .q .rsi {ripRel := true, disp := 0x939#64}, 7⟩
+def beginInstr : Instr := ⟨.lea .q .rsi {ripRel := true, disp := 0x9a9#64}, 7⟩
 def zeroCount : Instr := storeImmediate .rdi 64#64 0#64 8
 def setStatus : Instr := immediate .rax 0#64
 def rawWidth (i : Nat) := if i = 0 then 3 else 4
@@ -35,7 +35,7 @@ theorem code_parts : x86Ops = beginInstr :: tailCode := rfl
 
 def buffer (s : Cpu) := s.regs.get .rdi
 def linkPtr (s : Cpu) := s.regs.get .rsp
-def pool (s : Cpu) := s.rip + 0x940#64
+def pool (s : Cpu) := s.rip + 0x9b0#64
 def readIV (s : Cpu) (i : Nat) := (byteView s.mem).read64 (pool s + BitVec.ofNat 64 (8 * i))
 def outputWord (s : Cpu) (i : Nat) := if i < 8 then readIV s i else 0#64
 

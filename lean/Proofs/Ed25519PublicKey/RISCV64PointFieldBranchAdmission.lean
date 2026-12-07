@@ -1,6 +1,6 @@
 import Proofs.Ed25519PublicKey.RISCV64FieldAdmission
 import Proofs.Ed25519PublicKey.RISCV64PointCallSchedule
-import Proofs.Ed25519PublicKey.RISCV64SHAUpdateControlAdmission
+import Proofs.Ed25519PublicKey.RISCV64SharedText
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 

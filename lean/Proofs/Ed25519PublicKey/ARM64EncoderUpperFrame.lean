@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.ARM64EncoderRestoreGrants
+import Proofs.Ed25519PublicKey.ARM64EncoderRestoreAccess
 import Proofs.Ed25519PublicKey.ARM64EncoderCoordinates
 
 namespace Crypto.Ed25519.PublicKey.ARM64

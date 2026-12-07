@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.RISCV64CompressionFrame
 import Proofs.SHA512Block.RISCV64FeedForwardSail
 import Proofs.SHA512Block.RISCV64RoundReference
@@ -13,7 +14,7 @@ open Crypto.ARM64.Imported (write64_cells_outside)
 def scheduleStartCode : Op := scalar (.addi 28 0 64#64) 4
 
 theorem scheduleStart_decodes :
-    decodeChunk Crypto.SHA512SeedImage.RISCV64.blocks[29]! = some scheduleStartCode := by
+    decodeChunk Crypto.SHA512Blocks.Image.RISCV64[30]! = some scheduleStartCode := by
   decide +kernel
 
 def blockParsed (s : CPU) := loadWords s 16
@@ -29,8 +30,8 @@ structure CoreInput (s : CPU) (block : Block) : Prop where
   stack : s.reg 25#5 = s.reg 2#5
   words : ∀ i : Fin 16, messageWord s.mem (s.reg 11#5) i.val = block.get i
   hashOutside : ∀ i < 64, 640 ≤ (s.reg 10#5 + BitVec.ofNat 64 i - s.reg 2#5).toNat
-  tableOutside : ∀ i < 640, 640 ≤ (s.pc + 0x5c0#64 + BitVec.ofNat 64 i - s.reg 2#5).toNat
-  constants : ∀ i : Fin 80, s.mem.read64 (s.pc + 0x5c0#64 + wordOffset i.val) = roundConstant i
+  tableOutside : ∀ i < 640, 640 ≤ (s.pc + 0x5c6#64 + BitVec.ofNat 64 i - s.reg 2#5).toNat
+  constants : ∀ i : Fin 80, s.mem.read64 (s.pc + 0x5c6#64 + wordOffset i.val) = roundConstant i
 
 private theorem schedule_start_shape (s : CPU) :
     scheduleStartCode.step s = (s.advance 4).put 28#5 64#64 := by
@@ -172,8 +173,8 @@ theorem blockCore_reference (s : CPU) (block : Block) (ready : CoreInput s block
   have original : workingState start = inputHash s := entry.1.trans initialHash
   have mem : start.mem = (blockScheduled s).mem := entry.2.1
   have message : start.reg 25#5 = s.reg 2#5 := entry.2.2.2.2.1.trans ctrl.2.1
-  have table : start.reg 24#5 = s.pc + 0x5c0#64 := by
-    have ptr : start.reg 24#5 = (blockScheduled s).pc + 0x530#64 := entry.2.2.2.1
+  have table : start.reg 24#5 = s.pc + 0x5c6#64 := by
+    have ptr : start.reg 24#5 = (blockScheduled s).pc + 0x536#64 := entry.2.2.2.1
     rw [ptr, ctrl.1, BitVec.add_assoc]
     rfl
   have count : start.reg 26#5 = 10#64 := entry.2.2.2.2.2.1

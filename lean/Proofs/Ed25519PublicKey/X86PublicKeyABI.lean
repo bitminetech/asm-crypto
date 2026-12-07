@@ -43,7 +43,7 @@ private theorem returnABI (s ready : Cpu) (frame : PublicKeySavedFrame s ready) 
 
 def markPublicKeyResult (s : Cpu) := step ⟨.mov .d (.reg .rax) (.imm 0#64), 5⟩ s
 
-private theorem epilogueABI (s encoded : Cpu) (live : encoded.ms = none)
+theorem epilogueABI (s encoded : Cpu) (live : encoded.ms = none)
     (frame : PublicKeySavedFrame s (markPublicKeyResult encoded)) :
     PublicKeyABI s (run publicKeyRestore encoded) ∧ (run publicKeyRestore encoded).mem = encoded.mem := by
   let ready := markPublicKeyResult encoded

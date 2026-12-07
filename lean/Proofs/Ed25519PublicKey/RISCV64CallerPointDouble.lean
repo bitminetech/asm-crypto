@@ -1,4 +1,6 @@
-import Proofs.Ed25519PublicKey.RISCV64CallerPointEntry
+import Proofs.Ed25519PublicKey.RISCV64PointMulCallArgs
+import Proofs.Ed25519PublicKey.RISCV64PointMulEntryAdmission
+import Proofs.Ed25519PublicKey.RISCV64PointMulSail
 import Proofs.Ed25519PublicKey.RISCV64PointMulLoop
 
 namespace Crypto.Ed25519.PublicKey.RISCV64

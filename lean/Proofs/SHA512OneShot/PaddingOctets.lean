@@ -1,6 +1,6 @@
 import Reference.SHA512PaddingLayout
 import Proofs.SHA512Block.Endian
-import Proofs.SHA512OneShot.RISCV64MessageInput
+import Proofs.SHA512OneShot.RISCV64MessageCodec
 import Proofs.SHA512OneShot.MemoryOctets
 
 namespace Crypto.SHA512OneShot

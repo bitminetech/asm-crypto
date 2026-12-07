@@ -1,5 +1,5 @@
 import Proofs.Ed25519PublicKey.X86ExpandPrefixAdmission
-import Proofs.Ed25519PublicKey.X86LinkedScheduling
+import Proofs.Ed25519PublicKey.X86LinkedFrame
 
 namespace Crypto.Ed25519.PublicKey.X86_64
 

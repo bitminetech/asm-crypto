@@ -20,10 +20,10 @@ def blockRestoreCode := returnCode 648#64 7
 set_option maxRecDepth 8192 in
 theorem oneBlock_decodes :
     (blockImage.take 7).mapM decodeChunk = some blockEnterCode ∧
-      ((blockImage.drop 7).take 2).mapM decodeChunk = some blockGateCode ∧
-      ((blockImage.drop 9).take 2).mapM decodeChunk = some blockSetupCode ∧
-      ((blockImage.drop 325).take 3).mapM decodeChunk = some blockLoopEndCode ∧
-      (blockImage.drop 328).mapM decodeChunk = some blockRestoreCode := by decide +kernel
+      ((blockImage.drop 8).take 2).mapM decodeChunk = some blockGateCode ∧
+      ((blockImage.drop 10).take 2).mapM decodeChunk = some blockSetupCode ∧
+      ((blockImage.drop 326).take 3).mapM decodeChunk = some blockLoopEndCode ∧
+      (blockImage.drop 330).mapM decodeChunk = some blockRestoreCode := by decide +kernel
 
 def blockSaved (s : Cpu) := run blockEnterCode s
 def blockPassed (s : Cpu) := run blockGateCode (blockSaved s)

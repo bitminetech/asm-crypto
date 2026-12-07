@@ -33,9 +33,9 @@ private theorem roundSetup_keeps_source (s : Cpu) (live : s.ms = none) :
   rw [roundSetup, appendRun]
   change (run roundSetupTail mid).regs.get .rsi = _
   have tail : (run roundSetupTail mid).regs.get .rsi = mid.regs.get .rsi := by
-    let addr : Instr := ⟨.lea .q .rcx {ripRel := true, disp := 0x3bf#64}, 7⟩
+    let addr : Instr := ⟨.lea .q .rcx {ripRel := true, disp := 0x3bc#64}, 7⟩
     let clear : Instr := ⟨.bin .xor .d (.reg .rbp) (.reg .rbp), 2⟩
-    let staged : Cpu := {mid with regs := mid.regs.set .rcx (mid.rip + 966#64), rip := mid.rip + 7#64}
+    let staged : Cpu := {mid with regs := mid.regs.set .rcx (mid.rip + 963#64), rip := mid.rip + 7#64}
     have shape : run roundSetupTail mid = step clear staged := by
       change step clear (step addr mid) = _
       rw [show step addr mid = staged from tableAddress_effect mid still]

@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.RISCV64FeedForward
 
 namespace Crypto.SHA512Block.RISCV64
@@ -11,14 +12,14 @@ def startReadWords : List Op :=
     (if i < 2 then 2 else 4)
 
 def startCursors : List Op :=
-  [scalar (.auipc 24 0#64) 4, scalar (.addi 24 24 0x514#64) 4,
+  [scalar (.auipc 24 0#64) 4, scalar (.addi 24 24 0x51a#64) 4,
     scalar (.add 25 0 2) 2, scalar (.addi 26 0 10#64) 2]
 
 def roundEntryCode : List Op := startReadWords ++ startCursors
 
 set_option maxRecDepth 8192 in
 theorem roundEntry_decodes :
-    (((Crypto.SHA512SeedImage.RISCV64.blocks.drop 59).take 12).mapM decodeChunk) =
+    (((Crypto.SHA512Blocks.Image.RISCV64.drop 60).take 12).mapM decodeChunk) =
       some roundEntryCode := by decide +kernel
 
 def inputHash (s : CPU) : State :=
@@ -40,7 +41,7 @@ set_option maxRecDepth 4096 in
 private theorem setup_rounds (s : CPU) :
     let out := execute startCursors s
     workingState out = workingState s ∧ out.mem = s.mem ∧
-      out.reg 24#5 = s.pc + 0x514#64 ∧ out.reg 25#5 = s.reg 2#5 ∧ out.reg 26#5 = 10#64 ∧
+      out.reg 24#5 = s.pc + 0x51a#64 ∧ out.reg 25#5 = s.reg 2#5 ∧ out.reg 26#5 = 10#64 ∧
       out.pc = s.pc + 12#64 ∧ out.reg 2#5 = s.reg 2#5 ∧
       out.reg 10#5 = s.reg 10#5 ∧ out.reg 12#5 = s.reg 12#5 := by
   simp (config := {decide := true}) [startCursors, execute, scalar, Op.step,
@@ -52,7 +53,7 @@ attribute [local irreducible] startReadWords startCursors
 theorem roundEntry_effect (s : CPU) :
     let out := execute roundEntryCode s
     workingState out = inputHash s ∧ out.mem = s.mem ∧ out.pc = s.pc + 40#64 ∧
-      out.reg 24#5 = s.pc + 0x530#64 ∧ out.reg 25#5 = s.reg 2#5 ∧ out.reg 26#5 = 10#64 ∧
+      out.reg 24#5 = s.pc + 0x536#64 ∧ out.reg 25#5 = s.reg 2#5 ∧ out.reg 26#5 = 10#64 ∧
       out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = s.reg 10#5 ∧ out.reg 12#5 = s.reg 12#5 := by
   simp only [roundEntryCode, execute_append]
   obtain ⟨state, memory, pc, stack, hash, blocks⟩ := load_hash s

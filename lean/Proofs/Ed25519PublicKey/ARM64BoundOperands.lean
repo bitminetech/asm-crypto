@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.ARM64CallerMulRoundResources
 import Proofs.Ed25519PublicKey.ARM64NeutralPoint
 import Proofs.Ed25519PublicKey.ARM64CoefficientPlacement
 import Proofs.Ed25519PublicKey.ARM64MulOperandBinding

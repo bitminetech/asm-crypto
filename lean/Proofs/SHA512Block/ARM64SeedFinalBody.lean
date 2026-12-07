@@ -1,4 +1,5 @@
 import Proofs.SHA512Block.ARM64SeedFinalPrepare
+import Proofs.SHA512Block.ARM64OneBlockReplay
 import Proofs.X25519Invert.ARM64Call
 
 namespace Crypto.SHA512Block.ARM64

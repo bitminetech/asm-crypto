@@ -1,6 +1,6 @@
-import Proofs.Ed25519PublicKey.X86ExpandPublicTrace
+import Proofs.Ed25519PublicKey.X86ExpandObservations
 import Proofs.Ed25519PublicKey.X86ExpandReference
-import Proofs.Ed25519PublicKey.X86SHAUpdateReturnAdmission
+import Proofs.Ed25519PublicKey.X86SharedSHAFragment
 
 namespace Crypto.Ed25519.PublicKey.X86_64
 
@@ -76,7 +76,7 @@ theorem expandReturn_fromMemory {windows base auth s} (entry : ExpandReturnMemor
     exact entry.stack j fit
   have done : (run expandRestore s).ms = none :=
     (congrArg Cpu.ms (return_run s 72#64 4 entry.live entry.link)).trans
-      ((restored_live s 72#64 4).trans entry.live)
+      ((Crypto.HMACSHA256.X86_64.restored_live s 72#64 4).trans entry.live)
   exact fragmentPlacement_fromText (off := 100) (by cases windows <;> decide +kernel)
     entry.pc entry.text entry.code grants done
 

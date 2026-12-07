@@ -1,4 +1,5 @@
-import Proofs.Ed25519PublicKey.RISCV64SHABlockEntryAdmission
+import Proofs.Poly1305.RISCV64AeadGatePath
+import Proofs.Ed25519PublicKey.RISCV64SharedText
 import Proofs.SHA512Block.RISCV64InputSail
 
 namespace Crypto.Ed25519.PublicKey.RISCV64

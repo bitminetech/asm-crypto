@@ -1,4 +1,6 @@
-import Proofs.Ed25519PublicKey.RISCV64CallerSHASchedule
+import Models.SHA512BlocksImage
+import Proofs.Ed25519PublicKey.RISCV64SHAScheduleAdmission
+import Proofs.Ed25519PublicKey.RISCV64SharedSHAFrame
 import Proofs.SHA512OneShot.RISCV64BlockLoopSail
 
 namespace Crypto.SHA512OneShot.RISCV64
@@ -13,11 +15,11 @@ open Crypto.HMACSHA256.RISCV64 (ScopedPermissions allPerm_eq_of_perm)
 open Crypto.Ed25519.PublicKey.RISCV64 (CallerText SHAParserMemory SHAScheduleMemory seedSHAParser_fromMemory
   seedSHASchedule_fromMemory segmentFromLoadedText forwardEven inputBlock_exec)
 
-private abbrev image := Crypto.SHA512SeedImage.RISCV64.blocks
+private abbrev image := Crypto.SHA512Blocks.Image.RISCV64
 
 structure BlockParserFootprint (base : Addr) (s : CPU) : Prop where
-  code : CallerText image base 1536 s
-  pc : s.pc = base + 64#64
+  code : CallerText image base 1540 s
+  pc : s.pc = base + 66#64
   even : s.pc.toNat % 2 = 0
   stackRAM : RAMWindow (s.reg 2#5) 640
   stackAligned : (s.reg 2#5).toNat % 8 = 0
@@ -63,21 +65,21 @@ noncomputable def schedule_fromMemory {base : Addr} {s : CPU} {scope : BorrowSco
   let replay := cert.trace
   have parsedText := foot.code.borrowed replay
   have progress := loadWords_effect s core.layout core.counter 16 (by decide)
-  have parsedPC : parsed.pc = base + 98#64 := by
+  have parsedPC : parsed.pc = base + 100#64 := by
     rw [show parsed.pc = _ from progress.pc, if_pos rfl, foot.pc, BitVec.add_assoc]
     rfl
   have parsedEven : parsed.pc.toNat % 2 = 0 := by
     rw [show parsed.pc = _ from progress.pc, if_pos rfl]
     exact forwardEven s.pc 34 foot.even (by decide)
-  have split : image.take 29 ++ scheduleStartImage ++ image.drop 30 = image := by decide +kernel
+  have split : image.take 30 ++ scheduleStartImage ++ image.drop 31 = image := by decide +kernel
   have setup : SegmentAccess scheduleStartImage [scheduleStartCode] parsed begin :=
-    segmentFromLoadedText base (image.take 29) scheduleStartImage (image.drop 30) [scheduleStartCode]
-      parsedPC parsedEven (by rw [split]; exact parsedText.loaded) 1536 parsedText.ram parsedText.exec
+    segmentFromLoadedText base (image.take 30) scheduleStartImage (image.drop 31) [scheduleStartCode]
+      parsedPC parsedEven (by rw [split]; exact parsedText.loaded) 1540 parsedText.ram parsedText.exec
       (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
       (by change ∀ a ∈ [], _; simp) (by change ∀ a ∈ [], _; simp)
   have text := parsedText.segment setup (by decide +kernel) rfl
   have args := scheduleStart_effect parsed
-  have pc : begin.pc = base + 102#64 := by
+  have pc : begin.pc = base + 104#64 := by
     rw [show begin.pc = _ from args.2.2.2.2.1, parsedPC, BitVec.add_assoc]
     rfl
   have target : begin.reg 25#5 = s.reg 2#5 + 128#64 := by

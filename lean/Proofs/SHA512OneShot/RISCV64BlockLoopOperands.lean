@@ -10,7 +10,7 @@ open Crypto.Reference.SHA512Block (Block roundConstant)
 open Crypto.SHA512Block.RISCV64
 
 def sourceAt (s : CPU) (i : Nat) : Addr := s.reg 11#5 + BitVec.ofNat 64 (128 * i)
-def constantsAt (s : CPU) : Addr := s.pc + 0x5c4#64
+def constantsAt (s : CPU) : Addr := s.pc + 0x5ca#64
 
 /-- Message and table operands at the entry to the compressor's repeated
 setup, before any working-word slots are written. -/
@@ -38,7 +38,7 @@ theorem firstOperand (s : CPU) (block : Block) (rest : List Block)
   have hash : prep.reg 10#5 = s.reg 10#5 := setup.2.2.2.2 _ (by decide) (by decide)
   have input : prep.reg 11#5 = sourceAt s 0 :=
     (setup.2.2.2.2 _ (by decide) (by decide)).trans (initialSource s).symm
-  have table : prep.pc + 0x5c0#64 = constantsAt s := by
+  have table : prep.pc + 0x5c6#64 = constantsAt s := by
     rw [show prep.pc = _ from setup.2.2.1, BitVec.add_assoc]
     rfl
   refine ⟨⟨?_⟩, setup.2.1, setup.1.trans sp.symm,
@@ -110,7 +110,7 @@ theorem nextOperands (s : CPU) (block : Block) (rest : List Block)
   · simpa [constantsAt, pc, sp] using ready.tableOutside
   · simpa [constantsAt, pc, hash] using ready.tableHashApart
   · intro i
-    have same : constantsAt (runBlock s) = constantsAt s := congrArg (· + 0x5c4#64) pc
+    have same : constantsAt (runBlock s) = constantsAt s := congrArg (· + 0x5ca#64) pc
     rw [same, ← ready.constants i]
     apply read64_eq_of_cells
     intro j

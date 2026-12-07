@@ -8,7 +8,7 @@ open Crypto.Poly1305.ARM64
   (Replay routineImage checkStraightLine checkStraightLine_permitted fragment_replay localInstruction)
 open Crypto.Reference.SHA512Block (Word)
 
-def seedInitProgram := routineImage Crypto.SHA512SeedImage.ARM64.init
+def seedInitProgram := routineImage Crypto.SHA512.ARM64Code
 
 private theorem init_checked :
     checkStraightLine seedInitProgram 0 Crypto.SHA512.ARM64Ops = true := by decide +kernel
@@ -51,7 +51,7 @@ theorem wrapperSaved_pc (s : Arm64.State) (frame : SeedFrameGrants s) :
   simp [Crypto.Poly1305.ARM64.reserveLocals, Crypto.HMACSHA256.ARM64.enteredState,
     Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.State.setPC, BitVec.add_assoc]
 
-private theorem wrapperInitArgs_control (s : Arm64.State) :
+theorem wrapperInitArgs_control (s : Arm64.State) :
     let out := runDecoded wrapperInitArgs s
     out.pc = s.pc + 12#64 ∧ out.status = s.status := by
   simp (config := {decide := true}) [wrapperInitArgs, runDecoded, Arm64.execInstWithSvc, Arm64.execLogicalShift,

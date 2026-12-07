@@ -26,14 +26,14 @@ from check_x86_sha256_artifacts import archive_binding
 ENTRY = "crypto_sha512"
 SUFFIXES = ("", "_init", "_update", "_final", "_blocks")
 OFFSETS = {
-    "x86_64": (0, 80, 176, 400, 672),
-    "arm64": (0, 112, 160, 384, 624),
-    "riscv64": (0, 96, 176, 384, 704),
+    "x86_64": (0, 80, 176, 496, 784),
+    "arm64": (0, 112, 160, 464, 704),
+    "riscv64": (0, 96, 176, 464, 784),
 }
 POOLS = {
-    "x86_64": (1808, 2448),
-    "arm64": (1552, 2192),
-    "riscv64": (2240, 2880),
+    "x86_64": (1920, 2560),
+    "arm64": (1640, 2280),
+    "riscv64": (2328, 2968),
 }
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -92,7 +92,7 @@ def check_target(binary, archive_path, isa, os_name, nm, root):
 
     expected_calls = {
         ENTRY: [ENTRY + "_init", ENTRY + "_update", ENTRY + "_final"],
-        ENTRY + "_update": [ENTRY + "_blocks"] * 2,
+        ENTRY + "_update": [ENTRY + "_blocks"] * 3,
         ENTRY + "_final": [ENTRY + "_blocks"] * 2,
     }
     for name, data in observed.items():

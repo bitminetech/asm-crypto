@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.X86CallerRootEncoder
+import Proofs.Ed25519PublicKey.X86CallerEncoderResult
 import Proofs.Ed25519PublicKey.X86CallerPowerTraceMatch
 
 namespace Crypto.Ed25519.PublicKey.X86_64

@@ -1,4 +1,5 @@
 import Proofs.SHA512Block.RISCV64SeedWrapper
+import Proofs.SHA512Block.RISCV64SeedDescriptor
 
 namespace Crypto.SHA512Block.RISCV64
 
@@ -53,9 +54,6 @@ private theorem belowFrame (ctx : Addr) (off limit : Nat) (h : off < 200) (write
   omega
 
 def seedWrapperContext (s : CPU) := reservedStack s 208
-def seedWrapperDescriptor (s : CPU) := s.reg 10#5
-def seedWrapperSource (s : CPU) := s.reg 10#5 + s.mem.read64 (s.reg 10#5 + 8#64)
-
 structure WrapperSeedGeometry (s : CPU) (seed : Vector UInt8 32) : Prop where
   length : s.mem.read64 (seedWrapperDescriptor s + 16#64) = 32#64
   seedBytes : ∀ i : Fin 32, s.mem.read8 (seedWrapperSource s + BitVec.ofNat 64 i.val) = seed[i.val].toBitVec

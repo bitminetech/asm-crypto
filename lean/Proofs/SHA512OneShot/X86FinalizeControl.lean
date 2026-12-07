@@ -1,4 +1,4 @@
-import Proofs.SHA512Block.X86SeedFinalPreludeTrace
+import Proofs.SHA512Block.X86SeedFinalImages
 import Proofs.KzgCellIndices.X86Steps
 import Proofs.ChaCha20.X86XorControl
 import Proofs.Poly1305.X86MacFragments
@@ -112,21 +112,21 @@ theorem mark_effect (s : Cpu) (length : Val) (live : s.ms = none)
   · rw [last.2.2.1, middle.1, middle.2.2.1, begin.1, begin.2.2.1]
     simp [Regs.get_set_ne, Regs.get_set_same]
 
-structure PadBranchView (s out : Cpu) (length : Val) : Prop where
+structure PadBranchView (s out : Cpu) (length : Val) (shortCursor : Val := 50#64) : Prop where
   context : out.regs.get .rbx = s.regs.get .rbx
   buffer : out.regs.get .r12 = s.regs.get .r12
   output : out.regs.get .rbp = s.regs.get .rbp
   stack : out.regs.get .rsp = s.regs.get .rsp
-  cursor : out.rip = s.rip + (if (length &&& 127#64).toNat < 112 then 50#64 else 14#64)
+  cursor : out.rip = s.rip + (if (length &&& 127#64).toNat < 112 then shortCursor else 14#64)
   live : out.ms = none
   memory : out.mem = s.mem
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-theorem padBranch_effect (s : Cpu) (length : Val) (live : s.ms = none)
+theorem padBranch_effect_at (s : Cpu) (length displacement : Val) (live : s.ms = none)
     (bytes : s.mem.readSize .q (s.regs.get .rbx + 64#64) = length)
-    (target : (length &&& 127#64).toNat < 112 → canonical (s.rip + 50#64) = true) :
-    PadBranchView s (run finalOnlyOneBlock s) length := by
+    (target : (length &&& 127#64).toNat < 112 → canonical (s.rip + (14#64 + displacement)) = true) :
+    PadBranchView s (run (finalOnlyOneBlock.take 3 ++ [⟨.jcc .b displacement, 2⟩]) s) length (14#64 + displacement) := by
   let loaded := step (loadWord .rcx .rbx 64#64 4) s
   let masked := step maskCount loaded
   let tested := step testCount masked
@@ -140,17 +140,23 @@ theorem padBranch_effect (s : Cpu) (length : Val) (live : s.ms = none)
     have maskedLive : masked.ms = none := by rw [show masked = _ from anded]; exact loadedLive
     rw [show tested = _ from testCount_effect masked maskedLive, show masked = _ from anded, show loaded = _ from read]
     simp [Regs.get_set_same, below, BitVec.add_assoc, live, Cpu.undefBit, Value.uval, Value.trunc_q]
-  have runBranch : run finalOnlyOneBlock s = step ⟨.jcc .b 36#64, 2⟩ tested := rfl
+  have runBranch : run (finalOnlyOneBlock.take 3 ++ [⟨.jcc .b displacement, 2⟩]) s = step ⟨.jcc .b displacement, 2⟩ tested := rfl
   rw [runBranch]
-  have jump : tested.rip + 2#64 + 36#64 = s.rip + 50#64 := by
-    rw [testedState.2.1, BitVec.add_assoc, BitVec.add_assoc]
-    rfl
+  have jump : tested.rip + 2#64 + displacement = s.rip + (14#64 + displacement) := by
+    rw [testedState.2.1]
+    bv_omega
   rw [step_jcc _ _ testedState.2.2.2.1 (fun possible => by
     rw [jump]
     exact target (by simpa [testedState.2.2.2.2] using possible))]
   by_cases short : (length &&& 127#64).toNat < 112 <;>
     constructor <;> simp [testedState.1, testedState.2.1, testedState.2.2.1, testedState.2.2.2.1,
       testedState.2.2.2.2, BitVec.toNat_and, short, Regs.get_set_ne, BitVec.add_assoc] <;>
-    split <;> rfl
+    split <;> bv_omega
+
+theorem padBranch_effect (s : Cpu) (length : Val) (live : s.ms = none)
+    (bytes : s.mem.readSize .q (s.regs.get .rbx + 64#64) = length)
+    (target : (length &&& 127#64).toNat < 112 → canonical (s.rip + 50#64) = true) :
+    PadBranchView s (run finalOnlyOneBlock s) length :=
+  padBranch_effect_at s length 36#64 live bytes target
 
 end Crypto.SHA512OneShot.X86_64

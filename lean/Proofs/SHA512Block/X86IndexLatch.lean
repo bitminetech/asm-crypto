@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.X86InputWord
 import Proofs.SHA512Block.X86ScheduleWord
 
@@ -13,7 +14,7 @@ def indexLatch (limit : BitVec 64) (delta : BitVec 64) : List Instr :=
 def scheduleLatch := indexLatch 80#64 (-83#64)
 
 theorem scheduleLatch_decodes :
-    ((Crypto.SHA512SeedImage.X86_64.blocks.drop 37).take 3).mapM
+    ((Crypto.SHA512Blocks.Image.X86_64.drop 38).take 3).mapM
       decodeChunk = some scheduleLatch := by decide +kernel
 
 theorem unpackLatch_same : unpackWordLatch = indexLatch 16#64 (-20#64) := rfl

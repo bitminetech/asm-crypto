@@ -102,6 +102,52 @@ def historyRight (op : PointOperation) (s : Cpu) (i : Nat) : FieldElement :=
   | .data slot => fieldHistory op s slot i
   | .twiceCoefficient => linkedTwiceCoefficient
 
+private theorem argument_history {op base authority s}
+    (place : PointCorePlacement op base authority s) (access : PointDataPlacement op s)
+    (layout : PointSlots op (pointOperands op s)) (i : Fin (pointCallList op).length)
+    (slot : DataArg) (member : slot ∈ op.slots) :
+    let mid := pointFieldPrefix op s i.val
+    fieldAt mid (fieldArgument slot mid) = fieldHistory op s slot i.val := by
+  let mid := pointFieldPrefix op s i.val
+  have address := argument_stable place access i.val (Nat.le_of_lt i.isLt) slot
+  exact (congrArg (fieldAt mid) address).trans
+    (fieldHistory_exact place access layout slot member i.val (Nat.le_of_lt i.isLt))
+
+private theorem operand_address_data (call : PointCall) (s : Cpu) (slot : DataArg)
+    (tag : call.right = .data slot) : rightArgument call s = fieldArgument slot s := by
+  simp only [rightArgument, tag]
+
+private theorem history_right_data (op : PointOperation) (s : Cpu) (i : Nat) (slot : DataArg)
+    (tag : (op.callAt i).right = .data slot) :
+    historyRight op s i = fieldHistory op s slot i := by
+  simp only [historyRight, tag]
+
+private theorem history_right_coefficient (op : PointOperation) (s : Cpu) (i : Nat)
+    (tag : (op.callAt i).right = .twiceCoefficient) :
+    historyRight op s i = linkedTwiceCoefficient := by
+  simp only [historyRight, tag]
+
+private theorem argument_history_right {op base authority s}
+    (place : PointCorePlacement op base authority s) (access : PointDataPlacement op s)
+    (layout : PointSlots op (pointOperands op s)) (literal : CoefficientReads op s)
+    (i : Fin (pointCallList op).length) :
+    let mid := pointFieldPrefix op s i.val
+    fieldAt mid (rightArgument (op.callAt i.val) mid) = historyRight op s i.val := by
+  let mid := pointFieldPrefix op s i.val
+  let i' : Fin op.callCount := ⟨i.val, pointCallCount op ▸ i.isLt⟩
+  cases tag : (op.callAt i.val).right with
+  | data slot =>
+    have member := (callSlots op i').2.2 slot tag
+    exact (congrArg (fieldAt mid) (operand_address_data _ _ slot tag)).trans
+      ((argument_history place access layout i slot member).trans (history_right_data _ _ _ slot tag).symm)
+  | twiceCoefficient =>
+    exact (literal.coeff i tag).trans (history_right_coefficient _ _ _ tag).symm
+
+private theorem fieldReference_transport {op} {a b c a' b' c' : FieldElement}
+    (left : a = a') (right : b = b') (dst : c = c')
+    (step : fieldReference op a b c) : fieldReference op a' b' c' :=
+  left ▸ right ▸ dst ▸ step
+
 theorem fieldHistory_call {op base authority s} (place : PointCorePlacement op base authority s)
     (access : PointDataPlacement op s)
     (layout : PointSlots op (pointOperands op s)) (literal : CoefficientReads op s)
@@ -110,32 +156,13 @@ theorem fieldHistory_call {op base authority s} (place : PointCorePlacement op b
     fieldReference call.operation (fieldHistory op s call.left i.val) (historyRight op s i.val)
       (fieldWritten op s i.val) := by
   let call := op.callAt i.val
-  let mid := pointFieldPrefix op s i.val
-  let i' : Fin op.callCount := ⟨i.val, by simpa only [pointCallCount op] using i.isLt⟩
-  have value := (stepView place access i).value
-  have dst := argument_stable place access i.val (by omega) call.destination
-  have left : fieldAt mid (fieldArgument call.left mid) = fieldHistory op s call.left i.val := by
-    rw [argument_stable place access _ (by omega)]
-    have member : call.left ∈ op.slots := by simpa only [i', call] using (callSlots op i').2.1
-    exact fieldHistory_exact place access layout call.left member _ (by omega)
-  have right : fieldAt mid (rightArgument call mid) = historyRight op s i.val := by
-    cases rhs : call.right with
-    | data slot =>
-      unfold rightArgument historyRight
-      rw [show (op.callAt i.val).right = .data slot from rhs]
-      change fieldAt mid (fieldArgument slot mid) = _
-      rw [argument_stable place access _ (by omega)]
-      have rh : (op.callAt i'.val).right = .data slot := by simpa only [i', call] using rhs
-      exact fieldHistory_exact place access layout slot ((callSlots op i').2.2 _ rh) _ (by omega)
-    | twiceCoefficient =>
-      unfold historyRight
-      rw [show (op.callAt i.val).right = .twiceCoefficient from rhs]
-      exact literal.coeff i rhs
-  change fieldReference call.operation (fieldAt mid (fieldArgument call.left mid))
-    (fieldAt mid (rightArgument call mid))
-    (fieldAt (pointFieldPrefix op s (i.val + 1)) (fieldArgument call.destination mid)) at value
-  rw [left, right, dst] at value
-  exact value
+  let next := pointFieldPrefix op s (i.val + 1)
+  let i' : Fin op.callCount := ⟨i.val, pointCallCount op ▸ i.isLt⟩
+  have member : call.left ∈ op.slots := (callSlots op i').2.1
+  have left := argument_history place access layout i call.left member
+  have right := argument_history_right place access layout literal i
+  have dst := congrArg (fieldAt next) (argument_stable place access i.val (Nat.le_of_lt i.isLt) call.destination)
+  exact fieldReference_transport left right dst (stepView place access i).value
 
 open Crypto.Ed25519.PublicKey.RISCV64 (lastWrite)
 

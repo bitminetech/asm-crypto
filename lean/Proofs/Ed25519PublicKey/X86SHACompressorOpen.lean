@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.X86SharedSHAFragment
 import Proofs.Ed25519PublicKey.X86CallerSHACompressorEntry
 
 namespace Crypto.Ed25519.PublicKey.X86_64
@@ -9,28 +10,6 @@ open Crypto.X86_64.FieldReplay (loaded decodeAt)
 open Crypto.Keccak256 (DecodedBytes decodedBytes instructionAt)
 
 private abbrev NativeAccess := MachineSeedAccess decodeChunk blockImage
-
-private theorem compressorParcel {off : Nat} {i : Instr} (found : decodeAt decodeChunk blockImage off = some i) :
-    Nonempty (DecodedBytes decodeChunk Instr.len blockImage 0 off i) := by
-  unfold decodeAt instructionAt at found
-  obtain ⟨sites, scanned, lookup⟩ := Option.bind_eq_some_iff.mp found
-  obtain ⟨entry, picked, result⟩ := Option.bind_eq_some_iff.mp lookup
-  have site : entry = (off, i) := Prod.ext (by simpa using List.find?_some picked) (Option.some.inj result)
-  have present := List.mem_of_find?_eq_some picked
-  rw [site] at present
-  exact decodedBytes scanned present
-
-theorem compressorFragment {base auth s code} (access : NativeAccess base auth s code) :
-    FragmentPlacement base auth s code := by
-  induction access with
-  | nil => exact .nil _
-  | next one rest ih =>
-    obtain ⟨parcel⟩ := compressorParcel one.instruction
-    have inside : parcel.bytes ∈ blockImage :=
-      Eq.mpr (congrArg (List.Mem parcel.bytes) parcel.partition)
-        (List.mem_append_right _ List.mem_cons_self)
-    exact .next ⟨one.off, one.fits, one.site, one.instruction, one.live, one.code, parcel.bytes,
-      inside, parcel.decoded, one.data, one.reads, one.grants⟩ ih
 
 structure SHACompressorOpenMemory (base : Val) (auth : Authority) (s : Cpu) : Prop where
   origin : s.rip = base

@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.RISCV64SHABlockEntryAdmission
 import Proofs.Ed25519PublicKey.RISCV64SHAParserAdmission
 
 namespace Crypto.Ed25519.PublicKey.RISCV64

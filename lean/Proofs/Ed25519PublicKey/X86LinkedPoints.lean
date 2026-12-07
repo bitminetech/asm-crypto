@@ -23,7 +23,7 @@ theorem fieldOffset (windows : Bool) (base : Val) (op : PointOperation) (field :
     imageBase windows base (pointRoutine op) + BitVec.ofNat 64 (fieldTarget op field) =
       imageBase windows base (fieldRoutine field) := by
   cases windows <;> cases op <;> cases field <;>
-    simp [imageBase, x86Profile, routineExtent, pointRoutine, fieldRoutine, fieldTarget, BitVec.add_assoc]
+    simp only [imageBase, BitVec.add_assoc] <;> rfl
 
 set_option maxRecDepth 8192 in
 theorem FieldPath.linked {windows base authority s out} (field : FieldOperation)
@@ -71,7 +71,7 @@ theorem multiplyOffsets (windows : Bool) (base : Val) :
     base + 2640#64 = imageBase windows base .pointMul ∧
     imageBase windows base .pointMul + 1504#64 = imageBase windows base .pointDouble ∧
     imageBase windows base .pointMul + 640#64 = imageBase windows base .pointAdd := by
-  cases windows <;> simp [imageBase, x86Profile, routineExtent, BitVec.add_assoc]
+  cases windows <;> simp only [imageBase, BitVec.add_assoc] <;> exact ⟨rfl, rfl, rfl⟩
 
 set_option maxRecDepth 8192 in
 private theorem mulRoundLinked {windows base authority s}

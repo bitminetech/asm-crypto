@@ -86,7 +86,7 @@ set_option maxRecDepth 8192 in
 theorem scheduleLoop_tracePublic (n : Nat) {base : Word} {s t : Arm64.State}
     (fit : n ≤ 64) (a : ScheduleAccess s n) (b : ScheduleAccess t n)
     (ca : s.readReg64 .x15 = BitVec.ofNat 64 n) (cb : t.readReg64 .x15 = BitVec.ofNat 64 n)
-    (pcA : s.pc = base + 40#64) (pcB : t.pc = base + 40#64)
+    (pcA : s.pc = base + 44#64) (pcB : t.pc = base + 44#64)
     (textA : (blockProgram base).CodeLoaded s.mem) (textB : (blockProgram base).CodeLoaded t.mem)
     (awakeA : s.status = .Running) (awakeB : t.status = .Running)
     (sp : s.sp = t.sp) (cursor : scheduleCursor s = scheduleCursor t) :
@@ -101,7 +101,7 @@ theorem scheduleLoop_tracePublic (n : Nat) {base : Word} {s t : Arm64.State}
     have rb := initialAccess t n b
     have left := scheduleIteration_effect s ra
     have right := scheduleIteration_effect t rb
-    have check : checkStraightLine blockProgram 40 scheduleIteration = true := by decide +kernel
+    have check : checkStraightLine blockProgram 44 scheduleIteration = true := by decide +kernel
     obtain ⟨x, first⟩ := fragment_replay check pcA textA (left.status.trans awakeA)
     obtain ⟨y, second⟩ := fragment_replay check pcB textB (right.status.trans awakeB)
     have same := first.decoded_events.trans
@@ -114,8 +114,8 @@ theorem scheduleLoop_tracePublic (n : Nat) {base : Word} {s t : Arm64.State}
           from ⟨x, first, fixed⟩)
     · have residual : ∀ i : Fin 64, (BitVec.ofNat 64 (i.val + 1) = 1#64 ↔ i.val = 0) := by decide +kernel
       have more : BitVec.ofNat 64 (n + 1) ≠ 1#64 := fun h => last ((residual ⟨n, by omega⟩).mp h)
-      have uPC : u.pc = base + 40#64 := by rw [show u.pc = _ from left.pc, ca, if_neg more, BitVec.add_zero, pcA]
-      have vPC : v.pc = base + 40#64 := by rw [show v.pc = _ from right.pc, cb, if_neg more, BitVec.add_zero, pcB]
+      have uPC : u.pc = base + 44#64 := by rw [show u.pc = _ from left.pc, ca, if_neg more, BitVec.add_zero, pcA]
+      have vPC : v.pc = base + 44#64 := by rw [show v.pc = _ from right.pc, cb, if_neg more, BitVec.add_zero, pcB]
       have ctrA : u.readReg64 .x15 = BitVec.ofNat 64 n := by
         rw [show u.readReg64 .x15 = _ from left.count, ca, BitVec.ofNat_add, BitVec.add_sub_cancel]
       have ctrB : v.readReg64 .x15 = BitVec.ofNat 64 n := by

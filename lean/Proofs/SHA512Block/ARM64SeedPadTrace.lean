@@ -6,7 +6,7 @@ namespace Crypto.SHA512Block.ARM64
 
 open Crypto.ARM64.Imported (runDecoded)
 open Crypto.AES128CTR.ARM64 (PublicRegisters replay_public)
-open Crypto.Poly1305.ARM64 (Replay checkStraightLine checkStraightLine_permitted fragment_replay)
+open Crypto.Poly1305.ARM64 (Replay routineImage checkStraightLine checkStraightLine_permitted fragment_replay)
 open Crypto.Reference.SHA512Block (Word)
 
 def seedPadTraceCode : List Arm64.Instr :=
@@ -33,20 +33,25 @@ private theorem finalPadRun_stack (s : Arm64.State) (a : SeedPadPlacement s) : (
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-theorem seedPad_tracePublic {base : Word} {s t : Arm64.State} (a : SeedPadPlacement s) (b : SeedPadPlacement t)
+theorem seedPad_tracePublic_at {bytes : List (Array UInt8)} {base : Word} {s t : Arm64.State}
+    (check : checkStraightLine (routineImage bytes) 40 seedMarkerCode = true)
+    (testCheck : checkStraightLine (routineImage bytes) 60 zeroTestCode = true)
+    (lengthCheck : checkStraightLine (routineImage bytes) 128 seedLengthCode = true)
+    (skipCheck : checkStraightLine (routineImage bytes) 80 seedSkipCode = true)
+    (storeCheck : checkStraightLine (routineImage bytes) 68 zeroByteCode = true)
+    (a : SeedPadPlacement s) (b : SeedPadPlacement t)
     (pcS : s.pc = base + 40#64) (pcT : t.pc = base + 40#64)
-    (textS : (seedFinalProgram base).CodeLoaded s.mem) (textT : (seedFinalProgram base).CodeLoaded t.mem)
+    (textS : (routineImage bytes base).CodeLoaded s.mem) (textT : (routineImage bytes base).CodeLoaded t.mem)
     (aliveS : s.status = .Running) (aliveT : t.status = .Running) (sp : s.sp = t.sp)
     (ctx : s.readReg64 .x19 = t.readReg64 .x19) (buffer : s.readReg64 .x21 = t.readReg64 .x21) :
-    ∃ e, Replay (seedFinalProgram base) s seedPadTraceCode e (finalPadLength s) ∧
-      Replay (seedFinalProgram base) t seedPadTraceCode e (finalPadLength t) := by
+    ∃ e, Replay (routineImage bytes base) s seedPadTraceCode e (finalPadLength s) ∧
+      Replay (routineImage bytes base) t seedPadTraceCode e (finalPadLength t) := by
   let u := markerRun s
   let v := markerRun t
   have p := seedMarker_effect s a.marker
   have q := seedMarker_effect t b.marker
   have uPC : u.pc = base + 60#64 := by rw [show u.pc = _ from p.pc, pcS, BitVec.add_assoc]; rfl
   have vPC : v.pc = base + 60#64 := by rw [show v.pc = _ from q.pc, pcT, BitVec.add_assoc]; rfl
-  have check : checkStraightLine seedFinalProgram 40 seedMarkerCode = true := by decide +kernel
   obtain ⟨start, first⟩ := fragment_replay check pcS textS (p.status.trans aliveS)
   obtain ⟨_, second⟩ := fragment_replay check pcT textT (q.status.trans aliveT)
   have marked := first.decoded_events.trans
@@ -54,7 +59,7 @@ theorem seedPad_tracePublic {base : Word} {s t : Arm64.State} (a : SeedPadPlacem
   have mappedS := first.keeps_code (checkStraightLine_permitted check) textS
   have mappedT := second.keeps_code (checkStraightLine_permitted check) textT
   have pSp := p.stack.trans (sp.trans q.stack.symm)
-  obtain ⟨zeros, x, y⟩ := paddingLoop_tracePublic uPC vPC mappedS mappedT
+  obtain ⟨zeros, x, y⟩ := paddingLoop_tracePublic_at testCheck storeCheck uPC vPC mappedS mappedT
     (p.status.trans aliveS) (q.status.trans aliveT) p.cursor q.cursor a.zero b.zero pSp
     (p.buffer.trans (buffer.trans q.buffer.symm)) 95 (by decide)
   let xs := seedZeroPrefix u 95
@@ -63,7 +68,6 @@ theorem seedPad_tracePublic {base : Word} {s t : Arm64.State} (a : SeedPadPlacem
   have endT := seedZeroPrefix_effect v q.cursor b.zero 95 (by decide)
   have stepS := zeroTest_effect xs ⟨128, by decide⟩ endS.cursor
   have stepT := zeroTest_effect ys ⟨128, by decide⟩ endT.cursor
-  have testCheck : checkStraightLine seedFinalProgram 60 zeroTestCode = true := by decide +kernel
   have liveS := (padControl s a).live.trans aliveS
   have liveT := (padControl t b).live.trans aliveT
   obtain ⟨stop, x'⟩ := fragment_replay testCheck (endS.pc.trans uPC)
@@ -87,21 +91,20 @@ theorem seedPad_tracePublic {base : Word} {s t : Arm64.State} (a : SeedPadPlacem
     rfl
   have afterS := seedSkip_effect (finalPadRun s) (padControl s a).count
   have afterT := seedSkip_effect (finalPadRun t) (padControl t b).count
-  obtain ⟨skip, skippedS⟩ := fragment_replay seedCompressionCall_decodes.1 skipPCs zeroTextS (afterS.status.trans liveS)
-  obtain ⟨_, skippedT⟩ := fragment_replay seedCompressionCall_decodes.1 skipPCt zeroTextT (afterT.status.trans liveT)
+  obtain ⟨skip, skippedS⟩ := fragment_replay skipCheck skipPCs zeroTextS (afterS.status.trans liveS)
+  obtain ⟨_, skippedT⟩ := fragment_replay skipCheck skipPCt zeroTextT (afterT.status.trans liveT)
   have padStack := (finalPadRun_stack s a).trans (sp.trans (finalPadRun_stack t b).symm)
   have equalSkip := seedSkip_tracePublic (padControl s a).count (padControl t b).count (skipPCs.trans skipPCt.symm) padStack
   have sameSkip := skippedS.decoded_events.trans (equalSkip.trans skippedT.decoded_events.symm)
-  have lengthCheck : checkStraightLine seedFinalProgram 128 seedLengthCode = true := by decide +kernel
   have lengthPCs : (finalPadSkipped s).pc = base + 128#64 := by rw [show (finalPadSkipped s).pc = _ from afterS.pc, skipPCs, BitVec.add_assoc]; rfl
   have lengthPCt : (finalPadSkipped t).pc = base + 128#64 := by rw [show (finalPadSkipped t).pc = _ from afterT.pc, skipPCt, BitVec.add_assoc]; rfl
   have lengthS := seedLength_effect (finalPadSkipped s) a.length
   have lengthT := seedLength_effect (finalPadSkipped t) b.length
   obtain ⟨finish, tailS⟩ := fragment_replay lengthCheck lengthPCs
-    (skippedS.keeps_code (checkStraightLine_permitted seedCompressionCall_decodes.1) zeroTextS)
+    (skippedS.keeps_code (checkStraightLine_permitted skipCheck) zeroTextS)
       (lengthS.status.trans (afterS.status.trans liveS))
   obtain ⟨_, tailT⟩ := fragment_replay lengthCheck lengthPCt
-    (skippedT.keeps_code (checkStraightLine_permitted seedCompressionCall_decodes.1) zeroTextT)
+    (skippedT.keeps_code (checkStraightLine_permitted skipCheck) zeroTextT)
       (lengthT.status.trans (afterT.status.trans liveT))
   have lastPointers : PublicRegisters [19#5, 21#5] (finalPadSkipped s) (finalPadSkipped t) := by
     refine ⟨lengthPCs.trans lengthPCt.symm, afterS.stack.trans (padStack.trans afterT.stack.symm), ?_⟩
@@ -116,5 +119,16 @@ theorem seedPad_tracePublic {base : Word} {s t : Arm64.State} (a : SeedPadPlacem
   exact ⟨start ++ zeros ++ stop ++ skip ++ finish, ((((first.append x).append x').append skippedS).append tailS),
     (((((marked.symm ▸ second).append y).append (sameStop.symm ▸ y')).append (sameSkip.symm ▸ skippedT)).append
       (sameLength.symm ▸ tailT))⟩
+
+
+theorem seedPad_tracePublic {base : Word} {s t : Arm64.State} (a : SeedPadPlacement s) (b : SeedPadPlacement t)
+    (pcS : s.pc = base + 40#64) (pcT : t.pc = base + 40#64)
+    (textS : (seedFinalProgram base).CodeLoaded s.mem) (textT : (seedFinalProgram base).CodeLoaded t.mem)
+    (aliveS : s.status = .Running) (aliveT : t.status = .Running) (sp : s.sp = t.sp)
+    (ctx : s.readReg64 .x19 = t.readReg64 .x19) (buffer : s.readReg64 .x21 = t.readReg64 .x21) :
+    ∃ e, Replay (seedFinalProgram base) s seedPadTraceCode e (finalPadLength s) ∧
+      Replay (seedFinalProgram base) t seedPadTraceCode e (finalPadLength t) :=
+  seedPad_tracePublic_at (bytes := Crypto.SHA512SeedImage.ARM64.final) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    a b pcS pcT textS textT aliveS aliveT sp ctx buffer
 
 end Crypto.SHA512Block.ARM64

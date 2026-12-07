@@ -1,5 +1,5 @@
 import Proofs.Ed25519PublicKey.ARM64FieldImages
-import Proofs.Ed25519PublicKey.ARM64ExpandReplay
+import Reference.SHA512Block
 
 namespace Crypto.Ed25519.PublicKey.ARM64
 

@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.X86CallerScope
 import Proofs.Ed25519PublicKey.X86LinkedPublicKey
 import Proofs.Ed25519PublicKey.CallerGeometry
 
@@ -5,9 +6,6 @@ namespace Crypto.Ed25519.PublicKey.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-
-def publicKeyScope (windows : Bool) (base : Val) (s : Cpu) : BorrowScope :=
-  callScope (x86Profile windows) base (s.regs.get .rsp) (s.regs.get .rdi) (s.regs.get .rsi)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in

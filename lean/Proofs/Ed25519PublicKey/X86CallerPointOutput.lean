@@ -173,7 +173,7 @@ theorem callerPointMulReturn_fromMemory {base auth s} (input : PointMulReturnMem
     exact input.stack j fit
   have done : (run mulRestore s).ms = none :=
     (congrArg Cpu.ms (return_run s 392#64 7 input.live input.link)).trans
-      ((restored_live s 392#64 7).trans input.live)
+      ((Crypto.HMACSHA256.X86_64.restored_live s 392#64 7).trans input.live)
   exact fragmentPlacement_fromText (off := 612) (by decide +kernel)
     input.pc input.text input.code grants done
 

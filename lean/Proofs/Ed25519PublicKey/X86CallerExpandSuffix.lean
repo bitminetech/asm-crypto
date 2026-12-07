@@ -1,5 +1,5 @@
+import Proofs.Ed25519PublicKey.X86CallerExpandPrefix
 import Proofs.Ed25519PublicKey.X86ExpandSuffixAdmission
-import Proofs.Ed25519PublicKey.X86CallerSHAWrapperReturn
 
 namespace Crypto.Ed25519.PublicKey.X86_64
 
@@ -120,7 +120,7 @@ theorem expandSuffix_fromMemory {windows base auth s before seed returnPC}
     rfl
   · rw [returned, view.2.1]
     exact ret
-  · rw [returned, restored_live u 72#64 4]
+  · rw [returned, Crypto.HMACSHA256.X86_64.restored_live u 72#64 4]
     exact clamp.live
   · rw [returned, restored_register, show u.regs.get .rsp = _ from clamp.stack]
     exact (keep _ (by have h := i.isLt; omega)).trans (data.registers i)

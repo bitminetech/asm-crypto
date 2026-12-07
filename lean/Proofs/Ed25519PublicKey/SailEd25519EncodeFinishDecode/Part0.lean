@@ -31,7 +31,7 @@ private theorem agrees_2 (s : RegisterMachine)
 
 private theorem agrees_3 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage) s 0x3 := by
-  sail_decode32 (0x536333#32) in s under profile as polyInstruction
+  sail_decode32 (0x00536333#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage[idx]!) 0x3)
 
 private theorem agrees_4 (s : RegisterMachine)
@@ -41,7 +41,7 @@ private theorem agrees_4 (s : RegisterMachine)
 
 private theorem agrees_5 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage) s 0x5 := by
-  sail_decode32 (0x543023#32) in s under profile as polyInstruction
+  sail_decode32 (0x00543023#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage[idx]!) 0x5)
 
 private theorem agrees_6 (s : RegisterMachine)
@@ -51,7 +51,7 @@ private theorem agrees_6 (s : RegisterMachine)
 
 private theorem agrees_7 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage) s 0x7 := by
-  sail_decode32 (0x543423#32) in s under profile as polyInstruction
+  sail_decode32 (0x00543423#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage[idx]!) 0x7)
 
 private theorem agrees_8 (s : RegisterMachine)
@@ -61,7 +61,7 @@ private theorem agrees_8 (s : RegisterMachine)
 
 private theorem agrees_9 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage) s 0x9 := by
-  sail_decode32 (0x543823#32) in s under profile as polyInstruction
+  sail_decode32 (0x00543823#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage[idx]!) 0x9)
 
 private theorem agrees_a (s : RegisterMachine)
@@ -71,12 +71,12 @@ private theorem agrees_a (s : RegisterMachine)
 
 private theorem agrees_b (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage) s 0xb := by
-  sail_decode32 (0x543c23#32) in s under profile as polyInstruction
+  sail_decode32 (0x00543c23#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage[idx]!) 0xb)
 
 private theorem agrees_c (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage) s 0xc := by
-  sail_decode32 (0x643c23#32) in s under profile as polyInstruction
+  sail_decode32 (0x00643c23#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.encodeFinishImage[idx]!) 0xc)
 
 def ed25519encodefinishDecodeStarts0 : List Nat := [0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc]

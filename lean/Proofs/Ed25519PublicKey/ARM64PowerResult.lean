@@ -84,29 +84,38 @@ attribute [local irreducible] powerPrefix runDecoded powerFinished powerCopied p
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
+private theorem powerEpilogue_frameField (copied : Arm64.State) (p : Word)
+    (aligned : ((copied.sp + 64#64) &&& 15#64 == 0#64) = true)
+    (readable : ∀ i : Fin 12, copied.mem.canRead (copied.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    fieldAt (runDecoded powerRestore (powerStatusReady copied)) p = fieldAt copied p := by
+  have frame := powerStatus_frame copied
+  have alignedReady : (((powerStatusReady copied).sp + 64#64) &&& 15#64 == 0#64) = true := by
+    rw [frame.1]
+    exact aligned
+  have readableReady (i : Fin 12) : (powerStatusReady copied).mem.canRead
+      ((powerStatusReady copied).sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+    rw [frame.1, frame.2.1]
+    exact readable i
+  exact (powerEpilogue_field (powerStatusReady copied) p alignedReady readableReady).trans
+    (congrArg (fun mem => (readWords mem p).bytes) frame.2.1)
+
+private theorem powerReturned_shape (base : Word) (s : Arm64.State) :
+    powerReturned base s = runDecoded powerRestore (powerStatusReady (powerCopied base s)) := by
+  unfold powerReturned
+  rfl
+
+private theorem returnedPower_field {base s} (input : PowerReturnMath base s) :
+    fieldAt (powerReturned base s) (s.readReg64 .x2) = fieldAt (powerCopied base s) (s.readReg64 .x2) :=
+  (congrArg (fun out => fieldAt out (s.readReg64 .x2)) (powerReturned_shape base s)).trans
+    (powerEpilogue_frameField (powerCopied base s) _ input.aligned input.readable)
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3500000 in
 theorem powerReturned_reference {base s} (place : PowerPlacement base s) (input : PowerReturnMath base s) :
     ProductChain (fieldAt s (s.readReg64 .x0)) 255 exponent
       (fieldAt (powerReturned base s) (s.readReg64 .x2)) := by
   have refines := powerPrefix_reference base s _ place input.math 255 (by decide)
-  have memory : fieldAt (powerReturned base s) (s.readReg64 .x2) =
-      fieldAt (powerCopied base s) (s.readReg64 .x2) := by
-    let copied := powerCopied base s
-    let ready := powerStatusReady copied
-    have frame := powerStatus_frame copied
-    have aligned : ((ready.sp + 64#64) &&& 15#64 == 0#64) = true := by
-      change (((powerStatusReady copied).sp + 64#64) &&& 15#64 == 0#64) = true
-      rw [frame.1]
-      exact input.aligned
-    have readable : ∀ i : Fin 12, ready.mem.canRead
-        (ready.sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
-      intro i
-      change (powerStatusReady copied).mem.canRead
-        ((powerStatusReady copied).sp + 64#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true
-      rw [frame.1, frame.2.1]
-      exact input.readable i
-    unfold powerReturned
-    exact (powerEpilogue_field ready _ aligned readable).trans
-      (congrArg (fun mem => (readWords mem (s.readReg64 .x2)).bytes) frame.2.1)
+  have memory := returnedPower_field input
   have copied : fieldAt (powerCopied base s) ((powerFinished base s).readReg64 .x19) =
       powerAccumulator (powerFinished base s) := by
     unfold powerCopied

@@ -21,7 +21,7 @@ private theorem agrees_0 (s : RegisterMachine)
 
 private theorem agrees_1 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerOutputImage) s 0x1 := by
-  sail_decode32 (0x543023#32) in s under profile as polyInstruction
+  sail_decode32 (0x00543023#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerOutputImage[idx]!) 0x1)
 
 private theorem agrees_2 (s : RegisterMachine)
@@ -31,7 +31,7 @@ private theorem agrees_2 (s : RegisterMachine)
 
 private theorem agrees_3 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerOutputImage) s 0x3 := by
-  sail_decode32 (0x543423#32) in s under profile as polyInstruction
+  sail_decode32 (0x00543423#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerOutputImage[idx]!) 0x3)
 
 private theorem agrees_4 (s : RegisterMachine)
@@ -41,7 +41,7 @@ private theorem agrees_4 (s : RegisterMachine)
 
 private theorem agrees_5 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerOutputImage) s 0x5 := by
-  sail_decode32 (0x543823#32) in s under profile as polyInstruction
+  sail_decode32 (0x00543823#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerOutputImage[idx]!) 0x5)
 
 private theorem agrees_6 (s : RegisterMachine)
@@ -51,7 +51,7 @@ private theorem agrees_6 (s : RegisterMachine)
 
 private theorem agrees_7 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerOutputImage) s 0x7 := by
-  sail_decode32 (0x543c23#32) in s under profile as polyInstruction
+  sail_decode32 (0x00543c23#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.PublicKey.RISCV64.powerOutputImage[idx]!) 0x7)
 
 def ed25519poweroutputDecodeStarts0 : List Nat := [0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7]

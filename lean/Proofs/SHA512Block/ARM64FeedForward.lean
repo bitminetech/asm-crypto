@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.ARM64RoundLoop
 import Proofs.HMACSHA256.ARM64Memory
 
@@ -23,7 +24,7 @@ def feedPair (i : Nat) : List Arm64.Instr :=
     .addSubShift .W64 .ADD next next .x14 .LSL 0,
     .stp .W64 first next addr]
 
-def feedImage := (Crypto.SHA512SeedImage.ARM64.blocks.drop 211).take 16
+def feedImage := (Crypto.SHA512Blocks.Image.ARM64.drop 212).take 16
 
 theorem feed_decodes : Crypto.Poly1305.ARM64.checkStraightLine
     (Crypto.Poly1305.ARM64.routineImage feedImage) 0 ((List.range 4).flatMap feedPair) = true := by

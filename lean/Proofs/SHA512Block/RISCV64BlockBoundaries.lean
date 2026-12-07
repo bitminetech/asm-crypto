@@ -11,6 +11,9 @@ def oneBlockHeader : List Op :=
   [scalar (.branch .eq 12 0 0x58c#64) 4, scalar (.add 25 0 2) 2,
     scalar (.addi 28 0 16#64) 2]
 
+def blockGate := oneBlockHeader.take 1
+def blockSetup := oneBlockHeader.drop 1
+
 def oneBlockTail : List Op := countdownCode 12#5 (-0x584#64)
 
 set_option maxRecDepth 8192 in

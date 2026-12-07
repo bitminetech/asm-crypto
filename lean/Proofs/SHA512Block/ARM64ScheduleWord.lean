@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.ARM64FirstRound
 
 namespace Crypto.SHA512Block.ARM64
@@ -30,7 +31,7 @@ def scheduleWrite : List Arm64.Instr :=
 
 def scheduleWordCode := lateSigma ++ earlySigma ++ scheduleWrite
 
-def scheduleWordImage := (Crypto.SHA512SeedImage.ARM64.blocks.drop 10).take 14
+def scheduleWordImage := (Crypto.SHA512Blocks.Image.ARM64.drop 11).take 14
 
 theorem scheduleWord_decodes :
     checkStraightLine (routineImage scheduleWordImage) 0 scheduleWordCode = true := by decide +kernel

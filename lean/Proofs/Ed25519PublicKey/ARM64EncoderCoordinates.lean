@@ -1,4 +1,5 @@
-import Proofs.Ed25519PublicKey.ARM64CallerEncoderPower
+import Proofs.HMACSHA256.ARM64Memory
+import Proofs.Ed25519PublicKey.ARM64EncoderPowerBindingCore
 import Proofs.Ed25519PublicKey.ARM64EncoderArithmeticGeometry
 
 namespace Crypto.Ed25519.PublicKey.ARM64
@@ -6,6 +7,22 @@ namespace Crypto.Ed25519.PublicKey.ARM64
 open Crypto.ARM64.Imported (runDecoded)
 open Crypto.X25519.Add.ARM64 (readWords storeWords)
 open Crypto.Reference.SHA512Block (Word)
+
+private theorem readCoordinateWords_agree (m n : Arm64.Memory) (p : Word)
+    (same : ∀ j : Fin 32, m.cells (p + BitVec.ofNat 64 j.val) = n.cells (p + BitVec.ofNat 64 j.val)) :
+    readWords m p = readWords n p := by
+  have word (off : Nat) (bound : off ≤ 24) :
+      m.read64 (p + BitVec.ofNat 64 off) = n.read64 (p + BitVec.ofNat 64 off) := by
+    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+    intro j
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact same ⟨off + j.val, by omega⟩
+  have low : m.read64 p = n.read64 p := by simpa using word 0 (by decide)
+  have a : m.read64 (p + 8) = n.read64 (p + 8) := word 8 (by decide)
+  have b : m.read64 (p + 16) = n.read64 (p + 16) := word 16 (by decide)
+  have c : m.read64 (p + 24) = n.read64 (p + 24) := word 24 (by decide)
+  unfold readWords
+  rw [low, a, b, c]
 
 private theorem fieldsOfMemory {s t : Arm64.State} (address : Word) (same : s.mem = t.mem) :
     fieldAt s address = fieldAt t address := by unfold fieldAt; rw [same]
@@ -199,7 +216,7 @@ private theorem encoder_canonicalWords {base s} (path : PointEncodePlacement bas
         (Crypto.Ed25519.Freeze.reduceWords (readWords (encFreezeYEntry base s).mem ((encFreezeYEntry base s).readReg64 .x1))) := by
       unfold y encCanonY freezeOps
       exact (Crypto.Ed25519.Freeze.ARM64.serial _ path.freezeYAccess).1
-    apply readWords_agree
+    apply readCoordinateWords_agree
     intro j
     rw [written, FY.destination]
     have outside : 32 ≤ (x.sp + 32#64 + BitVec.ofNat 64 j.val - (x.sp + 64#64)).toNat := by

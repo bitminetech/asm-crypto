@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.ARM64LinkedPowerPath
 import Proofs.Ed25519PublicKey.ARM64CallerPowerSeed
 import Proofs.Ed25519PublicKey.ARM64PowerDestination
 

@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.X86CallerSHARounds
+import Proofs.Ed25519PublicKey.X86SHAFeedAdmission
 
 namespace Crypto.SHA512OneShot.X86_64
 
@@ -12,7 +12,7 @@ open Crypto.Ed25519.PublicKey.X86_64 (SHAUnpackMemory SHAScheduleMemory unpack_k
 private structure SHAScheduleResult (base : Val) (auth : Authority) (source : Cpu) : Prop where
   access : SchedulePlacement base auth 64 (unpackRun source 16)
   text : loaded blockImage base (expandedSchedule source)
-  pc : (expandedSchedule source).rip = base + 139#64
+  pc : (expandedSchedule source).rip = base + 142#64
   live : (expandedSchedule source).ms = none
   stack : (expandedSchedule source).regs.get .rsp = source.regs.get .rsp
   hash : (expandedSchedule source).regs.get .rdi = source.regs.get .rdi
@@ -27,7 +27,7 @@ private theorem callerSHASchedule_core {base auth source}
   let prepared := unpackRun source 16
   let expanded := expandedSchedule source
   have loader := unpackRun_effect source unpack.ready 16 (by decide)
-  have pc : prepared.rip = base + 56#64 := by
+  have pc : prepared.rip = base + 59#64 := by
     rw [show prepared.rip = _ from loader.pc, if_pos rfl, unpack.origin, BitVec.add_assoc]
     rfl
   have schedule : SHAScheduleMemory base auth prepared :=
@@ -35,7 +35,7 @@ private theorem callerSHASchedule_core {base auth source}
       by intro j fit; rw [show prepared.regs.get .rsp = _ from loader.stack]; exact read j fit,
       by intro j fit; rw [show prepared.regs.get .rsp = _ from loader.stack]; exact write j fit⟩
   obtain ⟨lane, text⟩ := seedSHASchedule_fromMemory schedule 64 16 (by decide) (by decide) loader.index
-  have can : canonical prepared.rip = true := by rw [pc]; exact (schedule.code.code 56 (by decide +kernel)).1
+  have can : canonical prepared.rip = true := by rw [pc]; exact (schedule.code.code 59 (by decide +kernel)).1
   have effect := extendScheduleRun_effect 64 prepared 16 (by decide) loader.ready can loader.index
   refine ⟨lane, text, ?_, effect.live, effect.stack.trans loader.stack, effect.hash.trans loader.hash⟩
   rw [show expanded.rip = _ from effect.pc, pc, if_pos (by decide : 64 ≠ 0 ∧ 16 + 64 = 80), BitVec.add_assoc]
@@ -55,9 +55,9 @@ private theorem shaFeedMemoryAfterRounds {base auth launch} (rounds : SHARoundsM
     (write : ∀ j < 64, canonical (launch.regs.get .rdi + BitVec.ofNat 64 j) = true ∧
       auth.writable (launch.regs.get .rdi + BitVec.ofNat 64 j)) :
     SHAFeedMemory base auth (runGroups launch 10) := by
-  have can : canonical launch.rip = true := by rw [rounds.pc]; exact (rounds.code.code 179 (by decide +kernel)).1
+  have can : canonical launch.rip = true := by rw [rounds.pc]; exact (rounds.code.code 182 (by decide +kernel)).1
   have loop := runGroups_effect launch rounds.live rounds.index can 10 (by decide)
-  have pc : (runGroups launch 10).rip = base + 1063#64 := by
+  have pc : (runGroups launch 10).rip = base + 1066#64 := by
     rw [loop.pc, rounds.pc, if_neg (by decide : ¬ (10 : Nat) < 10), BitVec.add_assoc]
     rfl
   have hash := runGroups_keeps_reg launch rounds.live rounds.index can 10 (by decide) .rdi (by decide) (by decide +kernel)
@@ -77,7 +77,7 @@ private noncomputable opaque shaCoreRounds {base auth s} (entry : SHARoundSetupM
   let launch := roundsEntry s
   obtain ⟨setup, text⟩ := seedSHARoundSetup_fromMemory entry
   have view := roundSetup_effect start entry.live
-  have launchPC : launch.rip = base + 179#64 := by
+  have launchPC : launch.rip = base + 182#64 := by
     rw [show launch.rip = _ from view.pc, show start.rip = _ from entry.pc, BitVec.add_assoc]
     rfl
   have table : launch.regs.get .rcx = base + 1136#64 := by

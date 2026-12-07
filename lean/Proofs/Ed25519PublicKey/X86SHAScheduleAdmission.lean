@@ -1,4 +1,4 @@
-import Proofs.Ed25519PublicKey.X86CallerSHAUnpack
+import Proofs.Ed25519PublicKey.X86SHAUnpackAdmission
 import Proofs.SHA512Block.X86SchedulePublicTrace
 
 namespace Crypto.Ed25519.PublicKey.X86_64
@@ -10,7 +10,7 @@ open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.X86_64.FieldReplay (loaded)
 
 structure SHAScheduleMemory (base : Val) (auth : Authority) (s : Cpu) : Prop where
-  origin : s.rip = base + 56#64
+  origin : s.rip = base + 59#64
   text : loaded blockImage base s
   code : CodeAuthority blockImage base auth
   live : s.ms = none
@@ -61,7 +61,7 @@ private theorem scheduleWordPlacement {base auth s} (entry : SHAScheduleMemory b
         change canonical (scheduleCursor s + BitVec.ofNat 64 j) = true ∧ auth.writable _
         rw [cursor, wordOffset, BitVec.add_assoc, ← BitVec.ofNat_add]
         exact entry.write _ (by omega)
-  exact fragmentPlacement_fromText (off := 56) (by decide +kernel) entry.origin entry.text entry.code grant
+  exact fragmentPlacement_fromText (off := 59) (by decide +kernel) entry.origin entry.text entry.code grant
     (scheduleWord_effect s entry.live).2
 
 set_option maxRecDepth 8192 in
@@ -78,16 +78,16 @@ theorem seedSHASchedule_fromMemory {base auth s} (entry : SHAScheduleMemory base
     have text := fragment_keepsText body entry.code entry.text
     have step := scheduleWordControl s entry.live
     have live := (scheduleWord_effect s entry.live).2
-    have pc : mid.rip = base + 130#64 := by
+    have pc : mid.rip = base + 133#64 := by
       rw [show mid.rip = _ from step.1, entry.origin, BitVec.add_assoc]
       rfl
     have back : canonical (mid.rip + 9#64 + (-83#64)) = true := by
       rw [pc]
       simp only [BitVec.add_assoc]
-      exact (entry.code.code 56 (by decide +kernel)).1
+      exact (entry.code.code 59 (by decide +kernel)).1
     have branch := indexLatch_effect mid live 80#64 (-83#64) back
     have jump : MachineSeedAccess decodeChunk blockImage base auth mid scheduleLatch :=
-      fragmentPlacement_fromText (off := 130) (by decide +kernel) pc text entry.code
+      fragmentPlacement_fromText (off := 133) (by decide +kernel) pc text entry.code
         ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩ branch.2.2.1
     have after := fragment_keepsText jump entry.code text
     by_cases done : n = 0
@@ -103,7 +103,7 @@ theorem seedSHASchedule_fromMemory {base auth s} (entry : SHAScheduleMemory base
         rw [BitVec.lt_def, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
         change i + 1 < 80
         omega
-      have nextPC : next.rip = base + 56#64 := by
+      have nextPC : next.rip = base + 59#64 := by
         rw [show next.rip = _ from branch.2.2.2, show mid.regs.get .rbp = _ from step.2.2.1,
           index, ← show BitVec.ofNat 64 (i + 1) = BitVec.ofNat 64 i + 1#64 from BitVec.ofNat_add i 1,
           if_pos less, pc]

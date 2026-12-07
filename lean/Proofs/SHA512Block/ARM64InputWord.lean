@@ -1,3 +1,4 @@
+import Models.SHA512BlocksImage
 import Proofs.SHA512Block.ARM64FirstRound
 
 namespace Crypto.SHA512Block.ARM64
@@ -14,7 +15,7 @@ def loadWordCode : List Arm64.Instr :=
 def loadWordLatch : List Arm64.Instr :=
   [.addSubImm .W64 .SUBS .x15 .x15 1#12 false, .bCond .NE (-16#64)]
 
-def loadWordImage := (Crypto.SHA512SeedImage.ARM64.blocks.drop 4).take 5
+def loadWordImage := (Crypto.SHA512Blocks.Image.ARM64.drop 5).take 5
 
 theorem loadWord_decodes :
     checkStraightLine (routineImage loadWordImage) 0 (loadWordCode ++ loadWordLatch) = true := by

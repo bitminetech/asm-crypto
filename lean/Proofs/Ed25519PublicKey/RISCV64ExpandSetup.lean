@@ -1,5 +1,7 @@
+import Proofs.HMACSHA256.EncodedByteList
+import Proofs.Poly1305.RISCV64CallerFrame
 import Proofs.Ed25519PublicKey.RISCV64PointSnapshot
-import Proofs.SHA512Block.RISCV64SeedWrapperData
+import Proofs.SHA512Block.RISCV64SeedDescriptor
 
 namespace Crypto.Ed25519.PublicKey.RISCV64
 
@@ -18,7 +20,7 @@ def expandHeader : List Op :=
 def expandCopy := snapshotCode 11#5 24 4
 
 def expandCall : List Op :=
-  [scalar (.add 10 0 2) 2, scalar (.add 11 0 8) 2, .core (.core (.jal 1#5 (-3898#64)))]
+  [scalar (.add 10 0 2) 2, scalar (.add 11 0 8) 2, .core (.core (.jal 1#5 (-3994#64)))]
 
 def expandSaveImage := Ed25519PublicKeyImage.RISCV64.expand.take 14
 def expandSave (s : CPU) := execute (callerEnter 64) s
@@ -61,7 +63,7 @@ structure ExpandCallView (s out : CPU) : Prop where
   stack : out.reg 2#5 = s.reg 2#5
   savedDst : out.reg 8#5 = s.reg 8#5
   link : out.reg 1#5 = s.pc + 8#64
-  target : out.pc = s.pc - 3894#64
+  target : out.pc = s.pc - 3990#64
 
 theorem expandCall_effect (s : CPU) : ExpandCallView s (execute expandCall s) := by
   constructor <;>
@@ -112,7 +114,7 @@ structure ExpandHashEntryView (s out : CPU) (seed : Vector UInt8 32) : Prop wher
   source : seedWrapperSource out = s.reg 2#5 + 24#64
   seedBytes : ∀ i : Fin 32, out.mem.read8 (seedWrapperSource out + BitVec.ofNat 64 i.val) = seed[i.val].toBitVec
   link : out.reg 1#5 = s.pc + 50#64
-  target : out.pc = s.pc - 3852#64
+  target : out.pc = s.pc - 3948#64
 
 private theorem seedSnapshot_words (s : CPU) (seed : Vector UInt8 32) (inv : ExpandSeedPlacement s seed)
     (i : Fin 4) :
@@ -141,7 +143,7 @@ private theorem seedSnapshot_bytes (s : CPU) (seed : Vector UInt8 32) (inv : Exp
   rw [BitVec.add_assoc, ← BitVec.ofNat_add, lo] at source target
   exact target.symm.trans (source.trans (inv.bytes i))
 
-private theorem expandTargetOffset (p : BitVec 64) : p + 42#64 - 3894#64 = p - 3852#64 := by
+private theorem expandTargetOffset (p : BitVec 64) : p + 42#64 - 3990#64 = p - 3948#64 := by
   simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
@@ -176,6 +178,54 @@ theorem expandHashEntry_effect (s : CPU) (seed : Vector UInt8 32) (inv : ExpandS
   · exact call.link.trans ((congrArg (fun p : Addr => p + 8#64) pc).trans (by
       rw [BitVec.add_assoc]
       rfl))
-  · exact call.target.trans ((congrArg (fun p : Addr => p - 3894#64) pc).trans (expandTargetOffset s.pc))
+  · exact call.target.trans ((congrArg (fun p : Addr => p - 3990#64) pc).trans (expandTargetOffset s.pc))
+
+set_option maxRecDepth 8192 in
+theorem expandHashEntry_encodes (s : CPU) (seed : Vector UInt8 32) (inv : ExpandSeedPlacement s seed) :
+    Crypto.HMACSHA256.EncodedByteList (expandHashEntry s).mem ((expandHashEntry s).reg 10#5)
+      (⟨56, 24, ⟨seed.toArray⟩⟩ : Crypto.Reference.ByteList) := by
+  have entry := expandHashEntry_effect s seed inv
+  have call := expandCall_effect (expandCopied s)
+  have desc : (expandHashEntry s).reg 10#5 = s.reg 2#5 := entry.descriptor
+  have headWord (i : Fin 3) :
+      (expandHashEntry s).mem.read64 (s.reg 2#5 + BitVec.ofNat 64 (8 * i.val)) = headerWord i.val :=
+    (congrArg (fun (m : Arm64.Memory) => m.read64 (s.reg 2#5 + BitVec.ofNat 64 (8 * i.val))) call.memory).trans
+      (header_kept s seed inv i)
+  have bytesSize : (⟨seed.toArray⟩ : ByteArray).size = 32 := by simp [ByteArray.size]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [desc]
+    simpa only [Nat.mul_zero, BitVec.add_zero] using headWord ⟨0, by decide⟩
+  · rw [desc]
+    exact headWord ⟨1, by decide⟩
+  · change (expandHashEntry s).mem.read64 (seedWrapperDescriptor (expandHashEntry s) + 16#64) =
+      BitVec.ofNat 64 (⟨seed.toArray⟩ : ByteArray).size
+    rw [bytesSize]
+    exact entry.len
+  · intro j
+    have inSeed : j.val < 32 := by
+      have within : j.val < (⟨seed.toArray⟩ : ByteArray).size := j.isLt
+      simpa only [bytesSize] using within
+    have original := entry.seedBytes ⟨j.val, inSeed⟩
+    rw [entry.source] at original
+    change (expandHashEntry s).mem.read8 ((expandHashEntry s).reg 10#5 + BitVec.ofNat 64 (24 + j.val)) =
+      (⟨seed.toArray⟩ : ByteArray)[j.val]!.toBitVec
+    rw [desc, BitVec.ofNat_add, ← BitVec.add_assoc, original]
+    rw [getElem!_pos (⟨seed.toArray⟩ : ByteArray) j.val j.isLt]
+    rfl
+
+set_option maxRecDepth 8192 in
+theorem expandHashEntry_keepsOutside (s : CPU) (seed : Vector UInt8 32) (inv : ExpandSeedPlacement s seed) (p : Addr)
+    (headerAway : 24 ≤ (p - s.reg 2#5).toNat) (copyAway : 32 ≤ (p - (s.reg 2#5 + 24#64)).toNat) :
+    (expandHashEntry s).mem.cells p = s.mem.cells p := by
+  let head := expandHeaderRun s
+  let copied := expandCopied s
+  have init := expandHeader_effect s
+  have copy : PointSnapshot head copied 11#5 24 4 := seedSnapshot s seed inv
+  have call := expandCall_effect copied
+  rw [show (expandHashEntry s).mem = _ from call.memory, show copied.mem = _ from copy.memory,
+    snapshotBase, show head.reg 2#5 = _ from init.stack]
+  exact (writeWords_outside _ _ _ 4 _ copyAway).trans
+    (by rw [show head.mem = _ from init.memory]; exact writeWords_outside _ _ _ 3 _ headerAway)
+
 
 end Crypto.Ed25519.PublicKey.RISCV64
