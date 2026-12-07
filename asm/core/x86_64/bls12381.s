@@ -1180,20 +1180,22 @@ FUNCTION crypto_bls_g1_compress
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     IS_ZERO %rbx, 96, 48
-    jnz     1f
-    ZERO    %rbp, 0, 48
-    movb    $0xC0, (%rbp)
-    jmp     9f
-1:  C2      crypto_bls_g1_affine, %rbx, 0, %rsp, GC_XY
+    mov     $0x80, %r12d
+    mov     $0xC0, %eax
+    cmove   %rax, %r12
+    C2      crypto_bls_g1_affine, %rbx, 0, %rsp, GC_XY
     C2      crypto_bls_fp_to_bytes, %rbp, 0, %rsp, GC_XY
     C2      crypto_bls_fp_sign_bit, %rsp, GC_BIT, %rsp, GC_XY + 48
     mov     GC_BIT(%rsp), %rax
     shl     $5, %eax
-    or      $0x80, %eax
+    or      %r12d, %eax
     or      %al, (%rbp)
-9:  mov     $CRYPTO_OK, %eax
+    mov     $CRYPTO_OK, %eax
     LEAVE   GC_SIZE
 END_FUNCTION crypto_bls_g1_compress
+
+/* Keep the subsequent linked BLS entry addresses stable. */
+.space 0x2b
 
 /* ---------------------------------------------------------------- Fp2 */
 

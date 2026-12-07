@@ -130,6 +130,11 @@ RECIPES = {
         "tests/runner/lean/BlsG1AffineVectors.lean",
         "tests/runner/lean/CheckBlsG1Affine.lean",
     ),
+    "bls-g1-compress": (
+        "Proofs.BlsG1CompressEqual",
+        "tests/runner/lean/BlsG1CompressVectors.lean",
+        "tests/runner/lean/CheckBlsG1Compress.lean",
+    ),
     "bls-g2-affine": (
         "Proofs.BlsG2AffineEqual",
         "tests/runner/lean/BlsG2AffineVectors.lean",

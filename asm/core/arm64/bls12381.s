@@ -1165,25 +1165,25 @@ END_FUNCTION crypto_bls_g1_decode
 .set GC_SIZE, 112
 FUNCTION crypto_bls_g1_compress
     ENTER   0, GC_SIZE
-    mov     x19, x0
-    mov     x20, x1
-    IS_ZERO x19, 96, 48
-    b.ne    1f
-    ZERO    x20, 0, 48
-    mov     w9, #0xC0
-    strb    w9, [x20]
-    b       9f
-1:  C2      crypto_bls_g1_affine, x19, 0, sp, GC_XY
-    C2      crypto_bls_fp_to_bytes, x20, 0, sp, GC_XY
+    mov     x20, x0
+    mov     x19, x1
+    IS_ZERO x20, 96, 48
+    cset    x21, eq
+    C2      crypto_bls_g1_affine, x20, 0, sp, GC_XY
+    C2      crypto_bls_fp_to_bytes, x19, 0, sp, GC_XY
     C2      crypto_bls_fp_sign_bit, sp, GC_BIT, sp, GC_XY + 48
     ldr     x9, [sp, #GC_BIT]
-    ldrb    w10, [x20]
+    ldrb    w10, [x19]
     orr     w10, w10, #0x80
+    orr     w10, w10, w21, lsl #6
     orr     w10, w10, w9, lsl #5
-    strb    w10, [x20]
-9:  mov     x0, #CRYPTO_OK
+    strb    w10, [x19]
+    mov     x0, #CRYPTO_OK
     LEAVE   0, GC_SIZE
 END_FUNCTION crypto_bls_g1_compress
+
+/* Keep the subsequent linked BLS entry addresses stable. */
+.space 0x18
 
 /* ---------------------------------------------------------------- Fp2 */
 

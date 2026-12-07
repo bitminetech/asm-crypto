@@ -1256,23 +1256,24 @@ FUNCTION crypto_bls_g1_compress
     mv      s1, a0
     mv      s2, a1
     IS_ZERO s1, 96, 48
-    bnez    t0, 1f
-    ZERO    s2, 0, 48
-    li      t0, 0xC0
-    sb      t0, 0(s2)
-    j       9f
-1:  C2      crypto_bls_g1_affine, s1, 0, sp, GC_XY
+    seqz    s3, t0
+    slli    s3, s3, 6
+    addi    s3, s3, 0x80
+    C2      crypto_bls_g1_affine, s1, 0, sp, GC_XY
     C2      crypto_bls_fp_to_bytes, s2, 0, sp, GC_XY
     C2      crypto_bls_fp_sign_bit, sp, GC_BIT, sp, GC_XY + 48
     ld      t0, GC_BIT(sp)
     lbu     t1, 0(s2)
-    ori     t1, t1, 0x80
+    or      t1, t1, s3
     slli    t0, t0, 5
     or      t1, t1, t0
     sb      t1, 0(s2)
-9:  li      a0, CRYPTO_OK
+    li      a0, CRYPTO_OK
     LEAVE   GC_SIZE
 END_FUNCTION crypto_bls_g1_compress
+
+/* Keep the subsequent linked BLS entry addresses stable. */
+.space 0x14
 
 /* ---------------------------------------------------------------- Fp2 */
 
