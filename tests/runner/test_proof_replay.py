@@ -216,8 +216,12 @@ class ReplayProvenance(unittest.TestCase):
         jobs = [{"name": "build", "status": "completed", "conclusion": "success"},
                 {"name": "failed-proofs", "status": "completed", "conclusion": "failure"},
                 {"name": "active-proofs", "status": "in_progress", "conclusion": None}]
-        with patch.object(bootstrap.subprocess, "check_output", return_value="\n".join(map(json.dumps, jobs))):
+        with patch.object(bootstrap.subprocess, "check_output",
+                          return_value="\n".join(map(json.dumps, jobs))) as api:
             self.assertEqual(bootstrap.successful_ci_jobs(self.repository, 30), {"build"})
+        self.assertIn("--paginate", api.call_args.args[0])
+        self.assertIn(f"repos/{self.repository}/actions/runs/30/jobs?filter=latest&per_page=20",
+                      api.call_args.args[0])
 
     def test_partial_model_archive_requires_its_build_job_to_have_passed(self):
         workflow = {"id": 200, "path": ".github/workflows/ci.yml"}

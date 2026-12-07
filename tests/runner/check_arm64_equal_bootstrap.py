@@ -83,7 +83,7 @@ def validate_ci_run(run, registered, repository, expected_sha=None, *, partial_b
 def successful_ci_jobs(repository, run_id):
     """Get the completed successful jobs in the current registered run attempt."""
     raw = subprocess.check_output([
-        "gh", "api", "--paginate", f"repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100",
+        "gh", "api", "--paginate", f"repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=20",
         "--jq", ".jobs[] | tojson",
     ], text=True)
     jobs = [json.loads(line) for line in raw.splitlines()]
