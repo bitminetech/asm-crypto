@@ -1,5 +1,5 @@
 import Proofs.Ed25519FePow.ARM64LoopStart
-import Proofs.Ed25519PublicKey.ARM64LinkedMemoryFrame
+import Proofs.Ed25519PublicKey.ARM64LinkedMemoryFrameCore
 
 namespace Crypto.Ed25519.FePow.ARM64
 

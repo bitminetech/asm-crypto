@@ -1,7 +1,7 @@
 import Proofs.Ed25519ScalarReduce.ARMChildCalls
 import Proofs.Ed25519ScalarReduce.ARMArguments
 import Proofs.Ed25519ScalarReduce.ARMConstants
-import Proofs.Ed25519PublicKey.ARM64LinkedGrants
+import Proofs.Ed25519PublicKey.ARM64LinkedGrantsCore
 
 namespace Crypto.Ed25519.ScalarReduce.ARM64
 

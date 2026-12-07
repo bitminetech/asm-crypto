@@ -1,5 +1,6 @@
 import Proofs.Ed25519FePow.ARM64Exit
 import Proofs.Ed25519FePow.ARM64LoopTrace
+import Proofs.Ed25519PublicKey.ARM64CallerReturnTrace
 
 namespace Crypto.Ed25519.FePow.ARM64
 

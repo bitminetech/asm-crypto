@@ -1,5 +1,7 @@
 import Proofs.Ed25519FePow.ARM64Contract
-import Proofs.Ed25519PublicKey.ARM64CallerEntryTrace
+import Proofs.Ed25519PublicKey.ARM64CallerSaveTrace
+import Proofs.Ed25519PublicKey.ARM64PowerSeed
+import Proofs.Ed25519PublicKey.ARM64LinkedGrantsCore
 
 namespace Crypto.Ed25519.FePow.ARM64
 

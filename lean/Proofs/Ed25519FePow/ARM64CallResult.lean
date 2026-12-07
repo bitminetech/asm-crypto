@@ -1,7 +1,8 @@
 import Proofs.Ed25519FePow.ARM64Bindings
 import Proofs.Ed25519FePow.ARM64Boundary
 import Proofs.Ed25519FePow.ExponentWords
-import Proofs.Ed25519PublicKey.ARM64MulEntryGrants
+import Proofs.Ed25519PublicKey.ARM64AddressGeometry
+import Proofs.Ed25519PublicKey.ARM64SnapshotGrants
 
 namespace Crypto.Ed25519.FePow.ARM64
 

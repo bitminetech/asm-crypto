@@ -1,5 +1,5 @@
 import Proofs.Ed25519FePow.RISCV64Exit
-import Proofs.Ed25519PublicKey.RISCV64CalleeABI
+import Proofs.Ed25519PublicKey.RISCV64PointReturnABI
 import Proofs.Ed25519PublicKey.ARM64PointSlotGeometry
 
 namespace Crypto.Ed25519.FePow.RISCV64
