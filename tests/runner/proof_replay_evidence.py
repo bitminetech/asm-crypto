@@ -61,6 +61,12 @@ RECIPES = {
         "tests/runner/lean/SHA512BlocksVectors.lean",
         "tests/runner/lean/CheckSHA512Blocks.lean",
     ),
+    "sha512-final": (
+        "Proofs.SHA512Final.AllEqual",
+        "tests/runner/generate_sha512_final_vectors.py",
+        "tests/runner/lean/SHA512FinalVectors.lean",
+        "tests/runner/lean/CheckSHA512Final.lean",
+    ),
     "sha512-one-shot": (
         "Proofs.SHA512OneShot.AllEqual",
         "tests/runner/lean/SHA512DigestVectors.lean",

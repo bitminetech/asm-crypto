@@ -1058,6 +1058,34 @@ jobs:
         with:
           name: sha512-blocks-equal-checked
           path: checked/checked-equal-sha512-blocks.json
+      - name: Validate SHA-512 finalization on the seven targets
+        if: >-
+          matrix.shard == 2 &&
+          (vars.SHA512_FINAL_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_FINAL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-final-proofs'))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.SHA512_FINAL_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.SHA512_FINAL_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
+          fi
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha512-final-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --sha512-final \
+            --candidate candidate --evidence proof-downloads/sha512-final-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/sha512-final-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-sha512-final.json
+      - name: Publish SHA-512 finalization technical receipt
+        if: >-
+          matrix.shard == 2 &&
+          (vars.SHA512_FINAL_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_FINAL_EXPECTED_MANIFEST_SHA256 != '') &&
+          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-final-proofs'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: sha512-final-equal-checked
+          path: checked/checked-equal-sha512-final.json
       - name: Validate Ed25519 field multiplication on the seven targets
         if: >-
           matrix.shard == 0 &&

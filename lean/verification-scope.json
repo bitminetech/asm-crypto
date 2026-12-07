@@ -3730,6 +3730,111 @@
     "expected_manifest_sha256_variable": "SHA512_BLOCKS_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-sha512-blocks.json"
   },
+  "sha512_final_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_final"
+        ],
+        "statement_modules": {
+          "crypto_sha512_final": "lean/Proofs/SHA512Final/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_final": "Crypto.SHA512Final.ARM64.sha512_final.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_final"
+        ],
+        "statement_modules": {
+          "crypto_sha512_final": "lean/Proofs/SHA512Final/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_final": "Crypto.SHA512Final.X86_64.sha512_final.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_sha512_final"
+        ],
+        "statement_modules": {
+          "crypto_sha512_final": "lean/Proofs/SHA512Final/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_final": "Crypto.SHA512Final.RISCV64.sha512_final.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_final"
+        ],
+        "statement_modules": {
+          "crypto_sha512_final": "lean/Proofs/SHA512Final/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_final": "Crypto.SHA512Final.ARM64.sha512_final.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_final"
+        ],
+        "statement_modules": {
+          "crypto_sha512_final": "lean/Proofs/SHA512Final/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_final": "Crypto.SHA512Final.X86_64.sha512_final.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_final"
+        ],
+        "statement_modules": {
+          "crypto_sha512_final": "lean/Proofs/SHA512Final/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_final": "Crypto.SHA512Final.ARM64.sha512_final.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_final"
+        ],
+        "statement_modules": {
+          "crypto_sha512_final": "lean/Proofs/SHA512Final/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_final": "Crypto.SHA512Final.X86_64.sha512_final.equal"
+        }
+      }
+    },
+    "reference": {
+      "standard_section": "FIPS 180-4 \u00a75.1.2 and \u00a76.4.2",
+      "entry": "Crypto.Reference.SHA512Final.finalize",
+      "modules": [
+        "lean/Reference/SHA512Final.lean",
+        "lean/Reference/SHA512Block.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE and EthLib.Base.ByteOrder.toBE"
+    },
+    "image": "lean/Models/SHA512CallerRebindImage.lean",
+    "artifact_check": "tests/runner/check_sha512_final_linked_images.py",
+    "runtime_binding": "Exact linked Final instructions, both resolved calls to the checked compressor, the addressed round constants, and the RV64 Sail fetch suffixes 1300 and 0100.",
+    "expected_manifest_variable": "SHA512_FINAL_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SHA512_FINAL_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-sha512-final.json"
+  },
   "sha512_one_shot_equal": {
     "proof_id": "equal",
     "targets": {

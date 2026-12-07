@@ -472,6 +472,19 @@ SHA512_BLOCKS = Proof(
 )
 
 
+def check_sha512_final_artifacts(build, nm, root):
+    from check_sha512_final_linked_images import check
+    return check(build, root=root, nm=nm)
+
+
+SHA512_FINAL = Proof(
+    "sha512-final", "SHA512Final", "docs/reference/sha-512.md",
+    ("crypto_sha512_final",), check_sha512_final_artifacts, KECCAK.targets,
+    module="SHA512Final.AllEqual", review_name="sha512-final",
+    result_functions=SHA512_INIT.result_functions,
+)
+
+
 def check_sha512_one_shot_artifacts(build, nm, root):
     from check_sha512_linked_images import check
     return check(build, nm, root)
@@ -1920,6 +1933,7 @@ def main():
     selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
     selection.add_argument("--sha512-one-shot", dest="proof", action="store_const", const=SHA512_ONE_SHOT)
     selection.add_argument("--sha512-blocks", dest="proof", action="store_const", const=SHA512_BLOCKS)
+    selection.add_argument("--sha512-final", dest="proof", action="store_const", const=SHA512_FINAL)
     selection.add_argument("--ed25519-fe-mul", dest="proof", action="store_const", const=ED25519_FE_MUL)
     selection.add_argument("--kzg-fr-neg", dest="proof", action="store_const", const=KZG_FR_NEG)
     selection.add_argument("--kzg-bit-reversal", dest="proof", action="store_const", const=KZG_BIT_REVERSAL)
