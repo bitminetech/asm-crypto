@@ -1332,10 +1332,26 @@ LOCAL_FUNCTION crypto_bls_fp2_inverse
 END_FUNCTION crypto_bls_fp2_inverse
 
 /*
- * crypto_bls_fp2_sqrt(result, a) -> status: a square root of a, by the steps
- * of Fp2.sqrt. CRYPTO_INVALID_ENCODING when a is not a square; nothing is
- * written then. result may be a.
+ * crypto_bls_fp2_sqrt(a, result) -> status: exact EthLib complex-method root.
+ * Only the final returned status controls whether the result is written.
+ * Real-input selection and the root orientation use value selection.
+ * result may be a.
  */
+.macro Q2_EQUAL lo, hi
+    lea     \lo(%rsp), %rcx
+    lea     \hi(%rsp), %rdx
+    xor     %eax, %eax
+    mov     $6, %r9d
+81: mov     (%rcx), %r8
+    xor     (%rdx), %r8
+    or      %r8, %rax
+    add     $8, %rcx
+    add     $8, %rdx
+    dec     %r9d
+    jnz     81b
+    test    %rax, %rax
+.endm
+
 .set Q2_S, 0
 .set Q2_T, 48
 .set Q2_C0, 96
@@ -1343,51 +1359,63 @@ END_FUNCTION crypto_bls_fp2_inverse
 .set Q2_SIZE, 200
 LOCAL_FUNCTION crypto_bls_fp2_sqrt
     ENTER   Q2_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    IS_ZERO %rbp, 48, 48
-    jnz     3f
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_C0, %rbp, 0
-    test    %rax, %rax
-    jnz     1f
-    ZERO    %rsp, Q2_C1, 48
-    jmp     7f
-1:  C2      crypto_bls_fp_neg, %rsp, Q2_T, %rbp, 0
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_C1, %rsp, Q2_T
-    test    %rax, %rax
-    jnz     8f
-    ZERO    %rsp, Q2_C0, 48
-    jmp     7f
-3:  FMUL    %rsp, Q2_S, %rbp, 0, %rbp, 0
-    FMUL    %rsp, Q2_T, %rbp, 48, %rbp, 48
-    FADD    %rsp, Q2_S, %rsp, Q2_S, %rsp, Q2_T
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_S, %rsp, Q2_S
-    test    %rax, %rax
-    jnz     8f
+    mov     %rsi, %rbx                      /* pending output */
+    mov     %rdi, %rbp                      /* input */
+    lea     918f(%rip), %r14
+    FMUL    %rsp, Q2_T, %rbp, 0, %rbp, 0     /* norm */
+    FMUL    %rsp, Q2_S, %rbp, 48, %rbp, 48
+    FADD    %rsp, Q2_T, %rsp, Q2_T, %rsp, Q2_S
+    C3      crypto_bls_fp_pow, %rsp, Q2_S, %rsp, Q2_T, %r14, 0
+    FMUL    %rsp, Q2_C0, %rsp, Q2_S, %rsp, Q2_S
+    Q2_EQUAL Q2_C0, Q2_T
+    sete    %r12b                           /* norm is a square */
     FADD    %rsp, Q2_T, %rbp, 0, %rsp, Q2_S
     lea     Q2_T(%rsp), %rdi
-    lea     Q2_T(%rsp), %rsi
+    mov     %rdi, %rsi
     lea     903f(%rip), %rdx
     call    crypto_bls_fp_mul
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_C0, %rsp, Q2_T
+    mov     48(%rbp), %rax                 /* delta := a0 on real inputs */
+    or      56(%rbp), %rax
+    or      64(%rbp), %rax
+    or      72(%rbp), %rax
+    or      80(%rbp), %rax
+    or      88(%rbp), %rax
     test    %rax, %rax
-    jz      4f
-    FSUB    %rsp, Q2_T, %rbp, 0, %rsp, Q2_S
-    lea     Q2_T(%rsp), %rdi
-    lea     Q2_T(%rsp), %rsi
-    lea     903f(%rip), %rdx
-    call    crypto_bls_fp_mul
-    C2      crypto_bls_fp_sqrt, %rsp, Q2_C0, %rsp, Q2_T
-    test    %rax, %rax
-    jnz     8f
-4:  FADD    %rsp, Q2_T, %rsp, Q2_C0, %rsp, Q2_C0
+    .set Q2_I, 0
+    .rept 6
+        mov     Q2_I(%rbp), %rdx
+        mov     (Q2_T+Q2_I)(%rsp), %rsi
+        cmovz   %rdx, %rsi
+        mov     %rsi, (Q2_T+Q2_I)(%rsp)
+        .set Q2_I, Q2_I+8
+    .endr
+    C3      crypto_bls_fp_pow, %rsp, Q2_C0, %rsp, Q2_T, %r14, 0
+    FMUL    %rsp, Q2_S, %rsp, Q2_C0, %rsp, Q2_C0
+    Q2_EQUAL Q2_S, Q2_T
+    sete    %r13b                           /* candidate squares to delta */
+    FADD    %rsp, Q2_T, %rsp, Q2_C0, %rsp, Q2_C0
     C2      crypto_bls_fp_inverse, %rsp, Q2_T, %rsp, Q2_S
     FMUL    %rsp, Q2_C1, %rbp, 48, %rsp, Q2_S
-7:  COPY    %rbx, 0, %rsp, Q2_C0, 96
-    mov     $CRYPTO_OK, %eax
-    LEAVE   Q2_SIZE
+    test    %r12b, %r12b
+    jz      8f                              /* public return status */
+    test    %r13b, %r13b
+    .set Q2_I, 0
+    .rept 6
+        mov     (Q2_C0+Q2_I)(%rsp), %rax
+        mov     (Q2_C1+Q2_I)(%rsp), %rdx
+        mov     %rax, %rsi
+        cmovz   %rdx, %rax
+        cmovz   %rsi, %rdx
+        mov     %rax, Q2_I(%rbx)
+        mov     %rdx, (48+Q2_I)(%rbx)
+        .set Q2_I, Q2_I+8
+    .endr
+    xor     %eax, %eax
+    jmp     9f
 8:  mov     $CRYPTO_INVALID_ENCODING, %eax
-    LEAVE   Q2_SIZE
+9:  LEAVE   Q2_SIZE
+    /* Keep unchanged linked function and constant addresses. */
+    .fill 14, 1, 0x90
 END_FUNCTION crypto_bls_fp2_sqrt
 
 /* crypto_bls_fp2_sign_bit(bit, a): Fp2.signBit: that of c1 when c1 is not 0, else that of c0. */
@@ -1724,7 +1752,7 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     lea     HU_RHS(%rsp), %rsi
     lea     901f(%rip), %rdx
     call    crypto_bls_fp2_add
-    C2      crypto_bls_fp2_sqrt, %rsp, HU_Y, %rsp, HU_RHS
+    C2      crypto_bls_fp2_sqrt, %rsp, HU_RHS, %rsp, HU_Y
     test    %rax, %rax
     jnz     8f
     C2      crypto_bls_fp2_sign_bit, %rsp, HU_BIT, %rsp, HU_Y
@@ -2009,12 +2037,12 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     F2MUL   %rsp, SW_X1, %rsp, SW_S, %rsp, SW_T
 2:  COPY    %rsp, SW_X, %rsp, SW_X1, 96
     C2      crypto_bls_swu_g, %rsp, SW_GX, %rsp, SW_X  /* gx1 = x1^3 + A' x1 + B' */
-    C2      crypto_bls_fp2_sqrt, %rsp, SW_Y, %rsp, SW_GX
+    C2      crypto_bls_fp2_sqrt, %rsp, SW_GX, %rsp, SW_Y
     test    %rax, %rax
     jz      3f
     F2MUL   %rsp, SW_X, %rsp, SW_ZU2, %rsp, SW_X1      /* x2 = zu2 x1 */
     C2      crypto_bls_swu_g, %rsp, SW_GX, %rsp, SW_X
-    C2      crypto_bls_fp2_sqrt, %rsp, SW_Y, %rsp, SW_GX
+    C2      crypto_bls_fp2_sqrt, %rsp, SW_GX, %rsp, SW_Y
     test    %rax, %rax
     jnz     8f
 3:  C2      crypto_bls_fp2_sgn0, %rsp, SW_BIT, %rbp, 0

@@ -6057,6 +6057,95 @@
       }
     }
   },
+  "bls_fp2_sqrt_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.ARM64.bls_fp2_sqrt.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/X86_64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.bls_fp2_sqrt.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.RISCV64.bls_fp2_sqrt.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.ARM64.bls_fp2_sqrt.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/X86_64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.bls_fp2_sqrt.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.ARM64.bls_fp2_sqrt.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp2_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sqrt": "lean/Proofs/BlsFp2Sqrt/X86_64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sqrt": "Crypto.BlsFp2Sqrt.X86_64.bls_fp2_sqrt.equal"
+        }
+      }
+    }
+  },
   "bls_fp12_conjugate_equal": {
     "proof_id": "equal",
     "targets": {

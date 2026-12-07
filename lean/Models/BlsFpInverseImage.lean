@@ -36,7 +36,7 @@ def arm64Instructions : List (Array UInt8) := [
 
 def arm64BlsG1AffineCall : Nat × String := (160, "80820191e1030091b4faff97")
 def arm64BlsFp2InverseCall : Nat × String := (80, "60020091e103009130f3ff97")
-def arm64BlsFp2SqrtCall : Nat × String := (360, "e0c30091e1030091bef2ff97")
+def arm64BlsFp2SqrtCall : Nat × String := (376, "e0c30091e1030091baf2ff97")
 
 def x86CallSite : Nat := 30
 def x86PowDelta : Int := -672
@@ -68,7 +68,7 @@ def x86Instructions : List (Array UInt8) := [
 
 def x86BlsG1AffineCall : Nat × String := (191, "488d7d60488d3424e8fcddffff")
 def x86BlsFp2InverseCall : Nat × String := (78, "4889df4889e6e82dd1ffff")
-def x86BlsFp2SqrtCall : Nat × String := (479, "488d7c2430488d3424e8fcceffff")
+def x86BlsFp2SqrtCall : Nat × String := (451, "488d7c2430488d3424e818cfffff")
 
 def riscvCallSite : Nat := 42
 def riscvPowDelta : Int := -464
@@ -116,6 +116,6 @@ def riscvInstructions : List (Array UInt8) := [
 
 def riscvBlsG1AffineCall : Nat × String := (112, "130509068a85efe00fff")
 def riscvBlsFp2InverseCall : Nat × String := (50, "26858a85efd0fffa")
-def riscvBlsFp2SqrtCall : Nat × String := (260, "08188a85efd0dfe4")
+def riscvBlsFp2SqrtCall : Nat × String := (272, "08188a85efd01fe4")
 
 end Crypto.BlsFpInverse

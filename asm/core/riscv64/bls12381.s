@@ -1433,10 +1433,26 @@ END_FUNCTION crypto_bls_fp2_inverse
     .fill   19, 2, 0x0001
 
 /*
- * crypto_bls_fp2_sqrt(result, a) -> status: a square root of a, by the steps
- * of Fp2.sqrt. CRYPTO_INVALID_ENCODING when a is not a square; nothing is
- * written then. result may be a.
+ * crypto_bls_fp2_sqrt(a, result) -> status: exact EthLib complex-method root.
+ * Only the final returned status controls whether the result is written.
+ * Real-input selection and the root orientation use value selection.
+ * result may be a.
  */
+.macro Q2_EQUAL lo, hi
+    ADDR    a1, sp, \lo
+    ADDR    a2, sp, \hi
+    li      a3, 6
+    li      a5, 0
+81: ld      a4, 0(a1)
+    ld      a0, 0(a2)
+    xor     a4, a4, a0
+    or      a5, a5, a4
+    addi    a1, a1, 8
+    addi    a2, a2, 8
+    addi    a3, a3, -1
+    bnez    a3, 81b
+.endm
+
 .set Q2_S, 0
 .set Q2_T, 48
 .set Q2_C0, 96
@@ -1444,46 +1460,68 @@ END_FUNCTION crypto_bls_fp2_inverse
 .set Q2_SIZE, 192
 LOCAL_FUNCTION crypto_bls_fp2_sqrt
     ENTER   Q2_SIZE
-    mv      s1, a0
-    mv      s2, a1
+    mv      s1, a1                          # pending output
+    mv      s2, a0                          # input
+    lla     s5, 918f
+    FMUL    sp, Q2_T, s2, 0, s2, 0          # norm
+    FMUL    sp, Q2_S, s2, 48, s2, 48
+    FADD    sp, Q2_T, sp, Q2_T, sp, Q2_S
+    C3      crypto_bls_fp_pow, sp, Q2_S, sp, Q2_T, s5, 0
+    FMUL    sp, Q2_C0, sp, Q2_S, sp, Q2_S
+    Q2_EQUAL Q2_C0, Q2_T
+    seqz    s3, a5                          # norm is a square
+    FADD    sp, Q2_T, s2, 0, sp, Q2_S
+    lla     a2, 903f
+    ADDR    a0, sp, Q2_T
+    mv      a1, a0
+    call    crypto_bls_fp_mul
     IS_ZERO s2, 48, 48
-    bnez    t0, 3f
-    C2      crypto_bls_fp_sqrt, sp, Q2_C0, s2, 0 # c1 = 0: sqrt(c0), else (0, sqrt(-c0))
-    bnez    a0, 1f
-    ZERO    sp, Q2_C1, 48
-    j       7f
-1:  C2      crypto_bls_fp_neg, sp, Q2_T, s2, 0
-    C2      crypto_bls_fp_sqrt, sp, Q2_C1, sp, Q2_T
-    bnez    a0, 8f
-    ZERO    sp, Q2_C0, 48
-    j       7f
-3:  FMUL    sp, Q2_S, s2, 0, s2, 0          # n = c0^2 + c1^2, s = sqrt(n)
-    FMUL    sp, Q2_T, s2, 48, s2, 48
-    FADD    sp, Q2_S, sp, Q2_S, sp, Q2_T
-    C2      crypto_bls_fp_sqrt, sp, Q2_S, sp, Q2_S
-    bnez    a0, 8f
-    FADD    sp, Q2_T, s2, 0, sp, Q2_S       # sqrt((c0 + s) / 2)
-    lla     a2, 903f
-    ADDR    a0, sp, Q2_T
-    ADDR    a1, sp, Q2_T
-    call    crypto_bls_fp_mul
-    C2      crypto_bls_fp_sqrt, sp, Q2_C0, sp, Q2_T
-    beqz    a0, 4f
-    FSUB    sp, Q2_T, s2, 0, sp, Q2_S       # else sqrt((c0 - s) / 2)
-    lla     a2, 903f
-    ADDR    a0, sp, Q2_T
-    ADDR    a1, sp, Q2_T
-    call    crypto_bls_fp_mul
-    C2      crypto_bls_fp_sqrt, sp, Q2_C0, sp, Q2_T
-    bnez    a0, 8f
-4:  FADD    sp, Q2_T, sp, Q2_C0, sp, Q2_C0  # c1 = a1 / (2 c0)
+    seqz    a5, t0
+    neg     a5, a5                          # mask for real inputs
+    addi    a1, sp, Q2_T
+    mv      a2, s2
+    li      a3, 6
+5:  ld      a4, 0(a1)
+    ld      a0, 0(a2)
+    xor     a0, a0, a4
+    and     a0, a0, a5
+    xor     a4, a4, a0
+    sd      a4, 0(a1)
+    addi    a1, a1, 8
+    addi    a2, a2, 8
+    addi    a3, a3, -1
+    bnez    a3, 5b
+    C3      crypto_bls_fp_pow, sp, Q2_C0, sp, Q2_T, s5, 0
+    FMUL    sp, Q2_S, sp, Q2_C0, sp, Q2_C0
+    Q2_EQUAL Q2_S, Q2_T
+    snez    s0, a5                          # swap if c² != delta
+    neg     s0, s0
+    FADD    sp, Q2_T, sp, Q2_C0, sp, Q2_C0
     C2      crypto_bls_fp_inverse, sp, Q2_T, sp, Q2_S
     FMUL    sp, Q2_C1, s2, 48, sp, Q2_S
-7:  COPY    s1, 0, sp, Q2_C0, 96
+    beqz    s3, 8f                          # public return status
+    addi    a1, sp, Q2_C0
+    mv      a2, s1
+    li      a3, 6
+6:  ld      a4, 0(a1)
+    ld      a5, 48(a1)
+    mv      a0, a4
+    xor     a0, a0, a5
+    and     a0, a0, s0
+    xor     a4, a4, a0
+    xor     a5, a5, a0
+    sd      a4, 0(a2)
+    sd      a5, 48(a2)
+    addi    a1, a1, 8
+    addi    a2, a2, 8
+    addi    a3, a3, -1
+    bnez    a3, 6b
     li      a0, CRYPTO_OK
-    LEAVE   Q2_SIZE
+    j       9f
 8:  li      a0, CRYPTO_INVALID_ENCODING
-    LEAVE   Q2_SIZE
+9:  LEAVE   Q2_SIZE
+    /* Keep following linked addresses after RV64 call relaxation. */
+    .fill 3, 2, 0x0001
 END_FUNCTION crypto_bls_fp2_sqrt
 
 /*
@@ -1873,7 +1911,7 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     ADDR    a1, sp, HU_RHS
     lla     a2, 901f
     call    crypto_bls_fp2_add
-    C2      crypto_bls_fp2_sqrt, sp, HU_Y, sp, HU_RHS
+    C2      crypto_bls_fp2_sqrt, sp, HU_RHS, sp, HU_Y
     bnez    a0, 8f
     C2      crypto_bls_fp2_sign_bit, sp, HU_BIT, sp, HU_Y
     ld      t0, HU_BIT(sp)
@@ -2165,11 +2203,11 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     F2MUL   sp, SW_X1, sp, SW_S, sp, SW_T
 2:  COPY    sp, SW_X, sp, SW_X1, 96
     C2      crypto_bls_swu_g, sp, SW_GX, sp, SW_X # gx1 = x1^3 + A' x1 + B'
-    C2      crypto_bls_fp2_sqrt, sp, SW_Y, sp, SW_GX
+    C2      crypto_bls_fp2_sqrt, sp, SW_GX, sp, SW_Y
     beqz    a0, 3f
     F2MUL   sp, SW_X, sp, SW_ZU2, sp, SW_X1 # x2 = zu2 x1
     C2      crypto_bls_swu_g, sp, SW_GX, sp, SW_X
-    C2      crypto_bls_fp2_sqrt, sp, SW_Y, sp, SW_GX
+    C2      crypto_bls_fp2_sqrt, sp, SW_GX, sp, SW_Y
     bnez    a0, 8f
 3:  C2      crypto_bls_fp2_sgn0, sp, SW_BIT, s2, 0
     C2      crypto_bls_fp2_sgn0, sp, SW_BIT + 8, sp, SW_Y
