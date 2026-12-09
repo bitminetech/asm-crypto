@@ -130,4 +130,23 @@ theorem pool_body_value (s : Cpu) (start width : Nat) (base : Word) (live : s.ms
   nlinarith
 
 
+theorem pool_body_frame (s : Cpu) (start width : Nat) (base : Word) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 (start + 146 + width))
+    (fits : start + 260 + width ≤ Standard.x86ADXModulusOffset + 40) :
+    let out := execute (poolMulBody start width) s
+    out.mem = s.mem ∧ out.ms = none ∧ out.regs.get .rdx = s.regs.get .rdx ∧
+    out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rbx = s.regs.get .rbx ∧
+    out.regs.get .rsp = s.regs.get .rsp := by
+  let mid := execute (poolColumns start width) s
+  have col := pool_columns_effect s start width base live pc fits
+  have frame := flush_effect mid col.2.2.2.2.1
+  rw [poolMulBody, Crypto.BlsFpMul.X86_64.execute_append]
+  change (execute finishCarries mid).mem = s.mem ∧ _
+  exact ⟨frame.2.2.2.2.1.trans col.2.2.2.1, frame.2.2.2.2.2.1,
+    (frame.2.2.2.2.2.2 .rdx (by decide) (by decide) (by decide)).trans col.2.2.2.2.2.1,
+    (frame.2.2.2.2.2.2 .rsi (by decide) (by decide) (by decide)).trans col.2.2.2.2.2.2.1,
+    (frame.2.2.2.2.2.2 .rbx (by decide) (by decide) (by decide)).trans col.2.2.2.2.2.2.2.1,
+    (frame.2.2.2.2.2.2 .rsp (by decide) (by decide) (by decide)).trans col.2.2.2.2.2.2.2.2.1⟩
+
+
 end Crypto.BlsFpMul.X86_64.ADX

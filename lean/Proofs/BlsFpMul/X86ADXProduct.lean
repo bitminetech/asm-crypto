@@ -93,4 +93,22 @@ theorem product_body_value (s : Cpu) (live : s.ms = none) (top : s.regs.get .r15
   nlinarith
 
 
+theorem product_body_frame (s : Cpu) (live : s.ms = none) :
+    let out := execute productBody s
+    out.mem = s.mem ∧ out.ms = none ∧ out.regs.get .rdx = s.regs.get .rdx ∧
+    out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rbx = s.regs.get .rbx ∧
+    out.regs.get .rsp = s.regs.get .rsp := by
+  let mid := execute columns s
+  have col := columns_effect s live
+  have frame := flush_effect mid col.2.2.2.2.1
+  have shape : productBody = columns ++ finishCarries := by decide +kernel
+  rw [shape, Crypto.BlsFpMul.X86_64.execute_append]
+  change (execute finishCarries mid).mem = s.mem ∧ _
+  exact ⟨frame.2.2.2.2.1.trans col.2.2.2.1, frame.2.2.2.2.2.1,
+    (frame.2.2.2.2.2.2 .rdx (by decide) (by decide) (by decide)).trans col.2.2.2.2.2.1,
+    (frame.2.2.2.2.2.2 .rsi (by decide) (by decide) (by decide)).trans col.2.2.2.2.2.2.1,
+    (frame.2.2.2.2.2.2 .rbx (by decide) (by decide) (by decide)).trans col.2.2.2.2.2.2.2.1,
+    (frame.2.2.2.2.2.2 .rsp (by decide) (by decide) (by decide)).trans col.2.2.2.2.2.2.2.2.1⟩
+
+
 end Crypto.BlsFpMul.X86_64.ADX
