@@ -27,19 +27,19 @@ private theorem aes_of_poly {width : Nat} {ast : instruction} {op : Crypto.Poly1
   next off r d eq =>
     change ast = _ at eq
     subst ast
-    simp [polyInstruction, chachaInstruction, hmacInstruction, expanded, shaInstruction, scalar, scalarOp] at project
+    simp [polyInstruction, chachaInstruction, hmacInstruction, expanded, shaInstruction, Crypto.RISCV64.SailPort.scalar, scalarOp] at project
   next r d eq =>
     change ast = _ at eq
     subst ast
-    simp [polyInstruction, chachaInstruction, hmacInstruction, expanded, shaInstruction, scalar, scalarOp] at project
+    simp [polyInstruction, chachaInstruction, hmacInstruction, expanded, shaInstruction, Crypto.RISCV64.SailPort.scalar, scalarOp] at project
   next imm r d eq =>
     change ast = _ at eq
     subst ast
-    simp [polyInstruction, chachaInstruction, hmacInstruction, expanded, shaInstruction, scalar, scalarOp] at project
+    simp [polyInstruction, chachaInstruction, hmacInstruction, expanded, shaInstruction, Crypto.RISCV64.SailPort.scalar, scalarOp] at project
   next off r eq =>
     change ast = _ at eq
     subst ast
-    simp [polyInstruction, chachaInstruction, hmacInstruction, expanded, shaInstruction, scalar, scalarOp] at project
+    simp [polyInstruction, chachaInstruction, hmacInstruction, expanded, shaInstruction, Crypto.RISCV64.SailPort.scalar, scalarOp] at project
   next =>
     rw [project]
     rfl
