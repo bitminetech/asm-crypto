@@ -13,7 +13,7 @@ import check_bls_fp_mul_standard_images as mulstandard
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = ROOT / "lean/Models/BlsG1DoubleStandardImage.lean"
 old.LEAF = "crypto_bls_g1_double_standard"
-old.SIZES = {"arm64": 0x28c, "x86_64": 0x3e6, "riscv64": 0x1a2}
+old.SIZES = {"arm64": 0x28c, "x86_64": 0x3cb, "riscv64": 0x192}
 old.CALLEES = (add, sub, mul)
 old.ORDER = (mul, mul, mul, add, mul, sub, sub, add, add, add, mul,
              add, sub, sub, mul, add, add, add, sub, add, mul)

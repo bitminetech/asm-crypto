@@ -16,14 +16,14 @@ open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 def program := routineImage Crypto.BlsG1Double.StandardImage.arm64Instructions
 
 def capture : List Arm64.Instr :=
-  saveCode 96#64 ++ [.addSubImm .W64 .SUB .sp .sp 528#12 false, move .x19 .x1, move .x20 .x0]
+  saveCode 96#64 ++ [.addSubImm .W64 .SUB .sp .sp 480#12 false, move .x19 .x1, move .x20 .x0]
 
 def address (reg : Arm64.Reg) : Operand → Arm64.Instr
   | .input i => addImm reg .x20 (BitVec.ofNat 12 (48 * i.val))
   | .temporary i => addImm reg .sp (BitVec.ofNat 12 (48 * i.val))
 
 def arguments (stage : Stage) : List Arm64.Instr :=
-  [address .x0 stage.left, address .x1 stage.right, address .x2 (.temporary stage.out)]
+  [address .x0 stage.left, address .x1 stage.right, address .x2 (.temporary stage.output)]
 
 def delta : Crypto.BlsG1Double.Operation → Int
   | .add => Crypto.BlsG1Double.StandardImage.arm64AddDelta
@@ -31,13 +31,13 @@ def delta : Crypto.BlsG1Double.Operation → Int
   | .mul => Crypto.BlsG1Double.StandardImage.arm64MulDelta
 
 def call (stage : Stage) (offset : Nat) : Arm64.Instr :=
-  .bl (BitVec.ofInt 64 (delta stage.op - offset))
+  .bl (BitVec.ofInt 64 (delta stage.operation - offset))
 
 def operations : List Arm64.Instr :=
   (List.zipWith (fun stage offset => arguments stage ++ [call stage offset]) stages Crypto.BlsG1Double.StandardImage.arm64Calls).flatten
 
 def release : List Arm64.Instr :=
-  [.moveWide .W64 .MOVZ .x0 0#16 0, addImm .sp .sp 528] ++ restoreCode 96#64
+  [.moveWide .W64 .MOVZ .x0 0#16 0, addImm .sp .sp 480] ++ restoreCode 96#64
 
 def code : List Arm64.Instr := capture ++ operations ++ Crypto.BlsG1Double.ARM64.zeroTest ++ Crypto.BlsG1Double.ARM64.selectArgs ++ Crypto.BlsG1Double.ARM64.select ++ release
 

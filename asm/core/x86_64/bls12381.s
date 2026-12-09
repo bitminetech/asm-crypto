@@ -7292,9 +7292,9 @@ END_FUNCTION crypto_bls_fp_mul_standard
     .quad   0x89F3FFFCFFFCFFFD
 
 /* Staged standard ABI: disjoint point and result. */
-.set GD_U, 480
+.set GD_U, 48
 LOCAL_FUNCTION crypto_bls_g1_double_standard
-    ENTER   536
+    ENTER   488
     mov     %rsi, %rbx
     mov     %rdi, %rbp
     C3      crypto_bls_fp_mul_standard, %rbp, 0, %rbp, 0, %rsp, GD_A
@@ -7326,5 +7326,5 @@ LOCAL_FUNCTION crypto_bls_g1_double_standard
     mov     %rax, \off(%rbx)
     .endr
     xor     %eax, %eax
-    LEAVE   536
+    LEAVE   488
 END_FUNCTION crypto_bls_g1_double_standard
