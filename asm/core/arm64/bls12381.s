@@ -7708,10 +7708,13 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
 /* ---------------------------------------------------------------- Constants */
 
+.macro BLS_FP_MODULUS
+    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+.endm
     .p2align 3
 /* p, -p^-1 mod 2^64, 2^384 mod p, 2^768 mod p (Fp.lean) */
 900:
-    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+    BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
     .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA
@@ -7926,6 +7929,7 @@ LOCAL_FUNCTION crypto_bls_g1_add_select
 END_FUNCTION crypto_bls_g1_add_select
 
 /* Staged standard entry, with its own multiplication body. */
+    .p2align 3
 LOCAL_FUNCTION crypto_bls_fp_mul_standard
     LEAF_ENTER
     mov     x3, x0
@@ -7935,7 +7939,7 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     ldp     x3, x4, [x1]
     ldp     x5, x6, [x1, #16]
     ldp     x7, x8, [x1, #32]
-    adr     x20, 900b
+    adr     x20, 898f
     mov     x9, #0
     mov     x10, #0
     mov     x11, #0
@@ -8036,3 +8040,8 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     mov     x0, #CRYPTO_OK
     LEAF_LEAVE
 END_FUNCTION crypto_bls_fp_mul_standard
+
+    .p2align 3
+898:
+    BLS_FP_MODULUS
+    .quad   0x89F3FFFCFFFCFFFD

@@ -6727,10 +6727,13 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
 /* ---------------------------------------------------------------- Constants */
 
+.macro BLS_FP_MODULUS
+    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+.endm
     .p2align 3
 /* p, -p^-1 mod 2^64, 2^384 mod p, 2^768 mod p (Fp.lean) */
 900:
-    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+    BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
     .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA
@@ -6938,6 +6941,7 @@ LOCAL_FUNCTION crypto_bls_g1_add_select
 END_FUNCTION crypto_bls_g1_add_select
 
 /* Staged standard entry, with its own multiplication body. */
+    .p2align 3
 LOCAL_FUNCTION crypto_bls_fp_mul_standard
     push    %rbx
     UNWIND_PUSH %rbx
@@ -6992,24 +6996,24 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     adox    %rax, %r15
     adcx    %rax, %r15
     mov     %r8, %rdx                       /* q = T0 * -p^-1 mod 2^64 */
-    imul    900b+BLS_FP_RECORD_INVERSE(%rip), %rdx
+    imul    898f+BLS_FP_RECORD_INVERSE(%rip), %rdx
     xor     %eax, %eax                      /* T = (T + q * p) / 2^64 */
-    mulx    900b(%rip), %rax, %rbp
+    mulx    898f(%rip), %rax, %rbp
     adcx    %rax, %r8
     adox    %rbp, %r9
-    mulx    900b+8(%rip), %rax, %rbp
+    mulx    898f+8(%rip), %rax, %rbp
     adcx    %rax, %r9
     adox    %rbp, %r10
-    mulx    900b+16(%rip), %rax, %rbp
+    mulx    898f+16(%rip), %rax, %rbp
     adcx    %rax, %r10
     adox    %rbp, %r11
-    mulx    900b+24(%rip), %rax, %rbp
+    mulx    898f+24(%rip), %rax, %rbp
     adcx    %rax, %r11
     adox    %rbp, %r12
-    mulx    900b+32(%rip), %rax, %rbp
+    mulx    898f+32(%rip), %rax, %rbp
     adcx    %rax, %r12
     adox    %rbp, %r13
-    mulx    900b+40(%rip), %rax, %rbp
+    mulx    898f+40(%rip), %rax, %rbp
     adcx    %rax, %r13
     adox    %rbp, %r14
     mov     $0, %eax
@@ -7070,13 +7074,13 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     add     %rdx, %r14
     adc     $0, %r15
     mov     %r8, %rcx                       /* q = T0 * -p^-1 mod 2^64 */
-    imul    900b+BLS_FP_RECORD_INVERSE(%rip), %rcx
-    mov     900b(%rip), %rax                /* T = (T + q * p) / 2^64 */
+    imul    898f+BLS_FP_RECORD_INVERSE(%rip), %rcx
+    mov     898f(%rip), %rax                /* T = (T + q * p) / 2^64 */
     mul     %rcx
     add     %rax, %r8
     adc     $0, %rdx
     mov     %rdx, %rbp
-    mov     900b+8(%rip), %rax
+    mov     898f+8(%rip), %rax
     mul     %rcx
     add     %rbp, %rax
     adc     $0, %rdx
@@ -7084,7 +7088,7 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     adc     $0, %rdx
     mov     %rax, %r8
     mov     %rdx, %rbp
-    mov     900b+16(%rip), %rax
+    mov     898f+16(%rip), %rax
     mul     %rcx
     add     %rbp, %rax
     adc     $0, %rdx
@@ -7092,7 +7096,7 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     adc     $0, %rdx
     mov     %rax, %r9
     mov     %rdx, %rbp
-    mov     900b+24(%rip), %rax
+    mov     898f+24(%rip), %rax
     mul     %rcx
     add     %rbp, %rax
     adc     $0, %rdx
@@ -7100,7 +7104,7 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     adc     $0, %rdx
     mov     %rax, %r10
     mov     %rdx, %rbp
-    mov     900b+32(%rip), %rax
+    mov     898f+32(%rip), %rax
     mul     %rcx
     add     %rbp, %rax
     adc     $0, %rdx
@@ -7108,7 +7112,7 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     adc     $0, %rdx
     mov     %rax, %r11
     mov     %rdx, %rbp
-    mov     900b+40(%rip), %rax
+    mov     898f+40(%rip), %rax
     mul     %rcx
     add     %rbp, %rax
     adc     $0, %rdx
@@ -7122,17 +7126,17 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     .endr
 .endif
     mov     %r8, %rax                       /* T - p when T >= p */
-    sub     900b(%rip), %rax
+    sub     898f(%rip), %rax
     mov     %r9, %rcx
-    sbb     900b+8(%rip), %rcx
+    sbb     898f+8(%rip), %rcx
     mov     %r10, %rdx
-    sbb     900b+16(%rip), %rdx
+    sbb     898f+16(%rip), %rdx
     mov     %r11, %rsi
-    sbb     900b+24(%rip), %rsi
+    sbb     898f+24(%rip), %rsi
     mov     %r12, %rbx
-    sbb     900b+32(%rip), %rbx
+    sbb     898f+32(%rip), %rbx
     mov     %r13, %rbp
-    sbb     900b+40(%rip), %rbp
+    sbb     898f+40(%rip), %rbp
     sbb     $0, %r14
     cmovae  %rax, %r8
     cmovae  %rcx, %r9
@@ -7166,3 +7170,8 @@ LOCAL_FUNCTION crypto_bls_fp_mul_standard
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp_mul_standard
+
+    .p2align 3
+898:
+    BLS_FP_MODULUS
+    .quad   0x89F3FFFCFFFCFFFD

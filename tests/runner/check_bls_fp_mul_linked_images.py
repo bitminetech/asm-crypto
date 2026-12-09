@@ -135,19 +135,27 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     base_off = symbols[next(sym for o, kind, sym in relocs if kind == 'R_RISCV_PCREL_LO12_I')]
                     require(base_off == object_entry + off,
                             f"{target}: the low relocation must reference the high relocation site")
-                elif os_name == 'macos' and isa == 'x86_64':
-                    fields, off = [], 0
+                elif os_name == 'macos' and isa == 'x86_64' and relocs:
+                    fields, addends, off = [], [], 0
                     for instruction in object_chunks:
                         field = x86_rip_field(instruction)
                         if field is not None:
                             fields.append(off + field)
+                            addends.append(struct.unpack_from('<i', instruction, field)[0])
                         off += len(instruction)
                     require(sorted(relocs) == [(o, 'X86_64_RELOC_SIGNED', '_crypto_kzg_recover_cells_and_kzg_proofs')
                                               for o in fields],
                             f"{target}: unexpected Mach-O modulus relocations")
-                    target_off = object_text.find(CONSTANT)
-                    require(target_off >= 0 and target_off == object_text.rfind(CONSTANT),
-                            f"{target}: expected one canonical modulus table in the object")
+                    symbols = [row.split() for row in subprocess.check_output([nm, '-an', obj], text=True).splitlines()]
+                    anchors = [int(row[0], 16) for row in symbols if len(row) == 3 and
+                               row[1] == 'T' and row[2] == '_crypto_kzg_recover_cells_and_kzg_proofs']
+                    require(len(anchors) == 1, f"{target}: missing unique Mach-O relocation anchor")
+                    targets = [anchors[0] + a for a in addends]
+                    offsets = 6 * [48, 0, 8, 16, 24, 32, 40] + [0, 8, 16, 24, 32, 40]
+                    require(len(targets) == len(offsets), f"{target}: wrong modulus access count")
+                    target_off = targets[0] - offsets[0]
+                    require([a - target_off for a in targets] == offsets,
+                            f"{target}: Mach-O relocations do not target one modulus record")
                 else:
                     require(not relocs,
                             f"BLS Fp mul artifact mismatch: {(target, relocs)}")
