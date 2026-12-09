@@ -26,6 +26,22 @@ theorem staged_moves_effect (s : State) :
     State.readReg, State.writeReg, State.readReg64, State.writeReg64, State.setPC,
     State.advancePC, RegFile.read, RegFile.write, BitVec.add_assoc]
 
+theorem staged_pool_decode :
+    (Standard.arm64Instructions[10]?).bind Crypto.Keccak256.ARM64.decodeChunk =
+      some (.adr false .x20 (BitVec.ofNat 64 (Standard.arm64ModulusOffset - 40))) := by
+  decide +kernel
+
+def stagedStatus : Instr := .moveWide .W64 .MOVZ .x0 0 0
+
+theorem staged_status_decode :
+    (Standard.arm64Instructions[Standard.arm64Instructions.length - 5]?).bind
+      Crypto.Keccak256.ARM64.decodeChunk = some stagedStatus := by decide +kernel
+
+theorem staged_status_effect (s : State) :
+    runDecoded [stagedStatus] s = (s.writeReg64 .x0 0).setPC (s.pc + 4#64) := by
+  simp [stagedStatus, runDecoded, execInstWithSvc, execMoveWide, State.readReg,
+    State.writeReg, State.writeReg64, State.setPC, State.advancePC]
+
 /-- The staged entry has the original frame, then four argument moves. -/
 theorem staged_frame_bytes :
     Standard.arm64Instructions.take 3 = arm64Instructions.take 3 := by decide +kernel
