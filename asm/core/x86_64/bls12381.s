@@ -445,55 +445,6 @@ LOCAL_FUNCTION crypto_bls_fp_add
     ret
 END_FUNCTION crypto_bls_fp_add
 
-/* Temporary migration entry: (a, b, result) -> CRYPTO_OK; result is disjoint. */
-LOCAL_FUNCTION crypto_bls_fp_add_standard
-    UNWIND_END_PROLOGUE
-    mov     %rdi, %rax
-    mov     %rdx, %rdi
-    mov     %rsi, %rdx
-    mov     %rax, %rsi
-    mov     (%rsi), %rax
-    mov     8(%rsi), %rcx
-    mov     16(%rsi), %r8
-    mov     24(%rsi), %r9
-    mov     32(%rsi), %r10
-    mov     40(%rsi), %r11
-    add     (%rdx), %rax
-    adc     8(%rdx), %rcx
-    adc     16(%rdx), %r8
-    adc     24(%rdx), %r9
-    adc     32(%rdx), %r10
-    adc     40(%rdx), %r11
-    sbb     %rsi, %rsi                      /* -1 on a carry out */
-    mov     %rax, (%rdi)                    /* the sum, then the sum - p when it is p or more */
-    mov     %rcx, 8(%rdi)
-    mov     %r8, 16(%rdi)
-    mov     %r9, 24(%rdi)
-    mov     %r10, 32(%rdi)
-    mov     %r11, 40(%rdi)
-    sub     900f(%rip), %rax
-    sbb     900f+8(%rip), %rcx
-    sbb     900f+16(%rip), %r8
-    sbb     900f+24(%rip), %r9
-    sbb     900f+32(%rip), %r10
-    sbb     900f+40(%rip), %r11
-    sbb     $0, %rsi                        /* borrow when sum < p and no carry out */
-    cmovc   (%rdi), %rax
-    cmovc   8(%rdi), %rcx
-    cmovc   16(%rdi), %r8
-    cmovc   24(%rdi), %r9
-    cmovc   32(%rdi), %r10
-    cmovc   40(%rdi), %r11
-    mov     %rax, (%rdi)
-    mov     %rcx, 8(%rdi)
-    mov     %r8, 16(%rdi)
-    mov     %r9, 24(%rdi)
-    mov     %r10, 32(%rdi)
-    mov     %r11, 40(%rdi)
-    xor     %eax, %eax
-    ret
-END_FUNCTION crypto_bls_fp_add_standard
-
 /* crypto_bls_fp_sub(result, a, b): a - b mod p, for a, b < p. result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp_sub
     UNWIND_END_PROLOGUE
@@ -6984,3 +6935,52 @@ LOCAL_FUNCTION crypto_bls_g1_add_select
     mov     $CRYPTO_OK, %eax
     LEAVE   8
 END_FUNCTION crypto_bls_g1_add_select
+
+/* Temporary migration entry: (a, b, result) -> CRYPTO_OK; result is disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_add_standard
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rax
+    mov     %rdx, %rdi
+    mov     %rsi, %rdx
+    mov     %rax, %rsi
+    mov     (%rsi), %rax
+    mov     8(%rsi), %rcx
+    mov     16(%rsi), %r8
+    mov     24(%rsi), %r9
+    mov     32(%rsi), %r10
+    mov     40(%rsi), %r11
+    add     (%rdx), %rax
+    adc     8(%rdx), %rcx
+    adc     16(%rdx), %r8
+    adc     24(%rdx), %r9
+    adc     32(%rdx), %r10
+    adc     40(%rdx), %r11
+    sbb     %rsi, %rsi                      /* -1 on a carry out */
+    mov     %rax, (%rdi)                    /* the sum, then the sum - p when it is p or more */
+    mov     %rcx, 8(%rdi)
+    mov     %r8, 16(%rdi)
+    mov     %r9, 24(%rdi)
+    mov     %r10, 32(%rdi)
+    mov     %r11, 40(%rdi)
+    sub     900b(%rip), %rax
+    sbb     900b+8(%rip), %rcx
+    sbb     900b+16(%rip), %r8
+    sbb     900b+24(%rip), %r9
+    sbb     900b+32(%rip), %r10
+    sbb     900b+40(%rip), %r11
+    sbb     $0, %rsi                        /* borrow when sum < p and no carry out */
+    cmovc   (%rdi), %rax
+    cmovc   8(%rdi), %rcx
+    cmovc   16(%rdi), %r8
+    cmovc   24(%rdi), %r9
+    cmovc   32(%rdi), %r10
+    cmovc   40(%rdi), %r11
+    mov     %rax, (%rdi)
+    mov     %rcx, 8(%rdi)
+    mov     %r8, 16(%rdi)
+    mov     %r9, 24(%rdi)
+    mov     %r10, 32(%rdi)
+    mov     %r11, 40(%rdi)
+    xor     %eax, %eax
+    ret
+END_FUNCTION crypto_bls_fp_add_standard
