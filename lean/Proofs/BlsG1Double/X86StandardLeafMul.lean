@@ -85,6 +85,7 @@ theorem run_mul {base : Val} (c : Invocation base) {i : Fin 10} {a b : BlsG1Doub
       ∃ answer, Crypto.BlsFpMul.X86_64.StandardCall.NativeResult s out answer ∧
       wordsAt (afterSave s).mem (s.regs.get .rdi) = wordsAt s.mem (s.regs.get .rdi) ∧
       wordsAt (afterSave s).mem (s.regs.get .rsi) = wordsAt s.mem (s.regs.get .rsi) ∧
+      Crypto.BlsFpMul.X86_64.StandardCall.Inputs s (Image.mul.address base) ∧
       trace = Crypto.BlsFpMul.X86_64.StandardCall.observe Crypto.BlsFpMul.X86_64.StandardCall.stagedCode s := by
   have pa : wordsAt (afterSave s).mem (s.regs.get .rdi) = wordsAt s.mem (s.regs.get .rdi) := by
     rw [atLeaf.left]
@@ -120,7 +121,7 @@ theorem run_mul {base : Val} (c : Invocation base) {i : Fin 10} {a b : BlsG1Doub
   obtain ⟨trace, answer, walk, effect, seen⟩ := execute_montgomery (placed.images .mul)
     ⟨(c.codeRights .mul).code,(c.codeRights .mul).separate⟩ input (mul_grants c atLeaf)
     (by rw [stack]; exact spill_valid c) (by rw [result]; exact workSlot_valid (layout_valid c) i) apart ret
-  exact ⟨trace,walk,answer,effect,pa,pb,seen⟩
+  exact ⟨trace,walk,answer,effect,pa,pb,input,seen⟩
 
 
 theorem mul_stage {base : Val} (c : Invocation base) {i : Fin 10} {a b : Operand} {s : Cpu}
@@ -138,7 +139,7 @@ theorem mul_stage {base : Val} (c : Invocation base) {i : Fin 10} {a b : Operand
       out.regs.get .rbp = s.regs.get .rbp ∧ out.regs.get .rbx = s.regs.get .rbx := by
   have rightBound : (memoryWords s (s.regs.get .rsi)).value < modulus := by
     rw [words_view,atLeaf.right]; exact right
-  obtain ⟨trace,run,answer,result,leftSaved,rightSaved,observed⟩ :=
+  obtain ⟨trace,run,answer,result,leftSaved,rightSaved,inputs,observed⟩ :=
     run_mul c atLeaf placed pc live pool inverted rightBound ret
   have value := result.value
   rw [leftSaved,rightSaved,pack_words,pack_words] at value
