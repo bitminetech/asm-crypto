@@ -8045,3 +8045,47 @@ END_FUNCTION crypto_bls_fp_mul_standard
 898:
     BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
+
+/* Staged input-first ABI; original callers retain the legacy entry. */
+LOCAL_FUNCTION crypto_bls_fp_from_bytes_standard
+    ENTER   0, 48
+    mov     x19, x1
+    ldp     x14, x13, [x0]
+    ldp     x12, x11, [x0, #16]
+    ldp     x10, x9, [x0, #32]
+    rev     x9, x9
+    rev     x10, x10
+    rev     x11, x11
+    rev     x12, x12
+    rev     x13, x13
+    rev     x14, x14
+    adr     x15, 897f
+    ldp     x2, x3, [x15]
+    ldp     x4, x5, [x15, #16]
+    ldp     x6, x7, [x15, #32]
+    cmp     x9, x2                          /* below p? */
+    sbcs    xzr, x10, x3
+    sbcs    xzr, x11, x4
+    sbcs    xzr, x12, x5
+    sbcs    xzr, x13, x6
+    sbcs    xzr, x14, x7
+    b.hs    9f
+    stp     x9, x10, [sp]
+    stp     x11, x12, [sp, #16]
+    stp     x13, x14, [sp, #32]
+    mov     x0, sp                          /* n * R^2 / R */
+    add     x1, x15, #BLS_FP_RECORD_R2
+    mov     x2, x19
+    bl      crypto_bls_fp_mul_standard
+    mov     x0, #CRYPTO_OK
+    LEAVE   0, 48
+9:  mov     x0, #CRYPTO_INVALID_ENCODING
+    LEAVE   0, 48
+END_FUNCTION crypto_bls_fp_from_bytes_standard
+
+    .p2align 3
+897:
+    BLS_FP_MODULUS
+    .quad   0x89F3FFFCFFFCFFFD
+    .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
+    .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA
