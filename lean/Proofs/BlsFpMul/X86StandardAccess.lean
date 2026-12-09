@@ -272,4 +272,28 @@ private theorem entry_grants {s : Cpu} {base : Val} {a : Authority} (input : Inp
     exact entry_setup_grants rights (by rw [state.2.1, input.entry]) (setup_live s input.live)
 
 
+structure PublicPointers (s t : Cpu) : Prop where
+  stack : s.regs.get .rsp = t.regs.get .rsp
+  result : s.regs.get .rdx = t.regs.get .rdx
+  left : s.regs.get .rdi = t.regs.get .rdi
+  right : s.regs.get .rsi = t.regs.get .rsi
+
+private theorem trace_entry {s t : Cpu} {base : Val} (a : Inputs s base) (b : Inputs t base)
+    (same : PublicPointers s t) : observe entry s = observe entry t := by
+  have x := adjustment s a.live
+  have y := adjustment t b.live
+  have setup := entry_setup_observe (s := adjusted s) (t := adjusted t)
+    (by rw [x.1, y.1, savedBase, savedBase, same.stack])
+    (by rw [x.2.1, a.entry]) (by rw [y.2.1, b.entry]) (setup_live s a.live) (setup_live t b.live)
+  rw [entry_shape, observe_append, observe_append, observe_append, observe_append,
+    saved_execution s a.live, saved_execution t b.live]
+  have pre := push_observe (stackSlots.take 6) a.live b.live (a.entry.trans b.entry.symm) same.stack
+  rw [pre]
+  have mid : observe [adjustStack] (savedSix s) = observe [adjustStack] (savedSix t) := by
+    simp [observe, adjustStack, dataAccesses, Crypto.P256.ModAdd.X86_64.dataAccesses,
+      Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, savedSix, stackSlots, saveRegister, a.entry, b.entry, BitVec.add_assoc]
+  rw [mid]
+  rw [adjusted_execution s a.live, adjusted_execution t b.live, setup]
+
+
 end Crypto.BlsFpMul.X86_64.StandardCall
