@@ -1,12 +1,15 @@
 import Proofs.BlsFpMul.RISCVStandardSerial
+import Proofs.BlsFpMul.RISCVStandardTrace
 import Lean.Util.CollectAxioms
 
 open Lean Elab Command in
 run_cmd do
-  let name := ``Crypto.BlsFpMul.RISCV64.StandardCall.serial_effect
+  let names := #[``Crypto.BlsFpMul.RISCV64.StandardCall.serial_effect,
+    ``Crypto.BlsFpMul.RISCV64.StandardCall.public_trace]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
-  let axioms ← collectAxioms name
-  let forbidden := axioms.filter fun axiomName => !allowed.contains axiomName
-  unless forbidden.isEmpty do
-    throwError "Forbidden axioms in {name}: {forbidden}"
-  logInfo m!"AXIOMS PASS {name}: {axioms}"
+  for name in names do
+    let axioms ← collectAxioms name
+    let forbidden := axioms.filter fun axiomName => !allowed.contains axiomName
+    unless forbidden.isEmpty do
+      throwError "Forbidden axioms in {name}: {forbidden}"
+    logInfo m!"AXIOMS PASS {name}: {axioms}"
