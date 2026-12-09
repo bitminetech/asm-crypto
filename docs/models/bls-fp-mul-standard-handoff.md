@@ -8,6 +8,8 @@ All sites below require argument permutation. Calls where the destination might 
 
 The source owner of `BLS_FP_MODULUS` is this lane; FP add's appended entry reuses this macro, with its local pool label 899. Multiply uses local pool label 898. Merge the assembly and the proof sources as one dependency, preserve the per-entry local pools, and rerun the exact-image and legacy binders after combining lanes. The checked baseline and ADX proof bundle before this handoff is commit `19327e55`; the combined candidate producer and selected pin are subsequent commits in the same branch. No public push is required.
 
+The candidate producer runs the same 51 direct staged-entry vectors on x86-64 baseline and ADX, and under the pinned QEMU runner on ARM64 and RISC-V. Each run records the exact archive and extracted object hashes; the image binder separately ties those archive members to the proved bytes. Cross-target tests promote the local staged symbol in a temporary ELF object copy, preserving all executable-section bytes and updating affected relocation indices; they do not modify the archive.
+
 ## Source call-site inventory
 
 ### arm64

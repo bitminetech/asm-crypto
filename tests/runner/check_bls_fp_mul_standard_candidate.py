@@ -95,13 +95,14 @@ def main():
         run(name + '-kernel', ['python3', '-I', 'tests/runner/replay_audited_proofs.py', module,
                                str(OUT / (name + '-axioms.log')), '--lean-thread-stack-kb', '400000'])
     mount = str(ROOT) + ':/src'
-    run('native-vectors', ['sudo', '-n', 'docker', 'run', '--rm', '--user',
+    for isa in ('x86_64', 'arm64', 'riscv64'):
+        run('native-vectors-' + isa, ['sudo', '-n', 'docker', 'run', '--rm', '--user',
                            f'{os.getuid()}:{os.getgid()}', '-v', mount,
                            'asm-crypto-fv-pinned', 'python3', '-I',
-                           'tests/runner/test_bls_fp_mul_standard_native.py'])
+                           'tests/runner/test_bls_fp_mul_standard_native.py', '--isa', isa])
     (OUT / 'candidate.json').write_bytes(raw({'schema': 1, 'pin_sha256': args.pin_sha256,
         'roots': [module for _, module, _ in ROOTS], 'baseline_artifacts': 7,
-        'adx_x86_artifacts': 3, 'native_vector_profiles': 2, 'status': 'passed',
+        'adx_x86_artifacts': 3, 'native_vector_profiles': 4, 'status': 'passed',
         'registered_primitive': False}))
     print('PASS staged candidate; legacy callers still require migration')
 
