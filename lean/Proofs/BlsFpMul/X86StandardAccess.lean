@@ -338,4 +338,89 @@ theorem call_grants {s : Cpu} {base : Val} {a : Authority} (input : Inputs s bas
     restored_grants input allowed⟩
 
 
+private theorem trace_write {s t : Cpu} {base : Val} (a : Inputs s base) (b : Inputs t base)
+    (same : PublicPointers s t) : observe stores (reducedState s) = observe stores (reducedState t) := by
+  obtain ⟨_, _, alive, sp⟩ := numeric_result s base a
+  obtain ⟨_, _, alive', sp'⟩ := numeric_result t base b
+  let initial := reducedState s
+  let initial' := reducedState t
+  let loaded := X86.step reloadPointer initial
+  let loaded' := X86.step reloadPointer initial'
+  have address : initial.regs.get .rsp = initial'.regs.get .rsp := by
+    rw [show initial.regs.get .rsp = savedBase s from sp, show initial'.regs.get .rsp = savedBase t from sp', savedBase,
+      savedBase, same.stack]
+  have ptr : loaded.regs.get .rdi = loaded'.regs.get .rdi := by
+    rw [show loaded.regs.get .rdi = outputAddress initial from (reload_result initial alive).1,
+      show loaded'.regs.get .rdi = outputAddress initial' from (reload_result initial' alive').1,
+      dest_pointer a, dest_pointer b, same.result]
+  have pc : loaded.rip = base + BitVec.ofNat 64 (2075 + codeSpan reductionCode + 4) := by
+    rw [show loaded.rip = initial.rip + 4#64 from (reload_result initial alive).2, reduced_pc a,
+      BitVec.add_assoc, ← BitVec.ofNat_add]
+  have pc' : loaded'.rip = base + BitVec.ofNat 64 (2075 + codeSpan reductionCode + 4) := by
+    rw [show loaded'.rip = initial'.rip + 4#64 from (reload_result initial' alive').2, reduced_pc b,
+      BitVec.add_assoc, ← BitVec.ofNat_add]
+  have liveTail : (execute stores.tail loaded).ms = none := by
+    have final := (written_output s base a).live
+    change (execute stores initial).ms = none at final
+    rw [execute_stores] at final
+    exact final
+  have liveTail' : (execute stores.tail loaded').ms = none := by
+    have final := (written_output t base b).live
+    change (execute stores initial').ms = none at final
+    rw [execute_stores] at final
+    exact final
+  rw [write_split]
+  simp only [observe, reload_access, reduced_pc a, reduced_pc b]
+  rw [show (reducedState s).regs.get .rsp = (reducedState t).regs.get .rsp from address,
+    store_observe ptr pc pc' liveTail liveTail']
+
+
+theorem public_trace {s t : Cpu} {base : Val} (a : Inputs s base) (b : Inputs t base) (same : PublicPointers s t) :
+    observe stagedCode s = observe stagedCode t := by
+  have init := entry_effect s a.live
+  have init' := entry_effect t b.live
+  have rounds := round_result s base a
+  have rounds' := round_result t base b
+  have wrote := written_output s base a
+  have wrote' := written_output t base b
+  obtain ⟨_, _, live, _⟩ := numeric_result s base a
+  obtain ⟨_, _, live', _⟩ := numeric_result t base b
+  have wins (w : AddressWindow) (member : w ∈ operandWindows) :
+      (execute entry s).regs.get w.reg = (execute entry t).regs.get w.reg := by
+    simp only [operandWindows, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl
+    · exact init.input.trans (same.left.trans init'.input.symm)
+    · exact init.pair.trans (same.right.trans init'.pair.symm)
+  have after : observe leave (writtenState s) = observe leave (writtenState t) := by
+    let left := writtenState s
+    let right := writtenState t
+    have hl := head_effect left wrote.live
+    have hr := head_effect right wrote'.live
+    have stack : (leaveHead left).regs.get .rsp = (leaveHead right).regs.get .rsp := by
+      rw [hl.1, hr.1, wrote.stack, wrote'.stack, savedBase, savedBase, same.stack]
+    have pcLeft : (leaveHead left).rip = base + BitVec.ofNat 64 (2075 + codeSpan reductionCode + 27 + 6) := by
+      rw [leaveHead, walk_pc _ _ (by decide +kernel) hl.2.2.2, written_pc a, BitVec.add_assoc, ← BitVec.ofNat_add]
+      rfl
+    have pcRight : (leaveHead right).rip = base + BitVec.ofNat 64 (2075 + codeSpan reductionCode + 27 + 6) := by
+      rw [leaveHead, walk_pc _ _ (by decide +kernel) hr.2.2.2, written_pc b, BitVec.add_assoc, ← BitVec.ofNat_add]
+      rfl
+    rw [leave_shape, List.append_assoc, observe_append, observe_append]
+    rw [leave_head_observe (written_pc a) (written_pc b) hl.2.2.2 hr.2.2.2]
+    have tails := restore_observe remainingPops hl.2.2.2 hr.2.2.2 (pcLeft.trans pcRight.symm) stack restore_safe
+    simp only [observe_append, leaveHead] at tails
+    rw [tails]
+    simp only [observe_append]
+    rfl
+  rw [serial_partition]
+  simp only [observe_append, execute_append]
+  change observe entry s ++ observe (roundSequence 48 roundPlan) (execute entry s) ++
+      observe reductionCode (execute (roundSequence 48 roundPlan) (execute entry s)) ++
+      observe stores (reducedState s) ++ observe leave (writtenState s) =
+    observe entry t ++ observe (roundSequence 48 roundPlan) (execute entry t) ++
+      observe reductionCode (execute (roundSequence 48 roundPlan) (execute entry t)) ++
+      observe stores (reducedState t) ++ observe leave (writtenState t)
+  rw [trace_entry a b same, rounds_observe wins (a.entry ▸ init.pc) (b.entry ▸ init'.pc) rounds.live rounds'.live,
+    reduction_observe rounds.pc rounds'.pc live live', trace_write a b same, after]
+
+
 end Crypto.BlsFpMul.X86_64.StandardCall

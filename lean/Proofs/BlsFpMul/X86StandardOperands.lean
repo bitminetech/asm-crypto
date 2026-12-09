@@ -286,6 +286,15 @@ theorem entry_setup_observe {base : Val} {s t : Cpu} (same : s.regs.get .rsp = t
   obtain rfl : w = ⟨.rsp, true, 8⟩ := List.mem_singleton.mp member
   exact same
 
+theorem leave_head_observe {base : Val} {off : Nat} {s t : Cpu}
+    (pc : s.rip = base + BitVec.ofNat 64 off) (pc' : t.rip = base + BitVec.ofNat 64 off)
+    (live : (execute [clearStatus, releaseSlot] s).ms = none)
+    (live' : (execute [clearStatus, releaseSlot] t).ms = none) :
+    observe [clearStatus, releaseSlot] s = observe [clearStatus, releaseSlot] t := by
+  apply body_observes (ws := []) (pool := false) _ (by simp) pc pc' live live'
+  change bodyChecked [] false 0 [clearStatus, releaseSlot] = true
+  decide +kernel
+
 theorem store_grants {context : Authority} {base : Val} {off : Nat} {s : Cpu}
     (rights : BodyRights context base outputWindows false s) (pc : s.rip = base + BitVec.ofNat 64 off)
     (live : (execute stores.tail s).ms = none) : DataGrants context stores.tail s :=
