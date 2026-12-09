@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_x25519_add_linked_images as binder
+import check_arm64_artifacts as artifacts
 from check_arm64_artifacts import require
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -136,21 +137,29 @@ def proof_bytes(code, isa, os_name):
     return bytes(raw)
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64):
+def verify(build, nm, objdump, lld, lld_link, ld64, accelerated=False):
     outputs = {}
     models = {}
     with TemporaryDirectory() as scratch:
         for isa, (machine, size) in LAYOUT.items():
+            if accelerated and isa == 'riscv64':
+                continue
+            member = 'bls12381x.o' if accelerated and isa == 'x86_64' else MEMBER
+            artifacts.CORE_OBJECTS = tuple(
+                'sha256x.o' if accelerated and name == 'sha256.o' else
+                member if name == 'bls12381.o' else name
+                for name in ('sha256.o', 'keccak.o', 'hmac.o', 'aes.o', 'secp256k1.o',
+                             'chacha20.o', 'x25519.o', 'p256.o', 'sha512.o', 'ed25519.o', 'bls12381.o'))
             for os_name in ('linux',) if isa == 'riscv64' else ('linux', 'macos', 'windows'):
                 target = f'{os_name}-{isa}'
                 directory = build / target
-                obj, arc = (directory / f for f in (MEMBER, 'libasm-crypto.a'))
+                obj, arc = (directory / f for f in (member, 'libasm-crypto-sha.a' if accelerated else 'libasm-crypto.a'))
                 archive = arc.read_bytes()
                 obj_contents = obj.read_bytes()
-                require(binder.archive_object(archive, MEMBER) == obj_contents,
+                require(binder.archive_object(archive, member) == obj_contents,
                         f"{target}: archive member differs from the built object")
                 export = ('_' if os_name == 'macos' else '') + EXPORTED
-                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), MEMBER)
+                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), member)
                 section = '__text' if os_name == 'macos' else '.text'
                 object_entry, _ = binder.symbol(obj, nm, leaf=LEAF)
                 object_text = bytes(binder.object_text(objdump, obj, section))
@@ -183,14 +192,14 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     argv = [lld, f'--entry={export}', '-Ttext=0x220000', '-o', probe, arc]
                     reader = lambda p: binder.loaded_code(p, machine, size, nm, leaf=LEAF)
                     constant_reader = elf_constant
-                    runner = directory / 'runner'
+                    runner = directory / ('runner-sha' if accelerated else 'runner')
                 elif os_name == 'windows':
                     cpu = {'arm64': 'arm64', 'x86_64': 'x64'}[isa]
                     argv = [lld_link, f'/machine:{cpu}', f'/entry:{export}', '/subsystem:console',
                             '/nodefaultlib', '/timestamp:0', '/debug:dwarf', f'/out:{probe}', arc]
                     reader = lambda p: binder.pe_code(p, isa, size, nm, leaf=LEAF)
                     constant_reader = lambda p, a: section_constant(binder.pe_code_at, p, isa, a)
-                    runner = directory / 'runner.exe'
+                    runner = directory / ('runner-sha.exe' if accelerated else 'runner.exe')
                 else:
                     argv = [ld64, '-arch', isa, '-platform_version', 'macos', '12.0', '12.0',
                             '-no_uuid', '-e', export, '-u', export, '-o', probe, arc]
@@ -249,8 +258,13 @@ def image_source(models):
 
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
-          lld_link="lld-link", ld64="ld64.lld"):
-    receipt, models = verify(build, nm, objdump, lld, lld_link, ld64)
+          lld_link="lld-link", ld64="ld64.lld", accelerated=False):
+    receipt, models = verify(build, nm, objdump, lld, lld_link, ld64, accelerated)
+    if accelerated:
+        _, baseline = verify(build, nm, objdump, lld, lld_link, ld64)
+        require(all(models[isa] == baseline[isa] for isa in models),
+                "accelerated staged code or modulus differs from the baseline")
+        models = baseline
     require((root / IMAGE).read_text(encoding="utf-8") == image_source(models),
             "BLS Fp add linked images differ from the checked Lean source")
     return receipt
@@ -264,7 +278,8 @@ if __name__ == "__main__":
     parser.add_argument("--lld", default="ld.lld")
     parser.add_argument("--lld-link", default="lld-link")
     parser.add_argument("--ld64-lld", default="ld64.lld")
+    parser.add_argument("--accelerated", action="store_true")
     args = parser.parse_args()
     print(json.dumps(check(args.build, args.nm, ROOT, objdump=args.objdump,
-                           lld=args.lld, lld_link=args.lld_link, ld64=args.ld64_lld),
+                           lld=args.lld, lld_link=args.lld_link, ld64=args.ld64_lld, accelerated=args.accelerated),
                      indent=2, sort_keys=True))
