@@ -218,4 +218,71 @@ theorem zero_tuple_add_finite_counterexample (q : Point Montgomery)
   change _ ≠ EthLib.Cryptography.ShortWeierstrass.Point.add _ _
   simp [EthLib.Cryptography.ShortWeierstrass.Point.add]
 
+theorem scaled_reference (p q : Point Montgomery) (k : ZMod Fp.modulus)
+    (qx : v q.x = k * v p.x) (qy : v q.y = k * v p.y) (qz : v q.z = k * v p.z) :
+    v (reference p q).x = k^2 * v (reference p p).x ∧
+    v (reference p q).y = k^2 * v (reference p p).y ∧
+    v (reference p q).z = k^2 * v (reference p p).z := by
+  constructor
+  · simp only [v, reference, Crypto.P256.PointDouble.view_add, Crypto.P256.PointDouble.view_sub,
+      Crypto.P256.PointDouble.view_mul, qx, qy, qz]; ring
+  constructor
+  · simp only [v, reference, Crypto.P256.PointDouble.view_add, Crypto.P256.PointDouble.view_sub,
+      Crypto.P256.PointDouble.view_mul, qx, qy, qz]; ring
+  · simp only [v, reference, Crypto.P256.PointDouble.view_add, Crypto.P256.PointDouble.view_sub,
+      Crypto.P256.PointDouble.view_mul, qx, qy, qz]; ring
+theorem finite_add_same (p q : Point Montgomery) (hp : validPoint p)
+    (hpz : Montgomery.toFin p.z ≠ 0) (hqz : Montgomery.toFin q.z ≠ 0)
+    (hx : v p.x / v p.z = v q.x / v q.z)
+    (hy : v p.y / v p.z = v q.y / v q.z) :
+    ethlibPoint (reference p q) = ethlibPoint p + ethlibPoint q := by
+  have pz : v p.z ≠ 0 := fun h => hpz ((Crypto.P256.PointDouble.view_eq_zero_iff _).mp h)
+  have qz : v q.z ≠ 0 := fun h => hqz ((Crypto.P256.PointDouble.view_eq_zero_iff _).mp h)
+  have py : v p.y ≠ 0 := fun h => finite_y_ne_zero p hp hpz ((Crypto.P256.PointDouble.view_eq_zero_iff _).mp h)
+  let k := v q.z / v p.z
+  have hk : k ≠ 0 := div_ne_zero qz pz
+  have qx : v q.x = k * v p.x := by
+    have e := (div_eq_div_iff pz qz).mp hx
+    dsimp only [k]
+    field_simp
+    linear_combination -e
+  have qy : v q.y = k * v p.y := by
+    have e := (div_eq_div_iff pz qz).mp hy
+    dsimp only [k]
+    field_simp
+    linear_combination -e
+  have qzscale : v q.z = k * v p.z := by dsimp only [k]; field_simp
+  obtain ⟨vx, vy, vz⟩ := scaled_reference p q k qx qy qzscale
+  have hs : v (reference p p).z = 8 * (v p.y)^3 * v p.z := by
+    have e := congrArg (fun r : Crypto.P256.PointDouble.Point Montgomery => v r.z) (reference_self p hp)
+    change v (reference p p).z = Crypto.P256.PointDouble.view (Crypto.P256.PointDouble.reference (doublePoint p)).z at e
+    rw [Crypto.P256.PointDouble.view_ref_z] at e
+    simpa [doublePoint, Crypto.P256.PointDouble.Homogeneous.Z] using e
+  have h8 : (8 : ZMod Fp.modulus) ≠ 0 := by decide +kernel
+  have hz : v (reference p p).z ≠ 0 := by rw [hs]; exact mul_ne_zero (mul_ne_zero h8 (pow_ne_zero 3 py)) pz
+  have hself : Montgomery.toFin (reference p p).z ≠ 0 := fun h => hz ((Crypto.P256.PointDouble.view_eq_zero_iff _).mpr h)
+  have hout : Montgomery.toFin (reference p q).z ≠ 0 := by
+    intro h
+    have e := (Crypto.P256.PointDouble.view_eq_zero_iff _).mpr h
+    change v (reference p q).z = 0 at e
+    rw [vz] at e
+    exact (mul_ne_zero (pow_ne_zero 2 hk) hz) e
+  have hpoint : ethlibPoint q = ethlibPoint p := by
+    rw [show ethlibPoint q = .affine _ _ from Crypto.P256.PointDouble.ethlibPoint_affine _ hqz]
+    rw [show ethlibPoint p = .affine _ _ from Crypto.P256.PointDouble.ethlibPoint_affine _ hpz]
+    apply congrArg₂ EthLib.Cryptography.ShortWeierstrass.Point.affine
+    all_goals apply Fp.toZMod.injective
+    all_goals simp only [map_mul, Fp.toZMod_inv, ← div_eq_mul_inv]
+    · change v q.x / v q.z = v p.x / v p.z; exact hx.symm
+    · change v q.y / v q.z = v p.y / v p.z; exact hy.symm
+  rw [hpoint, ← reference_self_eq_ethlib p hp]
+  rw [show ethlibPoint (reference p q) = .affine _ _ from Crypto.P256.PointDouble.ethlibPoint_affine _ hout]
+  rw [show ethlibPoint (reference p p) = .affine _ _ from Crypto.P256.PointDouble.ethlibPoint_affine _ hself]
+  apply congrArg₂ EthLib.Cryptography.ShortWeierstrass.Point.affine
+  all_goals apply Fp.toZMod.injective
+  all_goals simp only [map_mul, Fp.toZMod_inv, ← div_eq_mul_inv]
+  · change v (reference p q).x / v (reference p q).z = v (reference p p).x / v (reference p p).z
+    rw [vx, vz]; field_simp
+  · change v (reference p q).y / v (reference p q).z = v (reference p p).y / v (reference p p).z
+    rw [vy, vz]; field_simp
 end Crypto.P256.PointAdd
