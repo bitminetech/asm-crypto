@@ -207,4 +207,69 @@ private theorem write_grants {s : Cpu} {base : Val} {a : Authority} (input : Inp
   simpa using allowed.scratchRead 0 (by decide)
 
 
+def adjustStack : Instr := ⟨.bin .sub .q (.reg .rsp) (.imm 8), 4⟩
+def adjusted (s : Cpu) : Cpu := X86.step adjustStack (savedSix s)
+
+private theorem entry_shape : entry = (stackSlots.take 6).map pushInstruction ++ [adjustStack] ++ entrySetup := by
+  decide +kernel
+
+private theorem adjustment (s : Cpu) (live : s.ms = none) :
+    (adjusted s).regs.get .rsp = savedBase s ∧ (adjusted s).rip = s.rip + 14#64 ∧ (adjusted s).ms = none := by
+  have savedLive : (savedSix s).ms = none := by simpa [savedSix, stackSlots, saveRegister] using live
+  change (X86.step adjustStack (savedSix s)).regs.get .rsp = _ ∧
+    (X86.step adjustStack (savedSix s)).rip = _ ∧ (X86.step adjustStack (savedSix s)).ms = none
+  rw [adjustStack, Crypto.P256.ModAdd.X86_64.step_sub_operand _ _ _ _ savedLive]
+  simp (config := {decide := true}) [savedSix, stackSlots, saveRegister, Cpu.setFlags, Cpu.setReg, Cpu.setRip, Cpu.getReg,
+    Cpu.readOperand, Value.trunc_q, Value.writeView_q, Regs.get_set_ne, Regs.get_set_same,
+    BitVec.add_assoc, BitVec.sub_sub, savedBase, Crypto.P256.ModAdd.subWord, Crypto.Poly1305.addWord_result,
+    BitVec.sub_eq_add_neg, live]
+  all_goals decide
+
+private theorem adjusted_execution (s : Cpu) (live : s.ms = none) :
+    execute ((stackSlots.take 6).map pushInstruction ++ [adjustStack]) s = adjusted s := by
+  rw [execute_append]
+  have h : execute ((stackSlots.take 6).map pushInstruction) s = savedSix s := by
+    simpa [savedSix, pushInstruction, execute, X86.run] using Crypto.HMACSHA256.X86_64.run_save_registers (stackSlots.take 6) s live
+  rw [h]
+  simp [execute, adjusted]
+
+private theorem setup_live (s : Cpu) (live : s.ms = none) : (execute entrySetup (adjusted s)).ms = none := by
+  have frame := entry_effect s live
+  rw [entry_shape, execute_append, adjusted_execution s live] at frame
+  exact frame.live
+
+
+private theorem saved_execution (s : Cpu) (live : s.ms = none) :
+    execute ((stackSlots.take 6).map pushInstruction) s = savedSix s := by
+  simpa [savedSix, pushInstruction, execute, X86.run] using
+    Crypto.HMACSHA256.X86_64.run_save_registers (stackSlots.take 6) s live
+
+private theorem entry_grants {s : Cpu} {base : Val} {a : Authority} (input : Inputs s base)
+    (allowed : CallGrants a base s) : DataGrants a entry s := by
+  have state := adjustment s input.live
+  have rights : BodyRights a base entryWindows false (adjusted s) := by
+    refine ⟨?_, by simp⟩
+    intro w member off width fits
+    obtain rfl : w = ⟨.rsp, true, 8⟩ := List.mem_singleton.mp member
+    have bound : off + width ≤ 8 := fits
+    have full := allowed.scratchWrite 0 (by decide)
+    intro p member
+    apply full
+    rcases member with ⟨j, small, rfl⟩
+    change j < width at small
+    refine ⟨off + j, by change off + j < 8; omega, ?_⟩
+    simp only [state.1, BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.add_zero]
+  rw [entry_shape, data_grants_append, data_grants_append]
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · apply push_grants (stackSlots.take 6) (savedBase s + 8#64) s input.live
+    · simp [savedBase, stackSlots, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+    · intro off fits
+      have grant := allowed.scratchWrite (off + 8) (by simp [stackSlots] at fits; omega)
+      simpa [BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_comm] using grant
+  · rw [saved_execution s input.live]
+    exact ⟨⟨[], rfl, by simp⟩, trivial⟩
+  · rw [adjusted_execution s input.live]
+    exact entry_setup_grants rights (by rw [state.2.1, input.entry]) (setup_live s input.live)
+
+
 end Crypto.BlsFpMul.X86_64.StandardCall
