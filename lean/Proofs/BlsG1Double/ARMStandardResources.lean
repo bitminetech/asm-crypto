@@ -22,7 +22,7 @@ def constantPool (base : Word) : Operation → Region
   | .mul => ⟨base + BitVec.ofInt 64 (-64), 56⟩
 def stackRegion (s : Arm64.State) : Region := ⟨s.sp - 608#64, 608⟩
 def imageRegion (base : Word) : Image → Region
-  | .wrapper => ⟨base, 652⟩
+  | .wrapper => ⟨base, 648⟩
   | .add => Crypto.BlsFpAdd.ARM64.Standard.imageRegion (base + BitVec.ofInt 64 Crypto.BlsG1Double.StandardImage.arm64AddDelta)
   | .sub => Crypto.BlsFpSub.ARM64.Standard.imageRegion (base + BitVec.ofInt 64 Crypto.BlsG1Double.StandardImage.arm64SubDelta)
   | .mul => Crypto.BlsFpMul.ARM64.StandardCall.imageRegion (base + BitVec.ofInt 64 Crypto.BlsG1Double.StandardImage.arm64MulDelta)

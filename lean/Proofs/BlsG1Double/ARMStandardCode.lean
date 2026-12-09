@@ -36,10 +36,31 @@ def call (stage : Stage) (offset : Nat) : Arm64.Instr :=
 def operations : List Arm64.Instr :=
   (List.zipWith (fun stage offset => arguments stage ++ [call stage offset]) stages Crypto.BlsG1Double.StandardImage.arm64Calls).flatten
 
-def release : List Arm64.Instr :=
-  [.moveWide .W64 .MOVZ .x0 0#16 0, addImm .sp .sp 480] ++ restoreCode 96#64
+def testPair : List Arm64.Instr :=
+  [.ldp .W64 false .x10 .x11 (.PostIndex .x12 16#64),
+   .logicalShift .W64 .ORR .x9 .x9 .x10 .LSL 0,
+   .logicalShift .W64 .ORR .x9 .x9 .x11 .LSL 0]
 
-def code : List Arm64.Instr := capture ++ operations ++ Crypto.BlsG1Double.ARM64.zeroTest ++ Crypto.BlsG1Double.ARM64.selectArgs ++ Crypto.BlsG1Double.ARM64.select ++ release
+def zeroTest : List Arm64.Instr :=
+  [addImm .x12 .x20 96, .moveWide .W64 .MOVZ .x9 0#16 0] ++
+  (List.replicate 3 testPair).flatten ++ [.addSubImm .W64 .SUBS .xzr .x9 0#12 false]
+
+def selectArgs : List Arm64.Instr :=
+  [addImm .x11 .sp 336, move .x12 .x19, move .x13 .x20]
+
+def selectPair : List Arm64.Instr :=
+  [.ldp .W64 false .x9 .x10 (.PostIndex .x13 16#64),
+   .ldp .W64 false .x15 .x16 (.PostIndex .x11 16#64),
+   .condSelect .W64 .CSEL .x9 .x9 .x15 .EQ,
+   .condSelect .W64 .CSEL .x10 .x10 .x16 .EQ,
+   .stp .W64 .x9 .x10 (.PostIndex .x12 16#64)]
+
+def select : List Arm64.Instr := (List.replicate 9 selectPair).flatten
+
+def release : List Arm64.Instr :=
+  addImm .sp .sp 480 :: restoreCode 96#64
+
+def code : List Arm64.Instr := capture ++ operations ++ zeroTest ++ selectArgs ++ select ++ release
 
 theorem exact_code :
     (Crypto.BlsG1Double.StandardImage.arm64Instructions.take code.length).mapM Crypto.Keccak256.ARM64.decodeChunk = some code := by
@@ -53,9 +74,9 @@ theorem stage_sites :
 
 theorem scalar_fragments :
     checkStraightLine program 0 capture = true ∧
-      checkStraightLine program 376 Crypto.BlsG1Double.ARM64.zeroTest = true ∧
-      checkStraightLine program 424 Crypto.BlsG1Double.ARM64.selectArgs = true ∧
-      checkStraightLine program 436 Crypto.BlsG1Double.ARM64.select = true ∧
+      checkStraightLine program 376 zeroTest = true ∧
+      checkStraightLine program 424 selectArgs = true ∧
+      checkStraightLine program 436 select = true ∧
       checkStraightLine program 616 release = true := by
   decide +kernel
 

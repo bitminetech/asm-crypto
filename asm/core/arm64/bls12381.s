@@ -8179,6 +8179,6 @@ LOCAL_FUNCTION crypto_bls_g1_double_standard
     csel    x10, x10, x16, eq
     stp     x9, x10, [x12], #16
     .endr
-    mov     x0, #CRYPTO_OK
+    /* The final standard field call returned CRYPTO_OK in x0. */
     LEAVE   0, 480
 END_FUNCTION crypto_bls_g1_double_standard
