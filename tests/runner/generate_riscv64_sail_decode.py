@@ -114,13 +114,22 @@ CHUNK_GROUPS = {
     )),
 }
 IMAGE_GROUPS = (
-    "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
+    "bls-fp-neg-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
     "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-fp12-inverse",
     "ed25519-scalar-reduce", "p256-point-load", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "p256-public-key", "bls-g1-affine", "bls-g1-compress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
 
 
 def images(family):
+    if family == "bls-fp-neg-standard":
+        chunks = "Crypto.BlsFpNeg.StandardImage.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsFpNegStandard", ("Models.RISCV64SailDecodeAES", "Models.BlsFpNegStandardImage"),
+                    instruction_chunks("BlsFpNegStandard", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=24)
+        return
     if family == "sha256":
         yield Image("SHA256", ("Models.RISCV64SailDecodeProof",), sha_image(),
                     "SHAImageDecodeAt", "decodeAt", "shaInstruction",
