@@ -6,15 +6,15 @@ namespace Crypto.BlsFpMul.X86_64.StandardCall
 open X86
 open Crypto.BlsFpMul.X86_64
 open Crypto.Poly1305 (Word)
-open Crypto.Poly1305.X86_64 (loadWord)
+open Crypto.Poly1305.X86_64 (loadWord saveWord move)
 open Crypto.ChaCha20.X86_64 (relative returnInstr fromReg)
 open Crypto.Kzg.FrMul.X86_64 (clear firstLimb correctionLimb decodeChunk checkedChunk)
 
 def entry : List Instr :=
   (stackSlots.take 6).map (fun (r, bytes) => ⟨.push .q (.reg r), bytes⟩) ++
   [⟨.bin .sub .q (.reg .rsp) (.imm 8), 4⟩,
-   ⟨.mov .q (.mem (fromReg .rsp 0)) (.reg .rdx), 4⟩,
-   mov .rdx .rsi, mov .rsi .rdi, mov .rbx .rdx,
+   saveWord .rsp 0 .rdx 4,
+   move .rdx .rsi, move .rsi .rdi, move .rbx .rdx,
    clear .r8, clear .r9, clear .r10, clear .r11, clear .r12, clear .r13, clear .r14]
 
 def ripOperand (start next pool : Nat) : Operand :=
