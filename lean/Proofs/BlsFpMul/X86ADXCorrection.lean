@@ -56,4 +56,39 @@ theorem factor_effect (s : Cpu) (start width : Nat) (base : Word) (live : s.ms =
   intro r a b
   simp [Regs.get_set_ne, Ne.symm a, Ne.symm b]
 
+def poolColumns (start width : Nat) : List Instr := ((correctionBody start width).drop 3).take 18
+
+def poolOperands (s : Cpu) (base : Word) : List Word :=
+  [constantWord s base 0, constantWord s base 8, constantWord s base 16,
+   constantWord s base 24, constantWord s base 32, constantWord s base 40]
+
+set_option maxRecDepth 30000 in
+set_option maxHeartbeats 18000000 in
+theorem pool_columns_effect (s : Cpu) (start width : Nat) (base : Word) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 (start + 146 + width))
+    (fits : start + 260 + width ≤ Standard.x86ADXModulusOffset + 40) :
+    let out := execute (poolColumns start width) s
+    let expected := sweep (s.regs.get .rdx) (poolOperands s base) (values s) s.flags.cf s.flags.of
+    values out = expected.1 ∧ out.flags.cf = expected.2.1 ∧ out.flags.of = expected.2.2 ∧
+    out.mem = s.mem ∧ out.ms = none ∧ out.regs.get .rdx = s.regs.get .rdx ∧
+    out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rbx = s.regs.get .rbx ∧
+    out.regs.get .rsp = s.regs.get .rsp ∧ out.regs.get .r15 = s.regs.get .r15 := by
+  have delta (n off : Nat) (fit : start + n + width ≤ Standard.x86ADXModulusOffset + off) :
+      start + width + n + (Standard.x86ADXModulusOffset + off - (start + n + width)) =
+        Standard.x86ADXModulusOffset + off := by omega
+  have d0 := delta 155 0 (by omega)
+  have d1 := delta 176 8 (by omega)
+  have d2 := delta 197 16 (by omega)
+  have d3 := delta 218 24 (by omega)
+  have d4 := delta 239 32 (by omega)
+  have d5 := delta 260 40 (by omega)
+  simp only [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm, Nat.add_zero] at d0 d1 d2 d3 d4 d5
+  simp (config := {decide := true}) [poolColumns, correctionBody, column, mulPool, execute,
+    mulx_memory, adcx_register, adox_register, live, relative, Ea.lock, Cpu.setReg, Cpu.setFlags,
+    Cpu.setRip, Cpu.getReg, Cpu.readOperand, Cpu.readMem, Ea.addr, Ea.offset, Value.trunc_q, Value.writeView_q,
+    Regs.get_set_same, Regs.get_set_ne, unsigned_product, Crypto.Poly1305.X86_64.adc_word, carry_value,
+    values, poolOperands, constantWord, sweep, pc, BitVec.add_assoc, ← BitVec.ofNat_add,
+    Nat.add_assoc, Nat.add_comm, Nat.add_left_comm, d0, d1, d2, d3, d4, d5]
+
+
 end Crypto.BlsFpMul.X86_64.ADX
