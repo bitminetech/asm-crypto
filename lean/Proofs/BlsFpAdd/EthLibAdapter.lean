@@ -23,5 +23,14 @@ theorem ethlib_agreement (a b : FieldElement)
   rw [ethlibReference, add, fromFp_toFp, fromFp_toFp,
     Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb, reference]
 
+theorem residues_ethlib (a b : Crypto.BlsFpNeg.Words)
+    (ha : a.value < modulus) (hb : b.value < modulus) :
+    (addResidues a b).value = ethlibReference a.bytes b.bytes := by
+  rw [ethlib_agreement a.bytes b.bytes
+    (by simpa [Crypto.BlsFpNeg.ofLE_words] using ha)
+    (by simpa [Crypto.BlsFpNeg.ofLE_words] using hb)]
+  exact residues_reference a b ha hb
+
 #print axioms ethlib_agreement
+#print axioms residues_ethlib
 end Crypto.BlsFpAdd
