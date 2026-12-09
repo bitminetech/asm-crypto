@@ -438,6 +438,7 @@ LOCAL_FUNCTION crypto_bls_fp_mul
     ret
 END_FUNCTION crypto_bls_fp_mul
 
+
 /* crypto_bls_fp_add(result, a, b): a + b mod p, for a, b < p. result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp_add
     UNWIND_END_PROLOGUE
@@ -7071,3 +7072,124 @@ LOCAL_FUNCTION crypto_bls_g1_add_select
     li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_bls_g1_add_select
+
+/* Staged standard entry, with its own multiplication body. */
+LOCAL_FUNCTION crypto_bls_fp_mul_standard
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      s0, 0(sp)
+    UNWIND_SAVE s0, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    sd      s4, 32(sp)
+    UNWIND_SAVE s4, 32
+    sd      s5, 40(sp)
+    UNWIND_SAVE s5, 40
+    sd      s6, 48(sp)
+    UNWIND_SAVE s6, 48
+    sd      s7, 56(sp)
+    UNWIND_SAVE s7, 56
+    sd      s8, 64(sp)
+    UNWIND_SAVE s8, 64
+    UNWIND_END_PROLOGUE
+    mv      t0, a0
+    mv      a0, a2
+    mv      a2, a1
+    mv      a1, t0
+    ld      a3, 0(a1)
+    ld      a4, 8(a1)
+    ld      a5, 16(a1)
+    ld      a6, 24(a1)
+    ld      a7, 32(a1)
+    ld      s0, 40(a1)
+    lla     s7, 900b
+    li      t0, 0
+    li      t1, 0
+    li      t2, 0
+    li      t3, 0
+    li      t4, 0
+    li      t5, 0
+    li      s1, 0
+    .irp off, 0, 8, 16, 24, 32, 40
+    ld      t6, \off(a2)                    # T += a * b_i
+    li      s6, 0
+    MAC     t0, a3
+    MAC     t1, a4
+    MAC     t2, a5
+    MAC     t3, a6
+    MAC     t4, a7
+    MAC     t5, s0
+    add     s1, s1, s6
+    sltu    s2, s1, s6
+    ld      s3, BLS_FP_RECORD_INVERSE(s7)
+    mul     s3, t0, s3                      # q = T0 * -p^-1 mod 2^64
+    li      s6, 0                           # T = (T + q * p) / 2^64
+    MACQ    t0, 0
+    MACQ    t1, 8
+    MACQ    t2, 16
+    MACQ    t3, 24
+    MACQ    t4, 32
+    MACQ    t5, 40
+    add     s1, s1, s6
+    sltu    s4, s1, s6
+    add     s2, s2, s4
+    mv      t0, t1
+    mv      t1, t2
+    mv      t2, t3
+    mv      t3, t4
+    mv      t4, t5
+    mv      t5, s1
+    mv      s1, s2
+    .endr
+    li      s4, 0                           # T - p when T >= p: borrow s4
+    SUBP    a3, t0, 0
+    SUBP    a4, t1, 8
+    SUBP    a5, t2, 16
+    SUBP    a6, t3, 24
+    SUBP    a7, t4, 32
+    SUBP    s0, t5, 40
+    sltu    s5, s1, s4                      # mask s5: all ones when T >= p
+    addi    s5, s5, -1
+    PICK    t0, a3
+    PICK    t1, a4
+    PICK    t2, a5
+    PICK    t3, a6
+    PICK    t4, a7
+    PICK    t5, s0
+    sd      t0, 0(a0)
+    sd      t1, 8(a0)
+    sd      t2, 16(a0)
+    sd      t3, 24(a0)
+    sd      t4, 32(a0)
+    sd      t5, 40(a0)
+    li      a0, CRYPTO_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      s0, 0(sp)
+    UNWIND_RESTORE s0
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s4, 32(sp)
+    UNWIND_RESTORE s4
+    ld      s5, 40(sp)
+    UNWIND_RESTORE s5
+    ld      s6, 48(sp)
+    UNWIND_RESTORE s6
+    ld      s7, 56(sp)
+    UNWIND_RESTORE s7
+    ld      s8, 64(sp)
+    UNWIND_RESTORE s8
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp_mul_standard
+    /* A four-byte fetch of the final compressed return needs two more bytes. */
+    .2byte  0

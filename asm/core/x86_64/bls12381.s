@@ -401,6 +401,7 @@ LOCAL_FUNCTION crypto_bls_fp_mul
     ret
 END_FUNCTION crypto_bls_fp_mul
 
+
 /* crypto_bls_fp_add(result, a, b): a + b mod p, for a, b < p. result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp_add
     UNWIND_END_PROLOGUE
@@ -6935,3 +6936,233 @@ LOCAL_FUNCTION crypto_bls_g1_add_select
     mov     $CRYPTO_OK, %eax
     LEAVE   8
 END_FUNCTION crypto_bls_g1_add_select
+
+/* Staged standard entry, with its own multiplication body. */
+LOCAL_FUNCTION crypto_bls_fp_mul_standard
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    push    %r13
+    UNWIND_PUSH %r13
+    push    %r14
+    UNWIND_PUSH %r14
+    push    %r15
+    UNWIND_PUSH %r15
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     %rdx, (%rsp)
+    mov     %rsi, %rdx
+    mov     %rdi, %rsi
+    mov     %rdx, %rbx
+    xor     %r8d, %r8d
+    xor     %r9d, %r9d
+    xor     %r10d, %r10d
+    xor     %r11d, %r11d
+    xor     %r12d, %r12d
+    xor     %r13d, %r13d
+    xor     %r14d, %r14d
+.ifdef CRYPTO_ADX
+    .irp off, 0, 8, 16, 24, 32, 40          /* the x variant: mulx, and the carry chains of adcx and adox */
+    mov     \off(%rbx), %rdx                /* T += a * b_i */
+    xor     %r15d, %r15d                    /* CF and OF clear */
+    mulx    (%rsi), %rax, %rbp
+    adcx    %rax, %r8
+    adox    %rbp, %r9
+    mulx    8(%rsi), %rax, %rbp
+    adcx    %rax, %r9
+    adox    %rbp, %r10
+    mulx    16(%rsi), %rax, %rbp
+    adcx    %rax, %r10
+    adox    %rbp, %r11
+    mulx    24(%rsi), %rax, %rbp
+    adcx    %rax, %r11
+    adox    %rbp, %r12
+    mulx    32(%rsi), %rax, %rbp
+    adcx    %rax, %r12
+    adox    %rbp, %r13
+    mulx    40(%rsi), %rax, %rbp
+    adcx    %rax, %r13
+    adox    %rbp, %r14
+    mov     $0, %eax
+    adcx    %rax, %r14
+    adox    %rax, %r15
+    adcx    %rax, %r15
+    mov     %r8, %rdx                       /* q = T0 * -p^-1 mod 2^64 */
+    imul    900b+BLS_FP_RECORD_INVERSE(%rip), %rdx
+    xor     %eax, %eax                      /* T = (T + q * p) / 2^64 */
+    mulx    900b(%rip), %rax, %rbp
+    adcx    %rax, %r8
+    adox    %rbp, %r9
+    mulx    900b+8(%rip), %rax, %rbp
+    adcx    %rax, %r9
+    adox    %rbp, %r10
+    mulx    900b+16(%rip), %rax, %rbp
+    adcx    %rax, %r10
+    adox    %rbp, %r11
+    mulx    900b+24(%rip), %rax, %rbp
+    adcx    %rax, %r11
+    adox    %rbp, %r12
+    mulx    900b+32(%rip), %rax, %rbp
+    adcx    %rax, %r12
+    adox    %rbp, %r13
+    mulx    900b+40(%rip), %rax, %rbp
+    adcx    %rax, %r13
+    adox    %rbp, %r14
+    mov     $0, %eax
+    adcx    %rax, %r14
+    adox    %rax, %r15
+    adcx    %rax, %r15
+    mov     %r9, %r8
+    mov     %r10, %r9
+    mov     %r11, %r10
+    mov     %r12, %r11
+    mov     %r13, %r12
+    mov     %r14, %r13
+    mov     %r15, %r14
+    .endr
+.else
+    .irp off, 0, 8, 16, 24, 32, 40
+    xor     %r15d, %r15d
+    mov     \off(%rbx), %rcx                /* T += a * b_i */
+    mov     (%rsi), %rax
+    mul     %rcx
+    add     %rax, %r8
+    adc     $0, %rdx
+    mov     %rdx, %rbp
+    mov     8(%rsi), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %rax, %r9
+    adc     $0, %rdx
+    mov     %rdx, %rbp
+    mov     16(%rsi), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %rax, %r10
+    adc     $0, %rdx
+    mov     %rdx, %rbp
+    mov     24(%rsi), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %rax, %r11
+    adc     $0, %rdx
+    mov     %rdx, %rbp
+    mov     32(%rsi), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %rax, %r12
+    adc     $0, %rdx
+    mov     %rdx, %rbp
+    mov     40(%rsi), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %rax, %r13
+    adc     $0, %rdx
+    add     %rdx, %r14
+    adc     $0, %r15
+    mov     %r8, %rcx                       /* q = T0 * -p^-1 mod 2^64 */
+    imul    900b+BLS_FP_RECORD_INVERSE(%rip), %rcx
+    mov     900b(%rip), %rax                /* T = (T + q * p) / 2^64 */
+    mul     %rcx
+    add     %rax, %r8
+    adc     $0, %rdx
+    mov     %rdx, %rbp
+    mov     900b+8(%rip), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %r9, %rax
+    adc     $0, %rdx
+    mov     %rax, %r8
+    mov     %rdx, %rbp
+    mov     900b+16(%rip), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %r10, %rax
+    adc     $0, %rdx
+    mov     %rax, %r9
+    mov     %rdx, %rbp
+    mov     900b+24(%rip), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %r11, %rax
+    adc     $0, %rdx
+    mov     %rax, %r10
+    mov     %rdx, %rbp
+    mov     900b+32(%rip), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %r12, %rax
+    adc     $0, %rdx
+    mov     %rax, %r11
+    mov     %rdx, %rbp
+    mov     900b+40(%rip), %rax
+    mul     %rcx
+    add     %rbp, %rax
+    adc     $0, %rdx
+    add     %r13, %rax
+    adc     $0, %rdx
+    mov     %rax, %r12
+    mov     %r14, %r13
+    add     %rdx, %r13
+    adc     $0, %r15
+    mov     %r15, %r14
+    .endr
+.endif
+    mov     %r8, %rax                       /* T - p when T >= p */
+    sub     900b(%rip), %rax
+    mov     %r9, %rcx
+    sbb     900b+8(%rip), %rcx
+    mov     %r10, %rdx
+    sbb     900b+16(%rip), %rdx
+    mov     %r11, %rsi
+    sbb     900b+24(%rip), %rsi
+    mov     %r12, %rbx
+    sbb     900b+32(%rip), %rbx
+    mov     %r13, %rbp
+    sbb     900b+40(%rip), %rbp
+    sbb     $0, %r14
+    cmovae  %rax, %r8
+    cmovae  %rcx, %r9
+    cmovae  %rdx, %r10
+    cmovae  %rsi, %r11
+    cmovae  %rbx, %r12
+    cmovae  %rbp, %r13
+    mov     (%rsp), %rdi                    /* result */
+    mov     %r8, (%rdi)
+    mov     %r9, 8(%rdi)
+    mov     %r10, 16(%rdi)
+    mov     %r11, 24(%rdi)
+    mov     %r12, 32(%rdi)
+    mov     %r13, 40(%rdi)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    pop     %r15
+    UNWIND_POP %r15
+    pop     %r14
+    UNWIND_POP %r14
+    pop     %r13
+    UNWIND_POP %r13
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp_mul_standard
