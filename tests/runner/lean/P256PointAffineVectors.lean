@@ -1,4 +1,5 @@
 import Proofs.P256PointAffine.Arithmetic
+import Reference.P256PointAffineEthLib
 
 open Crypto.P256.PointAffine
 
@@ -18,5 +19,9 @@ example : reference (scaled x y 1) = (x, y) := by decide +kernel
 example : reference (scaled x y 7) = (x, y) := by decide +kernel
 example : reference ⟨coordinate x, coordinate y, coordinate 0⟩ = (0, 0) := by decide +kernel
 example : reference (scaled 0 0 1) = (0, 0) := by decide +kernel
+
+example : ethlibPair (ethlibPoint (scaled x y 7)) = (x, y) := by decide +kernel
+example : ethlibPoint ⟨coordinate x, coordinate y, coordinate 0⟩ =
+    EthLib.Cryptography.Secp256r1.Point.infinity := by decide +kernel
 
 #eval IO.println "P-256 affine reference vectors PASS (generator, rescaling, infinity, canonical unvalidated coordinates)"
