@@ -2,6 +2,7 @@ import Models.BlsFpMulImage
 import Models.BlsFpMulStandardImage
 import Proofs.ARM64.ImportedRound
 import Proofs.Keccak256.ARM64Code
+import Proofs.BlsFpMul.ARMCode
 
 namespace Crypto.BlsFpMul.ARM64
 
@@ -41,6 +42,18 @@ theorem staged_status_effect (s : State) :
     runDecoded [stagedStatus] s = (s.writeReg64 .x0 0).setPC (s.pc + 4#64) := by
   simp [stagedStatus, runDecoded, execInstWithSvc, execMoveWide, State.readReg,
     State.writeReg, State.writeReg64, State.setPC, State.advancePC]
+
+/-- The staged decoded program reuses the old body with its new table displacement. -/
+def stagedCode : List Instr :=
+  let original := code.drop 3
+  let adjusted := original.set 3 (.adr false .x20 (BitVec.ofNat 64 (Standard.arm64ModulusOffset - 40)))
+  code.take 3 ++ stagedMoves ++ adjusted.take (adjusted.length - 4) ++
+    [stagedStatus] ++ adjusted.drop (adjusted.length - 4)
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 12000000 in
+theorem staged_decode : Standard.arm64Instructions.mapM Crypto.Keccak256.ARM64.decodeChunk =
+    some stagedCode := by decide +kernel
 
 /-- The staged entry has the original frame, then four argument moves. -/
 theorem staged_frame_bytes :
