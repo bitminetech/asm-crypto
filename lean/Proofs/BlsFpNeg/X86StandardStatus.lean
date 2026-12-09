@@ -42,7 +42,7 @@ theorem entry_body_status (s : Cpu) (live : s.ms = none)
   · rw [mem']; exact memory
   · rw [regs', Regs.get_set_same]; rfl
 
-private theorem body_frame (instructions : List Instr) (s : Cpu) (live : s.ms = none)
+theorem body_frame (instructions : List Instr) (s : Cpu) (live : s.ms = none)
     (within : ∀ i ∈ instructions, i ∈ body) (r : GPR) (kept : r ∉ clobbers) :
     (execute instructions s).regs.get r = s.regs.get r := by
   induction instructions generalizing s with
@@ -101,6 +101,18 @@ theorem entry_serial (s : Cpu) (live : s.ms = none)
   · rw [Regs.get_set_same, clearedSp]
   · rw [Regs.get_set_ne, clearedStatus]; decide
 
+set_option maxHeartbeats 3000000 in
+theorem prefix_preserves (s : Cpu) (live : s.ms = none) (r : GPR)
+    (rax : r ≠ .rax) (rdi : r ≠ .rdi) (rsi : r ≠ .rsi) :
+    (execute entryMoves s).regs.get r = s.regs.get r := by
+  change (execute [⟨.mov .q (.reg .rax) (.reg .rdi), 3⟩,
+      ⟨.mov .q (.reg .rdi) (.reg .rsi), 3⟩,
+      ⟨.mov .q (.reg .rsi) (.reg .rax), 3⟩] s).regs.get r = _
+  simp (config := {decide := true}) [execute, Crypto.Poly1305.X86_64.step_mov, live,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Value.writeView,
+    Regs.get_set_ne, rax, rdi, rsi, Ne.symm rax, Ne.symm rdi, Ne.symm rsi]
+
+#print axioms prefix_preserves
 #print axioms entry_serial
 #print axioms entry_body_status
 #print axioms clear_step
