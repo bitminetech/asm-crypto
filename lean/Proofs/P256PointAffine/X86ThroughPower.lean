@@ -32,20 +32,16 @@ structure ThroughPower (base : Val) (s t : Cpu) : Prop where
   outside : ∀ p, ¬(stackBuffer s).Contains p → t.mem.read p = s.mem.read p
   saves : ∀ p, (savedArea s).Contains p → t.mem.read p = (openFrame s).mem.read p
 
-theorem Invocation.run_power {base : Val} {a : Authority} {s : Cpu} (c : Invocation base a s) :
-    ∃ (t : Cpu) (child : Crypto.P256.ModPow.X86_64.Invocation (powerBase base)),
-      LinkedReplay (family base) a s (entryEvents s ++ child.trace) t ∧ ThroughPower base s t ∧
-      child.cpu = powerEntry s ∧ Crypto.P256.ModPow.X86_64.initialExp child.cpu = exponent := by
-  obtain ⟨start, opened, seeded, entry⟩ := c.enter_power
-  obtain ⟨ready, mWord, zWord, eWord⟩ := c.power_ready start opened seeded entry
-  let power := ready.invocation
-  let t := power.returned
-  obtain ⟨path, h⟩ := execute_power power a _ rfl mWord zWord eWord
+theorem Invocation.finish_power {base : Val} {a : Authority} {s t : Cpu} (c : Invocation base a s)
+    (opened : Opened s (openFrame s))
+    (seeded : Seeded (openFrame s) (seedFrame (openFrame s)))
+    (entry : PowerEntry base (seedFrame (openFrame s)) (powerEntry s))
+    (h : Powered (powerEntry s) t (readLimbs s.mem (zArea s).base).value) :
+    ThroughPower base s t := by
   have oldSP : (powerEntry s).regs.get .rsp = s.regs.get .rsp - 128#64 := by
     rw [entry.stack, seeded.registers, opened.stack, BitVec.sub_sub]
     rfl
   have sp : t.regs.get .rsp = s.regs.get .rsp - 120#64 := by
-    change power.returned.regs.get .rsp = _
     rw [h.stack]
     change (powerEntry s).regs.get .rsp + 8#64 = _
     rw [oldSP]
@@ -106,7 +102,7 @@ theorem Invocation.run_power {base : Val} {a : Authority} {s : Cpu} (c : Invocat
     simp only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at value
     rw [value, rawBase, seeded.memory, native_read_view, write_bytes]
     exact congrArg Crypto.P256.ModAdd.Words.value (read_written_limbs _ _ _)
-  refine ⟨t, power, start.append path, ⟨h.pc.trans entry.link, h.live, sp, ?_, ?_, ?_, ?_, raw, ?_, ?_⟩, rfl, eWord⟩
+  refine ⟨h.pc.trans entry.link, h.live, sp, ?_, ?_, ?_, ?_, raw, ?_, ?_⟩
   · exact h.output.trans (entry.parentOutput.trans ((congrArg (fun r : Regs => r.get .rbx) seeded.registers).trans opened.output))
   · exact h.input.trans (entry.parentInput.trans ((congrArg (fun r : Regs => r.get .rbp) seeded.registers).trans opened.input))
   · exact h.modulus.trans (entry.parentPool.trans ((congrArg (fun r : Regs => r.get .r15) seeded.registers).trans
@@ -124,5 +120,16 @@ theorem Invocation.run_power {base : Val} {a : Authority} {s : Cpu} (c : Invocat
       fun busy => regionSlices_disjoint _ _ _ _ _ c.stackRead.extent order (by change 256 + 48 ≤ 304; decide) p ⟨busy, hit⟩
     exact (powerKeeps p (away 0 176 (by decide)) (away 184 32 (by decide))).trans
       ((linkKeeps p (away 176 8 (by decide))).trans (rawKeeps p (away 216 32 (by decide))))
+
+
+theorem Invocation.run_power {base : Val} {a : Authority} {s : Cpu} (c : Invocation base a s) :
+    ∃ (t : Cpu) (child : Crypto.P256.ModPow.X86_64.Invocation (powerBase base)),
+      LinkedReplay (family base) a s (entryEvents s ++ child.trace) t ∧ ThroughPower base s t ∧
+      child.cpu = powerEntry s ∧ Crypto.P256.ModPow.X86_64.initialExp child.cpu = exponent := by
+  obtain ⟨start, opened, seeded, entry⟩ := c.enter_power
+  obtain ⟨ready, mWord, zWord, eWord⟩ := c.power_ready start opened seeded entry
+  let power := ready.invocation
+  obtain ⟨path, h⟩ := execute_power power a _ rfl mWord zWord eWord
+  exact ⟨power.returned, power, start.append path, c.finish_power opened seeded entry h, rfl, eWord⟩
 
 end Crypto.P256.PointAffine.X86_64
