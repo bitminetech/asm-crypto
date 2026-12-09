@@ -149,4 +149,25 @@ theorem pool_body_frame (s : Cpu) (start width : Nat) (base : Word) (live : s.ms
     (frame.2.2.2.2.2.2 .rsp (by decide) (by decide) (by decide)).trans col.2.2.2.2.2.2.2.2.1⟩
 
 
+theorem factor_values (s : Cpu) (start width : Nat) (base : Word) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 (start + 133 + width))
+    (fits : start + 144 + width ≤ Standard.x86ADXModulusOffset + 48) :
+    allValues (execute (factorPrefix start width) s) = allValues s := by
+  have effect := factor_effect s start width base live pc fits
+  have keep := effect.2.2.2.2.2.2.2
+  simp only [allValues, values]
+  rw [keep .r8 (by decide) (by decide), keep .r9 (by decide) (by decide),
+      keep .r10 (by decide) (by decide), keep .r11 (by decide) (by decide),
+      keep .r12 (by decide) (by decide), keep .r13 (by decide) (by decide),
+      keep .r14 (by decide) (by decide), keep .r15 (by decide) (by decide)]
+
+theorem top_bound (s : Cpu) (bound : pack (allValues s) < 2 * wordRadix ^ 7) :
+    (s.regs.get .r15).toNat < wordRadix - 2 := by
+  have length : (values s).length = 7 := rfl
+  rw [allValues, Crypto.Kzg.FrMul.pack_append, length] at bound
+  simp only [pack, Nat.mul_zero, Nat.add_zero] at bound
+  norm_num [wordRadix] at bound ⊢
+  omega
+
+
 end Crypto.BlsFpMul.X86_64.ADX
