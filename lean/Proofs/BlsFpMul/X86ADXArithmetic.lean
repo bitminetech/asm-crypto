@@ -76,4 +76,40 @@ theorem flush_value (top : Word) (cf oflag : Bool) :
       BitVec.toNat_ofNat] at low ⊢ <;> norm_num [wordRadix, Crypto.Poly1305.radix] at low ⊢ <;> omega
 
 
+theorem flush_value_bounded (top high : Word) (cf oflag : Bool)
+    (bounded : high.toNat < wordRadix - 2) :
+    let a := addWord top 0#64 cf
+    let b := addWord high 0#64 oflag
+    let c := addWord b.1 0#64 a.2
+    a.1.toNat + wordRadix * c.1.toNat =
+      top.toNat + wordRadix * high.toNat + cf.toNat + wordRadix * oflag.toNat := by
+  let a := addWord top 0#64 cf
+  let b := addWord high 0#64 oflag
+  let c := addWord b.1 0#64 a.2
+  have cfBound : a.2.toNat ≤ 1 := by cases h : a.2 <;> decide
+  have ofBound : oflag.toNat ≤ 1 := by cases oflag <;> decide
+  have bNo : b.2 = false := by
+    dsimp [b, addWord]
+    simp only [BitVec.toNat_ofNat, Nat.zero_mod, Nat.add_zero, decide_eq_false_iff_not]
+    norm_num [wordRadix, Crypto.Poly1305.radix] at bounded ⊢
+    omega
+  have low := Crypto.Poly1305.addWord_value top 0#64 cf
+  have middle := Crypto.Poly1305.addWord_value high 0#64 oflag
+  have final := Crypto.Poly1305.addWord_value b.1 0#64 a.2
+  change a.1.toNat + _ = _ at low
+  change b.1.toNat + _ = _ at middle
+  change c.1.toNat + _ = _ at final
+  rw [bNo] at middle
+  simp only [show (0#64).toNat = 0 by decide, Bool.toNat_false, Nat.mul_zero, Nat.add_zero] at low middle final
+  have cNo : c.2 = false := by
+    dsimp [c, addWord]
+    simp only [BitVec.toNat_ofNat, Nat.zero_mod, Nat.add_zero, decide_eq_false_iff_not]
+    norm_num [wordRadix, Crypto.Poly1305.radix] at bounded middle ⊢
+    omega
+  rw [cNo] at final
+  simp only [Bool.toNat_false, BitVec.toNat_ofNat, Nat.zero_mod, Nat.mul_zero, Nat.add_zero] at low middle final
+  norm_num [wordRadix, Crypto.Poly1305.radix] at low middle final ⊢
+  nlinarith
+
+
 end Crypto.BlsFpMul.X86_64.ADX
