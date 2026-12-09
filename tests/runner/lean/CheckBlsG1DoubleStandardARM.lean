@@ -10,6 +10,8 @@ example (s : Arm64.State) : (layout s).destination = s.readReg64 .x1 := rfl
 example (p : Crypto.Poly1305.Word) : (pointRegion p).bytes = 144 := rfl
 example (p : Crypto.BlsG1Neg.Point) :
     reference p = coordinates (EthLib.Cryptography.Bls.G1.double (decode p)) := rfl
+example {base : Crypto.Poly1305.Word} (c : Invocation base) (aligned : base.toNat % 4 = 0) : Call base :=
+  ⟨c, aligned⟩
 example {base : Crypto.Poly1305.Word} (c : Invocation base) (out : Arm64.State)
     (h : Result c out) :
     pointValue out.mem (layout c.cpu).destination = reference (readPoint c.cpu.mem (layout c.cpu).source) ∧
