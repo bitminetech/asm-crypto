@@ -1,5 +1,7 @@
 import Proofs.BlsFpMul.X86StandardFrame
 import Proofs.BlsFpMul.X86Call
+import Proofs.BlsFpMul.X86StandardAccess
+import Proofs.BlsFpMul.X86StandardReplay
 import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsFpMul.X86_64.StandardCall
@@ -78,6 +80,34 @@ structure Invocation (base : Val) where
   rightBound : (readLimbs cpu.mem (rightRegion cpu).base).value < Crypto.BlsFpNeg.modulus
 
 def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (callScope base c.cpu)
+
+theorem Invocation.codeRights {base : Val} (c : Invocation base) : CodeAuthority Standard.x86Instructions base c.authority :=
+  ⟨fun off fits => c.codeAccess _ (caller_region_contains_offset _ c.codeExtent _ fits), c.executableReadOnly⟩
+
+theorem Invocation.codeProtected {base : Val} (c : Invocation base) (off : Nat) (fits : off < byteLength Standard.x86Instructions) :
+    (callScope base c.cpu).protected (base + BitVec.ofNat 64 off) :=
+  .inl (.inl (caller_region_contains_offset _ c.codeExtent off fits))
+
+private theorem checked_window {r : Region} {a : Authority} (write : Bool)
+    (valid : r.Valid) (access : ∀ p, r.Contains p → canonical p = true ∧ (if write then a.writable p else a.readable p))
+    (off width : Nat) (fits : off + width ≤ r.bytes) :
+    DataPermitted a ⟨write, r.base + BitVec.ofNat 64 off, width⟩ := by
+  rintro _ ⟨j, inside, rfl⟩
+  change j < width at inside
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact access _ (caller_region_contains_offset _ valid _ (by omega))
+
+theorem Invocation.dataRights {base : Val} (c : Invocation base) : CallGrants c.authority base c.cpu := by
+  refine ⟨checked_window false c.left.extent c.left.read, checked_window false c.right.extent c.right.read,
+    checked_window true c.resultExtent c.resultWrite, fun o => checked_window false c.scratch.extent c.scratch.read o 8,
+    fun o => checked_window true c.scratch.extent c.scratchWrite o 8, ?_, ?_⟩
+  · have link := checked_window false c.link.extent c.link.read 0 8 (by change 8 ≤ 8; decide)
+    simpa [linkRegion] using link
+  · intro off width atLeast fits
+    have room : off - Standard.x86ModulusOffset + width ≤ 56 := by omega
+    have grant := checked_window false c.pool.extent c.pool.read (off - Standard.x86ModulusOffset) width room
+    simp only [poolRegion, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le atLeast] at grant
+    exact grant
 
 private theorem saved_offset (base p : Val) (off : Nat) (fits : off + 8 ≤ 56) (past : 56 ≤ (p - base).toNat) :
     8 ≤ (p - (base + BitVec.ofNat 64 off)).toNat := by
