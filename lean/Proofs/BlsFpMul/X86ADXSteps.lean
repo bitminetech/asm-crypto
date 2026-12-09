@@ -30,13 +30,13 @@ theorem adox_register (s : Cpu) (dst src : GPR) (live : s.ms = none) :
 open Crypto.Poly1305 (Word addWord mulWords)
 open Crypto.ChaCha20.X86_64 (execute)
 
-private theorem unsigned_product (a b : Word) : Value.mulPair .q a b = mulWords a b := by
+theorem unsigned_product (a b : Word) : Value.mulPair .q a b = mulWords a b := by
   refine Prod.ext ?_ ?_
   · apply BitVec.eq_of_toNat_eq
     simp [Value.mulPair, Value.uval, mulWords, Crypto.Poly1305.radix, Size.bits]
   · simp [Value.mulPair, Value.uval, mulWords, Crypto.Poly1305.radix, Size.bits]
 
-private theorem carry_value (a b : Word) (c : Bool) : Flags.adcCF .q a b c = (addWord a b c).2 := by
+theorem carry_value (a b : Word) (c : Bool) : Flags.adcCF .q a b c = (addWord a b c).2 := by
   have h := Crypto.Poly1305.X86_64.adc_carry a b c (default : Flags)
   simpa only [Flags.adc] using h
 
