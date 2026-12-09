@@ -159,4 +159,59 @@ theorem round_value (s : Cpu) (off width start : Nat) (base : Word) (live : s.ms
   rw [done, packed]
   simp [Crypto.BlsFpMul.step, Nat.mul_comm]
 
+
+theorem shift_pc (s : Cpu) (live : s.ms = none) :
+    (execute shiftBody s).rip = s.rip + 21#64 := by
+  have f := shift_effect s live
+  rw [walk_pc _ _ (by decide +kernel) f.2.2.1]
+  rfl
+
+structure RoundFrame (s out : Cpu) (base : Word) (next : Nat) : Prop where
+  memory : out.mem = s.mem
+  live : out.ms = none
+  pc : out.rip = base + BitVec.ofNat 64 next
+  rsi : out.regs.get .rsi = s.regs.get .rsi
+  rbx : out.regs.get .rbx = s.regs.get .rbx
+  rsp : out.regs.get .rsp = s.regs.get .rsp
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 12000000 in
+theorem round_frame (s : Cpu) (off width start : Nat) (base : Word) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 start)
+    (fits : start + 260 + width ≤ Standard.x86ADXModulusOffset + 40) :
+    RoundFrame s (execute (round off width start) s) base (start + 316 + width) := by
+  let prep := execute (roundPrefix off width) s
+  let acc := execute productBody prep
+  let fact := execute (factorPrefix start width) acc
+  let prod := execute (poolMulBody start width) fact
+  let out := execute shiftBody prod
+  have setup := round_prefix_effect s off width live
+  have b := product_body_frame prep setup.2.2.2.2.2.1
+  have apos : acc.rip = base + BitVec.ofNat 64 (start + 133 + width) := by
+    rw [product_pc prep setup.2.2.2.2.2.1, setup.2.2.2.2.2.2.1, pc,
+      BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add, ← BitVec.ofNat_add]
+    congr 2 <;> omega
+  have f := factor_effect acc start width base b.2.1 apos (by omega)
+  have p := pool_body_frame fact start width base f.2.2.2.2.2.1 f.2.2.2.2.2.2.1 fits
+  have shift := shift_effect prod p.2.1
+  have ppos : prod.rip = base + BitVec.ofNat 64 (start + 295 + width) := by
+    rw [pool_pc fact start width base f.2.2.2.2.2.1 f.2.2.2.2.2.2.1 fits,
+      f.2.2.2.2.2.2.1, BitVec.add_assoc, ← BitVec.ofNat_add]
+    congr 2 <;> omega
+  have opos : out.rip = base + BitVec.ofNat 64 (start + 316 + width) := by
+    rw [shift_pc prod p.2.1, ppos, BitVec.add_assoc, ← BitVec.ofNat_add]
+    congr 2 <;> omega
+  have shape : round off width start = roundPrefix off width ++ productBody ++
+      (factorPrefix start width ++ poolMulBody start width ++ shiftBody) := by
+    simp [round, roundPrefix, factorPrefix, poolMulBody, poolColumns, correctionBody, shiftBody,
+      column, List.append_assoc]
+  rw [shape, Crypto.BlsFpMul.X86_64.execute_append, Crypto.BlsFpMul.X86_64.execute_append,
+    Crypto.BlsFpMul.X86_64.execute_append, Crypto.BlsFpMul.X86_64.execute_append]
+  change RoundFrame s out base _
+  refine ⟨?_, shift.2.2.1, opos, ?_, ?_, ?_⟩
+  · exact shift.2.1.trans (p.1.trans (f.2.2.2.2.1.trans (b.1.trans setup.2.2.2.2.1)))
+  · exact shift.2.2.2.1.trans (p.2.2.2.1.trans ((f.2.2.2.2.2.2.2 .rsi (by decide) (by decide)).trans (b.2.2.2.1.trans setup.2.2.2.2.2.2.2.2.2.1)))
+  · exact shift.2.2.2.2.1.trans (p.2.2.2.2.1.trans ((f.2.2.2.2.2.2.2 .rbx (by decide) (by decide)).trans (b.2.2.2.2.1.trans setup.2.2.2.2.2.2.2.2.2.2.1)))
+  · exact shift.2.2.2.2.2.trans (p.2.2.2.2.2.trans ((f.2.2.2.2.2.2.2 .rsp (by decide) (by decide)).trans (b.2.2.2.2.2.trans setup.2.2.2.2.2.2.2.2.2.2.2)))
+
 end Crypto.BlsFpMul.X86_64.ADX
