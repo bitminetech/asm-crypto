@@ -52,13 +52,40 @@ theorem entry_public {s t : CPU} (same : EntryPublic s t) :
   simp only [Crypto.AES128CTR.RISCV64.observations_append]
   exact congrArg₂ List.append front body
 
-theorem entry_grants {s : CPU} (body : CallGrants (runDecoded entryMoves s)) :
+structure EntryGrants (s : CPU) : Prop where
+  left : ∀ off, off % 8 = 0 → off + 8 ≤ 48 →
+    (Crypto.RISCV64.Access.read (s.reg 10#5 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  right : ∀ off, off % 8 = 0 → off + 8 ≤ 48 →
+    (Crypto.RISCV64.Access.read (s.reg 11#5 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  pool : ∀ off, off % 8 = 0 → off + 8 ≤ 48 →
+    (Crypto.RISCV64.Access.read (s.pc + BitVec.ofNat 64 Crypto.BlsFpAdd.StandardImage.riscvModulusOffset + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  result : ∀ off, off % 8 = 0 → off + 8 ≤ 48 →
+    (Crypto.RISCV64.Access.write (s.reg 12#5 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+
+theorem core_grants {s : CPU} (g : EntryGrants s) : CallGrants (runDecoded entryMoves s) := by
+  obtain ⟨dst, a, b, _, _, mem, pc⟩ := prefix_effect s
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro off aligned fits
+    rw [a, mem]
+    exact g.left off aligned fits
+  · intro off aligned fits
+    rw [b, mem]
+    exact g.right off aligned fits
+  · intro off aligned fits
+    rw [mem, pc]
+    simpa [constantAddr, riscvModulusOffset, Crypto.BlsFpAdd.StandardImage.riscvModulusOffset,
+      BitVec.add_assoc] using g.pool off aligned fits
+  · intro off aligned fits
+    rw [dst, mem]
+    exact g.result off aligned fits
+
+theorem entry_grants {s : CPU} (grants : EntryGrants s) :
     DataGrants fullCode s := by
   have frontGrant : DataGrants entryMoves s :=
     sized_phase_grants (⟨by simp, by simp⟩ : SizedWindows 48 [] [] s) prefix_checked
   unfold fullCode
   rw [Crypto.AES128CTR.RISCV64.data_grants_append]
-  exact ⟨frontGrant, call_grants body⟩
+  exact ⟨frontGrant, call_grants (core_grants grants)⟩
 
 #print axioms entry_grants
 #print axioms entry_public
