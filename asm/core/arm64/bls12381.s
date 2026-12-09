@@ -302,6 +302,7 @@ LOCAL_FUNCTION crypto_bls_fp_mul
     LEAF_LEAVE
 END_FUNCTION crypto_bls_fp_mul
 
+
 /* The bodies of crypto_bls_fp_add, crypto_bls_fp_sub and crypto_bls_fp_neg on the elements at x0 + o, x1 + o and x2 + o. Use x3 to x16. */
 .macro FP_ADD_AT o
     ldp     x3, x4, [x1, #\o]
@@ -8022,3 +8023,121 @@ END_FUNCTION crypto_bls_fp_sub_standard
     .p2align 3
 897:
     BLS_FP_MODULUS
+
+/* Staged standard entry, with its own multiplication body. */
+    .p2align 3
+LOCAL_FUNCTION crypto_bls_fp_mul_standard
+    LEAF_ENTER
+    mov     x3, x0
+    mov     x0, x2
+    mov     x2, x1
+    mov     x1, x3
+    ldp     x3, x4, [x1]
+    ldp     x5, x6, [x1, #16]
+    ldp     x7, x8, [x1, #32]
+    adr     x20, 898f
+    mov     x9, #0
+    mov     x10, #0
+    mov     x11, #0
+    mov     x12, #0
+    mov     x13, #0
+    mov     x14, #0
+    mov     x15, #0
+    .irp off, 0, 8, 16, 24, 32, 40
+    ldr     x1, [x2, #\off]                 /* T += a * b_i */
+    mul     x19, x3, x1
+    adds    x9, x9, x19
+    mul     x19, x4, x1
+    adcs    x10, x10, x19
+    mul     x19, x5, x1
+    adcs    x11, x11, x19
+    mul     x19, x6, x1
+    adcs    x12, x12, x19
+    mul     x19, x7, x1
+    adcs    x13, x13, x19
+    mul     x19, x8, x1
+    adcs    x14, x14, x19
+    adcs    x15, x15, xzr
+    adc     x16, xzr, xzr
+    umulh   x19, x3, x1
+    adds    x10, x10, x19
+    umulh   x19, x4, x1
+    adcs    x11, x11, x19
+    umulh   x19, x5, x1
+    adcs    x12, x12, x19
+    umulh   x19, x6, x1
+    adcs    x13, x13, x19
+    umulh   x19, x7, x1
+    adcs    x14, x14, x19
+    umulh   x19, x8, x1
+    adcs    x15, x15, x19
+    adc     x16, x16, xzr
+    ldr     x17, [x20, #BLS_FP_RECORD_INVERSE]
+    mul     x17, x9, x17                    /* q = T0 * -p^-1 mod 2^64 */
+    ldr     x21, [x20]                      /* T = (T + q * p) / 2^64 */
+    mul     x19, x17, x21
+    adds    xzr, x9, x19
+    ldr     x21, [x20, #8]
+    mul     x19, x17, x21
+    adcs    x9, x10, x19
+    ldr     x21, [x20, #16]
+    mul     x19, x17, x21
+    adcs    x10, x11, x19
+    ldr     x21, [x20, #24]
+    mul     x19, x17, x21
+    adcs    x11, x12, x19
+    ldr     x21, [x20, #32]
+    mul     x19, x17, x21
+    adcs    x12, x13, x19
+    ldr     x21, [x20, #40]
+    mul     x19, x17, x21
+    adcs    x13, x14, x19
+    adcs    x14, x15, xzr
+    adc     x15, x16, xzr
+    ldr     x21, [x20]
+    umulh   x19, x17, x21
+    adds    x9, x9, x19
+    ldr     x21, [x20, #8]
+    umulh   x19, x17, x21
+    adcs    x10, x10, x19
+    ldr     x21, [x20, #16]
+    umulh   x19, x17, x21
+    adcs    x11, x11, x19
+    ldr     x21, [x20, #24]
+    umulh   x19, x17, x21
+    adcs    x12, x12, x19
+    ldr     x21, [x20, #32]
+    umulh   x19, x17, x21
+    adcs    x13, x13, x19
+    ldr     x21, [x20, #40]
+    umulh   x19, x17, x21
+    adcs    x14, x14, x19
+    adc     x15, x15, xzr
+    .endr
+    ldp     x3, x4, [x20]                   /* T - p when T >= p */
+    ldp     x5, x6, [x20, #16]
+    ldp     x7, x8, [x20, #32]
+    subs    x3, x9, x3
+    sbcs    x4, x10, x4
+    sbcs    x5, x11, x5
+    sbcs    x6, x12, x6
+    sbcs    x7, x13, x7
+    sbcs    x8, x14, x8
+    sbcs    xzr, x15, xzr
+    csel    x9, x3, x9, hs
+    csel    x10, x4, x10, hs
+    csel    x11, x5, x11, hs
+    csel    x12, x6, x12, hs
+    csel    x13, x7, x13, hs
+    csel    x14, x8, x14, hs
+    stp     x9, x10, [x0]
+    stp     x11, x12, [x0, #16]
+    stp     x13, x14, [x0, #32]
+    mov     x0, #CRYPTO_OK
+    LEAF_LEAVE
+END_FUNCTION crypto_bls_fp_mul_standard
+
+    .p2align 3
+898:
+    BLS_FP_MODULUS
+    .quad   0x89F3FFFCFFFCFFFD
