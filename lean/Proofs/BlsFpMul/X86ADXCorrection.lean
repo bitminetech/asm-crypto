@@ -91,4 +91,43 @@ theorem pool_columns_effect (s : Cpu) (start width : Nat) (base : Word) (live : 
     Nat.add_assoc, Nat.add_comm, Nat.add_left_comm, d0, d1, d2, d3, d4, d5]
 
 
+open Crypto.Kzg.FrMul (pack wordRadix)
+
+def poolMulBody (start width : Nat) : List Instr := poolColumns start width ++ finishCarries
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 10000000 in
+theorem pool_body_value (s : Cpu) (start width : Nat) (base : Word) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 (start + 146 + width))
+    (fits : start + 260 + width ≤ Standard.x86ADXModulusOffset + 40)
+    (top : (s.regs.get .r15).toNat < wordRadix - 2)
+    (cf : s.flags.cf = false) (oflag : s.flags.of = false) :
+    pack (allValues (execute (poolMulBody start width) s)) = pack (allValues s) +
+      (s.regs.get .rdx).toNat * pack (poolOperands s base) := by
+  let mid := execute (poolColumns start width) s
+  let out := execute finishCarries mid
+  have col := pool_columns_effect s start width base live pc fits
+  have sw := sweep_value (s.regs.get .rdx) (poolOperands s base) (values s) s.flags.cf s.flags.of (by simp [values, poolOperands])
+  have bridge : pack (values mid) + wordRadix ^ 6 * mid.flags.cf.toNat +
+      wordRadix ^ 7 * mid.flags.of.toNat = pack (values s) + (s.regs.get .rdx).toNat * pack (poolOperands s base) := by
+    dsimp only at sw
+    rw [← col.1, ← col.2.1, ← col.2.2.1] at sw
+    simpa [poolOperands, cf, oflag] using sw
+  have frame := flush_effect mid col.2.2.2.2.1
+  have bound : (mid.regs.get .r15).toNat < wordRadix - 2 := by rw [col.2.2.2.2.2.2.2.2.2]; exact top
+  have high := flush_value_bounded (mid.regs.get .r14) (mid.regs.get .r15) mid.flags.cf mid.flags.of bound
+  rw [col.2.2.2.2.2.2.2.2.2] at high
+  have keep := frame.2.2.2.2.2.2
+  rw [poolMulBody, Crypto.BlsFpMul.X86_64.execute_append]
+  change pack (allValues out) = _
+  simp only [allValues, values, List.cons_append, List.nil_append, pack]
+  rw [keep .r8 (by decide) (by decide) (by decide), keep .r9 (by decide) (by decide) (by decide),
+      keep .r10 (by decide) (by decide) (by decide), keep .r11 (by decide) (by decide) (by decide),
+      keep .r12 (by decide) (by decide) (by decide), keep .r13 (by decide) (by decide) (by decide),
+      frame.1, frame.2.1, col.2.2.2.2.2.2.2.2.2]
+  simp only [values, pack] at bridge
+  norm_num [wordRadix] at bridge high ⊢
+  nlinarith
+
+
 end Crypto.BlsFpMul.X86_64.ADX
