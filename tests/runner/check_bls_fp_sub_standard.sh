@@ -2,6 +2,9 @@
 # Candidate-only standard-ABI gate. Run after all platform builds with the pinned Lean and LLVM tools.
 set -eu
 cd "$(dirname "$0")/../.."
+: "${BLS_FP_SUB_STANDARD_PIN:?provide the independently selected external candidate pin}"
+: "${BLS_FP_SUB_STANDARD_PIN_SHA256:?provide the independently selected pin digest}"
+python3 -I tests/runner/verify_bls_fp_sub_standard_candidate.py "$PWD" "$BLS_FP_SUB_STANDARD_PIN" "$BLS_FP_SUB_STANDARD_PIN_SHA256"
 output=build/verification/bls-fp-sub-standard
 mkdir -p "$output"
 python3 -I tests/runner/check_lean_dependencies.py > "$output/dependencies.json"

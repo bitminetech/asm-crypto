@@ -8138,6 +8138,7 @@ jobs:
           fi
 
   bls-fp-sub-standard-candidate:
+    if: vars.BLS_FP_SUB_STANDARD_PIN_B64 != '' || vars.BLS_FP_SUB_STANDARD_PIN_SHA256 != ''
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -8161,7 +8162,13 @@ jobs:
         run: lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
       - uses: ./.github/actions/restore-lean-dependencies
       - name: Check staged subtraction candidate
-        run: tests/runner/check_bls_fp_sub_standard.sh
+        env:
+          BLS_FP_SUB_STANDARD_PIN_B64: ${{ vars.BLS_FP_SUB_STANDARD_PIN_B64 }}
+          BLS_FP_SUB_STANDARD_PIN_SHA256: ${{ vars.BLS_FP_SUB_STANDARD_PIN_SHA256 }}
+        run: |
+          printf '%s' "$BLS_FP_SUB_STANDARD_PIN_B64" | base64 -d > "$RUNNER_TEMP/bls-fp-sub-standard-pin.json"
+          export BLS_FP_SUB_STANDARD_PIN="$RUNNER_TEMP/bls-fp-sub-standard-pin.json"
+          tests/runner/check_bls_fp_sub_standard.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
