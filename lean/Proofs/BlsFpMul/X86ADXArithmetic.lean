@@ -61,4 +61,19 @@ theorem sweep_value (digit : Word) (xs acc : List Word) (cf oflag : Bool)
         norm_num [wordRadix] at first next ⊢
         nlinarith
 
+theorem flush_value (top : Word) (cf oflag : Bool) :
+    let a := addWord top 0#64 cf
+    let b := addWord 0#64 0#64 oflag
+    let c := addWord b.1 0#64 a.2
+    a.1.toNat + wordRadix * c.1.toNat = top.toNat + cf.toNat + wordRadix * oflag.toNat := by
+  have low := Crypto.Poly1305.addWord_value top 0#64 cf
+  have zf : addWord 0#64 0#64 false = (0#64, false) := by decide +kernel
+  have zt : addWord 0#64 0#64 true = (1#64, false) := by decide +kernel
+  have ot : addWord 1#64 0#64 true = (2#64, false) := by decide +kernel
+  have ofa : addWord 1#64 0#64 false = (1#64, false) := by decide +kernel
+  cases oflag <;> cases carry : (addWord top 0#64 cf).2 <;>
+    simp only [carry, zf, zt, ot, ofa, Prod.fst, Prod.snd, Bool.toNat_false, Bool.toNat_true,
+      BitVec.toNat_ofNat] at low ⊢ <;> norm_num [wordRadix, Crypto.Poly1305.radix] at low ⊢ <;> omega
+
+
 end Crypto.BlsFpMul.X86_64.ADX
