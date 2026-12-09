@@ -6855,10 +6855,14 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
  * after data of odd size cannot be padded.
  */
 
+.macro BLS_FP_MODULUS
+    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+.endm
+
     .p2align 3
 /* p, -p^-1 mod 2^64, 2^384 mod p, 2^768 mod p (Fp.lean) */
 900:
-    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+    BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
     .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA
@@ -7071,3 +7075,56 @@ LOCAL_FUNCTION crypto_bls_g1_add_select
     li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_bls_g1_add_select
+
+    .p2align 3
+/* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_neg_standard
+    UNWIND_END_PROLOGUE
+    mv      t6, a0
+    mv      a0, a1
+    mv      a1, t6
+    ld      a3, 0(a1)
+    ld      a4, 8(a1)
+    ld      a5, 16(a1)
+    ld      a6, 24(a1)
+    ld      a7, 32(a1)
+    ld      t0, 40(a1)
+    or      t1, a3, a4
+    or      t1, t1, a5
+    or      t1, t1, a6
+    or      t1, t1, a7
+    or      t1, t1, t0
+    snez    t1, t1                          # mask t1: all ones when a != 0
+    neg     t1, t1
+    lla     a1, 897f                        # (p - a) and mask
+    li      t2, 0
+    ld      t3, 0(a1)
+    SUBBORROW t3, a3, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 0(a0)
+    ld      t3, 8(a1)
+    SUBBORROW t3, a4, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 8(a0)
+    ld      t3, 16(a1)
+    SUBBORROW t3, a5, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 16(a0)
+    ld      t3, 24(a1)
+    SUBBORROW t3, a6, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 24(a0)
+    ld      t3, 32(a1)
+    SUBBORROW t3, a7, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 32(a0)
+    ld      t3, 40(a1)
+    SUBBORROW t3, t0, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 40(a0)
+    li      a0, CRYPTO_OK
+    ret
+END_FUNCTION crypto_bls_fp_neg_standard
+    .p2align 3
+897:
+    BLS_FP_MODULUS

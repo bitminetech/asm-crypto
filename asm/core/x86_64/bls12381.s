@@ -6726,10 +6726,14 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
 /* ---------------------------------------------------------------- Constants */
 
+.macro BLS_FP_MODULUS
+    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+.endm
+
     .p2align 3
 /* p, -p^-1 mod 2^64, 2^384 mod p, 2^768 mod p (Fp.lean) */
 900:
-    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+    BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
     .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA
@@ -6935,3 +6939,47 @@ LOCAL_FUNCTION crypto_bls_g1_add_select
     mov     $CRYPTO_OK, %eax
     LEAVE   8
 END_FUNCTION crypto_bls_g1_add_select
+
+    .p2align 3
+/* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_neg_standard
+    UNWIND_END_PROLOGUE
+    xchg    %rdi, %rsi
+    mov     (%rsi), %rax
+    or      8(%rsi), %rax
+    or      16(%rsi), %rax
+    or      24(%rsi), %rax
+    or      32(%rsi), %rax
+    or      40(%rsi), %rax
+    neg     %rax                           /* carry is set when a != 0 */
+    sbb     %rdx, %rdx                     /* all ones when a != 0 */
+    mov     897f(%rip), %rax
+    mov     897f+8(%rip), %rcx
+    mov     897f+16(%rip), %r8
+    mov     897f+24(%rip), %r9
+    mov     897f+32(%rip), %r10
+    mov     897f+40(%rip), %r11
+    sub     (%rsi), %rax
+    sbb     8(%rsi), %rcx
+    sbb     16(%rsi), %r8
+    sbb     24(%rsi), %r9
+    sbb     32(%rsi), %r10
+    sbb     40(%rsi), %r11
+    and     %rdx, %rax
+    and     %rdx, %rcx
+    and     %rdx, %r8
+    and     %rdx, %r9
+    and     %rdx, %r10
+    and     %rdx, %r11
+    mov     %rax, (%rdi)
+    mov     %rcx, 8(%rdi)
+    mov     %r8, 16(%rdi)
+    mov     %r9, 24(%rdi)
+    mov     %r10, 32(%rdi)
+    mov     %r11, 40(%rdi)
+    xor     %eax, %eax
+    ret
+END_FUNCTION crypto_bls_fp_neg_standard
+    .p2align 3
+897:
+    BLS_FP_MODULUS

@@ -7707,10 +7707,14 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
 /* ---------------------------------------------------------------- Constants */
 
+.macro BLS_FP_MODULUS
+    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+.endm
+
     .p2align 3
 /* p, -p^-1 mod 2^64, 2^384 mod p, 2^768 mod p (Fp.lean) */
 900:
-    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+    BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
     .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA
@@ -7923,3 +7927,46 @@ LOCAL_FUNCTION crypto_bls_g1_add_select
     mov     x0, #CRYPTO_OK
     ret
 END_FUNCTION crypto_bls_g1_add_select
+
+    .p2align 3
+/* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_neg_standard
+    UNWIND_END_PROLOGUE
+    mov     x17, x0
+    mov     x0, x1
+    mov     x1, x17
+    ldp     x3, x4, [x1]
+    ldp     x5, x6, [x1, #16]
+    ldp     x7, x8, [x1, #32]
+    orr     x15, x3, x4
+    orr     x15, x15, x5
+    orr     x15, x15, x6
+    orr     x15, x15, x7
+    orr     x15, x15, x8
+    cmp     x15, #0
+    csetm   x15, ne                         /* all ones when a != 0 */
+    adr     x16, 897f
+    ldp     x9, x10, [x16]
+    ldp     x11, x12, [x16, #16]
+    ldp     x13, x14, [x16, #32]
+    subs    x9, x9, x3
+    sbcs    x10, x10, x4
+    sbcs    x11, x11, x5
+    sbcs    x12, x12, x6
+    sbcs    x13, x13, x7
+    sbc     x14, x14, x8
+    and     x9, x9, x15
+    and     x10, x10, x15
+    and     x11, x11, x15
+    and     x12, x12, x15
+    and     x13, x13, x15
+    and     x14, x14, x15
+    stp     x9, x10, [x0]
+    stp     x11, x12, [x0, #16]
+    stp     x13, x14, [x0, #32]
+    mov     x0, #CRYPTO_OK
+    ret
+END_FUNCTION crypto_bls_fp_neg_standard
+    .p2align 3
+897:
+    BLS_FP_MODULUS
