@@ -10,11 +10,11 @@ open EthLib.Base.ByteOrder (ofLE toLE)
 def ethlibBytes (a b : FieldElement) : FieldElement :=
   toLE 48 (fromFp (toFp (ofLE a) * toFp (ofLE b)))
 
-theorem ethlib_agreement (a b : FieldElement)
-    (ha : ofLE a < modulus) (hb : ofLE b < modulus) :
+theorem ethlib_agreement (a b : FieldElement) :
     ethlibBytes a b = referenceBytes a b := by
   unfold ethlibBytes referenceBytes
-  rw [Crypto.BlsFpPow.encoded_product, fromFp_toFp, fromFp_toFp,
-    Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  rw [Crypto.BlsFpPow.encoded_product, fromFp_toFp, fromFp_toFp]
+  apply congrArg (toLE 48)
+  simp only [referenceValue, Nat.mul_mod, Nat.mod_mod]
 
 end Crypto.BlsFpMul
