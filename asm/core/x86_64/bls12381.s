@@ -6944,7 +6944,9 @@ END_FUNCTION crypto_bls_g1_add_select
 /* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
 LOCAL_FUNCTION crypto_bls_fp_neg_standard
     UNWIND_END_PROLOGUE
-    xchg    %rdi, %rsi
+    mov     %rdi, %rax
+    mov     %rsi, %rdi
+    mov     %rax, %rsi
     mov     (%rsi), %rax
     or      8(%rsi), %rax
     or      16(%rsi), %rax

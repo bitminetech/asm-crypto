@@ -22,7 +22,7 @@ EXPORTED = 'crypto_bls_sk_to_pk'
 MEMBER = 'bls12381.o'
 P = 0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab
 CONSTANT = P.to_bytes(48, 'little')
-LAYOUT = {'arm64': (183, 136), 'x86_64': (62, 141), 'riscv64': (243, 258)}
+LAYOUT = {'arm64': (183, 136), 'x86_64': (62, 147), 'riscv64': (243, 258)}
 
 
 def signed(x, bits):
