@@ -2650,7 +2650,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
-          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+          lake exe cache get Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.FieldSimp Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
       - uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
       - name: Check P-256 point multiplication axioms, fresh kernel replay and artifacts

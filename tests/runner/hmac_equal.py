@@ -33,6 +33,17 @@ P256_POINT_ADD_BRIDGE = frozenset((
 ))
 
 
+P256_POINT_MUL_BRIDGE = frozenset((
+    "Crypto.P256.PointMul.reference_eq_ethlib_mulBits",
+    "Crypto.P256.PointMul.reference_eq_ethlib_mul",
+))
+
+
+def point_mul_bridge_checks():
+    return {"ethlib_bridge_axiom_audit": sorted(P256_POINT_MUL_BRIDGE),
+            "ethlib_bridge_kernel_replay": "fresh kernel; successful exit"}
+
+
 def point_add_bridge_checks():
     return {"ethlib_bridge_axiom_audit": sorted(P256_POINT_ADD_BRIDGE),
             "ethlib_bridge_kernel_replay": "fresh kernel; successful exit"}
@@ -1739,6 +1750,21 @@ def expected_statement(proof=HMAC):
     for theorem in theorems:
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
+    if proof.name == "p256-point-mul":
+        examples.append("""example (scalar : Nat) (base : Crypto.P256.PointMul.Point)
+    (hb : Crypto.P256.PointAdd.validPoint base) (hs : scalar < 2^256) :
+    Crypto.P256.PointAdd.ethlibPoint (Crypto.P256.PointMul.reference scalar base) =
+      EthLib.Cryptography.Secp256r1.Point.mulBits 256 scalar
+        (Crypto.P256.PointAdd.ethlibPoint base) :=
+  Crypto.P256.PointMul.reference_eq_ethlib_mulBits scalar base hb hs
+
+example (scalar : EthLib.Cryptography.Secp256r1.Fn) (base : Crypto.P256.PointMul.Point)
+    (hb : Crypto.P256.PointAdd.validPoint base) :
+    Crypto.P256.PointAdd.ethlibPoint (Crypto.P256.PointMul.reference scalar.val base) =
+      EthLib.Cryptography.Secp256r1.Point.mul scalar (Crypto.P256.PointAdd.ethlibPoint base) :=
+  Crypto.P256.PointMul.reference_eq_ethlib_mul scalar base hb
+""")
+        return f"import Proofs.{proof.module}\nimport Proofs.P256PointMul.EthLibBridge\n\n" + "\n".join(examples)
     return f"import Proofs.{proof.module or proof.namespace}\n\n" + "\n".join(examples)
 
 
@@ -1877,6 +1903,16 @@ def evidence(root, build, output, proof=HMAC):
         if len(replayed) != len(P256_POINT_ADD_BRIDGE) or set(replayed) != P256_POINT_ADD_BRIDGE:
             raise ValueError("p256-point-add EthLib bridge kernel replay differs")
         bridge = point_add_bridge_checks()
+    if proof.name == "p256-point-mul":
+        axiom_log = (output / "p256-point-mul-ethlib-axioms.log").read_text()
+        kernel_log = (output / "p256-point-mul-ethlib-kernel.log").read_text()
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", axiom_log)
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
+        if len(audited) != len(P256_POINT_MUL_BRIDGE) or set(audited) != P256_POINT_MUL_BRIDGE:
+            raise ValueError("p256-point-mul EthLib bridge axiom audit differs")
+        if len(replayed) != len(P256_POINT_MUL_BRIDGE) or set(replayed) != P256_POINT_MUL_BRIDGE:
+            raise ValueError("p256-point-mul EthLib bridge kernel replay differs")
+        bridge = point_mul_bridge_checks()
     return {
         **PROOF_CHECKS, **bridge, "git_commit": commit(root),
         "source_closure_sha256": sha256(raw_json(source_hashes(root, proof))),
@@ -1899,6 +1935,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
     }
     if proof.name == "p256-point-add":
         receipt.update(point_add_bridge_checks())
+    if proof.name == "p256-point-mul":
+        receipt.update(point_mul_bridge_checks())
     if replay is not None:
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         if not replay_evidence.matches(replay, proof.name, identity, scope, scope_v2):
@@ -1915,7 +1953,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = tuple(point_add_bridge_checks()) if proof.name == "p256-point-add" else ()
+    bridge_keys = (tuple(point_add_bridge_checks()) if proof.name == "p256-point-add" else
+                   tuple(point_mul_bridge_checks()) if proof.name == "p256-point-mul" else ())
     for key in (*PROOF_CHECKS, *bridge_keys, "git_commit", "source_closure_sha256", "artifacts"):
         if support.get(key) != result[key]:
             raise ValueError(f"{proof.name} proof evidence differs: {key}")

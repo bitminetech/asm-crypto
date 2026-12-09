@@ -537,6 +537,8 @@ RECIPES = {
         "Proofs.P256PointMulEqual",
         "tests/runner/lean/P256PointMulVectors.lean",
         "tests/runner/lean/CheckP256PointMul.lean",
+        "tests/runner/lean/CheckP256PointMulEthLib.lean",
+        "tests/runner/test_p256_point_mul_bridge_gate.py",
     ),
     "x25519-add": (
         "Proofs.Ed25519FreezeEqual",
