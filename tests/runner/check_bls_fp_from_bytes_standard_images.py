@@ -215,7 +215,8 @@ def verify(build, nm, objdump, lld, lld_link, ld64, *, accelerated=False):
                     "callee_delta": delta,
                     "pool_delta": pool,
                     "pool_sha256": BINDER.sha256(POOL),
-                    "fp_mul": products[target],
+                    "fp_mul_code_sha256": BINDER.sha256(b"".join(product_models[isa][0])),
+                    "fp_mul_modulus_delta": product_models[isa][1],
                 }
                 if os_name != "macos":
                     runner = directory / (("runner-sha.exe" if os_name == "windows" else "runner-sha") if accelerated else ("runner.exe" if os_name == "windows" else "runner"))
