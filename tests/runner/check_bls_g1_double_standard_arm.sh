@@ -11,9 +11,9 @@ python3 -I tests/runner/check_lean_dependencies.py > "$output/dependencies.json"
 lake build +Proofs.BlsG1Double.ARMStandardEqual:olean
 lake env lean tests/runner/lean/CheckBlsG1DoubleStandardARM.lean > "$output/statement-axioms.log"
 lake env lean --run tests/runner/lean/ReplayEqual.lean Proofs.BlsG1Double.ARMStandardEqual Crypto.BlsG1Double.Standard.ARM64.bls_g1_double_standard.equal > "$output/kernel-ARM.log" 2>&1
-python3 -I tests/runner/check_bls_g1_double_standard_images.py > "$output/images.json"
+python3 tests/runner/check_bls_g1_double_standard_images.py > "$output/images.json"
 if [ "${BLS_G1_DOUBLE_STANDARD_DOCKER:-0}" = 1 ]; then
   sudo -n docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" asm-crypto-fv-pinned python3 tests/runner/check_bls_g1_double_standard_vectors.py > "$output/vectors.log"
 else
-  python3 -I tests/runner/check_bls_g1_double_standard_vectors.py > "$output/vectors.log"
+  python3 tests/runner/check_bls_g1_double_standard_vectors.py > "$output/vectors.log"
 fi

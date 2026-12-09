@@ -18,7 +18,6 @@ open Crypto.BlsFp2Mul (fieldRegion read_field_agree)
 structure Call (base : Word) where
   invocation : Invocation base
   alignedCode : base.toNat % 4 = 0
-  curve : onCurve (decode (readPoint invocation.cpu.mem (layout invocation.cpu).source))
 
 def Call.Environment {base : Word} (c : Call base) :=
   BorrowEnvironment (scopeAt base c.invocation.cpu) (fun _ => True)
