@@ -505,6 +505,78 @@ LOCAL_FUNCTION crypto_bls_fp_add
     ret
 END_FUNCTION crypto_bls_fp_add
 
+/* Temporary migration entry: (a, b, result) -> CRYPTO_OK; result is disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_add_standard
+    UNWIND_END_PROLOGUE
+    mv      t6, a0
+    mv      a0, a2
+    mv      a2, a1
+    mv      a1, t6
+    li      t2, 0                           # the sum in a3 to a7 and t0, carry t2
+    ld      a3, 0(a1)
+    ld      t1, 0(a2)
+    ADDCARRY a3, t1, t2, t3
+    ld      a4, 8(a1)
+    ld      t1, 8(a2)
+    ADDCARRY a4, t1, t2, t3
+    ld      a5, 16(a1)
+    ld      t1, 16(a2)
+    ADDCARRY a5, t1, t2, t3
+    ld      a6, 24(a1)
+    ld      t1, 24(a2)
+    ADDCARRY a6, t1, t2, t3
+    ld      a7, 32(a1)
+    ld      t1, 32(a2)
+    ADDCARRY a7, t1, t2, t3
+    ld      t0, 40(a1)
+    ld      t1, 40(a2)
+    ADDCARRY t0, t1, t2, t3
+    lla     a1, 900f                        # the borrow of the sum - p, in t4
+    li      t4, 0
+    ld      t1, 0(a1)
+    BORROWOF a3, t1, t4, t3, t5
+    ld      t1, 8(a1)
+    BORROWOF a4, t1, t4, t3, t5
+    ld      t1, 16(a1)
+    BORROWOF a5, t1, t4, t3, t5
+    ld      t1, 24(a1)
+    BORROWOF a6, t1, t4, t3, t5
+    ld      t1, 32(a1)
+    BORROWOF a7, t1, t4, t3, t5
+    ld      t1, 40(a1)
+    BORROWOF t0, t1, t4, t3, t5
+    xori    t4, t4, 1                       # mask t2: all ones on a carry or no borrow
+    or      t2, t2, t4
+    neg     t2, t2
+    li      t4, 0                           # the sum - (p and mask)
+    ld      t1, 0(a1)
+    and     t1, t1, t2
+    SUBBORROW a3, t1, t4, t3, t5
+    ld      t1, 8(a1)
+    and     t1, t1, t2
+    SUBBORROW a4, t1, t4, t3, t5
+    ld      t1, 16(a1)
+    and     t1, t1, t2
+    SUBBORROW a5, t1, t4, t3, t5
+    ld      t1, 24(a1)
+    and     t1, t1, t2
+    SUBBORROW a6, t1, t4, t3, t5
+    ld      t1, 32(a1)
+    and     t1, t1, t2
+    SUBBORROW a7, t1, t4, t3, t5
+    ld      t1, 40(a1)
+    and     t1, t1, t2
+    SUBBORROW t0, t1, t4, t3, t5
+    sd      a3, 0(a0)
+    sd      a4, 8(a0)
+    sd      a5, 16(a0)
+    sd      a6, 24(a0)
+    sd      a7, 32(a0)
+    sd      t0, 40(a0)
+    li      a0, 0
+    ret
+END_FUNCTION crypto_bls_fp_add_standard
+
 /* crypto_bls_fp_sub(result, a, b): a - b mod p, for a, b < p. result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp_sub
     UNWIND_END_PROLOGUE

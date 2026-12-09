@@ -443,6 +443,50 @@ LOCAL_FUNCTION crypto_bls_fp_add
     ret
 END_FUNCTION crypto_bls_fp_add
 
+/* Temporary migration entry: (a, b, result) -> CRYPTO_OK; result is disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_add_standard
+    UNWIND_END_PROLOGUE
+    mov     x17, x0
+    mov     x0, x2
+    mov     x2, x1
+    mov     x1, x17
+    ldp     x3, x4, [x1]
+    ldp     x5, x6, [x1, #16]
+    ldp     x7, x8, [x1, #32]
+    ldp     x9, x10, [x2]
+    ldp     x11, x12, [x2, #16]
+    ldp     x13, x14, [x2, #32]
+    adds    x3, x3, x9
+    adcs    x4, x4, x10
+    adcs    x5, x5, x11
+    adcs    x6, x6, x12
+    adcs    x7, x7, x13
+    adcs    x8, x8, x14
+    adc     x15, xzr, xzr
+    adr     x16, 900f
+    ldp     x9, x10, [x16]
+    ldp     x11, x12, [x16, #16]
+    ldp     x13, x14, [x16, #32]
+    subs    x9, x3, x9
+    sbcs    x10, x4, x10
+    sbcs    x11, x5, x11
+    sbcs    x12, x6, x12
+    sbcs    x13, x7, x13
+    sbcs    x14, x8, x14
+    sbcs    xzr, x15, xzr
+    csel    x3, x9, x3, hs
+    csel    x4, x10, x4, hs
+    csel    x5, x11, x5, hs
+    csel    x6, x12, x6, hs
+    csel    x7, x13, x7, hs
+    csel    x8, x14, x8, hs
+    stp     x3, x4, [x0]
+    stp     x5, x6, [x0, #16]
+    stp     x7, x8, [x0, #32]
+    mov     x0, #0
+    ret
+END_FUNCTION crypto_bls_fp_add_standard
+
 /* crypto_bls_fp_sub(result, a, b): a - b mod p, for a, b < p. result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp_sub
     UNWIND_END_PROLOGUE
