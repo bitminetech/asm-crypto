@@ -7151,3 +7151,64 @@ END_FUNCTION crypto_bls_fp_add_standard
     .p2align 3
 899:
     BLS_FP_MODULUS
+
+    .p2align 3
+/* Temporary migration entry: (a, b, result) -> CRYPTO_OK; result is disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_sub_standard
+    UNWIND_END_PROLOGUE
+    mv      t6, a0
+    mv      a0, a2
+    mv      a2, a1
+    mv      a1, t6
+    li      t2, 0                           # the difference in a3 to a7 and t0, borrow t2
+    ld      a3, 0(a1)
+    ld      t1, 0(a2)
+    SUBBORROW a3, t1, t2, t3, t5
+    ld      a4, 8(a1)
+    ld      t1, 8(a2)
+    SUBBORROW a4, t1, t2, t3, t5
+    ld      a5, 16(a1)
+    ld      t1, 16(a2)
+    SUBBORROW a5, t1, t2, t3, t5
+    ld      a6, 24(a1)
+    ld      t1, 24(a2)
+    SUBBORROW a6, t1, t2, t3, t5
+    ld      a7, 32(a1)
+    ld      t1, 32(a2)
+    SUBBORROW a7, t1, t2, t3, t5
+    ld      t0, 40(a1)
+    ld      t1, 40(a2)
+    SUBBORROW t0, t1, t2, t3, t5
+    neg     t2, t2                          # all ones on a borrow
+    lla     a1, 897f                        # + (p and mask)
+    li      t4, 0
+    ld      t1, 0(a1)
+    and     t1, t1, t2
+    ADDCARRY a3, t1, t4, t3
+    ld      t1, 8(a1)
+    and     t1, t1, t2
+    ADDCARRY a4, t1, t4, t3
+    ld      t1, 16(a1)
+    and     t1, t1, t2
+    ADDCARRY a5, t1, t4, t3
+    ld      t1, 24(a1)
+    and     t1, t1, t2
+    ADDCARRY a6, t1, t4, t3
+    ld      t1, 32(a1)
+    and     t1, t1, t2
+    ADDCARRY a7, t1, t4, t3
+    ld      t1, 40(a1)
+    and     t1, t1, t2
+    ADDCARRY t0, t1, t4, t3
+    sd      a3, 0(a0)
+    sd      a4, 8(a0)
+    sd      a5, 16(a0)
+    sd      a6, 24(a0)
+    sd      a7, 32(a0)
+    sd      t0, 40(a0)
+    li      a0, 0
+    ret
+END_FUNCTION crypto_bls_fp_sub_standard
+    .p2align 3
+897:
+    BLS_FP_MODULUS

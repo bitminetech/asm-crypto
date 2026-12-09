@@ -7975,3 +7975,50 @@ END_FUNCTION crypto_bls_fp_add_standard
     .p2align 3
 899:
     BLS_FP_MODULUS
+
+    .p2align 3
+/* Temporary migration entry: (a, b, result) -> CRYPTO_OK; result is disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_sub_standard
+    UNWIND_END_PROLOGUE
+    mov     x17, x0
+    mov     x0, x2
+    mov     x2, x1
+    mov     x1, x17
+    ldp     x3, x4, [x1]
+    ldp     x5, x6, [x1, #16]
+    ldp     x7, x8, [x1, #32]
+    ldp     x9, x10, [x2]
+    ldp     x11, x12, [x2, #16]
+    ldp     x13, x14, [x2, #32]
+    subs    x3, x3, x9
+    sbcs    x4, x4, x10
+    sbcs    x5, x5, x11
+    sbcs    x6, x6, x12
+    sbcs    x7, x7, x13
+    sbcs    x8, x8, x14
+    sbc     x15, xzr, xzr                   /* all ones on a borrow */
+    adr     x16, 897f
+    ldp     x9, x10, [x16]
+    ldp     x11, x12, [x16, #16]
+    ldp     x13, x14, [x16, #32]
+    and     x9, x9, x15
+    and     x10, x10, x15
+    and     x11, x11, x15
+    and     x12, x12, x15
+    and     x13, x13, x15
+    and     x14, x14, x15
+    adds    x3, x3, x9
+    adcs    x4, x4, x10
+    adcs    x5, x5, x11
+    adcs    x6, x6, x12
+    adcs    x7, x7, x13
+    adc     x8, x8, x14
+    stp     x3, x4, [x0]
+    stp     x5, x6, [x0, #16]
+    stp     x7, x8, [x0, #32]
+    mov     x0, #0
+    ret
+END_FUNCTION crypto_bls_fp_sub_standard
+    .p2align 3
+897:
+    BLS_FP_MODULUS

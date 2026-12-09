@@ -8136,3 +8136,41 @@ jobs:
             [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ] || exit 1
             echo "main has moved on, so this run does not update the tick tables or README panels."
           fi
+
+  bls-fp-sub-standard-candidate:
+    if: vars.BLS_FP_SUB_STANDARD_PIN_B64 != '' || vars.BLS_FP_SUB_STANDARD_PIN_SHA256 != ''
+    needs: [build, lean-dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { name: build, path: build }
+      - name: Install pinned Lean and build tools
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+          sudo apt-get update && sudo apt-get install -y llvm-18 lld-18 clang-18 qemu-user
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - uses: ./.github/actions/restore-lean-dependencies
+      - name: Check staged subtraction candidate
+        env:
+          BLS_FP_SUB_STANDARD_PIN_B64: ${{ vars.BLS_FP_SUB_STANDARD_PIN_B64 }}
+          BLS_FP_SUB_STANDARD_PIN_SHA256: ${{ vars.BLS_FP_SUB_STANDARD_PIN_SHA256 }}
+        run: |
+          printf '%s' "$BLS_FP_SUB_STANDARD_PIN_B64" | base64 -d > "$RUNNER_TEMP/bls-fp-sub-standard-pin.json"
+          export BLS_FP_SUB_STANDARD_PIN="$RUNNER_TEMP/bls-fp-sub-standard-pin.json"
+          tests/runner/check_bls_fp_sub_standard.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bls-fp-sub-standard-candidate-checks
+          path: build/verification/bls-fp-sub-standard/
