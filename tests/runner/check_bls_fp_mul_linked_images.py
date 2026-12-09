@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_x25519_add_linked_images as binder
-from check_arm64_artifacts import require
+from check_arm64_artifacts import CORE_OBJECTS, chunk, require
 from check_bls_fp_sub_linked_images import chunks, elf_executable_bytes, relocs_at
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,12 +26,38 @@ CONSTANT = P.to_bytes(48, 'little') + INVERSE.to_bytes(8, 'little')
 LAYOUT = {'arm64': (183, 1804), 'x86_64': (62, 2189), 'riscv64': (243, 2464)}
 
 
+def accelerated_object(data, selected):
+    """Check the complete ADX/SHA archive before extracting its BLS object."""
+    expected = (set(CORE_OBJECTS) - {'sha256.o', 'bls12381.o'}) | {'sha256x.o', 'bls12381x.o'}
+    require(data.startswith(b'!<arch>\n'), 'expected static archive')
+    offset, members = 8, {}
+    while offset < len(data):
+        header = chunk(data, offset, 60)
+        require(header[58:] == b'`\n', 'invalid archive header')
+        size = int(header[48:58])
+        member = chunk(data, offset + 60, size)
+        name = header[:16].decode('ascii').strip()
+        if name.startswith('#1/'):
+            n = int(name[3:])
+            name = chunk(member, 0, n).rstrip(b'\0').decode('ascii')
+            member = member[n:]
+        if name not in ('/', '//', '/SYM64/', '__.SYMDEF', '__.SYMDEF SORTED'):
+            name = name.rstrip('/')
+            require(name in expected and name not in members, 'unexpected archive member')
+            members[name] = member
+        offset += 60 + size + size % 2
+    require(offset == len(data) and set(members) == expected, 'expected each accelerated core object once')
+    return members[selected]
+
+
 def signed(x, bits):
     return x - 2**bits if x >= 2**(bits - 1) else x
 
 
 def x86_rip_field(insn):
     """Displacement fields of the concrete qword loads, multiplies and subtracts."""
+    if len(insn) == 9 and insn[:4] == b'\xc4\xe2\xfb\xf6' and insn[4] & 0xc7 == 5:
+        return 5  # MULX r64, r64, [RIP + disp32] in the ADX/BMI2 body.
     if not insn or not 0x48 <= insn[0] <= 0x4f:
         return None
     if len(insn) == 7 and insn[1] in (0x8b, 0x2b, 0x1b) and insn[2] & 0xc7 == 5:
@@ -99,21 +125,26 @@ def proof_bytes(code, isa, os_name):
     return bytes(raw)
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64):
+def verify(build, nm, objdump, lld, lld_link, ld64, *, accelerated=False):
     outputs = {}
     models = {}
     with TemporaryDirectory() as scratch:
         for isa, (machine, size) in LAYOUT.items():
+            if accelerated and isa != 'x86_64':
+                continue
             for os_name in ('linux',) if isa == 'riscv64' else ('linux', 'macos', 'windows'):
                 target = f'{os_name}-{isa}'
                 directory = build / target
-                obj, arc = (directory / f for f in (MEMBER, 'libasm-crypto.a'))
+                member = 'bls12381x.o' if accelerated else MEMBER
+                archive_name = 'libasm-crypto-sha.a' if accelerated else 'libasm-crypto.a'
+                obj, arc = (directory / f for f in (member, archive_name))
                 archive = arc.read_bytes()
                 obj_contents = obj.read_bytes()
-                require(binder.archive_object(archive, MEMBER) == obj_contents,
+                extracted = accelerated_object(archive, member) if accelerated else binder.archive_object(archive, member)
+                require(extracted == obj_contents,
                         f"{target}: archive member differs from the built object")
                 export = ('_' if os_name == 'macos' else '') + EXPORTED
-                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), MEMBER)
+                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), member)
                 section = '__text' if os_name == 'macos' else '.text'
                 object_entry, _ = binder.symbol(obj, nm, leaf=LEAF)
                 object_text = bytes(binder.object_text(objdump, obj, section))
@@ -135,19 +166,27 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     base_off = symbols[next(sym for o, kind, sym in relocs if kind == 'R_RISCV_PCREL_LO12_I')]
                     require(base_off == object_entry + off,
                             f"{target}: the low relocation must reference the high relocation site")
-                elif os_name == 'macos' and isa == 'x86_64':
-                    fields, off = [], 0
+                elif os_name == 'macos' and isa == 'x86_64' and relocs:
+                    fields, addends, off = [], [], 0
                     for instruction in object_chunks:
                         field = x86_rip_field(instruction)
                         if field is not None:
                             fields.append(off + field)
+                            addends.append(struct.unpack_from('<i', instruction, field)[0])
                         off += len(instruction)
                     require(sorted(relocs) == [(o, 'X86_64_RELOC_SIGNED', '_crypto_kzg_recover_cells_and_kzg_proofs')
                                               for o in fields],
                             f"{target}: unexpected Mach-O modulus relocations")
-                    target_off = object_text.find(CONSTANT)
-                    require(target_off >= 0 and target_off == object_text.rfind(CONSTANT),
-                            f"{target}: expected one canonical modulus table in the object")
+                    symbols = [row.split() for row in subprocess.check_output([nm, '-an', obj], text=True).splitlines()]
+                    anchors = [int(row[0], 16) for row in symbols if len(row) == 3 and
+                               row[1] == 'T' and row[2] == '_crypto_kzg_recover_cells_and_kzg_proofs']
+                    require(len(anchors) == 1, f"{target}: missing unique Mach-O relocation anchor")
+                    targets = [anchors[0] + a for a in addends]
+                    offsets = 6 * [48, 0, 8, 16, 24, 32, 40] + [0, 8, 16, 24, 32, 40]
+                    require(len(targets) == len(offsets), f"{target}: wrong modulus access count")
+                    target_off = targets[0] - offsets[0]
+                    require([a - target_off for a in targets] == offsets,
+                            f"{target}: Mach-O relocations do not target one modulus record")
                 else:
                     require(not relocs,
                             f"BLS Fp mul artifact mismatch: {(target, relocs)}")
@@ -159,14 +198,14 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     argv = [lld, f'--entry={export}', '-Ttext=0x220000', '-o', probe, arc]
                     reader = lambda p: binder.loaded_code(p, machine, size, nm, leaf=LEAF)
                     constant_reader = elf_constant
-                    runner = directory / 'runner'
+                    runner = directory / ('runner-sha' if accelerated else 'runner')
                 elif os_name == 'windows':
                     cpu = {'arm64': 'arm64', 'x86_64': 'x64'}[isa]
                     argv = [lld_link, f'/machine:{cpu}', f'/entry:{export}', '/subsystem:console',
                             '/nodefaultlib', '/timestamp:0', '/debug:dwarf', f'/out:{probe}', arc]
                     reader = lambda p: binder.pe_code(p, isa, size, nm, leaf=LEAF)
                     constant_reader = lambda p, a: section_constant(binder.pe_code_at, p, isa, a)
-                    runner = directory / 'runner.exe'
+                    runner = directory / ('runner-sha.exe' if accelerated else 'runner.exe')
                 else:
                     argv = [ld64, '-arch', isa, '-platform_version', 'macos', '12.0', '12.0',
                             '-no_uuid', '-e', export, '-u', export, '-o', probe, arc]
