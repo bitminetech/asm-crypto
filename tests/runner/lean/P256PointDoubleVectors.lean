@@ -1,4 +1,4 @@
-import Reference.P256PointDouble
+import Reference.P256PointDoubleEthLib
 
 open Crypto.P256.PointDouble (Point reference)
 open EthLib.Cryptography.Secp256r1 (Montgomery)
@@ -25,3 +25,14 @@ private def scale : Montgomery := Montgomery.ofFin 7
 
 -- The conventional homogeneous representation of the point at infinity.
 #guard (reference ⟨Montgomery.ofFin 0, Montgomery.ofFin 1, Montgomery.ofFin 0⟩).z.raw.val == 0
+
+-- Compare the local homogeneous result directly with the pinned SEC 1 addition.
+#guard Crypto.P256.PointDouble.ethlibPoint
+    (reference ⟨generatorX, generatorY, Montgomery.ofFin 1⟩) ==
+  EthLib.Cryptography.Secp256r1.Point.generator + EthLib.Cryptography.Secp256r1.Point.generator
+#guard Crypto.P256.PointDouble.ethlibPoint
+    (reference ⟨scale * generatorX, scale * generatorY, scale⟩) ==
+  EthLib.Cryptography.Secp256r1.Point.generator + EthLib.Cryptography.Secp256r1.Point.generator
+#guard Crypto.P256.PointDouble.ethlibPoint
+    (reference ⟨Montgomery.ofFin 0, Montgomery.ofFin 1, Montgomery.ofFin 0⟩) ==
+  EthLib.Cryptography.Secp256r1.Point.infinity
