@@ -6955,12 +6955,12 @@ LOCAL_FUNCTION crypto_bls_fp_neg_standard
     or      40(%rsi), %rax
     neg     %rax                           /* carry is set when a != 0 */
     sbb     %rdx, %rdx                     /* all ones when a != 0 */
-    mov     897f(%rip), %rax
-    mov     897f+8(%rip), %rcx
-    mov     897f+16(%rip), %r8
-    mov     897f+24(%rip), %r9
-    mov     897f+32(%rip), %r10
-    mov     897f+40(%rip), %r11
+    mov     896f(%rip), %rax
+    mov     896f+8(%rip), %rcx
+    mov     896f+16(%rip), %r8
+    mov     896f+24(%rip), %r9
+    mov     896f+32(%rip), %r10
+    mov     896f+40(%rip), %r11
     sub     (%rsi), %rax
     sbb     8(%rsi), %rcx
     sbb     16(%rsi), %r8
@@ -6983,5 +6983,5 @@ LOCAL_FUNCTION crypto_bls_fp_neg_standard
     ret
 END_FUNCTION crypto_bls_fp_neg_standard
     .p2align 3
-897:
+896:
     BLS_FP_MODULUS

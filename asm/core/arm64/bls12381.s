@@ -7945,7 +7945,7 @@ LOCAL_FUNCTION crypto_bls_fp_neg_standard
     orr     x15, x15, x8
     cmp     x15, #0
     csetm   x15, ne                         /* all ones when a != 0 */
-    adr     x16, 897f
+    adr     x16, 896f
     ldp     x9, x10, [x16]
     ldp     x11, x12, [x16, #16]
     ldp     x13, x14, [x16, #32]
@@ -7968,5 +7968,5 @@ LOCAL_FUNCTION crypto_bls_fp_neg_standard
     ret
 END_FUNCTION crypto_bls_fp_neg_standard
     .p2align 3
-897:
+896:
     BLS_FP_MODULUS

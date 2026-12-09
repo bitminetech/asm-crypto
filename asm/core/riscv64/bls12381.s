@@ -7096,7 +7096,7 @@ LOCAL_FUNCTION crypto_bls_fp_neg_standard
     or      t1, t1, t0
     snez    t1, t1                          # mask t1: all ones when a != 0
     neg     t1, t1
-    lla     a1, 897f                        # (p - a) and mask
+    lla     a1, 896f                        # (p - a) and mask
     li      t2, 0
     ld      t3, 0(a1)
     SUBBORROW t3, a3, t2, t4, t5
@@ -7126,5 +7126,5 @@ LOCAL_FUNCTION crypto_bls_fp_neg_standard
     ret
 END_FUNCTION crypto_bls_fp_neg_standard
     .p2align 3
-897:
+896:
     BLS_FP_MODULUS
