@@ -70,7 +70,9 @@ def select : List Instr :=
 
 def body : List Instr := inputs ++ additions ++ stores ++ reduce ++ select ++ stores
 
-def code : List Instr := inputs ++ additions ++ stores ++ reduce ++ select ++ stores ++ [returnInstr]
+def zeroStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+
+def code : List Instr := body ++ [zeroStatus, returnInstr]
 
 abbrev program := code
 
