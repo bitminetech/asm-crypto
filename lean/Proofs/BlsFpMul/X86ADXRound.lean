@@ -67,4 +67,30 @@ theorem shift_effect (s : Cpu) (live : s.ms = none) :
   simp (config := {decide := true}) [Crypto.Poly1305.X86_64.move_effect, live, Cpu.setReg, Cpu.setRip,
     Cpu.getReg, Regs.get_set_same, Regs.get_set_ne, values, allValues]
 
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 10000000 in
+theorem correction_value (s : Cpu) (start width : Nat) (base : Word) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 (start + 133 + width))
+    (fits : start + 260 + width ≤ Standard.x86ADXModulusOffset + 40)
+    (inverse : constantWord s base 48 = BitVec.ofNat 64 negInverse)
+    (pool : pack (poolOperands s base) = Crypto.BlsFpNeg.modulus)
+    (bounded : pack (allValues s) < 2 * wordRadix ^ 7) :
+    pack (values (execute (correctionBody start width) s)) =
+      (pack (allValues s) + correctionWord (pack (allValues s)) * Crypto.BlsFpNeg.modulus) / wordRadix := by
+  let first := execute (factorPrefix start width) s
+  let mid := execute (correctionProduct start width) s
+  have f := factor_effect s start width base live pc (by omega)
+  have frame := pool_body_frame first start width base f.2.2.2.2.2.1 f.2.2.2.2.2.2.1 fits
+  have liveMid : mid.ms = none := by
+    dsimp [mid, correctionProduct]
+    rw [Crypto.BlsFpMul.X86_64.execute_append]
+    exact frame.2.1
+  have shift := shift_effect mid liveMid
+  have shape : correctionBody start width = correctionProduct start width ++ shiftBody := by
+    simp [correctionProduct, factorPrefix, poolMulBody, poolColumns, correctionBody,
+      shiftBody, column, List.append_assoc]
+  rw [shape, Crypto.BlsFpMul.X86_64.execute_append, shift.1, Crypto.Kzg.FrMul.pack_drop_low,
+    correction_product_value s start width base live pc fits inverse pool bounded]
+
 end Crypto.BlsFpMul.X86_64.ADX
