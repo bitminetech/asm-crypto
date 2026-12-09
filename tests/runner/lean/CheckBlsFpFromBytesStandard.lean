@@ -27,4 +27,4 @@ run_cmd do
     let forbidden := axioms.filter fun n => !allowed.contains n
     unless forbidden.isEmpty do throwError "Forbidden axioms in {name}: {forbidden}"
     logInfo m!"AXIOMS PASS {name}: {axioms}"
-  Crypto.SailClaimAudit.checkRegistered names 1
+  Crypto.SailClaimAudit.check ``Crypto.BlsFpFromBytes.StandardRISCV64.bls_fp_from_bytes_standard.equal
