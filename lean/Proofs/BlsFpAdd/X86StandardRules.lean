@@ -24,18 +24,18 @@ def siteAccess (base : Val) (s : Cpu) : Site → List DataAccess
   | .plain => []
   | .left off => [⟨false, s.regs.get .rsi + BitVec.ofNat 64 off, 8⟩]
   | .right off => [⟨false, s.regs.get .rdx + BitVec.ofNat 64 off, 8⟩]
-  | .pool off => [⟨false, (base + BitVec.ofNat 64 x86ModulusOffset) + BitVec.ofNat 64 off, 8⟩]
+  | .pool off => [⟨false, (base + BitVec.ofNat 64 Crypto.BlsFpAdd.StandardImage.x86ModulusOffset) + BitVec.ofNat 64 off, 8⟩]
   | .saved off => [⟨false, s.regs.get .rdi + BitVec.ofNat 64 off, 8⟩]
   | .store off => [⟨true, s.regs.get .rdi + BitVec.ofNat 64 off, 8⟩]
   | .link => [⟨false, s.regs.get .rsp, 8⟩]
 
 def siteTable : List (Nat × (Instr × Site)) :=
-  [0, 3, 7, 11, 15, 19,
-   23, 26, 30, 34, 38, 42, 46,
-   49, 52, 56, 60, 64, 68,
-   72, 79, 86, 93, 100, 107, 114,
-   118, 122, 127, 132, 137, 142,
-   147, 150, 154, 158, 162, 166, 170, 172].zip <|
+  [12, 15, 19, 23, 27, 31,
+   35, 38, 42, 46, 50, 54, 58,
+   61, 64, 68, 72, 76, 80,
+   84, 91, 98, 105, 112, 119, 126,
+   130, 134, 139, 144, 149, 154,
+   159, 162, 166, 170, 174, 178, 182, 184].zip <|
   program.zip
   [.left 0, .left 8, .left 16, .left 24, .left 32, .left 40,
    .right 0, .right 8, .right 16, .right 24, .right 32, .right 40, .plain,
@@ -50,7 +50,7 @@ theorem site_sound (off : Nat) (i : Instr) (site : Site) (s : Cpu) (base : Val)
     (member : (off, i, site) ∈ siteTable) (pc : s.rip = base + BitVec.ofNat 64 off) :
     dataAccesses s i = some (siteAccess base s site) ∧
       (match site with
-      | .left j | .right j => off < 49 ∧ j + 8 ≤ 48
+      | .left j | .right j => off < 61 ∧ j + 8 ≤ 48
       | .pool off | .saved off | .store off => off + 8 ≤ 48
       | _ => True) := by
   simp only [siteTable, program, code, body, inputs, additions, stores, reduce, select,
@@ -69,7 +69,7 @@ theorem site_sound (off : Nat) (i : Instr) (site : Site) (s : Cpu) (base : Val)
     simp (config := {decide := true}) [siteAccess, dataAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess,
       modulusAt,
       loadWord, saveWord,
-      fromReg, relative, Ea.addr, Ea.offset, pc, BitVec.add_assoc, x86ModulusOffset,
+      fromReg, relative, Ea.addr, Ea.offset, pc, BitVec.add_assoc, x86ModulusOffset, Crypto.BlsFpAdd.StandardImage.x86ModulusOffset,
       Crypto.ChaCha20.X86_64.returnInstr]
 
 def keeps (i : Instr) (r : GPR) : Bool :=

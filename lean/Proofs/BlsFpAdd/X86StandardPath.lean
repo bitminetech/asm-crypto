@@ -14,7 +14,7 @@ open Crypto.BlsFpSub.X86_64 (inputs)
 open Crypto.Poly1305.X86_64 (load_word_effect)
 open Crypto.Keccak256 (byteLength)
 
-def x86Instructions := Crypto.BlsFpAdd.StandardImage.x86Instructions.drop 4
+def x86Instructions := Crypto.BlsFpAdd.StandardImage.x86Instructions
 def tailBody := body ++ [zeroStatus]
 
 def resultAddr (s : Cpu) := s.regs.get .rdi
@@ -25,12 +25,12 @@ def stackAddr (s : Cpu) := s.regs.get .rsp
 structure Grants (base : Val) (authority : Authority) (off : Nat) (s : Cpu) : Prop where
   code : ∀ j < byteLength x86Instructions,
     canonical (base + BitVec.ofNat 64 j) = true ∧ authority.executable (base + BitVec.ofNat 64 j)
-  readInput : off < 49 → ∀ j < 48, canonical (inputAddr s + BitVec.ofNat 64 j) = true ∧
+  readInput : off < 61 → ∀ j < 48, canonical (inputAddr s + BitVec.ofNat 64 j) = true ∧
     authority.readable (inputAddr s + BitVec.ofNat 64 j)
-  readRight : off < 49 → ∀ j < 48, canonical (rightAddr s + BitVec.ofNat 64 j) = true ∧
+  readRight : off < 61 → ∀ j < 48, canonical (rightAddr s + BitVec.ofNat 64 j) = true ∧
     authority.readable (rightAddr s + BitVec.ofNat 64 j)
-  constants : ∀ j < 48, canonical ((base + BitVec.ofNat 64 x86ModulusOffset) + BitVec.ofNat 64 j) = true ∧
-    authority.readable ((base + BitVec.ofNat 64 x86ModulusOffset) + BitVec.ofNat 64 j)
+  constants : ∀ j < 48, canonical ((base + BitVec.ofNat 64 Crypto.BlsFpAdd.StandardImage.x86ModulusOffset) + BitVec.ofNat 64 j) = true ∧
+    authority.readable ((base + BitVec.ofNat 64 Crypto.BlsFpAdd.StandardImage.x86ModulusOffset) + BitVec.ofNat 64 j)
   writes : ∀ j < 48, canonical (resultAddr s + BitVec.ofNat 64 j) = true ∧
     authority.writable (resultAddr s + BitVec.ofNat 64 j)
   readSaved : ∀ j < 48, canonical (resultAddr s + BitVec.ofNat 64 j) = true ∧
@@ -76,7 +76,7 @@ private theorem permitted {base : Val} {s : Cpu} {authority : Authority}
     exact range_granted authority false (rightAddr s) offset within.2 (entry.readRight within.1) _ hp
   | pool offset =>
     obtain rfl := List.mem_singleton.mp ha
-    exact range_granted authority false (base + BitVec.ofNat 64 x86ModulusOffset) offset within entry.constants _ hp
+    exact range_granted authority false (base + BitVec.ofNat 64 Crypto.BlsFpAdd.StandardImage.x86ModulusOffset) offset within entry.constants _ hp
   | saved offset =>
     obtain rfl := List.mem_singleton.mp ha
     exact range_granted authority false (resultAddr s) offset within entry.readSaved _ hp
@@ -97,7 +97,7 @@ def sites := siteTable.map Prod.snd
 theorem sites_program : sites.map Prod.fst = program := rfl
 
 set_option maxRecDepth 8192 in
-theorem path_checked : checkPath 0 sites = true := by decide +kernel
+theorem path_checked : checkPath 12 sites = true := by decide +kernel
 
 private theorem program_snip : program = tailBody ++ [returnInstr] := by
   simp [tailBody, body, program, code, List.append_assoc]
@@ -110,9 +110,9 @@ private theorem body_member (i : Instr) (member : i ∈ program) (ordinary : i.o
 
 set_option maxRecDepth 8192 in
 private theorem early_kept {off : Nat} {i : Instr} {site : Site}
-    (found : (off, i, site) ∈ siteTable) (early : off + i.len < 49) :
+    (found : (off, i, site) ∈ siteTable) (early : off + i.len < 61) :
     keeps i .rsi = true ∧ keeps i .rdx = true := by
-  have all : siteTable.all (fun row => if row.1 + row.2.1.len < 49
+  have all : siteTable.all (fun row => if row.1 + row.2.1.len < 61
       then keeps row.2.1 .rsi && keeps row.2.1 .rdx else true) = true := by decide +kernel
   have checked := List.all_eq_true.mp all (off, i, site) found
   simpa only [if_pos early, Bool.and_eq_true] using checked
@@ -196,8 +196,8 @@ private theorem fragment {base : Val} {authority : Authority} {s : Cpu} {off : N
 
 set_option maxRecDepth 8192 in
 theorem path {base : Val} {authority : Authority} {s : Cpu}
-    (pc : s.rip = base) (image : loaded x86Instructions base s) (live : s.ms = none)
-    (entry : Grants base authority 0 s) (wx : ∀ p, authority.executable p → ¬authority.writable p) :
+    (pc : s.rip = base + 12#64) (image : loaded x86Instructions base s) (live : s.ms = none)
+    (entry : Grants base authority 12 s) (wx : ∀ p, authority.executable p → ¬authority.writable p) :
     ∃ events, Replay x86Instructions base authority s program events (execute program s) := by
   rw [← sites_program]
   exact fragment path_checked (fun pair seen => by rw [← sites_program]; exact List.mem_map_of_mem seen)
@@ -205,7 +205,7 @@ theorem path {base : Val} {authority : Authority} {s : Cpu}
 
 structure SameAddress (s t : Cpu) (off : Nat) : Prop where
   pc : s.rip = t.rip
-  source : off < 49 → inputAddr s = inputAddr t ∧ rightAddr s = rightAddr t
+  source : off < 61 → inputAddr s = inputAddr t ∧ rightAddr s = rightAddr t
   result : resultAddr s = resultAddr t
   stack : stackAddr s = stackAddr t
 
@@ -280,7 +280,7 @@ private theorem trace_fragment {base : Val} {a b : Authority} {s t outS outT : C
 theorem public_trace {base : Val} {a b : Authority} {s t outS outT : Cpu} {left right : List Event}
     (one : Replay x86Instructions base a s program left outS)
     (other : Replay x86Instructions base b t program right outT)
-    (same : SameAddress s t 0) (pc : s.rip = base) : left = right := by
+    (same : SameAddress s t 12) (pc : s.rip = base + 12#64) : left = right := by
   rw [← sites_program] at one other
   exact trace_fragment one other same path_checked
     (fun pair hit => by rw [← sites_program]; exact List.mem_map_of_mem hit)
