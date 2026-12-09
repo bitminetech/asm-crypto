@@ -66,4 +66,47 @@ theorem sub_stage {base : Addr} (c : Invocation base) {output : Fin 10} {a b : O
     rfl
   exact ⟨path, leaf_result (layout_valid c) atLeaf.destination mem (fun _ _ => rfl) numeric, ret, stack, zero⟩
 
+
+theorem add_grants {base : Addr} (c : Invocation base) {output : Fin 10} {a b : Operand} {s : CPU}
+    (atLeaf : AtLeaf c.cpu ⟨.add,output,a,b⟩ s)
+    (windows : Windows (layout c.cpu) (poolRegion c.cpu .add) s.mem) :
+    Crypto.BlsFpAdd.RISCV64.Standard.EntryGrants s := by
+  have table : s.pc + BitVec.ofNat 64 Crypto.BlsFpAdd.StandardImage.riscvModulusOffset = (poolRegion c.cpu .add).base := by
+    rw [atLeaf.pc]
+    simp only [imageFor, Image.addr, Crypto.BlsG1Double.StandardImage.riscvAddDelta, poolRegion,
+      Crypto.BlsFpAdd.StandardImage.riscvModulusOffset]
+    bv_omega
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro off aligned fits
+    change (Crypto.RISCV64.Access.read (s.reg 10 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+    rw [atLeaf.left]; exact operand_reads windows a off aligned ((operand_extent (layout_valid c) a).2.1.symm ▸ fits)
+  · intro off aligned fits
+    change (Crypto.RISCV64.Access.read (s.reg 11 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+    rw [atLeaf.right]; exact operand_reads windows b off aligned ((operand_extent (layout_valid c) b).2.1.symm ▸ fits)
+  · rw [table]; exact windows.table
+  · intro off aligned fits
+    change (Crypto.RISCV64.Access.write (s.reg 12 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+    rw [atLeaf.destination]; exact result_writes windows output off aligned fits
+
+theorem sub_grants {base : Addr} (c : Invocation base) {output : Fin 10} {a b : Operand} {s : CPU}
+    (atLeaf : AtLeaf c.cpu ⟨.sub,output,a,b⟩ s)
+    (windows : Windows (layout c.cpu) (poolRegion c.cpu .sub) s.mem) :
+    Crypto.BlsFpSub.RISCV64.Standard.EntryGrants s := by
+  have table : s.pc + BitVec.ofNat 64 Crypto.BlsFpSub.StandardImage.riscvModulusOffset = (poolRegion c.cpu .sub).base := by
+    rw [atLeaf.pc]
+    simp only [imageFor, Image.addr, Crypto.BlsG1Double.StandardImage.riscvSubDelta, poolRegion,
+      Crypto.BlsFpSub.StandardImage.riscvModulusOffset]
+    bv_omega
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro off aligned fits
+    change (Crypto.RISCV64.Access.read (s.reg 10 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+    rw [atLeaf.left]; exact operand_reads windows a off aligned ((operand_extent (layout_valid c) a).2.1.symm ▸ fits)
+  · intro off aligned fits
+    change (Crypto.RISCV64.Access.read (s.reg 11 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+    rw [atLeaf.right]; exact operand_reads windows b off aligned ((operand_extent (layout_valid c) b).2.1.symm ▸ fits)
+  · rw [table]; exact windows.table
+  · intro off aligned fits
+    change (Crypto.RISCV64.Access.write (s.reg 12 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+    rw [atLeaf.destination]; exact result_writes windows output off aligned fits
+
 end Crypto.BlsG1Double.Standard.RISCV64
