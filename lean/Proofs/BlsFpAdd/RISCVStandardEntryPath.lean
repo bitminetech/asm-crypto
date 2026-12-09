@@ -1,11 +1,29 @@
 import Proofs.BlsFpAdd.RISCVStandardEntry
 import Proofs.BlsFpAdd.RISCVStandardPath
+import Proofs.RISCV64.Generated.SailBlsFpAddStandardDecode
 
 namespace Crypto.BlsFpAdd.RISCV64.Standard
 
 open Crypto.RISCV64 (CPU Reg)
 open Crypto.P256.ModAdd.RISCV64 (SizedWindows sizedPhaseChecked sized_phase_grants sized_phase_public)
 open Crypto.AES128CTR.RISCV64 (DataGrants observations runDecoded)
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 12000000 in
+theorem checked_image :
+    Crypto.P256.ModAdd.RISCV64.Linked.checkFragment
+      Crypto.BlsFpAdd.StandardImage.riscvInstructions 0 fullCode = true := by decide +kernel
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 12000000 in
+theorem sail_image :
+    Crypto.P256.ModAdd.RISCV64.Linked.CheckedSailImage
+      Crypto.BlsFpAdd.StandardImage.riscvInstructions := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro machine profile offset fits
+  apply Crypto.RISCV64.SailPort.blsfpaddstandardDecodeAtStarts machine profile offset
+  rw [← Option.some.inj Crypto.RISCV64.SailPort.blsfpaddstandardDecodeStartsComplete]
+  exact List.mem_range.mpr fits
 
 private theorem prefix_checked : sizedPhaseChecked 48 [] [] entryMoves = true := by decide +kernel
 
