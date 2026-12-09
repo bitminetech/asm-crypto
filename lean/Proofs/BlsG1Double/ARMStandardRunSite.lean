@@ -74,6 +74,7 @@ structure StageReplay (base : Word) (stage : Stage) (off : Nat) (s : Arm64.State
     Replay ((child stage.operation).program base) (entered stage off s) (childCode stage.operation) tail
       (childOutput stage off s) ∧
     events = head ++ [instructionObservation (call stage off) (stateArgs stage s)] ++ tail
+  zero : (childOutput stage off s).readReg64 .x0 = 0#64
 
 private theorem child_replay (base : Word) (op : Operation) (s : Arm64.State)
     (position : s.pc = ((child op).program base).base)
@@ -133,7 +134,7 @@ theorem one_stage {base : Word} {s : Arm64.State} {offset : Nat}
   rw [same] at effect
   exact ⟨_, ((replay_linked (routine := .wrapper) firstRun argsAllowed).append branch).append
       (replay_linked (routine := child stage.operation) tailRun childAllowed),
-    ⟨_, _, firstRun, tailRun, rfl⟩, effect,
+    ⟨⟨_, _, firstRun, tailRun, rfl⟩, ran.zero⟩, effect,
     ⟨ran.pointers, ran.returned.trans ret, outLive, finish, context.after_child c ran⟩⟩
 
 end Crypto.BlsG1Double.Standard.ARM64

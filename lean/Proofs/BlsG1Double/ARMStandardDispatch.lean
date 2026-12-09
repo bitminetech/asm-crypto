@@ -124,6 +124,7 @@ structure ChildResult (l : Layout) (stage : Stage) (start finish : Arm64.State) 
   live : finish.status = start.status
   perms : ∀ p, finish.mem.perm p = start.mem.perm p
   reads : ∀ p size, start.mem.canRead p size = true → finish.mem.canRead p size = true
+  zero : finish.readReg64 .x0 = 0#64
 
 theorem child_result {l : Layout} {stage : Stage} {start finish : Arm64.State} {mem : Arm64.Memory} {words : Words}
     (valid : l.Valid) (dst : start.readReg64 .x2 = (workSlot l stage.output).base)
@@ -133,13 +134,13 @@ theorem child_result {l : Layout} {stage : Stage} {start finish : Arm64.State} {
     (perms : ∀ p, mem.perm p = start.mem.perm p)
     (reads : ∀ p size, start.mem.canRead p size = true → mem.canRead p size = true)
     (ret : finish.pc = start.readReg64 .lr) (live : finish.status = start.status)
-    (points : Pointers l finish) :
+    (points : Pointers l finish) (zero : finish.readReg64 .x0 = 0#64) :
     ChildResult l stage start finish := by
   rw [dst] at stored
   have changeWords : FieldWrite mem finish.mem (workSlot l stage.output).base words := by
     rw [stored]
     exact FieldWrite.of_store _ _ _ (workSlot_valid valid _)
-  refine ⟨⟨?_, ?_⟩, points, ret, live, ?_, ?_⟩
+  refine ⟨⟨?_, ?_⟩, points, ret, live, ?_, ?_, zero⟩
   · change fieldValue finish.mem (workSlot l stage.output).base = _
     unfold fieldValue
     rw [changeWords.result, numeric]

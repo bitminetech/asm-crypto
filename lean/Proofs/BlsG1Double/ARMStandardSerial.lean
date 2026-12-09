@@ -26,6 +26,7 @@ structure Transcript (base : Word) (initial out : Arm64.State) (trace : List Ins
 structure SerialResult {base : Word} (c : Invocation base) (out : Arm64.State) : Prop where
   value : pointValue out.mem (layout c.cpu).destination = reference (readPoint c.cpu.mem (layout c.cpu).source)
   caller : ReturnFacts c.cpu out
+  status : out.readReg64 .x0 = 0#64
   exterior : ∀ p, ¬(stackRegion c.cpu).Contains p → ¬(pointRegion (layout c.cpu).destination).Contains p →
     out.mem.cells p = c.cpu.mem.cells p
 
@@ -67,9 +68,15 @@ theorem serial {base : Word} (c : Invocation base) :
       reference (readPoint c.cpu.mem (layout c.cpu).source) := by
     rw [returned.2, emittedFacts.memory]
     exact output_value c.canonical displayed output
+  have zeroAtTail : t.readReg64 .x0 = 0#64 := stagesRun.ends_zero (by decide +kernel)
+  have preserveStatus : (finished t).readReg64 .x0 = t.readReg64 .x0 := by
+    have frame := Crypto.AES128CTR.ARM64.decoded_register_frame (fun n => n == 0)
+      (zeroTest ++ selectArgs ++ select ++ release) t (by decide +kernel)
+    have saved := frame.regs (0#5) (by decide)
+    simpa only [finished, emitted, atSelect, tested, Crypto.Poly1305.ARM64.run_append] using saved
   exact ⟨_, _, ((start.append ops).append emissionRun).append restored,
     ⟨_, _, _, _, _, _, _, capturedPath, stagesRun, atTail, writes, testedRun, setupRun, writeRun, restoredRun, rfl⟩,
-    ⟨value, returned.1, outside⟩⟩
+    ⟨value, returned.1, preserveStatus.trans zeroAtTail, outside⟩⟩
 
 def eventCount : List (Stage × Nat) → Nat
   | [] => 0

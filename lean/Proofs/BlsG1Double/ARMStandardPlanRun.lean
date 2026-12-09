@@ -41,6 +41,18 @@ inductive StagesReplay (base : Word) (initial : Arm64.State) : List (Stage × Na
       (later : StagesReplay base initial tail (childOutput stage offset s) rest out) :
       StagesReplay base initial ((stage, offset) :: tail) s (head ++ rest) out
 
+
+theorem StagesReplay.ends_zero {base : Word} {initial s out : Arm64.State}
+    {plan : List (Stage × Nat)} {events : List InstructionObservation}
+    (walk : StagesReplay base initial plan s events out) (nonempty : plan ≠ []) :
+    out.readReg64 .x0 = 0#64 := by
+  induction walk with
+  | nil => exact False.elim (nonempty rfl)
+  | cons _ _ piece rest ih =>
+    cases rest with
+    | nil => exact piece.zero
+    | cons _ _ _ _ => exact ih (by simp)
+
 theorem run_plan {base : Word} (c : Invocation base)
     {plan : List (Stage × Nat)} {s : Arm64.State} {offset finish : Nat} {input : Fin 3 → Nat}
     {work result : Fin 10 → Option Nat}

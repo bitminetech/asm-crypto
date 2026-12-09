@@ -33,13 +33,14 @@ private theorem finish_leaf {base : Word} {stage : Stage} {s t : Arm64.State} {w
         (operandValue (layout c.cpu) s.mem stage.right))
     (stored : t.mem = writeWords s.mem (s.readReg64 .x2) words)
     (ret : t.pc = s.readReg64 .lr) (stack : t.sp = s.sp) (live : t.status = s.status)
+    (zero : t.readReg64 .x0 = 0#64)
     (saved : Crypto.AES128CTR.ARM64.RegisterFrame Crypto.AES128CTR.ARM64.nativeSaved s t) :
     ChildResult (layout c.cpu) stage s t := by
   have regs : Pointers (layout c.cpu) t := ⟨(saved.regs 20 (by decide)).trans place.pointers.src,
     (saved.regs 19 (by decide)).trans place.pointers.dst, stack.trans place.pointers.work⟩
   exact child_result (stage := stage) (start := s) (finish := t) (mem := s.mem)
     (layout_valid c) place.output numeric stored (fun _ _ => rfl)
-    (fun _ => rfl) (fun _ _ h => h) ret live regs
+    (fun _ => rfl) (fun _ _ h => h) ret live regs zero
 
 
 private theorem add_result {base : Word} {output : Fin 10} {lhs rhs : Operand} {s : Arm64.State}
@@ -79,7 +80,7 @@ private theorem add_result {base : Word} {output : Fin 10} {lhs rhs : Operand} {
     unfold operandValue
     rw [← place.left, ← place.right]
     exact repr
-  exact finish_leaf c place numeric outcome.1 outcome.2.1 outcome.2.2.1 outcome.2.2.2.1 (add_leaf_frame s)
+  exact finish_leaf c place numeric outcome.1 outcome.2.1 outcome.2.2.1 outcome.2.2.2.1 outcome.2.2.2.2 (add_leaf_frame s)
 
 private theorem sub_result {base : Word} {output : Fin 10} {lhs rhs : Operand} {s : Arm64.State}
     (c : Invocation base) (place : AtChild base (layout c.cpu) ⟨.sub, output, lhs, rhs⟩ s)
@@ -116,20 +117,20 @@ private theorem sub_result {base : Word} {output : Fin 10} {lhs rhs : Operand} {
     unfold operandValue
     rw [← place.left, ← place.right]
     exact repr
-  exact finish_leaf c place numeric outcome.1 outcome.2.1 outcome.2.2.1 outcome.2.2.2.1 (sub_leaf_frame s)
+  exact finish_leaf c place numeric outcome.1 outcome.2.1 outcome.2.2.1 outcome.2.2.2.1 outcome.2.2.2.2 (sub_leaf_frame s)
 
 private theorem mul_result {base : Word} {output : Fin 10} {lhs rhs : Operand} {s : Arm64.State}
     (c : Invocation base) (place : AtChild base (layout c.cpu) ⟨.mul, output, lhs, rhs⟩ s)
     (ctx : Context base c.cpu s)
     (right : operandValue (layout c.cpu) s.mem rhs < modulus) :
     ChildResult (layout c.cpu) ⟨.mul, output, lhs, rhs⟩ s (runDecoded Crypto.BlsFpMul.ARM64.stagedCode s) := by
-  obtain ⟨words, numeric, stored, returned, stack, live, _, dst, src, _, _⟩ :=
+  obtain ⟨words, numeric, stored, returned, stack, live, zero, dst, src, _, _⟩ :=
     Crypto.BlsFpMul.ARM64.staged_serial s (mul_operands c place rfl ctx right)
   rw [tight_table, tight_table, place.left, place.right] at numeric
   refine child_result (stage := ⟨.mul, output, lhs, rhs⟩) (start := s)
     (finish := runDecoded Crypto.BlsFpMul.ARM64.stagedCode s) (mem := Crypto.BlsFpMul.ARM64.frameMemory s)
     (layout_valid c) place.output numeric stored ?_ ?_ ?_ returned live
-    ⟨src.trans place.pointers.src, dst.trans place.pointers.dst, stack.trans place.pointers.work⟩
+    ⟨src.trans place.pointers.src, dst.trans place.pointers.dst, stack.trans place.pointers.work⟩ zero
   · intro p outside
     have away := caller_outside_delta _ (spill_valid c) p outside
     have frame := frame_at c place
