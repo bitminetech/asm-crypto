@@ -1,0 +1,210 @@
+import Proofs.BlsFpMul.X86StandardOperands
+
+namespace Crypto.BlsFpMul.X86_64.StandardCall
+
+open Crypto.BlsFpMul.X86_64
+
+set_option maxRecDepth 24000
+set_option maxHeartbeats 1800000
+
+open X86
+open Crypto.Kzg.FrMul.X86_64 (instructionAllowed allowed_form LocalForm dataAccesses base_accesses)
+open Crypto.Baseline (Authority)
+open Crypto.ARM64.Imported (DataAccess)
+open Crypto.X86_64 (linear)
+open Crypto.ChaCha20.X86_64 (execute fromReg returnInstr)
+open Crypto.Poly1305.X86_64 (execute_live_before loadWord load_word_effect)
+open Crypto.HMACSHA256.X86_64 (saveRegister popInstruction restoreSlot pop_step)
+
+def pushInstruction (regLen : GPR × Nat) : Instr := ⟨.push .q (.reg regLen.1), regLen.2⟩
+
+theorem call_push_step (s : Cpu) (p : GPR × Nat) (live : s.ms = none) :
+    X86.step (pushInstruction p) s = saveRegister s p := by
+  simpa [pushInstruction, X86.run] using Crypto.HMACSHA256.X86_64.run_save_registers [p] s live
+
+private theorem one_grant {authority : Authority} {s : Cpu} {op : Instr} {a : DataAccess}
+    (observed : dataAccesses s op = some [a]) (permit : DataPermitted authority a) :
+    DataGrants authority [op] s := by
+  exact ⟨⟨[a], observed, fun b hb => List.mem_singleton.mp hb ▸ permit⟩, trivial⟩
+
+private theorem push_grants {authority : Authority} (slots : List (GPR × Nat)) (bottom : Val) (s : Cpu)
+    (live : s.ms = none) (stack : s.regs.get .rsp = bottom + BitVec.ofNat 64 (8 * slots.length))
+    (rights : ∀ off, off + 8 ≤ 8 * slots.length →
+      DataPermitted authority ⟨true, bottom + BitVec.ofNat 64 off, 8⟩) :
+    DataGrants authority (slots.map pushInstruction) s := by
+  induction slots generalizing s with
+  | nil => exact trivial
+  | cons slot tail ih =>
+    have address : s.regs.get .rsp - 8#64 = bottom + BitVec.ofNat 64 (8 * tail.length) := by
+      rw [stack, List.length_cons, Nat.mul_add, BitVec.ofNat_add, ← BitVec.add_assoc, BitVec.add_sub_cancel]
+    have next := call_push_step s slot live
+    rw [List.map_cons, ← List.singleton_append, data_grants_append]
+    refine ⟨one_grant (a := ⟨true, s.regs.get .rsp - 8#64, 8⟩) rfl ?_, ?_⟩
+    · rw [address]
+      exact rights _ (by simp [Nat.mul_add])
+    · change DataGrants authority (tail.map pushInstruction) (X86.step (pushInstruction slot) s)
+      rw [next]
+      have nextStack : (saveRegister s slot).regs.get .rsp = bottom + BitVec.ofNat 64 (8 * tail.length) := by
+        simpa only [saveRegister, Regs.get_set_same] using address
+      exact ih _ live nextStack (fun off fit => rights off (by simp only [List.length_cons]; omega))
+
+private theorem push_observe (slots : List (GPR × Nat)) {s t : Cpu} (live : s.ms = none) (live' : t.ms = none)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    observe (slots.map pushInstruction) s = observe (slots.map pushInstruction) t := by
+  induction slots generalizing s t with
+  | nil => rfl
+  | cons slot tail ih =>
+    simp only [List.map_cons, observe, call_push_step s slot live, call_push_step t slot live']
+    have obs (a : Cpu) : dataAccesses a (pushInstruction slot) = some [⟨true, a.regs.get .rsp - 8#64, 8⟩] := rfl
+    rw [obs, obs, pc, sp]
+    congr 1
+    apply ih (s := saveRegister s slot) (t := saveRegister t slot) live live'
+    · simp [saveRegister, pc]
+    · simp [saveRegister, sp, Regs.get_set_same]
+
+
+
+private theorem pop_stack (s : Cpu) (slot : GPR × Nat) (safe : slot.1 ≠ .rsp) :
+    (restoreSlot s slot).regs.get .rsp = s.regs.get .rsp + 8#64 := by
+  rw [restoreSlot, Regs.get_set_ne _ _ _ _ safe, Regs.get_set_same]
+
+private theorem restore_grants {authority : Authority} (slots : List (GPR × Nat)) (bottom : Val) (off : Nat) (s : Cpu)
+    (live : s.ms = none) (stack : s.regs.get .rsp = bottom + BitVec.ofNat 64 off)
+    (safe : ∀ r ∈ slots, r.1 ≠ .rsp) (aligned : off % 8 = 0)
+    (rights : ∀ j, off ≤ j → j % 8 = 0 → j + 8 ≤ off + 8 * slots.length + 8 →
+      DataPermitted authority ⟨false, bottom + BitVec.ofNat 64 j, 8⟩) :
+    DataGrants authority (slots.map popInstruction ++ [returnInstr]) s := by
+  induction slots generalizing s off with
+  | nil =>
+    exact one_grant (a := ⟨false, s.regs.get .rsp, 8⟩) rfl (stack ▸ rights off le_rfl aligned (by simp))
+  | cons slot tail ih =>
+    have granted : DataPermitted authority ⟨false, s.regs.get .rsp, 8⟩ := by
+      rw [stack]
+      exact rights off le_rfl aligned (by omega)
+    simp only [List.map_cons, List.cons_append]
+    have next := pop_step s slot live
+    refine ⟨⟨_, rfl, fun a member => List.mem_singleton.mp member ▸ granted⟩, ?_⟩
+    rw [next]
+    apply ih (off + 8) (restoreSlot s slot) live
+    · rw [pop_stack s slot (safe _ List.mem_cons_self), stack, BitVec.add_assoc, ← BitVec.ofNat_add]
+    · intro r member
+      exact safe r (List.mem_cons_of_mem _ member)
+    · omega
+    · intro j start alignment extent
+      exact rights j (by omega) alignment (by simp only [List.length_cons]; omega)
+
+private theorem restore_observe (slots : List (GPR × Nat)) {s t : Cpu} (live : s.ms = none) (live' : t.ms = none)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (safe : ∀ r ∈ slots, r.1 ≠ .rsp) :
+    observe (slots.map popInstruction ++ [returnInstr]) s = observe (slots.map popInstruction ++ [returnInstr]) t := by
+  induction slots generalizing s t with
+  | nil =>
+    simp only [List.map_nil, List.nil_append, observe]
+    have get (a : Cpu) : dataAccesses a returnInstr = some [⟨false, a.regs.get .rsp, 8⟩] := rfl
+    rw [get, get, pc, sp]
+  | cons slot tail ih =>
+    simp only [List.map_cons, List.cons_append, observe, pop_step _ _ live, pop_step _ _ live']
+    have get (a : Cpu) : dataAccesses a (popInstruction slot) = some [⟨false, a.regs.get .rsp, 8⟩] := rfl
+    rw [get, get, pc, sp]
+    congr 1
+    apply ih (s := restoreSlot s slot) (t := restoreSlot t slot) live live'
+    · simp [restoreSlot, pc]
+    · rw [pop_stack s slot (safe _ List.mem_cons_self), pop_stack t slot (safe _ List.mem_cons_self), sp]
+    · exact fun r member => safe r (List.mem_cons_of_mem _ member)
+
+private theorem restore_safe : ∀ slot ∈ remainingPops, slot.1 ≠ .rsp := by decide +kernel
+
+def reloadPointer : Instr := loadWord .rdi .rsp 0 4
+
+private theorem write_split : stores = reloadPointer :: stores.tail := by decide +kernel
+
+private theorem execute_one (i : Instr) (tail : List Instr) (s : Cpu) :
+    execute (i :: tail) s = execute tail (X86.step i s) := rfl
+
+private theorem execute_stores (s : Cpu) :
+    execute stores s = execute stores.tail (X86.step reloadPointer s) := rfl
+
+attribute [local irreducible] execute
+
+private theorem reload_access (s : Cpu) : dataAccesses s reloadPointer = some [⟨false, s.regs.get .rsp, 8⟩] := by
+  simp [reloadPointer, dataAccesses, loadWord, Crypto.P256.ModAdd.X86_64.dataAccesses, Crypto.X86_64.dataAccesses,
+    Crypto.X86_64.operandAccess, fromReg, Ea.addr, Ea.offset]
+
+private theorem reload_result (s : Cpu) (live : s.ms = none) :
+    (X86.step reloadPointer s).regs.get .rdi = outputAddress s ∧ (X86.step reloadPointer s).rip = s.rip + 4#64 := by
+  rw [reloadPointer, load_word_effect _ _ _ _ _ live]
+  simp [outputAddress, Regs.get_set_same]
+
+def codeSpan (ops : List Instr) : Nat := (ops.map Instr.len).sum
+
+private theorem walk_pc (s : Cpu) (ops : List Instr)
+    (straight : ops.all (fun i => instructionAllowed i.op && linear i) = true)
+    (live : (execute ops s).ms = none) : (execute ops s).rip = s.rip + BitVec.ofNat 64 (codeSpan ops) := by
+  induction ops generalizing s with
+  | nil => simp [codeSpan, execute]
+  | cons i tail ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at straight
+    have before := execute_live_before (i :: tail) s live
+    have liveTail : (execute tail (X86.step i s)).ms = none := by rw [← execute_one]; exact live
+    have afterward := execute_live_before tail (X86.step i s) liveTail
+    have advance := (allowed_form straight.1.1).next_pc before afterward straight.1.2
+    rw [execute_one, ih (X86.step i s) straight.2 liveTail, advance, BitVec.add_assoc, ← BitVec.ofNat_add]
+    simp only [codeSpan, List.map_cons, List.sum_cons]
+
+theorem reduced_pc {s : Cpu} {base : Val} (input : Inputs s base) :
+    (reducedState s).rip = base + BitVec.ofNat 64 (2075 + codeSpan reductionCode) := by
+  have rounds := round_result s base input
+  obtain ⟨_, _, live, _⟩ := numeric_result s base input
+  change (execute reductionCode _).rip = _
+  rw [walk_pc _ _ (by decide +kernel) live, rounds.pc, BitVec.add_assoc, ← BitVec.ofNat_add]
+
+theorem written_pc {s : Cpu} {base : Val} (input : Inputs s base) :
+    (writtenState s).rip = base + BitVec.ofNat 64 (2075 + codeSpan reductionCode + 27) := by
+  obtain ⟨_, _, live, _⟩ := numeric_result s base input
+  obtain ⟨_, _, pc, _⟩ := write_effect (reducedState s) live
+  change (execute stores (reducedState s)).rip = _
+  rw [pc, reduced_pc input, BitVec.add_assoc, ← BitVec.ofNat_add]
+
+structure CallGrants (a : Authority) (base : Val) (s : Cpu) : Prop where
+  left : ∀ off width, off + width ≤ 48 → DataPermitted a ⟨false, s.regs.get .rdi + BitVec.ofNat 64 off, width⟩
+  right : ∀ off width, off + width ≤ 48 → DataPermitted a ⟨false, s.regs.get .rsi + BitVec.ofNat 64 off, width⟩
+  result : ∀ off width, off + width ≤ 48 → DataPermitted a ⟨true, s.regs.get .rdx + BitVec.ofNat 64 off, width⟩
+  scratchRead : ∀ off, off + 8 ≤ 56 → DataPermitted a ⟨false, savedBase s + BitVec.ofNat 64 off, 8⟩
+  scratchWrite : ∀ off, off + 8 ≤ 56 → DataPermitted a ⟨true, savedBase s + BitVec.ofNat 64 off, 8⟩
+  link : DataPermitted a ⟨false, s.regs.get .rsp, 8⟩
+  pool : ∀ off width, Standard.x86ModulusOffset ≤ off → off + width ≤ Standard.x86ModulusOffset + 56 →
+    DataPermitted a ⟨false, base + BitVec.ofNat 64 off, width⟩
+
+private theorem dest_pointer {s : Cpu} {base : Val} (input : Inputs s base) : outputAddress (reducedState s) = s.regs.get .rdx := by
+  obtain ⟨_, memory, _, sp⟩ := numeric_result s base input
+  rw [outputAddress, show (reducedState s).mem = (afterSave s).mem from memory,
+    show (reducedState s).regs.get .rsp = savedBase s from sp]
+  exact (saved_frame s).destination
+
+private theorem write_grants {s : Cpu} {base : Val} {a : Authority} (input : Inputs s base)
+    (allowed : CallGrants a base s) : DataGrants a stores (reducedState s) := by
+  obtain ⟨_, _, alive, sp⟩ := numeric_result s base input
+  let reduced := reducedState s
+  let loaded := X86.step reloadPointer reduced
+  have ptr : loaded.regs.get .rdi = s.regs.get .rdx := (reload_result reduced alive).1.trans (dest_pointer input)
+  have pc : loaded.rip = base + BitVec.ofNat 64 (2075 + codeSpan reductionCode + 4) := by
+    rw [(reload_result reduced alive).2, reduced_pc input, BitVec.add_assoc, ← BitVec.ofNat_add]
+  have grant : BodyRights a base outputWindows false loaded := by
+    refine ⟨?_, by simp⟩
+    intro w member off width fits
+    obtain rfl : w = ⟨.rdi, true, 48⟩ := List.mem_singleton.mp member
+    simpa only [ptr] using allowed.result off width fits
+  have liveTail : (execute stores.tail loaded).ms = none := by
+    have final := (written_output s base input).live
+    change (execute stores reduced).ms = none at final
+    rw [execute_stores] at final
+    exact final
+  rw [write_split]
+  refine ⟨⟨_, reload_access reduced, fun d member => List.mem_singleton.mp member ▸ ?_⟩,
+    store_grants grant pc liveTail⟩
+  change DataPermitted a ⟨false, reduced.regs.get .rsp, 8⟩
+  rw [show reduced.regs.get .rsp = savedBase s from sp]
+  simpa using allowed.scratchRead 0 (by decide)
+
+
+end Crypto.BlsFpMul.X86_64.StandardCall
