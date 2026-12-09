@@ -6,6 +6,7 @@ output=build/verification
 mkdir -p "$output"
 rm -f "$output/p256-point-add-status.json" "$output/checked-equal-p256-point-add.json" \
   "$output/p256-point-add-ethlib-axioms.log" "$output/p256-point-add-ethlib-kernel.log"
+python3 -I tests/runner/test_p256_point_add_bridge_gate.py
 python3 -I tests/runner/check_lean_dependencies.py > "$output/p256-point-add-dependencies.json"
 lake build +Proofs.P256PointAddEqual:olean +Proofs.P256PointAdd.SailClaimAudit:olean +Proofs.P256PointAdd.EthLibComplete:olean
 lake env lean --tstack=400000 tests/runner/lean/P256PointAddVectors.lean > "$output/p256-point-add-vectors.log"

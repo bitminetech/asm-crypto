@@ -526,6 +526,7 @@ RECIPES = {
         "tests/runner/lean/P256PointAddVectors.lean",
         "tests/runner/lean/CheckP256PointAdd.lean",
         "tests/runner/lean/CheckP256PointAddEthLib.lean",
+        "tests/runner/test_p256_point_add_bridge_gate.py",
     ),
     "p256-point-affine": (
         "Proofs.P256PointAffineEqual",
