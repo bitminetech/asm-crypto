@@ -26,7 +26,7 @@ theorem columns_effect (s : Cpu) (live : s.ms = none) :
     values out = expected.1 ∧ out.flags.cf = expected.2.1 ∧ out.flags.of = expected.2.2 ∧
     out.mem = s.mem ∧ out.ms = none ∧ out.regs.get .rdx = s.regs.get .rdx ∧
     out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rbx = s.regs.get .rbx ∧
-    out.regs.get .rsp = s.regs.get .rsp := by
+    out.regs.get .rsp = s.regs.get .rsp ∧ out.regs.get .r15 = s.regs.get .r15 := by
   simp (config := {decide := true}) [columns, productBody, column, mulSource, execute,
     mulx_memory, adcx_register, adox_register, live, fromReg, Ea.lock, Cpu.setReg, Cpu.setFlags,
     Cpu.setRip, Cpu.getReg, Cpu.readOperand, Cpu.readMem, Ea.addr, Ea.offset, Value.trunc_q, Value.writeView_q,
@@ -57,6 +57,40 @@ theorem flush_effect (s : Cpu) (live : s.ms = none) :
     Crypto.Poly1305.X86_64.adc_word, carry_value]
   intro r a b c
   simp [Regs.get_set_ne, Ne.symm a, Ne.symm b, Ne.symm c]
+
+
+open Crypto.Kzg.FrMul (pack wordRadix)
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 10000000 in
+theorem product_body_value (s : Cpu) (live : s.ms = none) (top : s.regs.get .r15 = 0#64)
+    (cf : s.flags.cf = false) (oflag : s.flags.of = false) :
+    pack (allValues (execute productBody s)) = pack (values s) +
+      (s.regs.get .rdx).toNat * pack (operands s) := by
+  let mid := execute columns s
+  let out := execute finishCarries mid
+  have col := columns_effect s live
+  have sw := sweep_value (s.regs.get .rdx) (operands s) (values s) s.flags.cf s.flags.of (by simp [values, operands])
+  have bridge : pack (values mid) + wordRadix ^ 6 * mid.flags.cf.toNat +
+      wordRadix ^ 7 * mid.flags.of.toNat = pack (values s) + (s.regs.get .rdx).toNat * pack (operands s) := by
+    dsimp only at sw
+    rw [← col.1, ← col.2.1, ← col.2.2.1] at sw
+    simpa [operands, cf, oflag] using sw
+  have frame := flush_effect mid col.2.2.2.2.1
+  have high := flush_value (mid.regs.get .r14) mid.flags.cf mid.flags.of
+  have zero : mid.regs.get .r15 = 0#64 := col.2.2.2.2.2.2.2.2.2.trans top
+  have keep := frame.2.2.2.2.2.2
+  have shape : productBody = columns ++ finishCarries := by decide +kernel
+  rw [shape, Crypto.BlsFpMul.X86_64.execute_append]
+  change pack (allValues out) = _
+  simp only [allValues, values, List.cons_append, List.nil_append, pack]
+  rw [keep .r8 (by decide) (by decide) (by decide), keep .r9 (by decide) (by decide) (by decide),
+      keep .r10 (by decide) (by decide) (by decide), keep .r11 (by decide) (by decide) (by decide),
+      keep .r12 (by decide) (by decide) (by decide), keep .r13 (by decide) (by decide) (by decide),
+      frame.1, frame.2.1, zero]
+  simp only [values, pack] at bridge
+  norm_num [wordRadix, zero] at bridge high ⊢
+  nlinarith
 
 
 end Crypto.BlsFpMul.X86_64.ADX
