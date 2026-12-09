@@ -24,6 +24,7 @@ structure EntryFrame (s out : Cpu) : Prop where
   pc : out.rip = s.rip + 48#64
   input : out.regs.get .rsi = s.regs.get .rdi
   pair : out.regs.get .rbx = s.regs.get .rsi
+  output : out.regs.get .rdi = s.regs.get .rdi
   stack : out.regs.get .rsp = s.regs.get .rsp - 56#64
   zero : pack (accumulatorWords out) = 0
 
