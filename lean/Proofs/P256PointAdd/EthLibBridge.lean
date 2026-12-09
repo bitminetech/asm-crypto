@@ -6,7 +6,7 @@ namespace Crypto.P256.PointAdd
 
 open EthLib.Cryptography.Secp256r1 (Fp Montgomery)
 
-set_option maxHeartbeats 100000
+set_option maxHeartbeats 1000000
 
 def doublePoint (p : Point Montgomery) : Crypto.P256.PointDouble.Point Montgomery :=
   ⟨p.x, p.y, p.z⟩
@@ -156,6 +156,48 @@ theorem infinity_add_infinity (p q : Point Montgomery) (hp : validPoint p)
   rw [show ethlibPoint p = .infinity from Crypto.P256.PointDouble.ethlibPoint_infinity _ hpz]
   rw [show ethlibPoint q = .infinity from Crypto.P256.PointDouble.ethlibPoint_infinity _ hqz]
   rfl
+
+/-- Distinct inverse points add to infinity in both representations. -/
+theorem finite_add_inverse (p q : Point Montgomery)
+    (hpz : Montgomery.toFin p.z ≠ 0) (hqz : Montgomery.toFin q.z ≠ 0)
+    (hx : v p.x / v p.z = v q.x / v q.z)
+    (hy : v p.y / v p.z = -(v q.y / v q.z)) :
+    ethlibPoint (reference p q) = ethlibPoint p + ethlibPoint q := by
+  have pz : v p.z ≠ 0 := fun h => hpz ((Crypto.P256.PointDouble.view_eq_zero_iff _).mp h)
+  have qz : v q.z ≠ 0 := fun h => hqz ((Crypto.P256.PointDouble.view_eq_zero_iff _).mp h)
+  have hxc : v p.x * v q.z = v q.x * v p.z := by
+    exact (div_eq_div_iff pz qz).mp hx
+  have hyc : v p.y * v q.z = -(v q.y * v p.z) := by
+    have e : v p.y / v p.z = (-v q.y) / v q.z := by simpa only [neg_div] using hy
+    have e := (div_eq_div_iff pz qz).mp e
+    simpa only [neg_mul] using e
+  have hxy : v p.x * v q.y + v p.y * v q.x = 0 := by
+    apply (mul_eq_zero.mp ?_).resolve_right qz
+    linear_combination v q.y * hxc + v q.x * hyc
+  have hyz : v p.y * v q.z + v p.z * v q.y = 0 := by linear_combination hyc
+  have hz : Montgomery.toFin (reference p q).z = 0 := by
+    apply (Crypto.P256.PointDouble.view_eq_zero_iff _).mp
+    simp only [reference, Crypto.P256.PointDouble.view_add, Crypto.P256.PointDouble.view_sub,
+      Crypto.P256.PointDouble.view_mul]
+    change _ = 0
+    linear_combination (v p.y * v q.y - 3 * ((v p.x * v q.z + v p.z * v q.x) -
+      v coefficient * (v p.z * v q.z))) * hyz +
+      (3 * v p.x * v q.x - 3 * v p.z * v q.z) * hxy
+  rw [show ethlibPoint (reference p q) = .infinity from Crypto.P256.PointDouble.ethlibPoint_infinity _ hz]
+  rw [show ethlibPoint p = .affine _ _ from Crypto.P256.PointDouble.ethlibPoint_affine _ hpz]
+  rw [show ethlibPoint q = .affine _ _ from Crypto.P256.PointDouble.ethlibPoint_affine _ hqz]
+  change _ = EthLib.Cryptography.ShortWeierstrass.Point.add _ _
+  have hxf : Montgomery.toFin p.x * Fp.inv (Montgomery.toFin p.z) =
+      Montgomery.toFin q.x * Fp.inv (Montgomery.toFin q.z) := by
+    apply Fp.toZMod.injective
+    simpa [Crypto.P256.PointDouble.view_affine, v] using hx
+  have hyf : Montgomery.toFin q.y * Fp.inv (Montgomery.toFin q.z) =
+      -(Montgomery.toFin p.y * Fp.inv (Montgomery.toFin p.z)) := by
+    apply Fp.toZMod.injective
+    simp only [map_neg, Crypto.P256.PointDouble.view_affine]
+    change v q.y / v q.z = -(v p.y / v p.z)
+    linear_combination hy
+  simp [EthLib.Cryptography.ShortWeierstrass.Point.add, doublePoint, hxf, hyf]
 
 /-- The all-zero tuple must not be admitted as projective infinity. -/
 theorem zero_tuple_add_finite_counterexample (q : Point Montgomery)
