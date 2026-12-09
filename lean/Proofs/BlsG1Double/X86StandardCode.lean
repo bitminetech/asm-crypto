@@ -81,4 +81,23 @@ theorem exact_code :
     (Crypto.BlsG1Double.StandardImage.x86Instructions.take code.length).mapM decodeChunk = some code := by
   decide +kernel
 
+
+def adxDelta : Operation → Int
+  | .add => Crypto.BlsG1Double.StandardImage.x86ADXAddDelta
+  | .sub => Crypto.BlsG1Double.StandardImage.x86ADXSubDelta
+  | .mul => Crypto.BlsG1Double.StandardImage.x86ADXMulDelta
+
+def adxCall (stage : Stage) (offset : Nat) : Instr :=
+  ⟨.call (.rel (BitVec.ofInt 64 (adxDelta stage.operation - offset - 5))), 5⟩
+
+def adxOperations : List Instr :=
+  (List.zipWith (fun stage offset => arguments stage ++ [adxCall stage offset]) stages
+    Crypto.BlsG1Double.StandardImage.x86ADXCalls).flatten
+
+def adxCode : List Instr := capture ++ adxOperations ++ zeroTest ++ select ++ release
+
+theorem adx_exact_code :
+    (Crypto.BlsG1Double.StandardImage.x86ADXInstructions.take adxCode.length).mapM decodeChunk = some adxCode := by
+  decide +kernel
+
 end Crypto.BlsG1Double.Standard.X86_64
