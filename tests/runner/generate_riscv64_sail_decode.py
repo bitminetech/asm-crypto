@@ -114,13 +114,22 @@ CHUNK_GROUPS = {
     )),
 }
 IMAGE_GROUPS = (
-    "bls-fp-mul-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
+    "bls-fp-from-bytes-standard", "bls-fp-mul-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-add", "bls-g2-double", "bls-g2-add",
     "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-fp12-inverse",
     "ed25519-scalar-reduce", "p256-point-load", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "p256-public-key", "bls-g1-affine", "bls-g1-compress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
 
 
 def images(family):
+    if family == "bls-fp-from-bytes-standard":
+        chunks = "Crypto.BlsFpFromBytes.Standard.riscvInstructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("BlsFpFromBytesStandard", ("Models.BlsFpFromBytesStandardImage", "Models.RISCV64SailDecodePoly"),
+                    instruction_chunks("BlsFpFromBytesStandard", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)", "polyInstruction",
+                    f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
+        return
     if family == "bls-fp-mul-standard":
         chunks = "Crypto.BlsFpMul.Standard.riscvInstructions"
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
