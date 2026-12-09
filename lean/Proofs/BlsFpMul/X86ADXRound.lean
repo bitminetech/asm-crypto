@@ -1,0 +1,70 @@
+import Proofs.BlsFpMul.X86ADXCorrection
+import Proofs.BlsFpMul.X86StandardRound
+
+namespace Crypto.BlsFpMul.X86_64.ADX
+
+open X86
+open Crypto.Poly1305 (Word)
+open Crypto.ChaCha20.X86_64 (execute)
+open Crypto.Kzg.FrMul (pack wordRadix)
+
+def correctionProduct (start width : Nat) := factorPrefix start width ++ poolMulBody start width
+
+private theorem factor_value (s : Cpu) (base : Word)
+    (inverse : constantWord s base 48 = BitVec.ofNat 64 negInverse) :
+    (s.regs.get .r8 * constantWord s base 48).toNat = correctionWord (pack (allValues s)) := by
+  have low : pack (allValues s) % wordRadix = (s.regs.get .r8).toNat := by
+    change ((s.regs.get .r8).toNat + wordRadix * pack ((allValues s).drop 1)) % wordRadix = _
+    rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (s.regs.get .r8).isLt]
+  have small : negInverse < 2 ^ 64 := by decide +kernel
+  rw [inverse, correctionWord, low, BitVec.toNat_mul, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
+
+set_option maxHeartbeats 10000000 in
+set_option maxRecDepth 16000 in
+theorem correction_product_value (s : Cpu) (start width : Nat) (base : Word) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 (start + 133 + width))
+    (fits : start + 260 + width ≤ Standard.x86ADXModulusOffset + 40)
+    (inverse : constantWord s base 48 = BitVec.ofNat 64 negInverse)
+    (pool : pack (poolOperands s base) = Crypto.BlsFpNeg.modulus)
+    (bounded : pack (allValues s) < 2 * wordRadix ^ 7) :
+    pack (allValues (execute (correctionProduct start width) s)) = pack (allValues s) +
+      correctionWord (pack (allValues s)) * Crypto.BlsFpNeg.modulus := by
+  let mid := execute (factorPrefix start width) s
+  have f := factor_effect s start width base live pc (by omega)
+  have words := factor_values s start width base live pc (by omega)
+  have small : (mid.regs.get .r15).toNat < wordRadix - 2 := by
+    rw [f.2.2.2.2.2.2.2 .r15 (by decide) (by decide)]
+    exact top_bound s bounded
+  have sameMem : mid.mem = s.mem := f.2.2.2.2.1
+  have samePool : poolOperands mid base = poolOperands s base := by
+    simp [poolOperands, constantWord, sameMem]
+  have prod := pool_body_value mid start width base f.2.2.2.2.2.1 f.2.2.2.2.2.2.1 fits small f.2.2.1 f.2.2.2.1
+  rw [correctionProduct, Crypto.BlsFpMul.X86_64.execute_append]
+  change pack (allValues (execute (poolMulBody start width) mid)) = _
+  rw [prod, words, f.1, factor_value s base inverse, samePool, pool]
+
+
+def shiftBody : List Instr := [Crypto.BlsFpMul.X86_64.mov .r8 .r9,
+  Crypto.BlsFpMul.X86_64.mov .r9 .r10, Crypto.BlsFpMul.X86_64.mov .r10 .r11,
+  Crypto.BlsFpMul.X86_64.mov .r11 .r12, Crypto.BlsFpMul.X86_64.mov .r12 .r13,
+  Crypto.BlsFpMul.X86_64.mov .r13 .r14, Crypto.BlsFpMul.X86_64.mov .r14 .r15]
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 8000000 in
+theorem shift_effect (s : Cpu) (live : s.ms = none) :
+    let out := execute shiftBody s
+    values out = (allValues s).drop 1 ∧ out.mem = s.mem ∧ out.ms = none ∧
+    out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rbx = s.regs.get .rbx ∧
+    out.regs.get .rsp = s.regs.get .rsp := by
+  change let out := execute [Crypto.Poly1305.X86_64.move .r8 .r9,
+    Crypto.Poly1305.X86_64.move .r9 .r10, Crypto.Poly1305.X86_64.move .r10 .r11,
+    Crypto.Poly1305.X86_64.move .r11 .r12, Crypto.Poly1305.X86_64.move .r12 .r13,
+    Crypto.Poly1305.X86_64.move .r13 .r14, Crypto.Poly1305.X86_64.move .r14 .r15] s
+    values out = (allValues s).drop 1 ∧ out.mem = s.mem ∧ out.ms = none ∧
+    out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rbx = s.regs.get .rbx ∧
+    out.regs.get .rsp = s.regs.get .rsp
+  simp only [execute, List.foldl_cons, List.foldl_nil, Crypto.Poly1305.X86_64.move_effect, live]
+  simp (config := {decide := true}) [Crypto.Poly1305.X86_64.move_effect, live, Cpu.setReg, Cpu.setRip,
+    Cpu.getReg, Regs.get_set_same, Regs.get_set_ne, values, allValues]
+
+end Crypto.BlsFpMul.X86_64.ADX
