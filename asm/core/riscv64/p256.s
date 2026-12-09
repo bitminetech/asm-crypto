@@ -174,22 +174,22 @@
     sd      a7, \off+24(\dst)
 .endm
 
-/* Borrow chain step: t0 = the borrow of limb - (off(m)) - t0. Uses tmp, t2, t3. */
-.macro BORROW limb, tmp, off, m
+/* Borrow chain step: carry = the borrow of limb - (off(m)) - carry. Uses tmp, t2, t3. */
+.macro BORROW limb, tmp, off, m, carry=t0
     ld      \tmp, \off(\m)
     sltu    t2, \limb, \tmp
     sub     t3, \limb, \tmp
-    sltu    t3, t3, t0
-    or      t0, t2, t3
+    sltu    t3, t3, \carry
+    or      \carry, t2, t3
 .endm
 
-/* t0 = 1 when the limbs a4 to a7 are below the 4 limbs at m, else 0. Uses t1 to t3. */
-.macro BELOW m
+/* carry = 1 when the limbs a4 to a7 are below the 4 limbs at m, else 0. Uses t1 to t3. */
+.macro BELOW m, carry=t0
     ld      t1, 0(\m)
-    sltu    t0, a4, t1
-    BORROW  a5, t1, 8, \m
-    BORROW  a6, t1, 16, \m
-    BORROW  a7, t1, 24, \m
+    sltu    \carry, a4, t1
+    BORROW  a5, t1, 8, \m, \carry
+    BORROW  a6, t1, 16, \m, \carry
+    BORROW  a7, t1, 24, \m, \carry
 .endm
 
 /* Jump to label when the limbs a4 to a7 are all zero. Uses t0. */
@@ -280,12 +280,16 @@ FUNCTION crypto_p256_public_key
     mv      s1, a0
     mv      s2, a1
     LOAD_BE s1
-    li      a0, CRYPTO_INVALID_PRIVATE_KEY
-    IF_ZERO 9f
+    /* Reject zero and out-of-range keys at the same branch. */
+    or      a0, a4, a5
+    or      a0, a0, a6
+    or      a0, a0, a7
+    snez    a0, a0
     lla     t5, 321f
-    BELOW   t5
+    BELOW   t5, a1
+    and     a1, a1, a0
     li      a0, CRYPTO_INVALID_PRIVATE_KEY
-    beqz    t0, 9f
+    beqz    a1, 9f
     STORE_LIMBS sp, K_D
     LOAD_G  K_G
     addi    a0, sp, K_Q
