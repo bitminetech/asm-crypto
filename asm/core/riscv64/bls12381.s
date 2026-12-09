@@ -7340,3 +7340,56 @@ END_FUNCTION crypto_bls_fp_mul_standard
 898:
     BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
+
+    .p2align 3
+/* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_neg_standard
+    UNWIND_END_PROLOGUE
+    mv      t6, a0
+    mv      a0, a1
+    mv      a1, t6
+    ld      a3, 0(a1)
+    ld      a4, 8(a1)
+    ld      a5, 16(a1)
+    ld      a6, 24(a1)
+    ld      a7, 32(a1)
+    ld      t0, 40(a1)
+    or      t1, a3, a4
+    or      t1, t1, a5
+    or      t1, t1, a6
+    or      t1, t1, a7
+    or      t1, t1, t0
+    snez    t1, t1                          # mask t1: all ones when a != 0
+    neg     t1, t1
+    lla     a1, 896f                        # (p - a) and mask
+    li      t2, 0
+    ld      t3, 0(a1)
+    SUBBORROW t3, a3, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 0(a0)
+    ld      t3, 8(a1)
+    SUBBORROW t3, a4, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 8(a0)
+    ld      t3, 16(a1)
+    SUBBORROW t3, a5, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 16(a0)
+    ld      t3, 24(a1)
+    SUBBORROW t3, a6, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 24(a0)
+    ld      t3, 32(a1)
+    SUBBORROW t3, a7, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 32(a0)
+    ld      t3, 40(a1)
+    SUBBORROW t3, t0, t2, t4, t5
+    and     t3, t3, t1
+    sd      t3, 40(a0)
+    li      a0, CRYPTO_OK
+    ret
+END_FUNCTION crypto_bls_fp_neg_standard
+    .p2align 3
+896:
+    BLS_FP_MODULUS

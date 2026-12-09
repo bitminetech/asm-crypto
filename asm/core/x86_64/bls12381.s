@@ -7291,3 +7291,49 @@ END_FUNCTION crypto_bls_fp_mul_standard
 898:
     BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
+
+    .p2align 3
+/* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_neg_standard
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rax
+    mov     %rsi, %rdi
+    mov     %rax, %rsi
+    mov     (%rsi), %rax
+    or      8(%rsi), %rax
+    or      16(%rsi), %rax
+    or      24(%rsi), %rax
+    or      32(%rsi), %rax
+    or      40(%rsi), %rax
+    neg     %rax                           /* carry is set when a != 0 */
+    sbb     %rdx, %rdx                     /* all ones when a != 0 */
+    mov     896f(%rip), %rax
+    mov     896f+8(%rip), %rcx
+    mov     896f+16(%rip), %r8
+    mov     896f+24(%rip), %r9
+    mov     896f+32(%rip), %r10
+    mov     896f+40(%rip), %r11
+    sub     (%rsi), %rax
+    sbb     8(%rsi), %rcx
+    sbb     16(%rsi), %r8
+    sbb     24(%rsi), %r9
+    sbb     32(%rsi), %r10
+    sbb     40(%rsi), %r11
+    and     %rdx, %rax
+    and     %rdx, %rcx
+    and     %rdx, %r8
+    and     %rdx, %r9
+    and     %rdx, %r10
+    and     %rdx, %r11
+    mov     %rax, (%rdi)
+    mov     %rcx, 8(%rdi)
+    mov     %r8, 16(%rdi)
+    mov     %r9, 24(%rdi)
+    mov     %r10, 32(%rdi)
+    mov     %r11, 40(%rdi)
+    xor     %eax, %eax
+    ret
+END_FUNCTION crypto_bls_fp_neg_standard
+    .p2align 3
+896:
+    BLS_FP_MODULUS

@@ -8141,3 +8141,46 @@ END_FUNCTION crypto_bls_fp_mul_standard
 898:
     BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
+
+    .p2align 3
+/* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
+LOCAL_FUNCTION crypto_bls_fp_neg_standard
+    UNWIND_END_PROLOGUE
+    mov     x17, x0
+    mov     x0, x1
+    mov     x1, x17
+    ldp     x3, x4, [x1]
+    ldp     x5, x6, [x1, #16]
+    ldp     x7, x8, [x1, #32]
+    orr     x15, x3, x4
+    orr     x15, x15, x5
+    orr     x15, x15, x6
+    orr     x15, x15, x7
+    orr     x15, x15, x8
+    cmp     x15, #0
+    csetm   x15, ne                         /* all ones when a != 0 */
+    adr     x16, 896f
+    ldp     x9, x10, [x16]
+    ldp     x11, x12, [x16, #16]
+    ldp     x13, x14, [x16, #32]
+    subs    x9, x9, x3
+    sbcs    x10, x10, x4
+    sbcs    x11, x11, x5
+    sbcs    x12, x12, x6
+    sbcs    x13, x13, x7
+    sbc     x14, x14, x8
+    and     x9, x9, x15
+    and     x10, x10, x15
+    and     x11, x11, x15
+    and     x12, x12, x15
+    and     x13, x13, x15
+    and     x14, x14, x15
+    stp     x9, x10, [x0]
+    stp     x11, x12, [x0, #16]
+    stp     x13, x14, [x0, #32]
+    mov     x0, #CRYPTO_OK
+    ret
+END_FUNCTION crypto_bls_fp_neg_standard
+    .p2align 3
+896:
+    BLS_FP_MODULUS
