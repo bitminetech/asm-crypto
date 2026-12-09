@@ -93,4 +93,23 @@ theorem correction_value (s : Cpu) (start width : Nat) (base : Word) (live : s.m
   rw [shape, Crypto.BlsFpMul.X86_64.execute_append, shift.1, Crypto.Kzg.FrMul.pack_drop_low,
     correction_product_value s start width base live pc fits inverse pool bounded]
 
+
+def roundPrefix (off width : Nat) : List Instr :=
+  [Crypto.Poly1305.X86_64.loadWord .rdx .rbx off width, Crypto.Kzg.FrMul.X86_64.clear .r15]
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 8000000 in
+theorem round_prefix_effect (s : Cpu) (off width : Nat) (live : s.ms = none) :
+    let out := execute (roundPrefix off width) s
+    out.regs.get .rdx = Crypto.Kzg.FrMul.X86_64.inputWord s .rbx off ∧
+    out.regs.get .r15 = 0#64 ∧ out.flags.cf = false ∧ out.flags.of = false ∧
+    out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + BitVec.ofNat 64 (width + 3) ∧
+    values out = values s ∧ operands out = operands s ∧
+    out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rbx = s.regs.get .rbx ∧
+    out.regs.get .rsp = s.regs.get .rsp := by
+  simp (config := {decide := true}) [roundPrefix, execute,
+    Crypto.Poly1305.X86_64.load_word_effect, Crypto.Kzg.FrMul.X86_64.clear_effect,
+    Crypto.Kzg.FrMul.X86_64.inputWord, live, Regs.get_set_same, Regs.get_set_ne,
+    Flags.logic, values, operands, BitVec.add_assoc, ← BitVec.ofNat_add]
+
 end Crypto.BlsFpMul.X86_64.ADX
