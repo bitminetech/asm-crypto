@@ -181,9 +181,15 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     require(sorted(relocs) == [(o, 'X86_64_RELOC_SIGNED', '_crypto_kzg_recover_cells_and_kzg_proofs')
                                               for o in fields],
                             f"{target}: unexpected Mach-O modulus relocations")
-                    target_off = object_text.find(CONSTANT)
-                    require(target_off >= 0 and target_off == object_text.rfind(CONSTANT),
-                            f"{target}: expected one canonical modulus table in the object")
+                    symbol_name = '_crypto_kzg_recover_cells_and_kzg_proofs'
+                    symbols = [row.split() for row in subprocess.check_output([nm, '-n', obj], text=True).splitlines()]
+                    anchors = [int(row[0], 16) for row in symbols if len(row) == 3 and row[-1] == symbol_name]
+                    require(len(anchors) == 1, f"{target}: missing unique modulus relocation anchor")
+                    destinations = [anchors[0] + struct.unpack_from('<i', object_text, object_entry + field)[0]
+                                    for field in fields]
+                    target_off = destinations[0]
+                    require(destinations == [target_off + limb for limb in range(0, 48, 8)],
+                            f"{target}: inconsistent modulus relocation addends")
                 else:
                     require(not relocs,
                             f"BLS Fp sub artifact mismatch: {(target, relocs)}")
