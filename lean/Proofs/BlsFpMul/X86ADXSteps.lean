@@ -56,4 +56,18 @@ theorem column_effect (s : Cpu) (source : Ea) (len : Nat) (lo hi : GPR)
     unsigned_product, Crypto.Poly1305.X86_64.adc_word, carry_value]
 
 
+theorem column_frame (s : Cpu) (source : Ea) (len : Nat) (lo hi : GPR)
+    (live : s.ms = none) (unlocked : source.lock = false) :
+    let out := execute (column ⟨.mulx .q .rbp .rax (.mem source), len⟩ lo hi) s
+    out.rip = s.rip + BitVec.ofNat 64 (len + 12) ∧
+      ∀ r, r ≠ .rax → r ≠ .rbp → r ≠ lo → r ≠ hi → out.regs.get r = s.regs.get r := by
+  constructor
+  · simp (config := {decide := true}) [column, execute, mulx_memory, adcx_register, adox_register,
+      live, unlocked, Cpu.setReg, Cpu.setFlags, Cpu.setRip, BitVec.add_assoc, ← BitVec.ofNat_add]
+  · intro r a b c d
+    simp (config := {decide := true}) [column, execute, mulx_memory, adcx_register, adox_register,
+      live, unlocked, Cpu.setReg, Cpu.setFlags, Cpu.setRip, Regs.get_set_ne,
+      Ne.symm a, Ne.symm b, Ne.symm c, Ne.symm d]
+
+
 end Crypto.BlsFpMul.X86_64.ADX
