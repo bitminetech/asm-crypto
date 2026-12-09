@@ -6726,10 +6726,14 @@ END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
 /* ---------------------------------------------------------------- Constants */
 
+.macro BLS_FP_MODULUS
+    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+.endm
+
     .p2align 3
 /* p, -p^-1 mod 2^64, 2^384 mod p, 2^768 mod p (Fp.lean) */
 900:
-    .quad   0xB9FEFFFFFFFFAAAB, 0x1EABFFFEB153FFFF, 0x6730D2A0F6B0F624, 0x64774B84F38512BF, 0x4B1BA7B6434BACD7, 0x1A0111EA397FE69A
+    BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
     .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA
@@ -6936,6 +6940,7 @@ LOCAL_FUNCTION crypto_bls_g1_add_select
     LEAVE   8
 END_FUNCTION crypto_bls_g1_add_select
 
+    .p2align 3
 /* Temporary migration entry: (a, b, result) -> CRYPTO_OK; result is disjoint. */
 LOCAL_FUNCTION crypto_bls_fp_add_standard
     UNWIND_END_PROLOGUE
@@ -6962,12 +6967,12 @@ LOCAL_FUNCTION crypto_bls_fp_add_standard
     mov     %r9, 24(%rdi)
     mov     %r10, 32(%rdi)
     mov     %r11, 40(%rdi)
-    sub     900b(%rip), %rax
-    sbb     900b+8(%rip), %rcx
-    sbb     900b+16(%rip), %r8
-    sbb     900b+24(%rip), %r9
-    sbb     900b+32(%rip), %r10
-    sbb     900b+40(%rip), %r11
+    sub     899f(%rip), %rax
+    sbb     899f+8(%rip), %rcx
+    sbb     899f+16(%rip), %r8
+    sbb     899f+24(%rip), %r9
+    sbb     899f+32(%rip), %r10
+    sbb     899f+40(%rip), %r11
     sbb     $0, %rsi                        /* borrow when sum < p and no carry out */
     cmovc   (%rdi), %rax
     cmovc   8(%rdi), %rcx
@@ -6984,3 +6989,6 @@ LOCAL_FUNCTION crypto_bls_fp_add_standard
     xor     %eax, %eax
     ret
 END_FUNCTION crypto_bls_fp_add_standard
+    .p2align 3
+899:
+    BLS_FP_MODULUS
