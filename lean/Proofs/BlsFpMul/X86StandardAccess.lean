@@ -296,4 +296,46 @@ private theorem trace_entry {s t : Cpu} {base : Val} (a : Inputs s base) (b : In
   rw [adjusted_execution s a.live, adjusted_execution t b.live, setup]
 
 
+private theorem leave_shape : leave = [clearStatus, releaseSlot] ++ remainingPops.map popInstruction ++ [returnInstr] := by
+  decide +kernel
+
+private theorem head_grants (a : Authority) (s : Cpu) : DataGrants a [clearStatus, releaseSlot] s := by
+  refine ⟨⟨[], rfl, by simp⟩, ⟨⟨[], rfl, by simp⟩, trivial⟩⟩
+
+private theorem restored_grants {s : Cpu} {base : Val} {a : Authority} (input : Inputs s base)
+    (allowed : CallGrants a base s) : DataGrants a leave (writtenState s) := by
+  have frame := written_output s base input
+  have head := head_effect (writtenState s) frame.live
+  rw [leave_shape, List.append_assoc, data_grants_append]
+  refine ⟨head_grants a _, ?_⟩
+  change DataGrants a (remainingPops.map popInstruction ++ [returnInstr]) (leaveHead (writtenState s))
+  apply restore_grants remainingPops (savedBase s) 8 (leaveHead (writtenState s)) head.2.2.2
+    (by rw [head.1, frame.stack]) restore_safe (by decide)
+  intro off _ aligned extent
+  have fits : off + 8 ≤ 64 := by simpa [remainingPops, stackSlots] using extent
+  by_cases privateSlot : off + 8 ≤ 56
+  · exact allowed.scratchRead off privateSlot
+  · have layout : off = 56 := by omega
+    rw [layout, show savedBase s + BitVec.ofNat 64 56 = s.regs.get .rsp from BitVec.sub_add_cancel ..]
+    exact allowed.link
+
+
+theorem call_grants {s : Cpu} {base : Val} {a : Authority} (input : Inputs s base)
+    (allowed : CallGrants a base s) : DataGrants a stagedCode s := by
+  have init := entry_effect s input.live
+  have rounds := round_result s base input
+  obtain ⟨_, _, live, _⟩ := numeric_result s base input
+  have win : BodyRights a base operandWindows true (execute entry s) := by
+    refine ⟨?_, fun _ => allowed.pool⟩
+    intro w member off width fits
+    simp only [operandWindows, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl
+    · simpa only [init.input] using allowed.left off width fits
+    · simpa only [init.pair] using allowed.right off width fits
+  simp only [serial_partition, data_grants_append, execute_append]
+  exact ⟨⟨⟨⟨entry_grants input allowed, rounds_grants win (input.entry ▸ init.pc) rounds.live⟩,
+    reduction_grants ⟨by simp, fun _ => allowed.pool⟩ rounds.pc live⟩, write_grants input allowed⟩,
+    restored_grants input allowed⟩
+
+
 end Crypto.BlsFpMul.X86_64.StandardCall

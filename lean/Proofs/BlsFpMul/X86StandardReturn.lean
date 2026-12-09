@@ -26,7 +26,7 @@ private theorem clears (s : Cpu) (live : s.ms = none) :
   rw [clearStatus, step_xor_reg_reg _ _ _ live]
   simp [Value.trunc, Value.writeView, Size.mask]
 
-private theorem head_effect (s : Cpu) (live : s.ms = none) :
+theorem head_effect (s : Cpu) (live : s.ms = none) :
     (leaveHead s).regs.get .rsp = s.regs.get .rsp + 8#64 ∧
     (leaveHead s).regs.get .rax = 0#64 ∧ (leaveHead s).mem = s.mem ∧ (leaveHead s).ms = none := by
   simp (config := {decide := true}) [leaveHead, execute, clears, step_add_operand, releaseSlot, live,
