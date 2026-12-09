@@ -525,6 +525,7 @@ RECIPES = {
         "Proofs.P256PointAddEqual",
         "tests/runner/lean/P256PointAddVectors.lean",
         "tests/runner/lean/CheckP256PointAdd.lean",
+        "tests/runner/lean/CheckP256PointAddEthLib.lean",
     ),
     "p256-point-affine": (
         "Proofs.P256PointAffineEqual",

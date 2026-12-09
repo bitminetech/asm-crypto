@@ -27,6 +27,15 @@ TARGETS = {
 COMPACT_MANIFEST = b"ASM-EQUAL-COMPACT1\n"
 COMPACT_MANIFEST_FIELDS = ("expected_statement", "source_closure_sha256")
 PROOF_CHECKS = {"supporting_checks": "passed", "kernel_replay": "fresh kernel; successful exit"}
+P256_POINT_ADD_BRIDGE = frozenset((
+    "Crypto.P256.PointAdd.reference_eq_ethlib_add",
+    "Crypto.P256.PointAdd.zero_tuple_add_finite_counterexample",
+))
+
+
+def point_add_bridge_checks():
+    return {"ethlib_bridge_axiom_audit": sorted(P256_POINT_ADD_BRIDGE),
+            "ethlib_bridge_kernel_replay": "fresh kernel; successful exit"}
 
 
 @dataclass(frozen=True)
@@ -1857,8 +1866,19 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
+    bridge = {}
+    if proof.name == "p256-point-add":
+        axiom_log = (output / "p256-point-add-ethlib-axioms.log").read_text()
+        kernel_log = (output / "p256-point-add-ethlib-kernel.log").read_text()
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", axiom_log)
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
+        if len(audited) != len(P256_POINT_ADD_BRIDGE) or set(audited) != P256_POINT_ADD_BRIDGE:
+            raise ValueError("p256-point-add EthLib bridge axiom audit differs")
+        if len(replayed) != len(P256_POINT_ADD_BRIDGE) or set(replayed) != P256_POINT_ADD_BRIDGE:
+            raise ValueError("p256-point-add EthLib bridge kernel replay differs")
+        bridge = point_add_bridge_checks()
     return {
-        **PROOF_CHECKS, "git_commit": commit(root),
+        **PROOF_CHECKS, **bridge, "git_commit": commit(root),
         "source_closure_sha256": sha256(raw_json(source_hashes(root, proof))),
         "axiom_audit": passed, "artifacts": (proof.check_artifacts or check_artifacts)(build, "llvm-nm", root),
     }
@@ -1877,6 +1897,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "p256-point-add":
+        receipt.update(point_add_bridge_checks())
     if replay is not None:
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         if not replay_evidence.matches(replay, proof.name, identity, scope, scope_v2):
@@ -1893,7 +1915,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    for key in (*PROOF_CHECKS, "git_commit", "source_closure_sha256", "artifacts"):
+    bridge_keys = tuple(point_add_bridge_checks()) if proof.name == "p256-point-add" else ()
+    for key in (*PROOF_CHECKS, *bridge_keys, "git_commit", "source_closure_sha256", "artifacts"):
         if support.get(key) != result[key]:
             raise ValueError(f"{proof.name} proof evidence differs: {key}")
     if selected["source_closure_sha256"] != result["source_closure_sha256"]:
