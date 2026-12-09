@@ -19,4 +19,8 @@ done
 python3 -I tests/runner/check_bls_fp_sub_standard_linked_images.py > "$output/baseline.json"
 python3 -I tests/runner/check_bls_fp_sub_standard_linked_images.py --accelerated > "$output/accelerated.json"
 python3 -I tests/runner/check_bls_fp_sub_linked_images.py > "$output/legacy.json"
-python3 -I tests/runner/check_bls_fp_sub_standard_vectors.py > "$output/native-vectors.log"
+if [ "${BLS_FP_SUB_STANDARD_DOCKER:-0}" = 1 ]; then
+  sudo -n docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" asm-crypto-fv-pinned python3 tests/runner/check_bls_fp_sub_standard_vectors.py > "$output/native-vectors.log"
+else
+  python3 -I tests/runner/check_bls_fp_sub_standard_vectors.py > "$output/native-vectors.log"
+fi
