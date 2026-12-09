@@ -268,6 +268,24 @@ theorem reduction_observe {base : Val} {s t : Cpu}
     observe reductionCode s = observe reductionCode t :=
   body_observes (ws := []) (pool := true) (by decide +kernel) (by simp) pc pc' live live'
 
+def entrySetup : List Instr := entry.drop 7
+
+def entryWindows : List AddressWindow := [⟨.rsp, true, 8⟩]
+
+theorem entry_setup_grants {context : Authority} {base : Val} {s : Cpu}
+    (rights : BodyRights context base entryWindows false s) (pc : s.rip = base + 14#64)
+    (live : (execute entrySetup s).ms = none) : DataGrants context entrySetup s :=
+  body_grants (by decide +kernel) rights pc live
+
+theorem entry_setup_observe {base : Val} {s t : Cpu} (same : s.regs.get .rsp = t.regs.get .rsp)
+    (pc : s.rip = base + 14#64) (pc' : t.rip = base + 14#64)
+    (live : (execute entrySetup s).ms = none) (live' : (execute entrySetup t).ms = none) :
+    observe entrySetup s = observe entrySetup t := by
+  apply body_observes (ws := entryWindows) (pool := false) (by decide +kernel) _ pc pc' live live'
+  intro w member
+  obtain rfl : w = ⟨.rsp, true, 8⟩ := List.mem_singleton.mp member
+  exact same
+
 theorem store_grants {context : Authority} {base : Val} {off : Nat} {s : Cpu}
     (rights : BodyRights context base outputWindows false s) (pc : s.rip = base + BitVec.ofNat 64 off)
     (live : (execute stores.tail s).ms = none) : DataGrants context stores.tail s :=
