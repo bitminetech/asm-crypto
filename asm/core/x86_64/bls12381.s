@@ -673,7 +673,7 @@ END_FUNCTION crypto_bls_fp_sign_bit
 
 /* ---------------------------------------------------------------- G1 */
 
-/* crypto_bls_g1_double(result, point): 2 * point (G1.double). result may be point. */
+/* crypto_bls_g1_double(point, result) -> status: G1.double; disjoint buffers. */
 .set GD_A, 0
 .set GD_B, 48
 .set GD_C, 96
@@ -685,43 +685,9 @@ END_FUNCTION crypto_bls_fp_sign_bit
 .set GD_Y, 384
 .set GD_Z, 432
 .set GD_SIZE, 488
-LOCAL_FUNCTION crypto_bls_g1_double
-    ENTER   GD_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    FMUL    %rsp, GD_A, %rbp, 0, %rbp, 0
-    FMUL    %rsp, GD_B, %rbp, 48, %rbp, 48
-    FMUL    %rsp, GD_C, %rsp, GD_B, %rsp, GD_B
-    FADD    %rsp, GD_T, %rbp, 0, %rsp, GD_B
-    FMUL    %rsp, GD_T, %rsp, GD_T, %rsp, GD_T
-    FSUB    %rsp, GD_T, %rsp, GD_T, %rsp, GD_A
-    FSUB    %rsp, GD_T, %rsp, GD_T, %rsp, GD_C
-    FADD    %rsp, GD_D, %rsp, GD_T, %rsp, GD_T
-    FADD    %rsp, GD_E, %rsp, GD_A, %rsp, GD_A
-    FADD    %rsp, GD_E, %rsp, GD_E, %rsp, GD_A
-    FMUL    %rsp, GD_F, %rsp, GD_E, %rsp, GD_E
-    FADD    %rsp, GD_T, %rsp, GD_D, %rsp, GD_D
-    FSUB    %rsp, GD_X, %rsp, GD_F, %rsp, GD_T
-    FSUB    %rsp, GD_T, %rsp, GD_D, %rsp, GD_X
-    FMUL    %rsp, GD_Y, %rsp, GD_E, %rsp, GD_T
-    FADD    %rsp, GD_T, %rsp, GD_C, %rsp, GD_C
-    FADD    %rsp, GD_T, %rsp, GD_T, %rsp, GD_T
-    FADD    %rsp, GD_T, %rsp, GD_T, %rsp, GD_T
-    FSUB    %rsp, GD_Y, %rsp, GD_Y, %rsp, GD_T
-    FADD    %rsp, GD_T, %rbp, 48, %rbp, 48
-    FMUL    %rsp, GD_Z, %rsp, GD_T, %rbp, 96
-    /* Select the original coordinates at infinity with the same access pattern. */
-    IS_ZERO %rbp, 96, 48
-    .irp    off, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136
-    mov     GD_X+\off(%rsp), %rax
-    mov     \off(%rbp), %r9
-    cmovz   %r9, %rax
-    mov     %rax, \off(%rbx)
-    .endr
-    LEAVE   GD_SIZE
-    /* Preserve the linked layout of the surrounding routines. */
-    .fill   175, 1, 0x90
-END_FUNCTION crypto_bls_g1_double
+/* Retired private double slot; retain established downstream layout. */
+.p2align 4
+.fill 1171, 1, 0
 
 /* crypto_bls_g1_add(first, second, point) -> status: first + second (G1.add). point may be first or second. */
 .set GA_Z1Z1, 0
@@ -775,8 +741,8 @@ FUNCTION crypto_bls_g1_add
     FSUB    %rsp, GA_T, %rsp, GA_T, %rsp, GA_Z2Z2
     FMUL    %rsp, GA_Z, %rsp, GA_T, %rsp, GA_H
     /* Evaluate both candidates, then select one without exposing the case. */
-    lea     GA_H(%rsp), %rdi
-    mov     %rbx, %rsi
+    mov     %rbx, %rdi
+    lea     GA_H(%rsp), %rsi
     call    crypto_bls_g1_double
 
     mov     %rbx, %rdi
@@ -830,9 +796,18 @@ LOCAL_FUNCTION crypto_bls_g1_add_affine
     jnz     4f
     EQUAL   %rbp, 48, %rsp, GB_S2, 48
     jnz     3f
-    mov     %rbx, %rdi                      /* equal points: double */
-    mov     %rbp, %rsi
+    mov     %rbp, %rdi
+    mov     %rsp, %rsi
     call    crypto_bls_g1_double
+    lea     0(%rsp), %rcx
+    mov     %rbx, %rdx
+    mov     $18, %eax
+987: mov     (%rcx), %r8
+    mov     %r8, (%rdx)
+    add     $8, %rcx
+    add     $8, %rdx
+    dec     %eax
+    jnz     987b
     jmp     5f
 3:  SET_ONE %rbx, 0                          /* opposite points: infinity */
     SET_ONE %rbx, 48
@@ -866,7 +841,7 @@ LOCAL_FUNCTION crypto_bls_g1_add_affine
 END_FUNCTION crypto_bls_g1_add_affine
 
 /* Preserve the linked offsets of the following routines. */
-    .fill 37, 1, 0x90        /* nop */
+    .fill 21, 1, 0x90        /* nop */
 
 /* crypto_bls_g1_neg(point, negated) -> status: (X, -Y, Z) (G1.neg). */
 FUNCTION crypto_bls_g1_neg
@@ -887,7 +862,7 @@ END_FUNCTION crypto_bls_g1_neg
  */
 .set GM_ACC, 0
 .set GM_P, 144
-.set GM_SIZE, 296
+.set GM_SIZE, 440
 LOCAL_FUNCTION crypto_bls_g1_mul
     ENTER   GM_SIZE
     mov     %rdi, %rbx
@@ -910,7 +885,16 @@ LOCAL_FUNCTION crypto_bls_g1_mul
 3:  COPY    %rsp, GM_ACC, %rsp, GM_P, 144
     sub     $1, %r12
     js      4f
-1:  C2      crypto_bls_g1_double, %rsp, GM_ACC, %rsp, GM_ACC
+1:  C2      crypto_bls_g1_double, %rsp, GM_ACC, %rsp, GM_P + 144
+    lea     GM_P + 144(%rsp), %rcx
+    lea     GM_ACC(%rsp), %rdx
+    mov     $18, %eax
+987: mov     (%rcx), %r8
+    mov     %r8, (%rdx)
+    add     $8, %rcx
+    add     $8, %rdx
+    dec     %eax
+    jnz     987b
     mov     %r12, %rcx
     shr     $6, %rcx
     mov     (%rbp,%rcx,8), %rax
@@ -943,7 +927,7 @@ LOCAL_FUNCTION crypto_bls_g1_affine
     LEAVE   GF_SIZE
 END_FUNCTION crypto_bls_g1_affine
 /* Keep the following linked field routines at their existing addresses. */
-.space 0x9e
+.space 0x6e
 
 /*
  * crypto_bls_g1_in_subgroup(point, valid): the u64 1 when r * point is the point at infinity, or point is, else 0.
@@ -4778,8 +4762,10 @@ LOCAL_FUNCTION crypto_kzg_g1_lincomb
     mov     LC_C(%rsp), %rax
     mov     %rax, LC_J(%rsp)
 72: mov     LC_SUM(%rsp), %rdi
-    mov     %rdi, %rsi
+    lea     BLS_G1(%rdi), %rsi
     call    crypto_bls_g1_double
+    mov     LC_SUM(%rsp), %r8
+    COPY    %r8, 0, %r8, BLS_G1, 144
     subq    $1, LC_J(%rsp)
     jnz     72b
 73: mov     LC_SUM(%rsp), %rdi
@@ -7214,9 +7200,9 @@ END_FUNCTION crypto_bls_fp_mul_standard
     BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
 
-/* Staged standard ABI: disjoint point and result. */
+/* Standard ABI: disjoint point and result. */
 .set GD_U, 48
-LOCAL_FUNCTION crypto_bls_g1_double_standard
+LOCAL_FUNCTION crypto_bls_g1_double
     ENTER   488
     mov     %rsi, %rbx
     mov     %rdi, %rbp
@@ -7250,7 +7236,7 @@ LOCAL_FUNCTION crypto_bls_g1_double_standard
     .endr
     xor     %eax, %eax
     LEAVE   488
-END_FUNCTION crypto_bls_g1_double_standard
+END_FUNCTION crypto_bls_g1_double
 
     .p2align 3
 /* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */

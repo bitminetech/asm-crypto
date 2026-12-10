@@ -3,7 +3,7 @@
 import pathlib, subprocess, tempfile
 import check_bls_fp_add_standard_vectors as util
 
-util.SYMBOL = b"crypto_bls_g1_double_standard"
+util.SYMBOL = b"crypto_bls_g1_double"
 P = util.P
 R = (1 << 384) % P
 
@@ -26,7 +26,7 @@ vectors = [(gx,gy,1), (gx,P-gy,1), (gx*4%P, gy*8%P, 2), (0,0,0), (1,2,0), (1,2,1
 rows = ",\n".join("{{%s}, {%s}}" % (encoded(v), encoded(expected(*v))) for v in vectors)
 source = r"""
 typedef unsigned long long u64;
-extern u64 crypto_bls_g1_double_standard(const u64 *, u64 *);
+extern u64 crypto_bls_g1_double(const u64 *, u64 *);
 void crypto_sha256(void) { __builtin_trap(); }
 struct vector { u64 in[18], expected[18]; };
 static const struct vector vectors[] = { ROWS };
@@ -35,7 +35,7 @@ static int run(void) {
   u64 in[18], out[20];
   for (unsigned i=0;i<18;++i) in[i]=vectors[k].in[i];
   for (unsigned i=0;i<20;++i) out[i]=0xdeadbeef12345678ULL;
-  u64 status=crypto_bls_g1_double_standard(in,out+1);
+  u64 status=crypto_bls_g1_double(in,out+1);
   if (status || out[0]!=0xdeadbeef12345678ULL || out[19]!=0xdeadbeef12345678ULL) return 1+k;
   for (unsigned i=0;i<18;++i) if (in[i]!=vectors[k].in[i] || out[i+1]!=vectors[k].expected[i]) return 16+k;
  }

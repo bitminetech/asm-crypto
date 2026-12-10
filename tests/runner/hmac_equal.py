@@ -685,14 +685,34 @@ BLS_G1_NEG = Proof(
 
 
 def check_bls_g1_double_artifacts(build, nm, root):
-    from check_bls_g1_double_linked_images import check
-    return check(build, nm, root)
+    from check_bls_g1_double_standard_images import check
+    result = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(result) != expected:
+        raise ValueError("BLS G1 double requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_G1_DOUBLE = Proof(
+class BlsG1DoubleProof(Proof):
+    @property
+    def claims(self):
+        suffix = {"ARM64": "ARM64", "X86_64": "X86_64", "RISCV64": "RISCV64"}
+        claims = {target: {"profile": profile, "theorems": {"crypto_bls_g1_double":
+                  f"Crypto.BlsG1Double.Standard.{suffix[isa]}.bls_g1_double_standard.equal"}}
+                  for target, (isa, profile) in self.targets.items()}
+        for target, (isa, profile) in self.targets.items():
+            if isa == "RISCV64":
+                continue
+            variant = "X86_64.ADX" if isa == "X86_64" else suffix[isa]
+            claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
+                "crypto_bls_g1_double": f"Crypto.BlsG1Double.Standard.{variant}.bls_g1_double_standard.equal"}}
+        return claims
+
+
+BLS_G1_DOUBLE = BlsG1DoubleProof(
     "bls-g1-double", "BlsG1Double", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_double",), check_bls_g1_double_artifacts, KECCAK.targets,
-    module="BlsG1DoubleEqual", review_name="bls-g1-double",
+    module="BlsG1DoubleCanonicalEqual", review_name="bls-g1-double",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -1834,6 +1854,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "bls-g1-double":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1DoubleCanonical.lean").read_text()
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
     for theorem in theorems:
