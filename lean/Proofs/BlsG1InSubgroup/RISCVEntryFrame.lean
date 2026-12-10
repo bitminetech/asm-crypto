@@ -185,18 +185,20 @@ theorem release_slot_grants {initial s : CPU}
   rw [addr]
   exact read (2384 + 8 * i) (by omega) (by change 2384 + 8 * i + 8 ≤ 2496; omega)
 
-theorem retire_release {base : Addr} {initial s : CPU} {env : MemorySchedule (scopeAt base initial).protected}
+theorem retire_release {base : Addr} {initial s actual : CPU} {env : MemorySchedule (scopeAt base initial).protected}
     {tick : Nat} {machine : Machine}
     (pc : s.pc = base + 322#64) (align : base.toNat % 2 = 0)
     (entry : ScheduledCode env riscvInstructions base s)
+    (placed : ScheduledCode env riscvInstructions base actual)
+    (incoming : BorrowAgreement (scopeAt base initial).protected s actual)
     (stack : s.reg 2#5 = initial.reg 2#5 - 448#64)
     (read : ReadWindow (fullStack initial) s.mem)
     (link : (initial.reg 1#5).toNat % 2 = 0)
     (saved : SavedImage initial s)
     (permission : ScopedPermissions (scopeAt base initial) s.mem)
     (ram : ∀ p, (scopeAt base initial).protected p → RAMWindow p 1)
-    (board : ScalarBoard machine) (view : StateAgrees machine s) :
-    ∃ final out, SailRun env tick machine s (observations (wrapperSpan 112 15) s) final out ∧
+    (board : ScalarBoard machine) (view : StateAgrees machine actual) :
+    ∃ final out, SailRun env tick machine actual (observations (wrapperSpan 112 15) s) final out ∧
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧
       out.reg 2#5 = initial.reg 2#5 ∧ out.pc = initial.reg 1#5 ∧
       out.reg 10#5 = s.reg 10#5 ∧ out.reg 3#5 = s.reg 3#5 ∧ out.reg 4#5 = s.reg 4#5 ∧
@@ -205,7 +207,7 @@ theorem retire_release {base : Addr} {initial s : CPU} {env : MemorySchedule (sc
       ∀ e ∈ observations (wrapperSpan 112 15) s, ∀ a ∈ e, CallAccess (scopeAt base initial) (memoryEvent a) := by
   obtain ⟨final,out,run,state,system,agreement,access⟩ :=
     retire_fragment (tick := tick) release_checked pc entry.image (wrapper_grants align entry)
-      (release_grants s (release_slot_grants stack read)) ⟨rfl,rfl,fun _ _ => rfl⟩ permission entry ram board view
+      (release_grants s (release_slot_grants stack read)) incoming permission placed ram board view
   have restored := release_restores initial s stack link saved
   have keep (r : Crypto.RISCV64.Reg) : out.reg r = (runDecoded (wrapperSpan 112 15) s).reg r := by
     unfold CPU.reg
@@ -215,19 +217,22 @@ theorem retire_release {base : Addr} {initial s : CPU} {env : MemorySchedule (sc
     fun slot mem => (keep _).trans (restored.saved _ mem),
     fun p held => (agreement.memory p held).symm.trans (congrArg (·.cells p) restored.memory), access⟩
 
-theorem retire_result {base : Addr} {initial s : CPU} {env : MemorySchedule (scopeAt base initial).protected}
+theorem retire_result {base : Addr} {initial s actual : CPU} {env : MemorySchedule (scopeAt base initial).protected}
     {tick : Nat} {machine : Machine} {pInf goodX zeroY : Bool}
     (pc : s.pc = base + 304#64) (align : base.toNat % 2 = 0)
     (entry : ScheduledCode env riscvInstructions base s)
+    (placed : ScheduledCode env riscvInstructions base actual)
+    (incoming : BorrowAgreement (scopeAt base initial).protected s actual)
     (destination : s.reg 18#5 = initial.reg 11#5) (valid : (resultRegion initial).Valid)
     (write : (Access.write (s.reg 18#5) .double).permitted s.mem = true)
     (p : s.reg 19#5 = boolWord pInf) (x : s.reg 20#5 = boolWord goodX)
     (y : (s.reg 5#5 = 0#64) ↔ zeroY = true)
     (permission : ScopedPermissions (scopeAt base initial) s.mem)
     (ram : ∀ p, (scopeAt base initial).protected p → RAMWindow p 1)
-    (board : ScalarBoard machine) (view : StateAgrees machine s) :
-    ∃ final out, SailRun env tick machine s (observations (wrapperSpan 107 5) s) final out ∧
+    (board : ScalarBoard machine) (view : StateAgrees machine actual) :
+    ∃ final out, SailRun env tick machine actual (observations (wrapperSpan 107 5) s) final out ∧
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧
+      BorrowAgreement (scopeAt base initial).protected (runDecoded (wrapperSpan 107 5) s) out ∧
       out.reg 10#5 = 0#64 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.pc = base + 322#64 ∧
       out.mem.read64 (initial.reg 11#5) = boolWord (pInf || (goodX && zeroY)) ∧
       (∀ a, (scopeAt base initial).protected a → ¬(resultRegion initial).Contains a →
@@ -236,7 +241,7 @@ theorem retire_result {base : Addr} {initial s : CPU} {env : MemorySchedule (sco
   have checked : checkFragment riscvInstructions 304 (wrapperSpan 107 5) = true := by decide +kernel
   obtain ⟨final,out,run,state,system,agreement,access⟩ :=
     retire_fragment (tick := tick) checked pc entry.image (wrapper_grants align entry)
-      (result_grants s write) ⟨rfl,rfl,fun _ _ => rfl⟩ permission entry ram board view
+      (result_grants s write) incoming permission placed ram board view
   have effect := result_effect s pInf goodX zeroY p x y
   have keep (r : Crypto.RISCV64.Reg) : out.reg r = (runDecoded (wrapperSpan 107 5) s).reg r := by
     unfold CPU.reg
@@ -248,7 +253,7 @@ theorem retire_result {base : Addr} {initial s : CPU} {env : MemorySchedule (sco
   have position : out.pc = base + 322#64 := by
     rw [← agreement.pc,effect.pc,pc,BitVec.add_assoc]
     rfl
-  refine ⟨final,out,run,state,system,(keep _).trans effect.status,(keep _).trans effect.stack,position,?_,?_,access⟩
+  refine ⟨final,out,run,state,system,agreement,(keep _).trans effect.status,(keep _).trans effect.stack,position,?_,?_,access⟩
   · change out.mem.read64 (resultRegion initial).base = _
     rw [read64_eq_of_cells _ (fun j => (agreement.memory _ (.inr (.inr
       (caller_region_contains_offset (resultRegion initial) valid j.val j.isLt)))).symm),stored]
