@@ -1,4 +1,5 @@
 import Proofs.BlsG1Mul.X86ADXChildPair
+import Proofs.BlsG1Mul.X86ADXBlocks
 import Proofs.BlsFp2Neg.X86Entry
 
 namespace Crypto.BlsG1Mul.Standard.X86_64.ADX
