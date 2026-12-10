@@ -144,11 +144,14 @@ def recorded(source, namespace, size):
     return result
 
 
-def check(build, nm="llvm-nm", root=ROOT, linker="ld64.lld", retain=None, objdump="llvm-objdump"):
+def check(build, nm="llvm-nm", root=ROOT, linker="ld64.lld", retain=None, objdump="llvm-objdump", members=None):
+    selected = tuple(SYMBOLS) if members is None else tuple(members)
+    require(selected and len(set(selected)) == len(selected) and all(m in SYMBOLS for m in selected),
+            "invalid field-subtraction member selection")
     source = (root / IMAGE).read_text()
     sail_source = (root / SAIL_CALL).read_text()
     suffixes = {}
-    for member in SYMBOLS:
+    for member in selected:
         matches = re.findall(rf"^  \| \.{member} => 0x([0-9a-f]{{4}})$", sail_source, re.M)
         require(len(matches) == 1, f"missing unique {member} compressed-return fetch suffix")
         suffixes[member] = int(matches[0], 16).to_bytes(2, "little")
@@ -171,7 +174,8 @@ def check(build, nm="llvm-nm", root=ROOT, linker="ld64.lld", retain=None, objdum
                                     "-u", "_crypto_ed25519_public_key", "-o", binary, archive_path],
                                    check=True, capture_output=True)
                 routines = {}
-                for member, (symbol, public) in SYMBOLS.items():
+                for member in selected:
+                    symbol, public = SYMBOLS[member]
                     object_path = directory / f"{member}.o"
                     obj = object_path.read_bytes()
                     require(archive_object(archive, object_path.name) == obj, f"{target}: archive member differs")
@@ -204,7 +208,7 @@ def check(build, nm="llvm-nm", root=ROOT, linker="ld64.lld", retain=None, objdum
                         destination = retain / target
                         destination.mkdir(parents=True, exist_ok=True)
                         shutil.copyfile(object_path, destination / object_path.name)
-                require(len({routine["entry_address"] for routine in routines.values()}) == len(SYMBOLS),
+                require(len({routine["entry_address"] for routine in routines.values()}) == len(selected),
                         f"{target}: routine entries overlap")
                 report[target] = {
                     "archive_sha256": sha256(archive),

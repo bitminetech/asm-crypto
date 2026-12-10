@@ -310,11 +310,8 @@ ED25519_FE_ADD = Proof(
 
 def check_curve25519_sub_artifacts(build, nm, root, symbol):
     from check_curve25519_sub_linked_images import check
-    report = check(build, nm, root)
-    return {
-        target: {**evidence, "routines": {symbol: evidence["routines"][symbol]}}
-        for target, evidence in report.items()
-    }
+    members = {"crypto_x25519_sub": "x25519", "crypto_ed25519_fe_sub": "ed25519"}
+    return check(build, nm, root, members=(members[symbol],))
 
 
 X25519_SUB = Proof(
