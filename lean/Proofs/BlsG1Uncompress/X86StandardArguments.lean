@@ -20,6 +20,14 @@ def standardSquareArgs : List Instr :=
 def standardCubeArgs : List Instr :=
   [leaWord .rdi .rsp 144 8, leaWord .rsi .rsp 0 4, leaWord .rdx .rsp 48 8]
 
+def standardFour : Instr :=
+  ⟨.lea .q .rsi {ripRel := true, disp := BitVec.ofNat 64 (x86FourDelta - 0x1ce - 7)}, 7⟩
+
+def standardAddArgs : List Instr :=
+  [leaWord .rdi .rsp 48 8, standardFour, leaWord .rdx .rsp 144 8]
+
+theorem standard_add_args_code : (code.drop 111).take 3 = standardAddArgs := by decide +kernel
+
 def standardSqrtArgs : List Instr :=
   [leaWord .rdi .rsp 144 8, leaWord .rsi .rsp 48 5]
 
@@ -32,6 +40,18 @@ theorem standard_sign_args_code : (code.drop 120).take 2 = standardSignArgs := b
 theorem standard_parser_args_code : (code.drop 98).take 2 = standardParserArgs := by decide +kernel
 theorem standard_square_args_code : (code.drop 103).take 3 = standardSquareArgs := by decide +kernel
 theorem standard_cube_args_code : (code.drop 107).take 3 = standardCubeArgs := by decide +kernel
+
+theorem standard_four_effect (base : Val) (s : Cpu) (live : s.ms = none)
+    (pc : s.rip = base + 0x1ce#64) :
+    let out := step standardFour s
+    out.regs.get .rsi = base + BitVec.ofNat 64 x86FourDelta ∧
+      out.regs.get .rsp = s.regs.get .rsp ∧ out.mem = s.mem ∧ out.ms = none ∧
+      out.rip = s.rip + 7#64 := by
+  simp (config := {decide := true}) [standardFour, step, Cpu.stopped, live,
+    Cpu.setReg, Cpu.setRip, Ea.addr, Ea.offset, Cpu.getReg, Regs.get_set_ne, Regs.get_set_same]
+  have literal : 0x1ce#64 + (7#64 + BitVec.ofNat 64 (x86FourDelta - 0x1ce - 7)) =
+      BitVec.ofNat 64 x86FourDelta := by decide +kernel
+  simpa only [pc, BitVec.add_assoc, literal]
 
 structure ProductPrepared (s t : Cpu) (left right output length : Val) : Prop where
   left : t.regs.get .rdi = s.regs.get .rsp + left
