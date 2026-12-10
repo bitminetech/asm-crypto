@@ -650,35 +650,36 @@ FUNCTION crypto_bls_g1_add
     mov     %rdi, %rbx                      /* first */
     mov     %rsi, %rbp                      /* second */
     mov     %rdx, %r12                      /* point */
-    FMUL    %rsp, GA_Z1Z1, %rbx, 96, %rbx, 96
-    FMUL    %rsp, GA_Z2Z2, %rbp, 96, %rbp, 96
-    FMUL    %rsp, GA_U1, %rbx, 0, %rsp, GA_Z2Z2
-    FMUL    %rsp, GA_U2, %rbp, 0, %rsp, GA_Z1Z1
-    FMUL    %rsp, GA_S1, %rbx, 48, %rbp, 96
-    FMUL    %rsp, GA_S1, %rsp, GA_S1, %rsp, GA_Z2Z2
-    FMUL    %rsp, GA_S2, %rbp, 48, %rbx, 96
-    FMUL    %rsp, GA_S2, %rsp, GA_S2, %rsp, GA_Z1Z1
-    FSUB    %rsp, GA_H, %rsp, GA_U2, %rsp, GA_U1
-    FADD    %rsp, GA_T, %rsp, GA_H, %rsp, GA_H
-    FMUL    %rsp, GA_I, %rsp, GA_T, %rsp, GA_T
-    FMUL    %rsp, GA_J, %rsp, GA_H, %rsp, GA_I
-    FSUB    %rsp, GA_T, %rsp, GA_S2, %rsp, GA_S1
-    FADD    %rsp, GA_R, %rsp, GA_T, %rsp, GA_T
-    FMUL    %rsp, GA_V, %rsp, GA_U1, %rsp, GA_I
-    FMUL    %rsp, GA_X, %rsp, GA_R, %rsp, GA_R
-    FSUB    %rsp, GA_X, %rsp, GA_X, %rsp, GA_J
-    FSUB    %rsp, GA_X, %rsp, GA_X, %rsp, GA_V
-    FSUB    %rsp, GA_X, %rsp, GA_X, %rsp, GA_V
-    FSUB    %rsp, GA_T, %rsp, GA_V, %rsp, GA_X
-    FMUL    %rsp, GA_Y, %rsp, GA_R, %rsp, GA_T
-    FADD    %rsp, GA_T, %rsp, GA_S1, %rsp, GA_S1
-    FMUL    %rsp, GA_T, %rsp, GA_T, %rsp, GA_J
-    FSUB    %rsp, GA_Y, %rsp, GA_Y, %rsp, GA_T
-    FADD    %rsp, GA_T, %rbx, 96, %rbp, 96
-    FMUL    %rsp, GA_T, %rsp, GA_T, %rsp, GA_T
-    FSUB    %rsp, GA_T, %rsp, GA_T, %rsp, GA_Z1Z1
-    FSUB    %rsp, GA_T, %rsp, GA_T, %rsp, GA_Z2Z2
-    FMUL    %rsp, GA_Z, %rsp, GA_T, %rsp, GA_H
+    /* Reuse dead field slots so each standard child has a disjoint output. */
+    C3      crypto_bls_fp_mul_standard, %rbx, 96, %rbx, 96, %rsp, GA_Z1Z1
+    C3      crypto_bls_fp_mul_standard, %rbp, 96, %rbp, 96, %rsp, GA_Z2Z2
+    C3      crypto_bls_fp_mul_standard, %rbx, 0, %rsp, GA_Z2Z2, %rsp, GA_U1
+    C3      crypto_bls_fp_mul_standard, %rbp, 0, %rsp, GA_Z1Z1, %rsp, GA_U2
+    C3      crypto_bls_fp_mul_standard, %rbx, 48, %rbp, 96, %rsp, GA_T
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_T, %rsp, GA_Z2Z2, %rsp, GA_S1
+    C3      crypto_bls_fp_mul_standard, %rbp, 48, %rbx, 96, %rsp, GA_T
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_T, %rsp, GA_Z1Z1, %rsp, GA_S2
+    C3      crypto_bls_fp_sub_standard, %rsp, GA_U2, %rsp, GA_U1, %rsp, GA_H
+    C3      crypto_bls_fp_add_standard, %rsp, GA_H, %rsp, GA_H, %rsp, GA_T
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_T, %rsp, GA_T, %rsp, GA_I
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_H, %rsp, GA_I, %rsp, GA_J
+    C3      crypto_bls_fp_sub_standard, %rsp, GA_S2, %rsp, GA_S1, %rsp, GA_T
+    C3      crypto_bls_fp_add_standard, %rsp, GA_T, %rsp, GA_T, %rsp, GA_R
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_U1, %rsp, GA_I, %rsp, GA_V
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_R, %rsp, GA_R, %rsp, GA_T
+    C3      crypto_bls_fp_sub_standard, %rsp, GA_T, %rsp, GA_J, %rsp, GA_X
+    C3      crypto_bls_fp_sub_standard, %rsp, GA_X, %rsp, GA_V, %rsp, GA_T
+    C3      crypto_bls_fp_sub_standard, %rsp, GA_T, %rsp, GA_V, %rsp, GA_X
+    C3      crypto_bls_fp_sub_standard, %rsp, GA_V, %rsp, GA_X, %rsp, GA_T
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_R, %rsp, GA_T, %rsp, GA_Z
+    C3      crypto_bls_fp_add_standard, %rsp, GA_S1, %rsp, GA_S1, %rsp, GA_T
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_T, %rsp, GA_J, %rsp, GA_I
+    C3      crypto_bls_fp_sub_standard, %rsp, GA_Z, %rsp, GA_I, %rsp, GA_Y
+    C3      crypto_bls_fp_add_standard, %rbx, 96, %rbp, 96, %rsp, GA_T
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_T, %rsp, GA_T, %rsp, GA_I
+    C3      crypto_bls_fp_sub_standard, %rsp, GA_I, %rsp, GA_Z1Z1, %rsp, GA_T
+    C3      crypto_bls_fp_sub_standard, %rsp, GA_T, %rsp, GA_Z2Z2, %rsp, GA_I
+    C3      crypto_bls_fp_mul_standard, %rsp, GA_I, %rsp, GA_H, %rsp, GA_Z
     /* Evaluate both candidates, then select one without exposing the case. */
     mov     %rbx, %rdi
     lea     GA_H(%rsp), %rsi

@@ -640,35 +640,36 @@ FUNCTION crypto_bls_g1_add
     mov     x19, x0                         /* first */
     mov     x20, x1                         /* second */
     mov     x21, x2                         /* point */
-    FMUL    sp, GA_Z1Z1, x19, 96, x19, 96
-    FMUL    sp, GA_Z2Z2, x20, 96, x20, 96
-    FMUL    sp, GA_U1, x19, 0, sp, GA_Z2Z2
-    FMUL    sp, GA_U2, x20, 0, sp, GA_Z1Z1
-    FMUL    sp, GA_S1, x19, 48, x20, 96     /* s1 = Y1 Z2 z2z2 */
-    FMUL    sp, GA_S1, sp, GA_S1, sp, GA_Z2Z2
-    FMUL    sp, GA_S2, x20, 48, x19, 96     /* s2 = Y2 Z1 z1z1 */
-    FMUL    sp, GA_S2, sp, GA_S2, sp, GA_Z1Z1
-    FSUB    sp, GA_H, sp, GA_U2, sp, GA_U1  /* h = u2 - u1 */
-    FADD    sp, GA_T, sp, GA_H, sp, GA_H    /* i = (2 h)^2 */
-    FMUL    sp, GA_I, sp, GA_T, sp, GA_T
-    FMUL    sp, GA_J, sp, GA_H, sp, GA_I    /* j = h i */
-    FSUB    sp, GA_T, sp, GA_S2, sp, GA_S1  /* r = 2 (s2 - s1) */
-    FADD    sp, GA_R, sp, GA_T, sp, GA_T
-    FMUL    sp, GA_V, sp, GA_U1, sp, GA_I   /* v = u1 i */
-    FMUL    sp, GA_X, sp, GA_R, sp, GA_R    /* x' = r^2 - j - 2 v */
-    FSUB    sp, GA_X, sp, GA_X, sp, GA_J
-    FSUB    sp, GA_X, sp, GA_X, sp, GA_V
-    FSUB    sp, GA_X, sp, GA_X, sp, GA_V
-    FSUB    sp, GA_T, sp, GA_V, sp, GA_X    /* y' = r (v - x') - 2 s1 j */
-    FMUL    sp, GA_Y, sp, GA_R, sp, GA_T
-    FADD    sp, GA_T, sp, GA_S1, sp, GA_S1
-    FMUL    sp, GA_T, sp, GA_T, sp, GA_J
-    FSUB    sp, GA_Y, sp, GA_Y, sp, GA_T
-    FADD    sp, GA_T, x19, 96, x20, 96      /* z' = ((Z1 + Z2)^2 - z1z1 - z2z2) h */
-    FMUL    sp, GA_T, sp, GA_T, sp, GA_T
-    FSUB    sp, GA_T, sp, GA_T, sp, GA_Z1Z1
-    FSUB    sp, GA_T, sp, GA_T, sp, GA_Z2Z2
-    FMUL    sp, GA_Z, sp, GA_T, sp, GA_H
+    /* Reuse dead field slots so each standard child has a disjoint output. */
+    C3      crypto_bls_fp_mul_standard, x19, 96, x19, 96, sp, GA_Z1Z1
+    C3      crypto_bls_fp_mul_standard, x20, 96, x20, 96, sp, GA_Z2Z2
+    C3      crypto_bls_fp_mul_standard, x19, 0, sp, GA_Z2Z2, sp, GA_U1
+    C3      crypto_bls_fp_mul_standard, x20, 0, sp, GA_Z1Z1, sp, GA_U2
+    C3      crypto_bls_fp_mul_standard, x19, 48, x20, 96, sp, GA_T
+    C3      crypto_bls_fp_mul_standard, sp, GA_T, sp, GA_Z2Z2, sp, GA_S1
+    C3      crypto_bls_fp_mul_standard, x20, 48, x19, 96, sp, GA_T
+    C3      crypto_bls_fp_mul_standard, sp, GA_T, sp, GA_Z1Z1, sp, GA_S2
+    C3      crypto_bls_fp_sub_standard, sp, GA_U2, sp, GA_U1, sp, GA_H
+    C3      crypto_bls_fp_add_standard, sp, GA_H, sp, GA_H, sp, GA_T
+    C3      crypto_bls_fp_mul_standard, sp, GA_T, sp, GA_T, sp, GA_I
+    C3      crypto_bls_fp_mul_standard, sp, GA_H, sp, GA_I, sp, GA_J
+    C3      crypto_bls_fp_sub_standard, sp, GA_S2, sp, GA_S1, sp, GA_T
+    C3      crypto_bls_fp_add_standard, sp, GA_T, sp, GA_T, sp, GA_R
+    C3      crypto_bls_fp_mul_standard, sp, GA_U1, sp, GA_I, sp, GA_V
+    C3      crypto_bls_fp_mul_standard, sp, GA_R, sp, GA_R, sp, GA_T
+    C3      crypto_bls_fp_sub_standard, sp, GA_T, sp, GA_J, sp, GA_X
+    C3      crypto_bls_fp_sub_standard, sp, GA_X, sp, GA_V, sp, GA_T
+    C3      crypto_bls_fp_sub_standard, sp, GA_T, sp, GA_V, sp, GA_X
+    C3      crypto_bls_fp_sub_standard, sp, GA_V, sp, GA_X, sp, GA_T
+    C3      crypto_bls_fp_mul_standard, sp, GA_R, sp, GA_T, sp, GA_Z
+    C3      crypto_bls_fp_add_standard, sp, GA_S1, sp, GA_S1, sp, GA_T
+    C3      crypto_bls_fp_mul_standard, sp, GA_T, sp, GA_J, sp, GA_I
+    C3      crypto_bls_fp_sub_standard, sp, GA_Z, sp, GA_I, sp, GA_Y
+    C3      crypto_bls_fp_add_standard, x19, 96, x20, 96, sp, GA_T
+    C3      crypto_bls_fp_mul_standard, sp, GA_T, sp, GA_T, sp, GA_I
+    C3      crypto_bls_fp_sub_standard, sp, GA_I, sp, GA_Z1Z1, sp, GA_T
+    C3      crypto_bls_fp_sub_standard, sp, GA_T, sp, GA_Z2Z2, sp, GA_I
+    C3      crypto_bls_fp_mul_standard, sp, GA_I, sp, GA_H, sp, GA_Z
     mov     x0, x19
     add     x1, sp, #GA_H
     bl      crypto_bls_g1_double

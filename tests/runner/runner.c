@@ -1111,12 +1111,35 @@ static int g1_compressed_is(const uint8_t point[G1_POINT], const uint8_t *want) 
 
 static int case_bls_g1_add(cursor *c, const char *name) {
     const uint8_t *a = take(c, 48), *b = take(c, 48), *want = take(c, 48);
-    uint8_t pa[G1_POINT], pb[G1_POINT];
+    _Alignas(8) uint8_t pa[G1_POINT], pb[G1_POINT];
     int ok = g1_point(a, pa) && g1_point(b, pb);
     input x = in_bytes(pa, G1_POINT), y = in_bytes(pb, G1_POINT);
     output o = out_new(G1_POINT);
     ok &= CALL(F_BLS_G1_ADD, x.p, y.p, o.p) == 0 && out_guards(&o) && g1_compressed_is(o.p, want);
     ok &= in_done(&x) & in_done(&y);
+    /* The public contract also permits either input to be the output. */
+    _Alignas(8) uint8_t alias_first[G1_POINT], alias_second[G1_POINT];
+    memcpy(alias_first, pa, G1_POINT);
+    memcpy(alias_second, pb, G1_POINT);
+    ok &= CALL(F_BLS_G1_ADD, alias_first, pb, alias_first) == 0 &&
+          memcmp(alias_first, o.p, G1_POINT) == 0;
+    ok &= CALL(F_BLS_G1_ADD, pa, alias_second, alias_second) == 0 &&
+          memcmp(alias_second, o.p, G1_POINT) == 0;
+    /* Infinity accepts every canonical X and Y when Z is zero. */
+    _Alignas(8) uint8_t infinity_first[G1_POINT], infinity_second[G1_POINT], infinity_sum[G1_POINT];
+    memcpy(infinity_first, pa, G1_POINT);
+    memcpy(infinity_second, pb, G1_POINT);
+    memset(infinity_first + 96, 0, 48);
+    memset(infinity_second + 96, 0, 48);
+    ok &= CALL(F_BLS_G1_ADD, infinity_first, pb, infinity_sum) == 0 &&
+          memcmp(infinity_sum, pb, G1_POINT) == 0;
+    uint8_t zero_z[48] = {0};
+    const uint8_t *second_zero_expected =
+        memcmp(pa + 96, zero_z, 48) == 0 ? infinity_second : pa;
+    ok &= CALL(F_BLS_G1_ADD, pa, infinity_second, infinity_sum) == 0 &&
+          memcmp(infinity_sum, second_zero_expected, G1_POINT) == 0;
+    ok &= CALL(F_BLS_G1_ADD, infinity_first, infinity_second, infinity_sum) == 0 &&
+          memcmp(infinity_sum, infinity_second, G1_POINT) == 0;
     out_free(&o);
     return note(F_BLS_G1_ADD, ok, c->name, name);
 }
