@@ -645,15 +645,15 @@ LOCAL_FUNCTION crypto_ed25519_point_add
     FADD    PA_T2, (PA_Q + 32), PA_Q
     FMUL    PA_B, PA_T1, PA_T2
     FMUL    PA_C, (PA_P + 96), (PA_Q + 96)  /* C = T1 * 2d * T2 */
-    lea     PA_C(%rsp), %rdi
+    lea     PA_T2(%rsp), %rdi
     lea     PA_C(%rsp), %rsi
     lea     310f(%rip), %rdx
     call    crypto_ed25519_fe_mul
     FMUL    PA_T1, (PA_P + 64), (PA_Q + 64)  /* D = Z1 * 2 * Z2 */
     FADD    PA_D, PA_T1, PA_T1
     FSUB    PA_E, PA_B, PA_A
-    FSUB    PA_F, PA_D, PA_C
-    FADD    PA_G, PA_D, PA_C
+    FSUB    PA_F, PA_D, PA_T2
+    FADD    PA_G, PA_D, PA_T2
     FADD    PA_H, PA_B, PA_A
     mov     %rbx, %rdi                      /* X3 = E * F */
     lea     PA_E(%rsp), %rsi
@@ -699,12 +699,12 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     FADD    PD_C, PD_T, PD_T
     FADD    PD_H, PD_A, PD_B                /* H = A + B */
     FADD    PD_T, PD_P, (PD_P + 32)         /* E = H - (X1 + Y1)^2 */
-    FMUL    PD_T, PD_T, PD_T
-    FSUB    PD_E, PD_H, PD_T
+    FMUL    PD_E, PD_T, PD_T
+    FSUB    PD_T, PD_H, PD_E
     FSUB    PD_G, PD_A, PD_B                /* G = A - B */
     FADD    PD_F, PD_C, PD_G                /* F = C + G */
     mov     %rbx, %rdi                      /* X3 = E * F */
-    lea     PD_E(%rsp), %rsi
+    lea     PD_T(%rsp), %rsi
     lea     PD_F(%rsp), %rdx
     call    crypto_ed25519_fe_mul
     lea     32(%rbx), %rdi                  /* Y3 = G * H */
@@ -712,7 +712,7 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     lea     PD_H(%rsp), %rdx
     call    crypto_ed25519_fe_mul
     lea     96(%rbx), %rdi                  /* T3 = E * H */
-    lea     PD_E(%rsp), %rsi
+    lea     PD_T(%rsp), %rsi
     lea     PD_H(%rsp), %rdx
     call    crypto_ed25519_fe_mul
     lea     64(%rbx), %rdi                  /* Z3 = F * G */
@@ -830,20 +830,20 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     FADD    DC_V, DC_V3, DC_ONE
     FSUB    DC_V3, DC_U, DC_ONE
     FMUL    DC_U, DC_V, DC_V               /* v^3, v^7 */
-    FMUL    DC_U, DC_U, DC_V
-    FMUL    DC_V7, DC_U, DC_U
-    FMUL    DC_V7, DC_V7, DC_V
-    FMUL    DC_T, DC_V3, DC_V7               /* x = u v^3 (u v^7)^((p - 5) / 8) */
+    FMUL    DC_V7, DC_U, DC_V
+    FMUL    DC_U, DC_V7, DC_V7
+    FMUL    DC_N, DC_U, DC_V
+    FMUL    DC_T, DC_V3, DC_N               /* x = u v^3 (u v^7)^((p - 5) / 8) */
     lea     DC_T(%rsp), %rdi
     lea     301f(%rip), %rsi
     mov     %rdi, %rdx
     call    crypto_ed25519_fe_pow
-    FMUL    DC_X, DC_V3, DC_U
-    FMUL    DC_X, DC_X, DC_T
-    FMUL    DC_W, DC_X, DC_X                /* v x^2 against u and -u */
-    FMUL    DC_W, DC_W, DC_V
-    lea     DC_W(%rsp), %rdi
-    lea     DC_U(%rsp), %rsi
+    FMUL    DC_X, DC_V3, DC_V7
+    FMUL    DC_U, DC_X, DC_T
+    FMUL    DC_W, DC_U, DC_U                /* v x^2 against u and -u */
+    FMUL    DC_N, DC_W, DC_V
+    lea     DC_N(%rsp), %rdi
+    lea     DC_W(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
     lea     DC_V3(%rsp), %rdi
     lea     DC_V7(%rsp), %rsi
@@ -852,18 +852,23 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     lea     DC_N(%rsp), %rdi
     lea     DC_T(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-    FEQ     DC_U, DC_V7
+    lea     DC_U(%rsp), %r12
+    FEQ     DC_W, DC_V7
     jz      2f
-    FEQ     DC_U, DC_T
+    FEQ     DC_W, DC_T
     jnz     8f
     lea     DC_X(%rsp), %rdi                /* x = x * 2^((p - 1) / 4) */
-    lea     DC_X(%rsp), %rsi
+    lea     DC_U(%rsp), %rsi
     lea     312f(%rip), %rdx
     call    crypto_ed25519_fe_mul
-2:  lea     DC_X(%rsp), %rdi
+    lea     DC_X(%rsp), %r12
+2:  mov     %r12, %rdi
     lea     DC_V3(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-    FEQ     DC_V3, DC_ZERO
+    mov     DC_V3(%rsp), %rax
+    or      (DC_V3 + 8)(%rsp), %rax
+    or      (DC_V3 + 16)(%rsp), %rax
+    or      (DC_V3 + 24)(%rsp), %rax
     jnz     3f
     test    %rbp, %rbp
     jnz     8f                              /* x = 0 with the sign bit set */
@@ -887,8 +892,8 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
 8:  mov     $1, %eax
 9:  LEAVE   DC_FRAME
     /* Preserve subsequent linked function addresses. */
-    .fill   16, 1, 0x90
 END_FUNCTION crypto_ed25519_point_decode
+    .fill   32, 1, 0x90
 
 /* ---------------------------------------------------------------- Field arithmetic */
 

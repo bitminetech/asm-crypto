@@ -716,15 +716,15 @@ LOCAL_FUNCTION crypto_ed25519_point_add
     FADD    PA_T2, PA_Q + 32, PA_Q
     FMUL    PA_B, PA_T1, PA_T2
     FMUL    PA_C, PA_P + 96, PA_Q + 96      # C = T1 * 2d * T2
-    addi    a0, sp, PA_C
+    addi    a0, sp, PA_T2
     addi    a1, sp, PA_C
     lla     a2, 310f
     call    crypto_ed25519_fe_mul
     FMUL    PA_T1, PA_P + 64, PA_Q + 64      # D = Z1 * 2 * Z2
     FADD    PA_D, PA_T1, PA_T1
     FSUB    PA_E, PA_B, PA_A
-    FSUB    PA_F, PA_D, PA_C
-    FADD    PA_G, PA_D, PA_C
+    FSUB    PA_F, PA_D, PA_T2
+    FADD    PA_G, PA_D, PA_T2
     FADD    PA_H, PA_B, PA_A
     mv      a0, s0                          # X3 = E * F
     addi    a1, sp, PA_E
@@ -770,12 +770,12 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     FADD    PD_C, PD_T, PD_T
     FADD    PD_H, PD_A, PD_B                # H = A + B
     FADD    PD_T, PD_P, PD_P + 32           # E = H - (X1 + Y1)^2
-    FMUL    PD_T, PD_T, PD_T
-    FSUB    PD_E, PD_H, PD_T
+    FMUL    PD_E, PD_T, PD_T
+    FSUB    PD_T, PD_H, PD_E
     FSUB    PD_G, PD_A, PD_B                # G = A - B
     FADD    PD_F, PD_C, PD_G                # F = C + G
     mv      a0, s0                          # X3 = E * F
-    addi    a1, sp, PD_E
+    addi    a1, sp, PD_T
     addi    a2, sp, PD_F
     call    crypto_ed25519_fe_mul
     addi    a0, s0, 32                      # Y3 = G * H
@@ -783,7 +783,7 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     addi    a2, sp, PD_H
     call    crypto_ed25519_fe_mul
     addi    a0, s0, 96                      # T3 = E * H
-    addi    a1, sp, PD_E
+    addi    a1, sp, PD_T
     addi    a2, sp, PD_H
     call    crypto_ed25519_fe_mul
     addi    a0, s0, 64                      # Z3 = F * G
@@ -895,20 +895,20 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     FADD    DC_V, DC_V3, DC_ONE
     FSUB    DC_V3, DC_U, DC_ONE
     FMUL    DC_U, DC_V, DC_V               # v^3, v^7
-    FMUL    DC_U, DC_U, DC_V
-    FMUL    DC_V7, DC_U, DC_U
-    FMUL    DC_V7, DC_V7, DC_V
-    FMUL    DC_T, DC_V3, DC_V7               # x = u v^3 (u v^7)^((p - 5) / 8)
+    FMUL    DC_V7, DC_U, DC_V
+    FMUL    DC_U, DC_V7, DC_V7
+    FMUL    DC_N, DC_U, DC_V
+    FMUL    DC_T, DC_V3, DC_N               # x = u v^3 (u v^7)^((p - 5) / 8)
     addi    a0, sp, DC_T
     lla     a1, 301f
     mv      a2, a0
     call    crypto_ed25519_fe_pow
-    FMUL    DC_X, DC_V3, DC_U
-    FMUL    DC_X, DC_X, DC_T
-    FMUL    DC_W, DC_X, DC_X                # v x^2 against u and -u
-    FMUL    DC_W, DC_W, DC_V
-    addi    a0, sp, DC_W
-    addi    a1, sp, DC_U
+    FMUL    DC_X, DC_V3, DC_V7
+    FMUL    DC_U, DC_X, DC_T
+    FMUL    DC_W, DC_U, DC_U                # v x^2 against u and -u
+    FMUL    DC_N, DC_W, DC_V
+    addi    a0, sp, DC_N
+    addi    a1, sp, DC_W
     call    crypto_ed25519_fe_freeze
     addi    a0, sp, DC_V3
     addi    a1, sp, DC_V7
@@ -917,15 +917,17 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     addi    a0, sp, DC_N
     addi    a1, sp, DC_T
     call    crypto_ed25519_fe_freeze
-    FEQ     DC_U, DC_V7
+    addi    s2, sp, DC_U
+    FEQ     DC_W, DC_V7
     beqz    t0, 2f
-    FEQ     DC_U, DC_T
+    FEQ     DC_W, DC_T
     bnez    t0, 8f
     addi    a0, sp, DC_X                    # x = x * 2^((p - 1) / 4)
-    addi    a1, sp, DC_X
+    addi    a1, sp, DC_U
     lla     a2, 312f
     call    crypto_ed25519_fe_mul
-2:  addi    a0, sp, DC_X
+    addi    s2, sp, DC_X
+2:  mv      a0, s2
     addi    a1, sp, DC_V3
     call    crypto_ed25519_fe_freeze
     ld      t0, DC_V3(sp)
