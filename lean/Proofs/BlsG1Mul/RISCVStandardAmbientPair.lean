@@ -2,7 +2,8 @@ import Proofs.BlsG1Mul.RISCVStandardAmbientResources
 import Proofs.BlsG1Mul.RISCVStandardAmbientReplay
 
 namespace Crypto.BlsG1Mul.Standard.RISCV64
-open Crypto.RISCV64 (CPU)
+open Crypto.RISCV64 (CPU Access memoryEvent)
+open Crypto.Baseline (CallAccess)
 open Crypto.RISCV64.Linked (Replay)
 open Crypto.BlsG1Double (coordinates pointValue pointRegion onCurve)
 open Crypto.BlsG1Double.RISCV64 (ReturnFacts)
@@ -30,6 +31,8 @@ theorem ambient_entry_return_pair (a b : CPU) {p q : G1 Fp}
     (sameResult : a.reg 12#5 = b.reg 12#5) (sameScalar : a.reg 11#5 = b.reg 11#5)
     (samePoint : a.reg 10#5 = b.reg 10#5) :
     ∃ x y events, Replay (imagesAt a) a events x ∧ Replay (imagesAt a) b events y ∧
+      (∀ e ∈ events, ∀ t ∈ e, CallAccess (scopeAt a) (memoryEvent t)) ∧
+      (∀ e ∈ events, ∀ t ∈ e, CallAccess (scopeAt b) (memoryEvent t)) ∧
       ReturnFacts a x ∧ ReturnFacts b y ∧ x.reg 10#5 = 0#64 ∧ y.reg 10#5 = 0#64 ∧
       pointValue x.mem (a.reg 12#5) = coordinates (Crypto.BlsG1Mul.reference (readLimbs a.mem (a.reg 11#5)).value p) ∧
       pointValue y.mem (b.reg 12#5) = coordinates (Crypto.BlsG1Mul.reference (readLimbs b.mem (b.reg 11#5)).value q) ∧
@@ -51,11 +54,13 @@ theorem ambient_entry_return_pair (a b : CPU) {p q : G1 Fp}
       (by simpa only [view_register] using sameResult)
       (by simpa only [view_register] using sameScalar)
       (by simpa only [view_register] using samePoint)
+  have rightsX := px.borrowed_accesses (Crypto.BlsFp6Mul.RISCV64.restricted_scope (scopeAt a) a.mem)
+  have rightsY := py.borrowed_accesses (Crypto.BlsFp6Mul.RISCV64.restricted_scope (scopeAt b) b.mem)
   obtain ⟨actualX, pathX, sameX, frameX⟩ := restore_replay px a rfl
   obtain ⟨actualY, pathY, sameY, frameY⟩ := restore_replay py b rfl
   rw [sameX] at fx zx vx
   rw [sameY] at fy zy vy
-  refine ⟨actualX,actualY,events,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨actualX,actualY,events,?_,?_,rightsX,rightsY,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · simpa only [imagesAt, view_pc] using pathX
   · simpa only [imagesAt, view_pc] using pathY
   · exact ⟨by simpa only [view_pc, view_register] using fx.pc,
