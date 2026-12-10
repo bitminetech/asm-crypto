@@ -69,4 +69,43 @@ theorem negate_call_replay {base : Val} {rights : Authority} (fast : Bool) (s : 
   have observed : Crypto.BlsFpNeg.X86_64.localAccesses s (negateSite fast) = some (callPush s) := by cases fast <;> rfl
   exact .step (family := profileWrapperFamily fast base) (r := ()) live fetched form observed grants (.nil _)
 
+structure NegateCopied (s t : Cpu) : Prop where
+  pc : t.rip = s.rip + 97#64
+  memory : byteView t.mem = BlsFp12Conjugate.copyWords (byteView s.mem) (maskedArea s) ((s.regs.get .rsp + 48#64)) 6
+  stack : t.regs.get .rsp = s.regs.get .rsp
+  output : t.regs.get .rbp = s.regs.get .rbp
+  header : t.regs.get .r12 = s.regs.get .r12
+  live : t.ms = none
+
+set_option maxRecDepth 15000 in
+set_option maxHeartbeats 3000000 in
+theorem copy_negate_input (s : Cpu) (live : s.ms = none)
+    (readable : (copyRegion ((s.regs.get .rsp + 48#64)) 6).Valid)
+    (writable : (copyRegion (maskedArea s) 6).Valid)
+    (separate : (copyRegion ((s.regs.get .rsp + 48#64)) 6).Disjoint (copyRegion (maskedArea s) 6)) :
+    NegateCopied s (execute negateCopy s) := by
+  let setup := execute [leaWord .rcx .rsp 48 5, leaWord .rdx .rsp 144 8] s
+  have args : setup = { s with
+      regs := (s.regs.set .rcx ((s.regs.get .rsp + 48#64))).set .rdx (maskedArea s),
+      rip := s.rip + 13#64 } := by
+    simp only [setup, execute, List.foldl_cons, List.foldl_nil]
+    rw [lea_word_effect _ _ _ _ _ live, lea_word_effect _ _ _ _ _ (by exact live)]
+    simp (config := {decide := true}) [maskedArea, Regs.get_set_ne, BitVec.add_assoc]
+  have facts := copy_sequence 6 setup (by rw [args]; exact live)
+  have src : setup.regs.get .rcx = (s.regs.get .rsp + 48#64) := by rw [args]; simp
+  have dst : setup.regs.get .rdx = maskedArea s := by rw [args]; simp
+  rw [negateCopy, execute_append]
+  change NegateCopied s (execute (copySequence 6) setup)
+  refine ⟨?_, ?_, ?_, ?_, ?_, facts.live⟩
+  · rw [facts.pc, args, BitVec.add_assoc]
+    rfl
+  · rw [facts.memory, src, dst, show setup.mem = s.mem by rw [args]]
+    exact copied_words_memory 6 s.mem _ _ readable writable separate
+  · rw [facts.kept .rsp (by decide) (by decide) (by decide), args]
+    simp (config := {decide := true}) [Regs.get_set_ne]
+  · rw [facts.kept .rbp (by decide) (by decide) (by decide), args]
+    simp (config := {decide := true}) [Regs.get_set_ne]
+  · rw [facts.kept .r12 (by decide) (by decide) (by decide), args]
+    simp (config := {decide := true}) [Regs.get_set_ne]
+
 end Crypto.BlsG1Uncompress.X86_64
