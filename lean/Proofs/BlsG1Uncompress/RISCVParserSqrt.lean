@@ -52,8 +52,10 @@ theorem finite_parser_sqrt_paired {base : Addr} {s t : CPU} {events : List (List
       outS.reg 10#5 = BitVec.ofNat 64 (Crypto.BlsFpSqrt.status (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedS)))) ∧
       outT.reg 10#5 = BitVec.ofNat 64 (Crypto.BlsFpSqrt.status (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedT)))) ∧
       outS.pc = sqrtStandardResume base ∧ outT.pc = sqrtStandardResume base ∧
-      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
-  obtain ⟨seen, readyS, readyT, runS, runT, _, _, pcS, pcT, spS, spT, _, _, boundS, boundT, rhsS, rhsT⟩ :=
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
+      outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 := by
+  obtain ⟨seen, readyS, readyT, runS, runT, _, _, pcS, pcT, spS, spT, _, _, boundS, boundT, rhsS, rhsT, ptrS, ptrT, headS, headT⟩ :=
     finite_parser_add_paired parserMember nestedMember squareMember cubeMember addMember accessS accessT ps pt rs rt
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT
   let left := runDecoded fullCode (addStandardEntered base readyS)
@@ -88,7 +90,7 @@ theorem finite_parser_sqrt_paired {base : Addr} {s t : CPU} {events : List (List
   have bt : (readLimbs right.mem (right.reg 2#5 + 144#64)).value < Crypto.BlsFpNeg.modulus := by
     rw [rightSP]
     exact boundT
-  obtain ⟨events, outS, outT, pathS, pathT, valueS, valueT, _, _, codeS, codeT, retS, retT, finalS, finalT, _, _, _, _⟩ :=
+  obtain ⟨events, outS, outT, pathS, pathT, valueS, valueT, _, _, codeS, codeT, retS, retT, finalS, finalT, finalPtrS, finalPtrT, finalHeadS, finalHeadT⟩ :=
     sqrt_after_mixed runS runT posS posT imageS imageT entryS entryT spS spT sameStack sqrtS sqrtT bs bt coupled
   have outputS : (outputArea (sqrtStandardEntered base left)).base = s.reg 2#5 + 48#64 := by
     change (sqrtStandardEntered base left).reg 11#5 = _
@@ -100,6 +102,6 @@ theorem finite_parser_sqrt_paired {base : Addr} {s t : CPU} {events : List (List
   rw [inT, outputT] at valueT
   rw [inS] at codeS
   rw [inT] at codeT
-  exact ⟨events, outS, outT, pathS, pathT, valueS, valueT, codeS, codeT, retS, retT, finalS, finalT⟩
+  exact ⟨events, outS, outT, pathS, pathT, valueS, valueT, codeS, codeT, retS, retT, finalS, finalT, finalPtrS.trans ptrS, finalPtrT.trans ptrT, finalHeadS.trans headS, finalHeadT.trans headT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

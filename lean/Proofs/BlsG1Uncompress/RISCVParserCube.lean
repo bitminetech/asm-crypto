@@ -49,8 +49,10 @@ theorem finite_parser_cube_paired {base : Addr} {s t : CPU} {events : List (List
         (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes = some decoded →
         (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5)).bytes = decoded ∧
         (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5 + 48#64)).bytes =
-          Crypto.BlsFpMul.referenceBytes (Crypto.BlsFpMul.referenceBytes decoded decoded) decoded) := by
-  obtain ⟨a, _, _, readyS, readyT, runS, runT, _, _, _, _, pcS, pcT, spS, spT, boundS, boundT, squareValueS, squareValueT⟩ :=
+          Crypto.BlsFpMul.referenceBytes (Crypto.BlsFpMul.referenceBytes decoded decoded) decoded) ∧
+      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
+      outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 := by
+  obtain ⟨a, _, _, readyS, readyT, runS, runT, _, _, _, _, pcS, pcT, spS, spT, boundS, boundT, squareValueS, squareValueT, ptrS, ptrT, headS, headT⟩ :=
     finite_parser_square_paired parserMember nestedMember squareMember accessS accessT ps pt rs rt sameStack goodS goodT imageS imageT entryS entryT squareS squareT
   have placeS := cube_standard_resources_after cubeS runS spS boundS
   have placeT := cube_standard_resources_after cubeT runT spT boundT
@@ -60,7 +62,7 @@ theorem finite_parser_cube_paired {base : Addr} {s t : CPU} {events : List (List
   have posT : readyT.pc = base + 0x110#64 := by simpa [squareStandardResume] using pcT
   obtain ⟨b, preS, preT⟩ := cube_standard_entry_trace readyS readyT posS posT is it es et
   have sharedSP : readyS.reg 2#5 = readyT.reg 2#5 := spS.trans (sameStack.trans spT.symm)
-  obtain ⟨c, outS, outT, mulS, mulT, valueS, valueT, statusS, statusT, endS, endT, frameS, frameT, stackS, stackT, _, _⟩ :=
+  obtain ⟨c, outS, outT, mulS, mulT, valueS, valueT, statusS, statusT, endS, endT, frameS, frameT, stackS, stackT, savedS, savedT⟩ :=
     cube_standard_paired placeS placeT sharedSP
   change outS.reg 2#5 = readyS.reg 2#5 at stackS
   change outT.reg 2#5 = readyT.reg 2#5 at stackT
@@ -92,9 +94,17 @@ theorem finite_parser_cube_paired {base : Addr} {s t : CPU} {events : List (List
     have facts := squareValueT decoded ref
     rw [stackT, xT, facts.1, resultT, facts.2, facts.1]
     exact ⟨rfl, rfl⟩
+  have keepS18 : outS.reg 18#5 = s.reg 18#5 :=
+    (savedS 18#5 (by decide +kernel)).trans ((cube_entered_saved base readyS 18#5 (by decide +kernel) (by decide)).trans ptrS)
+  have keepT18 : outT.reg 18#5 = t.reg 18#5 :=
+    (savedT 18#5 (by decide +kernel)).trans ((cube_entered_saved base readyT 18#5 (by decide +kernel) (by decide)).trans ptrT)
+  have keepS19 : outS.reg 19#5 = s.reg 19#5 :=
+    (savedS 19#5 (by decide +kernel)).trans ((cube_entered_saved base readyS 19#5 (by decide +kernel) (by decide)).trans headS)
+  have keepT19 : outT.reg 19#5 = t.reg 19#5 :=
+    (savedT 19#5 (by decide +kernel)).trans ((cube_entered_saved base readyT 19#5 (by decide +kernel) (by decide)).trans headT)
   exact ⟨(a ++ b) ++ c, readyS, readyT, outS, outT,
     (runS.append preS.linked).append (child_linked cubeMember mulS),
     (runT.append preT.linked).append (child_linked cubeMember mulT),
-    valueS, valueT, statusS, statusT, endS, endT, stackS.trans spS, stackT.trans spT, cubeBoundS, cubeBoundT, finalS, finalT⟩
+    valueS, valueT, statusS, statusT, endS, endT, stackS.trans spS, stackT.trans spT, cubeBoundS, cubeBoundT, finalS, finalT, keepS18, keepT18, keepS19, keepT19⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

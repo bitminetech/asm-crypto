@@ -99,6 +99,24 @@ theorem parser_accept_return {base : Addr} {actual out : CPU}
     stack.symm.trans (result.2.2.2.1.trans (inputReg _))⟩
 
 
+
+theorem parser_accept_saved {base : Addr} {actual out : CPU}
+    (h : StandardParserCaller base actual) (valid : (parserChild h).valid)
+    (seen : Crypto.BlsFpFromBytes.StandardRISCV64.finished (parserChild h).cpu =
+      view (Crypto.BlsFpFromBytes.StandardRISCV64.scope base (parserChild h).cpu) out) :
+    ∀ i : Fin 13, out.reg (Crypto.BlsFpCanonical.RISCV64.savedReg i) = actual.reg (Crypto.BlsFpCanonical.RISCV64.savedReg i) := by
+  let c := parserChild h
+  have ready := Crypto.BlsFpFromBytes.StandardRISCV64.call_ready c valid
+  obtain ⟨w, returned⟩ := ready.native_mul
+  obtain ⟨a, b, d, path⟩ := Crypto.BlsFpFromBytes.StandardRISCV64.accept_replay c valid ready w returned
+  have result := Crypto.BlsFpFromBytes.StandardRISCV64.accept_result c valid ready path returned
+    (Crypto.RISCV64.BorrowAgreement.refl _ _)
+  intro i
+  have fact := result.2.2.2.2.1 i
+  have reg := congrArg (fun u : CPU => u.reg (Crypto.BlsFpCanonical.RISCV64.savedReg i)) seen
+  simp only [Crypto.BlsFp6Mul.RISCV64.view_register] at reg
+  exact reg.symm.trans (fact.trans (Crypto.BlsFp6Mul.RISCV64.view_register _ _ _))
+
 set_option maxHeartbeats 1000000 in
 theorem finite_parser_accept_output {base : Addr} {s out : CPU} {frontEvents : List (List Access)}
     (access : FiniteCopyAccess s) (placement : FiniteParserPlacement base s)

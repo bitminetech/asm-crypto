@@ -1,6 +1,7 @@
 import Proofs.BlsG1Uncompress.RISCVParserStatusReplay
 import Proofs.BlsG1Uncompress.RISCVFiniteParserAcceptPair
 import Proofs.BlsG1Uncompress.RISCVParserAcceptBound
+import Proofs.BlsG1Uncompress.RISCVParserSaved
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -35,7 +36,9 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
         (Crypto.BlsFpMul.RISCV64.readLimbs left.mem (left.reg 2#5)).bytes = decoded) ∧
       (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base t).mem
         (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes = some decoded →
-        (Crypto.BlsFpMul.RISCV64.readLimbs right.mem (right.reg 2#5)).bytes = decoded) := by
+        (Crypto.BlsFpMul.RISCV64.readLimbs right.mem (right.reg 2#5)).bytes = decoded) ∧
+      left.reg 18#5 = s.reg 18#5 ∧ right.reg 18#5 = t.reg 18#5 ∧
+      left.reg 19#5 = s.reg 19#5 ∧ right.reg 19#5 = t.reg 19#5 := by
   obtain ⟨a, b, d, x, y, z, firstS, secondS, outS, firstT, secondT, outT,
     p1, p2, p3, q1, q2, q3, traces, statusS, statusT, pcS, pcT, seenS, seenT⟩ :=
       finite_parser_accept_paired accessS accessT ps pt rs rt sameStack goodS goodT
@@ -79,9 +82,25 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
     change (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem ((finiteParserEntered base t).reg 11#5)).bytes = decoded at result
     rw [(route_status .parse outT).memory, rightStack, ← regsT.2.1]
     exact result
+  have savedS := parser_accept_saved (finite_parser_caller accessS ps rs) goodS seenS
+  have savedT := parser_accept_saved (finite_parser_caller accessT pt rt) goodT seenT
+  have ptrS : outS.reg 18#5 = s.reg 18#5 := by
+    have h := savedS (3 : Fin 13)
+    simpa [Crypto.BlsFpCanonical.RISCV64.savedReg, Crypto.BlsFpCanonical.RISCV64.saved, finite_parser_output_pointer] using h
+  have ptrT : outT.reg 18#5 = t.reg 18#5 := by
+    have h := savedT (3 : Fin 13)
+    simpa [Crypto.BlsFpCanonical.RISCV64.savedReg, Crypto.BlsFpCanonical.RISCV64.saved, finite_parser_output_pointer] using h
+  have headS : outS.reg 19#5 = s.reg 19#5 := by
+    have h := savedS (4 : Fin 13)
+    simpa [Crypto.BlsFpCanonical.RISCV64.savedReg, Crypto.BlsFpCanonical.RISCV64.saved, finite_parser_header] using h
+  have headT : outT.reg 19#5 = t.reg 19#5 := by
+    have h := savedT (4 : Fin 13)
+    simpa [Crypto.BlsFpCanonical.RISCV64.savedReg, Crypto.BlsFpCanonical.RISCV64.saved, finite_parser_header] using h
   exact ⟨((events ++ a) ++ b) ++ d ++ branchEvents,
     execute [StatusSite.parse.branch] outS, execute [StatusSite.parse.branch] outT,
     frontS.append bs.linked, frontT.append bt.linked,
-    parser_status_accept_pc outS pcS statusS, parser_status_accept_pc outT pcT statusT, leftStack, rightStack, sharedStack, boundS, boundT, valueS, valueT⟩
+    parser_status_accept_pc outS pcS statusS, parser_status_accept_pc outT pcT statusT, leftStack, rightStack, sharedStack, boundS, boundT, valueS, valueT,
+    (route_status .parse outS).output.trans ptrS, (route_status .parse outT).output.trans ptrT,
+    (route_status .parse outS).header.trans headS, (route_status .parse outT).header.trans headT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

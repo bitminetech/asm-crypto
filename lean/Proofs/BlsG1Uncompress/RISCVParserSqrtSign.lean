@@ -59,10 +59,12 @@ theorem finite_parser_sqrt_sign_paired {base : Addr} {s t : CPU} {events : List 
       (readLimbs left.mem (s.reg 2#5 + 48#64)).value = yS ∧
       (readLimbs right.mem (t.reg 2#5 + 48#64)).value = yT ∧
       left.pc = signStandardResume base ∧ right.pc = signStandardResume base ∧
-      left.reg 2#5 = s.reg 2#5 ∧ right.reg 2#5 = t.reg 2#5 := by
+      left.reg 2#5 = s.reg 2#5 ∧ right.reg 2#5 = t.reg 2#5 ∧
+      left.reg 18#5 = s.reg 18#5 ∧ right.reg 18#5 = t.reg 18#5 ∧
+      left.reg 19#5 = s.reg 19#5 ∧ right.reg 19#5 = t.reg 19#5 := by
   have same : (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedS))).isSome =
       (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedT))).isSome := by rw [rootS, rootT]; rfl
-  obtain ⟨seen, readyS, readyT, runS, runT, valueS, valueT, codeS, codeT, pcS, pcT, stackS, stackT⟩ :=
+  obtain ⟨seen, readyS, readyT, runS, runT, valueS, valueT, codeS, codeT, pcS, pcT, stackS, stackT, ptrS, ptrT, headS, headT⟩ :=
     finite_parser_sqrt_paired parserMember nestedMember squareMember cubeMember addMember accessS accessT ps pt rs rt
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT sqrtS sqrtT decodedS decodedT refS refT same
   have statusS : readyS.reg 10#5 = 0#64 := by rw [codeS, rootS]; rfl
@@ -71,11 +73,11 @@ theorem finite_parser_sqrt_sign_paired {base : Addr} {s t : CPU} {events : List 
   have valT := valueT yT rootT
   have bytesS := sign_input_bytes _ yS valS
   have bytesT := sign_input_bytes _ yT valT
-  obtain ⟨events, outS, outT, rs, rt, signOutS, signOutT, yOutS, yOutT, _, _, retS, retT, spS, spT, _, _, _, _⟩ :=
+  obtain ⟨events, outS, outT, rs, rt, signOutS, signOutT, yOutS, yOutT, _, _, retS, retT, spS, spT, lastPtrS, lastPtrT, lastHeadS, lastHeadT⟩ :=
     sqrt_success_sign_after signMember canonicalMember mulMember runS runT pcS pcT statusS statusT stackS stackT sameStack
       imageS imageT entryS entryT signS signT _ yS _ yT rootS rootT valS valT
   rw [bytesS] at signOutS
   rw [bytesT] at signOutT
-  exact ⟨events, outS, outT, rs, rt, signOutS, signOutT, yOutS, yOutT, retS, retT, spS, spT⟩
+  exact ⟨events, outS, outT, rs, rt, signOutS, signOutT, yOutS, yOutT, retS, retT, spS, spT, lastPtrS.trans ptrS, lastPtrT.trans ptrT, lastHeadS.trans headS, lastHeadT.trans headT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
