@@ -77,4 +77,27 @@ theorem argument_effect (stage : Stage) (s : CPU) : Arguments stage s (prepared 
     simp [operandAddress, reg_put, reg_advance, pc_put, pc_advance,
       argumentBytes, arguments, BitVec.ofNat_add, BitVec.add_assoc]
 
+
+def entered (stage : Stage) (offset : Nat) (s : CPU) : CPU := (Crypto.BlsG1Add.RISCV64.linkedCall (delta stage.operation) offset).step (prepared stage s)
+
+theorem call_effect (base : Addr) (stage : Stage) (offset : Nat) (s : CPU)
+    (pc : (prepared stage s).pc = base + BitVec.ofNat 64 offset) :
+    let t := entered stage offset s
+    t.pc = base + BitVec.ofInt 64 (delta stage.operation) ∧
+    t.reg 1 = base + BitVec.ofNat 64 (offset+4) ∧ t.mem = s.mem := by
+  have moved := argument_effect stage s
+  have displacement : (BitVec.ofNat 64 offset) + BitVec.ofInt 64 (delta stage.operation-offset) =
+      BitVec.ofInt 64 (delta stage.operation) := by
+    rw [← BitVec.ofInt_natCast, ← BitVec.ofInt_add]
+    congr 1
+    omega
+  constructor
+  · change (prepared stage s).pc + _ = _
+    rw [pc, BitVec.add_assoc, displacement]
+  · constructor
+    · change ((prepared stage s).put 1 ((prepared stage s).pc+4#64)).reg 1 = _
+      rw [reg_put, pc]
+      simp [BitVec.ofNat_add, BitVec.add_assoc]
+    · exact moved.memory
+
 end Crypto.BlsG1Add.Standard.RISCV64
