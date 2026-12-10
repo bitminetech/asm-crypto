@@ -112,6 +112,46 @@ theorem push_preserves_words (s : Cpu) (source : Val)
     exact Crypto.HMACSHA256.X86_64.frame_saved_outside .key s p outside
   simp [byteView, Arm64.Memory.ofFn, eq]
 
+theorem write_link_preserves_words (s : Cpu) (source slot value : Val)
+    (sourceValid : (copyRegion source 6).Valid)
+    (slotValid : (⟨slot, 8⟩ : Region).Valid)
+    (disjoint : (copyRegion source 6).Disjoint (⟨slot, 8⟩ : Region)) :
+    Crypto.BlsFpNeg.X86_64.Standard.memoryWords {s with mem := s.mem.writeSize .q slot value} source =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords s source := by
+  have view (t : Cpu) : Crypto.BlsFpNeg.X86_64.Standard.memoryWords t source =
+      Crypto.BlsFpNeg.ARM64.readWords (byteView t.mem) source := by
+    simp only [Crypto.BlsFpNeg.X86_64.Standard.memoryWords, Crypto.BlsFpNeg.ARM64.readWords, byteView_read64]
+  rw [view, view, Crypto.X86_64.byteView_write64]
+  apply Crypto.BlsG1Neg.ARM64.words_from_cells sourceValid
+  intro p inside
+  have outside := Crypto.ARM64.Imported.caller_outside_delta _ slotValid p
+    (fun hit => disjoint p ⟨inside, hit⟩)
+  exact Crypto.ARM64.Imported.write64_cells_outside _ _ _ _ outside
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+theorem called_y (accelerated : Bool) (base : Val) (s : Cpu)
+    (pc : s.rip = base) (live : s.ms = none)
+    (target : canonical (base + BitVec.ofInt 64 (childDelta accelerated)) = true)
+    (stackValid : (copyRegion (s.regs.get .rsp - 104#64) 6).Valid)
+    (linkValid : (⟨s.regs.get .rsp - 112#64, 8⟩ : Region).Valid)
+    (disjoint : (copyRegion (s.regs.get .rsp - 104#64) 6).Disjoint
+      (⟨s.regs.get .rsp - 112#64, 8⟩ : Region))
+    (preparedCorrect : Crypto.BlsFpNeg.X86_64.Standard.memoryWords (prepared s) (s.regs.get .rsp - 104#64) =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords s (s.regs.get .rdi + 48#64)) :
+    Crypto.BlsFpNeg.X86_64.Standard.memoryWords (called accelerated s) (s.regs.get .rsp - 104#64) =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords s (s.regs.get .rdi + 48#64) := by
+  have pre := prefix_public s live
+  have preserve := write_link_preserves_words (prepared s) (s.regs.get .rsp - 104#64)
+    (s.regs.get .rsp - 112#64) (base + 308#64) stackValid linkValid disjoint
+  have slot : (prepared s).regs.get .rsp - 8#64 = s.regs.get .rsp - 112#64 := by
+    rw [pre.2.2.1, BitVec.sub_sub]
+    rfl
+  rw [call_effect accelerated base s pc live target, slot]
+  exact preserve.trans preparedCorrect
+
+#print axioms called_y
+#print axioms write_link_preserves_words
 #print axioms push_preserves_words
 #print axioms prepared_y
 #print axioms copied_preserves_words
