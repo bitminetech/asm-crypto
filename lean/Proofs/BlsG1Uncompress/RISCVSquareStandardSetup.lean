@@ -50,3 +50,45 @@ theorem square_standard_setup_paired {base : Addr} (s t : CPU)
   exact ⟨_, left, right, flow.2⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
+
+namespace Crypto.BlsG1Uncompress.RISCV64
+open Crypto.RISCV64 (CPU Addr)
+open Crypto.AES128CTR.RISCV64 (Op DataGrants public_fragment)
+open Crypto.Poly1305.RISCV64 (PublicFlow CodeGrants)
+
+def squareStandardTarget (base : Addr) : Addr := base + BitVec.ofInt 64 riscvMulDelta
+def squareStandardResume (base : Addr) : Addr := base + 0x110#64
+def squareStandardCall : Op := .core (.core (.core (.jal 1 (BitVec.ofInt 64 (riscvMulDelta - 0x10c)))))
+
+theorem square_standard_call_checked : checkFragment 0x10c [squareStandardCall] = true := by decide +kernel
+
+theorem square_standard_call_effect (base : Addr) (s : CPU) (pc : s.pc = base + 0x10c#64) :
+    squareStandardCall.step s = {s.put 1#5 (squareStandardResume base) with pc := squareStandardTarget base} := by
+  change {s.put 1#5 (s.pc + 4#64) with pc := s.pc + BitVec.ofInt 64 (riscvMulDelta - 0x10c)} = _
+  have destination : s.pc + BitVec.ofInt 64 (riscvMulDelta - 0x10c) = squareStandardTarget base := by
+    rw [pc, squareStandardTarget, BitVec.add_assoc, ← BitVec.ofInt_natCast, ← BitVec.ofInt_add]
+    congr 2
+  have next : s.pc + 4#64 = squareStandardResume base := by
+    simp [pc, squareStandardResume, BitVec.add_assoc]
+  rw [destination, next]
+
+theorem square_standard_call_paired {base : Addr} (s t : CPU)
+    (pcS : s.pc = base + 0x10c#64) (pcT : t.pc = base + 0x10c#64)
+    (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
+    (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
+    ∃ events, Replay base s events {s.put 1#5 (squareStandardResume base) with pc := squareStandardTarget base} ∧
+      Replay base t events {t.put 1#5 (squareStandardResume base) with pc := squareStandardTarget base} := by
+  have dataS : DataGrants [squareStandardCall] s := DataGrants.no_memory _ _ (by decide +kernel)
+  have dataT : DataGrants [squareStandardCall] t := DataGrants.no_memory _ _ (by decide +kernel)
+  have left := fragment_replay square_standard_call_checked pcS imageS entryS dataS
+  have right := fragment_replay square_standard_call_checked pcT imageT entryT dataT
+  have same : PublicFlow [] s t := ⟨pcS.trans pcT.symm, by simp⟩
+  have flow := public_fragment (ops := [squareStandardCall]) (selected := []) (by decide +kernel) same
+  rw [← flow.1] at right
+  change Replay base s _ (squareStandardCall.step s) at left
+  change Replay base t _ (squareStandardCall.step t) at right
+  rw [square_standard_call_effect base s pcS] at left
+  rw [square_standard_call_effect base t pcT] at right
+  exact ⟨_, left, right⟩
+
+end Crypto.BlsG1Uncompress.RISCV64
