@@ -27,8 +27,8 @@ theorem caller_infinity_scan_paired {fast : Bool} {base : Val} {ra rb : Authorit
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a ra) a es (callerInfinityStores a) ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rb) b es (callerInfinityStores b) ∧
       BeforeInfinity a (callerInfinityStores a) ∧ BeforeInfinity b (callerInfinityStores b) ∧
-      (callerInfinityStores a).rip = base + target ∧ (callerInfinityStores b).rip = base + target := by
-  obtain ⟨_, pa, pb, fa, fb, pcA, pcB⟩ :=
+      (callerInfinityStores a).rip = base + target ∧ (callerInfinityStores b).rip = base + target ∧ es.length ≤ 100 := by
+  obtain ⟨_, pa, pb, fa, fb, pcA, pcB, prefixCount⟩ :=
     caller_infinity_header_paired left right stackEq inputEq header compressed infinity
   simp only [good, if_true] at pcA pcB
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
@@ -40,7 +40,7 @@ theorem caller_infinity_scan_paired {fast : Bool} {base : Val} {ra rb : Authorit
   have cb : ARM64.readMemoryBytes (byteView t.mem) (t.regs.get .rbx) = callerEncoded b := by
     rw [fb.input]; exact caller_encoding_preserved right pb
   have target := caller_wrapper_target left 0x3ea (by cases fast <;> decide +kernel)
-  obtain ⟨_, ea, eb, sa, sb, ta, tb, eqPC⟩ := profile_paired_scan_and_tail fast s t pcA pcB
+  obtain ⟨_, ea, eb, sa, sb, ta, tb, eqPC, scanCount⟩ := profile_paired_scan_and_tail fast s t pcA pcB
     (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA) (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB fa.live fb.live (by rw [fa.input, fb.input, inputEq])
     (fun j h => by rw [fa.input]; exact ⟨(caller_read_input left j h).1, (caller_read_input left j h).2.1⟩)
@@ -68,7 +68,7 @@ theorem caller_infinity_scan_paired {fast : Bool} {base : Val} {ra rb : Authorit
       cases ok <;> simp [BitVec.add_assoc]
     exact arrival sa ta pcA zero
   exact ⟨_, pa.append (wrapper_in_complete ea), pb.append (wrapper_in_complete eb), scanned fa sa ta,
-    scanned fb sb tb, pc, eqPC.symm.trans pc⟩
+    scanned fb sb tb, pc, eqPC.symm.trans pc, by simp only [List.length_append, prefixCount, scanCount]; decide +kernel⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

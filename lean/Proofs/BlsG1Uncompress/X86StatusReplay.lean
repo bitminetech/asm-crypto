@@ -44,7 +44,7 @@ theorem status_paired (fast : Bool) (site : StatusSite) {base : Val}
     let x := execute site.path a
     let y := execute site.path b
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events x ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsB b events y ∧ Routed site a x ∧ Routed site b y := by
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events y ∧ Routed site a x ∧ Routed site b y ∧ events.length = 2 := by
   have addr : BitVec.ofNat 64 site.offset + (9#64 + site.displacement) = 0x3ea#64 := by cases site <;> decide +kernel
   have targetA : canonical (a.rip + 9#64 + site.displacement) = true := by
     rw [pcA, BitVec.add_assoc, BitVec.add_assoc, addr]; exact target
@@ -59,6 +59,6 @@ theorem status_paired (fast : Bool) (site : StatusSite) {base : Val}
   have same : eventsA = eventsB := by
     rw [replay_observes runA, replay_observes runB, status_observations site a liveA,
       status_observations site b liveB, pcA, pcB]
-  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (same.symm ▸ runB), routeA, routeB⟩
+  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (same.symm ▸ runB), routeA, routeB, by rw [replay_observes runA, status_observations site a liveA]; rfl⟩
 
 end Crypto.BlsG1Uncompress.X86_64

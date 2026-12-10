@@ -82,10 +82,10 @@ theorem parse_call_paired {base : Val} {rightsS rightsT : Authority} (s t : Cpu)
     (grantT : Crypto.HMACSHA256.X86_64.PermittedAccesses rightsT t CallSite.parse.call
       [⟨true, t.regs.get .rsp - 8#64, 8⟩]) :
     ∃ events, LinkedReplay (wrapperFamily base) rightsS s events (step CallSite.parse.call s) ∧
-      LinkedReplay (wrapperFamily base) rightsT t events (step CallSite.parse.call t) := by
+      LinkedReplay (wrapperFamily base) rightsT t events (step CallSite.parse.call t) ∧ events.length = 1 := by
   have sameEvents : ([(s.rip, CallSite.parse.call, [⟨true, s.regs.get .rsp - 8#64, 8⟩])] : List Event) =
       [(t.rip, CallSite.parse.call, [⟨true, t.regs.get .rsp - 8#64, 8⟩])] := by rw [pcS, pcT, stack]
-  exact ⟨_, parse_call_linked s pcS imageS liveS grantS, sameEvents.symm ▸ parse_call_linked t pcT imageT liveT grantT⟩
+  exact ⟨_, parse_call_linked s pcS imageS liveS grantS, sameEvents.symm ▸ parse_call_linked t pcT imageT liveT grantT, rfl⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
@@ -114,12 +114,12 @@ theorem parse_arguments_paired {base : Val} {rightsS rightsT : Authority} (s t :
     (grantsS : DataGrants rightsS standardParserArgs s)
     (grantsT : DataGrants rightsT standardParserArgs t) :
     ∃ events, LinkedReplay (wrapperFamily base) rightsS s events (Crypto.ChaCha20.X86_64.execute standardParserArgs s) ∧
-      LinkedReplay (wrapperFamily base) rightsT t events (Crypto.ChaCha20.X86_64.execute standardParserArgs t) := by
+      LinkedReplay (wrapperFamily base) rightsT t events (Crypto.ChaCha20.X86_64.execute standardParserArgs t) ∧ events.length = standardParserArgs.length := by
   obtain ⟨a, runS⟩ := wrapper_replay parse_arguments_checked pcS imageS codeS grantsS (standard_parser_prepared s liveS).live
   obtain ⟨b, runT⟩ := wrapper_replay parse_arguments_checked pcT imageT codeT grantsT (standard_parser_prepared t liveT).live
   have same : a = b := by rw [Crypto.BlsG1Neg.X86_64.replay_observes runS,
     Crypto.BlsG1Neg.X86_64.replay_observes runT, parse_arguments_observations s t liveS liveT (pcS.trans pcT.symm)]
-  exact ⟨a, replay_linked runS, same.symm ▸ replay_linked runT⟩
+  exact ⟨a, replay_linked runS, same.symm ▸ replay_linked runT, by rw [Crypto.BlsG1Neg.X86_64.replay_observes runS, wrapper_observations_length]⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
@@ -142,19 +142,19 @@ theorem parse_setup_call_paired {base : Val} {rightsS rightsT : Authority} (s t 
     ∃ events, LinkedReplay (wrapperFamily base) rightsS s events
       (step CallSite.parse.call (Crypto.ChaCha20.X86_64.execute standardParserArgs s)) ∧
       LinkedReplay (wrapperFamily base) rightsT t events
-      (step CallSite.parse.call (Crypto.ChaCha20.X86_64.execute standardParserArgs t)) := by
+      (step CallSite.parse.call (Crypto.ChaCha20.X86_64.execute standardParserArgs t)) ∧ events.length = 3 := by
   let a := Crypto.ChaCha20.X86_64.execute standardParserArgs s
   let b := Crypto.ChaCha20.X86_64.execute standardParserArgs t
   have factsS := standard_parser_prepared s liveS
   have factsT := standard_parser_prepared t liveT
-  obtain ⟨front, runS, runT⟩ := parse_arguments_paired s t pcS pcT imageS imageT codeS codeT liveS liveT argsS argsT
+  obtain ⟨front, runS, runT, countArgs⟩ := parse_arguments_paired s t pcS pcT imageS imageT codeS codeT liveS liveT argsS argsT
   have atS : a.rip = base + 0x18a#64 := by rw [factsS.pc, pcS, BitVec.add_assoc]; rfl
   have atT : b.rip = base + 0x18a#64 := by rw [factsT.pc, pcT, BitVec.add_assoc]; rfl
   have stack' : a.regs.get .rsp = b.regs.get .rsp := factsS.stack.trans (stack.trans factsT.stack.symm)
   have loadedS := runS.keeps_code ⟨codeS.code, codeS.separate⟩ imageS
   have loadedT := runT.keeps_code ⟨codeT.code, codeT.separate⟩ imageT
-  obtain ⟨back, callRunS, callRunT⟩ := parse_call_paired a b atS atT stack' loadedS loadedT factsS.live factsT.live callS callT
-  exact ⟨front ++ back, runS.append callRunS, runT.append callRunT⟩
+  obtain ⟨back, callRunS, callRunT, countCall⟩ := parse_call_paired a b atS atT stack' loadedS loadedT factsS.live factsT.live callS callT
+  exact ⟨front ++ back, runS.append callRunS, runT.append callRunT, by rw [List.length_append, countArgs, countCall]; rfl⟩
 
 
 end Crypto.BlsG1Uncompress.X86_64

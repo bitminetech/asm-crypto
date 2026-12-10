@@ -93,13 +93,13 @@ theorem caller_negate_entry_paired {fast : Bool} {base : Val} {ra rb : Authority
     ∃ es, LinkedReplay (completeFamily fast base) (callerAuthority fast base a ra) a es (negateEntered fast s) ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rb) b es (negateEntered fast t) ∧
       NegateCopied s (execute negateCopy s) ∧ NegateCopied t (execute negateCopy t) ∧
-      NegateEdge fast base s (negateEntered fast s) ∧ NegateEdge fast base t (negateEntered fast t) := by
+      NegateEdge fast base s (negateEntered fast s) ∧ NegateEdge fast base t (negateEntered fast t) ∧ es.length ≤ events.length + 100 := by
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
   have ca := negate_copy_access left fa
   have cb := negate_copy_access right fb
   have same : s.regs.get .rsp = t.regs.get .rsp := by rw [fa.stack, fb.stack, stackEq]
-  obtain ⟨_, xa, xb, ea, eb⟩ := profile_negate_copy_paired fast s t fa.pc fb.pc
+  obtain ⟨_, xa, xb, ea, eb, copyCount⟩ := profile_negate_copy_paired fast s t fa.pc fb.pc
     (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA) (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB fa.live fb.live same ca.src cb.src ca.dst cb.dst ca.separate cb.separate ca.grants cb.grants
   have pcA : (execute negateCopy s).rip = base + 0x283#64 := by rw [ea.pc, fa.pc, BitVec.add_assoc]; rfl
@@ -151,7 +151,11 @@ theorem caller_negate_entry_paired {fast : Bool} {base : Val} {ra rb : Authority
     simp only [callPush, negateReady, (negate_prepared _ ea.live).stack,
       (negate_prepared _ eb.live).stack, ea.stack, eb.stack, same]
   exact ⟨_, pa.append (wrapper_in_complete (firstA.append callRunA)),
-    pb.append (wrapper_in_complete (firstB.append (callTrace.symm ▸ callRunB))), ea, eb, edgeA, edgeB⟩
+    pb.append (wrapper_in_complete (firstB.append (callTrace.symm ▸ callRunB))), ea, eb, edgeA, edgeB, by
+      simp only [List.length_append, List.length_singleton, copyCount,
+        Crypto.BlsG1Neg.X86_64.replay_observes aa, wrapper_observations_length]
+      have bound : negateCopy.length + negateArgs.length + 1 ≤ 100 := by decide +kernel
+      omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

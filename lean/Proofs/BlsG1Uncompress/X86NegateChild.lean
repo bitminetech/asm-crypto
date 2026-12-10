@@ -110,7 +110,7 @@ theorem paired_negate_child {fast : Bool} {base : Val} {rightsA rightsB : Author
     let x := execute fullCode a
     let y := execute fullCode b
     ∃ events, LinkedReplay (negateFamily fast base) rightsA a events x ∧
-      LinkedReplay (negateFamily fast base) rightsB b events y ∧ NegateResult a x ∧ NegateResult b y := by
+      LinkedReplay (negateFamily fast base) rightsB b events y ∧ NegateResult a x ∧ NegateResult b y ∧ events.length ≤ 10000 := by
   obtain ⟨eventsA, runA⟩ := entry_path left.pc left.image left.live left.grants left.wx
   obtain ⟨eventsB, runB⟩ := entry_path right.pc right.image right.live right.grants right.wx
   have matched := entry_public runA runB left.live right.live same left.pc
@@ -118,6 +118,6 @@ theorem paired_negate_child {fast : Bool} {base : Val} {rightsA rightsB : Author
   obtain ⟨memA, liveA, pcA, spA, zeroA, resultA⟩ := entry_serial a left.live left.constant left.valid left.linkage left.separation
   obtain ⟨memB, liveB, pcB, spB, zeroB, resultB⟩ := entry_serial b right.live right.constant right.valid right.linkage right.separation
   exact ⟨eventsA, negate_linked runA, negate_linked runB, ⟨memA, liveA, pcA, spA, zeroA, negate_preserved a left.live left.constant left.valid left.linkage left.separation, resultA⟩,
-    ⟨memB, liveB, pcB, spB, zeroB, negate_preserved b right.live right.constant right.valid right.linkage right.separation, resultB⟩⟩
+    ⟨memB, liveB, pcB, spB, zeroB, negate_preserved b right.live right.constant right.valid right.linkage right.separation, resultB⟩, by rw [runA.event_count]; decide +kernel⟩
 
 end Crypto.BlsG1Uncompress.X86_64

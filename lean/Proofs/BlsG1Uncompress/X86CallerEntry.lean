@@ -79,12 +79,12 @@ theorem paired_caller_header {fast : Bool} {base : Val} {a b : Cpu} {rightsA rig
         (callerHeaderState b) ∧
       (callerHeaderState a).regs.get .r12 = (callerHeaderState b).regs.get .r12 ∧
       (callerHeaderState a).rip = base + 0x1b#64 ∧ (callerHeaderState b).rip = base + 0x1b#64 ∧
-      (callerHeaderState a).ms = none ∧ (callerHeaderState b).ms = none := by
+      (callerHeaderState a).ms = none ∧ (callerHeaderState b).ms = none ∧ events.length = 10 := by
   let x := execute capture a
   let y := execute capture b
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
-  obtain ⟨front, pushA, pushB, ca, cb, midA, midB⟩ := profile_paired_capture_linked fast a b
+  obtain ⟨front, pushA, pushB, ca, cb, midA, midB, countFront⟩ := profile_paired_capture_linked fast a b
     (by simpa using left.entry) (by simpa using right.entry) imageA imageB codeA codeB
     left.live right.live stack (capture_caller_grants left) (capture_caller_grants right)
   have nextA : x.rip = base + 0x17#64 := by rw [ca.pc, left.entry]
@@ -109,11 +109,11 @@ theorem paired_caller_header {fast : Bool} {base : Val} {a b : Cpu} {rightsA rig
       (callerAuthority fast base b rightsB).readable (y.regs.get .rbx) := by
     rw [cb.input]; simpa using And.intro (caller_read_input right 0 (by decide)).1
       (caller_read_input right 0 (by decide)).2.1
-  obtain ⟨back, readA, readB, ha, hb, sameHeader⟩ := profile_paired_header_load fast x y nextA nextB
+  obtain ⟨back, readA, readB, ha, hb, sameHeader, countBack⟩ := profile_paired_header_load fast x y nextA nextB
     midA midB codeA codeB ca.live cb.live (ca.input.trans (input.trans cb.input.symm))
     (byteA.trans (header.trans byteB.symm)) loadA loadB
   refine ⟨front ++ back, wrapper_in_complete (pushA.append readA), wrapper_in_complete (pushB.append readB),
-    sameHeader, ?_, ?_, ha.live, hb.live⟩
+    sameHeader, ?_, ?_, ha.live, hb.live, by simp only [List.length_append, countFront, countBack]⟩
   · rw [show (callerHeaderState a).rip = _ from ha.pc, nextA, BitVec.add_assoc]; rfl
   · rw [show (callerHeaderState b).rip = _ from hb.pc, nextB, BitVec.add_assoc]; rfl
 

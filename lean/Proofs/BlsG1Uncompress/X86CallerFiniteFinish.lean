@@ -33,12 +33,12 @@ theorem caller_finite_finish_paired {fast : Bool} {base : Val} {rightsA rightsB 
     ∃ es, LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a es (finiteReturned s) ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b es (finiteReturned t) ∧
       CallerFiniteFacts a (finiteReturned s) (callerX a) n ∧
-      CallerFiniteFacts b (finiteReturned t) (callerX b) n := by
+      CallerFiniteFacts b (finiteReturned t) (callerX b) n ∧ es.length ≤ events.length + 100 := by
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
   have aa := caller_finish_access left pa fa.pc fa.live fa.stack fa.checkpoint.output
   have ab := caller_finish_access right pb fb.pc fb.live fb.stack fb.checkpoint.output
-  obtain ⟨_, ra, rb, _, ca, cb⟩ := finite_finish_paired fast s t fa.pc fb.pc
+  obtain ⟨_, ra, rb, _, ca, cb, count⟩ := finite_finish_paired fast s t fa.pc fb.pc
     (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
     (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB fa.live fb.live (by rw [fa.stack, fb.stack, stackEq])
@@ -87,7 +87,7 @@ theorem caller_finite_finish_paired {fast : Bool} {base : Val} {rightsA rightsB 
     rw [rbp, one] at zs
     exact ⟨abi, status, xs, ys, zs⟩
   exact ⟨_, pa.append (wrapper_in_complete ra), pb.append (wrapper_in_complete rb),
-    result left fa pa ca aa, result right fb pb cb ab⟩
+    result left fa pa ca aa, result right fb pb cb ab, by simp only [List.length_append]; omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

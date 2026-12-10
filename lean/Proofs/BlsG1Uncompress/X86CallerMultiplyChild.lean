@@ -62,7 +62,7 @@ theorem caller_standard_product_paired {base : Val} {rightsA rightsB : Authority
     ∃ x y tail,
       LinkedReplay (completeFamily false base) (callerAuthority false base a rightsA) a tail x ∧
       LinkedReplay (completeFamily false base) (callerAuthority false base b rightsB) b tail y ∧
-      ProductResult base site s (site.entry false s) x ∧ ProductResult base site t (site.entry false t) y := by
+      ProductResult base site s (site.entry false s) x ∧ ProductResult base site t (site.entry false t) y ∧ tail.length ≤ events.length + 10000 := by
   let ea := site.entry false s
   let eb := site.entry false t
   let ca := callerStandardMultiply left site spA edgeA pathA boundA
@@ -73,7 +73,7 @@ theorem caller_standard_product_paired {base : Val} {rightsA rightsB : Authority
       edgeA.output.trans ((congrArg (fun v => v + BitVec.ofNat 64 site.out) sameStack).trans edgeB.output.symm),
       edgeA.operandA.trans ((congrArg (fun v => v + BitVec.ofNat 64 site.left) sameStack).trans edgeB.operandA.symm),
       edgeA.operandB.trans ((congrArg (fun v => v + 0#64) sameStack).trans edgeB.operandB.symm)⟩
-  obtain ⟨tail, runA, runB, ansA, ansB, resA, resB⟩ :=
+  obtain ⟨tail, runA, runB, ansA, ansB, resA, resB, count⟩ :=
     paired_standard_multiply (base := base) ca cb same
   have result {before entry : Cpu} (c : Invocation (CallerProduct.target false base))
       (cpu : c.cpu = entry)
@@ -112,7 +112,7 @@ theorem caller_standard_product_paired {base : Val} {rightsA rightsB : Authority
     (code := (codeRegion (CallerProduct.target false base)).Contains) runB
   exact ⟨_, _, _, pathA.append (((outerA.sumRight _).sumRight _).sumLeft _),
     pathB.append (((outerB.sumRight _).sumRight _).sumLeft _),
-    result ca rfl edgeA ansA runA resA, result cb rfl edgeB ansB runB resB⟩
+    result ca rfl edgeA ansA runA resA, result cb rfl edgeB ansB runB resB, by simp only [List.length_append]; omega⟩
 
 end
 
@@ -135,7 +135,7 @@ theorem caller_adx_product_paired {base : Val} {rightsA rightsB : Authority}
     ∃ x y tail,
       LinkedReplay (completeFamily true base) (callerAuthority true base a rightsA) a tail x ∧
       LinkedReplay (completeFamily true base) (callerAuthority true base b rightsB) b tail y ∧
-      ProductResult base site s (site.entry true s) x ∧ ProductResult base site t (site.entry true t) y := by
+      ProductResult base site s (site.entry true s) x ∧ ProductResult base site t (site.entry true t) y ∧ tail.length ≤ events.length + 10000 := by
   let ea := site.entry true s
   let eb := site.entry true t
   let ca := callerADXMultiply left site spA edgeA pathA boundA
@@ -146,7 +146,7 @@ theorem caller_adx_product_paired {base : Val} {rightsA rightsB : Authority}
       edgeA.output.trans ((congrArg (fun v => v + BitVec.ofNat 64 site.out) sameStack).trans edgeB.output.symm),
       edgeA.operandA.trans ((congrArg (fun v => v + BitVec.ofNat 64 site.left) sameStack).trans edgeB.operandA.symm),
       edgeA.operandB.trans ((congrArg (fun v => v + 0#64) sameStack).trans edgeB.operandB.symm)⟩
-  obtain ⟨tail, runA, runB, ansA, ansB, resA, resB⟩ :=
+  obtain ⟨tail, runA, runB, ansA, ansB, resA, resB, count⟩ :=
     paired_adx_multiply (base := base) ca cb same
   have result {before entry : Cpu} (c : Invocation (CallerProduct.target true base))
       (cpu : c.cpu = entry)
@@ -185,7 +185,7 @@ theorem caller_adx_product_paired {base : Val} {rightsA rightsB : Authority}
     (code := (codeRegion (CallerProduct.target true base)).Contains) runB
   exact ⟨_, _, _, pathA.append (((outerA.sumRight _).sumRight _).sumLeft _),
     pathB.append (((outerB.sumRight _).sumRight _).sumLeft _),
-    result ca rfl edgeA ansA runA resA, result cb rfl edgeB ansB runB resB⟩
+    result ca rfl edgeA ansA runA resA, result cb rfl edgeB ansB runB resB, by simp only [List.length_append]; omega⟩
 
 end
 

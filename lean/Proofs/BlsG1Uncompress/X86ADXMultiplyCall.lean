@@ -80,7 +80,7 @@ theorem paired_adx_multiply_call {base : Val} {s t : Cpu} (site : ADXMultiplySit
         (Crypto.ChaCha20.X86_64.execute Crypto.BlsFpMul.X86_64.ADX.stagedCode left.cpu) ansS ∧
       Crypto.BlsFpMul.X86_64.ADX.NativeResult right.cpu
         (Crypto.ChaCha20.X86_64.execute Crypto.BlsFpMul.X86_64.ADX.stagedCode right.cpu) ansT := by
-  obtain ⟨events, runS, runT, ansS, ansT, resultS, resultT⟩ := paired_adx_multiply left right same
+  obtain ⟨events, runS, runT, ansS, ansT, resultS, resultT, _⟩ := paired_adx_multiply left right same
   rw [authS] at runS
   rw [authT] at runT
   have firstS := adx_multiply_call_linked s site pcS imageS liveS grantS

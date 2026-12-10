@@ -99,7 +99,7 @@ theorem select_sign_paired (fast : Bool) {base : Val} {rightsA rightsB : Authori
     (readA : ∀ p, DataByte ⟨false, a.regs.get .rsp + 192#64, 8⟩ p → canonical p = true ∧ rightsA.readable p)
     (readB : ∀ p, DataByte ⟨false, b.regs.get .rsp + 192#64, 8⟩ p → canonical p = true ∧ rightsB.readable p) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute selectSignCode a) ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute selectSignCode b) := by
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute selectSignCode b) ∧ events.length ≤ 100 := by
   have targetA : canonical (a.rip + 134#64) = true := by rw [pcA, BitVec.add_assoc]; exact target
   have targetB : canonical (b.rip + 134#64) = true := by rw [pcB, BitVec.add_assoc]; exact target
   obtain ⟨eventsA, pathA⟩ := wrapper_replay_image (sign_profile_checked fast) pcA codeA grantA
@@ -109,6 +109,8 @@ theorem select_sign_paired (fast : Bool) {base : Val} {rightsA rightsB : Authori
   have matching : eventsA = eventsB := by
     rw [replay_observes pathA, replay_observes pathB, select_sign_events a liveA, select_sign_events b liveB,
       pcA, pcB, sameStack]
-  exact ⟨eventsA, profile_wrapper_linked pathA, profile_wrapper_linked (matching.symm ▸ pathB)⟩
+  exact ⟨eventsA, profile_wrapper_linked pathA, profile_wrapper_linked (matching.symm ▸ pathB), by
+    rw [replay_observes pathA, wrapper_observations_length]
+    decide +kernel⟩
 
 end Crypto.BlsG1Uncompress.X86_64

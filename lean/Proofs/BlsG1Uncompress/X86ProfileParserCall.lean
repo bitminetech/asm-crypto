@@ -41,7 +41,7 @@ theorem profile_parser_setup_call_paired (fast : Bool) {base : Val} {rightsA rig
     (liveA : a.ms = none) (liveB : b.ms = none)
     (accessA : ParserCallAccess fast rightsA a) (accessB : ParserCallAccess fast rightsB b) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (profileParserEntryState fast a) ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsB b events (profileParserEntryState fast b) := by
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events (profileParserEntryState fast b) ∧ events.length = 3 := by
   cases fast
   · exact parse_setup_call_paired a b pcA pcB stack imageA imageB codeA codeB liveA liveB
       accessA.1 accessB.1 accessA.2 accessB.2
@@ -70,17 +70,17 @@ theorem profile_finite_call_paired (fast : Bool) {base : Val} {rightsS rightsT :
       LinkedReplay (profileWrapperFamily fast base) rightsT t events (profileParserEntryState fast (afterMask t)) ∧
       (Crypto.BlsFpNeg.ARM64.readWords (Crypto.X86_64.byteView (afterMask s).mem) (maskedArea s)).bytes =
         (Crypto.BlsFpNeg.ARM64.readWords (Crypto.X86_64.byteView s.mem) (s.regs.get .rbx)).bytes.set 0
-          ((Crypto.BlsFpNeg.ARM64.readWords (Crypto.X86_64.byteView s.mem) (s.regs.get .rbx)).bytes[0] &&& 0x1f) := by
+          ((Crypto.BlsFpNeg.ARM64.readWords (Crypto.X86_64.byteView s.mem) (s.regs.get .rbx)).bytes[0] &&& 0x1f) ∧ events.length = encodingCopy.length + 4 := by
   have factsS := copy_encoding s liveS accessS.source accessS.dest accessS.apart
   have factsT := copy_encoding t liveT accessT.source accessT.dest accessT.apart
-  obtain ⟨front, runS, runT⟩ := profile_encoding_paired fast s t pcS pcT sameInput sameStack imageS imageT codeS codeT liveS liveT
+  obtain ⟨front, runS, runT, countCopy⟩ := profile_encoding_paired fast s t pcS pcT sameInput sameStack imageS imageT codeS codeT liveS liveT
     accessS.source accessT.source accessS.dest accessT.dest accessS.apart accessT.apart accessS.copy accessT.copy
   have atS : (afterEncoding s).rip = base + 0x176#64 := by change (execute encodingCopy s).rip = _; rw [factsS.pc, pcS, BitVec.add_assoc]; rfl
   have atT : (afterEncoding t).rip = base + 0x176#64 := by change (execute encodingCopy t).rip = _; rw [factsT.pc, pcT, BitVec.add_assoc]; rfl
   have stack' : (afterEncoding s).regs.get .rsp = (afterEncoding t).regs.get .rsp := factsS.stack.trans (sameStack.trans factsT.stack.symm)
   have loadedS := runS.keeps_code ⟨codeS.code, codeS.separate⟩ imageS
   have loadedT := runT.keeps_code ⟨codeT.code, codeT.separate⟩ imageT
-  obtain ⟨mid, maskS, maskT⟩ := profile_clear_flags_paired fast _ _ atS atT stack' loadedS loadedT codeS codeT factsS.live factsT.live accessS.mask accessT.mask
+  obtain ⟨mid, maskS, maskT, countMask⟩ := profile_clear_flags_paired fast _ _ atS atT stack' loadedS loadedT codeS codeT factsS.live factsT.live accessS.mask accessT.mask
   have maskFactsS := clear_effect (afterEncoding s) factsS.live
   have maskFactsT := clear_effect (afterEncoding t) factsT.live
   have maskPcS : (afterMask s).rip = base + 0x17e#64 := by change (step clearFlags (afterEncoding s)).rip = _; rw [maskFactsS.1, atS, BitVec.add_assoc]; rfl
@@ -90,9 +90,9 @@ theorem profile_finite_call_paired (fast : Bool) {base : Val} {rightsS rightsT :
     rw [maskFactsS.2.1, maskFactsT.2.1]; exact stack'
   have loadedS' := maskS.keeps_code ⟨codeS.code, codeS.separate⟩ loadedS
   have loadedT' := maskT.keeps_code ⟨codeT.code, codeT.separate⟩ loadedT
-  obtain ⟨back, callS, callT⟩ := profile_parser_setup_call_paired fast _ _ maskPcS maskPcT maskStack loadedS' loadedT'
+  obtain ⟨back, callS, callT, countCall⟩ := profile_parser_setup_call_paired fast _ _ maskPcS maskPcT maskStack loadedS' loadedT'
     codeS codeT maskFactsS.2.2.1 maskFactsT.2.2.1 accessS.call accessT.call
   exact ⟨(front ++ mid) ++ back, (runS.append maskS).append callS, (runT.append maskT).append callT,
-    masked_encoding s liveS accessS.source accessS.dest accessS.apart⟩
+    masked_encoding s liveS accessS.source accessS.dest accessS.apart, by simp only [List.length_append, countCopy, countMask, countCall]⟩
 
 end Crypto.BlsG1Uncompress.X86_64

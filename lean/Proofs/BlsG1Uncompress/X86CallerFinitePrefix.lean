@@ -34,12 +34,12 @@ theorem profile_finite_header_dispatch_paired (fast : Bool) {base : Val} {rights
       (afterFiniteHeader s).rip = base + 0x117#64 ∧ (afterFiniteHeader t).rip = base + 0x117#64 ∧
       (afterFiniteHeader s).regs = s.regs ∧ (afterFiniteHeader t).regs = t.regs ∧
       (afterFiniteHeader s).ms = none ∧ (afterFiniteHeader t).ms = none ∧
-      (afterFiniteHeader s).mem = s.mem ∧ (afterFiniteHeader t).mem = t.mem := by
+      (afterFiniteHeader s).mem = s.mem ∧ (afterFiniteHeader t).mem = t.mem ∧ events.length = 4 := by
   have ctargetS : canonical (s.rip + 13#64 + HeaderTest.compressed.displacement) = true := by
     rw [pcS]; simpa only [HeaderTest.displacement, BitVec.add_assoc, show 0x1b#64 + (13#64 + 0x3c2#64) = 0x3ea#64 from by decide] using invalidTarget
   have ctargetT : canonical (t.rip + 13#64 + HeaderTest.compressed.displacement) = true := by
     rw [pcT]; simpa only [HeaderTest.displacement, BitVec.add_assoc, show 0x1b#64 + (13#64 + 0x3c2#64) = 0x3ea#64 from by decide] using invalidTarget
-  obtain ⟨a, runS, runT, routeS, routeT, _⟩ := profile_paired_header_linked fast .compressed s t pcS pcT imageS imageT codeS codeT liveS liveT header ctargetS ctargetT
+  obtain ⟨a, runS, runT, routeS, routeT, _, firstCount⟩ := profile_paired_header_linked fast .compressed s t pcS pcT imageS imageT codeS codeT liveS liveT header ctargetS ctargetT
   have notTakenS : HeaderTest.compressed.taken (s.regs.get .r12) = false := by simp [HeaderTest.taken, compressed]
   have notTakenT : HeaderTest.compressed.taken (t.regs.get .r12) = false := by rw [← header]; exact notTakenS
   have p1s : (afterFiniteCompressed s).rip = base + 0x28#64 := by rw [routeS.pc, notTakenS, pcS, BitVec.add_assoc]; rfl
@@ -51,14 +51,14 @@ theorem profile_finite_header_dispatch_paired (fast : Bool) {base : Val} {rights
     rw [p1s]; simpa only [HeaderTest.displacement, BitVec.add_assoc, show 0x28#64 + (13#64 + 0xe2#64) = 0x117#64 from by decide] using finiteTarget
   have targetT : canonical ((afterFiniteCompressed t).rip + 13#64 + HeaderTest.infinity.displacement) = true := by
     rw [p1t]; simpa only [HeaderTest.displacement, BitVec.add_assoc, show 0x28#64 + (13#64 + 0xe2#64) = 0x117#64 from by decide] using finiteTarget
-  obtain ⟨b, backS, backT, lastS, lastT, _⟩ := profile_paired_header_linked fast .infinity _ _ p1s p1t imageS' imageT' codeS codeT routeS.live routeT.live nextHeader targetS targetT
+  obtain ⟨b, backS, backT, lastS, lastT, _, nextCount⟩ := profile_paired_header_linked fast .infinity _ _ p1s p1t imageS' imageT' codeS codeT routeS.live routeT.live nextHeader targetS targetT
   have takeS : HeaderTest.infinity.taken ((afterFiniteCompressed s).regs.get .r12) = true := by rw [routeS.registers]; simp [HeaderTest.taken, finite]
   have takeT : HeaderTest.infinity.taken ((afterFiniteCompressed t).regs.get .r12) = true := by rw [← nextHeader]; exact takeS
   have p2s : (afterFiniteHeader s).rip = base + 0x117#64 := by rw [lastS.pc, takeS, p1s]; simp [HeaderTest.displacement, BitVec.add_assoc]
   have p2t : (afterFiniteHeader t).rip = base + 0x117#64 := by rw [lastT.pc, takeT, p1t]; simp [HeaderTest.displacement, BitVec.add_assoc]
   exact ⟨a ++ b, runS.append backS, runT.append backT, p2s, p2t,
     lastS.registers.trans routeS.registers, lastT.registers.trans routeT.registers, lastS.live, lastT.live,
-    lastS.memory.trans routeS.memory, lastT.memory.trans routeT.memory⟩
+    lastS.memory.trans routeS.memory, lastT.memory.trans routeT.memory, by simp only [List.length_append, firstCount, nextCount]⟩
 
 def callerFiniteState (s : Cpu) : Cpu := afterFiniteHeader (callerHeaderState s)
 
@@ -172,12 +172,12 @@ theorem caller_finite_prefix_paired {fast : Bool} {base : Val} {rightsA rightsB 
     let y := profileParserEntryState fast (afterMask (callerFiniteState b))
     ∃ events, LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a events x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b events y ∧
-      FinitePrefixFacts fast base rightsA a ∧ FinitePrefixFacts fast base rightsB b := by
-  obtain ⟨head, prefixA, prefixB, publicHead, headA, headB, liveA, liveB⟩ :=
+      FinitePrefixFacts fast base rightsA a ∧ FinitePrefixFacts fast base rightsB b ∧ events.length ≤ 100 := by
+  obtain ⟨head, prefixA, prefixB, publicHead, headA, headB, liveA, liveB, prefixCount⟩ :=
     paired_caller_header left right stack input header
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
-  obtain ⟨route, branchA, branchB, pcA, pcB, regsA, regsB, stillA, stillB, memA, memB⟩ :=
+  obtain ⟨route, branchA, branchB, pcA, pcB, regsA, regsB, stillA, stillB, memA, memB, dispatchCount⟩ :=
     profile_finite_header_dispatch_paired fast (callerHeaderState a) (callerHeaderState b)
       headA headB publicHead compressed finite
       (prefixA.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
@@ -196,7 +196,7 @@ theorem caller_finite_prefix_paired {fast : Bool} {base : Val} {rightsA rightsB 
     unfold callerFiniteState; rw [regsB]; exact (caller_header_pointers b right.live).1
   have accessA := caller_finite_access left pcA stillA spA ptrA
   have accessB := caller_finite_access right pcB stillB spB ptrB
-  obtain ⟨calls, enterA, enterB, _⟩ := profile_finite_call_paired fast (callerFiniteState a) (callerFiniteState b)
+  obtain ⟨calls, enterA, enterB, _, callCount⟩ := profile_finite_call_paired fast (callerFiniteState a) (callerFiniteState b)
     pcA pcB (ptrA.trans (input.trans ptrB.symm)) (by rw [spA, spB, stack])
     (pathA.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
     (pathB.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
@@ -215,6 +215,7 @@ theorem caller_finite_prefix_paired {fast : Bool} {base : Val} {rightsA rightsB 
     (caller_mask_before_output right beforeB spB stillB accessB) posB spB' activeB
   exact ⟨_, pathA.append (wrapper_in_complete enterA), pathB.append (wrapper_in_complete enterB),
     ⟨spA', posA, activeA, accessA, checkpointA, stillA, ptrA, by rw [ptrA]; exact caller_encoding_preserved left pathA⟩,
-    ⟨spB', posB, activeB, accessB, checkpointB, stillB, ptrB, by rw [ptrB]; exact caller_encoding_preserved right pathB⟩⟩
+    ⟨spB', posB, activeB, accessB, checkpointB, stillB, ptrB, by rw [ptrB]; exact caller_encoding_preserved right pathB⟩,
+    by simp only [List.length_append, prefixCount, dispatchCount, callCount]; decide +kernel⟩
 
 end Crypto.BlsG1Uncompress.X86_64

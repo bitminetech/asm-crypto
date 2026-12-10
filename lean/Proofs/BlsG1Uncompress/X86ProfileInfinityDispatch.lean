@@ -57,7 +57,7 @@ theorem profile_paired_tail_linked (fast : Bool) {base : Val} {rightsA rightsB :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute tailDecision a) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute tailDecision b) ∧
       TailRouted a (execute tailDecision a) ∧ TailRouted b (execute tailDecision b) ∧
-      (execute tailDecision a).rip = (execute tailDecision b).rip := by
+      (execute tailDecision a).rip = (execute tailDecision b).rip ∧ events.length = 2 := by
   obtain ⟨ea, runA, routeA, seenA⟩ := profile_tail_linked fast a pcA imageA entryA aliveA targetA
   obtain ⟨eb, runB, routeB, seenB⟩ := profile_tail_linked fast b pcB imageB entryB aliveB targetB
   have samePc : a.rip = b.rip := pcA.trans pcB.symm
@@ -69,7 +69,7 @@ theorem profile_paired_tail_linked (fast : Bool) {base : Val} {rightsA rightsB :
     · simp [zero, sameZero.mp zero]
     · have other : b.regs.get .rax ≠ 0#64 := mt sameZero.mpr zero
       simp [zero, other]
-  exact ⟨ea, runA, sameEvents.symm ▸ runB, routeA, routeB, sameNext⟩
+  exact ⟨ea, runA, sameEvents.symm ▸ runB, routeA, routeB, sameNext, by rw [seenA, wrapper_observations_length]; rfl⟩
 
 private theorem jump_grants (rights : Authority) (s : Cpu) : DataGrants rights [infinityJump] s := by
   simp [DataGrants, infinityJump, Crypto.BlsFpNeg.X86_64.localAccesses,
@@ -85,7 +85,7 @@ theorem profile_paired_infinity_jump (fast : Bool) {base : Val} {rightsA rightsB
     (liveA : a.ms = none) (liveB : b.ms = none) (target : canonical (base + 0x3d3#64) = true) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (step infinityJump a) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (step infinityJump b) ∧
-      (step infinityJump a).rip = base + 0x3d3#64 ∧ (step infinityJump b).rip = base + 0x3d3#64 := by
+      (step infinityJump a).rip = base + 0x3d3#64 ∧ (step infinityJump b).rip = base + 0x3d3#64 ∧ events.length = 1 := by
   have destA : canonical (a.rip + 5#64 + 0x2bc#64) = true := by
     rw [pcA]; simpa only [BitVec.add_assoc, show 0x112#64 + (5#64 + 0x2bc#64) = 0x3d3#64 from by decide] using target
   have destB : canonical (b.rip + 5#64 + 0x2bc#64) = true := by
@@ -103,7 +103,7 @@ theorem profile_paired_infinity_jump (fast : Bool) {base : Val} {rightsA rightsB
       Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, pcA, pcB]
   have nextA : (step infinityJump a).rip = base + 0x3d3#64 := by rw [effectA, pcA]; simp [BitVec.add_assoc]
   have nextB : (step infinityJump b).rip = base + 0x3d3#64 := by rw [effectB, pcB]; simp [BitVec.add_assoc]
-  exact ⟨ea, profile_wrapper_linked runA, same ▸ profile_wrapper_linked runB, nextA, nextB⟩
+  exact ⟨ea, profile_wrapper_linked runA, same ▸ profile_wrapper_linked runB, nextA, nextB, by rw [replay_observes runA, wrapper_observations_length]; rfl⟩
 
 structure ProfileInfinityCursor (fast : Bool) (base : Val) (rightsA rightsB : Authority) (offset : Nat) (a b : Cpu) : Prop where
   pcA : a.rip = base + BitVec.ofNat 64 offset
@@ -141,7 +141,7 @@ theorem profile_paired_infinity_test (fast : Bool) {base : Val} {rightsA rightsB
     rw [cursor.pcB]
     simpa only [BitVec.ofNat_add, BitVec.add_assoc] using target
   have headers : a.regs.get .r12 = b.regs.get .r12 := cursor.headerA.trans cursor.headerB.symm
-  obtain ⟨events, pathA, pathB, routeA, routeB, _⟩ := profile_paired_header_linked fast test a b cursor.pcA cursor.pcB
+  obtain ⟨events, pathA, pathB, routeA, routeB, _, _⟩ := profile_paired_header_linked fast test a b cursor.pcA cursor.pcB
     cursor.imageA cursor.imageB entryA entryB cursor.aliveA cursor.aliveB headers targetA targetB
   have falls : test.taken 192#64 = false := by cases test <;> decide +kernel
   refine ⟨events, pathA, pathB, ⟨?_, ?_, ?_, ?_, routeA.live, routeB.live, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
@@ -210,7 +210,7 @@ theorem profile_paired_infinity_header_and_scan (fast : Bool) {base : Val} {righ
   obtain ⟨ex, ax, bx, cx⟩ := profile_paired_infinity_test fast x a b cursor entryA entryB targetX
   obtain ⟨ey, ay, by', cy⟩ := profile_paired_infinity_test fast y a1 b1 cx entryA entryB targetY
   obtain ⟨ez, az, bz, cz⟩ := profile_paired_infinity_test fast z a2 b2 cy entryA entryB targetZ
-  obtain ⟨scan, ascan, bscan, resultA, resultB⟩ := profile_paired_scan_linked fast a3 b3 cz.pcA cz.pcB
+  obtain ⟨scan, ascan, bscan, resultA, resultB, _⟩ := profile_paired_scan_linked fast a3 b3 cz.pcA cz.pcB
     cz.imageA cz.imageB entryA entryB cz.aliveA cz.aliveB cz.inputSame cz.inputA cz.inputB
   exact ⟨ex ++ ey ++ ez ++ scan, ((ax.append ay).append az).append ascan,
     ((bx.append by').append bz).append bscan, resultA, resultB, cz⟩

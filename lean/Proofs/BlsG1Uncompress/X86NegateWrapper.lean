@@ -142,7 +142,7 @@ theorem profile_negate_copy_paired (fast : Bool) {base : Val} {rightsA rightsB :
     (grantsA : DataGrants rightsA negateCopy a) (grantsB : DataGrants rightsB negateCopy b) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute negateCopy a) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute negateCopy b) ∧
-      NegateCopied a (execute negateCopy a) ∧ NegateCopied b (execute negateCopy b) := by
+      NegateCopied a (execute negateCopy a) ∧ NegateCopied b (execute negateCopy b) ∧ events.length = negateCopy.length := by
   have factsA := copy_negate_input a liveA readableA writableA apartA
   have factsB := copy_negate_input b liveB readableB writableB apartB
   obtain ⟨eventsA, runA⟩ := wrapper_replay_image (negate_copy_checked fast) pcA imageA entryA grantsA factsA.live
@@ -150,6 +150,6 @@ theorem profile_negate_copy_paired (fast : Bool) {base : Val} {rightsA rightsB :
   have matched : eventsA = eventsB := by
     rw [replay_observes runA, replay_observes runB, negate_copy_observations a liveA,
       negate_copy_observations b liveB, pcA, pcB]; simp only [maskedArea, sameStack]
-  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (matched.symm ▸ runB), factsA, factsB⟩
+  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (matched.symm ▸ runB), factsA, factsB, by rw [replay_observes runA, wrapper_observations_length]⟩
 
 end Crypto.BlsG1Uncompress.X86_64

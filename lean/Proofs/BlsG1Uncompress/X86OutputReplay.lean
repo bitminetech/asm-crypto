@@ -53,7 +53,7 @@ theorem profile_output_copy_paired (fast : Bool) {base : Val} {rightsA rightsB :
     (grantsA : DataGrants rightsA outputCopy a) (grantsB : DataGrants rightsB outputCopy b) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute outputCopy a) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute outputCopy b) ∧
-      OutputCopied a (execute outputCopy a) ∧ OutputCopied b (execute outputCopy b) := by
+      OutputCopied a (execute outputCopy a) ∧ OutputCopied b (execute outputCopy b) ∧ events.length = outputCopy.length := by
   have factsA := copy_output a liveA readableA writableA apartA
   have factsB := copy_output b liveB readableB writableB apartB
   obtain ⟨eventsA, runA⟩ := wrapper_replay_image (profile_output_copy_checked fast) pcA imageA entryA grantsA factsA.live
@@ -61,6 +61,6 @@ theorem profile_output_copy_paired (fast : Bool) {base : Val} {rightsA rightsB :
   have matched : eventsA = eventsB := by
     rw [replay_observes runA, replay_observes runB, output_copy_observations a liveA,
       output_copy_observations b liveB, pcA, pcB, sameStack, sameOut]
-  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (matched.symm ▸ runB), factsA, factsB⟩
+  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (matched.symm ▸ runB), factsA, factsB, by rw [replay_observes runA, wrapper_observations_length]⟩
 
 end Crypto.BlsG1Uncompress.X86_64

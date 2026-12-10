@@ -46,11 +46,11 @@ theorem profile_paired_capture_linked (fast : Bool) {base : Val} {rightsA rights
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute capture a) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute capture b) ∧
       Captured a (execute capture a) ∧ Captured b (execute capture b) ∧
-      loaded (profileWrapperBytes fast) base (execute capture a) ∧ loaded (profileWrapperBytes fast) base (execute capture b) := by
+      loaded (profileWrapperBytes fast) base (execute capture a) ∧ loaded (profileWrapperBytes fast) base (execute capture b) ∧ events.length = 9 := by
   obtain ⟨ea, runA, evA, ca, ia⟩ := profile_capture_linked fast a pcA imageA entryA liveA grantsA
   obtain ⟨eb, runB, evB, cb, ib⟩ := profile_capture_linked fast b pcB imageB entryB liveB grantsB
   have equal : ea = eb := by rw [evA, evB, pcA, pcB, stack]
-  exact ⟨ea, runA, equal ▸ runB, ca, cb, ia, ib⟩
+  exact ⟨ea, runA, equal ▸ runB, ca, cb, ia, ib, by rw [evA]; rfl⟩
 
 private theorem header_grants (test : HeaderTest) (s : Cpu) (rights : Authority) :
     DataGrants rights [test.check, test.branch] s := by
@@ -91,7 +91,7 @@ theorem profile_paired_header_linked (fast : Bool) {base : Val} {rightsA rightsB
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute [test.check, test.branch] b) ∧
       HeaderRoute a (execute [test.check, test.branch] a) test ∧
       HeaderRoute b (execute [test.check, test.branch] b) test ∧
-      (execute [test.check, test.branch] a).rip = (execute [test.check, test.branch] b).rip := by
+      (execute [test.check, test.branch] a).rip = (execute [test.check, test.branch] b).rip ∧ events.length = 2 := by
   obtain ⟨ea, pathA, routeA, eventsA⟩ := profile_header_linked fast test a pcA imageA entryA aliveA targetA
   obtain ⟨eb, pathB, routeB, eventsB⟩ := profile_header_linked fast test b pcB imageB entryB aliveB targetB
   have samePc : a.rip = b.rip := pcA.trans pcB.symm
@@ -99,7 +99,7 @@ theorem profile_paired_header_linked (fast : Bool) {base : Val} {rightsA rightsB
     rw [eventsA, eventsB, header_observations test a aliveA, header_observations test b aliveB, samePc]
   have sameNext : (execute [test.check, test.branch] a).rip = (execute [test.check, test.branch] b).rip := by
     rw [routeA.pc, routeB.pc, samePc, sameHeader]
-  exact ⟨ea, pathA, sameEvents.symm ▸ pathB, routeA, routeB, sameNext⟩
+  exact ⟨ea, pathA, sameEvents.symm ▸ pathB, routeA, routeB, sameNext, by rw [eventsA, header_observations test a aliveA]; rfl⟩
 
 private theorem header_load_grants (s : Cpu) (rights : Authority)
     (readable : canonical (s.regs.get .rbx) = true ∧ rights.readable (s.regs.get .rbx)) :
@@ -145,7 +145,7 @@ theorem profile_paired_header_load (fast : Bool) {base : Val} {rightsA rightsB :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (step readHeader a) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (step readHeader b) ∧
       HeaderRead a (step readHeader a) ∧ HeaderRead b (step readHeader b) ∧
-      (step readHeader a).regs.get .r12 = (step readHeader b).regs.get .r12 := by
+      (step readHeader a).regs.get .r12 = (step readHeader b).regs.get .r12 ∧ events.length = 1 := by
   obtain ⟨ea, pathA, resultA, seenA⟩ := profile_header_load_linked fast a pcA imageA entryA aliveA readA
   obtain ⟨eb, pathB, resultB, seenB⟩ := profile_header_load_linked fast b pcB imageB entryB aliveB readB
   have samePc : a.rip = b.rip := pcA.trans pcB.symm
@@ -153,7 +153,7 @@ theorem profile_paired_header_load (fast : Bool) {base : Val} {rightsA rightsB :
     rw [seenA, seenB, header_load_observations a, header_load_observations b, samePc, sameInput]
   have sameHeader : (step readHeader a).regs.get .r12 = (step readHeader b).regs.get .r12 := by
     rw [resultA.header, resultB.header, sameByte]
-  exact ⟨ea, pathA, sameEvents.symm ▸ pathB, resultA, resultB, sameHeader⟩
+  exact ⟨ea, pathA, sameEvents.symm ▸ pathB, resultA, resultB, sameHeader, by rw [seenA, header_load_observations]; rfl⟩
 
 set_option maxRecDepth 15000 in
 set_option maxHeartbeats 3000000 in
@@ -176,7 +176,7 @@ theorem profile_paired_load_and_compressed_test (fast : Bool) {base : Val} {righ
       (execute [t.check, t.branch] a').rip = (execute [t.check, t.branch] b').rip := by
   let a' := step readHeader a
   let b' := step readHeader b
-  obtain ⟨loadEvents, loadA, loadB, readOutA, readOutB, sameHeader⟩ :=
+  obtain ⟨loadEvents, loadA, loadB, readOutA, readOutB, sameHeader, _⟩ :=
     profile_paired_header_load fast a b pcA pcB imageA imageB entryA entryB aliveA aliveB sameInput sameByte readA readB
   have nextA : a'.rip = base + BitVec.ofNat 64 HeaderTest.compressed.offset := by
     rw [readOutA.pc, pcA, BitVec.add_assoc]
@@ -200,7 +200,7 @@ theorem profile_paired_load_and_compressed_test (fast : Bool) {base : Val} {righ
   have targetB : canonical (b'.rip + 13#64 + HeaderTest.compressed.displacement) = true := by
     rw [nextB, HeaderTest.offset, HeaderTest.displacement, BitVec.add_assoc]
     simpa only [BitVec.add_assoc, show 27#64 + (13#64 + 962#64) = 1002#64 from by decide] using target
-  obtain ⟨branchEvents, branchA, branchB, routeA, routeB, sameNext⟩ :=
+  obtain ⟨branchEvents, branchA, branchB, routeA, routeB, sameNext, _⟩ :=
     profile_paired_header_linked fast HeaderTest.compressed a' b' nextA nextB loadedA loadedB entryA entryB
       readOutA.live readOutB.live sameHeader targetA targetB
   exact ⟨loadEvents ++ branchEvents, loadA.append branchA, loadB.append branchB,

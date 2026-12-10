@@ -58,13 +58,13 @@ theorem profile_encoding_paired (fast : Bool) {base : Val} {rightsS rightsT : Au
     (apartT : (Crypto.BlsG1Neg.copyRegion (t.regs.get .rbx) 6).Disjoint (Crypto.BlsG1Neg.copyRegion (maskedArea t) 6))
     (grantsS : DataGrants rightsS encodingCopy s) (grantsT : DataGrants rightsT encodingCopy t) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsS s events (execute encodingCopy s) ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsT t events (execute encodingCopy t) := by
+      LinkedReplay (profileWrapperFamily fast base) rightsT t events (execute encodingCopy t) ∧ events.length = encodingCopy.length := by
   obtain ⟨a, runS⟩ := wrapper_replay_image (profile_encoding_checked fast) pcS imageS codeS grantsS (copy_encoding s liveS sourceS destS apartS).live
   obtain ⟨b, runT⟩ := wrapper_replay_image (profile_encoding_checked fast) pcT imageT codeT grantsT (copy_encoding t liveT sourceT destT apartT).live
   have same : a = b := by
     rw [replay_observes runS, replay_observes runT, encoding_observations s liveS,
       encoding_observations t liveT, pcS, pcT, sameInput, sameStack]
-  exact ⟨a, profile_wrapper_linked runS, same.symm ▸ profile_wrapper_linked runT⟩
+  exact ⟨a, profile_wrapper_linked runS, same.symm ▸ profile_wrapper_linked runT, by rw [replay_observes runS, wrapper_observations_length] <;> rfl⟩
 
 theorem clear_flags_observations (s : Cpu) :
     observations [clearFlags] s = [(s.rip, clearFlags,
@@ -83,7 +83,7 @@ theorem profile_clear_flags_paired (fast : Bool) {base : Val} {rightsS rightsT :
     (liveS : s.ms = none) (liveT : t.ms = none)
     (grantsS : DataGrants rightsS [clearFlags] s) (grantsT : DataGrants rightsT [clearFlags] t) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsS s events (step clearFlags s) ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsT t events (step clearFlags t) := by
+      LinkedReplay (profileWrapperFamily fast base) rightsT t events (step clearFlags t) ∧ events.length = 1 := by
   have endS : (execute [clearFlags] s).ms = none := (clear_effect s liveS).2.2.1
   have endT : (execute [clearFlags] t).ms = none := (clear_effect t liveT).2.2.1
   obtain ⟨a, runS⟩ := wrapper_replay_image (profile_clear_flags_checked fast) pcS imageS codeS grantsS endS
@@ -92,7 +92,7 @@ theorem profile_clear_flags_paired (fast : Bool) {base : Val} {rightsS rightsT :
     rw [replay_observes runS, replay_observes runT, clear_flags_observations,
       clear_flags_observations, pcS, pcT]
     simp [maskedArea, sameStack]
-  exact ⟨a, profile_wrapper_linked runS, same.symm ▸ profile_wrapper_linked runT⟩
+  exact ⟨a, profile_wrapper_linked runS, same.symm ▸ profile_wrapper_linked runT, by rw [replay_observes runS, wrapper_observations_length] <;> rfl⟩
 
 def afterEncoding (s : Cpu) : Cpu := execute encodingCopy s
 def afterMask (s : Cpu) : Cpu := step clearFlags (afterEncoding s)

@@ -53,7 +53,7 @@ theorem paired_standard_multiply {base : Val}
       (execute Crypto.BlsFpMul.X86_64.StandardCall.stagedCode right.cpu) ∧
     ∃ ansS ansT,
       Crypto.BlsFpMul.X86_64.StandardCall.NativeResult left.cpu (execute Crypto.BlsFpMul.X86_64.StandardCall.stagedCode left.cpu) ansS ∧
-      Crypto.BlsFpMul.X86_64.StandardCall.NativeResult right.cpu (execute Crypto.BlsFpMul.X86_64.StandardCall.stagedCode right.cpu) ansT := by
+      Crypto.BlsFpMul.X86_64.StandardCall.NativeResult right.cpu (execute Crypto.BlsFpMul.X86_64.StandardCall.stagedCode right.cpu) ansT ∧ events.length ≤ 10000 := by
   let resultS := Crypto.BlsFpMul.X86_64.StandardCall.native_result left.cpu (standardMultiplyAt base) left.inputs left.stackExtent left.resultExtent left.stackResult left.returnCanonical
   let resultT := Crypto.BlsFpMul.X86_64.StandardCall.native_result right.cpu (standardMultiplyAt base) right.inputs right.stackExtent right.resultExtent right.stackResult right.returnCanonical
   have siteS : left.cpu.rip = standardMultiplyAt base + BitVec.ofNat 64 0 := by simpa using left.pc
@@ -64,6 +64,6 @@ theorem paired_standard_multiply {base : Val}
     (Crypto.BlsFpMul.X86_64.StandardCall.call_grants right.inputs right.dataRights) resultT.live
   have matchEvents := runS.observes.trans ((Crypto.BlsFpMul.X86_64.StandardCall.public_trace left.inputs right.inputs same).trans runT.observes.symm)
   rw [← matchEvents] at runT
-  exact ⟨eventsS, standard_multiply_family runS, standard_multiply_family runT, _, _, resultS, resultT⟩
+  exact ⟨eventsS, standard_multiply_family runS, standard_multiply_family runT, _, _, resultS, resultT, by rw [runS.event_count]; decide +kernel⟩
 
 end Crypto.BlsG1Uncompress.X86_64

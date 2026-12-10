@@ -126,8 +126,8 @@ theorem caller_negate_root_paired {fast : Bool} {base : Val} {ra rb : Authority}
     (fa : CallerSelectedRoot base false a s n) (fb : CallerSelectedRoot base false b t n) (bound : n < modulus) :
     ∃ x y es, LinkedReplay (completeFamily fast base) (callerAuthority fast base a ra) a es x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rb) b es y ∧
-      CallerSelectedRoot base true a x (negatedRoot n) ∧ CallerSelectedRoot base true b y (negatedRoot n) := by
-  obtain ⟨_, ca, cb, coa, cob, ea, eb⟩ := caller_negate_entry_paired left right stackEq pa pb fa fb
+      CallerSelectedRoot base true a x (negatedRoot n) ∧ CallerSelectedRoot base true b y (negatedRoot n) ∧ es.length ≤ events.length + 10100 := by
+  obtain ⟨_, ca, cb, coa, cob, ea, eb, setupCount⟩ := caller_negate_entry_paired left right stackEq pa pb fa fb
   have ia := negated_input left fa coa ea
   have ib := negated_input right fb cob eb
   have ga := negate_invocation left fa ea ca (by rw [ia, fa.y]; exact bound)
@@ -136,7 +136,7 @@ theorem caller_negate_root_paired {fast : Bool} {base : Val} {ra rb : Authority}
   have pu : EntryPublic (negateEntered fast s) (negateEntered fast t) :=
     ⟨ea.pc.trans eb.pc.symm, by rw [ea.src, eb.src, same], by rw [ea.dst, eb.dst, same],
       by rw [ea.stack, eb.stack, same]⟩
-  obtain ⟨_, na, nb, xa, xb⟩ := paired_negate_child ga gb pu
+  obtain ⟨_, na, nb, xa, xb, negCount⟩ := paired_negate_child ga gb pu
   have result {o u e out : Cpu} {rights : Authority}
       (res : CallerResources fast base rights o) (f : CallerSelectedRoot base false o u n)
       (co : NegateCopied u (execute negateCopy u)) (edge : NegateEdge fast base u e)
@@ -193,7 +193,7 @@ theorem caller_negate_root_paired {fast : Bool} {base : Val} {ra rb : Authority}
       rw [← Crypto.BlsFpNeg.ofLE_words, EthLib.Base.ByteOrder.toLE_ofLE] at eq
       rw [eq]; rfl
   exact ⟨_, _, _, ca.append (((na.sumRight _).sumRight _).sumRight _),
-    cb.append (((nb.sumRight _).sumRight _).sumRight _), result left fa coa ea ia xa, result right fb cob eb ib xb⟩
+    cb.append (((nb.sumRight _).sumRight _).sumRight _), result left fa coa ea ia xa, result right fb cob eb ib xb, by simp only [List.length_append]; omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

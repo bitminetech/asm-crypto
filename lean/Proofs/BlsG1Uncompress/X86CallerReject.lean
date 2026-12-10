@@ -7,7 +7,7 @@ namespace Crypto.BlsG1Uncompress.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.X86_64 (Environment ReportedAccess)
+open Crypto.X86_64 (Environment ReportedAccess platformState)
 open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
 open Crypto.HMACSHA256.X86_64 (pushedMemory savedBase)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
@@ -91,6 +91,7 @@ structure ScheduledRejection (fast : Bool) (base : Val) (rights : Authority) (s 
   status : t.regs.get .rax = 10#64
   readonly : ∀ p, (callerScope fast base s).shared p → t.mem.read p = s.mem.read p
   rollback : ∀ p, (callerOutput s).Contains p → t.mem.read p = s.mem.read p
+  platform : platformState t = platformState s
   access : ∀ e ∈ events, CallAccess (callerScope fast base s) (ReportedAccess e.1 e.2.1 e.2.2)
 
 theorem schedule_rejection {fast : Bool} {base : Val} {rights : Authority} {s t : Cpu} {events}
@@ -104,7 +105,7 @@ theorem schedule_rejection {fast : Bool} {base : Val} {rights : Authority} {s t 
   exact ⟨_, run, ⟨abi.stack, abi.returnPC, abi.saved, abi.live⟩, status,
     fun p held => (same p (Or.inl held)).trans (path.keeps_unwritable p (fun write =>
       resources.separate p write.2 held)),
-    fun p held => (same p (Or.inr (Or.inr held))).trans (rollback p held), owned⟩
+    fun p held => (same p (Or.inr (Or.inr held))).trans (rollback p held), path.keeps_platform, owned⟩
 
 theorem paired_caller_bad_compressed (fast : Bool) {base : Val} {rightsA rightsB : Authority} (a b : Cpu)
     (left : CallerResources fast base rightsA a) (right : CallerResources fast base rightsB b)
@@ -113,13 +114,13 @@ theorem paired_caller_bad_compressed (fast : Bool) {base : Val} {rightsA rightsB
     (plain : (callerHeaderState a).regs.get .r12 &&& 128#64 = 0#64)
     (envA : Environment (callerScope fast base a)) (envB : Environment (callerScope fast base b)) :
     ∃ events x y, ScheduledRejection fast base rightsA a envA events x ∧
-      ScheduledRejection fast base rightsB b envB events y := by
+      ScheduledRejection fast base rightsB b envB events y ∧ events.length = 21 := by
   let ha := callerHeaderState a
   let hb := callerHeaderState b
   let test := HeaderTest.compressed
   let ra := execute [test.check, test.branch] ha
   let rb := execute [test.check, test.branch] hb
-  obtain ⟨head, prefixA, prefixB, publicHead, headA, headB, liveA, liveB⟩ :=
+  obtain ⟨head, prefixA, prefixB, publicHead, headA, headB, liveA, liveB, prefixCount⟩ :=
     paired_caller_header left right stack input header
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
@@ -131,7 +132,7 @@ theorem paired_caller_bad_compressed (fast : Bool) {base : Val} {rightsA rightsB
   have cB : canonical (hb.rip + 13#64 + test.displacement) = true := by
     rw [headB]; simpa only [test, HeaderTest.displacement, BitVec.add_assoc,
       show 0x1b#64 + (13#64 + 962#64) = 0x3ea#64 by decide] using target
-  obtain ⟨dispatched, branchA, branchB, routeA, routeB, _⟩ :=
+  obtain ⟨dispatched, branchA, branchB, routeA, routeB, _, dispatchCount⟩ :=
     profile_paired_header_linked fast test ha hb headA headB
       (prefixA.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
       (prefixB.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
@@ -146,7 +147,7 @@ theorem paired_caller_bad_compressed (fast : Bool) {base : Val} {rightsA rightsB
   have spB : rb.regs.get .rsp = b.regs.get .rsp - 264#64 := by rw [routeB.registers]; exact (caller_header_frame b right.live).1
   have walkA := prefixA.append (wrapper_in_complete branchA)
   have walkB := prefixB.append (wrapper_in_complete branchB)
-  obtain ⟨ending, retA, retB⟩ := profile_return_paired fast false ra rb retpcA retpcB
+  obtain ⟨ending, retA, retB, returnCount⟩ := profile_return_paired fast false ra rb retpcA retpcB
     (walkA.keeps_code ⟨codeA.code, codeA.separate⟩ imageA) (walkB.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB routeA.live routeB.live (caller_return_target left walkA spA) (caller_return_target right walkB spB)
     (by rw [spA, spB, stack])
@@ -164,6 +165,6 @@ theorem paired_caller_bad_compressed (fast : Bool) {base : Val} {rightsA rightsB
   obtain ⟨y, failB⟩ := schedule_rejection right (walkB.append (wrapper_in_complete retB)) envB abiB.1 abiB.2
     (fun p hit => by rw [memoryB, saveB]; exact capture_outside_frame right p (fun inside =>
       right.stackOutput p ⟨inside, hit⟩))
-  exact ⟨_, x, y, failA, failB⟩
+  exact ⟨_, x, y, failA, failB, by simp only [List.length_append, prefixCount, dispatchCount, returnCount]⟩
 
 end Crypto.BlsG1Uncompress.X86_64

@@ -58,12 +58,12 @@ theorem paired_add_child {base : Val} {rightsA rightsB : Authority} (a b : Cpu)
         byteView out.mem = writeWords (writeWords (byteView s.mem) (s.regs.get .rdx)
           (Crypto.BlsFpSub.addLimbs left right).1) (s.regs.get .rdx) (Crypto.BlsFpAdd.addResidues left right) ∧
         out.ms = none ∧ out.rip = s.mem.readSize .q (s.regs.get .rsp) ∧
-        out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.regs.get .rax = 0#64) := by
+        out.regs.get .rsp = s.regs.get .rsp + 8#64 ∧ out.regs.get .rax = 0#64) ∧ events.length ≤ 10000 := by
   obtain ⟨eventsA, pathA⟩ := entry_path pcA codeA liveA authorityA grantsA
   obtain ⟨eventsB, pathB⟩ := entry_path pcB codeB liveB authorityB grantsB
   have matched := entry_public pathA pathB liveA liveB same pcA
   rw [← matched] at pathB
-  refine ⟨eventsA, add_family_replay pathA, add_family_replay pathB, ?_⟩
+  refine ⟨eventsA, add_family_replay pathA, add_family_replay pathB, ?_, by rw [pathA.event_count]; decide +kernel⟩
   intro s member
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with atA | atB

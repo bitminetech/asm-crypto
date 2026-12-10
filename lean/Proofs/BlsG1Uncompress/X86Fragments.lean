@@ -1,5 +1,6 @@
 import Proofs.BlsG1Uncompress.X86StandardLayout
 import Proofs.BlsG1Neg.X86Linked
+import Proofs.BlsG1Neg.X86CopyTrace
 
 namespace Crypto.BlsG1Uncompress.X86_64
 
@@ -60,6 +61,12 @@ theorem keep_fetch_image {bytes : List (Array UInt8)} {s : Cpu} {i : Instr} {bas
   exact image j inside
 
 set_option maxRecDepth 8192 in
+theorem wrapper_observations_length (ops : List Instr) (s : Cpu) :
+    (Crypto.BlsG1Neg.X86_64.observations ops s).length = ops.length := by
+  induction ops generalizing s with
+  | nil => rfl
+  | cons i rest ih => simp only [Crypto.BlsG1Neg.X86_64.observations, List.length_cons, ih]
+
 theorem wrapper_replay_image {bytes : List (Array UInt8)} {base : Val} {rights : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
     (check : checkFragmentIn bytes off ops = true) (pc : s.rip = base + BitVec.ofNat 64 off)
     (image : loaded bytes base s) (entry : CodeAuthority bytes base rights)

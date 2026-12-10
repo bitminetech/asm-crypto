@@ -76,7 +76,7 @@ theorem paired_adx_parser_reject_parent_setup {base : Val} {s t : Cpu}
     (same : SamePublic left right) (badS : ¬ left.valid) (badT : ¬ right.valid) :
     ∃ events, LinkedReplay (adxParserFamily base) outerS s events (rejection left.cpu) ∧
       LinkedReplay (adxParserFamily base) outerT t events (rejection right.cpu) := by
-  obtain ⟨_, runS, runT⟩ := adx_parser_setup_call_paired s t setupS.pc setupT.pc stack setupS.image setupT.image
+  obtain ⟨_, runS, runT, _⟩ := adx_parser_setup_call_paired s t setupS.pc setupT.pc stack setupS.image setupT.image
     setupS.live setupT.live setupS.first setupT.first setupS.second setupT.second setupS.call setupT.call
   rw [← setupS.entry] at runS
   rw [← setupT.entry] at runT
@@ -92,7 +92,7 @@ theorem paired_adx_parser_accept_parent_setup {base : Val} {s t : Cpu}
     (same : SamePublic left right) (validS : left.valid) (validT : right.valid) :
     ∃ events, LinkedReplay (adxParserFamily base) outerS s events (finished left.cpu) ∧
       LinkedReplay (adxParserFamily base) outerT t events (finished right.cpu) := by
-  obtain ⟨_, runS, runT⟩ := adx_parser_setup_call_paired s t setupS.pc setupT.pc stack setupS.image setupT.image
+  obtain ⟨_, runS, runT, _⟩ := adx_parser_setup_call_paired s t setupS.pc setupT.pc stack setupS.image setupT.image
     setupS.live setupT.live setupS.first setupT.first setupS.second setupT.second setupS.call setupT.call
   rw [← setupS.entry] at runS
   rw [← setupT.entry] at runT

@@ -21,12 +21,13 @@ theorem caller_reject_paired {fast : Bool} {base : Val} {ra rb : Authority} {a b
     (sameStack : a.regs.get .rsp = b.regs.get .rsp)
     (keepA : BeforeOutput a s) (keepB : BeforeOutput b t)
     (envA : Environment (callerScope fast base a)) (envB : Environment (callerScope fast base b)) :
-    ∃ es x y, ScheduledRejection fast base ra a envA es x ∧ ScheduledRejection fast base rb b envB es y := by
+    ∃ es x y, ScheduledRejection fast base ra a envA es x ∧ ScheduledRejection fast base rb b envB es y ∧
+      es.length = events.length + 9 := by
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
   have targetA := caller_return_target left pa spA
   have targetB := caller_return_target right pb spB
-  obtain ⟨_, ea, eb⟩ := profile_return_paired fast false s t pcA pcB
+  obtain ⟨_, ea, eb, returnCount⟩ := profile_return_paired fast false s t pcA pcB
     (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA) (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB liveA liveB targetA targetB (by rw [spA, spB, sameStack])
     (return_grants _ false s liveA (caller_return_read left spA))
@@ -47,7 +48,7 @@ theorem caller_reject_paired {fast : Bool} {base : Val} {ra rb : Authority} {a b
     (reject left keepA liveA targetA)
   obtain ⟨y, yb⟩ := schedule_rejection right (pb.append (wrapper_in_complete eb)) envB abiB statusB
     (reject right keepB liveB targetB)
-  exact ⟨_, x, y, xa, yb⟩
+  exact ⟨_, x, y, xa, yb, by simp only [List.length_append, returnCount]⟩
 
 theorem caller_parse_failure_paired {fast : Bool} {base : Val} {ra rb : Authority} {a b : Cpu}
     (left : CallerResources fast base ra a) (right : CallerResources fast base rb b)
@@ -58,8 +59,8 @@ theorem caller_parse_failure_paired {fast : Bool} {base : Val} {ra rb : Authorit
     (finite : (callerHeaderState a).regs.get .r12 &&& 64#64 = 0#64)
     (invalid : ¬Crypto.BlsFpFromBytes.inputValue (maskedCallerEncoded a) < Crypto.BlsFpNeg.modulus)
     (envA : Environment (callerScope fast base a)) (envB : Environment (callerScope fast base b)) :
-    ∃ es x y, ScheduledRejection fast base ra a envA es x ∧ ScheduledRejection fast base rb b envB es y := by
-  obtain ⟨s, t, _, pa, pb, fa, fb⟩ :=
+    ∃ es x y, ScheduledRejection fast base ra a envA es x ∧ ScheduledRejection fast base rb b envB es y ∧ es.length ≤ 10111 := by
+  obtain ⟨s, t, _, pa, pb, fa, fb, count⟩ :=
     caller_parser_route_paired left right stackEq inputEq header encoded compressed finite
   have both : maskedCallerEncoded a = maskedCallerEncoded b := by unfold maskedCallerEncoded; rw [encoded]
   have fail (o u : Cpu) (f : ParserRouteFacts base o u)
@@ -68,8 +69,9 @@ theorem caller_parse_failure_paired {fast : Bool} {base : Val} {ra rb : Authorit
     unfold Crypto.BlsFpFromBytes.status
     rw [Crypto.BlsFpFromBytes.reference_invalid _ (Nat.le_of_not_gt invalid)]
     rfl
-  exact caller_reject_paired left right pa pb (fail a s fa rfl) (fail b t fb both.symm)
+  obtain ⟨es, x, y, xa, yb, returnCount⟩ := caller_reject_paired left right pa pb (fail a s fa rfl) (fail b t fb both.symm)
     fa.live fb.live fa.stack fb.stack stackEq fa.checkpoint fb.checkpoint envA envB
+  exact ⟨es, x, y, xa, yb, by omega⟩
 
 theorem caller_root_failure_paired {fast : Bool} {base : Val} {ra rb : Authority} {a b : Cpu}
     (left : CallerResources fast base ra a) (right : CallerResources fast base rb b)
@@ -81,12 +83,12 @@ theorem caller_root_failure_paired {fast : Bool} {base : Val} {ra rb : Authority
     (valid : Crypto.BlsFpFromBytes.inputValue (maskedCallerEncoded a) < Crypto.BlsFpNeg.modulus)
     (failure : callerRoot a = none)
     (envA : Environment (callerScope fast base a)) (envB : Environment (callerScope fast base b)) :
-    ∃ es x y, ScheduledRejection fast base ra a envA es x ∧ ScheduledRejection fast base rb b envB es y := by
-  obtain ⟨s, t, _, pa, pb, fa, fb⟩ :=
+    ∃ es x y, ScheduledRejection fast base ra a envA es x ∧ ScheduledRejection fast base rb b envB es y ∧ es.length ≤ 552513 := by
+  obtain ⟨s, t, _, pa, pb, fa, fb, count⟩ :=
     caller_root_paired left right stackEq inputEq header encoded compressed finite valid
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
-  obtain ⟨_, ea, eb, sa, sb⟩ := status_paired fast .sqrt s t fa.pc fb.pc fa.live fb.live
+  obtain ⟨_, ea, eb, sa, sb, statusCount⟩ := status_paired fast .sqrt s t fa.pc fb.pc fa.live fb.live
     (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA) (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB (caller_wrapper_target left 0x3ea (by cases fast <;> decide +kernel))
   have same : callerRoot a = callerRoot b := by unfold callerRoot callerX maskedCallerEncoded; rw [encoded]
@@ -100,8 +102,9 @@ theorem caller_root_failure_paired {fast : Bool} {base : Val} {ra rb : Authority
         (fun _ _ => by rw [edge.memory])
   obtain ⟨pA, stA, ka⟩ := result fa sa failure
   obtain ⟨pB, stB, kb⟩ := result fb sb (same.symm.trans failure)
-  exact caller_reject_paired left right (pa.append (wrapper_in_complete ea)) (pb.append (wrapper_in_complete eb))
+  obtain ⟨es, x, y, xa, yb, returnCount⟩ := caller_reject_paired left right (pa.append (wrapper_in_complete ea)) (pb.append (wrapper_in_complete eb))
     pA pB sa.live sb.live stA stB stackEq ka kb envA envB
+  exact ⟨es, x, y, xa, yb, by simp only [List.length_append] at returnCount; omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

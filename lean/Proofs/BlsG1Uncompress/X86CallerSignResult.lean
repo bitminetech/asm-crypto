@@ -51,12 +51,12 @@ theorem caller_sign_inputs {fast : Bool} {base : Val} {rightsA rightsB : Authori
       (readLimbs sa.mem (sa.regs.get .rsp)).value = callerX a ∧
       (readLimbs sb.mem (sb.regs.get .rsp)).value = callerX b ∧
       (readLimbs sa.mem (sa.regs.get .rsp + 48#64)).value = n ∧
-      (readLimbs sb.mem (sb.regs.get .rsp + 48#64)).value = n := by
-  obtain ⟨x, y, _, pa, pb, fa, fb⟩ := caller_root_paired left right stackEq inputEq header encoded compressed finite validA
+      (readLimbs sb.mem (sb.regs.get .rsp + 48#64)).value = n ∧ events.length ≤ 552604 := by
+  obtain ⟨x, y, _, pa, pb, fa, fb, rootCount⟩ := caller_root_paired left right stackEq inputEq header encoded compressed finite validA
   have rootB : callerRoot b = some n := (caller_root_eq encoded).symm.trans root
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
-  obtain ⟨_, ra, rb, za, zb⟩ := status_paired fast .sqrt x y fa.pc fb.pc fa.live fb.live
+  obtain ⟨_, ra, rb, za, zb, statusCount⟩ := status_paired fast .sqrt x y fa.pc fb.pc fa.live fb.live
     (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
     (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB (caller_wrapper_target left 0x3ea (by cases fast <;> decide +kernel))
@@ -70,12 +70,13 @@ theorem caller_sign_inputs {fast : Bool} {base : Val} {rightsA rightsB : Authori
     rw [za.registers, fa.stack]
   have spB : (Crypto.ChaCha20.X86_64.execute (StatusSite.path .sqrt) y).regs.get .rsp = b.regs.get .rsp - 264#64 := by
     rw [zb.registers, fb.stack]
-  obtain ⟨evs, aEntry, bEntry, aEdge, bEdge⟩ := caller_after_setup .sign left right
+  obtain ⟨evs, aEntry, bEntry, aEdge, bEdge, setupCount⟩ := caller_after_setup .sign left right
     (pa.append (wrapper_in_complete ra)) (pb.append (wrapper_in_complete rb))
     atA atB za.live zb.live spA spB stackEq (caller_sign_target left)
   refine ⟨_, _, evs, aEntry, bEntry, aEdge, bEdge, ?_, ?_, spA, spB,
     by rw [za.registers, za.memory, fa.retained], by rw [zb.registers, zb.memory, fb.retained],
-    by rw [za.registers, za.memory, fa.value _ root], by rw [zb.registers, zb.memory, fb.value _ rootB]⟩
+    by rw [za.registers, za.memory, fa.value _ root], by rw [zb.registers, zb.memory, fb.value _ rootB],
+    by simp only [List.length_append] at setupCount; omega⟩
   · exact fa.checkpoint.advance (by rw [za.registers]) (by rw [za.registers]) (fun p _ => by rw [za.memory])
   · exact fb.checkpoint.advance (by rw [zb.registers]) (by rw [zb.registers]) (fun p _ => by rw [zb.memory])
 
@@ -184,6 +185,12 @@ section
 open Crypto.BlsFpSignBit.X86_64.StandardCall
 open Crypto.BlsFpCanonical.X86_64.StandardCall (stack)
 
+private theorem sign_observations_length (ops : List Instr) (s : Cpu) :
+    (Crypto.HMACSHA256.X86_64.rangeEvents ops s).length = ops.length := by
+  induction ops generalizing s with
+  | nil => rfl
+  | cons i rest ih => simp only [Crypto.HMACSHA256.X86_64.rangeEvents, List.length_cons, ih]
+
 theorem caller_sign_standard_paired {base : Val} {rightsA rightsB : Authority}
     {a b s t : Cpu} {events} {n : Nat}
     (left : CallerResources false base rightsA a) (right : CallerResources false base rightsB b)
@@ -202,7 +209,7 @@ theorem caller_sign_standard_paired {base : Val} {rightsA rightsB : Authority}
     ∃ x y steps,
       LinkedReplay (completeFamily false base) (callerAuthority false base a rightsA) a steps x ∧
       LinkedReplay (completeFamily false base) (callerAuthority false base b rightsB) b steps y ∧
-      CallerSignFacts base a x n ∧ CallerSignFacts base b y n := by
+      CallerSignFacts base a x n ∧ CallerSignFacts base b y n ∧ steps.length ≤ events.length + 10000 := by
   let sa := AfterCubeSite.sign.enter s
   let sb := AfterCubeSite.sign.enter t
   have goodA : (readLimbs sa.mem (sa.regs.get .rdi)).value < modulus := by
@@ -253,7 +260,14 @@ theorem caller_sign_standard_paired {base : Val} {rightsA rightsB : Authority}
   have liftedB : LinkedReplay (signFamily false base) (callerAuthority false base b rightsB) sb _ (finished cb) :=
     linkedB.weakenPermissions (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1)
   exact ⟨_, _, _, pa.append (((liftedA.sumLeft _).sumRight _).sumRight _),
-    pb.append (((liftedB.sumLeft _).sumRight _).sumRight _), keepA, keepB⟩
+    pb.append (((liftedB.sumLeft _).sumRight _).sumRight _), keepA, keepB, by
+      simp only [List.length_append]
+      have count : (Crypto.BlsFpSignBit.X86_64.StandardCall.events ca fA mA bA).length ≤ 10000 := by
+        simp only [Crypto.BlsFpSignBit.X86_64.StandardCall.events, List.length_append,
+          List.length_singleton, sign_observations_length, runA.child.wrapper.event_count,
+          runA.child.inner.event_count, runA.child.tail.event_count]
+        decide +kernel
+      omega⟩
 
 end
 
@@ -279,7 +293,7 @@ theorem caller_sign_adx_paired {base : Val} {rightsA rightsB : Authority}
     ∃ x y steps,
       LinkedReplay (completeFamily true base) (callerAuthority true base a rightsA) a steps x ∧
       LinkedReplay (completeFamily true base) (callerAuthority true base b rightsB) b steps y ∧
-      CallerSignFacts base a x n ∧ CallerSignFacts base b y n := by
+      CallerSignFacts base a x n ∧ CallerSignFacts base b y n ∧ steps.length ≤ events.length + 10000 := by
   let sa := AfterCubeSite.sign.enter s
   let sb := AfterCubeSite.sign.enter t
   have goodA : (readLimbs sa.mem (sa.regs.get .rdi)).value < modulus := by
@@ -330,7 +344,14 @@ theorem caller_sign_adx_paired {base : Val} {rightsA rightsB : Authority}
   have liftedB : LinkedReplay (signFamily true base) (callerAuthority true base b rightsB) sb _ (finished cb) :=
     linkedB.weakenPermissions (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1)
   exact ⟨_, _, _, pa.append (((liftedA.sumLeft _).sumRight _).sumRight _),
-    pb.append (((liftedB.sumLeft _).sumRight _).sumRight _), keepA, keepB⟩
+    pb.append (((liftedB.sumLeft _).sumRight _).sumRight _), keepA, keepB, by
+      simp only [List.length_append]
+      have count : (Crypto.BlsFpSignBit.X86_64.ADX.events ca fA mA bA).length ≤ 10000 := by
+        simp only [Crypto.BlsFpSignBit.X86_64.ADX.events, List.length_append,
+          List.length_singleton, sign_observations_length, runA.child.wrapper.event_count,
+          runA.child.inner.event_count, runA.child.tail.event_count]
+        decide +kernel
+      omega⟩
 
 end
 
@@ -346,12 +367,16 @@ theorem caller_signed_root_paired {fast : Bool} {base : Val} {rightsA rightsB : 
     ∃ x y steps,
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a steps x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b steps y ∧
-      CallerSignFacts base a x n ∧ CallerSignFacts base b y n := by
-  obtain ⟨s, t, _, pa, pb, ea, eb, priorA, priorB, spa, spb, xa, xb, ya, yb⟩ :=
+      CallerSignFacts base a x n ∧ CallerSignFacts base b y n ∧ steps.length ≤ 562604 := by
+  obtain ⟨s, t, _, pa, pb, ea, eb, priorA, priorB, spa, spb, xa, xb, ya, yb, prefixCount⟩ :=
     caller_sign_inputs left right stackEq inputEq header encoded compressed finite validA root
   cases fast
-  · exact caller_sign_standard_paired left right pa pb ea eb spa spb stackEq priorA priorB xa xb ya yb (caller_root_bound root)
-  · exact caller_sign_adx_paired left right pa pb ea eb spa spb stackEq priorA priorB xa xb ya yb (caller_root_bound root)
+  · obtain ⟨x, y, es, l, r, fa, fb, count⟩ :=
+      caller_sign_standard_paired left right pa pb ea eb spa spb stackEq priorA priorB xa xb ya yb (caller_root_bound root)
+    exact ⟨x, y, es, l, r, fa, fb, by omega⟩
+  · obtain ⟨x, y, es, l, r, fa, fb, count⟩ :=
+      caller_sign_adx_paired left right pa pb ea eb spa spb stackEq priorA priorB xa xb ya yb (caller_root_bound root)
+    exact ⟨x, y, es, l, r, fa, fb, by omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

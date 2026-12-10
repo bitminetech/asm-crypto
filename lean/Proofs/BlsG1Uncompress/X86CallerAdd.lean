@@ -249,10 +249,10 @@ theorem caller_rhs_paired {fast : Bool} {base : Val} {rightsA rightsB : Authorit
     ∃ x y events,
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a events x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b events y ∧
-      CallerAddFacts base a x ∧ CallerAddFacts base b y := by
-  obtain ⟨s, t, _, sa, sb, ca, cb⟩ :=
+      CallerAddFacts base a x ∧ CallerAddFacts base b y ∧ events.length ≤ 40402 := by
+  obtain ⟨s, t, _, sa, sb, ca, cb, cubeCount⟩ :=
     caller_cube_paired left right stackEq inputEq header encoded compressed finite validA
-  obtain ⟨_, pa, pb, ea, eb⟩ :=
+  obtain ⟨_, pa, pb, ea, eb, setupCount⟩ :=
     caller_after_setup .add left right sa sb ca.pc cb.pc ca.live cb.live ca.stack cb.stack stackEq (add_target left)
   obtain ⟨la, ra⟩ := caller_add_values left ca.stack ea pa
   obtain ⟨lb, rb⟩ := caller_add_values right cb.stack eb pb
@@ -274,7 +274,7 @@ theorem caller_rhs_paired {fast : Bool} {base : Val} {rightsA rightsB : Authorit
     · rw [ea.addOut rfl, eb.addOut rfl, sameStack]
     · rw [ea.stack, eb.stack, sameStack]
   let i := addImage fast
-  obtain ⟨_, xa, yb, outcome⟩ := paired_add_child _ _ ea.pc eb.pc
+  obtain ⟨_, xa, yb, outcome, count⟩ := paired_add_child _ _ ea.pc eb.pc
     (caller_image_kept left pa i) (caller_image_kept right pb i) ea.live eb.live
     ⟨(caller_code_authority left i).code, (caller_code_authority left i).separate⟩
     ⟨(caller_code_authority right i).code, (caller_code_authority right i).separate⟩
@@ -284,7 +284,7 @@ theorem caller_rhs_paired {fast : Bool} {base : Val} {rightsA rightsB : Authorit
   obtain ⟨wb, ub, vb, spb, _⟩ := outcome (AfterCubeSite.add.enter t) (by simp)
   exact ⟨_, _, _, pa.append ((xa.sumLeft _).sumRight _), pb.append ((yb.sumLeft _).sumRight _),
     add_caller_result left ca.stack ea la ra lA rA ca wa (add_preserved _ ea.live 1) (add_preserved _ ea.live 2) ua va spa,
-    add_caller_result right cb.stack eb lb rb lB rB cb wb (add_preserved _ eb.live 1) (add_preserved _ eb.live 2) ub vb spb⟩
+    add_caller_result right cb.stack eb lb rb lB rB cb wb (add_preserved _ eb.live 1) (add_preserved _ eb.live 2) ub vb spb, by simp only [List.length_append]; omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

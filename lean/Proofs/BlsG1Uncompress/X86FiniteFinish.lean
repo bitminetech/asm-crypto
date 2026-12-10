@@ -31,7 +31,7 @@ theorem profile_one_paired (fast : Bool) (site : OneSite) {base : Val}
     (sameStack : a.regs.get .rsp = b.regs.get .rsp) (sameOutput : a.regs.get .rbp = b.regs.get .rbp)
     (grantsA : DataGrants rightsA site.code a) (grantsB : DataGrants rightsB site.code b) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute site.code a) ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute site.code b) := by
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute site.code b) ∧ events.length = site.code.length := by
   obtain ⟨eventsA, runA⟩ := wrapper_replay_image (one_profile_checked fast site) pcA imageA codeA grantsA
     (one_replay_frame site base a liveA pcA).2.2.1
   obtain ⟨eventsB, runB⟩ := wrapper_replay_image (one_profile_checked fast site) pcB imageB codeB grantsB
@@ -39,7 +39,7 @@ theorem profile_one_paired (fast : Bool) (site : OneSite) {base : Val}
   have matched : eventsA = eventsB := by
     rw [replay_observes runA, replay_observes runB,
       one_observations_public site base a b pcA pcB liveA liveB sameStack sameOutput]
-  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (matched.symm ▸ runB)⟩
+  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (matched.symm ▸ runB), by rw [replay_observes runA, wrapper_observations_length]⟩
 
 def finiteOne (s : Cpu) := execute OneSite.finiteZ.code s
 
@@ -72,8 +72,8 @@ theorem finite_finish_paired (fast : Bool) {base : Val} {rightsA rightsB : Autho
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (finiteReturned a) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (finiteReturned b) ∧
       ∃ copyEvents, LinkedReplay (profileWrapperFamily fast base) rightsA a copyEvents (finiteCopied a) ∧
-        LinkedReplay (profileWrapperFamily fast base) rightsB b copyEvents (finiteCopied b) := by
-  obtain ⟨front, runA, runB⟩ := profile_one_paired fast .finiteZ a b pcA pcB imageA imageB codeA codeB liveA liveB
+        LinkedReplay (profileWrapperFamily fast base) rightsB b copyEvents (finiteCopied b) ∧ events.length ≤ 100 := by
+  obtain ⟨front, runA, runB, oneCount⟩ := profile_one_paired fast .finiteZ a b pcA pcB imageA imageB codeA codeB liveA liveB
     sameStack sameOutput grantsA.oneGrants grantsB.oneGrants
   obtain ⟨spA, outA, aliveA, nextA⟩ := one_replay_frame .finiteZ base a liveA pcA
   obtain ⟨spB, outB, aliveB, nextB⟩ := one_replay_frame .finiteZ base b liveB pcB
@@ -93,7 +93,7 @@ theorem finite_finish_paired (fast : Bool) {base : Val} {rightsA rightsB : Autho
     outA.trans (sameOutput.trans outB.symm)
   have codeA' := runA.keeps_code ⟨codeA.code, codeA.separate⟩ imageA
   have codeB' := runB.keeps_code ⟨codeB.code, codeB.separate⟩ imageB
-  obtain ⟨mid, writeA, writeB, copiedA, copiedB⟩ := profile_output_copy_paired fast (finiteOne a) (finiteOne b)
+  obtain ⟨mid, writeA, writeB, copiedA, copiedB, copyCount⟩ := profile_output_copy_paired fast (finiteOne a) (finiteOne b)
     copyA copyB codeA' codeB' codeA codeB aliveA aliveB stack output
     (by rw [spA]; exact grantsA.stack) (by rw [spB]; exact grantsB.stack)
     (by rw [outA]; exact grantsA.output) (by rw [outB]; exact grantsB.output)
@@ -104,14 +104,16 @@ theorem finite_finish_paired (fast : Bool) {base : Val} {rightsA rightsB : Autho
     rw [show (finiteCopied b).rip = _ from copiedB.pc, copyB, BitVec.add_assoc]; rfl
   have finalA : (finiteCopied a).regs.get .rsp = a.regs.get .rsp := copiedA.stack.trans spA
   have finalB : (finiteCopied b).regs.get .rsp = b.regs.get .rsp := copiedB.stack.trans spB
-  obtain ⟨back, finishA, finishB⟩ := profile_return_paired fast true (finiteCopied a) (finiteCopied b) retA retB
+  obtain ⟨back, finishA, finishB, returnCount⟩ := profile_return_paired fast true (finiteCopied a) (finiteCopied b) retA retB
     (writeA.keeps_code ⟨codeA.code, codeA.separate⟩ codeA') (writeB.keeps_code ⟨codeB.code, codeB.separate⟩ codeB')
     codeA codeB copiedA.live copiedB.live grantsA.ret grantsB.ret
     (finalA.trans (sameStack.trans finalB.symm))
     (return_grants rightsA true (finiteCopied a) copiedA.live (by rw [finalA]; exact grantsA.retRead))
     (return_grants rightsB true (finiteCopied b) copiedB.live (by rw [finalB]; exact grantsB.retRead))
   exact ⟨front ++ (mid ++ back), runA.append (writeA.append finishA), runB.append (writeB.append finishB),
-    front ++ mid, runA.append writeA, runB.append writeB⟩
+    front ++ mid, runA.append writeA, runB.append writeB, by
+    simp only [List.length_append, oneCount, copyCount, returnCount]
+    decide +kernel⟩
 
 theorem finite_finish_result {base : Val} {rights : Authority} (s : Cpu)
     (pc : s.rip = base + 0x295#64) (live : s.ms = none)

@@ -62,14 +62,14 @@ theorem after_cube_args_paired (fast : Bool) (site : AfterCubeSite) {base : Val}
     (liveA : a.ms = none) (liveB : b.ms = none)
     (doneA : (execute site.args a).ms = none) (doneB : (execute site.args b).ms = none) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute site.args a) ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute site.args b) := by
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute site.args b) ∧ events.length = site.args.length := by
   obtain ⟨eventsA, runA⟩ := wrapper_replay_image (after_cube_args_checked fast site) pcA codeA grantsA
     (after_cube_args_grants site a rightsA liveA) doneA
   obtain ⟨eventsB, runB⟩ := wrapper_replay_image (after_cube_args_checked fast site) pcB codeB grantsB
     (after_cube_args_grants site b rightsB liveB) doneB
   have same : eventsA = eventsB := by
     rw [replay_observes runA, replay_observes runB, after_cube_args_public site liveA liveB (pcA.trans pcB.symm)]
-  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (same.symm ▸ runB)⟩
+  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (same.symm ▸ runB), by rw [replay_observes runA, wrapper_observations_length]⟩
 
 
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
@@ -106,12 +106,12 @@ theorem after_cube_setup_paired (fast : Bool) (site : AfterCubeSite) {base : Val
     (callB : PermittedAccesses rightsB (execute site.args b) site.call (callPush (execute site.args b))) :
     ∃ events,
       LinkedReplay (profileWrapperFamily fast base) rightsA a events (step site.call (execute site.args a)) ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsB b events (step site.call (execute site.args b)) := by
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events (step site.call (execute site.args b)) ∧ events.length ≤ 100 := by
   let readyA := execute site.args a
   let readyB := execute site.args b
   obtain ⟨callAtA, stackA, memA, activeA⟩ := after_cube_args_frame site a pcA liveA
   obtain ⟨callAtB, stackB, memB, activeB⟩ := after_cube_args_frame site b pcB liveB
-  obtain ⟨events, firstA, firstB⟩ := after_cube_args_paired fast site pcA pcB codeA codeB grantsA grantsB
+  obtain ⟨events, firstA, firstB, count⟩ := after_cube_args_paired fast site pcA pcB codeA codeB grantsA grantsB
     liveA liveB activeA activeB
   have imageA : loaded (profileWrapperBytes fast) base readyA := by
     intro j inside
@@ -136,6 +136,8 @@ theorem after_cube_setup_paired (fast : Bool) (site : AfterCubeSite) {base : Val
     rw [show readyA.rip = _ from callAtA, show readyB.rip = _ from callAtB]
     simp only [callPush, show readyA.regs.get .rsp = _ from stackA,
       show readyB.regs.get .rsp = _ from stackB, sameStack]
-  exact ⟨_, firstA.append actualA, firstB.append (matchEvents.symm ▸ actualB)⟩
+  exact ⟨_, firstA.append actualA, firstB.append (matchEvents.symm ▸ actualB), by
+    simp only [List.length_append, List.length_singleton, count]
+    cases site <;> decide +kernel⟩
 
 end Crypto.BlsG1Uncompress.X86_64

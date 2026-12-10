@@ -636,11 +636,11 @@ theorem profile_paired_scan_linked (fast : Bool) {base : Val} {rightsA rightsB :
       rightsB.readable (b.regs.get .rbx + BitVec.ofNat 64 j)) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute tailScan a) ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute tailScan b) ∧
-      Scanned a (execute tailScan a) ∧ Scanned b (execute tailScan b) := by
+      Scanned a (execute tailScan a) ∧ Scanned b (execute tailScan b) ∧ events.length = tailScan.length := by
   obtain ⟨ea, runA, seenA⟩ := profile_scan_linked_from_permissions fast a pcA imageA entryA aliveA inputA
   obtain ⟨eb, runB, seenB⟩ := profile_scan_linked_from_permissions fast b pcB imageB entryB aliveB inputB
   have samePc : a.rip = b.rip := pcA.trans pcB.symm
   have sameEvents : ea = eb := seenA.trans ((scan_observations_equal a b samePc sameInput aliveA aliveB).trans seenB.symm)
-  exact ⟨ea, runA, sameEvents.symm ▸ runB, scan_tail a aliveA, scan_tail b aliveB⟩
+  exact ⟨ea, runA, sameEvents.symm ▸ runB, scan_tail a aliveA, scan_tail b aliveB, (congrArg List.length seenA).trans (wrapper_observations_length _ _)⟩
 
 end Crypto.BlsG1Uncompress.X86_64

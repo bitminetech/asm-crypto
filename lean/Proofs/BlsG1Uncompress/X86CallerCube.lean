@@ -41,8 +41,8 @@ theorem caller_cube_paired {fast : Bool} {base : Val} {rightsA rightsB : Authori
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a events u ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b events v ∧
       CallerProductFacts base .cube a u (callerX a) (referenceValue (callerX a) (callerX a)) ∧
-      CallerProductFacts base .cube b v (callerX b) (referenceValue (callerX b) (callerX b)) := by
-  obtain ⟨s, t, _, pa, pb, fa, fb⟩ :=
+      CallerProductFacts base .cube b v (callerX b) (referenceValue (callerX b) (callerX b)) ∧ events.length ≤ 30302 := by
+  obtain ⟨s, t, _, pa, pb, fa, fb, parseCount⟩ :=
     caller_parser_route_paired left right stackEq inputEq header encoded compressed finite
   have validB : inputValue (maskedCallerEncoded b) < Crypto.BlsFpNeg.modulus := by
     unfold maskedCallerEncoded at validA ⊢
@@ -53,13 +53,14 @@ theorem caller_cube_paired {fast : Bool} {base : Val} {rightsA rightsB : Authori
     simpa only [CallerProduct.left, BitVec.ofNat_eq_ofNat, BitVec.add_zero] using xA
   have otherB : (readLimbs t.mem (t.regs.get .rsp + BitVec.ofNat 64 (CallerProduct.square.left))).value = callerX b := by
     simpa only [CallerProduct.left, BitVec.ofNat_eq_ofNat, BitVec.add_zero] using xB
-  obtain ⟨u, v, _, sa, sb, squareA, squareB⟩ :=
+  obtain ⟨u, v, _, sa, sb, squareA, squareB, squareCount⟩ :=
     caller_product_paired .square left right pa pb pcA pcB fa.live fb.live fa.stack fb.stack stackEq
       fa.checkpoint fb.checkpoint
       xA xB otherA otherB (caller_x_bound a) (caller_x_bound b)
-  exact caller_product_paired .cube left right sa sb squareA.pc squareB.pc squareA.live squareB.live
+  obtain ⟨x, y, es, xa, xb, cubeA, cubeB, cubeCount⟩ := caller_product_paired .cube left right sa sb squareA.pc squareB.pc squareA.live squareB.live
     squareA.stack squareB.stack stackEq squareA.checkpoint squareB.checkpoint squareA.retained squareB.retained squareA.product squareB.product
     (caller_x_bound a) (caller_x_bound b)
+  exact ⟨x, y, es, xa, xb, cubeA, cubeB, by omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

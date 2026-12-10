@@ -148,11 +148,11 @@ theorem adx_parser_setup_call_paired {base : Val} {rightsS rightsT : Authority} 
     (callT : Crypto.HMACSHA256.X86_64.PermittedAccesses rightsT (step adxParserSecond (step adxParserFirst t)) adxParserCall
       [⟨true, (step adxParserSecond (step adxParserFirst t)).regs.get .rsp - 8#64, 8⟩]) :
     ∃ events, LinkedReplay (adxWrapperFamily base) rightsS s events (step adxParserCall (step adxParserSecond (step adxParserFirst s))) ∧
-      LinkedReplay (adxWrapperFamily base) rightsT t events (step adxParserCall (step adxParserSecond (step adxParserFirst t))) := by
+      LinkedReplay (adxWrapperFamily base) rightsT t events (step adxParserCall (step adxParserSecond (step adxParserFirst t))) ∧ events.length = 3 := by
   have left := adx_parser_setup_call s pcS imageS liveS firstS secondS callS
   have right := adx_parser_setup_call t pcT imageT liveT firstT secondT callT
   have samePc : s.rip = t.rip := pcS.trans pcT.symm
   rw [← samePc, ← stack] at right
-  exact ⟨_, left, right⟩
+  exact ⟨_, left, right, rfl⟩
 
 end Crypto.BlsG1Uncompress.X86_64

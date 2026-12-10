@@ -63,7 +63,7 @@ theorem caller_finite_success_paired {fast : Bool} {base : Val} {ra rb : Authori
     (valid : Crypto.BlsFpFromBytes.inputValue (maskedCallerEncoded a) < modulus)
     (root : callerRoot a = some n)
     (envA : Environment (callerScope fast base a)) (envB : Environment (callerScope fast base b)) :
-    ∃ es x y, ScheduledSuccess fast base ra a envA es x ∧ ScheduledSuccess fast base rb b envB es y := by
+    ∃ es x y, ScheduledSuccess fast base ra a envA es x ∧ ScheduledSuccess fast base rb b envB es y ∧ es.length ≤ 572904 := by
   have publicHeader : (callerHeaderState a).regs.get .r12 = (callerHeaderState b).regs.get .r12 := by
     rw [caller_header_word left, caller_header_word right, header]
   have wants : callerWantsRoot a n ↔ callerWantsRoot b n := by unfold callerWantsRoot; rw [publicHeader]
@@ -71,41 +71,41 @@ theorem caller_finite_success_paired {fast : Bool} {base : Val} {ra rb : Authori
   have validB : Crypto.BlsFpFromBytes.inputValue (maskedCallerEncoded b) < modulus := by
     rw [show maskedCallerEncoded b = maskedCallerEncoded a by unfold maskedCallerEncoded; rw [encoded]]
     exact valid
-  obtain ⟨s, t, _, pa, pb, fa, fb⟩ :=
+  obtain ⟨s, t, _, pa, pb, fa, fb, signCount⟩ :=
     caller_signed_root_paired left right stackEq inputEq header encoded compressed finite valid root
-  obtain ⟨_, aa, ab, xa, xb⟩ := caller_select_root_paired left right stackEq publicHeader pa pb fa fb
+  obtain ⟨_, aa, ab, xa, xb, selectCount⟩ := caller_select_root_paired left right stackEq publicHeader pa pb fa fb
   have endState : ∃ es x y,
       Crypto.X86_64.Linked.LinkedReplay (completeFamily fast base) (callerAuthority fast base a ra) a es x ∧
       Crypto.X86_64.Linked.LinkedReplay (completeFamily fast base) (callerAuthority fast base b rb) b es y ∧
-      CallerSelectedRoot base true a x (finalRoot a n) ∧ CallerSelectedRoot base true b y (finalRoot b n) := by
+      CallerSelectedRoot base true a x (finalRoot a n) ∧ CallerSelectedRoot base true b y (finalRoot b n) ∧ es.length ≤ 572804 := by
     by_cases select : callerWantsRoot a n
     · have choice : decide (callerWantsRoot a n) = true := decide_eq_true select
       change CallerSelectedRoot base (decide (callerWantsRoot a n)) a _ n at xa
       change CallerSelectedRoot base (decide (callerWantsRoot a n)) b _ n at xb
       rw [choice] at xa xb
-      refine ⟨_, _, _, aa, ab, ?_, ?_⟩
+      refine ⟨_, _, _, aa, ab, ?_, ?_, by omega⟩
       · simpa only [finalRoot, if_pos select] using xa
       · simpa only [finalRoot, if_pos (wants.mp select)] using xb
     · have choice : decide (callerWantsRoot a n) = false := decide_eq_false select
       change CallerSelectedRoot base (decide (callerWantsRoot a n)) a _ n at xa
       change CallerSelectedRoot base (decide (callerWantsRoot a n)) b _ n at xb
       rw [choice] at xa xb
-      obtain ⟨x, y, es, ya, yb, fa, fb⟩ := caller_negate_root_paired left right stackEq aa ab xa xb (caller_root_bound root)
+      obtain ⟨x, y, es, ya, yb, fa, fb, count⟩ := caller_negate_root_paired left right stackEq aa ab xa xb (caller_root_bound root)
       exact ⟨es, x, y, ya, yb, by simpa only [finalRoot, if_neg select] using fa,
-        by simpa only [finalRoot, if_neg (fun h => select (wants.mpr h))] using fb⟩
-  obtain ⟨_, x, y, ca, cb, ya, yb⟩ := endState
+        by simpa only [finalRoot, if_neg (fun h => select (wants.mpr h))] using fb, by omega⟩
+  obtain ⟨_, x, y, ca, cb, ya, yb, selectedCount⟩ := endState
   have sameY : finalRoot a n = finalRoot b n := by
     by_cases sel : callerWantsRoot a n
     · rw [finalRoot, finalRoot, if_pos sel, if_pos (wants.mp sel)]
     · rw [finalRoot, finalRoot, if_neg sel, if_neg (fun h => sel (wants.mpr h))]
   have yb' : CallerSelectedRoot base true b y (finalRoot a n) := sameY.symm ▸ yb
-  obtain ⟨_, ra', rb', ma, mb⟩ := caller_finite_finish_paired left right stackEq outputEq ca cb ya yb'
+  obtain ⟨_, ra', rb', ma, mb, finishCount⟩ := caller_finite_finish_paired left right stackEq outputEq ca cb ya yb'
   have mb' : CallerFiniteFacts b (finiteReturned y) (callerX b) (finalRoot b n) := sameY ▸ mb
   have referenceA := caller_finite_final_reference left compressed finite valid root ma
   have referenceB := caller_finite_final_reference right (publicHeader ▸ compressed) (publicHeader ▸ finite) validB nB mb'
   obtain ⟨endA, successA⟩ := schedule_success left ra' envA ma.abi ma.status referenceA
   obtain ⟨endB, successB⟩ := schedule_success right rb' envB mb.abi mb.status referenceB
-  exact ⟨_, endA, endB, successA, successB⟩
+  exact ⟨_, endA, endB, successA, successB, by omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

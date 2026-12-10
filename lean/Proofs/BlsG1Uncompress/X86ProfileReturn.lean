@@ -29,14 +29,14 @@ theorem profile_return_paired (fast ok : Bool) {base : Val} {rightsA rightsB : A
     (sameStack : a.regs.get .rsp = b.regs.get .rsp)
     (grantsA : DataGrants rightsA (ReturnLane ok) a) (grantsB : DataGrants rightsB (ReturnLane ok) b) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute (ReturnLane ok) a) ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute (ReturnLane ok) b) := by
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute (ReturnLane ok) b) ∧ events.length = 9 := by
   obtain ⟨eventsA, runA⟩ := wrapper_replay_image (profile_return_checked fast ok) pcA imageA entryA grantsA
     (return_effect ok a liveA targetA).2.2.2.2
   obtain ⟨eventsB, runB⟩ := wrapper_replay_image (profile_return_checked fast ok) pcB imageB entryB grantsB
     (return_effect ok b liveB targetB).2.2.2.2
   have matched : eventsA = eventsB := by
     rw [replay_observes runA, replay_observes runB, return_events ok a liveA, return_events ok b liveB, pcA, pcB, sameStack]
-  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (matched.symm ▸ runB)⟩
+  exact ⟨eventsA, profile_wrapper_linked runA, profile_wrapper_linked (matched.symm ▸ runB), by rw [replay_observes runA, return_events ok a liveA]; rfl⟩
 
 theorem reject_after_child (fast : Bool) (site : StatusSite) {base : Val}
     {rightsA rightsB : Authority} (a b : Cpu)
@@ -61,7 +61,7 @@ theorem reject_after_child (fast : Bool) (site : StatusSite) {base : Val}
       x.regs.get .rax = 10#64 ∧ y.regs.get .rax = 10#64 ∧ x.mem = a.mem ∧ y.mem = b.mem := by
   let midA := execute site.path a
   let midB := execute site.path b
-  obtain ⟨front, pathA, pathB, routeA, routeB⟩ :=
+  obtain ⟨front, pathA, pathB, routeA, routeB, _⟩ :=
     status_paired fast site a b pcA pcB liveA liveB imageA imageB codeA codeB target
   have offset : (BitVec.ofNat 64 site.offset) + (9#64 + site.displacement) = BitVec.ofNat 64 (returnOffset false) := by
     cases site <;> decide +kernel
@@ -77,7 +77,7 @@ theorem reject_after_child (fast : Bool) (site : StatusSite) {base : Val}
     rw [routeB.memory, routeB.registers]; exact retB
   have finalStack : midA.regs.get .rsp = midB.regs.get .rsp := by
     rw [routeA.registers, routeB.registers, sameStack]
-  obtain ⟨back, endA, endB⟩ := profile_return_paired fast false midA midB nextA nextB finalCodeA finalCodeB
+  obtain ⟨back, endA, endB, _⟩ := profile_return_paired fast false midA midB nextA nextB finalCodeA finalCodeB
     codeA codeB routeA.live routeB.live finalRetA finalRetB finalStack
     (return_grants rightsA false midA routeA.live (by rw [show midA.regs = a.regs from routeA.registers]; exact readA))
     (return_grants rightsB false midB routeB.live (by rw [show midB.regs = b.regs from routeB.registers]; exact readB))

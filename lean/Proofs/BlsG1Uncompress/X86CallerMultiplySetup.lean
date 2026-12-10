@@ -115,7 +115,7 @@ theorem caller_product_setup {fast : Bool} {base : Val} {rightsA rightsB : Autho
       MultiplyEntered s (site.entry fast s) (CallerProduct.target fast base)
         (base + BitVec.ofNat 64 site.resume) (BitVec.ofNat 64 site.left) 0 (BitVec.ofNat 64 site.out) ∧
       MultiplyEntered t (site.entry fast t) (CallerProduct.target fast base)
-        (base + BitVec.ofNat 64 site.resume) (BitVec.ofNat 64 site.left) 0 (BitVec.ofNat 64 site.out) := by
+        (base + BitVec.ofNat 64 site.resume) (BitVec.ofNat 64 site.left) 0 (BitVec.ofNat 64 site.out) ∧ events.length ≤ priorEvents.length + 100 := by
   let u := execute site.args s
   let v := execute site.args t
   have setupA : ProductPrepared s u _ _ _ _ := product_prepared site s liveA
@@ -163,7 +163,10 @@ theorem caller_product_setup {fast : Bool} {base : Val} {rightsA rightsB : Autho
   exact ⟨_,
     (pathA.append (wrapper_in_complete (profile_wrapper_linked argsA))).append (wrapper_in_complete callA),
     (pathB.append (wrapper_in_complete (profile_wrapper_linked (same.symm ▸ argsB)))).append (wrapper_in_complete callB),
-    product_entered fast site s pcA liveA target, product_entered fast site t pcB liveB target⟩
+    product_entered fast site s pcA liveA target, product_entered fast site t pcB liveB target, by
+      simp only [List.length_append, List.length_singleton, replay_observes argsA, wrapper_observations_length]
+      have count : site.args.length + 1 ≤ 100 := by cases site <;> decide +kernel
+      omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

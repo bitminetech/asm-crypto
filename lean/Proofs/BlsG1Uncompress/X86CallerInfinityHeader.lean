@@ -26,7 +26,7 @@ private theorem caller_header_dispatch {fast : Bool} {base : Val} {ra rb : Autho
     (liveA : s.ms = none) (liveB : t.ms = none) (same : s.regs.get .r12 = t.regs.get .r12) :
     ∃ es, LinkedReplay (completeFamily fast base) (callerAuthority fast base a ra) a es (test.dispatch s) ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rb) b es (test.dispatch t) ∧
-      HeaderRoute s (test.dispatch s) test ∧ HeaderRoute t (test.dispatch t) test := by
+      HeaderRoute s (test.dispatch s) test ∧ HeaderRoute t (test.dispatch t) test ∧ es.length = events.length + 2 := by
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
   have target := caller_wrapper_target left test.targetOffset (by cases fast <;> cases test <;> decide +kernel)
@@ -37,10 +37,10 @@ private theorem caller_header_dispatch {fast : Bool} {base : Val} {ra rb : Autho
     rw [pc, show base + BitVec.ofNat 64 test.offset + 13#64 + test.displacement =
       base + (BitVec.ofNat 64 test.offset + (13#64 + test.displacement)) by simp only [BitVec.add_assoc], delta]
     exact target
-  obtain ⟨_, aa, bb, fa, fb, _⟩ := profile_paired_header_linked fast test s t pcA pcB
+  obtain ⟨_, aa, bb, fa, fb, _, count⟩ := profile_paired_header_linked fast test s t pcA pcB
     (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA) (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB liveA liveB same (atTarget s pcA) (atTarget t pcB)
-  exact ⟨_, pa.append (wrapper_in_complete aa), pb.append (wrapper_in_complete bb), fa, fb⟩
+  exact ⟨_, pa.append (wrapper_in_complete aa), pb.append (wrapper_in_complete bb), fa, fb, by simp only [List.length_append, count]⟩
 
 structure BeforeInfinity (o t : Cpu) : Prop where
   checkpoint : BeforeOutput o t
@@ -67,13 +67,13 @@ theorem caller_infinity_header_paired {fast : Bool} {base : Val} {ra rb : Author
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a ra) a es (infinityHeaderState a) ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rb) b es (infinityHeaderState b) ∧
       BeforeInfinity a (infinityHeaderState a) ∧ BeforeInfinity b (infinityHeaderState b) ∧
-      (infinityHeaderState a).rip = base + target ∧ (infinityHeaderState b).rip = base + target := by
-  obtain ⟨_, pa, pb, heads, atA, atB, la, lb⟩ := paired_caller_header left right stackEq inputEq header
+      (infinityHeaderState a).rip = base + target ∧ (infinityHeaderState b).rip = base + target ∧ es.length = 16 := by
+  obtain ⟨_, pa, pb, heads, atA, atB, la, lb, opening⟩ := paired_caller_header left right stackEq inputEq header
   have fa : BeforeInfinity a (callerHeaderState a) :=
     ⟨caller_header_before_output left, (caller_header_frame a left.live).1, (caller_header_pointers a left.live).1, la⟩
   have fb : BeforeInfinity b (callerHeaderState b) :=
     ⟨caller_header_before_output right, (caller_header_frame b right.live).1, (caller_header_pointers b right.live).1, lb⟩
-  obtain ⟨_, aa, ab, ea, eb⟩ := caller_header_dispatch .compressed left right pa pb atA atB la lb heads
+  obtain ⟨_, aa, ab, ea, eb, compressedCount⟩ := caller_header_dispatch .compressed left right pa pb atA atB la lb heads
   have nextA : (HeaderTest.compressed.dispatch (callerHeaderState a)).rip = base + 0x28#64 := by
     rw [ea.pc, atA]; simp [HeaderTest.taken, compressed, BitVec.add_assoc]
   have nextB : (HeaderTest.compressed.dispatch (callerHeaderState b)).rip = base + 0x28#64 := by
@@ -82,7 +82,7 @@ theorem caller_infinity_header_paired {fast : Bool} {base : Val} {ra rb : Author
   have sb := fb.branch eb
   have same : ∀ {s t : Cpu}, BeforeInfinity a s → BeforeInfinity b t → s.regs.get .r12 = t.regs.get .r12 :=
     fun f g => f.checkpoint.header.trans (heads.trans g.checkpoint.header.symm)
-  obtain ⟨_, ba, bb, ca, cb⟩ := caller_header_dispatch .infinity left right aa ab nextA nextB sa.live sb.live (same sa sb)
+  obtain ⟨_, ba, bb, ca, cb, infinityCount⟩ := caller_header_dispatch .infinity left right aa ab nextA nextB sa.live sb.live (same sa sb)
   have ta := sa.branch ca
   have tb := sb.branch cb
   have third {o s t : Cpu} (f : BeforeInfinity o s) (e : HeaderRoute s t .infinity)
@@ -90,7 +90,7 @@ theorem caller_infinity_header_paired {fast : Bool} {base : Val} {ra rb : Author
       t.rip = base + 0x35#64 := by
     rw [e.pc, atTest, f.checkpoint.header, equ]
     simp [HeaderTest.taken, infinity, BitVec.add_assoc]
-  obtain ⟨_, ja, jb, ka, kb⟩ := caller_header_dispatch .infinityHeader left right ba bb
+  obtain ⟨_, ja, jb, ka, kb, headerCount⟩ := caller_header_dispatch .infinityHeader left right ba bb
     (third sa ca nextA rfl) (third sb cb nextB heads.symm) ta.live tb.live (same ta tb)
   have decision : HeaderTest.infinityHeader.taken ((callerHeaderState a).regs.get .r12) =
       decide ((callerHeaderState a).regs.get .r12 ≠ 192#64) := by
@@ -111,7 +111,7 @@ theorem caller_infinity_header_paired {fast : Bool} {base : Val} {ra rb : Author
     by_cases exactHead : (callerHeaderState a).regs.get .r12 = 192#64 <;>
       simp [exactHead, HeaderTest.displacement, BitVec.add_assoc]
   exact ⟨_, ja, jb, ta.branch ka, tb.branch kb, last ta ka (third sa ca nextA rfl) rfl,
-    last tb kb (third sb cb nextB heads.symm) heads.symm⟩
+    last tb kb (third sb cb nextB heads.symm) heads.symm, by omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

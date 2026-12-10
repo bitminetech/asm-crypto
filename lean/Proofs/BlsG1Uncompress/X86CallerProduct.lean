@@ -125,8 +125,8 @@ theorem caller_product_paired {fast : Bool} {base : Val} {rightsA rightsB : Auth
     ∃ x y steps,
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a steps x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b steps y ∧
-      CallerProductFacts base site a x xA lA ∧ CallerProductFacts base site b y xB lB := by
-  obtain ⟨entered, ca, cb, ea, eb⟩ :=
+      CallerProductFacts base site a x xA lA ∧ CallerProductFacts base site b y xB lB ∧ steps.length ≤ events.length + 10100 := by
+  obtain ⟨entered, ca, cb, ea, eb, setupCount⟩ :=
     caller_product_setup site left right pathA pathB pcA pcB liveA liveB spA spB sameStack
   have readA := (caller_product_inputs left site spA ea).2
   have readB := (caller_product_inputs right site spB eb).2
@@ -140,13 +140,13 @@ theorem caller_product_paired {fast : Bool} {base : Val} {rightsA rightsB : Auth
   have child : ∃ x y steps,
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a steps x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b steps y ∧
-      ProductResult base site s (site.entry fast s) x ∧ ProductResult base site t (site.entry fast t) y := by
+      ProductResult base site s (site.entry fast s) x ∧ ProductResult base site t (site.entry fast t) y ∧ steps.length ≤ entered.length + 10000 := by
     cases fast
     · exact caller_standard_product_paired site left right ca cb spA spB same ea eb goodA goodB
     · exact caller_adx_product_paired site left right ca cb spA spB same ea eb goodA goodB
-  obtain ⟨x, y, steps, ra, rb, xa, xb⟩ := child
+  obtain ⟨x, y, steps, ra, rb, xa, xb, childCount⟩ := child
   exact ⟨x, y, steps, ra, rb, caller_product_result left site spA ea priorA inputA otherA xa,
-    caller_product_result right site spB eb priorB inputB otherB xb⟩
+    caller_product_result right site spB eb priorB inputB otherB xb, by omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

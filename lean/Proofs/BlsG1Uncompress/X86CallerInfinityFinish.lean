@@ -48,20 +48,20 @@ theorem caller_infinity_finish_paired {fast : Bool} {base : Val} {ra rb : Author
     (headB : (b.mem.readSize .b (b.regs.get .rdi)) &&& 255#64 = 192#64)
     (tailA : callerTailValid a = true) (tailB : callerTailValid b = true)
     (envA : Environment (callerScope fast base a)) (envB : Environment (callerScope fast base b)) :
-    ∃ es x y, ScheduledSuccess fast base ra a envA es x ∧ ScheduledSuccess fast base rb b envB es y := by
+    ∃ es x y, ScheduledSuccess fast base ra a envA es x ∧ ScheduledSuccess fast base rb b envB es y ∧ es.length ≤ events.length + 100 := by
   have ga := caller_infinity_access left fa pcA
   have gb := caller_infinity_access right fb pcB
   have atA := infinity_site_frame pcA fa.live
   have atB := infinity_site_frame pcB fb.live
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
-  obtain ⟨_, stagesA, stagesB, endA, endB, imgA, imgB⟩ :=
+  obtain ⟨_, stagesA, stagesB, endA, endB, imgA, imgB, storeCount⟩ :=
     profile_paired_infinity_stores fast s t pcA pcB
       (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA) (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
       codeA codeB fa.live fb.live (by rw [fa.stack, fb.stack, stackEq])
       (by rw [fa.checkpoint.output, fb.checkpoint.output, outputEq]) ga.writeX gb.writeX ga.writeY gb.writeY ga.writeZ gb.writeZ
   have target := caller_wrapper_target left 0x3d3 (by cases fast <;> decide +kernel)
-  obtain ⟨_, jumpA, jumpB, posA, posB⟩ := profile_paired_infinity_jump fast _ _ endA endB imgA imgB
+  obtain ⟨_, jumpA, jumpB, posA, posB, jumpCount⟩ := profile_paired_infinity_jump fast _ _ endA endB imgA imgB
     codeA codeB atA.2.2.2.2.2.2.1 atB.2.2.2.2.2.2.1 target
   have jumpFacts {u : Cpu} (pc : (infinityZ u).rip = base + 0x112#64)
       (live : (infinityZ u).ms = none) :
@@ -80,7 +80,7 @@ theorem caller_infinity_finish_paired {fast : Bool} {base : Val} {ra rb : Author
   have walkB := pb.append (wrapper_in_complete (stagesB.append jumpB))
   have returnA := caller_return_target left walkA spA
   have returnB := caller_return_target right walkB spB
-  obtain ⟨_, retA, retB⟩ := profile_return_paired fast true (infinityReturn s) (infinityReturn t) posA posB
+  obtain ⟨_, retA, retB, returnCount⟩ := profile_return_paired fast true (infinityReturn s) (infinityReturn t) posA posB
     (jumpA.keeps_code ⟨codeA.code, codeA.separate⟩ imgA) (jumpB.keeps_code ⟨codeB.code, codeB.separate⟩ imgB)
     codeA codeB ja.2.2 jb.2.2 returnA returnB (by rw [spA, spB, stackEq])
     (return_grants _ true _ ja.2.2 (caller_return_read left spA))
@@ -128,7 +128,10 @@ theorem caller_infinity_finish_paired {fast : Bool} {base : Val} {ra rb : Author
   obtain ⟨abiB, statusB, refB⟩ := result right fb pcB pb walkB gb jb.2.1 jb.2.2 spB headB tailB
   obtain ⟨x, xa⟩ := schedule_success left (walkA.append (wrapper_in_complete retA)) envA abiA statusA refA
   obtain ⟨y, yb⟩ := schedule_success right (walkB.append (wrapper_in_complete retB)) envB abiB statusB refB
-  exact ⟨_, x, y, xa, yb⟩
+  exact ⟨_, x, y, xa, yb, by
+    simp only [List.length_append, storeCount, jumpCount, returnCount]
+    have bound : (OneSite.code .infinityX).length + (OneSite.code .infinityY).length + zeroCode.length + 1 + 9 ≤ 100 := by decide +kernel
+    omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

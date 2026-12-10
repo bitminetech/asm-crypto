@@ -108,14 +108,14 @@ theorem paired_standard_caller_parser {base : Val} (a b : StandardParserEntry (s
     (same : SamePublic a.invocation b.invocation) :
     ∃ x y events, LinkedReplay (completeFamily false base) a.authority a.cpu events x ∧
       LinkedReplay (completeFamily false base) b.authority b.cpu events y ∧
-      ParserFacts base a.cpu x a.invocation.bytes ∧ ParserFacts base b.cpu y b.invocation.bytes := by
+      ParserFacts base a.cpu x a.invocation.bytes ∧ ParserFacts base b.cpu y b.invocation.bytes ∧ events.length ≤ 10000 := by
   let c := a.invocation
   let d := b.invocation
   by_cases accept : c.valid
   · have accept' : d.valid := (public_valid same).mp accept
     have rA := call_ready c accept
     have rB := call_ready d accept'
-    obtain ⟨_, _, _, _, runA⟩ := accept_path c accept rA
+    obtain ⟨early, setup, middle, late, runA⟩ := accept_path c accept rA
     obtain ⟨_, _, _, _, runB⟩ := accept_path d accept' rB
     have matchEvents := public_accept same accept accept' runA runB
     have childA := child_standard_parser_family (base := base) runA.linked
@@ -131,13 +131,17 @@ theorem paired_standard_caller_parser {base : Val} (a b : StandardParserEntry (s
     have returnB := rB.return_facts
     refine ⟨finished c.cpu, finished d.cpu, _, ((liftedA.sumRight _).sumRight _).sumLeft _,
       ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_, vA.1⟩,
-      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, vB.1⟩⟩
+      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, vB.1⟩, ?_⟩
     · rw [vA.2, Crypto.BlsFpFromBytes.status, Crypto.BlsFpFromBytes.reference_valid _ accept]; rfl
     · exact fun p stk dst => childA.keeps_unwritable p (fun h => (c.permissions.write p h).elim stk dst)
     · rw [vB.2, Crypto.BlsFpFromBytes.status, Crypto.BlsFpFromBytes.reference_valid _ accept']; rfl
     · exact fun p stk dst => childB.keeps_unwritable p (fun h => (d.permissions.write p h).elim stk dst)
+    · change (early ++ setup ++ edgeEvents c.cpu ++ middle ++ late).length ≤ 10000
+      simp only [List.length_append, edgeEvents, List.length_singleton, runA.entry.event_count,
+        runA.setup.event_count, runA.child.event_count, runA.tail.event_count]
+      decide +kernel
   · have reject' : ¬d.valid := mt (public_valid same).mpr accept
-    obtain ⟨_, _, runA⟩ := reject_path c accept
+    obtain ⟨early, late, runA⟩ := reject_path c accept
     obtain ⟨_, _, runB⟩ := reject_path d reject'
     have matchEvents := public_reject same accept reject' runA runB
     have childA := child_standard_parser_family (base := base) runA.linked
@@ -153,7 +157,7 @@ theorem paired_standard_caller_parser {base : Val} (a b : StandardParserEntry (s
     have noneB := (standard_parser_reject_result d reject').1
     refine ⟨rejection c.cpu, rejection d.cpu, _, ((liftedA.sumRight _).sumRight _).sumLeft _,
       ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_, ?_⟩,
-      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, ?_⟩⟩
+      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, ?_⟩, ?_⟩
     · rw [returnA.result, Crypto.BlsFpFromBytes.status, noneA]; rfl
     · exact fun p stk dst => childA.keeps_unwritable p (fun h => (c.permissions.write p h).elim stk dst)
     · intro decoded impossible
@@ -164,6 +168,9 @@ theorem paired_standard_caller_parser {base : Val} (a b : StandardParserEntry (s
     · intro decoded impossible
       rw [noneB] at impossible
       cases impossible
+    · change (early ++ late).length ≤ 10000
+      simp only [List.length_append, runA.entry.event_count, runA.tail.event_count]
+      decide +kernel
 
 set_option maxHeartbeats 400000 in
 theorem standard_caller_parser_paired {base : Val} {rightsA rightsB : Authority} {a b : Cpu}
@@ -176,8 +183,8 @@ theorem standard_caller_parser_paired {base : Val} {rightsA rightsB : Authority}
     ∃ x y events,
       LinkedReplay (completeFamily false base) (callerAuthority false base a rightsA) a events x ∧
       LinkedReplay (completeFamily false base) (callerAuthority false base b rightsB) b events y ∧
-      CallerParserFacts base a x ∧ CallerParserFacts base b y := by
-  obtain ⟨events, pa, pb, fa, fb⟩ :=
+      CallerParserFacts base a x ∧ CallerParserFacts base b y ∧ events.length ≤ 10100 := by
+  obtain ⟨events, pa, pb, fa, fb, prefixCount⟩ :=
     caller_finite_prefix_paired left right stackEq inputEq header compressed finite
   let ta := afterMask (callerFiniteState a)
   let tb := afterMask (callerFiniteState b)
@@ -226,12 +233,13 @@ theorem standard_caller_parser_paired {base : Val} {rightsA rightsB : Authority}
       simp only [Crypto.X86_64.read64_write64]
     · unfold Invocation.valid
       rw [ba, bb, masked]
-  obtain ⟨x,y,tail,xa,yb,ra,rb⟩ := paired_standard_caller_parser ca cb same
+  obtain ⟨x, y, tail, xa, yb, ra, rb, childCount⟩ := paired_standard_caller_parser ca cb same
   rw [ba] at ra
   rw [bb] at rb
   exact ⟨x, y, _, pa.append xa, pb.append yb,
     caller_parser_result left fa.checkpoint fa.stack sa oa ma ra,
-    caller_parser_result right fb.checkpoint fb.stack sb ob mb rb⟩
+    caller_parser_result right fb.checkpoint fb.stack sb ob mb rb,
+    by simp only [List.length_append]; omega⟩
 
 end
 
@@ -272,14 +280,14 @@ theorem paired_adx_caller_parser {base : Val} (a b : ADXParserEntry (adxParseAt 
     (same : SamePublic a.invocation b.invocation) :
     ∃ x y events, LinkedReplay (completeFamily true base) a.authority a.cpu events x ∧
       LinkedReplay (completeFamily true base) b.authority b.cpu events y ∧
-      ParserFacts base a.cpu x a.invocation.bytes ∧ ParserFacts base b.cpu y b.invocation.bytes := by
+      ParserFacts base a.cpu x a.invocation.bytes ∧ ParserFacts base b.cpu y b.invocation.bytes ∧ events.length ≤ 10000 := by
   let c := a.invocation
   let d := b.invocation
   by_cases accept : c.valid
   · have accept' : d.valid := (public_valid same).mp accept
     have rA := call_ready c accept
     have rB := call_ready d accept'
-    obtain ⟨_, _, _, _, runA⟩ := accept_path c accept rA
+    obtain ⟨early, setup, middle, late, runA⟩ := accept_path c accept rA
     obtain ⟨_, _, _, _, runB⟩ := accept_path d accept' rB
     have matchEvents := public_accept same accept accept' runA runB
     have childA := child_adx_parser_family (base := base) runA.linked
@@ -295,13 +303,17 @@ theorem paired_adx_caller_parser {base : Val} (a b : ADXParserEntry (adxParseAt 
     have returnB := rB.return_facts
     refine ⟨finished c.cpu, finished d.cpu, _, ((liftedA.sumRight _).sumRight _).sumLeft _,
       ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_, vA.1⟩,
-      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, vB.1⟩⟩
+      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, vB.1⟩, ?_⟩
     · rw [vA.2, Crypto.BlsFpFromBytes.status, Crypto.BlsFpFromBytes.reference_valid _ accept]; rfl
     · exact fun p stk dst => childA.keeps_unwritable p (fun h => (c.permissions.write p h).elim stk dst)
     · rw [vB.2, Crypto.BlsFpFromBytes.status, Crypto.BlsFpFromBytes.reference_valid _ accept']; rfl
     · exact fun p stk dst => childB.keeps_unwritable p (fun h => (d.permissions.write p h).elim stk dst)
+    · change (early ++ setup ++ edgeEvents c.cpu ++ middle ++ late).length ≤ 10000
+      simp only [List.length_append, edgeEvents, List.length_singleton, runA.entry.event_count,
+        runA.setup.event_count, runA.child.event_count, runA.tail.event_count]
+      decide +kernel
   · have reject' : ¬d.valid := mt (public_valid same).mpr accept
-    obtain ⟨_, _, runA⟩ := reject_path c accept
+    obtain ⟨early, late, runA⟩ := reject_path c accept
     obtain ⟨_, _, runB⟩ := reject_path d reject'
     have matchEvents := public_reject same accept reject' runA runB
     have childA := child_adx_parser_family (base := base) runA.linked
@@ -317,7 +329,7 @@ theorem paired_adx_caller_parser {base : Val} (a b : ADXParserEntry (adxParseAt 
     have noneB := (adx_parser_reject_result d reject').1
     refine ⟨rejection c.cpu, rejection d.cpu, _, ((liftedA.sumRight _).sumRight _).sumLeft _,
       ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_, ?_⟩,
-      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, ?_⟩⟩
+      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, ?_⟩, ?_⟩
     · rw [returnA.result, Crypto.BlsFpFromBytes.status, noneA]; rfl
     · exact fun p stk dst => childA.keeps_unwritable p (fun h => (c.permissions.write p h).elim stk dst)
     · intro decoded impossible
@@ -328,6 +340,9 @@ theorem paired_adx_caller_parser {base : Val} (a b : ADXParserEntry (adxParseAt 
     · intro decoded impossible
       rw [noneB] at impossible
       cases impossible
+    · change (early ++ late).length ≤ 10000
+      simp only [List.length_append, runA.entry.event_count, runA.tail.event_count]
+      decide +kernel
 
 set_option maxHeartbeats 400000 in
 theorem adx_caller_parser_paired {base : Val} {rightsA rightsB : Authority} {a b : Cpu}
@@ -340,8 +355,8 @@ theorem adx_caller_parser_paired {base : Val} {rightsA rightsB : Authority} {a b
     ∃ x y events,
       LinkedReplay (completeFamily true base) (callerAuthority true base a rightsA) a events x ∧
       LinkedReplay (completeFamily true base) (callerAuthority true base b rightsB) b events y ∧
-      CallerParserFacts base a x ∧ CallerParserFacts base b y := by
-  obtain ⟨events, pa, pb, fa, fb⟩ :=
+      CallerParserFacts base a x ∧ CallerParserFacts base b y ∧ events.length ≤ 10100 := by
+  obtain ⟨events, pa, pb, fa, fb, prefixCount⟩ :=
     caller_finite_prefix_paired left right stackEq inputEq header compressed finite
   let ta := afterMask (callerFiniteState a)
   let tb := afterMask (callerFiniteState b)
@@ -390,12 +405,13 @@ theorem adx_caller_parser_paired {base : Val} {rightsA rightsB : Authority} {a b
       simp only [Crypto.X86_64.read64_write64]
     · unfold Invocation.valid
       rw [ba, bb, masked]
-  obtain ⟨x,y,tail,xa,yb,ra,rb⟩ := paired_adx_caller_parser ca cb same
+  obtain ⟨x, y, tail, xa, yb, ra, rb, childCount⟩ := paired_adx_caller_parser ca cb same
   rw [ba] at ra
   rw [bb] at rb
   exact ⟨x, y, _, pa.append xa, pb.append yb,
     caller_parser_result left fa.checkpoint fa.stack sa oa ma ra,
-    caller_parser_result right fb.checkpoint fb.stack sb ob mb rb⟩
+    caller_parser_result right fb.checkpoint fb.stack sb ob mb rb,
+    by simp only [List.length_append]; omega⟩
 
 end
 

@@ -31,10 +31,10 @@ theorem profile_paired_scan_and_tail (fast : Bool) {base : Val} {rightsA rightsB
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute tailDecision a') ∧
       LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute tailDecision b') ∧
       Scanned a a' ∧ Scanned b b' ∧ TailRouted a' (execute tailDecision a') ∧
-      TailRouted b' (execute tailDecision b') ∧ (execute tailDecision a').rip = (execute tailDecision b').rip := by
+      TailRouted b' (execute tailDecision b') ∧ (execute tailDecision a').rip = (execute tailDecision b').rip ∧ events.length = tailScan.length + 2 := by
   let a' := execute tailScan a
   let b' := execute tailScan b
-  obtain ⟨scanEvents, scanA, scanB, resultA, resultB⟩ := profile_paired_scan_linked fast a b pcA pcB imageA imageB
+  obtain ⟨scanEvents, scanA, scanB, resultA, resultB, countScan⟩ := profile_paired_scan_linked fast a b pcA pcB imageA imageB
     entryA entryB aliveA aliveB sameInput inputA inputB
   have nextA : a'.rip = base + 0x67#64 := by rw [resultA.pc, pcA, BitVec.add_assoc]; rfl
   have nextB : b'.rip = base + 0x67#64 := by rw [resultB.pc, pcB, BitVec.add_assoc]; rfl
@@ -56,9 +56,9 @@ theorem profile_paired_scan_and_tail (fast : Bool) {base : Val} {rightsA rightsB
   have targetB : canonical (b'.rip + 9#64 + 0x37a#64) = true := by
     rw [nextB]
     simpa only [BitVec.add_assoc, show 103#64 + (9#64 + 890#64) = 1002#64 from by decide] using invalidTarget
-  obtain ⟨tailEvents, tailA, tailB, routeA, routeB, sameNext⟩ :=
+  obtain ⟨tailEvents, tailA, tailB, routeA, routeB, sameNext, countTail⟩ :=
     profile_paired_tail_linked fast a' b' nextA nextB loadedA loadedB entryA entryB resultA.live resultB.live zeroSame targetA targetB
-  exact ⟨scanEvents ++ tailEvents, scanA.append tailA, scanB.append tailB, resultA, resultB, routeA, routeB, sameNext⟩
+  exact ⟨scanEvents ++ tailEvents, scanA.append tailA, scanB.append tailB, resultA, resultB, routeA, routeB, sameNext, by simp only [List.length_append, countScan, countTail]⟩
 
 theorem profile_paired_valid_infinity_scan_return (fast : Bool) {base : Val} {rightsA rightsB : Authority} (a b : Cpu)
     (pcA : a.rip = base + 0x42#64) (pcB : b.rip = base + 0x42#64)
@@ -102,7 +102,7 @@ theorem profile_paired_valid_infinity_scan_return (fast : Bool) {base : Val} {ri
   let b0 := execute tailScan b
   let a' := execute tailDecision a0
   let b' := execute tailDecision b0
-  obtain ⟨prefixEvents, pathA, pathB, sa, sb, ra, rb, _⟩ := profile_paired_scan_and_tail fast a b pcA pcB imageA imageB
+  obtain ⟨prefixEvents, pathA, pathB, sa, sb, ra, rb, _, _⟩ := profile_paired_scan_and_tail fast a b pcA pcB imageA imageB
     entryA entryB liveA liveB sameInput inputA inputB sameTail invalidTarget
   have zeroA : a0.regs.get .rax = 0#64 := (scanned_infinity_bytes a liveA).mpr validTail
   have zeroB : b0.regs.get .rax = 0#64 := (scanned_infinity_bytes b liveB).mpr (sameTail.symm.trans validTail)
@@ -153,7 +153,7 @@ theorem profile_paired_invalid_tail_return (fast : Bool) {base : Val} {rightsA r
       (execute (ReturnLane false) a').mem = a.mem ∧ (execute (ReturnLane false) b').mem = b.mem := by
   let a' := execute tailDecision a
   let b' := execute tailDecision b
-  obtain ⟨prefixEvents, runA, runB, ra, rb, _⟩ := profile_paired_tail_linked fast a b pcA pcB imageA imageB entryA entryB
+  obtain ⟨prefixEvents, runA, runB, ra, rb, _, _⟩ := profile_paired_tail_linked fast a b pcA pcB imageA imageB entryA entryB
     aliveA aliveB (by simp [badA, badB]) targetA targetB
   have nextA : a'.rip = base + BitVec.ofNat 64 (returnOffset false) := by
     rw [ra.pc, pcA]; simp [badA, returnOffset, BitVec.add_assoc]
@@ -180,7 +180,7 @@ theorem profile_paired_invalid_tail_return (fast : Bool) {base : Val} {rightsA r
   have grantB : DataGrants rightsB (ReturnLane false) b' := by
     apply return_grants rightsB false b' rb.live
     rw [rb.registers]; exact readB
-  obtain ⟨suffixEvents, endA, endB⟩ := profile_return_paired fast false a' b' nextA nextB loadedA loadedB
+  obtain ⟨suffixEvents, endA, endB, _⟩ := profile_return_paired fast false a' b' nextA nextB loadedA loadedB
     entryA entryB ra.live rb.live retA retB stack grantA grantB
   exact ⟨prefixEvents ++ suffixEvents, runA.append endA, runB.append endB,
     (return_effect false a' ra.live retA).1, (return_effect false b' rb.live retB).1,
@@ -227,7 +227,7 @@ theorem profile_paired_invalid_scan_return (fast : Bool) {base : Val} {rightsA r
       (execute (ReturnLane false) (execute tailDecision b')).mem = b.mem := by
   let a' := execute tailScan a
   let b' := execute tailScan b
-  obtain ⟨scanEvents, scanA, scanB, sa, sb⟩ := profile_paired_scan_linked fast a b pcA pcB imageA imageB
+  obtain ⟨scanEvents, scanA, scanB, sa, sb, _⟩ := profile_paired_scan_linked fast a b pcA pcB imageA imageB
     entryA entryB aliveA aliveB sameInput inputA inputB
   have nextA : a'.rip = base + 0x67#64 := by rw [sa.pc, pcA, BitVec.add_assoc]; rfl
   have nextB : b'.rip = base + 0x67#64 := by rw [sb.pc, pcB, BitVec.add_assoc]; rfl

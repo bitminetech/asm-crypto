@@ -115,13 +115,13 @@ theorem caller_root_paired {fast : Bool} {base : Val} {rightsA rightsB : Authori
     ∃ x y events,
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a events x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b events y ∧
-      CallerRootFacts base a x ∧ CallerRootFacts base b y := by
-  obtain ⟨s, t, _, sa, sb, fa, fb⟩ :=
+      CallerRootFacts base a x ∧ CallerRootFacts base b y ∧ events.length ≤ 552502 := by
+  obtain ⟨s, t, _, sa, sb, fa, fb, addCount⟩ :=
     caller_rhs_paired left right stackEq inputEq header encoded compressed finite validA
   have canonicalTarget := caller_sqrt_target left .sqrt 0 (by cases fast <;> decide +kernel)
   change canonical (afterCubeTarget base .sqrt + 0#64) = true at canonicalTarget
   rw [BitVec.add_zero] at canonicalTarget
-  obtain ⟨head, pa, pb, ea, eb⟩ :=
+  obtain ⟨head, pa, pb, ea, eb, setupCount⟩ :=
     caller_after_setup .sqrt left right sa sb fa.pc fb.pc fa.live fb.live fa.stack fb.stack stackEq canonicalTarget
   have va := caller_sqrt_input left fa ea
   have vb := caller_sqrt_input right fb eb
@@ -146,7 +146,7 @@ theorem caller_root_paired {fast : Bool} {base : Val} {rightsA rightsB : Authori
       simp only [Crypto.X86_64.read64_write64]
     · unfold accepted
       rw [cpuA, cpuB, va, vb, sameX]
-  obtain ⟨x, y, tail, _, ra, rb, xa, xb⟩ := paired_sqrt_child same
+  obtain ⟨x, y, tail, sqrtCount, ra, rb, xa, xb⟩ := paired_sqrt_child same
   have liftA : LinkedReplay (sqrtFamily fast base) (callerAuthority fast base a rightsA) ca.cpu tail x :=
     ra.weakenPermissions (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1)
   have liftB : LinkedReplay (sqrtFamily fast base) (callerAuthority fast base b rightsB) cb.cpu tail y :=
@@ -159,7 +159,10 @@ theorem caller_root_paired {fast : Bool} {base : Val} {rightsA rightsB : Authori
     caller_sqrt_result (call := cb) right fb (cpuB ▸ eb) inputB xb
   rw [cpuA] at liftA
   rw [cpuB] at liftB
-  exact ⟨x, y, _, pa.append (liftA.sumLeft _), pb.append (liftB.sumLeft _), faOut, fbOut⟩
+  exact ⟨x, y, _, pa.append (liftA.sumLeft _), pb.append (liftB.sumLeft _), faOut, fbOut, by
+    simp only [List.length_append]
+    change tail.length ≤ 512000 at sqrtCount
+    omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

@@ -84,7 +84,7 @@ theorem caller_after_setup {fast : Bool} {base : Val} {rightsA rightsB : Authori
     ∃ steps,
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a steps (site.enter s) ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b steps (site.enter t) ∧
-      AfterCubeEdge site base s (site.enter s) ∧ AfterCubeEdge site base t (site.enter t) := by
+      AfterCubeEdge site base s (site.enter s) ∧ AfterCubeEdge site base t (site.enter t) ∧ steps.length ≤ events.length + 100 := by
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
   have permitted {caller before : Cpu} {rights : Authority} (res : CallerResources fast base rights caller)
@@ -105,13 +105,13 @@ theorem caller_after_setup {fast : Bool} {base : Val} {rightsA rightsB : Authori
       (callerAuthority fast base caller rights).writable (ready.regs.get .rsp - 8#64 + BitVec.ofNat 64 j)
     simp only [address]
     exact caller_write res _ (caller_parser_slot res j fits)
-  obtain ⟨_, x, y⟩ := after_cube_setup_paired fast site pcA pcB
+  obtain ⟨_, x, y, count⟩ := after_cube_setup_paired fast site pcA pcB
     (pathA.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
     (pathB.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB liveA liveB (by rw [spA, spB, sameStack])
     (permitted left pcA liveA spA) (permitted right pcB liveB spB)
   exact ⟨_, pathA.append (wrapper_in_complete x), pathB.append (wrapper_in_complete y),
-    after_cube_edge site s pcA liveA target, after_cube_edge site t pcB liveB target⟩
+    after_cube_edge site s pcA liveA target, after_cube_edge site t pcB liveB target, by simp only [List.length_append]; omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

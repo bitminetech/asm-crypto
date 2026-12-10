@@ -39,7 +39,7 @@ theorem caller_select_root_paired {fast : Bool} {base : Val} {rightsA rightsB : 
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a es (execute selectSignCode s) ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b es (execute selectSignCode t) ∧
       CallerSelectedRoot base keep a (execute selectSignCode s) n ∧
-      CallerSelectedRoot base keep b (execute selectSignCode t) n := by
+      CallerSelectedRoot base keep b (execute selectSignCode t) n ∧ es.length ≤ events.length + 100 := by
   have target : canonical (base + 0x295#64) = true :=
     caller_wrapper_target left 0x295 (by cases fast <;> decide +kernel)
   have signRead {o x : Cpu} {rights : Authority} (res : CallerResources fast base rights o)
@@ -57,7 +57,7 @@ theorem caller_select_root_paired {fast : Bool} {base : Val} {rightsA rightsB : 
       (by change _ ≤ 1368; decide)) j fits
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
-  obtain ⟨_, ra, rb⟩ := select_sign_paired fast s t fa.pc fb.pc fa.live fb.live
+  obtain ⟨_, ra, rb, count⟩ := select_sign_paired fast s t fa.pc fb.pc fa.live fb.live
     (by rw [fa.stack, fb.stack, stackEq])
     (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
     (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
@@ -90,7 +90,7 @@ theorem caller_select_root_paired {fast : Bool} {base : Val} {rightsA rightsB : 
     · rw [memory, stack, f.x]
     · rw [memory, stack, f.y]
   exact ⟨_, pa.append (wrapper_in_complete ra), pb.append (wrapper_in_complete rb),
-    result fa rfl, result fb headerEq.symm⟩
+    result fa rfl, result fb headerEq.symm, by simp only [List.length_append]; omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

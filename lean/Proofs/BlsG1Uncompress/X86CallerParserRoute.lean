@@ -44,22 +44,22 @@ theorem caller_parser_route_paired {fast : Bool} {base : Val} {rightsA rightsB :
     ∃ x y events,
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a events x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b events y ∧
-      ParserRouteFacts base a x ∧ ParserRouteFacts base b y := by
+      ParserRouteFacts base a x ∧ ParserRouteFacts base b y ∧ events.length ≤ 10102 := by
   have parsed : ∃ x y events,
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a events x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b events y ∧
-      CallerParserFacts base a x ∧ CallerParserFacts base b y := by
+      CallerParserFacts base a x ∧ CallerParserFacts base b y ∧ events.length ≤ 10100 := by
     cases fast
     · exact standard_caller_parser_paired left right stackEq inputEq header encoded compressed finite
     · exact adx_caller_parser_paired left right stackEq inputEq header encoded compressed finite
-  obtain ⟨x, y, _, pa, pb, fa, fb⟩ := parsed
+  obtain ⟨x, y, _, pa, pb, fa, fb, parseCount⟩ := parsed
   obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
   obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
-  obtain ⟨events, ra, rb, za, zb⟩ := status_paired fast .parse x y fa.pc fb.pc fa.live fb.live
+  obtain ⟨events, ra, rb, za, zb, statusCount⟩ := status_paired fast .parse x y fa.pc fb.pc fa.live fb.live
     (pa.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
     (pb.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
     codeA codeB (caller_wrapper_target left 0x3ea (by cases fast <;> decide +kernel))
   exact ⟨_, _, _, pa.append (wrapper_in_complete ra), pb.append (wrapper_in_complete rb),
-    parser_route_result fa za, parser_route_result fb zb⟩
+    parser_route_result fa za, parser_route_result fb zb, by simp only [List.length_append]; omega⟩
 
 end Crypto.BlsG1Uncompress.X86_64
