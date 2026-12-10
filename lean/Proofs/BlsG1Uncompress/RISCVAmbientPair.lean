@@ -1,0 +1,81 @@
+import Proofs.BlsG1Uncompress.RISCVSerialPair
+import Proofs.BlsG1Uncompress.RISCVSailReplay
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 5000000
+
+namespace Crypto.BlsG1Uncompress.RISCV64
+open Crypto.Baseline (BorrowScope CallAccess)
+open Crypto.RISCV64 (CPU Addr Access BorrowAgreement MemorySchedule memoryEvent)
+open Crypto.RISCV64.SailPort
+open Crypto.BlsFp6Mul.RISCV64 (view view_register view_mem)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+
+theorem result_across_schedule {base : Addr} {s proofOut serial actual : CPU} (h : CallerMemory s)
+    (result : SerialResult s proofOut) (shown : proofOut = view (scope base s) serial)
+    (agreement : BorrowAgreement (scope base s).protected serial actual) :
+    SerialResult s actual := by
+  have reg (r : Crypto.RISCV64.Reg) : proofOut.reg r = actual.reg r := by
+    rw [shown, view_register]
+    change (if r = 0#5 then 0#64 else serial.regs[r.toNat]) = (if r = 0#5 then 0#64 else actual.regs[r.toNat])
+    rw [agreement.registers]
+  have word (off : Nat) (fits : off + 48 ≤ 144) :
+      readWords proofOut.mem (outputField s off).base = readWords actual.mem (outputField s off).base := by
+    apply Crypto.BlsFp12Conjugate.words_agree _ _ (output_field_valid h off fits)
+    intro p contains
+    have held : (scope base s).exclusive p := Or.inr (output_field_subset h off fits p contains)
+    rw [shown, view_mem, sqrt_restricted_cell_exclusive _ _ p held]
+    exact agreement.memory p (Or.inr held)
+  have x : readWords proofOut.mem (s.reg 11#5) = readWords actual.mem (s.reg 11#5) := by
+    simpa only [outputField, BitVec.add_zero] using word 0 (by decide)
+  refine ⟨(reg _).symm.trans result.status, (reg _).symm.trans result.stack, ?_⟩
+  intro point ref
+  have coords := result.coordinates point ref
+  unfold readPoint at coords ⊢
+  have y : readWords proofOut.mem (s.reg 11#5 + 48#64) = readWords actual.mem (s.reg 11#5 + 48#64) :=
+    word 48 (by decide)
+  have z : readWords proofOut.mem (s.reg 11#5 + 96#64) = readWords actual.mem (s.reg 11#5 + 96#64) :=
+    word 96 (by decide)
+  rw [← x, ← y, ← z]
+  exact coords
+
+structure SailResult (base : Addr) (s : CPU) (env : MemorySchedule (scope base s).protected)
+    (tick : Nat) (m : Machine) (events : List (List Access)) (n : Machine) (out : CPU) : Prop where
+  replay : SailReplay env tick m s events n out
+  final : StateAgrees n out
+  system : SystemRegistersAgree m n
+  result : SerialResult s out
+  readonly : ∀ p, (scope base s).protected p → ¬ (scope base s).exclusive p →
+    out.mem.cells p = s.mem.cells p
+  owned : ∀ e ∈ events, ∀ a ∈ e, CallAccess (scope base s) (memoryEvent a)
+
+theorem retire_serial_result {base : Addr} {s proofOut : CPU} (memory : CallerMemory s)
+    (image : CallerImage base s) (ram : ∀ p, (scope base s).protected p → RAMWindow p 1)
+    (env : MemorySchedule (scope base s).protected) (tick : Nat) {m : Machine}
+    (board : ScalarBoard m) (start : StateAgrees m s)
+    {events : List (List Access)} (run : LinkedRun base (proofView base s) events proofOut)
+    (result : SerialResult s proofOut) :
+    ∃ n out, SailResult base s env tick m events n out := by
+  obtain ⟨n, out, serial, path, final, system, same, viewEq, readonly, owned⟩ :=
+    run.retire_view (env := env) (caller_images image) (caller_sail_placement image ram) tick board start
+  exact ⟨n, out, path, final, system, result_across_schedule memory result viewEq same,
+    fun p held shared => (same.memory p held).symm.trans (readonly p shared), owned⟩
+
+/-- Both caller states retire the same wrapper and linked child events on the Sail model. -/
+theorem ambient_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc = base)
+    (same : SamePublic s t) (memoryS : CallerMemory s) (memoryT : CallerMemory t)
+    (imageS : CallerImage base s) (imageT : CallerImage base t)
+    (ramS : ∀ p, (scope base s).protected p → RAMWindow p 1)
+    (ramT : ∀ p, (scope base t).protected p → RAMWindow p 1)
+    (envS : MemorySchedule (scope base s).protected) (envT : MemorySchedule (scope base t).protected)
+    (tick : Nat) {mS mT : Machine} (boardS : ScalarBoard mS) (boardT : ScalarBoard mT)
+    (startS : StateAgrees mS s) (startT : StateAgrees mT t) :
+    ∃ events nS nT outS outT, SailResult base s envS tick mS events nS outS ∧
+      SailResult base t envT tick mT events nT outT := by
+  obtain ⟨events, left, right, runS, runT, resS, resT⟩ :=
+    serial_paired pcS pcT same memoryS memoryT imageS imageT ramS ramT
+  obtain ⟨nS, outS, left⟩ := retire_serial_result memoryS imageS ramS envS tick boardS startS runS resS
+  obtain ⟨nT, outT, right⟩ := retire_serial_result memoryT imageT ramT envT tick boardT startT runT resT
+  exact ⟨events, nS, nT, outS, outT, left, right⟩
+
+end Crypto.BlsG1Uncompress.RISCV64
