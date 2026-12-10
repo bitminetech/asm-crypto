@@ -31,4 +31,20 @@ theorem finite_parser_reject {base : Addr} {s : CPU} {frontEvents : List (List A
     standard_parser_reject_restore (parserChild caller) (parserChild_seen caller) bad
   exact ⟨events, out, path, seen, frame, parser_child_rejection_ethlib base s access caller bad compressed finite⟩
 
+
+theorem parser_reject_return {base : Addr} {actual out : CPU}
+    (h : StandardParserCaller base actual)
+    (seen : Crypto.BlsFpFromBytes.StandardRISCV64.rejection (parserChild h).cpu =
+      view (Crypto.BlsFpFromBytes.StandardRISCV64.scope base (parserChild h).cpu) out) :
+    out.reg 10#5 = 10#64 ∧ out.pc = actual.reg 1#5 ∧ out.reg 2#5 = actual.reg 2#5 := by
+  have result := Crypto.BlsFpFromBytes.StandardRISCV64.reject_effect (parserChild h)
+  have status := congrArg (fun u : CPU => u.reg 10#5) seen
+  have pc := congrArg (fun u : CPU => u.pc) seen
+  have stack := congrArg (fun u : CPU => u.reg 2#5) seen
+  simp only [Crypto.BlsFp6Mul.RISCV64.view_register, Crypto.BlsFp6Mul.RISCV64.view_pc] at status pc stack
+  have inputReg (r : Crypto.RISCV64.Reg) : (parserChild h).cpu.reg r = actual.reg r := by
+    exact Crypto.BlsFp6Mul.RISCV64.view_register _ _ _
+  exact ⟨status.symm.trans result.status, pc.symm.trans (result.pc.trans (inputReg _)),
+    stack.symm.trans (result.stack.trans (inputReg _))⟩
+
 end Crypto.BlsG1Uncompress.RISCV64
