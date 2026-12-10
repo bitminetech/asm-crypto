@@ -22,4 +22,19 @@ theorem cube_standard_reference (base : Addr) (s out : CPU)
   simpa only [resultRegion, leftRegion, rightRegion, expected, left, right, dst, regs.2.2.2.2.2.2,
     standard_encoded_words, Crypto.BlsFpMul.ethlib_agreement] using value
 
+
+theorem cube_standard_bound (base : Addr) (s out : CPU)
+    (value : encoded (readLimbs out.mem (resultRegion (cubeStandardEntered base s)).base) =
+      expected (cubeStandardEntered base s)) :
+    (readLimbs out.mem (s.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus := by
+  have result := cube_standard_reference base s out value
+  have equality := congrArg ofLE result
+  rw [Crypto.BlsFpNeg.ofLE_words] at equality
+  unfold Crypto.BlsFpMul.referenceBytes at equality
+  rw [EthLib.Base.ByteOrder.ofLE_toLE] at equality
+  have bounded : Crypto.BlsFpMul.referenceValue (ofLE (readLimbs s.mem (s.reg 2#5 + 144#64)).bytes)
+      (ofLE (readLimbs s.mem (s.reg 2#5)).bytes) < Crypto.BlsFpNeg.modulus :=
+    Nat.mod_lt _ Crypto.BlsFpNeg.modulus_positive
+  exact equality ▸ lt_of_le_of_lt (Nat.mod_le _ _) bounded
+
 end Crypto.BlsG1Uncompress.RISCV64

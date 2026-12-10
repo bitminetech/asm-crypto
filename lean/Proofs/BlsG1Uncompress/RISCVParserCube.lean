@@ -38,6 +38,8 @@ theorem finite_parser_cube_paired {base : Addr} {s t : CPU} {events : List (List
         expected (cubeStandardEntered base readyT) ∧
       outS.reg 10 = 0 ∧ outT.reg 10 = 0 ∧ outS.pc = cubeStandardResume base ∧ outT.pc = cubeStandardResume base ∧
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus ∧
+      (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus ∧
       (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
         (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes = some decoded →
         (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5)).bytes = decoded ∧
@@ -68,6 +70,10 @@ theorem finite_parser_cube_paired {base : Addr} {s t : CPU} {events : List (List
   have sqT := cube_preserves_left placeT frameT
   have resultS := cube_standard_reference base readyS outS valueS
   have resultT := cube_standard_reference base readyT outT valueT
+  have cubeBoundS : (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus := by
+    rw [stackS]; exact cube_standard_bound base readyS outS valueS
+  have cubeBoundT : (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus := by
+    rw [stackT]; exact cube_standard_bound base readyT outT valueT
   have finalS : ∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
       (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes = some decoded →
       (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5)).bytes = decoded ∧
@@ -89,6 +95,6 @@ theorem finite_parser_cube_paired {base : Addr} {s t : CPU} {events : List (List
   exact ⟨(a ++ b) ++ c, readyS, readyT, outS, outT,
     (runS.append preS.linked).append (child_linked cubeMember mulS),
     (runT.append preT.linked).append (child_linked cubeMember mulT),
-    valueS, valueT, statusS, statusT, endS, endT, stackS.trans spS, stackT.trans spT, finalS, finalT⟩
+    valueS, valueT, statusS, statusT, endS, endT, stackS.trans spS, stackT.trans spT, cubeBoundS, cubeBoundT, finalS, finalT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
