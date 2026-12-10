@@ -73,7 +73,7 @@ structure Invocation (base : Val) where
 
 def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (callScope base c.cpu)
 
-private theorem Invocation.codeRights {base : Val} (c : Invocation base) :
+theorem Invocation.codeRights {base : Val} (c : Invocation base) :
     CodeAuthority instructions base c.authority := by
   have size : byteLength instructions = 554 := by decide +kernel
   exact ⟨fun i hi => c.codeAccess _ (caller_region_contains_offset _ c.codeExtent _ (by simpa [size] using hi)),
@@ -88,7 +88,7 @@ private theorem region_bytes {authority : Authority} (r : Region) (valid : r.Val
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact rights _ (caller_region_contains_offset _ valid _ (by omega))
 
-private theorem Invocation.grants {base : Val} (c : Invocation base) :
+theorem Invocation.grants {base : Val} (c : Invocation base) :
     Grants c.authority (execute argumentPermutation c.cpu) := by
   obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
   refine ⟨⟨?_,?_⟩, ?_, ?_, ?_, ?_⟩
@@ -153,22 +153,22 @@ def run (s : Cpu) := execute program s
 
 attribute [local irreducible] run
 
-private theorem Invocation.actualLeft {base : Val} (c : Invocation base) :
+theorem Invocation.actualLeft {base : Val} (c : Invocation base) :
     SpanOutside ((execute argumentPermutation c.cpu).regs.get .rsi) (stackBase (execute argumentPermutation c.cpu)) := by
   obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
   simpa only [left, stackBase, sp] using c.leftOutside
 
-private theorem Invocation.actualRight {base : Val} (c : Invocation base) :
+theorem Invocation.actualRight {base : Val} (c : Invocation base) :
     SpanOutside ((execute argumentPermutation c.cpu).regs.get .rdx) (stackBase (execute argumentPermutation c.cpu)) := by
   obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
   simpa only [right, stackBase, sp] using c.rightOutside
 
-private theorem Invocation.actualReturn {base : Val} (c : Invocation base) :
+theorem Invocation.actualReturn {base : Val} (c : Invocation base) :
     canonical ((execute argumentPermutation c.cpu).mem.readSize .q ((execute argumentPermutation c.cpu).regs.get .rsp)) = true := by
   obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
   simpa only [mem, sp] using c.returnCanonical
 
-private theorem Invocation.actualLink {base : Val} (c : Invocation base) : ∀ j : Fin 8,
+theorem Invocation.actualLink {base : Val} (c : Invocation base) : ∀ j : Fin 8,
     32 ≤ (((execute argumentPermutation c.cpu).regs.get .rsp + BitVec.ofNat 64 j.val -
       (execute argumentPermutation c.cpu).regs.get .rdi)).toNat := by
   obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
