@@ -21,7 +21,7 @@ private theorem wrapper_certificate (m : Machine) (i : Nat) (profile : DecodePro
   rw [← Option.some.inj blsfpsignbitstandardDecodeStartsComplete]
   exact List.mem_range.mpr inside
 
-private theorem Image.valid (r : Image) :
+theorem Image.valid (r : Image) :
     (r.bytes.all fun bytes => (decodeChunk bytes).any validPoly) = true := by
   cases r with
   | wrapper => exact wrapper_valid
@@ -30,7 +30,7 @@ private theorem Image.valid (r : Image) :
     · exact Crypto.BlsFpCanonical.RISCV64.StandardCall.wrapper_valid
     · exact Crypto.BlsFpMul.RISCV64.StandardCall.operand_forms
 
-private theorem Image.certificate (r : Image) (m : Machine) (i : Nat) (profile : DecodeProfile m)
+theorem Image.certificate (r : Image) (m : Machine) (i : Nat) (profile : DecodeProfile m)
     (inside : i < r.bytes.length) : ChunkImageDecodeAt polyInstruction decodeChunk r.bytes m i := by
   cases r with
   | wrapper => exact wrapper_certificate m i profile inside
