@@ -1,5 +1,5 @@
 import Proofs.BlsG1Uncompress.RISCVRejectView
-import Proofs.BlsG1Uncompress.RISCVSailReplay
+import Proofs.BlsG1Uncompress.RISCVFixedRegisters
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 5000000
@@ -54,6 +54,7 @@ structure SailResult (base : Addr) (s : CPU) (env : MemorySchedule (scope base s
   system : SystemRegistersAgree m n
   result : SerialResult s out
   abi : SerialABI s out
+  fixed : ∀ r, Fixed r → out.reg r = s.reg r
   readonly : ∀ p, (scope base s).protected p → ¬ (scope base s).exclusive p →
     out.mem.cells p = s.mem.cells p
   rollback : Crypto.BlsG1Uncompress.reference (callerBytes s) = none →
@@ -68,9 +69,11 @@ theorem retire_serial_result {base : Addr} {s proofOut : CPU} (memory : CallerMe
     (result : SerialResult s proofOut) (abi : SerialABI s proofOut)
     (accepted : Crypto.BlsG1Uncompress.reference (callerBytes s) ≠ none) :
     ∃ n out, SailResult base s env tick m events n out := by
-  obtain ⟨n, out, serial, path, final, system, same, viewEq, readonly, owned⟩ :=
+  obtain ⟨n, out, serial, path, final, system, same, viewEq, serialPath, readonly, owned⟩ :=
     run.retire_view (env := env) (caller_images image) (caller_sail_placement image ram) tick board start
   exact ⟨n, out, path, final, system, result_across_schedule memory result viewEq same, scheduled_abi viewEq same abi,
+    fun r fixed => (scheduled_register viewEq same r).symm.trans
+      ((viewEq ▸ view_register (scope base s) serial r).trans (serialPath.fixed_register (caller_images image) r fixed)),
     fun p held shared => (same.memory p held).symm.trans (readonly p shared),
     fun bad => False.elim (accepted bad), owned⟩
 
@@ -88,9 +91,9 @@ theorem retire_reject_result {base : Addr} {s proofOut : CPU} (memory : CallerMe
     obtain ⟨read, write, release, changePerm⟩ := narrow e he a ha
     exact ⟨fun p hit => reject_scope_protected.mp (read p hit),
       fun p hit => reject_scope_exclusive (write p hit), release, changePerm⟩
-  obtain ⟨serial, replay, shown, frame⟩ := run.restore (rejectScope base s) s rfl
+  obtain ⟨serial, serialPath, shown, frame⟩ := run.restore (rejectScope base s) s rfl
   obtain ⟨n, out, replay, final, stable, agree⟩ :=
-    replay.retire (env := env) (caller_images image) (caller_sail_placement image ram) owned tick
+    serialPath.retire (env := env) (caller_images image) (caller_sail_placement image ram) owned tick
       (BorrowAgreement.refl _ _) board start
   have reg := scheduled_register shown agree
   have serialResult : SerialResult s out :=
@@ -102,6 +105,8 @@ theorem retire_reject_result {base : Addr} {s proofOut : CPU} (memory : CallerMe
       out.mem.cells p = s.mem.cells p :=
     (agree.memory p held).symm.trans (frame p outside)
   exact ⟨n, out, replay, final, stable, serialResult, scheduled_abi shown agree abi,
+    fun r fixed => (reg r).symm.trans
+      ((shown ▸ view_register (rejectScope base s) serial r).trans (serialPath.fixed_register (caller_images image) r fixed)),
     fun p held outside => keep p held (fun stack => outside (Or.inl stack)),
     fun _ p hit => keep p (Or.inr (Or.inr hit)) (fun stack => memory.stackOutput p ⟨stack, hit⟩), owned⟩
 

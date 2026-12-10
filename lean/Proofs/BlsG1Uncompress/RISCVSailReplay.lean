@@ -96,7 +96,7 @@ structure SailPlacement (scope : BorrowScope) (base : Addr)
   sqrt : Crypto.BlsFpSqrt.RISCV64.Standard.Placement (sqrtStandardTarget base) scope
   ram : ∀ p, scope.protected p → RAMWindow p 1
 
-private theorem Images.after_linked {scope : BorrowScope} {base : Addr} {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+theorem Images.after_linked {scope : BorrowScope} {base : Addr} {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
     {s t : CPU} {events : List (List Access)} (images : Images scope base polyChildren scalarChildren s)
     (run : LinkedReplay base polyChildren s events t) : Images scope base polyChildren scalarChildren t := by
   have keep {bytes : List (Array UInt8)} {addr : Addr} (image : CodeImage scope bytes addr s) :=
@@ -105,7 +105,7 @@ private theorem Images.after_linked {scope : BorrowScope} {base : Addr} {polyChi
     fun bytes addr hit => (images.poly bytes addr hit).after (keep (images.poly bytes addr hit)).1 (keep (images.poly bytes addr hit)).2,
     fun bytes addr hit => (images.scalar bytes addr hit).after (keep (images.scalar bytes addr hit)).1 (keep (images.scalar bytes addr hit)).2⟩
 
-private theorem Images.after_extended {scope : BorrowScope} {base : Addr} {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+theorem Images.after_extended {scope : BorrowScope} {base : Addr} {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
     {s t : CPU} {events : List (List Access)} (images : Images scope base polyChildren scalarChildren s)
     (run : ExtendedReplay base polyChildren scalarChildren s events t) : Images scope base polyChildren scalarChildren t := by
   have keep {bytes : List (Array UInt8)} {addr : Addr} (image : CodeImage scope bytes addr s) :=
@@ -260,12 +260,13 @@ theorem ExtendedReplay.retire_view {scope : BorrowScope} {env : MemorySchedule s
     ∃ n out serial, SailReplay env tick m s events n out ∧ StateAgrees n out ∧
       SystemRegistersAgree m n ∧ BorrowAgreement scope.protected serial out ∧
       proofOut = Crypto.BlsFp6Mul.RISCV64.view scope serial ∧
+      ExtendedReplay base polyChildren scalarChildren s events serial ∧
       (∀ p, ¬scope.exclusive p → serial.mem.cells p = s.mem.cells p) ∧
       (∀ e ∈ events, ∀ a ∈ e, CallAccess scope (memoryEvent a)) := by
   have own := run.borrowed (Crypto.BlsFp6Mul.RISCV64.restricted_scope scope s.mem)
   obtain ⟨serial, path, view, frame⟩ := run.restore scope s rfl
   obtain ⟨n, out, scheduled, final, stable, agree⟩ :=
     path.retire (env := env) images place own tick (BorrowAgreement.refl _ _) board start
-  exact ⟨n, out, serial, scheduled, final, stable, agree, view, frame, own⟩
+  exact ⟨n, out, serial, scheduled, final, stable, agree, view, path, frame, own⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
