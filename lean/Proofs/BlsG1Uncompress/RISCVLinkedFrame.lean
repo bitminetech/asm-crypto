@@ -42,6 +42,15 @@ theorem LinkedReplay.keeps_read {base : Addr} {children : List (List (Array UInt
   | @wrapper s t op events fetched grants tail ih => exact ih (op.keeps_read s p n allowed)
   | @child s t op events bytes addr member fetched grants tail ih => exact ih ((op.memory_grants s p n).2 allowed)
 
+theorem LinkedReplay.keeps_access {base : Addr} {children : List (List (Array UInt8) × Addr)}
+    {s t : CPU} {events : List (List Access)} (run : LinkedReplay base children s events t)
+    (access : Access) (allowed : access.permitted s.mem = true) : access.permitted t.mem = true := by
+  induction run with
+  | nil => exact allowed
+  | @wrapper s t op events fetched grants tail ih => exact ih (op.permitted_after s access allowed)
+  | @child s t op events bytes addr member fetched grants tail ih =>
+    exact ih ((Crypto.AES128CTR.RISCV64.Op.core op).permitted_after s access allowed)
+
 theorem LinkedReplay.keeps_write {base : Addr} {children : List (List (Array UInt8) × Addr)}
     {s t : CPU} {events : List (List Access)} (run : LinkedReplay base children s events t)
     (p : Addr) (n : Nat) (allowed : s.mem.canWrite p n = true) : t.mem.canWrite p n = true := by
