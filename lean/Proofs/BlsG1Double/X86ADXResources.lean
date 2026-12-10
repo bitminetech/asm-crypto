@@ -19,8 +19,8 @@ open Crypto.Keccak256 (byteLength)
 def stackRegion (s : Cpu) : Region := ⟨s.regs.get .rsp-600#64,600⟩
 def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp,8⟩
 def poolRegion (base : Val) : Operation → Region
-  | .add => ⟨base + BitVec.ofInt 64 (-2576), 48⟩
-  | .sub => ⟨base + BitVec.ofInt 64 (-2328), 48⟩
+  | .add => ⟨base + BitVec.ofInt 64 (-2464), 48⟩
+  | .sub => ⟨base + BitVec.ofInt 64 (-2216), 48⟩
   | .mul => ⟨base + BitVec.ofInt 64 (-64), 56⟩
 def imageRegion (base : Val) (r : Image) : Region := ⟨r.address base,byteLength r.bytes⟩
 
