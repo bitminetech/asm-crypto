@@ -3365,10 +3365,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "linux-x86_64": {
@@ -3377,10 +3377,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "linux-riscv64": {
@@ -3389,10 +3389,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/RISCV64Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/RISCV64Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.RISCV64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.RISCV64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "windows-arm64": {
@@ -3401,10 +3401,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "windows-x86_64": {
@@ -3413,10 +3413,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "macos-arm64": {
@@ -3425,10 +3425,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "macos-x86_64": {
@@ -3437,10 +3437,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "linux-arm64-sha": {
@@ -3449,10 +3449,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "linux-x86_64-sha": {
@@ -3461,10 +3461,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "windows-arm64-sha": {
@@ -3473,10 +3473,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "windows-x86_64-sha": {
@@ -3485,10 +3485,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "macos-arm64-sha": {
@@ -3497,10 +3497,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.Standard.ed25519_fe_freeze.equal"
         }
       },
       "macos-x86_64-sha": {
@@ -3509,10 +3509,10 @@
           "crypto_ed25519_fe_freeze"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Equal.lean"
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Ambient.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.Standard.ed25519_fe_freeze.equal"
         }
       }
     },
@@ -3528,7 +3528,7 @@
     },
     "image": "lean/Models/Ed25519FreezeImage.lean",
     "artifact_check": "tests/runner/check_ed25519_fe_freeze_linked_images.py",
-    "runtime_binding": "The loader establishes the checked Ed25519 object bytes and return linkage. The caller borrows disjoint 32-byte input and result buffers.",
+    "runtime_binding": "The loader establishes the checked Ed25519 object bytes and return linkage. The caller borrows disjoint 32-byte input and result buffers with their local access rights; unrelated memory permissions and x86 authority remain ambient. The checked clipped-view replay is lifted and scheduled over the complete caller state. RV Sail additionally requires its documented RAM placement and environment.",
     "expected_manifest_variable": "ED25519_FE_FREEZE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "ED25519_FE_FREEZE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-fe-freeze.json"

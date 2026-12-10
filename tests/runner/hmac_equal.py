@@ -374,11 +374,12 @@ def check_ed25519_fe_freeze_artifacts(build, nm, root):
 class Ed25519FreezeProof(Proof):
     @property
     def claims(self):
-        claims = super().claims
+        claims = {}
         for target, (isa, profile) in self.targets.items():
+            theorem = {"crypto_ed25519_fe_freeze": f"Crypto.Ed25519.Freeze.{isa}.Standard.ed25519_fe_freeze.equal"}
+            claims[target] = {"profile": profile, "theorems": theorem}
             if isa != "RISCV64":
-                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems":
-                    {"crypto_ed25519_fe_freeze": f"Crypto.Ed25519.Freeze.{isa}.ed25519_fe_freeze.equal"}}
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": theorem}
         return claims
 
 

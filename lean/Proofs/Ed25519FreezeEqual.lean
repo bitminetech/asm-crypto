@@ -1,4 +1,4 @@
-import Proofs.Ed25519Freeze.ARM64Equal
-import Proofs.Ed25519Freeze.X86Equal
-import Proofs.Ed25519Freeze.RISCV64Equal
+import Proofs.Ed25519Freeze.ARM64Ambient
+import Proofs.Ed25519Freeze.X86Ambient
+import Proofs.Ed25519Freeze.RISCV64Ambient
 import Reference.Ed25519FreezeRFC
