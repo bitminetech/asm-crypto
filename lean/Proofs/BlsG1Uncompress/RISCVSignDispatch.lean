@@ -30,7 +30,8 @@ theorem sign_dispatch_after {base : Addr} {s t readyS readyT : CPU} {seen : List
       (readyS.mem.read64 (readyS.reg 2#5 + 192#64) ≠ ((readyS.reg 19#5 >>> (5 : Nat)) &&& 1#64) →
         left.pc = base + 0x14a#64 ∧ right.pc = base + 0x14a#64) ∧
       left.reg 2#5 = s.reg 2#5 ∧ right.reg 2#5 = t.reg 2#5 ∧
-      left.mem = readyS.mem ∧ right.mem = readyT.mem := by
+      left.mem = readyS.mem ∧ right.mem = readyT.mem ∧
+      left.reg 18#5 = readyS.reg 18#5 ∧ right.reg 18#5 = readyT.reg 18#5 := by
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
   have stack : readyS.reg 2#5 = readyT.reg 2#5 := stackS.trans (sameStack.trans stackT.symm)
@@ -57,7 +58,7 @@ theorem sign_dispatch_after {base : Addr} {s t readyS readyT : CPU} {seen : List
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly branchT.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   refine ⟨seen ++ a, left, right, runS.append tailS, runT.append tailT, ?_, ?_,
     (route_sign readyS).stack.trans stackS, (route_sign readyT).stack.trans stackT,
-    (route_sign readyS).memory, (route_sign readyT).memory⟩
+    (route_sign readyS).memory, (route_sign readyT).memory, (route_sign readyS).output, (route_sign readyT).output⟩
   · intro same
     have dest : left.pc = base + 0x16e#64 := by
       rw [(route_sign readyS).pc, if_pos same, pcS]

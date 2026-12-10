@@ -211,4 +211,22 @@ theorem neg_copied_root_words (s : CPU)
   rw [mem]
   exact Crypto.BlsG1Uncompress.ARM64.copied_field _ _ _
 
+
+theorem neg_copy_saved (s : CPU) (r : Crypto.RISCV64.Reg)
+    (setup : ∀ op ∈ negCopySetup, op.registerTarget ≠ some r)
+    (loop : ∀ op ∈ copyLoop, op.registerTarget ≠ some r) (n : Nat) :
+    (runCopy (execute negCopySetup s) n).reg r = s.reg r := by
+  have setupSaved : (execute negCopySetup s).reg r = s.reg r := by
+    exact Crypto.AES128CTR.RISCV64.run_keeps_register _ _ _ setup
+  have loopSaved (q : CPU) : (execute copyLoop q).reg r = q.reg r := by
+    exact Crypto.AES128CTR.RISCV64.run_keeps_register _ _ _ loop
+  induction n with
+  | zero => exact setupSaved
+  | succ n ih =>
+    change (execute copyLoop (runCopy (execute negCopySetup s) n)).reg r = s.reg r
+    exact (loopSaved _).trans ih
+
+theorem neg_copy_saved_output (s : CPU) : (runCopy (execute negCopySetup s) 6).reg 18#5 = s.reg 18#5 :=
+  neg_copy_saved s 18#5 (by decide +kernel) (by decide +kernel) 6
+
 end Crypto.BlsG1Uncompress.RISCV64

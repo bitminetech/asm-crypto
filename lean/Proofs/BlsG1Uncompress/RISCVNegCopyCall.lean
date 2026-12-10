@@ -67,7 +67,8 @@ theorem neg_copy_call_trace {base : Addr} {s t : CPU}
       (memoryWords outT (t.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (memoryWords t (t.reg 2#5 + 48#64)).bytes ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.pc = negStandardResume base &&& ~~~(1#64) ∧ outT.pc = negStandardResume base &&& ~~~(1#64) ∧
-      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 := by
   have ps := neg_copy_copy_positions base s pcS accessS.sourceValid accessS.destValid accessS.separate
   have pt := neg_copy_copy_positions base t pcT accessT.sourceValid accessT.destValid accessT.separate
   have ds := neg_copy_loop_grants s accessS.sourceValid accessS.destValid accessS.separate accessS.readWords accessS.writeWords
@@ -76,7 +77,7 @@ theorem neg_copy_call_trace {base : Addr} {s t : CPU}
   obtain ⟨is, es⟩ := preS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := preT.keeps_code imageT entryT
   have copiedStack : (negCopied s).reg 2#5 = (negCopied t).reg 2#5 := ps.2.2.trans (stack.trans pt.2.2.symm)
-  obtain ⟨b, outS, outT, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT⟩ :=
+  obtain ⟨b, outS, outT, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT, outputS, outputT⟩ :=
     neg_standard_call_trace member ps.2.1 pt.2.1 is it es et hs ht copiedStack
   have ws := neg_copied_root_words s accessS.sourceValid accessS.destValid accessS.separate
   have wt := neg_copied_root_words t accessT.sourceValid accessT.destValid accessT.separate
@@ -87,6 +88,6 @@ theorem neg_copy_call_trace {base : Addr} {s t : CPU}
   have runT : ExtendedReplay base polyChildren scalarChildren t a (negCopied t) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly preT.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   exact ⟨_, outS, outT, runS.append pathS, runT.append pathT, valS, valT, statusS, statusT, retS, retT,
-    spS.trans ps.2.2, spT.trans pt.2.2⟩
+    spS.trans ps.2.2, spT.trans pt.2.2, outputS.trans (neg_copy_saved_output s), outputT.trans (neg_copy_saved_output t)⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

@@ -69,7 +69,8 @@ theorem neg_copy_call_with_resources {base : Addr} {s t : CPU}
       (memoryWords outT (t.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (memoryWords t (t.reg 2#5 + 48#64)).bytes ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.pc = negStandardResume base &&& ~~~(1#64) ∧ outT.pc = negStandardResume base &&& ~~~(1#64) ∧
-      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 := by
   obtain ⟨left, right⟩ := neg_after_copy_caller (polyChildren := polyChildren) (scalarChildren := scalarChildren)
     hs ht pcS pcT imageS imageT entryS entryT same boundS boundT
   exact neg_copy_call_trace member pcS pcT imageS imageT entryS entryT same stack

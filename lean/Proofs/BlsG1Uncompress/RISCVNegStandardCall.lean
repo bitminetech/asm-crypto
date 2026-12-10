@@ -11,6 +11,20 @@ open Crypto.BlsFpNeg.RISCV64.Standard (memoryWords)
 open Crypto.BlsFpNeg.RISCV64.Standard.Actual (EntryPublic genericCode)
 open Crypto.AES128CTR.RISCV64 (runDecoded)
 
+
+theorem neg_entered_saved_output (base : Addr) (s : CPU) :
+    (negStandardEntered base s).reg 18#5 = s.reg 18#5 := by
+  have setup : (Crypto.BlsFp2Sgn0.RISCV64.execute negStandardSetup s).reg 18#5 = s.reg 18#5 := by
+    exact Crypto.AES128CTR.RISCV64.run_keeps_register _ _ _ (by decide +kernel)
+  have put (u : CPU) : ({u.put 1#5 (negStandardResume base) with pc := negStandardTarget base} : CPU).reg 18#5 = u.reg 18#5 := by
+    simp (config := {decide := true}) [Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put]
+  unfold negStandardEntered
+  rw [put, setup]
+
+theorem neg_call_saved_output (base : Addr) (s : CPU) :
+    (runDecoded genericCode (negStandardEntered base s)).reg 18#5 = s.reg 18#5 := by
+  rw [standard_neg_saved _ 18#5 (by decide), neg_entered_saved_output]
+
 theorem neg_standard_public (base : Addr) (s t : CPU)
     (stack : s.reg 2#5 = t.reg 2#5) : EntryPublic (negStandardEntered base s) (negStandardEntered base t) := by
   have left := neg_standard_entered base s
@@ -76,7 +90,8 @@ theorem neg_standard_call_trace {base : Addr} {s t : CPU}
         Crypto.BlsFpNeg.ethlibReference (memoryWords t (t.reg 2#5 + 144#64)).bytes ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.pc = negStandardResume base &&& ~~~(1#64) ∧ outT.pc = negStandardResume base &&& ~~~(1#64) ∧
-      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 := by
   obtain ⟨a, preS, preT⟩ := neg_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
   obtain ⟨b, runS, runT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT⟩ :=
     neg_standard_paired_call hs ht stack
@@ -86,6 +101,6 @@ theorem neg_standard_call_trace {base : Addr} {s t : CPU}
   have pathT : ExtendedReplay base polyChildren scalarChildren t (a ++ b) (runDecoded genericCode (negStandardEntered base t)) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed
       (StandardMixedReplay.poly preT.linked (StandardMixedReplay.scalar member runT (StandardMixedReplay.nil _))) (ExtendedReplay.nil _)
-  exact ⟨_, _, _, pathS, pathT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT⟩
+  exact ⟨_, _, _, pathS, pathT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT, neg_call_saved_output base s, neg_call_saved_output base t⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
