@@ -1,3 +1,4 @@
+import Proofs.BlsG1Mul.X86ChildCounts
 import Proofs.BlsG1Mul.X86ScopedAuthority
 import Proofs.BlsG1Mul.X86StandardLinked
 import Proofs.BlsG1Double.X86StandardTrace
@@ -18,13 +19,13 @@ theorem double_child_pair {base : Val} {outerA outerB : Authority}
     ∃ outA outB events,
       LinkedReplay (family base) outerA a.cpu events outA ∧
       LinkedReplay (family base) outerB b.cpu events outB ∧
-      Crypto.BlsG1Double.Standard.X86_64.SerialResult a outA ∧ Crypto.BlsG1Double.Standard.X86_64.SerialResult b outB := by
+      Crypto.BlsG1Double.Standard.X86_64.SerialResult a outA ∧ Crypto.BlsG1Double.Standard.X86_64.SerialResult b outB ∧ events.length = Crypto.BlsG1Double.Standard.X86_64.traceBound := by
   obtain ⟨x,e,pa,ta,ra⟩ := Crypto.BlsG1Double.Standard.X86_64.serial a
   obtain ⟨y,f,pb,tb,rb⟩ := Crypto.BlsG1Double.Standard.X86_64.serial b
   have eq := Crypto.BlsG1Double.Standard.X86_64.transcript_public a b same ta tb
   subst f
   exact ⟨x,y,e,Crypto.BlsG1Mul.Standard.X86_64.linked_weaken heldA (embed_double pa),
-    Crypto.BlsG1Mul.Standard.X86_64.linked_weaken heldB (embed_double pb),ra,rb⟩
+    Crypto.BlsG1Mul.Standard.X86_64.linked_weaken heldB (embed_double pb),ra,rb,Crypto.BlsG1Double.Standard.X86_64.transcript_count ta⟩
 
 theorem add_child_pair {base : Val} {outerA outerB : Authority}
     (a b : Crypto.BlsG1Add.Standard.X86_64.Invocation (addBase base))
@@ -34,13 +35,13 @@ theorem add_child_pair {base : Val} {outerA outerB : Authority}
     ∃ outA outB events,
       LinkedReplay (family base) outerA a.cpu events outA ∧
       LinkedReplay (family base) outerB b.cpu events outB ∧
-      Crypto.BlsG1Add.Standard.X86_64.SerialResult a outA ∧ Crypto.BlsG1Add.Standard.X86_64.SerialResult b outB := by
+      Crypto.BlsG1Add.Standard.X86_64.SerialResult a outA ∧ Crypto.BlsG1Add.Standard.X86_64.SerialResult b outB ∧ events.length = Crypto.BlsG1Add.Standard.X86_64.scalarMulTraceBound := by
   obtain ⟨x,e,pa,ta,ra⟩ := Crypto.BlsG1Add.Standard.X86_64.serial a
   obtain ⟨y,f,pb,tb,rb⟩ := Crypto.BlsG1Add.Standard.X86_64.serial b
   have eq := Crypto.BlsG1Add.Standard.X86_64.serial_public a b same ta tb
   subst f
   exact ⟨x,y,e,Crypto.BlsG1Mul.Standard.X86_64.linked_weaken heldA (embed_add pa),
-    Crypto.BlsG1Mul.Standard.X86_64.linked_weaken heldB (embed_add pb),ra,rb⟩
+    Crypto.BlsG1Mul.Standard.X86_64.linked_weaken heldB (embed_add pb),ra,rb,Crypto.BlsG1Add.Standard.X86_64.scalar_mul_transcript_count ta⟩
 
 #print axioms double_child_pair
 #print axioms add_child_pair

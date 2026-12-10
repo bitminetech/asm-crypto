@@ -64,6 +64,28 @@ private theorem latch_phase {base : Val} {s t : Cpu} {i : Fin 256}
   rw [latch.mem]
   exact step.frame p away
 
+def selectionCount := (onePhase false).length + (onePhase true).length + zeroPrep.length +
+  inspect.length + maskInstructions.length + 18 * selectRound.length
+
+def roundCount := doubleSiteCount + selectionCount + addSiteCount + latch.length
+
+private theorem round_trace_count (ops : List Instr) (s : Cpu) :
+    (parentTrace ops s).length = ops.length := by
+  induction ops generalizing s with
+  | nil => rfl
+  | cons i rest ih => simp only [parentTrace,List.length_cons,ih]
+
+private theorem select_trace_count (s : Cpu) (n : Nat) :
+    (selectTrace s n).length = n * selectRound.length := by
+  induction n with
+  | zero => simp [selectTrace]
+  | succ k ih => simp only [selectTrace,List.length_append,round_trace_count,ih,Nat.succ_mul]
+
+private theorem selection_trace_count (s : Cpu) :
+    (roundInfinityTrace s ++ preparedSelectorTrace (roundInfinity s)).length = selectionCount := by
+  simp only [selectionCount,roundInfinityTrace,preparedSelectorTrace,List.length_append,round_trace_count,select_trace_count]
+  omega
+
 theorem round_pair {base : Val} {authS authT : Authority} (s t : Cpu) (i : Fin 256)
     (siteS : Site base authS s 196#64) (siteT : Site base authT t 196#64)
     (resS : RoundResources base authS s) (resT : RoundResources base authT t)
@@ -75,8 +97,8 @@ theorem round_pair {base : Val} {authS authT : Authority} (s t : Cpu) (i : Fin 2
     (accT : pointValue (byteView t.mem) (t.regs.get .rsp) = coordinates b)
     (same : RoundPublic s t) :
     ∃ x y events, LinkedReplay (family base) authS s events x ∧ LinkedReplay (family base) authT t events y ∧
-      RoundPost base s x i p a ∧ RoundPost base t y i q b := by
-  obtain ⟨dS,dT,head,headS,headT,postS,postT⟩ :=
+      RoundPost base s x i p a ∧ RoundPost base t y i q b ∧ events.length = roundCount := by
+  obtain ⟨dS,dT,head,headS,headT,postS,postT,lenD⟩ :=
     DoubleChild.pair s t a b siteS siteT resS.doubleImage resT.doubleImage resS.doublePool resT.doublePool
       resS.doubleTarget (resS.canonical 213 (by decide +kernel)) accS accT same.sp
   have ds := postS.stablePhase
@@ -102,7 +124,7 @@ theorem round_pair {base : Val} {authS authT : Authority} (s t : Cpu) (i : Fin 2
   have sameD := same.move ds dt
   have sameC := sameD.move saS saT
   have selPublic := selection_public i sdS sdT rdS rdT diS diT sameD.sp sameD.point sameD.scalar
-  obtain ⟨aS,aT,middle,middleS,middleT,outS,outT⟩ :=
+  obtain ⟨aS,aT,middle,middleS,middleT,outS,outT,lenA⟩ :=
     AddChild.pair cS cT a.double addS b.double addT (rcS.site chosenS.pc chosenS.live) (rcT.site chosenT.pc chosenT.live)
       rcS.addImage rcT.addImage rcS.addPool rcT.addPool rcS.addTarget (rcS.canonical 483 (by decide +kernel))
       (by rw [show cS.regs.get .rsp = dS.regs.get .rsp from saS.sp]; exact chosenS.doubled) (by rw [show cT.regs.get .rsp = dT.regs.get .rsp from saT.sp]; exact chosenT.doubled)
@@ -120,7 +142,7 @@ theorem round_pair {base : Val} {authS authT : Authority} (s t : Cpu) (i : Fin 2
   have holdT := latch_phase bodyT latchT
   refine ⟨execute latch aS,execute latch aT,((head ++ _) ++ middle) ++ parentTrace latch aS,
     ((headS.append selS).append middleS).append lastS,?_,
-    ⟨latchS.pc,latchS.live,latchS.counter,holdS,?_⟩,⟨latchT.pc,latchT.live,latchT.counter,holdT,?_⟩⟩
+    ⟨latchS.pc,latchS.live,latchS.counter,holdS,?_⟩,⟨latchT.pc,latchT.live,latchT.counter,holdT,?_⟩,?_⟩
   · rw [selPublic,tailPublic]
     exact ((headT.append selT).append middleT).append lastT
   · have stack : (execute latch aS).regs.get .rsp = cS.regs.get .rsp :=
@@ -133,6 +155,8 @@ theorem round_pair {base : Val} {authS authT : Authority} (s t : Cpu) (i : Fin 2
     rw [stack,latchT.mem,outT.output]
     unfold addT Crypto.BlsG1Mul.round
     rw [scalar_preserved resT dt.scalar dt.frame]
+
+  · rw [List.length_append,List.length_append,List.length_append,lenD,lenA,selection_trace_count,round_trace_count]; rfl
 
 #print axioms round_pair
 end Crypto.BlsG1Mul.Standard.X86_64

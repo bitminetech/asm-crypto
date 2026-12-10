@@ -34,6 +34,15 @@ theorem site_slot {s : Cpu} {auth : Authority} (work : Workspace auth (s.regs.ge
   have contains := caller_region_contains_offset _ (workspace_regions_valid _ work.valid).2.2.1 j hj
   exact work.write _ ((workspace_regions_inside _ work.valid).2.2.1 _ contains)
 
+private theorem count_trace (ops : List Instr) (s : Cpu) :
+    (parentTrace ops s).length = ops.length := by
+  induction ops generalizing s with
+  | nil => rfl
+  | cons i rest ih => simp only [parentTrace,List.length_cons,ih]
+
+def doubleSiteCount := doubleArgs.length + 1 + Crypto.BlsG1Double.Standard.X86_64.traceBound
+def addSiteCount := addArgs.length + 1 + Crypto.BlsG1Add.Standard.X86_64.scalarMulTraceBound
+
 namespace DoubleChild
 open Crypto.BlsG1Double.Standard.X86_64 (layout SamePublic SerialResult)
 
@@ -79,7 +88,7 @@ theorem pair {base : Val} {authS authT : Authority} (s t : Cpu) (p q : G1 Fp)
     (sp : s.regs.get .rsp = t.regs.get .rsp) :
     ∃ x y events, LinkedReplay (family base) authS s events x ∧ LinkedReplay (family base) authT t events y ∧
       ChildPost s x (base+213#64) (s.regs.get .rsp+288#64) p.double ∧
-      ChildPost t y (base+213#64) (t.regs.get .rsp+288#64) q.double := by
+      ChildPost t y (base+213#64) (t.regs.get .rsp+288#64) q.double ∧ events.length = doubleSiteCount := by
   obtain ⟨headS, pcS, spS, inS, outS⟩ := double_site s siteS.pc siteS.live target siteS.code siteS.access (site_slot siteS.work)
   obtain ⟨headT, pcT, spT, inT, outT⟩ := double_site t siteT.pc siteT.live target siteT.code siteT.access (site_slot siteT.work)
   obtain ⟨a,eqA,heldA,vA⟩ := ready base authS s siteS.live p siteS.work imageS poolS link pointS
@@ -91,10 +100,11 @@ theorem pair {base : Val} {authS authT : Authority} (s t : Cpu) (p q : G1 Fp)
     · rw [inS,inT,sp]
     · rw [outS,outT,sp]
     · rw [double_entry_link base s siteS.live,double_entry_link base t siteT.live]
-  obtain ⟨x,y,tail,pathA,pathB,rA,rB⟩ := double_child_pair a b heldA heldB same
+  obtain ⟨x,y,tail,pathA,pathB,rA,rB,count⟩ := double_child_pair a b heldA heldB same
   rw [eqA] at pathA
   rw [eqB] at pathB
-  refine ⟨x,y,doubleHead s ++ tail,headS.append pathA,?_,post siteS a eqA vA rA,post siteT b eqB vB rB⟩
+  refine ⟨x,y,doubleHead s ++ tail,headS.append pathA,?_,post siteS a eqA vA rA,post siteT b eqB vB rB,?_⟩
+  case refine_2 => simp only [doubleHead,doubleSiteCount,List.length_append,count_trace,List.length_singleton,count]
   rw [double_head_public s t siteS.live siteT.live (siteS.pc.trans siteT.pc.symm) sp]
   exact headT.append pathB
 
@@ -152,7 +162,7 @@ theorem pair {base : Val} {authS authT : Authority} (s t : Cpu) (p q u v : G1 Fp
     (sp : s.regs.get .rsp = t.regs.get .rsp) :
     ∃ x y events, LinkedReplay (family base) authS s events x ∧ LinkedReplay (family base) authT t events y ∧
       ChildPost s x (base+483#64) (s.regs.get .rsp) (p.add q) ∧
-      ChildPost t y (base+483#64) (t.regs.get .rsp) (u.add v) := by
+      ChildPost t y (base+483#64) (t.regs.get .rsp) (u.add v) ∧ events.length = addSiteCount := by
   obtain ⟨headS, pcS, spS, leftS', rightS', outS⟩ := add_site s siteS.pc siteS.live target siteS.code siteS.access (site_slot siteS.work)
   obtain ⟨headT, pcT, spT, leftT', rightT', outT⟩ := add_site t siteT.pc siteT.live target siteT.code siteT.access (site_slot siteT.work)
   obtain ⟨a,eqA,heldA,lA,rA⟩ := ready base authS s siteS.live p q siteS.work imageS poolS link leftS rightS
@@ -165,10 +175,11 @@ theorem pair {base : Val} {authS authT : Authority} (s t : Cpu) (p q u v : G1 Fp
     · rw [rightS',rightT',sp]
     · rw [outS,outT,sp]
     · rw [add_entry_link base s siteS.live,add_entry_link base t siteT.live]
-  obtain ⟨x,y,tail,pathA,pathB,vA,vB⟩ := add_child_pair a b heldA heldB same
+  obtain ⟨x,y,tail,pathA,pathB,vA,vB,count⟩ := add_child_pair a b heldA heldB same
   rw [eqA] at pathA
   rw [eqB] at pathB
-  refine ⟨x,y,addHead s ++ tail,headS.append pathA,?_,post siteS a eqA lA rA vA,post siteT b eqB lB rB vB⟩
+  refine ⟨x,y,addHead s ++ tail,headS.append pathA,?_,post siteS a eqA lA rA vA,post siteT b eqB lB rB vB,?_⟩
+  case refine_2 => simp only [addHead,addSiteCount,List.length_append,count_trace,List.length_singleton,count]
   rw [add_head_public s t siteS.live siteT.live (siteS.pc.trans siteT.pc.symm) sp]
   exact headT.append pathB
 

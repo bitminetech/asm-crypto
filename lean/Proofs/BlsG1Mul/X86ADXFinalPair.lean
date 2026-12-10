@@ -1,3 +1,4 @@
+import Proofs.BlsG1Mul.X86BoundaryReplay
 import Proofs.BlsG1Mul.X86ADXChildPhases
 import Proofs.BlsG1Mul.X86ADXFinalReady
 import Proofs.BlsG1Mul.X86StandardFinalPair
@@ -16,6 +17,8 @@ open EthLib.Cryptography.Bls (G1 Fp)
 set_option autoImplicit false
 set_option maxRecDepth 18000
 set_option maxHeartbeats 1500000
+
+def finalSiteCount := finalArguments.length + 1 + Crypto.BlsG1Add.Standard.X86_64.ADX.scalarMulTraceBound
 
 namespace AddChild
 open Crypto.BlsG1Add.Standard.X86_64.ADX (SamePublic SerialResult firstPoint secondPoint)
@@ -68,7 +71,7 @@ theorem final_pair {base : Val} {authS authT : Authority} (s t : Cpu) (p q u v :
     (sp : s.regs.get .rsp = t.regs.get .rsp) (dest : s.regs.get .rbx = t.regs.get .rbx) :
     ∃ x y events, LinkedReplay (family base) authS s events x ∧ LinkedReplay (family base) authT t events y ∧
       FinalChildPost s x (base+687#64) (p.add q) ∧
-      FinalChildPost t y (base+687#64) (u.add v) := by
+      FinalChildPost t y (base+687#64) (u.add v) ∧ events.length = finalSiteCount := by
   have headS := final_site s siteS.pc siteS.live target siteS.code siteS.access (site_slot siteS.work)
   have headT := final_site t siteT.pc siteT.live target siteT.code siteT.access (site_slot siteT.work)
   obtain ⟨a,eqA,heldA,lA,rA⟩ := final_ready base authS s siteS.live p q siteS.work imageS outS poolS link leftS rightS
@@ -86,10 +89,11 @@ theorem final_pair {base : Val} {authS authT : Authority} (s t : Cpu) (p q u v :
     · change (layout (finalEntry base s)).destination = (layout (finalEntry base t)).destination
       rw [hs.2.2.2.2,ht.2.2.2.2,dest]
     · rw [final_entry_link base s siteS.live,final_entry_link base t siteT.live]
-  obtain ⟨x,y,tail,pathA,pathB,vA,vB⟩ := add_child_pair a b heldA heldB same
+  obtain ⟨x,y,tail,pathA,pathB,vA,vB,count⟩ := add_child_pair a b heldA heldB same
   rw [eqA] at pathA
   rw [eqB] at pathB
-  refine ⟨x,y,finalHead s ++ tail,headS.append pathA,?_,final_post siteS a eqA lA rA vA,final_post siteT b eqB lB rB vB⟩
+  refine ⟨x,y,finalHead s ++ tail,headS.append pathA,?_,final_post siteS a eqA lA rA vA,final_post siteT b eqB lB rB vB,?_⟩
+  case refine_2 => simp only [finalSiteCount,finalHead,List.length_append,trace_profile_agreement,parent_trace_length,List.length_singleton,count]
   rw [final_head_public s t siteS.live siteT.live (siteS.pc.trans siteT.pc.symm) sp]
   exact headT.append pathB
 

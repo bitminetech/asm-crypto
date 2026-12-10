@@ -33,7 +33,7 @@ theorem finish_infinity_pair {base : Val} {a b : Authority} (s t : Cpu)
     ∃ events, LinkedReplay (family base) a s events x ∧ LinkedReplay (family base) b t events y ∧
       BoundaryInfinityFacts base .finish s x ∧ BoundaryInfinityFacts base .finish t y ∧
       pointValue (byteView x.mem) (s.regs.get .rsp+144#64) = coordinates (G1.zero : G1 Fp) ∧
-      pointValue (byteView y.mem) (t.regs.get .rsp+144#64) = coordinates (G1.zero : G1 Fp) := by
+      pointValue (byteView y.mem) (t.regs.get .rsp+144#64) = coordinates (G1.zero : G1 Fp) ∧ events.length = (boundaryInfinityCode .finish).length := by
   obtain ⟨poolS,loS,hiS,awayS,apartS,readS,writeS⟩ := infinity_access base resS
   obtain ⟨poolT,loT,hiT,awayT,apartT,readT,writeT⟩ := infinity_access base resT
   have highS : s.regs.get .rsp+144#64+48#64 = s.regs.get .rsp+192#64 := by bv_omega
@@ -56,7 +56,7 @@ theorem finish_infinity_pair {base : Val} {a b : Authority} (s t : Cpu)
   let y := execute (boundaryInfinityCode .finish) t
   have pathT' : LinkedReplay (family base) b t e y :=
     Eq.mp (congrArg (fun z : List Event => LinkedReplay (family base) b t z y) ev.symm) pathT
-  refine ⟨e,pathS,pathT',factsS,factsT,?_,?_⟩
+  refine ⟨e,pathS,pathT',factsS,factsT,?_,?_,parent_trace_length _ _⟩
   · exact @boundary_infinity_value base .finish s (execute (boundaryInfinityCode .finish) s) factsS loS literalS
   · exact @boundary_infinity_value base .finish t (execute (boundaryInfinityCode .finish) t) factsT loT literalT
 
@@ -68,10 +68,11 @@ theorem finish_pair {base : Val} {a b : Authority} (s t : Cpu) (p q : G1 Fp)
     (valT : pointValue (byteView t.mem) (t.regs.get .rsp) = coordinates q)
     (sp : s.regs.get .rsp = t.regs.get .rsp) (rbx : s.regs.get .rbx = t.regs.get .rbx) :
     ∃ x y events, LinkedReplay (family base) a s events x ∧ LinkedReplay (family base) b t events y ∧
-      FinalChildPost s x (base+687#64) (p.add G1.zero) ∧ FinalChildPost t y (base+687#64) (q.add G1.zero) := by
+      FinalChildPost s x (base+687#64) (p.add G1.zero) ∧ FinalChildPost t y (base+687#64) (q.add G1.zero) ∧
+      events.length = (boundaryInfinityCode .finish).length + finalSiteCount := by
   let u := execute (boundaryInfinityCode .finish) s
   let v := execute (boundaryInfinityCode .finish) t
-  obtain ⟨e,pathS,pathT,fs,ft,zeroS,zeroT⟩ := finish_infinity_pair s t siteS siteT resS resT sp
+  obtain ⟨e,pathS,pathT,fs,ft,zeroS,zeroT,lenHead⟩ := finish_infinity_pair s t siteS siteT resS resT sp
   have us := fs.stable .rsp (by decide) (by decide) (by decide)
   have vs := ft.stable .rsp (by decide) (by decide) (by decide)
   have ud := fs.stable .rbx (by decide) (by decide) (by decide)
@@ -100,7 +101,7 @@ theorem finish_pair {base : Val} {a b : Authority} (s t : Cpu) (p q : G1 Fp)
     exact fun addr h => tf addr fun h' => (workspace_regions_disjoint _ resT.work.valid).2.2.2.2.2.2.2.2.2.2.1 addr ⟨h,h'⟩
   have uz : pointValue (byteView u.mem) (u.regs.get .rsp+144#64) = coordinates (G1.zero : G1 Fp) := by rw [us]; exact zeroS
   have vz : pointValue (byteView v.mem) (v.regs.get .rsp+144#64) = coordinates (G1.zero : G1 Fp) := by rw [vs]; exact zeroT
-  obtain ⟨x,y,tail,pathU,pathV,xPost,yPost⟩ := AddChild.final_pair u v p G1.zero q G1.zero
+  obtain ⟨x,y,tail,pathU,pathV,xPost,yPost,lenTail⟩ := AddChild.final_pair u v p G1.zero q G1.zero
     (su.site fs.pc fs.live) (tt.site ft.pc ft.live) su.addImage tt.addImage
     (final_output_move outS us ud) (final_output_move outT vs vd) su.addPool tt.addPool
     su.addTarget (su.canonical 687 (by decide +kernel)) ua va uz vz
@@ -121,7 +122,7 @@ theorem finish_pair {base : Val} {a b : Authority} (s t : Cpu) (p q : G1 Fp)
         (workspace_regions_valid _ work).2.2.2.2.1 addr (fun hit => stack (inside addr hit))
       exact (post.frame addr (hs.symm ▸ stack) (hd.symm ▸ dest)).trans frame
   exact ⟨x,y,e++tail,pathS.append pathU,pathT.append pathV,
-    decorate fs resS.work.valid xPost,decorate ft resT.work.valid yPost⟩
+    decorate fs resS.work.valid xPost,decorate ft resT.work.valid yPost,by rw [List.length_append,lenHead,lenTail]⟩
 
 #print axioms finish_pair
 #print axioms finish_infinity_pair

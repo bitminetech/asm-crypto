@@ -142,6 +142,9 @@ theorem serial_restore {base : Val} {a : Authority} {s w l u : Cpu}
     exact (across addr (fun h => away (work_inside_owned s r.owned addr h)) out).trans
       (capture_frame s r.capture.live r.capture.savedValid addr (fun h => away (saved_inside_owned s r.owned addr h)))
 
+def traceBound := capture.length + (boundaryInfinityCode .entry).length + seedCounter.length +
+  256 * roundCount + ((boundaryInfinityCode .finish).length + finalSiteCount) + restoreCaller.length
+
 theorem scalar_serial_pair {base : Val} {a b : Authority} (s t : Cpu)
     (r : SerialResources base a s) (r' : SerialResources base b t) (same : ScalarPublic s t)
     (p q : G1 Fp)
@@ -149,7 +152,7 @@ theorem scalar_serial_pair {base : Val} {a b : Authority} (s t : Cpu)
     (pointT : pointValue (byteView t.mem) (t.regs.get .rdi) = coordinates q) :
     ∃ x y e, LinkedReplay (family base) a s e x ∧ LinkedReplay (family base) b t e y ∧
       ScalarResult s x (Crypto.BlsG1Mul.reference (readLimbs s.mem (s.regs.get .rsi)).value p) ∧
-      ScalarResult t y (Crypto.BlsG1Mul.reference (readLimbs t.mem (t.regs.get .rsi)).value q) := by
+      ScalarResult t y (Crypto.BlsG1Mul.reference (readLimbs t.mem (t.regs.get .rsi)).value q) ∧ e.length = traceBound := by
   let u := seededState s
   let v := seededState t
   obtain ⟨capS,fs⟩ := entry_replay s r.capture
@@ -159,7 +162,7 @@ theorem scalar_serial_pair {base : Val} {a b : Authority} (s t : Cpu)
     fs.stack.trans ((congrArg (fun x : Val => x-488#64) same.sp).trans ft.stack.symm)
   have pub : RoundPublic u v := ⟨us,fs.point.trans (same.point.trans ft.point.symm),
     fs.scalar.trans (same.scalar.trans ft.scalar.symm)⟩
-  obtain ⟨l,m,events,loopS,loopT,ls,lt⟩ := loop_pair 255 (by decide) u v
+  obtain ⟨l,m,events,loopS,loopT,ls,lt,countLoop⟩ := loop_pair 255 (by decide) u v
     (fs.res.site fs.pc fs.live) (ft.res.site ft.pc ft.live) fs.res ft.res fs.counter ft.counter
     p q G1.zero G1.zero _ _
     (congrArg Crypto.P256.ModAdd.Words.value (seeded_scalar r fs))
@@ -174,7 +177,7 @@ theorem scalar_serial_pair {base : Val} {a b : Authority} (s t : Cpu)
   have mStack := lt.stable.sp.trans ft.stack
   have lDest := ls.stable.result.trans fs.output
   have mDest := lt.stable.result.trans ft.output
-  obtain ⟨i,j,publish,finS,finT,is,js⟩ := finish_pair l m _ _
+  obtain ⟨i,j,publish,finS,finT,is,js,countFinish⟩ := finish_pair l m _ _
     (sl.site ls.pc ls.live) (tl.site lt.pc lt.live) sl tl
     (final_output_move r.output (lStack.trans locS.stack.symm) (lDest.trans locS.out.symm))
     (final_output_move r'.output (mStack.trans locT.stack.symm) (mDest.trans locT.out.symm))
@@ -188,12 +191,14 @@ theorem scalar_serial_pair {base : Val} {a b : Authority} (s t : Cpu)
   have retT' : LinkedReplay (family base) b j (Crypto.BlsG1Mul.Standard.X86_64.parentTrace restoreCaller i)
       (execute restoreCaller j) :=
     Eq.mp (congrArg (fun e : List Event => LinkedReplay (family base) b j e (execute restoreCaller j)) leaveSeen.symm) retT
-  refine ⟨execute restoreCaller i,execute restoreCaller j,((entryTrace s ++ events) ++ publish) ++ Crypto.BlsG1Mul.Standard.X86_64.parentTrace restoreCaller i,?_ ,?_,?_,?_⟩
+  refine ⟨execute restoreCaller i,execute restoreCaller j,((entryTrace s ++ events) ++ publish) ++ Crypto.BlsG1Mul.Standard.X86_64.parentTrace restoreCaller i,?_,?_,?_,?_,?_⟩
   · have capS' : LinkedReplay (family base) a s (entryTrace s) u := capS
     exact ((capS'.append loopS).append finS).append retS
   · exact ((capT'.append loopT).append finT).append retT'
   · exact resultS
   · exact resultT
+  · simp only [List.length_append,countLoop,countFinish,parent_trace_length,traceBound,entryTrace]
+
 
 #print axioms scalar_serial_pair
 end Crypto.BlsG1Mul.Standard.X86_64
