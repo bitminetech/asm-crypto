@@ -80,7 +80,16 @@ theorem retire_phase {base : Addr} {i : Fin 10} {original s actual : CPU}
   · intro addr held outsideStack outsideResult
     exact (frame addr held outsideStack outsideResult).trans (congrArg (·.cells addr) addresses.memory)
 
+theorem phase_observations_public (i : Fin 10) {base : Addr} {s t : CPU}
+    (sPC : s.pc = base + (fieldSite i).offset) (tPC : t.pc = base + (fieldSite i).offset)
+    (stack : s.reg 2#5 = t.reg 2#5) (point : s.reg 9#5 = t.reg 9#5) :
+    observations (fieldLaunch i) s ++ Crypto.Poly1305.RISCV64.observations stagedCode (runDecoded (fieldLaunch i) s) =
+    observations (fieldLaunch i) t ++ Crypto.Poly1305.RISCV64.observations stagedCode (runDecoded (fieldLaunch i) t) := by
+  rw [field_launch_public i (sPC.trans tPC.symm),
+    Product.observations_public (field_entry_public (field_entry i base s sPC) (field_entry i base t tPC) stack point)]
+
 #print axioms retire_phase
+#print axioms phase_observations_public
 
 end Product
 
@@ -128,7 +137,16 @@ theorem retire_phase {base : Addr} {i : Fin 10} {original s actual : CPU}
   · intro addr held outsideResult
     exact (frame addr held outsideResult).trans (congrArg (·.cells addr) addresses.memory)
 
+theorem phase_observations_public (i : Fin 10) {base : Addr} {s t : CPU}
+    (sPC : s.pc = base + (fieldSite i).offset) (tPC : t.pc = base + (fieldSite i).offset)
+    (stack : s.reg 2#5 = t.reg 2#5) (point : s.reg 9#5 = t.reg 9#5) :
+    observations (fieldLaunch i) s ++ observations fullCode (runDecoded (fieldLaunch i) s) =
+    observations (fieldLaunch i) t ++ observations fullCode (runDecoded (fieldLaunch i) t) := by
+  rw [field_launch_public i (sPC.trans tPC.symm),
+    Sum.observations_public (field_entry_public (field_entry i base s sPC) (field_entry i base t tPC) stack point)]
+
 #print axioms retire_phase
+#print axioms phase_observations_public
 
 end Sum
 end Crypto.BlsG1InSubgroup.RISCV64
