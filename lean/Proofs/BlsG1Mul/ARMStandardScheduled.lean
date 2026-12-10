@@ -27,6 +27,7 @@ theorem scheduled_pair {base : Word} {s t : State} (same : SamePublic s t)
     (outS : ∀ p, (entryOutput s).Contains p → scopeS.protected p)
     (outT : ∀ p, (entryOutput t).Contains p → scopeT.protected p) :
     ∃ a b actualA actualB events,
+      LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
       Crypto.ARM64.Linked.LinkedSchedule (fun i : Image => i.program base) envS 0 s events actualA ∧
       Crypto.ARM64.Linked.LinkedSchedule (fun i : Image => i.program base) envT 0 t events actualB ∧
       events.length = stepsBound ∧
@@ -80,7 +81,7 @@ theorem scheduled_pair {base : Word} {s t : State} (same : SamePublic s t)
   have actualRetB : BlsG1Double.ARM64.ReturnFacts t actualB := ⟨
     (congrArg State.pc cpuB).symm.trans retB.returns, (congrArg State.sp cpuB).symm.trans retB.stack,
     (congrArg State.status cpuB).symm.trans retB.live, fun i => (readB _).trans (retB.saved i)⟩
-  refine ⟨a,b,actualA,actualB,events,runA,runB,count,cpuA,cpuB,cellsA,cellsB,actualValueA,actualValueB,?_,?_,actualPlatformA,actualPlatformB,actualRetA,actualRetB,
+  refine ⟨a,b,actualA,actualB,events,pathA,pathB,runA,runB,count,cpuA,cpuB,cellsA,cellsB,actualValueA,actualValueB,?_,?_,actualPlatformA,actualPlatformB,actualRetA,actualRetB,
     (readA .x0).trans statusA,(readB .x0).trans statusB,?_,?_⟩
   · rw [decodedA]; exact actualProjA
   · rw [decodedB]; exact actualProjB
