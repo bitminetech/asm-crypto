@@ -83,4 +83,32 @@ theorem adx_parser_masked_input {base : Val} (s : Cpu)
   rw [atChild, sp]
   exact masked_encoding s live readable writable disjoint
 
+/-- One valid enclosing stack interval establishes both parser ranges and
+    their separation at the call site. -/
+theorem adx_parser_input_geometry (s : Cpu)
+    (frame : (⟨s.regs.get .rsp - 176#64, 368⟩ : Region).Valid) :
+    (⟨s.regs.get .rsp + 144#64, 48⟩ : Region).Valid ∧
+    (⟨s.regs.get .rsp - 8#64, 8⟩ : Region).Valid ∧
+    (⟨s.regs.get .rsp - 8#64, 8⟩ : Region).Disjoint ⟨s.regs.get .rsp + 144#64, 48⟩ := by
+  let region : Region := ⟨s.regs.get .rsp - 176#64, 368⟩
+  have valid : region.Valid := frame
+  have source := Crypto.BlsFpCanonical.X86_64.within region valid 320 48 (by decide) (by change 320 + 48 ≤ 368; decide)
+  have link := Crypto.BlsFpCanonical.X86_64.within region valid 168 8 (by decide) (by change 168 + 8 ≤ 368; decide)
+  have sourceAddr : region.base + 320#64 = s.regs.get .rsp + 144#64 := by dsimp [region]; bv_omega
+  have linkAddr : region.base + 168#64 = s.regs.get .rsp - 8#64 := by dsimp [region]; bv_omega
+  have bound : region.base.toNat + 368 ≤ 2 ^ 64 := valid
+  have sourceNat : (s.regs.get .rsp + 144#64).toNat = region.base.toNat + 320 := by
+    rw [← sourceAddr, BitVec.toNat_add]
+    simp only [BitVec.toNat_ofNat, Nat.reduceMod, Nat.mod_eq_of_lt (by omega : region.base.toNat + 320 < 2 ^ 64)]
+  have linkNat : (s.regs.get .rsp - 8#64).toNat = region.base.toNat + 168 := by
+    rw [← linkAddr, BitVec.toNat_add]
+    simp only [BitVec.toNat_ofNat, Nat.reduceMod, Nat.mod_eq_of_lt (by omega : region.base.toNat + 168 < 2 ^ 64)]
+  refine ⟨?_, ?_, ?_⟩
+  · simpa only [BitVec.ofNat_eq_ofNat, sourceAddr] using source.1
+  · simpa only [BitVec.ofNat_eq_ofNat, linkAddr] using link.1
+  · intro p ⟨one, two⟩
+    change (s.regs.get .rsp - 8#64).toNat ≤ p.toNat ∧ p.toNat < (s.regs.get .rsp - 8#64).toNat + 8 at one
+    change (s.regs.get .rsp + 144#64).toNat ≤ p.toNat ∧ p.toNat < (s.regs.get .rsp + 144#64).toNat + 48 at two
+    omega
+
 end Crypto.BlsG1Uncompress.X86_64
