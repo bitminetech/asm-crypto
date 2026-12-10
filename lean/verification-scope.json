@@ -7800,10 +7800,10 @@
           "crypto_bls_fp_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMEqual.lean"
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMStandardScheduledValue.lean"
         },
         "theorems": {
-          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.bls_fp_pow.equal"
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.Standard.bls_fp_pow.equal"
         }
       },
       "linux-x86_64": {
@@ -7812,10 +7812,10 @@
           "crypto_bls_fp_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86Equal.lean"
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.bls_fp_pow.equal"
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.Standard.StandardCall.bls_fp_pow.equal"
         }
       },
       "linux-riscv64": {
@@ -7824,10 +7824,10 @@
           "crypto_bls_fp_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/RISCVEqual.lean"
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/RISCVStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_pow": "Crypto.BlsFpPow.RISCV64.bls_fp_pow.equal"
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.RISCV64.Standard.bls_fp_pow.equal"
         }
       },
       "windows-arm64": {
@@ -7836,10 +7836,10 @@
           "crypto_bls_fp_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMEqual.lean"
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMStandardScheduledValue.lean"
         },
         "theorems": {
-          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.bls_fp_pow.equal"
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.Standard.bls_fp_pow.equal"
         }
       },
       "windows-x86_64": {
@@ -7848,10 +7848,10 @@
           "crypto_bls_fp_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86Equal.lean"
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.bls_fp_pow.equal"
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.Standard.StandardCall.bls_fp_pow.equal"
         }
       },
       "macos-arm64": {
@@ -7860,10 +7860,10 @@
           "crypto_bls_fp_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMEqual.lean"
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMStandardScheduledValue.lean"
         },
         "theorems": {
-          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.bls_fp_pow.equal"
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.Standard.bls_fp_pow.equal"
         }
       },
       "macos-x86_64": {
@@ -7872,10 +7872,82 @@
           "crypto_bls_fp_pow"
         ],
         "statement_modules": {
-          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86Equal.lean"
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.bls_fp_pow.equal"
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.Standard.StandardCall.bls_fp_pow.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMStandardScheduledValue.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.Standard.bls_fp_pow.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.Standard.ADX.bls_fp_pow.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMStandardScheduledValue.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.Standard.bls_fp_pow.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.Standard.ADX.bls_fp_pow.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/ARMStandardScheduledValue.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.ARM64.Standard.bls_fp_pow.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_pow"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_pow": "lean/Proofs/BlsFpPow/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_pow": "Crypto.BlsFpPow.X86_64.Standard.ADX.bls_fp_pow.equal"
         }
       }
     },
@@ -7886,9 +7958,9 @@
       ],
       "word_layout": "EthLib.Base.ByteOrder.ofLE"
     },
-    "image": "lean/Models/BlsFpPowImage.lean",
-    "artifact_check": "tests/runner/check_bls_fp_pow_linked_images.py",
-    "runtime_binding": "The caller supplies a readable canonical 48-byte Montgomery base, a readable public 48-byte little-endian exponent, and a writable 48-byte result. The result may exactly alias the base and is disjoint from the exponent. The caller lends 936 bytes below x86-64 entry RSP and a readable incoming return slot, 944 bytes below ARM64 entry SP, or 1008 bytes below RV64 entry SP. The loader binds the wrapper, six linked Montgomery multiplication calls, and the constants. RV64 retires both linked images in Sail RAM.",
+    "image": "lean/Models/BlsFpPowStandardImage.lean and lean/Models/BlsFpPowStandardADXImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp_pow_standard_linked_images.py",
+    "runtime_binding": "The caller supplies aligned readable canonical 48-byte Montgomery base and public 48-byte little-endian exponent, and an aligned writable 48-byte result disjoint from both inputs; the inputs may overlap. Including the multiplication callee, the stack requirement is 944 bytes on x86-64 including its readable incoming return slot, 944 bytes below ARM64 entry SP, or 1008 bytes below RV64 entry SP. The loader binds the wrapper, six linked standard Montgomery multiplication calls, and the Montgomery-one literals. RV64 retires the linked images in Sail RAM.",
     "expected_manifest_variable": "BLS_FP_POW_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_POW_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-pow.json"
