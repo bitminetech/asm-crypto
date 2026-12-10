@@ -24,10 +24,17 @@ structure Squared {base : Address} (c : Invocation base) (before out : State) : 
   frame : ∀ p, ¬(squareSpill c.cpu).Contains p → ¬(squareArea c.cpu).Contains p →
     out.mem.cells p = before.mem.cells p
 
-theorem square_completed {base : Address} (c : Invocation base) {s : State} (pow : Powered c s)
+structure SquareTrace {base : Address} (s : State) (events : List InstructionObservation) : Prop where
+  observed : ∃ first child out,
+    Crypto.Poly1305.ARM64.Replay (imageAt base .sqrt) s squareSetup first (runDecoded squareSetup s) ∧
+    Crypto.Poly1305.ARM64.Replay (imageAt base .multiply) (narrowedSquare base s)
+      Crypto.BlsFpMul.ARM64.stagedCode child out ∧
+    events = (first ++ [instructionObservation squareCall (runDecoded squareSetup s)]) ++ child
+
+theorem square_detailed {base : Address} (c : Invocation base) {s : State} (pow : Powered c s)
     {events : List InstructionObservation} (walk : LinkedExecution (imageAt base) c.cpu events s) :
-    ∃ out traces, LinkedExecution (imageAt base) s traces out ∧ Squared c s out := by
-  obtain ⟨callTrace, call⟩ := square_call_path c pow (walk.keeps_code (c.loaded .sqrt))
+    ∃ out traces, LinkedExecution (imageAt base) s traces out ∧ Squared c s out ∧ SquareTrace (base := base) s traces := by
+  obtain ⟨callTrace, setupReplay, call⟩ := square_call_detailed c pow (walk.keeps_code (c.loaded .sqrt))
   let child := squareInvocation c pow (walk.append call)
   obtain ⟨result, facts⟩ := Crypto.BlsFpMul.ARM64.StandardCall.serialFacts child
   obtain ⟨events, replay⟩ := Crypto.BlsFpMul.ARM64.StandardCall.pathOfRun child facts.running
@@ -58,7 +65,7 @@ theorem square_completed {base : Address} (c : Invocation base) {s : State} (pow
     rw [view_reg, view_reg, (square_pointers c pow).2.1, (square_pointers c pow).2.2, view_mem, mask_word,
       (square_entry s pow.pc).memory, pow.value]
     exact (Crypto.BlsFpPow.encoded_product _ _).symm
-  refine ⟨actual, _, call.append path, ⟨?_, ?_, ?_, ?_, resultValue, ?_, ?_⟩⟩
+  refine ⟨actual, _, call.append path, ⟨?_, ?_, ?_, ?_, resultValue, ?_, ?_⟩, ⟨_, _, _, setupReplay, replay, rfl⟩⟩
   · exact (view_pc _ _).symm.trans (pc.trans ((view_reg _ _ _).trans h.link))
   · exact (view_sp _ _).symm.trans (stack.trans ((view_sp _ _).trans (h.stack.trans pow.stack)))
   · exact (view_reg _ _ _).symm.trans (saved19.trans ((view_reg _ _ _).trans (h.destination.trans pow.destination)))
@@ -70,4 +77,9 @@ theorem square_completed {base : Address} (c : Invocation base) {s : State} (pow
       exact h.elim (fun hit => noOut (square_output_region c pow ▸ hit))
         (fun hit => noSp (square_stack_region c pow ▸ hit))
     exact (outside p notExclusive).trans (congrArg (·.cells p) h.memory)
+theorem square_completed {base : Address} (c : Invocation base) {s : State} (pow : Powered c s)
+    {events : List InstructionObservation} (walk : LinkedExecution (imageAt base) c.cpu events s) :
+    ∃ out traces, LinkedExecution (imageAt base) s traces out ∧ Squared c s out := by
+  obtain ⟨out, traces, path, result, _⟩ := square_detailed c pow walk
+  exact ⟨out, traces, path, result⟩
 end Crypto.BlsFpSqrt.ARM64.Standard
