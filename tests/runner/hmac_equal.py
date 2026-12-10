@@ -1410,13 +1410,37 @@ BLS_FP_SIGN_BIT = BlsFpSignBitProof(
 )
 
 def check_bls_fp2_sign_bit_artifacts(build, nm, root):
-    raise RuntimeError("Fp2 sign-bit receipt retired: linked sign-bit ABI changed")
+    from check_bls_fp2_sign_bit_standard_images import check
+    result = check(build, nm, root)
+    baseline = set(KECCAK.targets)
+    accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+    if set(result) != baseline | accelerated:
+        raise ValueError("BLS Fp2 sign bit requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_FP2_SIGN_BIT = Proof(
+class BlsFp2SignBitProof(Proof):
+    @property
+    def claims(self):
+        suffix = {"ARM64": "ARM64.StandardCall", "X86_64": "X86_64.StandardCall",
+                  "RISCV64": "RISCV64.StandardCall"}
+        claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp2_sign_bit":
+                  f"Crypto.BlsFp2SignBit.{suffix[isa]}.bls_fp2_sign_bit.equal"}}
+                  for target, (isa, profile) in self.targets.items()}
+        for target, (isa, profile) in self.targets.items():
+            if isa == "RISCV64":
+                continue
+            variant = "X86_64.ADX" if isa == "X86_64" else suffix[isa]
+            claims[target + "-sha"] = {"profile": profile + " accelerated",
+                "theorems": {"crypto_bls_fp2_sign_bit":
+                    f"Crypto.BlsFp2SignBit.{variant}.bls_fp2_sign_bit.equal"}}
+        return claims
+
+
+BLS_FP2_SIGN_BIT = BlsFp2SignBitProof(
     "bls-fp2-sign-bit", "BlsFp2SignBit", "docs/reference/bls12-381.md",
     ("crypto_bls_fp2_sign_bit",), check_bls_fp2_sign_bit_artifacts, KECCAK.targets,
-    module="BlsFp2SignBitEqual", review_name="bls-fp2-sign-bit",
+    module="BlsFp2SignBitStandardEqual", review_name="bls-fp2-sign-bit",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
