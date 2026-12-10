@@ -53,6 +53,23 @@ theorem standard_four_effect (base : Val) (s : Cpu) (live : s.ms = none)
       BitVec.ofNat 64 x86FourDelta := by decide +kernel
   simpa only [pc, BitVec.add_assoc, literal]
 
+structure ParserPrepared (s t : Cpu) : Prop where
+  source : t.regs.get .rdi = s.regs.get .rsp + 144#64
+  result : t.regs.get .rsi = s.regs.get .rsp
+  stack : t.regs.get .rsp = s.regs.get .rsp
+  input : t.regs.get .rbx = s.regs.get .rbx
+  output : t.regs.get .rbp = s.regs.get .rbp
+  header : t.regs.get .r12 = s.regs.get .r12
+  memory : t.mem = s.mem
+  live : t.ms = none
+  pc : t.rip = s.rip + 12#64
+
+theorem standard_parser_prepared (s : Cpu) (live : s.ms = none) :
+    ParserPrepared s (execute standardParserArgs s) := by
+  simp only [standardParserArgs, execute, List.foldl_cons, List.foldl_nil]
+  rw [lea_word_effect _ _ _ _ _ live, lea_word_effect _ _ _ _ _ (by exact live)]
+  constructor <;> simp (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc, live]
+
 structure ProductPrepared (s t : Cpu) (left right output length : Val) : Prop where
   left : t.regs.get .rdi = s.regs.get .rsp + left
   right : t.regs.get .rsi = s.regs.get .rsp + right
