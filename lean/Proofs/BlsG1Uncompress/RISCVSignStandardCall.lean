@@ -1,5 +1,5 @@
 import Proofs.BlsG1Uncompress.RISCVSignStandardPair
-import Proofs.BlsG1Uncompress.RISCVSignStandardSetup
+import Proofs.BlsG1Uncompress.RISCVSignStandardGeometry
 import Proofs.BlsG1Uncompress.RISCVExtendedReplay
 
 set_option maxRecDepth 20000
@@ -27,6 +27,31 @@ theorem sign_entered_saved (base : Addr) (s : CPU) (r : Crypto.RISCV64.Reg)
 
 attribute [local irreducible] signStandardEntered Crypto.BlsFp2Sgn0.RISCV64.execute
 
+
+theorem sign_x_frame {base : Addr} {s out : CPU}
+    (h : StandardSignCaller (signStandardTarget base) (signStandardEntered base s))
+    (upper : (s.reg 2#5).toNat + 200 ≤ 2^64)
+    (frame : ∀ p, ¬(scope (signStandardTarget base) (signChild h).cpu).exclusive p →
+      out.mem.cells p = (signStandardEntered base s).mem.cells p) :
+    readLimbs out.mem (s.reg 2#5) = readLimbs s.mem (s.reg 2#5) := by
+  have regs := sign_standard_entered base s
+  have room : 400 ≤ (s.reg 2#5).toNat := by simpa only [regs.2.2.1] using h.stackRoom
+  have sub : (s.reg 2#5 - 400#64).toNat = (s.reg 2#5).toNat - 400 :=
+    Crypto.BlsFpFromBytes.StandardRISCV64.stack_sub 400 room
+  have add192 : (s.reg 2#5 + 192#64).toNat = (s.reg 2#5).toNat + 192 := by
+    rw [BitVec.toNat_add]; simp only [BitVec.toNat_ofNat]; apply Nat.mod_eq_of_lt; omega
+  apply sign_limbs_from_cells
+  intro i hi
+  have addi : (s.reg 2#5 + BitVec.ofNat 64 i).toNat = (s.reg 2#5).toNat + i := by
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [Nat.mod_eq_of_lt (by omega : i < 2^64)]; apply Nat.mod_eq_of_lt; omega
+  have f := frame (s.reg 2#5 + BitVec.ofNat 64 i)
+  simp only [signChild, sign_scope_view] at f
+  have away : ¬((outputRegion (signStandardEntered base s)).Contains (s.reg 2#5 + BitVec.ofNat 64 i) ∨
+      (stackRegion (signStandardEntered base s)).Contains (s.reg 2#5 + BitVec.ofNat 64 i)) := by
+    simp only [outputRegion, stackRegion, Crypto.Baseline.Region.Contains, regs.2.2.1, regs.2.2.2.2.1, add192, sub, addi]
+    omega
+  simpa only [regs.2.2.2.2.2] using f away
+
 theorem sign_standard_call_trace {base : Addr} {s t : CPU}
     {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
     (signMember : (Crypto.BlsFpSignBit.Standard.riscvInstructions, signStandardTarget base) ∈ polyChildren)
@@ -37,6 +62,7 @@ theorem sign_standard_call_trace {base : Addr} {s t : CPU}
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (stack : s.reg 2#5 = t.reg 2#5)
+    (upperS : (s.reg 2#5).toNat + 200 ≤ 2^64) (upperT : (t.reg 2#5).toNat + 200 ≤ 2^64)
     (hs : StandardSignCaller (signStandardTarget base) (signStandardEntered base s))
     (ht : StandardSignCaller (signStandardTarget base) (signStandardEntered base t)) :
     ∃ events outS outT,
@@ -50,7 +76,9 @@ theorem sign_standard_call_trace {base : Addr} {s t : CPU}
       outS.pc = signStandardResume base ∧ outT.pc = signStandardResume base ∧
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
       outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
-      outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 := by
+      outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 ∧
+      readLimbs outS.mem (s.reg 2#5) = readLimbs s.mem (s.reg 2#5) ∧
+      readLimbs outT.mem (t.reg 2#5) = readLimbs t.mem (t.reg 2#5) := by
   have regsS := sign_standard_entered base s
   have regsT := sign_standard_entered base t
   have stackChild : (signStandardEntered base s).reg 2#5 = (signStandardEntered base t).reg 2#5 :=
@@ -82,7 +110,7 @@ theorem sign_standard_call_trace {base : Addr} {s t : CPU}
     simpa only [inputRegion, regsT.2.2.2.1, regsT.2.2.2.2.2] using cell
   refine ⟨_, outS, outT, pathS, pathT, ?_, ?_, preservedS, preservedT, codeS, codeT,
     returnS.trans regsS.2.1, returnT.trans regsT.2.1,
-    stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1, ?_, ?_, ?_, ?_⟩
+    stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1, ?_, ?_, ?_, ?_, sign_x_frame hs upperS frameS, sign_x_frame ht upperT frameT⟩
   · simpa only [inputRegion, outputRegion, regsS.2.2.2.1, regsS.2.2.2.2.1, regsS.2.2.2.2.2] using valueS
   · simpa only [inputRegion, outputRegion, regsT.2.2.2.1, regsT.2.2.2.2.1, regsT.2.2.2.2.2] using valueT
   · simpa [savedReg, Crypto.BlsFpCanonical.RISCV64.StandardCall.saved, sign_entered_saved base s 18#5 (by decide +kernel) (by decide)] using savedS (3 : Fin 13)
