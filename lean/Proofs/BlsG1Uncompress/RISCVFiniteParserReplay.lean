@@ -55,4 +55,30 @@ theorem finite_parser_paired {base : Addr} (s t : CPU)
   obtain ⟨c, leftCall, rightCall⟩ := parser_call_paired (finiteParserSetup s) (finiteParserSetup t) ps pt is2 it2 es2 et2
   exact ⟨a ++ b ++ c, (left.append leftSetup).append leftCall, (right.append rightSetup).append rightCall⟩
 
+
+attribute [local irreducible] execute runCopy
+
+theorem finite_parser_encoding (base : Addr) (s : CPU) (access : FiniteCopyAccess s) :
+    (Crypto.BlsFpNeg.ARM64.readWords (finiteParserEntered base s).mem
+      ((finiteParserEntered base s).reg 10#5)).bytes =
+      (Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes.set 0
+        ((Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes[0] &&& 0x1f) := by
+  have clearStack (u : CPU) : (execute clearFlags u).reg 2#5 = u.reg 2#5 := by
+    simp (config := {decide := true}) [clearFlags, execute, insn,
+      Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.scalar,
+      Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+      Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
+      Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance]
+  have stack : (finitePrepared s).reg 2#5 = s.reg 2#5 :=
+    (clearStack _).trans (copied_encoding s access.sourceValid access.destValid access.separate).2
+  have mem : (finiteParserEntered base s).mem = (finitePrepared s).mem := by
+    simpa only [finiteParserEntered, finiteParserSetup, Crypto.RISCV64.CPU.put] using
+      (parser_setup_effect (finitePrepared s)).memory
+  have callReg (u : CPU) : ({u.put 1#5 (parserResume base) with pc := parserTarget base} : CPU).reg 10#5 = u.reg 10#5 := by
+    simp (config := {decide := true}) [Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put, Vector.getElem_set]
+  have input : (finiteParserEntered base s).reg 10#5 = s.reg 2#5 + 144#64 := by
+    rw [finiteParserEntered, callReg, finiteParserSetup, (parser_setup_effect _).source, stack]
+  rw [mem, input]
+  exact prepared_encoding s access.sourceValid access.destValid access.separate
+
 end Crypto.BlsG1Uncompress.RISCV64
