@@ -1437,7 +1437,7 @@ class BlsFpCanonicalProof(Proof):
         suffix = {"ARM64": "ARM64.StandardCall", "X86_64": "X86_64.StandardCall",
                   "RISCV64": "RISCV64.StandardCall"}
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_canonical":
-                  f"Crypto.BlsFpCanonical.{suffix[isa]}.bls_fp_canonical_standard.equal"}}
+                  f"Crypto.BlsFpCanonical.{suffix[isa]}.Ambient.bls_fp_canonical_standard.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa == "RISCV64":
@@ -1445,7 +1445,7 @@ class BlsFpCanonicalProof(Proof):
             variant = "X86_64.ADX" if isa == "X86_64" else suffix[isa]
             claims[target + "-sha"] = {"profile": profile + " accelerated",
                 "theorems": {"crypto_bls_fp_canonical":
-                    f"Crypto.BlsFpCanonical.{variant}.bls_fp_canonical_standard.equal"}}
+                    f"Crypto.BlsFpCanonical.{variant}.Ambient.bls_fp_canonical_standard.equal"}}
         return claims
 
 
@@ -2138,6 +2138,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeMulStandard.lean").read_text()
     if proof.name == "bls-fp-sqrt":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSqrtStandard.lean").read_text()
+    if proof.name == "bls-fp-canonical":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpCanonicalAmbient.lean").read_text()
     if proof.name == "bls-g1-neg":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1NegCanonical.lean").read_text()
     if proof.name == "bls-g1-add":

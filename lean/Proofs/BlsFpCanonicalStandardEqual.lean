@@ -1,4 +1,4 @@
-import Proofs.BlsFpCanonical.ARMStandardEqual
-import Proofs.BlsFpCanonical.RISCVStandardEqual
-import Proofs.BlsFpCanonical.X86StandardEqual
-import Proofs.BlsFpCanonical.X86ADXEqual
+import Proofs.BlsFpCanonical.ARMAmbient
+import Proofs.BlsFpCanonical.RISCVAmbient
+import Proofs.BlsFpCanonical.X86StandardAmbient
+import Proofs.BlsFpCanonical.X86ADXAmbient

@@ -8412,10 +8412,10 @@
           "crypto_bls_fp_canonical"
         ],
         "statement_modules": {
-          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/ARMEqual.lean"
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.ARM64.bls_fp_canonical.equal"
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.ARM64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
         }
       },
       "linux-x86_64": {
@@ -8424,10 +8424,10 @@
           "crypto_bls_fp_canonical"
         ],
         "statement_modules": {
-          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/X86Equal.lean"
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/X86StandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.X86_64.bls_fp_canonical.equal"
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.X86_64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
         }
       },
       "linux-riscv64": {
@@ -8436,10 +8436,10 @@
           "crypto_bls_fp_canonical"
         ],
         "statement_modules": {
-          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/RISCVEqual.lean"
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/RISCVAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.RISCV64.bls_fp_canonical.equal"
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.RISCV64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
         }
       },
       "windows-arm64": {
@@ -8448,10 +8448,10 @@
           "crypto_bls_fp_canonical"
         ],
         "statement_modules": {
-          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/ARMEqual.lean"
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.ARM64.bls_fp_canonical.equal"
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.ARM64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
         }
       },
       "windows-x86_64": {
@@ -8460,10 +8460,10 @@
           "crypto_bls_fp_canonical"
         ],
         "statement_modules": {
-          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/X86Equal.lean"
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/X86StandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.X86_64.bls_fp_canonical.equal"
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.X86_64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
         }
       },
       "macos-arm64": {
@@ -8472,10 +8472,10 @@
           "crypto_bls_fp_canonical"
         ],
         "statement_modules": {
-          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/ARMEqual.lean"
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/ARMAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.ARM64.bls_fp_canonical.equal"
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.ARM64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
         }
       },
       "macos-x86_64": {
@@ -8484,10 +8484,82 @@
           "crypto_bls_fp_canonical"
         ],
         "statement_modules": {
-          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/X86Equal.lean"
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/X86StandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.X86_64.bls_fp_canonical.equal"
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.X86_64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp_canonical"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.ARM64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp_canonical"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/X86ADXAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.X86_64.ADX.Ambient.bls_fp_canonical_standard.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp_canonical"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.ARM64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp_canonical"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/X86ADXAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.X86_64.ADX.Ambient.bls_fp_canonical_standard.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp_canonical"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/ARMAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.ARM64.StandardCall.Ambient.bls_fp_canonical_standard.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp_canonical"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_canonical": "lean/Proofs/BlsFpCanonical/X86ADXAmbient.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_canonical": "Crypto.BlsFpCanonical.X86_64.ADX.Ambient.bls_fp_canonical_standard.equal"
         }
       }
     },
@@ -8498,9 +8570,9 @@
       ],
       "word_layout": "EthLib.Base.ByteOrder.ofLE"
     },
-    "image": "lean/Models/BlsFpCanonicalImage.lean",
-    "artifact_check": "tests/runner/check_bls_fp_canonical_linked_images.py",
-    "runtime_binding": "The caller lends a readable canonical 48-byte Montgomery field element and a writable 48-byte result. The result may exactly alias the input. Lend 168 writable stack bytes below x86-64 entry RSP, 176 below ARM64 entry SP, or 240 below RV64 entry SP, and a readable incoming x86-64 return slot. The loader binds the wrapper, its linked Montgomery product and its modulus table. RV64 uses both linked fetch extents in Sail RAM.",
+    "image": "lean/Models/BlsFpCanonicalStandardImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp_canonical_standard_images.py",
+    "runtime_binding": "The caller lends a readable canonical 48-byte Montgomery field element and a separate writable 48-byte result. Lend 168 writable stack bytes below x86-64 entry RSP, 176 below ARM64 entry SP, or 240 below RV64 entry SP, and a readable incoming x86-64 return slot. The loader binds the wrapper, the actual linked Montgomery product selected by the ISA feature profile, and its constant pool. RV64 uses both linked fetch extents in Sail RAM.",
     "expected_manifest_variable": "BLS_FP_CANONICAL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_CANONICAL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-canonical.json"
