@@ -93,6 +93,44 @@ theorem scalar_point_regions {base : Addr} {original s call : CPU} {again : Bool
       exact slices_disjoint _ _ _ _ _ valid (by decide) (by simp [fullStack]) (by decide) (by decide) addr
         ⟨both.2,both.1⟩
 
+theorem scalar_point_read {base : Addr} {original s call : CPU} {again : Bool}
+    (position : s.reg 2#5 = original.reg 2#5 - 448#64)
+    (entry : ScalarEntry again base s call)
+    (stackValid : (fullStack original).Valid)
+    (stackRead : ∀ p, (fullStack original).Contains p → call.mem.canRead p 1 = true)
+    (sourceRead : Crypto.P256.PointLoad.ARM64.Readable call.mem (pointRegion (s.reg 9#5))) :
+    Crypto.P256.PointLoad.ARM64.Readable call.mem (pointRegion (call.reg 10#5)) := by
+  cases again
+  · have source : call.reg 10#5 = s.reg 9#5 := entry.point
+    rw [source]
+    exact sourceRead
+  · have source : call.reg 10#5 = s.reg 2#5 + 144#64 := entry.point
+    have point : pointRegion (call.reg 10#5) = slice (fullStack original) 2192 144 := by
+      unfold pointRegion slice fullStack
+      rw [source,position]
+      congr 1
+      bv_omega
+    rw [point]
+    exact ⟨slice_valid _ _ _ stackValid (by simp [fullStack]) (by decide),
+      fun p h => stackRead p (slice_inside _ _ _ stackValid (by simp [fullStack]) (by decide) p h)⟩
+
+theorem scalar_entry_alignment {base : Addr} {original s call : CPU} {again : Bool}
+    (position : s.reg 2#5 = original.reg 2#5 - 448#64)
+    (entry : ScalarEntry again base s call)
+    (stack : (original.reg 2#5).toNat % 16 = 0)
+    (source : (s.reg 9#5).toNat % 8 = 0) (code : base.toNat % 2 = 0) :
+    (call.reg 2#5).toNat % 16 = 0 ∧ (call.reg 10#5).toNat % 8 = 0 ∧
+      (call.reg 12#5).toNat % 8 = 0 ∧ (call.reg 1#5).toNat % 2 = 0 := by
+  have link : call.reg 1#5 = _ := entry.link
+  have point : call.reg 10#5 = _ := entry.point
+  have output : call.reg 12#5 = _ := entry.output
+  have sp : call.reg 2#5 = s.reg 2#5 := entry.stack
+  cases again <;>
+    simp only [scalarCallOffset, if_true, Bool.false_eq_true, if_false] at link point output <;>
+    rw [link,point,output,sp,position] <;> bv_omega
+
+#print axioms scalar_point_read
+#print axioms scalar_entry_alignment
 #print axioms scalar_stack_bookkeeping
 #print axioms scalar_point_regions
 
