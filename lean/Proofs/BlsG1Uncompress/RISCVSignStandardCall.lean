@@ -1,0 +1,60 @@
+import Proofs.BlsG1Uncompress.RISCVSignStandardPair
+import Proofs.BlsG1Uncompress.RISCVSignStandardSetup
+import Proofs.BlsG1Uncompress.RISCVExtendedReplay
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 5000000
+
+namespace Crypto.BlsG1Uncompress.RISCV64
+open Crypto.RISCV64 (CPU Addr Access)
+open Crypto.Poly1305.RISCV64 (CodeGrants)
+open Crypto.BlsFpMul.RISCV64 (readLimbs)
+open Crypto.BlsFpSignBit.RISCV64.StandardCall
+open Crypto.BlsFpCanonical.RISCV64.StandardCall (savedReg)
+
+attribute [local irreducible] signStandardEntered Crypto.BlsFp2Sgn0.RISCV64.execute
+
+theorem sign_standard_call_trace {base : Addr} {s t : CPU}
+    {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+    (signMember : (Crypto.BlsFpSignBit.Standard.riscvInstructions, signStandardTarget base) ∈ polyChildren)
+    (canonicalMember : (Crypto.BlsFpCanonical.Standard.riscvInstructions, canonicalBase (signStandardTarget base)) ∈ polyChildren)
+    (mulMember : (Crypto.BlsFpMul.Standard.riscvInstructions,
+      Crypto.BlsFpCanonical.RISCV64.StandardCall.multiplyBase (canonicalBase (signStandardTarget base))) ∈ polyChildren)
+    (pcS : s.pc = base + 0x134#64) (pcT : t.pc = base + 0x134#64)
+    (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
+    (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
+    (stack : s.reg 2#5 = t.reg 2#5)
+    (hs : StandardSignCaller (signStandardTarget base) (signStandardEntered base s))
+    (ht : StandardSignCaller (signStandardTarget base) (signStandardEntered base t)) :
+    ∃ events outS outT,
+      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      ExtendedReplay base polyChildren scalarChildren t events outT ∧
+      outS.mem.read64 (s.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs s.mem (s.reg 2#5 + 48#64)).bytes ∧
+      outT.mem.read64 (t.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs t.mem (t.reg 2#5 + 48#64)).bytes ∧
+      outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
+      outS.pc = signStandardResume base ∧ outT.pc = signStandardResume base ∧
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
+  have regsS := sign_standard_entered base s
+  have regsT := sign_standard_entered base t
+  have stackChild : (signStandardEntered base s).reg 2#5 = (signStandardEntered base t).reg 2#5 :=
+    regsS.2.2.1.trans (stack.trans regsT.2.2.1.symm)
+  have input : (inputRegion (signStandardEntered base s)).base = (inputRegion (signStandardEntered base t)).base := by
+    simp only [inputRegion, regsS.2.2.2.1, regsT.2.2.2.1, stack]
+  have output : (outputRegion (signStandardEntered base s)).base = (outputRegion (signStandardEntered base t)).base := by
+    simp only [outputRegion, regsS.2.2.2.2.1, regsT.2.2.2.2.1, stack]
+  have link : (signStandardEntered base s).reg 1#5 = (signStandardEntered base t).reg 1#5 :=
+    regsS.2.1.trans regsT.2.1.symm
+  obtain ⟨a, preS, preT⟩ := sign_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
+  obtain ⟨b, outS, outT, runS, runT, valueS, valueT, codeS, codeT, returnS, returnT, stackS, stackT, _, _, _, _⟩ :=
+    sign_standard_paired hs ht stackChild input output link signMember canonicalMember mulMember
+  have pathS : ExtendedReplay base polyChildren scalarChildren s (a ++ b) outS := by
+    simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (preS.linked.append runS) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
+  have pathT : ExtendedReplay base polyChildren scalarChildren t (a ++ b) outT := by
+    simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (preT.linked.append runT) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
+  refine ⟨_, outS, outT, pathS, pathT, ?_, ?_, codeS, codeT,
+    returnS.trans regsS.2.1, returnT.trans regsT.2.1,
+    stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1⟩
+  · simpa only [inputRegion, outputRegion, regsS.2.2.2.1, regsS.2.2.2.2.1, regsS.2.2.2.2.2] using valueS
+  · simpa only [inputRegion, outputRegion, regsT.2.2.2.1, regsT.2.2.2.2.1, regsT.2.2.2.2.2] using valueT
+
+end Crypto.BlsG1Uncompress.RISCV64
