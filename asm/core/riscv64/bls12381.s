@@ -987,7 +987,20 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     beqz    t0, 2f
     li      t0, 0xC0                        # infinity: 0xC0, then zeros
     bne     s3, t0, 8f
-    TAIL_ZERO s1, 48                        # bytes 1 to 47
+    # The input is 8-byte aligned. Ignore the checked header byte while
+    # accumulating bytes 1 through 47; keep the original instruction widths.
+    .option push
+    .option norvc
+    lwu     t0, 0(s1)
+    srli    t0, t0, 8
+    lwu     t1, 4(s1)
+    slli    t1, t1, 24
+    or      t0, t0, t1
+    .irp i, 8, 16, 24, 32, 40
+    ld      t1, \i(s1)
+    or      t0, t0, t1
+    .endr
+    .option pop
     bnez    t0, 8f
     SET_ONE s2, 0
     SET_ONE s2, 48
