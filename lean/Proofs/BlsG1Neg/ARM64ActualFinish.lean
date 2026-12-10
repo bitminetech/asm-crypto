@@ -54,5 +54,16 @@ theorem Invocation.returnGrants {base : Word} (c : Invocation base) : ReturnGran
       cap.memory, frameMem]
     exact writeWords_word _ _ _ 12 i.val i.isLt (by decide)
 
+
+set_option maxRecDepth 8192 in
+theorem Invocation.finished {base : Word} (c : Invocation base) :
+    (complete c.cpu).readReg64 .x0 = 0#64 ∧ (complete c.cpu).pc = c.cpu.readReg64 .lr ∧
+    (complete c.cpu).sp = c.cpu.sp ∧ (complete c.cpu).status = .Running ∧
+    (complete c.cpu).mem = (afterFp c.cpu).mem ∧
+    ∀ i : Fin 12, (complete c.cpu).readReg64 (savedRegister i.val) = c.cpu.readReg64 (savedRegister i.val) := by
+  have h := return_effect c.cpu (afterFp c.cpu) c.returnGrants
+  simpa only [complete, c.childSerial.2.2.2.1] using h
+
+#print axioms Invocation.finished
 #print axioms Invocation.returnGrants
 end Crypto.BlsG1Neg.ARM64Actual
