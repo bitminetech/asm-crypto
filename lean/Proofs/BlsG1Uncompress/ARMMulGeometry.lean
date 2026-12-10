@@ -105,4 +105,46 @@ theorem ProductSite.target {base : Address} {origin s : State} (site : ProductSi
   have pc := (entered_effect site.call base s cur.pc).pc
   cases site <;> exact pc
 
+theorem ProductSite.destination_valid {base : Address} (site : ProductSite) (c : Invocation base) :
+    (site.destination c.cpu).Valid := by
+  cases site
+  · exact local_valid c 1280 48 (by decide)
+  · exact local_valid c 1184 48 (by decide)
+
+theorem ProductSite.destination_inside {base : Address} (site : ProductSite) (c : Invocation base)
+    {p : Address} (held : (site.destination c.cpu).Contains p) : (frame c.cpu).Contains p := by
+  cases site
+  · exact local_inside c 1280 48 (by decide) held
+  · exact local_inside c 1184 48 (by decide) held
+
+theorem ProductSite.destination_apart {base : Address} (site : ProductSite) (c : Invocation base) :
+    (productFrame c.cpu).Disjoint (site.destination c.cpu) := by
+  cases site
+  · exact local_disjoint c 1104 32 1280 48 (by decide) (by decide)
+  · exact local_disjoint c 1104 32 1184 48 (by decide) (by decide)
+
+theorem ProductSite.destination_left_disjoint {base : Address} (site : ProductSite) (c : Invocation base) :
+    (site.destination c.cpu).Disjoint (site.left c.cpu) := by
+  cases site
+  · exact fun p h => local_disjoint c 1136 48 1280 48 (by decide) (by decide) p h.symm
+  · exact local_disjoint c 1184 48 1280 48 (by decide) (by decide)
+
+theorem ProductSite.destination_right_disjoint {base : Address} (site : ProductSite) (c : Invocation base) :
+    (site.destination c.cpu).Disjoint (xArea c.cpu) := by
+  cases site
+  · exact fun p h => local_disjoint c 1136 48 1280 48 (by decide) (by decide) p h.symm
+  · exact fun p h => local_disjoint c 1136 48 1184 48 (by decide) (by decide) p h.symm
+
+theorem ProductSite.destination_aligned {base : Address} (site : ProductSite) (c : Invocation base) :
+    (site.destination c.cpu).base.toNat % 8 = 0 := by
+  cases site
+  · exact rhs_aligned c
+  · change (yArea c.cpu).base.toNat % 8 = 0
+    have bits := congrArg BitVec.toNat (working_aligned c)
+    change (workingStack c.cpu).toNat &&& (2^4 - 1) = 0 at bits
+    rw [Nat.and_two_pow_sub_one_eq_mod] at bits
+    rw [y_base, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64)]
+    change ((workingStack c.cpu).toNat + 48) % 8 = 0
+    omega
+
 end Crypto.BlsG1Uncompress.ARM64
