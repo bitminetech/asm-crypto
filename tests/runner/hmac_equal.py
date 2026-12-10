@@ -334,10 +334,25 @@ ED25519_FE_SUB = Proof(
 
 def check_ed25519_fe_freeze_artifacts(build, nm, root):
     from check_ed25519_fe_freeze_linked_images import check
-    return check(build, nm, root)
+    artifacts = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(artifacts) != expected:
+        raise ValueError("Ed25519 field freeze requires seven baseline and six accelerated images")
+    return artifacts
 
 
-ED25519_FE_FREEZE = Proof(
+class Ed25519FreezeProof(Proof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, profile) in self.targets.items():
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems":
+                    {"crypto_ed25519_fe_freeze": f"Crypto.Ed25519.Freeze.{isa}.ed25519_fe_freeze.equal"}}
+        return claims
+
+
+ED25519_FE_FREEZE = Ed25519FreezeProof(
     "ed25519-fe-freeze", "Ed25519.Freeze", "docs/reference/ed25519.md",
     ("crypto_ed25519_fe_freeze",), check_ed25519_fe_freeze_artifacts, KECCAK.targets,
     module="Ed25519FreezeEqual", review_name="ed25519-fe-freeze",

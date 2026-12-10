@@ -9,7 +9,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tick_tables import ISAS, table
-from hmac_equal import ED25519_FE_FREEZE, source_digest
+from hmac_equal import ED25519_FE_FREEZE, source_digest, check_ed25519_fe_freeze_artifacts
+from unittest.mock import patch
 
 
 class Ed25519FeFreezeRegistrationTests(unittest.TestCase):
@@ -23,6 +24,8 @@ class Ed25519FeFreezeRegistrationTests(unittest.TestCase):
         self.assertEqual(set(ED25519_FE_FREEZE.claims), {
             "linux-arm64", "linux-riscv64", "linux-x86_64", "macos-arm64",
             "macos-x86_64", "windows-arm64", "windows-x86_64",
+            "linux-arm64-sha", "linux-x86_64-sha", "macos-arm64-sha", "macos-x86_64-sha",
+            "windows-arm64-sha", "windows-x86_64-sha",
         })
         claims = {target: set(claim["theorems"]) for target, claim in ED25519_FE_FREEZE.claims.items()}
         self.assertTrue(all(functions == {"crypto_ed25519_fe_freeze"} for functions in claims.values()))
@@ -40,6 +43,16 @@ class Ed25519FeFreezeRegistrationTests(unittest.TestCase):
             (results / "results-windows-arm64.txt").unlink()
             add = table("crypto_ed25519_fe_freeze", "L0", results, graphs, roles, ed25519_fe_freeze_claims=claims)
             self.assertIn("| ARM64 | ✅ |  | ✅ |  |", add)
+
+    def test_artifact_profiles_fail_closed(self):
+        expected = {key: {} for key in ED25519_FE_FREEZE.claims}
+        with patch("check_ed25519_fe_freeze_linked_images.check", return_value=expected):
+            self.assertEqual(check_ed25519_fe_freeze_artifacts(Path("build"), "nm", Path(".")), expected)
+        for broken in ({k: v for k, v in expected.items() if k != "linux-arm64-sha"},
+                       {**expected, "unexpected": {}}):
+            with patch("check_ed25519_fe_freeze_linked_images.check", return_value=broken):
+                with self.assertRaisesRegex(ValueError, "seven baseline and six accelerated"):
+                    check_ed25519_fe_freeze_artifacts(Path("build"), "nm", Path("."))
 
     def test_results_normalization_requires_every_documented_table(self):
         root = Path(__file__).resolve().parents[2]

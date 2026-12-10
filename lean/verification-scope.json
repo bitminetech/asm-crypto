@@ -3291,6 +3291,78 @@
         "theorems": {
           "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_freeze"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.ed25519_fe_freeze.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_freeze"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_freeze"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.ed25519_fe_freeze.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_freeze"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_freeze"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.ARM64.ed25519_fe_freeze.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_freeze"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_freeze": "lean/Proofs/Ed25519Freeze/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_freeze": "Crypto.Ed25519.Freeze.X86_64.ed25519_fe_freeze.equal"
+        }
       }
     },
     "reference": {
