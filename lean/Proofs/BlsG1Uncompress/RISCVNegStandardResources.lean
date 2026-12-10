@@ -13,6 +13,8 @@ open Crypto.BlsFpNeg.RISCV64.Standard (memoryWords)
 structure NegStandardResources (base : Addr) (s : CPU) where
   upper : (s.reg 2#5).toNat + 192 ≤ 2^64
   stackAlign : (s.reg 2#5).toNat % 16 = 0
+  sourceRead : ∀ p, (Region.mk (s.reg 2#5 + 48#64) 48).Contains p → s.mem.canRead p 1 = true
+  destWrite : ∀ p, (Region.mk (s.reg 2#5 + 144#64) 48).Contains p → s.mem.canWrite p 1 = true
   inputRead : ∀ p, (Region.mk (s.reg 2#5 + 144#64) 48).Contains p → s.mem.canRead p 1 = true
   resultWrite : ∀ p, (Region.mk (s.reg 2#5 + 48#64) 48).Contains p → s.mem.canWrite p 1 = true
   code : Crypto.Poly1305.RISCV64.loaded Crypto.BlsFpNeg.StandardImage.riscvInstructions (negStandardTarget base) s
