@@ -1,5 +1,6 @@
 import Proofs.BlsG1Uncompress.RISCVNegStandardGrants
 import Proofs.BlsG1Uncompress.RISCVNegStandardResult
+import Proofs.BlsG1Uncompress.RISCVExtendedReplay
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -54,5 +55,37 @@ theorem neg_standard_paired_call {base : Addr} {s t : CPU}
   rw [regsT.2.2.2.2.1, regsT.2.2.2.1, memT] at vT
   exact ⟨events, runS, runT, vS, vT, statusS, statusT, by simpa only [regsS.2.1] using retS,
     by simpa only [regsT.2.1] using retT, spS.trans regsS.2.2.1, spT.trans regsT.2.2.1⟩
+
+
+theorem neg_standard_call_trace {base : Addr} {s t : CPU}
+    {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+    (member : (Crypto.BlsFpNeg.StandardImage.riscvInstructions, negStandardTarget base) ∈ scalarChildren)
+    (pcS : s.pc = base + 0x166#64) (pcT : t.pc = base + 0x166#64)
+    (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
+    (entryS : Crypto.Poly1305.RISCV64.CodeGrants riscvInstructions base s)
+    (entryT : Crypto.Poly1305.RISCV64.CodeGrants riscvInstructions base t)
+    (hs : NegLocal (negStandardTarget base) (negStandardEntered base s))
+    (ht : NegLocal (negStandardTarget base) (negStandardEntered base t))
+    (stack : s.reg 2#5 = t.reg 2#5) :
+    ∃ events outS outT,
+      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      ExtendedReplay base polyChildren scalarChildren t events outT ∧
+      (memoryWords outS (s.reg 2#5 + 48#64)).value =
+        Crypto.BlsFpNeg.ethlibReference (memoryWords s (s.reg 2#5 + 144#64)).bytes ∧
+      (memoryWords outT (t.reg 2#5 + 48#64)).value =
+        Crypto.BlsFpNeg.ethlibReference (memoryWords t (t.reg 2#5 + 144#64)).bytes ∧
+      outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
+      outS.pc = negStandardResume base &&& ~~~(1#64) ∧ outT.pc = negStandardResume base &&& ~~~(1#64) ∧
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
+  obtain ⟨a, preS, preT⟩ := neg_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
+  obtain ⟨b, runS, runT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT⟩ :=
+    neg_standard_paired_call hs ht stack
+  have pathS : ExtendedReplay base polyChildren scalarChildren s (a ++ b) (runDecoded genericCode (negStandardEntered base s)) := by
+    simpa only [List.append_nil] using ExtendedReplay.mixed
+      (StandardMixedReplay.poly preS.linked (StandardMixedReplay.scalar member runS (StandardMixedReplay.nil _))) (ExtendedReplay.nil _)
+  have pathT : ExtendedReplay base polyChildren scalarChildren t (a ++ b) (runDecoded genericCode (negStandardEntered base t)) := by
+    simpa only [List.append_nil] using ExtendedReplay.mixed
+      (StandardMixedReplay.poly preT.linked (StandardMixedReplay.scalar member runT (StandardMixedReplay.nil _))) (ExtendedReplay.nil _)
+  exact ⟨_, _, _, pathS, pathT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
