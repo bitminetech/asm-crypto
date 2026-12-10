@@ -1,5 +1,6 @@
 import Proofs.BlsG1Uncompress.RISCVParserSqrt
 import Proofs.BlsG1Uncompress.RISCVSqrtRejectReturn
+import Proofs.BlsG1Uncompress.RISCVFiniteReference
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 5000000
@@ -8,6 +9,8 @@ namespace Crypto.BlsG1Uncompress.RISCV64
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Poly1305.RISCV64 (CodeGrants savedOffset)
 open Crypto.HMACSHA256.RISCV64 (frameSlots)
+
+attribute [local irreducible] finiteParserEntered Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion
 
 theorem finite_parser_sqrt_reject_return {base : Addr} {s t : CPU} {events : List (List Access)}
     {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
@@ -37,13 +40,25 @@ theorem finite_parser_sqrt_reject_return {base : Addr} {s t : CPU} {events : Lis
       (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes = some decodedT)
     (badS : Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedS)) = none)
     (badT : Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedT)) = none)
+    (inputS inputT : Crypto.BlsFpNeg.FieldElement)
+    (compressedS : inputS[0]'(by decide) &&& 0x80 ≠ 0) (compressedT : inputT[0]'(by decide) &&& 0x80 ≠ 0)
+    (finiteS : inputS[0]'(by decide) &&& 0x40 = 0) (finiteT : inputT[0]'(by decide) &&& 0x40 = 0)
+    (maskedS : (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
+      (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes =
+      inputS.set 0 (inputS[0]'(by decide) &&& 0x1f) (by decide))
+    (maskedT : (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base t).mem
+      (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes =
+      inputT.set 0 (inputT[0]'(by decide) &&& 0x1f) (by decide))
     (readsS : ∀ slot ∈ frameSlots, (Access.read (s.reg 2#5 + savedOffset 208 slot) .double).permitted s.mem = true)
     (readsT : ∀ slot ∈ frameSlots, (Access.read (t.reg 2#5 + savedOffset 208 slot) .double).permitted t.mem = true) :
     ∃ seen left right,
       ExtendedReplay base polyChildren scalarChildren s seen left ∧
       ExtendedReplay base polyChildren scalarChildren t seen right ∧
       left.reg 10#5 = 10#64 ∧ right.reg 10#5 = 10#64 ∧
-      left.reg 2#5 = s.reg 2#5 + 320#64 ∧ right.reg 2#5 = t.reg 2#5 + 320#64 := by
+      left.reg 2#5 = s.reg 2#5 + 320#64 ∧ right.reg 2#5 = t.reg 2#5 + 320#64 ∧
+      (∀ p, (let perm := s.mem.perm p; (perm.w && !perm.x) = false) → left.mem.cells p = s.mem.cells p) ∧
+      (∀ p, (let perm := t.mem.perm p; (perm.w && !perm.x) = false) → right.mem.cells p = t.mem.cells p) ∧
+      Crypto.BlsG1Uncompress.reference inputS = none ∧ Crypto.BlsG1Uncompress.reference inputT = none := by
   have same : (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedS))).isSome =
       (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedT))).isSome := by rw [badS, badT]
   obtain ⟨seen, left, right, runS, runT, _, _, codeS, codeT, pcS, pcT, stackS, stackT, _, _, _, _, _, _⟩ :=
@@ -51,6 +66,13 @@ theorem finite_parser_sqrt_reject_return {base : Addr} {s t : CPU} {events : Lis
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT sqrtS sqrtT decodedS decodedT refS refT same
   have statusS : left.reg 10#5 = 10#64 := by rw [codeS, badS]; rfl
   have statusT : right.reg 10#5 = 10#64 := by rw [codeT, badT]; rfl
-  exact sqrt_reject_return_after runS runT pcS pcT statusS statusT stackS stackT sameStack imageS imageT entryS entryT readsS readsT
+  obtain ⟨events, outS, outT, pathS, pathT, codeS, codeT, spS, spT⟩ :=
+    sqrt_reject_return_after runS runT pcS pcT statusS statusT stackS stackT sameStack imageS imageT entryS entryT readsS readsT
+  have referenceS := finite_input_no_root inputS decodedS compressedS finiteS
+    ((congrArg Crypto.BlsFpFromBytes.reference maskedS).symm.trans refS) badS
+  have referenceT := finite_input_no_root inputT decodedT compressedT finiteT
+    ((congrArg Crypto.BlsFpFromBytes.reference maskedT).symm.trans refT) badT
+  exact ⟨events, outS, outT, pathS, pathT, codeS, codeT, spS, spT,
+    pathS.readonly_cell, pathT.readonly_cell, referenceS, referenceT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
