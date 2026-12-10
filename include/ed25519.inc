@@ -47,6 +47,6 @@
  * | crypto_ed25519_fe_pow          | L0   | a, exponent, result                     | docs/reference/ed25519.md#function-crypto_ed25519_fe_pow | crypto_ed25519_fe_mul |
  * | crypto_ed25519_fe_mul          | L0   | result, a, b                            | docs/reference/ed25519.md | none          |
  * | crypto_ed25519_fe_add          | L0   | result, a, b                            | docs/reference/ed25519.md | none          |
- * | crypto_ed25519_fe_sub          | L0   | result, a, b                            | docs/reference/ed25519.md | none          |
+ * | crypto_ed25519_fe_sub          | L0   | a, b, result                            | docs/reference/ed25519.md | none          |
  * | crypto_ed25519_fe_freeze       | L0   | a, result                               | docs/reference/ed25519.md | none          |
  */
