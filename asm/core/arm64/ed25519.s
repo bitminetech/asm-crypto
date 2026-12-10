@@ -742,14 +742,12 @@ END_FUNCTION crypto_ed25519_point_encode
 
 /* Compare the 32 bytes at sp + a and sp + b: Z set when equal. Uses x9 to x17. */
 .macro FEQ a, b
-    add     x13, sp, #\a
-    add     x14, sp, #\b
-    ldp     x9, x10, [x13]
-    ldp     x11, x12, [x13, #16]
-    ldp     x15, x16, [x14]
+    ldp     x9, x10, [sp, #\a]
+    ldp     x11, x12, [sp, #(\a + 16)]
+    ldp     x15, x16, [sp, #\b]
     eor     x9, x9, x15
     eor     x10, x10, x16
-    ldp     x15, x16, [x14, #16]
+    ldp     x15, x16, [sp, #(\b + 16)]
     eor     x11, x11, x15
     eor     x12, x12, x16
     orr     x9, x9, x10
@@ -849,16 +847,17 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
 8:  mov     x0, #1
 9:  LEAVE   0, DC_FRAME
 END_FUNCTION crypto_ed25519_point_decode
+    .fill   4, 4, 0xd503201f
 
 /* ---------------------------------------------------------------- Field arithmetic */
 
 /*
  * crypto_ed25519_fe_pow(a, exponent, result): a^exponent for a public
  * exponent below 2^255, by squaring and multiplying from bit 254 down.
- * x19 result, x20 bit, x21 exponent. a at sp, the running value at sp + 32.
+ * x19 result, x20 bit, x21 exponent. a at sp, the running value at sp + 32, and its square at sp + 64.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_pow
-    ENTER   0, 64
+    ENTER   0, 96
     mov     x19, x2
     mov     x21, x1
     ldp     x9, x10, [x0]
@@ -869,18 +868,23 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
     stp     x9, xzr, [sp, #32]
     stp     xzr, xzr, [sp, #48]
     mov     x20, #254
-1:  add     x0, sp, #32
+1:  add     x0, sp, #64
     add     x1, sp, #32
     add     x2, sp, #32
     bl      crypto_ed25519_fe_mul
     lsr     x10, x20, #6
     ldr     x9, [x21, x10, lsl #3]
     lsr     x9, x9, x20
-    tbz     x9, #0, 2f
+    tbz     x9, #0, 3f
     add     x0, sp, #32
-    add     x1, sp, #32
+    add     x1, sp, #64
     mov     x2, sp
     bl      crypto_ed25519_fe_mul
+    b       2f
+3:  ldp     x9, x10, [sp, #64]
+    ldp     x11, x12, [sp, #80]
+    stp     x9, x10, [sp, #32]
+    stp     x11, x12, [sp, #48]
 2:  subs    x20, x20, #1
     b.ge    1b
     ldp     x9, x10, [sp, #32]
@@ -888,7 +892,7 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
     stp     x9, x10, [x19]
     stp     x11, x12, [x19, #16]
     mov     x0, #CRYPTO_OK
-    LEAVE   0, 64
+    LEAVE   0, 96
 END_FUNCTION crypto_ed25519_fe_pow
 
 /*

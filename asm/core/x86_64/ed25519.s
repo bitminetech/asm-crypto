@@ -887,7 +887,7 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
 8:  mov     $1, %eax
 9:  LEAVE   DC_FRAME
     /* Preserve subsequent linked function addresses. */
-    .fill   48, 1, 0x90
+    .fill   16, 1, 0x90
 END_FUNCTION crypto_ed25519_point_decode
 
 /* ---------------------------------------------------------------- Field arithmetic */
@@ -895,16 +895,16 @@ END_FUNCTION crypto_ed25519_point_decode
 /*
  * crypto_ed25519_fe_pow(a, exponent, result): a^exponent for a public
  * exponent below 2^255, by squaring and multiplying from bit 254 down.
- * rbx result, r12 bit, r13 exponent. a at rsp, the running value at rsp + 32.
+ * rbx result, r12 bit, r13 exponent. a at rsp, the running value at rsp + 32, and its square at rsp + 64.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_pow
-    ENTER   72
+    ENTER   104
     mov     %rdx, %rbx
     mov     %rsi, %r13
     COPY32  %rsp, 0, %rdi, 0
     SETSMALL %rsp, 32, 1
     mov     $254, %r12d
-1:  lea     32(%rsp), %rdi
+1:  lea     64(%rsp), %rdi
     lea     32(%rsp), %rsi
     lea     32(%rsp), %rdx
     call    crypto_ed25519_fe_mul
@@ -914,16 +914,18 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
     mov     %r12d, %ecx
     shr     %cl, %rax
     test    $1, %al
-    jz      2f
+    jz      3f
     lea     32(%rsp), %rdi
-    lea     32(%rsp), %rsi
+    lea     64(%rsp), %rsi
     mov     %rsp, %rdx
     call    crypto_ed25519_fe_mul
+    jmp     2f
+3:  COPY32  %rsp, 32, %rsp, 64
 2:  sub     $1, %r12
     jge     1b
     COPY32  %rbx, 0, %rsp, 32
     xor     %eax, %eax
-    LEAVE   72
+    LEAVE   104
 END_FUNCTION crypto_ed25519_fe_pow
 
 /* r8 to r11: fold bit 255 back, since 2^255 = 19 mod p. Uses rax. */

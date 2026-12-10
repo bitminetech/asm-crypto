@@ -844,8 +844,10 @@ END_FUNCTION crypto_ed25519_point_encode
 
 /* t0 = 0 when the 32 bytes at sp + a and sp + b are equal. Uses t1, t2. */
 .macro FEQ a, b
-    li      t0, 0
-    .irp off, 0, 8, 16, 24
+    ld      t0, \a(sp)
+    ld      t2, \b(sp)
+    xor     t0, t0, t2
+    .irp off, 8, 16, 24
     ld      t1, (\a + \off)(sp)
     ld      t2, (\b + \off)(sp)
     xor     t1, t1, t2
@@ -880,7 +882,10 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     bne     t6, t1, 1f
     li      t1, -19
     bgeu    t3, t1, 8f
-1:  SETSMALL sp, DC_ZERO, 0
+1:  sd      zero, DC_ZERO(sp)
+    sd      zero, DC_ZERO + 8(sp)
+    sd      zero, DC_ZERO + 16(sp)
+    sd      zero, DC_ZERO + 24(sp)
     SETSMALL sp, DC_ONE, 1
     FMUL    DC_U, DC_Y, DC_Y                # u = y^2 - 1, v = d y^2 + 1
     addi    a0, sp, DC_V3
@@ -923,7 +928,13 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
 2:  addi    a0, sp, DC_X
     addi    a1, sp, DC_V3
     call    crypto_ed25519_fe_freeze
-    FEQ     DC_V3, DC_ZERO
+    ld      t0, DC_V3(sp)
+    ld      t1, DC_V3 + 8(sp)
+    or      t0, t0, t1
+    ld      t1, DC_V3 + 16(sp)
+    or      t0, t0, t1
+    ld      t1, DC_V3 + 24(sp)
+    or      t0, t0, t1
     bnez    t0, 3f
     bnez    s1, 8f                          # x = 0 with the sign bit set
 3:  ld      t0, DC_V3(sp)
@@ -945,22 +956,23 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
 8:  li      a0, 1
 9:  LEAVE   DC_FRAME
 END_FUNCTION crypto_ed25519_point_decode
+    .fill   1, 2, 0x0001
 
 /* ---------------------------------------------------------------- Field arithmetic */
 
 /*
  * crypto_ed25519_fe_pow(a, exponent, result): a^exponent for a public
  * exponent below 2^255, by squaring and multiplying from bit 254 down.
- * s0 result, s1 bit, s2 exponent. a at sp, the running value at sp + 32.
+ * s0 result, s1 bit, s2 exponent. a at sp, the running value at sp + 32, and its square at sp + 64.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_pow
-    ENTER   64
+    ENTER   96
     mv      s0, a2
     mv      s2, a1
     COPY32  sp, 0, a0, 0
     SETSMALL sp, 32, 1
     li      s1, 254
-1:  addi    a0, sp, 32
+1:  addi    a0, sp, 64
     addi    a1, sp, 32
     addi    a2, sp, 32
     call    crypto_ed25519_fe_mul
@@ -970,16 +982,18 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
     ld      t0, 0(t0)
     srl     t0, t0, s1
     andi    t0, t0, 1
-    beqz    t0, 2f
+    beqz    t0, 3f
     addi    a0, sp, 32
-    addi    a1, sp, 32
+    addi    a1, sp, 64
     mv      a2, sp
     call    crypto_ed25519_fe_mul
+    j       2f
+3:  COPY32  sp, 32, sp, 64
 2:  addi    s1, s1, -1
     bgez    s1, 1b
     COPY32  s0, 0, sp, 32
     li      a0, CRYPTO_OK
-    LEAVE   64
+    LEAVE   96
 END_FUNCTION crypto_ed25519_fe_pow
 
 /*
