@@ -98,4 +98,32 @@ theorem parser_accept_return {base : Addr} {actual out : CPU}
   exact ⟨status.symm.trans (result.1.trans good), pc.symm.trans (result.2.2.1.trans (inputReg _)),
     stack.symm.trans (result.2.2.2.1.trans (inputReg _))⟩
 
+
+set_option maxHeartbeats 1000000 in
+theorem finite_parser_accept_output {base : Addr} {s out : CPU} {frontEvents : List (List Access)}
+    (access : FiniteCopyAccess s) (placement : FiniteParserPlacement base s)
+    (run : Replay base s frontEvents (finiteParserEntered base s))
+    (valid : (parserChild (finite_parser_caller access placement run)).valid)
+    (seen : Crypto.BlsFpFromBytes.StandardRISCV64.finished (parserChild (finite_parser_caller access placement run)).cpu =
+      view (Crypto.BlsFpFromBytes.StandardRISCV64.scope (parserTarget base)
+        (parserChild (finite_parser_caller access placement run)).cpu) out) :
+    ∀ (decoded : Crypto.BlsFpNeg.FieldElement),
+      Crypto.BlsFpFromBytes.reference ((Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes.set 0
+        ((Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes[0]'(by decide) &&& 0x1f) (by decide)) = some decoded →
+    Crypto.BlsFpFromBytes.StandardRISCV64.encode (Crypto.BlsFpMul.RISCV64.readLimbs out.mem (s.reg 2#5)) = decoded := by
+  intro decoded expected
+  let caller := finite_parser_caller access placement run
+  have encoding := finite_parser_encoding base s access
+  change (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
+    ((finiteParserEntered base s).reg 10#5)).bytes = _ at encoding
+  have supplied : Crypto.BlsFpFromBytes.reference
+      (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
+        (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes = some decoded := by
+    change Crypto.BlsFpFromBytes.reference
+      (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem ((finiteParserEntered base s).reg 10#5)).bytes = _
+    rw [encoding]; exact expected
+  have resultOut := parser_accept_output (out := out) caller valid seen decoded supplied
+  rw [Crypto.BlsFpFromBytes.StandardRISCV64.outputRegion, (finite_parser_registers base s access).2.1] at resultOut
+  exact resultOut
+
 end Crypto.BlsG1Uncompress.RISCV64
