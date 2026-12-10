@@ -23,7 +23,8 @@ theorem finite_parser_reject_paired {base : Addr} {s t : CPU} {es et : List (Lis
       Crypto.Poly1305.RISCV64.Replay Crypto.BlsFpFromBytes.Standard.riscvInstructions (parserTarget base)
         (finiteParserEntered base t) Crypto.BlsFpFromBytes.StandardRISCV64.rejectProgram events right ∧
       left.reg 10#5 = 10#64 ∧ right.reg 10#5 = 10#64 ∧
-      left.pc = parserResume base ∧ right.pc = parserResume base := by
+      left.pc = parserResume base ∧ right.pc = parserResume base ∧
+      left.reg 2#5 = s.reg 2#5 ∧ right.reg 2#5 = t.reg 2#5 := by
   let a := finite_parser_caller accessS ps rs
   let b := finite_parser_caller accessT pt rt
   let ca := parserChild a
@@ -45,6 +46,7 @@ theorem finite_parser_reject_paired {base : Addr} {s t : CPU} {es et : List (Lis
   have fa := parser_reject_return a va
   have fb := parser_reject_return b vb
   rw [← eq] at lb
-  exact ⟨ea, left, right, la, lb, fa.1, fb.1, fa.2.1.trans ra.2.2.2.1, fb.2.1.trans rb.2.2.2.1⟩
+  exact ⟨ea, left, right, la, lb, fa.1, fb.1, fa.2.1.trans ra.2.2.2.1, fb.2.1.trans rb.2.2.2.1,
+    fa.2.2.trans ra.2.2.1, fb.2.2.trans rb.2.2.1⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

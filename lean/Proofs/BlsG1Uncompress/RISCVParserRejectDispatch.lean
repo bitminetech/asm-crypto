@@ -22,8 +22,9 @@ theorem finite_parser_reject_dispatch_paired {base : Addr} {s t : CPU} {es et : 
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
     ∃ events left right,
       LinkedReplay base children s events left ∧ LinkedReplay base children t events right ∧
-      left.pc = base + 0x1ca#64 ∧ right.pc = base + 0x1ca#64 := by
-  obtain ⟨childEvents, childS, childT, cs, ct, statusS, statusT, pcS, pcT⟩ :=
+      left.pc = base + 0x1ca#64 ∧ right.pc = base + 0x1ca#64 ∧
+      left.reg 2#5 = s.reg 2#5 ∧ right.reg 2#5 = t.reg 2#5 := by
+  obtain ⟨childEvents, childS, childT, cs, ct, statusS, statusT, pcS, pcT, stackS, stackT⟩ :=
     finite_parser_reject_paired accessS accessT ps pt rs rt sameStack badS badT
   have frontS := rs.linked (children := children)
   have frontT := rt.linked (children := children)
@@ -36,6 +37,7 @@ theorem finite_parser_reject_dispatch_paired {base : Addr} {s t : CPU} {es et : 
   exact ⟨es ++ childEvents ++ branchEvents,
     execute [StatusSite.parse.branch] childS, execute [StatusSite.parse.branch] childT,
     mixedS.append bs.linked, mixedT.append bt.linked,
-    parser_status_reject_pc childS pcS statusS, parser_status_reject_pc childT pcT statusT⟩
+    parser_status_reject_pc childS pcS statusS, parser_status_reject_pc childT pcT statusT,
+    (route_status .parse childS).stack.trans stackS, (route_status .parse childT).stack.trans stackT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
