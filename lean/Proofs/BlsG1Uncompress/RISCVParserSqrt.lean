@@ -88,7 +88,7 @@ theorem finite_parser_sqrt_paired {base : Addr} {s t : CPU} {events : List (List
   have bt : (readLimbs right.mem (right.reg 2#5 + 144#64)).value < Crypto.BlsFpNeg.modulus := by
     rw [rightSP]
     exact boundT
-  obtain ⟨events, outS, outT, pathS, pathT, valueS, valueT, _, _, codeS, codeT, retS, retT, finalS, finalT⟩ :=
+  obtain ⟨events, outS, outT, pathS, pathT, valueS, valueT, _, _, codeS, codeT, retS, retT, finalS, finalT, _, _, _, _⟩ :=
     sqrt_after_mixed runS runT posS posT imageS imageT entryS entryT spS spT sameStack sqrtS sqrtT bs bt coupled
   have outputS : (outputArea (sqrtStandardEntered base left)).base = s.reg 2#5 + 48#64 := by
     change (sqrtStandardEntered base left).reg 11#5 = _

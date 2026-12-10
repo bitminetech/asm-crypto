@@ -81,7 +81,9 @@ theorem sqrt_standard_paired {base : Addr} {s t : CPU}
       outT.reg 10#5 = BitVec.ofNat 64 (status (reference (inputValue t))) ∧
       outS.pc = s.reg 1#5 ∧ outT.pc = t.reg 1#5 ∧ outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
       (∀ p, ¬(scope base (sqrtChild hs).cpu).exclusive p → outS.mem.cells p = s.mem.cells p) ∧
-      (∀ p, ¬(scope base (sqrtChild ht).cpu).exclusive p → outT.mem.cells p = t.mem.cells p) := by
+      (∀ p, ¬(scope base (sqrtChild ht).cpu).exclusive p → outT.mem.cells p = t.mem.cells p) ∧
+      (∀ i : Fin 13, outS.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register = s.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register) ∧
+      (∀ i : Fin 13, outT.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register = t.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register) := by
   let a := sqrtChild hs
   let b := sqrtChild ht
   have same : SamePublic a b := by
@@ -96,7 +98,17 @@ theorem sqrt_standard_paired {base : Addr} {s t : CPU}
   obtain ⟨outT, pathT, seenT, frameT⟩ := restore_standard_sqrt pt t (sqrtChild_seen ht)
   have left := sqrt_view_result hs seenS resultS
   have right := sqrt_view_result ht seenT resultT
+  have savedS : ∀ i : Fin 13, outS.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register = s.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register := by
+    intro i
+    have fact := resultS.saved i
+    rw [seenS] at fact
+    simpa only [sqrtChild, Crypto.BlsFp6Mul.RISCV64.view_register] using fact
+  have savedT : ∀ i : Fin 13, outT.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register = t.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register := by
+    intro i
+    have fact := resultT.saved i
+    rw [seenT] at fact
+    simpa only [sqrtChild, Crypto.BlsFp6Mul.RISCV64.view_register] using fact
   exact ⟨events, outS, outT, pathS, pathT, left.1, right.1, sqrt_view_failure hs seenS resultS, sqrt_view_failure ht seenT resultT, left.2.1, right.2.1,
-    left.2.2.1, right.2.2.1, left.2.2.2, right.2.2.2, frameS, frameT⟩
+    left.2.2.1, right.2.2.1, left.2.2.2, right.2.2.2, frameS, frameT, savedS, savedT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

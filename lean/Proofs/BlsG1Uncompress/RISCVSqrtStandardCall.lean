@@ -10,6 +10,20 @@ open Crypto.BlsFpSqrt.RISCV64.Standard
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpSqrt (reference status)
 
+
+theorem sqrt_entered_saved (base : Addr) (s : CPU) (r : Crypto.RISCV64.Reg)
+    (kept : ∀ op ∈ sqrtStandardSetup, op.registerTarget ≠ some r) (notLink : r ≠ 1#5) :
+    (sqrtStandardEntered base s).reg r = s.reg r := by
+  have setup : (Crypto.BlsFp2Sgn0.RISCV64.execute sqrtStandardSetup s).reg r = s.reg r := by
+    exact Crypto.AES128CTR.RISCV64.run_keeps_register _ _ _ kept
+  have ne : 1 ≠ r.toNat := by
+    intro h; apply notLink; apply BitVec.eq_of_toNat_eq; simpa using h.symm
+  unfold sqrtStandardEntered
+  simp only [Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put, Vector.getElem_set]
+  have ne' : (1#5).toNat ≠ r.toNat := ne
+  simp only [ne', ↓reduceIte]
+  simpa only [Crypto.RISCV64.CPU.reg] using setup
+
 attribute [local irreducible] Crypto.BlsFp2Sgn0.RISCV64.execute sqrtStandardEntered
 
 theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
@@ -35,7 +49,9 @@ theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
       outS.reg 10#5 = BitVec.ofNat 64 (Crypto.BlsFpSqrt.status (Crypto.BlsFpSqrt.reference (inputValue (sqrtStandardEntered base s)))) ∧
       outT.reg 10#5 = BitVec.ofNat 64 (Crypto.BlsFpSqrt.status (Crypto.BlsFpSqrt.reference (inputValue (sqrtStandardEntered base t)))) ∧
       outS.pc = sqrtStandardResume base ∧ outT.pc = sqrtStandardResume base ∧
-      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
+      outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 := by
   have regsS := sqrt_standard_entered base s
   have regsT := sqrt_standard_entered base t
   have stackChild : (sqrtStandardEntered base s).reg 2#5 = (sqrtStandardEntered base t).reg 2#5 :=
@@ -48,7 +64,7 @@ theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
     regsS.2.1.trans regsT.2.1.symm
   obtain ⟨a, preS, preT⟩ := sqrt_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
   obtain ⟨b, outS, outT, runS, runT, valueS, valueT, failureS, failureT, codeS, codeT,
-    returnS, returnT, stackS, stackT, _, _⟩ := sqrt_standard_paired hs ht stackChild input output link acceptSame
+    returnS, returnT, stackS, stackT, _, _, savedS, savedT⟩ := sqrt_standard_paired hs ht stackChild input output link acceptSame
   have pathS : ExtendedReplay base polyChildren scalarChildren s (a ++ b) outS := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly preS.linked (StandardMixedReplay.nil _))
       (ExtendedReplay.sqrt runS (ExtendedReplay.nil _))
@@ -57,12 +73,16 @@ theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
       (ExtendedReplay.sqrt runT (ExtendedReplay.nil _))
   refine ⟨_, _, _, pathS, pathT, valueS, valueT, ?_, ?_, codeS, codeT,
     returnS.trans regsS.2.1, returnT.trans regsT.2.1,
-    stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1⟩
+    stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1, ?_, ?_, ?_, ?_⟩
   · intro failed p inside
     rw [failureS failed p inside]
     rw [regsS.2.2.2.2.2]
   · intro failed p inside
     rw [failureT failed p inside]
     rw [regsT.2.2.2.2.2]
+  · simpa [Crypto.HMACSHA256.RISCV64.frameSlot, Crypto.HMACSHA256.RISCV64.frameSlots, sqrt_entered_saved base s 18#5 (by decide +kernel) (by decide)] using savedS (3 : Fin 13)
+  · simpa [Crypto.HMACSHA256.RISCV64.frameSlot, Crypto.HMACSHA256.RISCV64.frameSlots, sqrt_entered_saved base t 18#5 (by decide +kernel) (by decide)] using savedT (3 : Fin 13)
+  · simpa [Crypto.HMACSHA256.RISCV64.frameSlot, Crypto.HMACSHA256.RISCV64.frameSlots, sqrt_entered_saved base s 19#5 (by decide +kernel) (by decide)] using savedS (4 : Fin 13)
+  · simpa [Crypto.HMACSHA256.RISCV64.frameSlot, Crypto.HMACSHA256.RISCV64.frameSlots, sqrt_entered_saved base t 19#5 (by decide +kernel) (by decide)] using savedT (4 : Fin 13)
 
 end Crypto.BlsG1Uncompress.RISCV64

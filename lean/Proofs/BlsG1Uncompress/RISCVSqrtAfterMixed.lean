@@ -39,19 +39,21 @@ theorem sqrt_after_mixed {base : Addr} {s t readyS readyT : CPU}
       outS.reg 10#5 = BitVec.ofNat 64 (Crypto.BlsFpSqrt.status (Crypto.BlsFpSqrt.reference (inputValue (sqrtStandardEntered base readyS)))) ∧
       outT.reg 10#5 = BitVec.ofNat 64 (Crypto.BlsFpSqrt.status (Crypto.BlsFpSqrt.reference (inputValue (sqrtStandardEntered base readyT)))) ∧
       outS.pc = sqrtStandardResume base ∧ outT.pc = sqrtStandardResume base ∧
-      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      outS.reg 18#5 = readyS.reg 18#5 ∧ outT.reg 18#5 = readyT.reg 18#5 ∧
+      outS.reg 19#5 = readyS.reg 19#5 ∧ outT.reg 19#5 = readyT.reg 19#5 := by
   have callerS := sqrt_standard_caller (sqrt_standard_resources_after resS runS stackS boundS)
   have callerT := sqrt_standard_caller (sqrt_standard_resources_after resT runT stackT boundT)
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
   have stack : readyS.reg 2#5 = readyT.reg 2#5 := stackS.trans (sameStack.trans stackT.symm)
-  obtain ⟨suffix, outS, outT, pathS, pathT, valueS, valueT, failureS, failureT, codeS, codeT, retS, retT, spS, spT⟩ :=
+  obtain ⟨suffix, outS, outT, pathS, pathT, valueS, valueT, failureS, failureT, codeS, codeT, retS, retT, spS, spT, ptrS, ptrT, headS, headT⟩ :=
     sqrt_standard_call_trace pcS pcT is it es et stack callerS callerT acceptSame
   have prefixS : ExtendedReplay base polyChildren scalarChildren s seen readyS := by
     simpa only [List.append_nil] using ExtendedReplay.mixed runS (ExtendedReplay.nil _)
   have prefixT : ExtendedReplay base polyChildren scalarChildren t seen readyT := by
     simpa only [List.append_nil] using ExtendedReplay.mixed runT (ExtendedReplay.nil _)
   exact ⟨seen ++ suffix, outS, outT, prefixS.append pathS, prefixT.append pathT, valueS, valueT,
-    failureS, failureT, codeS, codeT, retS, retT, spS.trans stackS, spT.trans stackT⟩
+    failureS, failureT, codeS, codeT, retS, retT, spS.trans stackS, spT.trans stackT, ptrS, ptrT, headS, headT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
