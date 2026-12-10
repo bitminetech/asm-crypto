@@ -1127,13 +1127,13 @@ LOCAL_FUNCTION crypto_ed25519_fe_sub
     sbb     8(%rsi), %r9
     sbb     16(%rsi), %r10
     sbb     24(%rsi), %r11
-    sbb     %eax, %eax                      /* a borrow of 2^256 = 38 */
+    sbb     %rax, %rax                      /* a borrow of 2^256 = 38 */
     and     $38, %eax
     sub     %rax, %r8
     sbb     $0, %r9
     sbb     $0, %r10
     sbb     $0, %r11
-    sbb     %eax, %eax
+    sbb     %rax, %rax
     and     $38, %eax
     sub     %rax, %r8
     mov     %r8, (%rdx)
