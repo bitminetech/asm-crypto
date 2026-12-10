@@ -1,3 +1,4 @@
+import Proofs.BlsG1Mul.RISCVStandardChildCounts
 import Proofs.BlsG1Mul.RISCVStandardChildPublicBases
 import Proofs.BlsG1Mul.RISCVStandardGroupChildren
 
@@ -34,7 +35,8 @@ theorem add_group_pair (entry a b : CPU) {p q r u : G1 Fp}
       Crypto.BlsG1Double.Standard.RISCV64.ReturnFacts a x ∧
       Crypto.BlsG1Double.Standard.RISCV64.ReturnFacts b y ∧
       (∀ addr, ¬(Crypto.BlsG1Add.Standard.RISCV64.scopeAt a).exclusive addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(Crypto.BlsG1Add.Standard.RISCV64.scopeAt b).exclusive addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(Crypto.BlsG1Add.Standard.RISCV64.scopeAt b).exclusive addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = Crypto.BlsG1Add.Standard.RISCV64.scalarAddCount := by
   let ra := add_workspace_resources a wa spa raa fa sa oa ca (add_canonical a fa sa pa qa)
   let rb := add_workspace_resources b wb spb rab fb sb ob cb (add_canonical b fb sb pb qb)
   let da := Crypto.BlsG1Add.Standard.RISCV64.clipped ra
@@ -55,7 +57,7 @@ theorem add_group_pair (entry a b : CPU) {p q r u : G1 Fp}
       by simpa only [view_register] using same.link⟩
   have equal : evA = evB := add_public_bases da db sameView traceA traceB
   rw [← equal] at pathB
-  exact ⟨x,y,evA,pathA,pathB,valA,valB,retA,retB,frameA,frameB⟩
+  exact ⟨x,y,evA,pathA,pathB,valA,valB,retA,retB,frameA,frameB,Crypto.BlsG1Add.Standard.RISCV64.scalar_add_count traceA⟩
 
 #print axioms add_group_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

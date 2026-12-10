@@ -31,7 +31,8 @@ theorem double_group_pair (entry a b : CPU) {p q : G1 Fp}
       Crypto.BlsG1Double.Standard.RISCV64.ReturnFacts a x ∧
       Crypto.BlsG1Double.Standard.RISCV64.ReturnFacts b y ∧
       (∀ addr, ¬(Crypto.BlsG1Double.Standard.RISCV64.scopeAt a).exclusive addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(Crypto.BlsG1Double.Standard.RISCV64.scopeAt b).exclusive addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(Crypto.BlsG1Double.Standard.RISCV64.scopeAt b).exclusive addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = Crypto.BlsG1Double.Standard.RISCV64.traceBound := by
   let ra := double_workspace_resources a wa spa raa ia oa ca (double_canonical a ia pa)
   let rb := double_workspace_resources b wb spb rab ib ob cb (double_canonical b ib pb)
   let da := Crypto.BlsG1Double.Standard.RISCV64.clipped ra
@@ -51,7 +52,7 @@ theorem double_group_pair (entry a b : CPU) {p q : G1 Fp}
       by simpa only [view_register] using same.link⟩
   have equal : evA = evB := double_public_bases da db sameView traceA traceB
   rw [← equal] at pathB
-  exact ⟨x,y,evA,pathA,pathB,valA,valB,retA,retB,frameA,frameB⟩
+  exact ⟨x,y,evA,pathA,pathB,valA,valB,retA,retB,frameA,frameB,Crypto.BlsG1Double.Standard.RISCV64.transcript_count traceA⟩
 
 #print axioms double_group_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

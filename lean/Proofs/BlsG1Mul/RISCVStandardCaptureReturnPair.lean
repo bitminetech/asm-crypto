@@ -35,7 +35,8 @@ theorem capture_return_pair (a b : CPU) {p q : G1 Fp}
       G1.projectiveEq (Crypto.BlsG1Mul.reference (readLimbs b.mem (b.reg 11#5)).value q)
         (G1.mulNat q (readLimbs b.mem (b.reg 11#5)).value) = true ∧
       (∀ addr, ¬(entryStack a).Contains addr → ¬(pointRegion (a.reg 12#5)).Contains addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(entryStack b).Contains addr → ¬(pointRegion (b.reg 12#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(entryStack b).Contains addr → ¬(pointRegion (b.reg 12#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = traceCount := by
   have imageEq := images_public a b samePC
   have pathB : Replay (imagesAt a) b (observations (span 0 14) b ++ observations enterPointers (execute (span 0 14) b)) (captured b) := by rw [imageEq]; exact infoB.path
   have codeB : CodeState a (captured b) := (code_public a b (captured b) samePC).mpr resB.code
@@ -48,7 +49,7 @@ theorem capture_return_pair (a b : CPU) {p q : G1 Fp}
   have sameLit : (captured a).reg 21#5 = (captured b).reg 21#5 := by rw [infoA.literal, infoB.literal, samePC]
   have outputA : (pointRegion ((captured a).reg 9#5)).Disjoint (savedArea a) := by rw [infoA.result]; exact outA
   have outputB : (pointRegion ((captured b).reg 9#5)).Disjoint (savedArea b) := by rw [infoB.result]; exact outB
-  obtain ⟨x,y,tail,tailA,tailB,retA,retB,statusA,statusB,valueA,valueB,groupA,groupB,frameA,frameB⟩ :=
+  obtain ⟨x,y,tail,tailA,tailB,retA,retB,statusA,statusB,valueA,valueB,groupA,groupB,frameA,frameB,len⟩ :=
     core_return_pair_bases a b (captured a) (captured b) samePC sameSP infoA.pc pcB infoA.stack infoB.stack
       resA.work resB.work resA.stackAligned resB.stackAligned resA.code codeB resA.selection resB.selection
       resA.literal resB.literal resA.output dstB infoA.original infoB.original curveA curveB sameDst sameSc samePt sameLit
@@ -66,7 +67,7 @@ theorem capture_return_pair (a b : CPU) {p q : G1 Fp}
     rw [saved_slice] at hit
     exact Crypto.BlsFp12Conjugate.slice_inside _ _ _ stackB (by change _ ≤ 2048; decide) (by decide) addr hit
   have traceEq := capture_public samePC sameSP
-  refine ⟨x,y,_,infoA.path.append tailA,?_,retA,retB,statusA,statusB,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨x,y,_,infoA.path.append tailA,?_,retA,retB,statusA,statusB,?_,?_,?_,?_,?_,?_,?_⟩
   · rw [traceEq]; exact pathB.append tailB
   · rw [infoA.result, infoA.scalarValue] at valueA; exact valueA
   · rw [infoB.result, infoB.scalarValue] at valueB; exact valueB
@@ -78,6 +79,7 @@ theorem capture_return_pair (a b : CPU) {p q : G1 Fp}
   · intro addr away target
     have o : ¬(pointRegion ((captured b).reg 9#5)).Contains addr := by rw [infoB.result]; exact target
     exact (frameB addr (fun hit => away (insideB addr hit)) o).trans (infoB.frame addr (fun hit => away (savedInsideB addr hit)))
+  · simp only [traceCount, List.length_append, observations_count, len]
 
 #print axioms capture_return_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

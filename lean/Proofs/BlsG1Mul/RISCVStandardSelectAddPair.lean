@@ -37,7 +37,8 @@ theorem select_add_pair (entry a b : CPU) {p q x y : G1 Fp} (i : Fin 256)
       pointValue outA.mem (outA.reg 2#5) = coordinates (x.add (if (readLimbs a.mem (a.reg 18#5)).value.testBit i.val then p else G1.zero)) ∧
       pointValue outB.mem (outB.reg 2#5) = coordinates (y.add (if (readLimbs b.mem (b.reg 18#5)).value.testBit i.val then q else G1.zero)) ∧
       (∀ addr, ¬(activeStack a).Contains addr → outA.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(activeStack b).Contains addr → outB.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(activeStack b).Contains addr → outB.mem.cells addr = b.mem.cells addr) ∧
+      events.length = selectionCount := by
   obtain ⟨headA, pcA, regsA, rightA, leftA, rightsA, codeA, resA, frameA⟩ :=
     selection_phase entry a i pca ia wa spa ca ra pa za xa
   obtain ⟨headB, pcB, regsB, rightB, leftB, rightsB, codeB, resB, frameB⟩ :=
@@ -45,7 +46,7 @@ theorem select_add_pair (entry a b : CPU) {p q x y : G1 Fp} (i : Fin 256)
   have spA : ((chosen a).reg 2#5).toNat % 16 = 0 := by rw [regsA.stack]; exact spa
   have spB : ((chosen b).reg 2#5).toNat % 16 = 0 := by rw [regsB.stack]; exact spb
   have sameMidSP : (chosen a).reg 2#5 = (chosen b).reg 2#5 := regsA.stack.trans (sameSP.trans regsB.stack.symm)
-  obtain ⟨outA,outB,tail,pathA,pathB,outPCA,outPCB,outRegsA,outRegsB,valueA,valueB,bodyFrameA,bodyFrameB⟩ :=
+  obtain ⟨outA,outB,tail,pathA,pathB,outPCA,outPCB,outRegsA,outRegsB,valueA,valueB,bodyFrameA,bodyFrameB,tailCount⟩ :=
     add_phase_pair entry (chosen a) (chosen b) pcA pcB rightsA rightsB spA spB codeA codeB leftA rightA leftB rightB sameMidSP
   have sameTrace := chosen_trace_public (pca.trans pcb.symm) sameScalar (ia.trans ib.symm) sameSP samePoint i ia ib
   have combinedA : LoopRegisters a outA :=
@@ -62,10 +63,11 @@ theorem select_add_pair (entry a b : CPU) {p q x y : G1 Fp} (i : Fin 256)
   have frameFinalB (addr) (away : ¬(activeStack b).Contains addr) : outB.mem.cells addr = b.mem.cells addr := by
     have same : activeStack (chosen b) = activeStack b := by unfold activeStack; rw [regsB.stack]
     exact (bodyFrameB addr (by rwa [same])).trans (frameB addr away)
-  refine ⟨outA,outB,_,headA.append pathA,?_,outPCA,outPCB,combinedA,combinedB,?_,?_,frameFinalA,frameFinalB⟩
+  refine ⟨outA,outB,_,headA.append pathA,?_,outPCA,outPCB,combinedA,combinedB,?_,?_,frameFinalA,frameFinalB,?_⟩
   · rw [sameTrace]; exact headB.append pathB
   · rw [outRegsA.stack]; exact valueA
   · rw [outRegsB.stack]; exact valueB
+  · simp only [selectionCount, List.length_append, observations_count, select_count, tailCount]
 
 #print axioms select_add_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

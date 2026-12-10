@@ -60,20 +60,21 @@ theorem loop_run_pair (n : Nat) (bound : n < 256) (entry a b : CPU)
       pointValue outA.mem (outA.reg 2#5) = coordinates (Crypto.BlsG1Mul.run k p (n+1) x) ∧
       pointValue outB.mem (outB.reg 2#5) = coordinates (Crypto.BlsG1Mul.run l q (n+1) y) ∧
       (∀ addr, ¬(activeStack a).Contains addr → outA.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(activeStack b).Contains addr → outB.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(activeStack b).Contains addr → outB.mem.cells addr = b.mem.cells addr) ∧
+      events.length = (n+1) * roundCount := by
   induction n generalizing a b x y with
   | zero =>
     let i : Fin 256 := ⟨0, by decide⟩
-    obtain ⟨outA,outB,events,pathA,pathB,pcA,pcB,idxA,idxB,ptrA,ptrB,valA,valB,frameA,frameB⟩ :=
+    obtain ⟨outA,outB,events,pathA,pathB,pcA,pcB,idxA,idxB,ptrA,ptrB,valA,valB,frameA,frameB,len⟩ :=
       round_step_pair entry a b i pca pcb ia ib wa wb spa spb ca cb ra rb la lb pa pb xa yb sameSP sameScalar samePoint sameLiteral
-    refine ⟨outA,outB,events,pathA,pathB,?_,?_,ptrA,ptrB,?_,?_,frameA,frameB⟩
+    refine ⟨outA,outB,events,pathA,pathB,?_,?_,ptrA,ptrB,?_,?_,frameA,frameB,by simpa only [Nat.zero_add, Nat.one_mul] using len⟩
     · simpa [i] using pcA
     · simpa [i] using pcB
     · simpa [Crypto.BlsG1Mul.run, i, ka] using valA
     · simpa [Crypto.BlsG1Mul.run, i, kb] using valB
   | succ n ih =>
     let i : Fin 256 := ⟨n+1, bound⟩
-    obtain ⟨ma,mb,ev,pathA,pathB,pcA,pcB,idxA,idxB,ptrA,ptrB,valA,valB,frameA,frameB⟩ :=
+    obtain ⟨ma,mb,ev,pathA,pathB,pcA,pcB,idxA,idxB,ptrA,ptrB,valA,valB,frameA,frameB,lenFirst⟩ :=
       round_step_pair entry a b i pca pcb ia ib wa wb spa spb ca cb ra rb la lb pa pb xa yb sameSP sameScalar samePoint sameLiteral
     have readyA := loop_ready entry a ma pathA ptrA frameA wa ca ra la spa pa ka
     have readyB := loop_ready entry b mb pathB ptrB frameB wb cb rb lb spb pb kb
@@ -95,7 +96,7 @@ theorem loop_run_pair (n : Nat) (bound : n < 256) (entry a b : CPU)
     have scalarMid := ptrA.scalar.trans (sameScalar.trans ptrB.scalar.symm)
     have pointMid := ptrA.point.trans (samePoint.trans ptrB.point.symm)
     have litMid := ptrA.literal.trans (sameLiteral.trans ptrB.literal.symm)
-    obtain ⟨outA,outB,tail,tailA,tailB,pcTailA,pcTailB,ptrTailA,ptrTailB,valTailA,valTailB,frameTailA,frameTailB⟩ :=
+    obtain ⟨outA,outB,tail,tailA,tailB,pcTailA,pcTailB,ptrTailA,ptrTailB,valTailA,valTailB,frameTailA,frameTailB,lenTail⟩ :=
       ih (by omega) ma mb pcMA pcMB countA countB readyA.rights readyB.rights readyA.aligned readyB.aligned
         readyA.code readyB.code readyA.selection readyB.selection readyA.literal readyB.literal readyA.original readyB.original
         valueA valueB readyA.scalar readyB.scalar spMid scalarMid pointMid litMid
@@ -111,9 +112,11 @@ theorem loop_run_pair (n : Nat) (bound : n < 256) (entry a b : CPU)
     have outsideB (addr) (away : ¬(activeStack b).Contains addr) : outB.mem.cells addr = b.mem.cells addr := by
       have region : activeStack mb = activeStack b := by unfold activeStack; rw [ptrB.stack]
       exact (frameTailB addr (by rwa [region])).trans (frameB addr away)
-    refine ⟨outA,outB,ev ++ tail,pathA.append tailA,pathB.append tailB,pcTailA,pcTailB,ptrOutA,ptrOutB,?_,?_,outsideA,outsideB⟩
+    refine ⟨outA,outB,ev ++ tail,pathA.append tailA,pathB.append tailB,pcTailA,pcTailB,ptrOutA,ptrOutB,?_,?_,outsideA,outsideB,?_⟩
     · simpa [Crypto.BlsG1Mul.run] using valTailA
     · simpa [Crypto.BlsG1Mul.run] using valTailB
+    · simp only [List.length_append, lenFirst, lenTail, Nat.add_mul, Nat.one_mul]
+      omega
 
 #print axioms loop_run_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

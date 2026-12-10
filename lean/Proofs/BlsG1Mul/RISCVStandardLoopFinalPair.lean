@@ -38,8 +38,9 @@ theorem loop_final_pair (entry a b : CPU) {p q : G1 Fp} {k l : Nat}
       pointValue x.mem (a.reg 9#5) = coordinates (Crypto.BlsG1Mul.reference k p) ∧
       pointValue y.mem (b.reg 9#5) = coordinates (Crypto.BlsG1Mul.reference l q) ∧
       (∀ addr, ¬(activeStack a).Contains addr → ¬(pointRegion (a.reg 9#5)).Contains addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(activeStack b).Contains addr → ¬(pointRegion (b.reg 9#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) := by
-  obtain ⟨ma,mb,ev,pathA,pathB,pcA,pcB,ptrA,ptrB,valA,valB,frameA,frameB⟩ :=
+      (∀ addr, ¬(activeStack b).Contains addr → ¬(pointRegion (b.reg 9#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = 256 * roundCount + finalCount := by
+  obtain ⟨ma,mb,ev,pathA,pathB,pcA,pcB,ptrA,ptrB,valA,valB,frameA,frameB,lenLoop⟩ :=
     loop_run_pair 255 (by decide) entry a b pca pcb ia ib wa wb spa spb ca cb ra rb la lb pa pb za zb ka kb
       sameSP sameScalar samePoint sameLiteral
   have readyA := loop_ready entry a ma pathA ptrA frameA wa ca ra la spa pa ka
@@ -49,7 +50,7 @@ theorem loop_final_pair (entry a b : CPU) {p q : G1 Fp} {k l : Nat}
   have spMid := ptrA.stack.trans (sameSP.trans ptrB.stack.symm)
   have resMid := ptrA.result.trans (sameResult.trans ptrB.result.symm)
   have litMid := ptrA.literal.trans (sameLiteral.trans ptrB.literal.symm)
-  obtain ⟨x,y,tail,tailA,tailB,pcX,pcY,spX,spY,resX,resY,statusX,statusY,valueX,valueY,frameX,frameY⟩ :=
+  obtain ⟨x,y,tail,tailA,tailB,pcX,pcY,spX,spY,resX,resY,statusX,statusY,valueX,valueY,frameX,frameY,lenFinal⟩ :=
     final_ready_pair entry ma mb pcA pcB readyA.rights readyB.rights readyA.aligned readyB.aligned readyA.code readyB.code
       readyA.literal readyB.literal dstA dstB valA valB spMid resMid litMid
   have outsideA (addr) (away : ¬(activeStack a).Contains addr) (outAway : ¬(pointRegion (a.reg 9#5)).Contains addr) :
@@ -63,9 +64,10 @@ theorem loop_final_pair (entry a b : CPU) {p q : G1 Fp} {k l : Nat}
     have target : ¬(pointRegion (mb.reg 9#5)).Contains addr := by rw [ptrB.result]; exact outAway
     exact (frameY addr (by rwa [region]) target).trans (frameB addr away)
   refine ⟨x,y,ev ++ tail,pathA.append tailA,pathB.append tailB,pcX,pcY,spX.trans ptrA.stack,spY.trans ptrB.stack,
-    resX.trans ptrA.result,resY.trans ptrB.result,statusX,statusY,?_,?_,outsideA,outsideB⟩
+    resX.trans ptrA.result,resY.trans ptrB.result,statusX,statusY,?_,?_,outsideA,outsideB,?_⟩
   · rw [ptrA.result] at valueX; simpa only [Crypto.BlsG1Mul.reference] using valueX
   · rw [ptrB.result] at valueY; simpa only [Crypto.BlsG1Mul.reference] using valueY
+  · simp only [List.length_append, lenLoop, lenFinal]
 
 #print axioms loop_final_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

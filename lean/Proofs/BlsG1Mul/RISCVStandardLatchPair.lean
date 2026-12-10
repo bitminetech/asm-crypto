@@ -61,8 +61,9 @@ theorem round_step_pair (entry a b : CPU) {p q x y : G1 Fp} (i : Fin 256)
       pointValue outA.mem (outA.reg 2#5) = coordinates (Crypto.BlsG1Mul.round (readLimbs a.mem (a.reg 18#5)).value i.val p x) ∧
       pointValue outB.mem (outB.reg 2#5) = coordinates (Crypto.BlsG1Mul.round (readLimbs b.mem (b.reg 18#5)).value i.val q y) ∧
       (∀ addr, ¬(activeStack a).Contains addr → outA.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(activeStack b).Contains addr → outB.mem.cells addr = b.mem.cells addr) := by
-  obtain ⟨ma,mb,ev,pathA,pathB,pcA,pcB,regsA,regsB,valA,valB,frameA,frameB⟩ :=
+      (∀ addr, ¬(activeStack b).Contains addr → outB.mem.cells addr = b.mem.cells addr) ∧
+      events.length = roundCount := by
+  obtain ⟨ma,mb,ev,pathA,pathB,pcA,pcB,regsA,regsB,valA,valB,frameA,frameB,len⟩ :=
     round_body_pair entry a b i pca pcb ia ib wa wb spa spb ca cb ra rb la lb pa pb xa yb sameSP sameScalar samePoint sameLiteral
   have codeA := code_state_preserved entry a ma pathA regsA.stack frameA ca
   have codeB := code_state_preserved entry b mb pathB regsB.stack frameB cb
@@ -78,12 +79,13 @@ theorem round_step_pair (entry a b : CPU) {p q x y : G1 Fp} (i : Fin 256)
       readyB.pointers.scalar.trans regsB.scalar, readyB.pointers.point.trans regsB.point,
       readyB.pointers.literal.trans regsB.literal⟩
   refine ⟨execute latch ma,execute latch mb,ev ++ observations latch ma,pathA.append readyA.path,?_,
-    readyA.pc,readyB.pc,readyA.index,readyB.index,ptrA,ptrB,?_,?_,?_,?_⟩
+    readyA.pc,readyB.pc,readyA.index,readyB.index,ptrA,ptrB,?_,?_,?_,?_,?_⟩
   · rw [traceEq]; exact pathB.append readyB.path
   · rw [readyA.mem, readyA.pointers.stack]; exact valA
   · rw [readyB.mem, readyB.pointers.stack]; exact valB
   · intro addr away; rw [readyA.mem]; exact frameA addr away
   · intro addr away; rw [readyB.mem]; exact frameB addr away
+  · simp only [roundCount, List.length_append, observations_count, len]
 
 #print axioms round_step_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

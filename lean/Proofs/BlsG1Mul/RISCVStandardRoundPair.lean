@@ -61,8 +61,9 @@ theorem round_body_pair (entry a b : CPU) {p q x y : G1 Fp} (i : Fin 256)
       pointValue outA.mem (outA.reg 2#5) = coordinates (Crypto.BlsG1Mul.round (readLimbs a.mem (a.reg 18#5)).value i.val p x) ∧
       pointValue outB.mem (outB.reg 2#5) = coordinates (Crypto.BlsG1Mul.round (readLimbs b.mem (b.reg 18#5)).value i.val q y) ∧
       (∀ addr, ¬(activeStack a).Contains addr → outA.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(activeStack b).Contains addr → outB.mem.cells addr = b.mem.cells addr) := by
-  obtain ⟨da,db,evD,pathDA,pathDB,pcDA,pcDB,regsDA,regsDB,valDA,valDB,frameDA,frameDB⟩ :=
+      (∀ addr, ¬(activeStack b).Contains addr → outB.mem.cells addr = b.mem.cells addr) ∧
+      events.length = bodyCount := by
+  obtain ⟨da,db,evD,pathDA,pathDB,pcDA,pcDB,regsDA,regsDB,valDA,valDB,frameDA,frameDB,lenD⟩ :=
     double_phase_pair entry a b pca pcb wa wb spa spb ca cb xa yb sameSP
   have aa := after_double entry a da pathDA regsDA valDA frameDA wa ca ra la spa pa
   have ab := after_double entry b db pathDB regsDB valDB frameDB wb cb rb lb spb pb
@@ -86,7 +87,7 @@ theorem round_body_pair (entry a b : CPU) {p q x y : G1 Fp} (i : Fin 256)
   have indexB : mb.reg 19#5 = BitVec.ofNat 64 i.val := regsCB.index.trans (regsDB.index.trans ib)
   have inputsA := selection_inputs_preserved da ma regsCA aa.selection frameCA
   have inputsB := selection_inputs_preserved db mb regsCB ab.selection frameCB
-  obtain ⟨outA,outB,evS,pathSA,pathSB,pcSA,pcSB,regsSA,regsSB,valueA,valueB,frameSA,frameSB⟩ :=
+  obtain ⟨outA,outB,evS,pathSA,pathSB,pcSA,pcSB,regsSA,regsSB,valueA,valueB,frameSA,frameSB,lenS⟩ :=
     select_add_pair entry ma mb i pcCA pcCB indexA indexB rightsCA rightsCB alignedA alignedB codeCA codeCB resCA resCB
       (inputsA.1.trans aa.original) (inputsB.1.trans ab.original) zeroCA zeroCB tempCA tempCB maSP maScalar maPoint
   have combinedA : LoopRegisters a outA :=
@@ -107,10 +108,11 @@ theorem round_body_pair (entry a b : CPU) {p q x y : G1 Fp} (i : Fin 256)
     exact (frameSB addr (by rwa [two])).trans ((frameCB addr (by rwa [one])).trans (frameDB addr away))
   have scalarA := inputsA.2.trans (selection_inputs_preserved a da regsDA ra frameDA).2
   have scalarB := inputsB.2.trans (selection_inputs_preserved b db regsDB rb frameDB).2
-  refine ⟨outA,outB,evD ++ _ ++ evS,(pathDA.append pathCA).append pathSA,?_,pcSA,pcSB,combinedA,combinedB,?_,?_,frameA,frameB⟩
+  refine ⟨outA,outB,evD ++ _ ++ evS,(pathDA.append pathCA).append pathSA,?_,pcSA,pcSB,combinedA,combinedB,?_,?_,frameA,frameB,?_⟩
   · rw [copyEq]; exact (pathDB.append pathCB).append pathSB
   · rw [scalarA] at valueA; exact valueA
   · rw [scalarB] at valueB; exact valueB
+  · simp only [bodyCount, List.length_append, observations_count, copy_count, lenD, lenS]
 
 #print axioms round_body_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

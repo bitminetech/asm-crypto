@@ -1,3 +1,4 @@
+import Proofs.BlsG1Mul.RISCVStandardChildCounts
 import Proofs.BlsG1Mul.RISCVStandardFinalChild
 import Proofs.BlsG1Mul.RISCVStandardChildPublicBases
 
@@ -51,7 +52,8 @@ theorem final_group_pair (entry a b : CPU) {p q r u : G1 Fp}
       Crypto.BlsG1Double.Standard.RISCV64.ReturnFacts b y ∧
       x.reg 10#5 = 0#64 ∧ y.reg 10#5 = 0#64 ∧
       (∀ addr, ¬(Crypto.BlsG1Add.Standard.RISCV64.scopeAt a).exclusive addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(Crypto.BlsG1Add.Standard.RISCV64.scopeAt b).exclusive addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(Crypto.BlsG1Add.Standard.RISCV64.scopeAt b).exclusive addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = Crypto.BlsG1Add.Standard.RISCV64.scalarAddCount := by
   let ra := final_resources a wa spa raa fa sa oa ca la da (final_canonical a fa sa pa qa)
   let rb := final_resources b wb spb rab fb sb ob cb lb db (final_canonical b fb sb pb qb)
   let ca' := Crypto.BlsG1Add.Standard.RISCV64.clipped ra
@@ -87,7 +89,7 @@ theorem final_group_pair (entry a b : CPU) {p q r u : G1 Fp}
      fun i => by simpa only [view_register] using retB.saved i⟩
   have statusA : x.reg 10#5 = 0#64 := by simpa only [view_register] using resultA.status
   have statusB : y.reg 10#5 = 0#64 := by simpa only [view_register] using resultB.status
-  refine ⟨x,y,evA,pathA,pathB,?_,?_,returnedA,returnedB,statusA,statusB,frameA,frameB⟩
+  refine ⟨x,y,evA,pathA,pathB,?_,?_,returnedA,returnedB,statusA,statusB,frameA,frameB,Crypto.BlsG1Add.Standard.RISCV64.scalar_add_count traceA⟩
   · change pointValue x.mem (a.reg 12#5) =
       Crypto.BlsG1Add.reference (Crypto.BlsG1Double.readPoint a.mem (a.reg 10#5))
         (Crypto.BlsG1Double.readPoint a.mem (a.reg 11#5)) at valueA

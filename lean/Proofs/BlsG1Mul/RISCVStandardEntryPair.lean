@@ -38,7 +38,8 @@ theorem entry_return_pair (a b : CPU) {p q : G1 Fp}
       G1.projectiveEq (Crypto.BlsG1Mul.reference (readLimbs b.mem (b.reg 11#5)).value q)
         (G1.mulNat q (readLimbs b.mem (b.reg 11#5)).value) = true ∧
       (∀ addr, ¬(entryStack a).Contains addr → ¬(pointRegion (a.reg 12#5)).Contains addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(entryStack b).Contains addr → ¬(pointRegion (b.reg 12#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(entryStack b).Contains addr → ¬(pointRegion (b.reg 12#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = traceCount := by
   have aReady := entry_ready a ra.loaded ra.grants ra.stack ra.stackAligned ra.inputs ra.literal ra.output ra.child pa
   have bReady := entry_ready b rb.loaded rb.grants rb.stack rb.stackAligned rb.inputs rb.literal rb.output rb.child pb
   exact capture_return_pair a b aReady.info bReady.info aReady.resources bReady.resources aReady.stackValid bReady.stackValid

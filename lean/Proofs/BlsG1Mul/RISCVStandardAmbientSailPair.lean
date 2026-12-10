@@ -1,7 +1,8 @@
 import Proofs.BlsG1Mul.RISCVStandardAmbientScheduledPair
 
 namespace Crypto.BlsG1Mul.Standard.RISCV64
-open Crypto.RISCV64 (CPU MemorySchedule)
+open Crypto.RISCV64 (CPU MemorySchedule memoryEvent)
+open Crypto.Baseline (CallAccess)
 open Crypto.RISCV64.SailPort
 open Crypto.BlsG1Double (coordinates pointValue onCurve)
 open EthLib.Cryptography.Bls (Fp G1)
@@ -28,9 +29,11 @@ theorem sail_pair (a b : CPU) {p q : G1 Fp}
       SailRun envA 0 mA a events actualA outA ∧ SailRun envB 0 mB b events actualB outB ∧
       StateAgrees actualA outA ∧ StateAgrees actualB outB ∧
       SystemRegistersAgree mA actualA ∧ SystemRegistersAgree mB actualB ∧
-      AmbientResult a outA p ∧ AmbientResult b outB q := by
+      AmbientResult a outA p ∧ AmbientResult b outB q ∧ events.length = traceCount ∧
+      (∀ e ∈ events, ∀ t ∈ e, CallAccess (scopeAt a) (memoryEvent t)) ∧
+      (∀ e ∈ events, ∀ t ∈ e, CallAccess (scopeAt b) (memoryEvent t)) := by
   obtain ⟨x,y,events,pathA,pathB,rightsA,rightsB,retA,retB,statusA,statusB,
-    valueA,valueB,mathA,mathB,frameA,frameB⟩ :=
+    valueA,valueB,mathA,mathB,frameA,frameB,len⟩ :=
     ambient_entry_return_pair a b ra rb pa pb curveA curveB samePC sameSP sameResult sameScalar samePoint
   have pathB' : Crypto.RISCV64.Linked.Replay (imagesAt b) b events y := by
     simpa only [images_public a b samePC] using pathB
@@ -42,7 +45,7 @@ theorem sail_pair (a b : CPU) {p q : G1 Fp}
     transport_result a x outA p ra agreeA retA statusA ⟨replay_platform a a x pathA ra.loaded 3#5 (Or.inl rfl),
       replay_platform a a x pathA ra.loaded 4#5 (Or.inr rfl)⟩ valueA mathA frameA,
     transport_result b y outB q rb agreeB retB statusB ⟨replay_platform b b y pathB' rb.loaded 3#5 (Or.inl rfl),
-      replay_platform b b y pathB' rb.loaded 4#5 (Or.inr rfl)⟩ valueB mathB frameB⟩
+      replay_platform b b y pathB' rb.loaded 4#5 (Or.inr rfl)⟩ valueB mathB frameB,len,rightsA,rightsB⟩
 
 #print axioms sail_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

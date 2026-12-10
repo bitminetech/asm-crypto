@@ -22,7 +22,7 @@ theorem scheduled_pair (a b : CPU) {p q : G1 Fp}
       Crypto.RISCV64.Linked.Scheduled (imagesAt b) envB 0 b events outB ∧
       AmbientResult a outA p ∧ AmbientResult b outB q := by
   obtain ⟨x,y,events,pathA,pathB,rightsA,rightsB,retA,retB,statusA,statusB,
-    valueA,valueB,mathA,mathB,frameA,frameB⟩ :=
+    valueA,valueB,mathA,mathB,frameA,frameB,_⟩ :=
     ambient_entry_return_pair a b ra rb pa pb curveA curveB samePC sameSP sameResult sameScalar samePoint
   have pathB' : Crypto.RISCV64.Linked.Replay (imagesAt b) b events y := by
     simpa only [images_public a b samePC] using pathB

@@ -1,3 +1,4 @@
+import Proofs.BlsG1Mul.RISCVStandardOuterCounts
 import Proofs.BlsG1Mul.RISCVStandardFinalCallReady
 import Proofs.BlsG1Mul.RISCVStandardFinalPair
 import Proofs.BlsG1Mul.RISCVStandardCallPublic
@@ -49,7 +50,8 @@ theorem final_phase_pair (entry a b : CPU) {p q : G1 Fp}
       pointValue x.mem (a.reg 9#5) = coordinates (p.add G1.zero) ∧
       pointValue y.mem (b.reg 9#5) = coordinates (q.add G1.zero) ∧
       (∀ addr, ¬(activeStack a).Contains addr → ¬(pointRegion (a.reg 9#5)).Contains addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(activeStack b).Contains addr → ¬(pointRegion (b.reg 9#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(activeStack b).Contains addr → ¬(pointRegion (b.reg 9#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = finalCount := by
   have ra := final_call_ready entry a pca wa spa ca pa
   have rb := final_call_ready entry b pcb wb spb cb pb
   have savedA := final_entry_saved a
@@ -63,13 +65,13 @@ theorem final_phase_pair (entry a b : CPU) {p q : G1 Fp}
     infinity_point_of_model _ _ la.loaded
   have zeroB : pointValue (finalEntry b).mem ((finalEntry b).reg 21#5) = coordinates (G1.zero : G1 Fp) :=
     infinity_point_of_model _ _ lb.loaded
-  obtain ⟨x,y,tail,pathA,pathB,valA,valB,retA,retB,statusA,statusB,frameA,frameB⟩ :=
+  obtain ⟨x,y,tail,pathA,pathB,valA,valB,retA,retB,statusA,statusB,frameA,frameB,tailCount⟩ :=
     final_group_pair entry (finalEntry a) (finalEntry b) ra.work rb.work ra.aligned rb.aligned ra.returnAligned rb.returnAligned
       ra.first rb.first ra.second rb.second ra.output rb.output ra.code rb.code la lb da db ra.pc rb.pc ra.left zeroA rb.left zeroB same
   have headEq := final_head_public (pca.trans pcb.symm)
   refine ⟨x,y,finalHead a ++ tail,ra.path.append pathA,?_,retA.pc.trans ra.ra,retB.pc.trans rb.ra,
     retA.sp.trans ra.sp,retB.sp.trans rb.sp,(retA.saved ⟨2, by decide⟩).trans savedA.1,
-    (retB.saved ⟨2, by decide⟩).trans savedB.1,statusA,statusB,?_,?_,?_,?_⟩
+    (retB.saved ⟨2, by decide⟩).trans savedB.1,statusA,statusB,?_,?_,?_,?_,?_⟩
   · rw [headEq]; exact rb.path.append pathB
   · simpa only [savedA.1] using valA
   · simpa only [savedB.1] using valB
@@ -95,6 +97,7 @@ theorem final_phase_pair (entry a b : CPU) {p q : G1 Fp}
       have stackHit := add_stack_inside (finalEntry b) rb.work.valid addr h
       have region : activeStack (finalEntry b) = activeStack b := by unfold activeStack; rw [rb.sp]
       rwa [region] at stackHit
+  · simp only [finalCount, finalHead, List.length_append, observations_count, List.length_cons, List.length_nil, Nat.zero_add, tailCount]
 
 #print axioms final_phase_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

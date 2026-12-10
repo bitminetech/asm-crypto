@@ -49,9 +49,10 @@ theorem core_return_pair (entry a b : CPU) {p q : G1 Fp}
       G1.projectiveEq (Crypto.BlsG1Mul.reference (readLimbs b.mem (b.reg 18#5)).value q)
         (G1.mulNat q (readLimbs b.mem (b.reg 18#5)).value) = true ∧
       (∀ addr, ¬(activeStack a).Contains addr → ¬(pointRegion (a.reg 9#5)).Contains addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(activeStack b).Contains addr → ¬(pointRegion (b.reg 9#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(activeStack b).Contains addr → ¬(pointRegion (b.reg 9#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = initFinalCount + leave.length := by
   have sameSP := stackA.trans stackB.symm
-  obtain ⟨ma,mb,ev,pathA,pathB,pcA,pcB,spA,spB,resA,resB,statusA,statusB,valA,valB,frameA,frameB⟩ :=
+  obtain ⟨ma,mb,ev,pathA,pathB,pcA,pcB,spA,spB,resA,resB,statusA,statusB,valA,valB,frameA,frameB,len⟩ :=
     init_final_pair entry a b pca pcb wa wb spa spb ca cb ra rb la lb da db pa pb rfl rfl sameSP sameResult sameScalar samePoint sameLiteral
   have saveMA (addr) (hit : (savedArea entry).Contains addr) := (frameA addr
     (fun h => separateA addr ⟨h,hit⟩) (fun h => outputA addr ⟨h,hit⟩)).trans (savedA addr hit)
@@ -79,7 +80,7 @@ theorem core_return_pair (entry a b : CPU) {p q : G1 Fp}
     pcB valid (spB.trans stackB) aligned saveMB readMB
   have traceEq := leave_public (pcA.trans pcB.symm) (spA.trans (sameSP.trans spB.symm))
   refine ⟨execute leave ma,execute leave mb,ev ++ observations leave ma,pathA.append leaveA.1,?_,
-    leaveA.2.1,leaveB.2.1,leaveA.2.2.1,leaveB.2.2.1,?_,?_,?_,?_,?_,?_⟩
+    leaveA.2.1,leaveB.2.1,leaveA.2.2.1,leaveB.2.2.1,?_,?_,?_,?_,?_,?_,?_⟩
   · rw [traceEq]; exact pathB.append leaveB.1
   · rw [leaveA.2.2.2]; exact valA
   · rw [leaveB.2.2.2]; exact valB
@@ -87,6 +88,7 @@ theorem core_return_pair (entry a b : CPU) {p q : G1 Fp}
   · exact Crypto.BlsG1Mul.reference_projective_all _ q (readLimbs b.mem (b.reg 18#5)).value_lt curveB
   · intro addr away outAway; rw [leaveA.2.2.2]; exact frameA addr away outAway
   · intro addr away outAway; rw [leaveB.2.2.2]; exact frameB addr away outAway
+  · simp only [List.length_append, observations_count, len]
 
 #print axioms core_return_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

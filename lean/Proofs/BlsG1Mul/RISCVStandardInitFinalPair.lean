@@ -36,7 +36,8 @@ theorem init_final_pair (entry a b : CPU) {p q : G1 Fp} {k l : Nat}
       pointValue x.mem (a.reg 9#5) = coordinates (Crypto.BlsG1Mul.reference k p) ∧
       pointValue y.mem (b.reg 9#5) = coordinates (Crypto.BlsG1Mul.reference l q) ∧
       (∀ addr, ¬(activeStack a).Contains addr → ¬(pointRegion (a.reg 9#5)).Contains addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(activeStack b).Contains addr → ¬(pointRegion (b.reg 9#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(activeStack b).Contains addr → ¬(pointRegion (b.reg 9#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = initFinalCount := by
   let ma := execute initCounter (initializedInfinity a)
   let mb := execute initCounter (initializedInfinity b)
   obtain ⟨pathA,pcA,idxA,spA,resA,scA,ptA,litA,zeroA,workA,codeA,selA,literalA,dstA,frameA⟩ :=
@@ -54,7 +55,7 @@ theorem init_final_pair (entry a b : CPU) {p q : G1 Fp} {k l : Nat}
   have scalarMid := scA.trans (sameScalar.trans scB.symm)
   have pointMid := ptA.trans (samePoint.trans ptB.symm)
   have literalMid := litA.trans (sameLiteral.trans litB.symm)
-  obtain ⟨x,y,tail,tailA,tailB,pcX,pcY,spX,spY,resX,resY,statusX,statusY,valueX,valueY,frameX,frameY⟩ :=
+  obtain ⟨x,y,tail,tailA,tailB,pcX,pcY,spX,spY,resX,resY,statusX,statusY,valueX,valueY,frameX,frameY,len⟩ :=
     loop_final_pair entry ma mb pcA pcB idxA idxB workA workB alignedA alignedB codeA codeB selA selB literalA literalB dstA dstB
       (inpA.1.trans pa) (inpB.1.trans pb) zeroA zeroB kA kB spMid resMid scalarMid pointMid literalMid
   have outsideA (addr) (away : ¬(activeStack a).Contains addr) (outAway : ¬(pointRegion (a.reg 9#5)).Contains addr) :
@@ -69,10 +70,11 @@ theorem init_final_pair (entry a b : CPU) {p q : G1 Fp} {k l : Nat}
     exact (frameY addr (by rwa [region]) target).trans (frameB addr away)
   have traceEq := init_phase_public (pca.trans pcb.symm) sameSP sameLiteral
   refine ⟨x,y,_,pathA.append tailA,?_,pcX,pcY,spX.trans spA,spY.trans spB,resX.trans resA,resY.trans resB,
-    statusX,statusY,?_,?_,outsideA,outsideB⟩
+    statusX,statusY,?_,?_,outsideA,outsideB,?_⟩
   · rw [traceEq]; exact pathB.append tailB
   · rwa [resA] at valueX
   · rwa [resB] at valueY
+  · simp only [initFinalCount, List.length_append, observations_count, copy_count, len]
 
 #print axioms init_final_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

@@ -41,12 +41,13 @@ theorem ambient_entry_return_pair (a b : CPU) {p q : G1 Fp}
       G1.projectiveEq (Crypto.BlsG1Mul.reference (readLimbs b.mem (b.reg 11#5)).value q)
         (G1.mulNat q (readLimbs b.mem (b.reg 11#5)).value) = true ∧
       (∀ addr, ¬(entryStack a).Contains addr → ¬(pointRegion (a.reg 12#5)).Contains addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(entryStack b).Contains addr → ¬(pointRegion (b.reg 12#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(entryStack b).Contains addr → ¬(pointRegion (b.reg 12#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = traceCount := by
   have qa : pointValue (view (scopeAt a) a).mem ((view (scopeAt a) a).reg 10#5) = coordinates p := by
     simpa only [view_register, ambient_point_view] using pa
   have qb : pointValue (view (scopeAt b) b).mem ((view (scopeAt b) b).reg 10#5) = coordinates q := by
     simpa only [view_register, ambient_point_view] using pb
-  obtain ⟨x,y,events,px,py,fx,fy,zx,zy,vx,vy,ex,ey,_,_⟩ :=
+  obtain ⟨x,y,events,px,py,fx,fy,zx,zy,vx,vy,ex,ey,_,_,len⟩ :=
     entry_return_pair (view (scopeAt a) a) (view (scopeAt b) b)
       (clipped_resources a ra) (clipped_resources b rb) qa qb curveA curveB
       (by simpa only [view_pc] using samePC)
@@ -60,7 +61,7 @@ theorem ambient_entry_return_pair (a b : CPU) {p q : G1 Fp}
   obtain ⟨actualY, pathY, sameY, frameY⟩ := restore_replay py b rfl
   rw [sameX] at fx zx vx
   rw [sameY] at fy zy vy
-  refine ⟨actualX,actualY,events,?_,?_,rightsX,rightsY,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨actualX,actualY,events,?_,?_,rightsX,rightsY,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,len⟩
   · simpa only [imagesAt, view_pc] using pathX
   · simpa only [imagesAt, view_pc] using pathY
   · exact ⟨by simpa only [view_pc, view_register] using fx.pc,

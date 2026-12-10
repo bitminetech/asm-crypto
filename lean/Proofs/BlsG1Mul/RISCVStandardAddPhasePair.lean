@@ -1,3 +1,4 @@
+import Proofs.BlsG1Mul.RISCVStandardOuterCounts
 import Proofs.BlsG1Mul.RISCVStandardAddReady
 import Proofs.BlsG1Mul.RISCVStandardAddPair
 import Proofs.BlsG1Mul.RISCVStandardCallPublic
@@ -38,7 +39,8 @@ theorem add_phase_pair (entry a b : CPU) {p q r u : G1 Fp}
       pointValue x.mem (a.reg 2#5) = coordinates (p.add q) ∧
       pointValue y.mem (b.reg 2#5) = coordinates (r.add u) ∧
       (∀ addr, ¬(activeStack a).Contains addr → x.mem.cells addr = a.mem.cells addr) ∧
-      (∀ addr, ¬(activeStack b).Contains addr → y.mem.cells addr = b.mem.cells addr) := by
+      (∀ addr, ¬(activeStack b).Contains addr → y.mem.cells addr = b.mem.cells addr) ∧
+      events.length = addCount := by
   have ra := add_ready entry a pca wa spa ca pa qa
   have rb := add_ready entry b pcb wb spb cb pb qb
   have same : Crypto.BlsG1Add.Standard.RISCV64.SamePublic (addEntry a) (addEntry b) := by
@@ -46,7 +48,7 @@ theorem add_phase_pair (entry a b : CPU) {p q r u : G1 Fp}
     · rw [ra.first, rb.first, ra.sp, rb.sp, sameSP]
     · rw [ra.second, rb.second, ra.sp, rb.sp, sameSP]
     · rw [ra.output, rb.output, ra.sp, rb.sp, sameSP]
-  obtain ⟨x,y,tail,xa,xb,va,vb,reta,retb,fa,fb⟩ :=
+  obtain ⟨x,y,tail,xa,xb,va,vb,reta,retb,fa,fb,tailCount⟩ :=
     add_group_pair entry (addEntry a) (addEntry b) ra.work rb.work ra.aligned rb.aligned
       ra.returnAligned rb.returnAligned ra.first rb.first ra.second rb.second ra.output rb.output ra.code rb.code
       ra.pc rb.pc ra.left ra.right rb.left rb.right same
@@ -69,7 +71,7 @@ theorem add_phase_pair (entry a b : CPU) {p q r u : G1 Fp}
   have frameA := add_frame_workspace (addEntry a) x ra.work.valid ra.output fa
   have frameB := add_frame_workspace (addEntry b) y rb.work.valid rb.output fb
   have headEq : addHead a = addHead b := add_head_public (pca.trans pcb.symm)
-  refine ⟨x,y,addHead a ++ tail,ra.path.append xa,?_,reta.pc.trans ra.ra,retb.pc.trans rb.ra,regsA,regsB,?_,?_,?_,?_⟩
+  refine ⟨x,y,addHead a ++ tail,ra.path.append xa,?_,reta.pc.trans ra.ra,retb.pc.trans rb.ra,regsA,regsB,?_,?_,?_,?_,?_⟩
   · rw [headEq]; exact rb.path.append xb
   · simpa only [ra.sp] using va
   · simpa only [rb.sp] using vb
@@ -79,6 +81,7 @@ theorem add_phase_pair (entry a b : CPU) {p q r u : G1 Fp}
   · intro addr away
     have region : activeStack (addEntry b) = activeStack b := by unfold activeStack; rw [rb.sp]
     exact (frameB addr (by rwa [region])).trans (by rw [rb.memory])
+  · simp only [addCount, addHead, List.length_append, observations_count, List.length_cons, List.length_nil, Nat.zero_add, tailCount]
 
 #print axioms add_phase_pair
 end Crypto.BlsG1Mul.Standard.RISCV64
