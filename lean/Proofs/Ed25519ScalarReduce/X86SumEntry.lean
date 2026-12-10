@@ -15,10 +15,10 @@ def beforeSum (base : Val) (s : Cpu) := execute addArgs (afterUpper base s)
 structure SumArguments (base : Val) (s : Cpu) : Prop where
   cursor : (beforeSum base s).rip = base + 155#64
   stack : (beforeSum base s).regs.get .rsp = (snapshotRegion s).base
-  result : (beforeSum base s).regs.get .rdi = (snapshotRegion s).base
-  left : (beforeSum base s).regs.get .rsi = (snapshotRegion s).base + 64#64
-  right : (beforeSum base s).regs.get .rdx = (snapshotRegion s).base + 96#64
-  table : (beforeSum base s).regs.get .rcx = (poolRegion base).base
+  result : (beforeSum base s).regs.get .rcx = (snapshotRegion s).base
+  left : (beforeSum base s).regs.get .rdi = (snapshotRegion s).base + 64#64
+  right : (beforeSum base s).regs.get .rsi = (snapshotRegion s).base + 96#64
+  table : (beforeSum base s).regs.get .rdx = (poolRegion base).base
   resultPointer : (beforeSum base s).regs.get .rbx = s.regs.get .rsi
   pool : (beforeSum base s).regs.get .rbp = (poolRegion base).base
   memory : (beforeSum base s).mem = (afterUpper base s).mem
@@ -30,15 +30,15 @@ theorem UpperRun.sum_arguments {base : Val} {call : Invocation base} {events ans
     (upper : UpperRun call events answer) : SumArguments base call.cpu := by
   let s := afterUpper base call.cpu
   let out := beforeSum base call.cpu
-  have args : ArgumentView s out (s.regs.get .rsp) (s.regs.get .rsp + 64)
-      (s.regs.get .rsp + 96) (s.regs.get .rbp) := add_arguments s upper.live
+  have args : ArgumentView s out (s.regs.get .rsp + 64) (s.regs.get .rsp + 96)
+      (s.regs.get .rbp) (s.regs.get .rsp) := add_arguments s upper.live
   have cursor : out.rip = base + 155#64 := by
     have step : out.rip = s.rip + 16#64 := (middle_rip s).2.1 args.live
     rw [step, upper.pc]
     bv_omega
-  exact ⟨cursor, args.stack.trans upper.stack, args.first.trans upper.stack,
-    args.second.trans (congrArg (· + 64) upper.stack), args.third.trans (congrArg (· + 96) upper.stack),
-    args.fourth.trans upper.pool, args.resultPointer.trans upper.output, args.modulusPointer.trans upper.pool,
+  exact ⟨cursor, args.stack.trans upper.stack, args.fourth.trans upper.stack,
+    args.first.trans (congrArg (· + 64) upper.stack), args.second.trans (congrArg (· + 96) upper.stack),
+    args.third.trans upper.pool, args.resultPointer.trans upper.output, args.modulusPointer.trans upper.pool,
     args.memory, args.live⟩
 
 theorem addition_args_grants (call : Invocation base) (s : Cpu) : DataGrants call.authority addArgs s :=

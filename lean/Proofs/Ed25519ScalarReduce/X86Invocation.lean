@@ -1,7 +1,7 @@
 import Proofs.Ed25519ScalarReduce.X86Snapshots
 import Proofs.Ed25519ScalarReduce.Modulus
 import Proofs.Ed25519ScalarMul.X86Invocation
-import Models.ModularAddImage
+import Proofs.Ed25519ScalarAdd.X86Code
 
 namespace Crypto.Ed25519.ScalarReduce.X86_64
 
@@ -23,7 +23,7 @@ inductive Text where
 def Text.bytes : Text → List (Array UInt8)
   | .entry => image
   | .multiply => ScalarMulImage.X86_64.instructions
-  | .addition => Crypto.P256.ModAdd.X86_64.instructions
+  | .addition => Crypto.Ed25519.ScalarAdd.X86_64.instructions
 
 def Text.address (base : Val) : Text → Val
   | .entry => base

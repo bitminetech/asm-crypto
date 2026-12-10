@@ -10,9 +10,9 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionS
 open Crypto.P256.ModAdd.X86_64 (readLimbs)
 open Crypto.Keccak256 (byteLength)
 
-local notation "AddInvoke" => Crypto.P256.ModAdd.X86_64.Invocation
-local notation "AddScope" => Crypto.P256.ModAdd.X86_64.scopeAt
-local notation "AddReadable" => Crypto.P256.ModAdd.X86_64.Readable
+local notation "AddInvoke" => Crypto.Ed25519.ScalarAdd.X86_64.Invocation
+local notation "AddScope" => Crypto.Ed25519.ScalarAdd.X86_64.scopeAt
+local notation "AddReadable" => Crypto.Ed25519.ScalarAdd.X86_64.Readable
 
 private theorem Invocation.sum_link {base : Val} (call : Invocation base) (args : SumArguments base call.cpu) :
     canonical ((sumEntry base call.cpu).mem.readSize .q ((sumEntry base call.cpu).regs.get .rsp)) = true := by
@@ -45,10 +45,10 @@ def Invocation.sum_child {base : Val} (call : Invocation base) (args : SumArgume
   have geom := call.sum_geometry args
   have alignment := call.sum_alignment args
   let inside off len (fits : off + len ≤ 240) := regionSlice_inside (scratchRegion call.cpu) off len call.scratch.extent fits
-  have slotValid : (Crypto.P256.ModAdd.X86_64.resultRegion s).Valid := by
+  have slotValid : (Crypto.Ed25519.ScalarAdd.X86_64.resultRegion s).Valid := by
     rw [geom.result]
     exact regionSlice_valid _ _ _ call.scratch.extent (by change 88 ≤ 240; decide)
-  have resultInside (p : Val) (h : (Crypto.P256.ModAdd.X86_64.resultRegion s).Contains p) :
+  have resultInside (p : Val) (h : (Crypto.Ed25519.ScalarAdd.X86_64.resultRegion s).Contains p) :
       (scratchRegion call.cpu).Contains p := by
     rw [geom.result] at h
     exact inside 56 32 (by decide) p h
@@ -65,6 +65,8 @@ def Invocation.sum_child {base : Val} (call : Invocation base) (args : SumArgume
            resultAligned := alignment.2.2.2.2
            codeExtent := call.codeValid .addition
            resultExtent := slotValid
+           resultLeft := ?_
+           resultRight := ?_
            resultCode := disjoint_subsets (call.scratchCode .addition) resultInside (fun _ h => h)
            resultModulus := ?_
            resultLink := ?_
@@ -81,6 +83,10 @@ def Invocation.sum_child {base : Val} (call : Invocation base) (args : SumArgume
            permissions := child_scoped _ _
            leftBound := ?_
            rightBound := ?_ }
+  · rw [geom.result, geom.left]
+    exact regionSlices_disjoint _ 56 32 120 32 call.scratch.extent (by decide) (by change 152 ≤ 240; decide)
+  · rw [geom.result, geom.right]
+    exact regionSlices_disjoint _ 56 32 152 32 call.scratch.extent (by decide) (by change 184 ≤ 240; decide)
   · rw [geom.table]
     exact disjoint_subsets call.scratchPool resultInside (fun _ h => h)
   · rw [geom.result, geom.link]
@@ -106,9 +112,9 @@ def Invocation.sum_child {base : Val} (call : Invocation base) (args : SumArgume
   · intro p hit
     obtain ⟨canon, execute⟩ := call.codeAccess .addition p hit
     exact ⟨canon, execute, .inl (.inl hit)⟩
-  · rw [step.2.1 .rsi (by decide), step.2.1 .rcx (by decide), args.left, args.table]
+  · rw [step.2.1 .rdi (by decide), step.2.1 .rdx (by decide), args.left, args.table]
     exact boundLeft
-  · rw [step.2.1 .rdx (by decide), step.2.1 .rcx (by decide), args.right, args.table]
+  · rw [step.2.1 .rsi (by decide), step.2.1 .rdx (by decide), args.right, args.table]
     exact boundRight
 
 end Crypto.Ed25519.ScalarReduce.X86_64

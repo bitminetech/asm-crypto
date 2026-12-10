@@ -16,13 +16,13 @@ open Crypto.P256.ModMul.X86_64 (NativeResult)
 open Crypto.X86_64 (byteView byteView_read savedReg)
 
 private theorem addition_keeps {s done : Cpu} (effect : AdditionEffect s done) (p : Val)
-    (valid : (Crypto.P256.ModAdd.X86_64.resultRegion s).Valid)
-    (apart : ¬ (Crypto.P256.ModAdd.X86_64.resultRegion s).Contains p) : done.mem.read p = s.mem.read p := by
-  have gap : 32 ≤ (p - s.regs.get .rdi).toNat := caller_outside_delta _ valid p apart
-  have before := writeWords_outside (byteView s.mem) (s.regs.get .rdi)
+    (valid : (Crypto.Ed25519.ScalarAdd.X86_64.resultRegion s).Valid)
+    (apart : ¬ (Crypto.Ed25519.ScalarAdd.X86_64.resultRegion s).Contains p) : done.mem.read p = s.mem.read p := by
+  have gap : 32 ≤ (p - s.regs.get .rcx).toNat := caller_outside_delta _ valid p apart
+  have before := writeWords_outside (byteView s.mem) (s.regs.get .rcx)
     (wordAt (additionWords s).1.1) 4 p gap
-  have after := writeWords_outside (writeLimbs (byteView s.mem) (s.regs.get .rdi) (additionWords s).1.1)
-    (s.regs.get .rdi) (wordAt (additionWords s).2) 4 p gap
+  have after := writeWords_outside (writeLimbs (byteView s.mem) (s.regs.get .rcx) (additionWords s).1.1)
+    (s.regs.get .rcx) (wordAt (additionWords s).2) 4 p gap
   change (writeLimbs _ _ _).cells p = _ at after
   have same := after.trans before
   rw [← effect.memory] at same
@@ -33,7 +33,7 @@ private theorem Invocation.sum_keeps_saved {base : Val} (call : Invocation base)
     (saved : (saveRegion call.cpu).Contains p) :
     (afterSum base call.cpu).mem.read p = (sumEntry base call.cpu).mem.read p := by
   let s := sumEntry base call.cpu
-  let result := Crypto.P256.ModAdd.X86_64.resultRegion s
+  let result := Crypto.Ed25519.ScalarAdd.X86_64.resultRegion s
   have layout : result = regionSlice (scratchRegion call.cpu) 56 32 := (call.sum_geometry args).result
   have valid : result.Valid := by
     rw [layout]

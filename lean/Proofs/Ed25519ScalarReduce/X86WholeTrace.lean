@@ -15,7 +15,7 @@ def wholeEvents (base : Val) (s : Cpu) : List Event :=
     observe ScalarMul.X86_64.code (lowerEntry base s) ++ observe mulUpperArgs (afterLower base s) ++
     [Site.upperProduct.event (beforeUpper base s)] ++ observe ScalarMul.X86_64.code (upperEntry base s) ++
     observe addArgs (afterUpper base s) ++ [Site.sum.event (beforeSum base s)] ++
-    observe Crypto.P256.ModAdd.X86_64.code (sumEntry base s) ++ observe finalArgs (afterSum base s) ++
+    observe Crypto.Ed25519.ScalarAdd.X86_64.code (sumEntry base s) ++ observe finalArgs (afterSum base s) ++
     [Site.standardProduct.event (beforeFinal base s)] ++ observe ScalarMul.X86_64.code (finalEntry base s) ++
     observe release (afterFinal base s)
 
@@ -27,7 +27,7 @@ private theorem observed_count (code : List Instr) (s : Cpu) : (observe code s).
     rw [ih]
 
 theorem whole_event_length (base : Val) (s : Cpu) : (wholeEvents base s).length =
-    code.length + 3 * ScalarMul.X86_64.code.length + Crypto.P256.ModAdd.X86_64.code.length := by
+    code.length + 3 * ScalarMul.X86_64.code.length + Crypto.Ed25519.ScalarAdd.X86_64.code.length := by
   unfold wholeEvents code
   simp only [List.length_append, observed_count, List.length_cons, List.length_nil]
   omega
@@ -86,7 +86,7 @@ theorem Invocation.whole_observed {base : Val} (call : Invocation base) :
   have add := addition_observed (base := base) (parent := call.authority) childA rfl
   have childACpu : childA.cpu = sumEntry base s := rfl
   rw [childACpu] at add
-  have fromSum : execute Crypto.P256.ModAdd.X86_64.code (sumEntry base s) = afterSum base s := by unfold afterSum; rfl
+  have fromSum : execute Crypto.Ed25519.ScalarAdd.X86_64.code (sumEntry base s) = afterSum base s := by unfold afterSum; rfl
   rw [fromSum] at add
   have added := sumEntrance.append add
   have f := sum.final_arguments

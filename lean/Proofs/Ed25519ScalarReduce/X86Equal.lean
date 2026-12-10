@@ -79,7 +79,7 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.permitted tick state
   result := Result
-  stepBound _ := code.length + 3 * ScalarMul.X86_64.code.length + Crypto.P256.ModAdd.X86_64.code.length
+  stepBound _ := code.length + 3 * ScalarMul.X86_64.code.length + Crypto.Ed25519.ScalarAdd.X86_64.code.length
   scheduled := fun {base} call env events out =>
     LinkedSchedule (family base) call.authority env 0 call.cpu events out
   costed := fun {base} call env _ events out cost =>

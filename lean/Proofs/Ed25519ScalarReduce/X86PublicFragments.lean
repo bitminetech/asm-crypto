@@ -84,10 +84,10 @@ theorem sum_arguments_public {s t : Cpu} (pc : s.rip = t.rip) (liveS : s.ms = no
   intro i present
   simp only [addArgs, List.mem_cons, List.not_mem_nil, or_false] at present
   rcases present with rfl | rfl | rfl | rfl
-  · exact silent_move .rdi .rsp
-  · exact silent_addr .rsi .rsp 64 5
-  · exact silent_addr .rdx .rsp 96 5
-  · exact silent_move .rcx .rbp
+  · exact silent_addr .rdi .rsp 64 5
+  · exact silent_addr .rsi .rsp 96 5
+  · exact silent_move .rdx .rbp
+  · exact silent_move .rcx .rsp
 
 theorem final_pointers_public {s t : Cpu} (pc : s.rip = t.rip) (liveS : s.ms = none) (liveT : t.ms = none) :
     observe finalPointers s = observe finalPointers t := by

@@ -39,8 +39,8 @@ theorem Invocation.sum_bounds {base : Val} (call : Invocation base) {left right 
     exact values.rightBound
 
 private theorem sum_written {s out : Cpu} (effect : AdditionEffect s out) :
-    readLimbs out.mem (s.regs.get .rdi) = (additionWords s).2 := by
-  let p := s.regs.get .rdi
+    readLimbs out.mem (s.regs.get .rcx) = (additionWords s).2 := by
+  let p := s.regs.get .rcx
   let w := (additionWords s).2
   have lane (i : Fin 4) : out.mem.readSize .q (p + BitVec.ofNat 64 (8 * i.val)) = wordAt w i.val := by
     rw [byteView_read64, effect.memory]
@@ -71,18 +71,18 @@ theorem Invocation.sum_stored {base : Val} (call : Invocation base) {left right 
   have leftBound : left.value < modulus.value := actualModulus.symm ▸ values.leftBound
   have rightBound : right.value < modulus.value := actualModulus.symm ▸ values.rightBound
   have registers := (Site.sum.call_state base pre).2.1
-  have slot : s.regs.get .rdi = (snapshotRegion call.cpu).base := (registers .rdi (by decide)).trans args.result
-  have a : s.regs.get .rsi = (snapshotRegion call.cpu).base + 64#64 := (registers .rsi (by decide)).trans args.left
-  have b : s.regs.get .rdx = (snapshotRegion call.cpu).base + 96#64 := (registers .rdx (by decide)).trans args.right
-  have m : s.regs.get .rcx = (poolRegion base).base := (registers .rcx (by decide)).trans args.table
+  have slot : s.regs.get .rcx = (snapshotRegion call.cpu).base := (registers .rcx (by decide)).trans args.result
+  have a : s.regs.get .rdi = (snapshotRegion call.cpu).base + 64#64 := (registers .rdi (by decide)).trans args.left
+  have b : s.regs.get .rsi = (snapshotRegion call.cpu).base + 96#64 := (registers .rsi (by decide)).trans args.right
+  have m : s.regs.get .rdx = (poolRegion base).base := (registers .rdx (by decide)).trans args.table
   have selected : (additionWords s).2 = selectLimbs left right modulus := by
-    change selectLimbs (Crypto.P256.ModAdd.X86_64.readLimbs s.mem (s.regs.get .rsi))
-      (Crypto.P256.ModAdd.X86_64.readLimbs s.mem (s.regs.get .rdx))
-      (Crypto.P256.ModAdd.X86_64.readLimbs s.mem (s.regs.get .rcx)) = _
+    change selectLimbs (Crypto.P256.ModAdd.X86_64.readLimbs s.mem (s.regs.get .rdi))
+      (Crypto.P256.ModAdd.X86_64.readLimbs s.mem (s.regs.get .rsi))
+      (Crypto.P256.ModAdd.X86_64.readLimbs s.mem (s.regs.get .rdx)) = _
     simp only [add_read_limbs]
     rw [a, b, m, values.leftStored, values.rightStored]
   have stored := sum_written sum.output
-  change readLimbs (afterSum base call.cpu).mem (s.regs.get .rdi) = (additionWords s).2 at stored
+  change readLimbs (afterSum base call.cpu).mem (s.regs.get .rcx) = (additionWords s).2 at stored
   rw [slot] at stored
   rw [stored, selected, selectLimbs_value _ _ _ leftBound rightBound, actualModulus]
 

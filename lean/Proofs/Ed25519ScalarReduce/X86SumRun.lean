@@ -10,7 +10,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.P256.ModAdd.X86_64 (coreClobbered readLimbs)
 open Crypto.X86_64 (Event)
 
-def afterSum (base : Val) (s : Cpu) : Cpu := execute Crypto.P256.ModAdd.X86_64.code (sumEntry base s)
+def afterSum (base : Val) (s : Cpu) : Cpu := execute Crypto.Ed25519.ScalarAdd.X86_64.code (sumEntry base s)
 
 structure SumRun {base : Val} (call : Invocation base) (events : List Event) : Prop where
   path : LinkedRun base call.authority call.cpu events (afterSum base call.cpu)
@@ -35,7 +35,7 @@ private theorem sum_cpu_view {base : Val} (call : Invocation base) (args : SumAr
 private theorem sum_done_view {base : Val} (call : Invocation base) (args : SumArguments base call.cpu)
     {events} (path : LinkedRun base call.authority call.cpu events (sumEntry base call.cpu))
     (bounds : SumBounds base call.cpu) :
-    execute Crypto.P256.ModAdd.X86_64.code (call.sum_child args path bounds.left bounds.right).cpu =
+    execute Crypto.Ed25519.ScalarAdd.X86_64.code (call.sum_child args path bounds.left bounds.right).cpu =
       afterSum base call.cpu := rfl
 
 attribute [local irreducible] afterSum beforeSum afterUpper

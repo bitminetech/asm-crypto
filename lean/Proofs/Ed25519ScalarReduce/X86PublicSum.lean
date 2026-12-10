@@ -7,15 +7,15 @@ set_option maxHeartbeats 2300000
 
 open X86 Crypto.Baseline
 open Crypto.AES128CTR.X86_64 (PublicRegisters)
-open Crypto.P256.ModAdd.X86_64 (addressRegisters operands_checked)
+open Crypto.Ed25519.ScalarAdd.X86_64 (addressRegisters operands_checked)
 open Crypto.X86_64.LocalReplay (observe)
 
 attribute [local irreducible] beforeSum afterUpper
 
 theorem sum_public {base : Val} (a b : Invocation base) (same : SamePublic a.cpu b.cpu)
     (ab : SumBounds base a.cpu) (bb : SumBounds base b.cpu) :
-    observe Crypto.P256.ModAdd.X86_64.code (sumEntry base a.cpu) =
-      observe Crypto.P256.ModAdd.X86_64.code (sumEntry base b.cpu) := by
+    observe Crypto.Ed25519.ScalarAdd.X86_64.code (sumEntry base a.cpu) =
+      observe Crypto.Ed25519.ScalarAdd.X86_64.code (sumEntry base b.cpu) := by
   obtain ⟨_, aPath, aArgs⟩ := a.sum_entry_path
   obtain ⟨_, bPath, bArgs⟩ := b.sum_entry_path
   let ac := a.sum_child aArgs aPath ab.left ab.right
@@ -34,15 +34,15 @@ theorem sum_public {base : Val} (a b : Invocation base) (same : SamePublic a.cpu
     rw [cpuA, cpuB]
     simp only [addressRegisters, List.mem_cons, List.not_mem_nil, or_false] at hit
     rcases hit with rfl | rfl | rfl | rfl | rfl
-    · change (Crypto.P256.ModAdd.X86_64.resultRegion s).base = (Crypto.P256.ModAdd.X86_64.resultRegion t).base
+    · change (Crypto.Ed25519.ScalarAdd.X86_64.resultRegion s).base = (Crypto.Ed25519.ScalarAdd.X86_64.resultRegion t).base
       rw [ag.result, bg.result, same.scratch]
-    · change (Crypto.P256.ModAdd.X86_64.leftRegion s).base = (Crypto.P256.ModAdd.X86_64.leftRegion t).base
+    · change (Crypto.Ed25519.ScalarAdd.X86_64.leftRegion s).base = (Crypto.Ed25519.ScalarAdd.X86_64.leftRegion t).base
       rw [ag.left, bg.left, same.scratch]
-    · change (Crypto.P256.ModAdd.X86_64.rightRegion s).base = (Crypto.P256.ModAdd.X86_64.rightRegion t).base
+    · change (Crypto.Ed25519.ScalarAdd.X86_64.rightRegion s).base = (Crypto.Ed25519.ScalarAdd.X86_64.rightRegion t).base
       rw [ag.right, bg.right, same.scratch]
-    · change (Crypto.P256.ModAdd.X86_64.modulusRegion 136 s).base = (Crypto.P256.ModAdd.X86_64.modulusRegion 136 t).base
+    · change (Crypto.Ed25519.ScalarAdd.X86_64.modulusRegion 136 s).base = (Crypto.Ed25519.ScalarAdd.X86_64.modulusRegion 136 t).base
       rw [ag.table, bg.table]
-    · change (Crypto.P256.ModAdd.X86_64.linkRegion s).base = (Crypto.P256.ModAdd.X86_64.linkRegion t).base
+    · change (Crypto.Ed25519.ScalarAdd.X86_64.linkRegion s).base = (Crypto.Ed25519.ScalarAdd.X86_64.linkRegion t).base
       rw [ag.link, bg.link, same.scratch]
   obtain ⟨_, left⟩ := addition_local ac
   obtain ⟨_, right⟩ := addition_local bc
