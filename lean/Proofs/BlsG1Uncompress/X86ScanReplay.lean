@@ -1,11 +1,12 @@
 import Proofs.BlsG1Uncompress.X86ReplayBridge
 import Proofs.BlsG1Neg.X86CopyTrace
+import Proofs.BlsG1Uncompress.X86ProfileWrapper
 
 namespace Crypto.BlsG1Uncompress.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.X86_64.FieldReplay (loaded)
+open Crypto.X86_64.FieldReplay (loaded decodeAt fetch_loaded)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
 open Crypto.BlsG1Neg.X86_64 (CodeAuthority)
@@ -469,5 +470,177 @@ theorem scan_zero_flag (s : Cpu) (live : s.ms = none) :
   rw [scanOrAt, step_or_reg_op .q .rax false _ active rfl]
   simp [Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip, Cpu.undefBit, Cc.eval,
     Flags.logic, Flags.fromResult, Value.isZero, Value.trunc_q, Value.writeView_q, Regs.get_set_same]
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 5000000
+
+theorem profile_scan_prefix_checked (fast : Bool) :
+    checkFragmentIn (profileWrapperBytes fast) 0x42 scanPrefix = true := by
+  cases fast <;> decide +kernel
+
+theorem profile_scan_suffix_checked (fast : Bool) :
+    checkFragmentIn (profileWrapperBytes fast) 0x4a scanSuffix = true := by
+  cases fast <;> decide +kernel
+
+theorem profile_halfword_decode (fast : Bool) :
+    decodeAt decodeChunk (profileWrapperBytes fast) 0x46 = some scanHalfword := by
+  cases fast <;> decide +kernel
+
+theorem profile_halfword_linked (fast : Bool) {base : Val} {rights : Authority} (s : Cpu)
+    (pc : s.rip = base + 0x46#64) (image : loaded (profileWrapperBytes fast) base s)
+    (live : s.ms = none)
+    (grants : PermittedAccesses rights s scanHalfword [⟨false, s.regs.get .rbx + 2#64, 2⟩]) :
+    LinkedReplay (profileWrapperFamily fast base) rights s
+      [(s.rip, scanHalfword, [⟨false, s.regs.get .rbx + 2#64, 2⟩])] (step scanHalfword s) := by
+  have fetched := fetch_loaded image pc (by decide : 0x46 < 2 ^ 64) (profile_halfword_decode fast)
+  exact .step (r := ()) live fetched .halfword (halfword_observation s) grants (.nil _)
+
+theorem profile_scan_linked (fast : Bool) {base : Val} {rights : Authority} (s : Cpu)
+    (pc : s.rip = base + 0x42#64) (image : loaded (profileWrapperBytes fast) base s)
+    (entry : CodeAuthority (profileWrapperBytes fast) base rights)
+    (prefixGrants : DataGrants rights scanPrefix s)
+    (prefixLive : (execute scanPrefix s).ms = none)
+    (halfPc : (execute scanPrefix s).rip = base + 0x46#64)
+    (halfImage : loaded (profileWrapperBytes fast) base (execute scanPrefix s))
+    (halfGrants : PermittedAccesses rights (execute scanPrefix s) scanHalfword
+      [⟨false, (execute scanPrefix s).regs.get .rbx + 2#64, 2⟩])
+    (suffixPc : (step scanHalfword (execute scanPrefix s)).rip = base + 0x4a#64)
+    (suffixImage : loaded (profileWrapperBytes fast) base (step scanHalfword (execute scanPrefix s)))
+    (suffixGrants : DataGrants rights scanSuffix (step scanHalfword (execute scanPrefix s)))
+    (suffixLive : (execute scanSuffix (step scanHalfword (execute scanPrefix s))).ms = none) :
+    ∃ events, LinkedReplay (profileWrapperFamily fast base) rights s events (execute tailScan s) ∧
+      events = Crypto.BlsG1Neg.X86_64.observations tailScan s := by
+  obtain ⟨preEvents, preRun⟩ := wrapper_replay_image (profile_scan_prefix_checked fast) pc image entry prefixGrants prefixLive
+  have middle := profile_halfword_linked fast (execute scanPrefix s) halfPc halfImage prefixLive halfGrants
+  obtain ⟨postEvents, postRun⟩ := wrapper_replay_image (profile_scan_suffix_checked fast) suffixPc suffixImage entry suffixGrants suffixLive
+  refine ⟨preEvents ++ [( (execute scanPrefix s).rip, scanHalfword,
+    [⟨false, (execute scanPrefix s).regs.get .rbx + 2#64, 2⟩])] ++ postEvents, ?_, ?_⟩
+  · rw [scan_partition, Crypto.Poly1305.X86_64.execute_append]
+    rw [Crypto.Poly1305.X86_64.execute_append]
+    simpa only [execute, List.foldl_cons, List.foldl_nil, List.append_assoc] using
+      (profile_wrapper_linked preRun).append (middle.append (profile_wrapper_linked postRun))
+  · rw [Crypto.BlsG1Neg.X86_64.replay_observes preRun, Crypto.BlsG1Neg.X86_64.replay_observes postRun]
+    rw [scan_partition, Crypto.BlsG1Neg.X86_64.observations_append,
+      Crypto.BlsG1Neg.X86_64.observations_append]
+    simp [Crypto.BlsG1Neg.X86_64.observations, halfword_observation,
+      execute, List.append_assoc]
+
+theorem profile_scan_linked_of_entry (fast : Bool) {base : Val} {rights : Authority} (s : Cpu)
+    (pc : s.rip = base + 0x42#64) (image : loaded (profileWrapperBytes fast) base s)
+    (entry : CodeAuthority (profileWrapperBytes fast) base rights) (live : s.ms = none)
+    (prefixGrants : DataGrants rights scanPrefix s)
+    (halfGrants : PermittedAccesses rights (execute scanPrefix s) scanHalfword
+      [⟨false, (execute scanPrefix s).regs.get .rbx + 2#64, 2⟩])
+    (suffixGrants : DataGrants rights scanSuffix (step scanHalfword (execute scanPrefix s))) :
+    ∃ events, LinkedReplay (profileWrapperFamily fast base) rights s events (execute tailScan s) ∧
+      events = Crypto.BlsG1Neg.X86_64.observations tailScan s := by
+  let first := execute scanPrefix s
+  have prefixFacts := prefix_effect s live
+  change first.rip = _ ∧ first.mem = s.mem ∧ first.ms = none at prefixFacts
+  have halfPc : first.rip = base + 0x46#64 := by rw [prefixFacts.1, pc, BitVec.add_assoc]; rfl
+  have halfImage : loaded (profileWrapperBytes fast) base first := by
+    intro i bound
+    change UInt8.ofBitVec (first.mem.read _) = _
+    rw [prefixFacts.2.1]
+    exact image i bound
+  have halfEffect := halfword_effect first prefixFacts.2.2
+  have suffixPc : (step scanHalfword first).rip = base + 0x4a#64 := by
+    rw [halfEffect, halfPc, BitVec.add_assoc]; rfl
+  have suffixImage : loaded (profileWrapperBytes fast) base (step scanHalfword first) := by
+    rw [halfEffect]
+    exact halfImage
+  have suffixLive : (execute scanSuffix (step scanHalfword first)).ms = none := by
+    have result := (scan_tail s live).live
+    rw [scan_partition, Crypto.Poly1305.X86_64.execute_append,
+      Crypto.Poly1305.X86_64.execute_append] at result
+    exact result
+  exact profile_scan_linked fast s pc image entry prefixGrants prefixFacts.2.2 halfPc halfImage halfGrants
+    suffixPc suffixImage suffixGrants suffixLive
+
+theorem profile_halfword_grants (fast : Bool) {base : Val} {rights : Authority} (s : Cpu)
+    (pc : s.rip = base + 0x46#64) (entry : CodeAuthority (profileWrapperBytes fast) base rights)
+    (input : ∀ j < 2, canonical (s.regs.get .rbx + 2#64 + BitVec.ofNat 64 j) = true ∧
+      rights.readable (s.regs.get .rbx + 2#64 + BitVec.ofNat 64 j)) :
+    PermittedAccesses rights s scanHalfword [⟨false, s.regs.get .rbx + 2#64, 2⟩] := by
+  constructor
+  · intro p hit
+    obtain ⟨j, bound, rfl⟩ := hit
+    change j < 4 at bound
+    have limit : 0x46 + j < Crypto.Keccak256.byteLength (profileWrapperBytes fast) := by
+      have total : 0x4a ≤ Crypto.Keccak256.byteLength (profileWrapperBytes fast) := by cases fast <;> decide +kernel
+      omega
+    rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact entry.code (0x46 + j) limit
+  · intro access member p hit
+    have same : access = ⟨false, s.regs.get .rbx + 2#64, 2⟩ := List.mem_singleton.mp member
+    subst access
+    obtain ⟨j, bound, rfl⟩ := hit
+    exact input j bound
+
+theorem profile_scan_linked_with_input (fast : Bool) {base : Val} {rights : Authority} (s : Cpu)
+    (pc : s.rip = base + 0x42#64) (image : loaded (profileWrapperBytes fast) base s)
+    (entry : CodeAuthority (profileWrapperBytes fast) base rights) (live : s.ms = none)
+    (input : ∀ j < 48, canonical (s.regs.get .rbx + BitVec.ofNat 64 j) = true ∧
+      rights.readable (s.regs.get .rbx + BitVec.ofNat 64 j))
+    (suffixGrants : DataGrants rights scanSuffix (step scanHalfword (execute scanPrefix s))) :
+    ∃ events, LinkedReplay (profileWrapperFamily fast base) rights s events (execute tailScan s) ∧
+      events = Crypto.BlsG1Neg.X86_64.observations tailScan s := by
+  let first := execute scanPrefix s
+  have firstPc : first.rip = base + 0x46#64 := by
+    have pos := (prefix_effect s live).1
+    rw [pos, pc, BitVec.add_assoc]
+    rfl
+  have firstInput : first.regs.get .rbx = s.regs.get .rbx := prefix_input s live
+  have halfRead (j : Nat) (bound : j < 2) :
+      canonical (first.regs.get .rbx + 2#64 + BitVec.ofNat 64 j) = true ∧
+        rights.readable (first.regs.get .rbx + 2#64 + BitVec.ofNat 64 j) := by
+    rw [firstInput, BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact input (2 + j) (by omega)
+  exact profile_scan_linked_of_entry fast s pc image entry live (scan_prefix_grants s rights input)
+    (profile_halfword_grants fast first firstPc entry halfRead) suffixGrants
+
+theorem profile_scan_linked_from_permissions (fast : Bool) {base : Val} {rights : Authority} (s : Cpu)
+    (pc : s.rip = base + 0x42#64) (image : loaded (profileWrapperBytes fast) base s)
+    (entry : CodeAuthority (profileWrapperBytes fast) base rights) (live : s.ms = none)
+    (input : ∀ j < 48, canonical (s.regs.get .rbx + BitVec.ofNat 64 j) = true ∧
+      rights.readable (s.regs.get .rbx + BitVec.ofNat 64 j)) :
+    ∃ events, LinkedReplay (profileWrapperFamily fast base) rights s events (execute tailScan s) ∧
+      events = Crypto.BlsG1Neg.X86_64.observations tailScan s := by
+  let first := execute scanPrefix s
+  let second := step scanHalfword first
+  have firstLive : first.ms = none := (prefix_effect s live).2.2
+  have firstInput : first.regs.get .rbx = s.regs.get .rbx := prefix_input s live
+  have secondLive : second.ms = none := by
+    change (step scanHalfword first).ms = none
+    rw [halfword_effect first firstLive]
+    exact firstLive
+  have secondInput : second.regs.get .rbx = s.regs.get .rbx := by
+    change (step scanHalfword first).regs.get .rbx = _
+    rw [halfword_effect first firstLive]
+    simp (config := {decide := true}) [Regs.get_set_ne, firstInput]
+  have safe : SafeInput rights second := by
+    refine ⟨secondLive, ?_⟩
+    intro j bound
+    rw [secondInput]
+    exact input j bound
+  exact profile_scan_linked_with_input fast s pc image entry live input (scan_suffix_grants rights second safe)
+
+theorem profile_paired_scan_linked (fast : Bool) {base : Val} {rightsA rightsB : Authority} (a b : Cpu)
+    (pcA : a.rip = base + 0x42#64) (pcB : b.rip = base + 0x42#64)
+    (imageA : loaded (profileWrapperBytes fast) base a) (imageB : loaded (profileWrapperBytes fast) base b)
+    (entryA : CodeAuthority (profileWrapperBytes fast) base rightsA) (entryB : CodeAuthority (profileWrapperBytes fast) base rightsB)
+    (aliveA : a.ms = none) (aliveB : b.ms = none) (sameInput : a.regs.get .rbx = b.regs.get .rbx)
+    (inputA : ∀ j < 48, canonical (a.regs.get .rbx + BitVec.ofNat 64 j) = true ∧
+      rightsA.readable (a.regs.get .rbx + BitVec.ofNat 64 j))
+    (inputB : ∀ j < 48, canonical (b.regs.get .rbx + BitVec.ofNat 64 j) = true ∧
+      rightsB.readable (b.regs.get .rbx + BitVec.ofNat 64 j)) :
+    ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (execute tailScan a) ∧
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events (execute tailScan b) ∧
+      Scanned a (execute tailScan a) ∧ Scanned b (execute tailScan b) := by
+  obtain ⟨ea, runA, seenA⟩ := profile_scan_linked_from_permissions fast a pcA imageA entryA aliveA inputA
+  obtain ⟨eb, runB, seenB⟩ := profile_scan_linked_from_permissions fast b pcB imageB entryB aliveB inputB
+  have samePc : a.rip = b.rip := pcA.trans pcB.symm
+  have sameEvents : ea = eb := seenA.trans ((scan_observations_equal a b samePc sameInput aliveA aliveB).trans seenB.symm)
+  exact ⟨ea, runA, sameEvents.symm ▸ runB, scan_tail a aliveA, scan_tail b aliveB⟩
 
 end Crypto.BlsG1Uncompress.X86_64
