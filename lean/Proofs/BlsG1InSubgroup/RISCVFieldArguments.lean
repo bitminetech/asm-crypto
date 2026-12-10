@@ -1,10 +1,11 @@
 import Proofs.BlsG1InSubgroup.RISCVWrapperCalls
+import Proofs.ModularAdd.RISCVAccess
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
 
 open Crypto.BlsG1InSubgroup.Image (riscvBetaDelta riscvInstructions riscvMulFieldDelta riscvAddFieldDelta riscvCalls)
 open Crypto.RISCV64 (CPU Addr Reg)
-open Crypto.AES128CTR.RISCV64 (runDecoded run_core run_append DataGrants data_grants_append)
+open Crypto.AES128CTR.RISCV64 (runDecoded run_core run_append DataGrants data_grants_append observations)
 open Crypto.Poly1305.RISCV64 (Op scalar execute)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
 
@@ -127,7 +128,7 @@ theorem field_launch_grants (i : Fin 10) (s : CPU) : DataGrants (fieldLaunch i) 
   rw [fieldLaunch,data_grants_append]
   refine ⟨?_,call_data _ _ _⟩
   rw [field_arguments_code]
-  fin_cases i <;> repeat' first | constructor | rfl | exact True.intro
+  fin_cases i <;> repeat' constructor
 
 structure FieldEntry (i : Fin 10) (base : Addr) (s out : CPU) : Prop extends FieldArguments i base s out where
   pc : out.pc = base + BitVec.ofInt 64 (fieldTarget i)
@@ -143,6 +144,41 @@ theorem field_entry (i : Fin 10) (base : Addr) (s : CPU)
   exact ⟨⟨left.trans setup.left,right.trans setup.right,out.trans setup.output,
     sp.trans setup.stack,mem.trans setup.memory⟩,target,link⟩
 
+theorem field_launch_preserves (i : Fin 10) (s : CPU) (r : Reg)
+    (link : r ≠ 1#5) (left : r ≠ 10#5) (right : r ≠ 11#5) (output : r ≠ 12#5) :
+    (runDecoded (fieldLaunch i) s).reg r = s.reg r := by
+  rw [fieldLaunch,run_append,field_arguments_code,run_core]
+  have reg_with_regs (q : CPU) (pc : Addr) (mem : Arm64.Memory) : (CPU.mk pc q.regs mem).reg r = q.reg r := rfl
+  fin_cases i <;>
+    simp [fieldSite, execute, copy, add, Op.step, scalar, linkedCall, runDecoded,
+      Crypto.AES128CTR.RISCV64.Op.step,Crypto.Poly1305.RISCV64.Op.step,
+      Crypto.ChaCha20.RISCV64.Op.step,Crypto.HMACSHA256.RISCV64.Op.step,
+      Crypto.RISCV64.Instruction.step,Crypto.RISCV64.reg_put,Crypto.RISCV64.reg_advance,
+      Crypto.RISCV64.pc_put,reg_with_regs]
+  all_goals by_cases z : r = 0#5 <;> simp_all
+  all_goals exact (Crypto.RISCV64.reg_zero s).symm
+
+open Crypto.P256.ModAdd.RISCV64 (sizedPhaseChecked sized_phase_public publicPath)
+
+theorem field_launch_public (i : Fin 10) {s t : CPU} (pc : s.pc = t.pc) :
+    observations (fieldLaunch i) s = observations (fieldLaunch i) t := by
+  have checked : sizedPhaseChecked 0 [] [] (fieldLaunch i) = true := by fin_cases i <;> decide +kernel
+  have straight : publicPath (fieldLaunch i) = true := by fin_cases i <;> decide +kernel
+  apply sized_phase_public checked straight pc
+  intro r found
+  change r ∈ ([] : List Reg) at found
+  contradiction
+
+theorem field_addresses_public (i : Fin 10) (base : Addr) {s t : CPU}
+    (stk : s.reg 2#5 = t.reg 2#5) (point : s.reg 9#5 = t.reg 9#5) :
+    (fieldSite i).left base s = (fieldSite i).left base t ∧
+    (fieldSite i).right base s = (fieldSite i).right base t ∧
+    (fieldSite i).output s = (fieldSite i).output t := by
+  fin_cases i <;> simp [fieldSite,stack,input,stk,point]
+
+#print axioms field_addresses_public
+#print axioms field_launch_public
+#print axioms field_launch_preserves
 #print axioms field_launch_checked
 #print axioms field_launch_grants
 #print axioms field_entry

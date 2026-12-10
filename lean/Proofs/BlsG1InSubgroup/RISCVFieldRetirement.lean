@@ -23,6 +23,17 @@ structure FieldPublic (s t : CPU) : Prop where
   right : s.reg 11#5 = t.reg 11#5
   output : s.reg 12#5 = t.reg 12#5
 
+theorem field_entry_public {i : Fin 10} {base : Addr} {s t u v : CPU}
+    (a : FieldEntry i base s u) (b : FieldEntry i base t v)
+    (stack : s.reg 2#5 = t.reg 2#5) (point : s.reg 9#5 = t.reg 9#5) :
+    FieldPublic u v := by
+  obtain ⟨left,right,output⟩ := field_addresses_public i base stack point
+  exact ⟨a.pc.trans b.pc.symm, a.link.trans b.link.symm, a.stack.trans (stack.trans b.stack.symm),
+    a.left.trans (left.trans b.left.symm), a.right.trans (right.trans b.right.symm),
+    a.output.trans (output.trans b.output.symm)⟩
+
+#print axioms field_entry_public
+
 namespace Product
 
 open Crypto.Poly1305.RISCV64 (Op CodeGrants Replay ScheduledExecution execute fragment_replay loaded observations)
