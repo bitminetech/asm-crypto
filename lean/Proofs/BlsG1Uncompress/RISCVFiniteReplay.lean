@@ -59,7 +59,7 @@ theorem finite_copy_paired {base : Addr} (s t : CPU)
     (posT : ∀ n < 6, (runCopy (execute copySetup t) n).pc = base + 0xde#64)
     (dataS : ∀ n < 6, DataGrants copyLoop (runCopy (execute copySetup s) n))
     (dataT : ∀ n < 6, DataGrants copyLoop (runCopy (execute copySetup t) n)) :
-    ∃ events, Replay base s events (runCopy (execute copySetup s) 6) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (runCopy (execute copySetup s) 6) ∧
       Replay base t events (runCopy (execute copySetup t) 6) := by
   have firstS := fragment_replay finite_setup_checked pcS imageS entryS (DataGrants.no_memory copySetup s (by decide +kernel))
   have firstT := fragment_replay finite_setup_checked pcT imageT entryT (DataGrants.no_memory copySetup t (by decide +kernel))
@@ -68,7 +68,7 @@ theorem finite_copy_paired {base : Addr} (s t : CPU)
   obtain ⟨is, es⟩ := firstS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := firstT.keeps_code imageT entryT
   obtain ⟨loopS, loopT, _⟩ := finite_loop_paired _ _ is it es et flow.2 posS posT dataS dataT 6 (by decide)
-  exact ⟨observations copySetup s ++ copyEvents (execute copySetup s) 6, firstS.append loopS, firstT.append loopT⟩
+  exact ⟨observations copySetup s ++ copyEvents (execute copySetup s) 6, (by simp only [copyEvents, List.length_append, List.length_nil, Crypto.AES128CTR.RISCV64.observations_length]; decide), firstS.append loopS, firstT.append loopT⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
@@ -78,12 +78,12 @@ theorem finite_mask_paired {base : Addr} (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (same : PublicFlow [0#5, 2#5] s t)
     (dataS : DataGrants clearFlags s) (dataT : DataGrants clearFlags t) :
-    ∃ events, Replay base s events (execute clearFlags s) ∧ Replay base t events (execute clearFlags t) := by
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute clearFlags s) ∧ Replay base t events (execute clearFlags t) := by
   have firstS := fragment_replay finite_mask_checked pcS imageS entryS dataS
   have firstT := fragment_replay finite_mask_checked pcT imageT entryT dataT
   have flow := public_fragment (ops := clearFlags) (selected := []) (by decide +kernel) same
   rw [← flow.1] at firstT
-  exact ⟨_, firstS, firstT⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide), firstS, firstT⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
@@ -101,13 +101,13 @@ theorem finite_prepare_paired {base : Addr} (s t : CPU)
     (endFlow : PublicFlow [0#5, 2#5] (runCopy (execute copySetup s) 6) (runCopy (execute copySetup t) 6))
     (maskS : DataGrants clearFlags (runCopy (execute copySetup s) 6))
     (maskT : DataGrants clearFlags (runCopy (execute copySetup t) 6)) :
-    ∃ events, Replay base s events (execute clearFlags (runCopy (execute copySetup s) 6)) ∧
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (execute clearFlags (runCopy (execute copySetup s) 6)) ∧
       Replay base t events (execute clearFlags (runCopy (execute copySetup t) 6)) := by
-  obtain ⟨a, frontS, frontT⟩ := finite_copy_paired s t pcS pcT imageS imageT entryS entryT same posS posT dataS dataT
+  obtain ⟨a, aLen, frontS, frontT⟩ := finite_copy_paired s t pcS pcT imageS imageT entryS entryT same posS posT dataS dataT
   obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := frontT.keeps_code imageT entryT
-  obtain ⟨b, backS, backT⟩ := finite_mask_paired _ _ endS endT is it es et endFlow maskS maskT
-  exact ⟨a ++ b, frontS.append backS, frontT.append backT⟩
+  obtain ⟨b, bLen, backS, backT⟩ := finite_mask_paired _ _ endS endT is it es et endFlow maskS maskT
+  exact ⟨a ++ b, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
@@ -238,7 +238,7 @@ theorem finite_prepare_with_access {base : Addr} (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (same : PublicFlow [0#5, 2#5, 9#5] s t)
     (accessS : FiniteCopyAccess s) (accessT : FiniteCopyAccess t) :
-    ∃ events, Replay base s events (execute clearFlags (runCopy (execute copySetup s) 6)) ∧
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (execute clearFlags (runCopy (execute copySetup s) 6)) ∧
       Replay base t events (execute clearFlags (runCopy (execute copySetup t) 6)) := by
   have ps := finite_copy_positions base s pcS accessS.sourceValid accessS.destValid accessS.separate
   have pt := finite_copy_positions base t pcT accessT.sourceValid accessT.destValid accessT.separate
@@ -281,7 +281,7 @@ theorem finite_prepare_matches_input {base : Addr} (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (same : PublicFlow [0#5, 2#5, 9#5] s t)
     (accessS : FiniteCopyAccess s) (accessT : FiniteCopyAccess t) :
-    ∃ events, Replay base s events (execute clearFlags (runCopy (execute copySetup s) 6)) ∧
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (execute clearFlags (runCopy (execute copySetup s) 6)) ∧
       Replay base t events (execute clearFlags (runCopy (execute copySetup t) 6)) ∧
       (Crypto.BlsFpNeg.ARM64.readWords (execute clearFlags (runCopy (execute copySetup s) 6)).mem (s.reg 2#5 + 144#64)).bytes =
         (Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes.set 0
@@ -289,8 +289,8 @@ theorem finite_prepare_matches_input {base : Addr} (s t : CPU)
       (Crypto.BlsFpNeg.ARM64.readWords (execute clearFlags (runCopy (execute copySetup t) 6)).mem (t.reg 2#5 + 144#64)).bytes =
         (Crypto.BlsFpNeg.ARM64.readWords t.mem (t.reg 9#5)).bytes.set 0
           ((Crypto.BlsFpNeg.ARM64.readWords t.mem (t.reg 9#5)).bytes[0] &&& 0x1f) := by
-  obtain ⟨events, left, right⟩ := finite_prepare_with_access s t pcS pcT imageS imageT entryS entryT same accessS accessT
-  exact ⟨events, left, right,
+  obtain ⟨events, eventsLen, left, right⟩ := finite_prepare_with_access s t pcS pcT imageS imageT entryS entryT same accessS accessT
+  exact ⟨events, eventsLen, left, right,
     prepared_encoding s accessS.sourceValid accessS.destValid accessS.separate,
     prepared_encoding t accessT.sourceValid accessT.destValid accessT.separate⟩
 

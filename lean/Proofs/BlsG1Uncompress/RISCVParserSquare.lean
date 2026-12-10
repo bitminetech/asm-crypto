@@ -49,7 +49,7 @@ theorem finite_parser_square_paired {base : Addr} {s t : CPU} {events : List (Li
         (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5 + 144#64)).bytes = Crypto.BlsFpMul.referenceBytes decoded decoded) ∧
       outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
       outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 := by
-  obtain ⟨a, readyS, readyT, runS, runT, pcS, pcT, stackS, stackT, sharedSP, boundS, boundT, parsedS, parsedT, ptrS, ptrT, headS, headT⟩ :=
+  obtain ⟨a, readyS, readyT, aLen, runS, runT, pcS, pcT, stackS, stackT, sharedSP, boundS, boundT, parsedS, parsedT, ptrS, ptrT, headS, headT⟩ :=
     finite_parser_accept_dispatch_paired parserMember nestedMember accessS accessT ps pt rs rt sameStack goodS goodT imageS imageT entryS entryT
   have placeS := square_standard_resources_after resS runS stackS boundS
   have placeT := square_standard_resources_after resT runT stackT boundT

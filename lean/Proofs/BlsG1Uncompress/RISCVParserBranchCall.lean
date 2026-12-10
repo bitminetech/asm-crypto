@@ -28,7 +28,7 @@ theorem parser_call_paired {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x100#64) (pcT : t.pc = base + 0x100#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events {s.put 1#5 (parserResume base) with pc := parserTarget base} ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events {s.put 1#5 (parserResume base) with pc := parserTarget base} ∧
       Replay base t events {t.put 1#5 (parserResume base) with pc := parserTarget base} := by
   have dataS : DataGrants [parserCall] s := DataGrants.no_memory _ _ (by decide +kernel)
   have dataT : DataGrants [parserCall] t := DataGrants.no_memory _ _ (by decide +kernel)
@@ -41,6 +41,6 @@ theorem parser_call_paired {base : Addr} (s t : CPU)
   change Replay base t _ (parserCall.step t) at right
   rw [parser_call_effect base s pcS] at left
   rw [parser_call_effect base t pcT] at right
-  exact ⟨_, left, right⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide), left, right⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

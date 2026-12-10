@@ -31,17 +31,17 @@ theorem finite_parser_paired {base : Addr} (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (same : PublicFlow [0#5, 2#5, 9#5, 18#5, 19#5] s t)
     (accessS : FiniteCopyAccess s) (accessT : FiniteCopyAccess t) :
-    ∃ events, Replay base s events (finiteParserEntered base s) ∧
+    ∃ events, events.length ≤ 400 ∧ Replay base s events (finiteParserEntered base s) ∧
       Replay base t events (finiteParserEntered base t) := by
   have small : PublicFlow [0#5, 2#5, 9#5] s t := ⟨same.pc, by
     intro r member
     apply same.regs r
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member ⊢
     rcases member with h | h | h <;> simp [h]⟩
-  obtain ⟨a, left, right⟩ := finite_prepare_with_access s t pcS pcT imageS imageT entryS entryT small accessS accessT
+  obtain ⟨a, aLen, left, right⟩ := finite_prepare_with_access s t pcS pcT imageS imageT entryS entryT small accessS accessT
   obtain ⟨is, es⟩ := left.keeps_code imageS entryS
   obtain ⟨it, et⟩ := right.keeps_code imageT entryT
-  obtain ⟨b, leftSetup, rightSetup, _⟩ := parser_setup_paired (finitePrepared s) (finitePrepared t)
+  obtain ⟨b, bLen, leftSetup, rightSetup, _⟩ := parser_setup_paired (finitePrepared s) (finitePrepared t)
     (finite_prepared_pc base s pcS accessS) (finite_prepared_pc base t pcT accessT)
     (finite_prepared_flow s t same) is it es et
   obtain ⟨is2, es2⟩ := leftSetup.keeps_code is es
@@ -52,8 +52,8 @@ theorem finite_parser_paired {base : Addr} (s t : CPU)
   have pt : (finiteParserSetup t).pc = base + 0x100#64 := by
     rw [finiteParserSetup, (parser_setup_effect _).pc, finite_prepared_pc base t pcT accessT, BitVec.add_assoc]
     rfl
-  obtain ⟨c, leftCall, rightCall⟩ := parser_call_paired (finiteParserSetup s) (finiteParserSetup t) ps pt is2 it2 es2 et2
-  exact ⟨a ++ b ++ c, (left.append leftSetup).append leftCall, (right.append rightSetup).append rightCall⟩
+  obtain ⟨c, cLen, leftCall, rightCall⟩ := parser_call_paired (finiteParserSetup s) (finiteParserSetup t) ps pt is2 it2 es2 et2
+  exact ⟨a ++ b ++ c, (by simp only [List.length_append]; omega), (left.append leftSetup).append leftCall, (right.append rightSetup).append rightCall⟩
 
 
 attribute [local irreducible] execute runCopy

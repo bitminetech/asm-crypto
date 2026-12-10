@@ -59,4 +59,12 @@ theorem Replay.shared {base : Addr} {s t : CPU} {events : List (List Access)}
     apply Crypto.P256.ModAdd.RISCV64.Linked.Replay.step _ grants ih
     exact fetched
 
+theorem poly_replay_length {bytes : List (Array UInt8)} {base : Addr} {s t : CPU}
+    {ops : List Crypto.Poly1305.RISCV64.Op} {events : List (List Access)}
+    (run : Crypto.Poly1305.RISCV64.Replay bytes base s ops events t) :
+    events.length = ops.length := by
+  induction run with
+  | nil => rfl
+  | step _ _ _ ih => exact congrArg (· + 1) ih
+
 end Crypto.BlsG1Uncompress.RISCV64

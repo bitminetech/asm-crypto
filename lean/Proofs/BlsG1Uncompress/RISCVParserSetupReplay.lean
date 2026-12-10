@@ -19,7 +19,7 @@ theorem parser_setup_paired {base : Addr} (s t : CPU)
     (same : PublicFlow [0#5, 2#5, 9#5, 18#5, 19#5] s t)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (execute parserSetup s) ∧ Replay base t events (execute parserSetup t) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute parserSetup s) ∧ Replay base t events (execute parserSetup t) ∧
       PublicFlow [0#5, 2#5, 9#5, 10#5, 11#5, 18#5, 19#5] (execute parserSetup s) (execute parserSetup t) := by
   have dataS : DataGrants parserSetup s := DataGrants.no_memory parserSetup s (by decide +kernel)
   have dataT : DataGrants parserSetup t := DataGrants.no_memory parserSetup t (by decide +kernel)
@@ -28,6 +28,6 @@ theorem parser_setup_paired {base : Addr} (s t : CPU)
   have flow := public_fragment (ops := parserSetup) (selected := [0#5, 2#5, 9#5, 10#5, 11#5, 18#5, 19#5])
     (by decide +kernel) same
   rw [← flow.1] at right
-  exact ⟨_, left, right, flow.2⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide), left, right, flow.2⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

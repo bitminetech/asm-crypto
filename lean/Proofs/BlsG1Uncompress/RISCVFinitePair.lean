@@ -165,7 +165,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       simpa only [x, y, view_register] using flow.regs r hit
   have copyA := ctxA.copy_input
   have copyB := ctxB.copy_input
-  obtain ⟨_, parseA, parseB⟩ := finite_parser_paired x y locA locB ctxA.wrapper.1 ctxB.wrapper.1
+  obtain ⟨_, _, parseA, parseB⟩ := finite_parser_paired x y locA locB ctxA.wrapper.1 ctxB.wrapper.1
     ctxA.wrapper.2 ctxB.wrapper.2 stagedFlow copyA copyB
   have stack := stagedFlow.regs 2#5 (by decide)
   have output := stagedFlow.regs 18#5 (by decide)
@@ -239,7 +239,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb, abiA, abiB⟩
   · have badA := fun h => good (validA.mp h)
     have badB := fun h => good (parseSame.symm ▸ validB.mp h)
-    obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB, slotsA, slotsB⟩ :=
+    obtain ⟨seen, l, r, seenLen, runA, runB, codeA, codeB, spA, spB, slotsA, slotsB⟩ :=
       finite_parser_reject_return_paired (parser_linked base) copyA copyB ctxA.parser ctxB.parser parseA parseB stack badA badB
         ctxA.wrapper.1 ctxB.wrapper.1 ctxA.wrapper.2 ctxB.wrapper.2 ctxA.restore_grants ctxB.restore_grants
     have rejected := Crypto.BlsFpFromBytes.reference_invalid (parserBytes base x) (Nat.le_of_not_gt good)

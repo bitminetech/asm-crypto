@@ -38,7 +38,7 @@ theorem finite_parser_reject_frame {base : Addr} {s : CPU} {events : List (List 
   have childStack : afterChild.reg 2#5 = s.reg 2#5 := childRet.2.2.trans regs.2.2.1
   have mixed := run.linked.append (child_linked (base := base) member childRun)
   obtain ⟨i, g⟩ := mixed.keeps_wrapper image entry
-  obtain ⟨branchEvents, branch, _, _⟩ := parser_status_paired afterChild afterChild childPC childPC rfl i i g g
+  obtain ⟨branchEvents, branchEventsLen, branch, _, _⟩ := parser_status_paired afterChild afterChild childPC childPC rfl i i g g
   let beforeReturn := execute [StatusSite.parse.branch] afterChild
   have branchPC : beforeReturn.pc = base + 0x1ca#64 := parser_status_reject_pc afterChild childPC childRet.1
   have branchStack : beforeReturn.reg 2#5 = s.reg 2#5 := (route_status .parse afterChild).stack.trans childStack

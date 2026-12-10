@@ -24,11 +24,11 @@ theorem finite_parser_reject_return_paired {base : Addr} {s t : CPU} {events : L
     (readsS : ∀ slot ∈ frameSlots, (Access.read (s.reg 2#5 + savedOffset 208 slot) .double).permitted s.mem = true)
     (readsT : ∀ slot ∈ frameSlots, (Access.read (t.reg 2#5 + savedOffset 208 slot) .double).permitted t.mem = true) :
     ∃ seen left right,
-      LinkedReplay base children s seen left ∧ LinkedReplay base children t seen right ∧
+      seen.length ≤ events.length + 5200 ∧ LinkedReplay base children s seen left ∧ LinkedReplay base children t seen right ∧
       left.reg 10#5 = 10#64 ∧ right.reg 10#5 = 10#64 ∧
       left.reg 2#5 = s.reg 2#5 + 320#64 ∧ right.reg 2#5 = t.reg 2#5 + 320#64 ∧
       RestoredSlots (s.reg 2#5) left ∧ RestoredSlots (t.reg 2#5) right := by
-  obtain ⟨front, beforeS, beforeT, runS, runT, pcS, pcT, stackS, stackT⟩ :=
+  obtain ⟨front, beforeS, beforeT, frontLen, runS, runT, pcS, pcT, stackS, stackT⟩ :=
     finite_parser_reject_dispatch_paired member accessS accessT ps pt rs rt rfl sameStack badS badT imageS imageT entryS entryT
   obtain ⟨is, gs⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, gt⟩ := runT.keeps_wrapper imageT entryT
@@ -43,7 +43,7 @@ theorem finite_parser_reject_return_paired {base : Addr} {s t : CPU} {events : L
   have same : beforeS.reg 2#5 = beforeT.reg 2#5 := stackS.trans (sameStack.trans stackT.symm)
   obtain ⟨last, lastLen, finishS, finishT⟩ := finish_paired false beforeS beforeT
     (by simpa [finishOffset] using pcS) (by simpa [finishOffset] using pcT) same is it gs gt leftReads rightReads
-  exact ⟨front ++ last, returned false beforeS, returned false beforeT,
+  exact ⟨front ++ last, returned false beforeS, returned false beforeT, (by simp only [List.length_append]; omega),
     runS.append finishS.linked, runT.append finishT.linked,
     (returned_effect false beforeS).1, (returned_effect false beforeT).1,
     (returned_effect false beforeS).2.1.trans (congrArg (· + 320#64) stackS),

@@ -26,7 +26,7 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
     ∃ seen left right,
-      LinkedReplay base children s seen left ∧ LinkedReplay base children t seen right ∧
+      seen.length ≤ events.length + 5100 ∧ LinkedReplay base children s seen left ∧ LinkedReplay base children t seen right ∧
       left.pc = base + 0x106#64 ∧ right.pc = base + 0x106#64 ∧
       left.reg 2#5 = s.reg 2#5 ∧ right.reg 2#5 = t.reg 2#5 ∧ left.reg 2#5 = right.reg 2#5 ∧
       (Crypto.BlsFpMul.RISCV64.readLimbs left.mem (left.reg 2#5)).value < Crypto.BlsFpNeg.modulus ∧
@@ -48,7 +48,7 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
     (child_linked mulMember q2)).append (child_linked parserMember q3)
   obtain ⟨is, gs⟩ := frontS.keeps_wrapper imageS entryS
   obtain ⟨it, gt⟩ := frontT.keeps_wrapper imageT entryT
-  obtain ⟨branchEvents, bs, bt, _⟩ := parser_status_paired outS outT pcS pcT (statusS.trans statusT.symm) is it gs gt
+  obtain ⟨branchEvents, branchEventsLen, bs, bt, _⟩ := parser_status_paired outS outT pcS pcT (statusS.trans statusT.symm) is it gs gt
   have equalEvents : ((events ++ a) ++ b) ++ d = ((events ++ x) ++ y) ++ z := by
     simpa only [List.append_assoc] using congrArg (events ++ ·) traces
   rw [← equalEvents] at frontT
@@ -96,8 +96,11 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
   have headT : outT.reg 19#5 = t.reg 19#5 := by
     have h := savedT (4 : Fin 13)
     simpa [Crypto.BlsFpCanonical.RISCV64.savedReg, Crypto.BlsFpCanonical.RISCV64.saved, finite_parser_header] using h
+  have prefixSize : a.length + b.length + d.length ≤ 5000 := by
+    rw [poly_replay_length p1, poly_replay_length p2, poly_replay_length p3]
+    decide
   exact ⟨((events ++ a) ++ b) ++ d ++ branchEvents,
-    execute [StatusSite.parse.branch] outS, execute [StatusSite.parse.branch] outT,
+    execute [StatusSite.parse.branch] outS, execute [StatusSite.parse.branch] outT, by simp only [List.length_append]; omega,
     frontS.append bs.linked, frontT.append bt.linked,
     parser_status_accept_pc outS pcS statusS, parser_status_accept_pc outT pcT statusT, leftStack, rightStack, sharedStack, boundS, boundT, valueS, valueT,
     (route_status .parse outS).output.trans ptrS, (route_status .parse outT).output.trans ptrT,
