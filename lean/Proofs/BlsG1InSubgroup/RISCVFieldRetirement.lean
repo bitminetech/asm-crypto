@@ -1,6 +1,7 @@
 import Proofs.BlsG1InSubgroup.RISCVFieldArguments
 import Proofs.BlsFpMul.RISCVStandardAmbient
 import Proofs.BlsFpAdd.RISCVStandardAmbient
+import Proofs.Poly1305.RISCV64TraceFlow
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
 
@@ -14,12 +15,20 @@ open Crypto.ARM64.Imported (allPerm_true_iff canExec_cells_eq)
 set_option maxRecDepth 22000
 set_option maxHeartbeats 14000000
 
+structure FieldPublic (s t : CPU) : Prop where
+  pc : s.pc = t.pc
+  link : s.reg 1#5 = t.reg 1#5
+  stack : s.reg 2#5 = t.reg 2#5
+  left : s.reg 10#5 = t.reg 10#5
+  right : s.reg 11#5 = t.reg 11#5
+  output : s.reg 12#5 = t.reg 12#5
+
 namespace Product
 
-open Crypto.Poly1305.RISCV64 (Op CodeGrants Replay ScheduledExecution execute fragment_replay loaded)
+open Crypto.Poly1305.RISCV64 (Op CodeGrants Replay ScheduledExecution execute fragment_replay loaded observations)
 open Crypto.BlsFpMul.RISCV64.StandardCall
   (Call CallResult call_result_from_agreement call_grants image_checked operand_forms
-    sail_certificate stagedCode scope)
+    sail_certificate stagedCode scope public_trace initialRegisters)
 
 private abbrev image := Crypto.BlsFpMul.Standard.riscvInstructions
 
@@ -47,7 +56,7 @@ theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧ CallResult call out ∧
       BorrowAgreement parent.protected (execute stagedCode call.cpu) out ∧
       (∀ e ∈ events, ∀ a ∈ e, CallAccess parent (memoryEvent a)) ∧
-      events.length = stagedCode.length := by
+      events.length = stagedCode.length ∧ events = observations stagedCode call.cpu := by
   obtain ⟨events,path⟩ := native_path call
   have rights := path.borrowed_accesses authority
   obtain ⟨out,run,agree⟩ := path.scheduled env tick agreement
@@ -62,8 +71,23 @@ theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent
     (fun m i profile inside => sail_certificate m i profile inside) board state
   have narrowed : BorrowAgreement (scope base call.cpu).protected (execute stagedCode call.cpu) out :=
     ⟨agree.pc, agree.registers, fun p h => agree.memory p (held p h)⟩
-  exact ⟨events,final,out,retired,view,stable,call_result_from_agreement call path narrowed,agree,rights,path.event_count⟩
+  exact ⟨events,final,out,retired,view,stable,call_result_from_agreement call path narrowed,agree,rights,path.event_count,path.observations_eq⟩
 
+theorem observations_public {s t : CPU} (same : FieldPublic s t) :
+    observations stagedCode s = observations stagedCode t := by
+  apply public_trace
+  refine ⟨same.pc,?_⟩
+  intro r h
+  simp only [initialRegisters,List.mem_cons,List.not_mem_nil,or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl
+  · rw [Crypto.RISCV64.reg_zero,Crypto.RISCV64.reg_zero]
+  · exact same.link
+  · exact same.stack
+  · exact same.left
+  · exact same.right
+  · exact same.output
+
+#print axioms observations_public
 #print axioms retire
 
 end Product
@@ -71,7 +95,7 @@ end Product
 namespace Sum
 
 open Crypto.BlsFpAdd.RISCV64.Standard (Call Result scopeAt native_path sail_image fullCode
-  entryConstantAddr entry_serial result_from_agreement preserves_registers)
+  entryConstantAddr entry_serial result_from_agreement preserves_registers entry_public)
 open Crypto.BlsFpSub.RISCV64 (readLimbs)
 open Crypto.AES128CTR.RISCV64 (observations)
 open Crypto.P256.ModAdd.RISCV64.Linked (SailRun Loaded)
@@ -105,6 +129,11 @@ theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent
   exact ⟨final,out,retired,view,stable,
     result_from_agreement call narrowed memory status ret (preserves_registers call.cpu),agree,rights⟩
 
+theorem observations_public {s t : CPU} (same : FieldPublic s t) :
+    observations fullCode s = observations fullCode t :=
+  entry_public ⟨same.pc,same.left,same.right,same.output,same.link,same.stack⟩
+
+#print axioms observations_public
 #print axioms retire
 
 end Sum
