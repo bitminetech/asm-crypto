@@ -178,7 +178,6 @@ noncomputable def parserChild {base : Addr} {cpu : CPU} (h : StandardParserCalle
     Crypto.BlsFp6Mul.RISCV64.restricted_read64] using h.constants
   inverse := by simpa only [Crypto.BlsFp6Mul.RISCV64.view_mem,
     Crypto.BlsFp6Mul.RISCV64.restricted_read64] using h.inverse
-  permissionScope := parser_view_scoped base cpu
 
 theorem parserChild_seen {base : Addr} {cpu : CPU} (h : StandardParserCaller base cpu) :
     (parserChild h).cpu = view (Crypto.BlsFpFromBytes.StandardRISCV64.scope base (parserChild h).cpu) cpu := by

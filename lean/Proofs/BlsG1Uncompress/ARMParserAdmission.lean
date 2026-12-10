@@ -5,7 +5,7 @@ namespace Crypto.BlsG1Uncompress.ARM64
 open Arm64 (State)
 open Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.BlsFp12Mul.ARM64 (view view_scoped view_mem view_reg)
+open Crypto.BlsFp12Mul.ARM64 (view view_mem view_reg)
 open Crypto.BlsFp6Mul.RISCV64 (restricted_read64)
 open Crypto.BlsG2Compress.ARM64 (field_code_view field_read_view field_write_view field_words_view)
 open Crypto.BlsFpNeg.ARM64 (readWords)
@@ -105,7 +105,6 @@ noncomputable def parserInvocationAt {base : Address} (c : Invocation base) (ent
   have outputInside (p : Address) (held : (parseOutput small).Contains p) : (frame c.cpu).Contains p := by
     rw [sameOutputs] at held
     exact local_inside c 1136 48 (by decide) held
-  have permissions := view_scoped (parseScope (fromBytesAt base) entry) entry.mem
   refine {
     cpu := small
     live := running
@@ -142,8 +141,7 @@ noncomputable def parserInvocationAt {base : Address} (c : Invocation base) (ent
     radixMatch := ?_
     parserMatch := ?_
     constantsMatch := ?_
-    inverseMatch := ?_
-    permissions := (parser_view_scope base entry).symm ▸ permissions }
+    inverseMatch := ?_ }
   · as_aux_lemma =>
       change (small.sp &&& 15#64 == 0#64) = true
       rw [atStack, working_aligned c]

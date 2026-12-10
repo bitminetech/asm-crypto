@@ -114,8 +114,7 @@ noncomputable def signChild {base : Addr} {cpu : CPU} (h : StandardSignCaller ba
     constants := ?_
     inverse := ?_
     childConstants := ?_
-    childInverse := ?_
-    permissions := ?_ }
+    childInverse := ?_ }
   · simpa only [inner, Crypto.BlsFp6Mul.RISCV64.view_pc] using h.pc
   · intro i; simpa only [inner, Crypto.Poly1305.RISCV64.loaded, Crypto.BlsFp6Mul.RISCV64.view_mem,
       Crypto.BlsFp6Mul.RISCV64.restricted_read8] using h.images i
@@ -155,10 +154,6 @@ noncomputable def signChild {base : Addr} {cpu : CPU} (h : StandardSignCaller ba
   · simpa only [inner, Crypto.BlsFp6Mul.RISCV64.view_mem, readLimbs,
       Crypto.BlsFp6Mul.RISCV64.restricted_read64] using h.childConstants
   · simpa only [inner, Crypto.BlsFp6Mul.RISCV64.view_mem, Crypto.BlsFp6Mul.RISCV64.restricted_read64] using h.childInverse
-  · change Crypto.HMACSHA256.RISCV64.ScopedPermissions (scope base inner) inner.mem
-    dsimp only [inner]
-    rw [sign_scope_view, Crypto.BlsFp6Mul.RISCV64.view_mem]
-    exact Crypto.BlsFp6Mul.RISCV64.restricted_scope _ _
 
 theorem signChild_seen {base : Addr} {cpu : CPU} (h : StandardSignCaller base cpu) :
     (signChild h).cpu = view (scope base (signChild h).cpu) cpu := by

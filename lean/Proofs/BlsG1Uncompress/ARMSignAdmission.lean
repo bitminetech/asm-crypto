@@ -5,7 +5,7 @@ namespace Crypto.BlsG1Uncompress.ARM64
 open Arm64 (State)
 open Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.BlsFp12Mul.ARM64 (view view_mem view_scoped)
+open Crypto.BlsFp12Mul.ARM64 (view view_mem)
 open Crypto.BlsFp6Mul.RISCV64 (restricted_read64)
 open Crypto.BlsG2Compress.ARM64 (field_code_view field_read_view field_write_view field_words_view)
 open Crypto.BlsFpNeg (modulus)
@@ -90,7 +90,6 @@ noncomputable def signInvocationAt {base : Address} (c : Invocation base) (entry
   have inputOutput : (signOutput sm).Disjoint (signInput sm) := by
     rw [outArea, inArea]
     exact fun p h => local_disjoint c 1184 48 1328 8 (by decide) (by decide) p h.symm
-  have allowed := view_scoped (signScope (signAt base) entry) entry.mem
   refine {
     cpu := sm
     live := live
@@ -135,8 +134,7 @@ noncomputable def signInvocationAt {base : Address} (c : Invocation base) (entry
     constantsMatch := ?_
     inverseMatch := ?_
     childConstantsMatch := ?_
-    childInverseMatch := ?_
-    permissions := (sign_scope_view base entry).symm ▸ allowed }
+    childInverseMatch := ?_ }
   · change (entry.readReg64 .lr).toNat % 4 = 0
     rw [lr, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 4 ∣ 2 ^ 64), Nat.add_mod, c.alignedPC]
     decide

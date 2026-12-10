@@ -95,7 +95,6 @@ noncomputable def mulChild {base : Addr} {cpu : CPU} (h : StandardMulCaller base
     rightAlign := ?_
     resultAlign := ?_
     constantsAlign := ?_
-    permissions := ?_
     leftRead := ?_
     rightRead := ?_
     constantsRead := ?_
@@ -104,7 +103,8 @@ noncomputable def mulChild {base : Addr} {cpu : CPU} (h : StandardMulCaller base
     stackWrite := ?_
     constants := ?_
     inverse := ?_
-    rightBound := ?_ }
+    rightBound := ?_
+    permissions := ?_ }
   · simpa only [inner, Crypto.BlsFp6Mul.RISCV64.view_pc] using h.pc
   · simpa only [inner, Crypto.Poly1305.RISCV64.loaded, Crypto.BlsFp6Mul.RISCV64.view_mem,
       Crypto.BlsFp6Mul.RISCV64.restricted_read8] using h.code
@@ -120,9 +120,6 @@ noncomputable def mulChild {base : Addr} {cpu : CPU} (h : StandardMulCaller base
   · simpa only [inner, vr.2.2.2.1] using h.rightAlign
   · simpa only [inner, vr.2.1] using h.resultAlign
   · simpa only [inner, vr.2.2.2.2] using h.constantsAlign
-  · change Crypto.HMACSHA256.RISCV64.ScopedPermissions (scope base inner) inner.mem
-    rw [show scope base inner = scope base cpu from mul_scope_view base cpu, Crypto.BlsFp6Mul.RISCV64.view_mem]
-    exact Crypto.BlsFp6Mul.RISCV64.restricted_scope _ _
   · intro p hit
     rw [vr.2.2.1] at hit
     apply mul_view_read base cpu p
@@ -155,6 +152,9 @@ noncomputable def mulChild {base : Addr} {cpu : CPU} (h : StandardMulCaller base
       Crypto.BlsFp6Mul.RISCV64.restricted_read64] using h.inverse
   · simpa only [inner, Crypto.BlsFp6Mul.RISCV64.view_register, Crypto.BlsFp6Mul.RISCV64.view_mem,
       readLimbs, Crypto.BlsFp6Mul.RISCV64.restricted_read64] using h.rightBound
+  · change Crypto.HMACSHA256.RISCV64.ScopedPermissions (scope base inner) inner.mem
+    rw [show scope base inner = scope base cpu from mul_scope_view base cpu, Crypto.BlsFp6Mul.RISCV64.view_mem]
+    exact Crypto.BlsFp6Mul.RISCV64.restricted_scope _ _
 
 theorem mulChild_seen {base : Addr} {cpu : CPU} (h : StandardMulCaller base cpu) :
     (mulChild h).cpu = view (scope base (mulChild h).cpu) cpu := by

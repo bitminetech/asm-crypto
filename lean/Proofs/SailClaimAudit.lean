@@ -26,6 +26,7 @@ private def fp12SailRun := `Crypto.BlsFp12Frobenius.RISCV64.SailRun
 private def fpPowSailPath := `Crypto.BlsFpPow.RISCV64.SailPath
 private def fpPowStandardSailPath := `Crypto.BlsFpPow.RISCV64.Standard.SailPath
 private def cyclotomicPowSailPath := `Crypto.BlsFp12CyclotomicPow.RISCV64.SailPath
+private def g1UncompressSailPath := `Crypto.BlsG1Uncompress.RISCV64.SailReplay
 private def officialSchedule := `Crypto.RISCV64.SailPort.OpSchedule
 
 private def scheduleArguments (relation : Name) (goal : Expr) : MetaM (Option (Array Expr)) := do
@@ -85,7 +86,8 @@ private def scalarScheduleChecked (relation : Name) : MetaM Bool := do
 premises. An empty branch may only keep the same machine and CPU with an
 empty trace. Each other branch must connect an official schedule, or a
 checked scalar retirement schedule, to its recursive continuation. -/
-private def checkComposedSchedule (relation : Name) (scalar : Option Name) (officialCount : Nat) : MetaM Bool := do
+private def checkComposedSchedule (relation : Name) (scalar : Option Name) (officialCount : Nat)
+    (additional : Array Name := #[]) : MetaM Bool := do
   if let some scalar := scalar then
     unless ← scalarScheduleChecked scalar do return false
   let .inductInfo info ← getConstInfo relation | return false
@@ -102,7 +104,9 @@ private def checkComposedSchedule (relation : Name) (scalar : Option Name) (offi
       let scalarHeads ← match scalar with
         | some scalar => constructorFields fields scalar
         | none => pure #[]
-      let officialHeads ← constructorFields fields officialSchedule
+      let mut officialHeads ← constructorFields fields officialSchedule
+      for verified in additional do
+        officialHeads := officialHeads ++ (← constructorFields fields verified)
       let heads := scalarHeads ++ officialHeads
       unless heads.size == 1 do return none
       let head := heads[0]!
@@ -143,6 +147,9 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
     return if ← officialCompositionChecked fpPowSailPath 2 then 1 else 0
   if goal.getAppFn.isConstOf fpPowStandardSailPath then
     return if ← officialCompositionChecked fpPowStandardSailPath 2 then 1 else 0
+  if goal.getAppFn.isConstOf g1UncompressSailPath then
+    unless ← officialCompositionChecked fpPowStandardSailPath 2 do return 0
+    return if ← checkComposedSchedule g1UncompressSailPath none 3 #[fpPowStandardSailPath] then 1 else 0
   if goal.getAppFn.isConstOf cyclotomicPowSailPath then
     return if ← officialCompositionChecked cyclotomicPowSailPath 3 then 1 else 0
   if goal.isAppOfArity `Eq 3 then
