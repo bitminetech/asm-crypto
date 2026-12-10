@@ -668,12 +668,16 @@ ED25519_FE_POW = Proof(
 
 def check_ed25519_fe_mul_artifacts(build, nm, root):
     from check_ed25519_fe_mul_linked_images import check
-    return check(build, nm, root)
+    images = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(images) != expected:
+        raise ValueError("Ed25519 field multiplication requires seven baseline and six accelerated images")
+    return images
 
 
 ED25519_FE_MUL = Proof(
     "ed25519-fe-mul", "Ed25519.FeMul", "docs/reference/ed25519.md", ("crypto_ed25519_fe_mul",),
-    check_ed25519_fe_mul_artifacts, KECCAK.targets, module="Ed25519FeMul", review_name="ed25519-fe-mul",
+    check_ed25519_fe_mul_artifacts, {**KECCAK.targets, **{target + "-sha": spec for target, spec in KECCAK.targets.items() if target != "linux-riscv64"}}, module="Ed25519FeMul", review_name="ed25519-fe-mul",
     result_functions=ED25519_FE_ADD.result_functions,
 )
 
@@ -2123,6 +2127,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "ed25519-fe-mul":
+        return (ROOT / "tests/runner/lean/ExpectedEd25519FeMulStandard.lean").read_text()
     if proof.name == "bls-fp-sqrt":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSqrtStandard.lean").read_text()
     if proof.name == "bls-g1-neg":
@@ -2343,6 +2349,7 @@ def manifest(root, proof=HMAC):
         "sail_model_commit": model_pin(root),
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
+        **({"rfc8032": scope["ed25519_fe_mul_equal"]["reference"]} if proof.name == "ed25519-fe-mul" else {}),
     }
 
 
@@ -2386,6 +2393,12 @@ def ed25519_scalar_mul_bridge_checks():
         "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
 
 
+def ed25519_fe_mul_bridge_checks():
+    return {"rfc8032_field_axiom_audit": sorted([
+        "Crypto.Ed25519.FeMul.reference_value", "Crypto.Ed25519.FeMul.reference_rfc"]),
+        "rfc8032_field_kernel_replay": "fresh kernel; successful exit"}
+
+
 def ed25519_add_bridge_checks():
     return {"rfc8032_field_axiom_audit": sorted([
         "Crypto.Ed25519.Add.reference_value", "Crypto.Ed25519.Add.reference_rfc"]),
@@ -2423,6 +2436,14 @@ def evidence(root, build, output, proof=HMAC):
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError("p256-public-key fresh kernel replay differs")
     bridge = {}
+    if proof.name == "ed25519-fe-mul":
+        bridge_names = set(ed25519_fe_mul_bridge_checks()["rfc8032_field_axiom_audit"])
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-fe-mul-rfc-axioms.log").read_text())
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-mul-rfc-kernel.log").read_text(), re.MULTILINE)
+        roots = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-mul-kernel.log").read_text(), re.MULTILINE)
+        if len(audited) != len(bridge_names) or set(audited) != bridge_names or len(replayed) != len(bridge_names) or set(replayed) != bridge_names or len(roots) != len(proof.theorems) or set(roots) != proof.theorems:
+            raise ValueError("Ed25519 field multiplication RFC bridge or kernel replay differs")
+        bridge = ed25519_fe_mul_bridge_checks()
     if proof.name == "ed25519-fe-add":
         bridge_names = set(ed25519_add_bridge_checks()["rfc8032_field_axiom_audit"])
         audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-fe-add-rfc-axioms.log").read_text())
@@ -2531,6 +2552,9 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "ed25519-fe-mul":
+        receipt.update(ed25519_fe_mul_bridge_checks())
+        receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_fe_mul_equal"]["reference"]
     if proof.name == "ed25519-fe-add":
         receipt.update(ed25519_add_bridge_checks())
     if proof.name == "ed25519-fe-sub":
@@ -2567,7 +2591,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(ed25519_add_bridge_checks()) if proof.name == "ed25519-fe-add" else
+    bridge_keys = (tuple(ed25519_fe_mul_bridge_checks()) if proof.name == "ed25519-fe-mul" else
+                   tuple(ed25519_add_bridge_checks()) if proof.name == "ed25519-fe-add" else
                    tuple(ed25519_sub_bridge_checks()) if proof.name == "ed25519-fe-sub" else
                    tuple(ed25519_freeze_bridge_checks()) if proof.name == "ed25519-fe-freeze" else
                    tuple(ed25519_scalar_mul_bridge_checks()) if proof.name == "ed25519-scalar-mul" else

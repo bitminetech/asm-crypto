@@ -4106,7 +4106,7 @@
     "expected_manifest_sha256_variable": "ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-scalar-reduce.json"
   },
-  "ed25519_fe_mul_equal": {
+    "ed25519_fe_mul_equal": {
     "proof_id": "equal",
     "targets": {
       "linux-arm64": {
@@ -4144,7 +4144,7 @@
         "theorems": {
           "crypto_ed25519_fe_mul": "Crypto.Ed25519.FeMul.RISCV64.ed25519_fe_mul.equal"
         },
-        "compressed_return_fetch_suffix_hex": "0100"
+        "compressed_return_fetch_suffix_hex": "1300"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -4193,18 +4193,93 @@
         "theorems": {
           "crypto_ed25519_fe_mul": "Crypto.Ed25519.FeMul.X86_64.ed25519_fe_mul.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_fe_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_mul": "lean/Proofs/Ed25519FeMul.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_mul": "Crypto.Ed25519.FeMul.ARM64.ed25519_fe_mul.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_fe_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_mul": "lean/Proofs/Ed25519FeMul.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_mul": "Crypto.Ed25519.FeMul.X86_64.ed25519_fe_mul.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_fe_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_mul": "lean/Proofs/Ed25519FeMul.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_mul": "Crypto.Ed25519.FeMul.ARM64.ed25519_fe_mul.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_fe_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_mul": "lean/Proofs/Ed25519FeMul.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_mul": "Crypto.Ed25519.FeMul.X86_64.ed25519_fe_mul.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_fe_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_mul": "lean/Proofs/Ed25519FeMul.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_mul": "Crypto.Ed25519.FeMul.ARM64.ed25519_fe_mul.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_fe_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_mul": "lean/Proofs/Ed25519FeMul.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_mul": "Crypto.Ed25519.FeMul.X86_64.ed25519_fe_mul.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.Ed25519.FeMul.productReference",
+      "entry": "Crypto.Ed25519.FeMul.reference",
       "modules": [
-        "lean/Reference/Ed25519FeMul.lean"
+        "lean/Reference/Ed25519FeMulRFC.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE and toLE",
+      "rfc": "RFC 8032 section 5.1",
+      "rfc_text_sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
-    "image": "lean/Models/X25519MulImage.lean",
+    "image": "lean/Models/Ed25519FeMulImage.lean",
     "artifact_check": "tests/runner/check_ed25519_fe_mul_linked_images.py",
-    "runtime_binding": "The archive member exporting crypto_ed25519_public_key provides the exact linked local crypto_ed25519_fe_mul code. Its complete instructions and RV64 Sail compressed-return continuation bytes 0100 match the checked X25519 multiplication images. The caller borrows two 32-byte inputs and one exclusive 32-byte result. An input byte overlapping the result belongs to the exclusive result borrow.",
+    "runtime_binding": "All thirteen baseline and accelerated archives bind the input-first local field multiplication image; 32-byte inputs are disjoint from the exclusive 32-byte result, and RV64 fetch includes trailing parcel 1300.",
     "expected_manifest_variable": "ED25519_FE_MUL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "ED25519_FE_MUL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-fe-mul.json"
