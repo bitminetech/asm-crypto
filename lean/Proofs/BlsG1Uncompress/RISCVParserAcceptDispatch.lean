@@ -27,7 +27,7 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
     ∃ seen left right,
       LinkedReplay base children s seen left ∧ LinkedReplay base children t seen right ∧
       left.pc = base + 0x106#64 ∧ right.pc = base + 0x106#64 ∧
-      left.reg 2#5 = right.reg 2#5 ∧
+      left.reg 2#5 = s.reg 2#5 ∧ right.reg 2#5 = t.reg 2#5 ∧ left.reg 2#5 = right.reg 2#5 ∧
       (Crypto.BlsFpMul.RISCV64.readLimbs left.mem (left.reg 2#5)).value < Crypto.BlsFpNeg.modulus ∧
       (Crypto.BlsFpMul.RISCV64.readLimbs right.mem (right.reg 2#5)).value < Crypto.BlsFpNeg.modulus := by
   obtain ⟨a, b, d, x, y, z, firstS, secondS, outS, firstT, secondT, outT,
@@ -47,6 +47,10 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
   have stackT := (parser_accept_return (finite_parser_caller accessT pt rt) goodT seenT).2.2
   have regsS := finite_parser_registers base s accessS
   have regsT := finite_parser_registers base t accessT
+  have leftStack : (execute [StatusSite.parse.branch] outS).reg 2#5 = s.reg 2#5 :=
+    (route_status .parse outS).stack.trans (stackS.trans regsS.2.2.1)
+  have rightStack : (execute [StatusSite.parse.branch] outT).reg 2#5 = t.reg 2#5 :=
+    (route_status .parse outT).stack.trans (stackT.trans regsT.2.2.1)
   have sharedStack : (execute [StatusSite.parse.branch] outS).reg 2#5 = (execute [StatusSite.parse.branch] outT).reg 2#5 := by
     rw [(route_status .parse outS).stack, (route_status .parse outT).stack, stackS, stackT, regsS.2.2.1, regsT.2.2.1, sameStack]
   have boundS := finite_parser_accept_square_bound accessS ps rs goodS seenS
@@ -54,6 +58,6 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
   exact ⟨((events ++ a) ++ b) ++ d ++ branchEvents,
     execute [StatusSite.parse.branch] outS, execute [StatusSite.parse.branch] outT,
     frontS.append bs.linked, frontT.append bt.linked,
-    parser_status_accept_pc outS pcS statusS, parser_status_accept_pc outT pcT statusT, sharedStack, boundS, boundT⟩
+    parser_status_accept_pc outS pcS statusS, parser_status_accept_pc outT pcT statusT, leftStack, rightStack, sharedStack, boundS, boundT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

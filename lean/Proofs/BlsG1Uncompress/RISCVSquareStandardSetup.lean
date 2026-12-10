@@ -138,3 +138,32 @@ theorem square_standard_entry_paired {base : Addr} (s t : CPU)
   exact ⟨a ++ b, left.append callS, right.append callT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
+
+namespace Crypto.BlsG1Uncompress.RISCV64
+open Crypto.RISCV64 (CPU Addr)
+open Crypto.AES128CTR.RISCV64 (Op DataGrants public_fragment)
+open Crypto.Poly1305.RISCV64 (PublicFlow CodeGrants)
+open Crypto.BlsFp2Sgn0.RISCV64 (execute)
+
+theorem square_standard_entry_trace {base : Addr} (s t : CPU)
+    (pcS : s.pc = base + 0x106#64) (pcT : t.pc = base + 0x106#64)
+    (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
+    (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
+    ∃ events, Replay base s events (squareStandardEntered base s) ∧ Replay base t events (squareStandardEntered base t) := by
+  have ds : DataGrants squareStandardSetup s := DataGrants.no_memory _ _ (by decide +kernel)
+  have dt : DataGrants squareStandardSetup t := DataGrants.no_memory _ _ (by decide +kernel)
+  have left := fragment_replay square_standard_setup_checked pcS imageS entryS ds
+  have right := fragment_replay square_standard_setup_checked pcT imageT entryT dt
+  have same : PublicFlow [] s t := ⟨pcS.trans pcT.symm, by simp⟩
+  have trace := (public_fragment (ops := squareStandardSetup) (selected := []) (by decide +kernel) same).1
+  rw [← trace] at right
+  obtain ⟨is, es⟩ := left.keeps_code imageS entryS
+  obtain ⟨it, et⟩ := right.keeps_code imageT entryT
+  have ps : (execute squareStandardSetup s).pc = base + 0x10c#64 := by
+    rw [(square_standard_setup_effect s).pc, pcS, BitVec.add_assoc]; rfl
+  have pt : (execute squareStandardSetup t).pc = base + 0x10c#64 := by
+    rw [(square_standard_setup_effect t).pc, pcT, BitVec.add_assoc]; rfl
+  obtain ⟨b, callS, callT⟩ := square_standard_call_paired _ _ ps pt is it es et
+  exact ⟨_, left.append callS, right.append callT⟩
+
+end Crypto.BlsG1Uncompress.RISCV64
