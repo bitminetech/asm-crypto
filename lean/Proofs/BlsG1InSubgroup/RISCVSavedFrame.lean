@@ -9,8 +9,8 @@ open Crypto.HMACSHA256.RISCV64 (FrameSlot frameSlots frameSlot frameSlot_index)
 open Crypto.Poly1305.RISCV64 (savedBase savedOffset frameSlotAddress)
 open Crypto.AES128CTR.RISCV64 (runDecoded)
 open Crypto.BlsFp12Conjugate (slice slice_inside slice_valid)
-open Crypto.ARM64.Imported (caller_outside_delta)
-open Crypto.HMACSHA256.ARM64 (writeWords_outside writeWords_word)
+open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
+open Crypto.HMACSHA256.ARM64 (writeWords_outside writeWords_word read64_eq_of_cells)
 
 set_option maxRecDepth 14000
 set_option maxHeartbeats 7500000
@@ -43,6 +43,20 @@ theorem capture_saved {s t : CPU} (capture : CaptureEffect s t) : SavedImage s t
   intro i
   rw [capture.memory]
   exact writeWords_word _ _ _ 13 i.val i.isLt (by decide)
+
+theorem SavedImage.preserved {initial before after : CPU}
+    (saved : SavedImage initial before) (valid : (fullStack initial).Valid)
+    (frame : ∀ p, (savedArea initial).Contains p → after.mem.cells p = before.mem.cells p) :
+    SavedImage initial after := by
+  intro i
+  rw [read64_eq_of_cells _ (fun j => frame _ (by
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact caller_region_contains_offset (savedArea initial) (saved_valid valid) _ (by
+      change 8 * i.val + j.val < 112
+      have := i.isLt
+      have := j.isLt
+      omega)))]
+  exact saved i
 
 structure ReturnEffect (initial s out : CPU) : Prop where
   memory : out.mem = s.mem
@@ -87,6 +101,7 @@ theorem release_restores (initial s : CPU)
 
 #print axioms capture_outside
 #print axioms capture_saved
+#print axioms SavedImage.preserved
 #print axioms release_restores
 
 end Crypto.BlsG1InSubgroup.RISCV64
