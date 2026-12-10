@@ -696,13 +696,12 @@ LOCAL_FUNCTION crypto_bls_fp_to_bytes
 END_FUNCTION crypto_bls_fp_to_bytes
 
 /*
- * crypto_bls_fp_sign_bit(bit, a): the u64 1 when the value y of a satisfies
+ * crypto_bls_fp_sign_bit(a, bit): the u64 1 when the value y of a satisfies
  * y > p - y (Fp.signBit), else 0.
  */
 LOCAL_FUNCTION crypto_bls_fp_sign_bit
     ENTER   48
-    mv      s1, a0
-    mv      a0, a1
+    mv      s1, a1
     mv      a1, sp
     call    crypto_bls_fp_canonical
     ld      a2, 0(sp)
@@ -733,6 +732,7 @@ LOCAL_FUNCTION crypto_bls_fp_sign_bit
     BORROWOF s6, a6, t0, t1, t2
     BORROWOF s7, a7, t0, t1, t2
     sd      t0, 0(s1)
+    li      a0, 0
     LEAVE   48
 END_FUNCTION crypto_bls_fp_sign_bit
 
@@ -1070,7 +1070,7 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     call    crypto_bls_fp_add
     C2      crypto_bls_fp_sqrt, sp, GU_Y, sp, GU_RHS
     bnez    a0, 8f
-    C2      crypto_bls_fp_sign_bit, sp, GU_BIT, sp, GU_Y
+    C2      crypto_bls_fp_sign_bit, sp, GU_Y, sp, GU_BIT
     ld      t0, GU_BIT(sp)
     srli    t1, s3, 5
     andi    t1, t1, 1
@@ -1123,7 +1123,7 @@ FUNCTION crypto_bls_g1_compress
     addi    s3, s3, 0x80
     C2      crypto_bls_g1_affine, s1, 0, sp, GC_XY
     C2      crypto_bls_fp_to_bytes, s2, 0, sp, GC_XY
-    C2      crypto_bls_fp_sign_bit, sp, GC_BIT, sp, GC_XY + 48
+    C2      crypto_bls_fp_sign_bit, sp, GC_XY + 48, sp, GC_BIT
     ld      t0, GC_BIT(sp)
     lbu     t1, 0(s2)
     or      t1, t1, s3
@@ -1396,8 +1396,8 @@ LOCAL_FUNCTION crypto_bls_fp2_sign_bit
     ENTER   16
     mv      s1, a0
     mv      s2, a1
-    C2      crypto_bls_fp_sign_bit, sp, 0, s2, 0
-    C2      crypto_bls_fp_sign_bit, sp, 8, s2, 48
+    C2      crypto_bls_fp_sign_bit, s2, 0, sp, 0
+    C2      crypto_bls_fp_sign_bit, s2, 48, sp, 8
     IS_ZERO s2, 48, 48
     sltu    t0, zero, t0
     addi    t0, t0, -1

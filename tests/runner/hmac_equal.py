@@ -1321,8 +1321,7 @@ BLS_FP_TO_BYTES = Proof(
 
 
 def check_bls_fp_sign_bit_artifacts(build, nm, root):
-    from check_bls_fp_sign_bit_linked_images import check
-    return check(build, nm, root)
+    raise RuntimeError("sign-bit receipt retired: migrated ABI requires fresh 13-profile proofs and image bindings")
 
 
 BLS_FP_SIGN_BIT = Proof(
@@ -1334,8 +1333,7 @@ BLS_FP_SIGN_BIT = Proof(
 
 
 def check_bls_fp2_sign_bit_artifacts(build, nm, root):
-    from check_bls_fp2_sign_bit_linked_images import check
-    return check(build, nm, root)
+    raise RuntimeError("Fp2 sign-bit receipt retired: linked sign-bit ABI changed")
 
 
 BLS_FP2_SIGN_BIT = Proof(

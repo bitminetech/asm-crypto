@@ -11,7 +11,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--isa", choices=("x86_64", "arm64", "riscv64"), required=True)
     args = parser.parse_args()
-    cases = vectors()[:20]
+    cases = vectors()
+    r = pow(RINV, -1, P)
+    cases += [(x * r % P, x) for x in ((P - 1) // 2, (P + 1) // 2)]
     rows = []
     for i, (a, x) in enumerate(cases):
         b, y = cases[(i + 1) % len(cases)]
@@ -24,7 +26,7 @@ def main():
 #include <stdio.h>
 #include <string.h>
 extern void crypto_bls_fp_to_bytes(uint8_t *, const uint64_t *);
-extern void crypto_bls_fp_sign_bit(uint64_t *, const uint64_t *);
+extern uint64_t crypto_bls_fp_sign_bit(const uint64_t *, uint64_t *);
 extern void crypto_bls_fp2_sgn0(uint64_t *, const uint64_t *);
 struct row { uint64_t a[6], b[6]; uint8_t bytes[48]; uint64_t sign, sgn; };
 static const struct row rows[] = { ROWS };
@@ -33,9 +35,9 @@ int main(void) {
     uint8_t out[48]; uint64_t sign=9, sgn=9, fp2[12];
     memcpy(fp2,rows[i].a,48); memcpy(fp2+6,rows[i].b,48);
     crypto_bls_fp_to_bytes(out, rows[i].a);
-    crypto_bls_fp_sign_bit(&sign, rows[i].a);
+    uint64_t sign_status = crypto_bls_fp_sign_bit(rows[i].a, &sign);
     crypto_bls_fp2_sgn0(&sgn, fp2);
-    if (memcmp(out,rows[i].bytes,48) || sign!=rows[i].sign || sgn!=rows[i].sgn) {
+    if (sign_status || memcmp(out,rows[i].bytes,48) || sign!=rows[i].sign || sgn!=rows[i].sgn) {
       fprintf(stderr,"caller vector %u failed: sign=%llu sgn=%llu\n",i,(unsigned long long)sign,(unsigned long long)sgn); return 1;
     }
   }
