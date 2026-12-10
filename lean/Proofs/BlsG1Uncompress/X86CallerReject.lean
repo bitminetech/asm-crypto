@@ -42,6 +42,48 @@ theorem capture_outside_frame {fast : Bool} {base : Val} {s : Cpu} {rights : Aut
   exact caller_region_contains_offset (callerFrame s) (caller_frame_valid resources)
     (1320 + offset) (by change _ < 1368; omega)
 
+def callerEncoded (s : Cpu) :=
+  Crypto.BlsG1Uncompress.ARM64.readMemoryBytes (Crypto.X86_64.byteView s.mem) (s.regs.get .rdi)
+
+private theorem read_byte (m : Mem) (p : Val) :
+    m.readSize .b p = (m.read p).zeroExtend 64 := by
+  simp [Mem.readSize, Size.bytes, Mem.readN, BitVec.zeroExtend]
+
+set_option maxHeartbeats 120000 in
+theorem caller_header_word {fast : Bool} {base : Val} {s : Cpu} {rights : Authority}
+    (resources : CallerResources fast base rights s) :
+    (callerHeaderState s).regs.get .r12 = s.mem.readSize .b (s.regs.get .rdi) := by
+  have c := capture_effect s resources.live
+  have h := read_header (execute capture s) c.live
+  have held := caller_region_contains_offset (callerInput s) resources.inputValid 0 (by change 0 < 48; decide)
+  change (callerInput s).Contains (s.regs.get .rdi + 0#64) at held
+  rw [BitVec.add_zero] at held
+  have outside : ¬(callerFrame s).Contains (s.regs.get .rdi) := fun inside =>
+    resources.separate _ (Or.inl inside) (Or.inl held)
+  have byte := capture_outside_frame resources _ outside
+  change (step readHeader (execute capture s)).regs.get .r12 = _
+  rw [h.header, c.input, c.memory, read_byte, read_byte, byte]
+  have mask (octet : BitVec 8) : octet.zeroExtend 64 &&& 255#64 = octet.zeroExtend 64 := by bv_decide
+  exact mask _
+
+set_option maxHeartbeats 120000 in
+theorem caller_uncompressed_reference {fast : Bool} {base : Val} {s : Cpu} {rights : Authority}
+    (resources : CallerResources fast base rights s)
+    (plain : (callerHeaderState s).regs.get .r12 &&& 128#64 = 0#64) :
+    Crypto.BlsG1Uncompress.reference (callerEncoded s) = none := by
+  refine (Crypto.BlsG1Uncompress.schedule_eq_reference (callerEncoded s)).symm.trans
+    (Crypto.BlsG1Uncompress.schedule_uncompressed (callerEncoded s) ?_)
+  rw [caller_header_word resources, read_byte] at plain
+  have uncompressed (octet : BitVec 8)
+      (h : octet.zeroExtend 64 &&& 128#64 = 0#64) : UInt8.ofBitVec octet &&& 128 = 0 := by
+    apply UInt8.toBitVec_inj.mp
+    rw [UInt8.toBitVec_and]
+    change octet &&& 128#8 = 0#8
+    bv_decide
+  simp only [callerEncoded, Crypto.BlsG1Uncompress.ARM64.readMemoryBytes, Vector.getElem_ofFn,
+    show BitVec.ofNat 64 0 = 0#64 by rfl, BitVec.add_zero, Crypto.X86_64.byteView_read]
+  exact uncompressed _ plain
+
 structure ScheduledRejection (fast : Bool) (base : Val) (rights : Authority) (s : Cpu)
     (env : Environment (callerScope fast base s)) (events : List Crypto.X86_64.Event) (t : Cpu) : Prop where
   run : LinkedSchedule (completeFamily fast base) rights env 0 s events t
