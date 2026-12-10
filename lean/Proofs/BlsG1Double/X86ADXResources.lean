@@ -21,7 +21,7 @@ def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp,8⟩
 def poolRegion (base : Val) : Operation → Region
   | .add => ⟨base + BitVec.ofInt 64 (-2464), 48⟩
   | .sub => ⟨base + BitVec.ofInt 64 (-2216), 48⟩
-  | .mul => ⟨base + BitVec.ofInt 64 (-64), 56⟩
+  | .mul => ⟨base + BitVec.ofInt 64 (-56), 56⟩
 def imageRegion (base : Val) (r : Image) : Region := ⟨r.address base,byteLength r.bytes⟩
 
 def scopeAt (base : Val) (s : Cpu) : BorrowScope where
