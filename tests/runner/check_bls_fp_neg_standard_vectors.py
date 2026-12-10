@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise the staged private ABI directly using isolated, relinked ELF objects.
+"""Exercise the canonical private ABI and affected exact-alias callers directly using isolated, relinked ELF objects.
 
 Run in the pinned build image after platform/build-all.sh. Only a temporary copy
-of each object has the private symbol globalized; production objects are intact.
+of each object has the two private symbols globalized; production objects are intact.
 """
 import os
 from pathlib import Path
@@ -12,10 +12,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 P = int("1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab", 16)
-SYMBOL = b"crypto_bls_fp_neg_standard"
 
 
-def globalize(data):
+def globalize(data, symbol):
     """Add a global ELF symbol alias, leaving code and relocations intact."""
     b = bytearray(data)
     assert b[:6] == b"\x7fELF\x02\x01"
@@ -31,7 +30,7 @@ def globalize(data):
         for off in range(sec[4], sec[4] + sec[5], sec[9]):
             name = struct.unpack_from("<I", b, off)[0]
             end = strtab.find(b"\0", name)
-            if strtab[name:end] == SYMBOL:
+            if strtab[name:end] == symbol:
                 assert b[off + 4] == 2  # local function
                 # Append a global alias without changing any existing symbol index.
                 alias = bytearray(b[off:off + sec[9]])
@@ -57,8 +56,10 @@ def main():
     rows = ",\n".join("{{%s}, {%s}}" % (limbs(a), limbs((-a) % P)) for a in values)
     source = r"""
 typedef unsigned long long u64;
-extern u64 crypto_bls_fp_neg_standard(const u64 *, u64 *);
-/* The tested leaf never reaches this unrelated dependency of the full object. */
+extern u64 crypto_bls_fp_neg(const u64 *, u64 *);
+extern u64 crypto_bls_g1_neg(const u64 *, u64 *);
+extern void crypto_bls_fp2_neg(u64 *, const u64 *);
+/* These callers never reach this unrelated dependency of the full object. */
 void crypto_sha256(void) { __builtin_trap(); }
 struct vector { u64 a[6], expected[6]; };
 static const struct vector vectors[] = {
@@ -69,10 +70,33 @@ static int run(void) {
     u64 a[6], out[8];
     for (unsigned i = 0; i < 6; ++i) { a[i] = vectors[k].a[i]; }
     for (unsigned i = 0; i < 8; ++i) out[i] = 0xdeadbeef12345678ULL;
-    u64 status = crypto_bls_fp_neg_standard(a, out + 1);
+    u64 status = crypto_bls_fp_neg(a, out + 1);
     if (status != 0 || out[0] != 0xdeadbeef12345678ULL || out[7] != 0xdeadbeef12345678ULL) return 1 + k;
     for (unsigned i = 0; i < 6; ++i)
       if (out[i+1] != vectors[k].expected[i] || a[i] != vectors[k].a[i]) return 16 + k;
+  }
+  /* Both higher-level callers document exact alias support. Check it against
+     a separate call and against independently computed field vectors. */
+  for (unsigned k = 0; k < sizeof(vectors)/sizeof(vectors[0]); ++k) {
+    u64 point[18], separate[18], in_place[18], fp2[12], fp2_separate[12], fp2_alias[12];
+    for (unsigned i = 0; i < 6; ++i) {
+      point[i] = vectors[(k + 1) % 6].a[i];
+      point[i+6] = vectors[k].a[i];
+      point[i+12] = vectors[(k + 2) % 6].a[i];
+      fp2[i] = vectors[k].a[i]; fp2[i+6] = vectors[(k + 1) % 6].a[i];
+    }
+    for (unsigned i = 0; i < 18; ++i) in_place[i] = point[i];
+    for (unsigned i = 0; i < 12; ++i) fp2_alias[i] = fp2[i];
+    if (crypto_bls_g1_neg(point, separate) || crypto_bls_g1_neg(in_place, in_place)) return 32 + k;
+    crypto_bls_fp2_neg(fp2_separate, fp2); crypto_bls_fp2_neg(fp2_alias, fp2_alias);
+    for (unsigned i = 0; i < 18; ++i) {
+      u64 want = i < 6 || i >= 12 ? point[i] : vectors[k].expected[i - 6];
+      if (separate[i] != want || in_place[i] != want) return 48 + k;
+    }
+    for (unsigned i = 0; i < 12; ++i) {
+      u64 want = i < 6 ? vectors[k].expected[i] : vectors[(k + 1) % 6].expected[i-6];
+      if (fp2_separate[i] != want || fp2_alias[i] != want) return 64 + k;
+    }
   }
   return 0;
 }
@@ -102,11 +126,12 @@ void _start(void) {
         cfile.write_text(source)
         for platform, triple, runner in targets:
             obj = td / "bls12381.o"
-            obj.write_bytes(globalize((ROOT / "build" / platform / "bls12381.o").read_bytes()))
+            raw = (ROOT / "build" / platform / "bls12381.o").read_bytes()
+            obj.write_bytes(globalize(globalize(raw, b"crypto_bls_fp_neg"), b"crypto_bls_fp2_neg"))
             exe = td / "vectors"
             subprocess.run(["clang", "--target=" + triple, "-fuse-ld=lld", "-O2", "-Werror", "-ffreestanding", "-fno-builtin", "-nostdlib", "-static", "-Wl,-e,_start", str(cfile), str(obj), "-o", str(exe)], check=True)
             subprocess.run(runner + [str(exe)], check=True)
-            print(platform + ": staged entry passed %d direct ABI vectors" % len(values), flush=True)
+            print(platform + ": canonical leaf and exact-alias callers passed %d vectors" % len(values), flush=True)
 
 
 if __name__ == "__main__":

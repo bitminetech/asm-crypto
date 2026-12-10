@@ -1,5 +1,5 @@
 #!/bin/sh
-# Candidate-only standard-ABI gate. Run after all platform builds with the pinned Lean and LLVM tools.
+# Canonical private standard-ABI gate. Run after all platform builds with the pinned Lean and LLVM tools.
 set -eu
 cd "$(dirname "$0")/../.."
 : "${BLS_FP_NEG_STANDARD_PIN:?provide the independently selected external candidate pin}"
@@ -16,7 +16,7 @@ lake env lean --run tests/runner/lean/ReplayEqual.lean Proofs.BlsFpNeg.X86Standa
 lake env lean --run tests/runner/lean/ReplayEqual.lean Proofs.BlsFpNeg.RISCV64StandardEqual Crypto.BlsFpNeg.RISCV64.Standard.Actual.bls_fp_neg.equal > "$output/kernel-RISCV.log" 2>&1
 python3 -I tests/runner/check_bls_fp_neg_standard_linked_images.py > "$output/baseline.json"
 python3 -I tests/runner/check_bls_fp_neg_standard_linked_images.py --accelerated > "$output/accelerated.json"
-python3 -I tests/runner/check_bls_fp_neg_linked_images.py --accelerated > "$output/legacy.json"
+python3 -I tests/runner/check_bls_fp_neg_linked_images.py --accelerated > "$output/canonical-accelerated.json"
 if [ "${BLS_FP_NEG_STANDARD_DOCKER:-0}" = 1 ]; then
   sudo -n docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src asm-crypto-fv-pinned python3 tests/runner/check_bls_fp_neg_standard_vectors.py > "$output/native-vectors.log"
 else

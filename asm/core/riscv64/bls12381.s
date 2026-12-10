@@ -557,50 +557,7 @@ LOCAL_FUNCTION crypto_bls_fp_sub
     ret
 END_FUNCTION crypto_bls_fp_sub
 
-/* crypto_bls_fp_neg(result, a): -a mod p, for a < p; 0 stays 0. result may be a. */
-LOCAL_FUNCTION crypto_bls_fp_neg
-    UNWIND_END_PROLOGUE
-    ld      a3, 0(a1)
-    ld      a4, 8(a1)
-    ld      a5, 16(a1)
-    ld      a6, 24(a1)
-    ld      a7, 32(a1)
-    ld      t0, 40(a1)
-    or      t1, a3, a4
-    or      t1, t1, a5
-    or      t1, t1, a6
-    or      t1, t1, a7
-    or      t1, t1, t0
-    snez    t1, t1                          # mask t1: all ones when a != 0
-    neg     t1, t1
-    lla     a1, 900f                        # (p - a) and mask
-    li      t2, 0
-    ld      t3, 0(a1)
-    SUBBORROW t3, a3, t2, t4, t5
-    and     t3, t3, t1
-    sd      t3, 0(a0)
-    ld      t3, 8(a1)
-    SUBBORROW t3, a4, t2, t4, t5
-    and     t3, t3, t1
-    sd      t3, 8(a0)
-    ld      t3, 16(a1)
-    SUBBORROW t3, a5, t2, t4, t5
-    and     t3, t3, t1
-    sd      t3, 16(a0)
-    ld      t3, 24(a1)
-    SUBBORROW t3, a6, t2, t4, t5
-    and     t3, t3, t1
-    sd      t3, 24(a0)
-    ld      t3, 32(a1)
-    SUBBORROW t3, a7, t2, t4, t5
-    and     t3, t3, t1
-    sd      t3, 32(a0)
-    ld      t3, 40(a1)
-    SUBBORROW t3, t0, t2, t4, t5
-    and     t3, t3, t1
-    sd      t3, 40(a0)
-    ret
-END_FUNCTION crypto_bls_fp_neg
+    .fill 125, 2, 0x0001     # preserve preceding layout
 
 /*
  * crypto_bls_fp_pow(result, base, exponent): base^e (Fp.powNat), with e the
@@ -1046,14 +1003,15 @@ END_FUNCTION crypto_bls_g1_add_affine
 
 /* crypto_bls_g1_neg(point, negated) -> status: (X, -Y, Z) (G1.neg). */
 FUNCTION crypto_bls_g1_neg
-    ENTER   0
+    ENTER   48
     mv      s1, a0
     mv      s2, a1
     COPY    s2, 0, s1, 0, 48
     COPY    s2, 96, s1, 96, 48
-    C2      crypto_bls_fp_neg, s2, 48, s1, 48
+    COPY    sp, 0, s1, 48, 48
+    C2      crypto_bls_fp_neg, sp, 0, s2, 48
     li      a0, CRYPTO_OK
-    LEAVE   0
+    LEAVE   48
 END_FUNCTION crypto_bls_g1_neg
 
 /*
@@ -1214,7 +1172,8 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     srli    t1, s3, 5
     andi    t1, t1, 1
     beq     t0, t1, 3f
-    C2      crypto_bls_fp_neg, sp, GU_Y, sp, GU_Y
+    COPY    sp, GU_RHS, sp, GU_Y, 48
+    C2      crypto_bls_fp_neg, sp, GU_RHS, sp, GU_Y
 3:  SET_ONE sp, GU_Z
     COPY    s2, 0, sp, GU_X, 144
 9:  li      a0, CRYPTO_OK
@@ -1314,12 +1273,14 @@ END_FUNCTION crypto_bls_fp2_sub
 
 /* crypto_bls_fp2_neg(result, a): -a (Fp2.neg). result may be a. */
 LOCAL_FUNCTION crypto_bls_fp2_neg
-    ENTER   0
+    ENTER   48
     mv      s1, a0
     mv      s2, a1
-    C2      crypto_bls_fp_neg, s1, 0, s2, 0
-    C2      crypto_bls_fp_neg, s1, 48, s2, 48
-    LEAVE   0
+    COPY    sp, 0, s2, 0, 48
+    C2      crypto_bls_fp_neg, sp, 0, s1, 0
+    COPY    sp, 0, s2, 48, 48
+    C2      crypto_bls_fp_neg, sp, 0, s1, 48
+    LEAVE   48
 END_FUNCTION crypto_bls_fp2_neg
 
 /*
@@ -1414,7 +1375,7 @@ LOCAL_FUNCTION crypto_bls_fp2_inverse
     C2      crypto_bls_fp_inverse, s1, 0, sp, I2_N
     FMUL    s1, 0, s2, 0, sp, I2_N
     FMUL    sp, I2_T, s2, 48, sp, I2_N
-    C2      crypto_bls_fp_neg, s1, 48, sp, I2_T
+    C2      crypto_bls_fp_neg, sp, I2_T, s1, 48
     li      a0, CRYPTO_OK
     UNWIND_BEGIN_EPILOGUE
     ld      ra, I2_SIZE(sp)
@@ -1841,11 +1802,11 @@ LOCAL_FUNCTION crypto_bls_g2_in_subgroup
     beqz    t0, 2f
     lla     s3, 907f                        # c1Psi, then c2Psi
     COPY    sp, HS_E, s1, 192, 48           # e = Zs = conj(Z)
-    C2      crypto_bls_fp_neg, sp, HS_E + 48, s1, 240
+    C2      crypto_bls_fp_neg, s1, 240, sp, HS_E + 48
     F2SQR   sp, HS_A, sp, HS_T + 192    # a = Zt^2, b = Zs^2
     F2SQR   sp, HS_B, sp, HS_E
     COPY    sp, HS_C, s1, 0, 48             # c = c1Psi conj(X) Zt^2, d = Xt Zs^2
-    C2      crypto_bls_fp_neg, sp, HS_C + 48, s1, 48
+    C2      crypto_bls_fp_neg, s1, 48, sp, HS_C + 48
     F2MUL   sp, HS_C, s3, 0, sp, HS_C
     F2MUL   sp, HS_C, sp, HS_C, sp, HS_A
     F2MUL   sp, HS_D, sp, HS_T, sp, HS_B
@@ -1854,7 +1815,7 @@ LOCAL_FUNCTION crypto_bls_g2_in_subgroup
     F2MUL   sp, HS_A, sp, HS_A, sp, HS_T + 192  # a = Zt^3, b = Zs^3
     F2MUL   sp, HS_B, sp, HS_B, sp, HS_E
     COPY    sp, HS_C, s1, 96, 48            # c = c2Psi conj(Y) Zt^3, d = Yt Zs^3
-    C2      crypto_bls_fp_neg, sp, HS_C + 48, s1, 144
+    C2      crypto_bls_fp_neg, s1, 144, sp, HS_C + 48
     F2MUL   sp, HS_C, s3, 96, sp, HS_C
     F2MUL   sp, HS_C, sp, HS_C, sp, HS_A
     F2MUL   sp, HS_D, sp, HS_T + 96, sp, HS_B
@@ -2319,10 +2280,10 @@ LOCAL_FUNCTION crypto_bls_psi
     C2      crypto_bls_g2_affine, s2, 0, sp, PS_XY
     lla     s3, 907f
     COPY    sp, PS_T, sp, PS_XY, 48
-    C2      crypto_bls_fp_neg, sp, PS_T + 48, sp, PS_XY + 48
+    C2      crypto_bls_fp_neg, sp, PS_XY + 48, sp, PS_T + 48
     F2MUL   sp, PS_XY, s3, 0, sp, PS_T
     COPY    sp, PS_T, sp, PS_XY + 96, 48
-    C2      crypto_bls_fp_neg, sp, PS_T + 48, sp, PS_XY + 144
+    C2      crypto_bls_fp_neg, sp, PS_XY + 144, sp, PS_T + 48
     F2MUL   sp, PS_XY + 96, s3, 96, sp, PS_T
     SET_ONE sp, PS_T
     ZERO    sp, PS_T + 48, 48
@@ -3056,8 +3017,8 @@ LOCAL_FUNCTION crypto_bls_fp12_frobenius
     lhu     s6, 2(t0)                       # k
     add     t1, s2, s5
     COPY    sp, FR_T, t1, 0, 48             # conj: c0, then -c1
-    ADDR    a0, sp, FR_T + 48
-    addi    a1, t1, 48
+    addi    a0, t1, 48
+    ADDR    a1, sp, FR_T + 48
     call    crypto_bls_fp_neg
     li      t0, 96
     mul     a2, s6, t0
@@ -7391,7 +7352,7 @@ END_FUNCTION crypto_bls_g1_double_standard
 
     .p2align 3
 /* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
-LOCAL_FUNCTION crypto_bls_fp_neg_standard
+LOCAL_FUNCTION crypto_bls_fp_neg
     UNWIND_END_PROLOGUE
     mv      t6, a0
     mv      a0, a1
@@ -7437,7 +7398,7 @@ LOCAL_FUNCTION crypto_bls_fp_neg_standard
     sd      t3, 40(a0)
     li      a0, CRYPTO_OK
     ret
-END_FUNCTION crypto_bls_fp_neg_standard
+END_FUNCTION crypto_bls_fp_neg
     .p2align 3
 896:
     BLS_FP_MODULUS

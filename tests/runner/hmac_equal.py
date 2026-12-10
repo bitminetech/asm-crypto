@@ -582,7 +582,19 @@ def check_bls_fp_neg_artifacts(build, nm, root):
     return check(build, nm, root)
 
 
-BLS_FP_NEG = Proof(
+class BlsFpNegProof(Proof):
+    @property
+    def claims(self):
+        suffix = {"ARM64": "ARM64.Standard.Actual",
+                  "X86_64": "X86_64.Standard.ActualRules",
+                  "RISCV64": "RISCV64.Standard.Actual"}
+        return {target: {"profile": profile,
+                         "theorems": {"crypto_bls_fp_neg":
+                             f"Crypto.BlsFpNeg.{suffix[isa]}.bls_fp_neg.equal"}}
+                for target, (isa, profile) in self.targets.items()}
+
+
+BLS_FP_NEG = BlsFpNegProof(
     "bls-fp-neg", "BlsFpNeg", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_neg",), check_bls_fp_neg_artifacts, KECCAK.targets,
     module="BlsFpNegEqual", review_name="bls-fp-neg",

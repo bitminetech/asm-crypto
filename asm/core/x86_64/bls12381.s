@@ -498,43 +498,7 @@ LOCAL_FUNCTION crypto_bls_fp_sub
     ret
 END_FUNCTION crypto_bls_fp_sub
 
-/* crypto_bls_fp_neg(result, a): -a mod p, for a < p; 0 stays 0. result may be a. */
-LOCAL_FUNCTION crypto_bls_fp_neg
-    UNWIND_END_PROLOGUE
-    mov     (%rsi), %rax
-    or      8(%rsi), %rax
-    or      16(%rsi), %rax
-    or      24(%rsi), %rax
-    or      32(%rsi), %rax
-    or      40(%rsi), %rax
-    neg     %rax                           /* carry is set when a != 0 */
-    sbb     %rdx, %rdx                     /* all ones when a != 0 */
-    mov     900f(%rip), %rax
-    mov     900f+8(%rip), %rcx
-    mov     900f+16(%rip), %r8
-    mov     900f+24(%rip), %r9
-    mov     900f+32(%rip), %r10
-    mov     900f+40(%rip), %r11
-    sub     (%rsi), %rax
-    sbb     8(%rsi), %rcx
-    sbb     16(%rsi), %r8
-    sbb     24(%rsi), %r9
-    sbb     32(%rsi), %r10
-    sbb     40(%rsi), %r11
-    and     %rdx, %rax
-    and     %rdx, %rcx
-    and     %rdx, %r8
-    and     %rdx, %r9
-    and     %rdx, %r10
-    and     %rdx, %r11
-    mov     %rax, (%rdi)
-    mov     %rcx, 8(%rdi)
-    mov     %r8, 16(%rdi)
-    mov     %r9, 24(%rdi)
-    mov     %r10, 32(%rdi)
-    mov     %r11, 40(%rdi)
-    ret
-END_FUNCTION crypto_bls_fp_neg
+    .fill 136, 1, 0x90        /* preserve preceding layout */
 
 /*
  * crypto_bls_fp_pow(result, base, exponent): base^e (Fp.powNat), with e the
@@ -951,14 +915,15 @@ END_FUNCTION crypto_bls_g1_add_affine
 
 /* crypto_bls_g1_neg(point, negated) -> status: (X, -Y, Z) (G1.neg). */
 FUNCTION crypto_bls_g1_neg
-    ENTER   8
+    ENTER   56
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     COPY    %rbp, 0, %rbx, 0, 48
     COPY    %rbp, 96, %rbx, 96, 48
-    C2      crypto_bls_fp_neg, %rbp, 48, %rbx, 48
+    COPY    %rsp, 0, %rbx, 48, 48
+    C2      crypto_bls_fp_neg, %rsp, 0, %rbp, 48
     mov     $CRYPTO_OK, %eax
-    LEAVE   8
+    LEAVE   56
 END_FUNCTION crypto_bls_g1_neg
 
 /*
@@ -1140,7 +1105,8 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     and     $1, %eax
     cmp     GU_BIT(%rsp), %rax
     je      3f
-    C2      crypto_bls_fp_neg, %rsp, GU_Y, %rsp, GU_Y
+    COPY    %rsp, GU_RHS, %rsp, GU_Y, 48
+    C2      crypto_bls_fp_neg, %rsp, GU_RHS, %rsp, GU_Y
 3:  SET_ONE %rsp, GU_Z
     COPY    %rbp, 0, %rsp, GU_X, 144
 9:  mov     $CRYPTO_OK, %eax
@@ -1236,12 +1202,14 @@ END_FUNCTION crypto_bls_fp2_sub
 
 /* crypto_bls_fp2_neg(result, a): -a (Fp2.neg). result may be a. */
 LOCAL_FUNCTION crypto_bls_fp2_neg
-    ENTER   8
+    ENTER   56
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    C2      crypto_bls_fp_neg, %rbx, 0, %rbp, 0
-    C2      crypto_bls_fp_neg, %rbx, 48, %rbp, 48
-    LEAVE   8
+    COPY    %rsp, 0, %rbp, 0, 48
+    C2      crypto_bls_fp_neg, %rsp, 0, %rbx, 0
+    COPY    %rsp, 0, %rbp, 48, 48
+    C2      crypto_bls_fp_neg, %rsp, 0, %rbx, 48
+    LEAVE   56
 END_FUNCTION crypto_bls_fp2_neg
 
 /*
@@ -1327,7 +1295,7 @@ LOCAL_FUNCTION crypto_bls_fp2_inverse
     call    crypto_bls_fp_inverse
     FMUL    %rbx, 0, %rbp, 0, %rsp, I2_N
     FMUL    %rsp, I2_T, %rbp, 48, %rsp, I2_N
-    C2      crypto_bls_fp_neg, %rbx, 48, %rsp, I2_T
+    C2      crypto_bls_fp_neg, %rsp, I2_T, %rbx, 48
     xor     %eax, %eax
     LEAVE   I2_SIZE
 END_FUNCTION crypto_bls_fp2_inverse
@@ -1683,11 +1651,11 @@ LOCAL_FUNCTION crypto_bls_g2_in_subgroup
     jz      2f
     lea     907f(%rip), %r12                /* c1Psi, then c2Psi */
     COPY    %rsp, HS_E, %rbx, 192, 48       /* e = Zs = conj(Z) */
-    C2      crypto_bls_fp_neg, %rsp, HS_E + 48, %rbx, 240
+    C2      crypto_bls_fp_neg, %rbx, 240, %rsp, HS_E + 48
     F2SQR   %rsp, HS_A, %rsp, HS_T + 192  /* a = Zt^2, b = Zs^2 */
     F2SQR   %rsp, HS_B, %rsp, HS_E
     COPY    %rsp, HS_C, %rbx, 0, 48         /* c = c1Psi conj(X) Zt^2, d = Xt Zs^2 */
-    C2      crypto_bls_fp_neg, %rsp, HS_C + 48, %rbx, 48
+    C2      crypto_bls_fp_neg, %rbx, 48, %rsp, HS_C + 48
     F2MUL   %rsp, HS_C, %r12, 0, %rsp, HS_C
     F2MUL   %rsp, HS_C, %rsp, HS_C, %rsp, HS_A
     F2MUL   %rsp, HS_D, %rsp, HS_T, %rsp, HS_B
@@ -1696,7 +1664,7 @@ LOCAL_FUNCTION crypto_bls_g2_in_subgroup
     F2MUL   %rsp, HS_A, %rsp, HS_A, %rsp, HS_T + 192        /* a = Zt^3, b = Zs^3 */
     F2MUL   %rsp, HS_B, %rsp, HS_B, %rsp, HS_E
     COPY    %rsp, HS_C, %rbx, 96, 48        /* c = c2Psi conj(Y) Zt^3, d = Yt Zs^3 */
-    C2      crypto_bls_fp_neg, %rsp, HS_C + 48, %rbx, 144
+    C2      crypto_bls_fp_neg, %rbx, 144, %rsp, HS_C + 48
     F2MUL   %rsp, HS_C, %r12, 96, %rsp, HS_C
     F2MUL   %rsp, HS_C, %rsp, HS_C, %rsp, HS_A
     F2MUL   %rsp, HS_D, %rsp, HS_T + 96, %rsp, HS_B
@@ -2159,10 +2127,10 @@ LOCAL_FUNCTION crypto_bls_psi
     C2      crypto_bls_g2_affine, %rbp, 0, %rsp, PS_XY
     lea     907f(%rip), %r12
     COPY    %rsp, PS_T, %rsp, PS_XY, 48
-    C2      crypto_bls_fp_neg, %rsp, PS_T + 48, %rsp, PS_XY + 48
+    C2      crypto_bls_fp_neg, %rsp, PS_XY + 48, %rsp, PS_T + 48
     F2MUL   %rsp, PS_XY, %r12, 0, %rsp, PS_T
     COPY    %rsp, PS_T, %rsp, PS_XY + 96, 48
-    C2      crypto_bls_fp_neg, %rsp, PS_T + 48, %rsp, PS_XY + 144
+    C2      crypto_bls_fp_neg, %rsp, PS_XY + 144, %rsp, PS_T + 48
     F2MUL   %rsp, PS_XY + 96, %r12, 96, %rsp, PS_T
     SET_ONE %rsp, PS_T
     ZERO    %rsp, PS_T + 48, 48
@@ -2888,8 +2856,8 @@ LOCAL_FUNCTION crypto_bls_fp12_frobenius
     movzwl  2(%rax,%r13,4), %r15d           /* k */
     lea     (%rbp,%r14), %r8                /* conj: c0, then -c1 */
     COPY    %rsp, FR_T, %r8, 0, 48
-    lea     FR_T + 48(%rsp), %rdi
-    lea     48(%rbp,%r14), %rsi
+    lea     48(%rbp,%r14), %rdi
+    lea     FR_T + 48(%rsp), %rsi
     call    crypto_bls_fp_neg
     imul    $96, %r15, %rdx
     add     %r12, %rdx
@@ -7331,7 +7299,7 @@ END_FUNCTION crypto_bls_g1_double_standard
 
     .p2align 3
 /* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
-LOCAL_FUNCTION crypto_bls_fp_neg_standard
+LOCAL_FUNCTION crypto_bls_fp_neg
     UNWIND_END_PROLOGUE
     mov     %rdi, %rax
     mov     %rsi, %rdi
@@ -7370,7 +7338,7 @@ LOCAL_FUNCTION crypto_bls_fp_neg_standard
     mov     %r11, 40(%rdi)
     xor     %eax, %eax
     ret
-END_FUNCTION crypto_bls_fp_neg_standard
+END_FUNCTION crypto_bls_fp_neg
     .p2align 3
 896:
     BLS_FP_MODULUS

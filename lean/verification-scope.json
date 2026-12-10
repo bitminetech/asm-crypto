@@ -4687,10 +4687,10 @@
           "crypto_bls_fp_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/ARM64Equal.lean"
+          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/ARM64StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.ARM64.bls_fp_neg.equal"
+          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.ARM64.Standard.Actual.bls_fp_neg.equal"
         }
       },
       "linux-x86_64": {
@@ -4699,10 +4699,10 @@
           "crypto_bls_fp_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/X86Equal.lean"
+          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.X86_64.bls_fp_neg.equal"
+          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.X86_64.Standard.ActualRules.bls_fp_neg.equal"
         }
       },
       "linux-riscv64": {
@@ -4711,10 +4711,10 @@
           "crypto_bls_fp_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/RISCV64Equal.lean"
+          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/RISCV64StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.RISCV64.bls_fp_neg.equal"
+          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.RISCV64.Standard.Actual.bls_fp_neg.equal"
         }
       },
       "windows-arm64": {
@@ -4723,10 +4723,10 @@
           "crypto_bls_fp_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/ARM64Equal.lean"
+          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/ARM64StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.ARM64.bls_fp_neg.equal"
+          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.ARM64.Standard.Actual.bls_fp_neg.equal"
         }
       },
       "windows-x86_64": {
@@ -4735,10 +4735,10 @@
           "crypto_bls_fp_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/X86Equal.lean"
+          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.X86_64.bls_fp_neg.equal"
+          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.X86_64.Standard.ActualRules.bls_fp_neg.equal"
         }
       },
       "macos-arm64": {
@@ -4747,10 +4747,10 @@
           "crypto_bls_fp_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/ARM64Equal.lean"
+          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/ARM64StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.ARM64.bls_fp_neg.equal"
+          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.ARM64.Standard.Actual.bls_fp_neg.equal"
         }
       },
       "macos-x86_64": {
@@ -4759,10 +4759,10 @@
           "crypto_bls_fp_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/X86Equal.lean"
+          "crypto_bls_fp_neg": "lean/Proofs/BlsFpNeg/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.X86_64.bls_fp_neg.equal"
+          "crypto_bls_fp_neg": "Crypto.BlsFpNeg.X86_64.Standard.ActualRules.bls_fp_neg.equal"
         }
       }
     },

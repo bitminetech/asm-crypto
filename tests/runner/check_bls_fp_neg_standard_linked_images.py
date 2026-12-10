@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind the staged BLS Fp-neg entry and local modulus to seven rebuilt artifacts."""
+"""Bind the canonical BLS Fp-neg entry and local modulus to seven rebuilt artifacts."""
 
 import argparse
 import json
@@ -17,7 +17,7 @@ from check_arm64_artifacts import require
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = 'lean/Models/BlsFpNegStandardImage.lean'
-LEAF = 'crypto_bls_fp_neg_standard'
+LEAF = 'crypto_bls_fp_neg'
 EXPORTED = 'crypto_bls_sk_to_pk'
 MEMBER = 'bls12381.o'
 P = 0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab
@@ -263,7 +263,7 @@ def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
     if accelerated:
         _, baseline = verify(build, nm, objdump, lld, lld_link, ld64)
         require(all(models[isa] == baseline[isa] for isa in models),
-                "accelerated staged code or modulus differs from the baseline")
+                "accelerated canonical code or modulus differs from the baseline")
         models = baseline
     require((root / IMAGE).read_text(encoding="utf-8") == image_source(models),
             "BLS Fp neg linked images differ from the checked Lean source")

@@ -277,15 +277,11 @@ def image_source(models):
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
           lld_link="lld-link", ld64="ld64.lld", accelerated=False):
-    receipt, models = verify(build, nm, objdump, lld, lld_link, ld64, accelerated)
-    if accelerated:
-        _, baseline = verify(build, nm, objdump, lld, lld_link, ld64)
-        require(all(models[isa] == baseline[isa] for isa in models),
-                "accelerated legacy code or modulus differs from baseline")
-        models = baseline
-    require((root / IMAGE).read_text(encoding="utf-8") == image_source(models),
-            "BLS Fp neg linked images differ from the checked Lean source")
-    return receipt
+    # Keep the generic decoding helpers above for existing callers; bind this
+    # registration to the canonical input-first entry and its local pool.
+    from check_bls_fp_neg_standard_linked_images import check as canonical_check
+    return canonical_check(build, nm, root, objdump=objdump, lld=lld,
+                           lld_link=lld_link, ld64=ld64, accelerated=accelerated)
 
 
 if __name__ == "__main__":
