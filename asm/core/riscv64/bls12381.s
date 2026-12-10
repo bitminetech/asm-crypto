@@ -7402,3 +7402,19 @@ END_FUNCTION crypto_bls_fp_neg
     .p2align 3
 896:
     BLS_FP_MODULUS
+
+/* Staged common ABI: crypto_bls_fp_canonical_standard(a, result). */
+LOCAL_FUNCTION crypto_bls_fp_canonical_standard
+    ENTER   48
+    li      t0, 1
+    sd      t0, 0(sp)
+    sd      zero, 8(sp)
+    sd      zero, 16(sp)
+    sd      zero, 24(sp)
+    sd      zero, 32(sp)
+    sd      zero, 40(sp)
+    mv      a2, a1
+    mv      a1, sp
+    call    crypto_bls_fp_mul_standard
+    LEAVE   48
+END_FUNCTION crypto_bls_fp_canonical_standard
