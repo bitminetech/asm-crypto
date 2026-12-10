@@ -33,4 +33,18 @@ theorem parser_child_rejection_reference (base : Addr) (s : CPU) (access : Finit
   rw [parser_child_encoding base s access h] at bad
   exact Crypto.BlsFpFromBytes.reference_invalid _ (Nat.le_of_not_gt bad)
 
+
+theorem parser_child_rejection_ethlib (base : Addr) (s : CPU) (access : FiniteCopyAccess s)
+    (h : StandardParserCaller (parserTarget base) (finiteParserEntered base s))
+    (bad : ¬(parserChild h).valid)
+    (compressed : (Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes[0] &&& 0x80 ≠ 0)
+    (finite : (Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes[0] &&& 0x40 = 0) :
+    Crypto.BlsG1Uncompress.reference (Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes = none := by
+  let input := (Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes
+  have invalid := parser_child_rejection_reference base s access h bad
+  dsimp only at invalid
+  rw [← Crypto.BlsG1Uncompress.schedule_eq_reference,
+    Crypto.BlsG1Uncompress.schedule_finite input compressed finite, invalid]
+  rfl
+
 end Crypto.BlsG1Uncompress.RISCV64
