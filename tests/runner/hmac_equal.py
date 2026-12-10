@@ -1258,7 +1258,7 @@ def check_bls_fp_from_bytes_artifacts(build, nm, root):
                 for isa in ("arm64", "x86_64")} | {"linux-riscv64"}
     if set(baseline) != expected or set(accelerated) != expected - {"linux-riscv64"}:
         raise ValueError("BLS Fp parser requires seven baseline and six accelerated images")
-    return {**baseline, "accelerated": accelerated}
+    return {**baseline, **{target + "-sha": value for target, value in accelerated.items()}}
 
 
 class BlsFpFromBytesProof(Proof):
@@ -1266,14 +1266,17 @@ class BlsFpFromBytesProof(Proof):
     def claims(self):
         suffix = {"ARM64": "StandardARM64", "X86_64": "StandardX86_64",
                   "RISCV64": "StandardRISCV64"}
-        return {target: {"profile": profile, "theorems": {"crypto_bls_fp_from_bytes":
-                f"Crypto.BlsFpFromBytes.{suffix[isa]}.bls_fp_from_bytes_standard.equal"}}
-                for target, (isa, profile) in self.targets.items()}
-
-    @property
-    def theorems(self):
-        return super().theorems | {
-            "Crypto.BlsFpFromBytes.StandardADXX86_64.bls_fp_from_bytes_standard.equal"}
+        claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_from_bytes":
+                  f"Crypto.BlsFpFromBytes.{suffix[isa]}.bls_fp_from_bytes_standard.equal"}}
+                  for target, (isa, profile) in self.targets.items()}
+        for target, (isa, profile) in self.targets.items():
+            if isa == "RISCV64":
+                continue
+            variant = "StandardADXX86_64" if isa == "X86_64" else suffix[isa]
+            claims[target + "-sha"] = {"profile": profile + " accelerated",
+                "theorems": {"crypto_bls_fp_from_bytes":
+                    f"Crypto.BlsFpFromBytes.{variant}.bls_fp_from_bytes_standard.equal"}}
+        return claims
 
 
 BLS_FP_FROM_BYTES = BlsFpFromBytesProof(
@@ -1834,10 +1837,6 @@ def expected_statement(proof=HMAC):
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
     for theorem in theorems:
-        requirements = theorem.removesuffix(".equal") + ".requirements"
-        examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
-    if proof.name == "bls-fp-from-bytes":
-        theorem = "Crypto.BlsFpFromBytes.StandardADXX86_64.bls_fp_from_bytes_standard.equal"
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
     if proof.name == "p256-public-key":
