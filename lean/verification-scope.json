@@ -8097,6 +8097,179 @@
     "expected_manifest_sha256_variable": "BLS_FP_MUL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-mul.json"
   },
+  "bls_fp_add_standard_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/RISCVStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.RISCV64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp_add_standard"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsFpAdd.ethlibReference",
+      "upstream": "Ethereum EthLib",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "module": "lean/Proofs/BlsFpAdd/EthLibAdapter.lean"
+    },
+    "image": "lean/Models/BlsFpAddStandardImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp_add_standard_linked_images.py",
+    "expected_statement": "tests/runner/lean/ExpectedBlsFpAddStandardAmbient.lean",
+    "runtime_binding": "The caller establishes the linked leaf entry, exact code and modulus record, core ABI return state and target CPU profile. Both 48-byte inputs are canonical and their readable buffers may overlap. The result is disjoint from inputs, code, constants, and return linkage. The x86-64 result must be readable after writes. The machine state retains its ambient memory and permissions. RV64 executes on the pinned Sail RAM board.",
+    "expected_manifest_variable": "BLS_FP_ADD_STANDARD_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP_ADD_STANDARD_EXPECTED_MANIFEST_SHA256"
+  },
   "bls_fp_mul_standard_equal": {
     "proof_id": "equal",
     "targets": {

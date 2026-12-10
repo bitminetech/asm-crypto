@@ -723,6 +723,7 @@ BLS_FP_NEG = BlsFpNegProof(
         "crypto_bls_g2_decode",
         "crypto_bls_g2_compress",
         "crypto_bls_fp_mul",
+        "crypto_bls_fp_add_standard",
         "crypto_bls_fp_mul_standard",
         "crypto_bls_fp_add",
         "crypto_bls_fp_sub",
@@ -1268,6 +1269,38 @@ BLS_FP_MUL = Proof(
     result_functions=BLS_FP_NEG.result_functions,
 )
 
+
+
+def check_bls_fp_add_standard_artifacts(build, nm, root):
+    from check_bls_fp_add_standard_linked_images import check_all_profiles
+    return check_all_profiles(build, nm, root)
+
+
+class BlsFpAddStandardProof(Proof):
+    @property
+    def claims(self):
+        suffixes = {
+            "ARM64": "ARM64.Standard.Ambient",
+            "RISCV64": "RISCV64.Standard.Ambient",
+            "X86_64": "X86_64.Standard.Ambient",
+        }
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            suffix = suffixes[isa]
+            claims[target] = {"profile": profile, "theorems": {self.functions[0]:
+                f"Crypto.BlsFpAdd.{suffix}.bls_fp_add_standard.equal"}}
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {self.functions[0]:
+                    f"Crypto.BlsFpAdd.{suffix}.bls_fp_add_standard.equal"}}
+        return claims
+
+
+BLS_FP_ADD_STANDARD = BlsFpAddStandardProof(
+    "bls-fp-add-standard", "BlsFpAdd", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_add_standard",), check_bls_fp_add_standard_artifacts, KECCAK.targets,
+    module="BlsFpAddStandardEqual", review_name="bls-fp-add-standard",
+    result_functions=BLS_FP_NEG.result_functions,
+)
 
 
 def check_bls_fp_mul_standard_artifacts(build, nm, root):
@@ -2205,6 +2238,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeSubAmbient.lean").read_text()
     if proof.name == "ed25519-fe-mul":
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeMulStandard.lean").read_text()
+    if proof.name == "bls-fp-add-standard":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpAddStandardAmbient.lean").read_text()
     if proof.name == "bls-fp-mul-standard":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpMulStandardAmbient.lean").read_text()
     if proof.name == "bls-fp-pow":
@@ -2557,16 +2592,16 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-fp-mul-standard"}:
+    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-fp-mul-standard", "bls-fp-add-standard"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name == "bls-fp-mul-standard":
+    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
-            raise ValueError("BLS standard multiplication Sail claim audit differs")
+            raise ValueError(f"{proof.name} Sail claim audit differs")
     bridge = {}
     if proof.name == "ed25519-fe-mul":
         bridge_names = set(ed25519_fe_mul_bridge_checks()["rfc8032_field_axiom_audit"])
@@ -2797,6 +2832,7 @@ def main():
     selection.add_argument("--p256-mod-mul", dest="proof", action="store_const", const=P256_MOD_MUL)
     selection.add_argument("--secp256k1-mod-mul", dest="proof", action="store_const", const=SECP256K1_MOD_MUL)
     selection.add_argument("--bls-fp-mul", dest="proof", action="store_const", const=BLS_FP_MUL)
+    selection.add_argument("--bls-fp-add-standard", dest="proof", action="store_const", const=BLS_FP_ADD_STANDARD)
     selection.add_argument("--bls-fp-mul-standard", dest="proof", action="store_const", const=BLS_FP_MUL_STANDARD)
     selection.add_argument("--bls-fp2-mul", dest="proof", action="store_const", const=BLS_FP2_MUL)
     selection.add_argument("--bls-fp2-square", dest="proof", action="store_const", const=BLS_FP2_SQUARE)
