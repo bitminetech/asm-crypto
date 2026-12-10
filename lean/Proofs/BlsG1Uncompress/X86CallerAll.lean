@@ -66,7 +66,9 @@ private theorem bad_infinity_header {fast : Bool} {base : Val} {rights : Authori
     rw [UInt8.toBitVec_and] at bit
     change _ &&& 64#8 = 0#8 at bit
     have widen (x : BitVec 8) (eq : x &&& 64#8 = 0#8) : x.zeroExtend 64 &&& 64#64 = 0#64 := by
-      bv_decide
+      have all : ∀ i : Fin 256, let b : BitVec 8 := ⟨i⟩;
+          b &&& 64#8 = 0#8 → b.zeroExtend 64 &&& 64#64 = 0#64 := by decide +kernel
+      exact all x.toFin eq
     exact inf (widen _ bit)
   have head : (callerEncoded s)[0] ≠ 0xc0 := by
     intro eq

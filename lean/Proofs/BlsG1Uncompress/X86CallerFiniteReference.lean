@@ -30,7 +30,9 @@ theorem caller_compression_bit {fast : Bool} {base : Val} {rights : Authority} {
   rw [UInt8.toBitVec_and] at octet
   change _ &&& 128#8 = 0#8 at octet
   have widen (b : BitVec 8) (h : b &&& 128#8 = 0#8) : b.zeroExtend 64 &&& 128#64 = 0#64 := by
-    bv_decide
+    have all : ∀ i : Fin 256, let x : BitVec 8 := ⟨i⟩;
+        x &&& 128#8 = 0#8 → x.zeroExtend 64 &&& 128#64 = 0#64 := by decide +kernel
+    exact all b.toFin h
   exact compressed (widen _ octet)
 
 theorem caller_finite_bit {fast : Bool} {base : Val} {rights : Authority} {s : Cpu}
@@ -42,7 +44,9 @@ theorem caller_finite_bit {fast : Bool} {base : Val} {rights : Authority} {s : C
   rw [UInt8.toBitVec_and]
   change _ &&& 64#8 = 0#8
   have narrow (b : BitVec 8) (h : b.zeroExtend 64 &&& 64#64 = 0#64) : b &&& 64#8 = 0#8 := by
-    bv_decide
+    have all : ∀ i : Fin 256, let x : BitVec 8 := ⟨i⟩;
+        x.zeroExtend 64 &&& 64#64 = 0#64 → x &&& 64#8 = 0#8 := by decide +kernel
+    exact all b.toFin h
   exact narrow _ finite
 
 theorem caller_requested_sign {fast : Bool} {base : Val} {rights : Authority} {s : Cpu}
@@ -52,7 +56,9 @@ theorem caller_requested_sign {fast : Bool} {base : Val} {rights : Authority} {s
   rw [caller_header_octet res]
   have bit (b : BitVec 8) :
       (b.zeroExtend 64 >>> (5 : Nat)) &&& 1#64 = if b &&& 32#8 = 0#8 then 0#64 else 1#64 := by
-    bv_decide
+    have all : ∀ i : Fin 256, let x : BitVec 8 := ⟨i⟩;
+        (x.zeroExtend 64 >>> (5 : Nat)) &&& 1#64 = if x &&& 32#8 = 0#8 then 0#64 else 1#64 := by decide +kernel
+    exact all b.toFin
   rw [bit]
   by_cases clear : (callerEncoded s)[0] &&& 0x20 = 0
   · have h := congrArg UInt8.toBitVec clear

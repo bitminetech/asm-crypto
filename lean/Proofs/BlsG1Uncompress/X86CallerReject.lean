@@ -1,4 +1,5 @@
 import Proofs.BlsG1Uncompress.X86CallerReturn
+import Proofs.BlsG1Uncompress.X86InfinityScan
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 6000000
@@ -63,7 +64,8 @@ theorem caller_header_word {fast : Bool} {base : Val} {s : Cpu} {rights : Author
   have byte := capture_outside_frame resources _ outside
   change (step readHeader (execute capture s)).regs.get .r12 = _
   rw [h.header, c.input, c.memory, read_byte, read_byte, byte]
-  have mask (octet : BitVec 8) : octet.zeroExtend 64 &&& 255#64 = octet.zeroExtend 64 := by bv_decide
+  have mask (octet : BitVec 8) : octet.zeroExtend 64 &&& 255#64 = octet.zeroExtend 64 :=
+    zero_extend_low_mask (k := 8) octet (by decide) (by decide)
   exact mask _
 
 set_option maxHeartbeats 120000 in
@@ -79,7 +81,9 @@ theorem caller_uncompressed_reference {fast : Bool} {base : Val} {s : Cpu} {righ
     apply UInt8.toBitVec_inj.mp
     rw [UInt8.toBitVec_and]
     change octet &&& 128#8 = 0#8
-    bv_decide
+    have all : ∀ i : Fin 256, let x : BitVec 8 := ⟨i⟩;
+        x.zeroExtend 64 &&& 128#64 = 0#64 → (UInt8.ofBitVec x).toBitVec &&& 128#8 = 0#8 := by decide +kernel
+    exact all octet.toFin h
   simp only [callerEncoded, Crypto.BlsG1Uncompress.ARM64.readMemoryBytes, Vector.getElem_ofFn,
     show BitVec.ofNat 64 0 = 0#64 by rfl, BitVec.add_zero, Crypto.X86_64.byteView_read]
   exact uncompressed _ plain

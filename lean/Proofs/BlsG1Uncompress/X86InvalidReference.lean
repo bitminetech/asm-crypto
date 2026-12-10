@@ -28,7 +28,9 @@ theorem invalid_infinity_reference (s : Cpu)
     simp only [byteView_read] at h ⊢
     apply UInt8.toBitVec_inj.mp
     simp only [UInt8.toBitVec_ofBitVec]
-    bv_decide
+    have all : ∀ i : Fin 256, let x : BitVec 8 := ⟨i⟩;
+        x.zeroExtend 64 &&& 255#64 = 192#64 → x = 192#8 := by decide +kernel
+    exact all (s.mem.read (s.regs.get .rdi)).toFin h
   have compressed : input[0] &&& 0x80 ≠ 0 := by rw [head]; decide
   have infinity : input[0] &&& 0x40 ≠ 0 := by rw [head]; decide
   rw [← Crypto.BlsG1Uncompress.schedule_eq_reference input,
@@ -55,7 +57,9 @@ theorem valid_infinity_reference (s : Cpu)
     simp only [byteView_read] at h ⊢
     apply UInt8.toBitVec_inj.mp
     simp only [UInt8.toBitVec_ofBitVec]
-    bv_decide
+    have all : ∀ i : Fin 256, let x : BitVec 8 := ⟨i⟩;
+        x.zeroExtend 64 &&& 255#64 = 192#64 → x = 192#8 := by decide +kernel
+    exact all (s.mem.read (s.regs.get .rdi)).toFin h
   have compressed : input[0] &&& 0x80 ≠ 0 := by rw [head]; decide
   have infinity : input[0] &&& 0x40 ≠ 0 := by rw [head]; decide
   rw [← Crypto.BlsG1Uncompress.schedule_eq_reference input,

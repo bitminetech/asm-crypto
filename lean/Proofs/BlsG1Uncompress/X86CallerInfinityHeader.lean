@@ -97,12 +97,9 @@ theorem caller_infinity_header_paired {fast : Bool} {base : Val} {ra rb : Author
     rw [caller_header_octet left]
     have h (x : BitVec 8) : HeaderTest.infinityHeader.taken (x.zeroExtend 64) =
         decide (x.zeroExtend 64 ≠ 192#64) := by
-      clear * - x
-      simp only [HeaderTest.taken, decide_not, BitVec.sub_eq_add_neg]
-      by_cases hit : x.zeroExtend 64 = 192#64
-      · simp [hit]
-      · simp [hit]
-        bv_decide
+      have all : ∀ i : Fin 256, let b : BitVec 8 := ⟨i⟩;
+          HeaderTest.infinityHeader.taken (b.zeroExtend 64) = decide (b.zeroExtend 64 ≠ 192#64) := by decide +kernel
+      exact all x.toFin
     exact h _
   have last {o s t : Cpu} (f : BeforeInfinity o s) (e : HeaderRoute s t .infinityHeader)
       (atTest : s.rip = base + 0x35#64) (equ : (callerHeaderState o).regs.get .r12 = (callerHeaderState a).regs.get .r12) :
