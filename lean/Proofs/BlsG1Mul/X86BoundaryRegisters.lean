@@ -95,7 +95,7 @@ theorem final_layouts (base : Val) (s : Cpu) (live : s.ms = none) :
   have a := final_arguments_effect s live
   simp only [finalEntry,called,Crypto.BlsG1Add.Standard.X86_64.stackRegion,Crypto.BlsG1Add.Standard.X86_64.linkRegion,Crypto.BlsG1Add.X86_64.layout]
   simp (config := {decide := true}) [Regs.get_set_ne,Regs.get_set_same,a.stack,a.left,a.right,a.destination,addStack,callSlot]
-  all_goals first | rfl | bv_omega | (congr 1 <;> bv_omega)
+  all_goals first | rfl | bv_omega
 
 theorem final_entry_link (base : Val) (s : Cpu) (live : s.ms = none) :
     (finalEntry base s).mem.readSize .q (Crypto.BlsG1Add.Standard.X86_64.linkRegion (finalEntry base s)).base = base+687#64 := by
@@ -157,7 +157,7 @@ theorem final_layouts (base : Val) (s : Cpu) (live : s.ms = none) :
   have a := final_arguments_effect s live
   simp only [finalEntry,called,Crypto.BlsG1Add.Standard.X86_64.ADX.stackRegion,Crypto.BlsG1Add.Standard.X86_64.ADX.linkRegion,Crypto.BlsG1Add.X86_64.layout]
   simp (config := {decide := true}) [Regs.get_set_ne,Regs.get_set_same,a.stack,a.left,a.right,a.destination,addStack,callSlot]
-  all_goals first | rfl | bv_omega | (congr 1 <;> bv_omega)
+  all_goals first | rfl | bv_omega
 
 theorem final_entry_link (base : Val) (s : Cpu) (live : s.ms = none) :
     (finalEntry base s).mem.readSize .q (Crypto.BlsG1Add.Standard.X86_64.ADX.linkRegion (finalEntry base s)).base = base+687#64 := by
