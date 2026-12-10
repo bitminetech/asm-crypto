@@ -17,7 +17,7 @@ LAYOUT = {'arm64': (183, 1824), 'x86_64': (62, 2207), 'riscv64': (243, 2474)}
 ACCELERATED_LAYOUT = {'arm64': LAYOUT['arm64'], 'x86_64': (62, 2099)}
 
 
-def extract(build, nm='llvm-nm'):
+def _extract(build, nm):
     tools = (nm, 'llvm-objdump', 'ld.lld', 'lld-link', 'ld64.lld')
     baseline, models = binder.verify(build, *tools, leaf=LEAF, layout=LAYOUT)
     accelerated, fast = binder.verify(build, *tools, leaf=LEAF, layout=ACCELERATED_LAYOUT,
@@ -36,8 +36,14 @@ def extract(build, nm='llvm-nm'):
     return receipt, source.replace('end Crypto.BlsFpMul.Standard', '\n'.join(lines) + 'end Crypto.BlsFpMul.Standard')
 
 
+def extract(build, nm='llvm-nm'):
+    """Return the checked Lean image text for linked callers."""
+    _, image = _extract(build, nm)
+    return image
+
+
 def check(build, nm, root):
-    receipt, image = extract(build, nm)
+    receipt, image = _extract(build, nm)
     binder.require((root / IMAGE.relative_to(binder.ROOT)).read_text(encoding='utf-8') == image,
                    'standard BLS Fp multiplication images differ from checked source')
     return receipt
@@ -49,7 +55,6 @@ if __name__ == '__main__':
     parser.add_argument('--generate', action='store_true')
     args = parser.parse_args()
     if args.generate:
-        _, image = extract(args.build)
-        IMAGE.write_text(image, encoding='utf-8')
+        IMAGE.write_text(extract(args.build), encoding='utf-8')
     else:
         print(json.dumps(check(args.build, 'llvm-nm', binder.ROOT), indent=2, sort_keys=True))
