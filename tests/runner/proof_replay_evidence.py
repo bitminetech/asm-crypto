@@ -474,15 +474,15 @@ RECIPES = {
         "Proofs.ChaCha20",
         "tests/runner/lean/CheckChaCha20.lean",
     ),
-    "ed25519-fe-sub": (
-        "Proofs.Ed25519SubEqual",
-        "tests/runner/lean/CheckEd25519FeSub.lean",
-        "tests/runner/lean/CheckEd25519SubRFC.lean",
-    ),
     "curve25519-sub": (
         "Proofs.Curve25519Sub",
         "tests/runner/lean/Curve25519SubVectors.lean",
         "tests/runner/lean/CheckCurve25519Sub.lean",
+        "lean/Proofs/Ed25519SubEqual.lean",
+        "tests/runner/lean/CheckEd25519FeSub.lean",
+        "tests/runner/lean/CheckEd25519SubRFC.lean",
+        "tests/runner/check_ed25519_fe_sub_supporting_proofs.sh",
+        "tests/runner/test_ed25519_fe_sub_gate.py",
     ),
     "hkdf": (
         "Proofs.HKDFSHA256",
@@ -580,6 +580,7 @@ PROOF_JOBS = {
     "ed25519-fe-add": "x25519-add",
     "ed25519-fe-freeze": "x25519-add",
     "ed25519-fe-mul": "x25519-mul",
+    "ed25519-fe-sub": "curve25519-sub",
     "ed25519-scalar-add": "modular-add",
     "ed25519-scalar-sub": "modular-sub",
     "hkdf-sha256": "hkdf",
