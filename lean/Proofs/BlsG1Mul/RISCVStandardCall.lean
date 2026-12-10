@@ -29,6 +29,42 @@ theorem call_effect (s : CPU) (base : Addr) (target : Int) (off : Nat)
     Crypto.RISCV64.CPU.reg, pc, BitVec.ofNat_add]
   all_goals bv_omega
 
+private def referenceImages : Crypto.RISCV64.Linked.Images Image where
+  bytes
+    | .main => Crypto.BlsG1MulProfileImage.riscvInstructions
+    | .add r => r.bytes
+    | .double r => r.bytes
+  address := fun _ => 0
+  decoder
+    | .main => Crypto.P256.PointMul.RISCV64.decodeChunk
+    | .add _ | .double _ => decodeChild
+
+theorem calls_checked (entry : CPU) :
+    checkFragment (imagesAt entry) .main 82 doubleCall = true ∧
+    checkFragment (imagesAt entry) .main 184 addCall = true ∧
+    checkFragment (imagesAt entry) .main 200 finalCall = true := by
+  change checkFragment referenceImages .main 82 doubleCall = true ∧
+    checkFragment referenceImages .main 184 addCall = true ∧
+    checkFragment referenceImages .main 200 finalCall = true
+  decide +kernel
+
+theorem call_replay (entry s : CPU) (target : Int) (off : Nat)
+    (checked : checkFragment (imagesAt entry) .main off [linkedCall target off] = true)
+    (loaded : Crypto.RISCV64.Linked.Loaded (imagesAt entry) s.mem)
+    (executable : Crypto.Poly1305.RISCV64.CodeGrants
+      ((imagesAt entry).bytes .main) ((imagesAt entry).address .main) s)
+    (pc : s.pc = entry.pc + BitVec.ofNat 64 off) :
+    Crypto.RISCV64.Linked.Replay (imagesAt entry) s
+      (Crypto.X25519.Invert.RISCV64.observations [linkedCall target off] s)
+      (execute [linkedCall target off] s) := by
+  apply Crypto.RISCV64.Linked.fragment_replay checked pc loaded executable
+  simp [linkedCall, Crypto.X25519.Invert.RISCV64.DataGrants,
+    Op.accesses, Crypto.AES128CTR.RISCV64.Op.accesses,
+    Crypto.Poly1305.RISCV64.Op.accesses, Crypto.ChaCha20.RISCV64.Op.accesses,
+    Crypto.HMACSHA256.RISCV64.Op.accesses]
+
+#print axioms call_replay
+#print axioms calls_checked
 #print axioms calls_exact
 #print axioms call_effect
 end Crypto.BlsG1Mul.Standard.RISCV64
