@@ -36,13 +36,13 @@ private theorem transfer_reg (s : CPU) (r : Reg) (away : r ≠ 28#5) :
 private theorem advance_frame (s : CPU) (r : Reg)
     (a : r ≠ 29#5) (b : r ≠ 30#5) (c : r ≠ 7#5) :
     (execute copyAdvance s).reg r = s.reg r := by
-  rw [advance_effect]
+  rw [copy_advance_effect]
   change (((s.put 29#5 _).put 30#5 _).put 7#5 _).reg r = _
   rw [reg_other _ _ _ _ c, reg_other _ _ _ _ b, reg_other _ _ _ _ a]
 
 private theorem branch_frame (s : CPU) (r : Reg) :
     (execute copyBranch s).reg r = s.reg r := by
-  rw [branch_effect]
+  rw [copy_branch_effect]
   split <;> rfl
 
 theorem copy_frame (s : CPU) (r : Reg)
@@ -61,7 +61,7 @@ theorem copy_pointers (s : CPU) :
   have av : (execute copyAdvance m).reg 29#5 = m.reg 29#5 + 8#64 ∧
       (execute copyAdvance m).reg 30#5 = m.reg 30#5 + 8#64 ∧
       (execute copyAdvance m).reg 7#5 = m.reg 7#5 - 1#64 := by
-    rw [advance_effect]
+    rw [copy_advance_effect]
     let t := ((m.put 29#5 (m.reg 29#5 + 8#64)).put 30#5 (m.reg 30#5 + 8#64)).put
       7#5 (m.reg 7#5 - 1#64)
     change t.reg 29#5 = _ ∧ t.reg 30#5 = _ ∧ t.reg 7#5 = _
@@ -77,9 +77,9 @@ theorem copy_pc (s : CPU) :
   let m := execute copyTransfer s
   let n := execute copyAdvance m
   have mp : m.pc = s.pc + 8#64 := by rw [show m = execute copyTransfer s from rfl, transfer_effect]
-  have np : n.pc = m.pc + 6#64 := by rw [show n = execute copyAdvance m from rfl, advance_effect]
+  have np : n.pc = m.pc + 6#64 := by rw [show n = execute copyAdvance m from rfl, copy_advance_effect]
   have nc : n.reg 7#5 = s.reg 7#5 - 1#64 := by
-    rw [show n = execute copyAdvance m from rfl, advance_effect]
+    rw [show n = execute copyAdvance m from rfl, copy_advance_effect]
     let t := ((m.put 29#5 (m.reg 29#5 + 8#64)).put 30#5 (m.reg 30#5 + 8#64)).put
       7#5 (m.reg 7#5 - 1#64)
     change t.reg 7#5 = _
@@ -87,7 +87,7 @@ theorem copy_pc (s : CPU) :
     exact transfer_reg s 7#5 (by decide)
   rw [copy_run]
   change (execute copyBranch n).pc = _
-  rw [branch_effect, nc]
+  rw [copy_branch_effect, nc]
   split <;> simp only
   · rw [np, mp]
     bv_omega

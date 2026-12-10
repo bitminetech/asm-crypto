@@ -45,25 +45,25 @@ def copyBranch := copyControl.drop 3
 theorem control_split : copyControl = copyAdvance ++ copyBranch :=
   (List.take_append_drop 3 copyControl).symm
 
-theorem advance_exact : copyAdvance =
+theorem copy_advance_exact : copyAdvance =
     [scalar (.addi 29 29 8) 2, scalar (.addi 30 30 8) 2,
      scalar (.addi 7 7 (-1#64)) 2] := by
   rw [copyAdvance, control_exact]
   rfl
 
-theorem branch_exact : copyBranch = [scalar (.branch .ne 7 0 (-14#64)) 4] := by
+theorem copy_branch_exact : copyBranch = [scalar (.branch .ne 7 0 (-14#64)) 4] := by
   rw [copyBranch, control_exact]
   rfl
 
 theorem advance_memory (s : CPU) : (execute copyAdvance s).mem = s.mem := by
-  simp (config := {decide := true}) [advance_exact, execute, Op.step, scalar,
+  simp (config := {decide := true}) [copy_advance_exact, execute, Op.step, scalar,
     Crypto.Poly1305.RISCV64.scalar, Crypto.AES128CTR.RISCV64.Op.step,
     Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
     Crypto.RISCV64.CPU.put, Crypto.RISCV64.CPU.advance, Crypto.RISCV64.CPU.reg]
 
 theorem branch_memory (s : CPU) : (execute copyBranch s).mem = s.mem := by
-  simp (config := {decide := true}) [branch_exact, execute, Op.step, scalar,
+  simp (config := {decide := true}) [copy_branch_exact, execute, Op.step, scalar,
     Crypto.Poly1305.RISCV64.scalar, Crypto.AES128CTR.RISCV64.Op.step,
     Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
