@@ -16,6 +16,12 @@ def oneSetup (second : Bool) : List Instr :=
    ⟨.lea .q .rdx (fromReg .rsp (if second then 192#64 else 144#64)),8⟩]
 def onePhase (second : Bool) : List Instr := oneSetup second ++ copyOne 6
 
+theorem one_literal_is_child_pool (base : Val) :
+    Crypto.BlsG1Add.Standard.X86_64.oneRegion (addBase base) = (⟨oneLiteral base,48⟩ : Region) := by
+  unfold Crypto.BlsG1Add.Standard.X86_64.oneRegion oneLiteral addBase Crypto.BlsG1MulProfileImage.x86AddDelta
+  apply congrArg (fun x : Val => (⟨x,48⟩ : Region))
+  bv_omega
+
 theorem one_images : span 56 14 = onePhase false ∧ span 70 14 = onePhase true ∧
     checkFragment 213 (onePhase false) = true ∧ checkFragment 274 (onePhase true) = true := by decide +kernel
 
@@ -44,6 +50,7 @@ theorem one_materialized (base : Val) (s : Cpu) (second : Bool) (live : s.ms = n
   have result := copy_one (execute (oneSetup second) s) setup.2.2.2.2.2 pv dv ap 6 (by decide)
   simpa [onePhase,Crypto.Poly1305.X86_64.execute_append] using result
 
+#print axioms one_literal_is_child_pool
 #print axioms one_images
 #print axioms one_setup
 #print axioms one_materialized
