@@ -44,7 +44,7 @@ private theorem pop_events (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms = 
     rw [pop_step _ _ live, following, restore_sp _ _ kept]
     rfl
 
-private theorem return_events (ok : Bool) (s : Cpu) (live : s.ms = none) :
+theorem return_events (ok : Bool) (s : Cpu) (live : s.ms = none) :
     observations (ReturnLane ok) s =
       (s.rip, ⟨.mov .d (.reg .rax) (.imm (if ok then 0 else 10)), 5⟩, []) ::
       (s.rip + 5#64, ⟨.bin .add .q (.reg .rsp) (.imm 216), 7⟩, []) ::
@@ -93,7 +93,7 @@ theorem checked_supported {off : Nat} {ops : List Instr} (check : checkFragment 
   induction ops generalizing off with
   | nil => simp
   | cons head tail ih =>
-    simp only [checkFragment, Bool.and_eq_true] at check
+    simp only [checkFragment, checkFragmentIn, Bool.and_eq_true] at check
     intro i there s
     rcases List.mem_cons.mp there with rfl | later
     · have shape := Crypto.BlsG1Neg.X86_64.wrapper_form check.1.1.2

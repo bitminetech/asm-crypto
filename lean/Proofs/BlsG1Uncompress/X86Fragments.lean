@@ -13,12 +13,14 @@ open Crypto.X86_64.FieldReplay (loaded decodeAt fetch_loaded Replay)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Keccak256 (byteLength)
 
-def checkFragment : Nat → List Instr → Bool
+def checkFragmentIn (bytes : List (Array UInt8)) : Nat → List Instr → Bool
   | _, [] => true
   | off, i :: tail =>
-      decide (decodeAt decodeChunk x86Instructions off = some i ∧ off + i.len ≤ byteLength x86Instructions ∧ off < 2 ^ 64) &&
+      decide (decodeAt decodeChunk bytes off = some i ∧ off + i.len ≤ byteLength bytes ∧ off < 2 ^ 64) &&
         (Crypto.Poly1305.X86_64.scalarShape i.op).isSome &&
-        (tail.isEmpty || Crypto.X86_64.linear i) && checkFragment (off + i.len) tail
+        (tail.isEmpty || Crypto.X86_64.linear i) && checkFragmentIn bytes (off + i.len) tail
+
+abbrev checkFragment := checkFragmentIn x86Instructions
 
 def DataGrants (rights : Authority) : List Instr → Cpu → Prop
   | [], _ => True
@@ -39,12 +41,12 @@ private theorem earlier_live (code : List Instr) (s : Cpu) (after : (execute cod
   | nil => exact after
   | cons i tail ih => exact before_live s i (ih (step i s) after)
 
-theorem keep_fetch_image {s : Cpu} {i : Instr} {base : Val} {rights : Authority}
-    {data : List DataAccess} (image : loaded x86Instructions base s)
-    (code : CodeAuthority x86Instructions base rights) (form : LocalForm i)
+theorem keep_fetch_image {bytes : List (Array UInt8)} {s : Cpu} {i : Instr} {base : Val} {rights : Authority}
+    {data : List DataAccess} (image : loaded bytes base s)
+    (code : CodeAuthority bytes base rights) (form : LocalForm i)
     (live : s.ms = none) (reported : localAccesses s i = some data)
     (access : PermittedAccesses rights s i data) :
-    loaded x86Instructions base (step i s) := by
+    loaded bytes base (step i s) := by
   obtain ⟨effect, touched, memory, _⟩ := local_memory_effect i s s.mem data form live reported (fun _ _ => rfl)
   intro j inside
   let p := base + BitVec.ofNat 64 j
@@ -58,15 +60,15 @@ theorem keep_fetch_image {s : Cpu} {i : Instr} {base : Val} {rights : Authority}
   exact image j inside
 
 set_option maxRecDepth 8192 in
-theorem wrapper_replay {base : Val} {rights : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
-    (check : checkFragment off ops = true) (pc : s.rip = base + BitVec.ofNat 64 off)
-    (image : loaded x86Instructions base s) (entry : CodeAuthority x86Instructions base rights)
+theorem wrapper_replay_image {bytes : List (Array UInt8)} {base : Val} {rights : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
+    (check : checkFragmentIn bytes off ops = true) (pc : s.rip = base + BitVec.ofNat 64 off)
+    (image : loaded bytes base s) (entry : CodeAuthority bytes base rights)
     (grants : DataGrants rights ops s) (done : (execute ops s).ms = none) :
-    ∃ events, Replay decodeChunk x86Instructions base rights s ops events (execute ops s) := by
+    ∃ events, Replay decodeChunk bytes base rights s ops events (execute ops s) := by
   induction ops generalizing s off with
   | nil => exact ⟨[], .nil _⟩
   | cons i tail ih =>
-    simp only [checkFragment, Bool.and_eq_true, decide_eq_true_eq] at check
+    simp only [checkFragmentIn, Bool.and_eq_true, decide_eq_true_eq] at check
     obtain ⟨⟨⟨⟨parsed, size, fit⟩, supported⟩, linear⟩, rest⟩ := check
     have form := wrapper_form supported
     obtain ⟨⟨data, observed, allowed⟩, remaining⟩ := grants
@@ -88,6 +90,13 @@ theorem wrapper_replay {base : Val} {rights : Authority} {s : Cpu} {off : Nat} {
       obtain ⟨_, later⟩ := ih rest nextPC still remaining done
       exact ⟨_, .step live fetch form observed access later⟩
 
+
+theorem wrapper_replay {base : Val} {rights : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
+    (check : checkFragment off ops = true) (pc : s.rip = base + BitVec.ofNat 64 off)
+    (image : loaded x86Instructions base s) (entry : CodeAuthority x86Instructions base rights)
+    (grants : DataGrants rights ops s) (done : (execute ops s).ms = none) :
+    ∃ events, Replay decodeChunk x86Instructions base rights s ops events (execute ops s) :=
+  wrapper_replay_image check pc image entry grants done
 
 theorem replay_preserves_image {base : Val} {rights : Authority} {s t : Cpu}
     {ops : List Instr} {events : List Crypto.X86_64.Event}
