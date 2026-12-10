@@ -598,11 +598,11 @@ END_FUNCTION crypto_bls_fp_sqrt
 
 
 
-/* crypto_bls_fp_to_bytes(bytes, a): the 48 big-endian bytes of a (Fp.toBytesBE). */
+/* crypto_bls_fp_to_bytes(a, bytes): the 48 big-endian bytes of a (Fp.toBytesBE). */
 LOCAL_FUNCTION crypto_bls_fp_to_bytes
     ENTER   0, 48
-    mov     x19, x0
-    mov     x0, x1
+    mov     x19, x1
+    nop
     mov     x1, sp
     bl      crypto_bls_fp_canonical
     ldp     x9, x10, [sp]
@@ -1056,7 +1056,7 @@ FUNCTION crypto_bls_g1_compress
     IS_ZERO x20, 96, 48
     cset    x21, eq
     C2      crypto_bls_g1_affine, x20, 0, sp, GC_XY
-    C2      crypto_bls_fp_to_bytes, x19, 0, sp, GC_XY
+    C2      crypto_bls_fp_to_bytes, sp, GC_XY, x19, 0
     C2      crypto_bls_fp_sign_bit, sp, GC_XY + 48, sp, GC_BIT
     ldr     x9, [sp, #GC_BIT]
     ldrb    w10, [x19]
@@ -2895,8 +2895,8 @@ FUNCTION crypto_bls_g2_compress
     IS_ZERO x19, 192, 96
     cset    x21, eq
     C2      crypto_bls_g2_affine, x19, 0, sp, HC_XY
-    C2      crypto_bls_fp_to_bytes, x20, 0, sp, HC_XY + 48     /* c1 */
-    C2      crypto_bls_fp_to_bytes, x20, 48, sp, HC_XY          /* c0 */
+    C2      crypto_bls_fp_to_bytes, sp, HC_XY + 48, x20, 0 /* c1 */
+    C2      crypto_bls_fp_to_bytes, sp, HC_XY, x20, 48 /* c0 */
     C2      crypto_bls_fp2_sign_bit, sp, HC_BIT, sp, HC_XY + 96
     ldr     x9, [sp, #HC_BIT]
     ldrb    w10, [x20]
@@ -3500,10 +3500,10 @@ FUNCTION crypto_bls_hash_to_g2
     IS_ZERO x23, HW_P + 192, 96
     b.eq    7f
     C2      crypto_bls_g2_affine, x23, HW_P, sp, HG_XY
-    C2      crypto_bls_fp_to_bytes, x22, 0, sp, HG_XY
-    C2      crypto_bls_fp_to_bytes, x22, 48, sp, HG_XY + 48
-    C2      crypto_bls_fp_to_bytes, x22, 96, sp, HG_XY + 96
-    C2      crypto_bls_fp_to_bytes, x22, 144, sp, HG_XY + 144
+    C2      crypto_bls_fp_to_bytes, sp, HG_XY, x22, 0
+    C2      crypto_bls_fp_to_bytes, sp, HG_XY + 48, x22, 48
+    C2      crypto_bls_fp_to_bytes, sp, HG_XY + 96, x22, 96
+    C2      crypto_bls_fp_to_bytes, sp, HG_XY + 144, x22, 144
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0, HG_SIZE
 7:  mov     x0, #CRYPTO_BLS_POINT_AT_INFINITY

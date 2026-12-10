@@ -681,11 +681,11 @@ END_FUNCTION crypto_bls_fp_sqrt
 
 
 
-/* crypto_bls_fp_to_bytes(bytes, a): the 48 big-endian bytes of a (Fp.toBytesBE). */
+/* crypto_bls_fp_to_bytes(a, bytes): the 48 big-endian bytes of a (Fp.toBytesBE). */
 LOCAL_FUNCTION crypto_bls_fp_to_bytes
     ENTER   48
-    mv      s1, a0
-    mv      a0, a1
+    mv      s1, a1
+    nop
     mv      a1, sp
     call    crypto_bls_fp_canonical
     .irp i, 0, 1, 2, 3, 4, 5
@@ -1122,7 +1122,7 @@ FUNCTION crypto_bls_g1_compress
     slli    s3, s3, 6
     addi    s3, s3, 0x80
     C2      crypto_bls_g1_affine, s1, 0, sp, GC_XY
-    C2      crypto_bls_fp_to_bytes, s2, 0, sp, GC_XY
+    C2      crypto_bls_fp_to_bytes, sp, GC_XY, s2, 0
     C2      crypto_bls_fp_sign_bit, sp, GC_XY + 48, sp, GC_BIT
     ld      t0, GC_BIT(sp)
     lbu     t1, 0(s2)
@@ -1826,8 +1826,8 @@ FUNCTION crypto_bls_g2_compress
     slli    s3, s3, 6
     addi    s3, s3, 0x80
     C2      crypto_bls_g2_affine, s1, 0, sp, HC_XY
-    C2      crypto_bls_fp_to_bytes, s2, 0, sp, HC_XY + 48 # c1
-    C2      crypto_bls_fp_to_bytes, s2, 48, sp, HC_XY # c0
+    C2      crypto_bls_fp_to_bytes, sp, HC_XY + 48, s2, 0 # c1
+    C2      crypto_bls_fp_to_bytes, sp, HC_XY, s2, 48 # c0
     C2      crypto_bls_fp2_sign_bit, sp, HC_BIT, sp, HC_XY + 96
     ld      t0, HC_BIT(sp)
     lbu     t1, 0(s2)
@@ -2437,10 +2437,10 @@ FUNCTION crypto_bls_hash_to_g2
     IS_ZERO s5, HW_P + 192, 96
     beqz    t0, 7f
     C2      crypto_bls_g2_affine, s5, HW_P, sp, HG_XY
-    C2      crypto_bls_fp_to_bytes, s4, 0, sp, HG_XY
-    C2      crypto_bls_fp_to_bytes, s4, 48, sp, HG_XY + 48
-    C2      crypto_bls_fp_to_bytes, s4, 96, sp, HG_XY + 96
-    C2      crypto_bls_fp_to_bytes, s4, 144, sp, HG_XY + 144
+    C2      crypto_bls_fp_to_bytes, sp, HG_XY, s4, 0
+    C2      crypto_bls_fp_to_bytes, sp, HG_XY + 48, s4, 48
+    C2      crypto_bls_fp_to_bytes, sp, HG_XY + 96, s4, 96
+    C2      crypto_bls_fp_to_bytes, sp, HG_XY + 144, s4, 144
     li      a0, CRYPTO_OK
 9:  LEAVE   HG_SIZE
 7:  li      a0, CRYPTO_BLS_POINT_AT_INFINITY

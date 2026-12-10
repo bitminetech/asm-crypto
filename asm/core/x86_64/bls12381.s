@@ -618,13 +618,12 @@ END_FUNCTION crypto_bls_fp_sqrt
 
 
 
-/* crypto_bls_fp_to_bytes(bytes, a): the 48 big-endian bytes of a (Fp.toBytesBE). */
+/* crypto_bls_fp_to_bytes(a, bytes): the 48 big-endian bytes of a (Fp.toBytesBE). */
 .set FT_N, 0
 .set FT_SIZE, 56
 LOCAL_FUNCTION crypto_bls_fp_to_bytes
     ENTER   FT_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rdi
+    mov     %rsi, %rbx
     lea     FT_N(%rsp), %rsi
     call    crypto_bls_fp_canonical
     .irp i, 0, 1, 2, 3, 4, 5
@@ -632,6 +631,8 @@ LOCAL_FUNCTION crypto_bls_fp_to_bytes
     bswap   %rax
     mov     %rax, 40-8*\i(%rbx)
     .endr
+    xor     %eax, %eax
+    nop
     LEAVE   FT_SIZE
 END_FUNCTION crypto_bls_fp_to_bytes
 
@@ -1089,7 +1090,7 @@ FUNCTION crypto_bls_g1_compress
     mov     $0xC0, %eax
     cmove   %rax, %r12
     C2      crypto_bls_g1_affine, %rbx, 0, %rsp, GC_XY
-    C2      crypto_bls_fp_to_bytes, %rbp, 0, %rsp, GC_XY
+    C2      crypto_bls_fp_to_bytes, %rsp, GC_XY, %rbp, 0
     C2      crypto_bls_fp_sign_bit, %rsp, GC_XY + 48, %rsp, GC_BIT
     mov     GC_BIT(%rsp), %rax
     shl     $5, %eax
@@ -1714,8 +1715,8 @@ FUNCTION crypto_bls_g2_compress
     mov     $0xC0, %eax
     cmove   %rax, %r12
     C2      crypto_bls_g2_affine, %rbx, 0, %rsp, HC_XY
-    C2      crypto_bls_fp_to_bytes, %rbp, 0, %rsp, HC_XY + 48
-    C2      crypto_bls_fp_to_bytes, %rbp, 48, %rsp, HC_XY
+    C2      crypto_bls_fp_to_bytes, %rsp, HC_XY + 48, %rbp, 0
+    C2      crypto_bls_fp_to_bytes, %rsp, HC_XY, %rbp, 48
     C2      crypto_bls_fp2_sign_bit, %rsp, HC_BIT, %rsp, HC_XY + 96
     mov     HC_BIT(%rsp), %rax
     shl     $5, %eax
@@ -2309,10 +2310,10 @@ FUNCTION crypto_bls_hash_to_g2
     IS_ZERO %r14, HW_P + 192, 96
     jz      7f
     C2      crypto_bls_g2_affine, %r14, HW_P, %rsp, HG_XY
-    C2      crypto_bls_fp_to_bytes, %r13, 0, %rsp, HG_XY
-    C2      crypto_bls_fp_to_bytes, %r13, 48, %rsp, HG_XY + 48
-    C2      crypto_bls_fp_to_bytes, %r13, 96, %rsp, HG_XY + 96
-    C2      crypto_bls_fp_to_bytes, %r13, 144, %rsp, HG_XY + 144
+    C2      crypto_bls_fp_to_bytes, %rsp, HG_XY, %r13, 0
+    C2      crypto_bls_fp_to_bytes, %rsp, HG_XY + 48, %r13, 48
+    C2      crypto_bls_fp_to_bytes, %rsp, HG_XY + 96, %r13, 96
+    C2      crypto_bls_fp_to_bytes, %rsp, HG_XY + 144, %r13, 144
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   HG_SIZE
 7:  mov     $CRYPTO_BLS_POINT_AT_INFINITY, %eax
