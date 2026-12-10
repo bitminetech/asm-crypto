@@ -1056,7 +1056,7 @@ LOCAL_FUNCTION crypto_ed25519_fe_add
     add     x3, x3, x11
     stp     x3, x4, [x2]
     stp     x5, x6, [x2, #16]
-    mov     x0, xzr
+    mov     x0, #0
     ret
 END_FUNCTION crypto_ed25519_fe_add
 
