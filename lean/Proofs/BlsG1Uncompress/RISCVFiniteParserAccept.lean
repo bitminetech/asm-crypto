@@ -74,4 +74,28 @@ theorem parser_accept_output {base : Addr} {actual out : CPU}
   simpa only [c, parserChild, parser_output_region_view, Crypto.BlsFp6Mul.RISCV64.view_mem,
     Crypto.BlsFpMul.RISCV64.readLimbs, Crypto.BlsFp6Mul.RISCV64.restricted_read64] using output
 
+
+set_option maxHeartbeats 1000000 in
+theorem parser_accept_return {base : Addr} {actual out : CPU}
+    (h : StandardParserCaller base actual) (valid : (parserChild h).valid)
+    (seen : Crypto.BlsFpFromBytes.StandardRISCV64.finished (parserChild h).cpu =
+      view (Crypto.BlsFpFromBytes.StandardRISCV64.scope base (parserChild h).cpu) out) :
+    out.reg 10#5 = 0#64 ∧ out.pc = actual.reg 1#5 ∧ out.reg 2#5 = actual.reg 2#5 := by
+  let c := parserChild h
+  have ready := Crypto.BlsFpFromBytes.StandardRISCV64.call_ready c valid
+  obtain ⟨w, returned⟩ := ready.native_mul
+  obtain ⟨a, b, d, path⟩ := Crypto.BlsFpFromBytes.StandardRISCV64.accept_replay c valid ready w returned
+  have result := Crypto.BlsFpFromBytes.StandardRISCV64.accept_result c valid ready path returned
+    (Crypto.RISCV64.BorrowAgreement.refl _ _)
+  have status := congrArg (fun u : CPU => u.reg 10#5) seen
+  have pc := congrArg (fun u : CPU => u.pc) seen
+  have stack := congrArg (fun u : CPU => u.reg 2#5) seen
+  simp only [Crypto.BlsFp6Mul.RISCV64.view_register, Crypto.BlsFp6Mul.RISCV64.view_pc] at status pc stack
+  have inputReg (r : Crypto.RISCV64.Reg) : c.cpu.reg r = actual.reg r := by
+    exact Crypto.BlsFp6Mul.RISCV64.view_register _ _ _
+  have good : Crypto.BlsFpFromBytes.status (Crypto.BlsFpFromBytes.StandardRISCV64.inputBytes c) = 0#64 :=
+    Crypto.BlsFpFromBytes.status_valid _ valid
+  exact ⟨status.symm.trans (result.1.trans good), pc.symm.trans (result.2.2.1.trans (inputReg _)),
+    stack.symm.trans (result.2.2.2.1.trans (inputReg _))⟩
+
 end Crypto.BlsG1Uncompress.RISCV64
