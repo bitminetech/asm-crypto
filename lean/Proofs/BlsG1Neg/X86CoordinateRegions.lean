@@ -19,15 +19,6 @@ theorem Invocation.sourceOutput {accelerated : Bool} {base : Val} (c : Invocatio
   intro p both
   exact c.disjoint p ⟨coordinate_inside c.sourceExtent i both.1, coordinate_inside c.destinationExtent j both.2⟩
 
-theorem Invocation.sourceSaved {accelerated : Bool} {base : Val} (c : Invocation accelerated base) (i : Fin 3) :
-    (copyRegion (coordinate (xSource c.cpu) i) 6).Disjoint (copyRegion (savedAddress c.cpu) 6) := by
-  intro p both
-  have source := coordinate_inside c.sourceExtent i both.1
-  have frame : (frameRegion c.cpu).Contains p := by
-    apply frame_piece_inside c.cpu c.frameExtent 64 48 (by decide) (by decide) p
-    simpa [saved_frame, copyRegion] using both.2
-  exact c.separation p (.inr (.inr (.inr (.inl source)))) (.inr frame)
-
 theorem Invocation.outputStage {accelerated : Bool} {base : Val} (c : Invocation accelerated base) (i : Fin 3) :
     (copyRegion (coordinate (xDestination c.cpu) i) 6).Disjoint (copyRegion (stageAddress c.cpu) 6) := by
   intro p both

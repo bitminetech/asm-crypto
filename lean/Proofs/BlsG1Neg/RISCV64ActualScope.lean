@@ -17,7 +17,7 @@ open LeanRV64D
 
 abbrev fpCode := Crypto.BlsFpNeg.StandardImage.riscvInstructions
 
-def frameRegion (s : CPU) : Region := ⟨frameBase s, 160⟩
+def frameRegion (s : CPU) : Region := ⟨frameBase s, 112⟩
 def wrapperRegion (base : Addr) : Region := ⟨base, byteLength image + 2⟩
 def fpCodeRegion (base : Addr) : Region := Crypto.BlsFpNeg.RISCV64.Standard.Actual.codeRegion (calleeBase base)
 def poolRegion (base : Addr) : Region := Crypto.BlsFpNeg.RISCV64.Standard.Actual.modulusRegion (calleeBase base)

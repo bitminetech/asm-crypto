@@ -7,8 +7,8 @@ open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsG1Neg.ARM64 (Word wholePoint pointAt coordinate coordinateRegion coordinate_valid coordinate_inside)
 open Crypto.Poly1305.ARM64 (routineImage)
 
-def frameRegion (s : Arm64.State) : Region := ⟨s.sp - 144#64, 144⟩
-def wrapperRegion (base : Word) : Region := ⟨base, 184⟩
+def frameRegion (s : Arm64.State) : Region := ⟨s.sp - 96#64, 96⟩
+def wrapperRegion (base : Word) : Region := ⟨base, 160⟩
 def childRegion (base : Word) := Crypto.BlsFpNeg.ARM64.Standard.Actual.imageRegion (childBase base)
 def modulusRegion (base : Word) := Crypto.BlsFpNeg.ARM64.Standard.Actual.modulusRegion (childBase base)
 def scope (base : Word) (s : Arm64.State) : BorrowScope where
@@ -29,7 +29,7 @@ structure Invocation (base : Word) where
   childValid : (childRegion base).Valid
   modulusValid : (modulusRegion base).Valid
   stackAligned : cpu.spAligned = true
-  frameAligned : (cpu.sp - 96#64) &&& 15#64 = 0#64
+  frameAligned : (cpu.sp - 48#64) &&& 15#64 = 0#64
   returnAligned : (cpu.readReg64 .lr).toNat % 4 = 0
   inputAligned : (cpu.readReg64 .x0).toNat % 8 = 0
   outputAligned : (cpu.readReg64 .x1).toNat % 8 = 0

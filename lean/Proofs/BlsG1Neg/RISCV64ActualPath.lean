@@ -14,7 +14,7 @@ theorem native_path {base : Addr} (c : Invocation base) :
     ∃ early middle late, Executed c early middle late := by
   obtain ⟨a, writes⟩ := prefix_replay c.cpu c.pc c.wrapperLoaded c.code_grants (invocation_grants c)
   obtain ⟨loadedImage, granted⟩ := writes.keeps_code c.wrapperLoaded c.code_grants
-  have atCall : (prepared c.cpu).pc = base + BitVec.ofNat 64 116 := by
+  have atCall : (prepared c.cpu).pc = base + BitVec.ofNat 64 96 := by
     rw [prepared_pc, c.pc]
   obtain ⟨edge, jump⟩ := fragment_replay call_checked atCall loadedImage granted (call_grants _)
   have edgePath : Replay image base (prepared c.cpu) [call] edge (called c.cpu) := jump
@@ -25,7 +25,7 @@ theorem native_path {base : Addr} (c : Invocation base) :
   obtain ⟨fieldEvents, field⟩ := fragment_replay field_checked pc calleeLoaded calleeCode c.field_grants
   have fieldRun : Replay fpCode (calleeBase base) (called c.cpu) fpProgram fieldEvents (afterFp c.cpu) := field
   obtain ⟨resumed, resumedCode⟩ := replay_keeps_code fieldRun wrapperLoaded wrapperCode
-  have retPC : (afterFp c.cpu).pc = base + BitVec.ofNat 64 120 := by
+  have retPC : (afterFp c.cpu).pc = base + BitVec.ofNat 64 100 := by
     rw [c.childSerial.2.1]; rfl
   obtain ⟨last, finished⟩ := fragment_replay return_checked retPC resumed resumedCode (epilogue_grants c)
   exact ⟨a ++ edge, fieldEvents, last, ⟨⟨entered, fieldRun, finished⟩⟩⟩

@@ -11,9 +11,9 @@ open Crypto.Poly1305.RISCV64
 open Crypto.X25519.Add.RISCV64 (execute_append)
 
 def Site.loopOffset : Site → Nat
-  | .x => 38
-  | .z => 66
-  | .y => 92
+  | .x => 18
+  | .z => 46
+  | .y => 72
 
 theorem Site.loop_checked (site : Site) :
     checkFragment image site.loopOffset Crypto.BlsG1Neg.RISCV64.copyWord = true := by
@@ -23,22 +23,22 @@ theorem entry_checked :
     checkFragment image 0 entry = true := by decide +kernel
 
 theorem x_setup_checked :
-    checkFragment image 32 (copyX.take 3) = true := by decide +kernel
+    checkFragment image 12 (copyX.take 3) = true := by decide +kernel
 
 theorem z_setup_checked :
-    checkFragment image 56 (copyZ.take 3) = true := by decide +kernel
+    checkFragment image 36 (copyZ.take 3) = true := by decide +kernel
 
 theorem y_setup_checked :
-    checkFragment image 84 (stage.take 3) = true := by decide +kernel
+    checkFragment image 64 (stage.take 3) = true := by decide +kernel
 
 theorem arguments_checked :
-    checkFragment image 110 arguments = true := by decide +kernel
+    checkFragment image 90 arguments = true := by decide +kernel
 
 theorem call_checked :
-    checkFragment image (116 : Nat) [call] = true := by decide +kernel
+    checkFragment image (96 : Nat) [call] = true := by decide +kernel
 
 theorem return_checked :
-    checkFragment image ((116 : Nat) + 4) afterCall = true := by decide +kernel
+    checkFragment image ((96 : Nat) + 4) afterCall = true := by decide +kernel
 
 set_option maxRecDepth 8192 in
 theorem copy_replay (site : Site) {base : Addr} (n : Nat) (s : CPU)

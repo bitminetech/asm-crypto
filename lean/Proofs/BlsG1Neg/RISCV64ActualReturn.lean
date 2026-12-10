@@ -9,17 +9,17 @@ open Crypto.HMACSHA256.ARM64 (writeWords_word)
 open Crypto.Poly1305.RISCV64 (execute)
 
 set_option maxRecDepth 8192 in
-theorem Invocation.savedWord {base : Addr} (c : Invocation base) (i : Fin 13) :
-    (afterFp c.cpu).mem.read64 ((afterFp c.cpu).reg 2#5 + BitVec.ofNat 64 (48 + 8 * i.val)) = c.cpu.reg (savedReg i) := by
+theorem Invocation.savedWord {base : Addr} (c : Invocation base) (i : Fin 3) :
+    (afterFp c.cpu).mem.read64 ((afterFp c.cpu).reg 2#5 + BitVec.ofNat 64 (48 + 8 * i.val)) = c.cpu.reg (frameReg i) := by
   have child := c.childSerial
-  have savedValid : (copyRegion (frameBase c.cpu + 48#64) 13).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
+  have savedValid : (copyRegion (frameBase c.cpu + 48#64) 3).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
   have stageValid : (copyRegion (frameBase c.cpu) 6).Valid := by simpa [copyRegion, stageRegion] using c.stageValid
-  have stageApart : (copyRegion (frameBase c.cpu + 48#64) 13).Disjoint (copyRegion (frameBase c.cpu) 6) := by
+  have stageApart : (copyRegion (frameBase c.cpu + 48#64) 3).Disjoint (copyRegion (frameBase c.cpu) 6) := by
     intro p both
-    apply Crypto.HMACSHA256.regionSlices_disjoint (frameRegion c.cpu) 0 48 48 104 c.frameExtent (by decide) (by change 48 + 104 ≤ 160; decide) p
+    apply Crypto.HMACSHA256.regionSlices_disjoint (frameRegion c.cpu) 0 48 48 24 c.frameExtent (by decide) (by change 48 + 24 ≤ 112; decide) p
     exact ⟨by simpa [Crypto.HMACSHA256.regionSlice, frameRegion, copyRegion] using both.2,
       by simpa [Crypto.HMACSHA256.regionSlice, frameRegion, copyRegion] using both.1⟩
-  have out (j : Fin 3) : (copyRegion (frameBase c.cpu + 48#64) 13).Disjoint
+  have out (j : Fin 3) : (copyRegion (frameBase c.cpu + 48#64) 3).Disjoint
       (copyRegion (coordinate (destination c.cpu) j) 6) := by
     intro p both
     apply c.frameDestination p
@@ -38,10 +38,10 @@ theorem Invocation.savedWord {base : Addr} (c : Invocation base) (i : Fin 13) :
     disjoint_words_unchanged _ savedValid (by simpa [copyRegion, coordinateRegion, coordinate] using coordinate_valid c.outputExtent 2) (by simpa [coordinate] using out 2) i]
   have xvalid : (copyRegion (destination c.cpu) 6).Valid := by
     simpa [copyRegion, coordinateRegion, coordinate] using coordinate_valid c.outputExtent 0
-  have xapart : (copyRegion (frameBase c.cpu + 48#64) 13).Disjoint (copyRegion (destination c.cpu) 6) := by
+  have xapart : (copyRegion (frameBase c.cpu + 48#64) 3).Disjoint (copyRegion (destination c.cpu) 6) := by
     simpa [coordinate] using out 0
   rw [disjoint_words_unchanged _ savedValid xvalid xapart i, frameMemory]
-  exact writeWords_word _ _ _ 13 i.val i.isLt (by decide)
+  exact writeWords_word _ _ _ 3 i.val i.isLt (by decide)
 
 
 def complete (s : CPU) := execute afterCall (afterFp s)
@@ -50,8 +50,8 @@ private theorem status_frame (s : CPU) : (clearStatus s).reg 2#5 = s.reg 2#5 := 
   change (s.put 10#5 0#64).reg 2#5 = _
   simp (config := {decide := true})
 
-private theorem returned_stack (s : CPU) : (afterFrame s).reg 2#5 = s.reg 2#5 + 160#64 := by
-  change ((restoredWords s).put 2#5 (s.reg 2#5 + 160#64)).reg 2#5 = _
+private theorem returned_stack (s : CPU) : (afterFrame s).reg 2#5 = s.reg 2#5 + 112#64 := by
+  change ((restoredWords s).put 2#5 (s.reg 2#5 + 112#64)).reg 2#5 = _
   simp (config := {decide := true})
 
 private theorem returned_pc (s : CPU) :
@@ -63,7 +63,7 @@ set_option maxRecDepth 8192 in
 theorem Invocation.finished {base : Addr} (c : Invocation base) :
     (complete c.cpu).reg 10#5 = 0#64 ∧ (complete c.cpu).reg 2#5 = c.cpu.reg 2#5 ∧
     (complete c.cpu).pc = c.cpu.reg 1#5 ∧
-    (∀ i : Fin 13, (complete c.cpu).reg (savedReg i) = c.cpu.reg (savedReg i)) ∧
+    (∀ i : Fin 3, (complete c.cpu).reg (frameReg i) = c.cpu.reg (frameReg i)) ∧
     (complete c.cpu).mem = (afterFp c.cpu).mem := by
   have frame : complete c.cpu = afterFrame (clearStatus (afterFp c.cpu)) := return_effect _
   have clearMem (s : CPU) : (clearStatus s).mem = s.mem := rfl

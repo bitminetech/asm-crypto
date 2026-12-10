@@ -14,8 +14,8 @@ theorem Invocation.wrapperRights {accelerated : Bool} {base : Val} (c : Invocati
   refine ⟨?_, c.nonWritableCode⟩
   intro j hj
   exact c.permitsCode _ (.inl (caller_region_contains_offset _ c.wrapperExtent j (by
-    have size : byteLength (image accelerated) = 328 := by cases accelerated <;> decide +kernel
-    change j < 328
+    have size : byteLength (image accelerated) = 301 := by cases accelerated <;> decide +kernel
+    change j < 301
     simpa only [size] using hj)))
 
 theorem Invocation.childRights {accelerated : Bool} {base : Val} (c : Invocation accelerated base) :
@@ -46,7 +46,7 @@ theorem Invocation.callReplay {accelerated : Bool} {base : Val} (c : Invocation 
     · rintro _ ⟨j, hj, rfl⟩
       change j < 5 at hj
       rw [site, BitVec.add_assoc, ← BitVec.ofNat_add]
-      have size : byteLength (image accelerated) = 328 := by cases accelerated <;> decide +kernel
+      have size : byteLength (image accelerated) = 301 := by cases accelerated <;> decide +kernel
       apply c.wrapperRights.code
       rw [size]
       simp only [callOffset]
@@ -60,7 +60,7 @@ theorem Invocation.callReplay {accelerated : Bool} {base : Val} (c : Invocation 
       obtain ⟨j, hj, rfl⟩ := hp
       apply c.permitsWrite _ (.inr ?_)
       apply caller_region_contains_offset _ c.frameExtent j
-      change j < 112
+      change j < 64
       change j < 8 at hj
       omega
   exact .step (r := .wrapper) pre.2.2.2.2 fetch (.directCall _ rfl) rfl rights (.nil _)

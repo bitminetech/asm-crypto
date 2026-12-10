@@ -59,21 +59,21 @@ theorem prepared_y (s : Cpu) (live : s.ms = none)
     (zSrcValid : (copyRegion (s.regs.get .rdi + 96#64) 6).Valid)
     (zDstValid : (copyRegion (s.regs.get .rsi + 96#64) 6).Valid)
     (yValid : (copyRegion (s.regs.get .rdi + 48#64) 6).Valid)
-    (stackValid : (copyRegion (s.regs.get .rsp - 104#64) 6).Valid)
+    (stackValid : (copyRegion (s.regs.get .rsp - 56#64) 6).Valid)
     (xDisjoint : (copyRegion (s.regs.get .rdi) 6).Disjoint (copyRegion (s.regs.get .rsi) 6))
     (zDisjoint : (copyRegion (s.regs.get .rdi + 96#64) 6).Disjoint (copyRegion (s.regs.get .rsi + 96#64) 6))
-    (yStack : (copyRegion (s.regs.get .rdi + 48#64) 6).Disjoint (copyRegion (s.regs.get .rsp - 104#64) 6))
+    (yStack : (copyRegion (s.regs.get .rdi + 48#64) 6).Disjoint (copyRegion (s.regs.get .rsp - 56#64) 6))
     (yX : (copyRegion (s.regs.get .rdi + 48#64) 6).Disjoint (copyRegion (s.regs.get .rsi) 6))
     (yZ : (copyRegion (s.regs.get .rdi + 48#64) 6).Disjoint (copyRegion (s.regs.get .rsi + 96#64) 6))
     (pushedPreserves : Crypto.BlsFpNeg.X86_64.Standard.memoryWords (pushed s) (s.regs.get .rdi + 48#64) =
       Crypto.BlsFpNeg.X86_64.Standard.memoryWords s (s.regs.get .rdi + 48#64)) :
-    Crypto.BlsFpNeg.X86_64.Standard.memoryWords (prepared s) (s.regs.get .rsp - 104#64) =
+    Crypto.BlsFpNeg.X86_64.Standard.memoryWords (prepared s) (s.regs.get .rsp - 56#64) =
       Crypto.BlsFpNeg.X86_64.Standard.memoryWords s (s.regs.get .rdi + 48#64) := by
   let m0 := (pushed s).mem
   let m1 := Crypto.BlsG1Neg.X86_64.copiedMemory 6 m0 (s.regs.get .rdi) (s.regs.get .rsi)
   let m2 := Crypto.BlsG1Neg.X86_64.copiedMemory 6 m1 (s.regs.get .rdi + 96#64) (s.regs.get .rsi + 96#64)
   let y := s.regs.get .rdi + 48#64
-  let stack := s.regs.get .rsp - 104#64
+  let stack := s.regs.get .rsp - 56#64
   have stage : Crypto.BlsFpNeg.X86_64.Standard.memoryWords
       {s with mem := Crypto.BlsG1Neg.X86_64.copiedMemory 6 m2 y stack} stack =
       Crypto.BlsFpNeg.X86_64.Standard.memoryWords {s with mem := m2} y :=
@@ -93,24 +93,6 @@ theorem prepared_y (s : Cpu) (live : s.ms = none)
         {s with mem := Crypto.BlsG1Neg.X86_64.copiedMemory 6 m2 y stack} stack := by
     simpa only [Crypto.BlsFpNeg.X86_64.Standard.memoryWords, m0, m1, m2, y, stack, BitVec.add_zero] using read
   exact first.trans (stage.trans (keepZ.trans (keepX.trans pushedPreserves)))
-
-theorem push_preserves_words (s : Cpu) (source : Val)
-    (sourceValid : (copyRegion source 6).Valid)
-    (savedValid : (copyRegion (Crypto.HMACSHA256.X86_64.savedBase s) 6).Valid)
-    (disjoint : (copyRegion source 6).Disjoint (copyRegion (Crypto.HMACSHA256.X86_64.savedBase s) 6)) :
-    Crypto.BlsFpNeg.X86_64.Standard.memoryWords (pushed s) source =
-      Crypto.BlsFpNeg.X86_64.Standard.memoryWords s source := by
-  have view (t : Cpu) : Crypto.BlsFpNeg.X86_64.Standard.memoryWords t source =
-      Crypto.BlsFpNeg.ARM64.readWords (byteView t.mem) source := by
-    simp only [Crypto.BlsFpNeg.X86_64.Standard.memoryWords, Crypto.BlsFpNeg.ARM64.readWords, byteView_read64]
-  rw [view, view]
-  apply Crypto.BlsG1Neg.ARM64.words_from_cells sourceValid
-  intro p inside
-  have outside := Crypto.ARM64.Imported.caller_outside_delta _ savedValid p
-    (fun hit => disjoint p ⟨inside, hit⟩)
-  have eq : (pushed s).mem.read p = s.mem.read p := by
-    exact Crypto.HMACSHA256.X86_64.frame_saved_outside .key s p outside
-  simp [byteView, Arm64.Memory.ofFn, eq]
 
 theorem write_link_preserves_words (s : Cpu) (source slot value : Val)
     (sourceValid : (copyRegion source 6).Valid)
@@ -133,18 +115,18 @@ set_option maxHeartbeats 2000000 in
 theorem called_y (accelerated : Bool) (base : Val) (s : Cpu)
     (pc : s.rip = base) (live : s.ms = none)
     (target : canonical (base + BitVec.ofInt 64 (childDelta accelerated)) = true)
-    (stackValid : (copyRegion (s.regs.get .rsp - 104#64) 6).Valid)
-    (linkValid : (⟨s.regs.get .rsp - 112#64, 8⟩ : Region).Valid)
-    (disjoint : (copyRegion (s.regs.get .rsp - 104#64) 6).Disjoint
-      (⟨s.regs.get .rsp - 112#64, 8⟩ : Region))
-    (preparedCorrect : Crypto.BlsFpNeg.X86_64.Standard.memoryWords (prepared s) (s.regs.get .rsp - 104#64) =
+    (stackValid : (copyRegion (s.regs.get .rsp - 56#64) 6).Valid)
+    (linkValid : (⟨s.regs.get .rsp - 64#64, 8⟩ : Region).Valid)
+    (disjoint : (copyRegion (s.regs.get .rsp - 56#64) 6).Disjoint
+      (⟨s.regs.get .rsp - 64#64, 8⟩ : Region))
+    (preparedCorrect : Crypto.BlsFpNeg.X86_64.Standard.memoryWords (prepared s) (s.regs.get .rsp - 56#64) =
       Crypto.BlsFpNeg.X86_64.Standard.memoryWords s (s.regs.get .rdi + 48#64)) :
-    Crypto.BlsFpNeg.X86_64.Standard.memoryWords (called accelerated s) (s.regs.get .rsp - 104#64) =
+    Crypto.BlsFpNeg.X86_64.Standard.memoryWords (called accelerated s) (s.regs.get .rsp - 56#64) =
       Crypto.BlsFpNeg.X86_64.Standard.memoryWords s (s.regs.get .rdi + 48#64) := by
   have pre := prefix_public s live
-  have preserve := write_link_preserves_words (prepared s) (s.regs.get .rsp - 104#64)
-    (s.regs.get .rsp - 112#64) (base + 308#64) stackValid linkValid disjoint
-  have slot : (prepared s).regs.get .rsp - 8#64 = s.regs.get .rsp - 112#64 := by
+  have preserve := write_link_preserves_words (prepared s) (s.regs.get .rsp - 56#64)
+    (s.regs.get .rsp - 64#64) (base + 291#64) stackValid linkValid disjoint
+  have slot : (prepared s).regs.get .rsp - 8#64 = s.regs.get .rsp - 64#64 := by
     rw [pre.2.2.1, BitVec.sub_sub]
     rfl
   rw [call_effect accelerated base s pc live target, slot]
@@ -152,7 +134,6 @@ theorem called_y (accelerated : Bool) (base : Val) (s : Cpu)
 
 #print axioms called_y
 #print axioms write_link_preserves_words
-#print axioms push_preserves_words
 #print axioms prepared_y
 #print axioms copied_preserves_words
 #print axioms copied_words

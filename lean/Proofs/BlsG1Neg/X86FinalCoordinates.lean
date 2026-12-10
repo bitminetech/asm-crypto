@@ -21,7 +21,7 @@ theorem Invocation.calledCoordinate {accelerated : Bool} {base : Val} (c : Invoc
     rw [pre.2.2.1]
     simp [linkAddress, BitVec.sub_sub]
   have keep := write_link_preserves_words (prepared c.cpu) (coordinate (xDestination c.cpu) i)
-    (linkAddress c.cpu) (base + 308#64) (c.outputValid i) c.yDomain.linkValid (c.outputLink i)
+    (linkAddress c.cpu) (base + 291#64) (c.outputValid i) c.yDomain.linkValid (c.outputLink i)
   rw [call_effect accelerated base c.cpu c.pc c.live c.childCanonical, slot]
   exact keep
 

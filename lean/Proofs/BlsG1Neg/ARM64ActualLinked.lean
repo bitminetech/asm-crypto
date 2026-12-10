@@ -51,16 +51,16 @@ theorem replay_linked {base : Word} {routine : Image} {s t : Arm64.State} {ops :
 
 set_option maxRecDepth 8192 in
 theorem fetched_call {base : Word} {s : Arm64.State}
-    (pc : s.pc = base + BitVec.ofNat 64 144) (live : s.status = .Running)
+    (pc : s.pc = base + BitVec.ofNat 64 132) (live : s.status = .Running)
     (loaded : (Image.wrapper.program base).CodeLoaded s.mem) :
     LinkedExecution base s [instructionObservation call s] (execute call s) := by
   have declared : (Image.wrapper.program base).fetch s.pc = some call := by
-    have atSite : (s.pc - base).toNat = 144 := by
+    have atSite : (s.pc - base).toNat = 132 := by
       rw [pc, address_delta]
       decide +kernel
     change (((Image.wrapper.program base).readWordOff (s.pc - base).toNat).bind Arm64.decode) = _
     rw [atSite]
-    change Crypto.Poly1305.ARM64.decodeAt (routineImage Crypto.BlsG1Neg.ARM64Actual.image) 144 = some call
+    change Crypto.Poly1305.ARM64.decodeAt (routineImage Crypto.BlsG1Neg.ARM64Actual.image) 132 = some call
     decide +kernel
   have after : (execute call s).status = .Running := by
     change (runDecoded [call] s).status = _

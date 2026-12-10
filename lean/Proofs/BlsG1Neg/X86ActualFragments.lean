@@ -84,6 +84,6 @@ theorem wrapper_replay {accelerated : Bool} {base : Val} {rights : Authority} {s
       exact ⟨_, .step live fetch form observed access later⟩
 
 theorem prefix_checked (accelerated : Bool) : checkFragment accelerated 0 beforeCall = true := by cases accelerated <;> decide +kernel
-theorem suffix_checked (accelerated : Bool) : checkFragment accelerated 308 afterCall = true := by cases accelerated <;> decide +kernel
+theorem suffix_checked (accelerated : Bool) : checkFragment accelerated 291 afterCall = true := by cases accelerated <;> decide +kernel
 
 end Crypto.BlsG1Neg.X86Profiles

@@ -15,8 +15,8 @@ theorem Invocation.childCanonical {accelerated : Bool} {base : Val} (c : Invocat
     simpa [childRegion] using inside
 
 theorem Invocation.resumeCanonical {accelerated : Bool} {base : Val} (c : Invocation accelerated base) :
-    canonical (base + 308#64) = true := by
-  have inside := caller_region_contains_offset (wrapperRegion base) c.wrapperExtent 308 (by simp [wrapperRegion])
+    canonical (base + 291#64) = true := by
+  have inside := caller_region_contains_offset (wrapperRegion base) c.wrapperExtent 291 (by simp [wrapperRegion])
   exact (c.permitsCode _ (.inl (by simpa [wrapperRegion] using inside))).1
 
 theorem Invocation.yCanonical {accelerated : Bool} {base : Val} (c : Invocation accelerated base) :
@@ -49,7 +49,7 @@ theorem Invocation.childSerial {accelerated : Bool} {base : Val} (c : Invocation
     let out := afterFp accelerated c.cpu
     byteView out.mem = writeWords (byteView (called accelerated c.cpu).mem)
       (c.cpu.regs.get .rsi + 48#64) (Crypto.BlsFpNeg.negateWords original) ∧
-    out.ms = none ∧ out.rip = base + 308#64 ∧ out.regs.get .rsp = stageAddress c.cpu ∧
+    out.ms = none ∧ out.rip = base + 291#64 ∧ out.regs.get .rsp = stageAddress c.cpu ∧
     out.regs.get .rax = 0#64 ∧ (Crypto.BlsFpNeg.negateWords original).value =
       Crypto.BlsFpNeg.ethlibReference original.bytes := by
   exact child_y_effect accelerated base c.cpu c.pc c.live c.childCanonical c.resumeCanonical

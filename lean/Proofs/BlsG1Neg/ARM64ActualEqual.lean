@@ -26,16 +26,16 @@ private theorem public_trace {base : Word} {a b : Invocation base} (same : SameP
       stack, source, destination]
   have body : a₁ = b₁ := by
     apply Crypto.BlsFpNeg.ARM64.Standard.Actual.public_trace (base := childBase base) left.middle right.middle
-    refine ⟨ca.pc.trans cb.pc.symm, ca.stack.trans ((congrArg (fun sp => sp - 144#64) stack).trans cb.stack.symm), ?_⟩
+    refine ⟨ca.pc.trans cb.pc.symm, ca.stack.trans ((congrArg (fun sp => sp - 96#64) stack).trans cb.stack.symm), ?_⟩
     intro r member
     simp [Crypto.BlsFpNeg.ARM64.StandardTrace.publicArgsFor] at member
     rcases member with rfl | rfl | rfl
-    · exact ca.source.trans ((congrArg (fun sp => sp - 144#64) stack).trans cb.source.symm)
+    · exact ca.source.trans ((congrArg (fun sp => sp - 96#64) stack).trans cb.source.symm)
     · exact ca.destination.trans ((congrArg (fun p => p + 48#64) destination).trans cb.destination.symm)
     · exact ca.link.trans cb.link.symm
   have edge : instructionObservation call (prepared a.cpu) = instructionObservation call (prepared b.cpu) :=
-    call_observation_public _ (pa.pc.trans ((congrArg (fun pc => pc + 144#64) (a.pc.trans b.pc.symm)).trans pb.pc.symm))
-      (pa.stack.trans ((congrArg (fun sp => sp - 144#64) stack).trans pb.stack.symm))
+    call_observation_public _ (pa.pc.trans ((congrArg (fun pc => pc + 132#64) (a.pc.trans b.pc.symm)).trans pb.pc.symm))
+      (pa.stack.trans ((congrArg (fun sp => sp - 96#64) stack).trans pb.stack.symm))
   have tail : a₂ = b₂ := by
     rw [replay_observes left.last, replay_observes right.last, suffix_events a, suffix_events b, stack, link]
   rw [head, body, edge, tail]
@@ -62,9 +62,9 @@ private noncomputable def clipped {base : Word} (c : Invocation base) : Invocati
   · apply code_view c.wrapperImage
     intro i hi
     exact .inl (.inl (caller_region_contains_offset _ c.wrapperValid i (by
-      change i < 184
-      have size : (Crypto.Poly1305.ARM64.routineImage image base).code.length = 184 := by
-        change (Crypto.Poly1305.ARM64.routineImage image 0).code.length = 184
+      change i < 160
+      have size : (Crypto.Poly1305.ARM64.routineImage image base).code.length = 160 := by
+        change (Crypto.Poly1305.ARM64.routineImage image 0).code.length = 160
         decide +kernel
       omega)))
   · apply code_view c.childImage

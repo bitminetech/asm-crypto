@@ -7,17 +7,9 @@ open X86
 
 /-- The actual linked parent instruction bytes common to both x86 profiles. -/
 def commonPrefix : List (Array UInt8) := [
-  #[0x53],
-  #[0x55],
-  #[0x41, 0x54],
-  #[0x41, 0x55],
-  #[0x41, 0x56],
-  #[0x41, 0x57],
   #[0x48, 0x83, 0xec, 0x38],
-  #[0x48, 0x89, 0xfb],
-  #[0x48, 0x89, 0xf5],
-  #[0x48, 0x8d, 0x0b],
-  #[0x48, 0x8d, 0x55, 0x00],
+  #[0x48, 0x8d, 0x0f],
+  #[0x48, 0x8d, 0x16],
   #[0x48, 0x8b, 0x01],
   #[0x48, 0x89, 0x02],
   #[0x48, 0x8d, 0x49, 0x08],
@@ -42,8 +34,8 @@ def commonPrefix : List (Array UInt8) := [
   #[0x48, 0x89, 0x02],
   #[0x48, 0x8d, 0x49, 0x08],
   #[0x48, 0x8d, 0x52, 0x08],
-  #[0x48, 0x8d, 0x4b, 0x60],
-  #[0x48, 0x8d, 0x55, 0x60],
+  #[0x48, 0x8d, 0x4f, 0x60],
+  #[0x48, 0x8d, 0x56, 0x60],
   #[0x48, 0x8b, 0x01],
   #[0x48, 0x89, 0x02],
   #[0x48, 0x8d, 0x49, 0x08],
@@ -68,7 +60,7 @@ def commonPrefix : List (Array UInt8) := [
   #[0x48, 0x89, 0x02],
   #[0x48, 0x8d, 0x49, 0x08],
   #[0x48, 0x8d, 0x52, 0x08],
-  #[0x48, 0x8d, 0x4b, 0x30],
+  #[0x48, 0x8d, 0x4f, 0x30],
   #[0x48, 0x8d, 0x14, 0x24],
   #[0x48, 0x8b, 0x01],
   #[0x48, 0x89, 0x02],
@@ -95,25 +87,19 @@ def commonPrefix : List (Array UInt8) := [
   #[0x48, 0x8d, 0x49, 0x08],
   #[0x48, 0x8d, 0x52, 0x08],
   #[0x48, 0x8d, 0x3c, 0x24],
-  #[0x48, 0x8d, 0x75, 0x30]
+  #[0x48, 0x8d, 0x76, 0x30]
 ]
 
 def suffix : List (Array UInt8) := [
   #[0xb8, 0x00, 0x00, 0x00, 0x00],
   #[0x48, 0x83, 0xc4, 0x38],
-  #[0x41, 0x5f],
-  #[0x41, 0x5e],
-  #[0x41, 0x5d],
-  #[0x41, 0x5c],
-  #[0x5d],
-  #[0x5b],
   #[0xc3]
 ]
 
 def childDelta (accelerated : Bool) : Int := if accelerated then 71472 else 71584
-def callOffset : Nat := 303
+def callOffset : Nat := 286
 def callBytes (accelerated : Bool) : Array UInt8 :=
-  if accelerated then #[0xe8, 0xfc, 0x15, 0x01, 0x00] else #[0xe8, 0x6c, 0x16, 0x01, 0x00]
+  if accelerated then #[0xe8, 0x0d, 0x16, 0x01, 0x00] else #[0xe8, 0x7d, 0x16, 0x01, 0x00]
 def image (accelerated : Bool) : List (Array UInt8) := commonPrefix ++ [callBytes accelerated] ++ suffix
 def callInstr (accelerated : Bool) : Instr :=
   ⟨.call (.rel (BitVec.ofInt 64 (childDelta accelerated - (callOffset + 5)))), 5⟩
@@ -129,17 +115,19 @@ theorem same_other_instructions :
     (image false).drop (commonPrefix.length + 1) = (image true).drop (commonPrefix.length + 1) := by
   decide +kernel
 
-open Crypto.BlsG1Neg.X86_64 (move address copyWord copyCoordinate)
-open Crypto.HMACSHA256.X86_64 (saveSlots returnCode)
+open Crypto.BlsG1Neg.X86_64 (address copyWord)
 
-def entry : List Instr :=
-  saveSlots.map (fun (reg, len) => ⟨.push .q (.reg reg), len⟩) ++
-  [⟨.bin .sub .q (.reg .rsp) (.imm 56), 4⟩, move .rbx .rdi, move .rbp .rsi]
+def copyCoordinate (offset : Val) (width : Nat) : List Instr :=
+  [address .rcx .rdi offset width, address .rdx .rsi offset width] ++
+    (List.replicate 6 copyWord).flatten
+
+def entry : List Instr := [⟨.bin .sub .q (.reg .rsp) (.imm 56), 4⟩]
 def stagedCopy : List Instr :=
-  [address .rcx .rbx 48 4, address .rdx .rsp 0 4] ++ (List.replicate 6 copyWord).flatten
-def arguments : List Instr := [address .rdi .rsp 0 4, address .rsi .rbp 48 4]
+  [address .rcx .rdi 48 4, address .rdx .rsp 0 4] ++ (List.replicate 6 copyWord).flatten
+def arguments : List Instr := [address .rdi .rsp 0 4, address .rsi .rsi 48 4]
 def beforeCall : List Instr := entry ++ copyCoordinate 0 3 ++ copyCoordinate 96 4 ++ stagedCopy ++ arguments
-def afterCall : List Instr := ⟨.mov .d (.reg .rax) (.imm 0), 5⟩ :: returnCode 56 4
+def afterCall : List Instr :=
+  [⟨.mov .d (.reg .rax) (.imm 0), 5⟩, ⟨.bin .add .q (.reg .rsp) (.imm 56), 4⟩, ⟨.ret, 1⟩]
 def program (accelerated : Bool) : List Instr := beforeCall ++ [callInstr accelerated] ++ afterCall
 
 set_option maxRecDepth 8192 in

@@ -5,13 +5,10 @@ open Arm64 (Instr)
 open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 open Crypto.BlsG1Neg.ARM64 (copyPair copyCoordinate)
 def image : List (Array UInt8) := [
-  #[0xfd, 0x7b, 0xba, 0xa9],
+  #[0xfd, 0x7b, 0xbd, 0xa9],
   #[0xfd, 0x03, 0x00, 0x91],
   #[0xf3, 0x53, 0x01, 0xa9],
   #[0xf5, 0x5b, 0x02, 0xa9],
-  #[0xf7, 0x63, 0x03, 0xa9],
-  #[0xf9, 0x6b, 0x04, 0xa9],
-  #[0xfb, 0x73, 0x05, 0xa9],
   #[0xff, 0xc3, 0x00, 0xd1],
   #[0xf3, 0x03, 0x00, 0xaa],
   #[0xf4, 0x03, 0x01, 0xaa],
@@ -41,18 +38,18 @@ def image : List (Array UInt8) := [
   #[0x89, 0x29, 0x81, 0xa8],
   #[0xe0, 0x03, 0x00, 0x91],
   #[0x81, 0xc2, 0x00, 0x91],
-  #[0x9c, 0x39, 0x00, 0x94],
+  #[0x9f, 0x39, 0x00, 0x94],
   #[0x00, 0x00, 0x80, 0xd2],
   #[0xff, 0xc3, 0x00, 0x91],
-  #[0xfb, 0x73, 0x45, 0xa9],
-  #[0xf9, 0x6b, 0x44, 0xa9],
-  #[0xf7, 0x63, 0x43, 0xa9],
   #[0xf5, 0x5b, 0x42, 0xa9],
   #[0xf3, 0x53, 0x41, 0xa9],
-  #[0xfd, 0x7b, 0xc6, 0xa8],
+  #[0xfd, 0x7b, 0xc3, 0xa8],
   #[0xc0, 0x03, 0x5f, 0xd6]
 ]
-def entry : List Instr := saveCode 96#64 ++
+def saves : List Instr := (saveCode 48#64).take 4
+def restores : List Instr := (restoreCode 48#64).drop 3
+
+def entry : List Instr := saves ++
   [.addSubImm .W64 .SUB .sp .sp 48 false,
    .logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0, .logicalShift .W64 .ORR .x20 .xzr .x1 .LSL 0]
 def stage : List Instr :=
@@ -60,11 +57,11 @@ def stage : List Instr :=
     copyPair ++ copyPair ++ copyPair
 def args : List Instr := [.addSubImm .W64 .ADD .x0 .sp 0 false, .addSubImm .W64 .ADD .x1 .x20 48 false]
 def beforeCall : List Instr := entry ++ copyCoordinate 0 ++ copyCoordinate 96 ++ stage ++ args
-def call : Instr := .bl (BitVec.ofInt 64 (59136 - 144))
-def afterCall : List Instr := [.moveWide .W64 .MOVZ .x0 0 0, .addSubImm .W64 .ADD .sp .sp 48 false] ++ restoreCode 96#64
+def call : Instr := .bl (BitVec.ofInt 64 (59136 - 132))
+def afterCall : List Instr := [.moveWide .W64 .MOVZ .x0 0 0, .addSubImm .W64 .ADD .sp .sp 48 false] ++ restores
 def program : List Instr := beforeCall ++ [call] ++ afterCall
 set_option maxRecDepth 8192 in
 theorem exact_program : image.mapM Crypto.Keccak256.ARM64.decodeChunk = some program := by decide +kernel
-theorem call_offset : beforeCall.length * 4 = 144 := by decide +kernel
+theorem call_offset : beforeCall.length * 4 = 132 := by decide +kernel
 #print axioms exact_program
 end Crypto.BlsG1Neg.ARM64Actual

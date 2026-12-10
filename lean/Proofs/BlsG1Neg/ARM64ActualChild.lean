@@ -54,7 +54,7 @@ theorem Invocation.childSerial {base : Word} (c : Invocation base) :
     let out := afterFp c.cpu
     out.mem = Crypto.BlsFpNeg.ARM64.Standard.Actual.writeWords (staged c.cpu).mem
       (c.cpu.readReg64 .x1 + 48#64) (Crypto.BlsFpNeg.negateWords input) ∧
-      out.pc = base + 148#64 ∧ out.sp = c.cpu.sp - 144#64 ∧ out.status = .Running ∧
+      out.pc = base + 136#64 ∧ out.sp = c.cpu.sp - 96#64 ∧ out.status = .Running ∧
       out.readReg64 .x0 = 0#64 ∧ (Crypto.BlsFpNeg.negateWords input).value = Crypto.BlsFpNeg.ethlibReference input.bytes := by
   have h := child_original base c.cpu c.pc c.prefixGrants c.apart c.childOperands c.canonicalY
   simpa only [c.live] using h

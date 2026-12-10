@@ -23,9 +23,9 @@ G1 = "crypto_bls_g1_neg"
 FP = "crypto_bls_fp_neg"
 MEMBER = "bls12381.o"
 LAYOUT = {
-    "arm64": ("arm64", 183, 184, 144, 4),
-    "x86_64": ("x86", 62, 328, 303, 5),
-    "riscv64": ("riscv", 243, 152, 116, 4),
+    "arm64": ("arm64", 183, 160, 132, 4),
+    "x86_64": ("x86", 62, 301, 286, 5),
+    "riscv64": ("riscv", 243, 112, 96, 4),
 }
 
 
@@ -222,12 +222,12 @@ def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="ll
     prefix, suffix = lean_arrays(xfile, "commonPrefix"), lean_arrays(xfile, "suffix")
     xsource = xfile.read_text(encoding="utf-8")
     require("if accelerated then 71472 else 71584" in xsource and
-            "if accelerated then #[0xe8, 0xfc, 0x15, 0x01, 0x00] else #[0xe8, 0x6c, 0x16, 0x01, 0x00]" in xsource,
+            "if accelerated then #[0xe8, 0x0d, 0x16, 0x01, 0x00] else #[0xe8, 0x7d, 0x16, 0x01, 0x00]" in xsource,
             "x86 checked call bytes or relative child base differ")
-    expected["x86_64"] = (prefix + [bytes.fromhex("e86c160100")] + suffix, 71584)
+    expected["x86_64"] = (prefix + [bytes.fromhex("e87d160100")] + suffix, 71584)
     require(models == expected, "baseline parent model or child displacement differs from checked proof")
     fast_expected = {"arm64": expected["arm64"],
-                     "x86_64": (prefix + [bytes.fromhex("e8fc150100")] + suffix, 71472)}
+                     "x86_64": (prefix + [bytes.fromhex("e80d160100")] + suffix, 71472)}
     require(fast_models == fast_expected, "accelerated parent model or child displacement differs from checked proof")
     for target, evidence in accelerated.items():
         receipt[target + "-sha"] = evidence

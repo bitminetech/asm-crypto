@@ -73,74 +73,19 @@ private theorem copying_grants {accelerated : Bool} {base : Val} (c : Invocation
       (by change 8 * j + 8 ≤ 48; omega) byte
     exact c.permitsWrite _ (.inl (Crypto.BlsG1Neg.ARM64.coordinate_inside c.destinationExtent i write))
 
-private theorem frame_write {accelerated : Bool} {base : Val} (c : Invocation accelerated base) (offset : Nat) (fit : offset + 8 ≤ 112)
+private theorem frame_write {accelerated : Bool} {base : Val} (c : Invocation accelerated base) (offset : Nat) (fit : offset + 8 ≤ 64)
     {p : Val} (byte : DataByte ⟨true, (frameRegion c.cpu).base + BitVec.ofNat 64 offset, 8⟩ p) :
     canonical p = true ∧ c.authority.writable p :=
   c.permitsWrite p (.inr (checked_span _ c.frameExtent offset fit byte))
 
-private theorem frame_read {accelerated : Bool} {base : Val} (c : Invocation accelerated base) (offset : Nat) (fit : offset + 8 ≤ 112)
+private theorem frame_read {accelerated : Bool} {base : Val} (c : Invocation accelerated base) (offset : Nat) (fit : offset + 8 ≤ 64)
     {p : Val} (byte : DataByte ⟨false, (frameRegion c.cpu).base + BitVec.ofNat 64 offset, 8⟩ p) :
     canonical p = true ∧ c.authority.readable p :=
   c.permitsRead p (.inr (.inr (.inl (checked_span _ c.frameExtent offset fit byte))))
 
-private theorem push_offset (slots : List (GPR × Nat)) (pc sp : Val) {e : Event} {a : DataAccess}
-    (seen : e ∈ saveEvents pc sp slots) (belongs : a ∈ e.2.2) :
-    ∃ i < slots.length, a = ⟨true, sp - BitVec.ofNat 64 (8 * (i + 1)), 8⟩ := by
-  induction slots generalizing pc sp with
-  | nil => simp [saveEvents] at seen
-  | cons item tail ih =>
-    obtain ⟨register, len⟩ := item
-    rw [saveEvents] at seen
-    rcases List.mem_cons.mp seen with rfl | later
-    · obtain rfl := List.mem_singleton.mp belongs
-      exact ⟨0, by simp, rfl⟩
-    · obtain ⟨i, fits, whereAt⟩ := ih _ _ later
-      refine ⟨i + 1, by simp only [List.length_cons]; omega, ?_⟩
-      rw [whereAt, BitVec.sub_sub, ← BitVec.ofNat_add,
-        show 8 + 8 * (i + 1) = 8 * (i + 1 + 1) by omega]
-
-private theorem pop_offset (slots : List (GPR × Nat)) (pc sp : Val) {e : Event} {a : DataAccess}
-    (seen : e ∈ restoreEvents pc sp slots) (belongs : a ∈ e.2.2) :
-    ∃ i ≤ slots.length, a = ⟨false, sp + BitVec.ofNat 64 (8 * i), 8⟩ := by
-  induction slots generalizing pc sp with
-  | nil =>
-    obtain rfl := List.mem_singleton.mp seen
-    obtain rfl := List.mem_singleton.mp belongs
-    exact ⟨0, by simp, by simp⟩
-  | cons item tail ih =>
-    rw [restoreEvents] at seen
-    rcases List.mem_cons.mp seen with rfl | later
-    · obtain rfl := List.mem_singleton.mp belongs
-      exact ⟨0, by simp, by simp⟩
-    · obtain ⟨i, fits, whereAt⟩ := ih _ _ later
-      refine ⟨i + 1, by simp only [List.length_cons]; omega, ?_⟩
-      rw [whereAt, BitVec.add_assoc, ← BitVec.ofNat_add, show 8 + 8 * i = 8 * (i + 1) by omega]
-
-private theorem push_grants {accelerated : Bool} {base : Val} (c : Invocation accelerated base) {e : Event} {a : DataAccess} {p : Val}
-    (seen : e ∈ entryEvents c.cpu.rip (c.cpu.regs.get .rsp)) (belongs : a ∈ e.2.2) (byte : DataByte a p) :
-    canonical p = true ∧ if a.write then c.authority.writable p else c.authority.readable p := by
-  rw [entryEvents, List.mem_append] at seen
-  rcases seen with push | allocation
-  · obtain ⟨i, fits, relation⟩ := push_offset saveSlots _ _ push belongs
-    change i < 6 at fits
-    have shift : c.cpu.regs.get .rsp - BitVec.ofNat 64 (8 * (i + 1)) =
-        (frameRegion c.cpu).base + BitVec.ofNat 64 (112 - 8 * (i + 1)) := by
-      have within : 8 * (i + 1) ≤ 112 := by omega
-      change _ = c.cpu.regs.get .rsp - 112#64 + _
-      rw [← BitVec.ofNat_sub_ofNat_of_le (w := 64) 112 (8 * (i + 1)) (by omega) within]
-      change _ = c.cpu.regs.get .rsp - 112#64 + (112#64 - BitVec.ofNat 64 (8 * (i + 1)))
-      simp only [BitVec.sub_eq_add_neg]
-      rw [BitVec.add_assoc, ← BitVec.add_assoc (-112#64), show -112#64 + 112#64 = 0#64 by decide +kernel,
-        BitVec.zero_add]
-    rw [relation, shift] at byte ⊢
-    exact frame_write c _ (by omega) byte
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at allocation
-    rcases allocation with rfl | rfl | rfl <;> cases belongs
-
-
 private theorem stage_grants {accelerated : Bool} {base : Val} (c : Invocation accelerated base)
     {e : Event} {a : DataAccess} {p : Val}
-    (here : e ∈ copyEventsSeries (c.cpu.rip + 211#64) (c.cpu.regs.get .rdi + 48#64) (c.cpu.regs.get .rsp - 104#64) 6)
+    (here : e ∈ copyEventsSeries (c.cpu.rip + 194#64) (c.cpu.regs.get .rdi + 48#64) (c.cpu.regs.get .rsp - 56#64) 6)
     (belongs : a ∈ e.2.2) (byte : DataByte a p) :
     canonical p = true ∧ if a.write then c.authority.writable p else c.authority.readable p := by
   rcases copy_event_offsets 6 _ _ _ here belongs with ⟨j, fits, rfl⟩ | ⟨j, fits, rfl⟩
@@ -150,10 +95,10 @@ private theorem stage_grants {accelerated : Bool} {base : Val} (c : Invocation a
     exact c.permitsRead _ (.inl (Crypto.BlsG1Neg.ARM64.coordinate_inside c.sourceExtent 1 read))
   · have hit : DataByte ⟨true, (frameRegion c.cpu).base + BitVec.ofNat 64 (8 + 8 * j), 8⟩ p := by
       have addr : (frameRegion c.cpu).base + BitVec.ofNat 64 (8 + 8 * j) =
-          (c.cpu.regs.get .rsp - 104#64) + BitVec.ofNat 64 (8 * j) := by
+          (c.cpu.regs.get .rsp - 56#64) + BitVec.ofNat 64 (8 * j) := by
         rw [BitVec.ofNat_add, ← BitVec.add_assoc]
         congr 1
-        change c.cpu.regs.get .rsp - 112#64 + 8#64 = c.cpu.regs.get .rsp - 104#64
+        change c.cpu.regs.get .rsp - 64#64 + 8#64 = c.cpu.regs.get .rsp - 56#64
         bv_decide
       rw [addr]
       exact byte
@@ -167,7 +112,8 @@ theorem Invocation.prefixGrants {accelerated : Bool} {base : Val} (c : Invocatio
     rw [prefix_events _ c.live, prefixEvents] at he
     simp only [List.mem_append] at he
     rcases he with ((((((((frame | xSetup) | copyX) | zSetup) | copyZ) | ySetup) | copyY) | arguments))
-    · exact push_grants c frame ha hit
+    · obtain rfl := List.mem_singleton.mp frame
+      cases ha
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at xSetup
       rcases xSetup with rfl | rfl <;> cases ha
     · have rx (x : Val) : Crypto.BlsG1Neg.ARM64.coordinate x 0 = x := BitVec.add_zero x
@@ -192,23 +138,13 @@ theorem Invocation.suffixGrants {accelerated : Bool} {base : Val} (c : Invocatio
     · cases ha
     rcases List.mem_cons.mp rest with rfl | pops
     · cases ha
-    obtain ⟨i, fits, relation⟩ := pop_offset returnSlots _ _ pops ha
-    change i ≤ 6 at fits
-    have delta : stageAddress c.cpu + 56#64 + BitVec.ofNat 64 (8 * i) =
-        (frameRegion c.cpu).base + BitVec.ofNat 64 (64 + 8 * i) := by
-      rw [BitVec.ofNat_add, ← BitVec.add_assoc]
-      congr 1
-      simp only [stageAddress, frameRegion]
+    obtain rfl := List.mem_singleton.mp pops
+    obtain rfl := List.mem_singleton.mp ha
+    have addr : stageAddress c.cpu + 56#64 = (returnRegion c.cpu).base + 0#64 := by
+      simp only [stageAddress, returnRegion]
       bv_decide
-    rw [relation, delta] at hit ⊢
-    by_cases link : i = 6
-    · subst i
-      have addr : (frameRegion c.cpu).base + BitVec.ofNat 64 (64 + 8 * 6) = (returnRegion c.cpu).base + 0#64 := by
-        simp only [frameRegion, returnRegion]
-        bv_decide
-      rw [addr] at hit
-      exact c.permitsRead _ (.inr (.inl (checked_span _ c.returnExtent 0 (show 0 + 8 ≤ 8 by decide) hit)))
-    · exact frame_read c _ (by omega) hit
+    rw [addr] at hit
+    exact c.permitsRead _ (.inr (.inl (checked_span _ c.returnExtent 0 (show 0 + 8 ≤ 8 by decide) hit)))
   · exact supported_code (suffix_checked accelerated)
 
 #print axioms Invocation.suffixGrants

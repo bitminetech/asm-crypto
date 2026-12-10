@@ -6,30 +6,30 @@ open Crypto.BlsG1Neg (copyRegion)
 open Crypto.BlsG1Neg.ARM64 (Word wholePoint coordinate coordinateRegion coordinate_valid coordinate_inside)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 
-def stageRegion (s : Arm64.State) : Region := ⟨s.sp - 144#64, 48⟩
-def savedRegion (s : Arm64.State) : Region := ⟨s.sp - 96#64, 96⟩
+def stageRegion (s : Arm64.State) : Region := ⟨s.sp - 96#64, 48⟩
+def savedRegion (s : Arm64.State) : Region := ⟨s.sp - 48#64, 48⟩
 
 theorem stage_slice (s : Arm64.State) : stageRegion s = regionSlice (frameRegion s) 0 48 := by
   simp [stageRegion, regionSlice, frameRegion]
-theorem saved_slice (s : Arm64.State) : savedRegion s = regionSlice (frameRegion s) 48 96 := by
+theorem saved_slice (s : Arm64.State) : savedRegion s = regionSlice (frameRegion s) 48 48 := by
   unfold savedRegion regionSlice frameRegion
   congr 1
   bv_decide
 
 theorem Invocation.stageValid {base : Word} (c : Invocation base) : (stageRegion c.cpu).Valid := by
   rw [stage_slice]
-  exact regionSlice_valid _ _ _ c.frameValid (show _ ≤ 144 by decide)
+  exact regionSlice_valid _ _ _ c.frameValid (show _ ≤ 96 by decide)
 theorem Invocation.savedValid {base : Word} (c : Invocation base) : (savedRegion c.cpu).Valid := by
   rw [saved_slice]
-  exact regionSlice_valid _ _ _ c.frameValid (show _ ≤ 144 by decide)
+  exact regionSlice_valid _ _ _ c.frameValid (show _ ≤ 96 by decide)
 theorem Invocation.stageInside {base : Word} (c : Invocation base) (p : Word) (hit : (stageRegion c.cpu).Contains p) :
     (frameRegion c.cpu).Contains p := by
   rw [stage_slice] at hit
-  exact regionSlice_inside _ _ _ c.frameValid (show _ ≤ 144 by decide) p hit
+  exact regionSlice_inside _ _ _ c.frameValid (show _ ≤ 96 by decide) p hit
 theorem Invocation.savedInside {base : Word} (c : Invocation base) (p : Word) (hit : (savedRegion c.cpu).Contains p) :
     (frameRegion c.cpu).Contains p := by
   rw [saved_slice] at hit
-  exact regionSlice_inside _ _ _ c.frameValid (show _ ≤ 144 by decide) p hit
+  exact regionSlice_inside _ _ _ c.frameValid (show _ ≤ 96 by decide) p hit
 
 theorem Invocation.coordGrants {base : Word} (c : Invocation base) (i : Fin 3) :
     Crypto.BlsG1Neg.ARM64.WordGrants c.cpu.mem (coordinate (c.cpu.readReg64 .x0) i)

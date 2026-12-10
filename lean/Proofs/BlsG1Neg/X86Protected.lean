@@ -8,7 +8,6 @@ open Crypto.BlsFpNeg.X86_64.Standard (memoryWords)
 /-- A six-word read-only region disjoint from every wrapper store. -/
 structure ProtectedField (s : Cpu) (source : Val) : Prop where
   valid : (copyRegion source 6).Valid
-  saved : (copyRegion source 6).Disjoint (copyRegion (savedAddress s) 6)
   x : (copyRegion source 6).Disjoint (copyRegion (xDestination s) 6)
   z : (copyRegion source 6).Disjoint (copyRegion (zDestination s) 6)
   stage : (copyRegion source 6).Disjoint (copyRegion (stageAddress s) 6)
@@ -32,14 +31,12 @@ theorem prepared_preserves_field (s : Cpu) (live : s.ms = none) (domain : YDomai
   have keepX : memoryWords {s with mem := m1} source = memoryWords {s with mem := m0} source :=
     copied_preserves_words {s with mem := m0} source (xSource s) (xDestination s)
       rights.valid domain.xSrcValid domain.xDstValid domain.xDisjoint rights.x
-  have keepSaved : memoryWords (pushed s) source = memoryWords s source :=
-    push_preserves_words s source rights.valid domain.savedValid rights.saved
   have memory := prefix_memory s live
   have read := congrArg (fun m => memoryWords {s with mem := m} source) memory
   have first : memoryWords (prepared s) source = memoryWords {s with mem := m3} source := by
     simpa only [memoryWords, m0, m1, m2, m3, xSource, xDestination, zSource, zDestination,
       ySource, stageAddress, BitVec.add_zero] using read
-  exact first.trans (keepStage.trans (keepZ.trans (keepX.trans keepSaved)))
+  exact first.trans (keepStage.trans (keepZ.trans keepX))
 
 set_option maxRecDepth 8192 in
 theorem called_preserves_field (accelerated : Bool) (base : Val) (s : Cpu)
@@ -48,7 +45,7 @@ theorem called_preserves_field (accelerated : Bool) (base : Val) (s : Cpu)
     (domain : YDomain s) (source : Val) (rights : ProtectedField s source) :
     memoryWords (called accelerated s) source = memoryWords s source := by
   have pre := prefix_public s live
-  have preserve := write_link_preserves_words (prepared s) source (linkAddress s) (base + 308#64)
+  have preserve := write_link_preserves_words (prepared s) source (linkAddress s) (base + 291#64)
     rights.valid domain.linkValid rights.link
   have slot : (prepared s).regs.get .rsp - 8#64 = linkAddress s := by
     rw [pre.2.2.1, BitVec.sub_sub]
@@ -65,7 +62,7 @@ theorem Invocation.constantProtected {accelerated : Bool} {base : Val}
   have shared (p : Val) (inside : (copyRegion source 6).Contains p) :
       (scope accelerated base s).shared p := by
     exact .inr (.inr (.inl inside))
-  have frame (off width : Nat) (positive : off < 112) (bound : off + width ≤ 112) :
+  have frame (off width : Nat) (positive : off < 64) (bound : off + width ≤ 64) :
       (copyRegion source 6).Disjoint (⟨(frameRegion s).base + BitVec.ofNat 64 off, width⟩ : Region) := by
     intro p both
     exact c.separation p (shared p both.1)
@@ -75,8 +72,7 @@ theorem Invocation.constantProtected {accelerated : Bool} {base : Val}
     intro p both
     exact c.separation p (shared p both.1)
       (.inl (Crypto.BlsG1Neg.ARM64.coordinate_inside c.destinationExtent i both.2))
-  refine ⟨valid, ?_, ?_, ?_, ?_, ?_⟩
-  · simpa [saved_frame, copyRegion] using frame 64 48 (by decide) (by decide)
+  refine ⟨valid, ?_, ?_, ?_, ?_⟩
   · simpa [xDestination, Crypto.BlsG1Neg.ARM64.coordinate] using output 0
   · simpa [zDestination, xDestination, Crypto.BlsG1Neg.ARM64.coordinate] using output 2
   · simpa [stage_frame, copyRegion] using frame 8 48 (by decide) (by decide)

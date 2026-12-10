@@ -30,8 +30,8 @@ theorem prefix_replay {base : Addr} (s : CPU)
   obtain ⟨a, enter⟩ := fragment_replay entry_checked entryPC loadedCode code data.enter
   rw [entered_effect] at enter
   obtain ⟨atEntry, entryGrant⟩ := enter.keeps_code loadedCode code
-  have setupXPC : (entered s).pc = base + BitVec.ofNat 64 32 := by
-    change s.pc + 32#64 = _
+  have setupXPC : (entered s).pc = base + BitVec.ofNat 64 12 := by
+    change s.pc + 12#64 = _
     rw [pc]
   obtain ⟨b, setupX⟩ := fragment_replay x_setup_checked setupXPC atEntry entryGrant data.setupX
   rw [show execute (copyX.take 3) (entered s) = copyStart .x (entered s) from copy_setup .x _] at setupX
@@ -42,7 +42,7 @@ theorem prefix_replay {base : Addr} (s : CPU)
     rfl
   obtain ⟨c, copyX⟩ := copy_replay .x 6 _ (loop_counter .x _) (by decide) xPC xImage xGrant data.copyX
   obtain ⟨afterX, afterXGrant⟩ := copyX.keeps_code xImage xGrant
-  have setupZPC : (firstCopy s).pc = base + BitVec.ofNat 64 56 := by
+  have setupZPC : (firstCopy s).pc = base + BitVec.ofNat 64 36 := by
     change (copyRun .x (entered s)).pc = _
     rw [(copy_outcome .x _).1, setupXPC, BitVec.add_assoc, BitVec.add_assoc]
     rfl
@@ -55,7 +55,7 @@ theorem prefix_replay {base : Addr} (s : CPU)
     rfl
   obtain ⟨e, copyZ⟩ := copy_replay .z 6 _ (loop_counter .z _) (by decide) zPC zImage zGrant data.copyZ
   obtain ⟨afterZ, afterZGrant⟩ := copyZ.keeps_code zImage zGrant
-  have setupYPC : (secondCopy s).pc = base + BitVec.ofNat 64 84 := by
+  have setupYPC : (secondCopy s).pc = base + BitVec.ofNat 64 64 := by
     change (copyRun .z (firstCopy s)).pc = _
     rw [(copy_outcome .z _).1, setupZPC, BitVec.add_assoc, BitVec.add_assoc]
     rfl
@@ -68,7 +68,7 @@ theorem prefix_replay {base : Addr} (s : CPU)
     rfl
   obtain ⟨g, copyY⟩ := copy_replay .y 6 _ (loop_counter .y _) (by decide) yPC yImage yGrant data.copyY
   obtain ⟨afterY, afterYGrant⟩ := copyY.keeps_code yImage yGrant
-  have argumentsPC : (staged s).pc = base + BitVec.ofNat 64 110 := by
+  have argumentsPC : (staged s).pc = base + BitVec.ofNat 64 90 := by
     change (copyRun .y (secondCopy s)).pc = _
     rw [(copy_outcome .y _).1, setupYPC, BitVec.add_assoc, BitVec.add_assoc]
     rfl

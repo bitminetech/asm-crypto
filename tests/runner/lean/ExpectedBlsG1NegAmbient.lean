@@ -12,6 +12,20 @@ example : Crypto.Baseline.Stateless.Equal Crypto.BlsG1Neg.X86Profiles.Baseline.b
 example : Crypto.Baseline.Stateless.Equal Crypto.BlsG1Neg.X86Profiles.Accelerated.bls_g1_neg.requirements :=
   Crypto.BlsG1Neg.X86Profiles.Accelerated.bls_g1_neg.equal
 
+example (s : Arm64.State) :
+    Crypto.BlsG1Neg.ARM64Actual.frameRegion s =
+      (⟨s.sp - 96#64, 96⟩ : Crypto.Baseline.Region) := rfl
+
+example (s : Crypto.RISCV64.CPU) :
+    Crypto.BlsG1Neg.RISCV64Actual.frameRegion s =
+      (⟨s.reg 2#5 - 112#64, 112⟩ : Crypto.Baseline.Region) := rfl
+
+example (s : X86.Cpu) :
+    Crypto.BlsG1Neg.X86Profiles.frameRegion s =
+      (⟨s.regs.get .rsp - 64#64, 64⟩ : Crypto.Baseline.Region) ∧
+    Crypto.BlsG1Neg.X86Profiles.returnRegion s =
+      (⟨s.regs.get .rsp, 8⟩ : Crypto.Baseline.Region) := ⟨rfl, rfl⟩
+
 open Crypto.BlsG1Neg (Point Valid result_ethlib output_canonical)
 open Crypto.BlsG1Neg.ARM64 (pointAt)
 open Crypto.BlsG1Double (coordinates decode)

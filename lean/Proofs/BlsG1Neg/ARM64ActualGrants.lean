@@ -4,23 +4,23 @@ import Proofs.BlsG1Neg.ARM64Prefix
 namespace Crypto.BlsG1Neg.ARM64Actual
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsG1Neg.ARM64 (Word coordinate coordinateRegion coordinate_valid coordinate_inside WordGrants grants_written)
-open Crypto.HMACSHA256.ARM64 (frameMem writeWords)
+open Crypto.HMACSHA256.ARM64 (writeWords)
 
 set_option maxRecDepth 8192 in
 theorem Invocation.prefixGrants {base : Word} (c : Invocation base) : PrefixGrants c.cpu := by
   let s := c.cpu
-  have frameWrite : ∀ i : Fin 12, s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+  have frameWrite : ∀ i : Fin 6, s.mem.canWrite (s.sp - 48#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     intro i
     apply caller_region_write _ _ c.savedValid (fun p h => c.writeFrame p (c.savedInside p h))
     have := i.isLt
-    change 8 * i.val + 8 ≤ 96
+    change 8 * i.val + 8 ≤ 48
     omega
   have cap := capture_effect s c.stackAligned c.frameAligned frameWrite
   have x0 : WordGrants s.mem (s.readReg64 .x0) (s.readReg64 .x1) 6 := by
     simpa [coordinate] using c.coordGrants 0
   have z0 : WordGrants s.mem (s.readReg64 .x0 + 96#64) (s.readReg64 .x1 + 96#64) 6 := by
     simpa [coordinate] using c.coordGrants 2
-  have y0 : WordGrants s.mem (s.readReg64 .x0 + 48#64) (s.sp - 144#64) 6 := by
+  have y0 : WordGrants s.mem (s.readReg64 .x0 + 48#64) (s.sp - 96#64) 6 := by
     intro i hi
     have bound : 8 * i + 8 ≤ 48 := by omega
     constructor
@@ -36,10 +36,10 @@ theorem Invocation.prefixGrants {base : Word} (c : Invocation base) : PrefixGran
   have iz : (Crypto.BlsG1Neg.ARM64.copyRegion (s.readReg64 .x0 + 96#64) 3).Valid := by simpa [coordinateRegion, coordinate, Crypto.BlsG1Neg.ARM64.copyRegion] using coordinate_valid c.inputValid 2
   have oz : (Crypto.BlsG1Neg.ARM64.copyRegion (s.readReg64 .x1 + 96#64) 3).Valid := by simpa [coordinateRegion, coordinate, Crypto.BlsG1Neg.ARM64.copyRegion] using coordinate_valid c.outputValid 2
   have iy : (Crypto.BlsG1Neg.ARM64.copyRegion (s.readReg64 .x0 + 48#64) 3).Valid := by simpa [coordinateRegion, coordinate, Crypto.BlsG1Neg.ARM64.copyRegion] using coordinate_valid c.inputValid 1
-  have sy : (Crypto.BlsG1Neg.ARM64.copyRegion (s.sp - 144#64) 3).Valid := by simpa [stageRegion, Crypto.BlsG1Neg.ARM64.copyRegion] using c.stageValid
+  have sy : (Crypto.BlsG1Neg.ARM64.copyRegion (s.sp - 96#64) 3).Valid := by simpa [stageRegion, Crypto.BlsG1Neg.ARM64.copyRegion] using c.stageValid
   have dx : (Crypto.BlsG1Neg.ARM64.copyRegion (s.readReg64 .x0) 3).Disjoint (Crypto.BlsG1Neg.ARM64.copyRegion (s.readReg64 .x1) 3) := by simpa [coordinateRegion, coordinate, Crypto.BlsG1Neg.ARM64.copyRegion] using c.coordDisjoint 0 0
   have dz : (Crypto.BlsG1Neg.ARM64.copyRegion (s.readReg64 .x0 + 96#64) 3).Disjoint (Crypto.BlsG1Neg.ARM64.copyRegion (s.readReg64 .x1 + 96#64) 3) := by simpa [coordinateRegion, coordinate, Crypto.BlsG1Neg.ARM64.copyRegion] using c.coordDisjoint 2 2
-  have dy : (Crypto.BlsG1Neg.ARM64.copyRegion (s.readReg64 .x0 + 48#64) 3).Disjoint (Crypto.BlsG1Neg.ARM64.copyRegion (s.sp - 144#64) 3) := by
+  have dy : (Crypto.BlsG1Neg.ARM64.copyRegion (s.readReg64 .x0 + 48#64) 3).Disjoint (Crypto.BlsG1Neg.ARM64.copyRegion (s.sp - 96#64) 3) := by
     intro p both
     exact c.frameInput p ⟨c.stageInside p (by simpa [stageRegion, Crypto.BlsG1Neg.ARM64.copyRegion] using both.2),
       coordinate_inside c.inputValid 1 (by simpa [coordinateRegion, coordinate, Crypto.BlsG1Neg.ARM64.copyRegion] using both.1)⟩
@@ -59,7 +59,7 @@ theorem Invocation.prefixGrants {base : Word} (c : Invocation base) : PrefixGran
   have secondMemory : (secondCopy s).mem = writeWords (firstCopy s).mem (s.readReg64 .x1 + 96#64)
       (fun i => (firstCopy s).mem.read64 (s.readReg64 .x0 + 96#64 + BitVec.ofNat 64 (8 * i))) 6 := by
     simpa [xsrc, xdst] using z.1
-  have ygrant : WordGrants (secondCopy s).mem (s.readReg64 .x0 + 48#64) (s.sp - 144#64) 6 := by
+  have ygrant : WordGrants (secondCopy s).mem (s.readReg64 .x0 + 48#64) (s.sp - 96#64) 6 := by
     rw [secondMemory, firstMemory, cap.memory, frameMem]
     exact grants_written _ _ _ (grants_written _ _ _ (grants_written _ _ _ y0 _) _) _
   exact ⟨c.stackAligned, c.frameAligned, frameWrite, ix, ox, iz, oz, iy, sy, dx, dz, dy, capX, zgrant, ygrant⟩

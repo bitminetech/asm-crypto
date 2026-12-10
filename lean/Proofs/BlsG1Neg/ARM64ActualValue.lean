@@ -8,17 +8,17 @@ open Crypto.BlsFpNeg (Words)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsG1Neg (copyRegion separate_words other_coordinate_words fp_words_written)
 open Crypto.BlsG1Neg.ARM64 (Word coordinate coordinateRegion coordinate_valid coordinate_inside pointAt copied_words)
-open Crypto.HMACSHA256.ARM64 (frameMem savedRegister)
+open Crypto.HMACSHA256.ARM64 (savedRegister)
 attribute [local irreducible] prepared staged called afterFp
 
 private theorem Invocation.outputStage {base : Word} (c : Invocation base) (i : Fin 3) :
-    (copyRegion (coordinate (c.cpu.readReg64 .x1) i) 6).Disjoint (copyRegion (c.cpu.sp - 144#64) 6) := by
+    (copyRegion (coordinate (c.cpu.readReg64 .x1) i) 6).Disjoint (copyRegion (c.cpu.sp - 96#64) 6) := by
   intro addr both
   exact c.frameOutput addr ⟨c.stageInside addr (by simpa [stageRegion, copyRegion] using both.2),
     coordinate_inside c.outputValid i (by simpa [coordinateRegion, copyRegion] using both.1)⟩
 
 private theorem Invocation.inputSaved {base : Word} (c : Invocation base) (i : Fin 3) :
-    (copyRegion (coordinate (c.cpu.readReg64 .x0) i) 6).Disjoint (copyRegion (c.cpu.sp - 96#64) 12) := by
+    (copyRegion (coordinate (c.cpu.readReg64 .x0) i) 6).Disjoint (copyRegion (c.cpu.sp - 48#64) 6) := by
   intro addr both
   exact c.frameInput addr ⟨c.savedInside addr (by simpa [savedRegion, copyRegion] using both.2),
     coordinate_inside c.inputValid i (by simpa [coordinateRegion, copyRegion] using both.1)⟩
@@ -36,8 +36,8 @@ theorem Invocation.serialValue {base : Word} (c : Invocation base) :
     simpa [copyRegion, coordinateRegion] using coordinate_valid c.inputValid i
   have outv (i : Fin 3) : (copyRegion (coordinate (c.cpu.readReg64 .x1) i) 6).Valid := by
     simpa [copyRegion, coordinateRegion] using coordinate_valid c.outputValid i
-  have sv : (copyRegion (c.cpu.sp - 96#64) 12).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
-  have stv : (copyRegion (c.cpu.sp - 144#64) 6).Valid := by simpa [copyRegion, stageRegion] using c.stageValid
+  have sv : (copyRegion (c.cpu.sp - 48#64) 6).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
+  have stv : (copyRegion (c.cpu.sp - 96#64) 6).Valid := by simpa [copyRegion, stageRegion] using c.stageValid
   apply Crypto.BlsG1Neg.result_of_coordinates
   · unfold pointAt
     simp only

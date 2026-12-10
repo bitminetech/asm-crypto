@@ -35,7 +35,7 @@ theorem Invocation.nativePath {accelerated : Bool} {base : Val} (c : Invocation 
   have childLinked := Replay.linked (r := .callee) child
   have wrapperCode := childLinked.keeps_code c.wrapperRights (prior.keeps_code c.wrapperRights c.wrapperLoaded)
   have done : (execute afterCall (afterFp accelerated c.cpu)).ms = none := c.serialReturn.2.2.2.1
-  have resume : (afterFp accelerated c.cpu).rip = base + BitVec.ofNat 64 308 := c.childSerial.2.2.1
+  have resume : (afterFp accelerated c.cpu).rip = base + BitVec.ofNat 64 291 := c.childSerial.2.2.1
   obtain ⟨d, last⟩ := wrapper_replay (suffix_checked accelerated) resume wrapperCode c.wrapperRights c.suffixGrants done
   exact ⟨a, b, d, entered, child, last, (prior.append childLinked).append (Replay.linked (r := .wrapper) last)⟩
 

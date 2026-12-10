@@ -767,7 +767,17 @@ END_FUNCTION crypto_bls_g1_add_affine
 
 /* crypto_bls_g1_neg(point, negated) -> status: (X, -Y, Z) (G1.neg). */
 FUNCTION crypto_bls_g1_neg
-    ENTER   0, 48
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 48
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 48
+    sub     sp, sp, #48
+    UNWIND_ALLOC 48
+    UNWIND_END_PROLOGUE
     mov     x19, x0
     mov     x20, x1
     COPY    x20, 0, x19, 0, 48
@@ -775,8 +785,19 @@ FUNCTION crypto_bls_g1_neg
     COPY    sp, 0, x19, 48, 48
     C2      crypto_bls_fp_neg, sp, 0, x20, 48
     mov     x0, #CRYPTO_OK
-    LEAVE   0, 48
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #48
+    UNWIND_FREE 48
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION crypto_bls_g1_neg
+    .fill 6, 4, 0xd503201f  /* retain the following routine offsets */
 
 /* Fixed 256-round double-and-add; select the addend without a secret branch. */
 .set GM_ACC, 0

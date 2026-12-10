@@ -19,7 +19,7 @@ theorem Caller.codeHeld {accelerated : Bool} {base : Val} (c : Caller accelerate
   | wrapper =>
     apply Or.inl
     apply caller_region_contains_offset _ c.wrapperExtent i
-    have size : byteLength (image accelerated) = 328 := by cases accelerated <;> decide +kernel
+    have size : byteLength (image accelerated) = 301 := by cases accelerated <;> decide +kernel
     simpa only [Image.bytes, size] using hi
   | callee =>
     apply Or.inr; apply Or.inl

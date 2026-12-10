@@ -16,12 +16,12 @@ theorem Invocation.input_staged {base : Addr} (c : Invocation base) :
   have xvalid : (copyRegion (destination c.cpu) 6).Valid := by
     simpa [copyRegion, coordinateRegion, coordinate] using coordinate_valid c.outputExtent 0
   have zvalid : (copyRegion (destination c.cpu + 96#64) 6).Valid := coordinate_valid c.outputExtent 2
-  have savedvalid : (copyRegion (frameBase c.cpu + 48#64) 13).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
+  have savedvalid : (copyRegion (frameBase c.cpu + 48#64) 3).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
   have apartX : (copyRegion (source c.cpu + 48#64) 6).Disjoint (copyRegion (destination c.cpu) 6) := by
     simpa [copyRegion, coordinateRegion, coordinate] using c.coordinate_disjoint 1 0
   have apartZ : (copyRegion (source c.cpu + 48#64) 6).Disjoint (copyRegion (destination c.cpu + 96#64) 6) :=
     c.coordinate_disjoint 1 2
-  have apartSaved : (copyRegion (source c.cpu + 48#64) 6).Disjoint (copyRegion (frameBase c.cpu + 48#64) 13) := by
+  have apartSaved : (copyRegion (source c.cpu + 48#64) 6).Disjoint (copyRegion (frameBase c.cpu + 48#64) 3) := by
     intro p both
     apply c.separation p (.inr (.inr (.inr (coordinate_inside c.inputExtent 1 both.1))))
     exact .inr (c.savedInside p (by simpa [copyRegion, savedRegion] using both.2))
@@ -39,7 +39,7 @@ theorem Invocation.prepared_preserves {base p : Addr} (c : Invocation base)
     (prepared c.cpu).mem.cells p = c.cpu.mem.cells p := by
   have noStage : ¬(copyRegion (frameBase c.cpu) 6).Contains p :=
     fun h => outsideFrame (c.stageInside p (by simpa [copyRegion, stageRegion] using h))
-  have noSaved : ¬(copyRegion (frameBase c.cpu + 48#64) 13).Contains p :=
+  have noSaved : ¬(copyRegion (frameBase c.cpu + 48#64) 3).Contains p :=
     fun h => outsideFrame (c.savedInside p (by simpa [copyRegion, savedRegion] using h))
   have noX : ¬(copyRegion (destination c.cpu) 6).Contains p :=
     fun h => outsideOutput (coordinate_inside c.outputExtent 0 (by simpa [copyRegion, coordinateRegion, coordinate] using h))
@@ -48,13 +48,13 @@ theorem Invocation.prepared_preserves {base p : Addr} (c : Invocation base)
   have validX : (copyRegion (destination c.cpu) 6).Valid := by simpa [copyRegion, coordinateRegion, coordinate] using coordinate_valid c.outputExtent 0
   have validZ : (copyRegion (destination c.cpu + 96#64) 6).Valid := coordinate_valid c.outputExtent 2
   have validStage : (copyRegion (frameBase c.cpu) 6).Valid := by simpa [copyRegion, stageRegion] using c.stageValid
-  have validSaved : (copyRegion (frameBase c.cpu + 48#64) 13).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
+  have validSaved : (copyRegion (frameBase c.cpu + 48#64) 3).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
   rw [c.memory_prepared]
   unfold writeCoordinate frameMemory
   rw [Crypto.BlsG1Neg.written_cells_outside _ validStage noStage,
     Crypto.BlsG1Neg.written_cells_outside _ validZ noZ,
     Crypto.BlsG1Neg.written_cells_outside _ validX noX]
-  change (Crypto.HMACSHA256.ARM64.writeWords _ _ _ 13).cells p = _
+  change (Crypto.HMACSHA256.ARM64.writeWords _ _ _ 3).cells p = _
   exact Crypto.BlsG1Neg.written_cells_outside _ validSaved noSaved
 
 theorem Invocation.prepared_shared {base p : Addr} (c : Invocation base)

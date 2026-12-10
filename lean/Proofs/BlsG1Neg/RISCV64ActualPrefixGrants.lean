@@ -25,14 +25,14 @@ private theorem frame_aligned {base : Addr} (c : Invocation base) : (frameBase c
     Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2 ^ 64), Nat.add_mod, remainder]
   rfl
 
-private theorem stack_access {base : Addr} (c : Invocation base) (i : Fin 13) :
+private theorem stack_access {base : Addr} (c : Invocation base) (i : Fin 3) :
     (Access.write (frameBase c.cpu + BitVec.ofNat 64 (48 + 8 * i.val)) .double).permitted c.cpu.mem = true := by
-  have whole : c.cpu.mem.canWrite (frameBase c.cpu) 160 = true := by
+  have whole : c.cpu.mem.canWrite (frameBase c.cpu) 112 = true := by
     simpa only [BitVec.add_zero] using caller_region_write _ _ c.frameExtent
-      (fun p h => c.writable p (.inr h)) 0 160 (show 0 + 160 ≤ 160 by decide)
-  have inside : InRegion (frameBase c.cpu) 160 (frameBase c.cpu + BitVec.ofNat 64 (48 + 8 * i.val)) .double := by
+      (fun p h => c.writable p (.inr h)) 0 112 (show 0 + 112 ≤ 112 by decide)
+  have inside : InRegion (frameBase c.cpu) 112 (frameBase c.cpu + BitVec.ofNat 64 (48 + 8 * i.val)) .double := by
     refine ⟨48 + 8 * i.val, ?_, ?_, rfl⟩
-    · change 48 + 8 * i.val + 8 ≤ 160
+    · change 48 + 8 * i.val + 8 ≤ 112
       have := i.isLt
       omega
     · change (48 + 8 * i.val) % 8 = 0
@@ -68,9 +68,9 @@ private theorem entry_grants {base : Addr} (c : Invocation base) : DataGrants en
   · rcases List.mem_cons.mp prologue with rfl | stores
     · obtain rfl := List.mem_singleton.mp belongs
       cases data
-    · obtain ⟨slot, whereSlot, effect⟩ := store_seen saved.zipIdx _ _ stores belongs data
-      have bounded : slot.2 < 13 := by
-        have check : (saved.zipIdx.all (fun p => decide (p.2 < 13))) = true := by decide +kernel
+    · obtain ⟨slot, whereSlot, effect⟩ := store_seen frameSaved.zipIdx _ _ stores belongs data
+      have bounded : slot.2 < 3 := by
+        have check : (frameSaved.zipIdx.all (fun p => decide (p.2 < 3))) = true := by decide +kernel
         exact of_decide_eq_true (List.all_eq_true.mp check _ whereSlot)
       rw [effect]
       exact stack_access c ⟨slot.2, bounded⟩
@@ -187,7 +187,7 @@ theorem invocation_grants {base : Addr} (c : Invocation base) : PrefixGrants c.c
         (writeWords_canRead _ _ _ _ _ _ (c.coordinate_read 1)))
     have write0 : c.cpu.mem.canWrite (frameBase c.cpu) 48 = true := by
       simpa only [BitVec.add_zero] using caller_region_write _ _ c.frameExtent
-        (fun p h => c.writable p (.inr h)) 0 48 (show 0 + 48 ≤ 160 by decide)
+        (fun p h => c.writable p (.inr h)) 0 48 (show 0 + 48 ≤ 112 by decide)
     have write : (secondCopy c.cpu).mem.canWrite (frameBase c.cpu) 48 = true := by
       rw [copiedZ]
       simpa only [writeCoordinate, frameMemory, Crypto.HMACSHA256.ARM64.writeWords_canWrite] using write0

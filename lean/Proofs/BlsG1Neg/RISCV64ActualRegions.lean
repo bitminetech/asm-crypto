@@ -9,29 +9,29 @@ open Crypto.BlsG1Neg.ARM64 (coordinate coordinateRegion coordinate_valid coordin
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 
 def stageRegion (s : CPU) : Region := ⟨frameBase s, 48⟩
-def savedRegion (s : CPU) : Region := ⟨frameBase s + 48#64, 104⟩
+def savedRegion (s : CPU) : Region := ⟨frameBase s + 48#64, 24⟩
 
 theorem Invocation.stageValid {base : Addr} (c : Invocation base) : (stageRegion c.cpu).Valid := by
   have eq : stageRegion c.cpu = regionSlice (frameRegion c.cpu) 0 48 := by simp [stageRegion, regionSlice, frameRegion]
   rw [eq]
-  exact regionSlice_valid _ _ _ c.frameExtent (show _ ≤ 160 by decide)
+  exact regionSlice_valid _ _ _ c.frameExtent (show _ ≤ 112 by decide)
 
 theorem Invocation.savedValid {base : Addr} (c : Invocation base) : (savedRegion c.cpu).Valid := by
-  have eq : savedRegion c.cpu = regionSlice (frameRegion c.cpu) 48 104 := rfl
+  have eq : savedRegion c.cpu = regionSlice (frameRegion c.cpu) 48 24 := rfl
   rw [eq]
-  exact regionSlice_valid _ _ _ c.frameExtent (show _ ≤ 160 by decide)
+  exact regionSlice_valid _ _ _ c.frameExtent (show _ ≤ 112 by decide)
 
 theorem Invocation.stageInside {base : Addr} (c : Invocation base) (p : Addr) (hit : (stageRegion c.cpu).Contains p) :
     (frameRegion c.cpu).Contains p := by
   have eq : stageRegion c.cpu = regionSlice (frameRegion c.cpu) 0 48 := by simp [stageRegion, regionSlice, frameRegion]
   rw [eq] at hit
-  exact regionSlice_inside _ _ _ c.frameExtent (show _ ≤ 160 by decide) p hit
+  exact regionSlice_inside _ _ _ c.frameExtent (show _ ≤ 112 by decide) p hit
 
 theorem Invocation.savedInside {base : Addr} (c : Invocation base) (p : Addr) (hit : (savedRegion c.cpu).Contains p) :
     (frameRegion c.cpu).Contains p := by
-  have eq : savedRegion c.cpu = regionSlice (frameRegion c.cpu) 48 104 := rfl
+  have eq : savedRegion c.cpu = regionSlice (frameRegion c.cpu) 48 24 := rfl
   rw [eq] at hit
-  exact regionSlice_inside _ _ _ c.frameExtent (show _ ≤ 160 by decide) p hit
+  exact regionSlice_inside _ _ _ c.frameExtent (show _ ≤ 112 by decide) p hit
 
 theorem Invocation.coordinate_disjoint {base : Addr} (c : Invocation base) (i j : Fin 3) :
     (coordinateRegion (source c.cpu) i).Disjoint (coordinateRegion (destination c.cpu) j) :=
