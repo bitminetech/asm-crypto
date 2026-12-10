@@ -47,4 +47,19 @@ theorem parser_reject_return {base : Addr} {actual out : CPU}
   exact ⟨status.symm.trans result.status, pc.symm.trans (result.pc.trans (inputReg _)),
     stack.symm.trans (result.stack.trans (inputReg _))⟩
 
+
+theorem parser_reject_output_unchanged {base : Addr} {actual out : CPU}
+    (h : StandardParserCaller base actual)
+    (seen : Crypto.BlsFpFromBytes.StandardRISCV64.rejection (parserChild h).cpu =
+      view (Crypto.BlsFpFromBytes.StandardRISCV64.scope base (parserChild h).cpu) out)
+    (p : Addr) (inside : (Crypto.BlsFpFromBytes.StandardRISCV64.outputRegion actual).Contains p) :
+    out.mem.read8 p = actual.mem.read8 p := by
+  have childInside : (Crypto.BlsFpFromBytes.StandardRISCV64.outputRegion (parserChild h).cpu).Contains p := by
+    simpa only [parserChild, parser_output_region_view] using inside
+  have preserve := Crypto.BlsFpFromBytes.StandardRISCV64.reject_no_output_write (parserChild h) p childInside
+  have observed := congrArg (fun u : CPU => u.mem.read8 p) seen
+  have same := Crypto.ARM64.Imported.read8_of_cell p preserve
+  simpa only [parserChild, Crypto.BlsFp6Mul.RISCV64.view_mem,
+    Crypto.BlsFp6Mul.RISCV64.restricted_read8] using observed.symm.trans same
+
 end Crypto.BlsG1Uncompress.RISCV64
