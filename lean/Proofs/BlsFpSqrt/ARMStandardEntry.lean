@@ -12,26 +12,26 @@ open Crypto.HMACSHA256.ARM64 (enteredState enter_code frameMem saveCode)
 
 abbrev Address := BitVec 64
 
-def wrapperCode : List Arm64.Instr := (arm64Instructions.mapM decodeChunk).getD []
+def wrapperCode : List Arm64.Instr := (Crypto.BlsFpSqrt.Standard.arm64Instructions.mapM decodeChunk).getD []
 def slice (start stop : Nat) : List Arm64.Instr :=
   (wrapperCode.drop (start / 4)).take ((stop - start) / 4)
 def enter : List Arm64.Instr := slice 0 0x34
 
-theorem decoded : (arm64Instructions.mapM decodeChunk).isSome = true := by decide +kernel
+theorem decoded : (Crypto.BlsFpSqrt.Standard.arm64Instructions.mapM decodeChunk).isSome = true := by decide +kernel
 
 def candidateAt (s : State) : Address := s.sp - 192#64
 def squareAt (s : State) : Address := candidateAt s + 48#64
 
-def exponentAt (base : Address) : Address := base + BitVec.ofNat 64 arm64ExponentDelta
-def powAt (base : Address) : Address := base + BitVec.ofInt 64 arm64PowDelta
-def mulAt (base : Address) : Address := base + BitVec.ofInt 64 arm64MulDelta
+def exponentAt (base : Address) : Address := base + BitVec.ofNat 64 Crypto.BlsFpSqrt.Standard.arm64ExponentDelta
+def powAt (base : Address) : Address := base + BitVec.ofInt 64 Crypto.BlsFpSqrt.Standard.arm64PowDelta
+def mulAt (base : Address) : Address := base + BitVec.ofInt 64 Crypto.BlsFpSqrt.Standard.arm64MulDelta
 
 def setup : List Instr :=
   [.addSubImm .W64 .SUB .sp .sp 96 false,
    .logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0,
    .logicalShift .W64 .ORR .x20 .xzr .x0 .LSL 0,
    .logicalShift .W64 .ORR .x0 .xzr .x0 .LSL 0,
-   .adr false .x1 (BitVec.ofNat 64 (arm64ExponentDelta - 44)),
+   .adr false .x1 (BitVec.ofNat 64 (Crypto.BlsFpSqrt.Standard.arm64ExponentDelta - 44)),
    .addSubImm .W64 .ADD .x2 .sp 0 false]
 
 theorem entry_shape : enter = saveCode 96#64 ++ setup := by
@@ -76,7 +76,7 @@ theorem entry_effect (s : State) (grants : EntryGrants s) :
     execLogicalShift, execAddSubImm, evalAddSub, evalLogical, shiftVal, shift64,
     State.readReg, State.writeReg, State.readReg64, State.writeReg64, State.setPC,
     State.advancePC, RegFile.read, RegFile.write, addWithCarry64_add, BitVec.add_assoc,
-    enteredState, exponentAt, arm64ExponentDelta, State.setMem]
+    enteredState, exponentAt, Crypto.BlsFpSqrt.Standard.arm64ExponentDelta, State.setMem]
   all_goals try bv_omega
 
 def squareSetup : List Instr :=
@@ -103,11 +103,11 @@ theorem square_prepare (s : State) : SquarePrepared s (runDecoded squareSetup s)
       RegFile.write, BitVec.add_assoc]
 
 theorem pow_call_shape : slice 0x34 0x38 =
-    [.bl (BitVec.ofInt 64 (arm64PowDelta - 52))] := by
+    [.bl (BitVec.ofInt 64 (Crypto.BlsFpSqrt.Standard.arm64PowDelta - 52))] := by
   decide +kernel
 
 theorem mul_call_shape : slice 0x44 0x48 =
-    [.bl (BitVec.ofInt 64 (arm64MulDelta - 68))] := by
+    [.bl (BitVec.ofInt 64 (Crypto.BlsFpSqrt.Standard.arm64MulDelta - 68))] := by
   decide +kernel
 
 end Crypto.BlsFpSqrt.ARM64.Standard

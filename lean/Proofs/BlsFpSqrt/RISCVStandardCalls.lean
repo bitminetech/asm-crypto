@@ -10,11 +10,11 @@ open Crypto.BlsFpSqrt.Standard
 
 abbrev Site := Fin 2
 
-def parse (off : Nat) := instructionAt (Crypto.Poly1305.RISCV64.decoded riscvInstructions) off
+def parse (off : Nat) := instructionAt (Crypto.Poly1305.RISCV64.decoded Crypto.BlsFpSqrt.Standard.riscvInstructions) off
 
-def siteOffset (i : Site) : Nat := riscvCallSites[i.val]!
+def siteOffset (i : Site) : Nat := Crypto.BlsFpSqrt.Standard.riscvCallSites[i.val]!
 
-def targetDelta (i : Site) : Int := if i = 0 then riscvPowDelta else riscvMulDelta
+def targetDelta (i : Site) : Int := if i = 0 then Crypto.BlsFpSqrt.Standard.riscvPowDelta else Crypto.BlsFpSqrt.Standard.riscvMulDelta
 
 def calleeBase (base : Addr) (i : Site) : Addr := base + BitVec.ofInt 64 (targetDelta i)
 
@@ -43,7 +43,7 @@ theorem call_effect (i : Site) {base : Addr} {s : CPU} (pc : s.pc = callAddress 
   rfl
 
 theorem call_bytes (i : Site) :
-    Nonempty (DecodedBytes decodeChunk Op.width riscvInstructions 0 (siteOffset i) (call i)) := by
+    Nonempty (DecodedBytes decodeChunk Op.width Crypto.BlsFpSqrt.Standard.riscvInstructions 0 (siteOffset i) (call i)) := by
   have h := (exact_sites i).1
   unfold parse instructionAt at h
   obtain ⟨sites, scanned, found⟩ := Option.bind_eq_some_iff.mp h
