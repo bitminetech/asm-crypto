@@ -128,26 +128,4 @@ def specification : BorrowedNative where
     ScheduledExecution instructions base c.authority env 0 c.cpu events out ∧ cost = events.length
   samePublic a b := PublicPointers (reordered a.cpu) (reordered b.cpu)
 
-namespace ed25519_scalar_mul
-
-def requirements : Stateless.Requirements := specification.requirements
-
-theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
-  · intro base c env
-    obtain ⟨out, events, path, native, result, accesses⟩ := scheduled c env
-    exact ⟨out, events, native, path.event_count.le, result, fun e he a ha => (List.mem_singleton.mp ha).symm ▸ accesses e he⟩
-  · intro base a b envA envB same _
-    obtain ⟨outA, eventsA, pathA, nativeA, _, _⟩ := scheduled a envA
-    obtain ⟨outB, eventsB, pathB, nativeB, _, _⟩ := scheduled b envB
-    have trace := pathA.observes.trans ((public_trace a b same).trans pathB.observes.symm)
-    rw [← trace] at nativeB
-    exact ⟨outA, outB, eventsA, eventsA.length, ⟨nativeA, rfl⟩, ⟨nativeB, rfl⟩⟩
-  · intro base c env profile events out cost h
-    exact h.1
-
-#print axioms equal
-
-end ed25519_scalar_mul
-
 end Crypto.Ed25519.ScalarMul.X86_64

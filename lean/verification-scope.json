@@ -2864,7 +2864,7 @@
     },
     "image": "lean/Models/Ed25519ScalarMulImage.lean",
     "artifact_check": "tests/runner/check_ed25519_scalar_mul_linked_images.py",
-    "runtime_binding": "The exact input-first leaf and the scalar reduction caller, its calls and linked 136-byte modulus record are bound on seven baseline and six accelerated profiles. RV64 includes the compressed return fetch suffix.",
+    "runtime_binding": "Ambient caller-state roots use restricted views only to prove ownership; real caller memory and authority are scheduled without global scope or W^X assumptions. The exact input-first leaf and the scalar reduction caller, its calls and linked 136-byte modulus record are bound on seven baseline and six accelerated profiles. RV64 includes the compressed return fetch suffix.",
     "expected_manifest_variable": "ED25519_SCALAR_MUL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "ED25519_SCALAR_MUL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-scalar-mul.json"

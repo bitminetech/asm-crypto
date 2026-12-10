@@ -226,13 +226,4 @@ theorem equal_of_extent : Stateless.Equal specification.requirements := by
   · intro base c env profile events out cost run
     exact run.1
 
-namespace ed25519_scalar_mul
-
-def requirements : Stateless.Requirements := specification.requirements
-
-theorem equal : Stateless.Equal requirements := equal_of_extent
-
-end ed25519_scalar_mul
 end Crypto.Ed25519.ScalarMul.ARM64
-
-#print axioms Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.equal

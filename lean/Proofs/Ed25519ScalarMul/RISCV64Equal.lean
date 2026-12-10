@@ -108,14 +108,3 @@ def sailTransfer : SailTransfer specification where
       (fun m i profile within => sail_certificate m i profile within) env.board env.initial
 
 end Crypto.Ed25519.ScalarMul.RISCV64
-
-namespace Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul
-
-def requirements : Crypto.Baseline.Stateless.Requirements := sailTransfer.specification.requirements
-
-theorem equal : Crypto.Baseline.Stateless.Equal requirements :=
-  sailTransfer.equal symbolic_equal (fun _ => ()) (fun checked => checked.1)
-
-#print axioms equal
-
-end Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul

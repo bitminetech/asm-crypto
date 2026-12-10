@@ -2192,8 +2192,20 @@ example (a b : Crypto.P256.ModMul.NumberBytes) :
     EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.ScalarMul.rfcMontgomery a b) <
       Crypto.Ed25519.ScalarAdd.order := Crypto.Ed25519.ScalarMul.rfcMontgomery_reduced a b
 
+example : Crypto.Ed25519.ScalarAdd.order =
+    2 ^ 252 + 27742317777372353535851937790883648493 := rfl
+
 example : Crypto.Ed25519.ScalarReduce.encodeRecord.take 32 =
     Crypto.Ed25519.ScalarAdd.orderBytes.toList := Crypto.Ed25519.ScalarAdd.caller_record_is_order
+
+example : Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.requirements.referenceAndSafety :=
+  Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.equal.referenceAndSafety
+
+example : Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.requirements.referenceAndSafety :=
+  Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.equal.referenceAndSafety
+
+example : Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.requirements.referenceAndSafety :=
+  Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.equal.referenceAndSafety
 
 example : Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.requirements.publicControlAndAddresses :=
   Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.equal.publicControlAndAddresses
@@ -2204,20 +2216,20 @@ example : Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.requirements.public
 example : Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.requirements.publicControlAndAddresses :=
   Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.equal.publicControlAndAddresses
 
-example {base} (c : Crypto.Ed25519.ScalarMul.ARM64.Invocation base) (out) :
-    Crypto.Ed25519.ScalarMul.ARM64.Result c out →
-    Crypto.Ed25519.ScalarMul.ARM64.encodeLimbs (Crypto.P256.ModAdd.ARM64.readLimbs out.mem (c.cpu.readReg64 .x3)) =
-      Crypto.Ed25519.ScalarMul.ARM64.resultOf c := fun h => h.bytes
+example {base} (c : Crypto.Ed25519.ScalarMul.ARM64.Standard.Invocation base) (out) :
+    Crypto.Ed25519.ScalarMul.ARM64.Standard.Result c out →
+    Crypto.Ed25519.ScalarMul.ARM64.Standard.encodeLimbs (Crypto.P256.ModAdd.ARM64.readLimbs out.mem (c.cpu.readReg64 .x3)) =
+      Crypto.Ed25519.ScalarMul.ARM64.Standard.resultOf c := fun h => h.bytes
 
-example {base} (c : Crypto.Ed25519.ScalarMul.X86_64.Invocation base) (out) :
-    Crypto.Ed25519.ScalarMul.X86_64.Result c out →
+example {base} (c : Crypto.Ed25519.ScalarMul.X86_64.Standard.Invocation base) (out) :
+    Crypto.Ed25519.ScalarMul.X86_64.Standard.Result c out →
     Crypto.Ed25519.ScalarMul.X86_64.encoded (Crypto.P256.ModMul.X86_64.readLimbs out.mem (Crypto.Ed25519.ScalarMul.X86_64.resultRegion c.cpu).base) =
       Crypto.Ed25519.ScalarMul.X86_64.expected c.cpu := fun h => h.result
 
-example {base} (c : Crypto.Ed25519.ScalarMul.RISCV64.Invocation base) (out) :
-    Crypto.Ed25519.ScalarMul.RISCV64.Result c out →
-    Crypto.Ed25519.ScalarMul.RISCV64.encoded (Crypto.P256.ModAdd.RISCV64.readLimbs out.mem (Crypto.P256.ModMul.RISCV64.resultRegion (Crypto.Ed25519.ScalarMul.RISCV64.reordered c.cpu)).base) =
-      Crypto.Ed25519.ScalarMul.RISCV64.expected c.cpu := fun h => h.output
+example {base} (c : Crypto.Ed25519.ScalarMul.RISCV64.Standard.Invocation base) (out) :
+    Crypto.Ed25519.ScalarMul.RISCV64.Standard.Result c out →
+    Crypto.Ed25519.ScalarMul.RISCV64.Standard.encoded (Crypto.P256.ModAdd.RISCV64.readLimbs out.mem (Crypto.P256.ModMul.RISCV64.resultRegion (Crypto.Ed25519.ScalarMul.RISCV64.reordered c.cpu)).base) =
+      Crypto.Ed25519.ScalarMul.RISCV64.Standard.expected c.cpu := fun h => h.output
 """)
     if proof.name == "ed25519-scalar-reduce":
         examples.append("""example (input : Vector UInt8 64) :

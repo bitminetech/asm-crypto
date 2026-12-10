@@ -1,5 +1,5 @@
-import Proofs.Ed25519ScalarMul.ARM64Equal
-import Proofs.Ed25519ScalarMul.RISCV64Equal
-import Proofs.Ed25519ScalarMul.X86Equal
+import Proofs.Ed25519ScalarMul.ARM64Ambient
+import Proofs.Ed25519ScalarMul.RISCV64Ambient
+import Proofs.Ed25519ScalarMul.X86Ambient
 
 import Reference.Ed25519ScalarMulRFC
