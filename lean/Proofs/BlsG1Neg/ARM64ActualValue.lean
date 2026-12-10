@@ -85,6 +85,23 @@ theorem Invocation.serialValue {base : Word} (c : Invocation base) :
       cap.memory, frameMem, separate_words _ in2 sv saved]
 
 
+
+theorem Invocation.serialFrame {base : Word} (c : Invocation base) (address : Word)
+    (outside : ¬(scope base c.cpu).exclusive address) :
+    (complete c.cpu).mem.cells address = c.cpu.mem.cells address := by
+  have noFrame : ¬(frameRegion c.cpu).Contains address := fun h => outside (.inr h)
+  have noOutput : ¬(Crypto.BlsG1Neg.ARM64.wholePoint (c.cpu.readReg64 .x1)).Contains address := fun h => outside (.inl h)
+  have noY : ¬(coordinateRegion (c.cpu.readReg64 .x1) 1).Contains address :=
+    fun h => noOutput (coordinate_inside c.outputValid 1 h)
+  rw [c.finished.2.2.2.2.1, c.childSerial.1]
+  change (Crypto.HMACSHA256.ARM64.writeWords _ _ _ 6).cells address = _
+  rw [Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ _ _
+    (by simpa [coordinateRegion, coordinate] using caller_outside_delta _ (coordinate_valid c.outputValid 1) address noY)]
+  have p := prefix_effect c.cpu c.prefixGrants
+  rw [← p.memory]
+  exact c.prefixFrame address noFrame noOutput
+
+#print axioms Invocation.serialFrame
 theorem Invocation.serialEthLib {base : Word} (c : Invocation base) :
     let input := pointAt c.cpu.mem (c.cpu.readReg64 .x0)
     let output := pointAt (complete c.cpu).mem (c.cpu.readReg64 .x1)
