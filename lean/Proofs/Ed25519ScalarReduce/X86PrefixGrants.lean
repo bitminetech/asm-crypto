@@ -12,7 +12,6 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (callerEnter execute_append)
 open Crypto.HMACSHA256.X86_64 (savedBase saveSlots)
 open Crypto.HMACSHA256 (regionSlice_inside)
-open Crypto.Ed25519.PublicKey.X86_64 (snapshotWords snapshotWords_keepsRegister)
 open Crypto.Kzg.FrMul.X86_64 (DataGrants DataPermitted dataAccesses data_grants_append push_grants pushInstruction)
 
 private theorem reserve_shape : callerEnter 136 7 = saveSlots.map pushInstruction ++
@@ -85,7 +84,7 @@ private theorem partial_copies_granted (auth : Authority) (s : Cpu) (live : s.ms
       intro i hit
       have bound := List.mem_range.mp hit
       have small : 8 * i < 128 := by omega
-      simp [copyWord, Crypto.Ed25519.PublicKey.X86_64.snapshotWord, small]
+      simp [copyWord, Crypto.Ed25519.ScalarReduce.X86_64.snapshotWord, small]
       exact ⟨rfl, rfl⟩
     rw [same]
     have src := snapshotWords_keepsRegister s .rdi 0 live .rdi (by decide) n

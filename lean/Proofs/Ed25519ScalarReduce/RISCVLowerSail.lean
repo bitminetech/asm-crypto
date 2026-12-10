@@ -63,19 +63,22 @@ theorem multiplication_segment {base : Addr} {caller child : CPU}
   exact data_window_of_scope (replay.borrowed_accesses scopes step shown a member) ram.borrowed kind
 
 theorem Invocation.lower_segment {base : Addr} (call : Invocation base)
-    (ram : MultiplicationRAM base call.cpu) :
+    (ram : MultiplicationRAM base call.cpu)
+    (permissions : ScopedPermissions (scopeAt base call.cpu) call.cpu.mem) :
     SegmentAccess mulImage mulCode (lowerEntry call.cpu) (afterLower call.cpu) :=
   multiplication_segment ram call.lower_pos call.lower_even (call.lower_code .multiply)
-    (call.lower_executable .multiply) (call.permissions.preserved call.lower_permissions) call.lower_grants
+    (call.lower_executable .multiply) (permissions.preserved call.lower_permissions) call.lower_grants
 
 theorem Invocation.lower_sail {base : Addr} (call : Invocation base)
-    (ram : MultiplicationRAM base call.cpu) : SeedPhase (lowerEntry call.cpu) (afterLower call.cpu) :=
-  SeedPhase.segment (call.lower_segment ram) ScalarMul.RISCV64.image_checked ScalarMul.RISCV64.operand_forms
+    (ram : MultiplicationRAM base call.cpu)
+    (permissions : ScopedPermissions (scopeAt base call.cpu) call.cpu.mem) : SeedPhase (lowerEntry call.cpu) (afterLower call.cpu) :=
+  SeedPhase.segment (call.lower_segment ram permissions) ScalarMul.RISCV64.image_checked ScalarMul.RISCV64.operand_forms
     ScalarMul.RISCV64.sail_certificate
 
 theorem Invocation.first_and_lower_sail {base : Addr} (call : Invocation base)
-    (first : FirstRAM base call.cpu) (mul : MultiplicationRAM base call.cpu) :
+    (first : FirstRAM base call.cpu) (mul : MultiplicationRAM base call.cpu)
+    (permissions : ScopedPermissions (scopeAt base call.cpu) call.cpu.mem) :
     SeedPhase call.cpu (afterLower call.cpu) :=
-  (call.first_sail first).trans (call.lower_sail mul)
+  (call.first_sail first).trans (call.lower_sail mul permissions)
 
 end Crypto.Ed25519.ScalarReduce.RISCV64

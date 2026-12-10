@@ -65,7 +65,6 @@ structure Invocation (base : Addr) where
   outputPool : (outputRegion cpu).Disjoint (poolRegion base)
   stackCode : ∀ text : Text, (stackRegion cpu).Disjoint (text.region base)
   outputCode : ∀ text : Text, (outputRegion cpu).Disjoint (text.region base)
-  permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
   alignedStack : (cpu.reg 2).toNat % 16 = 0
   alignedReturn : (cpu.reg 1).toNat % 2 = 0
   inputAligned : (inputRegion cpu).base.toNat % 8 = 0

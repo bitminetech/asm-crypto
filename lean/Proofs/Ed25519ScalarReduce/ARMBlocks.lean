@@ -6,7 +6,6 @@ open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
-open Crypto.Ed25519.PublicKey.ARM64 (snapshotSrc snapshotDst snapshotOffset_normalized)
 open Crypto.Poly1305.ARM64 (run_append)
 
 def afterSnapshots (s : Arm64.State) := runDecoded (copyBlock 32) (afterLow s)

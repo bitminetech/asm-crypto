@@ -3942,7 +3942,7 @@
           "crypto_ed25519_scalar_reduce"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
@@ -3978,7 +3978,7 @@
           "crypto_ed25519_scalar_reduce"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
@@ -4002,7 +4002,7 @@
           "crypto_ed25519_scalar_reduce"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
@@ -4026,7 +4026,7 @@
           "crypto_ed25519_scalar_reduce"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
@@ -4050,7 +4050,7 @@
           "crypto_ed25519_scalar_reduce"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
@@ -4074,7 +4074,7 @@
           "crypto_ed25519_scalar_reduce"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"

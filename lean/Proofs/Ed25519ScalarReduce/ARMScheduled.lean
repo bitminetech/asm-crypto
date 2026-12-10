@@ -69,7 +69,7 @@ structure Result {base : Addr} (call : Invocation base) (out : Arm64.State) : Pr
   frame : ∀ p, (scopeAt base call.cpu).protected p → ¬ (localsRegion call.cpu).Contains p →
     ¬ (outputRegion call.cpu).Contains p → out.mem.cells p = call.cpu.mem.cells p
 
-private theorem result_transport {base : Addr} (call : Invocation base) (done out : Arm64.State)
+theorem result_transport {base : Addr} (call : Invocation base) (done out : Arm64.State)
     (cpu : CPUProjection done = CPUProjection out)
     (cells : SameCellsOn (scopeAt base call.cpu).protected done.mem out.mem)
     (returnedABI : ModeledCPUABI call.cpu done)
@@ -98,14 +98,15 @@ private theorem result_transport {base : Addr} (call : Invocation base) (done ou
   · intro p held outside notOutput
     exact (cells p held).symm.trans (preserved p outside notOutput)
 
-theorem Invocation.scheduled {base : Addr} (call : Invocation base) (env : call.Environment) :
+theorem Invocation.scheduled {base : Addr} (call : Invocation base) (env : call.Environment)
+    (permissions : Crypto.HMACSHA256.ARM64.ScopedPermissions (scopeAt base call.cpu) call.cpu.mem) :
     ∃ out, LinkedSchedule (Text.program base) env 0 call.cpu (wholeEvents call.cpu) out ∧
       Result call out ∧
       ∀ event ∈ wholeEvents call.cpu, CallAccess (scopeAt base call.cpu) (observedAccessEvent event) := by
   have native := call.whole_exact_events
-  obtain ⟨out, schedule, cpu, cells⟩ := native.scheduled env call.permissions 0 call.cpu rfl (fun _ _ => rfl)
+  obtain ⟨out, schedule, cpu, cells⟩ := native.scheduled env permissions 0 call.cpu rfl (fun _ _ => rfl)
   have result := result_transport call (returned call.cpu) out cpu cells call.return_abi call.return_facts.1
     call.returned_output call.returned_shared
-  exact ⟨out, schedule, result, native.borrowed_accesses call.permissions⟩
+  exact ⟨out, schedule, result, native.borrowed_accesses permissions⟩
 
 end Crypto.Ed25519.ScalarReduce.ARM64

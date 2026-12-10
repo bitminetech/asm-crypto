@@ -1,4 +1,4 @@
-import Proofs.Ed25519ScalarReduce.RISCVLowerSail
+import Proofs.Ed25519ScalarReduce.RISCVLowerRun
 
 namespace Crypto.Ed25519.ScalarReduce.RISCV64
 

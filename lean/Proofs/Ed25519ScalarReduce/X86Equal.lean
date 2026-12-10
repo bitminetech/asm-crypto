@@ -86,7 +86,7 @@ def specification : BorrowedNative where
     LinkedSchedule (family base) call.authority env 0 call.cpu events out ∧ cost = events.length
   samePublic a b := SamePublic a.cpu b.cpu
 
-namespace ed25519_scalar_reduce
+namespace Scoped
 
 def requirements : Stateless.Requirements := specification.requirements
 
@@ -102,8 +102,8 @@ theorem equal : Stateless.Equal requirements := by
     rw [← whole_events_public a b same] at runB
     exact ⟨outA, outB, wholeEvents base a.cpu, (wholeEvents base a.cpu).length, ⟨runA, rfl⟩, ⟨runB, rfl⟩⟩
 
-end ed25519_scalar_reduce
+end Scoped
 
-#print axioms ed25519_scalar_reduce.equal
+#print axioms Scoped.equal
 
 end Crypto.Ed25519.ScalarReduce.X86_64

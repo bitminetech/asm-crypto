@@ -1,4 +1,5 @@
-import Proofs.Ed25519ScalarReduce.RISCVUpperSail
+import Proofs.Ed25519ScalarReduce.RISCVUpperRun
+import Proofs.Ed25519ScalarMul.RISCV64Sail
 import Proofs.ModularAdd.RISCVEqual
 import Proofs.BlsFp2Sgn0.RISCVProjection
 

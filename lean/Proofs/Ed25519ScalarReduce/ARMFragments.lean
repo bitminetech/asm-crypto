@@ -1,11 +1,9 @@
 import Proofs.Ed25519ScalarReduce.ARMCode
-import Proofs.Ed25519PublicKey.ARM64PointSnapshot
+import Proofs.Ed25519ScalarReduce.ARMCopyFacts
 
 namespace Crypto.Ed25519.ScalarReduce.ARM64
 
 open Crypto.ARM64.Imported (runDecoded addWithCarry64_add)
-open Crypto.Ed25519.PublicKey.ARM64
-  (CoordinateSnapshotGrant copiedCoordinate snapshotCoordinate snapshotSrc snapshotDst)
 
 def copySource (s : Arm64.State) (off : Nat) := snapshotSrc s .x0 off
 def copyTarget (s : Arm64.State) (off : Nat) := snapshotDst s off

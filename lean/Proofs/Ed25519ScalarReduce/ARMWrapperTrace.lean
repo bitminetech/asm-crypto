@@ -9,7 +9,6 @@ set_option maxHeartbeats 3000000
 open Crypto.ARM64.Imported
 open Crypto.Poly1305.ARM64 (callerEnter reserveLocals emptyEvents addImm nextEvent run_append)
 open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append enteredState)
-open Crypto.Ed25519.PublicKey.ARM64 (snapshotEvents)
 
 private def framed (s : Arm64.State) := runDecoded (callerEnter 128) s
 

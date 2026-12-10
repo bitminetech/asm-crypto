@@ -2241,6 +2241,27 @@ example {base} (c : Crypto.Ed25519.ScalarMul.RISCV64.Standard.Invocation base) (
 
 example : Crypto.Ed25519.ScalarReduce.order = Crypto.Ed25519.ScalarAdd.order :=
   Crypto.Ed25519.ScalarReduce.order_eq_rfc
+
+example {base} (c : Crypto.Ed25519.ScalarReduce.ARM64.Invocation base) (out) :
+    Crypto.Ed25519.ScalarReduce.ARM64.Result c out →
+    Crypto.Ed25519.ScalarReduce.ARM64.blockAt out.mem (Crypto.Ed25519.ScalarReduce.ARM64.outputRegion c.cpu).base =
+      Crypto.Ed25519.ScalarReduce.reference (Crypto.Ed25519.ScalarReduce.ARM64.inputAt c.cpu) := fun h => h.bytes
+
+example {base} (c : Crypto.Ed25519.ScalarReduce.X86_64.Standard.Invocation base) (out) :
+    Crypto.Ed25519.ScalarReduce.X86_64.Standard.Result c out →
+    Crypto.Ed25519.ScalarReduce.X86_64.blockAt out.mem (Crypto.Ed25519.ScalarReduce.X86_64.outputRegion c.cpu).base =
+      Crypto.Ed25519.ScalarReduce.reference (Crypto.Ed25519.ScalarReduce.X86_64.inputAt c.cpu) := fun h => h.bytes
+
+example {base} (c : Crypto.Ed25519.ScalarReduce.RISCV64.Invocation base) (out) :
+    Crypto.Ed25519.ScalarReduce.RISCV64.Result c out →
+    Crypto.Ed25519.ScalarReduce.ARM64.blockAt out.mem (Crypto.Ed25519.ScalarReduce.RISCV64.outputRegion c.cpu).base =
+      Crypto.Ed25519.ScalarReduce.reference (Crypto.Ed25519.ScalarReduce.RISCV64.inputAt c.cpu) := fun h => h.bytes
+
+set_option maxHeartbeats 6000000 in
+example {base} (c : Crypto.Ed25519.ScalarReduce.RISCV64.Invocation base) (env : c.SailEnvironment)
+    (events state) : Crypto.Ed25519.ScalarReduce.RISCV64.execution c env events state →
+      Crypto.P256.ModAdd.RISCV64.Linked.SailRun env.legacy.schedule 0 env.machine c.cpu events state.2 state.1 :=
+  fun h => h.2.1
 """)
     if proof.name == "ed25519-scalar-add":
         examples.append("""example (a b : Crypto.P256.ModAdd.NumberBytes) :

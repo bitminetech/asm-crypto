@@ -1,5 +1,4 @@
-import Proofs.Ed25519ScalarReduce.ARMScheduled
-import Proofs.Ed25519ScalarReduce.ARMTailTrace
+import Proofs.Ed25519ScalarReduce.ARMClipped
 
 namespace Crypto.Ed25519.ScalarReduce.ARM64
 
@@ -31,13 +30,13 @@ def requirements : Stateless.Requirements := specification.requirements
 theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ => ()) (fun run => run.1)
   · intro base call env
-    obtain ⟨out, run, result, access⟩ := call.scheduled env
+    obtain ⟨out, run, result, access⟩ := call.scheduled_ambient env
     refine ⟨out, wholeEvents call.cpu, run, (whole_event_count _).le, result, ?_⟩
     intro event occurs a seen
     exact (List.mem_singleton.mp seen).symm ▸ access event occurs
   · intro base a b envA envB same _
-    obtain ⟨outA, runA, _, _⟩ := a.scheduled envA
-    obtain ⟨outB, runB, _, _⟩ := b.scheduled envB
+    obtain ⟨outA, runA, _, _⟩ := a.scheduled_ambient envA
+    obtain ⟨outB, runB, _, _⟩ := b.scheduled_ambient envB
     rw [← whole_events_public a b same] at runB
     exact ⟨outA, outB, wholeEvents a.cpu, (wholeEvents a.cpu).length, ⟨runA, rfl⟩, ⟨runB, rfl⟩⟩
 

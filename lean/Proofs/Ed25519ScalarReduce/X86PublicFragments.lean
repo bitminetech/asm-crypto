@@ -8,7 +8,7 @@ set_option maxHeartbeats 3800000
 
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.Ed25519.PublicKey.X86_64 (observeScalarCode snapshotWords_tracePublic)
+open Crypto.Ed25519.PublicKey.X86_64 (observeScalarCode)
 open Crypto.HMACSHA256.X86_64 (saveSlots returnCode returnSlots releaseFrame release_step xor_accumulator)
 open Crypto.Poly1305.X86_64 (step_mov callerEnter execute_append)
 open Crypto.Kzg.FrMul.X86_64 (dataAccesses pushInstruction push_observe restore_observe)

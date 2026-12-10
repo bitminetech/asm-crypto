@@ -10,7 +10,6 @@ set_option maxHeartbeats 1500000
 
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
-open Crypto.Ed25519.PublicKey.X86_64 (SnapshotSourceDisjoint)
 open Crypto.Ed25519.ScalarMul.X86_64 (Readable)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority savedBase)
