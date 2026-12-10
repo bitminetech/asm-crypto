@@ -1632,11 +1632,31 @@ BLS_FP_FROM_BYTES64 = Proof(
 
 
 def check_bls_fp_sqrt_artifacts(build, nm, root):
-    from check_bls_fp_sqrt_linked_images import check
-    return check(build, nm, root)
+    from check_bls_fp_sqrt_standard_linked_images import check
+    result = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(result) != expected:
+        raise ValueError("BLS Fp sqrt requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_FP_SQRT = Proof(
+class BlsFpSqrtProof(Proof):
+    @property
+    def claims(self):
+        suffix = {"ARM64": "ARM64.Standard", "X86_64": "X86_64.Standard.StandardCall", "RISCV64": "RISCV64.Standard"}
+        claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_sqrt":
+                  f"Crypto.BlsFpSqrt.{suffix[isa]}.bls_fp_sqrt.equal"}}
+                  for target, (isa, profile) in self.targets.items()}
+        for target, (isa, profile) in self.targets.items():
+            if isa == "RISCV64":
+                continue
+            variant = "X86_64.Standard.ADX" if isa == "X86_64" else suffix[isa]
+            claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
+                "crypto_bls_fp_sqrt": f"Crypto.BlsFpSqrt.{variant}.bls_fp_sqrt.equal"}}
+        return claims
+
+
+BLS_FP_SQRT = BlsFpSqrtProof(
     "bls-fp-sqrt", "BlsFpSqrt", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_sqrt",), check_bls_fp_sqrt_artifacts, KECCAK.targets,
     module="BlsFpSqrtEqual", review_name="bls-fp-sqrt",
@@ -2073,6 +2093,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "bls-fp-sqrt":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpSqrtStandard.lean").read_text()
     if proof.name == "bls-g1-neg":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1NegCanonical.lean").read_text()
     if proof.name == "bls-g1-add":

@@ -5,7 +5,9 @@ import hashlib
 import random
 import subprocess
 import tempfile
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_bls_fp_pow_standard_native import P, RINV, globalize_elf_symbol, limbs
 
 ROOT = Path(__file__).resolve().parents[2]

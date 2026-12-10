@@ -11732,10 +11732,10 @@
           "crypto_bls_fp_sqrt"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMEqual.lean"
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.bls_fp_sqrt.equal"
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.Standard.bls_fp_sqrt.equal"
         }
       },
       "linux-x86_64": {
@@ -11744,10 +11744,10 @@
           "crypto_bls_fp_sqrt"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86Equal.lean"
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86StandardProfiles.lean"
         },
         "theorems": {
-          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.bls_fp_sqrt.equal"
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.Standard.StandardCall.bls_fp_sqrt.equal"
         }
       },
       "linux-riscv64": {
@@ -11756,10 +11756,10 @@
           "crypto_bls_fp_sqrt"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/RISCVEqual.lean"
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/RISCVStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.RISCV64.bls_fp_sqrt.equal"
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.RISCV64.Standard.bls_fp_sqrt.equal"
         }
       },
       "windows-arm64": {
@@ -11768,10 +11768,10 @@
           "crypto_bls_fp_sqrt"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMEqual.lean"
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.bls_fp_sqrt.equal"
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.Standard.bls_fp_sqrt.equal"
         }
       },
       "windows-x86_64": {
@@ -11780,10 +11780,10 @@
           "crypto_bls_fp_sqrt"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86Equal.lean"
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86StandardProfiles.lean"
         },
         "theorems": {
-          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.bls_fp_sqrt.equal"
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.Standard.StandardCall.bls_fp_sqrt.equal"
         }
       },
       "macos-arm64": {
@@ -11792,10 +11792,10 @@
           "crypto_bls_fp_sqrt"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMEqual.lean"
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.bls_fp_sqrt.equal"
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.Standard.bls_fp_sqrt.equal"
         }
       },
       "macos-x86_64": {
@@ -11804,10 +11804,82 @@
           "crypto_bls_fp_sqrt"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86Equal.lean"
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86StandardProfiles.lean"
         },
         "theorems": {
-          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.bls_fp_sqrt.equal"
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.Standard.StandardCall.bls_fp_sqrt.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.Standard.bls_fp_sqrt.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86StandardProfiles.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.Standard.ADX.bls_fp_sqrt.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.Standard.bls_fp_sqrt.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86StandardProfiles.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.Standard.ADX.bls_fp_sqrt.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.ARM64.Standard.bls_fp_sqrt.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_fp_sqrt"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp_sqrt": "lean/Proofs/BlsFpSqrt/X86StandardProfiles.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp_sqrt": "Crypto.BlsFpSqrt.X86_64.Standard.ADX.bls_fp_sqrt.equal"
         }
       }
     },
@@ -11818,9 +11890,9 @@
       ],
       "word_layout": "Six little-endian 64-bit limbs, a canonical Montgomery Fp representation"
     },
-    "image": "lean/Models/BlsFpSqrtImage.lean",
-    "artifact_check": "tests/runner/check_bls_fp_sqrt_linked_images.py",
-    "runtime_binding": "The input is a readable aligned canonical Montgomery Fp element. The 48-byte result may alias the complete input or be disjoint. It is writable on success. Failure performs no output stores and leaves every output byte unchanged. Returns 0 on success or 10 on failure. The status is public, and traces and instruction costs agree for matching public status. The exclusive stack extent including callees is 1096 bytes below entry plus the incoming return slot on x86-64, 1136 on ARM64, or 1216 on RV64. The exact executable image binds the square-root wrapper, fixed exponent, Montgomery one, modulus pool, and both linked arithmetic routines. RV64 executes the certified instructions in Sail.",
+    "image": "lean/Models/BlsFpSqrtStandardImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp_sqrt_standard_linked_images.py",
+    "runtime_binding": "Input-first readable aligned canonical 48-byte Montgomery Fp input and disjoint writable aligned 48-byte output. Returns 0 on the exact pinned EthLib Fp.sqrt root and 10 on failure; failure has no output write events and preserves the output. Status and instruction traces are public. Exclusive stack below entry is 1096 bytes plus return slot on x86-64, 1136 on ARM64, or 1216 on RV64. Exact linked images bind the fixed exponent and actual standard Pow and Mul callees; x86 ADX has distinct checked bytes and RV64 executes certified Sail instructions.",
     "expected_manifest_variable": "BLS_FP_SQRT_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_SQRT_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp-sqrt.json"

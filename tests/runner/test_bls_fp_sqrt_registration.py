@@ -37,10 +37,10 @@ class BlsFpSqrtRegistrationTests(unittest.TestCase):
     def test_claim_matches_scope(self):
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["bls_fp_sqrt_equal"]
         self.assertEqual(BLS_FP_SQRT.claims, {
-            target: {"profile": entry["abi"], "theorems": entry["theorems"]}
+            target: {"profile": entry["abi"] + (" accelerated" if target.endswith("-sha") else ""), "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP_SQRT.claims), 7)
+        self.assertEqual(len(BLS_FP_SQRT.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
