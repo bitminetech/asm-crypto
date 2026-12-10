@@ -87,4 +87,70 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
   exact ⟨_, _, _, frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
     by simpa only [spS] using endS, by simpa only [spT] using endT⟩
 
+theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (List Access)}
+    {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+    (runS : ExtendedReplay base polyChildren scalarChildren s seen readyS)
+    (runT : ExtendedReplay base polyChildren scalarChildren t seen readyT)
+    (pcS : readyS.pc = signStandardResume base) (pcT : readyT.pc = signStandardResume base)
+    (stackS : readyS.reg 2#5 = s.reg 2#5) (stackT : readyT.reg 2#5 = t.reg 2#5)
+    (sameStack : s.reg 2#5 = t.reg 2#5) (sameOutput : s.reg 18#5 = t.reg 18#5)
+    (outputS : readyS.reg 18#5 = s.reg 18#5) (outputT : readyT.reg 18#5 = t.reg 18#5)
+    (header : readyS.reg 19#5 = readyT.reg 19#5)
+    (sign : readyS.mem.read64 (readyS.reg 2#5 + 192#64) = readyT.mem.read64 (readyT.reg 2#5 + 192#64))
+    (matching : readyS.mem.read64 (readyS.reg 2#5 + 192#64) = ((readyS.reg 19#5 >>> (5 : Nat)) &&& 1#64))
+    (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
+    (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
+    (readsS : (Access.read (s.reg 2#5 + 192#64) .double).permitted s.mem = true)
+    (readsT : (Access.read (t.reg 2#5 + 192#64) .double).permitted t.mem = true)
+    (upperS : (s.reg 2#5).toNat + 144 ≤ 2^64) (upperT : (t.reg 2#5).toNat + 144 ≤ 2^64)
+    (tailS : FiniteZAccess base s) (tailT : FiniteZAccess base t)
+    (yS yT : Nat)
+    (valS : (memoryWords readyS (s.reg 2#5 + 48#64)).value = yS)
+    (valT : (memoryWords readyT (t.reg 2#5 + 48#64)).value = yT) :
+    ∃ events outS outT,
+      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      ExtendedReplay base polyChildren scalarChildren t events outT ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5 + 48#64)).bytes =
+        EthLib.Base.ByteOrder.toLE 48 yS ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5 + 48#64)).bytes =
+        EthLib.Base.ByteOrder.toLE 48 yT ∧
+      outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
+      outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 := by
+  obtain ⟨a, midS, midT, frontS, frontT, dest, _, spS, spT, memS, memT, ptrS, ptrT⟩ :=
+    sign_dispatch_after runS runT pcS pcT stackS stackT sameStack header sign imageS imageT entryS entryT readsS readsT
+  obtain ⟨posS, posT⟩ := dest matching
+  have outS : midS.reg 18#5 = s.reg 18#5 := ptrS.trans outputS
+  have outT : midT.reg 18#5 = t.reg 18#5 := ptrT.trans outputT
+  have flow : PublicFlow [0#5, 2#5, 18#5] midS midT := by
+    refine ⟨posS.trans posT.symm, ?_⟩
+    intro r hit; simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
+    rcases hit with rfl | rfl | rfl
+    · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
+    · exact spS.trans (sameStack.trans spT.symm)
+    · exact outS.trans (sameOutput.trans outT.symm)
+  obtain ⟨is, es⟩ := frontS.keeps_wrapper imageS entryS
+  obtain ⟨it, et⟩ := frontT.keeps_wrapper imageT entryT
+  have tailAccessS := finite_z_access_after tailS frontS spS outS
+  have tailAccessT := finite_z_access_after tailT frontT spT outT
+  obtain ⟨b, backS, backT, coordS, coordT, statusS, statusT, endS, endT⟩ :=
+    finite_output_return_paired posS posT is it es et flow (spS.trans (sameStack.trans spT.symm))
+      (outS.trans (sameOutput.trans outT.symm)) tailAccessS tailAccessT
+  have zS := finite_z_values base midS posS (by rw [spS]; exact upperS) tailAccessS
+  have zT := finite_z_values base midT posT (by rw [spT]; exact upperT) tailAccessT
+  rw [spS] at zS
+  rw [spT] at zT
+  have bytesS := coordS (1 : Fin 3)
+  have bytesT := coordT (1 : Fin 3)
+  simp only [show (1 : Fin 3).val = 1 by rfl, Nat.mul_one] at bytesS bytesT
+  rw [outS, spS, zS.2.1, memS] at bytesS
+  rw [outT, spT, zT.2.1, memT] at bytesT
+  have valueBytesS := sign_input_bytes _ _ valS
+  have valueBytesT := sign_input_bytes _ _ valT
+  change (Crypto.BlsFpNeg.ARM64.readWords readyS.mem (s.reg 2#5 + 48#64)).bytes = _ at valueBytesS
+  change (Crypto.BlsFpNeg.ARM64.readWords readyT.mem (t.reg 2#5 + 48#64)).bytes = _ at valueBytesT
+  rw [valueBytesS] at bytesS
+  rw [valueBytesT] at bytesT
+  exact ⟨_, _, _, frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
+    by simpa only [spS] using endS, by simpa only [spT] using endT⟩
+
 end Crypto.BlsG1Uncompress.RISCV64
