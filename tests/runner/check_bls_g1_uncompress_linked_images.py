@@ -194,8 +194,31 @@ def image_source(models):
     return "\n".join(result + ["", "end Crypto.BlsG1Uncompress", ""])
 
 
+def check_arm_literal_model(root):
+    # These exact little-endian words are the data consumed by the Lean
+    # ImageLiterals adapter; the linked-image and child binders check the
+    # corresponding byte strings at each decoded literal address.
+    source = (root / "lean/Proofs/BlsG1Uncompress/ARMImageLiterals.lean").read_text()
+    p = mul.P
+    expected = {
+        "one": 2**384 % p,
+        "four": 4 * 2**384 % p,
+        "parserRadix": 2**768 % p,
+        "rootExponent": (p + 1) // 4,
+        "rootOne": 2**384 % p,
+        "_": p,
+    }
+    for kind, value in expected.items():
+        lhs = "_" if kind == "_" else "." + kind
+        words = ", ".join(f"0x{(value >> (64 * i)) & (2**64 - 1):016x}" for i in range(6))
+        require(f"  | {lhs} => ⟨{words}⟩" in source,
+                f"ARM Lean literal words differ for {kind}")
+    require("= 0x89f3fffcfffcfffd#64" in source, "ARM Lean Montgomery inverse differs")
+
+
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld", generate=None):
     require(Path(build).resolve() == (root / "build").resolve(), "must bind candidate build")
+    check_arm_literal_model(root)
     tools = (nm, objdump, lld, lld_link, ld64)
     # Run child binders in isolated processes: several older checkers mutate the
     # common multiplication binder at import time.
