@@ -8,7 +8,7 @@ namespace Crypto.Ed25519.FeMul.X86_64
 
 open Crypto.X25519.Add (Word Words Words.bytes fieldRegion scope fixed_protected)
 open Crypto.X25519.Add.X86_64 (memoryWords storeWords)
-open Crypto.X25519.Mul.X86_64 (stackBase SpanOutside Grants)
+open Crypto.X25519.Mul.X86_64 (stackBase SpanOutside Grants writes_byteView productStack)
 open Crypto.Poly1305.X86_64 (CodeAuthority DataPermitted loaded Replay ScheduledExecution)
 open Crypto.Poly1305.X86_64 (loadWord saveWord)
 open Crypto.ChaCha20.X86_64 (fromReg)
@@ -152,5 +152,38 @@ private theorem resultByteHeld {base : Val} (c : Invocation base) (i : Fin 4) (j
 def run (s : Cpu) := execute program s
 
 attribute [local irreducible] run
+
+private theorem Invocation.actualLeft {base : Val} (c : Invocation base) :
+    SpanOutside ((execute argumentPermutation c.cpu).regs.get .rsi) (stackBase (execute argumentPermutation c.cpu)) := by
+  obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
+  simpa only [left, stackBase, sp] using c.leftOutside
+
+private theorem Invocation.actualRight {base : Val} (c : Invocation base) :
+    SpanOutside ((execute argumentPermutation c.cpu).regs.get .rdx) (stackBase (execute argumentPermutation c.cpu)) := by
+  obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
+  simpa only [right, stackBase, sp] using c.rightOutside
+
+private theorem Invocation.actualReturn {base : Val} (c : Invocation base) :
+    canonical ((execute argumentPermutation c.cpu).mem.readSize .q ((execute argumentPermutation c.cpu).regs.get .rsp)) = true := by
+  obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
+  simpa only [mem, sp] using c.returnCanonical
+
+private theorem Invocation.actualLink {base : Val} (c : Invocation base) : ∀ j : Fin 8,
+    32 ≤ (((execute argumentPermutation c.cpu).regs.get .rsp + BitVec.ofNat 64 j.val -
+      (execute argumentPermutation c.cpu).regs.get .rdi)).toNat := by
+  obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
+  simpa only [sp, out] using c.linkOutside
+
+structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
+  exactBytes : (memoryWords out (resultAddr c.cpu)).bytes = reference (memoryWords c.cpu (leftAddr c.cpu)).bytes (memoryWords c.cpu (rightAddr c.cpu)).bytes
+  rfcResidue : EthLib.Base.ByteOrder.ofLE (memoryWords out (resultAddr c.cpu)).bytes % rfcPrime = rfcProduct (memoryWords c.cpu (leftAddr c.cpu)).bytes (memoryWords c.cpu (rightAddr c.cpu)).bytes
+  status : out.regs.get .rax = 0
+  returns : out.rip = c.cpu.mem.readSize .q (stackAddr c.cpu)
+  stack : out.regs.get .rsp = stackAddr c.cpu + 8#64
+  live : out.ms = none
+  regs : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
+  platform : platformState out = platformState c.cpu
+  unchanged : ∀ p, (callScope base c.cpu).protected p → ¬(fieldRegion (resultAddr c.cpu)).Contains p →
+    ¬(scratchRegion c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p
 
 end Crypto.Ed25519.FeMul.X86_64
