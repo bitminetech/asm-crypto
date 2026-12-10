@@ -1,11 +1,12 @@
 import Proofs.BlsG1UncompressEqual
 import Lean.Util.CollectAxioms
 
+set_option maxHeartbeats 4000000
+
+namespace Expected.BlsG1Uncompress.ARM64
 
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsG1Uncompress Crypto.BlsG1Uncompress.ARM64
-
-namespace Expected.BlsG1Uncompress.ARM64
 
 def specification : Crypto.HMACSHA256.BorrowedNative where
   State := Arm64.State
@@ -53,11 +54,11 @@ run_cmd do
 
 end Expected.BlsG1Uncompress.ARM64
 
+namespace Expected.BlsG1Uncompress.RISCV64
+
 open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU Access memoryEvent)
 open Crypto.BlsG1Uncompress Crypto.BlsG1Uncompress.RISCV64
-
-namespace Expected.BlsG1Uncompress.RISCV64
 
 def specification : Crypto.HMACSHA256.BorrowedNative where
   State := CPU
