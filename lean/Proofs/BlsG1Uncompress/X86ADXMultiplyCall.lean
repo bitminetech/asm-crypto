@@ -55,4 +55,42 @@ theorem adx_multiply_call_linked {base : Val} {rights : Authority} (s : Cpu) (si
   exact .step (family := adxWrapperFamily base) (r := ()) live fetched
     (.call _) observe grants (.nil _)
 
+/-- A call edge uses caller grants; the multiplication child may use a
+    restricted authority and is lifted back to those caller grants. -/
+theorem paired_adx_multiply_call {base : Val} {s t : Cpu} (site : ADXMultiplySite)
+    (left right : Crypto.BlsFpMul.X86_64.ADX.Invocation (adxMultiplyAt base))
+    {outerS outerT : Authority} {scopeS scopeT : BorrowScope} {codeS codeT : Val → Prop}
+    (authS : left.authority = parserAuthority outerS scopeS codeS)
+    (authT : right.authority = parserAuthority outerT scopeT codeT)
+    (pcS : s.rip = base + BitVec.ofNat 64 site.offset) (pcT : t.rip = base + BitVec.ofNat 64 site.offset)
+    (imageS : Crypto.X86_64.FieldReplay.loaded Crypto.BlsG1Uncompress.ADX.x86Instructions base s)
+    (imageT : Crypto.X86_64.FieldReplay.loaded Crypto.BlsG1Uncompress.ADX.x86Instructions base t)
+    (liveS : s.ms = none) (liveT : t.ms = none)
+    (grantS : PermittedAccesses outerS s site.call [⟨true, s.regs.get .rsp - 8#64, 8⟩])
+    (grantT : PermittedAccesses outerT t site.call [⟨true, t.regs.get .rsp - 8#64, 8⟩])
+    (entryS : left.cpu = step site.call s) (entryT : right.cpu = step site.call t)
+    (sameStack : s.regs.get .rsp = t.regs.get .rsp)
+    (same : Crypto.BlsFpMul.X86_64.ADX.PublicPointers left.cpu right.cpu) :
+    ∃ events, LinkedReplay (adxParserFamily base) outerS s events
+      (Crypto.ChaCha20.X86_64.execute Crypto.BlsFpMul.X86_64.ADX.stagedCode left.cpu) ∧
+    LinkedReplay (adxParserFamily base) outerT t events
+      (Crypto.ChaCha20.X86_64.execute Crypto.BlsFpMul.X86_64.ADX.stagedCode right.cpu) ∧
+    ∃ ansS ansT,
+      Crypto.BlsFpMul.X86_64.ADX.NativeResult left.cpu
+        (Crypto.ChaCha20.X86_64.execute Crypto.BlsFpMul.X86_64.ADX.stagedCode left.cpu) ansS ∧
+      Crypto.BlsFpMul.X86_64.ADX.NativeResult right.cpu
+        (Crypto.ChaCha20.X86_64.execute Crypto.BlsFpMul.X86_64.ADX.stagedCode right.cpu) ansT := by
+  obtain ⟨events, runS, runT, ansS, ansT, resultS, resultT⟩ := paired_adx_multiply left right same
+  rw [authS] at runS
+  rw [authT] at runT
+  have firstS := adx_multiply_call_linked s site pcS imageS liveS grantS
+  have firstT := adx_multiply_call_linked t site pcT imageT liveT grantT
+  rw [← entryS] at firstS
+  rw [← entryT] at firstT
+  have equal : ([(s.rip, site.call, [⟨true, s.regs.get .rsp - 8#64, 8⟩])] : List Event) =
+      [(t.rip, site.call, [⟨true, t.regs.get .rsp - 8#64, 8⟩])] := by rw [pcS, pcT, sameStack]
+  rw [← equal] at firstT
+  exact ⟨_, (wrapper_adx_parser_family firstS).append (parser_replay_outer runS),
+    (wrapper_adx_parser_family firstT).append (parser_replay_outer runT), ansS, ansT, resultS, resultT⟩
+
 end Crypto.BlsG1Uncompress.X86_64
