@@ -4,7 +4,9 @@ import Proofs.P256PointMul.X86Control
 namespace Crypto.BlsG1Mul.Standard.X86_64
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.Poly1305.X86_64 (step_mov)
+open Crypto.Poly1305.X86_64 (step_mov DataGrants dataEvents localAccesses data_grants_of_events CodeAuthority)
+open Crypto.X86_64 (DataByte)
+open Crypto.Baseline (Authority)
 open Crypto.X25519.Invert.X86_64 (shiftByCL shift_data)
 open Crypto.P256.ModMul.X86_64 (readLimbs)
 set_option maxRecDepth 16000
@@ -155,6 +157,101 @@ theorem inspect_effect (s : Cpu) (i : Fin 256) (live : s.ms = none)
     simp [regs, Regs.get_set_ne, h₁, h₂, Ne.symm h₁, Ne.symm h₂]
 
 
+
+theorem inspect_data (s : Cpu) (i : Fin 256) (live : s.ms = none)
+    (counter : s.regs.get .r12 = BitVec.ofNat 64 i.val) :
+    dataEvents inspect s = some [⟨false, scalarLimb s i, 8⟩] := by
+  rw [show inspect = indexCode ++ [loadScalar,copyCount,shiftByCL] from rfl]
+  have mem : localAccesses (execute indexCode s) loadScalar = some [⟨false, scalarLimb s i, 8⟩] := by
+    have addr := scalar_address s i live counter ((execute indexCode s).rip + 5#64)
+    change some [(⟨false, scalarOperand.addr (execute indexCode s) ((execute indexCode s).rip + 5#64), 8⟩ :
+      Crypto.ARM64.Imported.DataAccess)] = _
+    rw [addr]
+  change (localAccesses (execute indexCode s) loadScalar).map (fun x => x ++ []) = _
+  rw [mem]
+  rfl
+
+theorem inspect_grants {a : Authority} (s : Cpu) (i : Fin 256) (live : s.ms = none)
+    (counter : s.regs.get .r12 = BitVec.ofNat 64 i.val)
+    (read : ∀ p, DataByte ⟨false, scalarLimb s i, 8⟩ p → canonical p = true ∧ a.readable p) :
+    DataGrants a inspect s := by
+  apply data_grants_of_events (inspect_data s i live counter)
+  intro event present p hit
+  obtain rfl := List.mem_singleton.mp present
+  exact read p hit
+
+
+theorem inspect_checked : checkFragment 387 inspect = true ∧ checkFragment 405 maskInstructions = true := by
+  decide +kernel
+
+theorem inspect_replay {base : Val} {auth : Authority} {s : Cpu} (i : Fin 256)
+    (pc : s.rip = base + 387#64) (live : s.ms = none)
+    (counter : s.regs.get .r12 = BitVec.ofNat 64 i.val)
+    (code : Crypto.X86_64.FieldReplay.loaded instructions base s)
+    (authority : CodeAuthority instructions base auth)
+    (read : ∀ p, DataByte ⟨false,scalarLimb s i,8⟩ p → canonical p = true ∧ auth.readable p) :
+    Crypto.X86_64.Linked.LinkedReplay (family base) auth s (parentTrace inspect s) (execute inspect s) ∧
+      Inspected s (execute inspect s) i := by
+  have effect := inspect_effect s i live counter
+    (read _ ⟨0,by change 0 < 8; decide,by simp⟩).1
+    (read _ ⟨7,by change 7 < 8; decide,rfl⟩).1
+  exact ⟨fragment_replay inspect_checked.1 pc code authority (inspect_grants s i live counter read) effect.live,effect⟩
+
+theorem mask_replay {base : Val} {auth : Authority} {s : Cpu}
+    (pc : s.rip = base + 405#64) (live : s.ms = none)
+    (code : Crypto.X86_64.FieldReplay.loaded instructions base s)
+    (authority : CodeAuthority instructions base auth) :
+    Crypto.X86_64.Linked.LinkedReplay (family base) auth s (parentTrace maskInstructions s) (execute maskInstructions s) := by
+  apply fragment_replay inspect_checked.2 pc code authority
+  · unfold maskInstructions
+    exact ⟨⟨[],rfl,fun _ h => (List.not_mem_nil h).elim⟩,
+      ⟨[],rfl,fun _ h => (List.not_mem_nil h).elim⟩,
+      ⟨[],rfl,fun _ h => (List.not_mem_nil h).elim⟩,trivial⟩
+  · exact (mask_effect s live).2.2.2.2.1
+
+structure BitPrepared (s out : Cpu) (i : Fin 256) : Prop where
+  mask : out.regs.get .rax =
+    (if (readLimbs s.mem (s.regs.get .r13)).value.testBit i.val then -1#64 else 0#64)
+  cursor : out.regs.get .r8 = 0#64
+  memory : out.mem = s.mem
+  pc : out.rip = s.rip + 28#64
+  live : out.ms = none
+  stack : out.regs.get .rsp = s.regs.get .rsp
+  point : out.regs.get .rbp = s.regs.get .rbp
+  scalar : out.regs.get .r13 = s.regs.get .r13
+  counter : out.regs.get .r12 = s.regs.get .r12
+
+theorem prepare_bit_replay {base : Val} {auth : Authority} {s : Cpu} (i : Fin 256)
+    (pc : s.rip = base + 387#64) (live : s.ms = none)
+    (counter : s.regs.get .r12 = BitVec.ofNat 64 i.val)
+    (code : Crypto.X86_64.FieldReplay.loaded instructions base s)
+    (authority : CodeAuthority instructions base auth)
+    (read : ∀ p, DataByte ⟨false,scalarLimb s i,8⟩ p → canonical p = true ∧ auth.readable p) :
+    Crypto.X86_64.Linked.LinkedReplay (family base) auth s
+      (parentTrace inspect s ++ parentTrace maskInstructions (execute inspect s))
+      (execute maskInstructions (execute inspect s)) ∧
+    BitPrepared s (execute maskInstructions (execute inspect s)) i := by
+  let mid := execute inspect s
+  let out := execute maskInstructions mid
+  obtain ⟨first,inspected⟩ := inspect_replay i pc live counter code authority read
+  have nextPC : mid.rip = base + 405#64 := by rw [inspected.pc,pc]; bv_omega
+  have nextCode := first.keeps_code ⟨authority.code,authority.separate⟩ code
+  have second := mask_replay nextPC inspected.live nextCode authority
+  have effect := mask_effect mid inspected.live
+  have keep (r : GPR) (a : r ≠ .rax) (b : r ≠ .rcx) (c : r ≠ .r8) :
+      out.regs.get r = s.regs.get r :=
+    (effect.2.2.2.2.2 r a c).trans (inspected.keeps r a b)
+  refine ⟨first.append second,⟨?_,effect.2.1,effect.2.2.1.trans inspected.memory,?_,effect.2.2.2.2.1,
+    keep .rsp (by decide) (by decide) (by decide),keep .rbp (by decide) (by decide) (by decide),
+    keep .r13 (by decide) (by decide) (by decide),keep .r12 (by decide) (by decide) (by decide)⟩⟩
+  · rw [effect.1,inspected.value]
+  · rw [effect.2.2.2.1,inspected.pc]
+    bv_omega
+
+#print axioms prepare_bit_replay
+
+#print axioms inspect_replay
+#print axioms mask_replay
 
 #print axioms inspect_effect
 
