@@ -26,6 +26,24 @@ theorem actual_infinity_canonical
   rw [reference_infinity_canonical _ _ refz] at v
   exact v
 
+theorem actual_product_infinity_canonical
+    (entry out : Crypto.RISCV64.CPU) (p : G1 Fp)
+    (result : Standard.RISCV64.AmbientResult entry out p)
+    (hz : (G1.mulNat p (readLimbs entry.mem (entry.reg 11#5)).value).z = 0) :
+    pointValue out.mem (entry.reg 12#5) = coordinates (G1.zero : G1 Fp) := by
+  have other : EthLib.Cryptography.FieldOps.isZero
+      (G1.mulNat p (readLimbs entry.mem (entry.reg 11#5)).value).z = true :=
+    Fp.isZero_iff.mpr hz
+  have eq := result.mathematical
+  have actual : EthLib.Cryptography.FieldOps.isZero
+      (decode (readPoint out.mem (entry.reg 12#5))).z = true := by
+    by_cases test : EthLib.Cryptography.FieldOps.isZero (decode (readPoint out.mem (entry.reg 12#5))).z = true
+    · exact test
+    · simp [G1.projectiveEq, other, test] at eq
+  exact actual_infinity_canonical entry out p result (Fp.isZero_iff.mp actual)
+
+#print axioms actual_product_infinity_canonical
+
 #print axioms reference_infinity_canonical
 #print axioms actual_infinity_canonical
 end Crypto.BlsG1Mul
