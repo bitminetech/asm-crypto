@@ -17,27 +17,27 @@ structure WorkspaceRights (s : CPU) : Prop where
 theorem acc_inside (s : CPU) (valid : (activeStack s).Valid) :
     ∀ p, (accumulator s).Contains p → (activeStack s).Contains p := by
   rw [acc_slice]
-  exact slice_inside _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
+  exact slice_inside _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
 
 theorem addend_inside (s : CPU) (valid : (activeStack s).Valid) :
     ∀ p, (addend s).Contains p → (activeStack s).Contains p := by
   rw [addend_slice]
-  exact slice_inside _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
+  exact slice_inside _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
 
 theorem temporary_inside (s : CPU) (valid : (activeStack s).Valid) :
     ∀ p, (temporary s).Contains p → (activeStack s).Contains p := by
   rw [temporary_slice]
-  exact slice_inside _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
+  exact slice_inside _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
 
 theorem double_stack_inside (s : CPU) (valid : (activeStack s).Valid) :
     ∀ p, (doubleStack s).Contains p → (activeStack s).Contains p := by
   rw [double_stack_slice]
-  exact slice_inside _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
+  exact slice_inside _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
 
 theorem add_stack_inside (s : CPU) (valid : (activeStack s).Valid) :
     ∀ p, (addStack s).Contains p → (activeStack s).Contains p := by
   rw [add_stack_slice]
-  exact slice_inside _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
+  exact slice_inside _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
 
 theorem region_windows (s : CPU) (w : WorkspaceRights s) (r : Region)
     (valid : r.Valid) (inside : ∀ p, r.Contains p → (activeStack s).Contains p)

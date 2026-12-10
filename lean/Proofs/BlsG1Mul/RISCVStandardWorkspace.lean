@@ -10,7 +10,7 @@ open Crypto.BlsG1Double (pointRegion)
 set_option maxRecDepth 12000
 set_option maxHeartbeats 5000000
 
-def activeStack (s : CPU) : Region := ⟨s.reg 2#5 - 1504#64, 2048⟩
+def activeStack (s : CPU) : Region := ⟨s.reg 2#5 - 1504#64, 1936⟩
 def accumulator (s : CPU) : Region := pointRegion (s.reg 2#5)
 def addend (s : CPU) : Region := pointRegion (s.reg 2#5 + 144#64)
 def temporary (s : CPU) : Region := pointRegion (s.reg 2#5 + 288#64)
@@ -59,19 +59,19 @@ structure WorkspaceShape (s : CPU) : Prop where
 
 theorem workspace_shape (s : CPU) (valid : (activeStack s).Valid) : WorkspaceShape s := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [acc_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
-  · rw [addend_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
-  · rw [temporary_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
-  · rw [double_stack_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
-  · rw [add_stack_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 2048; decide) (by decide)
-  · rw [double_stack_slice, acc_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
-  · rw [double_stack_slice, temporary_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
-  · rw [add_stack_slice, acc_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
-  · rw [add_stack_slice, addend_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
-  · rw [add_stack_slice, temporary_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
-  · rw [acc_slice, addend_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
-  · rw [acc_slice, temporary_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
-  · rw [addend_slice, temporary_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 2048; decide) (by decide) (by decide)
+  · rw [acc_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
+  · rw [addend_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
+  · rw [temporary_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
+  · rw [double_stack_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
+  · rw [add_stack_slice]; exact slice_valid _ _ _ valid (by change _ ≤ 1936; decide) (by decide)
+  · rw [double_stack_slice, acc_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1936; decide) (by decide) (by decide)
+  · rw [double_stack_slice, temporary_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1936; decide) (by decide) (by decide)
+  · rw [add_stack_slice, acc_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1936; decide) (by decide) (by decide)
+  · rw [add_stack_slice, addend_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1936; decide) (by decide) (by decide)
+  · rw [add_stack_slice, temporary_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1936; decide) (by decide) (by decide)
+  · rw [acc_slice, addend_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1936; decide) (by decide) (by decide)
+  · rw [acc_slice, temporary_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1936; decide) (by decide) (by decide)
+  · rw [addend_slice, temporary_slice]; exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1936; decide) (by decide) (by decide)
 
 #print axioms workspace_shape
 end Crypto.BlsG1Mul.Standard.RISCV64
