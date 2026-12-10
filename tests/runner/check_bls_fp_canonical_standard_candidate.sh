@@ -12,7 +12,7 @@ python3 -I tests/runner/verify_bls_fp_canonical_standard_candidate.py "$PWD" "$B
 out=build/verification/bls-fp-canonical-standard
 mkdir -p "$out"
 python3 -I tests/runner/check_lean_dependencies.py > "$out/dependencies.json"
-python3 -I tests/runner/generate_bls_fp_canonical_standard_sail.py --check > "$out/sail-decode.log"
+python3 tests/runner/generate_bls_fp_canonical_standard_sail.py --check > "$out/sail-decode.log"
 lake build +Proofs.BlsFpCanonical.ARMStandardEqual:olean +Proofs.BlsFpCanonical.RISCVStandardEqual:olean +Proofs.BlsFpCanonical.X86StandardEqual:olean +Proofs.BlsFpCanonical.X86ADXEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/CheckBlsFpCanonicalStandard.lean > "$out/statement-axioms.log"
 lake env lean --run tests/runner/lean/ReplayEqual.lean Proofs.BlsFpCanonical.ARMStandardEqual Crypto.BlsFpCanonical.ARM64.StandardCall.bls_fp_canonical_standard.equal > "$out/kernel-arm.log" 2>&1
@@ -25,6 +25,6 @@ if [ "${BLS_FP_CANONICAL_DOCKER:-0}" = 1 ]; then
 else
   for isa in x86_64 arm64 riscv64; do
     python3 -I tests/runner/test_bls_fp_canonical_standard_native.py --isa "$isa"
-    python3 -I tests/runner/test_bls_fp_canonical_callers_native.py --isa "$isa"
+    python3 tests/runner/test_bls_fp_canonical_callers_native.py --isa "$isa"
   done > "$out/native-vectors.log"
 fi

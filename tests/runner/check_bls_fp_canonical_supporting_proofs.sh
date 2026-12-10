@@ -6,7 +6,7 @@ output=build/verification
 mkdir -p "$output"
 rm -f "$output/bls-fp-canonical-status.json" "$output/checked-equal-bls-fp-canonical.json"
 python3 -I tests/runner/check_lean_dependencies.py > "$output/bls-fp-canonical-dependencies.json"
-python3 -I tests/runner/generate_bls_fp_canonical_standard_sail.py --check
+python3 tests/runner/generate_bls_fp_canonical_standard_sail.py --check
 lake build +Proofs.BlsFpCanonicalStandardEqual:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/CheckBlsFpCanonicalStandard.lean > "$output/bls-fp-canonical-axioms.log"
 python3 -I tests/runner/check_bls_fp_canonical_standard_images.py > "$output/bls-fp-canonical-artifacts.json"
