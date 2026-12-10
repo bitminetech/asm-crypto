@@ -94,6 +94,25 @@ theorem prepared_y (s : Cpu) (live : s.ms = none)
     simpa only [Crypto.BlsFpNeg.X86_64.Standard.memoryWords, m0, m1, m2, y, stack, BitVec.add_zero] using read
   exact first.trans (stage.trans (keepZ.trans (keepX.trans pushedPreserves)))
 
+theorem push_preserves_words (s : Cpu) (source : Val)
+    (sourceValid : (copyRegion source 6).Valid)
+    (savedValid : (copyRegion (Crypto.HMACSHA256.X86_64.savedBase s) 6).Valid)
+    (disjoint : (copyRegion source 6).Disjoint (copyRegion (Crypto.HMACSHA256.X86_64.savedBase s) 6)) :
+    Crypto.BlsFpNeg.X86_64.Standard.memoryWords (pushed s) source =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords s source := by
+  have view (t : Cpu) : Crypto.BlsFpNeg.X86_64.Standard.memoryWords t source =
+      Crypto.BlsFpNeg.ARM64.readWords (byteView t.mem) source := by
+    simp only [Crypto.BlsFpNeg.X86_64.Standard.memoryWords, Crypto.BlsFpNeg.ARM64.readWords, byteView_read64]
+  rw [view, view]
+  apply Crypto.BlsG1Neg.ARM64.words_from_cells sourceValid
+  intro p inside
+  have outside := Crypto.ARM64.Imported.caller_outside_delta _ savedValid p
+    (fun hit => disjoint p ⟨inside, hit⟩)
+  have eq : (pushed s).mem.read p = s.mem.read p := by
+    exact Crypto.HMACSHA256.X86_64.frame_saved_outside .key s p outside
+  simp [byteView, Arm64.Memory.ofFn, eq]
+
+#print axioms push_preserves_words
 #print axioms prepared_y
 #print axioms copied_preserves_words
 #print axioms copied_words
