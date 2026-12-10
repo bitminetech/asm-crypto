@@ -2025,6 +2025,16 @@ def expected_statement(proof=HMAC):
     for theorem in theorems:
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
+    if proof.name == "ed25519-scalar-add":
+        examples.append("""example (a b : Crypto.P256.ModAdd.NumberBytes) :
+    Crypto.P256.ModAdd.referenceBytes a b Crypto.Ed25519.ScalarAdd.orderBytes =
+      Crypto.Ed25519.ScalarAdd.rfcAdd a b :=
+  Crypto.Ed25519.ScalarAdd.generic_at_order a b
+
+example : Crypto.Ed25519.ScalarReduce.encodeRecord.take 32 =
+    Crypto.Ed25519.ScalarAdd.orderBytes.toList :=
+  Crypto.Ed25519.ScalarAdd.caller_record_is_order
+""")
     if proof.name == "p256-public-key":
         examples.append("""example (scalar : Nat) :
     (Crypto.P256.PublicKey.derive scalar).map (fun bytes => ByteArray.mk bytes.toArray) =
@@ -2168,6 +2178,13 @@ def validate_manifest(root, raw, expected_sha256, proof=HMAC):
     return selected
 
 
+def ed25519_scalar_add_bridge_checks():
+    return {"rfc8032_specialization_axiom_audit": [
+        "Crypto.Ed25519.ScalarAdd.generic_at_order",
+        "Crypto.Ed25519.ScalarAdd.caller_record_is_order"],
+        "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
+
+
 def evidence(root, build, output, proof=HMAC):
     audit = (output / f"{proof.name}-axioms.log").read_text().splitlines()
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
@@ -2185,8 +2202,7 @@ def evidence(root, build, output, proof=HMAC):
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "modular-add-kernel.log").read_text(), re.MULTILINE)
         if len(audited) != len(bridge_names) or set(audited) != bridge_names or not (proof.theorems | bridge_names) <= set(replayed):
             raise ValueError("Ed25519 scalar add RFC specialization or fresh kernel replay differs")
-        bridge = {"rfc8032_specialization_axiom_audit": audited,
-                  "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
+        bridge = ed25519_scalar_add_bridge_checks()
     if proof.name == "bls-g1-neg":
         bridges = BLS_G1_NEG_BRIDGE
         axiom_log = (output / "bls-g1-neg-bridge-axioms.log").read_text()
@@ -2246,6 +2262,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "ed25519-scalar-add":
+        receipt.update(ed25519_scalar_add_bridge_checks())
     if proof.name == "bls-g1-neg":
         receipt.update(bls_g1_neg_bridge_checks())
     if proof.name == "p256-point-add":
@@ -2270,7 +2288,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(bls_g1_neg_bridge_checks()) if proof.name == "bls-g1-neg" else
+    bridge_keys = (tuple(ed25519_scalar_add_bridge_checks()) if proof.name == "ed25519-scalar-add" else
+                   tuple(bls_g1_neg_bridge_checks()) if proof.name == "bls-g1-neg" else
                    tuple(point_add_bridge_checks()) if proof.name == "p256-point-add" else
                    tuple(point_mul_bridge_checks()) if proof.name == "p256-point-mul" else
                    tuple(public_key_bridge_checks()) if proof.name == "p256-public-key" else ())
