@@ -500,73 +500,12 @@ END_FUNCTION crypto_bls_fp_sub
 
     .fill 136, 1, 0x90        /* preserve preceding layout */
 
-/*
- * crypto_bls_fp_pow(result, base, exponent): base^e (Fp.powNat), with e the
- * 6 little-endian limbs at exponent, a public value. result may be base.
- * A 4-bit fixed window: the table base^0 to base^15, then from the top
- * nonzero nibble of e, acc = acc^16 and acc = acc base^n for each lower
- * nibble n that is not 0; e = 0 gives 1.
- * rbx result, rbp exponent, r12 nibble index, r13 the table entry.
- */
+/* Retired legacy FpPow slot; preserve layout without a callable entry. */
 .set FW_ACC, 0
 .set FW_TAB, 48
 .set FW_SIZE, 48 + 16 * 48 + 8
-LOCAL_FUNCTION crypto_bls_fp_pow
-    ENTER   FW_SIZE
-    mov     %rdi, %rbx
-    mov     %rdx, %rbp
-    SET_ONE %rsp, FW_TAB                    /* the table: base^0 to base^15 */
-    COPY    %rsp, FW_TAB + 48, %rsi, 0, 48
-    lea     (FW_TAB + 96)(%rsp), %r13
-    mov     $2, %r12d
-0:  mov     %r13, %rdi
-    lea     -48(%r13), %rsi
-    lea     (FW_TAB + 48)(%rsp), %rdx
-    call    crypto_bls_fp_mul
-    add     $48, %r13
-    add     $1, %r12
-    cmp     $16, %r12
-    jb      0b
-    mov     $95, %r12d                      /* nibble index */
-1:  mov     %r12, %rcx                      /* skip the zero nibbles above the top one */
-    shr     $4, %rcx
-    mov     (%rbp,%rcx,8), %rax
-    mov     %r12, %rcx
-    shl     $2, %rcx
-    shr     %cl, %rax
-    and     $15, %eax
-    jnz     2f
-    sub     $1, %r12
-    jns     1b
-    SET_ONE %rsp, FW_ACC                    /* e = 0: 1 */
-    jmp     4f
-2:  imul    $48, %rax, %rax                 /* acc = base^n for the top nibble */
-    lea     FW_TAB(%rsp,%rax), %r13
-    COPY    %rsp, FW_ACC, %r13, 0, 48
-    sub     $1, %r12
-    js      4f
-3:  FMUL    %rsp, FW_ACC, %rsp, FW_ACC, %rsp, FW_ACC
-    FMUL    %rsp, FW_ACC, %rsp, FW_ACC, %rsp, FW_ACC
-    FMUL    %rsp, FW_ACC, %rsp, FW_ACC, %rsp, FW_ACC
-    FMUL    %rsp, FW_ACC, %rsp, FW_ACC, %rsp, FW_ACC
-    mov     %r12, %rcx
-    shr     $4, %rcx
-    mov     (%rbp,%rcx,8), %rax
-    mov     %r12, %rcx
-    shl     $2, %rcx
-    shr     %cl, %rax
-    and     $15, %eax
-    jz      31f
-    imul    $48, %rax, %rax
-    lea     FW_TAB(%rsp,%rax), %rdx
-    lea     FW_ACC(%rsp), %rdi
-    lea     FW_ACC(%rsp), %rsi
-    call    crypto_bls_fp_mul
-31: sub     $1, %r12
-    jns     3b
-4:  COPY    %rbx, 0, %rsp, FW_ACC, 48
-    LEAVE   FW_SIZE
-END_FUNCTION crypto_bls_fp_pow
+    .p2align 4
+    .fill 658, 1, 0x90  /* retired FpPow slot */
 
 /*
  * crypto_bls_fp_inverse(a, result) -> CRYPTO_OK: computes a^(p - 2) with
@@ -574,10 +513,9 @@ END_FUNCTION crypto_bls_fp_pow
  */
 LOCAL_FUNCTION crypto_bls_fp_inverse
     ENTER   8
-    mov     %rdi, %rax
-    mov     %rsi, %rdi
-    mov     %rax, %rsi
-    lea     917f(%rip), %rdx
+    mov     %rsi, %rdx
+    lea     917f(%rip), %rsi
+    .fill   6, 1, 0x90
     call    crypto_bls_fp_pow
     mov     $CRYPTO_OK, %eax
     LEAVE   8
@@ -598,8 +536,9 @@ LOCAL_FUNCTION crypto_bls_fp_sqrt
     ENTER   FS_SIZE
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    lea     FS_C(%rsp), %rdi
-    lea     918f(%rip), %rdx
+    mov     %rsi, %rdi
+    lea     918f(%rip), %rsi
+    lea     FS_C(%rsp), %rdx
     call    crypto_bls_fp_pow
     FMUL    %rsp, FS_CC, %rsp, FS_C, %rsp, FS_C
     EQUAL   %rsp, FS_CC, %rbp, 0, 48
@@ -614,7 +553,7 @@ END_FUNCTION crypto_bls_fp_sqrt
 .set FB_N, 0
 .set FB_SIZE, 56
     .p2align 4
-    .fill 0xdb, 1, 0x90  /* preserve retired parser layout */
+    .fill 0xcb, 1, 0x90  /* preserve retired parser layout */
 
 
 
@@ -1273,7 +1212,7 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     FMUL    %rsp, Q2_T, %rbp, 0, %rbp, 0     /* norm */
     FMUL    %rsp, Q2_S, %rbp, 48, %rbp, 48
     FADD    %rsp, Q2_T, %rsp, Q2_T, %rsp, Q2_S
-    C3      crypto_bls_fp_pow, %rsp, Q2_S, %rsp, Q2_T, %r14, 0
+    C3      crypto_bls_fp_pow, %rsp, Q2_T, %r14, 0, %rsp, Q2_S
     FMUL    %rsp, Q2_C0, %rsp, Q2_S, %rsp, Q2_S
     Q2_EQUAL Q2_C0, Q2_T
     sete    %r12b                           /* norm is a square */
@@ -1297,7 +1236,7 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
         mov     %rsi, (Q2_T+Q2_I)(%rsp)
         .set Q2_I, Q2_I+8
     .endr
-    C3      crypto_bls_fp_pow, %rsp, Q2_C0, %rsp, Q2_T, %r14, 0
+    C3      crypto_bls_fp_pow, %rsp, Q2_T, %r14, 0, %rsp, Q2_C0
     FMUL    %rsp, Q2_S, %rsp, Q2_C0, %rsp, Q2_C0
     Q2_EQUAL Q2_S, Q2_T
     sete    %r13b                           /* candidate squares to delta */
@@ -7342,3 +7281,85 @@ LOCAL_FUNCTION crypto_bls_fp2_sign_bit
     xor     %eax, %eax
     LEAVE   8
 END_FUNCTION crypto_bls_fp2_sign_bit
+
+/* Staged (base, exponent, result) entry; table slot zero is dead scratch after setup. */
+    .p2align 3
+.macro SET_ONE_POW_STANDARD rd, od
+    lea     900b+BLS_FP_RECORD_ONE(%rip), %rcx
+    lea     \od(\rd), %rdx
+    .irp i, 0, 8, 16, 24, 32, 40
+    mov     \i(%rcx), %rax
+    mov     %rax, \i(%rdx)
+    .endr
+.endm
+LOCAL_FUNCTION crypto_bls_fp_pow
+    ENTER   FW_SIZE
+    mov     %rdx, %rbx
+    mov     %rsi, %rbp
+    SET_ONE_POW_STANDARD %rsp, FW_TAB                    /* the table: base^0 to base^15 */
+    COPY    %rsp, FW_TAB + 48, %rdi, 0, 48
+    lea     (FW_TAB + 96)(%rsp), %r13
+    mov     $2, %r12d
+0:  lea     -48(%r13), %rdi
+    lea     (FW_TAB + 48)(%rsp), %rsi
+    mov     %r13, %rdx
+    call    crypto_bls_fp_mul_standard
+    add     $48, %r13
+    add     $1, %r12
+    cmp     $16, %r12
+    jb      0b
+    mov     $95, %r12d                      /* nibble index */
+1:  mov     %r12, %rcx                      /* skip the zero nibbles above the top one */
+    shr     $4, %rcx
+    mov     (%rbp,%rcx,8), %rax
+    mov     %r12, %rcx
+    shl     $2, %rcx
+    shr     %cl, %rax
+    and     $15, %eax
+    jnz     2f
+    sub     $1, %r12
+    jns     1b
+    SET_ONE_POW_STANDARD %rsp, FW_ACC                    /* e = 0: 1 */
+    jmp     4f
+2:  imul    $48, %rax, %rax                 /* acc = base^n for the top nibble */
+    lea     FW_TAB(%rsp,%rax), %r13
+    COPY    %rsp, FW_ACC, %r13, 0, 48
+    sub     $1, %r12
+    js      4f
+3:
+    lea     FW_ACC(%rsp), %rdi
+    mov     %rdi, %rsi
+    lea     FW_TAB(%rsp), %rdx
+    call    crypto_bls_fp_mul_standard
+    lea     FW_TAB(%rsp), %rdi
+    mov     %rdi, %rsi
+    lea     FW_ACC(%rsp), %rdx
+    call    crypto_bls_fp_mul_standard
+    lea     FW_ACC(%rsp), %rdi
+    mov     %rdi, %rsi
+    lea     FW_TAB(%rsp), %rdx
+    call    crypto_bls_fp_mul_standard
+    lea     FW_TAB(%rsp), %rdi
+    mov     %rdi, %rsi
+    lea     FW_ACC(%rsp), %rdx
+    call    crypto_bls_fp_mul_standard
+    mov     %r12, %rcx
+    shr     $4, %rcx
+    mov     (%rbp,%rcx,8), %rax
+    mov     %r12, %rcx
+    shl     $2, %rcx
+    shr     %cl, %rax
+    and     $15, %eax
+    jz      31f
+    imul    $48, %rax, %rax
+    lea     FW_TAB(%rsp,%rax), %rsi
+    lea     FW_ACC(%rsp), %rdi
+    lea     FW_TAB(%rsp), %rdx
+    call    crypto_bls_fp_mul_standard
+    COPY    %rsp, FW_ACC, %rsp, FW_TAB, 48
+31: sub     $1, %r12
+    jns     3b
+4:  COPY    %rbx, 0, %rsp, FW_ACC, 48
+    xor     %eax, %eax
+    LEAVE   FW_SIZE
+END_FUNCTION crypto_bls_fp_pow

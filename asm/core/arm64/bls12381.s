@@ -483,72 +483,12 @@ END_FUNCTION crypto_bls_fp_sub
 
     .fill 30, 4, 0xd503201f  /* preserve preceding layout */
 
-/*
- * crypto_bls_fp_pow(result, base, exponent): base^e (Fp.powNat), with e the
- * 6 little-endian limbs at exponent, a public value. result may be base.
- * A 4-bit fixed window: the table base^0 to base^15, then from the top
- * nonzero nibble of e, acc = acc^16 and acc = acc base^n for each lower
- * nibble n that is not 0; e = 0 gives 1.
- */
+/* Retired legacy FpPow slot; preserve layout without a callable entry. */
 .set FW_ACC, 0
 .set FW_TAB, 48
 .set FW_SIZE, 48 + 16 * 48
-LOCAL_FUNCTION crypto_bls_fp_pow
-    ENTER   0, FW_SIZE
-    mov     x19, x0
-    mov     x20, x2
-    SET_ONE sp, FW_TAB                      /* the table: base^0 to base^15 */
-    COPY    sp, FW_TAB + 48, x1, 0, 48
-    mov     x22, #2
-    add     x23, sp, #(FW_TAB + 96)
-0:  sub     x1, x23, #48
-    mov     x0, x23
-    add     x2, sp, #(FW_TAB + 48)
-    bl      crypto_bls_fp_mul
-    add     x23, x23, #48
-    add     x22, x22, #1
-    cmp     x22, #16
-    b.lo    0b
-    mov     x21, #95                        /* nibble index */
-1:  lsr     x9, x21, #4                     /* skip the zero nibbles above the top one */
-    ldr     x10, [x20, x9, lsl #3]
-    lsl     x11, x21, #2
-    lsr     x10, x10, x11
-    ands    x22, x10, #15
-    b.ne    2f
-    subs    x21, x21, #1
-    b.ge    1b
-    SET_ONE sp, FW_ACC                      /* e = 0: 1 */
-    b       4f
-2:  mov     x9, #48                         /* acc = base^n for the top nibble */
-    madd    x9, x22, x9, xzr
-    add     x9, x9, #FW_TAB
-    add     x9, sp, x9
-    COPY    sp, FW_ACC, x9, 0, 48
-    subs    x21, x21, #1
-    b.lt    4f
-3:  FMUL    sp, FW_ACC, sp, FW_ACC, sp, FW_ACC
-    FMUL    sp, FW_ACC, sp, FW_ACC, sp, FW_ACC
-    FMUL    sp, FW_ACC, sp, FW_ACC, sp, FW_ACC
-    FMUL    sp, FW_ACC, sp, FW_ACC, sp, FW_ACC
-    lsr     x9, x21, #4
-    ldr     x10, [x20, x9, lsl #3]
-    lsl     x11, x21, #2
-    lsr     x10, x10, x11
-    ands    x22, x10, #15
-    b.eq    31f
-    mov     x9, #48
-    madd    x9, x22, x9, xzr
-    add     x9, x9, #FW_TAB
-    add     x2, sp, x9
-    add     x0, sp, #FW_ACC
-    add     x1, sp, #FW_ACC
-    bl      crypto_bls_fp_mul
-31: subs    x21, x21, #1
-    b.ge    3b
-4:  COPY    x19, 0, sp, FW_ACC, 48
-    LEAVE   0, FW_SIZE
-END_FUNCTION crypto_bls_fp_pow
+    .p2align 4
+    .fill 117, 4, 0xd503201f  /* retired FpPow slot */
 
 /*
  * crypto_bls_fp_inverse(a, result) -> CRYPTO_OK: computes a^(p - 2) with
@@ -556,10 +496,10 @@ END_FUNCTION crypto_bls_fp_pow
  */
 LOCAL_FUNCTION crypto_bls_fp_inverse
     ENTER   0
-    mov     x3, x0
-    mov     x0, x1
-    mov     x1, x3
-    adr     x2, 917f
+    mov     x2, x1
+    adr     x1, 917f
+    nop
+    nop
     bl      crypto_bls_fp_pow
     mov     x0, #CRYPTO_OK
     LEAVE   0
@@ -580,8 +520,9 @@ LOCAL_FUNCTION crypto_bls_fp_sqrt
     ENTER   0, FS_SIZE
     mov     x19, x0
     mov     x20, x1
-    add     x0, sp, #FS_C
-    adr     x2, 918f
+    mov     x0, x1
+    adr     x1, 918f
+    add     x2, sp, #FS_C
     bl      crypto_bls_fp_pow
     FMUL    sp, FS_CC, sp, FS_C, sp, FS_C
     EQUAL   sp, FS_CC, x20, 0, 48
@@ -2439,7 +2380,7 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     FMUL    sp, Q2_T, x20, 0, x20, 0         /* norm */
     FMUL    sp, Q2_S, x20, 48, x20, 48
     FADD    sp, Q2_T, sp, Q2_T, sp, Q2_S
-    C3      crypto_bls_fp_pow, sp, Q2_S, sp, Q2_T, x23, 0
+    C3      crypto_bls_fp_pow, sp, Q2_T, x23, 0, sp, Q2_S
     FMUL    sp, Q2_C0, sp, Q2_S, sp, Q2_S
     Q2_EQUAL Q2_C0, Q2_T
     cset    x21, eq                         /* norm is a square */
@@ -2465,7 +2406,7 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     str     x9, [x14], #8
     sub     x16, x16, #1
     cbnz    x16, 6b
-    C3      crypto_bls_fp_pow, sp, Q2_C0, sp, Q2_T, x23, 0
+    C3      crypto_bls_fp_pow, sp, Q2_T, x23, 0, sp, Q2_C0
     FMUL    sp, Q2_S, sp, Q2_C0, sp, Q2_C0
     Q2_EQUAL Q2_S, Q2_T
     cset    x22, eq                         /* candidate squares to delta */
@@ -8169,3 +8110,86 @@ END_FUNCTION crypto_bls_fp_from_bytes
     .quad   0x89F3FFFCFFFCFFFD
     .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA
+
+/* Staged (base, exponent, result) entry; table slot zero is dead scratch after setup. */
+    .p2align 3
+.macro SET_ONE_POW_STANDARD rd, od
+    adr     x11, 900b
+    add     x11, x11, #BLS_FP_RECORD_ONE
+    add     x12, \rd, #\od
+    .rept   3
+    ldp     x9, x10, [x11], #16
+    stp     x9, x10, [x12], #16
+    .endr
+.endm
+LOCAL_FUNCTION crypto_bls_fp_pow
+    ENTER   0, FW_SIZE
+    mov     x19, x2
+    mov     x20, x1
+    SET_ONE_POW_STANDARD sp, FW_TAB                      /* the table: base^0 to base^15 */
+    COPY    sp, FW_TAB + 48, x0, 0, 48
+    mov     x22, #2
+    add     x23, sp, #(FW_TAB + 96)
+0:  sub     x0, x23, #48
+    add     x1, sp, #(FW_TAB + 48)
+    mov     x2, x23
+    bl      crypto_bls_fp_mul_standard
+    add     x23, x23, #48
+    add     x22, x22, #1
+    cmp     x22, #16
+    b.lo    0b
+    mov     x21, #95                        /* nibble index */
+1:  lsr     x9, x21, #4                     /* skip the zero nibbles above the top one */
+    ldr     x10, [x20, x9, lsl #3]
+    lsl     x11, x21, #2
+    lsr     x10, x10, x11
+    ands    x22, x10, #15
+    b.ne    2f
+    subs    x21, x21, #1
+    b.ge    1b
+    SET_ONE_POW_STANDARD sp, FW_ACC                      /* e = 0: 1 */
+    b       4f
+2:  mov     x9, #48                         /* acc = base^n for the top nibble */
+    madd    x9, x22, x9, xzr
+    add     x9, x9, #FW_TAB
+    add     x9, sp, x9
+    COPY    sp, FW_ACC, x9, 0, 48
+    subs    x21, x21, #1
+    b.lt    4f
+3:
+    add     x0, sp, #FW_ACC
+    mov     x1, x0
+    add     x2, sp, #FW_TAB
+    bl      crypto_bls_fp_mul_standard
+    add     x0, sp, #FW_TAB
+    mov     x1, x0
+    add     x2, sp, #FW_ACC
+    bl      crypto_bls_fp_mul_standard
+    add     x0, sp, #FW_ACC
+    mov     x1, x0
+    add     x2, sp, #FW_TAB
+    bl      crypto_bls_fp_mul_standard
+    add     x0, sp, #FW_TAB
+    mov     x1, x0
+    add     x2, sp, #FW_ACC
+    bl      crypto_bls_fp_mul_standard
+    lsr     x9, x21, #4
+    ldr     x10, [x20, x9, lsl #3]
+    lsl     x11, x21, #2
+    lsr     x10, x10, x11
+    ands    x22, x10, #15
+    b.eq    31f
+    mov     x9, #48
+    madd    x9, x22, x9, xzr
+    add     x9, x9, #FW_TAB
+    add     x1, sp, x9
+    add     x0, sp, #FW_ACC
+    add     x2, sp, #FW_TAB
+    bl      crypto_bls_fp_mul_standard
+    COPY    sp, FW_ACC, sp, FW_TAB, 48
+31: subs    x21, x21, #1
+    b.ge    3b
+4:  COPY    x19, 0, sp, FW_ACC, 48
+    mov     x0, #CRYPTO_OK
+    LEAVE   0, FW_SIZE
+END_FUNCTION crypto_bls_fp_pow

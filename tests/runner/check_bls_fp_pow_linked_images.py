@@ -150,14 +150,27 @@ def verify_object(obj, os_name, isa, models, nm, objdump):
     start = find_local(obj, LEAF, nm, size if os_name == "linux" else None)
     section = "__text" if os_name == "macos" else ".text"
     text = bytes(BINDER.object_text(objdump, obj, section))
-    record = text.find(mul.CONSTANT)
-    require(record >= 0 and record == text.rfind(mul.CONSTANT) and
-            text[record + ONE_OFFSET:record + ONE_OFFSET + 48] == ONE,
-            f"{obj}: incorrect object Montgomery record")
     raw = text[start:start + size]
     code = b"".join(instructions)
     literal_sites = [off for off, _ in literal_references(instructions, 0, isa)]
     relocations = relocs_at(obj, start, size, section, objdump)
+    symbols = local_symbols(obj, nm)
+    if isa == "riscv64":
+        targets = {(off, kind): name for off, kind, name in relocations}
+        records = [symbols.get(targets.get((off, "R_RISCV_PCREL_HI20"))) for off in (0x3c, 0xc2)]
+    elif os_name == "macos" and isa == "x86_64":
+        anchor = symbols.get("_" + mul.EXPORTED)
+        require(anchor is not None, f"{obj}: missing Mach-O relocation anchor")
+        records = [anchor + struct.unpack_from("<i", raw, site + 3)[0] - ONE_OFFSET
+                   for site in literal_sites]
+    else:
+        source_chunks = chunks(obj, start, raw, isa, objdump)
+        records = [address - ONE_OFFSET for _, address in literal_references(source_chunks, start, isa)]
+    require(len(records) == 2 and records[0] is not None and records[0] == records[1],
+            f"{obj}: literal references do not identify one record")
+    record = records[0]
+    require(text[record:record + len(mul.CONSTANT) + len(ONE)] == mul.CONSTANT + ONE,
+            f"{obj}: incorrect object Montgomery record")
     if isa == "riscv64":
         verify_riscv(obj, code, raw, start, record, sites, local_symbols(obj, nm), relocations, literal_sites)
         return
