@@ -12,33 +12,35 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside stackRe
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 
 def codeArea (base : Address) : Image → Region
-  | .wrapper => ⟨base, 568⟩
-  | .fromBytes .parser => Crypto.BlsFpFromBytes.ARM64.codeRegion (fromBytesAt base)
-  | .fromBytes .multiply => Crypto.BlsFpFromBytes.ARM64.multiplyRegion (fromBytesAt base)
-  | .multiply => Crypto.BlsFpMul.ARM64.imageRegion (mulAt base)
-  | .add => Crypto.BlsFpAdd.ARM64.imageRegion (addAt base)
-  | .sqrt part => Crypto.BlsFpSqrt.ARM64.codeArea (sqrtAt base) part
-  | .sign .wrapper => Crypto.BlsFpSignBit.ARM64.codeRegion (signAt base)
-  | .sign .canonical => Crypto.BlsFpSignBit.ARM64.canonicalRegion (signAt base)
-  | .sign .multiply => Crypto.BlsFpSignBit.ARM64.multiplyRegion (signAt base)
-  | .negate => Crypto.BlsFpNeg.ARM64.imageRegion (negAt base)
+  | .wrapper => ⟨base, 600⟩
+  | .fromBytes .parser => Crypto.BlsFpFromBytes.StandardARM64.codeRegion (fromBytesAt base)
+  | .fromBytes .multiply => Crypto.BlsFpFromBytes.StandardARM64.multiplyRegion (fromBytesAt base)
+  | .multiply => Crypto.BlsFpMul.ARM64.StandardCall.imageRegion (mulAt base)
+  | .add => Crypto.BlsFpAdd.ARM64.Standard.imageRegion (addAt base)
+  | .sqrt part => Crypto.BlsFpSqrt.ARM64.Standard.codeArea (sqrtAt base) part
+  | .sign .wrapper => Crypto.BlsFpSignBit.ARM64.StandardCall.codeRegion (signAt base)
+  | .sign .canonical => Crypto.BlsFpSignBit.ARM64.StandardCall.canonicalRegion (signAt base)
+  | .sign .multiply => Crypto.BlsFpSignBit.ARM64.StandardCall.multiplyRegion (signAt base)
+  | .negate => Crypto.BlsFpNeg.ARM64.Standard.Actual.imageRegion (negAt base)
 
 inductive Literal where
-  | one | four | parserRadix | parserModulus | multiplyModulus | addModulus
-  | rootExponent | rootOne | rootModulus | signModulus | negModulus
+  | one | four | parserRadix | parserModulus | parserCompare | multiplyModulus | addModulus
+  | rootExponent | rootOne | rootModulus | signModulus | signChildModulus | negModulus
 
 def literalArea (base : Address) : Literal → Region
   | .one => ⟨base + BitVec.ofNat 64 arm64OneDelta, 48⟩
   | .four => ⟨base + BitVec.ofNat 64 arm64FourDelta, 48⟩
-  | .parserRadix => Crypto.BlsFpFromBytes.ARM64.radixRegion (fromBytesAt base)
-  | .parserModulus => Crypto.BlsFpFromBytes.ARM64.constantsRegion (fromBytesAt base)
-  | .multiplyModulus => Crypto.BlsFpMul.ARM64.modulusRegion (mulAt base)
-  | .addModulus => Crypto.BlsFpAdd.ARM64.modulusRegion (addAt base)
-  | .rootExponent => Crypto.BlsFpSqrt.ARM64.exponentArea (sqrtAt base)
-  | .rootOne => Crypto.BlsFpSqrt.ARM64.oneArea (sqrtAt base)
-  | .rootModulus => Crypto.BlsFpSqrt.ARM64.modulusArea (sqrtAt base)
-  | .signModulus => Crypto.BlsFpSignBit.ARM64.constantsRegion (signAt base)
-  | .negModulus => Crypto.BlsFpNeg.ARM64.modulusRegion (negAt base)
+  | .parserRadix => Crypto.BlsFpFromBytes.StandardARM64.radixRegion (fromBytesAt base)
+  | .parserModulus => Crypto.BlsFpFromBytes.StandardARM64.constantsRegion (fromBytesAt base)
+  | .parserCompare => Crypto.BlsFpFromBytes.StandardARM64.parserConstants (fromBytesAt base)
+  | .multiplyModulus => Crypto.BlsFpMul.ARM64.StandardCall.modulusRegion (mulAt base)
+  | .addModulus => Crypto.BlsFpAdd.ARM64.Standard.modulusRegion (addAt base)
+  | .rootExponent => Crypto.BlsFpSqrt.ARM64.Standard.exponentArea (sqrtAt base)
+  | .rootOne => Crypto.BlsFpSqrt.ARM64.Standard.oneArea (sqrtAt base)
+  | .rootModulus => Crypto.BlsFpSqrt.ARM64.Standard.modulusArea (sqrtAt base)
+  | .signModulus => Crypto.BlsFpSignBit.ARM64.StandardCall.constantsRegion (signAt base)
+  | .signChildModulus => Crypto.BlsFpSignBit.ARM64.StandardCall.childConstantsRegion (signAt base)
+  | .negModulus => Crypto.BlsFpNeg.ARM64.Standard.Actual.modulusRegion (negAt base)
 
 def input (s : State) : Region := ⟨s.readReg64 .x0, 48⟩
 def output (s : State) : Region := ⟨s.readReg64 .x1, 144⟩
@@ -56,9 +58,9 @@ structure Constants (base : Address) (m : Arm64.Memory) : Prop where
   one : (readWords m (literalArea base .one).base).value = 2 ^ 384 % Crypto.BlsFpNeg.modulus
   four : (readWords m (literalArea base .four).base).value = 4 * 2 ^ 384 % Crypto.BlsFpNeg.modulus
   radix : (readWords m (literalArea base .parserRadix).base).value = Crypto.BlsFpFromBytes.radixSquared
-  directModulus : ∀ kind ∈ [Literal.parserModulus, .multiplyModulus, .addModulus,
-      .rootModulus, .signModulus, .negModulus], readWords m (literalArea base kind).base = Crypto.BlsFpNeg.modulusWords
-  mulInverse : ∀ kind ∈ [Literal.parserModulus, .multiplyModulus, .rootModulus, .signModulus],
+  directModulus : ∀ kind ∈ [Literal.parserModulus, .parserCompare, .multiplyModulus, .addModulus,
+      .rootModulus, .signModulus, .signChildModulus, .negModulus], readWords m (literalArea base kind).base = Crypto.BlsFpNeg.modulusWords
+  mulInverse : ∀ kind ∈ [Literal.parserModulus, .multiplyModulus, .rootModulus, .signChildModulus],
     m.read64 ((literalArea base kind).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   exponent : (readWords m (literalArea base .rootExponent).base).value = Crypto.BlsFpSqrt.exponent
   rootOne : (readWords m (literalArea base .rootOne).base).value = Crypto.BlsFpPow.montgomeryOne
