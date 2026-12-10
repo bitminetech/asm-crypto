@@ -1,3 +1,4 @@
-import Proofs.BlsFpFromBytes.ARMEqual
-import Proofs.BlsFpFromBytes.X86Equal
-import Proofs.BlsFpFromBytes.RISCVEqual
+import Proofs.BlsFpFromBytes.ARMStandardEqual
+import Proofs.BlsFpFromBytes.X86StandardEqual
+import Proofs.BlsFpFromBytes.X86ADXStandardEqual
+import Proofs.BlsFpFromBytes.RISCVStandardEqual

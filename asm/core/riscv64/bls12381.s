@@ -676,50 +676,8 @@ LOCAL_FUNCTION crypto_bls_fp_sqrt
     LEAVE   FS_SIZE
 END_FUNCTION crypto_bls_fp_sqrt
 
-/*
- * crypto_bls_fp_from_bytes(result, bytes) -> status: the 48 big-endian bytes
- * as an element of Fp, in Montgomery form (Fp.fromBytesBE).
- * CRYPTO_INVALID_ENCODING when the number is p or more; nothing is written.
- */
-LOCAL_FUNCTION crypto_bls_fp_from_bytes
-    ENTER   48
-    mv      s1, a0
-    LOAD_BE64 a2, a1, 40, t6
-    LOAD_BE64 a3, a1, 32, t6
-    LOAD_BE64 a4, a1, 24, t6
-    LOAD_BE64 a5, a1, 16, t6
-    LOAD_BE64 a6, a1, 8, t6
-    LOAD_BE64 a7, a1, 0, t6
-    lla     t4, 900f                        # below p?
-    li      t0, 0
-    ld      t1, 0(t4)
-    BORROWOF a2, t1, t0, t2, t3
-    ld      t1, 8(t4)
-    BORROWOF a3, t1, t0, t2, t3
-    ld      t1, 16(t4)
-    BORROWOF a4, t1, t0, t2, t3
-    ld      t1, 24(t4)
-    BORROWOF a5, t1, t0, t2, t3
-    ld      t1, 32(t4)
-    BORROWOF a6, t1, t0, t2, t3
-    ld      t1, 40(t4)
-    BORROWOF a7, t1, t0, t2, t3
-    beqz    t0, 9f
-    sd      a2, 0(sp)
-    sd      a3, 8(sp)
-    sd      a4, 16(sp)
-    sd      a5, 24(sp)
-    sd      a6, 32(sp)
-    sd      a7, 40(sp)
-    mv      a0, s1                          # result = n * 2^768 / 2^384
-    mv      a1, sp
-    addi    a2, t4, BLS_FP_RECORD_R2
-    call    crypto_bls_fp_mul
-    li      a0, CRYPTO_OK
-    LEAVE   48
-9:  li      a0, CRYPTO_INVALID_ENCODING
-    LEAVE   48
-END_FUNCTION crypto_bls_fp_from_bytes
+    .p2align 4
+    .fill 350, 2, 0x0001  /* preserve retired parser layout */
 
 /* crypto_bls_fp_canonical(result, a): the value of a (Montgomery form) as 6 little-endian limbs. */
 LOCAL_FUNCTION crypto_bls_fp_canonical
@@ -1157,7 +1115,7 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     lbu     t0, GU_RHS(sp)
     andi    t0, t0, 0x1F
     sb      t0, GU_RHS(sp)
-    C2      crypto_bls_fp_from_bytes, sp, GU_X, sp, GU_RHS
+    C2      crypto_bls_fp_from_bytes, sp, GU_RHS, sp, GU_X
     bnez    a0, 8f
     FMUL    sp, GU_RHS, sp, GU_X, sp, GU_X  # x^3 + 4
     FMUL    sp, GU_RHS, sp, GU_RHS, sp, GU_X
@@ -1862,9 +1820,9 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     lbu     t0, HU_RHS(sp)
     andi    t0, t0, 0x1F
     sb      t0, HU_RHS(sp)
-    C2      crypto_bls_fp_from_bytes, sp, HU_X + 48, sp, HU_RHS
+    C2      crypto_bls_fp_from_bytes, sp, HU_RHS, sp, HU_X + 48
     bnez    a0, 8f
-    C2      crypto_bls_fp_from_bytes, sp, HU_X, sp, HU_RHS + 48
+    C2      crypto_bls_fp_from_bytes, sp, HU_RHS + 48, sp, HU_X
     bnez    a0, 8f
     F2SQR   sp, HU_RHS, sp, HU_X  # x^3 + 4 (1 + u)
     F2MUL   sp, HU_RHS, sp, HU_RHS, sp, HU_X
@@ -7402,3 +7360,51 @@ END_FUNCTION crypto_bls_fp_neg
     .p2align 3
 896:
     BLS_FP_MODULUS
+
+/* Input-first ABI; the result is disjoint from the encoded bytes. */
+LOCAL_FUNCTION crypto_bls_fp_from_bytes
+    ENTER   48
+    mv      s1, a1
+    LOAD_BE64 a2, a0, 40, t6
+    LOAD_BE64 a3, a0, 32, t6
+    LOAD_BE64 a4, a0, 24, t6
+    LOAD_BE64 a5, a0, 16, t6
+    LOAD_BE64 a6, a0, 8, t6
+    LOAD_BE64 a7, a0, 0, t6
+    lla     t4, 897f                        # below p?
+    li      t0, 0
+    ld      t1, 0(t4)
+    BORROWOF a2, t1, t0, t2, t3
+    ld      t1, 8(t4)
+    BORROWOF a3, t1, t0, t2, t3
+    ld      t1, 16(t4)
+    BORROWOF a4, t1, t0, t2, t3
+    ld      t1, 24(t4)
+    BORROWOF a5, t1, t0, t2, t3
+    ld      t1, 32(t4)
+    BORROWOF a6, t1, t0, t2, t3
+    ld      t1, 40(t4)
+    BORROWOF a7, t1, t0, t2, t3
+    beqz    t0, 9f
+    sd      a2, 0(sp)
+    sd      a3, 8(sp)
+    sd      a4, 16(sp)
+    sd      a5, 24(sp)
+    sd      a6, 32(sp)
+    sd      a7, 40(sp)
+    mv      a0, sp                          # n * R^2 / R
+    addi    a1, t4, BLS_FP_RECORD_R2
+    mv      a2, s1
+    call    crypto_bls_fp_mul_standard
+    li      a0, CRYPTO_OK
+    LEAVE   48
+9:  li      a0, CRYPTO_INVALID_ENCODING
+    LEAVE   48
+END_FUNCTION crypto_bls_fp_from_bytes
+
+    .p2align 3
+897:
+    BLS_FP_MODULUS
+    .quad   0x89F3FFFCFFFCFFFD
+    .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
+    .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA

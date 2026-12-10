@@ -611,43 +611,10 @@ LOCAL_FUNCTION crypto_bls_fp_sqrt
     LEAVE   FS_SIZE
 END_FUNCTION crypto_bls_fp_sqrt
 
-/*
- * crypto_bls_fp_from_bytes(result, bytes) -> status: the 48 big-endian bytes
- * as an element of Fp, in Montgomery form (Fp.fromBytesBE).
- * CRYPTO_INVALID_ENCODING when the number is p or more; nothing is written.
- */
 .set FB_N, 0
 .set FB_SIZE, 56
-LOCAL_FUNCTION crypto_bls_fp_from_bytes
-    ENTER   FB_SIZE
-    mov     %rdi, %rbx
-    .irp i, 0, 1, 2, 3, 4, 5
-    mov     40-8*\i(%rsi), %rax
-    bswap   %rax
-    mov     %rax, FB_N+8*\i(%rsp)
-    .endr
-    mov     FB_N(%rsp), %rax                /* below p? */
-    sub     900f(%rip), %rax
-    mov     FB_N+8(%rsp), %rax
-    sbb     900f+8(%rip), %rax
-    mov     FB_N+16(%rsp), %rax
-    sbb     900f+16(%rip), %rax
-    mov     FB_N+24(%rsp), %rax
-    sbb     900f+24(%rip), %rax
-    mov     FB_N+32(%rsp), %rax
-    sbb     900f+32(%rip), %rax
-    mov     FB_N+40(%rsp), %rax
-    sbb     900f+40(%rip), %rax
-    jnc     9f
-    mov     %rbx, %rdi                      /* result = n * 2^768 / 2^384 */
-    lea     FB_N(%rsp), %rsi
-    lea     900f+BLS_FP_RECORD_R2(%rip), %rdx
-    call    crypto_bls_fp_mul
-    mov     $CRYPTO_OK, %eax
-    LEAVE   FB_SIZE
-9:  mov     $CRYPTO_INVALID_ENCODING, %eax
-    LEAVE   FB_SIZE
-END_FUNCTION crypto_bls_fp_from_bytes
+    .p2align 4
+    .fill 0xdb, 1, 0x90  /* preserve retired parser layout */
 
 /* crypto_bls_fp_canonical(result, a): the value of a (Montgomery form) as 6 little-endian limbs. */
 .set FN_ONE, 0
@@ -1087,7 +1054,7 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     jmp     9f
 2:  COPY    %rsp, GU_RHS, %rbx, 0, 48
     andb    $0x1F, GU_RHS(%rsp)
-    C2      crypto_bls_fp_from_bytes, %rsp, GU_X, %rsp, GU_RHS
+    C2      crypto_bls_fp_from_bytes, %rsp, GU_RHS, %rsp, GU_X
     test    %rax, %rax
     jnz     8f
     FMUL    %rsp, GU_RHS, %rsp, GU_X, %rsp, GU_X
@@ -1709,10 +1676,10 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     jmp     9f
 2:  COPY    %rsp, HU_RHS, %rbx, 0, 96
     andb    $0x1F, HU_RHS(%rsp)
-    C2      crypto_bls_fp_from_bytes, %rsp, HU_X + 48, %rsp, HU_RHS
+    C2      crypto_bls_fp_from_bytes, %rsp, HU_RHS, %rsp, HU_X + 48
     test    %rax, %rax
     jnz     8f
-    C2      crypto_bls_fp_from_bytes, %rsp, HU_X, %rsp, HU_RHS + 48
+    C2      crypto_bls_fp_from_bytes, %rsp, HU_RHS + 48, %rsp, HU_X
     test    %rax, %rax
     jnz     8f
     F2SQR   %rsp, HU_RHS, %rsp, HU_X
@@ -7342,3 +7309,42 @@ END_FUNCTION crypto_bls_fp_neg
     .p2align 3
 896:
     BLS_FP_MODULUS
+
+/* Input-first ABI; the result is disjoint from the encoded bytes. */
+LOCAL_FUNCTION crypto_bls_fp_from_bytes
+    ENTER   FB_SIZE
+    mov     %rsi, %rbx
+    .irp i, 0, 1, 2, 3, 4, 5
+    mov     40-8*\i(%rdi), %rax
+    bswap   %rax
+    mov     %rax, FB_N+8*\i(%rsp)
+    .endr
+    mov     FB_N(%rsp), %rax                /* below p? */
+    sub     897f(%rip), %rax
+    mov     FB_N+8(%rsp), %rax
+    sbb     897f+8(%rip), %rax
+    mov     FB_N+16(%rsp), %rax
+    sbb     897f+16(%rip), %rax
+    mov     FB_N+24(%rsp), %rax
+    sbb     897f+24(%rip), %rax
+    mov     FB_N+32(%rsp), %rax
+    sbb     897f+32(%rip), %rax
+    mov     FB_N+40(%rsp), %rax
+    sbb     897f+40(%rip), %rax
+    jnc     9f
+    lea     FB_N(%rsp), %rdi                /* n * R^2 / R */
+    lea     897f+BLS_FP_RECORD_R2(%rip), %rsi
+    mov     %rbx, %rdx
+    call    crypto_bls_fp_mul_standard
+    mov     $CRYPTO_OK, %eax
+    LEAVE   FB_SIZE
+9:  mov     $CRYPTO_INVALID_ENCODING, %eax
+    LEAVE   FB_SIZE
+END_FUNCTION crypto_bls_fp_from_bytes
+
+    .p2align 3
+897:
+    BLS_FP_MODULUS
+    .quad   0x89F3FFFCFFFCFFFD
+    .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
+    .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA

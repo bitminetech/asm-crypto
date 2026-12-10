@@ -7758,10 +7758,10 @@
           "crypto_bls_fp_from_bytes"
         ],
         "statement_modules": {
-          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/ARMEqual.lean"
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/ARMStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.ARM64.bls_fp_from_bytes.equal"
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.StandardARM64.bls_fp_from_bytes_standard.equal"
         }
       },
       "linux-x86_64": {
@@ -7770,10 +7770,10 @@
           "crypto_bls_fp_from_bytes"
         ],
         "statement_modules": {
-          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/X86Equal.lean"
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.X86_64.bls_fp_from_bytes.equal"
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.StandardX86_64.bls_fp_from_bytes_standard.equal"
         }
       },
       "linux-riscv64": {
@@ -7782,10 +7782,10 @@
           "crypto_bls_fp_from_bytes"
         ],
         "statement_modules": {
-          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/RISCVEqual.lean"
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/RISCVStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.RISCV64.bls_fp_from_bytes.equal"
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.StandardRISCV64.bls_fp_from_bytes_standard.equal"
         }
       },
       "windows-arm64": {
@@ -7794,10 +7794,10 @@
           "crypto_bls_fp_from_bytes"
         ],
         "statement_modules": {
-          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/ARMEqual.lean"
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/ARMStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.ARM64.bls_fp_from_bytes.equal"
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.StandardARM64.bls_fp_from_bytes_standard.equal"
         }
       },
       "windows-x86_64": {
@@ -7806,10 +7806,10 @@
           "crypto_bls_fp_from_bytes"
         ],
         "statement_modules": {
-          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/X86Equal.lean"
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.X86_64.bls_fp_from_bytes.equal"
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.StandardX86_64.bls_fp_from_bytes_standard.equal"
         }
       },
       "macos-arm64": {
@@ -7818,10 +7818,10 @@
           "crypto_bls_fp_from_bytes"
         ],
         "statement_modules": {
-          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/ARMEqual.lean"
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/ARMStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.ARM64.bls_fp_from_bytes.equal"
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.StandardARM64.bls_fp_from_bytes_standard.equal"
         }
       },
       "macos-x86_64": {
@@ -7830,10 +7830,10 @@
           "crypto_bls_fp_from_bytes"
         ],
         "statement_modules": {
-          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/X86Equal.lean"
+          "crypto_bls_fp_from_bytes": "lean/Proofs/BlsFpFromBytes/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.X86_64.bls_fp_from_bytes.equal"
+          "crypto_bls_fp_from_bytes": "Crypto.BlsFpFromBytes.StandardX86_64.bls_fp_from_bytes_standard.equal"
         }
       }
     },
@@ -7844,12 +7844,14 @@
       ],
       "word_layout": "EthLib.Base.ByteOrder.ofLE"
     },
-    "image": "lean/Models/BlsFpFromBytesImage.lean",
-    "artifact_check": "tests/runner/check_bls_fp_from_bytes_linked_images.py",
+    "image": "lean/Models/BlsFpFromBytesStandardImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp_from_bytes_standard_images.py",
     "runtime_binding": "The caller supplies a readable 48-byte big-endian encoding and a disjoint eight-byte-aligned writable 48-byte field element. It lends 168 stack bytes below x86-64 entry RSP and a readable incoming return slot, 176 below ARM64 entry SP, or 240 below RV64 entry SP. The loader binds the parser, the exact multiplication call, and the constant record including R-squared. RV64 executes both linked images in Sail RAM.",
     "expected_manifest_variable": "BLS_FP_FROM_BYTES_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_FROM_BYTES_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-bls-fp-from-bytes.json"
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp-from-bytes.json",
+    "accelerated_image": "lean/Models/BlsFpFromBytesStandardAcceleratedImage.lean",
+    "accelerated_x86_theorem": "Crypto.BlsFpFromBytes.StandardADXX86_64.bls_fp_from_bytes_standard.equal"
   },
   "bls_fp6_mul_v_equal": {
     "proof_id": "equal",
@@ -10094,7 +10096,7 @@
     },
     "image": "lean/Models/KzgBlobToPolyImage.lean",
     "artifact_check": "tests/runner/check_kzg_blob_to_poly_linked_images.py",
-    "runtime_binding": "The loader supplies the exact linked wrapper, canonical parser, multiplication image, modulus and R² tables. The caller lends disjoint 32×count arrays, with input bytes public and the output exclusively writable, and supplies the ordinary return linkage. The transitive writable stack is 200 bytes on x86-64 plus the shared incoming return slot, 224 bytes on ARM64, and 336 bytes on RV64. An invalid element leaves it and every later element untouched, with only the decoded prefix written to the disposable output.",
+    "runtime_binding": "The loader supplies the exact linked wrapper, canonical parser, multiplication image, modulus and R\u00b2 tables. The caller lends disjoint 32\u00d7count arrays, with input bytes public and the output exclusively writable, and supplies the ordinary return linkage. The transitive writable stack is 200 bytes on x86-64 plus the shared incoming return slot, 224 bytes on ARM64, and 336 bytes on RV64. An invalid element leaves it and every later element untouched, with only the decoded prefix written to the disposable output.",
     "expected_manifest_variable": "KZG_BLOB_TO_POLY_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_BLOB_TO_POLY_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-kzg-blob-to-poly.json"
