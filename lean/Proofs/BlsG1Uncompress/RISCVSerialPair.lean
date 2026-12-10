@@ -20,7 +20,8 @@ theorem serial_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
     (writableS : (Crypto.BlsG1Uncompress.reference (callerBytes s)).isSome = true → OutputWritable s)
     (writableT : (Crypto.BlsG1Uncompress.reference (callerBytes t)).isSome = true → OutputWritable t) :
     ∃ events left right, LinkedRun base (proofView base s) events left ∧
-      LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right := by
+      LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right ∧
+      SerialABI s left ∧ SerialABI t right := by
   let head := s.mem.read8 (s.reg 10#5)
   by_cases compressed : head.zeroExtend 64 &&& 128#64 = 0#64
   · exact header_rejected_paired pcS pcT same memoryS memoryT imageS imageT (Or.inl compressed)

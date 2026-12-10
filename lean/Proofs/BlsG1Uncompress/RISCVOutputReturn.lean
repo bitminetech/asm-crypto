@@ -47,7 +47,9 @@ theorem output_return_paired {base : Addr} {s t : CPU}
       (returned true (outputCopied s)).reg 10#5 = 0#64 ∧
       (returned true (outputCopied t)).reg 10#5 = 0#64 ∧
       (returned true (outputCopied s)).reg 2#5 = s.reg 2#5 + 320#64 ∧
-      (returned true (outputCopied t)).reg 2#5 = t.reg 2#5 + 320#64 := by
+      (returned true (outputCopied t)).reg 2#5 = t.reg 2#5 + 320#64 ∧
+      RestoredSlots (s.reg 2#5) (returned true (outputCopied s)) ∧
+      RestoredSlots (t.reg 2#5) (returned true (outputCopied t)) := by
   have ps := output_copy_positions base s pcS accessS.sourceValid accessS.destValid accessS.separate
   have pt := output_copy_positions base t pcT accessT.sourceValid accessT.destValid accessT.separate
   have ds := output_loop_grants s accessS.sourceValid accessS.destValid accessS.separate accessS.readWords accessS.writeWords
@@ -69,7 +71,8 @@ theorem output_return_paired {base : Addr} {s t : CPU}
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (frontS.linked.append tailS.linked) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   have pathT : ExtendedReplay base polyChildren scalarChildren t (a ++ b) (returned true (outputCopied t)) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (frontT.linked.append tailT.linked) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
-  refine ⟨_, pathS, pathT, ?_, ?_, (returned_effect true _).1, (returned_effect true _).1, ?_, ?_⟩
+  refine ⟨_, pathS, pathT, ?_, ?_, (returned_effect true _).1, (returned_effect true _).1, ?_, ?_,
+    restored_slots true (outputCopied s) spS, restored_slots true (outputCopied t) spT⟩
   · intro coordinate
     rw [(returned_effect true _).2.2]
     exact output_coordinate s accessS.sourceValid accessS.destValid accessS.separate coordinate

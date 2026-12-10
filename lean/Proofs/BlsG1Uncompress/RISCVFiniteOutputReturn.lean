@@ -97,7 +97,9 @@ theorem finite_output_return_paired {base : Addr} {s t : CPU}
       (returned true (outputCopied (finiteZStored base s))).reg 10#5 = 0#64 ∧
       (returned true (outputCopied (finiteZStored base t))).reg 10#5 = 0#64 ∧
       (returned true (outputCopied (finiteZStored base s))).reg 2#5 = s.reg 2#5 + 320#64 ∧
-      (returned true (outputCopied (finiteZStored base t))).reg 2#5 = t.reg 2#5 + 320#64 := by
+      (returned true (outputCopied (finiteZStored base t))).reg 2#5 = t.reg 2#5 + 320#64 ∧
+      RestoredSlots (s.reg 2#5) (returned true (outputCopied (finiteZStored base s))) ∧
+      RestoredSlots (t.reg 2#5) (returned true (outputCopied (finiteZStored base t))) := by
   obtain ⟨a, frontS, frontT⟩ := one_store_paired_with_words OneSite.finiteZ s t pcS pcT imageS imageT entryS entryT same
     accessS.oneValid accessS.zValid accessT.zValid accessS.separate accessT.separate accessS.oneRead accessT.oneRead accessS.zWrite accessT.zWrite
   have exitS := one_store_exit OneSite.finiteZ base s pcS accessS.oneValid accessS.zValid accessS.separate
@@ -133,14 +135,14 @@ theorem finite_output_return_paired {base : Addr} {s t : CPU}
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact spS.trans (stack.trans spT.symm)
     · exact outS.trans (output.trans outT.symm)
-  obtain ⟨b, backS, backT, coordS, coordT, statusS, statusT, endS, endT⟩ :=
+  obtain ⟨b, backS, backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩ :=
     output_return_paired posS posT is it es et flow (spS.trans (stack.trans spT.symm)) preservedS preservedT
   have pathS : ExtendedReplay base polyChildren scalarChildren s a (finiteZStored base s) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly frontS.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   have pathT : ExtendedReplay base polyChildren scalarChildren t a (finiteZStored base t) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly frontT.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
-  simp only [outS, spS] at coordS endS
-  simp only [outT, spT] at coordT endT
-  exact ⟨_, pathS.append backS, pathT.append backT, coordS, coordT, statusS, statusT, endS, endT⟩
+  simp only [outS, spS] at coordS endS slotsS
+  simp only [outT, spT] at coordT endT slotsT
+  exact ⟨_, pathS.append backS, pathT.append backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

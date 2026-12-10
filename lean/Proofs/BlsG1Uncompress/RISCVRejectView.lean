@@ -99,7 +99,7 @@ theorem serial_reject_pair {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : 
     (bad : Crypto.BlsG1Uncompress.reference (callerBytes s) = none) :
     ∃ events left right, LinkedRun base (rejectView base s) events left ∧
       LinkedRun base (rejectView base t) events right ∧
-      SerialResult s left ∧ SerialResult t right := by
+      SerialResult s left ∧ SerialResult t right ∧ SerialABI s left ∧ SerialABI t right := by
   have sameViews : SamePublic (rejectView base s) (rejectView base t) :=
     ⟨same.stack, same.input, same.output, same.link, (reject_bytes base s).trans (same.bytes.trans (reject_bytes base t).symm)⟩
   have badT := (congrArg Crypto.BlsG1Uncompress.reference same.bytes).symm.trans bad
@@ -108,13 +108,13 @@ theorem serial_reject_pair {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : 
       OutputWritable (rejectView base q) := by
     rw [reject_bytes, b] at a
     cases a
-  obtain ⟨events, left, right, a, b, resA, resB⟩ :=
+  obtain ⟨events, left, right, a, b, resA, resB, abiA, abiB⟩ :=
     serial_paired (s := rejectView base s) (t := rejectView base t) pcS pcT sameViews (reject_memory memoryS) (reject_memory memoryT)
       (reject_image imageS) (reject_image imageT) ramS ramT (impossible s bad) (impossible t badT)
   rw [reject_proof_view] at a b
   have result {q out : CPU} (r : SerialResult (rejectView base q) out) : SerialResult q out :=
     ⟨r.status.trans (congrArg Crypto.BlsG1Uncompress.status (reject_bytes base q)), r.stack,
       fun point hit => r.coordinates point ((congrArg Crypto.BlsG1Uncompress.reference (reject_bytes base q)).trans hit)⟩
-  exact ⟨events, left, right, a, b, result resA, result resB⟩
+  exact ⟨events, left, right, a, b, result resA, result resB, abiA.view_origin, abiB.view_origin⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

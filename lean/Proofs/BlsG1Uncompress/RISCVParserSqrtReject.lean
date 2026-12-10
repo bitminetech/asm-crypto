@@ -58,7 +58,8 @@ theorem finite_parser_sqrt_reject_return {base : Addr} {s t : CPU} {events : Lis
       left.reg 2#5 = s.reg 2#5 + 320#64 ∧ right.reg 2#5 = t.reg 2#5 + 320#64 ∧
       (∀ p, (let perm := s.mem.perm p; (perm.w && !perm.x) = false) → left.mem.cells p = s.mem.cells p) ∧
       (∀ p, (let perm := t.mem.perm p; (perm.w && !perm.x) = false) → right.mem.cells p = t.mem.cells p) ∧
-      Crypto.BlsG1Uncompress.reference inputS = none ∧ Crypto.BlsG1Uncompress.reference inputT = none := by
+      Crypto.BlsG1Uncompress.reference inputS = none ∧ Crypto.BlsG1Uncompress.reference inputT = none ∧
+      RestoredSlots (s.reg 2#5) left ∧ RestoredSlots (t.reg 2#5) right := by
   have same : (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedS))).isSome =
       (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedT))).isSome := by rw [badS, badT]
   obtain ⟨seen, left, right, runS, runT, _, _, codeS, codeT, pcS, pcT, stackS, stackT, _, _, _, _, _, _⟩ :=
@@ -66,13 +67,13 @@ theorem finite_parser_sqrt_reject_return {base : Addr} {s t : CPU} {events : Lis
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT sqrtS sqrtT decodedS decodedT refS refT same
   have statusS : left.reg 10#5 = 10#64 := by rw [codeS, badS]; rfl
   have statusT : right.reg 10#5 = 10#64 := by rw [codeT, badT]; rfl
-  obtain ⟨events, outS, outT, pathS, pathT, codeS, codeT, spS, spT⟩ :=
+  obtain ⟨events, outS, outT, pathS, pathT, codeS, codeT, spS, spT, slotsS, slotsT⟩ :=
     sqrt_reject_return_after runS runT pcS pcT statusS statusT stackS stackT sameStack imageS imageT entryS entryT readsS readsT
   have referenceS := finite_input_no_root inputS decodedS compressedS finiteS
     ((congrArg Crypto.BlsFpFromBytes.reference maskedS).symm.trans refS) badS
   have referenceT := finite_input_no_root inputT decodedT compressedT finiteT
     ((congrArg Crypto.BlsFpFromBytes.reference maskedT).symm.trans refT) badT
   exact ⟨events, outS, outT, pathS, pathT, codeS, codeT, spS, spT,
-    pathS.readonly_cell, pathT.readonly_cell, referenceS, referenceT⟩
+    pathS.readonly_cell, pathT.readonly_cell, referenceS, referenceT, slotsS, slotsT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

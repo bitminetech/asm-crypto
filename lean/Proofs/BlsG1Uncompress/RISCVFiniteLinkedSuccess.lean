@@ -79,8 +79,9 @@ theorem finite_parser_linked_success {base : Addr} {s t : CPU} {events : List (L
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 ∧
       Crypto.BlsG1Uncompress.reference inputS = some (readPoint outS.mem (s.reg 18#5)) ∧
-      Crypto.BlsG1Uncompress.reference inputT = some (readPoint outT.mem (t.reg 18#5)) := by
-  obtain ⟨events, outS, outT, pathS, pathT, yOutS, yOutT, codeS, codeT, spS, spT, xOutS, xOutT, zOutS, zOutT⟩ :=
+      Crypto.BlsG1Uncompress.reference inputT = some (readPoint outT.mem (t.reg 18#5)) ∧
+      RestoredSlots (s.reg 2#5) outS ∧ RestoredSlots (t.reg 2#5) outT := by
+  obtain ⟨events, outS, outT, pathS, pathT, yOutS, yOutT, codeS, codeT, spS, spT, xOutS, xOutT, zOutS, zOutT, slotsS, slotsT⟩ :=
     finite_parser_sign_return parserMember nestedMember squareMember cubeMember addMember accessS accessT ps pt rs rt
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT sqrtS sqrtT
       decodedS decodedT refS refT signS signT signMember canonicalMember mulMember yS yT rootS rootT sameSign
@@ -95,6 +96,6 @@ theorem finite_parser_linked_success {base : Addr} {s t : CPU} {events : List (L
   have inputRefT := finite_input_success inputT decodedT yT flagsT.1 flagsT.2
     ((congrArg Crypto.BlsFpFromBytes.reference maskedT).symm.trans refT) rootT
   exact ⟨events, outS, outT, pathS, pathT, codeS, codeT, spS, spT,
-    inputRefS.trans (congrArg some pointS.symm), inputRefT.trans (congrArg some pointT.symm)⟩
+    inputRefS.trans (congrArg some pointS.symm), inputRefT.trans (congrArg some pointT.symm), slotsS, slotsT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

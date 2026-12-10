@@ -16,7 +16,8 @@ theorem header_rejected_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pc
     (same : SamePublic s t) (memoryS : CallerMemory s) (memoryT : CallerMemory t)
     (imageS : CallerImage base s) (imageT : CallerImage base t) (invalid : HeaderRejected s) :
     ∃ events left right, LinkedRun base (proofView base s) events left ∧
-      LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right := by
+      LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right ∧
+      SerialABI s left ∧ SerialABI t right := by
   let a := proofView base s
   let b := proofView base t
   have bytesA : callerBytes a = callerBytes s := caller_bytes_view ..
@@ -41,7 +42,9 @@ theorem header_rejected_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pc
       result_reject (by rw [← bytesA]; exact invalid_compressed_input_reference a accessA)
         statusA (invalid_compressed_address_stack a).2,
       result_reject (by rw [← bytesB]; exact invalid_compressed_input_reference b accessB)
-        statusB (invalid_compressed_address_stack b).2⟩
+        statusB (invalid_compressed_address_stack b).2,
+      ⟨(invalid_compressed_address_stack a).1, invalid_compressed_saved a⟩,
+      ⟨(invalid_compressed_address_stack b).1, invalid_compressed_saved b⟩⟩
   · have accessA := caller_invalid_infinity memA compressed infinity different
     have accessB := caller_invalid_infinity memB (by rw [← header]; exact compressed)
       (by rw [← header]; exact infinity) (by rw [← header]; exact different)
@@ -52,7 +55,9 @@ theorem header_rejected_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pc
       result_reject (by rw [← bytesA]; exact invalid_infinity_header_reference a accessA)
         statusA (invalid_infinity_header_address_stack a).2,
       result_reject (by rw [← bytesB]; exact invalid_infinity_header_reference b accessB)
-        statusB (invalid_infinity_header_address_stack b).2⟩
+        statusB (invalid_infinity_header_address_stack b).2,
+      ⟨(invalid_infinity_header_address_stack a).1, invalid_infinity_header_saved a⟩,
+      ⟨(invalid_infinity_header_address_stack b).1, invalid_infinity_header_saved b⟩⟩
   · have accessA := caller_invalid_tail memA head tail
     have accessB := caller_invalid_tail memB (header.symm.trans head) (by rw [← bytes]; exact tail)
     obtain ⟨events, left, right, statusA, statusB⟩ := invalid_entry_return_from_input a b pcS pcT flow
@@ -62,6 +67,8 @@ theorem header_rejected_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pc
       result_reject (by rw [← bytesA]; exact invalid_input_reference a accessA)
         statusA (invalid_tail_address_stack a).2,
       result_reject (by rw [← bytesB]; exact invalid_input_reference b accessB)
-        statusB (invalid_tail_address_stack b).2⟩
+        statusB (invalid_tail_address_stack b).2,
+      ⟨(invalid_tail_address_stack a).1, invalid_tail_saved a⟩,
+      ⟨(invalid_tail_address_stack b).1, invalid_tail_saved b⟩⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

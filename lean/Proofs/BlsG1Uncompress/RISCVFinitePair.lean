@@ -1,6 +1,7 @@
 import Proofs.BlsG1Uncompress.RISCVWire
 import Proofs.BlsG1Uncompress.RISCVParserRejectReturn
 import Proofs.BlsG1Uncompress.RISCVReplayView
+import Proofs.BlsG1Uncompress.RISCVSerialABI
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 700000
@@ -95,20 +96,30 @@ theorem SerialResult.restore_view {s proofOut actual : CPU} {sc : Crypto.Baselin
     have coords := res.coordinates point h
     simpa only [seen, readPoint, view_mem, readWords_view] using coords
 
+attribute [local irreducible] finiteEntry Crypto.BlsFp2Sgn0.RISCV64.execute
 theorem finite_stage_restore {base : Addr} {s out : CPU} {initial events : List (List Access)}
     (memory : CallerMemory s) (front : Replay base (proofView base s) initial (finiteReady base s))
-    (path : LinkedRun base (finiteView base s) events out) (result : SerialResult s out) :
-    ∃ restored, LinkedRun base (proofView base s) (initial ++ events) restored ∧ SerialResult s restored ∧
-      ∀ p, (captureSavedRegion s).Contains p → restored.mem.cells p = (finiteReady base s).mem.cells p := by
+    (path : LinkedRun base (finiteView base s) events out) (result : SerialResult s out)
+    (slots : RestoredSlots ((finiteView base s).reg 2#5) out) :
+    ∃ restored, LinkedRun base (proofView base s) (initial ++ events) restored ∧
+      SerialResult s restored ∧ SerialABI s restored := by
   obtain ⟨restored, tail, seen, frame⟩ := path.restore (finiteScope base s) (finiteReady base s) rfl
-  refine ⟨restored, (ExtendedReplay.ofLinked front.linked).append tail, result.restore_view seen, ?_⟩
-  intro p saved
-  apply frame
-  rintro (⟨_, outside⟩ | output)
-  · exact outside saved
-  · exact memory.stackOutput p ⟨saved_in_caller_stack memory _ saved, output⟩
+  let a := proofView base s
+  have snapshot (p : Addr) (saved : (captureSavedRegion a).Contains p) :
+      restored.mem.cells p = (Crypto.BlsFp2Sgn0.RISCV64.execute capture a).mem.cells p := by
+    have safe : ¬(finiteScope base s).exclusive p := by
+      rintro (⟨_, outside⟩ | output)
+      · exact outside saved
+      · exact memory.stackOutput p ⟨saved_in_caller_stack memory _ saved, output⟩
+    exact (frame p safe).trans (congrArg (fun m : Crypto.RISCV64.Memory => m.cells p)
+      (finite_entry_state a).2.2.2.2)
+  have slotSP : (finiteView base s).reg 2#5 = a.reg 2#5 - 320#64 :=
+    (view_register _ _ _).trans (finite_entry_state a).1
+  have loads := slots.restore_view seen
+  rw [slotSP] at loads
+  have abi := serial_abi_of_slots (caller_memory_view base memory) loads snapshot
+  exact ⟨restored, (ExtendedReplay.ofLinked front.linked).append tail, result.restore_view seen, abi.view_origin⟩
 
-attribute [local irreducible] finiteEntry
 
 theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc = base)
     (same : SamePublic s t)
@@ -121,7 +132,8 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
     (writableS : (Crypto.BlsG1Uncompress.reference (callerBytes s)).isSome = true → OutputWritable s)
     (writableT : (Crypto.BlsG1Uncompress.reference (callerBytes t)).isSome = true → OutputWritable t) :
     ∃ events left right, LinkedRun base (proofView base s) events left ∧
-      LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right := by
+      LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right ∧
+      SerialABI s left ∧ SerialABI t right := by
   let a := proofView base s
   let b := proofView base t
   let x := finiteView base s
@@ -192,16 +204,16 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       (congrArg Crypto.BlsFpFromBytes.reference parseSame).symm.trans decodedA
     cases root : Crypto.BlsFpSqrt.reference (ofLE (rhs decoded)) with
     | none =>
-      obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB, _, _, resultA, resultB⟩ :=
+      obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB, _, _, resultA, resultB, slotsA, slotsB⟩ :=
         finite_parser_sqrt_reject_return (parser_linked base) nested (multiply_linked base) cube (add_linked base)
           copyA copyB ctxA.parser ctxB.parser parseA parseB stack goodA goodB
           ctxA.wrapper.1 ctxB.wrapper.1 ctxA.wrapper.2 ctxB.wrapper.2
           ctxA.square ctxB.square ctxA.cube ctxB.cube ctxA.addition ctxB.addition (ctxA.sqrt ramS) (ctxB.sqrt ramT)
           decoded decoded decodedA decodedB root root (callerBytes s) (callerBytes t)
           compressed (same.bytes ▸ compressed) finite (same.bytes ▸ finite) inputA inputB ctxA.restore_grants ctxB.restore_grants
-      obtain ⟨ll, pathA, ra, _⟩ := finite_stage_restore memoryS frontA runA (result_reject resultA codeA (completeStackA l spA))
-      obtain ⟨rr, pathB, rb, _⟩ := finite_stage_restore memoryT frontB runB (result_reject resultB codeB (completeStackB r spB))
-      exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb⟩
+      obtain ⟨ll, pathA, ra, abiA⟩ := finite_stage_restore memoryS frontA runA (result_reject resultA codeA (completeStackA l spA)) slotsA
+      obtain ⟨rr, pathB, rb, abiB⟩ := finite_stage_restore memoryT frontB runB (result_reject resultB codeB (completeStackB r spB)) slotsB
+      exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb, abiA, abiB⟩
     | some value =>
       have inputAccepted := finite_input_success (callerBytes s) decoded value compressed finite
         ((congrArg Crypto.BlsFpFromBytes.reference inputA).symm.trans decodedA) root
@@ -209,7 +221,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
         congrArg Option.isSome inputAccepted
       have acceptedB : (Crypto.BlsG1Uncompress.reference (callerBytes t)).isSome = true :=
         (congrArg (fun input => (Crypto.BlsG1Uncompress.reference input).isSome) same.bytes).symm.trans acceptedA
-      obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB, resultA, resultB⟩ :=
+      obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB, resultA, resultB, slotsA, slotsB⟩ :=
         finite_parser_linked_success (parser_linked base) nested (multiply_linked base) cube (add_linked base)
           copyA copyB ctxA.parser ctxB.parser parseA parseB stack goodA goodB
           ctxA.wrapper.1 ctxB.wrapper.1 ctxA.wrapper.2 ctxB.wrapper.2
@@ -222,12 +234,12 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
           inputA inputB (finite_wire memoryS) (finite_wire memoryT) (neg_linked base)
       rw [outA] at resultA
       rw [outB] at resultB
-      obtain ⟨ll, pathA, ra, _⟩ := finite_stage_restore memoryS frontA runA (result_accept resultA codeA (completeStackA l spA))
-      obtain ⟨rr, pathB, rb, _⟩ := finite_stage_restore memoryT frontB runB (result_accept resultB codeB (completeStackB r spB))
-      exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb⟩
+      obtain ⟨ll, pathA, ra, abiA⟩ := finite_stage_restore memoryS frontA runA (result_accept resultA codeA (completeStackA l spA)) slotsA
+      obtain ⟨rr, pathB, rb, abiB⟩ := finite_stage_restore memoryT frontB runB (result_accept resultB codeB (completeStackB r spB)) slotsB
+      exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb, abiA, abiB⟩
   · have badA := fun h => good (validA.mp h)
     have badB := fun h => good (parseSame.symm ▸ validB.mp h)
-    obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB⟩ :=
+    obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB, slotsA, slotsB⟩ :=
       finite_parser_reject_return_paired (parser_linked base) copyA copyB ctxA.parser ctxB.parser parseA parseB stack badA badB
         ctxA.wrapper.1 ctxB.wrapper.1 ctxA.wrapper.2 ctxB.wrapper.2 ctxA.restore_grants ctxB.restore_grants
     have rejected := Crypto.BlsFpFromBytes.reference_invalid (parserBytes base x) (Nat.le_of_not_gt good)
@@ -235,10 +247,10 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       rw [finite_input_reference _ compressed finite, ← inputA, rejected]
       rfl
     have resultB := congrArg Crypto.BlsG1Uncompress.reference same.bytes.symm |>.trans resultA
-    obtain ⟨ll, pathA, ra, _⟩ := finite_stage_restore memoryS frontA (ExtendedReplay.ofLinked runA)
-      (result_reject resultA codeA (completeStackA l spA))
-    obtain ⟨rr, pathB, rb, _⟩ := finite_stage_restore memoryT frontB (ExtendedReplay.ofLinked runB)
-      (result_reject resultB codeB (completeStackB r spB))
-    exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb⟩
+    obtain ⟨ll, pathA, ra, abiA⟩ := finite_stage_restore memoryS frontA (ExtendedReplay.ofLinked runA)
+      (result_reject resultA codeA (completeStackA l spA)) slotsA
+    obtain ⟨rr, pathB, rb, abiB⟩ := finite_stage_restore memoryT frontB (ExtendedReplay.ofLinked runB)
+      (result_reject resultB codeB (completeStackB r spB)) slotsB
+    exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb, abiA, abiB⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

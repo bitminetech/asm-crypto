@@ -3,7 +3,7 @@ import Proofs.AES128CTR.RISCV64RegisterFrame
 
 namespace Crypto.BlsG1Uncompress.RISCV64
 
-open Crypto.RISCV64 (CPU)
+open Crypto.RISCV64 (CPU Addr)
 open Crypto.AES128CTR.RISCV64 (Op run_keeps_register)
 open Crypto.BlsFp2Sgn0.RISCV64 (execute execute_append lift_execute)
 open Crypto.Poly1305.RISCV64 (callerLeave caller_return_stack caller_return_memory)
@@ -75,5 +75,19 @@ theorem returned_effect (ok : Bool) (s : CPU) :
     simp (config := {decide := true}) [mid, status_effect, Crypto.RISCV64.reg_put]
   · rw [exec, caller_return_stack, midStack]
   · rw [exec, caller_return_memory, midMemory]
+
+/-- Entry registers are restored from the same spill area through both epilogues. -/
+structure RestoredSlots (frame : Addr) (out : CPU) : Prop where
+  address : out.pc = out.mem.read64 (frame + 208#64) &&& ~~~(1#64)
+  register : ∀ slot ∈ Crypto.HMACSHA256.RISCV64.frameSlots, out.reg slot.register =
+    out.mem.read64 (frame + Crypto.Poly1305.RISCV64.savedOffset 208 slot)
+
+theorem restored_slots (ok : Bool) (s : CPU) {frame : Addr} (stack : s.reg 2#5 = frame) :
+    RestoredSlots frame (returned ok s) := by
+  have mem := (returned_effect ok s).2.2
+  refine ⟨?_, ?_⟩
+  · rw [returned_address, mem, stack]
+  · intro slot hit
+    rw [returned_saved ok s slot hit, mem, Crypto.Poly1305.RISCV64.frameSlotAddress, stack]
 
 end Crypto.BlsG1Uncompress.RISCV64

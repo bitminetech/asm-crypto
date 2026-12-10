@@ -57,6 +57,52 @@ theorem infinity_pair_result {base : Addr} {s : CPU} (h : CallerMemory s) (image
     exact values.1
   exact result_accept coordinates (infinity_return_memory u).2 (caller_infinity_permissions h image writable pc).2
 
+attribute [local irreducible] execute infinityAfterTail entryLoaded in
+theorem infinity_serial_abi {base : Addr} {s : CPU} (h : CallerMemory s) (image : CallerImage base s)
+    (writable : OutputWritable s) (pc : (infinityAfterTail (entryLoaded s)).pc = base + 0x7c#64) :
+    SerialABI s (infinityReturned (infinityAfterTail (entryLoaded s))) := by
+  let u := infinityAfterTail (entryLoaded s)
+  have valid := caller_infinity_permissions h image writable pc
+  have first := one_store_exit .infinityX base u pc valid.1.x.sourceValid valid.1.x.destValid valid.1.x.separate
+  have second := one_store_exit .infinityY base (infinityXState u) first.1
+    valid.1.y.sourceValid valid.1.y.destValid valid.1.y.separate
+  have final := zero_store_exit base (infinityYState u) second.1
+  have output : u.reg 18#5 = s.reg 11#5 :=
+    (infinity_after_tail_registers (entryLoaded s)).2.trans (entry_facts s).output
+  have yOutput : (infinityXState u).reg 18#5 = s.reg 11#5 := first.2.2.trans output
+  have zOutput : (infinityYState u).reg 18#5 = s.reg 11#5 := second.2.2.trans yOutput
+  have sp : (infinityJumped u).reg 2#5 = s.reg 2#5 - 320#64 :=
+    (infinity_jump_stack (infinityZState u)).trans (final.2.trans (second.2.1.trans
+      (first.2.1.trans (infinity_tail_cursor (s := s)).1)))
+  have slots : RestoredSlots (s.reg 2#5 - 320#64) (infinityReturned u) := restored_slots true (infinityJumped u) sp
+  apply serial_abi_of_slots (s := s) (out := infinityReturned u) h slots
+  intro p saved
+  have outside (off : Nat) (lim : off + 48 ≤ 144) : ¬(outputField s off).Contains p :=
+    fun hit => h.stackOutput p ⟨saved_in_caller_stack h p saved, output_field_subset h off lim p hit⟩
+  have awayX : ¬(Crypto.BlsFp12Conjugate.copiedRegion (OneSite.infinityX.destination u) 6).Contains p := by
+    change ¬(Crypto.Baseline.Region.mk (u.reg 18#5) 48).Contains p
+    rw [output]
+    simpa only [outputField, BitVec.add_zero] using outside 0 (by decide)
+  have awayY : ¬(Crypto.BlsFp12Conjugate.copiedRegion (OneSite.infinityY.destination (infinityXState u)) 6).Contains p := by
+    change ¬(Crypto.Baseline.Region.mk ((infinityXState u).reg 18#5 + 48#64) 48).Contains p
+    rw [yOutput]
+    exact outside 48 (by decide)
+  have awayZ : ¬(Crypto.BlsFp12Conjugate.copiedRegion ((infinityYState u).reg 18#5 + 96#64) 6).Contains p := by
+    rw [zOutput]
+    exact outside 96 (by decide)
+  have vZ : (Crypto.BlsFp12Conjugate.copiedRegion ((infinityYState u).reg 18#5 + 96#64) 6).Valid := by
+    rw [zOutput]
+    exact output_field_valid h 96 (by decide)
+  have firstCell : (infinityXState u).mem.cells p = u.mem.cells p := by
+    simpa only [infinityXState, storeOneState] using stored_one_outside .infinityX base u pc valid.1.x.sourceValid valid.1.x.destValid valid.1.x.separate p awayX
+  have secondCell : (infinityYState u).mem.cells p = (infinityXState u).mem.cells p := by
+    simpa only [infinityYState, storeOneState] using stored_one_outside .infinityY base (infinityXState u) first.1 valid.1.y.sourceValid valid.1.y.destValid valid.1.y.separate p awayY
+  have thirdCell : (infinityZState u).mem.cells p = (infinityYState u).mem.cells p := by
+    simpa only [infinityZState] using zero_output_outside (infinityYState u) p vZ awayZ
+  exact (congrArg (fun m : Crypto.RISCV64.Memory => m.cells p) (infinity_return_memory u).1).trans
+    (thirdCell.trans (secondCell.trans (firstCell.trans
+      (congrArg (fun m : Crypto.RISCV64.Memory => m.cells p) (infinity_tail_cursor (s := s)).2))))
+
 theorem SerialResult.view_origin {base : Addr} {s out : CPU} (h : SerialResult (proofView base s) out) :
     SerialResult s out := by
   have input := caller_bytes_view base s
@@ -70,7 +116,8 @@ theorem infinity_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.p
     (head : s.mem.read8 (s.reg 10#5) = 0xc0#8)
     (tail : EthLib.Cryptography.Bls.tailAllZero (EthLib.Base.packBytes (callerBytes s)) 1 = true) :
     ∃ events left right, LinkedRun base (proofView base s) events left ∧
-      LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right := by
+      LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right ∧
+      SerialABI s left ∧ SerialABI t right := by
   let a := proofView base s
   let b := proofView base t
   let u := infinityAfterTail (entryLoaded a)
@@ -135,6 +182,8 @@ theorem infinity_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.p
   have resultA := infinity_pair_result memA imgA writeA headA tailA posA
   have resultB := infinity_pair_result memB imgB writeB headB tailB posB
   exact ⟨(first ++ second) ++ last, _, _, .ofLinked ((frontA.append middleA).append backA).linked,
-    .ofLinked ((frontB.append middleB).append backB).linked, resultA.view_origin, resultB.view_origin⟩
+    .ofLinked ((frontB.append middleB).append backB).linked, resultA.view_origin, resultB.view_origin,
+    (infinity_serial_abi memA imgA writeA posA).view_origin,
+    (infinity_serial_abi memB imgB writeB posB).view_origin⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

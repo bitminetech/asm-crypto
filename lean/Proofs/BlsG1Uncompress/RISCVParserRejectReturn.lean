@@ -26,7 +26,8 @@ theorem finite_parser_reject_return_paired {base : Addr} {s t : CPU} {events : L
     ∃ seen left right,
       LinkedReplay base children s seen left ∧ LinkedReplay base children t seen right ∧
       left.reg 10#5 = 10#64 ∧ right.reg 10#5 = 10#64 ∧
-      left.reg 2#5 = s.reg 2#5 + 320#64 ∧ right.reg 2#5 = t.reg 2#5 + 320#64 := by
+      left.reg 2#5 = s.reg 2#5 + 320#64 ∧ right.reg 2#5 = t.reg 2#5 + 320#64 ∧
+      RestoredSlots (s.reg 2#5) left ∧ RestoredSlots (t.reg 2#5) right := by
   obtain ⟨front, beforeS, beforeT, runS, runT, pcS, pcT, stackS, stackT⟩ :=
     finite_parser_reject_dispatch_paired member accessS accessT ps pt rs rt rfl sameStack badS badT imageS imageT entryS entryT
   obtain ⟨is, gs⟩ := runS.keeps_wrapper imageS entryS
@@ -46,6 +47,7 @@ theorem finite_parser_reject_return_paired {base : Addr} {s t : CPU} {events : L
     runS.append finishS.linked, runT.append finishT.linked,
     (returned_effect false beforeS).1, (returned_effect false beforeT).1,
     (returned_effect false beforeS).2.1.trans (congrArg (· + 320#64) stackS),
-    (returned_effect false beforeT).2.1.trans (congrArg (· + 320#64) stackT)⟩
+    (returned_effect false beforeT).2.1.trans (congrArg (· + 320#64) stackT),
+    restored_slots false beforeS stackS, restored_slots false beforeT stackT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

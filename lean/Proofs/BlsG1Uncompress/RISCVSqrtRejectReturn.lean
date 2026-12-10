@@ -22,7 +22,8 @@ theorem sqrt_reject_return_after {base : Addr} {s t readyS readyT : CPU} {seen :
       ExtendedReplay base polyChildren scalarChildren s events left ∧
       ExtendedReplay base polyChildren scalarChildren t events right ∧
       left.reg 10#5 = 10#64 ∧ right.reg 10#5 = 10#64 ∧
-      left.reg 2#5 = s.reg 2#5 + 320#64 ∧ right.reg 2#5 = t.reg 2#5 + 320#64 := by
+      left.reg 2#5 = s.reg 2#5 + 320#64 ∧ right.reg 2#5 = t.reg 2#5 + 320#64 ∧
+      RestoredSlots (s.reg 2#5) left ∧ RestoredSlots (t.reg 2#5) right := by
   obtain ⟨front, beforeS, beforeT, pathS, pathT, rejected, _, spS, spT, _, _⟩ :=
     sqrt_dispatch_after runS runT pcS pcT (badS.trans badT.symm) stackS stackT imageS imageT entryS entryT
   obtain ⟨pcLeft, pcRight⟩ := rejected badS
@@ -46,6 +47,7 @@ theorem sqrt_reject_return_after {base : Addr} {s t readyS readyT : CPU} {seen :
   exact ⟨front ++ last, returned false beforeS, returned false beforeT,
     pathS.append tailS, pathT.append tailT, (returned_effect false beforeS).1, (returned_effect false beforeT).1,
     (returned_effect false beforeS).2.1.trans (congrArg (· + 320#64) spS),
-    (returned_effect false beforeT).2.1.trans (congrArg (· + 320#64) spT)⟩
+    (returned_effect false beforeT).2.1.trans (congrArg (· + 320#64) spT),
+    restored_slots false beforeS spS, restored_slots false beforeT spT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

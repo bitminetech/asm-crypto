@@ -8,17 +8,25 @@ namespace Crypto.BlsG1Uncompress.RISCV64
 open Crypto.Baseline (BorrowScope CallAccess)
 open Crypto.RISCV64 (CPU Addr Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.RISCV64.SailPort
-open Crypto.BlsFp6Mul.RISCV64 (view view_register view_mem)
+open Crypto.BlsFp6Mul.RISCV64 (view view_pc view_register view_mem)
 open Crypto.BlsFpNeg.ARM64 (readWords)
+
+theorem scheduled_register {sc : BorrowScope} {P : Addr → Prop} {proofOut serial actual : CPU}
+    (shown : proofOut = view sc serial) (agreement : BorrowAgreement P serial actual)
+    (r : Crypto.RISCV64.Reg) : proofOut.reg r = actual.reg r := by
+  rw [shown, view_register]
+  simp only [Crypto.RISCV64.CPU.reg, agreement.registers]
+
+theorem scheduled_abi {sc : BorrowScope} {P : Addr → Prop} {s proofOut serial actual : CPU}
+    (shown : proofOut = view sc serial) (agreement : BorrowAgreement P serial actual)
+    (abi : SerialABI s proofOut) : SerialABI s actual :=
+  abi.same_control (shown ▸ (view_pc sc serial).trans agreement.pc) (scheduled_register shown agreement)
 
 theorem result_across_schedule {base : Addr} {s proofOut serial actual : CPU} (h : CallerMemory s)
     (result : SerialResult s proofOut) (shown : proofOut = view (scope base s) serial)
     (agreement : BorrowAgreement (scope base s).protected serial actual) :
     SerialResult s actual := by
-  have reg (r : Crypto.RISCV64.Reg) : proofOut.reg r = actual.reg r := by
-    rw [shown, view_register]
-    change (if r = 0#5 then 0#64 else serial.regs[r.toNat]) = (if r = 0#5 then 0#64 else actual.regs[r.toNat])
-    rw [agreement.registers]
+  have reg := scheduled_register shown agreement
   have word (off : Nat) (fits : off + 48 ≤ 144) :
       readWords proofOut.mem (outputField s off).base = readWords actual.mem (outputField s off).base := by
     apply Crypto.BlsFp12Conjugate.words_agree _ _ (output_field_valid h off fits)
@@ -45,6 +53,7 @@ structure SailResult (base : Addr) (s : CPU) (env : MemorySchedule (scope base s
   final : StateAgrees n out
   system : SystemRegistersAgree m n
   result : SerialResult s out
+  abi : SerialABI s out
   readonly : ∀ p, (scope base s).protected p → ¬ (scope base s).exclusive p →
     out.mem.cells p = s.mem.cells p
   rollback : Crypto.BlsG1Uncompress.reference (callerBytes s) = none →
@@ -56,12 +65,12 @@ theorem retire_serial_result {base : Addr} {s proofOut : CPU} (memory : CallerMe
     (env : MemorySchedule (scope base s).protected) (tick : Nat) {m : Machine}
     (board : ScalarBoard m) (start : StateAgrees m s)
     {events : List (List Access)} (run : LinkedRun base (proofView base s) events proofOut)
-    (result : SerialResult s proofOut)
+    (result : SerialResult s proofOut) (abi : SerialABI s proofOut)
     (accepted : Crypto.BlsG1Uncompress.reference (callerBytes s) ≠ none) :
     ∃ n out, SailResult base s env tick m events n out := by
   obtain ⟨n, out, serial, path, final, system, same, viewEq, readonly, owned⟩ :=
     run.retire_view (env := env) (caller_images image) (caller_sail_placement image ram) tick board start
-  exact ⟨n, out, path, final, system, result_across_schedule memory result viewEq same,
+  exact ⟨n, out, path, final, system, result_across_schedule memory result viewEq same, scheduled_abi viewEq same abi,
     fun p held shared => (same.memory p held).symm.trans (readonly p shared),
     fun bad => False.elim (accepted bad), owned⟩
 
@@ -70,7 +79,7 @@ theorem retire_reject_result {base : Addr} {s proofOut : CPU} (memory : CallerMe
     (env : MemorySchedule (scope base s).protected) (tick : Nat) {m : Machine}
     (board : ScalarBoard m) (start : StateAgrees m s)
     {events : List (List Access)} (run : LinkedRun base (rejectView base s) events proofOut)
-    (result : SerialResult s proofOut)
+    (result : SerialResult s proofOut) (abi : SerialABI s proofOut)
     (bad : Crypto.BlsG1Uncompress.reference (callerBytes s) = none) :
     ∃ n out, SailResult base s env tick m events n out := by
   have narrow := run.borrowed (Crypto.BlsFp6Mul.RISCV64.restricted_scope (rejectScope base s) s.mem)
@@ -83,9 +92,7 @@ theorem retire_reject_result {base : Addr} {s proofOut : CPU} (memory : CallerMe
   obtain ⟨n, out, replay, final, stable, agree⟩ :=
     replay.retire (env := env) (caller_images image) (caller_sail_placement image ram) owned tick
       (BorrowAgreement.refl _ _) board start
-  have reg (r : Crypto.RISCV64.Reg) : proofOut.reg r = out.reg r := by
-    rw [shown, view_register]
-    simp only [Crypto.RISCV64.CPU.reg, agree.registers]
+  have reg := scheduled_register shown agree
   have serialResult : SerialResult s out :=
     ⟨(reg _).symm.trans result.status, (reg _).symm.trans result.stack,
       fun _ impossible => by
@@ -94,7 +101,7 @@ theorem retire_reject_result {base : Addr} {s proofOut : CPU} (memory : CallerMe
   have keep (p : Addr) (held : (scope base s).protected p) (outside : ¬(rejectScope base s).exclusive p) :
       out.mem.cells p = s.mem.cells p :=
     (agree.memory p held).symm.trans (frame p outside)
-  exact ⟨n, out, replay, final, stable, serialResult,
+  exact ⟨n, out, replay, final, stable, serialResult, scheduled_abi shown agree abi,
     fun p held outside => keep p held (fun stack => outside (Or.inl stack)),
     fun _ p hit => keep p (Or.inr (Or.inr hit)) (fun stack => memory.stackOutput p ⟨stack, hit⟩), owned⟩
 
@@ -112,15 +119,15 @@ theorem ambient_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc
       SailResult base t envT tick mT events nT outT := by
   have sameRef := congrArg Crypto.BlsG1Uncompress.reference same.bytes
   by_cases bad : Crypto.BlsG1Uncompress.reference (callerBytes s) = none
-  · obtain ⟨events, left, right, runS, runT, resS, resT⟩ :=
+  · obtain ⟨events, left, right, runS, runT, resS, resT, abiS, abiT⟩ :=
       serial_reject_pair pcS pcT same memoryS memoryT imageS imageT ramS ramT bad
-    obtain ⟨nS, outS, left⟩ := retire_reject_result memoryS imageS ramS envS tick boardS startS runS resS bad
-    obtain ⟨nT, outT, right⟩ := retire_reject_result memoryT imageT ramT envT tick boardT startT runT resT (sameRef.symm.trans bad)
+    obtain ⟨nS, outS, left⟩ := retire_reject_result memoryS imageS ramS envS tick boardS startS runS resS abiS bad
+    obtain ⟨nT, outT, right⟩ := retire_reject_result memoryT imageT ramT envT tick boardT startT runT resT abiT (sameRef.symm.trans bad)
     exact ⟨events, nS, nT, outS, outT, left, right⟩
-  · obtain ⟨events, left, right, runS, runT, resS, resT⟩ :=
+  · obtain ⟨events, left, right, runS, runT, resS, resT, abiS, abiT⟩ :=
       serial_paired pcS pcT same memoryS memoryT imageS imageT ramS ramT (fun _ => writableS) (fun _ => writableT)
-    obtain ⟨nS, outS, left⟩ := retire_serial_result memoryS imageS ramS envS tick boardS startS runS resS bad
-    obtain ⟨nT, outT, right⟩ := retire_serial_result memoryT imageT ramT envT tick boardT startT runT resT (fun h => bad (sameRef.trans h))
+    obtain ⟨nS, outS, left⟩ := retire_serial_result memoryS imageS ramS envS tick boardS startS runS resS abiS bad
+    obtain ⟨nT, outT, right⟩ := retire_serial_result memoryT imageT ramT envT tick boardT startT runT resT abiT (fun h => bad (sameRef.trans h))
     exact ⟨events, nS, nT, outS, outT, left, right⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
