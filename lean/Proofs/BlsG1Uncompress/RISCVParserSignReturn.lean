@@ -48,6 +48,10 @@ theorem finite_parser_sign_return {base : Addr} {s t : CPU} {events : List (List
     (readsT : (Access.read (t.reg 2#5 + 192#64) .double).permitted t.mem = true)
     (negS : NegStandardResources base s) (negT : NegStandardResources base t)
     (tailS : FiniteZAccess base s) (tailT : FiniteZAccess base t)
+    (oneS : ∀ i < 48, let p := s.mem.perm (base + BitVec.ofNat 64 riscvOneDelta + BitVec.ofNat 64 i); (p.w && !p.x) = false)
+    (oneT : ∀ i < 48, let p := t.mem.perm (base + BitVec.ofNat 64 riscvOneDelta + BitVec.ofNat 64 i); (p.w && !p.x) = false)
+    (literalS : (Crypto.BlsFpNeg.ARM64.readWords s.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes = EthLib.Base.ByteOrder.toLE 48 (2 ^ 384 % Crypto.BlsFpNeg.modulus))
+    (literalT : (Crypto.BlsFpNeg.ARM64.readWords t.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes = EthLib.Base.ByteOrder.toLE 48 (2 ^ 384 % Crypto.BlsFpNeg.modulus))
     (negMember : (Crypto.BlsFpNeg.StandardImage.riscvInstructions, negStandardTarget base) ∈ scalarChildren) :
     ∃ events outS outT,
       ExtendedReplay base polyChildren scalarChildren s events outS ∧
@@ -61,7 +65,9 @@ theorem finite_parser_sign_return {base : Addr} {s t : CPU} {events : List (List
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 ∧
       (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5)).bytes = decodedS ∧
-      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5)).bytes = decodedT := by
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5)).bytes = decodedT ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5 + 96#64)).bytes = EthLib.Base.ByteOrder.toLE 48 (2 ^ 384 % Crypto.BlsFpNeg.modulus) ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5 + 96#64)).bytes = EthLib.Base.ByteOrder.toLE 48 (2 ^ 384 % Crypto.BlsFpNeg.modulus) := by
   obtain ⟨seen, readyS, readyT, runS, runT, signOutS, signOutT, valS, valT, pcS, pcT,
       spS, spT, ptrS, ptrT, headS, headT, xS, xT⟩ :=
     finite_parser_sqrt_sign_paired parserMember nestedMember squareMember cubeMember addMember accessS accessT ps pt rs rt
@@ -73,18 +79,18 @@ theorem finite_parser_sign_return {base : Addr} {s t : CPU} {events : List (List
   by_cases matchingCase : Crypto.BlsFpSignBit.reference (EthLib.Base.ByteOrder.toLE 48 y) = ((s.reg 19#5 >>> (5 : Nat)) &&& 1#64)
   · have accept : readyS.mem.read64 (readyS.reg 2#5 + 192#64) = ((readyS.reg 19#5 >>> (5 : Nat)) &&& 1#64) := by
       rw [spS, signOutS, headS]; exact matchingCase
-    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, xOutS, xOutT⟩ :=
+    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, xOutS, xOutT, zOutS, zOutT⟩ :=
       sign_match_return runS runT pcS pcT spS spT sameStack sameOutput ptrS ptrT headSame signSame accept
         imageS imageT entryS entryT readsS readsT (by have h := negS.upper; omega) (by have h := negT.upper; omega)
-        tailS tailT y y valS valT
+        tailS tailT oneS oneT y y valS valT
     exact ⟨events, outS, outT, pathS, pathT, by simpa [matchingCase] using bytesS,
-      by simpa [matchingCase] using bytesT, statusS, statusT, endS, endT, xOutS.trans xS, xOutT.trans xT⟩
+      by simpa [matchingCase] using bytesT, statusS, statusT, endS, endT, xOutS.trans xS, xOutT.trans xT, zOutS.trans literalS, zOutT.trans literalT⟩
   · have reject : readyS.mem.read64 (readyS.reg 2#5 + 192#64) ≠ ((readyS.reg 19#5 >>> (5 : Nat)) &&& 1#64) := by
       rw [spS, signOutS, headS]; exact matchingCase
-    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, xOutS, xOutT⟩ :=
+    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, xOutS, xOutT, zOutS, zOutT⟩ :=
       sign_negate_return negMember runS runT pcS pcT spS spT sameStack sameOutput ptrS ptrT headSame signSame reject
-        imageS imageT entryS entryT readsS readsT negS negT tailS tailT _ _ y y rootS rootT valS valT
+        imageS imageT entryS entryT readsS readsT negS negT tailS tailT oneS oneT _ _ y y rootS rootT valS valT
     exact ⟨events, outS, outT, pathS, pathT, by simpa [matchingCase] using bytesS,
-      by simpa [matchingCase] using bytesT, statusS, statusT, endS, endT, xOutS.trans xS, xOutT.trans xT⟩
+      by simpa [matchingCase] using bytesT, statusS, statusT, endS, endT, xOutS.trans xS, xOutT.trans xT, zOutS.trans literalS, zOutT.trans literalT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

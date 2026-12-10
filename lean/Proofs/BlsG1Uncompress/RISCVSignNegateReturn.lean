@@ -27,6 +27,8 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
     (readsT : (Access.read (t.reg 2#5 + 192#64) .double).permitted t.mem = true)
     (negS : NegStandardResources base s) (negT : NegStandardResources base t)
     (tailS : FiniteZAccess base s) (tailT : FiniteZAccess base t)
+    (oneS : ∀ i < 48, let p := s.mem.perm (base + BitVec.ofNat 64 riscvOneDelta + BitVec.ofNat 64 i); (p.w && !p.x) = false)
+    (oneT : ∀ i < 48, let p := t.mem.perm (base + BitVec.ofNat 64 riscvOneDelta + BitVec.ofNat 64 i); (p.w && !p.x) = false)
     (xS xT yS yT : Nat)
     (rootS : Crypto.BlsFpSqrt.reference xS = some yS) (rootT : Crypto.BlsFpSqrt.reference xT = some yT)
     (valS : (memoryWords readyS (s.reg 2#5 + 48#64)).value = yS)
@@ -41,7 +43,9 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 ∧
       (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyS.mem (s.reg 2#5)).bytes ∧
-      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyT.mem (t.reg 2#5)).bytes := by
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyT.mem (t.reg 2#5)).bytes ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5 + 96#64)).bytes = (Crypto.BlsFpNeg.ARM64.readWords s.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5 + 96#64)).bytes = (Crypto.BlsFpNeg.ARM64.readWords t.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes := by
   obtain ⟨a, midS, midT, frontS, frontT, yValS, yValT, _, _, retS, retT, spS, spT, ptrS, ptrT, frameS, frameT⟩ :=
     sign_negate_reference member runS runT pcS pcT stackS stackT sameStack header sign different imageS imageT entryS entryT
       readsS readsT negS negT xS xT yS yT rootS rootT valS valT
@@ -75,6 +79,17 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
   have zT := finite_z_values base midT posT upperT tailAccessT
   rw [spS] at zS
   rw [spT] at zT
+  have oneFrameS := frontS.readonly_limbs (base + BitVec.ofNat 64 riscvOneDelta) oneS
+  have oneFrameT := frontT.readonly_limbs (base + BitVec.ofNat 64 riscvOneDelta) oneT
+  change Crypto.BlsFpNeg.ARM64.readWords midS.mem _ = Crypto.BlsFpNeg.ARM64.readWords s.mem _ at oneFrameS
+  change Crypto.BlsFpNeg.ARM64.readWords midT.mem _ = Crypto.BlsFpNeg.ARM64.readWords t.mem _ at oneFrameT
+  have zbytesS := coordS (2 : Fin 3)
+  have zbytesT := coordT (2 : Fin 3)
+  simp only [show (2 : Fin 3).val = 2 by rfl] at zbytesS zbytesT
+  change (Crypto.BlsFpNeg.ARM64.readWords _ (midS.reg 18#5 + 96#64)).bytes = _ at zbytesS
+  change (Crypto.BlsFpNeg.ARM64.readWords _ (midT.reg 18#5 + 96#64)).bytes = _ at zbytesT
+  rw [outS, spS, zS.2.2, oneFrameS] at zbytesS
+  rw [outT, spT, zT.2.2, oneFrameT] at zbytesT
   have xbytesS := coordS (0 : Fin 3)
   have xbytesT := coordT (0 : Fin 3)
   simp only [show (0 : Fin 3).val = 0 by rfl, Nat.mul_zero, BitVec.add_zero] at xbytesS xbytesT
@@ -94,7 +109,7 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
   rw [valueBytesS] at bytesS
   rw [valueBytesT] at bytesT
   exact ⟨_, _, _, frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
-    by simpa only [spS] using endS, by simpa only [spT] using endT, xbytesS, xbytesT⟩
+    by simpa only [spS] using endS, by simpa only [spT] using endT, xbytesS, xbytesT, zbytesS, zbytesT⟩
 
 theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (List Access)}
     {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
@@ -113,6 +128,8 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
     (readsT : (Access.read (t.reg 2#5 + 192#64) .double).permitted t.mem = true)
     (upperS : (s.reg 2#5).toNat + 144 ≤ 2^64) (upperT : (t.reg 2#5).toNat + 144 ≤ 2^64)
     (tailS : FiniteZAccess base s) (tailT : FiniteZAccess base t)
+    (oneS : ∀ i < 48, let p := s.mem.perm (base + BitVec.ofNat 64 riscvOneDelta + BitVec.ofNat 64 i); (p.w && !p.x) = false)
+    (oneT : ∀ i < 48, let p := t.mem.perm (base + BitVec.ofNat 64 riscvOneDelta + BitVec.ofNat 64 i); (p.w && !p.x) = false)
     (yS yT : Nat)
     (valS : (memoryWords readyS (s.reg 2#5 + 48#64)).value = yS)
     (valT : (memoryWords readyT (t.reg 2#5 + 48#64)).value = yT) :
@@ -126,7 +143,9 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 ∧
       (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyS.mem (s.reg 2#5)).bytes ∧
-      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyT.mem (t.reg 2#5)).bytes := by
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyT.mem (t.reg 2#5)).bytes ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5 + 96#64)).bytes = (Crypto.BlsFpNeg.ARM64.readWords s.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5 + 96#64)).bytes = (Crypto.BlsFpNeg.ARM64.readWords t.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes := by
   obtain ⟨a, midS, midT, frontS, frontT, dest, _, spS, spT, memS, memT, ptrS, ptrT⟩ :=
     sign_dispatch_after runS runT pcS pcT stackS stackT sameStack header sign imageS imageT entryS entryT readsS readsT
   obtain ⟨posS, posT⟩ := dest matching
@@ -150,6 +169,17 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
   have zT := finite_z_values base midT posT (by rw [spT]; exact upperT) tailAccessT
   rw [spS] at zS
   rw [spT] at zT
+  have oneFrameS := frontS.readonly_limbs (base + BitVec.ofNat 64 riscvOneDelta) oneS
+  have oneFrameT := frontT.readonly_limbs (base + BitVec.ofNat 64 riscvOneDelta) oneT
+  change Crypto.BlsFpNeg.ARM64.readWords midS.mem _ = Crypto.BlsFpNeg.ARM64.readWords s.mem _ at oneFrameS
+  change Crypto.BlsFpNeg.ARM64.readWords midT.mem _ = Crypto.BlsFpNeg.ARM64.readWords t.mem _ at oneFrameT
+  have zbytesS := coordS (2 : Fin 3)
+  have zbytesT := coordT (2 : Fin 3)
+  simp only [show (2 : Fin 3).val = 2 by rfl] at zbytesS zbytesT
+  change (Crypto.BlsFpNeg.ARM64.readWords _ (midS.reg 18#5 + 96#64)).bytes = _ at zbytesS
+  change (Crypto.BlsFpNeg.ARM64.readWords _ (midT.reg 18#5 + 96#64)).bytes = _ at zbytesT
+  rw [outS, spS, zS.2.2, oneFrameS] at zbytesS
+  rw [outT, spT, zT.2.2, oneFrameT] at zbytesT
   have xbytesS := coordS (0 : Fin 3)
   have xbytesT := coordT (0 : Fin 3)
   simp only [show (0 : Fin 3).val = 0 by rfl, Nat.mul_zero, BitVec.add_zero] at xbytesS xbytesT
@@ -169,6 +199,6 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
   rw [valueBytesS] at bytesS
   rw [valueBytesT] at bytesT
   exact ⟨_, _, _, frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
-    by simpa only [spS] using endS, by simpa only [spT] using endT, xbytesS, xbytesT⟩
+    by simpa only [spS] using endS, by simpa only [spT] using endT, xbytesS, xbytesT, zbytesS, zbytesT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
