@@ -18,7 +18,7 @@ set_option maxHeartbeats 5000000
 def finalHead (s : CPU) :=
   observations finalArgs s ++ observations [linkedCall Crypto.BlsG1MulProfileImage.riscvAddDelta 200] (execute finalArgs s)
 
-structure FinalReady (entry s : CPU) (p : G1 Fp) : Prop where
+structure FinalCallReady (entry s : CPU) (p : G1 Fp) : Prop where
   path : Replay (imagesAt entry) s (finalHead s) (finalEntry s)
   pc : (finalEntry s).pc = addBase entry.pc
   ra : (finalEntry s).reg 1#5 = entry.pc + 204#64
@@ -33,11 +33,11 @@ structure FinalReady (entry s : CPU) (p : G1 Fp) : Prop where
   code : AddCode (finalEntry s)
   left : pointValue (finalEntry s).mem ((finalEntry s).reg 2#5) = coordinates p
 
-theorem final_ready (entry s : CPU) {p : G1 Fp}
+theorem final_call_ready (entry s : CPU) {p : G1 Fp}
     (pc : s.pc = entry.pc + 194#64) (rights : WorkspaceRights s)
     (sp : (s.reg 2#5).toNat % 16 = 0) (code : CodeState entry s)
     (left : pointValue s.mem (s.reg 2#5) = coordinates p) :
-    FinalReady entry s p := by
+    FinalCallReady entry s p := by
   let call := finalEntry s
   have executable : Crypto.Poly1305.RISCV64.CodeGrants
       ((imagesAt entry).bytes .main) ((imagesAt entry).address .main) s := by
@@ -65,5 +65,5 @@ theorem final_ready (entry s : CPU) {p : G1 Fp}
   exact ⟨path, callPC, callRA, callSP, first, second, output, callMem, work, aligned, retEven,
     codeCall.add_at_call entry call callPC, leftCall⟩
 
-#print axioms final_ready
+#print axioms final_call_ready
 end Crypto.BlsG1Mul.Standard.RISCV64

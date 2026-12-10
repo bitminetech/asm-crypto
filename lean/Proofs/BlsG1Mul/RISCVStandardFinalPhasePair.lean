@@ -50,8 +50,8 @@ theorem final_phase_pair (entry a b : CPU) {p q : G1 Fp}
       pointValue y.mem (b.reg 9#5) = coordinates (q.add G1.zero) ∧
       (∀ addr, ¬(activeStack a).Contains addr → ¬(pointRegion (a.reg 9#5)).Contains addr → x.mem.cells addr = a.mem.cells addr) ∧
       (∀ addr, ¬(activeStack b).Contains addr → ¬(pointRegion (b.reg 9#5)).Contains addr → y.mem.cells addr = b.mem.cells addr) := by
-  have ra := final_ready entry a pca wa spa ca pa
-  have rb := final_ready entry b pcb wb spb cb pb
+  have ra := final_call_ready entry a pca wa spa ca pa
+  have rb := final_call_ready entry b pcb wb spb cb pb
   have savedA := final_entry_saved a
   have savedB := final_entry_saved b
   have same : Crypto.BlsG1Add.Standard.RISCV64.SamePublic (finalEntry a) (finalEntry b) := by
