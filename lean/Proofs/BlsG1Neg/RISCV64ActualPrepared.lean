@@ -26,7 +26,7 @@ theorem first_copy_regs (s : CPU) :
     copy_keeps _ _ _ (by decide +kernel)]
   exact entered_regs s
 
-private theorem second_copy_regs (s : CPU) :
+theorem second_copy_regs (s : CPU) :
     (secondCopy s).reg 9#5 = source s ∧ (secondCopy s).reg 18#5 = destination s ∧
     (secondCopy s).reg 2#5 = frameBase s := by
   change (copyRun .z (firstCopy s)).reg 9#5 = _ ∧
