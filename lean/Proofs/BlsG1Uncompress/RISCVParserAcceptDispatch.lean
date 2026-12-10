@@ -29,7 +29,13 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
       left.pc = base + 0x106#64 ∧ right.pc = base + 0x106#64 ∧
       left.reg 2#5 = s.reg 2#5 ∧ right.reg 2#5 = t.reg 2#5 ∧ left.reg 2#5 = right.reg 2#5 ∧
       (Crypto.BlsFpMul.RISCV64.readLimbs left.mem (left.reg 2#5)).value < Crypto.BlsFpNeg.modulus ∧
-      (Crypto.BlsFpMul.RISCV64.readLimbs right.mem (right.reg 2#5)).value < Crypto.BlsFpNeg.modulus := by
+      (Crypto.BlsFpMul.RISCV64.readLimbs right.mem (right.reg 2#5)).value < Crypto.BlsFpNeg.modulus ∧
+      (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
+        (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes = some decoded →
+        (Crypto.BlsFpMul.RISCV64.readLimbs left.mem (left.reg 2#5)).bytes = decoded) ∧
+      (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base t).mem
+        (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes = some decoded →
+        (Crypto.BlsFpMul.RISCV64.readLimbs right.mem (right.reg 2#5)).bytes = decoded) := by
   obtain ⟨a, b, d, x, y, z, firstS, secondS, outS, firstT, secondT, outT,
     p1, p2, p3, q1, q2, q3, traces, statusS, statusT, pcS, pcT, seenS, seenT⟩ :=
       finite_parser_accept_paired accessS accessT ps pt rs rt sameStack goodS goodT
@@ -55,9 +61,27 @@ theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events :
     rw [(route_status .parse outS).stack, (route_status .parse outT).stack, stackS, stackT, regsS.2.2.1, regsT.2.2.1, sameStack]
   have boundS := finite_parser_accept_square_bound accessS ps rs goodS seenS
   have boundT := finite_parser_accept_square_bound accessT pt rt goodT seenT
+  have valueS : ∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
+      (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes = some decoded →
+      (Crypto.BlsFpMul.RISCV64.readLimbs (execute [StatusSite.parse.branch] outS).mem
+        ((execute [StatusSite.parse.branch] outS).reg 2#5)).bytes = decoded := by
+    intro decoded ref
+    have result := parser_accept_output (finite_parser_caller accessS ps rs) goodS seenS decoded ref
+    change (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem ((finiteParserEntered base s).reg 11#5)).bytes = decoded at result
+    rw [(route_status .parse outS).memory, leftStack, ← regsS.2.1]
+    exact result
+  have valueT : ∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base t).mem
+      (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes = some decoded →
+      (Crypto.BlsFpMul.RISCV64.readLimbs (execute [StatusSite.parse.branch] outT).mem
+        ((execute [StatusSite.parse.branch] outT).reg 2#5)).bytes = decoded := by
+    intro decoded ref
+    have result := parser_accept_output (finite_parser_caller accessT pt rt) goodT seenT decoded ref
+    change (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem ((finiteParserEntered base t).reg 11#5)).bytes = decoded at result
+    rw [(route_status .parse outT).memory, rightStack, ← regsT.2.1]
+    exact result
   exact ⟨((events ++ a) ++ b) ++ d ++ branchEvents,
     execute [StatusSite.parse.branch] outS, execute [StatusSite.parse.branch] outT,
     frontS.append bs.linked, frontT.append bt.linked,
-    parser_status_accept_pc outS pcS statusS, parser_status_accept_pc outT pcT statusT, leftStack, rightStack, sharedStack, boundS, boundT⟩
+    parser_status_accept_pc outS pcS statusS, parser_status_accept_pc outT pcT statusT, leftStack, rightStack, sharedStack, boundS, boundT, valueS, valueT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

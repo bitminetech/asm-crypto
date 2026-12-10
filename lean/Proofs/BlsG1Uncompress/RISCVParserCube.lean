@@ -1,6 +1,8 @@
 import Proofs.BlsG1Uncompress.RISCVParserSquare
 import Proofs.BlsG1Uncompress.RISCVCubeStandardCall
 import Proofs.BlsG1Uncompress.RISCVCubeStandardResources
+import Proofs.BlsG1Uncompress.RISCVCubeReference
+import Proofs.BlsG1Uncompress.RISCVCubeInputFrame
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -34,8 +36,19 @@ theorem finite_parser_cube_paired {base : Addr} {s t : CPU} {events : List (List
         expected (cubeStandardEntered base readyS) ∧
       encoded (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (resultRegion (cubeStandardEntered base readyT)).base) =
         expected (cubeStandardEntered base readyT) ∧
-      outS.reg 10 = 0 ∧ outT.reg 10 = 0 ∧ outS.pc = cubeStandardResume base ∧ outT.pc = cubeStandardResume base := by
-  obtain ⟨a, _, _, readyS, readyT, runS, runT, _, _, _, _, pcS, pcT, spS, spT, boundS, boundT⟩ :=
+      outS.reg 10 = 0 ∧ outT.reg 10 = 0 ∧ outS.pc = cubeStandardResume base ∧ outT.pc = cubeStandardResume base ∧
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
+        (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes = some decoded →
+        (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5)).bytes = decoded ∧
+        (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5 + 48#64)).bytes =
+          Crypto.BlsFpMul.referenceBytes (Crypto.BlsFpMul.referenceBytes decoded decoded) decoded) ∧
+      (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base t).mem
+        (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes = some decoded →
+        (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5)).bytes = decoded ∧
+        (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5 + 48#64)).bytes =
+          Crypto.BlsFpMul.referenceBytes (Crypto.BlsFpMul.referenceBytes decoded decoded) decoded) := by
+  obtain ⟨a, _, _, readyS, readyT, runS, runT, _, _, _, _, pcS, pcT, spS, spT, boundS, boundT, squareValueS, squareValueT⟩ :=
     finite_parser_square_paired parserMember nestedMember squareMember accessS accessT ps pt rs rt sameStack goodS goodT imageS imageT entryS entryT squareS squareT
   have placeS := cube_standard_resources_after cubeS runS spS boundS
   have placeT := cube_standard_resources_after cubeT runT spT boundT
@@ -45,11 +58,37 @@ theorem finite_parser_cube_paired {base : Addr} {s t : CPU} {events : List (List
   have posT : readyT.pc = base + 0x110#64 := by simpa [squareStandardResume] using pcT
   obtain ⟨b, preS, preT⟩ := cube_standard_entry_trace readyS readyT posS posT is it es et
   have sharedSP : readyS.reg 2#5 = readyT.reg 2#5 := spS.trans (sameStack.trans spT.symm)
-  obtain ⟨c, outS, outT, mulS, mulT, valueS, valueT, statusS, statusT, endS, endT, _, _, _, _, _, _⟩ :=
+  obtain ⟨c, outS, outT, mulS, mulT, valueS, valueT, statusS, statusT, endS, endT, frameS, frameT, stackS, stackT, _, _⟩ :=
     cube_standard_paired placeS placeT sharedSP
+  change outS.reg 2#5 = readyS.reg 2#5 at stackS
+  change outT.reg 2#5 = readyT.reg 2#5 at stackT
+  have xS := cube_preserves_right placeS frameS
+  have xT := cube_preserves_right placeT frameT
+  have sqS := cube_preserves_left placeS frameS
+  have sqT := cube_preserves_left placeT frameT
+  have resultS := cube_standard_reference base readyS outS valueS
+  have resultT := cube_standard_reference base readyT outT valueT
+  have finalS : ∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
+      (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes = some decoded →
+      (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5)).bytes = decoded ∧
+      (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5 + 48#64)).bytes =
+        Crypto.BlsFpMul.referenceBytes (Crypto.BlsFpMul.referenceBytes decoded decoded) decoded := by
+    intro decoded ref
+    have facts := squareValueS decoded ref
+    rw [stackS, xS, facts.1, resultS, facts.2, facts.1]
+    exact ⟨rfl, rfl⟩
+  have finalT : ∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base t).mem
+      (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes = some decoded →
+      (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5)).bytes = decoded ∧
+      (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5 + 48#64)).bytes =
+        Crypto.BlsFpMul.referenceBytes (Crypto.BlsFpMul.referenceBytes decoded decoded) decoded := by
+    intro decoded ref
+    have facts := squareValueT decoded ref
+    rw [stackT, xT, facts.1, resultT, facts.2, facts.1]
+    exact ⟨rfl, rfl⟩
   exact ⟨(a ++ b) ++ c, readyS, readyT, outS, outT,
     (runS.append preS.linked).append (child_linked cubeMember mulS),
     (runT.append preT.linked).append (child_linked cubeMember mulT),
-    valueS, valueT, statusS, statusT, endS, endT⟩
+    valueS, valueT, statusS, statusT, endS, endT, stackS.trans spS, stackT.trans spT, finalS, finalT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
