@@ -28,6 +28,14 @@ structure Returned (initial before out : Cpu) : Prop where
   live : out.ms = none
   memory : out.mem = before.mem
 
+theorem read64_agree (m n : Mem) (p : Val)
+    (bytes : ∀ i : Fin 8, m.read (p + BitVec.ofNat 64 i.val) = n.read (p + BitVec.ofNat 64 i.val)) :
+    m.readSize .q p = n.readSize .q p := by
+  rw [Crypto.X86_64.byteView_read64, Crypto.X86_64.byteView_read64]
+  apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells _
+  intro i
+  simp only [byteView, Arm64.Memory.ofFn, bytes]
+
 theorem return_facts_core {base : Val} (c : Invocation base) {s : Cpu} (ready : ReturnReady c s) :
     Returned c.cpu s (execute (returnCode 488#64 7) s) := by
   have eq : s.regs.get .rsp + 488#64 + 48#64 = (linkRegion c.cpu).base := by
@@ -70,9 +78,9 @@ theorem return_facts_core {base : Val} (c : Invocation base) {s : Cpu} (ready : 
     exact frame_saved_word .entry c.cpu i
 
 
-private def clearStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+def clearStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
 
-private theorem clear_effect (s : Cpu) (live : s.ms = none) :
+theorem clear_effect (s : Cpu) (live : s.ms = none) :
     X86.step clearStatus s = { s with
       regs := s.regs.set .rax 0#64
       rip := s.rip + 2#64
