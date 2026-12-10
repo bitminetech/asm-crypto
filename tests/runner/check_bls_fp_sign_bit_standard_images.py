@@ -123,7 +123,7 @@ def object_provenance(obj, os_name, isa, code, site, nm, objdump):
     require(raw == linked, f"{obj}: object differs outside checked relocations")
 
 
-def image_source(models):
+def image_source(models, accelerated):
     source = ["namespace Crypto.BlsFpSignBit.Standard"]
     for isa, name in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv")):
         code, site, delta, pool = models[isa]
@@ -131,22 +131,38 @@ def image_source(models):
                        f"def {name}ModulusDelta : Int := {pool}", f"def {name}Instructions : List (Array UInt8) := ["])
         chunks = ["  #[" + ", ".join(f"0x{byte:02x}" for byte in instruction) + "]" for instruction in code]
         source.extend([",\n".join(chunks), "]"])
+    code, site, delta, pool = accelerated["x86_64"]
+    source.extend(["", f"def x86ADXCallOffset : Nat := {site}", f"def x86ADXCanonicalDelta : Int := {delta}",
+                   f"def x86ADXModulusDelta : Int := {pool}", "def x86ADXInstructions : List (Array UInt8) := ["])
+    source.append(",\n".join("  #[" + ", ".join(f"0x{byte:02x}" for byte in insn) + "]" for insn in code))
+    source.append("]")
     return "\n".join(source + ["", "end Crypto.BlsFpSignBit.Standard", ""])
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64):
-    parents, canonical_models, product_models = canonical.verify(build, nm, objdump, lld, lld_link, ld64)
+def verify(build, nm, objdump, lld, lld_link, ld64, accelerated=False):
+    parents, canonical_models, product_models = canonical.verify(build, nm, objdump, lld, lld_link, ld64, accelerated=accelerated)
     report, models = {}, {}
     with TemporaryDirectory() as scratch:
         for isa in SIZES:
+            if accelerated and isa == "riscv64":
+                continue
             for os_name in ("linux",) if isa == "riscv64" else ("linux", "macos", "windows"):
                 target = f"{os_name}-{isa}"
                 directory = build / target
-                obj, archive = directory / mul.MEMBER, directory / "libasm-crypto.a"
+                member_name = "bls12381x.o" if accelerated and isa == "x86_64" else mul.MEMBER
+                obj, archive = directory / member_name, directory / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
                 member, archive_bytes = obj.read_bytes(), archive.read_bytes()
                 export = ("_" if os_name == "macos" else "") + mul.EXPORTED
-                require(BINDER.archive_object(archive_bytes, mul.MEMBER) == member, f"{target}: archive differs")
-                index = BINDER.archive_binding(os_name, archive_bytes, member, export.encode(), mul.MEMBER)
+                if accelerated and isa == "arm64":
+                    names = subprocess.check_output(["ar", "t", str(archive)], text=True).splitlines()
+                    names = [name for name in names if name not in ("__.SYMDEF", "__.SYMDEF SORTED")]
+                    expected = (set(mul.CORE_OBJECTS) - {"sha256.o"}) | {"sha256x.o"}
+                    require(len(names) == len(expected) and set(names) == expected, f"{target}: archive members differ")
+                    extracted = subprocess.check_output(["ar", "p", str(archive), member_name])
+                else:
+                    extracted = mul.accelerated_object(archive_bytes, member_name) if accelerated else BINDER.archive_object(archive_bytes, member_name)
+                require(extracted == member, f"{target}: archive differs")
+                index = BINDER.archive_binding(os_name, archive_bytes, member, export.encode(), member_name)
                 probe = Path(scratch) / target
                 LINKED.relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
                 model = inspect(probe, os_name, isa, canonical_models[isa], product_models[isa], nm, objdump)
@@ -165,7 +181,7 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     "fp_canonical": parents[target],
                 }
                 if os_name != "macos":
-                    runner = directory / ("runner.exe" if os_name == "windows" else "runner")
+                    runner = directory / (("runner-sha.exe" if accelerated else "runner.exe") if os_name == "windows" else ("runner-sha" if accelerated else "runner"))
                     require(inspect(runner, os_name, isa, canonical_models[isa], product_models[isa], nm, objdump) == model,
                             f"{target}: runner differs")
                     evidence["runner_sha256"] = BINDER.sha256(runner.read_bytes())
@@ -174,10 +190,13 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
 
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld"):
-    report, models, canonical_models, product_models = verify(build, nm, objdump, lld, lld_link, ld64)
-    require((root / IMAGE).read_text() == image_source(models), "Fp sign-bit wrapper model differs")
-    require((root / canonical.IMAGE).read_text() == canonical.image_source(canonical_models), "Fp normalization model differs")
-    require((root / mul.IMAGE).read_text() == mul.image_source(product_models), "Fp multiply model differs")
+    canonical.check(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64)
+    report, models, _, _ = verify(build, nm, objdump, lld, lld_link, ld64)
+    fast_report, fast, _, _ = verify(build, nm, objdump, lld, lld_link, ld64, accelerated=True)
+    require(fast["arm64"] == models["arm64"], "ARM accelerated wrapper differs")
+    require((root / IMAGE).read_text() == image_source(models, fast), "Fp sign-bit wrapper model differs")
+    report.update({key + "-sha": value for key, value in fast_report.items()})
+    require(len(report) == 13, "expected all 13 profiles")
     return report
 
 
@@ -188,7 +207,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.generate:
         report, model, _, _ = verify(args.build, "llvm-nm", "llvm-objdump", "ld.lld", "lld-link", "ld64.lld")
-        args.generate.write_text(image_source(model))
+        _, fast, _, _ = verify(args.build, "llvm-nm", "llvm-objdump", "ld.lld", "lld-link", "ld64.lld", accelerated=True)
+        args.generate.write_text(image_source(model, fast))
     else:
         report = check(args.build, "llvm-nm", ROOT)
     print(json.dumps(report, indent=2, sort_keys=True))
