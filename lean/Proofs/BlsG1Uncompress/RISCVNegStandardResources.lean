@@ -58,4 +58,39 @@ theorem neg_standard_resources_after {base : Addr} {s t : CPU} {events : List (L
     exact h.constants
   · simpa only [stack] using h.resultPool
 
+
+theorem neg_resources_preserved {base : Addr} {s t : CPU} {events : List (List Access)}
+    {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+    (h : NegStandardResources base s) (run : ExtendedReplay base polyChildren scalarChildren s events t)
+    (stack : t.reg 2#5 = s.reg 2#5) : NegStandardResources base t := by
+  have constants := run.readonly_limbs (negPool base) h.constantsReadonly
+  have image := run.keeps_executable_image h.code h.executable
+  refine {
+    upper := ?_
+    stackAlign := ?_
+    sourceRead := ?_
+    destWrite := ?_
+    inputRead := ?_
+    resultWrite := ?_
+    code := image.1
+    codeAlign := h.codeAlign
+    executable := image.2
+    pool := ⟨h.pool.extent, ?_⟩
+    poolAlign := h.poolAlign
+    constants := ?_
+    constantsReadonly := ?_
+    resultPool := ?_ }
+  · simpa only [stack] using h.upper
+  · simpa only [stack] using h.stackAlign
+  · intro p hit; exact run.keeps_read_byte p (h.sourceRead p (by simpa only [stack] using hit))
+  · intro p hit; exact run.keeps_write p 1 (h.destWrite p (by simpa only [stack] using hit))
+  · intro p hit; exact run.keeps_read_byte p (h.inputRead p (by simpa only [stack] using hit))
+  · intro p hit; exact run.keeps_write p 1 (h.resultWrite p (by simpa only [stack] using hit))
+  · intro p hit; exact run.keeps_read_byte p (h.pool.read p hit)
+  · change Crypto.BlsFpMul.RISCV64.readLimbs t.mem (negPool base) = _
+    rw [constants]; exact h.constants
+  · intro i hi
+    simpa only [run.perm] using h.constantsReadonly i hi
+  · simpa only [stack] using h.resultPool
+
 end Crypto.BlsG1Uncompress.RISCV64
