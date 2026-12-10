@@ -4,6 +4,7 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
+import check_arm64_artifacts as artifacts
 from check_arm64_artifacts import archive_object, require
 from check_hmac_linked_images import read_images
 from check_x25519_add_linked_images import macho_code, object_code, pe_code, sha256
@@ -30,13 +31,15 @@ def elf_code(path, machine, size, nm, leaf, tail):
     return address, data[:size], data[size:]
 
 
-def check_leaf(build, nm, root, *, kind, image, leaf):
+def check_leaf(build, nm, root, *, kind, image, leaf, accelerated=False):
     source = (root / image).read_text()
     member = f'{kind}.o'
     exported = f'crypto_{kind}_public_key'
     code = {}
     with TemporaryDirectory() as scratch:
         for isa, (namespace, machine) in TARGETS.items():
+            if accelerated and isa == "riscv64":
+                continue
             expected = source_bytes(source, namespace)
             size = len(expected)
             oses = ('linux',) if isa == 'riscv64' else ('linux', 'macos', 'windows')
@@ -44,7 +47,12 @@ def check_leaf(build, nm, root, *, kind, image, leaf):
                 target = f'{os_name}-{isa}'
                 directory = build / target
                 obj = directory / member
-                library = directory / 'libasm-crypto.a'
+                library = directory / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
+                artifacts.CORE_OBJECTS = tuple(
+                    "sha256x.o" if accelerated and name == "sha256.o" else
+                    "bls12381x.o" if accelerated and isa == "x86_64" and name == "bls12381.o" else name
+                    for name in ("sha256.o", "keccak.o", "hmac.o", "aes.o", "secp256k1.o",
+                                 "chacha20.o", "x25519.o", "p256.o", "sha512.o", "ed25519.o", "bls12381.o"))
                 raw = library.read_bytes()
                 object_bytes = obj.read_bytes()
                 require(archive_object(raw, member) == object_bytes, f'{target}: object differs from archive')
@@ -56,7 +64,7 @@ def check_leaf(build, nm, root, *, kind, image, leaf):
                 record = {'archive_entry': binding, 'object_entry': obj_start, 'archive_sha256': sha256(raw),
                           'object_sha256': sha256(object_bytes), 'code_sha256': sha256(expected), 'code_size': size}
                 if os_name == 'linux':
-                    runner = directory / 'runner'
+                    runner = directory / ("runner-sha" if accelerated else "runner")
                     need_tail = int(isa == 'riscv64') * 2
                     address, runner_code, suffix = elf_code(runner, machine, size, nm, leaf, need_tail)
                     require(runner_code == expected, f'{target}: {leaf} runner code differs')
@@ -66,7 +74,7 @@ def check_leaf(build, nm, root, *, kind, image, leaf):
                     linked_address, linked, linked_suffix = elf_code(isolated, machine, size, nm, leaf, need_tail)
                     record.update(relink_suffix=linked_suffix.hex())
                 elif os_name == 'windows':
-                    runner = directory / 'runner.exe'
+                    runner = directory / ("runner-sha.exe" if accelerated else "runner.exe")
                     address, runner_code = pe_code(runner, isa, size, nm, leaf=leaf)
                     require(runner_code == expected, f'{target}: {leaf} runner code differs')
                     record.update(runner_entry=address, runner_sha256=sha256(runner.read_bytes()))
@@ -87,6 +95,11 @@ def check_leaf(build, nm, root, *, kind, image, leaf):
 
 
 def check(build, nm="llvm-nm", root=ROOT, *, kind):
+    if kind == "ed25519":
+        image = "lean/Models/Ed25519ScalarAddImage.lean"
+        baseline = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind])
+        accelerated = check_leaf(build, nm, root, kind=kind, image=image, leaf=ROUTINES[kind], accelerated=True)
+        return {**baseline, **{f"{name}-sha": value for name, value in accelerated.items()}}
     return check_leaf(build, nm, root, kind=kind, image=IMAGE, leaf=ROUTINES[kind])
 
 
