@@ -969,12 +969,17 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     C2      crypto_bls_fp_from_bytes, %rsp, GU_RHS, %rsp, GU_X
     test    %rax, %rax
     jnz     8f
-    FMUL    %rsp, GU_RHS, %rsp, GU_X, %rsp, GU_X
-    FMUL    %rsp, GU_RHS, %rsp, GU_RHS, %rsp, GU_X
+    C3      crypto_bls_fp_mul_standard, %rsp, GU_X, %rsp, GU_X, %rsp, GU_RHS
     lea     GU_RHS(%rsp), %rdi
-    lea     GU_RHS(%rsp), %rsi
-    lea     923f(%rip), %rdx
-    call    crypto_bls_fp_add
+    lea     GU_X(%rsp), %rsi
+    .byte   0x48, 0x8d, 0x94, 0x24          /* lea GU_Y(%rsp), %rdx; disp32 keeps call offsets */
+    .long   GU_Y
+    call    crypto_bls_fp_mul_standard
+    .byte   0x48, 0x8d, 0xbc, 0x24          /* lea GU_Y(%rsp), %rdi; disp32 keeps call offsets */
+    .long   GU_Y
+    lea     923f(%rip), %rsi
+    lea     GU_RHS(%rsp), %rdx
+    call    crypto_bls_fp_add_standard
     C2      crypto_bls_fp_sqrt, %rsp, GU_RHS, %rsp, GU_Y
     test    %rax, %rax
     jnz     8f

@@ -939,13 +939,13 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     strb    w9, [sp, #GU_RHS]
     C2      crypto_bls_fp_from_bytes, sp, GU_RHS, sp, GU_X
     cbnz    x0, 8f
-    FMUL    sp, GU_RHS, sp, GU_X, sp, GU_X  /* x^3 + 4 */
-    FMUL    sp, GU_RHS, sp, GU_RHS, sp, GU_X
+    C3      crypto_bls_fp_mul_standard, sp, GU_X, sp, GU_X, sp, GU_RHS
+    C3      crypto_bls_fp_mul_standard, sp, GU_RHS, sp, GU_X, sp, GU_Y
     adr     x9, 923f
-    add     x0, sp, #GU_RHS
-    add     x1, sp, #GU_RHS
-    mov     x2, x9
-    bl      crypto_bls_fp_add
+    add     x0, sp, #GU_Y
+    mov     x1, x9
+    add     x2, sp, #GU_RHS
+    bl      crypto_bls_fp_add_standard
     C2      crypto_bls_fp_sqrt, sp, GU_RHS, sp, GU_Y
     cbnz    x0, 8f
     C2      crypto_bls_fp_sign_bit, sp, GU_Y, sp, GU_BIT

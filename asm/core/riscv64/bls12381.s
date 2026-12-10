@@ -999,12 +999,12 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     sb      t0, GU_RHS(sp)
     C2      crypto_bls_fp_from_bytes, sp, GU_RHS, sp, GU_X
     bnez    a0, 8f
-    FMUL    sp, GU_RHS, sp, GU_X, sp, GU_X  # x^3 + 4
-    FMUL    sp, GU_RHS, sp, GU_RHS, sp, GU_X
-    ADDR    a0, sp, GU_RHS
-    ADDR    a1, sp, GU_RHS
-    lla     a2, 923f
-    call    crypto_bls_fp_add
+    C3      crypto_bls_fp_mul_standard, sp, GU_X, sp, GU_X, sp, GU_RHS
+    C3      crypto_bls_fp_mul_standard, sp, GU_RHS, sp, GU_X, sp, GU_Y
+    ADDR    a0, sp, GU_Y
+    lla     a1, 923f
+    ADDR    a2, sp, GU_RHS
+    call    crypto_bls_fp_add_standard
     C2      crypto_bls_fp_sqrt, sp, GU_RHS, sp, GU_Y
     bnez    a0, 8f
     C2      crypto_bls_fp_sign_bit, sp, GU_Y, sp, GU_BIT
