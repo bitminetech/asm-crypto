@@ -1215,14 +1215,37 @@ BLS_FP2_SQRT = Proof(
 
 
 def check_bls_fp_canonical_artifacts(build, nm, root):
-    from check_bls_fp_canonical_linked_images import check
-    return check(build, nm, root)
+    from check_bls_fp_canonical_standard_images import check
+    result = check(build, nm, root)
+    baseline = set(KECCAK.targets)
+    accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+    if set(result) != baseline | accelerated:
+        raise ValueError("BLS Fp canonical requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_FP_CANONICAL = Proof(
+class BlsFpCanonicalProof(Proof):
+    @property
+    def claims(self):
+        suffix = {"ARM64": "ARM64.StandardCall", "X86_64": "X86_64.StandardCall",
+                  "RISCV64": "RISCV64.StandardCall"}
+        claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_canonical":
+                  f"Crypto.BlsFpCanonical.{suffix[isa]}.bls_fp_canonical_standard.equal"}}
+                  for target, (isa, profile) in self.targets.items()}
+        for target, (isa, profile) in self.targets.items():
+            if isa == "RISCV64":
+                continue
+            variant = "X86_64.ADX" if isa == "X86_64" else suffix[isa]
+            claims[target + "-sha"] = {"profile": profile + " accelerated",
+                "theorems": {"crypto_bls_fp_canonical":
+                    f"Crypto.BlsFpCanonical.{variant}.bls_fp_canonical_standard.equal"}}
+        return claims
+
+
+BLS_FP_CANONICAL = BlsFpCanonicalProof(
     "bls-fp-canonical", "BlsFpCanonical", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_canonical",), check_bls_fp_canonical_artifacts, KECCAK.targets,
-    module="BlsFpCanonicalEqual", review_name="bls-fp-canonical",
+    module="BlsFpCanonicalStandardEqual", review_name="bls-fp-canonical",
     result_functions=BLS_FP_NEG.result_functions,
 )
 

@@ -4,6 +4,10 @@ set -eu
 cd "$(dirname "$0")/../.."
 : "${BLS_FP_CANONICAL_PIN:?provide external candidate pin}"
 : "${BLS_FP_CANONICAL_PIN_SHA256:?provide independently selected pin digest}"
+: "${BLS_FP_CANONICAL_EXPECTED:?provide independently selected expected statement}"
+expected_hash=3e08d8a5e2ad20de3da47d278e4845ac166a0ad4fba77f5928daceb791a37520
+printf "%s  %s\n" "$expected_hash" "$BLS_FP_CANONICAL_EXPECTED" | sha256sum -c
+cmp "$BLS_FP_CANONICAL_EXPECTED" tests/runner/lean/CheckBlsFpCanonicalStandard.lean
 python3 -I tests/runner/verify_bls_fp_canonical_standard_candidate.py "$PWD" "$BLS_FP_CANONICAL_PIN" "$BLS_FP_CANONICAL_PIN_SHA256"
 out=build/verification/bls-fp-canonical-standard
 mkdir -p "$out"
