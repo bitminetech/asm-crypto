@@ -65,5 +65,42 @@ theorem Invocation.callReplay {accelerated : Bool} {base : Val} (c : Invocation 
       omega
   exact .step (r := .wrapper) pre.2.2.2.2 fetch (.directCall _ rfl) rfl rights (.nil _)
 
+set_option maxRecDepth 8192 in
+theorem Invocation.childGrants {accelerated : Bool} {base : Val} (c : Invocation accelerated base) :
+    Crypto.BlsFpNeg.X86_64.Standard.ActualRules.EntryGrants (childBase accelerated base)
+      c.authority (called accelerated c.cpu) := by
+  have pub := call_public accelerated base c.cpu c.pc c.live c.childCanonical
+  refine ⟨c.childRights.code, ?_, ?_, ?_, ?_⟩
+  · intro j hj
+    rw [pub.2.1]
+    change canonical (stageAddress c.cpu + BitVec.ofNat 64 j) = true ∧ c.authority.readable (stageAddress c.cpu + BitVec.ofNat 64 j)
+    rw [stage_frame]
+    apply c.permitsRead _ (.inr (.inr (.inl ?_)))
+    have hit := caller_region_contains_offset _ c.yDomain.stageValid j (by simpa [Crypto.BlsG1Neg.copyRegion] using hj)
+    exact frame_piece_inside c.cpu c.frameExtent 8 48 (by decide) (by decide) _ (by simpa [stage_frame, Crypto.BlsG1Neg.copyRegion] using hit)
+  · intro j hj
+    apply c.permitsRead _ (.inr (.inr (.inr ?_)))
+    exact caller_region_contains_offset _ c.constantExtent j hj
+  · intro j hj
+    rw [pub.2.2.1]
+    apply c.permitsWrite _ (.inl ?_)
+    apply coordinate_inside c.destinationExtent 1
+    have hit := caller_region_contains_offset _ (coordinate_valid c.destinationExtent 1) j (by simpa [Crypto.BlsG1Neg.ARM64.coordinateRegion] using hj)
+    simpa [xDestination, Crypto.BlsG1Neg.ARM64.coordinateRegion, coordinate] using hit
+  · intro j hj
+    rw [pub.2.2.2.1]
+    apply c.permitsRead _ (.inr (.inr (.inl ?_)))
+    have hit := caller_region_contains_offset _ c.yDomain.linkValid j hj
+    exact frame_piece_inside c.cpu c.frameExtent 0 8 (by decide) (by decide) _ (by simpa [link_frame] using hit)
+
+set_option maxRecDepth 8192 in
+theorem Invocation.childReplay {accelerated : Bool} {base : Val} (c : Invocation accelerated base)
+    (code : loaded Crypto.BlsFpNeg.StandardImage.x86Instructions (childBase accelerated base) (called accelerated c.cpu)) :
+    ∃ events, LinkedReplay accelerated base c.authority (called accelerated c.cpu) events (afterFp accelerated c.cpu) := by
+  have pub := call_public accelerated base c.cpu c.pc c.live c.childCanonical
+  obtain ⟨events, replay⟩ := Crypto.BlsFpNeg.X86_64.Standard.ActualRules.entry_path pub.1 code pub.2.2.2.2.2 c.childGrants c.nonWritableCode
+  exact ⟨events, Replay.linked (r := .callee) replay⟩
+
+#print axioms Invocation.childReplay
 #print axioms Invocation.callReplay
 end Crypto.BlsG1Neg.X86Profiles
