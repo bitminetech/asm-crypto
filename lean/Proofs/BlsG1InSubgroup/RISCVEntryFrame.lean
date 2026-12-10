@@ -8,11 +8,11 @@ namespace Crypto.BlsG1InSubgroup.RISCV64
 open Crypto.BlsG1InSubgroup.Image (riscvInstructions)
 open Crypto.Baseline (CallAccess)
 open Crypto.BlsFp12Conjugate (slice_inside)
-open Crypto.ARM64.Imported (caller_region_contains_offset)
+open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 open Crypto.RISCV64 (Addr CPU Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions frameSlots frameSlot frameSlot_index)
-open Crypto.HMACSHA256.ARM64 (writeWords_perm writeWords_canRead)
+open Crypto.HMACSHA256.ARM64 (writeWords_perm writeWords_canRead writeWords_word writeWords_outside read64_eq_of_cells)
 open Crypto.BlsG1Double.RISCV64 (ReadWindow testCycle)
 open Crypto.Poly1305.RISCV64 (CodeGrants execute)
 open Crypto.BlsG1Double (pointRegion)
@@ -215,6 +215,49 @@ theorem retire_release {base : Addr} {initial s : CPU} {env : MemorySchedule (sc
     fun slot mem => (keep _).trans (restored.saved _ mem),
     fun p held => (agreement.memory p held).symm.trans (congrArg (·.cells p) restored.memory), access⟩
 
+theorem retire_result {base : Addr} {initial s : CPU} {env : MemorySchedule (scopeAt base initial).protected}
+    {tick : Nat} {machine : Machine} {pInf goodX zeroY : Bool}
+    (pc : s.pc = base + 304#64) (align : base.toNat % 2 = 0)
+    (entry : ScheduledCode env riscvInstructions base s)
+    (destination : s.reg 18#5 = initial.reg 11#5) (valid : (resultRegion initial).Valid)
+    (write : (Access.write (s.reg 18#5) .double).permitted s.mem = true)
+    (p : s.reg 19#5 = boolWord pInf) (x : s.reg 20#5 = boolWord goodX)
+    (y : (s.reg 5#5 = 0#64) ↔ zeroY = true)
+    (permission : ScopedPermissions (scopeAt base initial) s.mem)
+    (ram : ∀ p, (scopeAt base initial).protected p → RAMWindow p 1)
+    (board : ScalarBoard machine) (view : StateAgrees machine s) :
+    ∃ final out, SailRun env tick machine s (observations (wrapperSpan 107 5) s) final out ∧
+      StateAgrees final out ∧ SystemRegistersAgree machine final ∧
+      out.reg 10#5 = 0#64 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.pc = base + 322#64 ∧
+      out.mem.read64 (initial.reg 11#5) = boolWord (pInf || (goodX && zeroY)) ∧
+      (∀ a, (scopeAt base initial).protected a → ¬(resultRegion initial).Contains a →
+        out.mem.cells a = s.mem.cells a) ∧
+      ∀ e ∈ observations (wrapperSpan 107 5) s, ∀ a ∈ e, CallAccess (scopeAt base initial) (memoryEvent a) := by
+  have checked : checkFragment riscvInstructions 304 (wrapperSpan 107 5) = true := by decide +kernel
+  obtain ⟨final,out,run,state,system,agreement,access⟩ :=
+    retire_fragment (tick := tick) checked pc entry.image (wrapper_grants align entry)
+      (result_grants s write) ⟨rfl,rfl,fun _ _ => rfl⟩ permission entry ram board view
+  have effect := result_effect s pInf goodX zeroY p x y
+  have keep (r : Crypto.RISCV64.Reg) : out.reg r = (runDecoded (wrapperSpan 107 5) s).reg r := by
+    unfold CPU.reg
+    rw [agreement.registers]
+  have stored : (runDecoded (wrapperSpan 107 5) s).mem =
+      Crypto.HMACSHA256.ARM64.writeWords s.mem (initial.reg 11#5) (fun _ => boolWord (pInf || (goodX && zeroY))) 1 := by
+    rw [effect.memory,show s.reg 18 = initial.reg 11#5 from destination]
+    simp [Crypto.HMACSHA256.ARM64.writeWords]
+  have position : out.pc = base + 322#64 := by
+    rw [← agreement.pc,effect.pc,pc,BitVec.add_assoc]
+    rfl
+  refine ⟨final,out,run,state,system,(keep _).trans effect.status,(keep _).trans effect.stack,position,?_,?_,access⟩
+  · change out.mem.read64 (resultRegion initial).base = _
+    rw [read64_eq_of_cells _ (fun j => (agreement.memory _ (.inr (.inr
+      (caller_region_contains_offset (resultRegion initial) valid j.val j.isLt)))).symm),stored]
+    simpa using (writeWords_word s.mem (initial.reg 11#5) (fun _ => boolWord (pInf || (goodX && zeroY))) 1 0 (by decide) (by decide))
+  · intro addr held away
+    refine (agreement.memory addr held).symm.trans ?_
+    rw [stored]
+    exact writeWords_outside _ _ _ _ _ (caller_outside_delta _ valid _ away)
+
 #print axioms capture_slot_grants
 #print axioms retire_capture
 #print axioms capture_actual
@@ -222,5 +265,6 @@ theorem retire_release {base : Addr} {initial s : CPU} {env : MemorySchedule (sc
 #print axioms retire_input_probe
 #print axioms release_slot_grants
 #print axioms retire_release
+#print axioms retire_result
 
 end Crypto.BlsG1InSubgroup.RISCV64
