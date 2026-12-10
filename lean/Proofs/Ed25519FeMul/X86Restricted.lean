@@ -1,0 +1,156 @@
+import Proofs.Ed25519FeMul.X86Frame
+import Proofs.Ed25519FeMul.X86Result
+import Proofs.X25519Add.Borrow
+import Proofs.HMACSHA256.BorrowedNative
+import Proofs.X86_64.Entry
+
+namespace Crypto.Ed25519.FeMul.X86_64
+
+open Crypto.X25519.Add (Word Words Words.bytes fieldRegion scope fixed_protected)
+open Crypto.X25519.Add.X86_64 (memoryWords storeWords)
+open Crypto.X25519.Mul.X86_64 (stackBase SpanOutside Grants)
+open Crypto.Poly1305.X86_64 (CodeAuthority DataPermitted loaded Replay ScheduledExecution)
+open Crypto.Poly1305.X86_64 (loadWord saveWord)
+open Crypto.ChaCha20.X86_64 (fromReg)
+open X86 Crypto.Baseline
+open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta read8_of_cell)
+open Crypto.HMACSHA256 (BorrowedNative)
+open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells writeWords writeWords_word writeWords_outside)
+open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
+open Crypto.X86_64 (byteView byteView_read byteView_read64 platformState savedReg Environment Event ReportedAccess)
+open Crypto.ChaCha20.X86_64 (execute returnInstr return_effect)
+open Crypto.Keccak256 (byteLength)
+
+def resultAddr (s : Cpu) := s.regs.get .rdx
+def leftAddr (s : Cpu) := s.regs.get .rdi
+def rightAddr (s : Cpu) := s.regs.get .rsi
+def stackAddr (s : Cpu) := s.regs.get .rsp
+
+def codeRegion (base : Val) : Region := ⟨base, 554⟩
+def stackRegion (s : Cpu) : Region := ⟨stackAddr s, 8⟩
+def scratchRegion (s : Cpu) : Region := ⟨stackBase s, 72⟩
+def callScope (base : Val) (s : Cpu) : BorrowScope where
+  shared p := (codeRegion base).Contains p ∨ (stackRegion s).Contains p ∨
+    (((fieldRegion (leftAddr s)).Contains p ∨ (fieldRegion (rightAddr s)).Contains p) ∧
+      ¬(fieldRegion (resultAddr s)).Contains p)
+  exclusive p := (fieldRegion (resultAddr s)).Contains p ∨ (scratchRegion s).Contains p
+
+structure Invocation (base : Val) where
+  cpu : Cpu
+  authority : Authority
+  pc : cpu.rip = base
+  code : loaded instructions base cpu
+  live : cpu.ms = none
+  stackAligned : (stackAddr cpu).toNat % 16 = 8
+  resultAligned : (resultAddr cpu).toNat % 8 = 0
+  leftAligned : (leftAddr cpu).toNat % 8 = 0
+  rightAligned : (rightAddr cpu).toNat % 8 = 0
+  returnCanonical : canonical (cpu.mem.readSize .q (stackAddr cpu)) = true
+  codeExtent : (codeRegion base).Valid
+  linkExtent : (stackRegion cpu).Valid
+  resultExtent : (fieldRegion (resultAddr cpu)).Valid
+  leftExtent : (fieldRegion (leftAddr cpu)).Valid
+  rightExtent : (fieldRegion (rightAddr cpu)).Valid
+  scratchExtent : (scratchRegion cpu).Valid
+  scratchCode : (scratchRegion cpu).Disjoint (codeRegion base)
+  scratchLink : (scratchRegion cpu).Disjoint (stackRegion cpu)
+  scratchLeft : (scratchRegion cpu).Disjoint (fieldRegion (leftAddr cpu))
+  scratchRight : (scratchRegion cpu).Disjoint (fieldRegion (rightAddr cpu))
+  scratchOutput : (scratchRegion cpu).Disjoint (fieldRegion (resultAddr cpu))
+  separatesCode : (fieldRegion (resultAddr cpu)).Disjoint (codeRegion base)
+  separatesLink : (fieldRegion (resultAddr cpu)).Disjoint (stackRegion cpu)
+  codeAccess : ∀ p, (codeRegion base).Contains p → canonical p = true ∧ authority.executable p
+  linkAccess : ∀ p, (stackRegion cpu).Contains p → canonical p = true ∧ authority.readable p
+  leftAccess : ∀ p, (fieldRegion (leftAddr cpu)).Contains p → canonical p = true ∧ authority.readable p
+  rightAccess : ∀ p, (fieldRegion (rightAddr cpu)).Contains p → canonical p = true ∧ authority.readable p
+  scratchRead : ∀ p, (scratchRegion cpu).Contains p → canonical p = true ∧ authority.readable p
+  scratchWrite : ∀ p, (scratchRegion cpu).Contains p → canonical p = true ∧ authority.writable p
+  writable : ∀ p, (fieldRegion (resultAddr cpu)).Contains p → canonical p = true ∧ authority.writable p
+  separateLeft : (fieldRegion (resultAddr cpu)).Disjoint (fieldRegion (leftAddr cpu))
+  separateRight : (fieldRegion (resultAddr cpu)).Disjoint (fieldRegion (rightAddr cpu))
+  permissions : ScopedAuthority (callScope base cpu) authority
+  executableReadOnly : ∀ p, authority.executable p → ¬authority.writable p
+
+def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (callScope base c.cpu)
+
+private theorem Invocation.codeRights {base : Val} (c : Invocation base) :
+    CodeAuthority instructions base c.authority := by
+  have size : byteLength instructions = 554 := by decide +kernel
+  exact ⟨fun i hi => c.codeAccess _ (caller_region_contains_offset _ c.codeExtent _ (by simpa [size] using hi)),
+    c.executableReadOnly⟩
+
+private theorem region_bytes {authority : Authority} (r : Region) (valid : r.Valid) (writing : Bool)
+    (rights : ∀ p, r.Contains p → canonical p = true ∧ (if writing then authority.writable p else authority.readable p))
+    (i : Nat) (fits : i + 8 ≤ r.bytes) :
+    DataPermitted authority ⟨writing, r.base + BitVec.ofNat 64 i, 8⟩ := by
+  rintro p ⟨j, hj, rfl⟩
+  have bound : j < 8 := hj
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact rights _ (caller_region_contains_offset _ valid _ (by omega))
+
+private theorem Invocation.grants {base : Val} (c : Invocation base) :
+    Grants c.authority (execute argumentPermutation c.cpu) := by
+  obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
+  refine ⟨⟨?_,?_⟩, ?_, ?_, ?_, ?_⟩
+  · intro i; rw [left]
+    exact region_bytes _ c.leftExtent false c.leftAccess _ (by change i.val * 8 + 8 ≤ 32; have := i.isLt; omega)
+  · intro i; rw [right]
+    exact region_bytes _ c.rightExtent false c.rightAccess _ (by change i.val * 8 + 8 ≤ 32; have := i.isLt; omega)
+  · intro i; simp only [stackBase, sp]
+    exact region_bytes _ c.scratchExtent false c.scratchRead _ (by change i.val * 8 + 8 ≤ 72; have := i.isLt; omega)
+  · intro i; simp only [stackBase, sp]
+    exact region_bytes _ c.scratchExtent true c.scratchWrite _ (by change i.val * 8 + 8 ≤ 72; have := i.isLt; omega)
+  · intro i; rw [out]
+    exact region_bytes _ c.resultExtent true c.writable _ (by change i.val * 8 + 8 ≤ 32; have := i.isLt; omega)
+  · rw [sp]
+    rintro p ⟨i, inside, rfl⟩
+    exact c.linkAccess _ (caller_region_contains_offset _ c.linkExtent _ inside)
+
+
+private theorem outsideScratch {s : Cpu} (a : Val) (valid : (fieldRegion a).Valid)
+    (scratchValid : (scratchRegion s).Valid)
+    (apart : (scratchRegion s).Disjoint (fieldRegion a)) : SpanOutside a (stackBase s) := by
+  intro i j
+  let p := a + BitVec.ofNat 64 (8 * i.val + j.val)
+  have inArgument : (fieldRegion a).Contains p :=
+    caller_region_contains_offset _ valid _ (by change 8 * i.val + j.val < 32; have := i.isLt; have := j.isLt; omega)
+  have beyond := caller_outside_delta _ scratchValid p (fun hit => apart p ⟨hit, inArgument⟩)
+  change 72 ≤ (p - stackBase s).toNat at beyond
+  exact Nat.le_trans (by decide) beyond
+
+private theorem Invocation.leftOutside {base : Val} (c : Invocation base) :
+    SpanOutside (leftAddr c.cpu) (stackBase c.cpu) :=
+  outsideScratch _ c.leftExtent c.scratchExtent c.scratchLeft
+
+private theorem Invocation.rightOutside {base : Val} (c : Invocation base) :
+    SpanOutside (rightAddr c.cpu) (stackBase c.cpu) :=
+  outsideScratch _ c.rightExtent c.scratchExtent c.scratchRight
+
+private theorem Invocation.linkOutside {base : Val} (c : Invocation base) (j : Fin 8) :
+    32 ≤ (stackAddr c.cpu + BitVec.ofNat 64 j.val - resultAddr c.cpu).toNat := by
+  let p := stackAddr c.cpu + BitVec.ofNat 64 j.val
+  have inLink : (stackRegion c.cpu).Contains p :=
+    caller_region_contains_offset _ c.linkExtent _ j.isLt
+  exact caller_outside_delta _ c.resultExtent p (fun hit => c.separatesLink p ⟨hit, inLink⟩)
+
+private theorem Invocation.codeHeld {base : Val} (c : Invocation base) (i : Nat) (hi : i < 554) :
+    (callScope base c.cpu).protected (base + BitVec.ofNat 64 i) :=
+  Or.inl (Or.inl (caller_region_contains_offset _ c.codeExtent _ hi))
+
+private theorem resultByteHeld {base : Val} (c : Invocation base) (i : Fin 4) (j : Fin 8) :
+    (callScope base c.cpu).protected
+      (resultAddr c.cpu + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) := by
+  apply Or.inr
+  apply Or.inl
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact caller_region_contains_offset _ c.resultExtent _ (by
+    change 8 * i.val + j.val < 32
+    have := i.isLt
+    have := j.isLt
+    omega)
+
+def run (s : Cpu) := execute program s
+
+attribute [local irreducible] run
+
+end Crypto.Ed25519.FeMul.X86_64
