@@ -882,6 +882,38 @@ BLS_G1_MUL = BlsG1MulProof(
 )
 
 
+def check_bls_g1_uncompress_artifacts(build, nm, root):
+    from check_bls_g1_uncompress_linked_images import check
+    return check(build, nm, root)
+
+
+class BlsG1UncompressProof(Proof):
+    @property
+    def claims(self):
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            namespace = f"Crypto.BlsG1Uncompress.{isa}"
+            claims[target] = {
+                "profile": profile,
+                "theorems": {"crypto_bls_g1_uncompress": namespace + ".image.equal"},
+            }
+            if isa != "RISCV64":
+                accelerated = namespace + ".ADX" if isa == "X86_64" else namespace
+                claims[target + "-sha"] = {
+                    "profile": profile + " accelerated",
+                    "theorems": {"crypto_bls_g1_uncompress": accelerated + ".image.equal"},
+                }
+        return claims
+
+
+BLS_G1_UNCOMPRESS = BlsG1UncompressProof(
+    "bls-g1-uncompress", "BlsG1Uncompress", "docs/reference/bls12-381.md",
+    ("crypto_bls_g1_uncompress",), check_bls_g1_uncompress_artifacts, KECCAK.targets,
+    module="BlsG1UncompressEqual", review_name="bls-g1-uncompress",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_g1_add_artifacts(build, nm, root):
     from check_bls_g1_add_standard_images import check
     result = check(build, nm, root)
@@ -2300,6 +2332,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsG1DoubleCanonical.lean").read_text()
     if proof.name == "bls-g1-mul":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1Mul.lean").read_text()
+    if proof.name == "bls-g1-uncompress":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1Uncompress.lean").read_text()
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
     for theorem in theorems:
@@ -2626,12 +2660,12 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard"}:
+    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard"}:
+    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-uncompress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -2847,6 +2881,7 @@ def main():
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
     selection.add_argument("--bls-g1-neg", dest="proof", action="store_const", const=BLS_G1_NEG)
     selection.add_argument("--bls-g1-mul", dest="proof", action="store_const", const=BLS_G1_MUL)
+    selection.add_argument("--bls-g1-uncompress", dest="proof", action="store_const", const=BLS_G1_UNCOMPRESS)
     selection.add_argument("--bls-g1-double", dest="proof", action="store_const", const=BLS_G1_DOUBLE)
     selection.add_argument("--bls-g1-add", dest="proof", action="store_const", const=BLS_G1_ADD)
     selection.add_argument("--bls-g1-add-select", dest="proof", action="store_const", const=BLS_G1_ADD_SELECT)
@@ -3022,7 +3057,8 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            subprocess.run(["lake", "env", "lean", expected], cwd=ROOT, check=True)
+            lean_options = ["--tstack=400000"] if proof.name == "bls-g1-uncompress" else []
+            subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
             result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)
         receipt.write_bytes(raw_json(result))
