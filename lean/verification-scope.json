@@ -3746,7 +3746,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARMEqual.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARM64Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.ARM64.ed25519_scalar_add.equal"
@@ -3758,7 +3758,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Equal.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.X86_64.ed25519_scalar_add.equal"
@@ -3770,7 +3770,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/RISCVEqual.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/RISCV64Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.RISCV64.ed25519_scalar_add.equal"
@@ -3782,7 +3782,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARMEqual.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARM64Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.ARM64.ed25519_scalar_add.equal"
@@ -3794,7 +3794,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Equal.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.X86_64.ed25519_scalar_add.equal"
@@ -3806,7 +3806,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARMEqual.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARM64Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.ARM64.ed25519_scalar_add.equal"
@@ -3818,7 +3818,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Equal.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.X86_64.ed25519_scalar_add.equal"
@@ -3830,7 +3830,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARMEqual.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARM64Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.ARM64.ed25519_scalar_add.equal"
@@ -3842,7 +3842,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Equal.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.X86_64.ed25519_scalar_add.equal"
@@ -3854,7 +3854,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARMEqual.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARM64Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.ARM64.ed25519_scalar_add.equal"
@@ -3866,7 +3866,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Equal.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.X86_64.ed25519_scalar_add.equal"
@@ -3878,7 +3878,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARMEqual.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/ARM64Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.ARM64.ed25519_scalar_add.equal"
@@ -3890,7 +3890,7 @@
           "crypto_ed25519_scalar_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Equal.lean"
+          "crypto_ed25519_scalar_add": "lean/Proofs/Ed25519ScalarAdd/X86Ambient.lean"
         },
         "theorems": {
           "crypto_ed25519_scalar_add": "Crypto.Ed25519.ScalarAdd.X86_64.ed25519_scalar_add.equal"

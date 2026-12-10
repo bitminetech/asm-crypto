@@ -72,7 +72,7 @@ private theorem readable_block {r : Region} {m : Arm64.Memory} (size : 32 ≤ r.
     caller_region_read _ _ h.valid h.read off 8 (Nat.le_trans fit size)
   exact ⟨by simpa using each 0 (by decide), each 8 (by decide), each 16 (by decide), each 24 (by decide)⟩
 
-private theorem Invocation.access {modulusBytes : Nat} {base : Word} (call : Invocation modulusBytes base) : Access call.cpu := by
+theorem Invocation.access {modulusBytes : Nat} {base : Word} (call : Invocation modulusBytes base) : Access call.cpu := by
   have write (off : Nat) (fit : off + 8 ≤ 32) :
       call.cpu.mem.canWrite (call.cpu.readReg64 .x3 + BitVec.ofNat 64 off) 8 = true :=
     caller_region_write _ _ call.resultValid call.writable off 8 fit
@@ -197,10 +197,5 @@ theorem equal_of_extent (modulusBytes : Nat) : Stateless.Equal (specification mo
   · intro base c env profile events out cost run
     exact run.1
 
-
-namespace ed25519_scalar_add
-def requirements : Stateless.Requirements := (specification 136).requirements
-theorem equal : Stateless.Equal requirements := equal_of_extent 136
-end ed25519_scalar_add
 
 end Crypto.Ed25519.ScalarAdd.ARM64

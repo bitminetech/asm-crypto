@@ -198,6 +198,37 @@ theorem Replay.scheduled {bytes : List (Array UInt8)} {base : Val} {authority : 
     rw [stepState]
     exact executed
 
+theorem Replay.scheduled_owned {bytes : List (Array UInt8)} {base : Val} {authority : Authority} {s t : Cpu}
+    {code : List Instr} {events : List Event} (run : Replay bytes base authority s code events t)
+    {scope : BorrowScope} (env : Environment scope) (accesses : ∀ e ∈ events, CallAccess scope (ReportedAccess e.1 e.2.1 e.2.2))
+    (image : ∀ j < byteLength bytes, scope.protected (base + BitVec.ofNat 64 j))
+    (tick : Nat) (m : Mem) (same : KeepsBorrowed scope s.mem.read m.read) :
+    ∃ out, ScheduledExecution bytes base authority env tick {s with mem := m} events {t with mem := out} ∧
+      KeepsBorrowed scope t.mem.read out.read := by
+  induction run generalizing tick m with
+  | nil => exact ⟨m, .nil _ _, same⟩
+  | @step s t i tail events data live fetched form observed grants later ih =>
+    let current : Cpu := {s with mem := m}
+    let incoming := env.memory tick current
+    have before : KeepsBorrowed scope s.mem.read incoming.read := same.trans (env.keeps tick current)
+    have owned : CallAccess scope (ReportedAccess s.rip i data) := accesses _ (List.mem_cons_self ..)
+    have read : ReadsAgree data s.mem incoming := fun p h => before p (owned.1 p (.inr h))
+    obtain ⟨effect, _, memory, stepState⟩ := local_memory_effect s incoming i data form live observed read
+    have after : KeepsBorrowed scope (X86.step i s).mem.read (effect.apply incoming).read := by
+      rw [memory]
+      exact effect.keeps before
+    have rest : ∀ e ∈ events, CallAccess scope (ReportedAccess e.1 e.2.1 e.2.2) := by
+      intro e hit; exact accesses e (List.mem_cons_of_mem _ hit)
+    obtain ⟨out, executed, preserved⟩ := ih rest (tick + 1) (effect.apply incoming) after
+    have atSite := (fetch_agrees before image).trans fetched
+    have observed' : dataAccesses current i = some data := by
+      rw [data_accesses_overlay, observed]
+    refine ⟨out, .step live atSite form observed' grants ?_, preserved⟩
+    change ScheduledExecution bytes base authority env (tick + 1)
+      (X86.step i {s with mem := incoming}) events {t with mem := out}
+    rw [stepState]
+    exact executed
+
 def DataGrants (access : Authority) : List Instr → Cpu → Prop
   | [], _ => True
   | i :: tail, s =>
