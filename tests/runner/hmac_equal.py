@@ -2140,6 +2140,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSqrtStandard.lean").read_text()
     if proof.name == "bls-fp-from-bytes":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpFromBytesAmbient.lean").read_text()
+    if proof.name == "bls-fp-to-bytes":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpToBytesAmbient.lean").read_text()
     if proof.name == "bls-fp-sign-bit":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSignBitAmbient.lean").read_text()
     if proof.name == "bls-fp-canonical":
