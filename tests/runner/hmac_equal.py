@@ -808,6 +808,40 @@ BLS_G1_DOUBLE = BlsG1DoubleProof(
 )
 
 
+def check_bls_g1_mul_artifacts(build, nm, root):
+    from check_bls_g1_mul_standard_profiles import check
+    return check(build, nm, root)
+
+
+class BlsG1MulProof(Proof):
+    @property
+    def claims(self):
+        roots = {
+            "ARM64": "ARM64.Standard",
+            "RISCV64": "Standard.RISCV64",
+            "X86_64": "Standard.X86_64",
+        }
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            name = f"Crypto.BlsG1Mul.{roots[isa]}"
+            claims[target] = {"profile": profile, "theorems": {"crypto_bls_g1_mul": name + ".ambient.equal"}}
+            if isa != "RISCV64":
+                accelerated = name + ".ADX" if isa == "X86_64" else name
+                claims[target + "-sha"] = {
+                    "profile": profile + " accelerated",
+                    "theorems": {"crypto_bls_g1_mul": accelerated + ".ambient.equal"},
+                }
+        return claims
+
+
+BLS_G1_MUL = BlsG1MulProof(
+    "bls-g1-mul", "BlsG1Mul", "docs/reference/bls12-381.md",
+    ("crypto_bls_g1_mul",), check_bls_g1_mul_artifacts, KECCAK.targets,
+    module="BlsG1MulEqual", review_name="bls-g1-mul",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_g1_add_artifacts(build, nm, root):
     from check_bls_g1_add_standard_images import check
     result = check(build, nm, root)
@@ -2079,6 +2113,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsG1AddCanonical.lean").read_text()
     if proof.name == "bls-g1-double":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1DoubleCanonical.lean").read_text()
+    if proof.name == "bls-g1-mul":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1Mul.lean").read_text()
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
     for theorem in theorems:
@@ -2331,11 +2367,11 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name == "p256-public-key":
+    if proof.name in {"p256-public-key", "bls-g1-mul"}:
         kernel_log = (output / "p256-public-key-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
-            raise ValueError("p256-public-key fresh kernel replay differs")
+            raise ValueError(f"{proof.name} fresh kernel replay differs")
     bridge = {}
     if proof.name == "ed25519-fe-freeze":
         bridge_names = set(ed25519_freeze_bridge_checks()["rfc8032_field_axiom_audit"])
@@ -2512,6 +2548,7 @@ def main():
     selection.add_argument("--x25519-sub", dest="proof", action="store_const", const=X25519_SUB)
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
     selection.add_argument("--bls-g1-neg", dest="proof", action="store_const", const=BLS_G1_NEG)
+    selection.add_argument("--bls-g1-mul", dest="proof", action="store_const", const=BLS_G1_MUL)
     selection.add_argument("--bls-g1-double", dest="proof", action="store_const", const=BLS_G1_DOUBLE)
     selection.add_argument("--bls-g1-add", dest="proof", action="store_const", const=BLS_G1_ADD)
     selection.add_argument("--bls-g1-add-select", dest="proof", action="store_const", const=BLS_G1_ADD_SELECT)

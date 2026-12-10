@@ -17,17 +17,17 @@ from check_bls_fp12_cyclotomic_square_linked_images import calls
 
 ROOT = Path(__file__).resolve().parents[2]
 SIZES = {"x86_64": 707, "arm64": 456, "riscv64": 244}
-MODEL = ROOT / "lean/Models/BlsG1MulProfileImage.lean"
-INFINITY_MODEL = ROOT / "lean/Models/BlsG1MulInfinity.lean"
+MODEL = "lean/Models/BlsG1MulProfileImage.lean"
+INFINITY_MODEL = "lean/Models/BlsG1MulInfinity.lean"
 ONE = (0x760900000002fffd, 0xebf4000bc40c0002, 0x5f48985753c758ba,
        0x77ce585370525745, 0x5c071a97a256ec6d, 0x15f65ec3fa80e493)
 INFINITY = struct.pack("<12Q", *(ONE + ONE)) + bytes(48)
 
 
-def inspect(path, os_name, isa):
-    entry, raw = common.region(os_name, path, isa, "crypto_bls_g1_mul", SIZES[isa], "llvm-nm")
+def inspect(path, os_name, isa, nm):
+    entry, raw = common.region(os_name, path, isa, "crypto_bls_g1_mul", SIZES[isa], nm)
     chunks = field.chunks(path, entry, raw, isa, "llvm-objdump")
-    rows = (row.split() for row in subprocess.check_output(["llvm-nm", str(path)], text=True).splitlines())
+    rows = (row.split() for row in subprocess.check_output([nm, str(path)], text=True).splitlines())
     names = {"crypto_bls_g1_add", "crypto_bls_g1_double"}
     targets = {r[-1].removeprefix("_"): int(r[0], 16) for r in rows
                if len(r) >= 3 and r[-1].removeprefix("_") in names}
@@ -64,31 +64,34 @@ def source(images):
     return "\n".join(lines + ["end Crypto.BlsG1MulProfileImage", ""])
 
 
-def main(generate):
-    child = addition.check(ROOT / "build", "llvm-nm", ROOT)
+def check(build, nm, root, *, generate=False):
+    build, root = Path(build), Path(root)
+    child = addition.check(build, nm, root)
+    model = root / MODEL
+    infinity_model = root / INFINITY_MODEL
     images, report = {}, {}
     with TemporaryDirectory() as tmp:
         for isa in ("x86_64", "arm64", "riscv64"):
             for fast in ((False,) if isa == "riscv64" else (False, True)):
                 for os_name in (("linux",) if isa == "riscv64" else ("linux", "windows", "macos")):
                     profile = f"{os_name}-{isa}" + ("-sha" if fast else "")
-                    folder = ROOT / "build" / f"{os_name}-{isa}"
+                    folder = build / f"{os_name}-{isa}"
                     archive = folder / ("libasm-crypto-sha.a" if fast else "libasm-crypto.a")
                     probe = Path(tmp) / profile
                     export = ("_" if os_name == "macos" else "") + "crypto_bls_sk_to_pk"
                     common.relink(isa, os_name, archive, probe, export, "ld.lld", "lld-link", "ld64.lld")
-                    image = inspect(probe, os_name, isa)
+                    image = inspect(probe, os_name, isa, nm)
                     key = isa + ("-adx" if isa == "x86_64" and fast else "")
                     if images.setdefault(key, image) != image:
                         raise ValueError(f"{profile}: scalar image differs")
                     if os_name != "macos":
                         runner = folder / (("runner-sha" if fast else "runner") + (".exe" if os_name == "windows" else ""))
-                        if inspect(runner, os_name, isa) != image:
+                        if inspect(runner, os_name, isa, nm) != image:
                             raise ValueError(f"{profile}: runner scalar differs")
                     report[profile] = {"scalar_sha256": hashlib.sha256(b"".join(image[0])).hexdigest(),
                                        "call_sites": image[1], "callee_deltas": image[2],
                                        "infinity_delta": image[3], "children": child[profile]}
-    if len(report) != 13:
+    if len(report) != 13 or report.keys() != child.keys():
         raise ValueError("unexpected profile count")
     generated = source(images)
     infinity_source = ("namespace Crypto.BlsG1MulProfileImage\n\n"
@@ -96,15 +99,16 @@ def main(generate):
                        ", ".join(f"0x{byte:02x}" for byte in INFINITY) +
                        "\n]\n\nend Crypto.BlsG1MulProfileImage\n")
     if generate:
-        MODEL.write_text(generated)
-        INFINITY_MODEL.write_text(infinity_source)
-    elif MODEL.read_text() != generated:
+        model.write_text(generated)
+        infinity_model.write_text(infinity_source)
+    elif model.read_text() != generated:
         raise ValueError("checked scalar profile image differs")
-    if INFINITY_MODEL.read_text() != infinity_source:
+    if infinity_model.read_text() != infinity_source:
         raise ValueError("checked infinity literal model differs")
-    print(json.dumps(report, sort_keys=True))
+    return report
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--generate", action="store_true")
-    main(p.parse_args().generate)
+    args = p.parse_args()
+    print(json.dumps(check(ROOT / "build", "llvm-nm", ROOT, generate=args.generate), sort_keys=True))
