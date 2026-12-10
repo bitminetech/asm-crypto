@@ -579,7 +579,12 @@ ED25519_FE_MUL = Proof(
 
 def check_bls_fp_neg_artifacts(build, nm, root):
     from check_bls_fp_neg_linked_images import check
-    return check(build, nm, root)
+    baseline = check(build, nm, root)
+    accelerated = check(build, nm, root, accelerated=True)
+    if len(baseline) != 7 or len(accelerated) != 6:
+        raise ValueError("BLS Fp negation requires seven baseline and six accelerated images")
+    return {**baseline, "accelerated": accelerated}
+
 
 
 class BlsFpNegProof(Proof):
