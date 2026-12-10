@@ -92,3 +92,49 @@ theorem square_standard_call_paired {base : Addr} (s t : CPU)
   exact ⟨_, left, right⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
+
+namespace Crypto.BlsG1Uncompress.RISCV64
+open Crypto.RISCV64 (CPU Addr)
+open Crypto.Poly1305.RISCV64 (PublicFlow CodeGrants)
+open Crypto.BlsFp2Sgn0.RISCV64 (execute)
+
+def squareStandardEntered (base : Addr) (s : CPU) : CPU :=
+  {(execute squareStandardSetup s).put 1#5 (squareStandardResume base) with pc := squareStandardTarget base}
+
+theorem square_standard_entered (base : Addr) (s : CPU) :
+    (squareStandardEntered base s).pc = squareStandardTarget base ∧
+    (squareStandardEntered base s).reg 1#5 = squareStandardResume base ∧
+    (squareStandardEntered base s).reg 2#5 = s.reg 2#5 ∧
+    (squareStandardEntered base s).reg 10#5 = s.reg 2#5 ∧
+    (squareStandardEntered base s).reg 11#5 = s.reg 2#5 ∧
+    (squareStandardEntered base s).reg 12#5 = s.reg 2#5 + 144#64 ∧
+    (squareStandardEntered base s).mem = s.mem := by
+  have setup := square_standard_setup_effect s
+  have putRegs (u : CPU) :
+      ({u.put 1#5 (squareStandardResume base) with pc := squareStandardTarget base} : CPU).reg 1#5 = squareStandardResume base ∧
+      ({u.put 1#5 (squareStandardResume base) with pc := squareStandardTarget base} : CPU).reg 2#5 = u.reg 2#5 ∧
+      ({u.put 1#5 (squareStandardResume base) with pc := squareStandardTarget base} : CPU).reg 10#5 = u.reg 10#5 ∧
+      ({u.put 1#5 (squareStandardResume base) with pc := squareStandardTarget base} : CPU).reg 11#5 = u.reg 11#5 ∧
+      ({u.put 1#5 (squareStandardResume base) with pc := squareStandardTarget base} : CPU).reg 12#5 = u.reg 12#5 := by
+    simp (config := {decide := true}) [Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put, Vector.getElem_set]
+  have fields := putRegs (execute squareStandardSetup s)
+  exact ⟨rfl, fields.1, fields.2.1.trans setup.stack, fields.2.2.1.trans setup.left,
+    fields.2.2.2.1.trans setup.right, fields.2.2.2.2.trans setup.output, setup.memory⟩
+
+theorem square_standard_entry_paired {base : Addr} (s t : CPU)
+    (pcS : s.pc = base + 0x106#64) (pcT : t.pc = base + 0x106#64)
+    (same : PublicFlow [0#5, 2#5, 9#5, 18#5, 19#5] s t)
+    (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
+    (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
+    ∃ events, Replay base s events (squareStandardEntered base s) ∧ Replay base t events (squareStandardEntered base t) := by
+  obtain ⟨a, left, right, _⟩ := square_standard_setup_paired s t pcS pcT same imageS imageT entryS entryT
+  obtain ⟨is, es⟩ := left.keeps_code imageS entryS
+  obtain ⟨it, et⟩ := right.keeps_code imageT entryT
+  have ps : (execute squareStandardSetup s).pc = base + 0x10c#64 := by
+    rw [(square_standard_setup_effect s).pc, pcS, BitVec.add_assoc]; rfl
+  have pt : (execute squareStandardSetup t).pc = base + 0x10c#64 := by
+    rw [(square_standard_setup_effect t).pc, pcT, BitVec.add_assoc]; rfl
+  obtain ⟨b, callS, callT⟩ := square_standard_call_paired _ _ ps pt is it es et
+  exact ⟨a ++ b, left.append callS, right.append callT⟩
+
+end Crypto.BlsG1Uncompress.RISCV64
