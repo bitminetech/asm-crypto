@@ -24,12 +24,17 @@ theorem scheduled_pair {base : Word} {s t : State} (same : SamePublic s t)
     (curveS : BlsG1Double.onCurve (inputPoint s)) (curveT : BlsG1Double.onCurve (inputPoint t))
     (scopeS scopeT : BorrowScope) (permS : ScopedPermissions scopeS s.mem) (permT : ScopedPermissions scopeT t.mem)
     (envS : BorrowEnvironment scopeS (fun _ => True)) (envT : BorrowEnvironment scopeT (fun _ => True))
+    (originS originT : State)
+    (originCpuS : CPUProjection s = CPUProjection originS)
+    (originCpuT : CPUProjection t = CPUProjection originT)
+    (originCellsS : SameCellsOn scopeS.protected s.mem originS.mem)
+    (originCellsT : SameCellsOn scopeT.protected t.mem originT.mem)
     (outS : ∀ p, (entryOutput s).Contains p → scopeS.protected p)
     (outT : ∀ p, (entryOutput t).Contains p → scopeT.protected p) :
     ∃ a b actualA actualB events,
       LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
-      Crypto.ARM64.Linked.LinkedSchedule (fun i : Image => i.program base) envS 0 s events actualA ∧
-      Crypto.ARM64.Linked.LinkedSchedule (fun i : Image => i.program base) envT 0 t events actualB ∧
+      Crypto.ARM64.Linked.LinkedSchedule (fun i : Image => i.program base) envS 0 originS events actualA ∧
+      Crypto.ARM64.Linked.LinkedSchedule (fun i : Image => i.program base) envT 0 originT events actualB ∧
       events.length = stepsBound ∧
       CPUProjection a = CPUProjection actualA ∧ CPUProjection b = CPUProjection actualB ∧
       SameCellsOn scopeS.protected a.mem actualA.mem ∧ SameCellsOn scopeT.protected b.mem actualB.mem ∧
@@ -45,8 +50,8 @@ theorem scheduled_pair {base : Word} {s t : State} (same : SamePublic s t)
       (∀ v, scopeT.protected v → ¬(outerStack t).Contains v → ¬(entryOutput t).Contains v → actualB.mem.cells v = t.mem.cells v) := by
   obtain ⟨a,b,events,pathA,pathB,count,valueA,valueB,projA,projB,retA,retB,statusA,statusB,frameA,frameB⟩ :=
     functional_trace_ethlib same pcS pcT loadedS loadedT liveS liveT alignS alignT memS memT codeS codeT canonicalS canonicalT curveS curveT
-  obtain ⟨actualA,runA,cpuA,cellsA⟩ := (generic_path pathA).scheduled envS permS 0 s rfl (fun _ _ => rfl)
-  obtain ⟨actualB,runB,cpuB,cellsB⟩ := (generic_path pathB).scheduled envT permT 0 t rfl (fun _ _ => rfl)
+  obtain ⟨actualA,runA,cpuA,cellsA⟩ := (generic_path pathA).scheduled envS permS 0 originS originCpuS originCellsS
+  obtain ⟨actualB,runB,cpuB,cellsB⟩ := (generic_path pathB).scheduled envT permT 0 originT originCpuT originCellsT
   have agreeA := BlsG1Add.Standard.ARM64.point_agrees a.mem actualA.mem (s.readReg64 .x2) memS.outputValid
     (fun p hit => cellsA p (outS p hit))
   have agreeB := BlsG1Add.Standard.ARM64.point_agrees b.mem actualB.mem (t.readReg64 .x2) memT.outputValid

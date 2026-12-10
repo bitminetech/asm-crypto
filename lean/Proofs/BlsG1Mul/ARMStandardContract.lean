@@ -15,7 +15,10 @@ open Crypto.BlsG1Double (pointValue coordinates readPoint decode)
 open EthLib.Cryptography.Bls (G1)
 
 def scopeAt (base : Word) (s : State) : BorrowScope where
-  shared p := (⟨base,456⟩ : Region).Contains p ∨
+  shared p := (∃ image : Image, ∃ offset : Nat,
+      offset < (image.program base).code.length ∧
+      p = (image.program base).base + BitVec.ofNat 64 offset) ∨
+    (⟨base,456⟩ : Region).Contains p ∨
     (∃ image, (BlsG1Double.Standard.ARM64.imageRegion (doubleBase base) image).Contains p) ∨
     (∃ image, (BlsG1Add.Standard.ARM64.imageRegion (addBase base) image).Contains p) ∨
     (∃ op, (BlsG1Double.Standard.ARM64.constantPool (doubleBase base) op).Contains p) ∨
@@ -70,6 +73,7 @@ theorem run_pair {base : Word} (a b : Call base) (envA : a.Environment) (envB : 
     scheduled_pair same a.pc b.pc a.loaded b.loaded a.live b.live a.aligned b.aligned
       a.memory b.memory a.code b.code a.canonical b.canonical a.curve b.curve
       (scopeAt base a.cpu) (scopeAt base b.cpu) a.permissions b.permissions envA envB
+      a.cpu b.cpu rfl rfl (fun _ _ => rfl) (fun _ _ => rfl)
       (output_protected a.cpu) (output_protected b.cpu)
   refine ⟨outA,outB,events,count,runA,runB,?_,?_,(generic_path pathA).borrowed_accesses a.permissions,
     (generic_path pathB).borrowed_accesses b.permissions⟩
