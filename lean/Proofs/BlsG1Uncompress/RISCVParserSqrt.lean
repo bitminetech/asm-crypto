@@ -54,8 +54,10 @@ theorem finite_parser_sqrt_paired {base : Addr} {s t : CPU} {events : List (List
       outS.pc = sqrtStandardResume base ∧ outT.pc = sqrtStandardResume base ∧
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
       outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
-      outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 := by
-  obtain ⟨seen, readyS, readyT, runS, runT, _, _, pcS, pcT, spS, spT, _, _, boundS, boundT, rhsS, rhsT, ptrS, ptrT, headS, headT⟩ :=
+      outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 ∧
+      (readLimbs outS.mem (s.reg 2#5)).bytes = decodedS ∧
+      (readLimbs outT.mem (t.reg 2#5)).bytes = decodedT := by
+  obtain ⟨seen, readyS, readyT, runS, runT, _, _, pcS, pcT, spS, spT, _, _, boundS, boundT, rhsS, rhsT, ptrS, ptrT, headS, headT, xS, xT⟩ :=
     finite_parser_add_paired parserMember nestedMember squareMember cubeMember addMember accessS accessT ps pt rs rt
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT
   let left := runDecoded fullCode (addStandardEntered base readyS)
@@ -90,7 +92,7 @@ theorem finite_parser_sqrt_paired {base : Addr} {s t : CPU} {events : List (List
   have bt : (readLimbs right.mem (right.reg 2#5 + 144#64)).value < Crypto.BlsFpNeg.modulus := by
     rw [rightSP]
     exact boundT
-  obtain ⟨events, outS, outT, pathS, pathT, valueS, valueT, _, _, codeS, codeT, retS, retT, finalS, finalT, finalPtrS, finalPtrT, finalHeadS, finalHeadT⟩ :=
+  obtain ⟨events, outS, outT, pathS, pathT, valueS, valueT, _, _, codeS, codeT, retS, retT, finalS, finalT, finalPtrS, finalPtrT, finalHeadS, finalHeadT, frameS, frameT⟩ :=
     sqrt_after_mixed runS runT posS posT imageS imageT entryS entryT spS spT sameStack sqrtS sqrtT bs bt coupled
   have outputS : (outputArea (sqrtStandardEntered base left)).base = s.reg 2#5 + 48#64 := by
     change (sqrtStandardEntered base left).reg 11#5 = _
@@ -102,6 +104,8 @@ theorem finite_parser_sqrt_paired {base : Addr} {s t : CPU} {events : List (List
   rw [inT, outputT] at valueT
   rw [inS] at codeS
   rw [inT] at codeT
-  exact ⟨events, outS, outT, pathS, pathT, valueS, valueT, codeS, codeT, retS, retT, finalS, finalT, finalPtrS.trans ptrS, finalPtrT.trans ptrT, finalHeadS.trans headS, finalHeadT.trans headT⟩
+  have resultXS := (congrArg (·.bytes) frameS).trans (xS decodedS refS)
+  have resultXT := (congrArg (·.bytes) frameT).trans (xT decodedT refT)
+  exact ⟨events, outS, outT, pathS, pathT, valueS, valueT, codeS, codeT, retS, retT, finalS, finalT, finalPtrS.trans ptrS, finalPtrT.trans ptrT, finalHeadS.trans headS, finalHeadT.trans headT, resultXS, resultXT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

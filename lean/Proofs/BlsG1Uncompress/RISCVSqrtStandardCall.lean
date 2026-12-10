@@ -1,4 +1,6 @@
 import Proofs.BlsG1Uncompress.RISCVExtendedReplay
+import Proofs.BlsG1Uncompress.RISCVSqrtStandardGeometry
+import Proofs.BlsG1Uncompress.RISCVSignStandardPair
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 5000000
@@ -26,12 +28,38 @@ theorem sqrt_entered_saved (base : Addr) (s : CPU) (r : Crypto.RISCV64.Reg)
 
 attribute [local irreducible] Crypto.BlsFp2Sgn0.RISCV64.execute sqrtStandardEntered
 
+
+theorem sqrt_x_frame {base : Addr} {s out : CPU}
+    (h : StandardSqrtCaller (sqrtStandardTarget base) (sqrtStandardEntered base s))
+    (upper : (s.reg 2#5).toNat + 192 ≤ 2^64)
+    (keeps : ∀ p, ¬(scope (sqrtStandardTarget base) (sqrtChild h).cpu).exclusive p →
+      out.mem.cells p = (sqrtStandardEntered base s).mem.cells p) :
+    readLimbs out.mem (s.reg 2#5) = readLimbs s.mem (s.reg 2#5) := by
+  have regs := sqrt_standard_entered base s
+  have room : 1216 ≤ (s.reg 2#5).toNat := by simpa only [regs.2.2.1] using h.stackAvailable
+  have sub : (s.reg 2#5 - 1216#64).toNat = (s.reg 2#5).toNat - 1216 :=
+    Crypto.BlsFpFromBytes.StandardRISCV64.stack_sub 1216 room
+  have add48 : (s.reg 2#5 + 48#64).toNat = (s.reg 2#5).toNat + 48 := by
+    rw [BitVec.toNat_add]; simp only [BitVec.toNat_ofNat]; apply Nat.mod_eq_of_lt; omega
+  apply sign_limbs_from_cells
+  intro i hi
+  have addi : (s.reg 2#5 + BitVec.ofNat 64 i).toNat = (s.reg 2#5).toNat + i := by
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat]; rw [Nat.mod_eq_of_lt (by omega : i < 2^64)]; apply Nat.mod_eq_of_lt; omega
+  have f := keeps (s.reg 2#5 + BitVec.ofNat 64 i)
+  simp only [sqrtChild, sqrt_scope_view] at f
+  have away : ¬((outputArea (sqrtStandardEntered base s)).Contains (s.reg 2#5 + BitVec.ofNat 64 i) ∨
+      (frame (sqrtStandardEntered base s)).Contains (s.reg 2#5 + BitVec.ofNat 64 i)) := by
+    simp only [outputArea, frame, Crypto.HMACSHA256.stackRegion, Crypto.Baseline.Region.Contains, regs.2.2.1, regs.2.2.2.2.1, add48, sub, addi]
+    omega
+  simpa only [regs.2.2.2.2.2] using f away
+
 theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
     {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
     (pcS : s.pc = base + 0x12a#64) (pcT : t.pc = base + 0x12a#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (stack : s.reg 2#5 = t.reg 2#5)
+    (upperS : (s.reg 2#5).toNat + 192 ≤ 2^64) (upperT : (t.reg 2#5).toNat + 192 ≤ 2^64)
     (hs : StandardSqrtCaller (sqrtStandardTarget base) (sqrtStandardEntered base s))
     (ht : StandardSqrtCaller (sqrtStandardTarget base) (sqrtStandardEntered base t))
     (acceptSame : accepted (sqrtStandardEntered base s) = accepted (sqrtStandardEntered base t)) :
@@ -51,7 +79,9 @@ theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
       outS.pc = sqrtStandardResume base ∧ outT.pc = sqrtStandardResume base ∧
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
       outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
-      outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 := by
+      outS.reg 19#5 = s.reg 19#5 ∧ outT.reg 19#5 = t.reg 19#5 ∧
+      readLimbs outS.mem (s.reg 2#5) = readLimbs s.mem (s.reg 2#5) ∧
+      readLimbs outT.mem (t.reg 2#5) = readLimbs t.mem (t.reg 2#5) := by
   have regsS := sqrt_standard_entered base s
   have regsT := sqrt_standard_entered base t
   have stackChild : (sqrtStandardEntered base s).reg 2#5 = (sqrtStandardEntered base t).reg 2#5 :=
@@ -64,7 +94,7 @@ theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
     regsS.2.1.trans regsT.2.1.symm
   obtain ⟨a, preS, preT⟩ := sqrt_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
   obtain ⟨b, outS, outT, runS, runT, valueS, valueT, failureS, failureT, codeS, codeT,
-    returnS, returnT, stackS, stackT, _, _, savedS, savedT⟩ := sqrt_standard_paired hs ht stackChild input output link acceptSame
+    returnS, returnT, stackS, stackT, frameS, frameT, savedS, savedT⟩ := sqrt_standard_paired hs ht stackChild input output link acceptSame
   have pathS : ExtendedReplay base polyChildren scalarChildren s (a ++ b) outS := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly preS.linked (StandardMixedReplay.nil _))
       (ExtendedReplay.sqrt runS (ExtendedReplay.nil _))
@@ -73,7 +103,7 @@ theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
       (ExtendedReplay.sqrt runT (ExtendedReplay.nil _))
   refine ⟨_, _, _, pathS, pathT, valueS, valueT, ?_, ?_, codeS, codeT,
     returnS.trans regsS.2.1, returnT.trans regsT.2.1,
-    stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1, ?_, ?_, ?_, ?_⟩
+    stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1, ?_, ?_, ?_, ?_, sqrt_x_frame hs upperS frameS, sqrt_x_frame ht upperT frameT⟩
   · intro failed p inside
     rw [failureS failed p inside]
     rw [regsS.2.2.2.2.2]

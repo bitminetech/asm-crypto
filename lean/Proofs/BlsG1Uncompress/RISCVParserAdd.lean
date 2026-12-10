@@ -64,7 +64,13 @@ theorem finite_parser_add_paired {base : Addr} {s t : CPU} {events : List (List 
       (runDecoded fullCode (addStandardEntered base readyS)).reg 18#5 = s.reg 18#5 ∧
       (runDecoded fullCode (addStandardEntered base readyT)).reg 18#5 = t.reg 18#5 ∧
       (runDecoded fullCode (addStandardEntered base readyS)).reg 19#5 = s.reg 19#5 ∧
-      (runDecoded fullCode (addStandardEntered base readyT)).reg 19#5 = t.reg 19#5 := by
+      (runDecoded fullCode (addStandardEntered base readyT)).reg 19#5 = t.reg 19#5 ∧
+      (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
+        (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes = some decoded →
+        (readLimbs (runDecoded fullCode (addStandardEntered base readyS)).mem (s.reg 2#5)).bytes = decoded) ∧
+      (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base t).mem
+        (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes = some decoded →
+        (readLimbs (runDecoded fullCode (addStandardEntered base readyT)).mem (t.reg 2#5)).bytes = decoded) := by
   obtain ⟨a, _, _, readyS, readyT, runS, runT, _, _, _, _, pcS, pcT, spS, spT, boundS, boundT, cubeValueS, cubeValueT, ptrS, ptrT, headS, headT⟩ :=
     finite_parser_cube_paired parserMember nestedMember squareMember cubeMember accessS accessT ps pt rs rt sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT
   have posS : readyS.pc = base + 0x11a#64 := by simpa [cubeStandardResume] using pcS
@@ -143,7 +149,13 @@ theorem finite_parser_add_paired {base : Addr} {s t : CPU} {events : List (List 
     (standard_add_saved _ 19#5 (by decide)).trans ((add_entered_saved base readyS 19#5 (by decide +kernel) (by decide)).trans headS)
   have keepT19 : (runDecoded fullCode (addStandardEntered base readyT)).reg 19#5 = t.reg 19#5 :=
     (standard_add_saved _ 19#5 (by decide)).trans ((add_entered_saved base readyT 19#5 (by decide +kernel) (by decide)).trans headT)
+  have xS := add_standard_preserves_x placeS
+  have xT := add_standard_preserves_x placeT
+  rw [spS] at xS
+  rw [spT] at xT
+  have finalXS := fun decoded ref => (congrArg (·.bytes) xS).trans (by simpa only [spS] using (cubeValueS decoded ref).1)
+  have finalXT := fun decoded ref => (congrArg (·.bytes) xT).trans (by simpa only [spT] using (cubeValueT decoded ref).1)
   exact ⟨_, readyS, readyT, pathS, pathT, statusS, statusT, returnS, returnT,
-    stackS.trans spS, stackT.trans spT, finalS, finalT, reducedS, reducedT, rhsS, rhsT, keepS18, keepT18, keepS19, keepT19⟩
+    stackS.trans spS, stackT.trans spT, finalS, finalT, reducedS, reducedT, rhsS, rhsT, keepS18, keepT18, keepS19, keepT19, finalXS, finalXT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

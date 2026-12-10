@@ -21,6 +21,27 @@ theorem add_standard_public (base : Addr) (s t : CPU)
     left.2.2.2.2.2.1.trans ((congrArg (fun x => x + 144#64) stack).trans right.2.2.2.2.2.1.symm),
     left.2.1.trans right.2.1.symm, left.2.2.1.trans (stack.trans right.2.2.1.symm)⟩
 
+
+theorem add_standard_preserves_x {base : Addr} {s : CPU} (h : AddStandardPlacement base s) :
+    readLimbs (runDecoded fullCode (addStandardEntered base s)).mem (s.reg 2#5) =
+      readLimbs s.mem (s.reg 2#5) := by
+  have regs := add_standard_entered base s h.pc
+  have machine := (standard_add_replay (add_standard_caller h)).2.1
+  have add144 : (s.reg 2#5 + 144#64).toNat = (s.reg 2#5).toNat + 144 := by
+    rw [BitVec.toNat_add]; simp only [BitVec.toNat_ofNat]; apply Nat.mod_eq_of_lt; have := h.upper; omega
+  have xValid : (Crypto.Baseline.Region.mk (s.reg 2#5) 48).Valid := by
+    simp only [Crypto.Baseline.Region.Valid]; have := h.upper; omega
+  have dstValid : (Crypto.Baseline.Region.mk (s.reg 2#5 + 144#64) 48).Valid := by
+    simp only [Crypto.Baseline.Region.Valid, add144]; exact h.upper
+  have away : ∀ p, (Crypto.Baseline.Region.mk (s.reg 2#5) 48).Contains p →
+      ¬(Crypto.Baseline.Region.mk (s.reg 2#5 + 144#64) 48).Contains p := by
+    simp only [Crypto.Baseline.Region.Contains, add144]; intros; omega
+  apply Crypto.BlsFp12Conjugate.words_agree _ _ xValid
+  intro p hit
+  rw [machine, regs.2.2.2.2.2.1, regs.2.2.2.2.2.2]
+  exact Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ _ _
+    (Crypto.ARM64.Imported.caller_outside_delta _ dstValid p (away p hit))
+
 theorem add_standard_paired {base : Addr} {s t : CPU}
     (hs : AddStandardPlacement base s) (ht : AddStandardPlacement base t)
     (stack : s.reg 2#5 = t.reg 2#5) :

@@ -59,9 +59,11 @@ theorem finite_parser_sign_return {base : Addr} {s t : CPU} {events : List (List
         EthLib.Base.ByteOrder.toLE 48 (if Crypto.BlsFpSignBit.reference (EthLib.Base.ByteOrder.toLE 48 y) = ((s.reg 19#5 >>> (5 : Nat)) &&& 1#64)
           then y else Crypto.BlsFpNeg.ethlibReference (EthLib.Base.ByteOrder.toLE 48 y)) ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
-      outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 := by
+      outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5)).bytes = decodedS ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5)).bytes = decodedT := by
   obtain ⟨seen, readyS, readyT, runS, runT, signOutS, signOutT, valS, valT, pcS, pcT,
-      spS, spT, ptrS, ptrT, headS, headT⟩ :=
+      spS, spT, ptrS, ptrT, headS, headT, xS, xT⟩ :=
     finite_parser_sqrt_sign_paired parserMember nestedMember squareMember cubeMember addMember accessS accessT ps pt rs rt
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT sqrtS sqrtT decodedS decodedT refS refT
       signS signT signMember canonicalMember mulMember y y rootS rootT
@@ -71,18 +73,18 @@ theorem finite_parser_sign_return {base : Addr} {s t : CPU} {events : List (List
   by_cases matchingCase : Crypto.BlsFpSignBit.reference (EthLib.Base.ByteOrder.toLE 48 y) = ((s.reg 19#5 >>> (5 : Nat)) &&& 1#64)
   · have accept : readyS.mem.read64 (readyS.reg 2#5 + 192#64) = ((readyS.reg 19#5 >>> (5 : Nat)) &&& 1#64) := by
       rw [spS, signOutS, headS]; exact matchingCase
-    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, _, _⟩ :=
+    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, xOutS, xOutT⟩ :=
       sign_match_return runS runT pcS pcT spS spT sameStack sameOutput ptrS ptrT headSame signSame accept
         imageS imageT entryS entryT readsS readsT (by have h := negS.upper; omega) (by have h := negT.upper; omega)
         tailS tailT y y valS valT
     exact ⟨events, outS, outT, pathS, pathT, by simpa [matchingCase] using bytesS,
-      by simpa [matchingCase] using bytesT, statusS, statusT, endS, endT⟩
+      by simpa [matchingCase] using bytesT, statusS, statusT, endS, endT, xOutS.trans xS, xOutT.trans xT⟩
   · have reject : readyS.mem.read64 (readyS.reg 2#5 + 192#64) ≠ ((readyS.reg 19#5 >>> (5 : Nat)) &&& 1#64) := by
       rw [spS, signOutS, headS]; exact matchingCase
-    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, _, _⟩ :=
+    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, xOutS, xOutT⟩ :=
       sign_negate_return negMember runS runT pcS pcT spS spT sameStack sameOutput ptrS ptrT headSame signSame reject
         imageS imageT entryS entryT readsS readsT negS negT tailS tailT _ _ y y rootS rootT valS valT
     exact ⟨events, outS, outT, pathS, pathT, by simpa [matchingCase] using bytesS,
-      by simpa [matchingCase] using bytesT, statusS, statusT, endS, endT⟩
+      by simpa [matchingCase] using bytesT, statusS, statusT, endS, endT, xOutS.trans xS, xOutT.trans xT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
