@@ -1,4 +1,5 @@
 import Proofs.Ed25519FeMul.X86AmbientSchedule
+import Proofs.Ed25519FeMul.X86Public
 import Proofs.Ed25519FeMul.X86Result
 import Proofs.X25519Add.Borrow
 import Proofs.HMACSHA256.BorrowedNative
@@ -286,4 +287,48 @@ private theorem scheduledMul {base : Val} (c : Invocation base) (env : c.Environ
   obtain ⟨out, scheduled, bound, result, accesses⟩ := scheduleSerial c env path rfl owned
   exact ⟨out, events, by simpa only [run] using path, scheduled, bound, result, accesses⟩
 
+private theorem observes {base : Val} {authority : Authority} {s t : Cpu}
+    {ops : List Instr} {events : List Event} (path : Replay instructions base authority s ops events t) :
+    events = Crypto.X25519.Mul.X86_64.publicEvents ops s := by
+  induction path with
+  | nil => rfl
+  | step _ _ _ observed _ _ ih => simp [Crypto.X25519.Mul.X86_64.publicEvents, observed, ih]
+
+def specification : BorrowedNative where
+  State := Cpu
+  Event := Event
+  Call := Invocation
+  Environment := Invocation.Environment
+  Profile := fun _ => Unit
+  scope := fun {base} c => callScope base c.cpu
+  accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
+  environmentAccess env := env.event
+  permittedEnvironment env tick state := env.permitted tick state
+  result := Result
+  stepBound := fun _ => 157
+  scheduled := fun {base} c env events out => ScheduledExecution instructions base c.authority env 0 c.cpu events out
+  costed := fun {base} c env _ events out cost =>
+    ScheduledExecution instructions base c.authority env 0 c.cpu events out ∧ cost = events.length
+  samePublic a b := Crypto.X25519.Mul.X86_64.SamePublic a.cpu b.cpu
+
+namespace ed25519_fe_mul
+
+def requirements : Stateless.Requirements := specification.requirements
+
+set_option maxRecDepth 32768 in
+theorem equal : Stateless.Equal requirements := by
+  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  · intro base call env
+    obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduledMul call env
+    exact ⟨out, events, native, bound, result, fun e he a ha => (List.mem_singleton.mp ha).symm ▸ allowed e he⟩
+  · intro base a b envA envB same _
+    obtain ⟨outA, eventsA, runA, scheduledA, _, _, _⟩ := scheduledMul a envA
+    obtain ⟨outB, eventsB, runB, scheduledB, _, _, _⟩ := scheduledMul b envB
+    have trace := (observes runA).trans ((serial_public_ed same a.live b.live a.actualLeft a.actualRight b.actualLeft b.actualRight).trans (observes runB).symm)
+    rw [← trace] at scheduledB
+    exact ⟨outA, outB, eventsA, _, ⟨scheduledA, rfl⟩, ⟨scheduledB, rfl⟩⟩
+  · intro base call env profile events out cost h
+    exact h.1
+
+end ed25519_fe_mul
 end Crypto.Ed25519.FeMul.X86_64.Standard
