@@ -41,4 +41,13 @@ theorem adx_parser_success_result {base : Val} (c : Invocation base) (valid : c.
   have expected := Crypto.BlsFpFromBytes.reference_valid c.bytes valid
   exact (congrArg Words.bytes data).trans (ready.mul_value.trans (Option.some.inj (expected.symm.trans accepted)))
 
+/-- The rejecting ADX parser returns the reference failure without changing
+    its destination. This is a child-level frame, not the wrapper theorem. -/
+theorem adx_parser_reject_result {base : Val} (c : Invocation base) (invalid : ¬ c.valid) :
+    Crypto.BlsFpFromBytes.reference c.bytes = none ∧
+    (rejection c.cpu).regs.get .rax = 10#64 ∧
+    ∀ p, (outputRegion c.cpu).Contains p → (rejection c.cpu).mem.read p = c.cpu.mem.read p := by
+  exact ⟨Crypto.BlsFpFromBytes.reference_invalid c.bytes (Nat.not_lt.mp invalid),
+    (reject_effect c).result, reject_no_output_write c⟩
+
 end Crypto.BlsG1Uncompress.X86_64
