@@ -853,39 +853,41 @@ FUNCTION crypto_bls_g1_neg
     LEAVE   48
 END_FUNCTION crypto_bls_g1_neg
 
-/*
- * crypto_bls_g1_mul(result, point, scalar): k * point (G1.mulNat), with k
- * the 4 little-endian limbs at scalar. Starts with the point at the highest
- * set bit of k, then doubles and adds down to bit 0. result may be point.
- */
+/* Fixed 256-round double-and-add; select the addend without a secret branch. */
 .set GM_ACC, 0
 .set GM_P, 144
+.set GM_TMP, 288
 .set GM_SIZE, 432
 LOCAL_FUNCTION crypto_bls_g1_mul
     ENTER   GM_SIZE
-    mv      s1, a0
-    mv      s2, a2
-    COPY    sp, GM_P, a1, 0, 144
+    mv      s1, a2
+    mv      s4, a0
+    mv      s2, a1
+    lla     s5, .Lg1_mul_infinity
+    COPY    sp, GM_ACC, s5, 0, 144
     li      s3, 255
-0:  BIT     s2, s3                          # the highest set bit of k
-    bnez    t0, 3f
-    addi    s3, s3, -1
-    bgez    s3, 0b
-    SET_ONE sp, GM_ACC                      # k = 0: the point at infinity
-    SET_ONE sp, GM_ACC + 48
-    ZERO    sp, GM_ACC + 96, 48
-    j       4f
-3:  COPY    sp, GM_ACC, sp, GM_P, 144
-    addi    s3, s3, -1
-    bltz    s3, 4f
-1:  C2      crypto_bls_g1_double, sp, GM_ACC, sp, GM_P + 144
-    COPY    sp, GM_ACC, sp, GM_P + 144, 144
+1:  C2      crypto_bls_g1_double, sp, GM_ACC, sp, GM_TMP
+    COPY    sp, GM_P, s5, 0, 144
     BIT     s2, s3
-    beqz    t0, 2f
-    G3      crypto_bls_g1_add, sp, GM_ACC, sp, GM_P, sp, GM_ACC
-2:  addi    s3, s3, -1
+    neg     t0, t0
+    addi    t3, sp, GM_P
+    mv      t4, s4
+    li      t5, 18
+2:  ld      t1, 0(t3)
+    ld      t2, 0(t4)
+    xor     t2, t2, t1
+    and     t2, t2, t0
+    xor     t1, t1, t2
+    sd      t1, 0(t3)
+    addi    t3, t3, 8
+    addi    t4, t4, 8
+    addi    t5, t5, -1
+    bnez    t5, 2b
+    G3      crypto_bls_g1_add, sp, GM_TMP, sp, GM_P, sp, GM_ACC
+    addi    s3, s3, -1
     bgez    s3, 1b
-4:  COPY    s1, 0, sp, GM_ACC, 144
+    G3      crypto_bls_g1_add, sp, GM_ACC, s5, 0, s1, 0
+    li      a0, CRYPTO_OK
     LEAVE   GM_SIZE
 END_FUNCTION crypto_bls_g1_mul
 
@@ -931,14 +933,15 @@ LOCAL_FUNCTION crypto_bls_g1_in_subgroup
     mv      s2, a1
     IS_ZERO s1, 96, 48
     beqz    t0, 1f
-    mv      a0, sp                          # t = |x| (|x| P) = x^2 P
-    mv      a1, s1
-    lla     a2, 926f
+    mv      a0, s1                          # t = |x| (|x| P) = x^2 P
+    lla     a1, 926f
+    mv      a2, sp
     call    crypto_bls_g1_mul
     mv      a0, sp
-    mv      a1, sp
-    lla     a2, 926f
+    lla     a1, 926f
+    addi    a2, sp, GS_A
     call    crypto_bls_g1_mul
+    COPY    sp, GS_T, sp, GS_A, 144
     IS_ZERO sp, GS_T + 96, 48               # x^2 P at infinity: sigma(P) is not
     beqz    t0, 2f
     FMUL    sp, GS_A, sp, GS_T + 96, sp, GS_T + 96  # a = Zt^2, b = Z^2
@@ -963,6 +966,7 @@ LOCAL_FUNCTION crypto_bls_g1_in_subgroup
 2:  sd      zero, 0(s2)
     LEAVE   GS_SIZE
 END_FUNCTION crypto_bls_g1_in_subgroup
+    .fill 42, 2, 0x0001  /* Preserve verified child and pool placement. */
 
 /*
  * crypto_bls_g1_uncompress(bytes, point) -> status: the point of a
@@ -2429,7 +2433,8 @@ END_FUNCTION crypto_bls_secret_key
 /* crypto_bls_sk_to_pk(secret_key, public_key) -> status: skToPk. */
 .set SP_K, 0
 .set SP_P, 32
-.set SP_SIZE, 176
+.set SP_Q, 176
+.set SP_SIZE, 320
 FUNCTION crypto_bls_sk_to_pk
     ENTER   SP_SIZE
     mv      s1, a0
@@ -2441,8 +2446,8 @@ FUNCTION crypto_bls_sk_to_pk
     lla     t0, 904f                        # the generator of G1: (x, y, 1)
     COPY    sp, SP_P, t0, 0, 96
     SET_ONE sp, SP_P + 96
-    C3      crypto_bls_g1_mul, sp, SP_P, sp, SP_P, sp, SP_K
-    G2      crypto_bls_g1_compress, sp, SP_P, s2, 0
+    C3      crypto_bls_g1_mul, sp, SP_P, sp, SP_K, sp, SP_Q
+    G2      crypto_bls_g1_compress, sp, SP_Q, s2, 0
     li      a0, CRYPTO_OK
 9:  LEAVE   SP_SIZE
 END_FUNCTION crypto_bls_sk_to_pk
@@ -5091,8 +5096,8 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     C2      crypto_kzg_fr_neg, s2, VI_K, s2, VI_Y
     C2      crypto_kzg_fr_canonical, s2, VI_K, s2, VI_K
     G1_GEN  s4, 8
-    C3      crypto_bls_g1_mul, s4, 8, s4, 8, s2, VI_K
-    G3      crypto_bls_g1_add, s2, VI_C, s4, 8, s4, 8
+    C3      crypto_bls_g1_mul, s4, 8, s2, VI_K, s2, VI_WORK
+    G3      crypto_bls_g1_add, s2, VI_C, s2, VI_WORK, s4, 8
     G2_GEN  s4, 152
     C2      crypto_bls_g2_neg, s4, 152, s4, 152
     COPY    s4, 440, s2, VI_P, BLS_G1       # pair 2: (proof, [s] - [z])
@@ -5527,11 +5532,11 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     call    crypto_kzg_fr_neg
     C2      crypto_kzg_fr_canonical, s2, 0, s2, 0
     G1_GEN  s2, (VBB_TMP - VBB_K)
-    C3      crypto_bls_g1_mul, s2, (VBB_TMP - VBB_K), s2, (VBB_TMP - VBB_K), s2, 0
+    C3      crypto_bls_g1_mul, s2, (VBB_TMP - VBB_K), s2, 0, s2, (VBB_PAIRS - VBB_K)
     li      t0, BLS_G1
     mul     t1, s8, t0
     add     a0, s9, t1
-    addi    a1, s2, (VBB_TMP - VBB_K)
+    addi    a1, s2, (VBB_PAIRS - VBB_K)
     ld      a2, VBS_CM(sp)
     add     a2, a2, t1
     CALL_GLOBAL crypto_bls_g1_add
@@ -5623,7 +5628,7 @@ LOCAL_FUNCTION crypto_kzg_g1_fft
     slli    a1, t4, 5
     add     a1, s3, a1
     call    crypto_kzg_fr_canonical
-    C3      crypto_bls_g1_mul, s4, GF_T, s9, 0, s4, GF_K
+    C3      crypto_bls_g1_mul, s9, 0, s4, GF_K, s4, GF_T
     G2      crypto_bls_g1_neg, s4, GF_T, s4, GF_N
     G3      crypto_bls_g1_add, s8, 0, s4, GF_N, s9, 0       # l - t
     G3      crypto_bls_g1_add, s8, 0, s4, GF_T, s8, 0       # l + t
@@ -7397,3 +7402,10 @@ LOCAL_FUNCTION crypto_bls_fp_pow
     li      a0, CRYPTO_OK
     LEAVE   FW_SIZE
 END_FUNCTION crypto_bls_fp_pow
+
+/* Canonical infinity for the fixed-round G1 scalar loop. */
+    .p2align 3
+.Lg1_mul_infinity:
+    .quad 0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
+    .quad 0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
+    .zero 48
