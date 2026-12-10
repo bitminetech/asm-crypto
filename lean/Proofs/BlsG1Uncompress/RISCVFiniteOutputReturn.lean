@@ -1,0 +1,94 @@
+import Proofs.BlsG1Uncompress.RISCVOutputReturn
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 4000000
+
+namespace Crypto.BlsG1Uncompress.RISCV64
+open Crypto.RISCV64 (CPU Addr Access)
+open Crypto.Poly1305.RISCV64 (PublicFlow CodeGrants savedOffset)
+open Crypto.HMACSHA256.RISCV64 (frameSlots)
+open Crypto.BlsFp2Sgn0.RISCV64 (execute)
+open Crypto.BlsFp12Conjugate (copiedRegion)
+open Crypto.BlsFp12Conjugate.RISCV64 (runCopy)
+
+def finiteZStored (base : Addr) (s : CPU) : CPU := runCopy (execute OneSite.finiteZ.setup s) 6
+
+structure FiniteZAccess (base : Addr) (s : CPU) : Prop where
+  oneValid : (copiedRegion (base + BitVec.ofNat 64 riscvOneDelta) 6).Valid
+  zValid : (copiedRegion (s.reg 2#5 + 96#64) 6).Valid
+  separate : (copiedRegion (s.reg 2#5 + 96#64) 6).Disjoint (copiedRegion (base + BitVec.ofNat 64 riscvOneDelta) 6)
+  oneRead : ∀ n < 6, (Access.read (base + BitVec.ofNat 64 riscvOneDelta + BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
+  zWrite : ∀ n < 6, (Access.write (s.reg 2#5 + 96#64 + BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
+  output : OutputCopyAccess s
+
+theorem finite_output_return_paired {base : Addr} {s t : CPU}
+    {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+    (pcS : s.pc = base + 0x16e#64) (pcT : t.pc = base + 0x16e#64)
+    (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
+    (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
+    (same : PublicFlow [0#5, 2#5, 18#5] s t)
+    (stack : s.reg 2#5 = t.reg 2#5) (output : s.reg 18#5 = t.reg 18#5)
+    (accessS : FiniteZAccess base s) (accessT : FiniteZAccess base t) :
+    ∃ events,
+      ExtendedReplay base polyChildren scalarChildren s events (returned true (outputCopied (finiteZStored base s))) ∧
+      ExtendedReplay base polyChildren scalarChildren t events (returned true (outputCopied (finiteZStored base t))) ∧
+      (∀ coordinate : Fin 3,
+        (Crypto.BlsFpNeg.ARM64.readWords (returned true (outputCopied (finiteZStored base s))).mem
+          (s.reg 18#5 + BitVec.ofNat 64 (48 * coordinate.val))).bytes =
+        (Crypto.BlsFpNeg.ARM64.readWords (finiteZStored base s).mem
+          (s.reg 2#5 + BitVec.ofNat 64 (48 * coordinate.val))).bytes) ∧
+      (∀ coordinate : Fin 3,
+        (Crypto.BlsFpNeg.ARM64.readWords (returned true (outputCopied (finiteZStored base t))).mem
+          (t.reg 18#5 + BitVec.ofNat 64 (48 * coordinate.val))).bytes =
+        (Crypto.BlsFpNeg.ARM64.readWords (finiteZStored base t).mem
+          (t.reg 2#5 + BitVec.ofNat 64 (48 * coordinate.val))).bytes) ∧
+      (returned true (outputCopied (finiteZStored base s))).reg 10#5 = 0#64 ∧
+      (returned true (outputCopied (finiteZStored base t))).reg 10#5 = 0#64 ∧
+      (returned true (outputCopied (finiteZStored base s))).reg 2#5 = s.reg 2#5 + 320#64 ∧
+      (returned true (outputCopied (finiteZStored base t))).reg 2#5 = t.reg 2#5 + 320#64 := by
+  obtain ⟨a, frontS, frontT⟩ := one_store_paired_with_words OneSite.finiteZ s t pcS pcT imageS imageT entryS entryT same
+    accessS.oneValid accessS.zValid accessT.zValid accessS.separate accessT.separate accessS.oneRead accessT.oneRead accessS.zWrite accessT.zWrite
+  have exitS := one_store_exit OneSite.finiteZ base s pcS accessS.oneValid accessS.zValid accessS.separate
+  have exitT := one_store_exit OneSite.finiteZ base t pcT accessT.oneValid accessT.zValid accessT.separate
+  have spS : (finiteZStored base s).reg 2#5 = s.reg 2#5 := exitS.2.1
+  have spT : (finiteZStored base t).reg 2#5 = t.reg 2#5 := exitT.2.1
+  have outS : (finiteZStored base s).reg 18#5 = s.reg 18#5 := exitS.2.2
+  have outT : (finiteZStored base t).reg 18#5 = t.reg 18#5 := exitT.2.2
+  have posS : (finiteZStored base s).pc = base + 0x192#64 := exitS.1
+  have posT : (finiteZStored base t).pc = base + 0x192#64 := exitT.1
+  obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
+  obtain ⟨it, et⟩ := frontT.keeps_code imageT entryT
+  have preservedS : OutputCopyAccess (finiteZStored base s) := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simpa only [spS] using accessS.output.sourceValid
+    · simpa only [outS] using accessS.output.destValid
+    · simpa only [spS, outS] using accessS.output.separate
+    · intro n hn; rw [spS]; exact frontS.keeps_access _ (accessS.output.readWords n hn)
+    · intro n hn; rw [outS]; exact frontS.keeps_access _ (accessS.output.writeWords n hn)
+    · intro slot hit; rw [spS]; exact frontS.keeps_access _ (accessS.output.frame slot hit)
+  have preservedT : OutputCopyAccess (finiteZStored base t) := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simpa only [spT] using accessT.output.sourceValid
+    · simpa only [outT] using accessT.output.destValid
+    · simpa only [spT, outT] using accessT.output.separate
+    · intro n hn; rw [spT]; exact frontT.keeps_access _ (accessT.output.readWords n hn)
+    · intro n hn; rw [outT]; exact frontT.keeps_access _ (accessT.output.writeWords n hn)
+    · intro slot hit; rw [spT]; exact frontT.keeps_access _ (accessT.output.frame slot hit)
+  have flow : PublicFlow [0#5, 2#5, 18#5] (finiteZStored base s) (finiteZStored base t) := by
+    refine ⟨posS.trans posT.symm, ?_⟩
+    intro r hit; simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
+    rcases hit with rfl | rfl | rfl
+    · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
+    · exact spS.trans (stack.trans spT.symm)
+    · exact outS.trans (output.trans outT.symm)
+  obtain ⟨b, backS, backT, coordS, coordT, statusS, statusT, endS, endT⟩ :=
+    output_return_paired posS posT is it es et flow (spS.trans (stack.trans spT.symm)) preservedS preservedT
+  have pathS : ExtendedReplay base polyChildren scalarChildren s a (finiteZStored base s) := by
+    simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly frontS.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
+  have pathT : ExtendedReplay base polyChildren scalarChildren t a (finiteZStored base t) := by
+    simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly frontT.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
+  simp only [outS, spS] at coordS endS
+  simp only [outT, spT] at coordT endT
+  exact ⟨_, pathS.append backS, pathT.append backT, coordS, coordT, statusS, statusT, endS, endT⟩
+
+end Crypto.BlsG1Uncompress.RISCV64
