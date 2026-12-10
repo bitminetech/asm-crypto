@@ -57,7 +57,7 @@ theorem sign_standard_call_paired {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x138#64) (pcT : t.pc = base + 0x138#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events {s.put 1#5 (signStandardResume base) with pc := signStandardTarget base} ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events {s.put 1#5 (signStandardResume base) with pc := signStandardTarget base} ∧
       Replay base t events {t.put 1#5 (signStandardResume base) with pc := signStandardTarget base} := by
   have dataS : DataGrants [signStandardCall] s := DataGrants.no_memory _ _ (by decide +kernel)
   have dataT : DataGrants [signStandardCall] t := DataGrants.no_memory _ _ (by decide +kernel)
@@ -70,7 +70,7 @@ theorem sign_standard_call_paired {base : Addr} (s t : CPU)
   change Replay base t _ (signStandardCall.step t) at right
   rw [sign_standard_call_effect base s pcS] at left
   rw [sign_standard_call_effect base t pcT] at right
-  exact ⟨_, left, right⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide), left, right⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
 
@@ -118,7 +118,7 @@ theorem sign_standard_entry_trace {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x134#64) (pcT : t.pc = base + 0x134#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (signStandardEntered base s) ∧ Replay base t events (signStandardEntered base t) := by
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (signStandardEntered base s) ∧ Replay base t events (signStandardEntered base t) := by
   have ds : DataGrants signStandardSetup s := DataGrants.no_memory _ _ (by decide +kernel)
   have dt : DataGrants signStandardSetup t := DataGrants.no_memory _ _ (by decide +kernel)
   have left := fragment_replay sign_standard_setup_checked pcS imageS entryS ds
@@ -132,7 +132,7 @@ theorem sign_standard_entry_trace {base : Addr} (s t : CPU)
     rw [(sign_standard_setup_effect s).pc, pcS, BitVec.add_assoc]; rfl
   have pt : (execute signStandardSetup t).pc = base + 0x138#64 := by
     rw [(sign_standard_setup_effect t).pc, pcT, BitVec.add_assoc]; rfl
-  obtain ⟨b, callS, callT⟩ := sign_standard_call_paired _ _ ps pt is it es et
-  exact ⟨_, left.append callS, right.append callT⟩
+  obtain ⟨b, bLen, callS, callT⟩ := sign_standard_call_paired _ _ ps pt is it es et
+  exact ⟨_, (by rw [List.length_append, Crypto.AES128CTR.RISCV64.observations_length]; have setup := (by decide : signStandardSetup.length ≤ 100); omega), left.append callS, right.append callT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

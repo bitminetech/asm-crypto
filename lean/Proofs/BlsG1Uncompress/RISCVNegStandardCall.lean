@@ -39,7 +39,7 @@ theorem neg_standard_paired_call {base : Addr} {s t : CPU}
     (ht : NegLocal (negStandardTarget base) (negStandardEntered base t))
     (stack : s.reg 2#5 = t.reg 2#5) :
     ∃ events,
-      Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpNeg.StandardImage.riscvInstructions (negStandardTarget base)
+      events.length ≤ 5000 ∧ Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpNeg.StandardImage.riscvInstructions (negStandardTarget base)
         (negStandardEntered base s) events (runDecoded genericCode (negStandardEntered base s)) ∧
       Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpNeg.StandardImage.riscvInstructions (negStandardTarget base)
         (negStandardEntered base t) events (runDecoded genericCode (negStandardEntered base t)) ∧
@@ -55,7 +55,7 @@ theorem neg_standard_paired_call {base : Addr} {s t : CPU}
       (runDecoded genericCode (negStandardEntered base t)).reg 2#5 = t.reg 2#5 := by
   let left := neg_local_actual hs
   let right := neg_local_actual ht
-  obtain ⟨events, runS, runT, _, _, retS, retT, spS, spT, statusS, statusT, _, _⟩ :=
+  obtain ⟨events, eventsLen, runS, runT, _, _, retS, retT, spS, spT, statusS, statusT, _, _⟩ :=
     standard_neg_paired left right (neg_standard_public base s t stack)
   have vS := standard_neg_value left
   have vT := standard_neg_value right
@@ -67,7 +67,7 @@ theorem neg_standard_paired_call {base : Addr} {s t : CPU}
     funext p; unfold memoryWords; rw [regsT.2.2.2.2.2]
   rw [regsS.2.2.2.2.1, regsS.2.2.2.1, memS] at vS
   rw [regsT.2.2.2.2.1, regsT.2.2.2.1, memT] at vT
-  exact ⟨events, runS, runT, vS, vT, statusS, statusT, by simpa only [regsS.2.1] using retS,
+  exact ⟨events, eventsLen, runS, runT, vS, vT, statusS, statusT, by simpa only [regsS.2.1] using retS,
     by simpa only [regsT.2.1] using retT, spS.trans regsS.2.2.1, spT.trans regsT.2.2.1⟩
 
 
@@ -82,7 +82,7 @@ theorem neg_standard_call_trace {base : Addr} {s t : CPU}
     (ht : NegLocal (negStandardTarget base) (negStandardEntered base t))
     (stack : s.reg 2#5 = t.reg 2#5) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ 5200 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       (memoryWords outS (s.reg 2#5 + 48#64)).value =
         Crypto.BlsFpNeg.ethlibReference (memoryWords s (s.reg 2#5 + 144#64)).bytes ∧
@@ -93,8 +93,8 @@ theorem neg_standard_call_trace {base : Addr} {s t : CPU}
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
       outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
       outS = runDecoded genericCode (negStandardEntered base s) ∧ outT = runDecoded genericCode (negStandardEntered base t) := by
-  obtain ⟨a, preS, preT⟩ := neg_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
-  obtain ⟨b, runS, runT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT⟩ :=
+  obtain ⟨a, aLen, preS, preT⟩ := neg_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
+  obtain ⟨b, bLen, runS, runT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT⟩ :=
     neg_standard_paired_call hs ht stack
   have pathS : ExtendedReplay base polyChildren scalarChildren s (a ++ b) (runDecoded genericCode (negStandardEntered base s)) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed
@@ -102,6 +102,6 @@ theorem neg_standard_call_trace {base : Addr} {s t : CPU}
   have pathT : ExtendedReplay base polyChildren scalarChildren t (a ++ b) (runDecoded genericCode (negStandardEntered base t)) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed
       (StandardMixedReplay.poly preT.linked (StandardMixedReplay.scalar member runT (StandardMixedReplay.nil _))) (ExtendedReplay.nil _)
-  exact ⟨_, _, _, pathS, pathT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT, neg_call_saved_output base s, neg_call_saved_output base t, rfl, rfl⟩
+  exact ⟨_, _, _, (by simp only [List.length_append]; omega), pathS, pathT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT, neg_call_saved_output base s, neg_call_saved_output base t, rfl, rfl⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

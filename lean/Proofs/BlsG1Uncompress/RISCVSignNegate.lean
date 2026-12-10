@@ -28,7 +28,7 @@ theorem sign_negate_after {base : Addr} {s t readyS readyT : CPU} {seen : List (
     (boundS : (memoryWords readyS (s.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus)
     (boundT : (memoryWords readyT (t.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ seen.length + 5400 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       (memoryWords outS (s.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (memoryWords readyS (s.reg 2#5 + 48#64)).bytes ∧
       (memoryWords outT (t.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (memoryWords readyT (t.reg 2#5 + 48#64)).bytes ∧
@@ -38,7 +38,7 @@ theorem sign_negate_after {base : Addr} {s t readyS readyT : CPU} {seen : List (
       outS.reg 18#5 = readyS.reg 18#5 ∧ outT.reg 18#5 = readyT.reg 18#5 ∧
       Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 2#5) = Crypto.BlsFpNeg.ARM64.readWords readyS.mem (s.reg 2#5) ∧
       Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 2#5) = Crypto.BlsFpNeg.ARM64.readWords readyT.mem (t.reg 2#5) := by
-  obtain ⟨a, left, right, frontS, frontT, _, dest, spS, spT, memS, memT, outS0, outT0⟩ :=
+  obtain ⟨a, left, right, aLen, frontS, frontT, _, dest, spS, spT, memS, memT, outS0, outT0⟩ :=
     sign_dispatch_after runS runT pcS pcT stackS stackT sameStack header sign imageS imageT entryS entryT readsS readsT
   obtain ⟨pcL, pcR⟩ := dest different
   obtain ⟨is, es⟩ := frontS.keeps_wrapper imageS entryS
@@ -58,7 +58,7 @@ theorem sign_negate_after {base : Addr} {s t readyS readyT : CPU} {seen : List (
   have rightBound : (memoryWords right (right.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus := by
     rw [spT]; change (Crypto.BlsFpNeg.ARM64.readWords right.mem (t.reg 2#5 + 48#64)).value < _
     rw [memT]; exact boundT
-  obtain ⟨b, outS, outT, backS, backT, valueS, valueT, statusS, statusT, retS, retT, endS, endT, savedS, savedT, frameS, frameT⟩ :=
+  obtain ⟨b, outS, outT, bLen, backS, backT, valueS, valueT, statusS, statusT, retS, retT, endS, endT, savedS, savedT, frameS, frameT⟩ :=
     neg_copy_call_with_resources member pcL pcR is it es et flow (spS.trans (sameStack.trans spT.symm)) resS resT leftBound rightBound
   rw [spS] at valueS
   rw [spT] at valueT
@@ -70,7 +70,7 @@ theorem sign_negate_after {base : Addr} {s t readyS readyT : CPU} {seen : List (
   rw [memT] at valueT
   rw [spS, memS] at frameS
   rw [spT, memT] at frameT
-  exact ⟨_, outS, outT, frontS.append backS, frontT.append backT, valueS, valueT, statusS, statusT, retS, retT,
+  exact ⟨_, outS, outT, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT, valueS, valueT, statusS, statusT, retS, retT,
     endS.trans spS, endT.trans spT, savedS.trans outS0, savedT.trans outT0, frameS, frameT⟩
 
 theorem sign_negate_reference {base : Addr} {s t readyS readyT : CPU} {seen : List (List Access)}
@@ -94,7 +94,7 @@ theorem sign_negate_reference {base : Addr} {s t readyS readyT : CPU} {seen : Li
     (valS : (memoryWords readyS (s.reg 2#5 + 48#64)).value = yS)
     (valT : (memoryWords readyT (t.reg 2#5 + 48#64)).value = yT) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ seen.length + 5400 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       (memoryWords outS (s.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (EthLib.Base.ByteOrder.toLE 48 yS) ∧
       (memoryWords outT (t.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (EthLib.Base.ByteOrder.toLE 48 yT) ∧
@@ -108,11 +108,11 @@ theorem sign_negate_reference {base : Addr} {s t readyS readyT : CPU} {seen : Li
     rw [valS]; exact sqrt_reference_canonical rootS
   have boundT : (memoryWords readyT (t.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus := by
     rw [valT]; exact sqrt_reference_canonical rootT
-  obtain ⟨events, outS, outT, runS, runT, resultS, resultT, statusS, statusT, retS, retT, spS, spT, savedS, savedT, frameS, frameT⟩ :=
+  obtain ⟨events, outS, outT, eventsLen, runS, runT, resultS, resultT, statusS, statusT, retS, retT, spS, spT, savedS, savedT, frameS, frameT⟩ :=
     sign_negate_after member runS runT pcS pcT stackS stackT sameStack header sign different imageS imageT entryS entryT
       readsS readsT hs ht boundS boundT
   rw [sign_input_bytes _ yS valS] at resultS
   rw [sign_input_bytes _ yT valT] at resultT
-  exact ⟨events, outS, outT, runS, runT, resultS, resultT, statusS, statusT, retS, retT, spS, spT, savedS, savedT, frameS, frameT⟩
+  exact ⟨events, outS, outT, eventsLen, runS, runT, resultS, resultT, statusS, statusT, retS, retT, spS, spT, savedS, savedT, frameS, frameT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

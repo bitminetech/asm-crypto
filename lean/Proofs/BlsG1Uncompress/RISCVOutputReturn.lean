@@ -32,7 +32,7 @@ theorem output_return_paired {base : Addr} {s t : CPU}
     (stack : s.reg 2#5 = t.reg 2#5)
     (accessS : OutputCopyAccess s) (accessT : OutputCopyAccess t) :
     ∃ events,
-      ExtendedReplay base polyChildren scalarChildren s events (returned true (outputCopied s)) ∧
+      events.length ≤ 300 ∧ ExtendedReplay base polyChildren scalarChildren s events (returned true (outputCopied s)) ∧
       ExtendedReplay base polyChildren scalarChildren t events (returned true (outputCopied t)) ∧
       (∀ coordinate : Fin 3,
         (Crypto.BlsFpNeg.ARM64.readWords (returned true (outputCopied s)).mem
@@ -54,7 +54,7 @@ theorem output_return_paired {base : Addr} {s t : CPU}
   have pt := output_copy_positions base t pcT accessT.sourceValid accessT.destValid accessT.separate
   have ds := output_loop_grants s accessS.sourceValid accessS.destValid accessS.separate accessS.readWords accessS.writeWords
   have dt := output_loop_grants t accessT.sourceValid accessT.destValid accessT.separate accessT.readWords accessT.writeWords
-  obtain ⟨a, frontS, frontT⟩ := output_copy_paired s t pcS pcT imageS imageT entryS entryT same ps.1 pt.1 ds dt
+  obtain ⟨a, aLen, frontS, frontT⟩ := output_copy_paired s t pcS pcT imageS imageT entryS entryT same ps.1 pt.1 ds dt
   obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := frontT.keeps_code imageT entryT
   have spS : (outputCopied s).reg 2#5 = s.reg 2#5 := ps.2.2
@@ -71,7 +71,7 @@ theorem output_return_paired {base : Addr} {s t : CPU}
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (frontS.linked.append tailS.linked) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   have pathT : ExtendedReplay base polyChildren scalarChildren t (a ++ b) (returned true (outputCopied t)) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (frontT.linked.append tailT.linked) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
-  refine ⟨_, pathS, pathT, ?_, ?_, (returned_effect true _).1, (returned_effect true _).1, ?_, ?_,
+  refine ⟨_, (by simp only [List.length_append]; omega), pathS, pathT, ?_, ?_, (returned_effect true _).1, (returned_effect true _).1, ?_, ?_,
     restored_slots true (outputCopied s) spS, restored_slots true (outputCopied t) spT⟩
   · intro coordinate
     rw [(returned_effect true _).2.2]

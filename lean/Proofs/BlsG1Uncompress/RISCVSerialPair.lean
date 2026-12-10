@@ -19,12 +19,22 @@ theorem serial_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
     (ramT : ∀ p, (scope base t).protected p → RAMWindow p 1)
     (writableS : (Crypto.BlsG1Uncompress.reference (callerBytes s)).isSome = true → OutputWritable s)
     (writableT : (Crypto.BlsG1Uncompress.reference (callerBytes t)).isSome = true → OutputWritable t) :
-    ∃ events left right, LinkedRun base (proofView base s) events left ∧
+    ∃ events left right, events.length ≤ instructionBound ∧ LinkedRun base (proofView base s) events left ∧
       LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right ∧
       SerialABI s left ∧ SerialABI t right := by
+  have widen {n : Nat} (small : n ≤ 1200) :
+      (∃ events left right, events.length ≤ n ∧ LinkedRun base (proofView base s) events left ∧
+        LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right ∧
+        SerialABI s left ∧ SerialABI t right) →
+      ∃ events left right, events.length ≤ instructionBound ∧ LinkedRun base (proofView base s) events left ∧
+        LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right ∧
+        SerialABI s left ∧ SerialABI t right := by
+    rintro ⟨events, left, right, count, rest⟩
+    exact ⟨events, left, right, count.trans (small.trans (by decide)), rest⟩
   let head := s.mem.read8 (s.reg 10#5)
   by_cases compressed : head.zeroExtend 64 &&& 128#64 = 0#64
-  · exact header_rejected_paired pcS pcT same memoryS memoryT imageS imageT (Or.inl compressed)
+  · apply widen (n := 800) (by decide)
+    exact header_rejected_paired pcS pcT same memoryS memoryT imageS imageT (Or.inl compressed)
   by_cases finite : head.zeroExtend 64 &&& 64#64 = 0#64
   · apply finite_paired pcS pcT same memoryS memoryT imageS imageT ramS ramT
     · rw [caller_header]
@@ -39,11 +49,14 @@ theorem serial_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
     · have accepted : (Crypto.BlsG1Uncompress.reference (callerBytes s)).isSome = true := by
         rw [valid_infinity_reference (callerBytes s) ((caller_header s).trans (congrArg UInt8.ofBitVec h)) tail]
         rfl
+      apply widen (n := 1200) (by decide)
       exact infinity_paired pcS pcT same memoryS memoryT imageS imageT (writableS accepted)
         (writableT ((congrArg (fun input => (Crypto.BlsG1Uncompress.reference input).isSome) same.bytes).symm.trans accepted))
         h tail
-    · exact header_rejected_paired pcS pcT same memoryS memoryT imageS imageT (Or.inr (Or.inr ⟨h, tail⟩))
-  · exact header_rejected_paired pcS pcT same memoryS memoryT imageS imageT
+    · apply widen (n := 800) (by decide)
+      exact header_rejected_paired pcS pcT same memoryS memoryT imageS imageT (Or.inr (Or.inr ⟨h, tail⟩))
+  · apply widen (n := 800) (by decide)
+    exact header_rejected_paired pcS pcT same memoryS memoryT imageS imageT
       (Or.inr (Or.inl ⟨compressed, finite, canonical⟩))
 
 end Crypto.BlsG1Uncompress.RISCV64

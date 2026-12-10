@@ -121,6 +121,8 @@ theorem finite_stage_restore {base : Addr} {s out : CPU} {initial events : List 
   exact ⟨restored, (ExtendedReplay.ofLinked front.linked).append tail, result.restore_view seen, abi.view_origin⟩
 
 
+def instructionBound : Nat := Crypto.BlsFpSqrt.RISCV64.Standard.instructionBound + 33000
+
 theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc = base)
     (same : SamePublic s t)
     (memoryS : CallerMemory s) (memoryT : CallerMemory t)
@@ -131,7 +133,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
     (finite : (callerBytes s)[0] &&& 0x40 = 0)
     (writableS : (Crypto.BlsG1Uncompress.reference (callerBytes s)).isSome = true → OutputWritable s)
     (writableT : (Crypto.BlsG1Uncompress.reference (callerBytes t)).isSome = true → OutputWritable t) :
-    ∃ events left right, LinkedRun base (proofView base s) events left ∧
+    ∃ events left right, events.length ≤ instructionBound ∧ LinkedRun base (proofView base s) events left ∧
       LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right ∧
       SerialABI s left ∧ SerialABI t right := by
   let a := proofView base s
@@ -165,7 +167,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       simpa only [x, y, view_register] using flow.regs r hit
   have copyA := ctxA.copy_input
   have copyB := ctxB.copy_input
-  obtain ⟨_, _, parseA, parseB⟩ := finite_parser_paired x y locA locB ctxA.wrapper.1 ctxB.wrapper.1
+  obtain ⟨parseEvents, parseLen, parseA, parseB⟩ := finite_parser_paired x y locA locB ctxA.wrapper.1 ctxB.wrapper.1
     ctxA.wrapper.2 ctxB.wrapper.2 stagedFlow copyA copyB
   have stack := stagedFlow.regs 2#5 (by decide)
   have output := stagedFlow.regs 18#5 (by decide)
@@ -204,7 +206,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       (congrArg Crypto.BlsFpFromBytes.reference parseSame).symm.trans decodedA
     cases root : Crypto.BlsFpSqrt.reference (ofLE (rhs decoded)) with
     | none =>
-      obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB, _, _, resultA, resultB, slotsA, slotsB⟩ :=
+      obtain ⟨seen, l, r, seenLen, runA, runB, codeA, codeB, spA, spB, _, _, resultA, resultB, slotsA, slotsB⟩ :=
         finite_parser_sqrt_reject_return (parser_linked base) nested (multiply_linked base) cube (add_linked base)
           copyA copyB ctxA.parser ctxB.parser parseA parseB stack goodA goodB
           ctxA.wrapper.1 ctxB.wrapper.1 ctxA.wrapper.2 ctxB.wrapper.2
@@ -213,7 +215,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
           compressed (same.bytes ▸ compressed) finite (same.bytes ▸ finite) inputA inputB ctxA.restore_grants ctxB.restore_grants
       obtain ⟨ll, pathA, ra, abiA⟩ := finite_stage_restore memoryS frontA runA (result_reject resultA codeA (completeStackA l spA)) slotsA
       obtain ⟨rr, pathB, rb, abiB⟩ := finite_stage_restore memoryT frontB runB (result_reject resultB codeB (completeStackB r spB)) slotsB
-      exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb, abiA, abiB⟩
+      exact ⟨initial ++ seen, ll, rr, by unfold instructionBound; simp only [List.length_append]; omega, pathA, pathB, ra, rb, abiA, abiB⟩
     | some value =>
       have inputAccepted := finite_input_success (callerBytes s) decoded value compressed finite
         ((congrArg Crypto.BlsFpFromBytes.reference inputA).symm.trans decodedA) root
@@ -221,7 +223,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
         congrArg Option.isSome inputAccepted
       have acceptedB : (Crypto.BlsG1Uncompress.reference (callerBytes t)).isSome = true :=
         (congrArg (fun input => (Crypto.BlsG1Uncompress.reference input).isSome) same.bytes).symm.trans acceptedA
-      obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB, resultA, resultB, slotsA, slotsB⟩ :=
+      obtain ⟨seen, l, r, seenLen, runA, runB, codeA, codeB, spA, spB, resultA, resultB, slotsA, slotsB⟩ :=
         finite_parser_linked_success (parser_linked base) nested (multiply_linked base) cube (add_linked base)
           copyA copyB ctxA.parser ctxB.parser parseA parseB stack goodA goodB
           ctxA.wrapper.1 ctxB.wrapper.1 ctxA.wrapper.2 ctxB.wrapper.2
@@ -236,7 +238,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       rw [outB] at resultB
       obtain ⟨ll, pathA, ra, abiA⟩ := finite_stage_restore memoryS frontA runA (result_accept resultA codeA (completeStackA l spA)) slotsA
       obtain ⟨rr, pathB, rb, abiB⟩ := finite_stage_restore memoryT frontB runB (result_accept resultB codeB (completeStackB r spB)) slotsB
-      exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb, abiA, abiB⟩
+      exact ⟨initial ++ seen, ll, rr, by unfold instructionBound; simp only [List.length_append]; omega, pathA, pathB, ra, rb, abiA, abiB⟩
   · have badA := fun h => good (validA.mp h)
     have badB := fun h => good (parseSame.symm ▸ validB.mp h)
     obtain ⟨seen, l, r, seenLen, runA, runB, codeA, codeB, spA, spB, slotsA, slotsB⟩ :=
@@ -251,6 +253,6 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       (result_reject resultA codeA (completeStackA l spA)) slotsA
     obtain ⟨rr, pathB, rb, abiB⟩ := finite_stage_restore memoryT frontB (ExtendedReplay.ofLinked runB)
       (result_reject resultB codeB (completeStackB r spB)) slotsB
-    exact ⟨initial ++ seen, ll, rr, pathA, pathB, ra, rb, abiA, abiB⟩
+    exact ⟨initial ++ seen, ll, rr, by unfold instructionBound; simp only [List.length_append]; omega, pathA, pathB, ra, rb, abiA, abiB⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

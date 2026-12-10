@@ -65,7 +65,7 @@ theorem standard_neg_replay {base : Addr} {s : CPU} (h : StandardNegActual base 
 theorem standard_neg_paired {base : Addr} {s t : CPU}
     (hs : StandardNegActual base s) (ht : StandardNegActual base t) (shared : EntryPublic s t) :
     ∃ events,
-      Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpNeg.StandardImage.riscvInstructions base s events (runDecoded genericCode s) ∧
+      events.length ≤ 5000 ∧ Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpNeg.StandardImage.riscvInstructions base s events (runDecoded genericCode s) ∧
       Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpNeg.StandardImage.riscvInstructions base t events (runDecoded genericCode t) ∧
       (runDecoded genericCode s).mem = Crypto.BlsFpNeg.RISCV64.Standard.Actual.writeResult s.mem (s.reg 11#5) (negateWords (memoryWords s (s.reg 10#5))) ∧
       (runDecoded genericCode t).mem = Crypto.BlsFpNeg.RISCV64.Standard.Actual.writeResult t.mem (t.reg 11#5) (negateWords (memoryWords t (t.reg 10#5))) ∧
@@ -78,6 +78,6 @@ theorem standard_neg_paired {base : Addr} {s t : CPU}
   obtain ⟨left, lm, lp, lsp, ls, lv⟩ := standard_neg_replay hs
   obtain ⟨right, rm, rp, rsp, rs, rv⟩ := standard_neg_replay ht
   rw [← entry_public shared] at right
-  exact ⟨_, left, right, lm, rm, lp, rp, lsp, rsp, ls, rs, lv, rv⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide +kernel), left, right, lm, rm, lp, rp, lsp, rsp, ls, rs, lv, rv⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

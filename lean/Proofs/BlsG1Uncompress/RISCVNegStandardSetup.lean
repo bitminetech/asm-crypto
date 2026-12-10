@@ -57,7 +57,7 @@ theorem neg_standard_call_paired {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x16a#64) (pcT : t.pc = base + 0x16a#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events {s.put 1#5 (negStandardResume base) with pc := negStandardTarget base} ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events {s.put 1#5 (negStandardResume base) with pc := negStandardTarget base} ∧
       Replay base t events {t.put 1#5 (negStandardResume base) with pc := negStandardTarget base} := by
   have dataS : DataGrants [negStandardCall] s := DataGrants.no_memory _ _ (by decide +kernel)
   have dataT : DataGrants [negStandardCall] t := DataGrants.no_memory _ _ (by decide +kernel)
@@ -70,7 +70,7 @@ theorem neg_standard_call_paired {base : Addr} (s t : CPU)
   change Replay base t _ (negStandardCall.step t) at right
   rw [neg_standard_call_effect base s pcS] at left
   rw [neg_standard_call_effect base t pcT] at right
-  exact ⟨_, left, right⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide), left, right⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
 
@@ -118,7 +118,7 @@ theorem neg_standard_entry_trace {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x166#64) (pcT : t.pc = base + 0x166#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (negStandardEntered base s) ∧ Replay base t events (negStandardEntered base t) := by
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (negStandardEntered base s) ∧ Replay base t events (negStandardEntered base t) := by
   have ds : DataGrants negStandardSetup s := DataGrants.no_memory _ _ (by decide +kernel)
   have dt : DataGrants negStandardSetup t := DataGrants.no_memory _ _ (by decide +kernel)
   have left := fragment_replay neg_standard_setup_checked pcS imageS entryS ds
@@ -132,7 +132,7 @@ theorem neg_standard_entry_trace {base : Addr} (s t : CPU)
     rw [(neg_standard_setup_effect s).pc, pcS, BitVec.add_assoc]; rfl
   have pt : (execute negStandardSetup t).pc = base + 0x16a#64 := by
     rw [(neg_standard_setup_effect t).pc, pcT, BitVec.add_assoc]; rfl
-  obtain ⟨b, callS, callT⟩ := neg_standard_call_paired _ _ ps pt is it es et
-  exact ⟨_, left.append callS, right.append callT⟩
+  obtain ⟨b, bLen, callS, callT⟩ := neg_standard_call_paired _ _ ps pt is it es et
+  exact ⟨_, (by rw [List.length_append, Crypto.AES128CTR.RISCV64.observations_length]; have setup := (by decide : negStandardSetup.length ≤ 100); omega), left.append callS, right.append callT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

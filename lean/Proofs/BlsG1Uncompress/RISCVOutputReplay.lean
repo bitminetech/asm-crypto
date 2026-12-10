@@ -54,7 +54,7 @@ theorem output_copy_paired {base : Addr} (s t : CPU)
     (posT : ∀ n < 18, (runCopy (execute outputSetup t) n).pc = base + 0x198#64)
     (dataS : ∀ n < 18, DataGrants copyLoop (runCopy (execute outputSetup s) n))
     (dataT : ∀ n < 18, DataGrants copyLoop (runCopy (execute outputSetup t) n)) :
-    ∃ events, Replay base s events (runCopy (execute outputSetup s) 18) ∧
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (runCopy (execute outputSetup s) 18) ∧
       Replay base t events (runCopy (execute outputSetup t) 18) := by
   have firstS := fragment_replay output_setup_checked pcS imageS entryS (DataGrants.no_memory outputSetup s (by decide +kernel))
   have firstT := fragment_replay output_setup_checked pcT imageT entryT (DataGrants.no_memory outputSetup t (by decide +kernel))
@@ -63,7 +63,7 @@ theorem output_copy_paired {base : Addr} (s t : CPU)
   obtain ⟨is, es⟩ := firstS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := firstT.keeps_code imageT entryT
   obtain ⟨loopS, loopT, _⟩ := output_loop_paired _ _ is it es et flow.2 posS posT dataS dataT 18 (by decide)
-  exact ⟨observations outputSetup s ++ copyEvents (execute outputSetup s) 18, firstS.append loopS, firstT.append loopT⟩
+  exact ⟨observations outputSetup s ++ copyEvents (execute outputSetup s) 18, (by simp only [copyEvents, List.length_append, List.length_nil, Crypto.AES128CTR.RISCV64.observations_length]; decide), firstS.append loopS, firstT.append loopT⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in

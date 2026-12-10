@@ -120,19 +120,19 @@ theorem ambient_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc
     (writableS : OutputWritable s) (writableT : OutputWritable t)
     (tick : Nat) {mS mT : Machine} (boardS : ScalarBoard mS) (boardT : ScalarBoard mT)
     (startS : StateAgrees mS s) (startT : StateAgrees mT t) :
-    ∃ events nS nT outS outT, SailResult base s envS tick mS events nS outS ∧
+    ∃ events nS nT outS outT, events.length ≤ instructionBound ∧ SailResult base s envS tick mS events nS outS ∧
       SailResult base t envT tick mT events nT outT := by
   have sameRef := congrArg Crypto.BlsG1Uncompress.reference same.bytes
   by_cases bad : Crypto.BlsG1Uncompress.reference (callerBytes s) = none
-  · obtain ⟨events, left, right, runS, runT, resS, resT, abiS, abiT⟩ :=
+  · obtain ⟨events, left, right, count, runS, runT, resS, resT, abiS, abiT⟩ :=
       serial_reject_pair pcS pcT same memoryS memoryT imageS imageT ramS ramT bad
     obtain ⟨nS, outS, left⟩ := retire_reject_result memoryS imageS ramS envS tick boardS startS runS resS abiS bad
     obtain ⟨nT, outT, right⟩ := retire_reject_result memoryT imageT ramT envT tick boardT startT runT resT abiT (sameRef.symm.trans bad)
-    exact ⟨events, nS, nT, outS, outT, left, right⟩
-  · obtain ⟨events, left, right, runS, runT, resS, resT, abiS, abiT⟩ :=
+    exact ⟨events, nS, nT, outS, outT, count, left, right⟩
+  · obtain ⟨events, left, right, count, runS, runT, resS, resT, abiS, abiT⟩ :=
       serial_paired pcS pcT same memoryS memoryT imageS imageT ramS ramT (fun _ => writableS) (fun _ => writableT)
     obtain ⟨nS, outS, left⟩ := retire_serial_result memoryS imageS ramS envS tick boardS startS runS resS abiS bad
     obtain ⟨nT, outT, right⟩ := retire_serial_result memoryT imageT ramT envT tick boardT startT runT resT abiT (fun h => bad (sameRef.trans h))
-    exact ⟨events, nS, nT, outS, outT, left, right⟩
+    exact ⟨events, nS, nT, outS, outT, count, left, right⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

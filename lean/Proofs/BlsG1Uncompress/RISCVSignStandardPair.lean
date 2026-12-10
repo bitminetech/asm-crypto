@@ -46,7 +46,7 @@ theorem sign_standard_paired {base callerBase : Addr} {s t : CPU}
     (mulMember : (Crypto.BlsFpMul.Standard.riscvInstructions,
       Crypto.BlsFpCanonical.RISCV64.StandardCall.multiplyBase (canonicalBase base)) ∈ children) :
     ∃ events outS outT,
-      LinkedReplay callerBase children s events outS ∧ LinkedReplay callerBase children t events outT ∧
+      events.length ≤ 5000 ∧ LinkedReplay callerBase children s events outS ∧ LinkedReplay callerBase children t events outT ∧
       outS.mem.read64 (outputRegion s).base = Crypto.BlsFpSignBit.reference (readLimbs s.mem (inputRegion s).base).bytes ∧
       outT.mem.read64 (outputRegion t).base = Crypto.BlsFpSignBit.reference (readLimbs t.mem (inputRegion t).base).bytes ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
@@ -92,7 +92,7 @@ theorem sign_standard_paired {base callerBase : Addr} {s t : CPU}
       factsT
   change a₀ ++ a₁ ++ a₂ ++ a₃ ++ a₄ = b₀ ++ b₁ ++ b₂ ++ b₃ ++ b₄ at trace
   rw [← trace] at runT
-  exact ⟨_, outS, outT, runS, runT, valueS, valueT, eqS.1, eqT.1, eqS.2.1, eqT.2.1,
+  exact ⟨_, outS, outT, (by simp only [List.length_append, poly_replay_length pathA.start, poly_replay_length pathA.child.wrapper, poly_replay_length pathA.child.inner, poly_replay_length pathA.child.tail, poly_replay_length pathA.exit]; decide +kernel), runS, runT, valueS, valueT, eqS.1, eqT.1, eqS.2.1, eqT.2.1,
     eqS.2.2.1, eqT.2.2.1, eqS.2.2.2, eqT.2.2.2, frameS, frameT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

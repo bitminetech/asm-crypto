@@ -33,7 +33,7 @@ theorem neg_after_copy_caller {base : Addr} {s t : CPU}
   have pt := neg_copy_copy_positions base t pcT accessT.sourceValid accessT.destValid accessT.separate
   have ds := neg_copy_loop_grants s accessS.sourceValid accessS.destValid accessS.separate accessS.readWords accessS.writeWords
   have dt := neg_copy_loop_grants t accessT.sourceValid accessT.destValid accessT.separate accessT.readWords accessT.writeWords
-  obtain ⟨a, preS, preT⟩ := neg_copy_copy_paired s t pcS pcT imageS imageT entryS entryT same ps.1 pt.1 ds dt
+  obtain ⟨a, aLen, preS, preT⟩ := neg_copy_copy_paired s t pcS pcT imageS imageT entryS entryT same ps.1 pt.1 ds dt
   have runS : ExtendedReplay base polyChildren scalarChildren s a (negCopied s) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly preS.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   have runT : ExtendedReplay base polyChildren scalarChildren t a (negCopied t) := by
@@ -62,7 +62,7 @@ theorem neg_copy_call_with_resources {base : Addr} {s t : CPU}
     (hs : NegStandardResources base s) (ht : NegStandardResources base t)
     (boundS : (memoryWords s (s.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus)
     (boundT : (memoryWords t (t.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus) :
-    ∃ events outS outT,
+    ∃ events outS outT, events.length ≤ 5300 ∧
       ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       (memoryWords outS (s.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (memoryWords s (s.reg 2#5 + 48#64)).bytes ∧
@@ -75,13 +75,13 @@ theorem neg_copy_call_with_resources {base : Addr} {s t : CPU}
       Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 2#5) = Crypto.BlsFpNeg.ARM64.readWords t.mem (t.reg 2#5) := by
   obtain ⟨left, right⟩ := neg_after_copy_caller (polyChildren := polyChildren) (scalarChildren := scalarChildren)
     hs ht pcS pcT imageS imageT entryS entryT same boundS boundT
-  obtain ⟨ev, outS, outT, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT, regS, regT, idS, idT⟩ :=
+  obtain ⟨ev, outS, outT, evLen, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT, regS, regT, idS, idT⟩ :=
     neg_copy_call_trace member pcS pcT imageS imageT entryS entryT same stack
       (neg_copy_resources base s hs) (neg_copy_resources base t ht) left right
   have frameS := neg_copy_preserves_x (neg_copy_resources base s hs) hs.upper left
   have frameT := neg_copy_preserves_x (neg_copy_resources base t ht) ht.upper right
   rw [← idS] at frameS
   rw [← idT] at frameT
-  exact ⟨ev, outS, outT, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT, regS, regT, frameS, frameT⟩
+  exact ⟨ev, outS, outT, evLen, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT, regS, regT, frameS, frameT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

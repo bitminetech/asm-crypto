@@ -44,7 +44,14 @@ private theorem low_bytes (m : Arm64.Memory) (p : Addr) :
       m.read16 (p + 2) = 0#16 ∧ m.read8 (p + 1) = 0#8 := by
   have masked (b3 b2 b1 b0 : BitVec 8) :
       (b3 ++ b2 ++ b1 ++ b0).zeroExtend 64 >>> (8 : Nat) = 0#64 ↔
-        b3 ++ b2 = 0#(8 + 8) ∧ b1 = 0#8 := by bv_decide
+        b3 ++ b2 = 0#(8 + 8) ∧ b1 = 0#8 := by
+    simp only [← BitVec.toNat_inj, BitVec.toNat_zero, BitVec.toNat_ushiftRight,
+      BitVec.zeroExtend_eq_setWidth, BitVec.toNat_setWidth_of_le (by decide : 32 ≤ 64)]
+    repeat' rw [BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt (BitVec.isLt _), Nat.shiftLeft_eq]
+    rw [Nat.shiftRight_eq_div_pow]
+    change _ / 256 = 0 ↔ _ = 0 ∧ _ = 0
+    have low := b0.isLt
+    omega
   simp only [Arm64.Memory.read32, Arm64.Memory.read16, BitVec.add_assoc, BitVec.add_zero,
     show (2 : Addr) + 1#64 = 3#64 from rfl]
   exact masked (m.read8 (p + 3#64)) (m.read8 (p + 2#64)) (m.read8 (p + 1#64)) (m.read8 p)

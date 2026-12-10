@@ -16,7 +16,7 @@ abbrev parserBytes (base : Addr) (s : CPU) : FieldElement :=
 
 attribute [local irreducible] finiteParserEntered Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion
 
-theorem finite_parser_linked_success {base : Addr} {s t : CPU} {events : List (List Access)}
+theorem finite_parser_linked_success {base : Addr} {s t : CPU} {prefixEvents : List (List Access)}
     {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
     (parserMember : (Crypto.BlsFpFromBytes.Standard.riscvInstructions, parserTarget base) ∈ polyChildren)
     (nestedMember : (Crypto.BlsFpMul.Standard.riscvInstructions,
@@ -26,8 +26,8 @@ theorem finite_parser_linked_success {base : Addr} {s t : CPU} {events : List (L
     (addMember : (Crypto.BlsFpAdd.StandardImage.riscvInstructions, addStandardTarget base) ∈ scalarChildren)
     (accessS : FiniteCopyAccess s) (accessT : FiniteCopyAccess t)
     (ps : FiniteParserPlacement base s) (pt : FiniteParserPlacement base t)
-    (rs : Replay base s events (finiteParserEntered base s))
-    (rt : Replay base t events (finiteParserEntered base t))
+    (rs : Replay base s prefixEvents (finiteParserEntered base s))
+    (rt : Replay base t prefixEvents (finiteParserEntered base t))
     (sameStack : s.reg 2#5 = t.reg 2#5)
     (goodS : (parserChild (finite_parser_caller accessS ps rs)).valid)
     (goodT : (parserChild (finite_parser_caller accessT pt rt)).valid)
@@ -74,14 +74,14 @@ theorem finite_parser_linked_success {base : Addr} {s t : CPU} {events : List (L
       BitVec.ofNat 64 (decide (inputT[0]'(by decide) &&& 0x20 ≠ 0)).toNat)
     (negMember : (Crypto.BlsFpNeg.StandardImage.riscvInstructions, negStandardTarget base) ∈ scalarChildren) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ prefixEvents.length + Crypto.BlsFpSqrt.RISCV64.Standard.instructionBound + 32000 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 ∧
       Crypto.BlsG1Uncompress.reference inputS = some (readPoint outS.mem (s.reg 18#5)) ∧
       Crypto.BlsG1Uncompress.reference inputT = some (readPoint outT.mem (t.reg 18#5)) ∧
       RestoredSlots (s.reg 2#5) outS ∧ RestoredSlots (t.reg 2#5) outT := by
-  obtain ⟨events, outS, outT, pathS, pathT, yOutS, yOutT, codeS, codeT, spS, spT, xOutS, xOutT, zOutS, zOutT, slotsS, slotsT⟩ :=
+  obtain ⟨events, outS, outT, eventsLen, pathS, pathT, yOutS, yOutT, codeS, codeT, spS, spT, xOutS, xOutT, zOutS, zOutT, slotsS, slotsT⟩ :=
     finite_parser_sign_return parserMember nestedMember squareMember cubeMember addMember accessS accessT ps pt rs rt
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT sqrtS sqrtT
       decodedS decodedT refS refT signS signT signMember canonicalMember mulMember yS yT rootS rootT sameSign
@@ -95,7 +95,7 @@ theorem finite_parser_linked_success {base : Addr} {s t : CPU} {events : List (L
     ((congrArg Crypto.BlsFpFromBytes.reference maskedS).symm.trans refS) rootS
   have inputRefT := finite_input_success inputT decodedT yT flagsT.1 flagsT.2
     ((congrArg Crypto.BlsFpFromBytes.reference maskedT).symm.trans refT) rootT
-  exact ⟨events, outS, outT, pathS, pathT, codeS, codeT, spS, spT,
+  exact ⟨events, outS, outT, eventsLen, pathS, pathT, codeS, codeT, spS, spT,
     inputRefS.trans (congrArg some pointS.symm), inputRefT.trans (congrArg some pointT.symm), slotsS, slotsT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

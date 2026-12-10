@@ -61,7 +61,7 @@ theorem neg_copy_call_trace {base : Addr} {s t : CPU}
     (hs : NegLocal (negStandardTarget base) (negStandardEntered base (negCopied s)))
     (ht : NegLocal (negStandardTarget base) (negStandardEntered base (negCopied t))) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ 5300 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       (memoryWords outS (s.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (memoryWords s (s.reg 2#5 + 48#64)).bytes ∧
       (memoryWords outT (t.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (memoryWords t (t.reg 2#5 + 48#64)).bytes ∧
@@ -75,11 +75,11 @@ theorem neg_copy_call_trace {base : Addr} {s t : CPU}
   have pt := neg_copy_copy_positions base t pcT accessT.sourceValid accessT.destValid accessT.separate
   have ds := neg_copy_loop_grants s accessS.sourceValid accessS.destValid accessS.separate accessS.readWords accessS.writeWords
   have dt := neg_copy_loop_grants t accessT.sourceValid accessT.destValid accessT.separate accessT.readWords accessT.writeWords
-  obtain ⟨a, preS, preT⟩ := neg_copy_copy_paired s t pcS pcT imageS imageT entryS entryT same ps.1 pt.1 ds dt
+  obtain ⟨a, aLen, preS, preT⟩ := neg_copy_copy_paired s t pcS pcT imageS imageT entryS entryT same ps.1 pt.1 ds dt
   obtain ⟨is, es⟩ := preS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := preT.keeps_code imageT entryT
   have copiedStack : (negCopied s).reg 2#5 = (negCopied t).reg 2#5 := ps.2.2.trans (stack.trans pt.2.2.symm)
-  obtain ⟨b, outS, outT, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT, outputS, outputT, identityS, identityT⟩ :=
+  obtain ⟨b, outS, outT, bLen, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT, outputS, outputT, identityS, identityT⟩ :=
     neg_standard_call_trace member ps.2.1 pt.2.1 is it es et hs ht copiedStack
   have ws := neg_copied_root_words s accessS.sourceValid accessS.destValid accessS.separate
   have wt := neg_copied_root_words t accessT.sourceValid accessT.destValid accessT.separate
@@ -89,7 +89,7 @@ theorem neg_copy_call_trace {base : Addr} {s t : CPU}
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly preS.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   have runT : ExtendedReplay base polyChildren scalarChildren t a (negCopied t) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly preT.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
-  exact ⟨_, outS, outT, runS.append pathS, runT.append pathT, valS, valT, statusS, statusT, retS, retT,
+  exact ⟨_, outS, outT, (by simp only [List.length_append]; omega), runS.append pathS, runT.append pathT, valS, valT, statusS, statusT, retS, retT,
     spS.trans ps.2.2, spT.trans pt.2.2, outputS.trans (neg_copy_saved_output s), outputT.trans (neg_copy_saved_output t), identityS, identityT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

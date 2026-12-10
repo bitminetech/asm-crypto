@@ -15,7 +15,7 @@ theorem sqrt_status_paired {base : Addr} (s t : CPU)
     (status : s.reg 10#5 = t.reg 10#5)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (execute [StatusSite.sqrt.branch] s) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute [StatusSite.sqrt.branch] s) ∧
       Replay base t events (execute [StatusSite.sqrt.branch] t) ∧
       (execute [StatusSite.sqrt.branch] s).pc = (execute [StatusSite.sqrt.branch] t).pc := by
   have checked := status_checked .sqrt
@@ -34,7 +34,7 @@ theorem sqrt_status_paired {base : Addr} (s t : CPU)
     · exact status
   have trace := (public_fragment (ops := [StatusSite.sqrt.branch]) (selected := []) (by decide +kernel) same).1
   rw [← trace] at right
-  refine ⟨_, left, right, ?_⟩
+  refine ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide), left, right, ?_⟩
   rw [(route_status .sqrt s).pc, (route_status .sqrt t).pc, pcS, pcT, status]
 
 theorem sqrt_status_reject_pc {base : Addr} (s : CPU)

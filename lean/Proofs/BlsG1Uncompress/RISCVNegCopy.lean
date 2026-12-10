@@ -67,7 +67,7 @@ theorem neg_copy_copy_paired {base : Addr} (s t : CPU)
     (posT : ∀ n < 6, (runCopy (execute negCopySetup t) n).pc = base + 0x154#64)
     (dataS : ∀ n < 6, DataGrants copyLoop (runCopy (execute negCopySetup s) n))
     (dataT : ∀ n < 6, DataGrants copyLoop (runCopy (execute negCopySetup t) n)) :
-    ∃ events, Replay base s events (runCopy (execute negCopySetup s) 6) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (runCopy (execute negCopySetup s) 6) ∧
       Replay base t events (runCopy (execute negCopySetup t) 6) := by
   have firstS := fragment_replay neg_copy_setup_checked pcS imageS entryS (DataGrants.no_memory negCopySetup s (by decide +kernel))
   have firstT := fragment_replay neg_copy_setup_checked pcT imageT entryT (DataGrants.no_memory negCopySetup t (by decide +kernel))
@@ -76,7 +76,7 @@ theorem neg_copy_copy_paired {base : Addr} (s t : CPU)
   obtain ⟨is, es⟩ := firstS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := firstT.keeps_code imageT entryT
   obtain ⟨loopS, loopT, _⟩ := neg_copy_loop_paired _ _ is it es et flow.2 posS posT dataS dataT 6 (by decide)
-  exact ⟨observations negCopySetup s ++ copyEvents (execute negCopySetup s) 6, firstS.append loopS, firstT.append loopT⟩
+  exact ⟨observations negCopySetup s ++ copyEvents (execute negCopySetup s) 6, (by simp only [copyEvents, List.length_append, List.length_nil, Crypto.AES128CTR.RISCV64.observations_length]; decide), firstS.append loopS, firstT.append loopT⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in

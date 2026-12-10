@@ -27,7 +27,7 @@ theorem sign_after_extended {base : Addr} {s t readyS readyT : CPU}
     (boundS : (readLimbs readyS.mem (readyS.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus)
     (boundT : (readLimbs readyT.mem (readyT.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ seen.length + 5200 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       outS.mem.read64 (s.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs readyS.mem (s.reg 2#5 + 48#64)).bytes ∧
       outT.mem.read64 (t.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs readyT.mem (t.reg 2#5 + 48#64)).bytes ∧
@@ -45,11 +45,11 @@ theorem sign_after_extended {base : Addr} {s t readyS readyT : CPU}
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
   have stack : readyS.reg 2#5 = readyT.reg 2#5 := stackS.trans (sameStack.trans stackT.symm)
-  obtain ⟨suffix, outS, outT, pathS, pathT, valueS, valueT, preservedS, preservedT, codeS, codeT, retS, retT, spS, spT, ptrS, ptrT, headS, headT, xS, xT⟩ :=
+  obtain ⟨suffix, outS, outT, suffixLen, pathS, pathT, valueS, valueT, preservedS, preservedT, codeS, codeT, retS, retT, spS, spT, ptrS, ptrT, headS, headT, xS, xT⟩ :=
     sign_standard_call_trace signMember canonicalMember mulMember pcS pcT is it es et stack (by rw [stackS]; exact resS.upper) (by rw [stackT]; exact resT.upper) callerS callerT
   rw [stackS] at valueS preservedS xS
   rw [stackT] at valueT preservedT xT
-  exact ⟨seen ++ suffix, outS, outT, runS.append pathS, runT.append pathT, valueS, valueT, preservedS, preservedT,
+  exact ⟨seen ++ suffix, outS, outT, (by simp only [List.length_append]; omega), runS.append pathS, runT.append pathT, valueS, valueT, preservedS, preservedT,
     codeS, codeT, retS, retT, spS.trans stackS, spT.trans stackT, ptrS, ptrT, headS, headT, xS, xT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

@@ -1,3 +1,4 @@
+import Proofs.BlsG1Uncompress.RISCVWireBits
 import Proofs.BlsG1Uncompress.RISCVInvalidEntryReturn
 
 namespace Crypto.BlsG1Uncompress.RISCV64
@@ -87,9 +88,9 @@ theorem invalid_compressed_input_reference (s : CPU) (access : InvalidCompressed
       (Crypto.BlsG1Uncompress.ARM64.readMemoryBytes s.mem (s.reg 10#5)) = none := by
   apply invalid_compressed_reference
   simp only [Crypto.BlsG1Uncompress.ARM64.readMemoryBytes, Vector.getElem_ofFn, BitVec.add_zero]
-  have byte := access.bad
-  apply UInt8.toBitVec_inj.mp
-  simp only [UInt8.toBitVec_and, UInt8.toBitVec_ofBitVec, UInt8.toBitVec_ofNat] 
-  bv_decide
+  have law := wire_compressed (s.mem.read8 (s.reg 10#5))
+  by_contra h
+  exact law.mpr h access.bad
+
 
 end Crypto.BlsG1Uncompress.RISCV64

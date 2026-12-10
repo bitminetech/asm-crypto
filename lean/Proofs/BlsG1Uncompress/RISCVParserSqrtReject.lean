@@ -52,7 +52,7 @@ theorem finite_parser_sqrt_reject_return {base : Addr} {s t : CPU} {events : Lis
     (readsS : ∀ slot ∈ frameSlots, (Access.read (s.reg 2#5 + savedOffset 208 slot) .double).permitted s.mem = true)
     (readsT : ∀ slot ∈ frameSlots, (Access.read (t.reg 2#5 + savedOffset 208 slot) .double).permitted t.mem = true) :
     ∃ seen left right,
-      ExtendedReplay base polyChildren scalarChildren s seen left ∧
+      seen.length ≤ events.length + Crypto.BlsFpSqrt.RISCV64.Standard.instructionBound + 21100 ∧ ExtendedReplay base polyChildren scalarChildren s seen left ∧
       ExtendedReplay base polyChildren scalarChildren t seen right ∧
       left.reg 10#5 = 10#64 ∧ right.reg 10#5 = 10#64 ∧
       left.reg 2#5 = s.reg 2#5 + 320#64 ∧ right.reg 2#5 = t.reg 2#5 + 320#64 ∧
@@ -67,13 +67,13 @@ theorem finite_parser_sqrt_reject_return {base : Addr} {s t : CPU} {events : Lis
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT sqrtS sqrtT decodedS decodedT refS refT same
   have statusS : left.reg 10#5 = 10#64 := by rw [codeS, badS]; rfl
   have statusT : right.reg 10#5 = 10#64 := by rw [codeT, badT]; rfl
-  obtain ⟨events, outS, outT, pathS, pathT, codeS, codeT, spS, spT, slotsS, slotsT⟩ :=
+  obtain ⟨events, outS, outT, eventsLen, pathS, pathT, codeS, codeT, spS, spT, slotsS, slotsT⟩ :=
     sqrt_reject_return_after runS runT pcS pcT statusS statusT stackS stackT sameStack imageS imageT entryS entryT readsS readsT
   have referenceS := finite_input_no_root inputS decodedS compressedS finiteS
     ((congrArg Crypto.BlsFpFromBytes.reference maskedS).symm.trans refS) badS
   have referenceT := finite_input_no_root inputT decodedT compressedT finiteT
     ((congrArg Crypto.BlsFpFromBytes.reference maskedT).symm.trans refT) badT
-  exact ⟨events, outS, outT, pathS, pathT, codeS, codeT, spS, spT,
+  exact ⟨events, outS, outT, (by omega), pathS, pathT, codeS, codeT, spS, spT,
     pathS.readonly_cell, pathT.readonly_cell, referenceS, referenceT, slotsS, slotsT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

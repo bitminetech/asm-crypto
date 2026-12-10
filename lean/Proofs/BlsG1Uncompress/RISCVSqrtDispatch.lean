@@ -16,7 +16,7 @@ theorem sqrt_dispatch_after {base : Addr} {s t readyS readyT : CPU} {seen : List
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
     ∃ events left right,
-      ExtendedReplay base polyChildren scalarChildren s events left ∧
+      events.length ≤ seen.length + 100 ∧ ExtendedReplay base polyChildren scalarChildren s events left ∧
       ExtendedReplay base polyChildren scalarChildren t events right ∧
       (readyS.reg 10#5 = 10#64 → left.pc = base + 0x1ca#64 ∧ right.pc = base + 0x1ca#64) ∧
       (readyS.reg 10#5 = 0#64 → left.pc = base + 0x134#64 ∧ right.pc = base + 0x134#64) ∧
@@ -26,14 +26,14 @@ theorem sqrt_dispatch_after {base : Addr} {s t readyS readyT : CPU} {seen : List
       left.reg 19#5 = readyS.reg 19#5 ∧ right.reg 19#5 = readyT.reg 19#5 := by
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
-  obtain ⟨a, branchS, branchT, _⟩ := sqrt_status_paired readyS readyT pcS pcT status is it es et
+  obtain ⟨a, aLen, branchS, branchT, _⟩ := sqrt_status_paired readyS readyT pcS pcT status is it es et
   let left := execute [StatusSite.sqrt.branch] readyS
   let right := execute [StatusSite.sqrt.branch] readyT
   have tailS : ExtendedReplay base polyChildren scalarChildren readyS a left := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly branchS.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   have tailT : ExtendedReplay base polyChildren scalarChildren readyT a right := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly branchT.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
-  refine ⟨seen ++ a, left, right, runS.append tailS, runT.append tailT, ?_, ?_,
+  refine ⟨seen ++ a, left, right, (by simp only [List.length_append]; omega), runS.append tailS, runT.append tailT, ?_, ?_,
     (route_status .sqrt readyS).stack.trans stackS, (route_status .sqrt readyT).stack.trans stackT,
     (route_status .sqrt readyS).memory, (route_status .sqrt readyT).memory,
     (route_status .sqrt readyS).output, (route_status .sqrt readyT).output,

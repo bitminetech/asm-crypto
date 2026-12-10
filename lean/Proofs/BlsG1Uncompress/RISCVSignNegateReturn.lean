@@ -34,7 +34,7 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
     (valS : (memoryWords readyS (s.reg 2#5 + 48#64)).value = yS)
     (valT : (memoryWords readyT (t.reg 2#5 + 48#64)).value = yT) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ seen.length + 5800 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5 + 48#64)).bytes =
         EthLib.Base.ByteOrder.toLE 48 (Crypto.BlsFpNeg.ethlibReference (EthLib.Base.ByteOrder.toLE 48 yS)) ∧
@@ -47,7 +47,7 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
       (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5 + 96#64)).bytes = (Crypto.BlsFpNeg.ARM64.readWords s.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes ∧
       (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5 + 96#64)).bytes = (Crypto.BlsFpNeg.ARM64.readWords t.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes ∧
       RestoredSlots (s.reg 2#5) outS ∧ RestoredSlots (t.reg 2#5) outT := by
-  obtain ⟨a, midS, midT, frontS, frontT, yValS, yValT, _, _, retS, retT, spS, spT, ptrS, ptrT, frameS, frameT⟩ :=
+  obtain ⟨a, midS, midT, aLen, frontS, frontT, yValS, yValT, _, _, retS, retT, spS, spT, ptrS, ptrT, frameS, frameT⟩ :=
     sign_negate_reference member runS runT pcS pcT stackS stackT sameStack header sign different imageS imageT entryS entryT
       readsS readsT negS negT xS xT yS yT rootS rootT valS valT
   have aligned : (negStandardResume base).toNat % 2 = 0 := by
@@ -71,7 +71,7 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
   obtain ⟨it, et⟩ := frontT.keeps_wrapper imageT entryT
   have tailAccessS := finite_z_access_after tailS frontS spS outS
   have tailAccessT := finite_z_access_after tailT frontT spT outT
-  obtain ⟨b, backS, backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩ :=
+  obtain ⟨b, bLen, backS, backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩ :=
     finite_output_return_paired posS posT is it es et flow (spS.trans (sameStack.trans spT.symm))
       (outS.trans (sameOutput.trans outT.symm)) tailAccessS tailAccessT
   have upperS : (midS.reg 2#5).toNat + 144 ≤ 2^64 := by rw [spS]; have h := negS.upper; omega
@@ -109,7 +109,7 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
   change (Crypto.BlsFpNeg.ARM64.readWords midT.mem (t.reg 2#5 + 48#64)).bytes = _ at valueBytesT
   rw [valueBytesS] at bytesS
   rw [valueBytesT] at bytesT
-  exact ⟨_, _, _, frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
+  exact ⟨_, _, _, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
     by simpa only [spS] using endS, by simpa only [spT] using endT, xbytesS, xbytesT, zbytesS, zbytesT,
     by simpa only [spS] using slotsS, by simpa only [spT] using slotsT⟩
 
@@ -136,7 +136,7 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
     (valS : (memoryWords readyS (s.reg 2#5 + 48#64)).value = yS)
     (valT : (memoryWords readyT (t.reg 2#5 + 48#64)).value = yT) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ seen.length + 500 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5 + 48#64)).bytes =
         EthLib.Base.ByteOrder.toLE 48 yS ∧
@@ -149,7 +149,7 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
       (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5 + 96#64)).bytes = (Crypto.BlsFpNeg.ARM64.readWords s.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes ∧
       (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5 + 96#64)).bytes = (Crypto.BlsFpNeg.ARM64.readWords t.mem (base + BitVec.ofNat 64 riscvOneDelta)).bytes ∧
       RestoredSlots (s.reg 2#5) outS ∧ RestoredSlots (t.reg 2#5) outT := by
-  obtain ⟨a, midS, midT, frontS, frontT, dest, _, spS, spT, memS, memT, ptrS, ptrT⟩ :=
+  obtain ⟨a, midS, midT, aLen, frontS, frontT, dest, _, spS, spT, memS, memT, ptrS, ptrT⟩ :=
     sign_dispatch_after runS runT pcS pcT stackS stackT sameStack header sign imageS imageT entryS entryT readsS readsT
   obtain ⟨posS, posT⟩ := dest matching
   have outS : midS.reg 18#5 = s.reg 18#5 := ptrS.trans outputS
@@ -165,7 +165,7 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
   obtain ⟨it, et⟩ := frontT.keeps_wrapper imageT entryT
   have tailAccessS := finite_z_access_after tailS frontS spS outS
   have tailAccessT := finite_z_access_after tailT frontT spT outT
-  obtain ⟨b, backS, backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩ :=
+  obtain ⟨b, bLen, backS, backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩ :=
     finite_output_return_paired posS posT is it es et flow (spS.trans (sameStack.trans spT.symm))
       (outS.trans (sameOutput.trans outT.symm)) tailAccessS tailAccessT
   have zS := finite_z_values base midS posS (by rw [spS]; exact upperS) tailAccessS
@@ -201,7 +201,7 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
   change (Crypto.BlsFpNeg.ARM64.readWords readyT.mem (t.reg 2#5 + 48#64)).bytes = _ at valueBytesT
   rw [valueBytesS] at bytesS
   rw [valueBytesT] at bytesT
-  exact ⟨_, _, _, frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
+  exact ⟨_, _, _, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
     by simpa only [spS] using endS, by simpa only [spT] using endT, xbytesS, xbytesT, zbytesS, zbytesT,
     by simpa only [spS] using slotsS, by simpa only [spT] using slotsT⟩
 

@@ -23,7 +23,7 @@ theorem sign_dispatch_after {base : Addr} {s t readyS readyT : CPU} {seen : List
     (readsS : (Access.read (s.reg 2#5 + 192#64) .double).permitted s.mem = true)
     (readsT : (Access.read (t.reg 2#5 + 192#64) .double).permitted t.mem = true) :
     ∃ events left right,
-      ExtendedReplay base polyChildren scalarChildren s events left ∧
+      events.length ≤ seen.length + 100 ∧ ExtendedReplay base polyChildren scalarChildren s events left ∧
       ExtendedReplay base polyChildren scalarChildren t events right ∧
       (readyS.mem.read64 (readyS.reg 2#5 + 192#64) = ((readyS.reg 19#5 >>> (5 : Nat)) &&& 1#64) →
         left.pc = base + 0x16e#64 ∧ right.pc = base + 0x16e#64) ∧
@@ -47,7 +47,7 @@ theorem sign_dispatch_after {base : Addr} {s t readyS readyT : CPU} {seen : List
     rw [stackS]; exact runS.keeps_access _ readsS
   have readableT : (Access.read (readyT.reg 2#5 + 192#64) .double).permitted readyT.mem = true := by
     rw [stackT]; exact runT.keeps_access _ readsT
-  obtain ⟨a, branchS, branchT⟩ := sign_paired readyS readyT
+  obtain ⟨a, aLen, branchS, branchT⟩ := sign_paired readyS readyT
     (by simpa [signStandardResume] using pcS) (by simpa [signStandardResume] using pcT) flow is it es et readableS readableT
   let left := execute signDecision readyS
   let right := execute signDecision readyT
@@ -56,7 +56,7 @@ theorem sign_dispatch_after {base : Addr} {s t readyS readyT : CPU} {seen : List
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly branchS.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   have tailT : ExtendedReplay base polyChildren scalarChildren readyT a right := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly branchT.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
-  refine ⟨seen ++ a, left, right, runS.append tailS, runT.append tailT, ?_, ?_,
+  refine ⟨seen ++ a, left, right, (by simp only [List.length_append]; omega), runS.append tailS, runT.append tailT, ?_, ?_,
     (route_sign readyS).stack.trans stackS, (route_sign readyT).stack.trans stackT,
     (route_sign readyS).memory, (route_sign readyT).memory, (route_sign readyS).output, (route_sign readyT).output⟩
   · intro same

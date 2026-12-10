@@ -52,7 +52,7 @@ theorem finite_parser_sqrt_sign_paired {base : Addr} {s t : CPU} {events : List 
     (rootS : Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedS)) = some yS)
     (rootT : Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedT)) = some yT) :
     ∃ seen left right,
-      ExtendedReplay base polyChildren scalarChildren s seen left ∧
+      seen.length ≤ events.length + Crypto.BlsFpSqrt.RISCV64.Standard.instructionBound + 26200 ∧ ExtendedReplay base polyChildren scalarChildren s seen left ∧
       ExtendedReplay base polyChildren scalarChildren t seen right ∧
       left.mem.read64 (s.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (EthLib.Base.ByteOrder.toLE 48 yS) ∧
       right.mem.read64 (t.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (EthLib.Base.ByteOrder.toLE 48 yT) ∧
@@ -75,11 +75,11 @@ theorem finite_parser_sqrt_sign_paired {base : Addr} {s t : CPU} {events : List 
   have valT := valueT yT rootT
   have bytesS := sign_input_bytes _ yS valS
   have bytesT := sign_input_bytes _ yT valT
-  obtain ⟨events, outS, outT, rs, rt, signOutS, signOutT, yOutS, yOutT, _, _, retS, retT, spS, spT, lastPtrS, lastPtrT, lastHeadS, lastHeadT, frameS, frameT⟩ :=
+  obtain ⟨events, outS, outT, eventsLen, rs, rt, signOutS, signOutT, yOutS, yOutT, _, _, retS, retT, spS, spT, lastPtrS, lastPtrT, lastHeadS, lastHeadT, frameS, frameT⟩ :=
     sqrt_success_sign_after signMember canonicalMember mulMember runS runT pcS pcT statusS statusT stackS stackT sameStack
       imageS imageT entryS entryT signS signT _ yS _ yT rootS rootT valS valT
   rw [bytesS] at signOutS
   rw [bytesT] at signOutT
-  exact ⟨events, outS, outT, rs, rt, signOutS, signOutT, yOutS, yOutT, retS, retT, spS, spT, lastPtrS.trans ptrS, lastPtrT.trans ptrT, lastHeadS.trans headS, lastHeadT.trans headT, (congrArg (·.bytes) frameS).trans xS, (congrArg (·.bytes) frameT).trans xT⟩
+  exact ⟨events, outS, outT, (by omega), rs, rt, signOutS, signOutT, yOutS, yOutT, retS, retT, spS, spT, lastPtrS.trans ptrS, lastPtrT.trans ptrT, lastHeadS.trans headS, lastHeadT.trans headT, (congrArg (·.bytes) frameS).trans xS, (congrArg (·.bytes) frameT).trans xT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

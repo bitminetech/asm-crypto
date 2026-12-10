@@ -31,7 +31,7 @@ theorem sign_paired {base : Addr} (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (dataS : (Access.read (s.reg 2#5 + 192#64) .double).permitted s.mem = true)
     (dataT : (Access.read (t.reg 2#5 + 192#64) .double).permitted t.mem = true) :
-    ∃ events, Replay base s events (execute signDecision s) ∧ Replay base t events (execute signDecision t) := by
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute signDecision s) ∧ Replay base t events (execute signDecision t) := by
   have left := fragment_replay sign_checked pcS imageS entryS (sign_data s dataS)
   have right := fragment_replay sign_checked pcT imageT entryT (sign_data t dataT)
   have visible : observations signDecision s = observations signDecision t := by
@@ -41,7 +41,7 @@ theorem sign_paired {base : Addr} (s t : CPU)
     intro u
     rfl
   rw [← visible] at right
-  exact ⟨_, left, right⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide), left, right⟩
 
 theorem sign_destination_agrees (s t : CPU)
     (pc : s.pc = t.pc)

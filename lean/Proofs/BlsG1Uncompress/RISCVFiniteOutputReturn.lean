@@ -82,7 +82,7 @@ theorem finite_output_return_paired {base : Addr} {s t : CPU}
     (stack : s.reg 2#5 = t.reg 2#5) (output : s.reg 18#5 = t.reg 18#5)
     (accessS : FiniteZAccess base s) (accessT : FiniteZAccess base t) :
     ∃ events,
-      ExtendedReplay base polyChildren scalarChildren s events (returned true (outputCopied (finiteZStored base s))) ∧
+      events.length ≤ 400 ∧ ExtendedReplay base polyChildren scalarChildren s events (returned true (outputCopied (finiteZStored base s))) ∧
       ExtendedReplay base polyChildren scalarChildren t events (returned true (outputCopied (finiteZStored base t))) ∧
       (∀ coordinate : Fin 3,
         (Crypto.BlsFpNeg.ARM64.readWords (returned true (outputCopied (finiteZStored base s))).mem
@@ -135,7 +135,7 @@ theorem finite_output_return_paired {base : Addr} {s t : CPU}
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact spS.trans (stack.trans spT.symm)
     · exact outS.trans (output.trans outT.symm)
-  obtain ⟨b, backS, backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩ :=
+  obtain ⟨b, bLen, backS, backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩ :=
     output_return_paired posS posT is it es et flow (spS.trans (stack.trans spT.symm)) preservedS preservedT
   have pathS : ExtendedReplay base polyChildren scalarChildren s a (finiteZStored base s) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly frontS.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
@@ -143,6 +143,6 @@ theorem finite_output_return_paired {base : Addr} {s t : CPU}
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly frontT.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   simp only [outS, spS] at coordS endS slotsS
   simp only [outT, spT] at coordT endT slotsT
-  exact ⟨_, pathS.append backS, pathT.append backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩
+  exact ⟨_, (by simp only [List.length_append]; omega), pathS.append backS, pathT.append backT, coordS, coordT, statusS, statusT, endS, endT, slotsS, slotsT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

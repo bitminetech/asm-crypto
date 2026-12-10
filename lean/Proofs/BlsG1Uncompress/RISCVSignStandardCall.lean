@@ -66,7 +66,7 @@ theorem sign_standard_call_trace {base : Addr} {s t : CPU}
     (hs : StandardSignCaller (signStandardTarget base) (signStandardEntered base s))
     (ht : StandardSignCaller (signStandardTarget base) (signStandardEntered base t)) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ 5200 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       outS.mem.read64 (s.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs s.mem (s.reg 2#5 + 48#64)).bytes ∧
       outT.mem.read64 (t.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs t.mem (t.reg 2#5 + 48#64)).bytes ∧
@@ -89,8 +89,8 @@ theorem sign_standard_call_trace {base : Addr} {s t : CPU}
     simp only [outputRegion, regsS.2.2.2.2.1, regsT.2.2.2.2.1, stack]
   have link : (signStandardEntered base s).reg 1#5 = (signStandardEntered base t).reg 1#5 :=
     regsS.2.1.trans regsT.2.1.symm
-  obtain ⟨a, preS, preT⟩ := sign_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
-  obtain ⟨b, outS, outT, runS, runT, valueS, valueT, codeS, codeT, returnS, returnT, stackS, stackT, savedS, savedT, frameS, frameT⟩ :=
+  obtain ⟨a, aLen, preS, preT⟩ := sign_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
+  obtain ⟨b, outS, outT, bLen, runS, runT, valueS, valueT, codeS, codeT, returnS, returnT, stackS, stackT, savedS, savedT, frameS, frameT⟩ :=
     sign_standard_paired hs ht stackChild input output link signMember canonicalMember mulMember
   have pathS : ExtendedReplay base polyChildren scalarChildren s (a ++ b) outS := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (preS.linked.append runS) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
@@ -108,7 +108,7 @@ theorem sign_standard_call_trace {base : Addr} {s t : CPU}
     have hit := Crypto.ARM64.Imported.caller_region_contains_offset _ ht.inputValid i hi
     have cell := sign_input_preserved ht frameT _ hit
     simpa only [inputRegion, regsT.2.2.2.1, regsT.2.2.2.2.2] using cell
-  refine ⟨_, outS, outT, pathS, pathT, ?_, ?_, preservedS, preservedT, codeS, codeT,
+  refine ⟨_, outS, outT, (by simp only [List.length_append]; omega), pathS, pathT, ?_, ?_, preservedS, preservedT, codeS, codeT,
     returnS.trans regsS.2.1, returnT.trans regsT.2.1,
     stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1, ?_, ?_, ?_, ?_, sign_x_frame hs upperS frameS, sign_x_frame ht upperT frameT⟩
   · simpa only [inputRegion, outputRegion, regsS.2.2.2.1, regsS.2.2.2.2.1, regsS.2.2.2.2.2] using valueS

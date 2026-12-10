@@ -1,3 +1,4 @@
+import Proofs.BlsG1Uncompress.RISCVWireBits
 import Proofs.BlsG1Uncompress.RISCVInvalidCompressed
 
 namespace Crypto.BlsG1Uncompress.RISCV64
@@ -119,28 +120,13 @@ theorem invalid_infinity_header_reference (s : CPU) (access : InvalidInfinityHea
     simp [input, Crypto.BlsG1Uncompress.ARM64.readMemoryBytes]
   have compressed : input[0] &&& 0x80 ≠ 0 := by
     rw [head]
-    intro h
-    have hc := access.compressed
-    have h' := congrArg UInt8.toBitVec h
-    simp only [UInt8.toBitVec_and, UInt8.toBitVec_ofBitVec, UInt8.toBitVec_ofNat] at h'
-    apply hc
-    bv_decide
+    exact (wire_compressed _).mp access.compressed
   have infinity : input[0] &&& 0x40 ≠ 0 := by
     rw [head]
-    intro h
-    have hc := access.infinity
-    have h' := congrArg UInt8.toBitVec h
-    simp only [UInt8.toBitVec_and, UInt8.toBitVec_ofBitVec, UInt8.toBitVec_ofNat] at h'
-    apply hc
-    bv_decide
+    exact fun h => access.infinity ((wire_finite _).mpr h)
   have bad : input[0] ≠ 0xc0 := by
     rw [head]
-    intro h
-    have hc := access.bad
-    have h' := congrArg UInt8.toBitVec h
-    simp only [UInt8.toBitVec_ofBitVec, UInt8.toBitVec_ofNat] at h'
-    apply hc
-    bv_decide
+    exact fun h => access.bad (wire_infinity_header _ h)
   rw [← Crypto.BlsG1Uncompress.schedule_eq_reference input,
     Crypto.BlsG1Uncompress.schedule_infinity input compressed infinity]
   simp [bad]
