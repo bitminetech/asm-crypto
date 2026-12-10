@@ -21,6 +21,34 @@ structure NegCopyAccess (s : CPU) : Prop where
   readWords : ∀ n < 6, (Access.read (s.reg 2#5 + 48#64 + BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
   writeWords : ∀ n < 6, (Access.write (s.reg 2#5 + 144#64 + BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
 
+
+theorem neg_copy_access (base : Addr) (s : CPU)
+    (upper : (s.reg 2#5).toNat + 192 ≤ 2^64)
+    (aligned : (s.reg 2#5).toNat % 16 = 0)
+    (source : Crypto.BlsFpAdd.RISCV64.Standard.Readable ⟨s.reg 2#5 + 48#64, 48⟩ s.mem)
+    (writeDest : ∀ p, (Crypto.Baseline.Region.mk (s.reg 2#5 + 144#64) 48).Contains p → s.mem.canWrite p 1 = true) :
+    NegCopyAccess s := by
+  have regs := neg_standard_entered base s
+  have geo := neg_standard_geometry base s upper
+  have align := neg_standard_alignment base s aligned upper
+  have src : (Crypto.BlsFp12Conjugate.copiedRegion (s.reg 2#5 + 48#64) 6).Valid := by
+    simpa only [Crypto.BlsFp12Conjugate.copiedRegion, regs.2.2.2.2.1] using geo.2.1
+  have dst : (Crypto.BlsFp12Conjugate.copiedRegion (s.reg 2#5 + 144#64) 6).Valid := by
+    simpa only [Crypto.BlsFp12Conjugate.copiedRegion, regs.2.2.2.1] using geo.1
+  have apart : (Crypto.BlsFp12Conjugate.copiedRegion (s.reg 2#5 + 144#64) 6).Disjoint
+      (Crypto.BlsFp12Conjugate.copiedRegion (s.reg 2#5 + 48#64) 6) := by
+    have symmetric : (Crypto.Baseline.Region.mk ((negStandardEntered base s).reg 10#5) 48).Disjoint
+        (Crypto.Baseline.Region.mk ((negStandardEntered base s).reg 11#5) 48) := by
+      intro p hit; exact geo.2.2 p ⟨hit.2, hit.1⟩
+    simpa only [Crypto.BlsFp12Conjugate.copiedRegion, regs.2.2.2.1, regs.2.2.2.2.1] using symmetric
+  have sa : (s.reg 2#5 + 48#64).toNat % 8 = 0 := by simpa only [regs.2.2.2.2.1] using align.2
+  have da : (s.reg 2#5 + 144#64).toNat % 8 = 0 := by simpa only [regs.2.2.2.1] using align.1
+  refine ⟨src, dst, apart, ?_, ?_⟩
+  · intro n hn
+    exact neg_read_grant (r := ⟨s.reg 2#5 + 48#64, 48⟩) source sa (8*n) (by omega) (by change 8*n+8 ≤ 48; omega)
+  · intro n hn
+    exact neg_write_grant (r := ⟨s.reg 2#5 + 144#64, 48⟩) dst writeDest da (8*n) (by omega) (by change 8*n+8 ≤ 48; omega)
+
 theorem neg_copy_call_trace {base : Addr} {s t : CPU}
     {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
     (member : (Crypto.BlsFpNeg.StandardImage.riscvInstructions, negStandardTarget base) ∈ scalarChildren)
