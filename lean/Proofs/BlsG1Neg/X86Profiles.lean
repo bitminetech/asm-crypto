@@ -1,3 +1,4 @@
+import Proofs.BlsG1Neg.X86Code
 import Proofs.X25519Add.Decode
 import Proofs.X86_64.FieldReplay
 
@@ -128,6 +129,24 @@ theorem same_other_instructions :
     (image false).drop (commonPrefix.length + 1) = (image true).drop (commonPrefix.length + 1) := by
   decide +kernel
 
+open Crypto.BlsG1Neg.X86_64 (move address copyWord copyCoordinate)
+open Crypto.HMACSHA256.X86_64 (saveSlots returnCode)
+
+def entry : List Instr :=
+  saveSlots.map (fun (reg, len) => ⟨.push .q (.reg reg), len⟩) ++
+  [⟨.bin .sub .q (.reg .rsp) (.imm 56), 4⟩, move .rbx .rdi, move .rbp .rsi]
+def stagedCopy : List Instr :=
+  [address .rcx .rbx 48 4, address .rdx .rsp 0 4] ++ (List.replicate 6 copyWord).flatten
+def arguments : List Instr := [address .rdi .rsp 0 4, address .rsi .rbp 48 4]
+def beforeCall : List Instr := entry ++ copyCoordinate 0 3 ++ copyCoordinate 96 4 ++ stagedCopy ++ arguments
+def afterCall : List Instr := ⟨.mov .d (.reg .rax) (.imm 0), 5⟩ :: returnCode 56 4
+def program (accelerated : Bool) : List Instr := beforeCall ++ [callInstr accelerated] ++ afterCall
+
+set_option maxRecDepth 8192 in
+theorem exact_program (accelerated : Bool) :
+    (image accelerated).mapM Crypto.X25519.Add.X86_64.decodeChunk = some (program accelerated) := by
+  cases accelerated <;> decide +kernel
+
 set_option maxRecDepth 8192 in
 theorem all_decodable (accelerated : Bool) :
     ((image accelerated).mapM Crypto.X25519.Add.X86_64.decodeChunk).isSome = true := by
@@ -139,6 +158,7 @@ theorem call_target (accelerated : Bool) (base : BitVec 64) :
       base + BitVec.ofInt 64 (childDelta accelerated) := by
   cases accelerated <;> simp [callOffset, childDelta, BitVec.add_assoc]
 
+#print axioms exact_program
 #print axioms all_decodable
 #print axioms call_target
 #print axioms call_decodes
