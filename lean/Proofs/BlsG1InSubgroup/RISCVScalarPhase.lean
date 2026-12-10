@@ -11,6 +11,7 @@ open Crypto.AES128CTR.RISCV64 (observations runDecoded)
 open Crypto.BlsG1Mul.Standard.RISCV64 (Image imagesAt EntryResources AmbientResult traceCount entryStack)
 open Crypto.BlsG1Double (coordinates pointValue pointRegion onCurve)
 open EthLib.Cryptography.Bls (Fp G1)
+open Crypto.P256.ModAdd.RISCV64 (readLimbs)
 
 set_option maxRecDepth 18000
 set_option maxHeartbeats 12000000
@@ -109,7 +110,29 @@ theorem scalar_phase_returns {base : Addr} {s out : CPU} {again : Bool} {p : G1 
     result.platform.1.trans (keep 3#5 (by decide)),result.platform.2.trans (keep 4#5 (by decide)),
     saved9.trans (keep 9#5 (by decide)),saved18.trans (keep 18#5 (by decide)),saved19.trans (keep 19#5 (by decide))⟩
 
+theorem scalar_first_output_is_second_input {base : Addr} {s middle : CPU} {p : G1 Fp}
+    (pc : s.pc = base + BitVec.ofNat 64 (scalarSetupOffset false)) (curve : onCurve p)
+    (firstResult : AmbientResult (runDecoded (scalarEntry false) s) middle p) :
+    let first := runDecoded (scalarEntry false) s
+    let second := runDecoded (scalarEntry true) middle
+    let intermediate := Crypto.BlsG1Mul.reference (readLimbs first.mem (first.reg 11#5)).value p
+    pointValue second.mem (second.reg 10#5) = coordinates intermediate ∧ onCurve intermediate := by
+  let first := runDecoded (scalarEntry false) s
+  let second := runDecoded (scalarEntry true) middle
+  have resumed := scalar_phase_returns pc firstResult
+  have nextPC : middle.pc = base + BitVec.ofNat 64 (scalarSetupOffset true) := resumed.1
+  have firstEntered := scalar_entry false base s pc
+  have secondEntered := scalar_entry true base middle nextPC
+  have sameAddress : second.reg 10#5 = first.reg 12#5 := by
+    have secondPoint : second.reg 10#5 = middle.reg 2#5 + 144#64 := secondEntered.point
+    have firstOutput : first.reg 12#5 = s.reg 2#5 + 144#64 := firstEntered.output
+    rw [secondPoint,resumed.2.1,firstOutput]
+  refine ⟨?_,Crypto.BlsG1Mul.reference_on_curve _ p curve⟩
+  rw [sameAddress,show second.mem = middle.mem from secondEntered.memory]
+  exact firstResult.value
+
 #print axioms retire_scalar_phase_pair
 #print axioms scalar_phase_returns
+#print axioms scalar_first_output_is_second_input
 
 end Crypto.BlsG1InSubgroup.RISCV64
