@@ -2180,10 +2180,10 @@ def evidence(root, build, output, proof=HMAC):
             raise ValueError("p256-public-key fresh kernel replay differs")
     bridge = {}
     if proof.name == "ed25519-scalar-add":
-        bridge_name = "Crypto.Ed25519.ScalarAdd.generic_at_order"
+        bridge_names = {"Crypto.Ed25519.ScalarAdd.generic_at_order", "Crypto.Ed25519.ScalarAdd.caller_record_is_order"}
         audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-scalar-add-reference-axioms.log").read_text())
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "modular-add-kernel.log").read_text(), re.MULTILINE)
-        if audited != [bridge_name] or not (proof.theorems | {bridge_name}) <= set(replayed):
+        if len(audited) != len(bridge_names) or set(audited) != bridge_names or not (proof.theorems | bridge_names) <= set(replayed):
             raise ValueError("Ed25519 scalar add RFC specialization or fresh kernel replay differs")
         bridge = {"rfc8032_specialization_axiom_audit": audited,
                   "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
