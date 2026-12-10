@@ -72,13 +72,16 @@ theorem standard_mul_paired {base : Addr} {s t : CPU}
       outS.reg 10 = 0 ∧ outT.reg 10 = 0 ∧
       outS.pc = s.reg 1 ∧ outT.pc = t.reg 1 ∧
       (∀ p, ¬(scope base (mulChild hs).cpu).exclusive p → outS.mem.cells p = s.mem.cells p) ∧
-      (∀ p, ¬(scope base (mulChild ht).cpu).exclusive p → outT.mem.cells p = t.mem.cells p) := by
+      (∀ p, ¬(scope base (mulChild ht).cpu).exclusive p → outT.mem.cells p = t.mem.cells p) ∧
+      outS.reg 2 = s.reg 2 ∧ outT.reg 2 = t.reg 2 ∧
+      (∀ r ∈ stableRegisters ++ Crypto.Kzg.FrMul.RISCV64.saveRegs, outS.reg r = s.reg r) ∧
+      (∀ r ∈ stableRegisters ++ Crypto.Kzg.FrMul.RISCV64.saveRegs, outT.reg r = t.reg r) := by
   obtain ⟨es, os, ps, vs, rs, fs⟩ := standard_mul_restore hs
   obtain ⟨et, ot, pt, vt, rt, ft⟩ := standard_mul_restore ht
   have trace : es = et := ps.observations_eq.trans ((public_trace shared).trans pt.observations_eq.symm)
   subst et
   have left := standard_mul_caller_result hs vs rs
   have right := standard_mul_caller_result ht vt rt
-  exact ⟨es, os, ot, ps, pt, left.1, right.1, left.2.1, right.2.1, left.2.2.1, right.2.2.1, fs, ft⟩
+  exact ⟨es, os, ot, ps, pt, left.1, right.1, left.2.1, right.2.1, left.2.2.1, right.2.2.1, fs, ft, left.2.2.2.2.1, right.2.2.2.2.1, left.2.2.2.2.2, right.2.2.2.2.2⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

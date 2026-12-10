@@ -40,7 +40,7 @@ theorem finite_parser_square_paired {base : Addr} {s t : CPU} {events : List (Li
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
   obtain ⟨b, preS, preT⟩ := square_standard_entry_trace readyS readyT pcS pcT is it es et
-  obtain ⟨c, outS, outT, mulS, mulT, valueS, valueT, statusS, statusT, endS, endT, _, _⟩ :=
+  obtain ⟨c, outS, outT, mulS, mulT, valueS, valueT, statusS, statusT, endS, endT, _, _, _, _, _, _⟩ :=
     square_standard_paired placeS placeT sharedSP
   exact ⟨(a ++ b) ++ c, readyS, readyT, outS, outT,
     (runS.append preS.linked).append (child_linked squareMember mulS),
