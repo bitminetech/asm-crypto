@@ -53,7 +53,7 @@ private theorem observed_result {base : Addr} (c : Invocation base) {serial out 
   · intro failed p inside
     exact (output p inside).trans (result.failure failed p inside)
 
-private theorem run_scheduled {base : Addr} (c : Invocation base) (env : c.Environment)
+theorem run_scheduled {base : Addr} (c : Invocation base) (env : c.Environment)
     {serial : CPU} {events : List (List Access)} (run : Native base c.cpu events serial)
     (result : SerialResult c serial) (platform : ∀ r : Reg, r = 3#5 ∨ r = 4#5 → serial.reg r = c.cpu.reg r) :
     ∃ out, SailExecution c env events out ∧ Result c out ∧

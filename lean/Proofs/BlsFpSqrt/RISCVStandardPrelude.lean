@@ -12,9 +12,9 @@ open Crypto.HMACSHA256.RISCV64
 open Crypto.ARM64.Imported (caller_region_write caller_region_contains_offset)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 
-private def spillArea (s : CPU) : Region := regionSlice (frame s) 1008 208
+def spillArea (s : CPU) : Region := regionSlice (frame s) 1008 208
 
-private theorem spill_base (s : CPU) : (spillArea s).base = s.reg 2#5 - 208#64 := by
+theorem spill_base (s : CPU) : (spillArea s).base = s.reg 2#5 - 208#64 := by
   change s.reg 2#5 - 1216#64 + 1008#64 = s.reg 2#5 - 208#64
   bv_omega
 
@@ -26,7 +26,7 @@ private theorem frame_aligned {base : Addr} (c : Invocation base) :
   change ((2 ^ 64 - 208 + (c.cpu.reg 2#5).toNat) % 2 ^ 64) % 8 = 0
   omega
 
-private theorem slot_fits (slot : FrameSlot) (h : slot ∈ frameSlots) :
+theorem slot_fits (slot : FrameSlot) (h : slot ∈ frameSlots) :
     96 + 8 * slot.index + 8 ≤ 208 ∧ (96 + 8 * slot.index) % 8 = 0 := by
   have certify : ∀ slot ∈ frameSlots, 96 + 8 * slot.index + 8 ≤ 208 ∧ (96 + 8 * slot.index) % 8 = 0 := by
     decide +kernel
@@ -38,10 +38,10 @@ def spill (slot : FrameSlot) : Op := wrapped (saveOne .hkdfExpand slot)
 theorem prologue_shape : (enterCode .hkdfExpand).map wrapped = reserve :: frameSlots.map spill := by
   rfl
 
-private theorem spill_sp (slot : FrameSlot) (s : CPU) : ((spill slot).step s).reg 2#5 = s.reg 2#5 := by
+theorem spill_sp (slot : FrameSlot) (s : CPU) : ((spill slot).step s).reg 2#5 = s.reg 2#5 := by
   rfl
 
-private theorem spill_access (slot : FrameSlot) (s : CPU) :
+theorem spill_access (slot : FrameSlot) (s : CPU) :
     (spill slot).accesses s = [Access.fetch s.pc 2, .write (s.reg 2#5 + BitVec.ofNat 64 (96 + 8 * slot.index)) .double] := by
   rfl
 
@@ -62,7 +62,7 @@ private theorem spill_grants (s : CPU) (slots : List FrameSlot)
       exact grant slot (List.mem_cons_of_mem _ member)
     exact ⟨by simp [spill_access, initial], ih _ later⟩
 
-private theorem reserve_sp (s : CPU) : (reserve.step s).reg 2#5 = s.reg 2#5 - 208#64 := by
+theorem reserve_sp (s : CPU) : (reserve.step s).reg 2#5 = s.reg 2#5 - 208#64 := by
   simp (config := {decide := true}) [reserve, Op.step, scalar,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
     Crypto.RISCV64.Instruction.step, BitVec.sub_eq_add_neg]
