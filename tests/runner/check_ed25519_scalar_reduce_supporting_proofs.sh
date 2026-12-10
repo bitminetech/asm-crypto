@@ -10,6 +10,8 @@ lake build +Reference.Ed25519ScalarReduceRFC:olean +Proofs.Ed25519ScalarReduceEq
 lake env lean --tstack=400000 tests/runner/lean/CheckEd25519ScalarReduceRFC.lean > "$output/ed25519-scalar-reduce-rfc-axioms.log"
 lake env lean --tstack=400000 tests/runner/lean/Ed25519ScalarReduceVectors.lean > "$output/ed25519-scalar-reduce-vectors.log"
 lake env lean --tstack=400000 tests/runner/lean/CheckEd25519ScalarReduce.lean > "$output/ed25519-scalar-reduce-axioms.log"
+lake env lean --tstack=400000 --run tests/runner/lean/ReplayEqual.lean Reference.Ed25519ScalarReduceRFC \
+  Crypto.Ed25519.ScalarReduce.order_eq_rfc Crypto.Ed25519.ScalarReduce.reference_eq_rfc > "$output/ed25519-scalar-reduce-rfc-kernel.log" 2>&1
 python3 -I tests/runner/check_ed25519_scalar_reduce_linked_images.py > "$output/ed25519-scalar-reduce-artifacts.json"
 ulimit -s 262144
 python3 -I tests/runner/replay_audited_proofs.py Proofs.Ed25519ScalarReduceEqual "$output/ed25519-scalar-reduce-axioms.log" \

@@ -574,10 +574,25 @@ ED25519_SCALAR_MUL = Proof(
 
 def check_ed25519_scalar_reduce_artifacts(build, nm, root):
     from check_ed25519_scalar_reduce_linked_images import check
-    return check(build, nm, root)
+    artifacts = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(artifacts) != expected:
+        raise ValueError("Ed25519 scalar reduction requires seven baseline and six accelerated images")
+    return artifacts
 
 
-ED25519_SCALAR_REDUCE = Proof(
+class Ed25519ScalarReduceProof(Proof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, profile) in self.targets.items():
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems":
+                    {"crypto_ed25519_scalar_reduce": f"Crypto.Ed25519.ScalarReduce.{isa}.ed25519_scalar_reduce.equal"}}
+        return claims
+
+
+ED25519_SCALAR_REDUCE = Ed25519ScalarReduceProof(
     "ed25519-scalar-reduce", "Ed25519.ScalarReduce", "docs/reference/ed25519.md",
     ("crypto_ed25519_scalar_reduce",), check_ed25519_scalar_reduce_artifacts, KECCAK.targets,
     module="Ed25519ScalarReduceEqual", review_name="ed25519-scalar-reduce",
@@ -2025,6 +2040,17 @@ def expected_statement(proof=HMAC):
     for theorem in theorems:
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
+    if proof.name == "ed25519-scalar-reduce":
+        examples.append("""example (input : Vector UInt8 64) :
+    Crypto.Ed25519.ScalarReduce.reference input =
+      EthLib.Base.ByteOrder.toLE 32 (EthLib.Base.ByteOrder.ofLE input %
+        (2 ^ 252 + 27742317777372353535851937790883648493)) := by
+  simpa [Crypto.Ed25519.ScalarReduce.rfcReduce, Crypto.Ed25519.ScalarAdd.order] using
+    Crypto.Ed25519.ScalarReduce.reference_eq_rfc input
+
+example : Crypto.Ed25519.ScalarReduce.order = Crypto.Ed25519.ScalarAdd.order :=
+  Crypto.Ed25519.ScalarReduce.order_eq_rfc
+""")
     if proof.name == "ed25519-scalar-add":
         examples.append("""example (a b : Crypto.P256.ModAdd.NumberBytes) :
     Crypto.P256.ModAdd.referenceBytes a b Crypto.Ed25519.ScalarAdd.orderBytes =
@@ -2178,6 +2204,13 @@ def validate_manifest(root, raw, expected_sha256, proof=HMAC):
     return selected
 
 
+def ed25519_scalar_reduce_bridge_checks():
+    return {"rfc8032_reduction_axiom_audit": [
+        "Crypto.Ed25519.ScalarReduce.order_eq_rfc",
+        "Crypto.Ed25519.ScalarReduce.reference_eq_rfc"],
+        "rfc8032_reduction_kernel_replay": "fresh kernel; successful exit"}
+
+
 def ed25519_scalar_add_bridge_checks():
     return {"rfc8032_specialization_axiom_audit": [
         "Crypto.Ed25519.ScalarAdd.generic_at_order",
@@ -2196,6 +2229,16 @@ def evidence(root, build, output, proof=HMAC):
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError("p256-public-key fresh kernel replay differs")
     bridge = {}
+    if proof.name == "ed25519-scalar-reduce":
+        bridge_names = {"Crypto.Ed25519.ScalarReduce.order_eq_rfc", "Crypto.Ed25519.ScalarReduce.reference_eq_rfc"}
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-scalar-reduce-rfc-axioms.log").read_text())
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-scalar-reduce-rfc-kernel.log").read_text(), re.MULTILINE)
+        root_replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-scalar-reduce-kernel.log").read_text(), re.MULTILINE)
+        if (len(audited) != len(bridge_names) or set(audited) != bridge_names or
+                len(replayed) != len(bridge_names) or set(replayed) != bridge_names or
+                len(root_replayed) != len(proof.theorems) or set(root_replayed) != proof.theorems):
+            raise ValueError("Ed25519 scalar reduction RFC bridge or fresh kernel replay differs")
+        bridge = ed25519_scalar_reduce_bridge_checks()
     if proof.name == "ed25519-scalar-add":
         bridge_names = {"Crypto.Ed25519.ScalarAdd.generic_at_order", "Crypto.Ed25519.ScalarAdd.caller_record_is_order"}
         audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-scalar-add-reference-axioms.log").read_text())
@@ -2262,6 +2305,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "ed25519-scalar-reduce":
+        receipt.update(ed25519_scalar_reduce_bridge_checks())
     if proof.name == "ed25519-scalar-add":
         receipt.update(ed25519_scalar_add_bridge_checks())
     if proof.name == "bls-g1-neg":
@@ -2288,7 +2333,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(ed25519_scalar_add_bridge_checks()) if proof.name == "ed25519-scalar-add" else
+    bridge_keys = (tuple(ed25519_scalar_reduce_bridge_checks()) if proof.name == "ed25519-scalar-reduce" else
+                   tuple(ed25519_scalar_add_bridge_checks()) if proof.name == "ed25519-scalar-add" else
                    tuple(bls_g1_neg_bridge_checks()) if proof.name == "bls-g1-neg" else
                    tuple(point_add_bridge_checks()) if proof.name == "p256-point-add" else
                    tuple(point_mul_bridge_checks()) if proof.name == "p256-point-mul" else

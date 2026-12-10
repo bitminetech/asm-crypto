@@ -20,7 +20,7 @@ structure Invocation.SailEnvironment {base : Addr} (call : Invocation base) wher
   initial : StateAgrees machine call.cpu
   placement : SailPlacement base (scopeAt base call.cpu)
 
-def instructionCount : Nat := code.length + 3 * ScalarMul.RISCV64.program.length + Crypto.P256.ModAdd.RISCV64.code.length
+def instructionCount : Nat := code.length + 3 * ScalarMul.RISCV64.program.length + Crypto.Ed25519.ScalarAdd.RISCV64.code.length
 
 theorem trace_length (cpu : CPU) : (trace cpu).length = instructionCount := by
   simp only [trace, wrapperTrace, mulTrace, addTrace, List.length_append, observations_length, List.length_map]

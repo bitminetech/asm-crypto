@@ -148,15 +148,15 @@ theorem Invocation.sum_value {base : Addr} (call : Invocation base) :
   obtain ⟨a, b, words⟩ := call.sum_words
   refine ⟨a, b, words, ?_, ?_⟩
   · have args := call.sum_inputs
-    have left : (sumEntry call.cpu).reg 11 = (stackSlot call.cpu 96).base := by
+    have left : (sumEntry call.cpu).reg 10 = (stackSlot call.cpu 96).base := by
       rw [args.left]
       change (stackRegion call.cpu).base + 32#64 + 64#64 = (stackRegion call.cpu).base + 96#64
       bv_omega
-    have right : (sumEntry call.cpu).reg 12 = (stackSlot call.cpu 128).base := by
+    have right : (sumEntry call.cpu).reg 11 = (stackSlot call.cpu 128).base := by
       rw [args.right]
       change (stackRegion call.cpu).base + 32#64 + 96#64 = (stackRegion call.cpu).base + 128#64
       bv_omega
-    have table : readLimbs (sumEntry call.cpu).mem ((sumEntry call.cpu).reg 13) = modulusLimbs 0 := by
+    have table : readLimbs (sumEntry call.cpu).mem ((sumEntry call.cpu).reg 12) = modulusLimbs 0 := by
       rw [args.table]
       have words := pool_words _ _ call.sum_pool_word 0 (by decide)
       change readLimbs (sumEntry call.cpu).mem ((poolRegion base).base + 0#64) = _ at words

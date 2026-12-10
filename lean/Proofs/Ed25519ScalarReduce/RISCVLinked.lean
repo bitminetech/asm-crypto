@@ -39,8 +39,8 @@ theorem Text.verified (text : Text) : CheckedSailImage text.bytes := by
   | addition =>
     refine ⟨by decide +kernel, ?_⟩
     intro machine profile idx within
-    apply p256modaddDecodeAtStarts machine profile idx
-    rw [← Option.some.inj p256modaddDecodeStartsComplete]
+    apply ed25519scalaraddDecodeAtStarts machine profile idx
+    rw [← Option.some.inj ed25519scalaraddDecodeStartsComplete]
     exact List.mem_range.mpr within
 
 theorem Text.aligned {base : Addr} (text : Text) (even : base.toNat % 2 = 0) :

@@ -1,3 +1,4 @@
 import Proofs.Ed25519ScalarReduce.ARMEqual
 import Proofs.Ed25519ScalarReduce.X86Equal
 import Proofs.Ed25519ScalarReduce.RISCVEqual
+import Reference.Ed25519ScalarReduceRFC

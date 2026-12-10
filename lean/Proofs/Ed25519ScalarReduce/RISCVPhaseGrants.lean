@@ -47,7 +47,7 @@ private theorem Invocation.sum_access {base : Addr} (call : Invocation base) :
 
 private theorem Invocation.literal_access {base : Addr} (call : Invocation base) :
     AccessPreserved call.cpu.mem (afterSum call.cpu).mem := by
-  exact call.sum_access.trans (extended_access Crypto.P256.ModAdd.RISCV64.code (sumEntry call.cpu))
+  exact call.sum_access.trans (extended_access Crypto.Ed25519.ScalarAdd.RISCV64.code (sumEntry call.cpu))
 
 private theorem Invocation.final_access {base : Addr} (call : Invocation base) :
     AccessPreserved call.cpu.mem (finalEntry call.cpu).mem := by
@@ -76,17 +76,17 @@ private theorem Invocation.stack_write_grant {base : Addr} (call : Invocation ba
     (fun p h => access.write p 1 (call.stackWrite p (regionSlice_inside _ _ _ call.stack.valid valid p h))) off even fits
 
 theorem Invocation.sum_grants {base : Addr} (call : Invocation base) :
-    Crypto.AES128CTR.RISCV64.DataGrants Crypto.P256.ModAdd.RISCV64.code (sumEntry call.cpu) := by
-  apply Crypto.P256.ModAdd.RISCV64.call_grants
+    Crypto.AES128CTR.RISCV64.DataGrants Crypto.Ed25519.ScalarAdd.RISCV64.code (sumEntry call.cpu) := by
+  apply Crypto.Ed25519.ScalarAdd.RISCV64.call_grants
   have args := call.sum_inputs
   have localBase : (localRegion call.cpu).base = (stackRegion call.cpu).base + 32#64 := rfl
-  have a : (sumEntry call.cpu).reg 11#5 = (regionSlice (stackRegion call.cpu) 96 32).base := by
-    have h : (sumEntry call.cpu).reg 11#5 = _ := args.left
+  have a : (sumEntry call.cpu).reg 10#5 = (regionSlice (stackRegion call.cpu) 96 32).base := by
+    have h : (sumEntry call.cpu).reg 10#5 = _ := args.left
     rw [h, localBase]
     change (stackRegion call.cpu).base + 32#64 + 64#64 = (stackRegion call.cpu).base + 96#64
     bv_omega
-  have b : (sumEntry call.cpu).reg 12#5 = (regionSlice (stackRegion call.cpu) 128 32).base := by
-    have h : (sumEntry call.cpu).reg 12#5 = _ := args.right
+  have b : (sumEntry call.cpu).reg 11#5 = (regionSlice (stackRegion call.cpu) 128 32).base := by
+    have h : (sumEntry call.cpu).reg 11#5 = _ := args.right
     rw [h, localBase]
     change (stackRegion call.cpu).base + 32#64 + 96#64 = (stackRegion call.cpu).base + 128#64
     bv_omega
@@ -95,12 +95,12 @@ theorem Invocation.sum_grants {base : Addr} (call : Invocation base) :
     exact call.stack_read_grant call.sum_access 96 32 (by decide) (by decide) off even fits
   · rw [b]
     exact call.stack_read_grant call.sum_access 128 32 (by decide) (by decide) off even fits
-  · have h : (sumEntry call.cpu).reg 13#5 = _ := args.table
+  · have h : (sumEntry call.cpu).reg 12#5 = _ := args.table
     rw [h]
     exact read_grant _ _ call.pool.valid call.poolAligned
       (fun p h => call.sum_access.read p 1 (call.pool.read p h)) off even
       (by change off + 8 ≤ 136; omega)
-  · have h : (sumEntry call.cpu).reg 10#5 = _ := args.result
+  · have h : (sumEntry call.cpu).reg 13#5 = _ := args.result
     rw [h]
     exact call.stack_write_grant call.sum_access 32 32 (by decide) (by decide) off even fits
 

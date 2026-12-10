@@ -30,7 +30,7 @@ theorem mulUpper_arguments (s : CPU) :
     CPU.reg, CPU.put, CPU.advance]
 
 theorem add_arguments (s : CPU) :
-    ArgumentView s (execute addArgs s) (s.reg 2#5) (s.reg 2#5 + 64) (s.reg 2#5 + 96) (s.reg 9#5) := by
+    ArgumentView s (execute addArgs s) (s.reg 2#5 + 64) (s.reg 2#5 + 96) (s.reg 9#5) (s.reg 2#5) := by
   constructor <;> simp (config := {decide := true}) [addArgs, move, addr, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step,
     CPU.reg, CPU.put, CPU.advance]

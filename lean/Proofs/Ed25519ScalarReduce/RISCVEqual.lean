@@ -15,13 +15,13 @@ open Crypto.AES128CTR.RISCV64 (Op runDecoded run_append run_core run_keeps_regis
 private def linkedProgram : List Op :=
   Fragment.first.code.map Op.core ++ ScalarMul.RISCV64.program.map Op.core ++
   Fragment.second.code.map Op.core ++ ScalarMul.RISCV64.program.map Op.core ++
-  Fragment.add.code.map Op.core ++ Crypto.P256.ModAdd.RISCV64.code ++
+  Fragment.add.code.map Op.core ++ Crypto.Ed25519.ScalarAdd.RISCV64.code ++
   Fragment.final.code.map Op.core ++ ScalarMul.RISCV64.program.map Op.core ++ Fragment.restore.code.map Op.core
 
 private theorem program_result (s : CPU) : runDecoded linkedProgram s = returned s := by
   simp only [linkedProgram, run_append, run_core, first_fragment_state, lower_execution, upper_fragment,
     upper_execution, sum_fragment]
-  have sumRun : runDecoded Crypto.P256.ModAdd.RISCV64.code (sumEntry s) = afterSum s := sum_execution s
+  have sumRun : runDecoded Crypto.Ed25519.ScalarAdd.RISCV64.code (sumEntry s) = afterSum s := sum_execution s
   rw [sumRun, final_fragment, final_execution]
   rfl
 

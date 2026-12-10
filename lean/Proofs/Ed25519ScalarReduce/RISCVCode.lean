@@ -28,7 +28,7 @@ def setup : List Op :=
 
 def mulLowerArgs : List Op := [move 10 2, addr 11 9 72 4, move 12 9, addr 13 2 64 2]
 def mulUpperArgs : List Op := [addr 10 2 32 2, addr 11 9 104 4, move 12 9, addr 13 2 96 2]
-def addArgs : List Op := [move 10 2, addr 11 2 64 2, addr 12 2 96 2, move 13 9]
+def addArgs : List Op := [addr 10 2 64 2, addr 11 2 96 2, move 12 9, move 13 2]
 
 def finalArgs : List Op :=
   [addr 5 0 1 2, scalar (.store .double 5 2 32) 2, scalar (.store .double 0 2 40) 2,

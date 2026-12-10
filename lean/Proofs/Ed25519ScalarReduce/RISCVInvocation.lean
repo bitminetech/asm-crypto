@@ -2,6 +2,7 @@ import Proofs.Ed25519ScalarReduce.RISCVCalls
 import Proofs.Ed25519ScalarReduce.Modulus
 import Proofs.Ed25519ScalarMul.RISCV64Invocation
 import Proofs.ModularAdd.RISCVEqual
+import Proofs.Ed25519ScalarAdd.RISCVEqual
 
 namespace Crypto.Ed25519.ScalarReduce.RISCV64
 
@@ -24,7 +25,7 @@ inductive Text where
 def Text.bytes : Text → List (Array UInt8)
   | .entry => image
   | .multiply => ScalarMulImage.RISCV64.instructions
-  | .addition => Crypto.P256.ModAdd.RISCV64.instructions
+  | .addition => Crypto.Ed25519.ScalarAdd.RISCV64.instructions
 
 def Text.address (base : Addr) : Text → Addr
   | .entry => base

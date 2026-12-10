@@ -28,7 +28,7 @@ private theorem multiplication_decode :
   decide +kernel
 
 private theorem addition_decode :
-    checkFragment Text.addition.bytes 0 Crypto.P256.ModAdd.RISCV64.code = true := by
+    checkFragment Text.addition.bytes 0 Crypto.Ed25519.ScalarAdd.RISCV64.code = true := by
   decide +kernel
 
 private theorem Replay.path {base : Addr} {s t : CPU} {trace : List (List Access)}
@@ -58,9 +58,9 @@ private theorem multiply_path {base : Addr} {s : CPU} (placed : Placed base s)
 
 private theorem addition_path {base : Addr} {s : CPU} (placed : Placed base s)
     (pc : s.pc = Text.addition.address base)
-    (grants : Crypto.AES128CTR.RISCV64.DataGrants Crypto.P256.ModAdd.RISCV64.code s) :
-    Path base s (observations Crypto.P256.ModAdd.RISCV64.code s)
-      (Crypto.P256.ModAdd.RISCV64.execute Crypto.P256.ModAdd.RISCV64.code s) := by
+    (grants : Crypto.AES128CTR.RISCV64.DataGrants Crypto.Ed25519.ScalarAdd.RISCV64.code s) :
+    Path base s (observations Crypto.Ed25519.ScalarAdd.RISCV64.code s)
+      (Crypto.P256.ModAdd.RISCV64.execute Crypto.Ed25519.ScalarAdd.RISCV64.code s) := by
   have entry : s.pc = Text.addition.address base + BitVec.ofNat 64 0 := by simpa using pc
   exact Replay.path .addition
     (fragment_replay addition_decode entry (placed.image .addition) (placed.grants .addition) grants)
@@ -93,7 +93,7 @@ def wrapperTrace (fragment : Fragment) (s : CPU) := observations (fragment.code.
 
 def mulTrace (s : CPU) := observations (ScalarMul.RISCV64.program.map Op.core) s
 
-def addTrace (s : CPU) := observations Crypto.P256.ModAdd.RISCV64.code s
+def addTrace (s : CPU) := observations Crypto.Ed25519.ScalarAdd.RISCV64.code s
 
 def trace (s : CPU) : List (List Access) :=
   wrapperTrace .first s ++ mulTrace (lowerEntry s) ++ wrapperTrace .second (afterLower s) ++
@@ -107,7 +107,7 @@ theorem upper_execution (s : CPU) :
     execute ScalarMul.RISCV64.program (upperEntry s) = afterUpper s := rfl
 
 theorem sum_execution (s : CPU) :
-    Crypto.P256.ModAdd.RISCV64.execute Crypto.P256.ModAdd.RISCV64.code (sumEntry s) = afterSum s := rfl
+    Crypto.P256.ModAdd.RISCV64.execute Crypto.Ed25519.ScalarAdd.RISCV64.code (sumEntry s) = afterSum s := rfl
 
 theorem final_execution (s : CPU) :
     execute ScalarMul.RISCV64.program (finalEntry s) = afterFinal s := rfl

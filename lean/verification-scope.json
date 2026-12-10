@@ -3621,6 +3621,191 @@
     "expected_manifest_sha256_variable": "ED25519_SCALAR_ADD_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-scalar-add.json"
   },
+  "ed25519_scalar_reduce_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.ARM64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.RISCV64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.ARM64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.ARM64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.ARM64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.ARM64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.ARM64.ed25519_scalar_reduce.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_scalar_reduce"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_reduce": "lean/Proofs/Ed25519ScalarReduce/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_reduce": "Crypto.Ed25519.ScalarReduce.X86_64.ed25519_scalar_reduce.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Ed25519.ScalarReduce.reference",
+      "modules": [
+        "lean/Reference/Ed25519ScalarReduce.lean",
+        "lean/Reference/Ed25519ScalarReduceRFC.lean",
+        "lean/Reference/Ed25519ScalarAdd.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE and toLE",
+      "rfc8032": {
+        "url": "https://www.rfc-editor.org/rfc/rfc8032.txt",
+        "sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3",
+        "sections": [
+          "5.1",
+          "5.1.6"
+        ],
+        "specialization": "Crypto.Ed25519.ScalarReduce.reference_eq_rfc"
+      }
+    },
+    "image": "lean/Models/Ed25519ScalarReduceImage.lean",
+    "artifact_check": "tests/runner/check_ed25519_scalar_reduce_linked_images.py",
+    "runtime_binding": "The loader establishes the checked caller and child code and return linkage. The caller supplies a 64-byte input and disjoint 32-byte output. The four arithmetic calls and RFC-L record are checked in each baseline and accelerated image.",
+    "expected_manifest_variable": "ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-ed25519-scalar-reduce.json"
+  },
   "ed25519_fe_mul_equal": {
     "proof_id": "equal",
     "targets": {

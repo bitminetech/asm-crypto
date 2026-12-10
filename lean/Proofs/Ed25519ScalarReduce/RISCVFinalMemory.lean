@@ -71,7 +71,7 @@ theorem Invocation.final_from_first {base : Addr} (call : Invocation base) (p : 
     rw [atOne]
     exact writeWords_outside _ _ _ _ _ (caller_outside_delta lr atLiteral p (call.avoids_work 64 32 (by decide) p away))
   have sumKeep : (afterSum call.cpu).mem.cells p = (sumEntry call.cpu).mem.cells p := by
-    have atResult : (sumEntry call.cpu).reg 10 = sr.base := call.sum_inputs.result
+    have atResult : (sumEntry call.cpu).reg 13 = sr.base := call.sum_inputs.result
     rw [sum.memory, writeLimbs, atResult]
     exact writeWords_outside _ _ _ _ _ (caller_outside_delta sr atSum p (call.avoids_work 32 32 (by decide) p away))
   have upperKeep : (afterUpper call.cpu).mem.cells p = (upperEntry call.cpu).mem.cells p := by

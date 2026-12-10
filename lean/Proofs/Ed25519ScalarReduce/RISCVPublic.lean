@@ -137,7 +137,7 @@ theorem whole_trace_public {base : Addr} (a b : Invocation base) (same : SamePub
     (aHigh.stack.trans (localSame.trans bHigh.stack.symm)))
   have sum : addTrace (sumEntry a.cpu) = addTrace (sumEntry b.cpu) := by
     unfold addTrace
-    exact Crypto.P256.ModAdd.RISCV64.public_trace
+    exact Crypto.Ed25519.ScalarAdd.RISCV64.public_trace
       ⟨sumA.pc.trans sumB.pc.symm, sumA.left.trans ((congrArg (· + 64#64) localSame).trans sumB.left.symm),
         sumA.right.trans ((congrArg (· + 96#64) localSame).trans sumB.right.symm), sumA.table.trans sumB.table.symm,
         sumA.result.trans (localSame.trans sumB.result.symm), sumA.returnLink.trans sumB.returnLink.symm,
