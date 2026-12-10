@@ -1,4 +1,5 @@
 import Proofs.BlsG1Uncompress.X86CallerAfterCube
+import Proofs.BlsG1Uncompress.X86CallerAddPreserved
 
 set_option maxRecDepth 24000
 set_option maxHeartbeats 5000000
@@ -160,6 +161,7 @@ structure CallerAddFacts (base : Val) (s out : Cpu) : Prop where
   pc : out.rip = base + 0x1e2#64
   stack : out.regs.get .rsp = s.regs.get .rsp - 264#64
   live : out.ms = none
+  checkpoint : BeforeOutput s out
   retained : (readLimbs out.mem (out.regs.get .rsp)).value = callerX s
   rhs : (readLimbs out.mem (out.regs.get .rsp + 144#64)).value = callerRhs (callerX s)
 
@@ -177,6 +179,8 @@ private theorem add_caller_result {fast : Bool} {base : Val} {rights : Authority
         (Crypto.BlsFpSub.addLimbs (memoryWords entry (entry.regs.get .rdi)) (memoryWords entry (entry.regs.get .rsi))).1)
       (entry.regs.get .rdx) (Crypto.BlsFpAdd.addResidues (memoryWords entry (entry.regs.get .rdi))
         (memoryWords entry (entry.regs.get .rsi))))
+    (rbp : out.regs.get .rbp = entry.regs.get .rbp)
+    (r12 : out.regs.get .r12 = entry.regs.get .r12)
     (live : out.ms = none) (ret : out.rip = entry.mem.readSize .q (entry.regs.get .rsp))
     (stack : out.regs.get .rsp = entry.regs.get .rsp + 8#64) : CallerAddFacts base caller out := by
   obtain ⟨_, o, _, k⟩ := caller_add_regions sp edge
@@ -185,6 +189,12 @@ private theorem add_caller_result {fast : Bool} {base : Val} {rights : Authority
     simpa only [show BitVec.ofNat 64 0 = 0#64 by rfl, BitVec.add_zero] using stack_field_slice sp 0
   have outputValid : (Region.mk (entry.regs.get .rdx) 48).Valid := by
     rw [o]; exact regionSlice_valid _ _ _ valid (by change _ ≤ 1368; decide)
+  have writes (p : Val) (outside : ¬(Region.mk (entry.regs.get .rdx) 48).Contains p) :
+      out.mem.read p = entry.mem.read p := by
+    have delta := caller_outside_delta _ outputValid _ outside
+    rw [← byteView_read, ← byteView_read, written]
+    unfold Crypto.BlsFpNeg.ARM64.writeWords Arm64.Memory.read8
+    rw [writeWords_outside _ _ _ 6 _ delta, writeWords_outside _ _ _ 6 _ delta]
   have kept : readLimbs out.mem (start.regs.get .rsp) = readLimbs start.mem (start.regs.get .rsp) := by
     apply limbs_agree
     · rw [xregion]; exact regionSlice_valid _ _ _ valid (by change _ ≤ 1368; decide)
@@ -194,7 +204,6 @@ private theorem add_caller_result {fast : Bool} {base : Val} {rights : Authority
         rw [o]
         exact fun hp => regionSlices_disjoint _ 1104 48 1248 48 valid (by decide)
           (by change _ ≤ 1368; decide) _ ⟨hx, hp⟩
-      have delta := caller_outside_delta _ outputValid _ outside
       have outsideLink : ¬(Region.mk (start.regs.get .rsp - 8#64) 8).Contains p := by
         rw [← edge.stack, k]
         exact fun hp => regionSlices_disjoint _ 1096 8 1104 48 valid (by decide)
@@ -203,17 +212,21 @@ private theorem add_caller_result {fast : Bool} {base : Val} {rights : Authority
         rw [← edge.stack, k]
         exact regionSlice_valid _ _ _ valid (by change _ ≤ 1368; decide)
       calc
-        out.mem.read p = entry.mem.read p := by
-          rw [← byteView_read, ← byteView_read, written]
-          unfold Crypto.BlsFpNeg.ARM64.writeWords Arm64.Memory.read8
-          rw [writeWords_outside _ _ _ 6 _ delta, writeWords_outside _ _ _ 6 _ delta]
+        out.mem.read p = entry.mem.read p := writes p outside
         _ = start.mem.read p := by
           rw [edge.memory]
           exact write_link_frame _ _ _ linkValid _ outsideLink
   have outStack : out.regs.get .rsp = start.regs.get .rsp := by rw [stack, edge.stack]; bv_omega
-  refine ⟨?_, outStack.trans sp, live, ?_, ?_⟩
+  refine ⟨?_, outStack.trans sp, live, ?_, ?_, ?_⟩
   · rw [ret, edge.stack, edge.memory, Crypto.X86_64.read64_write64]
     rfl
+  · refine cube.checkpoint.advance (rbp.trans edge.rbp) (r12.trans edge.r12) ?_
+    intro p safe
+    have outside : ¬(Region.mk (entry.regs.get .rdx) 48).Contains p := by
+      rw [o]
+      exact fun hit => safe (caller_local_slice res 1248 48 (by decide) p hit)
+    rw [writes p outside, edge.memory]
+    exact caller_local_link res sp _ _ p safe
   · rw [outStack, kept, cube.retained]
   · rw [outStack, ← edge.addOut rfl, product_output _ _ _ _ written]
     have sum := Crypto.BlsFpAdd.residues_reference _ _ leftBound rightBound
@@ -270,8 +283,8 @@ theorem caller_rhs_paired {fast : Bool} {base : Val} {rightsA rightsB : Authorit
   obtain ⟨wa, ua, va, spa, _⟩ := outcome (AfterCubeSite.add.enter s) (by simp)
   obtain ⟨wb, ub, vb, spb, _⟩ := outcome (AfterCubeSite.add.enter t) (by simp)
   exact ⟨_, _, _, pa.append ((xa.sumLeft _).sumRight _), pb.append ((yb.sumLeft _).sumRight _),
-    add_caller_result left ca.stack ea la ra lA rA ca wa ua va spa,
-    add_caller_result right cb.stack eb lb rb lB rB cb wb ub vb spb⟩
+    add_caller_result left ca.stack ea la ra lA rA ca wa (add_preserved _ ea.live 1) (add_preserved _ ea.live 2) ua va spa,
+    add_caller_result right cb.stack eb lb rb lB rB cb wb (add_preserved _ eb.live 1) (add_preserved _ eb.live 2) ub vb spb⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

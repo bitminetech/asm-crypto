@@ -20,6 +20,7 @@ theorem sign_code : (code.drop 123).take 3 = signPrepare ∧
 structure SignPrepared (s t : Cpu) : Prop where
   bit : t.regs.get .rax = ((s.regs.get .r12 >>> (5 : Nat)) &&& 1#64)
   stack : t.regs.get .rsp = s.regs.get .rsp
+  output : t.regs.get .rbp = s.regs.get .rbp
   header : t.regs.get .r12 = s.regs.get .r12
   memory : t.mem = s.mem
   live : t.ms = none

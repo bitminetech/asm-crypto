@@ -46,6 +46,7 @@ theorem caller_sign_inputs {fast : Bool} {base : Val} {rightsA rightsB : Authori
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a events (site.enter sa) ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b events (site.enter sb) ∧
       AfterCubeEdge site base sa (site.enter sa) ∧ AfterCubeEdge site base sb (site.enter sb) ∧
+      BeforeOutput a sa ∧ BeforeOutput b sb ∧
       sa.regs.get .rsp = a.regs.get .rsp - 264#64 ∧ sb.regs.get .rsp = b.regs.get .rsp - 264#64 ∧
       (readLimbs sa.mem (sa.regs.get .rsp)).value = callerX a ∧
       (readLimbs sb.mem (sb.regs.get .rsp)).value = callerX b ∧
@@ -72,9 +73,11 @@ theorem caller_sign_inputs {fast : Bool} {base : Val} {rightsA rightsB : Authori
   obtain ⟨evs, aEntry, bEntry, aEdge, bEdge⟩ := caller_after_setup .sign left right
     (pa.append (wrapper_in_complete ra)) (pb.append (wrapper_in_complete rb))
     atA atB za.live zb.live spA spB stackEq (caller_sign_target left)
-  exact ⟨_, _, evs, aEntry, bEntry, aEdge, bEdge, spA, spB,
+  refine ⟨_, _, evs, aEntry, bEntry, aEdge, bEdge, ?_, ?_, spA, spB,
     by rw [za.registers, za.memory, fa.retained], by rw [zb.registers, zb.memory, fb.retained],
     by rw [za.registers, za.memory, fa.value _ root], by rw [zb.registers, zb.memory, fb.value _ rootB]⟩
+  · exact fa.checkpoint.advance (by rw [za.registers]) (by rw [za.registers]) (fun p _ => by rw [za.memory])
+  · exact fb.checkpoint.advance (by rw [zb.registers]) (by rw [zb.registers]) (fun p _ => by rw [zb.memory])
 
 theorem caller_sign_loaded_input {fast : Bool} {base : Val} {rights : Authority} {orig s t : Cpu}
     (res : CallerResources fast base rights orig) (edge : AfterCubeEdge .sign base s t)
@@ -106,6 +109,7 @@ structure CallerSignFacts (base : Val) (s out : Cpu) (n : Nat) : Prop where
   pc : out.rip = base + 0x20f#64
   stack : out.regs.get .rsp = s.regs.get .rsp - 264#64
   live : out.ms = none
+  checkpoint : BeforeOutput s out
   x : (readLimbs out.mem (out.regs.get .rsp)).value = callerX s
   y : (readLimbs out.mem (out.regs.get .rsp + 48#64)).value = n
   sign : out.mem.readSize .q (out.regs.get .rsp + 192#64) = Crypto.BlsFpSignBit.reference (toLE 48 n)
@@ -113,6 +117,9 @@ structure CallerSignFacts (base : Val) (s out : Cpu) (n : Nat) : Prop where
 private theorem caller_sign_result {fast : Bool} {base : Val} {rights : Authority} {orig s entry out : Cpu} {n : Nat}
     (res : CallerResources fast base rights orig) (edge : AfterCubeEdge .sign base s entry)
     (sp : s.regs.get .rsp = orig.regs.get .rsp - 264#64)
+    (prior : BeforeOutput orig s)
+    (rbp : out.regs.get .rbp = entry.regs.get .rbp)
+    (r12 : out.regs.get .r12 = entry.regs.get .r12)
     (x : (readLimbs s.mem (s.regs.get .rsp)).value = callerX orig)
     (y : (readLimbs s.mem (s.regs.get .rsp + 48#64)).value = n)
     (preserve : ∀ p, ¬(Region.mk (entry.regs.get .rsp - 280#64) 280).Contains p →
@@ -156,8 +163,18 @@ private theorem caller_sign_result {fast : Bool} {base : Val} {rights : Authorit
     change orig.regs.get .rsp - 264#64 = orig.regs.get .rsp - 1368#64 + 1104#64
     bv_omega
   have stk : out.regs.get .rsp = s.regs.get .rsp := by rw [stack, edge.stack]; bv_omega
-  refine ⟨?_, stk.trans sp, live, ?_, ?_, ?_⟩
+  refine ⟨?_, stk.trans sp, live, ?_, ?_, ?_, ?_⟩
   · rw [ret, edge.stack, edge.memory, Crypto.X86_64.read64_write64]; rfl
+  · refine prior.advance (rbp.trans edge.rbp) (r12.trans edge.r12) ?_
+    intro p safe
+    have scratch : ¬(Region.mk (entry.regs.get .rsp - 280#64) 280).Contains p := by
+      rw [geo.2.2.2.1]
+      exact fun hit => safe (caller_local_slice res 816 280 (by decide) p hit)
+    have output : ¬(Region.mk (entry.regs.get .rsi) 8).Contains p := by
+      rw [geo.2.1]
+      exact fun hit => safe (caller_local_slice res 1296 8 (by decide) p hit)
+    rw [preserve p scratch output, edge.memory]
+    exact caller_local_link res sp _ _ p safe
   · rw [stk, keep 1104 (by decide) (by decide) _ xs, x]
   · rw [stk, keep 1152 (by decide) (by decide) _ ys, y]
   · rw [stk, ← show entry.regs.get .rsi = s.regs.get .rsp + 192#64 from edge.right, sign,
@@ -176,6 +193,7 @@ theorem caller_sign_standard_paired {base : Val} {rightsA rightsB : Authority}
     (eb : AfterCubeEdge .sign base t (AfterCubeSite.sign.enter t))
     (spa : s.regs.get .rsp = a.regs.get .rsp - 264#64) (spb : t.regs.get .rsp = b.regs.get .rsp - 264#64)
     (sameStack : a.regs.get .rsp = b.regs.get .rsp)
+    (priorA : BeforeOutput a s) (priorB : BeforeOutput b t)
     (xa : (readLimbs s.mem (s.regs.get .rsp)).value = callerX a)
     (xb : (readLimbs t.mem (t.regs.get .rsp)).value = callerX b)
     (ya : (readLimbs s.mem (s.regs.get .rsp + 48#64)).value = n)
@@ -226,9 +244,9 @@ theorem caller_sign_standard_paired {base : Val} {rightsA rightsB : Authority}
     linkedB.keeps_unwritable _ (fun w => (cb.permissions.write _ w).elim h o)
   have ra := ca.return_facts runA.result
   have rb := cb.return_facts runB.result
-  have keepA : CallerSignFacts base a (finished ca) n := caller_sign_result left ea spa xa ya frameA
+  have keepA : CallerSignFacts base a (finished ca) n := caller_sign_result left ea spa priorA (ra.saved 1) (ra.saved 2) xa ya frameA
     ra.pc ra.stack ra.live (ca.signed_word runA.result)
-  have keepB : CallerSignFacts base b (finished cb) n := caller_sign_result right eb spb xb yb frameB
+  have keepB : CallerSignFacts base b (finished cb) n := caller_sign_result right eb spb priorB (rb.saved 1) (rb.saved 2) xb yb frameB
     rb.pc rb.stack rb.live (cb.signed_word runB.result)
   have liftedA : LinkedReplay (signFamily false base) (callerAuthority false base a rightsA) sa _ (finished ca) :=
     linkedA.weakenPermissions (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1)
@@ -252,6 +270,7 @@ theorem caller_sign_adx_paired {base : Val} {rightsA rightsB : Authority}
     (eb : AfterCubeEdge .sign base t (AfterCubeSite.sign.enter t))
     (spa : s.regs.get .rsp = a.regs.get .rsp - 264#64) (spb : t.regs.get .rsp = b.regs.get .rsp - 264#64)
     (sameStack : a.regs.get .rsp = b.regs.get .rsp)
+    (priorA : BeforeOutput a s) (priorB : BeforeOutput b t)
     (xa : (readLimbs s.mem (s.regs.get .rsp)).value = callerX a)
     (xb : (readLimbs t.mem (t.regs.get .rsp)).value = callerX b)
     (ya : (readLimbs s.mem (s.regs.get .rsp + 48#64)).value = n)
@@ -302,9 +321,9 @@ theorem caller_sign_adx_paired {base : Val} {rightsA rightsB : Authority}
     linkedB.keeps_unwritable _ (fun w => (cb.permissions.write _ w).elim h o)
   have ra := ca.return_facts runA.result
   have rb := cb.return_facts runB.result
-  have keepA : CallerSignFacts base a (finished ca) n := caller_sign_result left ea spa xa ya frameA
+  have keepA : CallerSignFacts base a (finished ca) n := caller_sign_result left ea spa priorA (ra.saved 1) (ra.saved 2) xa ya frameA
     ra.pc ra.stack ra.live (ca.signed_word runA.result)
-  have keepB : CallerSignFacts base b (finished cb) n := caller_sign_result right eb spb xb yb frameB
+  have keepB : CallerSignFacts base b (finished cb) n := caller_sign_result right eb spb priorB (rb.saved 1) (rb.saved 2) xb yb frameB
     rb.pc rb.stack rb.live (cb.signed_word runB.result)
   have liftedA : LinkedReplay (signFamily true base) (callerAuthority true base a rightsA) sa _ (finished ca) :=
     linkedA.weakenPermissions (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1)
@@ -328,11 +347,11 @@ theorem caller_signed_root_paired {fast : Bool} {base : Val} {rightsA rightsB : 
       LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a steps x ∧
       LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b steps y ∧
       CallerSignFacts base a x n ∧ CallerSignFacts base b y n := by
-  obtain ⟨s, t, _, pa, pb, ea, eb, spa, spb, xa, xb, ya, yb⟩ :=
+  obtain ⟨s, t, _, pa, pb, ea, eb, priorA, priorB, spa, spb, xa, xb, ya, yb⟩ :=
     caller_sign_inputs left right stackEq inputEq header encoded compressed finite validA root
   cases fast
-  · exact caller_sign_standard_paired left right pa pb ea eb spa spb stackEq xa xb ya yb (caller_root_bound root)
-  · exact caller_sign_adx_paired left right pa pb ea eb spa spb stackEq xa xb ya yb (caller_root_bound root)
+  · exact caller_sign_standard_paired left right pa pb ea eb spa spb stackEq priorA priorB xa xb ya yb (caller_root_bound root)
+  · exact caller_sign_adx_paired left right pa pb ea eb spa spb stackEq priorA priorB xa xb ya yb (caller_root_bound root)
 
 end Crypto.BlsG1Uncompress.X86_64
 

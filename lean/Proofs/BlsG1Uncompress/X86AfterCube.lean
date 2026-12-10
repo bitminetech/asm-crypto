@@ -40,6 +40,8 @@ theorem after_cube_call_decodes (s : AfterCubeSite) :
 structure BinaryPrepared (initial ready : Cpu) (left right length : Val) : Prop where
   operandA : ready.regs.get .rdi = initial.regs.get .rsp + left
   operandB : ready.regs.get .rsi = initial.regs.get .rsp + right
+  rbp : ready.regs.get .rbp = initial.regs.get .rbp
+  r12 : ready.regs.get .r12 = initial.regs.get .r12
   stack : ready.regs.get .rsp = initial.regs.get .rsp
   memory : ready.mem = initial.mem
   live : ready.ms = none
@@ -64,7 +66,8 @@ theorem add_prepared (base : Val) (s : Cpu) (live : s.ms = none)
     ready.regs.get .rsi = base + BitVec.ofNat 64 x86FourDelta ∧
     ready.regs.get .rdx = s.regs.get .rsp + 144#64 ∧
     ready.regs.get .rsp = s.regs.get .rsp ∧
-    ready.mem = s.mem ∧ ready.ms = none ∧ ready.rip = base + 0x1dd#64 := by
+    ready.mem = s.mem ∧ ready.ms = none ∧ ready.rip = base + 0x1dd#64 ∧
+    ready.regs.get .rbp = s.regs.get .rbp ∧ ready.regs.get .r12 = s.regs.get .r12 := by
   let first := step (leaWord .rdi .rsp 48 8) s
   let second := step standardFour first
   have firstEq := lea_word_effect s .rdi .rsp 48 8 live
@@ -79,7 +82,7 @@ theorem add_prepared (base : Val) (s : Cpu) (live : s.ms = none)
   dsimp only
   rw [show execute standardAddArgs s = step (leaWord .rdx .rsp 144 8) second from rfl]
   rw [lea_word_effect second .rdx .rsp 144 8 secondLive]
-  refine ⟨?_, ?_, ?_, ?_, ?_, secondLive, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, secondLive, ?_, ?_, ?_⟩
   · rw [secondEq, show first = _ from firstEq]
     simp (config := {decide := true}) [Regs.get_set_same, Regs.get_set_ne]
   · simpa (config := {decide := true}) only [Regs.get_set_ne] using four
@@ -89,5 +92,8 @@ theorem add_prepared (base : Val) (s : Cpu) (live : s.ms = none)
     simp (config := {decide := true}) [Regs.get_set_same, Regs.get_set_ne]
   · rw [secondEq, show first = _ from firstEq]
   · rw [secondEq, firstPC]; change (base + 462#64 + 7#64 + 8#64) = _; bv_omega
+  all_goals
+    rw [secondEq, show first = _ from firstEq]
+    simp (config := {decide := true}) [Regs.get_set_ne]
 
 end Crypto.BlsG1Uncompress.X86_64

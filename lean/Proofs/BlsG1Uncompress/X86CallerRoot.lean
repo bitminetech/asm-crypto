@@ -6,6 +6,7 @@ set_option maxHeartbeats 800000
 namespace Crypto.BlsG1Uncompress.X86_64
 
 open X86 Crypto.Baseline
+open Crypto.X86_64 (savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFpSqrt.X86_64.Standard
 open Crypto.BlsFpMul.X86_64 (readLimbs)
@@ -42,6 +43,7 @@ structure CallerRootFacts (base : Val) (s out : Cpu) : Prop where
   pc : out.rip = base + 0x1f4#64
   stack : out.regs.get .rsp = s.regs.get .rsp - 264#64
   live : out.ms = none
+  checkpoint : BeforeOutput s out
   retained : (readLimbs out.mem (out.regs.get .rsp)).value = callerX s
   value : ∀ n, callerRoot s = some n → (readLimbs out.mem (out.regs.get .rsp + 48#64)).value = n
   status : out.regs.get .rax = BitVec.ofNat 64 (Crypto.BlsFpSqrt.status (callerRoot s))
@@ -84,8 +86,18 @@ private theorem caller_sqrt_result {fast : Bool} {base : Val} {rights : Authorit
   have outStack : out.regs.get .rsp = t.regs.get .rsp := by
     rw [result.stack, e.stack]
     bv_omega
-  refine ⟨?_, outStack.trans f.stack, result.live, ?_, ?_, ?_⟩
+  refine ⟨?_, outStack.trans f.stack, result.live, ?_, ?_, ?_, ?_⟩
   · rw [result.pc, e.stack, e.memory, Crypto.X86_64.read64_write64]; rfl
+  · refine f.checkpoint.advance ((result.preserved 1).trans e.rbp) ((result.preserved 2).trans e.r12) ?_
+    intro p safe
+    have scratch : ¬(frame call.cpu).Contains p := by
+      rw [regions.2.2.2]
+      exact fun hit => safe (caller_local_slice res 0 1096 (by decide) p hit)
+    have output : ¬(outputArea call.cpu).Contains p := by
+      rw [regions.2.1]
+      exact fun hit => safe (caller_local_slice res 1152 48 (by decide) p hit)
+    rw [result.frame p scratch output, e.memory]
+    exact caller_local_link res f.stack _ _ p safe
   · rw [outStack, xkept, f.retained]
   · intro n eq
     rw [outStack, ← show (outputArea call.cpu).base = t.regs.get .rsp + 48#64 from e.right]

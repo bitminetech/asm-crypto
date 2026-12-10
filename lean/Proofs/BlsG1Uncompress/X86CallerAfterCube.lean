@@ -32,6 +32,8 @@ structure AfterCubeEdge (site : AfterCubeSite) (base : Val) (start entry : Cpu) 
     (base + BitVec.ofNat 64 (site.site.offset + 5))
   left : entry.regs.get .rdi = start.regs.get .rsp + site.leftOffset
   right : entry.regs.get .rsi = site.rightAddress base start
+  rbp : entry.regs.get .rbp = start.regs.get .rbp
+  r12 : entry.regs.get .r12 = start.regs.get .r12
   addOut : site = .add → entry.regs.get .rdx = start.regs.get .rsp + 144#64
 
 theorem after_cube_edge {base : Val} (site : AfterCubeSite) (s : Cpu)
@@ -41,7 +43,7 @@ theorem after_cube_edge {base : Val} (site : AfterCubeSite) (s : Cpu)
   obtain ⟨pos, stack, mem, active⟩ := after_cube_args_frame site s pc live
   unfold AfterCubeSite.enter
   rw [after_cube_call_effect _ site pos active target]
-  refine ⟨rfl, active, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨rfl, active, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [Regs.get_set_same, stack]
   · rw [stack, mem]
   · simp (config := {decide := true}) only [Regs.get_set_ne]
@@ -54,6 +56,16 @@ theorem after_cube_edge {base : Val} (site : AfterCubeSite) (s : Cpu)
     · exact (add_prepared base s live pc).2.1
     · exact (sqrt_prepared s live).operandB
     · exact (sign_prepared s live).operandB
+  · simp (config := {decide := true}) only [Regs.get_set_ne]
+    cases site
+    · exact (add_prepared base s live pc).2.2.2.2.2.2.2.1
+    · exact (sqrt_prepared s live).rbp
+    · exact (sign_prepared s live).rbp
+  · simp (config := {decide := true}) only [Regs.get_set_ne]
+    cases site
+    · exact (add_prepared base s live pc).2.2.2.2.2.2.2.2
+    · exact (sqrt_prepared s live).r12
+    · exact (sign_prepared s live).r12
   · intro eq
     subst site
     simpa (config := {decide := true}) only [Regs.get_set_ne] using (add_prepared base s live pc).2.2.1

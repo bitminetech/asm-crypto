@@ -82,7 +82,7 @@ theorem after_cube_args_frame (site : AfterCubeSite) {base : Val} (s : Cpu)
   cases site with
   | add =>
     have facts := add_prepared base s live pc
-    exact ⟨facts.2.2.2.2.2.2, facts.2.2.2.1, facts.2.2.2.2.1, facts.2.2.2.2.2.1⟩
+    exact ⟨facts.2.2.2.2.2.2.1, facts.2.2.2.1, facts.2.2.2.2.1, facts.2.2.2.2.2.1⟩
   | sqrt =>
     have facts := sqrt_prepared s live
     refine ⟨?_, facts.stack, facts.memory, facts.live⟩
