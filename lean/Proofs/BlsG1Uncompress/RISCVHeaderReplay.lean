@@ -46,10 +46,10 @@ theorem header_paired {base : Addr} (test : HeaderTest) (s t : CPU)
     (header : s.reg 19#5 = t.reg 19#5)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (execute test.code s) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute test.code s) ∧
       Replay base t events (execute test.code t) ∧
       (execute test.code s).pc = (execute test.code t).pc := by
-  refine ⟨observations test.code s, header_linked test s pcS imageS entryS, ?_, ?_⟩
+  refine ⟨observations test.code s, (by cases test <;> rw [Crypto.AES128CTR.RISCV64.observations_length] <;> decide), header_linked test s pcS imageS entryS, ?_, ?_⟩
   · rw [header_observations test s t (pcS.trans pcT.symm)]
     exact header_linked test t pcT imageT entryT
   · rw [(route_header test s).pc, (route_header test t).pc, pcS, pcT, header]

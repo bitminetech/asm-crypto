@@ -48,8 +48,8 @@ theorem capture_paired {base : Addr} (s t : CPU) (pcS : s.pc = base) (pcT : t.pc
       (Access.write (reservedStack s 208 + savedOffset 208 slot) .double).permitted s.mem = true)
     (grantT : ∀ slot ∈ frameSlots,
       (Access.write (reservedStack t 208 + savedOffset 208 slot) .double).permitted t.mem = true) :
-    ∃ events, Replay base s events (execute capture s) ∧ Replay base t events (execute capture t) := by
-  refine ⟨observations capture s, capture_linked s pcS imageS entryS grantS, ?_⟩
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute capture s) ∧ Replay base t events (execute capture t) := by
+  refine ⟨observations capture s, (by simp only [Crypto.AES128CTR.RISCV64.observations_length]; decide), capture_linked s pcS imageS entryS grantS, ?_⟩
   rw [capture_observations s t (pcS.trans pcT.symm) stack]
   exact capture_linked t pcT imageT entryT grantT
 

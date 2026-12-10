@@ -19,8 +19,8 @@ theorem entry_paired {base : Addr} (s t : CPU) (pcS : s.pc = base) (pcT : t.pc =
       (Access.write (reservedStack t 208 + savedOffset 208 slot) .double).permitted t.mem = true)
     (readS : (Access.read ((execute capture s).reg 9#5) .byte).permitted (execute capture s).mem = true)
     (readT : (Access.read ((execute capture t).reg 9#5) .byte).permitted (execute capture t).mem = true) :
-    ∃ events, Replay base s events (entryLoaded s) ∧ Replay base t events (entryLoaded t) := by
-  obtain ⟨events, firstS, firstT⟩ := capture_paired s t pcS pcT stack imageS imageT entryS entryT grantS grantT
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (entryLoaded s) ∧ Replay base t events (entryLoaded t) := by
+  obtain ⟨events, eventsLen, firstS, firstT⟩ := capture_paired s t pcS pcT stack imageS imageT entryS entryT grantS grantT
   obtain ⟨imageS', entryS'⟩ := firstS.keeps_code imageS entryS
   obtain ⟨imageT', entryT'⟩ := firstT.keeps_code imageT entryT
   have afterS : (execute capture s).pc = base + 0x20#64 := by
@@ -29,9 +29,9 @@ theorem entry_paired {base : Addr} (s t : CPU) (pcS : s.pc = base) (pcT : t.pc =
     rw [(capture_effect t).pc, pcT]
   have afterInput : (execute capture s).reg 9#5 = (execute capture t).reg 9#5 := by
     rw [(capture_effect s).input, (capture_effect t).input, input]
-  obtain ⟨more, secondS, secondT⟩ := header_load_paired _ _ afterS afterT afterInput
+  obtain ⟨more, moreLen, secondS, secondT⟩ := header_load_paired _ _ afterS afterT afterInput
     imageS' imageT' entryS' entryT' readS readT
-  exact ⟨events ++ more, firstS.append secondS, firstT.append secondT⟩
+  exact ⟨events ++ more, (by simp only [List.length_append]; omega), firstS.append secondS, firstT.append secondT⟩
 
 
 structure EntryFacts (s : CPU) : Prop where

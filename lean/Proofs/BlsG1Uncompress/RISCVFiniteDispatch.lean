@@ -16,12 +16,12 @@ theorem finite_dispatch_paired {base : Addr} (s t : CPU)
     (finite : s.reg 19#5 &&& 64#64 = 0#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (afterInfinity s) ∧ Replay base t events (afterInfinity t) ∧
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (afterInfinity s) ∧ Replay base t events (afterInfinity t) ∧
       (afterInfinity s).pc = base + 0xd6#64 ∧ (afterInfinity t).pc = base + 0xd6#64 ∧
       PublicFlow [0#5, 2#5, 9#5, 18#5, 19#5] (afterInfinity s) (afterInfinity t) := by
   have header := same.regs 19#5 (by decide)
   have notC : ¬HeaderTest.compressed.taken (s.reg 19#5) := compressed
-  obtain ⟨a, frontS, frontT, _⟩ := header_paired .compressed s t pcS pcT header imageS imageT entryS entryT
+  obtain ⟨a, aLen, frontS, frontT, _⟩ := header_paired .compressed s t pcS pcT header imageS imageT entryS entryT
   obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := frontT.keeps_code imageT entryT
   have p1s : (afterCompressed s).pc = base + 0x2c#64 := by
@@ -33,7 +33,7 @@ theorem finite_dispatch_paired {base : Addr} (s t : CPU)
     rw [(route_header .compressed t).pc, if_neg notCT, pcT, BitVec.add_assoc]; rfl
   have h1 : (afterCompressed s).reg 19#5 = (afterCompressed t).reg 19#5 :=
     (route_header .compressed s).header.trans (header.trans (route_header .compressed t).header.symm)
-  obtain ⟨b, backS, backT, _⟩ := header_paired .infinity _ _ p1s p1t h1 is it es et
+  obtain ⟨b, bLen, backS, backT, _⟩ := header_paired .infinity _ _ p1s p1t h1 is it es et
   have takeS : HeaderTest.infinity.taken ((afterCompressed s).reg 19#5) := by
     change (afterCompressed s).reg 19#5 &&& 64#64 = 0#64
     have h := (route_header .compressed s).header
@@ -50,6 +50,6 @@ theorem finite_dispatch_paired {base : Addr} (s t : CPU)
     (selected := [0#5, 2#5, 9#5, 18#5, 19#5]) (by decide +kernel) same).2
   have flow2 := (public_fragment (ops := HeaderTest.infinity.code)
     (selected := [0#5, 2#5, 9#5, 18#5, 19#5]) (by decide +kernel) flow1).2
-  exact ⟨a ++ b, frontS.append backS, frontT.append backT, endS, endT, flow2⟩
+  exact ⟨a ++ b, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT, endS, endT, flow2⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

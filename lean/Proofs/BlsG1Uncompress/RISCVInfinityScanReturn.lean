@@ -46,11 +46,11 @@ theorem infinity_scan_return_paired {base : Addr} (s t : CPU)
     (zeroT : tailValue (afterInfinityHeader t).mem ((afterInfinityHeader t).reg 9#5) = 0#64)
     (permsS : InfinityReturnPermissions base (infinityAfterTail s))
     (permsT : InfinityReturnPermissions base (infinityAfterTail t)) :
-    ∃ events, Replay base s events (infinityReturned (infinityAfterTail s)) ∧
+    ∃ events, events.length ≤ 1000 ∧ Replay base s events (infinityReturned (infinityAfterTail s)) ∧
       Replay base t events (infinityReturned (infinityAfterTail t)) ∧
       (infinityReturned (infinityAfterTail s)).reg 10#5 = 0#64 ∧
       (infinityReturned (infinityAfterTail t)).reg 10#5 = 0#64 := by
-  obtain ⟨a, frontS, frontT, posS, posT⟩ := infinity_scan_branch_paired s t pcS pcT
+  obtain ⟨a, aLen, frontS, frontT, posS, posT⟩ := infinity_scan_branch_paired s t pcS pcT
     (same.regs 19#5 (by decide)) wire (same.regs 9#5 (by decide)) imageS imageT entryS entryT
     dataS dataT zeroS zeroT
   obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
@@ -65,8 +65,8 @@ theorem infinity_scan_return_paired {base : Addr} (s t : CPU)
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact aRegs.1.trans ((same.regs 2#5 (by decide)).trans bRegs.1.symm)
     · exact aRegs.2.trans ((same.regs 18#5 (by decide)).trans bRegs.2.symm)
-  obtain ⟨b, backS, backT, statusS, statusT⟩ := infinity_stores_return_paired _ _ posS posT is it es et flow
+  obtain ⟨b, bLen, backS, backT, statusS, statusT⟩ := infinity_stores_return_paired _ _ posS posT is it es et flow
     permsS.x permsT.x permsS.y permsT.y permsS.z permsT.z permsS.reads permsT.reads
-  exact ⟨a ++ b, frontS.append backS, frontT.append backT, statusS, statusT⟩
+  exact ⟨a ++ b, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT, statusS, statusT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

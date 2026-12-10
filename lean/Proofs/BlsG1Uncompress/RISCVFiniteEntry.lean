@@ -64,7 +64,7 @@ theorem finite_entry_dispatch_paired {base : Addr} (s t : CPU)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (accessS : EntryAccess s) (accessT : EntryAccess t) :
-    ∃ front, Replay base s front (finiteEntry s) ∧ Replay base t front (finiteEntry t) ∧
+    ∃ front, front.length ≤ 400 ∧ Replay base s front (finiteEntry s) ∧ Replay base t front (finiteEntry t) ∧
       (finiteEntry s).pc = base + 0xd6#64 ∧ (finiteEntry t).pc = base + 0xd6#64 ∧
       PublicFlow [0#5, 2#5, 9#5, 18#5, 19#5] (finiteEntry s) (finiteEntry t) := by
   have outsideS := accessS.inputOutside 0 (by decide)
@@ -73,7 +73,7 @@ theorem finite_entry_dispatch_paired {base : Addr} (s t : CPU)
   have stableS := capture_read_outside s _ accessS.savedValid outsideS
   have stableT := capture_read_outside t _ accessT.savedValid outsideT
   have headers := stableS.trans (header.trans stableT.symm)
-  obtain ⟨entered, frontS, frontT⟩ := entry_paired s t pcS pcT (same.regs 2#5 (by decide))
+  obtain ⟨entered, enteredLen, frontS, frontT⟩ := entry_paired s t pcS pcT (same.regs 2#5 (by decide))
     (same.regs 10#5 (by decide)) imageS imageT entryS entryT
     accessS.stackWrite accessT.stackWrite accessS.headerRead accessT.headerRead
   obtain ⟨iS, eS⟩ := frontS.keeps_code imageS entryS
@@ -81,9 +81,9 @@ theorem finite_entry_dispatch_paired {base : Addr} (s t : CPU)
   have posS : (entryLoaded s).pc = base + 0x24#64 := by rw [(entry_facts s).pc, pcS]
   have posT : (entryLoaded t).pc = base + 0x24#64 := by rw [(entry_facts t).pc, pcT]
   have headS := entry_header_of_input s accessS.savedValid outsideS
-  obtain ⟨dispatch, runS, runT, afterS, afterT, flow⟩ :=
+  obtain ⟨dispatch, dispatchLen, runS, runT, afterS, afterT, flow⟩ :=
     finite_dispatch_paired _ _ posS posT (entry_public s t same headers)
       (headS ▸ compressed) (headS ▸ finite) iS iT eS eT
-  exact ⟨entered ++ dispatch, frontS.append runS, frontT.append runT, afterS, afterT, flow⟩
+  exact ⟨entered ++ dispatch, (by simp only [List.length_append]; omega), frontS.append runS, frontT.append runT, afterS, afterT, flow⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

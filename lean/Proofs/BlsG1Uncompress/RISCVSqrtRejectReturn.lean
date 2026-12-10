@@ -37,7 +37,7 @@ theorem sqrt_reject_return_after {base : Addr} {s t readyS readyT : CPU} {seen :
     intro slot hit
     rw [spT]
     exact pathT.keeps_access _ (readsT slot hit)
-  obtain ⟨last, finishS, finishT⟩ := finish_paired false beforeS beforeT
+  obtain ⟨last, lastLen, finishS, finishT⟩ := finish_paired false beforeS beforeT
     (by simpa [finishOffset] using pcLeft) (by simpa [finishOffset] using pcRight)
     (spS.trans (sameStack.trans spT.symm)) is it gs gt leftReads rightReads
   have tailS : ExtendedReplay base polyChildren scalarChildren beforeS last (returned false beforeS) := by

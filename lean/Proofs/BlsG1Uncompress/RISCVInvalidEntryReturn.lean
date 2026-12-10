@@ -46,7 +46,7 @@ theorem invalid_entry_return_from_input {base : Addr} (s t : CPU) (pcS : s.pc = 
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (accessS : InvalidEntryAccess s) (accessT : InvalidEntryAccess t) :
-    ∃ events, Replay base s events (invalidTailReturned (entryLoaded s)) ∧
+    ∃ events, events.length ≤ 800 ∧ Replay base s events (invalidTailReturned (entryLoaded s)) ∧
       Replay base t events (invalidTailReturned (entryLoaded t)) ∧
       (invalidTailReturned (entryLoaded s)).reg 10#5 = 10#64 ∧
       (invalidTailReturned (entryLoaded t)).reg 10#5 = 10#64 := by
@@ -58,18 +58,18 @@ theorem invalid_entry_return_from_input {base : Addr} (s t : CPU) (pcS : s.pc = 
   have wire : (entryLoaded s).reg 19#5 = 192#64 := by
     rw [entry_header_of_input s accessS.savedValid outsideS, accessS.header]
     rfl
-  obtain ⟨a, frontS, frontT⟩ := entry_paired s t pcS pcT (same.regs 2#5 (by decide))
+  obtain ⟨a, aLen, frontS, frontT⟩ := entry_paired s t pcS pcT (same.regs 2#5 (by decide))
     (same.regs 10#5 (by decide)) imageS imageT entryS entryT
     accessS.stackWrite accessT.stackWrite accessS.headerRead accessT.headerRead
   obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := frontT.keeps_code imageT entryT
   have posS : (entryLoaded s).pc = base + 0x24#64 := by rw [(entry_facts s).pc, pcS]
   have posT : (entryLoaded t).pc = base + 0x24#64 := by rw [(entry_facts t).pc, pcT]
-  obtain ⟨b, backS, backT, statusS, statusT⟩ := invalid_tail_return_paired _ _ posS posT
+  obtain ⟨b, bLen, backS, backT, statusS, statusT⟩ := invalid_tail_return_paired _ _ posS posT
     (entry_public s t same headers) wire is it es et accessS.scanData accessT.scanData
     (dispatch_nonzero_of_input s accessS.savedValid accessS.inputOutside accessS.badTail)
     (dispatch_nonzero_of_input t accessT.savedValid accessT.inputOutside accessT.badTail) accessS.reads accessT.reads
-  exact ⟨a ++ b, frontS.append backS, frontT.append backT, statusS, statusT⟩
+  exact ⟨a ++ b, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT, statusS, statusT⟩
 
 theorem invalid_infinity_reference (input : Vector UInt8 48)
     (head : input[0] = 0xc0)

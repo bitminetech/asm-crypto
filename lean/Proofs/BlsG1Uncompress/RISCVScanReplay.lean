@@ -108,9 +108,9 @@ theorem scan_paired {base : Addr} (s t : CPU)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (dataS : DataGrants tailScan s) (dataT : DataGrants tailScan t) :
-    ∃ events, Replay base s events (execute tailScan s) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute tailScan s) ∧
       Replay base t events (execute tailScan t) := by
-  refine ⟨observations tailScan s, scan_linked s pcS imageS entryS dataS, ?_⟩
+  refine ⟨observations tailScan s, (by simp only [Crypto.AES128CTR.RISCV64.observations_length]; decide), scan_linked s pcS imageS entryS dataS, ?_⟩
   rw [scan_observations s t (pcS.trans pcT.symm) input]
   exact scan_linked t pcT imageT entryT dataT
 

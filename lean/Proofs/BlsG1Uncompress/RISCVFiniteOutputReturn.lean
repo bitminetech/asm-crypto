@@ -100,7 +100,7 @@ theorem finite_output_return_paired {base : Addr} {s t : CPU}
       (returned true (outputCopied (finiteZStored base t))).reg 2#5 = t.reg 2#5 + 320#64 ∧
       RestoredSlots (s.reg 2#5) (returned true (outputCopied (finiteZStored base s))) ∧
       RestoredSlots (t.reg 2#5) (returned true (outputCopied (finiteZStored base t))) := by
-  obtain ⟨a, frontS, frontT⟩ := one_store_paired_with_words OneSite.finiteZ s t pcS pcT imageS imageT entryS entryT same
+  obtain ⟨a, aLen, frontS, frontT⟩ := one_store_paired_with_words OneSite.finiteZ s t pcS pcT imageS imageT entryS entryT same
     accessS.oneValid accessS.zValid accessT.zValid accessS.separate accessT.separate accessS.oneRead accessT.oneRead accessS.zWrite accessT.zWrite
   have exitS := one_store_exit OneSite.finiteZ base s pcS accessS.oneValid accessS.zValid accessS.separate
   have exitT := one_store_exit OneSite.finiteZ base t pcT accessT.oneValid accessT.zValid accessT.separate

@@ -120,7 +120,7 @@ theorem one_store_paired {base : Addr} (site : OneSite) (s t : CPU)
     (posT : ∀ n < 6, (runCopy (execute site.setup t) n).pc = base + BitVec.ofNat 64 site.loopOffset)
     (dataS : ∀ n < 6, DataGrants copyLoop (runCopy (execute site.setup s) n))
     (dataT : ∀ n < 6, DataGrants copyLoop (runCopy (execute site.setup t) n)) :
-    ∃ events, Replay base s events (runCopy (execute site.setup s) 6) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (runCopy (execute site.setup s) 6) ∧
       Replay base t events (runCopy (execute site.setup t) 6) := by
   have firstS := one_setup_linked site s pcS imageS entryS
   have firstT := one_setup_linked site t pcT imageT entryT
@@ -129,7 +129,7 @@ theorem one_store_paired {base : Addr} (site : OneSite) (s t : CPU)
   obtain ⟨is, es⟩ := firstS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := firstT.keeps_code imageT entryT
   obtain ⟨loopS, loopT, _⟩ := one_loop_paired site _ _ is it es et flow.2 posS posT dataS dataT 6 (by decide)
-  exact ⟨observations site.setup s ++ copyEvents (execute site.setup s) 6,
+  exact ⟨observations site.setup s ++ copyEvents (execute site.setup s) 6, (by cases site <;> simp only [List.length_append, copyEvents, List.length_nil, Crypto.AES128CTR.RISCV64.observations_length] <;> decide),
     firstS.append loopS, firstT.append loopT⟩
 
 
@@ -265,7 +265,7 @@ theorem one_store_paired_with_words {base : Addr} (site : OneSite) (s t : CPU)
       (site.destination s + BitVec.ofNat 64 (8 * n)) .double).permitted s.mem = true)
     (writeT : ∀ n < 6, (Crypto.RISCV64.Access.write
       (site.destination t + BitVec.ofNat 64 (8 * n)) .double).permitted t.mem = true) :
-    ∃ events, Replay base s events (runCopy (execute site.setup s) 6) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (runCopy (execute site.setup s) 6) ∧
       Replay base t events (runCopy (execute site.setup t) 6) := by
   exact one_store_paired site s t pcS pcT imageS imageT entryS entryT same
     (one_loop_positions site base s pcS sourceValid destS apartS)

@@ -152,7 +152,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
     rw [caller_header s] at finite
     simpa only [a, Crypto.BlsFp6Mul.RISCV64.view_register, Crypto.BlsFp6Mul.RISCV64.view_mem,
       Crypto.BlsFp6Mul.RISCV64.restricted_read8] using (wire_finite _).mpr finite
-  obtain ⟨initial, frontA, frontB, locA, locB, flow⟩ :=
+  obtain ⟨initial, initialLen, frontA, frontB, locA, locB, flow⟩ :=
     finite_entry_dispatch_paired a b pcS pcT (same.flow pcS pcT) (caller_header_eq (by simpa only [a, b, caller_bytes_view] using same.bytes))
       compressedA finiteA (caller_wrapper_loaded imgA) (caller_wrapper_loaded imgB)
       (caller_wrapper_grants imgA) (caller_wrapper_grants imgB) accessA accessB

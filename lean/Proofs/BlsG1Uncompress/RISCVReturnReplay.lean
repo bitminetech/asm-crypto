@@ -63,7 +63,7 @@ theorem finish_paired {base : Addr} (ok : Bool) (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (readsS : ∀ slot ∈ frameSlots, (Access.read (s.reg 2#5 + savedOffset 208 slot) .double).permitted s.mem = true)
     (readsT : ∀ slot ∈ frameSlots, (Access.read (t.reg 2#5 + savedOffset 208 slot) .double).permitted t.mem = true) :
-    ∃ events, Replay base s events (returned ok s) ∧ Replay base t events (returned ok t) := by
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (returned ok s) ∧ Replay base t events (returned ok t) := by
   have same : PublicFlow [0#5, 2#5] s t := by
     refine ⟨pcS.trans pcT.symm, ?_⟩
     intro r member
@@ -71,7 +71,7 @@ theorem finish_paired {base : Addr} (ok : Bool) (s t : CPU)
     rcases member with rfl | rfl
     · exact (Crypto.RISCV64.reg_zero s).trans (Crypto.RISCV64.reg_zero t).symm
     · exact stack
-  refine ⟨observations (finish ok) s, finish_linked ok s pcS imageS entryS readsS, ?_⟩
+  refine ⟨observations (finish ok) s, (by cases ok <;> rw [Crypto.AES128CTR.RISCV64.observations_length] <;> decide), finish_linked ok s pcS imageS entryS readsS, ?_⟩
   rw [finish_observations ok s t same]
   exact finish_linked ok t pcT imageT entryT readsT
 

@@ -19,12 +19,12 @@ theorem invalid_compressed_return_paired {base : Addr} (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (readsS : ∀ slot ∈ frameSlots, (Access.read ((afterCompressed s).reg 2#5 + savedOffset 208 slot) .double).permitted (afterCompressed s).mem = true)
     (readsT : ∀ slot ∈ frameSlots, (Access.read ((afterCompressed t).reg 2#5 + savedOffset 208 slot) .double).permitted (afterCompressed t).mem = true) :
-    ∃ events, Replay base s events (invalidCompressedReturned s) ∧ Replay base t events (invalidCompressedReturned t) ∧
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (invalidCompressedReturned s) ∧ Replay base t events (invalidCompressedReturned t) ∧
       (invalidCompressedReturned s).reg 10#5 = 10#64 ∧ (invalidCompressedReturned t).reg 10#5 = 10#64 := by
   have header := same.regs 19#5 (by decide)
   have takes : HeaderTest.compressed.taken (s.reg 19#5) := bad
   have taket : HeaderTest.compressed.taken (t.reg 19#5) := by rw [← header]; exact takes
-  obtain ⟨a, frontS, frontT, _⟩ := header_paired .compressed s t pcS pcT header imageS imageT entryS entryT
+  obtain ⟨a, aLen, frontS, frontT, _⟩ := header_paired .compressed s t pcS pcT header imageS imageT entryS entryT
   obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := frontT.keeps_code imageT entryT
   have endS : (afterCompressed s).pc = base + 0x1ca#64 := by
@@ -35,8 +35,8 @@ theorem invalid_compressed_return_paired {base : Addr} (s t : CPU)
     rw [(route_header .compressed t).pc, if_pos taket, pcT, BitVec.add_assoc]; rfl
   have stack : (afterCompressed s).reg 2#5 = (afterCompressed t).reg 2#5 :=
     (route_header .compressed s).stack.trans ((same.regs 2#5 (by decide)).trans (route_header .compressed t).stack.symm)
-  obtain ⟨b, backS, backT⟩ := finish_paired false _ _ endS endT stack is it es et readsS readsT
-  exact ⟨a ++ b, frontS.append backS, frontT.append backT, (returned_effect false _).1, (returned_effect false _).1⟩
+  obtain ⟨b, bLen, backS, backT⟩ := finish_paired false _ _ endS endT stack is it es et readsS readsT
+  exact ⟨a ++ b, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT, (returned_effect false _).1, (returned_effect false _).1⟩
 
 structure InvalidCompressedAccess (s : CPU) : Prop where
   stackWrite : ∀ slot ∈ frameSlots,
@@ -56,7 +56,7 @@ theorem invalid_compressed_entry_return {base : Addr} (s t : CPU)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (accessS : InvalidCompressedAccess s) (accessT : InvalidCompressedAccess t) :
-    ∃ events, Replay base s events (invalidCompressedReturned (entryLoaded s)) ∧
+    ∃ events, events.length ≤ 400 ∧ Replay base s events (invalidCompressedReturned (entryLoaded s)) ∧
       Replay base t events (invalidCompressedReturned (entryLoaded t)) ∧
       (invalidCompressedReturned (entryLoaded s)).reg 10#5 = 10#64 ∧
       (invalidCompressedReturned (entryLoaded t)).reg 10#5 = 10#64 := by
@@ -66,16 +66,16 @@ theorem invalid_compressed_entry_return {base : Addr} (s t : CPU)
   have bad : (entryLoaded s).reg 19#5 &&& 128#64 = 0#64 := by
     rw [entry_header_of_input s accessS.savedValid accessS.inputOutside]
     exact accessS.bad
-  obtain ⟨a, frontS, frontT⟩ := entry_paired s t pcS pcT (same.regs 2#5 (by decide))
+  obtain ⟨a, aLen, frontS, frontT⟩ := entry_paired s t pcS pcT (same.regs 2#5 (by decide))
     (same.regs 10#5 (by decide)) imageS imageT entryS entryT
     accessS.stackWrite accessT.stackWrite accessS.headerRead accessT.headerRead
   obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := frontT.keeps_code imageT entryT
   have posS : (entryLoaded s).pc = base + 0x24#64 := by rw [(entry_facts s).pc, pcS]
   have posT : (entryLoaded t).pc = base + 0x24#64 := by rw [(entry_facts t).pc, pcT]
-  obtain ⟨b, backS, backT, statusS, statusT⟩ := invalid_compressed_return_paired _ _ posS posT
+  obtain ⟨b, bLen, backS, backT, statusS, statusT⟩ := invalid_compressed_return_paired _ _ posS posT
     (entry_public s t same headers) bad is it es et accessS.reads accessT.reads
-  exact ⟨a ++ b, frontS.append backS, frontT.append backT, statusS, statusT⟩
+  exact ⟨a ++ b, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT, statusS, statusT⟩
 
 theorem invalid_compressed_reference (input : Vector UInt8 48) (bad : input[0] &&& 0x80 = 0) :
     Crypto.BlsG1Uncompress.reference input = none :=

@@ -38,14 +38,14 @@ theorem tail_branch_paired {base : Addr} (s t : CPU)
     (equalTest : (s.reg 5#5 = 0#64) ↔ (t.reg 5#5 = 0#64))
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (execute [tailBranch] s) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute [tailBranch] s) ∧
       Replay base t events (execute [tailBranch] t) ∧
       (execute [tailBranch] s).pc = (execute [tailBranch] t).pc := by
   have trace : observations [tailBranch] s = observations [tailBranch] t := by
     simp [observations, tailBranch, insn, Op.accesses, scalar, Crypto.Poly1305.RISCV64.Op.accesses,
       Crypto.ChaCha20.RISCV64.Op.accesses, Crypto.HMACSHA256.RISCV64.Op.accesses,
       Crypto.RISCV64.Op.accesses, pcS, pcT]
-  refine ⟨observations [tailBranch] s, tail_branch_linked s pcS imageS entryS, ?_, ?_⟩
+  refine ⟨observations [tailBranch] s, (by simp only [Crypto.AES128CTR.RISCV64.observations_length]; decide), tail_branch_linked s pcS imageS entryS, ?_, ?_⟩
   · rw [trace]; exact tail_branch_linked t pcT imageT entryT
   · rw [tail_branch_effect, tail_branch_effect, pcS, pcT]
     split <;> simp_all
@@ -63,13 +63,13 @@ theorem infinity_scan_branch_paired {base : Addr} (s t : CPU)
     (dataT : DataGrants tailScan (afterInfinityHeader t))
     (zeroS : tailValue (afterInfinityHeader s).mem ((afterInfinityHeader s).reg 9#5) = 0#64)
     (zeroT : tailValue (afterInfinityHeader t).mem ((afterInfinityHeader t).reg 9#5) = 0#64) :
-    ∃ events, Replay base s events (infinityAfterTail s) ∧
+    ∃ events, events.length ≤ 500 ∧ Replay base s events (infinityAfterTail s) ∧
       Replay base t events (infinityAfterTail t) ∧
       (infinityAfterTail s).pc = base + 0x7c#64 ∧ (infinityAfterTail t).pc = base + 0x7c#64 := by
-  obtain ⟨front, runS, runT⟩ := infinity_dispatch_scan_paired s t pcS pcT header wire input imageS imageT entryS entryT dataS dataT
+  obtain ⟨front, frontLen, runS, runT⟩ := infinity_dispatch_scan_paired s t pcS pcT header wire input imageS imageT entryS entryT dataS dataT
   obtain ⟨is, es⟩ := runS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_code imageT entryT
-  obtain ⟨_, _, _, posS, posT⟩ := infinity_dispatch_paired s t pcS pcT header wire imageS imageT entryS entryT
+  obtain ⟨_, _, _, _, posS, posT⟩ := infinity_dispatch_paired s t pcS pcT header wire imageS imageT entryS entryT
   have ps : (infinityScanned s).pc = base + 0x78#64 := by
     change (execute tailScan (afterInfinityHeader s)).pc = _
     rw [(scan_tail (afterInfinityHeader s)).pc, posS, BitVec.add_assoc]
@@ -80,7 +80,7 @@ theorem infinity_scan_branch_paired {base : Addr} (s t : CPU)
     rfl
   have zs : (infinityScanned s).reg 5#5 = 0#64 := (scan_tail (afterInfinityHeader s)).value.trans zeroS
   have zt : (infinityScanned t).reg 5#5 = 0#64 := (scan_tail (afterInfinityHeader t)).value.trans zeroT
-  obtain ⟨back, rs, rt, _⟩ := tail_branch_paired _ _ ps pt (by simp [zs, zt]) is it es et
+  obtain ⟨back, backLen, rs, rt, _⟩ := tail_branch_paired _ _ ps pt (by simp [zs, zt]) is it es et
   have endS : (infinityAfterTail s).pc = base + 0x7c#64 := by
     change (execute [tailBranch] (infinityScanned s)).pc = _
     rw [tail_branch_effect, if_pos zs, ps, BitVec.add_assoc]
@@ -89,6 +89,6 @@ theorem infinity_scan_branch_paired {base : Addr} (s t : CPU)
     change (execute [tailBranch] (infinityScanned t)).pc = _
     rw [tail_branch_effect, if_pos zt, pt, BitVec.add_assoc]
     rfl
-  exact ⟨front ++ back, runS.append rs, runT.append rt, endS, endT⟩
+  exact ⟨front ++ back, (by simp only [List.length_append]; omega), runS.append rs, runT.append rt, endS, endT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

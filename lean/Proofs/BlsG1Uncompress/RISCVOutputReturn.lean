@@ -65,7 +65,7 @@ theorem output_return_paired {base : Addr} {s t : CPU}
   have frameT : ∀ slot ∈ frameSlots, (Access.read ((outputCopied t).reg 2#5 + savedOffset 208 slot) .double).permitted (outputCopied t).mem = true := by
     intro slot hit
     rw [spT]; exact frontT.keeps_access _ (accessT.frame slot hit)
-  obtain ⟨b, tailS, tailT⟩ := finish_paired true (outputCopied s) (outputCopied t)
+  obtain ⟨b, bLen, tailS, tailT⟩ := finish_paired true (outputCopied s) (outputCopied t)
     ps.2.1 pt.2.1 (ps.2.2.trans (stack.trans pt.2.2.symm)) is it es et frameS frameT
   have pathS : ExtendedReplay base polyChildren scalarChildren s (a ++ b) (returned true (outputCopied s)) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (frontS.linked.append tailS.linked) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)

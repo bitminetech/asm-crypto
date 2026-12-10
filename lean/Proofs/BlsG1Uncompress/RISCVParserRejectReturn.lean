@@ -41,7 +41,7 @@ theorem finite_parser_reject_return_paired {base : Addr} {s t : CPU} {events : L
     rw [stackT]
     exact runT.keeps_access _ (readsT slot hit)
   have same : beforeS.reg 2#5 = beforeT.reg 2#5 := stackS.trans (sameStack.trans stackT.symm)
-  obtain ⟨last, finishS, finishT⟩ := finish_paired false beforeS beforeT
+  obtain ⟨last, lastLen, finishS, finishT⟩ := finish_paired false beforeS beforeT
     (by simpa [finishOffset] using pcS) (by simpa [finishOffset] using pcT) same is it gs gt leftReads rightReads
   exact ⟨front ++ last, returned false beforeS, returned false beforeT,
     runS.append finishS.linked, runT.append finishT.linked,

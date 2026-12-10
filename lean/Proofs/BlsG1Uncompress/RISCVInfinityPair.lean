@@ -115,7 +115,7 @@ theorem infinity_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.p
     (writableS : OutputWritable s) (writableT : OutputWritable t)
     (head : s.mem.read8 (s.reg 10#5) = 0xc0#8)
     (tail : EthLib.Cryptography.Bls.tailAllZero (EthLib.Base.packBytes (callerBytes s)) 1 = true) :
-    ∃ events left right, LinkedRun base (proofView base s) events left ∧
+    ∃ events left right, events.length ≤ 1200 ∧ LinkedRun base (proofView base s) events left ∧
       LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right ∧
       SerialABI s left ∧ SerialABI t right := by
   let a := proofView base s
@@ -147,11 +147,11 @@ theorem infinity_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.p
   have wireB := entryWire b initialB headB
   have pcA : a.pc = base := pcS
   have pcB : b.pc = base := pcT
-  obtain ⟨first, frontA, frontB⟩ := entry_paired a b pcS pcT same.stack same.input codeA codeB grantsA grantsB
+  obtain ⟨first, firstLen, frontA, frontB⟩ := entry_paired a b pcS pcT same.stack same.input codeA codeB grantsA grantsB
     initialA.stackWrite initialB.stackWrite initialA.headerRead initialB.headerRead
   obtain ⟨codeA', grantsA'⟩ := frontA.keeps_code codeA grantsA
   obtain ⟨codeB', grantsB'⟩ := frontB.keeps_code codeB grantsB
-  obtain ⟨second, middleA, middleB, posA, posB⟩ := infinity_scan_branch_paired (entryLoaded a) (entryLoaded b)
+  obtain ⟨second, secondLen, middleA, middleB, posA, posB⟩ := infinity_scan_branch_paired (entryLoaded a) (entryLoaded b)
     ((entry_facts a).pc.trans (congrArg (· + 0x24#64) pcA))
     ((entry_facts b).pc.trans (congrArg (· + 0x24#64) pcB))
     (wireA.trans wireB.symm) wireA (by rw [(entry_facts a).input, (entry_facts b).input]; exact same.input)
@@ -177,11 +177,11 @@ theorem infinity_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.p
       rw [(infinity_after_tail_registers (entryLoaded a)).2, (infinity_after_tail_registers (entryLoaded b)).2,
         (entry_facts a).output, (entry_facts b).output]
       exact same.output
-  obtain ⟨last, backA, backB, _, _⟩ := infinity_stores_return_paired u v posA posB codeA'' codeB'' grantsA'' grantsB''
+  obtain ⟨last, lastLen, backA, backB, _, _⟩ := infinity_stores_return_paired u v posA posB codeA'' codeB'' grantsA'' grantsB''
     flow permA.x permB.x permA.y permB.y permA.z permB.z permA.reads permB.reads
   have resultA := infinity_pair_result memA imgA writeA headA tailA posA
   have resultB := infinity_pair_result memB imgB writeB headB tailB posB
-  exact ⟨(first ++ second) ++ last, _, _, .ofLinked ((frontA.append middleA).append backA).linked,
+  exact ⟨(first ++ second) ++ last, _, _, by simp only [List.length_append]; omega, .ofLinked ((frontA.append middleA).append backA).linked,
     .ofLinked ((frontB.append middleB).append backB).linked, resultA.view_origin, resultB.view_origin,
     (infinity_serial_abi memA imgA writeA posA).view_origin,
     (infinity_serial_abi memB imgB writeB posB).view_origin⟩

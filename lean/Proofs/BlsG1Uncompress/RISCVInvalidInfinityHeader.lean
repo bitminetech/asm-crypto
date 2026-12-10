@@ -21,14 +21,14 @@ theorem invalid_infinity_header_paired {base : Addr} (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (readsS : ∀ slot ∈ frameSlots, (Access.read ((afterInfinityHeader s).reg 2#5 + savedOffset 208 slot) .double).permitted (afterInfinityHeader s).mem = true)
     (readsT : ∀ slot ∈ frameSlots, (Access.read ((afterInfinityHeader t).reg 2#5 + savedOffset 208 slot) .double).permitted (afterInfinityHeader t).mem = true) :
-    ∃ events, Replay base s events (invalidInfinityHeaderReturned s) ∧ Replay base t events (invalidInfinityHeaderReturned t) ∧
+    ∃ events, events.length ≤ 400 ∧ Replay base s events (invalidInfinityHeaderReturned s) ∧ Replay base t events (invalidInfinityHeaderReturned t) ∧
       (invalidInfinityHeaderReturned s).reg 10#5 = 10#64 ∧ (invalidInfinityHeaderReturned t).reg 10#5 = 10#64 := by
   have header := same.regs 19#5 (by decide)
   have takeC (u : CPU) (h : u.reg 19#5 = s.reg 19#5) : ¬ HeaderTest.compressed.taken (u.reg 19#5) := by
     simpa [HeaderTest.taken, h] using compressed
   have takeI (u : CPU) (h : u.reg 19#5 = s.reg 19#5) : ¬ HeaderTest.infinity.taken (u.reg 19#5) := by
     simpa [HeaderTest.taken, h] using infinity
-  obtain ⟨a, runA, runB, _⟩ := header_paired .compressed s t pcS pcT header imageS imageT entryS entryT
+  obtain ⟨a, aLen, runA, runB, _⟩ := header_paired .compressed s t pcS pcT header imageS imageT entryS entryT
   obtain ⟨is, es⟩ := runA.keeps_code imageS entryS
   obtain ⟨it, et⟩ := runB.keeps_code imageT entryT
   have h1s : (afterCompressed s).reg 19#5 = s.reg 19#5 := (route_header .compressed s).header
@@ -39,7 +39,7 @@ theorem invalid_infinity_header_paired {base : Addr} (s t : CPU)
   have p1t : (afterCompressed t).pc = base + 0x2c#64 := by
     change (execute HeaderTest.compressed.code t).pc = _
     rw [(route_header .compressed t).pc, if_neg (takeC t header.symm), pcT, BitVec.add_assoc]; rfl
-  obtain ⟨b, bs, bt, _⟩ := header_paired .infinity _ _ p1s p1t (h1s.trans h1t.symm) is it es et
+  obtain ⟨b, bLen, bs, bt, _⟩ := header_paired .infinity _ _ p1s p1t (h1s.trans h1t.symm) is it es et
   obtain ⟨js, fs⟩ := bs.keeps_code is es
   obtain ⟨jt, ft⟩ := bt.keeps_code it et
   have h2s : (afterInfinity s).reg 19#5 = s.reg 19#5 := (route_header .infinity (afterCompressed s)).header.trans h1s
@@ -50,7 +50,7 @@ theorem invalid_infinity_header_paired {base : Addr} (s t : CPU)
   have p2t : (afterInfinity t).pc = base + 0x34#64 := by
     change (execute HeaderTest.infinity.code (afterCompressed t)).pc = _
     rw [(route_header .infinity (afterCompressed t)).pc, if_neg (takeI _ h1t), p1t, BitVec.add_assoc]; rfl
-  obtain ⟨c, cs, ct, _⟩ := header_paired .infinityHeader _ _ p2s p2t (h2s.trans h2t.symm) js jt fs ft
+  obtain ⟨c, cLen, cs, ct, _⟩ := header_paired .infinityHeader _ _ p2s p2t (h2s.trans h2t.symm) js jt fs ft
   obtain ⟨ks, gs⟩ := cs.keeps_code js fs
   obtain ⟨kt, gt⟩ := ct.keeps_code jt ft
   have p3s : (afterInfinityHeader s).pc = base + 0x1ca#64 := by
@@ -66,8 +66,8 @@ theorem invalid_infinity_header_paired {base : Addr} (s t : CPU)
       ((route_header .infinity (afterCompressed u)).stack.trans (route_header .compressed u).stack)
   have stack : (afterInfinityHeader s).reg 2#5 = (afterInfinityHeader t).reg 2#5 := by
     rw [keeps s, keeps t, same.regs 2#5 (by decide)]
-  obtain ⟨d, ds, dt⟩ := finish_paired false _ _ p3s p3t stack ks kt gs gt readsS readsT
-  exact ⟨((a ++ b) ++ c) ++ d, ((runA.append bs).append cs).append ds,
+  obtain ⟨d, dLen, ds, dt⟩ := finish_paired false _ _ p3s p3t stack ks kt gs gt readsS readsT
+  exact ⟨((a ++ b) ++ c) ++ d, (by simp only [List.length_append]; omega), ((runA.append bs).append cs).append ds,
     ((runB.append bt).append ct).append dt, (returned_effect false _).1, (returned_effect false _).1⟩
 
 structure InvalidInfinityHeaderAccess (s : CPU) : Prop where
@@ -90,7 +90,7 @@ theorem invalid_infinity_header_entry {base : Addr} (s t : CPU)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (accessS : InvalidInfinityHeaderAccess s) (accessT : InvalidInfinityHeaderAccess t) :
-    ∃ events, Replay base s events (invalidInfinityHeaderReturned (entryLoaded s)) ∧
+    ∃ events, events.length ≤ 600 ∧ Replay base s events (invalidInfinityHeaderReturned (entryLoaded s)) ∧
       Replay base t events (invalidInfinityHeaderReturned (entryLoaded t)) ∧
       (invalidInfinityHeaderReturned (entryLoaded s)).reg 10#5 = 10#64 ∧
       (invalidInfinityHeaderReturned (entryLoaded t)).reg 10#5 = 10#64 := by
@@ -98,18 +98,18 @@ theorem invalid_infinity_header_entry {base : Addr} (s t : CPU)
     rw [capture_read_outside s _ accessS.savedValid accessS.inputOutside,
       capture_read_outside t _ accessT.savedValid accessT.inputOutside, header]
   have h := entry_header_of_input s accessS.savedValid accessS.inputOutside
-  obtain ⟨a, frontS, frontT⟩ := entry_paired s t pcS pcT (same.regs 2#5 (by decide))
+  obtain ⟨a, aLen, frontS, frontT⟩ := entry_paired s t pcS pcT (same.regs 2#5 (by decide))
     (same.regs 10#5 (by decide)) imageS imageT entryS entryT
     accessS.stackWrite accessT.stackWrite accessS.headerRead accessT.headerRead
   obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := frontT.keeps_code imageT entryT
   have posS : (entryLoaded s).pc = base + 0x24#64 := by rw [(entry_facts s).pc, pcS]
   have posT : (entryLoaded t).pc = base + 0x24#64 := by rw [(entry_facts t).pc, pcT]
-  obtain ⟨b, backS, backT, statusS, statusT⟩ := invalid_infinity_header_paired _ _ posS posT
+  obtain ⟨b, bLen, backS, backT, statusS, statusT⟩ := invalid_infinity_header_paired _ _ posS posT
     (entry_public s t same headers) (by rw [h]; exact accessS.compressed)
     (by rw [h]; exact accessS.infinity) (by rw [h]; exact accessS.bad)
     is it es et accessS.reads accessT.reads
-  exact ⟨a ++ b, frontS.append backS, frontT.append backT, statusS, statusT⟩
+  exact ⟨a ++ b, (by simp only [List.length_append]; omega), frontS.append backS, frontT.append backT, statusS, statusT⟩
 
 theorem invalid_infinity_header_reference (s : CPU) (access : InvalidInfinityHeaderAccess s) :
     Crypto.BlsG1Uncompress.reference

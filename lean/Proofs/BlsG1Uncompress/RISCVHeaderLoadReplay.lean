@@ -34,9 +34,9 @@ theorem header_load_paired {base : Addr} (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (grantS : (Access.read (s.reg 9#5) .byte).permitted s.mem = true)
     (grantT : (Access.read (t.reg 9#5) .byte).permitted t.mem = true) :
-    ∃ events, Replay base s events (execute [readHeader] s) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute [readHeader] s) ∧
       Replay base t events (execute [readHeader] t) := by
-  refine ⟨observations [readHeader] s, header_load_linked s pcS imageS entryS grantS, ?_⟩
+  refine ⟨observations [readHeader] s, (by simp only [Crypto.AES128CTR.RISCV64.observations_length]; decide), header_load_linked s pcS imageS entryS grantS, ?_⟩
   rw [header_load_observations s t (pcS.trans pcT.symm) input]
   exact header_load_linked t pcT imageT entryT grantT
 

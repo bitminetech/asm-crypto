@@ -122,7 +122,7 @@ theorem zero_store_paired {base : Addr} (s t : CPU)
     (same : PublicFlow [0#5, 18#5] s t)
     (writeS : ∀ n < 6, (Access.write (s.reg 18#5 + 96#64 + BitVec.ofNat 64 (8 * n)) .double).permitted s.mem = true)
     (writeT : ∀ n < 6, (Access.write (t.reg 18#5 + 96#64 + BitVec.ofNat 64 (8 * n)) .double).permitted t.mem = true) :
-    ∃ events, Replay base s events (zeroLoop (execute zeroSetup s) 6) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (zeroLoop (execute zeroSetup s) 6) ∧
       Replay base t events (zeroLoop (execute zeroSetup t) 6) := by
   have firstS := zero_setup_linked s pcS imageS entryS
   have firstT := zero_setup_linked t pcT imageT entryT
@@ -133,7 +133,7 @@ theorem zero_store_paired {base : Addr} (s t : CPU)
   obtain ⟨loopS, loopT, _⟩ := zero_cycle_paired _ _ is it es et visible.2
     (zero_loop_positions base s pcS) (zero_loop_positions base t pcT)
     (zero_loop_grants s writeS) (zero_loop_grants t writeT) 6 (by decide)
-  exact ⟨observations zeroSetup s ++ zeroEvents (execute zeroSetup s) 6,
+  exact ⟨observations zeroSetup s ++ zeroEvents (execute zeroSetup s) 6, (by simp only [List.length_append, zeroEvents, List.length_nil, Crypto.AES128CTR.RISCV64.observations_length]; decide),
     firstS.append loopS, firstT.append loopT⟩
 
 

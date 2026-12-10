@@ -23,14 +23,14 @@ theorem invalid_tail_return_paired {base : Addr} (s t : CPU)
     (badT : tailValue (afterInfinityHeader t).mem ((afterInfinityHeader t).reg 9#5) ≠ 0#64)
     (readsS : ∀ slot ∈ frameSlots, (Access.read ((infinityAfterTail s).reg 2#5 + savedOffset 208 slot) .double).permitted (infinityAfterTail s).mem = true)
     (readsT : ∀ slot ∈ frameSlots, (Access.read ((infinityAfterTail t).reg 2#5 + savedOffset 208 slot) .double).permitted (infinityAfterTail t).mem = true) :
-    ∃ events, Replay base s events (invalidTailReturned s) ∧ Replay base t events (invalidTailReturned t) ∧
+    ∃ events, events.length ≤ 600 ∧ Replay base s events (invalidTailReturned s) ∧ Replay base t events (invalidTailReturned t) ∧
       (invalidTailReturned s).reg 10#5 = 10#64 ∧ (invalidTailReturned t).reg 10#5 = 10#64 := by
   have header := same.regs 19#5 (by decide)
   have input := same.regs 9#5 (by decide)
-  obtain ⟨a, frontS, frontT⟩ := infinity_dispatch_scan_paired s t pcS pcT header wire input imageS imageT entryS entryT dataS dataT
+  obtain ⟨a, aLen, frontS, frontT⟩ := infinity_dispatch_scan_paired s t pcS pcT header wire input imageS imageT entryS entryT dataS dataT
   obtain ⟨is, es⟩ := frontS.keeps_code imageS entryS
   obtain ⟨it, et⟩ := frontT.keeps_code imageT entryT
-  obtain ⟨_, _, _, dispatchS, dispatchT⟩ := infinity_dispatch_paired s t pcS pcT header wire imageS imageT entryS entryT
+  obtain ⟨_, _, _, _, dispatchS, dispatchT⟩ := infinity_dispatch_paired s t pcS pcT header wire imageS imageT entryS entryT
   have scanS : (infinityScanned s).pc = base + 0x78#64 := by
     change (Crypto.BlsFp2Sgn0.RISCV64.execute tailScan (afterInfinityHeader s)).pc = _
     rw [(scan_tail (afterInfinityHeader s)).pc, dispatchS, BitVec.add_assoc]; rfl
@@ -39,7 +39,7 @@ theorem invalid_tail_return_paired {base : Addr} (s t : CPU)
     rw [(scan_tail (afterInfinityHeader t)).pc, dispatchT, BitVec.add_assoc]; rfl
   have nzS : (infinityScanned s).reg 5#5 ≠ 0#64 := fun h => badS ((scan_tail (afterInfinityHeader s)).value.symm.trans h)
   have nzT : (infinityScanned t).reg 5#5 ≠ 0#64 := fun h => badT ((scan_tail (afterInfinityHeader t)).value.symm.trans h)
-  obtain ⟨b, branchS, branchT, _⟩ := tail_branch_paired _ _ scanS scanT (by simp [nzS, nzT]) is it es et
+  obtain ⟨b, bLen, branchS, branchT, _⟩ := tail_branch_paired _ _ scanS scanT (by simp [nzS, nzT]) is it es et
   obtain ⟨js, fs⟩ := branchS.keeps_code is es
   obtain ⟨jt, ft⟩ := branchT.keeps_code it et
   have posS : (infinityAfterTail s).pc = base + 0x1ca#64 := by
@@ -50,8 +50,8 @@ theorem invalid_tail_return_paired {base : Addr} (s t : CPU)
     rw [tail_branch_effect, if_neg nzT, scanT, BitVec.add_assoc]; rfl
   have stack : (infinityAfterTail s).reg 2#5 = (infinityAfterTail t).reg 2#5 :=
     (infinity_after_tail_registers s).1.trans ((same.regs 2#5 (by decide)).trans (infinity_after_tail_registers t).1.symm)
-  obtain ⟨c, leaveS, leaveT⟩ := finish_paired false _ _ posS posT stack js jt fs ft readsS readsT
-  exact ⟨(a ++ b) ++ c, (frontS.append branchS).append leaveS, (frontT.append branchT).append leaveT,
+  obtain ⟨c, cLen, leaveS, leaveT⟩ := finish_paired false _ _ posS posT stack js jt fs ft readsS readsT
+  exact ⟨(a ++ b) ++ c, (by simp only [List.length_append]; omega), (frontS.append branchS).append leaveS, (frontT.append branchT).append leaveT,
     (returned_effect false _).1, (returned_effect false _).1⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

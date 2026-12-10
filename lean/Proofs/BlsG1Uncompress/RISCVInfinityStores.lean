@@ -28,15 +28,15 @@ theorem paired_one {base : Addr} (site : OneSite) (s t : CPU)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (same : PublicFlow [0#5, 2#5, 18#5] s t)
     (permsS : OnePermissions site base s) (permsT : OnePermissions site base t) :
-    ∃ events, Replay base s events (storeOneState site s) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (storeOneState site s) ∧
       Replay base t events (storeOneState site t) ∧
       PublicFlow [0#5, 2#5, 18#5] (storeOneState site s) (storeOneState site t) := by
-  obtain ⟨events, runS, runT⟩ := one_store_paired_with_words site s t pcS pcT imageS imageT entryS entryT same
+  obtain ⟨events, eventsLen, runS, runT⟩ := one_store_paired_with_words site s t pcS pcT imageS imageT entryS entryT same
     permsS.sourceValid permsS.destValid permsT.destValid permsS.separate permsT.separate
     permsS.readable permsT.readable permsS.writable permsT.writable
   have a := one_store_exit site base s pcS permsS.sourceValid permsS.destValid permsS.separate
   have b := one_store_exit site base t pcT permsT.sourceValid permsT.destValid permsT.separate
-  refine ⟨events, runS, runT, a.1.trans b.1.symm, ?_⟩
+  refine ⟨events, eventsLen, runS, runT, a.1.trans b.1.symm, ?_⟩
   intro r member
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl
@@ -62,15 +62,15 @@ theorem infinity_stores_paired {base : Addr} (s t : CPU)
     (yT : OnePermissions .infinityY base (infinityXState t))
     (zS : ∀ n < 6, (Access.write ((infinityYState s).reg 18#5 + 96#64 + BitVec.ofNat 64 (8 * n)) .double).permitted (infinityYState s).mem = true)
     (zT : ∀ n < 6, (Access.write ((infinityYState t).reg 18#5 + 96#64 + BitVec.ofNat 64 (8 * n)) .double).permitted (infinityYState t).mem = true) :
-    ∃ events, Replay base s events (infinityZState s) ∧ Replay base t events (infinityZState t) := by
-  obtain ⟨a, asRun, atRun, flow⟩ := paired_one .infinityX s t pcS pcT imageS imageT entryS entryT same xS xT
+    ∃ events, events.length ≤ 300 ∧ Replay base s events (infinityZState s) ∧ Replay base t events (infinityZState t) := by
+  obtain ⟨a, aLen, asRun, atRun, flow⟩ := paired_one .infinityX s t pcS pcT imageS imageT entryS entryT same xS xT
   obtain ⟨is, es⟩ := asRun.keeps_code imageS entryS
   obtain ⟨it, et⟩ := atRun.keeps_code imageT entryT
   have ps : (infinityXState s).pc = base + 0x9e#64 := by
     exact (one_store_exit .infinityX base s pcS xS.sourceValid xS.destValid xS.separate).1
   have pt : (infinityXState t).pc = base + 0x9e#64 := by
     exact (one_store_exit .infinityX base t pcT xT.sourceValid xT.destValid xT.separate).1
-  obtain ⟨b, bs, bt, flowB⟩ := paired_one .infinityY _ _ ps pt is it es et flow yS yT
+  obtain ⟨b, bLen, bs, bt, flowB⟩ := paired_one .infinityY _ _ ps pt is it es et flow yS yT
   obtain ⟨js, fs⟩ := bs.keeps_code is es
   obtain ⟨jt, ft⟩ := bt.keeps_code it et
   have qs : (infinityYState s).pc = base + 0xc2#64 := by
@@ -83,7 +83,7 @@ theorem infinity_stores_paired {base : Addr} (s t : CPU)
     apply flowB.regs r
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl <;> decide
-  obtain ⟨c, cs, ct⟩ := zero_store_paired _ _ qs qt js jt fs ft zeroFlow zS zT
-  exact ⟨(a ++ b) ++ c, (asRun.append bs).append cs, (atRun.append bt).append ct⟩
+  obtain ⟨c, cLen, cs, ct⟩ := zero_store_paired _ _ qs qt js jt fs ft zeroFlow zS zT
+  exact ⟨(a ++ b) ++ c, (by simp only [List.length_append]; omega), (asRun.append bs).append cs, (atRun.append bt).append ct⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
