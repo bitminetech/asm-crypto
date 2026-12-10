@@ -19,6 +19,7 @@ def leafCode : Operation → List Instr
 
 structure LeafReplay {base : Val} (c : Invocation base) (op : Operation)
     (s : Cpu) (events : List Event) : Prop where
+  active : s.ms = none
   native : match op with
     | .add => Crypto.P256.ModAdd.X86_64.Replay Crypto.BlsFpAdd.StandardImage.x86Instructions
         (Image.add.address base) c.authority s Crypto.BlsFpAdd.X86_64.Standard.fullCode events
@@ -54,7 +55,7 @@ theorem child_pipeline {base : Val} (c : Invocation base) {stage : Stage} {s : C
       ⟨(c.codeRights .add).code,(c.codeRights .add).separate⟩ (add_grants c atLeaf)
     have rbx := SavedAdd.saved_registers s live 0
     have rbp := SavedAdd.saved_registers s live 1
-    exact ⟨actual,lift_add proof,⟨proof⟩,effect,rbx,rbp,stack,back,active,zero⟩
+    exact ⟨actual,lift_add proof,⟨live,proof⟩,effect,rbx,rbp,stack,back,active,zero⟩
   | sub =>
     obtain ⟨events,run,effect,active,back,stack,zero⟩ :=
       sub_stage c atLeaf placed pc live (pool.modulus .sub) left right ret
@@ -62,7 +63,7 @@ theorem child_pipeline {base : Val} (c : Invocation base) {stage : Stage} {s : C
       ⟨(c.codeRights .sub).code,(c.codeRights .sub).separate⟩ (sub_grants c atLeaf)
     have rbx := SavedSub.saved_registers s live 0
     have rbp := SavedSub.saved_registers s live 1
-    exact ⟨actual,lift_sub proof,⟨proof⟩,effect,rbx,rbp,stack,back,active,zero⟩
+    exact ⟨actual,lift_sub proof,⟨live,proof⟩,effect,rbx,rbp,stack,back,active,zero⟩
   | mul =>
     obtain ⟨events,run,effect,active,back,stack,zero,rbp,rbx⟩ :=
       mul_stage c atLeaf placed pc live (pool.modulus .mul) pool.inverse right ret
@@ -70,6 +71,6 @@ theorem child_pipeline {base : Val} (c : Invocation base) {stage : Stage} {s : C
       rw [words_view,atLeaf.right]; exact right
     obtain ⟨actual,path,answer,native,_,_,input,observed⟩ :=
       run_mul c atLeaf placed pc live (pool.modulus .mul) pool.inverse rightBound ret
-    exact ⟨actual,path,⟨input,observed⟩,effect,rbx,rbp,stack,back,active,zero⟩
+    exact ⟨actual,path,⟨live,input,observed⟩,effect,rbx,rbp,stack,back,active,zero⟩
 
 end Crypto.BlsG1Double.Standard.X86_64
