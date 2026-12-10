@@ -130,7 +130,7 @@ theorem caller_sail_placement {base : Addr} {s : CPU} (h : CallerImage base s)
   · simp only [pow_multiply_target]
     exact (caller_code h .multiply).held
 
-private theorem view_read_byte {sc : BorrowScope} {m : Memory} {p : Addr} (held : sc.protected p)
+theorem view_read_byte {sc : BorrowScope} {m : Memory} {p : Addr} (held : sc.protected p)
     (ok : m.canRead p 1 = true) : (restrictMem sc m).canRead p 1 = true := by
   rw [restricted_read (fun j hj => by
     have z : j = 0 := by omega
@@ -138,7 +138,7 @@ private theorem view_read_byte {sc : BorrowScope} {m : Memory} {p : Addr} (held 
     simpa only [BitVec.add_zero] using held)]
   exact ok
 
-private theorem view_write_byte {sc : BorrowScope} {m : Memory} {p : Addr} (held : sc.exclusive p)
+theorem view_write_byte {sc : BorrowScope} {m : Memory} {p : Addr} (held : sc.exclusive p)
     (ok : m.canWrite p 1 = true) : (restrictMem sc m).canWrite p 1 = true := by
   rw [restricted_write (fun j hj => by
     have z : j = 0 := by omega
