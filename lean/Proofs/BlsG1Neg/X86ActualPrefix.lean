@@ -55,6 +55,47 @@ theorem prefix_public (s : Cpu) (live : s.ms = none) :
   simp (config := {decide := true}) [prepared, argsState, Regs.get_set_same, Regs.get_set_ne,
     sp, bp, pc, alive, BitVec.add_assoc]
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+theorem prefix_memory (s : Cpu) (live : s.ms = none) :
+    (prepared s).mem = Crypto.BlsG1Neg.X86_64.copiedMemory 6
+      (Crypto.BlsG1Neg.X86_64.copiedMemory 6
+        (Crypto.BlsG1Neg.X86_64.copiedMemory 6 (pushed s).mem
+          (s.regs.get .rdi + 0#64) (s.regs.get .rsi + 0#64))
+        (s.regs.get .rdi + 96#64) (s.regs.get .rsi + 96#64))
+      (s.regs.get .rdi + 48#64) (s.regs.get .rsp - 104#64) := by
+  have pub := entry_public s
+  have active : (entered s).ms = none := pub.2.2.2.2.trans live
+  have first := coordinate_copy (entered s) 0 3 active
+  have second := coordinate_copy (firstCopy s) 96 4 first.live
+  have third := staged_copy (secondCopy s) second.live
+  have keep (r : GPR) (a : r ≠ .rax) (c : r ≠ .rcx) (d : r ≠ .rdx) :
+      (secondCopy s).regs.get r = (entered s).regs.get r :=
+    (second.kept r a c d).trans (first.kept r a c d)
+  have src := (keep .rbx (by decide) (by decide) (by decide)).trans pub.1
+  have sp := (keep .rsp (by decide) (by decide) (by decide)).trans pub.2.2.1
+  have src1 : (firstCopy s).regs.get .rbx = s.regs.get .rdi := (first.kept .rbx (by decide) (by decide) (by decide)).trans pub.1
+  have dst1 : (firstCopy s).regs.get .rbp = s.regs.get .rsi := (first.kept .rbp (by decide) (by decide) (by decide)).trans pub.2.1
+  have mem1 : (firstCopy s).mem = Crypto.BlsG1Neg.X86_64.copiedMemory 6 (pushed s).mem
+      (s.regs.get .rdi + 0#64) (s.regs.get .rsi + 0#64) := by
+    rw [show (firstCopy s).mem = _ from first.memory, pub.1, pub.2.1]
+    rfl
+  have mem2 : (secondCopy s).mem = Crypto.BlsG1Neg.X86_64.copiedMemory 6 (firstCopy s).mem
+      (s.regs.get .rdi + 96#64) (s.regs.get .rsi + 96#64) := by
+    rw [show (secondCopy s).mem = _ from second.memory, src1, dst1]
+    rfl
+  have mem3 : (staged s).mem = Crypto.BlsG1Neg.X86_64.copiedMemory 6 (secondCopy s).mem
+      (s.regs.get .rdi + 48#64) (s.regs.get .rsp - 104#64) := by
+    have h := third.memory
+    rw [src, sp] at h
+    exact h
+  change (staged s).mem = _
+  exact mem3.trans (congrArg (fun m => Crypto.BlsG1Neg.X86_64.copiedMemory 6 m
+    (s.regs.get .rdi + 48#64) (s.regs.get .rsp - 104#64))
+    (mem2.trans (congrArg (fun m => Crypto.BlsG1Neg.X86_64.copiedMemory 6 m
+      (s.regs.get .rdi + 96#64) (s.regs.get .rsi + 96#64)) mem1)))
+
+#print axioms prefix_memory
 #print axioms prefix_public
 #print axioms prefix_effect
 end Crypto.BlsG1Neg.X86Profiles
