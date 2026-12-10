@@ -107,12 +107,12 @@ private theorem select_count (s : Cpu) (n : Nat) : (loopTrace s n).length = n * 
   | zero => simp [loopTrace]
   | succ k ih => simp only [loopTrace,List.length_append,wrapper_count,ih,Nat.succ_mul]
 
-private def traceBound := capture.length+stageCount sites+doubleArgs.length+1+BlsG1Double.Standard.X86_64.ADX.traceBound+
+def traceBound := capture.length+stageCount sites+doubleArgs.length+1+BlsG1Double.Standard.X86_64.ADX.traceBound+
   selectArgs.length+1+selectorEnter.length+(Probe.body .sameS).length+(Probe.body .sameU).length+
   (Probe.body .secondZero).length+(Probe.body .firstZero).length+materialize.length+
   18 * checkedLoop.length+selectorRelease.length+resultCopy.length+release.length
 
-private theorem transcript_count {base : Val} {c : Invocation base} {out : Cpu} {events : List Event}
+theorem transcript_count {base : Val} {c : Invocation base} {out : Cpu} {events : List Event}
     (trace : Transcript c out events) : events.length = traceBound := by
   obtain ⟨_,_,_,_,early,_,_,_,_,_,_,rfl⟩ := trace.parts
   obtain ⟨_,_,_,_,_,_,_,_,stages,_,_,_,_,child,_,_,rfl,rfl,rfl⟩ := early.stages

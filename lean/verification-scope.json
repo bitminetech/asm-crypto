@@ -5605,10 +5605,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.Ambient.bls_g1_add.equal"
         }
       },
       "linux-arm64-sha": {
@@ -5617,10 +5617,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.Ambient.bls_g1_add.equal"
         }
       },
       "linux-x86_64": {
@@ -5629,10 +5629,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86StandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86StandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.Ambient.bls_g1_add.equal"
         }
       },
       "linux-x86_64-sha": {
@@ -5641,10 +5641,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86ADXEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86ADXAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.ADX.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.ADX.Ambient.bls_g1_add.equal"
         }
       },
       "linux-riscv64": {
@@ -5653,10 +5653,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/RISCVStandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/RISCVStandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.RISCV64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.RISCV64.Ambient.bls_g1_add.equal"
         }
       },
       "windows-arm64": {
@@ -5665,10 +5665,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.Ambient.bls_g1_add.equal"
         }
       },
       "windows-arm64-sha": {
@@ -5677,10 +5677,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.Ambient.bls_g1_add.equal"
         }
       },
       "windows-x86_64": {
@@ -5689,10 +5689,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86StandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86StandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.Ambient.bls_g1_add.equal"
         }
       },
       "windows-x86_64-sha": {
@@ -5701,10 +5701,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86ADXEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86ADXAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.ADX.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.ADX.Ambient.bls_g1_add.equal"
         }
       },
       "macos-arm64": {
@@ -5713,10 +5713,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.Ambient.bls_g1_add.equal"
         }
       },
       "macos-arm64-sha": {
@@ -5725,10 +5725,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/ARMStandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.ARM64.Ambient.bls_g1_add.equal"
         }
       },
       "macos-x86_64": {
@@ -5737,10 +5737,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86StandardEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86StandardAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.Ambient.bls_g1_add.equal"
         }
       },
       "macos-x86_64-sha": {
@@ -5749,10 +5749,10 @@
           "crypto_bls_g1_add"
         ],
         "statement_modules": {
-          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86ADXEqual.lean"
+          "crypto_bls_g1_add": "lean/Proofs/BlsG1Add/X86ADXAmbient.lean"
         },
         "theorems": {
-          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.ADX.bls_g1_add.equal"
+          "crypto_bls_g1_add": "Crypto.BlsG1Add.Standard.X86_64.ADX.Ambient.bls_g1_add.equal"
         }
       }
     },

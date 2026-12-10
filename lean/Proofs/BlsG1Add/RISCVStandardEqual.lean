@@ -117,13 +117,13 @@ private theorem loop_count (s : CPU) (n : Nat) : (loopTrace s n).length = n * it
 
 private def probeCount (p : Probe) := p.setup.length+6*(scanCode p.compare).length+p.finish.length
 
-private def traceBound := capture.length+stageCount sites+enterDoubleCode.length+
+def traceBound := capture.length+stageCount sites+enterDoubleCode.length+
   BlsG1Double.Standard.RISCV64.traceBound+enterSelectCode.length+selectorEntryCode.length+
   (probeCount .sameS+probeCount .sameU+probeCount .secondZero+probeCount .firstZero+
     setupFill.length+6*fillCode.length+setupLoop.length+18 * iterationCode.length+selectorReturn.length)+
   resultCopySetup.length+18*BlsFp12Conjugate.RISCV64.copyLoop.length+release.length
 
-private theorem transcript_count {base : Addr} {c : Invocation base} {out : CPU} {events : List (List Access)}
+theorem transcript_count {base : Addr} {c : Invocation base} {out : CPU} {events : List (List Access)}
     (trace : Transcript c out events) : events.length = traceBound := by
   obtain ⟨_,_,_,_,front,_,_,_,_,_,_,rfl⟩ := trace.parts
   obtain ⟨_, _, _, _, _, _, _, stages, _, _, _, _, child, _, _, rfl⟩ := front.stages

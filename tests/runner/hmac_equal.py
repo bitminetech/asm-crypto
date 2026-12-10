@@ -893,13 +893,13 @@ class BlsG1AddProof(Proof):
     @property
     def claims(self):
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_g1_add":
-                  f"Crypto.BlsG1Add.Standard.{isa}.bls_g1_add.equal"}}
+                  f"Crypto.BlsG1Add.Standard.{isa}.Ambient.bls_g1_add.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa != "RISCV64":
                 variant = "X86_64.ADX" if isa == "X86_64" else isa
                 claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
-                    "crypto_bls_g1_add": f"Crypto.BlsG1Add.Standard.{variant}.bls_g1_add.equal"}}
+                    "crypto_bls_g1_add": f"Crypto.BlsG1Add.Standard.{variant}.Ambient.bls_g1_add.equal"}}
         return claims
 
 
@@ -2518,7 +2518,7 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"p256-public-key", "bls-g1-mul"}:
+    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
