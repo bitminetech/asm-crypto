@@ -5,7 +5,8 @@ namespace Crypto.Ed25519.ScalarAdd
 open EthLib.Base.ByteOrder (ofLE toLE)
 open Crypto.P256.ModAdd (NumberBytes referenceBytes)
 
-/-- RFC 8032 §5.1: the order of the Ed25519 base point. -/
+/-- RFC 8032 §5.1: the order of the Ed25519 base point. The pinned
+text has SHA-256 ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3. -/
 def order : Nat := 2 ^ 252 + 27742317777372353535851937790883648493
 
 def orderBytes : NumberBytes := toLE 32 order

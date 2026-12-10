@@ -403,9 +403,30 @@ SECP256K1_MOD_ADD = Proof(
 )
 
 
-ED25519_SCALAR_ADD = Proof(
+def check_ed25519_scalar_add_artifacts(build, nm, root):
+    from check_ed25519_scalar_add_callers import check as check_callers
+    leaves = check_modular_add_artifacts(build, nm, root, "ed25519")
+    callers = check_callers(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(leaves) != expected or set(callers) != expected:
+        raise ValueError("Ed25519 scalar addition requires seven baseline and six accelerated images")
+    return {target: {"leaf": leaves[target], "callers": callers[target]} for target in sorted(expected)}
+
+
+class Ed25519ScalarAddProof(Proof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, profile) in self.targets.items():
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems":
+                    {"crypto_ed25519_scalar_add": f"Crypto.Ed25519.ScalarAdd.{isa}.ed25519_scalar_add.equal"}}
+        return claims
+
+
+ED25519_SCALAR_ADD = Ed25519ScalarAddProof(
     "ed25519-scalar-add", "Ed25519.ScalarAdd", "docs/reference/ed25519.md", ("crypto_ed25519_scalar_add",),
-    lambda build, nm, root: check_modular_add_artifacts(build, nm, root, "ed25519"),
+    check_ed25519_scalar_add_artifacts,
     KECCAK.targets, module="ModularAdd", review_name="ed25519-scalar-add",
     result_functions=ED25519_FE_ADD.result_functions,
 )
@@ -2158,6 +2179,14 @@ def evidence(root, build, output, proof=HMAC):
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError("p256-public-key fresh kernel replay differs")
     bridge = {}
+    if proof.name == "ed25519-scalar-add":
+        bridge_name = "Crypto.Ed25519.ScalarAdd.generic_at_order"
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-scalar-add-reference-axioms.log").read_text())
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "modular-add-kernel.log").read_text(), re.MULTILINE)
+        if audited != [bridge_name] or not (proof.theorems | {bridge_name}) <= set(replayed):
+            raise ValueError("Ed25519 scalar add RFC specialization or fresh kernel replay differs")
+        bridge = {"rfc8032_specialization_axiom_audit": audited,
+                  "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
     if proof.name == "bls-g1-neg":
         bridges = BLS_G1_NEG_BRIDGE
         axiom_log = (output / "bls-g1-neg-bridge-axioms.log").read_text()
