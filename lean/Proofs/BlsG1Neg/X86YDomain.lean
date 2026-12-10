@@ -42,5 +42,28 @@ theorem y_before_child (accelerated : Bool) (base : Val) (s : Cpu)
     domain.yValid domain.stageValid domain.xDisjoint domain.zDisjoint domain.yStage domain.yX domain.yZ saved
   exact called_y accelerated base s pc live target domain.stageValid domain.linkValid domain.stageLink prepared
 
+theorem child_y_effect (accelerated : Bool) (base : Val) (s : Cpu)
+    (pc : s.rip = base) (live : s.ms = none)
+    (target : canonical (base + BitVec.ofInt 64 (childDelta accelerated)) = true)
+    (resume : canonical (base + 308#64) = true)
+    (constant : memoryWords (called accelerated s)
+      ((base + BitVec.ofInt 64 (childDelta accelerated)) +
+        BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.x86ModulusOffset) = Crypto.BlsFpNeg.modulusWords)
+    (valid : (memoryWords s (ySource s)).value < Crypto.BlsFpNeg.modulus)
+    (apart : ∀ i : Fin 8,
+      48 ≤ (linkAddress s + BitVec.ofNat 64 i.val - (s.regs.get .rsi + 48#64)).toNat)
+    (domain : YDomain s) :
+    let original := memoryWords s (ySource s)
+    let out := afterFp accelerated s
+    Crypto.X86_64.byteView out.mem = Crypto.BlsFpNeg.X86_64.Standard.writeWords
+      (Crypto.X86_64.byteView (called accelerated s).mem)
+      (s.regs.get .rsi + 48#64) (Crypto.BlsFpNeg.negateWords original) ∧
+    out.ms = none ∧ out.rip = base + 308#64 ∧ out.regs.get .rsp = stageAddress s ∧
+    out.regs.get .rax = 0#64 ∧ (Crypto.BlsFpNeg.negateWords original).value =
+      Crypto.BlsFpNeg.ethlibReference original.bytes :=
+  child_agreement accelerated base s pc live target resume constant
+    (y_before_child accelerated base s pc live target domain) valid apart
+
+#print axioms child_y_effect
 #print axioms y_before_child
 end Crypto.BlsG1Neg.X86Profiles
