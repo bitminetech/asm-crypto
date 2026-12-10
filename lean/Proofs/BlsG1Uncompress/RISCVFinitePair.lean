@@ -54,14 +54,14 @@ structure SerialResult (s out : CPU) : Prop where
   coordinates : ∀ point, Crypto.BlsG1Uncompress.reference (callerBytes s) = some point →
     readPoint out.mem (s.reg 11#5) = point
 
-private theorem result_reject {s out : CPU} (bad : Crypto.BlsG1Uncompress.reference (callerBytes s) = none)
+theorem result_reject {s out : CPU} (bad : Crypto.BlsG1Uncompress.reference (callerBytes s) = none)
     (status : out.reg 10#5 = 10#64) (stack : out.reg 2#5 = s.reg 2#5) : SerialResult s out :=
   ⟨by simpa only [Crypto.BlsG1Uncompress.status, bad, Option.isSome_none, Bool.false_eq_true, if_false] using status,
     stack, fun _ h => by
       have impossible := bad.symm.trans h
       cases impossible⟩
 
-private theorem result_accept {s out : CPU}
+theorem result_accept {s out : CPU}
     (point : Crypto.BlsG1Uncompress.reference (callerBytes s) = some (readPoint out.mem (s.reg 11#5)))
     (status : out.reg 10#5 = 0#64) (stack : out.reg 2#5 = s.reg 2#5) : SerialResult s out :=
   ⟨by simpa only [Crypto.BlsG1Uncompress.status, point, Option.isSome_some, if_true] using status,
