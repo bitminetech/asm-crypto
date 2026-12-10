@@ -1157,8 +1157,7 @@ BLS_G1_AFFINE = Proof(
 
 
 def check_bls_g1_compress_artifacts(build, nm, root):
-    from check_bls_g1_compress_linked_images import check
-    return check(build, nm, root)
+    raise RuntimeError("G1 compression receipt retired: linked serialization ABI changed")
 
 
 BLS_G1_COMPRESS = Proof(
@@ -1170,8 +1169,7 @@ BLS_G1_COMPRESS = Proof(
 
 
 def check_bls_g2_compress_artifacts(build, nm, root):
-    from check_bls_g2_compress_linked_images import check
-    return check(build, nm, root)
+    raise RuntimeError("G2 compression receipt retired: linked serialization ABI changed")
 
 
 BLS_G2_COMPRESS = Proof(
@@ -1308,14 +1306,37 @@ BLS_FP_FROM_BYTES = BlsFpFromBytesProof(
 
 
 def check_bls_fp_to_bytes_artifacts(build, nm, root):
-    from check_bls_fp_to_bytes_linked_images import check
-    return check(build, nm, root)
+    from check_bls_fp_to_bytes_standard_images import check
+    result = check(build, nm, root)
+    baseline = set(KECCAK.targets)
+    accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+    if set(result) != baseline | accelerated:
+        raise ValueError("BLS Fp serialization requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_FP_TO_BYTES = Proof(
+class BlsFpToBytesProof(Proof):
+    @property
+    def claims(self):
+        suffix = {"ARM64": "ARM64.StandardCall", "X86_64": "X86_64.StandardCall",
+                  "RISCV64": "RISCV64.StandardCall"}
+        claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_to_bytes":
+                  f"Crypto.BlsFpToBytes.{suffix[isa]}.bls_fp_to_bytes.equal"}}
+                  for target, (isa, profile) in self.targets.items()}
+        for target, (isa, profile) in self.targets.items():
+            if isa == "RISCV64":
+                continue
+            variant = "X86_64.ADX" if isa == "X86_64" else suffix[isa]
+            claims[target + "-sha"] = {"profile": profile + " accelerated",
+                "theorems": {"crypto_bls_fp_to_bytes":
+                    f"Crypto.BlsFpToBytes.{variant}.bls_fp_to_bytes.equal"}}
+        return claims
+
+
+BLS_FP_TO_BYTES = BlsFpToBytesProof(
     "bls-fp-to-bytes", "BlsFpToBytes", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_to_bytes",), check_bls_fp_to_bytes_artifacts, KECCAK.targets,
-    module="BlsFpToBytesEqual", review_name="bls-fp-to-bytes",
+    module="BlsFpToBytesStandardEqual", review_name="bls-fp-to-bytes",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
