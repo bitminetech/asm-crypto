@@ -52,7 +52,7 @@ theorem prefix_platform {base : Addr} {s t : CPU} {events : List (List Access)}
 
 theorem power_stage {base : Addr} (c : Invocation base) : ∃ s events, AfterPower c s events := by
   obtain ⟨first, setup⟩ := power_prelude c
-  obtain ⟨t, powerEvents, _, path, result⟩ := power_serial c setup
+  obtain ⟨t, powerEvents, _, path, result, _⟩ := power_serial c setup
   exact ⟨t, first ++ (powerEvents ++ []),
     ⟨.block .sqrt (c.image .sqrt) (c.imagePlacement .sqrt) setup (.power path (.done t)),
       result, fun r h => (path.platform r h).trans (prefix_platform setup r h)⟩⟩
@@ -82,7 +82,7 @@ theorem square_stage {base : Addr} {c : Invocation base} {s : CPU} (pow : Powere
   obtain ⟨initial, placement⟩ := code_after c s pow.frame .sqrt
   obtain ⟨setupEvents, setup⟩ := square_replay pow initial (wrapper_rights c placement)
   obtain ⟨code, place⟩ := square_images pow
-  obtain ⟨out, productEvents, product, result⟩ := square_serial pow
+  obtain ⟨out, productEvents, product, result, _⟩ := square_serial pow
   exact ⟨out, setupEvents ++ (productEvents ++ []),
     ⟨.block .sqrt initial placement setup (.block .multiply code place product (.done out)),
       result, fun r h => (product_platform product r h).trans (square_platform setup r h)⟩⟩

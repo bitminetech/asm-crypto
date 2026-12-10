@@ -26,8 +26,8 @@ theorem squares_paired {base : Addr} {c d : Invocation base} {s t : CPU}
   have setup := (Replay.observations_eq callS).trans ((square_setup_public left right).trans (Replay.observations_eq callT).symm)
   obtain ⟨childCodeS, placeChildS⟩ := square_images left
   obtain ⟨childCodeT, placeChildT⟩ := square_images right
-  obtain ⟨x, childS, mulS, valueS⟩ := square_serial left
-  obtain ⟨y, childT, mulT, valueT⟩ := square_serial right
+  obtain ⟨x, childS, mulS, valueS, _⟩ := square_serial left
+  obtain ⟨y, childT, mulT, valueT, _⟩ := square_serial right
   have child := (Replay.observations_eq mulS).trans
     ((Crypto.BlsFpMul.RISCV64.StandardCall.public_trace (square_child_public known left right)).trans (Replay.observations_eq mulT).symm)
   have count : (setupS ++ (childS ++ [])).length ≤ 1000 := by

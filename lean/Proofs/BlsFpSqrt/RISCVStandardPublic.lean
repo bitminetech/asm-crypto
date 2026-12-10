@@ -60,8 +60,8 @@ theorem powers_paired {base : Addr} {c d : Invocation base} (known : SamePublic 
     · change (powerEntry base c.cpu).reg 1#5 = (powerEntry base d.cpu).reg 1#5
       rw [power_link c, power_link d]
   obtain ⟨_, _, middle, count, p, q, valueP, valueQ⟩ := Crypto.BlsFpPow.RISCV64.Standard.paired same
-  obtain ⟨s, powS, factS⟩ := restored_balance c setupS p valueP
-  obtain ⟨t, powT, factT⟩ := restored_balance d setupT q valueQ
+  obtain ⟨s, powS, factS, _⟩ := restored_balance c setupS p valueP
+  obtain ⟨t, powT, factT, _⟩ := restored_balance d setupT q valueQ
   have firstCount : prefixS.length ≤ 30 := by
     rw [setupS.event_count]
     decide +kernel

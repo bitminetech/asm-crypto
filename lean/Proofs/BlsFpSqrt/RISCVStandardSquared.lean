@@ -3,7 +3,7 @@ import Proofs.BlsFpPow.RISCVStandardProductResult
 namespace Crypto.BlsFpSqrt.RISCV64.Standard
 set_option maxRecDepth 16000
 set_option maxHeartbeats 4500000
-open Crypto.RISCV64 (Addr CPU Access)
+open Crypto.RISCV64 (Addr CPU Access memoryEvent)
 open Crypto.Poly1305.RISCV64 (Replay execute CodeGrants fragment_replay)
 open Crypto.BlsFpPow.RISCV64.Standard (result_saved result_words result_right_left)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
@@ -33,7 +33,8 @@ structure Squared {base : Addr} (c : Invocation base) (s out : CPU) : Prop where
 
 theorem square_serial {base : Addr} {c : Invocation base} {s : CPU} (pow : Powered c s) :
     ∃ out events, Replay Crypto.BlsFpMul.Standard.riscvInstructions (calleeBase base 1) (squareEntry base s)
-      stagedCode events out ∧ Squared c s out := by
+      stagedCode events out ∧ Squared c s out ∧
+      ∀ e ∈ events, ∀ a ∈ e, ∀ p, (outputArea c.cpu).Contains p → ¬(memoryEvent a).writes p := by
   let child := squareInvocation c pow
   let inner := child.cpu
   have args := square_entry pow
@@ -109,7 +110,7 @@ theorem square_serial {base : Addr} {c : Invocation base} {s : CPU} (pow : Power
   change actual.reg 9#5 = (squareEntry base s).reg 9#5 at saved9
   rw [args.savedOutput] at saved9
   refine ⟨actual, events, replay, ⟨returnPC, stack.trans (candidate_address c.cpu).symm,
-    saved18, saved9, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+    saved18, saved9, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · rw [observed, native]
     exact (Crypto.BlsFpPow.encoded_product _ _).symm
   · rw [values.limbs (regionSlice_valid _ _ _ c.frame_valid (by change 1008 + 48 ≤ 1216; decide))
@@ -133,4 +134,18 @@ theorem square_serial {base : Addr} {c : Invocation base} {s : CPU} (pow : Power
     apply memory
     · exact fun yes => away (regionSlice_inside _ _ _ c.frame_valid (by change 928 + 80 ≤ 1216; decide) _ yes)
     · exact fun yes => away (regionSlice_inside _ _ _ c.frame_valid (by change 1056 + 48 ≤ 1216; decide) _ yes)
+  · intro e member a belongs p output wrote
+    have bounds := run.borrowed_accesses child.permissions e member a belongs
+    have own : (squareScope base s).exclusive p := by
+      have same := bounds.2.1 p wrote
+      change (Crypto.BlsFpMul.RISCV64.StandardCall.scope (calleeBase base 1) inner).exclusive p at same
+      rw [initial, square_view_scope] at same
+      exact same
+    rcases own with dst | scratch
+    · have inside : (frame c.cpu).Contains p := regionSlice_inside _ _ _ c.frame_valid
+        (by change 1056 + 48 ≤ 1216; decide) p (show (squareArea c.cpu).Contains p from so ▸ dst)
+      exact c.stackOutput p ⟨inside, output⟩
+    · have inside : (frame c.cpu).Contains p := regionSlice_inside _ _ _ c.frame_valid
+        (by change 928 + 80 ≤ 1216; decide) p (show (productStack c.cpu).Contains p from ss ▸ scratch)
+      exact c.stackOutput p ⟨inside, output⟩
 end Crypto.BlsFpSqrt.RISCV64.Standard

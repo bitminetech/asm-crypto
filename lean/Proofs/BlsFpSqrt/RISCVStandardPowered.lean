@@ -3,7 +3,7 @@ import Proofs.BlsFpPow.RISCVStandardEqual
 
 namespace Crypto.BlsFpSqrt.RISCV64.Standard
 
-open Crypto.RISCV64 (Addr Access CPU Reg)
+open Crypto.RISCV64 (Addr Access CPU Reg memoryEvent)
 open Crypto.Poly1305.RISCV64 (Replay)
 open Crypto.Baseline (Region)
 open Crypto.HMACSHA256 (regionSlices_disjoint)
@@ -86,7 +86,7 @@ theorem restored_balance {base : Addr} (c : Invocation base) {front events : Lis
     {s : CPU} (path : Crypto.BlsFpPow.RISCV64.Standard.Native (calleeBase base 0) (narrowedEntry base c.cpu) events s)
     (value : Crypto.BlsFpPow.RISCV64.Standard.SerialResult (powerInvocation c setup) s) :
     ∃ actual, Crypto.BlsFpPow.RISCV64.Standard.Native (calleeBase base 0) (powerEntry base c.cpu) events actual ∧
-      Powered c actual := by
+      Powered c actual ∧ ∀ e ∈ events, ∀ a ∈ e, ∀ p, (outputArea c.cpu).Contains p → ¬(memoryEvent a).writes p := by
   obtain ⟨actual, restored, same, remains⟩ := restore_power path (powerEntry base c.cpu) rfl
   have arithmetic := value.output
   unfold Crypto.BlsFpPow.RISCV64.Standard.tableValue at arithmetic
@@ -102,7 +102,7 @@ theorem restored_balance {base : Addr} (c : Invocation base) {front events : Lis
     have final := value.stack
     rw [same, view_register] at final
     exact final.trans (power_stack c)
-  refine ⟨actual, restored, ⟨returns, stack, ?_, ?_, arithmetic, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨actual, restored, ⟨returns, stack, ?_, ?_, arithmetic, ?_, ?_, ?_, ?_⟩, ?_⟩
   · have restore : s.reg 9#5 = (powerEntry base c.cpu).reg 9#5 := value.saved 2
     rw [same, view_register] at restore
     exact restore.trans ((call_reg base (entered c.cpu) 9 (by decide) (by decide)).trans ready.savedOutput)
@@ -118,15 +118,20 @@ theorem restored_balance {base : Addr} (c : Invocation base) {front events : Lis
   · intro p outside
     exact (remains p (fun owns => outside (power_exclusive_inside c p owns))).trans (prelude_bytes c p outside)
 
+  · intro e member a belongs p output wrote
+    have rights := path.borrowed (powerInvocation c setup).permissions e member a belongs
+    have own : (powerScope base c.cpu).exclusive p := rights.2.1 p wrote
+    exact c.stackOutput p ⟨power_exclusive_inside c p own, output⟩
+
 theorem power_serial {base : Addr} (c : Invocation base) {front : List (List Access)}
     (setup : Replay Crypto.BlsFpSqrt.Standard.riscvInstructions base c.cpu (entry ++ [call 0]) front (powerEntry base c.cpu)) :
     ∃ out events, events.length ≤ Crypto.BlsFpPow.RISCV64.Standard.instructionBound ∧
       Crypto.BlsFpPow.RISCV64.Standard.Native (calleeBase base 0) (powerEntry base c.cpu) events out ∧
-      Powered c out := by
+      Powered c out ∧ ∀ e ∈ events, ∀ a ∈ e, ∀ p, (outputArea c.cpu).Contains p → ¬(memoryEvent a).writes p := by
   let invocation := powerInvocation c setup
   have self : Crypto.BlsFpPow.RISCV64.Standard.SamePublic invocation invocation := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨_, _, events, count, run, _, facts, _⟩ := Crypto.BlsFpPow.RISCV64.Standard.paired self
-  obtain ⟨actual, restored, result⟩ := restored_balance c setup run facts
-  exact ⟨actual, events, count, restored, result⟩
+  obtain ⟨actual, restored, result, safe⟩ := restored_balance c setup run facts
+  exact ⟨actual, events, count, restored, result, safe⟩
 
 end Crypto.BlsFpSqrt.RISCV64.Standard
