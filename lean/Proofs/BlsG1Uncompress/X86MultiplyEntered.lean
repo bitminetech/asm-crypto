@@ -13,6 +13,8 @@ structure MultiplyEntered (initial entry : Cpu) (callee resume left right out : 
   operandA : entry.regs.get .rdi = initial.regs.get .rsp + left
   operandB : entry.regs.get .rsi = initial.regs.get .rsp + right
   output : entry.regs.get .rdx = initial.regs.get .rsp + out
+  rbp : entry.regs.get .rbp = initial.regs.get .rbp
+  r12 : entry.regs.get .r12 = initial.regs.get .r12
   stack : entry.regs.get .rsp = initial.regs.get .rsp - 8#64
   memory : entry.mem = initial.mem.writeSize .q (initial.regs.get .rsp - 8#64) resume
 
@@ -24,7 +26,7 @@ private theorem multiply_entered {initial ready entry : Cpu} {callee resume left
     MultiplyEntered initial entry callee resume left right out := by
   rw [called]
   constructor <;> simp (config := {decide := true}) only [Regs.get_set_same, Regs.get_set_ne,
-    prepared.left, prepared.right, prepared.output, prepared.stack, prepared.memory, prepared.live]
+    prepared.left, prepared.right, prepared.output, prepared.rbp, prepared.r12, prepared.stack, prepared.memory, prepared.live]
 
 theorem standard_square_entry {base : Val} (s : Cpu)
     (pc : s.rip = base + 0x198#64) (live : s.ms = none)

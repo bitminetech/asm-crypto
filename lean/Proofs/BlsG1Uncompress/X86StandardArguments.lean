@@ -74,6 +74,8 @@ structure ProductPrepared (s t : Cpu) (left right output length : Val) : Prop wh
   left : t.regs.get .rdi = s.regs.get .rsp + left
   right : t.regs.get .rsi = s.regs.get .rsp + right
   output : t.regs.get .rdx = s.regs.get .rsp + output
+  rbp : t.regs.get .rbp = s.regs.get .rbp
+  r12 : t.regs.get .r12 = s.regs.get .r12
   stack : t.regs.get .rsp = s.regs.get .rsp
   memory : t.mem = s.mem
   live : t.ms = none

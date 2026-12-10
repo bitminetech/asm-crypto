@@ -1,4 +1,5 @@
 import Proofs.BlsG1Uncompress.X86CallerMultiplyChild
+import Proofs.BlsG1Uncompress.X86CallerBeforeOutput
 
 set_option maxRecDepth 24000
 set_option maxHeartbeats 3000000
@@ -62,6 +63,7 @@ structure CallerProductFacts (base : Val) (site : CallerProduct) (s out : Cpu) (
   pc : out.rip = base + BitVec.ofNat 64 site.resume
   stack : out.regs.get .rsp = s.regs.get .rsp - 264#64
   live : out.ms = none
+  checkpoint : BeforeOutput s out
   retained : (readLimbs out.mem (out.regs.get .rsp)).value = x
   product : (readLimbs out.mem (out.regs.get .rsp + BitVec.ofNat 64 site.out)).value =
     Crypto.BlsFpMul.referenceValue left x
@@ -71,7 +73,7 @@ private theorem caller_product_result {base : Val} {fast : Bool} {rights : Autho
     (sp : start.regs.get .rsp = s.regs.get .rsp - 264#64)
     (edge : MultiplyEntered start entry (CallerProduct.target fast base)
       (base + BitVec.ofNat 64 site.resume) (BitVec.ofNat 64 site.left) 0 (BitVec.ofNat 64 site.out))
-    {x left : Nat}
+    (prior : BeforeOutput s start) {x left : Nat}
     (input : (readLimbs start.mem (start.regs.get .rsp)).value = x)
     (other : (readLimbs start.mem (start.regs.get .rsp + BitVec.ofNat 64 site.left)).value = left)
     (result : ProductResult base site start entry out) : CallerProductFacts base site s out x left := by
@@ -91,7 +93,17 @@ private theorem caller_product_result {base : Val} {fast : Bool} {rights : Autho
         exact fun hit => regionSlices_disjoint _ 1104 48 _ 48 valid
           (by cases site <;> decide) (by change _ ≤ 1368; cases site <;> decide) q ⟨held, hit⟩
   obtain ⟨cl, cr⟩ := caller_product_inputs res site sp edge
-  refine ⟨result.pc, result.stack.trans sp, result.live, ?_, ?_⟩
+  refine ⟨result.pc, result.stack.trans sp, result.live, ?_, ?_, ?_⟩
+  · refine prior.advance (result.rbp.trans edge.rbp) (result.r12.trans edge.r12) ?_
+    intro p safe
+    have scratch : ¬(Region.mk (entry.regs.get .rsp - 56#64) 56).Contains p := by
+      rw [geo.2.2.2.2.1]
+      exact fun hit => safe (caller_local_slice res 1040 56 (by decide) p hit)
+    have output : ¬(Region.mk (entry.regs.get .rdx) 48).Contains p := by
+      rw [geo.2.2.1]
+      exact fun hit => safe (caller_local_slice res _ 48 (by cases site <;> decide) p hit)
+    rw [result.frame p scratch output, edge.memory]
+    exact caller_local_link res sp _ _ p safe
   · rw [result.stack, ← xptr, xframe, cr, input]
   · rw [result.stack, ← edge.output, result.value, cl, cr, input, other]
 
@@ -103,7 +115,8 @@ theorem caller_product_paired {fast : Bool} {base : Val} {rightsA rightsB : Auth
     (pcA : s.rip = base + BitVec.ofNat 64 site.offset) (pcB : t.rip = base + BitVec.ofNat 64 site.offset)
     (liveA : s.ms = none) (liveB : t.ms = none)
     (spA : s.regs.get .rsp = a.regs.get .rsp - 264#64) (spB : t.regs.get .rsp = b.regs.get .rsp - 264#64)
-    (sameStack : a.regs.get .rsp = b.regs.get .rsp) {xA xB lA lB : Nat}
+    (sameStack : a.regs.get .rsp = b.regs.get .rsp)
+    (priorA : BeforeOutput a s) (priorB : BeforeOutput b t) {xA xB lA lB : Nat}
     (inputA : (readLimbs s.mem (s.regs.get .rsp)).value = xA)
     (inputB : (readLimbs t.mem (t.regs.get .rsp)).value = xB)
     (otherA : (readLimbs s.mem (s.regs.get .rsp + BitVec.ofNat 64 site.left)).value = lA)
@@ -132,8 +145,8 @@ theorem caller_product_paired {fast : Bool} {base : Val} {rightsA rightsB : Auth
     · exact caller_standard_product_paired site left right ca cb spA spB same ea eb goodA goodB
     · exact caller_adx_product_paired site left right ca cb spA spB same ea eb goodA goodB
   obtain ⟨x, y, steps, ra, rb, xa, xb⟩ := child
-  exact ⟨x, y, steps, ra, rb, caller_product_result left site spA ea inputA otherA xa,
-    caller_product_result right site spB eb inputB otherB xb⟩
+  exact ⟨x, y, steps, ra, rb, caller_product_result left site spA ea priorA inputA otherA xa,
+    caller_product_result right site spB eb priorB inputB otherB xb⟩
 
 end Crypto.BlsG1Uncompress.X86_64
 

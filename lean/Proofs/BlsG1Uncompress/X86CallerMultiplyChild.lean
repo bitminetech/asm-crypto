@@ -18,6 +18,8 @@ structure ProductResult (base : Val) (site : CallerProduct) (start entry out : C
   pc : out.rip = base + BitVec.ofNat 64 site.resume
   stack : out.regs.get .rsp = start.regs.get .rsp
   live : out.ms = none
+  rbp : out.regs.get .rbp = entry.regs.get .rbp
+  r12 : out.regs.get .r12 = entry.regs.get .r12
   value : (readLimbs out.mem (entry.regs.get .rdx)).value =
     Crypto.BlsFpMul.referenceValue (readLimbs entry.mem (entry.regs.get .rdi)).value
       (readLimbs entry.mem (entry.regs.get .rsi)).value
@@ -93,10 +95,12 @@ theorem caller_standard_product_paired {base : Val} {rightsA rightsB : Authority
     rw [c.leftWord, c.rightWord, pack_words, pack_words] at value
     change ans.value = Crypto.BlsFpMul.referenceValue
       (readLimbs c.cpu.mem (c.cpu.regs.get .rdi)).value (readLimbs c.cpu.mem (c.cpu.regs.get .rsi)).value at value
-    refine ⟨?_, ?_, res.live, ?_, ?_⟩
+    refine ⟨?_, ?_, res.live, ?_, ?_, ?_, ?_⟩
     · rw [res.returns, cpu, edge.memory, edge.stack, Crypto.X86_64.read64_write64]
     · rw [res.stack, cpu, edge.stack]
       bv_omega
+    · simpa only [cpu] using res.rbp
+    · simpa only [cpu] using res.r12
     · rw [← cpu, output]
       exact value
     · intro addr scratch output
@@ -164,10 +168,12 @@ theorem caller_adx_product_paired {base : Val} {rightsA rightsB : Authority}
     rw [c.leftWord, c.rightWord, pack_words, pack_words] at value
     change ans.value = Crypto.BlsFpMul.referenceValue
       (readLimbs c.cpu.mem (c.cpu.regs.get .rdi)).value (readLimbs c.cpu.mem (c.cpu.regs.get .rsi)).value at value
-    refine ⟨?_, ?_, res.live, ?_, ?_⟩
+    refine ⟨?_, ?_, res.live, ?_, ?_, ?_, ?_⟩
     · rw [res.returns, cpu, edge.memory, edge.stack, Crypto.X86_64.read64_write64]
     · rw [res.stack, cpu, edge.stack]
       bv_omega
+    · simpa only [cpu] using res.rbp
+    · simpa only [cpu] using res.r12
     · rw [← cpu, output]
       exact value
     · intro addr scratch output

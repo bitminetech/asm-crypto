@@ -55,9 +55,10 @@ theorem caller_cube_paired {fast : Bool} {base : Val} {rightsA rightsB : Authori
     simpa only [CallerProduct.left, BitVec.ofNat_eq_ofNat, BitVec.add_zero] using xB
   obtain ⟨u, v, _, sa, sb, squareA, squareB⟩ :=
     caller_product_paired .square left right pa pb pcA pcB fa.live fb.live fa.stack fb.stack stackEq
+      fa.checkpoint fb.checkpoint
       xA xB otherA otherB (caller_x_bound a) (caller_x_bound b)
   exact caller_product_paired .cube left right sa sb squareA.pc squareB.pc squareA.live squareB.live
-    squareA.stack squareB.stack stackEq squareA.retained squareB.retained squareA.product squareB.product
+    squareA.stack squareB.stack stackEq squareA.checkpoint squareB.checkpoint squareA.retained squareB.retained squareA.product squareB.product
     (caller_x_bound a) (caller_x_bound b)
 
 end Crypto.BlsG1Uncompress.X86_64
