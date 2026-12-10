@@ -46,9 +46,9 @@ theorem restore_load_trace (slots : List (Reg × Nat)) (s : CPU) (kept : ∀ ite
 
 theorem prologue_events (s : CPU) :
     observations prologue s = [.fetch s.pc 2] ::
-      frameEvents true (s.pc + 2#64) (frameBase s) saved.zipIdx := by
+      frameEvents true (s.pc + 2#64) (frameBase s) frameSaved.zipIdx := by
   rw [prologue_split]
-  change [.fetch s.pc 2] :: observations (saveStores saved.zipIdx) ((scalar (.addi 2 2 (-160#64)) 2).step s) = _
+  change [.fetch s.pc 2] :: observations (saveStores frameSaved.zipIdx) ((scalar (.addi 2 2 (-112#64)) 2).step s) = _
   rw [reserve_effect, save_store_trace, reserve_stack]
   rfl
 
@@ -67,16 +67,16 @@ private theorem load_pc (slots : List (Reg × Nat)) (s : CPU) :
 
 theorem epilogue_events (s : CPU) :
     observations afterCall s = [.fetch s.pc 2] ::
-      frameEvents false (s.pc + 2#64) (s.reg 2#5) saved.zipIdx ++
-        [[.fetch (s.pc + 28#64) 2], [.fetch (s.pc + 30#64) 2]] := by
+      frameEvents false (s.pc + 2#64) (s.reg 2#5) frameSaved.zipIdx ++
+        [[.fetch (s.pc + 8#64) 2], [.fetch (s.pc + 10#64) 2]] := by
   change [.fetch s.pc 2] ::
-    observations (restoreLoads saved.zipIdx ++ [scalar (.addi 2 2 160) 2, scalar .ret 2])
+    observations (restoreLoads frameSaved.zipIdx ++ [scalar (.addi 2 2 112) 2, scalar .ret 2])
       ((scalar (.addi 10 0 0) 2).step s) = _
   rw [status_instruction, observations_append, restore_load_trace _ _ (by decide +kernel)]
-  let t := execute (restoreLoads saved.zipIdx) (clearStatus s)
-  have pc : t.pc = s.pc + 28#64 := by
-    rw [show t.pc = _ from load_pc saved.zipIdx (clearStatus s)]
-    change s.pc + 2#64 + 26#64 = _
+  let t := execute (restoreLoads frameSaved.zipIdx) (clearStatus s)
+  have pc : t.pc = s.pc + 8#64 := by
+    rw [show t.pc = _ from load_pc frameSaved.zipIdx (clearStatus s)]
+    change s.pc + 2#64 + 6#64 = _
     rw [BitVec.add_assoc]
     rfl
   have sp : (clearStatus s).reg 2#5 = s.reg 2#5 := by

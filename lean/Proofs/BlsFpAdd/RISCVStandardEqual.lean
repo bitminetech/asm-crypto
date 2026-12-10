@@ -40,7 +40,7 @@ structure Readable (r : Region) (m : Crypto.RISCV64.Memory) : Prop where
   extent : r.Valid
   read : ∀ p, r.Contains p → m.canRead p 1 = true
 
-structure Invocation (base : Addr) where
+structure Call (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   code : Loaded base cpu.mem
@@ -63,9 +63,11 @@ structure Invocation (base : Addr) where
   constantsMatch : readLimbs cpu.mem (entryConstantAddr base) = modulusWords
   executable : cpu.mem.canExec base (byteLength Crypto.BlsFpAdd.StandardImage.riscvInstructions + 2) = true
   writable : ∀ p, (resultRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
-  permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
   leftBound : (readLimbs cpu.mem (cpu.reg 10#5)).value < Crypto.BlsFpNeg.modulus
   rightBound : (readLimbs cpu.mem (cpu.reg 11#5)).value < Crypto.BlsFpNeg.modulus
+
+structure Invocation (base : Addr) extends Call base where
+  permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
 
 structure Invocation.Environment {base : Addr} (call : Invocation base) where
   schedule : MemorySchedule (scopeAt base call.cpu).protected
@@ -89,11 +91,11 @@ private theorem write_grant {m : Crypto.RISCV64.Memory} {r : Region} (valid : r.
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-private theorem code_held {base : Addr} (c : Invocation base) (j : Nat) (hi : j < byteLength Crypto.BlsFpAdd.StandardImage.riscvInstructions + 2) :
+theorem code_held {base : Addr} (c : Call base) (j : Nat) (hi : j < byteLength Crypto.BlsFpAdd.StandardImage.riscvInstructions + 2) :
     (scopeAt base c.cpu).protected (base + BitVec.ofNat 64 j) :=
   .inl (.inl (caller_region_contains_offset _ c.codeValid _ hi))
 
-private theorem result_held {base : Addr} (c : Invocation base) (i : Fin 6) (j : Fin 8) :
+private theorem result_held {base : Addr} (c : Call base) (i : Fin 6) (j : Fin 8) :
     (scopeAt base c.cpu).protected (c.cpu.reg 12#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) := by
   apply Or.inr
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -106,7 +108,7 @@ private theorem result_held {base : Addr} (c : Invocation base) (i : Fin 6) (j :
 private def clobbers : List Reg := [5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]
 
 set_option maxRecDepth 8192 in
-private theorem preserves_registers (s : CPU) (r : Reg) (kept : r ∉ clobbers) : (Crypto.P256.ModAdd.RISCV64.execute fullCode s).reg r = s.reg r := by
+theorem preserves_registers (s : CPU) (r : Reg) (kept : r ∉ clobbers) : (Crypto.P256.ModAdd.RISCV64.execute fullCode s).reg r = s.reg r := by
   have checked : fullCode.all (fun op => op.registerTarget.all clobbers.contains) = true := by decide +kernel
   apply run_keeps_register
   intro op member bad
@@ -117,7 +119,7 @@ private theorem preserves_registers (s : CPU) (r : Reg) (kept : r ∉ clobbers) 
 private def expected (s : CPU) : Nat := ethlibReference (readLimbs s.mem (s.reg 10#5)).bytes
   (readLimbs s.mem (s.reg 11#5)).bytes
 
-structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
+structure Result {base : Addr} (c : Call base) (out : CPU) : Prop where
   fieldValue : (readLimbs out.mem (c.cpu.reg 12#5)).value = expected c.cpu
   status : out.reg 10#5 = 0#64
   returns : out.pc = c.cpu.reg 1#5
@@ -125,7 +127,7 @@ structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
   frame : ∀ p, (scopeAt base c.cpu).protected p → ¬(resultRegion c.cpu).Contains p →
     out.mem.cells p = c.cpu.mem.cells p
 
-private theorem read_result_words {base : Addr} (c : Invocation base) {final out : CPU}
+private theorem read_result_words {base : Addr} (c : Call base) {final out : CPU}
     (agreement : BorrowAgreement (scopeAt base c.cpu).protected final out)
     (answer : Words) (memory : final.mem = writeWords c.cpu.mem (c.cpu.reg 12#5) answer) :
     readLimbs out.mem (c.cpu.reg 12#5) = answer := by
@@ -143,7 +145,7 @@ private theorem read_result_words {base : Addr} (c : Invocation base) {final out
   exact ⟨a, b, d, e, f, g⟩
 
 attribute [local irreducible] addResidues in
-private theorem result_from_agreement {base : Addr} (c : Invocation base) {final out : CPU}
+theorem result_from_agreement {base : Addr} (c : Call base) {final out : CPU}
     (agreement : BorrowAgreement (scopeAt base c.cpu).protected final out)
     (memory : final.mem = writeWords c.cpu.mem (c.cpu.reg 12#5)
       (addResidues (readLimbs c.cpu.mem (c.cpu.reg 10#5)) (readLimbs c.cpu.mem (c.cpu.reg 11#5))))
@@ -162,11 +164,9 @@ private theorem result_from_agreement {base : Addr} (c : Invocation base) {final
     apply writeWords_outside
     exact caller_outside_delta _ c.resultValid p outside
 
-set_option maxRecDepth 8192 in
-set_option maxHeartbeats 11000000 in
-private theorem scheduled {base : Addr} (c : Invocation base) (env : c.Environment) :
-    ∃ out, Scheduled base env.schedule 0 c.cpu (observations fullCode c.cpu) out ∧ Result c out ∧
-      ∀ e ∈ observations fullCode c.cpu, ∀ a ∈ e, CallAccess (scopeAt base c.cpu) (memoryEvent a) := by
+theorem native_path {base : Addr} (c : Call base) :
+    Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpAdd.StandardImage.riscvInstructions base
+      c.cpu (observations fullCode c.cpu) (Crypto.P256.ModAdd.RISCV64.execute fullCode c.cpu) := by
   have exec : c.cpu.mem.canExec base (byteLength Crypto.BlsFpAdd.StandardImage.riscvInstructions) = true :=
     (allPerm_true_iff _ _ _ _).mpr (fun i hi => (allPerm_true_iff _ _ _ _).mp c.executable i (by omega))
   have entry : CodeGrants Crypto.BlsFpAdd.StandardImage.riscvInstructions base c.cpu := ⟨c.baseAligned, exec⟩
@@ -178,15 +178,22 @@ private theorem scheduled {base : Addr} (c : Invocation base) (env : c.Environme
       rw [c.pc]
       exact read_grant c.modulus c.modulusAligned off aligned fits
     · intro off aligned fits; exact write_grant c.resultValid c.writable c.resultAligned off aligned fits
-  have machine := Crypto.P256.ModAdd.RISCV64.Linked.fragment_replay (bytes := Crypto.BlsFpAdd.StandardImage.riscvInstructions) (ops := fullCode) checked_image (by simpa using c.pc) c.code entry (entry_grants grants)
+  exact Crypto.P256.ModAdd.RISCV64.Linked.fragment_replay (bytes := Crypto.BlsFpAdd.StandardImage.riscvInstructions) (ops := fullCode) checked_image (by simpa using c.pc) c.code entry (entry_grants grants)
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 11000000 in
+private theorem scheduled {base : Addr} (c : Invocation base) (env : c.Environment) :
+    ∃ out, Scheduled base env.schedule 0 c.cpu (observations fullCode c.cpu) out ∧ Result c.toCall out ∧
+      ∀ e ∈ observations fullCode c.cpu, ∀ a ∈ e, CallAccess (scopeAt base c.cpu) (memoryEvent a) := by
+  have machine := native_path c.toCall
   have allowed := machine.borrowed_accesses c.permissions
   obtain ⟨out, run, agree⟩ := machine.scheduled env.schedule 0 (BorrowAgreement.refl _ _)
-    (fun e member a hit => within_scope (allowed e member a hit)) (fun i hi => code_held c i (by omega))
+    (fun e member a hit => within_scope (allowed e member a hit)) (fun i hi => code_held c.toCall i (by omega))
   have constants : readLimbs c.cpu.mem (entryConstantAddr c.cpu.pc) = modulusWords := by
     rw [c.pc]
     exact c.constantsMatch
   obtain ⟨memory, ret, _, status⟩ := entry_serial c.cpu constants c.leftBound c.rightBound
-  exact ⟨out, run, result_from_agreement c agree memory status ret (preserves_registers c.cpu), allowed⟩
+  exact ⟨out, run, result_from_agreement c.toCall agree memory status ret (preserves_registers c.cpu), allowed⟩
 
 def specification : BorrowedNative where
   State := CPU
@@ -198,14 +205,14 @@ def specification : BorrowedNative where
   accesses e := e.map memoryEvent
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.permitted tick state
-  result := Result
+  result c := Result c.toCall
   stepBound := fun _ => fullCode.length
   scheduled := fun {base} c env events out => Scheduled base env.schedule 0 c.cpu events out
   costed := fun {base} c env _ events out cost =>
     Scheduled base env.schedule 0 c.cpu events out ∧ cost = events.length
   samePublic a b := EntryPublic a.cpu b.cpu
 
-private theorem recorded_accesses {base : Addr} (c : Invocation base) {events : List (List Access)}
+theorem recorded_accesses {base : Addr} (c : Call base) {events : List (List Access)}
     (allowed : ∀ e ∈ events, ∀ a ∈ e, CallAccess (scopeAt base c.cpu) (memoryEvent a)) :
     ∀ e ∈ events, ∀ access ∈ e.map memoryEvent, CallAccess (scopeAt base c.cpu) access := by
   intro e he access ha
@@ -216,7 +223,7 @@ set_option maxRecDepth 8192 in
 private theorem complete : specification.Complete := by
   intro base c env
   obtain ⟨out, path, result, allowed⟩ := scheduled c env
-  refine ⟨out, observations fullCode c.cpu, path, ?_, result, recorded_accesses c allowed⟩
+  refine ⟨out, observations fullCode c.cpu, path, ?_, result, recorded_accesses c.toCall allowed⟩
   change (observations fullCode c.cpu).length ≤ fullCode.length
   rw [observations_length]
 
@@ -227,7 +234,7 @@ private theorem timing : OwnedTiming specification := by
   have agree := entry_public same
   rw [← agree] at pathB allowedB
   exact ⟨outA, outB, observations fullCode a.cpu, _, ⟨pathA, rfl⟩, ⟨pathB, rfl⟩,
-    recorded_accesses a allowedA, recorded_accesses b allowedB⟩
+    recorded_accesses a.toCall allowedA, recorded_accesses b.toCall allowedB⟩
 
 structure SailEnvironment {base : Addr} (c : Invocation base) where
   legacy : c.Environment
@@ -239,10 +246,10 @@ structure SailEnvironment {base : Addr} (c : Invocation base) where
 
 private theorem SailEnvironment.placement {base : Addr} {c : Invocation base}
     (env : SailEnvironment c) : ScheduledCode env.legacy.schedule Crypto.BlsFpAdd.StandardImage.riscvInstructions base c.cpu := by
-  refine ⟨c.code, ⟨env.window, c.executable, sail_image.packed⟩, fun i hi => code_held c i (by omega), ?_⟩
+  refine ⟨c.code, ⟨env.window, c.executable, sail_image.packed⟩, fun i hi => code_held c.toCall i (by omega), ?_⟩
   intro tick cpu allowed
   have cells (j : Nat) (hj : j < byteLength Crypto.BlsFpAdd.StandardImage.riscvInstructions + 2) :=
-    env.legacy.schedule.preserves tick cpu _ (code_held c j hj)
+    env.legacy.schedule.preserves tick cpu _ (code_held c.toCall j hj)
   exact (Crypto.ARM64.Imported.canExec_cells_eq _ _ _ _ cells).symm.trans allowed
 
 def sailTransfer : PlacedSailTransfer specification where
@@ -258,6 +265,7 @@ def sailTransfer : PlacedSailTransfer specification where
 
 theorem equal_for : Stateless.Equal sailTransfer.specification.requirements :=
   sailTransfer.equal complete timing (fun _ => ()) (fun h => h.1)
+
 
 end Crypto.BlsFpAdd.RISCV64.Standard
 

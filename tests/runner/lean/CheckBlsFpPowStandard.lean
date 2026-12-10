@@ -1,26 +1,14 @@
-import Proofs.BlsFpPow.ARMStandardScheduledValue
-import Proofs.BlsFpPow.RISCVStandardEqual
-import Proofs.BlsFpPow.X86StandardEqual
-import Proofs.BlsFpPow.X86ADXEqual
+import Proofs.BlsFpPowStandardEqual
 import Proofs.SailClaimAudit
 import Lean.Util.CollectAxioms
-
-example : Crypto.Baseline.Stateless.Equal Crypto.BlsFpPow.ARM64.Standard.bls_fp_pow.requirements :=
-  Crypto.BlsFpPow.ARM64.Standard.bls_fp_pow.equal
-example : Crypto.Baseline.Stateless.Equal Crypto.BlsFpPow.RISCV64.Standard.bls_fp_pow.requirements :=
-  Crypto.BlsFpPow.RISCV64.Standard.bls_fp_pow.equal
-example : Crypto.Baseline.Stateless.Equal Crypto.BlsFpPow.X86_64.Standard.StandardCall.bls_fp_pow.requirements :=
-  Crypto.BlsFpPow.X86_64.Standard.StandardCall.bls_fp_pow.equal
-example : Crypto.Baseline.Stateless.Equal Crypto.BlsFpPow.X86_64.Standard.ADX.bls_fp_pow.requirements :=
-  Crypto.BlsFpPow.X86_64.Standard.ADX.bls_fp_pow.equal
 
 open Lean Elab Command in
 run_cmd do
   let names := #[
-    ``Crypto.BlsFpPow.ARM64.Standard.bls_fp_pow.equal,
-    ``Crypto.BlsFpPow.RISCV64.Standard.bls_fp_pow.equal,
-    ``Crypto.BlsFpPow.X86_64.Standard.StandardCall.bls_fp_pow.equal,
-    ``Crypto.BlsFpPow.X86_64.Standard.ADX.bls_fp_pow.equal]
+    ``Crypto.BlsFpPow.ARM64.Standard.Ambient.bls_fp_pow.equal,
+    ``Crypto.BlsFpPow.RISCV64.Standard.Ambient.bls_fp_pow.equal,
+    ``Crypto.BlsFpPow.X86_64.Standard.Ambient.Baseline.bls_fp_pow.equal,
+    ``Crypto.BlsFpPow.X86_64.Standard.Ambient.Accelerated.bls_fp_pow.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

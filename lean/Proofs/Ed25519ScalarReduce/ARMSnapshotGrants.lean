@@ -3,8 +3,6 @@ import Proofs.Ed25519ScalarReduce.ARMPrepared
 namespace Crypto.Ed25519.ScalarReduce.ARM64
 
 open Crypto.ARM64.Imported
-open Crypto.Ed25519.PublicKey.ARM64 (CoordinateSnapshotGrant snapshotSrc snapshotDst
-  snapshotOffset_normalized copyAsWords)
 open Crypto.HMACSHA256.ARM64 (frameMem writeWords_canRead writeWords_canWrite)
 
 theorem Invocation.first_snapshot_grants {base : Addr} (call : Invocation base) (off : Nat)

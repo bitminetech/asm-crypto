@@ -61,8 +61,8 @@ theorem Invocation.sum_run {base : Val} (call : Invocation base) (bounds : SumBo
     change pre.regs.get .rsp - 8#64 + 8#64 = _
     rw [BitVec.sub_add_cancel]
     exact args.stack
-  have rb := result.saved .rbx (by decide +kernel)
-  have bp := result.saved .rbp (by decide +kernel)
+  have rb := result.saved .rbx (by classical simp [Crypto.P256.ModAdd.X86_64.coreClobbered])
+  have bp := result.saved .rbp (by classical simp [Crypto.P256.ModAdd.X86_64.coreClobbered])
   exact ⟨_, ⟨leading.append path, result, pc, stack, result.live,
     rb.trans ((push.2.1 .rbx (by decide)).trans args.resultPointer),
     bp.trans ((push.2.1 .rbp (by decide)).trans args.pool)⟩⟩

@@ -42,25 +42,15 @@ theorem Invocation.prefixPreserves {accelerated : Bool} {base : Val} (c : Invoca
     apply outsideFrame
     apply frame_piece_inside s c.frameExtent 8 48 (by decide) (by decide) p
     simpa [stage_frame, copyRegion] using hit
-  have outSaved : ¬(copyRegion (savedAddress s) 6).Contains p := by
-    intro hit
-    apply outsideFrame
-    apply frame_piece_inside s c.frameExtent 64 48 (by decide) (by decide) p
-    simpa [saved_frame, copyRegion] using hit
   have stage := copy_outside m2 (ySource s) (stageAddress s) p d.yValid d.stageValid d.yStage outStage
   have z := copy_outside m1 (zSource s) (zDestination s) p d.zSrcValid d.zDstValid d.zDisjoint outZ
   have x := copy_outside m0 (xSource s) (xDestination s) p d.xSrcValid d.xDstValid d.xDisjoint outX
-  have saved : (byteView m0).cells p = (byteView s.mem).cells p := by
-    have offset := caller_outside_delta _ d.savedValid p outSaved
-    have eq : (pushed s).mem.read p = s.mem.read p :=
-      Crypto.HMACSHA256.X86_64.frame_saved_outside .key s p offset
-    simp [m0, byteView, Arm64.Memory.ofFn, eq]
   have memory := prefix_memory s c.live
   have observed := congrArg (fun m => (byteView m).cells p) memory
   have first : (byteView (prepared s).mem).cells p = (byteView m3).cells p := by
     simpa only [m0, m1, m2, m3, xSource, xDestination, zSource, zDestination, ySource, stageAddress,
       BitVec.add_zero] using observed
-  exact first.trans (stage.trans (z.trans (x.trans saved)))
+  exact first.trans (stage.trans (z.trans x))
 
 set_option maxRecDepth 8192 in
 theorem Invocation.childPreserves {accelerated : Bool} {base : Val} (c : Invocation accelerated base)

@@ -72,7 +72,7 @@ def scopeAt (base : Address) (s : Arm64.State) : BorrowScope where
       ¬(fieldRegion (resultAddr s)).Contains p)
   exclusive p := (fieldRegion (resultAddr s)).Contains p
 
-structure Invocation (base : Address) where
+structure Call (base : Address) where
   cpu : Arm64.State
   pc : cpu.pc = base
   live : cpu.status = .Running
@@ -99,6 +99,9 @@ structure Invocation (base : Address) where
   readRight : ∀ p, (fieldRegion (rightAddr cpu)).Contains p → cpu.mem.canRead p 1 = true
   readConstants : ∀ p, (modulusRegion base).Contains p → cpu.mem.canRead p 1 = true
   writeResult : ∀ p, (fieldRegion (resultAddr cpu)).Contains p → cpu.mem.canWrite p 1 = true
+
+
+structure Invocation (base : Address) extends Call base where
   permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
 
 def Invocation.Environment {base : Address} (c : Invocation base) :=
@@ -108,7 +111,7 @@ private theorem nth_inside (i : Fin 6) : i.val * 8 + 8 ≤ 48 := by
   have := i.isLt
   omega
 
-private theorem Invocation.operands {base : Address} (c : Invocation base) :
+private theorem Call.operands {base : Address} (c : Call base) :
     Operands (runDecoded entryMoves c.cpu) := by
   obtain ⟨r0, r1, r2, lr, mem, sp, live, pc⟩ := prefix_effect c.cpu
   have table : constantAddr (runDecoded entryMoves c.cpu) =
@@ -127,7 +130,7 @@ private theorem Invocation.operands {base : Address} (c : Invocation base) :
   · simpa [mem, r1, leftAddr] using c.leftValid
   · simpa [mem, r2, rightAddr] using c.rightValid
 
-private theorem resultByteHeld {base : Address} (c : Invocation base) (i : Fin 6) (j : Fin 8) :
+private theorem resultByteHeld {base : Address} (c : Call base) (i : Fin 6) (j : Fin 8) :
     (scopeAt base c.cpu).protected (resultAddr c.cpu + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) := by
   apply Or.inr
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -141,7 +144,7 @@ def leftInput (s : Arm64.State) : Words := readWords s.mem (leftAddr s)
 def rightInput (s : Arm64.State) : Words := readWords s.mem (rightAddr s)
 def answer (s : Arm64.State) : Words := addResidues (leftInput s) (rightInput s)
 
-structure Result {base : Address} (c : Invocation base) (out : Arm64.State) : Prop where
+structure Result {base : Address} (c : Call base) (out : Arm64.State) : Prop where
   exactWords : readWords out.mem (resultAddr c.cpu) = answer c.cpu
   fieldValue : (readWords out.mem (resultAddr c.cpu)).value =
     ethlibReference (leftInput c.cpu).bytes (rightInput c.cpu).bytes
@@ -154,7 +157,7 @@ structure Result {base : Address} (c : Invocation base) (out : Arm64.State) : Pr
 
 private theorem checked_code : checkStraightLine program 0 standardCode = true := by decide +kernel
 
-private structure SerialResult {base : Address} (c : Invocation base) (serialState : Arm64.State) : Prop where
+structure SerialResult {base : Address} (c : Call base) (serialState : Arm64.State) : Prop where
   memory : serialState.mem = writeWords c.cpu.mem (resultAddr c.cpu) (answer c.cpu)
   status : serialState.readReg64 .x0 = 0#64
   ret : serialState.pc = c.cpu.readReg64 .lr
@@ -163,20 +166,20 @@ private structure SerialResult {base : Address} (c : Invocation base) (serialSta
   fieldValue : (answer c.cpu).value = ethlibReference (leftInput c.cpu).bytes (rightInput c.cpu).bytes
   saved : Crypto.AES128CTR.ARM64.RegisterFrame nativeSaved c.cpu serialState
 
-private theorem serial_result {base : Address} (c : Invocation base) :
+theorem serial_result {base : Address} (c : Call base) :
     SerialResult c (runDecoded fullCode c.cpu) := by
   obtain ⟨memory, ret, stack, running, status⟩ := entry_serial c.cpu c.operands
   exact ⟨memory, status, ret, stack, running, residues_ethlib _ _ c.leftValid c.rightValid,
     decoded_register_frame nativeSaved standardCode c.cpu (by decide +kernel)⟩
 
-private theorem native_path {base : Address} (c : Invocation base) :
+theorem native_path {base : Address} (c : Call base) :
     ∃ events, Replay (program base) c.cpu standardCode events (runDecoded fullCode c.cpu) := by
   have entry : c.cpu.pc = base + BitVec.ofNat 64 0 := by simpa using c.pc
   exact fragment_replay checked_code entry c.standardCode ((serial_result c).running.trans c.live)
 
 attribute [local irreducible] fullCode
 
-private theorem result_word {base : Address} (c : Invocation base) {serialState out : Arm64.State}
+private theorem result_word {base : Address} (c : Call base) {serialState out : Arm64.State}
     (cells : SameCellsOn (scopeAt base c.cpu).protected serialState.mem out.mem)
     (memory : serialState.mem = writeWords c.cpu.mem (resultAddr c.cpu) (answer c.cpu)) (i : Fin 6) :
     out.mem.read64 (resultAddr c.cpu + BitVec.ofNat 64 (8 * i.val)) = nthWord (answer c.cpu) i.val := by
@@ -185,7 +188,7 @@ private theorem result_word {base : Address} (c : Invocation base) {serialState 
     read64_eq_of_cells _ (fun j => (cells _ (resultByteHeld c i j)).symm)
   rw [agree, memory, writeWords, writeWords_word _ _ _ _ _ i.isLt (by decide)]
 
-private theorem result_words {base : Address} (c : Invocation base) {serialState out : Arm64.State}
+private theorem result_words {base : Address} (c : Call base) {serialState out : Arm64.State}
     (cells : SameCellsOn (scopeAt base c.cpu).protected serialState.mem out.mem)
     (memory : serialState.mem = writeWords c.cpu.mem (resultAddr c.cpu) (answer c.cpu)) :
     readWords out.mem (resultAddr c.cpu) = answer c.cpu := by
@@ -201,7 +204,7 @@ private theorem result_words {base : Address} (c : Invocation base) {serialState
   simp [readWords, nthWord] at h0 h1 h2 h3 h4 h5 ⊢
   exact ⟨h0, h1, h2, h3, h4, h5⟩
 
-private theorem transport_result {base : Address} (c : Invocation base) {serialState out : Arm64.State}
+theorem transport_result {base : Address} (c : Call base) {serialState out : Arm64.State}
     (facts : SerialResult c serialState) (states : CPUProjection serialState = CPUProjection out)
     (cells : SameCellsOn (scopeAt base c.cpu).protected serialState.mem out.mem) : Result c out := by
   obtain ⟨memory, status, ret, stack, running, fieldValue, regsSaved⟩ := facts
@@ -224,10 +227,10 @@ private theorem transport_result {base : Address} (c : Invocation base) {serialS
       apply writeWords_outside
       exact caller_outside_delta _ c.resultExtent p outside)
 
-private theorem straight_line : standardCode.all Crypto.Poly1305.ARM64.localInstruction = true :=
+theorem straight_line : standardCode.all Crypto.Poly1305.ARM64.localInstruction = true :=
   checkStraightLine_permitted checked_code
 
-private theorem steps_bound {base : Address} {s serialState : Arm64.State}
+theorem steps_bound {base : Address} {s serialState : Arm64.State}
     {events : List InstructionObservation}
     (path : Replay (program base) s standardCode events serialState) : events.length ≤ 39 := by
   rw [path.event_count]
@@ -236,21 +239,21 @@ private theorem steps_bound {base : Address} {s serialState : Arm64.State}
 private theorem schedule_from_replay {base : Address} (c : Invocation base) (env : c.Environment)
     {serialState : Arm64.State} {events : List InstructionObservation}
     (path : Replay (program base) c.cpu standardCode events serialState)
-    (facts : SerialResult c serialState) :
-    ∃ out, ScheduledExecution (program base) env 0 c.cpu events out ∧ Result c out ∧
+    (facts : SerialResult c.toCall serialState) :
+    ∃ out, ScheduledExecution (program base) env 0 c.cpu events out ∧ Result c.toCall out ∧
       ∀ e ∈ events, CallAccess (scopeAt base c.cpu) (observedAccessEvent e) := by
   obtain ⟨out, scheduled, states, cells⟩ := path.scheduled straight_line env c.permissions 0 c.cpu rfl
     (fun _ _ => rfl)
-  exact ⟨out, scheduled, transport_result c facts states cells,
+  exact ⟨out, scheduled, transport_result c.toCall facts states cells,
     path.borrowed_accesses straight_line c.permissions⟩
 
 private theorem scheduleCall {base : Address} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay (program base) c.cpu standardCode events (runDecoded fullCode c.cpu) ∧
       ScheduledExecution (program base) env 0 c.cpu events out ∧
-      events.length ≤ 39 ∧ Result c out ∧
+      events.length ≤ 39 ∧ Result c.toCall out ∧
       ∀ e ∈ events, CallAccess (scopeAt base c.cpu) (observedAccessEvent e) := by
-  obtain ⟨events, path⟩ := native_path c
-  obtain ⟨out, scheduled, result, accesses⟩ := schedule_from_replay c env path (serial_result c)
+  obtain ⟨events, path⟩ := native_path c.toCall
+  obtain ⟨out, scheduled, result, accesses⟩ := schedule_from_replay c env path (serial_result c.toCall)
   exact ⟨out, events, path, scheduled, steps_bound path, result, accesses⟩
 
 def specification : BorrowedNative where
@@ -263,7 +266,7 @@ def specification : BorrowedNative where
   accesses e := [observedAccessEvent e]
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.accesses tick state trivial
-  result := Result
+  result c := Result c.toCall
   stepBound := fun _ => 39
   scheduled := fun {base} c env events out => ScheduledExecution (program base) env 0 c.cpu events out
   costed := fun {base} c env _ events out cost =>

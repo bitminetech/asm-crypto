@@ -24,16 +24,14 @@ structure ScheduleState {base : Addr} {scope : BorrowScope} (env : Placement bas
   native : StateAgrees machine actual
   system : SystemRegistersAgree env.reference machine
   code : ∀ image : Image, ScheduledCode env.schedule image.bytes (image.address base) actual
-  permissions : ScopedPermissions scope serial.mem
 
 set_option maxRecDepth 10000 in
 theorem schedule_fragment {base : Addr} {scope : BorrowScope} {env : Placement base scope}
     {serial after actual : CPU} {machine : Machine} (start : ScheduleState env serial actual machine)
     (image : Image) {ops : List Op} {seen : List (List Access)}
-    (proof : Replay image.bytes (image.address base) serial ops seen after) (tick : Nat) :
+    (proof : Replay image.bytes (image.address base) serial ops seen after) (permitted : Allowed scope seen) (tick : Nat) :
     ∃ final m, OpSchedule polyInstruction Op.width Op.step Op.accesses env.schedule tick machine actual seen m final ∧
-      ScheduleState env after final m ∧ Allowed scope seen := by
-  have permitted := proof.borrowed_accesses start.permissions
+      ScheduleState env after final m := by
   let region := start.code image
   obtain ⟨out, ran, held⟩ := proof.scheduled env.schedule tick start.agrees
     (fun e he a ha => within_scope (permitted e he a ha)) region.held
@@ -42,8 +40,7 @@ theorem schedule_fragment {base : Addr} {scope : BorrowScope} {env : Placement b
   obtain ⟨m, native, agrees, system⟩ :=
     ran.to_sail facts image.valid image.certificate (env.board.of_system start.system) start.native
   exact ⟨out, m, native,
-    ⟨held, agrees, start.system.trans system, fun i => (code_frame ran).keep (start.code i),
-      permission_frame proof start.permissions⟩, permitted⟩
+    ⟨held, agrees, start.system.trans system, fun i => (code_frame ran).keep (start.code i)⟩⟩
 
 inductive LinkedRun (base : Addr) : CPU → List (List Access) → CPU → Prop where
   | done (s : CPU) : LinkedRun base s [] s
@@ -61,18 +58,17 @@ theorem LinkedRun.append {base : Addr} {s t u : CPU} {a b : List (List Access)}
 
 theorem LinkedRun.to_sail {base : Addr} {scope : BorrowScope} {env : Placement base scope}
     {s t actual : CPU} {machine : Machine} {events : List (List Access)}
-    (run : LinkedRun base s events t) (start : ScheduleState env s actual machine) (tick : Nat) :
+    (run : LinkedRun base s events t) (start : ScheduleState env s actual machine)
+    (allowed : Allowed scope events) (tick : Nat) :
     ∃ out m, OpSchedule polyInstruction Op.width Op.step Op.accesses env.schedule tick machine actual events m out ∧
-      ScheduleState env t out m ∧ Allowed scope events := by
+      ScheduleState env t out m := by
   induction run generalizing actual machine tick with
-  | done => exact ⟨_, _, .nil _ _ _, start, by simp [Allowed]⟩
+  | done => exact ⟨_, _, .nil _ _ _, start⟩
   | @segment s t u image ops head rest proof tail ih =>
-    obtain ⟨mid, next, ran, middle, one⟩ := schedule_fragment start image proof tick
-    obtain ⟨out, m, exit, final, two⟩ := ih middle (tick + head.length)
-    refine ⟨out, m, ran.append exit, final, ?_⟩
-    intro e seen
-    rcases List.mem_append.mp seen with h | h
-    · exact one _ h
-    · exact two _ h
+    obtain ⟨mid, next, ran, middle⟩ := schedule_fragment start image proof
+      (fun e here => allowed e (List.mem_append_left _ here)) tick
+    obtain ⟨out, m, exit, final⟩ := ih middle
+      (fun e here => allowed e (List.mem_append_right _ here)) (tick + head.length)
+    exact ⟨out, m, ran.append exit, final⟩
 
 end Crypto.BlsFp2SignBit.RISCV64.StandardCall

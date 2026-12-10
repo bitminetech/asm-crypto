@@ -33,12 +33,12 @@ theorem square_native {fast : Bool} {base : Val} {c : Invocation fast base} {s :
     obtain ⟨out, events, answer, run, result⟩ := square_run p
     have code : Crypto.BlsFpMul.X86_64.StandardCall.loaded (multiplyAt false base) (squareEntry false base s) := by
       simpa [imageInstructions, Crypto.X86_64.FieldReplay.loaded, Crypto.BlsFpMul.X86_64.StandardCall.loaded] using square_image p
-    exact ⟨out, events, by simpa using Native.baseline rfl (square_authority_parent p) run (.done out), square_done p code result⟩
+    exact ⟨out, events, by simpa using Native.baseline rfl (square_authority_parent p) (by exact ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩) run (.done out), square_done p code result⟩
   | true =>
     obtain ⟨out, events, answer, run, result⟩ := square_adx_run p
     have code : Crypto.BlsFpMul.X86_64.ADX.loaded (multiplyAt true base) (squareEntry true base s) := by
       simpa [imageInstructions, Crypto.X86_64.FieldReplay.loaded, Crypto.BlsFpMul.X86_64.ADX.loaded] using square_image p
-    exact ⟨out, events, by simpa using Native.accelerated rfl (square_adx_authority_parent p) run (.done out), square_adx_done p code result⟩
+    exact ⟨out, events, by simpa using Native.accelerated rfl (square_adx_authority_parent p) (by exact ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩) run (.done out), square_adx_done p code result⟩
 
 theorem serial {fast : Bool} {base : Val} (c : Invocation fast base) :
     ∃ out events, Native c c.cpu events out ∧ SerialResult c out := by

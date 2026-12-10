@@ -38,7 +38,7 @@ private theorem Invocation.child_input_grants {base : Addr} (c : Invocation base
   have r := c.ready
   have frameRead : c.cpu.mem.canRead (frameBase c.cpu) 48 = true := by
     simpa only [BitVec.add_zero] using caller_region_read _ _ c.frameExtent
-      (fun p h => c.readable p (.inr (.inl h))) 0 48 (show 0 + 48 ≤ 160 by decide)
+      (fun p h => c.readable p (.inr (.inl h))) 0 48 (show 0 + 48 ≤ 112 by decide)
   intro off align fit
   have inside : InRegion (frameBase c.cpu) 48 (frameBase c.cpu + BitVec.ofNat 64 off) .double := ⟨off, fit, align, rfl⟩
   rw [r.source, r.memory, c.memory_prepared]

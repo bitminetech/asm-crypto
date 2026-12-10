@@ -1,4 +1,4 @@
-import Proofs.Ed25519ScalarReduce.RISCVResult
+import Proofs.Ed25519ScalarReduce.RISCVClipped
 
 namespace Crypto.Ed25519.ScalarReduce.RISCV64
 
@@ -19,7 +19,7 @@ private def linkedProgram : List Op :=
   Fragment.final.code.map Op.core ++ ScalarMul.RISCV64.program.map Op.core ++ Fragment.restore.code.map Op.core
 
 private theorem program_result (s : CPU) : runDecoded linkedProgram s = returned s := by
-  simp only [linkedProgram, run_append, run_core, first_fragment_state, lower_execution, upper_fragment,
+  simp only [linkedProgram, run_append, run_core, first_fragment_state_ambient, lower_execution, upper_fragment,
     upper_execution, sum_fragment]
   have sumRun : runDecoded Crypto.Ed25519.ScalarAdd.RISCV64.code (sumEntry s) = afterSum s := sum_execution s
   rw [sumRun, final_fragment, final_execution]
@@ -38,8 +38,9 @@ def execution {base : Addr} (call : Invocation base) (env : call.SailEnvironment
 
 private theorem Invocation.run {base : Addr} (call : Invocation base) (env : call.SailEnvironment) :
     ∃ state, execution call env (trace call.cpu) state ∧ Result call state.1 := by
-  obtain ⟨out, native, agreement⟩ := call.scheduled env.legacy
-  obtain ⟨machine, official, state, system⟩ := call.sail_scheduled env native
+  obtain ⟨out, native, agreement⟩ := call.serial_path.scheduled env.legacy.schedule 0 call.placed call.holds_text
+    (Crypto.RISCV64.BorrowAgreement.refl _ _) call.borrowed_trace_ambient
+  obtain ⟨machine, official, state, system⟩ := native.to_sail env.placement call.borrowed_trace_ambient env.board env.initial
   exact ⟨(out,machine), ⟨native, official, state, system⟩,
     call.result_from_agreement (global_registers _) agreement⟩
 
@@ -70,7 +71,7 @@ theorem equal : Stateless.Equal requirements := by
     refine ⟨out, trace call.cpu, checked, (trace_length _).le, result, ?_⟩
     intro step hit access member
     obtain ⟨actual, participated, rfl⟩ := List.mem_map.mp member
-    exact call.borrowed_trace step hit actual participated
+    exact call.borrowed_trace_ambient step hit actual participated
   · intro base a b envA envB same _
     obtain ⟨outA, checkedA, _⟩ := a.run envA
     obtain ⟨outB, checkedB, _⟩ := b.run envB

@@ -26,27 +26,31 @@ theorem trace_length (cpu : CPU) : (trace cpu).length = instructionCount := by
   simp only [trace, wrapperTrace, mulTrace, addTrace, List.length_append, observations_length, List.length_map]
   decide +kernel
 
-theorem Invocation.borrowed_trace {base : Addr} (call : Invocation base) :
+theorem Invocation.borrowed_trace {base : Addr} (call : Invocation base)
+    (permissions : Crypto.HMACSHA256.RISCV64.ScopedPermissions (scopeAt base call.cpu) call.cpu.mem) :
     ∀ step ∈ trace call.cpu, ∀ a ∈ step, CallAccess (scopeAt base call.cpu) (memoryEvent a) :=
-  call.serial_path.borrowed_accesses call.permissions
+  call.serial_path.borrowed_accesses permissions
 
-theorem Invocation.scheduled {base : Addr} (call : Invocation base) (env : call.Environment) :
+theorem Invocation.scheduled {base : Addr} (call : Invocation base) (env : call.Environment)
+    (permissions : Crypto.HMACSHA256.RISCV64.ScopedPermissions (scopeAt base call.cpu) call.cpu.mem) :
     ∃ out, ScheduledPath base env.schedule 0 call.cpu (trace call.cpu) out ∧
       BorrowAgreement (scopeAt base call.cpu).protected (returned call.cpu) out :=
-  call.serial_path.scheduled env.schedule 0 call.placed call.holds_text (BorrowAgreement.refl _ _) call.borrowed_trace
+  call.serial_path.scheduled env.schedule 0 call.placed call.holds_text (BorrowAgreement.refl _ _) (call.borrowed_trace permissions)
 
 theorem Invocation.sail_scheduled {base : Addr} (call : Invocation base) (env : call.SailEnvironment)
+    (permissions : Crypto.HMACSHA256.RISCV64.ScopedPermissions (scopeAt base call.cpu) call.cpu.mem)
     {out : CPU} (native : ScheduledPath base env.legacy.schedule 0 call.cpu (trace call.cpu) out) :
     ∃ machine, SailRun env.legacy.schedule 0 env.machine call.cpu (trace call.cpu) machine out ∧
       StateAgrees machine out ∧ SystemRegistersAgree env.machine machine :=
-  native.to_sail env.placement call.borrowed_trace env.board env.initial
+  native.to_sail env.placement (call.borrowed_trace permissions) env.board env.initial
 
-theorem Invocation.scheduled_with_sail {base : Addr} (call : Invocation base) (env : call.SailEnvironment) :
+theorem Invocation.scheduled_with_sail {base : Addr} (call : Invocation base) (env : call.SailEnvironment)
+    (permissions : Crypto.HMACSHA256.RISCV64.ScopedPermissions (scopeAt base call.cpu) call.cpu.mem) :
     ∃ out machine, BorrowAgreement (scopeAt base call.cpu).protected (returned call.cpu) out ∧
       SailRun env.legacy.schedule 0 env.machine call.cpu (trace call.cpu) machine out ∧
       StateAgrees machine out ∧ SystemRegistersAgree env.machine machine := by
-  obtain ⟨out, native, agreement⟩ := call.scheduled env.legacy
-  obtain ⟨machine, official, state, system⟩ := call.sail_scheduled env native
+  obtain ⟨out, native, agreement⟩ := call.scheduled env.legacy permissions
+  obtain ⟨machine, official, state, system⟩ := call.sail_scheduled env permissions native
   exact ⟨out, machine, agreement, official, state, system⟩
 
 end Crypto.Ed25519.ScalarReduce.RISCV64

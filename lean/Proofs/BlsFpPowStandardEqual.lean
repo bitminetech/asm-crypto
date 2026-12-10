@@ -1,4 +1,3 @@
-import Proofs.BlsFpPow.ARMStandardScheduledValue
-import Proofs.BlsFpPow.X86StandardEqual
-import Proofs.BlsFpPow.X86ADXEqual
-import Proofs.BlsFpPow.RISCVStandardEqual
+import Proofs.BlsFpPow.ARMStandardAmbient
+import Proofs.BlsFpPow.RISCVStandardAmbient
+import Proofs.BlsFpPow.X86StandardAmbient

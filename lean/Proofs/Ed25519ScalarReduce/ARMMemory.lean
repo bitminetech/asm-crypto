@@ -1,11 +1,10 @@
 import Proofs.Ed25519ScalarReduce.ARMSetup
-import Proofs.Ed25519PublicKey.ARM64SnapshotRead
+import Proofs.Ed25519ScalarReduce.ARMCopyFacts
 import Proofs.ModularAdd.ARMMemory
 
 namespace Crypto.Ed25519.ScalarReduce.ARM64
 
 open Crypto.ARM64.Imported (runDecoded)
-open Crypto.Ed25519.PublicKey.ARM64 (CoordinateSnapshotGrant copyAsWords)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_word writeWords_outside)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 

@@ -11,7 +11,7 @@ open Crypto.X25519.Add.RISCV64 (scalar execute_append)
 
 def entered (s : CPU) : CPU :=
   let framed := s.put 2#5 (frameBase s)
-  {((framed.put 9#5 (s.reg 10#5)).put 18#5 (s.reg 11#5)) with pc := s.pc + 32#64, mem := frameMemory s}
+  {((framed.put 9#5 (s.reg 10#5)).put 18#5 (s.reg 11#5)) with pc := s.pc + 12#64, mem := frameMemory s}
 
 theorem entered_effect (s : CPU) : execute entry s = entered s := by
   rw [entry, execute_append, frame_enter]

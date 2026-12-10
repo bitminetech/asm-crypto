@@ -12,7 +12,7 @@ open Crypto.AES128CTR.ARM64 (PublicRegisters RegisterFrame)
 
 attribute [local irreducible] runDecoded stagedCode
 
-structure SerialFacts {base : Address} (c : Invocation base) (serialState : Arm64.State) (result : Words) : Prop where
+structure CallSerialFacts {base : Address} (c : Call base) (serialState : Arm64.State) (result : Words) : Prop where
   value : result.value =
     referenceValue (tableInput c.cpu.mem (leftAddr c.cpu)).value (tableInput c.cpu.mem (rightAddr c.cpu)).value
   memory : serialState.mem =
@@ -22,9 +22,17 @@ structure SerialFacts {base : Address} (c : Invocation base) (serialState : Arm6
   returnStatus : serialState.readReg64 .x0 = 0
   abi : ModeledCPUABI c.cpu serialState
 
-theorem serialFacts {base : Address} (c : Invocation base) :
-    ∃ result, SerialFacts c (run c.cpu) result := by
+theorem callSerialFacts {base : Address} (c : Call base) :
+    ∃ result, CallSerialFacts c (run c.cpu) result := by
   obtain ⟨result, value, memory, ret, stack, status, zero, r19, r20, r21, r22⟩ := staged_serial c.cpu c.operands
   exact ⟨result, value, memory, ret, status.trans c.live, zero, staged_abi c.cpu c.operands⟩
+
+
+abbrev SerialFacts {base : Address} (c : Invocation base) (out : Arm64.State) (result : Words) : Prop :=
+  CallSerialFacts c.toCall out result
+
+theorem serialFacts {base : Address} (c : Invocation base) :
+    ∃ result, SerialFacts c (run c.cpu) result :=
+  callSerialFacts c.toCall
 
 end Crypto.BlsFpMul.ARM64.StandardCall

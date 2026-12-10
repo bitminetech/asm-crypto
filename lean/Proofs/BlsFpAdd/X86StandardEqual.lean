@@ -225,7 +225,7 @@ structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
     out.mem.read p = c.cpu.mem.read p
 
 set_option maxRecDepth 8192 in
-private theorem scheduleCall {base : Val} (c : Invocation base) (env : c.Environment) :
+theorem scheduleCall {base : Val} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay x86Instructions base c.authority c.cpu fullCode events (run c.cpu) ∧
       ScheduledExecution x86Instructions base c.authority env 0 c.cpu events out ∧
       events.length ≤ fullCode.length ∧ Result c out ∧

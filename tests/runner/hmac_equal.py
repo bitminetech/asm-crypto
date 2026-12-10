@@ -277,13 +277,28 @@ X25519_ADD = Proof(
 
 
 def check_ed25519_fe_add_artifacts(build, nm, root):
-    from check_x25519_add_linked_images import check
-    return check(build, nm, root, member="ed25519.o",
-                 exported_name="crypto_ed25519_public_key", leaf="crypto_ed25519_fe_add")
+    from check_ed25519_fe_add_linked_images import check
+    artifacts = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(artifacts) != expected:
+        raise ValueError("Ed25519 field addition requires seven baseline and six accelerated images")
+    return artifacts
 
 
-ED25519_FE_ADD = Proof(
-    "ed25519-fe-add", "Ed25519.Field", "docs/reference/ed25519.md", ("crypto_ed25519_fe_add",),
+class Ed25519AddProof(Proof):
+    @property
+    def claims(self):
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            theorem = {"crypto_ed25519_fe_add": f"Crypto.Ed25519.Add.{isa}.Standard.ed25519_fe_add.equal"}
+            claims[target] = {"profile": profile, "theorems": theorem}
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": theorem}
+        return claims
+
+
+ED25519_FE_ADD = Ed25519AddProof(
+    "ed25519-fe-add", "Ed25519.Add", "docs/reference/ed25519.md", ("crypto_ed25519_fe_add",),
     check_ed25519_fe_add_artifacts, KECCAK.targets, module="Ed25519FeAddEqual", review_name="ed25519-fe-add",
     result_functions=(
         "crypto_ed25519_public_key",
@@ -310,11 +325,8 @@ ED25519_FE_ADD = Proof(
 
 def check_curve25519_sub_artifacts(build, nm, root, symbol):
     from check_curve25519_sub_linked_images import check
-    report = check(build, nm, root)
-    return {
-        target: {**evidence, "routines": {symbol: evidence["routines"][symbol]}}
-        for target, evidence in report.items()
-    }
+    members = {"crypto_x25519_sub": "x25519", "crypto_ed25519_fe_sub": "ed25519"}
+    return check(build, nm, root, members=(members[symbol],))
 
 
 X25519_SUB = Proof(
@@ -324,10 +336,30 @@ X25519_SUB = Proof(
     result_functions=X25519_ADD.result_functions,
 )
 
-ED25519_FE_SUB = Proof(
-    "ed25519-fe-sub", "Curve25519Sub", "docs/reference/ed25519.md", ("crypto_ed25519_fe_sub",),
-    lambda build, nm, root: check_curve25519_sub_artifacts(build, nm, root, "crypto_ed25519_fe_sub"),
-    KECCAK.targets, module="Curve25519Sub", review_name="ed25519-fe-sub",
+def check_ed25519_fe_sub_artifacts(build, nm, root):
+    from check_ed25519_fe_sub_linked_images import check
+    artifacts = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(artifacts) != expected:
+        raise ValueError("Ed25519 field subtraction requires seven baseline and six accelerated images")
+    return artifacts
+
+
+class Ed25519SubProof(Proof):
+    @property
+    def claims(self):
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            theorem = {"crypto_ed25519_fe_sub": f"Crypto.Ed25519.Sub.{isa}.Standard.ed25519_fe_sub.equal"}
+            claims[target] = {"profile": profile, "theorems": theorem}
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": theorem}
+        return claims
+
+
+ED25519_FE_SUB = Ed25519SubProof(
+    "ed25519-fe-sub", "Ed25519.Sub", "docs/reference/ed25519.md", ("crypto_ed25519_fe_sub",),
+    check_ed25519_fe_sub_artifacts, KECCAK.targets, module="Ed25519SubEqual", review_name="ed25519-fe-sub",
     result_functions=ED25519_FE_ADD.result_functions,
 )
 
@@ -344,11 +376,12 @@ def check_ed25519_fe_freeze_artifacts(build, nm, root):
 class Ed25519FreezeProof(Proof):
     @property
     def claims(self):
-        claims = super().claims
+        claims = {}
         for target, (isa, profile) in self.targets.items():
+            theorem = {"crypto_ed25519_fe_freeze": f"Crypto.Ed25519.Freeze.{isa}.Standard.ed25519_fe_freeze.equal"}
+            claims[target] = {"profile": profile, "theorems": theorem}
             if isa != "RISCV64":
-                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems":
-                    {"crypto_ed25519_fe_freeze": f"Crypto.Ed25519.Freeze.{isa}.ed25519_fe_freeze.equal"}}
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": theorem}
         return claims
 
 
@@ -638,12 +671,16 @@ ED25519_FE_POW = Proof(
 
 def check_ed25519_fe_mul_artifacts(build, nm, root):
     from check_ed25519_fe_mul_linked_images import check
-    return check(build, nm, root)
+    images = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(images) != expected:
+        raise ValueError("Ed25519 field multiplication requires seven baseline and six accelerated images")
+    return images
 
 
 ED25519_FE_MUL = Proof(
     "ed25519-fe-mul", "Ed25519.FeMul", "docs/reference/ed25519.md", ("crypto_ed25519_fe_mul",),
-    check_ed25519_fe_mul_artifacts, KECCAK.targets, module="Ed25519FeMul", review_name="ed25519-fe-mul",
+    check_ed25519_fe_mul_artifacts, {**KECCAK.targets, **{target + "-sha": spec for target, spec in KECCAK.targets.items() if target != "linux-riscv64"}}, module="Ed25519FeMul", review_name="ed25519-fe-mul",
     result_functions=ED25519_FE_ADD.result_functions,
 )
 
@@ -664,9 +701,9 @@ def check_bls_fp_neg_artifacts(build, nm, root):
 class BlsFpNegProof(Proof):
     @property
     def claims(self):
-        suffix = {"ARM64": "ARM64.Standard.Actual",
-                  "X86_64": "X86_64.Standard.ActualRules",
-                  "RISCV64": "RISCV64.Standard.Actual"}
+        suffix = {"ARM64": "ARM64.Standard.Actual.Ambient",
+                  "X86_64": "X86_64.Standard.ActualRules.Ambient",
+                  "RISCV64": "RISCV64.Standard.Actual.Ambient"}
         return {target: {"profile": profile,
                          "theorems": {"crypto_bls_fp_neg":
                              f"Crypto.BlsFpNeg.{suffix[isa]}.bls_fp_neg.equal"}}
@@ -686,8 +723,11 @@ BLS_FP_NEG = BlsFpNegProof(
         "crypto_bls_g2_decode",
         "crypto_bls_g2_compress",
         "crypto_bls_fp_mul",
+        "crypto_bls_fp_mul_standard",
         "crypto_bls_fp_add",
+        "crypto_bls_fp_add_standard",
         "crypto_bls_fp_sub",
+        "crypto_bls_fp_sub_standard",
         "crypto_bls_fp_neg",
         "crypto_bls_fp_pow",
         "crypto_bls_fp_inverse",
@@ -789,14 +829,14 @@ class BlsG1DoubleProof(Proof):
     def claims(self):
         suffix = {"ARM64": "ARM64", "X86_64": "X86_64", "RISCV64": "RISCV64"}
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_g1_double":
-                  f"Crypto.BlsG1Double.Standard.{suffix[isa]}.bls_g1_double_standard.equal"}}
+                  f"Crypto.BlsG1Double.Standard.{suffix[isa]}.Ambient.bls_g1_double.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa == "RISCV64":
                 continue
             variant = "X86_64.ADX" if isa == "X86_64" else suffix[isa]
             claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
-                "crypto_bls_g1_double": f"Crypto.BlsG1Double.Standard.{variant}.bls_g1_double_standard.equal"}}
+                "crypto_bls_g1_double": f"Crypto.BlsG1Double.Standard.{variant}.Ambient.bls_g1_double.equal"}}
         return claims
 
 
@@ -804,6 +844,40 @@ BLS_G1_DOUBLE = BlsG1DoubleProof(
     "bls-g1-double", "BlsG1Double", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_double",), check_bls_g1_double_artifacts, KECCAK.targets,
     module="BlsG1DoubleCanonicalEqual", review_name="bls-g1-double",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_g1_mul_artifacts(build, nm, root):
+    from check_bls_g1_mul_standard_profiles import check
+    return check(build, nm, root)
+
+
+class BlsG1MulProof(Proof):
+    @property
+    def claims(self):
+        roots = {
+            "ARM64": "ARM64.Standard",
+            "RISCV64": "Standard.RISCV64",
+            "X86_64": "Standard.X86_64",
+        }
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            name = f"Crypto.BlsG1Mul.{roots[isa]}"
+            claims[target] = {"profile": profile, "theorems": {"crypto_bls_g1_mul": name + ".ambient.equal"}}
+            if isa != "RISCV64":
+                accelerated = name + ".ADX" if isa == "X86_64" else name
+                claims[target + "-sha"] = {
+                    "profile": profile + " accelerated",
+                    "theorems": {"crypto_bls_g1_mul": accelerated + ".ambient.equal"},
+                }
+        return claims
+
+
+BLS_G1_MUL = BlsG1MulProof(
+    "bls-g1-mul", "BlsG1Mul", "docs/reference/bls12-381.md",
+    ("crypto_bls_g1_mul",), check_bls_g1_mul_artifacts, KECCAK.targets,
+    module="BlsG1MulEqual", review_name="bls-g1-mul",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -822,13 +896,13 @@ class BlsG1AddProof(Proof):
     @property
     def claims(self):
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_g1_add":
-                  f"Crypto.BlsG1Add.Standard.{isa}.bls_g1_add.equal"}}
+                  f"Crypto.BlsG1Add.Standard.{isa}.Ambient.bls_g1_add.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa != "RISCV64":
                 variant = "X86_64.ADX" if isa == "X86_64" else isa
                 claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
-                    "crypto_bls_g1_add": f"Crypto.BlsG1Add.Standard.{variant}.bls_g1_add.equal"}}
+                    "crypto_bls_g1_add": f"Crypto.BlsG1Add.Standard.{variant}.Ambient.bls_g1_add.equal"}}
         return claims
 
 
@@ -1197,6 +1271,103 @@ BLS_FP_MUL = Proof(
 )
 
 
+
+def check_bls_fp_add_standard_artifacts(build, nm, root):
+    from check_bls_fp_add_standard_linked_images import check_all_profiles
+    return check_all_profiles(build, nm, root)
+
+
+class BlsFpAddStandardProof(Proof):
+    @property
+    def claims(self):
+        suffixes = {
+            "ARM64": "ARM64.Standard.Ambient",
+            "RISCV64": "RISCV64.Standard.Ambient",
+            "X86_64": "X86_64.Standard.Ambient",
+        }
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            suffix = suffixes[isa]
+            claims[target] = {"profile": profile, "theorems": {self.functions[0]:
+                f"Crypto.BlsFpAdd.{suffix}.bls_fp_add_standard.equal"}}
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {self.functions[0]:
+                    f"Crypto.BlsFpAdd.{suffix}.bls_fp_add_standard.equal"}}
+        return claims
+
+
+BLS_FP_ADD_STANDARD = BlsFpAddStandardProof(
+    "bls-fp-add-standard", "BlsFpAdd", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_add_standard",), check_bls_fp_add_standard_artifacts, KECCAK.targets,
+    module="BlsFpAddStandardEqual", review_name="bls-fp-add-standard",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp_mul_standard_artifacts(build, nm, root):
+    from check_bls_fp_mul_standard_images import check
+    return check(build, nm, root)
+
+
+class BlsFpMulStandardProof(Proof):
+    @property
+    def claims(self):
+        suffixes = {
+            "ARM64": "ARM64.StandardCall.Ambient",
+            "RISCV64": "RISCV64.StandardCall.Ambient",
+            "X86_64": "X86_64.StandardCall.Ambient",
+        }
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            suffix = suffixes[isa]
+            claims[target] = {"profile": profile, "theorems": {self.functions[0]:
+                f"Crypto.BlsFpMul.{suffix}.bls_fp_mul_standard.equal"}}
+            if isa != "RISCV64":
+                fast = "X86_64.ADX.Ambient" if isa == "X86_64" else suffix
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {self.functions[0]:
+                    f"Crypto.BlsFpMul.{fast}.bls_fp_mul_standard.equal"}}
+        return claims
+
+
+BLS_FP_MUL_STANDARD = BlsFpMulStandardProof(
+    "bls-fp-mul-standard", "BlsFpMul", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_mul_standard",), check_bls_fp_mul_standard_artifacts, KECCAK.targets,
+    module="BlsFpMulStandardEqual", review_name="bls-fp-mul-standard",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp_sub_standard_artifacts(build, nm, root):
+    from check_bls_fp_sub_standard_linked_images import check
+    baseline = check(build, nm, root)
+    accelerated = check(build, nm, root, accelerated=True)
+    expected = set(KECCAK.targets)
+    if set(baseline) != expected or set(accelerated) != expected - {"linux-riscv64"}:
+        raise ValueError("BLS Fp standard subtraction requires seven baseline and six accelerated images")
+    return {**baseline, **{target + "-sha": value for target, value in accelerated.items()}}
+
+
+class BlsFpSubStandardProof(Proof):
+    @property
+    def claims(self):
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            theorem = f"Crypto.BlsFpSub.{isa}.Standard.Ambient.bls_fp_sub_standard.equal"
+            theorems = {self.functions[0]: theorem}
+            claims[target] = {"profile": profile, "theorems": theorems}
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": theorems}
+        return claims
+
+
+BLS_FP_SUB_STANDARD = BlsFpSubStandardProof(
+    "bls-fp-sub-standard", "BlsFpSub", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_sub_standard",), check_bls_fp_sub_standard_artifacts, KECCAK.targets,
+    module="BlsFpSubStandardEqual", review_name="bls-fp-sub-standard",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_fp2_mul_artifacts(build, nm, root):
     from check_bls_fp2_mul_linked_images import check
     return check(build, nm, root)
@@ -1249,14 +1420,14 @@ def check_bls_fp_pow_artifacts(build, nm, root):
 class BlsFpPowProof(Proof):
     @property
     def claims(self):
-        suffix = {"ARM64": "ARM64.Standard", "X86_64": "X86_64.Standard.StandardCall", "RISCV64": "RISCV64.Standard"}
+        suffix = {"ARM64": "ARM64.Standard.Ambient", "X86_64": "X86_64.Standard.Ambient.Baseline", "RISCV64": "RISCV64.Standard.Ambient"}
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_pow":
                   f"Crypto.BlsFpPow.{suffix[isa]}.bls_fp_pow.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa == "RISCV64":
                 continue
-            variant = "X86_64.Standard.ADX" if isa == "X86_64" else suffix[isa]
+            variant = "X86_64.Standard.Ambient.Accelerated" if isa == "X86_64" else suffix[isa]
             claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
                 "crypto_bls_fp_pow": f"Crypto.BlsFpPow.{variant}.bls_fp_pow.equal"}}
         return claims
@@ -1400,7 +1571,7 @@ class BlsFpCanonicalProof(Proof):
         suffix = {"ARM64": "ARM64.StandardCall", "X86_64": "X86_64.StandardCall",
                   "RISCV64": "RISCV64.StandardCall"}
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_canonical":
-                  f"Crypto.BlsFpCanonical.{suffix[isa]}.bls_fp_canonical_standard.equal"}}
+                  f"Crypto.BlsFpCanonical.{suffix[isa]}.Ambient.bls_fp_canonical_standard.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa == "RISCV64":
@@ -1408,7 +1579,7 @@ class BlsFpCanonicalProof(Proof):
             variant = "X86_64.ADX" if isa == "X86_64" else suffix[isa]
             claims[target + "-sha"] = {"profile": profile + " accelerated",
                 "theorems": {"crypto_bls_fp_canonical":
-                    f"Crypto.BlsFpCanonical.{variant}.bls_fp_canonical_standard.equal"}}
+                    f"Crypto.BlsFpCanonical.{variant}.Ambient.bls_fp_canonical_standard.equal"}}
         return claims
 
 
@@ -1643,14 +1814,14 @@ def check_bls_fp_sqrt_artifacts(build, nm, root):
 class BlsFpSqrtProof(Proof):
     @property
     def claims(self):
-        suffix = {"ARM64": "ARM64.Standard", "X86_64": "X86_64.Standard.StandardCall", "RISCV64": "RISCV64.Standard"}
+        suffix = {"ARM64": "ARM64.Standard.Ambient", "X86_64": "X86_64.Standard.Ambient.Baseline", "RISCV64": "RISCV64.Standard.Ambient"}
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_sqrt":
                   f"Crypto.BlsFpSqrt.{suffix[isa]}.bls_fp_sqrt.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa == "RISCV64":
                 continue
-            variant = "X86_64.Standard.ADX" if isa == "X86_64" else suffix[isa]
+            variant = "X86_64.Standard.Ambient.Accelerated" if isa == "X86_64" else suffix[isa]
             claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
                 "crypto_bls_fp_sqrt": f"Crypto.BlsFpSqrt.{variant}.bls_fp_sqrt.equal"}}
         return claims
@@ -2093,19 +2264,69 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "ed25519-fe-add":
+        return (ROOT / "tests/runner/lean/ExpectedEd25519FeAddAmbient.lean").read_text()
+    if proof.name == "ed25519-fe-sub":
+        return (ROOT / "tests/runner/lean/ExpectedEd25519FeSubAmbient.lean").read_text()
+    if proof.name == "ed25519-fe-mul":
+        return (ROOT / "tests/runner/lean/ExpectedEd25519FeMulStandard.lean").read_text()
+    if proof.name == "bls-fp-add-standard":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpAddStandardAmbient.lean").read_text()
+    if proof.name == "bls-fp-mul-standard":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpMulStandardAmbient.lean").read_text()
+    if proof.name == "bls-fp-sub-standard":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpSubStandardAmbient.lean").read_text()
+    if proof.name == "bls-fp-pow":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpPowAmbient.lean").read_text()
     if proof.name == "bls-fp-sqrt":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSqrtStandard.lean").read_text()
+    if proof.name == "bls-fp-from-bytes":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpFromBytesAmbient.lean").read_text()
+    if proof.name == "bls-fp-to-bytes":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpToBytesAmbient.lean").read_text()
+    if proof.name == "bls-fp2-sign-bit":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFp2SignBitAmbient.lean").read_text()
+    if proof.name == "bls-fp-sign-bit":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpSignBitAmbient.lean").read_text()
+    if proof.name == "bls-fp-canonical":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpCanonicalAmbient.lean").read_text()
     if proof.name == "bls-g1-neg":
-        return (ROOT / "tests/runner/lean/ExpectedBlsG1NegCanonical.lean").read_text()
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1NegAmbient.lean").read_text()
     if proof.name == "bls-g1-add":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1AddCanonical.lean").read_text()
+    if proof.name == "bls-g1-add-select":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1AddSelect.lean").read_text()
     if proof.name == "bls-g1-double":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1DoubleCanonical.lean").read_text()
+    if proof.name == "bls-g1-mul":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1Mul.lean").read_text()
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
     for theorem in theorems:
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
+    if proof.name == "ed25519-fe-add":
+        examples.append('''example (a b : Crypto.X25519.Add.FieldElement) :
+    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.Add.reference a b) =
+      Crypto.X25519.Add.foldCarry (Crypto.X25519.Add.foldCarry (EthLib.Base.ByteOrder.ofLE a + EthLib.Base.ByteOrder.ofLE b)) :=
+  Crypto.Ed25519.Add.reference_value a b
+
+example (a b : Crypto.X25519.Add.FieldElement) :
+    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.Add.reference a b) % (2 ^ 255 - 19) =
+      (EthLib.Base.ByteOrder.ofLE a + EthLib.Base.ByteOrder.ofLE b) % (2 ^ 255 - 19) :=
+  Crypto.Ed25519.Add.reference_rfc a b
+''')
+        for isa, cpu in (("ARM64", "Arm64.State"), ("X86_64", "X86.Cpu"), ("RISCV64", "Crypto.RISCV64.CPU")):
+            n = f"Crypto.Ed25519.Add.{isa}"
+            read = f"{n}.readWords out.mem ({n}.resultAddr c.cpu)" if isa == "ARM64" else f"{n}.memoryWords out ({n}.resultAddr c.cpu)"
+            left = f"({n}.inputs c.cpu).1" if isa == "ARM64" else f"{n}.inputA c.cpu"
+            right = f"({n}.inputs c.cpu).2" if isa == "ARM64" else f"{n}.inputB c.cpu"
+            examples.append(f'''example {{base}} (c : {n}.Invocation base) (out : {cpu}) (h : {n}.Result c out) :
+    EthLib.Base.ByteOrder.ofLE ({read}).bytes % (2 ^ 255 - 19) =
+      (EthLib.Base.ByteOrder.ofLE ({left}).bytes + EthLib.Base.ByteOrder.ofLE ({right}).bytes) % (2 ^ 255 - 19) := h.fieldValue
+''')
+    if proof.name == "ed25519-fe-sub":
+        examples.append('example (a b : Crypto.Reference.Curve25519Sub.FieldElement) :\n    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.Sub.reference a b) =\n      Crypto.Reference.Curve25519Sub.foldedDifference (EthLib.Base.ByteOrder.ofLE a) (EthLib.Base.ByteOrder.ofLE b) :=\n  Crypto.Ed25519.Sub.reference_value a b\n\nexample (a b : Crypto.Reference.Curve25519Sub.FieldElement) :\n    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.Sub.reference a b) % (2 ^ 255 - 19) =\n      (EthLib.Base.ByteOrder.ofLE a + (2 ^ 255 - 19) - EthLib.Base.ByteOrder.ofLE b % (2 ^ 255 - 19)) % (2 ^ 255 - 19) :=\n  Crypto.Ed25519.Sub.reference_rfc a b\n')
     if proof.name == "ed25519-fe-freeze":
         examples.append("""example (input : Crypto.X25519.Add.FieldElement) :
     Crypto.Ed25519.Freeze.Canonical input (Crypto.Ed25519.Freeze.rfcFreeze input) :=
@@ -2127,8 +2348,20 @@ example (a b : Crypto.P256.ModMul.NumberBytes) :
     EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.ScalarMul.rfcMontgomery a b) <
       Crypto.Ed25519.ScalarAdd.order := Crypto.Ed25519.ScalarMul.rfcMontgomery_reduced a b
 
+example : Crypto.Ed25519.ScalarAdd.order =
+    2 ^ 252 + 27742317777372353535851937790883648493 := rfl
+
 example : Crypto.Ed25519.ScalarReduce.encodeRecord.take 32 =
     Crypto.Ed25519.ScalarAdd.orderBytes.toList := Crypto.Ed25519.ScalarAdd.caller_record_is_order
+
+example : Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.requirements.referenceAndSafety :=
+  Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.equal.referenceAndSafety
+
+example : Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.requirements.referenceAndSafety :=
+  Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.equal.referenceAndSafety
+
+example : Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.requirements.referenceAndSafety :=
+  Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.equal.referenceAndSafety
 
 example : Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.requirements.publicControlAndAddresses :=
   Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.equal.publicControlAndAddresses
@@ -2139,20 +2372,20 @@ example : Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.requirements.public
 example : Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.requirements.publicControlAndAddresses :=
   Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.equal.publicControlAndAddresses
 
-example {base} (c : Crypto.Ed25519.ScalarMul.ARM64.Invocation base) (out) :
-    Crypto.Ed25519.ScalarMul.ARM64.Result c out →
-    Crypto.Ed25519.ScalarMul.ARM64.encodeLimbs (Crypto.P256.ModAdd.ARM64.readLimbs out.mem (c.cpu.readReg64 .x3)) =
-      Crypto.Ed25519.ScalarMul.ARM64.resultOf c := fun h => h.bytes
+example {base} (c : Crypto.Ed25519.ScalarMul.ARM64.Standard.Invocation base) (out) :
+    Crypto.Ed25519.ScalarMul.ARM64.Standard.Result c out →
+    Crypto.Ed25519.ScalarMul.ARM64.Standard.encodeLimbs (Crypto.P256.ModAdd.ARM64.readLimbs out.mem (c.cpu.readReg64 .x3)) =
+      Crypto.Ed25519.ScalarMul.ARM64.Standard.resultOf c := fun h => h.bytes
 
-example {base} (c : Crypto.Ed25519.ScalarMul.X86_64.Invocation base) (out) :
-    Crypto.Ed25519.ScalarMul.X86_64.Result c out →
+example {base} (c : Crypto.Ed25519.ScalarMul.X86_64.Standard.Invocation base) (out) :
+    Crypto.Ed25519.ScalarMul.X86_64.Standard.Result c out →
     Crypto.Ed25519.ScalarMul.X86_64.encoded (Crypto.P256.ModMul.X86_64.readLimbs out.mem (Crypto.Ed25519.ScalarMul.X86_64.resultRegion c.cpu).base) =
       Crypto.Ed25519.ScalarMul.X86_64.expected c.cpu := fun h => h.result
 
-example {base} (c : Crypto.Ed25519.ScalarMul.RISCV64.Invocation base) (out) :
-    Crypto.Ed25519.ScalarMul.RISCV64.Result c out →
-    Crypto.Ed25519.ScalarMul.RISCV64.encoded (Crypto.P256.ModAdd.RISCV64.readLimbs out.mem (Crypto.P256.ModMul.RISCV64.resultRegion (Crypto.Ed25519.ScalarMul.RISCV64.reordered c.cpu)).base) =
-      Crypto.Ed25519.ScalarMul.RISCV64.expected c.cpu := fun h => h.output
+example {base} (c : Crypto.Ed25519.ScalarMul.RISCV64.Standard.Invocation base) (out) :
+    Crypto.Ed25519.ScalarMul.RISCV64.Standard.Result c out →
+    Crypto.Ed25519.ScalarMul.RISCV64.Standard.encoded (Crypto.P256.ModAdd.RISCV64.readLimbs out.mem (Crypto.P256.ModMul.RISCV64.resultRegion (Crypto.Ed25519.ScalarMul.RISCV64.reordered c.cpu)).base) =
+      Crypto.Ed25519.ScalarMul.RISCV64.Standard.expected c.cpu := fun h => h.output
 """)
     if proof.name == "ed25519-scalar-reduce":
         examples.append("""example (input : Vector UInt8 64) :
@@ -2164,6 +2397,27 @@ example {base} (c : Crypto.Ed25519.ScalarMul.RISCV64.Invocation base) (out) :
 
 example : Crypto.Ed25519.ScalarReduce.order = Crypto.Ed25519.ScalarAdd.order :=
   Crypto.Ed25519.ScalarReduce.order_eq_rfc
+
+example {base} (c : Crypto.Ed25519.ScalarReduce.ARM64.Invocation base) (out) :
+    Crypto.Ed25519.ScalarReduce.ARM64.Result c out →
+    Crypto.Ed25519.ScalarReduce.ARM64.blockAt out.mem (Crypto.Ed25519.ScalarReduce.ARM64.outputRegion c.cpu).base =
+      Crypto.Ed25519.ScalarReduce.reference (Crypto.Ed25519.ScalarReduce.ARM64.inputAt c.cpu) := fun h => h.bytes
+
+example {base} (c : Crypto.Ed25519.ScalarReduce.X86_64.Standard.Invocation base) (out) :
+    Crypto.Ed25519.ScalarReduce.X86_64.Standard.Result c out →
+    Crypto.Ed25519.ScalarReduce.X86_64.blockAt out.mem (Crypto.Ed25519.ScalarReduce.X86_64.outputRegion c.cpu).base =
+      Crypto.Ed25519.ScalarReduce.reference (Crypto.Ed25519.ScalarReduce.X86_64.inputAt c.cpu) := fun h => h.bytes
+
+example {base} (c : Crypto.Ed25519.ScalarReduce.RISCV64.Invocation base) (out) :
+    Crypto.Ed25519.ScalarReduce.RISCV64.Result c out →
+    Crypto.Ed25519.ScalarReduce.ARM64.blockAt out.mem (Crypto.Ed25519.ScalarReduce.RISCV64.outputRegion c.cpu).base =
+      Crypto.Ed25519.ScalarReduce.reference (Crypto.Ed25519.ScalarReduce.RISCV64.inputAt c.cpu) := fun h => h.bytes
+
+set_option maxHeartbeats 6000000 in
+example {base} (c : Crypto.Ed25519.ScalarReduce.RISCV64.Invocation base) (env : c.SailEnvironment)
+    (events state) : Crypto.Ed25519.ScalarReduce.RISCV64.execution c env events state →
+      Crypto.P256.ModAdd.RISCV64.Linked.SailRun env.legacy.schedule 0 env.machine c.cpu events state.2 state.1 :=
+  fun h => h.2.1
 """)
     if proof.name == "ed25519-scalar-add":
         examples.append("""example (a b : Crypto.P256.ModAdd.NumberBytes) :
@@ -2291,6 +2545,7 @@ def manifest(root, proof=HMAC):
         "sail_model_commit": model_pin(root),
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
+        **({"rfc8032": scope["ed25519_fe_mul_equal"]["reference"]} if proof.name == "ed25519-fe-mul" else {}),
     }
 
 
@@ -2334,6 +2589,24 @@ def ed25519_scalar_mul_bridge_checks():
         "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
 
 
+def ed25519_fe_mul_bridge_checks():
+    return {"rfc8032_field_axiom_audit": sorted([
+        "Crypto.Ed25519.FeMul.reference_value", "Crypto.Ed25519.FeMul.reference_rfc"]),
+        "rfc8032_field_kernel_replay": "fresh kernel; successful exit"}
+
+
+def ed25519_add_bridge_checks():
+    return {"rfc8032_field_axiom_audit": sorted([
+        "Crypto.Ed25519.Add.reference_value", "Crypto.Ed25519.Add.reference_rfc"]),
+        "rfc8032_field_kernel_replay": "fresh kernel; successful exit"}
+
+
+def ed25519_sub_bridge_checks():
+    return {"rfc8032_field_axiom_audit": sorted([
+        "Crypto.Ed25519.Sub.reference_value", "Crypto.Ed25519.Sub.reference_rfc"]),
+        "rfc8032_field_kernel_replay": "fresh kernel; successful exit"}
+
+
 def ed25519_freeze_bridge_checks():
     return {"rfc8032_field_axiom_audit": sorted([
         "Crypto.Ed25519.Freeze.modulus_eq_rfc", "Crypto.Ed25519.Freeze.rfcFreeze_value",
@@ -2353,12 +2626,41 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name == "p256-public-key":
-        kernel_log = (output / "p256-public-key-kernel.log").read_text()
+    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard"}:
+        kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
-            raise ValueError("p256-public-key fresh kernel replay differs")
+            raise ValueError(f"{proof.name} fresh kernel replay differs")
+    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard"}:
+        sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
+        rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
+        if len(sail) != 1 or set(sail) != rv64:
+            raise ValueError(f"{proof.name} Sail claim audit differs")
     bridge = {}
+    if proof.name == "ed25519-fe-mul":
+        bridge_names = set(ed25519_fe_mul_bridge_checks()["rfc8032_field_axiom_audit"])
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-fe-mul-rfc-axioms.log").read_text())
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-mul-rfc-kernel.log").read_text(), re.MULTILINE)
+        roots = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-mul-kernel.log").read_text(), re.MULTILINE)
+        if len(audited) != len(bridge_names) or set(audited) != bridge_names or len(replayed) != len(bridge_names) or set(replayed) != bridge_names or len(roots) != len(proof.theorems) or set(roots) != proof.theorems:
+            raise ValueError("Ed25519 field multiplication RFC bridge or kernel replay differs")
+        bridge = ed25519_fe_mul_bridge_checks()
+    if proof.name == "ed25519-fe-add":
+        bridge_names = set(ed25519_add_bridge_checks()["rfc8032_field_axiom_audit"])
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-fe-add-rfc-axioms.log").read_text())
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-add-rfc-kernel.log").read_text(), re.MULTILINE)
+        roots = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-add-kernel.log").read_text(), re.MULTILINE)
+        if len(audited) != len(bridge_names) or set(audited) != bridge_names or len(replayed) != len(bridge_names) or set(replayed) != bridge_names or len(roots) != len(proof.theorems) or set(roots) != proof.theorems:
+            raise ValueError("Ed25519 field addition RFC bridge or kernel replay differs")
+        bridge = ed25519_add_bridge_checks()
+    if proof.name == "ed25519-fe-sub":
+        bridge_names = set(ed25519_sub_bridge_checks()["rfc8032_field_axiom_audit"])
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-fe-sub-rfc-axioms.log").read_text())
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-sub-rfc-kernel.log").read_text(), re.MULTILINE)
+        roots = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-sub-kernel.log").read_text(), re.MULTILINE)
+        if len(audited) != len(bridge_names) or set(audited) != bridge_names or len(replayed) != len(bridge_names) or set(replayed) != bridge_names or len(roots) != len(proof.theorems) or set(roots) != proof.theorems:
+            raise ValueError("Ed25519 field subtraction RFC bridge or kernel replay differs")
+        bridge = ed25519_sub_bridge_checks()
     if proof.name == "ed25519-fe-freeze":
         bridge_names = set(ed25519_freeze_bridge_checks()["rfc8032_field_axiom_audit"])
         audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-fe-freeze-rfc-axioms.log").read_text())
@@ -2451,6 +2753,13 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "ed25519-fe-mul":
+        receipt.update(ed25519_fe_mul_bridge_checks())
+        receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_fe_mul_equal"]["reference"]
+    if proof.name == "ed25519-fe-add":
+        receipt.update(ed25519_add_bridge_checks())
+    if proof.name == "ed25519-fe-sub":
+        receipt.update(ed25519_sub_bridge_checks())
     if proof.name == "ed25519-fe-freeze":
         receipt.update(ed25519_freeze_bridge_checks())
     if proof.name == "ed25519-scalar-mul":
@@ -2483,7 +2792,10 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(ed25519_freeze_bridge_checks()) if proof.name == "ed25519-fe-freeze" else
+    bridge_keys = (tuple(ed25519_fe_mul_bridge_checks()) if proof.name == "ed25519-fe-mul" else
+                   tuple(ed25519_add_bridge_checks()) if proof.name == "ed25519-fe-add" else
+                   tuple(ed25519_sub_bridge_checks()) if proof.name == "ed25519-fe-sub" else
+                   tuple(ed25519_freeze_bridge_checks()) if proof.name == "ed25519-fe-freeze" else
                    tuple(ed25519_scalar_mul_bridge_checks()) if proof.name == "ed25519-scalar-mul" else
                    tuple(ed25519_scalar_reduce_bridge_checks()) if proof.name == "ed25519-scalar-reduce" else
                    tuple(ed25519_scalar_add_bridge_checks()) if proof.name == "ed25519-scalar-add" else
@@ -2534,6 +2846,7 @@ def main():
     selection.add_argument("--x25519-sub", dest="proof", action="store_const", const=X25519_SUB)
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
     selection.add_argument("--bls-g1-neg", dest="proof", action="store_const", const=BLS_G1_NEG)
+    selection.add_argument("--bls-g1-mul", dest="proof", action="store_const", const=BLS_G1_MUL)
     selection.add_argument("--bls-g1-double", dest="proof", action="store_const", const=BLS_G1_DOUBLE)
     selection.add_argument("--bls-g1-add", dest="proof", action="store_const", const=BLS_G1_ADD)
     selection.add_argument("--bls-g1-add-select", dest="proof", action="store_const", const=BLS_G1_ADD_SELECT)
@@ -2553,6 +2866,9 @@ def main():
     selection.add_argument("--p256-mod-mul", dest="proof", action="store_const", const=P256_MOD_MUL)
     selection.add_argument("--secp256k1-mod-mul", dest="proof", action="store_const", const=SECP256K1_MOD_MUL)
     selection.add_argument("--bls-fp-mul", dest="proof", action="store_const", const=BLS_FP_MUL)
+    selection.add_argument("--bls-fp-add-standard", dest="proof", action="store_const", const=BLS_FP_ADD_STANDARD)
+    selection.add_argument("--bls-fp-mul-standard", dest="proof", action="store_const", const=BLS_FP_MUL_STANDARD)
+    selection.add_argument("--bls-fp-sub-standard", dest="proof", action="store_const", const=BLS_FP_SUB_STANDARD)
     selection.add_argument("--bls-fp2-mul", dest="proof", action="store_const", const=BLS_FP2_MUL)
     selection.add_argument("--bls-fp2-square", dest="proof", action="store_const", const=BLS_FP2_SQUARE)
     selection.add_argument("--bls-fp2-mul-fp", dest="proof", action="store_const", const=BLS_FP2_MUL_FP)

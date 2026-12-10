@@ -31,7 +31,7 @@ private theorem local_frame {s : Cpu} {i : Instr} (f : LocalForm i) (live : s.ms
     subst i
     simp [step, Cpu.stopped, live, Op.lockIllegal, unlocked, Cpu.setRip, Cpu.setReg, platformState]
 
-private theorem Replay.platform_frame {bytes : List (Array UInt8)} {base : Val} {a : Authority} {s out : Cpu} {ops : List Instr}
+theorem Replay.platform_frame {bytes : List (Array UInt8)} {base : Val} {a : Authority} {s out : Cpu} {ops : List Instr}
     {events : List Event} (path : Replay bytes base a s ops events out) : platformState out = platformState s := by
   induction path with
   | nil => rfl

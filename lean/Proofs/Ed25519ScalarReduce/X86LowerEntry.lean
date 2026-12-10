@@ -9,7 +9,6 @@ open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_outside_delta read8_of_cell)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (execute_append)
-open Crypto.Ed25519.PublicKey.X86_64 (snapshotWords_frame)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 open Crypto.HMACSHA256.X86_64 (savedBase)
 open Crypto.X86_64 (byteView byteView_read)

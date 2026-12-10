@@ -212,7 +212,8 @@ inductive LinkedSchedule (base : Val) (authority : Authority)
 
 theorem LinkedReplay.scheduled {base : Val} {authority : Authority} {s t : Cpu}
     {events : List Event} (run : LinkedReplay base authority s events t)
-    {scope : BorrowScope} (env : Environment scope) (rights : ScopedAuthority scope authority)
+    {scope : BorrowScope} (env : Environment scope)
+    (rights : ∀ e ∈ events, CallAccess scope (ReportedAccess e.1 e.2.1 e.2.2))
     (image : ∀ r : Image, ∀ j < byteLength r.bytes,
       scope.protected (Image.address base r + BitVec.ofNat 64 j))
     (tick : Nat) (m : Mem) (same : KeepsBorrowed scope s.mem.read m.read) :
@@ -225,14 +226,13 @@ theorem LinkedReplay.scheduled {base : Val} {authority : Authority} {s t : Cpu}
     let incoming := env.memory tick current
     have before : KeepsBorrowed scope s.mem.read incoming.read := same.trans (env.keeps tick current)
     have owned : CallAccess scope (ReportedAccess s.rip i data) :=
-      authorized_event (event := (s.rip, i, data)) rights (fun p h => (grants.1 p h).2)
-        (fun a location p h => (grants.2 a location p h).2)
+      rights _ (List.mem_cons_self ..)
     have read : ReadsAgree data s.mem incoming := fun p h => before p (owned.1 p (.inr h))
     obtain ⟨effect, _, memory, stepState⟩ := form.memory_effect s incoming data live observed read
     have after : KeepsBorrowed scope (X86.step i s).mem.read (effect.apply incoming).read := by
       rw [memory]
       exact effect.keeps before
-    obtain ⟨out, executed, preserved⟩ := ih (tick + 1) (effect.apply incoming) after
+    obtain ⟨out, executed, preserved⟩ := ih (fun e he => rights e (List.mem_cons_of_mem _ he)) (tick + 1) (effect.apply incoming) after
     have atSite := (fetch_agrees before (image r)).trans fetched
     have observed' : r.observes current i = some data := by rw [Image.observes_overlay, observed]
     refine ⟨out, .step live atSite form observed' grants ?_, preserved⟩

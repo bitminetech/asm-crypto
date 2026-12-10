@@ -7,12 +7,12 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_x25519_mul_linked_images import ROOT, check_field_multiply
+from check_x25519_add_linked_images import ROOT
+from check_ed25519_fe_mul_candidate_images import check as check_candidate
 
 
 def check(build, nm="llvm-nm", root=ROOT, objdump="llvm-objdump", linker="ld64.lld"):
-    return check_field_multiply(build, nm, root, objdump, linker, member="ed25519.o",
-                                symbol="crypto_ed25519_fe_mul", archive_symbol="crypto_ed25519_public_key")
+    return check_candidate(build, nm, root)
 
 
 if __name__ == "__main__":

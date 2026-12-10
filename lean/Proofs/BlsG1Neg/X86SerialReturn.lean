@@ -29,11 +29,11 @@ theorem Invocation.serialReturn {accelerated : Bool} {base : Val} (c : Invocatio
     (complete accelerated c.cpu).mem = (afterFp accelerated c.cpu).mem := by
   have child := c.childSerial
   have stack := child.2.2.2.1
-  have returnAddress : (afterFp accelerated c.cpu).regs.get .rsp + 104#64 = c.cpu.regs.get .rsp := by
+  have returnAddress : (afterFp accelerated c.cpu).regs.get .rsp + 56#64 = c.cpu.regs.get .rsp := by
     rw [stack]
     simp [stageAddress, BitVec.sub_add_cancel]
   have canon : canonical ((afterFp accelerated c.cpu).mem.readSize .q
-      ((afterFp accelerated c.cpu).regs.get .rsp + 104#64)) = true := by
+      ((afterFp accelerated c.cpu).regs.get .rsp + 56#64)) = true := by
     rw [returnAddress, c.outerLink]
     exact c.returnCanonical
   have done := frame_exit (afterFp accelerated c.cpu) child.2.1 canon

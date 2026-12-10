@@ -22,7 +22,7 @@ def scope (base : Addr) (s : CPU) : BorrowScope where
     (((leftRegion s).Contains p ∨ (rightRegion s).Contains p) ∧ ¬(resultRegion s).Contains p)
   exclusive p := (resultRegion s).Contains p ∨ (stackRegion s).Contains p
 
-structure Invocation (base : Addr) where
+structure Call (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   code : loaded Standard.riscvInstructions base cpu
@@ -37,7 +37,6 @@ structure Invocation (base : Addr) where
   rightAlign : (rightRegion cpu).base.toNat % 8 = 0
   resultAlign : (resultRegion cpu).base.toNat % 8 = 0
   constantsAlign : (constantRegion cpu).base.toNat % 8 = 0
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
   leftRead : ∀ p, (leftRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   rightRead : ∀ p, (rightRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   constantsRead : ∀ p, (constantRegion cpu).Contains p → cpu.mem.canRead p 1 = true
@@ -47,6 +46,11 @@ structure Invocation (base : Addr) where
   constants : readLimbs cpu.mem (poolAddress cpu) = modulusWords
   inverse : cpu.mem.read64 (poolAddress cpu + 48#64) = BitVec.ofNat 64 negInverse
   rightBound : (readLimbs cpu.mem (cpu.reg 11)).value < modulus
+
+structure Invocation (base : Addr) extends Call base where
+  permissions : ScopedPermissions (scope base cpu) cpu.mem
+
+instance {base : Addr} : Coe (Invocation base) (Call base) := ⟨Invocation.toCall⟩
 
 structure Invocation.Environment {base : Addr} (call : Invocation base) where
   schedule : MemorySchedule (scope base call.cpu).protected
@@ -70,7 +74,7 @@ private theorem write_grant (m : Crypto.RISCV64.Memory) (r : Region) (valid : r.
   simp only [Access.permitted, Width.bytes, Bool.and_eq_true, beq_iff_eq]
   exact ⟨aligned_window r.base off baseAligned aligned, caller_region_write _ _ valid write off 8 fits⟩
 
-theorem Invocation.data {base : Addr} (c : Invocation base) : CallGrants c.cpu := by
+theorem Call.data {base : Addr} (c : Call base) : CallGrants c.cpu := by
   have sp : (stackRegion c.cpu).base.toNat % 8 = 0 := by
     change (c.cpu.reg 2 - 80#64).toNat % 8 = 0
     rw [BitVec.toNat_sub]
@@ -87,7 +91,7 @@ theorem Invocation.data {base : Addr} (c : Invocation base) : CallGrants c.cpu :
   · intro off align fits
     exact write_grant _ _ c.regions.stack sp c.stackWrite off align (by change _ ≤ 80; omega)
 
-theorem Invocation.inputs {base : Addr} (c : Invocation base) : Inputs c.cpu := by
+theorem Call.inputs {base : Addr} (c : Call base) : Inputs c.cpu := by
   have table := load_limbs_outside c.cpu c.regions.stack (constantRegion c.cpu) c.regions.constants
     c.regions.constantsSeparate (by change 48 ≤ 56; decide)
   have right := load_limbs_outside c.cpu c.regions.stack (rightRegion c.cpu) c.regions.right
@@ -96,8 +100,19 @@ theorem Invocation.inputs {base : Addr} (c : Invocation base) : Inputs c.cpu := 
     c.regions.constantsSeparate 48 (by change 56 ≤ 56; decide)
   exact ⟨table.trans c.constants, inv.trans c.inverse, right.symm ▸ c.rightBound⟩
 
-theorem Invocation.code_borrowed {base : Addr} (c : Invocation base) (i : Nat)
+theorem Call.code_borrowed {base : Addr} (c : Call base) (i : Nat)
     (fits : i < (codeRegion base).bytes) : (scope base c.cpu).protected (base + BitVec.ofNat 64 i) :=
   .inl (.inl (caller_region_contains_offset _ c.codeValid i fits))
+
+
+theorem Invocation.data {base : Addr} (c : Invocation base) : CallGrants c.cpu :=
+  c.toCall.data
+
+theorem Invocation.inputs {base : Addr} (c : Invocation base) : Inputs c.cpu :=
+  c.toCall.inputs
+
+theorem Invocation.code_borrowed {base : Addr} (c : Invocation base) (i : Nat)
+    (fits : i < (codeRegion base).bytes) : (scope base c.cpu).protected (base + BitVec.ofNat 64 i) :=
+  c.toCall.code_borrowed i fits
 
 end Crypto.BlsFpMul.RISCV64.StandardCall

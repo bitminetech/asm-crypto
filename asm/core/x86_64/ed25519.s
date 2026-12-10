@@ -69,15 +69,15 @@
 .endm
 
 .macro FMUL d, a, b
-    OP      crypto_ed25519_fe_mul, \d, \a, \b
+    OP      crypto_ed25519_fe_mul, \a, \b, \d
 .endm
 
 .macro FADD d, a, b
-    OP      crypto_ed25519_fe_add, \d, \a, \b
+    OP      crypto_ed25519_fe_add, \a, \b, \d
 .endm
 
 .macro FSUB d, a, b
-    OP      crypto_ed25519_fe_sub, \d, \a, \b
+    OP      crypto_ed25519_fe_sub, \a, \b, \d
 .endm
 
 /* Copy 32 bytes from soff(src) to doff(dst). Uses rax. */
@@ -210,7 +210,7 @@ END_FUNCTION crypto_ed25519_sign
 .set VF_KH, 384                     /* SHA-512(R || A || M) */
 .set VF_K, 448                      /* k mod L */
 .set VF_RA, 480                     /* R, then A: encodings */
-.set VF_E, 544                      /* the encoding of [S]B - [k]A */
+.set VF_E, 0                        /* the encoding of [S]B - [k]A */
 .set VF_ZERO, 576
 .set VF_FRAME, 616
 
@@ -241,8 +241,14 @@ FUNCTION crypto_ed25519_verify
     mov     56(%r12), %rax
     sbb     24(%rcx), %rax
     jae     8f                              /* S >= L: not valid */
-    COPY32  %rsp, VF_RA, %r12, 0
-    COPY32  %rsp, (VF_RA + 32), %rbx, 0
+    movdqu  (%r12), %xmm0
+    movdqu  16(%r12), %xmm1
+    movdqu  %xmm0, VF_RA(%rsp)
+    movdqu  %xmm1, (VF_RA + 16)(%rsp)
+    movdqu  (%rbx), %xmm0
+    movdqu  16(%rbx), %xmm1
+    movdqu  %xmm0, (VF_RA + 32)(%rsp)
+    movdqu  %xmm1, (VF_RA + 48)(%rsp)
     lea     VF_KH(%rsp), %rdi
     lea     VF_RA(%rsp), %rsi
     mov     $64, %edx
@@ -259,9 +265,19 @@ FUNCTION crypto_ed25519_verify
     lea     VF_K(%rsp), %rsi
     lea     VF_A(%rsp), %rdx
     call    crypto_ed25519_point_mul
-    SETSMALL %rsp, VF_ZERO, 0
-    FSUB    (VF_P2 + CRYPTO_ED25519_POINT_X), VF_ZERO, (VF_P2 + CRYPTO_ED25519_POINT_X)  /* -[k]A */
-    FSUB    (VF_P2 + CRYPTO_ED25519_POINT_T), VF_ZERO, (VF_P2 + CRYPTO_ED25519_POINT_T)
+    pxor    %xmm0, %xmm0
+    movdqu  %xmm0, VF_ZERO(%rsp)
+    movdqu  %xmm0, (VF_ZERO + 16)(%rsp)
+    FSUB    VF_A, VF_ZERO, (VF_P2 + CRYPTO_ED25519_POINT_X)  /* -[k]A */
+    movdqu  VF_A(%rsp), %xmm0
+    movdqu  (VF_A + 16)(%rsp), %xmm1
+    movdqu  %xmm0, (VF_P2 + CRYPTO_ED25519_POINT_X)(%rsp)
+    movdqu  %xmm1, (VF_P2 + CRYPTO_ED25519_POINT_X + 16)(%rsp)
+    FSUB    VF_A, VF_ZERO, (VF_P2 + CRYPTO_ED25519_POINT_T)
+    movdqu  VF_A(%rsp), %xmm0
+    movdqu  (VF_A + 16)(%rsp), %xmm1
+    movdqu  %xmm0, (VF_P2 + CRYPTO_ED25519_POINT_T)(%rsp)
+    movdqu  %xmm1, (VF_P2 + CRYPTO_ED25519_POINT_T + 16)(%rsp)
     lea     VF_P1(%rsp), %rdi
     lea     VF_P1(%rsp), %rsi
     lea     VF_P2(%rsp), %rdx
@@ -288,6 +304,7 @@ FUNCTION crypto_ed25519_verify
 8:  movq    $0, (%r13)
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   VF_FRAME
+    .fill   33, 1, 0x90                    /* Preserve downstream call displacements. */
 END_FUNCTION crypto_ed25519_verify
 
 /* ---------------------------------------------------------------- Hashing */
@@ -628,31 +645,31 @@ LOCAL_FUNCTION crypto_ed25519_point_add
     FADD    PA_T2, (PA_Q + 32), PA_Q
     FMUL    PA_B, PA_T1, PA_T2
     FMUL    PA_C, (PA_P + 96), (PA_Q + 96)  /* C = T1 * 2d * T2 */
+    lea     PA_T2(%rsp), %rdx
     lea     PA_C(%rsp), %rdi
-    lea     PA_C(%rsp), %rsi
-    lea     310f(%rip), %rdx
+    lea     310f(%rip), %rsi
     call    crypto_ed25519_fe_mul
-    FMUL    PA_D, (PA_P + 64), (PA_Q + 64)  /* D = Z1 * 2 * Z2 */
-    FADD    PA_D, PA_D, PA_D
+    FMUL    PA_T1, (PA_P + 64), (PA_Q + 64)  /* D = Z1 * 2 * Z2 */
+    FADD    PA_D, PA_T1, PA_T1
     FSUB    PA_E, PA_B, PA_A
-    FSUB    PA_F, PA_D, PA_C
-    FADD    PA_G, PA_D, PA_C
+    FSUB    PA_F, PA_D, PA_T2
+    FADD    PA_G, PA_D, PA_T2
     FADD    PA_H, PA_B, PA_A
-    mov     %rbx, %rdi                      /* X3 = E * F */
-    lea     PA_E(%rsp), %rsi
-    lea     PA_F(%rsp), %rdx
-    call    crypto_ed25519_fe_mul
-    lea     32(%rbx), %rdi                  /* Y3 = G * H */
-    lea     PA_G(%rsp), %rsi
-    lea     PA_H(%rsp), %rdx
-    call    crypto_ed25519_fe_mul
-    lea     96(%rbx), %rdi                  /* T3 = E * H */
-    lea     PA_E(%rsp), %rsi
-    lea     PA_H(%rsp), %rdx
-    call    crypto_ed25519_fe_mul
-    lea     64(%rbx), %rdi                  /* Z3 = F * G */
+    mov     %rbx, %rdx                      /* X3 = E * F */
+    lea     PA_E(%rsp), %rdi
     lea     PA_F(%rsp), %rsi
-    lea     PA_G(%rsp), %rdx
+    call    crypto_ed25519_fe_mul
+    lea     32(%rbx), %rdx                  /* Y3 = G * H */
+    lea     PA_G(%rsp), %rdi
+    lea     PA_H(%rsp), %rsi
+    call    crypto_ed25519_fe_mul
+    lea     96(%rbx), %rdx                  /* T3 = E * H */
+    lea     PA_E(%rsp), %rdi
+    lea     PA_H(%rsp), %rsi
+    call    crypto_ed25519_fe_mul
+    lea     64(%rbx), %rdx                  /* Z3 = F * G */
+    lea     PA_F(%rsp), %rdi
+    lea     PA_G(%rsp), %rsi
     call    crypto_ed25519_fe_mul
     LEAVE   PA_FRAME
 END_FUNCTION crypto_ed25519_point_add
@@ -678,29 +695,29 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     COPY128 %rsp, PD_P, %rsi, 0
     FMUL    PD_A, PD_P, PD_P                /* A = X1^2 */
     FMUL    PD_B, (PD_P + 32), (PD_P + 32)  /* B = Y1^2 */
-    FMUL    PD_C, (PD_P + 64), (PD_P + 64)  /* C = 2 * Z1^2 */
-    FADD    PD_C, PD_C, PD_C
+    FMUL    PD_T, (PD_P + 64), (PD_P + 64)  /* C = 2 * Z1^2 */
+    FADD    PD_C, PD_T, PD_T
     FADD    PD_H, PD_A, PD_B                /* H = A + B */
     FADD    PD_T, PD_P, (PD_P + 32)         /* E = H - (X1 + Y1)^2 */
-    FMUL    PD_T, PD_T, PD_T
-    FSUB    PD_E, PD_H, PD_T
+    FMUL    PD_E, PD_T, PD_T
+    FSUB    PD_T, PD_H, PD_E
     FSUB    PD_G, PD_A, PD_B                /* G = A - B */
     FADD    PD_F, PD_C, PD_G                /* F = C + G */
-    mov     %rbx, %rdi                      /* X3 = E * F */
-    lea     PD_E(%rsp), %rsi
-    lea     PD_F(%rsp), %rdx
-    call    crypto_ed25519_fe_mul
-    lea     32(%rbx), %rdi                  /* Y3 = G * H */
-    lea     PD_G(%rsp), %rsi
-    lea     PD_H(%rsp), %rdx
-    call    crypto_ed25519_fe_mul
-    lea     96(%rbx), %rdi                  /* T3 = E * H */
-    lea     PD_E(%rsp), %rsi
-    lea     PD_H(%rsp), %rdx
-    call    crypto_ed25519_fe_mul
-    lea     64(%rbx), %rdi                  /* Z3 = F * G */
+    mov     %rbx, %rdx                      /* X3 = E * F */
+    lea     PD_T(%rsp), %rdi
     lea     PD_F(%rsp), %rsi
-    lea     PD_G(%rsp), %rdx
+    call    crypto_ed25519_fe_mul
+    lea     32(%rbx), %rdx                  /* Y3 = G * H */
+    lea     PD_G(%rsp), %rdi
+    lea     PD_H(%rsp), %rsi
+    call    crypto_ed25519_fe_mul
+    lea     96(%rbx), %rdx                  /* T3 = E * H */
+    lea     PD_T(%rsp), %rdi
+    lea     PD_H(%rsp), %rsi
+    call    crypto_ed25519_fe_mul
+    lea     64(%rbx), %rdx                  /* Z3 = F * G */
+    lea     PD_F(%rsp), %rdi
+    lea     PD_G(%rsp), %rsi
     call    crypto_ed25519_fe_mul
     LEAVE   PD_FRAME
 END_FUNCTION crypto_ed25519_point_double
@@ -718,13 +735,13 @@ LOCAL_FUNCTION crypto_ed25519_point_encode
     lea     300f(%rip), %rsi
     mov     %rsp, %rdx
     call    crypto_ed25519_fe_pow
-    lea     32(%rsp), %rdi
-    mov     %rbp, %rsi
-    mov     %rsp, %rdx
+    lea     32(%rsp), %rdx
+    mov     %rbp, %rdi
+    mov     %rsp, %rsi
     call    crypto_ed25519_fe_mul
-    lea     64(%rsp), %rdi
-    lea     32(%rbp), %rsi
-    mov     %rsp, %rdx
+    lea     64(%rsp), %rdx
+    lea     32(%rbp), %rdi
+    mov     %rsp, %rsi
     call    crypto_ed25519_fe_mul
     lea     32(%rsp), %rdi
     mov     %rsp, %rsi
@@ -806,90 +823,95 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
 1:  SETSMALL %rsp, DC_ZERO, 0
     SETSMALL %rsp, DC_ONE, 1
     FMUL    DC_U, DC_Y, DC_Y                /* u = y^2 - 1, v = d y^2 + 1 */
-    lea     DC_V(%rsp), %rdi
-    lea     DC_U(%rsp), %rsi
-    lea     311f(%rip), %rdx
+    lea     DC_V3(%rsp), %rdx
+    lea     DC_U(%rsp), %rdi
+    lea     311f(%rip), %rsi
     call    crypto_ed25519_fe_mul
-    FADD    DC_V, DC_V, DC_ONE
-    FSUB    DC_U, DC_U, DC_ONE
-    FMUL    DC_V3, DC_V, DC_V               /* v^3, v^7 */
-    FMUL    DC_V3, DC_V3, DC_V
-    FMUL    DC_V7, DC_V3, DC_V3
-    FMUL    DC_V7, DC_V7, DC_V
-    FMUL    DC_T, DC_U, DC_V7               /* x = u v^3 (u v^7)^((p - 5) / 8) */
+    FADD    DC_V, DC_V3, DC_ONE
+    FSUB    DC_V3, DC_U, DC_ONE
+    FMUL    DC_U, DC_V, DC_V               /* v^3, v^7 */
+    FMUL    DC_V7, DC_U, DC_V
+    FMUL    DC_U, DC_V7, DC_V7
+    FMUL    DC_N, DC_U, DC_V
+    FMUL    DC_T, DC_V3, DC_N               /* x = u v^3 (u v^7)^((p - 5) / 8) */
     lea     DC_T(%rsp), %rdi
     lea     301f(%rip), %rsi
     mov     %rdi, %rdx
     call    crypto_ed25519_fe_pow
-    FMUL    DC_X, DC_U, DC_V3
-    FMUL    DC_X, DC_X, DC_T
-    FMUL    DC_W, DC_X, DC_X                /* v x^2 against u and -u */
-    FMUL    DC_W, DC_W, DC_V
-    lea     DC_W(%rsp), %rdi
-    lea     DC_V3(%rsp), %rsi
+    FMUL    DC_X, DC_V3, DC_V7
+    FMUL    DC_U, DC_X, DC_T
+    FMUL    DC_W, DC_U, DC_U                /* v x^2 against u and -u */
+    FMUL    DC_N, DC_W, DC_V
+    lea     DC_N(%rsp), %rdi
+    lea     DC_W(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-    lea     DC_U(%rsp), %rdi
+    lea     DC_V3(%rsp), %rdi
     lea     DC_V7(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
     FSUB    DC_N, DC_ZERO, DC_V7
     lea     DC_N(%rsp), %rdi
     lea     DC_T(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-    FEQ     DC_V3, DC_V7
+    lea     DC_U(%rsp), %r12
+    FEQ     DC_W, DC_V7
     jz      2f
-    FEQ     DC_V3, DC_T
+    FEQ     DC_W, DC_T
     jnz     8f
-    lea     DC_X(%rsp), %rdi                /* x = x * 2^((p - 1) / 4) */
-    lea     DC_X(%rsp), %rsi
-    lea     312f(%rip), %rdx
+    lea     DC_X(%rsp), %rdx                /* x = x * 2^((p - 1) / 4) */
+    lea     DC_U(%rsp), %rdi
+    lea     312f(%rip), %rsi
     call    crypto_ed25519_fe_mul
-2:  lea     DC_X(%rsp), %rdi
-    lea     DC_U(%rsp), %rsi
+    lea     DC_X(%rsp), %r12
+2:  mov     %r12, %rdi
+    lea     DC_V3(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-    FEQ     DC_U, DC_ZERO
+    mov     DC_V3(%rsp), %rax
+    or      (DC_V3 + 8)(%rsp), %rax
+    or      (DC_V3 + 16)(%rsp), %rax
+    or      (DC_V3 + 24)(%rsp), %rax
     jnz     3f
     test    %rbp, %rbp
     jnz     8f                              /* x = 0 with the sign bit set */
-3:  mov     DC_U(%rsp), %rax
+3:  mov     DC_V3(%rsp), %rax
     and     $1, %eax
     cmp     %rbp, %rax
     je      4f
-    FSUB    DC_X, DC_ZERO, DC_U             /* x = p - x */
+    FSUB    DC_X, DC_ZERO, DC_V3             /* x = p - x */
     lea     DC_X(%rsp), %rdi
-    lea     DC_U(%rsp), %rsi
+    lea     DC_V3(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-4:  COPY32  %rbx, 0, %rsp, DC_U
+4:  COPY32  %rbx, 0, %rsp, DC_V3
     COPY32  %rbx, 32, %rsp, DC_Y
     SETSMALL %rbx, 64, 1
-    lea     96(%rbx), %rdi
-    lea     DC_U(%rsp), %rsi
-    lea     DC_Y(%rsp), %rdx
+    lea     96(%rbx), %rdx
+    lea     DC_V3(%rsp), %rdi
+    lea     DC_Y(%rsp), %rsi
     call    crypto_ed25519_fe_mul
     xor     %eax, %eax
     jmp     9f
 8:  mov     $1, %eax
 9:  LEAVE   DC_FRAME
     /* Preserve subsequent linked function addresses. */
-    .fill   48, 1, 0x90
 END_FUNCTION crypto_ed25519_point_decode
+    .fill   16, 1, 0x90
 
 /* ---------------------------------------------------------------- Field arithmetic */
 
 /*
  * crypto_ed25519_fe_pow(a, exponent, result): a^exponent for a public
  * exponent below 2^255, by squaring and multiplying from bit 254 down.
- * rbx result, r12 bit, r13 exponent. a at rsp, the running value at rsp + 32.
+ * rbx result, r12 bit, r13 exponent. a at rsp, the running value at rsp + 32, and its square at rsp + 64.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_pow
-    ENTER   72
+    ENTER   104
     mov     %rdx, %rbx
     mov     %rsi, %r13
     COPY32  %rsp, 0, %rdi, 0
     SETSMALL %rsp, 32, 1
     mov     $254, %r12d
-1:  lea     32(%rsp), %rdi
+1:  lea     64(%rsp), %rdx
+    lea     32(%rsp), %rdi
     lea     32(%rsp), %rsi
-    lea     32(%rsp), %rdx
     call    crypto_ed25519_fe_mul
     mov     %r12, %rax                      /* bit t of the exponent */
     shr     $6, %rax
@@ -897,16 +919,18 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
     mov     %r12d, %ecx
     shr     %cl, %rax
     test    $1, %al
-    jz      2f
-    lea     32(%rsp), %rdi
-    lea     32(%rsp), %rsi
-    mov     %rsp, %rdx
+    jz      3f
+    lea     32(%rsp), %rdx
+    lea     64(%rsp), %rdi
+    mov     %rsp, %rsi
     call    crypto_ed25519_fe_mul
+    jmp     2f
+3:  COPY32  %rsp, 32, %rsp, 64
 2:  sub     $1, %r12
     jge     1b
     COPY32  %rbx, 0, %rsp, 32
     xor     %eax, %eax
-    LEAVE   72
+    LEAVE   104
 END_FUNCTION crypto_ed25519_fe_pow
 
 /* r8 to r11: fold bit 255 back, since 2^255 = 19 mod p. Uses rax. */
@@ -1022,14 +1046,18 @@ END_FUNCTION crypto_ed25519_fe_freeze
 .endm
 
 /*
- * crypto_ed25519_fe_mul(result, a, b): a * b mod p, below 2^256, for a, b
- * below 2^256. result may be a or b. A leaf: b at rcx, the column r8 to
+ * crypto_ed25519_fe_mul(a, b, result): a * b mod p, below 2^256, for a, b
+ * below 2^256. The result is disjoint from the inputs. A leaf: b at rcx, the column r8 to
  * r10. The 8-limb product at rsp.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_mul
     sub     $72, %rsp
     UNWIND_ALLOC 72
     UNWIND_END_PROLOGUE
+    mov     %rdi, %rax
+    mov     %rdx, %rdi
+    mov     %rsi, %rdx
+    mov     %rax, %rsi
     mov     %rdx, %rcx
     xor     %r8d, %r8d
     xor     %r9d, %r9d
@@ -1059,6 +1087,7 @@ LOCAL_FUNCTION crypto_ed25519_fe_mul
     mov     %r8, 48(%rsp)
     mov     %r9, 56(%rsp)
     REDUCE38
+    xor     %eax, %eax
     UNWIND_BEGIN_EPILOGUE
     add     $72, %rsp
     UNWIND_FREE 72
@@ -1067,49 +1096,50 @@ LOCAL_FUNCTION crypto_ed25519_fe_mul
 END_FUNCTION crypto_ed25519_fe_mul
 
 /*
- * crypto_ed25519_fe_add(result, a, b): a + b mod p, below 2^256. A leaf:
+ * crypto_ed25519_fe_add(a, b, result): a + b mod p, below 2^256. A leaf:
  * the sum r8 to r11.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_add
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
-    add     (%rdx), %r8
-    adc     8(%rdx), %r9
-    adc     16(%rdx), %r10
-    adc     24(%rdx), %r11
-    sbb     %rax, %rax                      /* 2^256 = 38 */
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
+    add     (%rsi), %r8
+    adc     8(%rsi), %r9
+    adc     16(%rsi), %r10
+    adc     24(%rsi), %r11
+    sbb     %eax, %eax                      /* 2^256 = 38 */
     and     $38, %eax
     add     %rax, %r8
     adc     $0, %r9
     adc     $0, %r10
     adc     $0, %r11
-    sbb     %rax, %rax
+    sbb     %eax, %eax
     and     $38, %eax
     add     %rax, %r8
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    mov     %r8, (%rdx)
+    mov     %r9, 8(%rdx)
+    mov     %r10, 16(%rdx)
+    mov     %r11, 24(%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_ed25519_fe_add
 
 /*
- * crypto_ed25519_fe_sub(result, a, b): a - b mod p, below 2^256. A leaf:
+ * crypto_ed25519_fe_sub(a, b, result): a - b mod p, below 2^256. A leaf:
  * the difference r8 to r11.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_sub
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
-    sub     (%rdx), %r8
-    sbb     8(%rdx), %r9
-    sbb     16(%rdx), %r10
-    sbb     24(%rdx), %r11
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
+    sub     (%rsi), %r8
+    sbb     8(%rsi), %r9
+    sbb     16(%rsi), %r10
+    sbb     24(%rsi), %r11
     sbb     %rax, %rax                      /* a borrow of 2^256 = 38 */
     and     $38, %eax
     sub     %rax, %r8
@@ -1119,10 +1149,11 @@ LOCAL_FUNCTION crypto_ed25519_fe_sub
     sbb     %rax, %rax
     and     $38, %eax
     sub     %rax, %r8
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    mov     %r8, (%rdx)
+    mov     %r9, 8(%rdx)
+    mov     %r10, 16(%rdx)
+    mov     %r11, 24(%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_ed25519_fe_sub
 

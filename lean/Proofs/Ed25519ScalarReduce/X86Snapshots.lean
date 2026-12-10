@@ -1,5 +1,5 @@
 import Proofs.Ed25519ScalarReduce.X86Start
-import Proofs.Ed25519PublicKey.X86PointSnapshotTrace
+import Proofs.Ed25519ScalarReduce.X86CopyFacts
 
 namespace Crypto.Ed25519.ScalarReduce.X86_64
 
@@ -9,8 +9,6 @@ set_option maxHeartbeats 2000000
 open X86
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (callerEnter execute_append)
-open Crypto.Ed25519.PublicKey.X86_64
-  (snapshotWords snapshotWords_word snapshotSourceWord SnapshotSourceDisjoint snapshotWords_keepsRegister)
 open Crypto.HMACSHA256.X86_64 (enteredFrame frame_saved_memory frame_saved_outside savedBase)
 
 theorem same_snapshot_instructions : snapshots = snapshotWords .rdi 0 8 := by decide +kernel

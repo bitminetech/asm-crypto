@@ -1,3 +1,4 @@
+import Proofs.Ed25519ScalarReduce.RISCVUpperGrants
 import Proofs.Ed25519ScalarReduce.RISCVInterleaving
 import Proofs.Ed25519ScalarReduce.RISCVPhaseGrants
 import Proofs.Ed25519ScalarReduce.RISCVPrefixGrants
@@ -65,6 +66,11 @@ private theorem addition_path {base : Addr} {s : CPU} (placed : Placed base s)
   exact Replay.path .addition
     (fragment_replay addition_decode entry (placed.image .addition) (placed.grants .addition) grants)
 
+theorem first_fragment_state_ambient (s : CPU) : execute Fragment.first.code s = lowerEntry s := by
+  change execute ((setup ++ mulLowerArgs) ++ [CallSite.lowerProduct.op]) s = lowerEntry s
+  rw [execute_append, execute_append, capture_and_copy]
+  rfl
+
 theorem upper_fragment (s : CPU) :
     execute Fragment.second.code (afterLower s) = upperEntry s := by
   change execute (mulUpperArgs ++ [CallSite.upperProduct.op]) (afterLower s) = _
@@ -129,7 +135,7 @@ theorem Invocation.serial_path {base : Addr} (call : Invocation base) :
   have atFinal : (afterSum s).pc = base + BitVec.ofNat 64 Fragment.final.offset := call.sum_run.cursor
   have atRestore : (afterFinal s).pc = base + BitVec.ofNat 64 Fragment.restore.offset := final.cursor
   have one := wrapper_path initial .first atFirst (core_grants call.first_fragment_grants)
-  rw [first_fragment_state] at one
+  rw [first_fragment_state_ambient] at one
   have p1 := one.keeps_placed initial
   have two := multiply_path p1 call.lower_inputs.pc call.lower_grants
   rw [lower_execution] at two

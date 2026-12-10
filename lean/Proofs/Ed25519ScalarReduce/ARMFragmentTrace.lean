@@ -1,6 +1,6 @@
 import Proofs.Ed25519ScalarReduce.ARMStart
 import Proofs.Ed25519ScalarReduce.ARMFinalize
-import Proofs.Ed25519PublicKey.ARM64SnapshotTrace
+import Proofs.Ed25519ScalarReduce.ARMCopyFacts
 
 namespace Crypto.Ed25519.ScalarReduce.ARM64
 
@@ -8,8 +8,6 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
 open Crypto.ARM64.Imported
-open Crypto.Ed25519.PublicKey.ARM64
-  (CoordinateSnapshotGrant snapshotEvents snapshotCoordinate snapshotSrc snapshotDst)
 open Crypto.Poly1305.ARM64 (nextEvent emptyEvents addImm subImm callerEnter)
 open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append frameEnterEvents save_code_events enteredState enter_code)
 

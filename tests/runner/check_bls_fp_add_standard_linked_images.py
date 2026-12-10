@@ -270,6 +270,17 @@ def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
     return receipt
 
 
+def check_all_profiles(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
+                       lld_link="lld-link", ld64="ld64.lld"):
+    baseline, models = verify(build, nm, objdump, lld, lld_link, ld64)
+    accelerated, fast = verify(build, nm, objdump, lld, lld_link, ld64, accelerated=True)
+    require(all(fast[isa] == models[isa] for isa in fast),
+            "accelerated Fp-add code or modulus placement differs from baseline")
+    require((root / IMAGE).read_text(encoding="utf-8") == image_source(models),
+            "BLS Fp add linked images differ from the checked Lean source")
+    return baseline | {target + "-sha": binding for target, binding in accelerated.items()}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
@@ -278,8 +289,13 @@ if __name__ == "__main__":
     parser.add_argument("--lld", default="ld.lld")
     parser.add_argument("--lld-link", default="lld-link")
     parser.add_argument("--ld64-lld", default="ld64.lld")
-    parser.add_argument("--accelerated", action="store_true")
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--accelerated", action="store_true")
+    profiles.add_argument("--all-profiles", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(check(args.build, args.nm, ROOT, objdump=args.objdump,
-                           lld=args.lld, lld_link=args.lld_link, ld64=args.ld64_lld, accelerated=args.accelerated),
-                     indent=2, sort_keys=True))
+    tools = dict(objdump=args.objdump, lld=args.lld, lld_link=args.lld_link, ld64=args.ld64_lld)
+    if args.all_profiles:
+        reports = check_all_profiles(args.build, args.nm, ROOT, **tools)
+    else:
+        reports = check(args.build, args.nm, ROOT, **tools, accelerated=args.accelerated)
+    print(json.dumps(reports, indent=2, sort_keys=True))

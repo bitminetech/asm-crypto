@@ -3,7 +3,7 @@ import Proofs.BlsG1Neg.ARM64ActualGrants
 namespace Crypto.BlsG1Neg.ARM64Actual
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsG1Neg.ARM64 (Word wholePoint coordinate coordinate_valid coordinate_inside)
-open Crypto.HMACSHA256.ARM64 (frameMem writeWords_canRead writeWords_outside)
+open Crypto.HMACSHA256.ARM64 (writeWords_canRead writeWords_outside)
 
 theorem Invocation.readable {base : Word} (c : Invocation base) {address : Word} {width : Nat}
     (before : c.cpu.mem.canRead address width = true) : (prepared c.cpu).mem.canRead address width = true := by

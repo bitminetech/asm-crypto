@@ -23,7 +23,7 @@ class BlsG1DoubleRegistrationTests(unittest.TestCase):
 
     def test_only_doubling_is_in_scope(self):
         statement = expected_statement(BLS_G1_DOUBLE)
-        self.assertEqual(statement.count("bls_g1_double_standard.equal"), 4)
+        self.assertEqual(statement.count("bls_g1_double.equal"), 4)
         self.assertEqual(len(BLS_G1_DOUBLE.claims), 13)
         self.assertEqual(len(BLS_G1_DOUBLE.theorems), 4)
         self.assertIn("G1.double", statement)

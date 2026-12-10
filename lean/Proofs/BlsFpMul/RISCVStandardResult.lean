@@ -21,7 +21,7 @@ def expected (s : CPU) := ethlibBytes (encoded (readLimbs s.mem (leftRegion s).b
 
 def stableRegisters : List Reg := [3, 4, 25, 26, 27]
 
-structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
+structure CallResult {base : Addr} (c : Call base) (out : CPU) : Prop where
   output : encoded (readLimbs out.mem (resultRegion c.cpu).base) = expected c.cpu
   status : out.reg 10 = 0
   pc : out.pc = c.cpu.reg 1
@@ -37,7 +37,7 @@ private theorem decode (w : Words) : ofLE (encoded w) = w.value := by
 
 set_option maxHeartbeats 5000000 in
 set_option maxRecDepth 12000 in
-private theorem serial_reference {base : Addr} (c : Invocation base) {serial : CPU} {answer : Words}
+private theorem serial_reference {base : Addr} (c : Call base) {serial : CPU} {answer : Words}
     (result : SerialResult c.cpu serial answer) : encoded answer = expected c.cpu := by
   have left := load_limbs_outside c.cpu c.regions.stack (leftRegion c.cpu) c.regions.left c.regions.leftSeparate
     (by change 48 ≤ 48; decide)
@@ -54,7 +54,7 @@ private theorem serial_reference {base : Addr} (c : Invocation base) {serial : C
   exact congrArg (toLE 48) reference
 
 set_option maxRecDepth 22000 in
-private theorem retained {base : Addr} (c : Invocation base) {events : List (List Access)}
+private theorem retained {base : Addr} (c : Call base) {events : List (List Access)}
     (path : Replay Standard.riscvInstructions base c.cpu stagedCode events (execute stagedCode c.cpu))
     (r : Reg) (keep : r ∈ stableRegisters) : (execute stagedCode c.cpu).reg r = c.cpu.reg r := by
   apply path.keeps_register r
@@ -62,7 +62,7 @@ private theorem retained {base : Addr} (c : Invocation base) {events : List (Lis
   intro op member
   simpa only [Bool.not_eq_true', beq_eq_false_iff_ne] using List.all_eq_true.mp (checked r keep) op member
 
-private theorem result_words {base : Addr} (c : Invocation base) {final out : CPU} {answer : Words}
+private theorem result_words {base : Addr} (c : Call base) {final out : CPU} {answer : Words}
     (agree : BorrowAgreement (scope base c.cpu).protected final out) (serial : SerialResult c.cpu final answer) :
     readLimbs out.mem (resultRegion c.cpu).base = answer := by
   have readWord (i : Fin 6) : out.mem.read64 ((resultRegion c.cpu).base + BitVec.ofNat 64 (8 * i.val)) = nthWord answer i.val := by
@@ -89,9 +89,9 @@ private theorem result_words {base : Addr} (c : Invocation base) {final out : CP
   simp [readLimbs, nthWord] at a b d e f g ⊢
   exact ⟨a, b, d, e, f, g⟩
 
-theorem result_from_agreement {base : Addr} (c : Invocation base) {out : CPU} {events : List (List Access)}
+theorem call_result_from_agreement {base : Addr} (c : Call base) {out : CPU} {events : List (List Access)}
     (path : Replay Standard.riscvInstructions base c.cpu stagedCode events (execute stagedCode c.cpu))
-    (agree : BorrowAgreement (scope base c.cpu).protected (execute stagedCode c.cpu) out) : Result c out := by
+    (agree : BorrowAgreement (scope base c.cpu).protected (execute stagedCode c.cpu) out) : CallResult c out := by
   let final := execute stagedCode c.cpu
   obtain ⟨answer, value⟩ := serial_effect c.cpu c.inputs
   have oracle : SerialResult c.cpu final answer := value
@@ -116,5 +116,14 @@ theorem result_from_agreement {base : Addr} (c : Invocation base) {out : CPU} {e
     rw [oracle.memory, writeLimbs]
     refine (writeWords_outside _ _ _ _ _ (caller_outside_delta _ c.regions.result p offResult)).trans ?_
     exact save_outside c.cpu c.regions.stack p offStack
+
+
+abbrev Result {base : Addr} (c : Invocation base) (out : CPU) : Prop :=
+  CallResult c.toCall out
+
+theorem result_from_agreement {base : Addr} (c : Invocation base) {out : CPU} {events : List (List Access)}
+    (path : Replay Standard.riscvInstructions base c.cpu stagedCode events (execute stagedCode c.cpu))
+    (agree : BorrowAgreement (scope base c.cpu).protected (execute stagedCode c.cpu) out) : Result c out :=
+  call_result_from_agreement c.toCall path agree
 
 end Crypto.BlsFpMul.RISCV64.StandardCall

@@ -20,10 +20,12 @@ class Ed25519FeAddRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(set(ED25519_FE_ADD.claims), {
+        baseline = {
             "linux-arm64", "linux-riscv64", "linux-x86_64", "macos-arm64",
             "macos-x86_64", "windows-arm64", "windows-x86_64",
-        })
+        }
+        self.assertEqual(set(ED25519_FE_ADD.claims), baseline | {x + "-sha" for x in baseline if x != "linux-riscv64"})
+        self.assertEqual(scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"], "1300")
         claims = {target: set(claim["theorems"]) for target, claim in ED25519_FE_ADD.claims.items()}
         self.assertTrue(all(functions == {"crypto_ed25519_fe_add"} for functions in claims.values()))
         graph = {"crypto_ed25519_fe_add": {"crypto_ed25519_public_key"}, "crypto_ed25519_fe_sub": {"crypto_ed25519_public_key"}}

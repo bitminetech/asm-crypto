@@ -54,21 +54,21 @@ theorem prepared_registers (s : CPU) :
     simp (config := {decide := true}) [CPU.reg, CPU.put]
   exact ⟨(put _).1.trans sp, (put _).2.1.trans (congrArg (· + 48#64) dst), (put _).2.2.trans sp⟩
 
-theorem prepared_pc (s : CPU) : (prepared s).pc = s.pc + 116#64 := by
-  have x : (firstCopy s).pc = s.pc + 56#64 := by
+theorem prepared_pc (s : CPU) : (prepared s).pc = s.pc + 96#64 := by
+  have x : (firstCopy s).pc = s.pc + 36#64 := by
     change (copyRun .x (entered s)).pc = _
     rw [(copy_outcome .x (entered s)).1]
-    change s.pc + 32#64 + 6#64 + 18#64 = _
+    change s.pc + 12#64 + 6#64 + 18#64 = _
     simp only [BitVec.add_assoc]; rfl
-  have z : (secondCopy s).pc = s.pc + 84#64 := by
+  have z : (secondCopy s).pc = s.pc + 64#64 := by
     change (copyRun .z (firstCopy s)).pc = _
     rw [(copy_outcome .z (firstCopy s)).1, x]
-    change s.pc + 56#64 + 10#64 + 18#64 = _
+    change s.pc + 36#64 + 10#64 + 18#64 = _
     simp only [BitVec.add_assoc]; rfl
-  have y : (staged s).pc = s.pc + 110#64 := by
+  have y : (staged s).pc = s.pc + 90#64 := by
     change (copyRun .y (secondCopy s)).pc = _
     rw [(copy_outcome .y (secondCopy s)).1, z]
-    change s.pc + 84#64 + 8#64 + 18#64 = _
+    change s.pc + 64#64 + 8#64 + 18#64 = _
     simp only [BitVec.add_assoc]; rfl
   change (staged s).pc + 6#64 = _
   rw [y, BitVec.add_assoc]; rfl

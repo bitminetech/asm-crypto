@@ -9,9 +9,9 @@ open Crypto.X86_64 (byteView Environment)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.Keccak256 (byteLength)
 
-def frameRegion (s : Cpu) : Region := ⟨s.regs.get .rsp - 112#64, 112⟩
+def frameRegion (s : Cpu) : Region := ⟨s.regs.get .rsp - 64#64, 64⟩
 def returnRegion (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
-def wrapperRegion (base : Val) : Region := ⟨base, 328⟩
+def wrapperRegion (base : Val) : Region := ⟨base, 301⟩
 def childBase (accelerated : Bool) (base : Val) : Val := base + BitVec.ofInt 64 (childDelta accelerated)
 def childRegion (accelerated : Bool) (base : Val) : Region := ⟨childBase accelerated base, 147⟩
 def constantRegion (accelerated : Bool) (base : Val) : Region :=
@@ -22,7 +22,7 @@ def scope (accelerated : Bool) (base : Val) (s : Cpu) : BorrowScope where
   exclusive p := (wholePoint (xDestination s)).Contains p ∨ (frameRegion s).Contains p
 
 /-- Public disjoint G1-negation invocation for the exact x86 profile images. -/
-structure Invocation (accelerated : Bool) (base : Val) where
+structure Caller (accelerated : Bool) (base : Val) where
   cpu : Cpu
   authority : Authority
   pc : cpu.rip = base
@@ -51,6 +51,8 @@ structure Invocation (accelerated : Bool) (base : Val) where
     (frameRegion cpu).Contains p ∨ (constantRegion accelerated base).Contains p →
     canonical p = true ∧ authority.readable p
   permitsWrite : ∀ p, (scope accelerated base cpu).exclusive p → canonical p = true ∧ authority.writable p
+
+structure Invocation (accelerated : Bool) (base : Val) extends Caller accelerated base where
   permissions : ScopedAuthority (scope accelerated base cpu) authority
   nonWritableCode : ∀ p, authority.executable p → ¬authority.writable p
 
@@ -58,31 +60,28 @@ def Invocation.Environment {accelerated : Bool} {base : Val} (c : Invocation acc
   Crypto.X86_64.Environment (scope accelerated base c.cpu)
 
 private theorem frame_piece_valid (s : Cpu) (valid : (frameRegion s).Valid)
-    (off width : Nat) (positive : off < 112) (bound : off + width ≤ 112) :
+    (off width : Nat) (positive : off < 64) (bound : off + width ≤ 64) :
     (⟨(frameRegion s).base + BitVec.ofNat 64 off, width⟩ : Region).Valid := by
-  have n : (frameRegion s).base.toNat + 112 ≤ 2 ^ 64 := valid
+  have n : (frameRegion s).base.toNat + 64 ≤ 2 ^ 64 := valid
   change ((frameRegion s).base + BitVec.ofNat 64 off).toNat + width ≤ 2 ^ 64
   rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : off < 2 ^ 64),
     Nat.mod_eq_of_lt (by omega : (frameRegion s).base.toNat + off < 2 ^ 64)]
   omega
 
 theorem frame_piece_inside (s : Cpu) (valid : (frameRegion s).Valid)
-    (off width : Nat) (positive : off < 112) (bound : off + width ≤ 112) (p : Val)
+    (off width : Nat) (positive : off < 64) (bound : off + width ≤ 64) (p : Val)
     (inside : (⟨(frameRegion s).base + BitVec.ofNat 64 off, width⟩ : Region).Contains p) :
     (frameRegion s).Contains p := by
-  have n : (frameRegion s).base.toNat + 112 ≤ 2 ^ 64 := valid
+  have n : (frameRegion s).base.toNat + 64 ≤ 2 ^ 64 := valid
   change ((frameRegion s).base + BitVec.ofNat 64 off).toNat ≤ p.toNat ∧
     p.toNat < ((frameRegion s).base + BitVec.ofNat 64 off).toNat + width at inside
   rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : off < 2 ^ 64),
     Nat.mod_eq_of_lt (by omega : (frameRegion s).base.toNat + off < 2 ^ 64)] at inside
-  change (frameRegion s).base.toNat ≤ p.toNat ∧ p.toNat < (frameRegion s).base.toNat + 112
+  change (frameRegion s).base.toNat ≤ p.toNat ∧ p.toNat < (frameRegion s).base.toNat + 64
   omega
 
 theorem stage_frame (s : Cpu) : stageAddress s = (frameRegion s).base + 8#64 := by
   simp only [stageAddress, frameRegion]
-  bv_decide
-theorem saved_frame (s : Cpu) : savedAddress s = (frameRegion s).base + 64#64 := by
-  simp only [savedAddress, frameRegion, Crypto.HMACSHA256.X86_64.savedBase]
   bv_decide
 theorem link_frame (s : Cpu) : linkAddress s = (frameRegion s).base := rfl
 
@@ -104,10 +103,10 @@ theorem Invocation.yDomain {accelerated : Bool} {base : Val} (c : Invocation acc
     apply c.disjoint p
     exact ⟨Crypto.BlsG1Neg.ARM64.coordinate_inside c.sourceExtent i both.1,
       Crypto.BlsG1Neg.ARM64.coordinate_inside c.destinationExtent j both.2⟩
-  have frameValid (off width : Nat) (positive : off < 112) (bound : off + width ≤ 112) :
+  have frameValid (off width : Nat) (positive : off < 64) (bound : off + width ≤ 64) :
       (⟨(frameRegion s).base + BitVec.ofNat 64 off, width⟩ : Region).Valid :=
     frame_piece_valid s c.frameExtent off width positive bound
-  have sourceFrame (i : Fin 3) (off width : Nat) (positive : off < 112) (bound : off + width ≤ 112) :
+  have sourceFrame (i : Fin 3) (off width : Nat) (positive : off < 64) (bound : off + width ≤ 64) :
       (Crypto.BlsG1Neg.copyRegion (Crypto.BlsG1Neg.ARM64.coordinate (xSource s) i) 6).Disjoint
       (⟨(frameRegion s).base + BitVec.ofNat 64 off, width⟩ : Region) := by
     intro p both
@@ -117,7 +116,7 @@ theorem Invocation.yDomain {accelerated : Bool} {base : Val} (c : Invocation acc
   have stageLink : (Crypto.BlsG1Neg.copyRegion (stageAddress s) 6).Disjoint
       (⟨linkAddress s, 8⟩ : Region) := by
     intro p both
-    have n : (frameRegion s).base.toNat + 112 ≤ 2^64 := c.frameExtent
+    have n : (frameRegion s).base.toNat + 64 ≤ 2^64 := c.frameExtent
     rw [stage_frame, link_frame] at both
     change (((frameRegion s).base + 8#64).toNat ≤ p.toNat ∧
         p.toNat < ((frameRegion s).base + 8#64).toNat + 48) ∧
@@ -125,21 +124,19 @@ theorem Invocation.yDomain {accelerated : Bool} {base : Val} (c : Invocation acc
     rw [BitVec.toNat_add, show (8#64).toNat = 8 from rfl,
       Nat.mod_eq_of_lt (by omega)] at both
     omega
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, stageLink⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, stageLink⟩
   · simpa [xSource, Crypto.BlsG1Neg.ARM64.coordinate, Crypto.BlsG1Neg.copyRegion] using validSrc 0
   · simpa [xDestination, Crypto.BlsG1Neg.ARM64.coordinate, Crypto.BlsG1Neg.copyRegion] using validDst 0
   · simpa [zSource, xSource, Crypto.BlsG1Neg.ARM64.coordinate] using validSrc 2
   · simpa [zDestination, xDestination, Crypto.BlsG1Neg.ARM64.coordinate] using validDst 2
   · simpa [ySource, xSource, Crypto.BlsG1Neg.ARM64.coordinate] using validSrc 1
   · simpa [stage_frame, Crypto.BlsG1Neg.copyRegion] using frameValid 8 48 (by decide) (by decide)
-  · simpa [saved_frame, Crypto.BlsG1Neg.copyRegion] using frameValid 64 48 (by decide) (by decide)
   · simpa [link_frame] using frameValid 0 8 (by decide) (by decide)
   · simpa [xSource, xDestination, Crypto.BlsG1Neg.ARM64.coordinate] using srcDst 0 0
   · simpa [zSource, zDestination, xSource, xDestination, Crypto.BlsG1Neg.ARM64.coordinate] using srcDst 2 2
   · simpa [ySource, xSource, stage_frame, Crypto.BlsG1Neg.ARM64.coordinate, Crypto.BlsG1Neg.copyRegion] using sourceFrame 1 8 48 (by decide) (by decide)
   · simpa [ySource, xSource, xDestination, Crypto.BlsG1Neg.ARM64.coordinate] using srcDst 1 0
   · simpa [ySource, zDestination, xSource, xDestination, Crypto.BlsG1Neg.ARM64.coordinate] using srcDst 1 2
-  · simpa [ySource, xSource, saved_frame, Crypto.BlsG1Neg.ARM64.coordinate, Crypto.BlsG1Neg.copyRegion] using sourceFrame 1 64 48 (by decide) (by decide)
 
 #print axioms Invocation.yDomain
 end Crypto.BlsG1Neg.X86Profiles

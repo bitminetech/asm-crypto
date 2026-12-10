@@ -17,7 +17,7 @@ private theorem Invocation.outputStage {base : Addr} (c : Invocation base) (i : 
     coordinate_inside c.outputExtent i (by simpa [coordinateRegion, copyRegion] using both.1)⟩
 
 private theorem Invocation.inputSaved {base : Addr} (c : Invocation base) (i : Fin 3) :
-    (copyRegion (coordinate (source c.cpu) i) 6).Disjoint (copyRegion (frameBase c.cpu + 48#64) 13) := by
+    (copyRegion (coordinate (source c.cpu) i) 6).Disjoint (copyRegion (frameBase c.cpu + 48#64) 3) := by
   intro p both
   apply c.separation p (.inr (.inr (.inr (coordinate_inside c.inputExtent i (by simpa [coordinateRegion, copyRegion] using both.1)))))
   exact .inr (c.savedInside p (by simpa [savedRegion, copyRegion] using both.2))
@@ -32,7 +32,7 @@ theorem Invocation.serialValue {base : Addr} (c : Invocation base) :
     simpa [copyRegion, coordinateRegion] using coordinate_valid c.inputExtent i
   have outv (i : Fin 3) : (copyRegion (coordinate (destination c.cpu) i) 6).Valid := by
     simpa [copyRegion, coordinateRegion] using coordinate_valid c.outputExtent i
-  have sv : (copyRegion (frameBase c.cpu + 48#64) 13).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
+  have sv : (copyRegion (frameBase c.cpu + 48#64) 3).Valid := by simpa [copyRegion, savedRegion] using c.savedValid
   have stv : (copyRegion (frameBase c.cpu) 6).Valid := by simpa [copyRegion, stageRegion] using c.stageValid
   apply Crypto.BlsG1Neg.result_of_coordinates
   · unfold pointAt
@@ -49,7 +49,7 @@ theorem Invocation.serialValue {base : Addr} (c : Invocation base) :
     have apart : (copyRegion (destination c.cpu) 6).Disjoint (copyRegion (destination c.cpu + 96#64) 6) := by
       simpa [copyRegion, coordinateRegion, coordinate] using Crypto.BlsG1Neg.ARM64.coordinates_disjoint c.outputExtent (by decide : (0 : Fin 3) ≠ 2)
     rw [c0, separate_words _ x0 zValid apart, copied_words, frameMemory]
-    simp only [show Crypto.BlsG1Neg.RISCV64.saved.length = 13 by decide, c0]
+    simp only [show frameSaved.length = 3 by decide, c0]
     exact separate_words _ (by simpa [c0] using inv 0) sv (by simpa [c0] using c.inputSaved 0)
   · unfold pointAt Crypto.BlsFpNeg.Result
     have y : readWords (complete c.cpu).mem (coordinate (destination c.cpu) 1) =
@@ -81,7 +81,7 @@ theorem Invocation.serialValue {base : Addr} (c : Invocation base) :
     have apart : (copyRegion (source c.cpu + 96#64) 6).Disjoint (copyRegion (destination c.cpu) 6) := by
       simpa [copyRegion, coordinateRegion, coordinate] using c.coordinate_disjoint 2 0
     rw [separate_words _ in2 out0 apart, frameMemory]
-    simp only [show Crypto.BlsG1Neg.RISCV64.saved.length = 13 by decide, c2]
+    simp only [show frameSaved.length = 3 by decide, c2]
     exact separate_words _ in2 sv saved
 
 

@@ -1,11 +1,13 @@
 import Proofs.BlsFpSqrt.X86StandardSquareScope
 import Proofs.X25519Invert.X86Platform
+import Proofs.BlsFp6Mul.X86Authority
 namespace Crypto.BlsFpSqrt.X86_64.Standard
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event Environment ReportedAccess platformState)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.Keccak256 (byteLength)
+open Crypto.BlsFp6Mul.X86_64 (Subset)
 
 inductive Native {fast : Bool} {base : Val} (c : Invocation fast base) : Cpu → List Event → Cpu → Prop where
   | done (s : Cpu) : Native c s [] s
@@ -16,10 +18,12 @@ inductive Native {fast : Bool} {base : Val} (c : Invocation fast base) : Cpu →
       (rest : Native c t back out) : Native c s (front ++ back) out
   | baseline {s t out : Cpu} {front back : List Event} {authority : Authority}
       (profile : fast = false) (rights : ScopedAuthority (scope fast base c.cpu) authority)
+      (subset : Subset authority c.authority)
       (execute : Crypto.BlsFpMul.X86_64.StandardCall.Replay (multiplyAt false base) authority s Crypto.BlsFpMul.X86_64.StandardCall.stagedCode front t)
       (rest : Native c t back out) : Native c s (front ++ back) out
   | accelerated {s t out : Cpu} {front back : List Event} {authority : Authority}
       (profile : fast = true) (rights : ScopedAuthority (scope fast base c.cpu) authority)
+      (subset : Subset authority c.authority)
       (execute : Crypto.BlsFpMul.X86_64.ADX.Replay (multiplyAt true base) authority s Crypto.BlsFpMul.X86_64.ADX.stagedCode front t)
       (rest : Native c t back out) : Native c s (front ++ back) out
 
@@ -29,8 +33,8 @@ theorem Native.append {fast : Bool} {base : Val} {c : Invocation fast base} {s t
   | done => exact after
   | wrapper execute _ ih => rw [List.append_assoc]; exact .wrapper execute (ih after)
   | power run _ ih => rw [List.append_assoc]; exact .power run (ih after)
-  | baseline profile cap run _ ih => rw [List.append_assoc]; exact .baseline profile cap run (ih after)
-  | accelerated profile cap run _ ih => rw [List.append_assoc]; exact .accelerated profile cap run (ih after)
+  | baseline profile cap sub run _ ih => rw [List.append_assoc]; exact .baseline profile cap sub run (ih after)
+  | accelerated profile cap sub run _ ih => rw [List.append_assoc]; exact .accelerated profile cap sub run (ih after)
 
 theorem code_held {fast : Bool} {base : Val} (c : Invocation fast base) (i : Image) (j : Nat)
     (fits : j < byteLength (imageInstructions fast i)) :
@@ -82,7 +86,7 @@ theorem Native.scheduled {fast : Bool} {base : Val} {c : Invocation fast base} {
     obtain ⟨middle, began, holds⟩ := first.scheduled env (child_authority_parent c) (code_held c .power) baselineCode adxCode tick m same
     obtain ⟨final, finish, held⟩ := ih (tick + front.length) middle holds
     exact ⟨final, .power began finish, held⟩
-  | @baseline s t out front back auth profile cap first rest ih =>
+  | @baseline s t out front back auth profile cap sub first rest ih =>
     have code : ∀ j < byteLength Crypto.BlsFpMul.Standard.x86Instructions,
         (scope fast base c.cpu).protected (multiplyAt false base + BitVec.ofNat 64 j) := by
       subst fast
@@ -90,7 +94,7 @@ theorem Native.scheduled {fast : Bool} {base : Val} {c : Invocation fast base} {
     obtain ⟨middle, began, holds⟩ := first.scheduled env cap code tick m same
     obtain ⟨final, finish, held⟩ := ih (tick + front.length) middle holds
     exact ⟨final, .baseline profile began finish, held⟩
-  | @accelerated s t out front back auth profile cap first rest ih =>
+  | @accelerated s t out front back auth profile cap sub first rest ih =>
     have code : ∀ j < byteLength Crypto.BlsFpMul.Standard.x86ADXInstructions,
         (scope fast base c.cpu).protected (multiplyAt true base + BitVec.ofNat 64 j) := by
       subst fast
@@ -114,12 +118,12 @@ theorem Native.borrowed {fast : Bool} {base : Val} {c : Invocation fast base} {s
     rcases List.mem_append.mp found with before | after
     · exact began.borrowed (child_authority_parent c) e before
     · exact ih e after
-  | baseline _ rights began rest ih =>
+  | baseline _ rights _ began rest ih =>
     intro e found
     rcases List.mem_append.mp found with before | after
     · exact began.borrowed_accesses rights e before
     · exact ih e after
-  | accelerated _ rights began rest ih =>
+  | accelerated _ rights _ began rest ih =>
     intro e found
     rcases List.mem_append.mp found with before | after
     · exact began.borrowed_accesses rights e before
@@ -139,6 +143,6 @@ theorem Native.platform {fast : Bool} {base : Val} {c : Invocation fast base} {s
   | done => rfl
   | wrapper first rest ih => exact ih.trans (wrapper_platform first)
   | power first rest ih => exact ih.trans first.platform
-  | baseline _ _ first rest ih => exact ih.trans first.platform
-  | accelerated _ _ first rest ih => exact ih.trans first.platform
+  | baseline _ _ _ first rest ih => exact ih.trans first.platform
+  | accelerated _ _ _ first rest ih => exact ih.trans first.platform
 end Crypto.BlsFpSqrt.X86_64.Standard

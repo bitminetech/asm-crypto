@@ -100,9 +100,9 @@ theorem squares_paired {fast : Bool} {base : Val} {c d : Invocation fast base} {
       decide +kernel
     refine ⟨x, y, first ++ (eventsS ++ []), count, ⟨?_, square_done left.value codeS resultS⟩,
       ⟨?_, square_done right.value codeT resultT⟩⟩
-    · exact .wrapper firstS (.baseline rfl (square_authority_parent left.value) productS (.done x))
+    · exact .wrapper firstS (.baseline rfl (square_authority_parent left.value) (by exact ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩) productS (.done x))
     · rw [sameEvents]
-      exact .wrapper firstT (.baseline rfl (square_authority_parent right.value) productT (.done y))
+      exact .wrapper firstT (.baseline rfl (square_authority_parent right.value) (by exact ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩) productT (.done y))
   | true =>
     have codeS : Crypto.BlsFpMul.X86_64.ADX.loaded (multiplyAt true base) (squareEntry true base s) := by
       simpa [imageInstructions, Crypto.X86_64.FieldReplay.loaded, Crypto.BlsFpMul.X86_64.ADX.loaded] using square_image left.value
@@ -120,8 +120,8 @@ theorem squares_paired {fast : Bool} {base : Val} {c d : Invocation fast base} {
       decide +kernel
     refine ⟨x, y, first ++ (eventsS ++ []), count, ⟨?_, square_adx_done left.value codeS resultS⟩,
       ⟨?_, square_adx_done right.value codeT resultT⟩⟩
-    · exact .wrapper firstS (.accelerated rfl (square_adx_authority_parent left.value) productS (.done x))
+    · exact .wrapper firstS (.accelerated rfl (square_adx_authority_parent left.value) (by exact ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩) productS (.done x))
     · rw [sameEvents]
-      exact .wrapper firstT (.accelerated rfl (square_adx_authority_parent right.value) productT (.done y))
+      exact .wrapper firstT (.accelerated rfl (square_adx_authority_parent right.value) (by exact ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩) productT (.done y))
 
 end Crypto.BlsFpSqrt.X86_64.Standard

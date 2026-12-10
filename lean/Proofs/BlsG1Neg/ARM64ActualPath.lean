@@ -11,13 +11,13 @@ open Crypto.ChaCha20.ARM64 (execute)
 set_option maxRecDepth 8192 in
 theorem prefix_decodes : checkStraightLine (routineImage image) 0 beforeCall = true := by decide +kernel
 set_option maxRecDepth 8192 in
-theorem suffix_decodes : checkStraightLine (routineImage image) 148 afterCall = true := by decide +kernel
+theorem suffix_decodes : checkStraightLine (routineImage image) 136 afterCall = true := by decide +kernel
 
 def samePlatform (s t : Arm64.State) : Prop :=
   t.vregs = s.vregs ∧ t.fpsr = s.fpsr ∧ t.tpidrEl0 = s.tpidrEl0 ∧ t.readReg64 .x18 = s.readReg64 .x18
 
 private theorem call_register_frame (base : Word) (s : Arm64.State)
-    (site : s.pc = base + BitVec.ofNat 64 144) :
+    (site : s.pc = base + BitVec.ofNat 64 132) :
     RegisterFrame (fun n => n == 18) s (runDecoded [call] s) := by
   rw [call_effect base _ site]
   refine ⟨?_, rfl, rfl, rfl⟩
@@ -29,7 +29,7 @@ private theorem call_register_frame (base : Word) (s : Arm64.State)
 
 set_option maxRecDepth 8192 in
 theorem serial_platform (base : Word) (s : Arm64.State)
-    (site : (prepared s).pc = base + BitVec.ofNat 64 144) : samePlatform s (complete s) := by
+    (site : (prepared s).pc = base + BitVec.ofNat 64 132) : samePlatform s (complete s) := by
   have first : RegisterFrame (fun n => n == 18) s (prepared s) :=
     decoded_register_frame _ beforeCall s (by decide +kernel)
   have jump : RegisterFrame (fun n => n == 18) (prepared s) (called s) :=
@@ -69,7 +69,7 @@ theorem actual_path {base : Word} (c : Invocation base) : ∃ first middle last,
   obtain ⟨a, early⟩ := fragment_replay prefix_decodes pc c.wrapperImage (p.live.trans c.live)
   have liveWrapper := early.keeps_code (checkStraightLine_permitted prefix_decodes) c.wrapperImage
   have calleeLoaded := keep_loaded early (checkStraightLine_permitted prefix_decodes) c.childImage
-  have site : (prepared c.cpu).pc = base + 144#64 := by rw [p.pc, c.pc]
+  have site : (prepared c.cpu).pc = base + 132#64 := by rw [p.pc, c.pc]
   have enters := fetched_call site (p.live.trans c.live) liveWrapper
   have sameMem : (called c.cpu).mem = (prepared c.cpu).mem := branch.memory.trans p.memory.symm
   have atCallee : (Crypto.BlsFpNeg.ARM64.Standard.Actual.image (childBase base)).CodeLoaded (called c.cpu).mem := by

@@ -37,20 +37,20 @@ private theorem restore_data (s : CPU) (slots : List (Reg × Nat))
     simp [observed]
 
 private theorem epilogue_data (s : CPU)
-    (aligned : (s.reg 2#5).toNat % 8 = 0) (readable : s.mem.canRead (s.reg 2#5) 160 = true) :
+    (aligned : (s.reg 2#5).toNat % 8 = 0) (readable : s.mem.canRead (s.reg 2#5) 112 = true) :
     DataGrants afterCall s := by
   have start : (clearStatus s).reg 2#5 = s.reg 2#5 := by
     change (s.put 10#5 0#64).reg 2#5 = _
     simp (config := {decide := true})
-  have restored : DataGrants (restoreLoads saved.zipIdx) (clearStatus s) := by
+  have restored : DataGrants (restoreLoads frameSaved.zipIdx) (clearStatus s) := by
     apply restore_data _ _ (by decide +kernel)
     intro slot seen
-    have bound : slot.2 < 13 := by
-      have all := List.all_eq_true.mp (show (saved.zipIdx.all (fun p => decide (p.2 < 13))) = true by decide +kernel)
+    have bound : slot.2 < 3 := by
+      have all := List.all_eq_true.mp (show (frameSaved.zipIdx.all (fun p => decide (p.2 < 3))) = true by decide +kernel)
       exact of_decide_eq_true (all slot seen)
-    have fits : InRegion (s.reg 2#5) 160 (s.reg 2#5 + BitVec.ofNat 64 (48 + 8 * slot.2)) .double := by
+    have fits : InRegion (s.reg 2#5) 112 (s.reg 2#5 + BitVec.ofNat 64 (48 + 8 * slot.2)) .double := by
       refine ⟨48 + 8 * slot.2, ?_, ?_, rfl⟩
-      · change 48 + 8 * slot.2 + 8 ≤ 160
+      · change 48 + 8 * slot.2 + 8 ≤ 112
         omega
       · change (48 + 8 * slot.2) % 8 = 0
         omega
@@ -59,7 +59,7 @@ private theorem epilogue_data (s : CPU)
     rw [equalMem]
     exact fits.permitted_read aligned readable
   have split : afterCall = [scalar (.addi 10 0 0) 2] ++
-      (restoreLoads saved.zipIdx ++ [scalar (.addi 2 2 160) 2, scalar .ret 2]) := rfl
+      (restoreLoads frameSaved.zipIdx ++ [scalar (.addi 2 2 112) 2, scalar .ret 2]) := rfl
   have status : execute [scalar (.addi 10 0 0) 2] s = clearStatus s := status_instruction s
   rw [split, dataGrants_append, status, dataGrants_append]
   exact ⟨⟨rfl, True.intro⟩, restored, ⟨rfl, rfl, True.intro⟩⟩
@@ -67,9 +67,9 @@ private theorem epilogue_data (s : CPU)
 theorem epilogue_grants {base : Addr} (c : Invocation base) :
     DataGrants afterCall (afterFp c.cpu) := by
   have child := c.childSerial
-  have readable : c.cpu.mem.canRead (frameBase c.cpu) 160 = true := by
+  have readable : c.cpu.mem.canRead (frameBase c.cpu) 112 = true := by
     simpa only [BitVec.add_zero] using caller_region_read _ _ c.frameExtent
-      (fun p h => c.readable p (.inr (.inl h))) 0 160 (show 0 + 160 ≤ 160 by decide)
+      (fun p h => c.readable p (.inr (.inl h))) 0 112 (show 0 + 112 ≤ 112 by decide)
   apply epilogue_data _ ?_ ?_
   · rw [child.2.2.1, frameBase, BitVec.sub_eq_add_neg, BitVec.toNat_add,
       Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2 ^ 64), Nat.add_mod]

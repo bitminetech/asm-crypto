@@ -72,7 +72,6 @@ structure Invocation (base : Addr) where
   inverse : cpu.mem.read64 ((constantsRegion base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   childConstants : readLimbs cpu.mem (childConstantsRegion base).base = modulusWords
   childInverse : cpu.mem.read64 ((childConstantsRegion base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected

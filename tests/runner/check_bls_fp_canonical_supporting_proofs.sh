@@ -8,7 +8,7 @@ rm -f "$output/bls-fp-canonical-status.json" "$output/checked-equal-bls-fp-canon
 python3 -I tests/runner/check_lean_dependencies.py > "$output/bls-fp-canonical-dependencies.json"
 python3 tests/runner/generate_bls_fp_canonical_standard_sail.py --check
 lake build +Proofs.BlsFpCanonicalStandardEqual:olean +Proofs.SailClaimAudit:olean
-lake env lean tests/runner/lean/CheckBlsFpCanonicalStandard.lean > "$output/bls-fp-canonical-axioms.log"
+lake env lean tests/runner/lean/CheckBlsFpCanonicalAmbient.lean > "$output/bls-fp-canonical-axioms.log"
 python3 -I tests/runner/check_bls_fp_canonical_standard_images.py > "$output/bls-fp-canonical-artifacts.json"
-python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFpCanonicalStandardEqual "$output/bls-fp-canonical-axioms.log" --isa-module ARM64 Proofs.BlsFpCanonical.ARMStandardEqual --isa-module RISCV64 Proofs.BlsFpCanonical.RISCVStandardEqual --isa-module X86_64 Proofs.BlsFpCanonicalStandardEqual > "$output/bls-fp-canonical-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFpCanonicalStandardEqual "$output/bls-fp-canonical-axioms.log" --isa-module ARM64 Proofs.BlsFpCanonical.ARMAmbient --isa-module RISCV64 Proofs.BlsFpCanonical.RISCVAmbient --isa-module X86_64 Proofs.BlsFpCanonicalStandardEqual > "$output/bls-fp-canonical-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --bls-fp-canonical

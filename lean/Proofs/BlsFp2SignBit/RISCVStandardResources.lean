@@ -82,14 +82,6 @@ theorem Invocation.image_held {base : Addr} (c : Invocation base) (r : Image) (o
     (inside : off < byteLength r.bytes + 2) : (scope base c.cpu).protected (r.address base + BitVec.ofNat 64 off) :=
   .inl (.inl ⟨r, caller_region_contains_offset _ (c.imageValid r) off inside⟩)
 
-def Invocation.Environment.start {base : Addr} {c : Invocation base} (env : c.Environment) :
-    ScheduleState env.toPlacement c.cpu c.cpu env.reference where
-  agrees := BorrowAgreement.refl _ _
-  native := env.initial
-  system := fun _ _ => rfl
-  code r := ⟨c.images r, env.placement r, fun off inside => c.image_held r off (by omega), env.countValid r⟩
-  permissions := c.permissions
-
 theorem component_sp (s t : CPU) (sp : t.reg 2#5 = s.reg 2#5 - 128#64) :
     Crypto.BlsFpSignBit.RISCV64.StandardCall.stackRegion t = componentStack s := by
   unfold Crypto.BlsFpSignBit.RISCV64.StandardCall.stackRegion componentStack stackRegion regionSlice

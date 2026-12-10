@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the staged private ABI using the actual Linux x86 archive members."""
+"""Exercise the standard private ABI using the actual Linux archive members."""
 import argparse
 import random
 import struct
@@ -19,10 +19,17 @@ def limbs(x):
 
 def vectors():
     rng = random.Random(0xb15f00d)
-    pairs = [(0, 0), (1, 1), (P-1, P-1), (P, 1), (P+1, P-1), (2**384-1, 1), (2**384-1, P-1)]
+    full_width = (1 << 384) - 1
+    pairs = [(0, 0), (1, 1), (P - 1, P - 1), (P, 1), (P + 1, P - 1),
+             (full_width, 1), (full_width, P - 1), (1 << 383, P - 1),
+             (1 << 383, 2**384 % P)]
     pairs += [(rng.getrandbits(384), rng.randrange(P)) for _ in range(40)]
-    pairs += [(n, n) for n in (0, 1, P-1, rng.randrange(P))]
-    return [(a, b, int(a == b and index >= len(pairs)-4)) for index, (a, b) in enumerate(pairs)]
+    rows = [(a, b, 0) for a, b in pairs]
+    rows += [(n, n, 1) for n in (0, 1, P - 1, rng.randrange(P))]
+    # b starts eight bytes into a: low five limbs shared, top limb canonical.
+    rows.append((full_width, full_width >> 64, 2))
+    return rows
+
 
 
 def globalize_elf_symbol(path, name):
@@ -50,7 +57,7 @@ def globalize_elf_symbol(path, name):
             end = strdata.find(b'\0', nameoff)
             if end >= 0 and strdata[nameoff:end] == name.encode():
                 if data[off + 4] != 2 or index >= first_global:
-                    raise ValueError('staged symbol is not a local function')
+                    raise ValueError('standard symbol is not a local function')
                 matches.append((secidx, index, first_global - 1, symoff, entsize))
     if len(matches) != 1:
         raise ValueError('expected one staged local symbol')
@@ -96,20 +103,29 @@ def main():
 #include <stdio.h>
 #include <string.h>
 extern uint64_t crypto_bls_fp_mul_standard(const uint64_t *, const uint64_t *, uint64_t *);
-struct test { uint64_t a[6], b[6], expected[6]; int same; };
+struct test { uint64_t a[6], b[6], expected[6]; int overlap; };
 static const struct test tests[] = { ROWS };
 int main(void) {
   for (unsigned i = 0; i < sizeof(tests)/sizeof(tests[0]); ++i) {
-    uint64_t a[6], b[6], out[8] = {UINT64_C(0xcafebabedeadbeef),0,0,0,0,0,0,UINT64_C(0x0123456789abcdef)};
-    memcpy(a, tests[i].a, sizeof(a)); memcpy(b, tests[i].b, sizeof(b));
-    uint64_t status = crypto_bls_fp_mul_standard(a, tests[i].same ? a : b, out+1);
-    if (status != 0 || memcmp(out+1, tests[i].expected, sizeof(a)) ||
-        memcmp(a, tests[i].a, sizeof(a)) || memcmp(b, tests[i].b, sizeof(b)) ||
-        out[0] != UINT64_C(0xcafebabedeadbeef) || out[7] != UINT64_C(0x0123456789abcdef)) {
-      fprintf(stderr, "vector %u failed, status %llu\n", i, (unsigned long long) status); return 1;
+    uint64_t a[7], b[6];
+    memcpy(a, tests[i].a, sizeof(tests[i].a)); memcpy(b, tests[i].b, sizeof(b));
+    a[6] = tests[i].overlap == 2 ? b[5] : UINT64_C(0x6767676767676767);
+    const uint64_t *right = tests[i].overlap == 2 ? a + 1 : (tests[i].overlap == 1 ? a : b);
+    uint64_t saved_a[7];
+    memcpy(saved_a, a, sizeof(a));
+    for (unsigned fill = 0; fill < 2; ++fill) {
+      uint64_t out[8];
+      out[0] = UINT64_C(0xcafebabedeadbeef); out[7] = UINT64_C(0x0123456789abcdef);
+      memset(out+1, fill ? 0xff : 0x55, sizeof(b));
+      uint64_t status = crypto_bls_fp_mul_standard(a, right, out+1);
+      if (status != 0 || memcmp(out+1, tests[i].expected, sizeof(b)) ||
+          memcmp(a, saved_a, sizeof(a)) || memcmp(b, tests[i].b, sizeof(b)) ||
+          out[0] != UINT64_C(0xcafebabedeadbeef) || out[7] != UINT64_C(0x0123456789abcdef)) {
+        fprintf(stderr, "vector %u failed, status %llu\n", i, (unsigned long long) status); return 1;
+      }
     }
   }
-  printf("PASS %zu direct staged-entry vectors\n", sizeof(tests)/sizeof(tests[0]));
+  printf("PASS %zu direct standard-entry vectors\n", sizeof(tests)/sizeof(tests[0]));
   return 0;
 }
 '''.replace('ROWS', rows)
@@ -119,6 +135,8 @@ int main(void) {
         profiles = [('libasm-crypto.a', 'bls12381.o')]
         if args.isa == 'x86_64':
             profiles.append(('libasm-crypto-sha.a', 'bls12381x.o'))
+        elif args.isa == 'arm64':
+            profiles.append(('libasm-crypto-sha.a', 'bls12381.o'))
         for profile, member in profiles:
             archive = (args.build / ('linux-' + args.isa) / profile).resolve()
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()

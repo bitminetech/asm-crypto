@@ -65,7 +65,6 @@ structure Invocation (base : Word) where
   inputCanonical : (readWords cpu.mem (inputRegion cpu).base).value < modulus
   constantsMatch : readWords cpu.mem (constantsRegion base).base = modulusWords
   inverseMatch : cpu.mem.read64 ((constantsRegion base).base + 48#64) = BitVec.ofNat 64 negInverse
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 def Invocation.Environment {base : Word} (c : Invocation base) := BorrowEnvironment (scope base c.cpu) (fun _ => True)
 

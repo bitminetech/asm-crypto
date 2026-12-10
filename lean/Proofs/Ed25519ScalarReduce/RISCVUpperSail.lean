@@ -1,3 +1,4 @@
+import Proofs.Ed25519ScalarReduce.RISCVLowerSail
 import Proofs.Ed25519ScalarReduce.RISCVUpperGrants
 import Proofs.Ed25519ScalarReduce.RISCVUpperRun
 
@@ -58,7 +59,8 @@ theorem Invocation.second_sail {base : Addr} (call : Invocation base) (ram : Fir
   rw [← second_fragment_state]
   exact Fragment.second.retire segment
 
-theorem Invocation.upper_sail {base : Addr} (call : Invocation base) (ram : MultiplicationRAM base call.cpu) :
+theorem Invocation.upper_sail {base : Addr} (call : Invocation base) (ram : MultiplicationRAM base call.cpu)
+    (permissions : Crypto.HMACSHA256.RISCV64.ScopedPermissions (scopeAt base call.cpu) call.cpu.mem) :
     SeedPhase (upperEntry call.cpu) (afterUpper call.cpu) := by
   let s := upperEntry call.cpu
   have pc : s.pc = Text.multiply.address base := call.upper_inputs.pc
@@ -70,12 +72,13 @@ theorem Invocation.upper_sail {base : Addr} (call : Invocation base) (ram : Mult
     change (base.toNat + 192) % 2 ^ 64 % 2 = 0
     omega
   have segment := multiplication_segment ram pc even (call.upper_code .multiply) (call.upper_executable .multiply)
-    (call.permissions.preserved call.upper_permissions) call.upper_grants
+    (permissions.preserved call.upper_permissions) call.upper_grants
   exact SeedPhase.segment segment ScalarMul.RISCV64.image_checked ScalarMul.RISCV64.operand_forms
     ScalarMul.RISCV64.sail_certificate
 
 theorem Invocation.through_upper_sail {base : Addr} (call : Invocation base) (entry : FirstRAM base call.cpu)
-    (mul : MultiplicationRAM base call.cpu) : SeedPhase call.cpu (afterUpper call.cpu) :=
-  ((call.first_and_lower_sail entry mul).trans (call.second_sail entry)).trans (call.upper_sail mul)
+    (mul : MultiplicationRAM base call.cpu)
+    (permissions : Crypto.HMACSHA256.RISCV64.ScopedPermissions (scopeAt base call.cpu) call.cpu.mem) : SeedPhase call.cpu (afterUpper call.cpu) :=
+  ((call.first_and_lower_sail entry mul permissions).trans (call.second_sail entry)).trans (call.upper_sail mul permissions)
 
 end Crypto.Ed25519.ScalarReduce.RISCV64

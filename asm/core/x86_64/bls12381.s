@@ -785,67 +785,65 @@ END_FUNCTION crypto_bls_g1_add_affine
 
 /* crypto_bls_g1_neg(point, negated) -> status: (X, -Y, Z) (G1.neg). */
 FUNCTION crypto_bls_g1_neg
-    ENTER   56
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    COPY    %rbp, 0, %rbx, 0, 48
-    COPY    %rbp, 96, %rbx, 96, 48
-    COPY    %rsp, 0, %rbx, 48, 48
-    C2      crypto_bls_fp_neg, %rsp, 0, %rbp, 48
+    sub     $56, %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    COPY    %rsi, 0, %rdi, 0, 48
+    COPY    %rsi, 96, %rdi, 96, 48
+    COPY    %rsp, 0, %rdi, 48, 48
+    C2      crypto_bls_fp_neg, %rsp, 0, %rsi, 48
     mov     $CRYPTO_OK, %eax
-    LEAVE   56
+    UNWIND_BEGIN_EPILOGUE
+    add     $56, %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION crypto_bls_g1_neg
+    .fill 27, 1, 0x90        /* retain the following routine offsets */
 
-/*
- * crypto_bls_g1_mul(result, point, scalar): k * point (G1.mulNat), k the 4 limbs at scalar. Starts with the point
- * at the highest set bit of k, then doubles and adds down to bit 0. result may be point.
- */
+/* Fixed 256-round double-and-add; select the addend without a secret branch. */
 .set GM_ACC, 0
 .set GM_P, 144
+.set GM_TMP, 288
 .set GM_SIZE, 440
 LOCAL_FUNCTION crypto_bls_g1_mul
     ENTER   GM_SIZE
-    mov     %rdi, %rbx
-    mov     %rdx, %rbp
-    COPY    %rsp, GM_P, %rsi, 0, 144
-    mov     $255, %r12d
-0:  mov     %r12, %rcx                      /* the highest set bit of k */
-    shr     $6, %rcx
-    mov     (%rbp,%rcx,8), %rax
-    mov     %r12, %rcx
-    shr     %cl, %rax
-    test    $1, %al
-    jnz     3f
-    sub     $1, %r12
-    jns     0b
-    SET_ONE %rsp, GM_ACC                    /* k = 0: the point at infinity */
+    mov     %rdx, %rbx
+    mov     %rdi, %rbp
+    mov     %rsi, %r13
+    SET_ONE %rsp, GM_ACC
     SET_ONE %rsp, GM_ACC + 48
     ZERO    %rsp, GM_ACC + 96, 48
-    jmp     4f
-3:  COPY    %rsp, GM_ACC, %rsp, GM_P, 144
-    sub     $1, %r12
-    js      4f
-1:  C2      crypto_bls_g1_double, %rsp, GM_ACC, %rsp, GM_P + 144
-    lea     GM_P + 144(%rsp), %rcx
-    lea     GM_ACC(%rsp), %rdx
-    mov     $18, %eax
-987: mov     (%rcx), %r8
-    mov     %r8, (%rdx)
-    add     $8, %rcx
-    add     $8, %rdx
-    dec     %eax
-    jnz     987b
+    mov     $255, %r12d
+1:  C2      crypto_bls_g1_double, %rsp, GM_ACC, %rsp, GM_TMP
+    SET_ONE %rsp, GM_P
+    SET_ONE %rsp, GM_P + 48
+    ZERO    %rsp, GM_P + 96, 48
     mov     %r12, %rcx
     shr     $6, %rcx
-    mov     (%rbp,%rcx,8), %rax
+    mov     (%r13,%rcx,8), %rax
     mov     %r12, %rcx
     shr     %cl, %rax
-    test    $1, %al
-    jz      2f
-    G3      crypto_bls_g1_add, %rsp, GM_ACC, %rsp, GM_P, %rsp, GM_ACC
-2:  sub     $1, %r12
+    and     $1, %rax
+    neg     %rax
+    xor     %r8d, %r8d
+2:  mov     GM_P(%rsp,%r8), %rdx
+    mov     (%rbp,%r8), %rcx
+    xor     %rdx, %rcx
+    and     %rax, %rcx
+    xor     %rcx, %rdx
+    mov     %rdx, GM_P(%rsp,%r8)
+    add     $8, %r8
+    cmp     $144, %r8
+    jne     2b
+    G3      crypto_bls_g1_add, %rsp, GM_TMP, %rsp, GM_P, %rsp, GM_ACC
+    sub     $1, %r12
     jns     1b
-4:  COPY    %rbx, 0, %rsp, GM_ACC, 144
+    SET_ONE %rsp, GM_P
+    SET_ONE %rsp, GM_P + 48
+    ZERO    %rsp, GM_P + 96, 48
+    G3      crypto_bls_g1_add, %rsp, GM_ACC, %rsp, GM_P, %rbx, 0
+    xor     %eax, %eax
     LEAVE   GM_SIZE
 END_FUNCTION crypto_bls_g1_mul
 
@@ -887,14 +885,23 @@ LOCAL_FUNCTION crypto_bls_g1_in_subgroup
     mov     %rsi, %rbp
     IS_ZERO %rbx, 96, 48
     jz      1f
-    lea     GS_T(%rsp), %rdi                /* t = |x| (|x| P) = x^2 P */
-    mov     %rbx, %rsi
-    lea     926f(%rip), %rdx
+    mov     %rbx, %rdi                      /* t = |x| (|x| P) = x^2 P */
+    lea     926f(%rip), %rsi
+    lea     GS_T(%rsp), %rdx
     call    crypto_bls_g1_mul
     lea     GS_T(%rsp), %rdi
-    lea     GS_T(%rsp), %rsi
-    lea     926f(%rip), %rdx
+    lea     926f(%rip), %rsi
+    lea     GS_A(%rsp), %rdx
     call    crypto_bls_g1_mul
+    lea     GS_A(%rsp), %rcx
+    lea     GS_T(%rsp), %rdx
+    mov     $18, %r8d
+3:  mov     (%rcx), %rax
+    mov     %rax, (%rdx)
+    add     $8, %rcx
+    add     $8, %rdx
+    sub     $1, %r8d
+    jne     3b
     IS_ZERO %rsp, GS_T + 96, 48             /* x^2 P at infinity: sigma(P) is not */
     jz      2f
     FMUL    %rsp, GS_A, %rsp, GS_T + 96, %rsp, GS_T + 96    /* a = Zt^2, b = Z^2 */
@@ -920,6 +927,7 @@ LOCAL_FUNCTION crypto_bls_g1_in_subgroup
 2:  movq    $0, (%rbp)
     LEAVE   GS_SIZE
 END_FUNCTION crypto_bls_g1_in_subgroup
+    .fill 0x180, 1, 0x90  /* Preserve verified child and pool placement. */
 
 /* ZF set when bytes 1 to n - 1 at rs are all zero. Uses rax, rcx. */
 .macro TAIL_ZERO rs, n
@@ -2300,7 +2308,8 @@ END_FUNCTION crypto_bls_secret_key
 /* crypto_bls_sk_to_pk(secret_key, public_key) -> status: skToPk. */
 .set SP_K, 0
 .set SP_P, 32
-.set SP_SIZE, 184
+.set SP_Q, 176
+.set SP_SIZE, 328
 FUNCTION crypto_bls_sk_to_pk
     ENTER   SP_SIZE
     mov     %rdi, %rbx
@@ -2313,8 +2322,8 @@ FUNCTION crypto_bls_sk_to_pk
     lea     904f(%rip), %r12                /* the generator of G1: (x, y, 1) */
     COPY    %rsp, SP_P, %r12, 0, 96
     SET_ONE %rsp, SP_P + 96
-    C3      crypto_bls_g1_mul, %rsp, SP_P, %rsp, SP_P, %rsp, SP_K
-    G2      crypto_bls_g1_compress, %rsp, SP_P, %rbp, 0
+    C3      crypto_bls_g1_mul, %rsp, SP_P, %rsp, SP_K, %rsp, SP_Q
+    G2      crypto_bls_g1_compress, %rsp, SP_Q, %rbp, 0
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   SP_SIZE
 END_FUNCTION crypto_bls_sk_to_pk
@@ -5004,8 +5013,8 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     C2      crypto_kzg_fr_neg, %rbp, VI_K, %rbp, VI_Y
     C2      crypto_kzg_fr_canonical, %rbp, VI_K, %rbp, VI_K
     G1_GEN  %r13, 8
-    C3      crypto_bls_g1_mul, %r13, 8, %r13, 8, %rbp, VI_K
-    G3      crypto_bls_g1_add, %rbp, VI_C, %r13, 8, %r13, 8
+    C3      crypto_bls_g1_mul, %r13, 8, %rbp, VI_K, %rbp, VI_WORK
+    G3      crypto_bls_g1_add, %rbp, VI_C, %rbp, VI_WORK, %r13, 8
     G2_GEN  %r13, 152
     C2      crypto_bls_g2_neg, %r13, 152, %r13, 152
     COPY    %r13, 440, %rbp, VI_P, BLS_G1   /* pair 2: (proof, [s] - [z]) */
@@ -5454,12 +5463,12 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     call    crypto_kzg_fr_neg
     C2      crypto_kzg_fr_canonical, %r14, VBB_K, %r14, VBB_K
     G1_GEN  %r14, VBB_TMP
-    C3      crypto_bls_g1_mul, %r14, VBB_TMP, %r14, VBB_TMP, %r14, VBB_K
+    C3      crypto_bls_g1_mul, %r14, VBB_TMP, %r14, VBB_K, %r14, VBB_PAIRS
     mov     VBS_I(%rsp), %rax
     imul    $BLS_G1, %rax, %rax
     mov     VBS_CG(%rsp), %rdi
     add     %rax, %rdi
-    lea     VBB_TMP(%r14), %rsi
+    lea     VBB_PAIRS(%r14), %rsi
     mov     VBS_CM(%rsp), %rdx
     add     %rax, %rdx
     CALL_GLOBAL crypto_bls_g1_add
@@ -5553,9 +5562,9 @@ LOCAL_FUNCTION crypto_kzg_g1_fft
     add     %r12, %rsi
     lea     GF_K(%r13), %rdi
     call    crypto_kzg_fr_canonical
-    lea     GF_T(%r13), %rdi
-    mov     GT_I2(%rsp), %rsi
-    lea     GF_K(%r13), %rdx
+    mov     GT_I2(%rsp), %rdi
+    lea     GF_K(%r13), %rsi
+    lea     GF_T(%r13), %rdx
     call    crypto_bls_g1_mul
     G2      crypto_bls_g1_neg, %r13, GF_T, %r13, GF_N
     mov     GT_I1(%rsp), %rdi               /* l - t */

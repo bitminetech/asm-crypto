@@ -17,9 +17,9 @@ theorem Invocation.called_effect {base : Addr} (c : Invocation base) :
   unfold called
   have site : (prepared c.cpu).pc = callPC base := by rw [prepared_pc, c.pc]; rfl
   change {(prepared c.cpu).put 1#5 ((prepared c.cpu).pc + 4#64) with
-    pc := (prepared c.cpu).pc + BitVec.ofInt 64 (44592 - 116)} = _
+    pc := (prepared c.cpu).pc + BitVec.ofInt 64 (44592 - 96)} = _
   rw [site, resume_pc]
-  have target : callPC base + BitVec.ofInt 64 (44592 - 116) = calleeBase base := by
+  have target : callPC base + BitVec.ofInt 64 (44592 - 96) = calleeBase base := by
     simpa using callee_address base
   rw [target]
 

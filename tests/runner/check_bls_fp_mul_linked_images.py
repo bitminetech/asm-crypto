@@ -26,9 +26,11 @@ CONSTANT = P.to_bytes(48, 'little') + INVERSE.to_bytes(8, 'little')
 LAYOUT = {'arm64': (183, 1804), 'x86_64': (62, 2189), 'riscv64': (243, 2464)}
 
 
-def accelerated_object(data, selected):
+def accelerated_object(data, selected, isa="x86_64"):
     """Check the complete ADX/SHA archive before extracting its BLS object."""
-    expected = (set(CORE_OBJECTS) - {'sha256.o', 'bls12381.o'}) | {'sha256x.o', 'bls12381x.o'}
+    expected = (set(CORE_OBJECTS) - {'sha256.o'}) | {'sha256x.o'}
+    if isa == 'x86_64':
+        expected = (expected - {'bls12381.o'}) | {'bls12381x.o'}
     require(data.startswith(b'!<arch>\n'), 'expected static archive')
     offset, members = 8, {}
     while offset < len(data):
@@ -125,28 +127,31 @@ def proof_bytes(code, isa, os_name):
     return bytes(raw)
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64, *, accelerated=False):
+def verify(build, nm, objdump, lld, lld_link, ld64, *, accelerated=False,
+           accelerated_arm=False, leaf=None, layout=None):
+    leaf = LEAF if leaf is None else leaf
+    layout = LAYOUT if layout is None else layout
     outputs = {}
     models = {}
     with TemporaryDirectory() as scratch:
-        for isa, (machine, size) in LAYOUT.items():
-            if accelerated and isa != 'x86_64':
+        for isa, (machine, size) in layout.items():
+            if accelerated and isa != 'x86_64' and not (accelerated_arm and isa == 'arm64'):
                 continue
             for os_name in ('linux',) if isa == 'riscv64' else ('linux', 'macos', 'windows'):
                 target = f'{os_name}-{isa}'
                 directory = build / target
-                member = 'bls12381x.o' if accelerated else MEMBER
+                member = 'bls12381x.o' if accelerated and isa == 'x86_64' else MEMBER
                 archive_name = 'libasm-crypto-sha.a' if accelerated else 'libasm-crypto.a'
                 obj, arc = (directory / f for f in (member, archive_name))
                 archive = arc.read_bytes()
                 obj_contents = obj.read_bytes()
-                extracted = accelerated_object(archive, member) if accelerated else binder.archive_object(archive, member)
+                extracted = accelerated_object(archive, member, isa) if accelerated else binder.archive_object(archive, member)
                 require(extracted == obj_contents,
                         f"{target}: archive member differs from the built object")
                 export = ('_' if os_name == 'macos' else '') + EXPORTED
                 index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), member)
                 section = '__text' if os_name == 'macos' else '.text'
-                object_entry, _ = binder.symbol(obj, nm, leaf=LEAF)
+                object_entry, _ = binder.symbol(obj, nm, leaf=leaf)
                 object_text = bytes(binder.object_text(objdump, obj, section))
                 object_code = object_text[object_entry:object_entry + size]
                 require(len(object_code) == size, f"{target}: short object symbol")
@@ -196,20 +201,20 @@ def verify(build, nm, objdump, lld, lld_link, ld64, *, accelerated=False):
                 probe = Path(scratch) / target
                 if os_name == 'linux':
                     argv = [lld, f'--entry={export}', '-Ttext=0x220000', '-o', probe, arc]
-                    reader = lambda p: binder.loaded_code(p, machine, size, nm, leaf=LEAF)
+                    reader = lambda p: binder.loaded_code(p, machine, size, nm, leaf=leaf)
                     constant_reader = elf_constant
                     runner = directory / ('runner-sha' if accelerated else 'runner')
                 elif os_name == 'windows':
                     cpu = {'arm64': 'arm64', 'x86_64': 'x64'}[isa]
                     argv = [lld_link, f'/machine:{cpu}', f'/entry:{export}', '/subsystem:console',
                             '/nodefaultlib', '/timestamp:0', '/debug:dwarf', f'/out:{probe}', arc]
-                    reader = lambda p: binder.pe_code(p, isa, size, nm, leaf=LEAF)
+                    reader = lambda p: binder.pe_code(p, isa, size, nm, leaf=leaf)
                     constant_reader = lambda p, a: section_constant(binder.pe_code_at, p, isa, a)
                     runner = directory / ('runner-sha.exe' if accelerated else 'runner.exe')
                 else:
                     argv = [ld64, '-arch', isa, '-platform_version', 'macos', '12.0', '12.0',
                             '-no_uuid', '-e', export, '-u', export, '-o', probe, arc]
-                    reader = lambda p: binder.macho_code(p, isa, size, nm, leaf=LEAF)
+                    reader = lambda p: binder.macho_code(p, isa, size, nm, leaf=leaf)
                     constant_reader = lambda p, a: section_constant(binder.macho_code_at, p, isa, a)
                     runner = None
                 subprocess.run(argv, check=True)

@@ -61,7 +61,7 @@ private theorem wrapper_public {base : Addr} (lhs rhs : Invocation base) (same :
     observations (wrapperPrefix ++ [call]) lhs.cpu = observations (wrapperPrefix ++ [call]) rhs.cpu := by
   have pc := lhs.pc.trans rhs.pc.symm
   obtain ⟨src, dst, sp, _⟩ := same
-  have entryPC : (entered lhs.cpu).pc = (entered rhs.cpu).pc := congrArg (· + 32#64) pc
+  have entryPC : (entered lhs.cpu).pc = (entered rhs.cpu).pc := congrArg (· + 12#64) pc
   have firstPC : (firstCopy lhs.cpu).pc = (firstCopy rhs.cpu).pc := by
     change (copyRun .x (entered lhs.cpu)).pc = (copyRun .x (entered rhs.cpu)).pc
     rw [(copy_outcome .x _).1, (copy_outcome .x _).1, entryPC]
@@ -71,7 +71,7 @@ private theorem wrapper_public {base : Addr} (lhs rhs : Invocation base) (same :
   have thirdPC : (staged lhs.cpu).pc = (staged rhs.cpu).pc := by
     change (copyRun .y (secondCopy lhs.cpu)).pc = (copyRun .y (secondCopy rhs.cpu)).pc
     rw [(copy_outcome .y _).1, (copy_outcome .y _).1, secondPC]
-  have sameStack : frameBase lhs.cpu = frameBase rhs.cpu := congrArg (· - 160#64) sp
+  have sameStack : frameBase lhs.cpu = frameBase rhs.cpu := congrArg (· - 112#64) sp
   have argEvents (s : CPU) : observations arguments s = [[Access.fetch s.pc 2], [Access.fetch (s.pc + 2#64) 4]] := rfl
   rw [prefix_observations, prefix_observations, entry_public _ _ pc sp, setup_public .x _ _ entryPC,
     copy_public .x _ _ entryPC
@@ -108,7 +108,7 @@ theorem same_trace {base : Addr} {lhs rhs : Invocation base}
   have leftReady := lhs.ready
   have rightReady := rhs.ready
   obtain ⟨_, dst, sp, _⟩ := same
-  have sameStack : frameBase lhs.cpu = frameBase rhs.cpu := congrArg (· - 160#64) sp
+  have sameStack : frameBase lhs.cpu = frameBase rhs.cpu := congrArg (· - 112#64) sp
   have callee : Crypto.BlsFpNeg.RISCV64.Standard.Actual.EntryPublic (called lhs.cpu) (called rhs.cpu) := by
     refine ⟨leftReady.pc.trans rightReady.pc.symm, leftReady.source.trans (sameStack.trans rightReady.source.symm),
       leftReady.destination.trans ((congrArg (fun p => Crypto.BlsG1Neg.ARM64.coordinate p 1) dst).trans rightReady.destination.symm),

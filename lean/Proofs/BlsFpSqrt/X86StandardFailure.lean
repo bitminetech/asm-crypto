@@ -52,7 +52,7 @@ theorem square_failure {fast : Bool} {base : Val} {c : Invocation fast base} {s 
       simp only [first, List.length_append, List.length_cons, List.length_nil, Nat.zero_add, Nat.add_zero,
         Crypto.BlsFpPow.X86_64.observation_count, product_count run]
       decide +kernel
-    refine ⟨t, first ++ (child ++ []), count, ⟨.wrapper front (.baseline rfl (square_authority_parent prior.value) run (.done t)), square_done prior.value code result⟩, ?_⟩
+    refine ⟨t, first ++ (child ++ []), count, ⟨.wrapper front (.baseline rfl (square_authority_parent prior.value) (by exact ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩) run (.done t)), square_done prior.value code result⟩, ?_⟩
     intro e hit p output writing
     simp only [List.mem_append, List.not_mem_nil, or_false] at hit
     rcases hit with a | b
@@ -66,7 +66,7 @@ theorem square_failure {fast : Bool} {base : Val} {c : Invocation fast base} {s 
       simp only [first, List.length_append, List.length_cons, List.length_nil, Nat.zero_add, Nat.add_zero,
         Crypto.BlsFpPow.X86_64.observation_count, product_adx_count run]
       decide +kernel
-    refine ⟨t, first ++ (child ++ []), count, ⟨.wrapper front (.accelerated rfl (square_adx_authority_parent prior.value) run (.done t)), square_adx_done prior.value code result⟩, ?_⟩
+    refine ⟨t, first ++ (child ++ []), count, ⟨.wrapper front (.accelerated rfl (square_adx_authority_parent prior.value) (by exact ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩) run (.done t)), square_adx_done prior.value code result⟩, ?_⟩
     intro e hit p output writing
     simp only [List.mem_append, List.not_mem_nil, or_false] at hit
     rcases hit with a | b

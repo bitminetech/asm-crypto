@@ -5,6 +5,7 @@ import Proofs.X25519Add.X86Rules
 import Proofs.X25519Add.Borrow
 import Proofs.HMACSHA256.BorrowedNative
 import Proofs.X86_64.Entry
+import Proofs.BlsFp6Mul.X86Authority
 
 namespace Crypto.BlsFpSub.X86_64.Standard
 
@@ -308,4 +309,138 @@ theorem equal : Stateless.Equal requirements := by
 
 #print axioms equal
 end bls_fp_sub_standard
+namespace Ambient
+
+open Crypto.BlsFp6Mul.X86_64 (Subset permits_weaken)
+
+structure Call (base : Val) where
+  cpu : Cpu
+  authority : Authority
+  pc : cpu.rip = base
+  code : loaded x86Instructions base cpu
+  live : cpu.ms = none
+  stackAligned : (stackAddr cpu).toNat % 16 = 8
+  resultAligned : (entryResultAddr cpu).toNat % 8 = 0
+  rightAligned : (entryRightAddr cpu).toNat % 8 = 0
+  inputAligned : (entryInputAddr cpu).toNat % 8 = 0
+  returnCanonical : canonical (cpu.mem.readSize .q (stackAddr cpu)) = true
+  codeExtent : (codeRegion base).Valid
+  constantExtent : (constantRegion base).Valid
+  constantMatch : memoryWords cpu (base + BitVec.ofNat 64 Crypto.BlsFpSub.StandardImage.x86ModulusOffset) = modulusWords
+  leftValid : (memoryWords cpu (entryInputAddr cpu)).value < modulus
+  rightValid : (memoryWords cpu (entryRightAddr cpu)).value < modulus
+  linkExtent : (stackRegion cpu).Valid
+  resultExtent : (fieldRegion (entryResultAddr cpu)).Valid
+  inputExtent : (fieldRegion (entryInputAddr cpu)).Valid
+  rightExtent : (fieldRegion (entryRightAddr cpu)).Valid
+  separatesLeft : (fieldRegion (entryResultAddr cpu)).Disjoint (fieldRegion (entryInputAddr cpu))
+  separatesRight : (fieldRegion (entryResultAddr cpu)).Disjoint (fieldRegion (entryRightAddr cpu))
+  separatesCode : (fieldRegion (entryResultAddr cpu)).Disjoint (codeRegion base)
+  separatesConstant : (fieldRegion (entryResultAddr cpu)).Disjoint (constantRegion base)
+  separatesLink : (fieldRegion (entryResultAddr cpu)).Disjoint (stackRegion cpu)
+  codeAccess : ∀ p, (codeRegion base).Contains p → canonical p = true ∧ authority.executable p
+  constantAccess : ∀ p, (constantRegion base).Contains p → canonical p = true ∧ authority.readable p
+  linkAccess : ∀ p, (stackRegion cpu).Contains p → canonical p = true ∧ authority.readable p
+  inputAccess : ∀ p, (fieldRegion (entryInputAddr cpu)).Contains p → canonical p = true ∧ authority.readable p
+  rightAccess : ∀ p, (fieldRegion (entryRightAddr cpu)).Contains p → canonical p = true ∧ authority.readable p
+  writable : ∀ p, (fieldRegion (entryResultAddr cpu)).Contains p → canonical p = true ∧ authority.writable p
+
+def Call.Environment {base : Val} (c : Call base) := Crypto.X86_64.Environment (callScope base c.cpu)
+
+private def clippedAuthority {base : Val} (c : Call base) : Authority :=
+  ⟨fun p => c.authority.readable p ∧ (callScope base c.cpu).protected p,
+   fun p => c.authority.writable p ∧ (callScope base c.cpu).exclusive p,
+   fun p => c.authority.executable p ∧ (codeRegion base).Contains p⟩
+
+private def clipped {base : Val} (c : Call base) : Invocation base where
+  cpu := c.cpu
+  pc := c.pc
+  code := c.code
+  live := c.live
+  stackAligned := c.stackAligned
+  resultAligned := c.resultAligned
+  rightAligned := c.rightAligned
+  inputAligned := c.inputAligned
+  returnCanonical := c.returnCanonical
+  codeExtent := c.codeExtent
+  constantExtent := c.constantExtent
+  constantMatch := c.constantMatch
+  leftValid := c.leftValid
+  rightValid := c.rightValid
+  linkExtent := c.linkExtent
+  resultExtent := c.resultExtent
+  inputExtent := c.inputExtent
+  rightExtent := c.rightExtent
+  separatesLeft := c.separatesLeft
+  separatesRight := c.separatesRight
+  separatesCode := c.separatesCode
+  separatesConstant := c.separatesConstant
+  separatesLink := c.separatesLink
+  authority := clippedAuthority c
+  permissions := ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => .inl (.inl (.inl h.2))⟩
+  executableReadOnly p hx hw := c.separatesCode p ⟨hw.2, hx.2⟩
+  codeAccess p hp := ⟨(c.codeAccess p hp).1, (c.codeAccess p hp).2, hp⟩
+  constantAccess p hp := ⟨(c.constantAccess p hp).1, (c.constantAccess p hp).2,
+    .inl (.inl (.inr (.inr hp)))⟩
+  linkAccess p hp := ⟨(c.linkAccess p hp).1, (c.linkAccess p hp).2,
+    .inl (.inl (.inr (.inl hp)))⟩
+  inputAccess p hp := ⟨(c.inputAccess p hp).1, (c.inputAccess p hp).2,
+    .inl (.inr ⟨.inl hp, fun h => c.separatesLeft p ⟨h, hp⟩⟩)⟩
+  rightAccess p hp := ⟨(c.rightAccess p hp).1, (c.rightAccess p hp).2,
+    .inl (.inr ⟨.inr hp, fun h => c.separatesRight p ⟨h, hp⟩⟩)⟩
+  writable p hp := ⟨(c.writable p hp).1, (c.writable p hp).2, hp⟩
+
+private theorem widen {base : Val} {a b : Authority} {s t : Cpu}
+    {scope : BorrowScope} {env : Environment scope} {tick : Nat} {events : List Event}
+    (subset : Subset a b) (walk : ScheduledExecution x86Instructions base a env tick s events t) :
+    ScheduledExecution x86Instructions base b env tick s events t := by
+  induction walk with
+  | nil tick s => exact .nil tick s
+  | step live fetched form observed grants _ ih =>
+    exact .step live fetched form observed (permits_weaken subset grants) ih
+
+private theorem clipped_subset {base : Val} (c : Call base) :
+    Subset (clipped c).authority c.authority :=
+  ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩
+
+def specification : BorrowedNative where
+  State := Cpu
+  Event := Event
+  Call := Call
+  Environment := Call.Environment
+  Profile := fun _ => Event → Nat
+  scope := fun {base} c => callScope base c.cpu
+  accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
+  environmentAccess env := env.event
+  permittedEnvironment env tick state := env.permitted tick state
+  result c := Result (clipped c)
+  stepBound := fun _ => fullCode.length
+  scheduled := fun {base} c env events out => ScheduledExecution x86Instructions base c.authority env 0 c.cpu events out
+  costed := fun {base} c env profile events out cost =>
+    ScheduledExecution x86Instructions base c.authority env 0 c.cpu events out ∧ cost = (events.map profile).sum
+  samePublic a b := EntryPublic a.cpu b.cpu ∧
+    a.cpu.mem.readSize .q (stackAddr a.cpu) = b.cpu.mem.readSize .q (stackAddr b.cpu)
+
+namespace bls_fp_sub_standard
+
+def requirements : Stateless.Requirements := specification.requirements
+
+theorem equal : Stateless.Equal requirements := by
+  refine specification.equal ?_ ?_ (fun _ _ => 1) (fun h => h.1)
+  · intro base c env
+    obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduleCall (clipped c) env
+    exact ⟨out, events, widen (clipped_subset c) native, bound, result,
+      fun e he a ha => (List.mem_singleton.mp ha).symm ▸ allowed e he⟩
+  · intro base a b envA envB same profile
+    obtain ⟨outA, eventsA, runA, scheduledA, _, _, _⟩ := scheduleCall (clipped a) envA
+    obtain ⟨outB, _, runB, scheduledB, _, _, _⟩ := scheduleCall (clipped b) envB
+    rw [← entry_public runA runB a.live b.live same.1 a.pc] at scheduledB
+    exact ⟨outA, outB, eventsA, (eventsA.map profile).sum,
+      ⟨widen (clipped_subset a) scheduledA, rfl⟩,
+      ⟨widen (clipped_subset b) scheduledB, rfl⟩⟩
+
+#print axioms equal
+end bls_fp_sub_standard
+end Ambient
+
 end Crypto.BlsFpSub.X86_64.Standard

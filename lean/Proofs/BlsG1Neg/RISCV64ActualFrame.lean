@@ -10,10 +10,10 @@ open Crypto.Poly1305.RISCV64 (Op execute)
 open Crypto.X25519.Add.RISCV64 (scalar execute_append)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 
-def frameBase (s : CPU) : Addr := s.reg 2#5 - 160#64
+def frameBase (s : CPU) : Addr := s.reg 2#5 - 112#64
 
 def frameMemory (s : CPU) : Arm64.Memory :=
-  writeWords s.mem (frameBase s + 48#64) (fun i => s.reg (saved[i]?.getD 0#5)) saved.length
+  writeWords s.mem (frameBase s + 48#64) (fun i => s.reg (frameSaved[i]?.getD 0#5)) frameSaved.length
 
 def saveStores (slots : List (Reg × Nat)) : List Op :=
   slots.map (fun (r, i) => scalar (.store .double r 2 (BitVec.ofNat 64 (48 + 8 * i))) 2)
@@ -57,25 +57,25 @@ private theorem reserve_other (s : CPU) (r : Reg) (different : r ≠ 2#5) :
     exact (Crypto.RISCV64.reg_zero s).symm
   · rfl
 
-private theorem reserve_mem (s : CPU) : writeSlots (reserve s) saved.zipIdx = frameMemory s := by
-  simp (config := {decide := true}) only [writeSlots, saved, List.zipIdx_cons, List.zipIdx_nil,
+private theorem reserve_mem (s : CPU) : writeSlots (reserve s) frameSaved.zipIdx = frameMemory s := by
+  simp (config := {decide := true}) only [writeSlots, frameSaved, List.zipIdx_cons, List.zipIdx_nil,
     List.foldl_cons, List.foldl_nil, reserve_other, reserve_stack, frameMemory]
   simp (config := {decide := true}) [writeWords, BitVec.add_assoc]
   rfl
 
-theorem reserve_effect (s : CPU) : (scalar (.addi 2 2 (-160#64)) 2).step s = reserve s := by
+theorem reserve_effect (s : CPU) : (scalar (.addi 2 2 (-112#64)) 2).step s = reserve s := by
   simp [reserve, frameBase, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, CPU.put, CPU.advance,
     BitVec.sub_eq_add_neg]
 
-theorem prologue_split : prologue = [scalar (.addi 2 2 (-160#64)) 2] ++ saveStores saved.zipIdx := rfl
+theorem prologue_split : prologue = [scalar (.addi 2 2 (-112#64)) 2] ++ saveStores frameSaved.zipIdx := rfl
 
 set_option maxRecDepth 8192 in
 theorem frame_enter (s : CPU) :
-    execute prologue s = {(s.put 2#5 (frameBase s)) with pc := s.pc + 28#64, mem := frameMemory s} := by
-  have step : execute [scalar (.addi 2 2 (-160#64)) 2] s = reserve s := reserve_effect s
+    execute prologue s = {(s.put 2#5 (frameBase s)) with pc := s.pc + 8#64, mem := frameMemory s} := by
+  have step : execute [scalar (.addi 2 2 (-112#64)) 2] s = reserve s := reserve_effect s
   rw [prologue_split, execute_append, step, store_slots, reserve_mem]
-  simp only [reserve, show saved.zipIdx.length = 13 by decide +kernel, BitVec.add_assoc]
+  simp only [reserve, show frameSaved.zipIdx.length = 3 by decide +kernel, BitVec.add_assoc]
   rfl
 
 def restoreLoads (slots : List (Reg × Nat)) : List Op :=
@@ -84,7 +84,7 @@ def restoreLoads (slots : List (Reg × Nat)) : List Op :=
 private def loadWord (s : CPU) (stack : Addr) (memory : Arm64.Memory) (slot : Reg × Nat) : CPU :=
   s.put slot.1 (memory.read64 (stack + BitVec.ofNat 64 (48 + 8 * slot.2)))
 
-def restoredWords (s : CPU) : CPU := saved.zipIdx.foldl (fun state => loadWord state (s.reg 2#5) s.mem) s
+def restoredWords (s : CPU) : CPU := frameSaved.zipIdx.foldl (fun state => loadWord state (s.reg 2#5) s.mem) s
 
 private theorem reload_advance (slots : List (Reg × Nat)) (s : CPU)
     (stack : Addr) (memory : Arm64.Memory) (width : Nat) :
@@ -124,16 +124,16 @@ private theorem read_slots (s : CPU) (slots : List (Reg × Nat)) (notStack : ∀
 
 
 def afterFrame (s : CPU) : CPU :=
-  {(restoredWords s).put 2#5 (s.reg 2#5 + 160#64) with pc := s.mem.read64 (s.reg 2#5 + 48#64) &&& (-2#64)}
+  {(restoredWords s).put 2#5 (s.reg 2#5 + 112#64) with pc := s.mem.read64 (s.reg 2#5 + 48#64) &&& (-2#64)}
 
 -- The two final steps use the restored return link and the original frame base.
 set_option maxRecDepth 8192 in
 theorem frame_exit (s : CPU) : execute epilogue s = afterFrame s := by
-  change execute (restoreLoads saved.zipIdx ++ [scalar (.addi 2 2 160) 2, scalar .ret 2]) s = _
+  change execute (restoreLoads frameSaved.zipIdx ++ [scalar (.addi 2 2 112) 2, scalar .ret 2]) s = _
   rw [execute_append, read_slots s _ (by decide +kernel)]
   simp (config := {decide := true}) [execute, Op.step, scalar, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, restoredWords, afterFrame,
-    saved, loadWord, CPU.reg, CPU.put, CPU.advance]
+    frameSaved, loadWord, CPU.reg, CPU.put, CPU.advance]
 
 private theorem frame_projection (s : CPU) (sp pc : Addr) :
     ({s.put 2#5 sp with pc} : CPU).mem = s.mem := rfl
@@ -145,18 +145,20 @@ theorem after_frame_memory (s : CPU) : (afterFrame s).mem = s.mem := by
     induction slots generalizing t with
     | nil => rfl
     | cons slot tail ih => exact ih (loadWord t (s.reg 2#5) s.mem slot)
-  have writtenMemory : (restoredWords s).mem = s.mem := preserve saved.zipIdx s
+  have writtenMemory : (restoredWords s).mem = s.mem := preserve frameSaved.zipIdx s
   have projected : (afterFrame s).mem = (restoredWords s).mem :=
-    frame_projection (restoredWords s) (s.reg 2#5 + 160#64) (s.mem.read64 (s.reg 2#5 + 48#64) &&& (-2#64))
+    frame_projection (restoredWords s) (s.reg 2#5 + 112#64) (s.mem.read64 (s.reg 2#5 + 48#64) &&& (-2#64))
   exact projected.trans writtenMemory
 
 def savedReg (i : Fin 13) : Reg := saved[i.val]?.getD 0#5
 
-theorem saved_register_restored (s : CPU) (i : Fin 13) :
-    (afterFrame s).reg (savedReg i) = s.mem.read64 (s.reg 2#5 + BitVec.ofNat 64 (48 + 8 * i.val)) := by
+def frameReg (i : Fin 3) : Reg := frameSaved[i.val]?.getD 0#5
+
+theorem saved_register_restored (s : CPU) (i : Fin 3) :
+    (afterFrame s).reg (frameReg i) = s.mem.read64 (s.reg 2#5 + BitVec.ofNat 64 (48 + 8 * i.val)) := by
   obtain ⟨i, hi⟩ := i
-  interval_cases i <;> simp (config := {decide := true}) [afterFrame, restoredWords, savedReg,
-    saved, loadWord, CPU.reg, CPU.put]
+  interval_cases i <;> simp (config := {decide := true}) [afterFrame, restoredWords, frameReg,
+    frameSaved, loadWord, CPU.reg, CPU.put]
 
 def clearStatus (s : CPU) : CPU := {(s.put 10#5 0#64) with pc := s.pc + 2#64}
 
@@ -172,6 +174,6 @@ theorem return_effect (s : CPU) : execute afterCall s = afterFrame (clearStatus 
   rw [status_instruction]
 
 theorem return_status (s : CPU) : (afterFrame (clearStatus s)).reg 10#5 = 0#64 := by
-  simp (config := {decide := true}) [afterFrame, restoredWords, clearStatus, saved, loadWord, CPU.reg, CPU.put]
+  simp (config := {decide := true}) [afterFrame, restoredWords, clearStatus, frameSaved, loadWord, CPU.reg, CPU.put]
 
 end Crypto.BlsG1Neg.RISCV64Actual

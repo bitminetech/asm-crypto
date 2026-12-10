@@ -275,10 +275,3 @@ theorem equal_for (size : Nat) : Stateless.Equal (sailTransfer size).specificati
   (sailTransfer size).equal (complete size) (timing size) (fun _ => ()) (fun h => h.1)
 
 end Crypto.Ed25519.ScalarAdd.RISCV64
-
-namespace Crypto.Ed25519.ScalarAdd.RISCV64.ed25519_scalar_add
-
-def requirements := (Crypto.Ed25519.ScalarAdd.RISCV64.sailTransfer 136).specification.requirements
-theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.Ed25519.ScalarAdd.RISCV64.equal_for 136
-
-end Crypto.Ed25519.ScalarAdd.RISCV64.ed25519_scalar_add

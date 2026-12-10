@@ -29,14 +29,12 @@ theorem Invocation.preparedX {accelerated : Bool} {base : Val} (c : Invocation a
   have copied : memoryWords {s with mem := m1} x = memoryWords {s with mem := m0} xsrc := by
     simpa [m1, x, xsrc, xSource, xDestination, coordinate] using
       copied_words {s with mem := m0} (xSource s) (xDestination s) d.xSrcValid d.xDstValid d.xDisjoint
-  have saved : memoryWords (pushed s) xsrc = memoryWords s xsrc :=
-    push_preserves_words s xsrc (c.sourceValid 0) d.savedValid (c.sourceSaved 0)
   have memory := prefix_memory s c.live
   have read := congrArg (fun m => memoryWords {s with mem := m} x) memory
   have first : memoryWords (prepared s) x = memoryWords {s with mem := m3} x := by
     simpa only [memoryWords, m0, m1, m2, m3, xSource, xDestination, zSource, zDestination,
       ySource, stageAddress, BitVec.add_zero] using read
-  exact first.trans (stageKeep.trans (zKeep.trans (copied.trans saved)))
+  exact first.trans (stageKeep.trans (zKeep.trans copied))
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
@@ -62,14 +60,12 @@ theorem Invocation.preparedZ {accelerated : Bool} {base : Val} (c : Invocation a
     apply copied_preserves_words {s with mem := m0} zsrc (xSource s) (xDestination s)
       (c.sourceValid 2) d.xSrcValid d.xDstValid d.xDisjoint
     simpa [xDestination, coordinate] using c.sourceOutput 2 0
-  have saved : memoryWords (pushed s) zsrc = memoryWords s zsrc :=
-    push_preserves_words s zsrc (c.sourceValid 2) d.savedValid (c.sourceSaved 2)
   have memory := prefix_memory s c.live
   have read := congrArg (fun m => memoryWords {s with mem := m} z) memory
   have first : memoryWords (prepared s) z = memoryWords {s with mem := m3} z := by
     simpa only [memoryWords, m0, m1, m2, m3, xSource, xDestination, zSource, zDestination,
       ySource, stageAddress, BitVec.add_zero] using read
-  exact first.trans (stageKeep.trans (copied.trans (xKeep.trans saved)))
+  exact first.trans (stageKeep.trans (copied.trans xKeep))
 
 #print axioms Invocation.preparedX
 #print axioms Invocation.preparedZ

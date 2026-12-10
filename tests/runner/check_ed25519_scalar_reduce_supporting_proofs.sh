@@ -16,6 +16,6 @@ python3 -I tests/runner/check_ed25519_scalar_reduce_linked_images.py > "$output/
 ulimit -s 262144
 python3 -I tests/runner/replay_audited_proofs.py Proofs.Ed25519ScalarReduceEqual "$output/ed25519-scalar-reduce-axioms.log" \
   --isa-module ARM64 Proofs.Ed25519ScalarReduce.ARMEqual \
-  --isa-module X86_64 Proofs.Ed25519ScalarReduce.X86Equal \
+  --isa-module X86_64 Proofs.Ed25519ScalarReduce.X86Ambient \
   --isa-module RISCV64 Proofs.Ed25519ScalarReduce.RISCVEqual > "$output/ed25519-scalar-reduce-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --ed25519-scalar-reduce

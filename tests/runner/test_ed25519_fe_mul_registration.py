@@ -22,8 +22,8 @@ class Ed25519FeMulRegistrationTests(unittest.TestCase):
             target: {"profile": metadata["abi"], "theorems": metadata["theorems"]}
             for target, metadata in scope["targets"].items()
         })
-        self.assertEqual(len(scope["targets"]), 7)
-        self.assertEqual(scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"], "0100")
+        self.assertEqual(len(scope["targets"]), 13)
+        self.assertEqual(scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"], "1300")
         for metadata in scope["targets"].values():
             self.assertEqual(metadata["entries"], [ENTRY])
             self.assertTrue((ROOT / metadata["statement_modules"][ENTRY]).is_file())

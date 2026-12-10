@@ -14,7 +14,7 @@ from tick_tables import ISAS, table
 
 REGISTRATIONS = (
     ("x25519_sub_equal", X25519_SUB, "1300", "crypto_x25519", "crypto_x25519_add", "x25519_sub_claims"),
-    ("ed25519_fe_sub_equal", ED25519_FE_SUB, "ebff", "crypto_ed25519_public_key", "crypto_ed25519_fe_add",
+    ("ed25519_fe_sub_equal", ED25519_FE_SUB, "0100", "crypto_ed25519_public_key", "crypto_ed25519_fe_add",
      "ed25519_fe_sub_claims"),
 )
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,10 +30,13 @@ class Curve25519SubRegistrationTests(unittest.TestCase):
                     target: {"profile": entry["abi"], "theorems": entry["theorems"]}
                     for target, entry in targets.items()
                 })
-                self.assertEqual(set(proof.claims), {
+                expected_targets = {
                     "linux-arm64", "linux-riscv64", "linux-x86_64", "macos-arm64",
                     "macos-x86_64", "windows-arm64", "windows-x86_64",
-                })
+                }
+                if proof is ED25519_FE_SUB:
+                    expected_targets |= {target + "-sha" for target in expected_targets if target != "linux-riscv64"}
+                self.assertEqual(set(proof.claims), expected_targets)
                 self.assertEqual(targets["linux-riscv64"]["compressed_return_fetch_suffix_hex"], suffix)
                 for target in targets.values():
                     self.assertEqual(tuple(target["entries"]), proof.functions)

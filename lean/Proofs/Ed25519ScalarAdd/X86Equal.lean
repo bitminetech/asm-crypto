@@ -90,10 +90,3 @@ theorem equal_for (size : Nat) : Stateless.Equal (specification size).requiremen
     exact h.1
 
 end Crypto.Ed25519.ScalarAdd.X86_64
-
-namespace Crypto.Ed25519.ScalarAdd.X86_64.ed25519_scalar_add
-
-def requirements := (Crypto.Ed25519.ScalarAdd.X86_64.specification 136).requirements
-theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.Ed25519.ScalarAdd.X86_64.equal_for 136
-
-end Crypto.Ed25519.ScalarAdd.X86_64.ed25519_scalar_add
