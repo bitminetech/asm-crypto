@@ -2702,19 +2702,92 @@
         "theorems": {
           "crypto_ed25519_scalar_mul": "Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_ed25519_scalar_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_mul": "lean/Proofs/Ed25519ScalarMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_mul": "Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_ed25519_scalar_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_mul": "lean/Proofs/Ed25519ScalarMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_mul": "Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_ed25519_scalar_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_mul": "lean/Proofs/Ed25519ScalarMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_mul": "Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_ed25519_scalar_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_mul": "lean/Proofs/Ed25519ScalarMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_mul": "Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_ed25519_scalar_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_mul": "lean/Proofs/Ed25519ScalarMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_mul": "Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_ed25519_scalar_mul"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_scalar_mul": "lean/Proofs/Ed25519ScalarMulEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_scalar_mul": "Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.Ed25519.ScalarMul.reference",
+      "entry": "Crypto.P256.ModMul.referenceBytes",
       "modules": [
-        "lean/Reference/Ed25519PublicKey.lean",
-        "lean/Reference/SHA512Block.lean"
+        "lean/Reference/P256ModMul.lean",
+        "lean/Reference/Ed25519ScalarMulRFC.lean",
+        "lean/Proofs/Ed25519ScalarReduce/Modulus.lean"
       ],
       "word_layout": "EthLib.Base.ByteOrder.ofLE"
     },
-    "image": "lean/Models/Ed25519PublicKeyImage.lean",
+    "image": "lean/Models/Ed25519ScalarMulImage.lean",
     "artifact_check": "tests/runner/check_ed25519_scalar_mul_linked_images.py",
-    "runtime_binding": "The exact entry, all linked callees including the fixed 32-byte SHA-512 path, four link-relative Ed25519/SHA-512 table loads and the SHA-512 initialization pool are bound on all seven targets. RV64 includes the trailing compressed-return fetch parcels.",
+    "runtime_binding": "The exact input-first leaf and the scalar reduction caller, its calls and linked 136-byte modulus record are bound on seven baseline and six accelerated profiles. RV64 includes the compressed return fetch suffix.",
     "expected_manifest_variable": "ED25519_SCALAR_MUL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "ED25519_SCALAR_MUL_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-scalar-mul.json"

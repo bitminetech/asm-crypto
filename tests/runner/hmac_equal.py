@@ -561,10 +561,25 @@ SHA512_ONE_SHOT = Proof(
 
 def check_ed25519_scalar_mul_artifacts(build, nm, root):
     from check_ed25519_scalar_mul_linked_images import check
-    return check(build, nm, root)
+    artifacts = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(artifacts) != expected:
+        raise ValueError("Ed25519 scalar multiplication requires seven baseline and six accelerated images")
+    return artifacts
 
 
-ED25519_SCALAR_MUL = Proof(
+class Ed25519ScalarMulProof(Proof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, profile) in self.targets.items():
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems":
+                    {"crypto_ed25519_scalar_mul": f"Crypto.Ed25519.ScalarMul.{isa}.ed25519_scalar_mul.equal"}}
+        return claims
+
+
+ED25519_SCALAR_MUL = Ed25519ScalarMulProof(
     "ed25519-scalar-mul", "Ed25519.ScalarMul", "docs/reference/ed25519.md",
     ("crypto_ed25519_scalar_mul",), check_ed25519_scalar_mul_artifacts, KECCAK.targets,
     module="Ed25519ScalarMulEqual", review_name="ed25519-scalar-mul",
@@ -2040,6 +2055,43 @@ def expected_statement(proof=HMAC):
     for theorem in theorems:
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
+    if proof.name == "ed25519-scalar-mul":
+        examples.append("""example (a b : Crypto.P256.ModMul.NumberBytes) :
+    Crypto.P256.ModMul.referenceBytes Crypto.Ed25519.ScalarAdd.orderBytes a b =
+      Crypto.Ed25519.ScalarMul.rfcMontgomery a b :=
+  Crypto.Ed25519.ScalarMul.generic_at_order a b
+
+example (a b : Crypto.P256.ModMul.NumberBytes) :
+    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.ScalarMul.rfcMontgomery a b) <
+      Crypto.Ed25519.ScalarAdd.order := Crypto.Ed25519.ScalarMul.rfcMontgomery_reduced a b
+
+example : Crypto.Ed25519.ScalarReduce.encodeRecord.take 32 =
+    Crypto.Ed25519.ScalarAdd.orderBytes.toList := Crypto.Ed25519.ScalarAdd.caller_record_is_order
+
+example : Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.requirements.publicControlAndAddresses :=
+  Crypto.Ed25519.ScalarMul.ARM64.ed25519_scalar_mul.equal.publicControlAndAddresses
+
+example : Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.requirements.publicControlAndAddresses :=
+  Crypto.Ed25519.ScalarMul.X86_64.ed25519_scalar_mul.equal.publicControlAndAddresses
+
+example : Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.requirements.publicControlAndAddresses :=
+  Crypto.Ed25519.ScalarMul.RISCV64.ed25519_scalar_mul.equal.publicControlAndAddresses
+
+example {base} (c : Crypto.Ed25519.ScalarMul.ARM64.Invocation base) (out) :
+    Crypto.Ed25519.ScalarMul.ARM64.Result c out →
+    Crypto.Ed25519.ScalarMul.ARM64.encodeLimbs (Crypto.P256.ModAdd.ARM64.readLimbs out.mem (c.cpu.readReg64 .x3)) =
+      Crypto.Ed25519.ScalarMul.ARM64.resultOf c := fun h => h.bytes
+
+example {base} (c : Crypto.Ed25519.ScalarMul.X86_64.Invocation base) (out) :
+    Crypto.Ed25519.ScalarMul.X86_64.Result c out →
+    Crypto.Ed25519.ScalarMul.X86_64.encoded (Crypto.P256.ModMul.X86_64.readLimbs out.mem (Crypto.Ed25519.ScalarMul.X86_64.resultRegion c.cpu).base) =
+      Crypto.Ed25519.ScalarMul.X86_64.expected c.cpu := fun h => h.result
+
+example {base} (c : Crypto.Ed25519.ScalarMul.RISCV64.Invocation base) (out) :
+    Crypto.Ed25519.ScalarMul.RISCV64.Result c out →
+    Crypto.Ed25519.ScalarMul.RISCV64.encoded (Crypto.P256.ModAdd.RISCV64.readLimbs out.mem (Crypto.P256.ModMul.RISCV64.resultRegion (Crypto.Ed25519.ScalarMul.RISCV64.reordered c.cpu)).base) =
+      Crypto.Ed25519.ScalarMul.RISCV64.expected c.cpu := fun h => h.output
+""")
     if proof.name == "ed25519-scalar-reduce":
         examples.append("""example (input : Vector UInt8 64) :
     Crypto.Ed25519.ScalarReduce.reference input =
@@ -2229,6 +2281,14 @@ def evidence(root, build, output, proof=HMAC):
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError("p256-public-key fresh kernel replay differs")
     bridge = {}
+    if proof.name == "ed25519-scalar-mul":
+        bridge_names = {"Crypto.Ed25519.ScalarMul.generic_at_order", "Crypto.Ed25519.ScalarMul.rfcMontgomery_value", "Crypto.Ed25519.ScalarMul.rfcMontgomery_reduced", "Crypto.Ed25519.ScalarAdd.caller_record_is_order"}
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-scalar-mul-rfc-axioms.log").read_text())
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-scalar-mul-rfc-kernel.log").read_text(), re.MULTILINE)
+        roots = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-scalar-mul-kernel.log").read_text(), re.MULTILINE)
+        if len(audited) != len(bridge_names) or set(audited) != bridge_names or len(replayed) != len(bridge_names) or set(replayed) != bridge_names or len(roots) != len(proof.theorems) or set(roots) != proof.theorems:
+            raise ValueError("Ed25519 scalar multiplication RFC bridge or kernel replay differs")
+        bridge = {"rfc8032_specialization_axiom_audit": sorted(bridge_names), "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
     if proof.name == "ed25519-scalar-reduce":
         bridge_names = {"Crypto.Ed25519.ScalarReduce.order_eq_rfc", "Crypto.Ed25519.ScalarReduce.reference_eq_rfc"}
         audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-scalar-reduce-rfc-axioms.log").read_text())
