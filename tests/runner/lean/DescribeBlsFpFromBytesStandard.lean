@@ -6,11 +6,11 @@ import Proofs.BlsFpFromBytes.RISCVStandardEqual
 #print Crypto.BlsFpFromBytes.StandardARM64.Invocation
 #print Crypto.BlsFpFromBytes.StandardARM64.Result
 #print Crypto.BlsFpFromBytes.StandardARM64.specification
-#print Crypto.BlsFpFromBytes.StandardX86_64.Invocation
-#print Crypto.BlsFpFromBytes.StandardX86_64.Result
+#print Crypto.BlsFpFromBytes.StandardX86_64.AmbientInvocation
+#print Crypto.BlsFpFromBytes.StandardX86_64.AmbientResult
 #print Crypto.BlsFpFromBytes.StandardX86_64.specification
-#print Crypto.BlsFpFromBytes.StandardADXX86_64.Invocation
-#print Crypto.BlsFpFromBytes.StandardADXX86_64.Result
+#print Crypto.BlsFpFromBytes.StandardADXX86_64.AmbientInvocation
+#print Crypto.BlsFpFromBytes.StandardADXX86_64.AmbientResult
 #print Crypto.BlsFpFromBytes.StandardADXX86_64.specification
 #print Crypto.BlsFpFromBytes.StandardRISCV64.Invocation
 #print Crypto.BlsFpFromBytes.StandardRISCV64.Result
