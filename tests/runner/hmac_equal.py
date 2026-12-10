@@ -826,14 +826,14 @@ class BlsG1DoubleProof(Proof):
     def claims(self):
         suffix = {"ARM64": "ARM64", "X86_64": "X86_64", "RISCV64": "RISCV64"}
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_g1_double":
-                  f"Crypto.BlsG1Double.Standard.{suffix[isa]}.bls_g1_double_standard.equal"}}
+                  f"Crypto.BlsG1Double.Standard.{suffix[isa]}.Ambient.bls_g1_double.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa == "RISCV64":
                 continue
             variant = "X86_64.ADX" if isa == "X86_64" else suffix[isa]
             claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
-                "crypto_bls_g1_double": f"Crypto.BlsG1Double.Standard.{variant}.bls_g1_double_standard.equal"}}
+                "crypto_bls_g1_double": f"Crypto.BlsG1Double.Standard.{variant}.Ambient.bls_g1_double.equal"}}
         return claims
 
 

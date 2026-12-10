@@ -1,85 +1,316 @@
 import Proofs.BlsG1DoubleCanonicalEqual
 
 namespace CheckARM
-open Crypto.BlsG1Double
-open Crypto.BlsG1Double.Standard.ARM64
+open Crypto.BlsG1Double.Standard.ARM64 (layout stackRegion scopeAt)
+open Crypto.BlsG1Double.Standard.ARM64.Ambient
+open Crypto.BlsG1Double Crypto.Baseline
+open Crypto.BlsFpNeg (modulus modulusWords)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+open Crypto.BlsG1Double.Standard.ARM64 (Image ImagesLoaded imageRegion constantPool)
 
--- These assertions freeze the observable ABI and the intended external operation.
 example (s : Arm64.State) : (layout s).source = s.readReg64 .x0 := rfl
 example (s : Arm64.State) : (layout s).destination = s.readReg64 .x1 := rfl
 example (p : Crypto.Poly1305.Word) : (pointRegion p).bytes = 144 := rfl
-example (p : Crypto.BlsG1Neg.Point) :
-    reference p = coordinates (EthLib.Cryptography.Bls.G1.double (decode p)) := rfl
-example {base : Crypto.Poly1305.Word} (c : Invocation base) (aligned : base.toNat % 4 = 0) : Call base :=
-  ⟨c, aligned⟩
-example {base : Crypto.Poly1305.Word} (c : Invocation base) (out : Arm64.State)
-    (h : Result c out) :
-    pointValue out.mem (layout c.cpu).destination = reference (readPoint c.cpu.mem (layout c.cpu).source) ∧
+example (s : Arm64.State) : (stackRegion s).base = s.sp - 608#64 := rfl
+example (s : Arm64.State) : (stackRegion s).bytes = 576 + 32 := rfl
+
+-- These entry premises suffice on the original CPU and authority.
+example (base : Crypto.Poly1305.Word)
+    (cpu : Arm64.State)
+    (pc : cpu.pc = base)
+    (live : cpu.status = .Running)
+    (code : ImagesLoaded base cpu)
+    (codeValid : ∀ image, (imageRegion base image).Valid)
+    (poolValid : ∀ op, (constantPool base op).Valid)
+    (stackValid : (stackRegion cpu).Valid)
+    (sourceValid : (pointRegion (layout cpu).source).Valid)
+    (outputValid : (pointRegion (layout cpu).destination).Valid)
+    (disjoint : (pointRegion (layout cpu).destination).Disjoint (pointRegion (layout cpu).source))
+    (stackSource : (stackRegion cpu).Disjoint (pointRegion (layout cpu).source))
+    (stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination))
+    (stackPool : ∀ op, (stackRegion cpu).Disjoint (constantPool base op))
+    (stackCode : ∀ image, (stackRegion cpu).Disjoint (imageRegion base image))
+    (outPool : ∀ op, (pointRegion (layout cpu).destination).Disjoint (constantPool base op))
+    (outCode : ∀ image, (pointRegion (layout cpu).destination).Disjoint (imageRegion base image))
+    (readSource : ∀ p, (pointRegion (layout cpu).source).Contains p → cpu.mem.canRead p 1 = true)
+    (readPool : ∀ op p, (constantPool base op).Contains p → cpu.mem.canRead p 1 = true)
+    (readStack : ∀ p, (stackRegion cpu).Contains p → cpu.mem.canRead p 1 = true)
+    (writeStack : ∀ p, (stackRegion cpu).Contains p → cpu.mem.canWrite p 1 = true)
+    (writeOutput : ∀ p, (pointRegion (layout cpu).destination).Contains p → cpu.mem.canWrite p 1 = true)
+    (aligned : cpu.spAligned = true)
+    (alignedReturn : (cpu.readReg64 .lr).toNat % 4 = 0)
+    (alignedSource : (layout cpu).source.toNat % 8 = 0)
+    (alignedOutput : (layout cpu).destination.toNat % 8 = 0)
+    (canonical : ∀ i, inputValue (layout cpu) cpu.mem i < modulus)
+    (modulusMatches : ∀ op, readWords cpu.mem (constantPool base op).base = modulusWords)
+    (inverseMatches : cpu.mem.read64 ((constantPool base .mul).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse)
+    (alignedCode : base.toNat % 4 = 0) : specification.Call base := by
+  exact Call.mk cpu pc live code codeValid poolValid stackValid sourceValid outputValid disjoint
+    stackSource stackOutput stackPool stackCode outPool outCode readSource readPool readStack
+    writeStack writeOutput aligned alignedReturn alignedSource alignedOutput canonical modulusMatches
+    inverseMatches alignedCode
+
+example {base : Crypto.Poly1305.Word} (c : Call base) (out : Arm64.State)
+    (h : specification.result c out) :
+    pointValue out.mem (layout c.cpu).destination =
+      coordinates (EthLib.Cryptography.Bls.G1.double (decode (readPoint c.cpu.mem (layout c.cpu).source))) ∧
     out.readReg64 .x0 = 0#64 := ⟨h.value, h.status⟩
-example : Crypto.Baseline.Stateless.Equal bls_g1_double_standard.requirements :=
-  bls_g1_double_standard.equal
+
+example {base : Crypto.Poly1305.Word} (c : Call base) (env : c.Environment)
+    (events : List Crypto.ARM64.Imported.InstructionObservation) (out : Arm64.State)
+    (h : specification.scheduled c env events out) :
+    Crypto.ARM64.Linked.LinkedSchedule (fun i : Image => i.program base) env 0 c.cpu events out ∧
+    ∃ serialOut, Crypto.ARM64.Linked.LinkedExecution (fun i : Image => i.program base) c.cpu events serialOut ∧
+      ∀ p, ¬(scopeAt base c.cpu).exclusive p → serialOut.mem.cells p = c.cpu.mem.cells p := h
+
+example : Stateless.Equal bls_g1_double.requirements := bls_g1_double.equal
 
 end CheckARM
 
 namespace CheckRISCV
-open Crypto.BlsG1Double
-open Crypto.BlsG1Double.Standard.RISCV64
+open Crypto.BlsG1Double.Standard.RISCV64 (layout stackRegion scopeAt)
+open Crypto.BlsG1Double.Standard.RISCV64.Ambient
+open Crypto.BlsG1Double Crypto.Baseline
+open Crypto.BlsFpNeg (modulus modulusWords)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+open Crypto.BlsG1Double.Standard.RISCV64 (Image Placed extent poolRegion ReadWindow WriteWindow)
 
--- These assertions freeze the observable ABI and the intended external operation.
 example (s : Crypto.RISCV64.CPU) : (layout s).source = s.reg 10#5 := rfl
 example (s : Crypto.RISCV64.CPU) : (layout s).destination = s.reg 11#5 := rfl
 example (p : Crypto.RISCV64.Addr) : (pointRegion p).bytes = 144 := rfl
-example (p : Crypto.BlsG1Neg.Point) :
-    reference p = coordinates (EthLib.Cryptography.Bls.G1.double (decode p)) := rfl
-example {base : Crypto.RISCV64.Addr} (c : Invocation base) : Call base :=
-  ⟨c⟩
-example {base : Crypto.RISCV64.Addr} (c : Invocation base) (out : Crypto.RISCV64.CPU)
-    (h : Result c out) :
-    pointValue out.mem (layout c.cpu).destination = reference (readPoint c.cpu.mem (layout c.cpu).source) ∧
+example (s : Crypto.RISCV64.CPU) : (stackRegion s).base = s.reg 2#5 - 672#64 := rfl
+example (s : Crypto.RISCV64.CPU) : (stackRegion s).bytes = 592 + 80 := rfl
+
+-- These entry premises suffice on the original CPU and authority.
+example (base : Crypto.RISCV64.Addr)
+    (cpu : Crypto.RISCV64.CPU)
+    (pc : cpu.pc = base)
+    (placed : Placed cpu cpu)
+    (sourceValid : (pointRegion (layout cpu).source).Valid)
+    (outputValid : (pointRegion (layout cpu).destination).Valid)
+    (stackValid : (stackRegion cpu).Valid)
+    (poolValid : ∀ op, (poolRegion cpu op).Valid)
+    (codeValid : ∀ r, (extent cpu r).Valid)
+    (stackSource : (stackRegion cpu).Disjoint (pointRegion (layout cpu).source))
+    (stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination))
+    (stackPool : ∀ op, (stackRegion cpu).Disjoint (poolRegion cpu op))
+    (stackCode : ∀ r, (stackRegion cpu).Disjoint (extent cpu r))
+    (outPool : ∀ op, (pointRegion (layout cpu).destination).Disjoint (poolRegion cpu op))
+    (outCode : ∀ r, (pointRegion (layout cpu).destination).Disjoint (extent cpu r))
+    (disjoint : (pointRegion (layout cpu).destination).Disjoint (pointRegion (layout cpu).source))
+    (readSource : ReadWindow (pointRegion (layout cpu).source) cpu.mem)
+    (readStack : ReadWindow (stackRegion cpu) cpu.mem)
+    (readPool : ∀ op, ReadWindow (poolRegion cpu op) cpu.mem)
+    (writeStack : WriteWindow (stackRegion cpu) cpu.mem)
+    (writeOutput : WriteWindow (pointRegion (layout cpu).destination) cpu.mem)
+    (stackAligned : (cpu.reg 2).toNat % 16 = 0)
+    (returnAligned : (cpu.reg 1).toNat % 2 = 0)
+    (sourceAligned : (layout cpu).source.toNat % 8 = 0)
+    (outputAligned : (layout cpu).destination.toNat % 8 = 0)
+    (canonical : ∀ i, inputValue (layout cpu) cpu.mem i < modulus)
+    (modulusMatches : ∀ op, readWords cpu.mem (poolRegion cpu op).base = modulusWords)
+    (inverseMatches : cpu.mem.read64 ((poolRegion cpu .mul).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse) : specification.Call base := by
+  exact Call.mk cpu pc placed sourceValid outputValid stackValid poolValid codeValid stackSource
+    stackOutput stackPool stackCode outPool outCode disjoint readSource readStack readPool writeStack
+    writeOutput stackAligned returnAligned sourceAligned outputAligned canonical modulusMatches
+    inverseMatches
+
+example {base : Crypto.RISCV64.Addr} (c : Call base) (out : Crypto.RISCV64.CPU)
+    (h : specification.result c out) :
+    pointValue out.mem (layout c.cpu).destination =
+      coordinates (EthLib.Cryptography.Bls.G1.double (decode (readPoint c.cpu.mem (layout c.cpu).source))) ∧
     out.reg 10#5 = 0#64 := ⟨h.value, h.status⟩
-example : Crypto.Baseline.Stateless.Equal bls_g1_double_standard.requirements :=
-  bls_g1_double_standard.equal
+
+open Crypto.RISCV64 (CPU Addr Access)
+open Crypto.RISCV64.SailPort
+open Crypto.P256.ModAdd.RISCV64.Linked (SailRun)
+open Crypto.BlsG1Double.Standard.RISCV64 (Path)
+
+example {base : Addr} (c : Call base) (env : c.Environment)
+    (events : List (List Access)) (out : CPU) (h : specification.scheduled c env events out) :
+    (∃ machine, SailRun env.schedule 0 env.machine c.cpu events machine out ∧
+      StateAgrees machine out ∧ SystemRegistersAgree env.machine machine) ∧
+    ∃ serialOut, Path c.cpu c.cpu events serialOut ∧
+      ∀ p, ¬(scopeAt c.cpu).exclusive p → serialOut.mem.cells p = c.cpu.mem.cells p := h
+
+example : Stateless.Equal bls_g1_double.requirements := bls_g1_double.equal
 
 end CheckRISCV
 
 namespace CheckX86
-open Crypto.BlsG1Double
-open Crypto.BlsG1Double.Standard.X86_64
+open Crypto.BlsG1Double.Standard.X86_64 (layout stackRegion scopeAt)
+open Crypto.BlsG1Double.Standard.X86_64.Ambient
+open Crypto.BlsG1Double Crypto.Baseline
+open Crypto.BlsFpNeg (modulus modulusWords)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+open X86 (Cpu Val canonical)
+open Crypto.BlsG1Double.Standard.X86_64 (Image family imageRegion poolRegion linkRegion CanRead CanWrite callee resume)
+open Crypto.X86_64 (byteView Event)
+open Crypto.X86_64.FieldReplay (loaded)
+open Crypto.Keccak256 (byteLength)
 
--- These assertions freeze the observable ABI and the intended external operation.
 example (s : X86.Cpu) : (layout s).source = s.regs.get .rdi := rfl
 example (s : X86.Cpu) : (layout s).destination = s.regs.get .rsi := rfl
 example (p : X86.Val) : (pointRegion p).bytes = 144 := rfl
-example (p : Crypto.BlsG1Neg.Point) :
-    reference p = coordinates (EthLib.Cryptography.Bls.G1.double (decode p)) := rfl
-example {base : X86.Val} (c : Invocation base) : Call base :=
-  ⟨c⟩
-example {base : X86.Val} (c : Invocation base) (out : X86.Cpu)
-    (h : Result c out) :
-    pointValue (Crypto.X86_64.byteView out.mem) (layout c.cpu).destination = reference (readPoint (Crypto.X86_64.byteView c.cpu.mem) (layout c.cpu).source) ∧
+example (s : X86.Cpu) : (stackRegion s).base = s.regs.get .rsp - 600#64 := rfl
+example (s : X86.Cpu) : (stackRegion s).bytes = 600 := rfl
+example (s : X86.Cpu) : (linkRegion s).bytes = 8 := rfl
+example (s : X86.Cpu) : (stackRegion s).bytes + (linkRegion s).bytes = 544 + 64 := rfl
+
+-- These entry premises suffice on the original CPU and authority.
+example (base : X86.Val)
+    (cpu : Cpu)
+    (authority : Authority)
+    (pc : cpu.rip = base)
+    (live : cpu.ms = none)
+    (code : ∀ r : Image, loaded r.bytes (r.address base) cpu)
+    (codeExtent : ∀ r, (imageRegion base r).Valid)
+    (codeExecutable : ∀ (r : Image) j, j < byteLength r.bytes →
+         canonical (r.address base + BitVec.ofNat 64 j) = true ∧ authority.executable (r.address base + BitVec.ofNat 64 j))
+    (sourceValid : (pointRegion (layout cpu).source).Valid)
+    (outputValid : (pointRegion (layout cpu).destination).Valid)
+    (stackValid : (stackRegion cpu).Valid)
+    (poolValid : ∀ op, (poolRegion base op).Valid)
+    (linkValid : (linkRegion cpu).Valid)
+    (stackSource : (stackRegion cpu).Disjoint (pointRegion (layout cpu).source))
+    (stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination))
+    (stackLink : (stackRegion cpu).Disjoint (linkRegion cpu))
+    (stackPool : ∀ op, (stackRegion cpu).Disjoint (poolRegion base op))
+    (stackCode : ∀ r, (stackRegion cpu).Disjoint (imageRegion base r))
+    (outLink : (pointRegion (layout cpu).destination).Disjoint (linkRegion cpu))
+    (outPool : ∀ op, (pointRegion (layout cpu).destination).Disjoint (poolRegion base op))
+    (outCode : ∀ r, (pointRegion (layout cpu).destination).Disjoint (imageRegion base r))
+    (disjoint : (pointRegion (layout cpu).destination).Disjoint (pointRegion (layout cpu).source))
+    (readSource : CanRead (pointRegion (layout cpu).source) authority)
+    (readStack : CanRead (stackRegion cpu) authority)
+    (readPool : ∀ op, CanRead (poolRegion base op) authority)
+    (readLink : CanRead (linkRegion cpu) authority)
+    (writeStack : CanWrite (stackRegion cpu) authority)
+    (writeOutput : CanWrite (pointRegion (layout cpu).destination) authority)
+    (alignedSource : (layout cpu).source.toNat % 8 = 0)
+    (alignedOutput : (layout cpu).destination.toNat % 8 = 0)
+    (alignedStack : (cpu.regs.get .rsp).toNat % 16 = 8)
+    (returnCanonical : canonical (cpu.mem.readSize .q (linkRegion cpu).base) = true)
+    (calleeCanonical : ∀ stage ∈ Crypto.BlsG1Double.Standard.stages, canonical (callee base stage) = true)
+    (resumeCanonical : ∀ offset ∈ Crypto.BlsG1Double.StandardImage.x86Calls, canonical (resume base offset) = true)
+    (canonicalInput : ∀ i, inputValue (layout cpu) (byteView cpu.mem) i < modulus)
+    (modulusMatches : ∀ op, readWords (byteView cpu.mem) (poolRegion base op).base = modulusWords)
+    (inverseMatches : cpu.mem.readSize .q ((poolRegion base .mul).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse)
+    (sourceLink : (pointRegion (layout cpu).source).Disjoint (linkRegion cpu)) : specification.Call base := by
+  exact Call.mk cpu authority pc live code codeExtent codeExecutable sourceValid outputValid
+    stackValid poolValid linkValid stackSource stackOutput stackLink stackPool stackCode outLink
+    outPool outCode disjoint readSource readStack readPool readLink writeStack writeOutput
+    alignedSource alignedOutput alignedStack returnCanonical calleeCanonical resumeCanonical
+    canonicalInput modulusMatches inverseMatches sourceLink
+
+example {base : X86.Val} (c : Call base) (out : X86.Cpu)
+    (h : specification.result c out) :
+    pointValue (byteView out.mem) (layout c.cpu).destination =
+      coordinates (EthLib.Cryptography.Bls.G1.double (decode (readPoint (byteView c.cpu.mem) (layout c.cpu).source))) ∧
     out.regs.get .rax = 0#64 := ⟨h.value, h.status⟩
-example : Crypto.Baseline.Stateless.Equal bls_g1_double_standard.requirements :=
-  bls_g1_double_standard.equal
+
+open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
+
+example {base : Val} (c : Call base) (env : c.Environment) (events : List Event) (out : Cpu)
+    (h : specification.scheduled c env events out) :
+    LinkedSchedule (family base) c.authority env 0 c.cpu events out ∧
+    ∃ serialOut, LinkedReplay (family base) c.authority c.cpu events serialOut ∧
+      ∀ p, ¬(scopeAt base c.cpu).exclusive p → serialOut.mem.read p = c.cpu.mem.read p := h
+
+example : Stateless.Equal bls_g1_double.requirements := bls_g1_double.equal
 
 end CheckX86
 
 namespace CheckADX
-open Crypto.BlsG1Double
-open Crypto.BlsG1Double.Standard.X86_64.ADX
+open Crypto.BlsG1Double.Standard.X86_64.ADX (layout stackRegion scopeAt)
+open Crypto.BlsG1Double.Standard.X86_64.ADX.Ambient
+open Crypto.BlsG1Double Crypto.Baseline
+open Crypto.BlsFpNeg (modulus modulusWords)
+open Crypto.BlsFpNeg.ARM64 (readWords)
+open X86 (Cpu Val canonical)
+open Crypto.BlsG1Double.Standard.X86_64.ADX (Image family imageRegion poolRegion linkRegion CanRead CanWrite callee resume)
+open Crypto.X86_64 (byteView Event)
+open Crypto.X86_64.FieldReplay (loaded)
+open Crypto.Keccak256 (byteLength)
 
--- These assertions freeze the observable ABI and the intended external operation.
 example (s : X86.Cpu) : (layout s).source = s.regs.get .rdi := rfl
 example (s : X86.Cpu) : (layout s).destination = s.regs.get .rsi := rfl
 example (p : X86.Val) : (pointRegion p).bytes = 144 := rfl
-example (p : Crypto.BlsG1Neg.Point) :
-    reference p = coordinates (EthLib.Cryptography.Bls.G1.double (decode p)) := rfl
-example {base : X86.Val} (c : Invocation base) : Call base :=
-  ⟨c⟩
-example {base : X86.Val} (c : Invocation base) (out : X86.Cpu)
-    (h : Result c out) :
-    pointValue (Crypto.X86_64.byteView out.mem) (layout c.cpu).destination = reference (readPoint (Crypto.X86_64.byteView c.cpu.mem) (layout c.cpu).source) ∧
+example (s : X86.Cpu) : (stackRegion s).base = s.regs.get .rsp - 600#64 := rfl
+example (s : X86.Cpu) : (stackRegion s).bytes = 600 := rfl
+example (s : X86.Cpu) : (linkRegion s).bytes = 8 := rfl
+example (s : X86.Cpu) : (stackRegion s).bytes + (linkRegion s).bytes = 544 + 64 := rfl
+
+-- These entry premises suffice on the original CPU and authority.
+example (base : X86.Val)
+    (cpu : Cpu)
+    (authority : Authority)
+    (pc : cpu.rip = base)
+    (live : cpu.ms = none)
+    (code : ∀ r : Image, loaded r.bytes (r.address base) cpu)
+    (codeExtent : ∀ r, (imageRegion base r).Valid)
+    (codeExecutable : ∀ (r : Image) j, j < byteLength r.bytes →
+         canonical (r.address base + BitVec.ofNat 64 j) = true ∧ authority.executable (r.address base + BitVec.ofNat 64 j))
+    (sourceValid : (pointRegion (layout cpu).source).Valid)
+    (outputValid : (pointRegion (layout cpu).destination).Valid)
+    (stackValid : (stackRegion cpu).Valid)
+    (poolValid : ∀ op, (poolRegion base op).Valid)
+    (linkValid : (linkRegion cpu).Valid)
+    (stackSource : (stackRegion cpu).Disjoint (pointRegion (layout cpu).source))
+    (stackOutput : (stackRegion cpu).Disjoint (pointRegion (layout cpu).destination))
+    (stackLink : (stackRegion cpu).Disjoint (linkRegion cpu))
+    (stackPool : ∀ op, (stackRegion cpu).Disjoint (poolRegion base op))
+    (stackCode : ∀ r, (stackRegion cpu).Disjoint (imageRegion base r))
+    (outLink : (pointRegion (layout cpu).destination).Disjoint (linkRegion cpu))
+    (outPool : ∀ op, (pointRegion (layout cpu).destination).Disjoint (poolRegion base op))
+    (outCode : ∀ r, (pointRegion (layout cpu).destination).Disjoint (imageRegion base r))
+    (disjoint : (pointRegion (layout cpu).destination).Disjoint (pointRegion (layout cpu).source))
+    (readSource : CanRead (pointRegion (layout cpu).source) authority)
+    (readStack : CanRead (stackRegion cpu) authority)
+    (readPool : ∀ op, CanRead (poolRegion base op) authority)
+    (readLink : CanRead (linkRegion cpu) authority)
+    (writeStack : CanWrite (stackRegion cpu) authority)
+    (writeOutput : CanWrite (pointRegion (layout cpu).destination) authority)
+    (alignedSource : (layout cpu).source.toNat % 8 = 0)
+    (alignedOutput : (layout cpu).destination.toNat % 8 = 0)
+    (alignedStack : (cpu.regs.get .rsp).toNat % 16 = 8)
+    (returnCanonical : canonical (cpu.mem.readSize .q (linkRegion cpu).base) = true)
+    (calleeCanonical : ∀ stage ∈ Crypto.BlsG1Double.Standard.stages, canonical (callee base stage) = true)
+    (resumeCanonical : ∀ offset ∈ Crypto.BlsG1Double.StandardImage.x86ADXCalls, canonical (resume base offset) = true)
+    (canonicalInput : ∀ i, inputValue (layout cpu) (byteView cpu.mem) i < modulus)
+    (modulusMatches : ∀ op, readWords (byteView cpu.mem) (poolRegion base op).base = modulusWords)
+    (inverseMatches : cpu.mem.readSize .q ((poolRegion base .mul).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse)
+    (sourceLink : (pointRegion (layout cpu).source).Disjoint (linkRegion cpu)) : specification.Call base := by
+  exact Call.mk cpu authority pc live code codeExtent codeExecutable sourceValid outputValid
+    stackValid poolValid linkValid stackSource stackOutput stackLink stackPool stackCode outLink
+    outPool outCode disjoint readSource readStack readPool readLink writeStack writeOutput
+    alignedSource alignedOutput alignedStack returnCanonical calleeCanonical resumeCanonical
+    canonicalInput modulusMatches inverseMatches sourceLink
+
+example {base : X86.Val} (c : Call base) (out : X86.Cpu)
+    (h : specification.result c out) :
+    pointValue (byteView out.mem) (layout c.cpu).destination =
+      coordinates (EthLib.Cryptography.Bls.G1.double (decode (readPoint (byteView c.cpu.mem) (layout c.cpu).source))) ∧
     out.regs.get .rax = 0#64 := ⟨h.value, h.status⟩
-example : Crypto.Baseline.Stateless.Equal bls_g1_double_standard.requirements :=
-  bls_g1_double_standard.equal
+
+open Crypto.X86_64.Linked (LinkedReplay LinkedSchedule)
+
+example {base : Val} (c : Call base) (env : c.Environment) (events : List Event) (out : Cpu)
+    (h : specification.scheduled c env events out) :
+    LinkedSchedule (family base) c.authority env 0 c.cpu events out ∧
+    ∃ serialOut, LinkedReplay (family base) c.authority c.cpu events serialOut ∧
+      ∀ p, ¬(scopeAt base c.cpu).exclusive p → serialOut.mem.read p = c.cpu.mem.read p := h
+
+example : Stateless.Equal bls_g1_double.requirements := bls_g1_double.equal
 
 end CheckADX
+
+
+open Crypto.BlsG1Double
+open EthLib.Base.ByteOrder (ofLE)
+
+example (p : Crypto.BlsG1Neg.Point) (canonical : Crypto.BlsG1Neg.Valid p) :
+    coordinates (EthLib.Cryptography.Bls.G1.double (decode p)) =
+      if ofLE p.z = 0 then (ofLE p.x, ofLE p.y, ofLE p.z)
+      else coordinates (arithmetic (decode p)) :=
+  reference_select p canonical

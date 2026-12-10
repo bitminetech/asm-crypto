@@ -1,4 +1,4 @@
-import Proofs.BlsG1Double.ARMStandardEqual
-import Proofs.BlsG1Double.RISCVStandardEqual
-import Proofs.BlsG1Double.X86StandardEqual
-import Proofs.BlsG1Double.X86ADXEqual
+import Proofs.BlsG1Double.ARMStandardAmbient
+import Proofs.BlsG1Double.RISCVStandardAmbient
+import Proofs.BlsG1Double.X86StandardAmbient
+import Proofs.BlsG1Double.X86ADXAmbient
