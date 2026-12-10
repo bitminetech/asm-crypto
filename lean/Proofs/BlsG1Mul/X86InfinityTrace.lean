@@ -39,7 +39,7 @@ private theorem one_limb_trace (s : Cpu) (i : Nat) (live : s.ms = none) :
   rw [load_limb _ _ live]
   simp (config := {decide := true}) [Regs.get_set_ne]
 
-private theorem copy_one_public {s t : Cpu} (ls : s.ms = none) (lt : t.ms = none)
+theorem copy_one_public {s t : Cpu} (ls : s.ms = none) (lt : t.ms = none)
     (ps : (⟨s.regs.get .rcx,48⟩ : Region).Valid) (pt : (⟨t.regs.get .rcx,48⟩ : Region).Valid)
     (ds : (pointRegion (s.regs.get .rdx)).Valid) (dt : (pointRegion (t.regs.get .rdx)).Valid)
     (apartS : (pointRegion (s.regs.get .rdx)).Disjoint ⟨s.regs.get .rcx,48⟩)
@@ -64,7 +64,7 @@ private theorem zero_limb_trace (s : Cpu) (live : s.ms = none) :
   rw [store_limb _ _ _ _ live]
   rfl
 
-private theorem zeros_public {a b : Authority} {s t : Cpu} (dst : Val) (ls : s.ms = none) (lt : t.ms = none)
+theorem zeros_public {a b : Authority} {s t : Cpu} (dst : Val) (ls : s.ms = none) (lt : t.ms = none)
     (zero : s.regs.get .rax = 0#64) (zero' : t.regs.get .rax = 0#64)
     (cursor : s.regs.get .rcx = dst+96#64) (cursor' : t.regs.get .rcx = dst+96#64)
     (write : ∀ i : Fin 18, WriteWord a (dst+BitVec.ofNat 64 (8 * (i.val : Nat))))
