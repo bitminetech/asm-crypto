@@ -1474,14 +1474,35 @@ BLS_FP_POW = BlsFpPowProof(
 
 
 def check_bls_fp_inverse_artifacts(build, nm, root):
-    from check_bls_fp_inverse_linked_images import check
-    return check(build, nm, root)
+    from check_bls_fp_inverse_standard_linked_images import check
+    result = check(build, nm, root)
+    baseline = set(KECCAK.targets)
+    accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+    if set(result) != baseline | accelerated:
+        raise ValueError("BLS Fp inversion requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_FP_INVERSE = Proof(
+class BlsFpInverseProof(Proof):
+    @property
+    def claims(self):
+        suffix = {"ARM64": "ARM64.Standard.Ambient", "X86_64": "X86_64.Standard.Ambient.Baseline", "RISCV64": "RISCV64.Standard.Ambient"}
+        claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_inverse":
+                  f"Crypto.BlsFpInverse.{suffix[isa]}.bls_fp_inverse.equal"}}
+                  for target, (isa, profile) in self.targets.items()}
+        for target, (isa, profile) in self.targets.items():
+            if isa == "RISCV64":
+                continue
+            variant = "X86_64.Standard.Ambient.Accelerated" if isa == "X86_64" else suffix[isa]
+            claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
+                "crypto_bls_fp_inverse": f"Crypto.BlsFpInverse.{variant}.bls_fp_inverse.equal"}}
+        return claims
+
+
+BLS_FP_INVERSE = BlsFpInverseProof(
     "bls-fp-inverse", "BlsFpInverse", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_inverse",), check_bls_fp_inverse_artifacts, KECCAK.targets,
-    module="BlsFpInverseEqual", review_name="bls-fp-inverse",
+    module="BlsFpInverseStandardEqual", review_name="bls-fp-inverse",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -2310,6 +2331,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSubStandardAmbient.lean").read_text()
     if proof.name == "bls-fp-pow":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpPowAmbient.lean").read_text()
+    if proof.name == "bls-fp-inverse":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpInverseStandard.lean").read_text()
     if proof.name == "bls-fp-sqrt":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSqrtStandard.lean").read_text()
     if proof.name == "bls-fp-from-bytes":
@@ -2660,12 +2683,12 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard"}:
+    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-uncompress"}:
+    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-uncompress", "bls-fp-inverse"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:

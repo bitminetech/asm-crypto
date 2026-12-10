@@ -29,10 +29,11 @@ class BlsFpInverseRegistrationTests(unittest.TestCase):
 
     def test_only_fp_inversion_is_in_scope(self):
         statement = expected_statement(BLS_FP_INVERSE)
-        self.assertEqual(statement.count(".bls_fp_inverse.equal"), 3)
-        self.assertEqual(len(BLS_FP_INVERSE.targets), 7)
+        self.assertEqual(statement.count(".bls_fp_inverse.equal"), 4)
+        self.assertEqual(len(BLS_FP_INVERSE.claims), 13)
+        self.assertEqual(len(BLS_FP_INVERSE.theorems), 4)
         self.assertEqual(BLS_FP_INVERSE.functions, ("crypto_bls_fp_inverse",))
-        self.assertEqual(RECIPES["bls-fp-inverse"][0], "Proofs.BlsFpInverseEqual")
+        self.assertEqual(RECIPES["bls-fp-inverse"][0], "Proofs.BlsFpInverseStandardEqual")
         self.assertIn("crypto_bls_fp_inverse", BLS_FP_INVERSE.result_functions)
 
 

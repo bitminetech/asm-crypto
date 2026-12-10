@@ -140,7 +140,8 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFpPowStandard.lean",
     ),
     "bls-fp-inverse": (
-        "Proofs.BlsFpInverseEqual",
+        "Proofs.BlsFpInverseStandardEqual",
+        "tests/runner/lean/ExpectedBlsFpInverseStandard.lean",
         "tests/runner/lean/BlsFpInverseVectors.lean",
         "tests/runner/lean/CheckBlsFpInverse.lean",
     ),
