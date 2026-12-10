@@ -121,4 +121,17 @@ theorem StandardMixedReplay.keeps_executable_image {base imageBase : Addr}
   have cell := run.readonly_cell _ readonly
   exact (congrArg UInt8.ofBitVec (Crypto.ARM64.Imported.read8_of_cell _ cell)).trans (loaded i inside)
 
+
+theorem StandardMixedReplay.keeps_wrapper {base : Addr} {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+    {s t : CPU} {events : List (List Access)} (run : StandardMixedReplay base polyChildren scalarChildren s events t)
+    (image : CodeLoadedAt base s) (entry : Crypto.Poly1305.RISCV64.CodeGrants riscvInstructions base s) :
+    CodeLoadedAt base t ∧ Crypto.Poly1305.RISCV64.CodeGrants riscvInstructions base t := by
+  refine ⟨?_, ⟨entry.align, run.keeps_exec _ _ entry.executable⟩⟩
+  constructor
+  · intro i inside
+    have cell := run.readonly_cell (base + BitVec.ofNat 64 i) (image.readOnly i inside)
+    exact (congrArg UInt8.ofBitVec (Crypto.ARM64.Imported.read8_of_cell _ cell)).trans (image.bytes i inside)
+  · intro i inside
+    simpa only [run.perm] using image.readOnly i inside
+
 end Crypto.BlsG1Uncompress.RISCV64

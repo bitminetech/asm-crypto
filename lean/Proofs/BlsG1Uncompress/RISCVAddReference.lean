@@ -11,6 +11,12 @@ open EthLib.Base.ByteOrder (ofLE toLE ofLE_toLE)
 private theorem positive_modulus : 0 < modulus := by decide +kernel
 private theorem fits_modulus : modulus < 256 ^ 48 := by decide +kernel
 
+theorem add_ethlib_canonical (a b : FieldElement)
+    (ha : ofLE a < modulus) (hb : ofLE b < modulus) :
+    Crypto.BlsFpAdd.ethlibReference a b < modulus := by
+  rw [Crypto.BlsFpAdd.ethlib_agreement a b ha hb, Crypto.BlsFpAdd.reference]
+  exact Nat.mod_lt _ positive_modulus
+
 theorem standard_cube_canonical (x : FieldElement) :
     ofLE (Crypto.BlsFpMul.referenceBytes (Crypto.BlsFpMul.referenceBytes x x) x) < modulus := by
   unfold Crypto.BlsFpMul.referenceBytes

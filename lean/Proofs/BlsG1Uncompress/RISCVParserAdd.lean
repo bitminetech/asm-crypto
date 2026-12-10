@@ -53,6 +53,8 @@ theorem finite_parser_add_paired {base : Addr} {s t : CPU} {events : List (List 
         (readLimbs (runDecoded fullCode (addStandardEntered base readyT)).mem (t.reg 2#5 + 144#64)).value =
           Crypto.BlsFpAdd.ethlibReference (Crypto.BlsFpMul.referenceBytes (Crypto.BlsFpMul.referenceBytes decoded decoded) decoded)
             (readLimbs readyT.mem (base + BitVec.ofNat 64 riscvFourDelta)).bytes) ∧
+      (readLimbs (runDecoded fullCode (addStandardEntered base readyS)).mem (s.reg 2#5 + 144#64)).value < Crypto.BlsFpNeg.modulus ∧
+      (readLimbs (runDecoded fullCode (addStandardEntered base readyT)).mem (t.reg 2#5 + 144#64)).value < Crypto.BlsFpNeg.modulus ∧
       (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base s).mem
         (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base s)).base).bytes = some decoded →
         (readLimbs (runDecoded fullCode (addStandardEntered base readyS)).mem (s.reg 2#5 + 144#64)).bytes = Crypto.BlsG1Uncompress.rhs decoded) ∧
@@ -93,6 +95,18 @@ theorem finite_parser_add_paired {base : Addr} {s t : CPU} {events : List (List 
     change (readLimbs readyT.mem (readyT.reg 2#5 + 48#64)).bytes = _ at cube
     rw [regsT.2.2.2.2.2.1, cube, spT] at valueT
     exact valueT
+  have reducedS : (readLimbs (runDecoded fullCode (addStandardEntered base readyS)).mem (s.reg 2#5 + 144#64)).value < Crypto.BlsFpNeg.modulus := by
+    have val := valueS
+    rw [regsS.2.2.2.2.2.1, spS] at val
+    rw [val]
+    exact add_ethlib_canonical _ _ (by simpa only [Crypto.BlsFpNeg.ofLE_words, spS] using placeS.leftBound)
+      (by simpa only [Crypto.BlsFpNeg.ofLE_words] using placeS.rightBound)
+  have reducedT : (readLimbs (runDecoded fullCode (addStandardEntered base readyT)).mem (t.reg 2#5 + 144#64)).value < Crypto.BlsFpNeg.modulus := by
+    have val := valueT
+    rw [regsT.2.2.2.2.2.1, spT] at val
+    rw [val]
+    exact add_ethlib_canonical _ _ (by simpa only [Crypto.BlsFpNeg.ofLE_words, spT] using placeT.leftBound)
+      (by simpa only [Crypto.BlsFpNeg.ofLE_words] using placeT.rightBound)
   have pathS : StandardMixedReplay base polyChildren scalarChildren s ((a ++ b) ++ c) (runDecoded fullCode (addStandardEntered base readyS)) := by
     simpa only [List.append_nil] using StandardMixedReplay.poly (runS.append preS.linked)
       (StandardMixedReplay.scalar addMember childS (StandardMixedReplay.nil _))
@@ -118,6 +132,6 @@ theorem finite_parser_add_paired {base : Addr} {s t : CPU} {events : List (List 
     rw [← Crypto.BlsFpNeg.ofLE_words, EthLib.Base.ByteOrder.toLE_ofLE, EthLib.Base.ByteOrder.toLE_ofLE] at bytes
     exact bytes
   exact ⟨_, readyS, readyT, pathS, pathT, statusS, statusT, returnS, returnT,
-    stackS.trans spS, stackT.trans spT, finalS, finalT, rhsS, rhsT⟩
+    stackS.trans spS, stackT.trans spT, finalS, finalT, reducedS, reducedT, rhsS, rhsT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
