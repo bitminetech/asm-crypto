@@ -1,0 +1,139 @@
+import Proofs.BlsG1Uncompress.X86CallerEncoding
+import Proofs.BlsG1Uncompress.X86CallerReject
+
+set_option maxRecDepth 22000
+set_option maxHeartbeats 6000000
+
+namespace Crypto.BlsG1Uncompress.X86_64
+
+open X86 Crypto.Baseline
+open Crypto.ChaCha20.X86_64 (execute)
+open Crypto.X86_64.Linked (LinkedReplay)
+open Crypto.BlsG1Neg.X86_64 (CodeAuthority)
+
+abbrev afterFiniteCompressed (s : Cpu) := execute [HeaderTest.compressed.check, HeaderTest.compressed.branch] s
+abbrev afterFiniteHeader (s : Cpu) := execute [HeaderTest.infinity.check, HeaderTest.infinity.branch] (afterFiniteCompressed s)
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+theorem profile_finite_header_dispatch_paired (fast : Bool) {base : Val} {rightsS rightsT : Authority} (s t : Cpu)
+    (pcS : s.rip = base + 0x1b#64) (pcT : t.rip = base + 0x1b#64)
+    (header : s.regs.get .r12 = t.regs.get .r12)
+    (compressed : s.regs.get .r12 &&& 128#64 ≠ 0#64)
+    (finite : s.regs.get .r12 &&& 64#64 = 0#64)
+    (imageS : Crypto.X86_64.FieldReplay.loaded (profileWrapperBytes fast) base s)
+    (imageT : Crypto.X86_64.FieldReplay.loaded (profileWrapperBytes fast) base t)
+    (codeS : CodeAuthority (profileWrapperBytes fast) base rightsS) (codeT : CodeAuthority (profileWrapperBytes fast) base rightsT)
+    (liveS : s.ms = none) (liveT : t.ms = none)
+    (invalidTarget : canonical (base + 0x3ea#64) = true)
+    (finiteTarget : canonical (base + 0x117#64) = true) :
+    ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsS s events (afterFiniteHeader s) ∧
+      LinkedReplay (profileWrapperFamily fast base) rightsT t events (afterFiniteHeader t) ∧
+      (afterFiniteHeader s).rip = base + 0x117#64 ∧ (afterFiniteHeader t).rip = base + 0x117#64 ∧
+      (afterFiniteHeader s).regs = s.regs ∧ (afterFiniteHeader t).regs = t.regs ∧
+      (afterFiniteHeader s).ms = none ∧ (afterFiniteHeader t).ms = none := by
+  have ctargetS : canonical (s.rip + 13#64 + HeaderTest.compressed.displacement) = true := by
+    rw [pcS]; simpa only [HeaderTest.displacement, BitVec.add_assoc, show 0x1b#64 + (13#64 + 0x3c2#64) = 0x3ea#64 from by decide] using invalidTarget
+  have ctargetT : canonical (t.rip + 13#64 + HeaderTest.compressed.displacement) = true := by
+    rw [pcT]; simpa only [HeaderTest.displacement, BitVec.add_assoc, show 0x1b#64 + (13#64 + 0x3c2#64) = 0x3ea#64 from by decide] using invalidTarget
+  obtain ⟨a, runS, runT, routeS, routeT, _⟩ := profile_paired_header_linked fast .compressed s t pcS pcT imageS imageT codeS codeT liveS liveT header ctargetS ctargetT
+  have notTakenS : HeaderTest.compressed.taken (s.regs.get .r12) = false := by simp [HeaderTest.taken, compressed]
+  have notTakenT : HeaderTest.compressed.taken (t.regs.get .r12) = false := by rw [← header]; exact notTakenS
+  have p1s : (afterFiniteCompressed s).rip = base + 0x28#64 := by rw [routeS.pc, notTakenS, pcS, BitVec.add_assoc]; rfl
+  have p1t : (afterFiniteCompressed t).rip = base + 0x28#64 := by rw [routeT.pc, notTakenT, pcT, BitVec.add_assoc]; rfl
+  have imageS' := runS.keeps_code ⟨codeS.code, codeS.separate⟩ imageS
+  have imageT' := runT.keeps_code ⟨codeT.code, codeT.separate⟩ imageT
+  have nextHeader : (afterFiniteCompressed s).regs.get .r12 = (afterFiniteCompressed t).regs.get .r12 := by rw [routeS.registers, routeT.registers, header]
+  have targetS : canonical ((afterFiniteCompressed s).rip + 13#64 + HeaderTest.infinity.displacement) = true := by
+    rw [p1s]; simpa only [HeaderTest.displacement, BitVec.add_assoc, show 0x28#64 + (13#64 + 0xe2#64) = 0x117#64 from by decide] using finiteTarget
+  have targetT : canonical ((afterFiniteCompressed t).rip + 13#64 + HeaderTest.infinity.displacement) = true := by
+    rw [p1t]; simpa only [HeaderTest.displacement, BitVec.add_assoc, show 0x28#64 + (13#64 + 0xe2#64) = 0x117#64 from by decide] using finiteTarget
+  obtain ⟨b, backS, backT, lastS, lastT, _⟩ := profile_paired_header_linked fast .infinity _ _ p1s p1t imageS' imageT' codeS codeT routeS.live routeT.live nextHeader targetS targetT
+  have takeS : HeaderTest.infinity.taken ((afterFiniteCompressed s).regs.get .r12) = true := by rw [routeS.registers]; simp [HeaderTest.taken, finite]
+  have takeT : HeaderTest.infinity.taken ((afterFiniteCompressed t).regs.get .r12) = true := by rw [← nextHeader]; exact takeS
+  have p2s : (afterFiniteHeader s).rip = base + 0x117#64 := by rw [lastS.pc, takeS, p1s]; simp [HeaderTest.displacement, BitVec.add_assoc]
+  have p2t : (afterFiniteHeader t).rip = base + 0x117#64 := by rw [lastT.pc, takeT, p1t]; simp [HeaderTest.displacement, BitVec.add_assoc]
+  exact ⟨a ++ b, runS.append backS, runT.append backT, p2s, p2t,
+    lastS.registers.trans routeS.registers, lastT.registers.trans routeT.registers, lastS.live, lastT.live⟩
+
+def callerFiniteState (s : Cpu) : Cpu := afterFiniteHeader (callerHeaderState s)
+
+structure FinitePrefixFacts (fast : Bool) (base : Val) (rights : Authority) (s : Cpu) : Prop where
+  stack : (afterMask (callerFiniteState s)).regs.get .rsp = s.regs.get .rsp - 264#64
+  pc : (afterMask (callerFiniteState s)).rip = base + 0x17e#64
+  live : (afterMask (callerFiniteState s)).ms = none
+  access : ProfileFiniteAccess fast (callerAuthority fast base s rights) (callerFiniteState s)
+  preMaskLive : (callerFiniteState s).ms = none
+  input : (callerFiniteState s).regs.get .rbx = s.regs.get .rdi
+
+theorem masked_parser_stage {fast : Bool} {base : Val} {rights : Authority} {s t : Cpu}
+    (pc : t.rip = base + 0x117#64) (live : t.ms = none)
+    (stack : t.regs.get .rsp = s.regs.get .rsp - 264#64)
+    (access : ProfileFiniteAccess fast rights t) :
+    (afterMask t).regs.get .rsp = s.regs.get .rsp - 264#64 ∧
+      (afterMask t).rip = base + 0x17e#64 ∧ (afterMask t).ms = none := by
+  have copied := copy_encoding t live access.source access.dest access.apart
+  have masked := clear_effect (afterEncoding t) copied.live
+  refine ⟨?_, ?_, masked.2.2.1⟩
+  · change (step clearFlags (afterEncoding t)).regs.get .rsp = _
+    rw [masked.2.1, show (afterEncoding t).regs.get .rsp = _ from copied.stack, stack]
+  ·
+    change (step clearFlags (afterEncoding t)).rip = _
+    rw [masked.1, show (afterEncoding t).rip = _ from copied.pc, pc, BitVec.add_assoc, BitVec.add_assoc]
+    rfl
+
+theorem caller_header_pointers (s : Cpu) (live : s.ms = none) :
+    (callerHeaderState s).regs.get .rbx = s.regs.get .rdi ∧
+      (callerHeaderState s).regs.get .rbp = s.regs.get .rsi := by
+  have c := capture_effect s live
+  have h := read_header (execute capture s) c.live
+  change (step readHeader (execute capture s)).regs.get .rbx = _ ∧
+    (step readHeader (execute capture s)).regs.get .rbp = _
+  rw [h.registers]
+  simp [Regs.get_set_ne, c.input, c.output]
+
+theorem caller_finite_prefix_paired {fast : Bool} {base : Val} {rightsA rightsB : Authority} {a b : Cpu}
+    (left : CallerResources fast base rightsA a) (right : CallerResources fast base rightsB b)
+    (stack : a.regs.get .rsp = b.regs.get .rsp) (input : a.regs.get .rdi = b.regs.get .rdi)
+    (header : a.mem.readSize .b (a.regs.get .rdi) = b.mem.readSize .b (b.regs.get .rdi))
+    (compressed : (callerHeaderState a).regs.get .r12 &&& 128#64 ≠ 0#64)
+    (finite : (callerHeaderState a).regs.get .r12 &&& 64#64 = 0#64) :
+    let x := profileParserEntryState fast (afterMask (callerFiniteState a))
+    let y := profileParserEntryState fast (afterMask (callerFiniteState b))
+    ∃ events, LinkedReplay (completeFamily fast base) (callerAuthority fast base a rightsA) a events x ∧
+      LinkedReplay (completeFamily fast base) (callerAuthority fast base b rightsB) b events y ∧
+      FinitePrefixFacts fast base rightsA a ∧ FinitePrefixFacts fast base rightsB b := by
+  obtain ⟨head, prefixA, prefixB, publicHead, headA, headB, liveA, liveB⟩ :=
+    paired_caller_header left right stack input header
+  obtain ⟨imageA, codeA⟩ := caller_wrapper_code left
+  obtain ⟨imageB, codeB⟩ := caller_wrapper_code right
+  obtain ⟨route, branchA, branchB, pcA, pcB, regsA, regsB, stillA, stillB⟩ :=
+    profile_finite_header_dispatch_paired fast (callerHeaderState a) (callerHeaderState b)
+      headA headB publicHead compressed finite
+      (prefixA.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
+      (prefixB.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
+      codeA codeB liveA liveB (caller_wrapper_target left 0x3ea (by cases fast <;> decide +kernel))
+      (caller_wrapper_target left 0x117 (by cases fast <;> decide +kernel))
+  have pathA := prefixA.append (wrapper_in_complete branchA)
+  have pathB := prefixB.append (wrapper_in_complete branchB)
+  have spA : (callerFiniteState a).regs.get .rsp = a.regs.get .rsp - 264#64 := by
+    unfold callerFiniteState; rw [regsA]; exact (caller_header_frame a left.live).1
+  have spB : (callerFiniteState b).regs.get .rsp = b.regs.get .rsp - 264#64 := by
+    unfold callerFiniteState; rw [regsB]; exact (caller_header_frame b right.live).1
+  have ptrA : (callerFiniteState a).regs.get .rbx = a.regs.get .rdi := by
+    unfold callerFiniteState; rw [regsA]; exact (caller_header_pointers a left.live).1
+  have ptrB : (callerFiniteState b).regs.get .rbx = b.regs.get .rdi := by
+    unfold callerFiniteState; rw [regsB]; exact (caller_header_pointers b right.live).1
+  have accessA := caller_finite_access left pcA stillA spA ptrA
+  have accessB := caller_finite_access right pcB stillB spB ptrB
+  obtain ⟨calls, enterA, enterB, _⟩ := profile_finite_call_paired fast (callerFiniteState a) (callerFiniteState b)
+    pcA pcB (ptrA.trans (input.trans ptrB.symm)) (by rw [spA, spB, stack])
+    (pathA.keeps_code ⟨codeA.code, codeA.separate⟩ imageA)
+    (pathB.keeps_code ⟨codeB.code, codeB.separate⟩ imageB)
+    codeA codeB stillA stillB accessA accessB
+  obtain ⟨spA', posA, activeA⟩ := masked_parser_stage pcA stillA spA accessA
+  obtain ⟨spB', posB, activeB⟩ := masked_parser_stage pcB stillB spB accessB
+  exact ⟨_, pathA.append (wrapper_in_complete enterA), pathB.append (wrapper_in_complete enterB),
+    ⟨spA', posA, activeA, accessA, stillA, ptrA⟩, ⟨spB', posB, activeB, accessB, stillB, ptrB⟩⟩
+
+end Crypto.BlsG1Uncompress.X86_64
