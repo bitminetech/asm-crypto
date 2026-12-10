@@ -186,4 +186,54 @@ structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
   unchanged : ∀ p, (callScope base c.cpu).protected p → ¬(fieldRegion (resultAddr c.cpu)).Contains p →
     ¬(scratchRegion c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p
 
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 12000000 in
+private theorem scheduleSerial {base : Val} (c : Invocation base) (env : c.Environment)
+    {serialState : Cpu} {events : List Event}
+    (replay : Replay instructions base c.authority c.cpu program events serialState)
+    (serial : serialState = execute program c.cpu) :
+    ∃ out, ScheduledExecution instructions base c.authority env 0 c.cpu events out ∧
+      events.length ≤ 157 ∧ Result c out ∧
+      ∀ e ∈ events, CallAccess (callScope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
+  have code (i : Nat) (hi : i < byteLength instructions) :
+      (callScope base c.cpu).protected (base + BitVec.ofNat 64 i) := by
+    have size : byteLength instructions = 554 := by decide +kernel
+    exact c.codeHeld i (by simpa [size] using hi)
+  obtain ⟨mem, scheduled, kept⟩ := replay.scheduled env c.permissions code 0 c.cpu.mem (KeepsBorrowed.refl _ _)
+  have initial : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
+  rw [initial] at scheduled
+  have effect := serial_effect c.cpu c.live c.actualLeft c.actualRight c.actualReturn c.actualLink
+  have exactOutput := output_exact c.cpu c.live c.actualLeft c.actualRight c.actualReturn c.actualLink
+  rw [← serial] at effect exactOutput
+  obtain ⟨memory, stack, status, ret, live⟩ := effect
+  obtain ⟨bytes, residue, _⟩ := exactOutput
+  obtain ⟨pMem,pSP,pLive,pOut,pLeft,pRight⟩ := permutation_facts c.cpu c.live
+  have word (i : Fin 4) : mem.readSize .q (resultAddr c.cpu + BitVec.ofNat 64 (8 * i.val)) =
+      serialState.mem.readSize .q (resultAddr c.cpu + BitVec.ofNat 64 (8 * i.val)) := by
+    apply Mem.readN_congr _ _ _ 8
+    intro j hj
+    exact kept _ (resultByteHeld c i ⟨j, hj⟩)
+  have reads : memoryWords {serialState with mem := mem} (resultAddr c.cpu) = memoryWords serialState (resultAddr c.cpu) := by
+    have h0 := word 0; have h1 := word 1; have h2 := word 2; have h3 := word 3
+    simp [memoryWords] at h0 h1 h2 h3 ⊢
+    exact ⟨h0,h1,h2,h3⟩
+  have frame := program_frame replay
+  refine ⟨_, scheduled, by rw [replay.event_count]; decide +kernel, ?_, replay.borrowed_accesses c.permissions⟩
+  refine ⟨?_, ?_, status, ?_, ?_, live, frame.1, frame.2, ?_⟩
+  · rw [reads]; exact bytes
+  · rw [reads]; exact residue
+  · simpa only [pMem, pSP] using ret
+  · simpa only [pSP] using stack
+  · intro p held outside outsideStack
+    refine (kept p held).trans ?_
+    have cell : (byteView serialState.mem).cells p = (byteView c.cpu.mem).cells p := by
+      rw [memory, writes_byteView, productStack, writes_byteView]
+      simp only [pMem, stackBase, pSP, pOut]
+      have outBound := caller_outside_delta _ c.resultExtent p outside
+      have stackBound := caller_outside_delta _ c.scratchExtent p outsideStack
+      change 72 ≤ (p - stackBase c.cpu).toNat at stackBound
+      exact (writeWords_outside _ _ _ _ _ outBound).trans
+        (writeWords_outside _ _ _ _ _ (Nat.le_trans (by decide) stackBound))
+    simpa only [byteView_read] using read8_of_cell p cell
+
 end Crypto.Ed25519.FeMul.X86_64
