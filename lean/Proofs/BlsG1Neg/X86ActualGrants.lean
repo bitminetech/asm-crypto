@@ -182,5 +182,35 @@ theorem Invocation.prefixGrants {accelerated : Bool} {base : Val} (c : Invocatio
       rcases arguments with rfl | rfl <;> cases ha
   · exact supported_code (prefix_checked accelerated)
 
+set_option maxRecDepth 8192 in
+theorem Invocation.suffixGrants {accelerated : Bool} {base : Val} (c : Invocation accelerated base) :
+    DataGrants c.authority afterCall (afterFp accelerated c.cpu) := by
+  apply grants_from_observations
+  · intro e he a ha p hit
+    rw [exit_events _ c.childSerial.2.1, c.childSerial.2.2.2.1, exitEvents] at he
+    rcases List.mem_cons.mp he with rfl | rest
+    · cases ha
+    rcases List.mem_cons.mp rest with rfl | pops
+    · cases ha
+    obtain ⟨i, fits, relation⟩ := pop_offset returnSlots _ _ pops ha
+    change i ≤ 6 at fits
+    have delta : stageAddress c.cpu + 56#64 + BitVec.ofNat 64 (8 * i) =
+        (frameRegion c.cpu).base + BitVec.ofNat 64 (64 + 8 * i) := by
+      rw [BitVec.ofNat_add, ← BitVec.add_assoc]
+      congr 1
+      simp only [stageAddress, frameRegion]
+      bv_decide
+    rw [relation, delta] at hit ⊢
+    by_cases link : i = 6
+    · subst i
+      have addr : (frameRegion c.cpu).base + BitVec.ofNat 64 (64 + 8 * 6) = (returnRegion c.cpu).base + 0#64 := by
+        simp only [frameRegion, returnRegion]
+        bv_decide
+      rw [addr] at hit
+      exact c.permitsRead _ (.inr (.inl (checked_span _ c.returnExtent 0 (show 0 + 8 ≤ 8 by decide) hit)))
+    · exact frame_read c _ (by omega) hit
+  · exact supported_code (suffix_checked accelerated)
+
+#print axioms Invocation.suffixGrants
 #print axioms Invocation.prefixGrants
 end Crypto.BlsG1Neg.X86Profiles

@@ -126,6 +126,53 @@ theorem prefix_events (s : Cpu) (live : s.ms = none) :
   simp only [prefixEvents, zero, List.append_assoc, BitVec.add_assoc]
   rfl
 
+private theorem pop_events (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms = none)
+    (fixed : ∀ item ∈ slots, item.1 ≠ .rsp) :
+    rangeEvents (slots.map Crypto.HMACSHA256.X86_64.popInstruction ++ [⟨.ret, 1⟩]) s =
+      Crypto.HMACSHA256.X86_64.restoreEvents s.rip (s.regs.get .rsp) slots := by
+  induction slots generalizing s with
+  | nil => rfl
+  | cons item rest ih =>
+    have kept := fixed item List.mem_cons_self
+    have following := ih (Crypto.HMACSHA256.X86_64.restoreSlot s item) live
+      (fun p h => fixed p (List.mem_cons_of_mem _ h))
+    change (_, _, _) :: rangeEvents (rest.map _ ++ [⟨.ret, 1⟩])
+      (step (Crypto.HMACSHA256.X86_64.popInstruction item) s) = _
+    rw [Crypto.HMACSHA256.X86_64.pop_step _ _ live, following]
+    simp only [Crypto.HMACSHA256.X86_64.restoreSlot, Regs.get_set_ne _ _ _ _ kept, Regs.get_set_same]
+    rfl
+
+def exitEvents (pc sp : Val) : List Event :=
+  (pc, ⟨.mov .d (.reg .rax) (.imm 0), 5⟩, []) ::
+  (pc + 5#64, ⟨.bin .add .q (.reg .rsp) (.imm 56), 4⟩, []) ::
+    Crypto.HMACSHA256.X86_64.restoreEvents (pc + 9#64) (sp + 56#64) Crypto.HMACSHA256.X86_64.returnSlots
+
+set_option maxRecDepth 8192 in
+theorem exit_events (s : Cpu) (live : s.ms = none) : observations afterCall s = exitEvents s.rip (s.regs.get .rsp) := by
+  change _ :: observations (Crypto.HMACSHA256.X86_64.returnCode 56#64 4)
+    (step ⟨.mov .d (.reg .rax) (.imm 0), 5⟩ s) = _
+  have agrees : ∀ i ∈ Crypto.HMACSHA256.X86_64.returnCode 56#64 4, ∀ t,
+      localAccesses t i = Crypto.HMACSHA256.X86_64.localAccesses t i := by
+    intro i found t
+    simp only [Crypto.HMACSHA256.X86_64.returnCode, Crypto.HMACSHA256.X86_64.returnSlots, List.map,
+      List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at found
+    rcases found with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  rw [Crypto.BlsG1Neg.X86_64.status_effect _ live, plain_trace _ _ agrees]
+  let t := Crypto.BlsG1Neg.X86_64.clearStatus s
+  have fixed : ∀ item ∈ Crypto.HMACSHA256.X86_64.returnSlots, item.1 ≠ .rsp := by
+    intro item member
+    simp only [Crypto.HMACSHA256.X86_64.returnSlots, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  have rest := pop_events _ (Crypto.HMACSHA256.X86_64.releaseFrame t 56 4) (by exact live) fixed
+  change _ :: _ :: rangeEvents (Crypto.HMACSHA256.X86_64.returnSlots.map _ ++ [⟨.ret, 1⟩])
+    (step ⟨.bin .add .q (.reg .rsp) (.imm 56), 4⟩ t) = _
+  rw [Crypto.HMACSHA256.X86_64.release_step _ _ _ (by exact live), rest]
+  simp (config := {decide := true}) [exitEvents, t, Crypto.BlsG1Neg.X86_64.clearStatus,
+    Crypto.HMACSHA256.X86_64.releaseFrame, Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc,
+    localAccesses, Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+    Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess]
+
+#print axioms exit_events
 #print axioms prefix_events
 #print axioms entry_events
 end Crypto.BlsG1Neg.X86Profiles
