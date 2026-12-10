@@ -1,4 +1,5 @@
 import Proofs.BlsG1Uncompress.RISCVOutputReturn
+import Proofs.BlsG1Uncompress.RISCVExtendedFrame
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -21,6 +22,25 @@ structure FiniteZAccess (base : Addr) (s : CPU) : Prop where
   zWrite : ∀ n < 6, (Access.write (s.reg 2#5 + 96#64 + BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
   output : OutputCopyAccess s
 
+
+
+theorem finite_z_access_after {base : Addr} {s t : CPU} {events : List (List Access)}
+    {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+    (access : FiniteZAccess base s) (run : ExtendedReplay base polyChildren scalarChildren s events t)
+    (stack : t.reg 2#5 = s.reg 2#5) (output : t.reg 18#5 = s.reg 18#5) :
+    FiniteZAccess base t := by
+  refine ⟨access.oneValid, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa only [stack] using access.zValid
+  · simpa only [stack] using access.separate
+  · intro n hn; exact run.keeps_access _ (access.oneRead n hn)
+  · intro n hn; rw [stack]; exact run.keeps_access _ (access.zWrite n hn)
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simpa only [stack] using access.output.sourceValid
+    · simpa only [output] using access.output.destValid
+    · simpa only [stack, output] using access.output.separate
+    · intro n hn; rw [stack]; exact run.keeps_access _ (access.output.readWords n hn)
+    · intro n hn; rw [output]; exact run.keeps_access _ (access.output.writeWords n hn)
+    · intro slot hit; rw [stack]; exact run.keeps_access _ (access.output.frame slot hit)
 
 theorem finite_z_values (base : Addr) (s : CPU) (pc : s.pc = base + 0x16e#64)
     (upper : (s.reg 2#5).toNat + 144 ≤ 2^64)
