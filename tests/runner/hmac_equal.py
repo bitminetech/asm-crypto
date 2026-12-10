@@ -727,6 +727,7 @@ BLS_FP_NEG = BlsFpNegProof(
         "crypto_bls_fp_add",
         "crypto_bls_fp_add_standard",
         "crypto_bls_fp_sub",
+        "crypto_bls_fp_sub_standard",
         "crypto_bls_fp_neg",
         "crypto_bls_fp_pow",
         "crypto_bls_fp_inverse",
@@ -1332,6 +1333,37 @@ BLS_FP_MUL_STANDARD = BlsFpMulStandardProof(
     "bls-fp-mul-standard", "BlsFpMul", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_mul_standard",), check_bls_fp_mul_standard_artifacts, KECCAK.targets,
     module="BlsFpMulStandardEqual", review_name="bls-fp-mul-standard",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+def check_bls_fp_sub_standard_artifacts(build, nm, root):
+    from check_bls_fp_sub_standard_linked_images import check
+    baseline = check(build, nm, root)
+    accelerated = check(build, nm, root, accelerated=True)
+    expected = set(KECCAK.targets)
+    if set(baseline) != expected or set(accelerated) != expected - {"linux-riscv64"}:
+        raise ValueError("BLS Fp standard subtraction requires seven baseline and six accelerated images")
+    return {**baseline, **{target + "-sha": value for target, value in accelerated.items()}}
+
+
+class BlsFpSubStandardProof(Proof):
+    @property
+    def claims(self):
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            theorem = f"Crypto.BlsFpSub.{isa}.Standard.Ambient.bls_fp_sub_standard.equal"
+            theorems = {self.functions[0]: theorem}
+            claims[target] = {"profile": profile, "theorems": theorems}
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": theorems}
+        return claims
+
+
+BLS_FP_SUB_STANDARD = BlsFpSubStandardProof(
+    "bls-fp-sub-standard", "BlsFpSub", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_sub_standard",), check_bls_fp_sub_standard_artifacts, KECCAK.targets,
+    module="BlsFpSubStandardEqual", review_name="bls-fp-sub-standard",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -2242,6 +2274,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsFpAddStandardAmbient.lean").read_text()
     if proof.name == "bls-fp-mul-standard":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpMulStandardAmbient.lean").read_text()
+    if proof.name == "bls-fp-sub-standard":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpSubStandardAmbient.lean").read_text()
     if proof.name == "bls-fp-pow":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpPowAmbient.lean").read_text()
     if proof.name == "bls-fp-sqrt":
@@ -2592,12 +2626,12 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-fp-mul-standard", "bls-fp-add-standard"}:
+    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard"}:
+    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -2834,6 +2868,7 @@ def main():
     selection.add_argument("--bls-fp-mul", dest="proof", action="store_const", const=BLS_FP_MUL)
     selection.add_argument("--bls-fp-add-standard", dest="proof", action="store_const", const=BLS_FP_ADD_STANDARD)
     selection.add_argument("--bls-fp-mul-standard", dest="proof", action="store_const", const=BLS_FP_MUL_STANDARD)
+    selection.add_argument("--bls-fp-sub-standard", dest="proof", action="store_const", const=BLS_FP_SUB_STANDARD)
     selection.add_argument("--bls-fp2-mul", dest="proof", action="store_const", const=BLS_FP2_MUL)
     selection.add_argument("--bls-fp2-square", dest="proof", action="store_const", const=BLS_FP2_SQUARE)
     selection.add_argument("--bls-fp2-mul-fp", dest="proof", action="store_const", const=BLS_FP2_MUL_FP)
