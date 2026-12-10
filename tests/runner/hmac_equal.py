@@ -809,14 +809,33 @@ BLS_G1_DOUBLE = BlsG1DoubleProof(
 
 
 def check_bls_g1_add_artifacts(build, nm, root):
-    from check_bls_g1_add_linked_images import check
-    return check(build, nm, root)
+    from check_bls_g1_add_standard_images import check
+    result = check(build, nm, root)
+    baseline = set(KECCAK.targets)
+    accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+    if set(result) != baseline | accelerated:
+        raise ValueError("BLS G1 add requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_G1_ADD = Proof(
+class BlsG1AddProof(Proof):
+    @property
+    def claims(self):
+        claims = {target: {"profile": profile, "theorems": {"crypto_bls_g1_add":
+                  f"Crypto.BlsG1Add.Standard.{isa}.bls_g1_add.equal"}}
+                  for target, (isa, profile) in self.targets.items()}
+        for target, (isa, profile) in self.targets.items():
+            if isa != "RISCV64":
+                variant = "X86_64.ADX" if isa == "X86_64" else isa
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
+                    "crypto_bls_g1_add": f"Crypto.BlsG1Add.Standard.{variant}.bls_g1_add.equal"}}
+        return claims
+
+
+BLS_G1_ADD = BlsG1AddProof(
     "bls-g1-add", "BlsG1Add", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_add",), check_bls_g1_add_artifacts, KECCAK.targets,
-    module="BlsG1AddEqual", review_name="bls-g1-add",
+    module="BlsG1AddCanonicalEqual", review_name="bls-g1-add",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -2056,6 +2075,8 @@ KZG_BIT_REVERSAL = Proof(
 def expected_statement(proof=HMAC):
     if proof.name == "bls-g1-neg":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1NegCanonical.lean").read_text()
+    if proof.name == "bls-g1-add":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1AddCanonical.lean").read_text()
     if proof.name == "bls-g1-double":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1DoubleCanonical.lean").read_text()
     examples = []

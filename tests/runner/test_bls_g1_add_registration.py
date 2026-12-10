@@ -28,17 +28,33 @@ class BlsG1AddRegistrationTests(unittest.TestCase):
 
     def test_only_addition_is_in_scope(self):
         statement = expected_statement(BLS_G1_ADD)
-        self.assertEqual(statement.count(".bls_g1_add.equal"), 3)
+        self.assertEqual(statement.count("bls_g1_add.equal"), 4)
         self.assertEqual(len(BLS_G1_ADD.targets), 7)
         self.assertNotIn(".bls_g1_neg.equal", statement)
 
     def test_verification_scope_names_each_exact_claim(self):
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["bls_g1_add_equal"]
-        self.assertEqual(sorted(scope["targets"]), sorted(BLS_G1_ADD.targets))
+        self.assertEqual(sorted(scope["targets"]), sorted(BLS_G1_ADD.claims))
         for target, entry in scope["targets"].items():
             claim = entry["theorems"]["crypto_bls_g1_add"]
             self.assertIn(claim, expected_statement(BLS_G1_ADD), target)
             self.assertTrue((ROOT / entry["statement_modules"]["crypto_bls_g1_add"]).is_file(), target)
+
+    def test_add_missing_profile_fails_closed(self):
+        import check_bls_g1_add_standard_images as images
+        from hmac_equal import check_bls_g1_add_artifacts
+        complete = {target: {} for target in BLS_G1_ADD.claims}
+        self.assertEqual(len(complete), 13)
+        with patch.object(images, "check", return_value=complete):
+            self.assertEqual(check_bls_g1_add_artifacts(None, None, None), complete)
+        for target in complete:
+            incomplete = {key: value for key, value in complete.items() if key != target}
+            with self.subTest(target=target), patch.object(images, "check", return_value=incomplete):
+                with self.assertRaises(ValueError):
+                    check_bls_g1_add_artifacts(None, None, None)
+        with patch.object(images, "check", return_value=complete | {"linux-riscv64-sha": {}}):
+            with self.assertRaises(ValueError):
+                check_bls_g1_add_artifacts(None, None, None)
 
     def test_selector_claim_has_its_own_replay_and_outside_pin(self):
         proof = BLS_G1_ADD_SELECT

@@ -307,9 +307,13 @@ RECIPES = {
         "tests/runner/lean/CheckBlsG1Double.lean",
     ),
     "bls-g1-add": (
-        "Proofs.BlsG1AddEqual",
-        "tests/runner/lean/BlsG1AddVectors.lean",
-        "tests/runner/lean/CheckBlsG1Add.lean",
+        "Proofs.BlsG1AddCanonicalEqual",
+        "tests/runner/lean/ExpectedBlsG1AddCanonical.lean",
+        "tests/runner/lean/CheckBlsG1AddStandardARM.lean",
+        "tests/runner/lean/CheckBlsG1AddStandardRISCV.lean",
+        "tests/runner/lean/CheckBlsG1AddStandardX86.lean",
+        "tests/runner/lean/CheckBlsG1AddStandardADX.lean",
+        "tests/runner/lean/CheckBlsG1AddSail.lean",
     ),
     "bls-g1-add-select": (
         "Proofs.BlsG1AddSelectEqual",
