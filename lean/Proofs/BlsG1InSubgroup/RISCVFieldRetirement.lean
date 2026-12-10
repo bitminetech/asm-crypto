@@ -1,0 +1,112 @@
+import Proofs.BlsG1InSubgroup.RISCVFieldArguments
+import Proofs.BlsFpMul.RISCVStandardAmbient
+import Proofs.BlsFpAdd.RISCVStandardAmbient
+
+namespace Crypto.BlsG1InSubgroup.RISCV64
+
+open Crypto.Baseline (BorrowScope CallAccess)
+open Crypto.RISCV64 (Addr CPU Access BorrowAgreement MemorySchedule memoryEvent)
+open Crypto.RISCV64.SailPort
+open Crypto.HMACSHA256.RISCV64 (ScopedPermissions within_scope)
+open Crypto.Keccak256 (byteLength)
+open Crypto.ARM64.Imported (allPerm_true_iff canExec_cells_eq)
+
+set_option maxRecDepth 22000
+set_option maxHeartbeats 14000000
+
+namespace Product
+
+open Crypto.Poly1305.RISCV64 (Op CodeGrants Replay ScheduledExecution execute fragment_replay loaded)
+open Crypto.BlsFpMul.RISCV64.StandardCall
+  (Call CallResult call_result_from_agreement call_grants image_checked operand_forms
+    sail_certificate stagedCode scope)
+
+private abbrev image := Crypto.BlsFpMul.Standard.riscvInstructions
+
+private theorem native_path {base : Addr} (c : Call base) :
+    ∃ events, Replay image base c.cpu stagedCode events (execute stagedCode c.cpu) := by
+  have runnable : c.cpu.mem.canExec base (byteLength image) = true := by
+    apply (allPerm_true_iff _ _ _ _).mpr
+    intro j found
+    exact (allPerm_true_iff _ _ _ _).mp c.executable j (by
+      change j < byteLength image + 2
+      omega)
+  have entry : CodeGrants image base c.cpu := ⟨c.codeAlign, runnable⟩
+  exact fragment_replay image_checked (by simpa using c.pc) c.code entry (call_grants c.cpu c.data)
+
+theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent.protected}
+    {tick : Nat} {actual : CPU} {machine : Machine}
+    (call : Call base) (authority : ScopedPermissions parent call.cpu.mem)
+    (agreement : BorrowAgreement parent.protected call.cpu actual)
+    (held : ∀ p, (scope base call.cpu).protected p → parent.protected p)
+    (code : loaded image base actual) (placed : ChunkCodePlacement image base actual.mem)
+    (codeHeld : ∀ i < byteLength image + 2, parent.protected (base + BitVec.ofNat 64 i))
+    (ram : ∀ p, parent.protected p → RAMWindow p 1)
+    (board : ScalarBoard machine) (state : StateAgrees machine actual) :
+    ∃ events final out, OpSchedule polyInstruction Op.width Op.step Op.accesses env tick machine actual events final out ∧
+      StateAgrees final out ∧ SystemRegistersAgree machine final ∧ CallResult call out ∧
+      BorrowAgreement parent.protected (execute stagedCode call.cpu) out ∧
+      (∀ e ∈ events, ∀ a ∈ e, CallAccess parent (memoryEvent a)) ∧
+      events.length = stagedCode.length := by
+  obtain ⟨events,path⟩ := native_path call
+  have rights := path.borrowed_accesses authority
+  obtain ⟨out,run,agree⟩ := path.scheduled env tick agreement
+    (fun e he a ha => within_scope (rights e he a ha)) (fun j hj => codeHeld j (by omega))
+  have exec (n : Nat) (s : CPU) (before : s.mem.canExec base (byteLength image + 2) = true) :
+      (env.advance n s).canExec base (byteLength image + 2) = true :=
+    (canExec_cells_eq _ _ _ _ (fun j hj => env.preserves n s _ (codeHeld j hj))).symm.trans before
+  have placement := ScheduledExecution.placement run code placed (fun j hj => codeHeld j (by omega)) exec (by
+    intro e he a ha kind
+    exact data_window_of_scope (rights e he a ha) ram kind)
+  obtain ⟨final,retired,view,stable⟩ := run.to_sail placement operand_forms
+    (fun m i profile inside => sail_certificate m i profile inside) board state
+  have narrowed : BorrowAgreement (scope base call.cpu).protected (execute stagedCode call.cpu) out :=
+    ⟨agree.pc, agree.registers, fun p h => agree.memory p (held p h)⟩
+  exact ⟨events,final,out,retired,view,stable,call_result_from_agreement call path narrowed,agree,rights,path.event_count⟩
+
+#print axioms retire
+
+end Product
+
+namespace Sum
+
+open Crypto.BlsFpAdd.RISCV64.Standard (Call Result scopeAt native_path sail_image fullCode
+  entryConstantAddr entry_serial result_from_agreement preserves_registers)
+open Crypto.BlsFpSub.RISCV64 (readLimbs)
+open Crypto.AES128CTR.RISCV64 (observations)
+open Crypto.P256.ModAdd.RISCV64.Linked (SailRun Loaded)
+
+private abbrev image := Crypto.BlsFpAdd.StandardImage.riscvInstructions
+
+theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent.protected}
+    {tick : Nat} {actual : CPU} {machine : Machine}
+    (call : Call base) (authority : ScopedPermissions parent call.cpu.mem)
+    (agreement : BorrowAgreement parent.protected call.cpu actual)
+    (held : ∀ p, (scopeAt base call.cpu).protected p → parent.protected p)
+    (code : ScheduledCode env image base actual)
+    (ram : ∀ p, parent.protected p → RAMWindow p 1)
+    (board : ScalarBoard machine) (state : StateAgrees machine actual) :
+    ∃ final out, SailRun env tick machine actual (observations fullCode call.cpu) final out ∧
+      StateAgrees final out ∧ SystemRegistersAgree machine final ∧ Result call out ∧
+      BorrowAgreement parent.protected (Crypto.P256.ModAdd.RISCV64.execute fullCode call.cpu) out ∧
+      ∀ e ∈ observations fullCode call.cpu, ∀ a ∈ e, CallAccess parent (memoryEvent a) := by
+  have path := native_path call
+  have rights := path.borrowed_accesses authority
+  obtain ⟨out, run, agree⟩ := path.scheduled env tick agreement
+    (fun e he a ha => within_scope (rights e he a ha)) code.held
+  obtain ⟨final, retired, view, stable⟩ := run.to_sail sail_image code ram rights board state
+  have constants : readLimbs call.cpu.mem (entryConstantAddr call.cpu.pc) = Crypto.BlsFpNeg.modulusWords := by
+    rw [call.pc]
+    exact call.constantsMatch
+  obtain ⟨memory, ret, _, status⟩ := entry_serial call.cpu constants call.leftBound call.rightBound
+  have narrowed : BorrowAgreement (scopeAt base call.cpu).protected
+      (Crypto.P256.ModAdd.RISCV64.execute fullCode call.cpu) out :=
+    ⟨agree.pc, agree.registers, fun p h => agree.memory p (held p h)⟩
+  exact ⟨final,out,retired,view,stable,
+    result_from_agreement call narrowed memory status ret (preserves_registers call.cpu),agree,rights⟩
+
+#print axioms retire
+
+end Sum
+
+end Crypto.BlsG1InSubgroup.RISCV64
