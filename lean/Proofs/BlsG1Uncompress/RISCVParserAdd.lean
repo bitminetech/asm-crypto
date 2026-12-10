@@ -35,7 +35,7 @@ theorem finite_parser_add_paired {base : Addr} {s t : CPU} {events : List (List 
     (cubeS : CubeStandardResources base s) (cubeT : CubeStandardResources base t)
     (addS : AddStandardResources base s) (addT : AddStandardResources base t) :
     ∃ seen readyS readyT,
-      StandardMixedReplay base polyChildren scalarChildren s seen (runDecoded fullCode (addStandardEntered base readyS)) ∧
+      seen.length ≤ events.length + 20700 ∧ StandardMixedReplay base polyChildren scalarChildren s seen (runDecoded fullCode (addStandardEntered base readyS)) ∧
       StandardMixedReplay base polyChildren scalarChildren t seen (runDecoded fullCode (addStandardEntered base readyT)) ∧
       (runDecoded fullCode (addStandardEntered base readyS)).reg 10#5 = 0#64 ∧
       (runDecoded fullCode (addStandardEntered base readyT)).reg 10#5 = 0#64 ∧
@@ -71,7 +71,7 @@ theorem finite_parser_add_paired {base : Addr} {s t : CPU} {events : List (List 
       (∀ decoded, Crypto.BlsFpFromBytes.reference (Crypto.BlsFpMul.RISCV64.readLimbs (finiteParserEntered base t).mem
         (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion (finiteParserEntered base t)).base).bytes = some decoded →
         (readLimbs (runDecoded fullCode (addStandardEntered base readyT)).mem (t.reg 2#5)).bytes = decoded) := by
-  obtain ⟨a, _, _, readyS, readyT, runS, runT, _, _, _, _, pcS, pcT, spS, spT, boundS, boundT, cubeValueS, cubeValueT, ptrS, ptrT, headS, headT⟩ :=
+  obtain ⟨a, _, _, readyS, readyT, aLen, runS, runT, _, _, _, _, pcS, pcT, spS, spT, boundS, boundT, cubeValueS, cubeValueT, ptrS, ptrT, headS, headT⟩ :=
     finite_parser_cube_paired parserMember nestedMember squareMember cubeMember accessS accessT ps pt rs rt sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT
   have posS : readyS.pc = base + 0x11a#64 := by simpa [cubeStandardResume] using pcS
   have posT : readyT.pc = base + 0x11a#64 := by simpa [cubeStandardResume] using pcT
@@ -79,9 +79,9 @@ theorem finite_parser_add_paired {base : Addr} {s t : CPU} {events : List (List 
   have placeT := add_standard_resources_after addT runT posT spT boundT
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
-  obtain ⟨b, preS, preT⟩ := add_standard_entry_trace readyS readyT posS posT is it es et
+  obtain ⟨b, bLen, preS, preT⟩ := add_standard_entry_trace readyS readyT posS posT is it es et
   have sharedSP : readyS.reg 2#5 = readyT.reg 2#5 := spS.trans (sameStack.trans spT.symm)
-  obtain ⟨c, childS, childT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT⟩ :=
+  obtain ⟨c, cLen, childS, childT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT⟩ :=
     add_standard_paired placeS placeT sharedSP
   have regsS := add_standard_entered base readyS posS
   have regsT := add_standard_entered base readyT posT
@@ -155,7 +155,7 @@ theorem finite_parser_add_paired {base : Addr} {s t : CPU} {events : List (List 
   rw [spT] at xT
   have finalXS := fun decoded ref => (congrArg (·.bytes) xS).trans (by simpa only [spS] using (cubeValueS decoded ref).1)
   have finalXT := fun decoded ref => (congrArg (·.bytes) xT).trans (by simpa only [spT] using (cubeValueT decoded ref).1)
-  exact ⟨_, readyS, readyT, pathS, pathT, statusS, statusT, returnS, returnT,
+  exact ⟨_, readyS, readyT, (by simp only [List.length_append]; omega), pathS, pathT, statusS, statusT, returnS, returnT,
     stackS.trans spS, stackT.trans spT, finalS, finalT, reducedS, reducedT, rhsS, rhsT, keepS18, keepT18, keepS19, keepT19, finalXS, finalXT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

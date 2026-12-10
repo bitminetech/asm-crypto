@@ -64,7 +64,7 @@ theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
     (ht : StandardSqrtCaller (sqrtStandardTarget base) (sqrtStandardEntered base t))
     (acceptSame : accepted (sqrtStandardEntered base s) = accepted (sqrtStandardEntered base t)) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ Crypto.BlsFpSqrt.RISCV64.Standard.instructionBound + 200 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       (∀ n, Crypto.BlsFpSqrt.reference (inputValue (sqrtStandardEntered base s)) = some n →
         (readLimbs outS.mem (outputArea (sqrtStandardEntered base s)).base).value = n) ∧
@@ -92,8 +92,8 @@ theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
     simp only [outputArea, regsS.2.2.2.2.1, regsT.2.2.2.2.1, stack]
   have link : (sqrtStandardEntered base s).reg 1#5 = (sqrtStandardEntered base t).reg 1#5 :=
     regsS.2.1.trans regsT.2.1.symm
-  obtain ⟨a, preS, preT⟩ := sqrt_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
-  obtain ⟨b, outS, outT, runS, runT, valueS, valueT, failureS, failureT, codeS, codeT,
+  obtain ⟨a, aLen, preS, preT⟩ := sqrt_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
+  obtain ⟨b, outS, outT, bLen, runS, runT, valueS, valueT, failureS, failureT, codeS, codeT,
     returnS, returnT, stackS, stackT, frameS, frameT, savedS, savedT⟩ := sqrt_standard_paired hs ht stackChild input output link acceptSame
   have pathS : ExtendedReplay base polyChildren scalarChildren s (a ++ b) outS := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly preS.linked (StandardMixedReplay.nil _))
@@ -101,7 +101,7 @@ theorem sqrt_standard_call_trace {base : Addr} {s t : CPU}
   have pathT : ExtendedReplay base polyChildren scalarChildren t (a ++ b) outT := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly preT.linked (StandardMixedReplay.nil _))
       (ExtendedReplay.sqrt runT (ExtendedReplay.nil _))
-  refine ⟨_, _, _, pathS, pathT, valueS, valueT, ?_, ?_, codeS, codeT,
+  refine ⟨_, _, _, (by simp only [List.length_append]; omega), pathS, pathT, valueS, valueT, ?_, ?_, codeS, codeT,
     returnS.trans regsS.2.1, returnT.trans regsT.2.1,
     stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1, ?_, ?_, ?_, ?_, sqrt_x_frame hs upperS frameS, sqrt_x_frame ht upperT frameT⟩
   · intro failed p inside

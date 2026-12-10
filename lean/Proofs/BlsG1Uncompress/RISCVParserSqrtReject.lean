@@ -62,7 +62,7 @@ theorem finite_parser_sqrt_reject_return {base : Addr} {s t : CPU} {events : Lis
       RestoredSlots (s.reg 2#5) left ∧ RestoredSlots (t.reg 2#5) right := by
   have same : (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedS))).isSome =
       (Crypto.BlsFpSqrt.reference (EthLib.Base.ByteOrder.ofLE (Crypto.BlsG1Uncompress.rhs decodedT))).isSome := by rw [badS, badT]
-  obtain ⟨seen, left, right, runS, runT, _, _, codeS, codeT, pcS, pcT, stackS, stackT, _, _, _, _, _, _⟩ :=
+  obtain ⟨seen, left, right, seenLen, runS, runT, _, _, codeS, codeT, pcS, pcT, stackS, stackT, _, _, _, _, _, _⟩ :=
     finite_parser_sqrt_paired parserMember nestedMember squareMember cubeMember addMember accessS accessT ps pt rs rt
       sameStack goodS goodT imageS imageT entryS entryT squareS squareT cubeS cubeT addS addT sqrtS sqrtT decodedS decodedT refS refT same
   have statusS : left.reg 10#5 = 10#64 := by rw [codeS, badS]; rfl

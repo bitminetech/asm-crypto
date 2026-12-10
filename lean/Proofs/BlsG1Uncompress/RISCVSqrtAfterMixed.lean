@@ -26,7 +26,7 @@ theorem sqrt_after_mixed {base : Addr} {s t readyS readyT : CPU}
     (boundT : (readLimbs readyT.mem (readyT.reg 2#5 + 144#64)).value < Crypto.BlsFpNeg.modulus)
     (acceptSame : accepted (sqrtStandardEntered base readyS) = accepted (sqrtStandardEntered base readyT)) :
     ∃ events outS outT,
-      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      events.length ≤ seen.length + Crypto.BlsFpSqrt.RISCV64.Standard.instructionBound + 200 ∧ ExtendedReplay base polyChildren scalarChildren s events outS ∧
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       (∀ n, Crypto.BlsFpSqrt.reference (inputValue (sqrtStandardEntered base readyS)) = some n →
         (readLimbs outS.mem (outputArea (sqrtStandardEntered base readyS)).base).value = n) ∧
@@ -49,7 +49,7 @@ theorem sqrt_after_mixed {base : Addr} {s t readyS readyT : CPU}
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
   have stack : readyS.reg 2#5 = readyT.reg 2#5 := stackS.trans (sameStack.trans stackT.symm)
-  obtain ⟨suffix, outS, outT, pathS, pathT, valueS, valueT, failureS, failureT, codeS, codeT, retS, retT, spS, spT, ptrS, ptrT, headS, headT, xS, xT⟩ :=
+  obtain ⟨suffix, outS, outT, suffixLen, pathS, pathT, valueS, valueT, failureS, failureT, codeS, codeT, retS, retT, spS, spT, ptrS, ptrT, headS, headT, xS, xT⟩ :=
     sqrt_standard_call_trace pcS pcT is it es et stack (by rw [stackS]; exact resS.upper) (by rw [stackT]; exact resT.upper) callerS callerT acceptSame
   rw [stackS] at xS
   rw [stackT] at xT
@@ -57,7 +57,7 @@ theorem sqrt_after_mixed {base : Addr} {s t readyS readyT : CPU}
     simpa only [List.append_nil] using ExtendedReplay.mixed runS (ExtendedReplay.nil _)
   have prefixT : ExtendedReplay base polyChildren scalarChildren t seen readyT := by
     simpa only [List.append_nil] using ExtendedReplay.mixed runT (ExtendedReplay.nil _)
-  exact ⟨seen ++ suffix, outS, outT, prefixS.append pathS, prefixT.append pathT, valueS, valueT,
+  exact ⟨seen ++ suffix, outS, outT, (by simp only [List.length_append]; omega), prefixS.append pathS, prefixT.append pathT, valueS, valueT,
     failureS, failureT, codeS, codeT, retS, retT, spS.trans stackS, spT.trans stackT, ptrS, ptrT, headS, headT, xS, xT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

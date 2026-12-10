@@ -73,7 +73,7 @@ theorem add_standard_entry_trace {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x11a#64) (pcT : t.pc = base + 0x11a#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (addStandardEntered base s) ∧ Replay base t events (addStandardEntered base t) := by
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (addStandardEntered base s) ∧ Replay base t events (addStandardEntered base t) := by
   have ds : DataGrants addStandardSetup s := DataGrants.no_memory _ _ (by decide +kernel)
   have dt : DataGrants addStandardSetup t := DataGrants.no_memory _ _ (by decide +kernel)
   have left := fragment_replay add_standard_setup_checked pcS imageS entryS ds
@@ -98,6 +98,6 @@ theorem add_standard_entry_trace {base : Addr} (s t : CPU)
   change Replay base _ _ (addStandardCall.step (execute addStandardSetup t)) at callT
   rw [add_standard_call_effect base _ ps] at callS
   rw [add_standard_call_effect base _ pt] at callT
-  exact ⟨_, left.append callS, right.append callT⟩
+  exact ⟨_, (by simp only [List.length_append, Crypto.AES128CTR.RISCV64.observations_length]; decide), left.append callS, right.append callT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

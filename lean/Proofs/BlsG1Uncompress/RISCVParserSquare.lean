@@ -30,7 +30,7 @@ theorem finite_parser_square_paired {base : Addr} {s t : CPU} {events : List (Li
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
     (resS : SquareStandardResources base s) (resT : SquareStandardResources base t) :
     ∃ seen readyS readyT outS outT,
-      LinkedReplay base children s seen outS ∧ LinkedReplay base children t seen outT ∧
+      seen.length ≤ events.length + 10300 ∧ LinkedReplay base children s seen outS ∧ LinkedReplay base children t seen outT ∧
       encoded (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (resultRegion (squareStandardEntered base readyS)).base) =
         expected (squareStandardEntered base readyS) ∧
       encoded (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (resultRegion (squareStandardEntered base readyT)).base) =
@@ -55,7 +55,7 @@ theorem finite_parser_square_paired {base : Addr} {s t : CPU} {events : List (Li
   have placeT := square_standard_resources_after resT runT stackT boundT
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
-  obtain ⟨b, preS, preT⟩ := square_standard_entry_trace readyS readyT pcS pcT is it es et
+  obtain ⟨b, bLen, preS, preT⟩ := square_standard_entry_trace readyS readyT pcS pcT is it es et
   obtain ⟨c, outS, outT, mulS, mulT, valueS, valueT, statusS, statusT, endS, endT, frameS, frameT, spS, spT, savedS, savedT⟩ :=
     square_standard_paired placeS placeT sharedSP
   change outS.reg 2#5 = readyS.reg 2#5 at spS
@@ -90,7 +90,7 @@ theorem finite_parser_square_paired {base : Addr} {s t : CPU} {events : List (Li
     (savedS 19#5 (by decide +kernel)).trans ((square_entered_saved base readyS 19#5 (by decide +kernel) (by decide)).trans headS)
   have keepT19 : outT.reg 19#5 = t.reg 19#5 :=
     (savedT 19#5 (by decide +kernel)).trans ((square_entered_saved base readyT 19#5 (by decide +kernel) (by decide)).trans headT)
-  exact ⟨(a ++ b) ++ c, readyS, readyT, outS, outT,
+  exact ⟨(a ++ b) ++ c, readyS, readyT, outS, outT, (by simp only [List.length_append]; rw [poly_replay_length mulS]; have mulSize := (by decide : Crypto.BlsFpMul.RISCV64.StandardCall.stagedCode.length ≤ 5000); omega),
     (runS.append preS.linked).append (child_linked squareMember mulS),
     (runT.append preT.linked).append (child_linked squareMember mulT),
     valueS, valueT, statusS, statusT, endS, endT, spS.trans stackS, spT.trans stackT, limitS, limitT, finalS, finalT, keepS18, keepT18, keepS19, keepT19⟩

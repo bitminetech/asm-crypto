@@ -36,7 +36,7 @@ theorem cube_standard_setup_paired {base : Addr} (s t : CPU)
     (same : PublicFlow [0#5, 2#5, 9#5, 18#5, 19#5] s t)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (execute cubeStandardSetup s) ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events (execute cubeStandardSetup s) ∧
       Replay base t events (execute cubeStandardSetup t) ∧
       PublicFlow [0#5, 2#5, 9#5, 10#5, 11#5, 12#5, 18#5, 19#5]
         (execute cubeStandardSetup s) (execute cubeStandardSetup t) := by
@@ -47,7 +47,7 @@ theorem cube_standard_setup_paired {base : Addr} (s t : CPU)
   have flow := public_fragment (ops := cubeStandardSetup) (selected := [0#5, 2#5, 9#5, 10#5, 11#5, 12#5, 18#5, 19#5])
     (by decide +kernel) same
   rw [← flow.1] at right
-  exact ⟨_, left, right, flow.2⟩
+  exact ⟨_, by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide, left, right, flow.2⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
 
@@ -76,7 +76,7 @@ theorem cube_standard_call_paired {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x116#64) (pcT : t.pc = base + 0x116#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events {s.put 1#5 (cubeStandardResume base) with pc := cubeStandardTarget base} ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events {s.put 1#5 (cubeStandardResume base) with pc := cubeStandardTarget base} ∧
       Replay base t events {t.put 1#5 (cubeStandardResume base) with pc := cubeStandardTarget base} := by
   have dataS : DataGrants [cubeStandardCall] s := DataGrants.no_memory _ _ (by decide +kernel)
   have dataT : DataGrants [cubeStandardCall] t := DataGrants.no_memory _ _ (by decide +kernel)
@@ -89,7 +89,7 @@ theorem cube_standard_call_paired {base : Addr} (s t : CPU)
   change Replay base t _ (cubeStandardCall.step t) at right
   rw [cube_standard_call_effect base s pcS] at left
   rw [cube_standard_call_effect base t pcT] at right
-  exact ⟨_, left, right⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide), left, right⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
 
@@ -126,16 +126,16 @@ theorem cube_standard_entry_paired {base : Addr} (s t : CPU)
     (same : PublicFlow [0#5, 2#5, 9#5, 18#5, 19#5] s t)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (cubeStandardEntered base s) ∧ Replay base t events (cubeStandardEntered base t) := by
-  obtain ⟨a, left, right, _⟩ := cube_standard_setup_paired s t pcS pcT same imageS imageT entryS entryT
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (cubeStandardEntered base s) ∧ Replay base t events (cubeStandardEntered base t) := by
+  obtain ⟨a, aLen, left, right, _⟩ := cube_standard_setup_paired s t pcS pcT same imageS imageT entryS entryT
   obtain ⟨is, es⟩ := left.keeps_code imageS entryS
   obtain ⟨it, et⟩ := right.keeps_code imageT entryT
   have ps : (execute cubeStandardSetup s).pc = base + 0x116#64 := by
     rw [(cube_standard_setup_effect s).pc, pcS, BitVec.add_assoc]; rfl
   have pt : (execute cubeStandardSetup t).pc = base + 0x116#64 := by
     rw [(cube_standard_setup_effect t).pc, pcT, BitVec.add_assoc]; rfl
-  obtain ⟨b, callS, callT⟩ := cube_standard_call_paired _ _ ps pt is it es et
-  exact ⟨a ++ b, left.append callS, right.append callT⟩
+  obtain ⟨b, bLen, callS, callT⟩ := cube_standard_call_paired _ _ ps pt is it es et
+  exact ⟨a ++ b, (by simp only [List.length_append]; omega), left.append callS, right.append callT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
 
@@ -149,7 +149,7 @@ theorem cube_standard_entry_trace {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x110#64) (pcT : t.pc = base + 0x110#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (cubeStandardEntered base s) ∧ Replay base t events (cubeStandardEntered base t) := by
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (cubeStandardEntered base s) ∧ Replay base t events (cubeStandardEntered base t) := by
   have ds : DataGrants cubeStandardSetup s := DataGrants.no_memory _ _ (by decide +kernel)
   have dt : DataGrants cubeStandardSetup t := DataGrants.no_memory _ _ (by decide +kernel)
   have left := fragment_replay cube_standard_setup_checked pcS imageS entryS ds
@@ -163,7 +163,7 @@ theorem cube_standard_entry_trace {base : Addr} (s t : CPU)
     rw [(cube_standard_setup_effect s).pc, pcS, BitVec.add_assoc]; rfl
   have pt : (execute cubeStandardSetup t).pc = base + 0x116#64 := by
     rw [(cube_standard_setup_effect t).pc, pcT, BitVec.add_assoc]; rfl
-  obtain ⟨b, callS, callT⟩ := cube_standard_call_paired _ _ ps pt is it es et
-  exact ⟨_, left.append callS, right.append callT⟩
+  obtain ⟨b, bLen, callS, callT⟩ := cube_standard_call_paired _ _ ps pt is it es et
+  exact ⟨_, (by rw [List.length_append, Crypto.AES128CTR.RISCV64.observations_length]; have setup := (by decide : cubeStandardSetup.length ≤ 100); omega), left.append callS, right.append callT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

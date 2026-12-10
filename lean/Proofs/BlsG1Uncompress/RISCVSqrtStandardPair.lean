@@ -72,7 +72,7 @@ theorem sqrt_standard_paired {base : Addr} {s t : CPU}
     (link : s.reg 1#5 = t.reg 1#5)
     (acceptSame : accepted s = accepted t) :
     ∃ events outS outT,
-      Native base s events outS ∧ Native base t events outT ∧
+      events.length ≤ Crypto.BlsFpSqrt.RISCV64.Standard.instructionBound ∧ Native base s events outS ∧ Native base t events outT ∧
       (∀ n, reference (inputValue s) = some n → (readLimbs outS.mem (outputArea s).base).value = n) ∧
       (∀ n, reference (inputValue t) = some n → (readLimbs outT.mem (outputArea t).base).value = n) ∧
       (reference (inputValue s) = none → ∀ p, (outputArea s).Contains p → outS.mem.cells p = s.mem.cells p) ∧
@@ -93,7 +93,7 @@ theorem sqrt_standard_paired {base : Addr} {s t : CPU}
     · simpa only [a, b, sqrtChild, sqrt_view_regions] using output
     · simpa only [a, b, sqrtChild, Crypto.BlsFp6Mul.RISCV64.view_register] using link
     · simpa only [a, b, Crypto.BlsFpSqrt.RISCV64.Standard.accepted, sqrt_view_input] using acceptSame
-  obtain ⟨smallS, smallT, events, _, ps, pt, resultS, resultT, _, _⟩ := paired same
+  obtain ⟨smallS, smallT, events, count, ps, pt, resultS, resultT, _, _⟩ := paired same
   obtain ⟨outS, pathS, seenS, frameS⟩ := restore_standard_sqrt ps s (sqrtChild_seen hs)
   obtain ⟨outT, pathT, seenT, frameT⟩ := restore_standard_sqrt pt t (sqrtChild_seen ht)
   have left := sqrt_view_result hs seenS resultS
@@ -108,7 +108,7 @@ theorem sqrt_standard_paired {base : Addr} {s t : CPU}
     have fact := resultT.saved i
     rw [seenT] at fact
     simpa only [sqrtChild, Crypto.BlsFp6Mul.RISCV64.view_register] using fact
-  exact ⟨events, outS, outT, pathS, pathT, left.1, right.1, sqrt_view_failure hs seenS resultS, sqrt_view_failure ht seenT resultT, left.2.1, right.2.1,
+  exact ⟨events, outS, outT, count, pathS, pathT, left.1, right.1, sqrt_view_failure hs seenS resultS, sqrt_view_failure ht seenT resultT, left.2.1, right.2.1,
     left.2.2.1, right.2.2.1, left.2.2.2, right.2.2.2, frameS, frameT, savedS, savedT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

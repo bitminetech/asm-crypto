@@ -57,7 +57,7 @@ theorem sqrt_standard_call_paired {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x12e#64) (pcT : t.pc = base + 0x12e#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events {s.put 1#5 (sqrtStandardResume base) with pc := sqrtStandardTarget base} ∧
+    ∃ events, events.length ≤ 100 ∧ Replay base s events {s.put 1#5 (sqrtStandardResume base) with pc := sqrtStandardTarget base} ∧
       Replay base t events {t.put 1#5 (sqrtStandardResume base) with pc := sqrtStandardTarget base} := by
   have dataS : DataGrants [sqrtStandardCall] s := DataGrants.no_memory _ _ (by decide +kernel)
   have dataT : DataGrants [sqrtStandardCall] t := DataGrants.no_memory _ _ (by decide +kernel)
@@ -70,7 +70,7 @@ theorem sqrt_standard_call_paired {base : Addr} (s t : CPU)
   change Replay base t _ (sqrtStandardCall.step t) at right
   rw [sqrt_standard_call_effect base s pcS] at left
   rw [sqrt_standard_call_effect base t pcT] at right
-  exact ⟨_, left, right⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide), left, right⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
 
@@ -118,7 +118,7 @@ theorem sqrt_standard_entry_trace {base : Addr} (s t : CPU)
     (pcS : s.pc = base + 0x12a#64) (pcT : t.pc = base + 0x12a#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
-    ∃ events, Replay base s events (sqrtStandardEntered base s) ∧ Replay base t events (sqrtStandardEntered base t) := by
+    ∃ events, events.length ≤ 200 ∧ Replay base s events (sqrtStandardEntered base s) ∧ Replay base t events (sqrtStandardEntered base t) := by
   have ds : DataGrants sqrtStandardSetup s := DataGrants.no_memory _ _ (by decide +kernel)
   have dt : DataGrants sqrtStandardSetup t := DataGrants.no_memory _ _ (by decide +kernel)
   have left := fragment_replay sqrt_standard_setup_checked pcS imageS entryS ds
@@ -132,7 +132,7 @@ theorem sqrt_standard_entry_trace {base : Addr} (s t : CPU)
     rw [(sqrt_standard_setup_effect s).pc, pcS, BitVec.add_assoc]; rfl
   have pt : (execute sqrtStandardSetup t).pc = base + 0x12e#64 := by
     rw [(sqrt_standard_setup_effect t).pc, pcT, BitVec.add_assoc]; rfl
-  obtain ⟨b, callS, callT⟩ := sqrt_standard_call_paired _ _ ps pt is it es et
-  exact ⟨_, left.append callS, right.append callT⟩
+  obtain ⟨b, bLen, callS, callT⟩ := sqrt_standard_call_paired _ _ ps pt is it es et
+  exact ⟨_, (by rw [List.length_append, Crypto.AES128CTR.RISCV64.observations_length]; have setup := (by decide : sqrtStandardSetup.length ≤ 100); omega), left.append callS, right.append callT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

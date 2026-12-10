@@ -94,7 +94,7 @@ theorem standard_add_saved (s : CPU) (r : Crypto.RISCV64.Reg) (kept : r ∉ stan
 theorem standard_add_paired {base : Addr} {s t : CPU}
     (hs : StandardAddActual base s) (ht : StandardAddActual base t) (shared : EntryPublic s t) :
     ∃ events,
-      Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpAdd.StandardImage.riscvInstructions base s events (runDecoded fullCode s) ∧
+      events.length ≤ 5000 ∧ Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpAdd.StandardImage.riscvInstructions base s events (runDecoded fullCode s) ∧
       Crypto.P256.ModAdd.RISCV64.Linked.Replay Crypto.BlsFpAdd.StandardImage.riscvInstructions base t events (runDecoded fullCode t) ∧
       (runDecoded fullCode s).mem = Crypto.BlsFpNeg.ARM64.writeWords s.mem (s.reg 12#5)
         (addResidues (readLimbs s.mem (s.reg 10#5)) (readLimbs s.mem (s.reg 11#5))) ∧
@@ -107,6 +107,6 @@ theorem standard_add_paired {base : Addr} {s t : CPU}
   obtain ⟨left, ls, lp, lsp, lstatus⟩ := standard_add_replay hs
   obtain ⟨right, rs, rp, rsp, rstatus⟩ := standard_add_replay ht
   rw [← entry_public shared] at right
-  exact ⟨_, left, right, ls, rs, lp, rp, lsp, rsp, lstatus, rstatus⟩
+  exact ⟨_, (by rw [Crypto.AES128CTR.RISCV64.observations_length]; decide +kernel), left, right, ls, rs, lp, rp, lsp, rsp, lstatus, rstatus⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
