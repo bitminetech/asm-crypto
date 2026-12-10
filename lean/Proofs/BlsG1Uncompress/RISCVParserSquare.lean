@@ -1,6 +1,7 @@
 import Proofs.BlsG1Uncompress.RISCVParserAcceptDispatch
 import Proofs.BlsG1Uncompress.RISCVSquareStandardCall
 import Proofs.BlsG1Uncompress.RISCVSquareStandardResources
+import Proofs.BlsG1Uncompress.RISCVSquareInputFrame
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -32,7 +33,10 @@ theorem finite_parser_square_paired {base : Addr} {s t : CPU} {events : List (Li
         expected (squareStandardEntered base readyS) ∧
       encoded (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (resultRegion (squareStandardEntered base readyT)).base) =
         expected (squareStandardEntered base readyT) ∧
-      outS.reg 10 = 0 ∧ outT.reg 10 = 0 ∧ outS.pc = squareStandardResume base ∧ outT.pc = squareStandardResume base := by
+      outS.reg 10 = 0 ∧ outT.reg 10 = 0 ∧ outS.pc = squareStandardResume base ∧ outT.pc = squareStandardResume base ∧
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5)).value < Crypto.BlsFpNeg.modulus ∧
+      (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5)).value < Crypto.BlsFpNeg.modulus := by
   obtain ⟨a, readyS, readyT, runS, runT, pcS, pcT, stackS, stackT, sharedSP, boundS, boundT⟩ :=
     finite_parser_accept_dispatch_paired parserMember nestedMember accessS accessT ps pt rs rt sameStack goodS goodT imageS imageT entryS entryT
   have placeS := square_standard_resources_after resS runS stackS boundS
@@ -40,11 +44,19 @@ theorem finite_parser_square_paired {base : Addr} {s t : CPU} {events : List (Li
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
   obtain ⟨b, preS, preT⟩ := square_standard_entry_trace readyS readyT pcS pcT is it es et
-  obtain ⟨c, outS, outT, mulS, mulT, valueS, valueT, statusS, statusT, endS, endT, _, _, _, _, _, _⟩ :=
+  obtain ⟨c, outS, outT, mulS, mulT, valueS, valueT, statusS, statusT, endS, endT, frameS, frameT, spS, spT, _, _⟩ :=
     square_standard_paired placeS placeT sharedSP
+  change outS.reg 2#5 = readyS.reg 2#5 at spS
+  change outT.reg 2#5 = readyT.reg 2#5 at spT
+  have xS := square_preserves_input placeS frameS
+  have xT := square_preserves_input placeT frameT
+  have limitS : (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (outS.reg 2#5)).value < Crypto.BlsFpNeg.modulus := by
+    rw [spS, xS]; exact boundS
+  have limitT : (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (outT.reg 2#5)).value < Crypto.BlsFpNeg.modulus := by
+    rw [spT, xT]; exact boundT
   exact ⟨(a ++ b) ++ c, readyS, readyT, outS, outT,
     (runS.append preS.linked).append (child_linked squareMember mulS),
     (runT.append preT.linked).append (child_linked squareMember mulT),
-    valueS, valueT, statusS, statusT, endS, endT⟩
+    valueS, valueT, statusS, statusT, endS, endT, spS.trans stackS, spT.trans stackT, limitS, limitT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
