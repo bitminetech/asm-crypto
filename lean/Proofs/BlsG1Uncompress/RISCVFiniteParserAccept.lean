@@ -1,6 +1,8 @@
 import Proofs.BlsG1Uncompress.RISCVFiniteParserPlacement
 import Proofs.BlsG1Uncompress.RISCVParserStandardRestore
 import Proofs.BlsFpFromBytes.RISCVStandardPrepared
+import Proofs.BlsFpFromBytes.RISCVStandardResult
+import Proofs.BlsG1Uncompress.RISCVFiniteParserReference
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -36,5 +38,40 @@ theorem finite_parser_accept {base : Addr} {s : CPU} {frontEvents : List (List A
   obtain ⟨first, second, out, pre, inner, tail, seen, frame⟩ :=
     standard_parser_accept_restore child path (parserChild_seen caller)
   exact ⟨a, b, d, first, second, out, pre, inner, tail, seen, frame⟩
+
+
+attribute [local irreducible] finiteParserEntered finiteParserSetup finitePrepared
+  Crypto.BlsFp2Sgn0.RISCV64.execute Crypto.BlsFp12Conjugate.RISCV64.runCopy
+  Crypto.BlsFpFromBytes.StandardRISCV64.finished
+
+set_option maxHeartbeats 1000000 in
+theorem parser_accept_output {base : Addr} {actual out : CPU}
+    (h : StandardParserCaller base actual) (valid : (parserChild h).valid)
+    (seen : Crypto.BlsFpFromBytes.StandardRISCV64.finished (parserChild h).cpu =
+      view (Crypto.BlsFpFromBytes.StandardRISCV64.scope base (parserChild h).cpu) out) :
+    ∀ decoded, Crypto.BlsFpFromBytes.reference
+      (Crypto.BlsFpMul.RISCV64.readLimbs actual.mem
+        (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion actual).base).bytes = some decoded →
+    Crypto.BlsFpFromBytes.StandardRISCV64.encode (Crypto.BlsFpMul.RISCV64.readLimbs out.mem
+      (Crypto.BlsFpFromBytes.StandardRISCV64.outputRegion actual).base) = decoded := by
+  let c := parserChild h
+  have ready := Crypto.BlsFpFromBytes.StandardRISCV64.call_ready c valid
+  obtain ⟨w, returned⟩ := ready.native_mul
+  obtain ⟨a, b, d, path⟩ := Crypto.BlsFpFromBytes.StandardRISCV64.accept_replay c valid ready w returned
+  have result := Crypto.BlsFpFromBytes.StandardRISCV64.accept_result c valid ready path returned
+    (Crypto.RISCV64.BorrowAgreement.refl _ _)
+  intro decoded expected
+  have inBytes : Crypto.BlsFpFromBytes.StandardRISCV64.inputBytes c =
+      (Crypto.BlsFpMul.RISCV64.readLimbs actual.mem
+        (Crypto.BlsFpFromBytes.StandardRISCV64.inputRegion actual).base).bytes := by
+    simp only [Crypto.BlsFpFromBytes.StandardRISCV64.inputBytes, c, parserChild,
+      parser_input_region_view, Crypto.BlsFp6Mul.RISCV64.view_mem,
+      Crypto.BlsFpMul.RISCV64.readLimbs, Crypto.BlsFp6Mul.RISCV64.restricted_read64]
+  have matched : Crypto.BlsFpFromBytes.reference (Crypto.BlsFpFromBytes.StandardRISCV64.inputBytes c) = some decoded := by
+    rw [inBytes]; exact expected
+  have output := result.2.1.1 decoded matched
+  rw [seen] at output
+  simpa only [c, parserChild, parser_output_region_view, Crypto.BlsFp6Mul.RISCV64.view_mem,
+    Crypto.BlsFpMul.RISCV64.readLimbs, Crypto.BlsFp6Mul.RISCV64.restricted_read64] using output
 
 end Crypto.BlsG1Uncompress.RISCV64
