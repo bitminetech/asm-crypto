@@ -57,6 +57,43 @@ theorem scalar_stack_bookkeeping {base : Addr} {original s call : CPU} {again : 
     child.symm ▸ output.symm ▸ slices_disjoint _ _ _ _ _ valid order outputFit (by decide) (by decide),
     fun p h => slice_inside _ _ _ valid outputFit (by decide) p (output ▸ h)⟩
 
+theorem scalar_point_regions {base : Addr} {original s call : CPU} {again : Bool}
+    (position : s.reg 2#5 = original.reg 2#5 - 448#64)
+    (entry : ScalarEntry again base s call)
+    (valid : (fullStack original).Valid)
+    (sourceValid : (pointRegion (s.reg 9#5)).Valid)
+    (sourceApart : (pointRegion (s.reg 9#5)).Disjoint (fullStack original)) :
+    (pointRegion (call.reg 10#5)).Valid ∧
+      (pointRegion (call.reg 10#5)).Disjoint (entryStack call) ∧
+      (pointRegion (call.reg 10#5)).Disjoint (pointRegion (call.reg 12#5)) := by
+  have callStack : call.reg 2#5 = original.reg 2#5 - 448#64 := entry.stack.trans position
+  rw [scalar_stack callStack,scalar_output position entry]
+  cases again
+  · have source : call.reg 10#5 = s.reg 9#5 := entry.point
+    rw [source]
+    refine ⟨sourceValid,?_,?_⟩
+    · intro addr both
+      exact sourceApart addr ⟨both.1,
+        slice_inside _ _ _ valid (by simp [fullStack]) (by decide) addr both.2⟩
+    · intro addr both
+      exact sourceApart addr ⟨both.1,
+        slice_inside _ _ _ valid (by simp [fullStack, scalarOutputOffset]) (by decide) addr both.2⟩
+  · have source : call.reg 10#5 = s.reg 2#5 + 144#64 := entry.point
+    have point : pointRegion (call.reg 10#5) = slice (fullStack original) 2192 144 := by
+      unfold pointRegion slice fullStack
+      rw [source,position]
+      congr 1
+      bv_omega
+    rw [point]
+    refine ⟨slice_valid _ _ _ valid (by simp [fullStack]) (by decide),?_,?_⟩
+    · intro addr both
+      exact slices_disjoint _ _ _ _ _ valid (by decide) (by simp [fullStack]) (by decide) (by decide) addr
+        ⟨both.2,both.1⟩
+    · intro addr both
+      exact slices_disjoint _ _ _ _ _ valid (by decide) (by simp [fullStack]) (by decide) (by decide) addr
+        ⟨both.2,both.1⟩
+
 #print axioms scalar_stack_bookkeeping
+#print axioms scalar_point_regions
 
 end Crypto.BlsG1InSubgroup.RISCV64
