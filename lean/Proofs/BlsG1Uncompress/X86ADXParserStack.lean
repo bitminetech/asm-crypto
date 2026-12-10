@@ -6,7 +6,7 @@ set_option maxHeartbeats 5000000
 namespace Crypto.BlsG1Uncompress.X86_64
 open X86 Crypto.Baseline
 open Crypto.BlsFpFromBytes.StandardADXX86_64
-open Crypto.BlsFpCanonical.X86_64 (wideStack within)
+open Crypto.BlsFpCanonical.X86_64 (stack wideStack within)
 
 private theorem windows_disjoint (outer : Region) (valid : outer.Valid)
     (a n b m : Nat) (bounds : b + m ≤ outer.bytes) (ordered : a + n ≤ b)
@@ -53,5 +53,19 @@ theorem adx_parser_stack_geometry {base : Val} (s : Cpu)
   rw [regions.1, regions.2.1, regions.2.2.1]
   simp only [zero, dst, src] at w d i wd wi di
   exact ⟨w.1, d.1, i.1, wd, wi, di⟩
+
+theorem adx_parser_stack_alignment {base : Val} (s : Cpu)
+    (pc : s.rip = base + 0x17e#64) (live : s.ms = none)
+    (target : canonical (adxParseAt base) = true)
+    (aligned : (s.regs.get .rsp).toNat % 16 = 0) :
+    (stack (adxParserEntryState s)).toNat % 16 = 8 ∧
+    (inputRegion (adxParserEntryState s)).base.toNat % 8 = 0 ∧
+    (outputRegion (adxParserEntryState s)).base.toNat % 8 = 0 := by
+  have effect := adx_parser_entry_effect s pc live target
+  have regions := adx_parser_entry_regions s pc live target
+  change ((adxParserEntryState s).regs.get .rsp).toNat % 16 = 8 ∧ _
+  rw [effect.2.2.2.1, regions.1, regions.2.1]
+  simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+  omega
 
 end Crypto.BlsG1Uncompress.X86_64
