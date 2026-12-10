@@ -1,4 +1,4 @@
-import Reference.Ed25519ScalarReduce
+import Reference.Ed25519ScalarReduceRFC
 
 open Crypto.Ed25519.ScalarReduce EthLib.Base.ByteOrder
 
@@ -23,3 +23,6 @@ private def vectors : List (Nat × Nat) := [
 
 example : vectors.all (fun (input, expected) =>
     reference (toLE 64 input) == toLE 32 expected) = true := by decide +kernel
+
+example : vectors.all (fun (input, expected) =>
+    rfcReduce (toLE 64 input) == toLE 32 expected) = true := by decide +kernel

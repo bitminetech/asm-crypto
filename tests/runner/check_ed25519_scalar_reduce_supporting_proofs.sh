@@ -6,7 +6,8 @@ output=build/verification
 mkdir -p "$output"
 rm -f "$output/ed25519-scalar-reduce-status.json" "$output/checked-equal-ed25519-scalar-reduce.json"
 python3 -I tests/runner/check_lean_dependencies.py > "$output/ed25519-scalar-reduce-dependencies.json"
-lake build +Proofs.Ed25519ScalarReduceEqual:olean +Proofs.SailClaimAudit:olean
+lake build +Reference.Ed25519ScalarReduceRFC:olean +Proofs.Ed25519ScalarReduceEqual:olean +Proofs.SailClaimAudit:olean
+lake env lean --tstack=400000 tests/runner/lean/CheckEd25519ScalarReduceRFC.lean > "$output/ed25519-scalar-reduce-rfc-axioms.log"
 lake env lean --tstack=400000 tests/runner/lean/Ed25519ScalarReduceVectors.lean > "$output/ed25519-scalar-reduce-vectors.log"
 lake env lean --tstack=400000 tests/runner/lean/CheckEd25519ScalarReduce.lean > "$output/ed25519-scalar-reduce-axioms.log"
 python3 -I tests/runner/check_ed25519_scalar_reduce_linked_images.py > "$output/ed25519-scalar-reduce-artifacts.json"
