@@ -51,4 +51,28 @@ theorem neg_after_copy_caller {base : Addr} {s t : CPU}
   exact ⟨neg_standard_placement (neg_standard_resources_after hs runS ps.2.2 bs),
     neg_standard_placement (neg_standard_resources_after ht runT pt.2.2 bt)⟩
 
+theorem neg_copy_call_with_resources {base : Addr} {s t : CPU}
+    {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+    (member : (Crypto.BlsFpNeg.StandardImage.riscvInstructions, negStandardTarget base) ∈ scalarChildren)
+    (pcS : s.pc = base + 0x14a#64) (pcT : t.pc = base + 0x14a#64)
+    (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
+    (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
+    (same : PublicFlow [0#5, 2#5] s t)
+    (stack : s.reg 2#5 = t.reg 2#5)
+    (hs : NegStandardResources base s) (ht : NegStandardResources base t)
+    (boundS : (memoryWords s (s.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus)
+    (boundT : (memoryWords t (t.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus) :
+    ∃ events outS outT,
+      ExtendedReplay base polyChildren scalarChildren s events outS ∧
+      ExtendedReplay base polyChildren scalarChildren t events outT ∧
+      (memoryWords outS (s.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (memoryWords s (s.reg 2#5 + 48#64)).bytes ∧
+      (memoryWords outT (t.reg 2#5 + 48#64)).value = Crypto.BlsFpNeg.ethlibReference (memoryWords t (t.reg 2#5 + 48#64)).bytes ∧
+      outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
+      outS.pc = negStandardResume base &&& ~~~(1#64) ∧ outT.pc = negStandardResume base &&& ~~~(1#64) ∧
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
+  obtain ⟨left, right⟩ := neg_after_copy_caller (polyChildren := polyChildren) (scalarChildren := scalarChildren)
+    hs ht pcS pcT imageS imageT entryS entryT same boundS boundT
+  exact neg_copy_call_trace member pcS pcT imageS imageT entryS entryT same stack
+    (neg_copy_resources base s hs) (neg_copy_resources base t ht) left right
+
 end Crypto.BlsG1Uncompress.RISCV64
