@@ -21,6 +21,17 @@ theorem standard_parser_multiply_image (base : Val) :
     x86FromBytesDelta, x86MulDelta, Crypto.BlsFpFromBytes.Standard.x86MulDelta, BitVec.add_assoc]
   bv_omega
 
+/-- The accelerated linked wrapper has the same argument instructions at the
+    checked instruction indices; its call displacements are checked separately. -/
+def adxCode : List Instr := Crypto.BlsG1Uncompress.ADX.x86Instructions.filterMap decodeChunk
+
+theorem adx_parser_args_code : (adxCode.drop 98).take 2 = standardParserArgs := by decide +kernel
+theorem adx_square_args_code : (adxCode.drop 103).take 3 = standardSquareArgs := by decide +kernel
+theorem adx_cube_args_code : (adxCode.drop 107).take 3 = standardCubeArgs := by decide +kernel
+theorem adx_add_args_code : (adxCode.drop 111).take 3 = standardAddArgs := by decide +kernel
+theorem adx_sqrt_args_code : (adxCode.drop 115).take 2 = standardSqrtArgs := by decide +kernel
+theorem adx_sign_args_code : (adxCode.drop 120).take 2 = standardSignArgs := by decide +kernel
+
 theorem standard_sqrt_multiply_image (base : Val) :
     Crypto.BlsFpSqrt.X86_64.Standard.multiplyAt false (standardSqrtAt base) = standardMultiplyAt base := by
   simp (config := {decide := true}) only [Crypto.BlsFpSqrt.X86_64.Standard.multiplyAt, Crypto.BlsFpSqrt.X86_64.Standard.calleeBase,
