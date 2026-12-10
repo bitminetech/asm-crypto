@@ -32,10 +32,11 @@ def selectSign : List Instr :=
   (List.replicate 6 foldWord).flatten ++
   [⟨.bin .test .q (.reg .rax) (.reg .rax), 3⟩,
    loadWord .rax .rsp 0 4,
-   ⟨.cmov .e .q .rax (.reg .r12), 4⟩, saveWord .rbx 0 .rax 3]
+   ⟨.cmov .e .q .rax (.reg .r12), 4⟩, saveWord .rbx 0 .rax 3,
+   ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩]
 
 def program : List Instr :=
-  beforeFirst ++ [firstCall] ++ beforeSecond ++ [secondCall] ++ selectSign ++ [⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩] ++ returnCode 8 4
+  beforeFirst ++ [firstCall] ++ beforeSecond ++ [secondCall] ++ selectSign ++ returnCode 8 4
 
 def decodeChunk (bytes : Array UInt8) : Option Instr :=
   if bytes = #[0x49, 0x0f, 0x44, 0xc4] then some ⟨.cmov .e .q .rax (.reg .r12), 4⟩
