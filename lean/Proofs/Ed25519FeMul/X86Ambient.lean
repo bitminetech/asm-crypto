@@ -55,15 +55,8 @@ structure Invocation (base : Val) where
   writable : ∀ p, (fieldRegion (resultAddr cpu)).Contains p → canonical p = true ∧ authority.writable p
   separateLeft : (fieldRegion (resultAddr cpu)).Disjoint (fieldRegion (leftAddr cpu))
   separateRight : (fieldRegion (resultAddr cpu)).Disjoint (fieldRegion (rightAddr cpu))
-  executableReadOnly : ∀ p, authority.executable p → ¬authority.writable p
 
 def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (callScope base c.cpu)
-
-private theorem Invocation.codeRights {base : Val} (c : Invocation base) :
-    CodeAuthority instructions base c.authority := by
-  have size : byteLength instructions = 554 := by decide +kernel
-  exact ⟨fun i hi => c.codeAccess _ (caller_region_contains_offset _ c.codeExtent _ (by simpa [size] using hi)),
-    c.executableReadOnly⟩
 
 private theorem region_bytes {authority : Authority} (r : Region) (valid : r.Valid) (writing : Bool)
     (rights : ∀ p, r.Contains p → canonical p = true ∧ (if writing then authority.writable p else authority.readable p))
@@ -225,7 +218,9 @@ private theorem scheduleSerial {base : Val} (c : Invocation base) (env : c.Envir
 
 noncomputable def clipped {base : Val} (c : Invocation base) : Crypto.Ed25519.FeMul.X86_64.Invocation base := by
   let sc := callScope base c.cpu
-  let grants := Crypto.BlsFp6Mul.X86_64.restrict c.authority sc
+  let grants : Authority := ⟨fun p => c.authority.readable p ∧ sc.protected p,
+    fun p => c.authority.writable p ∧ sc.exclusive p,
+    fun p => c.authority.executable p ∧ (codeRegion base).Contains p⟩
   refine { cpu := c.cpu, authority := grants
            pc := c.pc
            code := c.code
@@ -251,9 +246,9 @@ noncomputable def clipped {base : Val} (c : Invocation base) : Crypto.Ed25519.Fe
            separateLeft := c.separateLeft
            separateRight := c.separateRight
            codeAccess := ?_, linkAccess := ?_, leftAccess := ?_, rightAccess := ?_,
-           scratchRead := ?_, scratchWrite := ?_, writable := ?_, permissions := Crypto.BlsFp6Mul.X86_64.restricted _ _
+           scratchRead := ?_, scratchWrite := ?_, writable := ?_, permissions := ⟨fun p h => h.2, fun p h => h.2, fun p h => Or.inl (Or.inl h.2)⟩
            executableReadOnly := ?_ }
-  · intro p hp; exact ⟨(c.codeAccess p hp).1, (c.codeAccess p hp).2, Or.inl (Or.inl hp)⟩
+  · intro p hp; exact ⟨(c.codeAccess p hp).1, (c.codeAccess p hp).2, hp⟩
   · intro p hp; exact ⟨(c.linkAccess p hp).1, (c.linkAccess p hp).2, Or.inl (Or.inr (Or.inl hp))⟩
   · intro p hp; exact ⟨(c.leftAccess p hp).1, (c.leftAccess p hp).2,
       Or.inl (Or.inr (Or.inr ⟨Or.inl hp, fun h => c.separateLeft p ⟨h, hp⟩⟩))⟩
@@ -262,7 +257,10 @@ noncomputable def clipped {base : Val} (c : Invocation base) : Crypto.Ed25519.Fe
   · intro p hp; exact ⟨(c.scratchRead p hp).1, (c.scratchRead p hp).2, Or.inr (Or.inr hp)⟩
   · intro p hp; exact ⟨(c.scratchWrite p hp).1, (c.scratchWrite p hp).2, Or.inr hp⟩
   · intro p hp; exact ⟨(c.writable p hp).1, (c.writable p hp).2, Or.inl hp⟩
-  · intro p executable writable; exact c.executableReadOnly p executable.1 writable.1
+  · intro p executable writable
+    rcases writable.2 with result | scratch
+    · exact c.separatesCode p ⟨result, executable.2⟩
+    · exact c.scratchCode p ⟨scratch, executable.2⟩
 
 private theorem weaken {base : Val} {inner outer : Authority} {s t : Cpu} {ops events}
     (subset : Crypto.BlsFp6Mul.X86_64.Subset inner outer)
@@ -283,7 +281,9 @@ private theorem scheduledMul {base : Val} (c : Invocation base) (env : c.Environ
     small.actualLeft small.actualRight small.actualReturn small.actualLink
   have owned : ∀ e ∈ events, CallAccess (callScope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
     exact smallPath.borrowed_accesses small.permissions
-  have path := weaken (Crypto.BlsFp6Mul.X86_64.restriction_subset c.authority (callScope base c.cpu)) smallPath
+  have subset : Crypto.BlsFp6Mul.X86_64.Subset small.authority c.authority :=
+    ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩
+  have path := weaken subset smallPath
   obtain ⟨out, scheduled, bound, result, accesses⟩ := scheduleSerial c env path rfl owned
   exact ⟨out, events, by simpa only [run] using path, scheduled, bound, result, accesses⟩
 

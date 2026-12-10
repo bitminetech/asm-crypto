@@ -54,4 +54,3 @@ example {base} (c : Crypto.Ed25519.FeMul.RISCV64.Standard.Invocation base) (out 
   simpa [Crypto.Ed25519.FeMul.rfcPrime, Crypto.Ed25519.FeMul.rfcProduct] using h.rfcResidue
 
 example {base} (c : Crypto.Ed25519.FeMul.RISCV64.Standard.Invocation base) (out : Crypto.RISCV64.CPU) (h : Crypto.Ed25519.FeMul.RISCV64.Standard.Result c out) : out.reg 10#5 = 0 := h.status
-

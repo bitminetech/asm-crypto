@@ -84,7 +84,7 @@ theorem serial_public_ed {s t : Cpu} (same : SamePublic s t) (liveS : s.ms = non
   conv_rhs => rw [publicEvents_append, publicEvents_append]
   rw [pretrace, commuteS, commuteT, execute_append, execute_append,
     old_prefix_shared aligned la lb leftS rightS leftT rightT]
-  simp only [execute_append, commuteS, commuteT] 
+  simp only [execute_append, commuteS, commuteT]
   change _ ++ publicEvents ([zeroStatus] ++ Crypto.X25519.Mul.X86_64.exit) q =
     _ ++ publicEvents ([zeroStatus] ++ Crypto.X25519.Mul.X86_64.exit) r
   congr 1
