@@ -1,0 +1,72 @@
+import Proofs.BlsG1Uncompress.X86NegateChild
+import Proofs.BlsG1Uncompress.X86OutputReplay
+
+set_option maxRecDepth 30000
+set_option maxHeartbeats 7000000
+
+namespace Crypto.BlsG1Uncompress.X86_64
+
+open X86 Crypto.Baseline
+open Crypto.X86_64 (Event byteView)
+open Crypto.X86_64.Linked (LinkedReplay)
+open Crypto.X86_64.FieldReplay (loaded decodeAt fetch_loaded)
+open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
+open Crypto.ChaCha20.X86_64 (execute fromReg)
+open Crypto.Poly1305.X86_64 (leaWord lea_word_effect execute_append)
+open Crypto.BlsG1Neg.X86_64 (copySequence copy_sequence copied_words_memory)
+open Crypto.BlsG1Neg (copyRegion)
+
+def negateCopy : List Instr := [leaWord .rcx .rsp 48 5, leaWord .rdx .rsp 144 8] ++ copySequence 6
+
+def negateArgs : List Instr := [leaWord .rdi .rsp 144 8, leaWord .rsi .rsp 48 5]
+
+def negateSite (fast : Bool) : Instr := negateInstruction fast
+
+theorem negate_copy_checked (fast : Bool) :
+    checkFragmentIn (profileWrapperBytes fast) 0x222 negateCopy = true := by
+  cases fast <;> decide +kernel
+
+theorem negate_args_checked (fast : Bool) :
+    checkFragmentIn (profileWrapperBytes fast) 0x283 negateArgs = true := by
+  cases fast <;> decide +kernel
+
+theorem negate_site_checked (fast : Bool) :
+    decodeAt decodeChunk (profileWrapperBytes fast) 0x290 = some (negateSite fast) := by
+  cases fast <;> decide +kernel
+
+theorem negate_prepared (s : Cpu) (live : s.ms = none) :
+    BinaryPrepared s (execute negateArgs s) 144 48 13 := by
+  simp only [negateArgs, execute, List.foldl_cons, List.foldl_nil]
+  rw [lea_word_effect _ _ _ _ _ live, lea_word_effect _ _ _ _ _ (by exact live)]
+  constructor <;> simp (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc, live]
+
+theorem negate_call_effect {base : Val} (fast : Bool) (s : Cpu)
+    (pc : s.rip = base + 0x290#64) (live : s.ms = none)
+    (target : canonical (negateAt fast base) = true) :
+    step (negateSite fast) s = { s with
+      regs := s.regs.set .rsp (s.regs.get .rsp - 8#64)
+      mem := s.mem.writeSize .q (s.regs.get .rsp - 8#64) (base + 0x295#64)
+      rip := negateAt fast base } := by
+  have resume : s.rip + 5#64 = base + 0x295#64 := by rw [pc, BitVec.add_assoc]; rfl
+  let d := if fast then Crypto.BlsG1Uncompress.ADX.x86NegDelta else x86NegDelta
+  have dest : s.rip + 5#64 + BitVec.ofInt 64 (d - 0x290 - 5) = negateAt fast base := by
+    rw [resume]
+    cases fast <;> simp only [d, negateAt, if_false, if_true, Bool.false_eq_true,
+      x86NegDelta, Crypto.BlsG1Uncompress.ADX.x86NegDelta, BitVec.add_assoc] <;> bv_omega
+  have opcode : negateSite fast = ⟨.call (.rel (BitVec.ofInt 64 (d - 0x290 - 5))), 5⟩ := by
+    cases fast <;> rfl
+  rw [opcode, step_call_rel _ live (by rw [dest]; exact target), dest, resume]
+  rfl
+
+theorem negate_call_replay {base : Val} {rights : Authority} (fast : Bool) (s : Cpu)
+    (pc : s.rip = base + 0x290#64) (live : s.ms = none)
+    (image : loaded (profileWrapperBytes fast) base s)
+    (grants : PermittedAccesses rights s (negateSite fast) (callPush s)) :
+    LinkedReplay (profileWrapperFamily fast base) rights s
+      [(s.rip, negateSite fast, callPush s)] (step (negateSite fast) s) := by
+  have fetched := fetch_loaded image pc (by decide : 0x290 < 2^64) (negate_site_checked fast)
+  have form : WrapperForm () (negateSite fast) := by cases fast <;> exact .call _
+  have observed : Crypto.BlsFpNeg.X86_64.localAccesses s (negateSite fast) = some (callPush s) := by cases fast <;> rfl
+  exact .step (family := profileWrapperFamily fast base) (r := ()) live fetched form observed grants (.nil _)
+
+end Crypto.BlsG1Uncompress.X86_64
