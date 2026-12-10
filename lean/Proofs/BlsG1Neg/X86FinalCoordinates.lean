@@ -69,6 +69,15 @@ theorem Invocation.serialValue {accelerated : Bool} {base : Val} (c : Invocation
     exact congrArg Crypto.BlsFpNeg.Words.bytes (by
       rw [← words_view, ← words_view, c.finalCoordinate 2 (by decide), c.preparedZ])
 
+theorem Invocation.serialEthLib {accelerated : Bool} {base : Val} (c : Invocation accelerated base) :
+    let input := Crypto.BlsG1Neg.ARM64.pointAt (byteView c.cpu.mem) (xSource c.cpu)
+    let output := Crypto.BlsG1Neg.ARM64.pointAt (byteView (complete accelerated c.cpu).mem) (xDestination c.cpu)
+    (EthLib.Base.ByteOrder.ofLE output.x, EthLib.Base.ByteOrder.ofLE output.y,
+      EthLib.Base.ByteOrder.ofLE output.z) =
+        Crypto.BlsG1Double.coordinates (EthLib.Cryptography.Bls.G1.neg (Crypto.BlsG1Double.decode input)) := by
+  exact Crypto.BlsG1Neg.result_ethlib c.point c.serialValue
+
+#print axioms Invocation.serialEthLib
 #print axioms Invocation.finalCoordinate
 #print axioms Invocation.serialValue
 end Crypto.BlsG1Neg.X86Profiles
