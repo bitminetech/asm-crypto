@@ -28,6 +28,30 @@ structure ParserFacts (base : Val) (entry out : Cpu) (bytes : FieldElement) : Pr
   value : ∀ decoded, Crypto.BlsFpFromBytes.reference bytes = some decoded →
     (readLimbs out.mem (entry.regs.get .rsi)).bytes = decoded
 
+structure CallerParserFacts (base : Val) (s out : Cpu) : Prop where
+  pc : out.rip = base + 0x18f#64
+  stack : out.regs.get .rsp = s.regs.get .rsp - 264#64
+  live : out.ms = none
+  status : out.regs.get .rax = Crypto.BlsFpFromBytes.status (maskedCallerEncoded s)
+  value : ∀ decoded, Crypto.BlsFpFromBytes.reference (maskedCallerEncoded s) = some decoded →
+    (readLimbs out.mem (out.regs.get .rsp)).bytes = decoded
+
+theorem caller_parser_result {base : Val} {s t entry out : Cpu}
+    (stageStack : t.regs.get .rsp = s.regs.get .rsp - 264#64)
+    (entryStack : entry.regs.get .rsp = t.regs.get .rsp - 8#64)
+    (entryOut : entry.regs.get .rsi = t.regs.get .rsp)
+    (entryMem : entry.mem = t.mem.writeSize .q (t.regs.get .rsp - 8#64) (base + 0x18f#64))
+    (result : ParserFacts base entry out (maskedCallerEncoded s)) :
+    CallerParserFacts base s out := by
+  have stack : out.regs.get .rsp = t.regs.get .rsp := by
+    rw [result.stack, entryStack]
+    bv_omega
+  refine ⟨?_, stack.trans stageStack, result.live, result.status, ?_⟩
+  · rw [result.pc, entryStack, entryMem, Crypto.X86_64.read64_write64]
+  · intro decoded heq
+    rw [stack, ← entryOut]
+    exact result.value decoded heq
+
 section
 open Crypto.BlsFpFromBytes.StandardX86_64
 open Crypto.BlsFpCanonical.X86_64 (stack)
@@ -126,12 +150,10 @@ theorem standard_caller_parser_paired {base : Val} {rightsA rightsB : Authority}
     (encoded : callerEncoded a = callerEncoded b)
     (compressed : (callerHeaderState a).regs.get .r12 &&& 128#64 ≠ 0#64)
     (finite : (callerHeaderState a).regs.get .r12 &&& 64#64 = 0#64) :
-    let ea := standardParserEntryState (afterMask (callerFiniteState a))
-    let eb := standardParserEntryState (afterMask (callerFiniteState b))
     ∃ x y events,
       LinkedReplay (completeFamily false base) (callerAuthority false base a rightsA) a events x ∧
       LinkedReplay (completeFamily false base) (callerAuthority false base b rightsB) b events y ∧
-      ParserFacts base ea x (maskedCallerEncoded a) ∧ ParserFacts base eb y (maskedCallerEncoded b) := by
+      CallerParserFacts base a x ∧ CallerParserFacts base b y := by
   obtain ⟨events, pa, pb, fa, fb⟩ :=
     caller_finite_prefix_paired left right stackEq inputEq header compressed finite
   let ta := afterMask (callerFiniteState a)
@@ -184,7 +206,8 @@ theorem standard_caller_parser_paired {base : Val} {rightsA rightsB : Authority}
   obtain ⟨x,y,tail,xa,yb,ra,rb⟩ := paired_standard_caller_parser ca cb same
   rw [ba] at ra
   rw [bb] at rb
-  exact ⟨x, y, _, pa.append xa, pb.append yb, ra, rb⟩
+  exact ⟨x, y, _, pa.append xa, pb.append yb,
+    caller_parser_result fa.stack sa oa ma ra, caller_parser_result fb.stack sb ob mb rb⟩
 
 end
 
@@ -286,12 +309,10 @@ theorem adx_caller_parser_paired {base : Val} {rightsA rightsB : Authority} {a b
     (encoded : callerEncoded a = callerEncoded b)
     (compressed : (callerHeaderState a).regs.get .r12 &&& 128#64 ≠ 0#64)
     (finite : (callerHeaderState a).regs.get .r12 &&& 64#64 = 0#64) :
-    let ea := adxParserEntryState (afterMask (callerFiniteState a))
-    let eb := adxParserEntryState (afterMask (callerFiniteState b))
     ∃ x y events,
       LinkedReplay (completeFamily true base) (callerAuthority true base a rightsA) a events x ∧
       LinkedReplay (completeFamily true base) (callerAuthority true base b rightsB) b events y ∧
-      ParserFacts base ea x (maskedCallerEncoded a) ∧ ParserFacts base eb y (maskedCallerEncoded b) := by
+      CallerParserFacts base a x ∧ CallerParserFacts base b y := by
   obtain ⟨events, pa, pb, fa, fb⟩ :=
     caller_finite_prefix_paired left right stackEq inputEq header compressed finite
   let ta := afterMask (callerFiniteState a)
@@ -344,7 +365,8 @@ theorem adx_caller_parser_paired {base : Val} {rightsA rightsB : Authority} {a b
   obtain ⟨x,y,tail,xa,yb,ra,rb⟩ := paired_adx_caller_parser ca cb same
   rw [ba] at ra
   rw [bb] at rb
-  exact ⟨x, y, _, pa.append xa, pb.append yb, ra, rb⟩
+  exact ⟨x, y, _, pa.append xa, pb.append yb,
+    caller_parser_result fa.stack sa oa ma ra, caller_parser_result fb.stack sb ob mb rb⟩
 
 end
 
