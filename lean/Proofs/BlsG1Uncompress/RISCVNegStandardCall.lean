@@ -91,7 +91,8 @@ theorem neg_standard_call_trace {base : Addr} {s t : CPU}
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.pc = negStandardResume base &&& ~~~(1#64) ∧ outT.pc = negStandardResume base &&& ~~~(1#64) ∧
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
-      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 := by
+      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
+      outS = runDecoded genericCode (negStandardEntered base s) ∧ outT = runDecoded genericCode (negStandardEntered base t) := by
   obtain ⟨a, preS, preT⟩ := neg_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
   obtain ⟨b, runS, runT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT⟩ :=
     neg_standard_paired_call hs ht stack
@@ -101,6 +102,6 @@ theorem neg_standard_call_trace {base : Addr} {s t : CPU}
   have pathT : ExtendedReplay base polyChildren scalarChildren t (a ++ b) (runDecoded genericCode (negStandardEntered base t)) := by
     simpa only [List.append_nil] using ExtendedReplay.mixed
       (StandardMixedReplay.poly preT.linked (StandardMixedReplay.scalar member runT (StandardMixedReplay.nil _))) (ExtendedReplay.nil _)
-  exact ⟨_, _, _, pathS, pathT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT, neg_call_saved_output base s, neg_call_saved_output base t⟩
+  exact ⟨_, _, _, pathS, pathT, valueS, valueT, statusS, statusT, returnS, returnT, stackS, stackT, neg_call_saved_output base s, neg_call_saved_output base t, rfl, rfl⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

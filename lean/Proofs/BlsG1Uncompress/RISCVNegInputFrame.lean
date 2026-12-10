@@ -1,4 +1,4 @@
-import Proofs.BlsG1Uncompress.RISCVNegCopyResources
+import Proofs.BlsG1Uncompress.RISCVNegCopyCall
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 5000000

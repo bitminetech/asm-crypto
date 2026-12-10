@@ -1,4 +1,4 @@
-import Proofs.BlsG1Uncompress.RISCVNegCopyCall
+import Proofs.BlsG1Uncompress.RISCVNegInputFrame
 import Proofs.BlsG1Uncompress.RISCVNegStandardResources
 
 set_option maxRecDepth 20000
@@ -70,10 +70,18 @@ theorem neg_copy_call_with_resources {base : Addr} {s t : CPU}
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.pc = negStandardResume base &&& ~~~(1#64) ∧ outT.pc = negStandardResume base &&& ~~~(1#64) ∧
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
-      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 := by
+      outS.reg 18#5 = s.reg 18#5 ∧ outT.reg 18#5 = t.reg 18#5 ∧
+      Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 2#5) = Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 2#5) ∧
+      Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 2#5) = Crypto.BlsFpNeg.ARM64.readWords t.mem (t.reg 2#5) := by
   obtain ⟨left, right⟩ := neg_after_copy_caller (polyChildren := polyChildren) (scalarChildren := scalarChildren)
     hs ht pcS pcT imageS imageT entryS entryT same boundS boundT
-  exact neg_copy_call_trace member pcS pcT imageS imageT entryS entryT same stack
-    (neg_copy_resources base s hs) (neg_copy_resources base t ht) left right
+  obtain ⟨ev, outS, outT, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT, regS, regT, idS, idT⟩ :=
+    neg_copy_call_trace member pcS pcT imageS imageT entryS entryT same stack
+      (neg_copy_resources base s hs) (neg_copy_resources base t ht) left right
+  have frameS := neg_copy_preserves_x (neg_copy_resources base s hs) hs.upper left
+  have frameT := neg_copy_preserves_x (neg_copy_resources base t ht) ht.upper right
+  rw [← idS] at frameS
+  rw [← idT] at frameT
+  exact ⟨ev, outS, outT, pathS, pathT, valS, valT, statusS, statusT, retS, retT, spS, spT, regS, regT, frameS, frameT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

@@ -71,7 +71,7 @@ theorem finite_parser_sign_return {base : Addr} {s t : CPU} {events : List (List
   by_cases matchingCase : Crypto.BlsFpSignBit.reference (EthLib.Base.ByteOrder.toLE 48 y) = ((s.reg 19#5 >>> (5 : Nat)) &&& 1#64)
   · have accept : readyS.mem.read64 (readyS.reg 2#5 + 192#64) = ((readyS.reg 19#5 >>> (5 : Nat)) &&& 1#64) := by
       rw [spS, signOutS, headS]; exact matchingCase
-    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT⟩ :=
+    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, _, _⟩ :=
       sign_match_return runS runT pcS pcT spS spT sameStack sameOutput ptrS ptrT headSame signSame accept
         imageS imageT entryS entryT readsS readsT (by have h := negS.upper; omega) (by have h := negT.upper; omega)
         tailS tailT y y valS valT
@@ -79,7 +79,7 @@ theorem finite_parser_sign_return {base : Addr} {s t : CPU} {events : List (List
       by simpa [matchingCase] using bytesT, statusS, statusT, endS, endT⟩
   · have reject : readyS.mem.read64 (readyS.reg 2#5 + 192#64) ≠ ((readyS.reg 19#5 >>> (5 : Nat)) &&& 1#64) := by
       rw [spS, signOutS, headS]; exact matchingCase
-    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT⟩ :=
+    obtain ⟨events, outS, outT, pathS, pathT, bytesS, bytesT, statusS, statusT, endS, endT, _, _⟩ :=
       sign_negate_return negMember runS runT pcS pcT spS spT sameStack sameOutput ptrS ptrT headSame signSame reject
         imageS imageT entryS entryT readsS readsT negS negT tailS tailT _ _ y y rootS rootT valS valT
     exact ⟨events, outS, outT, pathS, pathT, by simpa [matchingCase] using bytesS,

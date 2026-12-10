@@ -39,8 +39,10 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
       (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5 + 48#64)).bytes =
         EthLib.Base.ByteOrder.toLE 48 (Crypto.BlsFpNeg.ethlibReference (EthLib.Base.ByteOrder.toLE 48 yT)) ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
-      outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 := by
-  obtain ⟨a, midS, midT, frontS, frontT, yValS, yValT, _, _, retS, retT, spS, spT, ptrS, ptrT⟩ :=
+      outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyS.mem (s.reg 2#5)).bytes ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyT.mem (t.reg 2#5)).bytes := by
+  obtain ⟨a, midS, midT, frontS, frontT, yValS, yValT, _, _, retS, retT, spS, spT, ptrS, ptrT, frameS, frameT⟩ :=
     sign_negate_reference member runS runT pcS pcT stackS stackT sameStack header sign different imageS imageT entryS entryT
       readsS readsT negS negT xS xT yS yT rootS rootT valS valT
   have aligned : (negStandardResume base).toNat % 2 = 0 := by
@@ -73,11 +75,18 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
   have zT := finite_z_values base midT posT upperT tailAccessT
   rw [spS] at zS
   rw [spT] at zT
+  have xbytesS := coordS (0 : Fin 3)
+  have xbytesT := coordT (0 : Fin 3)
+  simp only [show (0 : Fin 3).val = 0 by rfl, Nat.mul_zero, BitVec.add_zero] at xbytesS xbytesT
+  rw [outS, spS, zS.1] at xbytesS
+  rw [outT, spT, zT.1] at xbytesT
   have bytesS := coordS (1 : Fin 3)
   have bytesT := coordT (1 : Fin 3)
   simp only [show (1 : Fin 3).val = 1 by rfl, Nat.mul_one] at bytesS bytesT
   rw [outS, spS, zS.2.1] at bytesS
   rw [outT, spT, zT.2.1] at bytesT
+  rw [frameS] at xbytesS
+  rw [frameT] at xbytesT
   have valueBytesS := sign_input_bytes _ _ yValS
   have valueBytesT := sign_input_bytes _ _ yValT
   change (Crypto.BlsFpNeg.ARM64.readWords midS.mem (s.reg 2#5 + 48#64)).bytes = _ at valueBytesS
@@ -85,7 +94,7 @@ theorem sign_negate_return {base : Addr} {s t readyS readyT : CPU} {seen : List 
   rw [valueBytesS] at bytesS
   rw [valueBytesT] at bytesT
   exact ⟨_, _, _, frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
-    by simpa only [spS] using endS, by simpa only [spT] using endT⟩
+    by simpa only [spS] using endS, by simpa only [spT] using endT, xbytesS, xbytesT⟩
 
 theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (List Access)}
     {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
@@ -115,7 +124,9 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
       (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5 + 48#64)).bytes =
         EthLib.Base.ByteOrder.toLE 48 yT ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
-      outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 := by
+      outS.reg 2#5 = s.reg 2#5 + 320#64 ∧ outT.reg 2#5 = t.reg 2#5 + 320#64 ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outS.mem (s.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyS.mem (s.reg 2#5)).bytes ∧
+      (Crypto.BlsFpNeg.ARM64.readWords outT.mem (t.reg 18#5)).bytes = (Crypto.BlsFpNeg.ARM64.readWords readyT.mem (t.reg 2#5)).bytes := by
   obtain ⟨a, midS, midT, frontS, frontT, dest, _, spS, spT, memS, memT, ptrS, ptrT⟩ :=
     sign_dispatch_after runS runT pcS pcT stackS stackT sameStack header sign imageS imageT entryS entryT readsS readsT
   obtain ⟨posS, posT⟩ := dest matching
@@ -139,11 +150,18 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
   have zT := finite_z_values base midT posT (by rw [spT]; exact upperT) tailAccessT
   rw [spS] at zS
   rw [spT] at zT
+  have xbytesS := coordS (0 : Fin 3)
+  have xbytesT := coordT (0 : Fin 3)
+  simp only [show (0 : Fin 3).val = 0 by rfl, Nat.mul_zero, BitVec.add_zero] at xbytesS xbytesT
+  rw [outS, spS, zS.1] at xbytesS
+  rw [outT, spT, zT.1] at xbytesT
   have bytesS := coordS (1 : Fin 3)
   have bytesT := coordT (1 : Fin 3)
   simp only [show (1 : Fin 3).val = 1 by rfl, Nat.mul_one] at bytesS bytesT
   rw [outS, spS, zS.2.1, memS] at bytesS
   rw [outT, spT, zT.2.1, memT] at bytesT
+  rw [memS] at xbytesS
+  rw [memT] at xbytesT
   have valueBytesS := sign_input_bytes _ _ valS
   have valueBytesT := sign_input_bytes _ _ valT
   change (Crypto.BlsFpNeg.ARM64.readWords readyS.mem (s.reg 2#5 + 48#64)).bytes = _ at valueBytesS
@@ -151,6 +169,6 @@ theorem sign_match_return {base : Addr} {s t readyS readyT : CPU} {seen : List (
   rw [valueBytesS] at bytesS
   rw [valueBytesT] at bytesT
   exact ⟨_, _, _, frontS.append backS, frontT.append backT, bytesS, bytesT, statusS, statusT,
-    by simpa only [spS] using endS, by simpa only [spT] using endT⟩
+    by simpa only [spS] using endS, by simpa only [spT] using endT, xbytesS, xbytesT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
