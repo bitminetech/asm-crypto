@@ -762,9 +762,30 @@ BLS_G1_ADD = Proof(
 )
 
 
-BLS_G1_ADD_SELECT = Proof(
+def check_bls_g1_add_select_artifacts(build, nm, root):
+    from check_bls_g1_add_select_images import check
+    result = check(build, nm, root)
+    baseline = set(KECCAK.targets)
+    accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+    if set(result) != baseline | accelerated:
+        raise ValueError("BLS G1 selector requires seven baseline and six accelerated images")
+    return result
+
+
+class BlsG1AddSelectProof(Proof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, profile) in self.targets.items():
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated",
+                    "theorems": claims[target]["theorems"]}
+        return claims
+
+
+BLS_G1_ADD_SELECT = BlsG1AddSelectProof(
     "bls-g1-add-select", "BlsG1AddSelect", "docs/reference/bls12-381.md",
-    ("crypto_bls_g1_add_select",), check_bls_g1_add_artifacts, KECCAK.targets,
+    ("crypto_bls_g1_add_select",), check_bls_g1_add_select_artifacts, KECCAK.targets,
     module="BlsG1AddSelectEqual", review_name="bls-g1-add-select",
     result_functions=BLS_FP_NEG.result_functions,
 )

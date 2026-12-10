@@ -3,6 +3,7 @@ import re
 from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from hmac_equal import BLS_G1_ADD, BLS_G1_ADD_AFFINE, BLS_G1_ADD_SELECT, BLS_FP_NEG, expected_statement, source_digest
 from proof_replay_evidence import RECIPES
@@ -48,7 +49,15 @@ class BlsG1AddRegistrationTests(unittest.TestCase):
         self.assertNotIn(".bls_g1_add.equal", statement)
 
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["bls_g1_add_select_equal"]
-        self.assertEqual(sorted(scope["targets"]), sorted(proof.targets))
+        self.assertEqual(sorted(scope["targets"]), sorted(proof.claims))
+        baseline = {"linux-arm64", "linux-x86_64", "linux-riscv64",
+                    "windows-arm64", "windows-x86_64", "macos-arm64", "macos-x86_64"}
+        accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+        self.assertEqual(set(proof.claims), baseline | accelerated)
+        self.assertNotIn("linux-riscv64-sha", proof.claims)
+        for target in proof.targets:
+            if target != "linux-riscv64":
+                self.assertEqual(proof.claims[target]["theorems"], proof.claims[target + "-sha"]["theorems"])
         for target, entry in scope["targets"].items():
             claim = entry["theorems"]["crypto_bls_g1_add_select"]
             self.assertIn(claim, statement, target)
@@ -59,6 +68,21 @@ class BlsG1AddRegistrationTests(unittest.TestCase):
         self.assertIn("BLS_G1_ADD_SELECT_EXPECTED_MANIFEST_SHA256", block)
         self.assertIn("hmac_equal.py check --bls-g1-add-select ", block)
         self.assertIn("Proofs.BlsG1AddSelectEqual", RECIPES["bls-g1-add-select"])
+
+    def test_selector_missing_profile_fails_closed(self):
+        import check_bls_g1_add_select_images as images
+        from hmac_equal import check_bls_g1_add_select_artifacts
+        complete = {target: {} for target in BLS_G1_ADD_SELECT.claims}
+        with patch.object(images, "check", return_value=complete):
+            self.assertEqual(check_bls_g1_add_select_artifacts(None, None, None), complete)
+        for target in complete:
+            incomplete = {key: value for key, value in complete.items() if key != target}
+            with self.subTest(target=target), patch.object(images, "check", return_value=incomplete):
+                with self.assertRaises(ValueError):
+                    check_bls_g1_add_select_artifacts(None, None, None)
+        extra = complete | {"linux-riscv64-sha": {}}
+        with patch.object(images, "check", return_value=extra), self.assertRaises(ValueError):
+            check_bls_g1_add_select_artifacts(None, None, None)
 
     def test_affine_claim_has_its_own_replay_and_outside_pin(self):
         proof = BLS_G1_ADD_AFFINE
