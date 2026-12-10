@@ -26,7 +26,7 @@ private theorem path_read {base : Word} {s t : State} {events}
     | call => exact read
     | pure effect => simpa only [effect.keepsMemory] using read
 
-private theorem path_write {base : Word} {s t : State} {events}
+theorem path_write {base : Word} {s t : State} {events}
     (path : LinkedExecution (wrapperImageAt base) s events t) (p : Word) (n : Nat) :
     t.mem.canWrite p n = s.mem.canWrite p n := by
   unfold Arm64.Memory.canWrite

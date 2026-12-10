@@ -158,7 +158,7 @@ def StartProbe.test (site : StartProbe) (zero : Bool) : Bool :=
   | .original | .sum => zero
   | .product => !zero
 
-private theorem probe_frame (probe : StartProbe) (s : State)
+theorem probe_frame (probe : StartProbe) (s : State)
     (read : Reads s.mem (probe.scan.address s)) :
     ScanEffect s (runDecoded probe.code s) 52#64 := by
   have r₀ := read 0
