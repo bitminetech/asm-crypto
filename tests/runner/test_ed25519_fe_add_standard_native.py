@@ -61,7 +61,7 @@ int main(void) {
     with tempfile.TemporaryDirectory(prefix="ed25519-add-standard-") as tmp:
         temp=Path(tmp); (temp/"test.c").write_text(source)
         profiles=["libasm-crypto.a"]
-        if args.isa == "x86_64": profiles.append("libasm-crypto-sha.a")
+        if args.isa in ("x86_64", "arm64"): profiles.append("libasm-crypto-sha.a")
         for profile in profiles:
             archive=(args.build/("linux-"+args.isa)/profile).resolve()
             subprocess.run(["ar","x",str(archive),"ed25519.o"],cwd=temp,check=True)

@@ -1,6 +1,8 @@
 import Init.Data.BitVec.Basic
 
-namespace Crypto.Ed25519.Add.ARM64
+namespace Crypto.Ed25519.Add
+
+namespace ARM64
 
 def instructions : List (Array UInt8) := [
   #[0x03, 0x10, 0x40, 0xa9],
@@ -26,9 +28,9 @@ def instructions : List (Array UInt8) := [
   #[0xc0, 0x03, 0x5f, 0xd6],
 ]
 
-end Crypto.Ed25519.Add.ARM64
+end ARM64
 
-namespace Crypto.Ed25519.Add.X86_64
+namespace X86_64
 
 def instructions : List (Array UInt8) := [
   #[0x4c, 0x8b, 0x07],
@@ -56,9 +58,9 @@ def instructions : List (Array UInt8) := [
   #[0xc3],
 ]
 
-end Crypto.Ed25519.Add.X86_64
+end X86_64
 
-namespace Crypto.Ed25519.Add.RISCV64
+namespace RISCV64
 
 def instructions : List (Array UInt8) := [
   #[0x14, 0x61],
@@ -117,4 +119,6 @@ def instructions : List (Array UInt8) := [
   #[0x82, 0x80],
 ]
 
-end Crypto.Ed25519.Add.RISCV64
+end RISCV64
+
+end Crypto.Ed25519.Add

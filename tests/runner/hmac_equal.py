@@ -277,13 +277,27 @@ X25519_ADD = Proof(
 
 
 def check_ed25519_fe_add_artifacts(build, nm, root):
-    from check_x25519_add_linked_images import check
-    return check(build, nm, root, member="ed25519.o",
-                 exported_name="crypto_ed25519_public_key", leaf="crypto_ed25519_fe_add")
+    from check_ed25519_fe_add_linked_images import check
+    artifacts = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(artifacts) != expected:
+        raise ValueError("Ed25519 field addition requires seven baseline and six accelerated images")
+    return artifacts
 
 
-ED25519_FE_ADD = Proof(
-    "ed25519-fe-add", "Ed25519.Field", "docs/reference/ed25519.md", ("crypto_ed25519_fe_add",),
+class Ed25519AddProof(Proof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, profile) in self.targets.items():
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems":
+                    {"crypto_ed25519_fe_add": f"Crypto.Ed25519.Add.{isa}.ed25519_fe_add.equal"}}
+        return claims
+
+
+ED25519_FE_ADD = Ed25519AddProof(
+    "ed25519-fe-add", "Ed25519.Add", "docs/reference/ed25519.md", ("crypto_ed25519_fe_add",),
     check_ed25519_fe_add_artifacts, KECCAK.targets, module="Ed25519FeAddEqual", review_name="ed25519-fe-add",
     result_functions=(
         "crypto_ed25519_public_key",
@@ -2122,6 +2136,26 @@ def expected_statement(proof=HMAC):
     for theorem in theorems:
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
+    if proof.name == "ed25519-fe-add":
+        examples.append('''example (a b : Crypto.X25519.Add.FieldElement) :
+    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.Add.reference a b) =
+      Crypto.X25519.Add.foldCarry (Crypto.X25519.Add.foldCarry (EthLib.Base.ByteOrder.ofLE a + EthLib.Base.ByteOrder.ofLE b)) :=
+  Crypto.Ed25519.Add.reference_value a b
+
+example (a b : Crypto.X25519.Add.FieldElement) :
+    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.Add.reference a b) % (2 ^ 255 - 19) =
+      (EthLib.Base.ByteOrder.ofLE a + EthLib.Base.ByteOrder.ofLE b) % (2 ^ 255 - 19) :=
+  Crypto.Ed25519.Add.reference_rfc a b
+''')
+        for isa, cpu in (("ARM64", "Arm64.State"), ("X86_64", "X86.Cpu"), ("RISCV64", "Crypto.RISCV64.CPU")):
+            n = f"Crypto.Ed25519.Add.{isa}"
+            read = f"{n}.readWords out.mem ({n}.resultAddr c.cpu)" if isa == "ARM64" else f"{n}.memoryWords out ({n}.resultAddr c.cpu)"
+            left = f"({n}.inputs c.cpu).1" if isa == "ARM64" else f"{n}.inputA c.cpu"
+            right = f"({n}.inputs c.cpu).2" if isa == "ARM64" else f"{n}.inputB c.cpu"
+            examples.append(f'''example {{base}} (c : {n}.Invocation base) (out : {cpu}) (h : {n}.Result c out) :
+    EthLib.Base.ByteOrder.ofLE ({read}).bytes % (2 ^ 255 - 19) =
+      (EthLib.Base.ByteOrder.ofLE ({left}).bytes + EthLib.Base.ByteOrder.ofLE ({right}).bytes) % (2 ^ 255 - 19) := h.fieldValue
+''')
     if proof.name == "ed25519-fe-sub":
         examples.append('example (a b : Crypto.Reference.Curve25519Sub.FieldElement) :\n    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.Sub.reference a b) =\n      Crypto.Reference.Curve25519Sub.foldedDifference (EthLib.Base.ByteOrder.ofLE a) (EthLib.Base.ByteOrder.ofLE b) :=\n  Crypto.Ed25519.Sub.reference_value a b\n\nexample (a b : Crypto.Reference.Curve25519Sub.FieldElement) :\n    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.Sub.reference a b) % (2 ^ 255 - 19) =\n      (EthLib.Base.ByteOrder.ofLE a + (2 ^ 255 - 19) - EthLib.Base.ByteOrder.ofLE b % (2 ^ 255 - 19)) % (2 ^ 255 - 19) :=\n  Crypto.Ed25519.Sub.reference_rfc a b\n')
     if proof.name == "ed25519-fe-freeze":
@@ -2352,6 +2386,12 @@ def ed25519_scalar_mul_bridge_checks():
         "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
 
 
+def ed25519_add_bridge_checks():
+    return {"rfc8032_field_axiom_audit": sorted([
+        "Crypto.Ed25519.Add.reference_value", "Crypto.Ed25519.Add.reference_rfc"]),
+        "rfc8032_field_kernel_replay": "fresh kernel; successful exit"}
+
+
 def ed25519_sub_bridge_checks():
     return {"rfc8032_field_axiom_audit": sorted([
         "Crypto.Ed25519.Sub.reference_value", "Crypto.Ed25519.Sub.reference_rfc"]),
@@ -2383,6 +2423,14 @@ def evidence(root, build, output, proof=HMAC):
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError("p256-public-key fresh kernel replay differs")
     bridge = {}
+    if proof.name == "ed25519-fe-add":
+        bridge_names = set(ed25519_add_bridge_checks()["rfc8032_field_axiom_audit"])
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-fe-add-rfc-axioms.log").read_text())
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-add-rfc-kernel.log").read_text(), re.MULTILINE)
+        roots = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-add-kernel.log").read_text(), re.MULTILINE)
+        if len(audited) != len(bridge_names) or set(audited) != bridge_names or len(replayed) != len(bridge_names) or set(replayed) != bridge_names or len(roots) != len(proof.theorems) or set(roots) != proof.theorems:
+            raise ValueError("Ed25519 field addition RFC bridge or kernel replay differs")
+        bridge = ed25519_add_bridge_checks()
     if proof.name == "ed25519-fe-sub":
         bridge_names = set(ed25519_sub_bridge_checks()["rfc8032_field_axiom_audit"])
         audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-fe-sub-rfc-axioms.log").read_text())
@@ -2483,6 +2531,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "ed25519-fe-add":
+        receipt.update(ed25519_add_bridge_checks())
     if proof.name == "ed25519-fe-sub":
         receipt.update(ed25519_sub_bridge_checks())
     if proof.name == "ed25519-fe-freeze":
@@ -2517,7 +2567,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(ed25519_sub_bridge_checks()) if proof.name == "ed25519-fe-sub" else
+    bridge_keys = (tuple(ed25519_add_bridge_checks()) if proof.name == "ed25519-fe-add" else
+                   tuple(ed25519_sub_bridge_checks()) if proof.name == "ed25519-fe-sub" else
                    tuple(ed25519_freeze_bridge_checks()) if proof.name == "ed25519-fe-freeze" else
                    tuple(ed25519_scalar_mul_bridge_checks()) if proof.name == "ed25519-scalar-mul" else
                    tuple(ed25519_scalar_reduce_bridge_checks()) if proof.name == "ed25519-scalar-reduce" else

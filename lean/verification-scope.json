@@ -2522,10 +2522,10 @@
           "crypto_ed25519_fe_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519FeAddEqual.lean"
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/ARM64Equal.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_add": "Crypto.Ed25519.Field.ARM64.ed25519_fe_add.equal"
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.ARM64.ed25519_fe_add.equal"
         }
       },
       "linux-x86_64": {
@@ -2534,10 +2534,10 @@
           "crypto_ed25519_fe_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519FeAddEqual.lean"
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/X86Equal.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_add": "Crypto.Ed25519.Field.X86_64.ed25519_fe_add.equal"
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.X86_64.ed25519_fe_add.equal"
         }
       },
       "linux-riscv64": {
@@ -2546,11 +2546,12 @@
           "crypto_ed25519_fe_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519FeAddEqual.lean"
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/RISCV64Equal.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_add": "Crypto.Ed25519.Field.RISCV64.ed25519_fe_add.equal"
-        }
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.RISCV64.ed25519_fe_add.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -2558,10 +2559,10 @@
           "crypto_ed25519_fe_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519FeAddEqual.lean"
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/ARM64Equal.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_add": "Crypto.Ed25519.Field.ARM64.ed25519_fe_add.equal"
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.ARM64.ed25519_fe_add.equal"
         }
       },
       "windows-x86_64": {
@@ -2570,10 +2571,10 @@
           "crypto_ed25519_fe_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519FeAddEqual.lean"
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/X86Equal.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_add": "Crypto.Ed25519.Field.X86_64.ed25519_fe_add.equal"
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.X86_64.ed25519_fe_add.equal"
         }
       },
       "macos-arm64": {
@@ -2582,10 +2583,10 @@
           "crypto_ed25519_fe_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519FeAddEqual.lean"
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/ARM64Equal.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_add": "Crypto.Ed25519.Field.ARM64.ed25519_fe_add.equal"
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.ARM64.ed25519_fe_add.equal"
         }
       },
       "macos-x86_64": {
@@ -2594,23 +2595,98 @@
           "crypto_ed25519_fe_add"
         ],
         "statement_modules": {
-          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519FeAddEqual.lean"
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/X86Equal.lean"
         },
         "theorems": {
-          "crypto_ed25519_fe_add": "Crypto.Ed25519.Field.X86_64.ed25519_fe_add.equal"
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.X86_64.ed25519_fe_add.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_add"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.ARM64.ed25519_fe_add.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_add"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.X86_64.ed25519_fe_add.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_add"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.ARM64.ed25519_fe_add.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_add"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.X86_64.ed25519_fe_add.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_add"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.ARM64.ed25519_fe_add.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_ed25519_fe_add"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_fe_add": "lean/Proofs/Ed25519Add/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_fe_add": "Crypto.Ed25519.Add.X86_64.ed25519_fe_add.equal"
         }
       }
     },
     "reference": {
-      "entry": "Crypto.X25519.Add.sumReference",
+      "entry": "Crypto.Ed25519.Add.reference",
       "modules": [
+        "lean/Reference/Ed25519AddRFC.lean",
         "lean/Reference/X25519AddField.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "specification": "RFC 8032 section 5.1",
+      "rfc_text_sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3"
     },
-    "image": "lean/Models/X25519AddImage.lean",
-    "artifact_check": "tests/runner/check_x25519_add_linked_images.py",
-    "runtime_binding": "The loader establishes the checked Ed25519 object bytes and return linkage. The caller borrows two 32-byte inputs and the 32-byte result. Input bytes overlapping the result belong to its exclusive borrow.",
+    "image": "lean/Models/Ed25519AddImage.lean",
+    "artifact_check": "tests/runner/check_ed25519_fe_add_linked_images.py",
+    "runtime_binding": "The actual linked Ed25519 leaf uses input-first operands and a disjoint result; the RV64 fetch suffix is retained.",
     "expected_manifest_variable": "ED25519_FE_ADD_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "ED25519_FE_ADD_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-fe-add.json"

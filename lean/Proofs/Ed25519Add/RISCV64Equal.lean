@@ -235,7 +235,7 @@ structure SailEnvironment {base : Addr} (call : Invocation base) where
   board : ScalarBoard machine
   initial : StateAgrees machine call.cpu
   placement : ChunkCodePlacement instructions base call.cpu.mem
-  suffix : call.cpu.mem.read16 (base + 168#64) = 0x0001
+  suffix : call.cpu.mem.read16 (base + 168#64) = 0x0013
   executable : ∀ tick cpu, cpu.mem.canExec base (byteLength instructions + 2) = true →
     (legacy.schedule.advance tick cpu).canExec base (byteLength instructions + 2) = true
   ram : ∀ p, (callScope base call.cpu).protected p → RAMWindow p 1
