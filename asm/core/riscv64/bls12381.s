@@ -1389,13 +1389,13 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
 END_FUNCTION crypto_bls_fp2_sqrt
 
 /*
- * crypto_bls_fp2_sign_bit(bit, a): Fp2.signBit: the sign bit of c1 when c1
+ * crypto_bls_fp2_sign_bit(a, bit): Fp2.signBit: the sign bit of c1 when c1
  * is not 0, else that of c0, as the u64 1 or 0.
  */
 LOCAL_FUNCTION crypto_bls_fp2_sign_bit
     ENTER   16
-    mv      s1, a0
-    mv      s2, a1
+    mv      s1, a1
+    mv      s2, a0
     C2      crypto_bls_fp_sign_bit, s2, 0, sp, 0
     C2      crypto_bls_fp_sign_bit, s2, 48, sp, 8
     IS_ZERO s2, 48, 48
@@ -1407,9 +1407,9 @@ LOCAL_FUNCTION crypto_bls_fp2_sign_bit
     and     t1, t1, t0
     xor     t2, t2, t1
     sd      t2, 0(s1)
+    li      a0, CRYPTO_OK
     LEAVE   16
     /* Preserve the linked addresses of the following routines. */
-    c.nop
     c.nop
     c.nop
     c.nop
@@ -1777,7 +1777,7 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     call    crypto_bls_fp2_add
     C2      crypto_bls_fp2_sqrt, sp, HU_RHS, sp, HU_Y
     bnez    a0, 8f
-    C2      crypto_bls_fp2_sign_bit, sp, HU_BIT, sp, HU_Y
+    C2      crypto_bls_fp2_sign_bit, sp, HU_Y, sp, HU_BIT
     ld      t0, HU_BIT(sp)
     srli    t1, s3, 5
     andi    t1, t1, 1
@@ -1828,7 +1828,7 @@ FUNCTION crypto_bls_g2_compress
     C2      crypto_bls_g2_affine, s1, 0, sp, HC_XY
     C2      crypto_bls_fp_to_bytes, sp, HC_XY + 48, s2, 0 # c1
     C2      crypto_bls_fp_to_bytes, sp, HC_XY, s2, 48 # c0
-    C2      crypto_bls_fp2_sign_bit, sp, HC_BIT, sp, HC_XY + 96
+    C2      crypto_bls_fp2_sign_bit, sp, HC_XY + 96, sp, HC_BIT
     ld      t0, HC_BIT(sp)
     lbu     t1, 0(s2)
     or      t1, t1, s3

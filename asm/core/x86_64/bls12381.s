@@ -1326,20 +1326,9 @@ LOCAL_FUNCTION crypto_bls_fp2_sqrt
     .fill 14, 1, 0x90
 END_FUNCTION crypto_bls_fp2_sqrt
 
-/* crypto_bls_fp2_sign_bit(bit, a): Fp2.signBit: that of c1 when c1 is not 0, else that of c0. */
-LOCAL_FUNCTION crypto_bls_fp2_sign_bit
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    C2      crypto_bls_fp_sign_bit, %rbp, 0, %rsp, 0
-    mov     (%rsp), %r12
-    C2      crypto_bls_fp_sign_bit, %rbp, 48, %rsp, 0
-    IS_ZERO %rbp, 48, 48
-    mov     (%rsp), %rax
-    cmovz   %r12, %rax
-    mov     %rax, (%rbx)
-    LEAVE   8
-END_FUNCTION crypto_bls_fp2_sign_bit
+/* crypto_bls_fp2_sign_bit(a, bit): Fp2.signBit: that of c1 when c1 is not 0, else that of c0. */
+/* Retired slot: preserve all subsequent linked addresses. */
+    .fill 0x7f, 1, 0x90
 
 /* ---------------------------------------------------------------- G2 */
 
@@ -1663,7 +1652,7 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     C2      crypto_bls_fp2_sqrt, %rsp, HU_RHS, %rsp, HU_Y
     test    %rax, %rax
     jnz     8f
-    C2      crypto_bls_fp2_sign_bit, %rsp, HU_BIT, %rsp, HU_Y
+    C2      crypto_bls_fp2_sign_bit, %rsp, HU_Y, %rsp, HU_BIT
     mov     %r12d, %eax
     shr     $5, %eax
     and     $1, %eax
@@ -1716,7 +1705,7 @@ FUNCTION crypto_bls_g2_compress
     C2      crypto_bls_g2_affine, %rbx, 0, %rsp, HC_XY
     C2      crypto_bls_fp_to_bytes, %rsp, HC_XY + 48, %rbp, 0
     C2      crypto_bls_fp_to_bytes, %rsp, HC_XY, %rbp, 48
-    C2      crypto_bls_fp2_sign_bit, %rsp, HC_BIT, %rsp, HC_XY + 96
+    C2      crypto_bls_fp2_sign_bit, %rsp, HC_XY + 96, %rsp, HC_BIT
     mov     HC_BIT(%rsp), %rax
     shl     $5, %eax
     or      %r12d, %eax
@@ -7337,3 +7326,19 @@ END_FUNCTION crypto_bls_fp_from_bytes
     .quad   0x89F3FFFCFFFCFFFD
     .quad   0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad   0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5, 0x67EB88A9939D83C0, 0x9A793E85B519952D, 0x11988FE592CAE3AA
+
+/* Standard input-first Fp2 sign-bit entry. */
+LOCAL_FUNCTION crypto_bls_fp2_sign_bit
+    ENTER   8
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    C2      crypto_bls_fp_sign_bit, %rbp, 0, %rsp, 0
+    mov     (%rsp), %r12
+    C2      crypto_bls_fp_sign_bit, %rbp, 48, %rsp, 0
+    IS_ZERO %rbp, 48, 48
+    mov     (%rsp), %rax
+    cmovz   %r12, %rax
+    mov     %rax, (%rbx)
+    xor     %eax, %eax
+    LEAVE   8
+END_FUNCTION crypto_bls_fp2_sign_bit
