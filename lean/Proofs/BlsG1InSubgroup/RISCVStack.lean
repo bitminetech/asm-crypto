@@ -129,6 +129,79 @@ theorem scalar_entry_alignment {base : Addr} {original s call : CPU} {again : Bo
     simp only [scalarCallOffset, if_true, Bool.false_eq_true, if_false] at link point output <;>
     rw [link,point,output,sp,position] <;> bv_omega
 
+theorem scalar_output_write {base : Addr} {original s call : CPU} {again : Bool}
+    (position : s.reg 2#5 = original.reg 2#5 - 448#64)
+    (entry : ScalarEntry again base s call)
+    (write : Crypto.BlsG1Add.Standard.RISCV64.WriteWindow (fullStack original) call.mem) :
+    Crypto.BlsG1Add.Standard.RISCV64.WriteWindow (pointRegion (call.reg 12#5)) call.mem := by
+  rw [scalar_output position entry]
+  intro offset aligned within
+  change offset + 8 ≤ 144 at within
+  simp only [slice, BitVec.add_assoc, ← BitVec.ofNat_add]
+  apply write
+  · cases again <;> simp [scalarOutputOffset, Nat.add_mod, aligned]
+  · cases again <;> simp only [fullStack,scalarOutputOffset,if_true,Bool.false_eq_true,if_false] <;> omega
+
+theorem scalar_input_resources {base : Addr} {original s call : CPU} {again : Bool}
+    (position : s.reg 2#5 = original.reg 2#5 - 448#64)
+    (entry : ScalarEntry again base s call)
+    (stackValid : (fullStack original).Valid)
+    (stackRead : ∀ p, (fullStack original).Contains p → call.mem.canRead p 1 = true)
+    (sourceRead : Crypto.P256.PointLoad.ARM64.Readable call.mem (pointRegion (s.reg 9#5)))
+    (sourceApart : (pointRegion (s.reg 9#5)).Disjoint (fullStack original))
+    (scalarRead : Crypto.P256.PointLoad.ARM64.Readable call.mem
+      (⟨base + BitVec.ofInt 64 Crypto.BlsG1InSubgroup.Image.riscvScalarDelta,32⟩ : Region))
+    (scalarApart : (fullStack original).Disjoint
+      (⟨base + BitVec.ofInt 64 Crypto.BlsG1InSubgroup.Image.riscvScalarDelta,32⟩ : Region))
+    (stackAligned : (original.reg 2#5).toNat % 16 = 0)
+    (sourceAligned : (s.reg 9#5).toNat % 8 = 0) (codeAligned : base.toNat % 8 = 0) :
+    Crypto.BlsG1Mul.Standard.RISCV64.EntryInputs call := by
+  have baseEven : base.toNat % 2 = 0 := by omega
+  have regions := scalar_point_regions position entry stackValid sourceRead.valid sourceApart
+  have align := scalar_entry_alignment position entry stackAligned sourceAligned baseEven
+  have scalar : call.reg 11#5 = _ := entry.scalar
+  have callStack : call.reg 2#5 = original.reg 2#5 - 448#64 := entry.stack.trans position
+  refine ⟨scalar_point_read position entry stackValid stackRead sourceRead,?_,align.2.1,?_,?_,?_⟩
+  · rwa [scalar]
+  · rw [scalar]
+    change (base + 38832#64).toNat % 8 = 0
+    bv_omega
+  · intro p both
+    exact regions.2.1 p ⟨both.2,both.1⟩
+  · rw [scalar_stack callStack, scalar]
+    intro p both
+    exact scalarApart p ⟨slice_inside _ _ _ stackValid (by simp [fullStack]) (by decide) p both.1,both.2⟩
+
+variable {base : Addr} {original s call : CPU} {again : Bool}
+
+open Crypto.BlsG1Mul.Standard.RISCV64 (addBase entryLiteral EntryOutput)
+open Crypto.BlsG1Add.Standard.RISCV64 (extent poolRegion oneRegion WriteWindow)
+
+theorem scalar_output_resources
+    (position : s.reg 2#5 = original.reg 2#5 - 448#64)
+    (entry : ScalarEntry again base s call)
+    (stackValid : (fullStack original).Valid)
+    (stackRead : ∀ p, (fullStack original).Contains p → call.mem.canRead p 1 = true)
+    (stackWrite : ∀ p, (fullStack original).Contains p → call.mem.canWrite p 1 = true)
+    (windows : WriteWindow (fullStack original) call.mem)
+    (aligned : (call.reg 12#5).toNat % 8 = 0)
+    (literalApart : (fullStack original).Disjoint (entryLiteral call))
+    (poolApart : ∀ op, (fullStack original).Disjoint
+      (poolRegion ({call with pc := addBase call.pc} : CPU) op))
+    (oneApart : (fullStack original).Disjoint (oneRegion ({call with pc := addBase call.pc} : CPU)))
+    (codeApart : ∀ r, (fullStack original).Disjoint (extent ({call with pc := addBase call.pc} : CPU) r)) :
+    EntryOutput (addBase call.pc) call := by
+  obtain ⟨_,valid,stackApart,inside⟩ :=
+    scalar_stack_bookkeeping position entry stackValid stackRead stackWrite
+  have disjoint {r : Region} (apart : (fullStack original).Disjoint r) :
+      (pointRegion (call.reg 12#5)).Disjoint r :=
+    fun p both => apart p ⟨inside p both.1,both.2⟩
+  exact ⟨valid,aligned,scalar_output_write position entry windows,stackApart,disjoint literalApart,
+    fun op => disjoint (poolApart op),disjoint oneApart,fun r => disjoint (codeApart r)⟩
+
+#print axioms scalar_output_resources
+#print axioms scalar_output_write
+#print axioms scalar_input_resources
 #print axioms scalar_point_read
 #print axioms scalar_entry_alignment
 #print axioms scalar_stack_bookkeeping
