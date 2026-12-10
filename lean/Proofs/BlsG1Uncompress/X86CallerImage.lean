@@ -67,6 +67,7 @@ structure CallerImage (fast : Bool) (base : Val) (s : Cpu) : Prop where
   code : ∀ i, loaded ((completeFamily fast base).bytes i) ((completeFamily fast base).address i) s
   codeValid : ∀ i, (imageRegion fast base i).Valid
   literalValid : ∀ k, (linkedLiteral fast base k).Valid
+  literalAligned : ∀ k, (linkedLiteral fast base k).base.toNat % 8 = 0
   words : ∀ k, readWords (byteView s.mem) (linkedLiteral fast base k).base = imageLiteralWords k
   inverse : ∀ k ∈ [Literal.parserModulus, .multiplyModulus, .rootModulus, .signModulus, .signChildModulus],
     s.mem.readSize .q ((linkedLiteral fast base k).base + 48#64) =
