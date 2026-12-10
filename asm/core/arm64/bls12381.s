@@ -883,47 +883,42 @@ LOCAL_FUNCTION crypto_bls_g1_in_subgroup
     mov     x19, x0
     mov     x20, x1
     IS_ZERO x19, 96, 48
-    b.eq    1f
-    mov     x0, x19                         /* t = |x| (|x| P) = x^2 P */
-    adr     x1, 926f
-    mov     x2, sp
-    bl      crypto_bls_g1_mul
-    mov     x0, sp
+    cset    x21, eq                         /* P is infinity */
+    mov     x0, x19                         /* t = |x| (|x| P) */
     adr     x1, 926f
     add     x2, sp, #GS_A
     bl      crypto_bls_g1_mul
-    add     x11, sp, #GS_A
-    add     x12, sp, #GS_T
-    mov     x13, #9
-3:  ldp     x9, x10, [x11], #16
-    stp     x9, x10, [x12], #16
-    subs    x13, x13, #1
-    b.ne    3b
-    IS_ZERO sp, GS_T + 96, 48               /* x^2 P at infinity: sigma(P) is not */
-    b.eq    2f
-    FMUL    sp, GS_A, sp, GS_T + 96, sp, GS_T + 96  /* a = Zt^2, b = Z^2 */
-    FMUL    sp, GS_B, x19, 96, x19, 96
-    adr     x2, 928f                        /* c = beta X Zt^2, d = Xt Z^2 */
-    add     x0, sp, #GS_C
-    mov     x1, x19
-    bl      crypto_bls_fp_mul
-    FMUL    sp, GS_C, sp, GS_C, sp, GS_A
-    FMUL    sp, GS_D, sp, GS_T, sp, GS_B
-    EQUAL   sp, GS_C, sp, GS_D, 48
-    b.ne    2f
-    FMUL    sp, GS_A, sp, GS_A, sp, GS_T + 96  /* c = Y Zt^3, d = Yt Z^3 */
-    FMUL    sp, GS_B, sp, GS_B, x19, 96
-    FMUL    sp, GS_C, x19, 48, sp, GS_A
-    FMUL    sp, GS_D, sp, GS_T + 48, sp, GS_B
-    FADD    sp, GS_C, sp, GS_C, sp, GS_D    /* c + d = 0 */
-    IS_ZERO sp, GS_C, 48
-1:  cset    x9, eq
+    add     x0, sp, #GS_A
+    adr     x1, 926f
+    mov     x2, sp
+    bl      crypto_bls_g1_mul
+    IS_ZERO sp, GS_T + 96, 48
+    cset    x22, ne                         /* t is finite */
+    C3      crypto_bls_fp_mul_standard, sp, GS_T + 96, sp, GS_T + 96, sp, GS_A
+    C3      crypto_bls_fp_mul_standard, x19, 96, x19, 96, sp, GS_B
+    mov     x0, x19
+    adr     x1, 928f
+    add     x2, sp, #GS_C
+    bl      crypto_bls_fp_mul_standard
+    C3      crypto_bls_fp_mul_standard, sp, GS_C, sp, GS_A, sp, GS_D
+    C3      crypto_bls_fp_mul_standard, sp, GS_T, sp, GS_B, sp, GS_C
+    EQUAL   sp, GS_D, sp, GS_C, 48
+    cset    x9, eq
+    and     x22, x22, x9
+    C3      crypto_bls_fp_mul_standard, sp, GS_A, sp, GS_T + 96, sp, GS_C
+    C3      crypto_bls_fp_mul_standard, sp, GS_B, x19, 96, sp, GS_A
+    C3      crypto_bls_fp_mul_standard, x19, 48, sp, GS_C, sp, GS_B
+    C3      crypto_bls_fp_mul_standard, sp, GS_T + 48, sp, GS_A, sp, GS_C
+    C3      crypto_bls_fp_add_standard, sp, GS_B, sp, GS_C, sp, GS_A
+    IS_ZERO sp, GS_A, 48
+    cset    x9, eq
+    and     x9, x9, x22
+    orr     x9, x9, x21
     str     x9, [x20]
-    LEAVE   0, GS_SIZE
-2:  str     xzr, [x20]
+    mov     x0, #CRYPTO_OK
     LEAVE   0, GS_SIZE
 END_FUNCTION crypto_bls_g1_in_subgroup
-    .rept 20
+    .rept 32
     nop
     .endr  /* Preserve verified child and pool placement. */
 

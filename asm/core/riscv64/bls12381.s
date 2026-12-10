@@ -951,41 +951,42 @@ LOCAL_FUNCTION crypto_bls_g1_in_subgroup
     mv      s1, a0
     mv      s2, a1
     IS_ZERO s1, 96, 48
-    beqz    t0, 1f
-    mv      a0, s1                          # t = |x| (|x| P) = x^2 P
-    lla     a1, 926f
-    mv      a2, sp
-    call    crypto_bls_g1_mul
-    mv      a0, sp
+    seqz    s3, t0                          # P is infinity
+    mv      a0, s1                          # t = |x| (|x| P)
     lla     a1, 926f
     addi    a2, sp, GS_A
     call    crypto_bls_g1_mul
-    COPY    sp, GS_T, sp, GS_A, 144
-    IS_ZERO sp, GS_T + 96, 48               # x^2 P at infinity: sigma(P) is not
-    beqz    t0, 2f
-    FMUL    sp, GS_A, sp, GS_T + 96, sp, GS_T + 96  # a = Zt^2, b = Z^2
-    FMUL    sp, GS_B, s1, 96, s1, 96
-    addi    a0, sp, GS_C                    # c = beta X Zt^2, d = Xt Z^2
-    mv      a1, s1
-    lla     a2, 928f
-    call    crypto_bls_fp_mul
-    FMUL    sp, GS_C, sp, GS_C, sp, GS_A
-    FMUL    sp, GS_D, sp, GS_T, sp, GS_B
-    EQUAL   sp, GS_C, sp, GS_D, 48
-    bnez    t0, 2f
-    FMUL    sp, GS_A, sp, GS_A, sp, GS_T + 96  # c = Y Zt^3, d = Yt Z^3
-    FMUL    sp, GS_B, sp, GS_B, s1, 96
-    FMUL    sp, GS_C, s1, 48, sp, GS_A
-    FMUL    sp, GS_D, sp, GS_T + 48, sp, GS_B
-    FADD    sp, GS_C, sp, GS_C, sp, GS_D    # c + d = 0
-    IS_ZERO sp, GS_C, 48
-1:  seqz    t0, t0
+    addi    a0, sp, GS_A
+    lla     a1, 926f
+    mv      a2, sp
+    call    crypto_bls_g1_mul
+    IS_ZERO sp, GS_T + 96, 48
+    snez    s4, t0                          # t is finite
+    C3      crypto_bls_fp_mul_standard, sp, GS_T + 96, sp, GS_T + 96, sp, GS_A
+    C3      crypto_bls_fp_mul_standard, s1, 96, s1, 96, sp, GS_B
+    mv      a0, s1
+    lla     a1, 928f
+    addi    a2, sp, GS_C
+    call    crypto_bls_fp_mul_standard
+    C3      crypto_bls_fp_mul_standard, sp, GS_C, sp, GS_A, sp, GS_D
+    C3      crypto_bls_fp_mul_standard, sp, GS_T, sp, GS_B, sp, GS_C
+    EQUAL   sp, GS_D, sp, GS_C, 48
+    seqz    t0, t0
+    and     s4, s4, t0
+    C3      crypto_bls_fp_mul_standard, sp, GS_A, sp, GS_T + 96, sp, GS_C
+    C3      crypto_bls_fp_mul_standard, sp, GS_B, s1, 96, sp, GS_A
+    C3      crypto_bls_fp_mul_standard, s1, 48, sp, GS_C, sp, GS_B
+    C3      crypto_bls_fp_mul_standard, sp, GS_T + 48, sp, GS_A, sp, GS_C
+    C3      crypto_bls_fp_add_standard, sp, GS_B, sp, GS_C, sp, GS_A
+    IS_ZERO sp, GS_A, 48
+    seqz    t0, t0
+    and     t0, t0, s4
+    or      t0, t0, s3
     sd      t0, 0(s2)
-    LEAVE   GS_SIZE
-2:  sd      zero, 0(s2)
+    li      a0, CRYPTO_OK
     LEAVE   GS_SIZE
 END_FUNCTION crypto_bls_g1_in_subgroup
-    .fill 42, 2, 0x0001  /* Preserve verified child and pool placement. */
+    .fill 65, 2, 0x0001  /* Preserve verified child and pool placement. */
 
 /*
  * crypto_bls_g1_uncompress(bytes, point) -> status: the point of a

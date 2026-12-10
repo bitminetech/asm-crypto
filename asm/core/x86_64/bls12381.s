@@ -884,50 +884,43 @@ LOCAL_FUNCTION crypto_bls_g1_in_subgroup
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     IS_ZERO %rbx, 96, 48
-    jz      1f
-    mov     %rbx, %rdi                      /* t = |x| (|x| P) = x^2 P */
-    lea     926f(%rip), %rsi
-    lea     GS_T(%rsp), %rdx
-    call    crypto_bls_g1_mul
-    lea     GS_T(%rsp), %rdi
+    setz    %r12b                           /* P is infinity */
+    mov     %rbx, %rdi                      /* t = |x| (|x| P) */
     lea     926f(%rip), %rsi
     lea     GS_A(%rsp), %rdx
     call    crypto_bls_g1_mul
-    lea     GS_A(%rsp), %rcx
-    lea     GS_T(%rsp), %rdx
-    mov     $18, %r8d
-3:  mov     (%rcx), %rax
-    mov     %rax, (%rdx)
-    add     $8, %rcx
-    add     $8, %rdx
-    sub     $1, %r8d
-    jne     3b
-    IS_ZERO %rsp, GS_T + 96, 48             /* x^2 P at infinity: sigma(P) is not */
-    jz      2f
-    FMUL    %rsp, GS_A, %rsp, GS_T + 96, %rsp, GS_T + 96    /* a = Zt^2, b = Z^2 */
-    FMUL    %rsp, GS_B, %rbx, 96, %rbx, 96
-    lea     GS_C(%rsp), %rdi                /* c = beta X Zt^2, d = Xt Z^2 */
-    mov     %rbx, %rsi
-    lea     928f(%rip), %rdx
-    call    crypto_bls_fp_mul
-    FMUL    %rsp, GS_C, %rsp, GS_C, %rsp, GS_A
-    FMUL    %rsp, GS_D, %rsp, GS_T, %rsp, GS_B
-    EQUAL   %rsp, GS_C, %rsp, GS_D, 48
-    jnz     2f
-    FMUL    %rsp, GS_A, %rsp, GS_A, %rsp, GS_T + 96         /* c = Y Zt^3, d = Yt Z^3 */
-    FMUL    %rsp, GS_B, %rsp, GS_B, %rbx, 96
-    FMUL    %rsp, GS_C, %rbx, 48, %rsp, GS_A
-    FMUL    %rsp, GS_D, %rsp, GS_T + 48, %rsp, GS_B
-    FADD    %rsp, GS_C, %rsp, GS_C, %rsp, GS_D              /* c + d = 0 */
-    IS_ZERO %rsp, GS_C, 48
-1:  setz    %al
+    lea     GS_A(%rsp), %rdi
+    lea     926f(%rip), %rsi
+    mov     %rsp, %rdx
+    call    crypto_bls_g1_mul
+    IS_ZERO %rsp, GS_T + 96, 48
+    setnz   %r13b                           /* t is finite */
+    C3      crypto_bls_fp_mul_standard, %rsp, GS_T + 96, %rsp, GS_T + 96, %rsp, GS_A
+    C3      crypto_bls_fp_mul_standard, %rbx, 96, %rbx, 96, %rsp, GS_B
+    mov     %rbx, %rdi
+    lea     928f(%rip), %rsi
+    lea     GS_C(%rsp), %rdx
+    call    crypto_bls_fp_mul_standard
+    C3      crypto_bls_fp_mul_standard, %rsp, GS_C, %rsp, GS_A, %rsp, GS_D
+    C3      crypto_bls_fp_mul_standard, %rsp, GS_T, %rsp, GS_B, %rsp, GS_C
+    EQUAL   %rsp, GS_D, %rsp, GS_C, 48
+    setz    %al
+    and     %al, %r13b
+    C3      crypto_bls_fp_mul_standard, %rsp, GS_A, %rsp, GS_T + 96, %rsp, GS_C
+    C3      crypto_bls_fp_mul_standard, %rsp, GS_B, %rbx, 96, %rsp, GS_A
+    C3      crypto_bls_fp_mul_standard, %rbx, 48, %rsp, GS_C, %rsp, GS_B
+    C3      crypto_bls_fp_mul_standard, %rsp, GS_T + 48, %rsp, GS_A, %rsp, GS_C
+    C3      crypto_bls_fp_add_standard, %rsp, GS_B, %rsp, GS_C, %rsp, GS_A
+    IS_ZERO %rsp, GS_A, 48
+    setz    %al
+    and     %r13b, %al
+    or      %r12b, %al
     movzbl  %al, %eax
     mov     %rax, (%rbp)
-    LEAVE   GS_SIZE
-2:  movq    $0, (%rbp)
+    xor     %eax, %eax
     LEAVE   GS_SIZE
 END_FUNCTION crypto_bls_g1_in_subgroup
-    .fill 0x180, 1, 0x90  /* Preserve verified child and pool placement. */
+    .fill 0x1b9, 1, 0x90  /* Preserve verified child and pool placement. */
 
 /* ZF set when bytes 1 to n - 1 at rs are all zero. Uses rax, rcx. */
 .macro TAIL_ZERO rs, n
