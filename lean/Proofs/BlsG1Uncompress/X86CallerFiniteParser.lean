@@ -118,6 +118,74 @@ theorem paired_standard_caller_parser {base : Val} (a b : StandardParserEntry (s
       rw [noneB] at impossible
       cases impossible
 
+set_option maxHeartbeats 400000 in
+theorem standard_caller_parser_paired {base : Val} {rightsA rightsB : Authority} {a b : Cpu}
+    (left : CallerResources false base rightsA a) (right : CallerResources false base rightsB b)
+    (stackEq : a.regs.get .rsp = b.regs.get .rsp) (inputEq : a.regs.get .rdi = b.regs.get .rdi)
+    (header : a.mem.readSize .b (a.regs.get .rdi) = b.mem.readSize .b (b.regs.get .rdi))
+    (encoded : callerEncoded a = callerEncoded b)
+    (compressed : (callerHeaderState a).regs.get .r12 &&& 128#64 ≠ 0#64)
+    (finite : (callerHeaderState a).regs.get .r12 &&& 64#64 = 0#64) :
+    let ea := standardParserEntryState (afterMask (callerFiniteState a))
+    let eb := standardParserEntryState (afterMask (callerFiniteState b))
+    ∃ x y events,
+      LinkedReplay (completeFamily false base) (callerAuthority false base a rightsA) a events x ∧
+      LinkedReplay (completeFamily false base) (callerAuthority false base b rightsB) b events y ∧
+      ParserFacts base ea x (maskedCallerEncoded a) ∧ ParserFacts base eb y (maskedCallerEncoded b) := by
+  obtain ⟨events, pa, pb, fa, fb⟩ :=
+    caller_finite_prefix_paired left right stackEq inputEq header compressed finite
+  let ta := afterMask (callerFiniteState a)
+  let tb := afterMask (callerFiniteState b)
+  let ea := standardParserEntryState ta
+  let eb := standardParserEntryState tb
+  let ca := standardCallerParser left fa.stack fa.pc fa.live pa
+  let cb := standardCallerParser right fb.stack fb.pc fb.live pb
+  have cpua : ca.invocation.cpu = ea := rfl
+  have ba : ca.invocation.bytes = maskedCallerEncoded a := by
+    rw [Invocation.bytes, cpua]
+    exact standard_caller_parser_encoding (base := base) (s := a) left fa
+  have cpub : cb.invocation.cpu = eb := rfl
+  have bb : cb.invocation.bytes = maskedCallerEncoded b := by
+    rw [Invocation.bytes, cpub]
+    exact standard_caller_parser_encoding (base := base) (s := b) right fb
+  have masked : maskedCallerEncoded a = maskedCallerEncoded b := by
+    unfold maskedCallerEncoded
+    rw [encoded]
+  have target : canonical (standardParseAt base) = true := by
+    let i := parserWrapperImage false
+    have nonempty : 0 < Crypto.Keccak256.byteLength Crypto.BlsFpFromBytes.Standard.x86Instructions := by
+      decide +kernel
+    have h := ((caller_code_authority left i).code 0 nonempty).1
+    change canonical (standardParseAt base + 0#64) = true at h
+    simpa only [BitVec.add_zero] using h
+  obtain ⟨_, ia, oa, sa, _, _, _, ma, _⟩ := standard_parser_entry_effect ta fa.pc fa.live target
+  obtain ⟨_, ib, ob, sb, _, _, _, mb, _⟩ := standard_parser_entry_effect tb fb.pc fb.live target
+  have preStack : ta.regs.get .rsp = tb.regs.get .rsp :=
+    fa.stack.trans ((congrArg (fun v => v - 264#64) stackEq).trans fb.stack.symm)
+  have same : SamePublic ca.invocation cb.invocation := by
+    unfold SamePublic
+    rw [cpua, cpub]
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · change ea.regs.get .rsp = eb.regs.get .rsp
+      rw [sa, sb, preStack]
+    · change ea.regs.get .rdi = eb.regs.get .rdi
+      rw [ia, ib, preStack]
+    · change ea.regs.get .rsi = eb.regs.get .rsi
+      rw [oa, ob, preStack]
+    · change ea.mem.readSize .q (ea.regs.get .rsp) = eb.mem.readSize .q (eb.regs.get .rsp)
+      change ea.mem = _ at ma
+      change eb.mem = _ at mb
+      change ea.regs.get .rsp = _ at sa
+      change eb.regs.get .rsp = _ at sb
+      rw [ma, mb, sa, sb]
+      simp only [Crypto.X86_64.read64_write64]
+    · unfold Invocation.valid
+      rw [ba, bb, masked]
+  obtain ⟨x,y,tail,xa,yb,ra,rb⟩ := paired_standard_caller_parser ca cb same
+  rw [ba] at ra
+  rw [bb] at rb
+  exact ⟨x, y, _, pa.append xa, pb.append yb, ra, rb⟩
+
 end
 
 section
@@ -209,6 +277,74 @@ theorem paired_adx_caller_parser {base : Val} (a b : ADXParserEntry (adxParseAt 
     · intro decoded impossible
       rw [noneB] at impossible
       cases impossible
+
+set_option maxHeartbeats 400000 in
+theorem adx_caller_parser_paired {base : Val} {rightsA rightsB : Authority} {a b : Cpu}
+    (left : CallerResources true base rightsA a) (right : CallerResources true base rightsB b)
+    (stackEq : a.regs.get .rsp = b.regs.get .rsp) (inputEq : a.regs.get .rdi = b.regs.get .rdi)
+    (header : a.mem.readSize .b (a.regs.get .rdi) = b.mem.readSize .b (b.regs.get .rdi))
+    (encoded : callerEncoded a = callerEncoded b)
+    (compressed : (callerHeaderState a).regs.get .r12 &&& 128#64 ≠ 0#64)
+    (finite : (callerHeaderState a).regs.get .r12 &&& 64#64 = 0#64) :
+    let ea := adxParserEntryState (afterMask (callerFiniteState a))
+    let eb := adxParserEntryState (afterMask (callerFiniteState b))
+    ∃ x y events,
+      LinkedReplay (completeFamily true base) (callerAuthority true base a rightsA) a events x ∧
+      LinkedReplay (completeFamily true base) (callerAuthority true base b rightsB) b events y ∧
+      ParserFacts base ea x (maskedCallerEncoded a) ∧ ParserFacts base eb y (maskedCallerEncoded b) := by
+  obtain ⟨events, pa, pb, fa, fb⟩ :=
+    caller_finite_prefix_paired left right stackEq inputEq header compressed finite
+  let ta := afterMask (callerFiniteState a)
+  let tb := afterMask (callerFiniteState b)
+  let ea := adxParserEntryState ta
+  let eb := adxParserEntryState tb
+  let ca := adxCallerParser left fa.stack fa.pc fa.live pa
+  let cb := adxCallerParser right fb.stack fb.pc fb.live pb
+  have cpua : ca.invocation.cpu = ea := rfl
+  have ba : ca.invocation.bytes = maskedCallerEncoded a := by
+    rw [Invocation.bytes, cpua]
+    exact adx_caller_parser_encoding (base := base) (s := a) left fa
+  have cpub : cb.invocation.cpu = eb := rfl
+  have bb : cb.invocation.bytes = maskedCallerEncoded b := by
+    rw [Invocation.bytes, cpub]
+    exact adx_caller_parser_encoding (base := base) (s := b) right fb
+  have masked : maskedCallerEncoded a = maskedCallerEncoded b := by
+    unfold maskedCallerEncoded
+    rw [encoded]
+  have target : canonical (adxParseAt base) = true := by
+    let i := parserWrapperImage true
+    have nonempty : 0 < Crypto.Keccak256.byteLength Crypto.BlsFpFromBytes.StandardAccelerated.x86Instructions := by
+      decide +kernel
+    have h := ((caller_code_authority left i).code 0 nonempty).1
+    change canonical (adxParseAt base + 0#64) = true at h
+    simpa only [BitVec.add_zero] using h
+  obtain ⟨_, ia, oa, sa, _, _, _, ma, _⟩ := adx_parser_entry_effect ta fa.pc fa.live target
+  obtain ⟨_, ib, ob, sb, _, _, _, mb, _⟩ := adx_parser_entry_effect tb fb.pc fb.live target
+  have preStack : ta.regs.get .rsp = tb.regs.get .rsp :=
+    fa.stack.trans ((congrArg (fun v => v - 264#64) stackEq).trans fb.stack.symm)
+  have same : SamePublic ca.invocation cb.invocation := by
+    unfold SamePublic
+    rw [cpua, cpub]
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · change ea.regs.get .rsp = eb.regs.get .rsp
+      rw [sa, sb, preStack]
+    · change ea.regs.get .rdi = eb.regs.get .rdi
+      rw [ia, ib, preStack]
+    · change ea.regs.get .rsi = eb.regs.get .rsi
+      rw [oa, ob, preStack]
+    · change ea.mem.readSize .q (ea.regs.get .rsp) = eb.mem.readSize .q (eb.regs.get .rsp)
+      change ea.mem = _ at ma
+      change eb.mem = _ at mb
+      change ea.regs.get .rsp = _ at sa
+      change eb.regs.get .rsp = _ at sb
+      rw [ma, mb, sa, sb]
+      simp only [Crypto.X86_64.read64_write64]
+    · unfold Invocation.valid
+      rw [ba, bb, masked]
+  obtain ⟨x,y,tail,xa,yb,ra,rb⟩ := paired_adx_caller_parser ca cb same
+  rw [ba] at ra
+  rw [bb] at rb
+  exact ⟨x, y, _, pa.append xa, pb.append yb, ra, rb⟩
 
 end
 

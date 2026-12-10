@@ -87,13 +87,24 @@ def standardCallerParser {base : Val} {s t : Cpu} {rights : Authority} {events}
   have effect := standard_parser_entry_effect t pc live target
   let out := standardParserEntryState t
   let callee := standardParseAt base
-  obtain ⟨inputEq, outputEq, wideEq, ownEq, _⟩ := standard_parser_entry_regions t pc live target
-  obtain ⟨inputSlice, outputSlice, wideSlice, ownSlice⟩ := parser_stage_geometry stackEq
+  have regions := standard_parser_entry_regions t pc live target
+  have inputEq := regions.1
+  have outputEq := regions.2.1
+  have wideEq := regions.2.2.1
+  have ownEq := regions.2.2.2.1
+  have slices := parser_stage_geometry stackEq
+  have inputSlice := slices.1
+  have outputSlice := slices.2.1
+  have wideSlice := slices.2.2.1
+  have ownSlice := slices.2.2.2
   rw [inputSlice] at inputEq
   rw [outputSlice] at outputEq
   rw [wideSlice] at wideEq
   rw [ownSlice] at ownEq
-  obtain ⟨alignStack, alignInput, alignOutput⟩ := parser_stage_align resources stackEq
+  have aligned := parser_stage_align resources stackEq
+  have alignStack := aligned.1
+  have alignInput := aligned.2.1
+  have alignOutput := aligned.2.2
   have valid := caller_frame_valid resources
   have codeMem := caller_image_kept resources path i
   have mulMem := caller_image_kept resources path m
@@ -221,13 +232,24 @@ def adxCallerParser {base : Val} {s t : Cpu} {rights : Authority} {events}
   have effect := adx_parser_entry_effect t pc live target
   let out := adxParserEntryState t
   let callee := adxParseAt base
-  obtain ⟨inputEq, outputEq, wideEq, ownEq, _⟩ := adx_parser_entry_regions t pc live target
-  obtain ⟨inputSlice, outputSlice, wideSlice, ownSlice⟩ := parser_stage_geometry stackEq
+  have regions := adx_parser_entry_regions t pc live target
+  have inputEq := regions.1
+  have outputEq := regions.2.1
+  have wideEq := regions.2.2.1
+  have ownEq := regions.2.2.2.1
+  have slices := parser_stage_geometry stackEq
+  have inputSlice := slices.1
+  have outputSlice := slices.2.1
+  have wideSlice := slices.2.2.1
+  have ownSlice := slices.2.2.2
   rw [inputSlice] at inputEq
   rw [outputSlice] at outputEq
   rw [wideSlice] at wideEq
   rw [ownSlice] at ownEq
-  obtain ⟨alignStack, alignInput, alignOutput⟩ := parser_stage_align resources stackEq
+  have aligned := parser_stage_align resources stackEq
+  have alignStack := aligned.1
+  have alignInput := aligned.2.1
+  have alignOutput := aligned.2.2
   have valid := caller_frame_valid resources
   have codeMem := caller_image_kept resources path i
   have mulMem := caller_image_kept resources path m
