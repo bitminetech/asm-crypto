@@ -9,7 +9,7 @@ python3 -I tests/runner/check_lean_dependencies.py > "$output/curve25519-field-m
 python3 -I tests/runner/test_x25519_mul_registration.py
 python3 -I tests/runner/test_ed25519_fe_mul_registration.py
 python3 -I tests/runner/test_ed25519_fe_mul_gate.py
-lake build +Proofs.X25519Mul:olean +Proofs.Ed25519FeMul:olean +Proofs.SailClaimAudit:olean
+lake build +Reference.Ed25519FeMul:olean +Proofs.X25519Mul:olean +Proofs.Ed25519FeMul:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/Curve25519FieldMulVectors.lean > "$output/curve25519-field-mul-vectors.log"
 lake env lean tests/runner/lean/CheckX25519Mul.lean > "$output/x25519-mul-axioms.log"
 lake env lean tests/runner/lean/CheckEd25519FeMul.lean > "$output/ed25519-fe-mul-axioms.log"
