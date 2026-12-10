@@ -22,7 +22,7 @@ def scope (accelerated : Bool) (base : Val) (s : Cpu) : BorrowScope where
   exclusive p := (wholePoint (xDestination s)).Contains p ∨ (frameRegion s).Contains p
 
 /-- Public disjoint G1-negation invocation for the exact x86 profile images. -/
-structure Invocation (accelerated : Bool) (base : Val) where
+structure Caller (accelerated : Bool) (base : Val) where
   cpu : Cpu
   authority : Authority
   pc : cpu.rip = base
@@ -51,6 +51,8 @@ structure Invocation (accelerated : Bool) (base : Val) where
     (frameRegion cpu).Contains p ∨ (constantRegion accelerated base).Contains p →
     canonical p = true ∧ authority.readable p
   permitsWrite : ∀ p, (scope accelerated base cpu).exclusive p → canonical p = true ∧ authority.writable p
+
+structure Invocation (accelerated : Bool) (base : Val) extends Caller accelerated base where
   permissions : ScopedAuthority (scope accelerated base cpu) authority
   nonWritableCode : ∀ p, authority.executable p → ¬authority.writable p
 

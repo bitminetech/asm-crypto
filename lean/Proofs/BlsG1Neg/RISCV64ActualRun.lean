@@ -17,16 +17,17 @@ def SailExecution {base : Addr} (c : Invocation base) (env : c.Environment)
     StateAgrees out.2 out.1 ∧ SystemRegistersAgree env.machine out.2
 
 theorem Executed.allowed {base : Addr} {c : Invocation base} {early middle late : List (List Access)}
-    (run : Executed c early middle late) :
+    (run : Executed c early middle late)
+    (permissions : Crypto.HMACSHA256.RISCV64.ScopedPermissions (scope base c.cpu) c.cpu.mem) :
     ∀ e ∈ early ++ middle ++ late, ∀ access ∈ e,
       CallAccess (scope base c.cpu) (memoryEvent access) := by
   intro e he access ha
   rcases List.mem_append.mp he with initial | final
   · rcases List.mem_append.mp initial with initialPart | middle
-    · exact run.path.setup.borrowed_accesses c.permissions e initialPart access ha
-    · have can := scoped_after run.path.setup c.permissions
+    · exact run.path.setup.borrowed_accesses permissions e initialPart access ha
+    · have can := scoped_after run.path.setup permissions
       exact run.path.field.borrowed_accesses can e middle access ha
-  · have can := scoped_after run.path.field (scoped_after run.path.setup c.permissions)
+  · have can := scoped_after run.path.field (scoped_after run.path.setup permissions)
     exact run.path.finish.borrowed_accesses can e final access ha
 where
   scoped_after {bytes : List (Array UInt8)} {base : Addr} {s t : CPU} {code : List Op}
@@ -43,26 +44,5 @@ theorem Executed.bound {base : Addr} {c : Invocation base} {early middle late : 
   simp only [List.length_append, run.path.setup.event_count, run.path.finish.event_count,
     run.path.field.event_count]
   decide +kernel
-
-theorem run_call {base : Addr} (c : Invocation base) (env : c.Environment) :
-    ∃ out early middle late, Executed c early middle late ∧
-      let events := early ++ middle ++ late
-      SailExecution c env events out ∧ events.length ≤ 240 ∧ Result c out.1 ∧
-      ∀ e ∈ events, ∀ access ∈ e, CallAccess (scope base c.cpu) (memoryEvent access) := by
-  obtain ⟨early, middle, late, native⟩ := native_path c
-  have allowed := native.allowed
-  obtain ⟨came, returnedCPU, finished, setup, field, finish, agrees⟩ :=
-    native.path.scheduled env.schedule 0 ⟨rfl, rfl, fun _ _ => rfl⟩
-      (fun e he a ha => within_scope (allowed e he a ha)) (fun i hi => c.wrapper_held i (by omega))
-      (fun i hi => c.callee_held i (by omega))
-  have wrapper : ScheduledCode env.schedule image base c.cpu :=
-    ⟨c.wrapperLoaded, env.wrapperPlacement, fun i hi => c.wrapper_held i (by omega), env.wrapperExecutable⟩
-  have callee : ScheduledCode env.schedule fpCode (calleeBase base) c.cpu :=
-    ⟨c.calleeLoaded, env.calleePlacement, fun i hi => c.callee_held i (by omega), env.calleeExecutable⟩
-  obtain ⟨actual, machine, view, platform⟩ :=
-    linked_to_sail setup field finish wrapper callee (fun e he a ha kind =>
-      data_window_of_scope (allowed e he a ha) env.ram kind) env.board env.entry
-  exact ⟨(finished, actual), early, middle, late, native, ⟨machine, view, platform⟩, native.bound,
-    transport_result agrees (native_result c), allowed⟩
 
 end Crypto.BlsG1Neg.RISCV64Actual

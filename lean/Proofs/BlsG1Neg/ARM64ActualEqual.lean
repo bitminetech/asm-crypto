@@ -1,5 +1,6 @@
 import Proofs.BlsG1Neg.ARM64ActualTrace
 import Proofs.BlsFpNeg.ARM64StandardActualTrace
+import Proofs.BlsFp12Mul.ARMBorrowView
 
 namespace Crypto.BlsG1Neg.ARM64Actual
 open Crypto.ARM64.Imported Crypto.Baseline
@@ -38,6 +39,86 @@ private theorem public_trace {base : Word} {a b : Invocation base} (same : SameP
   have tail : a₂ = b₂ := by
     rw [replay_observes left.last, replay_observes right.last, suffix_events a, suffix_events b, stack, link]
   rw [head, body, edge, tail]
+
+open Crypto.BlsG1Neg.ARM64 (wholePoint pointAt)
+open Crypto.BlsFp12Mul.ARM64 (view view_mem view_scoped code_view restrict_byte_read restrict_byte_write)
+open Crypto.BlsFp6Mul.RISCV64 (restricted_read64)
+
+set_option maxRecDepth 8192 in
+private noncomputable def clipped {base : Word} (c : Invocation base) : Invocation base := by
+  let sc := scope base c.cpu
+  refine { c with
+    cpu := view sc c.cpu
+    wrapperImage := ?_
+    childImage := ?_
+    stackAligned := ?_
+    inputPoint := ?_
+    readInput := ?_
+    writeOutput := ?_
+    readFrame := ?_
+    writeFrame := ?_
+    readModulus := ?_
+    modulus := ?_ }
+  · apply code_view c.wrapperImage
+    intro i hi
+    exact .inl (.inl (caller_region_contains_offset _ c.wrapperValid i (by
+      change i < 184
+      have size : (Crypto.Poly1305.ARM64.routineImage image base).code.length = 184 := by
+        change (Crypto.Poly1305.ARM64.routineImage image 0).code.length = 184
+        decide +kernel
+      omega)))
+  · apply code_view c.childImage
+    intro i hi
+    exact .inl (.inr (.inl (caller_region_contains_offset _ c.childValid i (by
+      change i < 136
+      have size : (Crypto.BlsFpNeg.ARM64.Standard.Actual.image (childBase base)).code.length = 136 := by
+        simp only [Crypto.BlsFpNeg.ARM64.Standard.Actual.image, Crypto.Poly1305.ARM64.routineImage, Crypto.HMACSHA256.ARM64.programAt]
+        decide +kernel
+      omega))))
+  · exact c.stackAligned
+  · simpa [pointAt, Crypto.BlsFpNeg.ARM64.readWords, Crypto.BlsFpNeg.ARM64.Standard.Actual.readWords] using c.inputPoint
+  · intro p hp
+    rw [view_mem]
+    exact restrict_byte_read (.inl (.inr (.inr (.inr hp)))) (c.readInput p hp)
+  · intro p hp
+    rw [view_mem]
+    exact restrict_byte_write (.inl hp) (c.writeOutput p hp)
+  · intro p hp
+    rw [view_mem]
+    exact restrict_byte_read (.inr (.inr hp)) (c.readFrame p hp)
+  · intro p hp
+    rw [view_mem]
+    exact restrict_byte_write (.inr hp) (c.writeFrame p hp)
+  · intro p hp
+    rw [view_mem]
+    exact restrict_byte_read (.inl (.inr (.inr (.inl hp)))) (c.readModulus p hp)
+  · simpa [Crypto.BlsFpNeg.ARM64.Standard.Actual.readWords] using c.modulus
+
+set_option maxRecDepth 8192 in
+theorem run_call {base : Word} (c : Invocation base) (env : c.Environment) :
+    ∃ out early callee suffix,
+      Path c early callee suffix ∧
+      let events := early ++ [instructionObservation call (prepared c.cpu)] ++ callee ++ suffix
+      LinkedSchedule base env 0 c.cpu events out ∧ events.length ≤ 80 ∧ Result c out ∧
+      ∀ e ∈ events, CallAccess (scope base c.cpu) (observedAccessEvent e) := by
+  obtain ⟨a, b, d, replay⟩ := actual_path c
+  -- The clipped replay certifies ownership. Execute the same events on the original state.
+  let small := clipped c
+  obtain ⟨_, _, _, privateReplay⟩ := actual_path small
+  have same : SamePublic small c := by simp [SamePublic, small, clipped]
+  have events := public_trace same privateReplay replay
+  have perms : Crypto.HMACSHA256.ARM64.ScopedPermissions (scope base small.cpu) small.cpu.mem := by
+    change Crypto.HMACSHA256.ARM64.ScopedPermissions (scope base c.cpu)
+      (view (scope base c.cpu) c.cpu).mem
+    rw [view_mem]
+    exact view_scoped _ _
+  have owned := privateReplay.linked.borrowed_accesses perms
+  rw [events] at owned
+  obtain ⟨out, scheduled, state, memory⟩ := replay.linked.scheduled env owned 0 c.cpu rfl
+    (fun _ _ => rfl)
+  exact ⟨out, a, b, d, replay, scheduled, trace_bound replay,
+    result_transport state memory (serial_result c), owned⟩
+
 
 def specification : BorrowedNative where
   State := Arm64.State

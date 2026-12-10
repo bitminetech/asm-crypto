@@ -2181,7 +2181,7 @@ def expected_statement(proof=HMAC):
     if proof.name == "bls-fp-canonical":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpCanonicalAmbient.lean").read_text()
     if proof.name == "bls-g1-neg":
-        return (ROOT / "tests/runner/lean/ExpectedBlsG1NegCanonical.lean").read_text()
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1NegAmbient.lean").read_text()
     if proof.name == "bls-g1-add":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1AddCanonical.lean").read_text()
     if proof.name == "bls-g1-double":

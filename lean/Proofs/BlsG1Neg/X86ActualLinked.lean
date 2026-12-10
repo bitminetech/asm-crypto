@@ -1,6 +1,7 @@
 import Proofs.BlsG1Neg.X86FinalCoordinates
 import Proofs.BlsFpNeg.X86StandardActualPath
 import Proofs.Poly1305.X86Fragments
+import Proofs.BlsFp6Mul.X86Authority
 
 namespace Crypto.BlsG1Neg.X86Profiles
 
@@ -149,6 +150,15 @@ theorem LinkedReplay.borrowed_accesses {accelerated : Bool} {base : Val} {author
         (fun a member p hit => (allowed.2 a member p hit).2)
     · exact ih e later
 
+theorem LinkedReplay.weaken {accelerated : Bool} {base : Val} {inner outer : Authority} {s t : Cpu}
+    {events : List Event} (run : LinkedReplay accelerated base inner s events t)
+    (subset : Crypto.BlsFp6Mul.X86_64.Subset inner outer) :
+    LinkedReplay accelerated base outer s events t := by
+  induction run with
+  | nil => exact .nil _
+  | step live fetched form observed grants _ ih =>
+    exact .step live fetched form observed (Crypto.BlsFp6Mul.X86_64.permits_weaken subset grants) ih
+
 inductive LinkedSchedule (accelerated : Bool) (base : Val) (authority : Authority)
     {scope : BorrowScope} (env : Environment scope) : Nat → Cpu → List Event → Cpu → Prop where
   | nil (tick : Nat) (s : Cpu) : LinkedSchedule accelerated base authority env tick s [] s
@@ -161,7 +171,8 @@ inductive LinkedSchedule (accelerated : Bool) (base : Val) (authority : Authorit
 
 theorem LinkedReplay.scheduled {accelerated : Bool} {base : Val} {authority : Authority} {s t : Cpu}
     {events : List Event} (run : LinkedReplay accelerated base authority s events t)
-    {scope : BorrowScope} (env : Environment scope) (rights : ScopedAuthority scope authority)
+    {scope : BorrowScope} (env : Environment scope)
+    (owned : ∀ e ∈ events, CallAccess scope (ReportedAccess e.1 e.2.1 e.2.2))
     (image : ∀ r : Image, ∀ j < byteLength (r.bytes accelerated),
       scope.protected (Image.address accelerated base r + BitVec.ofNat 64 j))
     (tick : Nat) (m : Mem) (same : KeepsBorrowed scope s.mem.read m.read) :
@@ -173,15 +184,13 @@ theorem LinkedReplay.scheduled {accelerated : Bool} {base : Val} {authority : Au
     let current : Cpu := {s with mem := m}
     let incoming := env.memory tick current
     have before : KeepsBorrowed scope s.mem.read incoming.read := same.trans (env.keeps tick current)
-    have owned : CallAccess scope (ReportedAccess s.rip i data) :=
-      authorized_event (event := (s.rip, i, data)) rights (fun p h => (grants.1 p h).2)
-        (fun a location p h => (grants.2 a location p h).2)
-    have read : ReadsAgree data s.mem incoming := fun p h => before p (owned.1 p (.inr h))
+    have access := owned _ (List.mem_cons_self ..)
+    have read : ReadsAgree data s.mem incoming := fun p h => before p (access.1 p (.inr h))
     obtain ⟨effect, _, memory, stepState⟩ := form.memory_effect s incoming data live observed read
     have after : KeepsBorrowed scope (X86.step i s).mem.read (effect.apply incoming).read := by
       rw [memory]
       exact effect.keeps before
-    obtain ⟨out, executed, preserved⟩ := ih (tick + 1) (effect.apply incoming) after
+    obtain ⟨out, executed, preserved⟩ := ih (fun e hit => owned e (List.mem_cons_of_mem _ hit)) (tick + 1) (effect.apply incoming) after
     have atSite := (fetch_agrees before (image r)).trans fetched
     have observed' : localAccesses current i = some data := by rw [localAccesses_overlay, observed]
     refine ⟨out, .step live atSite form observed' grants ?_, preserved⟩

@@ -10,7 +10,6 @@ open Crypto.Baseline
 open Crypto.BlsG1Neg.ARM64 (wholePoint pointAt)
 open Crypto.RISCV64 (Addr CPU MemorySchedule)
 open Crypto.RISCV64.SailPort
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.Poly1305.RISCV64 (CodeGrants loaded)
 open Crypto.ARM64.Imported (allPerm_true_iff caller_region_contains_offset)
 open Crypto.Keccak256 (byteLength)
@@ -54,7 +53,6 @@ structure Invocation (base : Addr) where
   readable : ∀ p, (wholePoint (source cpu)).Contains p ∨ (frameRegion cpu).Contains p ∨ (poolRegion base).Contains p →
     cpu.mem.canRead p 1 = true
   writable : ∀ p, (scope base cpu).exclusive p → cpu.mem.canWrite p 1 = true
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected

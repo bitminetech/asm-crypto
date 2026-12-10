@@ -5,7 +5,6 @@ import Proofs.HMACSHA256.RegionSlice
 namespace Crypto.BlsG1Neg.ARM64Actual
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsG1Neg.ARM64 (Word wholePoint pointAt coordinate coordinateRegion coordinate_valid coordinate_inside)
-open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 open Crypto.Poly1305.ARM64 (routineImage)
 
 def frameRegion (s : Arm64.State) : Region := ⟨s.sp - 144#64, 144⟩
@@ -50,7 +49,6 @@ structure Invocation (base : Word) where
   writeFrame : ∀ p, (frameRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   readModulus : ∀ p, (modulusRegion base).Contains p → cpu.mem.canRead p 1 = true
   modulus : Crypto.BlsFpNeg.ARM64.Standard.Actual.readWords cpu.mem (modulusRegion base).base = Crypto.BlsFpNeg.modulusWords
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 def Invocation.Environment {base : Word} (c : Invocation base) := BorrowEnvironment (scope base c.cpu) (fun _ => True)
 
