@@ -29,8 +29,10 @@ theorem scheduled_pair (a b : CPU) {p q : G1 Fp}
   obtain ⟨outA,runA,agreeA⟩ := ambient_schedule a x pathA rightsA envA
   obtain ⟨outB,runB,agreeB⟩ := ambient_schedule b y pathB' rightsB envB
   exact ⟨outA,outB,events,runA,runB,
-    transport_result a x outA p ra agreeA retA statusA valueA mathA frameA,
-    transport_result b y outB q rb agreeB retB statusB valueB mathB frameB⟩
+    transport_result a x outA p ra agreeA retA statusA ⟨replay_platform a a x pathA ra.loaded 3#5 (Or.inl rfl),
+      replay_platform a a x pathA ra.loaded 4#5 (Or.inr rfl)⟩ valueA mathA frameA,
+    transport_result b y outB q rb agreeB retB statusB ⟨replay_platform b b y pathB' rb.loaded 3#5 (Or.inl rfl),
+      replay_platform b b y pathB' rb.loaded 4#5 (Or.inr rfl)⟩ valueB mathB frameB⟩
 
 #print axioms scheduled_pair
 end Crypto.BlsG1Mul.Standard.RISCV64

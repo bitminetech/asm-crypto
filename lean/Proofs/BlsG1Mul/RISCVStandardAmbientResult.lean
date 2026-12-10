@@ -1,4 +1,5 @@
 import Proofs.BlsG1Mul.RISCVStandardAmbientSchedule
+import Proofs.BlsG1Mul.RISCVStandardPlatform
 import Proofs.BlsG1Add.RISCVStandardFront
 
 namespace Crypto.BlsG1Mul.Standard.RISCV64
@@ -13,6 +14,7 @@ set_option maxHeartbeats 5000000
 structure AmbientResult (entry out : CPU) (p : G1 Fp) : Prop where
   returns : ReturnFacts entry out
   status : out.reg 10#5 = 0#64
+  platform : out.reg 3#5 = entry.reg 3#5 ∧ out.reg 4#5 = entry.reg 4#5
   value : pointValue out.mem (entry.reg 12#5) =
     coordinates (Crypto.BlsG1Mul.reference (readLimbs entry.mem (entry.reg 11#5)).value p)
   canonical : Crypto.BlsG1Neg.Valid (readPoint out.mem (entry.reg 12#5))
@@ -26,6 +28,7 @@ structure AmbientResult (entry out : CPU) (p : G1 Fp) : Prop where
 theorem transport_result (entry serial out : CPU) (p : G1 Fp) (resources : EntryResources entry)
     (same : BorrowAgreement (scopeAt entry).protected serial out)
     (returns : ReturnFacts entry serial) (status : serial.reg 10#5 = 0#64)
+    (platform : serial.reg 3#5 = entry.reg 3#5 ∧ serial.reg 4#5 = entry.reg 4#5)
     (value : pointValue serial.mem (entry.reg 12#5) =
       coordinates (Crypto.BlsG1Mul.reference (readLimbs entry.mem (entry.reg 11#5)).value p))
     (mathematical : G1.projectiveEq (Crypto.BlsG1Mul.reference (readLimbs entry.mem (entry.reg 11#5)).value p)
@@ -45,7 +48,8 @@ theorem transport_result (entry serial out : CPU) (p : G1 Fp) (resources : Entry
     rw [decoded.2]
     exact mathematical
   refine ⟨⟨same.pc.symm.trans returns.pc, (reg _).trans returns.sp,
-    fun i => (reg _).trans (returns.saved i)⟩, (reg _).trans status, actualValue, decoded.1, actualMath, mathematical, ?_⟩
+    fun i => (reg _).trans (returns.saved i)⟩, (reg _).trans status, ⟨(reg _).trans platform.1, (reg _).trans platform.2⟩,
+    actualValue, decoded.1, actualMath, mathematical, ?_⟩
   intro addr held awayStack awayOutput
   exact (same.memory addr held).symm.trans (frame addr awayStack awayOutput)
 
