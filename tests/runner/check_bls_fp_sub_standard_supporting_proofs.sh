@@ -16,7 +16,7 @@ lake env lean --tstack=400000 tests/runner/lean/CheckBlsFpSubStandard.lean > "$o
 python3 -I tests/runner/check_bls_fp_sub_standard_linked_images.py > "$out/$name-artifacts.json"
 python3 -I tests/runner/check_bls_fp_sub_standard_linked_images.py --accelerated > "$out/$name-accelerated-artifacts.json"
 python3 -I tests/runner/replay_audited_proofs.py Proofs.BlsFpSubStandardEqual "$out/$name-axioms.log" \
-  --isa-module ARM64 Proofs.BlsFpSub.ARMStandardEqual \
+  --isa-module ARM64 Proofs.BlsFpSub.ARMStandardAmbient \
   --isa-module RISCV64 Proofs.BlsFpSub.RISCVStandardEqual \
   --isa-module X86_64 Proofs.BlsFpSubStandardEqual --lean-thread-stack-kb 400000 \
   > "$out/$name-kernel.log" 2>&1

@@ -8452,7 +8452,7 @@
           "crypto_bls_fp_sub_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardEqual.lean"
+          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_sub_standard": "Crypto.BlsFpSub.ARM64.Standard.Ambient.bls_fp_sub_standard.equal"
@@ -8464,7 +8464,7 @@
           "crypto_bls_fp_sub_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardEqual.lean"
+          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_sub_standard": "Crypto.BlsFpSub.ARM64.Standard.Ambient.bls_fp_sub_standard.equal"
@@ -8512,7 +8512,7 @@
           "crypto_bls_fp_sub_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardEqual.lean"
+          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_sub_standard": "Crypto.BlsFpSub.ARM64.Standard.Ambient.bls_fp_sub_standard.equal"
@@ -8524,7 +8524,7 @@
           "crypto_bls_fp_sub_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardEqual.lean"
+          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_sub_standard": "Crypto.BlsFpSub.ARM64.Standard.Ambient.bls_fp_sub_standard.equal"
@@ -8560,7 +8560,7 @@
           "crypto_bls_fp_sub_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardEqual.lean"
+          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_sub_standard": "Crypto.BlsFpSub.ARM64.Standard.Ambient.bls_fp_sub_standard.equal"
@@ -8572,7 +8572,7 @@
           "crypto_bls_fp_sub_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardEqual.lean"
+          "crypto_bls_fp_sub_standard": "lean/Proofs/BlsFpSub/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_sub_standard": "Crypto.BlsFpSub.ARM64.Standard.Ambient.bls_fp_sub_standard.equal"
