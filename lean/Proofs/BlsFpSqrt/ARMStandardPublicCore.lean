@@ -20,7 +20,7 @@ structure SamePublic {base : Address} (c d : Invocation base) : Prop where
 
 open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append save_code_events frameEnterEvents enter_code enteredState)
 
-private def setupEvents (pc sp : Address) : List InstructionObservation :=
+def setupEvents (pc sp : Address) : List InstructionObservation :=
   let localSP := sp - 96#64
   [⟨pc, pc + 4#64, sp, localSP, []⟩,
    ⟨pc + 4#64, pc + 8#64, localSP, localSP, []⟩,
@@ -36,7 +36,7 @@ private theorem setup_events (s : State) :
     State.readReg64, State.writeReg64, State.advancePC, State.setPC, BitVec.add_assoc]
   rw [show 18446744073709551519#64 = ~~~96#64 from rfl, addWithCarry64_sub]
 
-private theorem entry_events {base : Address} (c : Invocation base) :
+theorem entry_events {base : Address} (c : Invocation base) :
     decodedEvents enter c.cpu = frameEnterEvents base c.cpu.sp 96#64 ++ setupEvents (base + 28#64) (c.cpu.sp - 96#64) := by
   have g := entry_grants c
   rw [entry_shape, decodedEvents_append, save_code_events _ _ g.aligned g.savedAligned g.saved,

@@ -9,7 +9,7 @@ open Crypto.AES128CTR.ARM64 (call_observation_public)
 open Crypto.Poly1305.ARM64 (Replay)
 open Crypto.ChaCha20.ARM64 (execute)
 
-private theorem entered_run {base : Address} (c : Invocation base) :
+theorem entered_run {base : Address} (c : Invocation base) :
     ∃ pre, Replay (imageAt base .sqrt) c.cpu enter pre (prepared c.cpu) ∧
       LinkedExecution (imageAt base) c.cpu (pre ++ [instructionObservation powerCall (prepared c.cpu)])
         (poweredEntry c.cpu) := by
@@ -46,7 +46,7 @@ theorem entered_pair {base : Address} {c d : Invocation base} (same : SamePublic
   · rw [entry, call]
     exact firstT
 
-private theorem power_public {base : Address} {c d : Invocation base} {first : List InstructionObservation}
+theorem power_public {base : Address} {c d : Invocation base} {first : List InstructionObservation}
     (same : SamePublic c d)
     (walkS : LinkedExecution (imageAt base) c.cpu first (poweredEntry c.cpu))
     (walkT : LinkedExecution (imageAt base) d.cpu first (poweredEntry d.cpu)) :

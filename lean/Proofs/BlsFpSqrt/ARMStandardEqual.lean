@@ -1,4 +1,4 @@
-import Proofs.BlsFpSqrt.ARMStandardPaired
+import Proofs.BlsFpSqrt.ARMStandardFailure
 import Proofs.BlsFpSqrt.ARMStandardABI
 import Proofs.ARM64.ImportedScheduledGuarantees
 import Proofs.HMACSHA256.BorrowedNative
@@ -85,7 +85,24 @@ private theorem base_equal : Stateless.Equal specification.requirements := by
   · intro base c env profile events out cost proof
     exact proof.1
 
-theorem equal : Stateless.Equal specification.requirements := base_equal
+def ScheduledFailure : Prop :=
+  ∀ {base : Address} (c : Invocation base) (env : c.Environment), reference (inputValue c.cpu) = none →
+    ∃ out events, LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ Result c out ∧
+      events.length ≤ instructionBound ∧
+      ∀ e ∈ events, ∀ p, (outputArea c.cpu).Contains p → ¬(observedAccessEvent e).writes p
+
+def requirements : Stateless.Requirements :=
+  { specification.requirements with referenceAndSafety := specification.Complete ∧ ScheduledFailure }
+
+theorem equal : Stateless.Equal requirements := by
+  refine ⟨⟨base_equal.referenceAndSafety, ?_⟩, base_equal.concurrentExecution,
+    base_equal.publicControlAndAddresses, base_equal.permittedDisclosures,
+    base_equal.instructionTiming, base_equal.leafAndEffects⟩
+  intro base c env no
+  have failed : accepted c.cpu = false := by simp [accepted, no]
+  obtain ⟨_, events, bound, native, result, footprint⟩ := failed_trace c failed
+  obtain ⟨out, scheduled, value, _⟩ := realize c env native result
+  exact ⟨out, events, scheduled, value, bound, footprint⟩
 
 #print axioms equal
 
