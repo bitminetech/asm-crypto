@@ -85,6 +85,39 @@ theorem select_core_memory (s : Cpu) (bit : Bool) (live : s.ms = none)
   have d := point_store_view third cl
   exact (congrArg (fun q => q.2.2.1) d).trans (by rw [cm, addr, value])
 
+theorem select_core_frame (s : Cpu) (live : s.ms = none) :
+    let out := execute selectCore s
+    out.rip = s.rip + 30#64 ∧ out.ms = none ∧
+    out.regs.get .rsp = s.regs.get .rsp ∧ out.regs.get .rbp = s.regs.get .rbp ∧
+    out.regs.get .r8 = s.regs.get .r8 ∧ out.regs.get .rax = s.regs.get .rax := by
+  let first := step ⟨.mov .q (.reg .rdx) (.mem pointSlot), 8⟩ s
+  let second := step ⟨.mov .q (.reg .rcx) (.mem inputSlot), 5⟩ first
+  let third := execute maskCore second
+  have a := point_load_view s live
+  have b := input_load_view first (congrArg (fun q => q.2.2.2) a)
+  have c := mask_core_effect second (congrArg (fun q => q.2.2.2) b)
+  have d := point_store_view third (congrArg (fun q => q.2.2.2) c)
+  have ar : first.regs = _ := congrArg Prod.fst a
+  have br : second.regs = _ := congrArg Prod.fst b
+  have cr : third.regs = _ := congrArg Prod.fst c
+  have dr : (step ⟨.mov .q (.mem pointSlot) (.reg .rdx), 8⟩ third).regs = third.regs :=
+    congrArg Prod.fst d
+  rw [select_core_image]
+  change (step ⟨.mov .q (.mem pointSlot) (.reg .rdx), 8⟩ third).rip = _ ∧ _
+  refine ⟨?_, congrArg (fun q => q.2.2.2) d, ?_, ?_, ?_, ?_⟩
+  · rw [show (step ⟨.mov .q (.mem pointSlot) (.reg .rdx), 8⟩ third).rip = third.rip + 8#64 from
+      congrArg (fun q => q.2.1) d,
+      show third.rip = second.rip + 9#64 from congrArg (fun q => q.2.1) c,
+      show second.rip = first.rip + 5#64 from congrArg (fun q => q.2.1) b,
+      show first.rip = s.rip + 8#64 from congrArg (fun q => q.2.1) a]
+    bv_omega
+  all_goals
+    change (step ⟨.mov .q (.mem pointSlot) (.reg .rdx), 8⟩ third).regs.get _ = _
+    rw [dr, cr, br, ar]
+    simp (config := {decide := true}) [Regs.get_set_ne]
+
+#print axioms select_core_frame
+
 theorem select_core_events (s : Cpu) (live : s.ms = none) :
     dataEvents selectCore s = some
       [⟨false, pointAddress s, 8⟩, ⟨false, inputAddress s, 8⟩, ⟨true, pointAddress s, 8⟩] := by
