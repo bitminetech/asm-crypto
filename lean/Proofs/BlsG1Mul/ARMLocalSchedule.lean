@@ -32,7 +32,7 @@ private theorem operation_interleaves {op : Instr} (admitted : Crypto.ARM64.Link
     · rw [effects.projects, effects.projects, cpu]
     · rwa [effects.keepsMemory, effects.keepsMemory]
 
-theorem scheduled_owned {imageAt : Image → Program} {s out : State} {obs : List InstructionObservation}
+theorem scheduled_owned {ImageType : Type} {imageAt : ImageType → Program} {s out : State} {obs : List InstructionObservation}
     (run : Crypto.ARM64.Linked.LinkedExecution imageAt s obs out) {scope : BorrowScope}
     (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e))
     (env : BorrowEnvironment scope (fun _ => True)) (tick : Nat) (actual : State)
