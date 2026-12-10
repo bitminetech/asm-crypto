@@ -1,4 +1,5 @@
 import Proofs.BlsG1Uncompress.RISCVFiniteReplay
+import Proofs.BlsFpNeg.RISCV64StandardArithmetic
 
 namespace Crypto.BlsG1Uncompress.RISCV64
 open Crypto.RISCV64 (CPU Addr)
@@ -195,5 +196,19 @@ theorem neg_copied_root (s : CPU)
     (Or.inr (by simpa [Crypto.BlsFp12Conjugate.RISCV64.target, Crypto.BlsFp12Conjugate.RISCV64.source, dst, src] using separate)) 6 (by decide)
   refine ⟨?_, facts.stack.trans stack⟩
   simpa [Crypto.BlsFp12Conjugate.RISCV64.target, Crypto.BlsFp12Conjugate.RISCV64.source, dst, src, mem] using facts.memory
+
+
+theorem neg_copied_root_words (s : CPU)
+    (sourceValid : (Crypto.BlsFp12Conjugate.copiedRegion (s.reg 2#5 + 48#64) 6).Valid)
+    (destValid : (Crypto.BlsFp12Conjugate.copiedRegion (s.reg 2#5 + 144#64) 6).Valid)
+    (separate : (Crypto.BlsFp12Conjugate.copiedRegion (s.reg 2#5 + 144#64) 6).Disjoint
+      (Crypto.BlsFp12Conjugate.copiedRegion (s.reg 2#5 + 48#64) 6)) :
+    Crypto.BlsFpNeg.RISCV64.Standard.memoryWords (runCopy (execute negCopySetup s) 6) (s.reg 2#5 + 144#64) =
+      Crypto.BlsFpNeg.RISCV64.Standard.memoryWords s (s.reg 2#5 + 48#64) := by
+  have mem := (neg_copied_root s sourceValid destValid separate).1
+  change Crypto.BlsFpNeg.ARM64.readWords (runCopy (execute negCopySetup s) 6).mem (s.reg 2#5 + 144#64) =
+    Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 2#5 + 48#64)
+  rw [mem]
+  exact Crypto.BlsG1Uncompress.ARM64.copied_field _ _ _
 
 end Crypto.BlsG1Uncompress.RISCV64
