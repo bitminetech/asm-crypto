@@ -45,7 +45,7 @@ theorem capture_slot_grants (s : CPU)
   rw [addr]
   exact write (2384 + 8 * i) (by omega) (by change 2384 + 8 * i + 8 ≤ 2496; omega)
 
-private theorem wrapper_grants {base : Addr} {s : CPU} {P : Addr → Prop} {env : MemorySchedule P}
+theorem wrapper_grants {base : Addr} {s : CPU} {P : Addr → Prop} {env : MemorySchedule P}
     (align : base.toNat % 2 = 0) (entry : ScheduledCode env riscvInstructions base s) :
     CodeGrants riscvInstructions base s := by
   refine ⟨align, ?_⟩
