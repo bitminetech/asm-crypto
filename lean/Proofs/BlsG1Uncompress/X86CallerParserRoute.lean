@@ -16,16 +16,21 @@ structure ParserRouteFacts (base : Val) (s out : Cpu) : Prop where
   pc : out.rip = base + parserRouteOffset s
   stack : out.regs.get .rsp = s.regs.get .rsp - 264#64
   live : out.ms = none
+  checkpoint : BeforeOutput s out
   value : ∀ decoded, Crypto.BlsFpFromBytes.reference (maskedCallerEncoded s) = some decoded →
     (readLimbs out.mem (out.regs.get .rsp)).bytes = decoded
 
 theorem parser_route_result {base : Val} {s parsed out : Cpu}
     (parser : CallerParserFacts base s parsed) (route : Routed .parse parsed out) :
     ParserRouteFacts base s out := by
-  refine ⟨?_, ?_, route.live, ?_⟩
+  refine ⟨?_, ?_, route.live, ?_, ?_⟩
   · rw [route.pc, parser.pc, parser.status, parserRouteOffset]
     split <;> rw [BitVec.add_assoc] <;> rfl
   · rw [route.registers, parser.stack]
+  · exact parser.checkpoint.advance
+      (congrArg (fun regs => regs.get .rbp) route.registers)
+      (congrArg (fun regs => regs.get .r12) route.registers)
+      (fun p _ => congrArg (fun m => m.read p) route.memory)
   · rw [route.registers, route.memory]
     exact parser.value
 

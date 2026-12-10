@@ -25,6 +25,8 @@ structure ParserFacts (base : Val) (entry out : Cpu) (bytes : FieldElement) : Pr
   live : out.ms = none
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = entry.regs.get (savedReg i)
   status : out.regs.get .rax = Crypto.BlsFpFromBytes.status bytes
+  frame : ∀ p, ¬(Region.mk (entry.regs.get .rsp - 168#64) 168).Contains p →
+    ¬(Region.mk (entry.regs.get .rsi) 48).Contains p → out.mem.read p = entry.mem.read p
   value : ∀ decoded, Crypto.BlsFpFromBytes.reference bytes = some decoded →
     (readLimbs out.mem (entry.regs.get .rsi)).bytes = decoded
 
@@ -33,10 +35,12 @@ structure CallerParserFacts (base : Val) (s out : Cpu) : Prop where
   stack : out.regs.get .rsp = s.regs.get .rsp - 264#64
   live : out.ms = none
   status : out.regs.get .rax = Crypto.BlsFpFromBytes.status (maskedCallerEncoded s)
+  checkpoint : BeforeOutput s out
   value : ∀ decoded, Crypto.BlsFpFromBytes.reference (maskedCallerEncoded s) = some decoded →
     (readLimbs out.mem (out.regs.get .rsp)).bytes = decoded
 
-theorem caller_parser_result {base : Val} {s t entry out : Cpu}
+theorem caller_parser_result {fast : Bool} {base : Val} {rights : Authority} {s t entry out : Cpu}
+    (res : CallerResources fast base rights s) (checkpoint : BeforeOutput s entry)
     (stageStack : t.regs.get .rsp = s.regs.get .rsp - 264#64)
     (entryStack : entry.regs.get .rsp = t.regs.get .rsp - 8#64)
     (entryOut : entry.regs.get .rsi = t.regs.get .rsp)
@@ -46,8 +50,23 @@ theorem caller_parser_result {base : Val} {s t entry out : Cpu}
   have stack : out.regs.get .rsp = t.regs.get .rsp := by
     rw [result.stack, entryStack]
     bv_omega
-  refine ⟨?_, stack.trans stageStack, result.live, result.status, ?_⟩
+  refine ⟨?_, stack.trans stageStack, result.live, result.status, ?_, ?_⟩
   · rw [result.pc, entryStack, entryMem, Crypto.X86_64.read64_write64]
+  · have header : out.regs.get .r12 = entry.regs.get .r12 := result.saved 2
+    have output : out.regs.get .rbp = entry.regs.get .rbp := result.saved 1
+    apply checkpoint.advance output header
+    intro p safe
+    have geo := parser_stage_geometry stageStack
+    have scratch : Region.mk (entry.regs.get .rsp - 168#64) 168 = regionSlice (callerFrame s) 928 168 := by
+      rw [entryStack, show t.regs.get .rsp - 8#64 - 168#64 = t.regs.get .rsp - 176#64 by bv_omega]
+      exact geo.2.2.2
+    have dest : Region.mk (entry.regs.get .rsi) 48 = regionSlice (callerFrame s) 1104 48 := by
+      rw [entryOut]; exact geo.2.1
+    apply result.frame p
+    · rw [scratch]
+      exact fun h => safe (caller_local_slice res 928 168 (by decide) _ h)
+    · rw [dest]
+      exact fun h => safe (caller_local_slice res 1104 48 (by decide) _ h)
   · intro decoded heq
     rw [stack, ← entryOut]
     exact result.value decoded heq
@@ -111,10 +130,12 @@ theorem paired_standard_caller_parser {base : Val} (a b : StandardParserEntry (s
     have returnA := rA.return_facts
     have returnB := rB.return_facts
     refine ⟨finished c.cpu, finished d.cpu, _, ((liftedA.sumRight _).sumRight _).sumLeft _,
-      ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, vA.1⟩,
-      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, vB.1⟩⟩
+      ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_, vA.1⟩,
+      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, vB.1⟩⟩
     · rw [vA.2, Crypto.BlsFpFromBytes.status, Crypto.BlsFpFromBytes.reference_valid _ accept]; rfl
+    · exact fun p stk dst => childA.keeps_unwritable p (fun h => (c.permissions.write p h).elim stk dst)
     · rw [vB.2, Crypto.BlsFpFromBytes.status, Crypto.BlsFpFromBytes.reference_valid _ accept']; rfl
+    · exact fun p stk dst => childB.keeps_unwritable p (fun h => (d.permissions.write p h).elim stk dst)
   · have reject' : ¬d.valid := mt (public_valid same).mpr accept
     obtain ⟨_, _, runA⟩ := reject_path c accept
     obtain ⟨_, _, runB⟩ := reject_path d reject'
@@ -131,13 +152,15 @@ theorem paired_standard_caller_parser {base : Val} (a b : StandardParserEntry (s
     have noneA := (standard_parser_reject_result c accept).1
     have noneB := (standard_parser_reject_result d reject').1
     refine ⟨rejection c.cpu, rejection d.cpu, _, ((liftedA.sumRight _).sumRight _).sumLeft _,
-      ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_⟩,
-      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_⟩⟩
+      ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_, ?_⟩,
+      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, ?_⟩⟩
     · rw [returnA.result, Crypto.BlsFpFromBytes.status, noneA]; rfl
+    · exact fun p stk dst => childA.keeps_unwritable p (fun h => (c.permissions.write p h).elim stk dst)
     · intro decoded impossible
       rw [noneA] at impossible
       cases impossible
     · rw [returnB.result, Crypto.BlsFpFromBytes.status, noneB]; rfl
+    · exact fun p stk dst => childB.keeps_unwritable p (fun h => (d.permissions.write p h).elim stk dst)
     · intro decoded impossible
       rw [noneB] at impossible
       cases impossible
@@ -207,7 +230,8 @@ theorem standard_caller_parser_paired {base : Val} {rightsA rightsB : Authority}
   rw [ba] at ra
   rw [bb] at rb
   exact ⟨x, y, _, pa.append xa, pb.append yb,
-    caller_parser_result fa.stack sa oa ma ra, caller_parser_result fb.stack sb ob mb rb⟩
+    caller_parser_result left fa.checkpoint fa.stack sa oa ma ra,
+    caller_parser_result right fb.checkpoint fb.stack sb ob mb rb⟩
 
 end
 
@@ -270,10 +294,12 @@ theorem paired_adx_caller_parser {base : Val} (a b : ADXParserEntry (adxParseAt 
     have returnA := rA.return_facts
     have returnB := rB.return_facts
     refine ⟨finished c.cpu, finished d.cpu, _, ((liftedA.sumRight _).sumRight _).sumLeft _,
-      ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, vA.1⟩,
-      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, vB.1⟩⟩
+      ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_, vA.1⟩,
+      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, vB.1⟩⟩
     · rw [vA.2, Crypto.BlsFpFromBytes.status, Crypto.BlsFpFromBytes.reference_valid _ accept]; rfl
+    · exact fun p stk dst => childA.keeps_unwritable p (fun h => (c.permissions.write p h).elim stk dst)
     · rw [vB.2, Crypto.BlsFpFromBytes.status, Crypto.BlsFpFromBytes.reference_valid _ accept']; rfl
+    · exact fun p stk dst => childB.keeps_unwritable p (fun h => (d.permissions.write p h).elim stk dst)
   · have reject' : ¬d.valid := mt (public_valid same).mpr accept
     obtain ⟨_, _, runA⟩ := reject_path c accept
     obtain ⟨_, _, runB⟩ := reject_path d reject'
@@ -290,13 +316,15 @@ theorem paired_adx_caller_parser {base : Val} (a b : ADXParserEntry (adxParseAt 
     have noneA := (adx_parser_reject_result c accept).1
     have noneB := (adx_parser_reject_result d reject').1
     refine ⟨rejection c.cpu, rejection d.cpu, _, ((liftedA.sumRight _).sumRight _).sumLeft _,
-      ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_⟩,
-      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_⟩⟩
+      ((liftedB.sumRight _).sumRight _).sumLeft _, ⟨returnA.pc, returnA.stack, returnA.live, returnA.saved, ?_, ?_, ?_⟩,
+      ⟨returnB.pc, returnB.stack, returnB.live, returnB.saved, ?_, ?_, ?_⟩⟩
     · rw [returnA.result, Crypto.BlsFpFromBytes.status, noneA]; rfl
+    · exact fun p stk dst => childA.keeps_unwritable p (fun h => (c.permissions.write p h).elim stk dst)
     · intro decoded impossible
       rw [noneA] at impossible
       cases impossible
     · rw [returnB.result, Crypto.BlsFpFromBytes.status, noneB]; rfl
+    · exact fun p stk dst => childB.keeps_unwritable p (fun h => (d.permissions.write p h).elim stk dst)
     · intro decoded impossible
       rw [noneB] at impossible
       cases impossible
@@ -366,7 +394,8 @@ theorem adx_caller_parser_paired {base : Val} {rightsA rightsB : Authority} {a b
   rw [ba] at ra
   rw [bb] at rb
   exact ⟨x, y, _, pa.append xa, pb.append yb,
-    caller_parser_result fa.stack sa oa ma ra, caller_parser_result fb.stack sb ob mb rb⟩
+    caller_parser_result left fa.checkpoint fa.stack sa oa ma ra,
+    caller_parser_result right fb.checkpoint fb.stack sb ob mb rb⟩
 
 end
 
