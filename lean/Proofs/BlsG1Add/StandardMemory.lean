@@ -54,4 +54,20 @@ theorem effect_from_write {l : Layout} {stage : Stage} {before after backing : A
   rw [stores.result]
   exact value
 
+
+/-- The double is written into workspace slots 6–8 before selection. -/
+def doubleRegion (l : Layout) : Region := BlsFp12Conjugate.slice (workRegion l) 288 144
+
+theorem double_input_disjoint {l : Layout} (valid : l.Valid) (second : Bool) :
+    (doubleRegion l).Disjoint (BlsG1Double.pointRegion (source l second)) := by
+  intro p hit
+  have workspace : (workRegion l).Contains p :=
+    BlsFp12Conjugate.slice_inside _ 288 144 valid.work (by change 432 ≤ 720; decide) (by decide) p hit.1
+  exact valid.inputWork second p ⟨hit.2, workspace⟩
+
+theorem selector_input_disjoint {l : Layout} (valid : l.Valid) (second : Bool) :
+    (workRegion l).Disjoint (BlsG1Double.pointRegion (source l second)) := by
+  intro p hit
+  exact valid.inputWork second p ⟨hit.2, hit.1⟩
+
 end Crypto.BlsG1Add.Standard
