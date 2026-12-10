@@ -61,13 +61,13 @@ theorem square_adx_child_public {base : Val} {c d : Invocation true base} {s t :
   · rw [left.left, right.left, candidate_address, candidate_address, same.stack]
   · rw [left.right, right.right, candidate_address, candidate_address, same.stack]
 
-private theorem product_count {base : Val} {auth : Authority} {s t : Cpu} {ops : List Instr} {events : List Event}
+theorem product_count {base : Val} {auth : Authority} {s t : Cpu} {ops : List Instr} {events : List Event}
     (replay : Crypto.BlsFpMul.X86_64.StandardCall.Replay base auth s ops events t) : events.length = ops.length := by
   induction replay with
   | nil => rfl
   | step _ _ _ _ _ _ ih => simp only [List.length_cons, ih]
 
-private theorem product_adx_count {base : Val} {auth : Authority} {s t : Cpu} {ops : List Instr} {events : List Event}
+theorem product_adx_count {base : Val} {auth : Authority} {s t : Cpu} {ops : List Instr} {events : List Event}
     (replay : Crypto.BlsFpMul.X86_64.ADX.Replay base auth s ops events t) : events.length = ops.length := by
   induction replay with
   | nil => rfl

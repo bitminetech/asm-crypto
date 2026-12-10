@@ -1,4 +1,4 @@
-import Proofs.BlsFpSqrt.X86StandardPaired
+import Proofs.BlsFpSqrt.X86StandardFailure
 import Proofs.HMACSHA256.BorrowedNative
 namespace Crypto.BlsFpSqrt.X86_64.Standard
 open X86 Crypto.Baseline
@@ -62,7 +62,7 @@ def specification (fast : Bool) : BorrowedNative where
 
 namespace bls_fp_sqrt
 
-theorem equal (fast : Bool) : Stateless.Equal (specification fast).requirements := by
+private theorem base_equal (fast : Bool) : Stateless.Equal (specification fast).requirements := by
   refine (specification fast).equal ?_ ?_ (fun _ => ()) ?_
   · intro base c env
     have own : SamePublic c c := ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -78,6 +78,24 @@ theorem equal (fast : Bool) : Stateless.Equal (specification fast).requirements 
   · intro base c env profile events out cost proof
     exact proof.1
 
+def ScheduledFailure (fast : Bool) : Prop :=
+  ∀ {base : Val} (c : Invocation fast base) (env : c.Environment), reference (inputValue c.cpu) = none →
+    ∃ out events, Scheduled c env 0 c.cpu events out ∧ ObservedResult c out ∧ events.length ≤ instructionBound ∧
+      ∀ e ∈ events, ∀ p, (outputArea c.cpu).Contains p → ¬(ReportedAccess e.1 e.2.1 e.2.2).writes p
+
+def requirements (fast : Bool) : Stateless.Requirements :=
+  { (specification fast).requirements with referenceAndSafety := (specification fast).Complete ∧ ScheduledFailure fast }
+
+theorem equal (fast : Bool) : Stateless.Equal (requirements fast) := by
+  have core := base_equal fast
+  refine ⟨⟨core.referenceAndSafety, ?_⟩, core.concurrentExecution,
+    core.publicControlAndAddresses, core.permittedDisclosures,
+    core.instructionTiming, core.leafAndEffects⟩
+  intro base c env no
+  have failed : accepted c.cpu = false := by simp [accepted, no]
+  obtain ⟨_, events, bound, native, result, footprint⟩ := failed_trace c failed
+  obtain ⟨out, scheduled, value, _⟩ := realize c env native result
+  exact ⟨out, events, scheduled, value, bound, footprint⟩
 #print axioms equal
 end bls_fp_sqrt
 end Crypto.BlsFpSqrt.X86_64.Standard

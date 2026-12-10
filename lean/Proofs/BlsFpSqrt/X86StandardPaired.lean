@@ -8,7 +8,7 @@ open Crypto.X25519.Mul.X86_64 (publicEvents)
 
 def instructionBound : Nat := 512000
 
-private theorem tail_count (s : Cpu) (ok : Bool) :
+theorem tail_count (s : Cpu) (ok : Bool) :
     (publicEvents decisionProgram s ++ publicEvents (tailProgram ok) (chosen s) ++ []).length ≤ 1000 := by
   simp only [List.length_append, List.length_nil, Nat.add_zero, Crypto.BlsFpPow.X86_64.observation_count]
   cases ok <;> decide +kernel
