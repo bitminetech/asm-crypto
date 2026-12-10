@@ -1,4 +1,5 @@
 import Proofs.BlsG1Mul.X86StandardSelectLoop
+import Proofs.BlsG1Double.Representation
 
 namespace Crypto.BlsG1Mul.Standard.X86_64
 open X86
@@ -98,6 +99,37 @@ theorem selector_final_words {s out : Cpu} {bit : Bool}
     writeWords_word (byteView s.mem) (s.regs.get .rsp + 144#64) (selectedWord s bit) 18 i.val i.isLt (by decide)
 
 #print axioms selector_final_words
+
+theorem selector_final_point {s out : Cpu} {bit : Bool}
+    (memory : byteView out.mem =
+      writeWords (byteView s.mem) (s.regs.get .rsp + 144#64) (selectedWord s bit) 18) :
+    Crypto.BlsG1Double.pointValue (byteView out.mem) (s.regs.get .rsp + 144#64) =
+      Crypto.BlsG1Double.pointValue (byteView s.mem)
+        (if bit then s.regs.get .rbp else s.regs.get .rsp + 144#64) := by
+  have words := selector_final_words memory
+  have w0 := words ⟨0, by decide⟩
+  have w1 := words ⟨1, by decide⟩
+  have w2 := words ⟨2, by decide⟩
+  have w3 := words ⟨3, by decide⟩
+  have w4 := words ⟨4, by decide⟩
+  have w5 := words ⟨5, by decide⟩
+  have w6 := words ⟨6, by decide⟩
+  have w7 := words ⟨7, by decide⟩
+  have w8 := words ⟨8, by decide⟩
+  have w9 := words ⟨9, by decide⟩
+  have w10 := words ⟨10, by decide⟩
+  have w11 := words ⟨11, by decide⟩
+  have w12 := words ⟨12, by decide⟩
+  have w13 := words ⟨13, by decide⟩
+  have w14 := words ⟨14, by decide⟩
+  have w15 := words ⟨15, by decide⟩
+  have w16 := words ⟨16, by decide⟩
+  have w17 := words ⟨17, by decide⟩
+  cases bit <;>
+    simp_all [Crypto.BlsG1Double.pointValue, Crypto.BlsFp2Mul.fieldValue,
+      Crypto.BlsFpNeg.ARM64.readWords, BitVec.add_assoc]
+
+#print axioms selector_final_point
 
 #print axioms selector_prefix_memory
 end Crypto.BlsG1Mul.Standard.X86_64
