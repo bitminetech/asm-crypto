@@ -667,8 +667,7 @@ LOCAL_FUNCTION crypto_bls_fp_sign_bit
     setc    %al
     movzbl  %al, %eax
     mov     %rax, (%rbx)
-    xor     %eax, %eax
-    nop
+    and     $0, %eax
     LEAVE   FG_SIZE
 END_FUNCTION crypto_bls_fp_sign_bit
 
