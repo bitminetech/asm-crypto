@@ -69,7 +69,7 @@ structure Invocation.Environment {base : Addr} (c : Invocation base) where
   event : Nat → CPU → AccessEvent
   permitted : ∀ tick state, EnvironmentAccess (callScope base c.cpu) (event tick state)
 
-private theorem Invocation.codeRights {base : Addr} (c : Invocation base) :
+theorem Invocation.codeRights {base : Addr} (c : Invocation base) :
     CodeGrants instructions base c.cpu := by
   have length : byteLength instructions = 668 := by decide +kernel
   have aligned := c.baseAligned
@@ -86,7 +86,7 @@ private theorem aligned_scratch (s : CPU) (aligned : (s.reg 2#5).toNat % 16 = 0)
   have bound := (s.reg 2#5).isLt
   omega
 
-private theorem Invocation.grants {base : Addr} (c : Invocation base) : Grants (Crypto.Poly1305.RISCV64.execute argumentPermutation c.cpu) := by
+theorem Invocation.grants {base : Addr} (c : Invocation base) : Grants (Crypto.Poly1305.RISCV64.execute argumentPermutation c.cpu) := by
   have left : c.cpu.mem.canRead (leftAddr c.cpu) 32 = true := by
     simpa only [BitVec.add_zero] using caller_region_read _ _ c.leftExtent c.leftReadable 0 32 (by change 0 + 32 ≤ 32; decide)
   have right : c.cpu.mem.canRead (rightAddr c.cpu) 32 = true := by
