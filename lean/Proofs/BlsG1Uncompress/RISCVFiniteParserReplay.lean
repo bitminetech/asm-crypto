@@ -58,6 +58,42 @@ theorem finite_parser_paired {base : Addr} (s t : CPU)
 
 attribute [local irreducible] execute runCopy
 
+
+theorem finite_prepared_stack (s : CPU) (access : FiniteCopyAccess s) :
+    (finitePrepared s).reg 2#5 = s.reg 2#5 := by
+  have clearStack (u : CPU) : (execute clearFlags u).reg 2#5 = u.reg 2#5 := by
+    simp (config := {decide := true}) [clearFlags, execute, insn,
+      Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.scalar,
+      Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+      Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
+      Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance]
+  exact (clearStack _).trans (copied_encoding s access.sourceValid access.destValid access.separate).2
+
+theorem finite_parser_registers (base : Addr) (s : CPU) (access : FiniteCopyAccess s) :
+    (finiteParserEntered base s).reg 10#5 = s.reg 2#5 + 144#64 ∧
+    (finiteParserEntered base s).reg 11#5 = s.reg 2#5 ∧
+    (finiteParserEntered base s).reg 2#5 = s.reg 2#5 ∧
+    (finiteParserEntered base s).reg 1#5 = parserResume base ∧
+    (finiteParserEntered base s).pc = parserTarget base := by
+  have callRegs (u : CPU) :
+      ({u.put 1#5 (parserResume base) with pc := parserTarget base} : CPU).reg 10#5 = u.reg 10#5 ∧
+      ({u.put 1#5 (parserResume base) with pc := parserTarget base} : CPU).reg 11#5 = u.reg 11#5 ∧
+      ({u.put 1#5 (parserResume base) with pc := parserTarget base} : CPU).reg 2#5 = u.reg 2#5 ∧
+      ({u.put 1#5 (parserResume base) with pc := parserTarget base} : CPU).reg 1#5 = parserResume base := by
+    simp (config := {decide := true}) [Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put, Vector.getElem_set]
+  have regs := callRegs (finiteParserSetup s)
+  have setup := parser_setup_effect (finitePrepared s)
+  have stack := finite_prepared_stack s access
+  constructor
+  · rw [finiteParserEntered, regs.1, finiteParserSetup, setup.source, stack]
+  constructor
+  · rw [finiteParserEntered, regs.2.1, finiteParserSetup, setup.destination, stack]
+  constructor
+  · rw [finiteParserEntered, regs.2.2.1, finiteParserSetup, setup.stack, stack]
+  constructor
+  · exact regs.2.2.2
+  · rfl
+
 theorem finite_parser_encoding (base : Addr) (s : CPU) (access : FiniteCopyAccess s) :
     (Crypto.BlsFpNeg.ARM64.readWords (finiteParserEntered base s).mem
       ((finiteParserEntered base s).reg 10#5)).bytes =
