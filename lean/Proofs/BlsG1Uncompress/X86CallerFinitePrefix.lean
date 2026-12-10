@@ -65,6 +65,8 @@ structure FinitePrefixFacts (fast : Bool) (base : Val) (rights : Authority) (s :
   access : ProfileFiniteAccess fast (callerAuthority fast base s rights) (callerFiniteState s)
   preMaskLive : (callerFiniteState s).ms = none
   input : (callerFiniteState s).regs.get .rbx = s.regs.get .rdi
+  encoding : Crypto.BlsG1Uncompress.ARM64.readMemoryBytes
+    (Crypto.X86_64.byteView (callerFiniteState s).mem) ((callerFiniteState s).regs.get .rbx) = callerEncoded s
 
 theorem masked_parser_stage {fast : Bool} {base : Val} {rights : Authority} {s t : Cpu}
     (pc : t.rip = base + 0x117#64) (live : t.ms = none)
@@ -91,6 +93,17 @@ theorem caller_header_pointers (s : Cpu) (live : s.ms = none) :
     (step readHeader (execute capture s)).regs.get .rbp = _
   rw [h.registers]
   simp [Regs.get_set_ne, c.input, c.output]
+
+theorem caller_encoding_preserved {fast : Bool} {base : Val} {rights : Authority} {s t : Cpu} {events}
+    (resources : CallerResources fast base rights s)
+    (path : LinkedReplay (completeFamily fast base) (callerAuthority fast base s rights) s events t) :
+    Crypto.BlsG1Uncompress.ARM64.readMemoryBytes (Crypto.X86_64.byteView t.mem) (s.regs.get .rdi) =
+      callerEncoded s := by
+  apply Vector.ext
+  intro i fits
+  simp only [callerEncoded, Crypto.BlsG1Uncompress.ARM64.readMemoryBytes,
+    Vector.getElem_ofFn, Crypto.X86_64.byteView_read]
+  rw [path.keeps_unwritable _ (caller_read_input resources i fits).2.2]
 
 theorem caller_finite_prefix_paired {fast : Bool} {base : Val} {rightsA rightsB : Authority} {a b : Cpu}
     (left : CallerResources fast base rightsA a) (right : CallerResources fast base rightsB b)
@@ -134,6 +147,7 @@ theorem caller_finite_prefix_paired {fast : Bool} {base : Val} {rightsA rightsB 
   obtain ⟨spA', posA, activeA⟩ := masked_parser_stage pcA stillA spA accessA
   obtain ⟨spB', posB, activeB⟩ := masked_parser_stage pcB stillB spB accessB
   exact ⟨_, pathA.append (wrapper_in_complete enterA), pathB.append (wrapper_in_complete enterB),
-    ⟨spA', posA, activeA, accessA, stillA, ptrA⟩, ⟨spB', posB, activeB, accessB, stillB, ptrB⟩⟩
+    ⟨spA', posA, activeA, accessA, stillA, ptrA, by rw [ptrA]; exact caller_encoding_preserved left pathA⟩,
+    ⟨spB', posB, activeB, accessB, stillB, ptrB, by rw [ptrB]; exact caller_encoding_preserved right pathB⟩⟩
 
 end Crypto.BlsG1Uncompress.X86_64
