@@ -1251,11 +1251,32 @@ BLS_FP_CANONICAL = BlsFpCanonicalProof(
 
 
 def check_bls_fp_from_bytes_artifacts(build, nm, root):
-    from check_bls_fp_from_bytes_linked_images import check
-    return check(build, nm, root)
+    from check_bls_fp_from_bytes_standard_images import check
+    baseline = check(build, nm, root)
+    accelerated = check(build, nm, root, accelerated=True)
+    expected = {f"{os_name}-{isa}" for os_name in ("linux", "windows", "macos")
+                for isa in ("arm64", "x86_64")} | {"linux-riscv64"}
+    if set(baseline) != expected or set(accelerated) != expected - {"linux-riscv64"}:
+        raise ValueError("BLS Fp parser requires seven baseline and six accelerated images")
+    return {**baseline, "accelerated": accelerated}
 
 
-BLS_FP_FROM_BYTES = Proof(
+class BlsFpFromBytesProof(Proof):
+    @property
+    def claims(self):
+        suffix = {"ARM64": "StandardARM64", "X86_64": "StandardX86_64",
+                  "RISCV64": "StandardRISCV64"}
+        return {target: {"profile": profile, "theorems": {"crypto_bls_fp_from_bytes":
+                f"Crypto.BlsFpFromBytes.{suffix[isa]}.bls_fp_from_bytes_standard.equal"}}
+                for target, (isa, profile) in self.targets.items()}
+
+    @property
+    def theorems(self):
+        return super().theorems | {
+            "Crypto.BlsFpFromBytes.StandardADXX86_64.bls_fp_from_bytes_standard.equal"}
+
+
+BLS_FP_FROM_BYTES = BlsFpFromBytesProof(
     "bls-fp-from-bytes", "BlsFpFromBytes", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_from_bytes",), check_bls_fp_from_bytes_artifacts, KECCAK.targets,
     module="BlsFpFromBytesEqual", review_name="bls-fp-from-bytes",
@@ -1813,6 +1834,10 @@ def expected_statement(proof=HMAC):
     examples = []
     theorems = dict.fromkeys(theorem for claim in proof.claims.values() for theorem in claim["theorems"].values())
     for theorem in theorems:
+        requirements = theorem.removesuffix(".equal") + ".requirements"
+        examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
+    if proof.name == "bls-fp-from-bytes":
+        theorem = "Crypto.BlsFpFromBytes.StandardADXX86_64.bls_fp_from_bytes_standard.equal"
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
     if proof.name == "p256-public-key":
