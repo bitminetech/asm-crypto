@@ -85,7 +85,7 @@ private theorem restore_pow_wrapper {scope : BorrowScope} {base : Addr} {small o
     exact ⟨final, .step decoded pc (widen_loaded scope code) (widen_placement scope placed) realOperand rest, equal,
       fun p away => (frame p away).trans (pow_frame scope actual op rights p away)⟩
 
-private theorem restore_poly {scope : BorrowScope} {base : Addr} {bytes : List (Array UInt8)}
+theorem restore_poly {scope : BorrowScope} {base : Addr} {bytes : List (Array UInt8)}
     {small output : CPU} {ops : List Crypto.Poly1305.RISCV64.Op} {events : List (List Access)}
     (walk : Crypto.Poly1305.RISCV64.Replay bytes base small ops events output)
     (actual : CPU) (same : small = view scope actual) :

@@ -15,8 +15,18 @@ noncomputable def squareInvocation {base : Addr} (c : Invocation base) {s : CPU}
     Crypto.BlsFpMul.RISCV64.StandardCall.Invocation (calleeBase base 1) := by
   let q := squareEntry base s
   let inner := narrowedSquare base s
-  have ⟨vs, vo, vl, vr, vc⟩ := square_view_regions base s
-  have ⟨ss, so, sl, sr, sc⟩ := square_regions pow
+  have views := square_view_regions base s
+  have vs := views.1
+  have vo := views.2.1
+  have vl := views.2.2.1
+  have vr := views.2.2.2.1
+  have vc := views.2.2.2.2
+  have regions := square_regions pow
+  have ss := regions.1
+  have so := regions.2.1
+  have sl := regions.2.2.1
+  have sr := regions.2.2.2.1
+  have sc := regions.2.2.2.2
   have st : stackRegion inner = productStack c.cpu := vs.trans ss
   have out : resultRegion inner = squareArea c.cpu := vo.trans so
   have left : leftRegion inner = candidateArea c.cpu := vl.trans sl
