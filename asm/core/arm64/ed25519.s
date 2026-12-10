@@ -76,7 +76,7 @@
 .endm
 
 .macro FADD d, a, b
-    OP      crypto_ed25519_fe_add, \d, \a, \b
+    OP      crypto_ed25519_fe_add, \a, \b, \d
 .endm
 
 .macro FSUB d, a, b
@@ -617,8 +617,8 @@ LOCAL_FUNCTION crypto_ed25519_point_add
     add     x1, sp, #PA_C
     adr     x2, 310f
     bl      crypto_ed25519_fe_mul
-    FMUL    PA_D, PA_P + 64, PA_Q + 64      /* D = Z1 * 2 * Z2 */
-    FADD    PA_D, PA_D, PA_D
+    FMUL    PA_T1, PA_P + 64, PA_Q + 64      /* D = Z1 * 2 * Z2 */
+    FADD    PA_D, PA_T1, PA_T1
     FSUB    PA_E, PA_B, PA_A
     FSUB    PA_F, PA_D, PA_C
     FADD    PA_G, PA_D, PA_C
@@ -664,8 +664,8 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     COPY128 x15, PD_P, x1, 0
     FMUL    PD_A, PD_P, PD_P                /* A = X1^2 */
     FMUL    PD_B, PD_P + 32, PD_P + 32      /* B = Y1^2 */
-    FMUL    PD_C, PD_P + 64, PD_P + 64      /* C = 2 * Z1^2 */
-    FADD    PD_C, PD_C, PD_C
+    FMUL    PD_T, PD_P + 64, PD_P + 64      /* C = 2 * Z1^2 */
+    FADD    PD_C, PD_T, PD_T
     FADD    PD_H, PD_A, PD_B                /* H = A + B */
     FADD    PD_T, PD_P, PD_P + 32           /* E = H - (X1 + Y1)^2 */
     FMUL    PD_T, PD_T, PD_T
@@ -785,11 +785,11 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     SETSMALL x15, DC_ZERO, 0
     SETSMALL x15, DC_ONE, 1
     FMUL    DC_U, DC_Y, DC_Y                /* u = y^2 - 1, v = d y^2 + 1 */
-    add     x0, sp, #DC_V
+    add     x0, sp, #DC_V3
     add     x1, sp, #DC_U
     adr     x2, 311f
     bl      crypto_ed25519_fe_mul
-    FADD    DC_V, DC_V, DC_ONE
+    FADD    DC_V, DC_V3, DC_ONE
     FSUB    DC_V3, DC_U, DC_ONE
     FMUL    DC_U, DC_V, DC_V               /* v^3, v^7 */
     FMUL    DC_U, DC_U, DC_V
@@ -1032,22 +1032,21 @@ LOCAL_FUNCTION crypto_ed25519_fe_mul
 END_FUNCTION crypto_ed25519_fe_mul
 
 /*
- * crypto_ed25519_fe_add(result, a, b): a + b mod p, below 2^256. A leaf:
+ * crypto_ed25519_fe_add(a, b, result): a + b mod p, below 2^256. A leaf:
  * the sum x3 to x6, b x7 to x10, the fold x11.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_add
     UNWIND_END_PROLOGUE
-    ldp     x3, x4, [x1]
-    ldp     x5, x6, [x1, #16]
-    ldp     x7, x8, [x2]
-    ldp     x9, x10, [x2, #16]
+    ldp     x3, x4, [x0]
+    ldp     x5, x6, [x0, #16]
+    ldp     x7, x8, [x1]
+    ldp     x9, x10, [x1, #16]
     adds    x3, x3, x7
     adcs    x4, x4, x8
     adcs    x5, x5, x9
     adcs    x6, x6, x10
-    cset    x11, hs                         /* 2^256 = 38 */
-    mov     x12, #38
-    mul     x11, x11, x12
+    mov     x12, #38                        /* 2^256 = 38 */
+    csel    x11, x12, xzr, hs
     adds    x3, x3, x11
     adcs    x4, x4, xzr
     adcs    x5, x5, xzr
@@ -1055,8 +1054,9 @@ LOCAL_FUNCTION crypto_ed25519_fe_add
     cset    x11, hs
     mul     x11, x11, x12
     add     x3, x3, x11
-    stp     x3, x4, [x0]
-    stp     x5, x6, [x0, #16]
+    stp     x3, x4, [x2]
+    stp     x5, x6, [x2, #16]
+    mov     x0, xzr
     ret
 END_FUNCTION crypto_ed25519_fe_add
 

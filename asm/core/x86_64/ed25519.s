@@ -73,7 +73,7 @@
 .endm
 
 .macro FADD d, a, b
-    OP      crypto_ed25519_fe_add, \d, \a, \b
+    OP      crypto_ed25519_fe_add, \a, \b, \d
 .endm
 
 .macro FSUB d, a, b
@@ -649,8 +649,8 @@ LOCAL_FUNCTION crypto_ed25519_point_add
     lea     PA_C(%rsp), %rsi
     lea     310f(%rip), %rdx
     call    crypto_ed25519_fe_mul
-    FMUL    PA_D, (PA_P + 64), (PA_Q + 64)  /* D = Z1 * 2 * Z2 */
-    FADD    PA_D, PA_D, PA_D
+    FMUL    PA_T1, (PA_P + 64), (PA_Q + 64)  /* D = Z1 * 2 * Z2 */
+    FADD    PA_D, PA_T1, PA_T1
     FSUB    PA_E, PA_B, PA_A
     FSUB    PA_F, PA_D, PA_C
     FADD    PA_G, PA_D, PA_C
@@ -695,8 +695,8 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     COPY128 %rsp, PD_P, %rsi, 0
     FMUL    PD_A, PD_P, PD_P                /* A = X1^2 */
     FMUL    PD_B, (PD_P + 32), (PD_P + 32)  /* B = Y1^2 */
-    FMUL    PD_C, (PD_P + 64), (PD_P + 64)  /* C = 2 * Z1^2 */
-    FADD    PD_C, PD_C, PD_C
+    FMUL    PD_T, (PD_P + 64), (PD_P + 64)  /* C = 2 * Z1^2 */
+    FADD    PD_C, PD_T, PD_T
     FADD    PD_H, PD_A, PD_B                /* H = A + B */
     FADD    PD_T, PD_P, (PD_P + 32)         /* E = H - (X1 + Y1)^2 */
     FMUL    PD_T, PD_T, PD_T
@@ -823,11 +823,11 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
 1:  SETSMALL %rsp, DC_ZERO, 0
     SETSMALL %rsp, DC_ONE, 1
     FMUL    DC_U, DC_Y, DC_Y                /* u = y^2 - 1, v = d y^2 + 1 */
-    lea     DC_V(%rsp), %rdi
+    lea     DC_V3(%rsp), %rdi
     lea     DC_U(%rsp), %rsi
     lea     311f(%rip), %rdx
     call    crypto_ed25519_fe_mul
-    FADD    DC_V, DC_V, DC_ONE
+    FADD    DC_V, DC_V3, DC_ONE
     FSUB    DC_V3, DC_U, DC_ONE
     FMUL    DC_U, DC_V, DC_V               /* v^3, v^7 */
     FMUL    DC_U, DC_U, DC_V
@@ -1084,32 +1084,33 @@ LOCAL_FUNCTION crypto_ed25519_fe_mul
 END_FUNCTION crypto_ed25519_fe_mul
 
 /*
- * crypto_ed25519_fe_add(result, a, b): a + b mod p, below 2^256. A leaf:
+ * crypto_ed25519_fe_add(a, b, result): a + b mod p, below 2^256. A leaf:
  * the sum r8 to r11.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_add
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
-    add     (%rdx), %r8
-    adc     8(%rdx), %r9
-    adc     16(%rdx), %r10
-    adc     24(%rdx), %r11
-    sbb     %rax, %rax                      /* 2^256 = 38 */
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
+    add     (%rsi), %r8
+    adc     8(%rsi), %r9
+    adc     16(%rsi), %r10
+    adc     24(%rsi), %r11
+    sbb     %eax, %eax                      /* 2^256 = 38 */
     and     $38, %eax
     add     %rax, %r8
     adc     $0, %r9
     adc     $0, %r10
     adc     $0, %r11
-    sbb     %rax, %rax
+    sbb     %eax, %eax
     and     $38, %eax
     add     %rax, %r8
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    mov     %r8, (%rdx)
+    mov     %r9, 8(%rdx)
+    mov     %r10, 16(%rdx)
+    mov     %r11, 24(%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_ed25519_fe_add
 
