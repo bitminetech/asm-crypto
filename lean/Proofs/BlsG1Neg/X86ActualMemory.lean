@@ -51,6 +51,50 @@ theorem copied_preserves_words (s : Cpu) (source src dst : Val)
   simpa [Crypto.BlsFpNeg.X86_64.Standard.memoryWords, Crypto.BlsFpNeg.ARM64.readWords,
     ← byteView_read64] using same
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+theorem prepared_y (s : Cpu) (live : s.ms = none)
+    (xSrcValid : (copyRegion (s.regs.get .rdi) 6).Valid)
+    (xDstValid : (copyRegion (s.regs.get .rsi) 6).Valid)
+    (zSrcValid : (copyRegion (s.regs.get .rdi + 96#64) 6).Valid)
+    (zDstValid : (copyRegion (s.regs.get .rsi + 96#64) 6).Valid)
+    (yValid : (copyRegion (s.regs.get .rdi + 48#64) 6).Valid)
+    (stackValid : (copyRegion (s.regs.get .rsp - 104#64) 6).Valid)
+    (xDisjoint : (copyRegion (s.regs.get .rdi) 6).Disjoint (copyRegion (s.regs.get .rsi) 6))
+    (zDisjoint : (copyRegion (s.regs.get .rdi + 96#64) 6).Disjoint (copyRegion (s.regs.get .rsi + 96#64) 6))
+    (yStack : (copyRegion (s.regs.get .rdi + 48#64) 6).Disjoint (copyRegion (s.regs.get .rsp - 104#64) 6))
+    (yX : (copyRegion (s.regs.get .rdi + 48#64) 6).Disjoint (copyRegion (s.regs.get .rsi) 6))
+    (yZ : (copyRegion (s.regs.get .rdi + 48#64) 6).Disjoint (copyRegion (s.regs.get .rsi + 96#64) 6))
+    (pushedPreserves : Crypto.BlsFpNeg.X86_64.Standard.memoryWords (pushed s) (s.regs.get .rdi + 48#64) =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords s (s.regs.get .rdi + 48#64)) :
+    Crypto.BlsFpNeg.X86_64.Standard.memoryWords (prepared s) (s.regs.get .rsp - 104#64) =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords s (s.regs.get .rdi + 48#64) := by
+  let m0 := (pushed s).mem
+  let m1 := Crypto.BlsG1Neg.X86_64.copiedMemory 6 m0 (s.regs.get .rdi) (s.regs.get .rsi)
+  let m2 := Crypto.BlsG1Neg.X86_64.copiedMemory 6 m1 (s.regs.get .rdi + 96#64) (s.regs.get .rsi + 96#64)
+  let y := s.regs.get .rdi + 48#64
+  let stack := s.regs.get .rsp - 104#64
+  have stage : Crypto.BlsFpNeg.X86_64.Standard.memoryWords
+      {s with mem := Crypto.BlsG1Neg.X86_64.copiedMemory 6 m2 y stack} stack =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords {s with mem := m2} y :=
+    copied_words {s with mem := m2} y stack yValid stackValid yStack
+  have keepZ : Crypto.BlsFpNeg.X86_64.Standard.memoryWords {s with mem := m2} y =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords {s with mem := m1} y :=
+    copied_preserves_words {s with mem := m1} y (s.regs.get .rdi + 96#64)
+      (s.regs.get .rsi + 96#64) yValid zSrcValid zDstValid zDisjoint yZ
+  have keepX : Crypto.BlsFpNeg.X86_64.Standard.memoryWords {s with mem := m1} y =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords {s with mem := m0} y :=
+    copied_preserves_words {s with mem := m0} y (s.regs.get .rdi) (s.regs.get .rsi)
+      yValid xSrcValid xDstValid xDisjoint yX
+  have memory := prefix_memory s live
+  have read := congrArg (fun m => Crypto.BlsFpNeg.X86_64.Standard.memoryWords {s with mem := m} stack) memory
+  have first : Crypto.BlsFpNeg.X86_64.Standard.memoryWords (prepared s) stack =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords
+        {s with mem := Crypto.BlsG1Neg.X86_64.copiedMemory 6 m2 y stack} stack := by
+    simpa only [Crypto.BlsFpNeg.X86_64.Standard.memoryWords, m0, m1, m2, y, stack, BitVec.add_zero] using read
+  exact first.trans (stage.trans (keepZ.trans (keepX.trans pushedPreserves)))
+
+#print axioms prepared_y
 #print axioms copied_preserves_words
 #print axioms copied_words
 #print axioms copied_word
