@@ -10,6 +10,30 @@ open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpSignBit.RISCV64.StandardCall
 open Crypto.BlsFpCanonical.RISCV64.StandardCall (savedReg)
 
+theorem sign_limbs_from_cells (m n : Crypto.RISCV64.Memory) (p : Addr)
+    (cells : ∀ i < 48, m.cells (p + BitVec.ofNat 64 i) = n.cells (p + BitVec.ofNat 64 i)) :
+    readLimbs m p = readLimbs n p := by
+  have each (off : Nat) (fits : off + 8 ≤ 48) : m.read64 (p + BitVec.ofNat 64 off) = n.read64 (p + BitVec.ofNat 64 off) := by
+    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+    intro i
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact cells (off + i.val) (by have := i.isLt; omega)
+  simp only [readLimbs]
+  have first := each 0 (by omega)
+  simp only [BitVec.add_zero] at first
+  rw [first, each 8 (by omega), each 16 (by omega), each 24 (by omega), each 32 (by omega), each 40 (by omega)]
+
+theorem sign_input_preserved {base : Addr} {s out : CPU} (h : StandardSignCaller base s)
+    (frame : ∀ p, ¬(scope base (signChild h).cpu).exclusive p → out.mem.cells p = s.mem.cells p)
+    (p : Addr) (inside : (inputRegion s).Contains p) : out.mem.cells p = s.mem.cells p := by
+  apply frame p
+  simp only [signChild, sign_scope_view]
+  change ¬((outputRegion s).Contains p ∨ (stackRegion s).Contains p)
+  intro exclusive
+  rcases exclusive with output | stack
+  · exact h.outputInput p ⟨output, inside⟩
+  · exact h.stackInput p ⟨stack, inside⟩
+
 theorem sign_standard_paired {base callerBase : Addr} {s t : CPU}
     {children : List (List (Array UInt8) × Addr)}
     (hs : StandardSignCaller base s) (ht : StandardSignCaller base t)

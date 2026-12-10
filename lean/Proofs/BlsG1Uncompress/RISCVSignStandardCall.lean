@@ -31,6 +31,8 @@ theorem sign_standard_call_trace {base : Addr} {s t : CPU}
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       outS.mem.read64 (s.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs s.mem (s.reg 2#5 + 48#64)).bytes ∧
       outT.mem.read64 (t.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs t.mem (t.reg 2#5 + 48#64)).bytes ∧
+      readLimbs outS.mem (s.reg 2#5 + 48#64) = readLimbs s.mem (s.reg 2#5 + 48#64) ∧
+      readLimbs outT.mem (t.reg 2#5 + 48#64) = readLimbs t.mem (t.reg 2#5 + 48#64) ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.pc = signStandardResume base ∧ outT.pc = signStandardResume base ∧
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
@@ -45,13 +47,25 @@ theorem sign_standard_call_trace {base : Addr} {s t : CPU}
   have link : (signStandardEntered base s).reg 1#5 = (signStandardEntered base t).reg 1#5 :=
     regsS.2.1.trans regsT.2.1.symm
   obtain ⟨a, preS, preT⟩ := sign_standard_entry_trace s t pcS pcT imageS imageT entryS entryT
-  obtain ⟨b, outS, outT, runS, runT, valueS, valueT, codeS, codeT, returnS, returnT, stackS, stackT, _, _, _, _⟩ :=
+  obtain ⟨b, outS, outT, runS, runT, valueS, valueT, codeS, codeT, returnS, returnT, stackS, stackT, _, _, frameS, frameT⟩ :=
     sign_standard_paired hs ht stackChild input output link signMember canonicalMember mulMember
   have pathS : ExtendedReplay base polyChildren scalarChildren s (a ++ b) outS := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (preS.linked.append runS) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   have pathT : ExtendedReplay base polyChildren scalarChildren t (a ++ b) outT := by
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly (preT.linked.append runT) (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
-  refine ⟨_, outS, outT, pathS, pathT, ?_, ?_, codeS, codeT,
+  have preservedS : readLimbs outS.mem (s.reg 2#5 + 48#64) = readLimbs s.mem (s.reg 2#5 + 48#64) := by
+    apply sign_limbs_from_cells
+    intro i hi
+    have hit := Crypto.ARM64.Imported.caller_region_contains_offset _ hs.inputValid i hi
+    have cell := sign_input_preserved hs frameS _ hit
+    simpa only [inputRegion, regsS.2.2.2.1, regsS.2.2.2.2.2] using cell
+  have preservedT : readLimbs outT.mem (t.reg 2#5 + 48#64) = readLimbs t.mem (t.reg 2#5 + 48#64) := by
+    apply sign_limbs_from_cells
+    intro i hi
+    have hit := Crypto.ARM64.Imported.caller_region_contains_offset _ ht.inputValid i hi
+    have cell := sign_input_preserved ht frameT _ hit
+    simpa only [inputRegion, regsT.2.2.2.1, regsT.2.2.2.2.2] using cell
+  refine ⟨_, outS, outT, pathS, pathT, ?_, ?_, preservedS, preservedT, codeS, codeT,
     returnS.trans regsS.2.1, returnT.trans regsT.2.1,
     stackS.trans regsS.2.2.1, stackT.trans regsT.2.2.1⟩
   · simpa only [inputRegion, outputRegion, regsS.2.2.2.1, regsS.2.2.2.2.1, regsS.2.2.2.2.2] using valueS

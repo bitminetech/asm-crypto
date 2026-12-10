@@ -31,6 +31,8 @@ theorem sign_after_extended {base : Addr} {s t readyS readyT : CPU}
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       outS.mem.read64 (s.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs readyS.mem (s.reg 2#5 + 48#64)).bytes ∧
       outT.mem.read64 (t.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs readyT.mem (t.reg 2#5 + 48#64)).bytes ∧
+      readLimbs outS.mem (s.reg 2#5 + 48#64) = readLimbs readyS.mem (s.reg 2#5 + 48#64) ∧
+      readLimbs outT.mem (t.reg 2#5 + 48#64) = readLimbs readyT.mem (t.reg 2#5 + 48#64) ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.pc = signStandardResume base ∧ outT.pc = signStandardResume base ∧
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
@@ -39,11 +41,11 @@ theorem sign_after_extended {base : Addr} {s t readyS readyT : CPU}
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
   have stack : readyS.reg 2#5 = readyT.reg 2#5 := stackS.trans (sameStack.trans stackT.symm)
-  obtain ⟨suffix, outS, outT, pathS, pathT, valueS, valueT, codeS, codeT, retS, retT, spS, spT⟩ :=
+  obtain ⟨suffix, outS, outT, pathS, pathT, valueS, valueT, preservedS, preservedT, codeS, codeT, retS, retT, spS, spT⟩ :=
     sign_standard_call_trace signMember canonicalMember mulMember pcS pcT is it es et stack callerS callerT
-  rw [stackS] at valueS
-  rw [stackT] at valueT
-  exact ⟨seen ++ suffix, outS, outT, runS.append pathS, runT.append pathT, valueS, valueT,
+  rw [stackS] at valueS preservedS
+  rw [stackT] at valueT preservedT
+  exact ⟨seen ++ suffix, outS, outT, runS.append pathS, runT.append pathT, valueS, valueT, preservedS, preservedT,
     codeS, codeT, retS, retT, spS.trans stackS, spT.trans stackT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

@@ -43,6 +43,8 @@ theorem sqrt_success_sign_after {base : Addr} {s t readyS readyT : CPU}
       ExtendedReplay base polyChildren scalarChildren t events outT ∧
       outS.mem.read64 (s.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs readyS.mem (s.reg 2#5 + 48#64)).bytes ∧
       outT.mem.read64 (t.reg 2#5 + 192#64) = Crypto.BlsFpSignBit.reference (readLimbs readyT.mem (t.reg 2#5 + 48#64)).bytes ∧
+      (readLimbs outS.mem (s.reg 2#5 + 48#64)).value = yS ∧
+      (readLimbs outT.mem (t.reg 2#5 + 48#64)).value = yT ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.pc = signStandardResume base ∧ outT.pc = signStandardResume base ∧
       outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
@@ -55,11 +57,14 @@ theorem sqrt_success_sign_after {base : Addr} {s t readyS readyT : CPU}
   have boundT : (readLimbs nextT.mem (nextT.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus := by
     rw [spT, memT, valueT]
     exact sqrt_reference_canonical rootT
-  obtain ⟨events, outS, outT, rs, rt, vs, vt, cs, ct, ps, pt, ss, st⟩ :=
+  obtain ⟨events, outS, outT, rs, rt, vs, vt, keepS, keepT, cs, ct, ps, pt, ss, st⟩ :=
     sign_after_extended signMember canonicalMember mulMember pathS pathT posS posT imageS imageT entryS entryT
       spS spT sameStack resS resT boundS boundT
   rw [memS] at vs
   rw [memT] at vt
-  exact ⟨events, outS, outT, rs, rt, vs, vt, cs, ct, ps, pt, ss, st⟩
+  rw [memS] at keepS
+  rw [memT] at keepT
+  exact ⟨events, outS, outT, rs, rt, vs, vt, (congrArg (·.value) keepS).trans valueS,
+    (congrArg (·.value) keepT).trans valueT, cs, ct, ps, pt, ss, st⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
