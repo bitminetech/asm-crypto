@@ -282,10 +282,10 @@ FUNCTION crypto_ed25519_sign
     mv      a2, s2
     addi    a3, sp, SG_RH
     call    crypto_ed25519_scalar_mul
-    addi    a0, s1, 32                      # S = r + k * a mod L
-    addi    a1, sp, SG_R
-    addi    a2, sp, SG_RH
-    mv      a3, s2
+    addi    a0, sp, SG_R                    # S = r + k * a mod L
+    addi    a1, sp, SG_RH
+    mv      a2, s2
+    addi    a3, s1, 32
     call    crypto_ed25519_scalar_add
     COPY32  s1, 0, sp, SG_RA
     li      a0, CRYPTO_OK
@@ -464,10 +464,10 @@ LOCAL_FUNCTION crypto_ed25519_scalar_reduce
     mv      a2, s1
     addi    a3, sp, 96
     call    crypto_ed25519_scalar_mul
-    mv      a0, sp
-    addi    a1, sp, 64
-    addi    a2, sp, 96
-    mv      a3, s1
+    addi    a0, sp, 64
+    addi    a1, sp, 96
+    mv      a2, s1
+    mv      a3, sp
     call    crypto_ed25519_scalar_add
     SETSMALL sp, 32, 1
     mv      a0, sp
@@ -566,73 +566,74 @@ LOCAL_FUNCTION crypto_ed25519_scalar_mul
     ret
 END_FUNCTION crypto_ed25519_scalar_mul
 
-/* crypto_ed25519_scalar_add(result, a, b, modulus): a + b mod m, for a, b < m. */
+/* crypto_ed25519_scalar_add(a, b, modulus, result): a + b mod m, for a, b < m; returns CRYPTO_OK. */
 LOCAL_FUNCTION crypto_ed25519_scalar_add
     UNWIND_END_PROLOGUE
-    ld      t0, 0(a1)                       # the sum in t0 to t3, carry t5
-    ld      t4, 0(a2)
+    ld      t0, 0(a0)                       # the sum in t0 to t3, carry t5
+    ld      t4, 0(a1)
     add     t0, t0, t4
     sltu    t5, t0, t4
-    ld      t1, 8(a1)
-    ld      t4, 8(a2)
+    ld      t1, 8(a0)
+    ld      t4, 8(a1)
     add     t1, t1, t4
     sltu    t6, t1, t4
     add     t1, t1, t5
     sltu    t5, t1, t5
     or      t5, t5, t6
-    ld      t2, 16(a1)
-    ld      t4, 16(a2)
+    ld      t2, 16(a0)
+    ld      t4, 16(a1)
     add     t2, t2, t4
     sltu    t6, t2, t4
     add     t2, t2, t5
     sltu    t5, t2, t5
     or      t5, t5, t6
-    ld      t3, 24(a1)
-    ld      t4, 24(a2)
+    ld      t3, 24(a0)
+    ld      t4, 24(a1)
     add     t3, t3, t4
     sltu    t6, t3, t4
     add     t3, t3, t5
     sltu    t5, t3, t5
     or      t5, t5, t6
-    ld      t4, 0(a3)                       # the sum - m in a4 to a7, borrow t6
+    ld      t4, 0(a2)                       # the sum - m in a4 to a7, borrow t6
     sltu    t6, t0, t4
     sub     a4, t0, t4
-    ld      t4, 8(a3)
-    sltu    a1, t1, t4
+    ld      t4, 8(a2)
+    sltu    a0, t1, t4
     sub     a5, t1, t4
-    sltu    a2, a5, t6
+    sltu    a1, a5, t6
     sub     a5, a5, t6
-    or      t6, a1, a2
-    ld      t4, 16(a3)
-    sltu    a1, t2, t4
+    or      t6, a0, a1
+    ld      t4, 16(a2)
+    sltu    a0, t2, t4
     sub     a6, t2, t4
-    sltu    a2, a6, t6
+    sltu    a1, a6, t6
     sub     a6, a6, t6
-    or      t6, a1, a2
-    ld      t4, 24(a3)
-    sltu    a1, t3, t4
+    or      t6, a0, a1
+    ld      t4, 24(a2)
+    sltu    a0, t3, t4
     sub     a7, t3, t4
-    sltu    a2, a7, t6
+    sltu    a1, a7, t6
     sub     a7, a7, t6
-    or      t6, a1, a2
-    sltu    a1, t5, t6                      # 1 when the sum is below m
-    addi    a1, a1, -1
-    xor     a2, a4, t0
-    and     a2, a2, a1
-    xor     t0, t0, a2
-    xor     a2, a5, t1
-    and     a2, a2, a1
-    xor     t1, t1, a2
-    xor     a2, a6, t2
-    and     a2, a2, a1
-    xor     t2, t2, a2
-    xor     a2, a7, t3
-    and     a2, a2, a1
-    xor     t3, t3, a2
-    sd      t0, 0(a0)
-    sd      t1, 8(a0)
-    sd      t2, 16(a0)
-    sd      t3, 24(a0)
+    or      t6, a0, a1
+    sltu    a0, t5, t6                      # 1 when the sum is below m
+    addi    a0, a0, -1
+    xor     a1, a4, t0
+    and     a1, a1, a0
+    xor     t0, t0, a1
+    xor     a1, a5, t1
+    and     a1, a1, a0
+    xor     t1, t1, a1
+    xor     a1, a6, t2
+    and     a1, a1, a0
+    xor     t2, t2, a1
+    xor     a1, a7, t3
+    and     a1, a1, a0
+    xor     t3, t3, a1
+    sd      t0, 0(a3)
+    sd      t1, 8(a3)
+    sd      t2, 16(a3)
+    sd      t3, 24(a3)
+    li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_ed25519_scalar_add
 

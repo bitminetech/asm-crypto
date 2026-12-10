@@ -197,10 +197,10 @@ FUNCTION crypto_ed25519_sign
     mov     x2, x21
     add     x3, sp, #SG_RH
     bl      crypto_ed25519_scalar_mul
-    add     x0, x20, #32                    /* S = r + k * a mod L */
-    add     x1, sp, #SG_R
-    add     x2, sp, #SG_RH
-    mov     x3, x21
+    add     x0, sp, #SG_R                   /* S = r + k * a mod L */
+    add     x1, sp, #SG_RH
+    mov     x2, x21
+    add     x3, x20, #32
     bl      crypto_ed25519_scalar_add
     mov     x15, sp
     COPY32  x20, 0, x15, SG_RA
@@ -385,10 +385,10 @@ LOCAL_FUNCTION crypto_ed25519_scalar_reduce
     mov     x2, x20
     add     x3, sp, #96
     bl      crypto_ed25519_scalar_mul
-    mov     x0, sp
-    add     x1, sp, #64
-    add     x2, sp, #96
-    mov     x3, x20
+    add     x0, sp, #64
+    add     x1, sp, #96
+    mov     x2, x20
+    mov     x3, sp
     bl      crypto_ed25519_scalar_add
     mov     x15, sp
     SETSMALL x15, 32, 1
@@ -489,20 +489,20 @@ LOCAL_FUNCTION crypto_ed25519_scalar_mul
     ret
 END_FUNCTION crypto_ed25519_scalar_mul
 
-/* crypto_ed25519_scalar_add(result, a, b, modulus): a + b mod m, for a, b < m. */
+/* crypto_ed25519_scalar_add(a, b, modulus, result): a + b mod m, for a, b < m; returns CRYPTO_OK. */
 LOCAL_FUNCTION crypto_ed25519_scalar_add
     UNWIND_END_PROLOGUE
-    ldp     x4, x5, [x1]
-    ldp     x6, x7, [x1, #16]
-    ldp     x8, x9, [x2]
-    ldp     x10, x11, [x2, #16]
+    ldp     x4, x5, [x0]
+    ldp     x6, x7, [x0, #16]
+    ldp     x8, x9, [x1]
+    ldp     x10, x11, [x1, #16]
     adds    x4, x4, x8
     adcs    x5, x5, x9
     adcs    x6, x6, x10
     adcs    x7, x7, x11
     adc     x12, xzr, xzr
-    ldp     x8, x9, [x3]
-    ldp     x10, x11, [x3, #16]
+    ldp     x8, x9, [x2]
+    ldp     x10, x11, [x2, #16]
     subs    x8, x4, x8
     sbcs    x9, x5, x9
     sbcs    x10, x6, x10
@@ -512,8 +512,9 @@ LOCAL_FUNCTION crypto_ed25519_scalar_add
     csel    x5, x9, x5, hs
     csel    x6, x10, x6, hs
     csel    x7, x11, x7, hs
-    stp     x4, x5, [x0]
-    stp     x6, x7, [x0, #16]
+    stp     x4, x5, [x3]
+    stp     x6, x7, [x3, #16]
+    mov     x0, #CRYPTO_OK
     ret
 END_FUNCTION crypto_ed25519_scalar_add
 

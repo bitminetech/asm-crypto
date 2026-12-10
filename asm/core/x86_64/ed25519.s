@@ -192,10 +192,10 @@ FUNCTION crypto_ed25519_sign
     mov     %r12, %rdx
     lea     SG_RH(%rsp), %rcx
     call    crypto_ed25519_scalar_mul
-    lea     32(%rbp), %rdi                  /* S = r + k * a mod L */
-    lea     SG_R(%rsp), %rsi
-    lea     SG_RH(%rsp), %rdx
-    mov     %r12, %rcx
+    lea     SG_R(%rsp), %rdi                /* S = r + k * a mod L */
+    lea     SG_RH(%rsp), %rsi
+    mov     %r12, %rdx
+    lea     32(%rbp), %rcx
     call    crypto_ed25519_scalar_add
     COPY32  %rbp, 0, %rsp, SG_RA
     mov     $CRYPTO_OK, %eax
@@ -369,10 +369,10 @@ LOCAL_FUNCTION crypto_ed25519_scalar_reduce
     mov     %rbp, %rdx
     lea     96(%rsp), %rcx
     call    crypto_ed25519_scalar_mul
-    mov     %rsp, %rdi
-    lea     64(%rsp), %rsi
-    lea     96(%rsp), %rdx
-    mov     %rbp, %rcx
+    lea     64(%rsp), %rdi
+    lea     96(%rsp), %rsi
+    mov     %rbp, %rdx
+    mov     %rsp, %rcx
     call    crypto_ed25519_scalar_add
     SETSMALL %rsp, 32, 1
     mov     %rsp, %rdi
@@ -514,36 +514,37 @@ LOCAL_FUNCTION crypto_ed25519_scalar_mul
     ret
 END_FUNCTION crypto_ed25519_scalar_mul
 
-/* crypto_ed25519_scalar_add(result, a, b, modulus): a + b mod m, for a, b < m. */
+/* crypto_ed25519_scalar_add(a, b, modulus, result): a + b mod m, for a, b < m; returns CRYPTO_OK. */
 LOCAL_FUNCTION crypto_ed25519_scalar_add
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
-    add     (%rdx), %r8
-    adc     8(%rdx), %r9
-    adc     16(%rdx), %r10
-    adc     24(%rdx), %r11
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
+    add     (%rsi), %r8
+    adc     8(%rsi), %r9
+    adc     16(%rsi), %r10
+    adc     24(%rsi), %r11
     mov     $0, %eax
     adc     $0, %rax
-    mov     %r8, (%rdi)                     /* the sum, then the sum - m when that does not borrow */
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
-    sub     (%rcx), %r8
-    sbb     8(%rcx), %r9
-    sbb     16(%rcx), %r10
-    sbb     24(%rcx), %r11
+    mov     %r8, (%rcx)                     /* the sum, then the sum - m when that does not borrow */
+    mov     %r9, 8(%rcx)
+    mov     %r10, 16(%rcx)
+    mov     %r11, 24(%rcx)
+    sub     (%rdx), %r8
+    sbb     8(%rdx), %r9
+    sbb     16(%rdx), %r10
+    sbb     24(%rdx), %r11
     sbb     $0, %rax
-    cmovc   (%rdi), %r8
-    cmovc   8(%rdi), %r9
-    cmovc   16(%rdi), %r10
-    cmovc   24(%rdi), %r11
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    cmovc   (%rcx), %r8
+    cmovc   8(%rcx), %r9
+    cmovc   16(%rcx), %r10
+    cmovc   24(%rcx), %r11
+    mov     %r8, (%rcx)
+    mov     %r9, 8(%rcx)
+    mov     %r10, 16(%rcx)
+    mov     %r11, 24(%rcx)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_ed25519_scalar_add
 

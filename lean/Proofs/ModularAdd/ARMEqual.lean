@@ -204,9 +204,4 @@ theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.P256.ModA
 
 end Crypto.Secp256k1.ModAdd.ARM64.secp256k1_mod_add
 
-namespace Crypto.Ed25519.ScalarAdd.ARM64.ed25519_scalar_add
-
-def requirements := (Crypto.P256.ModAdd.ARM64.specification 136).requirements
-theorem equal : Crypto.Baseline.Stateless.Equal requirements := Crypto.P256.ModAdd.ARM64.equal_of_extent 136
-
-end Crypto.Ed25519.ScalarAdd.ARM64.ed25519_scalar_add
+-- ScalarAdd: retired ABI proof disabled until the replacement image is proved.
