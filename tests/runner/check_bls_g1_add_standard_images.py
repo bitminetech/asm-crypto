@@ -10,7 +10,15 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_bls_g1_add_linked_images as old
 import check_bls_g1_add_select_images as selector
+
+# The existing doubling checker configures a shared legacy helper at import.
+# Save and restore that helper so another checker can run in the same process.
+_double_names = ("LEAF", "SIZES", "CALLEES", "ORDER")
+_legacy_double = {name: getattr(old.double, name) for name in _double_names}
 import check_bls_g1_double_standard_images as double
+_standard_double = {name: getattr(old.double, name) for name in _double_names}
+for _name, _value in _legacy_double.items():
+    setattr(old.double, _name, _value)
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "lean/Models/BlsG1AddStandardImage.lean"
@@ -61,14 +69,21 @@ def check(build, nm, root, *, generate=False):
     # Each checker independently verifies archive membership, linked child bodies,
     # child call targets, constants, and runner images for every profile.
     saved_members = double.add.artifacts.CORE_OBJECTS
+    saved_double = {name: getattr(old.double, name) for name in _double_names}
+    saved_mul_leaf, saved_mul_layout = double.mul.LEAF, double.mul.LAYOUT.copy()
     try:
         double.add.artifacts.CORE_OBJECTS = tuple(
             name + ".o" for name in ("sha256", "keccak", "hmac", "aes", "secp256k1", "chacha20",
                                      "x25519", "p256", "sha512", "ed25519", "bls12381"))
         chosen = selector.check(build, nm, root)
+        for name, value in _standard_double.items():
+            setattr(old.double, name, value)
         child = double.check(build, nm, root)
     finally:
         double.add.artifacts.CORE_OBJECTS = saved_members
+        double.mul.LEAF, double.mul.LAYOUT = saved_mul_leaf, saved_mul_layout
+        for name, value in saved_double.items():
+            setattr(old.double, name, value)
     expected = {f"{os_name}-{isa}" for isa in ("x86_64", "arm64", "riscv64")
                 for os_name in (("linux",) if isa == "riscv64" else ("linux", "windows", "macos"))}
     expected |= {name + "-sha" for name in expected if name != "linux-riscv64"}
