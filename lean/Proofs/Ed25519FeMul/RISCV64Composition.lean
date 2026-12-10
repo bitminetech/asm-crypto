@@ -12,7 +12,7 @@ open Crypto.X25519.Mul.RISCV64 (move exit)
 private theorem cpu_ext (s t : CPU) (pc : s.pc = t.pc) (regs : s.regs = t.regs) (mem : s.mem = t.mem) : s = t := by
   cases s; cases t; simp_all
 
-private theorem reserve_permutation (s : CPU) :
+theorem reserve_permutation (s : CPU) :
     execute ([scalar (.addi 2 2 (-64)) 2] ++ argumentPermutation) s =
       execute (argumentPermutation ++ [scalar (.addi 2 2 (-64)) 2]) s := by
   apply cpu_ext <;> simp (config := {decide := true}) [argumentPermutation, move, scalar, execute, Op.step,
