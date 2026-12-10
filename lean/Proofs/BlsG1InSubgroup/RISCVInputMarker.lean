@@ -86,6 +86,30 @@ theorem retire_input_marker {base : Addr} {s : CPU} {env : MemorySchedule (scope
     exact (List.mem_append.mp member).elim
       (fun h => firstAccess e h a happens) (fun h => lastAccess e h a happens)
 
+def inputMarked (s : CPU) : CPU :=
+  runDecoded inputMarker (Probe.inputZ.scanned (runDecoded (wrapperSpan 0 16) s))
+
+theorem input_marked_facts (s : CPU) :
+    (inputMarked s).reg 2#5 = s.reg 2#5 - 448#64 ∧
+    (inputMarked s).reg 9#5 = s.reg 10#5 ∧ (inputMarked s).reg 18#5 = s.reg 11#5 ∧
+    SavedImage s (inputMarked s) ∧
+    (inputMarked s).mem = (runDecoded (wrapperSpan 0 16) s).mem := by
+  let captured := runDecoded (wrapperSpan 0 16) s
+  let scanned := Probe.inputZ.scanned captured
+  have cap : CaptureEffect s captured := capture_effect s
+  have eqMem : (inputMarked s).mem = captured.mem :=
+    (input_marker scanned).2.1.trans (Probe.inputZ.scan_result captured).2.2
+  have retained (r : Crypto.RISCV64.Reg) (held : r ∈ wrapperRetained) (notMark : r ≠ 19#5) :
+      (inputMarked s).reg r = captured.reg r :=
+    (input_marker_retains scanned r held notMark).trans (Probe.inputZ.retains captured r held)
+  refine ⟨(retained _ (by decide) (by decide)).trans cap.stack,
+    (retained _ (by decide) (by decide)).trans cap.point,
+    (retained _ (by decide) (by decide)).trans cap.destination,?_,eqMem⟩
+  intro i
+  rw [eqMem]
+  exact capture_saved cap i
+
 #print axioms retire_input_marker
+#print axioms input_marked_facts
 
 end Crypto.BlsG1InSubgroup.RISCV64

@@ -6,7 +6,7 @@ open Crypto.BlsG1InSubgroup.Image (riscvInstructions)
 open Crypto.Baseline (BorrowScope CallAccess)
 open Crypto.RISCV64 (Addr CPU Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.RISCV64.SailPort
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
+open Crypto.HMACSHA256.RISCV64 (ScopedPermissions frameSlot)
 open Crypto.AES128CTR.RISCV64 (observations runDecoded)
 open Crypto.BlsG1Mul.Standard.RISCV64 (Image imagesAt EntryResources AmbientResult traceCount entryStack)
 open Crypto.BlsG1Double (coordinates pointValue pointRegion onCurve)
@@ -91,6 +91,25 @@ theorem retire_scalar_phase_pair {base : Addr} {again : Bool} {originalA origina
   · intro addr kept outsideStack outsidePoint
     exact (frameB addr kept outsideStack outsidePoint).trans (congrArg (·.cells addr) callB.memory)
 
+theorem scalar_phase_returns {base : Addr} {s out : CPU} {again : Bool} {p : G1 Fp}
+    (pc : s.pc = base + BitVec.ofNat 64 (scalarSetupOffset again))
+    (result : AmbientResult (runDecoded (scalarEntry again) s) out p) :
+    out.pc = base + BitVec.ofNat 64 (scalarCallOffset again + 4) ∧
+    out.reg 2#5 = s.reg 2#5 ∧ out.reg 3#5 = s.reg 3#5 ∧ out.reg 4#5 = s.reg 4#5 ∧
+    out.reg 9#5 = s.reg 9#5 ∧ out.reg 18#5 = s.reg 18#5 ∧ out.reg 19#5 = s.reg 19#5 := by
+  have entry := scalar_entry again base s pc
+  have checks : keeps (scalarEntry again) ([3#5,4#5,9#5,18#5,19#5] : List Crypto.RISCV64.Reg) = true := by
+    cases again <;> decide +kernel
+  have keep (r : Crypto.RISCV64.Reg) (held : r ∈ ([3#5,4#5,9#5,18#5,19#5] : List Crypto.RISCV64.Reg)) :=
+    keeps_regs checks s r held
+  have saved9 : out.reg 9#5 = (runDecoded (scalarEntry again) s).reg 9#5 := result.returns.saved ⟨2,by decide⟩
+  have saved18 : out.reg 18#5 = (runDecoded (scalarEntry again) s).reg 18#5 := result.returns.saved ⟨3,by decide⟩
+  have saved19 : out.reg 19#5 = (runDecoded (scalarEntry again) s).reg 19#5 := result.returns.saved ⟨4,by decide⟩
+  exact ⟨result.returns.pc.trans entry.link,result.returns.sp.trans entry.stack,
+    result.platform.1.trans (keep 3#5 (by decide)),result.platform.2.trans (keep 4#5 (by decide)),
+    saved9.trans (keep 9#5 (by decide)),saved18.trans (keep 18#5 (by decide)),saved19.trans (keep 19#5 (by decide))⟩
+
 #print axioms retire_scalar_phase_pair
+#print axioms scalar_phase_returns
 
 end Crypto.BlsG1InSubgroup.RISCV64
