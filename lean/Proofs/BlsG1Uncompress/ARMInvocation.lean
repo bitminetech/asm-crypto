@@ -60,7 +60,7 @@ structure Constants (base : Address) (m : Arm64.Memory) : Prop where
   radix : (readWords m (literalArea base .parserRadix).base).value = Crypto.BlsFpFromBytes.radixSquared
   directModulus : ∀ kind ∈ [Literal.parserModulus, .parserCompare, .multiplyModulus, .addModulus,
       .rootModulus, .signModulus, .signChildModulus, .negModulus], readWords m (literalArea base kind).base = Crypto.BlsFpNeg.modulusWords
-  mulInverse : ∀ kind ∈ [Literal.parserModulus, .multiplyModulus, .rootModulus, .signChildModulus],
+  mulInverse : ∀ kind ∈ [Literal.parserModulus, .multiplyModulus, .rootModulus, .signModulus, .signChildModulus],
     m.read64 ((literalArea base kind).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   exponent : (readWords m (literalArea base .rootExponent).base).value = Crypto.BlsFpSqrt.exponent
   rootOne : (readWords m (literalArea base .rootOne).base).value = Crypto.BlsFpPow.montgomeryOne
