@@ -16,7 +16,7 @@ from check_arm64_artifacts import require
 BINDER = square.BINDER
 LINKED = square.linked
 ROOT = Path(__file__).resolve().parents[2]
-LEAF = "crypto_bls_fp_canonical_standard"
+LEAF = "crypto_bls_fp_canonical"
 IMAGE = "lean/Models/BlsFpCanonicalStandardImage.lean"
 SIZES = {"arm64": 0x5c, "x86_64": 0x5d, "riscv64": 0x50}
 

@@ -634,23 +634,14 @@ LOCAL_FUNCTION crypto_bls_fp_from_bytes
     LEAVE   0, 48
 END_FUNCTION crypto_bls_fp_from_bytes
 
-/* crypto_bls_fp_canonical(result, a): the value of a (Montgomery form) as 6 little-endian limbs. */
-LOCAL_FUNCTION crypto_bls_fp_canonical
-    ENTER   0, 48
-    mov     x9, #1
-    stp     x9, xzr, [sp]
-    stp     xzr, xzr, [sp, #16]
-    stp     xzr, xzr, [sp, #32]
-    mov     x2, sp                          /* a * 1 / 2^384 */
-    bl      crypto_bls_fp_mul
-    LEAVE   0, 48
-END_FUNCTION crypto_bls_fp_canonical
+
 
 /* crypto_bls_fp_to_bytes(bytes, a): the 48 big-endian bytes of a (Fp.toBytesBE). */
 LOCAL_FUNCTION crypto_bls_fp_to_bytes
     ENTER   0, 48
     mov     x19, x0
-    mov     x0, sp
+    mov     x0, x1
+    mov     x1, sp
     bl      crypto_bls_fp_canonical
     ldp     x9, x10, [sp]
     ldp     x11, x12, [sp, #16]
@@ -674,7 +665,8 @@ END_FUNCTION crypto_bls_fp_to_bytes
 LOCAL_FUNCTION crypto_bls_fp_sign_bit
     ENTER   0, 48
     mov     x19, x0
-    mov     x0, sp
+    mov     x0, x1
+    mov     x1, sp
     bl      crypto_bls_fp_canonical
     ldp     x3, x4, [sp]
     ldp     x5, x6, [sp, #16]
@@ -3163,12 +3155,12 @@ LOCAL_FUNCTION crypto_bls_fp2_sgn0
     ENTER   0, SG_SIZE
     mov     x19, x0
     mov     x20, x1
-    C2      crypto_bls_fp_canonical, sp, SG_C, x20, 0
+    C2      crypto_bls_fp_canonical, x20, 0, sp, SG_C
     ldr     x21, [sp, #SG_C]
     and     x21, x21, #1                    /* s0 */
     IS_ZERO sp, SG_C, 48
     cset    x22, eq                         /* z0 */
-    C2      crypto_bls_fp_canonical, sp, SG_C, x20, 48
+    C2      crypto_bls_fp_canonical, x20, 48, sp, SG_C
     ldr     x9, [sp, #SG_C]
     and     x9, x9, x22                     /* z0 and s1 */
     orr     x9, x9, x21
@@ -8195,8 +8187,8 @@ END_FUNCTION crypto_bls_fp_neg
 896:
     BLS_FP_MODULUS
 
-/* Staged common ABI: crypto_bls_fp_canonical_standard(a, result). */
-LOCAL_FUNCTION crypto_bls_fp_canonical_standard
+/* Staged common ABI: crypto_bls_fp_canonical(a, result). */
+LOCAL_FUNCTION crypto_bls_fp_canonical
     ENTER   0, 48
     mov     x9, #1
     stp     x9, xzr, [sp]
@@ -8206,4 +8198,4 @@ LOCAL_FUNCTION crypto_bls_fp_canonical_standard
     mov     x1, sp
     bl      crypto_bls_fp_mul_standard
     LEAVE   0, 48
-END_FUNCTION crypto_bls_fp_canonical_standard
+END_FUNCTION crypto_bls_fp_canonical

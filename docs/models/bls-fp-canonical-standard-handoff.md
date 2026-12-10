@@ -1,25 +1,18 @@
-# Staged Fp canonical conversion
+# Retired Fp canonical conversion
 
-The staged private entry takes (a, result), requires a canonical 48-byte Montgomery
-input and a separate 48-byte output, and returns CRYPTO_OK. It calls the staged
-multiplier on (a, stack-resident one, result). Separate equal roots compile
-for ARM64, RV64, x86 baseline, and x86 ADX; the linked-image checker covers
-seven baseline and six accelerated profiles. Exact-producer replay and external
-statement selection remain pending.
+The canonical symbol now uses (a, result), returns CRYPTO_OK, and calls the
+staged multiplier with (a, a stack-resident one, result). Its input and output
+are separate 48-byte aligned regions. The legacy implementation has been
+removed and the old canonical receipt is invalid for this image.
 
-## Direct incoming legacy callers
+Direct callers `crypto_bls_fp_to_bytes`, `crypto_bls_fp_sign_bit`, and both
+sites in `crypto_bls_fp2_sgn0` now pass their existing stack temporary as the
+second argument. They may ignore the status because the only supported valid
+call returns CRYPTO_OK. Their own legacy proof roots and linked-image receipts
+are stale and must not be reported as covering these migrated calls. Their
+scratch disjointness and enclosing alias obligations must be re-established.
+The parser is untouched. The G1Double staged symbol remains after staged Mul.
 
-- `crypto_bls_fp_to_bytes` converts into a 48-byte stack temporary before
-  storing the big-endian output. Migration must pass (a, temporary), check or
-  propagate status and preserve its own output/input alias contract.
-- `crypto_bls_fp_sign_bit` converts into a 48-byte stack temporary and compares
-  the canonical value against p minus itself before storing the result.
-  Migration has the same argument and status requirements.
-- `crypto_bls_fp2_sgn0` converts each of the two input coefficients in turn
-  into the same 48-byte stack temporary. Each call must pass the appropriate
-  coefficient first and temporary second, and handle status before reusing it.
-
-These callers' temporary output is separate from their input under their
-existing stack separation obligations. Their enclosing call contracts, stack
-bounds, frame/access proofs, linked-code bindings, and permitted aliasing must
-be revisited when they migrate. The old entry and callers remain unchanged.
+The ARM64, RV64, x86 baseline, and x86 ADX equality roots cover the actual
+canonical wrapper. Linked-image and fresh-kernel checks are needed on the
+exact selected producer before claiming a final receipt.

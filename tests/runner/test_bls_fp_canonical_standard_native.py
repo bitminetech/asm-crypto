@@ -93,14 +93,14 @@ def main():
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-extern uint64_t crypto_bls_fp_canonical_standard(const uint64_t *, uint64_t *);
+extern uint64_t crypto_bls_fp_canonical(const uint64_t *, uint64_t *);
 struct test { uint64_t a[6], expected[6]; };
 static const struct test tests[] = { ROWS };
 int main(void) {
   for (unsigned i = 0; i < sizeof(tests)/sizeof(tests[0]); ++i) {
     uint64_t a[6], out[8] = {UINT64_C(0xcafebabedeadbeef),0,0,0,0,0,0,UINT64_C(0x0123456789abcdef)};
     memcpy(a, tests[i].a, sizeof(a));
-    uint64_t status = crypto_bls_fp_canonical_standard(a, out+1);
+    uint64_t status = crypto_bls_fp_canonical(a, out+1);
     if (status != 0 || memcmp(out+1, tests[i].expected, sizeof(a)) ||
         memcmp(a, tests[i].a, sizeof(a)) || out[0] != UINT64_C(0xcafebabedeadbeef) ||
         out[7] != UINT64_C(0x0123456789abcdef)) {
@@ -125,9 +125,9 @@ int main(void) {
             original = obj.read_bytes()
             print(f'{args.isa} {member} object sha256={hashlib.sha256(original).hexdigest()}', flush=True)
             if args.isa == 'x86_64':
-                subprocess.run(['objcopy', '--globalize-symbol=crypto_bls_fp_canonical_standard', member], cwd=temp, check=True)
+                subprocess.run(['objcopy', '--globalize-symbol=crypto_bls_fp_canonical', member], cwd=temp, check=True)
             else:
-                globalize_elf_symbol(obj, 'crypto_bls_fp_canonical_standard')
+                globalize_elf_symbol(obj, 'crypto_bls_fp_canonical')
                 if len(original) != len(obj.read_bytes()):
                     raise ValueError('object size changed during symbol promotion')
             print(f'{args.isa} {profile} archive sha256={digest}', flush=True)

@@ -721,26 +721,14 @@ LOCAL_FUNCTION crypto_bls_fp_from_bytes
     LEAVE   48
 END_FUNCTION crypto_bls_fp_from_bytes
 
-/* crypto_bls_fp_canonical(result, a): the value of a (Montgomery form) as 6 little-endian limbs. */
-LOCAL_FUNCTION crypto_bls_fp_canonical
-    ENTER   48
-    li      t0, 1
-    sd      t0, 0(sp)
-    sd      zero, 8(sp)
-    sd      zero, 16(sp)
-    sd      zero, 24(sp)
-    sd      zero, 32(sp)
-    sd      zero, 40(sp)
-    mv      a2, sp                          # a * 1 / 2^384
-    call    crypto_bls_fp_mul
-    LEAVE   48
-END_FUNCTION crypto_bls_fp_canonical
+
 
 /* crypto_bls_fp_to_bytes(bytes, a): the 48 big-endian bytes of a (Fp.toBytesBE). */
 LOCAL_FUNCTION crypto_bls_fp_to_bytes
     ENTER   48
     mv      s1, a0
-    mv      a0, sp
+    mv      a0, a1
+    mv      a1, sp
     call    crypto_bls_fp_canonical
     .irp i, 0, 1, 2, 3, 4, 5
     ld      t0, 8*\i(sp)
@@ -756,7 +744,8 @@ END_FUNCTION crypto_bls_fp_to_bytes
 LOCAL_FUNCTION crypto_bls_fp_sign_bit
     ENTER   48
     mv      s1, a0
-    mv      a0, sp
+    mv      a0, a1
+    mv      a1, sp
     call    crypto_bls_fp_canonical
     ld      a2, 0(sp)
     ld      a3, 8(sp)
@@ -2109,12 +2098,12 @@ LOCAL_FUNCTION crypto_bls_fp2_sgn0
     ENTER   SG_SIZE
     mv      s1, a0
     mv      s2, a1
-    C2      crypto_bls_fp_canonical, sp, SG_C, s2, 0
+    C2      crypto_bls_fp_canonical, s2, 0, sp, SG_C
     ld      s3, SG_C(sp)
     andi    s3, s3, 1                       # s0
     IS_ZERO sp, SG_C, 48
     seqz    s4, t0                          # z0
-    C2      crypto_bls_fp_canonical, sp, SG_C, s2, 48
+    C2      crypto_bls_fp_canonical, s2, 48, sp, SG_C
     ld      t0, SG_C(sp)
     and     t0, t0, s4                      # z0 and s1
     or      t0, t0, s3
@@ -7403,8 +7392,8 @@ END_FUNCTION crypto_bls_fp_neg
 896:
     BLS_FP_MODULUS
 
-/* Staged common ABI: crypto_bls_fp_canonical_standard(a, result). */
-LOCAL_FUNCTION crypto_bls_fp_canonical_standard
+/* Staged common ABI: crypto_bls_fp_canonical(a, result). */
+LOCAL_FUNCTION crypto_bls_fp_canonical
     ENTER   48
     li      t0, 1
     sd      t0, 0(sp)
@@ -7417,4 +7406,4 @@ LOCAL_FUNCTION crypto_bls_fp_canonical_standard
     mv      a1, sp
     call    crypto_bls_fp_mul_standard
     LEAVE   48
-END_FUNCTION crypto_bls_fp_canonical_standard
+END_FUNCTION crypto_bls_fp_canonical

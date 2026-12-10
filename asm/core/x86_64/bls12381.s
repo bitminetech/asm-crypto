@@ -649,21 +649,7 @@ LOCAL_FUNCTION crypto_bls_fp_from_bytes
     LEAVE   FB_SIZE
 END_FUNCTION crypto_bls_fp_from_bytes
 
-/* crypto_bls_fp_canonical(result, a): the value of a (Montgomery form) as 6 little-endian limbs. */
-.set FN_ONE, 0
-.set FN_SIZE, 56
-LOCAL_FUNCTION crypto_bls_fp_canonical
-    ENTER   FN_SIZE
-    movq    $1, FN_ONE(%rsp)
-    movq    $0, FN_ONE+8(%rsp)
-    movq    $0, FN_ONE+16(%rsp)
-    movq    $0, FN_ONE+24(%rsp)
-    movq    $0, FN_ONE+32(%rsp)
-    movq    $0, FN_ONE+40(%rsp)
-    lea     FN_ONE(%rsp), %rdx              /* a * 1 / 2^384 */
-    call    crypto_bls_fp_mul
-    LEAVE   FN_SIZE
-END_FUNCTION crypto_bls_fp_canonical
+
 
 /* crypto_bls_fp_to_bytes(bytes, a): the 48 big-endian bytes of a (Fp.toBytesBE). */
 .set FT_N, 0
@@ -671,7 +657,8 @@ END_FUNCTION crypto_bls_fp_canonical
 LOCAL_FUNCTION crypto_bls_fp_to_bytes
     ENTER   FT_SIZE
     mov     %rdi, %rbx
-    lea     FT_N(%rsp), %rdi
+    mov     %rsi, %rdi
+    lea     FT_N(%rsp), %rsi
     call    crypto_bls_fp_canonical
     .irp i, 0, 1, 2, 3, 4, 5
     mov     FT_N+8*\i(%rsp), %rax
@@ -690,7 +677,8 @@ END_FUNCTION crypto_bls_fp_to_bytes
 LOCAL_FUNCTION crypto_bls_fp_sign_bit
     ENTER   FG_SIZE
     mov     %rdi, %rbx
-    lea     FG_Y(%rsp), %rdi
+    mov     %rsi, %rdi
+    lea     FG_Y(%rsp), %rsi
     call    crypto_bls_fp_canonical
     mov     900f(%rip), %rax                /* d = p - y */
     sub     FG_Y(%rsp), %rax
@@ -1952,13 +1940,13 @@ LOCAL_FUNCTION crypto_bls_fp2_sgn0
     ENTER   SG_SIZE
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    C2      crypto_bls_fp_canonical, %rsp, SG_C, %rbp, 0
+    C2      crypto_bls_fp_canonical, %rbp, 0, %rsp, SG_C
     mov     SG_C(%rsp), %r12
     and     $1, %r12d                       /* s0 */
     IS_ZERO %rsp, SG_C, 48
     setz    %al
     movzbl  %al, %r13d                      /* z0 */
-    C2      crypto_bls_fp_canonical, %rsp, SG_C, %rbp, 48
+    C2      crypto_bls_fp_canonical, %rbp, 48, %rsp, SG_C
     mov     SG_C(%rsp), %rax
     and     %r13, %rax                      /* z0 and s1 */
     or      %r12, %rax
@@ -7343,8 +7331,8 @@ END_FUNCTION crypto_bls_fp_neg
 896:
     BLS_FP_MODULUS
 
-/* Staged common ABI: crypto_bls_fp_canonical_standard(a, result). */
-LOCAL_FUNCTION crypto_bls_fp_canonical_standard
+/* Staged common ABI: crypto_bls_fp_canonical(a, result). */
+LOCAL_FUNCTION crypto_bls_fp_canonical
     ENTER   56
     movq    $1, 0(%rsp)
     movq    $0, 8(%rsp)
@@ -7356,4 +7344,4 @@ LOCAL_FUNCTION crypto_bls_fp_canonical_standard
     mov     %rsp, %rsi
     call    crypto_bls_fp_mul_standard
     LEAVE   56
-END_FUNCTION crypto_bls_fp_canonical_standard
+END_FUNCTION crypto_bls_fp_canonical

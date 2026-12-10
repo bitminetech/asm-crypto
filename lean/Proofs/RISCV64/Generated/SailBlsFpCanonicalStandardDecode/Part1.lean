@@ -31,7 +31,7 @@ private theorem agrees_16 (s : RegisterMachine)
 
 private theorem agrees_17 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.BlsFpCanonical.Standard.riscvInstructions) s 0x17 := by
-  sail_decode32 (0xca2ff0ef#32) in s under profile as polyInstruction
+  sail_decode32 (0xb02ff0ef#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.BlsFpCanonical.Standard.riscvInstructions[idx]!) 0x17)
 
 private theorem agrees_18 (s : RegisterMachine)
