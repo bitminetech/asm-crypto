@@ -18,6 +18,7 @@ from check_bls_fp12_cyclotomic_square_linked_images import calls
 ROOT = Path(__file__).resolve().parents[2]
 SIZES = {"x86_64": 707, "arm64": 456, "riscv64": 244}
 MODEL = ROOT / "lean/Models/BlsG1MulProfileImage.lean"
+INFINITY_MODEL = ROOT / "lean/Models/BlsG1MulInfinity.lean"
 ONE = (0x760900000002fffd, 0xebf4000bc40c0002, 0x5f48985753c758ba,
        0x77ce585370525745, 0x5c071a97a256ec6d, 0x15f65ec3fa80e493)
 INFINITY = struct.pack("<12Q", *(ONE + ONE)) + bytes(48)
@@ -90,10 +91,17 @@ def main(generate):
     if len(report) != 13:
         raise ValueError("unexpected profile count")
     generated = source(images)
+    infinity_source = ("namespace Crypto.BlsG1MulProfileImage\n\n"
+                       "def riscvInfinityBytes : Array UInt8 := #[\n  " +
+                       ", ".join(f"0x{byte:02x}" for byte in INFINITY) +
+                       "\n]\n\nend Crypto.BlsG1MulProfileImage\n")
     if generate:
         MODEL.write_text(generated)
+        INFINITY_MODEL.write_text(infinity_source)
     elif MODEL.read_text() != generated:
         raise ValueError("checked scalar profile image differs")
+    if INFINITY_MODEL.read_text() != infinity_source:
+        raise ValueError("checked infinity literal model differs")
     print(json.dumps(report, sort_keys=True))
 
 if __name__ == "__main__":
