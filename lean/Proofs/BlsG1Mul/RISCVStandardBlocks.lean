@@ -72,6 +72,12 @@ theorem checked_blocks (entry : Crypto.RISCV64.CPU) :
     checkFragment referenceImages .main 204 leave = true
   decide +kernel
 
+theorem pointers_checked (entry : Crypto.RISCV64.CPU) :
+    checkFragment (imagesAt entry) .main 36 (span 14 5) = true := by
+  change checkFragment referenceImages .main 36 (span 14 5) = true
+  decide +kernel
+
+#print axioms pointers_checked
 #print axioms complete_partition
 #print axioms checked_blocks
 end Crypto.BlsG1Mul.Standard.RISCV64
