@@ -37,4 +37,23 @@ def code : List Arm64.Instr :=
 theorem exact_code : StandardImage.arm64Instructions.mapM Crypto.Keccak256.ARM64.decodeChunk = some code := by
   decide +kernel
 
+
+def program := Crypto.Poly1305.ARM64.routineImage StandardImage.arm64Instructions
+
+theorem field_sites :
+    (List.zip Standard.stages StandardImage.arm64Calls).all
+      (fun (stage, offset) => Crypto.Poly1305.ARM64.checkStraightLine program (offset - 12) (arguments stage) &&
+        decide (Crypto.Poly1305.ARM64.decodeAt program offset = some (call (delta stage.operation) offset))) = true := by
+  decide +kernel
+
+theorem local_sites :
+    Crypto.Poly1305.ARM64.checkStraightLine program 0 capture = true ∧
+    Crypto.Poly1305.ARM64.checkStraightLine program 508 doubleArgs = true ∧
+    Crypto.Poly1305.ARM64.decodeAt program 516 = some (call StandardImage.arm64DoubleDelta 516) ∧
+    Crypto.Poly1305.ARM64.checkStraightLine program 520 selectArgs = true ∧
+    Crypto.Poly1305.ARM64.decodeAt program 532 = some (call StandardImage.arm64SelectDelta 532) ∧
+    Crypto.Poly1305.ARM64.checkStraightLine program 536 selectorResultCopy = true ∧
+    Crypto.Poly1305.ARM64.checkStraightLine program 616 release = true := by
+  decide +kernel
+
 end Crypto.BlsG1Add.Standard.ARM64

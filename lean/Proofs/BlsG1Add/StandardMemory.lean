@@ -35,4 +35,23 @@ theorem stage_output_disjoint {l : Layout} (valid : l.Valid) {stage : Stage}
   exact ⟨output_disjoint valid stage.output stage.left h.1,
     output_disjoint valid stage.output stage.right h.2⟩
 
+
+open Crypto.BlsFpNeg (Words)
+open Crypto.BlsFpNeg.ARM64 (writeWords)
+open Crypto.BlsFp2Mul (FieldWrite fieldValue)
+
+theorem effect_from_write {l : Layout} {stage : Stage} {before after backing : Arm64.Memory}
+    {answer : Words} (valid : l.Valid)
+    (memory : after = writeWords backing (workSlot l stage.output).base answer)
+    (frame : ∀ p, ¬l.spill.Contains p → backing.cells p = before.cells p)
+    (value : answer.value = stage.operation.residue (operandValue l before stage.left)
+      (operandValue l before stage.right)) : StageEffect l stage before after := by
+  have stores : FieldWrite backing after (workSlot l stage.output).base answer := by
+    rw [memory]
+    exact FieldWrite.of_store _ _ _ (workSlot_valid valid _)
+  refine ⟨?_, fun p noSpill noResult => (stores.outside p noResult).trans (frame p noSpill)⟩
+  unfold temporaryValue fieldValue
+  rw [stores.result]
+  exact value
+
 end Crypto.BlsG1Add.Standard
