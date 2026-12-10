@@ -7879,7 +7879,7 @@
         }
       },
       "linux-arm64-sha": {
-        "abi": "AAPCS64",
+        "abi": "AAPCS64 accelerated",
         "entries": [
           "crypto_bls_fp_pow"
         ],
@@ -7891,7 +7891,7 @@
         }
       },
       "linux-x86_64-sha": {
-        "abi": "System V AMD64",
+        "abi": "System V AMD64 accelerated",
         "entries": [
           "crypto_bls_fp_pow"
         ],
@@ -7903,7 +7903,7 @@
         }
       },
       "windows-arm64-sha": {
-        "abi": "AAPCS64",
+        "abi": "AAPCS64 accelerated",
         "entries": [
           "crypto_bls_fp_pow"
         ],
@@ -7915,7 +7915,7 @@
         }
       },
       "windows-x86_64-sha": {
-        "abi": "System V AMD64",
+        "abi": "System V AMD64 accelerated",
         "entries": [
           "crypto_bls_fp_pow"
         ],
@@ -7927,7 +7927,7 @@
         }
       },
       "macos-arm64-sha": {
-        "abi": "AAPCS64",
+        "abi": "AAPCS64 accelerated",
         "entries": [
           "crypto_bls_fp_pow"
         ],
@@ -7939,7 +7939,7 @@
         }
       },
       "macos-x86_64-sha": {
-        "abi": "System V AMD64",
+        "abi": "System V AMD64 accelerated",
         "entries": [
           "crypto_bls_fp_pow"
         ],
@@ -7958,12 +7958,13 @@
       ],
       "word_layout": "EthLib.Base.ByteOrder.ofLE"
     },
-    "image": "lean/Models/BlsFpPowStandardImage.lean and lean/Models/BlsFpPowStandardADXImage.lean",
+    "image": "lean/Models/BlsFpPowStandardImage.lean",
     "artifact_check": "tests/runner/check_bls_fp_pow_standard_linked_images.py",
     "runtime_binding": "The caller supplies aligned readable canonical 48-byte Montgomery base and public 48-byte little-endian exponent, and an aligned writable 48-byte result disjoint from both inputs; the inputs may overlap. Including the multiplication callee, the stack requirement is 944 bytes on x86-64 including its readable incoming return slot, 944 bytes below ARM64 entry SP, or 1008 bytes below RV64 entry SP. The loader binds the wrapper, six linked standard Montgomery multiplication calls, and the Montgomery-one literals. RV64 retires the linked images in Sail RAM.",
     "expected_manifest_variable": "BLS_FP_POW_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP_POW_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-bls-fp-pow.json"
+    "checked_targets_evidence": "build/verification/checked-equal-bls-fp-pow.json",
+    "accelerated_image": "lean/Models/BlsFpPowStandardADXImage.lean"
   },
   "bls_fp_from_bytes_equal": {
     "proof_id": "equal",
