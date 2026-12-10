@@ -18,7 +18,7 @@ EXPORT = 'crypto_ed25519_public_key'
 def check(build, nm, root):
     evidence = baseline_check(build, nm, root, member='ed25519.o', exported_name=EXPORT,
         leaf=LEAF, image='lean/Models/Ed25519SubImage.lean', layout=LAYOUT)
-    rv_source = (root / "lean/Proofs/Ed25519Sub/RISCV64Equal.lean").read_text()
+    rv_source = (root / "lean/Proofs/Ed25519Sub/RISCV64Ambient.lean").read_text()
     suffix = re.findall(r"suffix : call.cpu.mem.read16 \(base \+ 198#64\) = 0x([0-9a-f]{4})", rv_source)
     require(suffix == ["0001"], "RISC-V theorem fetch suffix differs")
     expected_tail = bytes.fromhex("0100")

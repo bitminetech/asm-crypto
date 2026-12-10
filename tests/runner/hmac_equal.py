@@ -347,11 +347,12 @@ def check_ed25519_fe_sub_artifacts(build, nm, root):
 class Ed25519SubProof(Proof):
     @property
     def claims(self):
-        claims = super().claims
+        claims = {}
         for target, (isa, profile) in self.targets.items():
+            theorem = {"crypto_ed25519_fe_sub": f"Crypto.Ed25519.Sub.{isa}.Standard.ed25519_fe_sub.equal"}
+            claims[target] = {"profile": profile, "theorems": theorem}
             if isa != "RISCV64":
-                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems":
-                    {"crypto_ed25519_fe_sub": f"Crypto.Ed25519.Sub.{isa}.ed25519_fe_sub.equal"}}
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": theorem}
         return claims
 
 
@@ -2128,6 +2129,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "ed25519-fe-sub":
+        return (ROOT / "tests/runner/lean/ExpectedEd25519FeSubAmbient.lean").read_text()
     if proof.name == "ed25519-fe-mul":
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeMulStandard.lean").read_text()
     if proof.name == "bls-fp-sqrt":
