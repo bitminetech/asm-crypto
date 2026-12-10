@@ -5,7 +5,9 @@ import hashlib
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_ed25519_fe_freeze_standard_native import globalize_elf_symbol
 
 ROOT = Path(__file__).resolve().parents[2]

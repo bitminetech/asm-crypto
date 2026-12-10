@@ -184,6 +184,13 @@ def object_code(path, os_name, size, nm, objdump, *, leaf=LEAF):
 
 
 def model_code(source, declaration, size):
+    if "." in declaration:
+        namespace, declaration = declaration.split(".", 1)
+        parts = source.split(f"namespace {namespace}\n")
+        require(len(parts) == 2, f"missing or ambiguous Lean namespace {namespace}")
+        sections = parts[1].split(f"end {namespace}\n")
+        require(len(sections) == 2, f"missing or ambiguous Lean namespace end {namespace}")
+        source = sections[0] + f"end {namespace}\n"
     match = re.search(rf"^def {declaration} : List \(Array UInt8\) := (.*?)(?=^def |^end )", source, re.M | re.S)
     require(match is not None, f"missing Lean image {declaration}")
     code = bytes(int(v, 16) for v in re.findall(r"0x([0-9a-f]{2})\b", match[1]))

@@ -228,5 +228,6 @@ if __name__ == "__main__":
     parser.add_argument("--linker", default="ld64.lld")
     parser.add_argument("--objdump", default="llvm-objdump")
     parser.add_argument("--retain", type=Path)
+    parser.add_argument("--member", choices=tuple(SYMBOLS), action="append")
     args = parser.parse_args()
-    print(json.dumps(check(args.build, args.nm, linker=args.linker, retain=args.retain, objdump=args.objdump), indent=2, sort_keys=True))
+    print(json.dumps(check(args.build, args.nm, linker=args.linker, retain=args.retain, objdump=args.objdump, members=args.member), indent=2, sort_keys=True))

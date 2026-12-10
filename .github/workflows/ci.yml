@@ -6044,6 +6044,7 @@ jobs:
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
             tests/runner/check_curve25519_sub_supporting_proofs.sh
+            tests/runner/check_ed25519_fe_sub_supporting_proofs.sh
           fi
       - name: Check externally pinned X25519 field subtraction equal
         if: vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != ''
