@@ -602,7 +602,7 @@ END_FUNCTION crypto_bls_fp_sqrt
 LOCAL_FUNCTION crypto_bls_fp_to_bytes
     ENTER   0, 48
     mov     x19, x1
-    nop
+    mov     x0, x0
     mov     x1, sp
     bl      crypto_bls_fp_canonical
     ldp     x9, x10, [sp]

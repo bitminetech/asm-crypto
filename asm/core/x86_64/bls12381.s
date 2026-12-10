@@ -631,8 +631,7 @@ LOCAL_FUNCTION crypto_bls_fp_to_bytes
     bswap   %rax
     mov     %rax, 40-8*\i(%rbx)
     .endr
-    xor     %eax, %eax
-    nop
+    and     $0, %eax
     LEAVE   FT_SIZE
 END_FUNCTION crypto_bls_fp_to_bytes
 
