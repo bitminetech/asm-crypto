@@ -24,7 +24,7 @@ structure ProductResult (base : Val) (site : CallerProduct) (start entry out : C
   frame : ∀ p, ¬(Region.mk (entry.regs.get .rsp - 56#64) 56).Contains p →
     ¬(Region.mk (entry.regs.get .rdx) 48).Contains p → out.mem.read p = entry.mem.read p
 
-private theorem product_output (out : Cpu) (answer : Words) (m : Arm64.Memory) (p : Val)
+theorem product_output (out : Cpu) (answer : Words) (m : Arm64.Memory) (p : Val)
     (written : byteView out.mem = writeWords m p (nthWord answer) 6) :
     readLimbs out.mem p = answer := by
   rw [native_limbs, written]

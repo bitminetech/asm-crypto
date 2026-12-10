@@ -12,7 +12,7 @@ open Crypto.BlsFpMul.X86_64 (readLimbs)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlices_disjoint)
 open Crypto.ARM64.Imported (caller_outside_delta write64_cells_outside)
 
-private theorem limbs_agree (m n : Mem) (p : Val) (valid : (Region.mk p 48).Valid)
+theorem limbs_agree (m n : Mem) (p : Val) (valid : (Region.mk p 48).Valid)
     (same : ∀ q, (Region.mk p 48).Contains q → m.read q = n.read q) :
     readLimbs m p = readLimbs n p := by
   rw [native_limbs, native_limbs]
@@ -21,7 +21,7 @@ private theorem limbs_agree (m n : Mem) (p : Val) (valid : (Region.mk p 48).Vali
   simp only [byteView, Arm64.Memory.ofFn]
   rw [same q held]
 
-private theorem write_link_frame (m : Mem) (p link : Val) (valid : (Region.mk p 8).Valid)
+theorem write_link_frame (m : Mem) (p link : Val) (valid : (Region.mk p 8).Valid)
     (addr : Val) (outside : ¬(Region.mk p 8).Contains addr) :
     (m.writeSize .q p link).read addr = m.read addr := by
   rw [← byteView_read, byteView_write64, ← byteView_read]
