@@ -96,10 +96,12 @@ theorem Invocation.childGrants {accelerated : Bool} {base : Val} (c : Invocation
 set_option maxRecDepth 8192 in
 theorem Invocation.childReplay {accelerated : Bool} {base : Val} (c : Invocation accelerated base)
     (code : loaded Crypto.BlsFpNeg.StandardImage.x86Instructions (childBase accelerated base) (called accelerated c.cpu)) :
-    ∃ events, LinkedReplay accelerated base c.authority (called accelerated c.cpu) events (afterFp accelerated c.cpu) := by
+    ∃ events, Crypto.BlsFpNeg.X86_64.Standard.ActualRules.Replay
+      Crypto.BlsFpNeg.StandardImage.x86Instructions (childBase accelerated base) c.authority
+      (called accelerated c.cpu) Crypto.BlsFpNeg.X86_64.Standard.fullCode events (afterFp accelerated c.cpu) := by
   have pub := call_public accelerated base c.cpu c.pc c.live c.childCanonical
   obtain ⟨events, replay⟩ := Crypto.BlsFpNeg.X86_64.Standard.ActualRules.entry_path pub.1 code pub.2.2.2.2.2 c.childGrants c.nonWritableCode
-  exact ⟨events, Replay.linked (r := .callee) replay⟩
+  exact ⟨events, replay⟩
 
 #print axioms Invocation.childReplay
 #print axioms Invocation.callReplay
