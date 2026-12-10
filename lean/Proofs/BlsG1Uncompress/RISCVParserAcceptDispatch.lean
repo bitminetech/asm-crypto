@@ -1,0 +1,47 @@
+import Proofs.BlsG1Uncompress.RISCVParserStatusReplay
+import Proofs.BlsG1Uncompress.RISCVFiniteParserAcceptPair
+
+set_option maxRecDepth 20000
+set_option maxHeartbeats 4000000
+
+namespace Crypto.BlsG1Uncompress.RISCV64
+open Crypto.RISCV64 (CPU Addr Access)
+open Crypto.Poly1305.RISCV64 (CodeGrants)
+open Crypto.BlsFp2Sgn0.RISCV64 (execute)
+
+theorem finite_parser_accept_dispatch_paired {base : Addr} {s t : CPU} {events : List (List Access)}
+    {children : List (List (Array UInt8) × Addr)}
+    (parserMember : (Crypto.BlsFpFromBytes.Standard.riscvInstructions, parserTarget base) ∈ children)
+    (mulMember : (Crypto.BlsFpMul.Standard.riscvInstructions,
+      Crypto.BlsFpFromBytes.StandardRISCV64.multiplyBase (parserTarget base)) ∈ children)
+    (accessS : FiniteCopyAccess s) (accessT : FiniteCopyAccess t)
+    (ps : FiniteParserPlacement base s) (pt : FiniteParserPlacement base t)
+    (rs : Replay base s events (finiteParserEntered base s))
+    (rt : Replay base t events (finiteParserEntered base t))
+    (sameStack : s.reg 2#5 = t.reg 2#5)
+    (goodS : (parserChild (finite_parser_caller accessS ps rs)).valid)
+    (goodT : (parserChild (finite_parser_caller accessT pt rt)).valid)
+    (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
+    (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t) :
+    ∃ seen left right,
+      LinkedReplay base children s seen left ∧ LinkedReplay base children t seen right ∧
+      left.pc = base + 0x106#64 ∧ right.pc = base + 0x106#64 := by
+  obtain ⟨a, b, d, x, y, z, firstS, secondS, outS, firstT, secondT, outT,
+    p1, p2, p3, q1, q2, q3, traces, statusS, statusT, pcS, pcT⟩ :=
+      finite_parser_accept_paired accessS accessT ps pt rs rt sameStack goodS goodT
+  have frontS := (((rs.linked (children := children)).append (child_linked parserMember p1)).append
+    (child_linked mulMember p2)).append (child_linked parserMember p3)
+  have frontT := (((rt.linked (children := children)).append (child_linked parserMember q1)).append
+    (child_linked mulMember q2)).append (child_linked parserMember q3)
+  obtain ⟨is, gs⟩ := frontS.keeps_wrapper imageS entryS
+  obtain ⟨it, gt⟩ := frontT.keeps_wrapper imageT entryT
+  obtain ⟨branchEvents, bs, bt, _⟩ := parser_status_paired outS outT pcS pcT (statusS.trans statusT.symm) is it gs gt
+  have equalEvents : ((events ++ a) ++ b) ++ d = ((events ++ x) ++ y) ++ z := by
+    simpa only [List.append_assoc] using congrArg (events ++ ·) traces
+  rw [← equalEvents] at frontT
+  exact ⟨((events ++ a) ++ b) ++ d ++ branchEvents,
+    execute [StatusSite.parse.branch] outS, execute [StatusSite.parse.branch] outT,
+    frontS.append bs.linked, frontT.append bt.linked,
+    parser_status_accept_pc outS pcS statusS, parser_status_accept_pc outT pcT statusT⟩
+
+end Crypto.BlsG1Uncompress.RISCV64
