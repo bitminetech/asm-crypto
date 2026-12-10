@@ -13,7 +13,7 @@ open Crypto.BlsFp2Mul (fieldRegion read_field_agree)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 
-private theorem path_read {base : Word} {s t : State} {events}
+theorem path_read {base : Word} {s t : State} {events}
     (path : LinkedExecution (wrapperImageAt base) s events t)
     (p : Word) (n : Nat) (read : s.mem.canRead p n = true) :
     t.mem.canRead p n = true := by
@@ -34,10 +34,10 @@ theorem path_write {base : Word} {s t : State} {events}
   | zero => rfl
   | succ n ih => simp only [Arm64.Memory.allPerm, path.keeps_permissions, ih]
 
-theorem FieldStageResult.outside_stack {base : Word} {step : FieldStep} {site : Nat}
+theorem FieldStageResult.outside_working {base : Word} {step : FieldStep} {site : Nat}
     {initial s t : State} (member : (step, site) ∈ xCalls ++ yCalls) (run : FieldStageResult step site base s t)
     (position : s.sp = initial.sp - 432#64) (valid : (fullStack initial).Valid)
-    (byte : Word) (outside : ¬ (fullStack initial).Contains byte) :
+    (byte : Word) (outside : ¬ (workingStack initial).Contains byte) :
     t.mem.cells byte = s.mem.cells byte := by
   have layout := List.all_eq_true.mp field_local_layout (step, site) member
   have fits : step.result.toNat + 48 ≤ 336 :=
@@ -45,14 +45,14 @@ theorem FieldStageResult.outside_stack {base : Word} {step : FieldStep} {site : 
   apply run.frame byte
   · intro hit
     have place : fieldRegion (s.sp + step.result.zeroExtend 64) = _ := local_field position step.result
-    rw [place] at hit
+    rw [place, ← slice_working] at hit
     apply outside
-    exact slice_inside _ _ _ valid (by change _ ≤ 2384; omega) (by decide) byte hit
+    exact slice_inside _ _ _ (working_valid valid) (by change _ ≤ 2288; omega) (by decide) byte hit
   · intro hit
     have place : fieldScratch s = _ := field_stack position
-    rw [place] at hit
+    rw [place, ← slice_working] at hit
     apply outside
-    exact slice_inside _ _ _ valid (by change 1952 ≤ 2384; decide) (by decide) byte hit
+    exact slice_inside _ _ _ (working_valid valid) (by change 1952 ≤ 2288; decide) (by decide) byte hit
 
 theorem FieldMemory.after {base : Word} {initial s t : State}
     {events} (memory : FieldMemory base initial s) (path : LinkedExecution (wrapperImageAt base) s events t) :

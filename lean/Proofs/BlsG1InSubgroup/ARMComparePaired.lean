@@ -29,7 +29,7 @@ structure ComparisonExit (base : Word) (initial s t : State) (prior : Arm64.Memo
   sp : t.sp = s.sp
   live : t.status = .Running
   zero : t.readReg64 .x0 = 0
-  frame : ∀ p, ¬ (fullStack initial).Contains p → prior.cells p = s.mem.cells p
+  frame : ∀ p, ¬ (workingStack initial).Contains p → prior.cells p = s.mem.cells p
 
 private theorem x_offsets : contiguous xCalls 176 256 := by simp [contiguous, xCalls]
 private theorem y_offsets : contiguous yCalls 352 432 := by simp [contiguous, yCalls]

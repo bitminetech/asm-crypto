@@ -11,6 +11,20 @@ open Crypto.BlsG1Double (pointRegion)
 open Crypto.BlsG1InSubgroup.Image
 
 def fullStack (s : State) : Region := ⟨s.sp - 2384#64, 2384⟩
+def workingStack (s : State) : Region := slice (fullStack s) 0 2288
+
+theorem working_inside {s : State} (valid : (fullStack s).Valid) (a : Word)
+    (here : (workingStack s).Contains a) : (fullStack s).Contains a :=
+  slice_inside _ _ _ valid (by change 2288 ≤ 2384; decide) (by decide) a here
+
+theorem working_valid {s : State} (valid : (fullStack s).Valid) : (workingStack s).Valid :=
+  slice_valid _ _ _ valid (by change 2288 ≤ 2384; decide) (by decide)
+
+theorem slice_working {s : State} (offset bytes : Nat) :
+    slice (workingStack s) offset bytes = slice (fullStack s) offset bytes := by
+  unfold workingStack slice
+  simp only [BitVec.add_zero]
+
 def savedStack (s : State) : Region := ⟨s.sp - 96#64, 96⟩
 def originalPoint (s : State) : Region := pointRegion (s.readReg64 .x0)
 def resultRegion (s : State) : Region := ⟨s.readReg64 .x1, 8⟩
@@ -22,6 +36,11 @@ theorem saved_slice (s : State) : savedStack s = slice (fullStack s) 2288 96 := 
   congr 1
   generalize s.sp = address
   bv_decide
+
+theorem saved_away {s : State} (valid : (fullStack s).Valid) :
+    (workingStack s).Disjoint (savedStack s) := by
+  rw [saved_slice]
+  exact slices_disjoint _ _ _ _ _ valid (by decide) (by change 2384 ≤ 2384; decide) (by decide) (by decide)
 
 theorem scalar_stack_slice {initial current : State} (placed : current.sp = initial.sp - 432#64) :
     BlsG1Mul.ARM64.Standard.outerStack current = slice (fullStack initial) 0 1952 := by

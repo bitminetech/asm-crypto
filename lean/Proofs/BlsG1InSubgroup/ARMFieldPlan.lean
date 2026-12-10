@@ -28,7 +28,9 @@ theorem FieldPlanContext.after {base : Word} {step : FieldStep} {site : Nat}
     (member : (step, site) ∈ xCalls ++ yCalls) (result : FieldStageResult step site base s t)
     (path : LinkedExecution (wrapperImageAt base) s events t) :
     FieldPlanContext base initial t := by
-  have frame := result.outside_stack member ctx.position ctx.memory.stackValid
+  have frame (a : Word) (h : ¬ (fullStack initial).Contains a) :=
+    result.outside_working member ctx.position ctx.memory.stackValid a (fun inside => h
+      (working_inside ctx.memory.stackValid a inside))
   refine ⟨result.sp.trans ctx.position, result.input.trans ctx.source,
     path.keeps_code ctx.loaded, ctx.memory.after path, ctx.mulResources.after path frame,
     ctx.addResources.after path frame, ?_, ?_, ctx.betaAligned, ctx.codeAligned⟩
@@ -71,7 +73,7 @@ structure FieldPlanResult (base : Word) (finish : Nat) (v : Values) (initial s t
   output : t.readReg64 .x20 = s.readReg64 .x20
   infinity : t.readReg64 .x21 = s.readReg64 .x21
   guard : t.readReg64 .x22 = s.readReg64 .x22
-  frame : ∀ p, ¬ (fullStack initial).Contains p → t.mem.cells p = s.mem.cells p
+  frame : ∀ p, ¬ (workingStack initial).Contains p → t.mem.cells p = s.mem.cells p
 
 private theorem plan_nil {base : Word} {initial s : State} {finish : Nat} {values : Values}
     (ctx : FieldPlanContext base initial s) (data : Realizes base s values)
@@ -87,7 +89,7 @@ private theorem plan_cons {base : Word} {initial s t out : State} {step : FieldS
   ⟨rest.ready, rest.values, rest.pc, rest.sp.trans stage.sp, rest.live,
     rest.input.trans stage.input, rest.output.trans stage.output,
     rest.infinity.trans stage.infinity, rest.guard.trans stage.guard,
-    fun a h => (rest.frame a h).trans (stage.outside_stack member ctx.position ctx.memory.stackValid a h)⟩
+    fun a h => (rest.frame a h).trans (stage.outside_working member ctx.position ctx.memory.stackValid a h)⟩
 
 theorem paired_field_plan {base : Word} {initialS initialT s t : State}
     {valuesS valuesT resultS resultT : Values} (plan : List (FieldStep × Nat)) {start finish : Nat}
