@@ -2063,6 +2063,17 @@ def expected_statement(proof=HMAC):
     for theorem in theorems:
         requirements = theorem.removesuffix(".equal") + ".requirements"
         examples.append(f"example : Crypto.Baseline.Stateless.Equal {requirements} :=\n  {theorem}\n")
+    if proof.name == "ed25519-fe-freeze":
+        examples.append("""example (input : Crypto.X25519.Add.FieldElement) :
+    Crypto.Ed25519.Freeze.Canonical input (Crypto.Ed25519.Freeze.rfcFreeze input) :=
+  Crypto.Ed25519.Freeze.rfcFreeze_canonical input
+
+example (input : Crypto.X25519.Add.FieldElement) :
+    EthLib.Base.ByteOrder.ofLE (Crypto.Ed25519.Freeze.rfcFreeze input) =
+      EthLib.Base.ByteOrder.ofLE input % (2 ^ 255 - 19) := by
+  simpa [Crypto.Ed25519.Freeze.reference, Crypto.X25519.Add.modulus] using
+    Crypto.Ed25519.Freeze.rfcFreeze_value input
+""")
     if proof.name == "ed25519-scalar-mul":
         examples.append("""example (a b : Crypto.P256.ModMul.NumberBytes) :
     Crypto.P256.ModMul.referenceBytes Crypto.Ed25519.ScalarAdd.orderBytes a b =
