@@ -723,6 +723,7 @@ BLS_FP_NEG = BlsFpNegProof(
         "crypto_bls_g2_decode",
         "crypto_bls_g2_compress",
         "crypto_bls_fp_mul",
+        "crypto_bls_fp_mul_standard",
         "crypto_bls_fp_add",
         "crypto_bls_fp_sub",
         "crypto_bls_fp_neg",
@@ -1264,6 +1265,40 @@ BLS_FP_MUL = Proof(
     "bls-fp-mul", "BlsFpMul", "docs/reference/bls12-381.md",
     ("crypto_bls_fp_mul",), check_bls_fp_mul_artifacts, KECCAK.targets,
     module="BlsFpMulEqual", review_name="bls-fp-mul",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
+
+def check_bls_fp_mul_standard_artifacts(build, nm, root):
+    from check_bls_fp_mul_standard_images import check
+    return check(build, nm, root)
+
+
+class BlsFpMulStandardProof(Proof):
+    @property
+    def claims(self):
+        suffixes = {
+            "ARM64": "ARM64.StandardCall.Ambient",
+            "RISCV64": "RISCV64.StandardCall.Ambient",
+            "X86_64": "X86_64.StandardCall.Ambient",
+        }
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            suffix = suffixes[isa]
+            claims[target] = {"profile": profile, "theorems": {self.functions[0]:
+                f"Crypto.BlsFpMul.{suffix}.bls_fp_mul_standard.equal"}}
+            if isa != "RISCV64":
+                fast = "X86_64.ADX.Ambient" if isa == "X86_64" else suffix
+                claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {self.functions[0]:
+                    f"Crypto.BlsFpMul.{fast}.bls_fp_mul_standard.equal"}}
+        return claims
+
+
+BLS_FP_MUL_STANDARD = BlsFpMulStandardProof(
+    "bls-fp-mul-standard", "BlsFpMul", "docs/reference/bls12-381.md",
+    ("crypto_bls_fp_mul_standard",), check_bls_fp_mul_standard_artifacts, KECCAK.targets,
+    module="BlsFpMulStandardEqual", review_name="bls-fp-mul-standard",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -2170,6 +2205,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeSubAmbient.lean").read_text()
     if proof.name == "ed25519-fe-mul":
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeMulStandard.lean").read_text()
+    if proof.name == "bls-fp-mul-standard":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpMulStandardAmbient.lean").read_text()
     if proof.name == "bls-fp-pow":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpPowAmbient.lean").read_text()
     if proof.name == "bls-fp-sqrt":
@@ -2520,11 +2557,16 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add"}:
+    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-fp-mul-standard"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
+    if proof.name == "bls-fp-mul-standard":
+        sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
+        rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
+        if len(sail) != 1 or set(sail) != rv64:
+            raise ValueError("BLS standard multiplication Sail claim audit differs")
     bridge = {}
     if proof.name == "ed25519-fe-mul":
         bridge_names = set(ed25519_fe_mul_bridge_checks()["rfc8032_field_axiom_audit"])
@@ -2755,6 +2797,7 @@ def main():
     selection.add_argument("--p256-mod-mul", dest="proof", action="store_const", const=P256_MOD_MUL)
     selection.add_argument("--secp256k1-mod-mul", dest="proof", action="store_const", const=SECP256K1_MOD_MUL)
     selection.add_argument("--bls-fp-mul", dest="proof", action="store_const", const=BLS_FP_MUL)
+    selection.add_argument("--bls-fp-mul-standard", dest="proof", action="store_const", const=BLS_FP_MUL_STANDARD)
     selection.add_argument("--bls-fp2-mul", dest="proof", action="store_const", const=BLS_FP2_MUL)
     selection.add_argument("--bls-fp2-square", dest="proof", action="store_const", const=BLS_FP2_SQUARE)
     selection.add_argument("--bls-fp2-mul-fp", dest="proof", action="store_const", const=BLS_FP2_MUL_FP)

@@ -118,7 +118,7 @@ private theorem realize {base : Val} (c : Invocation base) (env : c.Environment)
   rw [initial] at run
   exact ⟨_, run, assembled_result c state effect path.platform⟩
 
-private theorem scheduled {base : Val} (c : Invocation base) (env : c.Environment) :
+theorem scheduled {base : Val} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay base c.authority c.cpu stagedCode events (execute stagedCode c.cpu) ∧
       ScheduledExecution base c.authority env 0 c.cpu events out ∧ Result c out ∧
       ∀ e ∈ events, CallAccess (callScope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by

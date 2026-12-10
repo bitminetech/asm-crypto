@@ -116,6 +116,12 @@ RECIPES = {
         "tests/runner/lean/BlsFpNegVectors.lean",
         "tests/runner/lean/CheckBlsFpNeg.lean",
     ),
+    "bls-fp-mul-standard": (
+        "Proofs.BlsFpMulStandardEqual",
+        "tests/runner/lean/ExpectedBlsFpMulStandardAmbient.lean",
+        "tests/runner/lean/BlsFpMulVectors.lean",
+        "tests/runner/lean/CheckBlsFpMulStandardAmbient.lean",
+    ),
     "bls-fp-pow": (
         "Proofs.BlsFpPowStandardEqual",
         "tests/runner/lean/BlsFpPowVectors.lean",

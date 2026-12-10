@@ -29,7 +29,7 @@ def mulScope (base : Address) (s : Arm64.State) : BorrowScope where
       ¬(fieldRegion (resultAddr s)).Contains p)
   exclusive p := (fieldRegion (resultAddr s)).Contains p ∨ (stackRegion s).Contains p
 
-structure Invocation (base : Address) where
+structure Call (base : Address) where
   cpu : Arm64.State
   pc : cpu.pc = base
   live : cpu.status = .Running
@@ -63,7 +63,11 @@ structure Invocation (base : Address) where
   writeResult : ∀ p, (fieldRegion (resultAddr cpu)).Contains p → cpu.mem.canWrite p 1 = true
   readStack : ∀ p, (stackRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   writeStack : ∀ p, (stackRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
+
+structure Invocation (base : Address) extends Call base where
   permissions : ScopedPermissions (mulScope base cpu) cpu.mem
+
+instance {base : Address} : Coe (Invocation base) (Call base) := ⟨Invocation.toCall⟩
 
 def Invocation.Environment {base : Address} (c : Invocation base) :=
   BorrowEnvironment (mulScope base c.cpu) (fun _ => True)
@@ -85,7 +89,7 @@ private theorem apart_of_disjoint (a b : Region) (validA : a.Valid) (validB : b.
   exact caller_outside_delta _ validA _ (fun hit =>
     disjoint _ ⟨hit, caller_region_contains_offset _ validB _ inRange⟩)
 
-theorem Invocation.operands {base : Address} (c : Invocation base) : StagedOperands c.cpu := by
+theorem Call.operands {base : Address} (c : Call base) : StagedOperands c.cpu := by
   have tbl : stagedTableAddress c.cpu = (modulusRegion base).base := by simp [stagedTableAddress, c.pc, modulusRegion]
   refine ⟨read_limbs _ _ c.leftExtent c.readLeft (by change 48 ≤ 48; decide), ?_, c.valid, ?_, ?_, ?_, ?_, ?_,
     c.alignedStack, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -115,7 +119,7 @@ theorem reference_bytes (result left right : Words)
     ← Crypto.BlsFpNeg.ofLE_words]
   exact (EthLib.Base.ByteOrder.toLE_ofLE result.bytes).symm
 
-structure MulResult {base : Address} (c : Invocation base) (out : Arm64.State) : Prop where
+structure CallResult {base : Address} (c : Call base) (out : Arm64.State) : Prop where
   fieldValue : (tableInput out.mem (resultAddr c.cpu)).bytes =
     ethlibBytes (tableInput c.cpu.mem (leftAddr c.cpu)).bytes (tableInput c.cpu.mem (rightAddr c.cpu)).bytes
   resultStatus : out.readReg64 .x0 = 0
@@ -127,7 +131,7 @@ structure MulResult {base : Address} (c : Invocation base) (out : Arm64.State) :
 
 def run (s : Arm64.State) := runDecoded stagedCode s
 
-private theorem resultByteHeld {base : Address} (c : Invocation base) (i : Fin 6) (j : Fin 8) :
+private theorem resultByteHeld {base : Address} (c : Call base) (i : Fin 6) (j : Fin 8) :
     (mulScope base c.cpu).protected (resultAddr c.cpu + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) := by
   apply Or.inr
   apply Or.inl
@@ -138,7 +142,7 @@ private theorem resultByteHeld {base : Address} (c : Invocation base) (i : Fin 6
     have := j.isLt
     omega)
 
-theorem result_words {base : Address} (c : Invocation base) {serialState out : Arm64.State} (result : Words)
+theorem call_result_words {base : Address} (c : Call base) {serialState out : Arm64.State} (result : Words)
     (same : SameCellsOn (mulScope base c.cpu).protected serialState.mem out.mem)
     (memory : serialState.mem = Crypto.BlsFpNeg.ARM64.writeWords (frameMemory c.cpu) (resultAddr c.cpu) result) :
     tableInput out.mem (resultAddr c.cpu) = result := by
@@ -155,5 +159,18 @@ theorem result_words {base : Address} (c : Invocation base) {serialState out : A
   cases result
   simp [tableInput, Crypto.BlsFpNeg.ARM64.readWords, nthWord] at h0 h1 h2 h3 h4 h5 ⊢
   exact ⟨h0, h1, h2, h3, h4, h5⟩
+
+
+abbrev MulResult {base : Address} (c : Invocation base) (out : Arm64.State) : Prop :=
+  CallResult c.toCall out
+
+theorem Invocation.operands {base : Address} (c : Invocation base) : StagedOperands c.cpu :=
+  c.toCall.operands
+
+theorem result_words {base : Address} (c : Invocation base) {serialState out : Arm64.State} (result : Words)
+    (same : SameCellsOn (mulScope base c.cpu).protected serialState.mem out.mem)
+    (memory : serialState.mem = Crypto.BlsFpNeg.ARM64.writeWords (frameMemory c.cpu) (resultAddr c.cpu) result) :
+    tableInput out.mem (resultAddr c.cpu) = result :=
+  call_result_words c.toCall result same memory
 
 end Crypto.BlsFpMul.ARM64.StandardCall

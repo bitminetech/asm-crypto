@@ -22,10 +22,16 @@ theorem allowedCode : stagedCode.all Crypto.Poly1305.ARM64.localInstruction = tr
   checkStraightLine_permitted image_decodes
 
 set_option maxRecDepth 24000 in
-theorem pathOfRun {base : Address} (c : Invocation base)
+theorem pathOfCall {base : Address} (c : Call base)
     (running : (run c.cpu).status = .Running) :
     ∃ events, Replay (StandardPublic.program base) c.cpu stagedCode events (run c.cpu) := by
   exact Crypto.Poly1305.ARM64.fragment_replay (bytes := Standard.arm64Instructions) (off := 0)
     image_decodes (by simpa using c.pc) c.codeLoaded running
+
+
+theorem pathOfRun {base : Address} (c : Invocation base)
+    (running : (run c.cpu).status = .Running) :
+    ∃ events, Replay (StandardPublic.program base) c.cpu stagedCode events (run c.cpu) :=
+  pathOfCall c.toCall running
 
 end Crypto.BlsFpMul.ARM64.StandardCall

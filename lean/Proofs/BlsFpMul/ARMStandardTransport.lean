@@ -12,10 +12,10 @@ open Crypto.AES128CTR.ARM64 (PublicRegisters RegisterFrame)
 
 attribute [local irreducible] runDecoded stagedCode
 
-theorem transport {base : Address} (c : Invocation base) {serialState out : Arm64.State}
-    {result : Words} (facts : SerialFacts c serialState result) (states : CPUProjection serialState = CPUProjection out)
-    (cells : SameCellsOn (mulScope base c.cpu).protected serialState.mem out.mem) : MulResult c out := by
-  have answer := result_words c result cells facts.memory
+theorem transportCall {base : Address} (c : Call base) {serialState out : Arm64.State}
+    {result : Words} (facts : CallSerialFacts c serialState result) (states : CPUProjection serialState = CPUProjection out)
+    (cells : SameCellsOn (mulScope base c.cpu).protected serialState.mem out.mem) : CallResult c out := by
+  have answer := call_result_words c result cells facts.memory
   have held := facts.abi
   refine ⟨?_, ?_, (congrArg Arm64.State.pc states).symm.trans facts.returnPC,
     (congrArg Arm64.State.status states).symm.trans facts.running, ?_, ?_⟩
@@ -39,5 +39,11 @@ theorem transport {base : Address} (c : Invocation base) {serialState out : Arm6
     rw [facts.memory, Crypto.BlsFpNeg.ARM64.writeWords,
       writeWords_outside _ _ _ _ _ (caller_outside_delta _ c.resultExtent _ outside)]
     exact writeWords_outside _ _ _ _ _ (caller_outside_delta _ c.stackExtent _ scratch)
+
+
+theorem transport {base : Address} (c : Invocation base) {serialState out : Arm64.State}
+    {result : Words} (facts : SerialFacts c serialState result) (states : CPUProjection serialState = CPUProjection out)
+    (cells : SameCellsOn (mulScope base c.cpu).protected serialState.mem out.mem) : MulResult c out :=
+  transportCall c.toCall facts states cells
 
 end Crypto.BlsFpMul.ARM64.StandardCall
