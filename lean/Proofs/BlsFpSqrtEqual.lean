@@ -1,3 +1,3 @@
-import Proofs.BlsFpSqrt.ARMStandardEqual
-import Proofs.BlsFpSqrt.RISCVStandardEqual
-import Proofs.BlsFpSqrt.X86StandardProfiles
+import Proofs.BlsFpSqrt.ARMStandardAmbient
+import Proofs.BlsFpSqrt.RISCVStandardAmbient
+import Proofs.BlsFpSqrt.X86StandardAmbient

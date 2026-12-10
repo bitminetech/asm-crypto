@@ -1714,14 +1714,14 @@ def check_bls_fp_sqrt_artifacts(build, nm, root):
 class BlsFpSqrtProof(Proof):
     @property
     def claims(self):
-        suffix = {"ARM64": "ARM64.Standard", "X86_64": "X86_64.Standard.StandardCall", "RISCV64": "RISCV64.Standard"}
+        suffix = {"ARM64": "ARM64.Standard.Ambient", "X86_64": "X86_64.Standard.Ambient.Baseline", "RISCV64": "RISCV64.Standard.Ambient"}
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_sqrt":
                   f"Crypto.BlsFpSqrt.{suffix[isa]}.bls_fp_sqrt.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa == "RISCV64":
                 continue
-            variant = "X86_64.Standard.ADX" if isa == "X86_64" else suffix[isa]
+            variant = "X86_64.Standard.Ambient.Accelerated" if isa == "X86_64" else suffix[isa]
             claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
                 "crypto_bls_fp_sqrt": f"Crypto.BlsFpSqrt.{variant}.bls_fp_sqrt.equal"}}
         return claims
