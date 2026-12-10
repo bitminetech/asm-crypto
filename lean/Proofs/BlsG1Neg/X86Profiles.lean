@@ -128,12 +128,18 @@ theorem same_other_instructions :
     (image false).drop (commonPrefix.length + 1) = (image true).drop (commonPrefix.length + 1) := by
   decide +kernel
 
+set_option maxRecDepth 8192 in
+theorem all_decodable (accelerated : Bool) :
+    ((image accelerated).mapM Crypto.X25519.Add.X86_64.decodeChunk).isSome = true := by
+  cases accelerated <;> decide +kernel
+
 theorem call_target (accelerated : Bool) (base : BitVec 64) :
     base + BitVec.ofNat 64 callOffset + 5#64 +
         BitVec.ofInt 64 (childDelta accelerated - (callOffset + 5)) =
       base + BitVec.ofInt 64 (childDelta accelerated) := by
   cases accelerated <;> simp [callOffset, childDelta, BitVec.add_assoc]
 
+#print axioms all_decodable
 #print axioms call_target
 #print axioms call_decodes
 #print axioms same_other_instructions
