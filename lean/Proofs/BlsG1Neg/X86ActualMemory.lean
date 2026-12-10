@@ -1,5 +1,6 @@
 import Proofs.BlsG1Neg.X86ActualCallee
 import Proofs.BlsG1Neg.X86CopyMemory
+import Proofs.BlsG1Neg.WordOutput
 
 namespace Crypto.BlsG1Neg.X86Profiles
 open X86 Crypto.Baseline
@@ -35,6 +36,22 @@ theorem copied_words (s : Cpu) (src dst : Val)
     show (Crypto.BlsG1Neg.X86_64.copiedMemory 6 s.mem src dst).readSize .q (dst + 32) = s.mem.readSize .q (src + 32) from h 4,
     show (Crypto.BlsG1Neg.X86_64.copiedMemory 6 s.mem src dst).readSize .q (dst + 40) = s.mem.readSize .q (src + 40) from h 5]
 
+theorem copied_preserves_words (s : Cpu) (source src dst : Val)
+    (sourceValid : (copyRegion source 6).Valid)
+    (srcValid : (copyRegion src 6).Valid) (dstValid : (copyRegion dst 6).Valid)
+    (separate : (copyRegion src 6).Disjoint (copyRegion dst 6))
+    (sourceSeparate : (copyRegion source 6).Disjoint (copyRegion dst 6)) :
+    Crypto.BlsFpNeg.X86_64.Standard.memoryWords
+      {s with mem := Crypto.BlsG1Neg.X86_64.copiedMemory 6 s.mem src dst} source =
+      Crypto.BlsFpNeg.X86_64.Standard.memoryWords s source := by
+  have view := Crypto.BlsG1Neg.X86_64.copied_words_memory 6 s.mem src dst srcValid dstValid separate
+  have same := Crypto.BlsG1Neg.separate_words (m := byteView s.mem) (src := source) (dst := dst)
+    (fun i => (byteView s.mem).read64 (src + BitVec.ofNat 64 (8 * i))) sourceValid dstValid sourceSeparate
+  rw [← view] at same
+  simpa [Crypto.BlsFpNeg.X86_64.Standard.memoryWords, Crypto.BlsFpNeg.ARM64.readWords,
+    ← byteView_read64] using same
+
+#print axioms copied_preserves_words
 #print axioms copied_words
 #print axioms copied_word
 end Crypto.BlsG1Neg.X86Profiles
