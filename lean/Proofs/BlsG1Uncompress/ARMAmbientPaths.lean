@@ -25,6 +25,8 @@ theorem ambient_pair_paths {base : Address} (a b : AmbientInvocation base)
       events.length ≤ pairedBound ∧
       LinkedExecution (imageAt base) a.cpu events fullA ∧
       LinkedExecution (imageAt base) b.cpu events fullB ∧
+      LinkedExecution (imageAt base) (ambientInvocation a).cpu events smallA ∧
+      LinkedExecution (imageAt base) (ambientInvocation b).cpu events smallB ∧
       smallA = view (scope base a.cpu) fullA ∧
       smallB = view (scope base b.cpu) fullB ∧
       SerialResult (ambientInvocation a) smallA ∧ SerialResult (ambientInvocation b) smallB ∧
@@ -40,7 +42,7 @@ theorem ambient_pair_paths {base : Address} (a b : AmbientInvocation base)
   have ownedB := runB.borrowed_accesses vb.permissions
   obtain ⟨fullA, pathA, viewA, frameA⟩ := restore_linked_path runA a.cpu rfl
   obtain ⟨fullB, pathB, viewB, frameB⟩ := restore_linked_path runB b.cpu rfl
-  exact ⟨smallA, smallB, fullA, fullB, events, bound, pathA, pathB, viewA, viewB,
+  exact ⟨smallA, smallB, fullA, fullB, events, bound, pathA, pathB, runA, runB, viewA, viewB,
     resultA, resultB, by simpa only [scope_view] using ownedA,
     by simpa only [scope_view] using ownedB, frameA, frameB⟩
 
