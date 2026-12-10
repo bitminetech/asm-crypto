@@ -332,9 +332,11 @@ RECIPES = {
         "tests/runner/lean/CheckBlsG2Double.lean",
     ),
     "bls-g1-neg": (
-        "Proofs.BlsG1NegEqual",
+        "Proofs.BlsG1NegCanonicalEqual",
         "tests/runner/lean/BlsG1NegVectors.lean",
         "tests/runner/lean/CheckBlsG1Neg.lean",
+        "tests/runner/lean/CheckBlsG1NegBridge.lean",
+        "tests/runner/lean/ExpectedBlsG1NegCanonical.lean",
     ),
     "bls-g2-neg": (
         "Proofs.BlsG2NegEqual",

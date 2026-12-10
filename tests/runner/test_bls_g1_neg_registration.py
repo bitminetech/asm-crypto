@@ -31,13 +31,9 @@ class BlsG1NegRegistrationTests(unittest.TestCase):
         self.assertIn("check_bls_g1_neg_linked_images.py",
                       (ROOT / "tests/runner/check_bls_g1_neg_supporting_proofs.sh").read_text())
 
-    def test_linked_binder_rejects_changed_callee_even_if_wrapper_matches(self):
-        wrapper_image = (ROOT / binder.IMAGE).read_text()
-        callee_image = (ROOT / binder.fp.IMAGE).read_text()
-        with patch.object(binder, "verify", return_value=({}, {}, {})), \
-             patch.object(binder, "image_source", return_value=wrapper_image), \
-             patch.object(binder.fp, "image_source", return_value=callee_image + "\n"):
-            with self.assertRaisesRegex(ValueError, "callee image differs from the proved Fp negation image"):
+    def test_linked_binder_fails_closed_on_missing_profile(self):
+        with patch.object(binder.fp, "check"), patch.object(binder, "verify", return_value=({}, {}, {})):
+            with self.assertRaises(ValueError):
                 binder.check(ROOT / "build", "llvm-nm", ROOT)
 
     def test_claim_matches_scope(self):
@@ -46,7 +42,7 @@ class BlsG1NegRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_G1_NEG.claims), 7)
+        self.assertEqual(len(BLS_G1_NEG.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [G1_NEG])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))

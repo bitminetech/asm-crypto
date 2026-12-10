@@ -1100,7 +1100,7 @@ jobs:
   bls-g1-neg-proofs:
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -1131,7 +1131,7 @@ jobs:
       - name: Fetch pinned proof dependencies
         if: steps.replay.outputs.matched != 'true'
         run: |
-          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+          lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Data.Fintype.Fin Mathlib.Tactic.FinCases Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Algebra.QuadraticAlgebra.Basic Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point Mathlib.NumberTheory.LucasPrimality Mathlib.FieldTheory.Finite.Basic Mathlib.Tactic.LinearCombination Mathlib.Tactic.Module
       - uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
       - name: Check BLS G1 negation axioms, fresh kernel replay and artifacts

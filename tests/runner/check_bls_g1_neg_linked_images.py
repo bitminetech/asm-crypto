@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -11,8 +12,9 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_arm64_artifacts as artifacts
 from check_arm64_artifacts import archive_object, require
-import check_bls_fp_neg_linked_images as fp
+import check_bls_fp_neg_standard_linked_images as fp
 from check_x25519_add_linked_images import archive_binding, macho_code_at, object_text, pe_code_at, symbol
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,9 +23,9 @@ G1 = "crypto_bls_g1_neg"
 FP = "crypto_bls_fp_neg"
 MEMBER = "bls12381.o"
 LAYOUT = {
-    "arm64": ("arm64", 183, 144, 108, 4),
-    "x86_64": ("x86", 62, 236, 211, 5),
-    "riscv64": ("riscv", 243, 128, 92, 4),
+    "arm64": ("arm64", 183, 184, 144, 4),
+    "x86_64": ("x86", 62, 328, 303, 5),
+    "riscv64": ("riscv", 243, 152, 116, 4),
 }
 
 
@@ -123,29 +125,37 @@ def check_callee(path, os_name, isa, base, model):
     require(callee == b"".join(operations), f"{path}: linked Fp callee bytes differ")
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64):
-    fp_receipts, fp_models = fp.verify(build, nm, objdump, lld, lld_link, ld64)
+def verify(build, nm, objdump, lld, lld_link, ld64, accelerated=False):
+    fp_receipts, fp_models = fp.verify(build, nm, objdump, lld, lld_link, ld64, accelerated)
     receipts, models = {}, {}
     with TemporaryDirectory() as temp:
         for isa, (_, _, size, call, width) in LAYOUT.items():
+            if accelerated and isa == "riscv64":
+                continue
             for os_name in ("linux",) if isa == "riscv64" else ("linux", "windows", "macos"):
                 target = f"{os_name}-{isa}"
                 folder = build / target
-                obj, archive = folder / MEMBER, folder / "libasm-crypto.a"
+                member_name = "bls12381x.o" if accelerated and isa == "x86_64" else MEMBER
+                artifacts.CORE_OBJECTS = tuple(
+                    "sha256x.o" if accelerated and name == "sha256.o" else
+                    member_name if name == "bls12381.o" else name
+                    for name in ("sha256.o", "keccak.o", "hmac.o", "aes.o", "secp256k1.o",
+                                 "chacha20.o", "x25519.o", "p256.o", "sha512.o", "ed25519.o", "bls12381.o"))
+                obj, archive = folder / member_name, folder / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
                 public = "_" + G1 if os_name == "macos" else G1
                 raw_archive, standalone = archive.read_bytes(), obj.read_bytes()
-                require(archive_object(raw_archive, MEMBER) == standalone, f"{target}: archive member differs")
-                member = archive_binding(os_name, raw_archive, standalone, public.encode(), MEMBER)
+                require(archive_object(raw_archive, member_name) == standalone, f"{target}: archive member differs")
+                member = archive_binding(os_name, raw_archive, standalone, public.encode(), member_name)
                 before, after = object_code(obj, os_name, isa, nm, objdump)
                 probe = Path(temp) / target
                 if os_name == "linux":
                     command = [lld, f"--entry={public}", "-Ttext=0x220000", "-o", probe, archive]
-                    runner = folder / "runner"
+                    runner = folder / ("runner-sha" if accelerated else "runner")
                 elif os_name == "windows":
                     cpu = "arm64" if isa == "arm64" else "x64"
                     command = [lld_link, f"/machine:{cpu}", f"/entry:{public}", "/subsystem:console",
                                "/nodefaultlib", "/timestamp:0", "/debug:dwarf", f"/out:{probe}", archive]
-                    runner = folder / "runner.exe"
+                    runner = folder / ("runner-sha.exe" if accelerated else "runner.exe")
                 else:
                     command = [ld64, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
                                "-no_uuid", "-e", public, "-u", public, "-o", probe, archive]
@@ -188,11 +198,40 @@ def image_source(models):
     return "\n".join(source + ["", "end Crypto.BlsG1Neg", ""])
 
 
+def lean_arrays(path, declaration):
+    source = path.read_text(encoding="utf-8")
+    match = re.search(r"def " + re.escape(declaration) + r"\s*:[^:]*? := \[([\s\S]*?)\n\]", source)
+    require(match is not None, f"missing checked image {declaration}")
+    return [bytes(int(x, 16) for x in re.findall(r"0x([0-9a-fA-F]{2})", a))
+            for a in re.findall(r"#\[([^]]*)\]", match.group(1))]
+
+
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld"):
+    require(Path(build).resolve() == (Path(root) / "build").resolve(), "build must be candidate build")
+    fp.check(build, nm, root, accelerated=False)
+    fp.check(build, nm, root, accelerated=True)
     receipt, models, fp_models = verify(build, nm, objdump, lld, lld_link, ld64)
-    require((root / fp.IMAGE).read_text(encoding="utf-8") == fp.image_source(fp_models),
-            "G1 negation callee image differs from the proved Fp negation image")
-    require((root / IMAGE).read_text(encoding="utf-8") == image_source(models), "G1 negation linked image differs")
+    accelerated, fast_models, _ = verify(build, nm, objdump, lld, lld_link, ld64, True)
+    root = Path(root)
+    model_root = root / "lean/Proofs/BlsG1Neg"
+    expected = {
+        "arm64": (lean_arrays(model_root / "ARM64ActualCode.lean", "image"), 59136),
+        "riscv64": (lean_arrays(model_root / "RISCV64ActualCode.lean", "image"), 44592),
+    }
+    xfile = model_root / "X86Profiles.lean"
+    prefix, suffix = lean_arrays(xfile, "commonPrefix"), lean_arrays(xfile, "suffix")
+    xsource = xfile.read_text(encoding="utf-8")
+    require("if accelerated then 71472 else 71584" in xsource and
+            "if accelerated then #[0xe8, 0xfc, 0x15, 0x01, 0x00] else #[0xe8, 0x6c, 0x16, 0x01, 0x00]" in xsource,
+            "x86 checked call bytes or relative child base differ")
+    expected["x86_64"] = (prefix + [bytes.fromhex("e86c160100")] + suffix, 71584)
+    require(models == expected, "baseline parent model or child displacement differs from checked proof")
+    fast_expected = {"arm64": expected["arm64"],
+                     "x86_64": (prefix + [bytes.fromhex("e8fc150100")] + suffix, 71472)}
+    require(fast_models == fast_expected, "accelerated parent model or child displacement differs from checked proof")
+    for target, evidence in accelerated.items():
+        receipt[target + "-sha"] = evidence
+    require(len(receipt) == 13, "expected all 13 target claims")
     return receipt
 
 

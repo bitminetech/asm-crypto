@@ -27,6 +27,18 @@ TARGETS = {
 COMPACT_MANIFEST = b"ASM-EQUAL-COMPACT1\n"
 COMPACT_MANIFEST_FIELDS = ("expected_statement", "source_closure_sha256")
 PROOF_CHECKS = {"supporting_checks": "passed", "kernel_replay": "fresh kernel; successful exit"}
+BLS_G1_NEG_BRIDGE = frozenset((
+    "Crypto.BlsG1Neg.ARM64Actual.Invocation.serialEthLib",
+    "Crypto.BlsG1Neg.RISCV64Actual.Invocation.serialEthLib",
+    "Crypto.BlsG1Neg.X86Profiles.Invocation.serialEthLib",
+))
+
+
+def bls_g1_neg_bridge_checks():
+    return {"ethlib_bridge_axiom_audit": sorted(BLS_G1_NEG_BRIDGE),
+            "ethlib_bridge_kernel_replay": "fresh kernel; successful exit"}
+
+
 P256_POINT_ADD_BRIDGE = frozenset((
     "Crypto.P256.PointAdd.reference_eq_ethlib_add",
     "Crypto.P256.PointAdd.zero_tuple_add_finite_counterexample",
@@ -673,13 +685,33 @@ BLS_FP_NEG = BlsFpNegProof(
 
 def check_bls_g1_neg_artifacts(build, nm, root):
     from check_bls_g1_neg_linked_images import check
-    return check(build, nm, root)
+    result = check(build, nm, root)
+    expected = set(KECCAK.targets) | {target + "-sha" for target in KECCAK.targets if target != "linux-riscv64"}
+    if set(result) != expected:
+        raise ValueError("BLS G1 neg requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_G1_NEG = Proof(
+class BlsG1NegProof(Proof):
+    @property
+    def claims(self):
+        roots = {"ARM64": "ARM64Actual", "RISCV64": "RISCV64Actual", "X86_64": "X86Profiles.Baseline"}
+        claims = {target: {"profile": profile, "theorems": {"crypto_bls_g1_neg":
+                  f"Crypto.BlsG1Neg.{roots[isa]}.bls_g1_neg.equal"}}
+                  for target, (isa, profile) in self.targets.items()}
+        for target, (isa, profile) in self.targets.items():
+            if isa == "RISCV64":
+                continue
+            variant = "X86Profiles.Accelerated" if isa == "X86_64" else roots[isa]
+            claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
+                "crypto_bls_g1_neg": f"Crypto.BlsG1Neg.{variant}.bls_g1_neg.equal"}}
+        return claims
+
+
+BLS_G1_NEG = BlsG1NegProof(
     "bls-g1-neg", "BlsG1Neg", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_neg",), check_bls_g1_neg_artifacts, KECCAK.targets,
-    module="BlsG1NegEqual", review_name="bls-g1-neg",
+    module="BlsG1NegCanonicalEqual", review_name="bls-g1-neg",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -1897,6 +1929,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "bls-g1-neg":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1NegCanonical.lean").read_text()
     if proof.name == "bls-g1-double":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1DoubleCanonical.lean").read_text()
     examples = []
@@ -2058,6 +2092,15 @@ def evidence(root, build, output, proof=HMAC):
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError("p256-public-key fresh kernel replay differs")
     bridge = {}
+    if proof.name == "bls-g1-neg":
+        bridges = BLS_G1_NEG_BRIDGE
+        axiom_log = (output / "bls-g1-neg-bridge-axioms.log").read_text()
+        kernel_log = (output / "bls-g1-neg-kernel.log").read_text()
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", axiom_log)
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
+        if len(audited) != len(bridges) or set(audited) != bridges or len(replayed) != len(bridges | proof.theorems) or set(replayed) != bridges | proof.theorems:
+            raise ValueError("BLS G1 neg EthLib bridge audit or fresh kernel replay differs")
+        bridge = bls_g1_neg_bridge_checks()
     if proof.name == "p256-point-add":
         axiom_log = (output / "p256-point-add-ethlib-axioms.log").read_text()
         kernel_log = (output / "p256-point-add-ethlib-kernel.log").read_text()
@@ -2108,6 +2151,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "bls-g1-neg":
+        receipt.update(bls_g1_neg_bridge_checks())
     if proof.name == "p256-point-add":
         receipt.update(point_add_bridge_checks())
     if proof.name == "p256-point-mul":
@@ -2130,7 +2175,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(point_add_bridge_checks()) if proof.name == "p256-point-add" else
+    bridge_keys = (tuple(bls_g1_neg_bridge_checks()) if proof.name == "bls-g1-neg" else
+                   tuple(point_add_bridge_checks()) if proof.name == "p256-point-add" else
                    tuple(point_mul_bridge_checks()) if proof.name == "p256-point-mul" else
                    tuple(public_key_bridge_checks()) if proof.name == "p256-public-key" else ())
     for key in (*PROOF_CHECKS, *bridge_keys, "git_commit", "source_closure_sha256", "artifacts"):

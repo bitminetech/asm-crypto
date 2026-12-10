@@ -4789,10 +4789,10 @@
           "crypto_bls_g1_neg"
         ],
         "statement_modules": {
-          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/ARM64Equal.lean"
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/ARM64ActualEqual.lean"
         },
         "theorems": {
-          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.ARM64.bls_g1_neg.equal"
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.ARM64Actual.bls_g1_neg.equal"
         }
       },
       "linux-x86_64": {
@@ -4801,10 +4801,10 @@
           "crypto_bls_g1_neg"
         ],
         "statement_modules": {
-          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/X86Equal.lean"
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1NegCanonicalEqual.lean"
         },
         "theorems": {
-          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.X86_64.bls_g1_neg.equal"
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.X86Profiles.Baseline.bls_g1_neg.equal"
         }
       },
       "linux-riscv64": {
@@ -4813,10 +4813,10 @@
           "crypto_bls_g1_neg"
         ],
         "statement_modules": {
-          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/RISCV64Equal.lean"
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/RISCV64ActualEqual.lean"
         },
         "theorems": {
-          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.RISCV64.bls_g1_neg.equal"
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.RISCV64Actual.bls_g1_neg.equal"
         }
       },
       "windows-arm64": {
@@ -4825,10 +4825,10 @@
           "crypto_bls_g1_neg"
         ],
         "statement_modules": {
-          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/ARM64Equal.lean"
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/ARM64ActualEqual.lean"
         },
         "theorems": {
-          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.ARM64.bls_g1_neg.equal"
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.ARM64Actual.bls_g1_neg.equal"
         }
       },
       "windows-x86_64": {
@@ -4837,10 +4837,10 @@
           "crypto_bls_g1_neg"
         ],
         "statement_modules": {
-          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/X86Equal.lean"
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1NegCanonicalEqual.lean"
         },
         "theorems": {
-          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.X86_64.bls_g1_neg.equal"
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.X86Profiles.Baseline.bls_g1_neg.equal"
         }
       },
       "macos-arm64": {
@@ -4849,10 +4849,10 @@
           "crypto_bls_g1_neg"
         ],
         "statement_modules": {
-          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/ARM64Equal.lean"
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/ARM64ActualEqual.lean"
         },
         "theorems": {
-          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.ARM64.bls_g1_neg.equal"
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.ARM64Actual.bls_g1_neg.equal"
         }
       },
       "macos-x86_64": {
@@ -4861,26 +4861,98 @@
           "crypto_bls_g1_neg"
         ],
         "statement_modules": {
-          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/X86Equal.lean"
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1NegCanonicalEqual.lean"
         },
         "theorems": {
-          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.X86_64.bls_g1_neg.equal"
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.X86Profiles.Baseline.bls_g1_neg.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g1_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/ARM64ActualEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.ARM64Actual.bls_g1_neg.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g1_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1NegCanonicalEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.X86Profiles.Accelerated.bls_g1_neg.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g1_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/ARM64ActualEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.ARM64Actual.bls_g1_neg.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g1_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1NegCanonicalEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.X86Profiles.Accelerated.bls_g1_neg.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g1_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1Neg/ARM64ActualEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.ARM64Actual.bls_g1_neg.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g1_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_neg": "lean/Proofs/BlsG1NegCanonicalEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_neg": "Crypto.BlsG1Neg.X86Profiles.Accelerated.bls_g1_neg.equal"
         }
       }
     },
     "reference": {
-      "entry": "Crypto.BlsG1Neg.reference",
+      "entry": "EthLib.Cryptography.Bls.G1.neg",
       "modules": [
-        "lean/Reference/BlsG1Neg.lean"
+        "lean/Proofs/BlsG1Neg/EthLibBridge.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE; canonical Montgomery Jacobian coordinates, including infinity"
     },
-    "image": "lean/Models/BlsG1NegImage.lean",
+    "image": "lean/Proofs/BlsG1Neg/{ARM64ActualCode,RISCV64ActualCode,X86Profiles}.lean",
     "artifact_check": "tests/runner/check_bls_g1_neg_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. The caller borrows 48 readable input bytes and 48 writable result bytes. An overlapping byte belongs to the result\u2019s exclusive borrow.",
-    "expected_manifest_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_B64",
-    "expected_manifest_sha256_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-bls-fp-neg.json"
+    "runtime_binding": "The loader supplies the checked parent and migrated input-first field-negation child, their local modulus pool and return linkage. The caller provides disjoint 144-byte readable input and writable result points, a valid aligned stack frame, and canonical Montgomery Jacobian coordinates; the contract includes infinity and ordinary points.",
+    "expected_manifest_variable": "BLS_G1_NEG_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_G1_NEG_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-g1-neg.json"
   },
   "bls_g1_add_equal": {
     "proof_id": "equal",
