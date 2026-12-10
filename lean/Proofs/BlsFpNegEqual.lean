@@ -1,3 +1,3 @@
-import Proofs.BlsFpNeg.ARM64StandardEqual
-import Proofs.BlsFpNeg.X86StandardEqual
-import Proofs.BlsFpNeg.RISCV64StandardEqual
+import Proofs.BlsFpNeg.ARM64Ambient
+import Proofs.BlsFpNeg.X86Ambient
+import Proofs.BlsFpNeg.RISCV64Ambient

@@ -701,9 +701,9 @@ def check_bls_fp_neg_artifacts(build, nm, root):
 class BlsFpNegProof(Proof):
     @property
     def claims(self):
-        suffix = {"ARM64": "ARM64.Standard.Actual",
-                  "X86_64": "X86_64.Standard.ActualRules",
-                  "RISCV64": "RISCV64.Standard.Actual"}
+        suffix = {"ARM64": "ARM64.Standard.Actual.Ambient",
+                  "X86_64": "X86_64.Standard.ActualRules.Ambient",
+                  "RISCV64": "RISCV64.Standard.Actual.Ambient"}
         return {target: {"profile": profile,
                          "theorems": {"crypto_bls_fp_neg":
                              f"Crypto.BlsFpNeg.{suffix[isa]}.bls_fp_neg.equal"}}
