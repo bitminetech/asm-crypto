@@ -34,7 +34,11 @@ theorem finite_parser_accept_paired {base : Addr} {s t : CPU} {es et : List (Lis
         secondT (Crypto.BlsFpFromBytes.StandardRISCV64.tail 0) z outT ∧
       a ++ b ++ d = x ++ y ++ z ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
-      outS.pc = parserResume base ∧ outT.pc = parserResume base := by
+      outS.pc = parserResume base ∧ outT.pc = parserResume base ∧
+      Crypto.BlsFpFromBytes.StandardRISCV64.finished (parserChild (finite_parser_caller accessS ps rs)).cpu =
+        view (Crypto.BlsFpFromBytes.StandardRISCV64.scope (parserTarget base) (parserChild (finite_parser_caller accessS ps rs)).cpu) outS ∧
+      Crypto.BlsFpFromBytes.StandardRISCV64.finished (parserChild (finite_parser_caller accessT pt rt)).cpu =
+        view (Crypto.BlsFpFromBytes.StandardRISCV64.scope (parserTarget base) (parserChild (finite_parser_caller accessT pt rt)).cpu) outT := by
   let left := finite_parser_caller accessS ps rs
   let right := finite_parser_caller accessT pt rt
   let ca := parserChild left
@@ -61,6 +65,6 @@ theorem finite_parser_accept_paired {base : Addr} {s t : CPU} {es et : List (Lis
   have outB := parser_accept_return right goodT seenT
   exact ⟨a, b, d, x, y, z, firstS, secondS, outS, firstT, secondT, outT,
     p1, p2, p3, q1, q2, q3, traces, outA.1, outB.1,
-    outA.2.1.trans ra.2.2.2.1, outB.2.1.trans rb.2.2.2.1⟩
+    outA.2.1.trans ra.2.2.2.1, outB.2.1.trans rb.2.2.2.1, seenS, seenT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
