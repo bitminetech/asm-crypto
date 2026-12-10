@@ -19,7 +19,7 @@ if subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=T
     raise SystemExit("candidate producer differs")
 if subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True).strip():
     raise SystemExit("candidate checkout is not clean")
-statement = root / "tests/runner/lean/CheckBlsFpPowStandard.lean"
+statement = root / "tests/runner/lean/ExpectedBlsFpPowAmbient.lean"
 if hashlib.sha256(statement.read_bytes()).hexdigest() != pin["expected_statement_sha256"]:
     raise SystemExit("expected-statement pin mismatch")
 sys.path.insert(0, str(root / "tests/runner"))

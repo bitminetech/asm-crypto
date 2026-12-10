@@ -1320,14 +1320,14 @@ def check_bls_fp_pow_artifacts(build, nm, root):
 class BlsFpPowProof(Proof):
     @property
     def claims(self):
-        suffix = {"ARM64": "ARM64.Standard", "X86_64": "X86_64.Standard.StandardCall", "RISCV64": "RISCV64.Standard"}
+        suffix = {"ARM64": "ARM64.Standard.Ambient", "X86_64": "X86_64.Standard.Ambient.Baseline", "RISCV64": "RISCV64.Standard.Ambient"}
         claims = {target: {"profile": profile, "theorems": {"crypto_bls_fp_pow":
                   f"Crypto.BlsFpPow.{suffix[isa]}.bls_fp_pow.equal"}}
                   for target, (isa, profile) in self.targets.items()}
         for target, (isa, profile) in self.targets.items():
             if isa == "RISCV64":
                 continue
-            variant = "X86_64.Standard.ADX" if isa == "X86_64" else suffix[isa]
+            variant = "X86_64.Standard.Ambient.Accelerated" if isa == "X86_64" else suffix[isa]
             claims[target + "-sha"] = {"profile": profile + " accelerated", "theorems": {
                 "crypto_bls_fp_pow": f"Crypto.BlsFpPow.{variant}.bls_fp_pow.equal"}}
         return claims
@@ -2170,6 +2170,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeSubAmbient.lean").read_text()
     if proof.name == "ed25519-fe-mul":
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeMulStandard.lean").read_text()
+    if proof.name == "bls-fp-pow":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpPowAmbient.lean").read_text()
     if proof.name == "bls-fp-sqrt":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSqrtStandard.lean").read_text()
     if proof.name == "bls-fp-from-bytes":
