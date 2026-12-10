@@ -8,8 +8,8 @@ open Crypto.RISCV64.Linked (Replay Loaded)
 open Crypto.RISCV64.SailPort
 open Crypto.BlsG1Mul.Standard.RISCV64
   (Image imagesAt scopeAt SailRun EntryResources AmbientResult transport_result traceCount
-    ambient_entry_return_pair images_public replay_platform)
-open Crypto.BlsG1Double (coordinates pointValue onCurve)
+    ambient_entry_return_pair images_public replay_platform entryStack)
+open Crypto.BlsG1Double (coordinates pointValue onCurve pointRegion)
 open EthLib.Cryptography.Bls (Fp G1)
 
 set_option maxRecDepth 15000
@@ -46,7 +46,11 @@ theorem scalar_sail_pair {scopeA scopeB : BorrowScope} {envA : MemorySchedule sc
       SystemRegistersAgree mA finalA ∧ SystemRegistersAgree mB finalB ∧
       AmbientResult a outA p ∧ AmbientResult b outB q ∧ events.length = traceCount ∧
       (∀ e ∈ events, ∀ access ∈ e, CallAccess scopeA (memoryEvent access)) ∧
-      (∀ e ∈ events, ∀ access ∈ e, CallAccess scopeB (memoryEvent access)) := by
+      (∀ e ∈ events, ∀ access ∈ e, CallAccess scopeB (memoryEvent access)) ∧
+      (∀ addr, scopeA.protected addr → ¬(entryStack a).Contains addr →
+        ¬(pointRegion (a.reg 12#5)).Contains addr → outA.mem.cells addr = a.mem.cells addr) ∧
+      (∀ addr, scopeB.protected addr → ¬(entryStack b).Contains addr →
+        ¬(pointRegion (b.reg 12#5)).Contains addr → outB.mem.cells addr = b.mem.cells addr) := by
   obtain ⟨x,y,events,pathA,pathB,rightsA,rightsB,retA,retB,statusA,statusB,
     valueA,valueB,mathA,mathB,frameA,frameB,count⟩ :=
     ambient_entry_return_pair a b entryA entryB pointA pointB curveA curveB
@@ -69,7 +73,11 @@ theorem scalar_sail_pair {scopeA scopeB : BorrowScope} {envA : MemorySchedule sc
   have resultB := transport_result b y outB q entryB agreesB retB statusB
     ⟨replay_platform b b y pathBAt entryB.loaded 3#5 (.inl rfl),
       replay_platform b b y pathBAt entryB.loaded 4#5 (.inr rfl)⟩ valueB mathB frameB
-  exact ⟨outA,outB,mX,mY,events,runA,runB,agreeA,agreeB,systemA,systemB,resultA,resultB,count,accessA,accessB⟩
+  exact ⟨outA,outB,mX,mY,events,runA,runB,agreeA,agreeB,systemA,systemB,resultA,resultB,count,accessA,accessB,
+    fun addr held awayStack awayResult =>
+      (sameA.memory addr held).symm.trans (frameA addr awayStack awayResult),
+    fun addr held awayStack awayResult =>
+      (sameB.memory addr held).symm.trans (frameB addr awayStack awayResult)⟩
 
 #print axioms scalar_sail_pair
 
