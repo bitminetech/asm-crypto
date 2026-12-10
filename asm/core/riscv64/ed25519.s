@@ -91,7 +91,7 @@
 .endm
 
 .macro FMUL d, a, b
-    OP      crypto_ed25519_fe_mul, \d, \a, \b
+    OP      crypto_ed25519_fe_mul, \a, \b, \d
 .endm
 
 .macro FADD d, a, b
@@ -716,9 +716,9 @@ LOCAL_FUNCTION crypto_ed25519_point_add
     FADD    PA_T2, PA_Q + 32, PA_Q
     FMUL    PA_B, PA_T1, PA_T2
     FMUL    PA_C, PA_P + 96, PA_Q + 96      # C = T1 * 2d * T2
-    addi    a0, sp, PA_T2
-    addi    a1, sp, PA_C
-    lla     a2, 310f
+    addi    a2, sp, PA_T2
+    addi    a0, sp, PA_C
+    lla     a1, 310f
     call    crypto_ed25519_fe_mul
     FMUL    PA_T1, PA_P + 64, PA_Q + 64      # D = Z1 * 2 * Z2
     FADD    PA_D, PA_T1, PA_T1
@@ -726,21 +726,21 @@ LOCAL_FUNCTION crypto_ed25519_point_add
     FSUB    PA_F, PA_D, PA_T2
     FADD    PA_G, PA_D, PA_T2
     FADD    PA_H, PA_B, PA_A
-    mv      a0, s0                          # X3 = E * F
-    addi    a1, sp, PA_E
-    addi    a2, sp, PA_F
-    call    crypto_ed25519_fe_mul
-    addi    a0, s0, 32                      # Y3 = G * H
-    addi    a1, sp, PA_G
-    addi    a2, sp, PA_H
-    call    crypto_ed25519_fe_mul
-    addi    a0, s0, 96                      # T3 = E * H
-    addi    a1, sp, PA_E
-    addi    a2, sp, PA_H
-    call    crypto_ed25519_fe_mul
-    addi    a0, s0, 64                      # Z3 = F * G
+    mv      a2, s0                          # X3 = E * F
+    addi    a0, sp, PA_E
     addi    a1, sp, PA_F
-    addi    a2, sp, PA_G
+    call    crypto_ed25519_fe_mul
+    addi    a2, s0, 32                      # Y3 = G * H
+    addi    a0, sp, PA_G
+    addi    a1, sp, PA_H
+    call    crypto_ed25519_fe_mul
+    addi    a2, s0, 96                      # T3 = E * H
+    addi    a0, sp, PA_E
+    addi    a1, sp, PA_H
+    call    crypto_ed25519_fe_mul
+    addi    a2, s0, 64                      # Z3 = F * G
+    addi    a0, sp, PA_F
+    addi    a1, sp, PA_G
     call    crypto_ed25519_fe_mul
     LEAVE   PA_FRAME
 END_FUNCTION crypto_ed25519_point_add
@@ -774,21 +774,21 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     FSUB    PD_T, PD_H, PD_E
     FSUB    PD_G, PD_A, PD_B                # G = A - B
     FADD    PD_F, PD_C, PD_G                # F = C + G
-    mv      a0, s0                          # X3 = E * F
-    addi    a1, sp, PD_T
-    addi    a2, sp, PD_F
-    call    crypto_ed25519_fe_mul
-    addi    a0, s0, 32                      # Y3 = G * H
-    addi    a1, sp, PD_G
-    addi    a2, sp, PD_H
-    call    crypto_ed25519_fe_mul
-    addi    a0, s0, 96                      # T3 = E * H
-    addi    a1, sp, PD_T
-    addi    a2, sp, PD_H
-    call    crypto_ed25519_fe_mul
-    addi    a0, s0, 64                      # Z3 = F * G
+    mv      a2, s0                          # X3 = E * F
+    addi    a0, sp, PD_T
     addi    a1, sp, PD_F
-    addi    a2, sp, PD_G
+    call    crypto_ed25519_fe_mul
+    addi    a2, s0, 32                      # Y3 = G * H
+    addi    a0, sp, PD_G
+    addi    a1, sp, PD_H
+    call    crypto_ed25519_fe_mul
+    addi    a2, s0, 96                      # T3 = E * H
+    addi    a0, sp, PD_T
+    addi    a1, sp, PD_H
+    call    crypto_ed25519_fe_mul
+    addi    a2, s0, 64                      # Z3 = F * G
+    addi    a0, sp, PD_F
+    addi    a1, sp, PD_G
     call    crypto_ed25519_fe_mul
     LEAVE   PD_FRAME
 END_FUNCTION crypto_ed25519_point_double
@@ -806,13 +806,13 @@ LOCAL_FUNCTION crypto_ed25519_point_encode
     lla     a1, 300f
     mv      a2, sp
     call    crypto_ed25519_fe_pow
-    addi    a0, sp, 32
-    mv      a1, s1
-    mv      a2, sp
+    addi    a2, sp, 32
+    mv      a0, s1
+    mv      a1, sp
     call    crypto_ed25519_fe_mul
-    addi    a0, sp, 64
-    addi    a1, s1, 32
-    mv      a2, sp
+    addi    a2, sp, 64
+    addi    a0, s1, 32
+    mv      a1, sp
     call    crypto_ed25519_fe_mul
     addi    a0, sp, 32
     mv      a1, sp
@@ -888,9 +888,9 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     sd      zero, DC_ZERO + 24(sp)
     SETSMALL sp, DC_ONE, 1
     FMUL    DC_U, DC_Y, DC_Y                # u = y^2 - 1, v = d y^2 + 1
-    addi    a0, sp, DC_V3
-    addi    a1, sp, DC_U
-    lla     a2, 311f
+    addi    a2, sp, DC_V3
+    addi    a0, sp, DC_U
+    lla     a1, 311f
     call    crypto_ed25519_fe_mul
     FADD    DC_V, DC_V3, DC_ONE
     FSUB    DC_V3, DC_U, DC_ONE
@@ -922,9 +922,9 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     beqz    t0, 2f
     FEQ     DC_W, DC_T
     bnez    t0, 8f
-    addi    a0, sp, DC_X                    # x = x * 2^((p - 1) / 4)
-    addi    a1, sp, DC_U
-    lla     a2, 312f
+    addi    a2, sp, DC_X                    # x = x * 2^((p - 1) / 4)
+    addi    a0, sp, DC_U
+    lla     a1, 312f
     call    crypto_ed25519_fe_mul
     addi    s2, sp, DC_X
 2:  mv      a0, s2
@@ -949,9 +949,9 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
 4:  COPY32  s0, 0, sp, DC_V3
     COPY32  s0, 32, sp, DC_Y
     SETSMALL s0, 64, 1
-    addi    a0, s0, 96
-    addi    a1, sp, DC_V3
-    addi    a2, sp, DC_Y
+    addi    a2, s0, 96
+    addi    a0, sp, DC_V3
+    addi    a1, sp, DC_Y
     call    crypto_ed25519_fe_mul
     li      a0, 0
     j       9f
@@ -974,9 +974,9 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
     COPY32  sp, 0, a0, 0
     SETSMALL sp, 32, 1
     li      s1, 254
-1:  addi    a0, sp, 64
+1:  addi    a2, sp, 64
+    addi    a0, sp, 32
     addi    a1, sp, 32
-    addi    a2, sp, 32
     call    crypto_ed25519_fe_mul
     srli    t0, s1, 6                       # bit t of the exponent
     slli    t0, t0, 3
@@ -985,9 +985,9 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
     srl     t0, t0, s1
     andi    t0, t0, 1
     beqz    t0, 3f
-    addi    a0, sp, 32
-    addi    a1, sp, 64
-    mv      a2, sp
+    addi    a2, sp, 32
+    addi    a0, sp, 64
+    mv      a1, sp
     call    crypto_ed25519_fe_mul
     j       2f
 3:  COPY32  sp, 32, sp, 64
@@ -1122,14 +1122,18 @@ END_FUNCTION crypto_ed25519_fe_freeze
 .endm
 
 /*
- * crypto_ed25519_fe_mul(result, a, b): a * b mod p, below 2^256, for a, b below
- * 2^256. result may be a or b. A leaf: a a3 to a6, b a7, a1, a2, t3, the
+ * crypto_ed25519_fe_mul(a, b, result): a * b mod p, below 2^256, for a, b below
+ * 2^256. The result is disjoint from the inputs. A leaf: a a3 to a6, b a7, a1, a2, t3, the
  * column t4 to t6. The 8-limb product at sp.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_mul
     addi    sp, sp, -64
     UNWIND_ALLOC 64
     UNWIND_END_PROLOGUE
+    mv      t0, a0
+    mv      a0, a2
+    mv      a2, a1
+    mv      a1, t0
     ld      a3, 0(a1)
     ld      a4, 8(a1)
     ld      a5, 16(a1)
@@ -1166,6 +1170,7 @@ LOCAL_FUNCTION crypto_ed25519_fe_mul
     sd      t4, 48(sp)
     sd      t5, 56(sp)
     REDUCE38
+    li      a0, CRYPTO_OK
     UNWIND_BEGIN_EPILOGUE
     addi    sp, sp, 64
     UNWIND_FREE 64
