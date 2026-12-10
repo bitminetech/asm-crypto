@@ -5,12 +5,14 @@ import Proofs.Poly1305.RISCV64TraceFlow
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
 
-open Crypto.Baseline (BorrowScope CallAccess)
+open Crypto.Baseline (BorrowScope CallAccess Region)
 open Crypto.RISCV64 (Addr CPU Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions within_scope)
 open Crypto.Keccak256 (byteLength)
-open Crypto.ARM64.Imported (allPerm_true_iff canExec_cells_eq)
+open Crypto.ARM64.Imported (allPerm_true_iff canExec_cells_eq caller_outside_delta)
+open Crypto.HMACSHA256.ARM64 (writeWords_outside)
+open Crypto.BlsFpNeg.ARM64 (writeWords)
 
 set_option maxRecDepth 22000
 set_option maxHeartbeats 14000000
@@ -39,7 +41,10 @@ namespace Product
 open Crypto.Poly1305.RISCV64 (Op CodeGrants Replay ScheduledExecution execute fragment_replay loaded observations)
 open Crypto.BlsFpMul.RISCV64.StandardCall
   (Call CallResult call_result_from_agreement call_grants image_checked operand_forms
-    sail_certificate stagedCode scope public_trace initialRegisters)
+    sail_certificate stagedCode scope public_trace initialRegisters
+    serial_effect SerialResult resultRegion)
+open Crypto.Kzg.FrMul.RISCV64 (stackRegion save_outside)
+open Crypto.BlsFpMul.RISCV64 (writeLimbs)
 
 private abbrev image := Crypto.BlsFpMul.Standard.riscvInstructions
 
@@ -67,7 +72,9 @@ theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧ CallResult call out ∧
       BorrowAgreement parent.protected (execute stagedCode call.cpu) out ∧
       (∀ e ∈ events, ∀ a ∈ e, CallAccess parent (memoryEvent a)) ∧
-      events.length = stagedCode.length ∧ events = observations stagedCode call.cpu := by
+      events.length = stagedCode.length ∧ events = observations stagedCode call.cpu ∧
+      (∀ addr, parent.protected addr → ¬(stackRegion call.cpu).Contains addr →
+        ¬(resultRegion call.cpu).Contains addr → out.mem.cells addr = call.cpu.mem.cells addr) := by
   obtain ⟨events,path⟩ := native_path call
   have rights := path.borrowed_accesses authority
   obtain ⟨out,run,agree⟩ := path.scheduled env tick agreement
@@ -82,7 +89,15 @@ theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent
     (fun m i profile inside => sail_certificate m i profile inside) board state
   have narrowed : BorrowAgreement (scope base call.cpu).protected (execute stagedCode call.cpu) out :=
     ⟨agree.pc, agree.registers, fun p h => agree.memory p (held p h)⟩
-  exact ⟨events,final,out,retired,view,stable,call_result_from_agreement call path narrowed,agree,rights,path.event_count,path.observations_eq⟩
+  refine ⟨events,final,out,retired,view,stable,call_result_from_agreement call path narrowed,agree,rights,path.event_count,path.observations_eq,?_⟩
+  intro addr held outsideStack outsideResult
+  obtain ⟨answer, serial⟩ := serial_effect call.cpu call.inputs
+  have effect : SerialResult call.cpu (execute stagedCode call.cpu) answer := serial
+  refine (agree.memory addr held).symm.trans ?_
+  rw [effect.memory, writeLimbs]
+  refine (writeWords_outside _ _ _ _ _
+    (caller_outside_delta _ call.regions.result addr outsideResult)).trans ?_
+  exact save_outside call.cpu call.regions.stack addr outsideStack
 
 theorem observations_public {s t : CPU} (same : FieldPublic s t) :
     observations stagedCode s = observations stagedCode t := by
@@ -124,7 +139,9 @@ theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent
     ∃ final out, SailRun env tick machine actual (observations fullCode call.cpu) final out ∧
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧ Result call out ∧
       BorrowAgreement parent.protected (Crypto.P256.ModAdd.RISCV64.execute fullCode call.cpu) out ∧
-      ∀ e ∈ observations fullCode call.cpu, ∀ a ∈ e, CallAccess parent (memoryEvent a) := by
+      (∀ e ∈ observations fullCode call.cpu, ∀ a ∈ e, CallAccess parent (memoryEvent a)) ∧
+      (∀ addr, parent.protected addr → ¬(Region.mk (call.cpu.reg 12#5) 48).Contains addr →
+        out.mem.cells addr = call.cpu.mem.cells addr) := by
   have path := native_path call
   have rights := path.borrowed_accesses authority
   obtain ⟨out, run, agree⟩ := path.scheduled env tick agreement
@@ -137,8 +154,12 @@ theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent
   have narrowed : BorrowAgreement (scopeAt base call.cpu).protected
       (Crypto.P256.ModAdd.RISCV64.execute fullCode call.cpu) out :=
     ⟨agree.pc, agree.registers, fun p h => agree.memory p (held p h)⟩
-  exact ⟨final,out,retired,view,stable,
-    result_from_agreement call narrowed memory status ret (preserves_registers call.cpu),agree,rights⟩
+  refine ⟨final,out,retired,view,stable,
+    result_from_agreement call narrowed memory status ret (preserves_registers call.cpu),agree,rights,?_⟩
+  intro addr held outside
+  refine (agree.memory addr held).symm.trans ?_
+  rw [show (Crypto.P256.ModAdd.RISCV64.execute fullCode call.cpu).mem = _ from memory]
+  exact writeWords_outside _ _ _ _ _ (caller_outside_delta _ call.resultValid addr outside)
 
 theorem observations_public {s t : CPU} (same : FieldPublic s t) :
     observations fullCode s = observations fullCode t :=
