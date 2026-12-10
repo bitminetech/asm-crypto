@@ -1,6 +1,7 @@
 import Proofs.BlsG1Mul.X86BoundaryPublic
 import Proofs.BlsG1Mul.X86StandardChildCallReplay
 import Proofs.BlsG1Mul.X86ADXChildCallReplay
+import Proofs.BlsG1Mul.X86ChildGeometry
 
 namespace Crypto.BlsG1Mul.Standard.X86_64
 open X86 Crypto.Baseline
@@ -85,6 +86,36 @@ theorem final_head_public (s t : Cpu) (ls : s.ms = none) (lt : t.ms = none)
   unfold finalHead
   simp only [final_arguments_trace s ls,final_arguments_trace t lt,fs.pc,ft.pc,fs.stack,ft.stack,pc,sp]
 
+theorem final_layouts (base : Val) (s : Cpu) (live : s.ms = none) :
+    Crypto.BlsG1Add.Standard.X86_64.stackRegion (finalEntry base s) = addStack (s.regs.get .rsp) ∧
+    Crypto.BlsG1Add.Standard.X86_64.linkRegion (finalEntry base s) = callSlot (s.regs.get .rsp) ∧
+    (Crypto.BlsG1Add.X86_64.layout (finalEntry base s)).first = s.regs.get .rsp ∧
+    (Crypto.BlsG1Add.X86_64.layout (finalEntry base s)).second = s.regs.get .rsp+144#64 ∧
+    (Crypto.BlsG1Add.X86_64.layout (finalEntry base s)).destination = s.regs.get .rbx := by
+  have a := final_arguments_effect s live
+  simp only [finalEntry,called,Crypto.BlsG1Add.Standard.X86_64.stackRegion,Crypto.BlsG1Add.Standard.X86_64.linkRegion,Crypto.BlsG1Add.X86_64.layout]
+  simp (config := {decide := true}) [Regs.get_set_ne,Regs.get_set_same,a.stack,a.left,a.right,a.destination,addStack,callSlot]
+  all_goals first | rfl | bv_omega | (congr 1 <;> bv_omega)
+
+theorem final_entry_link (base : Val) (s : Cpu) (live : s.ms = none) :
+    (finalEntry base s).mem.readSize .q (Crypto.BlsG1Add.Standard.X86_64.linkRegion (finalEntry base s)).base = base+687#64 := by
+  rw [(final_layouts base s live).2.1]
+  simp only [callSlot,finalEntry,called,(final_arguments_effect s live).stack]
+  rw [readSize_writeSize_q]
+
+theorem final_entry_sp (base : Val) (s : Cpu) (live : s.ms = none) :
+    (finalEntry base s).regs.get .rsp = s.regs.get .rsp-8#64 := by
+  simp only [finalEntry,called,Regs.get_set_same,(final_arguments_effect s live).stack]
+
+theorem final_entry_saved (base : Val) (s : Cpu) (live : s.ms = none) (i : Fin 6) :
+    (finalEntry base s).regs.get (Crypto.X86_64.savedReg i) = s.regs.get (Crypto.X86_64.savedReg i) := by
+  have ne : ∀ j : Fin 6, Crypto.X86_64.savedReg j ≠ .rsp ∧ Crypto.X86_64.savedReg j ≠ .rdi ∧
+      Crypto.X86_64.savedReg j ≠ .rsi ∧ Crypto.X86_64.savedReg j ≠ .rdx := by decide +kernel
+  have h := ne i
+  simp only [finalEntry,called]
+  rw [Regs.get_set_ne _ _ _ _ (Ne.symm h.1)]
+  exact (final_arguments_effect s live).stable _ h.2.1 h.2.2.1 h.2.2.2
+
 namespace ADX
 
 def finalEntry (base : Val) (s : Cpu) : Cpu :=
@@ -116,6 +147,36 @@ theorem final_head_public (s t : Cpu) (ls : s.ms = none) (lt : t.ms = none)
   have trace (u : Cpu) : ADX.parentTrace finalArguments u = Crypto.BlsG1Mul.Standard.X86_64.parentTrace finalArguments u := rfl
   unfold finalHead
   simp only [trace,final_arguments_trace s ls,final_arguments_trace t lt,fs.pc,ft.pc,fs.stack,ft.stack,pc,sp]
+
+theorem final_layouts (base : Val) (s : Cpu) (live : s.ms = none) :
+    Crypto.BlsG1Add.Standard.X86_64.ADX.stackRegion (finalEntry base s) = addStack (s.regs.get .rsp) ∧
+    Crypto.BlsG1Add.Standard.X86_64.ADX.linkRegion (finalEntry base s) = callSlot (s.regs.get .rsp) ∧
+    (Crypto.BlsG1Add.X86_64.layout (finalEntry base s)).first = s.regs.get .rsp ∧
+    (Crypto.BlsG1Add.X86_64.layout (finalEntry base s)).second = s.regs.get .rsp+144#64 ∧
+    (Crypto.BlsG1Add.X86_64.layout (finalEntry base s)).destination = s.regs.get .rbx := by
+  have a := final_arguments_effect s live
+  simp only [finalEntry,called,Crypto.BlsG1Add.Standard.X86_64.ADX.stackRegion,Crypto.BlsG1Add.Standard.X86_64.ADX.linkRegion,Crypto.BlsG1Add.X86_64.layout]
+  simp (config := {decide := true}) [Regs.get_set_ne,Regs.get_set_same,a.stack,a.left,a.right,a.destination,addStack,callSlot]
+  all_goals first | rfl | bv_omega | (congr 1 <;> bv_omega)
+
+theorem final_entry_link (base : Val) (s : Cpu) (live : s.ms = none) :
+    (finalEntry base s).mem.readSize .q (Crypto.BlsG1Add.Standard.X86_64.ADX.linkRegion (finalEntry base s)).base = base+687#64 := by
+  rw [(final_layouts base s live).2.1]
+  simp only [callSlot,finalEntry,called,(final_arguments_effect s live).stack]
+  rw [readSize_writeSize_q]
+
+theorem final_entry_sp (base : Val) (s : Cpu) (live : s.ms = none) :
+    (finalEntry base s).regs.get .rsp = s.regs.get .rsp-8#64 := by
+  simp only [finalEntry,called,Regs.get_set_same,(final_arguments_effect s live).stack]
+
+theorem final_entry_saved (base : Val) (s : Cpu) (live : s.ms = none) (i : Fin 6) :
+    (finalEntry base s).regs.get (Crypto.X86_64.savedReg i) = s.regs.get (Crypto.X86_64.savedReg i) := by
+  have ne : ∀ j : Fin 6, Crypto.X86_64.savedReg j ≠ .rsp ∧ Crypto.X86_64.savedReg j ≠ .rdi ∧
+      Crypto.X86_64.savedReg j ≠ .rsi ∧ Crypto.X86_64.savedReg j ≠ .rdx := by decide +kernel
+  have h := ne i
+  simp only [finalEntry,called]
+  rw [Regs.get_set_ne _ _ _ _ (Ne.symm h.1)]
+  exact (final_arguments_effect s live).stable _ h.2.1 h.2.2.1 h.2.2.2
 
 end ADX
 
