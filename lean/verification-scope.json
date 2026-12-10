@@ -3296,13 +3296,15 @@
     "reference": {
       "entry": "Crypto.Ed25519.Freeze.reference",
       "modules": [
-        "lean/Reference/Ed25519Freeze.lean"
+        "lean/Reference/Ed25519Freeze.lean",
+        "lean/Reference/Ed25519FreezeRFC.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "rfc_bridge": "Crypto.Ed25519.Freeze.rfcFreeze_canonical"
     },
     "image": "lean/Models/Ed25519FreezeImage.lean",
-    "artifact_check": "tests/runner/check_x25519_add_linked_images.py",
-    "runtime_binding": "The loader establishes the checked Ed25519 object bytes and return linkage. The caller borrows the 32-byte input and 32-byte result. Input bytes overlapping the result belong to its exclusive borrow.",
+    "artifact_check": "tests/runner/check_ed25519_fe_freeze_linked_images.py",
+    "runtime_binding": "The loader establishes the checked Ed25519 object bytes and return linkage. The caller borrows disjoint 32-byte input and result buffers.",
     "expected_manifest_variable": "ED25519_FE_FREEZE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "ED25519_FE_FREEZE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-fe-freeze.json"

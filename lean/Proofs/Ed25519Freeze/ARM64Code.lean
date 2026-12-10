@@ -6,8 +6,8 @@ namespace Crypto.Ed25519.Freeze.ARM64
 open Arm64 (Instr Reg)
 
 def loads : List Instr :=
-  [.ldp .W64 false .x9 .x10 (.Offset .x1 0),
-   .ldp .W64 false .x11 .x12 (.Offset .x1 16),
+  [.ldp .W64 false .x9 .x10 (.Offset .x0 0),
+   .ldp .W64 false .x11 .x12 (.Offset .x0 16),
    .moveWide .W64 .MOVZ .x14 19#16 0]
 
 def fold : List Instr :=
@@ -34,10 +34,10 @@ def select : List Instr :=
    .condSelect .W64 .CSEL .x12 .x17 .x12 .NE]
 
 def stores : List Instr :=
-  [.stp .W64 .x9 .x10 (.Offset .x0 0),
-   .stp .W64 .x11 .x12 (.Offset .x0 16)]
+  [.stp .W64 .x9 .x10 (.Offset .x1 0),
+   .stp .W64 .x11 .x12 (.Offset .x1 16)]
 
-def program : List Instr := loads ++ fold ++ fold ++ addOffset ++ select ++ stores ++ [.ret .lr]
+def program : List Instr := loads ++ fold ++ fold ++ addOffset ++ select ++ stores ++ [.moveWide .W64 .MOVZ .x0 0 0, .ret .lr]
 
 set_option maxRecDepth 8192 in
 theorem exact_program :

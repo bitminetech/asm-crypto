@@ -78,7 +78,7 @@ private theorem public_observation (i : Arm64.Instr) (s t : Arm64.State)
 
 def publicInstruction (i : Arm64.Instr) : Bool :=
   (ordinaryObservationForm i || publicScalar i) && (accessRegisters i).all (publicRegister publicArgs) &&
-    publicControl i && preservesRegisters publicKeep i
+    publicControl i && (preservesRegisters publicKeep i || decide (i = .moveWide .W64 .MOVZ .x0 0 0))
 
 set_option maxRecDepth 8192 in
 private theorem public_step (i : Arm64.Instr) (s t : Arm64.State)
@@ -95,10 +95,17 @@ private theorem public_step (i : Arm64.Instr) (s t : Arm64.State)
   have obs := public_observation i s t form same.pc same.stack addresses next liveS liveT
   refine ⟨obs, ⟨congrArg InstructionObservation.nextPC obs, congrArg InstructionObservation.nextSP obs, ?_⟩⟩
   intro r used
-  have left := instruction_register_frame publicKeep s i kept
-  have right := instruction_register_frame publicKeep t i kept
-  exact (left.regs r (public_saved r used)).trans ((same.values r used).trans
-    (right.regs r (public_saved r used)).symm)
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at kept
+  rcases kept with kept | rfl
+  · have left := instruction_register_frame publicKeep s i kept
+    have right := instruction_register_frame publicKeep t i kept
+    exact (left.regs r (public_saved r used)).trans ((same.values r used).trans
+      (right.regs r (public_saved r used)).symm)
+  · simp only [publicArgs, List.mem_cons, List.not_mem_nil, or_false] at used
+    rcases used with (rfl | rfl | rfl) <;>
+      simp [execute, Arm64.execInstWithSvc, Arm64.execMoveWide, Arm64.State.writeReg,
+        Arm64.State.readReg, Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.lr]
+    all_goals exact same.values _ (by simp [publicArgs])
 
 set_option maxRecDepth 8192 in
 private theorem trace_of_public {img : Arm64.Program} {s t outS outT : Arm64.State}

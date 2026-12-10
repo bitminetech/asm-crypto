@@ -14,9 +14,9 @@ open Crypto.HMACSHA256.ARM64 (ScopedPermissions read64_eq_of_cells writeWords wr
 open Crypto.Poly1305.ARM64 (Replay ScheduledExecution checkStraightLine_permitted)
 open Crypto.AES128CTR.ARM64 (PublicRegisters nativeSaved)
 
-def imageRegion (base : Address) : Region := ⟨base, 120⟩
-def resultAddr (s : Arm64.State) := s.readReg64 .x0
-def inputAddr (s : Arm64.State) := s.readReg64 .x1
+def imageRegion (base : Address) : Region := ⟨base, 124⟩
+def resultAddr (s : Arm64.State) := s.readReg64 .x1
+def inputAddr (s : Arm64.State) := s.readReg64 .x0
 def freezeScope (base : Address) (s : Arm64.State) : BorrowScope :=
   scope (resultAddr s) (inputAddr s) (inputAddr s) (imageRegion base).Contains
 
@@ -28,6 +28,7 @@ structure Invocation (base : Address) where
   codeExtent : (imageRegion base).Valid
   resultExtent : (fieldRegion (resultAddr cpu)).Valid
   inputExtent : (fieldRegion (inputAddr cpu)).Valid
+  inputDisjoint : (fieldRegion (resultAddr cpu)).Disjoint (fieldRegion (inputAddr cpu))
   codeDisjoint : (fieldRegion (resultAddr cpu)).Disjoint (imageRegion base)
   alignedResult : (resultAddr cpu).toNat % 8 = 0
   alignedInput : (inputAddr cpu).toNat % 8 = 0
@@ -77,6 +78,7 @@ structure Result {base : Address} (c : Invocation base) (out : Arm64.State) : Pr
   exactWords : readWords out.mem (resultAddr c.cpu) = answer c.cpu
   fieldValue : Canonical (input c.cpu).bytes
     (readWords out.mem (resultAddr c.cpu)).bytes
+  status : out.readReg64 .x0 = 0
   returns : out.pc = c.cpu.readReg64 .lr
   live : out.status = .Running
   abi : ModeledCPUABI c.cpu out
@@ -91,11 +93,11 @@ set_option maxRecDepth 8192 in
 private theorem scheduledFreeze {base : Address} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay (image base) c.cpu program events (run c.cpu) ∧
       ScheduledExecution (image base) env 0 c.cpu events out ∧
-      events.length ≤ 30 ∧ Result c out ∧
+      events.length ≤ 31 ∧ Result c out ∧
       ∀ e ∈ events, CallAccess (freezeScope base c.cpu) (observedAccessEvent e) := by
   have facts : (run c.cpu).mem = storeWords c.cpu.mem (resultAddr c.cpu) (answer c.cpu) ∧
       (run c.cpu).pc = c.cpu.readReg64 .lr ∧ (run c.cpu).sp = c.cpu.sp ∧
-      (run c.cpu).status = c.cpu.status ∧
+      (run c.cpu).status = c.cpu.status ∧ (run c.cpu).readReg64 .x0 = 0 ∧
       Canonical (input c.cpu).bytes (answer c.cpu).bytes := by
     simpa only [run, resultAddr, inputAddr, input, answer] using serial c.cpu c.operands
   have saved := frame c.cpu
@@ -105,7 +107,7 @@ private theorem scheduledFreeze {base : Address} (c : Invocation base) (env : c.
     simpa only [run] using saved
   generalize run c.cpu = serialState at native facts regsSaved ⊢
   obtain ⟨events, path⟩ := native
-  obtain ⟨memory, ret, stack, running, reference⟩ := facts
+  obtain ⟨memory, ret, stack, running, zero, reference⟩ := facts
   have straightLine := checkStraightLine_permitted image_decodes
   obtain ⟨out, scheduled, states, cells⟩ := path.scheduled straightLine env c.permissions 0 c.cpu rfl
     (fun _ _ => rfl)
@@ -126,8 +128,9 @@ private theorem scheduledFreeze {base : Address} (c : Invocation base) (env : c.
     exact ⟨h0, h1, h2, h3⟩
   refine ⟨out, events, path, scheduled, by rw [path.event_count]; decide +kernel, ?_,
     path.borrowed_accesses straightLine c.permissions⟩
-  refine ⟨output, by rw [output]; exact reference, (congrArg Arm64.State.pc states).symm.trans ret,
+  refine ⟨output, by rw [output]; exact reference, ?_, (congrArg Arm64.State.pc states).symm.trans ret,
     (congrArg Arm64.State.status states).symm.trans (running.trans c.live), ?_, ?_⟩
+  · simpa only [projection_read64] using ((congrArg (fun s : Arm64.State => s.readReg64 .x0) states).symm.trans zero)
   · refine ⟨?_, (congrArg Arm64.State.sp states).symm.trans stack,
       (congrArg Arm64.State.vregs states).symm.trans regsSaved.vectors,
       (congrArg Arm64.State.fpsr states).symm.trans regsSaved.fpsr,
@@ -154,7 +157,7 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.accesses tick state trivial
   result := Result
-  stepBound := fun _ => 30
+  stepBound := fun _ => 31
   scheduled := fun {base} c env events out => ScheduledExecution (image base) env 0 c.cpu events out
   costed := fun {base} c env _ events out cost =>
     ScheduledExecution (image base) env 0 c.cpu events out ∧ cost = events.length

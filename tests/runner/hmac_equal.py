@@ -333,15 +333,8 @@ ED25519_FE_SUB = Proof(
 
 
 def check_ed25519_fe_freeze_artifacts(build, nm, root):
-    from check_x25519_add_linked_images import check
-    layout = {
-        "arm64": ("arm64Instructions", 183, 120),
-        "x86_64": ("x86Instructions", 62, 142),
-        "riscv64": ("riscvInstructions", 243, 184),
-    }
-    return check(build, nm, root, member="ed25519.o",
-                 exported_name="crypto_ed25519_public_key", leaf="crypto_ed25519_fe_freeze",
-                 image="lean/Models/Ed25519FreezeImage.lean", layout=layout)
+    from check_ed25519_fe_freeze_linked_images import check
+    return check(build, nm, root)
 
 
 ED25519_FE_FREEZE = Proof(
@@ -2272,6 +2265,13 @@ def ed25519_scalar_mul_bridge_checks():
         "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
 
 
+def ed25519_freeze_bridge_checks():
+    return {"rfc8032_field_axiom_audit": sorted([
+        "Crypto.Ed25519.Freeze.modulus_eq_rfc", "Crypto.Ed25519.Freeze.rfcFreeze_value",
+        "Crypto.Ed25519.Freeze.rfcFreeze_canonical"]),
+        "rfc8032_field_kernel_replay": "fresh kernel; successful exit"}
+
+
 def ed25519_scalar_add_bridge_checks():
     return {"rfc8032_specialization_axiom_audit": [
         "Crypto.Ed25519.ScalarAdd.generic_at_order",
@@ -2290,6 +2290,14 @@ def evidence(root, build, output, proof=HMAC):
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError("p256-public-key fresh kernel replay differs")
     bridge = {}
+    if proof.name == "ed25519-fe-freeze":
+        bridge_names = set(ed25519_freeze_bridge_checks()["rfc8032_field_axiom_audit"])
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-fe-freeze-rfc-axioms.log").read_text())
+        replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-freeze-rfc-kernel.log").read_text(), re.MULTILINE)
+        roots = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-fe-freeze-kernel.log").read_text(), re.MULTILINE)
+        if len(audited) != len(bridge_names) or set(audited) != bridge_names or len(replayed) != len(bridge_names) or set(replayed) != bridge_names or len(roots) != len(proof.theorems) or set(roots) != proof.theorems:
+            raise ValueError("Ed25519 field freeze RFC bridge or kernel replay differs")
+        bridge = ed25519_freeze_bridge_checks()
     if proof.name == "ed25519-scalar-mul":
         bridge_names = {"Crypto.Ed25519.ScalarMul.generic_at_order", "Crypto.Ed25519.ScalarMul.rfcMontgomery_value", "Crypto.Ed25519.ScalarMul.rfcMontgomery_reduced", "Crypto.Ed25519.ScalarAdd.caller_record_is_order"}
         audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-scalar-mul-rfc-axioms.log").read_text())
@@ -2374,6 +2382,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "ed25519-fe-freeze":
+        receipt.update(ed25519_freeze_bridge_checks())
     if proof.name == "ed25519-scalar-mul":
         receipt.update(ed25519_scalar_mul_bridge_checks())
     if proof.name == "ed25519-scalar-reduce":
@@ -2404,7 +2414,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(ed25519_scalar_mul_bridge_checks()) if proof.name == "ed25519-scalar-mul" else
+    bridge_keys = (tuple(ed25519_freeze_bridge_checks()) if proof.name == "ed25519-fe-freeze" else
+                   tuple(ed25519_scalar_mul_bridge_checks()) if proof.name == "ed25519-scalar-mul" else
                    tuple(ed25519_scalar_reduce_bridge_checks()) if proof.name == "ed25519-scalar-reduce" else
                    tuple(ed25519_scalar_add_bridge_checks()) if proof.name == "ed25519-scalar-add" else
                    tuple(bls_g1_neg_bridge_checks()) if proof.name == "bls-g1-neg" else

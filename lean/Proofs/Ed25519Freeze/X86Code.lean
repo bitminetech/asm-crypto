@@ -26,8 +26,19 @@ def decodeChunk (bytes : Array UInt8) : Option Instr := do
   let (op, size) ← (decodeExtra bytes).run 0
   return ⟨op, size⟩
 
-open Crypto.X25519.Add.X86_64 (loads stores)
+
 open Crypto.ChaCha20.X86_64 (returnInstr)
+
+open Crypto.Poly1305.X86_64 (loadWord saveWord)
+
+def loads : List Instr :=
+  [loadWord .r8 .rdi 0 3, loadWord .r9 .rdi 8 4, loadWord .r10 .rdi 16 4, loadWord .r11 .rdi 24 4]
+
+def stores : List Instr :=
+  [saveWord .rsi 0 .r8 3, saveWord .rsi 8 .r9 4, saveWord .rsi 16 .r10 4, saveWord .rsi 24 .r11 4]
+
+def zeroStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+
 
 def copy (dst src : GPR) : Instr := ⟨.mov .q (.reg dst) (.reg src), 3⟩
 def shr63 (dst : GPR) : Instr := ⟨.shift .shr .q (.reg dst) (.imm8 63), 4⟩
@@ -39,14 +50,14 @@ def fold : List Instr :=
    ⟨.bin .add .q (.reg .r8) (.reg .rax), 3⟩, adcZero .r9, adcZero .r10, adcZero .r11]
 
 def addOffset : List Instr :=
-  [copy .rax .r8, copy .rcx .r9, copy .rdx .r10, copy .rsi .r11,
-   ⟨.bin .add .q (.reg .rax) (.imm 19), 4⟩, adcZero .rcx, adcZero .rdx, adcZero .rsi]
+  [copy .rax .r8, copy .rcx .r9, copy .rdx .r10, copy .rdi .r11,
+   ⟨.bin .add .q (.reg .rax) (.imm 19), 4⟩, adcZero .rcx, adcZero .rdx, adcZero .rdi]
 
 def select : List Instr :=
-  [btr63 .rsi, ⟨.cmov .b .q .r8 (.reg .rax), 4⟩, ⟨.cmov .b .q .r9 (.reg .rcx), 4⟩,
-   ⟨.cmov .b .q .r10 (.reg .rdx), 4⟩, ⟨.cmov .b .q .r11 (.reg .rsi), 4⟩]
+  [btr63 .rdi, ⟨.cmov .b .q .r8 (.reg .rax), 4⟩, ⟨.cmov .b .q .r9 (.reg .rcx), 4⟩,
+   ⟨.cmov .b .q .r10 (.reg .rdx), 4⟩, ⟨.cmov .b .q .r11 (.reg .rdi), 4⟩]
 
-def program : List Instr := loads ++ fold ++ fold ++ addOffset ++ select ++ stores ++ [returnInstr]
+def program : List Instr := loads ++ fold ++ fold ++ addOffset ++ select ++ stores ++ [zeroStatus, returnInstr]
 
 set_option maxRecDepth 8192 in
 theorem exact_program : x86Instructions.mapM decodeChunk = some program := by decide +kernel

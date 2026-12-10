@@ -14,8 +14,8 @@ open Crypto.X25519.Add.X86_64 (loads stores read_loads)
 open Crypto.Poly1305.X86_64 (load_word_effect)
 open Crypto.Keccak256 (byteLength)
 
-def resultAddr (s : Cpu) := s.regs.get .rdi
-def inputAddr (s : Cpu) := s.regs.get .rsi
+def resultAddr (s : Cpu) := s.regs.get .rsi
+def inputAddr (s : Cpu) := s.regs.get .rdi
 def stackAddr (s : Cpu) := s.regs.get .rsp
 
 structure Grants (base : Val) (authority : Authority) (s : Cpu) (inputLive : Bool) : Prop where
@@ -98,7 +98,7 @@ private theorem fragment {base : Val} {authority : Authority} {s : Cpu} {off : N
     {inputLive : Bool}
     (checked : checkPath off ops = true) (within : ∀ i ∈ ops, i ∈ program)
     (input : ∀ i ∈ ops, readsInput i = true → inputLive = true)
-    (inputStable : ∀ i ∈ ops, inputLive = true → keeps i .rsi = true)
+    (inputStable : ∀ i ∈ ops, inputLive = true → keeps i .rdi = true)
     (pc : s.rip = base + BitVec.ofNat 64 off) (image : loaded x86Instructions base s)
     (live : s.ms = none) (entry : Grants base authority s inputLive)
     (wx : ∀ p, authority.executable p → ¬authority.writable p) :
@@ -122,8 +122,8 @@ private theorem fragment {base : Val} {authority : Authority} {s : Cpu} {off : N
       have nextEntry : Grants base authority (step i s) inputLive := by
         refine ⟨entry.code, ?_, ?_, ?_⟩
         · intro indicated
-          simpa only [inputAddr, regs .rsi (inputStable i (by simp) indicated)] using entry.readInput indicated
-        · simpa only [resultAddr, regs .rdi (keeps_unclobbered i (body_member i member ordinary.2) _ (by decide))] using entry.writes
+          simpa only [inputAddr, regs .rdi (inputStable i (by simp) indicated)] using entry.readInput indicated
+        · simpa only [resultAddr, regs .rsi (keeps_unclobbered i (body_member i member ordinary.2) _ (by decide))] using entry.writes
         · simpa only [stackAddr, regs .rsp (keeps_unclobbered i (body_member i member ordinary.2) _ (by decide))] using entry.readLink
       have nextImage : loaded x86Instructions base (step i s) := by
         obtain ⟨effect, touched, memory, _⟩ := local_memory_effect i s s.mem data form live observed (fun _ _ => rfl)
@@ -143,7 +143,7 @@ private theorem fragment {base : Val} {authority : Authority} {s : Cpu} {off : N
         nextPC nextImage running nextEntry
       exact ⟨_, .step live fetched form observed rights after⟩
 
-def tailCode : List Instr := fold ++ fold ++ addOffset ++ select ++ stores ++ [returnInstr]
+def tailCode : List Instr := fold ++ fold ++ addOffset ++ select ++ stores ++ [zeroStatus, returnInstr]
 
 private theorem program_phases : program = loads ++ tailCode := by
   simp [program, tailCode, List.append_assoc]
@@ -156,8 +156,8 @@ private theorem tail_member (i : Instr) (h : i ∈ tailCode) : i ∈ program := 
   rw [program_phases]
   exact List.mem_append.mpr (Or.inr h)
 
-private theorem loads_keep_input (i : Instr) (h : i ∈ loads) : keeps i .rsi = true := by
-  have valid : loads.all (fun i => keeps i .rsi) = true := by decide +kernel
+private theorem loads_keep_input (i : Instr) (h : i ∈ loads) : keeps i .rdi = true := by
+  have valid : loads.all (fun i => keeps i .rdi) = true := by decide +kernel
   exact List.all_eq_true.mp valid i h
 
 private theorem tail_no_input (i : Instr) (h : i ∈ tailCode) : readsInput i = false := by
@@ -186,6 +186,7 @@ structure Path {base : Val} {authority : Authority} (s : Cpu) (a b : List Event)
   loaded : Replay x86Instructions base authority s loads a (execute loads s)
   finished : Replay x86Instructions base authority (execute loads s) tailCode b (execute program s)
 
+set_option maxRecDepth 8192 in
 theorem Path.full {base : Val} {authority : Authority} {s : Cpu} {a b : List Event}
     (p : Path (base := base) (authority := authority) s a b) :
     Replay x86Instructions base authority s program (a ++ b) (execute program s) := by
@@ -201,7 +202,7 @@ theorem path {base : Val} {authority : Authority} {s : Cpu}
     (fun i mem _ => loads_keep_input i mem) (by simpa using pc) image live entry wx
   let middle := execute loads s
   obtain ⟨_, _, dest, mem, running, rip⟩ := read_loads s live
-  change middle.regs.get .rdi = s.regs.get .rdi at dest
+  change middle.regs.get .rsi = s.regs.get .rsi at dest
   change middle.mem = s.mem at mem
   change middle.rip = s.rip + 15 at rip
   have stack : stackAddr middle = stackAddr s := loads_stack s live
@@ -236,12 +237,12 @@ private theorem accesses_public (i : Instr) {s t : Cpu} {inputLive : Bool}
   cases site with
   | readLeft off =>
     have h := same.source (enabled (site_input i off present))
-    change s.regs.get .rsi = t.regs.get .rsi at h
+    change s.regs.get .rdi = t.regs.get .rdi at h
     simp [siteAccess, h]
   | plain => rfl
   | store off =>
     have h := same.result
-    change s.regs.get .rdi = t.regs.get .rdi at h
+    change s.regs.get .rsi = t.regs.get .rsi at h
     simp [siteAccess, h]
   | link =>
     have h := same.stack
@@ -255,7 +256,7 @@ private theorem trace_fragment {base : Val} {a b : Authority} {s t outS outT : C
     (same : SameAddress s t inputLive)
     {off : Nat} (checked : checkPath off ops = true) (within : ∀ i ∈ ops, i ∈ program)
     (input : ∀ i ∈ ops, readsInput i = true → inputLive = true)
-    (inputStable : ∀ i ∈ ops, inputLive = true → keeps i .rsi = true) : left = right := by
+    (inputStable : ∀ i ∈ ops, inputLive = true → keeps i .rdi = true) : left = right := by
   induction one generalizing t outT right off with
   | nil => cases other; rfl
   | @step s outS i tail traceS dataS liveS _ form observedS _ restS ih =>

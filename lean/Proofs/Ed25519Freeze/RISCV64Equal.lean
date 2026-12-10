@@ -23,8 +23,8 @@ open Crypto.Poly1305.RISCV64 (LeafGrants SameLeafAddresses loaded Replay Schedul
 open Crypto.Keccak256 (byteLength)
 
 def codeRegion (base : Addr) : Region := ⟨base, 186⟩
-def resultAddr (s : CPU) := s.reg 10#5
-def inputAddr (s : CPU) := s.reg 11#5
+def resultAddr (s : CPU) := s.reg 11#5
+def inputAddr (s : CPU) := s.reg 10#5
 def callScope (base : Addr) (s : CPU) : BorrowScope :=
   scope (resultAddr s) (inputAddr s) (inputAddr s) (codeRegion base).Contains
 
@@ -40,6 +40,7 @@ structure Invocation (base : Addr) where
   codeExtent : (codeRegion base).Valid
   resultExtent : (fieldRegion (resultAddr cpu)).Valid
   inputExtent : (fieldRegion (inputAddr cpu)).Valid
+  separateInput : (fieldRegion (resultAddr cpu)).Disjoint (fieldRegion (inputAddr cpu))
   separateCode : (fieldRegion (resultAddr cpu)).Disjoint (codeRegion base)
   executable : cpu.mem.canExec base 186 = true
   writable : ∀ p, (fieldRegion (resultAddr cpu)).Contains p → cpu.mem.canWrite p 1 = true
@@ -95,6 +96,7 @@ structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
   exactWords : memoryWords out (resultAddr c.cpu) = answer c.cpu
   fieldValue : Canonical (input c.cpu).bytes
     (memoryWords out (resultAddr c.cpu)).bytes
+  status : out.reg 10#5 = 0
   returnPc : out.pc = c.cpu.reg 1#5
   saved : ∀ r ∉ localClobbers, out.reg r = c.cpu.reg r
   outside : ∀ p, (callScope base c.cpu).protected p → ¬(fieldRegion (resultAddr c.cpu)).Contains p →
@@ -106,15 +108,15 @@ attribute [local irreducible] run
 
 set_option maxRecDepth 8192 in
 private theorem scheduledFreeze {base : Addr} (c : Invocation base) (env : c.Environment) :
-    ∃ out events, Replay riscvInstructions base c.cpu program events (run c.cpu) ∧
-      ScheduledExecution riscvInstructions base env.schedule 0 c.cpu program events out ∧
-      events.length ≤ 56 ∧ Result c out ∧
-      ∀ e ∈ events, ∀ access ∈ e, CallAccess (callScope base c.cpu) (memoryEvent access) := by
-  obtain ⟨events, native⟩ := path c.cpu c.pc c.code c.grants
-  have checked : Replay riscvInstructions base c.cpu program events (run c.cpu) := by
-    simpa only [run] using native
+    ∃ out a b, Path base c.cpu a b ∧
+      ScheduledExecution riscvInstructions base env.schedule 0 c.cpu program (a ++ b) out ∧
+      (a ++ b).length ≤ 56 ∧ Result c out ∧
+      ∀ e ∈ a ++ b, ∀ access ∈ e, CallAccess (callScope base c.cpu) (memoryEvent access) := by
+  obtain ⟨a, b, native⟩ := split_path c.cpu c.pc c.code c.grants
+  have checked : Replay riscvInstructions base c.cpu program (a ++ b) (run c.cpu) := by
+    simpa only [run] using native.full
   have effect : (run c.cpu).mem = writeWords c.cpu (resultAddr c.cpu) (answer c.cpu) ∧
-      (run c.cpu).pc = c.cpu.reg 1#5 &&& ~~~(1#64) ∧
+      (run c.cpu).pc = c.cpu.reg 1#5 &&& ~~~(1#64) ∧ (run c.cpu).reg 10#5 = 0 ∧
       Canonical (input c.cpu).bytes (answer c.cpu).bytes := by
     simpa only [run, resultAddr, inputAddr, answer, input] using serial c.cpu
   have regs : ∀ r ∉ localClobbers, (run c.cpu).reg r = c.cpu.reg r := by
@@ -128,7 +130,7 @@ private theorem scheduledFreeze {base : Addr} (c : Invocation base) (env : c.Env
     exact c.codeHeld i (by omega)
   obtain ⟨out, ran, agreement⟩ := checked.scheduled env.schedule 0 (BorrowAgreement.refl _ _)
     (fun e he access ha => within_scope (accesses e he access ha)) code
-  obtain ⟨memory, returns, reference⟩ := effect
+  obtain ⟨memory, returns, zero, reference⟩ := effect
   have reg (r : Reg) : out.reg r = serialState.reg r := by simp [CPU.reg, agreement.registers]
   have word (i : Fin 4) : out.mem.read64 (resultAddr c.cpu + BitVec.ofNat 64 (8 * i.val)) =
       nthWord (answer c.cpu) i.val := by
@@ -145,8 +147,8 @@ private theorem scheduledFreeze {base : Addr} (c : Invocation base) (env : c.Env
     cases w
     simp [memoryWords, nthWord] at h0 h1 h2 h3 ⊢
     exact ⟨h0, h1, h2, h3⟩
-  refine ⟨out, events, checked, ran, by rw [checked.event_count]; decide +kernel,
-    ⟨result, by rw [result]; exact reference, agreement.pc.symm.trans (returns.trans (aligned_link _ c.returnAligned)),
+  refine ⟨out, a, b, native, ran, by rw [checked.event_count]; decide +kernel,
+    ⟨result, by rw [result]; exact reference, (reg 10).trans zero, agreement.pc.symm.trans (returns.trans (aligned_link _ c.returnAligned)),
       fun r keep => (reg r).trans (regs r keep), ?_⟩, accesses⟩
   intro p held outside
   refine (agreement.memory p held).symm.trans ?_
@@ -178,17 +180,17 @@ def symbolicRequirements : Stateless.Requirements := specification.requirements
 theorem symbolicEqual : Stateless.Equal symbolicRequirements := by
   refine specification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base call env
-    obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduledFreeze call env
-    refine ⟨out, _, native, bound, result, ?_⟩
+    obtain ⟨out, a, b, _, native, bound, result, allowed⟩ := scheduledFreeze call env
+    refine ⟨out, a ++ b, native, bound, result, ?_⟩
     intro e he access ha
     obtain ⟨access, here, rfl⟩ := List.mem_map.mp ha
     exact allowed e he access here
   · intro base a b envA envB same _
-    obtain ⟨outA, eventsA, runA, scheduledA, _, _, _⟩ := scheduledFreeze a envA
-    obtain ⟨outB, eventsB, runB, scheduledB, _, _, _⟩ := scheduledFreeze b envB
+    obtain ⟨outA, a0, a1, runA, scheduledA, _, _, _⟩ := scheduledFreeze a envA
+    obtain ⟨outB, b0, b1, runB, scheduledB, _, _, _⟩ := scheduledFreeze b envB
     have trace := path_public runA runB same
     rw [← trace] at scheduledB
-    exact ⟨outA, outB, eventsA, _, ⟨scheduledA, rfl⟩, ⟨scheduledB, rfl⟩⟩
+    exact ⟨outA, outB, a0 ++ a1, _, ⟨scheduledA, rfl⟩, ⟨scheduledB, rfl⟩⟩
   · intro base c env profile events out cost h
     exact h.1
 
@@ -219,7 +221,7 @@ def sailTransfer : SailTransfer specification where
         exact List.mem_range.mpr inside
       exact ed25519FreezeDecode m profile i selected
     have valid : (riscvInstructions.all fun bytes => (decodeChunk bytes).any validPoly) = true := by decide +kernel
-    obtain ⟨_, _, _, checked, _, _, allowed⟩ := scheduledFreeze call env.legacy
+    obtain ⟨_, _, _, _, checked, _, _, allowed⟩ := scheduledFreeze call env.legacy
     have trace := ScheduledExecution.events_eq native checked
     have facts := ScheduledExecution.placement native call.code env.placement (by
       intro i hi

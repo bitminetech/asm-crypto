@@ -13,14 +13,14 @@ open Crypto.Poly1305.X86_64 (step_mov step_add_operand step_adc_operand add_carr
 private theorem noMask (w : Word) : w &&& 0xffffffffffffffff#64 = w := by bv_kernel
 
 def offsetWords (s : Cpu) : Words :=
-  ⟨s.regs.get .rax, s.regs.get .rcx, s.regs.get .rdx, s.regs.get .rsi⟩
+  ⟨s.regs.get .rax, s.regs.get .rcx, s.regs.get .rdx, s.regs.get .rdi⟩
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6000000 in
 theorem addOffset_effect (s : Cpu) (live : s.ms = none) :
     let out := execute addOffset s
     offsetWords out = addSmall (resultWords s) 19 ∧ resultWords out = resultWords s ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
       out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 28 := by
   simp (config := {decide := true}) [execute, addOffset, copy, adcZero, step_mov_reg_reg, Live,
     step_add_operand, step_adc_operand, add_carry, adc_carry, live, Cpu.readOperand,
@@ -58,17 +58,17 @@ theorem select_effect (s : Cpu) (live : s.ms = none) :
     let out := execute select s
     resultWords out =
       (if topBit (offsetWords s).high = 1 then clearHigh (offsetWords s) else resultWords s) ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
       out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 21 := by
   simp (config := {decide := true}) [execute, select, step_btr, step_cmov_c, live,
     Cpu.undefBit, Cpu.setReg, Cpu.setRip,
     Cpu.setFlags, Value.writeView, Regs.get_set_same, Regs.get_set_ne,
     resultWords, offsetWords, clearHigh, BitVec.add_assoc]
-  by_cases high : topBit (s.regs.get .rsi) = 1
-  · have bit := (read63 (s.regs.get .rsi)).2 high
+  by_cases high : topBit (s.regs.get .rdi) = 1
+  · have bit := (read63 (s.regs.get .rdi)).2 high
     simp_all
-  · have bit : (s.regs.get .rsi).getLsbD 63 = false :=
-      Bool.eq_false_iff.mpr fun b => high ((read63 (s.regs.get .rsi)).1 b)
+  · have bit : (s.regs.get .rdi).getLsbD 63 = false :=
+      Bool.eq_false_iff.mpr fun b => high ((read63 (s.regs.get .rdi)).1 b)
     simp_all
 
 private theorem top_cases (w : Word) : topBit w = 0 ∨ topBit w = 1 := by
@@ -108,7 +108,7 @@ private theorem foldPrefix_effect (s : Cpu) (live : s.ms = none) :
     let out := execute foldPrefix s
     out.regs.get .rax = topBit (resultWords s).high * 19 ∧
       resultWords out = clearHigh (resultWords s) ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
       out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 16 := by
   simp (config := {decide := true}) [execute, foldPrefix, copy, step_mov_reg_reg, step_shr, step_btr, step_imulr,
     imulrEncodable, Operand.locked, Live, live, Cpu.undefBit, Cpu.readOperand, Cpu.getReg, Cpu.setReg,
@@ -121,7 +121,7 @@ set_option maxHeartbeats 5000000 in
 private theorem foldAdd_effect (s : Cpu) (live : s.ms = none) :
     let out := execute foldAdd s
     resultWords out = addSmall (resultWords s) (s.regs.get .rax) ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
       out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 15 := by
   simp (config := {decide := true}) [execute, foldAdd, adcZero, step_add_operand, step_adc_operand,
     add_carry, adc_carry, live, Cpu.readOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags,
@@ -131,7 +131,7 @@ private theorem foldAdd_effect (s : Cpu) (live : s.ms = none) :
 theorem fold_effect (s : Cpu) (live : s.ms = none) :
     let out := execute fold s
     resultWords out = foldWords (resultWords s) ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
       out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 31 := by
   have sequence : execute fold s = execute foldAdd (execute foldPrefix s) := rfl
   dsimp only

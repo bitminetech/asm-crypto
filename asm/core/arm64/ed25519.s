@@ -700,14 +700,14 @@ LOCAL_FUNCTION crypto_ed25519_point_encode
     mov     x2, sp
     bl      crypto_ed25519_fe_mul
     add     x0, sp, #32
-    add     x1, sp, #32
+    mov     x1, sp
     bl      crypto_ed25519_fe_freeze
     add     x0, sp, #64
-    add     x1, sp, #64
+    add     x1, sp, #32
     bl      crypto_ed25519_fe_freeze
-    ldr     x9, [sp, #32]
-    ldp     x10, x11, [sp, #64]
-    ldp     x12, x13, [sp, #80]
+    ldr     x9, [sp]
+    ldp     x10, x11, [sp, #32]
+    ldp     x12, x13, [sp, #48]
     orr     x13, x13, x9, lsl #63
     stp     x10, x11, [x19]
     stp     x12, x13, [x19, #16]
@@ -792,43 +792,43 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     FMUL    DC_W, DC_X, DC_X                /* v x^2 against u and -u */
     FMUL    DC_W, DC_W, DC_V
     add     x0, sp, #DC_W
-    add     x1, sp, #DC_W
+    add     x1, sp, #DC_V3
     bl      crypto_ed25519_fe_freeze
     add     x0, sp, #DC_U
-    add     x1, sp, #DC_U
+    add     x1, sp, #DC_V7
     bl      crypto_ed25519_fe_freeze
-    FSUB    DC_N, DC_ZERO, DC_U
+    FSUB    DC_N, DC_ZERO, DC_V7
     add     x0, sp, #DC_N
-    add     x1, sp, #DC_N
+    add     x1, sp, #DC_T
     bl      crypto_ed25519_fe_freeze
-    FEQ     DC_W, DC_U
+    FEQ     DC_V3, DC_V7
     b.eq    2f
-    FEQ     DC_W, DC_N
+    FEQ     DC_V3, DC_T
     b.ne    8f
     add     x0, sp, #DC_X                   /* x = x * 2^((p - 1) / 4) */
     add     x1, sp, #DC_X
     adr     x2, 312f
     bl      crypto_ed25519_fe_mul
 2:  add     x0, sp, #DC_X
-    add     x1, sp, #DC_X
+    add     x1, sp, #DC_U
     bl      crypto_ed25519_fe_freeze
-    FEQ     DC_X, DC_ZERO
+    FEQ     DC_U, DC_ZERO
     b.ne    3f
     cbnz    x20, 8f                         /* x = 0 with the sign bit set */
-3:  ldr     x9, [sp, #DC_X]
+3:  ldr     x9, [sp, #DC_U]
     and     x9, x9, #1
     cmp     x9, x20
     b.eq    4f
-    FSUB    DC_X, DC_ZERO, DC_X             /* x = p - x */
+    FSUB    DC_X, DC_ZERO, DC_U             /* x = p - x */
     add     x0, sp, #DC_X
-    add     x1, sp, #DC_X
+    add     x1, sp, #DC_U
     bl      crypto_ed25519_fe_freeze
 4:  mov     x15, sp
-    COPY32  x19, 0, x15, DC_X
+    COPY32  x19, 0, x15, DC_U
     COPY32  x19, 32, x15, DC_Y
     SETSMALL x19, 64, 1
     add     x0, x19, #96
-    add     x1, sp, #DC_X
+    add     x1, sp, #DC_U
     add     x2, sp, #DC_Y
     bl      crypto_ed25519_fe_mul
     mov     x0, #0
@@ -879,13 +879,13 @@ LOCAL_FUNCTION crypto_ed25519_fe_pow
 END_FUNCTION crypto_ed25519_fe_pow
 
 /*
- * crypto_ed25519_fe_freeze(result, a): a mod p, below p. A leaf: folds
+ * crypto_ed25519_fe_freeze(a, result): a mod p, below p. A leaf: folds
  * bit 255 twice, then subtracts p when the value is p or more, by a mask.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_freeze
     UNWIND_END_PROLOGUE
-    ldp     x9, x10, [x1]
-    ldp     x11, x12, [x1, #16]
+    ldp     x9, x10, [x0]
+    ldp     x11, x12, [x0, #16]
     mov     x14, #19
     .rept 2
     lsr     x13, x12, #63                   /* 2^255 = 19 */
@@ -906,8 +906,9 @@ LOCAL_FUNCTION crypto_ed25519_fe_freeze
     csel    x10, x15, x10, ne
     csel    x11, x16, x11, ne
     csel    x12, x17, x12, ne
-    stp     x9, x10, [x0]
-    stp     x11, x12, [x0, #16]
+    stp     x9, x10, [x1]
+    stp     x11, x12, [x1, #16]
+    mov     x0, #0
     ret
 END_FUNCTION crypto_ed25519_fe_freeze
 

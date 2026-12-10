@@ -47,13 +47,15 @@ private theorem carry_with_flag (a : Word) (c : Bool) :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12000000 in
-theorem fold_effect (s : CPU) : outputWords (execute fold s) = foldWords (outputWords s) := by
+theorem fold_effect (s : CPU) (scale : s.reg 6 = 19) :
+    outputWords (execute fold s) = foldWords (outputWords s) ∧ (execute fold s).reg 6 = 19 := by
+  change s.reg 6#5 = 19 at scale
   simp (config := {decide := true}) [-BitVec.toNat_add, -BitVec.toNat_mul, -BitVec.toNat_ushiftRight,
     fold, outputWords, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
     Crypto.RISCV64.Instruction.step, foldWords, topBit,
     mask_top, low_mul19, clearHigh, addSmall, addLimbs, add_with_flag, carry_value,
-    addWord_flag, show flagValue false = 0 by rfl]
+    addWord_flag, show flagValue false = 0 by rfl, scale]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in

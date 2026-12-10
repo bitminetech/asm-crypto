@@ -727,21 +727,21 @@ LOCAL_FUNCTION crypto_ed25519_point_encode
     mov     %rsp, %rdx
     call    crypto_ed25519_fe_mul
     lea     32(%rsp), %rdi
-    lea     32(%rsp), %rsi
+    mov     %rsp, %rsi
     call    crypto_ed25519_fe_freeze
     lea     64(%rsp), %rdi
-    lea     64(%rsp), %rsi
+    lea     32(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-    mov     32(%rsp), %rcx
+    mov     (%rsp), %rcx
     shl     $63, %rcx
-    mov     88(%rsp), %rax
+    mov     56(%rsp), %rax
     or      %rcx, %rax
     mov     %rax, 24(%rbx)
-    mov     64(%rsp), %rax
+    mov     32(%rsp), %rax
     mov     %rax, (%rbx)
-    mov     72(%rsp), %rax
+    mov     40(%rsp), %rax
     mov     %rax, 8(%rbx)
-    mov     80(%rsp), %rax
+    mov     48(%rsp), %rax
     mov     %rax, 16(%rbx)
     LEAVE   104
 END_FUNCTION crypto_ed25519_point_encode
@@ -826,49 +826,51 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     FMUL    DC_W, DC_X, DC_X                /* v x^2 against u and -u */
     FMUL    DC_W, DC_W, DC_V
     lea     DC_W(%rsp), %rdi
-    lea     DC_W(%rsp), %rsi
+    lea     DC_V3(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
     lea     DC_U(%rsp), %rdi
-    lea     DC_U(%rsp), %rsi
+    lea     DC_V7(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-    FSUB    DC_N, DC_ZERO, DC_U
+    FSUB    DC_N, DC_ZERO, DC_V7
     lea     DC_N(%rsp), %rdi
-    lea     DC_N(%rsp), %rsi
+    lea     DC_T(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-    FEQ     DC_W, DC_U
+    FEQ     DC_V3, DC_V7
     jz      2f
-    FEQ     DC_W, DC_N
+    FEQ     DC_V3, DC_T
     jnz     8f
     lea     DC_X(%rsp), %rdi                /* x = x * 2^((p - 1) / 4) */
     lea     DC_X(%rsp), %rsi
     lea     312f(%rip), %rdx
     call    crypto_ed25519_fe_mul
 2:  lea     DC_X(%rsp), %rdi
-    lea     DC_X(%rsp), %rsi
+    lea     DC_U(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-    FEQ     DC_X, DC_ZERO
+    FEQ     DC_U, DC_ZERO
     jnz     3f
     test    %rbp, %rbp
     jnz     8f                              /* x = 0 with the sign bit set */
-3:  mov     DC_X(%rsp), %rax
+3:  mov     DC_U(%rsp), %rax
     and     $1, %eax
     cmp     %rbp, %rax
     je      4f
-    FSUB    DC_X, DC_ZERO, DC_X             /* x = p - x */
+    FSUB    DC_X, DC_ZERO, DC_U             /* x = p - x */
     lea     DC_X(%rsp), %rdi
-    lea     DC_X(%rsp), %rsi
+    lea     DC_U(%rsp), %rsi
     call    crypto_ed25519_fe_freeze
-4:  COPY32  %rbx, 0, %rsp, DC_X
+4:  COPY32  %rbx, 0, %rsp, DC_U
     COPY32  %rbx, 32, %rsp, DC_Y
     SETSMALL %rbx, 64, 1
     lea     96(%rbx), %rdi
-    lea     DC_X(%rsp), %rsi
+    lea     DC_U(%rsp), %rsi
     lea     DC_Y(%rsp), %rdx
     call    crypto_ed25519_fe_mul
     xor     %eax, %eax
     jmp     9f
 8:  mov     $1, %eax
 9:  LEAVE   DC_FRAME
+    /* Preserve subsequent linked function addresses. */
+    .fill   48, 1, 0x90
 END_FUNCTION crypto_ed25519_point_decode
 
 /* ---------------------------------------------------------------- Field arithmetic */
@@ -922,34 +924,35 @@ END_FUNCTION crypto_ed25519_fe_pow
 .endm
 
 /*
- * crypto_ed25519_fe_freeze(result, a): a mod p, below p. A leaf: folds
+ * crypto_ed25519_fe_freeze(a, result): a mod p, below p. A leaf: folds
  * bit 255 twice, then subtracts p when the value is p or more, by a mask.
  */
 LOCAL_FUNCTION crypto_ed25519_fe_freeze
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
     FOLD255
     FOLD255
     mov     %r8, %rax                       /* v + 19 reaches 2^255 when v >= p */
     mov     %r9, %rcx
     mov     %r10, %rdx
-    mov     %r11, %rsi
+    mov     %r11, %rdi
     add     $19, %rax
     adc     $0, %rcx
     adc     $0, %rdx
-    adc     $0, %rsi
-    btr     $63, %rsi
+    adc     $0, %rdi
+    btr     $63, %rdi
     cmovc   %rax, %r8
     cmovc   %rcx, %r9
     cmovc   %rdx, %r10
-    cmovc   %rsi, %r11
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    cmovc   %rdi, %r11
+    mov     %r8, (%rsi)
+    mov     %r9, 8(%rsi)
+    mov     %r10, 16(%rsi)
+    mov     %r11, 24(%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_ed25519_fe_freeze
 

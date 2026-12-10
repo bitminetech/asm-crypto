@@ -16,42 +16,42 @@ private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
 
 private theorem freeze_agrees_0 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 0 := by
-  sail_decode16 (0x6194#16) in s under profile as polyInstruction
+  sail_decode16 (0x6114#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 0)
 
 private theorem freeze_agrees_1 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 1 := by
-  sail_decode16 (0x6598#16) in s under profile as polyInstruction
+  sail_decode16 (0x6518#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 1)
 
 private theorem freeze_agrees_2 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 2 := by
-  sail_decode16 (0x699c#16) in s under profile as polyInstruction
+  sail_decode16 (0x691c#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 2)
 
 private theorem freeze_agrees_3 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 3 := by
-  sail_decode32 (0x185b803#32) in s under profile as polyInstruction
+  sail_decode32 (0x1853803#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 3)
 
 private theorem freeze_agrees_4 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 4 := by
-  sail_decode32 (0x3f85293#32) in s under profile as polyInstruction
+  sail_decode16 (0x434d#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 4)
 
 private theorem freeze_agrees_5 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 5 := by
-  sail_decode16 (0x806#16) in s under profile as polyInstruction
+  sail_decode32 (0x3f85293#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 5)
 
 private theorem freeze_agrees_6 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 6 := by
-  sail_decode32 (0x185813#32) in s under profile as polyInstruction
+  sail_decode16 (0x806#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 6)
 
 private theorem freeze_agrees_7 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 7 := by
-  sail_decode16 (0x434d#16) in s under profile as polyInstruction
+  sail_decode32 (0x185813#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 7)
 
 private theorem freeze_agrees_8 (s : RegisterMachine)
@@ -111,182 +111,182 @@ private theorem freeze_agrees_18 (s : RegisterMachine)
 
 private theorem freeze_agrees_19 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 19 := by
-  sail_decode16 (0x434d#16) in s under profile as polyInstruction
+  sail_decode32 (0x26282b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 19)
 
 private theorem freeze_agrees_20 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 20 := by
-  sail_decode32 (0x26282b3#32) in s under profile as polyInstruction
+  sail_decode16 (0x9696#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 20)
 
 private theorem freeze_agrees_21 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 21 := by
-  sail_decode16 (0x9696#16) in s under profile as polyInstruction
+  sail_decode32 (0x56b2b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 21)
 
 private theorem freeze_agrees_22 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 22 := by
-  sail_decode32 (0x56b2b3#32) in s under profile as polyInstruction
+  sail_decode16 (0x9716#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 22)
 
 private theorem freeze_agrees_23 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 23 := by
-  sail_decode16 (0x9716#16) in s under profile as polyInstruction
+  sail_decode32 (0x5732b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 23)
 
 private theorem freeze_agrees_24 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 24 := by
-  sail_decode32 (0x5732b3#32) in s under profile as polyInstruction
+  sail_decode16 (0x9796#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 24)
 
 private theorem freeze_agrees_25 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 25 := by
-  sail_decode16 (0x9796#16) in s under profile as polyInstruction
+  sail_decode32 (0x57b2b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 25)
 
 private theorem freeze_agrees_26 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 26 := by
-  sail_decode32 (0x57b2b3#32) in s under profile as polyInstruction
+  sail_decode16 (0x9816#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 26)
 
 private theorem freeze_agrees_27 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 27 := by
-  sail_decode16 (0x9816#16) in s under profile as polyInstruction
+  sail_decode32 (0x1368e13#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 27)
 
 private theorem freeze_agrees_28 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 28 := by
-  sail_decode32 (0x1368e13#32) in s under profile as polyInstruction
+  sail_decode32 (0xde32b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 28)
 
 private theorem freeze_agrees_29 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 29 := by
-  sail_decode32 (0xde32b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x570eb3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 29)
 
 private theorem freeze_agrees_30 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 30 := by
-  sail_decode32 (0x570eb3#32) in s under profile as polyInstruction
+  sail_decode32 (0x5eb2b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 30)
 
 private theorem freeze_agrees_31 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 31 := by
-  sail_decode32 (0x5eb2b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x578f33#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 31)
 
 private theorem freeze_agrees_32 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 32 := by
-  sail_decode32 (0x578f33#32) in s under profile as polyInstruction
+  sail_decode32 (0x5f32b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 32)
 
 private theorem freeze_agrees_33 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 33 := by
-  sail_decode32 (0x5f32b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x580fb3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 33)
 
 private theorem freeze_agrees_34 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 34 := by
-  sail_decode32 (0x580fb3#32) in s under profile as polyInstruction
+  sail_decode32 (0x3ffd313#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 34)
 
 private theorem freeze_agrees_35 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 35 := by
-  sail_decode32 (0x3ffd313#32) in s under profile as polyInstruction
+  sail_decode32 (0x40600333#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 35)
 
 private theorem freeze_agrees_36 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 36 := by
-  sail_decode32 (0x40600333#32) in s under profile as polyInstruction
+  sail_decode16 (0xf86#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 36)
 
 private theorem freeze_agrees_37 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 37 := by
-  sail_decode16 (0xf86#16) in s under profile as polyInstruction
+  sail_decode32 (0x1fdf93#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 37)
 
 private theorem freeze_agrees_38 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 38 := by
-  sail_decode32 (0x1fdf93#32) in s under profile as polyInstruction
+  sail_decode32 (0x1c6c2b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 38)
 
 private theorem freeze_agrees_39 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 39 := by
-  sail_decode32 (0x1c6c2b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x62f2b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 39)
 
 private theorem freeze_agrees_40 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 40 := by
-  sail_decode32 (0x62f2b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x56c6b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 40)
 
 private theorem freeze_agrees_41 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 41 := by
-  sail_decode32 (0x56c6b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x1d742b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 41)
 
 private theorem freeze_agrees_42 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 42 := by
-  sail_decode32 (0x1d742b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x62f2b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 42)
 
 private theorem freeze_agrees_43 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 43 := by
-  sail_decode32 (0x62f2b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x574733#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 43)
 
 private theorem freeze_agrees_44 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 44 := by
-  sail_decode32 (0x574733#32) in s under profile as polyInstruction
+  sail_decode32 (0x1e7c2b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 44)
 
 private theorem freeze_agrees_45 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 45 := by
-  sail_decode32 (0x1e7c2b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x62f2b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 45)
 
 private theorem freeze_agrees_46 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 46 := by
-  sail_decode32 (0x62f2b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x57c7b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 46)
 
 private theorem freeze_agrees_47 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 47 := by
-  sail_decode32 (0x57c7b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x1f842b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 47)
 
 private theorem freeze_agrees_48 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 48 := by
-  sail_decode32 (0x1f842b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x62f2b3#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 48)
 
 private theorem freeze_agrees_49 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 49 := by
-  sail_decode32 (0x62f2b3#32) in s under profile as polyInstruction
+  sail_decode32 (0x584833#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 49)
 
 private theorem freeze_agrees_50 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 50 := by
-  sail_decode32 (0x584833#32) in s under profile as polyInstruction
+  sail_decode16 (0xe194#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 50)
 
 private theorem freeze_agrees_51 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 51 := by
-  sail_decode16 (0xe114#16) in s under profile as polyInstruction
+  sail_decode16 (0xe598#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 51)
 
 private theorem freeze_agrees_52 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 52 := by
-  sail_decode16 (0xe518#16) in s under profile as polyInstruction
+  sail_decode16 (0xe99c#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 52)
 
 private theorem freeze_agrees_53 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 53 := by
-  sail_decode16 (0xe91c#16) in s under profile as polyInstruction
+  sail_decode32 (0x105bc23#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 53)
 
 private theorem freeze_agrees_54 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions) s 54 := by
-  sail_decode32 (0x1053c23#32) in s under profile as polyInstruction
+  sail_decode16 (0x4501#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Freeze.riscvInstructions[idx]!) 54)
 
 private theorem freeze_agrees_55 (s : RegisterMachine)

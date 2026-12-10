@@ -10,7 +10,7 @@ ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3. -/
 def rfcPrime : Nat := 2 ^ 255 - 19
 
 /-- Canonical little-endian representative for every 256-bit input, specialized
-from RFC 8032s field modulus and EthLibs byte codec. -/
+from the RFC 8032 field modulus and the EthLib byte codec. -/
 def rfcFreeze (input : FieldElement) : FieldElement :=
   toLE 32 (ofLE input % rfcPrime)
 
