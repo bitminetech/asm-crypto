@@ -44,4 +44,42 @@ theorem neg_entry_grants (s : CPU)
   · intro off align fits; exact neg_read_grant pool poolAligned off align fits
   · intro off align fits; exact neg_write_grant resultValid resultWrite resultAligned off align fits
 
+
+structure NegLocal (base : Addr) (s : CPU) where
+  pc : s.pc = base
+  code : Crypto.P256.ModAdd.RISCV64.Linked.Loaded Crypto.BlsFpNeg.StandardImage.riscvInstructions base s.mem
+  baseAligned : base.toNat % 2 = 0
+  executable : s.mem.canExec base (Crypto.Keccak256.byteLength Crypto.BlsFpNeg.StandardImage.riscvInstructions + 2) = true
+  input : Readable ⟨s.reg 10#5, 48⟩ s.mem
+  pool : Readable ⟨s.pc + BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.riscvModulusOffset, 48⟩ s.mem
+  resultValid : (Region.mk (s.reg 11#5) 48).Valid
+  resultWrite : ∀ p, (Region.mk (s.reg 11#5) 48).Contains p → s.mem.canWrite p 1 = true
+  inputAligned : (s.reg 10#5).toNat % 8 = 0
+  resultAligned : (s.reg 11#5).toNat % 8 = 0
+  poolAligned : (s.pc + BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.riscvModulusOffset).toNat % 8 = 0
+  constants : memoryWords s (s.pc + BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.riscvModulusOffset) = Crypto.BlsFpNeg.modulusWords
+  inputBound : (memoryWords s (s.reg 10#5)).value < Crypto.BlsFpNeg.modulus
+  resultPool : (Region.mk (s.reg 11#5) 48).Disjoint
+    (Region.mk (s.pc + BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.riscvModulusOffset) 48)
+
+attribute [local irreducible] execute entryMoves memoryWords
+
+theorem neg_local_actual {base : Addr} {s : CPU} (h : NegLocal base s) : StandardNegActual base s := by
+  have pre := prefix_effect s
+  have offset : (execute entryMoves s).pc + BitVec.ofNat 64 riscvModulusOffset =
+      s.pc + BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.riscvModulusOffset := by
+    rw [pre.2.2.2.2.2]
+    simp [riscvModulusOffset, Crypto.BlsFpNeg.StandardImage.riscvModulusOffset, BitVec.add_assoc]
+  have memory : memoryWords (execute entryMoves s) = memoryWords s := by
+    funext p
+    unfold memoryWords
+    rw [pre.2.2.2.2.1]
+  refine ⟨h.pc, h.code, h.baseAligned, h.executable,
+    neg_entry_grants s h.input h.pool h.resultValid h.resultWrite h.inputAligned h.resultAligned h.poolAligned,
+    ?_, h.inputBound, ?_, ?_, ?_⟩
+  · rw [memory, offset]; exact h.constants
+  · rw [pre.1]; exact h.resultValid
+  · rw [offset]; exact h.pool.extent
+  · rw [pre.1, offset]; exact h.resultPool
+
 end Crypto.BlsG1Uncompress.RISCV64
