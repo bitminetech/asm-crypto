@@ -6,9 +6,10 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hmac_equal import BLS_FP_NEG, expected_statement, source_digest
+from hmac_equal import BLS_FP_NEG, check_bls_fp_neg_artifacts, expected_statement, source_digest
 from tick_tables import ISAS, table
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +54,22 @@ class BlsFpNegRegistrationTests(unittest.TestCase):
             self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", row(SIBLING))
             (results / "results-windows-arm64.txt").unlink()
             self.assertIn("| ARM64 | ✅ |  | ✅ |  |", row(LEAF))
+
+    def test_receipt_requires_each_accelerated_profile(self):
+        targets = set(BLS_FP_NEG.targets)
+        baseline = {target: {} for target in targets}
+        accelerated = {target: {} for target in targets - {"linux-riscv64"}}
+        with patch("check_bls_fp_neg_linked_images.check", side_effect=[baseline, accelerated]):
+            result = check_bls_fp_neg_artifacts(ROOT / "build", "llvm-nm", ROOT)
+        self.assertEqual(set(result["accelerated"]), set(accelerated))
+        for missing in accelerated:
+            incomplete = {key: value for key, value in accelerated.items() if key != missing}
+            with patch("check_bls_fp_neg_linked_images.check", side_effect=[baseline, incomplete]):
+                with self.assertRaisesRegex(ValueError, "six accelerated"):
+                    check_bls_fp_neg_artifacts(ROOT / "build", "llvm-nm", ROOT)
+        with patch("check_bls_fp_neg_linked_images.check", side_effect=[baseline, OSError("bad image")]):
+            with self.assertRaisesRegex(OSError, "bad image"):
+                check_bls_fp_neg_artifacts(ROOT / "build", "llvm-nm", ROOT)
 
     def test_digest_rejects_incomplete_results_tables(self):
         with TemporaryDirectory() as directory:
