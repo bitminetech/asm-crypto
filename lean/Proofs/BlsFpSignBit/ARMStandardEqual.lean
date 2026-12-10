@@ -35,12 +35,12 @@ private theorem transport_result {base : Word} {c : Invocation base} {serial act
   · funext i
     exact (reg _).trans (congrFun result.abi.nonvolatile i)
 
-private def events {base : Word} (c : Invocation base) (first setup mul keep encode exit : List InstructionObservation) :=
+def events {base : Word} (c : Invocation base) (first setup mul keep encode exit : List InstructionObservation) :=
   first ++ [instructionObservation call (entered c.cpu)] ++
     (setup ++ [instructionObservation Crypto.BlsFpCanonical.ARM64.StandardCall.call (Crypto.BlsFpCanonical.ARM64.StandardCall.entered c.child.cpu)] ++
       mul ++ keep) ++ encode ++ exit
 
-private def Trace {base : Word} (c : Invocation base) (seen : List InstructionObservation) : Prop :=
+def Trace {base : Word} (c : Invocation base) (seen : List InstructionObservation) : Prop :=
   ∃ first setup mul keep encode exit w, seen = events c first setup mul keep encode exit ∧
     Path c first setup mul keep encode exit ∧ Crypto.BlsFpCanonical.ARM64.StandardCall.Result c.child (childFinish c) ∧
     (childFinish c).mem = nestedMemory c w ∧ SignFacts (childFinish c) ∧ ReturnFacts c
@@ -55,7 +55,7 @@ private theorem bounded {base : Word} {c : Invocation base} {first setup mul kee
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 12000000 in
-private theorem run_call {base : Word} (c : Invocation base) (env : c.Environment) :
+theorem run_call {base : Word} (c : Invocation base) (env : c.Environment) :
     ∃ out seen, Trace c seen ∧ LinkedSchedule (imageAt base) env 0 c.cpu seen out ∧
       seen.length ≤ 520 ∧ Result c out ∧ ∀ e ∈ seen, CallAccess (scope base c.cpu) (observedAccessEvent e) := by
   obtain ⟨setup, mul, keep, nested, result, w, mem⟩ := c.child_path
@@ -68,7 +68,7 @@ private theorem run_call {base : Word} (c : Invocation base) (env : c.Environmen
     scheduled, bounded path, transport_result cpu held (serial_result result encode returned memory),
     path.linked.borrowed_accesses c.permissions⟩
 
-private theorem public_run {base : Word} {a b : Invocation base} (same : SamePublic a b)
+theorem public_run {base : Word} {a b : Invocation base} (same : SamePublic a b)
     {xs ys : List InstructionObservation} (x : Trace a xs) (y : Trace b ys) : xs = ys := by
   obtain ⟨_, _, _, _, _, _, _, rfl, p, aResult, aMem, aEnc, aRet⟩ := x
   obtain ⟨_, _, _, _, _, _, _, rfl, q, bResult, bMem, bEnc, bRet⟩ := y
