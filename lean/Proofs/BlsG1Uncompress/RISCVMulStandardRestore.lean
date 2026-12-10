@@ -60,4 +60,25 @@ theorem standard_mul_caller_result {base : Addr} {actual out : CPU}
   · intro r hr
     simpa only [Crypto.BlsFp6Mul.RISCV64.view_register] using saved r hr
 
+
+theorem standard_mul_paired {base : Addr} {s t : CPU}
+    (hs : StandardMulCaller base s) (ht : StandardMulCaller base t)
+    (shared : Crypto.Poly1305.RISCV64.PublicFlow initialRegisters s t) :
+    ∃ events outS outT,
+      Replay Crypto.BlsFpMul.Standard.riscvInstructions base s stagedCode events outS ∧
+      Replay Crypto.BlsFpMul.Standard.riscvInstructions base t stagedCode events outT ∧
+      encoded (Crypto.BlsFpMul.RISCV64.readLimbs outS.mem (resultRegion s).base) = expected s ∧
+      encoded (Crypto.BlsFpMul.RISCV64.readLimbs outT.mem (resultRegion t).base) = expected t ∧
+      outS.reg 10 = 0 ∧ outT.reg 10 = 0 ∧
+      outS.pc = s.reg 1 ∧ outT.pc = t.reg 1 ∧
+      (∀ p, ¬(scope base (mulChild hs).cpu).exclusive p → outS.mem.cells p = s.mem.cells p) ∧
+      (∀ p, ¬(scope base (mulChild ht).cpu).exclusive p → outT.mem.cells p = t.mem.cells p) := by
+  obtain ⟨es, os, ps, vs, rs, fs⟩ := standard_mul_restore hs
+  obtain ⟨et, ot, pt, vt, rt, ft⟩ := standard_mul_restore ht
+  have trace : es = et := ps.observations_eq.trans ((public_trace shared).trans pt.observations_eq.symm)
+  subst et
+  have left := standard_mul_caller_result hs vs rs
+  have right := standard_mul_caller_result ht vt rt
+  exact ⟨es, os, ot, ps, pt, left.1, right.1, left.2.1, right.2.1, left.2.2.1, right.2.2.1, fs, ft⟩
+
 end Crypto.BlsG1Uncompress.RISCV64
