@@ -44,7 +44,7 @@ private theorem position_events (s : Arm64.State) (offset : BitVec 12) :
     Arm64.execAddSubImm, Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg,
     Arm64.State.advancePC, Arm64.State.writeReg64, BitVec.add_assoc]
 
-private theorem coordinate_events (s : Arm64.State) (offset : BitVec 12)
+theorem coordinate_events (s : Arm64.State) (offset : BitVec 12)
     (grant : WordGrants s.mem (s.readReg64 .x19 + offset.zeroExtend 64)
       (s.readReg64 .x20 + offset.zeroExtend 64) 6) :
     decodedEvents (copyCoordinate offset) s =
