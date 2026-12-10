@@ -13,6 +13,10 @@ open Crypto.BlsG1Double (pointValue coordinates)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
 open EthLib.Cryptography.Bls (Fp G1)
 
+def roundSteps : Nat :=
+  (3 + BlsG1Double.Standard.ARM64.stepsBound) + initCode.length +
+    (selectionSteps + (4 + BlsG1Add.Standard.ARM64.stepsBound)) + mulLatch.length
+
 theorem round_pair {base : Word} {s t : State} {p q accS accT : G1 Fp} (i : Fin 256)
     (pcS : s.pc = base+136#64) (pcT : t.pc = base+136#64)
     (stack : s.sp = t.sp) (output : s.readReg64 .x19 = t.readReg64 .x19)
@@ -26,8 +30,9 @@ theorem round_pair {base : Word} {s t : State} {p q accS accT : G1 Fp} (i : Fin 
     (originalS : pointValue s.mem (s.readReg64 .x20) = coordinates p)
     (originalT : pointValue t.mem (t.readReg64 .x20) = coordinates q) :
     ∃ a b events, LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
+      events.length = roundSteps ∧
       RoundOutcome base s a i p accS ∧ RoundOutcome base t b i q accT := by
-  obtain ⟨d,e,evD,pathD,pathE,rd,re,valD,valE⟩ := double_group_pair pcS pcT stack loadedS loadedT liveS liveT
+  obtain ⟨d,e,evD,pathD,pathE,countD,rd,re,valD,valE⟩ := double_group_pair pcS pcT stack loadedS loadedT liveS liveT
     doubleS doubleT addS addT workS workT currentS currentT
   have postS := post_double i pcS loadedS pathD resS originalS rd valD
   have postT := post_double i pcT loadedT pathE resT originalT re valE
@@ -40,7 +45,7 @@ theorem round_pair {base : Word} {s t : State} {p q accS accT : G1 Fp} (i : Fin 
   have outputI := postS.r19.trans (output.trans postT.r19.symm)
   have pointI := postS.r20.trans (point.trans postT.r20.symm)
   have scalarI := postS.r22.trans (scalar.trans postT.r22.symm)
-  obtain ⟨a,b,evA,pathA,pathB,sa,sb⟩ := select_add_pair i postS.pc postT.pc stackI outputI pointI scalarI
+  obtain ⟨a,b,evA,pathA,pathB,countA,sa,sb⟩ := select_add_pair i postS.pc postT.pc stackI outputI pointI scalarI
     (postS.path.keeps_code loadedS) (postT.path.keeps_code loadedT) postS.live postT.live
     (postS.r21.trans countS) (postT.r21.trans countT) postS.work postT.work postS.doubleCode postT.doubleCode
     postS.addCode postT.addCode postS.resources postT.resources postS.value postT.value postS.original postT.original postS.infinity postT.infinity
@@ -60,9 +65,10 @@ theorem round_pair {base : Word} {s t : State} {p q accS accT : G1 Fp} (i : Fin 
   have latchTrace : decodedEvents mulLatch a = decodedEvents mulLatch b := by
     rw [outerLatch_observes a i la.2.2,outerLatch_observes b i lb.2.2,la.1,lb.1,la.2.1,lb.2.1,stack]
   refine ⟨afterMulLatch a,afterMulLatch b,(evD ++ decodedEvents initCode d) ++ evA ++ decodedEvents mulLatch a,
-    finishS.1,?_,finishS.2,finishT.2⟩
-  rw [initTrace,latchTrace]
-  exact finishT.1
+    finishS.1,?_,?_,finishS.2,finishT.2⟩
+  · rw [initTrace,latchTrace]
+    exact finishT.1
+  · simp only [roundSteps, List.length_append, Crypto.HMACSHA256.ARM64.decodedEvents_length, countD, countA]
 
 #print axioms round_pair
 end Crypto.BlsG1Mul.ARM64.Standard

@@ -40,22 +40,23 @@ theorem loop_pair (n : Nat) (bound : n < 256) {base : Word} {s t : State} {p q a
     (keyS : (readLimbs s.mem (s.readReg64 .x22)).value = k)
     (keyT : (readLimbs t.mem (t.readReg64 .x22)).value = l) :
     ∃ a b events, LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
+      events.length = (n+1) * roundSteps ∧
       LoopOutcome base s a n p accS k ∧ LoopOutcome base t b n q accT l := by
   induction n generalizing s t accS accT with
   | zero =>
     let i : Fin 256 := ⟨0,by decide⟩
-    obtain ⟨a,b,events,pathA,pathB,ra,rb⟩ := round_pair i pcS pcT stack output point scalar loadedS loadedT
+    obtain ⟨a,b,events,pathA,pathB,count,ra,rb⟩ := round_pair i pcS pcT stack output point scalar loadedS loadedT
       liveS liveT countS countT workS workT doubleS doubleT addS addT resS resT currentS currentT originalS originalT
     have bitS : scalarBit s i = k.testBit 0 := by simp [scalarBit,keyS,i]
     have bitT : scalarBit t i = l.testBit 0 := by simp [scalarBit,keyT,i]
-    refine ⟨a,b,events,pathA,pathB,?_,?_⟩
+    refine ⟨a,b,events,pathA,pathB,by simpa using count,?_,?_⟩
     · exact ⟨by simpa only [Crypto.BlsG1Mul.run,Crypto.BlsG1Mul.round,bitS] using ra.value,
         ra.stack,by simpa [i] using ra.pc,ra.live,ra.r19,ra.r20,ra.r22,ra.work,ra.doubleCode,ra.addCode,ra.resources,ra.frame⟩
     · exact ⟨by simpa only [Crypto.BlsG1Mul.run,Crypto.BlsG1Mul.round,bitT] using rb.value,
         rb.stack,by simpa [i] using rb.pc,rb.live,rb.r19,rb.r20,rb.r22,rb.work,rb.doubleCode,rb.addCode,rb.resources,rb.frame⟩
   | succ n ih =>
     let i : Fin 256 := ⟨n+1,bound⟩
-    obtain ⟨a,b,events,pathA,pathB,ra,rb⟩ := round_pair i pcS pcT stack output point scalar loadedS loadedT
+    obtain ⟨a,b,events,pathA,pathB,count,ra,rb⟩ := round_pair i pcS pcT stack output point scalar loadedS loadedT
       liveS liveT countS countT workS workT doubleS doubleT addS addT resS resT currentS currentT originalS originalT
     have bitS : scalarBit s i = k.testBit (n+1) := by simp [scalarBit,keyS,i]
     have bitT : scalarBit t i = l.testBit (n+1) := by simp [scalarBit,keyT,i]
@@ -79,7 +80,7 @@ theorem loop_pair (n : Nat) (bound : n < 256) {base : Word} {s t : State} {p q a
     have nextOrigT : pointValue b.mem (b.readReg64 .x20) = coordinates q := by rw [rb.r20,input_point_stable resT rb.frame]; exact originalT
     have nextKeyS : (readLimbs a.mem (a.readReg64 .x22)).value = k := by rw [ra.r22,input_scalar_stable resS ra.frame]; exact keyS
     have nextKeyT : (readLimbs b.mem (b.readReg64 .x22)).value = l := by rw [rb.r22,input_scalar_stable resT rb.frame]; exact keyT
-    obtain ⟨outA,outB,tail,pathTailA,pathTailB,la,lb⟩ := ih (by omega) nextPCs nextPCt
+    obtain ⟨outA,outB,tail,pathTailA,pathTailB,tailCount,la,lb⟩ := ih (by omega) nextPCs nextPCt
       (ra.stack.trans (stack.trans rb.stack.symm)) (ra.r19.trans (output.trans rb.r19.symm))
       (ra.r20.trans (point.trans rb.r20.symm)) (ra.r22.trans (scalar.trans rb.r22.symm))
       (pathA.keeps_code loadedS) (pathB.keeps_code loadedT) ra.live rb.live nextCountS nextCountT
@@ -91,7 +92,8 @@ theorem loop_pair (n : Nat) (bound : n < 256) {base : Word} {s t : State} {p q a
     have frameB (v : Word) (away : ¬(activeStack t).Contains v) : outB.mem.cells v = t.mem.cells v := by
       have region : activeStack b = activeStack t := by simp [activeStack,rb.stack]
       exact (lb.frame v (by rwa [region])).trans (rb.frame v away)
-    refine ⟨outA,outB,events++tail,pathA.append pathTailA,pathB.append pathTailB,?_,?_⟩
+    refine ⟨outA,outB,events++tail,pathA.append pathTailA,pathB.append pathTailB,?_,?_,?_⟩
+    · simp only [List.length_append, count, tailCount, Nat.add_mul, Nat.one_mul]; omega
     · exact ⟨by have v := la.value; rw [ra.stack] at v; exact v,la.stack.trans ra.stack,la.pc,la.live,
         la.r19.trans ra.r19,la.r20.trans ra.r20,la.r22.trans ra.r22,la.work,la.doubleCode,la.addCode,la.resources,frameA⟩
     · exact ⟨by have v := lb.value; rw [rb.stack] at v; exact v,lb.stack.trans rb.stack,lb.pc,lb.live,

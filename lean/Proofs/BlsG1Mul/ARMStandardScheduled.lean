@@ -29,6 +29,7 @@ theorem scheduled_pair {base : Word} {s t : State} (same : SamePublic s t)
     ∃ a b actualA actualB events,
       Crypto.ARM64.Linked.LinkedSchedule (fun i : Image => i.program base) envS 0 s events actualA ∧
       Crypto.ARM64.Linked.LinkedSchedule (fun i : Image => i.program base) envT 0 t events actualB ∧
+      events.length = stepsBound ∧
       CPUProjection a = CPUProjection actualA ∧ CPUProjection b = CPUProjection actualB ∧
       SameCellsOn scopeS.protected a.mem actualA.mem ∧ SameCellsOn scopeT.protected b.mem actualB.mem ∧
       pointValue actualA.mem (s.readReg64 .x2) = coordinates (Crypto.BlsG1Mul.reference (scalarValue s) (inputPoint s)) ∧
@@ -41,7 +42,7 @@ theorem scheduled_pair {base : Word} {s t : State} (same : SamePublic s t)
       actualA.readReg64 .x0 = 0#64 ∧ actualB.readReg64 .x0 = 0#64 ∧
       (∀ v, scopeS.protected v → ¬(outerStack s).Contains v → ¬(entryOutput s).Contains v → actualA.mem.cells v = s.mem.cells v) ∧
       (∀ v, scopeT.protected v → ¬(outerStack t).Contains v → ¬(entryOutput t).Contains v → actualB.mem.cells v = t.mem.cells v) := by
-  obtain ⟨a,b,events,pathA,pathB,valueA,valueB,projA,projB,retA,retB,statusA,statusB,frameA,frameB⟩ :=
+  obtain ⟨a,b,events,pathA,pathB,count,valueA,valueB,projA,projB,retA,retB,statusA,statusB,frameA,frameB⟩ :=
     functional_trace_ethlib same pcS pcT loadedS loadedT liveS liveT alignS alignT memS memT codeS codeT canonicalS canonicalT curveS curveT
   obtain ⟨actualA,runA,cpuA,cellsA⟩ := (generic_path pathA).scheduled envS permS 0 s rfl (fun _ _ => rfl)
   obtain ⟨actualB,runB,cpuB,cellsB⟩ := (generic_path pathB).scheduled envT permT 0 t rfl (fun _ _ => rfl)
@@ -79,7 +80,7 @@ theorem scheduled_pair {base : Word} {s t : State} (same : SamePublic s t)
   have actualRetB : BlsG1Double.ARM64.ReturnFacts t actualB := ⟨
     (congrArg State.pc cpuB).symm.trans retB.returns, (congrArg State.sp cpuB).symm.trans retB.stack,
     (congrArg State.status cpuB).symm.trans retB.live, fun i => (readB _).trans (retB.saved i)⟩
-  refine ⟨a,b,actualA,actualB,events,runA,runB,cpuA,cpuB,cellsA,cellsB,actualValueA,actualValueB,?_,?_,actualPlatformA,actualPlatformB,actualRetA,actualRetB,
+  refine ⟨a,b,actualA,actualB,events,runA,runB,count,cpuA,cpuB,cellsA,cellsB,actualValueA,actualValueB,?_,?_,actualPlatformA,actualPlatformB,actualRetA,actualRetB,
     (readA .x0).trans statusA,(readB .x0).trans statusB,?_,?_⟩
   · rw [decodedA]; exact actualProjA
   · rw [decodedB]; exact actualProjB

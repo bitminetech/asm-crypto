@@ -12,6 +12,24 @@ open Crypto.Poly1305 (Word)
 open Crypto.BlsG1Double (pointValue coordinates)
 open EthLib.Cryptography.Bls (Fp G1)
 
+theorem select_events_length (s : State) (n : Nat) :
+    (Crypto.BlsG1Mul.ARM64.selectEvents s n).length =
+      n * Crypto.BlsG1Mul.ARM64.selectRoundCode.length := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Crypto.BlsG1Mul.ARM64.selectEvents, List.length_append,
+      Crypto.HMACSHA256.ARM64.decodedEvents_length, ih, Nat.succ_mul]
+
+def selectionSteps : Nat :=
+  Crypto.BlsG1Mul.ARM64.examineBit.length + Crypto.BlsG1Mul.ARM64.setupCode.length +
+    18 * Crypto.BlsG1Mul.ARM64.selectRoundCode.length
+
+theorem chosen_events_length (s : State) :
+    (Crypto.BlsG1Mul.ARM64.chosenEvents s).length = selectionSteps := by
+  simp only [Crypto.BlsG1Mul.ARM64.chosenEvents, selectionSteps, List.length_append,
+    Crypto.HMACSHA256.ARM64.decodedEvents_length, select_events_length]
+
 structure SelectOutcome (base : Word) (s out : State) (i : Fin 256) (p acc : G1 Fp) : Prop where
   value : pointValue out.mem s.sp = coordinates (acc.add (if scalarBit s i then p else G1.zero))
   returned : Crypto.BlsG1Double.ARM64.ReturnFacts (Child.add.entered (chosen s)) out
@@ -36,6 +54,7 @@ theorem select_add_pair {base : Word} {s t : State} {p q accS accT : G1 Fp} (i :
     (infS : pointValue s.mem (s.sp+144#64) = coordinates (G1.zero : G1 Fp))
     (infT : pointValue t.mem (t.sp+144#64) = coordinates (G1.zero : G1 Fp)) :
     ∃ a b events, LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
+      events.length = selectionSteps + (4 + BlsG1Add.Standard.ARM64.stepsBound) ∧
       SelectOutcome base s a i p accS ∧ SelectOutcome base t b i q accT := by
   obtain ⟨readS, accessS, apartS⟩ := selection_grants s i workS resS
   obtain ⟨readT, accessT, apartT⟩ := selection_grants t i workT resT
@@ -56,7 +75,7 @@ theorem select_add_pair {base : Word} {s t : State} {p q accS accT : G1 Fp} (i :
   have rightT : pointValue (chosen t).mem ((chosen t).sp+144#64) =
       coordinates (if scalarBit t i then q else G1.zero) := by
     rw [selT.stack,selectedT,originalT,infT]; cases scalarBit t i <;> rfl
-  obtain ⟨a,b,events,pathA,pathB,ra,rb,valA,valB⟩ := add_group_pair nextS nextT sp out
+  obtain ⟨a,b,events,pathA,pathB,count,ra,rb,valA,valB⟩ := add_group_pair nextS nextT sp out
     (pathS.keeps_code loadedS) (pathT.keeps_code loadedT) (selS.status.trans liveS) (selT.status.trans liveT)
     doubleNextS doubleNextT addNextS addNextT workNextS workNextT leftS rightS leftT rightT
   have frameA (v : Word) (away : ¬(activeStack s).Contains v) : a.mem.cells v = s.mem.cells v := by
@@ -65,8 +84,9 @@ theorem select_add_pair {base : Word} {s t : State} {p q accS accT : G1 Fp} (i :
   have frameB (v : Word) (away : ¬(activeStack t).Contains v) : b.mem.cells v = t.mem.cells v := by
     have region : activeStack (chosen t) = activeStack t := by simp [activeStack,selT.stack]
     exact (rb.frame v (by rwa [region])).trans (frameT v away)
-  refine ⟨a,b,chosenEvents s ++ events,pathS.append pathA,?_,?_,?_⟩
+  refine ⟨a,b,chosenEvents s ++ events,pathS.append pathA,?_,?_,?_,?_⟩
   · rw [chosenTrace]; exact pathT.append pathB
+  · simp only [List.length_append, chosen_events_length, count]
   · exact ⟨by simpa only [selS.stack] using valA,ra.returned,selS,ra.work,ra.doubleCode,ra.addCode,frameA⟩
   · exact ⟨by simpa only [selT.stack] using valB,rb.returned,selT,rb.work,rb.doubleCode,rb.addCode,frameB⟩
 

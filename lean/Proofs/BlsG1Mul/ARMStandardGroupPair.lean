@@ -19,14 +19,15 @@ theorem double_group_pair {base : Word} {s t : State} {p q : G1 Fp}
     (addS : AddCode base s) (addT : AddCode base t) (workS : Workspace s) (workT : Workspace t)
     (pointS : pointValue s.mem s.sp = coordinates p) (pointT : pointValue t.mem t.sp = coordinates q) :
     ∃ a b events, LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
+      events.length = 3 + BlsG1Double.Standard.ARM64.stepsBound ∧
       DoubleOutcome base s a ∧ DoubleOutcome base t b ∧
       pointValue a.mem (s.sp+288#64) = coordinates p.double ∧ pointValue b.mem (t.sp+288#64) = coordinates q.double := by
   have prepS := Child.prepared .double pcS
   have prepT := Child.prepared .double pcT
-  obtain ⟨a,b,events,pathA,pathB,resA,resB⟩ := double_pair_round pcS pcT stack loadedS loadedT liveS liveT
+  obtain ⟨a,b,events,pathA,pathB,count,resA,resB⟩ := double_pair_round pcS pcT stack loadedS loadedT liveS liveT
     codeS codeT addS addT workS workT (aligned_child_link .double loadedS prepS)
     (aligned_child_link .double loadedT prepT) (child_double_input prepS pointS) (child_double_input prepT pointT)
-  refine ⟨a,b,events,pathA,pathB,resA,resB,?_,?_⟩
+  refine ⟨a,b,events,pathA,pathB,count,resA,resB,?_,?_⟩
   · simpa only [Crypto.BlsG1Double.reference, (Crypto.BlsG1Mul.decoded_point pointS).2] using resA.value
   · simpa only [Crypto.BlsG1Double.reference, (Crypto.BlsG1Mul.decoded_point pointT).2] using resB.value
 
@@ -40,14 +41,15 @@ theorem add_group_pair {base : Word} {s t : State} {p q r u : G1 Fp}
     (leftS : pointValue s.mem (s.sp+288#64) = coordinates p) (rightS : pointValue s.mem (s.sp+144#64) = coordinates q)
     (leftT : pointValue t.mem (t.sp+288#64) = coordinates r) (rightT : pointValue t.mem (t.sp+144#64) = coordinates u) :
     ∃ a b events, LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
+      events.length = 4 + BlsG1Add.Standard.ARM64.stepsBound ∧
       AddOutcome base s a ∧ AddOutcome base t b ∧
       pointValue a.mem s.sp = coordinates (p.add q) ∧ pointValue b.mem t.sp = coordinates (r.add u) := by
   have prepS := Child.prepared .add pcS
   have prepT := Child.prepared .add pcT
-  obtain ⟨a,b,events,pathA,pathB,resA,resB⟩ := add_pair_round pcS pcT stack output loadedS loadedT liveS liveT
+  obtain ⟨a,b,events,pathA,pathB,count,resA,resB⟩ := add_pair_round pcS pcT stack output loadedS loadedT liveS liveT
     codeS codeT addS addT workS workT (aligned_child_link .add loadedS prepS)
     (aligned_child_link .add loadedT prepT) (child_add_inputs prepS leftS rightS) (child_add_inputs prepT leftT rightT)
-  refine ⟨a,b,events,pathA,pathB,resA,resB,?_,?_⟩
+  refine ⟨a,b,events,pathA,pathB,count,resA,resB,?_,?_⟩
   · simpa only [Crypto.BlsG1Add.reference, (Crypto.BlsG1Mul.decoded_point leftS).2,
       (Crypto.BlsG1Mul.decoded_point rightS).2] using resA.value
   · simpa only [Crypto.BlsG1Add.reference, (Crypto.BlsG1Mul.decoded_point leftT).2,

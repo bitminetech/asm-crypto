@@ -26,6 +26,7 @@ theorem double_ready_pair {base : Word} {s t : State}
       (Crypto.BlsG1Double.Standard.ARM64.layout (Child.double.entered t))
       (Child.double.entered t).mem i < Crypto.BlsFpNeg.modulus) :
     ∃ a b events, LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
+      events.length = 3 + BlsG1Double.Standard.ARM64.stepsBound ∧
       Crypto.BlsG1Double.pointValue a.mem (s.sp+288#64) =
         Crypto.BlsG1Double.reference (Crypto.BlsG1Double.readPoint s.mem s.sp) ∧
       Crypto.BlsG1Double.pointValue b.mem (t.sp+288#64) =
@@ -40,13 +41,13 @@ theorem double_ready_pair {base : Word} {s t : State}
   let y := doubleInvocation prepT (prepT.live.trans liveT) alignedT codeT workT canonicalT
   have seenX : x.cpu = view (doubleScope base (Child.double.entered s)) (Child.double.entered s) := rfl
   have seenY : y.cpu = view (doubleScope base (Child.double.entered t)) (Child.double.entered t) := rfl
-  obtain ⟨a,b,smallA,smallB,events,pathA,pathB,viewA,viewB,resultA,resultB,frameA,frameB⟩ :=
+  obtain ⟨a,b,smallA,smallB,events,pathA,pathB,viewA,viewB,resultA,resultB,count,frameA,frameB⟩ :=
     double_paired_calls pcS pcT stack loadedS loadedT liveS liveT x y seenX seenY
   have valueA := double_actual_value (Child.double.entered s) a smallA x seenX viewA resultA
   have valueB := double_actual_value (Child.double.entered t) b smallB y seenY viewB resultB
   have retA := restore_child_return (doubleScope base (Child.double.entered s)) (Child.double.entered s) a x.cpu smallA seenX viewA resultA.caller
   have retB := restore_child_return (doubleScope base (Child.double.entered t)) (Child.double.entered t) b y.cpu smallB seenY viewB resultB.caller
-  refine ⟨a,b,events,pathA,pathB,?_,?_,retA,retB,frameA,frameB⟩
+  refine ⟨a,b,events,pathA,pathB,count,?_,?_,retA,retB,frameA,frameB⟩
   · have first : (Child.double.entered s).readReg64 .x0 = s.sp := by
       simpa (config := {decide := true}) only [Child.double, ite_false, BitVec.add_zero] using prepS.first
     have second : (Child.double.entered s).readReg64 .x1 = s.sp + 288#64 := by
@@ -81,10 +82,11 @@ theorem double_pair_round {base : Word} {s t : State}
       (Crypto.BlsG1Double.Standard.ARM64.layout (Child.double.entered t))
       (Child.double.entered t).mem i < Crypto.BlsFpNeg.modulus) :
     ∃ a b events, LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
+      events.length = 3 + BlsG1Double.Standard.ARM64.stepsBound ∧
       DoubleOutcome base s a ∧ DoubleOutcome base t b := by
   have prepS := Child.prepared .double pcS
   have prepT := Child.prepared .double pcT
-  obtain ⟨a,b,events,pathA,pathB,valA,valB,retA,retB,frameA,frameB⟩ :=
+  obtain ⟨a,b,events,pathA,pathB,count,valA,valB,retA,retB,frameA,frameB⟩ :=
     double_ready_pair pcS pcT stack loadedS loadedT liveS liveT
       (double_code_same prepS.stack prepS.memory codeS) (double_code_same prepT.stack prepT.memory codeT)
       (work_same prepS.stack prepS.memory workS) (work_same prepT.stack prepT.memory workT)
@@ -103,7 +105,7 @@ theorem double_pair_round {base : Word} {s t : State}
       frame p (fun hit => away (double_held prep work.valid hit))
     exact ⟨value,returned,work.after path sp,double_code_after path sp outside code,
       add_code_after path sp outside add,outside⟩
-  exact ⟨a,b,events,pathA,pathB,finish pcS workS codeS addS pathA valA retA frameA,
+  exact ⟨a,b,events,pathA,pathB,count,finish pcS workS codeS addS pathA valA retA frameA,
     finish pcT workT codeT addT pathB valB retB frameB⟩
 
 #print axioms double_pair_round

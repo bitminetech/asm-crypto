@@ -60,19 +60,21 @@ theorem finish_pair {base : Word} {s t : State} {p q : G1 Fp}
     (outS : OutputResources base s) (outT : OutputResources base t)
     (currentS : pointValue s.mem s.sp = coordinates p) (currentT : pointValue t.mem t.sp = coordinates q) :
     ∃ a b events, LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
+      events.length = finishInitCode.length + (4 + BlsG1Add.Standard.ARM64.stepsBound) ∧
       FinishOutcome base s a p ∧ FinishOutcome base t b q := by
   have iniS := finish_init_ready pcS loadedS liveS workS addS outS currentS
   have iniT := finish_init_ready pcT loadedT liveT workT addT outT currentT
   have trace := finish_init_public (pcS.trans pcT.symm) stack iniS.grants iniT.grants
   have sp := iniS.stack.trans (stack.trans iniT.stack.symm)
   have dst := iniS.r19.trans (output.trans iniT.r19.symm)
-  obtain ⟨a,b,ev,pathA,pathB,valA,valB,retA,retB,frameA,frameB⟩ :=
+  obtain ⟨a,b,ev,pathA,pathB,count,valA,valB,retA,retB,frameA,frameB⟩ :=
     finish_group_pair iniS.pc iniT.pc sp dst (iniS.path.keeps_code loadedS) (iniT.path.keeps_code loadedT)
       iniS.live iniT.live iniS.addCode iniT.addCode iniS.work iniT.work iniS.output iniT.output
       iniS.value iniS.infinity iniT.value iniT.infinity
-  refine ⟨a,b,decodedEvents finishInitCode s ++ ev,iniS.path.append pathA,?_,
+  refine ⟨a,b,decodedEvents finishInitCode s ++ ev,iniS.path.append pathA,?_,?_,
     finish_outcome workS iniS valA retA frameA,finish_outcome workT iniT valB retB frameB⟩
-  rw [trace]; exact iniT.path.append pathB
+  · rw [trace]; exact iniT.path.append pathB
+  · simp only [List.length_append, Crypto.HMACSHA256.ARM64.decodedEvents_length, count]
 
 #print axioms finish_pair
 end Crypto.BlsG1Mul.ARM64.Standard

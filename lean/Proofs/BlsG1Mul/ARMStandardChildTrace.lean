@@ -1,3 +1,4 @@
+import Proofs.BlsG1Add.ARMStandardEqual
 import Proofs.BlsG1Mul.ARMStandardFinishInvocation
 import Proofs.BlsG1Mul.ARMStandardReturnReplay
 import Proofs.BlsG1Mul.ARMStandardDoubleRound
@@ -66,6 +67,7 @@ theorem double_paired_paths {base : Word} {s t a b : State}
       LinkedExecution base a events outA ∧ LinkedExecution base b events outB ∧
       smallA = view (doubleScope base a) outA ∧ smallB = view (doubleScope base b) outB ∧
       BlsG1Double.Standard.ARM64.SerialResult x smallA ∧ BlsG1Double.Standard.ARM64.SerialResult y smallB ∧
+      events.length = BlsG1Double.Standard.ARM64.stepsBound ∧
       (∀ p, ¬(doubleScope base a).exclusive p → outA.mem.cells p = a.mem.cells p) ∧
       (∀ p, ¬(doubleScope base b).exclusive p → outB.mem.cells p = b.mem.cells p) := by
   obtain ⟨outA, smallA, eventsA, pathA, viewA, traceA, resultA, frameA⟩ := double_view_serial a x seenX
@@ -73,7 +75,7 @@ theorem double_paired_paths {base : Word} {s t a b : State}
   have same := double_child_public left right stack x y seenX seenY
   have events := BlsG1Double.Standard.ARM64.transcript_public x y same traceA traceB
   subst eventsB
-  exact ⟨outA, outB, smallA, smallB, eventsA, pathA, pathB, viewA, viewB, resultA, resultB, frameA, frameB⟩
+  exact ⟨outA, outB, smallA, smallB, eventsA, pathA, pathB, viewA, viewB, resultA, resultB, BlsG1Double.Standard.ARM64.transcript_count traceA, frameA, frameB⟩
 
 theorem add_paired_paths {base : Word} {s t a b : State} (c : Child)
     (valid : c = .add ∨ c = .finish)
@@ -85,6 +87,7 @@ theorem add_paired_paths {base : Word} {s t a b : State} (c : Child)
       LinkedExecution base a events outA ∧ LinkedExecution base b events outB ∧
       smallA = view (addScope base a) outA ∧ smallB = view (addScope base b) outB ∧
       BlsG1Add.Standard.ARM64.SerialResult x smallA ∧ BlsG1Add.Standard.ARM64.SerialResult y smallB ∧
+      events.length = BlsG1Add.Standard.ARM64.stepsBound ∧
       (∀ p, ¬(addScope base a).exclusive p → outA.mem.cells p = a.mem.cells p) ∧
       (∀ p, ¬(addScope base b).exclusive p → outB.mem.cells p = b.mem.cells p) := by
   obtain ⟨outA, smallA, eventsA, pathA, viewA, traceA, resultA, frameA⟩ := add_view_serial a x seenX
@@ -92,7 +95,7 @@ theorem add_paired_paths {base : Word} {s t a b : State} (c : Child)
   have same := add_child_public c valid left right stack output x y seenX seenY
   have events := BlsG1Add.Standard.ARM64.serial_public x y same traceA traceB
   subst eventsB
-  exact ⟨outA, outB, smallA, smallB, eventsA, pathA, pathB, viewA, viewB, resultA, resultB, frameA, frameB⟩
+  exact ⟨outA, outB, smallA, smallB, eventsA, pathA, pathB, viewA, viewB, resultA, resultB, BlsG1Add.Standard.ARM64.serial_count traceA, frameA, frameB⟩
 
 
 theorem double_paired_calls {base : Word} {s t : State}
@@ -107,16 +110,18 @@ theorem double_paired_calls {base : Word} {s t : State}
       smallA = view (doubleScope base (Child.double.entered s)) outA ∧
       smallB = view (doubleScope base (Child.double.entered t)) outB ∧
       BlsG1Double.Standard.ARM64.SerialResult x smallA ∧ BlsG1Double.Standard.ARM64.SerialResult y smallB ∧
+      events.length = 3 + BlsG1Double.Standard.ARM64.stepsBound ∧
       (∀ p, ¬(doubleScope base (Child.double.entered s)).exclusive p → outA.mem.cells p = s.mem.cells p) ∧
       (∀ p, ¬(doubleScope base (Child.double.entered t)).exclusive p → outB.mem.cells p = t.mem.cells p) := by
   have prepS := Child.prepared .double pcS
   have prepT := Child.prepared .double pcT
-  obtain ⟨outA,outB,smallA,smallB,events,pathA,pathB,viewA,viewB,resultA,resultB,frameA,frameB⟩ :=
+  obtain ⟨outA,outB,smallA,smallB,events,pathA,pathB,viewA,viewB,resultA,resultB,count,frameA,frameB⟩ :=
     double_paired_paths prepS prepT stack x y seenX seenY
   have callEvents := Child.events_public .double (pcS.trans pcT.symm) stack
   refine ⟨outA,outB,smallA,smallB,Child.double.events s ++ events,
-    (Child.replay .double pcS codeS liveS).append pathA, ?_,viewA,viewB,resultA,resultB,?_,?_⟩
+    (Child.replay .double pcS codeS liveS).append pathA, ?_,viewA,viewB,resultA,resultB,?_,?_,?_⟩
   · rw [callEvents]; exact (Child.replay .double pcT codeT liveT).append pathB
+  · simp [List.length_append, count, Child.events, Child.args, Crypto.HMACSHA256.ARM64.decodedEvents] <;> omega
   · intro p away; exact (frameA p away).trans (congrArg (fun m => m.cells p) prepS.memory)
   · intro p away; exact (frameB p away).trans (congrArg (fun m => m.cells p) prepT.memory)
 
@@ -135,16 +140,18 @@ theorem add_paired_calls {base : Word} {s t : State} (c : Child) (valid : c = .a
       smallA = view (addScope base (c.entered s)) outA ∧
       smallB = view (addScope base (c.entered t)) outB ∧
       BlsG1Add.Standard.ARM64.SerialResult x smallA ∧ BlsG1Add.Standard.ARM64.SerialResult y smallB ∧
+      events.length = 4 + BlsG1Add.Standard.ARM64.stepsBound ∧
       (∀ p, ¬(addScope base (c.entered s)).exclusive p → outA.mem.cells p = s.mem.cells p) ∧
       (∀ p, ¬(addScope base (c.entered t)).exclusive p → outB.mem.cells p = t.mem.cells p) := by
   have prepS := Child.prepared c pcS
   have prepT := Child.prepared c pcT
-  obtain ⟨outA,outB,smallA,smallB,events,pathA,pathB,viewA,viewB,resultA,resultB,frameA,frameB⟩ :=
+  obtain ⟨outA,outB,smallA,smallB,events,pathA,pathB,viewA,viewB,resultA,resultB,count,frameA,frameB⟩ :=
     add_paired_paths c valid prepS prepT stack output x y seenX seenY
   have callEvents := Child.events_public c (pcS.trans pcT.symm) stack
   refine ⟨outA,outB,smallA,smallB,c.events s ++ events,
-    (Child.replay c pcS codeS liveS).append pathA, ?_,viewA,viewB,resultA,resultB,?_,?_⟩
+    (Child.replay c pcS codeS liveS).append pathA, ?_,viewA,viewB,resultA,resultB,?_,?_,?_⟩
   · rw [callEvents]; exact (Child.replay c pcT codeT liveT).append pathB
+  · rcases valid with rfl | rfl <;> simp [List.length_append, count, Child.events, Child.args, Crypto.HMACSHA256.ARM64.decodedEvents] <;> omega
   · intro p away; exact (frameA p away).trans (congrArg (fun m => m.cells p) prepS.memory)
   · intro p away; exact (frameB p away).trans (congrArg (fun m => m.cells p) prepT.memory)
 

@@ -90,6 +90,8 @@ theorem counter_public {s t : State} (pc : s.pc = t.pc) (stack : s.sp = t.sp) :
     State.advancePC,RegFile.read,RegFile.write,pc,stack]
 
 
+def initializedSteps : Nat := entryInitCode.length + counterCode.length + bodySteps
+
 theorem initialized_pair {base : Word} {s t : State} {p q : G1 Fp} {k l : Nat}
     (pcS : s.pc = base+44#64) (pcT : t.pc = base+44#64)
     (stack : s.sp = t.sp) (output : s.readReg64 .x19 = t.readReg64 .x19)
@@ -104,6 +106,7 @@ theorem initialized_pair {base : Word} {s t : State} {p q : G1 Fp} {k l : Nat}
     (keyS : (readLimbs s.mem (s.readReg64 .x22)).value = k)
     (keyT : (readLimbs t.mem (t.readReg64 .x22)).value = l) :
     ∃ a b events, LinkedExecution base s events a ∧ LinkedExecution base t events b ∧
+      events.length = initializedSteps ∧
       BodyOutcome base s a p k ∧ BodyOutcome base t b q l := by
   have es := entry_ready pcS loadedS liveS workS doubleS addS resS outS originalS keyS
   have et := entry_ready pcT loadedT liveT workT doubleT addT resT outT originalT keyT
@@ -111,7 +114,7 @@ theorem initialized_pair {base : Word} {s t : State} {p q : G1 Fp} {k l : Nat}
   obtain ⟨_,_,_,spS,ipS,_,_,_,_,_⟩ := entry_infinity_ready pcS loadedS liveS workS addS
   obtain ⟨_,_,_,spT,ipT,_,_,_,_,_⟩ := entry_infinity_ready pcT loadedT liveT workT addT
   have counterTrace := counter_public (ipS.trans ipT.symm) (spS.trans (stack.trans spT.symm))
-  obtain ⟨a,b,ev,pathA,pathB,ba,bb⟩ := body_pair es.pc et.pc (es.stack.trans (stack.trans et.stack.symm))
+  obtain ⟨a,b,ev,pathA,pathB,count,ba,bb⟩ := body_pair es.pc et.pc (es.stack.trans (stack.trans et.stack.symm))
     (es.r19.trans (output.trans et.r19.symm)) (es.r20.trans (point.trans et.r20.symm))
     (es.r22.trans (scalar.trans et.r22.symm)) (es.path.keeps_code loadedS) (et.path.keeps_code loadedT)
     es.live et.live es.counter et.counter es.work et.work es.doubleCode et.doubleCode es.addCode et.addCode
@@ -127,8 +130,9 @@ theorem initialized_pair {base : Word} {s t : State} {p q : G1 Fp} {k l : Nat}
     have target : outputRegion (entryReady t) = outputRegion t := by simp [outputRegion,et.r19]
     exact (bb.frame v (by rwa [region]) (by rwa [target])).trans (et.frame v awayStack)
   refine ⟨a,b,(decodedEvents entryInitCode s ++ decodedEvents counterCode (entryInitZ s)) ++ ev,
-    es.path.append pathA,?_,?_,?_⟩
+    es.path.append pathA,?_,?_,?_,?_⟩
   · rw [initTrace,counterTrace]; exact et.path.append pathB
+  · simp only [List.length_append, Crypto.HMACSHA256.ARM64.decodedEvents_length, count, initializedSteps]
   · exact ⟨by have v := ba.value; rw [es.r19] at v; exact v,ba.stack.trans es.stack,ba.pc,ba.live,
       ba.r19.trans es.r19,ba.r20.trans es.r20,ba.r22.trans es.r22,frameA⟩
   · exact ⟨by have v := bb.value; rw [et.r19] at v; exact v,bb.stack.trans et.stack,bb.pc,bb.live,
