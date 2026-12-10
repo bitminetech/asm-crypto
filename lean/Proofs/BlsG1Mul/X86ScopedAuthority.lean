@@ -33,6 +33,21 @@ theorem clipped_code_authority (outer : Authority) (scope : BorrowScope) (code :
   ⟨fun j h => ⟨(executable j h).1,(executable j h).2,inside j h⟩,
     fun p h w => apart p h.2 w.2⟩
 
+
+theorem clipped_readable (outer : Authority) (scope : BorrowScope) (code : Val → Prop)
+    (region : Region) (read : ∀ p, region.Contains p → canonical p = true ∧ outer.readable p)
+    (held : ∀ p, region.Contains p → scope.protected p) :
+    ∀ p, region.Contains p → canonical p = true ∧ (clippedAuthority outer scope code).readable p := by
+  intro p hit
+  exact ⟨(read p hit).1,(read p hit).2,held p hit⟩
+
+theorem clipped_writable (outer : Authority) (scope : BorrowScope) (code : Val → Prop)
+    (region : Region) (write : ∀ p, region.Contains p → canonical p = true ∧ outer.writable p)
+    (held : ∀ p, region.Contains p → scope.exclusive p) :
+    ∀ p, region.Contains p → canonical p = true ∧ (clippedAuthority outer scope code).writable p := by
+  intro p hit
+  exact ⟨(write p hit).1,(write p hit).2,held p hit⟩
+
 theorem linked_weaken {Image : Type} {family : Family Image} {a b : Authority}
     (held : Crypto.BlsFp6Mul.X86_64.Subset a b) {s out : Cpu} {events : List Event}
     (path : LinkedReplay family a s events out) : LinkedReplay family b s events out := by
@@ -72,6 +87,8 @@ theorem scheduled_owned {Image : Type} {family : Family Image} {authority : Auth
     rw [stepState]
     exact executed
 
+#print axioms clipped_readable
+#print axioms clipped_writable
 #print axioms clipped_scoped
 #print axioms clipped_code_authority
 #print axioms linked_weaken
