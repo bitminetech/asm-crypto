@@ -53,6 +53,21 @@ theorem workspace_regions_disjoint (sp : Val) (valid : (childWorkspace sp).Valid
   refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩ <;>
     exact slices_disjoint _ _ _ _ _ valid (by decide) (by change _ ≤ 1824; decide) (by decide) (by decide)
 
+
+theorem workspace_regions_inside (sp : Val) (valid : (childWorkspace sp).Valid) :
+    (∀ p, (addStack sp).Contains p → (childWorkspace sp).Contains p) ∧
+    (∀ p, (doubleStack sp).Contains p → (childWorkspace sp).Contains p) ∧
+    (∀ p, (callSlot sp).Contains p → (childWorkspace sp).Contains p) ∧
+    (∀ p, (pointRegion sp).Contains p → (childWorkspace sp).Contains p) ∧
+    (∀ p, (pointRegion (sp+144#64)).Contains p → (childWorkspace sp).Contains p) ∧
+    (∀ p, (pointRegion (sp+288#64)).Contains p → (childWorkspace sp).Contains p) := by
+  rcases geometry_slices sp with ⟨a,b,c,d,e,f⟩
+  rw [a,b,c,d,e,f]
+  refine ⟨?_,?_,?_,?_,?_,?_⟩ <;> intro p hit <;>
+    exact slice_inside _ _ _ valid (by change _ ≤ 1824; decide) (by decide) p hit
+
+#print axioms workspace_regions_inside
+
 #print axioms geometry_slices
 #print axioms workspace_regions_valid
 #print axioms workspace_regions_disjoint
