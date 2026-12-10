@@ -587,22 +587,22 @@ END_FUNCTION crypto_bls_fp_inverse
     .fill   825, 2, 0x0001
 
 /*
- * crypto_bls_fp_sqrt(result, a) -> status: c = a^((p + 1) / 4) (Fp.sqrt).
+ * crypto_bls_fp_sqrt(a, result) -> status: c = a^((p + 1) / 4) (Fp.sqrt).
  * CRYPTO_OK and c when c * c = a; CRYPTO_INVALID_ENCODING when a is not a
- * square, and nothing is written. result may be a.
+ * square, and nothing is written. The buffers are disjoint.
  */
 .set FS_C, 0
 .set FS_CC, 48
 .set FS_SIZE, 96
 LOCAL_FUNCTION crypto_bls_fp_sqrt
     ENTER   FS_SIZE
-    mv      s1, a0
-    mv      s2, a1
-    mv      a0, a1
+    mv      s1, a1
+    mv      s2, a0
+    mv      a0, a0
     lla     a1, 918f
     addi    a2, sp, FS_C
     call    crypto_bls_fp_pow
-    FMUL    sp, FS_CC, sp, FS_C, sp, FS_C
+    C3      crypto_bls_fp_mul_standard, sp, FS_C, sp, FS_C, sp, FS_CC
     EQUAL   sp, FS_CC, s2, 0, 48
     bnez    t0, 9f
     COPY    s1, 0, sp, FS_C, 48
@@ -1005,7 +1005,7 @@ LOCAL_FUNCTION crypto_bls_g1_uncompress
     ADDR    a1, sp, GU_RHS
     lla     a2, 923f
     call    crypto_bls_fp_add
-    C2      crypto_bls_fp_sqrt, sp, GU_Y, sp, GU_RHS
+    C2      crypto_bls_fp_sqrt, sp, GU_RHS, sp, GU_Y
     bnez    a0, 8f
     C2      crypto_bls_fp_sign_bit, sp, GU_Y, sp, GU_BIT
     ld      t0, GU_BIT(sp)
