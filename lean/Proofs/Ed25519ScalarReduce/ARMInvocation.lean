@@ -2,7 +2,7 @@ import Proofs.Ed25519ScalarReduce.ARMCode
 import Proofs.Ed25519ScalarReduce.Modulus
 import Proofs.Ed25519ScalarMul.ARM64Equal
 import Proofs.HMACSHA256.RegionSlice
-import Proofs.ModularAdd.ARMEqual
+import Proofs.Ed25519ScalarAdd.ARMEqual
 
 namespace Crypto.Ed25519.ScalarReduce.ARM64
 
@@ -24,12 +24,12 @@ inductive Text where
 def Text.region (base : Addr) : Text → Region
   | .entry => ⟨base, 228⟩
   | .multiply => ScalarMul.ARM64.programRegion (base + mulDelta)
-  | .addition => Crypto.P256.ModAdd.ARM64.programRegion (base + addDelta)
+  | .addition => Crypto.Ed25519.ScalarAdd.ARM64.programRegion (base + addDelta)
 
 def Text.program (base : Addr) : Text → Arm64.Program
   | .entry => ARM64.program base
   | .multiply => ScalarMul.ARM64.program (base + mulDelta)
-  | .addition => Crypto.P256.ModAdd.ARM64.program (base + addDelta)
+  | .addition => Crypto.Ed25519.ScalarAdd.ARM64.program (base + addDelta)
 
 def scopeAt (base : Addr) (s : Arm64.State) : BorrowScope where
   shared p := (∃ text : Text, (text.region base).Contains p) ∨ (poolRegion base).Contains p ∨

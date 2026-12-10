@@ -37,7 +37,7 @@ theorem mulUpper_arguments (s : Arm64.State) :
       Arm64.RegFile.write, addWithCarry64_add, BitVec.add_assoc]
 
 theorem add_arguments (s : Arm64.State) :
-    ArgumentView s (runDecoded addArgs s) s.sp (s.sp + 64) (s.sp + 96) (s.readReg64 .x20) := by
+    ArgumentView s (runDecoded addArgs s) (s.sp + 64) (s.sp + 96) (s.readReg64 .x20) s.sp := by
   constructor <;>
     simp (config := {decide := true}) [addArgs, runDecoded, Crypto.Poly1305.ARM64.addImm,
       Crypto.BlsFp12Conjugate.ARM64.move, Arm64.execInstWithSvc, Arm64.evalAddSub, Arm64.evalLogical,

@@ -28,9 +28,9 @@ private theorem multiply_frame (s : Arm64.State) (delta : Addr) :
     (decoded_register_frame holdsPlatformRegister ScalarMul.ARM64.code _ (by decide +kernel))
 
 private theorem addition_frame (s : Arm64.State) (delta : Addr) :
-    RegisterFrame holdsPlatformRegister s (Crypto.P256.ModAdd.ARM64.execute (linkedBranch s delta)) :=
+    RegisterFrame holdsPlatformRegister s (Crypto.Ed25519.ScalarAdd.ARM64.execute (linkedBranch s delta)) :=
   (dispatch_frame s delta).trans
-    (decoded_register_frame holdsPlatformRegister Crypto.P256.ModAdd.ARM64.code _ (by decide +kernel))
+    (decoded_register_frame holdsPlatformRegister Crypto.Ed25519.ScalarAdd.ARM64.code _ (by decide +kernel))
 
 private theorem platform_frame (s : Arm64.State) : RegisterFrame holdsPlatformRegister s (returned s) := by
   have entry := decoded_register_frame holdsPlatformRegister (setup ++ mulLowerArgs) s (by decide +kernel)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check the Ed25519 scalar reduction on all seven linked targets.
+# Check the Ed25519 scalar reduction across thirteen linked build profiles.
 set -eu
 cd "$(dirname "$0")/../.."
 output=build/verification

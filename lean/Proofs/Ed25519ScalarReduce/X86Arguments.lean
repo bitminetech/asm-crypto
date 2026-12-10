@@ -43,13 +43,13 @@ theorem mulUpper_arguments (s : Cpu) (live : s.ms = none) :
       Value.writeView_q, Value.trunc_q, Ea.offset, Regs.get_set_ne, Regs.get_set_same]
 
 theorem add_arguments (s : Cpu) (live : s.ms = none) :
-    ArgumentView s (run addArgs s) (s.regs.get .rsp) (s.regs.get .rsp + 64)
-      (s.regs.get .rsp + 96) (s.regs.get .rbp) := by
+    ArgumentView s (run addArgs s) (s.regs.get .rsp + 64) (s.regs.get .rsp + 96)
+      (s.regs.get .rbp) (s.regs.get .rsp) := by
   simp only [addArgs, move, addr, run, List.foldl_cons, List.foldl_nil]
-  rw [step_mov _ (.reg .rdi) (.reg .rsp) _ live rfl rfl]
+  rw [step_lea .q .rdi _ live rfl]
   rw [step_lea .q .rsi _ (by exact live) rfl]
-  rw [step_lea .q .rdx _ (by exact live) rfl]
-  rw [step_mov _ (.reg .rcx) (.reg .rbp) _ (by exact live) rfl rfl]
+  rw [step_mov _ (.reg .rdx) (.reg .rbp) _ (by exact live) rfl rfl]
+  rw [step_mov _ (.reg .rcx) (.reg .rsp) _ (by exact live) rfl rfl]
   constructor <;>
     simp (config := {decide := true}) [live,
       Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip,

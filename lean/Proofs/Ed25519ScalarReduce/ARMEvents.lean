@@ -33,7 +33,7 @@ def multiplyEvents (s : Arm64.State) (delta : Addr) :=
   instructionObservation (.bl delta) s :: decodedEvents ScalarMul.ARM64.code (linkedBranch s delta)
 
 def addEvents (s : Arm64.State) (delta : Addr) :=
-  instructionObservation (.bl delta) s :: decodedEvents Crypto.P256.ModAdd.ARM64.code (linkedBranch s delta)
+  instructionObservation (.bl delta) s :: decodedEvents Crypto.Ed25519.ScalarAdd.ARM64.code (linkedBranch s delta)
 
 theorem multiply_events_replay {base : Addr} {s : Arm64.State} {off : Nat}
     (cursor : s.pc = base + BitVec.ofNat 64 off) (fits : off < 2 ^ 64)
@@ -53,9 +53,9 @@ theorem add_events_replay {base : Addr} {s : Arm64.State} {off : Nat}
     (loadEntry : (program base).CodeLoaded s.mem)
     (loadAddition : (Text.program base .addition).CodeLoaded s.mem)
     (live : s.status = .Running)
-    (input : Crypto.P256.ModAdd.ARM64.Access (linkedBranch s (addDelta - BitVec.ofNat 64 off))) :
+    (input : Crypto.Ed25519.ScalarAdd.ARM64.Access (linkedBranch s (addDelta - BitVec.ofNat 64 off))) :
     let delta := addDelta - BitVec.ofNat 64 off
-    LinkedRun base s (addEvents s delta) (Crypto.P256.ModAdd.ARM64.execute (linkedBranch s delta)) := by
+    LinkedRun base s (addEvents s delta) (Crypto.Ed25519.ScalarAdd.ARM64.execute (linkedBranch s delta)) := by
   obtain ⟨_, path, replay, _, _, _, _, _⟩ := addition_call cursor fits decoded loadEntry loadAddition live input
   simpa only [replay_observations replay, addEvents] using path
 
@@ -137,10 +137,10 @@ theorem Invocation.whole_exact_events {base : Addr} (call : Invocation base) :
     (first.keeps_code (call.code .entry)) ready
   exact first.append finish
 
-theorem whole_event_count (s : Arm64.State) : (wholeEvents s).length = 752 := by
+theorem whole_event_count (s : Arm64.State) : (wholeEvents s).length = 753 := by
   simp only [wholeEvents, finalEvents, additionEvents, upperEvents, firstEvents, multiplyEvents, addEvents,
     List.length_append, List.length_cons, Crypto.HMACSHA256.ARM64.decodedEvents_length,
-    ScalarMul.ARM64.checkedCode.1, Crypto.P256.ModAdd.ARM64.verified_code.1]
+    ScalarMul.ARM64.checkedCode.1, Crypto.Ed25519.ScalarAdd.ARM64.verified_code.1]
   decide +kernel
 
 end Crypto.Ed25519.ScalarReduce.ARM64

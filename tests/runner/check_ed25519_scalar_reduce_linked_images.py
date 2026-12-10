@@ -26,7 +26,7 @@ ROUTINES = {
 IMAGES = {
     "reduce": "lean/Models/Ed25519ScalarReduceImage.lean",
     "multiply": "lean/Models/Ed25519ScalarMulImage.lean",
-    "add": "lean/Models/ModularAddImage.lean",
+    "add": "lean/Models/Ed25519ScalarAddImage.lean",
 }
 CALL_SITES = {
     "arm64": (108, 128, 148, 188),
@@ -97,20 +97,22 @@ def check(build, nm, root):
             for platform in platforms:
                 target = f"{platform}-{isa}"
                 folder = build / target
-                library = folder / "libasm-crypto.a"
-                obj = (folder / "ed25519.o").read_bytes()
-                archive = library.read_bytes()
-                export = f"_{ENTRY}" if platform == "macos" else ENTRY
-                require(archive_object(archive, "ed25519.o") == obj, f"{target}: object differs from archive")
-                member = archive_binding(platform, archive, obj, export.encode(), "ed25519.o")
-                probe = Path(temporary) / target
-                relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
-                receipt = {"archive_sha256": sha256(archive), "object_sha256": sha256(obj),
-                           "archive_entry": member, "relink": inspect(probe, platform, isa, nm, expected, pool)}
-                if platform != "macos":
-                    runner = folder / ("runner.exe" if platform == "windows" else "runner")
-                    receipt["runner"] = inspect(runner, platform, isa, nm, expected, pool)
-                evidence[target] = receipt
+                for fast in ((False,) if isa == "riscv64" else (False, True)):
+                    name = target + ("-sha" if fast else "")
+                    library = folder / ("libasm-crypto-sha.a" if fast else "libasm-crypto.a")
+                    obj = (folder / "ed25519.o").read_bytes()
+                    archive = library.read_bytes()
+                    export = f"_{ENTRY}" if platform == "macos" else ENTRY
+                    if not fast: require(archive_object(archive, "ed25519.o") == obj, f"{name}: object differs from archive")
+                    member = archive_binding(platform, archive, obj, export.encode(), "ed25519.o")
+                    probe = Path(temporary) / name
+                    relink(isa, platform, library, probe, export, "ld.lld", "lld-link", "ld64.lld")
+                    receipt = {"archive_sha256": sha256(archive), "object_sha256": sha256(obj),
+                               "archive_entry": member, "relink": inspect(probe, platform, isa, nm, expected, pool)}
+                    if platform != "macos":
+                        runner = folder / (("runner-sha" if fast else "runner") + (".exe" if platform == "windows" else ""))
+                        receipt["runner"] = inspect(runner, platform, isa, nm, expected, pool)
+                    evidence[name] = receipt
     return evidence
 
 

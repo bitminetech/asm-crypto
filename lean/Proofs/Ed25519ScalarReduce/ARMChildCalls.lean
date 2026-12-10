@@ -32,8 +32,8 @@ theorem mul_sp (s : Arm64.State) : (ScalarMul.ARM64.execute s).sp = s.sp :=
   Crypto.Kzg.FrMul.ARM64.checkStack s ScalarMul.ARM64.code (by decide +kernel)
 
 theorem add_registers (s : Arm64.State) :
-    RegisterFrame nativeSaved s (Crypto.P256.ModAdd.ARM64.execute s) :=
-  decoded_register_frame nativeSaved Crypto.P256.ModAdd.ARM64.code s (by decide +kernel)
+    RegisterFrame nativeSaved s (Crypto.Ed25519.ScalarAdd.ARM64.execute s) :=
+  decoded_register_frame nativeSaved Crypto.Ed25519.ScalarAdd.ARM64.code s (by decide +kernel)
 
 theorem multiply_body {base : Addr} (s : Arm64.State)
     (cursor : s.pc = base + mulDelta)
@@ -56,19 +56,20 @@ theorem multiply_body {base : Addr} (s : Arm64.State)
 theorem add_body {base : Addr} (s : Arm64.State)
     (cursor : s.pc = base + addDelta)
     (loaded : (Text.program base .addition).CodeLoaded s.mem)
-    (live : s.status = .Running) (input : Crypto.P256.ModAdd.ARM64.Access s) :
-    let out := Crypto.P256.ModAdd.ARM64.execute s
-    ∃ events, Replay (Text.program base .addition) s Crypto.P256.ModAdd.ARM64.code events out ∧
-      LinkedRun base s events out ∧ events.length = 23 ∧
-      out.mem = writeLimbs s.mem (s.readReg64 .x0)
-        (selectLimbs (readLimbs s.mem (s.readReg64 .x1)) (readLimbs s.mem (s.readReg64 .x2))
-          (readLimbs s.mem (s.readReg64 .x3))) ∧
+    (live : s.status = .Running) (input : Crypto.Ed25519.ScalarAdd.ARM64.Access s) :
+    let out := Crypto.Ed25519.ScalarAdd.ARM64.execute s
+    ∃ events, Replay (Text.program base .addition) s Crypto.Ed25519.ScalarAdd.ARM64.code events out ∧
+      LinkedRun base s events out ∧ events.length = 24 ∧
+      out.mem = writeLimbs s.mem (s.readReg64 .x3)
+        (selectLimbs (readLimbs s.mem (s.readReg64 .x0)) (readLimbs s.mem (s.readReg64 .x1))
+          (readLimbs s.mem (s.readReg64 .x2))) ∧
       out.status = s.status ∧ out.pc = s.readReg64 .lr ∧ out.sp = s.sp := by
-  have effect := Crypto.P256.ModAdd.ARM64.serial_effect s input
-  obtain ⟨events, run⟩ := Crypto.P256.ModAdd.ARM64.actual_run (base + addDelta) s cursor loaded (effect.2.1.trans live)
+  have effect := Crypto.Ed25519.ScalarAdd.ARM64.serial_effect s input
+  obtain ⟨events, run⟩ := Crypto.Ed25519.ScalarAdd.ARM64.actual_run (base + addDelta) s cursor loaded (effect.2.1.trans live)
   exact ⟨events, run, replay_linked (routine := Text.addition) run
-    (checkStraightLine_permitted Crypto.P256.ModAdd.ARM64.verified_code.2.1),
-    run.event_count.trans Crypto.P256.ModAdd.ARM64.verified_code.1, effect⟩
+    (checkStraightLine_permitted Crypto.Ed25519.ScalarAdd.ARM64.verified_code.2.1),
+    run.event_count.trans Crypto.Ed25519.ScalarAdd.ARM64.verified_code.1,
+    effect.1, effect.2.1, effect.2.2.1, effect.2.2.2.1⟩
 
 theorem branch_target {base : Addr} {s : Arm64.State} {off : Nat} (target : Addr)
     (cursor : s.pc = base + BitVec.ofNat 64 off) :
@@ -114,15 +115,15 @@ theorem addition_call {base : Addr} {s : Arm64.State} {off : Nat}
     (loadEntry : (program base).CodeLoaded s.mem)
     (loadAddition : (Text.program base .addition).CodeLoaded s.mem)
     (live : s.status = .Running)
-    (input : Crypto.P256.ModAdd.ARM64.Access (linkedBranch s (addDelta - BitVec.ofNat 64 off))) :
+    (input : Crypto.Ed25519.ScalarAdd.ARM64.Access (linkedBranch s (addDelta - BitVec.ofNat 64 off))) :
     let branch := linkedBranch s (addDelta - BitVec.ofNat 64 off)
-    let out := Crypto.P256.ModAdd.ARM64.execute branch
+    let out := Crypto.Ed25519.ScalarAdd.ARM64.execute branch
     ∃ events, LinkedRun base s (instructionObservation (.bl (addDelta - BitVec.ofNat 64 off)) s :: events) out ∧
-      Replay (Text.program base .addition) branch Crypto.P256.ModAdd.ARM64.code events out ∧
-      events.length = 23 ∧
-      out.mem = writeLimbs s.mem (s.readReg64 .x0)
-        (selectLimbs (readLimbs s.mem (s.readReg64 .x1)) (readLimbs s.mem (s.readReg64 .x2))
-          (readLimbs s.mem (s.readReg64 .x3))) ∧
+      Replay (Text.program base .addition) branch Crypto.Ed25519.ScalarAdd.ARM64.code events out ∧
+      events.length = 24 ∧
+      out.mem = writeLimbs s.mem (s.readReg64 .x3)
+        (selectLimbs (readLimbs s.mem (s.readReg64 .x0)) (readLimbs s.mem (s.readReg64 .x1))
+          (readLimbs s.mem (s.readReg64 .x2))) ∧
       out.pc = base + BitVec.ofNat 64 (off + 4) ∧ out.status = .Running ∧ out.sp = s.sp := by
   let delta := addDelta - BitVec.ofNat 64 off
   let branch := linkedBranch s delta

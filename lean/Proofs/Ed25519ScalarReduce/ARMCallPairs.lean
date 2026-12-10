@@ -65,8 +65,9 @@ theorem addition_call_trace {base : Addr} (a b : Invocation base) (same : SamePu
   have localSame := same.local_base
   have args : SameArguments (beforeAddition a.cpu) (beforeAddition b.cpu) :=
     ⟨apc.trans bpc.symm, asp.trans (localSame.trans bsp.symm),
-      a0.trans (localSame.trans b0.symm), a1.trans ((congrArg (· + 64) localSame).trans b1.symm),
-      a2.trans ((congrArg (· + 96) localSame).trans b2.symm), a3.trans b3.symm⟩
+      a0.trans ((congrArg (· + 64) localSame).trans b0.symm),
+      a1.trans ((congrArg (· + 96) localSame).trans b1.symm), a2.trans b2.symm,
+      a3.trans (localSame.trans b3.symm)⟩
   exact addition_events_public (off := 148) args apc a.addition_code b.addition_code
     alive blive a.addition_inputs b.addition_inputs
 

@@ -32,7 +32,7 @@ def mulUpperArgs : List Arm64.Instr :=
   [addImm .x0 .sp 32, addImm .x1 .x20 104, move .x2 .x20, addImm .x3 .sp 96]
 
 def addArgs : List Arm64.Instr :=
-  [addImm .x0 .sp 0, addImm .x1 .sp 64, addImm .x2 .sp 96, move .x3 .x20]
+  [addImm .x0 .sp 64, addImm .x1 .sp 96, move .x2 .x20, addImm .x3 .sp 0]
 
 def finalArgs : List Arm64.Instr :=
   [addImm .x15 .sp 0, addImm .x13 .x15 32, .moveWide .W64 .MOVZ .x9 1#16 0,

@@ -62,8 +62,8 @@ theorem addition_events_public {base : Addr} {s t : Arm64.State} {off : Nat}
     (codeS : (Text.program base .addition).CodeLoaded s.mem)
     (codeT : (Text.program base .addition).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
-    (inputS : Crypto.P256.ModAdd.ARM64.Access (linkedBranch s (addDelta - BitVec.ofNat 64 off)))
-    (inputT : Crypto.P256.ModAdd.ARM64.Access (linkedBranch t (addDelta - BitVec.ofNat 64 off))) :
+    (inputS : Crypto.Ed25519.ScalarAdd.ARM64.Access (linkedBranch s (addDelta - BitVec.ofNat 64 off)))
+    (inputT : Crypto.Ed25519.ScalarAdd.ARM64.Access (linkedBranch t (addDelta - BitVec.ofNat 64 off))) :
     addEvents s (addDelta - BitVec.ofNat 64 off) = addEvents t (addDelta - BitVec.ofNat 64 off) := by
   let delta := addDelta - BitVec.ofNat 64 off
   have left := linkedBranch_effect s delta
@@ -78,7 +78,7 @@ theorem addition_events_public {base : Addr} {s t : Arm64.State} {off : Nat}
     add_body _ (branch_target addDelta pc) textS (left.status.trans liveS) inputS
   obtain ⟨_, tRun, _, _, _⟩ :=
     add_body _ (branch_target addDelta (same.pc.symm.trans pc)) textT (right.status.trans liveT) inputT
-  have body := Crypto.P256.ModAdd.ARM64.public_trace sRun tRun (public_dispatch same delta)
+  have body := Crypto.Ed25519.ScalarAdd.ARM64.public_trace sRun tRun (public_dispatch same delta)
   rw [replay_observations sRun, replay_observations tRun] at body
   exact congrArg₂ List.cons (call_observation_public delta same.pc same.sp) body
 

@@ -36,7 +36,7 @@ def mulUpperArgs : List Instr :=
   [addr .rdi .rsp 32 5, addr .rsi .rbp 104 4, move .rdx .rbp, addr .rcx .rsp 96 5]
 
 def addArgs : List Instr :=
-  [move .rdi .rsp, addr .rsi .rsp 64 5, addr .rdx .rsp 96 5, move .rcx .rbp]
+  [addr .rdi .rsp 64 5, addr .rsi .rsp 96 5, move .rdx .rbp, move .rcx .rsp]
 
 def finalArgs : List Instr :=
   [⟨.mov .q (.mem {base := some .rsp, disp := 32}) (.imm 1), 9⟩,
