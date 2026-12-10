@@ -1,5 +1,6 @@
 import Proofs.BlsG1Neg.X86Profiles
 import Proofs.BlsG1Neg.X86Prefix
+import Proofs.BlsG1Neg.X86CopyMemory
 
 namespace Crypto.BlsG1Neg.X86Profiles
 open X86
@@ -19,7 +20,7 @@ theorem stage_start_effect (s : Cpu) (live : s.ms = none) :
   simp (config := {decide := true}) [stageStart, Regs.get_set_ne, BitVec.add_assoc]
 
 structure StagedOutcome (s t : Cpu) : Prop where
-  memory : t.mem = copiedMemory 6 s.mem (s.regs.get .rbx + 48#64) (s.regs.get .rsp)
+  memory : t.mem = Crypto.BlsG1Neg.X86_64.copiedMemory 6 s.mem (s.regs.get .rbx + 48#64) (s.regs.get .rsp)
   pc : t.rip = s.rip + 92#64
   live : t.ms = none
   kept : ∀ r : GPR, r ≠ .rax → r ≠ .rcx → r ≠ .rdx → t.regs.get r = s.regs.get r
@@ -35,11 +36,24 @@ theorem staged_copy (s : Cpu) (live : s.ms = none) :
   rw [stagedCopy, show (List.replicate 6 copyWord).flatten = copySequence 6 by rfl,
     execute_append, stage_start_effect s live]
   refine ⟨?_, ?_, run.live, ?_⟩
-  · exact run.memory.trans (congrArg₂ (copiedMemory 6 s.mem) src dst)
+  · exact run.memory.trans (congrArg₂ (Crypto.BlsG1Neg.X86_64.copiedMemory 6 s.mem) src dst)
   · simpa [ready, stageStart, BitVec.add_assoc] using run.pc
   · intro r a c d
     exact (run.kept r a c d).trans
       ((Regs.get_set_ne _ _ _ _ (Ne.symm d)).trans (Regs.get_set_ne _ _ _ _ (Ne.symm c)))
 
+theorem staged_copy_bytes (s : Cpu) (live : s.ms = none)
+    (srcValid : (Crypto.BlsG1Neg.copyRegion (s.regs.get .rbx + 48#64) 6).Valid)
+    (dstValid : (Crypto.BlsG1Neg.copyRegion (s.regs.get .rsp) 6).Valid)
+    (separate : (Crypto.BlsG1Neg.copyRegion (s.regs.get .rbx + 48#64) 6).Disjoint
+      (Crypto.BlsG1Neg.copyRegion (s.regs.get .rsp) 6)) :
+    Crypto.X86_64.byteView (execute stagedCopy s).mem =
+      Crypto.HMACSHA256.ARM64.writeWords (Crypto.X86_64.byteView s.mem) (s.regs.get .rsp)
+        (fun i => (Crypto.X86_64.byteView s.mem).read64
+          (s.regs.get .rbx + 48#64 + BitVec.ofNat 64 (8 * i))) 6 := by
+  rw [(staged_copy s live).memory]
+  exact Crypto.BlsG1Neg.X86_64.copied_words_memory 6 s.mem _ _ srcValid dstValid separate
+
+#print axioms staged_copy_bytes
 #print axioms staged_copy
 end Crypto.BlsG1Neg.X86Profiles
