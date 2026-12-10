@@ -21,8 +21,10 @@ theorem finite_parser_reject_frame {base : Addr} {s : CPU} {events : List (List 
     (compressed : (Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes[0] &&& 0x80 ≠ 0)
     (finite : (Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes[0] &&& 0x40 = 0)
     (image : CodeLoadedAt base s) (entry : CodeGrants riscvInstructions base s)
+    (stackUpper : (s.reg 2#5).toNat + 320 ≤ 2^64)
     (reads : ∀ slot ∈ frameSlots, (Access.read (s.reg 2#5 + savedOffset 208 slot) .double).permitted s.mem = true) :
     ∃ seen out, LinkedReplay base children s seen out ∧ out.reg 10#5 = 10#64 ∧
+      out.pc = s.mem.read64 (s.reg 2#5 + 208#64) &&& ~~~(1#64) ∧
       out.reg 2#5 = s.reg 2#5 + 320#64 ∧
       (∀ p, ¬(finiteParserWorking s).Contains p → out.mem.cells p = s.mem.cells p) ∧
       Crypto.BlsG1Uncompress.reference (Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 9#5)).bytes = none := by
@@ -69,8 +71,29 @@ theorem finite_parser_reject_frame {base : Addr} {s : CPU} {events : List (List 
         Crypto.BlsFp12Conjugate.copiedRegion] using hit
     rw [(returned_effect false beforeReturn).2.2, (route_status .parse afterChild).memory,
       frameChild p childOutside, finite_parser_entry_outside base s access p copyOutside]
+  have savedOutside (j : Fin 8) : ¬(finiteParserWorking s).Contains
+      (s.reg 2#5 + 208#64 + BitVec.ofNat 64 j.val) := by
+    have room := placement.room
+    have sub : (s.reg 2#5 - 240#64).toNat = (s.reg 2#5).toNat - 240 :=
+      Crypto.BlsFpFromBytes.StandardRISCV64.stack_sub 240 room
+    have add : (s.reg 2#5 + 208#64 + BitVec.ofNat 64 j.val).toNat = (s.reg 2#5).toNat + 208 + j.val := by
+      rw [BitVec.toNat_add, BitVec.toNat_add]
+      simp only [BitVec.toNat_ofNat]
+      have bound := j.isLt
+      rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+    simp only [finiteParserWorking, Crypto.Baseline.Region.Contains, sub, add]
+    have bound := j.isLt
+    omega
+  have preservedWord : (returned false beforeReturn).mem.read64 (s.reg 2#5 + 208#64) =
+      s.mem.read64 (s.reg 2#5 + 208#64) := by
+    apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
+    intro j
+    exact frame _ (savedOutside j)
+  have returnPC : (returned false beforeReturn).pc = s.mem.read64 (s.reg 2#5 + 208#64) &&& ~~~(1#64) := by
+    rw [returned_address, branchStack]
+    rw [← preservedWord, (returned_effect false beforeReturn).2.2]
   exact ⟨events ++ childEvents ++ branchEvents ++ _, returned false beforeReturn,
-    throughBranch.append leave.linked, (returned_effect false beforeReturn).1,
+    throughBranch.append leave.linked, (returned_effect false beforeReturn).1, returnPC,
     (returned_effect false beforeReturn).2.1.trans (congrArg (· + 320#64) branchStack), frame, reference⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
