@@ -1,0 +1,30 @@
+import Proofs.BlsG1Mul.X86StandardReplay
+
+namespace Crypto.BlsG1Mul.Standard.X86_64
+open Crypto.P256.PointMul.X86_64 (decodeChunk)
+
+def span (start count : Nat) := (((instructions.drop start).take count).mapM decodeChunk).getD []
+def enter := span 0 53
+def doubleArgs := span 53 2
+def prep := span 56 50
+def selectRound := span 106 9
+def addArgs := span 115 3
+def latch := span 119 2
+def finish := span 121 45
+def leave := span 167 9
+
+set_option maxRecDepth 19000
+set_option maxHeartbeats 11000000
+
+theorem checked_blocks :
+    checkFragment 0 enter = true ∧
+    checkFragment 196 doubleArgs = true ∧
+    checkFragment 213 prep = true ∧
+    checkFragment 415 selectRound = true ∧
+    checkFragment 458 addArgs = true ∧
+    checkFragment 483 latch = true ∧
+    checkFragment 493 finish = true ∧
+    checkFragment 687 leave = true := by decide +kernel
+
+#print axioms checked_blocks
+end Crypto.BlsG1Mul.Standard.X86_64
