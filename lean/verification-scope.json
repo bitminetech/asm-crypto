@@ -8106,7 +8106,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8118,7 +8118,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8130,7 +8130,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8142,7 +8142,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8154,7 +8154,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/RISCVStandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/RISCVStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.RISCV64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8166,7 +8166,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8178,7 +8178,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8190,7 +8190,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8202,7 +8202,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8214,7 +8214,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8226,7 +8226,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/ARMStandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.ARM64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8238,7 +8238,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"
@@ -8250,7 +8250,7 @@
           "crypto_bls_fp_add_standard"
         ],
         "statement_modules": {
-          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardEqual.lean"
+          "crypto_bls_fp_add_standard": "lean/Proofs/BlsFpAdd/X86StandardAmbient.lean"
         },
         "theorems": {
           "crypto_bls_fp_add_standard": "Crypto.BlsFpAdd.X86_64.Standard.Ambient.bls_fp_add_standard.equal"

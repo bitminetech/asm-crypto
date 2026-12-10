@@ -1,3 +1,3 @@
-import Proofs.BlsFpAdd.ARMStandardEqual
-import Proofs.BlsFpAdd.RISCVStandardEqual
-import Proofs.BlsFpAdd.X86StandardEqual
+import Proofs.BlsFpAdd.ARMStandardAmbient
+import Proofs.BlsFpAdd.RISCVStandardAmbient
+import Proofs.BlsFpAdd.X86StandardAmbient
