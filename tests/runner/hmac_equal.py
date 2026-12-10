@@ -2515,7 +2515,7 @@ def evidence(root, build, output, proof=HMAC):
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
     if proof.name in {"p256-public-key", "bls-g1-mul"}:
-        kernel_log = (output / "p256-public-key-kernel.log").read_text()
+        kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
