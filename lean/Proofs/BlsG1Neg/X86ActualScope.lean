@@ -66,7 +66,7 @@ private theorem frame_piece_valid (s : Cpu) (valid : (frameRegion s).Valid)
     Nat.mod_eq_of_lt (by omega : (frameRegion s).base.toNat + off < 2 ^ 64)]
   omega
 
-private theorem frame_piece_inside (s : Cpu) (valid : (frameRegion s).Valid)
+theorem frame_piece_inside (s : Cpu) (valid : (frameRegion s).Valid)
     (off width : Nat) (positive : off < 112) (bound : off + width ≤ 112) (p : Val)
     (inside : (⟨(frameRegion s).base + BitVec.ofNat 64 off, width⟩ : Region).Contains p) :
     (frameRegion s).Contains p := by
@@ -78,13 +78,13 @@ private theorem frame_piece_inside (s : Cpu) (valid : (frameRegion s).Valid)
   change (frameRegion s).base.toNat ≤ p.toNat ∧ p.toNat < (frameRegion s).base.toNat + 112
   omega
 
-private theorem stage_frame (s : Cpu) : stageAddress s = (frameRegion s).base + 8#64 := by
+theorem stage_frame (s : Cpu) : stageAddress s = (frameRegion s).base + 8#64 := by
   simp only [stageAddress, frameRegion]
   bv_decide
-private theorem saved_frame (s : Cpu) : savedAddress s = (frameRegion s).base + 64#64 := by
+theorem saved_frame (s : Cpu) : savedAddress s = (frameRegion s).base + 64#64 := by
   simp only [savedAddress, frameRegion, Crypto.HMACSHA256.X86_64.savedBase]
   bv_decide
-private theorem link_frame (s : Cpu) : linkAddress s = (frameRegion s).base := rfl
+theorem link_frame (s : Cpu) : linkAddress s = (frameRegion s).base := rfl
 
 set_option maxRecDepth 8192 in
 theorem Invocation.yDomain {accelerated : Bool} {base : Val} (c : Invocation accelerated base) : YDomain c.cpu := by
