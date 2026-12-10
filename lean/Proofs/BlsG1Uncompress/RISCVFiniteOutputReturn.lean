@@ -21,6 +21,38 @@ structure FiniteZAccess (base : Addr) (s : CPU) : Prop where
   zWrite : ∀ n < 6, (Access.write (s.reg 2#5 + 96#64 + BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
   output : OutputCopyAccess s
 
+
+theorem finite_z_values (base : Addr) (s : CPU) (pc : s.pc = base + 0x16e#64)
+    (upper : (s.reg 2#5).toNat + 144 ≤ 2^64)
+    (access : FiniteZAccess base s) :
+    Crypto.BlsFpNeg.ARM64.readWords (finiteZStored base s).mem (s.reg 2#5) = Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 2#5) ∧
+    Crypto.BlsFpNeg.ARM64.readWords (finiteZStored base s).mem (s.reg 2#5 + 48#64) = Crypto.BlsFpNeg.ARM64.readWords s.mem (s.reg 2#5 + 48#64) ∧
+    Crypto.BlsFpNeg.ARM64.readWords (finiteZStored base s).mem (s.reg 2#5 + 96#64) = Crypto.BlsFpNeg.ARM64.readWords s.mem (base + BitVec.ofNat 64 riscvOneDelta) := by
+  have mem := (store_one OneSite.finiteZ base s pc access.oneValid access.zValid access.separate).1
+  change (finiteZStored base s).mem = Crypto.BlsFp12Conjugate.copyWords s.mem (s.reg 2#5 + 96#64) (base + BitVec.ofNat 64 riscvOneDelta) 6 at mem
+  have add48 : (s.reg 2#5 + 48#64).toNat = (s.reg 2#5).toNat + 48 := by
+    rw [BitVec.toNat_add]; simp only [BitVec.toNat_ofNat]; apply Nat.mod_eq_of_lt; omega
+  have add96 : (s.reg 2#5 + 96#64).toNat = (s.reg 2#5).toNat + 96 := by
+    rw [BitVec.toNat_add]; simp only [BitVec.toNat_ofNat]; apply Nat.mod_eq_of_lt; omega
+  have keep (p : Addr) (valid : (Crypto.Baseline.Region.mk p 48).Valid)
+      (away : ∀ q, (Crypto.Baseline.Region.mk p 48).Contains q → ¬(copiedRegion (s.reg 2#5 + 96#64) 6).Contains q) :
+      Crypto.BlsFpNeg.ARM64.readWords (finiteZStored base s).mem p = Crypto.BlsFpNeg.ARM64.readWords s.mem p := by
+    rw [mem]
+    apply Crypto.BlsFp12Conjugate.words_agree _ _ valid
+    intro q hit
+    exact Crypto.BlsFp12Conjugate.copied_outside _ _ _ _ access.zValid q (away q hit)
+  have xValid : (Crypto.Baseline.Region.mk (s.reg 2#5) 48).Valid := by
+    simp only [Crypto.Baseline.Region.Valid]; omega
+  have yValid : (Crypto.Baseline.Region.mk (s.reg 2#5 + 48#64) 48).Valid := by
+    simp only [Crypto.Baseline.Region.Valid, add48]; omega
+  have xAway : ∀ q, (Crypto.Baseline.Region.mk (s.reg 2#5) 48).Contains q → ¬(copiedRegion (s.reg 2#5 + 96#64) 6).Contains q := by
+    simp only [Crypto.Baseline.Region.Contains, copiedRegion, add96]; intros; omega
+  have yAway : ∀ q, (Crypto.Baseline.Region.mk (s.reg 2#5 + 48#64) 48).Contains q → ¬(copiedRegion (s.reg 2#5 + 96#64) 6).Contains q := by
+    simp only [Crypto.Baseline.Region.Contains, copiedRegion, add48, add96]; intros; omega
+  refine ⟨keep _ xValid xAway, keep _ yValid yAway, ?_⟩
+  rw [mem]
+  exact Crypto.BlsG1Uncompress.ARM64.copied_field _ _ _
+
 theorem finite_output_return_paired {base : Addr} {s t : CPU}
     {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
     (pcS : s.pc = base + 0x16e#64) (pcT : t.pc = base + 0x16e#64)
