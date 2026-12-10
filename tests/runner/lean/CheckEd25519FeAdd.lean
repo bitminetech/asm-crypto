@@ -5,9 +5,9 @@ import Proofs.SailClaimAudit
 open Lean Elab Command in
 run_cmd do
   let names := #[
-    ``Crypto.Ed25519.Add.ARM64.ed25519_fe_add.equal,
-    ``Crypto.Ed25519.Add.X86_64.ed25519_fe_add.equal,
-    ``Crypto.Ed25519.Add.RISCV64.ed25519_fe_add.equal]
+    ``Crypto.Ed25519.Add.ARM64.Standard.ed25519_fe_add.equal,
+    ``Crypto.Ed25519.Add.X86_64.Standard.ed25519_fe_add.equal,
+    ``Crypto.Ed25519.Add.RISCV64.Standard.ed25519_fe_add.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name
