@@ -11826,10 +11826,10 @@
           "crypto_bls_fp2_sign_bit"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMEqual.lean"
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.bls_fp2_sign_bit.equal"
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.StandardCall.bls_fp2_sign_bit.equal"
         }
       },
       "linux-x86_64": {
@@ -11838,10 +11838,10 @@
           "crypto_bls_fp2_sign_bit"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86Equal.lean"
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.bls_fp2_sign_bit.equal"
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.StandardCall.bls_fp2_sign_bit.equal"
         }
       },
       "linux-riscv64": {
@@ -11850,10 +11850,10 @@
           "crypto_bls_fp2_sign_bit"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/RISCVEqual.lean"
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/RISCVStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.RISCV64.bls_fp2_sign_bit.equal"
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.RISCV64.StandardCall.bls_fp2_sign_bit.equal"
         }
       },
       "windows-arm64": {
@@ -11862,10 +11862,10 @@
           "crypto_bls_fp2_sign_bit"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMEqual.lean"
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.bls_fp2_sign_bit.equal"
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.StandardCall.bls_fp2_sign_bit.equal"
         }
       },
       "windows-x86_64": {
@@ -11874,10 +11874,10 @@
           "crypto_bls_fp2_sign_bit"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86Equal.lean"
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.bls_fp2_sign_bit.equal"
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.StandardCall.bls_fp2_sign_bit.equal"
         }
       },
       "macos-arm64": {
@@ -11886,10 +11886,10 @@
           "crypto_bls_fp2_sign_bit"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMEqual.lean"
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMStandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.bls_fp2_sign_bit.equal"
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.StandardCall.bls_fp2_sign_bit.equal"
         }
       },
       "macos-x86_64": {
@@ -11898,10 +11898,82 @@
           "crypto_bls_fp2_sign_bit"
         ],
         "statement_modules": {
-          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86Equal.lean"
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86StandardEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.bls_fp2_sign_bit.equal"
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.StandardCall.bls_fp2_sign_bit.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.StandardCall.bls_fp2_sign_bit.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.ADX.bls_fp2_sign_bit.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.StandardCall.bls_fp2_sign_bit.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.ADX.bls_fp2_sign_bit.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/ARMStandardEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.ARM64.StandardCall.bls_fp2_sign_bit.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sign_bit"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sign_bit": "lean/Proofs/BlsFp2SignBit/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sign_bit": "Crypto.BlsFp2SignBit.X86_64.ADX.bls_fp2_sign_bit.equal"
         }
       }
     },
@@ -11912,9 +11984,9 @@
       ],
       "word_layout": "EthLib.Base.ByteOrder.ofLE"
     },
-    "image": "lean/Models/BlsFp2SignBitImage.lean",
-    "artifact_check": "tests/runner/check_bls_fp2_sign_bit_linked_images.py",
-    "runtime_binding": "The caller lends a readable aligned canonical 96-byte Montgomery input and a disjoint aligned writable 8-byte sign word. Lend readable and writable stack bytes below the entry pointer, 344 on x86-64, 432 on ARM64, or 528 on RV64. Lend the readable incoming x86-64 return slot. The loader binds both direct field sign calls, their linked normalization and scalar product, and the modulus table. RV64 uses all linked executable fetch extents in Sail RAM.",
+    "image": "lean/Models/BlsFp2SignBitStandardImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp2_sign_bit_standard_images.py",
+    "runtime_binding": "The caller lends a readable aligned canonical 96-byte Montgomery input and a disjoint aligned writable 8-byte sign word. Lend readable and writable stack bytes below the entry pointer, 344 on x86-64, 432 on ARM64, or 528 on RV64. Lend the readable incoming x86-64 return slot. The loader binds both direct field sign calls, their linked normalization and scalar product, and the modulus table. RV64 uses all linked executable fetch extents in Sail RAM. Ambient caller permissions outside the borrowed regions are unrestricted. The proof checks each touched access against the borrow, includes the native x86-64 authority, and checks the exact baseline and accelerated linked images.",
     "expected_manifest_variable": "BLS_FP2_SIGN_BIT_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP2_SIGN_BIT_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-sign-bit.json"
