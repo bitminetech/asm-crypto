@@ -138,6 +138,5 @@ noncomputable def ChildPoint.invocation (g : ChildPoint parent upper actual) :
     have held (p : Word) (h : (childPool base).Contains p) : (childScope base actual).protected p :=
       .inl (.inr (.inr (.inr (.inr (.inl h)))))
     exact (g.read_word _ parent.childPoolValid held 48 (by change 48 + 8 ≤ 56; decide)).trans g.childInverseMatch
-  permissions := g.view_permissions
 
 end Crypto.BlsFp2SignBit.ARM64.StandardCall

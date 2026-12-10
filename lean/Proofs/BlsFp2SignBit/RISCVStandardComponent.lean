@@ -91,6 +91,5 @@ noncomputable def ChildPoint.invocation (g : ChildPoint c upper actual) :
   inverse := (g.read_word _ c.constantsValid g.constant_held 48 (by decide : 48 + 8 ≤ 56)).trans g.inverse
   childConstants := (g.read_limbs _ c.childConstantsValid g.child_constant_held (by decide : 48 ≤ 56)).trans g.childConstants
   childInverse := (g.read_word _ c.childConstantsValid g.child_constant_held 48 (by decide : 48 + 8 ≤ 56)).trans g.childInverse
-  permissions := g.view_permissions
 
 end Crypto.BlsFp2SignBit.RISCV64.StandardCall
