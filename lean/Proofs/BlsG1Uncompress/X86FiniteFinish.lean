@@ -110,4 +110,58 @@ theorem finite_finish_paired (fast : Bool) {base : Val} {rightsA rightsB : Autho
     (return_grants rightsB true (finiteCopied b) copiedB.live (by rw [finalB]; exact grantsB.retRead))
   exact ⟨front ++ (mid ++ back), runA.append (writeA.append finishA), runB.append (writeB.append finishB)⟩
 
+theorem finite_finish_result {base : Val} {rights : Authority} (s : Cpu)
+    (pc : s.rip = base + 0x295#64) (live : s.ms = none)
+    (access : FinishAccess base rights s) :
+    let out := finiteReturned s
+    out.regs.get .rax = 0#64 ∧
+    out.regs.get .rsp = s.regs.get .rsp + 216#64 + 48#64 + 8#64 ∧
+    out.rip = (finiteCopied s).mem.readSize .q (s.regs.get .rsp + 216#64 + 48#64) ∧
+    (readWords (byteView out.mem) (s.regs.get .rbp)).bytes =
+      (readWords (byteView s.mem) (s.regs.get .rsp)).bytes ∧
+    (readWords (byteView out.mem) (s.regs.get .rbp + 48#64)).bytes =
+      (readWords (byteView s.mem) (s.regs.get .rsp + 48#64)).bytes ∧
+    (readWords (byteView out.mem) (s.regs.get .rbp + 96#64)).bytes =
+      (readWords (byteView s.mem) (base + BitVec.ofNat 64 x86OneDelta)).bytes := by
+  obtain ⟨sp, rbp, alive, _⟩ := one_replay_frame .finiteZ base s live pc
+  change (finiteOne s).regs.get .rsp = _ at sp
+  change (finiteOne s).regs.get .rbp = _ at rbp
+  have stack : (copyRegion ((finiteOne s).regs.get .rsp) 18).Valid := by rw [sp]; exact access.stack
+  have output : (copyRegion ((finiteOne s).regs.get .rbp) 18).Valid := by rw [rbp]; exact access.output
+  have apart : (copyRegion ((finiteOne s).regs.get .rsp) 18).Disjoint
+      (copyRegion ((finiteOne s).regs.get .rbp) 18) := by rw [sp, rbp]; exact access.apart
+  have copied := copy_output (finiteOne s) alive stack output apart
+  have returnSP : (finiteCopied s).regs.get .rsp = s.regs.get .rsp := copied.stack.trans sp
+  obtain ⟨status, returnedSP, returnedPC, mem, _⟩ :=
+    return_effect true (finiteCopied s) copied.live access.ret
+  obtain coord := output_coordinate (finiteOne s) alive stack output apart
+  simp only [sp, rbp] at coord
+  have upper : (s.regs.get .rsp).toNat + 144 ≤ 2^64 := access.stack
+  have add48 : (s.regs.get .rsp + 48#64).toNat = (s.regs.get .rsp).toNat + 48 := by
+    rw [BitVec.toNat_add]; simp only [BitVec.toNat_ofNat]; apply Nat.mod_eq_of_lt; omega
+  have add96 : (s.regs.get .rsp + 96#64).toNat = (s.regs.get .rsp).toNat + 96 := by
+    rw [BitVec.toNat_add]; simp only [BitVec.toNat_ofNat]; apply Nat.mod_eq_of_lt; omega
+  have keep (p : Val) (valid : (Region.mk p 48).Valid)
+      (away : ∀ q, (Region.mk p 48).Contains q → ¬(copiedRegion (s.regs.get .rsp + 96#64) 6).Contains q) :
+      readWords (byteView (finiteOne s).mem) p = readWords (byteView s.mem) p := by
+    apply Crypto.BlsFp12Conjugate.words_agree _ _ valid
+    intro q hit
+    exact stored_one_outside .finiteZ base s live pc access.literal access.z access.notLiteral q (away q hit)
+  have x := keep (s.regs.get .rsp) (by simp only [Region.Valid]; omega)
+    (by simp only [Region.Contains, copiedRegion, add96]; intros; omega)
+  have y := keep (s.regs.get .rsp + 48#64) (by simp only [Region.Valid, add48]; omega)
+    (by simp only [Region.Contains, copiedRegion, add48, add96]; intros; omega)
+  have z := stored_one_bytes .finiteZ base s live pc access.literal access.z access.notLiteral
+  change (finiteReturned s).mem = _ at mem
+  rw [returnSP] at returnedSP returnedPC
+  refine ⟨status, returnedSP, returnedPC, ?_, ?_, ?_⟩
+  · rw [mem]
+    exact (show _ = (readWords (byteView (finiteOne s).mem) (s.regs.get .rsp)).bytes from by simpa using coord 0).trans
+      (congrArg Crypto.BlsFpNeg.Words.bytes x)
+  · rw [mem]
+    exact (show _ = (readWords (byteView (finiteOne s).mem) (s.regs.get .rsp + 48#64)).bytes from coord 1).trans
+      (congrArg Crypto.BlsFpNeg.Words.bytes y)
+  · rw [mem]
+    exact (coord 2).trans z
+
 end Crypto.BlsG1Uncompress.X86_64
