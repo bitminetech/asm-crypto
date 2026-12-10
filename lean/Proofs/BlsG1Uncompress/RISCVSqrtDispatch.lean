@@ -21,7 +21,9 @@ theorem sqrt_dispatch_after {base : Addr} {s t readyS readyT : CPU} {seen : List
       (readyS.reg 10#5 = 10#64 → left.pc = base + 0x1ca#64 ∧ right.pc = base + 0x1ca#64) ∧
       (readyS.reg 10#5 = 0#64 → left.pc = base + 0x134#64 ∧ right.pc = base + 0x134#64) ∧
       left.reg 2#5 = s.reg 2#5 ∧ right.reg 2#5 = t.reg 2#5 ∧
-      left.mem = readyS.mem ∧ right.mem = readyT.mem := by
+      left.mem = readyS.mem ∧ right.mem = readyT.mem ∧
+      left.reg 18#5 = readyS.reg 18#5 ∧ right.reg 18#5 = readyT.reg 18#5 ∧
+      left.reg 19#5 = readyS.reg 19#5 ∧ right.reg 19#5 = readyT.reg 19#5 := by
   obtain ⟨is, es⟩ := runS.keeps_wrapper imageS entryS
   obtain ⟨it, et⟩ := runT.keeps_wrapper imageT entryT
   obtain ⟨a, branchS, branchT, _⟩ := sqrt_status_paired readyS readyT pcS pcT status is it es et
@@ -33,7 +35,9 @@ theorem sqrt_dispatch_after {base : Addr} {s t readyS readyT : CPU} {seen : List
     simpa only [List.append_nil] using ExtendedReplay.mixed (StandardMixedReplay.poly branchT.linked (StandardMixedReplay.nil _)) (ExtendedReplay.nil _)
   refine ⟨seen ++ a, left, right, runS.append tailS, runT.append tailT, ?_, ?_,
     (route_status .sqrt readyS).stack.trans stackS, (route_status .sqrt readyT).stack.trans stackT,
-    (route_status .sqrt readyS).memory, (route_status .sqrt readyT).memory⟩
+    (route_status .sqrt readyS).memory, (route_status .sqrt readyT).memory,
+    (route_status .sqrt readyS).output, (route_status .sqrt readyT).output,
+    (route_status .sqrt readyS).header, (route_status .sqrt readyT).header⟩
   · intro bad
     exact ⟨sqrt_status_reject_pc readyS pcS bad, sqrt_status_reject_pc readyT pcT (status.symm.trans bad)⟩
   · intro good

@@ -71,7 +71,7 @@ theorem finite_parser_sqrt_sign_paired {base : Addr} {s t : CPU} {events : List 
   have valT := valueT yT rootT
   have bytesS := sign_input_bytes _ yS valS
   have bytesT := sign_input_bytes _ yT valT
-  obtain ⟨events, outS, outT, rs, rt, signOutS, signOutT, yOutS, yOutT, _, _, retS, retT, spS, spT⟩ :=
+  obtain ⟨events, outS, outT, rs, rt, signOutS, signOutT, yOutS, yOutT, _, _, retS, retT, spS, spT, _, _, _, _⟩ :=
     sqrt_success_sign_after signMember canonicalMember mulMember runS runT pcS pcT statusS statusT stackS stackT sameStack
       imageS imageT entryS entryT signS signT _ yS _ yT rootS rootT valS valT
   rw [bytesS] at signOutS

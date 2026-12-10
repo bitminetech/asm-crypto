@@ -47,8 +47,10 @@ theorem sqrt_success_sign_after {base : Addr} {s t readyS readyT : CPU}
       (readLimbs outT.mem (t.reg 2#5 + 48#64)).value = yT ∧
       outS.reg 10#5 = 0#64 ∧ outT.reg 10#5 = 0#64 ∧
       outS.pc = signStandardResume base ∧ outT.pc = signStandardResume base ∧
-      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 := by
-  obtain ⟨front, nextS, nextT, pathS, pathT, _, accepted, spS, spT, memS, memT⟩ :=
+      outS.reg 2#5 = s.reg 2#5 ∧ outT.reg 2#5 = t.reg 2#5 ∧
+      outS.reg 18#5 = readyS.reg 18#5 ∧ outT.reg 18#5 = readyT.reg 18#5 ∧
+      outS.reg 19#5 = readyS.reg 19#5 ∧ outT.reg 19#5 = readyT.reg 19#5 := by
+  obtain ⟨front, nextS, nextT, pathS, pathT, _, accepted, spS, spT, memS, memT, ptrS, ptrT, headS, headT⟩ :=
     sqrt_dispatch_after runS runT pcS pcT (goodS.trans goodT.symm) stackS stackT imageS imageT entryS entryT
   obtain ⟨posS, posT⟩ := accepted goodS
   have boundS : (readLimbs nextS.mem (nextS.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus := by
@@ -57,7 +59,7 @@ theorem sqrt_success_sign_after {base : Addr} {s t readyS readyT : CPU}
   have boundT : (readLimbs nextT.mem (nextT.reg 2#5 + 48#64)).value < Crypto.BlsFpNeg.modulus := by
     rw [spT, memT, valueT]
     exact sqrt_reference_canonical rootT
-  obtain ⟨events, outS, outT, rs, rt, vs, vt, keepS, keepT, cs, ct, ps, pt, ss, st⟩ :=
+  obtain ⟨events, outS, outT, rs, rt, vs, vt, keepS, keepT, cs, ct, ps, pt, ss, st, finalPtrS, finalPtrT, finalHeadS, finalHeadT⟩ :=
     sign_after_extended signMember canonicalMember mulMember pathS pathT posS posT imageS imageT entryS entryT
       spS spT sameStack resS resT boundS boundT
   rw [memS] at vs
@@ -65,6 +67,6 @@ theorem sqrt_success_sign_after {base : Addr} {s t readyS readyT : CPU}
   rw [memS] at keepS
   rw [memT] at keepT
   exact ⟨events, outS, outT, rs, rt, vs, vt, (congrArg (·.value) keepS).trans valueS,
-    (congrArg (·.value) keepT).trans valueT, cs, ct, ps, pt, ss, st⟩
+    (congrArg (·.value) keepT).trans valueT, cs, ct, ps, pt, ss, st, finalPtrS.trans ptrS, finalPtrT.trans ptrT, finalHeadS.trans headS, finalHeadT.trans headT⟩
 
 end Crypto.BlsG1Uncompress.RISCV64
