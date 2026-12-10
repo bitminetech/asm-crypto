@@ -7,7 +7,7 @@ set_option maxHeartbeats 5000000
 namespace Crypto.BlsG1Uncompress.X86_64
 open X86 Crypto.Baseline
 open Crypto.BlsFpFromBytes.StandardADXX86_64
-open Crypto.BlsFpCanonical.X86_64 (stack)
+open Crypto.BlsFpCanonical.X86_64 (stack wideStack)
 open Crypto.ChaCha20.X86_64 (execute)
 
 def adxParserEntryState (s : Cpu) : Cpu :=
@@ -37,5 +37,21 @@ theorem adx_parser_entry_effect {base : Val} (s : Cpu)
   rw [call]
   simp (config := {decide := true}) [Regs.get_set_ne, prepared.source, prepared.result, prepared.stack,
     prepared.input, prepared.output, prepared.header, prepared.memory, prepared.live]
+
+theorem adx_parser_entry_regions {base : Val} (s : Cpu)
+    (pc : s.rip = base + 0x17e#64) (live : s.ms = none)
+    (target : canonical (adxParseAt base) = true) :
+    inputRegion (adxParserEntryState s) = ⟨s.regs.get .rsp + 144#64, 48⟩ ∧
+    outputRegion (adxParserEntryState s) = ⟨s.regs.get .rsp, 48⟩ ∧
+    wideStack (adxParserEntryState s) = ⟨s.regs.get .rsp - 176#64, 176⟩ ∧
+    ownedStack (adxParserEntryState s) = ⟨s.regs.get .rsp - 176#64, 168⟩ ∧
+    linkageRegion (adxParserEntryState s) = ⟨s.regs.get .rsp - 8#64, 8⟩ := by
+  have facts := adx_parser_entry_effect s pc live target
+  have inp := facts.2.1
+  have out := facts.2.2.1
+  have sp := facts.2.2.2.1
+  simp only [inputRegion, outputRegion, wideStack, ownedStack, linkageRegion, stack, inp, out, sp]
+  have addr : s.regs.get .rsp - 8#64 - 168#64 = s.regs.get .rsp - 176#64 := by bv_omega
+  simp [addr]
 
 end Crypto.BlsG1Uncompress.X86_64
