@@ -16,7 +16,7 @@ open Crypto.HMACSHA256.ARM64 (writeWords_perm writeWords_canRead)
 open Crypto.BlsG1Double.RISCV64 (ReadWindow testCycle)
 open Crypto.Poly1305.RISCV64 (CodeGrants execute)
 open Crypto.BlsG1Double (pointRegion)
-open Crypto.Poly1305.RISCV64 (reservedStack savedOffset)
+open Crypto.Poly1305.RISCV64 (reservedStack savedOffset frameSlotAddress)
 open Crypto.AES128CTR.RISCV64 (observations runDecoded)
 open Crypto.P256.ModAdd.RISCV64.Linked (SailRun checkFragment)
 
@@ -166,10 +166,61 @@ theorem retire_input_probe {base : Addr} {s : CPU} {env : MemorySchedule (scopeA
     · exact firstAccess e h a access
     · exact lastAccess e h a access
 
+theorem release_slot_grants {initial s : CPU}
+    (stack : s.reg 2#5 = initial.reg 2#5 - 448#64)
+    (read : ReadWindow (fullStack initial) s.mem) :
+    ∀ slot ∈ frameSlots, (Access.read (frameSlotAddress 336 s slot) .double).permitted s.mem = true := by
+  intro slot member
+  have indices : frameSlots = (List.range 13).map frameSlot := by decide +kernel
+  rw [indices] at member
+  obtain ⟨i, inRange, rfl⟩ := List.mem_map.mp member
+  have inside := List.mem_range.mp inRange
+  have index : (frameSlot i).index = i := frameSlot_index ⟨i, inside⟩
+  have addr : frameSlotAddress 336 s (frameSlot i) =
+      (fullStack initial).base + BitVec.ofNat 64 (2384 + 8 * i) := by
+    unfold frameSlotAddress savedOffset fullStack
+    rw [index,stack]
+    simp only [BitVec.ofNat_add, BitVec.ofNat_mul]
+    bv_omega
+  rw [addr]
+  exact read (2384 + 8 * i) (by omega) (by change 2384 + 8 * i + 8 ≤ 2496; omega)
+
+theorem retire_release {base : Addr} {initial s : CPU} {env : MemorySchedule (scopeAt base initial).protected}
+    {tick : Nat} {machine : Machine}
+    (pc : s.pc = base + 322#64) (align : base.toNat % 2 = 0)
+    (entry : ScheduledCode env riscvInstructions base s)
+    (stack : s.reg 2#5 = initial.reg 2#5 - 448#64)
+    (read : ReadWindow (fullStack initial) s.mem)
+    (link : (initial.reg 1#5).toNat % 2 = 0)
+    (saved : SavedImage initial s)
+    (permission : ScopedPermissions (scopeAt base initial) s.mem)
+    (ram : ∀ p, (scopeAt base initial).protected p → RAMWindow p 1)
+    (board : ScalarBoard machine) (view : StateAgrees machine s) :
+    ∃ final out, SailRun env tick machine s (observations (wrapperSpan 112 15) s) final out ∧
+      StateAgrees final out ∧ SystemRegistersAgree machine final ∧
+      out.reg 2#5 = initial.reg 2#5 ∧ out.pc = initial.reg 1#5 ∧
+      out.reg 10#5 = s.reg 10#5 ∧ out.reg 3#5 = s.reg 3#5 ∧ out.reg 4#5 = s.reg 4#5 ∧
+      (∀ slot ∈ frameSlots, out.reg slot.register = initial.reg slot.register) ∧
+      (∀ p, (scopeAt base initial).protected p → out.mem.cells p = s.mem.cells p) ∧
+      ∀ e ∈ observations (wrapperSpan 112 15) s, ∀ a ∈ e, CallAccess (scopeAt base initial) (memoryEvent a) := by
+  obtain ⟨final,out,run,state,system,agreement,access⟩ :=
+    retire_fragment (tick := tick) release_checked pc entry.image (wrapper_grants align entry)
+      (release_grants s (release_slot_grants stack read)) ⟨rfl,rfl,fun _ _ => rfl⟩ permission entry ram board view
+  have restored := release_restores initial s stack link saved
+  have keep (r : Crypto.RISCV64.Reg) : out.reg r = (runDecoded (wrapperSpan 112 15) s).reg r := by
+    unfold CPU.reg
+    rw [agreement.registers]
+  exact ⟨final,out,run,state,system,(keep _).trans restored.stack,agreement.pc.symm.trans restored.pc,
+    (keep _).trans restored.status,(keep _).trans restored.platform.1,(keep _).trans restored.platform.2,
+    fun slot mem => (keep _).trans (restored.saved _ mem),
+    fun p held => (agreement.memory p held).symm.trans (congrArg (·.cells p) restored.memory), access⟩
+
 #print axioms capture_slot_grants
 #print axioms retire_capture
 #print axioms capture_actual
 #print axioms wrapper_code_after_capture
 #print axioms retire_input_probe
+#print axioms release_slot_grants
+#print axioms retire_release
 
 end Crypto.BlsG1InSubgroup.RISCV64
