@@ -2783,7 +2783,8 @@
         "lean/Reference/Ed25519ScalarMulRFC.lean",
         "lean/Proofs/Ed25519ScalarReduce/Modulus.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "rfc8032_text_sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3"
     },
     "image": "lean/Models/Ed25519ScalarMulImage.lean",
     "artifact_check": "tests/runner/check_ed25519_scalar_mul_linked_images.py",

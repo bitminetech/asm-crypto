@@ -2263,6 +2263,15 @@ def ed25519_scalar_reduce_bridge_checks():
         "rfc8032_reduction_kernel_replay": "fresh kernel; successful exit"}
 
 
+def ed25519_scalar_mul_bridge_checks():
+    return {"rfc8032_specialization_axiom_audit": sorted([
+        "Crypto.Ed25519.ScalarMul.generic_at_order",
+        "Crypto.Ed25519.ScalarMul.rfcMontgomery_value",
+        "Crypto.Ed25519.ScalarMul.rfcMontgomery_reduced",
+        "Crypto.Ed25519.ScalarAdd.caller_record_is_order"]),
+        "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
+
+
 def ed25519_scalar_add_bridge_checks():
     return {"rfc8032_specialization_axiom_audit": [
         "Crypto.Ed25519.ScalarAdd.generic_at_order",
@@ -2288,7 +2297,7 @@ def evidence(root, build, output, proof=HMAC):
         roots = re.findall(r"^KERNEL PASS ([\w.]+)$", (output / "ed25519-scalar-mul-kernel.log").read_text(), re.MULTILINE)
         if len(audited) != len(bridge_names) or set(audited) != bridge_names or len(replayed) != len(bridge_names) or set(replayed) != bridge_names or len(roots) != len(proof.theorems) or set(roots) != proof.theorems:
             raise ValueError("Ed25519 scalar multiplication RFC bridge or kernel replay differs")
-        bridge = {"rfc8032_specialization_axiom_audit": sorted(bridge_names), "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
+        bridge = ed25519_scalar_mul_bridge_checks()
     if proof.name == "ed25519-scalar-reduce":
         bridge_names = {"Crypto.Ed25519.ScalarReduce.order_eq_rfc", "Crypto.Ed25519.ScalarReduce.reference_eq_rfc"}
         audited = re.findall(r"\bAXIOMS PASS ([\w.]+):", (output / "ed25519-scalar-reduce-rfc-axioms.log").read_text())
@@ -2365,6 +2374,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "ed25519-scalar-mul":
+        receipt.update(ed25519_scalar_mul_bridge_checks())
     if proof.name == "ed25519-scalar-reduce":
         receipt.update(ed25519_scalar_reduce_bridge_checks())
     if proof.name == "ed25519-scalar-add":
@@ -2393,7 +2404,8 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(ed25519_scalar_reduce_bridge_checks()) if proof.name == "ed25519-scalar-reduce" else
+    bridge_keys = (tuple(ed25519_scalar_mul_bridge_checks()) if proof.name == "ed25519-scalar-mul" else
+                   tuple(ed25519_scalar_reduce_bridge_checks()) if proof.name == "ed25519-scalar-reduce" else
                    tuple(ed25519_scalar_add_bridge_checks()) if proof.name == "ed25519-scalar-add" else
                    tuple(bls_g1_neg_bridge_checks()) if proof.name == "bls-g1-neg" else
                    tuple(point_add_bridge_checks()) if proof.name == "p256-point-add" else
