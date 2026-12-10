@@ -55,7 +55,7 @@ theorem finite_entry_encoding (base : Addr) (s : CPU) (access : EntryAccess s)
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
-theorem finite_entry_prepare_paired {base : Addr} (s t : CPU)
+theorem finite_entry_dispatch_paired {base : Addr} (s t : CPU)
     (pcS : s.pc = base) (pcT : t.pc = base)
     (same : PublicFlow [0#5, 2#5, 10#5, 11#5] s t)
     (header : s.mem.read8 (s.reg 10#5) = t.mem.read8 (t.reg 10#5))
@@ -63,11 +63,9 @@ theorem finite_entry_prepare_paired {base : Addr} (s t : CPU)
     (finite : (s.mem.read8 (s.reg 10#5)).zeroExtend 64 &&& 64#64 = 0#64)
     (imageS : CodeLoadedAt base s) (imageT : CodeLoadedAt base t)
     (entryS : CodeGrants riscvInstructions base s) (entryT : CodeGrants riscvInstructions base t)
-    (accessS : EntryAccess s) (accessT : EntryAccess t)
-    (copyS : FiniteCopyAccess (finiteEntry s)) (copyT : FiniteCopyAccess (finiteEntry t)) :
-    ∃ front prepare, Replay base s front (finiteEntry s) ∧ Replay base t front (finiteEntry t) ∧
-      Replay base (finiteEntry s) prepare (finiteParserEntered base (finiteEntry s)) ∧
-      Replay base (finiteEntry t) prepare (finiteParserEntered base (finiteEntry t)) ∧
+    (accessS : EntryAccess s) (accessT : EntryAccess t) :
+    ∃ front, Replay base s front (finiteEntry s) ∧ Replay base t front (finiteEntry t) ∧
+      (finiteEntry s).pc = base + 0xd6#64 ∧ (finiteEntry t).pc = base + 0xd6#64 ∧
       PublicFlow [0#5, 2#5, 9#5, 18#5, 19#5] (finiteEntry s) (finiteEntry t) := by
   have outsideS := accessS.inputOutside 0 (by decide)
   have outsideT := accessT.inputOutside 0 (by decide)
@@ -86,10 +84,6 @@ theorem finite_entry_prepare_paired {base : Addr} (s t : CPU)
   obtain ⟨dispatch, runS, runT, afterS, afterT, flow⟩ :=
     finite_dispatch_paired _ _ posS posT (entry_public s t same headers)
       (headS ▸ compressed) (headS ▸ finite) iS iT eS eT
-  obtain ⟨jS, fS⟩ := runS.keeps_code iS eS
-  obtain ⟨jT, fT⟩ := runT.keeps_code iT eT
-  obtain ⟨prepare, parserS, parserT⟩ :=
-    finite_parser_paired _ _ afterS afterT jS jT fS fT flow copyS copyT
-  exact ⟨entered ++ dispatch, prepare, frontS.append runS, frontT.append runT, parserS, parserT, flow⟩
+  exact ⟨entered ++ dispatch, frontS.append runS, frontT.append runT, afterS, afterT, flow⟩
 
 end Crypto.BlsG1Uncompress.RISCV64

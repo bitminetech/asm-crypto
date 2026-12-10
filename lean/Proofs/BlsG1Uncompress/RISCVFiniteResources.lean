@@ -1,11 +1,13 @@
-import Proofs.BlsG1Uncompress.RISCVCallerImage
+import Proofs.BlsG1Uncompress.RISCVFiniteStage
 import Proofs.BlsG1Uncompress.RISCVParserSqrtReject
 
 set_option maxRecDepth 20000
-set_option maxHeartbeats 500000
+set_option maxHeartbeats 650000
+set_option backward.isDefEq.respectTransparency true
 namespace Crypto.BlsG1Uncompress.RISCV64
 open Crypto.Baseline (Region)
 open Crypto.RISCV64 (CPU Addr Access)
+open Crypto.BlsFp6Mul.RISCV64 (view_mem view_register restricted_read8 restricted_read64 restricted_exec restricted_scope)
 open Crypto.RISCV64.SailPort (ChunkCodePlacement RAMWindow)
 open Crypto.Poly1305.RISCV64 (CodeGrants)
 open Crypto.BlsG1Uncompress.ARM64 (Literal imageLiteralWords)
@@ -13,38 +15,44 @@ open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.Keccak256 (byteLength)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
-noncomputable abbrev finiteView (base : Addr) (s : CPU) : CPU := finiteEntry (proofView base s)
-
 structure FiniteContext (base : Addr) (s : CPU) : Prop where
   memory : CallerMemory s
   image : CallerImage base s
-  front : ∃ events, Replay base (proofView base s) events (finiteView base s)
+  front : ∃ events, Replay base (proofView base s) events (finiteReady base s)
 
 theorem FiniteContext.loaded {base : Addr} {s : CPU} (h : FiniteContext base s) (i : Image) :
     Crypto.Poly1305.RISCV64.loaded i.bytes (i.address base) (finiteView base s) := by
   obtain ⟨_, front⟩ := h.front
   have image := caller_image_view h.image
-  exact (front.keeps_executable_image (image.loaded i) (image.placed i).executable).1
+  have kept := (front.keeps_executable_image (image.loaded i) (image.placed i).executable).1
+  intro j hit
+  simpa only [view_mem, restricted_read8] using kept j hit
 
 theorem FiniteContext.placed {base : Addr} {s : CPU} (h : FiniteContext base s) (i : Image) :
     ChunkCodePlacement i.bytes (i.address base) (finiteView base s).mem := by
   obtain ⟨_, front⟩ := h.front
   have place := (caller_image_view h.image).placed i
-  exact ⟨place.window, front.keeps_exec _ _ place.executable, place.packed⟩
+  have held := fun j limit => (finite_scope_protected h.memory _).mpr ((caller_code h.image i).held j limit)
+  exact ⟨place.window, (restricted_exec held).trans (front.keeps_exec _ _ place.executable), place.packed⟩
 
 theorem FiniteContext.literal_read {base : Addr} {s : CPU} (h : FiniteContext base s) (k : Literal)
     (p : Addr) (inside : (linkedLiteral base k).Contains p) :
     (finiteView base s).mem.canRead p 1 = true := by
   obtain ⟨_, front⟩ := h.front
-  exact front.keeps_read p 1 ((caller_image_view h.image).readLiteral k p inside)
+  apply view_read_byte (sc := finiteScope base s)
+  · exact Or.inl (Or.inl (Or.inr (Or.inr ⟨k, inside⟩)))
+  · exact front.keeps_read p 1 ((caller_image_view h.image).readLiteral k p inside)
 
 theorem FiniteContext.literal_readonly {base : Addr} {s : CPU} (h : FiniteContext base s) (k : Literal)
     (i : Nat) (hi : i < (linkedLiteral base k).bytes) :
     let p := (finiteView base s).mem.perm ((linkedLiteral base k).base + BitVec.ofNat 64 i)
     (p.w && !p.x) = false := by
-  obtain ⟨_, front⟩ := h.front
-  simp only [front.permissions]
-  exact caller_literal_readonly h.image k i hi
+  let p := (linkedLiteral base k).base + BitVec.ofNat 64 i
+  have literal := caller_region_contains_offset _ (h.image.validLiteral k) i hi
+  apply Bool.eq_false_of_not_eq_true
+  intro grant
+  exact h.image.separated p (finite_scope_exclusive ((restricted_scope (finiteScope base s) (finiteReady base s).mem).write p grant))
+    (Or.inr (Or.inr ⟨k, literal⟩))
 
 theorem FiniteContext.words {base : Addr} {s : CPU} (h : FiniteContext base s) (k : Literal)
     (room : 48 ≤ (linkedLiteral base k).bytes) :
@@ -52,6 +60,7 @@ theorem FiniteContext.words {base : Addr} {s : CPU} (h : FiniteContext base s) (
   obtain ⟨_, front⟩ := h.front
   have kept := front.readonly_limbs (linkedLiteral base k).base
     (fun i hi => caller_literal_readonly h.image k i (by omega))
+  rw [view_mem, Crypto.BlsG1Uncompress.ARM64.readWords_view]
   exact kept.trans ((caller_image_view h.image).words k)
 
 theorem FiniteContext.inverse {base : Addr} {s : CPU} (h : FiniteContext base s) (k : Literal)
@@ -64,11 +73,13 @@ theorem FiniteContext.inverse {base : Addr} {s : CPU} (h : FiniteContext base s)
     intro j
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact caller_literal_readonly h.image k (48 + j.val) (by have := j.isLt; omega))
+  rw [view_mem, restricted_read64]
   exact kept.trans ((caller_image_view h.image).inverse k member)
 
 theorem FiniteContext.stack_value {base : Addr} {s : CPU} (h : FiniteContext base s) :
     ((finiteView base s).reg 2#5).toNat = (s.reg 2#5).toNat - 320 :=
-  finite_entry_stack_base (caller_memory_view base h.memory)
+  (congrArg BitVec.toNat (view_register (finiteScope base s) (finiteReady base s) 2#5)).trans
+    (finite_entry_stack_base (caller_memory_view base h.memory))
 
 theorem FiniteContext.room {base : Addr} {s : CPU} (h : FiniteContext base s) :
     1216 ≤ ((finiteView base s).reg 2#5).toNat := by
@@ -106,14 +117,21 @@ theorem FiniteContext.working_read {base : Addr} {s : CPU} (h : FiniteContext ba
     (inside : (Region.mk ((finiteView base s).reg 2#5 - BitVec.ofNat 64 below) (below + above)).Contains p) :
     (finiteView base s).mem.canRead p 1 = true := by
   obtain ⟨_, front⟩ := h.front
-  exact front.keeps_read p 1 ((caller_memory_view base h.memory).readStack p (h.working_in_stack below above down up p inside))
+  have stack := h.working_in_stack below above down up p inside
+  exact view_read_byte (sc := finiteScope base s) ((finite_scope_protected h.memory p).mpr (Or.inr (Or.inl stack)))
+    (front.keeps_read p 1 ((caller_memory_view base h.memory).readStack p stack))
 
 theorem FiniteContext.working_write {base : Addr} {s : CPU} (h : FiniteContext base s) (below above : Nat)
-    (down : below ≤ 1216) (up : above ≤ 320) (p : Addr)
+    (down : below ≤ 1216) (up : above ≤ 208) (p : Addr)
     (inside : (Region.mk ((finiteView base s).reg 2#5 - BitVec.ofNat 64 below) (below + above)).Contains p) :
     (finiteView base s).mem.canWrite p 1 = true := by
   obtain ⟨_, front⟩ := h.front
-  exact front.keeps_write p 1 ((caller_memory_view base h.memory).writeStack p (h.working_in_stack below above down up p inside))
+  have stack := h.working_in_stack below above down (by omega) p inside
+  have sp := (view_register (finiteScope base s) (finiteReady base s) 2#5).trans
+    (finite_entry_state (proofView base s)).1
+  have outside := finite_work_below_saved h.memory sp below above down up p inside
+  exact view_write_byte (sc := finiteScope base s) (Or.inl ⟨stack, outside⟩)
+    (front.keeps_write p 1 ((caller_memory_view base h.memory).writeStack p stack))
 
 theorem FiniteContext.code_apart {base : Addr} {s : CPU} (h : FiniteContext base s)
     (i : Image) {p : Addr} (code : (i.area base).Contains p) (stack : (callerStack s).Contains p) : False :=
@@ -292,22 +310,30 @@ theorem FiniteContext.addition {base : Addr} {s : CPU} (h : FiniteContext base s
 theorem FiniteContext.negate {base : Addr} {s : CPU} (h : FiniteContext base s) :
     NegStandardResources base (finiteView base s) := by
   have up := h.upper
-  have mem := caller_memory_view base h.memory
-  have left := finite_stack_region mem 48 48 (by decide)
-  have right := finite_stack_region mem 144 48 (by decide)
-  obtain ⟨_, front⟩ := h.front
+  have left := finite_view_region (base := base) h.memory 48 48 (by decide)
+  have within (off : Nat) (p : Addr) (fits : off + 48 ≤ 192)
+      (hit : (Region.mk ((finiteView base s).reg 2#5 + BitVec.ofNat 64 off) 48).Contains p) :
+      (Region.mk ((finiteView base s).reg 2#5 - BitVec.ofNat 64 0) (0 + 192)).Contains p := by
+    have top := h.upper
+    have addr : ((finiteView base s).reg 2#5 + BitVec.ofNat 64 off).toNat =
+        ((finiteView base s).reg 2#5).toNat + off := by
+      rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : off < 2^64),
+        Nat.mod_eq_of_lt (by omega)]
+    simp only [Region.Contains, addr] at hit
+    simp only [Region.Contains, BitVec.sub_zero, Nat.zero_add]
+    omega
   refine ⟨by omega, h.align, ?_, ?_, ?_, ?_, h.loaded .negate, h.image.aligned .negate,
     (h.placed .negate).executable, ⟨h.image.validLiteral .negModulus, h.literal_read .negModulus⟩,
     h.image.alignedLiteral .negModulus, h.modulus .negModulus (by change 48 ≤ 48; decide) rfl,
     h.literal_readonly .negModulus, ?_⟩
   · intro p hit
-    exact front.keeps_read p 1 (mem.readStack p (left.2 p hit))
+    exact h.working_read 0 192 (by decide) (by decide) p (within 48 p (by decide) hit)
   · intro p hit
-    exact front.keeps_write p 1 (mem.writeStack p (right.2 p hit))
+    exact h.working_write 0 192 (by decide) (by decide) p (within 144 p (by decide) hit)
   · intro p hit
-    exact front.keeps_read p 1 (mem.readStack p (right.2 p hit))
+    exact h.working_read 0 192 (by decide) (by decide) p (within 144 p (by decide) hit)
   · intro p hit
-    exact front.keeps_write p 1 (mem.writeStack p (left.2 p hit))
+    exact h.working_write 0 192 (by decide) (by decide) p (within 48 p (by decide) hit)
   · intro p hit
     exact h.literal_apart .negModulus hit.2 (left.2 p hit.1)
 
@@ -404,10 +430,9 @@ theorem FiniteContext.sqrt {base : Addr} {s : CPU} (h : FiniteContext base s)
   have bytes (i : Crypto.BlsFpSqrt.RISCV64.Standard.Image) : i.bytes = (codeMap i).bytes := by
     cases i <;> rfl
   have regs := sqrt_standard_entered base (finiteView base s)
-  have mem := caller_memory_view base h.memory
   have localWindow (off : Nat) (bound : off + 48 ≤ 320) :
       RAMWindow ((finiteView base s).reg 2#5 + BitVec.ofNat 64 off) 48 := by
-    have geom := finite_stack_region mem off 48 bound
+    have geom := finite_view_region (base := base) h.memory off 48 bound
     exact region_ram _ geom.1 (by change 0 < 48; decide)
       (fun p hit => ram p (.inr (.inl (geom.2 p hit))))
   refine {
@@ -446,7 +471,7 @@ theorem FiniteContext.sqrt {base : Addr} {s : CPU} (h : FiniteContext base s)
       region_ram (callerStack s) (caller_stack_valid h.memory) (by change 0 < 1536; decide)
         (fun p hit => ram p (.inr (.inl hit)))
     have ptr : (finiteView base s).reg 2#5 - 1216#64 = (callerStack s).base := by
-      rw [(finite_entry_state (proofView base s)).1]
+      rw [view_register, (finite_entry_state (proofView base s)).1]
       change s.reg 2#5 - 320#64 - 1216#64 = s.reg 2#5 - 1536#64
       bv_omega
     rw [ptr]

@@ -55,7 +55,7 @@ theorem finite_wire {base : Addr} {s : CPU} (h : CallerMemory s) :
   have access := caller_entry_access (caller_memory_view base h)
   have outside := access.inputOutside 0 (by decide)
   simp only [BitVec.add_zero] at outside
-  rw [(finite_entry_state start).2.2.2.1, entry_header_of_input start access.savedValid outside]
+  rw [Crypto.BlsFp6Mul.RISCV64.view_register, (finite_entry_state start).2.2.2.1, entry_header_of_input start access.savedValid outside]
   rw [caller_header]
   simpa only [start, Crypto.BlsFp6Mul.RISCV64.view_register, Crypto.BlsFp6Mul.RISCV64.view_mem,
     Crypto.BlsFp6Mul.RISCV64.restricted_read8] using wire_sign (s.mem.read8 (s.reg 10#5))
