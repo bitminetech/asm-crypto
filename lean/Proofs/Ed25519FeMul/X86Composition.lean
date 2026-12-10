@@ -15,7 +15,7 @@ theorem permutation_facts (s : Cpu) (live : s.ms = none) :
   simp only [argumentPermutation, execute, List.foldl_cons, List.foldl_nil]
   simp (config := {decide := true}) [step_move, live, Regs.get_set_ne, Regs.get_set_same]
 
-private theorem reserve_permutation (s : Cpu) (live : s.ms = none) :
+theorem reserve_permutation (s : Cpu) (live : s.ms = none) :
     execute ([Crypto.X25519.Mul.X86_64.reserve] ++ argumentPermutation) s =
       execute (argumentPermutation ++ [Crypto.X25519.Mul.X86_64.reserve]) s := by
   simp (config := {decide := true}) [argumentPermutation, execute, Crypto.X25519.Mul.X86_64.reserve_effect,
@@ -24,7 +24,7 @@ private theorem reserve_permutation (s : Cpu) (live : s.ms = none) :
 
 def zeroStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
 
-private theorem zero_status (s : Cpu) (live : s.ms = none) :
+theorem zero_status (s : Cpu) (live : s.ms = none) :
     let t := step zeroStatus s
     t.mem = s.mem ∧ t.ms = none ∧ t.regs.get .rsp = s.regs.get .rsp ∧ t.regs.get .rax = 0 := by
   dsimp only
