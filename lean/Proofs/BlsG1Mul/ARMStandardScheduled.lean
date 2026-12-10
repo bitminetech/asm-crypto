@@ -1,4 +1,5 @@
 import Proofs.BlsG1Mul.ARMStandardFunctionalTrace
+import Proofs.BlsG1Mul.ARMStandardPlatform
 
 set_option autoImplicit false
 set_option maxRecDepth 18000
@@ -34,6 +35,8 @@ theorem scheduled_pair {base : Word} {s t : State} (same : SamePublic s t)
       pointValue actualB.mem (t.readReg64 .x2) = coordinates (Crypto.BlsG1Mul.reference (scalarValue t) (inputPoint t)) ∧
       G1.projectiveEq (decode (readPoint actualA.mem (s.readReg64 .x2))) (G1.mulNat (inputPoint s) (scalarValue s)) = true ∧
       G1.projectiveEq (decode (readPoint actualB.mem (t.readReg64 .x2))) (G1.mulNat (inputPoint t) (scalarValue t)) = true ∧
+      Crypto.AES128CTR.ARM64.RegisterFrame BlsG1Double.ARM64.protectedRegister s actualA ∧
+      Crypto.AES128CTR.ARM64.RegisterFrame BlsG1Double.ARM64.protectedRegister t actualB ∧
       BlsG1Double.ARM64.ReturnFacts s actualA ∧ BlsG1Double.ARM64.ReturnFacts t actualB ∧
       actualA.readReg64 .x0 = 0#64 ∧ actualB.readReg64 .x0 = 0#64 ∧
       (∀ v, scopeS.protected v → ¬(outerStack s).Contains v → ¬(entryOutput s).Contains v → actualA.mem.cells v = s.mem.cells v) ∧
@@ -58,13 +61,25 @@ theorem scheduled_pair {base : Word} {s t : State} (same : SamePublic s t)
     simpa only [projection_read64] using (congrArg (fun u : State => u.readReg64 reg) cpuA).symm
   have readB (reg : Arm64.Reg) : actualB.readReg64 reg = b.readReg64 reg := by
     simpa only [projection_read64] using (congrArg (fun u : State => u.readReg64 reg) cpuB).symm
+  have platformA := family_platform pathA
+  have platformB := family_platform pathB
+  have actualPlatformA : Crypto.AES128CTR.ARM64.RegisterFrame BlsG1Double.ARM64.protectedRegister s actualA := ⟨
+    fun r held => (readA _).trans (platformA.regs r held),
+    (congrArg State.vregs cpuA).symm.trans platformA.vectors,
+    (congrArg State.fpsr cpuA).symm.trans platformA.fpsr,
+    (congrArg State.tpidrEl0 cpuA).symm.trans platformA.threadPointer⟩
+  have actualPlatformB : Crypto.AES128CTR.ARM64.RegisterFrame BlsG1Double.ARM64.protectedRegister t actualB := ⟨
+    fun r held => (readB _).trans (platformB.regs r held),
+    (congrArg State.vregs cpuB).symm.trans platformB.vectors,
+    (congrArg State.fpsr cpuB).symm.trans platformB.fpsr,
+    (congrArg State.tpidrEl0 cpuB).symm.trans platformB.threadPointer⟩
   have actualRetA : BlsG1Double.ARM64.ReturnFacts s actualA := ⟨
     (congrArg State.pc cpuA).symm.trans retA.returns, (congrArg State.sp cpuA).symm.trans retA.stack,
     (congrArg State.status cpuA).symm.trans retA.live, fun i => (readA _).trans (retA.saved i)⟩
   have actualRetB : BlsG1Double.ARM64.ReturnFacts t actualB := ⟨
     (congrArg State.pc cpuB).symm.trans retB.returns, (congrArg State.sp cpuB).symm.trans retB.stack,
     (congrArg State.status cpuB).symm.trans retB.live, fun i => (readB _).trans (retB.saved i)⟩
-  refine ⟨a,b,actualA,actualB,events,runA,runB,cpuA,cpuB,cellsA,cellsB,actualValueA,actualValueB,?_,?_,actualRetA,actualRetB,
+  refine ⟨a,b,actualA,actualB,events,runA,runB,cpuA,cpuB,cellsA,cellsB,actualValueA,actualValueB,?_,?_,actualPlatformA,actualPlatformB,actualRetA,actualRetB,
     (readA .x0).trans statusA,(readB .x0).trans statusB,?_,?_⟩
   · rw [decodedA]; exact actualProjA
   · rw [decodedB]; exact actualProjB
