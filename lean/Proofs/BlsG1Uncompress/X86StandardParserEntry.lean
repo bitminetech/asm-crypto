@@ -90,7 +90,7 @@ structure StandardParserEntry (base : Val) where
   writeStack : ∀ p, (ownedStack cpu).Contains p → canonical p = true ∧ authority.writable p
   writeOutput : ∀ p, (outputRegion cpu).Contains p → canonical p = true ∧ authority.writable p
   returnCanonical : canonical (cpu.mem.readSize .q (stack cpu)) = true
-  radixImage : (readLimbs cpu.mem (radixRegion base).base).value = radixSquared
+  radixImage : (readLimbs cpu.mem (radixRegion base).base).value = Crypto.BlsFpFromBytes.radixSquared
   parserImage : readLimbs cpu.mem (parserRegion base).base = modulusWords
   modulusImage : Crypto.BlsFpMul.X86_64.StandardCall.modulusWords cpu (multiplyBase base) = modulusWords
   inverseImage : Crypto.BlsFpMul.X86_64.StandardCall.constantWord cpu (multiplyBase base) 48 = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
