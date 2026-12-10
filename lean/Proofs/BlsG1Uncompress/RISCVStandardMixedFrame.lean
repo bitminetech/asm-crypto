@@ -101,4 +101,24 @@ theorem StandardMixedReplay.readonly_limbs {base : Addr} {polyChildren scalarChi
   simp only [BitVec.add_zero] at first
   rw [first, each 8 (by omega), each 16 (by omega), each 24 (by omega), each 32 (by omega), each 40 (by omega)]
 
+
+theorem StandardMixedReplay.keeps_executable_image {base imageBase : Addr}
+    {polyChildren scalarChildren : List (List (Array UInt8) × Addr)}
+    {s t : CPU} {events : List (List Access)} {bytes : List (Array UInt8)}
+    (run : StandardMixedReplay base polyChildren scalarChildren s events t)
+    (loaded : Crypto.Poly1305.RISCV64.loaded bytes imageBase s)
+    (executable : s.mem.canExec imageBase (Crypto.Keccak256.byteLength bytes + 2) = true) :
+    Crypto.Poly1305.RISCV64.loaded bytes imageBase t ∧
+      t.mem.canExec imageBase (Crypto.Keccak256.byteLength bytes + 2) = true := by
+  refine ⟨?_, run.keeps_exec _ _ executable⟩
+  intro i inside
+  have exec : (s.mem.perm (imageBase + BitVec.ofNat 64 i)).x = true := by
+    have rights := (Crypto.ARM64.Imported.allPerm_true_iff s.mem (·.x) imageBase
+      (Crypto.Keccak256.byteLength bytes + 2)).mp executable
+    exact rights i (by omega)
+  have readonly : let perm := s.mem.perm (imageBase + BitVec.ofNat 64 i); (perm.w && !perm.x) = false := by
+    simp only [exec, Bool.not_true, Bool.and_false]
+  have cell := run.readonly_cell _ readonly
+  exact (congrArg UInt8.ofBitVec (Crypto.ARM64.Imported.read8_of_cell _ cell)).trans (loaded i inside)
+
 end Crypto.BlsG1Uncompress.RISCV64
