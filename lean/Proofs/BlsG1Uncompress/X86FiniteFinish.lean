@@ -70,7 +70,9 @@ theorem finite_finish_paired (fast : Bool) {base : Val} {rightsA rightsB : Autho
     (sameStack : a.regs.get .rsp = b.regs.get .rsp) (sameOutput : a.regs.get .rbp = b.regs.get .rbp)
     (grantsA : FinishAccess base rightsA a) (grantsB : FinishAccess base rightsB b) :
     ∃ events, LinkedReplay (profileWrapperFamily fast base) rightsA a events (finiteReturned a) ∧
-      LinkedReplay (profileWrapperFamily fast base) rightsB b events (finiteReturned b) := by
+      LinkedReplay (profileWrapperFamily fast base) rightsB b events (finiteReturned b) ∧
+      ∃ copyEvents, LinkedReplay (profileWrapperFamily fast base) rightsA a copyEvents (finiteCopied a) ∧
+        LinkedReplay (profileWrapperFamily fast base) rightsB b copyEvents (finiteCopied b) := by
   obtain ⟨front, runA, runB⟩ := profile_one_paired fast .finiteZ a b pcA pcB imageA imageB codeA codeB liveA liveB
     sameStack sameOutput grantsA.oneGrants grantsB.oneGrants
   obtain ⟨spA, outA, aliveA, nextA⟩ := one_replay_frame .finiteZ base a liveA pcA
@@ -108,7 +110,8 @@ theorem finite_finish_paired (fast : Bool) {base : Val} {rightsA rightsB : Autho
     (finalA.trans (sameStack.trans finalB.symm))
     (return_grants rightsA true (finiteCopied a) copiedA.live (by rw [finalA]; exact grantsA.retRead))
     (return_grants rightsB true (finiteCopied b) copiedB.live (by rw [finalB]; exact grantsB.retRead))
-  exact ⟨front ++ (mid ++ back), runA.append (writeA.append finishA), runB.append (writeB.append finishB)⟩
+  exact ⟨front ++ (mid ++ back), runA.append (writeA.append finishA), runB.append (writeB.append finishB),
+    front ++ mid, runA.append writeA, runB.append writeB⟩
 
 theorem finite_finish_result {base : Val} {rights : Authority} (s : Cpu)
     (pc : s.rip = base + 0x295#64) (live : s.ms = none)
