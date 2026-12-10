@@ -302,7 +302,6 @@ LOCAL_FUNCTION crypto_bls_fp_mul
     LEAF_LEAVE
 END_FUNCTION crypto_bls_fp_mul
 
-
 /* The bodies of crypto_bls_fp_add, crypto_bls_fp_sub and crypto_bls_fp_neg on the elements at x0 + o, x1 + o and x2 + o. Use x3 to x16. */
 .macro FP_ADD_AT o
     ldp     x3, x4, [x1, #\o]
@@ -8141,6 +8140,48 @@ END_FUNCTION crypto_bls_fp_mul_standard
 898:
     BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
+
+/* Staged standard ABI: disjoint point and result. */
+.set GD_U, 48
+LOCAL_FUNCTION crypto_bls_g1_double_standard
+    ENTER   0, 480
+    mov     x19, x1
+    mov     x20, x0
+    C3      crypto_bls_fp_mul_standard, x20, 0, x20, 0, sp, GD_A
+    C3      crypto_bls_fp_mul_standard, x20, 48, x20, 48, sp, GD_B
+    C3      crypto_bls_fp_mul_standard, sp, GD_B, sp, GD_B, sp, GD_C
+    C3      crypto_bls_fp_add_standard, x20, 0, sp, GD_B, sp, GD_T
+    C3      crypto_bls_fp_mul_standard, sp, GD_T, sp, GD_T, sp, GD_U
+    C3      crypto_bls_fp_sub_standard, sp, GD_U, sp, GD_A, sp, GD_T
+    C3      crypto_bls_fp_sub_standard, sp, GD_T, sp, GD_C, sp, GD_U
+    C3      crypto_bls_fp_add_standard, sp, GD_U, sp, GD_U, sp, GD_D
+    C3      crypto_bls_fp_add_standard, sp, GD_A, sp, GD_A, sp, GD_E
+    C3      crypto_bls_fp_add_standard, sp, GD_E, sp, GD_A, sp, GD_U
+    C3      crypto_bls_fp_mul_standard, sp, GD_U, sp, GD_U, sp, GD_F
+    C3      crypto_bls_fp_add_standard, sp, GD_D, sp, GD_D, sp, GD_T
+    C3      crypto_bls_fp_sub_standard, sp, GD_F, sp, GD_T, sp, GD_X
+    C3      crypto_bls_fp_sub_standard, sp, GD_D, sp, GD_X, sp, GD_T
+    C3      crypto_bls_fp_mul_standard, sp, GD_U, sp, GD_T, sp, GD_F
+    C3      crypto_bls_fp_add_standard, sp, GD_C, sp, GD_C, sp, GD_T
+    C3      crypto_bls_fp_add_standard, sp, GD_T, sp, GD_T, sp, GD_E
+    C3      crypto_bls_fp_add_standard, sp, GD_E, sp, GD_E, sp, GD_T
+    C3      crypto_bls_fp_sub_standard, sp, GD_F, sp, GD_T, sp, GD_Y
+    C3      crypto_bls_fp_add_standard, x20, 48, x20, 48, sp, GD_T
+    C3      crypto_bls_fp_mul_standard, sp, GD_T, x20, 96, sp, GD_Z
+    IS_ZERO x20, 96, 48
+    add     x11, sp, #GD_X
+    mov     x12, x19
+    mov     x13, x20
+    .rept   9
+    ldp     x9, x10, [x13], #16
+    ldp     x15, x16, [x11], #16
+    csel    x9, x9, x15, eq
+    csel    x10, x10, x16, eq
+    stp     x9, x10, [x12], #16
+    .endr
+    /* The final standard field call returned CRYPTO_OK in x0. */
+    LEAVE   0, 480
+END_FUNCTION crypto_bls_g1_double_standard
 
     .p2align 3
 /* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */

@@ -401,7 +401,6 @@ LOCAL_FUNCTION crypto_bls_fp_mul
     ret
 END_FUNCTION crypto_bls_fp_mul
 
-
 /* crypto_bls_fp_add(result, a, b): a + b mod p, for a, b < p. result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp_add
     UNWIND_END_PROLOGUE
@@ -7291,6 +7290,44 @@ END_FUNCTION crypto_bls_fp_mul_standard
 898:
     BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
+
+/* Staged standard ABI: disjoint point and result. */
+.set GD_U, 48
+LOCAL_FUNCTION crypto_bls_g1_double_standard
+    ENTER   488
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    C3      crypto_bls_fp_mul_standard, %rbp, 0, %rbp, 0, %rsp, GD_A
+    C3      crypto_bls_fp_mul_standard, %rbp, 48, %rbp, 48, %rsp, GD_B
+    C3      crypto_bls_fp_mul_standard, %rsp, GD_B, %rsp, GD_B, %rsp, GD_C
+    C3      crypto_bls_fp_add_standard, %rbp, 0, %rsp, GD_B, %rsp, GD_T
+    C3      crypto_bls_fp_mul_standard, %rsp, GD_T, %rsp, GD_T, %rsp, GD_U
+    C3      crypto_bls_fp_sub_standard, %rsp, GD_U, %rsp, GD_A, %rsp, GD_T
+    C3      crypto_bls_fp_sub_standard, %rsp, GD_T, %rsp, GD_C, %rsp, GD_U
+    C3      crypto_bls_fp_add_standard, %rsp, GD_U, %rsp, GD_U, %rsp, GD_D
+    C3      crypto_bls_fp_add_standard, %rsp, GD_A, %rsp, GD_A, %rsp, GD_E
+    C3      crypto_bls_fp_add_standard, %rsp, GD_E, %rsp, GD_A, %rsp, GD_U
+    C3      crypto_bls_fp_mul_standard, %rsp, GD_U, %rsp, GD_U, %rsp, GD_F
+    C3      crypto_bls_fp_add_standard, %rsp, GD_D, %rsp, GD_D, %rsp, GD_T
+    C3      crypto_bls_fp_sub_standard, %rsp, GD_F, %rsp, GD_T, %rsp, GD_X
+    C3      crypto_bls_fp_sub_standard, %rsp, GD_D, %rsp, GD_X, %rsp, GD_T
+    C3      crypto_bls_fp_mul_standard, %rsp, GD_U, %rsp, GD_T, %rsp, GD_F
+    C3      crypto_bls_fp_add_standard, %rsp, GD_C, %rsp, GD_C, %rsp, GD_T
+    C3      crypto_bls_fp_add_standard, %rsp, GD_T, %rsp, GD_T, %rsp, GD_E
+    C3      crypto_bls_fp_add_standard, %rsp, GD_E, %rsp, GD_E, %rsp, GD_T
+    C3      crypto_bls_fp_sub_standard, %rsp, GD_F, %rsp, GD_T, %rsp, GD_Y
+    C3      crypto_bls_fp_add_standard, %rbp, 48, %rbp, 48, %rsp, GD_T
+    C3      crypto_bls_fp_mul_standard, %rsp, GD_T, %rbp, 96, %rsp, GD_Z
+    IS_ZERO %rbp, 96, 48
+    .irp    off, 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136
+    mov     GD_X+\off(%rsp), %rax
+    mov     \off(%rbp), %r9
+    cmovz   %r9, %rax
+    mov     %rax, \off(%rbx)
+    .endr
+    xor     %eax, %eax
+    LEAVE   488
+END_FUNCTION crypto_bls_g1_double_standard
 
     .p2align 3
 /* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */

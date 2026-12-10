@@ -438,7 +438,6 @@ LOCAL_FUNCTION crypto_bls_fp_mul
     ret
 END_FUNCTION crypto_bls_fp_mul
 
-
 /* crypto_bls_fp_add(result, a, b): a + b mod p, for a, b < p. result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp_add
     UNWIND_END_PROLOGUE
@@ -7340,6 +7339,55 @@ END_FUNCTION crypto_bls_fp_mul_standard
 898:
     BLS_FP_MODULUS
     .quad   0x89F3FFFCFFFCFFFD
+
+/* Staged standard ABI: disjoint point and result. */
+.set GD_U, 48
+LOCAL_FUNCTION crypto_bls_g1_double_standard
+    ENTER   480
+    mv      s1, a1
+    mv      s2, a0
+    C3      crypto_bls_fp_mul_standard, s2, 0, s2, 0, sp, GD_A
+    C3      crypto_bls_fp_mul_standard, s2, 48, s2, 48, sp, GD_B
+    C3      crypto_bls_fp_mul_standard, sp, GD_B, sp, GD_B, sp, GD_C
+    C3      crypto_bls_fp_add_standard, s2, 0, sp, GD_B, sp, GD_T
+    C3      crypto_bls_fp_mul_standard, sp, GD_T, sp, GD_T, sp, GD_U
+    C3      crypto_bls_fp_sub_standard, sp, GD_U, sp, GD_A, sp, GD_T
+    C3      crypto_bls_fp_sub_standard, sp, GD_T, sp, GD_C, sp, GD_U
+    C3      crypto_bls_fp_add_standard, sp, GD_U, sp, GD_U, sp, GD_D
+    C3      crypto_bls_fp_add_standard, sp, GD_A, sp, GD_A, sp, GD_E
+    C3      crypto_bls_fp_add_standard, sp, GD_E, sp, GD_A, sp, GD_U
+    C3      crypto_bls_fp_mul_standard, sp, GD_U, sp, GD_U, sp, GD_F
+    C3      crypto_bls_fp_add_standard, sp, GD_D, sp, GD_D, sp, GD_T
+    C3      crypto_bls_fp_sub_standard, sp, GD_F, sp, GD_T, sp, GD_X
+    C3      crypto_bls_fp_sub_standard, sp, GD_D, sp, GD_X, sp, GD_T
+    C3      crypto_bls_fp_mul_standard, sp, GD_U, sp, GD_T, sp, GD_F
+    C3      crypto_bls_fp_add_standard, sp, GD_C, sp, GD_C, sp, GD_T
+    C3      crypto_bls_fp_add_standard, sp, GD_T, sp, GD_T, sp, GD_E
+    C3      crypto_bls_fp_add_standard, sp, GD_E, sp, GD_E, sp, GD_T
+    C3      crypto_bls_fp_sub_standard, sp, GD_F, sp, GD_T, sp, GD_Y
+    C3      crypto_bls_fp_add_standard, s2, 48, s2, 48, sp, GD_T
+    C3      crypto_bls_fp_mul_standard, sp, GD_T, s2, 96, sp, GD_Z
+    IS_ZERO s2, 96, 48
+    snez    t0, t0
+    neg     t0, t0
+    mv      t4, s2
+    mv      t5, s1
+    addi    t6, sp, GD_X
+    li      t2, 18
+1:  ld      t1, 0(t4)
+    ld      t3, 0(t6)
+    xor     t3, t3, t1
+    and     t3, t3, t0
+    xor     t1, t1, t3
+    sd      t1, 0(t5)
+    addi    t4, t4, 8
+    addi    t5, t5, 8
+    addi    t6, t6, 8
+    addi    t2, t2, -1
+    bnez    t2, 1b
+    li      a0, CRYPTO_OK
+    LEAVE   480
+END_FUNCTION crypto_bls_g1_double_standard
 
     .p2align 3
 /* Temporary standard entry: (a, result) -> CRYPTO_OK; operands are disjoint. */
