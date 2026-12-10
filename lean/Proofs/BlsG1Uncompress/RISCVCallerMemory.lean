@@ -28,7 +28,8 @@ structure CallerMemory (s : CPU) : Prop where
   readInput : ∀ p, (callerInput s).Contains p → s.mem.canRead p 1 = true
   readStack : ∀ p, (callerStack s).Contains p → s.mem.canRead p 1 = true
   writeStack : ∀ p, (callerStack s).Contains p → s.mem.canWrite p 1 = true
-  writeOutput : ∀ p, (callerOutput s).Contains p → s.mem.canWrite p 1 = true
+def OutputWritable (s : CPU) : Prop :=
+  ∀ p, (callerOutput s).Contains p → s.mem.canWrite p 1 = true
 
 theorem caller_stack_base {s : CPU} (h : CallerMemory s) :
     (callerStack s).base.toNat = (s.reg 2#5).toNat - 1536 :=

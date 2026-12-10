@@ -56,12 +56,12 @@ theorem output_fields_disjoint {s : CPU} (h : CallerMemory s) (a b : Nat)
   rw [output_field_address h b fits] at right
   omega
 
-theorem caller_output_word {s : CPU} (h : CallerMemory s) (off n : Nat)
+theorem caller_output_word {s : CPU} (h : CallerMemory s) (writable : OutputWritable s) (off n : Nat)
     (fits : off + 48 ≤ 144) (aligned : off % 8 = 0) (lim : n < 6) :
     (Access.write ((outputField s off).base + BitVec.ofNat 64 (8 * n)) .double).permitted s.mem = true := by
   change (Access.write (s.reg 11#5 + BitVec.ofNat 64 off + BitVec.ofNat 64 (8*n)) .double).permitted s.mem = true
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-  apply write_region s.mem _ h.outputValid h.writeOutput .double (off + 8*n)
+  apply write_region s.mem _ h.outputValid writable .double (off + 8*n)
   · change off + 8*n + 8 ≤ 144
     omega
   · exact h.outputAlign
@@ -69,7 +69,7 @@ theorem caller_output_word {s : CPU} (h : CallerMemory s) (off n : Nat)
     omega
 
 theorem caller_one_permissions {base : Addr} {s u : CPU} (h : CallerMemory s) (img : CallerImage base s)
-    (site : OneSite) (off : Nat) (fits : off + 48 ≤ 144) (aligned : off % 8 = 0)
+    (writable : OutputWritable s) (site : OneSite) (off : Nat) (fits : off + 48 ≤ 144) (aligned : off % 8 = 0)
     (dst : site.destination u = (outputField s off).base)
     (carry : ∀ a : Access, a.permitted s.mem = true → a.permitted u.mem = true) :
     OnePermissions site base u := by
@@ -88,7 +88,7 @@ theorem caller_one_permissions {base : Addr} {s u : CPU} (h : CallerMemory s) (i
       omega
   · intro n lim
     rw [dst]
-    exact carry _ (caller_output_word h off n fits aligned lim)
+    exact carry _ (caller_output_word h writable off n fits aligned lim)
 
 theorem one_carries_access (site : OneSite) (s : CPU) (a : Access) (allowed : a.permitted s.mem = true) :
     a.permitted (storeOneState site s).mem = true := by
@@ -122,6 +122,7 @@ theorem infinity_return_stack (s : CPU) :
   (returned_effect true _).2.1
 
 theorem caller_infinity_permissions {base : Addr} {s : CPU} (h : CallerMemory s) (img : CallerImage base s)
+    (writable : OutputWritable s)
     (pos : (infinityAfterTail (entryLoaded s)).pc = base + 0x7c#64) :
     InfinityReturnPermissions base (infinityAfterTail (entryLoaded s)) ∧
       (infinityReturned (infinityAfterTail (entryLoaded s))).reg 2#5 = s.reg 2#5 := by
@@ -131,11 +132,11 @@ theorem caller_infinity_permissions {base : Addr} {s : CPU} (h : CallerMemory s)
   have carry (a : Access) (grant : a.permitted s.mem = true) : a.permitted u.mem = true := by
     rw [infinity_tail_cursor.2]
     exact capture_carries_access s a grant
-  have x : OnePermissions .infinityX base u := caller_one_permissions h img .infinityX 0 (by decide) (by decide)
+  have x : OnePermissions .infinityX base u := caller_one_permissions h img writable .infinityX 0 (by decide) (by decide)
     (by simpa only [OneSite.destination, outputField, BitVec.add_zero] using origin) carry
   have dx := one_store_exit .infinityX base u pos x.sourceValid x.destValid x.separate
   have y : OnePermissions .infinityY base (infinityXState u) :=
-    caller_one_permissions h img .infinityY 48 (by decide) (by decide)
+    caller_one_permissions h img writable .infinityY 48 (by decide) (by decide)
       (by change (infinityXState u).reg 18#5 + 48#64 = s.reg 11#5 + 48#64; exact congrArg (· + 48#64) (dx.2.2.trans origin))
       (fun a grant => one_carries_access .infinityX u a (carry a grant))
   have dy := one_store_exit .infinityY base (infinityXState u) dx.1 y.sourceValid y.destValid y.separate
@@ -150,7 +151,7 @@ theorem caller_infinity_permissions {base : Addr} {s : CPU} (h : CallerMemory s)
     have dest : (infinityYState u).reg 18#5 = s.reg 11#5 := dy.2.2.trans (dx.2.2.trans origin)
     change (Access.write ((infinityYState u).reg 18#5 + 96#64 + BitVec.ofNat 64 (8*n)) .double).permitted (infinityYState u).mem = true
     rw [dest]
-    exact carryY _ (caller_output_word h 96 n (by decide) (by decide) lim)
+    exact carryY _ (caller_output_word h writable 96 n (by decide) (by decide) lim)
   · intro slot member
     rw [jumpSP]
     exact infinity_jump_carries_access u _ (carryY _ (caller_restore_grants h slot member))

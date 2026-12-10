@@ -11,6 +11,7 @@ open Crypto.BlsFp2Sgn0.RISCV64 (execute)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 
 theorem infinity_pair_result {base : Addr} {s : CPU} (h : CallerMemory s) (image : CallerImage base s)
+    (writable : OutputWritable s)
     (head : s.mem.read8 (s.reg 10#5) = 0xc0#8)
     (tail : EthLib.Cryptography.Bls.tailAllZero (EthLib.Base.packBytes (callerBytes s)) 1 = true)
     (pc : (infinityAfterTail (entryLoaded s)).pc = base + 0x7c#64) :
@@ -54,7 +55,7 @@ theorem infinity_pair_result {base : Addr} {s : CPU} (h : CallerMemory s) (image
       (by rw [origin]; intro p inY inZ; exact output_fields_disjoint h 48 96 (by decide) (by decide) p ⟨inY, inZ⟩)
     rw [origin] at values
     exact values.1
-  exact result_accept coordinates (infinity_return_memory u).2 (caller_infinity_permissions h image pc).2
+  exact result_accept coordinates (infinity_return_memory u).2 (caller_infinity_permissions h image writable pc).2
 
 theorem SerialResult.view_origin {base : Addr} {s out : CPU} (h : SerialResult (proofView base s) out) :
     SerialResult s out := by
@@ -65,6 +66,7 @@ theorem SerialResult.view_origin {base : Addr} {s out : CPU} (h : SerialResult (
 theorem infinity_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc = base)
     (same : SamePublic s t) (memoryS : CallerMemory s) (memoryT : CallerMemory t)
     (imageS : CallerImage base s) (imageT : CallerImage base t)
+    (writableS : OutputWritable s) (writableT : OutputWritable t)
     (head : s.mem.read8 (s.reg 10#5) = 0xc0#8)
     (tail : EthLib.Cryptography.Bls.tailAllZero (EthLib.Base.packBytes (callerBytes s)) 1 = true) :
     ∃ events left right, LinkedRun base (proofView base s) events left ∧
@@ -111,8 +113,10 @@ theorem infinity_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.p
     (dispatch_zero_of_input b initialB.savedValid initialB.inputOutside tailB)
   obtain ⟨codeA'', grantsA''⟩ := middleA.keeps_code codeA' grantsA'
   obtain ⟨codeB'', grantsB''⟩ := middleB.keeps_code codeB' grantsB'
-  have permA := (caller_infinity_permissions memA imgA posA).1
-  have permB := (caller_infinity_permissions memB imgB posB).1
+  have writeA := caller_output_view base writableS
+  have writeB := caller_output_view base writableT
+  have permA := (caller_infinity_permissions memA imgA writeA posA).1
+  have permB := (caller_infinity_permissions memB imgB writeB posB).1
   have flow : PublicFlow [0#5, 2#5, 18#5] u v := by
     refine ⟨posA.trans posB.symm, ?_⟩
     intro r hit
@@ -128,8 +132,8 @@ theorem infinity_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.p
       exact same.output
   obtain ⟨last, backA, backB, _, _⟩ := infinity_stores_return_paired u v posA posB codeA'' codeB'' grantsA'' grantsB''
     flow permA.x permB.x permA.y permB.y permA.z permB.z permA.reads permB.reads
-  have resultA := infinity_pair_result memA imgA headA tailA posA
-  have resultB := infinity_pair_result memB imgB headB tailB posB
+  have resultA := infinity_pair_result memA imgA writeA headA tailA posA
+  have resultB := infinity_pair_result memB imgB writeB headB tailB posB
   exact ⟨(first ++ second) ++ last, _, _, .ofLinked ((frontA.append middleA).append backA).linked,
     .ofLinked ((frontB.append middleB).append backB).linked, resultA.view_origin, resultB.view_origin⟩
 

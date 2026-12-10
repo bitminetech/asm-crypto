@@ -74,7 +74,9 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
     (ramS : ∀ p, (scope base s).protected p → RAMWindow p 1)
     (ramT : ∀ p, (scope base t).protected p → RAMWindow p 1)
     (compressed : (callerBytes s)[0] &&& 0x80 ≠ 0)
-    (finite : (callerBytes s)[0] &&& 0x40 = 0) :
+    (finite : (callerBytes s)[0] &&& 0x40 = 0)
+    (writableS : (Crypto.BlsG1Uncompress.reference (callerBytes s)).isSome = true → OutputWritable s)
+    (writableT : (Crypto.BlsG1Uncompress.reference (callerBytes t)).isSome = true → OutputWritable t) :
     ∃ events left right, LinkedRun base (proofView base s) events left ∧
       LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right := by
   let a := proofView base s
@@ -158,6 +160,12 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       exact ⟨initial ++ seen, l, r, frontLeft.append runA, frontRight.append runB,
         result_reject resultA codeA (completeStackA l spA), result_reject resultB codeB (completeStackB r spB)⟩
     | some value =>
+      have inputAccepted := finite_input_success (callerBytes s) decoded value compressed finite
+        ((congrArg Crypto.BlsFpFromBytes.reference inputA).symm.trans decodedA) root
+      have acceptedA : (Crypto.BlsG1Uncompress.reference (callerBytes s)).isSome = true :=
+        congrArg Option.isSome inputAccepted
+      have acceptedB : (Crypto.BlsG1Uncompress.reference (callerBytes t)).isSome = true :=
+        (congrArg (fun input => (Crypto.BlsG1Uncompress.reference input).isSome) same.bytes).symm.trans acceptedA
       obtain ⟨seen, l, r, runA, runB, codeA, codeB, spA, spB, resultA, resultB⟩ :=
         finite_parser_linked_success (parser_linked base) nested (multiply_linked base) cube (add_linked base)
           copyA copyB ctxA.parser ctxB.parser parseA parseB stack goodA goodB
@@ -165,7 +173,7 @@ theorem finite_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
           ctxA.square ctxB.square ctxA.cube ctxB.cube ctxA.addition ctxB.addition (ctxA.sqrt ramS) (ctxB.sqrt ramT)
           decoded decoded decodedA decodedB ctxA.sign ctxB.sign (sign_linked base) (canonical_linked base) canonical
           value value root root rfl output header ctxA.sign_grant ctxB.sign_grant ctxA.negate ctxB.negate
-          ctxA.tail_access ctxB.tail_access (ctxA.literal_readonly .one) (ctxB.literal_readonly .one)
+          (ctxA.tail_access (writableS acceptedA)) (ctxB.tail_access (writableT acceptedB)) (ctxA.literal_readonly .one) (ctxB.literal_readonly .one)
           (ctxA.words .one (by change 48 ≤ 48; decide)) (ctxB.words .one (by change 48 ≤ 48; decide))
           (callerBytes s) (callerBytes t) ⟨compressed, finite⟩ ⟨same.bytes ▸ compressed, same.bytes ▸ finite⟩
           inputA inputB (finite_wire memoryS) (finite_wire memoryT) (neg_linked base)

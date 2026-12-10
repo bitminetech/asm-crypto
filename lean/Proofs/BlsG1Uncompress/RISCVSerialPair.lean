@@ -16,7 +16,9 @@ theorem serial_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
     (memoryS : CallerMemory s) (memoryT : CallerMemory t)
     (imageS : CallerImage base s) (imageT : CallerImage base t)
     (ramS : ∀ p, (scope base s).protected p → RAMWindow p 1)
-    (ramT : ∀ p, (scope base t).protected p → RAMWindow p 1) :
+    (ramT : ∀ p, (scope base t).protected p → RAMWindow p 1)
+    (writableS : (Crypto.BlsG1Uncompress.reference (callerBytes s)).isSome = true → OutputWritable s)
+    (writableT : (Crypto.BlsG1Uncompress.reference (callerBytes t)).isSome = true → OutputWritable t) :
     ∃ events left right, LinkedRun base (proofView base s) events left ∧
       LinkedRun base (proofView base t) events right ∧ SerialResult s left ∧ SerialResult t right := by
   let head := s.mem.read8 (s.reg 10#5)
@@ -28,10 +30,17 @@ theorem serial_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc 
       exact (wire_compressed head).mp compressed
     · rw [caller_header]
       exact (wire_finite head).mp finite
+    · exact writableS
+    · exact writableT
   by_cases canonical : head.zeroExtend 64 = 192#64
   · have h := wire_header_eq canonical
     by_cases tail : EthLib.Cryptography.Bls.tailAllZero (EthLib.Base.packBytes (callerBytes s)) 1 = true
-    · exact infinity_paired pcS pcT same memoryS memoryT imageS imageT h tail
+    · have accepted : (Crypto.BlsG1Uncompress.reference (callerBytes s)).isSome = true := by
+        rw [valid_infinity_reference (callerBytes s) ((caller_header s).trans (congrArg UInt8.ofBitVec h)) tail]
+        rfl
+      exact infinity_paired pcS pcT same memoryS memoryT imageS imageT (writableS accepted)
+        (writableT ((congrArg (fun input => (Crypto.BlsG1Uncompress.reference input).isSome) same.bytes).symm.trans accepted))
+        h tail
     · exact header_rejected_paired pcS pcT same memoryS memoryT imageS imageT (Or.inr (Or.inr ⟨h, tail⟩))
   · exact header_rejected_paired pcS pcT same memoryS memoryT imageS imageT
       (Or.inr (Or.inl ⟨compressed, finite, canonical⟩))

@@ -68,12 +68,13 @@ theorem ambient_paired {base : Addr} {s t : CPU} (pcS : s.pc = base) (pcT : t.pc
     (ramS : ∀ p, (scope base s).protected p → RAMWindow p 1)
     (ramT : ∀ p, (scope base t).protected p → RAMWindow p 1)
     (envS : MemorySchedule (scope base s).protected) (envT : MemorySchedule (scope base t).protected)
+    (writableS : OutputWritable s) (writableT : OutputWritable t)
     (tick : Nat) {mS mT : Machine} (boardS : ScalarBoard mS) (boardT : ScalarBoard mT)
     (startS : StateAgrees mS s) (startT : StateAgrees mT t) :
     ∃ events nS nT outS outT, SailResult base s envS tick mS events nS outS ∧
       SailResult base t envT tick mT events nT outT := by
   obtain ⟨events, left, right, runS, runT, resS, resT⟩ :=
-    serial_paired pcS pcT same memoryS memoryT imageS imageT ramS ramT
+    serial_paired pcS pcT same memoryS memoryT imageS imageT ramS ramT (fun _ => writableS) (fun _ => writableT)
   obtain ⟨nS, outS, left⟩ := retire_serial_result memoryS imageS ramS envS tick boardS startS runS resS
   obtain ⟨nT, outT, right⟩ := retire_serial_result memoryT imageT ramT envT tick boardT startT runT resT
   exact ⟨events, nS, nT, outS, outT, left, right⟩

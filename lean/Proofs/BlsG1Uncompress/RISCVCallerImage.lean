@@ -152,8 +152,11 @@ theorem caller_memory_view (base : Addr) {s : CPU} (h : CallerMemory s) :
     h.stackInput, h.stackOutput, h.outputInput,
     fun p hit => view_read_byte (.inl (.inl hit)) (h.readInput p hit),
     fun p hit => view_read_byte (.inr (.inl hit)) (h.readStack p hit),
-    fun p hit => view_write_byte (.inl hit) (h.writeStack p hit),
-    fun p hit => view_write_byte (.inr hit) (h.writeOutput p hit)⟩
+    fun p hit => view_write_byte (.inl hit) (h.writeStack p hit)⟩
+
+theorem caller_output_view (base : Addr) {s : CPU} (h : OutputWritable s) :
+    OutputWritable (view (scope base s) s) :=
+  fun p hit => view_write_byte (.inr hit) (h p hit)
 
 noncomputable abbrev proofView (base : Addr) (s : CPU) : CPU := view (scope base s) s
 

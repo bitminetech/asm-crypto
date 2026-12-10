@@ -26,7 +26,7 @@ theorem FiniteContext.sign_grant {base : Addr} {s : CPU} (h : FiniteContext base
     (Access.read ((finiteView base s).reg 2#5 + 192#64) .double).permitted (finiteView base s).mem = true :=
   finite_stack_read (caller_memory_view base h.memory) .double 192 (by decide) (by decide)
 
-theorem FiniteContext.output_copy {base : Addr} {s : CPU} (h : FiniteContext base s) :
+theorem FiniteContext.output_copy {base : Addr} {s : CPU} (h : FiniteContext base s) (writable : OutputWritable s) :
     OutputCopyAccess (finiteView base s) := by
   have mem := caller_memory_view base h.memory
   have stack := finite_stack_region mem 0 144 (by decide)
@@ -44,18 +44,18 @@ theorem FiniteContext.output_copy {base : Addr} {s : CPU} (h : FiniteContext bas
   · intro n hn
     rw [out]
     apply finite_entry_carries_grant
-    apply write_region _ _ mem.outputValid mem.writeOutput
+    apply write_region _ _ mem.outputValid (caller_output_view base writable)
     · change 8*n + 8 ≤ 144
       omega
     · exact mem.outputAlign
     · change (8*n) % 8 = 0
       omega
 
-theorem FiniteContext.tail_access {base : Addr} {s : CPU} (h : FiniteContext base s) :
+theorem FiniteContext.tail_access {base : Addr} {s : CPU} (h : FiniteContext base s) (writable : OutputWritable s) :
     FiniteZAccess base (finiteView base s) := by
   have mem := caller_memory_view base h.memory
   have dst := finite_stack_region mem 96 48 (by decide)
-  refine ⟨h.image.validLiteral .one, dst.1, ?_, ?_, ?_, h.output_copy⟩
+  refine ⟨h.image.validLiteral .one, dst.1, ?_, ?_, ?_, h.output_copy writable⟩
   · intro p hit
     exact h.literal_apart .one hit.2 (dst.2 p hit.1)
   · intro n hn
