@@ -1,4 +1,4 @@
-import Proofs.SHA512Update.ARM64ShortRefill
+import Proofs.SHA512Update.ARM64RefillView
 import Proofs.SHA512Update.ARM64BufferAdmission
 
 namespace Crypto.SHA512Update.ARM64
@@ -67,5 +67,28 @@ theorem full_refill_compression {base : Word} {s : Arm64.State} {n : Nat}
     BufferSite.refill.matched place place gateLive gateLive text text rfl rfl sub sub
   exact ⟨⟨_, all.append a⟩, result, result.returns.trans entry.link,
     result.running.trans (entry.status.trans gateLive), a.keepsCode text⟩
+
+theorem full_refill_resume {base : Word} {s : Arm64.State} {n : Nat}
+    (g : FullRefillPlacement base s n) :
+    let c := BufferSite.refill.enter (refillRouted s n)
+    let out := returned c 1
+    LinkedPath s out ∧ CompressionResult c out (argumentBlocks (snapshot c 1#64)) ∧
+      out.pc = base + 140#64 ∧ out.status = .Running ∧ (program base).CodeLoaded out.mem ∧
+      out.sp = s.sp ∧ out.readReg64 .x19 = s.readReg64 .x19 ∧
+      out.readReg64 .x20 = s.readReg64 .x20 + BitVec.ofNat 64 n ∧
+      out.readReg64 .x21 = s.readReg64 .x21 - BitVec.ofNat 64 n := by
+  let gate := refillRouted s n
+  let c := BufferSite.refill.enter gate
+  let out := returned c 1
+  obtain ⟨path, core, ret, live, text⟩ := full_refill_compression g
+  have progress := refill_view s n g.copy
+  have stack : c.sp = gate.sp := rfl
+  have context : c.readReg64 .x19 = gate.readReg64 .x19 := rfl
+  have cursor : c.readReg64 .x20 = gate.readReg64 .x20 := rfl
+  have remain : c.readReg64 .x21 = gate.readReg64 .x21 := rfl
+  exact ⟨path, core, ret, live, text, core.stack.trans (stack.trans progress.stack),
+    (core.registers.regs 19#5 (by decide)).trans (context.trans progress.context),
+    (core.registers.regs 20#5 (by decide)).trans (cursor.trans progress.source),
+    (core.registers.regs 21#5 (by decide)).trans (remain.trans progress.remaining)⟩
 
 end Crypto.SHA512Update.ARM64
