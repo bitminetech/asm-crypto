@@ -77,11 +77,31 @@ theorem no_buffer_no_blocks {base : Word} {entry : Arm64.State} {n : Nat}
     exact unchanged outside
 
 private theorem mask_short (x : BitVec 64) (small : x >>> 7 = 0#64) : x &&& 127#64 = x := by
-  bv_decide
+  have numeric := congrArg BitVec.toNat small
+  rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] at numeric
+  change x.toNat / 128 = 0 at numeric
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_and, show (127#64).toNat = 2^7 - 1 from rfl,
+    Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt (by omega)]
 
 private theorem count_before_tail (y z : BitVec 64) (small : z < 8#64) :
     127#64 ≤ y + 64#64 + z - (y + 72#64) := by
-  bv_decide
+  have cancel : y + 64#64 + z - (y + 72#64) = z - 8#64 := by
+    calc
+      _ = (y + 72#64) + (z - 8#64) - (y + 72#64) := by
+        congr 1
+        rw [BitVec.sub_eq_add_neg]
+        calc
+          _ = y + z + (72#64 + -8#64) := by
+            rw [show 72#64 + -8#64 = 64#64 from rfl, BitVec.add_assoc y 64#64, BitVec.add_comm 64#64 z, ← BitVec.add_assoc]
+          _ = _ := by ac_rfl
+      _ = _ := by
+        rw [BitVec.add_comm (y + 72#64), BitVec.add_sub_cancel]
+  rw [cancel, BitVec.le_def, BitVec.toNat_sub]
+  have zBound : z.toNat < 8 := small
+  change 127 ≤ (2^64 - 8 + z.toNat) % 2^64
+  rw [Nat.mod_eq_of_lt (by omega)]
+  omega
 
 theorem no_buffer_no_blocks_original {base : Word} {entry : Arm64.State} {n : Nat}
     (opening : Opening base entry) (descriptor : DescriptorPlacement entry)
