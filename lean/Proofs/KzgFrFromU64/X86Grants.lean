@@ -17,19 +17,19 @@ private theorem window {authority : Authority} {r : Region} {write : Bool}
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact allowed _ (caller_region_contains_offset _ valid _ (by omega))
 
-private theorem write_valid {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : (ownedStack c.cpu).Valid := by
+private theorem write_valid {base : Val} (c : Invocation base) : (ownedStack c.cpu).Valid := by
   have full := c.stackValid
   change (wideStack c.cpu).base.toNat + 136 ≤ 2 ^ 64
   change (wideStack c.cpu).base.toNat + 144 ≤ 2 ^ 64 at full
   omega
 
-theorem stack_read {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off width : Nat) (within : off + width ≤ 144) :
-    Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨false, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
-  window (write := false) c.stackValid c.readStack off width within
+theorem stack_read {base : Val} (c : Invocation base) (off width : Nat) (within : off + width ≤ 144) :
+    Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨false, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
+  window (write := false) c.stackValid c.serialStackRead off width within
 
-theorem stack_write {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off width : Nat) (within : off + width ≤ 136) :
-    Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨true, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
-  window (write := true) (write_valid c) c.writeStack off width within
+theorem stack_write {base : Val} (c : Invocation base) (off width : Nat) (within : off + width ≤ 136) :
+    Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨true, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
+  window (write := true) (write_valid c) c.serialStackWrite off width within
 
 private theorem stack_at (s : Cpu) (off : Nat) (fits : off ≤ 136) :
     stack s - BitVec.ofNat 64 off = (wideStack s).base + BitVec.ofNat 64 (136 - off) := by
@@ -38,8 +38,8 @@ private theorem stack_at (s : Cpu) (off : Nat) (fits : off ≤ 136) :
   bv_omega
 
 
-theorem Invocation.mul_grants {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
-    Crypto.Kzg.FrMul.X86_64.CallGrants c.authority (multiplyBase base) (called c.cpu) := by
+theorem Invocation.mul_grants {base : Val} (c : Invocation base) :
+    Crypto.Kzg.FrMul.X86_64.CallGrants c.serialAuthority (multiplyBase base) (called c.cpu) := by
   constructor
   · intro off width fits
     have pos : locals c.cpu = (wideStack c.cpu).base + 48#64 := stack_at c.cpu 88 (by decide)
@@ -47,10 +47,10 @@ theorem Invocation.mul_grants {base : Val} {nativeScope : Cpu → Crypto.Baselin
     exact stack_read c (48 + off) width (by omega)
   · intro off width fits
     rw [c.ready.right]
-    exact window (write := false) c.radixValid c.readRadix off width fits
+    exact window (write := false) c.radixValid c.serialRadix off width fits
   · intro off width fits
     rw [c.ready.destination]
-    exact window (write := true) c.outputValid c.writeOutput off width fits
+    exact window (write := true) c.outputValid c.serialOutput off width fits
   · intro off fits
     rw [c.ready.saved_base]
     exact stack_read c off 8 (by omega)
@@ -61,26 +61,26 @@ theorem Invocation.mul_grants {base : Val} {nativeScope : Cpu → Crypto.Baselin
     exact stack_read c 40 8 (by decide)
   · intro off width atLeast fits
     have room : off - Crypto.Kzg.FrMul.x86ModulusOffset + width ≤ 40 := by omega
-    have grant := window (write := false) c.constantsValid c.readConstants _ _ room
+    have grant := window (write := false) c.constantsValid c.serialConstants _ _ room
     simpa only [constantsRegion, Crypto.Kzg.FrMul.X86_64.poolRegion, BitVec.add_assoc, ← BitVec.ofNat_add,
       Nat.add_sub_of_le atLeast] using grant
 
-theorem Invocation.wrapperCode {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : CodeAuthority x86Instructions base c.authority :=
-  ⟨fun j inside => c.codeRights _ (caller_region_contains_offset _ c.codeValid _ inside), c.codeReadOnly⟩
+theorem Invocation.wrapperCode {base : Val} (c : Invocation base) : CodeAuthority x86Instructions base c.serialAuthority :=
+  ⟨fun j inside => c.serialCode _ (caller_region_contains_offset _ c.codeValid _ inside), c.codeReadOnly⟩
 
-theorem Invocation.calleeCode {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
-    CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.authority :=
-  ⟨fun j inside => c.calleeRights _ (caller_region_contains_offset _ c.calleeValid _ inside), c.codeReadOnly⟩
+theorem Invocation.calleeCode {base : Val} (c : Invocation base) :
+    CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.serialAuthority :=
+  ⟨fun j inside => c.serialCallee _ (caller_region_contains_offset _ c.calleeValid _ inside), c.codeReadOnly⟩
 
-theorem Invocation.edge_grant {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
-    Crypto.HMACSHA256.X86_64.PermittedAccesses c.authority (entered c.cpu) call
+theorem Invocation.edge_grant {base : Val} (c : Invocation base) :
+    Crypto.HMACSHA256.X86_64.PermittedAccesses c.serialAuthority (entered c.cpu) call
       [⟨true, (entered c.cpu).regs.get .rsp - 8#64, 8⟩] := by
-  have ready := entry_ready c.cpu c.live
+  have ready := entry_ready c.cpu c.live c.input_preserved
   refine ⟨?_, ?_⟩
   · rintro _ ⟨off, inside, rfl⟩
     change off < 5 at inside
     rw [ready.pc, c.pc, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact c.wrapperCode.code _ (by change 46 + off < 66; omega)
+    exact c.wrapperCode.code _ (by change 52 + off < 77; omega)
   · intro a present p hit
     have shape := List.mem_singleton.mp present
     subst a
@@ -90,33 +90,37 @@ theorem Invocation.edge_grant {base : Val} {nativeScope : Cpu → Crypto.Baselin
     rw [loc] at hit ⊢
     exact stack_write c 40 8 (by decide) p hit
 
-theorem Invocation.entry_grants {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
-    DataGrants c.authority beforeCall c.cpu := by
+theorem Invocation.entry_grants {base : Val} (c : Invocation base) :
+    DataGrants c.serialAuthority beforeCall c.cpu := by
   apply grants_of_observes (observe_entry c.cpu c.live)
   intro e member access part ptr hit
   simp only [entryEvents, beforeCall, prologue, Crypto.HMACSHA256.X86_64.saveSlots, prepareOperands,
     fromAddresses, List.map_cons, List.map_nil, List.cons_append, List.nil_append] at member
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst e
+  rcases member with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst e
   all_goals simp only [slot, List.mem_singleton, List.not_mem_nil] at part
   all_goals subst access
-  all_goals
+  all_goals try
     change DataByte ⟨true, stack c.cpu - _, 8⟩ ptr at hit
     rw [stack_at c.cpu _ (by decide)] at hit
     exact stack_write c _ _ (by decide) _ hit
+  have grant := window (write := false) c.inputValid c.serialInput 0 8 (by change 8 ≤ 8; exact le_rfl)
+  have zero : (inputRegion c.cpu).base + BitVec.ofNat 64 0 = c.cpu.regs.get .rdi := by simp [inputRegion]
+  rw [zero] at grant
+  exact grant _ hit
 
 attribute [local irreducible] multiplied
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4000000 in
-theorem Invocation.tail_grants {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
-    DataGrants c.authority afterCall (multiplied c.cpu) := by
+theorem Invocation.tail_grants {base : Val} (c : Invocation base) :
+    DataGrants c.serialAuthority afterCall (multiplied c.cpu) := by
   apply grants_of_observes (observe_tail _ c.mul_result.live)
   intro e member access part ptr hit
   simp only [tailEvents, afterCall, Crypto.HMACSHA256.X86_64.returnCode, Crypto.HMACSHA256.X86_64.returnSlots,
     fromAddresses, List.map_cons, List.map_nil, List.cons_append, List.nil_append] at member
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with h | h | h | h | h | h | h | h <;> subst e
+  rcases member with h | h | h | h | h | h | h | h | h <;> subst e
   all_goals simp only [slot, List.mem_singleton, List.not_mem_nil] at part
   all_goals subst access
   all_goals

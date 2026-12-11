@@ -3857,18 +3857,20 @@ LOCAL_FUNCTION crypto_kzg_fr_from_digest
     LEAVE   RB_SIZE
 END_FUNCTION crypto_kzg_fr_from_digest
 
-/* crypto_kzg_fr_from_u64(result, value): the u64 value in rsi as an element of Fr (Fr.ofNat). */
+/* crypto_kzg_fr_from_u64(value, result) -> status: encode a little-endian u64 as Fr. */
 LOCAL_FUNCTION crypto_kzg_fr_from_u64
     ENTER   RB_SIZE
-    mov     %rsi, RB_N(%rsp)
+    mov     (%rdi), %rax
+    mov     %rax, RB_N(%rsp)
     xor     %eax, %eax
     mov     %rax, RB_N+8(%rsp)
     mov     %rax, RB_N+16(%rsp)
     mov     %rax, RB_N+24(%rsp)
-    mov     %rdi, %rdx
+    mov     %rsi, %rdx
     lea     RB_N(%rsp), %rdi
     lea     940f+KZG_FR_RECORD_R2(%rip), %rsi
     call    crypto_kzg_fr_mul
+    mov     $CRYPTO_OK, %eax
     LEAVE   RB_SIZE
 END_FUNCTION crypto_kzg_fr_from_u64
 
@@ -3931,8 +3933,8 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     mov     %r9, RU_E+8(%rsp)
     mov     %r10, RU_E+16(%rsp)
     mov     %r11, RU_E+24(%rsp)
-    lea     RU_W(%rsp), %rdi                /* w = 7^e */
-    mov     $7, %esi
+    lea     .Lkzg_u64_7(%rip), %rdi
+    lea     RU_W(%rsp), %rsi
     call    crypto_kzg_fr_from_u64
     C3      crypto_kzg_fr_pow, %rsp, RU_W, %rsp, RU_W, %rsp, RU_E
     SET_FR_ONE %rbx, 0                      /* computePowers */
@@ -4081,9 +4083,8 @@ LOCAL_FUNCTION crypto_kzg_fft
     jmp     1b
 5:  test    %r13, %r13                      /* inverse: times 1 / n */
     jz      9f
-    lea     KF_T(%rsp), %rdi
-    mov     %rbp, %rsi
-    call    crypto_kzg_fr_from_u64
+    mov     %rbp, KF_J(%rsp)
+    C2      crypto_kzg_fr_from_u64, %rsp, KF_J, %rsp, KF_T
     C2      crypto_kzg_fr_inverse, %rsp, KF_T, %rsp, KF_T
     xor     %r14d, %r14d
 6:  mov     %r14, %rdi
@@ -4145,8 +4146,8 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rcx, %r13
-    lea     CF_F(%rsp), %rdi
-    mov     $7, %esi
+    lea     .Lkzg_u64_7(%rip), %rdi
+    lea     CF_F(%rsp), %rsi
     call    crypto_kzg_fr_from_u64
     test    %r13, %r13
     jnz     1f
@@ -4789,8 +4790,8 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     lea     EV_E(%rsp), %rdx
     call    crypto_kzg_fr_sub
     RMUL    %rsp, EV_T, %rsp, EV_ACC, %rsp, EV_E        /* acc r / 4096 */
-    lea     EV_ACC(%rsp), %rdi
-    mov     $4096, %esi
+    lea     .Lkzg_u64_4096(%rip), %rdi
+    lea     EV_ACC(%rsp), %rsi
     call    crypto_kzg_fr_from_u64
     C2      crypto_kzg_fr_inverse, %rsp, EV_ACC, %rsp, EV_ACC
     RMUL    %rbx, 0, %rsp, EV_T, %rsp, EV_ACC
@@ -4798,7 +4799,7 @@ LOCAL_FUNCTION crypto_kzg_evaluate
 END_FUNCTION crypto_kzg_evaluate
 
 /* Retain the checked linked placement of subsequent routines and the shared pool. */
-    .space 48, 0x90
+    .space 16, 0x90
 
 /*
  * crypto_kzg_quotient_in_domain(result, z, poly, y, work): the quotient at the
@@ -7461,3 +7462,9 @@ LOCAL_FUNCTION crypto_kzg_batch_inverse
     jmp     4b
 9:  LEAVE   BI_SIZE
 END_FUNCTION crypto_kzg_batch_inverse
+
+    .p2align 3
+.Lkzg_u64_7:
+    .quad 7
+.Lkzg_u64_4096:
+    .quad 4096

@@ -37,7 +37,7 @@ class KzgFrFromU64RegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(KZG_FR_FROM_U64.claims), 7)
+        self.assertEqual(len(KZG_FR_FROM_U64.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))

@@ -15,7 +15,9 @@ open EthLib.Base.ByteOrder (toLE)
 def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (scope base c.cpu)
 
 structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
-  value : toLE 32 (readLimbs out.mem (outputRegion c.cpu).base).value = referenceBytes (c.cpu.regs.get .rsi)
+  status : out.regs.get .rax = 0
+  pinned : PinnedResult (inputValue c.cpu) (out.regs.get .rax) (toLE 32 (readLimbs out.mem (outputRegion c.cpu).base).value)
+  value : toLE 32 (readLimbs out.mem (outputRegion c.cpu).base).value = referenceBytes (inputValue c.cpu)
   pc : out.rip = c.cpu.mem.readSize .q (stack c.cpu)
   stack : out.regs.get .rsp = stack c.cpu + 8#64
   live : out.ms = none
@@ -44,7 +46,7 @@ attribute [local irreducible] finished multiplied
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4000000 in
 private theorem result_of_schedule {base : Val} (c : Invocation base) {events : List Event} (m : Mem)
-    (path : LinkedReplay base c.authority c.cpu events (finished c.cpu))
+    (path : LinkedReplay base c.serialAuthority c.cpu events (finished c.cpu))
     (same : KeepsBorrowed (scope base c.cpu) (finished c.cpu).mem.read m.read) :
     Result c {finished c.cpu with mem := m} := by
   have low := output_word c 0 m same
@@ -59,9 +61,30 @@ private theorem result_of_schedule {base : Val} (c : Invocation base) {events : 
     change m.readSize .q ((outputRegion c.cpu).base + 8#64) = (answer c.cpu).midLow at midLow
     simp only [readLimbs, ← byteView_read64, low, midLow, midHigh, high]
   have returned := c.return_facts
-  refine ⟨(congrArg (fun w : Words => toLE 32 w.value) data).trans c.mul_value,
+  have output := (congrArg (fun w : Words => toLE 32 w.value) data).trans c.mul_value
+  refine ⟨returned.status, ?_, output,
     returned.pc, returned.stack, returned.live, returned.saved, path.keeps_platform, ?_⟩
-  exact fun p held readOnly => (same p held).trans (path.keeps_unwritable p (fun writes => readOnly (c.permissions.write p writes)))
+  · change PinnedResult (inputValue c.cpu) ((finished c.cpu).regs.get .rax) _
+    rw [returned.status, output]
+    exact pinned_result _
+  · exact fun p held readOnly => (same p held).trans (path.keeps_unwritable p (fun writes => readOnly (c.permissions.write p writes)))
+
+private theorem schedule_widen {base : Val} {c : Invocation base} {env : c.Environment}
+    {tick : Nat} {s t : Cpu} {events : List Event}
+    (run : LinkedSchedule base c.serialAuthority env tick s events t) :
+    LinkedSchedule base c.authority env tick s events t := by
+  induction run with
+  | nil => exact .nil _ _
+  | step live fetch form observed grants _ ih =>
+    refine .step live fetch form observed ⟨?_, ?_⟩ ih
+    · intro p h
+      exact ⟨(grants.1 p h).1, (grants.1 p h).2.1⟩
+    · intro a member p h
+      have g := grants.2 a member p h
+      refine ⟨g.1, ?_⟩
+      cases writes : a.write
+      · exact (show c.serialAuthority.readable p by simpa [writes] using g.2).1
+      · exact (show c.serialAuthority.writable p by simpa [writes] using g.2).1
 
 private theorem protect_image {base : Val} (c : Invocation base) (r : Image) (i : Nat)
     (within : i < byteLength r.bytes) :
@@ -87,7 +110,7 @@ theorem run_call {base : Val} (c : Invocation base) (env : c.Environment) :
   have count : (early ++ edgeEvents c.cpu ++ middle ++ late).length = stepBound := by
     simp [edgeEvents, stepBound, path.entry.event_count, path.child.event_count, path.tail.event_count,
       Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
-  exact ⟨_, early, middle, late, path, actual, count.le, result_of_schedule c m path.linked same,
+  exact ⟨_, early, middle, late, path, schedule_widen actual, count.le, result_of_schedule c m path.linked same,
     path.linked.borrowed_accesses c.permissions⟩
 
 def specification : BorrowedNative where

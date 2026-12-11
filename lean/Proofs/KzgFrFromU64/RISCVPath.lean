@@ -16,11 +16,11 @@ def transfer : List Op := beforeCall ++ [call]
 
 private theorem transfer_checked : checkFragment riscvInstructions 0 transfer = true := by decide +kernel
 
-theorem transfer_effect {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : execute transfer c.cpu = called c.cpu := by
+theorem transfer_effect {base : Addr} (c : Invocation base) : execute transfer c.cpu = called c.cpu := by
   rw [transfer, execute_append, entry_effect]
   rfl
 
-private theorem transfer_grants {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : DataGrants transfer c.cpu := by
+private theorem transfer_grants {base : Addr} (c : Invocation base) : DataGrants transfer c.cpu := by
   rw [transfer, dataGrants_append]
   exact ⟨c.prefix_grants, ⟨rfl, trivial⟩⟩
 
@@ -47,7 +47,7 @@ theorem Prepared.stack_base {s : CPU} {base : Addr} (r : Prepared s base) :
     Crypto.Kzg.FrMul.RISCV64.savedStack (called s) = (stackRegion s).base :=
   congrArg Region.base r.nested_stack
 
-private theorem call_rights {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : CallGrants (called c.cpu) := by
+private theorem call_rights {base : Addr} (c : Invocation base) : CallGrants (called c.cpu) := by
   let prep := prepared c
   have localRead p (inside : (localRegion c.cpu).Contains p) := c.readStack p (c.local_region.2 p inside)
   have childRead p (inside : (Crypto.Kzg.FrMul.RISCV64.stackRegion (called c.cpu)).Contains p) :=
@@ -64,9 +64,9 @@ private theorem call_rights {base : Addr} {nativeScope : CPU → Crypto.Baseline
     have original := c.stackAlign
     have room := c.stackRoom
     omega
-  have left : (called c.cpu).reg 11 = (localRegion c.cpu).base := prep.left
-  have right : (called c.cpu).reg 12 = (radixRegion base).base := prep.right
-  have out : (called c.cpu).reg 10 = (outputRegion c.cpu).base := prep.output
+  have left : (called c.cpu).reg 10 = (localRegion c.cpu).base := prep.left
+  have right : (called c.cpu).reg 11 = (radixRegion base).base := prep.right
+  have out : (called c.cpu).reg 12 = (outputRegion c.cpu).base := prep.output
   have pool : Crypto.Kzg.FrMul.RISCV64.poolAddress (called c.cpu) = (constantRegion base).base := by
     unfold Crypto.Kzg.FrMul.RISCV64.poolAddress
     rw [prep.pc]
@@ -90,19 +90,24 @@ private theorem call_rights {base : Addr} {nativeScope : CPU → Crypto.Baseline
   · intro off multiple fits
     exact first (write_window _ _ c.nested_region.1 aligned childWrite off multiple (by change _ ≤ 80; omega))
 
-private theorem callee_grants {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
+private theorem callee_grants {base : Addr} (c : Invocation base) :
     DataGrants Crypto.Kzg.FrMul.RISCV64.program (called c.cpu) := call_grants _ (call_rights c)
 
-private theorem tail_grants {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
+private theorem tail_grants {base : Addr} (c : Invocation base) (w : Words)
     (h : SerialResult (called c.cpu) (multiplied c.cpu) w) :
     DataGrants afterCall (multiplied c.cpu) := by
   have sp : (multiplied c.cpu).reg 2#5 = frameBase c.cpu := h.stack.trans (prepared c).sp
-  have windows : SizedWindows 144 [2#5] [] (multiplied c.cpu) := by
+  let start := zeroStatus.step (multiplied c.cpu)
+  have windows : SizedWindows 144 [2#5] [] start := by
     constructor
     · intro r member off aligned fits
       have same : r = 2#5 := by simpa using member
       subst r
-      rw [sp]
+      have next : start.reg 2#5 = (multiplied c.cpu).reg 2#5 :=
+        (congrArg (fun cpu => cpu.reg 2#5) (report_effect (multiplied c.cpu))).trans (reported_stack _)
+      have memory : start.mem = (multiplied c.cpu).mem :=
+        (congrArg CPU.mem (report_effect (multiplied c.cpu))).trans (reported_memory _)
+      rw [next, sp, memory]
       have access := read_window c.cpu (localRegion c.cpu) c.local_region.1 (framing_aligned c)
         (fun p hp => c.readStack p (c.local_region.2 p hp)) off aligned fits
       have atCall : (Access.read (frameBase c.cpu + BitVec.ofNat 64 off) .double).permitted (called c.cpu).mem = true :=
@@ -110,7 +115,9 @@ private theorem tail_grants {base : Addr} {nativeScope : CPU → Crypto.Baseline
           (transfer_effect c)) ▸ permitted_after transfer c.cpu _ access
       exact permitted_after Crypto.Kzg.FrMul.RISCV64.program (called c.cpu) _ atCall
     · simp
-  have split : afterCall = restoreLoads saved.zipIdx ++ [scalar (.addi 2 2 144) 2, scalar .ret 2] := rfl
+  refine ⟨rfl, ?_⟩
+  have split : epilogue = restoreLoads saved.zipIdx ++ [scalar (.addi 2 2 144) 2, scalar .ret 2] := rfl
+  change DataGrants epilogue start
   rw [split, dataGrants_append]
   exact ⟨phase_grants windows (by decide +kernel), ⟨rfl, rfl, trivial⟩⟩
 
@@ -129,14 +136,14 @@ private theorem keep_image {bytes other : List (Array UInt8)} {base atOther : Ad
     rw [read8_of_cell _ same]
     exact declared byte present
 
-structure Path {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (early body suffix : List (List Access)) : Prop where
+structure Path {base : Addr} (c : Invocation base) (early body suffix : List (List Access)) : Prop where
   wrapper : Replay riscvInstructions base c.cpu transfer early (called c.cpu)
   inner : Replay Crypto.Kzg.FrMul.riscvInstructions (multiplyBase base) (called c.cpu)
     Crypto.Kzg.FrMul.RISCV64.program body (multiplied c.cpu)
   tail : Replay riscvInstructions base (multiplied c.cpu) afterCall suffix (finished c.cpu)
 
 set_option maxRecDepth 16000 in
-theorem native_path {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
+theorem native_path {base : Addr} (c : Invocation base) (w : Words)
     (h : SerialResult (called c.cpu) (multiplied c.cpu) w) :
     ∃ early body suffix, Path c early body suffix := by
   have pc : c.cpu.pc = base + BitVec.ofNat 64 0 := by simpa using c.pc

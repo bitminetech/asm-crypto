@@ -1,3 +1,4 @@
+import Proofs.KzgFrFromBytes.X86Tail
 import Proofs.KzgFrFromU64.X86Multiply
 import Proofs.X86_64.PlatformFrame
 
@@ -24,7 +25,7 @@ private theorem locals_relative (s : Cpu) : locals s = (wideStack s).base + 48#6
   rw [literal_relative, link_relative, BitVec.add_assoc]
   rfl
 
-private theorem retained_stack_byte {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off : Nat) (upper : off < 56) :
+private theorem retained_stack_byte {base : Val} (c : Invocation base) (off : Nat) (upper : off < 56) :
     (multiplied c.cpu).mem.read (savedBase c.cpu + BitVec.ofNat 64 off) =
       (pushedMemory c.cpu 6).read (savedBase c.cpu + BitVec.ofNat 64 off) := by
   let p := savedBase c.cpu + BitVec.ofNat 64 off
@@ -59,7 +60,7 @@ private theorem retained_stack_byte {base : Val} {nativeScope : Cpu → Crypto.B
   exact read.trans (by
     rw [c.ready.memory, store64_outside _ _ _ _ pastLink, literal_outside _ _ _ _ pastLiteral])
 
-private theorem retained_stack_word {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (off : Nat) (inside : off + 8 ≤ 56) :
+private theorem retained_stack_word {base : Val} (c : Invocation base) (off : Nat) (inside : off + 8 ≤ 56) :
     (multiplied c.cpu).mem.readSize .q (savedBase c.cpu + BitVec.ofNat 64 off) =
       (pushedMemory c.cpu 6).readSize .q (savedBase c.cpu + BitVec.ofNat 64 off) := by
   apply Mem.readN_congr _ _ _ 8
@@ -67,15 +68,15 @@ private theorem retained_stack_word {base : Val} {nativeScope : Cpu → Crypto.B
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact retained_stack_byte c _ (by omega)
 
-theorem Invocation.return_stack {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
+theorem Invocation.return_stack {base : Val} (c : Invocation base) :
     (multiplied c.cpu).regs.get .rsp = locals c.cpu := by
   rw [c.mul_result.stack, c.ready.stack, ← literal_relative]
 
-theorem Invocation.return_site {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
+theorem Invocation.return_site {base : Val} (c : Invocation base) :
     (multiplied c.cpu).rip = continueAt base :=
   c.mul_result.returns.trans c.ready.return_word
 
-theorem Invocation.link_value {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
+theorem Invocation.link_value {base : Val} (c : Invocation base) :
     (multiplied c.cpu).mem.readSize .q (stack c.cpu) = c.cpu.mem.readSize .q (stack c.cpu) := by
   have atLink : savedBase c.cpu + 48#64 = stack c.cpu := BitVec.sub_add_cancel _ _
   have read := retained_stack_word c 48 (by decide)
@@ -93,7 +94,7 @@ theorem Invocation.link_value {base : Val} {nativeScope : Cpu → Crypto.Baselin
     exact outside
   exact read.trans original
 
-theorem Invocation.saved_value {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (i : Fin 6) :
+theorem Invocation.saved_value {base : Val} (c : Invocation base) (i : Fin 6) :
     (multiplied c.cpu).mem.readSize .q (savedBase c.cpu + BitVec.ofNat 64 (savedOffset i)) =
       c.cpu.regs.get (savedReg i) := by
   have original := frame_saved_word .key c.cpu i
@@ -102,24 +103,19 @@ theorem Invocation.saved_value {base : Val} {nativeScope : Cpu → Crypto.Baseli
 
 def finished (s : Cpu) := execute afterCall (multiplied s)
 
-structure ReturnFacts {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : Prop where
+structure ReturnFacts {base : Val} (c : Invocation base) : Prop where
+  status : (finished c.cpu).regs.get .rax = 0
   memory : (finished c.cpu).mem = (multiplied c.cpu).mem
   pc : (finished c.cpu).rip = c.cpu.mem.readSize .q (stack c.cpu)
   stack : (finished c.cpu).regs.get .rsp = stack c.cpu + 8#64
   live : (finished c.cpu).ms = none
   saved : ∀ i : Fin 6, (finished c.cpu).regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
 
-private theorem finish_shape {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope)
-    (link : canonical ((multiplied c.cpu).mem.readSize .q
-      ((multiplied c.cpu).regs.get .rsp + 40#64 + 48#64)) = true) :
-    finished c.cpu = restoredState (multiplied c.cpu) 40#64 4 :=
-  return_run _ _ _ c.mul_result.live link
-
-attribute [local irreducible] multiplied finished
+attribute [local irreducible] multiplied
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 4000000 in
-theorem Invocation.return_facts {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : ReturnFacts c := by
+theorem Invocation.return_facts {base : Val} (c : Invocation base) : ReturnFacts c := by
   have saves : (multiplied c.cpu).regs.get .rsp + 40#64 = savedBase c.cpu := by
     rw [c.return_stack, locals, stack, savedBase]
     simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]
@@ -130,18 +126,16 @@ theorem Invocation.return_facts {base : Val} {nativeScope : Cpu → Crypto.Basel
   have canonicalLink : canonical ((multiplied c.cpu).mem.readSize .q ((multiplied c.cpu).regs.get .rsp + 40#64 + 48#64)) = true := by
     rw [link, c.link_value]
     exact c.returnCanonical
-  have shape : finished c.cpu = restoredState (multiplied c.cpu) 40#64 4 :=
-    finish_shape c canonicalLink
-  obtain ⟨sp, ip, mem⟩ := restored_stack_and_link (multiplied c.cpu) 40#64 4
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> rw [shape]
-  · exact mem
-  · rw [ip, link]
+  have tail : Crypto.Kzg.FrFromBytes.X86_64.Returned (multiplied c.cpu) (finished c.cpu) 0 :=
+    Crypto.Kzg.FrFromBytes.X86_64.tail_effect _ 0 (by decide) c.mul_result.live
+      (by simpa only [BitVec.add_assoc] using canonicalLink)
+  refine ⟨tail.result, tail.memory, ?_, ?_, tail.live, ?_⟩
+  · rw [tail.pc, show (multiplied c.cpu).regs.get .rsp + 88#64 = stack c.cpu by simpa only [BitVec.add_assoc] using link]
     exact c.link_value
-  · rw [sp, show (multiplied c.cpu).regs.get .rsp + 40#64 + 56#64 = ((multiplied c.cpu).regs.get .rsp + 40#64 + 48#64) + 8#64 by
+  · rw [tail.stack, show (multiplied c.cpu).regs.get .rsp + 96#64 = ((multiplied c.cpu).regs.get .rsp + 40#64 + 48#64) + 8#64 by
       simp only [BitVec.add_assoc]; rfl, link]
-  · exact (restored_live _ _ _).trans c.mul_result.live
   · intro i
-    rw [restored_register, saves]
+    rw [tail.saved, saves]
     exact c.saved_value i
 
 end Crypto.Kzg.FrFromU64.X86_64

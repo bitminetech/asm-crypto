@@ -12,34 +12,34 @@ open Crypto.Keccak256 (byteLength)
 def edgeEvents (s : Cpu) : List Event :=
   [((entered s).rip, call, [⟨true, (entered s).regs.get .rsp - 8#64, 8⟩])]
 
-structure Path {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (early middle late : List Event) : Prop where
-  entry : Replay wrapperDecoder x86Instructions base c.authority c.cpu beforeCall early (entered c.cpu)
-  child : Crypto.Kzg.FrMul.X86_64.Replay (multiplyBase base) c.authority (called c.cpu)
+structure Path {base : Val} (c : Invocation base) (early middle late : List Event) : Prop where
+  entry : Replay wrapperDecoder x86Instructions base c.serialAuthority c.cpu beforeCall early (entered c.cpu)
+  child : Crypto.Kzg.FrMul.X86_64.Replay (multiplyBase base) c.serialAuthority (called c.cpu)
     Crypto.Kzg.FrMul.X86_64.program middle (multiplied c.cpu)
-  tail : Replay wrapperDecoder x86Instructions base c.authority (multiplied c.cpu) afterCall late (finished c.cpu)
-  linked : LinkedReplay base c.authority c.cpu (early ++ edgeEvents c.cpu ++ middle ++ late) (finished c.cpu)
+  tail : Replay wrapperDecoder x86Instructions base c.serialAuthority (multiplied c.cpu) afterCall late (finished c.cpu)
+  linked : LinkedReplay base c.serialAuthority c.cpu (early ++ edgeEvents c.cpu ++ middle ++ late) (finished c.cpu)
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4000000 in
-theorem Invocation.path {base : Val} {nativeScope : Cpu → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : ∃ early middle late, Path c early middle late := by
+theorem Invocation.path {base : Val} (c : Invocation base) : ∃ early middle late, Path c early middle late := by
   have e := entry_effect c.cpu c.live
   have atEntry : c.cpu.rip = base + BitVec.ofNat 64 0 := by simpa using c.pc
-  have ready := entry_ready c.cpu c.live
-  have atCall : (entered c.cpu).rip = base + 46#64 := ready.pc.trans (congrArg (· + 46#64) c.pc)
+  have ready := entry_ready c.cpu c.live c.input_preserved
+  have atCall : (entered c.cpu).rip = base + 52#64 := ready.pc.trans (congrArg (· + 52#64) c.pc)
   obtain ⟨early, ran⟩ := wrapper_replay prefix_checked atEntry c.code c.wrapperCode c.entry_grants
     (e ▸ ready.live)
   rw [e] at ran
   let first := wrapper_linked ran
   have edge := call_replay (entered c.cpu) atCall (first.keeps_code c.wrapperCode c.code) ready.live
     c.target c.edge_grant
-  have jump : LinkedReplay base c.authority (entered c.cpu) (edgeEvents c.cpu) (called c.cpu) := by
+  have jump : LinkedReplay base c.serialAuthority (entered c.cpu) (edgeEvents c.cpu) (called c.cpu) := by
     have effect := step_call (entered c.cpu) atCall ready.live c.target
     rw [called, effect]
     exact edge
   have pre := first.append jump
   have childImage := pre.keeps_code c.calleeCode c.multiplyImage
   have childGrant : Crypto.Poly1305.X86_64.CodeAuthority Crypto.Kzg.FrMul.x86Instructions
-      (multiplyBase base) c.authority := ⟨c.calleeCode.code, c.calleeCode.separate⟩
+      (multiplyBase base) c.serialAuthority := ⟨c.calleeCode.code, c.calleeCode.separate⟩
   have childPC : (called c.cpu).rip = multiplyBase base + BitVec.ofNat 64 0 := by simpa using c.ready.pc
   obtain ⟨middle, inside⟩ := Crypto.Kzg.FrMul.X86_64.fragment_replay
     Crypto.Kzg.FrMul.X86_64.image_checked childPC childImage childGrant
@@ -58,24 +58,25 @@ private theorem wrapper_observe {base : Val} {authority : Authority} {s t : Cpu}
   | nil => rfl
   | step _ _ _ access _ _ ih => simp [observe, access, ih]
 
-def SamePublic {base : Val} {leftScope rightScope : Cpu → Crypto.Baseline.BorrowScope}
-    (a : Invocation base leftScope) (b : Invocation base rightScope) : Prop :=
+def SamePublic {base : Val}
+    (a : Invocation base) (b : Invocation base) : Prop :=
   stack a.cpu = stack b.cpu ∧ (outputRegion a.cpu).base = (outputRegion b.cpu).base ∧
+    (inputRegion a.cpu).base = (inputRegion b.cpu).base ∧
     a.cpu.mem.readSize .q (stack a.cpu) = b.cpu.mem.readSize .q (stack b.cpu)
 
 set_option maxRecDepth 18000 in
-theorem public_trace {base : Val} {leftScope rightScope : Cpu → Crypto.Baseline.BorrowScope}
-    {a : Invocation base leftScope} {b : Invocation base rightScope} (same : SamePublic a b)
+theorem public_trace {base : Val}
+    {a : Invocation base} {b : Invocation base} (same : SamePublic a b)
     {a₀ a₁ a₂ b₀ b₁ b₂ : List Event} (left : Path a a₀ a₁ a₂) (right : Path b b₀ b₁ b₂) :
     a₀ ++ edgeEvents a.cpu ++ a₁ ++ a₂ = b₀ ++ edgeEvents b.cpu ++ b₁ ++ b₂ := by
   have first := wrapper_observe left.entry
   have other := wrapper_observe right.entry
-  rw [observe_entry _ a.live, a.pc, show a.cpu.regs.get .rsp = b.cpu.regs.get .rsp from same.1] at first
+  rw [observe_entry _ a.live, a.pc, show a.cpu.regs.get .rsp = b.cpu.regs.get .rsp from same.1, show a.cpu.regs.get .rdi = b.cpu.regs.get .rdi from same.2.2.1] at first
   rw [observe_entry _ b.live, b.pc] at other
   have prefixSame := (Option.some.inj first).symm.trans (Option.some.inj other)
   have edge : edgeEvents a.cpu = edgeEvents b.cpu := by
-    have p := entry_ready a.cpu a.live
-    have q := entry_ready b.cpu b.live
+    have p := entry_ready a.cpu a.live a.input_preserved
+    have q := entry_ready b.cpu b.live b.input_preserved
     simp only [edgeEvents, p.pc, q.pc, p.stack, q.stack, a.pc, b.pc, locals, same.1]
   have spLocal : locals a.cpu = locals b.cpu := congrArg (· - 88#64) same.1
   have spNested : nestedEntry a.cpu = nestedEntry b.cpu := congrArg (· - 96#64) same.1

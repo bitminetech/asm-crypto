@@ -3277,7 +3277,7 @@ jobs:
           name: kzg-cell-challenge-equal-checked
           path: checked/checked-equal-kzg-cell-challenge.json
 
-      - name: Validate KZG scalar encoding from u64 on the seven targets
+      - name: Validate KZG scalar encoding from u64 on thirteen linked profiles
         if: >-
           matrix.shard == 0 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-u64-proofs'))

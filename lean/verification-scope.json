@@ -14703,21 +14703,96 @@
         "theorems": {
           "crypto_kzg_fr_from_u64": "Crypto.Kzg.FrFromU64.X86_64.kzg_fr_from_u64.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_from_u64"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_u64": "lean/Proofs/KzgFrFromU64/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_u64": "Crypto.Kzg.FrFromU64.ARM64.kzg_fr_from_u64.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_from_u64"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_u64": "lean/Proofs/KzgFrFromU64/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_u64": "Crypto.Kzg.FrFromU64.X86_64.kzg_fr_from_u64.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_from_u64"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_u64": "lean/Proofs/KzgFrFromU64/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_u64": "Crypto.Kzg.FrFromU64.ARM64.kzg_fr_from_u64.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_from_u64"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_u64": "lean/Proofs/KzgFrFromU64/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_u64": "Crypto.Kzg.FrFromU64.X86_64.kzg_fr_from_u64.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_from_u64"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_u64": "lean/Proofs/KzgFrFromU64/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_u64": "Crypto.Kzg.FrFromU64.ARM64.kzg_fr_from_u64.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_from_u64"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_u64": "lean/Proofs/KzgFrFromU64/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_u64": "Crypto.Kzg.FrFromU64.X86_64.kzg_fr_from_u64.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.FrFromU64.referenceBytes",
+      "entry": "EthLib.Cryptography.Bls.Fr.ofNat",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
       "modules": [
-        "lean/Reference/KzgFrFromU64.lean"
+        "lean/Reference/KzgFrFromU64.lean",
+        "lean/Reference/KzgFrInverse.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.toLE"
+      "word_layout": "8-byte little-endian input, 32-byte canonical little-endian Montgomery output"
     },
     "image": "lean/Models/KzgFrFromU64Image.lean",
     "artifact_check": "tests/runner/check_kzg_fr_from_u64_linked_images.py",
-    "runtime_binding": "The loader supplies the checked wrapper and callee images, the modulus and inverse table, the read-only R-squared multiplier and the return linkage. The register supplies the full unsigned input. The caller reserves the wrapper and nested stack frames and lends the writable 32-byte result.",
+    "runtime_binding": "The loader supplies the exact linked u64 conversion and multiplication images, scalar modulus, Montgomery inverse and R-squared. Eight aligned little-endian input bytes and 32 aligned disjoint writable result bytes are borrowed with the core ABI return linkage and stack. All inputs produce a canonical Montgomery representation that decodes to EthLib Fr.ofNat, with zero status and fixed observations.",
     "expected_manifest_variable": "KZG_FR_FROM_U64_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_FROM_U64_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-from-u64.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-from-u64.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgFrFromU64.lean"
   },
   "kzg_bit_reversal_equal": {
     "proof_id": "equal",

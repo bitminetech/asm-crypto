@@ -5022,15 +5022,17 @@ LOCAL_FUNCTION crypto_kzg_fr_from_digest
     LEAVE   0, 32
 END_FUNCTION crypto_kzg_fr_from_digest
 
-/* crypto_kzg_fr_from_u64(result, value): the u64 value in x1 as an element of Fr (Fr.ofNat). */
+/* crypto_kzg_fr_from_u64(value, result) -> status: encode a little-endian u64 as Fr. */
 LOCAL_FUNCTION crypto_kzg_fr_from_u64
     ENTER   0, 32
-    stp     x1, xzr, [sp]
+    ldr     x9, [x0]
+    stp     x9, xzr, [sp]
     stp     xzr, xzr, [sp, #16]
-    mov     x2, x0
+    mov     x2, x1
     mov     x0, sp
     adr     x1, 940f+KZG_FR_RECORD_R2
     bl      crypto_kzg_fr_mul
+    mov     x0, #CRYPTO_OK
     LEAVE   0, 32
 END_FUNCTION crypto_kzg_fr_from_u64
 
@@ -5077,7 +5079,8 @@ END_FUNCTION crypto_kzg_fr_to_bytes
  */
 .set RU_E, 0
 .set RU_W, 32
-.set RU_SIZE, 64
+.set RU_U64, 64
+.set RU_SIZE, 80
 LOCAL_FUNCTION crypto_kzg_roots_of_unity
     ENTER   0, RU_SIZE
     mov     x19, x0
@@ -5101,9 +5104,9 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     lsr     x15, x15, x9
     stp     x12, x13, [sp, #RU_E]
     stp     x14, x15, [sp, #RU_E + 16]
-    add     x0, sp, #RU_W                   /* w = 7^e */
-    mov     x1, #7
-    bl      crypto_kzg_fr_from_u64
+    mov     x9, #7                          /* w = 7^e */
+    str     x9, [sp, #RU_U64]
+    C2      crypto_kzg_fr_from_u64, sp, RU_U64, sp, RU_W
     C3      crypto_kzg_fr_pow, sp, RU_W, sp, RU_W, sp, RU_E
     SET_FR_ONE x19, 0                       /* computePowers */
     mov     x21, #1
@@ -5212,9 +5215,8 @@ LOCAL_FUNCTION crypto_kzg_fft
     lsr     x24, x24, #1
     b       1b
 5:  cbz     x22, 9f                         /* inverse: times 1 / n */
-    add     x0, sp, #KF_T
-    mov     x1, x20
-    bl      crypto_kzg_fr_from_u64
+    str     x20, [sp, #KF_SUM]
+    C2      crypto_kzg_fr_from_u64, sp, KF_SUM, sp, KF_T
     C2      crypto_kzg_fr_inverse, sp, KF_T, sp, KF_T
     mov     x25, #0
 6:  add     x0, x19, x25, lsl #5
@@ -5270,16 +5272,17 @@ END_FUNCTION crypto_kzg_shift_vals
  * n and inverse are in x1 and x3.
  */
 .set CF_F, 0
-.set CF_SIZE, 32
+.set CF_U64, 32
+.set CF_SIZE, 48
 LOCAL_FUNCTION crypto_kzg_coset_fft
     ENTER   0, CF_SIZE
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
     mov     x22, x3
-    add     x0, sp, #CF_F
-    mov     x1, #7
-    bl      crypto_kzg_fr_from_u64
+    mov     x9, #7
+    str     x9, [sp, #CF_U64]
+    C2      crypto_kzg_fr_from_u64, sp, CF_U64, sp, CF_F
     cbnz    x22, 1f
     mov     x0, x19
     mov     x1, x20
@@ -5880,16 +5883,16 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     add     x2, sp, #EV_E
     bl      crypto_kzg_fr_sub
     RMUL    sp, EV_T, sp, EV_ACC, sp, EV_E          /* acc r / 4096 */
-    add     x0, sp, #EV_ACC
-    mov     x1, #4096
-    bl      crypto_kzg_fr_from_u64
+    mov     x9, #4096
+    str     x9, [sp, #EV_E]
+    C2      crypto_kzg_fr_from_u64, sp, EV_E, sp, EV_ACC
     C2      crypto_kzg_fr_inverse, sp, EV_ACC, sp, EV_ACC
     RMUL    x19, 0, sp, EV_T, sp, EV_ACC
     LEAVE   0, EV_SIZE
 END_FUNCTION crypto_kzg_evaluate
 
 /* Retain the checked linked placement of subsequent routines and the shared pool. */
-    .rept   8
+    .rept   2
     nop
     .endr
 

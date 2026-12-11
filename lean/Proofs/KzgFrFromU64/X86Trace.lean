@@ -63,16 +63,16 @@ def fromAddresses (ops : List Instr) (pc : Val) (access : List (List DataAccess)
 
 abbrev slot (write : Bool) (s : Val) : List DataAccess := [⟨write, s, 8⟩]
 
-def entryEvents (pc sp : Val) : List Event :=
+def entryEvents (pc sp src : Val) : List Event :=
   fromAddresses beforeCall pc
     [slot true (sp - 8#64), slot true (sp - 16#64), slot true (sp - 24#64),
-     slot true (sp - 32#64), slot true (sp - 40#64), slot true (sp - 48#64), [],
+     slot true (sp - 32#64), slot true (sp - 40#64), slot true (sp - 48#64), [], slot false src,
      slot true (sp - 88#64), [], slot true (sp - 80#64), slot true (sp - 72#64),
-     slot true (sp - 64#64), [], []]
+     slot true (sp - 64#64), [], [], []]
 
 def tailEvents (pc sp : Val) : List Event :=
   fromAddresses afterCall pc
-    [[], slot false (sp + 40#64), slot false (sp + 48#64), slot false (sp + 56#64),
+    [[], [], slot false (sp + 40#64), slot false (sp + 48#64), slot false (sp + 56#64),
      slot false (sp + 64#64), slot false (sp + 72#64), slot false (sp + 80#64),
      slot false (sp + 88#64)]
 
@@ -98,16 +98,27 @@ private theorem pop_events (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms = 
 private def stackAllocate : Instr := ⟨.bin .sub .q (.reg .rsp) (.imm 40), 4⟩
 private def stackRelease : Instr := ⟨.bin .add .q (.reg .rsp) (.imm 40), 4⟩
 
-theorem observe_tail (s : Cpu) (live : s.ms = none) :
-    observe afterCall s = some (tailEvents s.rip (s.regs.get .rsp)) := by
+private theorem observe_return (s : Cpu) (live : s.ms = none) :
+    observe (returnCode 40 4) s = some (fromAddresses (returnCode 40 4) s.rip [[], slot false (stack s + 40#64),
+      slot false (stack s + 48#64), slot false (stack s + 56#64), slot false (stack s + 64#64),
+      slot false (stack s + 72#64), slot false (stack s + 80#64), slot false (stack s + 88#64)]) := by
   change observe (stackRelease :: (returnSlots.map popInstruction ++ [⟨.ret, 1⟩])) s = _
   rw [observe, show step stackRelease s = releaseFrame s 40#64 4 from release_step _ _ _ live]
   have active : (releaseFrame s 40#64 4).ms = none := live
   rw [pop_events _ _ active (by decide +kernel)]
   have ptr : stack (releaseFrame s 40#64 4) = stack s + 40#64 := by simp [stack, releaseFrame, Regs.get_set_same]
   rw [ptr]
-  simp only [stack, tailEvents, afterCall, returnCode, returnSlots, restoreEvents, popInstruction,
+  simp only [stack, returnCode, returnSlots, restoreEvents, popInstruction,
     releaseFrame, fromAddresses, List.map_cons, List.map_nil, List.cons_append, List.nil_append, BitVec.add_assoc]
+  rfl
+
+theorem observe_tail (s : Cpu) (live : s.ms = none) :
+    observe afterCall s = some (tailEvents s.rip (s.regs.get .rsp)) := by
+  let u : Cpu := {s with regs := s.regs.set .rax 0, rip := s.rip + 5#64}
+  have effect : step zeroStatus s = u := status_effect s live
+  have liveU : u.ms = none := live
+  have sp : stack u = stack s := Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp)
+  rw [afterCall, observe, effect, observe_return _ liveU, sp]
   rfl
 
 private theorem push_events (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms = none) :
@@ -121,32 +132,32 @@ private theorem push_events (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms =
     have live' : (saveRegister s (r,n)).ms = none := live
     rw [ih _ live']
     have ptr : stack (saveRegister s (r,n)) = stack s - 8#64 := by
-      simp [stack, saveRegister, Regs.get_set_same]
+      simp [stack, saveRegister, Regs.get_set_same, Regs.get_set_ne]
     rw [ptr]
     rfl
 
-private def operandEvents (pc sp : Val) : List Event :=
-  fromAddresses prepareOperands pc [slot true sp, [], slot true (sp + 8#64),
-    slot true (sp + 16#64), slot true (sp + 24#64), [], []]
+private def operandEvents (pc sp src : Val) : List Event :=
+  fromAddresses prepareOperands pc [slot false src, slot true sp, [], slot true (sp + 8#64),
+    slot true (sp + 16#64), slot true (sp + 24#64), [], [], []]
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6000000 in
 private theorem observe_operands (s : Cpu) (live : s.ms = none) :
-    observe prepareOperands s = some (operandEvents s.rip (s.regs.get .rsp)) := by
-  have shape : prepareOperands = [saveWord .rsp 0 .rsi 4, clear, saveWord .rsp 8 .rax 5,
+    observe prepareOperands s = some (operandEvents s.rip (s.regs.get .rsp) (s.regs.get .rdi)) := by
+  have shape : prepareOperands = [loadValue, saveWord .rsp 0 .rax 4, clear, saveWord .rsp 8 .rax 5,
       saveWord .rsp 16 .rax 5, saveWord .rsp 24 .rax 5,
-      ⟨.lea .q .rsi { base := some .rsp, disp := 0#64 }, 4⟩, poolAddress] := rfl
+      moveDestination, ⟨.lea .q .rdi { base := some .rsp, disp := 0#64 }, 4⟩, poolAddress] := rfl
   rw [operandEvents, shape]
-  simp only [observe, fromAddresses, save_word_effect, clear_effect, lea_stack, locate_pool, live,
+  simp only [observe, fromAddresses, save_word_effect, load_effect, destination_effect, clear_effect, lea_stack, locate_pool, live,
     BitVec.add_assoc]
   simp [localAccesses, Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
-    dataAccesses, Crypto.X86_64.operandAccess, saveWord, clear, poolAddress, Ea.addr, Ea.offset,
+    dataAccesses, Crypto.X86_64.operandAccess, saveWord, clear, loadValue, moveDestination, poolAddress, Ea.addr, Ea.offset,
     slot, fromReg, Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc]
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 4000000 in
 theorem observe_entry (s : Cpu) (live : s.ms = none) :
-    observe beforeCall s = some (entryEvents s.rip (s.regs.get .rsp)) := by
+    observe beforeCall s = some (entryEvents s.rip (s.regs.get .rsp) (s.regs.get .rdi)) := by
   have split : prologue = saveSlots.map (fun (r,n) => ⟨.push .q (.reg r), n⟩) ++ [stackAllocate] := rfl
   have pushes := Crypto.HMACSHA256.X86_64.run_save_registers saveSlots s live
   change execute (saveSlots.map (fun (r,n) => ⟨.push .q (.reg r), n⟩)) s = _ at pushes
@@ -154,10 +165,10 @@ theorem observe_entry (s : Cpu) (live : s.ms = none) :
     simp only [saveSlots, List.foldl_cons, List.foldl_nil, saveRegister, BitVec.add_assoc]
     rfl
   have active : (framed s).ms = none := live
-  rw [beforeCall, observe_append, framed_effect s live, observe_operands _ active, framed_pc, framed_stack,
+  rw [beforeCall, observe_append, framed_effect s live, observe_operands _ active, framed_pc, framed_stack, framed_reg _ .rdi (by decide),
     split, observe_append, push_events _ _ live, pushes]
   change some (saveEvents s.rip (stack s) saveSlots ++ [((saveSlots.foldl saveRegister s).rip, stackAllocate, [])] ++
-    operandEvents (s.rip + 14#64) (locals s)) = _
+    operandEvents (s.rip + 14#64) (locals s) (s.regs.get .rdi)) = _
   rw [prefixPC]
   simp only [entryEvents, beforeCall, prologue, saveSlots, fromAddresses, List.map_cons, List.map_nil,
     List.cons_append, List.nil_append, operandEvents, saveEvents, locals, stack, BitVec.sub_sub, BitVec.add_assoc]

@@ -75,18 +75,21 @@ def framed (s : CPU) : CPU :=
 
 def inputWord (value : Addr) (i : Nat) : Addr := if i = 0 then value else 0
 
+def inputValue (s : CPU) : Addr := s.mem.read64 (s.reg 10#5)
+
 def literal (s : CPU) : CPU :=
-  {((s.put 11#5 (s.reg 2#5)).put 12#5 (s.pc + BitVec.ofNat 64 (riscvR2Offset - 28))) with
-    pc := s.pc + 22#64
-    mem := writeWords s.mem (s.reg 2#5) (inputWord (s.reg 11#5)) 4}
+  {(((s.put 5#5 (inputValue s)).put 12#5 (s.reg 11#5)).put 10#5 (s.reg 2#5)).put
+      11#5 (s.pc + BitVec.ofNat 64 (riscvR2Offset - 28)) with
+    pc := s.pc + 24#64
+    mem := writeWords s.mem (s.reg 2#5) (inputWord (inputValue s)) 4}
 
 set_option maxRecDepth 12000 in
 theorem literal_effect (s : CPU) : execute prepareOperands s = literal s := by
   have zero (a : Addr) : a + (0 : Addr) = a := BitVec.add_zero a
   have start : s.reg 0#5 = 0#64 := Crypto.RISCV64.reg_zero s
-  simp (config := {decide := true}) [prepareOperands, execute, literal, scalar, Op.step,
+  simp (config := {decide := true}) [prepareOperands, loadInput, execute, literal, inputValue, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
-    Crypto.RISCV64.Width.store, inputWord, riscvR2Offset, writeWords, BitVec.add_assoc, zero, start]
+    Crypto.RISCV64.Width.load, Crypto.RISCV64.Width.store, inputWord, riscvR2Offset, writeWords, BitVec.add_assoc, zero, start]
   simp only [CPU.advance, CPU.put, CPU.write, Vector.set_set, BitVec.add_assoc] <;> rfl
 
 def entered (s : CPU) := literal (framed s)
@@ -96,11 +99,11 @@ theorem entry_effect (s : CPU) : execute beforeCall s = entered s := by
   rfl
 
 def multiplyBase (base : Addr) : Addr := base + BitVec.ofInt 64 riscvFrMulDelta
-def continueAt (base : Addr) : Addr := base + 54#64
+def continueAt (base : Addr) : Addr := base + 56#64
 
 def called (s : CPU) := call.step (entered s)
 
-theorem call_effect (base : Addr) (s : CPU) (atCall : s.pc = base + 50#64) :
+theorem call_effect (base : Addr) (s : CPU) (atCall : s.pc = base + 52#64) :
     call.step s = {s.put 1#5 (continueAt base) with pc := multiplyBase base} := by
   change {s.put 1#5 (s.pc + 4#64) with
     pc := s.pc + BitVec.ofInt 64 (riscvFrMulDelta - riscvCallOffset)} = _

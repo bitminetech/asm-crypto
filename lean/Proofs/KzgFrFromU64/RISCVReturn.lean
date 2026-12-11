@@ -104,11 +104,11 @@ theorem frame_held (s : CPU) (i : Fin 13) :
 
 def multiplied (s : CPU) := execute Crypto.Kzg.FrMul.RISCV64.program (called s)
 
-theorem Invocation.native_mul {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
+theorem Invocation.native_mul {base : Addr} (c : Invocation base) :
     ∃ output : Words, Crypto.Kzg.FrMul.RISCV64.SerialResult (called c.cpu) (multiplied c.cpu) output :=
   Crypto.Kzg.FrMul.RISCV64.serial_effect _ c.multiply_inputs
 
-theorem Invocation.mul_pc {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
+theorem Invocation.mul_pc {base : Addr} (c : Invocation base) (w : Words)
     (h : Crypto.Kzg.FrMul.RISCV64.SerialResult (called c.cpu) (multiplied c.cpu) w) :
     (multiplied c.cpu).pc = continueAt base := by
   have pc : (multiplied c.cpu).pc = (called c.cpu).reg 1#5 &&& ~~~(1 : Addr) := h.pc
@@ -117,21 +117,41 @@ theorem Invocation.mul_pc {base : Addr} {nativeScope : CPU → Crypto.Baseline.B
   unfold continueAt
   rw [BitVec.toNat_add]
   have even := c.codeAlign
-  change (base.toNat + 54) % (2^64) % 2 = 0
+  change (base.toNat + 56) % (2^64) % 2 = 0
   omega
+
+def reported (s : CPU) : CPU := (s.put 10#5 0).advance 2
+
+theorem report_effect (s : CPU) : zeroStatus.step s = reported s := by
+  simp [zeroStatus, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+    Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
+    CPU.reg, CPU.put, CPU.advance, reported]
+
+theorem reported_stack (s : CPU) : (reported s).reg 2#5 = s.reg 2#5 := by
+  simp [reported, CPU.reg, CPU.advance, CPU.put]
+
+theorem reported_memory (s : CPU) : (reported s).mem = s.mem := rfl
+
+theorem return_status (s : CPU) : (afterFrame (reported s)).reg 10#5 = 0 := by
+  simp [afterFrame, restoredWords, saved, loadWord, CPU.reg, CPU.put, CPU.advance, reported]
 
 def finished (s : CPU) : CPU := execute afterCall (multiplied s)
 
-theorem Invocation.finished_memory {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
-    (finished c.cpu).mem = (multiplied c.cpu).mem := by
-  change (execute epilogue (multiplied c.cpu)).mem = _
-  rw [frame_exit, after_frame_memory]
+theorem finished_shape (s : CPU) : finished s = afterFrame (reported (multiplied s)) := by
+  have split : afterCall = [zeroStatus] ++ epilogue := rfl
+  unfold finished
+  rw [split, execute_append]
+  change execute epilogue (zeroStatus.step (multiplied s)) = _
+  rw [report_effect, frame_exit]
 
-theorem Invocation.finished_sp {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (w : Words)
+theorem Invocation.finished_memory {base : Addr} (c : Invocation base) :
+    (finished c.cpu).mem = (multiplied c.cpu).mem := by
+  rw [finished_shape, after_frame_memory, reported_memory]
+
+theorem Invocation.finished_sp {base : Addr} (c : Invocation base) (w : Words)
     (h : Crypto.Kzg.FrMul.RISCV64.SerialResult (called c.cpu) (multiplied c.cpu) w) :
     (finished c.cpu).reg 2#5 = c.cpu.reg 2#5 := by
-  change (execute epilogue (multiplied c.cpu)).reg 2#5 = _
   have sp : (multiplied c.cpu).reg 2#5 = (called c.cpu).reg 2#5 := h.stack
-  rw [frame_exit, restored_stack, sp, (prepared c).sp, frameBase, BitVec.sub_add_cancel]
+  rw [finished_shape, restored_stack, reported_stack, sp, (prepared c).sp, frameBase, BitVec.sub_add_cancel]
 
 end Crypto.Kzg.FrFromU64.RISCV64

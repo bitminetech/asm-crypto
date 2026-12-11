@@ -40,15 +40,30 @@ private theorem save_bound (s : CPU) (p : Addr) (past : 144 ≤ (p - frameBase s
   simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
   omega
 
+theorem input_preserved {base : Addr} (c : Invocation base) :
+    inputValue (framed c.cpu) = inputValue c.cpu := by
+  have source : (framed c.cpu).reg 10#5 = c.cpu.reg 10#5 := by simp [framed, CPU.reg, CPU.put]
+  unfold inputValue
+  rw [source]
+  change (frameMemory c.cpu).read64 (c.cpu.reg 10#5) = _
+  apply read64_eq_of_cells
+  intro j
+  have inside := caller_region_contains_offset (inputRegion c.cpu) c.inputValid j.val j.isLt
+  have outside : ¬ (localRegion c.cpu).Contains ((inputRegion c.cpu).base + BitVec.ofNat 64 j.val) :=
+    fun loc => c.stackInput _ ⟨c.local_region.2 _ loc, inside⟩
+  rw [frame_words]
+  exact writeWords_outside _ _ _ _ _
+    (save_bound _ _ (caller_outside_delta _ c.local_region.1 _ outside))
+
 theorem Prepared.outside {s : CPU} {base : Addr} (r : Prepared s base) (p : Addr)
     (past : 144 ≤ (p - frameBase s).toNat) : (called s).mem.cells p = s.mem.cells p := by
   rw [r.memory, writeWords_outside _ _ _ _ _ (by omega), frame_words,
     writeWords_outside _ _ _ _ _ (save_bound s p past)]
 
 theorem Prepared.literal_words {s : CPU} {base : Addr} (r : Prepared s base) :
-    readLimbs (called s).mem (frameBase s) = (⟨s.reg 11#5, 0#64, 0#64, 0#64⟩ : Words) := by
+    readLimbs (called s).mem (frameBase s) = (⟨inputValue (framed s), 0#64, 0#64, 0#64⟩ : Words) := by
   rw [r.memory]
-  have read (i : Fin 4) := writeWords_word (frameMemory s) (frameBase s) (inputWord (s.reg 11#5)) 4 i.val i.isLt (by decide)
+  have read (i : Fin 4) := writeWords_word (frameMemory s) (frameBase s) (inputWord (inputValue (framed s))) 4 i.val i.isLt (by decide)
   have zero := read 0
   have one := read 1
   have two := read 2
@@ -63,7 +78,7 @@ theorem Prepared.nested_stack {s : CPU} {base : Addr} (r : Prepared s base) :
   rw [r.sp, frameBase, BitVec.sub_sub]
   rfl
 
-theorem Invocation.nested_region {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
+theorem Invocation.nested_region {base : Addr} (c : Invocation base) :
     let r := Crypto.Kzg.FrMul.RISCV64.stackRegion (called c.cpu)
     r.Valid ∧ (∀ p, r.Contains p → (stackRegion c.cpu).Contains p) := by
   dsimp only
@@ -82,7 +97,7 @@ attribute [local irreducible] called savedMemory
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 3000000 in
-private theorem read_outside {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (r : Region)
+private theorem read_outside {base : Addr} (c : Invocation base) (r : Region)
     (region : r.Valid) (disjoint : (stackRegion c.cpu).Disjoint r) (off : Nat) (fits : off + 8 ≤ r.bytes) :
     (savedMemory (called c.cpu)).read64 (r.base + BitVec.ofNat 64 off) =
       c.cpu.mem.read64 (r.base + BitVec.ofNat 64 off) := by
@@ -101,7 +116,7 @@ private theorem read_outside {base : Addr} {nativeScope : CPU → Crypto.Baselin
   exact (save_outside _ c.nested_region.1 _ noChild).trans
     (ready.outside _ (caller_outside_delta _ c.local_region.1 _ noOuter))
 
-theorem Invocation.preserved_limbs {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) (r : Region) (extent : 32 ≤ r.bytes)
+theorem Invocation.preserved_limbs {base : Addr} (c : Invocation base) (r : Region) (extent : 32 ≤ r.bytes)
     (valid : r.Valid) (apart : (stackRegion c.cpu).Disjoint r) :
     readLimbs (savedMemory (called c.cpu)) r.base = readLimbs c.cpu.mem r.base := by
   have low := read_outside c r valid apart 0 (by omega)
@@ -110,7 +125,7 @@ theorem Invocation.preserved_limbs {base : Addr} {nativeScope : CPU → Crypto.B
   rw [low, read_outside c r valid apart 8 (by omega), read_outside c r valid apart 16 (by omega),
     read_outside c r valid apart 24 (by omega)]
 
-theorem literal_region {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
+theorem literal_region {base : Addr} (c : Invocation base) :
     (⟨frameBase c.cpu, 32⟩ : Region).Valid ∧
       (Crypto.Kzg.FrMul.RISCV64.stackRegion (called c.cpu)).Disjoint ⟨frameBase c.cpu, 32⟩ := by
   rw [(prepared c).nested_stack]
@@ -126,13 +141,13 @@ theorem literal_region {base : Addr} {nativeScope : CPU → Crypto.Baseline.Borr
       ((frameBase c.cpu).toNat ≤ p.toNat ∧ p.toNat < (frameBase c.cpu).toNat + 32) at hit
     omega
 
-private theorem constant_spot {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) :
+private theorem constant_spot {base : Addr} (c : Invocation base) :
     Crypto.Kzg.FrMul.RISCV64.poolAddress (called c.cpu) = (constantRegion base).base := by
   unfold Crypto.Kzg.FrMul.RISCV64.poolAddress
   rw [(prepared c).pc]
   rfl
 
-theorem Invocation.multiply_inputs {base : Addr} {nativeScope : CPU → Crypto.Baseline.BorrowScope} (c : Invocation base nativeScope) : Inputs (called c.cpu) := by
+theorem Invocation.multiply_inputs {base : Addr} (c : Invocation base) : Inputs (called c.cpu) := by
   have ready := prepared c
   have constantApart : (stackRegion c.cpu).Disjoint (constantRegion base) :=
     fun p ⟨outer, pool⟩ => c.scopeSeparated p (.inr (.inl pool)) (.inr outer)
@@ -141,7 +156,7 @@ theorem Invocation.multiply_inputs {base : Addr} {nativeScope : CPU → Crypto.B
     exact (c.preserved_limbs _ (by change 32 ≤ 40; decide) c.constantValid constantApart).trans c.constants
   · rw [constant_spot c]
     exact (read_outside c _ c.constantValid constantApart 32 (by change 40 ≤ 40; decide)).trans c.inverse
-  · change (readLimbs (savedMemory (called c.cpu)) ((called c.cpu).reg 12#5)).value < modulus
+  · change (readLimbs (savedMemory (called c.cpu)) ((called c.cpu).reg 11#5)).value < modulus
     rw [ready.right]
     rw [c.preserved_limbs _ (by change 32 ≤ 32; decide) c.radixValid c.stackRadix, c.radix]
     exact radix_squared_canonical

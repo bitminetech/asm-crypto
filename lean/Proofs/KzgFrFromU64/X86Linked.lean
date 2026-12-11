@@ -111,7 +111,7 @@ theorem LinkedReplay.append {base : Val} {authority : Authority} {s t u : Cpu}
   | step live fetched form observed grants _ ih => exact .step live fetched form observed grants (ih other)
 
 theorem call_replay {base : Val} {authority : Authority}
-    (s : Cpu) (site : s.rip = base + 46#64) (code : loaded x86Instructions base s)
+    (s : Cpu) (site : s.rip = base + 52#64) (code : loaded x86Instructions base s)
     (live : s.ms = none) (target : canonical (multiplyBase base) = true)
     (grants : PermittedAccesses authority s call [⟨true, s.regs.get .rsp - 8#64, 8⟩]) :
     LinkedReplay base authority s [(s.rip, call, [⟨true, s.regs.get .rsp - 8#64, 8⟩])]

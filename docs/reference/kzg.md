@@ -955,52 +955,56 @@ wrapper and callee stack frames.
 
 ## Function `crypto_kzg_fr_from_u64`
 
-Writes the value as an element of Fr (`Fr.ofNat`).
+Converts an unsigned 64-bit integer to the canonical Montgomery representation of `Fr.ofNat`.
 
 ### Signature
 
 ```
-crypto_kzg_fr_from_u64(result, value) -> nothing
+crypto_kzg_fr_from_u64(value, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
-| `value` | input | u64 in a register |
+| `value` | input | Eight little-endian bytes at an eight-byte-aligned address |
+| `result` | output | 32-byte `FrElement` at an eight-byte-aligned address |
+
+### Returns
+
+`CRYPTO_OK` (0) for every input value. Success initializes all 32 output bytes.
+
+### Caller must
+
+- Provide the full readable input and writable result buffers. Keep the result disjoint from the input, stack, code, and constants. Keep the input outside the writable stack frame.
 
 ### Function does
 
-- Computes value * 2^512 / 2^256 mod r with a Montgomery product.
+- Calls the linked `crypto_kzg_fr_mul` with the zero-extended input and the scalar field's Montgomery radix squared.
 
 ### Function never
 
-- Writes more than `result` and its own stack.
-- Makes an OS call.
+- Changes the input, writes outside the result and its stack, or makes OS calls.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Reserve 136 writable bytes below the x86-64 stack pointer and a separate eight-byte readable return slot. Reserve 128 writable stack bytes on ARM64 and 224 on RISC-V. These bounds include the multiplication call.
+
+### Reference
+
+- [Pinned EthLib Fr](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Fr.lean).
+- [Montgomery encoding and inverse-radix decode](../../lean/Reference/KzgFrFromU64.lean).
+
+### Proofs
+
+- [equal](../../tests/runner/lean/ExpectedKzgFrFromU64.lean) proves the success status, canonical output, and agreement with `Fr.ofNat` after the actual `FrInverse.decode`. The instruction and address trace is independent of the input contents. The proof uses the original caller state and memory schedule.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_fr_from_u64`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `value`.
-
-### Reference and proof
-
-- [Lean Montgomery encoding reference](../../lean/Reference/KzgFrFromU64.lean).
-- [ARM64 equal statement](../../lean/Proofs/KzgFrFromU64/ARMEqual.lean).
-- [x86-64 equal statement](../../lean/Proofs/KzgFrFromU64/X86Equal.lean).
-- [RV64 equal statement](../../lean/Proofs/KzgFrFromU64/RISCVEqual.lean).
-
-The proof covers every unsigned 64-bit register value and checks the linked
-Montgomery multiplication call against its independent little-endian
-reference. The writable memory footprint includes the result and the
-wrapper and callee stack frames.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `value`, `result`.
 
 ## Function `crypto_kzg_fr_canonical`
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind Fr u64 encoding and its checked Montgomery multiply in all seven targets."""
+"""Bind Fr u64 encoding and its checked Montgomery multiply in all thirteen profiles."""
 
 import argparse
 import hashlib
@@ -12,7 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
 import check_kzg_fr_mul_linked_images as fr
 from check_x25519_add_linked_images import archive_binding, macho_code_at, object_text, pe_code_at, symbol
 
@@ -23,9 +23,9 @@ PUBLIC = "crypto_kzg_recover_cells_and_kzg_proofs"
 CALLEE = "crypto_kzg_fr_mul"
 MEMBER = "bls12381.o"
 LAYOUT = {
-    "arm64": ("arm64", 183, 88, 52, 4),
-    "x86_64": ("x86", 62, 66, 46, 5),
-    "riscv64": ("riscv", 243, 84, 50, 4),
+    "arm64": ("arm64", 183, 96, 56, 4),
+    "x86_64": ("x86", 62, 77, 52, 5),
+    "riscv64": ("riscv", 243, 88, 52, 4),
 }
 
 
@@ -66,27 +66,25 @@ def call_target(code, base, isa):
     return base + offset + displacement
 
 
-POOL_SITES = {"arm64": 44, "x86_64": 39, "riscv64": 38}
+POOL_SITES = {"arm64": 52, "x86_64": 45, "riscv64": 44}
 R2 = (2**512 % fr.P).to_bytes(32, "little")
 
 
 def r2_target(code, base, isa):
     off = POOL_SITES[isa]
     if isa == "x86_64":
-        require(code[off:off + 3] == bytes.fromhex("488d15"), "expected RIP-relative LEA into RDX")
+        require(code[off:off + 3] == bytes.fromhex("488d35"), "expected RIP-relative LEA into RSI")
         return base + off + 7 + int.from_bytes(code[off + 3:off + 7], "little", signed=True)
-    first, second = struct.unpack_from("<II", code, off)
+    first, = struct.unpack_from("<I", code, off)
     if isa == "arm64":
-        require(first & 0x9f00001f == 0x10000002, "expected ADR of the scalar record into x2")
-        require(second == 0x91012042, "expected ADD x2, x2, #72")
+        require(first & 0x9f00001f == 0x10000001, "expected ADR of R2 into x1")
         displacement = fr.signed(((first >> 5 & 0x7ffff) << 2) | (first >> 29 & 3), 21)
     else:
-        third, = struct.unpack_from("<I", code, off + 8)
-        require(first & 0xfff == 0x617 and second & 0xfffff == 0x60613,
-                "expected AUIPC/ADDI into a2")
-        require(third == 0x04860613, "expected ADDI a2, a2, 72")
+        second, = struct.unpack_from("<I", code, off + 4)
+        require(first & 0xfff == 0x597 and second & 0xfffff == 0x58593,
+                "expected AUIPC/ADDI into a1")
         displacement = fr.signed(first >> 12, 20) * 4096 + fr.signed(second >> 20, 12)
-    return base + off + displacement + 72
+    return base + off + displacement
 
 
 def object_provenance(obj, os_name, isa, linked, nm, objdump):
@@ -112,8 +110,10 @@ def object_provenance(obj, os_name, isa, linked, nm, objdump):
                        subprocess.check_output([nm, "-an", obj], text=True).splitlines()
                        if re.match(r"^[0-9a-f]+ [a-zA-Z] ", row))
         require(symbols[relocations[2][2]] == entry + pool, f"{obj}: incorrect paired relocation site")
-        record = symbols[relocations[0][2]]
-        require(raw[pool:pool + 8] == bytes.fromhex("1706000013060600"), f"{obj}: invalid pool relocation pair")
+        record_symbol, addend = relocations[0][2].split("+")
+        require(int(addend, 0) == 72, f"{obj}: R2 relocation addend differs")
+        record = symbols[record_symbol]
+        require(raw[pool:pool + 8] == bytes.fromhex("9705000093850500"), f"{obj}: invalid pool relocation pair")
         require(raw[site:site + 8] == bytes.fromhex("97000000e7800000"), f"{obj}: invalid callable pair")
         candidate[pool:pool + 8] = raw[pool:pool + 8]
         candidate[site:site + width] = raw[site:site + 8]
@@ -169,7 +169,7 @@ def check_linked(path, os_name, isa, nm):
 
 
 def check_callee(path, os_name, isa, base, model):
-    operations, delta = model
+    operations, delta, *_ = model
     callee_len = fr.LAYOUT[isa][1]
     if os_name == "linux":
         callee = fr.elf_executable_bytes(path, base, callee_len)
@@ -187,58 +187,59 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
     fr_receipts, fr_models = fr.verify(build, nm, objdump, lld, lld_link, ld64)
     receipts, models = {}, {}
     with TemporaryDirectory() as temp:
-        for isa, (_, _, size, call, width) in LAYOUT.items():
-            for os_name in ("linux",) if isa == "riscv64" else ("linux", "windows", "macos"):
-                target = f"{os_name}-{isa}"
-                folder = build / target
-                obj, archive = folder / MEMBER, folder / "libasm-crypto.a"
-                public = "_" + PUBLIC if os_name == "macos" else PUBLIC
-                raw_archive, standalone = archive.read_bytes(), obj.read_bytes()
-                require(archive_object(raw_archive, MEMBER) == standalone, f"{target}: archive member differs")
-                member = archive_binding(os_name, raw_archive, standalone, public.encode(), MEMBER)
-                probe = Path(temp) / target
-                if os_name == "linux":
-                    command = [lld, f"--entry={public}", "-Ttext=0x220000", "-o", probe, archive]
-                    runner = folder / "runner"
-                elif os_name == "windows":
-                    cpu = "arm64" if isa == "arm64" else "x64"
-                    command = [lld_link, f"/machine:{cpu}", f"/entry:{public}", "/subsystem:console",
-                               "/nodefaultlib", "/timestamp:0", "/debug:dwarf", f"/out:{probe}", archive]
-                    runner = folder / "runner.exe"
-                else:
-                    command = [ld64, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
-                               "-no_uuid", "-e", public, "-u", public, "-o", probe, archive]
-                    runner = None
-                subprocess.run(command, check=True)
-                entry, code, delta = check_linked(probe, os_name, isa, nm)
-                object_provenance(obj, os_name, isa, code, nm, objdump)
-                r2_address = r2_target(code, entry, isa)
-                require(r2_address == entry + delta + fr_models[isa][1] + 72,
-                        f"{target}: the wrapper must use the R2 of its callee's modulus record")
-                require(r2_bytes(probe, os_name, isa, r2_address) == R2, f"{target}: incorrect linked R2")
-                operations = fr.chunks(probe, entry, code, isa, objdump)
-                require(models.setdefault(isa, (operations, delta, r2_address - entry)) == (operations, delta, r2_address - entry),
-                        f"{target}: Fr canonical image or callee placement differs within its ISA")
-                check_callee(probe, os_name, isa, entry + delta, fr_models[isa])
-                tail = {}
+        for target, child in fr_receipts.items():
+            os_name, isa = target.removesuffix("-sha").split("-", 1)
+            variant = "-sha" if target.endswith("-sha") else ""
+            _, _, size, call, width = LAYOUT[isa]
+            member_name = "bls12381x.o" if isa == "x86_64" and variant else MEMBER
+            folder = build / f"{os_name}-{isa}"
+            obj, archive = folder / member_name, folder / f"libasm-crypto{variant}.a"
+            public = "_" + PUBLIC if os_name == "macos" else PUBLIC
+            raw_archive, standalone = archive.read_bytes(), obj.read_bytes()
+            member = archive_binding(os_name, raw_archive, standalone, public.encode(), member_name)
+            probe = Path(temp) / target
+            if os_name == "linux":
+                command = [lld, f"--entry={public}", "-Ttext=0x220000", "-o", probe, archive]
+                runner = folder / f"runner{variant}"
+            elif os_name == "windows":
+                cpu = "arm64" if isa == "arm64" else "x64"
+                command = [lld_link, f"/machine:{cpu}", f"/entry:{public}", "/subsystem:console",
+                           "/nodefaultlib", "/timestamp:0", "/debug:dwarf", f"/out:{probe}", archive]
+                runner = folder / f"runner{variant}.exe"
+            else:
+                command = [ld64, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
+                           "-no_uuid", "-e", public, "-u", public, "-o", probe, archive]
+                runner = None
+            subprocess.run(command, check=True)
+            entry, code, delta = check_linked(probe, os_name, isa, nm)
+            object_provenance(obj, os_name, isa, code, nm, objdump)
+            r2_address = r2_target(code, entry, isa)
+            require(r2_address == entry + delta + fr_models[isa][1] + 72,
+                    f"{target}: the wrapper must use the R2 of its callee's modulus record")
+            require(r2_bytes(probe, os_name, isa, r2_address) == R2, f"{target}: incorrect linked R2")
+            operations = fr.chunks(probe, entry, code, isa, objdump)
+            require(models.setdefault(isa, (operations, delta, r2_address - entry)) == (operations, delta, r2_address - entry),
+                    f"{target}: Fr u64 encoding image or callee placement differs within its ISA")
+            check_callee(probe, os_name, isa, entry + delta, fr_models[isa])
+            tail = {}
+            if isa == "riscv64":
+                tail["relink_return_fetch_suffix"] = fr.elf_executable_bytes(probe, entry + size, 2).hex()
+            if runner is not None:
+                actual, actual_code, actual_delta = check_linked(runner, os_name, isa, nm)
+                require((actual_code, actual_delta) == (code, delta), f"{target}: runner differs from relink")
+                check_callee(runner, os_name, isa, actual + delta, fr_models[isa])
+                require(r2_bytes(runner, os_name, isa, actual + r2_address - entry) == R2,
+                        f"{target}: runner R2 differs")
                 if isa == "riscv64":
-                    tail["relink_return_fetch_suffix"] = fr.elf_executable_bytes(probe, entry + size, 2).hex()
-                if runner is not None:
-                    actual, actual_code, actual_delta = check_linked(runner, os_name, isa, nm)
-                    require((actual_code, actual_delta) == (code, delta), f"{target}: runner differs from relink")
-                    check_callee(runner, os_name, isa, actual + delta, fr_models[isa])
-                    require(r2_bytes(runner, os_name, isa, actual + r2_address - entry) == R2,
-                            f"{target}: runner R2 differs")
-                    if isa == "riscv64":
-                        tail["runner_return_fetch_suffix"] = fr.elf_executable_bytes(runner, actual + size, 2).hex()
-                receipts[target] = {
-                    "archive_member_entry": member, "object_sha256": digest(standalone),
-                    "archive_sha256": digest(raw_archive), "relink_sha256": digest(probe.read_bytes()),
-                    "instruction_sha256": digest(code), "callee_delta": delta,
-                    "callee_receipt": fr_receipts[target], "r2_delta": r2_address - entry,
-                    "r2_sha256": digest(R2), **tail,
-                    **({"runner_sha256": digest(runner.read_bytes())} if runner is not None else {}),
-                }
+                    tail["runner_return_fetch_suffix"] = fr.elf_executable_bytes(runner, actual + size, 2).hex()
+            receipts[target] = {
+                "archive_member_entry": member, "object_sha256": digest(standalone),
+                "archive_sha256": digest(raw_archive), "relink_sha256": digest(probe.read_bytes()),
+                "instruction_sha256": digest(code), "callee_delta": delta,
+                "callee_receipt": child, "r2_delta": r2_address - entry,
+                "r2_sha256": digest(R2), **tail,
+                **({"runner_sha256": digest(runner.read_bytes())} if runner is not None else {}),
+            }
     return receipts, models, fr_models
 
 

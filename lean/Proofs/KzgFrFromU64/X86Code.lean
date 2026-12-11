@@ -14,16 +14,20 @@ open Crypto.HMACSHA256.X86_64 (saveSlots returnCode)
 def prologue : List Instr := saveSlots.map (fun (reg, len) => ⟨.push .q (.reg reg), len⟩) ++
   [⟨.bin .sub .q (.reg .rsp) (.imm 40), 4⟩]
 
+def loadValue : Instr := ⟨.mov .q (.reg .rax) (.mem (fromReg .rdi)), 3⟩
+def moveDestination : Instr := ⟨.mov .q (.reg .rdx) (.reg .rsi), 3⟩
+def zeroStatus : Instr := ⟨.mov .d (.reg .rax) (.imm 0), 5⟩
+def poolAddress : Instr :=
+  ⟨.lea .q .rsi {ripRel := true, disp := BitVec.ofNat 64 (x86R2Offset - x86CallOffset)}, 7⟩
 def prepareOperands : List Instr :=
-  [saveWord .rsp 0 .rsi 4,
+  [loadValue, saveWord .rsp 0 .rax 4,
    ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩,
    saveWord .rsp 8 .rax 5, saveWord .rsp 16 .rax 5, saveWord .rsp 24 .rax 5,
-   ⟨.lea .q .rsi (fromReg .rsp), 4⟩,
-   ⟨.lea .q .rdx { ripRel := true, disp := BitVec.ofNat 64 (x86R2Offset - x86CallOffset) }, 7⟩]
+   moveDestination, ⟨.lea .q .rdi (fromReg .rsp), 4⟩, poolAddress]
 
 def beforeCall : List Instr := prologue ++ prepareOperands
 def call : Instr := ⟨.call (.rel (BitVec.ofInt 64 (x86FrMulDelta - (x86CallOffset + 5)))), 5⟩
-def afterCall : List Instr := returnCode 40 4
+def afterCall : List Instr := zeroStatus :: returnCode 40 4
 def program : List Instr := beforeCall ++ [call] ++ afterCall
 
 theorem call_offset : (beforeCall.map Instr.len).sum = x86CallOffset := by decide +kernel
