@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.RISCV64FreshDirectResult
 import Proofs.SHA512Update.RISCV64FreshShortResult
 
 namespace Crypto.SHA512Update.RISCV64
@@ -132,6 +133,23 @@ theorem CallerMemory.fresh_short_scheduled {base s message extent}
       (readInput final.mem ctx).chain = ethLibChain input message.bytes.data ∧
       (∀ p, scope.shared p → ¬ scope.exclusive p → final.mem.cells p = actual.mem.cells p) := by
   obtain ⟨path, abi, result, ethereum, _⟩ := c.fresh_short_result fresh short fit
+  exact c.transport_result path abi fit result ethereum env tick actual same machine board initial
+
+theorem CallerMemory.fresh_direct_scheduled {base s message extent}
+    (c : CallerMemory base s message extent) (fresh : fill s = 0#64) (active : freshCount s ≠ 0#64)
+    (fit : (readInput s.mem (s.reg 10#5)).count.toNat + message.bytes.size < 2^64)
+    (env : MemorySchedule (updateScope base s extent).protected) (tick : Nat) (actual : CPU)
+    (same : BorrowAgreement (updateScope base s extent).protected s (view (updateScope base s extent) actual))
+    (machine : Machine) (board : ScalarBoard machine) (initial : StateAgrees machine actual) :
+    let scope := updateScope base s extent
+    let ctx := s.reg 10#5
+    let input := readInput s.mem ctx
+    ∃ events next final, OpSchedule nativeInstruction NativeOp.width NativeOp.step NativeOp.accesses env
+      tick machine actual events next final ∧ StateAgrees next final ∧ SystemRegistersAgree machine next ∧
+      CallerABI actual final ∧ StateMatches final.mem ctx (updateByteList input message fit).2 ∧
+      (readInput final.mem ctx).chain = ethLibChain input message.bytes.data ∧
+      (∀ p, scope.shared p → ¬ scope.exclusive p → final.mem.cells p = actual.mem.cells p) := by
+  obtain ⟨path, abi, result, ethereum, _⟩ := c.fresh_direct_result fresh active fit
   exact c.transport_result path abi fit result ethereum env tick actual same machine board initial
 
 end Crypto.SHA512Update.RISCV64

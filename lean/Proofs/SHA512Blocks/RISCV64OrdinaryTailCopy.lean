@@ -14,9 +14,9 @@ private abbrev image := Crypto.SHA512CallerRebindImage.RISCV64.update
 private abbrev imageBytes := Crypto.Keccak256.byteLength image + 2
 open Crypto.SHA512OneShot.RISCV64 (runTailCopy_result)
 
-structure TailCopyMemory (base : Addr) (s : CPU) (total : Nat) : Prop where
+structure TailCopyMemory (base : Addr) (s : CPU) (total : Nat) (refill : Bool := false) : Prop where
   text : CallerText image base imageBytes s
-  pc : s.pc = base + 170#64
+  pc : s.pc = base + (if refill then 86#64 else 170#64)
   even : s.pc.toNat % 2 = 0
   fit : total ≤ 128
   count : s.reg 6#5 = BitVec.ofNat 64 total
@@ -43,19 +43,23 @@ private theorem moveEvents (s : CPU) :
     CPU.advance, CPU.put, CPU.reg]
 
 set_option maxRecDepth 8192 in
-theorem copyGuard_fromText {base : Addr} {s : CPU} {total : Nat} (entry : TailCopyMemory base s total)
+theorem copyGuard_fromText {base : Addr} {s : CPU} {total : Nat} {refill : Bool} (entry : TailCopyMemory base s total refill)
     (n : Nat) (bound : n ≤ total) (text : CallerText image base imageBytes (runSeedCopy s n)) :
     SegmentAccess seedCopyGuardImage [seedCopyGuard] (runSeedCopy s n) (seedCopyAfterGuard (runSeedCopy s n)) := by
   let run := runSeedCopy s n
   have cursor := runTailCopy_result s total entry.fit entry.count entry.separate n bound
-  have split : image.take 59 ++ seedCopyGuardImage ++ image.drop 60 = image := by decide +kernel
-  exact segmentFromLoadedText base (image.take 59) seedCopyGuardImage (image.drop 60) [seedCopyGuard]
-    (cursor.pc.trans entry.pc) ((congrArg (fun p : Addr => p.toNat % 2) cursor.pc).trans entry.even)
-    (by rw [split]; exact text.loaded) imageBytes text.ram text.exec (by decide +kernel)
-    (by unfold ChunkPacked; decide +kernel) (by change ∀ a ∈ [], _; simp) (by change ∀ a ∈ [], _; simp)
+  let index := if refill then 31 else 59
+  have split : image.take index ++ seedCopyGuardImage ++ image.drop (index + 1) = image := by
+    cases refill <;> decide +kernel
+  have location : (if refill then 86#64 else 170#64) =
+      BitVec.ofNat 64 (Crypto.Keccak256.byteLength (image.take index)) := by cases refill <;> rfl
+  exact segmentFromLoadedText base (image.take index) seedCopyGuardImage (image.drop (index + 1)) [seedCopyGuard]
+    (cursor.pc.trans (entry.pc.trans (congrArg (base + ·) location))) ((congrArg (fun p : Addr => p.toNat % 2) cursor.pc).trans entry.even)
+    (by rw [split]; exact text.loaded) imageBytes text.ram text.exec (by cases refill <;> decide +kernel)
+    (by cases refill <;> unfold ChunkPacked <;> decide +kernel) (by change ∀ a ∈ [], _; simp) (by change ∀ a ∈ [], _; simp)
 
 set_option maxRecDepth 8192 in
-theorem copyMove_fromText {base : Addr} {s : CPU} {total : Nat} (entry : TailCopyMemory base s total) (n : Fin total)
+theorem copyMove_fromText {base : Addr} {s : CPU} {total : Nat} {refill : Bool} (entry : TailCopyMemory base s total refill) (n : Fin total)
     (text : CallerText image base imageBytes (seedCopyAfterGuard (runSeedCopy s n.val))) :
     SegmentAccess seedCopyMoveImage seedCopyMove (seedCopyAfterGuard (runSeedCopy s n.val))
       (execute seedCopyMove (seedCopyAfterGuard (runSeedCopy s n.val))) := by
@@ -72,9 +76,9 @@ theorem copyMove_fromText {base : Addr} {s : CPU} {total : Nat} (entry : TailCop
     change total - n.val = 0 at h
     omega
   have gate : current = run.advance 4 := seedCopyGuard_more run nonzero
-  have line : current.pc = base + 174#64 := by
+  have line : current.pc = base + BitVec.ofNat 64 (Crypto.Keccak256.byteLength (image.take (if refill then 32 else 60))) := by
     rw [gate, Crypto.RISCV64.pc_advance, show run.pc = _ from cursor.pc, entry.pc, BitVec.add_assoc]
-    rfl
+    cases refill <;> rfl
   have even : current.pc.toNat % 2 = 0 := by
     rw [gate, Crypto.RISCV64.pc_advance, show run.pc = _ from cursor.pc]
     exact forwardEven s.pc 4 entry.even (by decide)
@@ -85,7 +89,9 @@ theorem copyMove_fromText {base : Addr} {s : CPU} {total : Nat} (entry : TailCop
     rw [gate, Crypto.RISCV64.reg_advance]
     exact cursor.target
   have mem : current.mem = run.mem := by rw [gate, Crypto.RISCV64.memory_advance]
-  have split : image.take 60 ++ seedCopyMoveImage ++ image.drop 66 = image := by decide +kernel
+  let index := if refill then 32 else 60
+  have split : image.take index ++ seedCopyMoveImage ++ image.drop (index + 6) = image := by
+    cases refill <;> decide +kernel
   have grant (a : Access) (h : a ∈ dataEvents seedCopyMove current) :
       a.permitted current.mem = true ∧ RAMWindow a.span.1 a.span.2 := by
     rw [moveEvents, src, dst] at h
@@ -98,12 +104,12 @@ theorem copyMove_fromText {base : Addr} {s : CPU} {total : Nat} (entry : TailCop
         (copyRights s n.val _).1.trans (entry.writable n.val n.isLt)
       exact ⟨by simpa [Access.permitted, Crypto.RISCV64.Width.bytes, Nat.mod_one, mem] using canWrite,
         (entry.target (Nat.zero_lt_of_lt n.isLt)).offset (k := n.val) (size := 1) (by have := n.isLt; omega) (by decide)⟩
-  exact segmentFromLoadedText base (image.take 60) seedCopyMoveImage (image.drop 66) seedCopyMove
-    line even (by rw [split]; exact text.loaded) imageBytes text.ram text.exec (by decide +kernel)
-    (by unfold ChunkPacked; decide +kernel) (fun a h => (grant a h).1) (fun a h => (grant a h).2)
+  exact segmentFromLoadedText base (image.take index) seedCopyMoveImage (image.drop (index + 6)) seedCopyMove
+    line even (by rw [split]; exact text.loaded) imageBytes text.ram text.exec (by cases refill <;> decide +kernel)
+    (by cases refill <;> unfold ChunkPacked <;> decide +kernel) (fun a h => (grant a h).1) (fun a h => (grant a h).2)
 
 set_option maxRecDepth 8192 in
-theorem seedCopy_keepsText {base : Addr} {s : CPU} {total : Nat} (entry : TailCopyMemory base s total) (n : Nat) (bound : n ≤ total) :
+theorem seedCopy_keepsText {base : Addr} {s : CPU} {total : Nat} {refill : Bool} (entry : TailCopyMemory base s total refill) (n : Nat) (bound : n ≤ total) :
     CallerText image base imageBytes (runSeedCopy s n) := by
   induction n with
   | zero => exact entry.text

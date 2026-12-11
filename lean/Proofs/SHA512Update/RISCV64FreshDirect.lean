@@ -15,7 +15,7 @@ open Crypto.SHA512Blocks.RISCV64.Caller (fullBuffersCode directEntry directCallC
 open Crypto.Ed25519.PublicKey.RISCV64 (BorrowedSailTrace BorrowedPhase)
 open Crypto.Reference.SHA512Blocks (readState sha512Blocks)
 
-private theorem direct_buffers_keep (s : CPU) :
+theorem direct_buffers_keep (s : CPU) :
     let out := execute fullBuffersCode s
     out.reg 8#5 = s.reg 8#5 ∧ out.reg 18#5 = s.reg 18#5 ∧
       out.reg 9#5 = s.reg 9#5 + (s.reg 12#5 <<< 7) := by
@@ -23,7 +23,7 @@ private theorem direct_buffers_keep (s : CPU) :
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step,
     CPU.advance, CPU.put, CPU.reg, BitVec.add_comm]
 
-private theorem direct_call_keep (s : CPU) :
+theorem direct_call_keep (s : CPU) :
     (directEntry s).reg 8#5 = s.reg 8#5 ∧ (directEntry s).reg 18#5 = s.reg 18#5 ∧
       (directEntry s).reg 9#5 = s.reg 9#5 := by
   simp (config := {decide := true}) [directEntry, directCallCode, storeCount, pointCount,

@@ -114,7 +114,7 @@ private def comparedKnown : List Reg := [0, 2, 6, 8, 9, 18, 19]
 private def selectedKnown := (publicPath refillSelect comparedKnown).getD []
 private def preparedKnown := (publicPath refillArgs comparedKnown).getD []
 
-private theorem compared_effect (s : CPU) :
+theorem compared_effect (s : CPU) :
     execute refillCompare s =
       (s.advance (if (s.reg 18#5).toNat < (room s).toNat then 12 else 14)).put 6#5 (room s) := by
   by_cases h : s.regs[18].toNat < (128#64 - s.regs[19]).toNat <;>
