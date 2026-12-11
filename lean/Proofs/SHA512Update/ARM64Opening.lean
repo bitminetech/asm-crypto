@@ -86,4 +86,70 @@ theorem opened_replays {base s} (g : Opening base s) : Opened base s (opened s) 
       change 112 ≤ (p - (s.sp - 112#64)).toNat at far
       omega)
 
+open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
+
+def described (s : Arm64.State) := front (opened s)
+
+structure DescriptorPlacement (s : Arm64.State) : Prop where
+  outsideOffset : ∀ i : Fin 8, ¬(saveArea s).Contains (s.readReg64 .x1 + 8#64 + BitVec.ofNat 64 i.val)
+  outsideLength : ∀ i : Fin 8, ¬(saveArea s).Contains (s.readReg64 .x1 + 16#64 + BitVec.ofNat 64 i.val)
+
+structure Described (base : Word) (s t : Arm64.State) : Prop where
+  path : LinkedPath s t
+  text : (program base).CodeLoaded t.mem
+  live : t.status = .Running
+  context : t.readReg64 .x19 = s.readReg64 .x0
+  source : t.readReg64 .x20 = messageStart s
+  remaining : t.readReg64 .x21 = messageCount s
+  fillCount : t.readReg64 .x22 = fill s
+  stack : t.sp = s.sp - 112#64
+  total : t.mem.read64 (s.readReg64 .x0 + 64#64) = oldCount s + messageCount s
+  cursor : t.pc = base + (if fill s = 0#64 then 148#64 else 64#64)
+
+private theorem stableOffset {base s} (g : Opening base s) (d : DescriptorPlacement s) :
+    (opened s).mem.read64 (s.readReg64 .x1 + 8#64) = s.mem.read64 (s.readReg64 .x1 + 8#64) := by
+  apply read64_eq_of_cells
+  intro i
+  exact (opened_replays g).outside _ (d.outsideOffset i)
+
+private theorem stableLength {base s} (g : Opening base s) (d : DescriptorPlacement s) :
+    (opened s).mem.read64 (s.readReg64 .x1 + 16#64) = s.mem.read64 (s.readReg64 .x1 + 16#64) := by
+  apply read64_eq_of_cells
+  intro i
+  exact (opened_replays g).outside _ (d.outsideLength i)
+
+private theorem stableCount {base s} (g : Opening base s) :
+    (opened s).mem.read64 (s.readReg64 .x0 + 64#64) = s.mem.read64 (s.readReg64 .x0 + 64#64) := by
+  apply read64_eq_of_cells
+  intro i
+  apply (opened_replays g).outside
+  intro hit
+  have seen : (initialContext s).Contains (s.readReg64 .x0 + 64#64 + BitVec.ofNat 64 i.val) := by
+    rw [BitVec.add_assoc, ← show BitVec.ofNat 64 64 = 64#64 from rfl, ← BitVec.ofNat_add]
+    exact caller_region_contains_offset _ g.ctxValid _ (by change 64 + i.val < 200; have := i.isLt; omega)
+  exact g.separateContext _ ⟨seen, hit⟩
+
+theorem described_replays {base s} (g : Opening base s) (d : DescriptorPlacement s) :
+    Described base s (described s) := by
+  have start := opened_replays g
+  have view := front_effect (opened s) start.grants
+  have old : oldCount (opened s) = oldCount s := by unfold oldCount; rw [start.context, stableCount g]
+  have size : messageCount (opened s) = messageCount s := by unfold messageCount; rw [start.descriptor, stableLength g d]
+  have offset : messageStart (opened s) = messageStart s := by unfold messageStart; rw [start.descriptor, stableOffset g d]
+  have before : fill (opened s) = fill s := congrArg (· &&& 127#64) old
+  obtain ⟨_, _, native, forms⟩ := front_replay (opened s) start.grants start.pc start.text start.live
+  have trail := LinkedReplay.from native (linkLocal forms)
+  refine ⟨start.path.trans ⟨_, trail⟩, trail.keepsCode start.text, view.status.trans start.live,
+    view.context.trans start.context, view.source.trans offset, view.remaining.trans size, view.filled.trans before,
+    view.stack.trans start.stack, ?_, ?_⟩
+  · unfold described
+    rw [view.memory, start.context, old, size]
+    have stored := Crypto.HMACSHA256.ARM64.writeWords_word (opened s).mem (s.readReg64 .x0 + 64#64)
+      (fun _ => oldCount s + messageCount s) 1 0 (by decide) (by decide)
+    simpa only [Crypto.HMACSHA256.ARM64.writeWords, Nat.mul_zero, show BitVec.ofNat 64 0 = 0#64 from rfl,
+      BitVec.add_zero] using stored
+  · unfold described
+    rw [view.cursor, before, start.pc, BitVec.add_assoc]
+    split <;> rfl
+
 end Crypto.SHA512Update.ARM64
