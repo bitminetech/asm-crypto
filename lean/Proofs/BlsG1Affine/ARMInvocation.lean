@@ -11,7 +11,7 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionS
   stackRegion stackRegion_valid stackRegion_slice)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 
-abbrev Inverse := Crypto.BlsFpInverse.ARM64.Image
+abbrev Inverse := Crypto.BlsFpInverse.ARM64.Standard.Image
 
 def stackBytes : Nat := 1280
 
@@ -30,18 +30,18 @@ def codeMember (base p : Address) : Prop := ∃ i, (codeArea base i).Contains p
 def inverseBase (base : Address) : Address := childBase base arm64InverseDelta
 
 theorem multiply_address (base : Address) :
-    childBase base arm64MultiplyDelta = Crypto.BlsFpInverse.ARM64.mulAt (inverseBase base) := by
-  unfold childBase inverseBase Crypto.BlsFpInverse.ARM64.mulAt Crypto.BlsFpInverse.ARM64.powAt
-    Crypto.BlsFpPow.ARM64.productBase
+    childBase base arm64MultiplyDelta = Crypto.BlsFpInverse.ARM64.Standard.mulAt (inverseBase base) := by
+  unfold childBase inverseBase Crypto.BlsFpInverse.ARM64.Standard.mulAt Crypto.BlsFpInverse.ARM64.Standard.powAt
+    Crypto.BlsFpPow.ARM64.Standard.productBase
   simp only [BitVec.add_assoc]
   have delta : BitVec.ofInt 64 arm64MultiplyDelta =
-      BitVec.ofInt 64 arm64InverseDelta + (BitVec.ofInt 64 Crypto.BlsFpInverse.arm64PowDelta +
-        BitVec.ofInt 64 Crypto.BlsFpPow.arm64MulDelta) := by decide +kernel
+      BitVec.ofInt 64 arm64InverseDelta + (BitVec.ofInt 64 Crypto.BlsFpInverse.Standard.arm64PowDelta +
+        BitVec.ofInt 64 Crypto.BlsFpPow.Standard.arm64MulDelta) := by decide +kernel
   rw [delta]
   simp only [childBase, BitVec.add_assoc]
 
 def constantMember (base p : Address) : Prop :=
-  Crypto.BlsFpInverse.ARM64.constantsMember (inverseBase base) p
+  Crypto.BlsFpInverse.ARM64.Standard.constantsMember (inverseBase base) p
 
 def scope (base : Address) (s : State) : BorrowScope where
   shared p := codeMember base p ∨ constantMember base p ∨ (inputArea s).Contains p
@@ -70,13 +70,13 @@ structure Invocation (base : Address) where
   outputStack : (outputArea cpu).Disjoint (frame cpu)
   validCode : ∀ i, (codeArea base i).Valid
   loaded : ∀ i, (imageAt base i).CodeLoaded cpu.mem
-  exponentValid : (Crypto.BlsFpInverse.ARM64.exponentArea
+  exponentValid : (Crypto.BlsFpInverse.ARM64.Standard.exponentArea
     (inverseBase base)).Valid
-  exponentAligned : (Crypto.BlsFpInverse.ARM64.exponentArea
+  exponentAligned : (Crypto.BlsFpInverse.ARM64.Standard.exponentArea
     (inverseBase base)).base.toNat % 8 = 0
-  oneValid : (Crypto.BlsFpInverse.ARM64.oneArea
+  oneValid : (Crypto.BlsFpInverse.ARM64.Standard.oneArea
     (inverseBase base)).Valid
-  modulusValid : (Crypto.BlsFpInverse.ARM64.modulusArea
+  modulusValid : (Crypto.BlsFpInverse.ARM64.Standard.modulusArea
     (inverseBase base)).Valid
   noCodeWrite : ∀ p, (scope base cpu).exclusive p → ¬ codeMember base p
   noConstantWrite : ∀ p, (scope base cpu).exclusive p → ¬ constantMember base p
@@ -86,15 +86,15 @@ structure Invocation (base : Address) where
   writeStack : ∀ p, (frame cpu).Contains p → cpu.mem.canWrite p 1 = true
   readConstants : ∀ p, constantMember base p → cpu.mem.canRead p 1 = true
   canonical : Crypto.BlsG1Neg.Valid (inputPoint cpu)
-  exponentValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.exponentArea
+  exponentValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.Standard.exponentArea
     (inverseBase base)).base).value =
     EthLib.Cryptography.Bls.Fp.modulus - 2
-  oneValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.oneArea
+  oneValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.Standard.oneArea
     (inverseBase base)).base).value =
     Crypto.BlsFpPow.montgomeryOne
-  modulusValue : readWords cpu.mem (Crypto.BlsFpInverse.ARM64.modulusArea
+  modulusValue : readWords cpu.mem (Crypto.BlsFpInverse.ARM64.Standard.modulusArea
     (inverseBase base)).base = modulusWords
-  inverseValue : cpu.mem.read64 ((Crypto.BlsFpInverse.ARM64.modulusArea
+  inverseValue : cpu.mem.read64 ((Crypto.BlsFpInverse.ARM64.Standard.modulusArea
     (inverseBase base)).base + 48#64) =
     BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 

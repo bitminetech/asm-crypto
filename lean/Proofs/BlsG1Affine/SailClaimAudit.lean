@@ -1,4 +1,5 @@
-import Proofs.BlsFp2Inverse.SailClaimAudit
+import Proofs.BlsG1Affine.RISCVAmbient
+import Lean
 
 namespace Crypto.BlsG1Affine.SailClaimAudit
 
@@ -23,9 +24,18 @@ private partial def countConclusions (goal : Expr) (remaining : Nat) : MetaM Nat
   | _ => return 0
 
 def check (name : Name) : CommandElabM Unit := liftTermElabM do
-  unless ← Crypto.BlsFp2Inverse.SailClaimAudit.inversionCompositionCheckedAt affinePath
-      `Crypto.BlsG1Affine.RISCV64.inverseAt do
-    throwError "{name}: G1 affine schedule must connect both official segments and audited Fp retirement"
+  for (ctor, expected) in #[
+      (`Crypto.BlsG1Affine.RISCV64.SailPath.segment, `Crypto.P256.ModAdd.RISCV64.Linked.SailRun),
+      (`Crypto.BlsG1Affine.RISCV64.SailPath.inverse, `Crypto.BlsG1Affine.RISCV64.InverseSchedule),
+      (`Crypto.BlsG1Affine.RISCV64.SailPath.multiply, `Crypto.BlsFpPow.RISCV64.Standard.ProductSail)] do
+    forallTelescope (← getConstInfo ctor).type fun args _ => do
+      unless (← inferType args.back!).isAppOf expected do
+        throwError "{ctor}: missing linked Sail execution"
+  let composition := (← getConstInfo `Crypto.BlsG1Affine.RISCV64.InverseSchedule.retires).type
+  for field in #[`Crypto.BlsFpPow.RISCV64.Standard.ProductSail,
+      `Crypto.BlsFpPow.RISCV64.Standard.SailPath, `Crypto.RISCV64.SailPort.resumeRAM] do
+    unless (composition.find? fun e => e.isConstOf field).isSome do
+      throwError "{name}: inverse retirement is missing {field}"
   forallTelescopeReducing (← getConstInfo name).type fun _ goal => do
     unless goal.isAppOfArity `Crypto.Baseline.Stateless.Equal 1 do
       throwError "{name}: expected a Stateless.Equal claim"

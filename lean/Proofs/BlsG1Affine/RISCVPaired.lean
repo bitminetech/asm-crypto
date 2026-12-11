@@ -160,14 +160,14 @@ theorem paired {base : Addr} (c d : Invocation base) (same : Public c.cpu d.cpu)
     (bodyL.cursor.pc.trans ((congrArg (· + 86#64) (c.pc.trans d.pc.symm)).trans bodyR.cursor.pc.symm))
     (bodyL.cursor.pointers.work.trans ((congrArg Layout.workBase same.layout).trans bodyR.cursor.pointers.work.symm))
   have startL : Native c c.cpu (observations enter c.cpu) (prologueState c.cpu) :=
-    .segment (i := .wrapper) (.initial c) (.inl rfl) (enter_path c)
+    .segment (i := .wrapper) (.initial c) rfl (enter_path c)
   have startR : Native d d.cpu (observations enter d.cpu) (prologueState d.cpu) :=
-    .segment (i := .wrapper) (.initial d) (.inl rfl) (enter_path d)
+    .segment (i := .wrapper) (.initial d) rfl (enter_path d)
   have stopL : Native c s (observations leave s) (runDecoded leave s) :=
-    .segment (i := .wrapper) bodyL.cursor.ctx (.inl rfl)
+    .segment (i := .wrapper) bodyL.cursor.ctx rfl
       (leave_path c bodyL.cursor.ctx bodyL.cursor.pc bodyL.cursor.pointers.work)
   have stopR : Native d t (observations leave t) (runDecoded leave t) :=
-    .segment (i := .wrapper) bodyR.cursor.ctx (.inl rfl)
+    .segment (i := .wrapper) bodyR.cursor.ctx rfl
       (leave_path d bodyR.cursor.ctx bodyR.cursor.pc bodyR.cursor.pointers.work)
   refine ⟨_, _, observations enter c.cpu ++ (events ++ observations leave s), ?_,
     .append startL (.append bodyL.path stopL), ?_, exit_serial c bodyL, exit_serial d bodyR⟩

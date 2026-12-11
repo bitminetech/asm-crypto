@@ -2,6 +2,8 @@ import Proofs.BlsG1Affine.X86Context
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 
 theorem operand_alias {origin : Cpu} (valid : (layout origin).Valid) (dst : Operand) (op : Operand) :

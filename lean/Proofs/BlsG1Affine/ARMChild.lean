@@ -6,14 +6,14 @@ namespace Crypto.BlsG1Affine.ARM64
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 
 def childBound : Operation → Nat
-  | .multiply .. => Crypto.BlsFpMul.ARM64.code.length
-  | .inverse _ => Crypto.BlsFpInverse.ARM64.instructionBound
+  | .multiply .. => 456
+  | .inverse _ => Crypto.BlsFpInverse.ARM64.Standard.instructionBound
 
 def supported (site : Site) : Bool :=
   decide (site.output.buffer ≠ .input) && (
   decide (site.operation.firstInput.buffer ≠ .output) &&
     site.operation.secondInput.all (fun a => decide (a.buffer ≠ .output)) &&
-    (match site.operation with | .inverse _ => site == inverseSite | _ => true))
+    (match site.operation with | .inverse _ => site == inverseSite | .multiply a b => decide (site.output ≠ a ∧ site.output ≠ b)))
 
 theorem supported_writable {site : Site} (accepted : supported site = true) :
     site.output.buffer ≠ .input := by
@@ -50,9 +50,10 @@ theorem child_pair {base : Address} (c d : Invocation base) {s t : State} {off :
   rcases site with ⟨output, op⟩
   cases op with
   | multiply a b =>
-    have access : a.buffer ≠ .output ∧ b.buffer ≠ .output := by
+    have facts : (a.buffer ≠ .output ∧ b.buffer ≠ .output) ∧ (output ≠ a ∧ output ≠ b) := by
       simpa [Operation.firstInput, Operation.secondInput] using readings
-    exact multiply_pair c d output a b left right ctxL ctxR writable access.1 access.2
+    obtain ⟨access, apart⟩ := facts
+    exact multiply_pair c d output a b left right ctxL ctxR writable access.1 access.2 apart.1 apart.2
       (readyL.second b rfl) (readyR.second b rfl) sameLayout
   | inverse a =>
     have exactSite : (⟨output, Operation.inverse a⟩ : Site) = inverseSite := by

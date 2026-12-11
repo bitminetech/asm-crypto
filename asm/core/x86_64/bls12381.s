@@ -857,10 +857,10 @@ LOCAL_FUNCTION crypto_bls_g1_affine
     mov     %rsi, %rbx
     mov     %rdi, %rbp
     C2      crypto_bls_fp_inverse, %rbp, 96, %rsp, GF_ZI
-    FMUL    %rsp, GF_ZI2, %rsp, GF_ZI, %rsp, GF_ZI
-    FMUL    %rsp, GF_ZI3, %rsp, GF_ZI2, %rsp, GF_ZI
-    FMUL    %rbx, 0, %rbp, 0, %rsp, GF_ZI2
-    FMUL    %rbx, 48, %rbp, 48, %rsp, GF_ZI3
+    C3      crypto_bls_fp_mul_standard, %rsp, GF_ZI, %rsp, GF_ZI, %rsp, GF_ZI2
+    C3      crypto_bls_fp_mul_standard, %rsp, GF_ZI2, %rsp, GF_ZI, %rsp, GF_ZI3
+    C3      crypto_bls_fp_mul_standard, %rbp, 0, %rsp, GF_ZI2, %rbx, 0
+    C3      crypto_bls_fp_mul_standard, %rbp, 48, %rsp, GF_ZI3, %rbx, 48
     xor     %eax, %eax
     LEAVE   GF_SIZE
 END_FUNCTION crypto_bls_g1_affine

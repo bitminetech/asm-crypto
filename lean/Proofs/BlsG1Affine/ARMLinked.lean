@@ -1,6 +1,6 @@
 import Proofs.BlsG1Affine.ARMCode
-import Proofs.BlsFpInverse.ARMInvocation
-import Proofs.BlsFpMul.ARMAuthority
+import Proofs.BlsFpInverse.ARMStandardInvocation
+import Proofs.BlsFpMul.ARMStandardAuthority
 
 namespace Crypto.BlsG1Affine.ARM64
 
@@ -8,7 +8,7 @@ open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Poly1305.ARM64 (routineImage)
-abbrev InverseImage := Crypto.BlsFpInverse.ARM64.Image
+abbrev InverseImage := Crypto.BlsFpInverse.ARM64.Standard.Image
 
 def childBase (base : Address) (offset : Int) : Address := base + BitVec.ofInt 64 offset
 
@@ -18,18 +18,18 @@ inductive Image where
 
 def imageAt (base : Address) : Image → Program
   | .wrapper => routineImage arm64Instructions base
-  | .multiply => Crypto.BlsFpMul.ARM64.image (childBase base arm64MultiplyDelta)
-  | .inverse i => Crypto.BlsFpInverse.ARM64.imageAt (childBase base arm64InverseDelta) i
+  | .multiply => Crypto.BlsFpMul.ARM64.StandardPublic.program (childBase base arm64MultiplyDelta)
+  | .inverse i => Crypto.BlsFpInverse.ARM64.Standard.imageAt (childBase base arm64InverseDelta) i
 
 def codeArea (base : Address) : Image → Region
   | .wrapper => ⟨base, 152⟩
-  | .multiply => Crypto.BlsFpMul.ARM64.imageRegion (childBase base arm64MultiplyDelta)
-  | .inverse i => Crypto.BlsFpInverse.ARM64.codeArea (childBase base arm64InverseDelta) i
+  | .multiply => Crypto.BlsFpMul.ARM64.StandardCall.imageRegion (childBase base arm64MultiplyDelta)
+  | .inverse i => Crypto.BlsFpInverse.ARM64.Standard.codeArea (childBase base arm64InverseDelta) i
 
 set_option maxHeartbeats 1800000 in
 set_option maxRecDepth 10000 in
 theorem embed_inverse {base : Address} {s t : State} {events}
-    (run : LinkedExecution (Crypto.BlsFpInverse.ARM64.imageAt (childBase base arm64InverseDelta)) s events t) :
+    (run : LinkedExecution (Crypto.BlsFpInverse.ARM64.Standard.imageAt (childBase base arm64InverseDelta)) s events t) :
     LinkedExecution (imageAt base) s events t := by
   induction run with
   | nil s live => exact .nil s live

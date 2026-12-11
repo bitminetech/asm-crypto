@@ -1,5 +1,4 @@
 import Proofs.BlsG1Affine.RISCVDispatch
-import Proofs.BlsFp2Inverse.RISCVInverseSchedule
 import Proofs.BlsFp2Inverse.RISCVInverseCall
 
 namespace Crypto.BlsG1Affine.RISCV64
@@ -11,55 +10,55 @@ open Crypto.BlsFpPow.RISCV64 (ReadSame)
 open Crypto.HMACSHA256 (frame_base_end stackRegion)
 open Crypto.BlsFp2Inverse.RISCV64 (even_offset)
 
-abbrev FpInvocation := Crypto.BlsFpInverse.RISCV64.Invocation
+abbrev FpInvocation := Crypto.BlsFpInverse.RISCV64.Standard.Invocation
 
 def inverseSite : Site := ⟨.temporary 0, .inverse (.input 2)⟩
 
 theorem inverse_source {origin s : CPU} {off}
     (entry : Entered origin s inverseSite off) :
-    Crypto.BlsFpInverse.RISCV64.inputArea s = (Operand.input 2).area (layout origin) := by
-  unfold Crypto.BlsFpInverse.RISCV64.inputArea Operand.area
+    Crypto.BlsFpInverse.RISCV64.Standard.inputArea s = (Operand.input 2).area (layout origin) := by
+  unfold Crypto.BlsFpInverse.RISCV64.Standard.inputArea Operand.area
   rw [entry.argument0 (.input 2) rfl]
 
 theorem inverse_output {origin s : CPU} {off}
     (entry : Entered origin s inverseSite off) :
-    Crypto.BlsFpInverse.RISCV64.outputArea s = (Operand.temporary 0).area (layout origin) := by
-  unfold Crypto.BlsFpInverse.RISCV64.outputArea Operand.area
+    Crypto.BlsFpInverse.RISCV64.Standard.outputArea s = (Operand.temporary 0).area (layout origin) := by
+  unfold Crypto.BlsFpInverse.RISCV64.Standard.outputArea Operand.area
   rw [entry.argument1 (.temporary 0) rfl]
 
 theorem inverse_frame {origin s : CPU} {off}
     (entry : Entered origin s inverseSite off) :
-    Crypto.BlsFpInverse.RISCV64.frame s = (layout origin).child := by
+    Crypto.BlsFpInverse.RISCV64.Standard.frame s = (layout origin).child := by
   rw [child_stack]
-  unfold Crypto.BlsFpInverse.RISCV64.frame stackRegion
+  unfold Crypto.BlsFpInverse.RISCV64.Standard.frame stackRegion
   rw [entry.pointers.work]
 
 private theorem source_inside {base : Addr} (c : Invocation base) {s : CPU} {off}
     (entry : Entered c.cpu s inverseSite off) (p : Addr)
-    (hit : (Crypto.BlsFpInverse.RISCV64.inputArea s).Contains p) : (inputArea c.cpu).Contains p :=
+    (hit : (Crypto.BlsFpInverse.RISCV64.Standard.inputArea s).Contains p) : (inputArea c.cpu).Contains p :=
   Operand.inside (valid_layout c) (op := .input 2) (inverse_source entry ▸ hit)
 
 private theorem owns_output {base : Addr} (c : Invocation base) {s : CPU} {off}
     (entry : Entered c.cpu s inverseSite off) (p : Addr)
-    (hit : (Crypto.BlsFpInverse.RISCV64.outputArea s).Contains p) : (frame c.cpu).Contains p :=
+    (hit : (Crypto.BlsFpInverse.RISCV64.Standard.outputArea s).Contains p) : (frame c.cpu).Contains p :=
   work_inside c p (Operand.inside (valid_layout c) (op := .temporary 0) (inverse_output entry ▸ hit))
 
 private theorem inverse_code (s : CPU) :
-    Crypto.BlsFpInverse.RISCV64.inverseArea (inverseBase s) = (Image.inverse).region s ∧
-    Crypto.BlsFpInverse.RISCV64.powerArea (inverseBase s) = (Image.power).region s ∧
-    Crypto.BlsFpInverse.RISCV64.productArea (inverseBase s) = (Image.multiply).region s := by
+    Crypto.BlsFpInverse.RISCV64.Standard.inverseArea (inverseBase s) = (Image.inverse).region s ∧
+    Crypto.BlsFpInverse.RISCV64.Standard.powerArea (inverseBase s) = (Image.power).region s ∧
+    Crypto.BlsFpInverse.RISCV64.Standard.productArea (inverseBase s) = (Image.multiply).region s := by
   refine ⟨rfl, rfl, ?_⟩
   have location := multiply_location s
-  unfold Image.region Image.address Crypto.BlsFpInverse.RISCV64.productArea
-    Crypto.BlsFpPow.RISCV64.childArea
-  change Crypto.BlsFpMul.RISCV64.codeRegion (Crypto.BlsFpInverse.RISCV64.productAt (inverseBase s)) =
+  unfold Image.region Image.address Crypto.BlsFpInverse.RISCV64.Standard.productArea
+    Crypto.BlsFpPow.RISCV64.Standard.childArea
+  change Crypto.BlsFpMul.RISCV64.StandardCall.codeRegion (Crypto.BlsFpInverse.RISCV64.Standard.productAt (inverseBase s)) =
     ⟨multiplyBase s, _⟩
   rw [location]
   rfl
 
 private theorem inverse_shared {base : Addr} (c : Invocation base) {s : CPU} {off}
     (entry : Entered c.cpu s inverseSite off) (p : Addr)
-    (held : (Crypto.BlsFpInverse.RISCV64.scope (inverseBase c.cpu) s).shared p) : (scope c.cpu).shared p := by
+    (held : (Crypto.BlsFpInverse.RISCV64.Standard.scope (inverseBase c.cpu) s).shared p) : (scope c.cpu).shared p := by
   rcases held with inv | pow | prod | pool | one | exponent | input
   · exact .inl ⟨.inverse, (inverse_code c.cpu).1 ▸ inv⟩
   · exact .inl ⟨.power, (inverse_code c.cpu).2.1 ▸ pow⟩
@@ -71,12 +70,12 @@ private theorem inverse_shared {base : Addr} (c : Invocation base) {s : CPU} {of
 
 private theorem inverse_exclusive {base : Addr} (c : Invocation base) {s : CPU} {off}
     (entry : Entered c.cpu s inverseSite off) (p : Addr)
-    (held : (Crypto.BlsFpInverse.RISCV64.scope (inverseBase c.cpu) s).exclusive p) : (scope c.cpu).exclusive p :=
+    (held : (Crypto.BlsFpInverse.RISCV64.Standard.scope (inverseBase c.cpu) s).exclusive p) : (scope c.cpu).exclusive p :=
   .inr (held.elim (owns_output c entry p) (fun stack => child_inside c p (inverse_frame entry ▸ stack)))
 
 theorem inverse_held {base : Addr} (c : Invocation base) {s : CPU} {off}
     (entry : Entered c.cpu s inverseSite off) (p : Addr)
-    (held : (Crypto.BlsFpInverse.RISCV64.scope (inverseBase c.cpu) s).protected p) : c.ambient.protected p :=
+    (held : (Crypto.BlsFpInverse.RISCV64.Standard.scope (inverseBase c.cpu) s).protected p) : c.ambient.protected p :=
   c.ambientIncludes p (held.elim (fun shared => .inl (inverse_shared c entry p shared))
     (fun write => .inr (inverse_exclusive c entry p write)))
 
@@ -90,13 +89,13 @@ noncomputable def inverse_invocation {base : Addr} (c : Invocation base) {s : CP
   change 1376 ≤ (c.cpu.reg 2).toNat at oldSpace
   have workEnd := frame_base_end (c.cpu.reg 2) 256 (by omega)
   have alignment := c.stackAligned
-  have stackRead (p : Addr) (held : (Crypto.BlsFpInverse.RISCV64.frame s).Contains p) :=
+  have stackRead (p : Addr) (held : (Crypto.BlsFpInverse.RISCV64.Standard.frame s).Contains p) :=
     child_inside c p (inverse_frame entry ▸ held)
-  have exp : ReadSame s.mem c.cpu.mem (Crypto.BlsFpInverse.RISCV64.exponentArea (inverseBase c.cpu)) :=
+  have exp : ReadSame s.mem c.cpu.mem (Crypto.BlsFpInverse.RISCV64.Standard.exponentArea (inverseBase c.cpu)) :=
     fun p held => ctx.constant p (.inl held)
-  have one : ReadSame s.mem c.cpu.mem (Crypto.BlsFpInverse.RISCV64.oneArea (inverseBase c.cpu)) :=
+  have one : ReadSame s.mem c.cpu.mem (Crypto.BlsFpInverse.RISCV64.Standard.oneArea (inverseBase c.cpu)) :=
     fun p held => ctx.constant p (.inr (.inl held))
-  have pool : ReadSame s.mem c.cpu.mem (Crypto.BlsFpInverse.RISCV64.poolArea (inverseBase c.cpu)) :=
+  have pool : ReadSame s.mem c.cpu.mem (Crypto.BlsFpInverse.RISCV64.Standard.poolArea (inverseBase c.cpu)) :=
     fun p held => ctx.constant p (.inr (.inr held))
   refine {
     cpu := s
@@ -153,7 +152,7 @@ noncomputable def inverse_invocation {base : Addr} (c : Invocation base) {s : CP
     exact fun p h => Operand.outsideChild (valid_layout c) h.2 h.1
   · rw [inverse_output entry, inverse_frame entry]
     exact fun p h => Operand.outsideChild (valid_layout c) h.2 h.1
-  · unfold Crypto.BlsFpInverse.RISCV64.inputValue
+  · unfold Crypto.BlsFpInverse.RISCV64.Standard.inputValue
     rw [inverse_source entry]
     exact canonical
 

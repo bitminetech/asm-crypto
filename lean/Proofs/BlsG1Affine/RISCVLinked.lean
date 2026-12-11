@@ -1,7 +1,8 @@
+import Proofs.BlsFpPow.RISCVCopyValue
 import Proofs.BlsG1Affine.RISCVFragments
 import Proofs.BlsG1Affine.Layout
-import Proofs.BlsFp2Mul.RISCVSail
-import Proofs.BlsFpInverse.RISCVEqual
+import Proofs.BlsFpMul.RISCVStandardSail
+import Proofs.BlsFpInverse.RISCVStandardEqual
 
 namespace Crypto.BlsG1Affine.RISCV64
 
@@ -34,12 +35,12 @@ def inverseBase (s : CPU) : Addr := s.pc + BitVec.ofInt 64 riscvInverseDelta
 def multiplyBase (s : CPU) : Addr := s.pc + BitVec.ofInt 64 riscvMultiplyDelta
 
 theorem multiply_location (s : CPU) :
-    multiplyBase s = Crypto.BlsFpInverse.RISCV64.productAt (inverseBase s) := by
-  unfold multiplyBase inverseBase Crypto.BlsFpInverse.RISCV64.productAt
-    Crypto.BlsFpInverse.RISCV64.powAt Crypto.BlsFpPow.RISCV64.calleeBase
+    multiplyBase s = Crypto.BlsFpInverse.RISCV64.Standard.productAt (inverseBase s) := by
+  unfold multiplyBase inverseBase Crypto.BlsFpInverse.RISCV64.Standard.productAt
+    Crypto.BlsFpInverse.RISCV64.Standard.powAt Crypto.BlsFpPow.RISCV64.Standard.calleeBase
   simp only [BitVec.add_assoc]
   have delta : BitVec.ofInt 64 riscvMultiplyDelta = BitVec.ofInt 64 riscvInverseDelta +
-      (BitVec.ofInt 64 Crypto.BlsFpInverse.riscvPowDelta + BitVec.ofInt 64 Crypto.BlsFpPow.riscvMulDelta) := by
+      (BitVec.ofInt 64 Crypto.BlsFpInverse.Standard.riscvPowDelta + BitVec.ofInt 64 Crypto.BlsFpPow.Standard.riscvMulDelta) := by
     decide +kernel
   rw [delta]
 
@@ -48,24 +49,18 @@ inductive Image where
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
-  | .multiply => Crypto.BlsFpMul.riscvInstructions
-  | .inverse => Crypto.BlsFpInverse.riscvInstructions
-  | .power => Crypto.BlsFpPow.riscvInstructions
+  | .multiply => Crypto.BlsFpMul.Standard.riscvInstructions
+  | .inverse => Crypto.BlsFpInverse.Standard.riscvInstructions
+  | .power => Crypto.BlsFpPow.Standard.riscvInstructions
 
 def Image.address (s : CPU) : Image → Addr
   | .wrapper => s.pc
   | .multiply => multiplyBase s
   | .inverse => inverseBase s
-  | .power => Crypto.BlsFpInverse.RISCV64.powAt (inverseBase s)
+  | .power => Crypto.BlsFpInverse.RISCV64.Standard.powAt (inverseBase s)
 
 def Image.region (s : CPU) (image : Image) : Region :=
   ⟨image.address s, byteLength image.bytes + 2⟩
-
-theorem Image.verified {image : Image} (ordinary : image = .wrapper ∨ image = .multiply) :
-    CheckedSailImage image.bytes := by
-  rcases ordinary with rfl | rfl
-  · exact wrapper_sail
-  · exact Crypto.BlsFp2Mul.RISCV64.multiplication_sail
 
 structure Mapped (origin now : CPU) : Prop where
   code : ∀ image : Image, Loaded image.bytes (image.address origin) now.mem

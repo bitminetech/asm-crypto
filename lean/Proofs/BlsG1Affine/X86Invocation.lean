@@ -4,6 +4,8 @@ import Proofs.BlsFp6Mul.X86Invocation
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
@@ -15,9 +17,9 @@ open Crypto.BlsFpNeg (modulusWords)
 def incoming (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 
 def constants (s : Cpu) (p : Val) : Prop :=
-  (Crypto.BlsFpInverse.X86_64.exponentArea (inverseBase s)).Contains p ∨
-  (Crypto.BlsFpInverse.X86_64.oneArea (inverseBase s)).Contains p ∨
-  (Crypto.BlsFpInverse.X86_64.poolArea (inverseBase s)).Contains p
+  (Crypto.BlsFpInverse.X86_64.Standard.exponentArea (inverseBase s)).Contains p ∨
+  (Crypto.BlsFpInverse.X86_64.Standard.oneArea accelerated (inverseBase s)).Contains p ∨
+  (Crypto.BlsFpInverse.X86_64.Standard.poolArea accelerated (inverseBase s)).Contains p
 
 def scope (s : Cpu) : BorrowScope where
   shared p := (∃ image : Image, (image.region s).Contains p) ∨ constants s p ∨
@@ -44,11 +46,11 @@ structure Invocation (base : Val) where
   inputValid : (inputArea cpu).Valid
   outputValid : (outputArea cpu).Valid
   incomingValid : (incoming cpu).Valid
-  poolValid : (Crypto.BlsFpInverse.X86_64.poolArea (inverseBase cpu)).Valid
-  exponentValid : (Crypto.BlsFpInverse.X86_64.exponentArea (inverseBase cpu)).Valid
-  oneValid : (Crypto.BlsFpInverse.X86_64.oneArea (inverseBase cpu)).Valid
-  poolAligned : (Crypto.BlsFpInverse.X86_64.poolArea (inverseBase cpu)).base.toNat % 8 = 0
-  exponentAligned : (Crypto.BlsFpInverse.X86_64.exponentArea (inverseBase cpu)).base.toNat % 8 = 0
+  poolValid : (Crypto.BlsFpInverse.X86_64.Standard.poolArea accelerated (inverseBase cpu)).Valid
+  exponentValid : (Crypto.BlsFpInverse.X86_64.Standard.exponentArea (inverseBase cpu)).Valid
+  oneValid : (Crypto.BlsFpInverse.X86_64.Standard.oneArea accelerated (inverseBase cpu)).Valid
+  poolAligned : (Crypto.BlsFpInverse.X86_64.Standard.poolArea accelerated (inverseBase cpu)).base.toNat % 8 = 0
+  exponentAligned : (Crypto.BlsFpInverse.X86_64.Standard.exponentArea (inverseBase cpu)).base.toNat % 8 = 0
   inputOutput : (inputArea cpu).Disjoint (outputArea cpu)
   inputStack : (inputArea cpu).Disjoint (frame cpu)
   outputStack : (outputArea cpu).Disjoint (frame cpu)
@@ -62,12 +64,12 @@ structure Invocation (base : Val) where
   writeOutput : Write (outputArea cpu) authority
   readIncoming : Read (incoming cpu) authority
   readConstants : ∀ p, constants cpu p → canonical p = true ∧ authority.readable p
-  exponentMatch : (readLimbs cpu.mem (Crypto.BlsFpInverse.X86_64.exponentArea (inverseBase cpu)).base).value =
+  exponentMatch : (readLimbs cpu.mem (Crypto.BlsFpInverse.X86_64.Standard.exponentArea (inverseBase cpu)).base).value =
     EthLib.Cryptography.Bls.Fp.modulus - 2
-  oneMatch : (readLimbs cpu.mem (Crypto.BlsFpInverse.X86_64.oneArea (inverseBase cpu)).base).value =
+  oneMatch : (readLimbs cpu.mem (Crypto.BlsFpInverse.X86_64.Standard.oneArea accelerated (inverseBase cpu)).base).value =
     Crypto.BlsFpPow.montgomeryOne
-  poolMatch : readLimbs cpu.mem (Crypto.BlsFpInverse.X86_64.poolArea (inverseBase cpu)).base = modulusWords
-  inverseMatch : cpu.mem.readSize .q ((Crypto.BlsFpInverse.X86_64.poolArea (inverseBase cpu)).base + 48#64) =
+  poolMatch : readLimbs cpu.mem (Crypto.BlsFpInverse.X86_64.Standard.poolArea accelerated (inverseBase cpu)).base = modulusWords
+  inverseMatch : cpu.mem.readSize .q ((Crypto.BlsFpInverse.X86_64.Standard.poolArea accelerated (inverseBase cpu)).base + 48#64) =
     BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   reduced : ∀ i : Fin 3, BlsG1Affine.reduced (read (layout cpu) cpu.mem (.input i))
 

@@ -5,6 +5,8 @@ import Proofs.HMACSHA256.X86FrameMemory
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView byteView_read64 platformState savedReg)
 open Crypto.AES128CTR.X86_64 (observations observations_length)

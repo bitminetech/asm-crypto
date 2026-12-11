@@ -3,6 +3,8 @@ import Proofs.BlsFp2Inverse.X86Memory
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86
 open Crypto.X86_64 (Event byteView savedReg)
 open Crypto.BlsFpMul.X86_64 (readLimbs)

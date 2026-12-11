@@ -11,7 +11,8 @@ open Crypto.ARM64.Imported (allPerm_true_iff read8_of_cell caller_region_contain
 open Crypto.Keccak256 (byteLength)
 open Crypto.Poly1305.RISCV64 (CodeGrants)
 open Crypto.RISCV64.SailPort (RAMWindow ChunkCodePlacement)
-open Crypto.BlsFpPow.RISCV64 (Window ReadSame)
+open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 open Crypto.HMACSHA256 (regionSlice stackRegion_slice frame_base_end)
 
 structure Context {base : Addr} (c : Invocation base) (s : CPU) : Prop where

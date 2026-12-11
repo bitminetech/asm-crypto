@@ -5,6 +5,8 @@ import Proofs.Poly1305.X86BlockTail
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (caller_enter_execution entered_caller_state callerStack)

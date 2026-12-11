@@ -14,7 +14,7 @@ def supported (site : Site) : Bool :=
      site.operation.secondInput.all (fun a => decide (a.buffer ≠ .output)) &&
      (match site.operation with
       | .inverse _ => site == inverseSite
-      | _ => true))
+      | .multiply a b => decide (site.output ≠ a ∧ site.output ≠ b)))
 
 theorem supported_writable {site : Site} (h : supported site = true) :
     site.output.buffer ≠ .input := by
@@ -188,7 +188,7 @@ theorem stages_pair (bound : Operation → Nat) (exactChild : ChildPair bound)
         (flow : Step (read (layout call.cpu)) site first.mem mid.mem)
         {out : CPU} (back : StagesResult call mid out rest events) :
         StagesResult call first out ((site, offset) :: rest) (observations (codes site offset) first ++ (nested ++ events)) :=
-      ⟨.append (.segment (i := .wrapper) old.ctx (.inl rfl) front.trace) (.append step.path back.path),
+      ⟨.append (.segment (i := .wrapper) old.ctx rfl front.trace) (.append step.path back.path),
         .cons flow back.flow, back.cursor,
         fun r held => (back.keeps r held).trans ((step.kept r held).trans (dispatch_keeps site offset first r held)),
         fun p nc nw no => (back.outside p nc nw no).trans ((child_outside call step writable p nc nw no).trans

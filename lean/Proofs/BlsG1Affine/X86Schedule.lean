@@ -2,6 +2,8 @@ import Proofs.BlsG1Affine.X86Invocation
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event Environment ReportedAccess MemoryEffect platformState)
 open Crypto.X86_64.FieldReplay (Replay ScheduledExecution fetch fetch_agrees)

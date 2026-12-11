@@ -35,7 +35,7 @@ structure Site where
 def Site.arguments (site : Site) : List Operand :=
   match site.operation with
   | .inverse input => [input, site.output]
-  | .multiply left right => [site.output, left, right]
+  | .multiply left right => [left, right, site.output]
 
 def calls : List Site :=
   [⟨.temporary 0, .inverse (.input 2)⟩,

@@ -4,6 +4,8 @@ import Proofs.BlsG1Affine.X86Inverse
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView savedReg)
 open Crypto.Keccak256 (byteLength)
@@ -14,7 +16,7 @@ def supported (site : Site) : Bool :=
      site.operation.secondInput.all (fun a => decide (a.buffer ≠ .output)) &&
      (match site.operation with
       | .inverse _ => site == inverseSite
-      | .multiply .. => true))
+      | .multiply a b => decide (site.output ≠ a ∧ site.output ≠ b)))
 
 theorem supported_writable {site : Site} (h : supported site = true) :
     site.output.buffer ≠ .input := by

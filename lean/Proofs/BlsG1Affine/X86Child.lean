@@ -3,11 +3,14 @@ import Proofs.BlsG1Affine.X86Multiply
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [profile : FeatureProfile]
+
 open X86 Crypto.Baseline
 
 def childBound : Operation → Nat
-  | .multiply .. => BlsFpMul.X86_64.code.length
-  | .inverse _ => BlsFpInverse.X86_64.instructionBound
+  | .multiply .. => if accelerated then BlsFpMul.X86_64.ADX.stagedCode.length
+    else BlsFpMul.X86_64.StandardCall.stagedCode.length
+  | .inverse _ => BlsFpInverse.X86_64.Standard.instructionBound
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4500000 in
@@ -17,13 +20,18 @@ theorem child_pair : ChildPair childBound := by
   rcases site with ⟨i, op⟩
   cases op with
   | multiply a b =>
-    have policy : a.buffer ≠ .output ∧ b.buffer ≠ .output := by
+    have policy : (a.buffer ≠ .output ∧ b.buffer ≠ .output) ∧ (i ≠ a ∧ i ≠ b) := by
       have h := allowed
       simp only [supported, Operation.firstInput, Operation.secondInput, Option.all_some,
         Bool.and_true, Bool.and_eq_true, decide_eq_true_eq] at h
       exact h.2
-    exact multiply_pair c d i a b left right ctxL ctxR member writable policy.1 policy.2
-      (readyL.second b rfl) (readyR.second b rfl) equal
+    cases profile with
+    | mk fast =>
+      cases fast
+      · exact Baseline.multiply_pair c d i a b left right ctxL ctxR member policy.2.1 policy.2.2
+          writable policy.1.1 policy.1.2 (readyL.second b rfl) (readyR.second b rfl) equal
+      · exact Accelerated.multiply_pair c d i a b left right ctxL ctxR member policy.2.1 policy.2.2
+          writable policy.1.1 policy.1.2 (readyL.second b rfl) (readyR.second b rfl) equal
   | inverse a =>
     have policy : (⟨i, .inverse a⟩ : Site) = inverseSite := by
       have h := allowed

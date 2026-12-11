@@ -3,6 +3,8 @@ import Proofs.BlsFp6Mul.X86Dispatch
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.FieldReplay (Replay fetch_loaded loaded)

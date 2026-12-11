@@ -1,166 +1,139 @@
-import Proofs.BlsFp2Square.ARMWindows
 import Proofs.BlsG1Affine.ARMInverse
-import Proofs.BlsFp2Inverse.ARMScalar
+import Proofs.BlsFpMul.ARMStandardAmbient
 
 namespace Crypto.BlsG1Affine.ARM64
 
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (replay_linked)
-open Crypto.AES128CTR.ARM64 (PublicRegisters decoded_register_frame)
+open Crypto.AES128CTR.ARM64 (PublicRegisters)
 open Crypto.BlsFpNeg.ARM64 (readWords)
-open Crypto.BlsFpMul.ARM64 (Operands TableReads frameAddress tableAddress offsets)
-open Crypto.Poly1305.ARM64 (Replay checkStraightLine_permitted)
+open Crypto.Poly1305.ARM64 (Replay)
+open Crypto.BlsFpMul.ARM64.StandardCall
+open Crypto.BlsFpMul.ARM64 (tableInput frameAddress stagedCode)
 
 private def mulBase (base : Address) := childBase base arm64MultiplyDelta
 
-private def multiplyAnchor (base : Address) :=
-  mulBase base - BitVec.ofInt 64 Crypto.BlsFp2Inverse.arm64MulDelta
-
-private theorem anchored_multiply (base : Address) :
-    Crypto.BlsFp2Inverse.ARM64.operationAt .multiply (multiplyAnchor base) = mulBase base := by
-  exact BitVec.sub_add_cancel _ _
-
-private theorem table_reads {m : Arm64.Memory} {a : Address}
-    (r : ∀ i : Fin 6, m.canRead (a + BitVec.ofNat 64 (i.val * 8)) 8 = true) : TableReads m a := by
-  have first : m.canRead (a + 0#64) 8 = true := r 0
-  rw [BitVec.add_zero] at first
-  exact ⟨first, r 1, r 2, r 3, r 4, r 5⟩
-
-private theorem operand_reads {base : Address} (c : Invocation base) {s : State}
-    (ctx : Context base c.cpu s) (a : Operand) (readable : a.buffer ≠ .output) :
-    ∀ i : Fin 6, s.mem.canRead (a.address (layout c.cpu) + BitVec.ofNat 64 (i.val * 8)) 8 = true := by
-  intro i
-  exact caller_region_read _ _ (a.valid (valid_layout c)) (ctx.readOperand c a readable)
-    _ _ (by change _ ≤ 48; have := i.isLt; omega)
-
-set_option maxRecDepth 15000 in
-set_option maxHeartbeats 3000000 in
-private theorem multiply_operands {base : Address} (c : Invocation base) {s : State} {off}
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 5000000 in
+private noncomputable def multiply_call {base : Address} (c : Invocation base) {s : State} {off}
     (dst left right : Operand) (entry : Entered base c.cpu s ⟨dst, .multiply left right⟩ off)
     (ctx : Context base c.cpu s) (writable : dst.buffer ≠ .input)
     (useLeft : left.buffer ≠ .output) (useRight : right.buffer ≠ .output)
-    (canonical : reduced (read (layout c.cpu) s.mem right)) : Operands s := by
-  let pool := Crypto.BlsFpInverse.ARM64.modulusArea (inverseBase base)
-  let spill := childFrame s 32
-  have frameOk := child_frame_valid c entry.pointers 32 (by decide) (by decide)
-  have inChild (p : Address) (h : spill.Contains p) :=
-    child_frame_inside c entry.pointers 32 (by decide) (by decide) p h
-  have fits := valid_layout c
-  have x0 := entry.argument0 dst rfl
-  have x1 := entry.argument1 left rfl
-  have x2 := entry.argument2 right rfl
-  have poolAt : tableAddress s = pool.base := by
-    unfold tableAddress pool Crypto.BlsFpInverse.ARM64.modulusArea Crypto.BlsFpMul.ARM64.modulusRegion
-    rw [entry.pc]
-    exact congrArg (· + BitVec.ofNat 64 Crypto.BlsFpMul.arm64ModulusOffset) (multiply_address base)
-  have poolRead (off n : Nat) (bound : off + n ≤ 56) :
-      s.mem.canRead (pool.base + BitVec.ofNat 64 off) n = true :=
-    caller_region_read _ _ c.modulusValid (fun p h => ctx.read p (c.readConstants p (.inr (.inr h)))) _ _ bound
+    (apartLeft : dst ≠ left) (apartRight : dst ≠ right)
+    (canonical : reduced (read (layout c.cpu) s.mem right)) : Call (mulBase base) := by
+  have x0 := entry.argument0 left rfl
+  have x1 := entry.argument1 right rfl
+  have x2 := entry.argument2 dst rfl
+  have l : fieldRegion (Crypto.BlsFpMul.ARM64.StandardCall.leftAddr s) = left.area (layout c.cpu) := by
+    rw [Crypto.BlsFpMul.ARM64.StandardCall.leftAddr, x0]; rfl
+  have r : fieldRegion (Crypto.BlsFpMul.ARM64.StandardCall.rightAddr s) = right.area (layout c.cpu) := by
+    rw [Crypto.BlsFpMul.ARM64.StandardCall.rightAddr, x1]; rfl
+  have dstArea : fieldRegion (Crypto.BlsFpMul.ARM64.StandardCall.resultAddr s) = dst.area (layout c.cpu) := by
+    rw [Crypto.BlsFpMul.ARM64.StandardCall.resultAddr, x2]; rfl
+  have pool : modulusRegion (mulBase base) =
+      Crypto.BlsFpInverse.ARM64.Standard.modulusArea (inverseBase base) := by
+    unfold mulBase Crypto.BlsFpInverse.ARM64.Standard.modulusArea
+    rw [multiply_address]
+  have stack : stackRegion s = childFrame s 32 := rfl
+  have inside (p : Address) (h : (stackRegion s).Contains p) :=
+    child_inside c p (child_frame_inside c entry.pointers 32 (by decide) (by decide) p (stack ▸ h))
+  have disjoint (i : Operand) : (stackRegion s).Disjoint (i.area (layout c.cpu)) := by
+    intro p h
+    exact Operand.outsideChild (valid_layout c) h.2
+      (child_frame_inside c entry.pointers 32 (by decide) (by decide) p (stack ▸ h.1))
   have constants := constant_fields c ctx
-  have scan : ∀ i : Fin 6, s.mem.canRead (s.readReg64 .x2 + BitVec.ofNat 64 (i.val * 8)) 8 = true :=
-    x2.symm ▸ operand_reads c ctx right useRight
-  have disjoint (op : Operand) : spill.Disjoint (op.area (layout c.cpu)) :=
-    fun p h => Operand.outsideChild fits h.2 (inChild p h.1)
-  refine ⟨table_reads (x1.symm ▸ operand_reads c ctx left useLeft), ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro n present
-    simp only [offsets, List.mem_cons, List.not_mem_nil, or_false] at present
-    obtain rfl | rfl | rfl | rfl | rfl | rfl := present
-    exacts [scan 0, scan 1, scan 2, scan 3, scan 4, scan 5]
-  · change (readWords s.mem (s.readReg64 .x2)).value < Crypto.BlsFpNeg.modulus
-    rw [x2]
-    exact canonical
-  · rw [poolAt]
-    apply table_reads
-    intro i
-    exact poolRead _ _ (by have := i.isLt; omega)
-  · rw [poolAt]
-    exact poolRead 48 8 (by decide)
-  · rw [poolAt]
-    exact constants.2.2.2.trans c.inverseValue
-  · rw [poolAt]
+  refine {
+    cpu := s
+    pc := entry.pc
+    live := entry.live
+    codeLoaded := ctx.loaded .multiply
+    codeExtent := c.validCode .multiply
+    constantsExtent := pool.symm ▸ c.modulusValid
+    constantsMatch := ?_
+    inverseMatch := ?_
+    valid := ?_
+    resultExtent := dstArea.symm ▸ dst.valid (valid_layout c)
+    leftExtent := l.symm ▸ left.valid (valid_layout c)
+    rightExtent := r.symm ▸ right.valid (valid_layout c)
+    stackExtent := stack.symm ▸ child_frame_valid c entry.pointers 32 (by decide) (by decide)
+    codeDisjoint := ?_
+    constantsDisjoint := ?_
+    leftDisjoint := by rw [dstArea, l]; exact Operand.disjoint (valid_layout c) apartLeft
+    rightDisjoint := by rw [dstArea, r]; exact Operand.disjoint (valid_layout c) apartRight
+    stackCode := fun p h => c.noCodeWrite p (.inr (inside p h.1)) ⟨.multiply, h.2⟩
+    stackConstants := fun p h => c.noConstantWrite p (.inr (inside p h.1)) (.inr (.inr (pool ▸ h.2)))
+    stackLeft := l.symm ▸ disjoint left
+    stackRight := r.symm ▸ disjoint right
+    stackOutput := dstArea.symm ▸ disjoint dst
+    alignedResult := by rw [Crypto.BlsFpMul.ARM64.StandardCall.resultAddr, x2]; exact address_aligned c dst
+    alignedLeft := by rw [Crypto.BlsFpMul.ARM64.StandardCall.leftAddr, x0]; exact address_aligned c left
+    alignedRight := by rw [Crypto.BlsFpMul.ARM64.StandardCall.rightAddr, x1]; exact address_aligned c right
+    alignedStack := ?_
+    alignedReturn := entry.linkAligned
+    readLeft := l.symm ▸ ctx.readOperand c left useLeft
+    readRight := r.symm ▸ ctx.readOperand c right useRight
+    readConstants := fun p h => ctx.read p (c.readConstants p (.inr (.inr (pool ▸ h))))
+    writeResult := dstArea.symm ▸ ctx.writeOperand c dst writable
+    readStack := fun p h => ctx.read p (c.readStack p (inside p h))
+    writeStack := fun p h => ctx.write p (c.writeStack p (inside p h)) }
+  · rw [pool]
     exact constants.2.2.1.trans c.modulusValue
-  · intro i
-    rw [x0]
-    exact caller_region_write _ _ (dst.valid fits) (ctx.writeOperand c dst writable) _ _
-      (by change _ ≤ 48; have := i.isLt; omega)
+  · rw [pool]
+    exact constants.2.2.2.trans c.inverseValue
+  · rw [Crypto.BlsFpMul.ARM64.StandardCall.rightAddr, x1]
+    exact canonical
+  · intro p h
+    exact c.noCodeWrite p (writable_op c dst writable p (dstArea ▸ h.1)) ⟨.multiply, h.2⟩
+  · intro p h
+    exact c.noConstantWrite p (writable_op c dst writable p (dstArea ▸ h.1)) (.inr (.inr (pool ▸ h.2)))
   · unfold frameAddress
     rw [entry.pointers.work]
     change (c.cpu.sp - 240#64 - 32#64) &&& 15#64 = 0#64
     rw [BitVec.sub_sub]
     exact Crypto.BlsFpToBytes.ARM64.stack_aligned_sub _ 272#64 (eq_of_beq c.alignedSP) (by decide)
-  · intro i
-    exact caller_region_read _ _ frameOk (fun p h => ctx.read p (c.readStack p (child_inside c p (inChild p h))))
-      _ _ (by change _ ≤ 32; have := i.isLt; omega)
-  · intro i
-    exact caller_region_write _ _ frameOk (fun p h => ctx.write p (c.writeStack p (child_inside c p (inChild p h))))
-      _ _ (by change _ ≤ 32; have := i.isLt; omega)
-  · rw [x1]
-    exact Crypto.BlsFp2Square.ARM64.local_apart _ _ frameOk (left.valid fits) (disjoint left)
-  · rw [x2]
-    exact Crypto.BlsFp2Square.ARM64.local_apart _ _ frameOk (right.valid fits) (disjoint right)
-  · rw [poolAt]
-    exact Crypto.BlsFp2Square.ARM64.local_apart _ pool frameOk c.modulusValid (fun p h =>
-      c.noConstantWrite p (.inr (child_inside c p (inChild p h.1))) (.inr (.inr h.2)))
-  · rw [x0]
-    exact Crypto.BlsFp2Square.ARM64.local_apart _ _ (dst.valid fits) frameOk (fun p h => disjoint dst p h.symm)
 
-set_option maxRecDepth 18000 in
-set_option maxHeartbeats 7000000 in
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 6000000 in
 private theorem multiply_run {base : Address} (c : Invocation base) {s : State} {off}
     (dst left right : Operand) (entry : Entered base c.cpu s ⟨dst, .multiply left right⟩ off)
     (ctx : Context base c.cpu s) (writable : dst.buffer ≠ .input)
     (useLeft : left.buffer ≠ .output) (useRight : right.buffer ≠ .output)
+    (apartLeft : dst ≠ left) (apartRight : dst ≠ right)
     (canonical : reduced (read (layout c.cpu) s.mem right)) :
-    let out := runDecoded Crypto.BlsFpMul.ARM64.code s
-    ∃ events, Replay (imageAt base .multiply) s Crypto.BlsFpMul.ARM64.code events out ∧
-      ChildResult base c.cpu s out ⟨dst, .multiply left right⟩ events := by
-  let out := runDecoded Crypto.BlsFpMul.ARM64.code s
-  have x0 := entry.argument0 dst rfl
-  have x1 := entry.argument1 left rfl
-  have x2 := entry.argument2 right rfl
-  have shaped : (Crypto.BlsFp2Mul.fieldRegion (s.readReg64 .x0)).Valid :=
-    x0.symm ▸ dst.valid (valid_layout c)
-  have pc : s.pc = Crypto.BlsFp2Inverse.ARM64.operationAt .multiply (multiplyAnchor base) := by
-    rw [anchored_multiply]
-    exact entry.pc
-  have sameImage :
-      Crypto.BlsFp2Inverse.ARM64.imageAt (multiplyAnchor base) .multiply = imageAt base .multiply := by
-    change Crypto.BlsFpMul.ARM64.image (Crypto.BlsFp2Inverse.ARM64.operationAt .multiply (multiplyAnchor base)) = _
-    rw [anchored_multiply]
-    rfl
-  obtain ⟨events, replay, _, ⟨result⟩⟩ := Crypto.BlsFp2Inverse.ARM64.mul_run pc
-    (sameImage.symm ▸ ctx.loaded .multiply) entry.live
-    (multiply_operands c dst left right entry ctx writable useLeft useRight canonical) shaped
-  rw [sameImage] at replay
-  have outside (p : Address) (frame : ¬(layout c.cpu).child.Contains p)
-      (resultArea : ¬(dst.area (layout c.cpu)).Contains p) : out.mem.cells p = s.mem.cells p := by
-    have dstArea : Crypto.BlsFp2Mul.fieldRegion (s.readReg64 .x0) = dst.area (layout c.cpu) := by
-      rw [x0]
-      rfl
-    have written := result.stored.outside p (fun h => resultArea (dstArea ▸ h))
-    have spill := child_frame_inside c entry.pointers 32 (by decide) (by decide)
-    have delta := caller_outside_delta (childFrame s 32) (child_frame_valid c entry.pointers 32 (by decide) (by decide))
-      p (fun h => frame (spill p h))
-    exact written.trans (Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ 4 p delta)
-  have platform : Crypto.AES128CTR.ARM64.RegisterFrame Crypto.BlsFp6Mul.ARM64.keepPlatform s out := by
-    refine ⟨?_, result.kept.vectors, result.kept.fpsr, result.kept.threadPointer⟩
-    intro r kept
-    have classify : ∀ r : BitVec 5, Crypto.BlsFp6Mul.ARM64.keepPlatform r.toNat = true →
-        r = 19#5 ∨ r = 20#5 ∨ r = 29#5 ∨ Crypto.BlsFp2Inverse.ARM64.keptRegister r.toNat = true := by decide +kernel
-    rcases classify r kept with rfl | rfl | rfl | native
-    · exact result.output
-    · exact result.input
-    · exact (decoded_register_frame (fun n => n == 29) Crypto.BlsFpMul.ARM64.code s
-        (by decide +kernel)).regs _ rfl
-    · exact result.kept.regs r native
-  refine ⟨events, replay, ⟨replay_linked (routine := Image.multiply) replay
-      (checkStraightLine_permitted Crypto.BlsFpMul.ARM64.image_decodes), ⟨?_, ?_⟩,
-    outside, result.pc, result.live.trans entry.live, result.sp, platform⟩⟩
-  · have value := result.realized_value
-    rw [x0, x1, x2] at value
-    exact value
-  · exact fun op apart => read_kept (valid_layout c) apart.symm outside
+    ∃ events, Replay (imageAt base .multiply) s stagedCode events (run s) ∧
+      ChildResult base c.cpu s (run s) ⟨dst, .multiply left right⟩ events := by
+  let child := multiply_call c dst left right entry ctx writable useLeft useRight apartLeft apartRight canonical
+  obtain ⟨answer, facts⟩ := callSerialFacts child
+  obtain ⟨events, path⟩ := pathOfCall child facts.running
+  have dest := entry.argument2 dst rfl
+  have x0 := entry.argument0 left rfl
+  have x1 := entry.argument1 right rfl
+  have destRegion : fieldRegion (Crypto.BlsFpMul.ARM64.StandardCall.resultAddr s) = dst.area (layout c.cpu) := by
+    rw [Crypto.BlsFpMul.ARM64.StandardCall.resultAddr, dest]; rfl
+  have spill := child_frame_inside c entry.pointers 32 (by decide) (by decide)
+  have outside (p : Address) (stack : ¬(layout c.cpu).child.Contains p)
+      (output : ¬(dst.area (layout c.cpu)).Contains p) : (run s).mem.cells p = s.mem.cells p := by
+    change (run child.cpu).mem.cells p = _
+    rw [facts.memory]
+    unfold Crypto.BlsFpNeg.ARM64.writeWords
+    rw [Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ _ _
+      (caller_outside_delta _ child.resultExtent p (fun h => output (destRegion ▸ h)))]
+    exact Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ _ _
+      (caller_outside_delta _ child.stackExtent p (fun h => stack (spill p h)))
+  have value : read (layout c.cpu) (run s).mem dst = multiply
+      (read (layout c.cpu) s.mem left) (read (layout c.cpu) s.mem right) := by
+    have stored := Crypto.BlsFpMul.ARM64.StandardCall.call_result_words child answer
+      (show SameCellsOn (mulScope (mulBase base) s).protected (run s).mem (run s).mem from fun _ _ => rfl)
+      facts.memory
+    unfold read
+    rw [← dest, show (run s).mem = (run child.cpu).mem from rfl]
+    change (tableInput (run s).mem (Crypto.BlsFpMul.ARM64.StandardCall.resultAddr child.cpu)).value = _
+    rw [stored]
+    simpa only [child, multiply_call, Crypto.BlsFpMul.ARM64.StandardCall.leftAddr, Crypto.BlsFpMul.ARM64.StandardCall.rightAddr, x0, x1, tableInput] using facts.value
+  have abi : ModeledCPUABI s (run s) := facts.abi
+  refine ⟨events, path, ⟨replay_linked (routine := Image.multiply) path allowedCode,
+    ⟨value, fun op distinct => read_kept (valid_layout c) distinct.symm outside⟩,
+    outside, facts.returnPC, facts.running, abi.stack, (Crypto.BlsFp6Mul.ARM64.ModeledCPUABI.register_frame abi)⟩⟩
 
 set_option maxRecDepth 17000 in
 set_option maxHeartbeats 6500000 in
@@ -169,13 +142,14 @@ theorem multiply_pair {base : Address} (c d : Invocation base) {s t : State} {of
     (right : Entered base d.cpu t ⟨dst, .multiply a b⟩ off)
     (ctxL : Context base c.cpu s) (ctxR : Context base d.cpu t)
     (writable : dst.buffer ≠ .input) (useA : a.buffer ≠ .output) (useB : b.buffer ≠ .output)
+    (apartA : dst ≠ a) (apartB : dst ≠ b)
     (reducedL : reduced (read (layout c.cpu) s.mem b)) (reducedR : reduced (read (layout d.cpu) t.mem b))
     (shared : layout c.cpu = layout d.cpu) :
-    ∃ outL outR events, events.length ≤ Crypto.BlsFpMul.ARM64.code.length ∧
+    ∃ outL outR events, events.length ≤ 456 ∧
       ChildResult base c.cpu s outL ⟨dst, .multiply a b⟩ events ∧
       ChildResult base d.cpu t outR ⟨dst, .multiply a b⟩ events := by
-  obtain ⟨l, pathL, resultL⟩ := multiply_run c dst a b left ctxL writable useA useB reducedL
-  obtain ⟨r, pathR, resultR⟩ := multiply_run d dst a b right ctxR writable useA useB reducedR
+  obtain ⟨l, pathL, resultL⟩ := multiply_run c dst a b left ctxL writable useA useB apartA apartB reducedL
+  obtain ⟨r, pathR, resultR⟩ := multiply_run d dst a b right ctxR writable useA useB apartA apartB reducedR
   have sharedRegisters : PublicRegisters ([0, 1, 2, 30] : List (BitVec 5)) s t := by
     refine ⟨left.pc.trans right.pc.symm, ?_, ?_⟩
     · rw [left.pointers.work, right.pointers.work, shared]
@@ -183,13 +157,13 @@ theorem multiply_pair {base : Address} (c d : Invocation base) {s t : State} {of
       simp only [List.mem_cons, List.not_mem_nil, or_false] at found
       rcases found with rfl | rfl | rfl | rfl
       · change s.readReg64 .x0 = t.readReg64 .x0
-        rw [left.argument0 dst rfl, right.argument0 dst rfl, shared]
+        rw [left.argument0 a rfl, right.argument0 a rfl, shared]
       · change s.readReg64 .x1 = t.readReg64 .x1
-        rw [left.argument1 a rfl, right.argument1 a rfl, shared]
+        rw [left.argument1 b rfl, right.argument1 b rfl, shared]
       · change s.readReg64 .x2 = t.readReg64 .x2
-        rw [left.argument2 b rfl, right.argument2 b rfl, shared]
+        rw [left.argument2 dst rfl, right.argument2 dst rfl, shared]
       · exact left.link.trans right.link.symm
-  have observed := Crypto.BlsFpMul.ARM64.public_trace pathL pathR sharedRegisters
-  exact ⟨_, _, l, le_of_eq pathL.event_count, resultL, observed.symm ▸ resultR⟩
+  have observed := Crypto.BlsFpMul.ARM64.StandardPublic.public_trace pathL pathR sharedRegisters
+  exact ⟨_, _, l, le_of_eq (pathL.event_count.trans stepCount), resultL, observed.symm ▸ resultR⟩
 
 end Crypto.BlsG1Affine.ARM64

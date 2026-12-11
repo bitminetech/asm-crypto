@@ -3,14 +3,112 @@ import Proofs.HMACSHA256.BorrowedNative
 
 namespace Crypto.BlsG1Affine.X86_64
 
+variable [FeatureProfile]
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event byteView Environment ReportedAccess platformState savedReg)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
+open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
 
-def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (scope c.cpu)
+structure Caller (base : Val) where
+  cpu : Cpu
+  authority : Authority
+  pc : cpu.rip = base
+  live : cpu.ms = none
+  codeLoaded : ∀ i : Image, Crypto.X86_64.FieldReplay.loaded i.bytes (i.address cpu) cpu
+  codeRights : ∀ (i : Image) (j : Nat), j < Crypto.Keccak256.byteLength i.bytes →
+    canonical (i.address cpu + BitVec.ofNat 64 j) = true ∧ authority.executable (i.address cpu + BitVec.ofNat 64 j)
+  codeValid : ∀ i : Image, (i.region cpu).Valid
+  stackAvailable : stackBytes ≤ (cpu.regs.get .rsp).toNat
+  stackAligned : (cpu.regs.get .rsp).toNat % 16 = 8
+  inputAligned : (layout cpu).inputBase.toNat % 8 = 0
+  outputAligned : (layout cpu).outputBase.toNat % 8 = 0
+  inputValid : (inputArea cpu).Valid
+  outputValid : (outputArea cpu).Valid
+  incomingValid : (incoming cpu).Valid
+  poolValid : (Crypto.BlsFpInverse.X86_64.Standard.poolArea accelerated (inverseBase cpu)).Valid
+  exponentValid : (Crypto.BlsFpInverse.X86_64.Standard.exponentArea (inverseBase cpu)).Valid
+  oneValid : (Crypto.BlsFpInverse.X86_64.Standard.oneArea accelerated (inverseBase cpu)).Valid
+  poolAligned : (Crypto.BlsFpInverse.X86_64.Standard.poolArea accelerated (inverseBase cpu)).base.toNat % 8 = 0
+  exponentAligned : (Crypto.BlsFpInverse.X86_64.Standard.exponentArea (inverseBase cpu)).base.toNat % 8 = 0
+  inputOutput : (inputArea cpu).Disjoint (outputArea cpu)
+  inputStack : (inputArea cpu).Disjoint (frame cpu)
+  outputStack : (outputArea cpu).Disjoint (frame cpu)
+  separated : ∀ p, (scope cpu).exclusive p → ¬(scope cpu).shared p
+  canonicalTarget : ∀ stage ∈ stages, canonical (callee stage.1 base) = true
+  canonicalLink : ∀ stage ∈ stages, canonical (resume stage.2 base) = true
+  returnCanonical : canonical (cpu.mem.readSize .q (incoming cpu).base) = true
+  readInput : Read (inputArea cpu) authority
+  readStack : Read (frame cpu) authority
+  writeStack : Write (frame cpu) authority
+  writeOutput : Write (outputArea cpu) authority
+  readIncoming : Read (incoming cpu) authority
+  readConstants : ∀ p, constants cpu p → canonical p = true ∧ authority.readable p
+  exponentMatch : (Crypto.BlsFpMul.X86_64.readLimbs cpu.mem (Crypto.BlsFpInverse.X86_64.Standard.exponentArea (inverseBase cpu)).base).value =
+    EthLib.Cryptography.Bls.Fp.modulus - 2
+  oneMatch : (Crypto.BlsFpMul.X86_64.readLimbs cpu.mem (Crypto.BlsFpInverse.X86_64.Standard.oneArea accelerated (inverseBase cpu)).base).value =
+    Crypto.BlsFpPow.montgomeryOne
+  poolMatch : Crypto.BlsFpMul.X86_64.readLimbs cpu.mem (Crypto.BlsFpInverse.X86_64.Standard.poolArea accelerated (inverseBase cpu)).base = Crypto.BlsFpNeg.modulusWords
+  inverseMatch : cpu.mem.readSize .q ((Crypto.BlsFpInverse.X86_64.Standard.poolArea accelerated (inverseBase cpu)).base + 48#64) =
+    BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+  reduced : ∀ i : Fin 3, BlsG1Affine.reduced (read (layout cpu) cpu.mem (.input i))
 
-structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
+def callAuthority {base : Val} (c : Caller base) : Authority :=
+  ⟨fun p => c.authority.readable p ∧ (scope c.cpu).protected p,
+    fun p => c.authority.writable p ∧ (scope c.cpu).exclusive p,
+    fun p => c.authority.executable p ∧ ∃ i : Image, (i.region c.cpu).Contains p⟩
+
+private def clip {base : Val} (c : Caller base) : Invocation base := by
+  have separate (p : Val) (x : (callAuthority c).executable p) (w : (callAuthority c).writable p) : False :=
+    c.separated p w.2 (.inl x.2)
+  refine {
+    cpu := c.cpu
+    authority := callAuthority c
+    pc := c.pc
+    live := c.live
+    codeLoaded := c.codeLoaded
+    codeRights := fun i => ⟨?_, separate⟩
+    codeValid := c.codeValid
+    permissions := ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => .inl (.inl h.2)⟩
+    wx := separate
+    stackAvailable := c.stackAvailable
+    stackAligned := c.stackAligned
+    inputAligned := c.inputAligned
+    outputAligned := c.outputAligned
+    inputValid := c.inputValid
+    outputValid := c.outputValid
+    incomingValid := c.incomingValid
+    poolValid := c.poolValid
+    exponentValid := c.exponentValid
+    oneValid := c.oneValid
+    poolAligned := c.poolAligned
+    exponentAligned := c.exponentAligned
+    inputOutput := c.inputOutput
+    inputStack := c.inputStack
+    outputStack := c.outputStack
+    separated := c.separated
+    canonicalTarget := c.canonicalTarget
+    canonicalLink := c.canonicalLink
+    returnCanonical := c.returnCanonical
+    readInput := fun p h => ⟨(c.readInput p h).1, (c.readInput p h).2, .inl (.inr (.inr (.inr h)))⟩
+    readStack := fun p h => ⟨(c.readStack p h).1, (c.readStack p h).2, .inr (.inr h)⟩
+    writeStack := fun p h => ⟨(c.writeStack p h).1, (c.writeStack p h).2, .inr h⟩
+    writeOutput := fun p h => ⟨(c.writeOutput p h).1, (c.writeOutput p h).2, .inl h⟩
+    readIncoming := fun p h => ⟨(c.readIncoming p h).1, (c.readIncoming p h).2, .inl (.inr (.inr (.inl h)))⟩
+    readConstants := fun p h => ⟨(c.readConstants p h).1, (c.readConstants p h).2, .inl (.inr (.inl h))⟩
+    exponentMatch := c.exponentMatch
+    oneMatch := c.oneMatch
+    poolMatch := c.poolMatch
+    inverseMatch := c.inverseMatch
+    reduced := c.reduced }
+  intro j fits
+  exact ⟨(c.codeRights i j fits).1, (c.codeRights i j fits).2,
+    i, caller_region_contains_offset _ (c.codeValid i) j fits⟩
+
+def Caller.Environment {base : Val} (c : Caller base) := Crypto.X86_64.Environment (scope c.cpu)
+
+structure Result {base : Val} (c : Caller base) (out : Cpu) : Prop where
   value : outputValue c.cpu out = reference (inputPoint c.cpu)
   status : out.regs.get .rax = 0#64
   returns : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
@@ -20,6 +118,13 @@ structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
   frame : ∀ p, (scope c.cpu).protected p → ¬(frame c.cpu).Contains p →
     ¬(outputArea c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p
   live : out.ms = none
+
+def Scheduled {base : Val} (c : Caller base) (env : c.Environment)
+    (events : List Event) (out : Cpu) : Prop :=
+  ScheduledPath c.cpu (callAuthority c) env 0 c.cpu events out ∧
+    ∃ serial, Path c.cpu (callAuthority c) c.cpu events serial ∧
+      ∀ p, ¬(frame c.cpu).Contains p → ¬(outputArea c.cpu).Contains p →
+        serial.mem.read p = c.cpu.mem.read p
 
 private theorem output_agreement {base : Val} (c : Invocation base) {s : Cpu} {m : Mem}
     (held : KeepsBorrowed (scope c.cpu) s.mem.read m.read) :
@@ -34,33 +139,33 @@ private theorem output_agreement {base : Val} (c : Invocation base) {s : Cpu} {m
   unfold outputValue
   exact congrArg₂ Prod.mk (part 0) (part 1)
 
-theorem realize {base : Val} (c : Invocation base) (env : c.Environment)
+theorem realize {base : Val} (c : Caller base) (env : c.Environment)
     {out : Cpu} {events : List Event}
-    (path : Path c.cpu c.authority c.cpu events out) (serial : SerialResult c out) :
-    ∃ actual, ScheduledPath c.cpu c.authority env 0 c.cpu events actual ∧ Result c actual ∧
+    (path : Path c.cpu (callAuthority c) c.cpu events out) (serial : SerialResult (clip c) out) :
+    ∃ actual, Scheduled c env events actual ∧ Result c actual ∧
       ∀ e ∈ events, CallAccess (scope c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  obtain ⟨m, run, held⟩ := path.scheduled env c.permissions (imageBorrow c) 0 c.cpu.mem (fun _ _ => rfl)
+  obtain ⟨m, run, held⟩ := path.scheduled env (clip c).permissions (imageBorrow (clip c)) 0 c.cpu.mem (fun _ _ => rfl)
   have init : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [init] at run
-  exact ⟨_, run, ⟨(output_agreement c held).trans serial.value, serial.status, serial.returns, serial.stack,
+  exact ⟨_, ⟨run, out, path, serial.frame⟩, ⟨(output_agreement (clip c) held).trans serial.value, serial.status, serial.returns, serial.stack,
     serial.saved, serial.platform, fun p h os oo => (held p h).trans (serial.frame p os oo), serial.live⟩,
-    path.rights c.permissions⟩
+    path.rights (clip c).permissions⟩
 
 def specification : BorrowedNative where
   State := Cpu
   Event := Event
-  Call := Invocation
-  Environment := Invocation.Environment
-  Profile := fun _ => Unit
+  Call := Caller
+  Environment := Caller.Environment
+  Profile := fun _ => Event → Nat
   scope := fun {_} c => scope c.cpu
   accesses event := [ReportedAccess event.1 event.2.1 event.2.2]
   environmentAccess env := env.event
   permittedEnvironment env tick s := env.permitted tick s
   result := Result
   stepBound := fun _ => instructionBound
-  scheduled := fun {base} c env events out => ScheduledPath c.cpu c.authority env 0 c.cpu events out
-  costed := fun {base} c env _ events out cost =>
-    ScheduledPath c.cpu c.authority env 0 c.cpu events out ∧ cost = events.length
+  scheduled := Scheduled
+  costed := fun c env profile events out cost =>
+    Scheduled c env events out ∧ cost = (events.map profile).sum
   samePublic := fun c d => Public c.cpu d.cpu
 
 namespace bls_g1_affine
@@ -68,21 +173,33 @@ namespace bls_g1_affine
 def requirements : Stateless.Requirements := specification.requirements
 
 theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  refine specification.equal ?_ ?_ (fun _ _ => 1) ?_
   · intro base c env
-    obtain ⟨_, _, events, limit, native, _, value, _⟩ := paired c c ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨_, _, events, limit, native, _, value, _⟩ := paired (clip c) (clip c) ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨out, schedule, result, accesses⟩ := realize c env native value
     exact ⟨out, events, schedule, limit, result,
       fun event present access member => (List.mem_singleton.mp member).symm ▸ accesses event present⟩
-  · intro base c d envC envD same _
-    obtain ⟨_, _, events, _, nativeC, nativeD, valueC, valueD⟩ := paired c d same
+  · intro base c d envC envD same profile
+    obtain ⟨_, _, events, _, nativeC, nativeD, valueC, valueD⟩ := paired (clip c) (clip d) same
     obtain ⟨outC, scheduleC, _, _⟩ := realize c envC nativeC valueC
     obtain ⟨outD, scheduleD, _, _⟩ := realize d envD nativeD valueD
-    exact ⟨outC, outD, events, events.length, ⟨scheduleC, rfl⟩, ⟨scheduleD, rfl⟩⟩
+    exact ⟨outC, outD, events, (events.map profile).sum, ⟨scheduleC, rfl⟩, ⟨scheduleD, rfl⟩⟩
   · intro base c env profile events out cost proof
     exact proof.1
 
 #print axioms equal
 
 end bls_g1_affine
+namespace Baseline.bls_g1_affine
+def requirements : Stateless.Requirements := @X86_64.bls_g1_affine.requirements ⟨false⟩
+omit [FeatureProfile] in
+theorem equal : Stateless.Equal requirements := @X86_64.bls_g1_affine.equal ⟨false⟩
+end Baseline.bls_g1_affine
+
+namespace Accelerated.bls_g1_affine
+def requirements : Stateless.Requirements := @X86_64.bls_g1_affine.requirements ⟨true⟩
+omit [FeatureProfile] in
+theorem equal : Stateless.Equal requirements := @X86_64.bls_g1_affine.equal ⟨true⟩
+end Accelerated.bls_g1_affine
+
 end Crypto.BlsG1Affine.X86_64

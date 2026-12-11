@@ -923,10 +923,10 @@ LOCAL_FUNCTION crypto_bls_g1_affine
     mv      s1, a1
     mv      s2, a0
     C2      crypto_bls_fp_inverse, s2, 96, sp, GF_ZI
-    FMUL    sp, GF_ZI2, sp, GF_ZI, sp, GF_ZI
-    FMUL    sp, GF_ZI3, sp, GF_ZI2, sp, GF_ZI
-    FMUL    s1, 0, s2, 0, sp, GF_ZI2
-    FMUL    s1, 48, s2, 48, sp, GF_ZI3
+    C3      crypto_bls_fp_mul_standard, sp, GF_ZI, sp, GF_ZI, sp, GF_ZI2
+    C3      crypto_bls_fp_mul_standard, sp, GF_ZI2, sp, GF_ZI, sp, GF_ZI3
+    C3      crypto_bls_fp_mul_standard, s2, 0, sp, GF_ZI2, s1, 0
+    C3      crypto_bls_fp_mul_standard, s2, 48, sp, GF_ZI3, s1, 48
     li      a0, 0
     LEAVE   GF_SIZE
 END_FUNCTION crypto_bls_g1_affine
