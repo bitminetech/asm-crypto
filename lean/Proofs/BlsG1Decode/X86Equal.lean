@@ -56,9 +56,23 @@ theorem Caller.code_held {base : Val} (c : Caller base) (i : LinkedImage c.adx) 
     · exact c.resources.subgroup.valid i
   exact .inl (.inl ⟨i, caller_region_contains_offset _ valid j fits⟩)
 
+private theorem scheduled_authority {base : Val} {c : Caller base} (env : c.Environment)
+    {tick : Nat} {s t : Cpu} {events : List Event}
+    (run : LinkedSchedule (family c.adx base) (callerAuthority c.adx base c.cpu c.outer) env tick s events t) :
+    LinkedSchedule (family c.adx base) c.outer env tick s events t := by
+  induction run with
+  | nil => exact .nil _ _
+  | step live fetched form observed grants _ ih =>
+    refine .step live fetched form observed ⟨fun p h => ⟨(grants.1 p h).1, (grants.1 p h).2.1⟩, ?_⟩ ih
+    intro a seen p inside
+    obtain ⟨address, rights⟩ := grants.2 a seen p inside
+    refine ⟨address, ?_⟩
+    cases writing : a.write <;> simp only [writing, Bool.false_eq_true, if_false, if_true] at rights ⊢
+    all_goals exact rights.1
+
 def Scheduled {base : Val} (c : Caller base) (env : c.Environment) (events : List Event) (out : Cpu) : Prop :=
   let rights := callerAuthority c.adx base c.cpu c.outer
-  LinkedSchedule (family c.adx base) rights env 0 c.cpu events out ∧
+  LinkedSchedule (family c.adx base) c.outer env 0 c.cpu events out ∧
     ∃ serial, LinkedReplay (family c.adx base) rights c.cpu events serial ∧
       ∀ p, ¬(scope c.adx base c.cpu).exclusive p → serial.mem.read p = c.cpu.mem.read p
 
@@ -79,7 +93,7 @@ private theorem realize {base : Val} (c : Caller base) (env : c.Environment) {en
   rw [initial] at walk
   have unchanged p (outside : ¬(scope c.adx base c.cpu).exclusive p) :=
     path.keeps_unwritable p (fun w => outside w.2)
-  refine ⟨_, ⟨walk, endState, path, unchanged⟩, ⟨⟨⟨result.abi.stack, result.abi.returnPC, result.abi.saved, result.abi.live⟩, result.preservedPlatform,result.status,?_,?_⟩,?_⟩,
+  refine ⟨_, ⟨scheduled_authority (c := c) env walk, endState, path, unchanged⟩, ⟨⟨⟨result.abi.stack, result.abi.returnPC, result.abi.saved, result.abi.live⟩, result.preservedPlatform,result.status,?_,?_⟩,?_⟩,
     path.borrowed_accesses ownedRights⟩
   · intro point ok
     refine Eq.trans (b := callerPoint c.cpu endState) ?_ (result.success point ok)

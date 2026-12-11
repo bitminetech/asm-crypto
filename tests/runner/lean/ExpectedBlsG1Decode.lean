@@ -121,6 +121,11 @@ open BlsG1Uncompress.X86_64 (callerEncoded callerOutput callerPoint)
 
 example : Stateless.Equal specification.requirements := bls_g1_decode.equal
 
+example {base : Val} (c : Caller base) (env : c.Environment)
+    (events : List Crypto.X86_64.Event) (out : Cpu) (h : Scheduled c env events out) :
+    Crypto.X86_64.Linked.LinkedSchedule (family c.adx base) c.outer env 0 c.cpu events out :=
+  h.1
+
 example {base : Val} (c : Caller base) (out : Cpu) (h : specification.result c out) :
     out.regs.get .rax =
       (if (decodeG1Export (packBytes (callerEncoded c.cpu))).toOption.isSome then 0 else 10) ∧
