@@ -8324,12 +8324,14 @@ jobs:
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
+            args+=(--bls-g1-compress-equal-receipt proof-downloads/bls-g1-compress-proof-checks/checked-equal-bls-g1-compress.json)
+          fi
           if [ "$BLS_G2_COMPRESS_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-g2-compress-proof-checks/checked-equal-bls-g2-compress.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
             if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
               sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
             fi
-            args+=(--bls-g1-compress-equal-receipt proof-downloads/bls-g1-compress-proof-checks/checked-equal-bls-g1-compress.json)
+            args+=(--bls-g2-compress-equal-receipt proof-downloads/bls-g2-compress-proof-checks/checked-equal-bls-g2-compress.json)
           fi
           if [ "$BLS_G2_AFFINE_PROOFS_RESULT" = success ] && [ -f proof-downloads/bls-g2-affine-proof-checks/checked-equal-bls-g2-affine.json ]; then
             export PATH="/usr/lib/llvm-18/bin:$PATH"
