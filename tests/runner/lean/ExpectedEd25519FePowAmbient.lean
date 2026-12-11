@@ -36,7 +36,7 @@ open Crypto.X86_64 (platformState savedReg)
 example : Stateless.Equal ed25519_fe_pow.requirements :=
   ed25519_fe_pow.equal
 
-example {base} (c : Call base) (out : X86.Cpu) (h : ScheduledResult c out) :
+example {base} (c : Caller base) (out : X86.Cpu) (h : c.Result out) :
     fieldAt out (outputArea c.cpu).base =
       foldedReference (fieldAt c.cpu (inputArea c.cpu).base) (fieldAt c.cpu (exponentArea c.cpu).base) ∧
     ofLE (fieldAt out (outputArea c.cpu).base) % (2 ^ 255 - 19) =
@@ -48,12 +48,13 @@ example {base} (c : Call base) (out : X86.Cpu) (h : ScheduledResult c out) :
       out.mem.read p = c.cpu.mem.read p :=
   ⟨h.value, h.residue, h.status, h.pc, h.sp, h.live, h.callee, h.machine, h.frame⟩
 
-example {base} (c : Call base) (env : c.Environment) (trace : List Crypto.X86_64.Event) (out : X86.Cpu)
+example {base} (c : Caller base) (env : c.Environment) (trace : List Crypto.X86_64.Event) (out : X86.Cpu)
     (h : specification.scheduled c env trace out) :
-    LinkedSchedule base c.auth env 0 c.cpu trace out := h
+    LinkedSchedule base (callAuthority c) env 0 c.cpu trace out := h
 
-example {base} (c : Call base) :
-    (stackArea c.cpu).bytes = 232 ∧ specification.stepBound c = 102039 := ⟨rfl, rfl⟩
+example {base} (c : Caller base) :
+    (stackArea c.cpu).bytes = 232 ∧ (returnArea c.cpu).bytes = 8 ∧
+    specification.stepBound c = 102039 := ⟨rfl, rfl, rfl⟩
 
 end Crypto.Ed25519.FePow.X86_64
 
