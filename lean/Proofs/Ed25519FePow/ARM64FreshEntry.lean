@@ -226,24 +226,28 @@ end Values
 def saved (s : State) : State := runDecoded powerSave s
 def seeded (s : State) : State := runDecoded powerSetup (saved s)
 
-private theorem saved_effect {base : Word} (c : Call base) :
-    saved c.cpu = reserveLocals (enteredState c.cpu 96#64) 96#12 := by
-  have w (i : Fin 12) : c.cpu.mem.canWrite (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
-    have address : c.cpu.sp - 96#64 = (stackArea c.cpu).base + 160#64 := by
-      change c.cpu.sp - 96#64 = c.cpu.sp - 256#64 + 160#64
-      bv_omega
-    rw [address, BitVec.add_assoc, ← BitVec.ofNat_add]
-    apply caller_region_write _ _ c.stack_valid c.stackWrite
-    have := i.isLt
-    change 160 + 8 * i.val + 8 ≤ 256
-    omega
-  have aligned : (c.cpu.sp - 96#64) &&& 15#64 = 0#64 := by
-    have h : c.cpu.sp &&& 15#64 = 0#64 := beq_iff_eq.mp c.stackAligned
-    have fits : 256 ≤ c.cpu.sp.toNat := c.stackFits
-    exact Crypto.Ed25519.PublicKey.ARM64.subAligned _ 96 (by omega) (by decide) h
-  exact enter_caller c.cpu 96#12 c.stackAligned aligned w
+theorem save_write {base : Word} (c : Call base) (i : Fin 12) :
+    c.cpu.mem.canWrite (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+  have address : c.cpu.sp - 96#64 = (stackArea c.cpu).base + 160#64 := by
+    change c.cpu.sp - 96#64 = c.cpu.sp - 256#64 + 160#64
+    bv_omega
+  rw [address, BitVec.add_assoc, ← BitVec.ofNat_add]
+  apply caller_region_write _ _ c.stack_valid c.stackWrite
+  have := i.isLt
+  change 160 + 8 * i.val + 8 ≤ 256
+  omega
 
-private theorem saved_control {base : Word} (c : Call base) :
+theorem save_aligned {base : Word} (c : Call base) :
+    (c.cpu.sp - 96#64) &&& 15#64 = 0#64 := by
+  have h : c.cpu.sp &&& 15#64 = 0#64 := beq_iff_eq.mp c.stackAligned
+  have fits : 256 ≤ c.cpu.sp.toNat := c.stackFits
+  exact Crypto.Ed25519.PublicKey.ARM64.subAligned _ 96 (by omega) (by decide) h
+
+private theorem saved_effect {base : Word} (c : Call base) :
+    saved c.cpu = reserveLocals (enteredState c.cpu 96#64) 96#12 :=
+  enter_caller c.cpu 96#12 c.stackAligned (save_aligned c) (save_write c)
+
+theorem saved_control {base : Word} (c : Call base) :
     (saved c.cpu).sp = c.cpu.sp - 192#64 ∧
     (saved c.cpu).pc = base + 32#64 ∧
     (saved c.cpu).status = c.cpu.status := by

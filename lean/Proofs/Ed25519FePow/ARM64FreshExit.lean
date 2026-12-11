@@ -83,20 +83,35 @@ theorem SerialResult.path {base : Word} {c : Call base} {state : State} (result 
 
 attribute [local irreducible] iterate runDecoded
 
+theorem output_access {base : Word} {c : Call base} {last : State} (body : BodyRun c last) :
+    OutputAccess last := by
+  refine ⟨body.stack.aligned, (fun i => by simpa only [Nat.mul_comm] using (body.stack.mulGrants true).left i), ?_⟩
+  intro i
+  rw [body.target]
+  apply body.path.writable
+  apply caller_region_write _ _ c.outputValid c.outputWrite _ _
+  have bound := i.isLt
+  change 8 * i.val + 8 ≤ 32
+  omega
+
+structure ExitReady {base : Word} (c : Call base) (last : State) : Prop where
+  copy : BoundedPath base last (copied last) 5
+  site : (copied last).pc = base + 168#64
+  frame : (copied last).sp = (c.cpu.sp - 96#64) - 96#64
+  aligned : (c.cpu.sp - 96#64) &&& 15#64 = 0#64
+  readable : ∀ i : Fin 12, (copied last).mem.canRead
+    (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true
+  values : ∀ i : Fin 12, (copied last).mem.read64
+    (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) = c.cpu.readReg64 (savedRegister i.val)
+  memory : (copied last).mem = storeWords last.mem (outputArea c.cpu).base
+    (readWords last.mem (last.sp + 32#64))
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 450000 in
-private theorem exit_from {base : Word} (c : Call base) (last : State)
-    (body : BodyRun c last) : SerialResult c (returned last) := by
+theorem exit_ready {base : Word} {c : Call base} {last : State}
+    (body : BodyRun c last) : ExitReady c last := by
   let out := copied last
-  have access : OutputAccess last := by
-    refine ⟨body.stack.aligned, (fun i => by simpa only [Nat.mul_comm] using (body.stack.mulGrants true).left i), ?_⟩
-    intro i
-    rw [body.target]
-    apply body.path.writable
-    apply caller_region_write _ _ c.outputValid c.outputWrite _ _
-    have bound := i.isLt
-    change 8 * i.val + 8 ≤ 32
-    omega
+  have access := output_access body
   have effect := copyOut_effect last access
   have live : out.status = .Running := effect.2.2.2.1.trans body.path.running
   have copySite : out.pc = base + 168#64 := by
@@ -147,10 +162,22 @@ private theorem exit_from {base : Word} (c : Call base) (last : State)
     rw [outputMem, storeWords_outside _ _ _ _ outside]
     exact body.frame j
   have values := saved_word c.cpu out.mem cells
-  have abi := caller_restores c.cpu out 96#12 frameAligned wordsRead values regularSP (live.trans c.running.symm)
+  exact ⟨copyPath, copySite, regularSP, frameAligned, wordsRead, values, outputMem⟩
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 450000 in
+private theorem exit_from {base : Word} (c : Call base) (last : State)
+    (body : BodyRun c last) : SerialResult c (returned last) := by
+  let out := copied last
+  have ready := exit_ready body
+  have outputMem := ready.memory
+  have effect := copyOut_effect last (output_access body)
+  have throughCopy := body.bounded.trans ready.copy
+  have live := throughCopy.path.running
+  have abi := caller_restores c.cpu out 96#12 ready.aligned ready.readable ready.values ready.frame (live.trans c.running.symm)
   have returnedLive : (returned last).status = .Running := abi.2.2.1.trans c.running
   obtain ⟨returnEvents, epilogue⟩ := Crypto.Poly1305.ARM64.fragment_replay
-    power_decodes.2.2.2.2.2.2.2.2.2.2.2 copySite (throughCopy.path.code c.wrapper) returnedLive
+    power_decodes.2.2.2.2.2.2.2.2.2.2.2 ready.site (throughCopy.path.code c.wrapper) returnedLive
   have restore : BoundedPath base out (returned last) 8 :=
     replay_bounded (routine := .wrapper) epilogue (by decide +kernel)
   have keepStatus := (decoded_register_frame (· == 0) powerRestore out (by decide +kernel)).regs 0 (by decide)

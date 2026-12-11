@@ -1,19 +1,18 @@
 import Proofs.Ed25519FePow.ARM64Branch
-import Proofs.Ed25519PublicKey.ARM64PointSelectTrace
+import Proofs.Poly1305.ARM64MacTraceModel
 
 namespace Crypto.Ed25519.FePow.ARM64
 
 open Crypto.ARM64.Imported (InstructionObservation instructionObservation dataAccesses)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
-open Crypto.Reference.SHA512Block (Word)
-open Crypto.X25519.Invert.ARM64 (variableShift skipProduct shift_effect skip_effect)
+open Crypto.X25519.Invert.ARM64 (variableShift shift_effect)
 
-def powerProbeEvents (pc sp addr : Word) (i : Fin 255) (e : Nat) : List InstructionObservation :=
+def powerProbeEvents (pc sp addr : BitVec 64) (i : Fin 255) (e : Nat) : List InstructionObservation :=
   [⟨pc, pc + 4#64, sp, sp, []⟩,
     ⟨pc + 4#64, pc + 8#64, sp, sp, [⟨false, addr, 8⟩]⟩,
     ⟨pc + 8#64, pc + 12#64, sp, sp, []⟩,
-    ⟨pc + 12#64, pc + (if e.testBit i.val then 16#64 else 32#64), sp, sp, []⟩]
+    ⟨pc + 12#64, pc + (if e.testBit i.val then 16#64 else 36#64), sp, sp, []⟩]
 
 private theorem scaledIndex (i : Fin 255) :
     ((BitVec.ofNat 64 i.val >>> (6 : Nat)) <<< (3 : Nat)) = BitVec.ofNat 64 (8 * (i.val / 64)) := by

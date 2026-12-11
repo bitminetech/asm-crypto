@@ -57,7 +57,7 @@ theorem Path.code {base : Word} {s t : State} (run : Path base s t) {image : Pro
   obtain ⟨_, trace⟩ := run
   exact trace.keeps_code loaded
 
-private theorem replay_operations {base : Word} {s t : State} {ops : List Instr} {events : List InstructionObservation}
+theorem replay_operations {base : Word} {s t : State} {ops : List Instr} {events : List InstructionObservation}
     (native : Replay (imageAt base .wrapper) s ops events t)
     (ready : ∀ op ∈ ops, Operation op) : LinkedExecution (imageAt base) s events t := by
   induction native with
@@ -118,14 +118,20 @@ theorem copy_bounded (base : Word) (s : State) (ready : CopyAccess s)
   obtain ⟨_, replay⟩ := squareCopy_replays base s ready pc text live
   exact replay_bounded (routine := .wrapper) replay (by decide +kernel)
 
-theorem product_join_bounded (base : Word) (s : State)
+theorem product_join_trace (base : Word) (s : State)
     (pc : s.pc = base + 120#64) (text : (powerProgram base).CodeLoaded s.mem)
-    (live : s.status = .Running) : BoundedPath base s (runDecoded [.b 20#64] s) 1 := by
+    (live : s.status = .Running) : LinkedExecution (imageAt base) s [Crypto.ARM64.Imported.instructionObservation (.b 20#64) s]
+      (runDecoded [.b 20#64] s) := by
   have decode := power_decodes.2.2.2.2.2.2.2.1
   have requested := power_fetch base s 120 (.b 20#64) (by decide) pc decode
   have pureJump : PureOperation (.b 20#64) := ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
-  exact ⟨_, .step (imageAt := imageAt base) (routine := Routine.wrapper) (.pure pureJump) live requested
-    (loaded_fetch_of_fetch text requested) (.nil _ live), Nat.le_refl 1⟩
+  exact .step (imageAt := imageAt base) (routine := Routine.wrapper) (.pure pureJump) live requested
+    (loaded_fetch_of_fetch text requested) (.nil _ live)
+
+theorem product_join_bounded (base : Word) (s : State)
+    (pc : s.pc = base + 120#64) (text : (powerProgram base).CodeLoaded s.mem)
+    (live : s.status = .Running) : BoundedPath base s (runDecoded [.b 20#64] s) 1 :=
+  ⟨_, product_join_trace base s pc text live, Nat.le_refl 1⟩
 
 theorem latch_bounded (base : Word) (s : State)
     (pc : s.pc = base + 140#64) (text : (powerProgram base).CodeLoaded s.mem)
