@@ -149,10 +149,19 @@ def refillCopyStart (s : Cpu) := run refillSetup s
 def refillCopyDone (s : Cpu) (n : Nat) := copyTested (seedCopyPrefix (refillCopyStart s) n)
 def refillGateDone (s : Cpu) (n : Nat) := run refillGate (refillCopyDone s n)
 
+def refillPrefix (s : Cpu) := run (refillSetup.take 3) s
+def refillSelect : Instr := ⟨.cmov .b .q .rcx (.reg .r12), 4⟩
+def refillSelected (s : Cpu) := step refillSelect (refillPrefix s)
+
+structure RefillSetupPlacement (root : Val) (rights : Authority) (s : Cpu) : Prop where
+  front : RepairedUpdateAccess (root + 176#64) rights s (refillSetup.take 3)
+  select : LinkedReplay root rights (refillPrefix s) [( (refillPrefix s).rip, refillSelect, [])] (refillSelected s)
+  back : RepairedUpdateAccess (root + 176#64) rights (refillSelected s) (refillSetup.drop 4)
+
 structure RefillCopyPlacement (root : Val) (rights : Authority) (s : Cpu) (n : Nat) : Prop where
   pc : s.rip = root + 176#64 + 52#64
   live : s.ms = none
-  setup : RepairedUpdateAccess (root + 176#64) rights s refillSetup
+  setup : RefillSetupPlacement root rights s
   input : TailCopyInput (refillCopyStart s) n
   copy : TailCopyPlacement (root + 176#64) rights (refillCopyStart s) n
   gate : RepairedUpdateAccess (root + 176#64) rights (refillCopyDone s n) refillGate
@@ -237,12 +246,35 @@ theorem refill_routed_effect {root rights s n} (g : RefillCopyPlacement root rig
     rw [e.1, fx.filled, pc, BitVec.add_assoc]
     split <;> rfl
 
-private theorem refill_setup_observed {s t : Cpu} (ls : s.ms = none) (lt : t.ms = none)
-    (pc : s.rip = t.rip) : blockObservation refillSetup s = blockObservation refillSetup t := by
-  simp (config := {decide := true}) [refillSetup, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
-    Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
-    Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, step, Cpu.stopped, ls, lt,
-    Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.setFlags, pc, BitVec.add_assoc]
+private theorem refill_setup_pair {root a b s t}
+    (left : RefillSetupPlacement root a s) (right : RefillSetupPlacement root b t)
+    (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
+    ∃ events, LinkedReplay root a s events (refillCopyStart s) ∧
+      LinkedReplay root b t events (refillCopyStart t) := by
+  have prePC : (refillPrefix s).rip = (refillPrefix t).rip := by
+    simp only [refillPrefix, compare_room s ls, compare_room t lt, pc]
+  have selS : refillSelected s = run (refillSetup.take 4) s := rfl
+  have selT : refillSelected t = run (refillSetup.take 4) t := rfl
+  have selPC : (refillSelected s).rip = (refillSelected t).rip := by
+    rw [selS, selT, select_amount s ls, select_amount t lt, pc]
+  have sl : (refillSelected s).ms = none := by rw [selS, select_amount s ls]; exact ls
+  have tl : (refillSelected t).ms = none := by rw [selT, select_amount t lt]; exact lt
+  have pre : blockObservation (refillSetup.take 3) s = blockObservation (refillSetup.take 3) t := by
+    simp (config := {decide := true}) [refillSetup, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
+      Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+      Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, step, Cpu.stopped, ls, lt,
+      Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.setFlags, pc]
+  have suf : blockObservation (refillSetup.drop 4) (refillSelected s) =
+      blockObservation (refillSetup.drop 4) (refillSelected t) := by
+    simp (config := {decide := true}) [refillSetup, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
+      Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+      Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, step, Cpu.stopped, sl, tl,
+      Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.setFlags, selPC]
+  obtain ⟨_, p, q, _⟩ := matchedFragment (updateFetch root) left.front right.front pre
+  obtain ⟨_, u, v, _⟩ := matchedFragment (updateFetch root) left.back right.back suf
+  have selection := right.select
+  rw [← prePC] at selection
+  exact ⟨_, (p.append left.select).append u, (q.append selection).append v⟩
 
 theorem refill_routed_matched {root a b s t n}
     (left : RefillCopyPlacement root a s n) (right : RefillCopyPlacement root b t n)
@@ -251,9 +283,7 @@ theorem refill_routed_matched {root a b s t n}
     ∃ events, LinkedReplay root a s events (refillGateDone s n) ∧
       LinkedReplay root b t events (refillGateDone t n) := by
   have pc := left.pc.trans right.pc.symm
-  obtain ⟨e, l, r, _⟩ := matchedFragment (updateFetch root) left.setup right.setup (refill_setup_observed left.live right.live pc)
-  change LinkedReplay root a s e (refillCopyStart s) at l
-  change LinkedReplay root b t e (refillCopyStart t) at r
+  obtain ⟨_, l, r⟩ := refill_setup_pair left.setup right.setup left.live right.live pc
   have x : RefillResult s (refillCopyStart s) := refill_effect s left.live
   have y : RefillResult t (refillCopyStart t) := refill_effect t right.live
   have line := x.cursor.trans ((congrArg (· + 26#64) pc).trans y.cursor.symm)

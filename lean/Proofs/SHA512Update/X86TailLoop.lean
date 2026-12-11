@@ -28,37 +28,45 @@ private theorem noCopyRemainder {s : Cpu} {n : Nat} {j : Nat} (setup : TailCopyI
   have bound := setup.bounded
   omega
 
+structure CopyLoopCode (offset : Nat) : Prop where
+  test : checkedFragment seedDecode update offset updateCopyTest = true
+  data : checkedFragment seedDecode update (offset + 5) updateCopyData = true
+  back : checkedFragment seedDecode update (offset + 20) [updateCopyJump] = true
+
+structure CopyLoopRun (base : Val) (rights : Authority) (s : Cpu) (len offset : Nat) : Prop where
+  path : RepairedUpdatePath base rights s (copyTested (seedCopyPrefix s len))
+  text : loaded update base (copyTested (seedCopyPrefix s len))
+  pc : (copyTested (seedCopyPrefix s len)).rip = base + BitVec.ofNat 64 (offset + 22)
+  live : (copyTested (seedCopyPrefix s len)).ms = none
+  placement : TailCopyPlacement base rights s len
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
-theorem tail_loop_from_site {base : Val} {rights : Authority} {before : Cpu} {len : Nat}
-    (setup : TailCopyInput (tailCopyStart before) len)
-    (args : RepairedUpdateAccess base rights before updateCopyArgsCode)
-    (text : loaded update base before) (rules : CodeAuthority update base rights)
-    (startPC : (tailCopyStart before).rip = base + 189#64)
-    (srcByte : ∀ j < len, canonical ((tailCopyStart before).regs.get .rbp + BitVec.ofNat 64 j) = true ∧
-      rights.readable ((tailCopyStart before).regs.get .rbp + BitVec.ofNat 64 j))
-    (outByte : ∀ j < len, canonical ((tailCopyStart before).regs.get .rdi + BitVec.ofNat 64 j) = true ∧
-      rights.writable ((tailCopyStart before).regs.get .rdi + BitVec.ofNat 64 j)) :
-    OrdinaryTailLoop base rights before len := by
-  let begin := before
-  let start := tailCopyStart begin
-  have codeStart : loaded update base start := fragment_keepsOtherText args rules text
-  have guard (k : Nat) (fits : k ≤ len) (loadedBefore : loaded update (base) (seedCopyPrefix start k)) :
-      RepairedUpdateAccess (base) rights (seedCopyPrefix start k) updateCopyTest := by
+theorem copy_loop_from_site {base : Val} {rights : Authority} {start : Cpu} {len offset : Nat}
+    (setup : TailCopyInput start len) (code : CopyLoopCode offset)
+    (codeStart : loaded update base start) (rules : CodeAuthority update base rights)
+    (startPC : start.rip = base + BitVec.ofNat 64 offset)
+    (srcByte : ∀ j < len, canonical (start.regs.get .rbp + BitVec.ofNat 64 j) = true ∧
+      rights.readable (start.regs.get .rbp + BitVec.ofNat 64 j))
+    (outByte : ∀ j < len, canonical (start.regs.get .rdi + BitVec.ofNat 64 j) = true ∧
+      rights.writable (start.regs.get .rdi + BitVec.ofNat 64 j)) :
+    CopyLoopRun base rights start len offset := by
+  have guard (k : Nat) (fits : k ≤ len) (loadedBefore : loaded update base (seedCopyPrefix start k)) :
+      RepairedUpdateAccess base rights (seedCopyPrefix start k) updateCopyTest := by
     let before := seedCopyPrefix start k
     have cursor := tailCopyPrefix_effect start setup k fits
     have tested := copyTest_effect before cursor.live (by rw [show before.rip = _ from cursor.pc]; exact setup.exit)
-    have atPC : before.rip = base + 189#64 := by
+    have atPC : before.rip = base + BitVec.ofNat 64 offset := by
       rw [show before.rip = _ from cursor.pc, show start.rip = _ from startPC]
     have none : observedDataGrants rights updateCopyTest before :=
       ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
-    exact fragmentPlacement_fromText (show checkedFragment seedDecode update 189 updateCopyTest = true by decide +kernel)
+    exact fragmentPlacement_fromText code.test
       atPC loadedBefore rules none tested.live
   have loop (k : Nat) (fits : k ≤ len) :
-      RepairedUpdatePath (base) rights start (seedCopyPrefix start k) ∧
-        loaded update (base) (seedCopyPrefix start k) ∧
-        (∀ i < k, RepairedUpdateAccess (base) rights (copyTested (seedCopyPrefix start i)) updateCopyData) ∧
-        (∀ i < k, RepairedUpdateAccess (base) rights (copyDataMoved (seedCopyPrefix start i)) [updateCopyJump]) := by
+      RepairedUpdatePath base rights start (seedCopyPrefix start k) ∧
+        loaded update base (seedCopyPrefix start k) ∧
+        (∀ i < k, RepairedUpdateAccess base rights (copyTested (seedCopyPrefix start i)) updateCopyData) ∧
+        (∀ i < k, RepairedUpdateAccess base rights (copyDataMoved (seedCopyPrefix start i)) [updateCopyJump]) := by
     induction k with
     | zero => exact ⟨⟨[], [], .nil _⟩, codeStart, fun _ h => (Nat.not_lt_zero _ h).elim,
         fun _ h => (Nat.not_lt_zero _ h).elim⟩
@@ -72,10 +80,10 @@ theorem tail_loop_from_site {base : Val} {rights : Authority} {before : Cpu} {le
       have guardCode := guard k (by omega) q.2.1
       have testedText := fragment_keepsOtherText guardCode rules q.2.1
       have more := noCopyRemainder setup cursor (by omega)
-      have atData : testing.rip = base + 194#64 := by
+      have atData : testing.rip = base + BitVec.ofNat 64 (offset + 5) := by
         rw [show testing.rip = _ from tested.pc, if_neg more, show before.rip = _ from cursor.pc,
           show start.rip = _ from startPC, BitVec.add_assoc]
-        rfl
+        rw [BitVec.ofNat_add]
       have addresses : testing.regs.get .rbp = start.regs.get .rbp + BitVec.ofNat 64 k ∧
           testing.regs.get .rdi = start.regs.get .rdi + BitVec.ofNat 64 k :=
         ⟨(congrArg (·.get .rbp) tested.registers).trans cursor.source,
@@ -107,16 +115,18 @@ theorem tail_loop_from_site {base : Val} {rights : Authority} {before : Cpu} {le
             exact outByte k (by omega)
       have moved := updateCopy_effect testing tested.live
       have dataCode := fragmentPlacement_fromText
-        (show checkedFragment seedDecode update 194 updateCopyData = true by decide +kernel) atData testedText rules grant moved.live
+        code.data atData testedText rules grant moved.live
       have copiedText := fragment_keepsOtherText dataCode rules testedText
-      have atJump : copied.rip = base + 209#64 := by
+      have atJump : copied.rip = base + BitVec.ofNat 64 (offset + 20) := by
         rw [show copied.rip = _ from moved.pc, atData, BitVec.add_assoc]
+        rw [BitVec.ofNat_add, BitVec.ofNat_add]
+        rw [BitVec.add_assoc (BitVec.ofNat 64 offset)]
         rfl
       have done := copyIteration_effect before cursor.live more
         (by rw [show before.rip = _ from cursor.pc]; exact setup.code)
         (by rw [show before.rip = _ from cursor.pc]; exact setup.exit)
-      have jumpCode : RepairedUpdateAccess (base) rights copied [updateCopyJump] :=
-        fragmentPlacement_fromText (show checkedFragment seedDecode update 209 [updateCopyJump] = true by decide +kernel)
+      have jumpCode : RepairedUpdateAccess base rights copied [updateCopyJump] :=
+        fragmentPlacement_fromText code.back
           atJump copiedText rules ⟨⟨[], rfl, by simp⟩, trivial⟩ done.live
       refine ⟨q.1.trans ((MachineSeedPath.fragment guardCode).trans ((MachineSeedPath.fragment dataCode).trans
         (MachineSeedPath.fragment jumpCode))), fragment_keepsOtherText jumpCode rules copiedText, ?_, ?_⟩
@@ -134,14 +144,28 @@ theorem tail_loop_from_site {base : Val} {rights : Authority} {before : Cpu} {le
   have last := copyTest_effect (seedCopyPrefix start len) cursor.live (by rw [cursor.pc]; exact setup.exit)
   have along := loop len (Nat.le_refl _)
   have ending := guard len (Nat.le_refl _) along.2.1
-  have donePC : (tailCopied begin len).rip = base + 211#64 := by
+  have donePC : (copyTested (seedCopyPrefix start len)).rip = base + BitVec.ofNat 64 (offset + 22) := by
     have zero : (seedCopyPrefix start len).regs.get .rcx = 0#64 :=
       cursor.left.trans (BitVec.sub_self _)
     change (copyTested (seedCopyPrefix start len)).rip = _
     rw [last.pc, if_pos zero, cursor.pc, show start.rip = _ from startPC, BitVec.add_assoc]
-    rfl
-  exact ⟨(MachineSeedPath.fragment args).trans (along.1.trans (MachineSeedPath.fragment ending)),
+    rw [BitVec.ofNat_add]
+  exact ⟨along.1.trans (MachineSeedPath.fragment ending),
     fragment_keepsOtherText ending rules along.2.1, donePC, last.live,
     ⟨fun k fit => guard k fit (loop k fit).2.1, along.2.2.1, along.2.2.2⟩⟩
+
+theorem tail_loop_from_site {base : Val} {rights : Authority} {before : Cpu} {len : Nat}
+    (setup : TailCopyInput (tailCopyStart before) len)
+    (args : RepairedUpdateAccess base rights before updateCopyArgsCode)
+    (text : loaded update base before) (rules : CodeAuthority update base rights)
+    (startPC : (tailCopyStart before).rip = base + 189#64)
+    (srcByte : ∀ j < len, canonical ((tailCopyStart before).regs.get .rbp + BitVec.ofNat 64 j) = true ∧
+      rights.readable ((tailCopyStart before).regs.get .rbp + BitVec.ofNat 64 j))
+    (outByte : ∀ j < len, canonical ((tailCopyStart before).regs.get .rdi + BitVec.ofNat 64 j) = true ∧
+      rights.writable ((tailCopyStart before).regs.get .rdi + BitVec.ofNat 64 j)) :
+    OrdinaryTailLoop base rights before len := by
+  have code : CopyLoopCode 189 := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+  have loop := copy_loop_from_site setup code (fragment_keepsOtherText args rules text) rules startPC srcByte outByte
+  exact ⟨(MachineSeedPath.fragment args).trans loop.path, loop.text, loop.pc, loop.live, loop.placement⟩
 
 end Crypto.SHA512Update.X86_64

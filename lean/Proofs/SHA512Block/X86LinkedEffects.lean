@@ -14,6 +14,8 @@ inductive LinkedForm (s : Cpu) : Instr → List DataAccess → Prop where
     Crypto.BlsFpNeg.X86_64.LocalForm i → Crypto.BlsFpNeg.X86_64.localAccesses s i = some data → LinkedForm s i data
   | multiply {i data} : s.ms = none → LocalForm i →
     localAccesses s i = some data → LinkedForm s i data
+  | selectBelow (dst src : GPR) (width : Nat) : s.ms = none →
+    LinkedForm s ⟨.cmov .b .q dst (.reg src), width⟩ []
   | direct (disp : Val) : (X86.step (seedCall disp) s).ms = none →
     LinkedForm s (seedCall disp) (seedCallAccess s)
 
@@ -77,6 +79,14 @@ theorem LinkedForm.effects {s : Cpu} {i : Instr} {data} (form : LinkedForm s i d
     exact ⟨localForm.platform s live, fun m same =>
       Crypto.BlsFpNeg.X86_64.local_memory_effect i s m _ localForm live seen same⟩
   | multiply live localForm seen => exact local_effect localForm live seen
+  | selectBelow dst src width live =>
+    constructor
+    · simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, Cpu.readOperand, Cpu.getReg,
+        Cpu.setReg, Cpu.setRip, platformState]
+    · intro m _
+      refine ⟨.none, fun _ h => h.elim, ?_, ?_⟩ <;>
+        simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, Cpu.readOperand,
+          Cpu.getReg, Cpu.setReg, Cpu.setRip, MemoryEffect.apply]
   | direct disp live => exact direct_effect s disp (call_ready s disp live).1 (call_ready s disp live).2
 
 theorem LinkedForm.withMemory {s : Cpu} {i : Instr} {data} (form : LinkedForm s i data) (m : Mem) :
@@ -86,6 +96,7 @@ theorem LinkedForm.withMemory {s : Cpu} {i : Instr} {data} (form : LinkedForm s 
     exact .scalar live localForm ((Crypto.BlsFpNeg.X86_64.localAccesses_overlay s m i).trans seen)
   | multiply live localForm seen =>
     exact .multiply live localForm ((Crypto.Poly1305.X86_64.localAccesses_overlay s m i).trans seen)
+  | selectBelow dst src width live => exact .selectBelow dst src width live
   | direct disp called =>
     have ready := call_ready s disp called
     apply LinkedForm.direct disp

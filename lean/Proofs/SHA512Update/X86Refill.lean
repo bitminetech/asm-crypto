@@ -47,7 +47,7 @@ private theorem load_limit (s : Cpu) (live : s.ms = none) :
   rw [step_mov_reg_imm _ _ _ live]
   rfl
 
-private theorem compare_room (s : Cpu) (live : s.ms = none) :
+theorem compare_room (s : Cpu) (live : s.ms = none) :
     run (refillSetup.take 3) s =
       {s with
         regs := s.regs.set .rcx (128#64 - s.regs.get .r13)
@@ -64,7 +64,7 @@ private theorem compare_room (s : Cpu) (live : s.ms = none) :
     Value.trunc_q, Value.writeView_q, Flags.subResult, Regs.get_set_ne, Regs.get_set_same,
     BitVec.add_assoc]
 
-private theorem select_amount (s : Cpu) (live : s.ms = none) :
+theorem select_amount (s : Cpu) (live : s.ms = none) :
     run (refillSetup.take 4) s =
       {s with
         regs := s.regs.set .rcx (copyAmount s)
