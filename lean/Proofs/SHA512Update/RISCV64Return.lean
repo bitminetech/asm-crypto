@@ -31,11 +31,11 @@ structure ReturnResult (entry s out : CPU) : Prop where
   memory : out.mem = s.mem
 
 theorem return_exact {scope : BorrowScope} {entry s : CPU} (g : ReturnPlacement entry s) :
-    ScopedSeedPhase scope s (finish s) ∧ ReturnResult entry s (finish s) := by
+    ScopedPolyPhase scope s (finish s) ∧ ReturnResult entry s (finish s) := by
   let a := returnReady s
-  have one := ScopedSeedPhase.segment (scope := scope) g.setup
+  have one := ScopedPolyPhase.segment (scope := scope) g.setup
     status_checked.1 status_checked.2 seedUpdateStatus_decode
-  have two := ScopedSeedPhase.segment (scope := scope) g.restore
+  have two := ScopedPolyPhase.segment (scope := scope) g.restore
     tail_checked.1 tail_checked.2 seedUpdateTail_decode
   have stat := seedFinalizeStatus_effect s
   have sp : a.reg 2#5 = s.reg 2#5 := stat.2.1
@@ -59,8 +59,27 @@ theorem return_exact {scope : BorrowScope} {entry s : CPU} (g : ReturnPlacement 
       exact List.mem_map.mpr ⟨i.val, List.mem_range.mpr i.isLt, rfl⟩
     exact (caller_return_slot 0 a _ member).trans (slot i)
 
-open Crypto.SHA512Blocks.RISCV64.Caller (tailStart tailEnd tailReturned UpdateTailPlacement updateTail_borrowed)
+open Crypto.SHA512Blocks.RISCV64.Caller (tailStart tailEnd tailReturned UpdateTailPlacement)
 open Crypto.SHA512OneShot.RISCV64 (tailCopySetup_effect runTailCopy_result)
+
+private theorem tail_poly {scope : BorrowScope} {s : CPU} {n : Nat}
+    (plan : UpdateTailPlacement s n) : ScopedPolyPhase scope s (tailEnd s n) := by
+  let start := tailStart s
+  have args := ScopedPolyPhase.segment (scope := scope) plan.setup
+    copySetup_checked.1 copySetup_checked.2 copySetup_decode
+  have atIndex (j : Nat) (bound : j ≤ n) : ScopedPolyPhase scope start (runSeedCopy start j) := by
+    induction j with
+    | zero => exact .refl scope _
+    | succ j ih =>
+      have step1 := ScopedPolyPhase.segment (scope := scope) (plan.guard j (by omega))
+        copyGuard_checked.1 copyGuard_checked.2 copyGuard_decode
+      have step2 := ScopedPolyPhase.segment (scope := scope) (plan.move j (by omega))
+        (by decide +kernel) (by decide +kernel) copyMove_decode
+      rw [move_then_jump] at step2
+      exact (ih (by omega)).trans (step1.trans step2)
+  have stop := ScopedPolyPhase.segment (scope := scope) (plan.guard n (Nat.le_refl n))
+    copyGuard_checked.1 copyGuard_checked.2 copyGuard_decode
+  exact args.trans ((atIndex n (Nat.le_refl n)).trans stop)
 
 theorem tail_returns {scope : BorrowScope} {entry s : CPU} {n : Nat}
     (plan : UpdateTailPlacement s n) (fit : n ≤ 127)
@@ -71,7 +90,7 @@ theorem tail_returns {scope : BorrowScope} {entry s : CPU} {n : Nat}
     (save : ∀ i : Fin 13, (tailEnd s n).mem.read64 ((tailEnd s n).reg 2#5 + BitVec.ofNat 64 (8 * i.val)) =
       entry.reg (frameSlot i.val).register) :
     let out := tailReturned s n
-    ScopedSeedPhase scope s out ∧ ReturnResult entry (tailEnd s n) out ∧
+    ScopedPolyPhase scope s out ∧ ReturnResult entry (tailEnd s n) out ∧
       (∀ i : Fin n, out.mem.read8 (s.reg 8#5 + 72#64 + BitVec.ofNat 64 i.val) =
         s.mem.read8 (s.reg 9#5 + BitVec.ofNat 64 i.val)) ∧
       (∀ p, n ≤ (p - (s.reg 8#5 + 72#64)).toNat → out.mem.cells p = s.mem.cells p) := by
@@ -87,8 +106,8 @@ theorem tail_returns {scope : BorrowScope} {entry s : CPU} {n : Nat}
     change ((if _ then _ else _) : CPU).mem = _
     split <;> rfl
   have atEnd : ReturnPlacement entry (tailEnd s n) := ⟨plan.status, plan.restore, stack, even, save⟩
-  have exit := (return_exact (scope := scope) atEnd).2
-  refine ⟨updateTail_borrowed plan, exit, ?_, ?_⟩
+  obtain ⟨exitPath, exit⟩ := return_exact (scope := scope) atEnd
+  refine ⟨(tail_poly plan).trans exitPath, exit, ?_, ?_⟩
   · intro i
     have byte := body.copied i.val i.isLt
     rw [dst, src, mem] at byte

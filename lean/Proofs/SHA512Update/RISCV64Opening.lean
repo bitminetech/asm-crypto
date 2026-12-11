@@ -7,7 +7,7 @@ open Crypto.Baseline (BorrowScope)
 open Crypto.RISCV64 (CPU Addr Reg)
 open Crypto.Poly1305.RISCV64 (callerEnter execute caller_enter_execution savedBase reservedStack)
 open Crypto.SHA512Block.RISCV64
-open Crypto.SHA512Blocks.RISCV64.Caller (updateDescriptorImage updateDescriptorCode)
+open Crypto.SHA512Blocks.RISCV64.Caller (updateDescriptorImage updateDescriptorCode updateDescriptorChecked updateDescriptorBound)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_outside read64_eq_of_cells writeWords_word)
 
 def opened (s : CPU) := execute (callerEnter 0) s
@@ -48,10 +48,11 @@ theorem opened_register (s : CPU) (r : Reg) (away : r ≠ 2#5) : (opened s).reg 
   · rw [if_neg zero]
 
 theorem described_replays {scope : BorrowScope} {base : Addr} {s : CPU} (g : Opening base s) :
-    ScopedSeedPhase scope s (described s) ∧ Described base s (described s) := by
+    ScopedPolyPhase scope s (described s) ∧ Described base s (described s) := by
   let mid := opened s
-  have pre := ScopedSeedPhase.segment (scope := scope) g.save save_checked.1 save_checked.2 seedUpdateSave_decode
-  have post := descriptor_borrowed (scope := scope) g.descriptor
+  have pre := ScopedPolyPhase.segment (scope := scope) g.save save_checked.1 save_checked.2 seedUpdateSave_decode
+  have post := ScopedPolyPhase.segment (scope := scope) g.descriptor
+    updateDescriptorChecked.1 updateDescriptorChecked.2 updateDescriptorBound
   have regs := caller_enter_execution s 0
   have sp : mid.reg 2#5 = s.reg 2#5 - 112#64 := by
     have model : mid.reg 2#5 = (s.put 2#5 (reservedStack s 0)).reg 2#5 := by

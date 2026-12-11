@@ -8,7 +8,7 @@ open Crypto.Baseline (BorrowScope)
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.Poly1305.RISCV64 (execute savedBase)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
-open Crypto.SHA512Block.RISCV64 (ScopedSeedPhase SegmentAccess seedUpdateInput)
+open Crypto.SHA512Block.RISCV64 (ScopedPolyPhase SegmentAccess seedUpdateInput)
 open Crypto.SHA512Blocks.RISCV64.Caller (skipBlocksImage skipBlocksCode skipBlocksChecked skipBlocksBound gateEffect
   UpdateTailPlacement tailStart tailEnd tailReturned)
 open Crypto.SHA512OneShot.RISCV64 (tailCopySetup_effect)
@@ -19,13 +19,13 @@ theorem gate_from_fresh {scope : BorrowScope} {base : Addr} {s : CPU}
     (opening : Opening base s) (fresh : fill s = 0#64)
     (admit : SegmentAccess skipBlocksImage skipBlocksCode (described s) (afterGate s)) :
     let t := afterGate s
-    ScopedSeedPhase scope s t ∧
+    ScopedPolyPhase scope s t ∧
       t.pc = base + (if messageCount s >>> 7 = 0#64 then 162#64 else 144#64) ∧
       t.reg 2#5 = s.reg 2#5 - 112#64 ∧ t.reg 8#5 = s.reg 10#5 ∧
       t.reg 9#5 = seedUpdateInput s ∧ t.reg 18#5 = messageCount s ∧
       t.reg 12#5 = messageCount s >>> 7 := by
   obtain ⟨front, inf⟩ := described_replays (scope := scope) opening
-  have stage := ScopedSeedPhase.segment (scope := scope) admit skipBlocksChecked.1 skipBlocksChecked.2 skipBlocksBound
+  have stage := ScopedPolyPhase.segment (scope := scope) admit skipBlocksChecked.1 skipBlocksChecked.2 skipBlocksBound
   obtain ⟨haveCount, length, context, source, stack, _, cursor⟩ := gateEffect (described s)
   refine ⟨front.trans stage, ?_, stack.trans inf.stack, context.trans inf.context,
     source.trans inf.source, length.trans inf.remaining,
@@ -71,7 +71,7 @@ theorem no_buffer_no_blocks {scope : BorrowScope} {base : Addr} {s : CPU}
       104 ≤ (p - savedBase s).toNat ∧ 8 ≤ (p - (s.reg 10#5 + 64#64)).toNat) :
     let n := (messageCount s).toNat
     let out := tailReturned (afterGate s) n
-    ScopedSeedPhase scope s out ∧ ReturnResult s (tailEnd (afterGate s) n) out ∧
+    ScopedPolyPhase scope s out ∧ ReturnResult s (tailEnd (afterGate s) n) out ∧
       out.mem.read64 (s.reg 10#5 + 64#64) = oldCount s + messageCount s ∧
       (∀ i : Fin n, out.mem.read8 (s.reg 10#5 + 72#64 + BitVec.ofNat 64 i.val) =
         s.mem.read8 (seedUpdateInput s + BitVec.ofNat 64 i.val)) ∧
