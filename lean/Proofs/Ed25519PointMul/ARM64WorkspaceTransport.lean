@@ -76,26 +76,33 @@ theorem keepsWritable {Image : Type} {source : Image → Program} {s out : State
   rw [path.keeps_permissions]
   exact (allPerm_true_iff _ _ _ _).mp ready j fits
 
-theorem RoundWorkspace.transport {base : Word} {s out : State} {events}
-    (c : RoundWorkspace base s) (path : LinkedExecution (image base) s events out)
-    (sp : out.sp = s.sp) (coeff : ∀ p, (PointAdd.ARM64.coefficientRegion (addBase base)).Contains p →
-      out.mem.cells p = s.mem.cells p) : RoundWorkspace base out := by
-  have stack : roundStack out = roundStack s := by unfold roundStack; rw [sp]
+theorem RoundWorkspace.transportFrom {base : Word} {s src out : State} {events}
+    (c : RoundWorkspace base src) (path : LinkedExecution (image base) s events out)
+    (sp : out.sp = src.sp) (start : s.mem = src.mem)
+    (coeff : ∀ p, (PointAdd.ARM64.coefficientRegion (addBase base)).Contains p →
+      out.mem.cells p = src.mem.cells p) : RoundWorkspace base out := by
+  have stack : roundStack out = roundStack src := by unfold roundStack; rw [sp]
   refine ⟨sp.symm ▸ c.low, sp.symm ▸ c.high, ?_, c.baseAligned, ?_, ?_,
     stack.symm ▸ c.doubleDisjoint, stack.symm ▸ c.addDisjoint, stack.symm ▸ c.coefficientDisjoint,
-    path.keeps_code c.doubleText, fun op => path.keeps_code (c.doubleChild op),
-    c.doubleFits, c.doubleChildFits, path.keeps_code c.addText, fun op => path.keeps_code (c.addChild op),
-    c.addFits, c.addChildFits, c.coefficientFits, ?_, fun p hp => keepsReadable path p 1 (c.coefficientRead p hp)⟩
+    path.keeps_code (start.symm ▸ c.doubleText), fun op => path.keeps_code (start.symm ▸ c.doubleChild op),
+    c.doubleFits, c.doubleChildFits, path.keeps_code (start.symm ▸ c.addText), fun op => path.keeps_code (start.symm ▸ c.addChild op),
+    c.addFits, c.addChildFits, c.coefficientFits, ?_, fun p hp => keepsReadable path p 1 (start.symm ▸ c.coefficientRead p hp)⟩
   · change (out.sp &&& 15#64 == 0#64) = true
     rw [sp]
     exact c.aligned
   · rw [stack]
-    exact fun p hp => keepsReadable path p 1 (c.read p hp)
+    exact fun p hp => keepsReadable path p 1 (start.symm ▸ c.read p hp)
   · rw [stack]
-    exact fun p hp => keepsWritable path p 1 (c.write p hp)
+    exact fun p hp => keepsWritable path p 1 (start.symm ▸ c.write p hp)
   · intro j
     have inside := caller_region_contains_offset _ c.coefficientFits j.val j.isLt
     rw [read8_of_cell _ (coeff _ inside)]
     exact c.coefficientLoaded j
+
+theorem RoundWorkspace.transport {base : Word} {s out : State} {events}
+    (c : RoundWorkspace base s) (path : LinkedExecution (image base) s events out)
+    (sp : out.sp = s.sp) (coeff : ∀ p, (PointAdd.ARM64.coefficientRegion (addBase base)).Contains p →
+      out.mem.cells p = s.mem.cells p) : RoundWorkspace base out :=
+  c.transportFrom path sp rfl coeff
 
 end Crypto.Ed25519.PointMul.ARM64
