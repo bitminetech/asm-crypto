@@ -42,15 +42,13 @@ theorem core_hash_slice {entry core : Cpu} (ctx : core.regs.get .rdi = entry.reg
   change (⟨core.regs.get .rdi, 64⟩ : Region) = ⟨entry.regs.get .rdi + 0#64, 64⟩
   rw [ctx, BitVec.add_zero]
 
-theorem CallerMemory.direct_stage_preserved {base rights entry s message extent}
+theorem CallerMemory.stores_preserved {base rights entry message extent}
     (caller : CallerMemory base rights entry message extent)
-    (admitted : DirectAdmission base rights entry s) (stack : s.regs.get .rsp = entry.regs.get .rsp - 56#64)
+    (mem : Mem) (sp count ret : Val) (stack : sp = entry.regs.get .rsp - 56#64)
     (p : Val) (away : ¬ (regionSlice (frameRegion entry) 704 16).Contains p) :
-    (directTarget s).mem.read p = s.mem.read p := by
-  have a : s.regs.get .rsp = (frameRegion entry).base + 712#64 := by
+    ((mem.writeSize .q sp count).writeSize .q (sp - 8#64) ret).read p = mem.read p := by
+  have a : sp = (frameRegion entry).base + 712#64 := by
     rw [stack]; change _ = entry.regs.get .rsp - 768#64 + 712#64; bv_omega
-  have b : s.regs.get .rsp - 8#64 = (frameRegion entry).base + 704#64 := by
-    rw [stack]; change _ = entry.regs.get .rsp - 768#64 + 704#64; bv_omega
   have small (o : Nat) (oMin : 704 ≤ o) (oMax : o + 8 ≤ 720)
       (here : (regionSlice (frameRegion entry) o 8).Contains p) :
       (regionSlice (frameRegion entry) 704 16).Contains p := by
@@ -67,11 +65,19 @@ theorem CallerMemory.direct_stage_preserved {base rights entry s message extent}
       8 ≤ (p - (regionSlice (frameRegion entry) o 8).base).toNat :=
     caller_outside_delta _ (regionSlice_valid _ _ _ caller.frameValid (by change o + 8 ≤ 768; omega))
       p (fun h => away (small o oMin oMax h))
-  rw [direct_stage_memory admitted.entered admitted.place.live, a]
+  rw [a]
   have whereCall : (frameRegion entry).base + 712#64 - 8#64 = (frameRegion entry).base + 704#64 := by bv_omega
   rw [whereCall]
   exact (store64_outside _ _ _ _ (over 704 (by decide) (by decide))).trans
     (store64_outside _ _ _ _ (over 712 (by decide) (by decide)))
+
+theorem CallerMemory.direct_stage_preserved {base rights entry s message extent}
+    (caller : CallerMemory base rights entry message extent)
+    (admitted : DirectAdmission base rights entry s) (stack : s.regs.get .rsp = entry.regs.get .rsp - 56#64)
+    (p : Val) (away : ¬ (regionSlice (frameRegion entry) 704 16).Contains p) :
+    (directTarget s).mem.read p = s.mem.read p := by
+  rw [direct_stage_memory admitted.entered admitted.place.live]
+  exact caller.stores_preserved _ _ _ _ stack p away
 
 theorem CallerMemory.direct_return_preserved {base rights entry s message extent}
     (caller : CallerMemory base rights entry message extent)
