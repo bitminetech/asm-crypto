@@ -195,8 +195,8 @@ FUNCTION crypto_x25519
     FMUL    X_T, X_T, X_T
     FMUL    X_Z3, X_X1, X_T
     FMUL    X_X2, X_AA, X_BB                /* x2 = AA * BB */
-    lea     X_T(%rsp), %rdi                 /* z2 = E * (AA + a24 * E) */
-    lea     X_E(%rsp), %rsi
+    lea     X_T(%rsp), %rsi                 /* z2 = E * (AA + a24 * E) */
+    lea     X_E(%rsp), %rdi
     call    crypto_x25519_mul_a24
     FADD    X_A, X_AA, X_T
     FMUL    X_Z2, X_E, X_A
@@ -406,27 +406,27 @@ LOCAL_FUNCTION crypto_x25519_mul
 END_FUNCTION crypto_x25519_mul
 
 /*
- * crypto_x25519_mul_a24(result, a): a * 121665 mod p (a24 of RFC 7748
+ * crypto_x25519_mul_a24(a, result) -> CRYPTO_OK: a * 121665 mod p (a24 of RFC 7748
  * section 5), below 2^256. A leaf: the product r8, r9, r10, r11, the top rcx.
  */
 LOCAL_FUNCTION crypto_x25519_mul_a24
     UNWIND_END_PROLOGUE
     mov     $121665, %ecx
-    mov     (%rsi), %rax
+    mov     (%rdi), %rax
     mul     %rcx
     mov     %rax, %r8
     mov     %rdx, %r9
-    mov     8(%rsi), %rax
+    mov     8(%rdi), %rax
     mul     %rcx
     add     %rax, %r9
     adc     $0, %rdx
     mov     %rdx, %r10
-    mov     16(%rsi), %rax
+    mov     16(%rdi), %rax
     mul     %rcx
     add     %rax, %r10
     adc     $0, %rdx
     mov     %rdx, %r11
-    mov     24(%rsi), %rax
+    mov     24(%rdi), %rax
     mul     %rcx
     add     %rax, %r11
     adc     $0, %rdx
@@ -438,10 +438,11 @@ LOCAL_FUNCTION crypto_x25519_mul_a24
     sbb     %rax, %rax
     and     $38, %eax
     add     %rax, %r8
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    mov     %r8, (%rsi)
+    mov     %r9, 8(%rsi)
+    mov     %r10, 16(%rsi)
+    mov     %r11, 24(%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_x25519_mul_a24
 

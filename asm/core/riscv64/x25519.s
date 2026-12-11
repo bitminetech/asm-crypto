@@ -231,8 +231,8 @@ FUNCTION crypto_x25519
     FMUL    X_T, X_T, X_T
     FMUL    X_Z3, X_X1, X_T
     FMUL    X_X2, X_AA, X_BB                # x2 = AA * BB
-    addi    a0, sp, X_T                     # z2 = E * (AA + a24 * E)
-    addi    a1, sp, X_E
+    addi    a1, sp, X_T                     # z2 = E * (AA + a24 * E)
+    addi    a0, sp, X_E
     call    crypto_x25519_mul_a24
     FADD    X_A, X_AA, X_T
     FMUL    X_Z2, X_E, X_A
@@ -473,28 +473,28 @@ LOCAL_FUNCTION crypto_x25519_mul
 END_FUNCTION crypto_x25519_mul
 
 /*
- * crypto_x25519_mul_a24(result, a): a * 121665 mod p (a24 of RFC 7748
+ * crypto_x25519_mul_a24(a, result) -> CRYPTO_OK: a * 121665 mod p (a24 of RFC 7748
  * section 5), below 2^256. A leaf: the product a3 to a6, the top t3.
  */
 LOCAL_FUNCTION crypto_x25519_mul_a24
     UNWIND_END_PROLOGUE
     li      a7, 121665
-    ld      t0, 0(a1)
+    ld      t0, 0(a0)
     mul     a3, t0, a7
     mulhu   t3, t0, a7
-    ld      t0, 8(a1)
+    ld      t0, 8(a0)
     mul     a4, t0, a7
     mulhu   t1, t0, a7
     add     a4, a4, t3
     sltu    t3, a4, t3
     add     t3, t1, t3
-    ld      t0, 16(a1)
+    ld      t0, 16(a0)
     mul     a5, t0, a7
     mulhu   t1, t0, a7
     add     a5, a5, t3
     sltu    t3, a5, t3
     add     t3, t1, t3
-    ld      t0, 24(a1)
+    ld      t0, 24(a0)
     mul     a6, t0, a7
     mulhu   t1, t0, a7
     add     a6, a6, t3
@@ -512,10 +512,11 @@ LOCAL_FUNCTION crypto_x25519_mul_a24
     sltu    t0, a6, t0
     mul     t0, t0, a7
     add     a3, a3, t0
-    sd      a3, 0(a0)
-    sd      a4, 8(a0)
-    sd      a5, 16(a0)
-    sd      a6, 24(a0)
+    sd      a3, 0(a1)
+    sd      a4, 8(a1)
+    sd      a5, 16(a1)
+    sd      a6, 24(a1)
+    li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_x25519_mul_a24
 

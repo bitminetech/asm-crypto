@@ -10,9 +10,9 @@ run_cmd do
     ``Crypto.X25519.MulA24.RISCV64.x25519_mul_a24.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
-    let actual ← collectAxioms name
-    let forbidden := actual.filter fun axiomName => !allowed.contains axiomName
+    let axioms ← collectAxioms name
+    let forbidden := axioms.filter fun axiomName => !allowed.contains axiomName
     unless forbidden.isEmpty do
       throwError "Forbidden axioms in {name}: {forbidden}"
-    logInfo m!"AXIOMS PASS {name}: {actual}"
+    logInfo m!"AXIOMS PASS {name}: {axioms}"
   Crypto.SailClaimAudit.checkRegistered names 1

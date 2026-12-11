@@ -22,7 +22,7 @@ class X25519MulA24RegistrationTests(unittest.TestCase):
             target: {"profile": metadata["abi"], "theorems": metadata["theorems"]}
             for target, metadata in scope["targets"].items()
         })
-        self.assertEqual(len(scope["targets"]), 7)
+        self.assertEqual(len(scope["targets"]), 13)
         self.assertEqual(scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"], "9461")
         for metadata in scope["targets"].values():
             self.assertEqual(metadata["entries"], [ENTRY])

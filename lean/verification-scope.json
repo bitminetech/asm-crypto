@@ -6011,21 +6011,101 @@
         "theorems": {
           "crypto_x25519_mul_a24": "Crypto.X25519.MulA24.X86_64.x25519_mul_a24.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_mul_a24"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul_a24": "lean/Proofs/X25519MulA24/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul_a24": "Crypto.X25519.MulA24.ARM64.x25519_mul_a24.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_mul_a24"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul_a24": "lean/Proofs/X25519MulA24/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul_a24": "Crypto.X25519.MulA24.X86_64.x25519_mul_a24.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_mul_a24"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul_a24": "lean/Proofs/X25519MulA24/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul_a24": "Crypto.X25519.MulA24.ARM64.x25519_mul_a24.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_mul_a24"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul_a24": "lean/Proofs/X25519MulA24/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul_a24": "Crypto.X25519.MulA24.X86_64.x25519_mul_a24.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_mul_a24"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul_a24": "lean/Proofs/X25519MulA24/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul_a24": "Crypto.X25519.MulA24.ARM64.x25519_mul_a24.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_mul_a24"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul_a24": "lean/Proofs/X25519MulA24/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul_a24": "Crypto.X25519.MulA24.X86_64.x25519_mul_a24.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.X25519.MulA24.scaledReference",
+      "module": "Reference.X25519SubStandard",
+      "upstream": "EthLib.Cryptography.X25519.Fp",
+      "upstream_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream_source_sha256": "57f701ad3f01704bf3e52fcffe51aa0abdd657f87d53a1ee2698655425be9eba",
+      "codec": "EthLib.Base.ByteOrder.ofLE",
+      "compatibility": "The single extra import reuses the existing repository Nat.powMod backport for the unused inversion call on Lean 4.29.1.",
+      "compatibility_sha256": "c456e44d1bd7829ff3eaf66f188c082e779ed16b8136fe4c93087f675651a37e",
+      "entry": "Crypto.X25519.MulA24.reference",
       "modules": [
-        "lean/Reference/X25519MulA24.lean"
-      ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+        "lean/Reference/X25519MulA24.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/X25519.lean"
+      ]
     },
     "image": "lean/Models/X25519MulA24Image.lean",
     "artifact_check": "tests/runner/check_x25519_mul_a24_linked_images.py",
-    "runtime_binding": "The archive member exporting crypto_x25519 provides the exact linked local crypto_x25519_mul_a24 code. The RV64 Sail board also binds the two compressed-return continuation bytes 9461. The caller borrows one 32-byte input and one exclusive 32-byte result. An input byte overlapping the result belongs to the exclusive result borrow.",
+    "runtime_binding": "The archive member exporting crypto_x25519 provides the exact linked crypto_x25519_mul_a24 instructions. RV64 Sail also binds the two-byte return fetch parcel 9461. The caller borrows one readable 32-byte operand and a disjoint exclusive 32-byte result. The function returns CRYPTO_OK.",
     "expected_manifest_variable": "X25519_MUL_A24_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "X25519_MUL_A24_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-x25519-mul-a24.json"
+    "checked_targets_evidence": "build/verification/checked-equal-x25519-mul-a24.json",
+    "expected_statement": "tests/runner/lean/ExpectedX25519MulA24.lean"
   },
   "p256_mod_sub_equal": {
     "proof_id": "equal",

@@ -18,7 +18,7 @@ private theorem a24_agrees_1 (s : RegisterMachine) (profile : DecodeProfile s) :
 
 private theorem a24_agrees_2 (s : RegisterMachine) (profile : DecodeProfile s) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 2 := by
-  sail_decode32 (0x5b283#32) in s under profile as polyInstruction
+  sail_decode32 (0x53283#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 2)
 
 private theorem a24_agrees_3 (s : RegisterMachine) (profile : DecodeProfile s) :
@@ -33,7 +33,7 @@ private theorem a24_agrees_4 (s : RegisterMachine) (profile : DecodeProfile s) :
 
 private theorem a24_agrees_5 (s : RegisterMachine) (profile : DecodeProfile s) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 5 := by
-  sail_decode32 (0x85b283#32) in s under profile as polyInstruction
+  sail_decode32 (0x853283#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 5)
 
 private theorem a24_agrees_6 (s : RegisterMachine) (profile : DecodeProfile s) :
@@ -63,7 +63,7 @@ private theorem a24_agrees_10 (s : RegisterMachine) (profile : DecodeProfile s) 
 
 private theorem a24_agrees_11 (s : RegisterMachine) (profile : DecodeProfile s) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 11 := by
-  sail_decode32 (0x105b283#32) in s under profile as polyInstruction
+  sail_decode32 (0x1053283#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 11)
 
 private theorem a24_agrees_12 (s : RegisterMachine) (profile : DecodeProfile s) :
@@ -93,7 +93,7 @@ private theorem a24_agrees_16 (s : RegisterMachine) (profile : DecodeProfile s) 
 
 private theorem a24_agrees_17 (s : RegisterMachine) (profile : DecodeProfile s) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 17 := by
-  sail_decode32 (0x185b283#32) in s under profile as polyInstruction
+  sail_decode32 (0x1853283#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 17)
 
 private theorem a24_agrees_18 (s : RegisterMachine) (profile : DecodeProfile s) :
@@ -183,28 +183,33 @@ private theorem a24_agrees_34 (s : RegisterMachine) (profile : DecodeProfile s) 
 
 private theorem a24_agrees_35 (s : RegisterMachine) (profile : DecodeProfile s) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 35 := by
-  sail_decode16 (0xe114#16) in s under profile as polyInstruction
+  sail_decode16 (0xe194#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 35)
 
 private theorem a24_agrees_36 (s : RegisterMachine) (profile : DecodeProfile s) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 36 := by
-  sail_decode16 (0xe518#16) in s under profile as polyInstruction
+  sail_decode16 (0xe598#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 36)
 
 private theorem a24_agrees_37 (s : RegisterMachine) (profile : DecodeProfile s) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 37 := by
-  sail_decode16 (0xe91c#16) in s under profile as polyInstruction
+  sail_decode16 (0xe99c#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 37)
 
 private theorem a24_agrees_38 (s : RegisterMachine) (profile : DecodeProfile s) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 38 := by
-  sail_decode32 (0x1053c23#32) in s under profile as polyInstruction
+  sail_decode32 (0x105bc23#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 38)
 
 private theorem a24_agrees_39 (s : RegisterMachine) (profile : DecodeProfile s) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 39 := by
-  sail_decode16 (0x8082#16) in s under profile as polyInstruction
+  sail_decode16 (0x4501#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 39)
+
+private theorem a24_agrees_40 (s : RegisterMachine) (profile : DecodeProfile s) :
+    ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s 40 := by
+  sail_decode16 (0x8082#16) in s under profile as polyInstruction
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions[idx]!) 40)
 
 def x25519MulA24Starts0 : List Nat := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
 
@@ -247,12 +252,12 @@ theorem x25519MulA24DecodePart1 (s : RegisterMachine) (profile : DecodeProfile s
   · exact a24_agrees_25 s profile
   · exact a24_agrees_26 s profile
 
-def x25519MulA24Starts2 : List Nat := [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
+def x25519MulA24Starts2 : List Nat := [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
 
 theorem x25519MulA24DecodePart2 (s : RegisterMachine) (profile : DecodeProfile s) (i : Nat)
     (member : i ∈ x25519MulA24Starts2) : ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.MulA24.RISCV64.instructions s i := by
   simp only [x25519MulA24Starts2, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact a24_agrees_27 s profile
   · exact a24_agrees_28 s profile
   · exact a24_agrees_29 s profile
@@ -266,5 +271,6 @@ theorem x25519MulA24DecodePart2 (s : RegisterMachine) (profile : DecodeProfile s
   · exact a24_agrees_37 s profile
   · exact a24_agrees_38 s profile
   · exact a24_agrees_39 s profile
+  · exact a24_agrees_40 s profile
 
 end Crypto.RISCV64.SailPort

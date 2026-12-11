@@ -1,4 +1,5 @@
 import Reference.X25519AddField
+import EthLib.Cryptography.X25519
 
 namespace Crypto.X25519.MulA24
 
@@ -6,6 +7,29 @@ open Crypto.X25519.Add (FieldElement modulus wordBound foldCarry foldCarry_resid
 open EthLib.Base.ByteOrder (ofLE)
 
 abbrev factor : Nat := 121665
+
+abbrev Fp := EthLib.Cryptography.X25519.Fp
+
+def fieldValue (a : FieldElement) : Fp :=
+  Fin.ofNat EthLib.Cryptography.X25519.modulus (ofLE a)
+
+def a24 : Fp := Fin.ofNat EthLib.Cryptography.X25519.modulus factor
+
+/-- The coefficient is the one used in the pinned EthLib ladder. -/
+theorem ladder_z2 (u : Fp) (bit : Bool) (before : EthLib.Cryptography.X25519.LadderState) :
+    let state := EthLib.Cryptography.X25519.conditionalSwap (before.swap != bit) before
+    let a := state.x2 + state.z2
+    let b := state.x2 - state.z2
+    let e := a * a - b * b
+    (EthLib.Cryptography.X25519.ladderStep u bit before).z2 = e * (a * a + a24 * e) := by
+  rfl
+
+def representative (a : FieldElement) : Nat :=
+  foldCarry (foldCarry (ofLE a * factor))
+
+def reference (a : FieldElement) : FieldElement :=
+  EthLib.Base.ByteOrder.toLE 32 (representative a)
+
 
 def scaledReference (a : FieldElement) : Nat := (ofLE a * factor) % modulus
 

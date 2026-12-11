@@ -14,7 +14,7 @@ open Crypto.X25519.Add.RISCV64 (scalar frame execute_append resultWords memoryWo
 set_option maxRecDepth 8192 in
 theorem first_column (s : CPU) :
     let out := execute (constant ++ lowProduct) s
-    (out.reg 13#5, out.reg 28#5) = scaleWord (s.mem.read64 (s.reg 11#5)) 0#64 ∧
+    (out.reg 13#5, out.reg 28#5) = scaleWord (s.mem.read64 (s.reg 10#5)) 0#64 ∧
       out.reg 17#5 = multiplier ∧ frame s out [5, 13, 17, 28] := by
   have zero : s.reg 0#5 = 0#64 := Crypto.RISCV64.reg_zero s
   refine ⟨?_, ?_, ⟨?_, ?_⟩⟩
@@ -43,9 +43,9 @@ theorem column_effect (s : CPU) (d : Reg) (off : Addr)
     (dst : d ≠ 0#5 ∧ d ≠ 5#5 ∧ d ≠ 6#5 ∧ d ≠ 28#5 ∧ d ≠ 17#5)
     (factorSet : s.reg 17#5 = multiplier) :
     let out := execute (scaleColumn d off) s
-    (out.reg d, out.reg 28#5) = scaleWord (s.mem.read64 (s.reg 11#5 + off)) (s.reg 28#5) := by
+    (out.reg d, out.reg 28#5) = scaleWord (s.mem.read64 (s.reg 10#5 + off)) (s.reg 28#5) := by
   obtain ⟨nz, t0, t1, t3, multiplierReg⟩ := dst
-  let value := s.mem.read64 (s.reg 11#5 + off)
+  let value := s.mem.read64 (s.reg 10#5 + off)
   let product := mulWords value multiplier
   let cin := s.reg 28#5
   have lower : BitVec.ofNat 64 (value.toNat * factor) = product.1 := rfl

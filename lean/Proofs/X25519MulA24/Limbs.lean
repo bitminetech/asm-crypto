@@ -173,4 +173,28 @@ theorem result_reference (a : Words) : RepresentsScale a.bytes (result a).bytes 
   simp only [factor]
   omega
 
+structure FieldResult (a out : Crypto.X25519.Add.FieldElement) : Prop where
+  exactRepresentative : EthLib.Base.ByteOrder.ofLE out = representative a
+  bytes : out = reference a
+  representativeBound : EthLib.Base.ByteOrder.ofLE out < 2 ^ 256
+  field : fieldValue out = a24 * fieldValue a
+
+theorem result_exact (a : Words) :
+    FieldResult a.bytes (result a).bytes := by
+  have bound : a.value < wordBound := a.value_lt
+  have precise : EthLib.Base.ByteOrder.ofLE (result a).bytes = representative a.bytes := by
+    rw [result, ofLE_words, representative, ofLE_words, final_fold, first_fold]
+    rw [first_fold]
+    apply first_fold_bound
+    simp only [factor]
+    omega
+  refine ⟨precise, ?_, EthLib.Base.ByteOrder.ofLE_lt _, ?_⟩
+  · rw [reference, ← precise, EthLib.Base.ByteOrder.toLE_ofLE]
+  apply Fin.ext
+  have congruence := result_reference a
+  change EthLib.Base.ByteOrder.ofLE (result a).bytes % modulus =
+    (factor % modulus * (EthLib.Base.ByteOrder.ofLE a.bytes % modulus)) % modulus
+  rw [← Nat.mul_mod, Nat.mul_comm]
+  exact congruence
+
 end Crypto.X25519.MulA24

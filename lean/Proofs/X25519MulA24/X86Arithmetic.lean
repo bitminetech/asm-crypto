@@ -81,8 +81,8 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 18000000 in
 theorem scale_effect (s : Cpu) (live : s.ms = none) :
     let out := execute scale s
-    (resultWords out, out.regs.get .rdx) = scaleLimbs (memoryWords s (s.regs.get .rsi)) ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+    (resultWords out, out.regs.get .rdx) = scaleLimbs (memoryWords s (s.regs.get .rdi)) ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
       out.mem = s.mem ∧ out.ms = none := by
   simp only [scaleLimbs, scaleWord_zero]
   simp (config := {decide := true}) [scale, firstProduct, middleProduct, highProduct, execute, mov, add, adcHigh,
@@ -97,7 +97,7 @@ set_option maxHeartbeats 6000000 in
 theorem first_fold_effect (s : Cpu) (live : s.ms = none) :
     let out := execute (multiplyTop :: foldWords) s
     (resultWords out, out.flags.cf) = reduceWide (resultWords s, s.regs.get .rdx) ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rsp = s.regs.get .rsp ∧
       out.mem = s.mem ∧ out.ms = none := by
   simp (config := {decide := true}) [foldWords, foldLow, execute, step_multiply_top, step_add_operand,
     step_adc_operand, live, add_carry, adc_carry, Cpu.readOperand, Cpu.getReg, Cpu.setFlags,

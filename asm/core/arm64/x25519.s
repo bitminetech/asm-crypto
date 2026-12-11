@@ -166,8 +166,8 @@ FUNCTION crypto_x25519
     FMUL    X_T, X_T, X_T
     FMUL    X_Z3, X_X1, X_T
     FMUL    X_X2, X_AA, X_BB                /* x2 = AA * BB */
-    add     x0, sp, #X_T                    /* z2 = E * (AA + a24 * E) */
-    add     x1, sp, #X_E
+    add     x1, sp, #X_T                    /* z2 = E * (AA + a24 * E) */
+    add     x0, sp, #X_E
     bl      crypto_x25519_mul_a24
     FADD    X_A, X_AA, X_T
     FMUL    X_Z2, X_E, X_A
@@ -360,13 +360,13 @@ LOCAL_FUNCTION crypto_x25519_mul
 END_FUNCTION crypto_x25519_mul
 
 /*
- * crypto_x25519_mul_a24(result, a): a * 121665 mod p (a24 of RFC 7748
+ * crypto_x25519_mul_a24(a, result) -> CRYPTO_OK: a * 121665 mod p (a24 of RFC 7748
  * section 5), below 2^256. A leaf: a x3 to x6, the top x7.
  */
 LOCAL_FUNCTION crypto_x25519_mul_a24
     UNWIND_END_PROLOGUE
-    ldp     x3, x4, [x1]
-    ldp     x5, x6, [x1, #16]
+    ldp     x3, x4, [x0]
+    ldp     x5, x6, [x0, #16]
     movz    x17, #0xDB41                    /* 121665 */
     movk    x17, #0x1, lsl #16
     mul     x11, x3, x17
@@ -391,8 +391,9 @@ LOCAL_FUNCTION crypto_x25519_mul_a24
     cset    x7, hs
     mul     x7, x7, x17
     add     x3, x3, x7
-    stp     x3, x4, [x0]
-    stp     x5, x6, [x0, #16]
+    stp     x3, x4, [x1]
+    stp     x5, x6, [x1, #16]
+    mov     x0, #CRYPTO_OK
     ret
 END_FUNCTION crypto_x25519_mul_a24
 

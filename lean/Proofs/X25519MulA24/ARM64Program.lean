@@ -4,10 +4,9 @@ import Proofs.X25519Add.ARM64Arithmetic
 namespace Crypto.X25519.MulA24.ARM64
 
 open Crypto.Poly1305.ARM64 (mul mulHigh adc)
-open Crypto.X25519.Add.ARM64 (stores)
 
 def loads : List Arm64.Instr :=
-  [.ldp .W64 false .x3 .x4 (.Offset .x1 0), .ldp .W64 false .x5 .x6 (.Offset .x1 16)]
+  [.ldp .W64 false .x3 .x4 (.Offset .x0 0), .ldp .W64 false .x5 .x6 (.Offset .x0 16)]
 
 def products : List Arm64.Instr :=
   [.moveWide .W64 .MOVZ .x17 0xDB41#16 0, .moveWide .W64 .MOVK .x17 1#16 16,
@@ -32,7 +31,12 @@ def lastFold : List Arm64.Instr :=
   [.condSelect .W64 .CSINC .x7 .xzr .xzr .CC, mul .x7 .x7 .x17,
    .addSubShift .W64 .ADD .x3 .x3 .x7 .LSL 0]
 
-def program : List Arm64.Instr := loads ++ products ++ columns ++ firstFold ++ lastFold ++ stores ++ [.ret .lr]
+def stores : List Arm64.Instr :=
+  [.stp .W64 .x3 .x4 (.Offset .x1 0), .stp .W64 .x5 .x6 (.Offset .x1 16)]
+
+def returnCode : List Arm64.Instr := [.moveWide .W64 .MOVZ .x0 0 0, .ret .lr]
+
+def program : List Arm64.Instr := loads ++ products ++ columns ++ firstFold ++ lastFold ++ stores ++ returnCode
 
 set_option maxRecDepth 8192 in
 theorem exact_program : instructions.mapM Crypto.Keccak256.ARM64.decodeChunk = some program := by

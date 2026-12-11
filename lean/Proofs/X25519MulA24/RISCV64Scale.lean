@@ -13,13 +13,13 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6000000 in
 theorem scale_effect (s : CPU) :
     let out := execute scale s
-    (resultWords out, out.reg 28#5) = scaleLimbs (memoryWords s (s.reg 11#5)) ∧
+    (resultWords out, out.reg 28#5) = scaleLimbs (memoryWords s (s.reg 10#5)) ∧
       frame s out [5, 6, 13, 14, 15, 16, 17, 28] := by
   let p0 := execute (constant ++ lowProduct) s
   let p1 := execute (scaleColumn 14 8) p0
   let p2 := execute (scaleColumn 15 16) p1
   let p3 := execute (scaleColumn 16 24) p2
-  let a := memoryWords s (s.reg 11#5)
+  let a := memoryWords s (s.reg 10#5)
   let w0 := scaleWord a.low 0
   let w1 := scaleWord a.midLow w0.2
   let w2 := scaleWord a.midHigh w1.2
@@ -32,15 +32,15 @@ theorem scale_effect (s : CPU) :
   have keep3 := column_frame p2 16 24
   have c1 : p1.reg 17#5 = multiplier := (keep1.2 _ (by decide)).trans c0
   have c2 : p2.reg 17#5 = multiplier := (keep2.2 _ (by decide)).trans c1
-  have src0 : p0.reg 11#5 = s.reg 11#5 := keep0.2 _ (by decide)
-  have src1 : p1.reg 11#5 = s.reg 11#5 := (keep1.2 _ (by decide)).trans src0
-  have src2 : p2.reg 11#5 = s.reg 11#5 := (keep2.2 _ (by decide)).trans src1
+  have src0 : p0.reg 10#5 = s.reg 10#5 := keep0.2 _ (by decide)
+  have src1 : p1.reg 10#5 = s.reg 10#5 := (keep1.2 _ (by decide)).trans src0
+  have src2 : p2.reg 10#5 = s.reg 10#5 := (keep2.2 _ (by decide)).trans src1
   have mem0 : p0.mem = s.mem := keep0.1
   have mem1 : p1.mem = s.mem := keep1.1.trans mem0
   have mem2 : p2.mem = s.mem := keep2.1.trans mem1
-  have r1 : p0.mem.read64 (p0.reg 11#5 + 8) = a.midLow := by rw [mem0, src0]; rfl
-  have r2 : p1.mem.read64 (p1.reg 11#5 + 16) = a.midHigh := by rw [mem1, src1]; rfl
-  have r3 : p2.mem.read64 (p2.reg 11#5 + 24) = a.high := by rw [mem2, src2]; rfl
+  have r1 : p0.mem.read64 (p0.reg 10#5 + 8) = a.midLow := by rw [mem0, src0]; rfl
+  have r2 : p1.mem.read64 (p1.reg 10#5 + 16) = a.midHigh := by rw [mem1, src1]; rfl
+  have r3 : p2.mem.read64 (p2.reg 10#5 + 24) = a.high := by rw [mem2, src2]; rfl
   have eq1 : p1.reg 14#5 = w1.1 ∧ p1.reg 28#5 = w1.2 := by
     have h := column_effect p0 14 8 (by decide) c0
     rw [r1, eq0.2] at h

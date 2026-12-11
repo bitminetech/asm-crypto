@@ -10,7 +10,7 @@ open Crypto.ChaCha20.X86_64 (execute fromReg returnInstr)
 open Crypto.Poly1305.X86_64 (LeafImage LeafGrants LeafRules localAccesses LocalForm SameLeafAddresses Replay loaded
   checkLeafPath leaf_fragment leaf_public_trace linkPtr loadWord saveWord)
 
-def leaf : LeafImage := ⟨instructions, body, .rsi, .rdi, 32, 32⟩
+def leaf : LeafImage := ⟨instructions, body, .rdi, .rsi, 32, 32⟩
 
 private def scalarShape : Op → Option ScalarForm
   | .mov sz d s => some (.mov sz d s)
@@ -41,7 +41,7 @@ private theorem local_form (i : Instr) (allowed : admitted i.op = true) : LocalF
 
 macro "a24_access" : tactic => `(tactic|
   simp (config := {decide := true}) [localAccesses, Crypto.HMACSHA256.X86_64.localAccesses, dataAccesses, operandAccess,
-    leaf, LeafImage.source, LeafImage.target, linkPtr, loadWord, saveWord, factorMove, mov, umul,
+    leaf, LeafImage.source, LeafImage.target, linkPtr, loadWord, saveWord, zeroStatus, factorMove, mov, umul,
     add, adcHigh, multiplyTop, Crypto.X25519.Add.X86_64.foldLow,
     Crypto.X25519.Add.X86_64.captureCarry, Crypto.X25519.Add.X86_64.restrictCarry,
     fromReg, Ea.addr, Ea.offset, BitVec.add_assoc, returnInstr])
@@ -55,7 +55,7 @@ private theorem access_form (s : Cpu) (i : Instr) (member : i ∈ leaf.code) :
       (∃ off, off + 8 ≤ leaf.targetBytes ∧
         localAccesses s i = some [⟨true, leaf.target s + BitVec.ofNat 64 off, 8⟩]) := by
   simp only [LeafImage.code, leaf, body, scale, firstProduct, middleProduct, highProduct,
-    Crypto.X25519.Add.X86_64.foldWords, Crypto.X25519.Add.X86_64.stores, List.cons_append,
+    Crypto.X25519.Add.X86_64.foldWords, stores, zeroStatus, List.cons_append,
     List.nil_append, List.append_assoc, List.mem_cons, List.not_mem_nil, or_false] at member
   repeat' rcases member with rfl | member
   all_goals first
@@ -74,13 +74,13 @@ private theorem context (i : Instr) (member : i ∈ leaf.body) (s : Cpu) (live :
     (step i s).ms = none ∧ leaf.source (step i s) = leaf.source s ∧ leaf.target (step i s) = leaf.target s ∧
       linkPtr (step i s) = linkPtr s := by
   simp only [LeafImage.code, leaf, body, scale, firstProduct, middleProduct, highProduct,
-    Crypto.X25519.Add.X86_64.foldWords, Crypto.X25519.Add.X86_64.stores, List.cons_append,
+    Crypto.X25519.Add.X86_64.foldWords, stores, zeroStatus, List.cons_append,
     List.nil_append, List.append_assoc, List.mem_cons, List.not_mem_nil, or_false] at member
   repeat' rcases member with rfl | member
   all_goals simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.writeMem,
     Cpu.undefBit, Cpu.setMdPair, imulrEncodable, Regs.get_set_ne,
-    factorMove, mov, umul, add, adcHigh, multiplyTop, loadWord, saveWord, fromReg,
+    zeroStatus, factorMove, mov, umul, add, adcHigh, multiplyTop, loadWord, saveWord, fromReg,
     Crypto.X25519.Add.X86_64.foldLow, Crypto.X25519.Add.X86_64.captureCarry, Crypto.X25519.Add.X86_64.restrictCarry,
     leaf, LeafImage.source, LeafImage.target, linkPtr]
 
@@ -93,11 +93,11 @@ private theorem accesses_public {s t : Cpu} (same : SameLeafAddresses leaf s t) 
   have stack := same.stack
   simp only [leaf, LeafImage.source, LeafImage.target, linkPtr] at source target stack
   simp only [LeafImage.code, leaf, body, scale, firstProduct, middleProduct, highProduct,
-    Crypto.X25519.Add.X86_64.foldWords, Crypto.X25519.Add.X86_64.stores, List.cons_append,
+    Crypto.X25519.Add.X86_64.foldWords, stores, zeroStatus, List.cons_append,
     List.nil_append, List.append_assoc, List.mem_cons, List.not_mem_nil, or_false] at member
   repeat' rcases member with rfl | member
   all_goals simp [localAccesses, Crypto.HMACSHA256.X86_64.localAccesses, dataAccesses, operandAccess,
-    factorMove, mov, umul, add, adcHigh, multiplyTop, loadWord, saveWord, fromReg,
+    zeroStatus, factorMove, mov, umul, add, adcHigh, multiplyTop, loadWord, saveWord, fromReg,
     Crypto.X25519.Add.X86_64.foldLow, Crypto.X25519.Add.X86_64.captureCarry, Crypto.X25519.Add.X86_64.restrictCarry,
     Ea.addr, Ea.offset, source, target, stack, same.pc, returnInstr]
 

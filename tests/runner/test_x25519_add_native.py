@@ -91,9 +91,9 @@ int main(void) {
 """
 
 
-def run_cases(build, leaf, operation, cases):
+def run_cases(build, leaf, operation, cases, template=HARNESS):
     rows = ",\n".join(cases)
-    harness = (HARNESS.replace("X25519_LEAF", leaf)
+    harness = (template.replace("X25519_LEAF", leaf)
                .replace("OPERATION", operation).replace("ROWS", rows))
     for isa, (target, flags, emulator, stack) in TARGETS.items():
         profiles = ("",) if isa == "riscv64" else ("", "-sha")
