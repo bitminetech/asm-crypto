@@ -1,17 +1,18 @@
 import Reference.X25519Invert
+import Reference.Ed25519FeMulRFC
 import EthLib.Base.Proofs.ByteOrder
 
 namespace Crypto.Ed25519.FePow
 
 open Crypto.X25519.Add (FieldElement modulus)
 open Crypto.X25519.Invert (ProductChain powerRounds powerRounds_correct)
-open EthLib.Base.ByteOrder (ofLE)
+open EthLib.Base.ByteOrder (ofLE toLE)
 
 def reference (input publicExponent : FieldElement) : Nat :=
-  ofLE input ^ ofLE publicExponent % modulus
+  ofLE input ^ ofLE publicExponent % Crypto.Ed25519.FeMul.rfcPrime
 
 def RepresentsPower (input publicExponent out : FieldElement) : Prop :=
-  ofLE out % modulus = reference input publicExponent
+  ofLE out % Crypto.Ed25519.FeMul.rfcPrime = reference input publicExponent
 
 theorem rounds_match (input publicExponent : FieldElement) (fits : ofLE publicExponent < 2 ^ 255) :
     powerRounds (ofLE input) 255 (ofLE publicExponent) % modulus = reference input publicExponent :=
@@ -20,6 +21,37 @@ theorem rounds_match (input publicExponent : FieldElement) (fits : ofLE publicEx
 theorem chain_matches {input publicExponent out : FieldElement} (fits : ofLE publicExponent < 2 ^ 255)
     (chain : ProductChain input 255 (ofLE publicExponent) out) : RepresentsPower input publicExponent out :=
   chain.value.trans (rounds_match input publicExponent fits)
+
+/-- Folded 32-byte result of the left-to-right square-and-multiply algorithm. -/
+def foldedRounds (input : FieldElement) : Nat → Nat → FieldElement
+  | 0, _ => toLE 32 1
+  | n + 1, e =>
+    let acc := foldedRounds input n (e / 2)
+    let squared := Crypto.Ed25519.FeMul.reference acc acc
+    if e % 2 = 1 then Crypto.Ed25519.FeMul.reference squared input else squared
+
+theorem foldedRounds_chain (input : FieldElement) (n e : Nat) :
+    ProductChain input n e (foldedRounds input n e) := by
+  induction n generalizing e with
+  | zero =>
+    apply ProductChain.initial
+    simp [foldedRounds, EthLib.Base.ByteOrder.ofLE_toLE]
+  | succ n ih =>
+    rw [foldedRounds]
+    by_cases odd : e % 2 = 1
+    · rw [if_pos odd]
+      exact .squareMultiply (ih _) odd (Crypto.Ed25519.FeMul.reference_rfc _ _)
+        (Crypto.Ed25519.FeMul.reference_rfc _ _)
+    · rw [if_neg odd]
+      exact .square (ih _) (by omega) (Crypto.Ed25519.FeMul.reference_rfc _ _)
+
+def foldedReference (input publicExponent : FieldElement) : FieldElement :=
+  foldedRounds input 255 (ofLE publicExponent)
+
+theorem foldedReference_rfc (input publicExponent : FieldElement)
+    (fits : ofLE publicExponent < 2 ^ 255) :
+    RepresentsPower input publicExponent (foldedReference input publicExponent) :=
+  chain_matches fits (foldedRounds_chain input 255 (ofLE publicExponent))
 
 def exponentPrefix (e i : Nat) : Nat := e / 2 ^ (255 - i)
 

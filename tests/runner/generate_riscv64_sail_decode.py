@@ -415,9 +415,10 @@ def images(family):
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
         windows = (
             ("Entry", 0, 30, f"({chunks}.take 30)"),
-            ("Output", 47, 55, f"(({chunks}.drop 47).take 8)"),
-            ("Status", 55, 56, f"(({chunks}.drop 55).take 1)"),
-            ("Return", 56, len(data), f"({chunks}.drop 56)"),
+            ("SquareCopy", 46, 54, f"(({chunks}.drop 46).take 8)"),
+            ("Output", 56, 64, f"(({chunks}.drop 56).take 8)"),
+            ("Status", 64, 65, f"(({chunks}.drop 64).take 1)"),
+            ("Return", 65, len(data), f"({chunks}.drop 65)"),
         )
         for name, start, end, window in windows:
             yield Image(

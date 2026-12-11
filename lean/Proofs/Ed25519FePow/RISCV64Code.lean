@@ -1,13 +1,39 @@
 import Models.Ed25519FePowImage
+import Models.Ed25519FeMulImage
 import Proofs.Ed25519PublicKey.RISCV64PowerImages
 
 namespace Crypto.Ed25519.FePow.RISCV64
 
 open Crypto.Poly1305.RISCV64
 open Crypto.Ed25519.PublicKey.RISCV64
-  (snapshotCode squareCall productCall decodeNative exponentTest exponentLatch powerOutputCode powerReturnCode)
+  (snapshotCode decodeNative NativeOp powerOutputCode)
 
-def powerSetup : List Op := callerEnter 64 ++
+def squareCall : List Op :=
+  [scalar (.addi 12 2 64#64) 2, scalar (.addi 10 2 32#64) 2, scalar (.addi 11 2 32#64) 2,
+    .core (.core (.jal 1#5 324#64))]
+
+def productCall : List Op :=
+  [scalar (.addi 12 2 32#64) 2, scalar (.addi 10 2 64#64) 2, scalar (.add 11 0 2) 2,
+    .core (.core (.jal 1#5 290#64))]
+
+private def op (scalarOp : Crypto.RISCV64.Op) (width : Nat) : NativeOp :=
+  .core (.core (.core (scalar scalarOp width)))
+
+def exponentTest : List NativeOp :=
+  [op (.srli 5 9 6#6) 4, op (.slli 5 5 3#6) 2, op (.add 5 5 18) 2,
+    op (.load .double 5 5 0#64) 4, .core (.shiftRight 5#5 5#5 9#5), op (.andi 5 5 1#64) 4,
+    op (.branch .eq 5 0 16#64) 4]
+
+def powerSquareCopy : List Op := (List.range 4).flatMap fun i =>
+  [scalar (.load .double 5 2 (BitVec.ofNat 64 (64 + 8 * i))) 2,
+    scalar (.store .double 5 2 (BitVec.ofNat 64 (32 + 8 * i))) 2]
+
+def exponentLatch : List NativeOp :=
+  [op (.addi 9 9 (-1#64)) 2, .core (.core (.branchNonnegative 9#5 (-64#64)))]
+
+def powerReturnCode := callerLeave 96
+
+def powerSetup : List Op := callerEnter 96 ++
   [scalar (.add 8 0 12) 2, scalar (.add 18 0 11) 2] ++ snapshotCode 10#5 0 4 ++
   [scalar (.addi 5 0 1#64) 2, scalar (.store .double 5 2 32#64) 2,
     scalar (.store .double 0 2 40#64) 2, scalar (.store .double 0 2 48#64) 2,
@@ -23,14 +49,16 @@ theorem power_decodes :
     (chunks 30 4).mapM decodeChunk = some squareCall ∧
     (chunks 34 7).mapM decodeNative = some exponentTest ∧
     (chunks 41 4).mapM decodeChunk = some productCall ∧
-    (chunks 45 2).mapM decodeNative = some exponentLatch ∧
-    (chunks 47 8).mapM decodeChunk = some powerOutputCode ∧
-    (chunks 55 1).mapM decodeChunk = some [successStatus] ∧
-    (instructions.drop 56).mapM decodeChunk = some powerReturnCode := by
+    instructions[45]! = #[0x09, 0xa8] ∧
+    (chunks 46 8).mapM decodeChunk = some powerSquareCopy ∧
+    (chunks 54 2).mapM decodeNative = some exponentLatch ∧
+    (chunks 56 8).mapM decodeChunk = some powerOutputCode ∧
+    (chunks 64 1).mapM decodeChunk = some [successStatus] ∧
+    (instructions.drop 65).mapM decodeChunk = some powerReturnCode := by
   decide +kernel
 
-theorem multiplier_bytes : multiplierInstructions = Ed25519PublicKeyImage.RISCV64.fe_mul := rfl
+theorem multiplier_bytes : multiplierInstructions = Crypto.Ed25519.FeMul.RISCV64.instructions := rfl
 
-theorem multiplier_suffix : multiplierFetchSuffix = Ed25519PublicKeyImage.RISCV64.fe_mulFetchSuffix := rfl
+theorem multiplier_suffix : multiplierFetchSuffix = Crypto.Ed25519.FeMul.RISCV64.returnFetchSuffix := rfl
 
 end Crypto.Ed25519.FePow.RISCV64

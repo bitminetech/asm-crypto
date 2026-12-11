@@ -14,7 +14,7 @@ from check_bls_fp_sub_linked_images import chunks
 from check_keccak_linked_images import sha256
 from check_kzg_fr_inverse_linked_images import code_at
 from check_kzg_fr_mul_linked_images import signed
-from check_x25519_add_linked_images import archive_binding, archive_object, loaded_code, symbol
+from check_x25519_add_linked_images import archive_binding, loaded_code, symbol
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = "lean/Models/Ed25519FePowImage.lean"
@@ -23,9 +23,9 @@ POWER = "crypto_ed25519_fe_pow"
 MUL = "crypto_ed25519_fe_mul"
 EXPORT = "crypto_ed25519_public_key"
 LAYOUT = {
-    "arm64": ("ARM64", 183, 0xB4, 0x24C),
-    "x86_64": ("X86_64", 62, 0xD6, 0x21C),
-    "riscv64": ("RISCV64", 243, 0xB0, 0x292),
+    "arm64": ("ARM64", 183, 0xC8, 0x260),
+    "x86_64": ("X86_64", 62, 0x100, 0x22A),
+    "riscv64": ("RISCV64", 243, 0xC2, 0x29C),
 }
 
 
@@ -39,7 +39,7 @@ def call_targets(isa, addr, instructions):
             targets.append(addr + 4 * signed(word & ((1 << 26) - 1), 26))
         if isa == "riscv64" and len(chunk) == 4 and word & 0xFFF == 0x0EF:
             displacement = ((word >> 31) << 20) | (((word >> 21) & 0x3FF) << 1)
-            displacement |= (((word >> 20) & 1) << 11) | (((word >> 12) & 0xFF) << 12)
+            displacement |= (word & 0xFF000) | (((word >> 20) & 1) << 11) | (((word >> 12) & 0xFF) << 12)
             targets.append(addr + signed(displacement, 21))
         addr += len(chunk)
     return targets
@@ -95,26 +95,36 @@ def check(build, nm, root=ROOT, *, objdump="llvm-objdump", lld="ld.lld", lld_lin
             for system in systems:
                 target = f"{system}-{isa}"
                 directory = build / target
-                archive = directory / "libasm-crypto.a"
-                archive_bytes = archive.read_bytes()
                 member = (directory / MEMBER).read_bytes()
                 export = "_" + EXPORT if system == "macos" else EXPORT
-                require(archive_object(archive_bytes, MEMBER) == member, f"{target}: wrong Ed25519 archive member")
-                binding = archive_binding(system, archive_bytes, member, export.encode(), MEMBER)
-                probe = Path(work) / target
-                relink(isa, system, archive, probe, export, lld, lld_link, ld64)
-                images_seen = capture(probe, system, isa, nm, objdump)
-                require(images_seen == images[isa], f"{target}: exponentiation or multiplier image differs")
-                offset, power, mul, power_suffix, mul_suffix = images_seen
-                receipts[target] = {
-                    "archive_entry": binding,
-                    "archive_sha256": sha256(archive_bytes),
-                    "object_sha256": sha256(member),
-                    "relink_sha256": sha256(probe.read_bytes()),
-                    "multiplier_offset": offset,
-                    "instructions_sha256": sha256(b"".join(power) + power_suffix),
-                    "multiplier_sha256": sha256(b"".join(mul) + mul_suffix),
-                }
+                variants = ("",) if isa == "riscv64" else ("", "-sha")
+                for variant in variants:
+                    profile = target + variant
+                    archive = directory / f"libasm-crypto{variant}.a"
+                    archive_bytes = archive.read_bytes()
+                    binding = archive_binding(system, archive_bytes, member, export.encode(), MEMBER)
+                    probe = Path(work) / profile
+                    relink(isa, system, archive, probe, export, lld, lld_link, ld64)
+                    images_seen = capture(probe, system, isa, nm, objdump)
+                    require(images_seen == images[isa],
+                            f"{profile}: exponentiation or multiplier image differs")
+                    offset, power, mul, power_suffix, mul_suffix = images_seen
+                    record = {
+                        "archive_entry": binding,
+                        "archive_sha256": sha256(archive_bytes),
+                        "object_sha256": sha256(member),
+                        "relink_sha256": sha256(probe.read_bytes()),
+                        "multiplier_offset": offset,
+                        "instructions_sha256": sha256(b"".join(power) + power_suffix),
+                        "multiplier_sha256": sha256(b"".join(mul) + mul_suffix),
+                    }
+                    if system != "macos":
+                        extension = ".exe" if system == "windows" else ""
+                        runner = directory / f"runner{variant}{extension}"
+                        require(capture(runner, system, isa, nm, objdump) == images_seen,
+                                f"{profile}: runner differs from the checked image")
+                        record["runner_sha256"] = sha256(runner.read_bytes())
+                    receipts[profile] = record
     return receipts
 
 

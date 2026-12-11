@@ -1,8 +1,8 @@
 import Reference.Ed25519FePow
 
-open Crypto.Ed25519.FePow (reference)
+open Crypto.Ed25519.FePow (foldedRounds reference)
 open Crypto.X25519.Invert (powerRounds)
-open EthLib.Base.ByteOrder (toLE)
+open EthLib.Base.ByteOrder (ofLE toLE)
 
 -- Expected residues use Python's three-argument pow with p = 2^255 - 19.
 private def vectors : List (Nat × Nat × Nat) :=
@@ -24,4 +24,9 @@ example : vectors.all (fun (input, exponent, expected) => powerRounds input 255 
   decide +kernel
 
 example : reference (toLE 32 2) (toLE 32 17) = 131072 := by
+  decide +kernel
+
+-- An exponent of one can preserve the noncanonical representative p.
+example : ofLE (foldedRounds (toLE 32 Crypto.Ed25519.FeMul.rfcPrime) 1 1) =
+    Crypto.Ed25519.FeMul.rfcPrime := by
   decide +kernel

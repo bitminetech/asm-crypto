@@ -12,6 +12,18 @@ open Crypto.X25519.Invert.ARM64 (variableShift skipProduct shift_effect skip_eff
 def powerProbeLoad : List Instr := powerProbe.take 2
 def powerLoaded (s : State) : State := runDecoded powerProbeLoad s
 def powerShifted (s : State) : State := execute variableShift (powerLoaded s)
+def skipProduct : Instr := .tbz .W32 false .x9 0 24#64
+
+theorem skip_effect (s : State) :
+    execute skipProduct s =
+      if (s.readReg64 .x9).getLsbD 0 then s.advancePC else s.setPC (s.pc + 24#64) := by
+  change (if (s.readReg64 .x9).getLsbD 0 == false then s.setPC (s.pc + 24#64) else s.advancePC) = _
+  cases (s.readReg64 .x9).getLsbD 0 <;> rfl
+
+theorem skipProduct_memory (s : State) : (execute skipProduct s).mem = s.mem := by
+  rw [skip_effect]
+  split <;> rfl
+
 def powerChosen (s : State) : State := execute skipProduct (powerShifted s)
 
 def wordOffset (i : Nat) : BitVec 64 := BitVec.ofNat 64 (8 * i)
@@ -53,7 +65,7 @@ theorem exponent_branch (s : State) (i : Fin 255) (e : Nat)
     (counter : s.readReg64 .x20 = BitVec.ofNat 64 i.val)
     (limb : s.readReg64 .x9 = exponentWord e (i.val / 64)) :
     (execute skipProduct (execute variableShift s)).pc =
-      if e.testBit i.val then s.pc + 8#64 else s.pc + 24#64 := by
+      if e.testBit i.val then s.pc + 8#64 else s.pc + 28#64 := by
   let shifted := execute variableShift s
   have count : (s.readReg64 .x20).toNat = i.val := by
     rw [counter, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := i.isLt; omega)]
@@ -74,7 +86,7 @@ theorem exponent_branch (s : State) (i : Fin 255) (e : Nat)
   split <;> simp [next, pc_advance, State.setPC, BitVec.add_assoc]
 
 theorem power_chosen (s : State) (i : Fin 255) (e : Nat) (grants : ProbeInput i e s) :
-    (powerChosen s).pc = s.pc + (if e.testBit i.val then 16#64 else 32#64) ∧
+    (powerChosen s).pc = s.pc + (if e.testBit i.val then 16#64 else 36#64) ∧
       (powerChosen s).mem = s.mem := by
   have loaded := probe_load s i e grants
   have route := exponent_branch (powerLoaded s) i e (loaded.counter.trans grants.counter) loaded.exponent

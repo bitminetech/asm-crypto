@@ -656,14 +656,23 @@ ED25519_SCALAR_REDUCE = Ed25519ScalarReduceProof(
 )
 
 
+ED25519_FE_POW_TARGETS = {
+    **KECCAK.targets,
+    **{target + "-sha": spec for target, spec in KECCAK.targets.items() if target != "linux-riscv64"},
+}
+
+
 def check_ed25519_fe_pow_artifacts(build, nm, root):
     from check_ed25519_fe_pow_linked_images import check
-    return check(build, nm, root)
+    images = check(build, nm, root)
+    if set(images) != set(ED25519_FE_POW_TARGETS):
+        raise ValueError("Ed25519 field exponentiation requires seven baseline and six accelerated images")
+    return images
 
 
 ED25519_FE_POW = Proof(
     "ed25519-fe-pow", "Ed25519.FePow", "docs/reference/ed25519.md",
-    ("crypto_ed25519_fe_pow",), check_ed25519_fe_pow_artifacts, KECCAK.targets,
+    ("crypto_ed25519_fe_pow",), check_ed25519_fe_pow_artifacts, ED25519_FE_POW_TARGETS,
     module="Ed25519FePow.AllEqual", review_name="ed25519-fe-pow",
     result_functions=ED25519_FE_ADD.result_functions,
 )
