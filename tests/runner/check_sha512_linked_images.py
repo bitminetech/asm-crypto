@@ -42,7 +42,7 @@ def sha(value):
     return hashlib.sha256(value).hexdigest()
 
 
-def check_target(binary, archive_path, isa, os_name, nm, root, *, member_bytes=None, final_constants=False):
+def check_target(binary, archive_path, isa, os_name, nm, root, *, member_bytes=None, final_constants=False, update_constants=False):
     routines = {ENTRY + suffix: "t" if suffix == "_blocks" else "T" for suffix in SUFFIXES}
     native = {name: f"_{name}" if os_name == "macos" and kind == "T" else name for name, kind in routines.items()}
     models = expected_models(root, isa, os_name)
@@ -112,17 +112,25 @@ def check_target(binary, archive_path, isa, os_name, nm, root, *, member_bytes=N
 
     archive = archive_path.read_bytes()
     member = archive_object(archive, "sha512.o") if member_bytes is None else member_bytes
-    if final_constants and isa == "arm64":
-        final = observed[ENTRY + "_final"]["entry_address"]
-        for offset in (100, 160):
-            encoding = int.from_bytes(images[ENTRY + "_final"][1][offset:offset + 4], "little")
-            require(encoding & 0x9F00001F == 0x10000002, "Final must resolve its block-count literal using ADR x2")
-            immediate = (((encoding >> 5) & 0x7FFFF) << 2) | ((encoding >> 29) & 3)
-            displacement = immediate - (1 << 21) if immediate & (1 << 20) else immediate
-            require(offset + displacement == 1880, "Final must address its bound one-block literal")
-        one = mapped(final + 1880, 8)
-        require(one == b"\x01" + bytes(7), "Final one-block literal differs")
-        literal_pools["final_block_count"] = {"entry_offset": 1880, "sha256": sha(one)}
+    if isa == "arm64":
+        literal_displacements = []
+        if final_constants:
+            literal_displacements.append(("_final", "final_block_count", (100, 160), 1880))
+        if update_constants:
+            literal_displacements.append(("_update", "update_block_count", (132, 284), 2184))
+        for routine, label, sites, expected in literal_displacements:
+            address, code = images[ENTRY + routine]
+            for offset in sites:
+                encoding = int.from_bytes(code[offset:offset + 4], "little")
+                require(encoding & 0x9F00001F == 0x10000002,
+                        f"{routine}: expected block-count ADR to x2")
+                immediate = (((encoding >> 5) & 0x7FFFF) << 2) | ((encoding >> 29) & 3)
+                displacement = immediate - (1 << 21) if immediate & (1 << 20) else immediate
+                require(offset + displacement == expected,
+                        f"{routine}: incorrect block-count literal address")
+            one = mapped(address + expected, 8)
+            require(one == b"\x01" + bytes(7), f"{routine}: linked block-count literal differs")
+            literal_pools[label] = {"entry_offset": expected, "sha256": sha(one)}
     binding = archive_binding(os_name, archive, member, native[ENTRY].encode(), member_name="sha512.o")
     return {
         "archive_sha256": sha(archive),

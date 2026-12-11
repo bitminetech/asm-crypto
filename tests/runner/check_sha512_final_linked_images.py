@@ -25,7 +25,7 @@ CALL_LAYOUT = {
 }
 
 
-def exact_images(build, nm, root, machlink):
+def exact_images(build, nm, root, machlink, *, update_constants=False):
     with TemporaryDirectory() as scratch:
         for isa in MACHINES:
             operating_systems = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
@@ -46,7 +46,7 @@ def exact_images(build, nm, root, machlink):
                         )
                     yield target, check_target(binary, archive, isa, os_name, nm, root,
                                                member_bytes=(directory / "sha512.o").read_bytes(),
-                                               final_constants=True)
+                                               final_constants=True, update_constants=update_constants)
 
 
 def check(build, nm="llvm-nm", root=ROOT, *, machlink="ld64.lld"):
