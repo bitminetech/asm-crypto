@@ -15,8 +15,12 @@
     "lean": "leanprover/lean4:v4.29.1",
     "license": "CC0-1.0",
     "path": "lean/Imports/ethlib",
-    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1. The AES ByteOrder proof uses the definition of ofLE and an explicit empty-vector lemma. The CTR proof includes the single Nat.repeat lemma it needs, so it can omit the upstream Nat proof module. The cyclotomic square proof uses a kernel-checked Nat.powMod backport and ite lemma aliases in the proof-only PowMod, Inverse and generic Fp2 modules. Its BLS Fp2 proof omits the unused compression import and square-root and sign results. The operational BLS Fp12 reference is byte-identical to the pinned upstream source. The P-256 point-double bridge ports the pinned Secp256r1 Montgomery proof into Proofs/P256PointDouble/PortMontgomery.lean, omitting only its unused Jacobian embedding and import; its upstream source SHA-256 is 71842bdddc0047aa2448c5288ecd7d9fdf2fbd5fe33096a49d0a20e5b80ef3e9. The six additional upstream files for this bridge are byte-identical to the pinned revision.",
+    "compatibility": "In EthLib/Base/Bytes.lean, dite_eq_left and dite_eq_right are spelled dif_pos and dif_neg on Lean 4.29.1. In EthLib/Cryptography/Proofs/Hash/Hmac.lean, ite_eq_left and ite_eq_right are spelled if_pos and if_neg. The same renamings are applied in EthLib/Base/Proofs/Bytes.lean and EthLib/Cryptography/Proofs/ChaCha20Poly1305.lean. EthLib/Base/Proofs/Bytes.lean proves size_set! from Array.size_setIfInBounds and uses Array.getElem_set explicitly for Lean 4.29.1. The AES ByteOrder proof uses the definition of ofLE and an explicit empty-vector lemma. The CTR proof includes the single Nat.repeat lemma it needs, so it can omit the upstream Nat proof module. The cyclotomic square proof uses a kernel-checked Nat.powMod backport and ite lemma aliases in the proof-only PowMod, Inverse and generic Fp2 modules. Its BLS Fp2 proof omits the unused compression import and square-root and sign results. The operational BLS Fp12 reference is byte-identical to the pinned upstream source. The P-256 point-double bridge ports the pinned Secp256r1 Montgomery proof into Proofs/P256PointDouble/PortMontgomery.lean, omitting only its unused Jacobian embedding and import; its upstream source SHA-256 is 71842bdddc0047aa2448c5288ecd7d9fdf2fbd5fe33096a49d0a20e5b80ef3e9. The six additional upstream files for this bridge are byte-identical to the pinned revision. The four upstream files added for decodeG1Export are byte-identical to the pinned revision.",
     "files_sha256": {
+      "EthLib/Base/Exports.lean": "e493c5eb8b159ce0861ccf1ce3ef8d1b4dde9039664b1b2340f0835f267f0935",
+      "EthLib/Base/Exports/Result.lean": "7e6290718e5397f6184e81b46962fb7ba1c422c3b377dd9a5710a64a849e0384",
+      "EthLib/Base/Fork.lean": "bff92cd4e77c49c083cb823ac0ed958160ecc85c0d5dab893105c9027d6d3676",
+      "EthLib/Cryptography/Exports/Bls.lean": "61a005f6cdf139e59c9519b013c8a5d5bf33e728c86e1a70cd6bb4937069c443",
       "EthLib/Base/Proofs/Pow.lean": "f24c7f723a9f1e467497cbe5831e7783b04f0e5afba7597ae7f1e285377b5d12",
       "EthLib/Cryptography/Proofs/Montgomery/Fin.lean": "8221a70fb8fd03dba31659e4874d0f99ece928a5dd96bf114ff10d2b0a6506b7",
       "EthLib/Cryptography/Proofs/Secp256k1/Field.lean": "8eefa80c0d4c328d54466b6c2044b1bff43be61110cef5f1712204029afb35c1",
@@ -6643,13 +6647,16 @@
     "reference": {
       "entry": "Crypto.BlsG1Decode.reference",
       "modules": [
-        "lean/Reference/BlsG1Decode.lean"
+        "lean/Reference/BlsG1Decode.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Exports/Bls.lean"
       ],
+      "upstream_entry": "EthLib.Cryptography.Bls.Exports.decodeG1Export",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
       "word_layout": "A 48-byte compressed input and a 144-byte canonical Montgomery Jacobian output on success"
     },
-    "image": "lean/Proofs/BlsG1Decode/NativeLayout.lean",
+    "image": "lean/Models/BlsG1DecodeImage.lean",
     "artifact_check": "tests/runner/check_bls_g1_decode_linked_images.py",
-    "runtime_binding": "The loader binds the decode wrapper, the linked parser and subgroup calls, their transitive callees and immutable literals. The caller lends the exact public 48-byte encoding, the writable 144-byte output and aligned stack. The wrapper restores the result region on status 10 and commits the accepted point on status 0. RV64 supplies Sail RAM placement for the instruction streams and their fetch suffixes.",
+    "runtime_binding": "The loader binds the decode wrapper, the linked parser and subgroup calls, their transitive callees and immutable literals. The caller lends the exact public 48-byte encoding, the writable 144-byte output and aligned stack. The wrapper preserves the result region on status 10 and commits the accepted point on status 0. RV64 supplies Sail RAM placement for the instruction streams and their fetch suffixes.",
     "expected_manifest_variable": "BLS_G1_DECODE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_G1_DECODE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-g1-decode.json"
