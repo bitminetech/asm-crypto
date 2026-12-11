@@ -1,6 +1,7 @@
 import Proofs.BlsG1Decode.RISCVParserMemory
 
 set_option maxRecDepth 22000
+set_option maxHeartbeats 3000000
 
 namespace Crypto.BlsG1Decode.RISCV64
 
@@ -82,5 +83,73 @@ theorem parser_bytes_after_launch {base : Addr} {s t u : CPU} {P : Addr → Prop
   simp only [BlsG1Uncompress.RISCV64.callerBytes, BlsG1Uncompress.ARM64.readMemoryBytes,
     Vector.getElem_ofFn, reg]
   exact congrArg UInt8.ofBitVec (read8_of_cell _ ((actual.memory p (held p hit)).symm.trans keep))
+
+theorem literal_word_fits (base : Addr) (k : ParserLiteral) :
+    48 ≤ (BlsG1Uncompress.RISCV64.linkedLiteral base k).bytes := by
+  cases k <;> first | exact (show 48 ≤ 48 by decide) | exact (show 48 ≤ 56 by decide)
+
+theorem literal_inverse_fits (base : Addr) (k : ParserLiteral)
+    (member : k ∈ [BlsG1Uncompress.ARM64.Literal.parserModulus, .multiplyModulus, .rootModulus, .signModulus, .signChildModulus]) :
+    56 ≤ (BlsG1Uncompress.RISCV64.linkedLiteral base k).bytes := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl <;> exact (show 56 ≤ 56 by decide)
+
+structure ParserStaticImage (base : Addr) (s : CPU) : Prop where
+  loaded : ∀ i : ParserImage, Crypto.Poly1305.RISCV64.loaded i.bytes (i.address (parserBase base)) s
+  placed : ∀ i : ParserImage, ChunkCodePlacement i.bytes (i.address (parserBase base)) s.mem
+  aligned : ∀ i : ParserImage, (i.address (parserBase base)).toNat % 2 = 0
+  validLiteral : ∀ k : ParserLiteral, (BlsG1Uncompress.RISCV64.linkedLiteral (parserBase base) k).Valid
+  alignedLiteral : ∀ k : ParserLiteral, (BlsG1Uncompress.RISCV64.linkedLiteral (parserBase base) k).base.toNat % 8 = 0
+  readLiteral : ∀ k p, (BlsG1Uncompress.RISCV64.linkedLiteral (parserBase base) k).Contains p →
+    s.mem.canRead p 1 = true
+  words : ∀ k, BlsFpNeg.ARM64.readWords s.mem (BlsG1Uncompress.RISCV64.linkedLiteral (parserBase base) k).base =
+    BlsG1Uncompress.ARM64.imageLiteralWords k
+  inverse : ∀ k ∈ [BlsG1Uncompress.ARM64.Literal.parserModulus, .multiplyModulus, .rootModulus, .signModulus, .signChildModulus],
+    s.mem.read64 ((BlsG1Uncompress.RISCV64.linkedLiteral (parserBase base) k).base + 48#64) =
+      BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+
+theorem parser_launch_image {base : Addr} {s u : CPU}
+    (image : ParserStaticImage base s)
+    (cells : ∀ p, parserStatic base p → u.mem.cells p = s.mem.cells p)
+    (separated : ∀ p, (BlsG1Uncompress.RISCV64.scope (parserBase base) u).exclusive p →
+      (BlsG1Uncompress.RISCV64.scope (parserBase base) u).shared p → False) :
+    BlsG1Uncompress.RISCV64.CallerImage (parserBase base) u := by
+  have codeCells (i : ParserImage) : CellsOnRange u.mem s.mem (i.address (parserBase base))
+      (Crypto.Keccak256.byteLength i.bytes + 2) := by
+    intro j hj
+    exact cells _ (.inl ⟨i, caller_region_contains_offset (i.area (parserBase base)) (image.placed i).window.noWrap j hj⟩)
+  refine ⟨?_, ?_, image.aligned, image.validLiteral, image.alignedLiteral, ?_, ?_, ?_, separated⟩
+  · intro i j hj
+    have byte := read8_of_cell _ (codeCells i j (by omega))
+    exact (congrArg UInt8.ofBitVec byte).trans (image.loaded i j hj)
+  · intro i
+    have place := image.placed i
+    exact ⟨place.window, (canExec_cells_eq _ _ _ _ (codeCells i)).trans place.executable, place.packed⟩
+  · intro k p hp
+    exact ((granted_one (cells p (.inr ⟨k,hp⟩))).1).trans (image.readLiteral k p hp)
+  · intro k
+    let r := BlsG1Uncompress.RISCV64.linkedLiteral (parserBase base) k
+    have v : (⟨r.base, 48⟩ : Region).Valid := by
+      have a : r.base.toNat + r.bytes ≤ 2^64 := image.validLiteral k
+      have b : 48 ≤ r.bytes := literal_word_fits _ k
+      change r.base.toNat + 48 ≤ 2^64
+      omega
+    apply Eq.trans (words_agree u.mem s.mem v ?_) (image.words k)
+    intro p hit
+    apply cells p (.inr ⟨k, ?_⟩)
+    have b : 48 ≤ r.bytes := literal_word_fits _ k
+    change r.base.toNat ≤ p.toNat ∧ p.toNat < r.base.toNat + 48 at hit
+    change r.base.toNat ≤ p.toNat ∧ p.toNat < r.base.toNat + r.bytes
+    omega
+  · intro k member
+    let r := BlsG1Uncompress.RISCV64.linkedLiteral (parserBase base) k
+    have cmp : CellsOnRange u.mem s.mem (r.base + 48#64) 8 := by
+      intro i hi
+      have b : 56 ≤ r.bytes := literal_inverse_fits _ k member
+      have address : r.base + 48#64 + BitVec.ofNat 64 i = r.base + BitVec.ofNat 64 (48 + i) := by
+        rw [BitVec.ofNat_add, ← BitVec.add_assoc]
+      rw [address]
+      exact cells _ (.inr ⟨k, caller_region_contains_offset r (image.validLiteral k) _ (by omega)⟩)
+    exact (readSized_cells_eq _ _ _ .X64 true cmp).trans (image.inverse k member)
 
 end Crypto.BlsG1Decode.RISCV64
