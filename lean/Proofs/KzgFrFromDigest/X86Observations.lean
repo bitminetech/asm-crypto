@@ -77,7 +77,7 @@ def entryEvents (pc sp src : Val) : List Event :=
      slot false (src + 24#64), [], slot true (sp - 88#64),
      slot false (src + 16#64), [], slot true (sp - 80#64),
      slot false (src + 8#64), [], slot true (sp - 72#64),
-     slot false src, [], slot true (sp - 64#64), [], []]
+     slot false src, [], slot true (sp - 64#64), [], [], []]
 
 def tailEvents (pc sp : Val) : List Event :=
   fromAddresses afterCall pc
@@ -104,7 +104,7 @@ private theorem pop_events (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms = 
     rw [ih _ running (fun p h => safe p (List.mem_cons_of_mem _ h)), ptr]
     rfl
 
-private def stackAllocate : Instr := ⟨.bin .sub .q (.reg .rsp) (.imm 40), 4⟩
+def stackAllocate : Instr := ⟨.bin .sub .q (.reg .rsp) (.imm 40), 4⟩
 private def stackRelease : Instr := ⟨.bin .add .q (.reg .rsp) (.imm 40), 4⟩
 
 theorem observe_tail (s : Cpu) (live : s.ms = none) :

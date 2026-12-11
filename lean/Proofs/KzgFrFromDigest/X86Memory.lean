@@ -54,18 +54,18 @@ theorem literal_relative (s : Cpu) : locals s = nestedEntry s + 8#64 := by
   rfl
 
 theorem CallReady.multiply_literal {base : Val} {s : Cpu} (r : CallReady base s) :
-    readLimbs (called s).mem ((called s).regs.get .rsi) = digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rsi) := by
+    readLimbs (called s).mem ((called s).regs.get .rdi) = digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rdi) := by
   rw [r.memory, r.left]
   have word (off : Nat) (fits : off + 16 < 2 ^ 64) :
-      ((literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rsi))).writeSize .q
+      ((literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rdi))).writeSize .q
         (nestedEntry s) (continueAt base)).readSize .q (locals s + BitVec.ofNat 64 off) =
-      (literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rsi))).readSize .q
+      (literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rdi))).readSize .q
         (locals s + BitVec.ofNat 64 off) := by
     have pos : locals s + BitVec.ofNat 64 off = nestedEntry s + BitVec.ofNat 64 (8 + off) := by
       rw [literal_relative s, BitVec.ofNat_add, BitVec.add_assoc]
     rw [pos]
     simpa only [BitVec.add_zero] using word_separate
-      (literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rsi)))
+      (literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rdi)))
       (nestedEntry s) (continueAt base) (8 + off) 0 (by omega) (.inr (by omega))
   have low := word 0 (by decide)
   simp only [BitVec.add_zero] at low
@@ -95,9 +95,9 @@ theorem CallReady.outside {base : Val} {s : Cpu} (r : CallReady base s) (p : Val
     exact outside_offset _ _ 96 48 48 (by decide) away
   have callBytes : 8 ≤ (p - nestedEntry s).toNat := by omega
   calc
-    (called s).mem.read p = ((literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rsi))).writeSize
+    (called s).mem.read p = ((literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rdi))).writeSize
       .q (nestedEntry s) (continueAt base)).read p := congrArg (fun m : Mem => m.read p) r.memory
-    _ = (literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rsi))).read p :=
+    _ = (literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rdi))).read p :=
       store64_outside _ _ _ _ callBytes
     _ = (Crypto.HMACSHA256.X86_64.pushedMemory s 6).read p := literal_outside _ _ _ _ avoidLiteral
     _ = (Crypto.HMACSHA256.X86_64.enteredFrame .key s).mem.read p :=

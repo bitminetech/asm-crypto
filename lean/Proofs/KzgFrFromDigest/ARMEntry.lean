@@ -19,43 +19,44 @@ def inputWord (w : Words) : Nat → BitVec 64
 def argumentAddress (s : State) : BitVec 64 := s.sp - 32
 
 def loadAndSwap : List Instr :=
-  [.ldp .W64 false .x12 .x11 (.Offset .x1 0),
-   .ldp .W64 false .x10 .x9 (.Offset .x1 16),
+  [.ldp .W64 false .x12 .x11 (.Offset .x0 0),
+   .ldp .W64 false .x10 .x9 (.Offset .x0 16),
    .dataProc1 .W64 .REV .x9 .x9,
    .dataProc1 .W64 .REV .x10 .x10,
    .dataProc1 .W64 .REV .x11 .x11,
    .dataProc1 .W64 .REV .x12 .x12]
 
 def loadedWords (s : State) : State :=
-  let w := digestWords s.mem (s.readReg64 .x1)
+  let w := digestWords s.mem (s.readReg64 .x0)
   let first := ((s.writeReg64 .x9 w.low).writeReg64 .x10 w.midLow).writeReg64 .x11 w.midHigh
   (first.writeReg64 .x12 w.high).setPC (s.pc + 24#64)
 
 def prepared (s : State) : State :=
   let address := argumentAddress s
-  let w := digestWords s.mem (s.readReg64 .x1)
+  let w := digestWords s.mem (s.readReg64 .x0)
   let mem := writeWords s.mem address (inputWord w) 4
-  let updated := (((loadedWords s).setMem mem).writeReg64 .sp address).writeReg64 .x1 address
-  (updated.writeReg64 .x2 (s.pc - 28#64 + BitVec.ofNat 64 arm64R2Offset)).setPC (s.pc + 48#64)
+  let saved := (((loadedWords s).setMem mem).writeReg64 .sp address).writeReg64 .x2 (s.readReg64 .x1)
+  let updated := saved.writeReg64 .x0 address
+  (updated.writeReg64 .x1 (s.pc - 28#64 + BitVec.ofNat 64 arm64R2Offset)).setPC (s.pc + 48#64)
 
 structure DigestGrant (s : State) : Prop where
-  first : s.mem.canRead (s.readReg64 .x1) 8 = true
-  second : s.mem.canRead (s.readReg64 .x1 + 8#64) 8 = true
-  third : s.mem.canRead (s.readReg64 .x1 + 16#64) 8 = true
-  fourth : s.mem.canRead (s.readReg64 .x1 + 24#64) 8 = true
+  first : s.mem.canRead (s.readReg64 .x0) 8 = true
+  second : s.mem.canRead (s.readReg64 .x0 + 8#64) 8 = true
+  third : s.mem.canRead (s.readReg64 .x0 + 16#64) 8 = true
+  fourth : s.mem.canRead (s.readReg64 .x0 + 24#64) 8 = true
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 2800000 in
 theorem load_digest (s : State) (grant : DigestGrant s) :
     runDecoded loadAndSwap s = loadedWords s := by
-  have h0 : s.mem.canRead (s.regs.regs 1#5) 8 = true := grant.first
-  have h1 : s.mem.canRead (s.regs.regs 1#5 + 8#64) 8 = true := grant.second
-  have h2 : s.mem.canRead (s.regs.regs 1#5 + 16#64) 8 = true := grant.third
-  have h3 : s.mem.canRead (s.regs.regs 1#5 + 24#64) 8 = true := grant.fourth
+  have h0 : s.mem.canRead (s.regs.regs 0#5) 8 = true := grant.first
+  have h1 : s.mem.canRead (s.regs.regs 0#5 + 8#64) 8 = true := grant.second
+  have h2 : s.mem.canRead (s.regs.regs 0#5 + 16#64) 8 = true := grant.third
+  have h3 : s.mem.canRead (s.regs.regs 0#5 + 24#64) 8 = true := grant.fourth
   simp (config := {decide := true}) [loadAndSwap, loadedWords, runDecoded, execInstWithSvc, execLdp, execDataProc1,
     checkAddrSPAligned, AddrMode.baseReg, checkRegSPAligned, evalAddrMode, Memory.readSized,
     State.writeReg, State.readReg, State.writeReg64, State.readReg64, State.setPC, State.advancePC,
-    RegFile.read, RegFile.write, Reg.x1, Reg.x9, Reg.x10, Reg.x11, Reg.x12,
+    RegFile.read, RegFile.write, Reg.x0, Reg.x9, Reg.x10, Reg.x11, Reg.x12,
     digestWords, ← reverse_load_word, h0, h1, h2, h3, BitVec.add_assoc]
   try funext i
   all_goals simp_all
@@ -68,10 +69,16 @@ theorem allocate (s : State) :
   simp [runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, State.readReg, State.writeReg,
     State.writeReg64, State.setPC, State.advancePC, subtract]
 
+theorem move_destination (s : State) :
+    runDecoded [moveDestination] s =
+      (s.writeReg64 .x2 (s.readReg64 .x1)).setPC (s.pc + 4) := by
+  simp [moveDestination, runDecoded, execInstWithSvc, execLogicalShift, evalLogical, shiftVal, shift64,
+    State.readReg, State.writeReg, State.writeReg64, State.setPC, State.advancePC]
+
 theorem move_address (s : State) :
-    runDecoded [.addSubImm .W64 .ADD .x1 .sp 0 false] s =
-      (s.writeReg64 .x1 s.sp).setPC (s.pc + 4) := by
-  simp [runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, State.readReg, State.writeReg,
+    runDecoded [addressInput] s =
+      (s.writeReg64 .x0 s.sp).setPC (s.pc + 4) := by
+  simp [addressInput, runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, State.readReg, State.writeReg,
     State.writeReg64, State.setPC, State.advancePC, addWithCarry64_add]
 
 theorem store_pair (s : State) (first second : Reg) (off : BitVec 64)
@@ -120,19 +127,19 @@ theorem prepare_effect (s : State) (newAligned : (argumentAddress s) &&& 15#64 =
   change runDecoded (.stp .W64 .x9 .x10 (.Offset .sp 0) :: _) marked = prepared s
   rw [execute_cons, store_pair _ _ _ _ firstAlign w0 w1]
   change runDecoded (.stp .W64 .x11 .x12 (.Offset .sp 16) :: _) first = prepared s
-  rw [execute_cons, store_pair first _ _ _ firstAlign w2 w3, execute_cons, move_address]
-  simp [prepared, first, marked, start, loadedWords, runDecoded, execInstWithSvc, execAddSubImm, evalAddSub,
+  rw [execute_cons, store_pair first _ _ _ firstAlign w2 w3]
+  change runDecoded [moveDestination, addressInput, addressRadix] _ = _
+  rw [execute_cons, move_destination, execute_cons, move_address]
+  simp [prepared, first, marked, start, loadedWords, runDecoded, execInstWithSvc, addressRadix,
     State.readReg64, State.writeReg64, State.readReg, State.writeReg, State.setMem, State.setPC,
-    State.advancePC, RegFile.write, RegFile.read, inputWord, writeWords, Reg.x1, Reg.x2,
+    State.advancePC, RegFile.write, RegFile.read, inputWord, writeWords, Reg.x0, Reg.x1, Reg.x2,
     addWithCarry64_add, arm64R2Offset, BitVec.sub_eq_add_neg, BitVec.add_assoc]
-  funext i
-  split <;> simp_all
 
 theorem argument_value (s : State) :
-    readLimbs (prepared s).mem (argumentAddress s) = digestWords s.mem (s.readReg64 .x1) := by
+    readLimbs (prepared s).mem (argumentAddress s) = digestWords s.mem (s.readReg64 .x0) := by
   have word (i : Fin 4) :
       (prepared s).mem.read64 (argumentAddress s + BitVec.ofNat 64 (8 * i.val)) =
-        inputWord (digestWords s.mem (s.readReg64 .x1)) i.val :=
+        inputWord (digestWords s.mem (s.readReg64 .x0)) i.val :=
     writeWords_word _ _ _ _ _ i.isLt (by decide)
   have a := word 0
   have b := word 1
@@ -173,7 +180,7 @@ theorem entry_effect (s : State) (grants : EntryGrants s) : runDecoded beforeCal
     cases g
     constructor <;> simp_all [enteredState, Crypto.HMACSHA256.ARM64.frameMem,
       Crypto.HMACSHA256.ARM64.writeWords_canRead, State.setMem, State.setPC, State.writeReg64, State.readReg64,
-      RegFile.read, RegFile.write, Reg.x1, Reg.x29]
+      RegFile.read, RegFile.write, Reg.x0, Reg.x1, Reg.x29]
   · intro i
     rw [address]
     simpa [enteredState, Crypto.HMACSHA256.ARM64.frameMem, State.setPC, State.writeReg64, State.setMem] using
@@ -181,29 +188,29 @@ theorem entry_effect (s : State) (grants : EntryGrants s) : runDecoded beforeCal
 
 structure EntryResult (s out : State) : Prop where
   stack : out.sp = locals s
-  destination : out.readReg64 .x0 = s.readReg64 .x0
-  source : out.readReg64 .x1 = locals s
-  multiplier : out.readReg64 .x2 = s.pc + BitVec.ofNat 64 arm64R2Offset
+  destination : out.readReg64 .x2 = s.readReg64 .x1
+  source : out.readReg64 .x0 = locals s
+  multiplier : out.readReg64 .x1 = s.pc + BitVec.ofNat 64 arm64R2Offset
   pc : out.pc = s.pc + 76#64
   status : out.status = s.status
-  value : readLimbs out.mem (locals s) = digestWords (enteredState s 96#64).mem (s.readReg64 .x1)
+  value : readLimbs out.mem (locals s) = digestWords (enteredState s 96#64).mem (s.readReg64 .x0)
 
 theorem entered_result (s : State) : EntryResult s (entered s) := by
   have p : argumentAddress (enteredState s 96#64) = locals s := by
     change s.sp - 96#64 - 32#64 = s.sp - 128#64
     rw [BitVec.sub_sub]
     rfl
-  have value : (enteredState s 96#64).readReg64 .x1 = s.readReg64 .x1 := by
+  have value : (enteredState s 96#64).readReg64 .x0 = s.readReg64 .x0 := by
     simp [enteredState, State.readReg64, State.writeReg64, State.readReg, State.writeReg,
-      Reg.x1, Reg.x29, RegFile.read, RegFile.write, State.setMem, State.setPC]
+      Reg.x0, Reg.x1, Reg.x29, RegFile.read, RegFile.write, State.setMem, State.setPC]
   refine ⟨p, ?_, ?_, ?_, ?_, rfl, ?_⟩
   · simp [entered, prepared, loadedWords, enteredState, State.readReg64, State.writeReg64, State.readReg, State.writeReg,
-      Reg.x0, Reg.x1, Reg.x2, Reg.x29, RegFile.read, RegFile.write, State.setMem, State.setPC]
+      Reg.x0, Reg.x1, Reg.x1, Reg.x2, Reg.x29, RegFile.read, RegFile.write, State.setMem, State.setPC]
   · simpa [entered, prepared, loadedWords, State.readReg64, State.writeReg64, State.readReg, State.writeReg,
-      Reg.x1, Reg.x2, RegFile.read, RegFile.write, State.setMem, State.setPC] using p
+      Reg.x0, Reg.x1, Reg.x1, Reg.x2, RegFile.read, RegFile.write, State.setMem, State.setPC] using p
   · have hp : (enteredState s 96#64).pc = s.pc + 28#64 := rfl
     simp [entered, prepared, loadedWords, hp, State.readReg64, State.writeReg64, State.readReg, State.writeReg,
-      Reg.x2, RegFile.read, RegFile.write, State.setMem, State.setPC, BitVec.sub_eq_add_neg, BitVec.add_assoc]
+      Reg.x1, Reg.x2, RegFile.read, RegFile.write, State.setMem, State.setPC, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   · change s.pc + 28#64 + 48#64 = s.pc + 76#64
     rw [BitVec.add_assoc]
     rfl

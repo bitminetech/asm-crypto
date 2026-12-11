@@ -14,7 +14,7 @@ def stack (s : Cpu) : Val := s.regs.get .rsp
 def locals (s : Cpu) : Val := stack s - 88#64
 def nestedEntry (s : Cpu) : Val := stack s - 96#64
 def multiplyBase (base : Val) : Val := base + BitVec.ofInt 64 x86FrMulDelta
-def continueAt (base : Val) : Val := base + 76#64
+def continueAt (base : Val) : Val := base + 79#64
 
 def framed (s : Cpu) : Cpu :=
   let pushed := saveSlots.foldl saveRegister s
@@ -42,12 +42,12 @@ theorem entry_effect (s : Cpu) (live : s.ms = none) : execute beforeCall s = ent
 
 structure EntryReady (s : Cpu) : Prop where
   stack : (entered s).regs.get .rsp = locals s
-  source : (entered s).regs.get .rsi = locals s
-  destination : (entered s).regs.get .rdi = s.regs.get .rdi
-  literal : (entered s).regs.get .rdx = s.rip + BitVec.ofNat 64 x86R2Offset
+  source : (entered s).regs.get .rdi = locals s
+  destination : (entered s).regs.get .rdx = s.regs.get .rsi
+  literal : (entered s).regs.get .rsi = s.rip + BitVec.ofNat 64 x86R2Offset
   memory : (entered s).mem = literalMemory (pushedMemory s 6) (locals s)
-    (digestWords (Crypto.X86_64.byteView (pushedMemory s 6)) (s.regs.get .rsi))
-  pc : (entered s).rip = s.rip + 71#64
+    (digestWords (Crypto.X86_64.byteView (pushedMemory s 6)) (s.regs.get .rdi))
+  pc : (entered s).rip = s.rip + 74#64
   live : (entered s).ms = none
 
 theorem framed_stack (s : Cpu) : (framed s).regs.get .rsp = locals s := by
@@ -82,10 +82,10 @@ theorem entry_ready (s : Cpu) (live : s.ms = none) (frame : InputFrame (framed s
   have status : (framed s).ms = s.ms := rfl
   have ready : LiteralReady (framed s) (entered s) := literal_effect _ (status.trans live)
   refine ⟨ready.stack.trans (framed_stack s), ready.src.trans (framed_stack s),
-    ready.dst.trans (framed_reg s .rdi (by decide)), ?_, ?_, ?_, ready.live⟩
+    ready.dst.trans (framed_reg s .rsi (by decide)), ?_, ?_, ?_, ready.live⟩
   · rw [ready.ptr, framed_pc, BitVec.add_assoc]
     rfl
-  · rw [ready.mem, words_memory _ frame, framed_memory, framed_stack, framed_reg s .rsi (by decide)]
+  · rw [ready.mem, words_memory _ frame, framed_memory, framed_stack, framed_reg s .rdi (by decide)]
   · rw [ready.pc, framed_pc, BitVec.add_assoc]
     rfl
 
@@ -94,7 +94,7 @@ theorem call_decodes :
 
 def called (s : Cpu) : Cpu := step call (entered s)
 
-theorem step_call {base : Val} (s : Cpu) (site : s.rip = base + 71#64) (live : s.ms = none)
+theorem step_call {base : Val} (s : Cpu) (site : s.rip = base + 74#64) (live : s.ms = none)
     (target : canonical (multiplyBase base) = true) :
     step call s = {s with
       mem := s.mem.writeSize .q (s.regs.get .rsp - 8#64) (continueAt base)
@@ -112,10 +112,10 @@ theorem step_call {base : Val} (s : Cpu) (site : s.rip = base + 71#64) (live : s
 
 structure CallReady (base : Val) (s : Cpu) : Prop where
   stack : (called s).regs.get .rsp = nestedEntry s
-  left : (called s).regs.get .rsi = locals s
-  right : (called s).regs.get .rdx = base + BitVec.ofNat 64 x86R2Offset
-  destination : (called s).regs.get .rdi = s.regs.get .rdi
-  memory : (called s).mem = (literalMemory (pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (pushedMemory s 6)) (s.regs.get .rsi))).writeSize .q (nestedEntry s) (continueAt base)
+  left : (called s).regs.get .rdi = locals s
+  right : (called s).regs.get .rsi = base + BitVec.ofNat 64 x86R2Offset
+  destination : (called s).regs.get .rdx = s.regs.get .rsi
+  memory : (called s).mem = (literalMemory (pushedMemory s 6) (locals s) (digestWords (Crypto.X86_64.byteView (pushedMemory s 6)) (s.regs.get .rdi))).writeSize .q (nestedEntry s) (continueAt base)
   pc : (called s).rip = multiplyBase base
   live : (called s).ms = none
 
@@ -128,16 +128,16 @@ set_option maxHeartbeats 3000000 in
 theorem call_ready {base : Val} (s : Cpu) (pc : s.rip = base) (live : s.ms = none)
     (target : canonical (multiplyBase base) = true) (frame : InputFrame (framed s)) : CallReady base s := by
   have ready := entry_ready s live frame
-  have site : (entered s).rip = base + 71#64 := ready.pc.trans (congrArg (· + 71#64) pc)
+  have site : (entered s).rip = base + 74#64 := ready.pc.trans (congrArg (· + 74#64) pc)
   have jump : called s = {(entered s) with
       mem := (entered s).mem.writeSize .q ((entered s).regs.get .rsp - 8#64) (continueAt base)
       regs := (entered s).regs.set .rsp ((entered s).regs.get .rsp - 8#64)
       rip := multiplyBase base} := step_call _ site ready.live target
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [jump]
   · rw [Regs.get_set_same, ready.stack, allocate_link]
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans ready.source
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans (ready.literal.trans (congrArg (· + BitVec.ofNat 64 x86R2Offset) pc))
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans ready.destination
+  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans ready.source
+  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans (ready.literal.trans (congrArg (· + BitVec.ofNat 64 x86R2Offset) pc))
+  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdx)).trans ready.destination
   · rw [ready.memory, ready.stack, allocate_link]
   · exact ready.live
 

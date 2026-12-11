@@ -28,7 +28,7 @@ theorem Invocation.mul_pc {base : Addr} (c : Invocation base) (w : Words)
   unfold continueAt
   rw [BitVec.toNat_add]
   have even := c.codeAlign
-  change (base.toNat + 350) % (2^64) % 2 = 0
+  change (base.toNat + 348) % (2^64) % 2 = 0
   omega
 
 def finished (s : CPU) : CPU := execute afterCall (multiplied s)

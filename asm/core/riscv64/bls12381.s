@@ -4002,20 +4002,20 @@ LOCAL_FUNCTION crypto_kzg_fr_from_bytes
 END_FUNCTION crypto_kzg_fr_from_bytes
 
 /*
- * crypto_kzg_fr_from_digest(result, bytes): the 32 big-endian bytes, a
+ * crypto_kzg_fr_from_digest(digest, result) -> status: the 32 big-endian bytes, a
  * number n below 2^256, as n mod r (Fr.ofNat in hashToBlsField).
  */
 LOCAL_FUNCTION crypto_kzg_fr_from_digest
     ENTER   32
-    LOAD_BE64 a2, a1, 24, t6
-    LOAD_BE64 a3, a1, 16, t6
-    LOAD_BE64 a4, a1, 8, t6
-    LOAD_BE64 a5, a1, 0, t6
+    LOAD_BE64 a2, a0, 24, t6
+    LOAD_BE64 a3, a0, 16, t6
+    LOAD_BE64 a4, a0, 8, t6
+    LOAD_BE64 a5, a0, 0, t6
     sd      a2, 0(sp)
     sd      a3, 8(sp)
     sd      a4, 16(sp)
     sd      a5, 24(sp)
-    mv      a2, a0
+    mv      a2, a1
     mv      a0, sp                          # n * 2^512 / 2^256, with n < 2^256
     lla     a1, 940f+KZG_FR_RECORD_R2
     call    crypto_kzg_fr_mul
@@ -4613,9 +4613,9 @@ LOCAL_FUNCTION crypto_kzg_challenge
     li      t0, CH_DIGEST
     add     a1, s4, t0
     CALL_GLOBAL crypto_sha256
-    mv      a0, s1
+    mv      a1, s1
     li      t0, CH_DIGEST
-    add     a1, s4, t0
+    add     a0, s4, t0
     call    crypto_kzg_fr_from_digest
     LEAVE   0
 END_FUNCTION crypto_kzg_challenge
@@ -5500,8 +5500,8 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     mv      a1, s8                          # the digest, after the data
     CALL_GLOBAL crypto_sha256
     li      t0, VBB_R
-    add     a0, s5, t0
-    mv      a1, s8
+    add     a1, s5, t0
+    mv      a0, s8
     call    crypto_kzg_fr_from_digest
     beqz    s7, 32f                         # r^i: computePowers
     ld      s8, VBS_RP(sp)
@@ -5865,8 +5865,8 @@ LOCAL_FUNCTION crypto_kzg_cell_challenge
 5:  mv      a0, s3
     mv      a1, s6                          # the digest, after the data
     CALL_GLOBAL crypto_sha256
-    mv      a0, s1
-    mv      a1, s6
+    mv      a1, s1
+    mv      a0, s6
     call    crypto_kzg_fr_from_digest
     LEAVE   0
 END_FUNCTION crypto_kzg_cell_challenge

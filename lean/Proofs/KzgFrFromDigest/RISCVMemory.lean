@@ -25,17 +25,17 @@ theorem Prepared.outside {s : CPU} {base : Addr} (r : Prepared s base) (p : Addr
     writeWords_outside _ _ _ _ _ (save_bound s p past)]
 
 theorem Prepared.literal_words {s : CPU} {base : Addr} (r : Prepared s base) :
-    readLimbs (called s).mem (frameBase s) = digestWords (frameMemory s) (s.reg 11#5) := by
+    readLimbs (called s).mem (frameBase s) = digestWords (frameMemory s) (s.reg 10#5) := by
   rw [r.memory]
-  have read (i : Fin 4) := writeWords_word (frameMemory s) (frameBase s) (inputWord (digestWords (frameMemory s) (s.reg 11#5))) 4 i.val i.isLt (by decide)
+  have read (i : Fin 4) := writeWords_word (frameMemory s) (frameBase s) (inputWord (digestWords (frameMemory s) (s.reg 10#5))) 4 i.val i.isLt (by decide)
   have zero := read 0
   have one := read 1
   have two := read 2
   have three := read 3
   simp only [inputWord, Fin.val_zero, Fin.val_one, Nat.mul_zero, BitVec.add_zero] at zero one two three
-  change (frameMemory s |> fun m => writeWords m (frameBase s) (inputWord (digestWords m (s.reg 11#5))) 4).read64
+  change (frameMemory s |> fun m => writeWords m (frameBase s) (inputWord (digestWords m (s.reg 10#5))) 4).read64
     (frameBase s + 16#64) = _ at two
-  change (frameMemory s |> fun m => writeWords m (frameBase s) (inputWord (digestWords m (s.reg 11#5))) 4).read64
+  change (frameMemory s |> fun m => writeWords m (frameBase s) (inputWord (digestWords m (s.reg 10#5))) 4).read64
     (frameBase s + 24#64) = _ at three
   unfold readLimbs
   rw [zero, one, two, three]
@@ -124,7 +124,7 @@ theorem Invocation.multiply_inputs {base : Addr} (c : Invocation base) : Inputs 
     exact (c.preserved_limbs _ (by change 32 ≤ 40; decide) c.constantValid constantApart).trans c.constants
   · rw [constant_spot c]
     exact (read_outside c _ c.constantValid constantApart 32 (by change 40 ≤ 40; decide)).trans c.inverse
-  · change (readLimbs (savedMemory (called c.cpu)) ((called c.cpu).reg 12#5)).value < modulus
+  · change (readLimbs (savedMemory (called c.cpu)) ((called c.cpu).reg 11#5)).value < modulus
     rw [ready.right]
     rw [c.preserved_limbs _ (by change 32 ≤ 32; decide) c.radixValid c.stackRadix, c.radix]
     exact radix_squared_canonical
@@ -146,8 +146,8 @@ private theorem original_word {base : Addr} (c : Invocation base) (off : Nat) (f
   exact writeWords_outside _ _ _ _ _ (save_bound _ _ past)
 
 theorem digest_words_preserved {base : Addr} (c : Invocation base) :
-    digestWords (frameMemory c.cpu) (c.cpu.reg 11#5) = digestWords c.cpu.mem (c.cpu.reg 11#5) := by
-  have addr : (inputRegion c.cpu).base = c.cpu.reg 11#5 := rfl
+    digestWords (frameMemory c.cpu) (c.cpu.reg 10#5) = digestWords c.cpu.mem (c.cpu.reg 10#5) := by
+  have addr : (inputRegion c.cpu).base = c.cpu.reg 10#5 := rfl
   have low := original_word c 0 (by decide)
   simp only [BitVec.add_zero, addr] at low
   simp only [digestWords, ← reverse_load_word]

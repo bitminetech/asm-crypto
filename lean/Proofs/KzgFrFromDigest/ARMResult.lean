@@ -13,8 +13,9 @@ open EthLib.Base.ByteOrder (toLE)
 abbrev encode (w : Words) := toLE 32 w.value
 
 structure Result {base : Word} (c : Invocation base) (out : State) : Prop where
+  success : out.readReg64 .x0 = 0
   bytes : encode (readLimbs out.mem (outputRegion c.cpu).base) =
-    referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x1))
+    referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x0))
   returns : out.pc = c.cpu.readReg64 .lr
   running : out.status = .Running
   abi : ModeledCPUABI c.cpu out
@@ -99,9 +100,11 @@ private theorem limbs_written (m : Arm64.Memory) (address : Word) (output : Word
 
 theorem serial_result {base : Word} {c : Invocation base} (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output)
-    (value : encode output = referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x1)))
-    (live : (multiplied c.cpu).status = .Running) (frame : ReturnFrame c) : Result c (finished c.cpu) := by
-  refine ⟨?_, frame.link, frame.status.trans live, serial_abi frame, ?_⟩
+    (value : encode output = referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x0)))
+    (live : (multiplied c.cpu).status = .Running) (success : (multiplied c.cpu).readReg64 .x0 = 0) (frame : ReturnFrame c) : Result c (finished c.cpu) := by
+  have tail : RegisterFrame (fun r => r == 0) (multiplied c.cpu) (finished c.cpu) :=
+    decoded_register_frame _ afterCall _ (by decide +kernel)
+  refine ⟨(tail.regs 0#5 (by decide)).trans success, ?_, frame.link, frame.status.trans live, serial_abi frame, ?_⟩
   · rw [frame.memory, memory, limbs_written]
     exact value
   · intro p _ outside

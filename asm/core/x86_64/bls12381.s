@@ -3840,17 +3840,17 @@ LOCAL_FUNCTION crypto_kzg_fr_from_bytes
 END_FUNCTION crypto_kzg_fr_from_bytes
 
 /*
- * crypto_kzg_fr_from_digest(result, bytes): the 32 big-endian bytes, a
+ * crypto_kzg_fr_from_digest(digest, result) -> status: the 32 big-endian bytes, a
  * number n below 2^256, as n mod r (Fr.ofNat in hashToBlsField).
  */
 LOCAL_FUNCTION crypto_kzg_fr_from_digest
     ENTER   RB_SIZE
     .irp i, 0, 1, 2, 3
-    mov     24-8*\i(%rsi), %rax
+    mov     24-8*\i(%rdi), %rax
     bswap   %rax
     mov     %rax, RB_N+8*\i(%rsp)
     .endr
-    mov     %rdi, %rdx
+    mov     %rsi, %rdx
     lea     RB_N(%rsp), %rdi                /* n * 2^512 / 2^256, with n < 2^256 */
     lea     940f+KZG_FR_RECORD_R2(%rip), %rsi
     call    crypto_kzg_fr_mul
@@ -4432,8 +4432,8 @@ LOCAL_FUNCTION crypto_kzg_challenge
     mov     %r13, %rdi
     lea     CH_DIGEST(%r13), %rsi
     CALL_GLOBAL crypto_sha256
-    mov     %rbx, %rdi
-    lea     CH_DIGEST(%r13), %rsi
+    mov     %rbx, %rsi
+    lea     CH_DIGEST(%r13), %rdi
     call    crypto_kzg_fr_from_digest
     LEAVE   8
 END_FUNCTION crypto_kzg_challenge
@@ -5379,8 +5379,8 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 30: mov     VBS_DATA(%rsp), %rdi
     mov     VBS_P(%rsp), %rsi            /* the digest, after the data */
     CALL_GLOBAL crypto_sha256
-    lea     VBB_R(%r14), %rdi
-    mov     VBS_P(%rsp), %rsi
+    lea     VBB_R(%r14), %rsi
+    mov     VBS_P(%rsp), %rdi
     call    crypto_kzg_fr_from_digest
     test    %r13, %r13                      /* r^i: computePowers */
     jz      32f
@@ -5746,8 +5746,8 @@ LOCAL_FUNCTION crypto_kzg_cell_challenge
     mov     %r12, %rdi
     mov     %r13, %rsi
     CALL_GLOBAL crypto_sha256
-    mov     %rbx, %rdi
-    mov     %r13, %rsi
+    mov     %rbx, %rsi
+    mov     %r13, %rdi
     call    crypto_kzg_fr_from_digest
     LEAVE   8
 END_FUNCTION crypto_kzg_cell_challenge

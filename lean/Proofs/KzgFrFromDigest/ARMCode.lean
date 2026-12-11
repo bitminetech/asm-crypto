@@ -8,19 +8,21 @@ open Arm64 (Instr)
 open Crypto.ARM64.Imported (runDecoded)
 open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 
+def moveDestination : Instr := .logicalShift .W64 .ORR .x2 .xzr .x1 .LSL 0
+def addressInput : Instr := .addSubImm .W64 .ADD .x0 .sp 0 false
+def addressRadix : Instr := .adr false .x1 (BitVec.ofNat 64 (arm64R2Offset - 72))
+
 def prepareOperands : List Instr :=
   [.addSubImm .W64 .SUB .sp .sp 32 false,
-   .ldp .W64 false .x12 .x11 (.Offset .x1 0),
-   .ldp .W64 false .x10 .x9 (.Offset .x1 16),
+   .ldp .W64 false .x12 .x11 (.Offset .x0 0),
+   .ldp .W64 false .x10 .x9 (.Offset .x0 16),
    .dataProc1 .W64 .REV .x9 .x9,
    .dataProc1 .W64 .REV .x10 .x10,
    .dataProc1 .W64 .REV .x11 .x11,
    .dataProc1 .W64 .REV .x12 .x12,
    .stp .W64 .x9 .x10 (.Offset .sp 0),
    .stp .W64 .x11 .x12 (.Offset .sp 16),
-   .addSubImm .W64 .ADD .x1 .sp 0 false,
-   .adr false .x2 (BitVec.ofNat 64 (arm64R2Offset - 72 - 68)),
-   .addSubImm .W64 .ADD .x2 .x2 72 false]
+   moveDestination, addressInput, addressRadix]
 
 def beforeCall : List Instr := saveCode 96 ++ prepareOperands
 def call : Instr := .bl (BitVec.ofInt 64 (arm64FrMulDelta - arm64CallOffset))

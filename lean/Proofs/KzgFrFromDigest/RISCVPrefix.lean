@@ -74,13 +74,13 @@ theorem framed_stack (s : CPU) : (framed s).reg 2#5 = frameBase s := by
 
 private def byteForm : Op → Option (Option Addr)
   | .core (.core (.scalar ⟨.load .byte _ base off, _⟩)) =>
-    if base = 11#5 ∧ off.toNat < 32 then some (some off) else none
+    if base = 10#5 ∧ off.toNat < 32 then some (some off) else none
   | .core (.core (.scalar ⟨.slli .., _⟩)) => some none
   | .core (.core (.scalar ⟨.or .., _⟩)) => some none
   | _ => none
 
 private theorem byteForm_access (op : Op) (s : CPU) (site : Option Addr) (decoded : byteForm op = some site) :
-    (op.accesses s).tail = (site.map (fun off => Access.read (s.reg 11#5 + off) .byte)).toList ∧
+    (op.accesses s).tail = (site.map (fun off => Access.read (s.reg 10#5 + off) .byte)).toList ∧
     ∀ off ∈ site, off.toNat < 32 := by
   cases op with
   | mul | sltu => simp [byteForm] at decoded
@@ -102,8 +102,8 @@ private theorem byteForm_access (op : Op) (s : CPU) (site : Option Addr) (decode
 
 
 private theorem byte_grants (ops : List Op) (s : CPU)
-    (checked : ops.all (fun op => (byteForm op).isSome && !(op.target == some 11#5)) = true)
-    (read : ∀ off : Addr, off.toNat < 32 → (Access.read (s.reg 11#5 + off) .byte).permitted s.mem = true) :
+    (checked : ops.all (fun op => (byteForm op).isSome && !(op.target == some 10#5)) = true)
+    (read : ∀ off : Addr, off.toNat < 32 → (Access.read (s.reg 10#5 + off) .byte).permitted s.mem = true) :
     DataGrants ops s := by
   induction ops generalizing s with
   | nil => trivial
@@ -120,14 +120,14 @@ private theorem byte_grants (ops : List Op) (s : CPU)
         simp only [Option.map_some, Option.toList_some, List.all_cons, List.all_nil, Bool.and_true]
         exact read off (spec.2 off (by simp))
     · intro off fits
-      rw [i.keeps_register s 11#5 checked.1.2]
+      rw [i.keeps_register s 10#5 checked.1.2]
       exact permitted_after [i] s _ (read off fits)
 
 private theorem literal_grants {base : Addr} (c : Invocation base) : DataGrants prepareOperands (framed c.cpu) := by
   have frameMemEq : (execute prologue c.cpu).mem = (framed c.cpu).mem := congrArg CPU.mem (frame_enter c.cpu)
   have read (off : Addr) (inside : off.toNat < 32) :
-      (Access.read ((framed c.cpu).reg 11#5 + off) .byte).permitted (framed c.cpu).mem = true := by
-    have address : (framed c.cpu).reg 11#5 = (inputRegion c.cpu).base := by
+      (Access.read ((framed c.cpu).reg 10#5 + off) .byte).permitted (framed c.cpu).mem = true := by
+    have address : (framed c.cpu).reg 10#5 = (inputRegion c.cpu).base := by
       simp (config := {decide := true}) [framed, CPU.put, CPU.reg, inputRegion]
     rw [address, ← frameMemEq]
     apply permitted_after
@@ -154,19 +154,19 @@ theorem Invocation.prefix_grants {base : Addr} (c : Invocation base) : DataGrant
   exact ⟨prologue_grants c, (frame_enter c.cpu).symm ▸ literal_grants c⟩
 
 theorem prefix_checked : checkFragment riscvInstructions 0 beforeCall = true := by decide +kernel
-theorem suffix_checked : checkFragment riscvInstructions 350 afterCall = true := by decide +kernel
+theorem suffix_checked : checkFragment riscvInstructions 348 afterCall = true := by decide +kernel
 
 structure Prepared (s : CPU) (base : Addr) : Prop where
   pc : (called s).pc = multiplyBase base
   link : (called s).reg 1#5 = continueAt base
   sp : (called s).reg 2#5 = frameBase s
-  left : (called s).reg 11#5 = frameBase s
-  right : (called s).reg 12#5 = (radixRegion base).base
-  output : (called s).reg 10#5 = s.reg 10#5
-  memory : (called s).mem = writeWords (frameMemory s) (frameBase s) (inputWord (digestWords (frameMemory s) (s.reg 11#5))) 4
+  left : (called s).reg 10#5 = frameBase s
+  right : (called s).reg 11#5 = (radixRegion base).base
+  output : (called s).reg 12#5 = s.reg 11#5
+  memory : (called s).mem = writeWords (frameMemory s) (frameBase s) (inputWord (digestWords (frameMemory s) (s.reg 10#5))) 4
 
-theorem at_call {base : Addr} (c : Invocation base) : (entered c.cpu).pc = base + 346#64 := by
-  change c.cpu.pc + 28#64 + 318#64 = _
+theorem at_call {base : Addr} (c : Invocation base) : (entered c.cpu).pc = base + 344#64 := by
+  change c.cpu.pc + 28#64 + 316#64 = _
   rw [c.pc, BitVec.add_assoc]
   rfl
 
@@ -178,15 +178,14 @@ theorem prepared {base : Addr} (c : Invocation base) : Prepared c.cpu base := by
   let read := input_effect (framed c.cpu)
   have near : (execute inputLoads (framed c.cpu)).reg 2#5 = frameBase c.cpu :=
     read.stack.trans (framed_stack c.cpu)
-  have dst : (execute inputLoads (framed c.cpu)).reg 10#5 = c.cpu.reg 10#5 := by
+  have dst : (execute inputLoads (framed c.cpu)).reg 11#5 = c.cpu.reg 11#5 := by
     rw [read.result]
     simp (config := {decide := true}) [framed, CPU.put, CPU.reg]
-  have src : (framed c.cpu).reg 11#5 = c.cpu.reg 11#5 := by
+  have src : (framed c.cpu).reg 10#5 = c.cpu.reg 10#5 := by
     simp (config := {decide := true}) [framed, CPU.put, CPU.reg]
   constructor <;> rw [jump] <;>
     simp (config := {decide := true}) [entered, operands, literal, framed_stack, framed, CPU.put, CPU.reg,
       c.pc, radixRegion, riscvR2Offset, BitVec.add_assoc, near, dst, src]
   · simpa [framed, c.pc, CPU.reg] using near
-  · simpa [framed, c.pc, CPU.reg] using dst
 
 end Crypto.Kzg.FrFromDigest.RISCV64

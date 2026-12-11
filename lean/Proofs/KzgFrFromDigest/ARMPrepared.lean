@@ -14,11 +14,11 @@ structure CallReady {base : Word} (c : Invocation base) : Prop where
   code : (called c.cpu).pc = multiplyBase base
   link : (called c.cpu).readReg64 .lr = base + 80#64
   stack : (called c.cpu).sp = locals c.cpu
-  src : (called c.cpu).readReg64 .x1 = locals c.cpu
-  dst : (called c.cpu).readReg64 .x0 = (outputRegion c.cpu).base
-  data : (called c.cpu).readReg64 .x2 = (radixRegion base).base
-  literal : readLimbs (called c.cpu).mem (locals c.cpu) = (digestWords (frameMem c.cpu 96#64) (c.cpu.readReg64 .x1))
-  memory : (called c.cpu).mem = writeWords (frameMem c.cpu 96#64) (locals c.cpu) (inputWord (digestWords (frameMem c.cpu 96#64) (c.cpu.readReg64 .x1))) 4
+  src : (called c.cpu).readReg64 .x0 = locals c.cpu
+  dst : (called c.cpu).readReg64 .x2 = (outputRegion c.cpu).base
+  data : (called c.cpu).readReg64 .x1 = (radixRegion base).base
+  literal : readLimbs (called c.cpu).mem (locals c.cpu) = (digestWords (frameMem c.cpu 96#64) (c.cpu.readReg64 .x0))
+  memory : (called c.cpu).mem = writeWords (frameMem c.cpu 96#64) (locals c.cpu) (inputWord (digestWords (frameMem c.cpu 96#64) (c.cpu.readReg64 .x0))) 4
   live : (called c.cpu).status = .Running
 
 theorem branch_reg (s : State) (next link : Word) (r : BitVec 5) (different : r ≠ 30#5) :
@@ -41,14 +41,14 @@ private theorem branch_status (s : State) (next link : Word) :
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 4000000 in
 private theorem entered_mem (s : State) :
-    (entered s).mem = writeWords (frameMem s 96#64) (locals s) (inputWord (digestWords (frameMem s 96#64) (s.readReg64 .x1))) 4 := by
+    (entered s).mem = writeWords (frameMem s 96#64) (locals s) (inputWord (digestWords (frameMem s 96#64) (s.readReg64 .x0))) 4 := by
   have place : argumentAddress (enteredState s 96#64) = locals s := (entered_result s).stack
   have preparedMem (u : State) :
-      (prepared u).mem = writeWords u.mem (argumentAddress u) (inputWord (digestWords u.mem (u.readReg64 .x1))) 4 := rfl
+      (prepared u).mem = writeWords u.mem (argumentAddress u) (inputWord (digestWords u.mem (u.readReg64 .x0))) 4 := rfl
   have savedMem : (enteredState s 96#64).mem = frameMem s 96#64 := rfl
   unfold entered
-  have value : (enteredState s 96#64).readReg64 .x1 = s.readReg64 .x1 := by
-    simp [enteredState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, Reg.x1, Reg.x29, State.setMem, State.setPC]
+  have value : (enteredState s 96#64).readReg64 .x0 = s.readReg64 .x0 := by
+    simp [enteredState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, Reg.x0, Reg.x29, State.setMem, State.setPC]
   change (prepared (enteredState s 96#64)).mem = _
   rw [preparedMem]
   exact congrArg₂ (fun a v => writeWords (frameMem s 96#64) a (inputWord (digestWords (frameMem s 96#64) v)) 4)
@@ -73,9 +73,9 @@ theorem call_ready {base : Word} (c : Invocation base) : CallReady c := by
   · rfl
   · simp [State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
   · exact (branch_stack _ _ _).trans entry.stack
-  · exact (branch_reg _ _ _ 1 (by decide)).trans entry.source
-  · exact (branch_reg _ _ _ 0 (by decide)).trans entry.destination
-  · refine (branch_reg _ _ _ 2 (by decide)).trans (entry.multiplier.trans ?_)
+  · exact (branch_reg _ _ _ 0 (by decide)).trans entry.source
+  · exact (branch_reg _ _ _ 2 (by decide)).trans entry.destination
+  · refine (branch_reg _ _ _ 1 (by decide)).trans (entry.multiplier.trans ?_)
     rw [c.pc]
     rfl
   · rw [branch_mem]
@@ -151,11 +151,11 @@ private theorem frameWord {base : Word} {c : Invocation base} (off : Nat) (fits 
   exact after_saved_region _ _ away
 
 theorem digest_words_preserved {base : Word} (c : Invocation base) :
-    digestWords (frameMem c.cpu 96#64) (c.cpu.readReg64 .x1) = digestWords c.cpu.mem (c.cpu.readReg64 .x1) := by
+    digestWords (frameMem c.cpu 96#64) (c.cpu.readReg64 .x0) = digestWords c.cpu.mem (c.cpu.readReg64 .x0) := by
   have low := frameWord (c := c) 0 (by decide)
   simp only [BitVec.add_zero] at low
   simp only [digestWords, ← reverse_load_word]
-  have location : (inputRegion c.cpu).base = c.cpu.readReg64 .x1 := rfl
+  have location : (inputRegion c.cpu).base = c.cpu.readReg64 .x0 := rfl
   simp only [location] at low
   rw [low, ← location, frameWord 8 (by decide), frameWord 16 (by decide), frameWord 24 (by decide)]
 

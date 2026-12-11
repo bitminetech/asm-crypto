@@ -902,56 +902,56 @@ crypto_kzg_fr_from_bytes(bytes, result) -> status
 
 ## Function `crypto_kzg_fr_from_digest`
 
-Reads 32 big-endian bytes as a number n below 2^256, and writes n mod r (`Fr.ofNat` in `hashToBlsField`).
+Converts a 32-byte big-endian digest to the canonical Montgomery representation of `Fr.ofNat`.
 
 ### Signature
 
 ```
-crypto_kzg_fr_from_digest(result, bytes) -> nothing
+crypto_kzg_fr_from_digest(digest, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
-| `bytes` | input | 32 bytes: a big-endian number |
+| `digest` | input | 32 big-endian bytes |
+| `result` | output | 32-byte `FrElement` at an eight-byte-aligned address |
+
+### Returns
+
+`CRYPTO_OK` (0) for every digest, including values at or above the scalar modulus. Success initializes all 32 result bytes.
 
 ### Caller must
 
-- Keep `result` apart from `bytes`.
+- Provide the full readable digest and writable result buffers. Keep the result disjoint from the digest, stack, code, and constants. Keep the digest outside the writable stack frame.
 
 ### Function does
 
-- Computes n * 2^512 / 2^256 mod r with a Montgomery product.
+- Decodes the digest as a big-endian integer and calls the linked `crypto_kzg_fr_mul` with that integer and the scalar field's Montgomery radix squared.
 
 ### Function never
 
-- Writes more than `result` and its own stack.
-- Makes an OS call.
+- Changes the digest, writes outside the result and its stack, or makes OS calls.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Reserve 136 writable bytes below the x86-64 stack pointer and a separate eight-byte readable return slot. Reserve 128 writable stack bytes on ARM64 and 224 on RISC-V. These bounds include the multiplication call.
+
+### Reference
+
+- [Pinned EthLib Fr and hashToBlsField](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Fr.lean).
+- [Digest conversion and inverse-radix decode](../../lean/Reference/KzgFrFromDigest.lean).
+
+### Proofs
+
+- [equal](../../tests/runner/lean/ExpectedKzgFrFromDigest.lean) proves the zero status, canonical Montgomery bytes, and agreement with `Fr.ofNat` after `FrInverse.decode`. For a SHA-256 digest, the decoded field element is EthLib's `Fr.hashToBlsField` of the hashed message. The paired instruction and address traces use the original caller states and memory schedules.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_fr_from_digest`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `bytes`.
-
-### Reference and proof
-
-- [Lean Montgomery encoding reference](../../lean/Reference/KzgFrFromDigest.lean).
-- [ARM64 equal statement](../../lean/Proofs/KzgFrFromDigest/ARMEqual.lean).
-- [x86-64 equal statement](../../lean/Proofs/KzgFrFromDigest/X86Equal.lean).
-- [RV64 equal statement](../../lean/Proofs/KzgFrFromDigest/RISCVEqual.lean).
-
-The proof covers every 32-byte big-endian digest and checks the linked
-Montgomery multiplication call against its independent little-endian
-reference. The writable memory footprint includes the result and the
-wrapper and callee stack frames.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `digest`, `result`.
 
 ## Function `crypto_kzg_fr_from_u64`
 

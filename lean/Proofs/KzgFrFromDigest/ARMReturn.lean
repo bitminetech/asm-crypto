@@ -77,12 +77,15 @@ theorem frame_readable {base : Word} {c : Invocation base} (ready : CallReady c)
 
 def finished (s : State) : State := runDecoded afterCall (multiplied s)
 
-structure ReturnFrame {base : Word} (c : Invocation base) : Prop where
-  link : (finished c.cpu).pc = c.cpu.readReg64 .lr
-  stack : (finished c.cpu).sp = c.cpu.sp
-  memory : (finished c.cpu).mem = (multiplied c.cpu).mem
-  status : (finished c.cpu).status = (multiplied c.cpu).status
-  saves : ∀ i : Fin 12, (finished c.cpu).readReg64 (savedRegister i.val) = c.cpu.readReg64 (savedRegister i.val)
+structure WrapperReturn (initial middle out : State) : Prop where
+  link : out.pc = initial.readReg64 .lr
+  stack : out.sp = initial.sp
+  memory : out.mem = middle.mem
+  status : out.status = middle.status
+  saves : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = initial.readReg64 (savedRegister i.val)
+
+abbrev ReturnFrame {base : Word} (c : Invocation base) : Prop :=
+  WrapperReturn c.cpu (multiplied c.cpu) (finished c.cpu)
 
 attribute [local irreducible] runDecoded
 
@@ -116,23 +119,29 @@ theorem finish_state {base : Word} {c : Invocation base} (ready : CallReady c) (
   exact exit_effect (multiplied c.cpu) (release_aligned _ (released_stack ready) c.savedAligned)
     (fun i => release_readable _ (released_stack ready) _ (frame_readable ready output memory i))
 
+private theorem release_memory (s : State) : (released s).mem = s.mem := rfl
+
+private theorem restored_frame (initial middle out : State)
+    (finish : out = restoreState (released middle) 96#64)
+    (saved : ∀ i : Fin 12, (released middle).mem.read64 ((released middle).sp + BitVec.ofNat 64 (8 * i.val)) =
+      initial.readReg64 (savedRegister i.val))
+    (stack : (released middle).sp + 96#64 = initial.sp) :
+    WrapperReturn initial middle out := by
+  rw [finish]
+  exact ⟨saved 1, stack, exit_mem _, exit_status _,
+    fun i => (restored_register _ _ i).trans (saved i)⟩
+
+attribute [local irreducible] finished
+
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 8000000 in
 theorem return_frame {base : Word} {c : Invocation base} (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output) :
     ReturnFrame c := by
-  let rest := released (multiplied c.cpu)
-  have saved (i : Fin 12) : rest.mem.read64 (rest.sp + BitVec.ofNat 64 (8 * i.val)) =
-      c.cpu.readReg64 (savedRegister i.val) := by
-    rw [show rest.sp = c.cpu.sp - 96#64 from released_stack ready]
+  apply restored_frame _ _ _ (finish_state ready output memory)
+  · intro i
+    rw [released_stack ready, release_memory]
     exact frame_saved ready output memory i
-  have finish : finished c.cpu = restoreState rest 96#64 := finish_state ready output memory
-  have stack : rest.sp + 96#64 = c.cpu.sp := by
-    rw [show rest.sp = c.cpu.sp - 96#64 from released_stack ready, BitVec.sub_add_cancel]
-  exact ⟨(congrArg State.pc finish).trans (saved 1),
-    (congrArg State.sp finish).trans stack, (congrArg State.mem finish).trans (exit_mem _),
-    (congrArg State.status finish).trans (exit_status _),
-    fun i => (congrArg (fun s => s.readReg64 (savedRegister i.val)) finish).trans
-      ((restored_register rest 96#64 i).trans (saved i))⟩
+  · rw [released_stack ready, BitVec.sub_add_cancel]
 
 end Crypto.Kzg.FrFromDigest.ARM64

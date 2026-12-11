@@ -38,13 +38,13 @@ private def operandEvents (pc sp src : Val) : List Event :=
   fromAddresses prepareOperands pc [slot false (src + 24#64), [], slot true sp,
     slot false (src + 16#64), [], slot true (sp + 8#64),
     slot false (src + 8#64), [], slot true (sp + 16#64),
-    slot false src, [], slot true (sp + 24#64), [], []]
+    slot false src, [], slot true (sp + 24#64), [], [], []]
 
 private theorem observe_word (s : Cpu) (source target n k : Nat) (live : s.ms = none) :
-    observe (decodeWord source target n k) s = some (fromAddresses (decodeWord source target n k) s.rip
-      [slot false (s.regs.get .rsi + BitVec.ofNat 64 source), [], slot true (s.regs.get .rsp + BitVec.ofNat 64 target)]) := by
-  change observe [loadOperand source n, ⟨.bswap .q .rax, 3⟩, saveWord .rsp (BitVec.ofNat 64 target) .rax k] s = _
-  simp only [observe, load_effect _ _ _ live, reverse_effect, live]
+    observe (decodeWord source target n k .rdi) s = some (fromAddresses (decodeWord source target n k .rdi) s.rip
+      [slot false (s.regs.get .rdi + BitVec.ofNat 64 source), [], slot true (s.regs.get .rsp + BitVec.ofNat 64 target)]) := by
+  change observe [loadOperand source n .rdi, ⟨.bswap .q .rax, 3⟩, saveWord .rsp (BitVec.ofNat 64 target) .rax k] s = _
+  simp only [observe, load_effect _ _ _ live .rdi, reverse_effect, live]
   simp (config := {decide := true}) [localAccesses, Crypto.Poly1305.X86_64.localAccesses,
     Crypto.HMACSHA256.X86_64.localAccesses, dataAccesses, Crypto.X86_64.operandAccess,
     loadOperand, saveWord, fromReg, Ea.addr, Ea.offset, fromAddresses, decodeWord, slot,
@@ -53,35 +53,38 @@ private theorem observe_word (s : Cpu) (source target n k : Nat) (live : s.ms = 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6000000 in
 private theorem observe_operands (s : Cpu) (live : s.ms = none) :
-    observe prepareOperands s = some (operandEvents s.rip (s.regs.get .rsp) (s.regs.get .rsi)) := by
-  change observe (decodeWord 24 0 4 4 ++ (decodeWord 16 8 4 5 ++ (decodeWord 8 16 4 5 ++
-    (decodeWord 0 24 3 5 ++ [⟨.lea .q .rsi (fromReg .rsp), 4⟩, poolAddress])))) s = _
-  rw [observe_append (decodeWord 24 0 4 4), word_effect s 24 0 4 4 live, observe_word s 24 0 4 4 live]
-  have liveA : (stagedWord s 24 0 4 4).ms = none := (staged_live s 24 0 4 4).trans live
-  rw [observe_append (decodeWord 16 8 4 5), word_effect _ 16 8 4 5 liveA, observe_word _ 16 8 4 5 liveA]
-  have liveB : (stagedWord (stagedWord s 24 0 4 4) 16 8 4 5).ms = none := (staged_live _ 16 8 4 5).trans liveA
-  rw [observe_append (decodeWord 8 16 4 5), word_effect _ 8 16 4 5 liveB, observe_word _ 8 16 4 5 liveB]
-  have liveC : (stagedWord (stagedWord (stagedWord s 24 0 4 4) 16 8 4 5) 8 16 4 5).ms = none :=
-    (staged_live _ 8 16 4 5).trans liveB
-  rw [observe_append (decodeWord 0 24 3 5), word_effect _ 0 24 3 5 liveC, observe_word _ 0 24 3 5 liveC]
-  change _ = some (operandEvents s.rip (s.regs.get .rsp) (s.regs.get .rsi))
+    observe prepareOperands s = some (operandEvents s.rip (s.regs.get .rsp) (s.regs.get .rdi)) := by
+  change observe (decodeWord 24 0 4 4 .rdi ++ (decodeWord 16 8 4 5 .rdi ++ (decodeWord 8 16 4 5 .rdi ++
+    (decodeWord 0 24 3 5 .rdi ++ [moveDestination, ⟨.lea .q .rdi (fromReg .rsp), 4⟩, poolAddress])))) s = _
+  rw [observe_append (decodeWord 24 0 4 4 .rdi), word_effect s 24 0 4 4 live .rdi, observe_word s 24 0 4 4 live]
+  have liveA : (stagedWord s 24 0 4 4 .rdi).ms = none := (staged_live s 24 0 4 4 .rdi).trans live
+  rw [observe_append (decodeWord 16 8 4 5 .rdi), word_effect _ 16 8 4 5 liveA .rdi, observe_word _ 16 8 4 5 liveA]
+  have liveB : (stagedWord (stagedWord s 24 0 4 4 .rdi) 16 8 4 5 .rdi).ms = none := (staged_live _ 16 8 4 5 .rdi).trans liveA
+  rw [observe_append (decodeWord 8 16 4 5 .rdi), word_effect _ 8 16 4 5 liveB .rdi, observe_word _ 8 16 4 5 liveB]
+  have liveC : (stagedWord (stagedWord (stagedWord s 24 0 4 4 .rdi) 16 8 4 5 .rdi) 8 16 4 5 .rdi).ms = none :=
+    (staged_live _ 8 16 4 5 .rdi).trans liveB
+  rw [observe_append (decodeWord 0 24 3 5 .rdi), word_effect _ 0 24 3 5 liveC .rdi, observe_word _ 0 24 3 5 liveC]
+  change _ = some (operandEvents s.rip (s.regs.get .rsp) (s.regs.get .rdi))
   have active : (afterWords s).ms = none := (words_live s).trans live
-  have tail : observe [⟨.lea .q .rsi (fromReg .rsp), 4⟩, poolAddress] (afterWords s) =
-      some [((afterWords s).rip, ⟨.lea .q .rsi (fromReg .rsp), 4⟩, []), ((afterWords s).rip + 4#64, poolAddress, [])] := by
-    change observe [⟨.lea .q .rsi {base := some .rsp, disp := 0#64}, 4⟩, poolAddress] _ = _
-    simp only [observe, lea_stack, active]
+  have tail : observe [moveDestination, ⟨.lea .q .rdi (fromReg .rsp), 4⟩, poolAddress] (afterWords s) =
+      some [((afterWords s).rip, moveDestination, []),
+        ((afterWords s).rip + 3#64, ⟨.lea .q .rdi (fromReg .rsp), 4⟩, []),
+        ((afterWords s).rip + 7#64, poolAddress, [])] := by
+    change observe [moveDestination, ⟨.lea .q .rdi {base := some .rsp, disp := 0#64}, 4⟩, poolAddress] _ = _
+    simp only [observe, destination_effect, lea_stack, active, BitVec.add_assoc]
+    unfold moveDestination
     rfl
-  rw [show stagedWord (stagedWord (stagedWord (stagedWord s 24 0 4 4) 16 8 4 5) 8 16 4 5) 0 24 3 5 =
+  rw [show stagedWord (stagedWord (stagedWord (stagedWord s 24 0 4 4 .rdi) 16 8 4 5 .rdi) 8 16 4 5 .rdi) 0 24 3 5 .rdi =
     afterWords s from rfl, tail]
   simp only [operandEvents, prepareOperands, fromAddresses, decodeWord, List.cons_append, List.nil_append,
     words_pc, stagedWord, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp),
-    Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsi), BitVec.add_zero, BitVec.add_assoc]
+    Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rdi), BitVec.add_zero, BitVec.add_assoc]
   rfl
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 4000000 in
 theorem observe_entry (s : Cpu) (live : s.ms = none) :
-    observe beforeCall s = some (entryEvents s.rip (s.regs.get .rsp) (s.regs.get .rsi)) := by
+    observe beforeCall s = some (entryEvents s.rip (s.regs.get .rsp) (s.regs.get .rdi)) := by
   have split : prologue = saveSlots.map (fun (r,n) => ⟨.push .q (.reg r), n⟩) ++ [stackAllocate] := rfl
   have pushes := Crypto.HMACSHA256.X86_64.run_save_registers saveSlots s live
   change execute (saveSlots.map (fun (r,n) => ⟨.push .q (.reg r), n⟩)) s = _ at pushes
@@ -89,10 +92,10 @@ theorem observe_entry (s : Cpu) (live : s.ms = none) :
     simp only [saveSlots, List.foldl_cons, List.foldl_nil, saveRegister, BitVec.add_assoc]
     rfl
   have active : (framed s).ms = none := live
-  rw [beforeCall, observe_append, framed_effect s live, observe_operands _ active, framed_pc, framed_stack, framed_reg s .rsi (by decide),
+  rw [beforeCall, observe_append, framed_effect s live, observe_operands _ active, framed_pc, framed_stack, framed_reg s .rdi (by decide),
     split, observe_append, push_events _ _ live, pushes]
   change some (saveEvents s.rip (stack s) saveSlots ++ [((saveSlots.foldl saveRegister s).rip, stackAllocate, [])] ++
-    operandEvents (s.rip + 14#64) (locals s) (s.regs.get .rsi)) = _
+    operandEvents (s.rip + 14#64) (locals s) (s.regs.get .rdi)) = _
   rw [prefixPC]
   simp only [entryEvents, beforeCall, prologue, saveSlots, fromAddresses, List.map_cons, List.map_nil,
     List.cons_append, List.nil_append, operandEvents, decodeWord, saveEvents, locals, stack, BitVec.sub_sub, BitVec.add_assoc]

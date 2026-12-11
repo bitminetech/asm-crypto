@@ -59,10 +59,11 @@ def multiplied (s : State) := runDecoded Crypto.Kzg.FrMul.ARM64.code (called s)
 set_option maxHeartbeats 2000000 in
 theorem CallReady.multiply {base : Word} {c : Invocation base} (ready : CallReady c) :
     ∃ output : Words, (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output ∧
-      toLE 32 output.value = referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x1)) ∧
-      (multiplied c.cpu).pc = base + 80#64 ∧ (multiplied c.cpu).status = .Running := by
-  obtain ⟨output, memory, value, pc, status⟩ := Crypto.Kzg.FrMul.ARM64.serial_effect _ ready.operands
-  refine ⟨output, ?_, ?_, pc.trans ready.link, status.trans ready.live⟩
+      toLE 32 output.value = referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x0)) ∧
+      (multiplied c.cpu).pc = base + 80#64 ∧ (multiplied c.cpu).status = .Running ∧
+      (multiplied c.cpu).readReg64 .x0 = 0 := by
+  obtain ⟨output, memory, value, pc, status, success⟩ := Crypto.Kzg.FrMul.ARM64.serial_effect _ ready.operands
+  refine ⟨output, ?_, ?_, pc.trans ready.link, status.trans ready.live, success⟩
   · exact memory.trans (congrArg (fun atDst => writeLimbs (called c.cpu).mem atDst output) ready.dst)
   · have decode (w : Words) : ofLE (toLE 32 w.value) = w.value := by
       rw [EthLib.Base.ByteOrder.ofLE_toLE]

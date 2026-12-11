@@ -103,6 +103,7 @@ theorem Invocation.saved_value {base : Val} (c : Invocation base) (i : Fin 6) :
 def finished (s : Cpu) := execute afterCall (multiplied s)
 
 structure ReturnFacts {base : Val} (c : Invocation base) : Prop where
+  status : (finished c.cpu).regs.get .rax = 0
   memory : (finished c.cpu).mem = (multiplied c.cpu).mem
   pc : (finished c.cpu).rip = c.cpu.mem.readSize .q (stack c.cpu)
   stack : (finished c.cpu).regs.get .rsp = stack c.cpu + 8#64
@@ -133,7 +134,8 @@ theorem Invocation.return_facts {base : Val} (c : Invocation base) : ReturnFacts
   have shape : finished c.cpu = restoredState (multiplied c.cpu) 40#64 4 :=
     finish_shape c canonicalLink
   obtain ⟨sp, ip, mem⟩ := restored_stack_and_link (multiplied c.cpu) 40#64 4
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> rw [shape]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [shape]
+  · exact (Crypto.HMACSHA256.X86_64.restored_status _ _ _).trans c.mul_result.status
   · exact mem
   · rw [ip, link]
     exact c.link_value

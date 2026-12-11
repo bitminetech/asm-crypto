@@ -2977,7 +2977,7 @@ jobs:
           name: kzg-fr-mul-equal-checked
           path: checked/checked-equal-kzg-fr-mul.json
 
-      - name: Validate KZG scalar encoding from digest on the seven targets
+      - name: Validate KZG scalar encoding from digest on thirteen linked profiles
         if: >-
           matrix.shard == 0 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-from-digest-proofs'))

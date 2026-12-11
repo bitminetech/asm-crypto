@@ -29,28 +29,30 @@ theorem reverse_effect (s : Cpu) (live : s.ms = none) :
       rip := s.rip + 3#64} := by
   simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setRip, Cpu.setReg, Cpu.getReg, reverse_word]
 
-def loadOperand (source loadWidth : Nat) : Instr :=
-  ⟨.mov .q (.reg .rax) (.mem (fromReg .rsi (BitVec.ofNat 64 source))), loadWidth⟩
+def loadOperand (source loadWidth : Nat) (sourceReg : GPR := .rsi) : Instr :=
+  ⟨.mov .q (.reg .rax) (.mem (fromReg sourceReg (BitVec.ofNat 64 source))), loadWidth⟩
 
-theorem load_effect (s : Cpu) (source loadWidth : Nat) (live : s.ms = none) :
-    step (loadOperand source loadWidth) s = {s with
-      regs := s.regs.set .rax (s.mem.readSize .q (s.regs.get .rsi + BitVec.ofNat 64 source))
+theorem load_effect (s : Cpu) (source loadWidth : Nat) (live : s.ms = none)
+    (sourceReg : GPR := .rsi) :
+    step (loadOperand source loadWidth sourceReg) s = {s with
+      regs := s.regs.set .rax (s.mem.readSize .q (s.regs.get sourceReg + BitVec.ofNat 64 source))
       rip := s.rip + BitVec.ofNat 64 loadWidth} := by
   rw [loadOperand, step_mov_reg_mem _ _ _ live rfl]
   simp [Cpu.setReg, Cpu.getReg, Value.writeView, Ea.addr, Ea.offset, fromReg]
 
-def stagedWord (s : Cpu) (source target loadWidth storeWidth : Nat) : Cpu :=
-  let v := FrFromDigest.decodeWord (byteView s.mem) (s.regs.get .rsi + BitVec.ofNat 64 source)
+def stagedWord (s : Cpu) (source target loadWidth storeWidth : Nat) (sourceReg : GPR := .rsi) : Cpu :=
+  let v := FrFromDigest.decodeWord (byteView s.mem) (s.regs.get sourceReg + BitVec.ofNat 64 source)
   { s with mem := s.mem.writeSize .q (s.regs.get .rsp + BitVec.ofNat 64 target) v
            regs := s.regs.set .rax v
            rip := s.rip + BitVec.ofNat 64 (loadWidth + 3 + storeWidth) }
 
 set_option maxRecDepth 16000 in
-theorem word_effect (s : Cpu) (source target loadWidth storeWidth : Nat) (live : s.ms = none) :
-    execute (decodeWord source target loadWidth storeWidth) s = stagedWord s source target loadWidth storeWidth := by
-  change execute [loadOperand source loadWidth, ⟨.bswap .q .rax, 3⟩,
+theorem word_effect (s : Cpu) (source target loadWidth storeWidth : Nat)
+    (live : s.ms = none) (sourceReg : GPR := .rsi) :
+    execute (decodeWord source target loadWidth storeWidth sourceReg) s = stagedWord s source target loadWidth storeWidth sourceReg := by
+  change execute [loadOperand source loadWidth sourceReg, ⟨.bswap .q .rax, 3⟩,
     saveWord .rsp (BitVec.ofNat 64 target) .rax storeWidth] s = _
-  simp only [execute, List.foldl_cons, List.foldl_nil, load_effect _ _ _ live,
+  simp only [execute, List.foldl_cons, List.foldl_nil, load_effect _ _ _ live sourceReg,
     reverse_effect, save_word_effect, live, Regs.get_set_same,
     Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp)]
 
@@ -58,11 +60,16 @@ theorem word_effect (s : Cpu) (source target loadWidth storeWidth : Nat) (live :
   congr 1
 
 def poolAddress : Instr :=
-  ⟨.lea .q .rdx { ripRel := true, disp := BitVec.ofNat 64 (x86R2Offset - x86CallOffset) }, 7⟩
+  ⟨.lea .q .rsi { ripRel := true, disp := BitVec.ofNat 64 (x86R2Offset - x86CallOffset) }, 7⟩
+
+theorem destination_effect (s : Cpu) (live : s.ms = none) : X86.step moveDestination s = {
+    s with regs := s.regs.set .rdx (s.regs.get .rsi), rip := s.rip + 3#64 } := by
+  simp [moveDestination, X86.step, Cpu.stopped, live, Op.lockIllegal, Cpu.getReg, Cpu.setReg, Cpu.setRip,
+    Cpu.readOperand, Cpu.writeOperand, wellFormed2, Operand.isMem]
 
 theorem locate_pool (s : Cpu) (live : s.ms = none) :
     step poolAddress s = { s with
-      regs := s.regs.set .rdx (s.rip + BitVec.ofNat 64 (7 + (x86R2Offset - x86CallOffset)))
+      regs := s.regs.set .rsi (s.rip + BitVec.ofNat 64 (7 + (x86R2Offset - x86CallOffset)))
       rip := s.rip + 7#64 } := by
   simp [poolAddress, step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.setRip,
     Ea.addr, Ea.offset, Value.writeView, Value.trunc, BitVec.add_assoc]
@@ -80,9 +87,9 @@ def literalMemory (m : Mem) (p : Val) (w : Words) : Mem :=
     (p + 16#64) w.midHigh).writeSize .q (p + 24#64) w.high
 
 structure InputFrame (s : Cpu) : Prop where
-  input : (⟨s.regs.get .rsi, 32⟩ : Region).Valid
+  input : (⟨s.regs.get .rdi, 32⟩ : Region).Valid
   stack : (⟨s.regs.get .rsp, 32⟩ : Region).Valid
-  apart : (⟨s.regs.get .rsp, 32⟩ : Region).Disjoint ⟨s.regs.get .rsi, 32⟩
+  apart : (⟨s.regs.get .rsp, 32⟩ : Region).Disjoint ⟨s.regs.get .rdi, 32⟩
 
 private theorem subWindow (r : Region) (valid : r.Valid) (off width : Nat) (positive : 0 < width)
     (within : off + width ≤ r.bytes) :
@@ -98,14 +105,14 @@ private theorem subWindow (r : Region) (valid : r.Valid) (off width : Nat) (posi
 theorem written_read {s : Cpu} (frame : InputFrame s) (m : Mem) (value : Val) (source target : Nat)
     (input : source + 8 ≤ 32) (output : target + 8 ≤ 32) :
     (byteView (m.writeSize .q (s.regs.get .rsp + BitVec.ofNat 64 target) value)).read64
-      (s.regs.get .rsi + BitVec.ofNat 64 source) =
-    (byteView m).read64 (s.regs.get .rsi + BitVec.ofNat 64 source) := by
+      (s.regs.get .rdi + BitVec.ofNat 64 source) =
+    (byteView m).read64 (s.regs.get .rdi + BitVec.ofNat 64 source) := by
   have cut := subWindow _ frame.stack target 8 (by decide) output
   rw [byteView_write64]
   apply read64_eq_of_cells
   intro i
-  let p := s.regs.get .rsi + BitVec.ofNat 64 source + BitVec.ofNat 64 i.val
-  have inInput : (⟨s.regs.get .rsi, 32⟩ : Region).Contains p := by
+  let p := s.regs.get .rdi + BitVec.ofNat 64 source + BitVec.ofNat 64 i.val
+  have inInput : (⟨s.regs.get .rdi, 32⟩ : Region).Contains p := by
     dsimp only [p]
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ frame.input _ (by change source + i.val < 32; have := i.isLt; omega)
@@ -116,18 +123,19 @@ theorem written_read {s : Cpu} (frame : InputFrame s) (m : Mem) (value : Val) (s
 theorem written_word {s : Cpu} (frame : InputFrame s) (m : Mem) (value : Val) (source target : Nat)
     (input : source + 8 ≤ 32) (output : target + 8 ≤ 32) :
     FrFromDigest.decodeWord (byteView (m.writeSize .q (s.regs.get .rsp + BitVec.ofNat 64 target) value))
-      (s.regs.get .rsi + BitVec.ofNat 64 source) =
-    FrFromDigest.decodeWord (byteView m) (s.regs.get .rsi + BitVec.ofNat 64 source) := by
+      (s.regs.get .rdi + BitVec.ofNat 64 source) =
+    FrFromDigest.decodeWord (byteView m) (s.regs.get .rdi + BitVec.ofNat 64 source) := by
   simp only [← reverse_load_word, written_read frame m value source target input output]
 
-theorem staged_live (s : Cpu) (a b c d : Nat) : (stagedWord s a b c d).ms = s.ms := rfl
+theorem staged_live (s : Cpu) (a b c d : Nat) (sourceReg : GPR := .rsi) :
+    (stagedWord s a b c d sourceReg).ms = s.ms := rfl
 
 def afterWords (s : Cpu) : Cpu :=
-  stagedWord (stagedWord (stagedWord (stagedWord s 24 0 4 4) 16 8 4 5) 8 16 4 5) 0 24 3 5
+  stagedWord (stagedWord (stagedWord (stagedWord s 24 0 4 4 .rdi) 16 8 4 5 .rdi) 8 16 4 5 .rdi) 0 24 3 5 .rdi
 
 theorem materialize (s : Cpu) (live : s.ms = none) :
     execute prepareOperands s =
-    execute [⟨.lea .q .rsi (fromReg .rsp), 4⟩, poolAddress] (afterWords s) := by
+    execute [moveDestination, ⟨.lea .q .rdi (fromReg .rsp), 4⟩, poolAddress] (afterWords s) := by
   rw [prepareOperands]
   simp only [Crypto.Poly1305.X86_64.execute_append, word_effect, live, stagedWord, afterWords]
   rfl
@@ -135,8 +143,8 @@ theorem materialize (s : Cpu) (live : s.ms = none) :
 theorem words_stack (s : Cpu) : (afterWords s).regs.get .rsp = s.regs.get .rsp := by
   simp [afterWords, stagedWord, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp)]
 
-theorem words_source (s : Cpu) : (afterWords s).regs.get .rsi = s.regs.get .rsi := by
-  simp [afterWords, stagedWord, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsi)]
+theorem words_source (s : Cpu) : (afterWords s).regs.get .rdi = s.regs.get .rdi := by
+  simp [afterWords, stagedWord, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rdi)]
 
 theorem words_pc (s : Cpu) : (afterWords s).rip = s.rip + 46#64 := by
   simp only [afterWords, stagedWord, BitVec.add_assoc]
@@ -145,23 +153,23 @@ theorem words_pc (s : Cpu) : (afterWords s).rip = s.rip + 46#64 := by
 theorem words_live (s : Cpu) : (afterWords s).ms = s.ms := by
   simp only [afterWords, staged_live]
 
-theorem words_dst (s : Cpu) : (afterWords s).regs.get .rdi = s.regs.get .rdi := by
-  simp only [afterWords, stagedWord, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rdi)]
+theorem words_dst (s : Cpu) : (afterWords s).regs.get .rsi = s.regs.get .rsi := by
+  simp only [afterWords, stagedWord, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsi)]
 
 theorem words_memory (s : Cpu) (frame : InputFrame s) :
-    (afterWords s).mem = literalMemory s.mem (s.regs.get .rsp) (digestWords (byteView s.mem) (s.regs.get .rsi)) := by
+    (afterWords s).mem = literalMemory s.mem (s.regs.get .rsp) (digestWords (byteView s.mem) (s.regs.get .rdi)) := by
   simp only [afterWords, stagedWord, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp),
-    Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsi)]
+    Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rdi)]
   repeat' rw [written_word frame _ _ _ _ (by decide) (by decide)]
   simp only [literalMemory, digestWords, BitVec.add_zero]
 
 structure LiteralReady (s t : Cpu) : Prop where
   mem : t.mem = (afterWords s).mem
-  ptr : t.regs.get .rdx = s.rip + BitVec.ofNat 64 (x86R2Offset - 14)
+  ptr : t.regs.get .rsi = s.rip + BitVec.ofNat 64 (x86R2Offset - 14)
   stack : t.regs.get .rsp = s.regs.get .rsp
-  dst : t.regs.get .rdi = s.regs.get .rdi
-  src : t.regs.get .rsi = s.regs.get .rsp
-  pc : t.rip = s.rip + 57#64
+  dst : t.regs.get .rdx = s.regs.get .rsi
+  src : t.regs.get .rdi = s.regs.get .rsp
+  pc : t.rip = s.rip + 60#64
   live : t.ms = none
 
 attribute [local irreducible] afterWords
@@ -171,10 +179,10 @@ set_option maxHeartbeats 900000 in
 theorem literal_effect (s : Cpu) (live : s.ms = none) : LiteralReady s (execute prepareOperands s) := by
   rw [materialize s live]
   have active : (afterWords s).ms = none := (words_live s).trans live
-  have lea : ⟨.lea .q .rsi (fromReg .rsp), 4⟩ = (⟨.lea .q .rsi {base := some .rsp, disp := 0#64}, 4⟩ : Instr) := rfl
+  have lea : ⟨.lea .q .rdi (fromReg .rsp), 4⟩ = (⟨.lea .q .rdi {base := some .rsp, disp := 0#64}, 4⟩ : Instr) := rfl
   rw [lea]
   constructor <;>
-    simp (config := {decide := true}) [execute, lea_stack, locate_pool, active, words_pc, words_stack,
+    simp (config := {decide := true}) [execute, destination_effect, lea_stack, locate_pool, active, words_pc, words_stack,
       Regs.get_set_same, Regs.get_set_ne, BitVec.add_assoc, x86R2Offset, x86CallOffset, words_dst]
 
 end Crypto.Kzg.FrFromDigest.X86_64

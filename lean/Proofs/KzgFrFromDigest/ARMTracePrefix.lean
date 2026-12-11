@@ -28,16 +28,16 @@ private def literalEvents (pc stack source : Word) : List InstructionObservation
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 4000000 in
 private theorem load_events (s : State) (grant : DigestGrant s) :
-    decodedEvents loadAndSwap s = loadEvents s.pc s.sp (s.readReg64 .x1) := by
-  have h0 : s.mem.canRead (s.regs.regs 1#5) 8 = true := grant.first
-  have h1 : s.mem.canRead (s.regs.regs 1#5 + 8#64) 8 = true := grant.second
-  have h2 : s.mem.canRead (s.regs.regs 1#5 + 16#64) 8 = true := grant.third
-  have h3 : s.mem.canRead (s.regs.regs 1#5 + 24#64) 8 = true := grant.fourth
+    decodedEvents loadAndSwap s = loadEvents s.pc s.sp (s.readReg64 .x0) := by
+  have h0 : s.mem.canRead (s.regs.regs 0#5) 8 = true := grant.first
+  have h1 : s.mem.canRead (s.regs.regs 0#5 + 8#64) 8 = true := grant.second
+  have h2 : s.mem.canRead (s.regs.regs 0#5 + 16#64) 8 = true := grant.third
+  have h3 : s.mem.canRead (s.regs.regs 0#5 + 24#64) 8 = true := grant.fourth
   simp [loadAndSwap, decodedEvents, loadEvents, instructionObservation, dataAccesses,
     Arm64.execInstWithSvc, Arm64.execLdp, Arm64.execDataProc1, Arm64.checkAddrSPAligned,
     Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned, Arm64.evalAddrMode, Arm64.Memory.readSized,
     Arm64.State.writeReg, Arm64.State.readReg, Arm64.State.writeReg64, Arm64.State.readReg64,
-    Arm64.State.setPC, Arm64.State.advancePC, Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x1,
+    Arm64.State.setPC, Arm64.State.advancePC, Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x0,
     Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x11, Arm64.Reg.x12, h0, h1, h2, h3, BitVec.add_assoc]
 
 private theorem observed_step (i : Arm64.Instr) (s t : State) (finished : runDecoded [i] s = t) :
@@ -51,10 +51,9 @@ private theorem observed_cons (i : Arm64.Instr) (tail : List Arm64.Instr) (s t :
 
 set_option maxRecDepth 8000 in
 private theorem locate_events (s : State) :
-    decodedEvents [.adr false .x2 (BitVec.ofNat 64 (arm64R2Offset - 72 - 68)),
-      .addSubImm .W64 .ADD .x2 .x2 72 false] s =
+    decodedEvents [addressInput, addressRadix] s =
       [⟨s.pc, s.pc + 4#64, s.sp, s.sp, []⟩, ⟨s.pc + 4#64, s.pc + 8#64, s.sp, s.sp, []⟩] := by
-  simp [decodedEvents, instructionObservation, dataAccesses, Arm64.execInstWithSvc, Arm64.execAddSubImm,
+  simp [addressInput, addressRadix, decodedEvents, instructionObservation, dataAccesses, Arm64.execInstWithSvc, Arm64.execAddSubImm,
     Arm64.evalAddSub, Arm64.State.advancePC, Arm64.State.writeReg, Arm64.State.writeReg64,
     Crypto.ARM64.Imported.addWithCarry64_add, BitVec.add_assoc]
 
@@ -63,11 +62,11 @@ set_option maxHeartbeats 3000000 in
 private theorem literal_events (s : State) (aligned : (argumentAddress s) &&& 15#64 = 0#64)
     (read : DigestGrant s)
     (write : ∀ i : Fin 4, s.mem.canWrite (argumentAddress s + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
-    decodedEvents prepareOperands s  = literalEvents s.pc s.sp (s.readReg64 .x1) := by
+    decodedEvents prepareOperands s  = literalEvents s.pc s.sp (s.readReg64 .x0) := by
   let a : Arm64.Instr := .addSubImm .W64 .SUB .sp .sp 32 false
   let c : Arm64.Instr := .stp .W64 .x9 .x10 (.Offset .sp 0)
   let d : Arm64.Instr := .stp .W64 .x11 .x12 (.Offset .sp 16)
-  let e : Arm64.Instr := .addSubImm .W64 .ADD .x1 .sp 0 false
+  let e : Arm64.Instr := moveDestination
   let start := (s.writeReg64 .sp (argumentAddress s)).setPC (s.pc + 4)
   have loads : DigestGrant start := by cases read; constructor <;> assumption
   let marked := loadedWords start
@@ -75,7 +74,7 @@ private theorem literal_events (s : State) (aligned : (argumentAddress s) &&& 15
     (marked.sp + 0 + 8) (marked.readReg64 .x10))).setPC (marked.pc + 4)
   let second := (first.setMem ((first.mem.write64 (first.sp + 16) (first.readReg64 .x11)).write64
     (first.sp + 16 + 8) (first.readReg64 .x12))).setPC (first.pc + 4)
-  let last := (second.writeReg64 .x1 second.sp).setPC (second.pc + 4)
+  let last := (second.writeReg64 .x2 (second.readReg64 .x1)).setPC (second.pc + 4)
   have startSp : start.sp = argumentAddress s := rfl
   have startMem : start.mem = s.mem := rfl
   have firstAlignment : start.spAligned = true := by simpa [Arm64.State.spAligned, startSp] using aligned
@@ -90,14 +89,13 @@ private theorem literal_events (s : State) (aligned : (argumentAddress s) &&& 15
   have enter : runDecoded [a] s = start := allocate s
   have pair1 : runDecoded [c] marked = first := store_pair _ _ _ _ firstAlignment w0 w1
   have pair2 : runDecoded [d] first = second := store_pair _ _ _ _ firstAlignment w2 w3
-  have ptr : runDecoded [e] second = last := move_address second
-  change decodedEvents (a :: (loadAndSwap ++ [c, d, e, .adr false .x2 (BitVec.ofNat 64 (arm64R2Offset - 72 - 68)),
-    .addSubImm .W64 .ADD .x2 .x2 72 false])) s = _
+  have ptr : runDecoded [e] second = last := move_destination second
+  change decodedEvents (a :: (loadAndSwap ++ [c, d, e, addressInput, addressRadix])) s = _
   rw [observed_cons _ _ _ _ enter, decodedEvents_append, load_digest _ loads, load_events _ loads, observed_cons _ _ _ _ pair1,
     observed_cons _ _ _ _ pair2, observed_cons _ _ _ _ ptr, observed_step _ _ _ enter,
     observed_step _ _ _ pair1, observed_step _ _ _ pair2, observed_step _ _ _ ptr, locate_events]
   have zero (v : Word) : v + (0 : Word) = v := BitVec.add_zero v
-  simp (config := {decide := true}) only [a, c, d, e, dataAccesses, Arm64.evalAddrMode,
+  simp (config := {decide := true}) only [a, c, d, e, moveDestination, dataAccesses, Arm64.evalAddrMode,
     Arm64.MemWidth.bytes, Arm64.State.readReg64, decodedEvents, start, marked, loadedWords, first, second, last,
     Arm64.State.setPC, Arm64.State.writeReg64, Arm64.State.setMem, argumentAddress,
     literalEvents, BitVec.add_assoc, BitVec.add_zero, zero]
@@ -122,15 +120,15 @@ theorem prefix_events {base : Word} (c : Invocation base) :
   rw [decodedEvents_append, save_code_events _ _ g.stackAligned g.savedAligned g.saved,
     enter_code _ _ g.stackAligned g.savedAligned g.saved]
   change frameEnterEvents c.cpu.pc c.cpu.sp 96#64 ++ decodedEvents prepareOperands u = _
-  have source : u.readReg64 .x1 = (inputRegion c.cpu).base := by
+  have source : u.readReg64 .x0 = (inputRegion c.cpu).base := by
     simp [u, enteredState, inputRegion, Arm64.State.setMem, Arm64.State.setPC, Arm64.State.writeReg64,
-      Arm64.State.readReg64, Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x1, Arm64.Reg.x29]
+      Arm64.State.readReg64, Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x0, Arm64.Reg.x29]
   have read : DigestGrant u := by
     have h := g.sourceRead
     cases h
     constructor <;> simp_all [u, enteredState, Crypto.HMACSHA256.ARM64.frameMem,
       Crypto.HMACSHA256.ARM64.writeWords_canRead, Arm64.State.setMem, Arm64.State.setPC,
-      Arm64.State.writeReg64, Arm64.State.readReg64, Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x1, Arm64.Reg.x29]
+      Arm64.State.writeReg64, Arm64.State.readReg64, Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x0, Arm64.Reg.x29]
   rw [literal_events u alignment read writable, atLiteral, source, c.pc]
   rfl
 

@@ -17,23 +17,23 @@ def epilogue : List Op :=
   saved.zipIdx.map (fun (r, i) => scalar (.load .double r 2 (BitVec.ofNat 64 (32 + 8 * i))) 2) ++
     [scalar (.addi 2 2 144) 2, scalar .ret 2]
 
-def decodeWord (dest : Reg) (off : Nat) : List Op :=
-  scalar (.load .byte dest 11 (BitVec.ofNat 64 off)) 4 ::
+def decodeWord (dest : Reg) (off : Nat) (sourceReg : Reg := 11) : List Op :=
+  scalar (.load .byte dest sourceReg (BitVec.ofNat 64 off)) 4 ::
     (List.range 7).flatMap fun i =>
-      [scalar (.slli dest dest 8) 2, scalar (.load .byte 31 11 (BitVec.ofNat 64 (off + i + 1))) 4,
+      [scalar (.slli dest dest 8) 2, scalar (.load .byte 31 sourceReg (BitVec.ofNat 64 (off + i + 1))) 4,
         scalar (.or dest dest 31) 4]
 
-def inputLoads : List Op := ((decodeWord 12 24 ++ decodeWord 13 16) ++ decodeWord 14 8) ++ decodeWord 15 0
+def inputLoads : List Op := ((decodeWord 12 24 10 ++ decodeWord 13 16 10) ++ decodeWord 14 8 10) ++ decodeWord 15 0 10
 
 def setOperands : List Op :=
   [scalar (.store .double 12 2 0) 2,
    scalar (.store .double 13 2 8) 2,
    scalar (.store .double 14 2 16) 2,
    scalar (.store .double 15 2 24) 2,
-   scalar (.add 11 0 2) 2,
-   scalar (.auipc 12 16384) 4,
-   scalar (.addi 12 12 (-86#64)) 4,
-   scalar (.addi 12 12 72) 4]
+   scalar (.add 12 0 11) 2,
+   scalar (.add 10 0 2) 2,
+   scalar (.auipc 11 16384) 4,
+   scalar (.addi 11 11 (-16#64)) 4]
 
 def prepareOperands : List Op := inputLoads ++ setOperands
 

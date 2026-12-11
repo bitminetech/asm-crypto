@@ -36,11 +36,11 @@ private theorem radix_word {base : Val} (c : Invocation base) (off : Nat) (fits 
     off fits
 
 private theorem radix_words {base : Val} (c : Invocation base) :
-    readLimbs (pushed (called c.cpu)).mem ((called c.cpu).regs.get .rdx) =
+    readLimbs (pushed (called c.cpu)).mem ((called c.cpu).regs.get .rsi) =
       readLimbs c.cpu.mem (radixRegion base).base := by
   have low := radix_word c 0 (by decide)
   simp only [BitVec.add_zero] at low
-  have addr : (called c.cpu).regs.get .rdx = (radixRegion base).base := c.ready.right
+  have addr : (called c.cpu).regs.get .rsi = (radixRegion base).base := c.ready.right
   rw [addr]
   simp only [readLimbs, ← byteView_read64]
   rw [low, radix_word c 8 (by decide), radix_word c 16 (by decide), radix_word c 24 (by decide)]
@@ -67,7 +67,7 @@ private theorem literal_pushed_word {base : Val} {s : Cpu} (r : CallReady base s
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 3000000 in
 private theorem literal_pushed {base : Val} {s : Cpu} (r : CallReady base s) :
-    readLimbs (pushed (called s)).mem ((called s).regs.get .rsi) = digestWords (byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rsi) := by
+    readLimbs (pushed (called s)).mem ((called s).regs.get .rdi) = digestWords (byteView (Crypto.HMACSHA256.X86_64.pushedMemory s 6)) (s.regs.get .rdi) := by
   have literal := r.multiply_literal
   rw [r.left] at literal ⊢
   have low := literal_pushed_word r 0 (by decide)
@@ -150,9 +150,9 @@ private theorem frameWord {base : Val} (c : Invocation base) (off : Nat) (fits :
   exact saved
 
 private theorem digest_kept {base : Val} (c : Invocation base) :
-    digestWords (byteView (Crypto.HMACSHA256.X86_64.pushedMemory c.cpu 6)) (c.cpu.regs.get .rsi) =
-      digestWords (byteView c.cpu.mem) (c.cpu.regs.get .rsi) := by
-  have addr : (inputRegion c.cpu).base = c.cpu.regs.get .rsi := rfl
+    digestWords (byteView (Crypto.HMACSHA256.X86_64.pushedMemory c.cpu 6)) (c.cpu.regs.get .rdi) =
+      digestWords (byteView c.cpu.mem) (c.cpu.regs.get .rdi) := by
+  have addr : (inputRegion c.cpu).base = c.cpu.regs.get .rdi := rfl
   have low := frameWord c 0 (by decide)
   simp only [BitVec.add_zero, addr] at low
   simp only [digestWords, ← reverse_load_word]
@@ -161,7 +161,7 @@ private theorem digest_kept {base : Val} (c : Invocation base) :
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 3000000 in
 theorem Invocation.mul_value {base : Val} (c : Invocation base) :
-    toLE 32 (answer c.cpu).value = referenceBytes (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rsi)) := by
+    toLE 32 (answer c.cpu).value = referenceBytes (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rdi)) := by
   have value := c.mul_result.value
   rw [pack_words, pack_words, literal_pushed c.ready, radix_words c, c.radixImage, digest_kept c, digest_words_value] at value
   exact congrArg (toLE 32) (value.trans (reference_mul _))

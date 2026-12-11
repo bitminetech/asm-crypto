@@ -18,8 +18,8 @@ def multiplyBase (base : Word) := base + BitVec.ofInt 64 arm64FrMulDelta
 def codeRegion (base : Word) : Region := ⟨base, 112⟩
 def stackRegion (s : State) : Region := ⟨locals s, 128⟩
 def radixRegion (base : Word) : Region := ⟨base + BitVec.ofNat 64 arm64R2Offset, 32⟩
-def inputRegion (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
-def outputRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
+def inputRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
+def outputRegion (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
 def multiplyRegion (base : Word) := Crypto.Kzg.FrMul.ARM64.programRegion (multiplyBase base)
 def constantsRegion (base : Word) := Crypto.Kzg.FrMul.ARM64.modulusRegion (multiplyBase base)
 
@@ -68,7 +68,6 @@ structure Invocation (base : Word) where
   radixMatch : (readLimbs cpu.mem (radixRegion base).base).value = radixSquared
   constantsMatch : readLimbs cpu.mem (constantsRegion base).base = modulusWords
   inverseMatch : cpu.mem.read64 ((constantsRegion base).base + 32#64) = BitVec.ofNat 64 negInverse
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 def Invocation.Environment {base : Word} (c : Invocation base) :=
   BorrowEnvironment (scope base c.cpu) (fun _ => True)

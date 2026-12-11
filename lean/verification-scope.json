@@ -13504,21 +13504,97 @@
         "theorems": {
           "crypto_kzg_fr_from_digest": "Crypto.Kzg.FrFromDigest.X86_64.kzg_fr_from_digest.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_from_digest"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_digest": "lean/Proofs/KzgFrFromDigest/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_digest": "Crypto.Kzg.FrFromDigest.ARM64.kzg_fr_from_digest.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_from_digest"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_digest": "lean/Proofs/KzgFrFromDigest/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_digest": "Crypto.Kzg.FrFromDigest.X86_64.kzg_fr_from_digest.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_from_digest"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_digest": "lean/Proofs/KzgFrFromDigest/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_digest": "Crypto.Kzg.FrFromDigest.ARM64.kzg_fr_from_digest.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_from_digest"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_digest": "lean/Proofs/KzgFrFromDigest/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_digest": "Crypto.Kzg.FrFromDigest.X86_64.kzg_fr_from_digest.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_from_digest"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_digest": "lean/Proofs/KzgFrFromDigest/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_digest": "Crypto.Kzg.FrFromDigest.ARM64.kzg_fr_from_digest.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_from_digest"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_digest": "lean/Proofs/KzgFrFromDigest/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_digest": "Crypto.Kzg.FrFromDigest.X86_64.kzg_fr_from_digest.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.FrFromDigest.referenceBytes",
+      "entry": "EthLib.Cryptography.Bls.Fr.ofNat",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
       "modules": [
-        "lean/Reference/KzgFrFromDigest.lean"
+        "lean/Reference/KzgFrFromDigest.lean",
+        "lean/Reference/KzgFrInverse.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofBE"
+      "word_layout": "32-byte big-endian digest input and 32-byte canonical little-endian Montgomery output",
+      "hash_entry": "EthLib.Cryptography.Bls.Fr.hashToBlsField"
     },
     "image": "lean/Models/KzgFrFromDigestImage.lean",
     "artifact_check": "tests/runner/check_kzg_fr_from_digest_linked_images.py",
-    "runtime_binding": "The loader supplies the checked wrapper and callee images, the modulus and inverse table, the read-only R-squared multiplier and the return linkage. The caller lends a readable 32-byte digest disjoint from the result and stack. The caller reserves the wrapper and nested stack frames and lends the writable 32-byte result.",
+    "runtime_binding": "The loader binds the exact linked digest conversion and multiplication images, the scalar modulus, Montgomery inverse, and R-squared. It lends a readable digest, a disjoint writable result, and the core ABI stack and return linkage. Every digest yields zero status and a canonical Montgomery representation that decodes to EthLib Fr.ofNat, with instruction and address observations independent of the digest.",
     "expected_manifest_variable": "KZG_FR_FROM_DIGEST_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_FROM_DIGEST_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-from-digest.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-from-digest.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgFrFromDigest.lean"
   },
   "kzg_fr_inverse_equal": {
     "proof_id": "equal",

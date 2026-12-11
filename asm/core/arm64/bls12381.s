@@ -5002,20 +5002,20 @@ LOCAL_FUNCTION crypto_kzg_fr_from_bytes
 END_FUNCTION crypto_kzg_fr_from_bytes
 
 /*
- * crypto_kzg_fr_from_digest(result, bytes): the 32 big-endian bytes, a
+ * crypto_kzg_fr_from_digest(digest, result) -> status: the 32 big-endian bytes, a
  * number n below 2^256, as n mod r (Fr.ofNat in hashToBlsField).
  */
 LOCAL_FUNCTION crypto_kzg_fr_from_digest
     ENTER   0, 32
-    ldp     x12, x11, [x1]
-    ldp     x10, x9, [x1, #16]
+    ldp     x12, x11, [x0]
+    ldp     x10, x9, [x0, #16]
     rev     x9, x9
     rev     x10, x10
     rev     x11, x11
     rev     x12, x12
     stp     x9, x10, [sp]
     stp     x11, x12, [sp, #16]
-    mov     x2, x0
+    mov     x2, x1
     mov     x0, sp                          /* n * 2^512 / 2^256, with n < 2^256 */
     adr     x1, 940f+KZG_FR_RECORD_R2
     bl      crypto_kzg_fr_mul
@@ -5582,9 +5582,9 @@ LOCAL_FUNCTION crypto_kzg_challenge
     add     x1, x22, #(CH_DIGEST >> 12), lsl #12
     add     x1, x1, #(CH_DIGEST & 0xFFF)
     CALL_GLOBAL crypto_sha256
-    mov     x0, x19
-    add     x1, x22, #(CH_DIGEST >> 12), lsl #12
-    add     x1, x1, #(CH_DIGEST & 0xFFF)
+    mov     x1, x19
+    add     x0, x22, #(CH_DIGEST >> 12), lsl #12
+    add     x0, x0, #(CH_DIGEST & 0xFFF)
     bl      crypto_kzg_fr_from_digest
     LEAVE   0
 END_FUNCTION crypto_kzg_challenge
@@ -6430,8 +6430,8 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 30: mov     x0, x27
     mov     x1, x28                         /* the digest, after the data */
     CALL_GLOBAL crypto_sha256
-    add     x0, x23, #(VBB_R >> 12), lsl #12
-    mov     x1, x28
+    add     x1, x23, #(VBB_R >> 12), lsl #12
+    mov     x0, x28
     bl      crypto_kzg_fr_from_digest
     ldr     x27, [sp, #VBS_RP]              /* r^i: computePowers */
     cbz     x25, 32f
@@ -6783,8 +6783,8 @@ LOCAL_FUNCTION crypto_kzg_cell_challenge
 5:  mov     x0, x21
     mov     x1, x24                         /* the digest, after the data */
     CALL_GLOBAL crypto_sha256
-    mov     x0, x19
-    mov     x1, x24
+    mov     x1, x19
+    mov     x0, x24
     bl      crypto_kzg_fr_from_digest
     LEAVE   0
 END_FUNCTION crypto_kzg_cell_challenge

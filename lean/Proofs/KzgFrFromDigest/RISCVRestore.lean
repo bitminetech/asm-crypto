@@ -91,6 +91,9 @@ theorem saved_register_restored (s : CPU) (i : Fin 13) :
   interval_cases i <;> simp (config := {decide := true}) [afterFrame, restoredWords, savedReg,
     saved, loadWord, CPU.reg, CPU.put]
 
+theorem restored_status (s : CPU) : (afterFrame s).reg 10#5 = s.reg 10#5 := by
+  simp (config := {decide := true}) [afterFrame, restoredWords, saved, loadWord, CPU.reg, CPU.put]
+
 theorem restored_stack (s : CPU) : (afterFrame s).reg 2#5 = s.reg 2#5 + 144#64 := by
   unfold afterFrame
   change ((restoredWords s).put 2#5 _).reg 2#5 = _

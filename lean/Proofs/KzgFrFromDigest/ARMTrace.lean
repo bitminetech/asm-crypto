@@ -31,9 +31,9 @@ private theorem public_multiply {base : Word} {a b : Invocation base} (same : Sa
   intro i used
   simp [Crypto.Kzg.FrMul.ARM64.publicArgs] at used
   rcases used with rfl | rfl | rfl | rfl
-  · exact one.dst.trans (same.2.2.1.trans two.dst.symm)
   · exact one.src.trans (stack.trans two.src.symm)
   · exact one.data.trans two.data.symm
+  · exact one.dst.trans (same.2.2.1.trans two.dst.symm)
   · exact one.link.trans two.link.symm
 
 theorem public_trace {base : Word} {a b : Invocation base} (same : SamePublic a b)

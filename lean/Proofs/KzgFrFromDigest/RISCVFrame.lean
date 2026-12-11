@@ -80,9 +80,9 @@ def inputWord (w : Crypto.P256.ModAdd.Words) : Nat → Addr
   | _ => w.high
 
 def literal (before loads : CPU) : CPU :=
-  {((loads.put 11#5 (before.reg 2#5)).put 12#5 (before.pc + BitVec.ofNat 64 (riscvR2Offset - 28))) with
-    pc := before.pc + 318#64
-    mem := writeWords before.mem (before.reg 2#5) (inputWord (digestWords before.mem (before.reg 11#5))) 4}
+  {(((loads.put 12#5 (before.reg 11#5)).put 10#5 (before.reg 2#5)).put 11#5 (before.pc + BitVec.ofNat 64 (riscvR2Offset - 28))) with
+    pc := before.pc + 316#64
+    mem := writeWords before.mem (before.reg 2#5) (inputWord (digestWords before.mem (before.reg 10#5))) 4}
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 3200000 in
@@ -100,9 +100,11 @@ theorem set_operands_effect (before loads : CPU) (effect : InputEffect before lo
   simp (config := {decide := true}) [setOperands, execute, literal, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
     Crypto.RISCV64.Width.store, inputWord, riscvR2Offset, writeWords, BitVec.add_assoc, zero, start,
-    CPU.advance, CPU.put, CPU.write, Vector.set_set, effect.pc, effect.stack, effect.memory,
+    CPU.advance, CPU.put, CPU.write, Vector.set_set, effect.pc, effect.result, effect.stack, effect.memory,
     register, word12, word13, word14, word15]
-  simp (config := {decide := true}) [CPU.reg, Vector.set_set, BitVec.add_assoc]
+  simp (config := {decide := true}) [CPU.reg, BitVec.add_assoc]
+  have stack : loads.regs[2] = before.regs[2] := effect.stack
+  rw [stack]
 
 def operands (s : CPU) : CPU := literal s (execute inputLoads s)
 
@@ -117,12 +119,12 @@ theorem entry_effect (s : CPU) : execute beforeCall s = entered s := by
   rfl
 
 def multiplyBase (base : Addr) : Addr := base + BitVec.ofInt 64 riscvFrMulDelta
-def continueAt (base : Addr) : Addr := base + 350#64
+def continueAt (base : Addr) : Addr := base + 348#64
 
 def called (s : CPU) := call.step (entered s)
 
 set_option maxRecDepth 16000 in
-theorem call_effect (base : Addr) (s : CPU) (atCall : s.pc = base + 346#64) :
+theorem call_effect (base : Addr) (s : CPU) (atCall : s.pc = base + 344#64) :
     call.step s = {s.put 1#5 (continueAt base) with pc := multiplyBase base} := by
   change {s.put 1#5 (s.pc + 4#64) with
     pc := s.pc + BitVec.ofInt 64 (riscvFrMulDelta - riscvCallOffset)} = _
