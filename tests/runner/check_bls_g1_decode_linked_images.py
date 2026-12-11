@@ -31,6 +31,9 @@ def inspect(path, platform, isa, nm, objdump):
     if platform == "linux":
         require(int(entries[0][1], 16) == size, f"{path}: wrong G1 decode ELF extent")
         raw = elf_executable_bytes(path, entry, size)
+        if isa == "riscv64":
+            # Sail may fetch four bytes at a compressed return instruction.
+            elf_executable_bytes(path, entry + size, 2)
     else:
         read = BINDER.macho_code_at if platform == "macos" else BINDER.pe_code_at
         raw = read(path, isa, entry, size, leaf=ENTRY)
