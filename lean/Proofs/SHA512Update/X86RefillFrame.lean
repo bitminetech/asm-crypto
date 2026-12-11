@@ -12,20 +12,8 @@ open Crypto.ARM64.Imported (caller_outside_delta)
 theorem buffer_stage_memory {site base rights s} (g : BufferPlacement site (base - 176#64) rights s) :
     (site.enter s).mem = (s.mem.writeSize .q (s.regs.get .rsp) 1#64).writeSize .q
       (s.regs.get .rsp - 8#64) (base + BitVec.ofNat 64 (site.offset + 23)) := by
-  let call := callStart s
-  have pre := buffers_effect s g.live
-  have count := singleton_count_prepared (buffers s) pre.2.1
-  have sp : call.regs.get .rsp = s.regs.get .rsp := count.2.2.1.trans pre.2.2.2.1
-  have writes : call.mem = (buffers s).mem.writeSize .q ((buffers s).regs.get .rsp) 1#64 := by
-    have live := pre.2.1
-    simp [call, callStart, shortCall, shortArgs, storeCount, pointCount, step, Cpu.stopped, live,
-      wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg,
-      Cpu.getReg, Cpu.writeMem, Value.trunc_q, Ea.addr, Ea.offset]
-  have mem := Crypto.SHA512Blocks.X86_64.Caller.call_operands call site.delta g.call.live g.call.canonical
-  have pos : call.rip + 5#64 = base + BitVec.ofNat 64 (site.offset + 23) := by
-    rw [show call.rip = _ from g.call.site, BitVec.sub_add_cancel, BitVec.add_assoc, ← show BitVec.ofNat 64 5 = 5#64 from rfl,
-      ← BitVec.ofNat_add]
-  rw [show (site.enter s).mem = _ from mem.2.2.2.2.2, writes, pre.2.2.1, pre.2.2.2.1, sp, pos]
+  rw [site.entry_memory g.live g.call, g.pc, BitVec.sub_add_cancel, BitVec.add_assoc,
+    ← show BitVec.ofNat 64 23 = 23#64 from rfl, ← BitVec.ofNat_add]
 
 theorem CallerMemory.buffer_stage_preserved {base rights entry s message extent site}
     (caller : CallerMemory base rights entry message extent) (g : BufferPlacement site (base - 176#64) rights s)

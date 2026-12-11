@@ -13,6 +13,17 @@ open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 open Crypto.X86_64.FieldReplay (loaded)
 
 def refillRemaining (s : Cpu) := updateLengthWord s - BitVec.ofNat 64 (refillCount s)
+def bufferRegion (s : Cpu) := regionSlice (contextRegion s) 72 128
+
+theorem buffer_region_valid {base rights s message extent}
+    (caller : CallerMemory base rights s message extent) : (bufferRegion s).Valid :=
+  regionSlice_valid _ _ _ caller.contextValid (by change 200 ≤ 200; decide)
+
+theorem CallerMemory.buffer_region_inside {base rights s message extent}
+    (caller : CallerMemory base rights s message extent) {p : Val} (seen : (bufferRegion s).Contains p) :
+    (contextRegion s).Contains p :=
+  regionSlice_inside _ _ _ caller.contextValid (by change 200 ≤ 200; decide) p seen
+
 def refillDestinationRegion (s : Cpu) := regionSlice (contextRegion s) (72 + fillCount s) (refillCount s)
 
 theorem refillRemaining_nat (s : Cpu) : (refillRemaining s).toNat = (updateLengthWord s).toNat - refillCount s := by

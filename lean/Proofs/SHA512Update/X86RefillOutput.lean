@@ -39,7 +39,7 @@ theorem CallerMemory.full_refill_output {base rights s message extent stage}
   let hashRegion := regionSlice (contextRegion s) 0 64
   let countField := regionSlice (contextRegion s) 64 8
   let changed := regionSlice (frameRegion s) 8 712
-  obtain ⟨refillFit, _, _⟩ := caller.refill_context_geometry
+  have bufferFit : 72 + 128 ≤ (contextRegion s).bytes := by change 200 ≤ 200; decide
   obtain ⟨refillSizeEq, first⟩ := caller.reference_refill_counts active enough
   have short : n < 128 := Nat.mod_lt _ (by decide)
   have df : 72 + n ≤ (contextRegion s).bytes := by change 72 + n ≤ 200; omega
@@ -50,7 +50,7 @@ theorem CallerMemory.full_refill_output {base rights s message extent stage}
     caller_outside_delta dst (regionSlice_valid _ _ _ caller.contextValid df) p h
   have stable (p : Val) (noCtx : ¬ (contextRegion s).Contains p) (noFrame : ¬ (frameRegion s).Contains p) :
       stage.mem.read p = s.mem.read p :=
-    (closed.preserves p (fun h => noCtx (regionSlice_inside _ _ _ caller.contextValid refillFit p h))
+    (closed.preserves p (fun h => noCtx (caller.buffer_region_inside h))
       (fun h => noFrame (regionSlice_inside _ _ _ caller.frameValid ff p h))
       (fun h => noCtx (regionSlice_inside _ _ _ caller.contextValid hf p h))).trans
       (described_bytes caller.opening p (caller.save_away p noFrame) (caller.count_away p noCtx))
@@ -92,8 +92,8 @@ theorem CallerMemory.full_refill_output {base rights s message extent stage}
     exact (closed.frame p (dstGap p (fun h => regionSlices_disjoint _ _ _ _ _ caller.contextValid
       (by decide : 64 + 8 ≤ 72) df p ⟨seen, h⟩))).trans
       (closed.preserves p
-        (fun h => regionSlices_disjoint _ _ _ _ _ caller.contextValid (by omega : 64 + 8 ≤ 72 + fillCount s)
-          refillFit p ⟨seen, h⟩)
+        (fun h => regionSlices_disjoint _ _ _ _ _ caller.contextValid (by decide : 64 + 8 ≤ 72)
+          bufferFit p ⟨seen, h⟩)
         (fun h => caller.contextFrame p ⟨inCtx, regionSlice_inside _ _ _ caller.frameValid ff p h⟩)
         (fun h => regionSlices_disjoint _ _ _ _ _ caller.contextValid (by decide : 0 + 64 ≤ 64) cf p ⟨h, seen⟩))
   have available : refillBlockCount input message.bytes.data = 1 ∨ input.tail.toArray.size = 0 := .inl first

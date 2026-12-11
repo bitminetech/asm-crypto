@@ -70,29 +70,41 @@ theorem CallerMemory.aligned_refill_direct {base rights s message extent}
     (fun p inside => caller.refill_gate_preserved g p (fun h => caller.contextCode p ⟨h, inside⟩)
       (fun h => caller.frameCode p ⟨h, inside⟩))
 
+theorem CallerMemory.refill_destination_inside {base rights s message extent}
+    (caller : CallerMemory base rights s message extent) {p : Val} (inside : (refillDestinationRegion s).Contains p) :
+    (bufferRegion s).Contains p := by
+  have fit : fillCount s + refillCount s ≤ (bufferRegion s).bytes := by
+    change fillCount s + refillCount s ≤ 128
+    have := Nat.min_le_right (updateLengthWord s).toNat (128 - fillCount s)
+    have : fillCount s < 128 := fillCount_mod s ▸ Nat.mod_lt _ (by decide)
+    unfold refillCount
+    omega
+  have same : regionSlice (bufferRegion s) (fillCount s) (refillCount s) = refillDestinationRegion s := by
+    simp only [bufferRegion, refillDestinationRegion, regionSlice, BitVec.add_assoc, BitVec.ofNat_add]
+  exact regionSlice_inside _ _ _ (buffer_region_valid caller) fit p (same.symm ▸ inside)
+
 theorem CallerMemory.refill_tail_site {base rights s message extent stage start}
     (caller : CallerMemory base rights s message extent)
     (pc : stage.rip = base + 178#64) (live : stage.ms = none) (text : loaded update base stage)
     (sp : stage.regs.get .rsp = s.regs.get .rsp - 56#64) (ctx : stage.regs.get .rbx = s.regs.get .rdi)
     (src : stage.regs.get .rbp = s.regs.get .rsi + BitVec.ofNat 64 (message.offset + start))
-    (length : stage.regs.get .r12 = refillRemaining s) (fits : start + refillResidual s ≤ message.bytes.size)
-    (preserves : ∀ p, ¬ (refillDestinationRegion s).Contains p →
+    (length : (stage.regs.get .r12).toNat % 128 = refillResidual s) (fits : start + refillResidual s ≤ message.bytes.size)
+    (preserves : ∀ p, ¬ (bufferRegion s).Contains p →
       ¬ (regionSlice (frameRegion s) 8 712).Contains p → ¬ (regionSlice (contextRegion s) 0 64).Contains p →
       stage.mem.read p = (described s).mem.read p) :
     TailSite base s stage message start (refillResidual s) := by
-  obtain ⟨df, _, _⟩ := caller.refill_context_geometry
   have hf : 0 + 64 ≤ (contextRegion s).bytes := by change 64 ≤ 200; decide
   have ff : 8 + 712 ≤ (frameRegion s).bytes := by change 720 ≤ 768; decide
   have sf : 720 + 48 ≤ (frameRegion s).bytes := by change 768 ≤ 768; decide
   refine ⟨pc, live, text, sp, ctx, src, fits, Nat.mod_lt _ (by decide),
-    by rw [length, residual_mask, refillResidual], ?_, ?_⟩
+    by rw [residual_mask, length], ?_, ?_⟩
   · rw [← caller.described_link]
     apply read_qword
     intro j
     let p := s.regs.get .rsp + BitVec.ofNat 64 j.val
     have inside := caller_region_contains_offset _ caller.linkValid j.val j.isLt
     have noCtx : ¬ (contextRegion s).Contains p := fun h => caller.contextLink p ⟨h, inside⟩
-    exact preserves p (fun h => noCtx (regionSlice_inside _ _ _ caller.contextValid df p h))
+    exact preserves p (fun h => noCtx (caller.buffer_region_inside h))
       (fun h => caller.frameLink p ⟨regionSlice_inside _ _ _ caller.frameValid ff p h, inside⟩)
       (fun h => noCtx (regionSlice_inside _ _ _ caller.contextValid hf p h))
   · intro i
@@ -108,7 +120,7 @@ theorem CallerMemory.refill_tail_site {base rights s message extent stage start}
         (by change savedOffset i + j.val < 48; unfold savedOffset; have := i.isLt; have := j.isLt; omega)
     have noCtx : ¬ (contextRegion s).Contains p := fun h =>
       caller.contextFrame p ⟨h, regionSlice_inside _ _ _ caller.frameValid sf p inside⟩
-    exact preserves p (fun h => noCtx (regionSlice_inside _ _ _ caller.contextValid df p h))
+    exact preserves p (fun h => noCtx (caller.buffer_region_inside h))
       (fun h => regionSlices_disjoint _ _ _ _ _ caller.frameValid (by decide : 8 + 712 ≤ 720) sf p ⟨h, inside⟩)
       (fun h => noCtx (regionSlice_inside _ _ _ caller.contextValid hf p h))
 
@@ -126,8 +138,8 @@ theorem CallerMemory.aligned_short_site {base rights s message extent}
     rw [g.source, caller.offsetWord, BitVec.add_assoc, ← BitVec.ofNat_add]
   have fits := refillLength_partition s
   rw [refillDirect_short short, Nat.add_zero, caller.payload_count] at fits
-  exact caller.refill_tail_site pc g.live g.text g.stack g.context src g.length (Nat.le_of_eq fits)
-    (fun p d f h => by rw [g.memory]; exact g.advance.preserves p d f h)
+  exact caller.refill_tail_site pc g.live g.text g.stack g.context src (congrArg (fun v : Val => v.toNat % 128) g.length) (Nat.le_of_eq fits)
+    (fun p d f h => by rw [g.memory]; exact g.advance.preserves p (fun seen => d (caller.refill_destination_inside seen)) f h)
 
 theorem CallerMemory.aligned_direct_preserved {base rights s message extent}
     (caller : CallerMemory base rights s message extent) (g : AlignedRefillGate base rights s)
@@ -166,14 +178,14 @@ theorem CallerMemory.aligned_direct_site {base rights s message extent}
     rw [g.count] at same
     exact (congrArg UInt8.ofBitVec (same.trans (caller.refill_gate_preserved g p noCtx noFrame))).trans (caller.updateCode i fit)
   exact caller.refill_tail_site returned.pc returned.live text (returned.stack.trans g.stack)
-    (returned.context.trans g.context) src (returned.remaining.trans g.length) (Nat.le_of_eq fits)
-    (caller.aligned_direct_preserved g admitted)
+    (returned.context.trans g.context) src (congrArg (fun v : Val => v.toNat % 128) (returned.remaining.trans g.length)) (Nat.le_of_eq fits)
+    (fun p d => caller.aligned_direct_preserved g admitted p (fun seen => d (caller.refill_destination_inside seen)))
 
 
 structure RefillEnd (base : Val) (rights : Authority) (s stage : Cpu) (message : Crypto.Reference.ByteList)
     (start : Nat) : Prop where
   site : TailSite base s stage message start (refillResidual s)
-  preserves : ∀ p, ¬ (refillDestinationRegion s).Contains p →
+  preserves : ∀ p, ¬ (bufferRegion s).Contains p →
     ¬ (regionSlice (frameRegion s) 8 712).Contains p → ¬ (regionSlice (contextRegion s) 0 64).Contains p →
     stage.mem.read p = (described s).mem.read p
   path : LinkedPath (base - 176#64) rights s (tailReturned stage (refillResidual s))
@@ -206,7 +218,7 @@ theorem CallerMemory.aligned_short_end {base rights s message extent}
   have ret : ReturnPlacement (root + 176#64) rights s (tailCopied stage (refillResidual s)) := by rw [h]; exact restore
   obtain ⟨_, path, abi, bytes, outside⟩ := full_refill_short_tail_returns opening branch g.advance.full gate align
     (by rw [h]; exact caller.canonicalCode 178 (by decide)) shortWord tail input ret
-  exact ⟨site, fun p d f h => by rw [g.memory]; exact g.advance.preserves p d f h, path, abi,
+  exact ⟨site, fun p d f h => by rw [g.memory]; exact g.advance.preserves p (fun seen => d (caller.refill_destination_inside seen)) f h, path, abi,
     by simpa only [site.context, site.source] using bytes,
     by simpa only [site.context] using outside⟩
 
@@ -242,7 +254,7 @@ theorem CallerMemory.aligned_direct_end {base rights s message extent}
   have src := site.source
   change stage.regs.get .rbp = _ at src
   rw [stageEq] at path abi bytes outside
-  exact ⟨site, caller.aligned_direct_preserved g admitted, path, abi,
+  exact ⟨site, (fun p d => caller.aligned_direct_preserved g admitted p (fun seen => d (caller.refill_destination_inside seen))), path, abi,
     by simpa only [ctx, src] using bytes, by simpa only [ctx] using outside⟩
 
 end Crypto.SHA512Update.X86_64

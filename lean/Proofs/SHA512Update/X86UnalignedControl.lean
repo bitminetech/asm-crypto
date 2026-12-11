@@ -139,17 +139,27 @@ structure SlowPublic (s t : Cpu) : Prop where
   context : s.regs.get .rbx = t.regs.get .rbx
   stack : s.regs.get .rsp = t.regs.get .rsp
 
-private theorem slow_gate_open {s root a} (h : SlowRound root a s) :
+structure SlowCopyInputs (s : Cpu) : Prop where
+  live : s.ms = none
+  enough : 128 ≤ (s.regs.get .r12).toNat
+  canonicalTail : canonical (s.rip - 53#64) = true
+  canonicalCopy : canonical (slowStart s).rip = true
+  disjoint : ∀ i < 128, 128 ≤ (s.regs.get .rbp + BitVec.ofNat 64 i - (s.regs.get .rbx + 72#64)).toNat
+
+theorem SlowRound.copyInputs {root a s} (h : SlowRound root a s) : SlowCopyInputs s :=
+  ⟨h.live, h.enough, h.canonicalTail, h.canonicalCopy, h.disjoint⟩
+
+theorem slow_gate_open_from {s} (h : SlowCopyInputs s) :
     run slowGate s = {s with
       rip := s.rip + 9#64
       flags := Flags.sub .q (s.regs.get .r12) 128#64 s.flags} := by
   rw [slow_gate_effect s h.live h.canonicalTail, if_neg (Nat.not_lt.mpr h.enough)]
 
-private theorem slow_ready {s root a} (h : SlowRound root a s) :
+theorem slow_ready_from {s} (h : SlowCopyInputs s) :
     UnalignedEntrance (slowStart s) ∧ (slowStart s).rip = s.rip + 15#64 ∧
       (slowStart s).regs.get .rdi = s.regs.get .rbx + 72#64 ∧
       ∀ r, r ≠ .rdi → r ≠ .rcx → (slowStart s).regs.get r = s.regs.get r := by
-  have live : (run slowGate s).ms = none := by rw [slow_gate_open h]; exact h.live
+  have live : (run slowGate s).ms = none := by rw [slow_gate_open_from h]; exact h.live
   have setup := slow_setup_effect (run slowGate s) live
   change (slowStart s).mem = _ ∧ (slowStart s).ms = none ∧
     (slowStart s).rip = _ ∧ (slowStart s).regs.get .rdi = _ ∧ (slowStart s).regs.get .rcx = _ ∧
@@ -157,12 +167,12 @@ private theorem slow_ready {s root a} (h : SlowRound root a s) :
   have keep (r : GPR) (x : r ≠ .rdi) (y : r ≠ .rcx) :
       (slowStart s).regs.get r = s.regs.get r := by
     refine (setup.2.2.2.2.2 r x y).trans ?_
-    rw [slow_gate_open h]
+    rw [slow_gate_open_from h]
   have source := keep .rbp (by decide) (by decide)
   have target : (slowStart s).regs.get .rdi = s.regs.get .rbx + 72#64 := by
-    rw [setup.2.2.2.1, slow_gate_open h]
+    rw [setup.2.2.2.1, slow_gate_open_from h]
   have pc : (slowStart s).rip = s.rip + 15#64 := by
-    rw [setup.2.2.1, slow_gate_open h]
+    rw [setup.2.2.1, slow_gate_open_from h]
     simp only [BitVec.add_assoc]
     rfl
   refine ⟨⟨setup.2.2.2.2.1, setup.2.1, h.canonicalCopy, ?_⟩, pc, target, keep⟩
@@ -170,9 +180,9 @@ private theorem slow_ready {s root a} (h : SlowRound root a s) :
   rw [source, target]
   exact h.disjoint i hi
 
-private theorem slow_bytes {s root a} (h : SlowRound root a s) :
+theorem slow_bytes_from {s} (h : SlowCopyInputs s) :
     UnalignedCopy (slowStart s) (slowCopied s) 128 :=
-  let e := (slow_ready h).1
+  let e := (slow_ready_from h).1
   unaligned_prefix_effect (slowStart s) e.index e.live e.back e.disjoint 128 (by decide)
 
 set_option maxRecDepth 8192 in
@@ -185,14 +195,14 @@ theorem slow_round_matched {root a b s t} (left : SlowRound root a s) (right : S
   have pc := left.pc.trans right.pc.symm
   obtain ⟨_, gateS, gateT, _⟩ := matchedFragment (updateFetch root) left.gate right.gate
     (slow_gate_observed left.live right.live pc)
-  have liveS : (run slowGate s).ms = none := by rw [slow_gate_open left]; exact left.live
-  have liveT : (run slowGate t).ms = none := by rw [slow_gate_open right]; exact right.live
+  have liveS : (run slowGate s).ms = none := by rw [slow_gate_open_from left.copyInputs]; exact left.live
+  have liveT : (run slowGate t).ms = none := by rw [slow_gate_open_from right.copyInputs]; exact right.live
   have gatePC : (run slowGate s).rip = (run slowGate t).rip := by
-    rw [slow_gate_open left, slow_gate_open right, pc]
+    rw [slow_gate_open_from left.copyInputs, slow_gate_open_from right.copyInputs, pc]
   obtain ⟨setupEvents, setupS, setupT, _⟩ := matchedFragment (updateFetch root) left.setup right.setup
     (slow_setup_observed liveS liveT gatePC)
-  have readyS := slow_ready left
-  have readyT := slow_ready right
+  have readyS := slow_ready_from left.copyInputs
+  have readyT := slow_ready_from right.copyInputs
   have copyPC := readyS.2.1.trans ((congrArg (· + 15#64) pc).trans readyT.2.1.symm)
   have sourceS := readyS.2.2.2 .rbp (by decide) (by decide)
   have sourceT := readyT.2.2.2 .rbp (by decide) (by decide)
@@ -200,16 +210,16 @@ theorem slow_round_matched {root a b s t} (left : SlowRound root a s) (right : S
   have dest := readyS.2.2.1.trans ((congrArg (· + 72#64) same.context).trans readyT.2.2.1.symm)
   obtain ⟨_, copyEvents, copyS, copyT⟩ := unaligned_prefix_matched left.copy right.copy
     readyS.1 readyT.1 ⟨copyPC, source, dest⟩ 128 (by decide)
-  have x := slow_bytes left
-  have y := slow_bytes right
+  have x := slow_bytes_from left.copyInputs
+  have y := slow_bytes_from right.copyInputs
   have nextPC := x.cursor.trans ((congrArg (· + (if 128 = 128 then 20#64 else 0#64)) copyPC).trans y.cursor.symm)
   obtain ⟨advanceEvents, advanceS, advanceT, _⟩ := matchedFragment (updateFetch root) left.advance right.advance
     (slow_advance_observed x.live y.live nextPC)
   have keeps {u c} (h : SlowRound root c u) (r : GPR)
       (p : r ≠ .rdi) (q : r ≠ .rcx) (ix : r ≠ .rax) (d : r ≠ .rbp) (e : r ≠ .r12) :
       (slowPrepared u).regs.get r = u.regs.get r :=
-    ((slow_advance_effect (slowCopied u) (slow_bytes h).live).2.2.2.2.2 r d e).trans
-      (((slow_bytes h).preserve r ix q).trans ((slow_ready h).2.2.2 r p q))
+    ((slow_advance_effect (slowCopied u) (slow_bytes_from h.copyInputs).live).2.2.2.2.2 r d e).trans
+      (((slow_bytes_from h.copyInputs).preserve r ix q).trans ((slow_ready_from h.copyInputs).2.2.2 r p q))
   have sp := (keeps left .rsp (by decide) (by decide) (by decide) (by decide) (by decide)).trans
     (same.stack.trans (keeps right .rsp (by decide) (by decide) (by decide) (by decide) (by decide)).symm)
   have ctx := (keeps left .rbx (by decide) (by decide) (by decide) (by decide) (by decide)).trans
@@ -254,14 +264,14 @@ structure SlowCopyResult (s out : Cpu) : Prop where
   outside : ∀ p, 128 ≤ (p - (s.regs.get .rbx + 72#64)).toNat → out.mem.read p = s.mem.read p
 
 set_option maxRecDepth 8192 in
-theorem slow_copy_effect {s root a} (h : SlowRound root a s) : SlowCopyResult s (slowPrepared s) := by
-  have ready := slow_ready h
-  have c := slow_bytes h
+theorem slow_copy_effect_from {s} (h : SlowCopyInputs s) : SlowCopyResult s (slowPrepared s) := by
+  have ready := slow_ready_from h
+  have c := slow_bytes_from h
   have startMem : (slowStart s).mem = s.mem := by
-    have live : (run slowGate s).ms = none := by rw [slow_gate_open h]; exact h.live
+    have live : (run slowGate s).ms = none := by rw [slow_gate_open_from h]; exact h.live
     have setup := (slow_setup_effect (run slowGate s) live).1
     change (slowStart s).mem = (run slowGate s).mem at setup
-    rw [setup, slow_gate_open h]
+    rw [setup, slow_gate_open_from h]
   have p := slow_advance_effect (slowCopied s) c.live
   change (slowPrepared s).mem = _ ∧ (slowPrepared s).ms = none ∧
     (slowPrepared s).rip = _ ∧ (slowPrepared s).regs.get .rbp = _ ∧
@@ -288,6 +298,9 @@ theorem slow_copy_effect {s root a} (h : SlowRound root a s) : SlowCopyResult s 
     rw [ready.2.2.1, startMem] at hi
     rw [p.1]
     exact hi outside
+
+theorem slow_copy_effect {s root a} (h : SlowRound root a s) : SlowCopyResult s (slowPrepared s) :=
+  slow_copy_effect_from h.copyInputs
 
 structure SlowControlResult (s out : Cpu) : Prop where
   pc : out.rip = s.rip
