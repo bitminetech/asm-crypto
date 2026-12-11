@@ -1,5 +1,6 @@
 import Proofs.SHA512Update.X86Refill
 import Proofs.SHA512Block.X86SeedUpdateCopy
+import Proofs.SHA512Block.X86SeedCopyPublicTrace
 
 namespace Crypto.SHA512Update.X86_64
 open X86 Crypto.Baseline
@@ -160,5 +161,76 @@ theorem unaligned_prefix_effect (s : Cpu) (index : s.regs.get .rcx = 0#64)
       · have apart : s.regs.get .rdi + BitVec.ofNat 64 i ≠ s.regs.get .rdi + BitVec.ofNat 64 n :=
           fun equal => last ((byte128_address_inj (s.regs.get .rdi) ⟨i, by omega⟩ ⟨n, by omega⟩).mp equal)
         rw [mem, Mem.read_write_ne _ _ _ _ apart, prev.copied i (by omega)]
+
+
+open Crypto.X86_64 (Event)
+open Crypto.BlsFpNeg.X86_64 (localAccesses)
+
+def indexedCopyEvents (pc source dest cursor : Val) : List Event :=
+  [(pc, unalignedLoad, [⟨false, source + cursor, 1⟩]),
+    (pc + 5#64, unalignedStore, [⟨true, dest + cursor, 1⟩]),
+    (pc + 8#64, unalignedInc, []),
+    (pc + 11#64, unalignedCmp, []),
+    (pc + 18#64, unalignedBranch, [])]
+
+set_option maxRecDepth 8192 in
+theorem unaligned_byte_events (s : Cpu) (live : s.ms = none) :
+    blockObservation unalignedByte s =
+      indexedCopyEvents s.rip (s.regs.get .rbp) (s.regs.get .rdi) (s.regs.get .rcx) := by
+  let l := step unalignedLoad s
+  let w := step unalignedStore l
+  let i := step unalignedInc w
+  let c := step unalignedCmp i
+  have hL : l = _ := load_effect s live
+  have hW : w = _ := store_effect l (by rw [hL]; exact live)
+  have hI : i = _ := bump w (by rw [hW, hL]; exact live)
+  have hC : c = _ := compare i (by rw [hI, hW, hL]; exact live)
+  change [(s.rip, _, _), (l.rip, _, _), (w.rip, _, _), (i.rip, _, _), (c.rip, _, _)] = _
+  rw [hC, hI, hW, hL]
+  simp (config := {decide := true}) [indexedCopyEvents, unalignedLoad, unalignedStore, unalignedInc,
+    unalignedCmp, unalignedBranch, localAccesses, Crypto.Poly1305.X86_64.localAccesses,
+    Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess,
+    Ea.addr, Ea.offset, Scale.toVal, BitVec.add_assoc]
+  change l.regs.get .rdi + l.regs.get .rcx = _
+  rw [hL]
+  simp (config := {decide := true}) [Regs.get_set_ne]
+
+
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess)
+
+structure UnalignedEntrance (s : Cpu) : Prop where
+  index : s.regs.get .rcx = 0#64
+  live : s.ms = none
+  back : canonical s.rip = true
+  disjoint : ∀ i < 128, 128 ≤ (s.regs.get .rbp + BitVec.ofNat 64 i - s.regs.get .rdi).toNat
+
+structure UnalignedPublic (s t : Cpu) : Prop where
+  pc : s.rip = t.rip
+  source : s.regs.get .rbp = t.regs.get .rbp
+  dest : s.regs.get .rdi = t.regs.get .rdi
+
+set_option maxRecDepth 8192 in
+theorem unaligned_prefix_matched {base a b s t}
+    (ps : ∀ i < 128, RepairedUpdateAccess base a (unalignedPrefix s i) unalignedByte)
+    (pt : ∀ i < 128, RepairedUpdateAccess base b (unalignedPrefix t i) unalignedByte)
+    (readyS : UnalignedEntrance s) (readyT : UnalignedEntrance t) (same : UnalignedPublic s t)
+    (n : Nat) (bound : n ≤ 128) :
+    ∃ code events, MachineSeedReplay seedDecode update base a s code events (unalignedPrefix s n) ∧
+      MachineSeedReplay seedDecode update base b t code events (unalignedPrefix t n) := by
+  induction n with
+  | zero => exact ⟨[], [], .nil _, .nil _⟩
+  | succ i ih =>
+    obtain ⟨_, _, pastS, pastT⟩ := ih (by omega)
+    let u := unalignedPrefix s i
+    let v := unalignedPrefix t i
+    have U := unaligned_prefix_effect s readyS.index readyS.live readyS.back readyS.disjoint i (by omega)
+    have V := unaligned_prefix_effect t readyT.index readyT.live readyT.back readyT.disjoint i (by omega)
+    have obs : blockObservation unalignedByte u = blockObservation unalignedByte v := by
+      rw [unaligned_byte_events u U.live, unaligned_byte_events v V.live, U.cursor, V.cursor, same.pc,
+        U.preserve .rbp (by decide) (by decide), V.preserve .rbp (by decide) (by decide), same.source,
+        U.preserve .rdi (by decide) (by decide), V.preserve .rdi (by decide) (by decide), same.dest,
+        U.index, V.index]
+    obtain ⟨_, runS, runT⟩ := seedReplay_matched (ps i (by omega)) (pt i (by omega)) obs
+    exact ⟨_, _, seedReplay_append pastS runS, seedReplay_append pastT runT⟩
 
 end Crypto.SHA512Update.X86_64

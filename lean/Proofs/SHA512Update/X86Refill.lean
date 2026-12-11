@@ -1,4 +1,5 @@
 import Proofs.SHA512Blocks.X86SeedUpdate
+import Proofs.SHA512Blocks.X86OrdinaryTailTrace
 import Proofs.ChaCha20.X86XorControl
 
 namespace Crypto.SHA512Update.X86_64
@@ -115,5 +116,20 @@ theorem refill_branch (s : Cpu) (live : s.ms = none)
   by_cases empty : s.regs.get .r13 = 0#64 <;>
     simp [Cc.eval, Flags.logic, Flags.fromResult, Value.isZero, Cpu.getReg, Value.trunc_q,
       live, empty, BitVec.add_assoc]
+
+open Crypto.SHA512Blocks.X86_64.Caller (TailCopyInput TailCopyPlacement
+  copyDone_linkedReplayPublic_count)
+
+theorem refill_copy_checked :
+    ((update.drop 25).take 2).mapM seedDecode = some updateCopyTest ∧
+      ((update.drop 27).take 6).mapM seedDecode = some (updateCopyData ++ [updateCopyJump]) := by decide +kernel
+
+theorem refill_copy_matched {base a b s t}
+    (total : Nat) (ps : TailCopyPlacement base a s total) (pt : TailCopyPlacement base b t total)
+    (is : TailCopyInput s total) (it : TailCopyInput t total) (same : Crypto.SHA512Blocks.X86_64.Caller.SeedCopyPublicMatch s t) :
+    ∃ code es, MachineSeedReplay seedDecode update base a s code es (copyTested (seedCopyPrefix s total)) ∧
+      MachineSeedReplay seedDecode update base b t code es (copyTested (seedCopyPrefix t total)) :=
+  let ⟨code, es, left, right, _⟩ := copyDone_linkedReplayPublic_count total ps pt is it same
+  ⟨code, es, left, right⟩
 
 end Crypto.SHA512Update.X86_64
