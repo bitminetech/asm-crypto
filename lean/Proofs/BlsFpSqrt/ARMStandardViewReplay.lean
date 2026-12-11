@@ -9,7 +9,7 @@ open Crypto.Poly1305.ARM64 (LinkedOperation localInstruction local_cases extraSc
 open Crypto.BlsFpSqrt.ARM64.Restricted (restrictMem restricted_read32 restricted_exec)
 open Crypto.Poly1305 (Word)
 
-private theorem actual_fetch {sc : BorrowScope} {program : Arm64.Program} {s : Arm64.State} {op : Arm64.Instr}
+theorem actual_fetch {sc : BorrowScope} {program : Arm64.Program} {s : Arm64.State} {op : Arm64.Instr}
     (small : program.fetchMem (view sc s).mem (view sc s).pc = some op) :
     program.fetchMem s.mem s.pc = some op := by
   rw [view_mem, view_pc] at small
@@ -116,7 +116,7 @@ private theorem pure_view {op : Arm64.Instr} (effect : Crypto.ARM64.Linked.PureO
       (GlobalTail (view sc (execute op s))) := by rw [projection, memory, globals]
     _ = _ := complete _
 
-private theorem linked_view {op : Arm64.Instr} (admitted : Crypto.ARM64.Linked.Operation op)
+theorem linked_view {op : Arm64.Instr} (admitted : Crypto.ARM64.Linked.Operation op)
     (sc : BorrowScope) (s : Arm64.State) (running : (execute op (view sc s)).status = .Running) :
     execute op (view sc s) = view sc (execute op s) := by
   cases admitted with
@@ -124,7 +124,7 @@ private theorem linked_view {op : Arm64.Instr} (admitted : Crypto.ARM64.Linked.O
   | call word => exact operation_view sc _ s (.call word) running
   | pure effect => exact pure_view effect sc s
 
-private theorem linked_write_frame {op : Arm64.Instr} (admitted : Crypto.ARM64.Linked.Operation op)
+theorem linked_write_frame {op : Arm64.Instr} (admitted : Crypto.ARM64.Linked.Operation op)
     (sc : BorrowScope) (s : Arm64.State) (running : (execute op (view sc s)).status = .Running)
     (p : Word) (outside : ¬sc.exclusive p) : (execute op s).mem.cells p = s.mem.cells p := by
   cases admitted with

@@ -233,7 +233,7 @@ theorem CallerMemory.core_handoff {base rights entry core message extent n}
     omega
   refine ⟨⟨⟨geometry, fun p h => caller.canonicalRegion p (.inl (.inr (.inr (ti p h)))),
     alignedStack, stackAvailable, handoff.live, handoff.returnCanonical, ⟨?_, ?_, ?_⟩, table⟩,
-    loadedCore, fun p h => caller.canonicalRegion p (whole p h)⟩, ⟨?_, ?_, fun p h => caller.codeExec p (ti p h)⟩⟩
+    loadedCore, fun p h => caller.canonicalRegion p (whole p h)⟩, ⟨?_, ?_, fun p h => caller.blocksExec p (textAt ▸ h)⟩⟩
   · intro i
     change core.mem.read (a.hash + BitVec.ofNat 64 i.val) = (readBytes (byteView core.mem) a.hash 64)[i.val].toBitVec
     simp only [readBytes, Vector.getElem_ofFn, UInt8.toBitVec_ofBitVec, byteView_read]
@@ -315,7 +315,7 @@ theorem CallerMemory.buffer_admission {base rights entry message extent}
       change ((entry.regs.get .rdi).toNat + 72) % 2^64 % 8 = 0
       omega
     · intro p h
-      exact (kept p (fun write => caller.image_authority.separate p (caller.codeExec p h) write)).trans (image p h)
+      exact (kept p (caller.image_unwritable p h)).trans (image p h)
   obtain ⟨sub, flow⟩ := caller.core_handoff handoff (fun p h => .inr (.inl (dw p h)))
     (fun p h => caller.contextRead p (dw p h))
     (fun p ⟨d, h⟩ => regionSlices_disjoint c 0 64 72 128 caller.contextValid (by decide) df p ⟨stateAt ▸ h, dataAt ▸ d⟩)

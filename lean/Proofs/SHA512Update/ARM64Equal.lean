@@ -22,7 +22,8 @@ structure Invocation (base : Word) where
   fit : (readInput view.mem (view.readReg64 .x0)).count.toNat + message.bytes.size < 2^64
   actual : Arm64.State
   regs : CPUProjection view = CPUProjection actual
-  cells : SameCellsOn (updateScope base view extent).protected view.mem actual.mem
+  cells : SameCellsOn (updateScope base view extent).protected view.mem
+    (Crypto.BlsFpSqrt.ARM64.Restricted.restrictMem (updateScope base view extent) actual.mem)
 
 def Invocation.scope {base : Word} (call : Invocation base) := updateScope base call.view call.extent
 def Invocation.env {base : Word} (call : Invocation base) := BorrowEnvironment call.scope (fun _ => True)
@@ -71,8 +72,8 @@ private theorem complete : specification.Complete := by
         specification.result call out ∧
         ∀ e ∈ events, ∀ access ∈ specification.accesses e, CallAccess call.scope access := by
     obtain ⟨final, schedule, _, cells, matched, shared⟩ :=
-      native_schedule path call.rights env 0 call.actual call.regs call.cells abi
-    have copy := readInput_matches_cells s final.mem out.mem c.contextValid (fun p h => (cells p (.inr (.inl h))).symm)
+      native_restricted_schedule path call.rights env 0 call.actual call.regs call.cells abi
+    have copy := readInput_matches_cells s final.mem out.mem c.contextValid (fun p h => (cells p (.inl h)).symm)
     refine ⟨final, events, schedule, bound, ⟨matched, ⟨copy.chain.trans state.chain, copy.count.trans state.count,
       copy.tail.trans state.tail⟩, copy.chain.trans eth, shared⟩, ?_⟩
     intro event found access member

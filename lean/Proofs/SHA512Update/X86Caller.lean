@@ -30,7 +30,7 @@ def updateScope (base : Val) (s : Cpu) (extent : Nat) : BorrowScope where
   shared p := (descriptorRegion s extent).Contains p ∨ (linkRegion s).Contains p ∨ (codeRegion base).Contains p
   exclusive p := (contextRegion s).Contains p ∨ (frameRegion s).Contains p
 
-structure CallerMemory (base : Val) (rights : Authority) (s : Cpu) (message : ByteList) (extent : Nat) : Prop where
+structure CallerGrants (base : Val) (rights : Authority) (s : Cpu) (message : ByteList) (extent : Nat) : Prop where
   pc : s.rip = base
   live : s.ms = none
   stackABI : (s.regs.get .rsp + 8#64).toNat % 16 = 0
@@ -61,13 +61,38 @@ structure CallerMemory (base : Val) (rights : Authority) (s : Cpu) (message : By
   descriptorRead : ∀ p, (descriptorRegion s extent).Contains p → rights.readable p
   linkRead : ∀ p, (linkRegion s).Contains p → rights.readable p
   imageRead : ∀ p, (codeRegion base).Contains p → rights.readable p
-  codeExec : ∀ p, (codeRegion base).Contains p → rights.executable p
-  execWithin : ∀ p, rights.executable p → (codeRegion base).Contains p
-  scopeRights : ScopedAuthority (updateScope base s extent) rights
+  updateExec : ∀ p, (regionSlice (codeRegion base) 0 305).Contains p → rights.executable p
+  blocksExec : ∀ p, (regionSlice (codeRegion base) 608 1135).Contains p → rights.executable p
   returnCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true
   updateCode : loaded update base s
   blockCode : loaded blockImage (base + 608#64) s
   table : ∀ i : Fin 80, s.mem.readSize .q (base + 1744#64 + wordOffset i.val) = roundConstant i
+
+structure CallerMemory (base : Val) (rights : Authority) (s : Cpu) (message : ByteList) (extent : Nat)
+    extends CallerGrants base rights s message extent : Prop where
+  execWithin : ∀ p, rights.executable p → (codeRegion base).Contains p
+  scopeRights : ScopedAuthority (updateScope base s extent) rights
+
+def scopedAuthority (base : Val) (s : Cpu) (extent : Nat) (rights : Authority) : Authority where
+  readable p := rights.readable p ∧ (updateScope base s extent).protected p
+  writable p := rights.writable p ∧ (updateScope base s extent).exclusive p
+  executable p := rights.executable p ∧ (codeRegion base).Contains p
+
+theorem CallerGrants.scoped {base rights s message extent} (entry : CallerGrants base rights s message extent) :
+    CallerMemory base (scopedAuthority base s extent rights) s message extent where
+  toCallerGrants :=
+    { entry with
+      contextRead := fun p h => ⟨entry.contextRead p h, .inr (.inl h)⟩
+      contextWrite := fun p h => ⟨entry.contextWrite p h, .inl h⟩
+      frameRead := fun p h => ⟨entry.frameRead p h, .inr (.inr h)⟩
+      frameWrite := fun p h => ⟨entry.frameWrite p h, .inr h⟩
+      descriptorRead := fun p h => ⟨entry.descriptorRead p h, .inl (.inl h)⟩
+      linkRead := fun p h => ⟨entry.linkRead p h, .inl (.inr (.inl h))⟩
+      imageRead := fun p h => ⟨entry.imageRead p h, .inl (.inr (.inr h))⟩
+      updateExec := fun p h => ⟨entry.updateExec p h, regionSlice_inside _ _ _ entry.codeValid (by change 0 + 305 ≤ 2384; decide) p h⟩
+      blocksExec := fun p h => ⟨entry.blocksExec p h, regionSlice_inside _ _ _ entry.codeValid (by change 608 + 1135 ≤ 2384; decide) p h⟩ }
+  execWithin := fun _ h => h.2
+  scopeRights := ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => .inl (.inr (.inr h.2))⟩
 
 theorem save_slice (s : Cpu) : saveRegion s = regionSlice (frameRegion s) 720 48 := by
   have address : s.regs.get .rsp - 48#64 = s.regs.get .rsp - 768#64 + 720#64 := by bv_omega
@@ -80,11 +105,22 @@ theorem CallerMemory.image_authority {base rights s message extent}
     have width : Crypto.Keccak256.byteLength update = 305 := by decide +kernel
     rw [width] at h
     have inCode := caller_region_contains_offset (codeRegion base) caller.codeValid i (by change i < 2384; omega)
-    exact ⟨caller.canonicalRegion _ (.inl (.inr (.inr inCode))), caller.codeExec _ inCode⟩
+    have text := caller_region_contains_offset _ (regionSlice_valid _ _ _ caller.codeValid
+      (show 0 + 305 ≤ (codeRegion base).bytes by change 0 + 305 ≤ 2384; decide)) i h
+    simp only [regionSlice, codeRegion, BitVec.add_zero] at text
+    exact ⟨caller.canonicalRegion _ (.inl (.inr (.inr inCode))), caller.updateExec _ (by
+      simpa only [regionSlice, codeRegion, BitVec.add_zero] using text)⟩
   · intro p executable writable
     have held := caller.execWithin p executable
     exact (caller.scopeRights.write p writable).elim (fun h => caller.contextCode p ⟨h, held⟩)
       (fun h => caller.frameCode p ⟨h, held⟩)
+
+theorem CallerMemory.image_unwritable {base rights s message extent}
+    (caller : CallerMemory base rights s message extent) (p : Val)
+    (held : (codeRegion base).Contains p) : ¬ rights.writable p := by
+  intro writable
+  exact (caller.scopeRights.write p writable).elim (fun h => caller.contextCode p ⟨h, held⟩)
+    (fun h => caller.frameCode p ⟨h, held⟩)
 
 theorem CallerMemory.offsetWord {base rights s message extent}
     (caller : CallerMemory base rights s message extent) :

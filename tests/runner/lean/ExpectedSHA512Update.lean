@@ -55,6 +55,17 @@ example {base} (call : X86_64.Invocation base) (env : call.env) events out :
       LinkedSchedule (base - 176#64) call.rights env 0 {call.view with mem := call.memory} events out :=
   Iff.rfl
 
+example {base} (call : X86_64.Invocation base) :
+    X86_64.CallerGrants base call.rights call.view call.message call.extent := call.caller
+
+example {base} (call : ARM64.Invocation base) :
+    Crypto.ARM64.Imported.SameCellsOn call.scope.protected call.view.mem
+      (Crypto.BlsFpSqrt.ARM64.Restricted.restrictMem call.scope call.actual.mem) := call.cells
+
+example {base} (call : RISCV64.Invocation base) :
+    BorrowAgreement call.scope.protected call.serial
+      (Crypto.BlsFpSqrt.ARM64.Restricted.view call.scope call.actual) := call.projected
+
 open Crypto.Reference.SHA512Update
 open Crypto.Reference.SHA512Blocks (fromEthLib toEthLib)
 
@@ -70,8 +81,9 @@ example {base} (call : ARM64.Invocation base) out
     ARM64.StateMatches (out.mem) (call.view.readReg64 .x0)
       (updateByteList (ARM64.readInput (call.view.mem) (call.view.readReg64 .x0)) call.message call.fit).2 ∧
     (ARM64.readInput (out.mem) (call.view.readReg64 .x0)).chain =
-      ethLibChain (ARM64.readInput (call.view.mem) (call.view.readReg64 .x0)) call.message.bytes.data :=
-  ⟨result.abi, result.value, result.ethereum⟩
+      ethLibChain (ARM64.readInput (call.view.mem) (call.view.readReg64 .x0)) call.message.bytes.data ∧
+    (∀ p, call.scope.shared p → ¬call.scope.exclusive p → out.mem.cells p = call.actual.mem.cells p) :=
+  ⟨result.abi, result.value, result.ethereum, result.frame⟩
 
 example {base} (call : X86_64.Invocation base) out
     (result : X86_64.specification.result call out) :
@@ -79,8 +91,9 @@ example {base} (call : X86_64.Invocation base) out
     ARM64.StateMatches (Crypto.X86_64.byteView out.mem) (call.view.regs.get .rdi)
       (updateByteList (ARM64.readInput (Crypto.X86_64.byteView call.view.mem) (call.view.regs.get .rdi)) call.message call.fit).2 ∧
     (ARM64.readInput (Crypto.X86_64.byteView out.mem) (call.view.regs.get .rdi)).chain =
-      ethLibChain (ARM64.readInput (Crypto.X86_64.byteView call.view.mem) (call.view.regs.get .rdi)) call.message.bytes.data :=
-  ⟨result.abi, result.value, result.ethereum⟩
+      ethLibChain (ARM64.readInput (Crypto.X86_64.byteView call.view.mem) (call.view.regs.get .rdi)) call.message.bytes.data ∧
+    (∀ p, call.scope.shared p → ¬call.scope.exclusive p → out.mem.read p = call.memory.read p) :=
+  ⟨result.abi, result.value, result.ethereum, result.frame⟩
 
 example {base} (call : RISCV64.Invocation base) out
     (result : RISCV64.specification.result call out) :
@@ -88,5 +101,6 @@ example {base} (call : RISCV64.Invocation base) out
     ARM64.StateMatches (out.mem) (call.serial.reg 10#5)
       (updateByteList (ARM64.readInput (call.serial.mem) (call.serial.reg 10#5)) call.message call.fit).2 ∧
     (ARM64.readInput (out.mem) (call.serial.reg 10#5)).chain =
-      ethLibChain (ARM64.readInput (call.serial.mem) (call.serial.reg 10#5)) call.message.bytes.data :=
-  ⟨result.abi, result.value, result.ethereum⟩
+      ethLibChain (ARM64.readInput (call.serial.mem) (call.serial.reg 10#5)) call.message.bytes.data ∧
+    (∀ p, call.scope.shared p → ¬call.scope.exclusive p → out.mem.cells p = call.actual.mem.cells p) :=
+  ⟨result.abi, result.value, result.ethereum, result.frame⟩

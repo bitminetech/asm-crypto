@@ -159,7 +159,7 @@ theorem CallerMemory.direct_admission {base rights entry message extent}
     · rw [prep.ret]
       exact caller.canonicalCode 178 (by decide)
     · intro p h
-      exact (kept p (fun write => caller.image_authority.separate p (caller.codeExec p h) write)).trans (image p h)
+      exact (kept p (caller.image_unwritable p h)).trans (image p h)
   obtain ⟨sub, flow⟩ := caller.core_handoff handoff (fun p h => .inl (.inl (dw p h)))
     (fun p h => caller.descriptorRead p (dw p h))
     (fun p ⟨data, hash⟩ => caller.contextDescriptor p ⟨regionSlice_inside _ _ _ caller.contextValid hf p (stateAt ▸ hash), dw p data⟩)

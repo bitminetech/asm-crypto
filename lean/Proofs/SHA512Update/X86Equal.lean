@@ -10,14 +10,14 @@ open Crypto.Reference (ByteList)
 open Crypto.Reference.SHA512Update (updateByteList ethLibChain)
 open Crypto.SHA512Update.ARM64 (readInput StateMatches)
 open Crypto.SHA512Block.X86_64 (updateCountWord updateLengthWord)
-open Crypto.SHA512Blocks.X86_64.Caller (LinkedSchedule tailReturned)
+open Crypto.SHA512Blocks.X86_64.Caller (LinkedSchedule AuthorityFlows tailReturned)
 
 structure Invocation (base : Val) where
   view : Cpu
   message : ByteList
   extent : Nat
   rights : Authority
-  caller : CallerMemory base rights view message extent
+  caller : CallerGrants base rights view message extent
   fit : (readInput (byteView view.mem) (view.regs.get .rdi)).count.toNat + message.bytes.size < 2^64
   memory : Mem
   agreement : KeepsBorrowed (updateScope base view extent) view.mem.read memory.read
@@ -51,6 +51,16 @@ def specification : BorrowedNative where
     LinkedSchedule (base - 176#64) call.rights env 0 {call.view with mem := call.memory} events out ∧ units = events.length
   samePublic := fun a b => PublicEntry a.view b.view
 
+private theorem widen_schedule {base label : Val} {call : Invocation base}
+    {env : call.env} {tick : Nat} {start out : Cpu} {events : List Event}
+    (run : LinkedSchedule label (scopedAuthority base call.view call.extent call.rights) env tick start events out) :
+    LinkedSchedule label call.rights env tick start events out := by
+  have grants : AuthorityFlows (scopedAuthority base call.view call.extent call.rights) call.rights :=
+    ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩
+  induction run with
+  | nil => exact .nil _ _
+  | step routine fetch form permitted race _ ih => exact .step routine fetch form (grants.grants permitted) race ih
+
 private theorem length_bounds (s : Cpu) :
     (freshBlockCount s).toNat ≤ (updateLengthWord s).toNat ∧
       (refillDirectCount s).toNat ≤ (updateLengthWord s).toNat ∧
@@ -74,14 +84,15 @@ set_option backward.isDefEq.respectTransparency true in
 private theorem complete : specification.Complete := by
   intro base call env
   let s := call.view
-  let c := call.caller
-  have entry : CallerMemory ((base - 176#64) + 176#64) call.rights s call.message call.extent := by
+  let rights := scopedAuthority base s call.extent call.rights
+  let c := call.caller.scoped
+  have entry : CallerMemory ((base - 176#64) + 176#64) rights s call.message call.extent := by
     rw [BitVec.sub_add_cancel]
     exact c
   have pub : PublicEntry s s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨fresh, direct, fill, residual, rest⟩ := length_bounds s
   have run {stage out events}
-      (path : UpdateReplay (base - 176#64) call.rights s events out)
+      (path : UpdateReplay (base - 176#64) rights s events out)
       (cost : events.length ≤ 16000 * call.message.bytes.size + 15000)
       (abi : ReturnResult s stage out)
       (value : StateMatches (byteView out.mem) (s.regs.get .rdi)
@@ -93,7 +104,7 @@ private theorem complete : specification.Complete := by
         ∀ e ∈ events, ∀ access ∈ specification.accesses e, CallAccess call.scope access := by
     obtain ⟨final, schedule, matched, state, digest, frame⟩ :=
       c.transport_result path abi call.fit value eth env 0 call.memory call.agreement
-    exact ⟨final, events, schedule, cost, ⟨matched, state, digest, frame⟩, fun e present access seen =>
+    exact ⟨final, events, widen_schedule schedule, cost, ⟨matched, state, digest, frame⟩, fun e present access seen =>
       (List.mem_singleton.mp seen).symm ▸ path.linked.borrowed c.scopeRights e present⟩
   have len : (updateLengthWord s).toNat = call.message.bytes.size := c.payload_count
   by_cases empty : updateCountWord s &&& 127#64 = 0#64
@@ -120,7 +131,7 @@ private theorem complete : specification.Complete := by
             exact shape.1
           · simp only [if_neg zero] at shape ⊢
             exact shape.1
-        have parsed := (congrArg (UpdateReplay (base - 176#64) call.rights s events) eq).mp p
+        have parsed := (congrArg (UpdateReplay (base - 176#64) rights s events) eq).mp p
         exact run parsed (by rw [← len]; omega) abi state eth
       · obtain ⟨_, p, _, cost⟩ := unaligned_refill_matched entry entry pub empty enough aligned
         obtain ⟨_, abi, state, eth, _⟩ := c.unaligned_refill_update empty enough aligned call.fit
@@ -128,9 +139,9 @@ private theorem complete : specification.Complete := by
 
 private theorem timing : specification.Timing := by
   intro base a b ea eb same _
-  obtain ⟨events, oa, ob, ra, rb⟩ := scheduled_matched a.caller b.caller same ea eb 0 0
+  obtain ⟨events, oa, ob, ra, rb⟩ := scheduled_matched a.caller.scoped b.caller.scoped same ea eb 0 0
     a.memory b.memory a.agreement b.agreement
-  exact ⟨oa, ob, events, events.length, ⟨ra, rfl⟩, ⟨rb, rfl⟩⟩
+  exact ⟨oa, ob, events, events.length, ⟨widen_schedule ra, rfl⟩, ⟨widen_schedule rb, rfl⟩⟩
 
 namespace sha512_update
 

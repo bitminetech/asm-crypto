@@ -128,14 +128,14 @@ theorem scheduled_matched {base s t m n ex ey}
     (envT : BorrowEnvironment (updateScope base t ey) (fun _ => True))
     (tickS tickT : Nat) (actualS actualT : Arm64.State)
     (regsS : CPUProjection s = CPUProjection actualS) (regsT : CPUProjection t = CPUProjection actualT)
-    (cellsS : SameCellsOn (updateScope base s ex).protected s.mem actualS.mem)
-    (cellsT : SameCellsOn (updateScope base t ey).protected t.mem actualT.mem) :
+    (cellsS : SameCellsOn (updateScope base s ex).protected s.mem (Crypto.BlsFpSqrt.ARM64.Restricted.restrictMem (updateScope base s ex) actualS.mem))
+    (cellsT : SameCellsOn (updateScope base t ey).protected t.mem (Crypto.BlsFpSqrt.ARM64.Restricted.restrictMem (updateScope base t ey) actualT.mem)) :
     ∃ outS outT events, (∀ fpcr, FramedSchedule envS tickS ⟨actualS, fpcr⟩ events ⟨outS, fpcr⟩) ∧
       (∀ fpcr, FramedSchedule envT tickT ⟨actualT, fpcr⟩ events ⟨outT, fpcr⟩) ∧
       OrdinaryABI actualS outS ∧ OrdinaryABI actualT outT := by
   obtain ⟨_, _, events, ls, lt, abiS, abiT⟩ := serial_matched a b pub ascope bscope
-  obtain ⟨outS, schedS, _, _, doneS, _⟩ := native_schedule ls ascope envS tickS actualS regsS cellsS abiS
-  obtain ⟨outT, schedT, _, _, doneT, _⟩ := native_schedule lt bscope envT tickT actualT regsT cellsT abiT
+  obtain ⟨outS, schedS, _, _, doneS, _⟩ := native_restricted_schedule ls ascope envS tickS actualS regsS cellsS abiS
+  obtain ⟨outT, schedT, _, _, doneT, _⟩ := native_restricted_schedule lt bscope envT tickT actualT regsT cellsT abiT
   exact ⟨outS, outT, events, schedS, schedT, doneS, doneT⟩
 
 end Crypto.SHA512Update.ARM64
