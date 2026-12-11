@@ -43,6 +43,35 @@ def FieldAddress.value (addr : FieldAddress) (base : Val) (s : Cpu) : Val :=
   | .point off => s.regs.get .rbx + off
   | .beta => base + 63048#64
 
+theorem FieldAddress.metadata (addr : FieldAddress) (r : GPR) (s : Cpu) (live : s.ms = none) :
+    (step (addr.instruction r) s).ms = none ∧
+      (step (addr.instruction r) s).rip = s.rip + BitVec.ofNat 64 (addr.instruction r).len := by
+  cases addr with
+  | stack off width =>
+    simp only [FieldAddress.instruction]
+    rw [argument_step _ _ _ _ _ live]
+    exact ⟨live,rfl⟩
+  | beta =>
+    simp only [FieldAddress.instruction]
+    rw [beta_step _ _ live]
+    exact ⟨live,rfl⟩
+  | point off =>
+    by_cases zero : off = (0 : Val)
+    · simp only [FieldAddress.instruction,if_pos zero]
+      rw [move_effect _ _ _ live]
+      exact ⟨live,rfl⟩
+    · simp only [FieldAddress.instruction,if_neg zero]
+      rw [argument_step _ _ _ _ _ live]
+      exact ⟨live,rfl⟩
+
+theorem FieldAddress.no_access (addr : FieldAddress) (r : GPR) (s : Cpu) :
+    Crypto.P256.ModAdd.X86_64.dataAccesses s (addr.instruction r) = some [] := by
+  cases addr with
+  | stack off width => rfl
+  | beta => rfl
+  | point off =>
+    by_cases zero : off = 0 <;> simp only [FieldAddress.instruction,zero,if_true,if_false] <;> rfl
+
 def fieldOperands (site : Fin 10) : FieldAddress × FieldAddress × FieldAddress :=
   [(.stack 96 5,.stack 96 5,.stack 144 8),
    (.point 96,.point 96,.stack 192 8),

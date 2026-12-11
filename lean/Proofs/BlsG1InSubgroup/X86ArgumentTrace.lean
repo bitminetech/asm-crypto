@@ -21,6 +21,24 @@ theorem field_arguments_data (site : Fin 10) (s : Cpu) (a : Authority) :
     DataGrants a (fieldSetup site) s := by
   fin_cases site <;> exact ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
 
+theorem field_arguments_public (site : Fin 10) {s t : Cpu} (pc : s.rip = t.rip)
+    (ls : s.ms = none) (lt : t.ms = none) :
+    wrapperEvents (fieldSetup site) s = wrapperEvents (fieldSetup site) t := by
+  let left := (fieldOperands site).1
+  let right := (fieldOperands site).2.1
+  let dst := (fieldOperands site).2.2
+  have shape (q : Cpu) (live : q.ms = none) :
+      wrapperEvents (fieldSetup site) q =
+        [(q.rip,left.instruction .rdi,[]),
+         (q.rip + BitVec.ofNat 64 (left.instruction .rdi).len,right.instruction .rsi,[]),
+         (q.rip + BitVec.ofNat 64 (left.instruction .rdi).len + BitVec.ofNat 64 (right.instruction .rsi).len,
+           dst.instruction .rdx,[])] := by
+    have l := left.metadata .rdi q live
+    have r := right.metadata .rsi (step (left.instruction .rdi) q) l.1
+    change wrapperEvents [left.instruction .rdi,right.instruction .rsi,dst.instruction .rdx] q = _
+    simp only [wrapperEvents, FieldAddress.no_access, Option.getD_some, r.2,l.2]
+  rw [shape s ls,shape t lt,pc]
+
 theorem marker_data (s : Cpu) (a : Authority) :
     WrapperData a inputMarkers s ∧ WrapperData a productMarkers s ∧ WrapperData a compareMarkers s :=
   ⟨⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩,
