@@ -10,8 +10,7 @@ open Crypto.HMACSHA256.X86_64 (PermittedAccesses ScopedAuthority authorized_even
 open Crypto.Keccak256 (byteLength)
 open Crypto.Poly1305.X86_64 (localAccesses localAccesses_overlay CodeAuthority loaded Replay)
 open Crypto.X86_64.FieldReplay (fetch fetch_agrees)
-open Crypto.Ed25519.FeMul.X86_64 (instructions) in
-abbrev childInstructions := instructions
+abbrev childInstructions := Crypto.Ed25519.FeMul.X86_64.instructions
 
 inductive Fetched (base : Val) (s : Cpu) (i : Instr) : Prop where
   | wrapper (found : fetch powerDecode instructions base s = some i)
