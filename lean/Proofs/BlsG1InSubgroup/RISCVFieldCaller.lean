@@ -55,10 +55,11 @@ theorem FieldStep.caller {base : Addr} {i : Fin 10} {original s t : CPU} {answer
     FieldCallerMemory base original t :=
   caller.transport (step.returnState.retained _ (by decide)) (step.returnState.retained _ (by decide)) read write
 
-theorem FieldStep.code {base codeBase : Addr} {i : Fin 10} {original s t : CPU}
-    {answer : Fp} {chunks : List (Array UInt8)}
+theorem code_from_frame {base codeBase : Addr} {original s t : CPU}
+    {chunks : List (Array UInt8)}
     {env : MemorySchedule (scopeAt base original).protected}
-    (step : FieldStep base i original s t answer)
+    (frame : ∀ p, (scopeAt base original).protected p → ¬(fullStack original).Contains p →
+      t.mem.cells p = s.mem.cells p)
     (image : ScheduledCode env chunks codeBase s)
     (valid : (⟨codeBase,byteLength chunks + 2⟩ : Region).Valid)
     (padding : ∀ j, byteLength chunks ≤ j → j < byteLength chunks + 2 →
@@ -67,7 +68,7 @@ theorem FieldStep.code {base codeBase : Addr} {i : Fin 10} {original s t : CPU}
     ScheduledCode env chunks codeBase t := by
   apply code_after_child image
   intro j hj
-  apply step.memory
+  apply frame
   · by_cases body : j < byteLength chunks
     · exact image.held j body
     · exact padding j (by omega) hj
