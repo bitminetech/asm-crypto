@@ -38,7 +38,7 @@ theorem BufferSite.checked (site : BufferSite) :
     decodeAt seedDecode update (site.offset + 18) = some (seedCall site.delta) := by
   cases site <;> decide +kernel
 
-private theorem buffers_effect (s : Cpu) (live : s.ms = none) :
+theorem buffers_effect (s : Cpu) (live : s.ms = none) :
     (buffers s).rip = s.rip + 7#64 ∧ (buffers s).ms = none ∧
       (buffers s).mem = s.mem ∧ (buffers s).regs.get .rsp = s.regs.get .rsp ∧
       (buffers s).regs.get .rdi = s.regs.get .rbx ∧
@@ -47,7 +47,7 @@ private theorem buffers_effect (s : Cpu) (live : s.ms = none) :
     Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.getReg, Value.writeView_q, Value.trunc_q,
     Regs.get_set_ne, Regs.get_set_same, Ea.addr, Ea.offset, BitVec.add_assoc]
 
-private theorem singleton_registers (s : Cpu) (live : s.ms = none) :
+theorem singleton_registers (s : Cpu) (live : s.ms = none) :
     (shortCall s).rip = s.rip + 11#64 ∧ (shortCall s).regs.get .rdi = s.regs.get .rdi ∧
       (shortCall s).regs.get .rsi = s.regs.get .rsi := by
   simp (config := {decide := true}) [shortCall, shortArgs, storeCount, pointCount, step, Cpu.stopped, live,
