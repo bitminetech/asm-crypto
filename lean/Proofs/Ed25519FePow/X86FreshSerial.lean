@@ -5,7 +5,8 @@ namespace Crypto.Ed25519.FePow.X86_64
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset bv_add_sub_add_left caller_outside_delta)
 open Crypto.HMACSHA256.X86_64 (savedBase savedOffset)
-open Crypto.X86_64 (savedReg)
+open Crypto.X86_64 (Event savedReg)
+open Crypto.X25519.Mul.X86_64 (publicEvents)
 open EthLib.Base.ByteOrder (ofLE)
 
 def loopDone (base : Val) (s : Cpu) := iterate base (entered s) 255
@@ -68,15 +69,20 @@ theorem complete_loop {base : Val} {c : Call base} {s : Cpu} (entry : EntryResul
   exact ⟨body.path, body.live, body.pc, body.stack, body.output, value, body.kept⟩
 
 set_option maxHeartbeats 1500000 in
+def exitEvents (s : Cpu) : List Event :=
+  publicEvents powerOutputCode s ++ returnEvents (emitted s)
+
 private theorem assemble {base : Val} (c : Call base) (front q : Cpu) (entry : EntryResult c front)
-    (body : LoopOutcome c front q) : SerialResult c (returned (emitted q)) := by
+    (body : LoopOutcome c front q) :
+    SerialResult c (returned (emitted q)) ∧
+      LinkedReplay base c.auth q (exitEvents q) (returned (emitted q)) := by
   let s := emitted q
   let t := returned s
   have before := entry.path.trans body.path
   have qPC : q.rip = base + 204#64 := body.pc
   have qOutput : q.regs.get .rbx = (outputArea c.cpu).base := body.output.trans entry.output
-  obtain ⟨store, stored⟩ := emit c q body.live body.stack qOutput qPC (before.keepsCode c.wrapperCode c.wrapper)
-  have middle := before.trans store
+  obtain ⟨store, stored⟩ := emit_observed c q body.live body.stack qOutput qPC (before.keepsCode c.wrapperCode c.wrapper)
+  have middle := before.trans ⟨_, store⟩
   have sPC : s.rip = base + 239#64 := by
     change (emitted q).rip = _
     rw [stored.pc, qPC, BitVec.add_assoc]
@@ -111,7 +117,8 @@ private theorem assemble {base : Val} (c : Call base) (front q : Cpu) (entry : E
     exact skip.trans ((body.kept p frame).trans (entry.savedBytes p snap acc))
   have tail := run_return c s sPC stored.live (middle.keepsCode c.wrapperCode c.wrapper) sStack returnWord saved
   have full := middle.trans tail.path
-  refine ⟨full, tail.live, tail.pc, tail.sp, tail.status, tail.preserves, ?_, ?_⟩
+  refine ⟨⟨full, tail.live, tail.pc, tail.sp, tail.status, tail.preserves, ?_, ?_⟩,
+    store.append tail.observed⟩
   · have val := stored_value stored
     rw [qOutput] at val
     have out : fieldAt t (outputArea c.cpu).base = fieldAt s (outputArea c.cpu).base := by
@@ -130,6 +137,55 @@ private theorem assemble {base : Val} (c : Call base) (front q : Cpu) (entry : E
 
 theorem run_serial {base : Val} (c : Call base) : SerialResult c (serial base c.cpu) := by
   have entry := run_entry c
-  exact assemble c (entered c.cpu) (loopDone base c.cpu) entry (complete_loop entry)
+  exact (assemble c (entered c.cpu) (loopDone base c.cpu) entry (complete_loop entry)).1
+
+theorem exit_events_eq {base : Val} {c d : Call base} {s t x y : Cpu} (same : SameCallerPublic c d)
+    (a : EntryResult c s) (b : EntryResult d t) (p : LoopOutcome c s x) (q : LoopOutcome d t y) :
+    exitEvents x = exitEvents y := by
+  have stack : localStack c.cpu = localStack d.cpu := by rw [localStack_sub, localStack_sub, same.stack]
+  have xOut : x.regs.get .rbx = (outputArea c.cpu).base := p.output.trans a.output
+  have yOut : y.regs.get .rbx = (outputArea d.cpu).base := q.output.trans b.output
+  have sp := p.stack.trans (stack.trans q.stack.symm)
+  have pc := p.pc.trans q.pc.symm
+  have copy := output_events_eq ⟨p.live, q.live, pc, sp, xOut.trans (same.destination.trans yOut.symm)⟩
+  have f := (emit_observed c x p.live p.stack xOut p.pc
+    ((a.path.trans p.path).keepsCode c.wrapperCode c.wrapper)).2
+  have g := (emit_observed d y q.live q.stack yOut q.pc
+    ((b.path.trans q.path).keepsCode d.wrapperCode d.wrapper)).2
+  have atPC : (emitted x).rip = (emitted y).rip := by rw [f.pc, g.pc, pc]
+  have atSP := (f.registers .rsp (by decide)).trans (sp.trans (g.registers .rsp (by decide)).symm)
+  rw [exitEvents, exitEvents, copy, return_events_eq f.live g.live atPC atSP]
+
+def instructionBound : Nat := 255 * 400 + 39
+
+set_option maxHeartbeats 2200000 in
+private theorem stitch {base : Val} {c d : Call base} {s t x y : Cpu} (same : SameCallerPublic c d)
+    (a : EntryResult c s) (b : EntryResult d t) (p : LoopOutcome c s x) (q : LoopOutcome d t y)
+    {seen : List Event} (bound : seen.length ≤ 255 * 400)
+    (left : LinkedReplay base c.auth s seen x) (right : LinkedReplay base d.auth t seen y) :
+    ∃ events, events.length ≤ instructionBound ∧
+      LinkedReplay base c.auth c.cpu events (returned (emitted x)) ∧
+      LinkedReplay base d.auth d.cpu events (returned (emitted y)) := by
+  have leftExit := (assemble c s x a p).2
+  have rightExit := (assemble d t y b q).2
+  have rightEntry := b.observed
+  rw [← entry_events_eq same] at rightEntry
+  rw [← exit_events_eq same a b p q] at rightExit
+  refine ⟨_, ?_, (a.observed.append left).append leftExit, (rightEntry.append right).append rightExit⟩
+  simp only [List.length_append, entry_events_length, exitEvents, return_events_length, publicEvents_length,
+    instructionBound]
+  have size : powerOutputCode.length = 8 := by decide +kernel
+  omega
+
+theorem serial_paired {base : Val} {c d : Call base} (same : SameCallerPublic c d) :
+    ∃ events, events.length ≤ instructionBound ∧
+      LinkedReplay base c.auth c.cpu events (serial base c.cpu) ∧
+      LinkedReplay base d.auth d.cpu events (serial base d.cpu) := by
+  have a := run_entry c
+  have b := run_entry d
+  have sp : localStack c.cpu = localStack d.cpu := by rw [localStack_sub, localStack_sub, same.stack]
+  obtain ⟨seen, count, left, right⟩ := iterate_paired a.start b.start a.one b.one sp same.exponentAddress
+    same.exponent 255 (by decide)
+  exact stitch same a b (complete_loop a) (complete_loop b) (by omega) left right
 
 end Crypto.Ed25519.FePow.X86_64

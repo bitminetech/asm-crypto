@@ -106,9 +106,21 @@ theorem snapshot_value {base : Val} {c : Call base} {s t : Cpu} (copy : Copied c
   simp [fieldAt, memoryWords, sourceWord] at a b c d ⊢
   rw [a, b, c, d]
 
+theorem snapshot_observed {base : Val} (c : Call base) (s : Cpu)
+    (pc : s.rip = base + 20#64) (text : Crypto.Poly1305.X86_64.loaded instructions base s)
+    (copy : Copied c s (snapshot s 4) 4) :
+    LinkedReplay base c.auth s (Crypto.X25519.Mul.X86_64.publicEvents (snapshotCode 4) s) (snapshot s 4) :=
+  fragment_observed (off := 20) (ops := snapshotCode 4) (by decide +kernel) pc text c.wrapperCode copy.grants copy.live
+
 theorem snapshot_path {base : Val} (c : Call base) (s : Cpu)
     (pc : s.rip = base + 20#64) (text : Crypto.Poly1305.X86_64.loaded instructions base s)
     (copy : Copied c s (snapshot s 4) 4) : Path base c.auth s (snapshot s 4) :=
-  fragment_path (off := 20) (ops := snapshotCode 4) (by decide +kernel) pc text c.wrapperCode copy.grants copy.live
+  ⟨_, snapshot_observed c s pc text copy⟩
+
+theorem snapshot_events_eq {s t : Cpu} (same : SameTransferState .rdi .rsp s t) :
+    Crypto.X25519.Mul.X86_64.publicEvents (snapshotCode 4) s =
+      Crypto.X25519.Mul.X86_64.publicEvents (snapshotCode 4) t :=
+  (transfers_paired same (List.range 4) (fun i => 8*i) (fun i => 8*i)
+    (fun i => if i = 0 then 3 else 4) (fun i => if i = 0 then 4 else 5) (by decide) (by decide)).1
 
 end Crypto.Ed25519.FePow.X86_64

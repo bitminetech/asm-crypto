@@ -8,6 +8,8 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid)
 open Crypto.Poly1305.X86_64 (loaded)
 open Crypto.X25519.Add (FieldElement)
+open Crypto.X86_64 (Event)
+open Crypto.X25519.Mul.X86_64 (publicEvents)
 
 structure RoundResult (base : Val) (i : Fin 255) (e : Nat) (s t : Cpu) : Prop where
   pc : t.rip = base + (if 0 < i.val then 96#64 else 204#64)
@@ -24,17 +26,19 @@ structure RoundResult (base : Val) (i : Fin 255) (e : Nat) (s t : Cpu) : Prop wh
 
 attribute [local irreducible] joined mulOutput
 
-theorem run_round {base : Val} {c : Call base} {i : Fin 255} {s : Cpu} (start : RoundStart c i s) :
-    Path base c.auth s (round base s) ∧ RoundResult base i (exponentValue c.cpu) s (round base s) := by
+theorem run_round_observed {base : Val} {c : Call base} {i : Fin 255} {s : Cpu} (start : RoundStart c i s) :
+    LinkedReplay base c.auth s
+      (joinedEvents (exponentValue c.cpu) i s ++ publicEvents powerLatchCode (joined base s))
+      (round base s) ∧ RoundResult base i (exponentValue c.cpu) s (round base s) := by
   let j := joined base s
   let t := round base s
-  obtain ⟨first, h⟩ := run_joined start
-  have text := first.keepsCode c.wrapperCode start.wrapper
+  obtain ⟨first, h, _⟩ := run_joined_observed start
+  have text := (show Path base c.auth s j from ⟨_, first⟩).keepsCode c.wrapperCode start.wrapper
   have target : canonical (j.rip - 102#64) = true := by
     rw [h.pc, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     exact c.wrapCanonical 96 (by decide +kernel)
   obtain ⟨pc, regs, mem, live⟩ := latch_effect j i h.live h.counter target
-  have tailPath := latch_path c j i h.pc h.live text h.counter
+  have tailPath := latch_observed c j i h.pc h.live text h.counter
   have stack : t.regs.get .rsp = j.regs.get .rsp := by
     change (execute powerLatchCode j).regs.get .rsp = _
     rw [regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.r12 ≠ .rsp)]
@@ -46,7 +50,7 @@ theorem run_round {base : Val} {c : Call base} {i : Fin 255} {s : Cpu} (start : 
     change (execute powerLatchCode j).mem.read _ = _
     rw [mem]
     exact h.kept _ (preserved_original s k)
-  refine ⟨first.trans tailPath, ⟨?_, live, stack.trans h.stack, ?_, ?_, ?_, ?_, inputSame, ?_⟩⟩
+  refine ⟨first.append tailPath, ⟨?_, live, stack.trans h.stack, ?_, ?_, ?_, ?_, inputSame, ?_⟩⟩
   · change (execute powerLatchCode j).rip = _
     rw [pc, h.pc]
     by_cases more : 0 < i.val <;>
@@ -71,6 +75,10 @@ theorem run_round {base : Val} {c : Call base} {i : Fin 255} {s : Cpu} (start : 
     change (execute powerLatchCode j).mem.read p = _
     rw [mem]
     exact h.kept p away
+
+theorem run_round {base : Val} {c : Call base} {i : Fin 255} {s : Cpu} (start : RoundStart c i s) :
+    Path base c.auth s (round base s) ∧ RoundResult base i (exponentValue c.cpu) s (round base s) :=
+  ⟨⟨_, (run_round_observed start).1⟩, (run_round_observed start).2⟩
 
 private theorem excludedStack {base : Val} {c : Call base} {s : Cpu}
     (stack : s.regs.get .rsp = localStack c.cpu) (p : Val)
@@ -161,5 +169,55 @@ theorem iterate_exact {base : Val} {c : Call base} {s : Cpu} (start : RoundStart
       have keep : RoundPreserved p addr :=
         ⟨by rw [stack]; exact outside.scratch, by rw [stack]; exact outside.acc, by rw [stack]; exact outside.square⟩
       exact (effect.kept addr keep).trans (h.kept addr outside)
+
+theorem Iteration.next_start {base : Val} {c : Call base} {s : Cpu} {n : Nat} (h : Iteration c s n)
+    (start : RoundStart c 254 s) (more : n < 255) :
+    RoundStart c ⟨254 - n, by omega⟩ (iterate base s n) :=
+  ⟨by simpa only [more, if_true] using h.pc, h.stack, h.live, h.path.keepsCode c.wrapperCode start.wrapper,
+    h.path.keepsCode c.multiplierCode start.multiplier, h.table, h.counter more, h.exponent⟩
+
+theorem publicEvents_length (code : List Instr) (s : Cpu) :
+    (publicEvents code s).length = code.length := by
+  induction code generalizing s with
+  | nil => rfl
+  | cons i tail ih => simp only [publicEvents, List.length_cons, ih]
+
+theorem round_events_bound (e : Nat) (i : Fin 255) (s : Cpu) (base : Val) :
+    (joinedEvents e i s ++ publicEvents powerLatchCode (joined base s)).length ≤ 400 := by
+  unfold joinedEvents
+  cases bit : e.testBit i.val <;>
+    simp only [List.length_append, publicEvents_length, bit, Bool.false_eq_true, if_true, if_false] <;>
+    decide +kernel
+
+theorem iterate_paired {base : Val} {c d : Call base} {s t : Cpu}
+    (a : RoundStart c 254 s) (b : RoundStart d 254 t)
+    (one : accumulator s = EthLib.Base.ByteOrder.toLE 32 1)
+    (one' : accumulator t = EthLib.Base.ByteOrder.toLE 32 1)
+    (stack : localStack c.cpu = localStack d.cpu)
+    (exponentAddress : (exponentArea c.cpu).base = (exponentArea d.cpu).base)
+    (exponent : exponentValue c.cpu = exponentValue d.cpu)
+    (n : Nat) (bound : n ≤ 255) :
+    ∃ seen : List Event, seen.length ≤ 400*n ∧
+      LinkedReplay base c.auth s seen (iterate base s n) ∧
+      LinkedReplay base d.auth t seen (iterate base t n) := by
+  induction n with
+  | zero => exact ⟨[], by decide, .nil _, .nil _⟩
+  | succ n ih =>
+    obtain ⟨seen, count, p, q⟩ := ih (by omega)
+    have more : n < 255 := by omega
+    have next := (iterate_exact a one n (by omega)).next_start a more
+    have next' := (iterate_exact b one' n (by omega)).next_start b more
+    obtain ⟨stepA, _⟩ := run_round_observed next
+    obtain ⟨stepB, _⟩ := run_round_observed next'
+    have body := joined_events_eq next next' (next.stack.trans (stack.trans next'.stack.symm))
+      exponentAddress exponent
+    have jf := (run_joined_observed next).2.1
+    have jg := (run_joined_observed next').2.1
+    have latch := latch_events_eq jf.live jg.live (jf.pc.trans jg.pc.symm)
+    rw [← body, ← latch] at stepB
+    refine ⟨_, ?_, p.append stepA, q.append stepB⟩
+    rw [List.length_append]
+    have size := round_events_bound (exponentValue c.cpu) ⟨254 - n, by omega⟩ (iterate base s n) base
+    omega
 
 end Crypto.Ed25519.FePow.X86_64

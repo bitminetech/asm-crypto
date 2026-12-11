@@ -9,9 +9,9 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256.X86_64 (savedBase savedOffset)
 open Crypto.Poly1305.X86_64 (DataGrants DataPermitted data_grants_append execute_append move storeImmediate store_immediate_effect)
 open Crypto.X25519.Add.X86_64 (memoryWords)
-open Crypto.X25519.Mul.X86_64 (writes writes_byteView)
+open Crypto.X25519.Mul.X86_64 (writes writes_byteView publicEvents publicEvents_append)
 open Crypto.Ed25519.FePow (exponentLimb exponent_word_eq)
-open Crypto.X86_64 (savedReg byteView_read64)
+open Crypto.X86_64 (Event savedReg byteView_read64)
 open Crypto.HMACSHA256.ARM64 (writeWords_word)
 open EthLib.Base.ByteOrder (toLE)
 
@@ -74,10 +74,11 @@ structure Initialized (s t : Cpu) : Prop where
   regs : t.regs = s.regs.set .r12 254#64
   memory : t.mem = writes s.mem (s.regs.get .rsp + 32#64) oneWord 4
 
-theorem run_initialization {base : Val} (c : Call base) (s : Cpu) (live : s.ms = none)
+theorem initialization_observed {base : Val} (c : Call base) (s : Cpu) (live : s.ms = none)
     (stack : s.regs.get .rsp = localStack c.cpu) (pc : s.rip = base + 54#64)
     (text : Crypto.Poly1305.X86_64.loaded instructions base s) :
-    Path base c.auth s (initialized s) ∧ Initialized s (initialized s) := by
+    LinkedReplay base c.auth s (publicEvents (seedCode 4 ++ [cursor]) s) (initialized s) ∧
+      Initialized s (initialized s) := by
   let p := execute (seedCode 4) s
   have h := seed_effect c s live stack 4 (by decide)
   have out : initialized s = {p with regs := p.regs.set .r12 254#64, rip := p.rip + 6#64} := by
@@ -91,7 +92,7 @@ theorem run_initialization {base : Val} (c : Call base) (s : Cpu) (live : s.ms =
     · rw [h.pc, BitVec.add_assoc]
       rfl
     · rw [h.regs]
-  refine ⟨fragment_path (off := 54) (ops := seedCode 4 ++ [cursor]) (by decide +kernel)
+  refine ⟨fragment_observed (off := 54) (ops := seedCode 4 ++ [cursor]) (by decide +kernel)
     pc text c.wrapperCode ?_ effects.live, effects⟩
   exact (data_grants_append _ _ _ _).mpr ⟨h.grants, ⟨⟨[], rfl, by simp⟩, trivial⟩⟩
 
@@ -118,14 +119,33 @@ theorem initialized_one (s t : Cpu) (h : Initialized s t) : accumulator t = toLE
 
 def entered (s : Cpu) := initialized (snapshot (exchanged (saved s)) 4)
 
+def entryEvents (s : Cpu) : List Event :=
+  let p := saved s
+  let q := exchanged p
+  let r := snapshot q 4
+  ((publicEvents powerSave s ++ publicEvents exchangeCode p) ++ publicEvents (snapshotCode 4) q) ++
+    publicEvents (seedCode 4 ++ [cursor]) r
+
 structure EntryResult {base : Val} (c : Call base) (t : Cpu) : Prop where
-  path : Path base c.auth c.cpu t
+  observed : LinkedReplay base c.auth c.cpu (entryEvents c.cpu) t
   start : RoundStart c 254 t
   output : t.regs.get .rbx = (outputArea c.cpu).base
   input : original t = fieldAt c.cpu (inputArea c.cpu).base
   one : accumulator t = toLE 32 1
   savedBytes : ∀ p : Val, 32 ≤ (p - localStack c.cpu).toNat → 32 ≤ (p - (localStack c.cpu + 32#64)).toNat →
     t.mem.read p = (saved c.cpu).mem.read p
+
+theorem EntryResult.path {base : Val} {c : Call base} {s : Cpu} (h : EntryResult c s) :
+    Path base c.auth c.cpu s := ⟨_, h.observed⟩
+
+structure EntryFootprint {base : Val} (c : Call base) : Prop where
+  copyLive : (exchanged (saved c.cpu)).ms = none
+  copyPc : (exchanged (saved c.cpu)).rip = base + 20#64
+  copySp : (exchanged (saved c.cpu)).regs.get .rsp = localStack c.cpu
+  copyInput : (exchanged (saved c.cpu)).regs.get .rdi = (inputArea c.cpu).base
+  seedLive : (snapshot (exchanged (saved c.cpu)) 4).ms = none
+  seedPc : (snapshot (exchanged (saved c.cpu)) 4).rip = base + 54#64
+  seedSp : (snapshot (exchanged (saved c.cpu)) 4).regs.get .rsp = localStack c.cpu
 
 theorem exponent_word_at_entry {base : Val} (c : Call base) (j : Fin 4) :
     c.cpu.mem.readSize .q ((exponentArea c.cpu).base + BitVec.ofNat 64 (8*j.val)) =
@@ -142,13 +162,14 @@ theorem exponent_word_at_entry {base : Val} (c : Call base) (j : Fin 4) :
   exact bridge c.cpu _ j
 
 set_option maxHeartbeats 1800000 in
-theorem run_entry {base : Val} (c : Call base) : EntryResult c (entered c.cpu) := by
+theorem run_entry_observed {base : Val} (c : Call base) :
+    EntryResult c (entered c.cpu) ∧ EntryFootprint c := by
   let s := saved c.cpu
   let p := exchanged s
   let q := snapshot p 4
   let t := entered c.cpu
   have h := prologue c
-  have movePath := exchange_path h
+  have movePath := exchange_observed h
   have changed := exchanged_effect s h.live
   have sp : p.regs.get .rsp = localStack c.cpu := by
     change (exchanged s).regs.get .rsp = _
@@ -178,15 +199,18 @@ theorem run_entry {base : Val} (c : Call base) : EntryResult c (entered c.cpu) :
     change (exchanged s).mem = _
     rw [changed]
   have copy := snapshot_effect c p 4 (by decide) sp inputPtr pLive
-  have front := h.path.trans movePath
-  have copied := front.trans (snapshot_path c p nextPC (front.keepsCode c.wrapperCode c.wrapper) copy)
+  have front := h.observed.append movePath
+  have copied := front.append (snapshot_observed c p nextPC
+    ((show Path base c.auth c.cpu p from ⟨_, front⟩).keepsCode c.wrapperCode c.wrapper) copy)
   have qStack : q.regs.get .rsp = localStack c.cpu := (copy.registers .rsp (by decide)).trans sp
   have qPC : q.rip = base + 54#64 := by
     change (snapshot p 4).rip = _
     rw [copy.pc, nextPC, BitVec.add_assoc]
     rfl
-  obtain ⟨init, f⟩ := run_initialization c q copy.live qStack qPC (copied.keepsCode c.wrapperCode c.wrapper)
-  have path : Path base c.auth c.cpu t := copied.trans init
+  obtain ⟨init, f⟩ := initialization_observed c q copy.live qStack qPC
+    ((show Path base c.auth c.cpu q from ⟨_, copied⟩).keepsCode c.wrapperCode c.wrapper)
+  have trace : LinkedReplay base c.auth c.cpu (entryEvents c.cpu) t := copied.append init
+  have path : Path base c.auth c.cpu t := ⟨_, trace⟩
   have frame : t.regs.get .rsp = localStack c.cpu := by
     change (initialized q).regs.get .rsp = _
     rw [f.regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.r12 ≠ .rsp), qStack]
@@ -203,8 +227,9 @@ theorem run_entry {base : Val} (c : Call base) : EntryResult c (entered c.cpu) :
     rw [acc, show q.mem = _ from copy.memory]
     have slot := writes_outside p.mem (p.regs.get .rsp) (sourceWord p) 4 addr (by rwa [sp])
     rw [slot, pMem]
-  refine ⟨path, ⟨position, frame, f.live, path.keepsCode c.wrapperCode c.wrapper,
-    path.keepsCode c.multiplierCode c.multiplier, ?_, ?_, ?_⟩, ?_, ?_, initialized_one q t f, saved⟩
+  refine ⟨⟨trace, ⟨position, frame, f.live, path.keepsCode c.wrapperCode c.wrapper,
+    path.keepsCode c.multiplierCode c.multiplier, ?_, ?_, ?_⟩, ?_, ?_, initialized_one q t f, saved⟩,
+    ⟨pLive, nextPC, sp, inputPtr, copy.live, qPC, qStack⟩⟩
   · change (initialized q).regs.get .r13 = _
     rw [f.regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.r12 ≠ .r13), copy.registers .r13 (by decide)]
     exact ePtr
@@ -243,5 +268,47 @@ theorem run_entry {base : Val} (c : Call base) : EntryResult c (entered c.cpu) :
     apply writes_outside
     have sep := (preserved_original q j).acc
     exact sep
+
+theorem run_entry {base : Val} (c : Call base) : EntryResult c (entered c.cpu) := (run_entry_observed c).1
+
+private theorem seed_events_eq {base : Val} {c d : Call base} {s t : Cpu} (sl : s.ms = none) (tl : t.ms = none)
+    (ss : s.regs.get .rsp = localStack c.cpu) (ts : t.regs.get .rsp = localStack d.cpu)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) (n : Nat) (bound : n ≤ 4) :
+    publicEvents (seedCode n) s = publicEvents (seedCode n) t := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have split : seedCode (n + 1) = seedCode n ++ [seedInstr n] := by simp [seedCode, List.range_succ]
+    have a := seed_effect c s sl ss n (by omega)
+    have b := seed_effect d t tl ts n (by omega)
+    rw [split, publicEvents_append, publicEvents_append, ih (by omega)]
+    simp [publicEvents, seedInstr, storeImmediate, Crypto.Poly1305.X86_64.localAccesses,
+      Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess,
+      Ea.addr, Ea.offset, Crypto.ChaCha20.X86_64.fromReg, a.pc, b.pc, a.regs, b.regs, pc, sp]
+
+theorem entry_events_length (s : Cpu) : (entryEvents s).length = 22 := by
+  simp only [entryEvents, List.length_append, publicEvents_length]
+  decide +kernel
+
+theorem entry_events_eq {base : Val} {c d : Call base} (same : SameCallerPublic c d) :
+    entryEvents c.cpu = entryEvents d.cpu := by
+  have localSp : localStack c.cpu = localStack d.cpu := by rw [localStack_sub, localStack_sub, same.stack]
+  have a := (run_entry_observed c).2
+  have b := (run_entry_observed d).2
+  have seedSp := a.seedSp.trans (localSp.trans b.seedSp.symm)
+  have seedPc := a.seedPc.trans b.seedPc.symm
+  have seed := seed_events_eq a.seedLive b.seedLive a.seedSp b.seedSp seedPc seedSp 4 (by decide)
+  have x := seed_effect c _ a.seedLive a.seedSp 4 (by decide)
+  have y := seed_effect d _ b.seedLive b.seedSp 4 (by decide)
+  have cursorEvents : publicEvents [cursor] (execute (seedCode 4) (snapshot (exchanged (saved c.cpu)) 4)) =
+      publicEvents [cursor] (execute (seedCode 4) (snapshot (exchanged (saved d.cpu)) 4)) := by
+    change [((execute (seedCode 4) _).rip, cursor, [])] = [((execute (seedCode 4) _).rip, cursor, [])]
+    rw [x.pc, y.pc, seedPc]
+  have copy := snapshot_events_eq ⟨a.copyLive, b.copyLive, a.copyPc.trans b.copyPc.symm,
+    a.copyInput.trans (same.source.trans b.copyInput.symm), a.copySp.trans (localSp.trans b.copySp.symm)⟩
+  have cp := prologue c
+  have dp := prologue d
+  simp only [entryEvents, save_events_eq c.live d.live (c.entry.trans d.entry.symm) same.stack,
+    exchange_events_eq cp.live dp.live (cp.pc.trans dp.pc.symm), copy, publicEvents_append, seed, cursorEvents]
 
 end Crypto.Ed25519.FePow.X86_64

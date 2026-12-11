@@ -94,12 +94,14 @@ private theorem ambient_rel_result {base : Val} (c : Call base) {t : Cpu} (evide
     exact (same p held).trans (evidence.frame p readonly)
 
 theorem ambient_result {base : Val} (c : Call base) (env : c.Environment) :
-    ∃ out seen, LinkedSchedule base c.auth env 0 c.cpu seen out ∧ ScheduledResult c out ∧
+    ∃ out seen, LinkedSchedule base c.auth env 0 c.cpu seen out ∧
+      seen.length ≤ instructionBound ∧ ScheduledResult c out ∧
       ∀ e ∈ seen, CallAccess (borrowScope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
   have serial := run_serial c
-  obtain ⟨seen, run⟩ := serial.path
+  have same : SameCallerPublic c c := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨seen, count, run, _⟩ := serial_paired same
   obtain ⟨mem, ran, held⟩ := schedule_path c env run
   have result := ambient_rel_result c serial run.platform mem held
-  exact ⟨_, seen, ran, result, run.borrowed_accesses c.permissions⟩
+  exact ⟨_, seen, ran, count, result, run.borrowed_accesses c.permissions⟩
 
 end Crypto.Ed25519.FePow.X86_64

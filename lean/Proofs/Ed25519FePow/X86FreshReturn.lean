@@ -8,7 +8,8 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256.X86_64 (restoreSlot popInstruction pop_step returnSlots returnCode releaseFrame release_step
   restoredState restored_stack_and_link restored_status restored_live restored_register savedBase savedOffset)
 open Crypto.Poly1305.X86_64 (DataGrants DataPermitted data_grants_append caller_leave_execution loaded)
-open Crypto.X86_64 (savedReg)
+open Crypto.X86_64 (Event savedReg)
+open Crypto.X25519.Mul.X86_64 (publicEvents publicEvents_append)
 
 def cleared (s : Cpu) := step successStatus s
 def returned (s : Cpu) := execute powerRestore (cleared s)
@@ -80,14 +81,20 @@ private theorem restore_grants {base : Val} (c : Call base) (s : Cpu) (live : s.
       exact ⟨c.dataPC _ (.inl (.inr (.inr (.inl here)))), c.returnRead _ here⟩
     · exact c.stackData false _ 8 (by omega)
 
+def returnEvents (s : Cpu) : List Event :=
+  publicEvents [successStatus] s ++ publicEvents powerRestore (cleared s)
+
 structure ReturnResult {base : Val} (c : Call base) (s t : Cpu) : Prop where
-  path : Path base c.auth s t
+  observed : LinkedReplay base c.auth s (returnEvents s) t
   live : t.ms = none
   pc : t.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
   sp : t.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
   status : t.regs.get .rax = 0#64
   preserves : ∀ i : Fin 6, t.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
   memory : t.mem = s.mem
+
+theorem ReturnResult.path {base : Val} {c : Call base} {s t : Cpu} (h : ReturnResult c s t) :
+    Path base c.auth s t := ⟨_, h.observed⟩
 
 theorem run_return {base : Val} (c : Call base) (s : Cpu)
     (pc : s.rip = base + 239#64) (live : s.ms = none) (text : loaded instructions base s)
@@ -98,8 +105,8 @@ theorem run_return {base : Val} (c : Call base) (s : Cpu)
     ReturnResult c s (returned s) := by
   let q := cleared s
   obtain ⟨regs, qpc, mem, awake⟩ := cleared_effect s live
-  have clearPath : Path base c.auth s q :=
-    fragment_path (off := 239) (ops := [successStatus]) (by decide +kernel)
+  have clearPath : LinkedReplay base c.auth s (publicEvents [successStatus] s) q :=
+    fragment_observed (off := 239) (ops := [successStatus]) (by decide +kernel)
       pc text c.wrapperCode ⟨⟨[], rfl, by simp⟩, trivial⟩ awake
   have stack : q.regs.get .rsp = localStack c.cpu := by
     rw [regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp), sp]
@@ -117,11 +124,11 @@ theorem run_return {base : Val} (c : Call base) (s : Cpu)
     rw [qpc, pc, BitVec.add_assoc]
     rfl
   have returnLive : (returned s).ms = none := by rw [done, restored_live]; exact awake
-  have remaining : Path base c.auth q (returned s) :=
-    fragment_path (off := 241) (ops := powerRestore) (by decide +kernel) finishPC
-      (clearPath.keepsCode c.wrapperCode text) c.wrapperCode (restore_grants c q awake stack)
+  have remaining : LinkedReplay base c.auth q (publicEvents powerRestore q) (returned s) :=
+    fragment_observed (off := 241) (ops := powerRestore) (by decide +kernel) finishPC
+      ((show Path base c.auth s q from ⟨_, clearPath⟩).keepsCode c.wrapperCode text) c.wrapperCode (restore_grants c q awake stack)
       returnLive
-  have root := clearPath.trans remaining
+  have root := clearPath.append remaining
   have terminal := restored_stack_and_link q 104#64 4
   refine ⟨root, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [done, restored_live]
@@ -134,5 +141,59 @@ theorem run_return {base : Val} (c : Call base) (s : Cpu)
     rw [done, restored_register, released, mem]
     exact slots i
   · rw [done, terminal.2.2, mem]
+
+private theorem pops_events_eq (slots : List (GPR × Nat)) {s t : Cpu} (sl : s.ms = none) (tl : t.ms = none)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp)
+    (safe : ∀ item ∈ slots, item.1 ≠ .rsp) :
+    publicEvents (slots.map popInstruction ++ [⟨.ret, 1⟩]) s =
+      publicEvents (slots.map popInstruction ++ [⟨.ret, 1⟩]) t := by
+  induction slots generalizing s t with
+  | nil =>
+    change ([(s.rip, ⟨.ret, 1⟩, [⟨false, s.regs.get .rsp, 8⟩])] : List Event) =
+      [(t.rip, ⟨.ret, 1⟩, [⟨false, t.regs.get .rsp, 8⟩])]
+    rw [pc, sp]
+  | cons slot tail ih =>
+    have a := pop_step s slot sl
+    have b := pop_step t slot tl
+    have afterPC : (restoreSlot s slot).rip = (restoreSlot t slot).rip := by simp only [restoreSlot, pc]
+    have other := safe slot List.mem_cons_self
+    have afterSP : (restoreSlot s slot).regs.get .rsp = (restoreSlot t slot).regs.get .rsp := by
+      simp only [restoreSlot, Regs.get_set_ne _ _ _ _ other, Regs.get_set_same, sp]
+    have rest := ih (s := restoreSlot s slot) (t := restoreSlot t slot) sl tl afterPC afterSP
+      (fun item present => safe item (List.mem_cons_of_mem _ present))
+    change (s.rip, popInstruction slot, [⟨false, s.regs.get .rsp, 8⟩]) ::
+        publicEvents (tail.map popInstruction ++ [⟨.ret, 1⟩]) (step (popInstruction slot) s) =
+      (t.rip, popInstruction slot, [⟨false, t.regs.get .rsp, 8⟩]) ::
+        publicEvents (tail.map popInstruction ++ [⟨.ret, 1⟩]) (step (popInstruction slot) t)
+    rw [pc, sp, a, b, rest]
+
+private theorem restore_events_eq {s t : Cpu} (sl : s.ms = none) (tl : t.ms = none)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    publicEvents powerRestore s = publicEvents powerRestore t := by
+  have afterPC : (releaseFrame s 104#64 4).rip = (releaseFrame t 104#64 4).rip := by
+    simp only [releaseFrame, pc]
+  have afterSP : (releaseFrame s 104#64 4).regs.get .rsp = (releaseFrame t 104#64 4).regs.get .rsp := by
+    simp only [releaseFrame, Regs.get_set_same, sp]
+  have rest := pops_events_eq returnSlots (s := releaseFrame s 104#64 4) (t := releaseFrame t 104#64 4)
+    sl tl afterPC afterSP (fun item present => by
+      simp [returnSlots] at present
+      rcases present with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)
+  simp only [powerRestore, returnCode, List.cons_append, publicEvents, pc, release_step _ _ _ sl, release_step _ _ _ tl, rest]
+  rfl
+
+theorem return_events_length (s : Cpu) : (returnEvents s).length = 9 := by
+  simp only [returnEvents, List.length_append, publicEvents_length]
+  decide +kernel
+
+theorem return_events_eq {s t : Cpu} (sl : s.ms = none) (tl : t.ms = none)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    returnEvents s = returnEvents t := by
+  have a := cleared_effect s sl
+  have b := cleared_effect t tl
+  have clearPC : (cleared s).rip = (cleared t).rip := by rw [a.2.1, b.2.1, pc]
+  have clearSP : (cleared s).regs.get .rsp = (cleared t).regs.get .rsp := by
+    simp only [a.1, b.1, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp), sp]
+  simp only [returnEvents, restore_events_eq a.2.2.2 b.2.2.2 clearPC clearSP, publicEvents, pc]
+  rfl
 
 end Crypto.Ed25519.FePow.X86_64

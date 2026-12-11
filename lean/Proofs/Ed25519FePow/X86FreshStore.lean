@@ -97,13 +97,21 @@ private theorem output_effect {base : Val} (c : Call base) (s : Cpu) (n : Nat) (
       rw [h.memory, dst, word, writes]
       simp [Nat.mul_comm]
 
+theorem emit_observed {base : Val} (c : Call base) (s : Cpu) (live : s.ms = none)
+    (stack : s.regs.get .rsp = localStack c.cpu) (dest : s.regs.get .rbx = (outputArea c.cpu).base)
+    (pc : s.rip = base + 204#64) (text : loaded instructions base s) :
+    LinkedReplay base c.auth s (Crypto.X25519.Mul.X86_64.publicEvents powerOutputCode s) (emitted s) ∧
+      Stored c s (emitted s) 4 := by
+  have out := output_effect c s 4 (by decide) stack dest live
+  exact ⟨fragment_observed (off := 204) (ops := powerOutputCode) (by decide +kernel)
+    pc text c.wrapperCode out.grants out.live, out⟩
+
 theorem emit {base : Val} (c : Call base) (s : Cpu) (live : s.ms = none)
     (stack : s.regs.get .rsp = localStack c.cpu) (dest : s.regs.get .rbx = (outputArea c.cpu).base)
     (pc : s.rip = base + 204#64) (text : loaded instructions base s) :
-    Path base c.auth s (emitted s) ∧ Stored c s (emitted s) 4 := by
-  have out := output_effect c s 4 (by decide) stack dest live
-  exact ⟨fragment_path (off := 204) (ops := powerOutputCode) (by decide +kernel)
-    pc text c.wrapperCode out.grants out.live, out⟩
+    Path base c.auth s (emitted s) ∧ Stored c s (emitted s) 4 :=
+  let h := emit_observed c s live stack dest pc text
+  ⟨⟨_, h.1⟩, h.2⟩
 
 theorem stored_value {base : Val} {c : Call base} {s t : Cpu} (h : Stored c s t 4) :
     fieldAt t (s.regs.get .rbx) = accumulator s := by

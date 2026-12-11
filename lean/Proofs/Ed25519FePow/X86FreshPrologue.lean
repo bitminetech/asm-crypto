@@ -10,7 +10,8 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid)
 open Crypto.HMACSHA256.X86_64 (saveSlots saveRegister run_save_registers savedBase savedOffset pushedMemory)
 open Crypto.Poly1305.X86_64 (DataGrants DataPermitted callerEnter callerStack enteredCaller
   entered_caller_state caller_enter_execution data_grants_append execute_append move move_effect)
-open Crypto.X86_64 (DataByte savedReg)
+open Crypto.X86_64 (DataByte Event savedReg)
+open Crypto.X25519.Mul.X86_64 (publicEvents publicEvents_append)
 
 private theorem pushes_granted (slots : List (GPR × Nat)) (access : Authority) (s : Cpu) (live : s.ms = none)
     (permitted : ∀ i < slots.length,
@@ -63,18 +64,21 @@ private theorem save_grants {base : Val} (c : Call base) : DataGrants c.auth pow
 def saved (s : Cpu) := execute powerSave s
 
 structure Prologue {base : Val} (c : Call base) (s : Cpu) : Prop where
-  path : Path base c.auth c.cpu s
+  observed : LinkedReplay base c.auth c.cpu (publicEvents powerSave c.cpu) s
   live : s.ms = none
   pc : s.rip = base + 14#64
   regs : s.regs = c.cpu.regs.set .rsp (localStack c.cpu)
   mem : s.mem = pushedMemory c.cpu 6
+
+theorem Prologue.path {base : Val} {c : Call base} {s : Cpu} (h : Prologue c s) :
+    Path base c.auth c.cpu s := ⟨_, h.observed⟩
 
 theorem prologue {base : Val} (c : Call base) : Prologue c (saved c.cpu) := by
   have out : saved c.cpu = enteredCaller c.cpu 104#64 4 :=
     caller_enter_execution c.cpu 104#64 4 c.live
   have ⟨live, pc, regs, mem⟩ := entered_caller_state c.cpu 104#64 4
   have awake : (saved c.cpu).ms = none := by rw [out, live, c.live]
-  refine ⟨fragment_path (off := 0) (ops := powerSave) (by decide +kernel) ?_ c.wrapper c.wrapperCode (save_grants c) awake,
+  refine ⟨fragment_observed (off := 0) (ops := powerSave) (by decide +kernel) ?_ c.wrapper c.wrapperCode (save_grants c) awake,
     awake, ?_, ?_, out ▸ mem⟩
   · rw [BitVec.add_zero]
     exact c.entry
@@ -110,10 +114,54 @@ theorem exchanged_effect (s : Cpu) (live : s.ms = none) :
     Regs.get_set_ne _ _ _ _ (by decide : GPR.rbx ≠ .rsi), BitVec.add_assoc]
   rfl
 
-theorem exchange_path {base : Val} {c : Call base} {s : Cpu} (h : Prologue c s) :
-    Path base c.auth s (exchanged s) := by
-  exact fragment_path (off := 14) (ops := [move .rbx .rdx, move .r13 .rsi])
+def exchangeCode := [move .rbx .rdx, move .r13 .rsi]
+
+theorem exchange_observed {base : Val} {c : Call base} {s : Cpu} (h : Prologue c s) :
+    LinkedReplay base c.auth s (publicEvents exchangeCode s) (exchanged s) := by
+  exact fragment_observed (off := 14) (ops := exchangeCode)
     (by decide +kernel) h.pc (h.path.keepsCode c.wrapperCode c.wrapper) c.wrapperCode
     ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩ ((congrArg Cpu.ms (exchanged_effect s h.live)).trans h.live)
+
+theorem exchange_path {base : Val} {c : Call base} {s : Cpu} (h : Prologue c s) :
+    Path base c.auth s (exchanged s) := ⟨_, exchange_observed h⟩
+
+private theorem pushes_events_eq (slots : List (GPR × Nat)) {s t : Cpu} (sl : s.ms = none) (tl : t.ms = none)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    let ops := slots.map fun (r, len) => ⟨.push .q (.reg r), len⟩
+    publicEvents ops s = publicEvents ops t ∧
+      (execute ops s).rip = (execute ops t).rip ∧ (execute ops s).regs.get .rsp = (execute ops t).regs.get .rsp := by
+  induction slots generalizing s t with
+  | nil => exact ⟨rfl, pc, sp⟩
+  | cons slot tail ih =>
+    let instr : Instr := ⟨.push .q (.reg slot.1), slot.2⟩
+    have a : step instr s = saveRegister s slot := run_save_registers [slot] s sl
+    have b : step instr t = saveRegister t slot := run_save_registers [slot] t tl
+    rcases ih (s := saveRegister s slot) (t := saveRegister t slot) sl tl
+        (by simp only [saveRegister, pc]) (by simp only [saveRegister, Regs.get_set_same, sp]) with
+      ⟨seen, donePC, doneSP⟩
+    refine ⟨?_, ?_, ?_⟩
+    · change (s.rip, instr, [⟨true, s.regs.get .rsp - 8#64, 8⟩]) ::
+          publicEvents (tail.map fun (r, len) => ⟨.push .q (.reg r), len⟩) (step instr s) =
+        (t.rip, instr, [⟨true, t.regs.get .rsp - 8#64, 8⟩]) ::
+          publicEvents (tail.map fun (r, len) => ⟨.push .q (.reg r), len⟩) (step instr t)
+      rw [pc, sp, a, b, seen]
+    · simpa only [List.map_cons, execute, List.foldl_cons, instr, a, b] using donePC
+    · simpa only [List.map_cons, execute, List.foldl_cons, instr, a, b] using doneSP
+
+theorem save_events_eq {s t : Cpu} (sl : s.ms = none) (tl : t.ms = none) (pc : s.rip = t.rip)
+    (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    publicEvents powerSave s = publicEvents powerSave t := by
+  obtain ⟨seen, afterPC, _⟩ := pushes_events_eq saveSlots sl tl pc sp
+  unfold powerSave callerEnter
+  rw [publicEvents_append, publicEvents_append, seen]
+  simp only [publicEvents]
+  rw [afterPC]
+  rfl
+
+theorem exchange_events_eq {s t : Cpu} (sl : s.ms = none) (tl : t.ms = none) (pc : s.rip = t.rip) :
+    publicEvents exchangeCode s = publicEvents exchangeCode t := by
+  change [(s.rip, move .rbx .rdx, []), ((step (move .rbx .rdx) s).rip, move .r13 .rsi, [])] =
+    [(t.rip, move .rbx .rdx, []), ((step (move .rbx .rdx) t).rip, move .r13 .rsi, [])]
+  rw [move_effect _ _ _ sl, move_effect _ _ _ tl, pc]
 
 end Crypto.Ed25519.FePow.X86_64
