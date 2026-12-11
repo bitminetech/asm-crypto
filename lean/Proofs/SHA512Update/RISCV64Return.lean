@@ -1,0 +1,101 @@
+import Proofs.SHA512Blocks.RISCV64UpdateTail
+import Proofs.SHA512Block.RISCV64SeedFinalizeFrame
+import Proofs.SHA512OneShot.RISCV64TailCopy
+import Proofs.SHA512OneShot.RISCV64UpdateControl
+
+namespace Crypto.SHA512Update.RISCV64
+
+open Crypto.Baseline (BorrowScope)
+open Crypto.RISCV64 (CPU Addr)
+open Crypto.HMACSHA256.RISCV64 (frameSlots frameSlot frameSlot_index)
+open Crypto.Poly1305.RISCV64 (execute callerLeave caller_return_slot caller_return_stack caller_return_pc
+  caller_return_memory frameSlotAddress savedOffset align_link)
+open Crypto.SHA512Block.RISCV64
+
+def returnReady (s : CPU) := execute seedFinalizeStatus s
+def finish (s : CPU) := execute (callerLeave 0) (returnReady s)
+
+structure ReturnPlacement (entry s : CPU) : Prop where
+  setup : SegmentAccess seedUpdateStatusImage seedFinalizeStatus s (returnReady s)
+  restore : SegmentAccess seedUpdateReturnImage (callerLeave 0) (returnReady s) (finish s)
+  stack : s.reg 2#5 = entry.reg 2#5 - 112#64
+  even : (entry.reg 1#5).toNat % 2 = 0
+  words : ∀ i : Fin 13, s.mem.read64 (s.reg 2#5 + BitVec.ofNat 64 (8 * i.val)) =
+    entry.reg (frameSlot i.val).register
+
+structure ReturnResult (entry s out : CPU) : Prop where
+  pc : out.pc = entry.reg 1#5
+  stack : out.reg 2#5 = entry.reg 2#5
+  status : out.reg 10#5 = 0#64
+  saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = entry.reg (frameSlot i.val).register
+  memory : out.mem = s.mem
+
+theorem return_exact {scope : BorrowScope} {entry s : CPU} (g : ReturnPlacement entry s) :
+    ScopedSeedPhase scope s (finish s) ∧ ReturnResult entry s (finish s) := by
+  let a := returnReady s
+  have one := ScopedSeedPhase.segment (scope := scope) g.setup
+    status_checked.1 status_checked.2 seedUpdateStatus_decode
+  have two := ScopedSeedPhase.segment (scope := scope) g.restore
+    tail_checked.1 tail_checked.2 seedUpdateTail_decode
+  have stat := seedFinalizeStatus_effect s
+  have sp : a.reg 2#5 = s.reg 2#5 := stat.2.1
+  have ram : a.mem = s.mem := stat.2.2.1
+  have slot (i : Fin 13) : a.mem.read64 (frameSlotAddress 0 a (frameSlot i.val)) =
+      entry.reg (frameSlot i.val).register := by
+    unfold frameSlotAddress savedOffset
+    rw [sp, ram, frameSlot_index i, Nat.zero_add]
+    exact g.words i
+  have link : a.mem.read64 (a.reg 2#5 + BitVec.ofNat 64 0) = entry.reg 1#5 := by
+    rw [ram, sp]
+    exact g.words ⟨0, by decide⟩
+  refine ⟨one.trans two, ?_, ?_, (callerLeave_keeps_status a 0).trans stat.1, ?_,
+    (caller_return_memory 0 a).trans ram⟩
+  · exact (caller_return_pc 0 a).trans ((congrArg (· &&& ~~~(1#64)) link).trans (align_link _ g.even))
+  · rw [show (finish s).reg 2#5 = _ from caller_return_stack 0 a, sp, g.stack]
+    exact BitVec.sub_add_cancel _ _
+  · intro i
+    have member : frameSlot i.val ∈ frameSlots := by
+      rw [show frameSlots = (List.range 13).map frameSlot by decide +kernel]
+      exact List.mem_map.mpr ⟨i.val, List.mem_range.mpr i.isLt, rfl⟩
+    exact (caller_return_slot 0 a _ member).trans (slot i)
+
+open Crypto.SHA512Blocks.RISCV64.Caller (tailStart tailEnd tailReturned UpdateTailPlacement updateTail_borrowed)
+open Crypto.SHA512OneShot.RISCV64 (tailCopySetup_effect runTailCopy_result)
+
+theorem tail_returns {scope : BorrowScope} {entry s : CPU} {n : Nat}
+    (plan : UpdateTailPlacement s n) (fit : n ≤ 127)
+    (count : (tailStart s).reg 6#5 = BitVec.ofNat 64 n)
+    (apart : ∀ i < n, n ≤ ((tailStart s).reg 9#5 + BitVec.ofNat 64 i - (tailStart s).reg 7#5).toNat)
+    (stack : (tailEnd s n).reg 2#5 = entry.reg 2#5 - 112#64)
+    (even : (entry.reg 1#5).toNat % 2 = 0)
+    (save : ∀ i : Fin 13, (tailEnd s n).mem.read64 ((tailEnd s n).reg 2#5 + BitVec.ofNat 64 (8 * i.val)) =
+      entry.reg (frameSlot i.val).register) :
+    let out := tailReturned s n
+    ScopedSeedPhase scope s out ∧ ReturnResult entry (tailEnd s n) out ∧
+      (∀ i : Fin n, out.mem.read8 (s.reg 8#5 + 72#64 + BitVec.ofNat 64 i.val) =
+        s.mem.read8 (s.reg 9#5 + BitVec.ofNat 64 i.val)) ∧
+      (∀ p, n ≤ (p - (s.reg 8#5 + 72#64)).toNat → out.mem.cells p = s.mem.cells p) := by
+  have body := runTailCopy_result (tailStart s) n (by omega) count apart n (Nat.le_refl n)
+  have prep := tailCopySetup_effect s
+  have dst : (tailStart s).reg 7#5 = s.reg 8#5 + 72#64 := prep.destination
+  have src : (tailStart s).reg 9#5 = s.reg 9#5 := prep.source
+  have mem : (tailStart s).mem = s.mem := prep.memory
+  have guard : (tailEnd s n).mem = (runSeedCopy (tailStart s) n).mem := by
+    unfold tailEnd
+    change (seedCopyGuard.step (runSeedCopy (tailStart s) n)).mem = _
+    unfold seedCopyGuard
+    change ((if _ then _ else _) : CPU).mem = _
+    split <;> rfl
+  have atEnd : ReturnPlacement entry (tailEnd s n) := ⟨plan.status, plan.restore, stack, even, save⟩
+  have exit := (return_exact (scope := scope) atEnd).2
+  refine ⟨updateTail_borrowed plan, exit, ?_, ?_⟩
+  · intro i
+    have byte := body.copied i.val i.isLt
+    rw [dst, src, mem] at byte
+    exact (congrArg (fun m : Arm64.Memory => m.read8 _) (exit.memory.trans guard)).trans byte
+  · intro p outside
+    have same := body.outside p
+    rw [dst, mem] at same
+    exact (congrArg (fun m : Arm64.Memory => m.cells p) (exit.memory.trans guard)).trans (same outside)
+
+end Crypto.SHA512Update.RISCV64
