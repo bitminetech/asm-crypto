@@ -127,12 +127,12 @@ theorem return_matched {a b : BorrowScope} {entryS entryT s t : CPU}
     (ls : ReturnPlacement entryS s) (lt : ReturnPlacement entryT t)
     (rs : ScopedPermissions a s.mem) (rt : ScopedPermissions b t.mem)
     (same : PublicFlow [0, 2] s t) :
-    ∃ es, BorrowedSailTrace a.protected s es (finish s) ∧ BorrowedSailTrace b.protected t es (finish t) := by
+    ∃ es, BorrowedSailTrace a.protected s es (finish s) ∧ BorrowedSailTrace b.protected t es (finish t) ∧ es.length ≤ 32 := by
   let known := (publicPath seedFinalizeStatus [0, 2]).getD []
   have shape : (callerLeave 0).dropLast ++ [scalar .ret 2] = callerLeave 0 := by decide +kernel
   have flow : publicPath seedFinalizeStatus [0, 2] = some known := by decide +kernel
   have subset : ∀ r, r ∈ ([0, 2] : List Crypto.RISCV64.Reg) → r ∈ known := by decide +kernel
-  obtain ⟨_, fs, ft, after, _⟩ := borrowedSegment_matchedPublic_count ls.setup lt.setup rs rt
+  obtain ⟨_, fs, ft, after, statusCost⟩ := borrowedSegment_matchedPublic_count ls.setup lt.setup rs rt
     status_checked.1 status_checked.2 seedUpdateStatus_decode flow same
   have knownExit : PublicFlow [0, 2] (returnReady s) (returnReady t) :=
     ⟨after.pc, fun r h => after.regs r (subset r h)⟩
@@ -143,6 +143,8 @@ theorem return_matched {a b : BorrowScope} {entryS entryT s t : CPU}
     seedUpdateTail_decode (rs.preserved fs.permissions)
   have right := borrowedSegment_observed lt.restore tail_checked.1 tail_checked.2
     seedUpdateTail_decode (rt.preserved ft.permissions)
-  exact ⟨_, fs.append left, ft.append (seen.symm ▸ right)⟩
+  refine ⟨_, fs.append left, ft.append (seen.symm ▸ right), ?_⟩
+  rw [List.length_append, statusCost, Crypto.Ed25519.PublicKey.RISCV64.observePolyCode_length]
+  decide +kernel
 
 end Crypto.SHA512Update.RISCV64

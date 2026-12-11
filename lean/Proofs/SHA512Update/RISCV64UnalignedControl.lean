@@ -152,17 +152,20 @@ theorem slow_copy_matched {a b : BorrowScope} {s t : CPU} (left : UnalignedPlace
     (same : PublicFlow copyKnown s t) (n : Nat) (bound : n ≤ 128) :
     ∃ es, BorrowedSailTrace a.protected s es (unalignedPrefix s n) ∧
       BorrowedSailTrace b.protected t es (unalignedPrefix t n) ∧
-      PublicFlow copyKnown (unalignedPrefix s n) (unalignedPrefix t n) := by
+      PublicFlow copyKnown (unalignedPrefix s n) (unalignedPrefix t n) ∧ es.length ≤ 16 * n := by
   have flow : publicPath unalignedByte copyKnown = some copiedKnown := by decide +kernel
   have retained : ∀ r ∈ copyKnown, r ∈ copiedKnown := by decide +kernel
   induction n with
-  | zero => exact ⟨[], .nil _, .nil _, same⟩
+  | zero => exact ⟨[], .nil _, .nil _, same, by simp⟩
   | succ i ih =>
-    obtain ⟨_, oldS, oldT, valid⟩ := ih (by omega)
-    obtain ⟨_, byteS, byteT, control, _⟩ := borrowedSegment_matchedPublic_count
+    obtain ⟨_, oldS, oldT, valid, pastCost⟩ := ih (by omega)
+    obtain ⟨_, byteS, byteT, control, byteCost⟩ := borrowedSegment_matchedPublic_count
       (left.byte i (by omega)) (right.byte i (by omega)) (rs.preserved oldS.permissions)
       (rt.preserved oldT.permissions) unaligned_checked.1 unaligned_checked.2 unalignedByte_decode flow valid
-    exact ⟨_, oldS.append byteS, oldT.append byteT, ⟨control.pc, fun r h => control.regs r (retained r h)⟩⟩
+    refine ⟨_, oldS.append byteS, oldT.append byteT, ⟨control.pc, fun r h => control.regs r (retained r h)⟩, ?_⟩
+    simp only [List.length_append, byteCost]
+    have : unalignedByte.length ≤ 16 := by decide +kernel
+    omega
 
 set_option maxRecDepth 8192 in
 theorem slow_round_matched {a b : BorrowScope} {base : Addr} {s t : CPU}
@@ -170,7 +173,7 @@ theorem slow_round_matched {a b : BorrowScope} {base : Addr} {s t : CPU}
     (rs : ScopedPermissions a s.mem) (rt : ScopedPermissions b t.mem)
     (same : PublicFlow slowKnown s t) :
     ∃ es, BorrowedSailTrace a.protected s es (slowNext s) ∧ BorrowedSailTrace b.protected t es (slowNext t) ∧
-      PublicFlow slowKnown (slowNext s) (slowNext t) := by
+      PublicFlow slowKnown (slowNext s) (slowNext t) ∧ es.length ≤ 19000 := by
   have gateFlow : publicPath slowGate slowKnown = some gatedKnown := by decide +kernel
   have setupFlow : publicPath slowSetup gatedKnown = some setupKnown := by decide +kernel
   have known : ∀ r ∈ copyKnown, r ∈ setupKnown := by decide +kernel
@@ -178,24 +181,24 @@ theorem slow_round_matched {a b : BorrowScope} {base : Addr} {s t : CPU}
     by decide +kernel
   have coreKnown : ∀ r ∈ ([0, 2, 8] : List Reg), r ∈ (publicPath slowAdvance copyKnown).getD [] :=
     by decide +kernel
-  obtain ⟨_, gateS, gateT, check, _⟩ := borrowedSegment_matchedPublic_count left.gate right.gate
+  obtain ⟨_, gateS, gateT, check, gateCost⟩ := borrowedSegment_matchedPublic_count left.gate right.gate
     rs rt slowGate_checked.1 slowGate_checked.2 slowGate_decode gateFlow same
-  obtain ⟨_, setupS, setupT, setup, _⟩ := borrowedSegment_matchedPublic_count left.setup right.setup
+  obtain ⟨_, setupS, setupT, setup, setupCost⟩ := borrowedSegment_matchedPublic_count left.setup right.setup
     (rs.preserved gateS.permissions) (rt.preserved gateT.permissions) slowSetup_checked.1 slowSetup_checked.2
     slowSetup_decode setupFlow check
   have ss := gateS.append setupS
   have st := gateT.append setupT
-  obtain ⟨_, bytesS, bytesT, afterCopy⟩ := slow_copy_matched left.copy right.copy
+  obtain ⟨_, bytesS, bytesT, afterCopy, copyCost⟩ := slow_copy_matched left.copy right.copy
     (rs.preserved ss.permissions) (rt.preserved st.permissions) ⟨setup.pc, fun r h => setup.regs r (known r h)⟩
     128 (by decide)
   have copyS := ss.append bytesS
   have copyT := st.append bytesT
-  obtain ⟨_, advS, advT, afterAdv, _⟩ := borrowedSegment_matchedPublic_count left.advance right.advance
+  obtain ⟨_, advS, advT, afterAdv, advCost⟩ := borrowedSegment_matchedPublic_count left.advance right.advance
     (rs.preserved copyS.permissions) (rt.preserved copyT.permissions) slowAdvance_checked.1 slowAdvance_checked.2
     slowAdvance_decode advanceFlow afterCopy
   have startS := copyS.append advS
   have startT := copyT.append advT
-  obtain ⟨_, coreS, coreT, _⟩ := BufferSite.unaligned.compression_matched left.compress.args right.compress.args
+  obtain ⟨_, coreS, coreT, coreCost⟩ := BufferSite.unaligned.compression_matched left.compress.args right.compress.args
     left.compress.dispatch right.compress.dispatch left.compress.compressor right.compress.compressor
     (rs.preserved startS.permissions) (rt.preserved startT.permissions) ⟨afterAdv.pc, fun r h => afterAdv.regs r (coreKnown r h)⟩
   have callS := startS.append coreS
@@ -214,15 +217,18 @@ theorem slow_round_matched {a b : BorrowScope} {base : Addr} {s t : CPU}
   rw [← events] at backT
   have x := slow_control_effect left
   have y := slow_control_effect right
-  refine ⟨_, callS.append backS, callT.append backT, x.pc.trans (same.pc.trans y.pc.symm), ?_⟩
-  intro r h
-  simp only [slowKnown, List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl | rfl | rfl
-  · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
-  · exact x.stack.trans ((same.regs 2 (by decide)).trans y.stack.symm)
-  · exact x.context.trans ((same.regs 8 (by decide)).trans y.context.symm)
-  · exact x.source.trans ((congrArg (· + 128#64) (same.regs 9 (by decide))).trans y.source.symm)
-  · exact x.remaining.trans ((congrArg (· - 128#64) (same.regs 18 (by decide))).trans y.remaining.symm)
+  refine ⟨_, callS.append backS, callT.append backT, ⟨x.pc.trans (same.pc.trans y.pc.symm), ?_⟩, ?_⟩
+  · intro r h
+    simp only [slowKnown, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl | rfl
+    · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
+    · exact x.stack.trans ((same.regs 2 (by decide)).trans y.stack.symm)
+    · exact x.context.trans ((same.regs 8 (by decide)).trans y.context.symm)
+    · exact x.source.trans ((congrArg (· + 128#64) (same.regs 9 (by decide))).trans y.source.symm)
+    · exact x.remaining.trans ((congrArg (· - 128#64) (same.regs 18 (by decide))).trans y.remaining.symm)
+  · simp only [List.length_append, gateCost, setupCost, advCost, Crypto.Ed25519.PublicKey.RISCV64.observePolyCode_length]
+    have : slowGate.length + slowSetup.length + slowAdvance.length + slowBack.length ≤ 482 := by decide +kernel
+    omega
 
 def slowRounds (s : CPU) : Nat → CPU
   | 0 => s
@@ -233,13 +239,15 @@ theorem slow_rounds_matched {a b : BorrowScope} {base : Addr} {s t : CPU} (n : N
     (rs : ScopedPermissions a s.mem) (rt : ScopedPermissions b t.mem)
     (same : PublicFlow slowKnown s t) :
     ∃ es, BorrowedSailTrace a.protected s es (slowRounds s n) ∧
-      BorrowedSailTrace b.protected t es (slowRounds t n) ∧ PublicFlow slowKnown (slowRounds s n) (slowRounds t n) := by
+      BorrowedSailTrace b.protected t es (slowRounds t n) ∧ PublicFlow slowKnown (slowRounds s n) (slowRounds t n) ∧ es.length ≤ 19000 * n := by
   induction n with
-  | zero => exact ⟨[], .nil _, .nil _, same⟩
+  | zero => exact ⟨[], .nil _, .nil _, same, by simp⟩
   | succ i ih =>
-    obtain ⟨_, frontS, frontT, ready⟩ := ih (fun j h => left j (by omega)) (fun j h => right j (by omega))
-    obtain ⟨_, moveS, moveT, done⟩ := slow_round_matched (left i (by omega)) (right i (by omega))
+    obtain ⟨_, frontS, frontT, ready, pastCost⟩ := ih (fun j h => left j (by omega)) (fun j h => right j (by omega))
+    obtain ⟨_, moveS, moveT, done, moveCost⟩ := slow_round_matched (left i (by omega)) (right i (by omega))
       (rs.preserved frontS.permissions) (rt.preserved frontT.permissions) ready
-    exact ⟨_, frontS.append moveS, frontT.append moveT, done⟩
+    refine ⟨_, frontS.append moveS, frontT.append moveT, done, ?_⟩
+    simp only [List.length_append]
+    omega
 
 end Crypto.SHA512Update.RISCV64

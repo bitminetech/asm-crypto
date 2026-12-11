@@ -16,18 +16,18 @@ theorem serial_matched {base s t m n ex ey}
       BorrowedSailTrace (updateScope base t ey).protected t events outT := by
   by_cases empty : fill s = 0#64
   · by_cases short : freshCount s = 0#64
-    · obtain ⟨events, ls, lt⟩ := fresh_short_matched left right pub empty short
+    · obtain ⟨events, ls, lt, _⟩ := fresh_short_matched left right pub empty short
       exact ⟨events, _, _, ls, lt⟩
-    · obtain ⟨events, ls, lt⟩ := fresh_direct_matched left right pub empty short
+    · obtain ⟨events, ls, lt, _⟩ := fresh_direct_matched left right pub empty short
       exact ⟨events, _, _, ls, lt⟩
   · by_cases smaller : (fill s).toNat + m.bytes.size < 128
-    · obtain ⟨events, ls, lt⟩ := partial_refill_matched left right pub empty smaller
+    · obtain ⟨events, ls, lt, _⟩ := partial_refill_matched left right pub empty smaller
       exact ⟨events, _, _, ls, lt⟩
     · have enough := Nat.le_of_not_gt smaller
       by_cases aligned : (s.reg 11#5 + BitVec.ofNat 64 (m.offset + refillCount s)) &&& 7#64 = 0#64
-      · obtain ⟨events, ls, lt⟩ := aligned_refill_matched left right pub empty enough aligned fitS fitT
+      · obtain ⟨events, ls, lt, _⟩ := aligned_refill_matched left right pub empty enough aligned fitS fitT
         exact ⟨events, _, _, ls, lt⟩
-      · obtain ⟨events, ls, lt⟩ := unaligned_refill_matched left right pub empty enough aligned fitS fitT
+      · obtain ⟨events, ls, lt, _⟩ := unaligned_refill_matched left right pub empty enough aligned fitS fitT
         exact ⟨events, _, _, ls, lt⟩
 
 theorem scheduled_matched {base s t m n ex ey}

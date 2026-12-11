@@ -102,10 +102,10 @@ theorem tail_return_matched {a b : BorrowScope} {entryS entryT s t : CPU} {n : N
     (spS : (tailEnd s n).reg 2#5 = s.reg 2#5) (spT : (tailEnd t n).reg 2#5 = t.reg 2#5)
     (pc : (tailEnd s n).pc = (tailEnd t n).pc) :
     ∃ es, BorrowedSailTrace a.protected s es (tailReturned s n) ∧
-      BorrowedSailTrace b.protected t es (tailReturned t n) := by
+      BorrowedSailTrace b.protected t es (tailReturned t n) ∧ es.length ≤ 32 * n + 48 := by
   have flow : publicPath seedUpdateCopySetup slowKnown = some ((publicPath seedUpdateCopySetup slowKnown).getD []) :=
     by decide +kernel
-  obtain ⟨_, startS, startT, publicState, _⟩ := borrowedSegment_matchedPublic_count left.setup right.setup rs rt
+  obtain ⟨_, startS, startT, publicState, setupCost⟩ := borrowedSegment_matchedPublic_count left.setup right.setup rs rt
     copySetup_checked.1 copySetup_checked.2 copySetup_decode flow same
   have x := tailCopySetup_effect s
   have y := tailCopySetup_effect t
@@ -120,7 +120,7 @@ theorem tail_return_matched {a b : BorrowScope} {entryS entryT s t : CPU} {n : N
     · exact x.source.trans ((same.regs 9 (by decide)).trans y.source.symm)
   let cs : TailCopyPlacement (tailStart s) n := ⟨fun i => left.guard i.val (by omega), fun i => left.move i.val i.isLt⟩
   let ct : TailCopyPlacement (tailStart t) n := ⟨fun i => right.guard i.val (by omega), fun i => right.move i.val i.isLt⟩
-  obtain ⟨_, copyS, copyT, _⟩ := tailCopy_sailTracePublic n cs ct
+  obtain ⟨_, copyS, copyT, copyCost⟩ := tailCopy_sailTracePublic n cs ct
     (rs.preserved startS.permissions) (rt.preserved startT.permissions) copyPublic
   have upS := startS.append copyS
   have upT := startT.append copyT
@@ -130,9 +130,12 @@ theorem tail_return_matched {a b : BorrowScope} {entryS entryT s t : CPU} {n : N
     rcases h with rfl | rfl
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact spS.trans ((same.regs 2 (by decide)).trans spT.symm)
-  obtain ⟨_, rs', rt'⟩ := return_matched endS endT
+  obtain ⟨_, rs', rt', retCost⟩ := return_matched endS endT
     (rs.preserved upS.permissions) (rt.preserved upT.permissions) compare
-  exact ⟨_, upS.append rs', upT.append rt'⟩
+  refine ⟨_, upS.append rs', upT.append rt', ?_⟩
+  simp only [List.length_append, setupCost]
+  have : seedUpdateCopySetup.length ≤ 15 := by decide +kernel
+  omega
 
 private theorem tail_exit_geometry {base : Addr} {entry s : CPU} {n : Nat} (g : SlowFinish base entry s n) :
     (tailEnd (slowExit s) n).pc = base + 190#64 ∧
@@ -178,7 +181,7 @@ theorem slow_exit_matched {base : Addr} {a b : BorrowScope} {entryS entryT s t :
     ⟨right.tail.status, right.tail.restore, right.stack, right.even, right.words⟩
   obtain ⟨ps, spS⟩ := tail_exit_geometry left
   obtain ⟨pt, spT⟩ := tail_exit_geometry right
-  obtain ⟨_, ls, lt⟩ := tail_return_matched left.tail right.tail closeS closeT
+  obtain ⟨_, ls, lt, _⟩ := tail_return_matched left.tail right.tail closeS closeT
     (rs.preserved gs.permissions) (rt.preserved gt.permissions) ⟨exit.pc, fun r h => exit.regs r (subset r h)⟩
     spS spT (ps.trans pt.symm)
   exact ⟨_, gs.append ls, gt.append lt⟩

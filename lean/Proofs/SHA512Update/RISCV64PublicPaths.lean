@@ -47,7 +47,7 @@ theorem tail_site_matched {base s t u v m n ex ey x y count before}
     (src : s.reg 11#5 + BitVec.ofNat 64 (m.offset + x) = t.reg 11#5 + BitVec.ofNat 64 (n.offset + y))
     (len : u.reg 18#5 = v.reg 18#5) :
     ∃ events, BorrowedSailTrace (updateScope base s ex).protected s events (tailReturned u count) ∧
-      BorrowedSailTrace (updateScope base t ey).protected t events (tailReturned v count) := by
+      BorrowedSailTrace (updateScope base t ey).protected t events (tailReturned v count) ∧ events.length ≤ before.length + 32 * count + 48 := by
   have xs := left.tail_admission ls ps
   have yt := right.tail_admission lt pt
   have stack : u.reg 2#5 = v.reg 2#5 := ls.stack.trans ((congrArg (· - 112#64) pub.stack).trans lt.stack.symm)
@@ -58,10 +58,12 @@ theorem tail_site_matched {base s t u v m n ex ey x y count before}
   have closeT : ReturnPlacement t (tailEnd v count) :=
     ⟨yt.plan.status, yt.plan.restore, yt.stack, right.returnEven, yt.saved⟩
   have pc := xs.cursor.trans ((congrArg (· + 28#64) flow.pc).trans yt.cursor.symm)
-  obtain ⟨_, tailS, tailT⟩ := tail_return_matched xs.plan yt.plan closeS closeT
+  obtain ⟨_, tailS, tailT, retCost⟩ := tail_return_matched xs.plan yt.plan closeS closeT
     (left.permissions.preserved ps.permissions) (right.permissions.preserved pt.permissions)
     flow (xs.stack.trans ls.stack.symm) (yt.stack.trans lt.stack.symm) pc
-  exact ⟨_, ps.append tailS, pt.append tailT⟩
+  refine ⟨_, ps.append tailS, pt.append tailT, ?_⟩
+  simp only [List.length_append]
+  omega
 
 private theorem CallerMemory.fresh_short_site {base s message extent}
     (c : CallerMemory base s message extent) (fresh : fill s = 0#64) (short : freshCount s = 0#64) :
@@ -91,17 +93,18 @@ theorem fresh_short_matched {base s t m n ex ey}
     (left : CallerMemory base s m ex) (right : CallerMemory base t n ey) (pub : PublicEntry s t)
     (fresh : fill s = 0#64) (short : freshCount s = 0#64) :
     ∃ events, BorrowedSailTrace (updateScope base s ex).protected s events (tailReturned (afterGate s) (messageCount s).toNat) ∧
-      BorrowedSailTrace (updateScope base t ey).protected t events (tailReturned (afterGate t) (messageCount t).toNat) := by
+      BorrowedSailTrace (updateScope base t ey).protected t events (tailReturned (afterGate t) (messageCount t).toNat) ∧
+      events.length ≤ 32 * (messageCount s).toNat + 84 := by
   have freshT : fill t = 0#64 := pub.filled ▸ fresh
   have shortT : freshCount t = 0#64 := by simpa only [freshCount, pub.length] using short
-  obtain ⟨_, ps, pt, _⟩ := fresh_prefix_matched left right pub fresh freshT
+  obtain ⟨_, ps, pt, prefixCost⟩ := fresh_prefix_matched left right pub fresh freshT
   obtain ⟨_, _, _, _, _, xl, _⟩ := gate_from_fresh (scope := updateScope base s ex) left.opening fresh (left.fresh_gate_admission fresh)
   obtain ⟨_, _, _, _, _, yl, _⟩ := gate_from_fresh (scope := updateScope base t ey) right.opening freshT (right.fresh_gate_admission freshT)
   have same := congrArg BitVec.toNat pub.length
   have lt : TailSite base t (afterGate t) n 0 (messageCount s).toNat := same.symm ▸ right.fresh_short_site freshT shortT
-  obtain ⟨events, xs, yt⟩ := tail_site_matched left right pub (left.fresh_short_site fresh short) lt ps pt
+  obtain ⟨events, xs, yt, tailCost⟩ := tail_site_matched left right pub (left.fresh_short_site fresh short) lt ps pt
     (pub.payload left right rfl) (xl.trans (pub.length.trans yl.symm))
-  exact ⟨events, xs, same ▸ yt⟩
+  exact ⟨events, xs, same ▸ yt, by omega⟩
 
 theorem refill_public {base s t m n ex ey}
     (left : CallerMemory base s m ex) (right : CallerMemory base t n ey)
@@ -124,14 +127,14 @@ theorem partial_refill_matched {base s t m n ex ey}
     (left : CallerMemory base s m ex) (right : CallerMemory base t n ey) (pub : PublicEntry s t)
     (active : fill s ≠ 0#64) (short : (fill s).toNat + m.bytes.size < 128) :
     ∃ events, BorrowedSailTrace (updateScope base s ex).protected s events (finish (afterRefill s)) ∧
-      BorrowedSailTrace (updateScope base t ey).protected t events (finish (afterRefill t)) := by
+      BorrowedSailTrace (updateScope base t ey).protected t events (finish (afterRefill t)) ∧ events.length ≤ 32 * refillCount s + 112 := by
   have activeT : fill t ≠ 0#64 := pub.filled ▸ active
   have shortT : (fill t).toNat + n.bytes.size < 128 := by
     simpa only [pub.filled, pub.messageBytes left right] using short
   have count := pub.refillLength left right
   have planT : RefillPlan base (described t) (refillCount s) := count.symm ▸ right.refill_plan activeT
-  obtain ⟨_, ps, pt, _⟩ := prefix_matched left right pub
-  obtain ⟨_, xs, yt⟩ := refill_routed_matched (left.refill_plan active) planT
+  obtain ⟨_, ps, pt, prefixCost⟩ := prefix_matched left right pub
+  obtain ⟨_, xs, yt, copyCost⟩ := refill_routed_matched (left.refill_plan active) planT
     (left.permissions.preserved ps.permissions) (right.permissions.preserved pt.permissions) (refill_public left right pub)
   have ss := ps.append xs
   have tt := pt.append (count ▸ yt)
@@ -149,9 +152,11 @@ theorem partial_refill_matched {base s t m n ex ey}
     rcases h with rfl | rfl
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact x.frame.trans ((congrArg (· - 112#64) pub.stack).trans y.frame.symm)
-  obtain ⟨_, ls, lt⟩ := return_matched l r (left.permissions.preserved ss.permissions)
+  obtain ⟨_, ls, lt, retCost⟩ := return_matched l r (left.permissions.preserved ss.permissions)
     (right.permissions.preserved tt.permissions) flow
-  exact ⟨_, ss.append ls, tt.append lt⟩
+  refine ⟨_, ss.append ls, tt.append lt, ?_⟩
+  simp only [List.length_append]
+  omega
 
 
 theorem direct_public {s t : CPU} (pc : s.pc = t.pc) (stack : s.reg 2#5 = t.reg 2#5)
@@ -174,11 +179,12 @@ theorem fresh_direct_matched {base s t m n ex ey}
     (left : CallerMemory base s m ex) (right : CallerMemory base t n ey) (pub : PublicEntry s t)
     (fresh : fill s = 0#64) (active : freshCount s ≠ 0#64) :
     ∃ events, BorrowedSailTrace (updateScope base s ex).protected s events (tailReturned (freshEnd s) (freshResidual s)) ∧
-      BorrowedSailTrace (updateScope base t ey).protected t events (tailReturned (freshEnd t) (freshResidual t)) := by
+      BorrowedSailTrace (updateScope base t ey).protected t events (tailReturned (freshEnd t) (freshResidual t)) ∧
+      events.length ≤ 16400 * (freshCount s).toNat + 32 * freshResidual s + 155 := by
   have freshT : fill t = 0#64 := pub.filled ▸ fresh
   have count : freshCount s = freshCount t := by simp only [freshCount, pub.length]
   have activeT : freshCount t ≠ 0#64 := count ▸ active
-  obtain ⟨_, ps, pt, _⟩ := fresh_prefix_matched left right pub fresh freshT
+  obtain ⟨_, ps, pt, prefixCost⟩ := fresh_prefix_matched left right pub fresh freshT
   have x := left.fresh_direct fresh active
   have y := right.fresh_direct freshT activeT
   obtain ⟨_, pcS, stackS, ctxS, srcS, lenS, numS⟩ :=
@@ -189,7 +195,7 @@ theorem fresh_direct_matched {base s t m n ex ey}
   have number := numS.trans (count.trans numT.symm)
   have flow := direct_public position (stackS.trans ((congrArg (· - 112#64) pub.stack).trans stackT.symm))
     (ctxS.trans (pub.context.trans ctxT.symm)) (srcS.trans (pub.source.trans srcT.symm)) number
-  obtain ⟨events, ls, lt, _⟩ := direct_compression_matched x.dispatch y.dispatch
+  obtain ⟨events, ls, lt, coreCost⟩ := direct_compression_matched x.dispatch y.dispatch
     (left.permissions.preserved ps.permissions) (right.permissions.preserved pt.permissions) flow
   have xPath : BorrowedSailTrace (updateScope base s ex).protected (afterGate s) events (freshEnd s) := by
     simpa only [numS] using ls
@@ -203,8 +209,11 @@ theorem fresh_direct_matched {base s t m n ex ey}
     lx.trans (lenS.trans (pub.length.trans (lenT.symm.trans ly.symm)))
   have residual : freshResidual s = freshResidual t := congrArg (fun z : Addr => z.toNat % 128) pub.length
   have tailT : TailSite base t (freshEnd t) n (freshBytes t) (freshResidual s) := residual.symm ▸ y.tail
-  obtain ⟨es, one, two⟩ := tail_site_matched left right pub x.tail tailT (ps.append xPath) (pt.append yPath)
+  obtain ⟨es, one, two, tailCost⟩ := tail_site_matched left right pub x.tail tailT (ps.append xPath) (pt.append yPath)
     (pub.payload left right (congrArg (fun z : Addr => 128 * z.toNat) count)) remain
-  exact ⟨es, one, residual ▸ two⟩
+  rw [numS] at coreCost
+  change events.length ≤ 16400 * (freshCount s).toNat + 71 at coreCost
+  simp only [List.length_append] at tailCost
+  exact ⟨es, one, residual ▸ two, by omega⟩
 
 end Crypto.SHA512Update.RISCV64

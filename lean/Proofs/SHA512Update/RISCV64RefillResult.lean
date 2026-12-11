@@ -47,7 +47,7 @@ theorem CallerMemory.refill_result {base s message extent}
   obtain ⟨_, frontPath⟩ := BorrowedPhase.fromPoly (front c.permissions)
   have flow : PublicFlow refillKnown t t := ⟨rfl, fun _ _ => rfl⟩
   have rights := c.permissions.preserved frontPath.permissions
-  obtain ⟨_, middle, _⟩ := refill_routed_matched plan plan rights rights flow
+  obtain ⟨_, middle, _, _⟩ := refill_routed_matched plan plan rights rights flow
   obtain ⟨fx, pc⟩ := refill_routed_effect plan
   change RefillCopyResult t stage n at fx
   change stage.pc = _ at pc

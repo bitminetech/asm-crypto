@@ -138,7 +138,7 @@ theorem refill_setup_matched {a b : BorrowScope} {s t : CPU}
     (same : PublicFlow refillKnown s t) :
     ∃ es, BorrowedSailTrace a.protected s es (refillCopyStart s) ∧
       BorrowedSailTrace b.protected t es (refillCopyStart t) ∧
-      PublicFlow [0, 2, 6, 7, 9] (refillCopyStart s) (refillCopyStart t) := by
+      PublicFlow [0, 2, 6, 7, 9] (refillCopyStart s) (refillCopyStart t) ∧ es.length ≤ 32 := by
   have selFlow : publicPath refillSelect comparedKnown = some selectedKnown := by decide +kernel
   have argFlow : publicPath refillArgs comparedKnown = some preparedKnown := by decide +kernel
   have known : ∀ r : Reg, r ∈ comparedKnown → r ∈ selectedKnown := by decide +kernel
@@ -170,34 +170,41 @@ theorem refill_setup_matched {a b : BorrowScope} {s t : CPU}
   rw [← observations] at ct
   have prep : ∃ es, BorrowedSailTrace a.protected s es (refillSelected s) ∧
       BorrowedSailTrace b.protected t es (refillSelected t) ∧
-      PublicFlow comparedKnown (refillSelected s) (refillSelected t) := by
+      PublicFlow comparedKnown (refillSelected s) (refillSelected t) ∧ es.length ≤ 16 := by
     by_cases h : (s.reg 18#5).toNat < (room s).toNat
     · have k := both.mp h
-      obtain ⟨_, ls, lt, finish, _⟩ := borrowedSegment_matchedPublic_count (left.select h) (right.select k)
+      obtain ⟨_, ls, lt, finish, selectCost⟩ := borrowedSegment_matchedPublic_count (left.select h) (right.select k)
         (rs.preserved cs.permissions) (rt.preserved ct.permissions)
         refill_checked.2.1.1 refill_checked.2.1.2 refillSelect_decode selFlow test
       simpa only [refillSelected, if_pos h, if_pos k] using
         (show ∃ es, BorrowedSailTrace a.protected s es (execute refillSelect (execute refillCompare s)) ∧
           BorrowedSailTrace b.protected t es (execute refillSelect (execute refillCompare t)) ∧ _ from
-          ⟨_, cs.append ls, ct.append lt, ⟨finish.pc, fun r hr => finish.regs r (known r hr)⟩⟩)
+          ⟨_, cs.append ls, ct.append lt, ⟨finish.pc, fun r hr => finish.regs r (known r hr)⟩, by
+            rw [List.length_append, selectCost, Crypto.Ed25519.PublicKey.RISCV64.observePolyCode_length]
+            decide +kernel⟩)
     · have k := fun x => h (both.mpr x)
       exact ⟨_, by simpa only [refillSelected, if_neg h] using cs,
         by simpa only [refillSelected, if_neg k] using ct,
-        by simpa only [refillSelected, if_neg h, if_neg k] using test⟩
-  obtain ⟨_, ls, lt, argsReady⟩ := prep
-  obtain ⟨_, argsS, argsT, args, _⟩ := borrowedSegment_matchedPublic_count left.args right.args
+        by simpa only [refillSelected, if_neg h, if_neg k] using test, by
+          rw [Crypto.Ed25519.PublicKey.RISCV64.observePolyCode_length]
+          decide +kernel⟩
+  obtain ⟨_, ls, lt, argsReady, prepCost⟩ := prep
+  obtain ⟨_, argsS, argsT, args, argsCost⟩ := borrowedSegment_matchedPublic_count left.args right.args
     (rs.preserved ls.permissions) (rt.preserved lt.permissions)
     refill_checked.2.2.1.1 refill_checked.2.2.1.2 refillArgs_decode argFlow argsReady
-  exact ⟨_, ls.append argsS, lt.append argsT, ⟨args.pc, fun r hr => args.regs r (subset r hr)⟩⟩
+  refine ⟨_, ls.append argsS, lt.append argsT, ⟨args.pc, fun r hr => args.regs r (subset r hr)⟩, ?_⟩
+  rw [List.length_append, argsCost]
+  have : refillArgs.length ≤ 16 := by decide +kernel
+  omega
 
 theorem refill_routed_matched {base : Addr} {a b : BorrowScope} {s t : CPU} {n : Nat}
     (left : RefillPlan base s n) (right : RefillPlan base t n)
     (rs : ScopedPermissions a s.mem) (rt : ScopedPermissions b t.mem)
     (same : PublicFlow refillKnown s t) :
     ∃ es, BorrowedSailTrace a.protected s es (refillRouted s n) ∧
-      BorrowedSailTrace b.protected t es (refillRouted t n) := by
-  obtain ⟨_, ss, st, publicState⟩ := refill_setup_matched left.start right.start rs rt same
-  obtain ⟨_, ls, lt, _⟩ := tailCopy_sailTracePublic n left.copy right.copy
+      BorrowedSailTrace b.protected t es (refillRouted t n) ∧ es.length ≤ 32 * n + 48 := by
+  obtain ⟨_, ss, st, publicState, setupCost⟩ := refill_setup_matched left.start right.start rs rt same
+  obtain ⟨_, ls, lt, copyCost⟩ := tailCopy_sailTracePublic n left.copy right.copy
     (rs.preserved ss.permissions) (rt.preserved st.permissions) publicState
   have sPath := ss.append ls
   have tPath := st.append lt
@@ -214,10 +221,13 @@ theorem refill_routed_matched {base : Addr} {a b : BorrowScope} {s t : CPU} {n :
     · exact filled
   have gateFlow : publicPath refillGate [0, 19] = some ((publicPath refillGate [0, 19]).getD []) :=
     by decide +kernel
-  obtain ⟨_, gs, gt, _, _⟩ := borrowedSegment_matchedPublic_count left.gate right.gate
+  obtain ⟨_, gs, gt, _, gateCost⟩ := borrowedSegment_matchedPublic_count left.gate right.gate
     (rs.preserved sPath.permissions) (rt.preserved tPath.permissions)
     refillGate_checked.1 refillGate_checked.2 refillGate_decode gateFlow flow
-  exact ⟨_, sPath.append gs, tPath.append gt⟩
+  refine ⟨_, sPath.append gs, tPath.append gt, ?_⟩
+  simp only [List.length_append, gateCost]
+  have : refillGate.length ≤ 15 := by decide +kernel
+  omega
 
 structure PartialRefill (base : Addr) (entry s : CPU) (n : Nat) where
   refill : RefillPlan base s n
@@ -238,7 +248,7 @@ theorem partial_refill_returns {base : Addr} {a b : BorrowScope} {entryS entryT 
       (∀ i < n, outT.mem.read8 (t.reg 8#5 + 72#64 + t.reg 19#5 + BitVec.ofNat 64 i) =
         t.mem.read8 (t.reg 9#5 + BitVec.ofNat 64 i)) ∧
       (∀ p, n ≤ (p - (t.reg 8#5 + 72#64 + t.reg 19#5)).toNat → outT.mem.cells p = t.mem.cells p) := by
-  obtain ⟨_, ls, lt⟩ := refill_routed_matched left.refill right.refill rs rt same
+  obtain ⟨_, ls, lt, _⟩ := refill_routed_matched left.refill right.refill rs rt same
   obtain ⟨x, xp⟩ := refill_routed_effect left.refill
   obtain ⟨y, yp⟩ := refill_routed_effect right.refill
   rw [if_pos left.underfilled] at xp
@@ -249,7 +259,7 @@ theorem partial_refill_returns {base : Addr} {a b : BorrowScope} {entryS entryT 
     rcases h with rfl | rfl
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact x.stack.trans ((same.regs 2 (by decide)).trans y.stack.symm)
-  obtain ⟨_, es, et⟩ := return_matched left.close right.close (rs.preserved ls.permissions)
+  obtain ⟨_, es, et, _⟩ := return_matched left.close right.close (rs.preserved ls.permissions)
     (rt.preserved lt.permissions) flow
   have abiS := (return_exact (scope := a) left.close).2
   have abiT := (return_exact (scope := b) right.close).2

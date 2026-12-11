@@ -101,8 +101,8 @@ theorem full_refill_matched {base : Addr} {a b : BorrowScope} {s t : CPU} {n : N
     (rs : ScopedPermissions a s.mem) (rt : ScopedPermissions b t.mem)
     (same : PublicFlow refillKnown s t) :
     ∃ es, BorrowedSailTrace a.protected s es (refillAligned s n) ∧
-      BorrowedSailTrace b.protected t es (refillAligned t n) := by
-  obtain ⟨_, fs, ft⟩ := refill_routed_matched left.refill right.refill rs rt same
+      BorrowedSailTrace b.protected t es (refillAligned t n) ∧ es.length ≤ 32 * n + 16600 := by
+  obtain ⟨_, fs, ft, fillCost⟩ := refill_routed_matched left.refill right.refill rs rt same
   obtain ⟨xs, ps⟩ := refill_routed_effect left.refill
   obtain ⟨xt, pt⟩ := refill_routed_effect right.refill
   rw [if_neg (Nat.not_lt.mpr left.full)] at ps
@@ -115,7 +115,7 @@ theorem full_refill_matched {base : Addr} {a b : BorrowScope} {s t : CPU} {n : N
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact xs.stack.trans ((same.regs 2 (by decide)).trans xt.stack.symm)
     · exact xs.context.trans ((same.regs 8 (by decide)).trans xt.context.symm)
-  obtain ⟨_, cs, ct, _⟩ := BufferSite.refill.compression_matched left.call.args right.call.args
+  obtain ⟨_, cs, ct, coreCost⟩ := BufferSite.refill.compression_matched left.call.args right.call.args
     left.call.dispatch right.call.dispatch left.call.compressor right.call.compressor
     (rs.preserved fs.permissions) (rt.preserved ft.permissions) args
   have ls := fs.append cs
@@ -128,7 +128,10 @@ theorem full_refill_matched {base : Addr} {a b : BorrowScope} {s t : CPU} {n : N
   have st := borrowedSegment_observed right.route alignmentGate_checked.1 alignmentGate_checked.2
     alignmentGate_decode (rt.preserved lt.permissions)
   rw [← obs] at st
-  exact ⟨_, ls.append ss, lt.append st⟩
+  refine ⟨_, ls.append ss, lt.append st, ?_⟩
+  simp only [List.length_append, Crypto.Ed25519.PublicKey.RISCV64.observePolyCode_length]
+  have : alignmentGate.length ≤ 82 := by decide +kernel
+  omega
 
 theorem full_refill_compression {base : Addr} {s : CPU} {n : Nat} (g : FullRefill base s n) (i : Fin 8) :
     (refillAligned s n).mem.read64 (s.reg 8#5 + wordOffset i.val) =
