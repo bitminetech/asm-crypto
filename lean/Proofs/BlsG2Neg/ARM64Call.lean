@@ -13,14 +13,14 @@ open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions writeWords)
 open Crypto.Poly1305.ARM64 (checkStraightLine routineImage)
 
-abbrev FpInvocation := Crypto.BlsFp2Neg.ARM64.Invocation
+abbrev FpInvocation := Crypto.BlsFp2NegStandard.ARM64.Invocation
 
-def inputAddress (s : Arm64.State) := s.readReg64 .x1
-def outputAddress (s : Arm64.State) := s.readReg64 .x0
+def inputAddress (s : Arm64.State) := s.readReg64 .x0
+def outputAddress (s : Arm64.State) := s.readReg64 .x1
 def frameRegion (s : Arm64.State) : Region := ⟨s.sp - 96#64, 96⟩
 def wrapperRegion (base : Word) : Region := ⟨base, 188⟩
-def fpCode (base : Word) := Crypto.BlsFp2Neg.ARM64.imageRegion (calleeBase base)
-def fpModulus (base : Word) := Crypto.BlsFp2Neg.ARM64.modulusRegion (calleeBase base)
+def fpCode (base : Word) := Crypto.BlsFp2NegStandard.ARM64.imageRegion (calleeBase base)
+def fpModulus (base : Word) := Crypto.BlsFp2NegStandard.ARM64.modulusRegion (calleeBase base)
 
 def scope (base : Word) (s : Arm64.State) : BorrowScope where
   shared p := (wrapperRegion base).Contains p ∨ (fpCode base).Contains p ∨ (fpModulus base).Contains p ∨
@@ -45,8 +45,7 @@ structure Invocation (base : Word) where
   inputAligned : (inputAddress cpu).toNat % 8 = 0
   outputAligned : (outputAddress cpu).toNat % 8 = 0
   inputPoint : Valid (pointAt cpu.mem (inputAddress cpu))
-  sameOrDisjoint : inputAddress cpu = outputAddress cpu ∨
-    (pointRegion (inputAddress cpu)).Disjoint (pointRegion (outputAddress cpu))
+  pointsDisjoint : (pointRegion (inputAddress cpu)).Disjoint (pointRegion (outputAddress cpu))
   frameInput : (frameRegion cpu).Disjoint (pointRegion (inputAddress cpu))
   frameOutput : (frameRegion cpu).Disjoint (pointRegion (outputAddress cpu))
   frameWrapper : (frameRegion cpu).Disjoint (wrapperRegion base)
@@ -94,5 +93,10 @@ theorem Invocation.canonicalY {base : Word} (c : Invocation base) :
   have y := c.inputPoint.2.1
   simpa only [pointAt, ValidCoordinate, Crypto.BlsFp2Add.Coefficients.bytes,
     Crypto.BlsFpNeg.Valid, Crypto.BlsFp2Add.Coefficients.canonical, ofLE_words] using y
+
+theorem Invocation.sameOrDisjoint {base} (c : Invocation base) :
+    inputAddress c.cpu = outputAddress c.cpu ∨
+      (pointRegion (inputAddress c.cpu)).Disjoint (pointRegion (outputAddress c.cpu)) :=
+  Or.inr c.pointsDisjoint
 
 end Crypto.BlsG2Neg.ARM64

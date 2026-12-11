@@ -1,5 +1,5 @@
 import Proofs.BlsG2Neg.X86Call
-import Proofs.BlsFp2Neg.X86Replay
+import Proofs.BlsFp2NegStandard.X86Replay
 import Proofs.Poly1305.X86Fragments
 
 namespace Crypto.BlsG2Neg.X86_64
@@ -17,18 +17,18 @@ inductive Image
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => x86Instructions
-  | .callee => Crypto.BlsFp2Neg.x86Instructions
-  | .coefficient => Crypto.BlsFpNeg.x86Instructions
+  | .callee => Crypto.BlsFp2NegStandard.x86Instructions
+  | .coefficient => Crypto.BlsFpNeg.StandardImage.x86Instructions
 
 def Image.address (base : Val) : Image → Val
   | .wrapper => base
   | .callee => calleeBase base
-  | .coefficient => Crypto.BlsFp2Neg.X86_64.calleeAddr (calleeBase base)
+  | .coefficient => Crypto.BlsFp2NegStandard.X86_64.calleeAddr (calleeBase base)
 
 def Image.decoder : Image → Array UInt8 → Option Instr
   | .wrapper => wrapperDecoder
   | .callee => Crypto.P256.ModAdd.X86_64.decodeChunk
-  | .coefficient => Crypto.BlsFpNeg.X86_64.decodeChunk
+  | .coefficient => Crypto.BlsFpNeg.X86_64.Standard.decodeChunk
 
 def wrapper_form {i : Instr} (checked : (Crypto.Poly1305.X86_64.scalarShape i.op).isSome = true) : LocalForm i := by
   obtain ⟨⟨form, eq⟩, _⟩ := Option.isSome_iff_exists.mp checked
@@ -91,7 +91,7 @@ theorem LinkedReplay.append {base : Val} {authority : Authority} {s t u : Cpu}
 set_option maxRecDepth 8192 in
 theorem link_callee {base : Val} {calleeStart s t : Cpu} {authority : Authority} {events : List Event}
     (entry : calleeStart.rip = calleeBase base)
-    (path : Crypto.BlsFp2Neg.X86_64.Path calleeStart authority s events t) :
+    (path : Crypto.BlsFp2NegStandard.X86_64.Path calleeStart authority s events t) :
     LinkedReplay base authority s events t := by
   induction path with
   | nil => exact .nil _
@@ -112,10 +112,10 @@ theorem link_callee {base : Val} {calleeStart s t : Cpu} {authority : Authority}
       exact (Replay.linked (r := .coefficient) proof).append ih
   | @call current output events high live fetched whereAt target grants _ ih =>
     have fetched' : fetch (Image.decoder .callee) (Image.bytes .callee)
-        (Image.address base .callee) current = some (Crypto.BlsFp2Neg.X86_64.callInstruction high) := by
+        (Image.address base .callee) current = some (Crypto.BlsFp2NegStandard.X86_64.callInstruction high) := by
       rw [show Image.address base .callee = calleeStart.rip from entry.symm]
       exact fetched
-    have effect := Crypto.BlsFp2Neg.X86_64.call_effect calleeStart.rip high current live whereAt target
+    have effect := Crypto.BlsFp2NegStandard.X86_64.call_effect calleeStart.rip high current live whereAt target
     rw [← effect] at ih
     exact .step (r := .callee) live fetched' (.directCall _ rfl) rfl grants ih
 

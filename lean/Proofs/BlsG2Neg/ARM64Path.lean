@@ -7,8 +7,8 @@ open Crypto.Poly1305.ARM64 (Replay checkStraightLine checkStraightLine_permitted
 open Crypto.AES128CTR.ARM64 (RegisterFrame decoded_register_frame)
 open Crypto.ChaCha20.ARM64 (execute)
 
-abbrev FpImage := Crypto.BlsFp2Neg.ARM64.program
-abbrev FpProgram := Crypto.BlsFp2Neg.ARM64.code
+abbrev FpImage := Crypto.BlsFp2NegStandard.ARM64.program
+abbrev FpProgram := Crypto.BlsFp2NegStandard.ARM64.code
 
 def samePlatform (s t : Arm64.State) : Prop :=
   t.vregs = s.vregs ∧ t.fpsr = s.fpsr ∧ t.tpidrEl0 = s.tpidrEl0 ∧ t.readReg64 .x18 = s.readReg64 .x18
@@ -59,7 +59,7 @@ private theorem keep_loaded {runningImage protectedImage : Arm64.Program} {s t :
     exact ih allowed.2 (local_codeLoaded instruction allowed.1 state loaded)
 
 set_option maxRecDepth 8192 in
-theorem fp2_decodes : checkStraightLine Crypto.BlsFp2Neg.ARM64.program 0 FpProgram = true := by
+theorem fp2_decodes : checkStraightLine Crypto.BlsFp2NegStandard.ARM64.program 0 FpProgram = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in

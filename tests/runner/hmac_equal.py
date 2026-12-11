@@ -1024,12 +1024,27 @@ BLS_G2_DOUBLE = Proof(
 )
 
 
+class BlsNegProfilesProof(Proof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, profile) in self.targets.items():
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {
+                    "profile": profile + " accelerated",
+                    "theorems": claims[target]["theorems"],
+                }
+        return claims
+
+
 def check_bls_g2_neg_artifacts(build, nm, root):
     from check_bls_g2_neg_linked_images import check
-    return check(build, nm, root)
+    baseline = check(build, nm, root)
+    accelerated = check(build, nm, root, accelerated=True)
+    return baseline | {target + "-sha": artifact for target, artifact in accelerated.items()}
 
 
-BLS_G2_NEG = Proof(
+BLS_G2_NEG = BlsNegProfilesProof(
     "bls-g2-neg", "BlsG2Neg", "docs/reference/bls12-381.md",
     ("crypto_bls_g2_neg",), check_bls_g2_neg_artifacts, KECCAK.targets,
     module="BlsG2NegEqual", review_name="bls-g2-neg",
@@ -1096,20 +1111,7 @@ def check_bls_fp2_neg_artifacts(build, nm, root):
     return baseline | {target + "-sha": artifact for target, artifact in accelerated.items()}
 
 
-class BlsFp2NegProof(Proof):
-    @property
-    def claims(self):
-        claims = super().claims
-        for target, (isa, profile) in self.targets.items():
-            if isa != "RISCV64":
-                claims[target + "-sha"] = {
-                    "profile": profile + " accelerated",
-                    "theorems": claims[target]["theorems"],
-                }
-        return claims
-
-
-BLS_FP2_NEG = BlsFp2NegProof(
+BLS_FP2_NEG = BlsNegProfilesProof(
     "bls-fp2-neg", "BlsFp2NegStandard", "docs/reference/bls12-381.md",
     ("crypto_bls_fp2_neg",), check_bls_fp2_neg_artifacts, KECCAK.targets,
     module="BlsFp2NegStandardEqual", review_name="bls-fp2-neg",
@@ -2385,6 +2387,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "bls-g2-neg":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG2Neg.lean").read_text()
     if proof.name == "bls-fp2-neg":
         return (ROOT / "tests/runner/lean/ExpectedBlsFp2NegStandard.lean").read_text()
     if proof.name == "ed25519-fe-add":

@@ -6,7 +6,7 @@ namespace Crypto.BlsG2Neg.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU)
 open Crypto.BlsFpNeg (modulusWords ofLE_words)
-open Crypto.BlsFpNeg.RISCV64 (memoryWords)
+open Crypto.BlsFpNeg.RISCV64.Standard (memoryWords)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsG1Neg (copyRegion written_cells_outside)
 open Crypto.BlsG1Neg.ARM64 (words_from_cells)
@@ -87,19 +87,19 @@ theorem called_effect {base : Addr} (c : Invocation base) :
 
 structure Ready {base : Addr} (c : Invocation base) : Prop where
   link : (called c.cpu).reg 1#5 = resume base
-  source : (called c.cpu).reg 11#5 = coordinate (RISCV64.source c.cpu) 1
-  destination : (called c.cpu).reg 10#5 = coordinate (RISCV64.destination c.cpu) 1
+  source : (called c.cpu).reg 10#5 = coordinate (RISCV64.source c.cpu) 1
+  destination : (called c.cpu).reg 11#5 = coordinate (RISCV64.destination c.cpu) 1
   stack : (called c.cpu).reg 2#5 = frameBase c.cpu
   pc : (called c.cpu).pc = calleeBase base
   memory : (called c.cpu).mem = (prepared c.cpu).mem
-  input : readCoefficients (called c.cpu).mem ((called c.cpu).reg 11#5) =
+  input : readCoefficients (called c.cpu).mem ((called c.cpu).reg 10#5) =
     readCoefficients c.cpu.mem (coordinate (RISCV64.source c.cpu) 1)
   constant : memoryWords (called c.cpu) (poolRegion base).base = modulusWords
-  canonical : (readCoefficients (called c.cpu).mem ((called c.cpu).reg 11#5)).canonical
+  canonical : (readCoefficients (called c.cpu).mem ((called c.cpu).reg 10#5)).canonical
 
 private theorem call_registers (s : CPU) (whereTo whereBack : Addr) :
     let out := {s.put 1#5 whereBack with pc := whereTo}
-    out.reg 1#5 = whereBack ∧ out.reg 10#5 = s.reg 10#5 ∧ out.reg 11#5 = s.reg 11#5 ∧
+    out.reg 1#5 = whereBack ∧ out.reg 11#5 = s.reg 11#5 ∧ out.reg 10#5 = s.reg 10#5 ∧
       out.reg 2#5 = s.reg 2#5 := by
   simp (config := {decide := true}) [CPU.reg, CPU.put]
 
@@ -118,15 +118,15 @@ theorem ready_call {base : Addr} (c : Invocation base) : Ready c := by
   obtain ⟨dst, src, sp⟩ := prepared_registers c.cpu
   have link : (called c.cpu).reg 1#5 = resume base :=
     (congrArg (fun s : CPU => s.reg 1#5) (called_effect c)).trans registers.1
-  have out : (called c.cpu).reg 10#5 = coordinate (destination c.cpu) 1 :=
-    (congrArg (fun s : CPU => s.reg 10#5) (called_effect c)).trans (registers.2.1.trans dst)
-  have input : (called c.cpu).reg 11#5 = coordinate (source c.cpu) 1 :=
-    (congrArg (fun s : CPU => s.reg 11#5) (called_effect c)).trans (registers.2.2.1.trans src)
+  have out : (called c.cpu).reg 11#5 = coordinate (destination c.cpu) 1 :=
+    (congrArg (fun s : CPU => s.reg 11#5) (called_effect c)).trans (registers.2.1.trans dst)
+  have input : (called c.cpu).reg 10#5 = coordinate (source c.cpu) 1 :=
+    (congrArg (fun s : CPU => s.reg 10#5) (called_effect c)).trans (registers.2.2.1.trans src)
   have stack : (called c.cpu).reg 2#5 = frameBase c.cpu :=
     (congrArg (fun s : CPU => s.reg 2#5) (called_effect c)).trans (registers.2.2.2.trans sp)
   have before : (called c.cpu).mem = (prepared c.cpu).mem :=
     (congrArg CPU.mem (called_effect c)).trans (call_memory _ _ _)
-  have y : readCoefficients (called c.cpu).mem ((called c.cpu).reg 11#5) =
+  have y : readCoefficients (called c.cpu).mem ((called c.cpu).reg 10#5) =
       readCoefficients c.cpu.mem (coordinate (source c.cpu) 1) := by
     rw [input, before]
     apply coefficients_from_cells (coordinate_valid c.inputExtent 1)

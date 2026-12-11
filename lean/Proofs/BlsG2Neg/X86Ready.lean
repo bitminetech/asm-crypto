@@ -102,17 +102,17 @@ structure Ready {base : Val} (c : Invocation base) : Prop where
   pc : (called c.cpu).rip = calleeBase base
   stack : (called c.cpu).regs.get .rsp = stack c.cpu - 64#64
   link : (called c.cpu).mem.readSize .q ((called c.cpu).regs.get .rsp) = resume base
-  source : (called c.cpu).regs.get .rsi = coordinate (X86_64.source c.cpu) 1
-  destination : (called c.cpu).regs.get .rdi = coordinate (X86_64.destination c.cpu) 1
-  input : readCoefficients (byteView (called c.cpu).mem) ((called c.cpu).regs.get .rsi) =
+  source : (called c.cpu).regs.get .rdi = coordinate (X86_64.source c.cpu) 1
+  destination : (called c.cpu).regs.get .rsi = coordinate (X86_64.destination c.cpu) 1
+  input : readCoefficients (byteView (called c.cpu).mem) ((called c.cpu).regs.get .rdi) =
     readCoefficients (byteView c.cpu.mem) (coordinate (X86_64.source c.cpu) 1)
   pool : memoryWords (called c.cpu) (fpModulus base).base = modulusWords
-  canonical : (readCoefficients (byteView (called c.cpu).mem) ((called c.cpu).regs.get .rsi)).canonical
+  canonical : (readCoefficients (byteView (called c.cpu).mem) ((called c.cpu).regs.get .rdi)).canonical
   memory : byteView (called c.cpu).mem =
     (byteView (prepared c.cpu).mem).write64 (X86_64.stack c.cpu - 64#64) (resume base)
 
 theorem Invocation.callee_canonical {base : Val} (c : Invocation base) : canonical (calleeBase base) = true := by
-  have width : 0 < byteLength Crypto.BlsFp2Neg.x86Instructions := by decide +kernel
+  have width : 0 < byteLength Crypto.BlsFp2NegStandard.x86Instructions := by decide +kernel
   have grant := ((c.codeRights .callee).code 0 width).1
   simpa only [BitVec.add_zero] using grant
 
@@ -121,8 +121,8 @@ theorem Invocation.resume_canonical {base : Val} (c : Invocation base) : canonic
 
 private structure Jumped (base : Val) (s t : Cpu) : Prop where
   pc : t.rip = calleeBase base
-  source : t.regs.get .rsi = s.regs.get .rsi
-  destination : t.regs.get .rdi = s.regs.get .rdi
+  source : t.regs.get .rdi = s.regs.get .rdi
+  destination : t.regs.get .rsi = s.regs.get .rsi
   stack : t.regs.get .rsp = s.regs.get .rsp - 8#64
   link : t.mem.readSize .q (t.regs.get .rsp) = resume base
   memory : byteView t.mem = (byteView s.mem).write64 (s.regs.get .rsp - 8#64) (resume base)
@@ -141,8 +141,8 @@ private theorem serial_jump (base : Val) (s : Cpu) (site : s.rip = callPC base) 
     rfl
   rw [effect]
   refine ⟨rfl, ?_, ?_, ?_, ?_, byteView_write64 _ _ _, live⟩
-  · exact Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)
   · exact Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)
+  · exact Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)
   · exact Regs.get_set_same s.regs .rsp _
   · rw [Regs.get_set_same]
     exact read64_write64 _ _ _
@@ -173,7 +173,7 @@ theorem ready_call {base : Val} (c : Invocation base) (p : Prepared c) : Ready c
       (byteView (prepared c.cpu).mem).write64 (stack c.cpu - 64#64) (resume base) :=
     jump.memory.trans (congrArg (fun address => (byteView (prepared c.cpu).mem).write64 address (resume base))
       ((congrArg (· - 8#64) p.stack).trans (stack_pointer _)))
-  have sameInput : readCoefficients (byteView (called c.cpu).mem) ((called c.cpu).regs.get .rsi) =
+  have sameInput : readCoefficients (byteView (called c.cpu).mem) ((called c.cpu).regs.get .rdi) =
       readCoefficients (byteView c.cpu.mem) (coordinate (source c.cpu) 1) := by
     rw [src]
     apply coefficients_from_cells (coordinate_valid c.sourceExtent 1)

@@ -1429,16 +1429,9 @@ END_FUNCTION crypto_bls_g2_add
     /* Retain the linked layout of subsequent routines and constants. */
     .fill 1440, 1, 0x90
 
-/* crypto_bls_g2_neg(result, point): (X, -Y, Z) (G2.neg). result may be point. */
-LOCAL_FUNCTION crypto_bls_g2_neg
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    COPY    %rbx, 0, %rbp, 0, 96
-    COPY    %rbx, 192, %rbp, 192, 96
-    C2      crypto_bls_fp2_neg_legacy, %rbx, 96, %rbp, 96
-    LEAVE   8
-END_FUNCTION crypto_bls_g2_neg
+/* Preserve the linked layout of the following verified routines. */
+    .p2align 4
+    .space 405, 0x90
 
 /*
  * crypto_bls_g2_mul(result, point, scalar): k * point (G2.mulNat). Starts with the point at the highest set bit
@@ -2102,7 +2095,9 @@ LOCAL_FUNCTION crypto_bls_g2_mul_neg_x
     mov     %rdi, %rbx
     lea     926f(%rip), %rdx
     call    crypto_bls_g2_mul
-    C2      crypto_bls_g2_neg, %rbx, 0, %rbx, 0
+    lea     0+96(%rbx), %rdi
+    mov     %rdi, %rsi
+    call    crypto_bls_fp2_neg_legacy
     LEAVE   8
 END_FUNCTION crypto_bls_g2_mul_neg_x
 
@@ -2127,14 +2122,16 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     lea     CC_T3(%r12), %rdi
     .byte   0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0
     call    crypto_bls_psi2
-    C2      crypto_bls_g2_neg, %r12, CC_T4, %r12, CC_T2     /* t3 = t3 - t2 */
+    C2      crypto_bls_g2_neg, %r12, CC_T2, %r12, CC_T4    /* t3 = t3 - t2 */
     C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T4, %r12, CC_T3
     C3      crypto_bls_g2_add, %r12, CC_T1, %r12, CC_T2, %r12, CC_T2   /* t2 = t1 + t2 */
     C2      crypto_bls_g2_mul_neg_x, %r12, CC_T2, %r12, CC_T2         /* t2 = x t2 */
     C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T2, %r12, CC_T3   /* t3 = t3 + t2 */
-    C2      crypto_bls_g2_neg, %r12, CC_T1, %r12, CC_T1     /* t3 = t3 - t1 */
+    lea     CC_T1+96(%r12), %rdi
+    mov     %rdi, %rsi
+    call    crypto_bls_fp2_neg_legacy    /* t3 = t3 - t1 */
     C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T1, %r12, CC_T3
-    C2      crypto_bls_g2_neg, %r12, CC_T4, %rbp, 0         /* result = t3 - P */
+    C2      crypto_bls_g2_neg, %rbp, 0, %r12, CC_T4    /* result = t3 - P */
     C3      crypto_bls_g2_add, %r12, CC_T3, %r12, CC_T4, %rbx, 0
     LEAVE   8
 END_FUNCTION crypto_bls_clear_cofactor
@@ -5016,7 +5013,7 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     C3      crypto_bls_g1_mul, %r13, 8, %rbp, VI_K, %rbp, VI_WORK
     G3      crypto_bls_g1_add, %rbp, VI_C, %rbp, VI_WORK, %r13, 8
     G2_GEN  %r13, 152
-    C2      crypto_bls_g2_neg, %r13, 152, %r13, 152
+    C2      crypto_bls_fp2_neg_legacy, %r13, 152+96, %r13, 152+96
     COPY    %r13, 440, %rbp, VI_P, BLS_G1   /* pair 2: (proof, [s] - [z]) */
     C2      crypto_kzg_fr_neg, %rbp, VI_K, %rbp, VI_Z
     C2      crypto_kzg_fr_canonical, %rbp, VI_K, %rbp, VI_K
@@ -5483,8 +5480,8 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     lea     VBB_PAIRS(%r14), %r12           /* the pairs */
     movq    $2, (%r12)
     COPY    %r12, 8, %r14, VBB_L1, BLS_G1
-    lea     152(%r12), %rdi                 /* -[s] */
-    lea     CRYPTO_KZG_SETTINGS_G2_MONOMIAL+BLS_G2(%rbx), %rsi
+    lea     152(%r12), %rsi                 /* -[s] */
+    lea     CRYPTO_KZG_SETTINGS_G2_MONOMIAL+BLS_G2(%rbx), %rdi
     call    crypto_bls_g2_neg
     lea     VBB_L3(%r14), %rdi
     lea     VBB_L2(%r14), %rsi
@@ -6293,8 +6290,8 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     lea     VC_RLP(%r15), %rsi
     mov     %rdi, %rdx
     CALL_GLOBAL crypto_bls_g1_add
-    lea     584(%r12), %rdi
-    lea     CRYPTO_KZG_SETTINGS_G2_MONOMIAL(%rbx), %rsi
+    lea     584(%r12), %rsi
+    lea     CRYPTO_KZG_SETTINGS_G2_MONOMIAL(%rbx), %rdi
     call    crypto_bls_g2_neg
     mov     %r12, %rdi
     lea     VC_PW(%r15), %rsi
@@ -7388,3 +7385,14 @@ LOCAL_FUNCTION crypto_bls_fp2_neg
     C2      crypto_bls_fp_neg, %rbx, 48, %rbp, 48
     LEAVE   8
 END_FUNCTION crypto_bls_fp2_neg
+
+/* crypto_bls_g2_neg(point, result) -> status: (X, -Y, Z) (G2.neg), with disjoint points. */
+LOCAL_FUNCTION crypto_bls_g2_neg
+    ENTER   8
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    COPY    %rbx, 0, %rbp, 0, 96
+    COPY    %rbx, 192, %rbp, 192, 96
+    C2      crypto_bls_fp2_neg, %rbp, 96, %rbx, 96
+    LEAVE   8
+END_FUNCTION crypto_bls_g2_neg

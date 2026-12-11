@@ -17,6 +17,9 @@ attribute [local irreducible] afterFp2 complete prepared called
 structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
   reference : Crypto.BlsG2Neg.Result (pointAt (byteView c.cpu.mem) (source c.cpu))
     (pointAt (byteView out.mem) (destination c.cpu))
+  statusCode : out.regs.get .rax = 0#64
+  ethlib : EthLibResult (pointAt (byteView c.cpu.mem) (source c.cpu))
+    (pointAt (byteView out.mem) (destination c.cpu))
   stack : out.regs.get .rsp = stack c.cpu + 8#64
   returns : out.rip = c.cpu.mem.readSize .q (X86_64.stack c.cpu)
   live : out.ms = none
@@ -139,7 +142,7 @@ private theorem restored_saved {base : Val} (c : Invocation base) (p : Prepared 
     have noOutput (k : Fin 3) : ¬(coordinateRegion (destination c.cpu) k).Contains loc :=
       fun h => c.frameDestination loc ⟨c.savedInside stackLoc, coordinate_inside c.destinationExtent k h⟩
     have afterSaved := saved_address stackLoc
-    have noChild : ¬(Crypto.BlsFp2Neg.X86_64.scratch (called c.cpu)).Contains loc := by
+    have noChild : ¬(Crypto.BlsFp2NegStandard.X86_64.scratch (called c.cpu)).Contains loc := by
       rw [r.scratchRegion]
       intro h
       change (frameRegion c.cpu).base.toNat ≤ loc.toNat ∧ loc.toNat < (frameRegion c.cpu).base.toNat + 64 at h
@@ -166,7 +169,8 @@ set_option maxHeartbeats 3500000 in
 theorem native_result {base : Val} (c : Invocation base) (p : Prepared c) (r : Ready c) (f : Fp2Returned c)
     (done : Returned (afterFp2 c.cpu) (complete c.cpu))
     (platform : platformState (complete c.cpu) = platformState c.cpu) : Result c (complete c.cpu) := by
-  refine ⟨serial_value c p r f done, ?_, done.link.trans (outer_link_unchanged c p r f),
+  have value := serial_value c p r f done
+  refine ⟨value, done.status.trans f.status, result_eq_ethlib c.point value, ?_, done.link.trans (outer_link_unchanged c p r f),
     done.live.trans f.live, restored_saved c p r f done, platform, ?_⟩
   · rw [done.stack, f.stack, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
@@ -178,17 +182,21 @@ theorem native_result {base : Val} (c : Invocation base) (p : Prepared c) (r : R
 theorem transport_result {base : Val} {c : Invocation base} {s : Cpu} {memory : Mem}
     (held : KeepsBorrowed (scope base c.cpu) s.mem.read memory.read) (serial : Result c s) :
     Result c {s with mem := memory} := by
-  refine ⟨?_, serial.stack, serial.returns, serial.live, serial.saved, serial.platform, ?_⟩
-  · have words (i : Fin 3) :=
+  have point : pointAt (byteView s.mem) (destination c.cpu) = pointAt (byteView memory) (destination c.cpu) := by
+    have words (i : Fin 3) :=
       coefficients_from_cells (m := byteView s.mem) (n := byteView memory) (coordinate_valid c.destinationExtent i)
         (fun p h => byte_view_cell _ _ p (held p (.inr (.inl (coordinate_inside c.destinationExtent i h)))).symm)
-    have point : pointAt (byteView s.mem) (destination c.cpu) = pointAt (byteView memory) (destination c.cpu) := by
-      unfold pointAt
-      rw [words 0, words 1, words 2]
+    unfold pointAt
+    rw [words 0, words 1, words 2]
+  refine ⟨?_, serial.statusCode, ?_, serial.stack, serial.returns, serial.live, serial.saved, serial.platform, ?_⟩
+  ·
     change Crypto.BlsG2Neg.Result (pointAt (byteView c.cpu.mem) (source c.cpu))
       (pointAt (byteView memory) (destination c.cpu))
     rw [← point]
     exact serial.reference
+  · change EthLibResult (pointAt (byteView c.cpu.mem) (source c.cpu)) (pointAt (byteView memory) (destination c.cpu))
+    rw [← point]
+    exact serial.ethlib
   · exact fun p owns outside => (held p owns).trans (serial.unchanged p owns outside)
 
 end Crypto.BlsG2Neg.X86_64

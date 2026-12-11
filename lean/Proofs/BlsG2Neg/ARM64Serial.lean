@@ -9,7 +9,7 @@ open Crypto.BlsFp2Neg.ARM64 (readCoefficients)
 open Crypto.HMACSHA256.ARM64 (return_code restoreState restored_register)
 open Crypto.HMACSHA256.ARM64 (frameMem writeWords_word writeWords_outside writeWords_canRead read64_eq_of_cells savedRegister)
 
-def afterFp2 (s : Arm64.State) : Arm64.State := Crypto.BlsFp2Neg.ARM64.execute (called s)
+def afterFp2 (s : Arm64.State) : Arm64.State := Crypto.BlsFp2NegStandard.ARM64.execute (called s)
 
 def yValue (s : Arm64.State) : Coefficients :=
   negateCoefficients (readCoefficients s.mem (coordinate (inputAddress s) 1))
@@ -26,13 +26,16 @@ structure Fp2Returned {base : Word} (c : Invocation base) : Prop where
   live : (afterFp2 c.cpu).status = .Running
   pc : (afterFp2 c.cpu).pc = base + 160#64
   sp : (afterFp2 c.cpu).sp = (frameRegion c.cpu).base
+  status : (afterFp2 c.cpu).readReg64 .x0 = 0#64
 
 theorem fp2_returned {base : Word} (c : Invocation base) (ready : CalleeReady c) : Fp2Returned c := by
-  obtain ⟨memory, pc, sp, live⟩ := Crypto.BlsFp2Neg.ARM64.serial (called c.cpu) ready.live ready.low ready.high
-  change (afterFp2 c.cpu).mem = writeCoordinate (called c.cpu).mem ((called c.cpu).readReg64 .x0)
-    (negateCoefficients (readCoefficients (called c.cpu).mem ((called c.cpu).readReg64 .x1))) at memory
-  rw [ready.input, ready.destination, ready.memory] at memory
-  exact ⟨memory, coefficients_reference _ c.canonicalY, live.trans ready.live, pc.trans ready.link, sp.trans ready.sp⟩
+  obtain ⟨memory, pc, sp, live, status⟩ := Crypto.BlsFp2NegStandard.ARM64.serial (called c.cpu) ready.live ready.low ready.high
+  change (afterFp2 c.cpu).mem = writeCoordinate (called c.cpu).mem ((called c.cpu).readReg64 .x1)
+    (negateCoefficients (readCoefficients (called c.cpu).mem ((called c.cpu).readReg64 .x0))) at memory
+  have input : readCoefficients (called c.cpu).mem ((called c.cpu).readReg64 .x0) =
+      readCoefficients c.cpu.mem (coordinate (inputAddress c.cpu) 1) := ready.input
+  rw [input, ready.destination, ready.memory] at memory
+  exact ⟨memory, coefficients_reference _ c.canonicalY, live.trans ready.live, pc.trans ready.link, sp.trans ready.sp, status⟩
 
 theorem writeCoordinate_outside {m : Arm64.Memory} {p addr : Word} (words : Coefficients)
     (valid : (Region.mk p 96).Valid) (outside : ¬(Region.mk p 96).Contains addr) :

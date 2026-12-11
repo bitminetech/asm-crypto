@@ -9,8 +9,8 @@ open Crypto.BlsG1Neg.RISCV64 (frameBase frameMemory)
 open Crypto.RISCV64 (Addr CPU)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 
-def source (s : CPU) : Addr := s.reg 11#5
-def destination (s : CPU) : Addr := s.reg 10#5
+def source (s : CPU) : Addr := s.reg 10#5
+def destination (s : CPU) : Addr := s.reg 11#5
 
 def writeCoordinate (m : Arm64.Memory) (src dst : Addr) :=
   writeWords m dst (fun i => m.read64 (src + BitVec.ofNat 64 (8 * i))) 12
@@ -39,12 +39,12 @@ private theorem second_copy_regs (s : CPU) :
   exact first_copy_regs s
 
 theorem prepared_registers (s : CPU) :
-    (prepared s).reg 10#5 = destination s + 96#64 ∧
-      (prepared s).reg 11#5 = source s + 96#64 ∧ (prepared s).reg 2#5 = frameBase s := by
+    (prepared s).reg 11#5 = destination s + 96#64 ∧
+      (prepared s).reg 10#5 = source s + 96#64 ∧ (prepared s).reg 2#5 = frameBase s := by
   obtain ⟨dst, src, sp⟩ := second_copy_regs s
   have put (t : CPU) :
-      let r := {((t.put 10#5 (t.reg 9#5 + 96#64)).put 11#5 (t.reg 18#5 + 96#64)) with pc := t.pc + 8#64}
-      r.reg 10#5 = t.reg 9#5 + 96#64 ∧ r.reg 11#5 = t.reg 18#5 + 96#64 ∧ r.reg 2#5 = t.reg 2#5 := by
+      let r := {((t.put 10#5 (t.reg 18#5 + 96#64)).put 11#5 (t.reg 9#5 + 96#64)) with pc := t.pc + 8#64}
+      r.reg 11#5 = t.reg 9#5 + 96#64 ∧ r.reg 10#5 = t.reg 18#5 + 96#64 ∧ r.reg 2#5 = t.reg 2#5 := by
     simp (config := {decide := true}) [CPU.reg, CPU.put]
   exact ⟨(put _).1.trans (congrArg (· + 96#64) dst),
     (put _).2.1.trans (congrArg (· + 96#64) src), (put _).2.2.trans sp⟩
@@ -78,7 +78,7 @@ theorem first_copy_memory (s : CPU)
   exact copied_words_memory_of_alias 12 _ _ _ srcX dstX separateX
 
 private theorem argument_mem (s : CPU) :
-    ({((s.put 10#5 (s.reg 9#5 + 96#64)).put 11#5 (s.reg 18#5 + 96#64)) with
+    ({((s.put 10#5 (s.reg 18#5 + 96#64)).put 11#5 (s.reg 9#5 + 96#64)) with
       pc := s.pc + 8#64} : CPU).mem = s.mem := rfl
 
 attribute [local irreducible] Crypto.Poly1305.RISCV64.execute in

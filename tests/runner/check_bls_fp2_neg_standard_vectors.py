@@ -21,7 +21,7 @@ def main():
 typedef unsigned long long u64;
 extern u64 crypto_bls_fp2_neg(const u64 *, u64 *);
 extern void crypto_bls_fp2_neg_legacy(u64 *, const u64 *);
-extern void crypto_bls_g2_neg(u64 *, const u64 *);
+extern u64 crypto_bls_g2_neg(const u64 *, u64 *);
 void crypto_sha256(void) { __builtin_trap(); }
 static const struct { u64 input[12], want[12]; } vectors[] = {
 ROWS
@@ -50,8 +50,8 @@ static unsigned run(void) {
     if (crypto_bls_fp2_neg(input + 1, output + 1) != 0) return 1;
     crypto_bls_fp2_neg_legacy(legacy + 1, input + 1);
     crypto_bls_fp2_neg_legacy(alias + 1, alias + 1);
-    crypto_bls_g2_neg(g2 + 1, point + 1);
-    crypto_bls_g2_neg(g2_alias + 1, g2_alias + 1);
+    if (crypto_bls_g2_neg(point + 1, g2 + 1) != 0) return 7;
+    crypto_bls_fp2_neg_legacy(g2_alias + 13, g2_alias + 13);
     for (unsigned i = 0; i < 12; ++i) {
       if (input[i + 1] != vectors[row].input[i] ||
           output[i + 1] != vectors[row].want[i]) return 2;
@@ -112,7 +112,8 @@ void _start(void) {
             platform = profile.removesuffix("-sha")
             archive = "libasm-crypto-sha.a" if profile.endswith("-sha") else "libasm-crypto.a"
             raw = subprocess.check_output(["llvm-ar", "p", str(ROOT / "build" / platform / archive), member])
-            for symbol in (b"crypto_bls_fp2_neg", b"crypto_bls_fp2_neg_legacy", b"crypto_bls_g2_neg"):
+            symbols = (b"crypto_bls_fp2_neg", b"crypto_bls_fp2_neg_legacy", b"crypto_bls_g2_neg")
+            for symbol in symbols:
                 raw = globalize(raw, symbol)
             obj = directory / "vectors.o"
             obj.write_bytes(raw)

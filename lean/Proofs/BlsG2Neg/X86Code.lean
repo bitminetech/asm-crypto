@@ -20,8 +20,8 @@ def copyCoordinate (off : Val) (sourceLength targetLength : Nat) : List Instr :=
   [address .rcx .rbp off sourceLength, address .rdx .rbx off targetLength] ++
     (List.replicate 12 copyWord).flatten
 
-def entry : List Instr := saveCode .key ++ [move .rbx .rdi, move .rbp .rsi]
-def arguments : List Instr := [address .rdi .rbx 96 4, address .rsi .rbp 96 4]
+def entry : List Instr := saveCode .key ++ [move .rbx .rsi, move .rbp .rdi]
+def arguments : List Instr := [address .rdi .rbp 96 4, address .rsi .rbx 96 4]
 def call : Instr := ⟨.call (.rel (BitVec.ofInt 64 (x86Fp2NegDelta - (x86CallOffset + 5)))), 5⟩
 def beforeCall : List Instr := entry ++ copyCoordinate 0 4 3 ++ copyCoordinate 192 7 7 ++ arguments
 def afterCall : List Instr := returnCode 8 4

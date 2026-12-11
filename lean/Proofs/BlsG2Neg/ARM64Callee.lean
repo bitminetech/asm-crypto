@@ -6,7 +6,7 @@ namespace Crypto.BlsG2Neg.ARM64
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsFpNeg (modulusWords)
 open Crypto.BlsFpNeg.ARM64 (readWords)
-open Crypto.BlsFp2Neg.ARM64 (Operands SecondCoefficient readCoefficients constantAddr offset)
+open Crypto.BlsFp2NegStandard.ARM64 (Operands SecondCoefficient readCoefficients constantAddr offset)
 open Crypto.BlsFp2Add (Coefficients)
 open Crypto.BlsFp2Add.ARM64 (high_outside)
 open Crypto.BlsG1Neg.ARM64 (words_from_cells)
@@ -38,8 +38,8 @@ theorem Prepared.frame {base address : Word} {c : Invocation base} (p : Prepared
 def called (s : Arm64.State) : Arm64.State := runDecoded [call] (prepared s)
 
 structure CalleeReady {base : Word} (c : Invocation base) : Prop where
-  source : (called c.cpu).readReg64 .x1 = coordinate (inputAddress c.cpu) 1
-  destination : (called c.cpu).readReg64 .x0 = coordinate (outputAddress c.cpu) 1
+  source : (called c.cpu).readReg64 .x0 = coordinate (inputAddress c.cpu) 1
+  destination : (called c.cpu).readReg64 .x1 = coordinate (outputAddress c.cpu) 1
   live : (called c.cpu).status = .Running
   pc : (called c.cpu).pc = calleeBase base
   link : (called c.cpu).readReg64 .lr = base + 160#64
@@ -47,9 +47,9 @@ structure CalleeReady {base : Word} (c : Invocation base) : Prop where
   memory : (called c.cpu).mem = (prepared c.cpu).mem
   low : Operands false (called c.cpu)
   high : SecondCoefficient (called c.cpu)
-  input : readCoefficients (called c.cpu).mem ((called c.cpu).readReg64 .x1) =
+  input : readCoefficients (called c.cpu).mem ((called c.cpu).readReg64 .x0) =
     readCoefficients c.cpu.mem (coordinate (inputAddress c.cpu) 1)
-  canonical : (readCoefficients (called c.cpu).mem ((called c.cpu).readReg64 .x1)).canonical
+  canonical : (readCoefficients (called c.cpu).mem ((called c.cpu).readReg64 .x0)).canonical
 
 private theorem read_setPC (s : Arm64.State) (pc : Word) (r : Arm64.Reg) :
     (s.setPC pc).readReg64 r = s.readReg64 r := by cases s; rfl
@@ -64,8 +64,8 @@ theorem branch_register {s : Arm64.State} (pc ret : Word) (r : BitVec 5)
   · simp (config := {decide := true}) [different, zero]
 
 private structure BranchResult (base : Word) (s out : Arm64.State) : Prop where
-  src : out.readReg64 .x1 = s.readReg64 .x1
-  dst : out.readReg64 .x0 = s.readReg64 .x0
+  src : out.readReg64 .x0 = s.readReg64 .x0
+  dst : out.readReg64 .x1 = s.readReg64 .x1
   live : out.status = s.status
   pc : out.pc = calleeBase base
   link : out.readReg64 .lr = base + 160#64
@@ -135,8 +135,8 @@ private theorem preparedModulus {base : Word} {c : Invocation base} (p : Prepare
 
 set_option maxRecDepth 8192 in
 private theorem readyOperands {base : Word} {c : Invocation base} (p : Prepared c) (machine : Arm64.State)
-    (src : machine.readReg64 .x1 = coordinate (inputAddress c.cpu) 1)
-    (dst : machine.readReg64 .x0 = coordinate (outputAddress c.cpu) 1)
+    (src : machine.readReg64 .x0 = coordinate (inputAddress c.cpu) 1)
+    (dst : machine.readReg64 .x1 = coordinate (outputAddress c.cpu) 1)
     (site : machine.pc = calleeBase base)
     (memory : machine.mem = (prepared c.cpu).mem) (high : Bool) :
     Operands high (if high then {machine with pc := machine.pc + 116#64} else machine) := by
@@ -155,15 +155,15 @@ private theorem readyOperands {base : Word} {c : Invocation base} (p : Prepared 
   let state := if high then highState else machine
   have table : constantAddr high state = (fpModulus base).base := by
     cases high <;> simp [state, highState, constantAddr, fpModulus,
-      Crypto.BlsFp2Neg.ARM64.modulusRegion, site, BitVec.add_assoc] <;> rfl
+      Crypto.BlsFp2NegStandard.ARM64.modulusRegion, site, BitVec.add_assoc] <;> rfl
   have stateMemory : state.mem = (prepared c.cpu).mem := by cases high <;> exact memory
-  have stateRead : state.readReg64 .x1 = srcY := by cases high <;> exact src
-  have stateWrite : state.readReg64 .x0 = dstY := by cases high <;> exact dst
+  have stateRead : state.readReg64 .x0 = srcY := by cases high <;> exact src
+  have stateWrite : state.readReg64 .x1 = dstY := by cases high <;> exact dst
   change Operands high state
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro i
     change state.mem.canRead
-      (state.readReg64 .x1 + offset high + BitVec.ofNat 64 (i.val * 8)) 8 = true
+      (state.readReg64 .x0 + offset high + BitVec.ofNat 64 (i.val * 8)) 8 = true
     rw [stateRead, stateMemory, BitVec.add_assoc, coefficientWidth]
     exact p.readable (c.coordinateGrants 1
       (if high then i.val + 6 else i.val) (by have := i.isLt; cases high <;> simp <;> omega)).1
@@ -174,7 +174,7 @@ private theorem readyOperands {base : Word} {c : Invocation base} (p : Prepared 
     exact preparedModulus p
   · intro i
     change state.mem.canWrite
-      (state.readReg64 .x0 + offset high + BitVec.ofNat 64 (i.val * 8)) 8 = true
+      (state.readReg64 .x1 + offset high + BitVec.ofNat 64 (i.val * 8)) 8 = true
     rw [stateWrite, stateMemory, BitVec.add_assoc, coefficientWidth]
     exact p.writable (c.coordinateGrants 1
       (if high then i.val + 6 else i.val) (by have := i.isLt; cases high <;> simp <;> omega)).2
@@ -196,7 +196,7 @@ theorem prepare_callee {base : Word} (c : Invocation base) (p : Prepared c) : Ca
   let dstY := coordinate (outputAddress c.cpu) 1
   have ySource := coordinate_valid c.inputValid 1
   have yDestination := coordinate_valid c.outputValid 1
-  have input : readCoefficients (called c.cpu).mem ((called c.cpu).readReg64 .x1) =
+  have input : readCoefficients (called c.cpu).mem ((called c.cpu).readReg64 .x0) =
       readCoefficients c.cpu.mem srcY := by
     rw [src, memory]
     exact preparedInput p
@@ -209,7 +209,7 @@ theorem prepare_callee {base : Word} (c : Invocation base) (p : Prepared c) : Ca
       c.sameOrDisjoint 1 |>.imp Eq.symm (fun apart p both => apart p ⟨both.2, both.1⟩))
   · intro i
     have table : constantAddr false (called c.cpu) = (fpModulus base).base := by
-      unfold constantAddr fpModulus Crypto.BlsFp2Neg.ARM64.modulusRegion
+      unfold constantAddr fpModulus Crypto.BlsFp2NegStandard.ARM64.modulusRegion
       rw [site]
       rfl
     rw [table, dst]

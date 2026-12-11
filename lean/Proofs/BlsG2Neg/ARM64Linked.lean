@@ -1,6 +1,6 @@
 import Proofs.Poly1305.ARM64Linked
 import Proofs.BlsG2Neg.ARM64Code
-import Proofs.BlsFp2Neg.ARMEqual
+import Proofs.BlsFp2NegStandard.ARMEqual
 
 namespace Crypto.BlsG2Neg.ARM64
 
@@ -19,7 +19,7 @@ def calleeBase (base : Word) : Word := base + BitVec.ofInt 64 arm64Fp2NegDelta
 def Image.program (image : Image) (base : Word) : Arm64.Program :=
   match image with
   | .wrapper => routineImage arm64Instructions base
-  | .callee => Crypto.BlsFp2Neg.ARM64.program (calleeBase base)
+  | .callee => Crypto.BlsFp2NegStandard.ARM64.program (calleeBase base)
 
 inductive LinkedExecution (base : Word) : Arm64.State → List InstructionObservation → Arm64.State → Prop where
   | nil (s : Arm64.State) (running : s.status = .Running) : LinkedExecution base s [] s

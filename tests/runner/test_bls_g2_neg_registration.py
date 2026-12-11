@@ -32,20 +32,13 @@ class BlsG2NegRegistrationTests(unittest.TestCase):
                       (ROOT / "tests/runner/check_bls_g2_neg_supporting_proofs.sh").read_text())
 
     def test_linked_binder_requires_both_callee_images(self):
-        wrapper = (ROOT / binder.IMAGE).read_text()
-        fp2 = (ROOT / binder.fp2.MODEL).read_text()
-        fp = (ROOT / binder.fp2.add.IMAGE).read_text()
-        for model, child_content, field_content in (
-            ("Fp2", fp2 + "\n", fp),
-            ("Fp", fp2, fp + "\n"),
-        ):
-            with self.subTest(model=model), \
+        for accelerated in (False, True):
+            with self.subTest(accelerated=accelerated), \
                  patch.object(binder, "verify", return_value=({}, {}, {}, {})), \
-                 patch.object(binder, "image_source", return_value=wrapper), \
-                 patch.object(binder.fp2, "image_source", return_value=child_content), \
-                 patch.object(binder.fp2.add, "image_source", return_value=field_content):
-                with self.assertRaisesRegex(ValueError, f"{model} callee differs from the proved image"):
-                    binder.check(ROOT / "build", "llvm-nm", ROOT)
+                 patch.object(binder.fp2, "check", side_effect=ValueError("callee image differs")) as callee:
+                with self.assertRaisesRegex(ValueError, "callee image differs"):
+                    binder.check(ROOT / "build", "llvm-nm", ROOT, accelerated=accelerated)
+                self.assertEqual(callee.call_args.kwargs["accelerated"], accelerated)
 
     def test_claim_matches_scope(self):
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["bls_g2_neg_equal"]
@@ -53,7 +46,7 @@ class BlsG2NegRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_G2_NEG.claims), 7)
+        self.assertEqual(len(BLS_G2_NEG.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [G2_NEG])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))

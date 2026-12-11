@@ -1,4 +1,6 @@
 import Reference.BlsFp2Neg
+import Reference.BlsFp2NegStandard
+import EthLib.Cryptography.Bls.G2
 
 namespace Crypto.BlsG2Neg
 
@@ -24,6 +26,52 @@ def reference (p : Point) : Element × (Nat × Nat) × Element :=
 
 def Result (input output : Point) : Prop :=
   (output.x, (ofLE output.y.c0, ofLE output.y.c1), output.z) = reference input
+
+open EthLib.Cryptography.Bls (Fp2 G2)
+open Crypto.BlsFp2NegStandard (toFp fromFp)
+
+def decodeCoordinate (a : Element) : Fp2 :=
+  ⟨toFp (ofLE a.c0), toFp (ofLE a.c1)⟩
+
+def decode (p : Point) : G2 := ⟨decodeCoordinate p.x, decodeCoordinate p.y, decodeCoordinate p.z⟩
+
+def encodeCoordinate (a : Fp2) : Nat × Nat := (fromFp a.c0, fromFp a.c1)
+
+/-- Pinned EthLib negation on the given Jacobian representative, including Z = 0. -/
+def ethlibReference (p : Point) : (Nat × Nat) × (Nat × Nat) × (Nat × Nat) :=
+  let r : G2 := EthLib.Cryptography.Bls.G2.neg (decode p)
+  (encodeCoordinate r.x, encodeCoordinate r.y, encodeCoordinate r.z)
+
+def representatives (a : Element) : Nat × Nat := (ofLE a.c0, ofLE a.c1)
+
+def EthLibResult (input output : Point) : Prop :=
+  (representatives output.x, representatives output.y, representatives output.z) = ethlibReference input
+
+set_option exponentiation.threshold 384 in
+private theorem fp_roundtrip (n : Nat) (canonical : n < Crypto.BlsFpNeg.modulus) :
+    fromFp (toFp n) = n := by
+  have fits : n < 2 ^ (32 * 12) := Nat.lt_trans canonical (by decide +kernel)
+  change EthLib.Cryptography.Montgomery.Limbs.val
+    (EthLib.Cryptography.Montgomery.Limbs.ofNat (n % Crypto.BlsFpNeg.modulus) :
+      EthLib.Cryptography.Montgomery.Limbs.T 12) = n
+  rw [Nat.mod_eq_of_lt canonical, EthLib.Cryptography.Montgomery.Limbs.val_ofNat, Nat.mod_eq_of_lt fits]
+
+private theorem coordinate_roundtrip (a : Element) (valid : ValidCoordinate a) :
+    encodeCoordinate (decodeCoordinate a) = representatives a :=
+  Prod.ext (fp_roundtrip _ valid.1) (fp_roundtrip _ valid.2)
+
+theorem reference_eq_ethlib (p : Point) (valid : Valid p) :
+    (representatives p.x, Crypto.BlsFp2Neg.reference p.y, representatives p.z) = ethlibReference p := by
+  change (_, _, _) = (encodeCoordinate (decodeCoordinate p.x),
+    Crypto.BlsFp2NegStandard.ethlibReference p.y, encodeCoordinate (decodeCoordinate p.z))
+  rw [coordinate_roundtrip _ valid.1, coordinate_roundtrip _ valid.2.2]
+  rw [← Crypto.BlsFp2NegStandard.reference_eq_ethlib p.y valid.2.1.1 valid.2.1.2]
+  rfl
+
+theorem result_eq_ethlib {input output : Point} (valid : Valid input) (result : Result input output) :
+    EthLibResult input output := by
+  exact (congrArg (fun r : Element × (Nat × Nat) × Element =>
+    (representatives r.1, r.2.1, representatives r.2.2)) result).trans (reference_eq_ethlib input valid)
 
 theorem result_of_coordinates {input output : Point}
     (x : output.x = input.x)

@@ -3,7 +3,7 @@ import Proofs.BlsG2Neg.RISCV64Callee
 namespace Crypto.BlsG2Neg.RISCV64
 
 open Crypto.Baseline
-open Crypto.RISCV64 (Addr CPU InRegion)
+open Crypto.RISCV64 (Addr CPU InRegion Reg)
 open Crypto.BlsG2Neg.ARM64 (writeCoordinate_outside)
 open Crypto.BlsG1Neg (copyRegion written_cells_outside)
 open Crypto.BlsG1Neg.RISCV64 (frameBase frameMemory savedReg)
@@ -20,6 +20,8 @@ def answerY (s : CPU) : Coefficients := negateCoefficients
 structure Returned {base : Addr} (c : Invocation base) : Prop where
   pc : (afterFp2 c.cpu).pc = resume base
   stack : (afterFp2 c.cpu).reg 2#5 = frameBase c.cpu
+  status : (afterFp2 c.cpu).reg 10#5 = 0#64
+  fixed : ∀ reg ∈ ([3#5, 4#5] : List Reg), (afterFp2 c.cpu).reg reg = (called c.cpu).reg reg
   memory : (afterFp2 c.cpu).mem = Crypto.BlsG2Neg.ARM64.writeCoordinate (reservedMemory (called c.cpu))
     (coordinate (destination c.cpu) 1) (answerY c.cpu)
   reference : (answerY c.cpu).values = Crypto.BlsFp2Neg.reference
@@ -27,17 +29,17 @@ structure Returned {base : Addr} (c : Invocation base) : Prop where
 
 set_option maxRecDepth 8192 in
 theorem callee_returned {base : Addr} (c : Invocation base) (r : Ready c) : Returned c := by
-  have facts := Crypto.BlsFp2Neg.RISCV64.serial (called c.cpu) r.boundary
+  have facts := Crypto.BlsFp2NegStandard.RISCV64.serial (called c.cpu) r.boundary
   have memory := facts.memory
   change (afterFp2 c.cpu).mem = Crypto.BlsG2Neg.ARM64.writeCoordinate (reservedMemory (called c.cpu))
-    ((called c.cpu).reg 10#5) (negateCoefficients (readCoefficients (called c.cpu).mem ((called c.cpu).reg 11#5))) at memory
+    ((called c.cpu).reg 11#5) (negateCoefficients (readCoefficients (called c.cpu).mem ((called c.cpu).reg 10#5))) at memory
   rw [r.destination, r.input] at memory
-  exact ⟨facts.pc.trans r.link, facts.stack.trans r.stack, memory, coefficients_reference _
+  exact ⟨facts.pc.trans r.link, facts.stack.trans r.stack, facts.statusCode, facts.fixed, memory, coefficients_reference _
     (by rw [← r.input]; exact r.canonical)⟩
 
 theorem Returned.frame_callee {base p : Addr} {c : Invocation base} (ready : Ready c) (r : Returned c)
     (noY : ¬(coordinateRegion (destination c.cpu) 1).Contains p)
-    (noScratch : ¬(Crypto.BlsFp2Neg.RISCV64.stack (called c.cpu)).Contains p) :
+    (noScratch : ¬(Crypto.BlsFp2NegStandard.RISCV64.stack (called c.cpu)).Contains p) :
     (afterFp2 c.cpu).mem.cells p = (prepared c.cpu).mem.cells p := by
   rw [r.memory, writeCoordinate_outside _ (coordinate_valid c.outputExtent 1) noY]
   have valid := ready.boundary.stackValid

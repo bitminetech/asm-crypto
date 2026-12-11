@@ -16,9 +16,9 @@ def complete (s : CPU) : CPU := execute afterCall (afterFp2 s)
 
 structure Executed {base : Addr} (c : Invocation base) (early mid late : List (List Access)) : Prop where
   setup : Replay riscvInstructions base c.cpu (wrapperPrefix ++ [call]) early (called c.cpu)
-  childPlaced : Crypto.BlsFp2Neg.RISCV64.Placed (called c.cpu) (called c.cpu)
-  child : Crypto.BlsFp2Neg.RISCV64.Path (called c.cpu) (called c.cpu) mid (afterFp2 c.cpu)
-  childEvents : mid = Crypto.BlsFp2Neg.RISCV64.observation (called c.cpu)
+  childPlaced : Crypto.BlsFp2NegStandard.RISCV64.Placed (called c.cpu) (called c.cpu)
+  child : Crypto.BlsFp2NegStandard.RISCV64.Path (called c.cpu) (called c.cpu) mid (afterFp2 c.cpu)
+  childEvents : mid = Crypto.BlsFp2NegStandard.RISCV64.observation (called c.cpu)
   suffix : Replay riscvInstructions base (afterFp2 c.cpu) afterCall late (complete c.cpu)
 
 private theorem poly_exec_kept {bytes : List (Array UInt8)} {address keptBase : Addr} {s t : CPU}
@@ -52,7 +52,7 @@ private theorem aes_segment_keeps_code {bytes protectedBytes : List (Array UInt8
       exact authority.executable
 
 theorem child_keeps_code {bytes : List (Array UInt8)} {address : Addr} {start s t : CPU} {events : List (List Access)}
-    (replay : Crypto.BlsFp2Neg.RISCV64.Path start s events t)
+    (replay : Crypto.BlsFp2NegStandard.RISCV64.Path start s events t)
     (image : loaded bytes address s) (authority : CodeGrants bytes address s) :
     loaded bytes address t ∧ CodeGrants bytes address t := by
   induction replay with
@@ -64,7 +64,7 @@ theorem child_keeps_code {bytes : List (Array UInt8)} {address : Addr} {start s 
 private theorem child_placement {base : Addr} {c : Invocation base} (r : Ready c)
     {early : List (List Access)}
     (setup : Replay riscvInstructions base c.cpu (wrapperPrefix ++ [call]) early (called c.cpu)) :
-    Crypto.BlsFp2Neg.RISCV64.Placed (called c.cpu) (called c.cpu) := by
+    Crypto.BlsFp2NegStandard.RISCV64.Placed (called c.cpu) (called c.cpu) := by
   have image_grants (i : Image) (even : (i.address base).toNat % 2 = 0) :
       CodeGrants i.bytes (i.address base) c.cpu :=
     ⟨even, (allPerm_true_iff _ _ _ _).mpr (fun j hj =>
@@ -77,23 +77,23 @@ private theorem child_placement {base : Addr} {c : Invocation base} (r : Ready c
   · intro image
     cases image with
     | caller =>
-      change loaded Crypto.BlsFp2Neg.riscvInstructions (called c.cpu).pc (called c.cpu)
+      change loaded Crypto.BlsFp2NegStandard.riscvInstructions (called c.cpu).pc (called c.cpu)
       rw [r.pc]
       exact neg.1
     | fpNeg =>
-      change loaded Crypto.BlsFpNeg.riscvInstructions
-        ((called c.cpu).pc + BitVec.ofInt 64 Crypto.BlsFp2Neg.riscvReferenceDelta) (called c.cpu)
+      change loaded Crypto.BlsFpNeg.StandardImage.riscvInstructions
+        ((called c.cpu).pc + BitVec.ofInt 64 Crypto.BlsFp2NegStandard.riscvReferenceDelta) (called c.cpu)
       rw [r.pc]
       exact coefficient.1
   · intro image
     cases image with
     | caller =>
-      change (called c.cpu).mem.canExec (called c.cpu).pc (byteLength Crypto.BlsFp2Neg.riscvInstructions + 2) = true
+      change (called c.cpu).mem.canExec (called c.cpu).pc (byteLength Crypto.BlsFp2NegStandard.riscvInstructions + 2) = true
       rw [r.pc]
       exact calleeExec
     | fpNeg =>
-      change (called c.cpu).mem.canExec ((called c.cpu).pc + BitVec.ofInt 64 Crypto.BlsFp2Neg.riscvReferenceDelta)
-        (byteLength Crypto.BlsFpNeg.riscvInstructions + 2) = true
+      change (called c.cpu).mem.canExec ((called c.cpu).pc + BitVec.ofInt 64 Crypto.BlsFp2NegStandard.riscvReferenceDelta)
+        (byteLength Crypto.BlsFpNeg.StandardImage.riscvInstructions + 2) = true
       rw [r.pc]
       exact coeffExec
   · intro image
@@ -103,7 +103,7 @@ private theorem child_placement {base : Addr} {c : Invocation base} (r : Ready c
       rw [r.pc]
       exact c.callee_even
     | fpNeg =>
-      change ((called c.cpu).pc + BitVec.ofInt 64 Crypto.BlsFp2Neg.riscvReferenceDelta).toNat % 2 = 0
+      change ((called c.cpu).pc + BitVec.ofInt 64 Crypto.BlsFp2NegStandard.riscvReferenceDelta).toNat % 2 = 0
       rw [r.pc]
       exact c.leaf_even
 
@@ -120,7 +120,7 @@ theorem native_path {base : Addr} (c : Invocation base) (r : Ready c) (returned 
   have edgePath : Replay riscvInstructions base (prepared c.cpu) [call] edge (called c.cpu) := jump
   have entered := writes.append edgePath
   have placed := child_placement r entered
-  have child := Crypto.BlsFp2Neg.RISCV64.run r.boundary placed r.permissions
+  have child := Crypto.BlsFp2NegStandard.RISCV64.run r.boundary placed r.permissions
   obtain ⟨wrapperLoaded, wrapperCode⟩ := entered.keeps_code (c.nativeImage .wrapper) c.code_grants
   obtain ⟨resumed, resumedCode⟩ := child_keeps_code child wrapperLoaded wrapperCode
   obtain ⟨late, finished⟩ := fragment_replay return_checked returned.pc resumed resumedCode (epilogue_grants c r returned)

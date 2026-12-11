@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_bls_fp2_neg_linked_images as fp2
+import check_bls_fp2_neg_standard_linked_images as fp2
 from check_arm64_artifacts import require
 
 G2 = "crypto_bls_g2_neg"
@@ -71,17 +71,17 @@ def inspect(executable, os_name, isa, fp2_model, fp_model, nm, objdump):
     return raw, fp2.add.chunks(executable, entry, raw, isa, objdump), callee - entry, tail
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64):
-    callee_receipts, callees, leaves = fp2.verify(build, nm, objdump, lld, lld_link, ld64)
+def verify(build, nm, objdump, lld, lld_link, ld64, accelerated=False):
+    callee_receipts, callees, leaves = fp2.verify(build, nm, objdump, lld, lld_link, ld64, accelerated)
     receipts, models = {}, {}
     with TemporaryDirectory() as temporary:
-        for isa in LAYOUT:
+        for isa in callees:
             platforms = ("linux",) if isa == "riscv64" else ("linux", "windows", "macos")
             for os_name in platforms:
                 target = f"{os_name}-{isa}"
                 folder = build / target
-                archive = folder / "libasm-crypto.a"
-                obj = folder / fp2.add.MEMBER
+                archive = folder / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
+                obj = folder / ("bls12381x.o" if accelerated and isa == "x86_64" else fp2.add.MEMBER)
                 receipt = callee_receipts[target]
                 export = ("_" if os_name == "macos" else "") + fp2.add.EXPORTED
                 probe = Path(temporary) / target
@@ -99,7 +99,7 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                 if tail is not None:
                     report["relink_return_fetch_suffix"] = tail
                 if os_name != "macos":
-                    runner = folder / ("runner.exe" if os_name == "windows" else "runner")
+                    runner = folder / (("runner-sha" if accelerated else "runner") + (".exe" if os_name == "windows" else ""))
                     actual_raw, actual_code, actual_delta, actual_tail = inspect(
                         runner, os_name, isa, callees[isa], leaves[isa], nm, objdump)
                     require((actual_raw, actual_code, actual_delta) == (raw, code, delta),
@@ -122,12 +122,17 @@ def image_source(models):
     return "\n".join(source + ["", "end Crypto.BlsG2Neg", ""])
 
 
-def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld"):
-    receipts, models, callees, leaves = verify(build, nm, objdump, lld, lld_link, ld64)
-    require((root / IMAGE).read_text() == image_source(models), "G2 negation image differs from the proved image")
-    require((root / fp2.MODEL).read_text() == fp2.image_source(callees), "G2 Fp2 callee differs from the proved image")
-    require((root / fp2.add.IMAGE).read_text() == fp2.add.image_source(leaves),
-            "G2 Fp callee differs from the proved image")
+def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld", accelerated=False):
+    receipts, models, _, _ = verify(build, nm, objdump, lld, lld_link, ld64, accelerated)
+    from generate_riscv64_sail_decode import instruction_chunks
+    source = (root / IMAGE).read_text()
+    for isa, (code, delta) in models.items():
+        name = {"arm64": "arm64", "x86_64": "x86", "riscv64": "riscv"}[isa]
+        require(tuple(code) == instruction_chunks("BlsG2Neg", f"{name}Instructions", has_namespace=False,
+                                                   model_dir=(root / IMAGE).parent),
+                f"{isa}: wrapper differs from the proved image")
+        require(f"def {name}Fp2NegDelta : Int := {delta}\n" in source, f"{isa}: wrapper call delta differs")
+    fp2.check(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64, accelerated=accelerated)
     return receipts
 
 
@@ -135,10 +140,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
     parser.add_argument("--derive-image", type=Path)
+    parser.add_argument("--accelerated", action="store_true")
     options = parser.parse_args()
     if options.derive_image:
         receipts, models, _, _ = verify(options.build, "llvm-nm", "llvm-objdump", "ld.lld", "lld-link", "ld64.lld")
         options.derive_image.write_text(image_source(models))
     else:
-        receipts = check(options.build, "llvm-nm", ROOT)
+        receipts = check(options.build, "llvm-nm", ROOT, accelerated=options.accelerated)
     print(json.dumps(receipts, indent=2, sort_keys=True))

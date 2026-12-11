@@ -1,6 +1,6 @@
 import Proofs.BlsG2Neg.Layout
 import Proofs.BlsG2Neg.RISCV64PrefixReplay
-import Proofs.BlsFp2Neg.RISCVEqual
+import Proofs.BlsFp2NegStandard.RISCVEqual
 import Proofs.Poly1305.RISCV64SailSchedule
 
 namespace Crypto.BlsG2Neg.RISCV64
@@ -20,12 +20,12 @@ inductive Image
 def Image.address (base : Addr) : Image → Addr
   | .wrapper => base
   | .callee => calleeBase base
-  | .coefficient => calleeBase base + BitVec.ofInt 64 Crypto.BlsFp2Neg.riscvReferenceDelta
+  | .coefficient => calleeBase base + BitVec.ofInt 64 Crypto.BlsFp2NegStandard.riscvReferenceDelta
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
-  | .callee => Crypto.BlsFp2Neg.riscvInstructions
-  | .coefficient => Crypto.BlsFpNeg.riscvInstructions
+  | .callee => Crypto.BlsFp2NegStandard.riscvInstructions
+  | .coefficient => Crypto.BlsFpNeg.StandardImage.riscvInstructions
 
 def frameRegion (s : CPU) : Region := ⟨s.reg 2#5 - 224#64, 224⟩
 def ownFrame (s : CPU) : Region := ⟨s.reg 2#5 - 112#64, 112⟩
@@ -33,7 +33,7 @@ def imageRegion (base : Addr) (image : Image) : Region :=
   ⟨image.address base, byteLength image.bytes + 2⟩
 
 def poolRegion (base : Addr) : Region :=
-  ⟨Image.address base .coefficient + BitVec.ofNat 64 Crypto.BlsFpNeg.riscvModulusOffset, 48⟩
+  ⟨Image.address base .coefficient + BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.riscvModulusOffset, 48⟩
 
 def scope (base : Addr) (s : CPU) : BorrowScope where
   shared p := (∃ image, (imageRegion base image).Contains p) ∨ (poolRegion base).Contains p ∨
@@ -56,8 +56,8 @@ structure Invocation (base : Addr) where
   imageExtent : ∀ image, (imageRegion base image).Valid
   poolExtent : (poolRegion base).Valid
   point : Valid (pointAt cpu.mem (source cpu))
-  pool : Crypto.BlsFpNeg.RISCV64.memoryWords cpu (poolRegion base).base = Crypto.BlsFpNeg.modulusWords
-  sameOrDisjoint : source cpu = destination cpu ∨ (pointRegion (source cpu)).Disjoint (pointRegion (destination cpu))
+  pool : Crypto.BlsFpNeg.RISCV64.Standard.memoryWords cpu (poolRegion base).base = Crypto.BlsFpNeg.modulusWords
+  pointsDisjoint : (pointRegion (source cpu)).Disjoint (pointRegion (destination cpu))
   frameSource : (frameRegion cpu).Disjoint (pointRegion (source cpu))
   frameDestination : (frameRegion cpu).Disjoint (pointRegion (destination cpu))
   separation : ∀ p, (scope base cpu).shared p → ¬(scope base cpu).exclusive p
@@ -66,6 +66,10 @@ structure Invocation (base : Addr) where
     cpu.mem.canRead p 1 = true
   writable : ∀ p, (scope base cpu).exclusive p → cpu.mem.canWrite p 1 = true
   permissions : ScopedPermissions (scope base cpu) cpu.mem
+
+theorem Invocation.sameOrDisjoint {base} (c : Invocation base) :
+    source c.cpu = destination c.cpu ∨ (pointRegion (source c.cpu)).Disjoint (pointRegion (destination c.cpu)) :=
+  Or.inr c.pointsDisjoint
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected

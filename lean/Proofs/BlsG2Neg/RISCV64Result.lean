@@ -15,6 +15,9 @@ open Crypto.Poly1305.RISCV64 (execute align_link)
 
 structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
   value : Crypto.BlsG2Neg.Result (pointAt c.cpu.mem (source c.cpu)) (pointAt out.mem (destination c.cpu))
+  statusCode : out.reg 10#5 = 0#64
+  fixed : ∀ reg ∈ ([3#5, 4#5] : List Reg), out.reg reg = c.cpu.reg reg
+  ethlib : EthLibResult (pointAt c.cpu.mem (source c.cpu)) (pointAt out.mem (destination c.cpu))
   returns : out.pc = c.cpu.reg 1#5
   stack : out.reg 2#5 = c.cpu.reg 2#5
   saved : ∀ i : Fin 13, out.reg (savedReg i) = c.cpu.reg (savedReg i)
@@ -100,13 +103,46 @@ theorem serial_value {base : Addr} (c : Invocation base) (r : Ready c) (f : Retu
     rw [output_read c r f 2 (by decide), c.memory_prepared, ← two, ← two, copied_read]
     exact readZ.trans (source_read c 2)
 
+private theorem registers_kept (s : CPU) (reg : Reg)
+    (fixed : reg = 3#5 ∨ reg = 4#5 ∨ reg = 10#5) :
+    (execute afterCall s).reg reg = s.reg reg := by
+  apply execute_keeps
+  have safe : (afterCall.all fun op => decide (op.target ≠ some reg)) = true := by
+    rcases fixed with rfl | rfl | rfl <;> decide +kernel
+  intro op seen
+  have tested : decide (op.target ≠ some reg) = true := (List.all_eq_true.mp safe) op seen
+  exact of_decide_eq_true tested
+
 set_option maxRecDepth 8192 in
+private theorem entry_fixed (s : CPU) (reg : Reg) (fixed : reg = 3#5 ∨ reg = 4#5) :
+    (called s).reg reg = s.reg reg := by
+  have wraps : called s = execute (wrapperPrefix ++ [call]) s := by
+    rw [Crypto.X25519.Add.RISCV64.execute_append, prefix_effect, called]
+    simp only [execute, List.foldl_cons, List.foldl_nil]
+  rw [wraps]
+  apply execute_keeps
+  have safe : ((wrapperPrefix ++ [call]).all fun op => decide (op.target ≠ some reg)) = true := by
+    rcases fixed with rfl | rfl <;> decide +kernel
+  intro op seen
+  have tested : decide (op.target ≠ some reg) = true := (List.all_eq_true.mp safe) op seen
+  exact of_decide_eq_true tested
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3000000 in
 theorem native_result {base : Addr} (c : Invocation base) (ready : Ready c) (r : Returned c) :
     Result c (complete c.cpu) := by
   have mem := (congrArg CPU.mem (final_effect c.cpu)).trans (after_frame_memory (afterFp2 c.cpu))
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [mem]
+  have value : Crypto.BlsG2Neg.Result (pointAt c.cpu.mem (source c.cpu))
+      (pointAt (complete c.cpu).mem (destination c.cpu)) := by
+    rw [mem]
     exact serial_value c ready r
+  refine ⟨value, ?_, ?_, result_eq_ethlib c.point value, ?_, ?_, ?_, ?_⟩
+  · rw [complete, registers_kept _ _ (Or.inr (Or.inr rfl))]
+    exact r.status
+  · intro reg member
+    have fixed : reg = 3#5 ∨ reg = 4#5 := by simpa using member
+    rw [complete, registers_kept _ _ (fixed.imp_right Or.inl), r.fixed reg member]
+    exact entry_fixed _ _ fixed
   · rw [final_effect]
     change (afterFp2 c.cpu).mem.read64 ((afterFp2 c.cpu).reg 2#5) &&& (-2#64) = c.cpu.reg 1#5
     have link := r.stack_word ready 0
@@ -134,10 +170,12 @@ theorem transport_result {base : Addr} {c : Invocation base} {s t : CPU}
     unfold pointAt
     rw [words 0, words 1, words 2]
   have reg (r : Reg) : t.reg r = s.reg r := by simp only [CPU.reg, agree.registers]
-  refine ⟨?_, agree.pc.symm.trans serial.returns, (reg _).trans serial.stack,
+  refine ⟨?_, (reg _).trans serial.statusCode, fun i h => (reg _).trans (serial.fixed i h), ?_, agree.pc.symm.trans serial.returns, (reg _).trans serial.stack,
     fun i => (reg _).trans (serial.saved i), ?_⟩
   · rw [← point]
     exact serial.value
+  · rw [← point]
+    exact serial.ethlib
   · exact fun p h out => (agree.memory p h).symm.trans (serial.outside p h out)
 
 end Crypto.BlsG2Neg.RISCV64

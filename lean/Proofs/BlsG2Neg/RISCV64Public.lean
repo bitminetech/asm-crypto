@@ -15,7 +15,7 @@ def SamePublic {base : Addr} (a b : Invocation base) : Prop :=
 
 private theorem entry_public (s t : CPU) (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
     observations entry s = observations entry t := by
-  have moves (cpu : CPU) : observations [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2] cpu =
+  have moves (cpu : CPU) : observations [scalar (.add 9 0 11) 2, scalar (.add 18 0 10) 2] cpu =
     [[Access.fetch cpu.pc 2], [Access.fetch (cpu.pc + 2#64) 2]] := rfl
   have sameCode : prologue = Crypto.BlsG1Neg.RISCV64.prologue := rfl
   simp only [entry, sameCode, observations_append, moves, prologue_events, frame_enter, frameBase, pc, sp]
@@ -113,14 +113,14 @@ theorem same_trace {base : Addr} {lhs rhs : Invocation base}
   have rightReturn := callee_returned rhs rightReady
   obtain ⟨src, dst, sp, _⟩ := same
   have sameStack : frameBase lhs.cpu = frameBase rhs.cpu := congrArg (· - 112#64) sp
-  have callee : Crypto.BlsFp2Neg.RISCV64.SamePublic (called lhs.cpu) (called rhs.cpu) := by
+  have callee : Crypto.BlsFp2NegStandard.RISCV64.SamePublic (called lhs.cpu) (called rhs.cpu) := by
     refine ⟨leftReady.pc.trans rightReady.pc.symm,
       leftReady.stack.trans (sameStack.trans rightReady.stack.symm),
       leftReady.link.trans rightReady.link.symm, ?_, ?_⟩
     · rw [leftReady.destination, rightReady.destination, dst]
     · rw [leftReady.source, rightReady.source, src]
   have middle : mid₀ = mid₁ := left.childEvents.trans
-    ((Crypto.BlsFp2Neg.RISCV64.public_trace leftReady.boundary rightReady.boundary callee).trans right.childEvents.symm)
+    ((Crypto.BlsFp2NegStandard.RISCV64.public_trace leftReady.boundary rightReady.boundary callee).trans right.childEvents.symm)
   have finish : late₀ = late₁ := by
     rw [replay_observes left.suffix, replay_observes right.suffix, epilogue_events, epilogue_events,
       leftReturn.pc, rightReturn.pc, leftReturn.stack, rightReturn.stack, sameStack]

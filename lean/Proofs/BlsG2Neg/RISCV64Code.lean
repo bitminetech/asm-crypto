@@ -24,10 +24,10 @@ def copyWord : List Op :=
 
 def copyCoordinate (start : List Op) : List Op := start ++ [scalar (.addi 7 0 12) 2] ++ copyWord
 
-def entry : List Op := prologue ++ [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2]
+def entry : List Op := prologue ++ [scalar (.add 9 0 11) 2, scalar (.add 18 0 10) 2]
 def copyX : List Op := copyCoordinate [scalar (.add 29 0 18) 2, scalar (.add 30 0 9) 2]
 def copyZ : List Op := copyCoordinate [scalar (.addi 29 18 192) 4, scalar (.addi 30 9 192) 4]
-def arguments : List Op := [scalar (.addi 10 9 96) 4, scalar (.addi 11 18 96) 4]
+def arguments : List Op := [scalar (.addi 10 18 96) 4, scalar (.addi 11 9 96) 4]
 
 def call : Op := .core (.core (.jal 1 (BitVec.ofInt 64 (riscvFp2NegDelta - riscvCallOffset))))
 def beforeCall : List Op := entry ++ copyX ++ copyZ ++ arguments

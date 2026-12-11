@@ -5,37 +5,37 @@ namespace Crypto.BlsG2Neg.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU Access InRegion)
 open Crypto.ARM64.Imported (caller_region_read caller_region_write)
-open Crypto.BlsFp2Neg.RISCV64 (Boundary Permissions ReadWindow WriteWindow)
+open Crypto.BlsFp2NegStandard.RISCV64 (Boundary Permissions ReadWindow WriteWindow)
 open Crypto.BlsFp2Neg.ARM64 (readCoefficients)
 open Crypto.BlsG1Neg.RISCV64 (frameBase frameMemory)
 open Crypto.HMACSHA256.ARM64 (writeWords_canRead writeWords_canWrite)
 
-local notation "calleeSource" => Crypto.BlsFp2Neg.RISCV64.left
-local notation "calleeDestination" => Crypto.BlsFp2Neg.RISCV64.destination
-local notation "calleeStack" => Crypto.BlsFp2Neg.RISCV64.stack
-local notation "calleePool" => Crypto.BlsFp2Neg.RISCV64.constants
+local notation "calleeSource" => Crypto.BlsFp2NegStandard.RISCV64.left
+local notation "calleeDestination" => Crypto.BlsFp2NegStandard.RISCV64.destination
+local notation "calleeStack" => Crypto.BlsFp2NegStandard.RISCV64.stack
+local notation "calleePool" => Crypto.BlsFp2NegStandard.RISCV64.constants
 
-def afterFp2 (s : CPU) : CPU := Crypto.BlsFp2Neg.RISCV64.execute (called s)
+def afterFp2 (s : CPU) : CPU := Crypto.BlsFp2NegStandard.RISCV64.execute (called s)
 
 theorem Ready.source_region {base : Addr} {c : Invocation base} (r : Ready c) :
     calleeSource (called c.cpu) = coordinateRegion (RISCV64.source c.cpu) 1 := by
-  unfold Crypto.BlsFp2Neg.RISCV64.left coordinateRegion
+  unfold Crypto.BlsFp2NegStandard.RISCV64.left coordinateRegion
   rw [r.source]
 
 theorem Ready.destination_region {base : Addr} {c : Invocation base} (r : Ready c) :
     calleeDestination (called c.cpu) = coordinateRegion (RISCV64.destination c.cpu) 1 := by
-  unfold Crypto.BlsFp2Neg.RISCV64.destination coordinateRegion
+  unfold Crypto.BlsFp2NegStandard.RISCV64.destination coordinateRegion
   rw [r.destination]
 
 theorem Ready.pool_region {base : Addr} {c : Invocation base} (r : Ready c) :
     calleePool (called c.cpu) = poolRegion base := by
-  unfold Crypto.BlsFp2Neg.RISCV64.constants Crypto.BlsFp2Neg.RISCV64.calleeAddr
+  unfold Crypto.BlsFp2NegStandard.RISCV64.constants Crypto.BlsFp2NegStandard.RISCV64.calleeAddr
   rw [r.pc]
   rfl
 
 theorem Ready.stack_region {base : Addr} {c : Invocation base} (r : Ready c) :
     calleeStack (called c.cpu) = ⟨(frameRegion c.cpu).base, 112⟩ := by
-  unfold Crypto.BlsFp2Neg.RISCV64.stack Crypto.Poly1305.RISCV64.savedBase frameRegion
+  unfold Crypto.BlsFp2NegStandard.RISCV64.stack Crypto.Poly1305.RISCV64.savedBase frameRegion
   rw [r.stack, frameBase, BitVec.sub_sub]
   rfl
 
@@ -66,12 +66,12 @@ theorem Invocation.callee_even {base : Addr} (c : Invocation base) : (calleeBase
 
 theorem Invocation.leaf_even {base : Addr} (c : Invocation base) :
     (Image.address base .coefficient).toNat % 2 = 0 := by
-  change (calleeBase base + BitVec.ofInt 64 Crypto.BlsFp2Neg.riscvReferenceDelta).toNat % 2 = 0
+  change (calleeBase base + BitVec.ofInt 64 Crypto.BlsFp2NegStandard.riscvReferenceDelta).toNat % 2 = 0
   exact modular_address _ _ _ (by decide) c.callee_even (by decide)
 
 theorem Invocation.pool_aligned {base : Addr} (c : Invocation base) : (poolRegion base).base.toNat % 8 = 0 := by
-  change ((base + BitVec.ofInt 64 riscvFp2NegDelta) + BitVec.ofInt 64 Crypto.BlsFp2Neg.riscvReferenceDelta +
-    BitVec.ofNat 64 Crypto.BlsFpNeg.riscvModulusOffset).toNat % 8 = 0
+  change ((base + BitVec.ofInt 64 riscvFp2NegDelta) + BitVec.ofInt 64 Crypto.BlsFp2NegStandard.riscvReferenceDelta +
+    BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.riscvModulusOffset).toNat % 8 = 0
   rw [BitVec.add_assoc, BitVec.add_assoc]
   exact modular_address _ _ _ (by decide) c.baseAligned (by decide)
 
@@ -97,14 +97,12 @@ theorem Ready.boundary {base : Addr} {c : Invocation base} (r : Ready c) : Bound
   have dstPool : (calleeDestination (called c.cpu)).Disjoint (calleePool (called c.cpu)) := by
     rw [r.destination_region, r.pool_region]
     exact fun p both => c.separation p (.inr (.inl both.2)) (.inl (coordinate_inside c.outputExtent 1 both.1))
-  have aliasInput : (calleeDestination (called c.cpu)).base = (calleeSource (called c.cpu)).base ∨
-      (calleeDestination (called c.cpu)).Disjoint (calleeSource (called c.cpu)) := by
+  have disjointInput : (calleeDestination (called c.cpu)).Disjoint (calleeSource (called c.cpu)) := by
     rw [r.destination_region, r.source_region]
-    change coordinate (RISCV64.destination c.cpu) 1 = coordinate (RISCV64.source c.cpu) 1 ∨ _
-    exact (coordinate_alias c.inputExtent c.outputExtent c.sameOrDisjoint 1).imp Eq.symm
-      (fun separate p both => separate p ⟨both.2, both.1⟩)
+    exact fun p both => c.pointsDisjoint p
+      ⟨coordinate_inside c.inputExtent 1 both.2, coordinate_inside c.outputExtent 1 both.1⟩
   refine ⟨by rw [r.pc]; exact c.callee_even, linked, ?_, ?_, ?_, stackValid, stackLeft, stackOutput, stackPool,
-    dstPool, aliasInput, r.canonical, ?_⟩
+    dstPool, disjointInput, r.canonical, ?_⟩
   · rw [r.destination_region]
     exact coordinate_valid c.outputExtent 1
   · rw [r.source_region]

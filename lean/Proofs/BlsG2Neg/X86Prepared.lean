@@ -7,7 +7,7 @@ namespace Crypto.BlsG2Neg.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.BlsG1Neg.X86_64 (framed copiedMemory)
+open Crypto.BlsG1Neg.X86_64 (copiedMemory)
 open Crypto.HMACSHA256.X86_64 (enteredFrame entered_frame_stack frame_saved_memory pushedMemory entered_frame_live)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 open Crypto.X86_64 (byteView)
@@ -38,8 +38,8 @@ structure Prepared {base : Val} (c : Invocation base) : Prop where
   pc : (prepared c.cpu).rip = callPC base
   live : (prepared c.cpu).ms = none
   stack : (prepared c.cpu).regs.get .rsp = stack c.cpu - 56#64
-  source : (prepared c.cpu).regs.get .rsi = coordinate (X86_64.source c.cpu) 1
-  destination : (prepared c.cpu).regs.get .rdi = coordinate (X86_64.destination c.cpu) 1
+  source : (prepared c.cpu).regs.get .rdi = coordinate (X86_64.source c.cpu) 1
+  destination : (prepared c.cpu).regs.get .rsi = coordinate (X86_64.destination c.cpu) 1
   memory : byteView (prepared c.cpu).mem =
     writeCoordinate (writeCoordinate (byteView (pushedMemory c.cpu 6)) (X86_64.source c.cpu) (X86_64.destination c.cpu))
       (coordinate (X86_64.source c.cpu) 2) (coordinate (X86_64.destination c.cpu) 2)
@@ -98,8 +98,8 @@ private theorem memory_prepared {base : Val} (c : Invocation base) :
       (xBytes.trans (by rw [frameBytes, coordinate_zero, coordinate_zero])))
 
 private theorem cursor (s : Cpu) :
-    (setArguments s).regs.get .rsi = s.regs.get .rbp + 96#64 ∧
-      (setArguments s).regs.get .rdi = s.regs.get .rbx + 96#64 ∧
+    (setArguments s).regs.get .rdi = s.regs.get .rbp + 96#64 ∧
+      (setArguments s).regs.get .rsi = s.regs.get .rbx + 96#64 ∧
       (setArguments s).regs.get .rsp = s.regs.get .rsp := by
   simp (config := {decide := true}) [setArguments, Regs.get_set_same, Regs.get_set_ne]
 
@@ -115,9 +115,9 @@ theorem prepare_call {base : Val} (c : Invocation base) : Prepared c := by
   let s := c.cpu
   obtain ⟨src, dst, sp, _⟩ := framed_public s
   have current := cursor (secondCopy s)
-  have argSrc : (prepared s).regs.get .rsi = coordinate (source s) 1 :=
+  have argSrc : (prepared s).regs.get .rdi = coordinate (source s) 1 :=
     current.1.trans (congrArg (· + 96#64) ((stage_keeps .rbp (by decide) (by decide) (by decide) s c.live).trans src))
-  have argDst : (prepared s).regs.get .rdi = coordinate (destination s) 1 :=
+  have argDst : (prepared s).regs.get .rsi = coordinate (destination s) 1 :=
     current.2.1.trans (congrArg (· + 96#64) ((stage_keeps .rbx (by decide) (by decide) (by decide) s c.live).trans dst))
   have stackBefore : (prepared s).regs.get .rsp = stack s - 56#64 :=
     current.2.2.trans ((stage_keeps .rsp (by decide) (by decide) (by decide) s c.live).trans sp)

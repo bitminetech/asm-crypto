@@ -19,10 +19,10 @@ def copyCoordinate (off : BitVec 12) : List Instr :=
     (List.replicate 6 copyPair).flatten
 
 def entry : List Instr := saveCode 96#64 ++
-  [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0, .logicalShift .W64 .ORR .x20 .xzr .x1 .LSL 0]
+  [.logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0, .logicalShift .W64 .ORR .x20 .xzr .x0 .LSL 0]
 
 def arguments : List Instr :=
-  [.addSubImm .W64 .ADD .x0 .x19 96 false, .addSubImm .W64 .ADD .x1 .x20 96 false]
+  [.addSubImm .W64 .ADD .x0 .x20 96 false, .addSubImm .W64 .ADD .x1 .x19 96 false]
 
 def call : Instr := .bl (BitVec.ofInt 64 (arm64Fp2NegDelta - arm64CallOffset))
 

@@ -3,9 +3,33 @@ import Proofs.BlsG2Neg.ARM64Call
 namespace Crypto.BlsG2Neg.ARM64
 
 open Crypto.Baseline Crypto.ARM64.Imported
-open Crypto.BlsG1Neg.ARM64 (WordGrants entered entered_effect enter_effect)
-open Crypto.HMACSHA256.ARM64 (frameMem writeWords writeWords_canRead writeWords_outside)
+open Crypto.BlsG1Neg.ARM64 (WordGrants)
+open Crypto.HMACSHA256.ARM64 (enteredState enter_code frameMem writeWords writeWords_canRead writeWords_outside)
 open Crypto.Poly1305.ARM64 (run_append)
+
+private def bindPointPointers (s : Arm64.State) : Arm64.State :=
+  s.writeReg64 .x19 (s.readReg64 .x1) |>.writeReg64 .x20 (s.readReg64 .x0) |>.setPC (s.pc + 8#64)
+
+def entered (s : Arm64.State) : Arm64.State := bindPointPointers (enteredState s 96#64)
+
+set_option maxRecDepth 8192 in
+theorem enter_effect (s : Arm64.State) (aligned : s.spAligned = true)
+    (frameAligned : (s.sp - 96#64) &&& 15#64 = 0#64)
+    (canWrite : ∀ i : Fin 12, s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
+    runDecoded entry s = entered s := by
+  rw [entry, run_append, enter_code _ _ aligned frameAligned canWrite]
+  simp (config := {decide := true}) [runDecoded, entered, bindPointPointers, Arm64.execInstWithSvc,
+    Arm64.execLogicalShift, Arm64.evalLogical, Arm64.shiftVal, Arm64.shift64, Arm64.State.readReg,
+    Arm64.State.readReg64, Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.setPC,
+    Arm64.State.advancePC, Arm64.RegFile.read, Arm64.RegFile.write, BitVec.add_assoc]
+
+theorem entered_effect (s : Arm64.State) :
+    (entered s).readReg64 .x19 = s.readReg64 .x1 ∧ (entered s).readReg64 .x20 = s.readReg64 .x0 ∧
+    (entered s).mem = frameMem s 96#64 ∧ (entered s).sp = s.sp - 96#64 ∧
+    (entered s).status = s.status ∧ (entered s).pc = s.pc + 36#64 := by
+  simp (config := {decide := true}) [entered, bindPointPointers, enteredState, Arm64.State.readReg64,
+    Arm64.State.writeReg64, Arm64.State.setPC, Arm64.State.setMem, Arm64.RegFile.read, Arm64.RegFile.write,
+    BitVec.add_assoc]
 
 def copyCoordinateWords (m : Arm64.Memory) (src dst : Word) :=
   writeWords m dst (fun i => m.read64 (src + BitVec.ofNat 64 (8 * i))) 12
@@ -23,8 +47,8 @@ def secondCopy (s : Arm64.State) : Arm64.State := runDecoded (copyCoordinate 192
 def prepared (s : Arm64.State) : Arm64.State := runDecoded beforeCall s
 
 theorem arguments_effect (s : Arm64.State) :
-    runDecoded arguments s = (s.writeReg64 .x0 (s.readReg64 .x19 + 96#64)
-      |>.writeReg64 .x1 (s.readReg64 .x20 + 96#64) |>.setPC (s.pc + 8#64)) := by
+    runDecoded arguments s = (s.writeReg64 .x0 (s.readReg64 .x20 + 96#64)
+      |>.writeReg64 .x1 (s.readReg64 .x19 + 96#64) |>.setPC (s.pc + 8#64)) := by
   simp (config := {decide := true}) [arguments, runDecoded, Arm64.execInstWithSvc, Arm64.execAddSubImm,
     Arm64.evalAddSub, Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.readReg64,
     Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.State.setPC, Arm64.RegFile.read,
@@ -42,8 +66,8 @@ structure Prepared {base : Word} (c : Invocation base) : Prop where
   firstSrc : (firstCopy c.cpu).readReg64 .x20 = inputAddress c.cpu
   firstDst : (firstCopy c.cpu).readReg64 .x19 = outputAddress c.cpu
   memory : (prepared c.cpu).mem = (secondCopy c.cpu).mem
-  src : (prepared c.cpu).readReg64 .x1 = coordinate (inputAddress c.cpu) 1
-  dst : (prepared c.cpu).readReg64 .x0 = coordinate (outputAddress c.cpu) 1
+  src : (prepared c.cpu).readReg64 .x0 = coordinate (inputAddress c.cpu) 1
+  dst : (prepared c.cpu).readReg64 .x1 = coordinate (outputAddress c.cpu) 1
   sp : (prepared c.cpu).sp = (frameRegion c.cpu).base
   pc : (prepared c.cpu).pc = base + BitVec.ofNat 64 arm64CallOffset
   live : (prepared c.cpu).status = .Running
@@ -55,10 +79,10 @@ theorem prepared_call {base : Word} (c : Invocation base) : Prepared c := by
   let initial := entered s
   obtain ⟨dst, src, mem, stack, live, pc⟩ := entered_effect s
   have p0src : initial.readReg64 .x20 + (0 : BitVec 12).zeroExtend 64 = coordinate (inputAddress s) 0 := by
-    rw [show initial.readReg64 .x20 = s.readReg64 .x1 from src]
+    rw [show initial.readReg64 .x20 = s.readReg64 .x0 from src]
     rfl
   have p0dst : initial.readReg64 .x19 + (0 : BitVec 12).zeroExtend 64 = coordinate (outputAddress s) 0 := by
-    rw [show initial.readReg64 .x19 = s.readReg64 .x0 from dst]
+    rw [show initial.readReg64 .x19 = s.readReg64 .x1 from dst]
     rfl
   have g₀ : WordGrants initial.mem (coordinate (inputAddress s) 0) (coordinate (outputAddress s) 0) 12 := by
     rw [show initial.mem = frameMem s 96#64 from mem, frameMem]

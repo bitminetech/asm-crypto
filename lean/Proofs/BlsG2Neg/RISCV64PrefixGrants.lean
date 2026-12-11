@@ -62,7 +62,7 @@ private theorem entry_grants {base : Addr} (c : Invocation base) : DataGrants en
   rw [entry, observations_append] at seen
   rw [show prologue = Crypto.BlsG1Neg.RISCV64.prologue by rfl, prologue_events] at seen
   have moves (s : CPU) :
-      observations [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2] s =
+      observations [scalar (.add 9 0 11) 2, scalar (.add 18 0 10) 2] s =
         [[.fetch s.pc 2], [.fetch (s.pc + 2#64) 2]] := rfl
   rw [moves] at seen
   rcases List.mem_append.mp seen with prologue | move

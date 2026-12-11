@@ -5,9 +5,39 @@ import Proofs.BlsG1Neg.X86Frame
 namespace Crypto.BlsG2Neg.X86_64
 
 open X86
-open Crypto.BlsG1Neg.X86_64 (framed frame_enter address_effect copy_sequence copiedMemory copySequence)
+open Crypto.BlsG1Neg.X86_64 (address_effect copy_sequence copiedMemory copySequence)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (execute_append)
+
+open Crypto.HMACSHA256.X86_64 (enteredFrame enter_frame entered_frame_register entered_frame_pc entered_frame_live prologue_decoded)
+
+def framed (s : Cpu) : Cpu :=
+  let frame := enteredFrame .key s
+  {frame with
+    regs := (frame.regs.set .rbx (s.regs.get .rsi)).set .rbp (s.regs.get .rdi)
+    rip := s.rip + 20#64}
+
+private theorem move_effect (s : Cpu) (dst src : GPR) (live : s.ms = none) :
+    step (move dst src) s =
+      {s with regs := s.regs.set dst (s.regs.get src), rip := s.rip + 3#64} := by
+  unfold move Crypto.BlsG1Neg.X86_64.move
+  rw [step_mov_reg_reg _ _ _ live]
+  simp [Cpu.getReg, Value.trunc_q, Value.writeView_q]
+
+theorem frame_enter (s : Cpu) (live : s.ms = none) : execute entry s = framed s := by
+  rw [entry, execute_append]
+  have saved : execute (Crypto.HMACSHA256.X86_64.saveCode .key) s = enteredFrame .key s := by
+    have proof := enter_frame .key s live
+    unfold Crypto.HMACSHA256.X86_64.runRange at proof
+    rw [prologue_decoded .key] at proof
+    change some (execute (Crypto.HMACSHA256.X86_64.saveCode .key) s) = some (enteredFrame .key s) at proof
+    exact Option.some.inj proof
+  rw [saved]
+  have active := (entered_frame_live .key s).trans live
+  simp only [execute, List.foldl_cons, List.foldl_nil]
+  rw [move_effect _ .rbx .rsi active, move_effect _ .rbp .rdi (by exact active)]
+  simp (config := {decide := true}) [framed, entered_frame_register, entered_frame_pc,
+    Regs.get_set_ne, BitVec.add_assoc]
 
 def startCopy (s : Cpu) (off : Val) (sourceLength targetLength : Nat) : Cpu :=
   {s with
@@ -44,12 +74,12 @@ theorem coordinate_copy (s : Cpu) (off : Val) (sourceLength targetLength : Nat) 
 
 def setArguments (s : Cpu) : Cpu :=
   {s with
-    regs := (s.regs.set .rdi (s.regs.get .rbx + 96#64)).set .rsi (s.regs.get .rbp + 96#64)
+    regs := (s.regs.set .rdi (s.regs.get .rbp + 96#64)).set .rsi (s.regs.get .rbx + 96#64)
     rip := s.rip + 8#64}
 
 theorem arguments_effect (s : Cpu) (live : s.ms = none) : execute arguments s = setArguments s := by
   simp only [arguments, execute, List.foldl_cons, List.foldl_nil]
-  rw [address_effect _ .rdi .rbx 96 4 live, address_effect _ .rsi .rbp 96 4 (by exact live)]
+  rw [address_effect _ .rdi .rbp 96 4 live, address_effect _ .rsi .rbx 96 4 (by exact live)]
   simp (config := {decide := true}) [setArguments, Regs.get_set_ne, BitVec.add_assoc]
 
 def firstCopy (s : Cpu) : Cpu := execute (copyCoordinate 0 4 3) (framed s)

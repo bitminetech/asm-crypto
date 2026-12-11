@@ -7,10 +7,11 @@ namespace Crypto.BlsG2Neg.X86_64
 
 open X86
 open Crypto.BlsG1Neg.X86_64 (observations observations_append copyEventsSeries copy_sequence_events
-  address_effect copySequence framed frame_enter)
+  address_effect copySequence)
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (execute_append)
+open Crypto.HMACSHA256.X86_64 (saveCode enteredFrame entered_frame_live entered_frame_pc frame_prologue_events)
 open Crypto.BlsFpNeg.X86_64 (localAccesses)
 open Crypto.HMACSHA256.X86_64
   (rangeEvents saveCode returnCode enteredFrame entered_frame_pc entered_frame_live
@@ -25,16 +26,40 @@ private theorem plain_trace (code : List Instr) (s : Cpu)
     rw [observations, rangeEvents, approved i List.mem_cons_self,
       ih (step i s) (fun j h => approved j (List.mem_cons_of_mem _ h))]
 
+private theorem push_trace (s : Cpu) (live : s.ms = none) :
+    observations (saveCode .key) s = frameEnterEvents .key s.rip (s.regs.get .rsp) := by
+  rw [plain_trace, frame_prologue_events .key _ live]
+  intro i member t
+  simp only [saveCode, Crypto.HMACSHA256.X86_64.saveSlots, List.map,
+    List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+private theorem save_effect (s : Cpu) (live : s.ms = none) : execute (saveCode .key) s = enteredFrame .key s := by
+  have h := Crypto.HMACSHA256.X86_64.enter_frame .key s live
+  unfold Crypto.HMACSHA256.X86_64.runRange at h
+  rw [Crypto.HMACSHA256.X86_64.prologue_decoded .key] at h
+  change some (execute (saveCode .key) s) = some (enteredFrame .key s) at h
+  exact Option.some.inj h
+
+private theorem moves_events (s : Cpu) (live : s.ms = none) :
+    observations [move .rbx .rsi, move .rbp .rdi] s =
+      [(s.rip, move .rbx .rsi, []), (s.rip + 3#64, move .rbp .rdi, [])] := by
+  simp only [observations, move, Crypto.BlsG1Neg.X86_64.move]
+  rw [step_mov_reg_reg _ _ _ live]
+  rfl
+
 theorem entry_events (s : Cpu) (live : s.ms = none) :
     observations entry s = frameEnterEvents .key s.rip (s.regs.get .rsp) ++
-      [(s.rip + 14#64, move .rbx .rdi, []), (s.rip + 17#64, move .rbp .rsi, [])] :=
-  Crypto.BlsG1Neg.X86_64.entry_events s live
+      [(s.rip + 14#64, move .rbx .rsi, []), (s.rip + 17#64, move .rbp .rdi, [])] := by
+  rw [entry, observations_append, push_trace _ live, save_effect _ live]
+  rw [moves_events _ ((entered_frame_live .key s).trans live), entered_frame_pc, BitVec.add_assoc]
+  rfl
 
 theorem arguments_events (s : Cpu) (live : s.ms = none) :
     observations arguments s =
-      [(s.rip, address .rdi .rbx 96#64 4, []), (s.rip + 4#64, address .rsi .rbp 96#64 4, [])] := by
+      [(s.rip, address .rdi .rbp 96#64 4, []), (s.rip + 4#64, address .rsi .rbx 96#64 4, [])] := by
   simp only [arguments, observations]
-  rw [address_effect _ .rdi .rbx 96 4 live]
+  rw [address_effect _ .rdi .rbp 96 4 live]
   rfl
 
 theorem exit_events (s : Cpu) (live : s.ms = none) :
@@ -74,12 +99,12 @@ private theorem prefix_shape (s : Cpu) (live : s.ms = none) :
 
 def prefixEvents (pc sp src dst : Val) : List Event :=
   frameEnterEvents .key pc sp ++
-    [(pc + 14#64, move .rbx .rdi, []), (pc + 17#64, move .rbp .rsi, [])] ++
+    [(pc + 14#64, move .rbx .rsi, []), (pc + 17#64, move .rbp .rdi, [])] ++
     [(pc + 20#64, address .rcx .rbp 0 4, []), (pc + 24#64, address .rdx .rbx 0 3, [])] ++
     copyEventsSeries (pc + 27#64) src dst 12 ++
     [(pc + 195#64, address .rcx .rbp 192 7, []), (pc + 202#64, address .rdx .rbx 192 7, [])] ++
     copyEventsSeries (pc + 209#64) (src + 192#64) (dst + 192#64) 12 ++
-    [(pc + 377#64, address .rdi .rbx 96 4, []), (pc + 381#64, address .rsi .rbp 96 4, [])]
+    [(pc + 377#64, address .rdi .rbp 96 4, []), (pc + 381#64, address .rsi .rbx 96 4, [])]
 
 set_option maxRecDepth 8192 in
 theorem prefix_events (s : Cpu) (live : s.ms = none) :

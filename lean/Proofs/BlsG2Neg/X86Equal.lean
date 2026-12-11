@@ -11,7 +11,7 @@ open Crypto.HMACSHA256 (BorrowedNative)
 def callEvent (s : Cpu) : Event := ((prepared s).rip, call, [⟨true, (prepared s).regs.get .rsp - 8#64, 8⟩])
 
 private theorem path_bound {base : Val} {c : Invocation base} {a b d : List Event}
-    (run : Path c a b d) : (a ++ [callEvent c.cpu] ++ b ++ d).length ≤ 209 := by
+    (run : Path c a b d) : (a ++ [callEvent c.cpu] ++ b ++ d).length ≤ 217 := by
   obtain ⟨trace, field, rfl⟩ := run.field
   simp only [List.length_append, List.length_singleton, run.enter.event_count, field.count,
     run.finish.event_count]
@@ -21,7 +21,7 @@ set_option maxRecDepth 8192 in
 theorem run_call {base : Val} (c : Invocation base) (env : c.Environment) :
     ∃ out a b d, Path c a b d ∧
       let e := a ++ [callEvent c.cpu] ++ b ++ d
-      LinkedSchedule base c.authority env 0 c.cpu e out ∧ e.length ≤ 209 ∧ Result c out ∧
+      LinkedSchedule base c.authority env 0 c.cpu e out ∧ e.length ≤ 217 ∧ Result c out ∧
         ∀ event ∈ e, CallAccess (scope base c.cpu) (ReportedAccess event.1 event.2.1 event.2.2) := by
   have initial := prepare_call c
   have ready := ready_call c initial
@@ -54,17 +54,17 @@ private theorem trace_public {base : Val} {lhs rhs : Invocation base} {a₀ b₀
   have ready' := ready_call rhs p'
   obtain ⟨leftTrace, leftRoutes, rfl⟩ := left.field
   obtain ⟨rightTrace, rightRoutes, rfl⟩ := right.field
-  have sameAddress : Crypto.BlsFp2Neg.X86_64.SamePublic (called lhs.cpu) (called rhs.cpu) := by
+  have sameAddress : Crypto.BlsFp2NegStandard.X86_64.SamePublic (called lhs.cpu) (called rhs.cpu) := by
     refine ⟨ready.pc.trans ready'.pc.symm, ?_, ?_, ?_, ?_⟩
     · rw [ready.stack, ready'.stack, stackSame]
-    · change (called lhs.cpu).regs.get .rdi = (called rhs.cpu).regs.get .rdi
-      rw [ready.destination, ready'.destination, dst]
     · change (called lhs.cpu).regs.get .rsi = (called rhs.cpu).regs.get .rsi
+      rw [ready.destination, ready'.destination, dst]
+    · change (called lhs.cpu).regs.get .rdi = (called rhs.cpu).regs.get .rdi
       rw [ready.source, ready'.source, src]
     · change (called lhs.cpu).mem.readSize .q ((called lhs.cpu).regs.get .rsp) =
         (called rhs.cpu).mem.readSize .q ((called rhs.cpu).regs.get .rsp)
       exact ready.link.trans ready'.link.symm
-  have body := Crypto.BlsFp2Neg.X86_64.public_trace leftRoutes rightRoutes ready.boundary ready'.boundary sameAddress
+  have body := Crypto.BlsFp2NegStandard.X86_64.public_trace leftRoutes rightRoutes ready.boundary ready'.boundary sameAddress
   have r := fp2_returned lhs ready
   have r' := fp2_returned rhs ready'
   have tail : d₀ = d₁ := by
@@ -83,7 +83,7 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick s := env.permitted tick s
   result := Result
-  stepBound := fun _ => 209
+  stepBound := fun _ => 217
   scheduled := fun {base} c env events out => LinkedSchedule base c.authority env 0 c.cpu events out
   costed := fun {base} c env profile events out cost =>
     LinkedSchedule base c.authority env 0 c.cpu events out ∧ cost = (events.map profile).sum

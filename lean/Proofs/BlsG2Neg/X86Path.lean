@@ -9,7 +9,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 
 structure Path {base : Val} (c : Invocation base) (a b d : List Event) : Prop where
   enter : Replay wrapperDecoder x86Instructions base c.authority c.cpu beforeCall a (prepared c.cpu)
-  field : ∃ trace, Crypto.BlsFp2Neg.X86_64.Routes (called c.cpu) c.authority trace ∧ trace.events = b
+  field : ∃ trace, Crypto.BlsFp2NegStandard.X86_64.Routes (called c.cpu) c.authority trace ∧ trace.events = b
   finish : Replay wrapperDecoder x86Instructions base c.authority (afterFp2 c.cpu) afterCall d (complete c.cpu)
   actual : LinkedReplay base c.authority c.cpu
     (a ++ [((prepared c.cpu).rip, call, [⟨true, (prepared c.cpu).regs.get .rsp - 8#64, 8⟩])] ++ b ++ d)
@@ -33,32 +33,32 @@ theorem native_path {base : Val} (c : Invocation base) (p : Prepared c) (r : Rea
   have mainEntry : LinkedReplay base c.authority c.cpu _ (called c.cpu) := nativeEntry.append direct
   have childWrapper := mainEntry.keeps_code (c.codeRights .callee) (c.loadedImage .callee)
   have childLeaf := mainEntry.keeps_code (c.codeRights .coefficient) (c.loadedImage .coefficient)
-  have placement : Crypto.BlsFp2Neg.X86_64.Placed (called c.cpu) (called c.cpu) c.authority := by
+  have placement : Crypto.BlsFp2NegStandard.X86_64.Placed (called c.cpu) (called c.cpu) c.authority := by
     constructor
     · intro image
       cases image with
       | wrapper =>
-        change Crypto.X86_64.FieldReplay.loaded Crypto.BlsFp2Neg.x86Instructions (called c.cpu).rip (called c.cpu)
+        change Crypto.X86_64.FieldReplay.loaded Crypto.BlsFp2NegStandard.x86Instructions (called c.cpu).rip (called c.cpu)
         rw [r.pc]
         exact childWrapper
       | coefficient =>
-        change Crypto.X86_64.FieldReplay.loaded Crypto.BlsFpNeg.x86Instructions
-          (Crypto.BlsFp2Neg.X86_64.calleeAddr (called c.cpu).rip) (called c.cpu)
+        change Crypto.X86_64.FieldReplay.loaded Crypto.BlsFpNeg.StandardImage.x86Instructions
+          (Crypto.BlsFp2NegStandard.X86_64.calleeAddr (called c.cpu).rip) (called c.cpu)
         rw [r.pc]
         exact childLeaf
     · intro image
       cases image with
       | wrapper =>
-        change Crypto.Poly1305.X86_64.CodeAuthority Crypto.BlsFp2Neg.x86Instructions
+        change Crypto.Poly1305.X86_64.CodeAuthority Crypto.BlsFp2NegStandard.x86Instructions
           (called c.cpu).rip c.authority
         rw [r.pc]
         exact ⟨(c.codeRights .callee).code, c.nonWritableCode⟩
       | coefficient =>
-        change Crypto.Poly1305.X86_64.CodeAuthority Crypto.BlsFpNeg.x86Instructions
-          (Crypto.BlsFp2Neg.X86_64.calleeAddr (called c.cpu).rip) c.authority
+        change Crypto.Poly1305.X86_64.CodeAuthority Crypto.BlsFpNeg.StandardImage.x86Instructions
+          (Crypto.BlsFp2NegStandard.X86_64.calleeAddr (called c.cpu).rip) c.authority
         rw [r.pc]
         exact ⟨(c.codeRights .coefficient).code, c.nonWritableCode⟩
-  obtain ⟨trace, routed, callee⟩ := Crypto.BlsFp2Neg.X86_64.run r.boundary placement r.grants
+  obtain ⟨trace, routed, callee⟩ := Crypto.BlsFp2NegStandard.X86_64.run r.boundary placement r.grants
   have linkedCallee := link_callee r.pc callee
   have wrapperLoaded := linkedCallee.keeps_code (c.codeRights .wrapper)
     (mainEntry.keeps_code (c.codeRights .wrapper) (c.loadedImage .wrapper))

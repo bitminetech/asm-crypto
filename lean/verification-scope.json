@@ -6208,10 +6208,82 @@
         "theorems": {
           "crypto_bls_g2_neg": "Crypto.BlsG2Neg.X86_64.bls_g2_neg.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g2_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_neg": "lean/Proofs/BlsG2Neg/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_neg": "Crypto.BlsG2Neg.ARM64.bls_g2_neg.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g2_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_neg": "lean/Proofs/BlsG2Neg/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_neg": "Crypto.BlsG2Neg.X86_64.bls_g2_neg.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g2_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_neg": "lean/Proofs/BlsG2Neg/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_neg": "Crypto.BlsG2Neg.ARM64.bls_g2_neg.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g2_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_neg": "lean/Proofs/BlsG2Neg/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_neg": "Crypto.BlsG2Neg.X86_64.bls_g2_neg.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g2_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_neg": "lean/Proofs/BlsG2Neg/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_neg": "Crypto.BlsG2Neg.ARM64.bls_g2_neg.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g2_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_g2_neg": "lean/Proofs/BlsG2Neg/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g2_neg": "Crypto.BlsG2Neg.X86_64.bls_g2_neg.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.BlsG2Neg.reference",
+      "entry": "Crypto.BlsG2Neg.ethlibReference",
       "modules": [
         "lean/Reference/BlsG2Neg.lean"
       ],
@@ -6219,10 +6291,10 @@
     },
     "image": "lean/Models/BlsG2NegImage.lean",
     "artifact_check": "tests/runner/check_bls_g2_neg_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 48-byte modulus table and the return linkage. The caller borrows 48 readable input bytes and 48 writable result bytes. An overlapping byte belongs to the result\u2019s exclusive borrow.",
-    "expected_manifest_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_B64",
-    "expected_manifest_sha256_variable": "BLS_FP_NEG_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-bls-fp-neg.json"
+    "runtime_binding": "The loader binds the G2 entry, the checked Fp2 negation and its scalar dependencies, and the read-only modulus. Callers lend 288 readable input bytes and a disjoint writable 288-byte result. RV64 supplies Sail RAM placement for the instruction streams and their fetch suffixes.",
+    "expected_manifest_variable": "BLS_G2_NEG_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_G2_NEG_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-g2-neg.json"
   },
   "bls_fp_sub_equal": {
     "proof_id": "equal",

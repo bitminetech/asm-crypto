@@ -13,7 +13,7 @@ open Crypto.X25519.Add.RISCV64 (scalar execute_append)
 
 def entered (s : CPU) : CPU :=
   let framed := s.put 2#5 (frameBase s)
-  {((framed.put 9#5 (s.reg 10#5)).put 18#5 (s.reg 11#5)) with pc := s.pc + 32#64, mem := frameMemory s}
+  {((framed.put 9#5 (s.reg 11#5)).put 18#5 (s.reg 10#5)) with pc := s.pc + 32#64, mem := frameMemory s}
 
 theorem entered_effect (s : CPU) : execute entry s = entered s := by
   have init : execute prologue s = {(s.put 2#5 (frameBase s)) with
@@ -54,11 +54,11 @@ def secondCopy (s : CPU) : CPU := copyRun .z (firstCopy s)
 
 def prepared (s : CPU) : CPU :=
   let data := secondCopy s
-  {((data.put 10#5 (data.reg 9#5 + 96#64)).put 11#5 (data.reg 18#5 + 96#64)) with
+  {((data.put 10#5 (data.reg 18#5 + 96#64)).put 11#5 (data.reg 9#5 + 96#64)) with
     pc := data.pc + 8#64}
 
 theorem arguments_effect (s : CPU) :
-    execute arguments s = {((s.put 10#5 (s.reg 9#5 + 96#64)).put 11#5 (s.reg 18#5 + 96#64)) with
+    execute arguments s = {((s.put 10#5 (s.reg 18#5 + 96#64)).put 11#5 (s.reg 9#5 + 96#64)) with
       pc := s.pc + 8#64} := by
   simp (config := {decide := true}) [arguments, execute, Op.step, scalar, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, CPU.advance, CPU.put, CPU.reg, BitVec.add_assoc]
@@ -73,7 +73,7 @@ theorem prefix_effect (s : CPU) : execute wrapperPrefix s = prepared s := by
   rw [arguments_effect]
   rfl
 
-private theorem execute_keeps (ops : List Op) (s : CPU) (r : Reg)
+theorem execute_keeps (ops : List Op) (s : CPU) (r : Reg)
     (safe : ∀ op ∈ ops, op.target ≠ some r) : (execute ops s).reg r = s.reg r := by
   induction ops generalizing s with
   | nil => rfl

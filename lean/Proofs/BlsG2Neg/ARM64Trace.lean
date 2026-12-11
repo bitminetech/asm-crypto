@@ -88,10 +88,10 @@ private theorem trace_x {base : Word} (c : Invocation base) :
   let initial := entered s
   obtain ⟨initialDst, initialSrc, initialMem, initialSp, _, initialPc⟩ := entered_effect s
   have source0 : initial.readReg64 .x20 + (0 : BitVec 12).zeroExtend 64 = coordinate (inputAddress s) 0 := by
-    rw [show initial.readReg64 .x20 = s.readReg64 .x1 from initialSrc]
+    rw [show initial.readReg64 .x20 = s.readReg64 .x0 from initialSrc]
     rfl
   have dest0 : initial.readReg64 .x19 + (0 : BitVec 12).zeroExtend 64 = coordinate (outputAddress s) 0 := by
-    rw [show initial.readReg64 .x19 = s.readReg64 .x0 from initialDst]
+    rw [show initial.readReg64 .x19 = s.readReg64 .x1 from initialDst]
     rfl
   have grants0 : WordGrants initial.mem (coordinate (inputAddress s) 0) (coordinate (outputAddress s) 0) 12 := by
     rw [show initial.mem = frameMem s 96#64 from initialMem, frameMem]

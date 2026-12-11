@@ -2644,14 +2644,14 @@ END_FUNCTION crypto_bls_g2_add
     /* Retain the linked layout of subsequent routines and constants. */
     .fill 92, 4, 0xd503201f
 
-/* crypto_bls_g2_neg(result, point): (X, -Y, Z) (G2.neg). result may be point. */
+/* crypto_bls_g2_neg(point, result) -> status: (X, -Y, Z) (G2.neg), with disjoint points. */
 LOCAL_FUNCTION crypto_bls_g2_neg
     ENTER   0
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    mov     x20, x0
     COPY    x19, 0, x20, 0, 96
     COPY    x19, 192, x20, 192, 96
-    C2      crypto_bls_fp2_neg_legacy, x19, 96, x20, 96
+    C2      crypto_bls_fp2_neg, x20, 96, x19, 96
     LEAVE   0
 END_FUNCTION crypto_bls_g2_neg
 
@@ -3323,7 +3323,7 @@ LOCAL_FUNCTION crypto_bls_g2_mul_neg_x
     mov     x19, x0
     adr     x2, 926f
     bl      crypto_bls_g2_mul
-    C2      crypto_bls_g2_neg, x19, 0, x19, 0
+    C2      crypto_bls_fp2_neg_legacy, x19, 0+96, x19, 0+96
     LEAVE   0
 END_FUNCTION crypto_bls_g2_mul_neg_x
 
@@ -3348,14 +3348,14 @@ LOCAL_FUNCTION crypto_bls_clear_cofactor
     add     x0, x21, #CC_T3
     nop
     bl      crypto_bls_psi2
-    C2      crypto_bls_g2_neg, x21, CC_T4, x21, CC_T2       /* t3 = t3 - t2 */
+    C2      crypto_bls_g2_neg, x21, CC_T2, x21, CC_T4    /* t3 = t3 - t2 */
     C3      crypto_bls_g2_add, x21, CC_T3, x21, CC_T4, x21, CC_T3
     C3      crypto_bls_g2_add, x21, CC_T1, x21, CC_T2, x21, CC_T2    /* t2 = t1 + t2 */
     C2      crypto_bls_g2_mul_neg_x, x21, CC_T2, x21, CC_T2 /* t2 = x t2 */
     C3      crypto_bls_g2_add, x21, CC_T3, x21, CC_T2, x21, CC_T3    /* t3 = t3 + t2 */
-    C2      crypto_bls_g2_neg, x21, CC_T1, x21, CC_T1       /* t3 = t3 - t1 */
+    C2      crypto_bls_fp2_neg_legacy, x21, CC_T1+96, x21, CC_T1+96    /* t3 = t3 - t1 */
     C3      crypto_bls_g2_add, x21, CC_T3, x21, CC_T1, x21, CC_T3
-    C2      crypto_bls_g2_neg, x21, CC_T4, x20, 0           /* result = t3 - P */
+    C2      crypto_bls_g2_neg, x20, 0, x21, CC_T4    /* result = t3 - P */
     C3      crypto_bls_g2_add, x21, CC_T3, x21, CC_T4, x19, 0
     LEAVE   0
 END_FUNCTION crypto_bls_clear_cofactor
@@ -4165,7 +4165,7 @@ LOCAL_FUNCTION crypto_bls_miller_double
     F2SUB   x19, 0, x19, 0, x22, MD_T
     F2MUL   x19, 96, x22, MD_A, x22, MD_ZZ    /* c2 = -(3 xx zz xp) */
     C3      crypto_bls_fp2_mul_fp, x19, 96, x19, 96, x21, 0
-    C2      crypto_bls_fp2_neg_legacy, x19, 96, x19, 96
+    C2      crypto_bls_fp2_neg_legacy, x19, 0+96, x19, 0+96
     F2ADD   x22, MD_Z3, x20, 96, x20, 96     /* z3 = 2 Y Z, c3 = z3 zz yp = 2 Y zz Z yp */
     F2MUL   x22, MD_Z3, x22, MD_Z3, x20, 192
     F2MUL   x19, 192, x22, MD_Z3, x22, MD_ZZ
@@ -4219,7 +4219,7 @@ LOCAL_FUNCTION crypto_bls_miller_add
     F2MUL   x23, MA_U, x23, MA_D, x21, 96
     F2SUB   x19, 0, x19, 0, x23, MA_U
     C3      crypto_bls_fp2_mul_fp, x19, 96, x23, MA_N, x22, 0  /* c2 = -(n xp) */
-    C2      crypto_bls_fp2_neg_legacy, x19, 96, x19, 96
+    C2      crypto_bls_fp2_neg_legacy, x19, 0+96, x19, 0+96
     C3      crypto_bls_fp2_mul_fp, x19, 192, x23, MA_D, x22, 48  /* c3 = d yp */
     COPY    x23, 0, x21, 0, 192             /* Q = (xq, yq, 1) */
     SET_ONE x23, 192
@@ -6071,7 +6071,7 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     C3      crypto_bls_g1_mul, x22, 8, x20, VI_K, x20, VI_WORK
     G3      crypto_bls_g1_add, x20, VI_C, x20, VI_WORK, x22, 8
     G2_GEN  x22, 152
-    C2      crypto_bls_g2_neg, x22, 152, x22, 152
+    C2      crypto_bls_fp2_neg_legacy, x22, 152+96, x22, 152+96
     COPY    x22, 440, x20, VI_P, BLS_G1      /* pair 2: (proof, [s] - [z]) */
     C2      crypto_kzg_fr_neg, x20, VI_K, x20, VI_Z
     C2      crypto_kzg_fr_canonical, x20, VI_K, x20, VI_K
@@ -6521,9 +6521,9 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     add     x9, x23, #(VBB_L1 >> 12), lsl #12
     add     x9, x9, #(VBB_L1 & 0xFFF)
     COPY    x28, 8, x9, 0, BLS_G1
-    add     x0, x28, #152                   /* -[s] */
-    add     x1, x19, #(CRYPTO_KZG_SETTINGS_G2_MONOMIAL >> 12), lsl #12
-    add     x1, x1, #BLS_G2
+    add     x1, x28, #152                   /* -[s] */
+    add     x0, x19, #(CRYPTO_KZG_SETTINGS_G2_MONOMIAL >> 12), lsl #12
+    add     x0, x0, #BLS_G2
     bl      crypto_bls_g2_neg
     add     x0, x23, #(VBB_L3 >> 12), lsl #12
     add     x0, x0, #(VBB_L3 & 0xFFF)
@@ -7296,8 +7296,8 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     add     x1, x1, #(VC_RLP & 0xFFF)
     add     x2, x28, #440
     CALL_GLOBAL crypto_bls_g1_add
-    add     x0, x28, #584
-    add     x1, x19, #(CRYPTO_KZG_SETTINGS_G2_MONOMIAL >> 12), lsl #12
+    add     x1, x28, #584
+    add     x0, x19, #(CRYPTO_KZG_SETTINGS_G2_MONOMIAL >> 12), lsl #12
     bl      crypto_bls_g2_neg
     mov     x0, x28
     add     x1, x24, #(VC_PW >> 12), lsl #12

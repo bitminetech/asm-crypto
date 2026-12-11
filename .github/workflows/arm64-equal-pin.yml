@@ -1383,7 +1383,7 @@ jobs:
           name: bls-g2-double-equal-checked
           path: checked/checked-equal-bls-g2-double.json
 
-      - name: Validate BLS G2 negation on the seven targets
+      - name: Validate BLS G2 negation on all thirteen profiles
         if: >-
           matrix.shard == 2 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-g2-neg-proofs'))
