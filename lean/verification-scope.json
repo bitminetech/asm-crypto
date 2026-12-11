@@ -2479,7 +2479,8 @@
         },
         "theorems": {
           "crypto_x25519_cswap": "Crypto.X25519Cswap.RISCV64.x25519_cswap.equal"
-        }
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -2528,6 +2529,78 @@
         "theorems": {
           "crypto_x25519_cswap": "Crypto.X25519Cswap.X86_64.x25519_cswap.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_cswap"
+        ],
+        "statement_modules": {
+          "crypto_x25519_cswap": "lean/Proofs/X25519Cswap/ARM64Baseline.lean"
+        },
+        "theorems": {
+          "crypto_x25519_cswap": "Crypto.X25519Cswap.ARM64.x25519_cswap.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_cswap"
+        ],
+        "statement_modules": {
+          "crypto_x25519_cswap": "lean/Proofs/X25519Cswap/X86Baseline.lean"
+        },
+        "theorems": {
+          "crypto_x25519_cswap": "Crypto.X25519Cswap.X86_64.x25519_cswap.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_cswap"
+        ],
+        "statement_modules": {
+          "crypto_x25519_cswap": "lean/Proofs/X25519Cswap/ARM64Baseline.lean"
+        },
+        "theorems": {
+          "crypto_x25519_cswap": "Crypto.X25519Cswap.ARM64.x25519_cswap.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_cswap"
+        ],
+        "statement_modules": {
+          "crypto_x25519_cswap": "lean/Proofs/X25519Cswap/X86Baseline.lean"
+        },
+        "theorems": {
+          "crypto_x25519_cswap": "Crypto.X25519Cswap.X86_64.x25519_cswap.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_cswap"
+        ],
+        "statement_modules": {
+          "crypto_x25519_cswap": "lean/Proofs/X25519Cswap/ARM64Baseline.lean"
+        },
+        "theorems": {
+          "crypto_x25519_cswap": "Crypto.X25519Cswap.ARM64.x25519_cswap.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_cswap"
+        ],
+        "statement_modules": {
+          "crypto_x25519_cswap": "lean/Proofs/X25519Cswap/X86Baseline.lean"
+        },
+        "theorems": {
+          "crypto_x25519_cswap": "Crypto.X25519Cswap.X86_64.x25519_cswap.equal"
+        }
       }
     },
     "reference": {
@@ -2536,14 +2609,17 @@
       "modules": [
         "lean/Reference/X25519Cswap.lean"
       ],
-      "word_layout": "Four little-endian u64 words in each 32-byte FieldElement"
+      "word_layout": "Four little-endian u64 words in each 32-byte FieldElement",
+      "upstream": "EthLib.Cryptography.X25519.conditionalSwap",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
     "image": "lean/Models/X25519CswapImage.lean",
     "artifact_check": "tests/runner/check_x25519_cswap_linked_images.py",
-    "runtime_binding": "The loader establishes the checked position-independent code image at the routine entry. The caller supplies the core ABI and two exclusive, independent 32-byte field element regions. The RV64 scalar Sail RAM profile also grants the ignored compressed-fetch tail.",
+    "runtime_binding": "The loader establishes the checked position-independent leaf bytes and native entry identity. Each caller establishes the core ABI, admitted mask, and two independent exclusive 32-byte state regions. RV64 also supplies the checked 1300 return-fetch suffix and the scalar Sail RAM and initial-state profile.",
     "expected_manifest_variable": "X25519_CSWAP_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "X25519_CSWAP_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-x25519-cswap.json"
+    "checked_targets_evidence": "build/verification/checked-equal-x25519-cswap.json",
+    "expected_statement": "tests/runner/lean/ExpectedX25519Cswap.lean"
   },
   "kzg_cell_indices_equal": {
     "proof_id": "equal",

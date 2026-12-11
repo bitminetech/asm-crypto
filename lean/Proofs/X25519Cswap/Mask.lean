@@ -5,6 +5,10 @@ namespace Crypto.X25519Cswap
 def maskWord (swap : Bool) : BitVec 64 :=
   if swap then BitVec.allOnes 64 else 0#64
 
+/-- RFC 7748 §5 expands a Boolean into a register mask by subtracting it from zero. -/
+theorem rfc_mask (swap : Bool) : maskWord swap = 0#64 - (if swap then 1#64 else 0#64) := by
+  cases swap <;> decide +kernel
+
 theorem masked_left (swap : Bool) (left right : BitVec 64) :
     left ^^^ ((left ^^^ right) &&& maskWord swap) = (if swap then right else left) := by
   cases swap with

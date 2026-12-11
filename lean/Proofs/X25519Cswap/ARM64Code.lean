@@ -18,7 +18,9 @@ def swapPair (offset : BitVec 64) : List Arm64.Instr :=
     xorRegister .x3 .x3 .x7, xorRegister .x4 .x4 .x8, xorRegister .x5 .x5 .x7, xorRegister .x6 .x6 .x8,
     .stp .W64 .x3 .x4 (.Offset .x0 offset), .stp .W64 .x5 .x6 (.Offset .x1 offset)]
 
-def code : List Arm64.Instr := swapPair 0 ++ swapPair 16 ++ [.ret .lr]
+def returnCode : List Arm64.Instr := [.moveWide .W64 .MOVZ .x0 0 0, .ret .lr]
+
+def code : List Arm64.Instr := swapPair 0 ++ swapPair 16 ++ returnCode
 
 abbrev image := routineImage instructions
 

@@ -1,3 +1,4 @@
+import Proofs.Ed25519Sub.X86Serial
 import Proofs.X25519Cswap.X86Word
 import Proofs.X25519Cswap.MemoryPrefix
 
@@ -12,14 +13,16 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256.ARM64 (writeWords read64_eq_of_cells)
 open Crypto.Reference (x25519Cswap)
 
-def body : List Instr := [0, 8, 16, 24].flatMap swapWord
+def wordsBody : List Instr := [0, 8, 16, 24].flatMap swapWord
+
+def body : List Instr := wordsBody ++ [zeroStatus]
 
 def runPrefix (s : Cpu) : Nat → Cpu
   | 0 => s
   | n+1 => execute (swapWord (8 * n)) (runPrefix s n)
 
-private theorem body_eq (s : Cpu) : execute body s = runPrefix s 4 := by
-  simp [body, runPrefix, execute_append]
+private theorem body_eq (s : Cpu) : execute wordsBody s = runPrefix s 4 := by
+  simp [wordsBody, runPrefix, execute_append]
 
 private theorem word_memory (s : Cpu) (n : Nat) (swap : Bool) :
     byteView (swapMemory s (8 * n) swap) =
@@ -52,9 +55,15 @@ theorem prefix_result (s : Cpu) (swap : Bool) (n : Nat) (live : s.ms = none) (ma
       show before.regs.get .rdi = _ from prior.left, show before.regs.get .rsi = _ from prior.right]
     rfl
 
+set_option maxRecDepth 8192 in
 theorem body_stack (s : Cpu) (swap : Bool) (live : s.ms = none) (mask : s.regs.get .rdx = maskWord swap) :
     (execute body s).regs.get .rsp = s.regs.get .rsp := by
-  rw [body_eq]
+  rw [body, execute_append, body_eq]
+  have unchanged : (execute [zeroStatus] (runPrefix s 4)).regs.get .rsp = (runPrefix s 4).regs.get .rsp := by
+    change (step zeroStatus (runPrefix s 4)).regs.get .rsp = _
+    rw [zeroStatus, step_xor_reg_reg _ _ _ (prefix_result s swap 4 live mask).live]
+    simp [Cpu.setReg, Value.writeView, Regs.get_set_ne]
+  rw [unchanged]
   exact (prefix_result s swap 4 live mask).stack
 
 def returnRegion (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
@@ -71,6 +80,7 @@ def referenceOutput (s : Cpu) (swap : Bool) :=
     (fun i => memoryWord (byteView s.mem) (s.regs.get .rsi) i.val)
 
 structure SerialResult (s : Cpu) (swap : Bool) (out : Cpu) : Prop where
+  status : out.regs.get .rax = 0
   returns : out.rip = s.mem.readSize .q (s.regs.get .rsp)
   stack : out.regs.get .rsp = s.regs.get .rsp + 8#64
   live : out.ms = none
@@ -85,8 +95,21 @@ set_option maxRecDepth 8192 in
 theorem serial_result (s : Cpu) (swap : Bool) (layout : Geometry s) (live : s.ms = none)
     (mask : s.regs.get .rdx = maskWord swap) (target : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
     SerialResult s swap (execute code s) := by
-  let ready := runPrefix s 4
-  have effect := prefix_result s swap 4 live mask
+  let before := runPrefix s 4
+  let ready := step zeroStatus before
+  have prior := prefix_result s swap 4 live mask
+  have effect : PrefixResult s 4 swap ready := by
+    have stepEq := step_xor_reg_reg (len := 2) .d .rax .rax prior.live
+    have keep (r : GPR) (ne : r ≠ .rax) : ready.regs.get r = before.regs.get r := by
+      rw [show ready = step zeroStatus before from rfl, zeroStatus, stepEq]
+      exact Regs.get_set_ne _ _ _ _ (Ne.symm ne)
+    refine ⟨?_, (keep _ (by decide)).trans prior.left, (keep _ (by decide)).trans prior.right,
+      (keep _ (by decide)).trans prior.mask, (keep _ (by decide)).trans prior.stack, ?_,
+      fun i => (keep _ (by fin_cases i <;> decide +kernel)).trans (prior.saved i), ?_⟩
+    · exact (congrArg byteView (Crypto.Ed25519.Sub.X86_64.status_effect before prior.live).2.1).trans prior.memory
+    · exact (Crypto.Ed25519.Sub.X86_64.status_effect before prior.live).2.2
+    · rw [show ready = step zeroStatus before from rfl, zeroStatus, stepEq]
+      exact prior.platform
   have returnMem : ready.mem.readSize .q (ready.regs.get .rsp) = s.mem.readSize .q (s.regs.get .rsp) := by
     rw [show ready.regs.get .rsp = _ from effect.stack, byteView_read64, byteView_read64]
     apply read64_eq_of_cells
@@ -100,7 +123,7 @@ theorem serial_result (s : Cpu) (swap : Bool) (layout : Geometry s) (live : s.ms
       { ready with
         regs := ready.regs.set .rsp (ready.regs.get .rsp + 8#64)
         rip := s.mem.readSize .q (s.regs.get .rsp)} := by
-    rw [bodyShape, execute_append, body_eq]
+    rw [bodyShape, execute_append, body, execute_append, body_eq]
     change step ⟨.ret, 1⟩ ready = _
     have canReturn : canonical (ready.readMem .q (ready.regs.get .rsp)) = true := by
       change canonical (ready.mem.readSize .q (ready.regs.get .rsp)) = true
@@ -110,7 +133,11 @@ theorem serial_result (s : Cpu) (swap : Bool) (layout : Geometry s) (live : s.ms
       rip := ready.mem.readSize .q (ready.regs.get .rsp) } = _
     simp only [returnMem, Cpu.setReg, Value.writeView_q, Bool.false_eq_true, if_false]
   rw [returned]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · change (ready.regs.set .rsp (ready.regs.get .rsp + 8#64)).get .rax = 0
+    rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rax)]
+    change ready.regs.get .rax = 0
+    exact (Crypto.Ed25519.Sub.X86_64.status_effect before prior.live).1
   · rfl
   · change (ready.regs.set .rsp (ready.regs.get .rsp + 8#64)).get .rsp = _
     rw [Regs.get_set_same, show ready.regs.get .rsp = _ from effect.stack]

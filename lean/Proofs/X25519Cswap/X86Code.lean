@@ -20,14 +20,16 @@ def swapWord (offset : Nat) : List Instr :=
     ⟨.mov .q (.mem (fromReg .rdi off)) (.reg .rax), width⟩,
     ⟨.mov .q (.mem (fromReg .rsi off)) (.reg .rcx), width⟩]
 
+def zeroStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+
 def code : List Instr :=
-  [0, 8, 16, 24].flatMap swapWord ++ [⟨.ret, 1⟩]
+  [0, 8, 16, 24].flatMap swapWord ++ [zeroStatus, ⟨.ret, 1⟩]
 
 def decoded := decodeSequence Crypto.Poly1305.X86_64.decodeChunk Instr.len (byteLength instructions) 0 instructions
 
 theorem image_decodes : instructions.mapM Crypto.Poly1305.X86_64.decodeChunk = some code := by
   decide +kernel
 
-theorem image_length : byteLength instructions = 121 := by decide +kernel
+theorem image_length : byteLength instructions = 123 := by decide +kernel
 
 end Crypto.X25519Cswap.X86_64

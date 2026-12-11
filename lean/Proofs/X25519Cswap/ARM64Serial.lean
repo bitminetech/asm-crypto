@@ -59,6 +59,7 @@ def referenceOutput (s : Arm64.State) (swap : Bool) :=
     (fun i => memoryWord s.mem (s.readReg64 .x1) i.val)
 
 structure SerialResult (s : Arm64.State) (swap : Bool) (out : Arm64.State) : Prop where
+  status : out.readReg64 .x0 = 0
   returns : out.pc = s.readReg64 .lr
   live : out.status = .Running
   stack : out.sp = s.sp
@@ -88,7 +89,7 @@ private theorem exchangePairs_words (mem : Arm64.Memory) {a b : Addr} (layout : 
     fin_cases i <;> cases swap <;> rfl
 
 private theorem ret_exec (s : Arm64.State) :
-    runDecoded [.ret .lr] s = s.setPC (s.readReg64 .lr) := rfl
+    runDecoded returnCode s = (s.writeReg64 .x0 0).setPC (s.readReg64 .lr) := rfl
 
 attribute [local irreducible] runDecoded
 
@@ -100,7 +101,7 @@ theorem serial_result (s : Arm64.State) (swap : Bool) (access : FieldAccess s)
   let b := s.readReg64 .x1
   let first := runDecoded (swapPair 0) s
   let second := runDecoded (swapPair 16) first
-  have shape : execute s = second.setPC (second.readReg64 .lr) := by
+  have shape : execute s = (second.writeReg64 .x0 0).setPC (second.readReg64 .lr) := by
     unfold execute code
     rw [run_append, run_append, ret_exec]
   have firstEffect : PairResult s 0 swap first := swapPair_effect s 0 swap
@@ -121,7 +122,9 @@ theorem serial_result (s : Arm64.State) (swap : Bool) (access : FieldAccess s)
         exchangeSlice first.mem (wordOffset (first.readReg64 .x0) 2) (wordOffset (first.readReg64 .x1) 2) 2 swap :=
       pairMemory_exchange first 2 swap
     rw [secondEffect.memory, finalPair, firstEffect.left, firstEffect.right]
-  refine ⟨?_, ?_, ?_, saved, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, saved, ?_, ?_, ?_⟩
+  · rw [shape]
+    simp (config := {decide := true}) [Arm64.State.setPC, Arm64.State.writeReg64, Arm64.State.readReg64, Arm64.Reg.x0, Arm64.RegFile.read, Arm64.RegFile.write]
   · rw [shape]
     exact link
   · rw [shape]

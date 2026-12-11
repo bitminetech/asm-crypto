@@ -1,3 +1,5 @@
+import Proofs.BorrowedState
+import Proofs.Ed25519FeMul.X86AmbientSchedule
 import Proofs.X25519Cswap.X86Replay
 import Proofs.HMACSHA256.BorrowedNative
 
@@ -14,7 +16,7 @@ open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
 open Crypto.AES128CTR.X86_64 (PublicRegisters)
 
 def scope (base : Val) (s : Cpu) : BorrowScope where
-  shared p := (⟨base, 121⟩ : Region).Contains p ∨ (returnRegion s).Contains p
+  shared p := (⟨base, 123⟩ : Region).Contains p ∨ (returnRegion s).Contains p
   exclusive p := (fieldRegion (s.regs.get .rdi)).Contains p ∨ (fieldRegion (s.regs.get .rsi)).Contains p
 
 structure Invocation (base : Val) where
@@ -23,21 +25,60 @@ structure Invocation (base : Val) where
   swap : Bool
   live : cpu.ms = none
   pc : cpu.rip = base
-  codeValid : (⟨base, 121⟩ : Region).Valid
+  codeValid : (⟨base, 123⟩ : Region).Valid
   image : loaded instructions base cpu
-  executable : CodeAuthority instructions base authority
+  executable : ∀ i < Crypto.Keccak256.byteLength instructions,
+    canonical (base + BitVec.ofNat 64 i) = true ∧ authority.executable (base + BitVec.ofNat 64 i)
   access : Access authority cpu
-  rights : ScopedAuthority (scope base cpu) authority
+  codeLeft : (fieldRegion (cpu.regs.get .rdi)).Disjoint ⟨base, 123⟩
+  codeRight : (fieldRegion (cpu.regs.get .rsi)).Disjoint ⟨base, 123⟩
   stackAligned : (cpu.regs.get .rsp).toNat % 16 = 8
   leftAligned : (cpu.regs.get .rdi).toNat % 8 = 0
   rightAligned : (cpu.regs.get .rsi).toNat % 8 = 0
   mask : cpu.regs.get .rdx = maskWord swap
   link : canonical (cpu.mem.readSize .q (cpu.regs.get .rsp)) = true
 
+private def Invocation.clipped {base : Val} (c : Invocation base) : Authority :=
+  ⟨fun p => c.authority.readable p ∧ (scope base c.cpu).protected p,
+    fun p => c.authority.writable p ∧ (scope base c.cpu).exclusive p,
+    fun p => c.authority.executable p ∧ (⟨base, 123⟩ : Region).Contains p⟩
+
+private theorem Invocation.clippedAccess {base : Val} (c : Invocation base) : Access c.clipped c.cpu := by
+  refine ⟨c.access.toGeometry, ?_, ?_, ?_, ?_, ?_⟩
+  · intro p h; exact ⟨(c.access.leftRead p h).1, (c.access.leftRead p h).2, .inr (.inl h)⟩
+  · intro p h; exact ⟨(c.access.rightRead p h).1, (c.access.rightRead p h).2, .inr (.inr h)⟩
+  · intro p h; exact ⟨(c.access.leftWrite p h).1, (c.access.leftWrite p h).2, .inl h⟩
+  · intro p h; exact ⟨(c.access.rightWrite p h).1, (c.access.rightWrite p h).2, .inr h⟩
+  · intro p h; exact ⟨(c.access.returnRead p h).1, (c.access.returnRead p h).2, .inl (.inr h)⟩
+
+private theorem Invocation.clippedCode {base : Val} (c : Invocation base) :
+    CodeAuthority instructions base c.clipped := by
+  constructor
+  · intro i hi
+    obtain ⟨canonical, allowed⟩ := c.executable i hi
+    exact ⟨canonical, allowed, caller_region_contains_offset _ c.codeValid i (by simpa [image_length] using hi)⟩
+  · intro p exe written
+    cases written.2 with
+    | inl h => exact c.codeLeft p ⟨h, exe.2⟩
+    | inr h => exact c.codeRight p ⟨h, exe.2⟩
+
+private theorem Invocation.clippedRights {base : Val} (c : Invocation base) :
+    ScopedAuthority (scope base c.cpu) c.clipped :=
+  ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => .inl (.inl h.2)⟩
+
+private theorem weaken {base : Val} {inner outer : Authority} {s t : Cpu} {ops events}
+    (subset : Crypto.BlsFp6Mul.X86_64.Subset inner outer)
+    (path : Replay instructions base inner s ops events t) : Replay instructions base outer s ops events t := by
+  induction path with
+  | nil s => exact .nil s
+  | step live fetched form observed grants _ ih =>
+    exact .step live fetched form observed (Crypto.BlsFp6Mul.X86_64.permits_weaken subset grants) ih
+
 def Invocation.Environment {base : Val} (call : Invocation base) :=
   Crypto.X86_64.Environment (scope base call.cpu)
 
 structure Result {base : Val} (call : Invocation base) (out : Cpu) : Prop where
+  status : out.regs.get .rax = 0
   returns : out.rip = call.cpu.mem.readSize .q (call.cpu.regs.get .rsp)
   stack : out.regs.get .rsp = call.cpu.regs.get .rsp + 8#64
   live : out.ms = none
@@ -47,6 +88,11 @@ structure Result {base : Val} (call : Invocation base) (out : Cpu) : Prop where
     (referenceOutput call.cpu call.swap).1 i
   right : ∀ i : Fin 4, memoryWord (byteView out.mem) (call.cpu.regs.get .rsi) i.val =
     (referenceOutput call.cpu call.swap).2 i
+  field : Crypto.Reference.X25519Cswap.ProjectsSwap call.swap
+    (fun i => memoryWord (byteView call.cpu.mem) (call.cpu.regs.get .rdi) i.val)
+    (fun i => memoryWord (byteView call.cpu.mem) (call.cpu.regs.get .rsi) i.val)
+    (fun i => memoryWord (byteView out.mem) (call.cpu.regs.get .rdi) i.val)
+    (fun i => memoryWord (byteView out.mem) (call.cpu.regs.get .rsi) i.val)
   frame : ∀ p, (scope base call.cpu).protected p → ¬(fieldRegion (call.cpu.regs.get .rdi)).Contains p →
     ¬(fieldRegion (call.cpu.regs.get .rsi)).Contains p → out.mem.read p = call.cpu.mem.read p
 
@@ -95,17 +141,21 @@ set_option maxRecDepth 8192 in
 theorem run_call {base : Val} (call : Invocation base) (env : call.Environment) :
     ∃ serial out events, Replay instructions base call.authority call.cpu code events serial ∧
       ScheduledExecution instructions base call.authority env 0 call.cpu events out ∧
-      events.length ≤ 37 ∧ Result call out ∧
+      events.length ≤ 38 ∧ Result call out ∧
       ∀ e ∈ events, CallAccess (scope base call.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
   let s := call.cpu
-  obtain ⟨events, replay⟩ := native call.authority s call.swap call.access call.pc call.live call.mask call.link
-    call.image call.executable
+  obtain ⟨events, narrow⟩ := native call.clipped s call.swap call.clippedAccess call.pc call.live call.mask call.link
+    call.image call.clippedCode
+  have subset : Crypto.BlsFp6Mul.X86_64.Subset call.clipped call.authority :=
+    ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩
+  have replay := weaken subset narrow
+  have owned := narrow.borrowed_accesses call.clippedRights
   have serial := serial_result s call.swap call.access.toGeometry call.live call.mask call.link
   generalize execute code s = final at replay serial
   have kept (j : Nat) (inside : j < Crypto.Keccak256.byteLength instructions) :
       (scope base s).protected (base + BitVec.ofNat 64 j) :=
-    .inl (.inl (caller_region_contains_offset _ call.codeValid j (by change j < 121; rwa [← image_length])))
-  obtain ⟨mem, actual, memory⟩ := replay.scheduled env call.rights kept 0 s.mem (KeepsBorrowed.refl _ _)
+    .inl (.inl (caller_region_contains_offset _ call.codeValid j (by change j < 123; rwa [← image_length])))
+  obtain ⟨mem, actual, memory⟩ := Crypto.Ed25519.FeMul.X86_64.scheduled_owned replay env owned kept 0 s.mem (KeepsBorrowed.refl _ _)
   have same : ({s with mem := s.mem} : Cpu) = s := by cases s; rfl
   rw [same] at actual
   have compare (ptr : Val) (i : Fin 4)
@@ -118,13 +168,15 @@ theorem run_call {base : Val} (call : Invocation base) (env : call.Environment) 
       (fieldRegion p).Contains (wordOffset p i.val + BitVec.ofNat 64 j.val) := by
     rw [wordOffset, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ valid _ (by change _ < 32; have := i.isLt; have := j.isLt; omega)
-  refine ⟨_, _, events, replay, actual, replay.event_count.le.trans (by decide +kernel),
-    ⟨serial.returns, serial.stack, serial.live, serial.saved, serial.platform, ?_, ?_, ?_⟩,
-    replay.borrowed_accesses call.rights⟩
-  · intro i
+  have left (i : Fin 4) : memoryWord (byteView mem) (call.cpu.regs.get .rdi) i.val =
+      (referenceOutput call.cpu call.swap).1 i := by
     exact (compare _ i (fun j => .inr (.inl (fieldByte _ call.access.fields.leftValid i j)))).trans (serial.left i)
-  · intro i
+  have right (i : Fin 4) : memoryWord (byteView mem) (call.cpu.regs.get .rsi) i.val =
+      (referenceOutput call.cpu call.swap).2 i := by
     exact (compare _ i (fun j => .inr (.inr (fieldByte _ call.access.fields.rightValid i j)))).trans (serial.right i)
+  refine ⟨_, _, events, replay, actual, replay.event_count.le.trans (by decide +kernel),
+    ⟨serial.status, serial.returns, serial.stack, serial.live, serial.saved, serial.platform, left, right, Crypto.Reference.X25519Cswap.projectsSwap_of_words _ _ _ _ _ left right, ?_⟩,
+    owned⟩
   · intro p held offA offB
     exact (memory p held).trans (serial.frame p offA offB)
 
@@ -139,7 +191,7 @@ def specification : BorrowedNative where
   environmentAccess env := env.event
   permittedEnvironment env tick s := env.permitted tick s
   result := Result
-  stepBound _ := 37
+  stepBound _ := 38
   scheduled := fun {base} call env events out => ScheduledExecution instructions base call.authority env 0 call.cpu events out
   costed := fun {base} call env profile events out cost => Costed base call.authority profile env 0 call.cpu events out cost
   samePublic a b := PublicRegisters [.rdi, .rsi, .rsp] a.cpu b.cpu ∧
@@ -147,9 +199,10 @@ def specification : BorrowedNative where
 
 namespace x25519_cswap
 
-def requirements : Stateless.Requirements := specification.requirements
+def requirements : BorrowedState.Requirements :=
+  ⟨specification, fun out => out.regs.get .rax, fun _ => 0⟩
 
-theorem equal : Stateless.Equal requirements := by
+private theorem nativeEqual : Stateless.Equal specification.requirements := by
   refine specification.equal ?_ ?_ (fun _ => units) ?_
   · intro base call env
     obtain ⟨_, out, events, _, run, bound, result, owns⟩ := run_call call env
@@ -165,6 +218,8 @@ theorem equal : Stateless.Equal requirements := by
     exact ⟨outA, outB, events, _, costed runA profile, costed runB profile⟩
   · intro base call env profile events out cost run
     exact run.erase
+
+theorem equal : BorrowedState.Equal requirements := ⟨nativeEqual, fun _ _ r => r.status⟩
 
 end x25519_cswap
 end Crypto.X25519Cswap.X86_64

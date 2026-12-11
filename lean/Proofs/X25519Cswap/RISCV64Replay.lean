@@ -31,12 +31,12 @@ private def allowedAddress (a : DataOperand) : Bool :=
   decide ((a.base = 10#5 ∨ a.base = 11#5) ∧ a.width = .double ∧
     a.offset.toNat % 8 = 0 ∧ a.offset.toNat + 8 ≤ 32)
 
-private theorem grants (s : CPU) (access : FieldAccess s) : Crypto.Poly1305.RISCV64.DataGrants code s := by
-  apply lower_grants
+private theorem body_grants (s : CPU) (access : FieldAccess s) :
+    Crypto.AES128CTR.RISCV64.DataGrants (body.map Crypto.AES128CTR.RISCV64.Op.core) s := by
   apply Crypto.AES128CTR.RISCV64.DataGrants.of_fixed_operands _ _ [10#5, 11#5]
     (FixedOperands.of_check (by decide +kernel))
   intro op member a addr
-  have shapes : (code.map Crypto.AES128CTR.RISCV64.Op.core).all (fun i => (i.memoryOperand.map allowedAddress).getD true) = true := by
+  have shapes : (body.map Crypto.AES128CTR.RISCV64.Op.core).all (fun i => (i.memoryOperand.map allowedAddress).getD true) = true := by
     decide +kernel
   have good := List.all_eq_true.mp shapes op member
   rw [addr] at good
@@ -62,6 +62,12 @@ private theorem grants (s : CPU) (access : FieldAccess s) : Crypto.Poly1305.RISC
       rw [← word]
       exact word_region_write s _ access.layout.rightValid access.rightWrite _ proof.2.2.2 access.rightAligned proof.2.2.1
 
+private theorem grants (s : CPU) (access : FieldAccess s) : Crypto.Poly1305.RISCV64.DataGrants code s := by
+  have split : code = body ++ returnCode := rfl
+  apply lower_grants
+  rw [split, List.map_append, Crypto.AES128CTR.RISCV64.data_grants_append]
+  exact ⟨body_grants s access, Crypto.AES128CTR.RISCV64.DataGrants.no_memory _ _ (by decide +kernel)⟩
+
 theorem native {base : Addr} (s : CPU) (access : FieldAccess s) (pc : s.pc = base)
     (imageLoaded : loaded instructions base s) (entry : CodeGrants instructions base s) :
     ∃ events, Replay instructions base s code events (execute code s) :=
@@ -71,6 +77,6 @@ theorem public_trace {base : Addr} {s t outS outT : CPU} {left right : List (Lis
     (one : Replay instructions base s code left outS) (other : Replay instructions base t code right outT)
     (same : PublicFlow [1#5, 10#5, 11#5] s t) : left = right := by
   rw [one.observations_eq, other.observations_eq]
-  exact (public_path (after := [1#5, 10#5, 11#5]) (by decide +kernel) same).1
+  exact (public_path (after := [1#5, 11#5]) (by decide +kernel) same).1
 
 end Crypto.X25519Cswap.RISCV64

@@ -83,7 +83,8 @@
     OP      crypto_x25519_sub, \a, \b, \d
 .endm
 
-/* crypto_x25519_cswap(sp + a, sp + b, mask x19). */
+/* Ignore the leaf's unconditional CRYPTO_OK result in x0.
+ * crypto_x25519_cswap(sp + a, sp + b, mask x19). */
 .macro CSWAP a, b
     add     x0, sp, #\a
     add     x1, sp, #\b
@@ -456,7 +457,7 @@ LOCAL_FUNCTION crypto_x25519_sub
 END_FUNCTION crypto_x25519_sub
 
 /*
- * crypto_x25519_cswap(a, b, mask): swaps the 32 bytes at a and b when mask
+ * crypto_x25519_cswap(a, b, mask) -> CRYPTO_OK: swaps the 32 bytes at a and b when mask
  * is all ones, and keeps them when it is 0, with the same instructions.
  * A leaf.
  */
@@ -476,6 +477,7 @@ LOCAL_FUNCTION crypto_x25519_cswap
     stp     x3, x4, [x0, #\off]
     stp     x5, x6, [x1, #\off]
     .endr
+    mov     x0, #CRYPTO_OK
     ret
 END_FUNCTION crypto_x25519_cswap
 

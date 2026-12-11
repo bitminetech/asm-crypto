@@ -178,9 +178,14 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
 def check (name : Name) : CommandElabM Unit := liftTermElabM do
   let info ← getConstInfo name
   forallTelescopeReducing info.type fun _ conclusion => do
-    unless conclusion.isAppOfArity `Crypto.Baseline.Stateless.Equal 1 do
-      throwError "{name}: expected a Stateless.Equal claim"
-    let requirements := conclusion.appArg!
+    let requirements ←
+      if conclusion.isAppOfArity `Crypto.Baseline.Stateless.Equal 1 then
+        pure conclusion.appArg!
+      else if conclusion.isAppOfArity `Crypto.Baseline.BorrowedState.Equal 1 then
+        let native := mkApp (mkConst `Crypto.Baseline.BorrowedState.Requirements.native) conclusion.appArg!
+        pure (mkApp (mkConst `Crypto.HMACSHA256.BorrowedNative.requirements) native)
+      else
+        throwError "{name}: expected a registered baseline equality claim"
     for (field, minimum) in #[
       (`referenceAndSafety, 1), (`instructionTiming, 2)] do
       let project := `Crypto.Baseline.Stateless.Requirements ++ field

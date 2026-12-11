@@ -76,6 +76,7 @@ def referenceOutput (s : CPU) (swap : Bool) :=
     (fun i => memoryWord s.mem (s.reg 11) i.val)
 
 structure SerialResult (s : CPU) (swap : Bool) (out : CPU) : Prop where
+  status : out.reg 10 = 0
   returns : out.pc = s.reg 1
   saved : ∀ r ∈ savedRegs, out.reg r = s.reg r
   left : ∀ i : Fin 4, memoryWord out.mem (s.reg 10) i.val = (referenceOutput s swap).1 i
@@ -83,37 +84,44 @@ structure SerialResult (s : CPU) (swap : Bool) (out : CPU) : Prop where
   frame : ∀ p, ¬(fieldRegion (s.reg 10)).Contains p → ¬(fieldRegion (s.reg 11)).Contains p →
     out.mem.cells p = s.mem.cells p
 
+private theorem return_effect (s : CPU) :
+    let out := execute returnCode s
+    out.mem = s.mem ∧ out.pc = s.reg 1 &&& 0xfffffffffffffffe#64 ∧ out.reg 10 = 0 := by
+  simp (config := {decide := true}) [returnCode, statusOp, execute, scalar, Op.step,
+    Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+    Crypto.RISCV64.Instruction.step, Crypto.RISCV64.CPU.put, Crypto.RISCV64.CPU.reg,
+    Crypto.RISCV64.CPU.advance]
+
+set_option maxHeartbeats 5000000 in
 set_option maxRecDepth 8192 in
 theorem serial_result (s : CPU) (swap : Bool) (layout : FieldRegions (s.reg 10) (s.reg 11))
     (link : (s.reg 1).toNat % 2 = 0) (mask : s.reg 12 = maskWord swap) :
     SerialResult s swap (execute code s) := by
   let ready := runPrefix s 4
   have effect := prefix_result s swap 4 mask
-  have shape : code = body ++ [scalar .ret 2] := rfl
-  have returned : execute code s = {ready with pc := s.reg 1} := by
+  have shape : code = body ++ returnCode := rfl
+  have done : execute code s = execute returnCode ready := by
     rw [shape, execute_append, body_eq]
-    change { ready with pc := ready.reg 1 &&& 0xfffffffffffffffe#64 } = _
-    have maskedLink : s.reg 1 &&& 0xfffffffffffffffe#64 = s.reg 1 := aligned_link _ link
-    rw [show ready.reg 1 = _ from effect.link, maskedLink]
-  refine ⟨?_, saved_register s, ?_, ?_, ?_⟩
-  · rw [returned]
+  obtain ⟨memory, returns, status⟩ := return_effect ready
+  have finalMemory : (execute code s).mem = ready.mem := (congrArg CPU.mem done).trans memory
+  have finalPC : (execute code s).pc = s.reg 1 := by
+    rw [done, returns, effect.link]
+    exact aligned_link _ link
+  refine ⟨(congrArg (·.reg 10) done).trans status, finalPC, saved_register s, ?_, ?_, ?_⟩
   · intro i
     change memoryWord (execute code s).mem _ _ = _
-    rw [returned]
-    change memoryWord ready.mem _ _ = _
+    rw [finalMemory]
     rw [show ready.mem = _ from effect.memory, (exchangePrefix_words _ layout swap 4 (by decide) i).1]
     have inside := i.isLt
     cases swap <;> simp [referenceOutput, x25519Cswap, inside]
   · intro i
     change memoryWord (execute code s).mem _ _ = _
-    rw [returned]
-    change memoryWord ready.mem _ _ = _
+    rw [finalMemory]
     rw [show ready.mem = _ from effect.memory, (exchangePrefix_words _ layout swap 4 (by decide) i).2]
     have inside := i.isLt
     cases swap <;> simp [referenceOutput, x25519Cswap, inside]
   · intro p offA offB
-    rw [returned]
-    change ready.mem.cells p = _
+    rw [finalMemory]
     rw [show ready.mem = _ from effect.memory]
     exact exchangePrefix_frame _ layout swap 4 (by decide) _ offA offB
 
