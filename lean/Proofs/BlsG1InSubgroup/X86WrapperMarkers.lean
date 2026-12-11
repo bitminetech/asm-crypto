@@ -98,4 +98,21 @@ theorem product_marker_frame (s : Cpu) (live : s.ms = none) :
   have effect := (marker_effect s live .r13 true 4).2
   simpa only [BitVec.add_assoc] using effect
 
+theorem compare_marker_frame (s : Cpu) (live : s.ms = none) :
+    let out := execute compareMarkers s
+    out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 9#64 ∧
+      ∀ r : GPR, r ≠ .rax → r ≠ .r13 → out.regs.get r = s.regs.get r := by
+  let u := step ⟨.setcc .e (.reg .rax),3⟩ (step markerTest s)
+  have first := marker_effect s live .rax false 3
+  have active : u.ms = none := first.2.2.1
+  have unfolded : execute compareMarkers s = step ⟨.bin .and .b (.reg .r13) (.reg .rax),3⟩ u := rfl
+  rw [unfolded,step_and_reg_reg (s := u) .b .r13 .rax active]
+  refine ⟨first.2.1,active,?_,?_⟩
+  · have pos : u.rip = s.rip + 3#64 + 3#64 := first.2.2.2.1
+    rw [pos]
+    bv_omega
+  · intro r rax r13
+    rw [Regs.get_set_ne _ _ _ _ r13.symm]
+    exact first.2.2.2.2 r rax
+
 end Crypto.BlsG1InSubgroup.X86_64
