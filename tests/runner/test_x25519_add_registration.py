@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tick_tables import ISAS, table
-from hmac_equal import X25519_ADD, source_digest
+from hmac_equal import X25519_ADD, evidence, source_digest
 
 
 class X25519AddRegistrationTests(unittest.TestCase):
@@ -23,6 +23,8 @@ class X25519AddRegistrationTests(unittest.TestCase):
         self.assertEqual(set(X25519_ADD.claims), {
             "linux-arm64", "linux-riscv64", "linux-x86_64", "macos-arm64",
             "macos-x86_64", "windows-arm64", "windows-x86_64",
+            "linux-arm64-sha", "linux-x86_64-sha", "macos-arm64-sha",
+            "macos-x86_64-sha", "windows-arm64-sha", "windows-x86_64-sha",
         })
         claims = {target: set(claim["theorems"]) for target, claim in X25519_ADD.claims.items()}
         self.assertTrue(all(functions == {"crypto_x25519_add"} for functions in claims.values()))
@@ -40,6 +42,27 @@ class X25519AddRegistrationTests(unittest.TestCase):
             (results / "results-windows-arm64.txt").unlink()
             add = table("crypto_x25519_add", "L0", results, graphs, roles, x25519_add_claims=claims)
             self.assertIn("| ARM64 | ✅ |  | ✅ |  |", add)
+
+    def test_evidence_requires_kernel_replay_and_sail_audit(self):
+        with TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            axioms = output / "x25519-add-axioms.log"
+            kernel = output / "x25519-add-kernel.log"
+            roots = sorted(X25519_ADD.theorems)
+            axiom_lines = "".join(
+                f"AXIOMS PASS {name}: [propext, Quot.sound, Classical.choice]\n"
+                for name in roots
+            )
+            axioms.write_text(axiom_lines.replace("Quot.sound", "unexpected"))
+            with self.assertRaisesRegex(ValueError, "unapproved set"):
+                evidence(output, output, output, X25519_ADD)
+            axioms.write_text(axiom_lines)
+            kernel.write_text("")
+            with self.assertRaisesRegex(ValueError, "fresh kernel replay differs"):
+                evidence(output, output, output, X25519_ADD)
+            kernel.write_text("".join(f"KERNEL PASS {name}\n" for name in roots))
+            with self.assertRaisesRegex(ValueError, "Sail claim audit differs"):
+                evidence(output, output, output, X25519_ADD)
 
     def test_results_normalization_requires_every_documented_table(self):
         root = Path(__file__).resolve().parents[2]

@@ -588,6 +588,9 @@ RECIPES = {
     ),
     "x25519-add": (
         "Proofs.Ed25519FreezeEqual",
+        "lean/Proofs/X25519AddStandardEqual.lean",
+        "tests/runner/lean/ExpectedX25519Add.lean",
+        "tests/runner/test_x25519_add_registration.py",
         "tests/runner/lean/X25519AddVectors.lean",
         "tests/runner/lean/CheckX25519Add.lean",
         "lean/Proofs/Ed25519FeAddEqual.lean",

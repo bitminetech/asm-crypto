@@ -76,7 +76,7 @@
 .endm
 
 .macro FADD d, a, b
-    OP      crypto_x25519_add, \d, \a, \b
+    OP      crypto_x25519_add, \a, \b, \d
 .endm
 
 .macro FSUB d, a, b
@@ -169,8 +169,8 @@ FUNCTION crypto_x25519
     add     x0, sp, #X_T                    /* z2 = E * (AA + a24 * E) */
     add     x1, sp, #X_E
     bl      crypto_x25519_mul_a24
-    FADD    X_T, X_AA, X_T
-    FMUL    X_Z2, X_E, X_T
+    FADD    X_A, X_AA, X_T
+    FMUL    X_Z2, X_E, X_A
     subs    x21, x21, #1
     b.ge    1b
     neg     x19, x22
@@ -397,22 +397,21 @@ LOCAL_FUNCTION crypto_x25519_mul_a24
 END_FUNCTION crypto_x25519_mul_a24
 
 /*
- * crypto_x25519_add(result, a, b): a + b mod p, below 2^256. A leaf:
+ * crypto_x25519_add(a, b, result) -> CRYPTO_OK: a + b mod p, below 2^256. A leaf:
  * the sum x3 to x6, b x7 to x10, the fold x11.
  */
 LOCAL_FUNCTION crypto_x25519_add
     UNWIND_END_PROLOGUE
-    ldp     x3, x4, [x1]
-    ldp     x5, x6, [x1, #16]
-    ldp     x7, x8, [x2]
-    ldp     x9, x10, [x2, #16]
+    ldp     x3, x4, [x0]
+    ldp     x5, x6, [x0, #16]
+    ldp     x7, x8, [x1]
+    ldp     x9, x10, [x1, #16]
     adds    x3, x3, x7
     adcs    x4, x4, x8
     adcs    x5, x5, x9
     adcs    x6, x6, x10
-    cset    x11, hs                         /* 2^256 = 38 */
-    mov     x12, #38
-    mul     x11, x11, x12
+    mov     x12, #38                        /* 2^256 = 38 */
+    csel    x11, x12, xzr, hs
     adds    x3, x3, x11
     adcs    x4, x4, xzr
     adcs    x5, x5, xzr
@@ -420,8 +419,9 @@ LOCAL_FUNCTION crypto_x25519_add
     cset    x11, hs
     mul     x11, x11, x12
     add     x3, x3, x11
-    stp     x3, x4, [x0]
-    stp     x5, x6, [x0, #16]
+    stp     x3, x4, [x2]
+    stp     x5, x6, [x2, #16]
+    mov     x0, #0
     ret
 END_FUNCTION crypto_x25519_add
 

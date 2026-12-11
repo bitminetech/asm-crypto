@@ -73,7 +73,7 @@
 .endm
 
 .macro FADD d, a, b
-    OP      crypto_x25519_add, \d, \a, \b
+    OP      crypto_x25519_add, \a, \b, \d
 .endm
 
 .macro FSUB d, a, b
@@ -198,8 +198,8 @@ FUNCTION crypto_x25519
     lea     X_T(%rsp), %rdi                 /* z2 = E * (AA + a24 * E) */
     lea     X_E(%rsp), %rsi
     call    crypto_x25519_mul_a24
-    FADD    X_T, X_AA, X_T
-    FMUL    X_Z2, X_E, X_T
+    FADD    X_A, X_AA, X_T
+    FMUL    X_Z2, X_E, X_A
     sub     $1, %r12
     jge     1b
     mov     %r13, %rbx
@@ -446,32 +446,33 @@ LOCAL_FUNCTION crypto_x25519_mul_a24
 END_FUNCTION crypto_x25519_mul_a24
 
 /*
- * crypto_x25519_add(result, a, b): a + b mod p, below 2^256. A leaf:
+ * crypto_x25519_add(a, b, result) -> CRYPTO_OK: a + b mod p, below 2^256. A leaf:
  * the sum r8 to r11.
  */
 LOCAL_FUNCTION crypto_x25519_add
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
-    add     (%rdx), %r8
-    adc     8(%rdx), %r9
-    adc     16(%rdx), %r10
-    adc     24(%rdx), %r11
-    sbb     %rax, %rax                      /* 2^256 = 38 */
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
+    add     (%rsi), %r8
+    adc     8(%rsi), %r9
+    adc     16(%rsi), %r10
+    adc     24(%rsi), %r11
+    sbb     %eax, %eax                      /* 2^256 = 38 */
     and     $38, %eax
     add     %rax, %r8
     adc     $0, %r9
     adc     $0, %r10
     adc     $0, %r11
-    sbb     %rax, %rax
+    sbb     %eax, %eax
     and     $38, %eax
     add     %rax, %r8
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    mov     %r8, (%rdx)
+    mov     %r9, 8(%rdx)
+    mov     %r10, 16(%rdx)
+    mov     %r11, 24(%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_x25519_add
 

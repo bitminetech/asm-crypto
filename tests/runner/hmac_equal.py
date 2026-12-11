@@ -271,13 +271,13 @@ KZG_CELL_INDICES = Proof(
 
 
 def check_x25519_add_artifacts(build, nm, root):
-    from check_x25519_add_linked_images import check
-    return check(build, nm, root)
+    from check_x25519_add_linked_images import check_standard
+    return check_standard(build, nm, root)
 
 
-X25519_ADD = Proof(
-    "x25519-add", "X25519.Add", "docs/reference/x25519.md", ("crypto_x25519_add",),
-    check_x25519_add_artifacts, KECCAK.targets, module="X25519AddEqual", review_name="x25519-add",
+X25519_ADD = KeccakProof(
+    "x25519-add", "X25519.Add.Standard", "docs/reference/x25519.md", ("crypto_x25519_add",),
+    check_x25519_add_artifacts, KECCAK.targets, module="X25519AddStandardEqual", review_name="x25519-add",
     result_functions=("crypto_x25519", "crypto_x25519_invert", "crypto_x25519_mul",
                       "crypto_x25519_mul_a24", "crypto_x25519_add", "crypto_x25519_sub",
                       "crypto_x25519_cswap"),
@@ -2495,6 +2495,8 @@ KZG_BIT_REVERSAL = Proof(
 def expected_statement(proof=HMAC):
     if proof.name == "kzg-fr-neg":
         return (ROOT / "tests/runner/lean/ExpectedKzgFrNeg.lean").read_text()
+    if proof.name == "x25519-add":
+        return (ROOT / "tests/runner/lean/ExpectedX25519Add.lean").read_text()
     if proof.name == "keccak-256":
         return (ROOT / "tests/runner/lean/ExpectedKeccak256.lean").read_text()
     if proof.name == "bls-fp-from-bytes64":
@@ -2890,12 +2892,19 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name == "x25519-add":
+        approved = {"propext", "Quot.sound", "Classical.choice"}
+        for line in audit:
+            if "AXIOMS PASS " in line:
+                match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
+                if match is None or set(match[1].split(", ")) != approved:
+                    raise ValueError("x25519-add axiom audit lists an unapproved set")
+    if proof.name in {"x25519-add", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"x25519-add", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -3245,8 +3254,8 @@ def main():
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
-        elif proof.name == "keccak-256" and support != evidence(root, args.build, args.evidence, proof):
-            raise ValueError("Keccak-256 supporting evidence differs from the audit and replay logs")
+        elif proof.name in {"keccak-256", "x25519-add"} and support != evidence(root, args.build, args.evidence, proof):
+            raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
         result = checked_receipt(root, args.build, selected, args.trusted_sha256, support, proof, index)
         if result != json.loads((args.evidence / proof.receipt).read_text()):
             raise ValueError(f"{proof.name} receipt differs from the trusted validation")
@@ -3302,6 +3311,8 @@ def main():
             lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
+            if proof.name == "x25519-add" and support != evidence(ROOT, build, output, proof):
+                raise ValueError("x25519-add supporting evidence differs from the audit and replay logs")
             result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)
         receipt.write_bytes(raw_json(result))
 

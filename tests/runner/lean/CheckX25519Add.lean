@@ -1,13 +1,13 @@
-import Proofs.X25519AddEqual
+import Proofs.X25519AddStandardEqual
 import Lean.Util.CollectAxioms
 import Proofs.SailClaimAudit
 
 open Lean Elab Command in
 run_cmd do
   let names := #[
-    ``Crypto.X25519.Add.ARM64.x25519_add.equal,
-    ``Crypto.X25519.Add.X86_64.x25519_add.equal,
-    ``Crypto.X25519.Add.RISCV64.x25519_add.equal]
+    ``Crypto.X25519.Add.Standard.ARM64.x25519_add.equal,
+    ``Crypto.X25519.Add.Standard.X86_64.x25519_add.equal,
+    ``Crypto.X25519.Add.Standard.RISCV64.x25519_add.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

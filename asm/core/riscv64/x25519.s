@@ -95,7 +95,7 @@
 .endm
 
 .macro FADD d, a, b
-    OP      crypto_x25519_add, \d, \a, \b
+    OP      crypto_x25519_add, \a, \b, \d
 .endm
 
 .macro FSUB d, a, b
@@ -234,8 +234,8 @@ FUNCTION crypto_x25519
     addi    a0, sp, X_T                     # z2 = E * (AA + a24 * E)
     addi    a1, sp, X_E
     call    crypto_x25519_mul_a24
-    FADD    X_T, X_AA, X_T
-    FMUL    X_Z2, X_E, X_T
+    FADD    X_A, X_AA, X_T
+    FMUL    X_Z2, X_E, X_A
     addi    s3, s3, -1
     bgez    s3, 1b
     neg     s1, s4
@@ -520,44 +520,6 @@ LOCAL_FUNCTION crypto_x25519_mul_a24
 END_FUNCTION crypto_x25519_mul_a24
 
 /*
- * crypto_x25519_add(result, a, b): a + b mod p, below 2^256. A leaf:
- * the sum a3 to a6, the carry t4.
- */
-LOCAL_FUNCTION crypto_x25519_add
-    UNWIND_END_PROLOGUE
-    ld      a3, 0(a1)
-    ld      a4, 8(a1)
-    ld      a5, 16(a1)
-    ld      a6, 24(a1)
-    li      t4, 0
-    ld      t0, 0(a2)
-    ADDC    a3, t0, t4
-    ld      t0, 8(a2)
-    ADDC    a4, t0, t4
-    ld      t0, 16(a2)
-    ADDC    a5, t0, t4
-    ld      t0, 24(a2)
-    ADDC    a6, t0, t4
-    .rept 2
-    neg     t4, t4                          # 2^256 = 38
-    andi    t4, t4, 38
-    add     a3, a3, t4
-    sltu    t4, a3, t4
-    add     a4, a4, t4
-    sltu    t4, a4, t4
-    add     a5, a5, t4
-    sltu    t4, a5, t4
-    add     a6, a6, t4
-    sltu    t4, a6, t4
-    .endr
-    sd      a3, 0(a0)
-    sd      a4, 8(a0)
-    sd      a5, 16(a0)
-    sd      a6, 24(a0)
-    ret
-END_FUNCTION crypto_x25519_add
-
-/*
  * crypto_x25519_sub(result, a, b): a - b mod p, below 2^256. A leaf:
  * the difference a3 to a6, the borrow t4.
  */
@@ -614,6 +576,58 @@ LOCAL_FUNCTION crypto_x25519_cswap
     .endr
     ret
 END_FUNCTION crypto_x25519_cswap
+
+/*
+ * crypto_x25519_add(a, b, result) -> CRYPTO_OK: a + b mod p, below 2^256. A leaf:
+ * the sum a3 to a6, the carry t4. The eight-byte alignment packs
+ * the leaf before the existing inversion exponent displacement.
+ */
+LOCAL_FUNCTION crypto_x25519_add, 3
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a0)
+    ld      a4, 8(a0)
+    ld      a5, 16(a0)
+    ld      a6, 24(a0)
+    li      t4, 0
+    ld      t0, 0(a1)
+    ADDC    a3, t0, t4
+    ld      t0, 8(a1)
+    ADDC    a4, t0, t4
+    ld      t0, 16(a1)
+    ADDC    a5, t0, t4
+    ld      t0, 24(a1)
+    ADDC    a6, t0, t4
+    neg     t4, t4                          # 2^256 = 38
+    andi    t4, t4, 38
+    add     a3, a3, t4
+    sltu    t4, a3, t4
+    add     a4, a4, t4
+    sltu    t4, a4, t4
+    add     a5, a5, t4
+    sltu    t4, a5, t4
+    add     a6, a6, t4
+    sltu    t4, a6, t4
+    neg     t4, t4
+    andi    t4, t4, 38
+    add     a3, a3, t4
+    sltu    t4, a3, t4
+    add     a4, a4, t4
+    sltu    t4, a4, t4
+    add     a5, a5, t4
+    sltu    t4, a5, t4
+    add     a6, a6, t4
+    sd      a3, 0(a2)
+    sd      a4, 8(a2)
+    sd      a5, 16(a2)
+    sd      a6, 24(a2)
+    .option push
+    .option norvc
+    li      a0, 0
+    .option pop
+    ret
+END_FUNCTION crypto_x25519_add
+
+    .4byte  0x00000013                     # Addition compressed return fetch parcel
 
 /* ---------------------------------------------------------------- Constants */
 

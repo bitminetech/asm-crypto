@@ -40,23 +40,25 @@ def symbol(path, nm, *, leaf=LEAF, elf=False):
     return found[0]
 
 
-def loaded_code(path, machine, size, nm, *, leaf=LEAF):
+def loaded_code(path, machine, size, nm, *, leaf=LEAF, suffix=b""):
     entry, width = symbol(path, nm, leaf=leaf, elf=True)
     data = path.read_bytes()
     require(data[:6] == b"\x7fELF\x02\x01", f"{path}: expected little-endian ELF64")
     header = struct.unpack_from("<HHIQQQIHHHHHH", data, 16)
     require(header[1] == machine and header[8] == 56 and width == size,
             f"{path}: ELF machine, program header, or function width differs")
+    span = width + len(suffix)
     segments = []
     for i in range(header[9]):
         offset = header[4] + i * header[8]
         kind, flags, file_offset, address, _, filesz, _, _ = struct.unpack_from("<IIQQQQQQ", data, offset)
-        if kind == 1 and flags & 1 and address <= entry and entry + width <= address + filesz:
+        if kind == 1 and flags & 1 and address <= entry and entry + span <= address + filesz:
             start = file_offset + entry - address
-            require(start + width <= len(data), f"{path}: load region exceeds file size")
-            segments.append(data[start:start + width])
+            require(start + span <= len(data), f"{path}: load region exceeds file size")
+            segments.append(data[start:start + span])
     require(len(segments) == 1, f"{path}: expected a unique executable load region")
-    return entry, segments[0]
+    require(segments[0][width:] == suffix, f"{path}: fetch suffix differs from Lean")
+    return entry, segments[0][:width]
 
 
 
@@ -176,10 +178,16 @@ def object_code(path, os_name, size, nm, objdump, *, leaf=LEAF):
         if header:
             in_text = header[1] == section
         elif in_text and row and not row.startswith("OFFSET"):
-            match = re.fullmatch(r"([0-9a-f]+)\s+\w+\s+\S+", row)
+            match = re.fullmatch(r"([0-9a-f]+)\s+(\w+)\s+(\S+)", row)
             require(match is not None, f"{path}: unrecognized text relocation")
             offset = int(match[1], 16)
-            require(offset + 8 <= entry or offset >= entry + size, f"{path}: relocated {leaf} code")
+            width = 8
+            if match[2] == "R_RISCV_ALIGN":
+                alignment = re.fullmatch(r"\*ABS\*\+0x([0-9a-f]+)", match[3])
+                require(alignment is not None, f"{path}: invalid RV64 alignment padding")
+                width = int(alignment[1], 16)
+                require(width in (2, 6, 14), f"{path}: unexpected RV64 alignment padding")
+            require(offset + width <= entry or offset >= entry + size, f"{path}: relocated {leaf} code")
     return entry, bytes(code[entry:entry + size])
 
 
@@ -204,7 +212,8 @@ def sha256(data):
 
 def check(build, nm="llvm-nm", root=ROOT, objdump="llvm-objdump", linker="ld.lld", *,
           member=MEMBER, exported_name=EXPORT, leaf=LEAF,
-          macho_linker="ld64.lld", pe_linker="lld-link", image=IMAGE, layout=LAYOUT):
+          macho_linker="ld64.lld", pe_linker="lld-link", image=IMAGE, layout=LAYOUT,
+          variants=False, riscv_suffix=b""):
     source = (root / image).read_text()
     receipt = {}
     with TemporaryDirectory() as scratch:
@@ -214,57 +223,76 @@ def check(build, nm="llvm-nm", root=ROOT, objdump="llvm-objdump", linker="ld.lld
             for os_name in platform_names:
                 directory = build / f"{os_name}-{isa}"
                 obj = directory / member
-                archive_path = directory / "libasm-crypto.a"
-                archive = archive_path.read_bytes()
-                obj_bytes = obj.read_bytes()
-                require(archive_object(archive, member) == obj_bytes, f"{directory}: archive member differs")
-                exported = (("_" if os_name == "macos" else "") + exported_name).encode()
-                binding = archive_binding(os_name, archive, obj_bytes, exported, member)
-                local_entry, actual = object_code(obj, os_name, size, nm, objdump, leaf=leaf)
-                require(actual == expected, f"{directory}: object bytes differ from Lean")
-                extra = {}
-                if os_name == "linux":
-                    runner = directory / "runner"
-                    start, linked = loaded_code(runner, machine, size, nm, leaf=leaf)
-                    require(linked == expected, f"{directory}: linked runner bytes differ from Lean")
-                    relinked = Path(scratch) / isa
-                    subprocess.run([linker, f"--entry={exported_name}", "-Ttext=0x220000", obj, archive_path, "-o", relinked],
-                                   check=True, capture_output=True)
-                    require(loaded_code(relinked, machine, size, nm, leaf=leaf)[1] == expected,
-                            f"{directory}: isolated relink differs from Lean")
-                    extra = {"runner_entry": start, "runner_sha256": sha256(runner.read_bytes())}
-                else:
-                    relinked = Path(scratch) / directory.name
-                    if os_name == "windows":
-                        runner = directory / "runner.exe"
-                        start, linked = pe_code(runner, isa, size, nm, leaf=leaf)
+                suffix = riscv_suffix if isa == "riscv64" else b""
+                for variant in ("", "-sha") if variants and isa != "riscv64" else ("",):
+                    profile = directory.name + variant
+                    archive_path = directory / f"libasm-crypto{variant}.a"
+                    archive = archive_path.read_bytes()
+                    obj_bytes = obj.read_bytes()
+                    require(variant or archive_object(archive, member) == obj_bytes, f"{directory}: archive member differs")
+                    exported = (("_" if os_name == "macos" else "") + exported_name).encode()
+                    binding = archive_binding(os_name, archive, obj_bytes, exported, member)
+                    local_entry, actual = object_code(obj, os_name, size, nm, objdump, leaf=leaf)
+                    require(actual == expected, f"{directory}: object bytes differ from Lean")
+                    extra = {}
+                    if os_name == "linux":
+                        runner = directory / f"runner{variant}"
+                        start, linked = loaded_code(runner, machine, size, nm, leaf=leaf, suffix=suffix)
                         require(linked == expected, f"{directory}: linked runner bytes differ from Lean")
+                        relinked = Path(scratch) / profile
+                        subprocess.run([linker, f"--entry={exported_name}", "-Ttext=0x220000", obj, archive_path, "-o", relinked],
+                                       check=True, capture_output=True)
+                        relinked_entry, probe_code = loaded_code(relinked, machine, size, nm, leaf=leaf, suffix=suffix)
+                        require(probe_code == expected, f"{profile}: isolated relink differs from Lean")
+                        if variants and isa == "riscv64":
+                            require(start % 8 == relinked_entry % 8 == 0,
+                                    f"{profile}: RV64 proof entry is not eight-byte aligned")
                         extra = {"runner_entry": start, "runner_sha256": sha256(runner.read_bytes())}
-                        cpu = {"arm64": "arm64", "x86_64": "x64"}[isa]
-                        command = [pe_linker, f"/machine:{cpu}", f"/entry:{exported_name}",
-                                   "/subsystem:console", "/nodefaultlib", "/timestamp:0", "/debug:dwarf",
-                                   f"/out:{relinked}", archive_path]
-                        reader = pe_code
+                        if variants:
+                            extra.update(relink_entry=relinked_entry, relink_sha256=sha256(relinked.read_bytes()),
+                                         fetch_suffix=suffix.hex())
                     else:
-                        exported_name_macho = "_" + exported_name
-                        command = [macho_linker, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
-                                   "-no_uuid", "-e", exported_name_macho, "-u", exported_name_macho,
-                                   "-o", relinked, archive_path]
-                        reader = macho_code
-                    subprocess.run(command, check=True, capture_output=True)
-                    relinked_entry, linked = reader(relinked, isa, size, nm, leaf=leaf)
-                    require(linked == expected, f"{directory}: isolated relink differs from Lean")
-                    extra.update(relink_entry=relinked_entry, relink_sha256=sha256(relinked.read_bytes()))
-                receipt[directory.name] = {
-                    **extra, "archive_entry": binding, "local_entry": local_entry,
-                    "local_code_sha256": sha256(actual), "archive_sha256": sha256(archive),
-                    "object_sha256": sha256(obj_bytes),
-                }
+                        relinked = Path(scratch) / profile
+                        if os_name == "windows":
+                            runner = directory / f"runner{variant}.exe"
+                            start, linked = pe_code(runner, isa, size, nm, leaf=leaf)
+                            require(linked == expected, f"{directory}: linked runner bytes differ from Lean")
+                            extra = {"runner_entry": start, "runner_sha256": sha256(runner.read_bytes())}
+                            cpu = {"arm64": "arm64", "x86_64": "x64"}[isa]
+                            command = [pe_linker, f"/machine:{cpu}", f"/entry:{exported_name}",
+                                       "/subsystem:console", "/nodefaultlib", "/timestamp:0", "/debug:dwarf",
+                                       f"/out:{relinked}", archive_path]
+                            reader = pe_code
+                        else:
+                            exported_name_macho = "_" + exported_name
+                            command = [macho_linker, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
+                                       "-no_uuid", "-e", exported_name_macho, "-u", exported_name_macho,
+                                       "-o", relinked, archive_path]
+                            reader = macho_code
+                        subprocess.run(command, check=True, capture_output=True)
+                        relinked_entry, linked = reader(relinked, isa, size, nm, leaf=leaf)
+                        require(linked == expected, f"{directory}: isolated relink differs from Lean")
+                        extra.update(relink_entry=relinked_entry, relink_sha256=sha256(relinked.read_bytes()))
+                    receipt[profile] = {
+                        **extra, "archive_entry": binding, "local_entry": local_entry,
+                        "local_code_sha256": sha256(actual), "archive_sha256": sha256(archive),
+                        "object_sha256": sha256(obj_bytes),
+                    }
     return receipt
+
+
+def check_standard(build, nm="llvm-nm", root=ROOT):
+    # X25519 and Ed25519 use the same p = 2^255 - 19 addition.
+    # The production X25519 symbol is extracted separately in every image.
+    return check(build, nm, root, image="lean/Models/Ed25519AddImage.lean", layout={
+        "arm64": ("ARM64.instructions", 183, 84),
+        "x86_64": ("X86_64.instructions", 62, 76),
+        "riscv64": ("RISCV64.instructions", 243, 168),
+    }, variants=True, riscv_suffix=b"\x13\x00")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
     args = parser.parse_args()
-    print(json.dumps(check(args.build), indent=2))
+    print(json.dumps(check_standard(args.build), indent=2))
