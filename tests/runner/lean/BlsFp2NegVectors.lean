@@ -1,7 +1,7 @@
-import Proofs.BlsFp2Neg.Limbs
+import Proofs.BlsFp2NegStandard.Limbs
 
 open Crypto.BlsFp2Add (Coefficients)
-open Crypto.BlsFp2Neg
+open Crypto.BlsFp2NegStandard
 open Crypto.BlsFpNeg (Words modulus)
 open EthLib.Base.ByteOrder (ofLE)
 
@@ -21,6 +21,7 @@ private def vectors : List (Coefficients × (Nat × Nat)) :=
 
 example : vectors.all (fun (a, expected) =>
     let out := negateCoefficients a
+    ethlibReference a.bytes == expected &&
     reference a.bytes == expected &&
       (ofLE out.c0.bytes, ofLE out.c1.bytes) == expected) = true := by
   decide +kernel

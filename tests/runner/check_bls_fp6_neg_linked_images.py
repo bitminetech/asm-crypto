@@ -14,7 +14,7 @@ from check_arm64_artifacts import require
 
 BINDER = fp.binder
 LEAF = 'crypto_bls_fp6_neg'
-FP = 'crypto_bls_fp2_neg'
+FP = 'crypto_bls_fp2_neg_legacy'
 MODEL = 'lean/Models/BlsFp6NegImage.lean'
 SIZES = {'arm64': 0x2bc, 'x86_64': 0x4f, 'riscv64': 0x5e}
 

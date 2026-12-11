@@ -1,13 +1,13 @@
-import Proofs.BlsFp2NegEqual
+import Proofs.BlsFp2NegStandardEqual
 import Lean.Util.CollectAxioms
 import Proofs.SailClaimAudit
 
 open Lean Elab Command in
 run_cmd do
   let names := #[
-    ``Crypto.BlsFp2Neg.ARM64.bls_fp2_neg.equal,
-    ``Crypto.BlsFp2Neg.X86_64.bls_fp2_neg.equal,
-    ``Crypto.BlsFp2Neg.RISCV64.bls_fp2_neg.equal]
+    ``Crypto.BlsFp2NegStandard.ARM64.bls_fp2_neg.equal,
+    ``Crypto.BlsFp2NegStandard.X86_64.bls_fp2_neg.equal,
+    ``Crypto.BlsFp2NegStandard.RISCV64.bls_fp2_neg.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do
     let axioms ← collectAxioms name

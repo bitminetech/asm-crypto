@@ -58,7 +58,7 @@ def main():
 typedef unsigned long long u64;
 extern u64 crypto_bls_fp_neg(const u64 *, u64 *);
 extern u64 crypto_bls_g1_neg(const u64 *, u64 *);
-extern void crypto_bls_fp2_neg(u64 *, const u64 *);
+extern void crypto_bls_fp2_neg_legacy(u64 *, const u64 *);
 /* These callers never reach this unrelated dependency of the full object. */
 void crypto_sha256(void) { __builtin_trap(); }
 struct vector { u64 a[6], expected[6]; };
@@ -88,7 +88,7 @@ static int run(void) {
     for (unsigned i = 0; i < 18; ++i) in_place[i] = point[i];
     for (unsigned i = 0; i < 12; ++i) fp2_alias[i] = fp2[i];
     if (crypto_bls_g1_neg(point, separate) || crypto_bls_g1_neg(in_place, in_place)) return 32 + k;
-    crypto_bls_fp2_neg(fp2_separate, fp2); crypto_bls_fp2_neg(fp2_alias, fp2_alias);
+    crypto_bls_fp2_neg_legacy(fp2_separate, fp2); crypto_bls_fp2_neg_legacy(fp2_alias, fp2_alias);
     for (unsigned i = 0; i < 18; ++i) {
       u64 want = i < 6 || i >= 12 ? point[i] : vectors[k].expected[i - 6];
       if (separate[i] != want || in_place[i] != want) return 48 + k;
@@ -127,7 +127,7 @@ void _start(void) {
         for platform, triple, runner in targets:
             obj = td / "bls12381.o"
             raw = (ROOT / "build" / platform / "bls12381.o").read_bytes()
-            obj.write_bytes(globalize(globalize(raw, b"crypto_bls_fp_neg"), b"crypto_bls_fp2_neg"))
+            obj.write_bytes(globalize(globalize(raw, b"crypto_bls_fp_neg"), b"crypto_bls_fp2_neg_legacy"))
             exe = td / "vectors"
             subprocess.run(["clang", "--target=" + triple, "-fuse-ld=lld", "-O2", "-Werror", "-ffreestanding", "-fno-builtin", "-nostdlib", "-static", "-Wl,-e,_start", str(cfile), str(obj), "-o", str(exe)], check=True)
             subprocess.run(runner + [str(exe)], check=True)

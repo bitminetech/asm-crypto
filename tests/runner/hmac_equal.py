@@ -1090,17 +1090,31 @@ BLS_FP2_SUB = Proof(
 
 
 def check_bls_fp2_neg_artifacts(build, nm, root):
-    from check_bls_fp2_neg_linked_images import check
-    return check(build, nm, root)
+    from check_bls_fp2_neg_standard_linked_images import check
+    baseline = check(build, nm, root)
+    accelerated = check(build, nm, root, accelerated=True)
+    return baseline | {target + "-sha": artifact for target, artifact in accelerated.items()}
 
 
-BLS_FP2_NEG = Proof(
-    "bls-fp2-neg", "BlsFp2Neg", "docs/reference/bls12-381.md",
+class BlsFp2NegProof(Proof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, profile) in self.targets.items():
+            if isa != "RISCV64":
+                claims[target + "-sha"] = {
+                    "profile": profile + " accelerated",
+                    "theorems": claims[target]["theorems"],
+                }
+        return claims
+
+
+BLS_FP2_NEG = BlsFp2NegProof(
+    "bls-fp2-neg", "BlsFp2NegStandard", "docs/reference/bls12-381.md",
     ("crypto_bls_fp2_neg",), check_bls_fp2_neg_artifacts, KECCAK.targets,
-    module="BlsFp2NegEqual", review_name="bls-fp2-neg",
+    module="BlsFp2NegStandardEqual", review_name="bls-fp2-neg",
     result_functions=BLS_FP_NEG.result_functions,
 )
-
 
 def check_bls_fp6_add_artifacts(build, nm, root):
     from check_bls_fp6_add_linked_images import check
@@ -2371,6 +2385,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "bls-fp2-neg":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFp2NegStandard.lean").read_text()
     if proof.name == "ed25519-fe-add":
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeAddAmbient.lean").read_text()
     if proof.name == "ed25519-fe-sub":
@@ -3143,7 +3159,7 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress"} else []
+            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
             result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)

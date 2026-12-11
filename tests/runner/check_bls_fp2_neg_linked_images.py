@@ -12,7 +12,7 @@ import check_bls_fp_neg_linked_images as add
 from check_arm64_artifacts import require
 
 BINDER = add.binder
-LEAF = 'crypto_bls_fp2_neg'
+LEAF = 'crypto_bls_fp2_neg_legacy'
 FP = 'crypto_bls_fp_neg'
 MODEL = 'lean/Models/BlsFp2NegImage.lean'
 SIZES = {'arm64': 0xec, 'x86_64': 0x3c, 'riscv64': 0x52}

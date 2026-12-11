@@ -1147,8 +1147,8 @@ LOCAL_FUNCTION crypto_bls_fp2_sub
     LEAVE   0
 END_FUNCTION crypto_bls_fp2_sub
 
-/* crypto_bls_fp2_neg(result, a): -a (Fp2.neg). result may be a. */
-LOCAL_FUNCTION crypto_bls_fp2_neg
+/* crypto_bls_fp2_neg_legacy(result, a): -a (Fp2.neg). result may be a. */
+LOCAL_FUNCTION crypto_bls_fp2_neg_legacy
     ENTER   48
     mv      s1, a0
     mv      s2, a1
@@ -1157,7 +1157,7 @@ LOCAL_FUNCTION crypto_bls_fp2_neg
     COPY    sp, 0, s2, 48, 48
     C2      crypto_bls_fp_neg, sp, 0, s1, 48
     LEAVE   48
-END_FUNCTION crypto_bls_fp2_neg
+END_FUNCTION crypto_bls_fp2_neg_legacy
 
 /*
  * crypto_bls_fp2_mul(result, a, b): a * b (Fp2.mul) with three products in Fp
@@ -1589,7 +1589,7 @@ LOCAL_FUNCTION crypto_bls_g2_neg
     mv      s2, a1
     COPY    s1, 0, s2, 0, 96
     COPY    s1, 192, s2, 192, 96
-    C2      crypto_bls_fp2_neg, s1, 96, s2, 96
+    C2      crypto_bls_fp2_neg_legacy, s1, 96, s2, 96
     LEAVE   0
 END_FUNCTION crypto_bls_g2_neg
 
@@ -1755,7 +1755,7 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     srli    t1, s3, 5
     andi    t1, t1, 1
     beq     t0, t1, 3f
-    C2      crypto_bls_fp2_neg, sp, HU_Y, sp, HU_Y
+    C2      crypto_bls_fp2_neg_legacy, sp, HU_Y, sp, HU_Y
 3:  SET_ONE sp, HU_Z
     ZERO    sp, HU_Z + 48, 48
     COPY    s2, 0, sp, HU_X, 288
@@ -2029,7 +2029,7 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     C2      crypto_bls_fp2_inverse, sp, SW_T, sp, SW_S
     F2MUL   sp, SW_X1, s3, 96, sp, SW_S
     j       2f
-1:  C2      crypto_bls_fp2_neg, sp, SW_S, s3, 96 # x1 = (-B' / A') (1 + 1 / denom)
+1:  C2      crypto_bls_fp2_neg, s3, 96, sp, SW_S # x1 = (-B' / A') (1 + 1 / denom)
     C2      crypto_bls_fp2_inverse, s3, 0, sp, SW_T
     F2MUL   sp, SW_S, sp, SW_S, sp, SW_T
     C2      crypto_bls_fp2_inverse, sp, SW_DEN, sp, SW_T
@@ -2052,7 +2052,7 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     ld      t0, SW_BIT(sp)
     ld      t1, SW_BIT + 8(sp)
     beq     t0, t1, 4f
-    C2      crypto_bls_fp2_neg, sp, SW_Y, sp, SW_Y
+    C2      crypto_bls_fp2_neg_legacy, sp, SW_Y, sp, SW_Y
 4:  COPY    s1, 0, sp, SW_X, 192
     li      a0, CRYPTO_OK
     LEAVE   SW_SIZE
@@ -2225,7 +2225,7 @@ LOCAL_FUNCTION crypto_bls_psi2
     mv      a3, s1
     P2_SELECT
 
-    C2      crypto_bls_fp2_neg, s1, 192, sp, P2_XY + 96
+    C2      crypto_bls_fp2_neg_legacy, s1, 192, sp, P2_XY + 96
     addi    a3, s1, 96
     P2_SELECT
 
@@ -2694,9 +2694,9 @@ LOCAL_FUNCTION crypto_bls_fp6_neg
     ENTER   0
     mv      s1, a0
     mv      s2, a1
-    C2      crypto_bls_fp2_neg, s1, 0, s2, 0
-    C2      crypto_bls_fp2_neg, s1, 96, s2, 96
-    C2      crypto_bls_fp2_neg, s1, 192, s2, 192
+    C2      crypto_bls_fp2_neg_legacy, s1, 0, s2, 0
+    C2      crypto_bls_fp2_neg_legacy, s1, 96, s2, 96
+    C2      crypto_bls_fp2_neg_legacy, s1, 192, s2, 192
     LEAVE   0
 END_FUNCTION crypto_bls_fp6_neg
 
@@ -3114,7 +3114,7 @@ LOCAL_FUNCTION crypto_bls_miller_double
     F2SUB   s1, 0, s1, 0, s4, MD_T
     F2MUL   s1, 96, s4, MD_A, s4, MD_ZZ    # c2 = -(3 xx zz xp)
     C3      crypto_bls_fp2_mul_fp, s1, 96, s1, 96, s3, 0
-    C2      crypto_bls_fp2_neg, s1, 96, s1, 96
+    C2      crypto_bls_fp2_neg_legacy, s1, 96, s1, 96
     F2ADD   s4, MD_Z3, s2, 96, s2, 96     # z3 = 2 Y Z, c3 = z3 zz yp = 2 Y zz Z yp
     F2MUL   s4, MD_Z3, s4, MD_Z3, s2, 192
     F2MUL   s1, 192, s4, MD_Z3, s4, MD_ZZ
@@ -3168,7 +3168,7 @@ LOCAL_FUNCTION crypto_bls_miller_add
     F2MUL   s5, MA_U, s5, MA_D, s3, 96
     F2SUB   s1, 0, s1, 0, s5, MA_U
     C3      crypto_bls_fp2_mul_fp, s1, 96, s5, MA_N, s4, 0  # c2 = -(n xp)
-    C2      crypto_bls_fp2_neg, s1, 96, s1, 96
+    C2      crypto_bls_fp2_neg_legacy, s1, 96, s1, 96
     C3      crypto_bls_fp2_mul_fp, s1, 192, s5, MA_D, s4, 48  # c3 = d yp
     COPY    s5, 0, s3, 0, 192             # Q = (xq, yq, 1)
     SET_ONE s5, 192
@@ -7441,3 +7441,13 @@ END_FUNCTION crypto_bls_fp_pow
     .quad 0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .quad 0x760900000002FFFD, 0xEBF4000BC40C0002, 0x5F48985753C758BA, 0x77CE585370525745, 0x5C071A97A256EC6D, 0x15F65EC3FA80E493
     .zero 48
+
+/* crypto_bls_fp2_neg(a, result): -a with disjoint buffers; returns CRYPTO_OK. */
+LOCAL_FUNCTION crypto_bls_fp2_neg
+    ENTER   0
+    mv      s1, a0
+    mv      s2, a1
+    C2      crypto_bls_fp_neg, s1, 0, s2, 0
+    C2      crypto_bls_fp_neg, s1, 48, s2, 48
+    LEAVE   0
+END_FUNCTION crypto_bls_fp2_neg

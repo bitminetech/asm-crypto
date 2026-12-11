@@ -7327,6 +7327,10 @@ jobs:
           mkdir -p build
           docker build -t asm-crypto-build -f platform/linux/Dockerfile platform/linux
           docker run --rm -v "$PWD:/src" asm-crypto-build platform/build-all.sh
+      - name: Run BLS Fp2 negation ABI vectors across five Linux profiles
+        run: |
+          docker run --rm -v "$PWD:/src" asm-crypto-build \
+            python3 -B tests/runner/check_bls_fp2_neg_standard_vectors.py
       - name: Record exact inputs to executable Lean vector checks
         run: python3 -I tests/runner/proof_replay_evidence.py vectors "$RUNNER_TEMP/vectors" build/lean-vector-inputs.json
       - name: Check replay input and provenance guards

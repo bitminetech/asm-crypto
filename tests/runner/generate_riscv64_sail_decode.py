@@ -50,8 +50,8 @@ def routine_image(algo, name):
     return image_bytes(re.search(pat, text, re.S)[1])
 
 
-def instruction_chunks(algo, name, *, has_namespace=True):
-    source = MODELS / f"{algo}Image.lean"
+def instruction_chunks(algo, name, *, has_namespace=True, model_dir=MODELS):
+    source = model_dir / f"{algo}Image.lean"
     text = rv64_namespace(source) if has_namespace else source.read_text(encoding="utf-8")
     pat = rf"def {name} : List \(Array UInt8\) := \[(.*?)^\]"
     return tuple(image_bytes(chunk) for chunk in re.findall(
@@ -116,7 +116,7 @@ CHUNK_GROUPS = {
 IMAGE_GROUPS = (
     "bls-fp-pow-standard",
     "ed25519-scalar-add", "ed25519-fe-mul",
-    "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g2-double", "bls-g2-add",
+    "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g2-double", "bls-g2-add",
     "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "bls-fp-inverse", "bls-fp-inverse-standard", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-fp12-inverse",
     "ed25519-scalar-reduce", "p256-point-load", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "p256-public-key", "bls-g1-affine", "bls-g1-compress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
@@ -168,6 +168,15 @@ def images(family):
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=24)
+        return
+    if family == "bls-fp2-neg":
+        chunks = "Crypto.BlsFp2NegStandard.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsFp2NegStandard", ("Models.RISCV64SailDecodeAES", "Models.BlsFp2NegStandardImage"),
+                    instruction_chunks("BlsFp2NegStandard", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
         return
     if family == "bls-fp-sub-standard":
         chunks = "Crypto.BlsFpSub.StandardImage.riscvInstructions"
