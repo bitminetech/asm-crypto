@@ -91,7 +91,7 @@ theorem slow_back_effect (s : Cpu) (live : s.ms = none) (jump : canonical (s.rip
   rw [step_jmp_rel _ live hc]
   exact congrArg (fun pc => {s with rip := pc}) dst
 
-private theorem slow_gate_observed {s t : Cpu} (ls : s.ms = none) (lt : t.ms = none)
+theorem slow_gate_observed {s t : Cpu} (ls : s.ms = none) (lt : t.ms = none)
     (pc : s.rip = t.rip) : blockObservation slowGate s = blockObservation slowGate t := by
   simp [slowGate, slowCompare, slowBranch, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
     Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,

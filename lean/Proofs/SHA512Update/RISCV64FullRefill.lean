@@ -27,6 +27,14 @@ theorem BufferSite.entry_registers (site : BufferSite) (s : CPU) :
       pointCount, countDispatch, scalar, execute, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
       Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step, CPU.advance, CPU.put, CPU.write, CPU.reg]
 
+theorem BufferSite.entry_memory (site : BufferSite) (s : CPU) :
+    (site.enter s).mem = s.mem.write64 (s.reg 2#5 + 104#64) 1#64 := by
+  cases site <;>
+    simp (config := {decide := true}) [BufferSite.enter, BufferSite.callCode, bufferArgs, storeCount,
+      pointCount, countDispatch, scalar, execute, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+      Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step, CPU.advance, CPU.put, CPU.write, CPU.reg,
+      Crypto.RISCV64.Width.store]
+
 structure BufferResult (s out : CPU) : Prop where
   source : out.reg 9#5 = s.reg 9#5
   context : out.reg 8#5 = s.reg 8#5
