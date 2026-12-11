@@ -16,7 +16,7 @@ abbrev refillDirectGate (s : Arm64.State) (refill : Nat) :=
 abbrev refillDirectCall (s : Arm64.State) (refill : Nat) :=
   runDecoded blockGate (refillDirectGate s refill)
 
-private theorem full_refill_direct_gate {base : Word} {s : Arm64.State} {refill : Nat}
+theorem full_refill_direct_gate {base : Word} {s : Arm64.State} {refill : Nat}
     (opening : Opening base s) (descriptor : DescriptorPlacement s)
     (refillPlace : FullRefillPlacement base (described s) refill)
     (aligned : (refillAlignedState s refill).readReg64 .x20 &&& 7#64 = 0#64) :
