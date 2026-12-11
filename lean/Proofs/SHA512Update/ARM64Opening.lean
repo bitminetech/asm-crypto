@@ -35,9 +35,12 @@ private theorem savedBase (s : Arm64.State) :
   change s.sp - 112#64 = s.sp - 752#64 + 640#64
   bv_omega
 
-theorem opened_effect {base s} (g : Opening base s) : opened s = enteredState s 112#64 := by
-  have aligned := subAligned s.sp 112 (by have := g.stackSpace; omega) (by decide) (beq_iff_eq.mp g.aligned)
-  apply enter_code s _ g.aligned aligned
+theorem Opening.bottomAligned {base s} (g : Opening base s) :
+    (s.sp - 112#64) &&& 15#64 = 0#64 :=
+  subAligned s.sp 112 (by have := g.stackSpace; omega) (by decide) (beq_iff_eq.mp g.aligned)
+
+theorem Opening.saveWords {base s} (g : Opening base s) :
+    ∀ i : Fin 12, s.mem.canWrite (s.sp - 112#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
   intro i
   change s.mem.canWrite ((saveArea s).base + BitVec.ofNat 64 (8 * i.val)) 8 = true
   rw [savedBase, BitVec.add_assoc, ← show BitVec.ofNat 64 640 = 640#64 from rfl, ← BitVec.ofNat_add]
@@ -45,6 +48,10 @@ theorem opened_effect {base s} (g : Opening base s) : opened s = enteredState s 
     change 640 + (8 * i.val) + 8 ≤ 752
     have := i.isLt
     omega)
+
+
+theorem opened_effect {base s} (g : Opening base s) : opened s = enteredState s 112#64 :=
+  enter_code s _ g.aligned g.bottomAligned g.saveWords
 
 structure Opened (base : Word) (s t : Arm64.State) : Prop where
   path : LinkedPath s t
@@ -128,6 +135,10 @@ private theorem stableCount {base s} (g : Opening base s) :
     rw [BitVec.add_assoc, ← show BitVec.ofNat 64 64 = 64#64 from rfl, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ g.ctxValid _ (by change 64 + i.val < 200; have := i.isLt; omega)
   exact g.separateContext _ ⟨seen, hit⟩
+
+theorem opened_fill {base s} (g : Opening base s) : fill (opened s) = fill s := by
+  unfold fill oldCount
+  rw [(opened_replays g).context, stableCount g]
 
 theorem described_replays {base s} (g : Opening base s) (d : DescriptorPlacement s) :
     Described base s (described s) := by
