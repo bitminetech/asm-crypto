@@ -1,5 +1,6 @@
 import Reference.SHA512Final
 import Reference.SHA512PaddingLayout
+import Proofs.SHA512OneShot.PaddingOctets
 
 namespace Crypto.SHA512Final
 
@@ -71,5 +72,31 @@ theorem digestState_witness (input : Input) :
   have count : w.size = input.count.toNat := paddingWitness_size input
   rw [count]
   split <;> rfl
+
+theorem blockFromBytes_congr {a b : Arm64.Memory} (p : Crypto.Reference.SHA512Block.Word)
+    (same : ∀ i < 128, a.read8 (p + BitVec.ofNat 64 i) = b.read8 (p + BitVec.ofNat 64 i)) :
+    Crypto.SHA512OneShot.blockFromBytes a p = Crypto.SHA512OneShot.blockFromBytes b p := by
+  unfold Crypto.SHA512OneShot.blockFromBytes
+  apply Vector.ext
+  intro i fit
+  simp only [Vector.getElem_ofFn]
+  congr 2
+  unfold Crypto.SHA512Block.wellOrderedBytes
+  apply List.map_congr_left
+  intro j hj
+  have byte : j < 8 := List.mem_range.mp hj
+  simp only [Crypto.SHA512Block.RISCV64.wordOffset, BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact congrArg UInt8.ofBitVec (same (8 * i + j) (by omega))
+
+theorem stateHashGap (state : BitVec 64) (i : Nat) (lo : 64 ≤ i) (hi : i < 200) :
+    64 ≤ (state + BitVec.ofNat 64 i - state).toNat := by
+  rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+  exact lo
+
+theorem stateCountGap (state : BitVec 64) (j : Fin 8) :
+    128 ≤ (state + BitVec.ofNat 64 (64 + j.val) - (state + 72#64)).toNat := by
+  have h (addr off : BitVec 64) : addr + off - (addr + 72#64) = off - 72#64 := by bv_omega
+  rw [h]
+  exact (show ∀ j : Fin 8, 128 ≤ (BitVec.ofNat 64 (64 + j.val) - 72#64).toNat by decide +kernel) j
 
 end Crypto.SHA512Final

@@ -1,5 +1,5 @@
 import Proofs.SHA512OneShot.X86BlockLoopTrace
-import Proofs.Ed25519PublicKey.X86PointCallerTrace
+import Proofs.Ed25519PublicKey.X86SharedCallerTrace
 
 namespace Crypto.SHA512OneShot.X86_64
 

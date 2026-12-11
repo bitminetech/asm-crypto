@@ -31,7 +31,7 @@ private theorem selected_frame {base s input} (entry : BorrowEntry base s input)
     ((effect.outside p (by rw [start.buffer]; exact pad)).trans
       (congrArg (fun m : Arm64.Memory => m.cells p) before))
 
-private theorem block_frame {base s t} (site : BlocksSite base s t) (admitted : Subcall t 1#64)
+theorem block_frame {base s t} (site : BlocksSite base s t) (admitted : Subcall t 1#64)
     (p : Word) (work : 640 ≤ (p - (s.sp - 736#64)).toNat)
     (hash : 64 ≤ (p - s.readReg64 .x0).toNat) :
     (returned t 1).mem.cells p = t.mem.cells p := by
@@ -101,7 +101,7 @@ private theorem resetMem (s : Arm64.State) : (runDecoded digestReset s).mem = s.
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-private theorem final_frame {base s input} (entry : OutputEntry base s input)
+theorem final_frame {base s input} (entry : OutputEntry base s input)
     (source : TailLoaded s input) (p : Word)
     (work : 640 ≤ (p - (s.sp - 736#64)).toNat)
     (hash : 64 ≤ (p - s.readReg64 .x0).toNat)

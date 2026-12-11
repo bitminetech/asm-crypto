@@ -36,9 +36,10 @@ theorem clear_frame_byte {base authority s input back} (entry : BorrowEntry base
     (congrArg (fun m : Mem => m.read p) effect.memory).trans (clearKeepsByte _ _ p outside 14 (by decide))
   exact cleared.trans (congrArg (fun m : Mem => m.read p) reset.2.2.2)
 
-private theorem compression_frame_byte {base authority s stage extra} (placed : FinalDigestDispatch base authority s stage extra)
+theorem compression_frame_byte {base authority s stage extra} (placed : FinalDigestDispatch base authority s stage extra)
     (sub : Crypto.SHA512Blocks.X86_64.Subcall (digestCore extra stage) 1#64)
-    (p : Val) (gap : FrameGaps s p) :
+    (p : Val) (workGap : 696 ≤ (p - (s.regs.get .rsp - 760#64)).toNat)
+    (hashGap : 64 ≤ (p - s.regs.get .rdi).toNat) :
     (Crypto.SHA512Blocks.X86_64.returned 1 (digestCore extra stage)).mem.read p =
       (digestCore extra stage).mem.read p := by
   let core := digestCore extra stage
@@ -47,7 +48,7 @@ private theorem compression_frame_byte {base authority s stage extra} (placed : 
     rw [show core.regs.get .rsp = _ from placed.geometry.stack, BitVec.sub_sub, BitVec.sub_sub]
     rfl
   have hash : hashAddress core = s.regs.get .rdi := placed.geometry.state
-  exact sub.result.outside p (by rw [work]; exact gap.work) (by rw [hash]; exact gap.hash)
+  exact sub.result.outside p (by rw [work]; exact workGap) (by rw [hash]; exact hashGap)
 
 private theorem frame_chain (out warmed back core chosen : Mem) (p : Val)
     (h₁ : out.read p = warmed.read p) (h₂ : warmed.read p = back.read p)
@@ -65,7 +66,7 @@ private theorem length_keeps {base authority s input} (entry : BorrowEntry base 
       (congrArg (fun st : Cpu => st.mem.read p) same)
       (@clear_frame_byte base authority s input (returned 1 (digestCore true (selected s input))) entry
         (extra_return entry long) p gap.buffer)
-      (compression_frame_byte (extra_block entry long).placed (extra_block entry long).borrow p gap)
+      (compression_frame_byte (extra_block entry long).placed (extra_block entry long).borrow p gap.work gap.hash)
       (digest_keeps_other (extra_block entry long).placed (selection entry.toEntry).live
         (selection entry.toEntry).stack p gap.count gap.link)
 
@@ -120,7 +121,7 @@ private theorem last_frame_chain {base : Val} {authority : Authority} {s ready :
     (p : Val) (gap : FrameGaps s p) :
     (returned 1 (digestCore false (lengthWords ready))).mem.read p = ready.mem.read p := by
   have width := frame_encoded_live_stack ready length live count
-  exact (compression_frame_byte stage sub p gap).trans
+  exact (compression_frame_byte stage sub p gap.work gap.hash).trans
     ((digest_keeps_other stage width.1 (width.2.trans sp) p gap.count gap.link).trans
       (length_stores_keep ready length _ p live count buffer gap.buffer))
 

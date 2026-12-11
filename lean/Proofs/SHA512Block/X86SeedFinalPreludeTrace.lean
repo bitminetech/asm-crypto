@@ -1,6 +1,6 @@
 import Proofs.SHA512Block.X86SeedZeroPublicTrace
 import Proofs.SHA512Block.X86SeedFinalLength
-import Proofs.Ed25519PublicKey.X86PointCallerTrace
+import Proofs.Ed25519PublicKey.X86SharedCallerTrace
 
 namespace Crypto.SHA512Block.X86_64
 

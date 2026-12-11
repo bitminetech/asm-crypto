@@ -1,16 +1,16 @@
-import Proofs.Ed25519PublicKey.X86LinkedEffects
+import Proofs.SHA512Block.X86LinkedEffects
 import Proofs.SHA512Blocks.X86OrdinaryFinalCompressTrace
 
 namespace Crypto.SHA512Final.X86_64
 
 open X86 Crypto.Baseline
+open Crypto.SHA512Block.X86_64 (LinkedForm)
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
 open Crypto.X86_64 (Event Environment ReportedAccess ReadsAgree ObservedByte platformState)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority PermittedAccesses authorized_event)
 open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.SHA512Block.X86_64 (seedDecode blockImage decodeChunk seedCall seedCallAccess MachineSeedCallView)
-open Crypto.Ed25519.PublicKey.X86_64 (LinkedForm)
 
 inductive Routine where
   | final | blocks

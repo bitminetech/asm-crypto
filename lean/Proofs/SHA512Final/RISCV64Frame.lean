@@ -154,7 +154,7 @@ private theorem lastCompressorKeeps (s : CPU) (p : Addr)
   @extraBorrowKeepsByte (lastEntry s) (lastReturned s) call rfl p stack hash
 
 set_option maxRecDepth 16384 in
-private theorem lastCompressorKeepsCell {base root input} (entry : BorrowEntry base root input)
+theorem lastCompressorKeepsCell {base root input} (entry : BorrowEntry base root input)
     (scope : BorrowScope) (permissions : ScopedPermissions scope root.mem) (p : Addr)
     (stack : 752 ≤ (p - (root.reg 2#5 - 864#64)).toNat)
     (hash : 64 ≤ (p - root.reg 10#5).toNat) :
