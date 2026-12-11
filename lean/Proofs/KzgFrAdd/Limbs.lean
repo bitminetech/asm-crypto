@@ -35,8 +35,10 @@ theorem residues_reference (left right : Words) (leftBound : left.value < modulu
   have read (w : Words) : ofLE (toLE 32 w.value) = w.value := by
     rw [EthLib.Base.ByteOrder.ofLE_toLE]
     exact Nat.mod_eq_of_lt w.value_lt
-  rw [referenceBytes, read, read, selectLimbs_value, modulus_words_value]
+  rw [referenceBytes, reference_modular, read, read, selectLimbs_value, modulus_words_value]
   · simpa [modulus_words_value] using leftBound
   · simpa [modulus_words_value] using rightBound
+  · simpa only [read] using leftBound
+  · simpa only [read] using rightBound
 
 end Crypto.Kzg.FrAdd

@@ -114,6 +114,7 @@ CHUNK_GROUPS = {
     )),
 }
 IMAGE_GROUPS = (
+    "kzg-fr-add",
     "kzg-fr-neg",
     "bls-fp-pow-standard",
     "ed25519-scalar-add", "ed25519-fe-mul",
@@ -549,6 +550,15 @@ def images(family):
                     f"(ChunkImageDecodeAt Crypto.X25519.Invert.RISCV64.callerInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "Crypto.X25519.Invert.RISCV64.callerInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "kzg-fr-add":
+        chunks = "Crypto.Kzg.FrAdd.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("KzgFrAdd", ("Models.KzgFrAddImage", "Models.RISCV64SailDecodeAES"),
+                    instruction_chunks("KzgFrAdd", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=12)
         return
     if family == "kzg-fr-neg":
         chunks = "Crypto.KzgFrNeg.riscvInstructions"

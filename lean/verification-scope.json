@@ -12897,21 +12897,94 @@
         "theorems": {
           "crypto_kzg_fr_add": "Crypto.Kzg.FrAdd.X86_64.kzg_fr_add.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_add"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_add": "lean/Proofs/KzgFrAdd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_add": "Crypto.Kzg.FrAdd.ARM64.kzg_fr_add.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_add"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_add": "lean/Proofs/KzgFrAdd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_add": "Crypto.Kzg.FrAdd.X86_64.kzg_fr_add.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_add"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_add": "lean/Proofs/KzgFrAdd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_add": "Crypto.Kzg.FrAdd.ARM64.kzg_fr_add.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_add"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_add": "lean/Proofs/KzgFrAdd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_add": "Crypto.Kzg.FrAdd.X86_64.kzg_fr_add.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_add"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_add": "lean/Proofs/KzgFrAdd/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_add": "Crypto.Kzg.FrAdd.ARM64.kzg_fr_add.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_add"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_add": "lean/Proofs/KzgFrAdd/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_add": "Crypto.Kzg.FrAdd.X86_64.kzg_fr_add.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.FrAdd.referenceBytes",
+      "entry": "Crypto.Kzg.FrAdd.reference",
       "modules": [
         "lean/Reference/KzgFrAdd.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE and toLE with EthLib.Cryptography.Bls.Fr"
     },
     "image": "lean/Models/KzgFrAddImage.lean",
     "artifact_check": "tests/runner/check_kzg_fr_add_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 32-byte modulus table and the return linkage. The caller borrows two readable 32-byte inputs and a writable 32-byte result. An overlapping byte in the result belongs to its exclusive borrow.",
-    "expected_manifest_variable": "KZG_FR_ADD_EXPECTED_MANIFEST_B64",
-    "expected_manifest_sha256_variable": "KZG_FR_ADD_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-add.json"
+    "runtime_binding": "The loader supplies the linked leaf, read-only modulus, and return linkage. The caller supplies disjoint canonical input and writable output. The proof derives its borrow from the original authority.",
+    "expected_manifest_variable": "KZG_FR_NEG_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_FR_NEG_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-neg.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgFrAdd.lean"
   },
   "kzg_fr_mul_equal": {
     "proof_id": "equal",

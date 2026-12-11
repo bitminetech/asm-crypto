@@ -32,11 +32,11 @@ attribute [local irreducible] sumCode locate measureBorrow selectMask subtractMa
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 7000000 in
 theorem correction_effect (s : CPU) (carry : Bool) (carryReg : s.reg 7#5 = flagWord carry) :
-    let difference := subLimbs (accumulated s) (readLimbs s.mem (s.reg 11#5))
+    let difference := subLimbs (accumulated s) (readLimbs s.mem (s.reg 10#5))
     let out := execute correction s
     accumulated out = (if carry.toNat < difference.2.toNat then accumulated s else difference.1) ∧
-      out.mem = s.mem ∧ out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
-  let difference := subLimbs (accumulated s) (readLimbs s.mem (s.reg 11#5))
+      out.mem = s.mem ∧ out.reg 12#5 = s.reg 12#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+  let difference := subLimbs (accumulated s) (readLimbs s.mem (s.reg 10#5))
   let measured := execute measureBorrow s
   let masked := execute selectMask measured
   obtain ⟨measuredSum, borrow, measuredMem, measuredCarry, measuredPool, measuredDst, measuredLink, measuredStack⟩ :=
@@ -59,20 +59,20 @@ theorem correction_effect (s : CPU) (carry : Bool) (carryReg : s.reg 7#5 = flagW
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 7000000 in
 theorem serial_effect (s : CPU) (pool : readLimbs s.mem (constantAddr s.pc) = modulusWords) :
-    let a := readLimbs s.mem (s.reg 11#5)
-    let b := readLimbs s.mem (s.reg 12#5)
+    let a := readLimbs s.mem (s.reg 10#5)
+    let b := readLimbs s.mem (s.reg 11#5)
     let out := execute program s
-    out.mem = writeLimbs s.mem (s.reg 10#5) (selectLimbs a b modulusWords) ∧
-      out.pc = s.reg 1#5 &&& 18446744073709551614#64 ∧ out.reg 2#5 = s.reg 2#5 := by
-  let a := readLimbs s.mem (s.reg 11#5)
-  let b := readLimbs s.mem (s.reg 12#5)
+    out.mem = writeLimbs s.mem (s.reg 12#5) (selectLimbs a b modulusWords) ∧
+      out.pc = s.reg 1#5 &&& 18446744073709551614#64 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = 0 := by
+  let a := readLimbs s.mem (s.reg 10#5)
+  let b := readLimbs s.mem (s.reg 11#5)
   let sum := addLimbs a b
   let summed := execute sumCode s
   let addressed := execute locate summed
   let corrected := execute correction addressed
   obtain ⟨sumValue, carry, sumMem, sumPC, sumDst, sumLink, sumStack⟩ := sum_effect s
   obtain ⟨operands, address, heldCarry, addressMem, addressDst, addressLink, addressStack⟩ := locate_effect summed
-  have poolAddr : addressed.reg 11#5 = constantAddr s.pc := by
+  have poolAddr : addressed.reg 10#5 = constantAddr s.pc := by
     rw [address, sumPC]
     simp only [constantAddr, BitVec.add_assoc]
     rfl
@@ -81,7 +81,7 @@ theorem serial_effect (s : CPU) (pool : readLimbs s.mem (constantAddr s.pc) = mo
   rw [operands, sumValue, addressMem, sumMem, poolAddr, pool] at selected
   have result : accumulated corrected = selectLimbs a b modulusWords :=
     selected.trans (select_expression a b modulusWords).symm
-  obtain ⟨written, returned, stack⟩ := stores_effect corrected
+  obtain ⟨written, returned, stack, status⟩ := stores_effect corrected
   rw [correctedMem, addressMem, sumMem, correctedDst, addressDst, sumDst, result] at written
   have finalStack := stack.trans (correctedStack.trans (addressStack.trans sumStack))
   have finalLink : (execute stores corrected).pc = s.reg 1#5 &&& 18446744073709551614#64 := by
@@ -90,6 +90,6 @@ theorem serial_effect (s : CPU) (pool : readLimbs s.mem (constantAddr s.pc) = mo
     simp only [program, correction, execute_append, corrected, addressed, summed]
   dsimp only
   rw [execution]
-  exact ⟨written, finalLink, finalStack⟩
+  exact ⟨written, finalLink, finalStack, status⟩
 
 end Crypto.Kzg.FrAdd.RISCV64

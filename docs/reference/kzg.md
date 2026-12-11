@@ -581,56 +581,55 @@ crypto_kzg_fr_mul(result, a, b) -> nothing
 
 ## Function `crypto_kzg_fr_add`
 
-Computes a + b mod r (`Fr.add`).
+Adds two canonical BLS12-381 scalar-field elements in Montgomery representation.
 
 ### Signature
 
 ```
-crypto_kzg_fr_add(result, a, b) -> nothing
+crypto_kzg_fr_add(a, b, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
 | `a` | input | `FrElement` |
 | `b` | input | `FrElement` |
+| `result` | output | `FrElement` |
+
+### Returns
+
+The full 64-bit status is `CRYPTO_OK` (0).
 
 ### Caller must
 
-- Supply canonical 32-byte little-endian Montgomery representatives of Fr elements.
-- Provide two readable input regions and a writable 32-byte result. The result may alias either input.
+- Supply two readable, 8-byte-aligned 32-byte canonical little-endian Montgomery representatives. The two inputs may overlap.
+- Provide an independently writable, 8-byte-aligned 32-byte result disjoint from both inputs, the code, constants and stack.
+- Keep the call's borrowed memory valid and respect its shared and exclusive permissions for the invocation.
 
 ### Function does
 
-- Adds, then subtracts r when the sum is r or more.
-- Writes `result` last, so it may be `a` or `b`.
-
-### Function never
-
-- Branches or picks an address based on either field element.
-- Writes more than `result`.
-- Makes an OS call.
+- Writes the exact canonical Montgomery representative of the sum and preserves both inputs.
+- Uses a public straight-line instruction and access trace. The operand bytes are secret and the result bytes are the only data output. The caller controls preparation, invocation timing and any disclosure of the result.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (the return address), 0 bytes on ARM64 and RISC-V.
+The leaf uses an 8-byte return slot on x86-64 and no stack memory on ARM64 or RV64GC.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `crypto_kzg_fr_add`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `a`, `b`.
+- Symbol: `crypto_kzg_fr_add`, local to the BLS12-381 object.
+- Convention: the core ABI on Linux, macOS and Windows. The full status is returned in the integer return register.
+- Argument order: `a`, `b`, `result`.
 
 ### Reference
 
-- Fr addition on Montgomery representatives using EthLib byte order. [Lean reference](../../lean/Reference/KzgFrAdd.lean)
+The reference calls Ethereum EthLib's BLS12-381 `Fr` addition at revision `784bccaf1632af158cbe8fd7c056137cfd6c47b8`, with its little-endian codec. Multiplication by the Montgomery radix commutes with scalar-field addition. [Lean reference](../../lean/Reference/KzgFrAdd.lean)
 
 ### Proofs
 
-- `equal` proves modular addition, the ABI frame, the public instruction trace and the bound linked modulus. [ARM64 statement](../../lean/Proofs/KzgFrAdd/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgFrAdd/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrAdd/RISCVEqual.lean)
+`equal` starts in the original caller state and checks exact result bytes, the ABI frame, and the public trace under permitted interleavings. The linked checks bind the code and modulus on all thirteen baseline and accelerated profiles and resolve all five production call sites. RV64GC checks Sail execution and system-register agreement. [Typed expected statement](../../tests/runner/lean/ExpectedKzgFrAdd.lean)
 
 ## Function `crypto_kzg_fr_sub`
 

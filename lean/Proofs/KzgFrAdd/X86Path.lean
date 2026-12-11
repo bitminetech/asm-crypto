@@ -17,9 +17,9 @@ private theorem local_form (i : Instr) (member : i ∈ program) : LocalForm i :=
   have checked : program.all (fun i => operationChecked i.op) = true := by decide +kernel
   exact operation_checked (List.all_eq_true.mp checked i member)
 
-def resultAddr (s : Cpu) := s.regs.get .rdi
-def inputAddr (s : Cpu) := s.regs.get .rsi
-def rightAddr (s : Cpu) := s.regs.get .rdx
+def resultAddr (s : Cpu) := s.regs.get .rdx
+def inputAddr (s : Cpu) := s.regs.get .rdi
+def rightAddr (s : Cpu) := s.regs.get .rsi
 def stackAddr (s : Cpu) := s.regs.get .rsp
 
 structure Grants (base : Val) (authority : Authority) (off : Nat) (s : Cpu) : Prop where
@@ -106,16 +106,16 @@ private theorem body_member (i : Instr) (member : i ∈ program) (ordinary : i.o
 set_option maxRecDepth 8192 in
 private theorem early_kept {off : Nat} {i : Instr} {site : Site}
     (found : (off, i, site) ∈ siteTable) (early : off + i.len < 30) :
-    keeps i .rsi = true ∧ keeps i .rdx = true := by
+    keeps i .rdi = true ∧ keeps i .rsi = true := by
   have all : siteTable.all (fun row => if row.1 + row.2.1.len < 30
-      then keeps row.2.1 .rsi && keeps row.2.1 .rdx else true) = true := by decide +kernel
+      then keeps row.2.1 .rdi && keeps row.2.1 .rsi else true) = true := by decide +kernel
   have checked := List.all_eq_true.mp all (off, i, site) found
   simpa only [if_pos early, Bool.and_eq_true] using checked
 
 set_option maxRecDepth 8192 in
 private theorem kept_by_body (i : Instr) (mem : i ∈ body) :
-    keeps i .rdi = true ∧ keeps i .rsp = true := by
-  have checked : body.all (fun op => keeps op .rdi && keeps op .rsp) = true := by decide +kernel
+    keeps i .rdx = true ∧ keeps i .rsp = true := by
+  have checked : body.all (fun op => keeps op .rdx && keeps op .rsp) = true := by decide +kernel
   exact Bool.and_eq_true_iff.mp (List.all_eq_true.mp checked i mem)
 
 set_option maxRecDepth 16384 in
@@ -152,10 +152,10 @@ private theorem fragment {base : Val} {authority : Authority} {s : Cpu} {off : N
       have nextEntry : Grants base authority (off + i.len) (step i s) := by
         refine ⟨entry.code, ?_, ?_, entry.constants, ?_, ?_⟩
         · intro early
-          simpa only [inputAddr, regs .rsi (early_kept memberSite early).1] using entry.readInput (by omega)
+          simpa only [inputAddr, regs .rdi (early_kept memberSite early).1] using entry.readInput (by omega)
         · intro early
-          simpa only [rightAddr, regs .rdx (early_kept memberSite early).2] using entry.readRight (by omega)
-        · simpa only [resultAddr, regs .rdi saved.1] using entry.writes
+          simpa only [rightAddr, regs .rsi (early_kept memberSite early).2] using entry.readRight (by omega)
+        · simpa only [resultAddr, regs .rdx saved.1] using entry.writes
         · simpa only [stackAddr, regs .rsp saved.2] using entry.readLink
       have nextImage : loaded x86Instructions base (step i s) := by
         obtain ⟨effect, touched, memory, _⟩ := local_memory_effect s s.mem i data form live observed (fun _ _ => rfl)
@@ -200,10 +200,10 @@ private theorem accesses_public {off : Nat} {i : Instr} {site : Site} {s t : Cpu
   unfold stackAddr at sp
   cases site with
   | left j =>
-    have agree : s.regs.get .rsi = t.regs.get .rsi := (same.source span.1).1
+    have agree : s.regs.get .rdi = t.regs.get .rdi := (same.source span.1).1
     simp [siteAccess, agree]
   | right j =>
-    have agree : s.regs.get .rdx = t.regs.get .rdx := (same.source span.1).2
+    have agree : s.regs.get .rsi = t.regs.get .rsi := (same.source span.1).2
     simp [siteAccess, agree]
   | plain | pool | store | link => simp [siteAccess, dst, sp]
 

@@ -3676,9 +3676,6 @@ END_FUNCTION crypto_bls_key_cache_fill
 .macro RMUL ra, oa, rb, ob, rc, oc
     C3      crypto_kzg_fr_mul, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
-.macro RADD ra, oa, rb, ob, rc, oc
-    C3      crypto_kzg_fr_add, \ra, \oa, \rb, \ob, \rc, \oc
-.endm
 .macro RSUB ra, oa, rb, ob, rc, oc
     C3      crypto_kzg_fr_sub, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
@@ -3806,54 +3803,57 @@ LOCAL_FUNCTION crypto_kzg_fr_mul
     ret
 END_FUNCTION crypto_kzg_fr_mul
 
-/* crypto_kzg_fr_add(result, a, b): a + b mod r, for a, b < r. result may be a or b. A leaf. */
+/* crypto_kzg_fr_add(a, b, result): a + b mod r for a, b < r. Disjoint result; returns CRYPTO_OK. */
 LOCAL_FUNCTION crypto_kzg_fr_add
     UNWIND_END_PROLOGUE
     li      t2, 0                           # the sum in a3 to a6, carry t2
-    ld      a3, 0(a1)
-    ld      t1, 0(a2)
-    ADDCARRY a3, t1, t2, t3
-    ld      a4, 8(a1)
-    ld      t1, 8(a2)
-    ADDCARRY a4, t1, t2, t3
-    ld      a5, 16(a1)
-    ld      t1, 16(a2)
-    ADDCARRY a5, t1, t2, t3
-    ld      a6, 24(a1)
-    ld      t1, 24(a2)
-    ADDCARRY a6, t1, t2, t3
-    lla     a1, 940f                        # the borrow of the sum - r, in t4
-    li      t4, 0
+    ld      a3, 0(a0)
     ld      t1, 0(a1)
-    BORROWOF a3, t1, t4, t3, t5
+    ADDCARRY a3, t1, t2, t3
+    ld      a4, 8(a0)
     ld      t1, 8(a1)
-    BORROWOF a4, t1, t4, t3, t5
+    ADDCARRY a4, t1, t2, t3
+    ld      a5, 16(a0)
     ld      t1, 16(a1)
-    BORROWOF a5, t1, t4, t3, t5
+    ADDCARRY a5, t1, t2, t3
+    ld      a6, 24(a0)
     ld      t1, 24(a1)
+    ADDCARRY a6, t1, t2, t3
+    lla     a0, 940f                        # the borrow of the sum - r, in t4
+    li      t4, 0
+    ld      t1, 0(a0)
+    BORROWOF a3, t1, t4, t3, t5
+    ld      t1, 8(a0)
+    BORROWOF a4, t1, t4, t3, t5
+    ld      t1, 16(a0)
+    BORROWOF a5, t1, t4, t3, t5
+    ld      t1, 24(a0)
     BORROWOF a6, t1, t4, t3, t5
     xori    t4, t4, 1                       # mask t2: all ones on a carry or no borrow
     or      t2, t2, t4
     neg     t2, t2
     li      t4, 0                           # the sum - (r and mask)
-    ld      t1, 0(a1)
+    ld      t1, 0(a0)
     and     t1, t1, t2
     SUBBORROW a3, t1, t4, t3, t5
-    ld      t1, 8(a1)
+    ld      t1, 8(a0)
     and     t1, t1, t2
     SUBBORROW a4, t1, t4, t3, t5
-    ld      t1, 16(a1)
+    ld      t1, 16(a0)
     and     t1, t1, t2
     SUBBORROW a5, t1, t4, t3, t5
-    ld      t1, 24(a1)
+    ld      t1, 24(a0)
     and     t1, t1, t2
-    SUBBORROW a6, t1, t4, t3, t5
-    sd      a3, 0(a0)
-    sd      a4, 8(a0)
-    sd      a5, 16(a0)
-    sd      a6, 24(a0)
+    sub     a6, a6, t1
+    sub     a6, a6, t4                 # the final borrow is unused
+    sd      a3, 0(a2)
+    sd      a4, 8(a2)
+    sd      a5, 16(a2)
+    sd      a6, 24(a2)
+    li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_kzg_fr_add
+    .2byte 0x0001                         # pinned upper halfword of the compressed RET fetch
 
 /* crypto_kzg_fr_sub(result, a, b): a - b mod r, for a, b < r. result may be a or b. A leaf. */
 LOCAL_FUNCTION crypto_kzg_fr_sub
@@ -4183,7 +4183,8 @@ END_FUNCTION crypto_kzg_bit_reversal
  * roots holds the n-th roots of unity.
  */
 .set KF_T, 0
-.set KF_SIZE, 32
+.set KF_SUM, 32
+.set KF_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_fft
     ENTER   KF_SIZE
     mv      s1, a0                          # vals
@@ -4224,9 +4225,12 @@ LOCAL_FUNCTION crypto_kzg_fft
     call    crypto_kzg_fr_sub
     slli    a0, s8, 5                       # x[i1] = x[i1] + t
     add     a0, s1, a0
-    mv      a1, a0
-    addi    a2, sp, KF_T
+    addi    a1, sp, KF_T
+    addi    a2, sp, KF_SUM
     call    crypto_kzg_fr_add
+    slli    t0, s8, 5
+    add     t0, s1, t0
+    COPY    t0, 0, sp, KF_SUM, 32
     addi    s7, s7, 1
     srli    t0, s2, 1
     bltu    s7, t0, 2b
@@ -4902,7 +4906,7 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     slli    t0, s7, 5
     add     t0, s2, t0
     COPY    s1, 0, t0, 0, 32
-    LEAVE   EV_SIZE
+    j       5f
 2:  addi    s7, s7, 1
     li      t0, 4096
     bltu    s7, t0, 1b
@@ -4931,7 +4935,8 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     slli    a2, s7, 5
     add     a2, s6, a2
     call    crypto_kzg_fr_mul
-    RADD    sp, EV_ACC, sp, EV_ACC, sp, EV_T
+    C3      crypto_kzg_fr_add, sp, EV_ACC, sp, EV_T, sp, EV_E
+    COPY    sp, EV_ACC, sp, EV_E, 32
     addi    s7, s7, 1
     li      t0, 4096
     bltu    s7, t0, 4b
@@ -4949,7 +4954,7 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     call    crypto_kzg_fr_from_u64
     C2      crypto_kzg_fr_inverse, sp, EV_T, sp, EV_T
     RMUL    s1, 0, sp, EV_ACC, sp, EV_T
-    LEAVE   EV_SIZE
+5:  LEAVE   EV_SIZE
 END_FUNCTION crypto_kzg_evaluate
 
 /*
@@ -4959,7 +4964,8 @@ END_FUNCTION crypto_kzg_evaluate
  * y are not in work.
  */
 .set QD_T, 0
-.set QD_SIZE, 32
+.set QD_SUM, 32
+.set QD_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     ENTER   QD_SIZE
     mv      s1, a0
@@ -5008,7 +5014,8 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     slli    a2, s8, 5
     add     a2, s7, a2
     call    crypto_kzg_fr_mul
-    RADD    s1, 0, s1, 0, sp, QD_T
+    C3      crypto_kzg_fr_add, s1, 0, sp, QD_T, sp, QD_SUM
+    COPY    s1, 0, sp, QD_SUM, 32
 3:  addi    s8, s8, 1
     li      t0, 4096
     bltu    s8, t0, 2b
@@ -6086,7 +6093,8 @@ END_FUNCTION crypto_kzg_interpolate
 .set VCS_MSM, 80
 .set VCS_M, 88
 .set VCS_J, 96
-.set VCS_SIZE, 112
+.set VCS_SUM, 112
+.set VCS_SIZE, 144
 FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ENTER   VCS_SIZE
     mv      s1, a0                          # settings
@@ -6258,13 +6266,15 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     add     t1, t1, t2
     ld      t1, 0(t1)
     slli    t1, t1, 5
-    ld      a0, VCS_WT(sp)
-    add     a0, a0, t1
-    mv      a1, a0
+    ld      s11, VCS_WT(sp)
+    add     s11, s11, t1
+    mv      a0, s11
     slli    t2, s9, 5
-    ld      a2, VCS_RP(sp)
-    add     a2, a2, t2
+    ld      a1, VCS_RP(sp)
+    add     a1, a1, t2
+    addi    a2, sp, VCS_SUM
     call    crypto_kzg_fr_add
+    COPY    s11, 0, sp, VCS_SUM, 32
     addi    s9, s9, 1
     j       44b
 45: li      t0, VC_RLC                      # RLC = the sum of weights[i] C_i
@@ -6325,11 +6335,14 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     call    crypto_kzg_fr_mul
     slli    t1, s11, 5
     add     a0, s10, t1
-    mv      a1, a0
     li      t0, VC_INTERP - VC_SUM
-    add     a2, s10, t0
-    add     a2, a2, t1
+    add     a1, s10, t0
+    add     a1, a1, t1
+    addi    a2, sp, VCS_SUM
     call    crypto_kzg_fr_add
+    slli    t0, s11, 5
+    add     t0, s10, t0
+    COPY    t0, 0, sp, VCS_SUM, 32
     addi    s11, s11, 1
     li      t0, 64
     bltu    s11, t0, 480b
@@ -6411,13 +6424,13 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     li      a0, CRYPTO_OK
 9:  LEAVE   VCS_SIZE
 8:  li      a0, CRYPTO_BUFFER_TOO_SMALL
-    LEAVE   VCS_SIZE
+    j       9b
 4:  li      a0, CRYPTO_KZG_LENGTH_MISMATCH
-    LEAVE   VCS_SIZE
+    j       9b
 5:  li      a0, CRYPTO_KZG_INVALID_COMMITMENT
-    LEAVE   VCS_SIZE
+    j       9b
 6:  li      a0, CRYPTO_KZG_INVALID_PROOF
-    LEAVE   VCS_SIZE
+    j       9b
 END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 
 /*

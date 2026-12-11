@@ -3514,9 +3514,16 @@ END_FUNCTION crypto_bls_key_cache_fill
 .macro RMUL ra, oa, rb, ob, rc, oc
     C3      crypto_kzg_fr_mul, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
-.macro RADD ra, oa, rb, ob, rc, oc
-    C3      crypto_kzg_fr_add, \ra, \oa, \rb, \ob, \rc, \oc
+/* Copy disjoint field and point buffers in 16-byte chunks. Uses xmm0. */
+.macro KZG_COPY_16 rd, od, rs, os, n
+    .set kzg_copy_offset, 0
+    .rept (\n) / 16
+    movdqu  (\os + kzg_copy_offset)(\rs), %xmm0
+    movdqu  %xmm0, (\od + kzg_copy_offset)(\rd)
+    .set kzg_copy_offset, kzg_copy_offset + 16
+    .endr
 .endm
+
 .macro RSUB ra, oa, rb, ob, rc, oc
     C3      crypto_kzg_fr_sub, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
@@ -3659,33 +3666,34 @@ LOCAL_FUNCTION crypto_kzg_fr_mul
     ret
 END_FUNCTION crypto_kzg_fr_mul
 
-/* crypto_kzg_fr_add(result, a, b): a + b mod r, for a, b < r. result may be a or b. A leaf. */
+/* crypto_kzg_fr_add(a, b, result): a + b mod r for a, b < r. Disjoint result; returns CRYPTO_OK. */
 LOCAL_FUNCTION crypto_kzg_fr_add
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %rax
-    mov     8(%rsi), %rcx
-    mov     16(%rsi), %r8
-    mov     24(%rsi), %r9
-    add     (%rdx), %rax
-    adc     8(%rdx), %rcx
-    adc     16(%rdx), %r8
-    adc     24(%rdx), %r9                   /* canonical Fr operands sum to less than 2^256 */
-    mov     %rax, %rsi
-    mov     %rcx, %rdx
+    mov     (%rdi), %rax
+    mov     8(%rdi), %rcx
+    mov     16(%rdi), %r8
+    mov     24(%rdi), %r9
+    add     (%rsi), %rax
+    adc     8(%rsi), %rcx
+    adc     16(%rsi), %r8
+    adc     24(%rsi), %r9                   /* canonical Fr operands sum to less than 2^256 */
+    mov     %rax, %rdi
+    mov     %rcx, %rsi
     mov     %r8, %r10
     mov     %r9, %r11
     sub     940f(%rip), %rax
     sbb     940f+8(%rip), %rcx
     sbb     940f+16(%rip), %r8
     sbb     940f+24(%rip), %r9
-    cmovb   %rsi, %rax
-    cmovb   %rdx, %rcx
+    cmovb   %rdi, %rax
+    cmovb   %rsi, %rcx
     cmovb   %r10, %r8
     cmovb   %r11, %r9
-    mov     %rax, (%rdi)
-    mov     %rcx, 8(%rdi)
-    mov     %r8, 16(%rdi)
-    mov     %r9, 24(%rdi)
+    mov     %rax, (%rdx)
+    mov     %rcx, 8(%rdx)
+    mov     %r8, 16(%rdx)
+    mov     %r9, 24(%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_kzg_fr_add
 
@@ -3996,7 +4004,8 @@ END_FUNCTION crypto_kzg_bit_reversal
 .set KF_J, 32
 .set KF_I1, 40
 .set KF_I2, 48
-.set KF_SIZE, 56
+.set KF_SUM, 56
+.set KF_SIZE, 88
 LOCAL_FUNCTION crypto_kzg_fft
     ENTER   KF_SIZE
     mov     %rdi, %rbx                      /* vals */
@@ -4047,9 +4056,11 @@ LOCAL_FUNCTION crypto_kzg_fft
     lea     KF_T(%rsp), %rdx
     call    crypto_kzg_fr_sub
     mov     KF_I1(%rsp), %rdi               /* x[i1] = x[i1] + t */
-    mov     %rdi, %rsi
-    lea     KF_T(%rsp), %rdx
+    lea     KF_T(%rsp), %rsi
+    lea     KF_SUM(%rsp), %rdx
     call    crypto_kzg_fr_add
+    mov     KF_I1(%rsp), %rdi
+    KZG_COPY_16 %rdi, 0, %rsp, KF_SUM, 32
     mov     KF_J(%rsp), %rax
     add     $1, %rax
     mov     %rax, KF_J(%rsp)
@@ -4788,7 +4799,8 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     mov     %rdi, %rsi
     lea     (%r15,%rax), %rdx
     call    crypto_kzg_fr_mul
-    RADD    %rsp, EV_ACC, %rsp, EV_ACC, %rsp, EV_T
+    C3      crypto_kzg_fr_add, %rsp, EV_ACC, %rsp, EV_T, %rsp, EV_E
+    KZG_COPY_16 %rsp, EV_ACC, %rsp, EV_E, 32
     mov     EV_I(%rsp), %rax
     add     $1, %rax
     mov     %rax, EV_I(%rsp)
@@ -4818,7 +4830,8 @@ END_FUNCTION crypto_kzg_evaluate
  */
 .set QD_T, 0
 .set QD_I, 32
-.set QD_SIZE, 40
+.set QD_SUM, 40
+.set QD_SIZE, 72
 LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     ENTER   QD_SIZE
     mov     %rdi, %rbx
@@ -4876,7 +4889,8 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     lea     QD_T(%rsp), %rdi
     mov     %rdi, %rsi
     call    crypto_kzg_fr_mul
-    RADD    %rbx, 0, %rbx, 0, %rsp, QD_T
+    C3      crypto_kzg_fr_add, %rbx, 0, %rsp, QD_T, %rsp, QD_SUM
+    KZG_COPY_16 %rbx, 0, %rsp, QD_SUM, 32
 3:  mov     QD_I(%rsp), %rax
     add     $1, %rax
     mov     %rax, QD_I(%rsp)
@@ -5978,7 +5992,9 @@ END_FUNCTION crypto_kzg_interpolate
 .set VCS_J, 96
 .set VCS_K, 104
 .set VCS_N, 112
-.set VCS_SIZE, 120
+.set VCS_DST, 120
+.set VCS_SUM, 128
+.set VCS_SIZE, 168
 FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ENTER   VCS_SIZE
     mov     %rdi, %rbx                      /* settings */
@@ -6147,11 +6163,14 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     (%rsi,%rax,8), %rdi
     shl     $5, %rdi
     add     VCS_WT(%rsp), %rdi
-    mov     %rdi, %rsi
-    mov     %rax, %rdx
-    shl     $5, %rdx
-    add     VCS_RP(%rsp), %rdx
+    mov     %rdi, VCS_DST(%rsp)
+    mov     %rax, %rsi
+    shl     $5, %rsi
+    add     VCS_RP(%rsp), %rsi
+    lea     VCS_SUM(%rsp), %rdx
     call    crypto_kzg_fr_add
+    mov     VCS_DST(%rsp), %rdi
+    KZG_COPY_16 %rdi, 0, %rsp, VCS_SUM, 32
     addq    $1, VCS_K(%rsp)
     jmp     44b
 45: lea     VC_RLC(%r15), %rdi              /* RLC = the sum of weights[i] C_i */
@@ -6211,9 +6230,12 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     VCS_J(%rsp), %rax
     shl     $5, %rax
     lea     VC_SUM(%r15,%rax), %rdi
-    mov     %rdi, %rsi
-    lea     VC_INTERP(%r15,%rax), %rdx
+    mov     %rdi, VCS_DST(%rsp)
+    lea     VC_INTERP(%r15,%rax), %rsi
+    lea     VCS_SUM(%rsp), %rdx
     call    crypto_kzg_fr_add
+    mov     VCS_DST(%rsp), %rdi
+    KZG_COPY_16 %rdi, 0, %rsp, VCS_SUM, 32
     mov     VCS_J(%rsp), %rax
     add     $1, %rax
     mov     %rax, VCS_J(%rsp)
@@ -6260,7 +6282,7 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     lea     VC_PAIRS(%r15), %r12            /* the pairs: (LL, [s^64]), (RLC - RLI + RLP, -[1]) */
     movq    $2, (%r12)
     COPY    %r12, 8, %r15, VC_LL, BLS_G1
-    COPY    %r12, 152, %rbx, CRYPTO_KZG_SETTINGS_G2_MONOMIAL + 64 * BLS_G2, BLS_G2
+    KZG_COPY_16 %r12, 152, %rbx, CRYPTO_KZG_SETTINGS_G2_MONOMIAL + 64 * BLS_G2, BLS_G2
     lea     VC_RLI(%r15), %rdi
     mov     %rdi, %rsi
     CALL_GLOBAL crypto_bls_g1_neg
@@ -6282,13 +6304,13 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   VCS_SIZE
 8:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
-    LEAVE   VCS_SIZE
+    jmp     9b
 4:  mov     $CRYPTO_KZG_LENGTH_MISMATCH, %eax
-    LEAVE   VCS_SIZE
+    jmp     9b
 5:  mov     $CRYPTO_KZG_INVALID_COMMITMENT, %eax
-    LEAVE   VCS_SIZE
+    jmp     9b
 6:  mov     $CRYPTO_KZG_INVALID_PROOF, %eax
-    LEAVE   VCS_SIZE
+    jmp     9b
 END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 
 /*
@@ -6557,7 +6579,7 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
 /* Keep the following shared constant pool at its checked linked offset. */
-    .space 6, 0x90
+    .space 54, 0x90
 
 /* ---------------------------------------------------------------- Constants */
 

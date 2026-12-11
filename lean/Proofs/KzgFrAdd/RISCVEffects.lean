@@ -16,10 +16,10 @@ def constantAddr (base : Word) : Word := base + BitVec.ofNat 64 riscvModulusOffs
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 11000000 in
 theorem sum_effect (s : CPU) :
-    let sum := addLimbs (readLimbs s.mem (s.reg 11#5)) (readLimbs s.mem (s.reg 12#5))
+    let sum := addLimbs (readLimbs s.mem (s.reg 10#5)) (readLimbs s.mem (s.reg 11#5))
     let out := execute sumCode s
     accumulated out = sum.1 ∧ out.reg 7#5 = flagWord sum.2 ∧ out.mem = s.mem ∧
-      out.pc = s.pc + 92 ∧ out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+      out.pc = s.pc + 92 ∧ out.reg 12#5 = s.reg 12#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
   have zero : s.reg 0#5 = flagWord false := rfl
   simp (config := {decide := true}) [sumCode, execute, scalar, Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
@@ -32,9 +32,9 @@ theorem sum_effect (s : CPU) :
 set_option maxRecDepth 8192 in
 theorem locate_effect (s : CPU) :
     let out := execute locate s
-    accumulated out = accumulated s ∧ out.reg 11#5 = s.pc + BitVec.ofNat 64 (riscvModulusOffset - 92) ∧
+    accumulated out = accumulated s ∧ out.reg 10#5 = s.pc + BitVec.ofNat 64 (riscvModulusOffset - 92) ∧
       out.reg 7#5 = s.reg 7#5 ∧ out.mem = s.mem ∧
-      out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+      out.reg 12#5 = s.reg 12#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
   simp (config := {decide := true}) [locate, execute, scalar, Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
@@ -43,11 +43,11 @@ theorem locate_effect (s : CPU) :
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 11000000 in
 theorem borrow_effect (s : CPU) :
-    let diff := subLimbs (accumulated s) (readLimbs s.mem (s.reg 11#5))
+    let diff := subLimbs (accumulated s) (readLimbs s.mem (s.reg 10#5))
     let out := execute measureBorrow s
     accumulated out = accumulated s ∧ out.reg 29#5 = flagWord diff.2 ∧ out.mem = s.mem ∧
-      out.reg 7#5 = s.reg 7#5 ∧ out.reg 11#5 = s.reg 11#5 ∧
-      out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+      out.reg 7#5 = s.reg 7#5 ∧ out.reg 10#5 = s.reg 10#5 ∧
+      out.reg 12#5 = s.reg 12#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
   have zero : s.reg 0#5 = flagWord false := rfl
   simp (config := {decide := true}) [measureBorrow, execute, scalar, Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
@@ -65,8 +65,8 @@ theorem mask_effect (s : CPU) (carry borrow : Bool)
     (carryReg : s.reg 7#5 = flagWord carry) (borrowReg : s.reg 29#5 = flagWord borrow) :
     let out := execute selectMask s
     accumulated out = accumulated s ∧ out.reg 7#5 = -flagWord (carry || !borrow) ∧
-      out.reg 29#5 = 0 ∧ out.reg 11#5 = s.reg 11#5 ∧ out.mem = s.mem ∧
-      out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+      out.reg 29#5 = 0 ∧ out.reg 10#5 = s.reg 10#5 ∧ out.mem = s.mem ∧
+      out.reg 12#5 = s.reg 12#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
   have zero : s.reg 0#5 = 0#64 := rfl
   simp (config := {decide := true}) [selectMask, execute, scalar, Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
@@ -98,10 +98,10 @@ set_option maxRecDepth 12000 in
 set_option maxHeartbeats 11000000 in
 theorem reduce_effect (s : CPU) (useModulus : Bool)
     (mask : s.reg 7#5 = -flagWord useModulus) (clear : s.reg 29#5 = 0) :
-    let m := if useModulus then readLimbs s.mem (s.reg 11#5) else zeroWords
+    let m := if useModulus then readLimbs s.mem (s.reg 10#5) else zeroWords
     let out := execute subtractMasked s
     accumulated out = (subLimbs (accumulated s) m).1 ∧ out.mem = s.mem ∧
-      out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+      out.reg 12#5 = s.reg 12#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
   cases useModulus <;>
     simp (config := {decide := true}) [subtractMasked, execute, scalar, Op.step,
       Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
@@ -114,13 +114,13 @@ theorem reduce_effect (s : CPU) (useModulus : Bool)
 set_option maxRecDepth 8192 in
 theorem stores_effect (s : CPU) :
     let out := execute stores s
-    out.mem = writeLimbs s.mem (s.reg 10#5) (accumulated s) ∧
-      out.pc = s.reg 1#5 &&& 18446744073709551614#64 ∧ out.reg 2#5 = s.reg 2#5 := by
+    out.mem = writeLimbs s.mem (s.reg 12#5) (accumulated s) ∧
+      out.pc = s.reg 1#5 &&& 18446744073709551614#64 ∧ out.reg 2#5 = s.reg 2#5 ∧ out.reg 10#5 = 0 := by
   simp (config := {decide := true}) [stores, execute, scalar, Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
     Crypto.RISCV64.Instruction.step, Crypto.RISCV64.Width.store, accumulated, writeLimbs,
     Crypto.HMACSHA256.ARM64.writeWords, Crypto.P256.ModAdd.RISCV64.wordAt]
-  rfl
+  simp [Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put, Crypto.RISCV64.CPU.advance, Crypto.RISCV64.CPU.write]
 
 end Crypto.Kzg.FrAdd.RISCV64

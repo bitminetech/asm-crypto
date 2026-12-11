@@ -4732,9 +4732,6 @@ END_FUNCTION crypto_bls_key_cache_fill
 .macro RMUL ra, oa, rb, ob, rc, oc
     C3      crypto_kzg_fr_mul, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
-.macro RADD ra, oa, rb, ob, rc, oc
-    C3      crypto_kzg_fr_add, \ra, \oa, \rb, \ob, \rc, \oc
-.endm
 .macro RSUB ra, oa, rb, ob, rc, oc
     C3      crypto_kzg_fr_sub, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
@@ -4839,13 +4836,13 @@ LOCAL_FUNCTION crypto_kzg_fr_mul
     ret
 END_FUNCTION crypto_kzg_fr_mul
 
-/* crypto_kzg_fr_add(result, a, b): a + b mod r, for a, b < r. result may be a or b. A leaf. */
+/* crypto_kzg_fr_add(a, b, result): a + b mod r for a, b < r. Disjoint result; returns CRYPTO_OK. */
 LOCAL_FUNCTION crypto_kzg_fr_add
     UNWIND_END_PROLOGUE
-    ldp     x3, x4, [x1]
-    ldp     x5, x6, [x1, #16]
-    ldp     x7, x8, [x2]
-    ldp     x9, x10, [x2, #16]
+    ldp     x3, x4, [x0]
+    ldp     x5, x6, [x0, #16]
+    ldp     x7, x8, [x1]
+    ldp     x9, x10, [x1, #16]
     adds    x3, x3, x7
     adcs    x4, x4, x8
     adcs    x5, x5, x9
@@ -4858,13 +4855,13 @@ LOCAL_FUNCTION crypto_kzg_fr_add
     sbcs    x8, x4, x8
     sbcs    x9, x5, x9
     sbcs    x10, x6, x10
-    sbcs    xzr, x11, xzr
+    mov     x0, #CRYPTO_OK
     csel    x3, x7, x3, hs
     csel    x4, x8, x4, hs
     csel    x5, x9, x5, hs
     csel    x6, x10, x6, hs
-    stp     x3, x4, [x0]
-    stp     x5, x6, [x0, #16]
+    stp     x3, x4, [x2]
+    stp     x5, x6, [x2, #16]
     ret
 END_FUNCTION crypto_kzg_fr_add
 
@@ -5153,7 +5150,8 @@ END_FUNCTION crypto_kzg_bit_reversal
  * roots holds the n-th roots of unity.
  */
 .set KF_T, 0
-.set KF_SIZE, 32
+.set KF_SUM, 32
+.set KF_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_fft
     ENTER   0, KF_SIZE
     mov     x19, x0                         /* vals */
@@ -5191,9 +5189,11 @@ LOCAL_FUNCTION crypto_kzg_fft
     add     x2, sp, #KF_T
     bl      crypto_kzg_fr_sub
     add     x0, x19, x26, lsl #5            /* x[i1] = x[i1] + t */
-    mov     x1, x0
-    add     x2, sp, #KF_T
+    add     x1, sp, #KF_T
+    add     x2, sp, #KF_SUM
     bl      crypto_kzg_fr_add
+    add     x13, x19, x26, lsl #5
+    COPY    x13, 0, sp, KF_SUM, 32
     add     x25, x25, #1
     cmp     x25, x20, lsr #1
     b.lo    2b
@@ -5884,7 +5884,8 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     add     x1, sp, #EV_T
     add     x2, x24, x25, lsl #5
     bl      crypto_kzg_fr_mul
-    RADD    sp, EV_ACC, sp, EV_ACC, sp, EV_T
+    C3      crypto_kzg_fr_add, sp, EV_ACC, sp, EV_T, sp, EV_E
+    COPY    sp, EV_ACC, sp, EV_E, 32
     add     x25, x25, #1
     cmp     x25, #4096
     b.lo    4b
@@ -5910,7 +5911,8 @@ END_FUNCTION crypto_kzg_evaluate
  * y are not in work.
  */
 .set QD_T, 0
-.set QD_SIZE, 32
+.set QD_SUM, 32
+.set QD_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     ENTER   0, QD_SIZE
     mov     x19, x0
@@ -5952,7 +5954,8 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     add     x1, sp, #QD_T
     add     x2, x25, x26, lsl #5
     bl      crypto_kzg_fr_mul
-    RADD    x19, 0, x19, 0, sp, QD_T
+    C3      crypto_kzg_fr_add, x19, 0, sp, QD_T, sp, QD_SUM
+    COPY    x19, 0, sp, QD_SUM, 32
 3:  add     x26, x26, #1
     cmp     x26, #4096
     b.lo    2b
@@ -6994,7 +6997,8 @@ END_FUNCTION crypto_kzg_interpolate
 .set VCS_MSM, 80
 .set VCS_M, 88
 .set VCS_J, 96
-.set VCS_SIZE, 112
+.set VCS_SUM, 112
+.set VCS_SIZE, 144
 FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ENTER   0, VCS_SIZE
     mov     x19, x0                         /* settings */
@@ -7161,11 +7165,16 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ldr     x9, [sp, #VCS_CIDX]
     ldr     x9, [x9, x27, lsl #3]
     ldr     x10, [sp, #VCS_WT]
-    add     x0, x10, x9, lsl #5
-    mov     x1, x0
+    add     x28, x10, x9, lsl #5
+    mov     x0, x28
     ldr     x10, [sp, #VCS_RP]
-    add     x2, x10, x27, lsl #5
+    add     x1, x10, x27, lsl #5
+    add     x2, sp, #VCS_SUM
     bl      crypto_kzg_fr_add
+    ldp     x9, x10, [sp, #VCS_SUM]
+    ldp     x11, x12, [sp, #VCS_SUM + 16]
+    stp     x9, x10, [x28]
+    stp     x11, x12, [x28, #16]
     add     x27, x27, #1
     b       44b
 45: add     x0, x24, #(VC_RLC >> 12), lsl #12       /* RLC = the sum of weights[i] C_i */
@@ -7215,11 +7224,16 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     bl      crypto_kzg_fr_mul
     ldr     x13, [sp, #VCS_J]
     add     x0, x28, x13, lsl #5
-    mov     x1, x0
-    add     x2, x28, #(VC_INTERP - VC_SUM)
-    add     x2, x2, x13, lsl #5
+    add     x1, x28, #(VC_INTERP - VC_SUM)
+    add     x1, x1, x13, lsl #5
+    add     x2, sp, #VCS_SUM
     bl      crypto_kzg_fr_add
     ldr     x13, [sp, #VCS_J]
+    add     x14, x28, x13, lsl #5
+    ldp     x9, x10, [sp, #VCS_SUM]
+    ldp     x11, x12, [sp, #VCS_SUM + 16]
+    stp     x9, x10, [x14]
+    stp     x11, x12, [x14, #16]
     add     x13, x13, #1
     cmp     x13, #64
     b.lo    480b
@@ -7297,13 +7311,13 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0, VCS_SIZE
 8:  mov     x0, #CRYPTO_BUFFER_TOO_SMALL
-    LEAVE   0, VCS_SIZE
+    b       9b
 4:  mov     x0, #CRYPTO_KZG_LENGTH_MISMATCH
-    LEAVE   0, VCS_SIZE
+    b       9b
 5:  mov     x0, #CRYPTO_KZG_INVALID_COMMITMENT
-    LEAVE   0, VCS_SIZE
+    b       9b
 6:  mov     x0, #CRYPTO_KZG_INVALID_PROOF
-    LEAVE   0, VCS_SIZE
+    b       9b
 END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 
 /*
