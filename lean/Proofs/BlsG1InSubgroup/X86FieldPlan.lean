@@ -55,8 +55,11 @@ structure FieldContext {adx : Bool} {base : Val} (a b : Invocation adx base) : P
   stack : a.cpu.regs.get .rsp = b.cpu.regs.get .rsp
   point : a.cpu.regs.get .rdi = b.cpu.regs.get .rdi
 
+def fieldCount (adx : Bool) (site : Fin 10) : Nat :=
+  4 + if site = 9 then addCount else mulCount adx
+
 structure PairFieldState {adx : Bool} {base : Val} (a b : Invocation adx base)
-    (gateA gateB : Bool) (atOffset n : Nat) (s t : Cpu) (events : List Event) : Prop where
+    (gateA gateB : Bool) (atOffset n : Nat) (s t : Cpu) (events : List Event) (steps : Nat) : Prop where
   left : LinkedReplay (linkedFamily adx base) a.clipped a.cpu events s
   right : LinkedReplay (linkedFamily adx base) b.clipped b.cpu events t
   first : FieldPosition a s gateA
@@ -65,12 +68,13 @@ structure PairFieldState {adx : Bool} {base : Val} (a b : Invocation adx base)
   pcB : t.rip = base + BitVec.ofNat 64 atOffset
   valuesA : Realizes base s (afterField (initialPoint a) (multipliedPoint (initialPoint a)) n)
   valuesB : Realizes base t (afterField (initialPoint b) (multipliedPoint (initialPoint b)) n)
+  count : events.length = steps
 
 theorem field_step_pair {adx : Bool} {base : Val} {a b : Invocation adx base}
-    (ctx : FieldContext a b) (site : Fin 10) {gateA gateB : Bool} {s t : Cpu} {events : List Event}
-    (before : PairFieldState a b gateA gateB (fieldSetupOffset site) site.val s t events) {next : Nat}
+    (ctx : FieldContext a b) (site : Fin 10) {gateA gateB : Bool} {s t : Cpu} {events : List Event} {steps : Nat}
+    (before : PairFieldState a b gateA gateB (fieldSetupOffset site) site.val s t events steps) {next : Nat}
     (offset : next = callOffset adx (fieldCallSite site) + 5) :
-    ∃ x y tail, PairFieldState a b gateA gateB next (site.val+1) x y (events ++ tail) := by
+    ∃ x y tail, PairFieldState a b gateA gateB next (site.val+1) x y (events ++ tail) (steps + fieldCount adx site) := by
   have aPos : AtField a site s := ⟨before.pcA,before.first.live,before.first.stack,before.first.point⟩
   have bPos : AtField b site t := ⟨before.pcB,before.second.live,before.second.stack,before.second.point⟩
   have stack : s.regs.get .rsp = t.regs.get .rsp := by rw [aPos.stack,bPos.stack,ctx.stack]
@@ -83,19 +87,19 @@ theorem field_step_pair {adx : Bool} {base : Val} {a b : Invocation adx base}
   have bBoundR := before.valuesB.bound (field_aligned site).2.1 right.2
   have child : ∃ x y shared, LinkedReplay (linkedFamily adx base) a.clipped s shared x ∧
       LinkedReplay (linkedFamily adx base) b.clipped t shared y ∧
-      WrapperFieldEffect a site (fieldOperation site) s x ∧ WrapperFieldEffect b site (fieldOperation site) t y := by
+      WrapperFieldEffect a site (fieldOperation site) s x ∧ WrapperFieldEffect b site (fieldOperation site) t y ∧ shared.length = fieldCount adx site := by
     by_cases isAdd : site = 9
     · subst site
-      exact run_add_pair before.left before.right ctx.imageA ctx.imageB aPos bPos stack point
+      simpa [fieldCount] using run_add_pair before.left before.right ctx.imageA ctx.imageB aPos bPos stack point
         aBoundL aBoundR bBoundL bBoundR
-    · simpa only [fieldOperation,if_neg isAdd] using
+    · simpa only [fieldOperation,fieldCount,if_neg isAdd] using
         run_mul_pair before.left before.right ctx.imageA ctx.imageB aPos bPos stack point isAdd aBoundR bBoundR
-  obtain ⟨x,y,shared,runA,runB,doneA,doneB⟩ := child
+  obtain ⟨x,y,shared,runA,runB,doneA,doneB,count⟩ := child
   have advance (w : Cpu) (loc : w.rip = base + BitVec.ofNat 64 (callOffset adx (fieldCallSite site)) + 5#64) :
       w.rip = base + BitVec.ofNat 64 next := by
     rw [loc,offset,BitVec.ofNat_add,BitVec.add_assoc]
   refine ⟨x,y,shared,⟨before.left.append runA,before.right.append runB,before.first.after_call aPos doneA,
-    before.second.after_call bPos doneB,advance _ doneA.pc,advance _ doneB.pc,?_,?_⟩⟩
+    before.second.after_call bPos doneB,advance _ doneA.pc,advance _ doneB.pc,?_,?_,by simp [before.count,count]⟩⟩
   · rw [after_field_step]
     exact stored_stage aPos ctx.imageA before.valuesA doneA left.1 left.2
   · rw [after_field_step]

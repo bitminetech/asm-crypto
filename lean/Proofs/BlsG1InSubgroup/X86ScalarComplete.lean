@@ -81,7 +81,8 @@ theorem retire_wrapper_pair {base : Val} {again : Bool}
       LinkedReplay (linkedFamily false base) b.clipped t events y ∧
       ScalarRetirement base again s x p ∧ ScalarRetirement base again t y q ∧
       ScalarResult (scalarEntry false again s) x (Crypto.BlsG1Mul.reference blsX p) ∧
-      ScalarResult (scalarEntry false again t) y (Crypto.BlsG1Mul.reference blsX q) := by
+      ScalarResult (scalarEntry false again t) y (Crypto.BlsG1Mul.reference blsX q) ∧
+      events.length = 4 + scalarCount false := by
   obtain ⟨setupA,entryA⟩ := scalar_setup a atA (a.image_after prefixA .wrapper)
   obtain ⟨setupB,entryB⟩ := scalar_setup b atB (b.image_after prefixB .wrapper)
   let toA := prefixA.append setupA
@@ -103,7 +104,7 @@ theorem retire_wrapper_pair {base : Val} {again : Bool}
     exact c.immutable _ (.inr (.inl inside)) grant.2
   have exA := fixed a toA fixedA
   have exB := fixed b toB fixedB
-  obtain ⟨x,y,childEvents,childA,childB,resA,resB,_⟩ :=
+  obtain ⟨x,y,childEvents,childA,childB,resA,resB,count⟩ :=
     retire_child_pair callA callB rfl rfl rfl rfl
       (scalar_input_public entryA entryB sameStack samePoint) p q valueA valueB
   have trace := scalar_setup_public atA atB sameStack
@@ -113,7 +114,7 @@ theorem retire_wrapper_pair {base : Val} {again : Bool}
   change ScalarResult (scalarEntry false again t) y (scalarValue (scalarEntry false again t) q) at resB
   rw [scalarValue, scalar_literal_value entryA exA] at resA
   rw [scalarValue, scalar_literal_value entryB exB] at resB
-  exact ⟨x,y,_,setupA.append childA,trace.symm ▸ setupB.append childB,aResult,bResult,resA,resB⟩
+  exact ⟨x,y,_,setupA.append childA,trace.symm ▸ setupB.append childB,aResult,bResult,resA,resB,by simp [count]⟩
 
 #print axioms retire_wrapper_pair
 
@@ -144,7 +145,8 @@ theorem retire_wrapper_pair {base : Val} {again : Bool}
       LinkedReplay (linkedFamily true base) b.clipped t events y ∧
       ScalarRetirement base again s x p ∧ ScalarRetirement base again t y q ∧
       ScalarResult (scalarEntry true again s) x (Crypto.BlsG1Mul.reference blsX p) ∧
-      ScalarResult (scalarEntry true again t) y (Crypto.BlsG1Mul.reference blsX q) := by
+      ScalarResult (scalarEntry true again t) y (Crypto.BlsG1Mul.reference blsX q) ∧
+      events.length = 4 + scalarCount true := by
   obtain ⟨setupA,entryA⟩ := scalar_setup a atA (a.image_after prefixA .wrapper)
   obtain ⟨setupB,entryB⟩ := scalar_setup b atB (b.image_after prefixB .wrapper)
   let toA := prefixA.append setupA
@@ -166,7 +168,7 @@ theorem retire_wrapper_pair {base : Val} {again : Bool}
     exact c.immutable _ (.inr (.inl inside)) grant.2
   have exA := fixed a toA fixedA
   have exB := fixed b toB fixedB
-  obtain ⟨x,y,childEvents,childA,childB,resA,resB,_⟩ :=
+  obtain ⟨x,y,childEvents,childA,childB,resA,resB,count⟩ :=
     retire_child_pair callA callB rfl rfl rfl rfl
       (scalar_input_public entryA entryB sameStack samePoint) p q valueA valueB
   have trace := scalar_setup_public atA atB sameStack
@@ -176,7 +178,7 @@ theorem retire_wrapper_pair {base : Val} {again : Bool}
   change ScalarResult (scalarEntry true again t) y (scalarValue (scalarEntry true again t) q) at resB
   rw [scalarValue, scalar_literal_value entryA exA] at resA
   rw [scalarValue, scalar_literal_value entryB exB] at resB
-  exact ⟨x,y,_,setupA.append childA,trace.symm ▸ setupB.append childB,aResult,bResult,resA,resB⟩
+  exact ⟨x,y,_,setupA.append childA,trace.symm ▸ setupB.append childB,aResult,bResult,resA,resB,by simp [count]⟩
 
 #print axioms retire_wrapper_pair
 

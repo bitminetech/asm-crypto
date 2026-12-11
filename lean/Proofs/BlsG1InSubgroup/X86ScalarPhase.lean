@@ -21,6 +21,16 @@ set_option maxRecDepth 16000
 def scalarSetupEvents (adx again : Bool) (s : Cpu) : List Event :=
   wrapperEvents (scalarArgs again) s ++ [wrapperCallEvent adx (scalarSite again) (execute (scalarArgs again) s)]
 
+@[simp] theorem wrapper_events_length (code : List Instr) (s : Cpu) :
+    (wrapperEvents code s).length = code.length := by
+  induction code generalizing s with
+  | nil => rfl
+  | cons i tail ih => simp [wrapperEvents,ih]
+
+@[simp] theorem scalar_setup_count (adx again : Bool) (s : Cpu) :
+    (scalarSetupEvents adx again s).length = 4 := by
+  cases again <;> simp [scalarSetupEvents,scalarArgs]
+
 structure AtScalar {adx : Bool} {base : Val} (c : Invocation adx base) (again : Bool) (s : Cpu) : Prop where
   pc : s.rip = base + BitVec.ofNat 64 (scalarSetupOffset again)
   live : s.ms = none

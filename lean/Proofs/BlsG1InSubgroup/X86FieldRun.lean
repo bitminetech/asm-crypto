@@ -198,6 +198,16 @@ theorem ready_of_stage {adx : Bool} {base : Val} {c : Invocation adx base}
 
 end Add
 
+def mulCount : Bool → Nat
+  | false => Crypto.BlsFpMul.X86_64.StandardCall.stagedCode.length
+  | true => Crypto.BlsFpMul.X86_64.ADX.stagedCode.length
+
+def addCount : Nat := Crypto.BlsFpAdd.X86_64.Standard.fullCode.length
+
+@[simp] theorem field_setup_count (adx : Bool) (site : Fin 10) (s : Cpu) :
+    (fieldSetupEvents adx site s).length = 4 := by
+  fin_cases site <;> simp [fieldSetupEvents,fieldSetup]
+
 theorem run_mul_pair {adx : Bool} {base : Val} {a b : Invocation adx base} {site : Fin 10}
     {s t : Cpu} {ea eb : List Event}
     (pa : LinkedReplay (linkedFamily adx base) a.clipped a.cpu ea s)
@@ -208,25 +218,25 @@ theorem run_mul_pair {adx : Bool} {base : Val} {a b : Invocation adx base} {site
     (right : fieldValue (byteView t.mem) ((fieldOperands site).2.1.value base t) < modulus) :
     ∃ x y trace, LinkedReplay (linkedFamily adx base) a.clipped s trace x ∧
       LinkedReplay (linkedFamily adx base) b.clipped t trace y ∧
-      WrapperFieldEffect a site .mul s x ∧ WrapperFieldEffect b site .mul t y := by
+      WrapperFieldEffect a site .mul s x ∧ WrapperFieldEffect b site .mul t y ∧ trace.length = 4 + mulCount adx := by
   have sameSetup := field_setup_public stageA stageB stack
   cases adx
   · obtain ⟨readyA,placeA,enterA,callerA⟩ := StandardMul.ready_of_stage pa imageA stageA mulSite left
     obtain ⟨readyB,placeB,enterB,callerB⟩ := StandardMul.ready_of_stage pb imageB stageB mulSite right
     have same := field_input_public enterA enterB stack point
-    obtain ⟨_,_,_,calleeA,calleeB,nativeA,nativeB,_⟩ :=
+    obtain ⟨_,_,_,calleeA,calleeB,nativeA,nativeB,count⟩ :=
       StandardMul.retire_pair readyA readyB ⟨same.stack,same.result,same.left,same.right⟩
     exact ⟨_,_,_,callerA.append calleeA,sameSetup.symm ▸ callerB.append calleeB,
       wrapper_field_effect stageA enterA placeA (StandardMul.retirement placeA nativeA),
-      wrapper_field_effect stageB enterB placeB (StandardMul.retirement placeB nativeB)⟩
+      wrapper_field_effect stageB enterB placeB (StandardMul.retirement placeB nativeB),by simp [count,mulCount]⟩
   · obtain ⟨readyA,placeA,enterA,callerA⟩ := ADXMul.ready_of_stage pa imageA stageA mulSite left
     obtain ⟨readyB,placeB,enterB,callerB⟩ := ADXMul.ready_of_stage pb imageB stageB mulSite right
     have same := field_input_public enterA enterB stack point
-    obtain ⟨_,_,_,calleeA,calleeB,nativeA,nativeB,_⟩ :=
+    obtain ⟨_,_,_,calleeA,calleeB,nativeA,nativeB,count⟩ :=
       ADXMul.retire_pair readyA readyB ⟨same.stack,same.result,same.left,same.right⟩
     exact ⟨_,_,_,callerA.append calleeA,sameSetup.symm ▸ callerB.append calleeB,
       wrapper_field_effect stageA enterA placeA (ADXMul.retirement placeA nativeA),
-      wrapper_field_effect stageB enterB placeB (ADXMul.retirement placeB nativeB)⟩
+      wrapper_field_effect stageB enterB placeB (ADXMul.retirement placeB nativeB),by simp [count,mulCount]⟩
 
 theorem run_add_pair {adx : Bool} {base : Val} {a b : Invocation adx base}
     {s t : Cpu} {ea eb : List Event}
@@ -240,14 +250,14 @@ theorem run_add_pair {adx : Bool} {base : Val} {a b : Invocation adx base}
     (rb : fieldValue (byteView t.mem) ((fieldOperands 9).2.1.value base t) < modulus) :
     ∃ x y trace, LinkedReplay (linkedFamily adx base) a.clipped s trace x ∧
       LinkedReplay (linkedFamily adx base) b.clipped t trace y ∧
-      WrapperFieldEffect a 9 .add s x ∧ WrapperFieldEffect b 9 .add t y := by
+      WrapperFieldEffect a 9 .add s x ∧ WrapperFieldEffect b 9 .add t y ∧ trace.length = 4 + addCount := by
   obtain ⟨readyA,placeA,enterA,callerA⟩ := Add.ready_of_stage pa ia sa la ra
   obtain ⟨readyB,placeB,enterB,callerB⟩ := Add.ready_of_stage pb ib sb lb rb
-  obtain ⟨_,calleeA,calleeB,_⟩ := Add.retire_pair readyA readyB (field_input_public enterA enterB stack point)
+  obtain ⟨_,calleeA,calleeB,_,_,count⟩ := Add.retire_pair readyA readyB (field_input_public enterA enterB stack point)
   have same := field_setup_public sa sb stack
   exact ⟨_,_,_,callerA.append calleeA,same.symm ▸ callerB.append calleeB,
     wrapper_field_effect sa enterA placeA (Add.retirement placeA enterA.live readyA.boundary),
-    wrapper_field_effect sb enterB placeB (Add.retirement placeB enterB.live readyB.boundary)⟩
+    wrapper_field_effect sb enterB placeB (Add.retirement placeB enterB.live readyB.boundary),by simp [count,addCount]⟩
 
 #print axioms run_mul_pair
 #print axioms run_add_pair

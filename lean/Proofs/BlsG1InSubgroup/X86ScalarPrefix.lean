@@ -100,6 +100,14 @@ theorem scalar_prefix_result {adx : Bool} {base : Val} {c : Invocation adx base}
   · rw [second.stack]
     exact second.value
 
+def scalarPrefixCount (adx : Bool) : Nat :=
+  captureCode.length + (Probe.inputZ.code.length + inputMarkers.length) +
+    ((4 + scalarCount adx) + (4 + scalarCount adx))
+
+@[simp] theorem front_events_length (s : Cpu) :
+    (frontEvents s).length = captureCode.length + (Probe.inputZ.code.length + inputMarkers.length) := by
+  simp [frontEvents]
+
 namespace StandardScalar
 
 theorem scalar_prefix_pair {base : Val} (a b : Invocation false base)
@@ -110,13 +118,13 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation false base)
     (fa : ScalarLiteralLoaded base a.cpu) (fb : ScalarLiteralLoaded base b.cpu) :
     ∃ x y shared, LinkedReplay (linkedFamily false base) a.clipped a.cpu shared x ∧
       LinkedReplay (linkedFamily false base) b.clipped b.cpu shared y ∧
-      ScalarPrefixResult a x ∧ ScalarPrefixResult b y := by
+      ScalarPrefixResult a x ∧ ScalarPrefixResult b y ∧ shared.length = scalarPrefixCount false := by
   obtain ⟨frontA,atA⟩ := front_replay a
   obtain ⟨frontB,atB⟩ := front_replay b
   obtain ⟨canA,pa⟩ := first_scalar_input a frontA atA.stage
   obtain ⟨canB,pb⟩ := first_scalar_input b frontB atB.stage
   have pairedFront := front_public (a.entry.trans b.entry.symm) stack point a.live b.live
-  obtain ⟨x,y,one,pathA,pathB,resultA,resultB,frameA,frameB⟩ :=
+  obtain ⟨x,y,one,pathA,pathB,resultA,resultB,frameA,frameB,count1⟩ :=
     retire_wrapper_pair a b frontA frontB atA.stage atB.stage
       (by rw [atA.stage.stack,atB.stage.stack,stack]) (by rw [atA.stage.point,atB.stage.point,point])
       extent ia ib fa fb _ _ canA canB pa pb a.curve b.curve
@@ -124,7 +132,7 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation false base)
   have stageB := after_first atB.stage resultB
   obtain ⟨ca,da⟩ := second_scalar_input atA.stage resultA
   obtain ⟨cb,db⟩ := second_scalar_input atB.stage resultB
-  obtain ⟨x',y',two,secondA,secondB,doneA,doneB,frameC,frameD⟩ :=
+  obtain ⟨x',y',two,secondA,secondB,doneA,doneB,frameC,frameD,count2⟩ :=
     retire_wrapper_pair a b (frontA.append pathA) (frontB.append pathB) stageA stageB
       (by rw [stageA.stack,stageB.stack,stack]) (by rw [stageA.point,stageB.point,point])
       extent ia ib fa fb _ _ ca cb da db
@@ -133,7 +141,7 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation false base)
     scalar_prefix_result atA resultA doneA
       (scalar_preserves_saves stageA frameC (scalar_preserves_saves atA.stage frameA (front_saves a))),
     scalar_prefix_result atB resultB doneB
-      (scalar_preserves_saves stageB frameD (scalar_preserves_saves atB.stage frameB (front_saves b)))⟩
+      (scalar_preserves_saves stageB frameD (scalar_preserves_saves atB.stage frameB (front_saves b))),by simp [scalarPrefixCount,count1,count2]⟩
 
 #print axioms scalar_prefix_pair
 
@@ -149,13 +157,13 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation true base)
     (fa : ScalarLiteralLoaded base a.cpu) (fb : ScalarLiteralLoaded base b.cpu) :
     ∃ x y shared, LinkedReplay (linkedFamily true base) a.clipped a.cpu shared x ∧
       LinkedReplay (linkedFamily true base) b.clipped b.cpu shared y ∧
-      ScalarPrefixResult a x ∧ ScalarPrefixResult b y := by
+      ScalarPrefixResult a x ∧ ScalarPrefixResult b y ∧ shared.length = scalarPrefixCount true := by
   obtain ⟨frontA,atA⟩ := front_replay a
   obtain ⟨frontB,atB⟩ := front_replay b
   obtain ⟨canA,pa⟩ := first_scalar_input a frontA atA.stage
   obtain ⟨canB,pb⟩ := first_scalar_input b frontB atB.stage
   have pairedFront := front_public (a.entry.trans b.entry.symm) stack point a.live b.live
-  obtain ⟨x,y,one,pathA,pathB,resultA,resultB,frameA,frameB⟩ :=
+  obtain ⟨x,y,one,pathA,pathB,resultA,resultB,frameA,frameB,count1⟩ :=
     retire_wrapper_pair a b frontA frontB atA.stage atB.stage
       (by rw [atA.stage.stack,atB.stage.stack,stack]) (by rw [atA.stage.point,atB.stage.point,point])
       extent ia ib fa fb _ _ canA canB pa pb a.curve b.curve
@@ -163,7 +171,7 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation true base)
   have stageB := after_first atB.stage resultB
   obtain ⟨ca,da⟩ := second_scalar_input atA.stage resultA
   obtain ⟨cb,db⟩ := second_scalar_input atB.stage resultB
-  obtain ⟨x',y',two,secondA,secondB,doneA,doneB,frameC,frameD⟩ :=
+  obtain ⟨x',y',two,secondA,secondB,doneA,doneB,frameC,frameD,count2⟩ :=
     retire_wrapper_pair a b (frontA.append pathA) (frontB.append pathB) stageA stageB
       (by rw [stageA.stack,stageB.stack,stack]) (by rw [stageA.point,stageB.point,point])
       extent ia ib fa fb _ _ ca cb da db
@@ -172,7 +180,7 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation true base)
     scalar_prefix_result atA resultA doneA
       (scalar_preserves_saves stageA frameC (scalar_preserves_saves atA.stage frameA (front_saves a))),
     scalar_prefix_result atB resultB doneB
-      (scalar_preserves_saves stageB frameD (scalar_preserves_saves atB.stage frameB (front_saves b)))⟩
+      (scalar_preserves_saves stageB frameD (scalar_preserves_saves atB.stage frameB (front_saves b))),by simp [scalarPrefixCount,count1,count2]⟩
 
 #print axioms scalar_prefix_pair
 
