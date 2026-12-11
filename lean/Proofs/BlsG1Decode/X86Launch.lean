@@ -58,7 +58,7 @@ private theorem capture_access {adx base rights s} (res : WrapperResources adx b
   exact res.write _ (caller_region_contains_offset (workStack s) (writable_valid res.extent)
     (2504 - 8 * (i + 1) + j) (by change _ < 2504; omega))
 
-private theorem child_call_access {adx base rights s} (res : WrapperResources adx base rights s)
+theorem child_call_access {adx base rights s} (res : WrapperResources adx base rights s)
     (site : CallSite) {t : Cpu} (here : t.rip = base + BitVec.ofNat 64 site.offset)
     (position : t.regs.get .rsp = s.regs.get .rsp - 216#64) :
     PermittedAccesses rights t site.instruction [⟨true, t.regs.get .rsp - 8#64, 8⟩] := by
