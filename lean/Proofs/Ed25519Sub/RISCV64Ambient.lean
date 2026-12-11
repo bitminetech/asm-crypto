@@ -183,7 +183,7 @@ private theorem replay_execution {bytes base s out code events}
   | step _ _ _ ih => exact ih
 
 set_option maxRecDepth 8192 in
-private theorem scheduledSub {base : Addr} (c : Invocation base) (env : c.Environment) :
+theorem scheduledSub {base : Addr} (c : Invocation base) (env : c.Environment) :
     ∃ out a b d, Path (base := base) c.cpu a b d ∧
       ScheduledExecution instructions base env.schedule 0 c.cpu program (a ++ b ++ d) out ∧
       (a ++ b ++ d).length ≤ 55 ∧ Result c out ∧

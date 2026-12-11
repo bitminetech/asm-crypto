@@ -50,6 +50,11 @@ RECIPES = {
         "tests/runner/lean/ExpectedEd25519PointEncode.lean",
         "tests/runner/lean/CheckEd25519PointEncodeEqual.lean",
     ),
+    "ed25519-point-double": (
+        "Proofs.Ed25519PointDouble.AllEqual",
+        "tests/runner/lean/ExpectedEd25519PointDouble.lean",
+        "tests/runner/lean/CheckEd25519PointDoubleEqual.lean",
+    ),
     "ed25519-fe-pow": (
         "Proofs.Ed25519FePow.AllEqual",
         "tests/runner/lean/Ed25519FePowVectors.lean",

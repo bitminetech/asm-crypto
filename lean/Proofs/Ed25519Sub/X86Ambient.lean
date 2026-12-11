@@ -231,7 +231,7 @@ private theorem scheduled_owned {bytes : List (Array UInt8)} {base : Val} {autho
 
 
 set_option maxRecDepth 8192 in
-private theorem scheduledSub {base : Val} (c : Invocation base) (env : c.Environment) :
+theorem scheduledSub {base : Val} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay instructions base c.authority c.cpu program events (run c.cpu) ∧
       ScheduledExecution instructions base c.authority env 0 c.cpu events out ∧
       events.length ≤ 23 ∧ Result c out ∧

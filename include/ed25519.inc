@@ -41,7 +41,7 @@
  * | crypto_ed25519_scalar_add      | L0   | a, b, modulus, result                   | docs/reference/ed25519.md | none          |
  * | crypto_ed25519_point_mul       | L0   | result, scalar, point                   | docs/reference/ed25519.md | crypto_ed25519_point_double, crypto_ed25519_point_add |
  * | crypto_ed25519_point_add       | L0   | result, p, q                            | docs/reference/ed25519.md | crypto_ed25519_fe_mul, crypto_ed25519_fe_add, crypto_ed25519_fe_sub |
- * | crypto_ed25519_point_double    | L0   | result, p                               | docs/reference/ed25519.md | crypto_ed25519_fe_mul, crypto_ed25519_fe_add, crypto_ed25519_fe_sub |
+ * | crypto_ed25519_point_double    | L0   | p, result                               | docs/reference/ed25519.md | crypto_ed25519_fe_mul, crypto_ed25519_fe_add, crypto_ed25519_fe_sub |
  * | crypto_ed25519_point_encode    | L0   | p, encoding                             | docs/reference/ed25519.md | crypto_ed25519_fe_pow, crypto_ed25519_fe_mul, crypto_ed25519_fe_freeze |
  * | crypto_ed25519_point_decode    | L0   | result, encoding                        | docs/reference/ed25519.md | crypto_ed25519_fe_mul, crypto_ed25519_fe_add, crypto_ed25519_fe_sub, crypto_ed25519_fe_pow, crypto_ed25519_fe_freeze |
  * | crypto_ed25519_fe_pow          | L0   | a, exponent, result                     | docs/reference/ed25519.md#function-crypto_ed25519_fe_pow | crypto_ed25519_fe_mul |

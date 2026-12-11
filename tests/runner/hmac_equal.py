@@ -679,7 +679,7 @@ ED25519_FE_POW = Proof(
 )
 
 
-class Ed25519PointEncodeProof(Proof):
+class Ed25519PointProof(Proof):
     @property
     def claims(self):
         function, = self.functions
@@ -698,10 +698,26 @@ def check_ed25519_point_encode_artifacts(build, nm, root):
     return images
 
 
-ED25519_POINT_ENCODE = Ed25519PointEncodeProof(
+ED25519_POINT_ENCODE = Ed25519PointProof(
     "ed25519-point-encode", "Ed25519.PointEncode", "docs/reference/ed25519.md",
     ("crypto_ed25519_point_encode",), check_ed25519_point_encode_artifacts, ED25519_FE_POW_TARGETS,
     module="Ed25519PointEncode.AllEqual", review_name="ed25519-point-encode",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
+def check_ed25519_point_double_artifacts(build, nm, root):
+    from check_ed25519_point_double_linked_images import check
+    images = check(build, nm, root)
+    if set(images) != set(ED25519_FE_POW_TARGETS):
+        raise ValueError("Ed25519 point doubling requires seven baseline and six accelerated images")
+    return images
+
+
+ED25519_POINT_DOUBLE = Ed25519PointProof(
+    "ed25519-point-double", "Ed25519.PointDouble", "docs/reference/ed25519.md",
+    ("crypto_ed25519_point_double",), check_ed25519_point_double_artifacts, ED25519_FE_POW_TARGETS,
+    module="Ed25519PointDouble.AllEqual", review_name="ed25519-point-double",
     result_functions=ED25519_FE_ADD.result_functions,
 )
 
@@ -2493,6 +2509,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeMulStandard.lean").read_text()
     if proof.name == "ed25519-point-encode":
         return (ROOT / "tests/runner/lean/ExpectedEd25519PointEncode.lean").read_text()
+    if proof.name == "ed25519-point-double":
+        return (ROOT / "tests/runner/lean/ExpectedEd25519PointDouble.lean").read_text()
     if proof.name == "ed25519-fe-pow":
         return (ROOT / "tests/runner/lean/ExpectedEd25519FePowAmbient.lean").read_text()
     if proof.name == "bls-fp-add-standard":
@@ -2779,7 +2797,7 @@ def manifest(root, proof=HMAC):
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode"} else {}),
+           if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double"} else {}),
     }
 
 
@@ -2860,12 +2878,12 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"bls-fp2-sgn0", "ed25519-point-encode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"bls-fp2-sgn0", "ed25519-point-encode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -2992,6 +3010,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_fe_mul_equal"]["reference"]
     if proof.name == "ed25519-point-encode":
         receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_point_encode_equal"]["reference"]
+    if proof.name == "ed25519-point-double":
+        receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_point_double_equal"]["reference"]
     if proof.name == "ed25519-fe-pow":
         receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_fe_pow_equal"]["reference"]
     if proof.name == "ed25519-fe-add":
@@ -3169,6 +3189,7 @@ def main():
     selection.add_argument("--ed25519-scalar-mul", dest="proof", action="store_const", const=ED25519_SCALAR_MUL)
     selection.add_argument("--ed25519-scalar-reduce", dest="proof", action="store_const", const=ED25519_SCALAR_REDUCE)
     selection.add_argument("--ed25519-point-encode", dest="proof", action="store_const", const=ED25519_POINT_ENCODE)
+    selection.add_argument("--ed25519-point-double", dest="proof", action="store_const", const=ED25519_POINT_DOUBLE)
     selection.add_argument("--ed25519-fe-pow", dest="proof", action="store_const", const=ED25519_FE_POW)
     selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
     selection.add_argument("--sha512-one-shot", dest="proof", action="store_const", const=SHA512_ONE_SHOT)

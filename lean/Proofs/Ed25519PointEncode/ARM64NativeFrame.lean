@@ -25,13 +25,13 @@ private theorem store_outside (m : Arm64.Memory) (p a : Word) (w : Arm64.MemWidt
   case W32 => exact write32_cells_outside _ _ _ _ delta
   case X64 => exact write64_cells_outside _ _ _ _ delta
 
-private def WritesInside (sc : BorrowScope) (op : Arm64.Instr) (s : Arm64.State) : Prop :=
+def WritesInside (sc : BorrowScope) (op : Arm64.Instr) (s : Arm64.State) : Prop :=
   ∀ a ∈ dataAccesses op s, a.write = true →
     ∀ i < a.bytes, sc.exclusive (a.address + BitVec.ofNat 64 i)
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 5500000 in
-private theorem operation_frame (sc : BorrowScope) (op : Arm64.Instr) (s : Arm64.State)
+theorem operation_frame (sc : BorrowScope) (op : Arm64.Instr) (s : Arm64.State)
     (allowed : LinkedOperation op) (bounded : WritesInside sc op s) (p : Word) (outside : ¬sc.exclusive p) :
     (execute op s).mem.cells p = s.mem.cells p := by
   cases allowed with

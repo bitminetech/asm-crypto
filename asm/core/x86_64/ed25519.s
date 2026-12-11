@@ -571,7 +571,7 @@ END_FUNCTION crypto_ed25519_scalar_add
  * crypto_ed25519_point_mul(result, scalar, point): [scalar]point for a
  * 32-byte little-endian scalar. From bit 255 down: double, add the point,
  * and keep the sum when the bit is 1, through a mask.
- * rbx result, rbp scalar, r12 bit index. The sum at rsp, the next sum at
+ * rbx result, rbp scalar, r12 bit index. The sum at rsp, the doubled point at
  * rsp + 128, the point at rsp + 256.
  */
 LOCAL_FUNCTION crypto_ed25519_point_mul
@@ -585,31 +585,31 @@ LOCAL_FUNCTION crypto_ed25519_point_mul
     SETSMALL %rsp, 96, 0
     mov     $255, %r12d
 1:  mov     %rsp, %rdi
-    mov     %rsp, %rsi
+    lea     128(%rsp), %rsi
     call    crypto_ed25519_point_double
-    lea     128(%rsp), %rdi
-    mov     %rsp, %rsi
+    mov     %rsp, %rdi
+    lea     128(%rsp), %rsi
     lea     256(%rsp), %rdx
     call    crypto_ed25519_point_add
-    mov     %r12, %rax                      /* mask = -bit */
-    shr     $3, %rax
+    mov     %r12d, %eax                      /* mask = bit - 1 */
+    shr     $3, %eax
     movzbl  (%rbp,%rax), %edx
     mov     %r12d, %ecx
     and     $7, %ecx
     shr     %cl, %edx
     and     $1, %edx
-    neg     %rdx
+    dec     %rdx
     xor     %ecx, %ecx
-2:  mov     (%rsp,%rcx), %rax               /* sum ^= (sum ^ next) & mask */
+2:  mov     (%rsp,%rcx), %rax               /* sum ^= (sum ^ doubled) & mask */
     mov     128(%rsp,%rcx), %rsi
     xor     %rax, %rsi
     and     %rdx, %rsi
     xor     %rsi, %rax
     mov     %rax, (%rsp,%rcx)
-    add     $8, %rcx
-    cmp     $128, %rcx
+    add     $8, %ecx
+    cmp     $128, %ecx
     jb      2b
-    sub     $1, %r12
+    dec     %r12d
     jge     1b
     COPY128 %rbx, 0, %rsp, 0
     LEAVE   392
@@ -686,13 +686,13 @@ END_FUNCTION crypto_ed25519_point_add
 .set PD_FRAME, 392
 
 /*
- * crypto_ed25519_point_double(result, p): 2p, with the doubling formulas
- * of section 5.1.4. result may be p. rbx result.
+ * crypto_ed25519_point_double(p, result): 2p, with the doubling formulas
+ * of section 5.1.4. Returns CRYPTO_OK. rbx result.
  */
 LOCAL_FUNCTION crypto_ed25519_point_double
     ENTER   PD_FRAME
-    mov     %rdi, %rbx
-    COPY128 %rsp, PD_P, %rsi, 0
+    mov     %rsi, %rbx
+    COPY128 %rsp, PD_P, %rdi, 0
     FMUL    PD_A, PD_P, PD_P                /* A = X1^2 */
     FMUL    PD_B, (PD_P + 32), (PD_P + 32)  /* B = Y1^2 */
     FMUL    PD_T, (PD_P + 64), (PD_P + 64)  /* C = 2 * Z1^2 */
@@ -719,6 +719,7 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     lea     PD_F(%rsp), %rdi
     lea     PD_G(%rsp), %rsi
     call    crypto_ed25519_fe_mul
+    /* The final field multiplication returns CRYPTO_OK. */
     LEAVE   PD_FRAME
 END_FUNCTION crypto_ed25519_point_double
 

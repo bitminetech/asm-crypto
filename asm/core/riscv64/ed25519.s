@@ -643,7 +643,7 @@ END_FUNCTION crypto_ed25519_scalar_add
  * crypto_ed25519_point_mul(result, scalar, point): [scalar]point for a
  * 32-byte little-endian scalar. From bit 255 down: double, add the point,
  * and keep the sum when the bit is 1, through a mask.
- * s0 result, s1 scalar, s2 bit index. The sum at sp, the next sum at
+ * s0 result, s1 scalar, s2 bit index. The sum at sp, the doubled point at
  * sp + 128, the point at sp + 256.
  */
 LOCAL_FUNCTION crypto_ed25519_point_mul
@@ -657,25 +657,25 @@ LOCAL_FUNCTION crypto_ed25519_point_mul
     SETSMALL sp, 96, 0
     li      s2, 255
 1:  mv      a0, sp
-    mv      a1, sp
+    addi    a1, sp, 128
     call    crypto_ed25519_point_double
-    addi    a0, sp, 128
-    mv      a1, sp
+    mv      a0, sp
+    addi    a1, sp, 128
     addi    a2, sp, 256
     call    crypto_ed25519_point_add
-    srli    t0, s2, 3                       # mask = -bit
+    srli    t0, s2, 3                       # mask = bit - 1
     add     t0, s1, t0
     lbu     t0, 0(t0)
     andi    t1, s2, 7
     srl     t0, t0, t1
     andi    t0, t0, 1
-    neg     t1, t0
+    addi    t0, t0, -1
     mv      t2, sp
     addi    t3, sp, 128
-2:  ld      t4, 0(t2)                       # sum ^= (sum ^ next) & mask
+2:  ld      t4, 0(t2)                       # sum ^= (sum ^ doubled) & mask
     ld      t5, 128(t2)
     xor     t5, t5, t4
-    and     t5, t5, t1
+    and     t5, t5, t0
     xor     t4, t4, t5
     sd      t4, 0(t2)
     addi    t2, t2, 8
@@ -757,13 +757,13 @@ END_FUNCTION crypto_ed25519_point_add
 .set PD_FRAME, 384
 
 /*
- * crypto_ed25519_point_double(result, p): 2p, with the doubling formulas
- * of section 5.1.4. result may be p. s0 result.
+ * crypto_ed25519_point_double(p, result): 2p, with the doubling formulas
+ * of section 5.1.4. Returns CRYPTO_OK. s0 result.
  */
 LOCAL_FUNCTION crypto_ed25519_point_double
     ENTER   PD_FRAME
-    mv      s0, a0
-    COPY128 sp, PD_P, a1, 0
+    mv      s0, a1
+    COPY128 sp, PD_P, a0, 0
     FMUL    PD_A, PD_P, PD_P                # A = X1^2
     FMUL    PD_B, PD_P + 32, PD_P + 32      # B = Y1^2
     FMUL    PD_T, PD_P + 64, PD_P + 64      # C = 2 * Z1^2
@@ -790,6 +790,7 @@ LOCAL_FUNCTION crypto_ed25519_point_double
     addi    a0, sp, PD_F
     addi    a1, sp, PD_G
     call    crypto_ed25519_fe_mul
+    # The final field multiplication returns CRYPTO_OK.
     LEAVE   PD_FRAME
 END_FUNCTION crypto_ed25519_point_double
 

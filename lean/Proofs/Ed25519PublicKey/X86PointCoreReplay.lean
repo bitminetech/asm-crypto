@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.X86SharedSnapshot
 import Proofs.Ed25519PublicKey.X86PointFieldCall
 
 namespace Crypto.Ed25519.PublicKey.X86_64
@@ -15,12 +16,6 @@ def pointOwnFrame : PointOperation → Val
 def pointSaveCode (op : PointOperation) := callerEnter (pointOwnFrame op) 7
 def pointReturnCode (op : PointOperation) := returnCode (pointOwnFrame op) 7
 def pointTargetCode : List Instr := [⟨.mov .q (.reg .rbx) (.reg .rdi), 3⟩]
-
-private def operand (r : GPR) (off : Nat) := Operand.mem {base := some r, disp := BitVec.ofNat 64 off}
-
-def snapshotWord (src : GPR) (srcOffset dstOffset : Nat) : List Instr :=
-  [⟨.mov .q (.reg .rax) (operand src srcOffset), if srcOffset = 0 then 3 else 4⟩,
-    ⟨.mov .q (operand .rsp dstOffset) (.reg .rax), if dstOffset = 0 then 4 else if dstOffset < 128 then 5 else 8⟩]
 
 def pointSnapshotLeft := (List.range 16).flatMap (fun i => snapshotWord .rsi (8*i) (8*i))
 def pointSnapshotRight := (List.range 16).flatMap (fun i => snapshotWord .rdx (8*i) (128+8*i))
