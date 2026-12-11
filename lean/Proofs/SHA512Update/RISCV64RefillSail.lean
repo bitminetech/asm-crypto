@@ -45,4 +45,38 @@ theorem refillArgs_decode (s : RegisterMachine) (i : Nat) (profile : DecodeProfi
   · sail_decode32 (0x40690933#32) in s under profile as polyInstruction
       agrees ((fun j => decodeChunk refillArgsImage[j]!) 3)
 
+
+open Crypto.Baseline (BorrowScope)
+open Crypto.RISCV64 (CPU)
+open Crypto.Poly1305.RISCV64 (execute)
+open Crypto.SHA512Block.RISCV64 (SegmentAccess ScopedSeedPhase)
+open Crypto.SHA512Blocks.RISCV64.Caller (updateDescriptorImage updateDescriptorCode
+  updateDescriptorChecked updateDescriptorBound)
+
+theorem descriptor_borrowed {scope : BorrowScope} {s : CPU}
+    (admit : SegmentAccess updateDescriptorImage updateDescriptorCode s (execute updateDescriptorCode s)) :
+    ScopedSeedPhase scope s (execute updateDescriptorCode s) :=
+  ScopedSeedPhase.segment admit updateDescriptorChecked.1 updateDescriptorChecked.2 updateDescriptorBound
+
+structure RefillPlacement (s : CPU) where
+  compare : SegmentAccess refillCompareImage refillCompare s (execute refillCompare s)
+  select : (s.reg 18#5).toNat < (room s).toNat →
+    SegmentAccess refillSelectImage refillSelect (execute refillCompare s)
+      (execute refillSelect (execute refillCompare s))
+  args : SegmentAccess refillArgsImage refillArgs (refillSelected s) (execute refillArgs (refillSelected s))
+
+theorem refill_borrowed {scope : BorrowScope} {s : CPU} (admit : RefillPlacement s) :
+    ScopedSeedPhase scope s (execute refillArgs (refillSelected s)) := by
+  have compared := ScopedSeedPhase.segment (scope := scope) admit.compare
+    refill_checked.1.1 refill_checked.1.2 refillCompare_decode
+  have arguments := ScopedSeedPhase.segment (scope := scope) admit.args
+    refill_checked.2.2.1.1 refill_checked.2.2.1.2 refillArgs_decode
+  have selected : ScopedSeedPhase scope s (refillSelected s) := by
+    by_cases less : (s.reg 18#5).toNat < (room s).toNat
+    · have narrowed := ScopedSeedPhase.segment (scope := scope) (admit.select less)
+        refill_checked.2.1.1 refill_checked.2.1.2 refillSelect_decode
+      simpa only [refillSelected, if_pos less] using compared.trans narrowed
+    · simpa only [refillSelected, if_neg less] using compared
+  exact selected.trans arguments
+
 end Crypto.SHA512Update.RISCV64

@@ -132,4 +132,57 @@ theorem refill_copy_matched {base a b s t}
   let ⟨code, es, left, right, _⟩ := copyDone_linkedReplayPublic_count total ps pt is it same
   ⟨code, es, left, right⟩
 
+
+private def countPrefix := updateDescriptorCode.take 8
+private def countStore : Instr := ⟨.mov .q (.mem {base := some .rbx, disp := 64#64}) (.reg .rax), 4⟩
+
+private theorem trimCount (u : Cpu) (live : u.ms = none) :
+    step ⟨.bin .and .q (.reg .r13) (.imm 127#64), 4⟩ u =
+      {u.undefBit.2 with
+        regs := u.regs.set .r13 (u.regs.get .r13 &&& 127#64)
+        rip := u.rip + 4#64
+        flags := Flags.logic .q (u.regs.get .r13 &&& 127#64) u.undefBit.1 u.flags} := by
+  simp [step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
+    Cpu.setRip, Cpu.setReg, Cpu.setFlags, Cpu.getReg, Value.trunc_q, Value.writeView_q, Cpu.undefBit]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2500000 in
+private theorem countPrefix_effect (s : Cpu) (live : s.ms = none) :
+    let t := run countPrefix s
+    t.mem = s.mem ∧ t.ms = none ∧ t.regs.get .rbx = s.regs.get .rdi ∧
+      t.regs.get .rax = updateCountWord s + updateLengthWord s := by
+  have shape : countPrefix =
+      [⟨.mov .q (.reg .rbx) (.reg .rdi), 3⟩,
+        ⟨.mov .q (.reg .rax) (.mem {base := some .rsi, disp := 8#64}), 4⟩,
+        ⟨.mov .q (.reg .r12) (.mem {base := some .rsi, disp := 16#64}), 4⟩,
+        ⟨.lea .q .rbp {base := some .rsi, index := some .rax}, 4⟩,
+        ⟨.mov .q (.reg .rax) (.mem {base := some .rbx, disp := 64#64}), 4⟩,
+        ⟨.mov .q (.reg .r13) (.reg .rax), 3⟩,
+        ⟨.bin .and .q (.reg .r13) (.imm 127#64), 4⟩, ⟨.bin .add .q (.reg .rax) (.reg .r12), 3⟩] := rfl
+  rw [shape]
+  simp only [run, List.foldl_cons, List.foldl_nil]
+  rw [step_mov_reg_reg _ _ _ live]
+  rw [step_mov_reg_mem .q .rax {base := some .rsi, disp := 8#64} (by exact live) rfl]
+  rw [step_mov_reg_mem .q .r12 _ (by exact live) rfl]
+  rw [step_lea] <;> try first | exact live | rfl
+  rw [step_mov_reg_mem .q .rax _ (by exact live) rfl]
+  rw [step_mov_reg_reg _ _ _ (by exact live)]
+  rw [trimCount _ (by exact live)]
+  rw [step_add_reg_reg _ _ _ (by exact live)]
+  simp (config := {decide := true}) [updateCountWord, updateLengthWord, Cpu.getReg, Value.trunc_q,
+    Value.writeView_q, Ea.addr, Ea.offset, Regs.get_set_ne, Regs.get_set_same, Flags.addResult, live]
+
+private theorem countStore_effect (u : Cpu) (live : u.ms = none) :
+    (step countStore u).mem = u.mem.writeSize .q (u.regs.get .rbx + 64#64) (u.regs.get .rax) := by
+  simp [countStore, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.writeOperand, Cpu.getReg, Cpu.writeMem, Cpu.setRip, Ea.addr, Ea.offset, Value.trunc_q]
+
+theorem descriptor_count_memory (s : Cpu) (live : s.ms = none) :
+    (run updateDescriptorCode s).mem =
+      s.mem.writeSize .q (s.regs.get .rdi + 64#64) (updateCountWord s + updateLengthWord s) := by
+  let u := run countPrefix s
+  have front := countPrefix_effect s live
+  change (step countStore u).mem = _
+  rw [countStore_effect u front.2.1, front.1, front.2.2.1, front.2.2.2]
+
 end Crypto.SHA512Update.X86_64
