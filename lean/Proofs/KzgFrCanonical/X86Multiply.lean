@@ -36,11 +36,11 @@ private theorem left_word {base : Val} (c : Invocation base) (off : Nat) (fits :
     off fits
 
 private theorem left_words {base : Val} (c : Invocation base) :
-    wordsAt (pushed (called c.cpu)).mem ((called c.cpu).regs.get .rsi) =
+    wordsAt (pushed (called c.cpu)).mem ((called c.cpu).regs.get .rdi) =
       wordsAt c.cpu.mem (inputRegion c.cpu).base := by
   have low := left_word c 0 (by decide)
   simp only [BitVec.add_zero] at low
-  have addr : (called c.cpu).regs.get .rsi = (inputRegion c.cpu).base := c.ready.left
+  have addr : (called c.cpu).regs.get .rdi = (inputRegion c.cpu).base := c.ready.left
   rw [addr]
   unfold wordsAt
   rw [low, left_word c 8 (by decide), left_word c 16 (by decide), left_word c 24 (by decide)]
@@ -65,7 +65,7 @@ private theorem literal_pushed_word {base : Val} {s : Cpu} (r : CallReady base s
   simpa only [byteView_read] using pixels
 
 private theorem literal_pushed {base : Val} {s : Cpu} (r : CallReady base s) :
-    readLimbs (pushed (called s)).mem ((called s).regs.get .rdx) = (⟨1,0,0,0⟩ : Words) := by
+    readLimbs (pushed (called s)).mem ((called s).regs.get .rsi) = (⟨1,0,0,0⟩ : Words) := by
   have literal := r.multiply_literal
   rw [r.right] at literal ⊢
   have low := literal_pushed_word r 0 (by decide)
@@ -126,10 +126,12 @@ theorem Invocation.mul_value {base : Val} (c : Invocation base) :
       referenceBytes (toLE 32 (readLimbs c.cpu.mem (inputRegion c.cpu).base).value) := by
   have value := c.mul_result.value
   rw [left_words c, pack_words, pack_words, literal_pushed c.ready] at value
-  rw [value, referenceBytes, Crypto.Kzg.FrMul.referenceValue, EthLib.Base.ByteOrder.ofLE_toLE]
+  rw [← multiply_one, value, Crypto.Kzg.FrMul.referenceBytes, Crypto.Kzg.FrMul.referenceValue,
+    EthLib.Base.ByteOrder.ofLE_toLE, EthLib.Base.ByteOrder.ofLE_toLE]
   have decoded : (readLimbs c.cpu.mem (inputRegion c.cpu).base).value < 256 ^ 32 :=
     (readLimbs c.cpu.mem (inputRegion c.cpu).base).value_lt
   have one : (⟨1, 0, 0, 0⟩ : Words).value = 1 := by decide +kernel
-  rw [Nat.mod_eq_of_lt decoded, one, Nat.mul_one]
+  rw [Nat.mod_eq_of_lt decoded, one]
+  rfl
 
 end Crypto.Kzg.FrCanonical.X86_64

@@ -64,9 +64,9 @@ private theorem call_rights {base : Addr} (c : Invocation base) : CallGrants (ca
     have original := c.stackAlign
     have room := c.stackRoom
     omega
-  have left : (called c.cpu).reg 11 = (inputRegion c.cpu).base := prep.left
-  have right : (called c.cpu).reg 12 = (localRegion c.cpu).base := prep.right
-  have out : (called c.cpu).reg 10 = (outputRegion c.cpu).base := prep.output
+  have left : (called c.cpu).reg 10 = (inputRegion c.cpu).base := prep.left
+  have right : (called c.cpu).reg 11 = (localRegion c.cpu).base := prep.right
+  have out : (called c.cpu).reg 12 = (outputRegion c.cpu).base := prep.output
   have pool : Crypto.Kzg.FrMul.RISCV64.poolAddress (called c.cpu) = (constantRegion base).base := by
     unfold Crypto.Kzg.FrMul.RISCV64.poolAddress
     rw [prep.pc]

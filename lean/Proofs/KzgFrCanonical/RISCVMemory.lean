@@ -141,7 +141,7 @@ theorem Invocation.multiply_inputs {base : Addr} (c : Invocation base) : Inputs 
     exact (c.preserved_limbs _ (by change 32 ≤ 40; decide) c.constantValid constantApart).trans c.constants
   · rw [constant_spot c]
     exact (read_outside c _ c.constantValid constantApart 32 (by change 40 ≤ 40; decide)).trans c.inverse
-  · change (readLimbs (savedMemory (called c.cpu)) ((called c.cpu).reg 12#5)).value < modulus
+  · change (readLimbs (savedMemory (called c.cpu)) ((called c.cpu).reg 11#5)).value < modulus
     rw [ready.right]
     have slots := literal_region c
     have same := Crypto.Kzg.FrMul.RISCV64.load_limbs_outside _ c.nested_region.1

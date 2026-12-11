@@ -111,7 +111,7 @@ theorem LinkedReplay.append {base : Val} {authority : Authority} {s t u : Cpu}
   | step live fetched form observed grants _ ih => exact .step live fetched form observed grants (ih other)
 
 theorem call_replay {base : Val} {authority : Authority}
-    (s : Cpu) (site : s.rip = base + 42#64) (code : loaded x86Instructions base s)
+    (s : Cpu) (site : s.rip = base + 45#64) (code : loaded x86Instructions base s)
     (live : s.ms = none) (target : canonical (multiplyBase base) = true)
     (grants : PermittedAccesses authority s call [⟨true, s.regs.get .rsp - 8#64, 8⟩]) :
     LinkedReplay base authority s [(s.rip, call, [⟨true, s.regs.get .rsp - 8#64, 8⟩])]
@@ -199,6 +199,24 @@ inductive LinkedSchedule (base : Val) (authority : Authority)
       (form : LinkedForm r i) (observed : r.observes s i = some data) (grants : PermittedAccesses authority s i data)
       (later : LinkedSchedule base authority env (tick + 1) (X86.step i {s with mem := env.memory tick s}) events t) :
       LinkedSchedule base authority env tick s ((s.rip, i, data) :: events) t
+
+theorem LinkedSchedule.originalAuthority {base : Val} {c : Invocation base}
+    {env : Environment (scope base c.cpu)} {tick : Nat} {s t : Cpu} {events : List Event}
+    (run : LinkedSchedule base c.serialAuthority env tick s events t) :
+    LinkedSchedule base c.authority env tick s events t := by
+  induction run with
+  | nil => exact .nil _ _
+  | step live fetch form observed grants _ ih =>
+    refine .step live fetch form observed ⟨?_, ?_⟩ ih
+    · intro p code
+      exact ⟨(grants.1 p code).1, (grants.1 p code).2.1⟩
+    · intro a member p byte
+      have g := grants.2 a member p byte
+      refine ⟨g.1, ?_⟩
+      cases writes : a.write
+      · exact (show c.serialAuthority.readable p by
+          simpa only [writes, Bool.false_eq_true, if_false] using g.2).1
+      · exact (show c.serialAuthority.writable p by simpa only [writes, if_true] using g.2).1
 
 theorem LinkedReplay.scheduled {base : Val} {authority : Authority} {s t : Cpu}
     {events : List Event} (run : LinkedReplay base authority s events t)

@@ -14,7 +14,8 @@ private def literalEvents (pc stack : Word) : List InstructionObservation :=
    ⟨pc + 4#64, pc + 8#64, address, address, []⟩,
    ⟨pc + 8#64, pc + 12#64, address, address, [⟨true, address, 8⟩, ⟨true, address + 8#64, 8⟩]⟩,
    ⟨pc + 12#64, pc + 16#64, address, address, [⟨true, address + 16#64, 8⟩, ⟨true, address + 24#64, 8⟩]⟩,
-   ⟨pc + 16#64, pc + 20#64, address, address, []⟩]
+   ⟨pc + 16#64, pc + 20#64, address, address, []⟩,
+   ⟨pc + 20#64, pc + 24#64, address, address, []⟩]
 
 private theorem observed_step (i : Arm64.Instr) (s t : State) (finished : runDecoded [i] s = t) :
     instructionObservation i s = ⟨s.pc, t.pc, s.sp, t.sp, dataAccesses i s⟩ :=
@@ -34,14 +35,16 @@ private theorem literal_events (s : State) (aligned : (argumentAddress s) &&& 15
   let b : Arm64.Instr := .moveWide .W64 .MOVZ .x9 1 0
   let c : Arm64.Instr := .stp .W64 .x9 .xzr (.Offset .sp 0)
   let d : Arm64.Instr := .stp .W64 .xzr .xzr (.Offset .sp 16)
-  let e : Arm64.Instr := .addSubImm .W64 .ADD .x2 .sp 0 false
+  let e : Arm64.Instr := .addSubImm .W64 .ADD .x2 .x1 0 false
+  let f : Arm64.Instr := .addSubImm .W64 .ADD .x1 .sp 0 false
   let start := (s.writeReg64 .sp (argumentAddress s)).setPC (s.pc + 4)
   let marked := (start.writeReg64 .x9 1).setPC (start.pc + 4)
   let first := (marked.setMem ((marked.mem.write64 (marked.sp + 0) (marked.readReg64 .x9)).write64
     (marked.sp + 0 + 8) (marked.readReg64 .xzr))).setPC (marked.pc + 4)
   let second := (first.setMem ((first.mem.write64 (first.sp + 16) (first.readReg64 .xzr)).write64
     (first.sp + 16 + 8) (first.readReg64 .xzr))).setPC (first.pc + 4)
-  let last := (second.writeReg64 .x2 second.sp).setPC (second.pc + 4)
+  let dest := (second.writeReg64 .x2 (second.readReg64 .x1)).setPC (second.pc + 4)
+  let last := (dest.writeReg64 .x1 dest.sp).setPC (dest.pc + 4)
   have markedSp : marked.sp = argumentAddress s := rfl
   have markedMem : marked.mem = s.mem := rfl
   have firstAlignment : marked.spAligned = true := by simpa [Arm64.State.spAligned, markedSp] using aligned
@@ -57,14 +60,15 @@ private theorem literal_events (s : State) (aligned : (argumentAddress s) &&& 15
   have mark : runDecoded [b] start = marked := move_one start
   have pair1 : runDecoded [c] marked = first := store_pair _ _ _ _ firstAlignment w0 w1
   have pair2 : runDecoded [d] first = second := store_pair _ _ _ _ firstAlignment w2 w3
-  have ptr : runDecoded [e] second = last := move_address second
-  change decodedEvents [a, b, c, d, e] s = _
+  have copy : runDecoded [e] second = dest := move_destination second
+  have ptr : runDecoded [f] dest = last := move_address dest
+  change decodedEvents [a, b, c, d, e, f] s = _
   rw [observed_cons _ _ _ _ enter, observed_cons _ _ _ _ mark, observed_cons _ _ _ _ pair1,
-    observed_cons _ _ _ _ pair2, observed_cons _ _ _ _ ptr, observed_step _ _ _ enter,
-    observed_step _ _ _ mark, observed_step _ _ _ pair1, observed_step _ _ _ pair2, observed_step _ _ _ ptr]
+    observed_cons _ _ _ _ pair2, observed_cons _ _ _ _ copy, observed_cons _ _ _ _ ptr, observed_step _ _ _ enter,
+    observed_step _ _ _ mark, observed_step _ _ _ pair1, observed_step _ _ _ pair2, observed_step _ _ _ copy, observed_step _ _ _ ptr]
   have zero (v : Word) : v + (0 : Word) = v := BitVec.add_zero v
-  simp (config := {decide := true}) only [a, b, c, d, e, dataAccesses, Arm64.evalAddrMode,
-    Arm64.MemWidth.bytes, Arm64.State.readReg64, decodedEvents, start, marked, first, second, last,
+  simp (config := {decide := true}) only [a, b, c, d, e, f, dataAccesses, Arm64.evalAddrMode,
+    Arm64.MemWidth.bytes, Arm64.State.readReg64, decodedEvents, start, marked, first, second, dest, last,
     Arm64.State.setPC, Arm64.State.writeReg64, Arm64.State.setMem, argumentAddress,
     literalEvents, BitVec.add_assoc, BitVec.add_zero, zero]
   rfl

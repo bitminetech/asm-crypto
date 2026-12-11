@@ -15,16 +15,16 @@ abbrev Word := BitVec 64
 
 def codeImage (base : Word) := routineImage arm64Instructions base
 def multiplyBase (base : Word) := base + BitVec.ofInt 64 arm64FrMulDelta
-def codeRegion (base : Word) : Region := ⟨base, 84⟩
+def codeRegion (base : Word) : Region := ⟨base, 88⟩
 def stackRegion (s : State) : Region := ⟨locals s, 128⟩
-def inputRegion (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
-def outputRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
+def inputRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
+def outputRegion (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
 def multiplyRegion (base : Word) := Crypto.Kzg.FrMul.ARM64.programRegion (multiplyBase base)
 def constantsRegion (base : Word) := Crypto.Kzg.FrMul.ARM64.modulusRegion (multiplyBase base)
 
 def scope (base : Word) (s : State) : BorrowScope where
   shared p := (codeRegion base).Contains p ∨ (multiplyRegion base).Contains p ∨ (constantsRegion base).Contains p ∨
-    ((inputRegion s).Contains p ∧ ¬(outputRegion s).Contains p)
+    (inputRegion s).Contains p
   exclusive p := (stackRegion s).Contains p ∨ (outputRegion s).Contains p
 
 structure Invocation (base : Word) where
@@ -46,6 +46,7 @@ structure Invocation (base : Word) where
   outputValid : (outputRegion cpu).Valid
   multiplyValid : (multiplyRegion base).Valid
   constantsValid : (constantsRegion base).Valid
+  outputInput : (outputRegion cpu).Disjoint (inputRegion cpu)
   stackInput : (stackRegion cpu).Disjoint (inputRegion cpu)
   stackOutput : (stackRegion cpu).Disjoint (outputRegion cpu)
   stackCode : (stackRegion cpu).Disjoint (codeRegion base)
@@ -62,17 +63,13 @@ structure Invocation (base : Word) where
   constantsMatch : readLimbs cpu.mem (constantsRegion base).base = modulusWords
   inverseMatch : cpu.mem.read64 ((constantsRegion base).base + 32#64) = BitVec.ofNat 64 negInverse
 
-structure BorrowedInvocation (base : Word) where
-  serial : Invocation base
-  permissions : ScopedPermissions (scope base serial.cpu) serial.cpu.mem
-
-def BorrowedInvocation.Environment {base : Word} (c : BorrowedInvocation base) :=
-  BorrowEnvironment (scope base c.serial.cpu) (fun _ => True)
+def Invocation.Environment {base : Word} (c : Invocation base) :=
+  BorrowEnvironment (scope base c.cpu) (fun _ => True)
 
 theorem prefix_decodes : checkStraightLine (routineImage arm64Instructions) 0 beforeCall = true := by
   decide +kernel
 
-theorem suffix_decodes : checkStraightLine (routineImage arm64Instructions) 52 afterCall = true := by
+theorem suffix_decodes : checkStraightLine (routineImage arm64Instructions) 56 afterCall = true := by
   decide +kernel
 
 private theorem saved_address (s : State) : s.sp - 96#64 = locals s + 32#64 := by

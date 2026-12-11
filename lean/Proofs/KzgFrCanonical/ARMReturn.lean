@@ -77,12 +77,15 @@ theorem frame_readable {base : Word} {c : Invocation base} (ready : CallReady c)
 
 def finished (s : State) : State := runDecoded afterCall (multiplied s)
 
-structure ReturnFrame {base : Word} (c : Invocation base) : Prop where
-  link : (finished c.cpu).pc = c.cpu.readReg64 .lr
-  stack : (finished c.cpu).sp = c.cpu.sp
-  memory : (finished c.cpu).mem = (multiplied c.cpu).mem
-  status : (finished c.cpu).status = (multiplied c.cpu).status
-  saves : ∀ i : Fin 12, (finished c.cpu).readReg64 (savedRegister i.val) = c.cpu.readReg64 (savedRegister i.val)
+structure ReturnFrameAt (original middle out : State) : Prop where
+  link : out.pc = original.readReg64 .lr
+  stack : out.sp = original.sp
+  memory : out.mem = middle.mem
+  status : out.status = middle.status
+  saves : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = original.readReg64 (savedRegister i.val)
+
+abbrev ReturnFrame {base : Word} (c : Invocation base) : Prop :=
+  ReturnFrameAt c.cpu (multiplied c.cpu) (finished c.cpu)
 
 attribute [local irreducible] runDecoded
 
@@ -116,23 +119,27 @@ theorem finish_state {base : Word} {c : Invocation base} (ready : CallReady c) (
   exact exit_effect (multiplied c.cpu) (release_aligned _ (released_stack ready) c.savedAligned)
     (fun i => release_readable _ (released_stack ready) _ (frame_readable ready output memory i))
 
+private theorem restored_summary (original middle out : State)
+    (shape : out = restoreState (released middle) 96#64)
+    (stack : (released middle).sp = original.sp - 96#64)
+    (saved : ∀ i : Fin 12, middle.mem.read64 (original.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+      original.readReg64 (savedRegister i.val)) : ReturnFrameAt original middle out := by
+  subst out
+  have slot (i : Fin 12) : (released middle).mem.read64 ((released middle).sp + BitVec.ofNat 64 (8 * i.val)) =
+      original.readReg64 (savedRegister i.val) :=
+    (congrArg (fun sp => middle.mem.read64 (sp + BitVec.ofNat 64 (8 * i.val))) stack).trans (saved i)
+  exact ⟨slot 1, (congrArg (· + 96#64) stack).trans (BitVec.sub_add_cancel _ _),
+    exit_mem _, exit_status _,
+    fun i => (restored_register (released middle) 96#64 i).trans (slot i)⟩
+
+attribute [local irreducible] finished
+
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 8000000 in
 theorem return_frame {base : Word} {c : Invocation base} (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output) :
-    ReturnFrame c := by
-  let rest := released (multiplied c.cpu)
-  have saved (i : Fin 12) : rest.mem.read64 (rest.sp + BitVec.ofNat 64 (8 * i.val)) =
-      c.cpu.readReg64 (savedRegister i.val) := by
-    rw [show rest.sp = c.cpu.sp - 96#64 from released_stack ready]
-    exact frame_saved ready output memory i
-  have finish : finished c.cpu = restoreState rest 96#64 := finish_state ready output memory
-  have stack : rest.sp + 96#64 = c.cpu.sp := by
-    rw [show rest.sp = c.cpu.sp - 96#64 from released_stack ready, BitVec.sub_add_cancel]
-  exact ⟨(congrArg State.pc finish).trans (saved 1),
-    (congrArg State.sp finish).trans stack, (congrArg State.mem finish).trans (exit_mem _),
-    (congrArg State.status finish).trans (exit_status _),
-    fun i => (congrArg (fun s => s.readReg64 (savedRegister i.val)) finish).trans
-      ((restored_register rest 96#64 i).trans (saved i))⟩
+    ReturnFrame c :=
+  restored_summary c.cpu (multiplied c.cpu) (finished c.cpu) (finish_state ready output memory)
+    (released_stack ready) (frame_saved ready output memory)
 
 end Crypto.Kzg.FrCanonical.ARM64

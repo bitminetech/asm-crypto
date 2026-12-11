@@ -54,7 +54,7 @@ theorem literal_relative (s : Cpu) : locals s = nestedEntry s + 8#64 := by
   rfl
 
 theorem CallReady.multiply_literal {base : Val} {s : Cpu} (r : CallReady base s) :
-    readLimbs (called s).mem ((called s).regs.get .rdx) = (⟨1, 0, 0, 0⟩ : Words) := by
+    readLimbs (called s).mem ((called s).regs.get .rsi) = (⟨1, 0, 0, 0⟩ : Words) := by
   rw [r.memory, r.right]
   have word (off : Nat) (fits : off + 16 < 2 ^ 64) :
       ((literalMemory (Crypto.HMACSHA256.X86_64.pushedMemory s 6) (locals s)).writeSize .q

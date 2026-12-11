@@ -25,11 +25,11 @@ theorem Invocation.code_held {base : Val} (c : Invocation base) (i : Image) (j :
   · exact .inl (.inr (.inl (caller_region_contains_offset _ c.calleeValid j within)))
 
 structure Path {base : Val} (c : Invocation base) (a b d : List Event) : Prop where
-  wrapper : Replay wrapperDecoder x86Instructions base c.authority c.cpu beforeCall a (entered c.cpu)
-  inner : Crypto.Kzg.FrMul.X86_64.Replay (multiplyBase base) c.authority (called c.cpu)
+  wrapper : Replay wrapperDecoder x86Instructions base c.serialAuthority c.cpu beforeCall a (entered c.cpu)
+  inner : Crypto.Kzg.FrMul.X86_64.Replay (multiplyBase base) c.serialAuthority (called c.cpu)
     Crypto.Kzg.FrMul.X86_64.program b (multiplied c.cpu)
-  tail : Replay wrapperDecoder x86Instructions base c.authority (multiplied c.cpu) afterCall d (finished c.cpu)
-  linked : LinkedReplay base c.authority c.cpu (a ++ [callEvent c.cpu] ++ b ++ d) (finished c.cpu)
+  tail : Replay wrapperDecoder x86Instructions base c.serialAuthority (multiplied c.cpu) afterCall d (finished c.cpu)
+  linked : LinkedReplay base c.serialAuthority c.cpu (a ++ [callEvent c.cpu] ++ b ++ d) (finished c.cpu)
 
 set_option maxRecDepth 16000 in
 theorem native_path {base : Val} (c : Invocation base) : ∃ a b d, Path c a b d := by
@@ -41,13 +41,13 @@ theorem native_path {base : Val} (c : Invocation base) : ∃ a b d, Path c a b d
   rw [entry_effect c.cpu c.live] at first
   have front := wrapper_linked first
   have wrapper := front.keeps_code c.wrapperCode c.code
-  have callSite : (entered c.cpu).rip = base + 42#64 := entry.pc.trans (congrArg (· + 42#64) c.pc)
+  have callSite : (entered c.cpu).rip = base + 45#64 := entry.pc.trans (congrArg (· + 45#64) c.pc)
   have jumps := call_replay _ callSite wrapper entry.live c.target c.call_grants
   have step := step_call _ callSite entry.live c.target
   rw [← step] at jumps
-  have edge : LinkedReplay base c.authority (entered c.cpu) [callEvent c.cpu] (called c.cpu) := jumps
+  have edge : LinkedReplay base c.serialAuthority (entered c.cpu) [callEvent c.cpu] (called c.cpu) := jumps
   let pre := front.append edge
-  let calleeGrant : CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.authority :=
+  let calleeGrant : CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.serialAuthority :=
     ⟨c.multiplyCode.code, c.multiplyCode.separate⟩
   have loadedCallee := pre.keeps_code calleeGrant c.multiplyImage
   have atCallee : (called c.cpu).rip = multiplyBase base + BitVec.ofNat 64 0 := by simpa using c.ready.pc

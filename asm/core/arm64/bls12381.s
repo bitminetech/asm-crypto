@@ -5033,28 +5033,29 @@ LOCAL_FUNCTION crypto_kzg_fr_from_u64
     LEAVE   0, 32
 END_FUNCTION crypto_kzg_fr_from_u64
 
-/* crypto_kzg_fr_canonical(result, a): the value of a (Fr.val) as 4 little-endian limbs. result may be a. */
+/* crypto_kzg_fr_canonical(a, result): write the four little-endian Fr.val limbs. */
 LOCAL_FUNCTION crypto_kzg_fr_canonical
-    ENTER   0, 64
-    mov     x2, x0
-    ldp     x9, x10, [x1]
-    ldp     x11, x12, [x1, #16]
-    stp     x9, x10, [sp, #32]
-    stp     x11, x12, [sp, #48]
+    ENTER   0, 32
     mov     x9, #1
     stp     x9, xzr, [sp]
     stp     xzr, xzr, [sp, #16]
-    add     x0, sp, #32
+    add     x2, x1, #0                     /* output for FrMul */
     mov     x1, sp                          /* a * 1 / 2^256 */
     bl      crypto_kzg_fr_mul
-    LEAVE   0, 64
+    LEAVE   0, 32
 END_FUNCTION crypto_kzg_fr_canonical
+
+/* Preserve the downstream constant-pool displacements. */
+    .rept 5
+    nop
+    .endr
 
 /* crypto_kzg_fr_to_bytes(bytes, a): the 32 big-endian bytes of a (blsFieldToBytes). */
 LOCAL_FUNCTION crypto_kzg_fr_to_bytes
     ENTER   0, 32
     mov     x19, x0
-    mov     x0, sp
+    mov     x0, x1
+    mov     x1, sp
     bl      crypto_kzg_fr_canonical
     ldp     x9, x10, [sp]
     ldp     x11, x12, [sp, #16]
@@ -5665,8 +5666,8 @@ LOCAL_FUNCTION crypto_kzg_g1_lincomb
     mov     x23, x4                         /* work: the values */
     cbz     x22, 8f
     mov     x24, #0                         /* vals = the values of the scalars */
-1:  add     x0, x23, x24, lsl #5
-    add     x1, x21, x24, lsl #5
+1:  add     x1, x23, x24, lsl #5
+    add     x0, x21, x24, lsl #5
     bl      crypto_kzg_fr_canonical
     add     x24, x24, #1
     cmp     x24, x22
@@ -6046,16 +6047,16 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     mov     x20, x1
     mov     x21, x2
     add     x22, x20, #VI_PAIRS             /* pair 1: (C - [y], -[1]) */
-    C2      crypto_kzg_fr_neg, x20, VI_Y, x20, VI_K
-    C2      crypto_kzg_fr_canonical, x20, VI_K, x20, VI_K
+    C2      crypto_kzg_fr_neg, x20, VI_Y, x20, VI_WORK
+    C2      crypto_kzg_fr_canonical, x20, VI_WORK, x20, VI_K
     G1_GEN  x22, 8
     C3      crypto_bls_g1_mul, x22, 8, x20, VI_K, x20, VI_WORK
     G3      crypto_bls_g1_add, x20, VI_C, x20, VI_WORK, x22, 8
     G2_GEN  x22, 152
     C2      crypto_bls_fp2_neg_legacy, x22, 152+96, x22, 152+96
     COPY    x22, 440, x20, VI_P, BLS_G1      /* pair 2: (proof, [s] - [z]) */
-    C2      crypto_kzg_fr_neg, x20, VI_Z, x20, VI_K
-    C2      crypto_kzg_fr_canonical, x20, VI_K, x20, VI_K
+    C2      crypto_kzg_fr_neg, x20, VI_Z, x20, VI_WORK
+    C2      crypto_kzg_fr_canonical, x20, VI_WORK, x20, VI_K
     G2_GEN  x22, 584
     C3      crypto_bls_g2_mul, x22, 584, x22, 584, x20, VI_K
     C3      crypto_bls_g2_add, x19, 0, x22, 584, x22, 584
@@ -6474,9 +6475,9 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     b.hs    36f
     ldr     x9, [sp, #VBS_YS]
     add     x0, x9, x26, lsl #5
-    mov     x1, x28
+    add     x1, x28, #(VBB_TMP - VBB_K)
     bl      crypto_kzg_fr_neg
-    C2      crypto_kzg_fr_canonical, x28, 0, x28, 0
+    C2      crypto_kzg_fr_canonical, x28, (VBB_TMP - VBB_K), x28, 0
     G1_GEN  x28, (VBB_TMP - VBB_K)
     C3      crypto_bls_g1_mul, x28, (VBB_TMP - VBB_K), x28, 0, x28, (VBB_PAIRS - VBB_K)
     ldr     x9, [sp, #VBS_CG]
@@ -6567,8 +6568,8 @@ LOCAL_FUNCTION crypto_kzg_g1_fft
     lsl     x11, x11, x23
     add     x27, x26, x11                   /* i2 = i1 + h */
     mul     x12, x24, x10                   /* root m r */
-    add     x0, x22, #GF_K
-    add     x1, x21, x12, lsl #5
+    add     x1, x22, #GF_K
+    add     x0, x21, x12, lsl #5
     bl      crypto_kzg_fr_canonical
     mov     x9, #BLS_G1
     madd    x26, x26, x9, x19               /* the points */

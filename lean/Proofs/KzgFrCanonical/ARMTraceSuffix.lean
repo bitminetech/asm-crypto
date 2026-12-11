@@ -54,9 +54,9 @@ set_option maxRecDepth 32768 in
 set_option maxHeartbeats 5000000 in
 theorem suffix_events {base : Word} {c : Invocation base} (ready : CallReady c)
     (output : Words) (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output)
-    (pc : (multiplied c.cpu).pc = base + 52#64) :
+    (pc : (multiplied c.cpu).pc = base + 56#64) :
     decodedEvents afterCall (multiplied c.cpu) =
-    releaseEvents (base + 52#64) (locals c.cpu) (c.cpu.readReg64 .lr) := by
+    releaseEvents (base + 56#64) (locals c.cpu) (c.cpu.readReg64 .lr) := by
   have stack := released_stack ready
   exact suffix_at (multiplied c.cpu) pc (multiplied_stack ready)
     (release_aligned (multiplied c.cpu) stack c.savedAligned)

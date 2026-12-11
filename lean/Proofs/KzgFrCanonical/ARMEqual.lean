@@ -4,6 +4,8 @@ import Proofs.KzgFrCanonical.ARMTrace
 namespace Crypto.Kzg.FrCanonical.ARM64
 
 open Arm64 (State)
+open Crypto.BlsFp6Mul.RISCV64 (restrictMem restricted_read64 restricted_scope)
+open Crypto.BlsFp12Mul.ARM64 (code_view restrict_byte_read restrict_byte_write)
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedSchedule)
 open Crypto.HMACSHA256 (BorrowedNative)
@@ -33,7 +35,7 @@ private theorem transport_result {base : Word} {c : Invocation base} {serial act
     (result : Result c serial) : Result c actual := by
   have reg (r : Arm64.Reg) : actual.readReg64 r = serial.readReg64 r := by
     simpa only [projection_read64] using (congrArg (fun s => s.readReg64 r) cpu).symm
-  refine ⟨?_, (congrArg State.pc cpu).symm.trans result.returns, (congrArg State.status cpu).symm.trans result.running,
+  refine ⟨(reg _).trans result.returnStatus, ?_, (congrArg State.pc cpu).symm.trans result.returns, (congrArg State.status cpu).symm.trans result.running,
     ⟨?_, (congrArg State.sp cpu).symm.trans result.abi.stack,
       (congrArg State.vregs cpu).symm.trans result.abi.vectors,
       (congrArg State.fpsr cpu).symm.trans result.abi.fpsr,
@@ -46,46 +48,90 @@ private theorem transport_result {base : Word} {c : Invocation base} {serial act
 
 private theorem trace_bound {base : Word} {c : Invocation base} {a b d : List InstructionObservation}
     (path : Path c a b d) :
-    (a ++ [instructionObservation call (entered c.cpu)] ++ b ++ d).length ≤ 239 := by
+    (a ++ [instructionObservation call (entered c.cpu)] ++ b ++ d).length ≤ 241 := by
   simp only [List.length_append, List.length_singleton, path.entry.event_count,
     path.multiply.event_count, path.tail.event_count]
   rw [Crypto.Kzg.FrMul.ARM64.verified_code.1]
   decide +kernel
 
+private noncomputable def borrowedCPU {base : Word} (c : Invocation base) : State :=
+  {c.cpu with mem := restrictMem (scope base c.cpu) c.cpu.mem}
+
+set_option maxRecDepth 32768 in
+private noncomputable def borrowedCall {base : Word} (c : Invocation base) : Invocation base :=
+  { c with
+    cpu := borrowedCPU c
+    image := by
+      refine code_view c.image ?_
+      intro i hi
+      have n : (codeImage base).code.length = 88 := by
+        change (codeImage 0).code.length = 88
+        decide +kernel
+      rw [n] at hi
+      exact .inl (.inl (caller_region_contains_offset _ c.codeValid i hi))
+    multiplyImage := by
+      refine code_view c.multiplyImage ?_
+      intro i hi
+      have n : (Crypto.Kzg.FrMul.ARM64.program (multiplyBase base)).code.length = 876 := by
+        simp only [Crypto.Kzg.FrMul.ARM64.program, Crypto.Poly1305.ARM64.routineImage,
+          Crypto.HMACSHA256.ARM64.programAt]
+        decide +kernel
+      rw [n] at hi
+      exact .inl (.inr (.inl (caller_region_contains_offset _ c.multiplyValid i hi)))
+    readInput := fun p h => restrict_byte_read (sc := scope base c.cpu)
+      (.inl (.inr (.inr (.inr h)))) (c.readInput p h)
+    readConstants := fun p h => restrict_byte_read (sc := scope base c.cpu)
+      (.inl (.inr (.inr (.inl h)))) (c.readConstants p h)
+    readStack := fun p h => restrict_byte_read (sc := scope base c.cpu) (.inr (.inl h)) (c.readStack p h)
+    writeStack := fun p h => restrict_byte_write (sc := scope base c.cpu) (.inl h) (c.writeStack p h)
+    writeOutput := fun p h => restrict_byte_write (sc := scope base c.cpu) (.inr h) (c.writeOutput p h)
+    constantsMatch := by simpa only [borrowedCPU, readLimbs, restricted_read64] using c.constantsMatch
+    inverseMatch := (restricted_read64 _ _ _).trans c.inverseMatch }
+
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 8000000 in
-theorem run_call {base : Word} (borrow : BorrowedInvocation base) (env : borrow.Environment) :
-    let c := borrow.serial
-    ∃ out a b d, Path c a b d ∧
-      let events := a ++ [instructionObservation call (entered c.cpu)] ++ b ++ d
-      LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ events.length ≤ 239 ∧ Result c out ∧
-      ∀ e ∈ events, CallAccess (scope base c.cpu) (observedAccessEvent e) := by
-  let c := borrow.serial
+private theorem serial_path {base : Word} (c : Invocation base) :
+    ∃ a b d, Path c a b d ∧ Result c (finished c.cpu) := by
   have ready := call_ready c
-  obtain ⟨output, memory, value, pc, live⟩ := ready.multiply
+  obtain ⟨output, memory, value, pc, live, ok⟩ := ready.multiply
   have frame := return_frame ready output memory
   obtain ⟨a, b, d, path⟩ := actual_path c ready pc live frame
-  obtain ⟨out, scheduled, cpu, cells⟩ := path.linked.scheduled env borrow.permissions 0 c.cpu rfl (fun _ _ => rfl)
-  exact ⟨out, a, b, d, path, scheduled, trace_bound path,
-    transport_result cpu cells (serial_result ready output memory value live frame),
-    path.linked.borrowed_accesses borrow.permissions⟩
+  exact ⟨a, b, d, path, serial_result ready output memory value live ok frame⟩
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 8000000 in
+theorem run_call {base : Word} (c : Invocation base) (env : c.Environment) :
+    ∃ out a b d, Path c a b d ∧
+      let events := a ++ [instructionObservation call (entered c.cpu)] ++ b ++ d
+      LinkedSchedule (imageAt base) env 0 c.cpu events out ∧ events.length ≤ 241 ∧ Result c out ∧
+      ∀ e ∈ events, CallAccess (scope base c.cpu) (observedAccessEvent e) := by
+  obtain ⟨a, b, d, path, result⟩ := serial_path c
+  obtain ⟨va, vb, vd, view, _⟩ := serial_path (borrowedCall c)
+  have same : SamePublic c (borrowedCall c) := ⟨rfl, rfl, rfl, rfl⟩
+  have owned : ∀ e ∈ a ++ [instructionObservation call (entered c.cpu)] ++ b ++ d,
+      CallAccess (scope base c.cpu) (observedAccessEvent e) := by
+    rw [public_trace same path view]
+    have limits := restricted_scope (scope base c.cpu) c.cpu.mem
+    exact view.linked.borrowed_accesses ⟨limits.read, limits.exec, limits.write⟩
+  obtain ⟨out, scheduled, cpu, cells⟩ := path.linked.scheduled_owned env owned 0 c.cpu rfl (fun _ _ => rfl)
+  exact ⟨out, a, b, d, path, scheduled, trace_bound path, transport_result cpu cells result, owned⟩
 
 def specification : BorrowedNative where
   State := State
   Event := InstructionObservation
-  Call := BorrowedInvocation
-  Environment := BorrowedInvocation.Environment
+  Call := Invocation
+  Environment := Invocation.Environment
   Profile := fun _ => InstructionObservation → Nat
-  scope := fun {base} c => scope base c.serial.cpu
+  scope := fun {base} c => scope base c.cpu
   accesses e := [observedAccessEvent e]
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.accesses tick state trivial
-  result := fun c => Result c.serial
-  stepBound := fun _ => 239
-  scheduled := fun {base} c env seen out => LinkedSchedule (imageAt base) env 0 c.serial.cpu seen out
+  result := fun c => Result c
+  stepBound := fun _ => 241
+  scheduled := fun {base} c env seen out => LinkedSchedule (imageAt base) env 0 c.cpu seen out
   costed := fun {base} c env profile seen out cost =>
-    LinkedSchedule (imageAt base) env 0 c.serial.cpu seen out ∧ cost = (seen.map profile).sum
-  samePublic := fun a b => SamePublic a.serial b.serial
+    LinkedSchedule (imageAt base) env 0 c.cpu seen out ∧ cost = (seen.map profile).sum
+  samePublic := fun a b => SamePublic a b
 
 namespace kzg_fr_canonical
 

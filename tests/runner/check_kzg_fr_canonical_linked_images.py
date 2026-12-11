@@ -11,7 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
 import check_kzg_fr_mul_linked_images as fr
 from check_x25519_add_linked_images import archive_binding, macho_code_at, object_text, pe_code_at, symbol
 
@@ -22,9 +22,9 @@ PUBLIC = "crypto_kzg_recover_cells_and_kzg_proofs"
 CALLEE = "crypto_kzg_fr_mul"
 MEMBER = "bls12381.o"
 LAYOUT = {
-    "arm64": ("arm64", 183, 84, 48, 4),
-    "x86_64": ("x86", 62, 62, 42, 5),
-    "riscv64": ("riscv", 243, 74, 40, 4),
+    "arm64": ("arm64", 183, 88, 52, 4),
+    "x86_64": ("x86", 62, 65, 45, 5),
+    "riscv64": ("riscv", 243, 76, 42, 4),
 }
 
 
@@ -70,14 +70,17 @@ def object_code(obj, os_name, isa, nm, objdump):
     entry = wrapper_address(obj, nm, size + 4 if isa == "riscv64" else (size if os_name == "linux" else None))
     section = "__text" if os_name == "macos" else ".text"
     object_size = size + 4 if isa == "riscv64" else size
-    code = bytes(object_text(objdump, obj, section))[entry:entry + object_size]
+    section_bytes = bytes(object_text(objdump, obj, section))
+    code = section_bytes[entry:entry + object_size]
     require(len(code) == object_size, f"{obj}: incomplete Fr canonical conversion object symbol")
     relocs = fr.relocs_at(obj, entry, object_size, section, objdump)
     if isa == "riscv64":
         require(relocs == [(call, "R_RISCV_CALL_PLT", CALLEE), (call, "R_RISCV_RELAX", "*ABS*")],
                 f"{obj}: unexpected Fr canonical conversion relocations: {relocs}")
         require(code[call:call + 8] == bytes.fromhex("97000000e7800000"), f"{obj}: expected AUIPC/JALR ra")
-        return code[:call], code[call + 8:]
+        suffix = section_bytes[entry + object_size:entry + object_size + 2]
+        require(len(suffix) == 2, f"{obj}: missing return fetch suffix")
+        return code[:call], code[call + 8:], suffix
     relocation = {
         ("windows", "arm64"): (call, "IMAGE_REL_ARM64_BRANCH26", CALLEE),
         ("windows", "x86_64"): (call + 1, "IMAGE_REL_AMD64_REL32", CALLEE),
@@ -91,7 +94,7 @@ def object_code(obj, os_name, isa, nm, objdump):
         require(not relocs, f"{obj}: unexpected Fr canonical conversion relocation: {relocs}")
         fr_entry, _ = symbol(obj, nm, leaf=CALLEE)
         require(call_target(code, entry, isa) == fr_entry, f"{obj}: object call points elsewhere")
-    return code[:call], code[call + LAYOUT[isa][4]:]
+    return code[:call], code[call + LAYOUT[isa][4]:], None
 
 
 def check_linked(path, os_name, isa, nm):
@@ -110,10 +113,13 @@ def check_linked(path, os_name, isa, nm):
 
 
 def check_callee(path, os_name, isa, base, model):
-    operations, delta = model
+    operations, delta, suffix = model
     callee_len = fr.LAYOUT[isa][1]
     if os_name == "linux":
         callee = fr.elf_executable_bytes(path, base, callee_len)
+        if isa == "riscv64":
+            require(fr.elf_executable_bytes(path, base + callee_len, 2).hex() == suffix,
+                    f"{path}: Fr multiplication return fetch suffix differs")
         fr.elf_constant(path, base + delta)
     elif os_name == "windows":
         callee = pe_code_at(path, isa, base, callee_len, leaf=CALLEE)
@@ -129,24 +135,26 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
     receipts, models = {}, {}
     with TemporaryDirectory() as temp:
         for isa, (_, _, size, call, width) in LAYOUT.items():
-            for os_name in ("linux",) if isa == "riscv64" else ("linux", "windows", "macos"):
-                target = f"{os_name}-{isa}"
-                folder = build / target
-                obj, archive = folder / MEMBER, folder / "libasm-crypto.a"
+            platforms = ("linux",) if isa == "riscv64" else ("linux", "windows", "macos")
+            variants = ("",) if isa == "riscv64" else ("", "-sha")
+            for os_name, variant in ((os, suffix) for os in platforms for suffix in variants):
+                target = f"{os_name}-{isa}{variant}"
+                folder = build / f"{os_name}-{isa}"
+                member_name = "bls12381x.o" if isa == "x86_64" and variant else MEMBER
+                obj, archive = folder / member_name, folder / f"libasm-crypto{variant}.a"
                 public = "_" + PUBLIC if os_name == "macos" else PUBLIC
                 raw_archive, standalone = archive.read_bytes(), obj.read_bytes()
-                require(archive_object(raw_archive, MEMBER) == standalone, f"{target}: archive member differs")
-                member = archive_binding(os_name, raw_archive, standalone, public.encode(), MEMBER)
-                before, after = object_code(obj, os_name, isa, nm, objdump)
+                member = archive_binding(os_name, raw_archive, standalone, public.encode(), member_name)
+                before, after, object_suffix = object_code(obj, os_name, isa, nm, objdump)
                 probe = Path(temp) / target
                 if os_name == "linux":
                     command = [lld, f"--entry={public}", "-Ttext=0x220000", "-o", probe, archive]
-                    runner = folder / "runner"
+                    runner = folder / f"runner{variant}"
                 elif os_name == "windows":
                     cpu = "arm64" if isa == "arm64" else "x64"
                     command = [lld_link, f"/machine:{cpu}", f"/entry:{public}", "/subsystem:console",
                                "/nodefaultlib", "/timestamp:0", "/debug:dwarf", f"/out:{probe}", archive]
-                    runner = folder / "runner.exe"
+                    runner = folder / f"runner{variant}.exe"
                 else:
                     command = [ld64, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
                                "-no_uuid", "-e", public, "-u", public, "-o", probe, archive]
@@ -156,18 +164,24 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                 require(before == code[:call] and after == code[call + width:],
                         f"{target}: instructions outside the call relocation differ from the archive")
                 operations = fr.chunks(probe, entry, code, isa, objdump)
-                require(models.setdefault(isa, (operations, delta)) == (operations, delta),
-                        f"{target}: Fr canonical image or callee placement differs within its ISA")
                 check_callee(probe, os_name, isa, entry + delta, fr_models[isa])
                 tail = {}
                 if isa == "riscv64":
+                    tail["object_return_fetch_suffix"] = object_suffix.hex()
                     tail["relink_return_fetch_suffix"] = fr.elf_executable_bytes(probe, entry + size, 2).hex()
+                    require(tail["object_return_fetch_suffix"] == tail["relink_return_fetch_suffix"],
+                            f"{target}: object return fetch suffix differs from relink")
                 if runner is not None:
                     actual, actual_code, actual_delta = check_linked(runner, os_name, isa, nm)
                     require((actual_code, actual_delta) == (code, delta), f"{target}: runner differs from relink")
                     check_callee(runner, os_name, isa, actual + delta, fr_models[isa])
                     if isa == "riscv64":
                         tail["runner_return_fetch_suffix"] = fr.elf_executable_bytes(runner, actual + size, 2).hex()
+                        require(tail["runner_return_fetch_suffix"] == tail["relink_return_fetch_suffix"],
+                                f"{target}: runner return fetch suffix differs from relink")
+                model = (operations, delta, tail.get("relink_return_fetch_suffix"))
+                require(models.setdefault(isa, model) == model,
+                        f"{target}: Fr canonical image or callee placement differs within its ISA")
                 receipts[target] = {
                     "archive_member_entry": member, "object_sha256": digest(standalone),
                     "archive_sha256": digest(raw_archive), "relink_sha256": digest(probe.read_bytes()),
@@ -181,11 +195,14 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
 def image_source(models):
     source = ["namespace Crypto.Kzg.FrCanonical"]
     for isa, (name, _, _, call, _) in LAYOUT.items():
-        code, delta = models[isa]
+        code, delta, suffix = models[isa]
         source += ["", f"def {name}FrMulDelta : Int := {delta}", f"def {name}CallOffset : Nat := {call}",
                    f"def {name}Instructions : List (Array UInt8) := ["]
         rows = ["  #[" + ", ".join(f"0x{b:02x}" for b in instruction) + "]" for instruction in code]
         source += [",\n".join(rows), "]"]
+        if suffix is not None:
+            data = ", ".join(f"0x{b:02x}" for b in bytes.fromhex(suffix))
+            source += [f"def {name}FetchSuffix : Array UInt8 := #[{data}]"]
     return "\n".join(source + ["", "end Crypto.Kzg.FrCanonical", ""])
 
 

@@ -91,17 +91,17 @@ theorem window {r : Region} {a : Authority} (write : Bool) (valid : r.Valid)
   exact access _ (caller_region_contains_offset _ valid _ (by omega))
 
 private theorem stack_write {base : Val} (c : Invocation base) (off width : Nat) (fits : off + width ≤ 136) :
-    DataPermitted c.authority ⟨true, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ := by
+    DataPermitted c.serialAuthority ⟨true, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ := by
   have valid := c.stackValid
   have owned : (ownedStack c.cpu).Valid := by
     change (wideStack c.cpu).base.toNat + 144 ≤ 2 ^ 64 at valid
     change (wideStack c.cpu).base.toNat + 136 ≤ 2 ^ 64
     omega
-  exact window true owned c.writeStack off width fits
+  exact window true owned c.serialWriteStack off width fits
 
 private theorem stack_read {base : Val} (c : Invocation base) (off width : Nat) (fits : off + width ≤ 144) :
-    DataPermitted c.authority ⟨false, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
-  window false c.stackValid c.readStack off width fits
+    DataPermitted c.serialAuthority ⟨false, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
+  window false c.stackValid (fun _ h => c.serialReadStack h) off width fits
 
 private theorem shifted (sp : Val) (off : Nat) (inside : off ≤ 136) :
     sp - BitVec.ofNat 64 off = sp - 136#64 + BitVec.ofNat 64 (136 - off) := by
@@ -122,7 +122,7 @@ private theorem literal_access (pc sp : Val) {e : Event} {a : DataAccess}
     (seen : e ∈ literalEvents pc sp) (member : a ∈ e.2.2) :
     ∃ off : Nat, off + 8 ≤ 32 ∧ a = ⟨true, sp + BitVec.ofNat 64 off, 8⟩ := by
   simp only [literalEvents, List.mem_cons, List.not_mem_nil, or_false] at seen
-  rcases seen with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases seen with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · cases member
   · obtain rfl := List.mem_singleton.mp member; exact ⟨8, by decide, rfl⟩
   · obtain rfl := List.mem_singleton.mp member; exact ⟨16, by decide, rfl⟩
@@ -130,8 +130,9 @@ private theorem literal_access (pc sp : Val) {e : Event} {a : DataAccess}
   · cases member
   · obtain rfl := List.mem_singleton.mp member; exact ⟨0, by decide, by simp⟩
   · cases member
+  · cases member
 
-theorem Invocation.prefix_grants {base : Val} (c : Invocation base) : DataGrants c.authority beforeCall c.cpu := by
+theorem Invocation.prefix_grants {base : Val} (c : Invocation base) : DataGrants c.serialAuthority beforeCall c.cpu := by
   apply grants_from_observations _ _ _ ?_ (supported_code prefix_checked)
   intro e seen a member p byte
   rw [prefix_events _ c.live, prefixEvents] at seen
@@ -149,21 +150,27 @@ theorem Invocation.prefix_grants {base : Val} (c : Invocation base) : DataGrants
     rw [atStack, location, BitVec.add_assoc, ← BitVec.ofNat_add] at byte ⊢
     exact stack_write c _ 8 (by omega) p byte
 
-theorem Invocation.wrapperCode {base : Val} (c : Invocation base) : CodeAuthority x86Instructions base c.authority :=
-  ⟨fun n fits => c.codeRights _ (caller_region_contains_offset _ c.codeValid n fits), c.codeReadOnly⟩
+theorem Invocation.wrapperCode {base : Val} (c : Invocation base) : CodeAuthority x86Instructions base c.serialAuthority :=
+  ⟨fun n fits =>
+    let h := caller_region_contains_offset _ c.codeValid n fits
+    let g := c.codeRights _ h
+    ⟨g.1, g.2, .inl h⟩, c.serialReadOnly⟩
 
 theorem Invocation.multiplyCode {base : Val} (c : Invocation base) :
-    Crypto.Poly1305.X86_64.CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.authority :=
-  ⟨fun n fits => c.calleeRights _ (caller_region_contains_offset _ c.calleeValid n fits), c.codeReadOnly⟩
+    Crypto.Poly1305.X86_64.CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.serialAuthority :=
+  ⟨fun n fits =>
+    let h := caller_region_contains_offset _ c.calleeValid n fits
+    let g := c.calleeRights _ h
+    ⟨g.1, g.2, .inr h⟩, c.serialReadOnly⟩
 
 theorem Invocation.call_grants {base : Val} (c : Invocation base) :
-    PermittedAccesses c.authority (entered c.cpu) call [⟨true, (entered c.cpu).regs.get .rsp - 8#64, 8⟩] := by
+    PermittedAccesses c.serialAuthority (entered c.cpu) call [⟨true, (entered c.cpu).regs.get .rsp - 8#64, 8⟩] := by
   have start := entry_ready c.cpu c.live
   constructor
   · rintro _ ⟨i, fit, rfl⟩
     change i < 5 at fit
     rw [start.pc, c.pc, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact c.wrapperCode.code _ (by change 42 + i < 62; omega)
+    exact c.wrapperCode.code _ (by change 45 + i < 65; omega)
   · intro a member p byte
     obtain rfl := List.mem_singleton.mp member
     have callSlot : locals c.cpu - 8#64 = nestedEntry c.cpu := by
@@ -172,17 +179,17 @@ theorem Invocation.call_grants {base : Val} (c : Invocation base) :
     exact stack_write c 40 8 (by decide) p byte
 
 theorem Invocation.inner_grants {base : Val} (c : Invocation base) :
-    CallGrants c.authority (multiplyBase base) (called c.cpu) := by
+    CallGrants c.serialAuthority (multiplyBase base) (called c.cpu) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro off n fits
     rw [c.ready.left]
-    exact window false c.inputValid c.readInput off n fits
+    exact window false c.inputValid c.serialReadInput off n fits
   · intro off n fits
     rw [c.ready.right, local_address, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact stack_read c _ n (by omega)
   · intro off n fits
     rw [c.ready.destination]
-    exact window true c.outputValid c.writeOutput off n fits
+    exact window true c.outputValid c.serialWriteOutput off n fits
   · intro off fits
     rw [c.ready.saved_base]
     exact stack_read c off 8 (by omega)
@@ -195,12 +202,12 @@ theorem Invocation.inner_grants {base : Val} (c : Invocation base) :
     have span : (off - Crypto.Kzg.FrMul.x86ModulusOffset) + n ≤ (constantsRegion base).bytes := by
       change _ ≤ 40
       omega
-    have access := window false c.constantsValid c.readConstants (off - Crypto.Kzg.FrMul.x86ModulusOffset) n span
+    have access := window false c.constantsValid c.serialReadConstants (off - Crypto.Kzg.FrMul.x86ModulusOffset) n span
     simpa only [constantsRegion, Crypto.Kzg.FrMul.X86_64.poolRegion, BitVec.add_assoc, ← BitVec.ofNat_add,
       Nat.add_sub_of_le floor] using access
 
 theorem Invocation.tail_grants {base : Val} (c : Invocation base) :
-    DataGrants c.authority afterCall (multiplied c.cpu) := by
+    DataGrants c.serialAuthority afterCall (multiplied c.cpu) := by
   apply grants_from_observations _ _ _ ?_ (supported_code suffix_checked)
   intro e seen a member p byte
   rw [tail_events _ c.mul_result.live, suffixEvents] at seen

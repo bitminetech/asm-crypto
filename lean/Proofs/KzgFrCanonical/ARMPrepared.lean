@@ -12,11 +12,11 @@ def called (s : State) : State := runDecoded [call] (entered s)
 
 structure CallReady {base : Word} (c : Invocation base) : Prop where
   code : (called c.cpu).pc = multiplyBase base
-  link : (called c.cpu).readReg64 .lr = base + 52#64
+  link : (called c.cpu).readReg64 .lr = base + 56#64
   stack : (called c.cpu).sp = locals c.cpu
-  src : (called c.cpu).readReg64 .x1 = (inputRegion c.cpu).base
-  dst : (called c.cpu).readReg64 .x0 = (outputRegion c.cpu).base
-  data : (called c.cpu).readReg64 .x2 = locals c.cpu
+  src : (called c.cpu).readReg64 .x0 = (inputRegion c.cpu).base
+  dst : (called c.cpu).readReg64 .x2 = (outputRegion c.cpu).base
+  data : (called c.cpu).readReg64 .x1 = locals c.cpu
   literal : readLimbs (called c.cpu).mem (locals c.cpu) = (⟨1, 0, 0, 0⟩ : Words)
   memory : (called c.cpu).mem = writeWords (frameMem c.cpu 96#64) (locals c.cpu) oneWord 4
   live : (called c.cpu).status = .Running
@@ -59,7 +59,7 @@ theorem call_ready {base : Word} (c : Invocation base) : CallReady c := by
   have atCall : current.pc = base + BitVec.ofNat 64 arm64CallOffset := by
     rw [show current.pc = _ from entry.pc, c.pc]
     rfl
-  have jump : called c.cpu = (current.writeReg64 .lr (base + 52#64)).setPC (multiplyBase base) := by
+  have jump : called c.cpu = (current.writeReg64 .lr (base + 56#64)).setPC (multiplyBase base) := by
     rw [called]
     exact call_effect base current atCall
   constructor
@@ -67,9 +67,9 @@ theorem call_ready {base : Word} (c : Invocation base) : CallReady c := by
   · rfl
   · simp [State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
   · exact (branch_stack _ _ _).trans entry.stack
-  · exact (branch_reg _ _ _ 1 (by decide)).trans entry.source
-  · exact (branch_reg _ _ _ 0 (by decide)).trans entry.destination
-  · exact (branch_reg _ _ _ 2 (by decide)).trans entry.multiplier
+  · exact (branch_reg _ _ _ 0 (by decide)).trans entry.source
+  · exact (branch_reg _ _ _ 2 (by decide)).trans entry.destination
+  · exact (branch_reg _ _ _ 1 (by decide)).trans entry.multiplier
   · rw [branch_mem]
     exact entry.value
   · exact (branch_mem _ _ _).trans (entered_mem c.cpu)

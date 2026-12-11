@@ -13,7 +13,8 @@ def placeOne : List Instr :=
    .moveWide .W64 .MOVZ .x9 1 0,
    .stp .W64 .x9 .xzr (.Offset .sp 0),
    .stp .W64 .xzr .xzr (.Offset .sp 16),
-   .addSubImm .W64 .ADD .x2 .sp 0 false]
+   .addSubImm .W64 .ADD .x2 .x1 0 false,
+   .addSubImm .W64 .ADD .x1 .sp 0 false]
 
 def beforeCall : List Instr := saveCode 96 ++ placeOne
 def call : Instr := .bl (BitVec.ofInt 64 (arm64FrMulDelta - arm64CallOffset))
@@ -27,7 +28,7 @@ theorem exact_program : arm64Instructions.mapM Crypto.Keccak256.ARM64.decodeChun
 
 theorem call_effect (base : BitVec 64) (s : Arm64.State)
     (pc : s.pc = base + BitVec.ofNat 64 arm64CallOffset) :
-    runDecoded [call] s = (s.writeReg64 .lr (base + 52#64)).setPC
+    runDecoded [call] s = (s.writeReg64 .lr (base + 56#64)).setPC
       (base + BitVec.ofInt 64 arm64FrMulDelta) := by
   simp [runDecoded, call, Arm64.execInstWithSvc, Arm64.State.advancePC, Arm64.State.setPC, pc,
     arm64CallOffset, arm64FrMulDelta, BitVec.add_assoc]

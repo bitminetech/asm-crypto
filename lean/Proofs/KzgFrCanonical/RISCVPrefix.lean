@@ -89,19 +89,19 @@ theorem Invocation.prefix_grants {base : Addr} (c : Invocation base) : DataGrant
   exact ⟨prologue_grants c, (frame_enter c.cpu).symm ▸ literal_grants c⟩
 
 theorem prefix_checked : checkFragment riscvInstructions 0 beforeCall = true := by decide +kernel
-theorem suffix_checked : checkFragment riscvInstructions 44 afterCall = true := by decide +kernel
+theorem suffix_checked : checkFragment riscvInstructions 46 afterCall = true := by decide +kernel
 
 structure Prepared (s : CPU) (base : Addr) : Prop where
   pc : (called s).pc = multiplyBase base
   link : (called s).reg 1#5 = continueAt base
   sp : (called s).reg 2#5 = frameBase s
-  left : (called s).reg 11#5 = s.reg 11#5
-  right : (called s).reg 12#5 = frameBase s
-  output : (called s).reg 10#5 = s.reg 10#5
+  left : (called s).reg 10#5 = s.reg 10#5
+  right : (called s).reg 11#5 = frameBase s
+  output : (called s).reg 12#5 = s.reg 11#5
   memory : (called s).mem = writeWords (frameMemory s) (frameBase s) oneWord 4
 
-theorem at_call {base : Addr} (c : Invocation base) : (entered c.cpu).pc = base + 40#64 := by
-  change c.cpu.pc + 28#64 + 12#64 = _
+theorem at_call {base : Addr} (c : Invocation base) : (entered c.cpu).pc = base + 42#64 := by
+  change c.cpu.pc + 28#64 + 14#64 = _
   rw [c.pc, BitVec.add_assoc]
   rfl
 

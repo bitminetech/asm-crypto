@@ -14,8 +14,8 @@ open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
 
 abbrev MulCPU := Crypto.Kzg.FrMul.X86_64.Inputs
 
-def inputRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 32⟩
-def outputRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 32⟩
+def inputRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 32⟩
+def outputRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 32⟩
 def linkageRegion (s : Cpu) : Region := ⟨stack s, 8⟩
 def ownedStack (s : Cpu) : Region := ⟨(wideStack s).base, 136⟩
 def codeRegion (base : Val) : Region := ⟨base, byteLength x86Instructions⟩
@@ -25,7 +25,7 @@ def constantsRegion (base : Val) := Crypto.Kzg.FrMul.X86_64.poolRegion (multiply
 def scope (base : Val) (s : Cpu) : BorrowScope where
   shared p := (codeRegion base).Contains p ∨ (multiplyCodeRegion base).Contains p ∨
     (constantsRegion base).Contains p ∨ (linkageRegion s).Contains p ∨
-      ((inputRegion s).Contains p ∧ ¬(outputRegion s).Contains p)
+      (inputRegion s).Contains p
   exclusive p := (ownedStack s).Contains p ∨ (outputRegion s).Contains p
 
 structure Invocation (base : Val) where
@@ -45,6 +45,7 @@ structure Invocation (base : Val) where
   inputValid : (inputRegion cpu).Valid
   outputValid : (outputRegion cpu).Valid
   constantsValid : (constantsRegion base).Valid
+  outputInput : (outputRegion cpu).Disjoint (inputRegion cpu)
   stackInput : (wideStack cpu).Disjoint (inputRegion cpu)
   stackOutput : (wideStack cpu).Disjoint (outputRegion cpu)
   stackConstants : (wideStack cpu).Disjoint (constantsRegion base)
@@ -55,7 +56,6 @@ structure Invocation (base : Val) where
   outputConstants : (outputRegion cpu).Disjoint (constantsRegion base)
   codeRights : ∀ p, (codeRegion base).Contains p → canonical p = true ∧ authority.executable p
   calleeRights : ∀ p, (multiplyCodeRegion base).Contains p → canonical p = true ∧ authority.executable p
-  codeReadOnly : ∀ p, authority.executable p → ¬authority.writable p
   readInput : ∀ p, (inputRegion cpu).Contains p → canonical p = true ∧ authority.readable p
   readConstants : ∀ p, (constantsRegion base).Contains p → canonical p = true ∧ authority.readable p
   readStack : ∀ p, (wideStack cpu).Contains p → canonical p = true ∧ authority.readable p
@@ -65,9 +65,69 @@ structure Invocation (base : Val) where
   modulusImage : Crypto.Kzg.FrMul.pack (Crypto.Kzg.FrMul.X86_64.correctionConstants cpu (multiplyBase base)) = modulus
   inverseImage : Crypto.Kzg.FrMul.X86_64.constantWord cpu (multiplyBase base) 32 = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
 
-structure BorrowedInvocation (base : Val) where
-  serial : Invocation base
-  permissions : ScopedAuthority (scope base serial.cpu) serial.authority
+def Invocation.serialAuthority {base : Val} (c : Invocation base) : Authority where
+  readable p := c.authority.readable p ∧ (scope base c.cpu).protected p
+  writable p := c.authority.writable p ∧ (scope base c.cpu).exclusive p
+  executable p := c.authority.executable p ∧
+    ((codeRegion base).Contains p ∨ (multiplyCodeRegion base).Contains p)
+
+theorem Invocation.serialScope {base : Val} (c : Invocation base) :
+    ScopedAuthority (scope base c.cpu) c.serialAuthority :=
+  ⟨fun _ h => h.2, fun _ h => h.2, fun _ h =>
+    .inl (h.2.elim Or.inl (fun callee => .inr (.inl callee)))⟩
+
+private theorem wide_of_owned {s : Cpu} {p : Val} (h : (ownedStack s).Contains p) :
+    (wideStack s).Contains p := by
+  change (wideStack s).base.toNat ≤ p.toNat ∧ p.toNat < (wideStack s).base.toNat + 136 at h
+  change (wideStack s).base.toNat ≤ p.toNat ∧ p.toNat < (wideStack s).base.toNat + 144
+  omega
+
+theorem Invocation.serialReadOnly {base : Val} (c : Invocation base) :
+    ∀ p, c.serialAuthority.executable p → ¬c.serialAuthority.writable p := by
+  intro p execute write
+  rcases execute.2 with wrapper | callee <;> rcases write.2 with stack | output
+  · exact c.stackCode p ⟨wide_of_owned stack, wrapper⟩
+  · exact c.outputCode p ⟨output, wrapper⟩
+  · exact c.stackCallee p ⟨wide_of_owned stack, callee⟩
+  · exact c.outputCallee p ⟨output, callee⟩
+
+theorem Invocation.serialReadStack {base : Val} (c : Invocation base) {p : Val}
+    (inside : (wideStack c.cpu).Contains p) : canonical p = true ∧ c.serialAuthority.readable p := by
+  have grant := c.readStack p inside
+  refine ⟨grant.1, grant.2, ?_⟩
+  have valid := c.stackValid
+  change (wideStack c.cpu).base.toNat + 144 ≤ 2 ^ 64 at valid
+  change (wideStack c.cpu).base.toNat ≤ p.toNat ∧
+    p.toNat < (wideStack c.cpu).base.toNat + 144 at inside
+  by_cases below : p.toNat < (wideStack c.cpu).base.toNat + 136
+  · exact .inr (.inl ⟨inside.1, below⟩)
+  · refine .inl (.inr (.inr (.inr (.inl ?_))))
+    have sp : stack c.cpu = (wideStack c.cpu).base + 136#64 := (BitVec.sub_add_cancel _ _).symm
+    change (stack c.cpu).toNat ≤ p.toNat ∧ p.toNat < (stack c.cpu).toNat + 8
+    rw [sp, BitVec.toNat_add, Nat.mod_eq_of_lt (by change _ + 136 < 2 ^ 64; omega)]
+    change (wideStack c.cpu).base.toNat + 136 ≤ p.toNat ∧
+      p.toNat < (wideStack c.cpu).base.toNat + 136 + 8
+    omega
+
+theorem Invocation.serialWriteStack {base : Val} (c : Invocation base) (p : Val)
+    (inside : (ownedStack c.cpu).Contains p) : canonical p = true ∧ c.serialAuthority.writable p :=
+  let g := c.writeStack p inside
+  ⟨g.1, g.2, .inl inside⟩
+
+theorem Invocation.serialWriteOutput {base : Val} (c : Invocation base) (p : Val)
+    (inside : (outputRegion c.cpu).Contains p) : canonical p = true ∧ c.serialAuthority.writable p :=
+  let g := c.writeOutput p inside
+  ⟨g.1, g.2, .inr inside⟩
+
+theorem Invocation.serialReadInput {base : Val} (c : Invocation base) (p : Val)
+    (inside : (inputRegion c.cpu).Contains p) : canonical p = true ∧ c.serialAuthority.readable p :=
+  let g := c.readInput p inside
+  ⟨g.1, g.2, .inl (.inr (.inr (.inr (.inr inside))))⟩
+
+theorem Invocation.serialReadConstants {base : Val} (c : Invocation base) (p : Val)
+    (inside : (constantsRegion base).Contains p) : canonical p = true ∧ c.serialAuthority.readable p :=
+  let g := c.readConstants p inside
+  ⟨g.1, g.2, .inl (.inr (.inr (.inl inside)))⟩
 
 theorem within (r : Region) (valid : r.Valid) (offset width : Nat) (nonempty : 0 < width)
     (fits : offset + width ≤ r.bytes) :
@@ -86,7 +146,7 @@ theorem Invocation.target {base : Val} (c : Invocation base) : canonical (multip
   simpa [multiplyCodeRegion, Crypto.Kzg.FrMul.X86_64.codeRegion] using valid
 
 theorem Invocation.nextCanonical {base : Val} (c : Invocation base) : canonical (continueAt base) = true :=
-  (c.codeRights _ (caller_region_contains_offset _ c.codeValid 47 (by change 47 < byteLength x86Instructions; decide +kernel))).1
+  (c.codeRights _ (caller_region_contains_offset _ c.codeValid 50 (by change 50 < byteLength x86Instructions; decide +kernel))).1
 
 theorem Invocation.ready {base : Val} (c : Invocation base) : CallReady base c.cpu :=
   call_ready c.cpu c.pc c.live c.target

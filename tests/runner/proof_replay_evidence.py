@@ -407,11 +407,6 @@ RECIPES = {
         "lean/Proofs/KzgShiftVals/Vectors.lean",
         "tests/runner/lean/CheckKzgShiftVals.lean",
     ),
-    "kzg-fr-canonical": (
-        "Proofs.KzgFrCanonicalEqual",
-        "tests/runner/lean/KzgFrCanonicalVectors.lean",
-        "tests/runner/lean/CheckKzgFrCanonical.lean",
-    ),
     "kzg-fr-from-bytes": (
         "Proofs.KzgFrFromBytes",
         "tests/runner/lean/KzgFrFromBytesVectors.lean",

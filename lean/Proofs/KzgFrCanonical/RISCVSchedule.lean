@@ -61,12 +61,13 @@ theorem code_frame {bytes : List (Array UInt8)} {base : Addr} {P : Addr → Prop
 
 theorem Path.scheduled {base : Addr} {c : Invocation base} {early body suffix : List (List Access)}
     (path : Path c early body suffix) (env : c.Environment)
-    (permitted : ScopedPermissions (scope base c.cpu) c.cpu.mem) :
+    (accesses : ∀ e ∈ early ++ body ++ suffix, ∀ access ∈ e,
+      CallAccess (scope base c.cpu) (memoryEvent access)) :
     ∃ out, SailExecution c env (early ++ body ++ suffix) out ∧
       BorrowAgreement (scope base c.cpu).protected (finished c.cpu) out.1 := by
-  have a (e) (h : e ∈ early) := path.allowed permitted e (List.mem_append_left _ (List.mem_append_left _ h))
-  have b (e) (h : e ∈ body) := path.allowed permitted e (List.mem_append_left _ (List.mem_append_right _ h))
-  have d (e) (h : e ∈ suffix) := path.allowed permitted e (List.mem_append_right _ h)
+  have a (e) (h : e ∈ early) := accesses e (List.mem_append_left _ (List.mem_append_left _ h))
+  have b (e) (h : e ∈ body) := accesses e (List.mem_append_left _ (List.mem_append_right _ h))
+  have d (e) (h : e ∈ suffix) := accesses e (List.mem_append_right _ h)
   have owned (i : Image) (j : Nat) (within : j < byteLength i.bytes) :=
     c.image_held i j (by omega)
   obtain ⟨s₁, first, e₁⟩ := path.wrapper.scheduled env.schedule 0 (BorrowAgreement.refl _ _)

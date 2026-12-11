@@ -16,6 +16,7 @@ open EthLib.Base.ByteOrder (ofLE toLE)
 abbrev encode (w : Words) := toLE 32 w.value
 
 structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
+  returnStatus : out.reg 10 = 0
   bytes : encode (readLimbs out.mem (outputRegion c.cpu).base) =
     referenceBytes (encode (readLimbs c.cpu.mem (inputRegion c.cpu).base))
   pc : out.pc = c.cpu.reg 1#5
@@ -58,7 +59,7 @@ private theorem saved_byte {base : Addr} (c : Invocation base) (w : Words)
   have numerical : ((frameBase c.cpu + BitVec.ofNat 64 off) - frameBase c.cpu).toNat = off := by
     rw [address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : off < 2 ^ 64)]
   rw [returned.memory, writeLimbs]
-  have output : (called c.cpu).reg 10 = (outputRegion c.cpu).base := (prepared c).output
+  have output : (called c.cpu).reg 12 = (outputRegion c.cpu).base := (prepared c).output
   rw [output, writeWords_outside _ _ _ _ _ past,
     save_outside _ c.nested_region.1 _ membership.1, (prepared c).memory,
     writeWords_outside _ _ _ _ _ (by omega)]
@@ -108,8 +109,8 @@ private theorem serial_value {base : Addr} (c : Invocation base) (out : Words)
     encode out = referenceBytes (encode (readLimbs c.cpu.mem (inputRegion c.cpu).base)) := by
   let prep := prepared c
   have preserved := c.preserved_limbs (inputRegion c.cpu) (by change 32 ≤ 32; decide) c.inputValid c.stackInput
-  have left : (called c.cpu).reg 11 = (inputRegion c.cpu).base := prep.left
-  have right : (called c.cpu).reg 12 = frameBase c.cpu := prep.right
+  have left : (called c.cpu).reg 10 = (inputRegion c.cpu).base := prep.left
+  have right : (called c.cpu).reg 11 = frameBase c.cpu := prep.right
   have operand : readLimbs (Crypto.Kzg.FrMul.RISCV64.savedMemory (called c.cpu)) (frameBase c.cpu) =
       (⟨1#64, 0#64, 0#64, 0#64⟩ : Words) := by
     have slots := literal_region c
@@ -118,12 +119,14 @@ private theorem serial_value {base : Addr} (c : Invocation base) (out : Words)
     exact keep.trans prep.literal_words
   have result := returned.refer
   rw [left, right, preserved, operand] at result
-  unfold encode referenceBytes
+  rw [← multiply_one]
+  unfold encode Crypto.Kzg.FrMul.referenceBytes
   rw [result, Crypto.Kzg.FrMul.referenceValue, EthLib.Base.ByteOrder.ofLE_toLE]
   have cap : (readLimbs c.cpu.mem (inputRegion c.cpu).base).value < 256 ^ 32 :=
     (readLimbs c.cpu.mem (inputRegion c.cpu).base).value_lt
   have one : (⟨1#64, 0#64, 0#64, 0#64⟩ : Words).value = 1 := by decide +kernel
-  rw [Nat.mod_eq_of_lt cap, one, Nat.mul_one]
+  rw [Nat.mod_eq_of_lt cap, one]
+  rfl
 
 attribute [local irreducible] called multiplied finished
 
@@ -133,7 +136,7 @@ private theorem result_words {base : Addr} (c : Invocation base) {out : CPU} {w 
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) w)
     (same : BorrowAgreement (scope base c.cpu).protected (finished c.cpu) out) :
     readLimbs out.mem (outputRegion c.cpu).base = w := by
-  have address : (called c.cpu).reg 10 = (outputRegion c.cpu).base := (prepared c).output
+  have address : (called c.cpu).reg 12 = (outputRegion c.cpu).base := (prepared c).output
   have word (i : Fin 4) :
       out.mem.read64 ((outputRegion c.cpu).base + BitVec.ofNat 64 (8 * i.val)) = wordAt w i.val := by
     have held (j : Fin 8) : (scope base c.cpu).protected
@@ -181,7 +184,7 @@ theorem outside_writes {base : Addr} (c : Invocation base) {w : Words}
   have noChild : ¬(Crypto.Kzg.FrMul.RISCV64.stackRegion (called c.cpu)).Contains p :=
     fun h => noStack (c.nested_region.2 p h)
   have noLocal : ¬(localRegion c.cpu).Contains p := fun h => noStack (c.local_region.2 p h)
-  have addr : (called c.cpu).reg 10 = (outputRegion c.cpu).base := (prepared c).output
+  have addr : (called c.cpu).reg 12 = (outputRegion c.cpu).base := (prepared c).output
   rw [c.finished_memory, returned.memory, addr, writeLimbs, writeWords_outside _ _ _ _ _
     (caller_outside_delta _ c.outputValid _ noOutput), save_outside _ c.nested_region.1 _ noChild]
   exact (prepared c).outside p (caller_outside_delta _ c.local_region.1 _ noLocal)
@@ -192,7 +195,10 @@ theorem result_of_schedule {base : Addr} (c : Invocation base) {out : CPU} {w : 
     (same : BorrowAgreement (scope base c.cpu).protected (finished c.cpu) out) : Result c out := by
   have output := (congrArg encode (result_words c returned same)).trans (serial_value c w returned)
   have reg (r : Reg) : out.reg r = (finished c.cpu).reg r := by simp only [CPU.reg, same.registers]
-  refine ⟨output, same.pc.symm.trans (c.return_pc w returned), (reg _).trans (c.finished_sp w returned),
+  have untouched : ∀ op ∈ afterCall, op.target ≠ some (10 : Reg) := by decide +kernel
+  have code : (finished c.cpu).reg 10 = (multiplied c.cpu).reg 10 :=
+    path.tail.keeps_register 10 untouched
+  refine ⟨(reg _).trans (code.trans returned.status), output, same.pc.symm.trans (c.return_pc w returned), (reg _).trans (c.finished_sp w returned),
     fun i => (reg _).trans (c.saved w returned i), fun r hit => (reg r).trans (preserved_fixed path r hit), ?_⟩
   intro p held outside
   exact (same.memory p held).symm.trans

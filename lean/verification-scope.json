@@ -14754,21 +14754,97 @@
         "theorems": {
           "crypto_kzg_fr_canonical": "Crypto.Kzg.FrCanonical.X86_64.kzg_fr_canonical.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_canonical"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_canonical": "lean/Proofs/KzgFrCanonical/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_canonical": "Crypto.Kzg.FrCanonical.ARM64.kzg_fr_canonical.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_canonical"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_canonical": "lean/Proofs/KzgFrCanonical/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_canonical": "Crypto.Kzg.FrCanonical.X86_64.kzg_fr_canonical.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_canonical"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_canonical": "lean/Proofs/KzgFrCanonical/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_canonical": "Crypto.Kzg.FrCanonical.ARM64.kzg_fr_canonical.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_canonical"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_canonical": "lean/Proofs/KzgFrCanonical/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_canonical": "Crypto.Kzg.FrCanonical.X86_64.kzg_fr_canonical.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_canonical"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_canonical": "lean/Proofs/KzgFrCanonical/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_canonical": "Crypto.Kzg.FrCanonical.ARM64.kzg_fr_canonical.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_canonical"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_canonical": "lean/Proofs/KzgFrCanonical/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_canonical": "Crypto.Kzg.FrCanonical.X86_64.kzg_fr_canonical.equal"
+        }
       }
     },
     "reference": {
       "entry": "Crypto.Kzg.FrCanonical.referenceBytes",
       "modules": [
-        "lean/Reference/KzgFrCanonical.lean"
+        "lean/Reference/KzgFrCanonical.lean",
+        "lean/Reference/KzgFrInverse.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream_entry": "EthLib.Cryptography.Bls.Fr.val"
     },
     "image": "lean/Models/KzgFrCanonicalImage.lean",
     "artifact_check": "tests/runner/check_kzg_fr_canonical_linked_images.py",
-    "runtime_binding": "The caller lends a readable 32-byte Fr input and a writable 32-byte result. Exact aliasing is supported through the result\u2019s exclusive borrow. The wrapper\u2019s linked direct call executes the checked Fr multiplication image with the literal 1 and the stable modulus and inverse. Active stack footprint is 128 bytes on ARM64, 144 bytes on x86-64 including the caller return address, and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s instruction-fetch suffix.",
+    "runtime_binding": "The caller lends a readable 32-byte unsigned Montgomery input over the full unsigned 256-bit range and a disjoint writable 32-byte scalar result. The checked direct call targets Fr multiplication with the literal 1 and the image-bound modulus and inverse. The stack footprint is 128 bytes on ARM64, 144 bytes on x86-64 including the caller return address, and 224 bytes on RV64. RV64 pins both executable return-fetch suffixes and verifies the actual scheduled Sail execution and preservation of system registers.",
     "expected_manifest_variable": "KZG_FR_CANONICAL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_CANONICAL_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-canonical.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-canonical.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgFrCanonical.lean"
   },
   "bls_fp_to_bytes_equal": {
     "proof_id": "equal",

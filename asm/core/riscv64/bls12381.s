@@ -4035,27 +4035,31 @@ LOCAL_FUNCTION crypto_kzg_fr_from_u64
     LEAVE   32
 END_FUNCTION crypto_kzg_fr_from_u64
 
-/* crypto_kzg_fr_canonical(result, a): the value of a (Fr.val) as 4 little-endian limbs. result may be a. */
+/* crypto_kzg_fr_canonical(a, result): write the four little-endian Fr.val limbs. */
 LOCAL_FUNCTION crypto_kzg_fr_canonical
-    ENTER   64
-    COPY    sp, 32, a1, 0, 32
+    ENTER   32
     li      t0, 1
     sd      t0, 0(sp)
     sd      zero, 8(sp)
     sd      zero, 16(sp)
     sd      zero, 24(sp)
-    mv      a2, a0
-    addi    a0, sp, 32
+    mv      a2, a1
     mv      a1, sp                          # a * 1 / 2^256
     call    crypto_kzg_fr_mul
-    LEAVE   64
+    LEAVE   32
 END_FUNCTION crypto_kzg_fr_canonical
+
+/* Preserve the downstream constant-pool displacements. */
+    .rept 13
+    c.nop
+    .endr
 
 /* crypto_kzg_fr_to_bytes(bytes, a): the 32 big-endian bytes of a (blsFieldToBytes). */
 LOCAL_FUNCTION crypto_kzg_fr_to_bytes
     ENTER   32
     mv      s1, a0
-    mv      a0, sp
+    mv      a0, a1
+    mv      a1, sp
     call    crypto_kzg_fr_canonical
     .irp i, 0, 1, 2, 3
     ld      t0, 8*\i(sp)
@@ -4691,9 +4695,9 @@ LOCAL_FUNCTION crypto_kzg_g1_lincomb
     mv      s5, a4                          # work: the values
     beqz    s4, 8f
     li      s6, 0                           # vals = the values of the scalars
-1:  slli    a1, s6, 5
-    add     a0, s5, a1
-    add     a1, s3, a1
+1:  slli    a0, s6, 5
+    add     a1, s5, a0
+    add     a0, s3, a0
     call    crypto_kzg_fr_canonical
     addi    s6, s6, 1
     bltu    s6, s4, 1b
@@ -5109,16 +5113,16 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     mv      s2, a1
     mv      s3, a2
     addi    s4, s2, VI_PAIRS                # pair 1: (C - [y], -[1])
-    C2      crypto_kzg_fr_neg, s2, VI_Y, s2, VI_K
-    C2      crypto_kzg_fr_canonical, s2, VI_K, s2, VI_K
+    C2      crypto_kzg_fr_neg, s2, VI_Y, s2, VI_WORK
+    C2      crypto_kzg_fr_canonical, s2, VI_WORK, s2, VI_K
     G1_GEN  s4, 8
     C3      crypto_bls_g1_mul, s4, 8, s2, VI_K, s2, VI_WORK
     G3      crypto_bls_g1_add, s2, VI_C, s2, VI_WORK, s4, 8
     G2_GEN  s4, 152
     C2      crypto_bls_fp2_neg_legacy, s4, 152+96, s4, 152+96
     COPY    s4, 440, s2, VI_P, BLS_G1       # pair 2: (proof, [s] - [z])
-    C2      crypto_kzg_fr_neg, s2, VI_Z, s2, VI_K
-    C2      crypto_kzg_fr_canonical, s2, VI_K, s2, VI_K
+    C2      crypto_kzg_fr_neg, s2, VI_Z, s2, VI_WORK
+    C2      crypto_kzg_fr_canonical, s2, VI_WORK, s2, VI_K
     G2_GEN  s4, 584
     C3      crypto_bls_g2_mul, s4, 584, s4, 584, s2, VI_K
     C3      crypto_bls_g2_add, s1, 0, s4, 584, s4, 584
@@ -5542,11 +5546,11 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     add     s2, s5, t0                      # the blobs are done: s2 is the k area
     li      s8, 0
 35: bgeu    s8, s7, 36f
-    mv      a1, s2
+    addi    a1, s2, (VBB_TMP - VBB_K)
     slli    a0, s8, 5
     add     a0, s0, a0
     call    crypto_kzg_fr_neg
-    C2      crypto_kzg_fr_canonical, s2, 0, s2, 0
+    C2      crypto_kzg_fr_canonical, s2, (VBB_TMP - VBB_K), s2, 0
     G1_GEN  s2, (VBB_TMP - VBB_K)
     C3      crypto_bls_g1_mul, s2, (VBB_TMP - VBB_K), s2, 0, s2, (VBB_PAIRS - VBB_K)
     li      t0, BLS_G1
@@ -5640,9 +5644,9 @@ LOCAL_FUNCTION crypto_kzg_g1_fft
     mul     s9, t1, t3
     add     s9, s1, s9
     mul     t4, s6, t2                      # root m r
-    addi    a0, s4, GF_K
-    slli    a1, t4, 5
-    add     a1, s3, a1
+    addi    a1, s4, GF_K
+    slli    a0, t4, 5
+    add     a0, s3, a0
     call    crypto_kzg_fr_canonical
     C3      crypto_bls_g1_mul, s9, 0, s4, GF_K, s4, GF_T
     G2      crypto_bls_g1_neg, s4, GF_T, s4, GF_N

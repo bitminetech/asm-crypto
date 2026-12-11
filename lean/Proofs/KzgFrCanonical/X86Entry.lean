@@ -40,11 +40,11 @@ def literalMemory (m : Mem) (address : Val) : Mem :=
 
 structure LiteralReady (s t : Cpu) : Prop where
   mem : t.mem = literalMemory s.mem (s.regs.get .rsp)
-  ptr : t.regs.get .rdx = s.regs.get .rsp
+  ptr : t.regs.get .rsi = s.regs.get .rsp
   stack : t.regs.get .rsp = s.regs.get .rsp
-  dst : t.regs.get .rdi = s.regs.get .rdi
-  src : t.regs.get .rsi = s.regs.get .rsi
-  pc : t.rip = s.rip + 28#64
+  dst : t.regs.get .rdx = s.regs.get .rsi
+  src : t.regs.get .rdi = s.regs.get .rdi
+  pc : t.rip = s.rip + 31#64
   live : t.ms = none
 
 set_option maxRecDepth 8192 in
@@ -52,11 +52,12 @@ set_option maxHeartbeats 2100000 in
 theorem literal_effect (s : Cpu) (live : s.ms = none) : LiteralReady s (execute placeOne s) := by
   have program :
       placeOne = [clear, saveWord .rsp 8 .rax 5, saveWord .rsp 16 .rax 5, saveWord .rsp 24 .rax 5,
-        increment, saveWord .rsp 0 .rax 4, ⟨.lea .q .rdx { base := some .rsp, disp := 0#64 }, 4⟩] := by rfl
+        increment, saveWord .rsp 0 .rax 4, ⟨.mov .q (.reg .rdx) (.reg .rsi), 3⟩,
+        ⟨.lea .q .rsi { base := some .rsp, disp := 0#64 }, 4⟩] := by rfl
   rw [program]
   constructor <;>
-    simp (config := {decide := true}) [execute, clear_effect, increment_effect, save_word_effect, lea_stack, live,
-      Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc, literalMemory]
+    simp (config := {decide := true}) [execute, clear_effect, increment_effect, save_word_effect, lea_stack, step_mov_reg_reg, Live, live,
+      Cpu.getReg, Value.trunc_q, Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc, literalMemory]
 
 open Crypto.X86_64 (Event)
 open Crypto.BlsFpNeg.X86_64 (localAccesses)
@@ -78,7 +79,8 @@ def literalEvents (pc sp : Val) : List Event :=
    (pc + 12#64, saveWord .rsp 24 .rax 5, [⟨true, sp + 24#64, 8⟩]),
    (pc + 17#64, increment, []),
    (pc + 20#64, saveWord .rsp 0 .rax 4, [⟨true, sp, 8⟩]),
-   (pc + 24#64, ⟨.lea .q .rdx { base := some .rsp, disp := 0#64 }, 4⟩, [])]
+   (pc + 24#64, ⟨.mov .q (.reg .rdx) (.reg .rsi), 3⟩, []),
+   (pc + 27#64, ⟨.lea .q .rsi { base := some .rsp, disp := 0#64 }, 4⟩, [])]
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 3000000 in
@@ -86,19 +88,22 @@ theorem literal_events (s : Cpu) (live : s.ms = none) :
     observations placeOne s = literalEvents s.rip (s.regs.get .rsp) := by
   have program :
       placeOne = [clear, saveWord .rsp 8 .rax 5, saveWord .rsp 16 .rax 5, saveWord .rsp 24 .rax 5,
-        increment, saveWord .rsp 0 .rax 4, ⟨.lea .q .rdx { base := some .rsp, disp := 0#64 }, 4⟩] := rfl
+        increment, saveWord .rsp 0 .rax 4, ⟨.mov .q (.reg .rdx) (.reg .rsi), 3⟩,
+        ⟨.lea .q .rsi { base := some .rsp, disp := 0#64 }, 4⟩] := rfl
   have clear_access (u : Cpu) : localAccesses u clear = some [] := rfl
   have add_access (u : Cpu) : localAccesses u increment = some [] := rfl
   have lea_access (u : Cpu) :
-      localAccesses u ⟨.lea .q .rdx { base := some .rsp, disp := 0#64 }, 4⟩ = some [] := rfl
+      localAccesses u ⟨.lea .q .rsi { base := some .rsp, disp := 0#64 }, 4⟩ = some [] := rfl
+  have mov_access (u : Cpu) :
+      localAccesses u ⟨.mov .q (.reg .rdx) (.reg .rsi), 3⟩ = some [] := rfl
   have save_access (u : Cpu) (off : Val) (len : Nat) :
       localAccesses u (saveWord .rsp off .rax len) = some [⟨true, u.regs.get .rsp + off, 8⟩] := by
     change Crypto.Poly1305.X86_64.localAccesses u (saveWord .rsp off .rax len) = _
     exact Crypto.Poly1305.X86_64.save_word_accesses _ _ _ _ _
   have add_zero (x : Val) : x + (0 : Val) = x := BitVec.add_zero x
   rw [program]
-  simp (config := {decide := true}) only [observations, literalEvents, clear_access, add_access, lea_access, save_access,
-    clear_effect, increment_effect, save_word_effect, live, Regs.get_set_ne, Regs.get_set_same,
+  simp (config := {decide := true}) only [observations, literalEvents, clear_access, add_access, lea_access, mov_access, save_access,
+    clear_effect, increment_effect, save_word_effect, step_mov_reg_reg, Live, live, Regs.get_set_ne, Regs.get_set_same,
     BitVec.add_assoc, BitVec.add_zero, add_zero, Option.getD_some]
   rfl
 

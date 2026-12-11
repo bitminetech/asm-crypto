@@ -25,25 +25,32 @@ def Image.bytes : Image → List (Array UInt8)
   | .canonical => riscvInstructions
   | .multiply => Crypto.Kzg.FrMul.riscvInstructions
 
+def Image.fetchSuffix : Image → Array UInt8
+  | .canonical => riscvFetchSuffix
+  | .multiply => Crypto.Kzg.FrMul.riscvFetchSuffix
+
 def imageRegion (base : Addr) (image : Image) : Region :=
   ⟨image.address base, byteLength image.bytes + 2⟩
 
 def stackRegion (s : CPU) : Region := ⟨s.reg 2#5 - 224#64, 224⟩
 def localRegion (s : CPU) : Region := ⟨frameBase s, 144⟩
-def inputRegion (s : CPU) : Region := ⟨s.reg 11#5, 32⟩
-def outputRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
+def inputRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
+def outputRegion (s : CPU) : Region := ⟨s.reg 11#5, 32⟩
 def constantRegion (base : Addr) : Region :=
   ⟨multiplyBase base + BitVec.ofNat 64 Crypto.Kzg.FrMul.riscvModulusOffset, 40⟩
 
 def scope (base : Addr) (s : CPU) : BorrowScope where
   shared p := (∃ image, (imageRegion base image).Contains p) ∨ (constantRegion base).Contains p ∨
-    ((inputRegion s).Contains p ∧ ¬(outputRegion s).Contains p)
+    (inputRegion s).Contains p
   exclusive p := (outputRegion s).Contains p ∨ (stackRegion s).Contains p
 
 structure Invocation (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   image : ∀ i : Image, loaded i.bytes (i.address base) cpu
+  fetchSuffix : ∀ (i : Image) (j : Fin 2),
+    cpu.mem.read8 (i.address base + BitVec.ofNat 64 (byteLength i.bytes + j.val)) =
+      i.fetchSuffix[j.val]!.toBitVec
   imageValid : ∀ i : Image, (imageRegion base i).Valid
   executable : ∀ i : Image, cpu.mem.canExec (i.address base) (byteLength i.bytes + 2) = true
   codeAlign : base.toNat % 2 = 0
@@ -58,6 +65,7 @@ structure Invocation (base : Addr) where
   inputValid : (inputRegion cpu).Valid
   outputValid : (outputRegion cpu).Valid
   constantValid : (constantRegion base).Valid
+  outputInput : (outputRegion cpu).Disjoint (inputRegion cpu)
   stackInput : (stackRegion cpu).Disjoint (inputRegion cpu)
   stackOutput : (stackRegion cpu).Disjoint (outputRegion cpu)
   scopeSeparated : ∀ p, (scope base cpu).shared p → ¬(scope base cpu).exclusive p
@@ -68,10 +76,6 @@ structure Invocation (base : Addr) where
   writeOutput : ∀ p, (outputRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   constants : readLimbs cpu.mem (constantRegion base).base = modulusWords
   inverse : cpu.mem.read64 ((constantRegion base).base + 32#64) = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
-
-structure BorrowedInvocation (base : Addr) where
-  serial : Invocation base
-  permissionScope : ScopedPermissions (scope base serial.cpu) serial.cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected

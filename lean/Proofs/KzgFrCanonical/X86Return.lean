@@ -107,6 +107,7 @@ structure ReturnFacts {base : Val} (c : Invocation base) : Prop where
   pc : (finished c.cpu).rip = c.cpu.mem.readSize .q (stack c.cpu)
   stack : (finished c.cpu).regs.get .rsp = stack c.cpu + 8#64
   live : (finished c.cpu).ms = none
+  resultStatus : (finished c.cpu).regs.get .rax = 0
   saved : ∀ i : Fin 6, (finished c.cpu).regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
 
 theorem Invocation.return_facts {base : Val} (c : Invocation base) : ReturnFacts c := by
@@ -124,7 +125,7 @@ theorem Invocation.return_facts {base : Val} (c : Invocation base) : ReturnFacts
   have shape : finished c.cpu = restoredState mid 40#64 4 :=
     return_run mid 40#64 4 c.mul_result.live canonicalLink
   obtain ⟨sp, ip, mem⟩ := restored_stack_and_link mid 40#64 4
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> rw [shape]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [shape]
   · exact mem
   · rw [ip, link]
     exact c.link_value
@@ -135,6 +136,11 @@ theorem Invocation.return_facts {base : Val} (c : Invocation base) : ReturnFacts
       rfl
     exact arithmetic.trans (congrArg (· + 8#64) link)
   · exact (restored_live _ _ _).trans c.mul_result.live
+  · have preserved : (restoredState mid 40#64 4).regs.get .rax = mid.regs.get .rax := by
+      simp [restoredState, Crypto.HMACSHA256.X86_64.readyReturn,
+        Crypto.HMACSHA256.X86_64.restoreSlot, Crypto.HMACSHA256.X86_64.returnSlots,
+        Crypto.HMACSHA256.X86_64.releaseFrame, Regs.get_set_ne]
+    exact preserved.trans c.mul_result.status
   · intro i
     rw [restored_register, saves]
     exact c.saved_value i

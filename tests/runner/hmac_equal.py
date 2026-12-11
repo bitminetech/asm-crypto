@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 from threading import Lock
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_hmac_linked_images import check as check_artifacts
@@ -2410,19 +2411,6 @@ KZG_BLOB_TO_POLY = Proof(
 )
 
 
-def check_kzg_fr_canonical_artifacts(build, nm, root):
-    from check_kzg_fr_canonical_linked_images import check
-    return check(build, nm, root)
-
-
-KZG_FR_CANONICAL = Proof(
-    "kzg-fr-canonical", "Kzg.FrCanonical", "docs/reference/kzg.md",
-    ("crypto_kzg_fr_canonical",), check_kzg_fr_canonical_artifacts, KECCAK.targets,
-    module="KzgFrCanonicalEqual", review_name="kzg-fr-canonical",
-    result_functions=KZG_FR_SUB.result_functions,
-)
-
-
 def check_kzg_challenge_artifacts(build, nm, root):
     from check_kzg_challenge_linked_images import check
     return check(build, nm, root)
@@ -2452,7 +2440,7 @@ def check_kzg_fr_canonical_artifacts(build, nm, root):
     return check(build, nm, root)
 
 
-KZG_FR_CANONICAL = Proof(
+KZG_FR_CANONICAL = KeccakProof(
     "kzg-fr-canonical", "Kzg.FrCanonical", "docs/reference/kzg.md",
     ("crypto_kzg_fr_canonical",), check_kzg_fr_canonical_artifacts, KECCAK.targets,
     module="KzgFrCanonicalEqual", review_name="kzg-fr-canonical",
@@ -2556,6 +2544,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedX25519Sub.lean").read_text()
     if proof.name == "x25519-add":
         return (ROOT / "tests/runner/lean/ExpectedX25519Add.lean").read_text()
+    if proof.name == "kzg-fr-canonical":
+        return (ROOT / "tests/runner/lean/ExpectedKzgFrCanonical.lean").read_text()
     if proof.name == "keccak-256":
         return (ROOT / "tests/runner/lean/ExpectedKeccak256.lean").read_text()
     if proof.name == "bls-fp-from-bytes64":
@@ -2860,7 +2850,34 @@ def replay_keys(root, proof, build=None):
     )
 
 
+def validate_canonical_requirements(root, proof):
+    doc = (root / proof.documentation).read_text(encoding="utf-8")
+    heading = "## Function `crypto_kzg_fr_canonical`\n"
+    if doc.count(heading) != 1:
+        raise ValueError("expected one canonicalization contract")
+    section = doc.split(heading, 1)[1].split("\n## ", 1)[0]
+    abi = section.split("### ABI\n", 1)[-1].strip().splitlines()
+    required = [
+        "- Role: L0.",
+        "- Symbol: `crypto_kzg_fr_canonical`.",
+        "- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).",
+        "- Argument order: `a`, `result`.",
+    ]
+    if abi != required or "crypto_kzg_fr_canonical(a, result) -> status" not in section:
+        raise ValueError("canonicalization ABI documentation differs")
+    if any(section.count(f"### {heading}\n") != 1 for heading in
+           ("Caller must", "Function does", "Function never", "Proofs")):
+        raise ValueError("incomplete canonicalization requirements")
+    scope = json.loads((root / "lean/verification-scope.json").read_text())["kzg_fr_canonical_equal"]
+    claims = {target: {"profile": binding["abi"], "theorems": binding["theorems"]}
+              for target, binding in scope["targets"].items()}
+    if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedKzgFrCanonical.lean":
+        raise ValueError("canonicalization proof scope differs")
+
+
 def manifest(root, proof=HMAC):
+    if proof.name == "kzg-fr-canonical":
+        validate_canonical_requirements(root, proof)
     gitlink = subprocess.check_output(["git", "-C", root, "ls-tree", "HEAD", "lean/Imports/arm64"], text=True).split()
     if len(gitlink) != 4 or gitlink[:2] != ["160000", "commit"]:
         raise ValueError("missing pinned ARM64 ISA model")
@@ -2961,33 +2978,70 @@ def sha512_final_bridge_checks():
     }
 
 
+def canonical_replay(root, build, selected_statement, reported, proof):
+    """Re-elaborate the selected statement and replay each audited root."""
+    if reported.get("replay_origin") is not None:
+        raise ValueError("canonicalization requires fresh replay")
+    suite = ROOT / "tests/runner/lean"
+    if not (root / "lean/Imports/sail-riscv-lean/README.md").is_file() and os.getenv("GITHUB_ACTIONS"):
+        subprocess.run(["git", "submodule", "update", "--init", "--recursive"], cwd=root, check=True)
+    if not (root / ".lake/packages/mathlib").is_dir() and os.getenv("GITHUB_ACTIONS"):
+        subprocess.run(["lake", "exe", "cache", "get"], cwd=root, check=True)
+    subprocess.run(["lake", "build", "+Proofs.KzgFrCanonicalEqual:olean", "+Proofs.SailClaimAudit:olean"],
+                   cwd=root, check=True)
+    with TemporaryDirectory(prefix="kzg-fr-canonical-replay-") as scratch:
+        output = Path(scratch)
+        statement = output / "ExpectedKzgFrCanonical.lean"
+        statement.write_text(selected_statement, encoding="utf-8")
+        lean = ["lake", "env", "lean", "--tstack=400000"]
+        subprocess.run([*lean, statement], cwd=root, check=True)
+        subprocess.run([*lean, suite / "KzgFrCanonicalVectors.lean"], cwd=root, check=True)
+        audit = output / "kzg-fr-canonical-axioms.log"
+        with audit.open("w", encoding="utf-8") as log:
+            subprocess.run([*lean, suite / "CheckKzgFrCanonical.lean"], cwd=root, stdout=log, check=True)
+        with (output / "kzg-fr-canonical-kernel.log").open("w", encoding="utf-8") as log:
+            for isa, module in (("ARM64", "ARMEqual"), ("X86_64", "X86Equal"), ("RISCV64", "RISCVEqual")):
+                claim, = (name for name in proof.theorems if isa in name.split("."))
+                subprocess.run([*lean, "--run", suite / "ReplayEqual.lean",
+                                f"Proofs.KzgFrCanonical.{module}", claim],
+                               cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
+        if evidence(root, build, output, proof) != reported:
+            raise ValueError("canonicalization supporting evidence differs from independent fresh checks")
+
+
 def evidence(root, build, output, proof=HMAC):
     audit = (output / f"{proof.name}-axioms.log").read_text().splitlines()
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"}:
         approved = {"propext", "Quot.sound", "Classical.choice"}
         for line in audit:
             if "AXIOMS PASS " in line:
                 match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
                 if match is None or set(match[1].split(", ")) != approved:
                     raise ValueError(f"{proof.name} axiom audit lists an unapproved set")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
         lines = kernel_log.splitlines()
         header = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
         if lines[::2] != [header] * len(proof.theorems) or lines[1::2] != [f"KERNEL PASS {name}" for name in replayed]:
             raise ValueError(f"{proof.name} fresh kernel replay must contain one run for each ISA")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
             raise ValueError(f"{proof.name} Sail claim audit differs")
+    if proof.name == "kzg-fr-canonical":
+        frames = [line.removeprefix("FPCR FRAME PASS ").split(":", 1)[0]
+                  for line in audit if line.startswith("FPCR FRAME PASS ")]
+        if sorted(frames) != ["Crypto.Kzg.FrCanonical.ARM64.FramedSchedule.preservesFPCR",
+                              "Crypto.Kzg.FrCanonical.ARM64.referenceWithFPCR"]:
+            raise ValueError("canonicalization requires both ARM64 FPCR frame audits")
     if proof.name == "ed25519-point-mul":
         prefix = "FPCR FRAME PASS "
         checked = [line[len(prefix):].split(":", 1)[0] for line in audit if line.startswith(prefix)]
@@ -3179,7 +3233,7 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
     replay = support.get("replay_origin")
     if replay is not None:
-        if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+        if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
             raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
@@ -3369,11 +3423,13 @@ def main():
         support = json.loads((args.evidence / proof.support).read_text())
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
-            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
-        elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "sha512-blocks", "sha512-final", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(root, args.build, args.evidence, proof):
+        elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "sha512-blocks", "sha512-final", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(root, args.build, args.evidence, proof):
             raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
+        if proof.name == "kzg-fr-canonical":
+            canonical_replay(root, args.build, selected["expected_statement"], support, proof)
         result = checked_receipt(root, args.build, selected, args.trusted_sha256, support, proof, index)
         if result != json.loads((args.evidence / proof.receipt).read_text()):
             raise ValueError(f"{proof.name} receipt differs from the trusted validation")
@@ -3415,7 +3471,7 @@ def main():
             # The approved replay identity includes the exact Lake package pins.
             # This runner reads only the vendored sources and current binaries.
             check_dependencies(ROOT, check_package_checkouts=False)
-            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             replay = json.loads(replay_path.read_bytes())
             index = json.loads((build / replay_evidence.BASELINE).read_bytes())
@@ -3431,8 +3487,10 @@ def main():
             lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg", "ed25519-point-mul"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
-            if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(ROOT, build, output, proof):
+            if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(ROOT, build, output, proof):
                 raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
+            if proof.name == "kzg-fr-canonical":
+                canonical_replay(ROOT, build, selected["expected_statement"], support, proof)
             result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)
         receipt.write_bytes(raw_json(result))
 

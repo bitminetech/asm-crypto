@@ -76,8 +76,8 @@ def framed (s : CPU) : CPU :=
 def oneWord (i : Nat) : Addr := if i = 0 then 1 else 0
 
 def literal (s : CPU) : CPU :=
-  {((s.put 5#5 1#64).put 12#5 (s.reg 2#5)) with
-    pc := s.pc + 12#64
+  {(((s.put 5#5 1#64).put 12#5 (s.reg 11#5)).put 11#5 (s.reg 2#5)) with
+    pc := s.pc + 14#64
     mem := writeWords s.mem (s.reg 2#5) oneWord 4}
 
 set_option maxRecDepth 12000 in
@@ -96,11 +96,11 @@ theorem entry_effect (s : CPU) : execute beforeCall s = entered s := by
   rfl
 
 def multiplyBase (base : Addr) : Addr := base + BitVec.ofInt 64 riscvFrMulDelta
-def continueAt (base : Addr) : Addr := base + 44#64
+def continueAt (base : Addr) : Addr := base + 46#64
 
 def called (s : CPU) := call.step (entered s)
 
-theorem call_effect (base : Addr) (s : CPU) (atCall : s.pc = base + 40#64) :
+theorem call_effect (base : Addr) (s : CPU) (atCall : s.pc = base + 42#64) :
     call.step s = {s.put 1#5 (continueAt base) with pc := multiplyBase base} := by
   change {s.put 1#5 (s.pc + 4#64) with
     pc := s.pc + BitVec.ofInt 64 (riscvFrMulDelta - riscvCallOffset)} = _

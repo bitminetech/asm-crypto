@@ -23,7 +23,8 @@ def placeOne : List Op :=
    scalar (.store .double 0 2 8) 2,
    scalar (.store .double 0 2 16) 2,
    scalar (.store .double 0 2 24) 2,
-   scalar (.add 12 0 2) 2]
+   scalar (.add 12 0 11) 2,
+   scalar (.add 11 0 2) 2]
 
 def beforeCall : List Op := prologue ++ placeOne
 def call : Op := .core (.core (.jal 1 (BitVec.ofInt 64 (riscvFrMulDelta - riscvCallOffset))))

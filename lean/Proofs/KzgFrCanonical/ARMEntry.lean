@@ -16,7 +16,7 @@ def prepared (s : State) : State :=
   let address := argumentAddress s
   let mem := writeWords s.mem address oneWord 4
   let updated := ((s.setMem mem).writeReg64 .sp address).writeReg64 .x9 1
-  (updated.writeReg64 .x2 address).setPC (s.pc + 20)
+  ((updated.writeReg64 .x2 (s.readReg64 .x1)).writeReg64 .x1 address).setPC (s.pc + 24)
 
 theorem allocate (s : State) :
     runDecoded [.addSubImm .W64 .SUB .sp .sp 32 false] s =
@@ -32,9 +32,15 @@ theorem move_one (s : State) :
   simp [runDecoded, execInstWithSvc, execMoveWide, State.readReg, State.writeReg, State.writeReg64,
     State.setPC, State.advancePC, Reg.x9]
 
+theorem move_destination (s : State) :
+    runDecoded [.addSubImm .W64 .ADD .x2 .x1 0 false] s =
+      (s.writeReg64 .x2 (s.readReg64 .x1)).setPC (s.pc + 4) := by
+  simp [runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, State.readReg64, State.readReg, State.writeReg,
+    State.writeReg64, State.setPC, State.advancePC, addWithCarry64_add, Reg.x1]
+
 theorem move_address (s : State) :
-    runDecoded [.addSubImm .W64 .ADD .x2 .sp 0 false] s =
-      (s.writeReg64 .x2 s.sp).setPC (s.pc + 4) := by
+    runDecoded [.addSubImm .W64 .ADD .x1 .sp 0 false] s =
+      (s.writeReg64 .x1 s.sp).setPC (s.pc + 4) := by
   simp [runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, State.readReg, State.writeReg,
     State.writeReg64, State.setPC, State.advancePC, addWithCarry64_add]
 
@@ -77,13 +83,14 @@ theorem place_one (s : State) (newAligned : (argumentAddress s) &&& 15#64 = 0#64
     simpa [markedMem, markedSp, BitVec.add_assoc] using write ⟨3, by decide⟩
   rw [placeOne, execute_cons, allocate, execute_cons, move_one]
   change runDecoded [.stp .W64 .x9 .xzr (.Offset .sp 0), .stp .W64 .xzr .xzr (.Offset .sp 16),
-    .addSubImm .W64 .ADD .x2 .sp 0 false] marked = prepared s
+    .addSubImm .W64 .ADD .x2 .x1 0 false, .addSubImm .W64 .ADD .x1 .sp 0 false] marked = prepared s
   rw [execute_cons, store_pair _ _ _ _ firstAlign w0 w1]
-  change runDecoded [.stp .W64 .xzr .xzr (.Offset .sp 16), .addSubImm .W64 .ADD .x2 .sp 0 false] first = prepared s
-  rw [execute_cons, store_pair _ _ _ _ secondAlign w2 w3, move_address]
+  change runDecoded [.stp .W64 .xzr .xzr (.Offset .sp 16), .addSubImm .W64 .ADD .x2 .x1 0 false,
+    .addSubImm .W64 .ADD .x1 .sp 0 false] first = prepared s
+  rw [execute_cons, store_pair _ _ _ _ secondAlign w2 w3, execute_cons, move_destination, move_address]
   simp [prepared, first, marked, start, State.readReg64, State.writeReg64, State.readReg,
     State.writeReg, State.setMem, State.setPC, RegFile.write, RegFile.read,
-    oneWord, writeWords, Reg.x9, Reg.x2, Reg.xzr, BitVec.add_assoc]
+    oneWord, writeWords, Reg.x1, Reg.x9, Reg.x2, Reg.xzr, BitVec.add_assoc]
 
 theorem argument_value (s : State) :
     readLimbs (prepared s).mem (argumentAddress s) = (⟨1, 0, 0, 0⟩ : Words) := by
@@ -128,10 +135,10 @@ theorem entry_effect (s : State) (grants : EntryGrants s) : runDecoded beforeCal
 
 structure EntryResult (s out : State) : Prop where
   stack : out.sp = locals s
-  destination : out.readReg64 .x0 = s.readReg64 .x0
-  source : out.readReg64 .x1 = s.readReg64 .x1
-  multiplier : out.readReg64 .x2 = locals s
-  pc : out.pc = s.pc + 48#64
+  destination : out.readReg64 .x2 = s.readReg64 .x1
+  source : out.readReg64 .x0 = s.readReg64 .x0
+  multiplier : out.readReg64 .x1 = locals s
+  pc : out.pc = s.pc + 52#64
   status : out.status = s.status
   value : readLimbs out.mem (locals s) = (⟨1, 0, 0, 0⟩ : Words)
 
@@ -142,14 +149,14 @@ theorem entered_result (s : State) : EntryResult s (entered s) := by
     rfl
   refine ⟨p, ?_, ?_, ?_, ?_, rfl, ?_⟩
   · simp [entered, prepared, enteredState, State.readReg64, State.writeReg64, State.readReg, State.writeReg,
-      Reg.x0, Reg.x2, Reg.x9, Reg.x29, RegFile.read, RegFile.write, State.setMem, State.setPC]
+      Reg.x0, Reg.x0, Reg.x1, Reg.x2, Reg.x9, Reg.x29, RegFile.read, RegFile.write, State.setMem, State.setPC]
   · simp [entered, prepared, enteredState, State.readReg64, State.writeReg64, State.readReg, State.writeReg,
-      Reg.x1, Reg.x2, Reg.x9, Reg.x29, RegFile.read, RegFile.write, State.setMem, State.setPC]
-  · have argument : (prepared (enteredState s 96#64)).readReg64 .x2 = argumentAddress (enteredState s 96#64) := by
-      simp [prepared, State.readReg64, State.writeReg64, State.readReg, State.writeReg, Reg.x2,
+      Reg.x0, Reg.x1, Reg.x2, Reg.x9, Reg.x29, RegFile.read, RegFile.write, State.setMem, State.setPC]
+  · have argument : (prepared (enteredState s 96#64)).readReg64 .x1 = argumentAddress (enteredState s 96#64) := by
+      simp [prepared, State.readReg64, State.writeReg64, State.readReg, State.writeReg, Reg.x1, Reg.x2,
         RegFile.read, RegFile.write, State.setMem, State.setPC]
     exact argument.trans p
-  · change s.pc + 28#64 + 20#64 = s.pc + 48#64
+  · change s.pc + 28#64 + 24#64 = s.pc + 52#64
     rw [BitVec.add_assoc]
     rfl
   · simpa [entered, ← p] using argument_value (enteredState s 96#64)

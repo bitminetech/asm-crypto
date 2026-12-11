@@ -18,7 +18,8 @@ def placeOne : List Instr :=
   [⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩,
    saveWord .rsp 8 .rax 5, saveWord .rsp 16 .rax 5, saveWord .rsp 24 .rax 5,
    ⟨.bin .add .d (.reg .rax) (.imm 1), 3⟩, saveWord .rsp 0 .rax 4,
-   ⟨.lea .q .rdx (fromReg .rsp), 4⟩]
+   ⟨.mov .q (.reg .rdx) (.reg .rsi), 3⟩,
+   ⟨.lea .q .rsi (fromReg .rsp), 4⟩]
 
 def beforeCall : List Instr := prologue ++ placeOne
 def call : Instr := ⟨.call (.rel (BitVec.ofInt 64 (x86FrMulDelta - (x86CallOffset + 5)))), 5⟩

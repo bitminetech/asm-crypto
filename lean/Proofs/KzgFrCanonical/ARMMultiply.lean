@@ -59,9 +59,10 @@ def multiplied (s : State) := runDecoded Crypto.Kzg.FrMul.ARM64.code (called s)
 theorem CallReady.multiply {base : Word} {c : Invocation base} (ready : CallReady c) :
     ∃ output : Words, (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output ∧
       toLE 32 output.value = referenceBytes (toLE 32 (readLimbs c.cpu.mem (inputRegion c.cpu).base).value) ∧
-      (multiplied c.cpu).pc = base + 52#64 ∧ (multiplied c.cpu).status = .Running := by
-  obtain ⟨output, memory, value, pc, status⟩ := Crypto.Kzg.FrMul.ARM64.serial_effect _ ready.operands
-  refine ⟨output, ?_, ?_, pc.trans ready.link, status.trans ready.live⟩
+      (multiplied c.cpu).pc = base + 56#64 ∧ (multiplied c.cpu).status = .Running ∧
+      (multiplied c.cpu).readReg64 .x0 = 0 := by
+  obtain ⟨output, memory, value, pc, status, ok⟩ := Crypto.Kzg.FrMul.ARM64.serial_effect _ ready.operands
+  refine ⟨output, ?_, ?_, pc.trans ready.link, status.trans ready.live, ok⟩
   · exact memory.trans (congrArg (fun atDst => writeLimbs (called c.cpu).mem atDst output) ready.dst)
   · rw [ready.src, ready.data, ready.literal, ready.readBlock _ c.inputValid c.stackInput (by change 32 ≤ 32; decide)] at value
     exact value.trans (multiply_one _)

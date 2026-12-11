@@ -73,7 +73,7 @@ structure Path {base : Word} (c : Invocation base) (before body after : List Ins
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 6000000 in
 theorem actual_path {base : Word} (c : Invocation base) (ready : CallReady c)
-    (pc : (multiplied c.cpu).pc = base + 52#64) (live : (multiplied c.cpu).status = .Running)
+    (pc : (multiplied c.cpu).pc = base + 56#64) (live : (multiplied c.cpu).status = .Running)
     (frame : ReturnFrame c) :
     ∃ before body after, Path c before body after := by
   have prologue := entry_effect c.cpu c.entryGrants

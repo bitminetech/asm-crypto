@@ -1004,48 +1004,54 @@ wrapper and callee stack frames.
 
 ## Function `crypto_kzg_fr_canonical`
 
-Writes the value of a as 4 limbs, out of Montgomery form (`Fr.val`).
+Writes the canonical field representative as a 32-byte little-endian scalar.
 
 ### Signature
 
 ```
-crypto_kzg_fr_canonical(result, a) -> nothing
+crypto_kzg_fr_canonical(a, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
+| `a` | input | Four little-endian 64-bit limbs representing an unsigned integer from 0 through 2^256 − 1 in Montgomery form |
 | `result` | output | [`Scalar`](bls12-381.md#type-scalar) |
-| `a` | input | `FrElement` |
+
+### Returns
+
+- `CRYPTO_OK` as an unsigned 64-bit status.
 
 ### Caller must
 
-- Provide a readable 32-byte Fr element and a writable 32-byte result, each at an 8-byte-aligned address. The result may use the input address. Otherwise the two regions must be disjoint.
-- Provide the core ABI stack and return linkage. Keep the input, result, linked code and modulus outside the call’s stack footprint. Keep the result disjoint from executable code and the modulus.
+- Provide a readable 32-byte input and a disjoint writable 32-byte result, both aligned to eight bytes.
+- Keep both buffers outside the stack footprint. Keep the result disjoint from executable code and the modulus and Montgomery inverse table.
+- Provide aligned stack and valid return linkage under the core ABI. The loader supplies the exact connected code and constant table. On RV64 the loader also supplies both executable return fetch suffixes.
+- Grant the required permissions on the code, buffers, constants, stack, and return linkage. The caller can retain permissions on unrelated memory.
 
 ### Function does
 
-- Places the value 1 in its stack frame and calls the linked `crypto_kzg_fr_mul` routine.
-- Writes the canonical scalar as four little-endian limbs.
+- Calls the qualified `crypto_kzg_fr_mul` with the input as its left operand and the ordinary integer 1 as its right operand.
+- Returns the canonical integer below r as four little-endian limbs. The result is the value of the decoded EthLib field element.
 
 ### Function never
 
-- Bases a branch or memory address on the input scalar.
-- Writes outside the result and the stack used by the call.
+- Bases a branch or memory address on the input value.
+- Writes outside the result and the call’s private stack.
 - Makes an OS call.
 
 ### Confidentiality
 
-The input scalar is secret. Argument addresses, the stack address and the return linkage are public.
+The input value is secret. Argument addresses, the stack address and the return linkage are public. Paired executions have the same architectural instruction and memory access traces and the same modeled cost for any shared public profile.
 
 ### Reference
 
-The reference interprets the input bytes in little-endian order with EthLib, multiplies by the inverse of 2²⁵⁶ modulo r, and encodes the canonical scalar. [Lean reference](../../lean/Reference/KzgFrCanonical.lean)
+The reference encodes `Fr.val (FrInverse.decode a)` as 32 little-endian bytes. The decode maps the unsigned word x to x × (2^256)^−1 mod r. The function accepts the full unsigned 256-bit range. [Lean reference](../../lean/Reference/KzgFrCanonical.lean), [EthLib at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Fr.lean)
 
 ### Proofs
 
-The `equal` proof covers the output, ABI frame, public trace and linked Fr multiplication call. The RV64 proof follows both linked images through Sail retirement. [ARM64 statement](../../lean/Proofs/KzgFrCanonical/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgFrCanonical/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrCanonical/RISCVEqual.lean)
+- `equal` covers the output, status, ABI frame, scoped memory effects, paired traces and cost, and the actual linked Fr multiplication call. ARM64 also has an FPCR frame theorem. RV64 follows both linked images in Sail and preserves the system registers. [Typed expected statement](../../tests/runner/lean/ExpectedKzgFrCanonical.lean), [ARM64 theorem](../../lean/Proofs/KzgFrCanonical/ARMEqual.lean), [x86-64 theorem](../../lean/Proofs/KzgFrCanonical/X86Equal.lean), [RV64 theorem](../../lean/Proofs/KzgFrCanonical/RISCVEqual.lean)
 
 ### Limits
 
@@ -1054,9 +1060,9 @@ The `equal` proof covers the output, ABI frame, public trace and linked Fr multi
 ### ABI
 
 - Role: L0.
-- Symbol: `crypto_kzg_fr_canonical`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `a`.
+- Symbol: `crypto_kzg_fr_canonical`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `a`, `result`.
 
 ## Function `crypto_kzg_fr_to_bytes`
 
