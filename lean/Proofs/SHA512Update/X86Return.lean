@@ -1,5 +1,6 @@
 import Proofs.SHA512Blocks.X86OrdinaryUpdateReturn
 import Proofs.SHA512Blocks.X86UpdateTail
+import Proofs.SHA512Blocks.X86OrdinaryUpdateTrace
 
 namespace Crypto.SHA512Update.X86_64
 
@@ -79,5 +80,26 @@ theorem tail_returns {base rights entry s n} (plan : UpdateTailPlacement base ri
     have keep := copy.preserved p
     rw [dst, noWrite] at keep
     exact (congrArg (fun m : Mem => m.read p) memory).trans (keep outside)
+
+open Crypto.SHA512Blocks.X86_64.Caller (LinkedReplay matchedFragment updateFetch ordinaryScalarObs)
+open Crypto.Ed25519.PublicKey.X86_64 (callerReturn_tracePublic)
+
+theorem return_matched {root a b entryS entryT s t}
+    (ls : ReturnPlacement (root + 176#64) a entryS s) (lt : ReturnPlacement (root + 176#64) b entryT t)
+    (hs : s.ms = none) (ht : t.ms = none) (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    ∃ events, LinkedReplay root a s events (finish s) ∧ LinkedReplay root b t events (finish t) := by
+  have after (u : Cpu) (live : u.ms = none) : (step zeroStatus u).rip = u.rip + 5#64 := by
+    simp [zeroStatus, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.writeOperand, Cpu.setRip, Cpu.setReg]
+  have obs : blockObservation updateRestoreCode s = blockObservation updateRestoreCode t := by
+    change (s.rip, zeroStatus, []) :: blockObservation _ (step zeroStatus s) =
+      (t.rip, zeroStatus, []) :: blockObservation _ (step zeroStatus t)
+    rw [ordinaryScalarObs, ordinaryScalarObs, pc]
+    congr 1
+    have x := statusView s hs
+    have y := statusView t ht
+    exact callerReturn_tracePublic 8 4 ((after s hs).trans ((congrArg (· + 5#64) pc).trans (after t ht).symm))
+      (x.2.1.trans (sp.trans y.2.1.symm)) x.1 y.1
+  obtain ⟨events, l, r, _⟩ := matchedFragment (updateFetch root) ls.placed lt.placed obs
+  exact ⟨events, l, r⟩
 
 end Crypto.SHA512Update.X86_64
