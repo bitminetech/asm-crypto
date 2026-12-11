@@ -13,7 +13,8 @@ theorem CallerMemory.unaligned_refill_end {base rights s message extent}
     (caller : CallerMemory base rights s message extent)
     (g : SlowRefillRounds base rights s message) :
     RefillEnd base rights s (slowExit (slowRefillStop s)) message (refillCount s + refillDirectBytes s) ∧
-    SlowRoundsEffect (slowRefillStart s) (slowRefillStop s) (refillDirectCount s).toNat := by
+    SlowRoundsEffect (slowRefillStart s) (slowRefillStop s) (refillDirectCount s).toNat ∧
+    SlowFinish (base - 176#64) rights s (slowRefillStop s) (refillResidual s) := by
   let r := slowRefillStart s
   let stop := slowRefillStop s
   let stage := slowExit stop
@@ -103,6 +104,6 @@ theorem CallerMemory.unaligned_refill_end {base rights s message extent}
       change _ = (run slowGate stop).mem.read p
       rw [mem]
       apply frame p
-      rwa [last.context]⟩, fx⟩
+      rwa [last.context]⟩, fx, close⟩
 
 end Crypto.SHA512Update.X86_64

@@ -59,7 +59,7 @@ theorem readInput_matches {s : Cpu} (valid : (contextRegion s).Valid) {a b : Mem
       exact byte _ (by omega)
   exact ⟨words, count, tail⟩
 
-private theorem CallerMemory.fetch_scope {base rights s message extent}
+theorem CallerMemory.fetch_scope {base rights s message extent}
     (caller : CallerMemory base rights s message extent) (r : UpdateRoutine) (j : Nat)
     (fit : j < r.routine.width) :
     (updateScope base s extent).protected (r.routine.address (base - 176#64) + BitVec.ofNat 64 j) := by

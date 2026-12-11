@@ -109,7 +109,7 @@ theorem CallerMemory.unaligned_refill_update {base rights s message extent}
       (readInput (byteView out.mem) ctx).chain = ethLibChain input message.bytes.data ∧
       (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.read p = s.mem.read p) := by
   let g := caller.unaligned_rounds active enough unaligned
-  obtain ⟨endPhase, fx⟩ := caller.unaligned_refill_end g
+  obtain ⟨endPhase, fx, _⟩ := caller.unaligned_refill_end g
   exact caller.full_refill_output active enough fit endPhase (caller.unaligned_refill_chain active enough g fx)
 
 end Crypto.SHA512Update.X86_64
