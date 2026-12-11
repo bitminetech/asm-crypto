@@ -2909,10 +2909,10 @@ jobs:
           name: kzg-fr-add-equal-checked
           path: checked/checked-equal-kzg-fr-add.json
 
-      - name: Validate KZG scalar-field multiplication on the seven targets
+      - name: Validate KZG scalar-field multiplication on the thirteen linked profiles
         if: >-
-          matrix.shard == 1 &&
-          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-mul-proofs'))
+          matrix.shard == 3 &&
+          ((vars.KZG_FR_MUL_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_MUL_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-mul-proofs')))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.KZG_FR_MUL_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_FR_MUL_EXPECTED_MANIFEST_SHA256 }}
@@ -2929,8 +2929,8 @@ jobs:
             --output checked/checked-equal-kzg-fr-mul.json
       - name: Publish KZG scalar-field multiplication technical receipt
         if: >-
-          matrix.shard == 1 &&
-          (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-mul-proofs'))
+          matrix.shard == 3 &&
+          ((vars.KZG_FR_MUL_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_MUL_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-mul-proofs')))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: kzg-fr-mul-equal-checked

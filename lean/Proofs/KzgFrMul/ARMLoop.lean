@@ -7,10 +7,10 @@ open Crypto.Poly1305 (Word)
 open Crypto.Poly1305.ARM64 (run_append)
 
 def digitAt (s : Arm64.State) (off : Word) : Nat :=
-  (s.mem.read64 (s.readReg64 .x2 + off)).toNat
+  (s.mem.read64 (s.readReg64 .x1 + off)).toNat
 
 def digitReads (s : Arm64.State) (offsets : List Word) : Prop :=
-  ∀ off ∈ offsets, s.mem.canRead (s.readReg64 .x2 + off) 8 = true
+  ∀ off ∈ offsets, s.mem.canRead (s.readReg64 .x1 + off) 8 = true
 
 structure Constants (s : Arm64.State) : Prop where
   read : TableReads s.mem (s.readReg64 .x14)
@@ -53,9 +53,9 @@ def accumulatorAfter (s : Arm64.State) (seen : List Nat) : Prop :=
 structure RoundFrame (s t : Arm64.State) : Prop where
   memory : t.mem = s.mem
   status : t.status = s.status
-  inputs : t.readReg64 .x2 = s.readReg64 .x2
+  inputs : t.readReg64 .x1 = s.readReg64 .x1
   table : t.readReg64 .x14 = s.readReg64 .x14
-  output : t.readReg64 .x0 = s.readReg64 .x0
+  output : t.readReg64 .x2 = s.readReg64 .x2
   link : t.readReg64 .lr = s.readReg64 .lr
   left : multiplicand t = multiplicand s
 
@@ -86,15 +86,15 @@ private theorem valid_append_digit (s : Arm64.State) (seen : List Nat) (off : Wo
   rcases List.mem_append.mp member with previous | current
   · exact valid _ previous
   · rw [List.mem_singleton.mp current]
-    exact (s.mem.read64 (s.readReg64 .x2 + off)).isLt
+    exact (s.mem.read64 (s.readReg64 .x1 + off)).isLt
 
 private theorem keep_frame (s : Arm64.State) (off : Word)
     (memory : (runDecoded (round off) s).mem = s.mem)
     (status : (runDecoded (round off) s).status = s.status) :
     RoundFrame s (runDecoded (round off) s) := by
   have regs := round_registers s off
-  exact ⟨memory, status, regs.regs 2#5 (by decide), regs.regs 14#5 (by decide),
-    regs.regs 0#5 (by decide), regs.regs 30#5 (by decide), preserve_multiplicand s off⟩
+  exact ⟨memory, status, regs.regs 1#5 (by decide), regs.regs 14#5 (by decide),
+    regs.regs 2#5 (by decide), regs.regs 30#5 (by decide), preserve_multiplicand s off⟩
 
 private theorem fold_step_from_value (f g : Nat → Nat → Nat) (seen : List Nat)
     (digit current next : Nat) (same : f = g) (initial : current = seen.foldl f 0)
@@ -121,7 +121,7 @@ private theorem bound_input (s : Arm64.State) (seen : List Nat)
   exact accumulation_bound _ _ leftBound valid
 
 private theorem step_frame (s : Arm64.State) (off : Word) (seen : List Nat)
-    (valid : ∀ d ∈ seen, d < wordRadix) (read : s.mem.canRead (s.readReg64 .x2 + off) 8 = true)
+    (valid : ∀ d ∈ seen, d < wordRadix) (read : s.mem.canRead (s.readReg64 .x1 + off) 8 = true)
     (constants : Constants s) (value : accumulatorAfter s seen) :
     accumulatorAfter (runDecoded (round off) s) (seen ++ [digitAt s off]) ∧
       RoundFrame s (runDecoded (round off) s) := by

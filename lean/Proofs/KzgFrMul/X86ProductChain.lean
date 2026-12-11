@@ -10,11 +10,11 @@ open Crypto.Poly1305.X86_64 (loadWord load_word_effect)
 private theorem execute_append (a b : List Instr) (s : Cpu) : execute (a ++ b) s = execute b (execute a s) := by
   simp only [execute, List.foldl_append]
 
-def firstWithLoad : List Instr := loadWord .rax .rsi 0 3 :: firstLimb
+def firstWithLoad : List Instr := loadWord .rax .rdi 0 3 :: firstLimb
 
-def limbWithLoad (dst : GPR) (off : Word) : List Instr := loadWord .rax .rsi off 4 :: addLimb dst
+def limbWithLoad (dst : GPR) (off : Word) : List Instr := loadWord .rax .rdi off 4 :: addLimb dst
 
-def lastWithLoad : List Instr := loadWord .rax .rsi 24 4 :: lastProductLimb
+def lastWithLoad : List Instr := loadWord .rax .rdi 24 4 :: lastProductLimb
 
 private theorem productShape (off : Word) (width : Nat) : productCode off width =
     (((digitPrefix off width ++ firstWithLoad) ++ limbWithLoad .r9 8) ++ limbWithLoad .r10 16) ++ lastWithLoad := by
@@ -35,17 +35,17 @@ private theorem not_written_rax (r acc : GPR) (outside : r ∉ writesLimb acc) :
 
 theorem first_effect (s : Cpu) (live : s.ms = none) :
     MiddleLimb s (execute firstWithLoad s) .r8
-      (multiplyAccumulate (inputWord s .rsi 0) (s.regs.get .rcx) 0#64 (s.regs.get .r8)) := by
-  let loaded := X86.step (loadWord .rax .rsi 0 3) s
-  have load := load_word_effect s .rax .rsi 0 3 live
+      (multiplyAccumulate (inputWord s .rdi 0) (s.regs.get .rcx) 0#64 (s.regs.get .r8)) := by
+  let loaded := X86.step (loadWord .rax .rdi 0 3) s
+  have load := load_word_effect s .rax .rdi 0 3 live
   have ready : loaded.ms = none := congrArg Cpu.ms load |>.trans live
   obtain ⟨value, carry, _, memory, finish⟩ := first_limb_effect loaded ready
-  have loadRegs : loaded.regs = s.regs.set .rax (inputWord s .rsi 0) := congrArg Cpu.regs load
+  have loadRegs : loaded.regs = s.regs.set .rax (inputWord s .rdi 0) := congrArg Cpu.regs load
   have loadMem : loaded.mem = s.mem := by
     have after := congrArg Cpu.mem load
     exact after
   have limbs : execute firstWithLoad s = execute firstLimb loaded := rfl
-  have readRax : loaded.regs.get .rax = inputWord s .rsi 0 := by rw [loadRegs, Regs.get_set_same]
+  have readRax : loaded.regs.get .rax = inputWord s .rdi 0 := by rw [loadRegs, Regs.get_set_same]
   have readRcx : loaded.regs.get .rcx = s.regs.get .rcx := by rw [loadRegs, Regs.get_set_ne _ _ _ _ (by decide)]
   have readR8 : loaded.regs.get .r8 = s.regs.get .r8 := by rw [loadRegs, Regs.get_set_ne _ _ _ _ (by decide)]
   rw [readRax, readRcx, readR8] at value carry
@@ -58,20 +58,20 @@ theorem first_effect (s : Cpu) (live : s.ms = none) :
 theorem limb_effect (s : Cpu) (acc : GPR) (off : Word) (live : s.ms = none)
     (valid : acc ∈ ([.r9, .r10, .r11] : List GPR)) :
     MiddleLimb s (execute (limbWithLoad acc off) s) acc
-      (multiplyAccumulate (inputWord s .rsi off) (s.regs.get .rcx) (s.regs.get .rbp) (s.regs.get acc)) := by
-  let loaded := X86.step (loadWord .rax .rsi off 4) s
-  have load := load_word_effect s .rax .rsi off 4 live
+      (multiplyAccumulate (inputWord s .rdi off) (s.regs.get .rcx) (s.regs.get .rbp) (s.regs.get acc)) := by
+  let loaded := X86.step (loadWord .rax .rdi off 4) s
+  have load := load_word_effect s .rax .rdi off 4 live
   have ready : loaded.ms = none := congrArg Cpu.ms load |>.trans live
   obtain ⟨value, carry, _, memory, finish⟩ := add_limb_effect loaded ready acc valid
   have selected : acc ≠ .rax := by
     have particular : ∀ r : GPR, r ∈ ([.r9, .r10, .r11] : List GPR) → r ≠ .rax := by decide +kernel
     exact particular acc valid
-  have loadRegs : loaded.regs = s.regs.set .rax (inputWord s .rsi off) := congrArg Cpu.regs load
+  have loadRegs : loaded.regs = s.regs.set .rax (inputWord s .rdi off) := congrArg Cpu.regs load
   have loadMem : loaded.mem = s.mem := by
     have after := congrArg Cpu.mem load
     exact after
   have limbs : execute (limbWithLoad acc off) s = execute (addLimb acc) loaded := rfl
-  have readRax : loaded.regs.get .rax = inputWord s .rsi off := by rw [loadRegs, Regs.get_set_same]
+  have readRax : loaded.regs.get .rax = inputWord s .rdi off := by rw [loadRegs, Regs.get_set_same]
   have unchanged (r : GPR) (h : r ≠ .rax) : loaded.regs.get r = s.regs.get r := by
     rw [loadRegs, Regs.get_set_ne _ _ _ _ (Ne.symm h)]
   rw [readRax, unchanged .rcx (by decide), unchanged .rbp (by decide), unchanged acc selected] at value carry
@@ -93,17 +93,17 @@ structure LastLimb (s u : Cpu) (expected : Word × Word) : Prop where
 
 theorem last_effect (s : Cpu) (live : s.ms = none) :
     LastLimb s (execute lastWithLoad s)
-      (multiplyAccumulate (inputWord s .rsi 24) (s.regs.get .rcx) (s.regs.get .rbp) (s.regs.get .r11)) := by
-  let loaded := X86.step (loadWord .rax .rsi 24 4) s
-  have load := load_word_effect s .rax .rsi 24 4 live
+      (multiplyAccumulate (inputWord s .rdi 24) (s.regs.get .rcx) (s.regs.get .rbp) (s.regs.get .r11)) := by
+  let loaded := X86.step (loadWord .rax .rdi 24 4) s
+  have load := load_word_effect s .rax .rdi 24 4 live
   have ready : loaded.ms = none := congrArg Cpu.ms load |>.trans live
   obtain ⟨value, upper, high, _, memory, finish⟩ := last_limb_effect loaded ready
-  have loadRegs : loaded.regs = s.regs.set .rax (inputWord s .rsi 24) := congrArg Cpu.regs load
+  have loadRegs : loaded.regs = s.regs.set .rax (inputWord s .rdi 24) := congrArg Cpu.regs load
   have loadMem : loaded.mem = s.mem := by
     have after := congrArg Cpu.mem load
     exact after
   have limbs : execute lastWithLoad s = execute lastProductLimb loaded := rfl
-  have readRax : loaded.regs.get .rax = inputWord s .rsi 24 := by rw [loadRegs, Regs.get_set_same]
+  have readRax : loaded.regs.get .rax = inputWord s .rdi 24 := by rw [loadRegs, Regs.get_set_same]
   have unchanged (r : GPR) (h : r ≠ .rax) : loaded.regs.get r = s.regs.get r := by
     rw [loadRegs, Regs.get_set_ne _ _ _ _ (Ne.symm h)]
   rw [readRax, unchanged .rcx (by decide), unchanged .rbp (by decide), unchanged .r11 (by decide)] at value upper high
@@ -119,14 +119,14 @@ theorem last_effect (s : Cpu) (live : s.ms = none) :
   exact (last_preserved loaded ready r never).trans (unchanged r outside)
 
 private theorem loaded_pc (s : Cpu) (off : Word) (width : Nat) (live : s.ms = none) :
-    let loaded := X86.step (loadWord .rax .rsi off width) s
+    let loaded := X86.step (loadWord .rax .rdi off width) s
     loaded.rip = s.rip + BitVec.ofNat 64 width ∧ loaded.ms = none := by
-  have load := load_word_effect s .rax .rsi off width live
+  have load := load_word_effect s .rax .rdi off width live
   exact ⟨congrArg Cpu.rip load, (congrArg Cpu.ms load).trans live⟩
 
 private theorem first_with_load_pc (s : Cpu) (live : s.ms = none) :
     (execute firstWithLoad s).rip = s.rip + 16#64 := by
-  let loaded := X86.step (loadWord .rax .rsi 0 3) s
+  let loaded := X86.step (loadWord .rax .rdi 0 3) s
   obtain ⟨pc, ready⟩ := loaded_pc s 0 3 live
   change (execute firstLimb loaded).rip = _
   rw [first_pc loaded ready, pc, BitVec.add_assoc]
@@ -135,7 +135,7 @@ private theorem first_with_load_pc (s : Cpu) (live : s.ms = none) :
 private theorem middle_with_load_pc (s : Cpu) (acc : GPR) (off : Word) (live : s.ms = none)
     (known : acc ∈ ([.r9, .r10, .r11] : List GPR)) :
     (execute (limbWithLoad acc off) s).rip = s.rip + 24#64 := by
-  let loaded := X86.step (loadWord .rax .rsi off 4) s
+  let loaded := X86.step (loadWord .rax .rdi off 4) s
   obtain ⟨pc, ready⟩ := loaded_pc s off 4 live
   change (execute (addLimb acc) loaded).rip = _
   rw [middle_product_pc loaded ready acc known, pc, BitVec.add_assoc]
@@ -143,7 +143,7 @@ private theorem middle_with_load_pc (s : Cpu) (acc : GPR) (off : Word) (live : s
 
 private theorem last_with_load_pc (s : Cpu) (live : s.ms = none) :
     (execute lastWithLoad s).rip = s.rip + 28#64 := by
-  let loaded := X86.step (loadWord .rax .rsi 24 4) s
+  let loaded := X86.step (loadWord .rax .rdi 24 4) s
   obtain ⟨pc, ready⟩ := loaded_pc s 24 4 live
   change (execute lastProductLimb loaded).rip = _
   rw [last_product_pc loaded ready, pc, BitVec.add_assoc]
@@ -169,11 +169,11 @@ theorem product_pc (s : Cpu) (off : Word) (width : Nat) (live : s.ms = none) :
   ac_rfl
 
 private theorem input_preserved {s u : Cpu} (memory : u.mem = s.mem)
-    (pointer : u.regs.get .rsi = s.regs.get .rsi) (off : Word) :
-    inputWord u .rsi off = inputWord s .rsi off := by
+    (pointer : u.regs.get .rdi = s.regs.get .rdi) (off : Word) :
+    inputWord u .rdi off = inputWord s .rdi off := by
   simp only [inputWord, memory, pointer]
 
-def fixedRegisters : List GPR := [.rsi, .rbx, .rsp, .rdi, .r14, .r15]
+def fixedRegisters : List GPR := [.rdi, .rbx, .rsp, .rsi, .r14, .r15]
 
 def BodyFrame (s t : Cpu) : Prop := ∀ r ∈ fixedRegisters, t.regs.get r = s.regs.get r
 
@@ -181,8 +181,8 @@ set_option maxRecDepth 12000 in
 set_option maxHeartbeats 6000000 in
 theorem product_effect (s : Cpu) (offset : Word) (width : Nat) (live : s.ms = none) :
     let out := execute (productCode offset width) s
-    topPlusOne out = productWords (inputWord s .rsi 0) (inputWord s .rsi 8)
-      (inputWord s .rsi 16) (inputWord s .rsi 24) (inputWord s .rbx offset) s ∧
+    topPlusOne out = productWords (inputWord s .rdi 0) (inputWord s .rdi 8)
+      (inputWord s .rdi 16) (inputWord s .rdi 24) (inputWord s .rbx offset) s ∧
     out.mem = s.mem ∧ out.ms = none ∧ BodyFrame s out := by
   let ready := execute (digitPrefix offset width) s
   let first := execute firstWithLoad ready
@@ -210,26 +210,26 @@ theorem product_effect (s : Cpu) (offset : Word) (width : Nat) (live : s.ms = no
   have kept3 (r : GPR) (p0 : r ≠ .rcx) (p1 : r ≠ .r13) (a : r ∉ writesLimb .r8)
       (b : r ∉ writesLimb .r9) (c : r ∉ writesLimb .r10) : third.regs.get r = s.regs.get r :=
     (thirdRun.kept r c).trans (kept2 r p0 p1 a b)
-  let r0 := multiplyAccumulate (inputWord s .rsi 0) digit 0#64 (s.regs.get .r8)
-  let r1 := multiplyAccumulate (inputWord s .rsi 8) digit r0.2 (s.regs.get .r9)
-  let r2 := multiplyAccumulate (inputWord s .rsi 16) digit r1.2 (s.regs.get .r10)
-  let r3 := multiplyAccumulate (inputWord s .rsi 24) digit r2.2 (s.regs.get .r11)
-  have args0 : multiplyAccumulate (inputWord ready .rsi 0) (ready.regs.get .rcx) 0#64 (ready.regs.get .r8) = r0 := by
-    rw [input_preserved mem0 (kept0 .rsi (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])), right, kept0 .r8 (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])]
+  let r0 := multiplyAccumulate (inputWord s .rdi 0) digit 0#64 (s.regs.get .r8)
+  let r1 := multiplyAccumulate (inputWord s .rdi 8) digit r0.2 (s.regs.get .r9)
+  let r2 := multiplyAccumulate (inputWord s .rdi 16) digit r1.2 (s.regs.get .r10)
+  let r3 := multiplyAccumulate (inputWord s .rdi 24) digit r2.2 (s.regs.get .r11)
+  have args0 : multiplyAccumulate (inputWord ready .rdi 0) (ready.regs.get .rcx) 0#64 (ready.regs.get .r8) = r0 := by
+    rw [input_preserved mem0 (kept0 .rdi (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])), right, kept0 .r8 (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])]
   have c0 : first.regs.get .rbp = r0.2 := firstRun.carry.trans (congrArg Prod.snd args0)
   have d1 : first.regs.get .rcx = digit := (firstRun.kept .rcx (by simp [writesLimb, lastClobbers])).trans right
   have d2 : second.regs.get .rcx = digit := (secondRun.kept .rcx (by simp [writesLimb, lastClobbers])).trans d1
   have d3 : third.regs.get .rcx = digit := (thirdRun.kept .rcx (by simp [writesLimb, lastClobbers])).trans d2
-  have args1 : multiplyAccumulate (inputWord first .rsi 8) (first.regs.get .rcx) (first.regs.get .rbp) (first.regs.get .r9) = r1 := by
-    rw [input_preserved mem1 (kept1 .rsi (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])), d1, c0,
+  have args1 : multiplyAccumulate (inputWord first .rdi 8) (first.regs.get .rcx) (first.regs.get .rbp) (first.regs.get .r9) = r1 := by
+    rw [input_preserved mem1 (kept1 .rdi (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])), d1, c0,
       kept1 .r9 (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])]
   have c1 : second.regs.get .rbp = r1.2 := secondRun.carry.trans (congrArg Prod.snd args1)
-  have args2 : multiplyAccumulate (inputWord second .rsi 16) (second.regs.get .rcx) (second.regs.get .rbp) (second.regs.get .r10) = r2 := by
-    rw [input_preserved mem2 (kept2 .rsi (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])), d2, c1,
+  have args2 : multiplyAccumulate (inputWord second .rdi 16) (second.regs.get .rcx) (second.regs.get .rbp) (second.regs.get .r10) = r2 := by
+    rw [input_preserved mem2 (kept2 .rdi (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])), d2, c1,
       kept2 .r10 (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])]
   have c2 : third.regs.get .rbp = r2.2 := thirdRun.carry.trans (congrArg Prod.snd args2)
-  have args3 : multiplyAccumulate (inputWord third .rsi 24) (third.regs.get .rcx) (third.regs.get .rbp) (third.regs.get .r11) = r3 := by
-    rw [input_preserved mem3 (kept3 .rsi (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])), d3, c2,
+  have args3 : multiplyAccumulate (inputWord third .rdi 24) (third.regs.get .rcx) (third.regs.get .rbp) (third.regs.get .r11) = r3 := by
+    rw [input_preserved mem3 (kept3 .rdi (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])), d3, c2,
       kept3 .r11 (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])]
   have end12 : third.regs.get .r12 = s.regs.get .r12 := kept3 .r12 (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers]) (by simp [writesLimb, lastClobbers])
   have end13 : third.regs.get .r13 = 0#64 :=

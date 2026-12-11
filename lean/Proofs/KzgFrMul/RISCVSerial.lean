@@ -17,7 +17,7 @@ def poolAddress (s : CPU) : Addr := s.pc + BitVec.ofNat 64 riscvModulusOffset
 structure Inputs (s : CPU) : Prop where
   pool : readLimbs (savedMemory s) (poolAddress s) = modulusWords
   inverse : (savedMemory s).read64 (poolAddress s + 32#64) = BitVec.ofNat 64 negInverse
-  right : (readLimbs (savedMemory s) (s.reg 12)).value < modulus
+  right : (readLimbs (savedMemory s) (s.reg 11)).value < modulus
 
 private theorem loadWords_value (m : Memory) (p : Addr) : pack (loadWords m p) = (readLimbs m p).value := by
   simp only [loadWords, readLimbs, pack, Words.value, Nat.mul_zero, Nat.add_zero]
@@ -43,16 +43,16 @@ private theorem zero_high (s : CPU) (fits : pack (shiftedWords s) < radix) : s.r
   omega
 
 private theorem digit_words (s : CPU) :
-    readDigits s offsets = (loadWords s.mem (s.reg 12)).map BitVec.toNat := by
+    readDigits s offsets = (loadWords s.mem (s.reg 11)).map BitVec.toNat := by
   simp only [readDigits, digit, offsets, loadWords, List.map_cons, List.map_nil, BitVec.add_zero]
 
 theorem round_result (s : CPU) (slots : Inputs s) :
     let ready := execute entry s
     let out := execute (roundSequence offsets) ready
     ∃ value : Nat, (accumLimbs out).value = value ∧ value < 2 * modulus ∧ out.reg 9 = 0#64 ∧
-      out.reg 23 = poolAddress s ∧ out.reg 10 = s.reg 10 ∧ out.reg 2 = savedStack s ∧ out.reg 1 = s.reg 1 ∧
+      out.reg 23 = poolAddress s ∧ out.reg 12 = s.reg 12 ∧ out.reg 2 = savedStack s ∧ out.reg 1 = s.reg 1 ∧
       out.mem = savedMemory s ∧
-      value = (readDigits ready offsets).foldl (step (readLimbs (savedMemory s) (s.reg 11)).value) 0 := by
+      value = (readDigits ready offsets).foldl (step (readLimbs (savedMemory s) (s.reg 10)).value) 0 := by
   let ready := execute entry s
   let out := execute (roundSequence offsets) ready
   have init : EntryFrame s ready := entry_effect s
@@ -63,7 +63,7 @@ theorem round_result (s : CPU) (slots : Inputs s) :
     rw [pack_constants, init.memory, init.table, ← poolAddress, slots.pool, modulus_words_value]
   have before : accumulation ready [] := init.clear
   obtain ⟨computed, frame⟩ := rounds_numeric ready offsets [] (by simp) inverse pool before
-  let a := (readLimbs (savedMemory s) (s.reg 11)).value
+  let a := (readLimbs (savedMemory s) (s.reg 10)).value
   let digits := readDigits ready offsets
   let value := digits.foldl (step a) 0
   have left : pack (inputWords out) = a := by
@@ -88,7 +88,7 @@ theorem round_result (s : CPU) (slots : Inputs s) :
     rw [packed, high] at numerical
     simpa only [BitVec.toNat_ofNat, Nat.zero_mod, Nat.mul_zero, Nat.add_zero] using numerical
   exact ⟨value, low, bound, high, (frame.registers 23 (by decide)).trans init.table,
-    (frame.registers 10 (by decide)).trans init.output, (frame.registers 2 (by decide)).trans init.stack,
+    (frame.registers 12 (by decide)).trans init.output, (frame.registers 2 (by decide)).trans init.stack,
     (frame.registers 1 (by decide)).trans init.link, frame.memory.trans init.memory, rfl⟩
 
 private theorem execute_append (first rest : List Op) (s : CPU) :
@@ -100,7 +100,7 @@ def reduceCode : List Op := subtractCode ++ selectCode
 private theorem reduction_effect (s : CPU) (high : s.reg 9 = 0#64) :
     let out := execute reduceCode s
     accumLimbs out = reduceOnce (accumLimbs s) (readLimbs s.mem (s.reg 23)) ∧
-      out.mem = s.mem ∧ out.reg 2 = s.reg 2 ∧ out.reg 10 = s.reg 10 := by
+      out.mem = s.mem ∧ out.reg 2 = s.reg 2 ∧ out.reg 12 = s.reg 12 := by
   let diff := execute subtractCode s
   let result := subLimbs (accumLimbs s) (readLimbs s.mem (s.reg 23))
   obtain ⟨words, flag, value, ninth, stack, output, memory⟩ := subtract_effect s
@@ -121,17 +121,18 @@ private theorem keeps_link (ops : List Op) (s : CPU)
     simp only [List.all_cons, Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne] at noLink
     exact (ih (op.step s) noLink.2).trans (op.keeps_register s 1 noLink.1)
 
-private theorem program_shape : program = (((entry ++ roundSequence offsets) ++ reduceCode) ++ storeCode) ++ restoreCode := by
+private theorem program_shape : program = (((entry ++ roundSequence offsets) ++ reduceCode) ++ storeCode) ++ mulRestoreCode := by
   decide +kernel
 
 structure SerialResult (s out : CPU) (answer : Words) : Prop where
-  memory : out.mem = writeLimbs (savedMemory s) (s.reg 10) answer
-  refer : answer.value = referenceValue (readLimbs (savedMemory s) (s.reg 11)).value
-    (readLimbs (savedMemory s) (s.reg 12)).value
+  memory : out.mem = writeLimbs (savedMemory s) (s.reg 12) answer
+  refer : answer.value = referenceValue (readLimbs (savedMemory s) (s.reg 10)).value
+    (readLimbs (savedMemory s) (s.reg 11)).value
   pc : out.pc = s.reg 1 &&& ~~~(1 : Addr)
   stack : out.reg 2 = s.reg 2
   link : out.reg 1 = s.reg 1
-  restored : ∀ slot ∈ saveRegs.zipIdx,
+  status : out.reg 10 = 0
+  restored : ∀ slot ∈ saveRegs.zipIdx, slot.1 ≠ 8 →
     out.reg slot.1 = out.mem.read64 (savedStack s + BitVec.ofNat 64 (8 * slot.2))
 
 attribute [local irreducible] execute
@@ -143,7 +144,7 @@ theorem serial_effect (s : CPU) (slots : Inputs s) : ∃ answer, SerialResult s 
   let wide := execute (roundSequence offsets) ready
   let reduced := execute reduceCode wide
   let stored := execute storeCode reduced
-  let out := execute restoreCode stored
+  let out := execute mulRestoreCode stored
   obtain ⟨value, limbs, _, high, pool, pointer, stack, link, mem, numerical⟩ := round_result s slots
   have body := reduction_effect wide high
   let answer := reduceOnce (accumLimbs wide) modulusWords
@@ -151,9 +152,9 @@ theorem serial_effect (s : CPU) (slots : Inputs s) : ∃ answer, SerialResult s 
     change accumLimbs reduced = _
     rw [body.1, mem, pool, slots.pool]
   have storedEffect := store_effect reduced
-  have storedPointer : reduced.reg 10 = s.reg 10 := body.2.2.2.trans pointer
+  have storedPointer : reduced.reg 12 = s.reg 12 := body.2.2.2.trans pointer
   have memRed : reduced.mem = savedMemory s := body.2.1.trans mem
-  have saved : stored.mem = writeLimbs (savedMemory s) (s.reg 10) answer := by
+  have saved : stored.mem = writeLimbs (savedMemory s) (s.reg 12) answer := by
     change stored.mem = _
     rw [show stored.mem = _ from storedEffect.memory, memRed, storedPointer, reduction]
   have storedSP : stored.reg 2 = savedStack s := by
@@ -162,27 +163,27 @@ theorem serial_effect (s : CPU) (slots : Inputs s) : ∃ answer, SerialResult s 
     exact same.trans (body.2.2.1.trans stack)
   have storedLink : stored.reg 1 = s.reg 1 :=
     (keeps_link storeCode reduced (by decide +kernel)).trans ((keeps_link reduceCode wide (by decide +kernel)).trans link)
-  have restored := restore_effect stored
+  have restored := mul_restore_effect stored
   have run : execute program s = out := by
     rw [program_shape, execute_append, execute_append, execute_append, execute_append]
-  let left := (readLimbs (savedMemory s) (s.reg 11)).value
+  let left := (readLimbs (savedMemory s) (s.reg 10)).value
   let digits := readDigits ready offsets
-  have digitsValue : encoded digits = (readLimbs (savedMemory s) (s.reg 12)).value := by
+  have digitsValue : encoded digits = (readLimbs (savedMemory s) (s.reg 11)).value := by
     have init : EntryFrame s ready := entry_effect s
     rw [show digits = _ from digit_words ready, ← pack_eq_encoded, loadWords_value, init.memory, init.right]
   have digitsBound : encoded digits < modulus := by rw [digitsValue]; exact slots.right
-  have result : answer.value = referenceValue left (readLimbs (savedMemory s) (s.reg 12)).value := by
+  have result : answer.value = referenceValue left (readLimbs (savedMemory s) (s.reg 11)).value := by
     change (reduceOnce _ _).value = _
     rw [reduceOnce_value, limbs, numerical, modulus_words_value, ← digitsValue]
     exact reduce left digits rfl (readLimbs _ _).value_lt digitsBound
   rw [run]
-  refine ⟨answer, ⟨restored.memory.trans saved, result, ?_, ?_, restored.link.trans storedLink, ?_⟩⟩
+  refine ⟨answer, ⟨restored.memory.trans saved, result, ?_, ?_, restored.link.trans storedLink, restored.status, ?_⟩⟩
   · exact restored.pc.trans (congrArg (fun address => address &&& ~~~(1 : Addr)) storedLink)
   · rw [restored.stack, storedSP]
     have release (p : Addr) : (p - 80#64) + 80#64 = p := by
       rw [BitVec.sub_eq_add_neg, BitVec.add_assoc, show -(80#64) + 80#64 = 0#64 by decide +kernel, BitVec.add_zero]
     exact release (s.reg 2#5)
-  · intro slot member
-    rw [restored.restore slot member, storedSP, restored.memory]
+  · intro slot member kept
+    rw [restored.restore slot member kept, storedSP, restored.memory]
 
 end Crypto.Kzg.FrMul.RISCV64

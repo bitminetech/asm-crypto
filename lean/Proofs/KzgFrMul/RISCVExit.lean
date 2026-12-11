@@ -16,7 +16,7 @@ def differenceLimbs (s : CPU) : Words := ⟨s.reg 13, s.reg 14, s.reg 15, s.reg 
 def subtractCode : List Op := exit.take 25
 def selectCode : List Op := (exit.drop 25).take 14
 def storeCode : List Op := (exit.drop 39).take 4
-def restoreCode : List Op := exit.drop 43
+def mulRestoreCode : List Op := exit.drop 43
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 11000000 in
@@ -25,7 +25,7 @@ theorem subtract_effect (s : CPU) :
     let out := execute subtractCode s
     differenceLimbs out = diff.1 ∧ out.reg 20 = flagWord diff.2 ∧
       accumLimbs out = accumLimbs s ∧ out.reg 9 = s.reg 9 ∧ out.reg 2 = s.reg 2 ∧
-      out.reg 10 = s.reg 10 ∧ out.mem = s.mem := by
+      out.reg 12 = s.reg 12 ∧ out.mem = s.mem := by
   have zero : s.reg 0#5 = flagWord false := rfl
   simp (config := {decide := true}) [subtractCode, exit, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
@@ -57,7 +57,7 @@ theorem select_effect (s : CPU) (borrow : Bool) (high : s.reg 9#5 = 0#64)
     (flag : s.reg 20#5 = flagWord borrow) :
     let out := execute selectCode s
     accumLimbs out = (if borrow then accumLimbs s else differenceLimbs s) ∧
-      out.reg 2 = s.reg 2 ∧ out.reg 10 = s.reg 10 ∧ out.mem = s.mem := by
+      out.reg 2 = s.reg 2 ∧ out.reg 12 = s.reg 12 ∧ out.mem = s.mem := by
   have check : (if (s.reg 9#5).toNat < (s.reg 20#5).toNat then 1#64 else 0#64) = flagWord borrow := by
     rw [high, flag]
     cases borrow <;> decide +kernel
@@ -72,5 +72,8 @@ theorem select_effect (s : CPU) (borrow : Bool) (high : s.reg 9#5 = 0#64)
       if borrow then a else b := mask_choice a b borrow
   simp only [exactCheck, exactMask]
   cases borrow <;> rfl
+
+/-- Shared register-restoring epilogue used by the base-field multiplier. -/
+def restoreCode : List Op := scalar (.load .double 8 2 0) 2 :: mulRestoreCode.tail
 
 end Crypto.Kzg.FrMul.RISCV64

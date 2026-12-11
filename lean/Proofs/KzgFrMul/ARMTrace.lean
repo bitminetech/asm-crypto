@@ -12,7 +12,7 @@ def program (base : BitVec 64) : Arm64.Program := routineImage arm64Instructions
 open Crypto.AES128CTR.ARM64 (publicRegister preservesRegisters instruction_register_frame)
 
 def publicArgs (constants : Bool) : List (BitVec 5) :=
-  if constants then [0, 2, 14, 30] else [0, 1, 2, 30]
+  if constants then [1, 2, 14, 30] else [0, 1, 2, 30]
 
 def publicKeep (constants : Bool) (r : Nat) : Bool :=
   (publicArgs constants).contains (BitVec.ofNat 5 r)

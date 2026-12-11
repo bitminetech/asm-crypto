@@ -66,12 +66,12 @@ private theorem agrees_9 (s : RegisterMachine)
 
 private theorem agrees_a (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.Kzg.FrMul.riscvInstructions) s 0xa := by
-  sail_decode16 (0x6194#16) in s under profile as aesInstruction
+  sail_decode16 (0x6114#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.Kzg.FrMul.riscvInstructions[idx]!) 0xa)
 
 private theorem agrees_b (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt aesInstruction Crypto.AES128CTR.RISCV64.decodeChunk Crypto.Kzg.FrMul.riscvInstructions) s 0xb := by
-  sail_decode16 (0x6598#16) in s under profile as aesInstruction
+  sail_decode16 (0x6518#16) in s under profile as aesInstruction
     agrees ((fun idx => Crypto.AES128CTR.RISCV64.decodeChunk Crypto.Kzg.FrMul.riscvInstructions[idx]!) 0xb)
 
 def kzgfrmulDecodeStarts0 : List Nat := [0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb]

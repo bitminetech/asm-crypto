@@ -18,7 +18,7 @@ def codeRegion (base : Addr) : Region := ⟨base, byteLength riscvInstructions +
 
 def scope (base : Addr) (s : CPU) : BorrowScope where
   shared p := (codeRegion base).Contains p ∨ (constantRegion s).Contains p ∨
-    (((leftRegion s).Contains p ∨ (rightRegion s).Contains p) ∧ ¬(resultRegion s).Contains p)
+    (leftRegion s).Contains p ∨ (rightRegion s).Contains p
   exclusive p := (resultRegion s).Contains p ∨ (stackRegion s).Contains p
 
 structure Invocation (base : Addr) where
@@ -36,7 +36,6 @@ structure Invocation (base : Addr) where
   rightAlign : (rightRegion cpu).base.toNat % 8 = 0
   resultAlign : (resultRegion cpu).base.toNat % 8 = 0
   constantsAlign : (constantRegion cpu).base.toNat % 8 = 0
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
   leftRead : ∀ p, (leftRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   rightRead : ∀ p, (rightRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   constantsRead : ∀ p, (constantRegion cpu).Contains p → cpu.mem.canRead p 1 = true
@@ -45,7 +44,9 @@ structure Invocation (base : Addr) where
   stackWrite : ∀ p, (stackRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   constants : readLimbs cpu.mem (poolAddress cpu) = modulusWords
   inverse : cpu.mem.read64 (poolAddress cpu + 32#64) = BitVec.ofNat 64 negInverse
-  rightBound : (readLimbs cpu.mem (cpu.reg 12)).value < modulus
+  returnSuffix : ∀ i : Fin 2, cpu.mem.read8 (base + BitVec.ofNat 64 (byteLength riscvInstructions + i.val)) =
+    riscvFetchSuffix[i.val]!.toBitVec
+  rightBound : (readLimbs cpu.mem (cpu.reg 11)).value < modulus
 
 structure Invocation.Environment {base : Addr} (call : Invocation base) where
   schedule : MemorySchedule (scope base call.cpu).protected

@@ -14,7 +14,7 @@ def roundPlan : List (Word × Nat) := [(0#64, 3), (8#64, 4), (16#64, 4), (24#64,
 def wordsAt (m : Mem) (p : Word) : List Word :=
   [m.readSize .q p, m.readSize .q (p + 8#64), m.readSize .q (p + 16#64), m.readSize .q (p + 24#64)]
 
-private theorem input_words (s : Cpu) : inputWords s = wordsAt s.mem (s.regs.get .rsi) := by
+private theorem input_words (s : Cpu) : inputWords s = wordsAt s.mem (s.regs.get .rdi) := by
   simp [inputWords, inputWord, wordsAt]
 
 private theorem digit_words (s : Cpu) :
@@ -26,7 +26,7 @@ structure Inputs (s : Cpu) (base : Word) : Prop where
   entry : s.rip = base
   pool : pack (correctionConstants (pushed s) base) = modulus
   inverse : constantWord (pushed s) base 32 = BitVec.ofNat 64 negInverse
-  right : pack (wordsAt (pushed s).mem (s.regs.get .rdx)) < modulus
+  right : pack (wordsAt (pushed s).mem (s.regs.get .rsi)) < modulus
 
 private theorem packed (s : Cpu) : pack (limbWords s) = (accumWords s).value + radix * (s.regs.get .r12).toNat := by
   simp only [limbWords, List.map_cons, List.map_nil, accumWords, pack, Words.value, Nat.mul_zero, Nat.add_zero]
@@ -41,34 +41,34 @@ private theorem zero_high (s : Cpu) (fits : pack (limbWords s) < radix) : s.regs
   simp only [Nat.mul_one] at bound
   omega
 
-private theorem executed_shape : program = (entry ++ roundSequence 25 roundPlan) ++ exit := by decide +kernel
+private theorem executed_shape : program = (entry ++ roundSequence 28 roundPlan) ++ exit := by decide +kernel
 
 structure AccumulatorResult (s out : Cpu) (base : Word) : Prop where
   fits : (accumWords out).value < 2 * modulus
   high : out.regs.get .r12 = 0#64
-  pc : out.rip = base + 944#64
+  pc : out.rip = base + 947#64
   memory : out.mem = (pushed s).mem
   live : out.ms = none
   stack : out.regs.get .rsp = s.regs.get .rsp - 40#64
-  output : out.regs.get .rdi = s.regs.get .rdi
+  output : out.regs.get .rsi = s.regs.get .rdx
   reg14 : out.regs.get .r14 = s.regs.get .r14
   reg15 : out.regs.get .r15 = s.regs.get .r15
   value : (accumWords out).value =
-    ((wordsAt (pushed s).mem (s.regs.get .rdx)).map BitVec.toNat).foldl
-      (step (pack (wordsAt (pushed s).mem (s.regs.get .rsi)))) 0
+    ((wordsAt (pushed s).mem (s.regs.get .rsi)).map BitVec.toNat).foldl
+      (step (pack (wordsAt (pushed s).mem (s.regs.get .rdi)))) 0
 
 attribute [local irreducible] execute
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 6000000 in
 theorem round_result (s : Cpu) (base : Word) (can : Inputs s base) :
-    AccumulatorResult s (execute (roundSequence 25 roundPlan) (execute entry s)) base := by
+    AccumulatorResult s (execute (roundSequence 28 roundPlan) (execute entry s)) base := by
   let ready := execute entry s
-  let out := execute (roundSequence 25 roundPlan) ready
-  let left := pack (wordsAt (pushed s).mem (s.regs.get .rsi))
-  let right := (wordsAt (pushed s).mem (s.regs.get .rdx)).map BitVec.toNat
+  let out := execute (roundSequence 28 roundPlan) ready
+  let left := pack (wordsAt (pushed s).mem (s.regs.get .rdi))
+  let right := (wordsAt (pushed s).mem (s.regs.get .rsi)).map BitVec.toNat
   have init : EntryResult s ready := entry_effect s can.live
-  have pc0 : ready.rip = base + BitVec.ofNat 64 25 := by rw [init.pc, can.entry]
+  have pc0 : ready.rip = base + BitVec.ofNat 64 28 := by rw [init.pc, can.entry]
   have table : constantWord ready base = constantWord (pushed s) base := by
     funext off
     simp only [constantWord, init.memory]
@@ -76,11 +76,11 @@ theorem round_result (s : Cpu) (base : Word) (can : Inputs s base) :
   have pool : pack (correctionConstants ready base) = modulus := by
     simpa only [correctionConstants, table] using can.pool
   have before : accumulation ready [] := init.zero
-  obtain ⟨computed, frame⟩ := rounds_numeric ready base 25 roundPlan [] init.live pc0 (by decide +kernel)
+  obtain ⟨computed, frame⟩ := rounds_numeric ready base 28 roundPlan [] init.live pc0 (by decide +kernel)
     (by simp) inverse pool before
   have frameMemory : out.mem = (pushed s).mem := frame.memory.trans init.memory
   have inputs : pack (inputWords out) = left := by
-    have same : out.regs.get .rsi = ready.regs.get .rsi := frame.kept .rsi (by simp [fixedRegisters])
+    have same : out.regs.get .rdi = ready.regs.get .rdi := frame.kept .rdi (by simp [fixedRegisters])
     rw [input_words, frameMemory, same, init.input]
   have digits : digitsOn ready roundPlan = right := by
     rw [digit_words, init.memory, init.pair]
@@ -99,7 +99,7 @@ theorem round_result (s : Cpu) (base : Word) (can : Inputs s base) :
     rw [packed, high] at numerical
     simpa only [BitVec.toNat_ofNat, Nat.zero_mod, Nat.mul_zero, Nat.add_zero] using numerical
   have sp := (frame.kept .rsp (by simp [fixedRegisters])).trans init.stack
-  have dst := (frame.kept .rdi (by simp [fixedRegisters])).trans init.output
+  have dst := (frame.kept .rsi (by simp [fixedRegisters])).trans init.output
   have keep14 := (frame.kept .r14 (by simp [fixedRegisters])).trans init.reg14
   have keep15 := (frame.kept .r15 (by simp [fixedRegisters])).trans init.reg15
   have small : (accumWords out).value < 2 * modulus := by rw [low]; exact bound
@@ -118,41 +118,41 @@ private theorem modulus_value (s : Cpu) (base : Word) :
 def reductionCode : List Instr := exitSubtract ++ exitSelect
 
 private theorem reduction_effect (s : Cpu) (base : Word) (live : s.ms = none)
-    (pc : s.rip = base + 944#64) (top : s.regs.get .r12 = 0#64) :
+    (pc : s.rip = base + 947#64) (top : s.regs.get .r12 = 0#64) :
     let reduced := execute reductionCode s
     accumWords reduced = reduceOnce (accumWords s) (modulusWords s base) ∧
       reduced.mem = s.mem ∧ reduced.ms = none ∧ reduced.regs.get .rsp = s.regs.get .rsp ∧
-      reduced.regs.get .r14 = s.regs.get .r14 ∧ reduced.regs.get .r15 = s.regs.get .r15 := by
+      reduced.regs.get .r14 = s.regs.get .r14 ∧ reduced.regs.get .r15 = s.regs.get .r15 ∧ reduced.regs.get .rsi = s.regs.get .rsi := by
   let diff := execute exitSubtract s
   let answer := subLimbs (accumWords s) (modulusWords s base)
-  obtain ⟨words, cf, input, mem, live', sp, r14, r15⟩ := difference_effect s base live pc top
-  obtain ⟨picked, mem', live'', sp', r14', r15'⟩ := select_effect diff live'
+  obtain ⟨words, cf, input, mem, live', sp, r14, r15, resultPtr⟩ := difference_effect s base live pc top
+  obtain ⟨picked, mem', live'', sp', r14', r15', resultPtr'⟩ := select_effect diff live'
   have label : diff.flags.cf = answer.2 := cf
   have orig : accumWords diff = accumWords s := input
   have difference : diffWords diff = answer.1 := words
   change accumWords (execute reductionCode s) = _ ∧ _
   rw [reductionCode, execute_append]
-  refine ⟨?_, mem'.trans mem, live'', sp'.trans sp, r14'.trans r14, r15'.trans r15⟩
+  refine ⟨?_, mem'.trans mem, live'', sp'.trans sp, r14'.trans r14, r15'.trans r15, resultPtr'.trans resultPtr⟩
   change accumWords (execute exitSelect diff) = (if diff.flags.cf then accumWords diff else diffWords diff) at picked
   rw [label, orig, difference] at picked
   exact picked
 
 theorem numeric_result (s : Cpu) (base : Word) (can : Inputs s base) :
-    let out := execute reductionCode (execute (roundSequence 25 roundPlan) (execute entry s))
-    (accumWords out).value = referenceValue (pack (wordsAt (pushed s).mem (s.regs.get .rsi)))
-      (pack (wordsAt (pushed s).mem (s.regs.get .rdx))) ∧
+    let out := execute reductionCode (execute (roundSequence 28 roundPlan) (execute entry s))
+    (accumWords out).value = referenceValue (pack (wordsAt (pushed s).mem (s.regs.get .rdi)))
+      (pack (wordsAt (pushed s).mem (s.regs.get .rsi))) ∧
       out.mem = (pushed s).mem ∧ out.ms = none ∧ out.regs.get .rsp = s.regs.get .rsp - 40#64 ∧
-      out.regs.get .r14 = s.regs.get .r14 ∧ out.regs.get .r15 = s.regs.get .r15 := by
-  let wide := execute (roundSequence 25 roundPlan) (execute entry s)
+      out.regs.get .r14 = s.regs.get .r14 ∧ out.regs.get .r15 = s.regs.get .r15 ∧ out.regs.get .rsi = s.regs.get .rdx := by
+  let wide := execute (roundSequence 28 roundPlan) (execute entry s)
   let reduced := execute reductionCode wide
   have rounds : AccumulatorResult s wide base := round_result s base can
-  obtain ⟨result, memory, live, stack, r14, r15⟩ := reduction_effect wide base rounds.live rounds.pc rounds.high
-  refine ⟨?_, memory.trans rounds.memory, live, stack.trans rounds.stack, r14.trans rounds.reg14, r15.trans rounds.reg15⟩
+  obtain ⟨result, memory, live, stack, r14, r15, resultPtr⟩ := reduction_effect wide base rounds.live rounds.pc rounds.high
+  refine ⟨?_, memory.trans rounds.memory, live, stack.trans rounds.stack, r14.trans rounds.reg14, r15.trans rounds.reg15, resultPtr.trans rounds.output⟩
   have constant : correctionConstants wide base = correctionConstants (pushed s) base := by
     simp only [correctionConstants, constantWord, rounds.memory]
   have p : (modulusWords wide base).value = modulus := by rw [modulus_value, constant, can.pool]
-  let left := pack (wordsAt (pushed s).mem (s.regs.get .rsi))
-  let right := wordsAt (pushed s).mem (s.regs.get .rdx)
+  let left := pack (wordsAt (pushed s).mem (s.regs.get .rdi))
+  let right := wordsAt (pushed s).mem (s.regs.get .rsi)
   have reducedNumber := reduce left (right.map BitVec.toNat) rfl (pack_lt _)
     (show encoded (right.map BitVec.toNat) < modulus from by rw [← pack_eq_encoded]; exact can.right)
   change (accumWords reduced).value = referenceValue left (pack right)

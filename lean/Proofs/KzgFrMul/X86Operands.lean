@@ -234,33 +234,33 @@ theorem body_observes {ws : List AddressWindow} {pool : Bool} {base : Val} {off 
         exact checked_forms_agree same f (List.all_eq_true.mp checks f member)
     simp only [observe, pc, pc', operands, ih more keep (next s headLive tailLive pc) (next t headLive' tailLive' pc') live live']
 
-def operandWindows : List AddressWindow := [⟨.rsi, false, 32⟩, ⟨.rbx, false, 32⟩]
-def outputWindows : List AddressWindow := [⟨.rdi, true, 32⟩]
+def operandWindows : List AddressWindow := [⟨.rdi, false, 32⟩, ⟨.rbx, false, 32⟩]
+def outputWindows : List AddressWindow := [⟨.rsi, true, 32⟩]
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 22000000 in
 theorem rounds_grants {context : Authority} {base : Val} {s : Cpu}
-    (rights : BodyRights context base operandWindows true s) (pc : s.rip = base + 25#64)
-    (live : (execute (roundSequence 25 roundPlan) s).ms = none) :
-    DataGrants context (roundSequence 25 roundPlan) s :=
+    (rights : BodyRights context base operandWindows true s) (pc : s.rip = base + 28#64)
+    (live : (execute (roundSequence 28 roundPlan) s).ms = none) :
+    DataGrants context (roundSequence 28 roundPlan) s :=
   body_grants (by decide +kernel) rights pc live
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 22000000 in
 theorem rounds_observe {base : Val} {s t : Cpu} (same : ∀ w ∈ operandWindows, s.regs.get w.reg = t.regs.get w.reg)
-    (pc : s.rip = base + 25#64) (pc' : t.rip = base + 25#64)
-    (live : (execute (roundSequence 25 roundPlan) s).ms = none)
-    (live' : (execute (roundSequence 25 roundPlan) t).ms = none) :
-    observe (roundSequence 25 roundPlan) s = observe (roundSequence 25 roundPlan) t :=
+    (pc : s.rip = base + 28#64) (pc' : t.rip = base + 28#64)
+    (live : (execute (roundSequence 28 roundPlan) s).ms = none)
+    (live' : (execute (roundSequence 28 roundPlan) t).ms = none) :
+    observe (roundSequence 28 roundPlan) s = observe (roundSequence 28 roundPlan) t :=
   body_observes (pool := true) (by decide +kernel) same pc pc' live live'
 
 theorem reduction_grants {context : Authority} {base : Val} {s : Cpu}
-    (rights : BodyRights context base [] true s) (pc : s.rip = base + 944#64) (live : (execute reductionCode s).ms = none) :
+    (rights : BodyRights context base [] true s) (pc : s.rip = base + 947#64) (live : (execute reductionCode s).ms = none) :
     DataGrants context reductionCode s :=
   body_grants (by decide +kernel) rights pc live
 
 theorem reduction_observe {base : Val} {s t : Cpu}
-    (pc : s.rip = base + 944#64) (pc' : t.rip = base + 944#64)
+    (pc : s.rip = base + 947#64) (pc' : t.rip = base + 947#64)
     (live : (execute reductionCode s).ms = none) (live' : (execute reductionCode t).ms = none) :
     observe reductionCode s = observe reductionCode t :=
   body_observes (ws := []) (pool := true) (by decide +kernel) (by simp) pc pc' live live'
@@ -278,20 +278,20 @@ theorem setup_observe {base : Val} {s t : Cpu}
 
 theorem store_grants {context : Authority} {base : Val} {off : Nat} {s : Cpu}
     (rights : BodyRights context base outputWindows false s) (pc : s.rip = base + BitVec.ofNat 64 off)
-    (live : (execute writeOutput.tail s).ms = none) : DataGrants context writeOutput.tail s :=
-  body_grants (show bodyChecked outputWindows false off writeOutput.tail = true from by
-    change bodyChecked outputWindows false 0 writeOutput.tail = true
+    (live : (execute writeOutput s).ms = none) : DataGrants context writeOutput s :=
+  body_grants (show bodyChecked outputWindows false off writeOutput = true from by
+    change bodyChecked outputWindows false 0 writeOutput = true
     decide +kernel) rights pc live
 
-theorem store_observe {base : Val} {off : Nat} {s t : Cpu} (same : s.regs.get .rdi = t.regs.get .rdi)
+theorem store_observe {base : Val} {off : Nat} {s t : Cpu} (same : s.regs.get .rsi = t.regs.get .rsi)
     (pc : s.rip = base + BitVec.ofNat 64 off) (pc' : t.rip = base + BitVec.ofNat 64 off)
-    (live : (execute writeOutput.tail s).ms = none) (live' : (execute writeOutput.tail t).ms = none) :
-    observe writeOutput.tail s = observe writeOutput.tail t := by
+    (live : (execute writeOutput s).ms = none) (live' : (execute writeOutput t).ms = none) :
+    observe writeOutput s = observe writeOutput t := by
   apply body_observes (ws := outputWindows) (pool := false) _ _ pc pc' live live'
-  · change bodyChecked outputWindows false 0 writeOutput.tail = true
+  · change bodyChecked outputWindows false 0 writeOutput = true
     decide +kernel
   · intro w member
-    obtain rfl : w = ⟨.rdi, true, 32⟩ := List.mem_singleton.mp member
+    obtain rfl : w = ⟨.rsi, true, 32⟩ := List.mem_singleton.mp member
     exact same
 
 end Crypto.Kzg.FrMul.X86_64

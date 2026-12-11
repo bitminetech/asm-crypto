@@ -38,10 +38,10 @@ private theorem same_register (ops : List Op) (s : CPU) (r : Reg)
     exact (ih (op.step s) stays.2).trans (op.keeps_register s r stays.1)
 
 structure CallGrants (s : CPU) : Prop where
-  left : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 11 + BitVec.ofNat 64 off) .double).permitted s.mem = true
-  right : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 12 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  left : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 10 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  right : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 11 + BitVec.ofNat 64 off) .double).permitted s.mem = true
   table : ∀ off, off % 8 = 0 → off + 8 ≤ 40 → (Access.read (poolAddress s + BitVec.ofNat 64 off) .double).permitted s.mem = true
-  result : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.write (s.reg 10 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  result : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.write (s.reg 12 + BitVec.ofNat 64 off) .double).permitted s.mem = true
   stackRead : ∀ off, off % 8 = 0 → off + 8 ≤ 72 → (Access.read (savedStack s + BitVec.ofNat 64 off) .double).permitted s.mem = true
   stackWrite : ∀ off, off % 8 = 0 → off + 8 ≤ 72 → (Access.write (savedStack s + BitVec.ofNat 64 off) .double).permitted s.mem = true
 
@@ -69,12 +69,12 @@ private theorem save_grants (s : CPU) (call : CallGrants s) : DataGrants stackSa
 
 private theorem entry_grants (s : CPU) (call : CallGrants s) : DataGrants entry s := by
   obtain ⟨_, _, _, regs⟩ := stack_effect s
-  have load : SizedWindows 32 [11] [] (execute stackSaves s) := by
+  have load : SizedWindows 32 [10] [] (execute stackSaves s) := by
     constructor
     · intro r member off mult fits
-      have same : r = 11 := by simpa using member
+      have same : r = 10 := by simpa using member
       subst r
-      rw [regs 11 (by decide)]
+      rw [regs 10 (by decide)]
       exact permitted_after stackSaves s _ (call.left off mult fits)
     · simp
   have partition : entry = stackSaves ++ loadInputs := by decide +kernel
@@ -82,10 +82,10 @@ private theorem entry_grants (s : CPU) (call : CallGrants s) : DataGrants entry 
   exact ⟨save_grants s call, phase_grants load (by decide +kernel)⟩
 
 structure RoundGrants (s : CPU) : Prop where
-  right : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 12 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  right : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 11 + BitVec.ofNat 64 off) .double).permitted s.mem = true
   constants : SizedWindows 40 [23] [] s
 
-private theorem round_permissions (s : CPU) (off : Addr) (r : Reg) (known : r = 12 ∨ r = 23) :
+private theorem round_permissions (s : CPU) (off : Addr) (r : Reg) (known : r = 11 ∨ r = 23) :
     (execute (round off) s).reg r = s.reg r := by
   have shape (reg : Reg) : ((round off).all (fun op => !(op.target == some reg))) =
       (round 0).all (fun op => !(op.target == some reg)) := rfl
@@ -94,8 +94,8 @@ private theorem round_permissions (s : CPU) (off : Addr) (r : Reg) (known : r = 
   rcases known with rfl | rfl <;> decide +kernel
 
 private theorem digit_grant (s : CPU) (off : Addr)
-    (allowed : (Access.read (s.reg 12 + off) .double).permitted s.mem = true) : DataGrants [digitRead off] s := by
-  have permitted : (Access.read (s.reg 12#5 + off) .double).permitted s.mem = true := allowed
+    (allowed : (Access.read (s.reg 11 + off) .double).permitted s.mem = true) : DataGrants [digitRead off] s := by
+  have permitted : (Access.read (s.reg 11#5 + off) .double).permitted s.mem = true := allowed
   simp [DataGrants, digitRead, Crypto.X25519.Add.RISCV64.scalar, Op.accesses,
     Crypto.ChaCha20.RISCV64.Op.accesses, Crypto.HMACSHA256.RISCV64.Op.accesses,
     Crypto.RISCV64.Op.accesses, permitted]
@@ -121,7 +121,7 @@ private theorem one_round_grants (s : CPU) (off : Addr) (good : off.toNat % 8 = 
   · rw [shape, dataGrants_append]
     exact ⟨digit_grant s off digitAddress, phase_grants afterDigit (by decide +kernel)⟩
   · intro n alignment fit
-    rw [round_permissions s off 12 (.inl rfl)]
+    rw [round_permissions s off 11 (.inl rfl)]
     exact permitted_after _ s _ (can.right n alignment fit)
   · constructor
     · intro r member n aligned fit
@@ -146,8 +146,8 @@ private theorem rounds_grants (s : CPU) (plan : List Addr)
     · simpa only [roundSequence, List.flatMap_cons, execute, List.foldl_append] using final
 
 private def computation : List Op := (roundSequence offsets ++ reduceCode) ++ storeCode
-private def reload : List Op := restoreCode.take 9
-private def finish : List Op := restoreCode.drop 9
+private def reload : List Op := mulRestoreCode.take 9
+private def finish : List Op := mulRestoreCode.drop 9
 
 private theorem program_sections : program = (entry ++ computation) ++ (reload ++ finish) := by decide +kernel
 
@@ -159,7 +159,7 @@ private theorem prepared_rounds (s : CPU) (can : CallGrants s) : RoundGrants (ex
   have init : EntryFrame s ready := entry_effect s
   refine ⟨?_, ⟨?_, by simp⟩⟩
   · intro off align fit
-    change (Access.read (ready.reg 12 + BitVec.ofNat 64 off) .double).permitted ready.mem = true
+    change (Access.read (ready.reg 11 + BitVec.ofNat 64 off) .double).permitted ready.mem = true
     rw [init.right]
     exact permitted_after entry s _ (can.right off align fit)
   · intro r valid off align fit
@@ -180,18 +180,18 @@ private theorem compute_grants (s : CPU) (can : CallGrants s) : DataGrants compu
     rcases member with rfl | rfl | rfl | rfl <;> decide +kernel
   obtain ⟨multiply, exitRound⟩ := rounds_grants ready offsets window (prepared_rounds s can)
   have reduceGrants : DataGrants reduceCode rev := phase_grants exitRound.constants (by decide +kernel)
-  have outReg : reduced.reg 10 = s.reg 10 := by
-    have unchanged : (execute (roundSequence offsets ++ reduceCode) ready).reg 10 = ready.reg 10 :=
-      same_register _ ready 10 (by decide +kernel)
+  have outReg : reduced.reg 12 = s.reg 12 := by
+    have unchanged : (execute (roundSequence offsets ++ reduceCode) ready).reg 12 = ready.reg 12 :=
+      same_register _ ready 12 (by decide +kernel)
     have out : (execute (roundSequence offsets ++ reduceCode) ready) = reduced := by
       simp only [execute, List.foldl_append, reduced, rev]
     rw [out] at unchanged
     exact unchanged.trans (entry_effect s).output
-  have output : SizedWindows 32 [] [10] reduced := by
+  have output : SizedWindows 32 [] [12] reduced := by
     constructor
     · simp
     · intro r valid off align fit
-      have same : r = 10 := by simpa using valid
+      have same : r = 12 := by simpa using valid
       subst r
       rw [outReg]
       exact permitted_after reduceCode rev _

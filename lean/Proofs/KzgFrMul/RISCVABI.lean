@@ -117,12 +117,12 @@ def loadWords (m : Memory) (p : Addr) : List Addr :=
 structure LoadedInputs (s out : CPU) : Prop where
   memory : out.mem = s.mem
   pc : out.pc = s.pc + 28#64
-  output : out.reg 10 = s.reg 10
-  right : out.reg 12 = s.reg 12
+  output : out.reg 12 = s.reg 12
+  right : out.reg 11 = s.reg 11
   link : out.reg 1 = s.reg 1
   stack : out.reg 2 = s.reg 2
-  table : out.reg 23 = s.pc + 19412#64
-  left : inputWords out = loadWords s.mem (s.reg 11)
+  table : out.reg 23 = s.pc + 19444#64
+  left : inputWords out = loadWords s.mem (s.reg 10)
   clear : pack (shiftedWords out) = 0
 
 set_option maxRecDepth 12000 in
@@ -138,12 +138,12 @@ private theorem load_effect (s : CPU) : LoadedInputs s (execute loadInputs s) :=
 structure EntryFrame (s out : CPU) : Prop where
   memory : out.mem = savedMemory s
   pc : out.pc = s.pc + 48#64
-  output : out.reg 10 = s.reg 10
-  right : out.reg 12 = s.reg 12
+  output : out.reg 12 = s.reg 12
+  right : out.reg 11 = s.reg 11
   link : out.reg 1 = s.reg 1
   stack : out.reg 2 = savedStack s
   table : out.reg 23 = s.pc + BitVec.ofNat 64 riscvModulusOffset
-  left : inputWords out = loadWords (savedMemory s) (s.reg 11)
+  left : inputWords out = loadWords (savedMemory s) (s.reg 10)
   clear : pack (shiftedWords out) = 0
 
 theorem entry_effect (s : CPU) : EntryFrame s (execute entry s) := by
@@ -151,13 +151,13 @@ theorem entry_effect (s : CPU) : EntryFrame s (execute entry s) := by
   obtain ⟨memory, pc, stack, kept⟩ := stack_effect s
   have loaded := load_effect saved
   rw [entry_shape, execute_append]
-  refine ⟨loaded.memory.trans memory, ?_, loaded.output.trans (kept 10 (by decide)),
-    loaded.right.trans (kept 12 (by decide)), loaded.link.trans (kept 1 (by decide)),
+  refine ⟨loaded.memory.trans memory, ?_, loaded.output.trans (kept 12 (by decide)),
+    loaded.right.trans (kept 11 (by decide)), loaded.link.trans (kept 1 (by decide)),
     loaded.stack.trans stack, ?_, ?_, loaded.clear⟩
   · rw [loaded.pc, pc, BitVec.add_assoc]
     rfl
   · rw [loaded.table, pc, BitVec.add_assoc]
     rfl
-  · rw [loaded.left, memory, kept 11 (by decide)]
+  · rw [loaded.left, memory, kept 10 (by decide)]
 
 end Crypto.Kzg.FrMul.RISCV64

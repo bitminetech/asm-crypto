@@ -15,7 +15,7 @@ open Crypto.X86_64 (byteView byteView_write64 byteView_read64 read64_write64)
 
 def savedBase (s : Cpu) : Word := s.regs.get .rsp - 40#64
 def stackRegion (s : Cpu) : Region := ⟨savedBase s, 48⟩
-def resultRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 32⟩
+def resultRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 32⟩
 
 def savedMemory (m : Mem) (base : Word) (value : GPR → Word) : Mem :=
   let at32 := m.writeSize .q (base + 32#64) (value .rbx)
@@ -116,32 +116,31 @@ private theorem output_bytes (s : Cpu) :
     byteView (outMemory s) = writeWords (byteView s.mem) (outputAddress s) (outputWord (accumWords s)) 4 :=
   writes_bytes s.mem (outputAddress s) (accumWords s)
 
-def reducedState (s : Cpu) : Cpu := execute reductionCode (execute (roundSequence 25 roundPlan) (execute entry s))
+def reducedState (s : Cpu) : Cpu := execute reductionCode (execute (roundSequence 28 roundPlan) (execute entry s))
 def writtenState (s : Cpu) : Cpu := execute writeOutput (reducedState s)
 
 structure OutputFrame (s out : Cpu) (answer : Words) : Prop where
-  memory : byteView out.mem = writeWords (byteView (pushed s).mem) (s.regs.get .rdi) (outputWord answer) 4
+  memory : byteView out.mem = writeWords (byteView (pushed s).mem) (s.regs.get .rdx) (outputWord answer) 4
+  status : out.regs.get .rax = 0
   live : out.ms = none
   stack : out.regs.get .rsp = savedBase s
   r14 : out.regs.get .r14 = s.regs.get .r14
   r15 : out.regs.get .r15 = s.regs.get .r15
-  value : answer.value = referenceValue (pack (wordsAt (pushed s).mem (s.regs.get .rsi)))
-    (pack (wordsAt (pushed s).mem (s.regs.get .rdx)))
+  value : answer.value = referenceValue (pack (wordsAt (pushed s).mem (s.regs.get .rdi)))
+    (pack (wordsAt (pushed s).mem (s.regs.get .rsi)))
 
 set_option maxRecDepth 12000 in
 theorem written_output (s : Cpu) (base : Word) (can : Inputs s base) :
     OutputFrame s (writtenState s) (accumWords (reducedState s)) := by
   let reduced := reducedState s
-  obtain ⟨value, memory, alive, sp, r14, r15⟩ := numeric_result s base can
+  obtain ⟨value, memory, alive, sp, r14, r15, ptr⟩ := numeric_result s base can
   have reducedMem : reduced.mem = (pushed s).mem := memory
   have reducedStack : reduced.regs.get .rsp = savedBase s := sp
-  have ptr : outputAddress reduced = s.regs.get .rdi := by
-    rw [outputAddress, reducedMem, reducedStack]
-    exact (saved_frame s).destination
-  obtain ⟨written, saved, _, live, saved14, saved15⟩ := write_effect reduced alive
-  refine ⟨?_, live, saved.trans sp, saved14.trans r14, saved15.trans r15, value⟩
+  obtain ⟨written, saved, _, live, saved14, saved15, status⟩ := write_effect reduced alive
+  refine ⟨?_, status, live, saved.trans sp, saved14.trans r14, saved15.trans r15, value⟩
   have memory : (writtenState s).mem = outMemory reduced := written
-  rw [memory, output_bytes, ptr, reducedMem]
+  have reducedPointer : reduced.regs.get .rsi = s.regs.get .rdx := ptr
+  rw [memory, output_bytes, outputAddress, reducedPointer, reducedMem]
 
 private theorem restore_read (s out : Cpu) (answer : Words) (wrote : OutputFrame s out answer)
     (stack : (stackRegion s).Valid) (result : (resultRegion s).Valid) (apart : (stackRegion s).Disjoint (resultRegion s))
@@ -162,7 +161,8 @@ private theorem restore_read (s out : Cpu) (answer : Words) (wrote : OutputFrame
     omega)
 
 structure NativeResult (s out : Cpu) (answer : Words) : Prop where
-  memory : byteView out.mem = writeWords (byteView (pushed s).mem) (s.regs.get .rdi) (outputWord answer) 4
+  memory : byteView out.mem = writeWords (byteView (pushed s).mem) (s.regs.get .rdx) (outputWord answer) 4
+  status : out.regs.get .rax = 0
   live : out.ms = none
   returns : out.rip = s.mem.readSize .q (s.regs.get .rsp)
   stack : out.regs.get .rsp = s.regs.get .rsp + 8#64
@@ -172,10 +172,10 @@ structure NativeResult (s out : Cpu) (answer : Words) : Prop where
   r13 : out.regs.get .r13 = s.regs.get .r13
   r14 : out.regs.get .r14 = s.regs.get .r14
   r15 : out.regs.get .r15 = s.regs.get .r15
-  value : answer.value = referenceValue (pack (wordsAt (pushed s).mem (s.regs.get .rsi)))
-    (pack (wordsAt (pushed s).mem (s.regs.get .rdx)))
+  value : answer.value = referenceValue (pack (wordsAt (pushed s).mem (s.regs.get .rdi)))
+    (pack (wordsAt (pushed s).mem (s.regs.get .rsi)))
 
-theorem serial_partition : program = (((entry ++ roundSequence 25 roundPlan) ++ reductionCode) ++ writeOutput) ++ restore := by
+theorem serial_partition : program = (((entry ++ roundSequence 28 roundPlan) ++ reductionCode) ++ writeOutput) ++ restore := by
   decide +kernel
 
 theorem serial_execution (s : Cpu) : execute program s = execute restore (writtenState s) := by
@@ -200,9 +200,9 @@ theorem native_result (s : Cpu) (base : Word) (can : Inputs s base)
   have canonical : canonical (before.mem.readSize .q (stackTop before + 40#64)) = true := by
     rw [link]
     exact canonicalReturn
-  obtain ⟨sp, pc, _, r13, r12, rbp, rbx, r14, r15, mem, live⟩ := restore_effect before status.live canonical
+  obtain ⟨sp, pc, _, r13, r12, rbp, rbx, r14, r15, mem, live, returnStatus⟩ := restore_effect before status.live canonical
   rw [serial_execution]
-  refine ⟨(congrArg byteView mem).trans status.memory, live, pc.trans link, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨(congrArg byteView mem).trans status.memory, returnStatus.trans status.status, live, pc.trans link, ?_, ?_, ?_, ?_, ?_,
     r14.trans status.r14, r15.trans status.r15, status.value⟩
   · rw [sp, stackTop, status.stack, savedBase, base_offset] <;> rfl
   · rw [rbx, stackTop, status.stack]

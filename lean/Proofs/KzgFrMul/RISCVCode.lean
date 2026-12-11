@@ -18,12 +18,12 @@ def entry : List Op :=
    scalar (.store .double 22 2 48) 2,
    scalar (.store .double 23 2 56) 2,
    scalar (.store .double 24 2 64) 2,
-   scalar (.load .double 13 11 0) 2,
-   scalar (.load .double 14 11 8) 2,
-   scalar (.load .double 15 11 16) 2,
-   scalar (.load .double 16 11 (24)) 4,
+   scalar (.load .double 13 10 0) 2,
+   scalar (.load .double 14 10 8) 2,
+   scalar (.load .double 15 10 16) 2,
+   scalar (.load .double 16 10 (24)) 4,
    scalar (.auipc 23 (20480)) 4,
-   scalar (.addi 23 23 (-1078)) 4,
+   scalar (.addi 23 23 (-1046)) 4,
    scalar (.addi 5 0 (0)) 2,
    scalar (.addi 6 0 (0)) 2,
    scalar (.addi 7 0 (0)) 2,
@@ -154,11 +154,11 @@ def exit : List Op :=
    scalar (.xor 22 16 28) 4,
    scalar (.and 22 22 21) 4,
    scalar (.xor 28 28 22) 4,
-   scalar (.store .double 5 10 (0)) 4,
-   scalar (.store .double 6 10 (8)) 4,
-   scalar (.store .double 7 10 (16)) 4,
-   scalar (.store .double 28 10 (24)) 4,
-   scalar (.load .double 8 2 0) 2,
+   scalar (.store .double 5 12 (0)) 4,
+   scalar (.store .double 6 12 (8)) 4,
+   scalar (.store .double 7 12 (16)) 4,
+   scalar (.store .double 28 12 (24)) 4,
+   scalar (.addi 10 0 0) 2,
    scalar (.load .double 9 2 8) 2,
    scalar (.load .double 18 2 16) 2,
    scalar (.load .double 19 2 24) 2,
@@ -170,7 +170,7 @@ def exit : List Op :=
    scalar (.addi 2 2 (80)) 2,
    scalar .ret 2]
 
-def round (offset : Addr) : List Op := scalar (.load .double 31 12 offset) 4 :: roundBody
+def round (offset : Addr) : List Op := scalar (.load .double 31 11 offset) 4 :: roundBody
 
 def program : List Op := entry ++ round 0 ++ round 8 ++ round 16 ++ round 24 ++ exit
 

@@ -83,17 +83,17 @@ def lastProductLimb : List Instr :=
   [multiplyDigit, add .rax .rbp, adc .rdx, add .r11 .rax, adc .rdx, add .r12 .rdx, adc .r13]
 
 def productCode (off : Word) (width : Nat) : List Instr := digitPrefix off width ++
-  [loadWord .rax .rsi 0 3] ++ firstLimb ++
-  [loadWord .rax .rsi 8 4] ++ addLimb .r9 ++
-  [loadWord .rax .rsi 16 4] ++ addLimb .r10 ++
-  [loadWord .rax .rsi 24 4] ++ lastProductLimb
+  [loadWord .rax .rdi 0 3] ++ firstLimb ++
+  [loadWord .rax .rdi 8 4] ++ addLimb .r9 ++
+  [loadWord .rax .rdi 16 4] ++ addLimb .r10 ++
+  [loadWord .rax .rdi 24 4] ++ lastProductLimb
 
 set_option maxRecDepth 16000 in
 theorem exact_product_chunks :
-    ((x86Instructions.drop 11).take 29).mapM decodeChunk = some (productCode 0 3) ∧
-    ((x86Instructions.drop 74).take 29).mapM decodeChunk = some (productCode 8 4) ∧
-    ((x86Instructions.drop 137).take 29).mapM decodeChunk = some (productCode 16 4) ∧
-    ((x86Instructions.drop 200).take 29).mapM decodeChunk = some (productCode 24 4) := by
+    ((x86Instructions.drop 12).take 29).mapM decodeChunk = some (productCode 0 3) ∧
+    ((x86Instructions.drop 75).take 29).mapM decodeChunk = some (productCode 8 4) ∧
+    ((x86Instructions.drop 138).take 29).mapM decodeChunk = some (productCode 16 4) ∧
+    ((x86Instructions.drop 201).take 29).mapM decodeChunk = some (productCode 24 4) := by
   decide +kernel
 
 private theorem addWord_zero (a : Word) : addWord a 0#64 false = (a, false) := by
@@ -205,10 +205,10 @@ def correctionCode (start : Nat) : List Instr := correctionFactor start ++
 
 set_option maxRecDepth 16000 in
 theorem exact_correction_chunks :
-    ((x86Instructions.drop 40).take 34).mapM decodeChunk = some (correctionCode 123) ∧
-    ((x86Instructions.drop 103).take 34).mapM decodeChunk = some (correctionCode 353) ∧
-    ((x86Instructions.drop 166).take 34).mapM decodeChunk = some (correctionCode 583) ∧
-    ((x86Instructions.drop 229).take 34).mapM decodeChunk = some (correctionCode 813) := by
+    ((x86Instructions.drop 41).take 34).mapM decodeChunk = some (correctionCode 126) ∧
+    ((x86Instructions.drop 104).take 34).mapM decodeChunk = some (correctionCode 356) ∧
+    ((x86Instructions.drop 167).take 34).mapM decodeChunk = some (correctionCode 586) ∧
+    ((x86Instructions.drop 230).take 34).mapM decodeChunk = some (correctionCode 816) := by
   decide +kernel
 
 set_option maxRecDepth 12000 in

@@ -3674,12 +3674,12 @@ END_FUNCTION crypto_bls_key_cache_fill
 /* ---------------------------------------------------------------- Fr (Bls/Fr.lean), for KZG */
 
 .macro RMUL ra, oa, rb, ob, rc, oc
-    C3      crypto_kzg_fr_mul, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_kzg_fr_mul, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 
 /* The Fr element 1 (Montgomery form) at rd + od. Uses t2 to t6. */
-.macro SET_FR_ONE rd, od
-    lla     t4, 940f
+.macro SET_FR_ONE rd, od, pool=940f
+    lla     t4, \pool
     addi    t4, t4, KZG_FR_RECORD_ONE
     ADDR    t5, \rd, \od
     li      t2, 4
@@ -3699,8 +3699,8 @@ END_FUNCTION crypto_bls_key_cache_fill
 .endm
 
 /*
- * crypto_kzg_fr_mul(result, a, b): a * b / 2^256 mod r, for a < 2^256 and
- * b < r (CIOS). result may be a or b. a a3 to a6, T t0 to t3 then s1 and
+ * crypto_kzg_fr_mul(a, b, result): a * b / 2^256 mod r, for a < 2^256 and
+ * b < r (CIOS). Disjoint result; returns CRYPTO_OK. a a3 to a6, T t0 to t3 then s1 and
  * s2, b_i t6, q s3, product s4 and s5, carry s6, r record s7.
  */
 LOCAL_FUNCTION crypto_kzg_fr_mul
@@ -3725,10 +3725,10 @@ LOCAL_FUNCTION crypto_kzg_fr_mul
     sd      s8, 64(sp)
     UNWIND_SAVE s8, 64
     UNWIND_END_PROLOGUE
-    ld      a3, 0(a1)
-    ld      a4, 8(a1)
-    ld      a5, 16(a1)
-    ld      a6, 24(a1)
+    ld      a3, 0(a0)
+    ld      a4, 8(a0)
+    ld      a5, 16(a0)
+    ld      a6, 24(a0)
     lla     s7, 940f
     li      t0, 0
     li      t1, 0
@@ -3736,7 +3736,7 @@ LOCAL_FUNCTION crypto_kzg_fr_mul
     li      t3, 0
     li      s1, 0
     .irp off, 0, 8, 16, 24
-    ld      t6, \off(a2)                    # T += a * b_i
+    ld      t6, \off(a1)                    # T += a * b_i
     li      s6, 0
     MAC     t0, a3
     MAC     t1, a4
@@ -3771,13 +3771,12 @@ LOCAL_FUNCTION crypto_kzg_fr_mul
     PICK    t1, a4
     PICK    t2, a5
     PICK    t3, a6
-    sd      t0, 0(a0)
-    sd      t1, 8(a0)
-    sd      t2, 16(a0)
-    sd      t3, 24(a0)
+    sd      t0, 0(a2)
+    sd      t1, 8(a2)
+    sd      t2, 16(a2)
+    sd      t3, 24(a2)
     UNWIND_BEGIN_EPILOGUE
-    ld      s0, 0(sp)
-    UNWIND_RESTORE s0
+    li      a0, CRYPTO_OK
     ld      s1, 8(sp)
     UNWIND_RESTORE s1
     ld      s2, 16(sp)
@@ -3931,7 +3930,8 @@ END_FUNCTION crypto_kzg_fr_neg
  */
 .set RW_ACC, 0
 .set RW_BASE, 32
-.set RW_SIZE, 64
+.set RW_TMP, 64
+.set RW_SIZE, 96
 LOCAL_FUNCTION crypto_kzg_fr_pow
     ENTER   RW_SIZE
     mv      s1, a0
@@ -3944,10 +3944,12 @@ LOCAL_FUNCTION crypto_kzg_fr_pow
     addi    s3, s3, -1
     bgez    s3, 1b
     j       4f
-2:  RMUL    sp, RW_ACC, sp, RW_ACC, sp, RW_ACC
+2:  RMUL    sp, RW_TMP, sp, RW_ACC, sp, RW_ACC
     BIT     s2, s3
-    beqz    t0, 3f
-    RMUL    sp, RW_ACC, sp, RW_ACC, sp, RW_BASE
+    beqz    t0, 5f
+    RMUL    sp, RW_ACC, sp, RW_TMP, sp, RW_BASE
+    j       3f
+5:  COPY    sp, RW_ACC, sp, RW_TMP, 32
 3:  addi    s3, s3, -1
     bgez    s3, 2b
 4:  COPY    s1, 0, sp, RW_ACC, 32
@@ -3989,11 +3991,10 @@ LOCAL_FUNCTION crypto_kzg_fr_from_bytes
     sd      a3, 8(sp)
     sd      a4, 16(sp)
     sd      a5, 24(sp)
-    mv      a0, s1                          # result = n * 2^512 / 2^256
-    mv      a1, sp
-    addi    a2, t4, KZG_FR_RECORD_R2
+    mv      a0, sp                          # result = n * 2^512 / 2^256
+    addi    a1, t4, KZG_FR_RECORD_R2
+    mv      a2, s1
     call    crypto_kzg_fr_mul
-    li      a0, CRYPTO_OK
     LEAVE   32
 9:  li      a0, CRYPTO_INVALID_ENCODING
     LEAVE   32
@@ -4013,9 +4014,9 @@ LOCAL_FUNCTION crypto_kzg_fr_from_digest
     sd      a3, 8(sp)
     sd      a4, 16(sp)
     sd      a5, 24(sp)
-    mv      a1, sp                          # n * 2^512 / 2^256, with n < 2^256
-    lla     a2, 940f
-    addi    a2, a2, KZG_FR_RECORD_R2
+    mv      a2, a0
+    mv      a0, sp                          # n * 2^512 / 2^256, with n < 2^256
+    lla     a1, 940f+KZG_FR_RECORD_R2
     call    crypto_kzg_fr_mul
     LEAVE   32
 END_FUNCTION crypto_kzg_fr_from_digest
@@ -4027,24 +4028,27 @@ LOCAL_FUNCTION crypto_kzg_fr_from_u64
     sd      zero, 8(sp)
     sd      zero, 16(sp)
     sd      zero, 24(sp)
-    mv      a1, sp
-    lla     a2, 940f
-    addi    a2, a2, KZG_FR_RECORD_R2
+    mv      a2, a0
+    mv      a0, sp
+    lla     a1, 940f+KZG_FR_RECORD_R2
     call    crypto_kzg_fr_mul
     LEAVE   32
 END_FUNCTION crypto_kzg_fr_from_u64
 
 /* crypto_kzg_fr_canonical(result, a): the value of a (Fr.val) as 4 little-endian limbs. result may be a. */
 LOCAL_FUNCTION crypto_kzg_fr_canonical
-    ENTER   32
+    ENTER   64
+    COPY    sp, 32, a1, 0, 32
     li      t0, 1
     sd      t0, 0(sp)
     sd      zero, 8(sp)
     sd      zero, 16(sp)
     sd      zero, 24(sp)
-    mv      a2, sp                          # a * 1 / 2^256
+    mv      a2, a0
+    addi    a0, sp, 32
+    mv      a1, sp                          # a * 1 / 2^256
     call    crypto_kzg_fr_mul
-    LEAVE   32
+    LEAVE   64
 END_FUNCTION crypto_kzg_fr_canonical
 
 /* crypto_kzg_fr_to_bytes(bytes, a): the 32 big-endian bytes of a (blsFieldToBytes). */
@@ -4127,10 +4131,10 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     SET_FR_ONE s1, 0                        # computePowers
     li      s3, 1
 1:  bgeu    s3, s2, 9f
-    slli    a0, s3, 5
-    add     a0, s1, a0
-    addi    a1, a0, -32
-    addi    a2, sp, RU_W
+    slli    a2, s3, 5
+    add     a2, s1, a2
+    addi    a0, a2, -32
+    addi    a1, sp, RU_W
     call    crypto_kzg_fr_mul
     addi    s3, s3, 1
     j       1b
@@ -4209,11 +4213,11 @@ LOCAL_FUNCTION crypto_kzg_fft
     sub     t4, s2, t4
     addi    t5, s2, -1
     and     t4, t4, t5
-3:  addi    a0, sp, KF_T                    # t = x[i2] * root
-    slli    a1, s9, 5
-    add     a1, s1, a1
-    slli    a2, t4, 5
-    add     a2, s3, a2
+3:  addi    a2, sp, KF_T                    # t = x[i2] * root
+    slli    a0, s9, 5
+    add     a0, s1, a0
+    slli    a1, t4, 5
+    add     a1, s3, a1
     call    crypto_kzg_fr_mul
     slli    a2, s9, 5                       # x[i2] = x[i1] - t
     add     a2, s1, a2
@@ -4243,9 +4247,12 @@ LOCAL_FUNCTION crypto_kzg_fft
     li      s7, 0
 6:  slli    a0, s7, 5
     add     a0, s1, a0
-    mv      a1, a0
-    addi    a2, sp, KF_T
+    addi    a1, sp, KF_T
+    addi    a2, sp, KF_SUM
     call    crypto_kzg_fr_mul
+    slli    t0, s7, 5
+    add     t0, s1, t0
+    COPY    t0, 0, sp, KF_SUM, 32
     addi    s7, s7, 1
     bltu    s7, s2, 6b
 9:  LEAVE   KF_SIZE
@@ -4253,7 +4260,8 @@ END_FUNCTION crypto_kzg_fft
 
 /* crypto_kzg_shift_vals(vals, n, factor): vals[i] times factor^i, in place (shiftVals); n in a1. */
 .set SH_S, 0
-.set SH_SIZE, 32
+.set SH_TMP, 32
+.set SH_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_shift_vals
     ENTER   SH_SIZE
     mv      s1, a0
@@ -4264,10 +4272,14 @@ LOCAL_FUNCTION crypto_kzg_shift_vals
 1:  bgeu    s4, s2, 9f
     slli    a0, s4, 5
     add     a0, s1, a0
-    mv      a1, a0
-    addi    a2, sp, SH_S
+    addi    a1, sp, SH_S
+    addi    a2, sp, SH_TMP
     call    crypto_kzg_fr_mul
-    C3      crypto_kzg_fr_mul, sp, SH_S, sp, SH_S, s3, 0
+    slli    t0, s4, 5
+    add     t0, s1, t0
+    COPY    t0, 0, sp, SH_TMP, 32
+    RMUL    sp, SH_TMP, sp, SH_S, s3, 0
+    COPY    sp, SH_S, sp, SH_TMP, 32
     addi    s4, s4, 1
     j       1b
 9:  LEAVE   SH_SIZE
@@ -4312,47 +4324,6 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     call    crypto_kzg_shift_vals
     LEAVE   CF_SIZE
 END_FUNCTION crypto_kzg_coset_fft
-
-/*
- * crypto_kzg_batch_inverse(out, in, n): out[i] = 1 / in[i], and 0 for 0
- * (Fr.batchInverse): the products of the nonzero values before each one, one
- * inversion, then the walk back. out must not be in. n in a2.
- */
-.set BI_P, 0
-.set BI_S, 32
-.set BI_SIZE, 64
-LOCAL_FUNCTION crypto_kzg_batch_inverse
-    ENTER   BI_SIZE
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    SET_FR_ONE sp, BI_P
-    li      s4, 0
-1:  bgeu    s4, s3, 3f                      # out[i] = pre, the product of the nonzero values before i
-    slli    s5, s4, 5
-    add     s6, s1, s5
-    add     s5, s2, s5
-    COPY    s6, 0, sp, BI_P, 32
-    IS_ZERO s5, 0, 32
-    beqz    t0, 2f
-    C3      crypto_kzg_fr_mul, sp, BI_P, sp, BI_P, s5, 0
-2:  addi    s4, s4, 1
-    j       1b
-3:  C2      crypto_kzg_fr_inverse, sp, BI_S, sp, BI_P      # s = 1 / the product
-4:  beqz    s4, 9f
-    addi    s4, s4, -1
-    slli    s5, s4, 5
-    add     s6, s1, s5
-    add     s5, s2, s5
-    IS_ZERO s5, 0, 32
-    bnez    t0, 5f
-    ZERO    s6, 0, 32
-    j       4b
-5:  C3      crypto_kzg_fr_mul, s6, 0, s6, 0, sp, BI_S      # out[i] = pre s; s = s in[i]
-    C3      crypto_kzg_fr_mul, sp, BI_S, sp, BI_S, s5, 0
-    j       4b
-9:  LEAVE   BI_SIZE
-END_FUNCTION crypto_kzg_batch_inverse
 
 /*
  * crypto_kzg_blob_to_poly(poly, bytes, count) -> status: count field
@@ -4923,18 +4894,18 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     call    crypto_kzg_batch_inverse
     ZERO    sp, EV_ACC, 32
     li      s7, 0
-4:  slli    a2, s7, 5                       # acc += p_i d_i inv_i
-    addi    a0, sp, EV_T
-    add     a1, s2, a2
-    add     a2, s4, a2
+4:  slli    a1, s7, 5                       # acc += p_i d_i inv_i
+    addi    a2, sp, EV_T
+    add     a0, s2, a1
+    add     a1, s4, a1
     call    crypto_kzg_fr_mul
     addi    a0, sp, EV_T
-    addi    a1, sp, EV_T
-    slli    a2, s7, 5
-    add     a2, s6, a2
+    slli    a1, s7, 5
+    add     a1, s6, a1
+    addi    a2, sp, EV_E
     call    crypto_kzg_fr_mul
-    C3      crypto_kzg_fr_add, sp, EV_ACC, sp, EV_T, sp, EV_E
-    COPY    sp, EV_ACC, sp, EV_E, 32
+    C3      crypto_kzg_fr_add, sp, EV_ACC, sp, EV_E, sp, EV_T
+    COPY    sp, EV_ACC, sp, EV_T, 32
     addi    s7, s7, 1
     li      t0, 4096
     bltu    s7, t0, 4b
@@ -4948,12 +4919,12 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     lla     a1, 940f+KZG_FR_RECORD_ONE
     addi    a2, sp, EV_E
     call    crypto_kzg_fr_sub
-    RMUL    sp, EV_ACC, sp, EV_ACC, sp, EV_E        # acc r / 4096
-    addi    a0, sp, EV_T
+    RMUL    sp, EV_T, sp, EV_ACC, sp, EV_E          # acc r / 4096
+    addi    a0, sp, EV_ACC
     li      a1, 4096
     call    crypto_kzg_fr_from_u64
-    C2      crypto_kzg_fr_inverse, sp, EV_T, sp, EV_T
-    RMUL    s1, 0, sp, EV_ACC, sp, EV_T
+    C2      crypto_kzg_fr_inverse, sp, EV_ACC, sp, EV_ACC
+    RMUL    s1, 0, sp, EV_T, sp, EV_ACC
 5:  LEAVE   EV_SIZE
 END_FUNCTION crypto_kzg_evaluate
 
@@ -4986,14 +4957,14 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     call    crypto_kzg_domain
     li      s8, 0
 1:  slli    a1, s8, 5
-    add     a2, s6, a1
+    addi    a2, sp, QD_T
     mv      a0, s2
     add     a1, s5, a1
     call    crypto_kzg_fr_sub
-    slli    a0, s8, 5
-    add     a0, s6, a0
-    mv      a1, s2
-    mv      a2, a0
+    slli    a2, s8, 5
+    add     a2, s6, a2
+    mv      a0, s2
+    addi    a1, sp, QD_T
     call    crypto_kzg_fr_mul
     addi    s8, s8, 1
     li      t0, 4096
@@ -5013,11 +4984,11 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     add     a0, s3, a0
     mv      a1, s4
     call    crypto_kzg_fr_sub
-    RMUL    sp, QD_T, sp, QD_T, s9, 0
-    addi    a0, sp, QD_T
-    addi    a1, sp, QD_T
-    slli    a2, s8, 5
-    add     a2, s7, a2
+    RMUL    sp, QD_SUM, sp, QD_T, s9, 0
+    addi    a0, sp, QD_SUM
+    slli    a1, s8, 5
+    add     a1, s7, a1
+    addi    a2, sp, QD_T
     call    crypto_kzg_fr_mul
     C3      crypto_kzg_fr_add, s1, 0, sp, QD_T, sp, QD_SUM
     COPY    s1, 0, sp, QD_SUM, 32
@@ -5097,14 +5068,14 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     call    crypto_kzg_quotient_in_domain
     j       4f
 3:  li      t0, PI_Q
-    add     a0, s4, t0
-    add     a0, a0, s8
-    li      t0, PI_SHIFT
-    add     a1, s4, t0
-    add     a1, a1, s8
-    li      t0, PI_INV
     add     a2, s4, t0
     add     a2, a2, s8
+    li      t0, PI_SHIFT
+    add     a0, s4, t0
+    add     a0, a0, s8
+    li      t0, PI_INV
+    add     a1, s4, t0
+    add     a1, a1, s8
     call    crypto_kzg_fr_mul
 4:  addi    s7, s7, 1
     li      t0, 4096
@@ -5532,11 +5503,11 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     sd      a7, VBS_SIZE - 8(sp)
 31: ld      a7, VBS_SIZE - 8(sp)
     bgeu    a7, s7, 32f
-    slli    a0, a7, 5
-    add     a0, s8, a0
-    addi    a1, a0, -32
+    slli    a2, a7, 5
+    add     a2, s8, a2
+    addi    a0, a2, -32
     li      t0, VBB_R
-    add     a2, s5, t0
+    add     a1, s5, t0
     call    crypto_kzg_fr_mul
     ld      a7, VBS_SIZE - 8(sp)
     addi    a7, a7, 1
@@ -5552,11 +5523,11 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     li      s8, 0                           # z_i r^i
 33: bgeu    s8, s7, 34f
     slli    t1, s8, 5
-    ld      a0, VBS_ZR(sp)
-    add     a0, a0, t1
-    add     a1, s11, t1
-    ld      a2, VBS_RP(sp)
+    ld      a2, VBS_ZR(sp)
     add     a2, a2, t1
+    add     a0, s11, t1
+    ld      a1, VBS_RP(sp)
+    add     a1, a1, t1
     call    crypto_kzg_fr_mul
     addi    s8, s8, 1
     j       33b
@@ -6099,7 +6070,8 @@ END_FUNCTION crypto_kzg_interpolate
 .set VCS_M, 88
 .set VCS_J, 96
 .set VCS_SUM, 112
-.set VCS_SIZE, 144
+.set VCS_MUL, 144
+.set VCS_SIZE, 176
 FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ENTER   VCS_SIZE
     mv      s1, a0                          # settings
@@ -6244,11 +6216,11 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     SET_FR_ONE s10, 0
     li      s9, 1
 40: bgeu    s9, s8, 41f
-    slli    a0, s9, 5
-    add     a0, s10, a0
-    addi    a1, a0, -32
+    slli    a2, s9, 5
+    add     a2, s10, a2
+    addi    a0, a2, -32
     li      t0, VC_R
-    add     a2, s6, t0
+    add     a1, s6, t0
     call    crypto_kzg_fr_mul
     addi    s9, s9, 1
     j       40b
@@ -6333,16 +6305,14 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     li      t0, VC_INTERP - VC_SUM
     add     a0, s10, t0
     add     a0, a0, t1
-    mv      a1, a0
     slli    t2, s9, 5
-    ld      a2, VCS_RP(sp)
-    add     a2, a2, t2
+    ld      a1, VCS_RP(sp)
+    add     a1, a1, t2
+    addi    a2, sp, VCS_MUL
     call    crypto_kzg_fr_mul
     slli    t1, s11, 5
     add     a0, s10, t1
-    li      t0, VC_INTERP - VC_SUM
-    add     a1, s10, t0
-    add     a1, a1, t1
+    addi    a1, sp, VCS_MUL
     addi    a2, sp, VCS_SUM
     call    crypto_kzg_fr_add
     slli    t0, s11, 5
@@ -6377,11 +6347,11 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     addi    a2, s10, (VC_E - VC_K)
     call    crypto_kzg_fr_pow
     slli    t1, s9, 5
-    ld      a0, VCS_WR(sp)
+    ld      a2, VCS_WR(sp)
+    add     a2, a2, t1
+    ld      a0, VCS_RP(sp)
     add     a0, a0, t1
-    ld      a1, VCS_RP(sp)
-    add     a1, a1, t1
-    mv      a2, s10
+    mv      a1, s10
     call    crypto_kzg_fr_mul
     addi    s9, s9, 1
     j       50b
@@ -6579,11 +6549,11 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     ld      s9, 0(sp)                    # k from L - 1 down to 1: p[k] = p[k - 1] - x p[k]
 21: beqz    s9, 22f
     li      t0, RC_T + 32
-    add     a0, s4, t0
-    slli    a1, s9, 5
-    add     a1, s8, a1
-    li      t0, RC_X
     add     a2, s4, t0
+    slli    a0, s9, 5
+    add     a0, s8, a0
+    li      t0, RC_X
+    add     a1, s4, t0
     call    crypto_kzg_fr_mul
     slli    a2, s9, 5
     add     a2, s8, a2
@@ -6593,11 +6563,13 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     call    crypto_kzg_fr_sub
     addi    s9, s9, -1
     j       21b
-22: mv      a1, s8                          # p[0] = -(x p[0]); reuse the current root copy
-    add     a2, s4, s3
-    mv      a0, a2
+22: mv      a0, s8                          # p[0] = -(x p[0])
+    add     a1, s4, s3
+    li      t0, RC_T + 32
+    add     a2, s4, t0
     call    crypto_kzg_fr_mul
-    add     a0, s4, s3
+    li      t0, RC_T + 32
+    add     a0, s4, t0
     mv      a1, s8
     call    crypto_kzg_fr_neg
     ld      a7, 0(sp)
@@ -6633,10 +6605,16 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     call    crypto_kzg_fft
     li      s11, 0                          # E Z, then P Z = its inverse FFT
 29: slli    t1, s11, 5
-    add     a0, s10, t1
-    add     a1, s8, t1
-    mv      a2, a0
+    add     a0, s8, t1
+    add     a1, s10, t1
+    li      t0, RC_T + 32
+    add     a2, s4, t0
     call    crypto_kzg_fr_mul
+    slli    t1, s11, 5
+    add     t1, s10, t1
+    li      t2, RC_T + 32
+    add     t2, s4, t2
+    COPY    t1, 0, t2, 0, 32
     addi    s11, s11, 1
     li      t0, 8192
     bltu    s11, t0, 29b
@@ -6671,9 +6649,15 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     li      s11, 0
 30: slli    t1, s11, 5
     add     a0, s10, t1
-    mv      a1, a0
-    add     a2, s9, t1
+    add     a1, s9, t1
+    li      t0, RC_T + 32
+    add     a2, s4, t0
     call    crypto_kzg_fr_mul
+    slli    t1, s11, 5
+    add     t1, s10, t1
+    li      t2, RC_T + 32
+    add     t2, s4, t2
+    COPY    t1, 0, t2, 0, 32
     addi    s11, s11, 1
     li      t0, 8192
     bltu    s11, t0, 30b
@@ -6704,10 +6688,8 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     LEAVE   16
 END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
-/* Keep the following shared constant pool at its checked linked offset. */
-    .rept   3
-    c.nop
-    .endr
+/* Preserve the checked displacement to the shared BLS and Fr literals. */
+    .org    0xc568
 
 /* ---------------------------------------------------------------- Constants */
 
@@ -7489,3 +7471,47 @@ END_FUNCTION crypto_bls_fp6_neg
     .option rvc
     nop
     .option pop
+
+/*
+ * crypto_kzg_batch_inverse(out, in, n): out[i] = 1 / in[i], and 0 for 0
+ * (Fr.batchInverse): the products of the nonzero values before each one, one
+ * inversion, then the walk back. out must not be in. n in a2.
+ */
+.set BI_P, 0
+.set BI_S, 32
+.set BI_SIZE, 64
+LOCAL_FUNCTION crypto_kzg_batch_inverse
+    ENTER   BI_SIZE
+    mv      s1, a0
+    mv      s2, a1
+    mv      s3, a2
+    SET_FR_ONE sp, BI_P, 940b
+    li      s4, 0
+1:  bgeu    s4, s3, 3f                      # out[i] = pre, the product of the nonzero values before i
+    slli    s5, s4, 5
+    add     s6, s1, s5
+    add     s5, s2, s5
+    COPY    s6, 0, sp, BI_P, 32
+    IS_ZERO s5, 0, 32
+    beqz    t0, 2f
+    RMUL    sp, BI_S, sp, BI_P, s5, 0
+    COPY    sp, BI_P, sp, BI_S, 32
+2:  addi    s4, s4, 1
+    j       1b
+3:  C2      crypto_kzg_fr_inverse, sp, BI_S, sp, BI_P      # s = 1 / the product
+4:  beqz    s4, 9f
+    addi    s4, s4, -1
+    slli    s5, s4, 5
+    add     s6, s1, s5
+    add     s5, s2, s5
+    IS_ZERO s5, 0, 32
+    bnez    t0, 5f
+    ZERO    s6, 0, 32
+    j       4b
+5:  RMUL    sp, BI_P, s6, 0, sp, BI_S      # out[i] = pre s; s = s in[i]
+    COPY    s6, 0, sp, BI_P, 32
+    RMUL    sp, BI_P, sp, BI_S, s5, 0
+    COPY    sp, BI_S, sp, BI_P, 32
+    j       4b
+9:  LEAVE   BI_SIZE
+END_FUNCTION crypto_kzg_batch_inverse

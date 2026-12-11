@@ -13,17 +13,18 @@ open Crypto.Poly1305.X86_64 (loadWord saveWord move move_effect load_word_effect
 
 def stackSlots : List (GPR × Nat) := [(.rbx, 1), (.rbp, 1), (.r12, 2), (.r13, 2), (.rdi, 1)]
 def pushCode : List Instr := stackSlots.map (fun (r, w) => ⟨.push .q (.reg r), w⟩)
-def setupRegs : List Instr := move .rbx .rdx :: [.r8, .r9, .r10, .r11, .r12].map clear
+def setupRegs : List Instr := move .rbx .rsi :: move .rsi .rdx :: [.r8, .r9, .r10, .r11, .r12].map clear
 def entry : List Instr := pushCode ++ setupRegs
 
-def writeOutput : List Instr := [loadWord .rdi .rsp 0 4,
-  saveWord .rdi 0 .r8 3, saveWord .rdi 8 .r9 4, saveWord .rdi 16 .r10 4, saveWord .rdi 24 .r11 4]
+def clearStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+def writeOutput : List Instr :=
+  [saveWord .rsi 0 .r8 3, saveWord .rsi 8 .r9 4, saveWord .rsi 16 .r10 4, saveWord .rsi 24 .r11 4, clearStatus]
 def restore : List Instr := stackSlots.reverse.map popInstruction ++ [returnInstr]
 def exit : List Instr := exitSubtract ++ exitSelect ++ writeOutput ++ restore
 
-def program : List Instr := entry ++ (productCode 0 3 ++ correctionCode 123) ++
-  (productCode 8 4 ++ correctionCode 353) ++ (productCode 16 4 ++ correctionCode 583) ++
-  (productCode 24 4 ++ correctionCode 813) ++ exit
+def program : List Instr := entry ++ (productCode 0 3 ++ correctionCode 126) ++
+  (productCode 8 4 ++ correctionCode 356) ++ (productCode 16 4 ++ correctionCode 586) ++
+  (productCode 24 4 ++ correctionCode 816) ++ exit
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 12000000 in
@@ -46,10 +47,10 @@ theorem saved_state (s : Cpu) :
 structure SetupResult (s out : Cpu) : Prop where
   memory : out.mem = s.mem
   live : out.ms = none
-  pc : out.rip = s.rip + 18#64
-  input : out.regs.get .rsi = s.regs.get .rsi
-  pair : out.regs.get .rbx = s.regs.get .rdx
-  output : out.regs.get .rdi = s.regs.get .rdi
+  pc : out.rip = s.rip + 21#64
+  input : out.regs.get .rdi = s.regs.get .rdi
+  pair : out.regs.get .rbx = s.regs.get .rsi
+  output : out.regs.get .rsi = s.regs.get .rdx
   stack : out.regs.get .rsp = s.regs.get .rsp
   reg14 : out.regs.get .r14 = s.regs.get .r14
   reg15 : out.regs.get .r15 = s.regs.get .r15
@@ -65,10 +66,10 @@ theorem setup_effect (s : Cpu) (live : s.ms = none) : SetupResult s (execute set
 structure EntryResult (s out : Cpu) : Prop where
   memory : out.mem = (pushed s).mem
   live : out.ms = none
-  pc : out.rip = s.rip + 25#64
-  input : out.regs.get .rsi = s.regs.get .rsi
-  pair : out.regs.get .rbx = s.regs.get .rdx
-  output : out.regs.get .rdi = s.regs.get .rdi
+  pc : out.rip = s.rip + 28#64
+  input : out.regs.get .rdi = s.regs.get .rdi
+  pair : out.regs.get .rbx = s.regs.get .rsi
+  output : out.regs.get .rsi = s.regs.get .rdx
   stack : out.regs.get .rsp = s.regs.get .rsp - 40#64
   reg14 : out.regs.get .r14 = s.regs.get .r14
   reg15 : out.regs.get .r15 = s.regs.get .r15
@@ -82,13 +83,13 @@ theorem entry_effect (s : Cpu) (live : s.ms = none) : EntryResult s (execute ent
   have run : execute entry s = execute setupRegs (pushed s) := by
     rw [split, stack_saves s live]
   rw [run]
-  refine ⟨ready.memory, ready.live, ?_, ready.input.trans (kept .rsi (by decide)),
-    ready.pair.trans (kept .rdx (by decide)), ready.output.trans (kept .rdi (by decide)), ready.stack.trans stack,
+  refine ⟨ready.memory, ready.live, ?_, ready.input.trans (kept .rdi (by decide)),
+    ready.pair.trans (kept .rsi (by decide)), ready.output.trans (kept .rdx (by decide)), ready.stack.trans stack,
     ready.reg14.trans (kept .r14 (by decide)), ready.reg15.trans (kept .r15 (by decide)), ready.zero⟩
   rw [ready.pc, rip, BitVec.add_assoc]
   rfl
 
-def outputAddress (s : Cpu) : Word := s.mem.readSize .q (s.regs.get .rsp)
+def outputAddress (s : Cpu) : Word := s.regs.get .rsi
 
 def outMemory (s : Cpu) : Mem :=
   let target := outputAddress s
@@ -97,12 +98,22 @@ def outMemory (s : Cpu) : Mem :=
   let m2 := m1.writeSize .q (target + 16#64) (s.regs.get .r10)
   m2.writeSize .q (target + 24#64) (s.regs.get .r11)
 
+private theorem status_effect (s : Cpu) (live : s.ms = none) :
+    X86.step clearStatus s =
+      { s with
+        regs := s.regs.set .rax 0#64
+        rip := s.rip + 2#64
+        flags := Flags.logic .d 0#64 (s.oracle.bits s.oracle.cursor) s.flags
+        oracle := { s.oracle with cursor := s.oracle.cursor + 1 } } := by
+  rw [clearStatus, step_xor_reg_reg _ _ _ live]
+  simp [Value.trunc, Value.writeView, Size.mask]
+
 set_option maxRecDepth 8192 in
 theorem write_effect (s : Cpu) (live : s.ms = none) :
     let out := execute writeOutput s
-    out.mem = outMemory s ∧ out.regs.get .rsp = s.regs.get .rsp ∧ out.rip = s.rip + 19#64 ∧
-      out.ms = none ∧ out.regs.get .r14 = s.regs.get .r14 ∧ out.regs.get .r15 = s.regs.get .r15 := by
-  simp (config := {decide := true}) [writeOutput, execute, load_word_effect, save_word_effect, live,
+    out.mem = outMemory s ∧ out.regs.get .rsp = s.regs.get .rsp ∧ out.rip = s.rip + 17#64 ∧
+      out.ms = none ∧ out.regs.get .r14 = s.regs.get .r14 ∧ out.regs.get .r15 = s.regs.get .r15 ∧ out.regs.get .rax = 0 := by
+  simp (config := {decide := true}) [writeOutput, execute, load_word_effect, save_word_effect, status_effect, live,
     outputAddress, outMemory, Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc]
 
 private theorem executeAppend (a b : List Instr) (s : Cpu) : execute (a ++ b) s = execute b (execute a s) := by
@@ -126,7 +137,7 @@ def RestoreResult (s t : Cpu) : Prop :=
   t.regs.get .rbp = s.mem.readSize .q (stackTop s + 24#64) ∧
   t.regs.get .rbx = s.mem.readSize .q (stackTop s + 32#64) ∧
   t.regs.get .r14 = s.regs.get .r14 ∧ t.regs.get .r15 = s.regs.get .r15 ∧
-  t.mem = s.mem ∧ t.ms = none
+  t.mem = s.mem ∧ t.ms = none ∧ t.regs.get .rax = s.regs.get .rax
 
 private theorem return_effect (s : Cpu) (live : s.ms = none)
     (target : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true) :
@@ -148,6 +159,7 @@ structure PoppedFrame (s t : Cpu) : Prop where
   r14 : t.regs.get .r14 = s.regs.get .r14
   r15 : t.regs.get .r15 = s.regs.get .r15
   status : t.ms = s.ms
+  rax : t.regs.get .rax = s.regs.get .rax
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4500000 in
@@ -168,7 +180,7 @@ private theorem as_returned (s ready : Cpu) (frame : PoppedFrame s ready) (live 
     rw [frame.memory, frame.stack]
     exact target
   rw [return_effect ready (frame.status.trans live) read]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, frame.memory, frame.status.trans live⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, frame.memory, frame.status.trans live, ?_⟩
   · simp only [Regs.get_set_same, frame.stack, BitVec.add_assoc, BitVec.reduceAdd]
   · simp only [frame.memory, frame.stack]
   · rw [Regs.get_set_ne _ _ _ _ (by decide)]; exact frame.returnedRdi
@@ -178,6 +190,7 @@ private theorem as_returned (s ready : Cpu) (frame : PoppedFrame s ready) (live 
   · rw [Regs.get_set_ne _ _ _ _ (by decide)]; exact frame.returnedRbx
   · rw [Regs.get_set_ne _ _ _ _ (by decide)]; exact frame.r14
   · rw [Regs.get_set_ne _ _ _ _ (by decide)]; exact frame.r15
+  · rw [Regs.get_set_ne _ _ _ _ (by decide)]; exact frame.rax
 
 theorem restore_effect (s : Cpu) (live : s.ms = none)
     (target : canonical (s.mem.readSize .q (stackTop s + 40#64)) = true) :

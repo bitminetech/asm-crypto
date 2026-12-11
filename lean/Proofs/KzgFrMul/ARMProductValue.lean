@@ -24,12 +24,12 @@ private theorem keep_multiplicand (s : Arm64.State) (offset : Word) :
 
 set_option maxHeartbeats 2200000 in
 theorem products_value (s : Arm64.State) (offset : Word)
-    (read : s.mem.canRead (s.readReg64 .x2 + offset) 8 = true) :
-    let digit := s.mem.read64 (s.readReg64 .x2 + offset)
+    (read : s.mem.canRead (s.readReg64 .x1 + offset) 8 = true) :
+    let digit := s.mem.read64 (s.readReg64 .x1 + offset)
     let out := runDecoded (addLowProducts offset ++ addHighProducts) s
     pack (accumulator out) = pack (lowAccumulator s) + pack (multiplicand s) * digit.toNat ∧
       out.mem = s.mem ∧ out.status = s.status := by
-  let digit := s.mem.read64 (s.readReg64 .x2 + offset)
+  let digit := s.mem.read64 (s.readReg64 .x1 + offset)
   let t := runDecoded (addLowProducts offset) s
   obtain ⟨lo, readDigit, mem₀, status₀⟩ := low_effect s offset read
   obtain ⟨hi, mem₁, status₁⟩ := high_effect t

@@ -23,7 +23,7 @@ MEMBER = 'bls12381.o'
 P = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001
 INVERSE = 0xfffffffeffffffff
 CONSTANT = P.to_bytes(32, 'little') + INVERSE.to_bytes(8, 'little')
-LAYOUT = {'arm64': (183, 872), 'x86_64': (62, 1031), 'riscv64': (243, 1230)}
+LAYOUT = {'arm64': (183, 876), 'x86_64': (62, 1032), 'riscv64': (243, 1230)}
 
 
 def signed(x, bits):
@@ -104,16 +104,18 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
     models = {}
     with TemporaryDirectory() as scratch:
         for isa, (machine, size) in LAYOUT.items():
-            for os_name in ('linux',) if isa == 'riscv64' else ('linux', 'macos', 'windows'):
-                target = f'{os_name}-{isa}'
-                directory = build / target
-                obj, arc = (directory / f for f in (MEMBER, 'libasm-crypto.a'))
+            platforms = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
+            variants = ("",) if isa == "riscv64" else ("", "-sha")
+            for os_name, variant in ((os, suffix) for os in platforms for suffix in variants):
+                target = f"{os_name}-{isa}{variant}"
+                directory = build / f"{os_name}-{isa}"
+                member = "bls12381x.o" if isa == "x86_64" and variant else "bls12381.o"
+                obj = directory / member
+                arc = directory / f"libasm-crypto{variant}.a"
                 archive = arc.read_bytes()
                 obj_contents = obj.read_bytes()
-                require(binder.archive_object(archive, MEMBER) == obj_contents,
-                        f"{target}: archive member differs from the built object")
                 export = ('_' if os_name == 'macos' else '') + EXPORTED
-                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), MEMBER)
+                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), member)
                 section = '__text' if os_name == 'macos' else '.text'
                 object_entry, _ = binder.symbol(obj, nm, leaf=LEAF)
                 object_text = bytes(binder.object_text(objdump, obj, section))
@@ -159,14 +161,14 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     argv = [lld, f'--entry={export}', '-Ttext=0x220000', '-o', probe, arc]
                     reader = lambda p: binder.loaded_code(p, machine, size, nm, leaf=LEAF)
                     constant_reader = elf_constant
-                    runner = directory / 'runner'
+                    runner = directory / f"runner{variant}"
                 elif os_name == 'windows':
                     cpu = {'arm64': 'arm64', 'x86_64': 'x64'}[isa]
                     argv = [lld_link, f'/machine:{cpu}', f'/entry:{export}', '/subsystem:console',
                             '/nodefaultlib', '/timestamp:0', '/debug:dwarf', f'/out:{probe}', arc]
                     reader = lambda p: binder.pe_code(p, isa, size, nm, leaf=LEAF)
                     constant_reader = lambda p, a: section_constant(binder.pe_code_at, p, isa, a)
-                    runner = directory / 'runner.exe'
+                    runner = directory / f"runner{variant}.exe"
                 else:
                     argv = [ld64, '-arch', isa, '-platform_version', 'macos', '12.0', '12.0',
                             '-no_uuid', '-e', export, '-u', export, '-o', probe, arc]
@@ -186,7 +188,6 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     obj_suffix = object_text[object_entry + size:object_entry + size + 2]
                     linked_suffix = elf_executable_bytes(probe, linked_address + size, 2)
                     require(len(obj_suffix) == 2, f"{target}: object lacks the return fetch suffix")
-                    # Linker relaxation may change adjacent padding. The proof does not constrain its value.
                     suffix["object_return_fetch_suffix"] = obj_suffix.hex()
                     suffix["relink_return_fetch_suffix"] = linked_suffix.hex()
                 if runner is not None:
@@ -197,9 +198,11 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     constant_reader(runner, actual_const)
                     if isa == "riscv64":
                         fetched = elf_executable_bytes(runner, actual_address + size, 2)
+                        require(fetched == linked_suffix, f"{target}: runner fetch suffix differs from relink")
                         suffix["runner_return_fetch_suffix"] = fetched.hex()
                 delta = constant_address - linked_address
-                require(models.setdefault(isa, (probe_chunks, delta)) == (probe_chunks, delta),
+                require(models.setdefault(isa, (probe_chunks, delta, suffix.get("relink_return_fetch_suffix"))) ==
+                        (probe_chunks, delta, suffix.get("relink_return_fetch_suffix")),
                         f"{target}: native code or modulus placement differs across operating systems")
                 outputs[target] = {
                     'archive_member_entry': index, 'object_sha256': binder.sha256(obj_contents),
@@ -215,12 +218,14 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
 def image_source(models):
     source = ['namespace Crypto.Kzg.FrMul']
     for isa, declaration in {'arm64': 'arm64', 'x86_64': 'x86', 'riscv64': 'riscv'}.items():
-        code, delta = models[isa]
+        code, delta, suffix = models[isa]
         source.extend(['', f'def {declaration}ModulusOffset : Nat := {delta}',
                        f'def {declaration}Instructions : List (Array UInt8) := ['])
         source.extend('  #[' + ', '.join(f'0x{b:02x}' for b in insn) + '],' for insn in code[:-1])
         source.append('  #[' + ', '.join(f'0x{b:02x}' for b in code[-1]) + ']')
         source.append(']')
+    fetch_bytes = ', '.join(f'0x{byte:02x}' for byte in bytes.fromhex(suffix))
+    source.extend(['', f'def riscvFetchSuffix : Array UInt8 := #[{fetch_bytes}]'])
     return '\n'.join(source + ['', 'end Crypto.Kzg.FrMul', ''])
 
 

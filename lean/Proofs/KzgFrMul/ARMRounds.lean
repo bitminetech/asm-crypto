@@ -10,7 +10,7 @@ open Crypto.Poly1305.ARM64 (run_append)
 
 def putProduct (offset : Word) : List Arm64.Instr := addLowProducts offset ++ addHighProducts
 
-def loopRegisters (r : Nat) : Bool := decide (r = 0 ∨ (2 ≤ r ∧ r ≤ 6) ∨ r = 14 ∨ r = 30)
+def loopRegisters (r : Nat) : Bool := decide ((1 ≤ r ∧ r ≤ 6) ∨ r = 14 ∨ r = 30)
 
 theorem product_registers (s : Arm64.State) (offset : Word) :
     RegisterFrame loopRegisters s (runDecoded (putProduct offset) s) :=
@@ -31,17 +31,17 @@ attribute [local irreducible] runDecoded
 
 set_option maxHeartbeats 3000000 in
 theorem round_numeric (s : Arm64.State) (offset : Word)
-    (rightRead : s.mem.canRead (s.readReg64 .x2 + offset) 8 = true)
+    (rightRead : s.mem.canRead (s.readReg64 .x1 + offset) 8 = true)
     (constantReads : TableReads s.mem (s.readReg64 .x14))
     (inverseRead : s.mem.canRead (s.readReg64 .x14 + 32#64) 8 = true)
     (inverse : s.mem.read64 (s.readReg64 .x14 + 32#64) = BitVec.ofNat 64 negInverse)
     (constants : pack (tableWords s) = Crypto.Kzg.FrSub.modulus)
     (bound : pack (lowAccumulator s) < radix + Crypto.Kzg.FrSub.modulus) :
-    let digit := s.mem.read64 (s.readReg64 .x2 + offset)
+    let digit := s.mem.read64 (s.readReg64 .x1 + offset)
     let out := runDecoded (round offset) s
     pack (lowAccumulator out) = step (pack (multiplicand s)) (pack (lowAccumulator s)) digit.toNat ∧
       out.mem = s.mem ∧ out.status = s.status := by
-  let digit := s.mem.read64 (s.readReg64 .x2 + offset)
+  let digit := s.mem.read64 (s.readReg64 .x1 + offset)
   let middle := runDecoded (putProduct offset) s
   obtain ⟨product, memory, status⟩ := products_value s offset rightRead
   have growsLess : pack (multiplicand s) * digit.toNat < radix * wordRadix :=

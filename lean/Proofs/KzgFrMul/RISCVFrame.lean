@@ -11,9 +11,9 @@ open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs writeLimbs)
 
 def stackRegion (s : CPU) : Region := ⟨savedStack s, 80⟩
-def resultRegion (s : CPU) : Region := ⟨s.reg 10, 32⟩
-def leftRegion (s : CPU) : Region := ⟨s.reg 11, 32⟩
-def rightRegion (s : CPU) : Region := ⟨s.reg 12, 32⟩
+def resultRegion (s : CPU) : Region := ⟨s.reg 12, 32⟩
+def leftRegion (s : CPU) : Region := ⟨s.reg 10, 32⟩
+def rightRegion (s : CPU) : Region := ⟨s.reg 11, 32⟩
 def constantRegion (s : CPU) : Region := ⟨poolAddress s, 40⟩
 
 structure Footprints (s : CPU) : Prop where
@@ -66,8 +66,8 @@ theorem load_limbs_outside (s : CPU) (stack : (stackRegion s).Valid) (target : R
   rw [low, b, c, d]
 
 theorem restore_saved (s out : CPU) (answer : Words) (regions : Footprints s) (actual : SerialResult s out answer)
-    (slot : Reg × Nat) (member : slot ∈ saveRegs.zipIdx) : out.reg slot.1 = s.reg slot.1 := by
-  rw [actual.restored slot member]
+    (slot : Reg × Nat) (member : slot ∈ saveRegs.zipIdx) (kept : slot.1 ≠ 8) : out.reg slot.1 = s.reg slot.1 := by
+  rw [actual.restored slot member kept]
   have slotBound : slot.2 < 9 := by
     have checked : ∀ x ∈ saveRegs.zipIdx, x.2 < 9 := by decide +kernel
     exact checked slot member

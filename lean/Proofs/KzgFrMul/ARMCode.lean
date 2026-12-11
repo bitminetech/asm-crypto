@@ -13,23 +13,23 @@ def load (dst base : Arm64.Reg) (offset : BitVec 64) : Arm64.Instr :=
   .ldr .W64 .X64 false dst (.Offset base offset)
 
 def entry : List Arm64.Instr :=
-  [.ldp .W64 false .x3 .x4 (.Offset .x1 0), .ldp .W64 false .x5 .x6 (.Offset .x1 16),
+  [.ldp .W64 false .x3 .x4 (.Offset .x0 0), .ldp .W64 false .x5 .x6 (.Offset .x0 16),
    .adr false .x14 (BitVec.ofNat 64 (arm64ModulusOffset - 8)),
    clear .x7, clear .x8, clear .x9, clear .x10, clear .x11]
 
 def addLowProducts (offset : BitVec 64) : List Arm64.Instr :=
-  [load .x1 .x2 offset,
-   mul .x13 .x3 .x1, adds .x7 .x7 .x13,
-   mul .x13 .x4 .x1, adcs .x8 .x8 .x13,
-   mul .x13 .x5 .x1, adcs .x9 .x9 .x13,
-   mul .x13 .x6 .x1, adcs .x10 .x10 .x13,
+  [load .x0 .x1 offset,
+   mul .x13 .x3 .x0, adds .x7 .x7 .x13,
+   mul .x13 .x4 .x0, adcs .x8 .x8 .x13,
+   mul .x13 .x5 .x0, adcs .x9 .x9 .x13,
+   mul .x13 .x6 .x0, adcs .x10 .x10 .x13,
    adcs .x11 .x11 .xzr, adc .x12 .xzr .xzr]
 
 def addHighProducts : List Arm64.Instr :=
-  [mulHigh .x13 .x3 .x1, adds .x8 .x8 .x13,
-   mulHigh .x13 .x4 .x1, adcs .x9 .x9 .x13,
-   mulHigh .x13 .x5 .x1, adcs .x10 .x10 .x13,
-   mulHigh .x13 .x6 .x1, adcs .x11 .x11 .x13, adc .x12 .x12 .xzr]
+  [mulHigh .x13 .x3 .x0, adds .x8 .x8 .x13,
+   mulHigh .x13 .x4 .x0, adcs .x9 .x9 .x13,
+   mulHigh .x13 .x5 .x0, adcs .x10 .x10 .x13,
+   mulHigh .x13 .x6 .x0, adcs .x11 .x11 .x13, adc .x12 .x12 .xzr]
 
 def factor : List Arm64.Instr := [load .x15 .x14 32, mul .x15 .x7 .x15]
 
@@ -57,7 +57,7 @@ def exit : List Arm64.Instr :=
    .condSelect .W64 .CSEL .x8 .x4 .x8 .CS,
    .condSelect .W64 .CSEL .x9 .x5 .x9 .CS,
    .condSelect .W64 .CSEL .x10 .x6 .x10 .CS,
-   .stp .W64 .x7 .x8 (.Offset .x0 0), .stp .W64 .x9 .x10 (.Offset .x0 16), .ret .lr]
+   .stp .W64 .x7 .x8 (.Offset .x2 0), .stp .W64 .x9 .x10 (.Offset .x2 16), clear .x0, .ret .lr]
 
 def code : List Arm64.Instr := entry ++ round 0 ++ round 8 ++ round 16 ++ round 24 ++ exit
 

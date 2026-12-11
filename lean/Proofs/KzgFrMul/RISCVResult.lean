@@ -1,9 +1,11 @@
+import Reference.KzgFrMulEthLib
 import Proofs.KzgFrMul.RISCVInvocation
 
 namespace Crypto.Kzg.FrMul.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Reg Access BorrowAgreement memoryEvent)
 open Crypto.Baseline
+open Crypto.Keccak256 (byteLength)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells writeWords_word writeWords_outside)
 open Crypto.Poly1305.RISCV64 (execute Replay Op align_link)
@@ -16,10 +18,14 @@ def encoded (w : Words) := toLE 32 w.value
 def expected (s : CPU) := referenceBytes (encoded (readLimbs s.mem (leftRegion s).base))
   (encoded (readLimbs s.mem (rightRegion s).base))
 
-def stableRegisters : List Reg := [3, 4, 25, 26, 27]
+def stableRegisters : List Reg := [3, 4, 8, 25, 26, 27]
 
 structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
   output : encoded (readLimbs out.mem (resultRegion c.cpu).base) = expected c.cpu
+  decoded : FrInverse.decode (encoded (readLimbs out.mem (resultRegion c.cpu).base)) =
+    FrInverse.decode (encoded (readLimbs c.cpu.mem (leftRegion c.cpu).base)) *
+      FrInverse.decode (encoded (readLimbs c.cpu.mem (rightRegion c.cpu).base))
+  status : out.reg 10 = 0
   pc : out.pc = c.cpu.reg 1
   link : out.reg 1 = c.cpu.reg 1
   stack : out.reg 2 = c.cpu.reg 2
@@ -87,23 +93,44 @@ theorem result_from_agreement {base : Addr} (c : Invocation base) {out : CPU} {e
   have same : final.regs = out.regs := agree.registers
   have registers (r : Reg) : out.reg r = final.reg r := by simp only [CPU.reg, same]
   have words := result_words c agree oracle
-  refine ⟨(congrArg encoded words).trans (serial_reference c oracle),
+  have bytes := (congrArg encoded words).trans (serial_reference c oracle)
+  refine ⟨bytes, ?_, (registers _).trans oracle.status,
     agree.pc.symm.trans (oracle.pc.trans (align_link _ c.linkAlign)),
     (registers _).trans oracle.link, (registers _).trans oracle.stack, ?_, ?_⟩
+  · rw [bytes]
+    exact decode_reference _ _
   · intro r saved
     apply (registers _).trans
     rcases List.mem_append.mp saved with intact | spilled
     · exact retained c path r intact
-    · obtain ⟨slot, ht, hr⟩ : ∃ slot ∈ saveRegs.zipIdx, slot.1 = r := by
+    · by_cases h : r = 8
+      · exact retained c path r (by simp [stableRegisters, h])
+      obtain ⟨slot, ht, hr⟩ : ∃ slot ∈ saveRegs.zipIdx, slot.1 = r := by
         have contains : saveRegs.zipIdx.map Prod.fst = saveRegs := by decide +kernel
         rw [← contains] at spilled
         exact List.mem_map.mp spilled
       rw [← hr]
-      exact restore_saved c.cpu final answer c.regions oracle slot ht
+      exact restore_saved c.cpu final answer c.regions oracle slot ht (hr ▸ h)
   · intro p held offStack offResult
     refine (agree.memory p held).symm.trans ?_
     rw [oracle.memory, writeLimbs]
     refine (writeWords_outside _ _ _ _ _ (caller_outside_delta _ c.regions.result p offResult)).trans ?_
     exact save_outside c.cpu c.regions.stack p offStack
+
+theorem Result.returnSuffix {base : Addr} {c : Invocation base} {out : CPU} (res : Result c out)
+    (i : Fin 2) : out.mem.read8 (base + BitVec.ofNat 64 (byteLength riscvInstructions + i.val)) =
+      riscvFetchSuffix[i.val]!.toBitVec := by
+  let p := base + BitVec.ofNat 64 (byteLength riscvInstructions + i.val)
+  have held := c.code_borrowed (byteLength riscvInstructions + i.val) (by
+    change byteLength riscvInstructions + i.val < byteLength riscvInstructions + 2
+    have := i.isLt
+    omega)
+  have code : (scope base c.cpu).shared p := by
+    exact .inl (caller_region_contains_offset _ c.codeValid _ (by
+      change byteLength riscvInstructions + i.val < byteLength riscvInstructions + 2
+      have := i.isLt
+      omega))
+  exact (Crypto.ARM64.Imported.read8_of_cell _ (res.frame p held
+    (fun h => c.separated p (.inr h) code) (fun h => c.separated p (.inl h) code))).trans (c.returnSuffix i)
 
 end Crypto.Kzg.FrMul.RISCV64

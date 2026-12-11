@@ -17,21 +17,21 @@ def offsets : List Word := [0#64, 8#64, 16#64, 24#64]
 def constantAddr (s : Arm64.State) : Word := s.pc + BitVec.ofNat 64 arm64ModulusOffset
 
 structure Operands (s : Arm64.State) : Prop where
-  left : ReadBlock s.mem (s.readReg64 .x1)
-  right : ReadBlock s.mem (s.readReg64 .x2)
+  left : ReadBlock s.mem (s.readReg64 .x0)
+  right : ReadBlock s.mem (s.readReg64 .x1)
   constants : ReadBlock s.mem (constantAddr s)
   constantValue : readLimbs s.mem (constantAddr s) = modulusWords
   inverseRead : s.mem.canRead (constantAddr s + 32#64) 8 = true
   inverse : s.mem.read64 (constantAddr s + 32#64) = BitVec.ofNat 64 negInverse
-  output : WriteBlock s.mem (s.readReg64 .x0)
-  reduced : (readLimbs s.mem (s.readReg64 .x2)).value < modulus
+  output : WriteBlock s.mem (s.readReg64 .x2)
+  reduced : (readLimbs s.mem (s.readReg64 .x1)).value < modulus
 
 private theorem readWords_value (m : Arm64.Memory) (p : Word) :
     pack (readWords m p) = (readLimbs m p).value := by
   simp only [readWords, readLimbs, pack, Words.value, Nat.mul_zero, Nat.add_zero]
   ring
 
-private theorem digitReads_of_block (s : Arm64.State) (read : ReadBlock s.mem (s.readReg64 .x2)) :
+private theorem digitReads_of_block (s : Arm64.State) (read : ReadBlock s.mem (s.readReg64 .x1)) :
     digitReads s offsets := by
   intro off member
   simp only [offsets, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -42,8 +42,8 @@ private theorem digitReads_of_block (s : Arm64.State) (read : ReadBlock s.mem (s
   · exact read.fourth
 
 private theorem right_value (s : Arm64.State) :
-    encoded (digitsOn s offsets) = (readLimbs s.mem (s.readReg64 .x2)).value := by
-  have digits : digitsOn s offsets = (readWords s.mem (s.readReg64 .x2)).map BitVec.toNat := by
+    encoded (digitsOn s offsets) = (readLimbs s.mem (s.readReg64 .x1)).value := by
+  have digits : digitsOn s offsets = (readWords s.mem (s.readReg64 .x1)).map BitVec.toNat := by
     simp only [digitsOn, digitAt, offsets, readWords, List.map_cons, List.map_nil, BitVec.add_zero]
   rw [digits, ← pack_eq_encoded]
   exact readWords_value _ _
@@ -72,14 +72,14 @@ attribute [local irreducible] runDecoded
 
 theorem serial_effect (s : Arm64.State) (can : Operands s) :
     let done := runDecoded code s
-    ∃ output : Words, done.mem = writeLimbs s.mem (s.readReg64 .x0) output ∧
-      toLE 32 output.value = referenceBytes (toLE 32 (readLimbs s.mem (s.readReg64 .x1)).value)
-        (toLE 32 (readLimbs s.mem (s.readReg64 .x2)).value) ∧
-      done.pc = s.readReg64 .lr ∧ done.status = s.status := by
+    ∃ output : Words, done.mem = writeLimbs s.mem (s.readReg64 .x2) output ∧
+      toLE 32 output.value = referenceBytes (toLE 32 (readLimbs s.mem (s.readReg64 .x0)).value)
+        (toLE 32 (readLimbs s.mem (s.readReg64 .x1)).value) ∧
+      done.pc = s.readReg64 .lr ∧ done.status = s.status ∧ done.readReg64 .x0 = 0 := by
   let ready := runDecoded entry s
   let acc := runDecoded (roundsCode offsets) ready
   have start := entry_effect s can.left
-  have right : ReadBlock ready.mem (ready.readReg64 .x2) := by rw [start.memory, start.right]; exact can.right
+  have right : ReadBlock ready.mem (ready.readReg64 .x1) := by rw [start.memory, start.right]; exact can.right
   have readPool : ReadBlock ready.mem (ready.readReg64 .x14) := by
     rw [start.memory, start.table]
     exact can.constants
@@ -95,21 +95,21 @@ theorem serial_effect (s : Arm64.State) (can : Operands s) :
     rw [start.zero]
     rfl
   obtain ⟨value, frame⟩ := rounds_numeric ready offsets [] (by simp) (digitReads_of_block ready right) valid zero
-  let left := (readLimbs s.mem (s.readReg64 .x1)).value
+  let left := (readLimbs s.mem (s.readReg64 .x0)).value
   let rightDigits := digitsOn s offsets
   have a : pack (multiplicand ready) = left := by rw [start.input]; exact readWords_value _ _
   have b : digitsOn ready offsets = rightDigits := by
     have same : digitAt ready = digitAt s := by
       funext off
-      change (ready.mem.read64 (ready.readReg64 .x2 + off)).toNat = _
-      rw [show ready.mem = s.mem from start.memory, show ready.readReg64 .x2 = s.readReg64 .x2 from start.right]
+      change (ready.mem.read64 (ready.readReg64 .x1 + off)).toNat = _
+      rw [show ready.mem = s.mem from start.memory, show ready.readReg64 .x1 = s.readReg64 .x1 from start.right]
       rfl
     simp only [digitsOn, same, rightDigits]
   have accumulation : pack (lowAccumulator acc) = rightDigits.foldl (step left) 0 := by
     unfold accumulatorAfter at value
     simpa only [List.nil_append, frame.left, a, b] using value
   have rightLength : rightDigits.length = 4 := rfl
-  have leftBound : left < radix := (readLimbs s.mem (s.readReg64 .x1)).value_lt
+  have leftBound : left < radix := (readLimbs s.mem (s.readReg64 .x0)).value_lt
   have rightBound : encoded rightDigits < modulus := by rw [right_value]; exact can.reduced
   have fits : pack (lowAccumulator acc) < radix := by
     rw [accumulation]
@@ -121,10 +121,10 @@ theorem serial_effect (s : Arm64.State) (can : Operands s) :
   have target := frame.output.trans start.destination
   have table := frame.table.trans start.table
   have finalRead : ReadBlock acc.mem (acc.readReg64 .x14) := by rw [mem, table]; exact can.constants
-  have finalWrite : WriteBlock acc.mem (acc.readReg64 .x0) := by rw [mem, target]; exact can.output
-  obtain ⟨written, pc, _, status⟩ := exit_serial acc finalRead high finalWrite
+  have finalWrite : WriteBlock acc.mem (acc.readReg64 .x2) := by rw [mem, target]; exact can.output
+  obtain ⟨written, pc, _, status, resultStatus⟩ := exit_serial acc finalRead high finalWrite
   let output := reduceOnce (currentWords acc) (readLimbs acc.mem (acc.readReg64 .x14))
-  have valueOut : output.value = referenceValue left (readLimbs s.mem (s.readReg64 .x2)).value := by
+  have valueOut : output.value = referenceValue left (readLimbs s.mem (s.readReg64 .x1)).value := by
     change (reduceOnce _ _).value = _
     rw [reduceOnce_value, four, mem, table, ← constantAddr, can.constantValue, modulus_words_value]
     simpa only [right_value, rightDigits] using reduce left rightDigits rightLength leftBound rightBound
@@ -132,9 +132,9 @@ theorem serial_effect (s : Arm64.State) (can : Operands s) :
     rw [EthLib.Base.ByteOrder.ofLE_toLE]
     exact Nat.mod_eq_of_lt w.value_lt
   rw [rounds_shape]
-  refine ⟨output, ?_, ?_, pc.trans (frame.link.trans start.link), status.trans (frame.status.trans start.status)⟩
+  refine ⟨output, ?_, ?_, pc.trans (frame.link.trans start.link), status.trans (frame.status.trans start.status), resultStatus⟩
   · refine written.trans ?_
-    change writeLimbs acc.mem (acc.readReg64 .x0) output = _
+    change writeLimbs acc.mem (acc.readReg64 .x2) output = _
     exact congrArg₂ (fun m p => writeLimbs m p output) mem target
   · rw [valueOut, referenceBytes, decode, decode]
 

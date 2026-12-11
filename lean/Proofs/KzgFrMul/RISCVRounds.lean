@@ -6,9 +6,9 @@ open Crypto.RISCV64 (CPU Addr Reg)
 open Crypto.Poly1305.RISCV64 (Op execute)
 open Crypto.X25519.Add.RISCV64 (scalar)
 
-def digitRead (off : Addr) : Op := scalar (.load .double 31 12 off) 4
+def digitRead (off : Addr) : Op := scalar (.load .double 31 11 off) 4
 
-def digit (s : CPU) (off : Addr) := s.mem.read64 (s.reg 12 + off)
+def digit (s : CPU) (off : Addr) := s.mem.read64 (s.reg 11 + off)
 
 private theorem execute_append (first rest : List Op) (s : CPU) : execute (first ++ rest) s = execute rest (execute first s) := by
   simp only [execute, List.foldl_append]

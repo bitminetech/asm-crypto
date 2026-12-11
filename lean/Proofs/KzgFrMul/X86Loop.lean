@@ -33,7 +33,7 @@ private theorem constants_unchanged {s out : Cpu} (memory : out.mem = s.mem) (ba
 
 private theorem inputs_unchanged {s out : Cpu} (memory : out.mem = s.mem) (kept : BodyFrame s out) :
     inputWords out = inputWords s := by
-  simp only [inputWords, inputWord, memory, kept .rsi (by simp [fixedRegisters])]
+  simp only [inputWords, inputWord, memory, kept .rdi (by simp [fixedRegisters])]
 
 private theorem digits_unchanged {s out : Cpu} (memory : out.mem = s.mem) (kept : BodyFrame s out)
     (plan : List (Word × Nat)) : digitsOn out plan = digitsOn s plan := by

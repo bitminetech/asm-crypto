@@ -34,7 +34,7 @@ private theorem RoundFrame.constants {s out : CPU} (frame : RoundFrame s out) :
 
 private theorem RoundFrame.digits {s out : CPU} (frame : RoundFrame s out)
     (offsets : List Addr) : readDigits out offsets = readDigits s offsets := by
-  simp only [readDigits, digit, frame.memory, frame.registers 12 (by decide)]
+  simp only [readDigits, digit, frame.memory, frame.registers 11 (by decide)]
 
 private theorem execute_cons (s : CPU) (off : Addr) (rest : List Addr) :
     execute (roundSequence (off :: rest)) s = execute (roundSequence rest) (execute (round off) s) := by

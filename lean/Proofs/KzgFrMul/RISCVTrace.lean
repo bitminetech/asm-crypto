@@ -7,7 +7,7 @@ open Crypto.RISCV64 (CPU Reg)
 open Crypto.Poly1305.RISCV64 (Op PublicFlow execute observations publicPath public_path)
 
 def initialRegisters : List Reg := [1, 2, 10, 11, 12]
-def runningRegisters : List Reg := [1, 2, 10, 12, 23]
+def runningRegisters : List Reg := [1, 2, 12, 11, 23]
 def body : List Op := program.drop entry.length
 
 private theorem shape : program = entry ++ body := by decide +kernel
@@ -37,8 +37,8 @@ private theorem preserves_public {s t : CPU} (shared : PublicFlow initialRegiste
     · exact sa.link.trans ((initial 1 (by decide)).trans tb.link.symm)
     · have sameSP : s.reg (2 : Reg) = t.reg (2 : Reg) := initial 2 (by decide)
       simp only [sa.stack, tb.stack, savedStack, sameSP]
-    · exact sa.output.trans ((initial 10 (by decide)).trans tb.output.symm)
-    · exact sa.right.trans ((initial 12 (by decide)).trans tb.right.symm)
+    · exact sa.output.trans ((initial 12 (by decide)).trans tb.output.symm)
+    · exact sa.right.trans ((initial 11 (by decide)).trans tb.right.symm)
     · rw [sa.table, tb.table, shared.pc]
 
 theorem public_trace {s t : CPU} (shared : PublicFlow initialRegisters s t) :

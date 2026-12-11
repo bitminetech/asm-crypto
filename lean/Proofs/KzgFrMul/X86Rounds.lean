@@ -7,7 +7,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305 (Word)
 
 def inputWords (s : Cpu) : List Word :=
-  [inputWord s .rsi 0, inputWord s .rsi 8, inputWord s .rsi 16, inputWord s .rsi 24]
+  [inputWord s .rdi 0, inputWord s .rdi 8, inputWord s .rdi 16, inputWord s .rdi 24]
 
 def round (offset : Word) (width start : Nat) : List Instr :=
   productCode offset width ++ correctionCode (start + (95 + width))

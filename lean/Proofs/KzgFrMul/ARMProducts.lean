@@ -36,16 +36,16 @@ def accumulator (s : Arm64.State) : List Word := s.readReg64 .x7 :: upperAccumul
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 9000000 in
 theorem low_effect (s : Arm64.State) (offset : Word)
-    (read : s.mem.canRead (s.readReg64 .x2 + offset) 8 = true) :
-    let digit := s.mem.read64 (s.readReg64 .x2 + offset)
+    (read : s.mem.canRead (s.readReg64 .x1 + offset) 8 = true) :
+    let digit := s.mem.read64 (s.readReg64 .x1 + offset)
     let out := runDecoded (addLowProducts offset) s
     accumulator out = (addWords (lowAccumulator s ++ [0]) (lowProducts (multiplicand s) digit ++ [0, 0]) false).1 ∧
-      out.readReg64 .x1 = digit ∧ out.mem = s.mem ∧ out.status = s.status := by
+      out.readReg64 .x0 = digit ∧ out.mem = s.mem ∧ out.status = s.status := by
   have result (a b : Word) (carry : Bool) := (addWithCarry64_word a b carry).1
   have cf (a b : Word) (carry : Bool) := (addWithCarry64_word a b carry).2
   simp (config := {decide := true}) [addLowProducts, load, runDecoded, Arm64.execInstWithSvc,
     Arm64.execLdr, Arm64.checkRegSPAligned, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg,
-    Arm64.evalAddrMode, Arm64.Memory.readSized, Arm64.Reg.x1, Arm64.Reg.x2,
+    Arm64.evalAddrMode, Arm64.Memory.readSized, Arm64.Reg.x0, Arm64.Reg.x1,
     accumulator, lowAccumulator, upperAccumulator, multiplicand, addWords, lowProducts,
     mul, adds, adcs, adc, Arm64.execDataProc3, Arm64.execAddSubShift, Arm64.execAddSubCarry,
     Arm64.evalAddSub, Arm64.shiftVal, Arm64.shift64, Arm64.State.readReg, Arm64.State.writeReg, trace_read_write_reg64, pstate_write, pstate_after_advance, pstate_after_set,
@@ -56,7 +56,7 @@ theorem low_effect (s : Arm64.State) (offset : Word)
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 9000000 in
 theorem high_effect (s : Arm64.State) :
-    let digit := s.readReg64 .x1
+    let digit := s.readReg64 .x0
     let out := runDecoded addHighProducts s
     accumulator out = s.readReg64 .x7 ::
       (addWords (upperAccumulator s) (highProducts (multiplicand s) digit ++ [0]) false).1 ∧
@@ -67,7 +67,7 @@ theorem high_effect (s : Arm64.State) :
     accumulator, upperAccumulator, multiplicand, addWords, highProducts,
     mulHigh, adds, adcs, adc, Arm64.execDataProc3, Arm64.execAddSubShift, Arm64.execAddSubCarry,
     Arm64.evalAddSub, Arm64.shiftVal, Arm64.shift64, Arm64.State.readReg, Arm64.State.writeReg, trace_read_write_reg64, pstate_write, pstate_after_advance, pstate_after_set,
-    Arm64.Reg.x1, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6, Arm64.Reg.x7, Arm64.Reg.x8,
+    Arm64.Reg.x0, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6, Arm64.Reg.x7, Arm64.Reg.x8,
     Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x11, Arm64.Reg.x12, Arm64.Reg.x13, result, cf, upper_half]
 
 end Crypto.Kzg.FrMul.ARM64

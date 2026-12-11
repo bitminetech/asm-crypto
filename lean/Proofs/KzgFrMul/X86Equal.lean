@@ -1,3 +1,4 @@
+import Reference.KzgFrMulEthLib
 import Proofs.KzgFrMul.X86Call
 
 namespace Crypto.Kzg.FrMul.X86_64
@@ -19,6 +20,10 @@ def expected (s : Cpu) := referenceBytes (encoded (readLimbs s.mem (leftRegion s
 
 structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
   result : encoded (readLimbs out.mem (resultRegion c.cpu).base) = expected c.cpu
+  status : out.regs.get .rax = 0
+  decoded : FrInverse.decode (encoded (readLimbs out.mem (resultRegion c.cpu).base)) =
+    FrInverse.decode (encoded (readLimbs c.cpu.mem (leftRegion c.cpu).base)) *
+      FrInverse.decode (encoded (readLimbs c.cpu.mem (rightRegion c.cpu).base))
   pc : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
   stack : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
   live : out.ms = none
@@ -83,21 +88,24 @@ private theorem assembled_result {base : Val} (c : Invocation base) {serial : Cp
     (effect : NativeResult c.cpu serial answer) (platform : platformState serial = platformState c.cpu) :
     Result c {serial with mem := memory} := by
   have value := (congrArg encoded (output_read c same effect)).trans (result_reference c effect)
-  refine ⟨value, effect.returns, effect.stack, effect.live, fun r => returned_regs (out := serial) effect r, platform, ?_⟩
-  intro p held offResult offScratch
-  refine (same p held).trans ?_
-  have boundR := caller_outside_delta _ c.resultExtent p offResult
-  have boundS := caller_outside_delta _ c.scratch.extent p offScratch
-  have cell : (byteView serial.mem).cells p = (byteView c.cpu.mem).cells p := by
-    rw [effect.memory]
-    exact (writeWords_outside _ _ _ _ _ boundR).trans (pushed_byte c.cpu p boundS)
-  simpa only [byteView_read] using read8_of_cell p cell
+  refine ⟨value, effect.status, ?_, effect.returns, effect.stack, effect.live, fun r => returned_regs (out := serial) effect r, platform, ?_⟩
+  · rw [value]
+    exact decode_reference _ _
+  · intro p held offResult offScratch
+    refine (same p held).trans ?_
+    have boundR := caller_outside_delta _ c.resultExtent p offResult
+    have boundS := caller_outside_delta _ c.scratch.extent p offScratch
+    have cell : (byteView serial.mem).cells p = (byteView c.cpu.mem).cells p := by
+      rw [effect.memory]
+      exact (writeWords_outside _ _ _ _ _ boundR).trans (pushed_byte c.cpu p boundS)
+    simpa only [byteView_read] using read8_of_cell p cell
 
 private theorem realize {base : Val} (c : Invocation base) (env : c.Environment)
     {s : Cpu} {events : List Event} {answer : Words} (path : Replay base c.authority c.cpu program events s)
-    (effect : NativeResult c.cpu s answer) :
+    (effect : NativeResult c.cpu s answer)
+    (owned : ∀ e ∈ events, CallAccess (callScope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2)) :
     ∃ out, ScheduledExecution base c.authority env 0 c.cpu events out ∧ Result c out := by
-  obtain ⟨m, run, state⟩ := path.scheduled env c.permissions c.codeProtected 0 c.cpu.mem
+  obtain ⟨m, run, state⟩ := path.scheduledOwned env owned c.codeProtected 0 c.cpu.mem
     (KeepsBorrowed.refl _ _)
   have initial : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [initial] at run
@@ -110,15 +118,21 @@ private theorem scheduled {base : Val} (c : Invocation base) (env : c.Environmen
   have proof := native_result c.cpu base c.inputs c.stackExtent c.resultExtent c.stackResult c.returnCanonical
   have pc : c.cpu.rip = base + BitVec.ofNat 64 0 := by simpa using c.pc
   obtain ⟨events, path⟩ := fragment_replay image_checked pc c.code c.codeRights (call_grants c.inputs c.dataRights) proof.live
-  obtain ⟨out, native, result⟩ := realize c env path proof
-  exact ⟨out, events, path, native, result, path.borrowed_accesses c.permissions⟩
+  obtain ⟨restrictedEvents, restrictedPath⟩ := fragment_replay image_checked pc c.code
+    (borrowed_code c) (call_grants c.inputs (borrowed_data c)) proof.live
+  have observed := path.observes.trans restrictedPath.observes.symm
+  have allowed : ∀ e ∈ events, CallAccess (callScope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
+    rw [observed]
+    exact restrictedPath.borrowed_accesses (borrowed_scope c)
+  obtain ⟨out, native, result⟩ := realize c env path proof allowed
+  exact ⟨out, events, path, native, result, allowed⟩
 
 def specification : BorrowedNative where
   State := Cpu
   Event := Event
   Call := Invocation
   Environment := Invocation.Environment
-  Profile := fun _ => Unit
+  Profile := fun _ => Event → Nat
   scope := fun {base} c => callScope base c.cpu
   accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
   environmentAccess env := env.event
@@ -126,8 +140,8 @@ def specification : BorrowedNative where
   result := Result
   stepBound := fun _ => program.length
   scheduled := fun {base} c env events out => ScheduledExecution base c.authority env 0 c.cpu events out
-  costed := fun {base} c env _ events out cost =>
-    ScheduledExecution base c.authority env 0 c.cpu events out ∧ cost = events.length
+  costed := fun {base} c env profile events out cost =>
+    ScheduledExecution base c.authority env 0 c.cpu events out ∧ cost = (events.map profile).sum
   samePublic a b := PublicPointers a.cpu b.cpu
 
 namespace kzg_fr_mul
@@ -135,16 +149,16 @@ namespace kzg_fr_mul
 def requirements : Stateless.Requirements := specification.requirements
 
 theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  refine specification.equal ?_ ?_ (fun _ _ => 1) ?_
   · intro base c env
     obtain ⟨out, events, path, native, result, accesses⟩ := scheduled c env
     exact ⟨out, events, native, path.event_count.le, result, fun e he a ha => (List.mem_singleton.mp ha).symm ▸ accesses e he⟩
-  · intro base a b envA envB same _
+  · intro base a b envA envB same profile
     obtain ⟨outA, eventsA, pathA, nativeA, _, _⟩ := scheduled a envA
     obtain ⟨outB, eventsB, pathB, nativeB, _, _⟩ := scheduled b envB
     have trace := pathA.observes.trans ((public_trace a.inputs b.inputs same).trans pathB.observes.symm)
     rw [← trace] at nativeB
-    exact ⟨outA, outB, eventsA, eventsA.length, ⟨nativeA, rfl⟩, ⟨nativeB, rfl⟩⟩
+    exact ⟨outA, outB, eventsA, (eventsA.map profile).sum, ⟨nativeA, rfl⟩, ⟨nativeB, rfl⟩⟩
   · intro base c env profile events out cost h
     exact h.1
 

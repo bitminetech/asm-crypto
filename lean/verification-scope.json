@@ -13147,21 +13147,96 @@
         "theorems": {
           "crypto_kzg_fr_mul": "Crypto.Kzg.FrMul.X86_64.kzg_fr_mul.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_mul"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_mul": "lean/Proofs/KzgFrMul/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_mul": "Crypto.Kzg.FrMul.ARM64.kzg_fr_mul.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_mul"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_mul": "lean/Proofs/KzgFrMul/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_mul": "Crypto.Kzg.FrMul.X86_64.kzg_fr_mul.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_mul"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_mul": "lean/Proofs/KzgFrMul/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_mul": "Crypto.Kzg.FrMul.ARM64.kzg_fr_mul.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_mul"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_mul": "lean/Proofs/KzgFrMul/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_mul": "Crypto.Kzg.FrMul.X86_64.kzg_fr_mul.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_mul"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_mul": "lean/Proofs/KzgFrMul/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_mul": "Crypto.Kzg.FrMul.ARM64.kzg_fr_mul.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_mul"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_mul": "lean/Proofs/KzgFrMul/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_mul": "Crypto.Kzg.FrMul.X86_64.kzg_fr_mul.equal"
+        }
       }
     },
     "reference": {
       "entry": "Crypto.Kzg.FrMul.referenceBytes",
       "modules": [
-        "lean/Reference/KzgFrMul.lean"
+        "lean/Reference/KzgFrMul.lean",
+        "lean/Reference/KzgFrMulEthLib.lean",
+        "lean/Reference/KzgFrInverse.lean"
       ],
       "word_layout": "EthLib.Base.ByteOrder.ofLE"
     },
     "image": "lean/Models/KzgFrMulImage.lean",
     "artifact_check": "tests/runner/check_kzg_fr_mul_linked_images.py",
-    "runtime_binding": "The loader supplies the checked local code, the 40-byte modulus and Montgomery inverse table and the return linkage. The caller borrows two readable 32-byte inputs and a writable 32-byte result. An overlapping byte in the result belongs to its exclusive borrow.",
+    "runtime_binding": "The loader supplies checked local code, the 40-byte modulus and Montgomery inverse table, and the return linkage and RV64 fetch suffix. The function borrows two readable 32-byte inputs, which may alias, and a disjoint writable 32-byte result.",
     "expected_manifest_variable": "KZG_FR_MUL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_MUL_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-mul.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-mul.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgFrMul.lean"
   },
   "kzg_fr_from_digest_equal": {
     "proof_id": "equal",

@@ -23,7 +23,7 @@ def exitSelect : List Arm64.Instr := (exit.drop 7).take 4
 def exitStores : List Arm64.Instr := exit.drop 11
 
 structure ExitFrame (s t : Arm64.State) : Prop where
-  target : t.readReg64 .x0 = s.readReg64 .x0
+  target : t.readReg64 .x2 = s.readReg64 .x2
   link : t.readReg64 .lr = s.readReg64 .lr
   stack : t.sp = s.sp
   memory : t.mem = s.mem
@@ -47,7 +47,7 @@ theorem load_exit (s : Arm64.State) (read : ReadBlock s.mem (s.readReg64 .x14)) 
     simp (config := {decide := true}) [loadForExit, exit, runDecoded, tableRegs, currentWords, readLimbs,
       Arm64.execInstWithSvc, Arm64.execLdp, Arm64.checkAddrSPAligned, Arm64.checkRegSPAligned,
       Arm64.AddrMode.baseReg, Arm64.evalAddrMode, Arm64.Memory.readSized, Arm64.State.writeReg,
-      trace_read_write_reg64, Arm64.Reg.x0, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
+      trace_read_write_reg64, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
       Arm64.Reg.x7, Arm64.Reg.x8, Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x11, Arm64.Reg.x14, Arm64.Reg.lr,
       BitVec.add_assoc, h0, h1, h2, h3]
 
@@ -75,7 +75,7 @@ theorem subtract_exit (s : Arm64.State) (zero : s.readReg64 .x11 = 0) :
     simp (config := {decide := true}) [exitSubtract, exit, runDecoded, Arm64.execInstWithSvc, sbcs,
       Arm64.execAddSubCarry, Arm64.execAddSubShift, Arm64.evalAddSub, Arm64.shiftVal, Arm64.shift64,
       Arm64.State.readReg, Arm64.State.writeReg, trace_read_write_reg64, currentWords, tableRegs, subLimbs,
-      Arm64.Reg.x0, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6, Arm64.Reg.x7, Arm64.Reg.x8,
+      Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6, Arm64.Reg.x7, Arm64.Reg.x8,
       Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x11, Arm64.Reg.lr, zero, sub_result, sub_cf, upper_carry]
 
 set_option maxRecDepth 8192 in
@@ -86,24 +86,24 @@ theorem choose_exit (s : Arm64.State) :
     refine ⟨?_, ⟨?_, ?_, ?_, ?_, ?_⟩⟩ <;>
     simp (config := {decide := true}) [exitSelect, exit, runDecoded, Arm64.execInstWithSvc,
       Arm64.execCondSelect, Arm64.ConditionHolds, Arm64.State.readReg, Arm64.State.writeReg,
-      trace_read_write_reg64, currentWords, tableRegs, Arm64.Reg.x0, Arm64.Reg.x3, Arm64.Reg.x4,
+      trace_read_write_reg64, currentWords, tableRegs, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4,
       Arm64.Reg.x5, Arm64.Reg.x6, Arm64.Reg.x7, Arm64.Reg.x8, Arm64.Reg.x9, Arm64.Reg.x10,
       Arm64.Reg.lr, pstate_write, carry]
 
 set_option maxRecDepth 8192 in
-theorem store_exit (s : Arm64.State) (write : WriteBlock s.mem (s.readReg64 .x0)) :
+theorem store_exit (s : Arm64.State) (write : WriteBlock s.mem (s.readReg64 .x2)) :
     let out := runDecoded exitStores s
-    out.mem = writeLimbs s.mem (s.readReg64 .x0) (currentWords s) ∧
-      out.pc = s.readReg64 .lr ∧ out.sp = s.sp ∧ out.status = s.status := by
+    out.mem = writeLimbs s.mem (s.readReg64 .x2) (currentWords s) ∧
+      out.pc = s.readReg64 .lr ∧ out.sp = s.sp ∧ out.status = s.status ∧ out.readReg64 .x0 = 0 := by
   have h0 := write.first
   have h1 := write.second
   have h2 := write.third
   have h3 := write.fourth
-  simp [Arm64.Reg.x0] at h0 h1 h2 h3
+  simp [Arm64.Reg.x2] at h0 h1 h2 h3
   simp (config := {decide := true}) [exitStores, exit, runDecoded, Arm64.execInstWithSvc,
-    Arm64.execStp, Arm64.checkAddrSPAligned, Arm64.checkRegSPAligned, Arm64.AddrMode.baseReg,
+    Arm64.execStp, Arm64.execMoveWide, Arm64.State.writeReg, trace_read_write_reg64, clear, Arm64.Reg.x0, Arm64.checkAddrSPAligned, Arm64.checkRegSPAligned, Arm64.AddrMode.baseReg,
     Arm64.evalAddrMode, Arm64.Memory.writeSized, writeLimbs, Crypto.HMACSHA256.ARM64.writeWords,
-    wordAt, currentWords, Arm64.Reg.x0, Arm64.Reg.x7, Arm64.Reg.x8, Arm64.Reg.x9, Arm64.Reg.x10,
+    wordAt, currentWords, Arm64.Reg.x2, Arm64.Reg.x7, Arm64.Reg.x8, Arm64.Reg.x9, Arm64.Reg.x10,
     Arm64.Reg.lr, BitVec.add_assoc, h0, h1, h2, h3]
 
 private theorem exit_parts (s : Arm64.State) :
@@ -116,11 +116,11 @@ private theorem exit_parts (s : Arm64.State) :
 attribute [local irreducible] runDecoded
 
 theorem exit_serial (s : Arm64.State) (read : ReadBlock s.mem (s.readReg64 .x14))
-    (zero : s.readReg64 .x11 = 0) (write : WriteBlock s.mem (s.readReg64 .x0)) :
+    (zero : s.readReg64 .x11 = 0) (write : WriteBlock s.mem (s.readReg64 .x2)) :
     let out := runDecoded exit s
     let expected := reduceOnce (currentWords s) (readLimbs s.mem (s.readReg64 .x14))
-    out.mem = writeLimbs s.mem (s.readReg64 .x0) expected ∧
-      out.pc = s.readReg64 .lr ∧ out.sp = s.sp ∧ out.status = s.status := by
+    out.mem = writeLimbs s.mem (s.readReg64 .x2) expected ∧
+      out.pc = s.readReg64 .lr ∧ out.sp = s.sp ∧ out.status = s.status ∧ out.readReg64 .x0 = 0 := by
   let loaded := runDecoded loadForExit s
   let compared := runDecoded exitSubtract loaded
   let chosen := runDecoded exitSelect compared
@@ -134,12 +134,12 @@ theorem exit_serial (s : Arm64.State) (read : ReadBlock s.mem (s.readReg64 .x14)
     change (if !expected.2 then expected.1 else currentWords s) = _
     cases b : expected.2 <;> simp [expected, b]
   have frame : ExitFrame s chosen := (loadFrame.trans cmpFrame).trans selFrame
-  have writable : WriteBlock chosen.mem (chosen.readReg64 .x0) := by rw [frame.memory, frame.target]; exact write
-  obtain ⟨memory, ret, stack, status⟩ := store_exit chosen writable
+  have writable : WriteBlock chosen.mem (chosen.readReg64 .x2) := by rw [frame.memory, frame.target]; exact write
+  obtain ⟨memory, ret, stack, status, resultStatus⟩ := store_exit chosen writable
   change (runDecoded exit s).mem = _ ∧ (runDecoded exit s).pc = _ ∧
-    (runDecoded exit s).sp = _ ∧ (runDecoded exit s).status = _
+    (runDecoded exit s).sp = _ ∧ (runDecoded exit s).status = _ ∧ (runDecoded exit s).readReg64 .x0 = _
   rw [exit_parts]
   exact ⟨by rw [memory, frame.memory, frame.target, value], ret.trans frame.link,
-    stack.trans frame.stack, status.trans frame.status⟩
+    stack.trans frame.stack, status.trans frame.status, resultStatus⟩
 
 end Crypto.Kzg.FrMul.ARM64

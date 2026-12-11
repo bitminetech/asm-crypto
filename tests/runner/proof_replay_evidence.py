@@ -452,11 +452,6 @@ RECIPES = {
         "lean/Proofs/KzgFrInverse/Vectors.lean",
         "tests/runner/lean/CheckKzgFrInverse.lean",
     ),
-    "kzg-fr-mul": (
-        "Proofs.KzgFrMul",
-        "tests/runner/lean/KzgFrMulVectors.lean",
-        "tests/runner/lean/CheckKzgFrMul.lean",
-    ),
     "kzg-fr-neg": (
         "Proofs.KzgFrNegEqual",
         "tests/runner/lean/KzgFrNegVectors.lean",

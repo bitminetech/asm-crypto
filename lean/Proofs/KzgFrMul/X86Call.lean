@@ -18,8 +18,8 @@ open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.X86_64 (Environment byteView byteView_read byteView_read64 byteView_write64)
 open EthLib.Base.ByteOrder (ofLE toLE)
 
-def leftRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 32⟩
-def rightRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, 32⟩
+def leftRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 32⟩
+def rightRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 32⟩
 def scratchRegion (s : Cpu) : Region := ⟨savedBase s, 40⟩
 def linkRegion (s : Cpu) : Region := ⟨s.regs.get .rsp, 8⟩
 def codeRegion (base : Val) : Region := ⟨base, byteLength x86Instructions⟩
@@ -27,7 +27,7 @@ def poolRegion (base : Val) : Region := ⟨base + BitVec.ofNat 64 x86ModulusOffs
 
 def callScope (base : Val) (s : Cpu) : BorrowScope where
   shared p := (codeRegion base).Contains p ∨ (poolRegion base).Contains p ∨ (linkRegion s).Contains p ∨
-    (((leftRegion s).Contains p ∨ (rightRegion s).Contains p) ∧ ¬(resultRegion s).Contains p)
+    (leftRegion s).Contains p ∨ (rightRegion s).Contains p
   exclusive p := (resultRegion s).Contains p ∨ (scratchRegion s).Contains p
 
 structure Readable (r : Region) (a : Authority) : Prop where
@@ -61,7 +61,7 @@ structure Invocation (base : Val) where
   link : Readable (linkRegion cpu) authority
   resultExtent : (resultRegion cpu).Valid
   resultWrite : ∀ p, (resultRegion cpu).Contains p → canonical p = true ∧ authority.writable p
-  permissions : ScopedAuthority (callScope base cpu) authority
+  resultDisjoint : ∀ p, (resultRegion cpu).Contains p → ¬(callScope base cpu).shared p
   returnCanonical : canonical (cpu.mem.readSize .q (cpu.regs.get .rsp)) = true
   modulusImage : pack (correctionConstants cpu base) = Crypto.Kzg.FrSub.modulus
   inverseImage : constantWord cpu base 32 = BitVec.ofNat 64 negInverse
@@ -94,6 +94,45 @@ theorem Invocation.dataRights {base : Val} (c : Invocation base) : CallGrants c.
   · intro off width atLeast fits
     have room : off - x86ModulusOffset + width ≤ 40 := by omega
     have grant := checked_window false c.pool.extent c.pool.read (off - x86ModulusOffset) width room
+    simp only [poolRegion, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le atLeast] at grant
+    exact grant
+
+def borrowedAuthority {base : Val} (c : Invocation base) : Authority :=
+  ⟨fun p => c.authority.readable p ∧ (callScope base c.cpu).protected p,
+   fun p => c.authority.writable p ∧ (callScope base c.cpu).exclusive p,
+   fun p => c.authority.executable p ∧ (callScope base c.cpu).protected p⟩
+
+theorem borrowed_scope {base : Val} (c : Invocation base) :
+    ScopedAuthority (callScope base c.cpu) (borrowedAuthority c) :=
+  ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => h.2⟩
+
+theorem borrowed_code {base : Val} (c : Invocation base) :
+    CodeAuthority x86Instructions base (borrowedAuthority c) :=
+  ⟨fun off fit => ⟨(c.codeRights.code off fit).1, (c.codeRights.code off fit).2, c.codeProtected off fit⟩,
+   fun p haveExec haveWrite => c.executableReadOnly p haveExec.1 haveWrite.1⟩
+
+theorem borrowed_data {base : Val} (c : Invocation base) :
+    CallGrants (borrowedAuthority c) base c.cpu := by
+  have read (r : Region) (access : Readable r c.authority)
+      (held : ∀ p, r.Contains p → (callScope base c.cpu).protected p) :
+      ∀ off width, off + width ≤ r.bytes →
+        DataPermitted (borrowedAuthority c) ⟨false, r.base + BitVec.ofNat 64 off, width⟩ :=
+    checked_window false access.extent (fun p h => ⟨(access.read p h).1, (access.read p h).2, held p h⟩)
+  have write (r : Region) (valid : r.Valid)
+      (grant : ∀ p, r.Contains p → canonical p = true ∧ c.authority.writable p)
+      (held : ∀ p, r.Contains p → (callScope base c.cpu).exclusive p) :
+      ∀ off width, off + width ≤ r.bytes →
+        DataPermitted (borrowedAuthority c) ⟨true, r.base + BitVec.ofNat 64 off, width⟩ :=
+    checked_window true valid (fun p h => ⟨(grant p h).1, (grant p h).2, held p h⟩)
+  refine ⟨read _ c.left (fun _ h => .inl (.inr (.inr (.inr (.inl h))))),
+    read _ c.right (fun _ h => .inl (.inr (.inr (.inr (.inr h))))),
+    write _ c.resultExtent c.resultWrite (fun _ h => .inl h),
+    fun o => read _ c.scratch (fun _ h => .inr (.inr h)) o 8,
+    fun o => write _ c.scratch.extent c.scratchWrite (fun _ h => .inr h) o 8, ?_, ?_⟩
+  · simpa [linkRegion] using read _ c.link (fun _ h => .inl (.inr (.inr (.inl h)))) 0 8 (by change 0 + 8 ≤ 8; decide)
+  · intro off width atLeast fits
+    have room : off - x86ModulusOffset + width ≤ 40 := by omega
+    have grant := read _ c.pool (fun _ h => .inl (.inr (.inl h))) (off - x86ModulusOffset) width room
     simp only [poolRegion, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le atLeast] at grant
     exact grant
 

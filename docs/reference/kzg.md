@@ -532,27 +532,27 @@ Computes a * b / 2^256 mod r, the Montgomery product (`Fr.mul`).
 ### Signature
 
 ```
-crypto_kzg_fr_mul(result, a, b) -> nothing
+crypto_kzg_fr_mul(a, b, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
-| `a` | input | `FrElement`, or a number below 2^256 |
-| `b` | input | `FrElement` |
+| `a` | input | Any 256-bit little-endian value |
+| `b` | input | Canonical `FrElement` |
+| `result` | output | Canonical `FrElement` |
 
 ### Caller must
 
 - Supply a 32-byte little-endian value for `a` and a canonical 32-byte little-endian Montgomery representative of Fr for `b`.
-- Provide two readable input regions and a writable 32-byte result region. The result may alias either input.
+- Provide two readable input regions and a writable 32-byte result region. The read-only inputs may overlap each other. The result must be disjoint from both inputs.
 
 ### Function does
 
 - Runs CIOS on 4 limbs: for each limb b_i of b, adds a * b_i to T, then q * r with q = T_0 * (-r^-1 mod 2^64), and drops the low limb of T.
 - Subtracts r once when T is r or more, which gives a number below r when b is below r.
-- Writes `result` last, so it may be `a` or `b`.
+- Writes the exact 32-byte little-endian Montgomery result and returns `CRYPTO_OK` in the full 64-bit result register.
 
 ### Function never
 
@@ -568,16 +568,16 @@ crypto_kzg_fr_mul(result, a, b) -> nothing
 
 - Role: L0.
 - Symbol: `crypto_kzg_fr_mul`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `a`, `b`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `a`, `b`, `result`.
 
 ### Reference
 
-- Fr Montgomery multiplication using EthLib byte order. [Lean reference](../../lean/Reference/KzgFrMul.lean)
+- Inverse-radix decoding sends the input and output words to multiplication in `EthLib.Cryptography.Bls.Fr` pinned at `784bccaf1632af158cbe8fd7c056137cfd6c47b8`. [Montgomery bytes](../../lean/Reference/KzgFrMul.lean), [EthLib correspondence](../../lean/Reference/KzgFrMulEthLib.lean)
 
 ### Proofs
 
-- `equal` proves the Montgomery product, the ABI frame, the public instruction trace and the bound linked constants. [ARM64 statement](../../lean/Proofs/KzgFrMul/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgFrMul/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrMul/RISCVEqual.lean)
+- `equal` proves the Montgomery product, the ABI frame, equal public traces and costs for arbitrary public cost functions, and the bound linked constants. [Typed obligations](../../tests/runner/lean/ExpectedKzgFrMul.lean), [ARM64 statement](../../lean/Proofs/KzgFrMul/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgFrMul/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrMul/RISCVEqual.lean)
 
 ## Function `crypto_kzg_fr_add`
 
