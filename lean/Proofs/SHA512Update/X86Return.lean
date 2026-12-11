@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Blocks.X86OrdinaryUpdateReturn
 import Proofs.SHA512Blocks.X86UpdateTail
 import Proofs.SHA512Blocks.X86OrdinaryUpdateTrace
@@ -6,8 +7,7 @@ namespace Crypto.SHA512Update.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.SHA512Block.X86_64
-open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess RepairedUpdatePath zeroStatus statusView
-  tailCopyStart tailCopied tailReturned UpdateTailPlacement updateTail_replays TailCopyInput tailCopyPrefix_effect)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess RepairedUpdatePath zeroStatus statusView tailCopyStart tailCopied tailReturned UpdateTailPlacement updateTail_replays TailCopyInput tailCopyPrefix_effect)
 open Crypto.HMACSHA256.X86_64 (restoredState return_run restored_stack_and_link restored_register restored_live restored_status)
 open Crypto.X86_64 (savedReg)
 
@@ -81,13 +81,13 @@ theorem tail_returns {base rights entry s n} (plan : UpdateTailPlacement base ri
     rw [dst, noWrite] at keep
     exact (congrArg (fun m : Mem => m.read p) memory).trans (keep outside)
 
-open Crypto.SHA512Blocks.X86_64.Caller (LinkedReplay matchedFragment updateFetch ordinaryScalarObs)
+open Crypto.SHA512Blocks.X86_64.Caller (updateFetch ordinaryScalarObs)
 open Crypto.Ed25519.PublicKey.X86_64 (callerReturn_tracePublic)
 
 theorem return_matched {root a b entryS entryT s t}
     (ls : ReturnPlacement (root + 176#64) a entryS s) (lt : ReturnPlacement (root + 176#64) b entryT t)
     (hs : s.ms = none) (ht : t.ms = none) (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
-    ∃ events, LinkedReplay root a s events (finish s) ∧ LinkedReplay root b t events (finish t) := by
+    ∃ events, UpdateReplay root a s events (finish s) ∧ UpdateReplay root b t events (finish t) := by
   have after (u : Cpu) (live : u.ms = none) : (step zeroStatus u).rip = u.rip + 5#64 := by
     simp [zeroStatus, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.writeOperand, Cpu.setRip, Cpu.setReg]
   have obs : blockObservation updateRestoreCode s = blockObservation updateRestoreCode t := by

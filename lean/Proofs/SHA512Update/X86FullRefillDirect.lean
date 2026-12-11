@@ -1,12 +1,11 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86FullRefillUnaligned
 
 namespace Crypto.SHA512Update.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.SHA512Blocks.X86_64 (snapshot returned CompressorResult argumentBlocks)
-open Crypto.SHA512Blocks.X86_64.Caller
-  (LinkedPath RepairedUpdateAccess matchedFragment updateFetch tailCopyStart tailCopied tailReturned
-    UpdateTailPlacement TailCopyInput skipRefill skipBlocks)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess updateFetch tailCopyStart tailCopied tailReturned UpdateTailPlacement TailCopyInput skipRefill skipBlocks)
 
 abbrev refillBlockStart (s : Cpu) (refill : Nat) := refillAligned (refillStart s) refill
 abbrev refillBlockGate (s : Cpu) (refill : Nat) := run skipBlocks (refillBlockStart s refill)
@@ -21,7 +20,7 @@ private theorem full_refill_block_gate {root rights entry refill}
     let s := refillBlockStart entry refill
     let t := refillBlockGate entry refill
     let n := s.regs.get .r12 >>> 7
-    LinkedPath root rights entry t ∧ t.ms = none ∧ t.regs.get .rdx = n ∧
+    UpdatePath root rights entry t ∧ t.ms = none ∧ t.regs.get .rdx = n ∧
       t.rip = root + 176#64 + (if n = 0#64 then 178#64 else 150#64) := by
   let s := refillBlockStart entry refill
   let t := refillBlockGate entry refill
@@ -64,7 +63,7 @@ theorem full_refill_direct_returns {root rights entry refill residual}
     let c := directTarget (refillBlockGate entry refill)
     let t := returned n.toNat c
     let out := tailReturned t residual
-    LinkedPath root rights entry out ∧ ReturnResult entry (tailCopied t residual) out ∧
+    UpdatePath root rights entry out ∧ ReturnResult entry (tailCopied t residual) out ∧
       CompressorResult c t (argumentBlocks (snapshot c n)) ∧
       (∀ i : Fin residual, out.mem.read (t.regs.get .rbx + 72#64 + BitVec.ofNat 64 i.val) =
         t.mem.read (t.regs.get .rbp + BitVec.ofNat 64 i.val)) ∧
@@ -79,8 +78,8 @@ theorem full_refill_direct_returns {root rights entry refill residual}
   have place : DirectPlacement root rights s :=
     ⟨pc, live, dispatch.buffers, dispatch.args, dispatch.call, dispatch.core, dispatch.flow⟩
   obtain ⟨_, compress, _, _⟩ := direct_compression_matched place place rfl rfl rfl rfl
-  have ran : LinkedPath root rights s t := by
-    change LinkedPath root rights s (returned n.toNat c)
+  have ran : UpdatePath root rights s t := by
+    change UpdatePath root rights s (returned n.toNat c)
     rw [← count]
     exact ⟨_, compress⟩
   have core : CompressorResult c t (argumentBlocks (snapshot c n)) := by
@@ -103,7 +102,7 @@ theorem full_refill_short_tail_returns {root rights entry refill residual}
     (restore : ReturnPlacement (root + 176#64) rights entry (tailCopied (refillBlockGate entry refill) residual)) :
     let t := refillBlockGate entry refill
     let out := tailReturned t residual
-    t.rip = root + 176#64 + 178#64 ∧ LinkedPath root rights entry out ∧ ReturnResult entry (tailCopied t residual) out ∧
+    t.rip = root + 176#64 + 178#64 ∧ UpdatePath root rights entry out ∧ ReturnResult entry (tailCopied t residual) out ∧
       (∀ i : Fin residual, out.mem.read (t.regs.get .rbx + 72#64 + BitVec.ofNat 64 i.val) =
         t.mem.read (t.regs.get .rbp + BitVec.ofNat 64 i.val)) ∧
       (∀ p, residual ≤ (p - (t.regs.get .rbx + 72#64)).toNat → out.mem.read p = t.mem.read p) := by

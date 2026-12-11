@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86CallSites
 import Proofs.SHA512Update.X86Short
 
@@ -7,10 +8,7 @@ open X86 Crypto.Baseline
 open Crypto.SHA512Block.X86_64
 open Crypto.SHA512CallerRebindImage.X86_64 (update)
 open Crypto.SHA512Blocks.X86_64 (Subcall authority snapshot returned CompressorResult argumentBlocks)
-open Crypto.SHA512Blocks.X86_64.Caller
-  (LinkedReplay LinkedPath RepairedUpdatePath AuthorityFlows updateFetch matchedFragment matchedCall linkedCompressor RepairedUpdateAccess
-    fullBuffers fullArgs fullCall fullEntry fullCount fullDecode fullBuffers_effect countArgs_effect call_operands
-    storeCount pointCount dynamic_count_prepared UpdateTailPlacement TailCopyInput tailCopyStart tailCopied tailReturned)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdatePath AuthorityFlows updateFetch RepairedUpdateAccess fullBuffers fullArgs fullCall fullEntry fullCount fullDecode fullBuffers_effect countArgs_effect call_operands storeCount pointCount dynamic_count_prepared UpdateTailPlacement TailCopyInput tailCopyStart tailCopied tailReturned)
 
 private theorem direct_buffers_observed {s t : Cpu} (aliveS : s.ms = none) (aliveT : t.ms = none)
     (pc : s.rip = t.rip) : blockObservation fullBuffers s = blockObservation fullBuffers t := by
@@ -79,8 +77,8 @@ theorem direct_compression_matched {root a b s t} (left : DirectPlacement root a
     (sp : s.regs.get .rsp = t.regs.get .rsp) (ctx : s.regs.get .rbx = t.regs.get .rbx)
     (data : s.regs.get .rbp = t.regs.get .rbp) (count : s.regs.get .rdx = t.regs.get .rdx) :
     let n := s.regs.get .rdx
-    ∃ events, LinkedReplay root a s events (returned n.toNat (directTarget s)) ∧
-      LinkedReplay root b t events (returned n.toNat (directTarget t)) ∧
+    ∃ events, UpdateReplay root a s events (returned n.toNat (directTarget s)) ∧
+      UpdateReplay root b t events (returned n.toNat (directTarget t)) ∧
       events.length ≤ 10008 * n.toNat + 40 := by
   have pc := left.pc.trans right.pc.symm
   have preS := fullBuffers_effect s left.live
@@ -141,9 +139,9 @@ theorem direct_call_keep (s : Cpu) (live : s.ms = none)
     Regs.get_set_same, Regs.get_set_ne]
 
 theorem update_linked {root rights s out} (path : RepairedUpdatePath (root + 176#64) rights s out) :
-    LinkedPath root rights s out := by
+    UpdatePath root rights s out := by
   obtain ⟨_, _, native⟩ := path
-  exact ⟨_, LinkedReplay.fromScalar (updateFetch root) native⟩
+  exact ⟨_, UpdateReplay.fromScalar (routine := .update) (updateFetch root) native⟩
 
 theorem no_buffer_direct_returns {root rights s r}
     (gate : FreshGate (root + 176#64) rights s) (active : updateLengthWord s >>> 7 ≠ 0#64)
@@ -157,7 +155,7 @@ theorem no_buffer_direct_returns {root rights s r}
     let c := directTarget (afterGate s)
     let endBlock := returned n.toNat c
     let out := tailReturned endBlock r
-    LinkedPath root rights s out ∧ ReturnResult s (tailCopied endBlock r) out ∧
+    UpdatePath root rights s out ∧ ReturnResult s (tailCopied endBlock r) out ∧
       CompressorResult c endBlock (argumentBlocks (snapshot c n)) ∧
       (∀ i : Fin r, out.mem.read (s.regs.get .rdi + 72#64 + BitVec.ofNat 64 i.val) =
         endBlock.mem.read (s.regs.get .rsi + updateOffsetWord s + (n <<< 7) + BitVec.ofNat 64 i.val)) ∧
@@ -174,8 +172,8 @@ theorem no_buffer_direct_returns {root rights s r}
   obtain ⟨_, coreReplay, _, _⟩ := direct_compression_matched dispatch dispatch rfl rfl rfl rfl
   have core := dispatch.core.result
   have nEq : t.regs.get .rdx = n := count
-  have placed : LinkedPath root rights t endBlock := by
-    change LinkedPath root rights t (returned n.toNat c)
+  have placed : UpdatePath root rights t endBlock := by
+    change UpdatePath root rights t (returned n.toNat c)
     rw [← nEq]
     exact ⟨_, coreReplay⟩
   have functional : CompressorResult c endBlock (argumentBlocks (snapshot c n)) := by

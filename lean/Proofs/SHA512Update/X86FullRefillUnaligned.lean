@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86Direct
 import Proofs.SHA512Update.X86RefillControl
 import Proofs.SHA512Update.X86UnalignedReference
@@ -6,8 +7,7 @@ import Proofs.SHA512Update.X86UnalignedTail
 namespace Crypto.SHA512Update.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.SHA512Blocks.X86_64.Caller
-  (LinkedReplay LinkedPath RepairedUpdateAccess matchedFragment updateFetch tailCopied tailReturned skipRefill)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess updateFetch tailCopied tailReturned skipRefill)
 
 theorem full_refill_slow_matched {root a b s t entryS entryT refill rounds residual}
     (left : FullRefill root a s refill) (right : FullRefill root b t refill)
@@ -18,7 +18,7 @@ theorem full_refill_slow_matched {root a b s t entryS entryT refill rounds resid
     (closeT : SlowFinish root b entryT (slowRounds (refillAligned t refill) rounds) residual) :
     let outS := tailReturned (slowExit (slowRounds (refillAligned s refill) rounds)) residual
     let outT := tailReturned (slowExit (slowRounds (refillAligned t refill) rounds)) residual
-    ∃ events, LinkedReplay root a s events outS ∧ LinkedReplay root b t events outT := by
+    ∃ events, UpdateReplay root a s events outS ∧ UpdateReplay root b t events outT := by
   obtain ⟨_, fs, ft, _, _⟩ := full_refill_matched left right same.source same.context same.stack fill
   obtain ⟨sfx, _⟩ := full_refill_route_effect left
   obtain ⟨tfx, _⟩ := full_refill_route_effect right
@@ -51,7 +51,7 @@ theorem full_refill_slow_returns {root rights entry refill}
     let stop := slowRounds r (length / 128)
     let n := length % 128
     let out := tailReturned (slowExit stop) n
-    LinkedPath root rights entry out ∧ ReturnResult entry (tailCopied (slowExit stop) n) out ∧
+    UpdatePath root rights entry out ∧ ReturnResult entry (tailCopied (slowExit stop) n) out ∧
       SlowRoundsEffect r stop (length / 128) ∧
       (∀ i : Fin n, out.mem.read (stop.regs.get .rbx + 72#64 + BitVec.ofNat 64 i.val) =
         stop.mem.read (stop.regs.get .rbp + BitVec.ofNat 64 i.val)) ∧

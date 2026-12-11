@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86DirectFrame
 import Proofs.SHA512Update.ARM64FreshTail
 
@@ -7,7 +8,7 @@ open X86 Crypto.Baseline
 open Crypto.SHA512Block.X86_64
 open Crypto.SHA512CallerRebindImage.X86_64 (update)
 open Crypto.SHA512Blocks.X86_64 (addresses frame returned snapshot argumentBlocks CompressorResult)
-open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdatePath LinkedPath tailCopied tailReturned)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdatePath tailCopied tailReturned)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 open Crypto.HMACSHA256.X86_64 (savedBase savedOffset)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
@@ -159,7 +160,7 @@ theorem CallerMemory.fresh_direct_bytes {base rights s message extent}
     (nonzero : freshBlockCount s ≠ 0#64) :
     let stage := freshBlockEnd s
     let out := tailReturned stage (freshResidual s)
-    LinkedPath (base - 176#64) rights s out ∧ ReturnResult s (tailCopied stage (freshResidual s)) out ∧
+    UpdatePath (base - 176#64) rights s out ∧ ReturnResult s (tailCopied stage (freshResidual s)) out ∧
       CompressorResult (freshCore s) stage (argumentBlocks (snapshot (freshCore s) (freshBlockCount s))) ∧
       (∀ i : Fin (freshResidual s), out.mem.read (s.regs.get .rdi + 72#64 + BitVec.ofNat 64 i.val) =
         stage.mem.read (s.regs.get .rsi + updateOffsetWord s + BitVec.ofNat 64 (freshBlockBytes s) + BitVec.ofNat 64 i.val)) ∧

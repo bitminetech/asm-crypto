@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86AlignedRefillAdmission
 
 namespace Crypto.SHA512Update.X86_64
@@ -6,7 +7,7 @@ open X86 Crypto.Baseline
 open Crypto.SHA512Block.X86_64
 open Crypto.SHA512CallerRebindImage.X86_64 (update)
 open Crypto.SHA512Blocks.X86_64 (returned)
-open Crypto.SHA512Blocks.X86_64.Caller (LinkedPath tailReturned tailCopied RepairedUpdateAccess skipRefill skipBlocks)
+open Crypto.SHA512Blocks.X86_64.Caller (tailReturned tailCopied RepairedUpdateAccess skipRefill skipBlocks)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 open Crypto.HMACSHA256.X86_64 (savedBase savedOffset)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
@@ -188,7 +189,7 @@ structure RefillEnd (base : Val) (rights : Authority) (s stage : Cpu) (message :
   preserves : ∀ p, ¬ (bufferRegion s).Contains p →
     ¬ (regionSlice (frameRegion s) 8 712).Contains p → ¬ (regionSlice (contextRegion s) 0 64).Contains p →
     stage.mem.read p = (described s).mem.read p
-  path : LinkedPath (base - 176#64) rights s (tailReturned stage (refillResidual s))
+  path : UpdatePath (base - 176#64) rights s (tailReturned stage (refillResidual s))
   abi : ReturnResult s (tailCopied stage (refillResidual s)) (tailReturned stage (refillResidual s))
   copied : ∀ i : Fin (refillResidual s),
     (tailReturned stage (refillResidual s)).mem.read (s.regs.get .rdi + 72#64 + BitVec.ofNat 64 i.val) =

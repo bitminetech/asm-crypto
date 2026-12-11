@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86RefillAdmission
 
 namespace Crypto.SHA512Update.X86_64
@@ -5,7 +6,7 @@ namespace Crypto.SHA512Update.X86_64
 open X86 Crypto.Baseline
 open Crypto.Reference (ByteList)
 open Crypto.SHA512Block.X86_64
-open Crypto.SHA512Blocks.X86_64.Caller (LinkedPath LinkedPath.trans RepairedUpdatePath)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdatePath)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 open Crypto.HMACSHA256.X86_64 (savedBase savedOffset store64_outside)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
@@ -65,7 +66,7 @@ theorem CallerMemory.partial_refill_bytes {base rights s message extent}
     let n := refillCount s
     let site := refillGateDone (afterSkip s) n
     let out := finish site
-    LinkedPath (base - 176#64) rights s out ∧ ReturnResult s site out ∧
+    UpdatePath (base - 176#64) rights s out ∧ ReturnResult s site out ∧
       out.mem.readSize .q (s.regs.get .rdi + 64#64) = updateCountWord s + updateLengthWord s ∧
       (∀ i < n, out.mem.read (refillDestination s + BitVec.ofNat 64 i) =
         s.mem.read (s.regs.get .rsi + updateOffsetWord s + BitVec.ofNat 64 i)) ∧
@@ -93,7 +94,7 @@ theorem CallerMemory.partial_refill_bytes {base rights s message extent}
   have initial : RepairedUpdatePath ((base - 176#64) + 176#64) rights s t := by
     rw [BitVec.sub_add_cancel]
     exact g.path
-  refine ⟨LinkedPath.trans (update_linked initial) (LinkedPath.trans ⟨_, loop⟩ (update_linked rest)), abi, ?_, ?_, ?_⟩
+  refine ⟨UpdatePath.trans (update_linked initial) (UpdatePath.trans ⟨_, loop⟩ (update_linked rest)), abi, ?_, ?_, ?_⟩
   · have stored : (described s).mem.readSize .q (s.regs.get .rdi + 64#64) =
         updateCountWord s + updateLengthWord s := by
       rw [(described_replays caller.opening).2.memory, Crypto.X86_64.read64_write64]
@@ -138,7 +139,7 @@ theorem CallerMemory.partial_refill_update {base rights s message extent}
     let input := readInput (byteView s.mem) ctx
     let site := refillGateDone (afterSkip s) (refillCount s)
     let out := finish site
-    LinkedPath (base - 176#64) rights s out ∧ ReturnResult s site out ∧
+    UpdatePath (base - 176#64) rights s out ∧ ReturnResult s site out ∧
       StateMatches (byteView out.mem) ctx (updateByteList input message fit).2 ∧
       (readInput (byteView out.mem) ctx).chain = ethLibChain input message.bytes.data ∧
       (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.read p = s.mem.read p) := by

@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86RefillOutput
 
 namespace Crypto.SHA512Update.X86_64
@@ -8,7 +9,7 @@ open Crypto.Reference.SHA512Update (pending chain ethLibChain seeded_chain_agree
 open Crypto.Reference.SHA512Blocks (compressBlocks readBlocks)
 open Crypto.SHA512Block.X86_64
 open Crypto.SHA512Blocks.X86_64 (snapshot argumentBlocks)
-open Crypto.SHA512Blocks.X86_64.Caller (LinkedPath tailCopied tailReturned)
+open Crypto.SHA512Blocks.X86_64.Caller (tailCopied tailReturned)
 open Crypto.SHA512Update.ARM64 (readInput StateMatches)
 open Crypto.X86_64 (byteView)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside)
@@ -104,7 +105,7 @@ theorem CallerMemory.aligned_refill_update {base rights s message extent}
     let input := readInput (byteView s.mem) ctx
     let stage := if refillDirectCount s = 0#64 then refillBlockGate s (refillCount s) else refillDirectEnd s
     let out := tailReturned stage (refillResidual s)
-    LinkedPath (base - 176#64) rights s out ∧ ReturnResult s (tailCopied stage (refillResidual s)) out ∧
+    UpdatePath (base - 176#64) rights s out ∧ ReturnResult s (tailCopied stage (refillResidual s)) out ∧
       StateMatches (byteView out.mem) ctx (updateByteList input message fit).2 ∧
       (readInput (byteView out.mem) ctx).chain = ethLibChain input message.bytes.data ∧
       (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.read p = s.mem.read p) := by

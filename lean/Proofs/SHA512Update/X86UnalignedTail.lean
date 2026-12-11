@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86UnalignedControl
 import Proofs.SHA512Update.X86Return
 
@@ -5,8 +6,7 @@ namespace Crypto.SHA512Update.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.SHA512Block.X86_64
-open Crypto.SHA512Blocks.X86_64.Caller (LinkedReplay RepairedUpdateAccess matchedFragment updateFetch
-  UpdateTailPlacement TailCopyInput TailCopyPlacement tailCopyStart tailCopied tailReturned tailCopyPrefix_effect)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess updateFetch UpdateTailPlacement TailCopyInput TailCopyPlacement tailCopyStart tailCopied tailReturned tailCopyPrefix_effect)
 
 def slowExit (s : Cpu) := run slowGate s
 
@@ -46,10 +46,10 @@ theorem tail_return_matched {root a b entryS entryT s t n}
     (endS : ReturnPlacement (root + 176#64) a entryS (tailCopied s n))
     (endT : ReturnPlacement (root + 176#64) b entryT (tailCopied t n))
     (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) (same : SlowPublic s t) :
-    ∃ es, LinkedReplay root a s es (tailReturned s n) ∧ LinkedReplay root b t es (tailReturned t n) := by
+    ∃ es, UpdateReplay root a s es (tailReturned s n) ∧ UpdateReplay root b t es (tailReturned t n) := by
   obtain ⟨args, argS, argT, _⟩ := matchedFragment (updateFetch root) left.args right.args (tail_args_observed ls lt pc)
-  change LinkedReplay root a s args (tailCopyStart s) at argS
-  change LinkedReplay root b t args (tailCopyStart t) at argT
+  change UpdateReplay root a s args (tailCopyStart s) at argS
+  change UpdateReplay root b t args (tailCopyStart t) at argT
   have x : UpdateCopyArgsView s (tailCopyStart s) := updateCopyArgs_effect s ls
   have y : UpdateCopyArgsView t (tailCopyStart t) := updateCopyArgs_effect t lt
   have copyPC := x.pc.trans ((congrArg (· + 11#64) pc).trans y.pc.symm)
@@ -59,10 +59,10 @@ theorem tail_return_matched {root a b entryS entryT s t n}
   have pt : TailCopyPlacement (root + 176#64) b (tailCopyStart t) n := ⟨right.test, right.data, right.back⟩
   obtain ⟨_, ev, cs, ct, _⟩ := Crypto.SHA512Blocks.X86_64.Caller.copyDone_linkedReplayPublic_count
     n ps pt readyS readyT ⟨copyPC, ptr, dest⟩
-  have copyS : LinkedReplay root a (tailCopyStart s) ev (tailCopied s n) :=
-    LinkedReplay.fromScalar (updateFetch root) cs
-  have copyT : LinkedReplay root b (tailCopyStart t) ev (tailCopied t n) :=
-    LinkedReplay.fromScalar (updateFetch root) ct
+  have copyS : UpdateReplay root a (tailCopyStart s) ev (tailCopied s n) :=
+    UpdateReplay.fromScalar (routine := .update) (updateFetch root) cs
+  have copyT : UpdateReplay root b (tailCopyStart t) ev (tailCopied t n) :=
+    UpdateReplay.fromScalar (routine := .update) (updateFetch root) ct
   have cx := tailCopyPrefix_effect (tailCopyStart s) readyS n (Nat.le_refl _)
   have cy := tailCopyPrefix_effect (tailCopyStart t) readyT n (Nat.le_refl _)
   have xs := copyTest_effect _ cx.live (by rw [cx.pc]; exact readyS.exit)
@@ -78,8 +78,8 @@ theorem tail_return_matched {root a b entryS entryT s t n}
 
 theorem slow_exit_matched {root a b entryS entryT s t n}
     (left : SlowFinish root a entryS s n) (right : SlowFinish root b entryT t n) (same : SlowPublic s t) :
-    ∃ es, LinkedReplay root a s es (tailReturned (slowExit s) n) ∧
-      LinkedReplay root b t es (tailReturned (slowExit t) n) := by
+    ∃ es, UpdateReplay root a s es (tailReturned (slowExit s) n) ∧
+      UpdateReplay root b t es (tailReturned (slowExit t) n) := by
   obtain ⟨px, regsS, _, liveS⟩ := slow_gate_tail left.live left.pc left.small left.jump
   obtain ⟨py, regsT, _, liveT⟩ := slow_gate_tail right.live right.pc right.small right.jump
   obtain ⟨_, gs, gt, _⟩ := matchedFragment (updateFetch root) left.gate right.gate

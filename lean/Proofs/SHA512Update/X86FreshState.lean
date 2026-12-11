@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86FreshShort
 import Proofs.SHA512Update.X86Direct
 import Proofs.SHA512Update.ARM64RefillReference
@@ -10,7 +11,7 @@ open Crypto.Reference.SHA512Block (Word)
 open Crypto.Reference.SHA512Update (pending chain count tail updateByteList ethLibChain seeded_chain_agrees
   pending_remainder)
 open Crypto.SHA512Block.X86_64
-open Crypto.SHA512Blocks.X86_64.Caller (LinkedPath tailReturned tailCopied RepairedUpdatePath)
+open Crypto.SHA512Blocks.X86_64.Caller (tailReturned tailCopied RepairedUpdatePath)
 open Crypto.SHA512Update.ARM64 (readInput read_chain_word StateMatches short_reference_chain short_reference_tail)
 open Crypto.X86_64 (byteView byteView_read byteView_read64)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
@@ -27,7 +28,7 @@ theorem CallerMemory.fresh_short_update {base rights s message extent}
     let input := readInput (byteView s.mem) ctx
     let n := (updateLengthWord s).toNat
     let out := tailReturned (afterGate s) n
-    LinkedPath (base - 176#64) rights s out ∧ ReturnResult s (tailCopied (afterGate s) n) out ∧
+    UpdatePath (base - 176#64) rights s out ∧ ReturnResult s (tailCopied (afterGate s) n) out ∧
       StateMatches (byteView out.mem) ctx (updateByteList input message fit).2 ∧
       (readInput (byteView out.mem) ctx).chain = ethLibChain input message.bytes.data ∧
       (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.read p = s.mem.read p) := by

@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86Refill
 import Proofs.SHA512Blocks.X86UpdateDispatch
 import Proofs.SHA512Blocks.X86OrdinaryUpdateTrace
@@ -8,8 +9,7 @@ open X86 Crypto.Baseline
 open Crypto.SHA512Block.X86_64
 open Crypto.SHA512CallerRebindImage.X86_64 (update)
 open Crypto.X86_64.FieldReplay (decodeAt)
-open Crypto.SHA512Blocks.X86_64.Caller
-  (storeCount pointCount shortArgs shortCall singleton_count_prepared preserves_countWord RepairedUpdateAccess)
+open Crypto.SHA512Blocks.X86_64.Caller (storeCount pointCount shortArgs shortCall singleton_count_prepared preserves_countWord RepairedUpdateAccess)
 
 inductive BufferSite where
   | refill
@@ -103,7 +103,7 @@ theorem BufferSite.enter_replays (site : BufferSite) {base rights s}
       word.1.trans sp, word.2⟩⟩
 
 open Crypto.SHA512Blocks.X86_64 (Subcall authority snapshot returned CompressorResult argumentBlocks)
-open Crypto.SHA512Blocks.X86_64.Caller (LinkedReplay AuthorityFlows updateFetch matchedFragment matchedCall linkedCompressor)
+open Crypto.SHA512Blocks.X86_64.Caller (AuthorityFlows updateFetch)
 
 private theorem buffers_observed {s t : Cpu} (liveS : s.ms = none) (liveT : t.ms = none)
     (pc : s.rip = t.rip) : blockObservation bufferArgs s = blockObservation bufferArgs t := by
@@ -135,8 +135,8 @@ set_option maxRecDepth 8192 in
 theorem BufferSite.compression_matched (site : BufferSite) {root a b s t}
     (left : BufferPlacement site root a s) (right : BufferPlacement site root b t)
     (sp : s.regs.get .rsp = t.regs.get .rsp) (ctx : s.regs.get .rbx = t.regs.get .rbx) :
-    ∃ events, LinkedReplay root a s events (returned 1 (site.enter s)) ∧
-      LinkedReplay root b t events (returned 1 (site.enter t)) ∧ events.length ≤ 10045 ∧
+    ∃ events, UpdateReplay root a s events (returned 1 (site.enter s)) ∧
+      UpdateReplay root b t events (returned 1 (site.enter t)) ∧ events.length ≤ 10045 ∧
       CompressorResult (site.enter s) (returned 1 (site.enter s)) (argumentBlocks (snapshot (site.enter s) 1#64)) ∧
       CompressorResult (site.enter t) (returned 1 (site.enter t)) (argumentBlocks (snapshot (site.enter t) 1#64)) := by
   have sPrep := buffers_effect s left.live

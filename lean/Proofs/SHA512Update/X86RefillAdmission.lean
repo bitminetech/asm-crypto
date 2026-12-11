@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86FreshState
 import Proofs.SHA512Update.X86FullRefillUnaligned
 
@@ -7,7 +8,7 @@ open X86 Crypto.Baseline
 open Crypto.Reference (ByteList)
 open Crypto.SHA512Block.X86_64
 open Crypto.SHA512CallerRebindImage.X86_64 (update)
-open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess RepairedUpdatePath LinkedPath TailCopyInput)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess RepairedUpdatePath TailCopyInput)
 open Crypto.Ed25519.PublicKey.X86_64 (checkedFragment fragmentPlacement_fromText fragment_keepsOtherText
   observedDataGrants)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid)

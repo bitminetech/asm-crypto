@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86Unaligned
 import Proofs.SHA512Update.X86CallSites
 
@@ -6,7 +7,7 @@ namespace Crypto.SHA512Update.X86_64
 open X86 Crypto.Baseline
 open Crypto.SHA512Block.X86_64
 open Crypto.SHA512CallerRebindImage.X86_64 (update)
-open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess LinkedReplay matchedFragment updateFetch)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess updateFetch)
 open Crypto.SHA512Blocks.X86_64 (argumentBlocks returned CompressorResult snapshot)
 open Crypto.ChaCha20.X86_64 (below)
 
@@ -188,8 +189,8 @@ theorem slow_bytes_from {s} (h : SlowCopyInputs s) :
 set_option maxRecDepth 8192 in
 theorem slow_round_matched {root a b s t} (left : SlowRound root a s) (right : SlowRound root b t)
     (same : SlowPublic s t) :
-    ∃ events, LinkedReplay root a s events (slowNext s) ∧
-      LinkedReplay root b t events (slowNext t) ∧
+    ∃ events, UpdateReplay root a s events (slowNext s) ∧
+      UpdateReplay root b t events (slowNext t) ∧
       CompressorResult (slowEntered s) (slowReturned s) (argumentBlocks (snapshot (slowEntered s) 1#64)) ∧
       CompressorResult (slowEntered t) (slowReturned t) (argumentBlocks (snapshot (slowEntered t) 1#64)) := by
   have pc := left.pc.trans right.pc.symm
@@ -233,18 +234,18 @@ theorem slow_round_matched {root a b s t} (left : SlowRound root a s) (right : S
     (rs.cursor.trans retS).trans (rt.cursor.trans retT).symm
   obtain ⟨backEvents, backS, backT, _⟩ := matchedFragment (updateFetch root) left.back right.back
     (by change [( (slowReturned s).rip, slowBack, [])] = [((slowReturned t).rip, slowBack, [])]; rw [returnPC])
-  change LinkedReplay root a (run slowGate s) setupEvents (slowStart s) at setupS
-  change LinkedReplay root b (run slowGate t) setupEvents (slowStart t) at setupT
-  have copyLS : LinkedReplay root a (slowStart s) copyEvents (slowCopied s) :=
-    LinkedReplay.fromScalar (updateFetch root) copyS
-  have copyLT : LinkedReplay root b (slowStart t) copyEvents (slowCopied t) :=
-    LinkedReplay.fromScalar (updateFetch root) copyT
-  change LinkedReplay root a (slowCopied s) advanceEvents (slowPrepared s) at advanceS
-  change LinkedReplay root b (slowCopied t) advanceEvents (slowPrepared t) at advanceT
-  change LinkedReplay root a (slowPrepared s) coreEvents (slowReturned s) at coreS
-  change LinkedReplay root b (slowPrepared t) coreEvents (slowReturned t) at coreT
-  change LinkedReplay root a (slowReturned s) backEvents (slowNext s) at backS
-  change LinkedReplay root b (slowReturned t) backEvents (slowNext t) at backT
+  change UpdateReplay root a (run slowGate s) setupEvents (slowStart s) at setupS
+  change UpdateReplay root b (run slowGate t) setupEvents (slowStart t) at setupT
+  have copyLS : UpdateReplay root a (slowStart s) copyEvents (slowCopied s) :=
+    UpdateReplay.fromScalar (routine := .update) (updateFetch root) copyS
+  have copyLT : UpdateReplay root b (slowStart t) copyEvents (slowCopied t) :=
+    UpdateReplay.fromScalar (routine := .update) (updateFetch root) copyT
+  change UpdateReplay root a (slowCopied s) advanceEvents (slowPrepared s) at advanceS
+  change UpdateReplay root b (slowCopied t) advanceEvents (slowPrepared t) at advanceT
+  change UpdateReplay root a (slowPrepared s) coreEvents (slowReturned s) at coreS
+  change UpdateReplay root b (slowPrepared t) coreEvents (slowReturned t) at coreT
+  change UpdateReplay root a (slowReturned s) backEvents (slowNext s) at backS
+  change UpdateReplay root b (slowReturned t) backEvents (slowNext t) at backT
   have traceS := ((((gateS.append setupS).append copyLS).append advanceS).append coreS).append backS
   have traceT := ((((gateT.append setupT).append copyLT).append advanceT).append coreT).append backT
   refine ⟨_, traceS, ?_, ?_, ?_⟩
@@ -362,8 +363,8 @@ def slowRounds (s : Cpu) : Nat → Cpu
 theorem slow_rounds_matched {root a b s t} (same : SlowPublic s t) (n : Nat)
     (left : ∀ i < n, SlowRound root a (slowRounds s i))
     (right : ∀ i < n, SlowRound root b (slowRounds t i)) :
-    ∃ events, LinkedReplay root a s events (slowRounds s n) ∧
-      LinkedReplay root b t events (slowRounds t n) ∧ SlowPublic (slowRounds s n) (slowRounds t n) := by
+    ∃ events, UpdateReplay root a s events (slowRounds s n) ∧
+      UpdateReplay root b t events (slowRounds t n) ∧ SlowPublic (slowRounds s n) (slowRounds t n) := by
   induction n with
   | zero => exact ⟨[], .nil _, .nil _, same⟩
   | succ n ih =>

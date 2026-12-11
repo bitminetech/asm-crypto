@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86CallSites
 import Proofs.SHA512Update.X86Return
 
@@ -6,8 +7,7 @@ namespace Crypto.SHA512Update.X86_64
 open X86 Crypto.Baseline
 open Crypto.SHA512Block.X86_64
 open Crypto.SHA512CallerRebindImage.X86_64 (update)
-open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess LinkedReplay matchedFragment updateFetch TailCopyInput TailCopyPlacement
-    SeedCopyPublicMatch tailCopyPrefix_effect)
+open Crypto.SHA512Blocks.X86_64.Caller (RepairedUpdateAccess updateFetch TailCopyInput TailCopyPlacement SeedCopyPublicMatch tailCopyPrefix_effect)
 open Crypto.ChaCha20.X86_64 (below)
 open Crypto.SHA512Blocks.X86_64 (argumentBlocks returned CompressorResult snapshot)
 
@@ -71,8 +71,8 @@ theorem refill_gate_matched {root a b s t}
     (left : RepairedUpdateAccess (root + 176#64) a s refillGate)
     (right : RepairedUpdateAccess (root + 176#64) b t refillGate)
     (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
-    ∃ events, LinkedReplay root a s events (run refillGate s) ∧
-      LinkedReplay root b t events (run refillGate t) := by
+    ∃ events, UpdateReplay root a s events (run refillGate s) ∧
+      UpdateReplay root b t events (run refillGate t) := by
   have obs : blockObservation refillGate s = blockObservation refillGate t := by
     simp [refillGate, refillCompare, refillChoice, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
       Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
@@ -85,8 +85,8 @@ theorem alignment_gate_matched {root a b s t}
     (left : RepairedUpdateAccess (root + 176#64) a s alignmentGate)
     (right : RepairedUpdateAccess (root + 176#64) b t alignmentGate)
     (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
-    ∃ events, LinkedReplay root a s events (run alignmentGate s) ∧
-      LinkedReplay root b t events (run alignmentGate t) := by
+    ∃ events, UpdateReplay root a s events (run alignmentGate s) ∧
+      UpdateReplay root b t events (run alignmentGate t) := by
   have obs : blockObservation alignmentGate s = blockObservation alignmentGate t := by
     simp [alignmentGate, alignmentTest, alignmentChoice, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
       Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
@@ -155,7 +155,7 @@ def refillSelected (s : Cpu) := step refillSelect (refillPrefix s)
 
 structure RefillSetupPlacement (root : Val) (rights : Authority) (s : Cpu) : Prop where
   front : RepairedUpdateAccess (root + 176#64) rights s (refillSetup.take 3)
-  select : LinkedReplay root rights (refillPrefix s) [( (refillPrefix s).rip, refillSelect, [])] (refillSelected s)
+  select : UpdateReplay root rights (refillPrefix s) [( (refillPrefix s).rip, refillSelect, [])] (refillSelected s)
   back : RepairedUpdateAccess (root + 176#64) rights (refillSelected s) (refillSetup.drop 4)
 
 structure RefillCopyPlacement (root : Val) (rights : Authority) (s : Cpu) (n : Nat) : Prop where
@@ -249,8 +249,8 @@ theorem refill_routed_effect {root rights s n} (g : RefillCopyPlacement root rig
 private theorem refill_setup_pair {root a b s t}
     (left : RefillSetupPlacement root a s) (right : RefillSetupPlacement root b t)
     (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
-    ∃ events, LinkedReplay root a s events (refillCopyStart s) ∧
-      LinkedReplay root b t events (refillCopyStart t) := by
+    ∃ events, UpdateReplay root a s events (refillCopyStart s) ∧
+      UpdateReplay root b t events (refillCopyStart t) := by
   have prePC : (refillPrefix s).rip = (refillPrefix t).rip := by
     simp only [refillPrefix, compare_room s ls, compare_room t lt, pc]
   have selS : refillSelected s = run (refillSetup.take 4) s := rfl
@@ -280,8 +280,8 @@ theorem refill_routed_matched {root a b s t n}
     (left : RefillCopyPlacement root a s n) (right : RefillCopyPlacement root b t n)
     (source : s.regs.get .rbp = t.regs.get .rbp) (ctx : s.regs.get .rbx = t.regs.get .rbx)
     (fill : s.regs.get .r13 = t.regs.get .r13) :
-    ∃ events, LinkedReplay root a s events (refillGateDone s n) ∧
-      LinkedReplay root b t events (refillGateDone t n) := by
+    ∃ events, UpdateReplay root a s events (refillGateDone s n) ∧
+      UpdateReplay root b t events (refillGateDone t n) := by
   have pc := left.pc.trans right.pc.symm
   obtain ⟨_, l, r⟩ := refill_setup_pair left.setup right.setup left.live right.live pc
   have x : RefillResult s (refillCopyStart s) := refill_effect s left.live
@@ -290,10 +290,10 @@ theorem refill_routed_matched {root a b s t n}
   have src := x.source.trans (source.trans y.source.symm)
   have dst := x.dest.trans ((congrArg₂ (fun a b => a + 72#64 + b) ctx fill).trans y.dest.symm)
   obtain ⟨_, es, cs, ct⟩ := refill_copy_matched n left.copy right.copy left.input right.input ⟨line, src, dst⟩
-  have ls : LinkedReplay root a (refillCopyStart s) es (refillCopyDone s n) :=
-    LinkedReplay.fromScalar (updateFetch root) cs
-  have lt : LinkedReplay root b (refillCopyStart t) es (refillCopyDone t n) :=
-    LinkedReplay.fromScalar (updateFetch root) ct
+  have ls : UpdateReplay root a (refillCopyStart s) es (refillCopyDone s n) :=
+    UpdateReplay.fromScalar (routine := .update) (updateFetch root) cs
+  have lt : UpdateReplay root b (refillCopyStart t) es (refillCopyDone t n) :=
+    UpdateReplay.fromScalar (routine := .update) (updateFetch root) ct
   obtain ⟨sf, sp⟩ := refill_copy_effect left
   obtain ⟨tf, tp⟩ := refill_copy_effect right
   obtain ⟨_, js, jt⟩ := refill_gate_matched left.gate right.gate sf.live tf.live (sp.trans tp.symm)
@@ -339,7 +339,7 @@ theorem full_refill_resume_effect {root rights s n} (g : FullRefill root rights 
 theorem full_refill_matched {root a b s t n} (left : FullRefill root a s n) (right : FullRefill root b t n)
     (source : s.regs.get .rbp = t.regs.get .rbp) (ctx : s.regs.get .rbx = t.regs.get .rbx)
     (sp : s.regs.get .rsp = t.regs.get .rsp) (fill : s.regs.get .r13 = t.regs.get .r13) :
-    ∃ events, LinkedReplay root a s events (refillAligned s n) ∧ LinkedReplay root b t events (refillAligned t n) ∧
+    ∃ events, UpdateReplay root a s events (refillAligned s n) ∧ UpdateReplay root b t events (refillAligned t n) ∧
       CompressorResult (refillCompressor s n) (refillResume s n) (argumentBlocks (snapshot (refillCompressor s n) 1#64)) ∧
       CompressorResult (refillCompressor t n) (refillResume t n) (argumentBlocks (snapshot (refillCompressor t n) 1#64)) := by
   obtain ⟨_, bs, bt⟩ := refill_routed_matched left.refill right.refill source ctx fill
@@ -348,8 +348,8 @@ theorem full_refill_matched {root a b s t n} (left : FullRefill root a s n) (rig
   have frame := l.stack.trans (sp.trans r.stack.symm)
   have dest := l.context.trans (ctx.trans r.context.symm)
   obtain ⟨e, ls, lt, _, cS, cT⟩ := BufferSite.refill.compression_matched left.compressor right.compressor frame dest
-  change LinkedReplay root a (refillGateDone s n) e (refillResume s n) at ls
-  change LinkedReplay root b (refillGateDone t n) e (refillResume t n) at lt
+  change UpdateReplay root a (refillGateDone s n) e (refillResume s n) at ls
+  change UpdateReplay root b (refillGateDone t n) e (refillResume t n) at lt
   obtain ⟨lx, lp⟩ := full_refill_resume_effect left
   obtain ⟨rx, rp⟩ := full_refill_resume_effect right
   obtain ⟨_, rs, rt⟩ := alignment_gate_matched left.route right.route lx.live rx.live (lp.trans rp.symm)
@@ -384,7 +384,7 @@ theorem partial_refill_returns {root a b startS startT s t n}
     (sp : s.regs.get .rsp = t.regs.get .rsp) (fill : s.regs.get .r13 = t.regs.get .r13) :
     let outS := finish (refillGateDone s n)
     let outT := finish (refillGateDone t n)
-    ∃ events, LinkedReplay root a s events outS ∧ LinkedReplay root b t events outT ∧
+    ∃ events, UpdateReplay root a s events outS ∧ UpdateReplay root b t events outT ∧
       ReturnResult startS (refillGateDone s n) outS ∧ ReturnResult startT (refillGateDone t n) outT ∧
       (∀ i < n, outS.mem.read (s.regs.get .rbx + 72#64 + s.regs.get .r13 + BitVec.ofNat 64 i) =
         s.mem.read (s.regs.get .rbp + BitVec.ofNat 64 i)) ∧

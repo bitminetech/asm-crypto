@@ -1,3 +1,4 @@
+import Proofs.SHA512Update.X86FocusedReplay
 import Proofs.SHA512Update.X86RefillReference
 
 namespace Crypto.SHA512Update.X86_64
@@ -6,7 +7,7 @@ open X86 Crypto.Baseline
 open Crypto.Reference.SHA512Update (pending chain count tail updateByteList ethLibChain seeded_chain_agrees
   pending_remainder refillSize refillBlockCount tail_from_payload payload_remainder)
 open Crypto.SHA512Block.X86_64
-open Crypto.SHA512Blocks.X86_64.Caller (LinkedPath tailCopied tailReturned)
+open Crypto.SHA512Blocks.X86_64.Caller (tailCopied tailReturned)
 open Crypto.SHA512Update.ARM64 (readInput read_chain_word StateMatches)
 open Crypto.X86_64 (byteView byteView_read byteView_read64)
 open Crypto.ChaCha20 (readBytes)
@@ -25,7 +26,7 @@ theorem CallerMemory.full_refill_output {base rights s message extent stage}
     let ctx := s.regs.get .rdi
     let input := readInput (byteView s.mem) ctx
     let out := tailReturned stage (refillResidual s)
-    LinkedPath (base - 176#64) rights s out ∧ ReturnResult s (tailCopied stage (refillResidual s)) out ∧
+    UpdatePath (base - 176#64) rights s out ∧ ReturnResult s (tailCopied stage (refillResidual s)) out ∧
       StateMatches (byteView out.mem) ctx (updateByteList input message fit).2 ∧
       (readInput (byteView out.mem) ctx).chain = ethLibChain input message.bytes.data ∧
       (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.read p = s.mem.read p) := by
