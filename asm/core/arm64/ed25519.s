@@ -122,9 +122,9 @@ FUNCTION crypto_ed25519_public_key
     mov     x1, x0
     add     x0, sp, #PK_H
     bl      crypto_ed25519_expand
-    add     x0, sp, #PK_P
-    add     x1, sp, #PK_H
-    adr     x2, 330f
+    add     x0, sp, #PK_H
+    adr     x1, 330f
+    add     x2, sp, #PK_P
     bl      crypto_ed25519_point_mul
     mov     x1, x19
     add     x0, sp, #PK_P
@@ -157,9 +157,9 @@ FUNCTION crypto_ed25519_sign
     mov     x1, x0                          /* h = SHA-512(private key), a clamped */
     add     x0, sp, #SG_H
     bl      crypto_ed25519_expand
-    add     x0, sp, #SG_P                   /* A = [a]B */
-    add     x1, sp, #SG_H
-    adr     x2, 330f
+    add     x0, sp, #SG_H
+    adr     x1, 330f
+    add     x2, sp, #SG_P                   /* A = [a]B */
     bl      crypto_ed25519_point_mul
     add     x1, sp, #SG_RA + 32
     add     x0, sp, #SG_P
@@ -172,9 +172,9 @@ FUNCTION crypto_ed25519_sign
     add     x1, sp, #SG_R
     add     x0, sp, #SG_RH
     bl      crypto_ed25519_scalar_reduce
-    add     x0, sp, #SG_P                   /* R = [r]B */
-    add     x1, sp, #SG_R
-    adr     x2, 330f
+    add     x0, sp, #SG_R
+    adr     x1, 330f
+    add     x2, sp, #SG_P                   /* R = [r]B */
     bl      crypto_ed25519_point_mul
     add     x1, sp, #SG_RA
     add     x0, sp, #SG_P
@@ -262,13 +262,13 @@ FUNCTION crypto_ed25519_verify
     add     x1, sp, #VF_K
     add     x0, sp, #VF_KH
     bl      crypto_ed25519_scalar_reduce
-    add     x0, sp, #VF_P1                  /* [S]B */
-    add     x1, x21, #32
-    adr     x2, 330f
+    add     x0, x21, #32
+    adr     x1, 330f
+    add     x2, sp, #VF_P1                  /* [S]B */
     bl      crypto_ed25519_point_mul
-    add     x0, sp, #VF_P2                  /* [k]A */
-    add     x1, sp, #VF_K
-    add     x2, sp, #VF_A
+    add     x0, sp, #VF_K
+    add     x1, sp, #VF_A
+    add     x2, sp, #VF_P2                  /* [k]A */
     bl      crypto_ed25519_point_mul
     add     x13, sp, #VF_ZERO
     stp     xzr, xzr, [x13]
@@ -534,18 +534,18 @@ END_FUNCTION crypto_ed25519_scalar_add
 /* ---------------------------------------------------------------- Points */
 
 /*
- * crypto_ed25519_point_mul(result, scalar, point): [scalar]point for a
+ * crypto_ed25519_point_mul(scalar, point, result): [scalar]point for a
  * 32-byte little-endian scalar. From bit 255 down: double, add the point,
- * and keep the sum when the bit is 1, through a mask.
+ * and keep the sum when the bit is 1, through a mask. Returns CRYPTO_OK.
  * x19 result, x20 scalar, x21 bit index. The sum at sp, the doubled point at
  * sp + 128, the point at sp + 256.
  */
 LOCAL_FUNCTION crypto_ed25519_point_mul
     ENTER   0, 384
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x2
+    mov     x20, x0
     mov     x15, sp
-    COPY128 x15, 256, x2, 0
+    COPY128 x15, 256, x1, 0
     SETSMALL x15, 0, 0                      /* the neutral point (0, 1, 1, 0) */
     SETSMALL x15, 32, 1
     SETSMALL x15, 64, 1
@@ -577,8 +577,8 @@ LOCAL_FUNCTION crypto_ed25519_point_mul
     b.lo    2b
     subs    x21, x21, #1
     b.ge    1b
-    mov     x15, sp
-    COPY128 x19, 0, x15, 0
+    COPY128 x19, 0, sp, 0
+    mov     x0, #CRYPTO_OK
     LEAVE   0, 384
 END_FUNCTION crypto_ed25519_point_mul
 

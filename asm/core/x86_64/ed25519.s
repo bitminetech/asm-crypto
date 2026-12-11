@@ -117,9 +117,9 @@ FUNCTION crypto_ed25519_public_key
     mov     %rdi, %rsi
     lea     PK_H(%rsp), %rdi
     call    crypto_ed25519_expand
-    lea     PK_P(%rsp), %rdi
-    lea     PK_H(%rsp), %rsi
-    lea     330f(%rip), %rdx
+    lea     PK_H(%rsp), %rdi
+    lea     330f(%rip), %rsi
+    lea     PK_P(%rsp), %rdx
     call    crypto_ed25519_point_mul
     mov     %rbx, %rsi
     lea     PK_P(%rsp), %rdi
@@ -152,9 +152,9 @@ FUNCTION crypto_ed25519_sign
     mov     %rdi, %rsi                      /* h = SHA-512(private key), a clamped */
     lea     SG_H(%rsp), %rdi
     call    crypto_ed25519_expand
-    lea     SG_P(%rsp), %rdi                /* A = [a]B */
-    lea     SG_H(%rsp), %rsi
-    lea     330f(%rip), %rdx
+    lea     SG_H(%rsp), %rdi
+    lea     330f(%rip), %rsi
+    lea     SG_P(%rsp), %rdx                /* A = [a]B */
     call    crypto_ed25519_point_mul
     lea     (SG_RA + 32)(%rsp), %rsi
     lea     SG_P(%rsp), %rdi
@@ -167,9 +167,9 @@ FUNCTION crypto_ed25519_sign
     lea     SG_R(%rsp), %rsi
     lea     SG_RH(%rsp), %rdi
     call    crypto_ed25519_scalar_reduce
-    lea     SG_P(%rsp), %rdi                /* R = [r]B */
-    lea     SG_R(%rsp), %rsi
-    lea     330f(%rip), %rdx
+    lea     SG_R(%rsp), %rdi
+    lea     330f(%rip), %rsi
+    lea     SG_P(%rsp), %rdx                /* R = [r]B */
     call    crypto_ed25519_point_mul
     lea     SG_RA(%rsp), %rsi
     lea     SG_P(%rsp), %rdi
@@ -257,13 +257,13 @@ FUNCTION crypto_ed25519_verify
     lea     VF_K(%rsp), %rsi
     lea     VF_KH(%rsp), %rdi
     call    crypto_ed25519_scalar_reduce
-    lea     VF_P1(%rsp), %rdi               /* [S]B */
-    lea     32(%r12), %rsi
-    lea     330f(%rip), %rdx
+    lea     32(%r12), %rdi
+    lea     330f(%rip), %rsi
+    lea     VF_P1(%rsp), %rdx               /* [S]B */
     call    crypto_ed25519_point_mul
-    lea     VF_P2(%rsp), %rdi               /* [k]A */
-    lea     VF_K(%rsp), %rsi
-    lea     VF_A(%rsp), %rdx
+    lea     VF_K(%rsp), %rdi
+    lea     VF_A(%rsp), %rsi
+    lea     VF_P2(%rsp), %rdx               /* [k]A */
     call    crypto_ed25519_point_mul
     pxor    %xmm0, %xmm0
     movdqu  %xmm0, VF_ZERO(%rsp)
@@ -568,17 +568,17 @@ END_FUNCTION crypto_ed25519_scalar_add
 /* ---------------------------------------------------------------- Points */
 
 /*
- * crypto_ed25519_point_mul(result, scalar, point): [scalar]point for a
+ * crypto_ed25519_point_mul(scalar, point, result): [scalar]point for a
  * 32-byte little-endian scalar. From bit 255 down: double, add the point,
- * and keep the sum when the bit is 1, through a mask.
+ * and keep the sum when the bit is 1, through a mask. Returns CRYPTO_OK.
  * rbx result, rbp scalar, r12 bit index. The sum at rsp, the doubled point at
  * rsp + 128, the point at rsp + 256.
  */
 LOCAL_FUNCTION crypto_ed25519_point_mul
     ENTER   392
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    COPY128 %rsp, 256, %rdx, 0
+    mov     %rdx, %rbx
+    mov     %rdi, %rbp
+    COPY128 %rsp, 256, %rsi, 0
     SETSMALL %rsp, 0, 0                     /* the neutral point (0, 1, 1, 0) */
     SETSMALL %rsp, 32, 1
     SETSMALL %rsp, 64, 1
@@ -607,12 +607,14 @@ LOCAL_FUNCTION crypto_ed25519_point_mul
     xor     %rsi, %rax
     mov     %rax, (%rsp,%rcx)
     add     $8, %ecx
-    cmp     $128, %ecx
-    jb      2b
+    cmp     $127, %ecx
+    jbe     2b
     dec     %r12d
     jge     1b
     COPY128 %rbx, 0, %rsp, 0
+    xor     %eax, %eax
     LEAVE   392
+    .fill   1, 1, 0x90                      /* Preserve downstream call displacements. */
 END_FUNCTION crypto_ed25519_point_mul
 
 .set PA_P, 0
