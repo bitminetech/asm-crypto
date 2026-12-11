@@ -1,5 +1,6 @@
 import Proofs.SHA512Update.RISCV64Caller
 import Proofs.SHA512Update.RISCV64RefillControl
+import Proofs.SHA512Update.RISCV64FreshShortResult
 
 namespace Crypto.SHA512Update.RISCV64
 
@@ -7,11 +8,18 @@ open Crypto.RISCV64 (CPU Addr)
 open Crypto.Poly1305.RISCV64
 open Crypto.SHA512Block.RISCV64 (SegmentAccess)
 open Crypto.RISCV64.SailPort (ChunkPacked)
+open Crypto.SHA512Block.RISCV64 (seedUpdateInput runSeedCopy seedCopyAfterGuard seedCopyGuard seedCopyGuard_out)
+open Crypto.SHA512Blocks.RISCV64.Caller (TailCopyMemory copyGuard_fromText copyMove_fromText seedCopy_keepsText)
+open Crypto.SHA512OneShot.RISCV64 (runTailCopy_result)
+open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
+open Crypto.HMACSHA256.RISCV64 (allPerm_eq_of_perm)
+open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
+open Crypto.Ed25519.PublicKey.RISCV64 (BorrowedPhase)
 open Crypto.SHA512CallerRebindImage.RISCV64 (update)
 open Crypto.Ed25519.PublicKey.RISCV64 (CallerText forwardEven segmentFromLoadedText)
 open Crypto.Keccak256 (byteLength)
 
-noncomputable def refillCount (s : CPU) := (refillAmount (described s)).toNat
+def refillCount (s : CPU) := (refillAmount (described s)).toNat
 
 theorem fill_size (s : CPU) : (fill s).toNat = (oldCount s).toNat % 128 := by
   rw [fill, BitVec.toNat_and, show (127#64).toNat = 2^7 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
@@ -79,5 +87,106 @@ theorem CallerMemory.refill_setup {base s message extent}
     (by rw [split]; exact selected.loaded) (byteLength update + 2) selected.ram selected.exec
     (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
     (by change ∀ a ∈ [], _; simp) (by change ∀ a ∈ [], _; simp)⟩
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3500000 in
+attribute [local irreducible] described opened in
+noncomputable def CallerMemory.refill_plan {base s message extent}
+    (c : CallerMemory base s message extent) (active : fill s ≠ 0#64) :
+    RefillPlan base (described s) (refillCount s) := by
+  let t := described s
+  let n := refillCount s
+  let start := refillCopyStart t
+  let run := runSeedCopy start n
+  let src := regionSlice (descriptorRegion s extent) message.offset n
+  let dst := regionSlice (contextRegion s) (72 + (fill s).toNat) n
+  let placement := c.refill_setup active
+  obtain ⟨front, describedEffect⟩ := described_replays (scope := updateScope base s extent) c.opening
+  have pc : t.pc = base + 60#64 := describedEffect.cursor.trans (congrArg (base + ·) (if_neg active))
+  have evenBase : base.toNat % 2 = 0 := by have := c.baseAligned; omega
+  obtain ⟨_, frontPath⟩ := BorrowedPhase.fromPoly (front c.permissions)
+  obtain ⟨_, copyStartPath⟩ := BorrowedPhase.fromSeed (refill_borrowed placement) (c.permissions.preserved frontPath.permissions)
+  have startPath := frontPath.append copyStartPath
+  have text : CallerText update base (byteLength update + 2) start := c.updateCode.native startPath
+  have amount := c.refill_counts
+  have fillBound : (fill s).toNat < 128 := fill_size s ▸ Nat.mod_lt _ (by decide)
+  have fillPositive : 0 < (fill s).toNat := by
+    exact Nat.pos_of_ne_zero (fun eq => active (BitVec.eq_of_toNat_eq eq))
+  have nLe : n ≤ message.bytes.size := by
+    change refillCount s ≤ _
+    rw [amount, c.payload_count]
+    exact Nat.min_le_left _ _
+  have nRoom : n ≤ 128 - (fill s).toNat := by
+    change refillCount s ≤ _
+    rw [amount]
+    exact Nat.min_le_right _ _
+  have nSmall : n ≤ 127 := by omega
+  have sf : message.offset + n ≤ (descriptorRegion s extent).bytes := by
+    change message.offset + n ≤ extent
+    have offset := c.layout.2.2.1
+    have bytes := c.layout.2.2.2
+    have fits := c.fits
+    omega
+  have df : 72 + (fill s).toNat + n ≤ (contextRegion s).bytes := by change _ ≤ 200; omega
+  have sv := regionSlice_valid _ _ _ c.descriptor_valid sf
+  have dv := regionSlice_valid _ _ _ c.context_valid df
+  have sourceAt : t.reg 9#5 = src.base := describedEffect.source.trans c.payload_source
+  have destinationAt : t.reg 8#5 + 72#64 + t.reg 19#5 = dst.base := by
+    rw [describedEffect.context, describedEffect.filled, BitVec.add_assoc, ← show BitVec.ofNat 64 (fill s).toNat = fill s from BitVec.ofNat_toNat 64 _,
+      ← BitVec.ofNat_add]
+    rfl
+  have args := refill_args_effect t
+  have source : start.reg 9#5 = src.base := args.2.2.2.2.1.trans sourceAt
+  have target : start.reg 7#5 = dst.base := args.2.1.trans destinationAt
+  have countEq : refillAmount t = BitVec.ofNat 64 n := (show BitVec.ofNat 64 (refillAmount t).toNat = refillAmount t from BitVec.ofNat_toNat 64 _).symm
+  have startPC : start.pc = base + 86#64 := by
+    rw [show start.pc = _ from args.2.2.2.2.2.2.2.1, pc, BitVec.add_assoc]
+    rfl
+  have inSource (i : Nat) (hi : i < n) : (descriptorRegion s extent).Contains (src.base + BitVec.ofNat 64 i) :=
+    regionSlice_inside _ _ _ c.descriptor_valid sf _ (caller_region_contains_offset _ sv i hi)
+  have inTarget (i : Nat) (hi : i < n) : (contextRegion s).Contains (dst.base + BitVec.ofNat 64 i) :=
+    regionSlice_inside _ _ _ c.context_valid df _ (caller_region_contains_offset _ dv i hi)
+  have apart (i : Nat) (hi : i < n) : n ≤ (src.base + BitVec.ofNat 64 i - dst.base).toNat :=
+    caller_outside_delta dst dv _ (fun h => c.contextDescriptor _
+      ⟨regionSlice_inside _ _ _ c.context_valid df _ h, inSource i hi⟩)
+  have copy : TailCopyMemory base start n true := by
+    refine ⟨text, startPC, startPC.symm ▸ forwardEven base 86 evenBase (by decide), by omega,
+      args.1.trans countEq, ?_, ?_, ?_, ?_, ?_⟩
+    · intro i hi
+      rw [source, target]
+      exact apart i hi
+    · intro positive
+      rw [source]
+      exact c.descriptorRAM.offset sf positive
+    · intro positive
+      rw [target]
+      exact c.contextRAM.offset df positive
+    · intro i hi
+      rw [source]
+      exact startPath.keepsRead _ _ (c.descriptorRead _ (inSource i hi))
+    · intro i hi
+      rw [target]
+      change start.mem.allPerm (fun p => p.w && !p.x) _ 1 = true
+      have perm (p : Addr) : start.mem.perm p = s.mem.perm p := startPath.permissions p
+      rw [allPerm_eq_of_perm perm]
+      exact c.contextWrite _ (inTarget i hi)
+  have guard (i : Nat) (hi : i ≤ n) := copyGuard_fromText copy i hi (seedCopy_keepsText copy i hi)
+  have move (i : Nat) (hi : i < n) := copyMove_fromText copy ⟨i, hi⟩
+    ((seedCopy_keepsText copy i (Nat.le_of_lt hi)).segment (guard i (Nat.le_of_lt hi)) (by decide +kernel) rfl)
+  have atGate := (seedCopy_keepsText copy n (Nat.le_refl _)).segment (guard n (Nat.le_refl _)) (by decide +kernel) rfl
+  have result := runTailCopy_result start n copy.fit copy.count copy.separate n (Nat.le_refl _)
+  have zero : run.reg 6#5 = 0#64 := result.count.trans (by rw [Nat.sub_self])
+  have gatePC : (refillCopyDone t n).pc = base + 106#64 := by
+    change (seedCopyGuard.step run).pc = _
+    rw [seedCopyGuard_out run zero, Crypto.RISCV64.pc_advance, result.pc, startPC, BitVec.add_assoc]
+    rfl
+  have split : update.take 38 ++ refillGateImage ++ update.drop 40 = update := by decide +kernel
+  exact ⟨pc, placement, countEq, nSmall, fun i hi => by rw [sourceAt, destinationAt]; exact apart i hi,
+    ⟨fun i => guard i.val (by omega), fun i => move i.val i.isLt⟩,
+    segmentFromLoadedText base (update.take 38) refillGateImage (update.drop 40) refillGate gatePC
+      (gatePC.symm ▸ forwardEven base 106 evenBase (by decide))
+      (by rw [split]; exact atGate.loaded) (byteLength update + 2) atGate.ram atGate.exec
+      (by decide +kernel) (by unfold ChunkPacked; decide +kernel)
+      (by change ∀ a ∈ [], _; simp) (by change ∀ a ∈ [], _; simp)⟩
 
 end Crypto.SHA512Update.RISCV64
