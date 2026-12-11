@@ -150,4 +150,40 @@ theorem round_path {base : Word} {s : State} {index : Fin 255} {e : Nat}
   exact start.trans (joinedPath.1.trans (latch_path base _ joinedPath.2
     ((start.trans joinedPath.1).code text) ((latch_status _).trans joinedPath.1.running)))
 
+section Iterate
+
+open EthLib.Base.ByteOrder (ofLE toLE)
+
+theorem iterate_path (base : Word) (s : State) (e : Nat)
+    (live : s.status = .Running)
+    (text : (powerProgram base).CodeLoaded s.mem)
+    (child : (imageAt base .multiplier).CodeLoaded s.mem)
+    (sites : ∀ n, n < 255 → (iterate base s n).pc = base + 72#64)
+    (inputs : ∀ n (h : n < 255), RoundValues base (iterate base s n) ⟨254 - n, by omega⟩ e)
+    (n : Nat) (bound : n ≤ 255) : Path base s (iterate base s n) := by
+  induction n with
+  | zero => exact ⟨[], .nil s live⟩
+  | succ n ih =>
+    have cut : n < 255 := by omega
+    have previous := ih (by omega)
+    exact previous.trans (round_path (inputs n cut) (sites n cut) previous.running
+      (previous.code text) (previous.code child))
+
+theorem iterate_path_rfc (base : Word) (s : State) (exponent : Crypto.X25519.Add.FieldElement)
+    (fits : ofLE exponent < 2 ^ 255)
+    (live : s.status = .Running)
+    (text : (powerProgram base).CodeLoaded s.mem)
+    (child : (imageAt base .multiplier).CodeLoaded s.mem)
+    (init : accumulator s = toLE 32 1)
+    (sites : ∀ n, n < 255 → (iterate base s n).pc = base + 72#64)
+    (inputs : ∀ n (h : n < 255),
+      RoundValues base (iterate base s n) ⟨254 - n, by omega⟩ (ofLE exponent)) :
+    Path base s (iterate base s 255) ∧
+      accumulator (iterate base s 255) = foldedReference (input s) exponent ∧
+      RepresentsPower (input s) exponent (accumulator (iterate base s 255)) :=
+  ⟨iterate_path base s (ofLE exponent) live text child sites inputs 255 (by decide),
+    iterate_rfc base s exponent fits init inputs⟩
+
+end Iterate
+
 end Crypto.Ed25519.FePow.ARM64
