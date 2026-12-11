@@ -146,4 +146,110 @@ theorem ready_of_stage {base : Val} {c : Invocation true base} {site : Fin 10}
 
 end ADXMul
 
+namespace Add
+
+open Crypto.BlsFpAdd.X86_64.Standard
+open Crypto.ChaCha20.X86_64 (execute)
+
+theorem ready_of_stage {adx : Bool} {base : Val} {c : Invocation adx base}
+    {s : Cpu} {events : List Event} (prefixRun : LinkedReplay (linkedFamily adx base) c.clipped c.cpu events s)
+    (image : FieldImage c) (stage : AtField c (9 : Fin 10) s)
+    (left : fieldValue (byteView s.mem) ((fieldOperands 9).1.value base s) < modulus)
+    (right : fieldValue (byteView s.mem) ((fieldOperands 9).2.1.value base s) < modulus) :
+    let child := fieldEntry adx 9 s
+    Ready base c.clipped child ∧ FieldPlacement c.clipped child ∧ FieldEntry adx 9 base s child ∧
+    LinkedReplay (linkedFamily adx base) c.clipped s (fieldSetupEvents adx 9 s) child := by
+  obtain ⟨setup,entry,placement⟩ := field_setup c stage (c.image_after prefixRun .wrapper) image.beta
+  let child := fieldEntry adx 9 s
+  have after := prefixRun.append setup
+  have pool (p : Val) (inside : (addPool base).Contains p) : literalAt adx base p :=
+    .inr (.inr (.inr (.inl inside)))
+  have constants := c.literal_words after image.add pool (by change 48 ≤ 48; decide)
+  have atAdd : child.rip = addBase base := entry.pc.trans (if_pos rfl)
+  obtain ⟨_,_,_,_,mem,_,pc⟩ := prefix_effect child entry.live
+  have atPool : constantAddr (execute entryMoves child) = (addPool base).base := by
+    unfold constantAddr
+    rw [pc,atAdd]
+    change addBase base + 12#64 + 180#64 = addBase base + 192#64
+    bv_omega
+  have modWords : memoryWords child (constantAddr (execute entryMoves child)) = modulusWords := by
+    rw [atPool]
+    have agreement := words_view child (addPool base).base
+    exact agreement.trans (constants.trans image.addModulus)
+  have inRangeL : (memoryWords child (child.regs.get .rdi)).value < modulus := by
+    rw [words_view]
+    change fieldValue (byteView child.mem) (child.regs.get .rdi) < _
+    rw [call_operand entry placement _ placement.leftValid placement.leftApart,entry.left]
+    exact left
+  have inRangeR : (memoryWords child (child.regs.get .rsi)).value < modulus := by
+    rw [words_view]
+    change fieldValue (byteView child.mem) (child.regs.get .rsi) < _
+    rw [call_operand entry placement _ placement.rightValid placement.rightApart,entry.right]
+    exact right
+  have shape : Region.mk (constantAddr (execute entryMoves child)) 48 = addPool base := by
+    rw [atPool]
+    rfl
+  have ready := boundary_of_entry placement entry.live inRangeL inRangeR modWords (shape.symm ▸ image.add)
+    (shape.symm ▸ output_literal_disjoint stage entry _ pool)
+  exact ⟨of_parent c placement image.add atAdd entry.live ready (c.image_after after .add),
+    placement,entry,setup⟩
+
+#print axioms ready_of_stage
+
+end Add
+
+theorem run_mul_pair {adx : Bool} {base : Val} {a b : Invocation adx base} {site : Fin 10}
+    {s t : Cpu} {ea eb : List Event}
+    (pa : LinkedReplay (linkedFamily adx base) a.clipped a.cpu ea s)
+    (pb : LinkedReplay (linkedFamily adx base) b.clipped b.cpu eb t)
+    (imageA : FieldImage a) (imageB : FieldImage b) (stageA : AtField a site s) (stageB : AtField b site t)
+    (stack : s.regs.get .rsp = t.regs.get .rsp) (point : s.regs.get .rbx = t.regs.get .rbx)
+    (mulSite : site ≠ 9) (left : fieldValue (byteView s.mem) ((fieldOperands site).2.1.value base s) < modulus)
+    (right : fieldValue (byteView t.mem) ((fieldOperands site).2.1.value base t) < modulus) :
+    ∃ x y trace, LinkedReplay (linkedFamily adx base) a.clipped s trace x ∧
+      LinkedReplay (linkedFamily adx base) b.clipped t trace y ∧
+      WrapperFieldEffect a site .mul s x ∧ WrapperFieldEffect b site .mul t y := by
+  have sameSetup := field_setup_public stageA stageB stack
+  cases adx
+  · obtain ⟨readyA,placeA,enterA,callerA⟩ := StandardMul.ready_of_stage pa imageA stageA mulSite left
+    obtain ⟨readyB,placeB,enterB,callerB⟩ := StandardMul.ready_of_stage pb imageB stageB mulSite right
+    have same := field_input_public enterA enterB stack point
+    obtain ⟨_,_,_,calleeA,calleeB,nativeA,nativeB,_⟩ :=
+      StandardMul.retire_pair readyA readyB ⟨same.stack,same.result,same.left,same.right⟩
+    exact ⟨_,_,_,callerA.append calleeA,sameSetup.symm ▸ callerB.append calleeB,
+      wrapper_field_effect stageA enterA placeA (StandardMul.retirement placeA nativeA),
+      wrapper_field_effect stageB enterB placeB (StandardMul.retirement placeB nativeB)⟩
+  · obtain ⟨readyA,placeA,enterA,callerA⟩ := ADXMul.ready_of_stage pa imageA stageA mulSite left
+    obtain ⟨readyB,placeB,enterB,callerB⟩ := ADXMul.ready_of_stage pb imageB stageB mulSite right
+    have same := field_input_public enterA enterB stack point
+    obtain ⟨_,_,_,calleeA,calleeB,nativeA,nativeB,_⟩ :=
+      ADXMul.retire_pair readyA readyB ⟨same.stack,same.result,same.left,same.right⟩
+    exact ⟨_,_,_,callerA.append calleeA,sameSetup.symm ▸ callerB.append calleeB,
+      wrapper_field_effect stageA enterA placeA (ADXMul.retirement placeA nativeA),
+      wrapper_field_effect stageB enterB placeB (ADXMul.retirement placeB nativeB)⟩
+
+theorem run_add_pair {adx : Bool} {base : Val} {a b : Invocation adx base}
+    {s t : Cpu} {ea eb : List Event}
+    (pa : LinkedReplay (linkedFamily adx base) a.clipped a.cpu ea s)
+    (pb : LinkedReplay (linkedFamily adx base) b.clipped b.cpu eb t)
+    (ia : FieldImage a) (ib : FieldImage b) (sa : AtField a (9 : Fin 10) s) (sb : AtField b (9 : Fin 10) t)
+    (stack : s.regs.get .rsp = t.regs.get .rsp) (point : s.regs.get .rbx = t.regs.get .rbx)
+    (la : fieldValue (byteView s.mem) ((fieldOperands 9).1.value base s) < modulus)
+    (ra : fieldValue (byteView s.mem) ((fieldOperands 9).2.1.value base s) < modulus)
+    (lb : fieldValue (byteView t.mem) ((fieldOperands 9).1.value base t) < modulus)
+    (rb : fieldValue (byteView t.mem) ((fieldOperands 9).2.1.value base t) < modulus) :
+    ∃ x y trace, LinkedReplay (linkedFamily adx base) a.clipped s trace x ∧
+      LinkedReplay (linkedFamily adx base) b.clipped t trace y ∧
+      WrapperFieldEffect a 9 .add s x ∧ WrapperFieldEffect b 9 .add t y := by
+  obtain ⟨readyA,placeA,enterA,callerA⟩ := Add.ready_of_stage pa ia sa la ra
+  obtain ⟨readyB,placeB,enterB,callerB⟩ := Add.ready_of_stage pb ib sb lb rb
+  obtain ⟨_,calleeA,calleeB,_⟩ := Add.retire_pair readyA readyB (field_input_public enterA enterB stack point)
+  have same := field_setup_public sa sb stack
+  exact ⟨_,_,_,callerA.append calleeA,same.symm ▸ callerB.append calleeB,
+    wrapper_field_effect sa enterA placeA (Add.retirement placeA enterA.live readyA.boundary),
+    wrapper_field_effect sb enterB placeB (Add.retirement placeB enterB.live readyB.boundary)⟩
+
+#print axioms run_mul_pair
+#print axioms run_add_pair
+
 end Crypto.BlsG1InSubgroup.X86_64
