@@ -117,12 +117,12 @@ attribute [local irreducible] runDecoded mulOutput powerChosen
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4500000 in
-theorem round_path {base : Word} {s : State} {index : Fin 255} {e : Nat}
+theorem round_joined {base : Word} {s : State} {index : Fin 255} {e : Nat}
     (ready : RoundValues base s index e)
     (pc : s.pc = base + 72#64) (live : s.status = .Running)
     (text : (powerProgram base).CodeLoaded s.mem)
     (child : (imageAt base .multiplier).CodeLoaded s.mem) :
-    Path base s (round base s) := by
+    Path base s (joined base s) ∧ (joined base s).pc = base + 140#64 := by
   obtain ⟨square, _⟩ := child_path true base s pc live text child ready.square
   have probe := probe_path (powerProbe_replays base _ index e ready.bit ready.squareReturn
     (square.code text) square.running)
@@ -147,8 +147,17 @@ theorem round_path {base : Word} {s : State} {index : Fin 255} {e : Nat}
       refine ⟨product.trans (product_join base _ here (product.code (start.code text)) product.running), ?_⟩
       rw [product_join_position, here, BitVec.add_assoc]
       rfl
-  exact start.trans (joinedPath.1.trans (latch_path base _ joinedPath.2
-    ((start.trans joinedPath.1).code text) ((latch_status _).trans joinedPath.1.running)))
+  exact ⟨start.trans joinedPath.1, joinedPath.2⟩
+
+theorem round_path {base : Word} {s : State} {index : Fin 255} {e : Nat}
+    (ready : RoundValues base s index e)
+    (pc : s.pc = base + 72#64) (live : s.status = .Running)
+    (text : (powerProgram base).CodeLoaded s.mem)
+    (child : (imageAt base .multiplier).CodeLoaded s.mem) :
+    Path base s (round base s) := by
+  obtain ⟨path, site⟩ := round_joined ready pc live text child
+  exact path.trans (latch_path base _ site (path.code text) ((latch_status _).trans path.running))
+
 
 section Iterate
 

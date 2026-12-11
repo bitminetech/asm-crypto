@@ -50,7 +50,7 @@ private theorem field_eq_of_cells (s t : State) (p : Word)
   simp [fieldAt, readWords] at h0 h1 h2 h3 ⊢
   rw [h0, h1, h2, h3]
 
-private theorem probe_stack (s : State) : (powerChosen s).sp = s.sp := by
+theorem probe_stack (s : State) : (powerChosen s).sp = s.sp := by
   have load : (powerLoaded s).sp = s.sp := by
     simp (config := {decide := true}) [powerLoaded, powerProbeLoad, powerProbe, runDecoded,
       execInstWithSvc, execBitfield, evalBitfield, execLdr, evalAddrMode,
@@ -65,7 +65,7 @@ private theorem probe_stack (s : State) : (powerChosen s).sp = s.sp := by
   rw [skip_effect]
   split <;> exact shift.trans load
 
-private theorem latch_frame (s : State) :
+theorem latch_frame (s : State) :
     (runDecoded powerLatch s).mem = s.mem ∧ (runDecoded powerLatch s).sp = s.sp := by
   let t := execute (.addSubImm .W64 .SUBS .x20 .x20 1#12 false) s
   change (if ConditionHolds .GE t.pstate then t.setPC (t.pc + (-72#64)) else t.advancePC).mem = _ ∧

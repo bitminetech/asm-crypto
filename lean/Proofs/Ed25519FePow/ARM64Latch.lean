@@ -75,4 +75,23 @@ theorem powerLatch_replaysPublic {base : Word} {s : Arm64.State} (i : Fin 255)
   rw [observations_exact path, powerLatch_observes s i counter] at path
   exact path
 
+theorem latch_site (s : State) (i : Fin 255) (counter : s.readReg64 .x20 = BitVec.ofNat 64 i.val) :
+    (runDecoded powerLatch s).pc = if 0 < i.val then s.pc - 68#64 else s.pc + 8#64 := by
+  have h := congrArg (fun xs : List InstructionObservation => xs[1]?.map InstructionObservation.nextPC)
+    (powerLatch_observes s i counter)
+  exact Option.some.inj h
+
+theorem latch_counter (s : State) :
+    (runDecoded powerLatch s).readReg64 .x20 = s.readReg64 .x20 - 1#64 := by
+  let next := ((s.writeReg64 .x20 (s.readReg64 .x20 - 1#64)).setPState
+    (AddWithCarry64 (s.readReg64 .x20) (~~~1#64) true).2).advancePC
+  have subtract : execute (.addSubImm .W64 .SUBS .x20 .x20 1#12 false) s = next := by
+    change ((s.writeReg64 .x20 (AddWithCarry64 (s.readReg64 .x20) (~~~1#64) true).1).setPState
+      (AddWithCarry64 (s.readReg64 .x20) (~~~1#64) true).2).advancePC = _
+    rw [addWithCarry64_sub]
+  change (execute (.bCond .GE (-72#64)) (execute (.addSubImm .W64 .SUBS .x20 .x20 1#12 false) s)).readReg64 .x20 = _
+  rw [subtract]
+  change (if ConditionHolds .GE next.pstate then next.setPC (next.pc + (-72#64)) else next.advancePC).readReg64 .x20 = _
+  split <;> rfl
+
 end Crypto.Ed25519.FePow.ARM64
