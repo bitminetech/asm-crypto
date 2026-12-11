@@ -7,7 +7,7 @@ open Crypto.RISCV64 (CPU Addr Reg Access InRegion)
 open Crypto.X25519.Add.ARM64 (readWords)
 open Crypto.ARM64.Imported (caller_region_read caller_region_write caller_region_contains_offset caller_outside_delta)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_canRead writeWords_outside read64_eq_of_cells)
-open Crypto.X25519.Mul.RISCV64 (nthWord)
+open Crypto.X25519.Mul.Standard.RISCV64 (nthWord)
 open Crypto.HMACSHA256 (regionSlice)
 
 def bodyEnd (s : CPU) := runLoop 254 (by decide) (entryHead s)
@@ -27,7 +27,7 @@ private theorem after_save (s : CPU) :
 
 private theorem finish_data {base : Addr} {initial current : CPU} {trace : List (List Access)}
     (r : EntryRegions initial) (path : LinkedReplay base initial trace current) (stack : StackGrants current)
-    (sp : current.reg 2#5 = initial.reg 2#5 - 176#64) (dst : current.reg 9#5 = initial.reg 10#5) :
+    (sp : current.reg 2#5 = initial.reg 2#5 - 176#64) (dst : current.reg 9#5 = initial.reg 11#5) :
     DataGrants finish current := by
   rw [finish_split]
   have inputAlign (i : Nat) (hi : i < 4) : (current.reg 2#5 + BitVec.ofNat 64 (32 + 8 * i)).toNat % 8 = 0 := by
@@ -57,7 +57,7 @@ private theorem finish_data {base : Addr} {initial current : CPU} {trace : List 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1600000 in
 private theorem ready_frame (s current : CPU) (r : EntryRegions s) (body : BodyFrame (entryHead s) current)
-    (sp : current.reg 2#5 = s.reg 2#5 - 176#64) (dst : current.reg 9#5 = s.reg 10#5) :
+    (sp : current.reg 2#5 = s.reg 2#5 - 176#64) (dst : current.reg 9#5 = s.reg 11#5) :
     let ready := execute finish current
     (∀ i < 13, (savedAddress ready i).toNat % 8 = 0) ∧
       (∀ i < 13, ready.mem.canRead (savedAddress ready i) 8 = true) ∧
@@ -106,7 +106,8 @@ private theorem ready_frame (s current : CPU) (r : EntryRegions s) (body : BodyF
     exact Crypto.HMACSHA256.ARM64.writeWords_word _ _ _ _ _ i.isLt (by decide)
 
 structure NativeResult (s out : CPU) : Prop where
-  value : RepresentsInverse (inputWords s).bytes (outputWords s out).bytes
+  value : EthLib.Base.ByteOrder.ofLE (outputWords s out).bytes = representative (inputWords s).bytes
+  success : out.reg 10#5 = 0
   pc : out.pc = s.reg 1#5
   stack : out.reg 2#5 = s.reg 2#5
   saved : ∀ i : Fin 13, out.reg savedRegs[i.val]! = s.reg savedRegs[i.val]!
@@ -116,7 +117,7 @@ private theorem body_outside (s out : CPU) (r : EntryRegions s) (frame : BodyFra
     (p : Addr) (outside : ¬(fullStack s).Contains p) : out.mem.cells p = s.mem.cells p := by
   let before := execute save s
   obtain ⟨_, sp, savedMem, _⟩ := saved_effect s
-  obtain ⟨initialized, entrySP, _, _, _⟩ := initialization_effect before (input_separation s r)
+  obtain ⟨initialized, entrySP, _, _, _, _⟩ := initialization_effect before
   have position : before.reg 2#5 = (fullStack s).base + 64#64 := sp.trans (local_base s).symm
   have accum : 32 ≤ (p - (before.reg 2#5 + 32#64)).toNat := by
     rw [position, BitVec.add_assoc]
@@ -134,9 +135,9 @@ private theorem body_outside (s out : CPU) (r : EntryRegions s) (frame : BodyFra
   have body : OutsideBody ((entryHead s).reg 2#5) p := by
     unfold OutsideBody
     rw [show (entryHead s).reg 2#5 = before.reg 2#5 from entrySP]
-    exact ⟨nested, accum⟩
+    exact ⟨nested, input, accum⟩
   rw [frame.outside p body, show (entryHead s).mem = _ from initialized, initializationWrites]
-  rw [writeWords_outside _ _ _ _ _ accum, writeWords_outside _ _ _ _ _ input,
+  rw [writeWords_outside _ _ _ _ _ accum,
     show before.mem = _ from savedMem, writeWords_outside _ _ _ _ _ saved]
 
 
@@ -144,16 +145,17 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1200000 in
 private theorem returned_result (s current : CPU) (r : EntryRegions s)
     (frame : BodyFrame (entryHead s) current)
-    (stack : current.reg 2#5 = s.reg 2#5 - 176#64) (output : current.reg 9#5 = s.reg 10#5)
-    (value : RepresentsInverse (inputWords s).bytes (accumulator current).bytes)
+    (stack : current.reg 2#5 = s.reg 2#5 - 176#64) (output : current.reg 9#5 = s.reg 11#5)
+    (value : EthLib.Base.ByteOrder.ofLE (accumulator current).bytes = representative (inputWords s).bytes)
+    (status : current.reg 10#5 = 0)
     (alignedReturn : (s.reg 1#5).toNat % 2 = 0) :
     NativeResult s (execute restore (execute finish current)) := by
   let ready := execute finish current
   let out := execute restore ready
-  obtain ⟨writes, keptSP, _⟩ := finish_effect current (output_separation s current r stack output)
+  obtain ⟨writes, keptSP, _, keptStatus⟩ := finish_effect current (output_separation s current r stack output)
   obtain ⟨_, _, saveValues⟩ := ready_frame s current r frame stack output
   obtain ⟨finalMem, finalSP, finalPC, finalRegs⟩ := restore_effect ready
-  have memory : out.mem = writeWords current.mem (s.reg 10#5) (nthWord (accumulator current)) 4 := by
+  have memory : out.mem = writeWords current.mem (s.reg 11#5) (nthWord (accumulator current)) 4 := by
     exact finalMem.trans (writes.trans (congrArg (fun p => writeWords current.mem p (nthWord (accumulator current)) 4) output))
   have result : outputWords s out = accumulator current := by
     unfold outputWords
@@ -165,7 +167,11 @@ private theorem returned_result (s current : CPU) (r : EntryRegions s)
     exact Crypto.HMACSHA256.RISCV64.aligned_link _ alignedReturn
   have restored : out.reg 2#5 = s.reg 2#5 := by
     rw [show out.reg 2#5 = _ from finalSP, show ready.reg 2#5 = _ from keptSP, stack, BitVec.sub_add_cancel]
-  refine ⟨result.symm ▸ value, returns, restored, ?_, ?_⟩
+  refine ⟨result.symm ▸ value, ?_, returns, restored, ?_, ?_⟩
+  · have notSP : (10#5 : Reg) ≠ 2#5 := by decide
+    exact (finalRegs 10#5 notSP).trans (by
+      have kept := restores_platform ready 10#5 (by decide)
+      exact kept.trans (keptStatus.trans status))
   · intro i
     have notSP : savedRegs[i.val]! ≠ 2#5 := by fin_cases i <;> decide +kernel
     exact (finalRegs _ notSP).trans ((restored_value ready i).trans (saveValues i))
@@ -194,31 +200,34 @@ theorem native_inverts {base : Addr} (s : CPU) (pc : s.pc = base) (aligned : bas
   have start := fragment_replay boundary_decodes.2.1 (code_position base _ before beforeAt) (first.keeps_code code)
     ((first.keeps_code_rights rights).permits .invert) (initialize_grants s r)
   have begin := first.append start
-  obtain ⟨_, initSP, dst, index, initPC⟩ := initialization_effect before (input_separation s r)
-  have loopPC : head.pc = base + 0x44#64 := by
+  obtain ⟨_, initSP, dst, _, index, initPC⟩ := initialization_effect before
+  have loopPC : head.pc = base + 0x2e#64 := by
     change (execute initializeBody before).pc = _
     rw [initPC, beforeAt, BitVec.add_assoc]
     rfl
   have parts := loop_execution head 254 (by decide) loopPC index (begin.keeps_code code)
-    (begin.keeps_code_rights rights) (begin.keeps_table exponentLoaded) aligned (entry_grants s r (input_separation s r))
+    (begin.keeps_code_rights rights) (begin.keeps_table exponentLoaded) aligned (entry_grants s r)
   obtain ⟨loop, atExit, loopGrants, frame⟩ := parts
   have bodyPath := begin.append loop
   have stack : current.reg 2#5 = s.reg 2#5 - 176#64 := frame.stack.trans (initSP.trans beforeSP)
-  have output : current.reg 9#5 = s.reg 10#5 := frame.destination.trans (dst.trans (saved _ (by decide)))
+  have output : current.reg 9#5 = s.reg 11#5 := frame.destination.trans (dst.trans (saved _ (by decide)))
   have writes := finish_effect current (output_separation s current r stack output)
   have copy := fragment_replay boundary_decodes.2.2.1 (code_position base _ current atExit) (bodyPath.keeps_code code)
     ((bodyPath.keeps_code_rights rights).permits .invert) (finish_data r bodyPath loopGrants stack output)
-  have finishPC : ready.pc = base + 0x96#64 := by
-    rw [show ready.pc = _ from writes.2.2, show current.pc = _ from atExit, BitVec.add_assoc]
+  have finishPC : ready.pc = base + 0x92#64 := by
+    rw [show ready.pc = _ from writes.2.2.1, show current.pc = _ from atExit, BitVec.add_assoc]
     rfl
   have copied := bodyPath.append copy
   obtain ⟨saveAlign, saveRead, saveValues⟩ := ready_frame s current r frame stack output
   have ret := fragment_replay boundary_decodes.2.2.2 (code_position base _ ready finishPC) (copied.keeps_code code)
     ((copied.keeps_code_rights rights).permits .invert) (restore_grants ready saveAlign saveRead)
   obtain ⟨input, one⟩ := head_value s r
-  have init : ProductChain (inputWords s).bytes 0 (exponent / 2^255) (accumulator head).bytes := .initial one
-  have value := (loop_chain head 254 (by decide) loopPC index (begin.keeps_code code) (begin.keeps_code_rights rights)
-    (begin.keeps_table exponentLoaded) aligned (entry_grants s r (input_separation s r)) input init).correct
-  exact ⟨boundary s, copied.append ret, returned_result s current r frame stack output value alignedReturn, rfl⟩
+  have init : EthLib.Base.ByteOrder.ofLE (accumulator head).bytes =
+      representativeRounds (EthLib.Base.ByteOrder.ofLE (inputWords s).bytes) 0 (exponent / 2^255) := one
+  have value := loop_value head 254 (by decide) loopPC index (begin.keeps_code code) (begin.keeps_code_rights rights)
+    (begin.keeps_table exponentLoaded) aligned (entry_grants s r) (entry_input_apart s r) input init
+  have status := loop_status head 254 (by decide) loopPC index (begin.keeps_code code) (begin.keeps_code_rights rights)
+    (begin.keeps_table exponentLoaded) aligned (entry_grants s r)
+  exact ⟨boundary s, copied.append ret, returned_result s current r frame stack output value status alignedReturn, rfl⟩
 
 end Crypto.X25519.Invert.RISCV64

@@ -5,7 +5,7 @@ namespace Crypto.X25519.Invert.ARM64
 open Crypto.ARM64.Imported
 open Crypto.ChaCha20.ARM64 (execute)
 
-def setTableBase : Arm64.Instr := .adr false .x9 0x454
+def setTableBase : Arm64.Instr := .adr false .x9 0x470
 
 def selectLimb : Arm64.Instr := .bitfield .W64 .UBFM .x10 .x20 6 63
 
@@ -16,10 +16,10 @@ def readLimb : Arm64.Instr := .ldr .W64 .X64 false .x9 tableOperand
 def beforeExponentBranch : List Arm64.Instr := [setTableBase, selectLimb, readLimb]
 
 def tableAddress (s : Arm64.State) (index : Nat) : BitVec 64 :=
-  s.pc + 0x454#64 + BitVec.ofNat 64 (8 * (index / 64))
+  s.pc + 0x470#64 + BitVec.ofNat 64 (8 * (index / 64))
 
 theorem set_table_base_effect (s : Arm64.State) :
-    execute setTableBase s = (s.writeReg64 .x9 (s.pc + 0x454#64)).advancePC := rfl
+    execute setTableBase s = (s.writeReg64 .x9 (s.pc + 0x470#64)).advancePC := rfl
 
 theorem select_limb_effect (s : Arm64.State) :
     execute selectLimb s = (s.writeReg64 .x10 (s.readReg64 .x20 >>> 6)).advancePC := rfl
@@ -46,7 +46,7 @@ theorem table_prefix_effect (s : Arm64.State) {index : Nat} (range : index < 255
   let addressed := execute setTableBase s
   let indexed := execute selectLimb addressed
   let ready := execute readLimb indexed
-  have aBase : addressed.readReg64 .x9 = s.pc + 0x454#64 := by
+  have aBase : addressed.readReg64 .x9 = s.pc + 0x470#64 := by
     dsimp only [addressed]
     rw [set_table_base_effect, reg_advance]
     rfl
@@ -60,7 +60,7 @@ theorem table_prefix_effect (s : Arm64.State) {index : Nat} (range : index < 255
     have hq : index / 64 < 2 ^ 64 := by omega
     simp only [BitVec.toNat_ushiftRight, BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow,
       Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hq]
-  have iBase : indexed.readReg64 .x9 = s.pc + 0x454#64 := by
+  have iBase : indexed.readReg64 .x9 = s.pc + 0x470#64 := by
     dsimp only [indexed]
     rw [select_limb_effect, reg_advance]
     exact aBase
@@ -130,7 +130,7 @@ theorem table_branch (s : Arm64.State) {index : Nat} (range : index < 255)
     (read : s.mem.canRead (tableAddress s index) 8 = true)
     (word : s.mem.read64 (tableAddress s index) = exponentWord (index / 64)) :
     (runDecoded exponentTest s).pc =
-      if exponent.testBit index then s.pc + 20#64 else s.pc + 36#64 := by
+      if exponent.testBit index then s.pc + 20#64 else s.pc + 40#64 := by
   let ready := runDecoded beforeExponentBranch s
   obtain ⟨current, fetched, location, _, _, _⟩ := table_prefix_effect s range counter read word
   change (execute skipProduct (execute variableShift ready)).pc = _

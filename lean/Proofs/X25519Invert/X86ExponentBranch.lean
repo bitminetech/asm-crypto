@@ -10,7 +10,7 @@ def testLowBit : Instr := ⟨.bin .test .b (.reg .rax) (.imm 1), 2⟩
 def skipZero : Instr := ⟨.jcc .e 18#64, 2⟩
 
 theorem exponent_branch_decodes :
-    decodeAt 0x86 = some shiftByCL ∧ decodeAt 0x89 = some testLowBit ∧ decodeAt 0x8b = some skipZero := by
+    decodeAt 0x65 = some shiftByCL ∧ decodeAt 0x68 = some testLowBit ∧ decodeAt 0x6a = some skipZero := by
   decide +kernel
 
 private theorem count_eq (s : Cpu) : Flags.shiftCount .q ((s.getReg .b .rcx).setWidth 8) =

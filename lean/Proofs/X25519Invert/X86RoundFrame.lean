@@ -81,7 +81,7 @@ theorem latch_register (s : Cpu) (live : s.ms = none) (r : GPR) (held : r ≠ .r
   let next := step decrement s
   have dec := decrement_effect s live
   have ready : next.ms = none := (congrArg Cpu.ms dec).trans live
-  change (step ⟨.jcc .ge (-72#64), 2⟩ next).regs.get r = _
+  change (step ⟨.jcc .ge (-109#64), 2⟩ next).regs.get r = _
   rw [jcc_regs _ _ _ ready]
   change (step decrement s).regs.get r = _
   rw [dec, Regs.get_set_ne _ _ _ _ held.symm]

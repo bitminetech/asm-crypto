@@ -1,27 +1,27 @@
 import Proofs.X25519Invert.RISCV64Program
-import Proofs.X25519Mul.RISCV64Equal
+import Proofs.X25519MulStandard.RISCV64Native
 
 namespace Crypto.X25519.Invert.RISCV64
 
 open Crypto.RISCV64 (Addr CPU)
 open Crypto.AES128CTR.RISCV64 (aesCall)
 open Crypto.Poly1305.RISCV64 (CodeGrants Replay loaded execute)
-open Crypto.X25519.Mul.RISCV64 (Grants SerialResult answer answer_reference inputA inputB native_trace serial_effect)
+open Crypto.X25519.Mul.Standard.RISCV64 (Grants SerialResult answer answer_reference inputA inputB native_trace serial_effect)
 
-abbrev mulProgram := Crypto.X25519.Mul.RISCV64.program
-abbrev mulInstructions := Crypto.X25519.Mul.RISCV64.instructions
+abbrev mulProgram := Crypto.X25519.Mul.Standard.RISCV64.program
+abbrev mulInstructions := Crypto.X25519.Mul.Standard.RISCV64.instructions
 
 inductive CallSite
   | square
   | multiply
 
 def CallSite.offset : CallSite → Nat
-  | .square => 0x4a
-  | .multiply => 0x74
+  | .square => 0x34
+  | .multiply => 0x5e
 
 def CallSite.displacement : CallSite → Addr
-  | .square => 0x76
-  | .multiply => 0x4c
+  | .square => 0x7c
+  | .multiply => 0x52
 
 def CallSite.op (site : CallSite) : Op := .core (aesCall site.displacement)
 
@@ -62,5 +62,16 @@ theorem CallSite.multiplyReplay (site : CallSite) {base : Addr} {s : CPU}
   have effect := serial_effect (site.enter s)
   exact ⟨site.decoded, native_trace _ dst mulLoaded codeGrants resources, effect,
     answer_reference _, effect.ret.trans (congrArg (· &&& ~~~1#64) link)⟩
+
+open EthLib.Base.ByteOrder (ofLE)
+open Crypto.X25519.Add (ofLE_words)
+open Crypto.X25519.Mul
+
+theorem product_exact (s : CPU) :
+    ofLE (answer s).bytes = Crypto.X25519.Mul.reduceProduct
+      (ofLE (inputA s).bytes * ofLE (inputB s).bytes) := by
+  unfold answer
+  rw [ofLE_words, finish_scaled_value, product_words_value]
+  simp only [ofLE_words]
 
 end Crypto.X25519.Invert.RISCV64

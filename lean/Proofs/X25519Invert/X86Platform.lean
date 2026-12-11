@@ -50,7 +50,7 @@ theorem linked_platform {i : Instr} (form : LinkedForm i) (s : Cpu) (live : s.ms
   | roundBranch shape =>
     subst i
     by_cases taken : Cc.ge.eval s.flags = true <;>
-      by_cases target : canonical (s.rip + 2#64 + 18446744073709551544#64) = true <;>
+      by_cases target : canonical (s.rip + 2#64 + 18446744073709551507#64) = true <;>
         simp [continueRound, step, Cpu.stopped, live, Cpu.halt, Cpu.setRip, Cpu.setRipChecked, taken, target, platformState]
 
 theorem LinkedReplay.keeps_platform {base : Val} {a : Authority} {s out : Cpu} {events : List Event}

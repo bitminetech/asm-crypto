@@ -9,18 +9,19 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid stackRe
 open Crypto.HMACSHA256.ARM64 (writeWords_canRead writeWords_canWrite)
 
 def fullStack (s : CPU) : Region := stackRegion (s.reg 2#5) 240
-def resultRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
-def inputRegion (s : CPU) : Region := ⟨s.reg 11#5, 32⟩
+def resultRegion (s : CPU) : Region := ⟨s.reg 11#5, 32⟩
+def inputRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
 
 structure EntryRegions (s : CPU) : Prop where
   available : 240 ≤ (s.reg 2#5).toNat
   aligned : (s.reg 2#5).toNat % 16 = 0
   inputValid : (inputRegion s).Valid
   outputValid : (resultRegion s).Valid
-  inputAligned : (s.reg 11#5).toNat % 8 = 0
-  outputAligned : (s.reg 10#5).toNat % 8 = 0
+  inputAligned : (s.reg 10#5).toNat % 8 = 0
+  outputAligned : (s.reg 11#5).toNat % 8 = 0
   inputSeparate : (fullStack s).Disjoint (inputRegion s)
   outputSeparate : (fullStack s).Disjoint (resultRegion s)
+  inputOutputSeparate : (inputRegion s).Disjoint (resultRegion s)
   stackRead : ∀ p, (fullStack s).Contains p → s.mem.canRead p 1 = true
   stackWrite : ∀ p, (fullStack s).Contains p → s.mem.canWrite p 1 = true
   inputRead : ∀ p, (inputRegion s).Contains p → s.mem.canRead p 1 = true
@@ -86,16 +87,16 @@ theorem entry_save_grants (s : CPU) (r : EntryRegions s) : DataGrants save s := 
     exact stack_write s r _ _ (by omega)
 
 theorem input_separation (s : CPU) (r : EntryRegions s) (i : Nat) (fits : i < 4) (j : Fin 8) :
-    32 ≤ (((execute save s).reg 11#5 + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 j.val) - (execute save s).reg 2#5).toNat := by
+    32 ≤ (((execute save s).reg 10#5 + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 j.val) - (execute save s).reg 2#5).toNat := by
   obtain ⟨_, sp, _, regs⟩ := saved_effect s
-  rw [regs 11#5 (by decide), sp, BitVec.add_assoc, ← BitVec.ofNat_add, ← stack_slot s 64 32 (by decide)]
+  rw [regs 10#5 (by decide), sp, BitVec.add_assoc, ← BitVec.ofNat_add, ← stack_slot s 64 32 (by decide)]
   apply stack_outside s r 64 32 (by decide)
   intro inside
   have cap : 8 * i + j.val < (inputRegion s).bytes := by change _ < 32; have := j.isLt; omega
   exact r.inputSeparate _ ⟨inside, caller_region_contains_offset _ r.inputValid _ cap⟩
 
 theorem output_separation (s current : CPU) (r : EntryRegions s) (stack : current.reg 2#5 = s.reg 2#5 - 176#64)
-    (dst : current.reg 9#5 = s.reg 10#5) (i : Nat) (fits : i < 4) (j : Fin 8) :
+    (dst : current.reg 9#5 = s.reg 11#5) (i : Nat) (fits : i < 4) (j : Fin 8) :
     32 ≤ ((current.reg 2#5 + BitVec.ofNat 64 (32 + 8 * i) + BitVec.ofNat 64 j.val) - current.reg 9#5).toNat := by
   rw [stack, dst]
   apply caller_outside_delta (resultRegion s) r.outputValid
@@ -105,15 +106,13 @@ theorem output_separation (s current : CPU) (r : EntryRegions s) (stack : curren
     BitVec.add_assoc, ← BitVec.ofNat_add]
   exact on_stack s r _ (by have := j.isLt; omega)
 
-theorem entry_grants (s : CPU) (r : EntryRegions s)
-    (copies : ∀ i < 4, ∀ j : Fin 8, 32 ≤
-      (((execute save s).reg 11#5 + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 j.val) - (execute save s).reg 2#5).toNat) :
-    StackGrants (entryHead s) := by
+theorem entry_grants (s : CPU) (r : EntryRegions s) : StackGrants (entryHead s) := by
   let saved := execute save s
   let out := entryHead s
-  obtain ⟨_, initialSP, initialMem, _⟩ := saved_effect s
-  obtain ⟨mem, sp, _, _, _⟩ := initialization_effect saved copies
+  obtain ⟨_, initialSP, initialMem, kept⟩ := saved_effect s
+  obtain ⟨mem, sp, _, src, _, _⟩ := initialization_effect saved
   have address : out.reg 2#5 = (fullStack s).base + 64#64 := (sp.trans initialSP).trans (local_base s).symm
+  have input : out.reg 19#5 = s.reg 10#5 := src.trans (kept _ (by decide))
   have accum : out.reg 2#5 + 32#64 = (fullStack s).base + 96#64 := by
     rw [address, BitVec.add_assoc]
     rfl
@@ -121,19 +120,26 @@ theorem entry_grants (s : CPU) (r : EntryRegions s)
   have read (p : Addr) (n : Nat) (lease : s.mem.canRead p n = true) : out.mem.canRead p n = true := by
     change (execute initializeBody saved).mem.canRead p n = true
     rw [mem, initializationWrites]
-    refine writeWords_canRead _ _ _ _ _ _ (writeWords_canRead _ _ _ _ _ _ ?_)
+    apply writeWords_canRead
     rw [show saved.mem = _ from initialMem]
     exact writeWords_canRead _ _ _ _ _ _ lease
   have write (p : Addr) (n : Nat) (lease : s.mem.canWrite p n = true) : out.mem.canWrite p n = true := by
     change (execute initializeBody saved).mem.canWrite p n = true
-    rw [mem, initializationWrites, show saved.mem = _ from initialMem, writeWords_canWrite, writeWords_canWrite, writeWords_canWrite]
+    rw [mem, initializationWrites, show saved.mem = _ from initialMem, writeWords_canWrite, writeWords_canWrite]
     exact lease
   change StackGrants out
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [address]
     exact stack_aligned s r 8
   · rw [address]
     exact read _ _ (stack_read s r 64 32 (by decide))
+  · rw [address]
+    exact write _ _ (stack_write s r 64 32 (by decide))
+  · rw [input]
+    exact r.inputAligned
+  · rw [input]
+    exact read _ _ (by simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using
+      caller_region_read _ _ r.inputValid r.inputRead 0 32 (by change 32 ≤ 32; omega))
   · rw [accum]
     exact read _ _ (stack_read s r 96 32 (by decide))
   · rw [accum]
@@ -147,64 +153,43 @@ theorem entry_grants (s : CPU) (r : EntryRegions s)
     rw [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at granted
     exact write _ _ granted
 
-private theorem set_destination_keeps (s : CPU) (r : Reg) (different : r ≠ 9#5) :
-    (setDestination.step s).reg r = s.reg r := by
-  rw [set_destination]
-  by_cases zero : r = 0#5
-  · subst r
-    rfl
-  · simp [Crypto.RISCV64.reg_put, different, zero]
+private def initMoves : List Op := [scalar (.add 9#5 0#5 11#5) 2, scalar (.add 19#5 0#5 10#5) 2]
+
+private theorem init_moves_kept (s : CPU) :
+    let out := execute initMoves s
+    out.reg 2#5 = s.reg 2#5 ∧ out.mem = s.mem ∧ DataGrants initMoves s := by
+  simp (config := {decide := true}) [initMoves, DataGrants, execute, scalar, Op.step,
+    Crypto.AES128CTR.RISCV64.Op.step, Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step,
+    Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+    Crypto.RISCV64.Instruction.step, CPU.advance, CPU.put, CPU.reg,
+    Op.accesses, Crypto.AES128CTR.RISCV64.Op.accesses, Crypto.Poly1305.RISCV64.Op.accesses,
+    Crypto.ChaCha20.RISCV64.Op.accesses, Crypto.HMACSHA256.RISCV64.Op.accesses,
+    Crypto.RISCV64.Instruction.observations, Crypto.RISCV64.Op.accesses]
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1600000 in
+set_option maxHeartbeats 1500000 in
 theorem initialize_grants (s : CPU) (r : EntryRegions s) : DataGrants initializeBody (execute save s) := by
   let before := execute save s
-  let ready := setDestination.step before
-  let copied := execute (copyPrefix 11#5 2#5 0 0 4 2 4) ready
-  obtain ⟨_, sp, savedMem, kept⟩ := saved_effect s
-  have args (r : Reg) (different : r ≠ 9#5) : ready.reg r = before.reg r :=
-    set_destination_keeps before r different
+  let ready := execute initMoves before
+  obtain ⟨_, sp, savedMem, _⟩ := saved_effect s
+  obtain ⟨movedSP, movedMem, grants⟩ := init_moves_kept before
   have stack : ready.reg 2#5 = (fullStack s).base + 64#64 :=
-    (args _ (by decide)).trans (sp.trans (local_base s).symm)
-  have src : ready.reg 11#5 = s.reg 11#5 := (args _ (by decide)).trans (kept 11#5 (by decide))
-  have output (i : Nat) : ready.reg 2#5 + BitVec.ofNat 64 (8 * i) =
-      (fullStack s).base + BitVec.ofNat 64 (64 + 8 * i) := by
+    movedSP.trans (sp.trans (local_base s).symm)
+  have address (i : Nat) : ready.reg 2#5 + BitVec.ofNat 64 (32 + 8 * i) =
+      (fullStack s).base + BitVec.ofNat 64 (96 + 8 * i) := by
     rw [stack, BitVec.add_assoc, ← show BitVec.ofNat 64 64 = 64#64 from rfl, ← BitVec.ofNat_add]
-  have readAlign (n : Nat) : (ready.reg 11#5 + BitVec.ofNat 64 (8 * n)).toNat % 8 = 0 := by
-    rw [src]
-    apply aligned_delta _ r.inputAligned
-    rw [BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : (8 : Nat) ∣ 2^64)]
-    exact Nat.mul_mod_right 8 n
-  have writeAlign (n : Nat) : (ready.reg 2#5 + BitVec.ofNat 64 (8 * n)).toNat % 8 = 0 := by
-    rw [output, show 64 + 8 * n = 8 * (8 + n) by omega]
-    exact stack_aligned s r _
-  have read (n : Nat) (bounded : n < 4) : ready.mem.canRead (ready.reg 11#5 + BitVec.ofNat 64 (8 * n)) 8 = true := by
-    rw [src, show ready.mem = _ from savedMem]
-    apply writeWords_canRead
-    exact caller_region_read _ _ r.inputValid r.inputRead _ _ (by change 8 * n + 8 ≤ 32; omega)
-  have write (n : Nat) (bounded : n < 8) : ready.mem.canWrite (ready.reg 2#5 + BitVec.ofNat 64 (8 * n)) 8 = true := by
-    rw [output, show ready.mem = _ from savedMem, writeWords_canWrite]
+    congr 2 <;> omega
+  have write (i : Nat) (bounded : i < 4) : ready.mem.canWrite (ready.reg 2#5 + BitVec.ofNat 64 (32 + 8 * i)) 8 = true := by
+    rw [address, show ready.mem = before.mem from movedMem, show before.mem = _ from savedMem, writeWords_canWrite]
     exact stack_write s r _ _ (by omega)
-  have separate (n : Nat) (fits : n < 4) (j : Fin 8) : 8 * 4 ≤
-      ((ready.reg 11#5 + BitVec.ofNat 64 (0 + 8 * n) + BitVec.ofNat 64 j.val) - (ready.reg 2#5 + BitVec.ofNat 64 0)).toNat := by
-    rw [args 11#5 (by decide), args 2#5 (by decide)]
-    simpa only [Nat.zero_add, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using input_separation s r n fits j
-  have copiedFacts := copy_prefix ready 11#5 2#5 0 0 4 2 4 (by decide) (by decide) separate
-  have copyData := copy_grants ready 11#5 2#5 0 0 4 2 4 (by decide) (by decide)
-    (fun n _ => by simpa only [Nat.zero_add] using readAlign n)
-    (fun n _ => by simpa only [Nat.zero_add] using writeAlign n)
-    (fun n h => by simpa only [Nat.zero_add] using read n h)
-    (fun n h => by simpa only [Nat.zero_add] using write n (show n < 8 by omega)) separate
-  have copiedSP : copied.reg 2#5 = ready.reg 2#5 := copiedFacts.regs 2#5 (by decide)
-  have copiedMemory : copied.mem = _ := copiedFacts.memory
-  have last := accumulator_grants copied (fun i _ => by
-    rw [copiedSP, show 32 + 8 * i = 8 * (i + 4) by omega]
-    exact writeAlign (i + 4)) (fun i h => by
-    rw [copiedSP, copiedMemory, writeWords_canWrite, show 32 + 8 * i = 8 * (i + 4) by omega]
-    exact write (i + 4) (by omega))
-  rw [initialize_split]
-  simp only [dataGrants_append, List.append_assoc]
-  exact ⟨⟨rfl, trivial⟩, copyData, last⟩
+  have align (i : Nat) (_ : i < 4) : (ready.reg 2#5 + BitVec.ofNat 64 (32 + 8 * i)).toNat % 8 = 0 := by
+    rw [address, show 96 + 8 * i = 8 * (12 + i) by omega]
+    exact stack_aligned s r _
+  have shape : initializeBody = initMoves ++ setAccumulator := by decide +kernel
+  rw [shape]
+  rw [dataGrants_append]
+  change DataGrants initMoves before ∧ DataGrants setAccumulator ready
+  exact ⟨grants, accumulator_grants ready align write⟩
 
 theorem LinkedReplay.canWrite_eq {base : Addr} {s out : CPU} {events : List (List Access)}
     (path : LinkedReplay base s events out) (p : Addr) (n : Nat) : out.mem.canWrite p n = s.mem.canWrite p n := by

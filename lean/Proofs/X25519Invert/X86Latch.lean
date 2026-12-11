@@ -6,9 +6,9 @@ open X86
 
 def decrement : Instr := ⟨.bin .sub .q (.reg .r12) (.imm 1), 4⟩
 
-def continueRound : Instr := ⟨.jcc .ge (-72#64), 2⟩
+def continueRound : Instr := ⟨.jcc .ge (-109#64), 2⟩
 
-theorem latch_decodes : decodeAt 0x9f = some decrement ∧ decodeAt 0xa3 = some continueRound := by
+theorem latch_decodes : decodeAt 0xa5 = some decrement ∧ decodeAt 0xa9 = some continueRound := by
   decide +kernel
 
 theorem decrement_effect (s : Cpu) (live : s.ms = none) :
@@ -29,9 +29,9 @@ private theorem counter_flag (i : Fin 255) (flags : Flags) :
 
 theorem latch_effect (s : Cpu) (i : Fin 255)
     (live : s.ms = none) (counter : s.regs.get .r12 = BitVec.ofNat 64 i.val)
-    (target : canonical (s.rip - 66#64) = true) :
+    (target : canonical (s.rip - 103#64) = true) :
     let out := step continueRound (step decrement s)
-    out.rip = (if 0 < i.val then s.rip - 66#64 else s.rip + 6#64) ∧
+    out.rip = (if 0 < i.val then s.rip - 103#64 else s.rip + 6#64) ∧
       out.regs.get .r12 = s.regs.get .r12 - 1#64 ∧ out.mem = s.mem := by
   let next := step decrement s
   have effect := decrement_effect s live
@@ -43,7 +43,7 @@ theorem latch_effect (s : Cpu) (i : Fin 255)
   have nextMem : next.mem = s.mem := by
     change (step decrement s).mem = _
     rw [effect]
-  have branchPC : next.rip + 2#64 + (-72#64) = s.rip - 66#64 := by
+  have branchPC : next.rip + 2#64 + (-109#64) = s.rip - 103#64 := by
     rw [nextPC, BitVec.add_assoc, BitVec.add_assoc, BitVec.sub_eq_add_neg]
     rfl
   have flag : Cc.ge.eval next.flags = decide (0 < i.val) := by
@@ -52,12 +52,12 @@ theorem latch_effect (s : Cpu) (i : Fin 255)
     change Cc.ge.eval (Flags.sub .q (s.regs.get .r12) 1#64 s.flags) = _
     rw [counter]
     exact counter_flag i s.flags
-  change (step ⟨.jcc .ge (-72#64), 2⟩ next).rip = _ ∧
-    (step ⟨.jcc .ge (-72#64), 2⟩ next).regs.get .r12 = _ ∧
-    (step ⟨.jcc .ge (-72#64), 2⟩ next).mem = _
+  change (step ⟨.jcc .ge (-109#64), 2⟩ next).rip = _ ∧
+    (step ⟨.jcc .ge (-109#64), 2⟩ next).regs.get .r12 = _ ∧
+    (step ⟨.jcc .ge (-109#64), 2⟩ next).mem = _
   rw [step_jcc _ _ nextLive (by intro _; rw [branchPC]; exact target)]
   refine ⟨?_, nextReg, nextMem⟩
-  change (if Cc.ge.eval next.flags then next.rip + 2#64 + (-72#64) else next.rip + 2#64) = _
+  change (if Cc.ge.eval next.flags then next.rip + 2#64 + (-109#64) else next.rip + 2#64) = _
   rw [flag, branchPC, nextPC, BitVec.add_assoc]
   by_cases more : 0 < i.val <;> simp [more]
 

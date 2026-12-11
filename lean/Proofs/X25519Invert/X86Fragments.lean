@@ -1,5 +1,5 @@
 import Proofs.X25519Invert.X86Boundary
-import Proofs.X25519Mul.X86Public
+import Proofs.X25519MulStandard.X86Public
 
 namespace Crypto.X25519.Invert.X86_64
 
@@ -55,7 +55,7 @@ private theorem code_after {base : Val} {access : Authority} {s : Cpu} {i : Inst
     loaded instructions base (step i s) :=
   (LinkedReplay.step live fetched form seen allowed (.nil _)).keeps_code entry code
 
-open Crypto.X25519.Mul.X86_64 (publicEvents)
+open Crypto.X25519.Mul.Standard.X86_64 (publicEvents)
 
 theorem fragment_replay_observed {base : Val} {access : Authority}
     {s : Cpu} {off : Nat} {ops : List Instr} (check : checkFragment off ops = true)

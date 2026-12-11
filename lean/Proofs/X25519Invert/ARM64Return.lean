@@ -9,7 +9,6 @@ open Crypto.ChaCha20 (atByte)
 open Crypto.HMACSHA256.ARM64 (decodedEvents savedRegister writeWords writeWords_canRead writeWords_outside read64_eq_of_cells)
 open Crypto.Poly1305.ARM64 (callerLeave run_append fragment_replay checkStraightLine_permitted)
 open Crypto.X25519.Add.ARM64 (storeWords)
-open Crypto.X25519.Mul.ARM64 (nthWord)
 
 structure SavedFrame (initial current : Arm64.State) : Prop where
   aligned : savedFrame initial &&& 15#64 = 0#64
@@ -49,18 +48,18 @@ theorem return_effect (initial current : Arm64.State) (frame : SavedFrame initia
   exact ⟨pc, stack, live', mem'.trans mem, regs⟩
 
 theorem return_trace {base : BitVec 64} (initial current : Arm64.State)
-    (pc : current.pc = base + 0x80#64)
+    (pc : current.pc = base + 0x88#64)
     (loaded : (image base).CodeLoaded current.mem) (frame : SavedFrame initial current)
     (access : FinishAccess current) (live : current.status = initial.status)
     (initialLive : initial.status = .Running) :
     LinkedReplay base current (decodedEvents finish current) (runDecoded finish current) := by
   have latest := (return_effect initial current frame access live).2.2.1.trans initialLive
-  obtain ⟨events, raw⟩ := fragment_replay fragments.2.2.2.2.2.2.2 pc loaded latest
-  have linked := LinkedReplay.ofLocal (routine := .invert) raw (checkStraightLine_permitted fragments.2.2.2.2.2.2.2)
+  obtain ⟨events, raw⟩ := fragment_replay fragments.2.2.2.2.2.2.2.1 pc loaded latest
+  have linked := LinkedReplay.ofLocal (routine := .invert) raw (checkStraightLine_permitted fragments.2.2.2.2.2.2.2.1)
   exact raw.decoded_events ▸ linked
 
 theorem return_replay {base : BitVec 64} (initial current : Arm64.State)
-    (pc : current.pc = base + 0x80#64)
+    (pc : current.pc = base + 0x88#64)
     (loaded : (image base).CodeLoaded current.mem) (frame : SavedFrame initial current)
     (access : FinishAccess current) (live : current.status = initial.status)
     (initialLive : initial.status = .Running) :

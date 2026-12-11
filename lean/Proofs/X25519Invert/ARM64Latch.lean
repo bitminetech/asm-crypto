@@ -19,7 +19,7 @@ private theorem counter_condition (index : Fin 255) :
 theorem round_latch (s : Arm64.State) (index : Fin 255)
     (counter : s.readReg64 .x20 = BitVec.ofNat 64 index.val) :
     let out := runDecoded advanceRound s
-    out.pc = (if 0 < index.val then s.pc - 52#64 else s.pc + 8#64) ∧
+    out.pc = (if 0 < index.val then s.pc - 72#64 else s.pc + 8#64) ∧
       out.readReg64 .x20 = s.readReg64 .x20 - 1#64 ∧
       out.mem = s.mem ∧ out.status = s.status := by
   let step := execute (.addSubImm .W64 .SUBS .x20 .x20 1 false) s
@@ -37,12 +37,12 @@ theorem round_latch (s : Arm64.State) (index : Fin 255)
     rw [counter]
     exact counter_condition index
   dsimp only
-  have sequence : runDecoded advanceRound s = execute (.bCond .GE (-56#64)) step := rfl
+  have sequence : runDecoded advanceRound s = execute (.bCond .GE (-76#64)) step := rfl
   rw [sequence]
-  have next : execute (.bCond .GE (-56#64)) step =
-      if 0 < index.val then step.setPC (step.pc - 56#64) else step.advancePC := by
+  have next : execute (.bCond .GE (-76#64)) step =
+      if 0 < index.val then step.setPC (step.pc - 76#64) else step.advancePC := by
     unfold execute
-    change (if Arm64.ConditionHolds .GE step.pstate then step.setPC (step.pc + (-56#64)) else step.advancePC) = _
+    change (if Arm64.ConditionHolds .GE step.pstate then step.setPC (step.pc + (-76#64)) else step.advancePC) = _
     rw [condition, BitVec.sub_eq_add_neg]
     by_cases h : 0 < index.val <;> simp [h]
   rw [next]
@@ -53,7 +53,7 @@ theorem round_latch (s : Arm64.State) (index : Fin 255)
   by_cases h : 0 < index.val
   · rw [if_pos h, if_pos h]
     refine ⟨?_, x20, mem, live⟩
-    change step.pc - 56#64 = s.pc - 52#64
+    change step.pc - 76#64 = s.pc - 72#64
     rw [pc, BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
   · rw [if_neg h, if_neg h]

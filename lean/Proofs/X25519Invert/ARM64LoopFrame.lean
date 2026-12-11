@@ -7,10 +7,7 @@ open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.AES128CTR.ARM64 (decoded_register_frame nativeSaved)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_outside)
 open Crypto.X25519.Add.ARM64 (storeWords)
-open Crypto.X25519.Mul.ARM64 (SerialResult stackImage scratch nthWord)
-
-def OutsideBody (sp p : BitVec 64) : Prop :=
-  64 ≤ (p - (sp - 64#64)).toNat ∧ 32 ≤ (p - (sp + 32#64)).toNat
+open Crypto.X25519.Mul.Standard.ARM64 (SerialResult)
 
 structure BodyFrame (s out : Arm64.State) : Prop where
   stack : out.sp = s.sp
@@ -22,19 +19,6 @@ theorem BodyFrame.trans {s m out : Arm64.State} (a : BodyFrame s m) (b : BodyFra
   refine ⟨b.stack.trans a.stack, b.destination.trans a.destination, ?_⟩
   intro p hp
   exact (b.outside p (a.stack.symm ▸ hp)).trans (a.outside p hp)
-
-theorem CallSite.frame_bytes (site : CallSite) (s out : Arm64.State)
-    (effect : SerialResult (site.callee s) out) {p : BitVec 64} (outside : OutsideBody s.sp p) :
-    out.mem.cells p = s.mem.cells p := by
-  obtain ⟨outPtr, _, _, _, prepSP, prepMem, _⟩ := site.prepare_effect s
-  have mem : (site.callee s).mem = s.mem := (site.memory _).trans prepMem
-  have sp : (site.callee s).sp = s.sp := (site.enter_stack _).trans prepSP
-  have outAddr : (site.callee s).readReg64 .x0 = s.sp + 32#64 :=
-    (site.enter_keeps _ (by decide : (0#5 : BitVec 5) ≠ 30#5)).trans outPtr
-  have stores (m : Arm64.Memory) (p : BitVec 64) (w : Crypto.X25519.Add.Words) :
-      storeWords m p w = writeWords m p (nthWord w) 4 := by simp [storeWords, writeWords, nthWord]
-  rw [effect.memory, outAddr, stores, writeWords_outside _ _ _ _ _ outside.2, stackImage, scratch, sp,
-    writeWords_outside _ _ _ _ _ outside.1, mem]
 
 private theorem table_destination (s : Arm64.State) : (runDecoded exponentTest s).readReg64 .x19 = s.readReg64 .x19 := by
   let ready := runDecoded beforeExponentBranch s
@@ -52,7 +36,7 @@ private theorem latch_destination (s : Arm64.State) : (runDecoded advanceRound s
   (decoded_register_frame (fun r => r == 19) advanceRound s (by decide +kernel)).regs 19#5 (by decide)
 
 theorem round_frame {base : BitVec 64} (s : Arm64.State) (i : Fin 255)
-    (pc : s.pc = base + 0x44#64) (index : s.readReg64 .x20 = BitVec.ofNat 64 i.val)
+    (pc : s.pc = base + 0x38#64) (index : s.readReg64 .x20 = BitVec.ofNat 64 i.val)
     (loaded : (image base).CodeLoaded s.mem)
     (mulLoaded : (Routine.multiply.image base).CodeLoaded s.mem)
     (live : s.status = .Running) (res : RoundResources s i) : BodyFrame s (runRound s i) := by
@@ -60,7 +44,7 @@ theorem round_frame {base : BitVec 64} (s : Arm64.State) (i : Fin 255)
     CallSite.square.runMultiply pc loaded mulLoaded live res.square
   have sqFrame : BodyFrame s (productCall .square s) :=
     ⟨sqSP, sqDst, fun _ => CallSite.square.frame_bytes s _ first⟩
-  have atTable : (productCall .square s).pc = base + 0x54#64 := by
+  have atTable : (productCall .square s).pc = base + 0x48#64 := by
     rw [show (productCall .square s).pc = _ from squarePC, BitVec.add_assoc]
     rfl
   have stable := table_stack _ i.isLt (counter.trans index) res.tableRead res.tableWord
@@ -73,19 +57,31 @@ theorem round_frame {base : BitVec 64} (s : Arm64.State) (i : Fin 255)
     · rename_i chosen
       obtain ⟨⟨_, table⟩, branch⟩ := table_replay _ i.isLt atTable (counter.trans index)
         (square.keeps_code loaded) square.final_running res.tableRead res.tableWord
-      have atCall : (afterSquare s).pc = base + 0x68#64 := by simpa only [chosen, if_true] using branch
+      have atCall : (afterSquare s).pc = base + 0x5c#64 := by simpa only [chosen, if_true] using branch
       have path := square.append table
       obtain ⟨_, effect, _, _, sp, dst, _⟩ :=
         CallSite.multiply.runMultiply atCall (path.keeps_code loaded) (path.keeps_code mulLoaded)
           path.final_running (res.multiply chosen)
-      exact stages.trans ⟨sp, dst, fun _ => CallSite.multiply.frame_bytes _ _ effect⟩
-    · exact stages
+      let m := productCall .multiply (afterSquare s)
+      change BodyFrame s (m.setPC (m.pc + 20))
+      refine stages.trans ⟨sp, ?_, fun _ => CallSite.multiply.frame_bytes _ _ effect⟩
+      rw [reg_set_pc]
+      exact dst
+    · rename_i chosen
+      have access := res.retain (by simpa only [Bool.not_eq_true] using chosen)
+      have result := retain_effect (afterSquare s) access
+      have dst := (decoded_register_frame (fun r => r == 19) retainSquare (afterSquare s)
+        (by decide +kernel)).regs 19#5 (by decide)
+      refine stages.trans ⟨result.2.1, dst, ?_⟩
+      intro p outside
+      rw [result.1, storeWords_eq]
+      exact writeWords_outside _ _ _ _ _ outside.2.2
   have latch := latch_stack (afterProducts s i)
   exact products.trans ⟨latch.1, latch_destination _,
     fun p _ => congrArg (fun m : Arm64.Memory => m.cells p) latch.2⟩
 
 theorem loop_frame {base : BitVec 64} (s : Arm64.State) (n : Nat) (fits : n < 255)
-    (pc : s.pc = base + 0x44#64) (index : s.readReg64 .x20 = BitVec.ofNat 64 n)
+    (pc : s.pc = base + 0x38#64) (index : s.readReg64 .x20 = BitVec.ofNat 64 n)
     (loaded : (image base).CodeLoaded s.mem)
     (mulLoaded : (Routine.multiply.image base).CodeLoaded s.mem)
     (live : s.status = .Running) (res : LoopResources n fits s) :

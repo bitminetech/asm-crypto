@@ -10,11 +10,10 @@ open Crypto.HMACSHA256 (stackRegion stackRegion_valid stackRegion_slice stackReg
   regionSlice regionSlice_inside)
 open Crypto.HMACSHA256.ARM64 (frameMem writeWords writeWords_canRead writeWords_canWrite)
 open Crypto.X25519.Add.ARM64 (readWords storeWords)
-open Crypto.X25519.Mul.ARM64 (nthWord)
 
 def stackRegionOf (s : Arm64.State) : Region := stackRegion s.sp 224
-def inputRegionOf (s : Arm64.State) : Region := ⟨s.readReg64 .x1, 32⟩
-def outputRegionOf (s : Arm64.State) : Region := ⟨s.readReg64 .x0, 32⟩
+def inputRegionOf (s : Arm64.State) : Region := ⟨s.readReg64 .x0, 32⟩
+def outputRegionOf (s : Arm64.State) : Region := ⟨s.readReg64 .x1, 32⟩
 
 structure EntryRegions (s : Arm64.State) : Prop where
   available : 224 ≤ s.sp.toNat
@@ -54,28 +53,20 @@ theorem initial_save (s : Arm64.State) (r : EntryRegions s) : SaveAccess s := by
   rwa [BitVec.ofNat_add, ← BitVec.add_assoc, saved_slot s] at h
 
 theorem initial_initialize (s : Arm64.State) (r : EntryRegions s) : InitializeAccess (reserved s) := by
-  obtain ⟨mem, stack, _, source, _, _⟩ := reserved_effect s (initial_save s r)
+  obtain ⟨mem, stack, _, _, _, _⟩ := reserved_effect s (initial_save s r)
   have valid := stackRegion_valid s.sp 224 r.available
   have room : 160 ≤ s.sp.toNat := by have := r.available; omega
-  have addr := local_slot s
-  have read (n : Nat) (fits : n + 8 ≤ 32) :
-      (reserved s).mem.canRead ((reserved s).readReg64 .x1 + BitVec.ofNat 64 n) 8 = true := by
-    rw [source, mem, frameMem]
-    apply writeWords_canRead
-    exact caller_region_read s.mem _ r.sourceValid r.sourceRead n 8 fits
-  refine ⟨?_, ?_, read 8 (by decide), read 16 (by decide), read 24 (by decide), ?_⟩
-  · unfold Arm64.State.spAligned
-    rw [stack, ← addr, slot s 64 (by decide)]
-    exact beq_iff_eq.mpr (alignment_mask (stackRegion_aligned _ _ r.aligned (by decide) room))
-  · have zero := read 0 (by decide)
-    change (reserved s).mem.canRead ((reserved s).readReg64 .x1 + 0#64) 8 = true at zero
-    rwa [BitVec.add_zero] at zero
-  · intro i
-    rw [stack, ← addr, mem, frameMem]
-    rw [writeWords_canWrite]
-    have h := caller_region_write s.mem (stackRegionOf s) valid r.stackWrite (64 + 8 * i.val) 8 (by
-      change _ ≤ 224; have := i.isLt; omega)
+  have write (n : Nat) (fits : n + 8 ≤ 160) :
+      (reserved s).mem.canWrite ((reserved s).sp + BitVec.ofNat 64 n) 8 = true := by
+    rw [stack, ← local_slot s, mem, frameMem, writeWords_canWrite]
+    have h := caller_region_write s.mem (stackRegionOf s) valid r.stackWrite (64 + n) 8 (by
+      change _ ≤ 224; omega)
     rwa [BitVec.ofNat_add, ← BitVec.add_assoc] at h
+  refine ⟨?_, write 32 (by decide), write 40 (by decide), write 48 (by decide), write 56 (by decide)⟩
+  unfold Arm64.State.spAligned
+  rw [stack, ← local_slot s, slot s 64 (by decide)]
+  exact beq_iff_eq.mpr (alignment_mask (stackRegion_aligned _ _ r.aligned (by decide) room))
+
 
 theorem entry_permissions (s : Arm64.State) (r : EntryRegions s) (p : BitVec 64) (n : Nat) :
     let out := runDecoded entry s
@@ -104,10 +95,20 @@ theorem entry_grants (s : Arm64.State) (r : EntryRegions s) : StackGrants (runDe
     (entry_permissions s r _ _).1 (caller_region_read s.mem _ valid r.stackRead n 8 fits)
   have write (n : Nat) (fits : n + 8 ≤ 224) : out.mem.canWrite ((stackRegionOf s).base + BitVec.ofNat 64 n) 8 = true :=
     (entry_permissions s r _ _).2.trans (caller_region_write s.mem _ valid r.stackWrite n 8 fits)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change (out.sp &&& 15#64 == 0#64) = true
     rw [localSP, slot s 64 (by decide)]
     exact beq_iff_eq.mpr (alignment_mask (stackRegion_aligned _ _ r.aligned (by decide) room))
+  · intro i
+    have src := (entry_effect s (initial_save s r) (initial_initialize s r)).2.2.2.2.2.2
+    rw [show out.readReg64 .x21 = s.readReg64 .x0 from src]
+    apply (entry_permissions s r _ _).1
+    exact caller_region_read s.mem _ r.sourceValid r.sourceRead _ _ (by change _ ≤ 32; have := i.isLt; omega)
+  · intro i
+    have h := write (64 + i.val * 8) (by have := i.isLt; omega)
+    rw [BitVec.ofNat_add, ← BitVec.add_assoc] at h
+    change out.mem.canWrite (out.sp + BitVec.ofNat 64 (i.val * 8)) 8 = true
+    rwa [localSP]
   · intro i
     have h := read (64 + i.val * 8) (by have := i.isLt; omega)
     rw [BitVec.ofNat_add, ← BitVec.add_assoc] at h

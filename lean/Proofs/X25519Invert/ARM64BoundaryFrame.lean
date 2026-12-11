@@ -20,7 +20,7 @@ private theorem outsideStackSlice (s : Arm64.State) (r : EntryRegions s) {p : Bi
 private theorem outsideWriters (s : Arm64.State) (r : EntryRegions s) {p : BitVec 64}
     (outside : ¬(stackRegionOf s).Contains p) :
     let loc := savedFrame s - 64#64
-    96 ≤ (p - savedFrame s).toNat ∧ 32 ≤ (p - loc).toNat ∧ OutsideBody loc p := by
+    96 ≤ (p - savedFrame s).toNat ∧ OutsideBody loc p := by
   dsimp only
   have saved : (regionSlice (stackRegionOf s) 128 96).base = savedFrame s :=
     congrArg Region.base (stackRegion_slice s.sp 224 128 96 (by decide))
@@ -41,22 +41,31 @@ private theorem outsideWriters (s : Arm64.State) (r : EntryRegions s) {p : BitVe
     rfl
   refine ⟨?_, ?_, ?_, ?_⟩
   · simpa only [saved] using outsideStackSlice s r outside 128 96 (by decide)
-  · simpa only [localSP] using outsideStackSlice s r outside 64 32 (by decide)
   · simpa only [scratch] using outsideStackSlice s r outside 0 64 (by decide)
+  · simpa only [localSP] using outsideStackSlice s r outside 64 32 (by decide)
   · simpa only [accum] using outsideStackSlice s r outside 96 32 (by decide)
 
 theorem entry_outside (s : Arm64.State) (r : EntryRegions s) {p : BitVec 64}
     (outside : ¬(stackRegionOf s).Contains p) : (runDecoded entry s).mem.cells p = s.mem.cells p := by
   obtain ⟨sp, mem, _⟩ := entry_effect s (initial_save s r) (initial_initialize s r)
-  obtain ⟨saved, source, _, accumulator⟩ := outsideWriters s r outside
-  rw [mem, storeWords_eq, writeWords_outside _ _ _ _ _ (sp.symm ▸ accumulator), storeWords_eq,
-    writeWords_outside _ _ _ _ _ (sp.symm ▸ source), frameMem]
+  obtain ⟨saved, _, _, accumulator⟩ := outsideWriters s r outside
+  rw [mem, storeWords_eq, writeWords_outside _ _ _ _ _ (sp.symm ▸ accumulator), frameMem]
   exact writeWords_outside _ _ _ _ _ saved
 
 theorem body_outside (s out : Arm64.State) (r : EntryRegions s)
     (body : BodyFrame (runDecoded entry s) out) {p : BitVec 64}
     (outside : ¬(stackRegionOf s).Contains p) : out.mem.cells p = s.mem.cells p := by
   have sp := (entry_effect s (initial_save s r) (initial_initialize s r)).1
-  exact (body.outside p (sp.symm ▸ (outsideWriters s r outside).2.2)).trans (entry_outside s r outside)
+  exact (body.outside p (sp.symm ▸ (outsideWriters s r outside).2)).trans (entry_outside s r outside)
+
+theorem entry_input_apart (s : Arm64.State) (r : EntryRegions s) : InputApart (runDecoded entry s) := by
+  obtain ⟨sp, _, _, _, _, _, source⟩ := entry_effect s (initial_save s r) (initial_initialize s r)
+  unfold InputApart
+  rw [sp, source]
+  intro n hn
+  have inside := caller_region_contains_offset _ r.sourceValid _ hn
+  have outside : ¬(stackRegionOf s).Contains (s.readReg64 .x0 + BitVec.ofNat 64 n) :=
+    fun h => r.sourceApart _ ⟨h, inside⟩
+  exact (outsideWriters s r outside).2
 
 end Crypto.X25519.Invert.ARM64

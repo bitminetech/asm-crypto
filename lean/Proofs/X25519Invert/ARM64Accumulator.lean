@@ -4,17 +4,22 @@ namespace Crypto.X25519.Invert.ARM64
 
 open Crypto.X25519.Add (Words)
 open Crypto.X25519.Add.ARM64 (readWords storeWords)
-open Crypto.X25519.Mul.ARM64 (SerialResult inputLeft inputRight nthWord resultWords stackImage scratch)
-open Crypto.X25519.Mul (RepresentsProduct)
+open Crypto.X25519.Mul.Standard.ARM64 (SerialResult inputLeft inputRight resultWords stackImage scratch)
+open EthLib.Base.ByteOrder (ofLE)
+open Crypto.X25519.Mul (reduceProduct)
+
+def nthWord (w : Words) : Nat → BitVec 64
+  | 0 => w.low
+  | 1 => w.midLow
+  | 2 => w.midHigh
+  | _ => w.high
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_word writeWords_outside read64_eq_of_cells)
 
 def accumulator (s : Arm64.State) : Words := readWords s.mem (s.sp + 32#64)
 
-def savedInput (s : Arm64.State) : Words := readWords s.mem s.sp
+def savedInput (s : Arm64.State) : Words := readWords s.mem (s.readReg64 .x21)
 
-def CallSite.rhs : CallSite → Arm64.State → Words
-  | .square => accumulator
-  | .multiply => savedInput
+def squareWords (s : Arm64.State) : Words := readWords s.mem s.sp
 
 theorem read_store (m : Arm64.Memory) (p : BitVec 64) (w : Words) :
     readWords (storeWords m p w) p = w := by
@@ -34,31 +39,20 @@ theorem read_store (m : Arm64.Memory) (p : BitVec 64) (w : Words) :
   cases w
   simp only [readWords, w0, w1, w2, w3]
 
-theorem CallSite.accumulator_product (site : CallSite) (s out : Arm64.State)
-    (effect : SerialResult (site.callee s) out)
-    (product : RepresentsProduct (inputLeft (site.callee s)).bytes (inputRight (site.callee s)).bytes
-      (resultWords (site.callee s)).bytes) :
-    RepresentsProduct (accumulator s).bytes ((site.rhs s).bytes) (accumulator out).bytes := by
-  obtain ⟨outPtr, leftPtr, rightPtr, _, prepareSP, prepareMem, _⟩ := site.prepare_effect s
+theorem CallSite.output_value (site : CallSite) (s out : Arm64.State)
+    (effect : SerialResult (site.callee s) out) :
+    ofLE (readWords out.mem (site.output s)).bytes = reduceProduct
+      (ofLE (readWords s.mem (site.left s)).bytes * ofLE (readWords s.mem (site.right s)).bytes) := by
+  obtain ⟨left, right, output, _, _, prepareMem, _⟩ := site.prepare_effect s
   have mem : (site.callee s).mem = s.mem := (site.memory _).trans prepareMem
-  have sp : out.sp = s.sp := effect.stack.trans ((site.enter_stack _).trans prepareSP)
-  have outAddr : (site.callee s).readReg64 .x0 = s.sp + 32#64 :=
-    (site.enter_keeps _ (by decide : (0#5 : BitVec 5) ≠ 30#5)).trans outPtr
-  have leftAddr : (site.callee s).readReg64 .x1 = s.sp + 32#64 :=
-    (site.enter_keeps _ (by decide : (1#5 : BitVec 5) ≠ 30#5)).trans leftPtr
-  have rightAddr : (site.callee s).readReg64 .x2 = s.sp + site.rightOffset.zeroExtend 64 :=
-    (site.enter_keeps _ (by decide : (2#5 : BitVec 5) ≠ 30#5)).trans rightPtr
-  have result : accumulator out = resultWords (site.callee s) := by
-    unfold accumulator
-    rw [sp, effect.memory, outAddr]
-    exact read_store _ _ _
-  rw [result]
-  unfold inputLeft inputRight at product
-  rw [mem, leftAddr, rightAddr] at product
-  cases site
-  · exact product
-  · change RepresentsProduct (accumulator s).bytes (readWords s.mem (s.sp + 0#64)).bytes _ at product
-    simpa only [BitVec.add_zero] using product
+  have x0 : (site.callee s).readReg64 .x0 = site.left s :=
+    (site.enter_keeps _ (by decide : (0#5 : BitVec 5) ≠ 30#5)).trans left
+  have x1 : (site.callee s).readReg64 .x1 = site.right s :=
+    (site.enter_keeps _ (by decide : (1#5 : BitVec 5) ≠ 30#5)).trans right
+  have x2 : (site.callee s).readReg64 .x2 = site.output s :=
+    (site.enter_keeps _ (by decide : (2#5 : BitVec 5) ≠ 30#5)).trans output
+  rw [effect.memory, x2, read_store]
+  simpa only [inputLeft, inputRight, mem, x0, x1] using product_exact (site.callee s)
 
 theorem translated_difference (base x y : BitVec 64) :
     (base + x) - (base + y) = x - y := by
@@ -67,57 +61,58 @@ theorem translated_difference (base x y : BitVec 64) :
     _ = (base + -base) + (x + -y) := by ac_rfl
     _ = _ := by rw [BitVec.add_neg_eq_sub, BitVec.sub_self, BitVec.zero_add]
 
-theorem CallSite.keeps_input (site : CallSite) (s out : Arm64.State)
-    (effect : SerialResult (site.callee s) out) : savedInput out = savedInput s := by
-  obtain ⟨outPtr, _, _, _, prepSP, prepMem, _⟩ := site.prepare_effect s
-  have mem : (site.callee s).mem = s.mem := (site.memory _).trans prepMem
-  have sp : (site.callee s).sp = s.sp := (site.enter_stack _).trans prepSP
-  have outAddr : (site.callee s).readReg64 .x0 = s.sp + 32#64 :=
-    (site.enter_keeps _ (by decide : (0#5 : BitVec 5) ≠ 30#5)).trans outPtr
-  have layout : out.mem = writeWords (stackImage (site.callee s)) (s.sp + 32#64)
-      (nthWord (resultWords (site.callee s))) 4 := by
-    rw [effect.memory, outAddr]
-    simp [storeWords, writeWords, nthWord]
-  have same (k : Nat) (hk : k < 32) :
-      out.mem.cells (s.sp + BitVec.ofNat 64 k) = s.mem.cells (s.sp + BitVec.ofNat 64 k) := by
-    have first : 8 * 4 ≤ ((s.sp + BitVec.ofNat 64 k) - (s.sp + 32#64)).toNat := by
-      rw [translated_difference, BitVec.toNat_sub, BitVec.toNat_ofNat k 64]
-      have bounded : k < 2^64 := by omega
-      rw [Nat.mod_eq_of_lt bounded]
-      change 32 ≤ (2^64 - 32 + k) % 2^64
-      rw [Nat.mod_eq_of_lt (by omega : 2^64 - 32 + k < 2^64)]
-      omega
-    have second : 8 * 8 ≤ ((s.sp + BitVec.ofNat 64 k) - scratch (site.callee s)).toNat := by
-      rw [scratch, sp, BitVec.sub_eq_add_neg s.sp, translated_difference]
-      change 64 ≤ (BitVec.ofNat 64 k - (-64#64)).toNat
-      rw [BitVec.sub_eq_add_neg, BitVec.neg_neg, BitVec.toNat_add, BitVec.toNat_ofNat k 64]
-      have bounded : k < 2^64 := by omega
-      rw [Nat.mod_eq_of_lt bounded]
-      change 64 ≤ (k + 64) % 2^64
-      rw [Nat.mod_eq_of_lt (by omega : k + 64 < 2^64)]
-      omega
-    rw [layout, writeWords_outside _ _ _ _ _ first, stackImage,
-      writeWords_outside _ _ _ _ _ second, mem]
-  have each (i : Fin 4) :
-      out.mem.read64 (s.sp + BitVec.ofNat 64 (8 * i.val)) =
-        s.mem.read64 (s.sp + BitVec.ofNat 64 (8 * i.val)) := by
+theorem storeWords_eq (m : Arm64.Memory) (p : BitVec 64) (w : Words) :
+    storeWords m p w = writeWords m p (nthWord w) 4 := by simp [storeWords, writeWords, nthWord]
+
+theorem readWords_of_cells {a b : Arm64.Memory} {p : BitVec 64}
+    (cells : ∀ n : Nat, n < 32 → a.cells (p + BitVec.ofNat 64 n) = b.cells (p + BitVec.ofNat 64 n)) :
+    readWords a p = readWords b p := by
+  have each (n : Nat) (fits : n + 8 ≤ 32) :
+      a.read64 (p + BitVec.ofNat 64 n) = b.read64 (p + BitVec.ofNat 64 n) := by
     apply read64_eq_of_cells
     intro j
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    apply same
-    have := i.isLt
-    have := j.isLt
-    omega
-  have w0 := each 0
-  have w1 := each 1
-  have w2 := each 2
-  have w3 := each 3
-  change out.mem.read64 (s.sp + 0) = s.mem.read64 (s.sp + 0) at w0
-  change out.mem.read64 (s.sp + 8) = s.mem.read64 (s.sp + 8) at w1
-  change out.mem.read64 (s.sp + 16) = s.mem.read64 (s.sp + 16) at w2
-  change out.mem.read64 (s.sp + 24) = s.mem.read64 (s.sp + 24) at w3
-  have zero : s.sp + (0 : BitVec 64) = s.sp := BitVec.add_zero _
-  rw [zero] at w0
-  simp only [savedInput, effect.stack.trans sp, readWords, w0, w1, w2, w3]
+    exact cells _ (by have := j.isLt; omega)
+  have zero := each 0 (by decide)
+  have eight := each 8 (by decide)
+  have sixteen := each 16 (by decide)
+  have twentyFour := each 24 (by decide)
+  change a.read64 (p + 0#64) = b.read64 (p + 0#64) at zero
+  rw [BitVec.add_zero] at zero
+  change a.read64 (p + 8) = b.read64 (p + 8) at eight
+  change a.read64 (p + 16) = b.read64 (p + 16) at sixteen
+  change a.read64 (p + 24) = b.read64 (p + 24) at twentyFour
+  simp only [readWords, zero, eight, sixteen, twentyFour]
+
+def OutsideBody (sp p : BitVec 64) : Prop :=
+  64 ≤ (p - (sp - 64#64)).toNat ∧
+  32 ≤ (p - sp).toNat ∧ 32 ≤ (p - (sp + 32#64)).toNat
+
+def InputApart (s : Arm64.State) : Prop :=
+  ∀ n < 32, OutsideBody s.sp (s.readReg64 .x21 + BitVec.ofNat 64 n)
+
+theorem CallSite.frame_bytes (site : CallSite) (s out : Arm64.State)
+    (effect : SerialResult (site.callee s) out) {p : BitVec 64} (outside : OutsideBody s.sp p) :
+    out.mem.cells p = s.mem.cells p := by
+  obtain ⟨_, _, outPtr, _, prepSP, prepMem, _⟩ := site.prepare_effect s
+  have mem : (site.callee s).mem = s.mem := (site.memory _).trans prepMem
+  have sp : (site.callee s).sp = s.sp := (site.enter_stack _).trans prepSP
+  have outAddr : (site.callee s).readReg64 .x2 = site.output s :=
+    (site.enter_keeps _ (by decide : (2#5 : BitVec 5) ≠ 30#5)).trans outPtr
+  have apart : 32 ≤ (p - site.output s).toNat := by
+    cases site
+    · exact outside.2.1
+    · exact outside.2.2
+  rw [effect.memory, outAddr, storeWords_eq, writeWords_outside _ _ _ _ _ apart, stackImage, scratch, sp,
+    writeWords_outside _ _ _ _ _ outside.1, mem]
+
+theorem CallSite.keeps_input (site : CallSite) (s : Arm64.State)
+    (effect : SerialResult (site.callee s) (productCall site s)) (apart : InputApart s) :
+    savedInput (productCall site s) = savedInput s := by
+  unfold savedInput
+  rw [site.keeps_x21]
+  apply readWords_of_cells
+  intro n hn
+  exact site.frame_bytes s _ effect (apart n hn)
 
 end Crypto.X25519.Invert.ARM64

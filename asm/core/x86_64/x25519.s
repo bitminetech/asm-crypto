@@ -207,8 +207,8 @@ FUNCTION crypto_x25519
     neg     %rbx
     CSWAP   X_X2, X_X3
     CSWAP   X_Z2, X_Z3
-    lea     X_T(%rsp), %rdi                 /* x2 / z2 */
-    lea     X_Z2(%rsp), %rsi
+    lea     X_Z2(%rsp), %rdi                /* x2 / z2 */
+    lea     X_T(%rsp), %rsi
     call    crypto_x25519_invert
     FMUL    X_D, X_X2, X_T
     mov     X_D(%rsp), %r8                  /* reduce below p, then check for zero */
@@ -245,14 +245,15 @@ FUNCTION crypto_x25519
 END_FUNCTION crypto_x25519
 
 /*
- * crypto_x25519_invert(result, a): a^(p - 2), by squaring and multiplying
+ * crypto_x25519_invert(a, result): a^(p - 2), by squaring and multiplying
  * from bit 254 down. The exponent is public. rbx result, r12 bit, r13 a.
  * The square is at rsp, the running value at rsp + 32.
+ * The final exponent bit is one. Carry its multiply's CRYPTO_OK to return.
  */
 LOCAL_FUNCTION crypto_x25519_invert
     ENTER   72
-    mov     %rdi, %rbx
-    mov     %rsi, %r13
+    mov     %rsi, %rbx
+    mov     %rdi, %r13
     movq    $1, 32(%rsp)
     movq    $0, 40(%rsp)
     movq    $0, 48(%rsp)
@@ -285,14 +286,14 @@ LOCAL_FUNCTION crypto_x25519_invert
     mov     %rax, 56(%rsp)
 3:  sub     $1, %r12
     jge     1b
-    mov     32(%rsp), %rax
-    mov     %rax, (%rbx)
-    mov     40(%rsp), %rax
-    mov     %rax, 8(%rbx)
-    mov     48(%rsp), %rax
-    mov     %rax, 16(%rbx)
-    mov     56(%rsp), %rax
-    mov     %rax, 24(%rbx)
+    mov     32(%rsp), %rcx
+    mov     %rcx, (%rbx)
+    mov     40(%rsp), %rcx
+    mov     %rcx, 8(%rbx)
+    mov     48(%rsp), %rcx
+    mov     %rcx, 16(%rbx)
+    mov     56(%rsp), %rcx
+    mov     %rcx, 24(%rbx)
     LEAVE   72
 END_FUNCTION crypto_x25519_invert
 

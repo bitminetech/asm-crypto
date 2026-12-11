@@ -1,4 +1,6 @@
+import Models.RISCV64SailWindow
 import Proofs.X25519Invert.RISCV64SailDecode
+import Proofs.RISCV64.Generated.SailX25519MulStandardDecode
 import Proofs.X25519Invert.RISCV64SailRetire
 import Proofs.X25519Invert.RISCV64Linked
 import Proofs.RISCV64.SailOpSchedule
@@ -36,7 +38,7 @@ private theorem valid_site {r : Routine} {bytes : Array UInt8} {op : Op}
 
 private theorem decode_mul (s : Machine) (i : Nat) (profile : DecodeProfile s)
     (inside : i < mulInstructions.length) : ChunkImageDecodeAt instruction decodeChunk mulInstructions s i := by
-  obtain ⟨width, ast, poly, decoded, projected, parsed⟩ := x25519MulDecode s i profile inside
+  obtain ⟨width, ast, poly, decoded, projected, parsed⟩ := x25519MulStandardDecode s i profile inside
   have accepted : decodeChunk mulInstructions[i]! = some (.core (.core poly)) := by
     have all : (mulInstructions.all fun chunk => chunk != #[0x33, 0x53, 0x23, 0x01]) = true := by decide +kernel
     have different : mulInstructions[i]! ≠ #[0x33, 0x53, 0x23, 0x01] := by

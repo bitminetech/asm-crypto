@@ -180,9 +180,10 @@ inductive LinkedSchedule (base : BitVec 64) {scope : BorrowScope}
       (tail : LinkedSchedule base env (tick + 1) (execute op (env.advance tick s)) rest out) :
       LinkedSchedule base env tick s (instructionObservation op (env.advance tick s) :: rest) out
 
-theorem LinkedReplay.scheduled {base : BitVec 64} {s out : Arm64.State} {events : List InstructionObservation}
+theorem LinkedReplay.scheduled_owned {base : BitVec 64} {s out : Arm64.State} {events : List InstructionObservation}
     (path : LinkedReplay base s events out) {scope : BorrowScope} (env : BorrowEnvironment scope (fun _ => True))
-    (permissions : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (owned : ∀ event ∈ events, CallAccess scope (observedAccessEvent event))
+    (tick : Nat) (actual : Arm64.State)
     (cpu : CPUProjection s = CPUProjection actual) (cells : SameCellsOn scope.protected s.mem actual.mem) :
     ∃ actualOut, LinkedSchedule base env tick actual events actualOut ∧
       CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem := by
@@ -190,7 +191,7 @@ theorem LinkedReplay.scheduled {base : BitVec 64} {s out : Arm64.State} {events 
   | nil => exact ⟨actual, .nil tick actual, cpu, cells⟩
   | @step routine op s out events form live decoded fetched rest ih =>
     let advanced := env.advance tick actual
-    have access := observed_permission permissions form fetched rest.running
+    have access := owned (instructionObservation op s) (List.mem_cons_self)
     have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
     have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p held =>
       (cells p held).trans (env.cells tick actual trivial p held)
@@ -210,7 +211,7 @@ theorem LinkedReplay.scheduled {base : BitVec 64} {s out : Arm64.State} {events 
     have observations := observation_of_cpu_projections op s advanced advancedCPU afterCPU
     have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
     rw [observations] at safe
-    obtain ⟨result, later, regs, memory⟩ := ih (permissions.transport (form.keeps_permissions s))
+    obtain ⟨result, later, regs, memory⟩ := ih (fun event hit => owned event (List.mem_cons_of_mem _ hit))
       (tick + 1) _ afterCPU afterMem
     rw [observations]
     exact ⟨result, .step form nextRunning (by rwa [pc]) nextFetch globals safe later, regs, memory⟩

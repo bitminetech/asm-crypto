@@ -5944,6 +5944,184 @@
     "expected_manifest_sha256_variable": "X25519_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-x25519.json"
   },
+  "x25519_invert_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.ARM64.x25519_invert.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.X86_64.x25519_invert.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.RISCV64.x25519_invert.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.ARM64.x25519_invert.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.X86_64.x25519_invert.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.ARM64.x25519_invert.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.X86_64.x25519_invert.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.ARM64.x25519_invert.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.X86_64.x25519_invert.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.ARM64.x25519_invert.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.X86_64.x25519_invert.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.ARM64.x25519_invert.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_invert"
+        ],
+        "statement_modules": {
+          "crypto_x25519_invert": "lean/Proofs/X25519Invert/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_invert": "Crypto.X25519.Invert.X86_64.x25519_invert.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.X25519.Invert.reference",
+      "modules": [
+        "lean/Reference/X25519Invert.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "upstream_revision": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "affine_projection": "Crypto.X25519.Invert.x25519_affine"
+    },
+    "image": "lean/Models/X25519InvertImage.lean",
+    "artifact_check": "tests/runner/check_x25519_invert_linked_images.py",
+    "runtime_binding": "All thirteen baseline and SHA-enabled profiles bind the local input-first inversion symbol, its two calls into verified X25519 multiplication, and the fixed p−2 table. RV64 Sail binds the inversion return fetch parcel 3971 and the multiplication return fetch parcel 1300. The input and the writable result are disjoint 32-byte regions. The full status register returns CRYPTO_OK on every input.",
+    "expected_manifest_variable": "X25519_INVERT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "X25519_INVERT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-x25519-invert.json",
+    "expected_statement": "tests/runner/lean/ExpectedX25519Invert.lean"
+  },
   "x25519_mul_equal": {
     "proof_id": "equal",
     "targets": {

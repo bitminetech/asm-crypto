@@ -4,7 +4,7 @@ namespace Crypto.X25519.Invert.RISCV64
 
 open Crypto.RISCV64 (CPU Access Addr)
 open Crypto.Poly1305.RISCV64 (CodeGrants executableAt)
-open Crypto.X25519.Mul.RISCV64 (SerialResult native_trace serial_effect)
+open Crypto.X25519.Mul.Standard.RISCV64 (SerialResult native_trace serial_effect)
 
 structure CodeRights (base : Addr) (s : CPU) : Prop where
   permits : ∀ r : Routine, CodeGrants r.bytes (r.address base) s
@@ -36,13 +36,13 @@ private theorem CallSite.returnPcEven (site : CallSite) {base : Addr} {s : CPU}
   rw [BitVec.add_zero] at even
   rw [site.preparedPc pc, BitVec.add_assoc]
   cases site
-  · change (base + 78#64).toNat % 2 = 0
+  · change (base + 56#64).toNat % 2 = 0
     rw [BitVec.toNat_add]
-    change (base.toNat + 78) % 2 ^ 64 % 2 = 0
+    change (base.toNat + 56) % 2 ^ 64 % 2 = 0
     omega
-  · change (base + 120#64).toNat % 2 = 0
+  · change (base + 98#64).toNat % 2 = 0
     rw [BitVec.toNat_add]
-    change (base.toNat + 120) % 2 ^ 64 % 2 = 0
+    change (base.toNat + 98) % 2 ^ 64 % 2 = 0
     omega
 
 def CallSite.events (site : CallSite) (s : CPU) : List (List Access) :=

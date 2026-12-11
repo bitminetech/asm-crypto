@@ -12,7 +12,7 @@ open Crypto.Poly1305.X86_64 (DataGrants DataPermitted localAccesses move move_ef
 def tableCode : List Instr := tablePrefix ++ [shiftByCL, testLowBit, skipZero]
 def latchCode : List Instr := [decrement, continueRound]
 
-theorem round_control_decodes : checkFragment 0x71 tableCode = true ∧ checkFragment 0x9f latchCode = true := by
+theorem round_control_decodes : checkFragment 0x50 tableCode = true ∧ checkFragment 0xa5 latchCode = true := by
   decide +kernel
 
 theorem table_prepare (s : Cpu) (i : Fin 255) (live : s.ms = none)
@@ -40,7 +40,7 @@ theorem table_prepare (s : Cpu) (i : Fin 255) (live : s.ms = none)
     offset, word, ← show BitVec.ofNat 64 8 = 8#64 from rfl, ← BitVec.ofNat_mul, Nat.mul_comm]
   unfold tableAddress
   calc
-    _ = s.rip + (7#64 + 7#64 + 1041#64) + BitVec.ofNat 64 (8 * (i.val / 64)) := by ac_rfl
+    _ = s.rip + (7#64 + 7#64 + 1090#64) + BitVec.ofNat 64 (8 * (i.val / 64)) := by ac_rfl
     _ = _ := rfl
 
 theorem table_data {authority : Authority} (s : Cpu) (i : Fin 255) (live : s.ms = none)

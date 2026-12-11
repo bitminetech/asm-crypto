@@ -8,25 +8,25 @@ open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Poly1305.ARM64 (Replay ScheduledExecution call_state decodeAt routineImage
   checkStraightLine_permitted)
-open Crypto.X25519.Add.ARM64 (Operands)
-open Crypto.X25519.Mul.ARM64 (StackRead StackWrite SerialResult scratch inputLeft inputRight
+open Crypto.X25519.Mul.Standard.ARM64 (Operands)
+open Crypto.X25519.Mul.Standard.ARM64 (StackRead StackWrite SerialResult scratch inputLeft inputRight
   resultWords result_reference native_trace serial_effect image_decodes)
 
 abbrev image := routineImage instructions
-abbrev mulImage := Crypto.X25519.Mul.ARM64.image
-abbrev mulProgram := Crypto.X25519.Mul.ARM64.program
+abbrev mulImage := Crypto.X25519.Mul.Standard.ARM64.image
+abbrev mulProgram := Crypto.X25519.Mul.Standard.ARM64.program
 
 inductive CallSite
   | square
   | multiply
 
 def CallSite.offset : CallSite → Nat
-  | .square => 0x50
-  | .multiply => 0x74
+  | .square => 0x44
+  | .multiply => 0x68
 
 def CallSite.displacement : CallSite → BitVec 64
-  | .square => 0x60
-  | .multiply => 0x3c
+  | .square => 0x7c
+  | .multiply => 0x58
 
 def CallSite.instruction (site : CallSite) : Arm64.Instr := .bl site.displacement
 
@@ -126,5 +126,16 @@ theorem CallSite.multiplyScheduled (site : CallSite) {base : BitVec 64} {s : Arm
   obtain ⟨out, scheduled, cpu, cells⟩ := replay.scheduled (checkStraightLine_permitted image_decodes)
     env grants tick (site.enter s) rfl (fun _ _ => rfl)
   exact ⟨out, events, scheduled, cpu, cells, serial, product⟩
+
+open EthLib.Base.ByteOrder (ofLE)
+open Crypto.X25519.Add (ofLE_words)
+open Crypto.X25519.Mul
+
+theorem product_exact (s : Arm64.State) :
+    ofLE (resultWords s).bytes = Crypto.X25519.Mul.reduceProduct
+      (ofLE (inputLeft s).bytes * ofLE (inputRight s).bytes) := by
+  unfold resultWords
+  rw [ofLE_words, finish_reduction_value, product_words_value]
+  simp only [ofLE_words]
 
 end Crypto.X25519.Invert.ARM64

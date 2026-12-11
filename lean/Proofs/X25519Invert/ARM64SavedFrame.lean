@@ -17,7 +17,6 @@ private theorem distance (x y : BitVec 64) (n offset : Nat)
 
 private theorem saved_local_delta (s : Arm64.State) (n : Nat) (hn : n < 96) :
     let localSP := savedFrame s - 64#64
-    32 ≤ (savedFrame s + BitVec.ofNat 64 n - localSP).toNat ∧
     OutsideBody localSP (savedFrame s + BitVec.ofNat 64 n) := by
   dsimp only
   let loc := savedFrame s - 64#64
@@ -29,8 +28,8 @@ private theorem saved_local_delta (s : Arm64.State) (n : Nat) (hn : n < 96) :
     rw [← source]
     simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
-  change 32 ≤ (savedFrame s + BitVec.ofNat 64 n - loc).toNat ∧
-    64 ≤ (savedFrame s + BitVec.ofNat 64 n - (loc - 64#64)).toNat ∧
+  change 64 ≤ (savedFrame s + BitVec.ofNat 64 n - (loc - 64#64)).toNat ∧
+    32 ≤ (savedFrame s + BitVec.ofNat 64 n - loc).toNat ∧
     32 ≤ (savedFrame s + BitVec.ofNat 64 n - (loc + 32#64)).toNat
   rw [distance _ _ n 64 source (by omega), distance _ _ n 128 scratch (by omega),
     distance _ _ n 32 accum (by omega)]
@@ -50,10 +49,9 @@ theorem saved_frame (s out : Arm64.State) (r : EntryRegions s)
   obtain ⟨sp, mem, destination, _, _, _⟩ := entry_effect s (initial_save s r) (initial_initialize s r)
   have addr (n : Nat) (hn : n < 96) :
       out.mem.cells (savedFrame s + BitVec.ofNat 64 n) = (frameMem s 96#64).cells (savedFrame s + BitVec.ofNat 64 n) := by
-    obtain ⟨input, square, product⟩ := saved_local_delta s n hn
-    rw [body.outside _ (sp.symm ▸ And.intro square product), mem, storeWords_eq, storeWords_eq]
-    exact (writeWords_outside _ _ _ _ _ (sp.symm ▸ product)).trans
-      (writeWords_outside _ _ _ _ _ (sp.symm ▸ input))
+    obtain ⟨scratch, square, product⟩ := saved_local_delta s n hn
+    rw [body.outside _ (sp.symm ▸ And.intro scratch (And.intro square product)), mem, storeWords_eq]
+    exact writeWords_outside _ _ _ _ _ (sp.symm ▸ product)
   refine ⟨(initial_save s r).frameAligned, body.stack.trans sp, ?_, ?_, ?_⟩
   · intro i
     apply caller_read_of_bytes

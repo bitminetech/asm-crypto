@@ -58,16 +58,16 @@ def scalar (op : Crypto.RISCV64.Op) (width : Nat) : Op :=
   .core (.core (Crypto.Poly1305.RISCV64.scalar op width))
 
 theorem decoded_sites :
-    decodeAt 0x4a = some (.core (aesCall 0x76#64)) ∧
-    decodeAt 0x74 = some (.core (aesCall 0x4c#64)) ∧
-    decodeAt 0x54 = some (scalar (.auipc 6 0) 4) ∧
-    decodeAt 0x58 = some (scalar (.addi 6 6 0x594#64) 4) :=
+    decodeAt 0x34 = some (.core (aesCall 0x7c#64)) ∧
+    decodeAt 0x5e = some (.core (aesCall 0x52#64)) ∧
+    decodeAt 0x3e = some (scalar (.auipc 6 0) 4) ∧
+    decodeAt 0x42 = some (scalar (.addi 6 6 0x59a#64) 4) :=
   by decide +kernel
 
 set_option maxRecDepth 8192 in
 theorem exact_layout :
     Crypto.Poly1305.linkedLayout decodeChunk Op.width flow
-      0 instructions [(0x4a, multiplyOffset), (0x74, multiplyOffset)] 0xb2 = true := by
+      0 instructions [(0x34, multiplyOffset), (0x5e, multiplyOffset)] 0xae = true := by
   decide +kernel
 
 end Crypto.X25519.Invert.RISCV64

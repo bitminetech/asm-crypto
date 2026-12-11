@@ -8,12 +8,12 @@ def execute (program : List Op) (s : CPU) : CPU := program.foldl (fun cur op => 
 
 def tablePrefix : List Op :=
   [scalar (.srli 5 18 6) 4, scalar (.slli 5 5 3) 2, scalar (.auipc 6 0) 4,
-   scalar (.addi 6 6 0x594#64) 4, scalar (.add 6 6 5) 2, scalar (.load .double 6 6 0) 4]
+   scalar (.addi 6 6 0x59a#64) 4, scalar (.add 6 6 5) 2, scalar (.load .double 6 6 0) 4]
 
-def tableAddress (s : CPU) (i : Nat) : Addr := s.pc + 0x59a#64 + BitVec.ofNat 64 (8 * (i / 64))
+def tableAddress (s : CPU) (i : Nat) : Addr := s.pc + 0x5a0#64 + BitVec.ofNat 64 (8 * (i / 64))
 
 theorem table_prefix_decodes :
-    [decodeAt 0x4e, decodeAt 0x52, decodeAt 0x54, decodeAt 0x58, decodeAt 0x5c, decodeAt 0x5e] =
+    [decodeAt 0x38, decodeAt 0x3c, decodeAt 0x3e, decodeAt 0x42, decodeAt 0x46, decodeAt 0x48] =
       tablePrefix.map some := by decide +kernel
 
 theorem scaled (i : Fin 255) :

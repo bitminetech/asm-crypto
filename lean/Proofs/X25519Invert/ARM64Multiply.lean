@@ -5,8 +5,8 @@ namespace Crypto.X25519.Invert.ARM64
 open Crypto.ARM64.Imported
 open Crypto.AES128CTR.ARM64 (RegisterFrame decoded_register_frame nativeSaved)
 open Crypto.Poly1305.ARM64 (call_state checkStraightLine_permitted)
-open Crypto.X25519.Add.ARM64 (Operands)
-open Crypto.X25519.Mul.ARM64 (SerialResult StackRead StackWrite frame
+open Crypto.X25519.Mul.Standard.ARM64 (Operands)
+open Crypto.X25519.Mul.Standard.ARM64 (SerialResult StackRead StackWrite frame
   image_decodes inputLeft inputRight resultWords scratch)
 
 def CallSite.callee (site : CallSite) (s : Arm64.State) := site.enter (site.prepare s)

@@ -20,7 +20,7 @@
  * | Function                | Role | Arguments          | Requirements             | Allowed calls |
  * |-------------------------|------|--------------------|--------------------------|---------------|
  * | crypto_x25519           | L2   | scalar, u, result  | docs/reference/x25519.md | crypto_x25519_mul, crypto_x25519_add, crypto_x25519_sub, crypto_x25519_mul_a24, crypto_x25519_cswap, crypto_x25519_invert |
- * | crypto_x25519_invert    | L0   | result, a          | docs/reference/x25519.md | crypto_x25519_mul |
+ * | crypto_x25519_invert    | L0   | a, result          | docs/reference/x25519.md | crypto_x25519_mul |
  * | crypto_x25519_mul       | L0   | a, b, result       | docs/reference/x25519.md | none          |
  * | crypto_x25519_add       | L0   | a, b, result       | docs/reference/x25519.md | none          |
  * | crypto_x25519_sub       | L0   | a, b, result       | docs/reference/x25519.md | none          |

@@ -7,9 +7,9 @@ open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.X86_64 (Event savedReg platformState)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.X25519.Mul.X86_64 (publicEvents writes nthWord)
+open Crypto.X25519.Mul.Standard.X86_64 (publicEvents writes nthWord)
 open Crypto.Poly1305.X86_64 (callerStack callerEnter entered_caller_state caller_enter_execution caller_leave_execution)
-open Crypto.HMACSHA256.X86_64 (returnCode restoredState restored_stack_and_link restored_register restored_live savedBase savedOffset)
+open Crypto.HMACSHA256.X86_64 (returnCode restoredState restored_stack_and_link restored_register restored_status restored_live savedBase savedOffset)
 
 def loopEnd (s : Cpu) := runLoop 254 (by decide) (entryHead s)
 def beforeReturn (s : Cpu) := execute finishBody (loopEnd s)
@@ -24,10 +24,11 @@ def boundaryEvents (s : Cpu) : List Event :=
 
 structure Entered (base : Val) (a : Authority) (s : Cpu) : Prop where
   path : LinkedReplay base a s (entryEvents s) (entryHead s)
-  start : (entryHead s).rip = base + 0x5d#64
+  start : (entryHead s).rip = base + 0x3e#64
   counter : (entryHead s).regs.get .r12 = 254#64
   stack : (entryHead s).regs.get .rsp = callerStack s 72#64
-  result : (entryHead s).regs.get .rbx = s.regs.get .rdi
+  result : (entryHead s).regs.get .rbx = s.regs.get .rsi
+  source : (entryHead s).regs.get .r13 = s.regs.get .rdi
   live : (entryHead s).ms = none
 
 theorem entry_replay {base : Val} {a : Authority} (s : Cpu) (pc : s.rip = base) (wake : s.ms = none)
@@ -42,20 +43,23 @@ theorem entry_replay {base : Val} {a : Authority} (s : Cpu) (pc : s.rip = base) 
   have firstPC : (entryState s).rip = base + BitVec.ofNat 64 14 := by
     rw [show (entryState s).rip = _ from entryPC, pc]
     rfl
-  obtain ⟨_, stack, output, count, next, still⟩ := initialize_effect (entryState s) status (entry_separation r)
+  obtain ⟨_, stack, output, input, count, next, still⟩ := initialize_effect (entryState s) status
   have second := fragment_replay_observed entry_fragments.2.1 firstPC
     (first.keeps_code rights.caller code.caller) rights.caller (init_grants r wake) still
-  refine ⟨first.append second, ?_, count, ?_, ?_, still⟩
+  refine ⟨first.append second, ?_, count, ?_, ?_, ?_, still⟩
   · change (execute entryBody (entryState s)).rip = _
     rw [next, firstPC, BitVec.add_assoc]
     rfl
   · change (execute entryBody (entryState s)).regs.get .rsp = _
     rw [stack, show (entryState s).regs = _ from regs, Regs.get_set_same]
   · change (execute entryBody (entryState s)).regs.get .rbx = _
-    rw [output, show (entryState s).regs = _ from regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)]
+    rw [output, show (entryState s).regs = _ from regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)]
+  · change (execute entryBody (entryState s)).regs.get .r13 = _
+    rw [input, show (entryState s).regs = _ from regs, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)]
 
 structure NativeResult (s out : Cpu) : Prop where
-  value : RepresentsInverse (inputWords s).bytes (outputWords s out).bytes
+  value : EthLib.Base.ByteOrder.ofLE (outputWords s out).bytes = representative (inputWords s).bytes
+  success : out.regs.get .rax = 0
   pc : out.rip = s.mem.readSize .q (s.regs.get .rsp)
   stack : out.regs.get .rsp = s.regs.get .rsp + 8#64
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = s.regs.get (savedReg i)
@@ -77,10 +81,10 @@ theorem release_coordinates (s ready : Cpu) (stack : ready.regs.get .rsp = calle
   rw [BitVec.sub_add_cancel, BitVec.sub_add_cancel]
 
 private theorem output_value {a : Authority} {s current : Cpu} (r : EntryRegions a s)
-    (stack : current.regs.get .rsp = callerStack s 72#64) (dst : current.regs.get .rbx = s.regs.get .rdi)
+    (stack : current.regs.get .rsp = callerStack s 72#64) (dst : current.regs.get .rbx = s.regs.get .rsi)
     (live : current.ms = none) (out : Cpu) (memory : out.mem = (execute finishBody current).mem) :
     outputWords s out = accumulator current := by
-  obtain ⟨stored, _, _, _⟩ := finish_effect current live (finish_separation r stack dst)
+  obtain ⟨stored, _, _, _, _⟩ := finish_effect current live (finish_separation r stack dst)
   unfold outputWords
   rw [words_as_read, memory, stored, dst]
   exact read_written _ _ _
@@ -90,10 +94,11 @@ attribute [local irreducible] execute
 set_option maxHeartbeats 70000 in
 theorem result_after_return {a : Authority} {s current : Cpu} (r : EntryRegions a s)
     (wake : s.ms = none) (stack : current.regs.get .rsp = callerStack s 72#64)
-    (dest : current.regs.get .rbx = s.regs.get .rdi) (live : current.ms = none)
+    (dest : current.regs.get .rbx = s.regs.get .rsi) (live : current.ms = none)
     (loopFrame : ∀ p, OutsideLoop (callerStack s 72#64) p →
       (Crypto.X86_64.byteView current.mem).cells p = (Crypto.X86_64.byteView (entryHead s).mem).cells p)
-    (value : RepresentsInverse (inputWords s).bytes (accumulator current).bytes)
+    (value : EthLib.Base.ByteOrder.ofLE (accumulator current).bytes = representative (inputWords s).bytes)
+    (status : current.regs.get .rax = 0)
     (link : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (returnRead : (execute finishBody current).mem.readSize .q (s.regs.get .rsp) = s.mem.readSize .q (s.regs.get .rsp))
     (platform : platformState (execute (returnCode 72#64 4) (execute finishBody current)) = platformState s) :
@@ -110,7 +115,10 @@ theorem result_after_return {a : Authority} {s current : Cpu} (r : EntryRegions 
   have finalMem : out.mem = ready.mem := (congrArg Cpu.mem endEffect).trans memFinal
   have outWords : outputWords s out = accumulator current := output_value r stack dest live out finalMem
   change NativeResult s out
-  refine ⟨outWords.symm ▸ value, ?_, ?_, ?_, platform, ?_⟩
+  refine ⟨outWords.symm ▸ value, ?_, ?_, ?_, ?_, platform, ?_⟩
+  · have kept := (finish_effect current live (finish_separation r stack dest)).2.2.2.2
+    exact (congrArg (fun s : Cpu => s.regs.get .rax) endEffect).trans
+      ((restored_status ready 72#64 4).trans (kept.trans status))
   · calc
       out.rip = (restoredState ready 72#64 4).rip := congrArg Cpu.rip endEffect
       _ = ready.mem.readSize .q (ready.regs.get .rsp + 72#64 + 48#64) := pcFinal

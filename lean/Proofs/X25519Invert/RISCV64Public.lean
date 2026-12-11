@@ -4,7 +4,7 @@ namespace Crypto.X25519.Invert.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access Reg)
 open Crypto.Poly1305.RISCV64 (PublicFlow public_path publicPath)
-open Crypto.X25519.Mul.RISCV64 (publicRegisters public_trace)
+open Crypto.X25519.Mul.Standard.RISCV64 (publicRegisters public_trace)
 
 abbrev NativeOp := Crypto.Poly1305.RISCV64.Op
 
@@ -63,15 +63,16 @@ theorem public_fragment {ops : List Op} {s t : CPU} {regs final : List Reg}
   exact public_path scan same
 
 private theorem CallSite.setup_public (site : CallSite) {s t : CPU}
-    (same : PublicFlow [0#5, 2#5] s t) : observations site.setup s = observations site.setup t := by
-  have check : ((projectAll site.setup).bind fun program => publicPath program [0#5, 2#5]) = some [12#5, 11#5, 10#5, 0#5, 2#5] := by
-    cases site <;> decide +kernel
+    (same : PublicFlow [0#5, 2#5, 19#5] s t) : observations site.setup s = observations site.setup t := by
+  have check : ((projectAll site.setup).bind fun program => publicPath program [0#5, 2#5, 19#5]) =
+      some [12#5, 11#5, 10#5, 0#5, 2#5, 19#5] := by cases site <;> decide +kernel
   exact (public_fragment same check).1
 
 private theorem CallSite.public_callee (site : CallSite) {s t : CPU} (pc : s.pc = t.pc)
-    (stack : s.reg 2#5 = t.reg 2#5) : PublicFlow publicRegisters (site.callee s) (site.callee t) := by
-  obtain ⟨pcS, dstS, leftS, rightS, _, keepS⟩ := site.prepare_effect s
-  obtain ⟨pcT, dstT, leftT, rightT, _, keepT⟩ := site.prepare_effect t
+    (stack : s.reg 2#5 = t.reg 2#5) (source : s.reg 19#5 = t.reg 19#5) :
+    PublicFlow publicRegisters (site.callee s) (site.callee t) := by
+  obtain ⟨pcS, leftS, rightS, dstS, _, keepS⟩ := site.prepare_effect s
+  obtain ⟨pcT, leftT, rightT, dstT, _, keepT⟩ := site.prepare_effect t
   have prepPC : (site.prepare s).pc = (site.prepare t).pc := pcS.trans ((congrArg (· + 6#64) pc).trans pcT.symm)
   have link (u : CPU) : (site.callee u).reg 1#5 = (site.prepare u).pc + 4#64 := by
     change (site.enter (site.prepare u)).reg 1#5 = _
@@ -87,35 +88,38 @@ private theorem CallSite.public_callee (site : CallSite) {s t : CPU} (pc : s.pc 
     rcases seen with rfl | rfl | rfl | rfl | rfl
     · exact (site.enter_keeps _ _ (by decide)).trans ((keepS _ (by decide) (by decide) (by decide)).trans
         (stack.trans ((keepT _ (by decide) (by decide) (by decide)).symm.trans (site.enter_keeps _ _ (by decide)).symm)))
-    · exact (site.enter_keeps _ _ (by decide)).trans (dstS.trans ((congrArg (· + 32#64) stack).trans
-        (dstT.symm.trans (site.enter_keeps _ _ (by decide)).symm)))
-    · exact (site.enter_keeps _ _ (by decide)).trans (leftS.trans ((congrArg (· + 32#64) stack).trans
+    · exact (site.enter_keeps _ _ (by decide)).trans (leftS.trans ((congrArg (· + site.leftOffset) stack).trans
         (leftT.symm.trans (site.enter_keeps _ _ (by decide)).symm)))
-    · exact (site.enter_keeps _ _ (by decide)).trans (rightS.trans ((congrArg (· + site.rightOffset) stack).trans
+    · have args : site.rightAddress s = site.rightAddress t := by
+        cases site <;> simp only [CallSite.rightAddress, stack, source]
+      exact (site.enter_keeps _ _ (by decide)).trans (rightS.trans (args.trans
         (rightT.symm.trans (site.enter_keeps _ _ (by decide)).symm)))
+    · exact (site.enter_keeps _ _ (by decide)).trans (dstS.trans ((congrArg (· + site.destOffset) stack).trans
+        (dstT.symm.trans (site.enter_keeps _ _ (by decide)).symm)))
     · exact (link s).trans ((congrArg (· + 4#64) prepPC).trans (link t).symm)
 
 theorem CallSite.events_public (site : CallSite) {base : Addr} {s t : CPU}
     (startS : s.pc = base + BitVec.ofNat 64 site.prepareOffset) (startT : t.pc = base + BitVec.ofNat 64 site.prepareOffset)
-    (stack : s.reg 2#5 = t.reg 2#5) (codeS : LinkedCodeLoaded base s.mem) (codeT : LinkedCodeLoaded base t.mem)
+    (stack : s.reg 2#5 = t.reg 2#5) (source : s.reg 19#5 = t.reg 19#5) (codeS : LinkedCodeLoaded base s.mem) (codeT : LinkedCodeLoaded base t.mem)
     (rightsS : CodeRights base s) (rightsT : CodeRights base t) (grantsS : StackGrants s) (grantsT : StackGrants t) :
-    site.events s = site.events t := by
-  obtain ⟨_, _, _, bodyS⟩ := site.execute_product startS codeS rightsS grantsS
-  obtain ⟨_, _, _, bodyT⟩ := site.execute_product startT codeT rightsT grantsT
+    site.events s = site.events t ∧ (site.product s).pc = (site.product t).pc := by
+  obtain ⟨_, productS, _, bodyS⟩ := site.execute_product startS codeS rightsS grantsS
+  obtain ⟨_, productT, _, bodyT⟩ := site.execute_product startT codeT rightsT grantsT
   have pc := startS.trans startT.symm
-  have args : PublicFlow [0#5, 2#5] s t := ⟨pc, by
+  have args : PublicFlow [0#5, 2#5, 19#5] s t := ⟨pc, by
     intro r hr
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl
+    rcases hr with rfl | rfl | rfl
     · rfl
-    · exact stack⟩
+    · exact stack
+    · exact source⟩
   have prep := site.setup_public args
   have destination : (site.prepare s).pc = (site.prepare t).pc :=
     (site.prepare_effect s).1.trans ((congrArg (· + 6#64) pc).trans (site.prepare_effect t).1.symm)
   have call : site.op.accesses (site.prepare s) = site.op.accesses (site.prepare t) := by
     change [Access.fetch (site.prepare s).pc 4] = [Access.fetch (site.prepare t).pc 4]
     rw [destination]
-  have bodies := public_trace bodyS bodyT (site.public_callee pc stack)
-  exact congrArg₂ List.append prep (congrArg₂ List.cons call bodies)
+  have bodies := public_trace bodyS bodyT (site.public_callee pc stack source)
+  exact ⟨congrArg₂ List.append prep (congrArg₂ List.cons call bodies), productS.trans productT.symm⟩
 
 end Crypto.X25519.Invert.RISCV64

@@ -74,7 +74,7 @@ theorem table_is_public {s t : Arm64.State} (i : Fin 255) (pc : s.pc = t.pc) (sp
   rw [baseObs, indexObs, loadObs, shiftObs, branchObs]
 
 theorem latch_is_public {base : BitVec 64} {s t : Arm64.State} (i : Fin 255)
-    (pcS : s.pc = base + 0x78#64) (pcT : t.pc = base + 0x78#64) (sp : s.sp = t.sp)
+    (pcS : s.pc = base + 0x80#64) (pcT : t.pc = base + 0x80#64) (sp : s.sp = t.sp)
     (indexS : s.readReg64 .x20 = BitVec.ofNat 64 i.val) (indexT : t.readReg64 .x20 = BitVec.ofNat 64 i.val)
     (loadS : (image base).CodeLoaded s.mem) (loadT : (image base).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running) :

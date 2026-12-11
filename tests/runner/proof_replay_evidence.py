@@ -604,6 +604,12 @@ RECIPES = {
         "tests/runner/lean/X25519CswapVectors.lean",
         "tests/runner/lean/CheckX25519Cswap.lean",
     ),
+    "x25519-invert": (
+        "Proofs.X25519Invert",
+        "tests/runner/lean/ExpectedX25519Invert.lean",
+        "tests/runner/lean/CheckX25519Invert.lean",
+        "tests/runner/lean/X25519InvertVectors.lean",
+    ),
     "x25519-mul": (
         "Proofs.X25519MulStandard",
         "tests/runner/lean/ExpectedX25519Mul.lean",

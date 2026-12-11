@@ -177,8 +177,8 @@ FUNCTION crypto_x25519
     neg     x19, x22
     CSWAP   X_X2, X_X3
     CSWAP   X_Z2, X_Z3
-    add     x0, sp, #X_T                    /* x2 / z2 */
-    add     x1, sp, #X_Z2
+    add     x0, sp, #X_Z2                   /* x2 / z2 */
+    add     x1, sp, #X_T
     bl      crypto_x25519_invert
     FMUL    X_D, X_X2, X_T
     ldp     x9, x10, [sp, #X_D]             /* reduce below p, then check for zero */
@@ -215,14 +215,15 @@ FUNCTION crypto_x25519
 END_FUNCTION crypto_x25519
 
 /*
- * crypto_x25519_invert(result, a): a^(p - 2), by squaring and multiplying
+ * crypto_x25519_invert(a, result): a^(p - 2), by squaring and multiplying
  * from bit 254 down. The exponent is public. x19 result, x20 bit,
  * x21 a. The square is at sp, the running value at sp + 32.
+ * The final exponent bit is one. Carry its multiply's CRYPTO_OK to return.
  */
 LOCAL_FUNCTION crypto_x25519_invert
     ENTER   0, 64
-    mov     x19, x0
-    mov     x21, x1
+    mov     x19, x1
+    mov     x21, x0
     mov     x9, #1
     stp     x9, xzr, [sp, #32]
     stp     xzr, xzr, [sp, #48]

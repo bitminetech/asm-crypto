@@ -8,7 +8,7 @@ open Crypto.HMACSHA256.X86_64 (returnSlots returnCode popInstruction pop_step re
 open Crypto.Poly1305.X86_64 (DataGrants DataPermitted Readable callerStack readWord writeWord word_read_permitted word_write_permitted)
 
 theorem finish_separation {a : Authority} {s current : Cpu} (r : EntryRegions a s)
-    (stack : current.regs.get .rsp = callerStack s 72#64) (dst : current.regs.get .rbx = s.regs.get .rdi) :
+    (stack : current.regs.get .rsp = callerStack s 72#64) (dst : current.regs.get .rbx = s.regs.get .rsi) :
     ∀ i < 4, ∀ j : Fin 8, 32 ≤
       (((current.regs.get .rsp + BitVec.ofNat 64 (32 + 8 * i) + BitVec.ofNat 64 j.val) -
         current.regs.get .rbx)).toNat := by
@@ -20,10 +20,10 @@ theorem finish_separation {a : Authority} {s current : Cpu} (r : EntryRegions a 
   exact r.resultApart _ ⟨caller_region_contains_offset _ r.stack_valid _ (by change _ < 200; have := j.isLt; omega), inside⟩
 
 theorem finish_grants {a : Authority} {s current : Cpu} (r : EntryRegions a s) (live : current.ms = none)
-    (stack : current.regs.get .rsp = callerStack s 72#64) (dst : current.regs.get .rbx = s.regs.get .rdi) :
+    (stack : current.regs.get .rsp = callerStack s 72#64) (dst : current.regs.get .rbx = s.regs.get .rsi) :
     DataGrants a finishBody current := by
   rw [finish_split]
-  apply copy_grants a current .rsp .rbx 32 0 (fun _ => 5) (fun i => if i = 0 then 3 else 4) 4 live
+  apply copy_grants_with a current .rcx .rsp .rbx 32 0 (fun _ => 5) (fun i => if i = 0 then 3 else 4) 4 live
     (by decide) (by decide)
   · intro i hi
     rw [stack, stack_coordinates, BitVec.add_assoc, ← show BitVec.ofNat 64 80 = 80#64 from rfl, ← BitVec.ofNat_add]

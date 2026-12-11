@@ -9,62 +9,6 @@ open Crypto.HMACSHA256.ARM64 (writeWords_canRead writeWords_canWrite)
 private theorem execute_append (a b : List Op) (s : CPU) : execute (a ++ b) s = execute b (execute a s) := by
   simp only [execute, List.foldl_append]
 
-theorem permit (p : Addr) (m : Arm64.Memory) (aligned : p.toNat % 8 = 0)
-    (read : m.canRead p 8 = true) : (Access.read p .double).permitted m = true := by
-  simp [Access.permitted, Crypto.RISCV64.Width.bytes, aligned, read]
-
-theorem permit_write (p : Addr) (m : Arm64.Memory) (aligned : p.toNat % 8 = 0)
-    (write : m.canWrite p 8 = true) : (Access.write p .double).permitted m = true := by
-  simp [Access.permitted, Crypto.RISCV64.Width.bytes, aligned, write]
-
-private theorem advance_regs (s : CPU) (n : Nat) (r : Reg) : (s.advance n).reg r = s.reg r := rfl
-
-private theorem transfer_grants (s : CPU) (src dst : Reg) (readOff writeOff loadBytes storeBytes : Nat)
-    (dstKept : dst ≠ 5#5)
-    (read : (Access.read (s.reg src + BitVec.ofNat 64 readOff) .double).permitted s.mem = true)
-    (write : (Access.write (s.reg dst + BitVec.ofNat 64 writeOff) .double).permitted s.mem = true) :
-    DataGrants (transfer src dst readOff writeOff loadBytes storeBytes) s := by
-  let loaded := (s.advance loadBytes).put 5#5 (s.mem.read64 (s.reg src + BitVec.ofNat 64 readOff))
-  have dstSame : loaded.reg dst = s.reg dst := by
-    change ((s.advance loadBytes).put 5#5 (s.mem.read64 (s.reg src + BitVec.ofNat 64 readOff))).reg dst = _
-    by_cases zero : dst = 0#5
-    · subst dst; rfl
-    · simp [Crypto.RISCV64.reg_put, dstKept, zero, advance_regs]
-  have extended : (Access.write (loaded.reg dst + BitVec.ofNat 64 writeOff) .double).permitted loaded.mem = true := by
-    rw [dstSame]
-    exact write
-  change ((_ && true) = true) ∧ ((_ && true) = true) ∧ True
-  simp only [Bool.and_true]
-  exact ⟨read, extended, trivial⟩
-
-theorem copy_grants (s : CPU) (src dst : Reg) (fromOff toOff loadBytes storeBytes n : Nat)
-    (srcKept : src ≠ 5#5) (dstKept : dst ≠ 5#5)
-    (readAligned : ∀ i < n, (s.reg src + BitVec.ofNat 64 (fromOff + 8 * i)).toNat % 8 = 0)
-    (writeAligned : ∀ i < n, (s.reg dst + BitVec.ofNat 64 (toOff + 8 * i)).toNat % 8 = 0)
-    (read : ∀ i < n, s.mem.canRead (s.reg src + BitVec.ofNat 64 (fromOff + 8 * i)) 8 = true)
-    (write : ∀ i < n, s.mem.canWrite (s.reg dst + BitVec.ofNat 64 (toOff + 8 * i)) 8 = true)
-    (separate : ∀ i < n, ∀ j : Fin 8, 8 * n ≤
-      ((s.reg src + BitVec.ofNat 64 (fromOff + 8 * i) + BitVec.ofNat 64 j.val) - (s.reg dst + BitVec.ofNat 64 toOff)).toNat) :
-    DataGrants (copyPrefix src dst fromOff toOff loadBytes storeBytes n) s := by
-  induction n with
-  | zero => trivial
-  | succ n ih =>
-    let cur := execute (copyPrefix src dst fromOff toOff loadBytes storeBytes n) s
-    have separate' (i : Nat) (h : i < n) (j : Fin 8) := Nat.le_trans (by omega : 8 * n ≤ 8 * (n + 1)) (separate i (by omega) j)
-    have earlier := ih (fun i h => readAligned i (by omega)) (fun i h => writeAligned i (by omega))
-      (fun i h => read i (by omega)) (fun i h => write i (by omega)) separate'
-    have shape := copy_prefix s src dst fromOff toOff loadBytes storeBytes n srcKept dstKept separate'
-    simp only [copyPrefix, dataGrants_append]
-    refine ⟨earlier, transfer_grants cur src dst _ _ _ _ dstKept ?_ ?_⟩
-    · rw [shape.regs src srcKept]
-      apply permit _ _ (readAligned n (by omega))
-      rw [shape.memory]
-      exact writeWords_canRead _ _ _ _ _ _ (read n (by omega))
-    · rw [shape.regs dst dstKept]
-      apply permit_write _ _ (writeAligned n (by omega))
-      rw [shape.memory, writeWords_canWrite]
-      exact write n (by omega)
-
 private theorem save_slot_effect (s : CPU) (i : Nat) (r : Reg) :
     (saveRegister i r).step s =
       (s.write (s.mem.write64 (s.reg 2#5 + BitVec.ofNat 64 (64 + 8 * i)) (s.reg r))).advance 2 := by

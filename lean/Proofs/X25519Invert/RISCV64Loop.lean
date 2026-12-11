@@ -13,10 +13,10 @@ def loopEvents : (i : Nat) → i < 255 → CPU → List (List Access)
   | n + 1, fits, s => roundEvents s ⟨n + 1, fits⟩ ++ loopEvents n (by omega) (runRound s ⟨n + 1, fits⟩)
 
 theorem loop_execution {base : Addr} (s : CPU) (n : Nat) (fits : n < 255)
-    (pc : s.pc = base + 0x44#64) (index : s.reg 18#5 = BitVec.ofNat 64 n)
+    (pc : s.pc = base + 0x2e#64) (index : s.reg 18#5 = BitVec.ofNat 64 n)
     (code : LinkedCodeLoaded base s.mem) (rights : CodeRights base s)
     (table : TableLoaded base s.mem) (aligned : base.toNat % 8 = 0) (grants : StackGrants s) :
-    LinkedReplay base s (loopEvents n fits s) (runLoop n fits s) ∧ (runLoop n fits s).pc = base + 0x7e#64 ∧
+    LinkedReplay base s (loopEvents n fits s) (runLoop n fits s) ∧ (runLoop n fits s).pc = base + 0x7a#64 ∧
       StackGrants (runLoop n fits s) ∧ BodyFrame s (runLoop n fits s) := by
   induction n generalizing s with
   | zero =>
@@ -36,10 +36,10 @@ theorem loop_execution {base : Addr} (s : CPU) (n : Nat) (fits : n < 255)
     exact ⟨first.append remaining, done, intact, round.frame.trans frame⟩
 
 theorem loop_replay {base : Addr} (s : CPU) (n : Nat) (fits : n < 255)
-    (pc : s.pc = base + 0x44#64) (index : s.reg 18#5 = BitVec.ofNat 64 n)
+    (pc : s.pc = base + 0x2e#64) (index : s.reg 18#5 = BitVec.ofNat 64 n)
     (code : LinkedCodeLoaded base s.mem) (rights : CodeRights base s)
     (table : TableLoaded base s.mem) (aligned : base.toNat % 8 = 0) (grants : StackGrants s) :
-    (∃ events, LinkedReplay base s events (runLoop n fits s)) ∧ (runLoop n fits s).pc = base + 0x7e#64 := by
+    (∃ events, LinkedReplay base s events (runLoop n fits s)) ∧ (runLoop n fits s).pc = base + 0x7a#64 := by
   have path := loop_execution s n fits pc index code rights table aligned grants
   exact ⟨⟨_, path.1⟩, path.2.1⟩
 

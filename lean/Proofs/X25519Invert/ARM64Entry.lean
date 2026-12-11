@@ -33,22 +33,21 @@ theorem entry_effect (s : Arm64.State) (saved : SaveAccess s)
     (access : InitializeAccess (reserved s)) :
     let out := runDecoded entry s
     out.sp = savedFrame s - 64#64 ∧
-    out.mem = storeWords
-      (storeWords (frameMem s 96#64) out.sp (readWords (frameMem s 96#64) (s.readReg64 .x1)))
-      (out.sp + 32#64) (⟨1, 0, 0, 0⟩ : Words) ∧
-      out.readReg64 .x19 = s.readReg64 .x0 ∧ out.readReg64 .x20 = 254#64 ∧
-      out.status = s.status ∧ out.pc = s.pc + 68#64 := by
-  obtain ⟨mem, stack, destination, source, live, pc⟩ := reserved_effect s saved
-  obtain ⟨writes, sp, out, index, status, control⟩ := initialize_body (reserved s) access
+    out.mem = storeWords (frameMem s 96#64) (out.sp + 32#64) (⟨1, 0, 0, 0⟩ : Words) ∧
+      out.readReg64 .x19 = s.readReg64 .x1 ∧ out.readReg64 .x20 = 254#64 ∧
+      out.status = s.status ∧ out.pc = s.pc + 56#64 ∧ out.readReg64 .x21 = s.readReg64 .x0 := by
+  obtain ⟨mem, stack, source, destination, live, pc⟩ := reserved_effect s saved
+  obtain ⟨writes, sp, out, index, status, control, src⟩ := initialize_body (reserved s) access
   rw [split_entry, run_append]
-  change (runDecoded initializeBody (reserved s)).sp = _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _
-  refine ⟨sp.trans stack, ?_, out.trans destination, index, status.trans live, ?_⟩
-  · simp only [reserved] at writes sp mem source
-    rw [writes, sp, mem, source]
+  change (runDecoded initializeBody (reserved s)).sp = _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _
+  refine ⟨sp.trans stack, ?_, out.trans destination, index, status.trans live, ?_, src.trans source⟩
+  · simp only [reserved] at writes sp mem
+    rw [writes, sp, mem]
   · calc
-      (runDecoded initializeBody (reserved s)).pc = (reserved s).pc + 36#64 := control
-      _ = s.pc + 32#64 + 36#64 := congrArg (· + 36#64) pc
-      _ = s.pc + 68#64 := BitVec.add_assoc ..
+      (runDecoded initializeBody (reserved s)).pc = (reserved s).pc + 24#64 := control
+      _ = s.pc + 32#64 + 24#64 := congrArg (· + 24#64) pc
+      _ = s.pc + 56#64 := BitVec.add_assoc ..
+
 
 theorem entry_trace {base : BitVec 64} (s : Arm64.State) (pc : s.pc = base)
     (loaded : (image base).CodeLoaded s.mem) (live : s.status = .Running)

@@ -94,7 +94,7 @@ theorem LinkedForm.memory_effect {i : Instr} (form : LinkedForm i) (s : Cpu) (ot
       simp [continueRound, X86.step, Cpu.stopped, live, Cpu.halt, Cpu.setRip, Cpu.setRipChecked, MemoryEffect.apply]
     all_goals
       by_cases taken : Cc.ge.eval s.flags = true <;>
-        by_cases target : canonical (s.rip + 2#64 + 18446744073709551544#64) = true <;>
+        by_cases target : canonical (s.rip + 2#64 + 18446744073709551507#64) = true <;>
           simp [taken, target]
 
 inductive LinkedReplay (base : Val) (authority : Authority) :

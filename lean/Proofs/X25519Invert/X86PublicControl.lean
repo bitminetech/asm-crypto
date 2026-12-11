@@ -1,12 +1,12 @@
-import Proofs.X25519Invert.X86Loop
-import Proofs.X25519Mul.X86Trace
+import Proofs.X25519Invert.X86Value
+import Proofs.X25519MulStandard.X86Trace
 
 namespace Crypto.X25519.Invert.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.ChaCha20.X86_64 (execute)
-open Crypto.X25519.Mul.X86_64 (publicEvents publicEvents_append pure_observe SamePublic serial_public)
+open Crypto.X25519.Mul.Standard.X86_64 (publicEvents publicEvents_append pure_observe SamePublic serial_public SpanOutside SerialResult)
 open Crypto.Poly1305.X86_64 (localAccesses move move_effect)
 
 theorem CallSite.events_public (site : CallSite) {base : Val} {s t : Cpu}
@@ -14,6 +14,9 @@ theorem CallSite.events_public (site : CallSite) {base : Val} {s t : Cpu}
     (pcT : t.rip = base + BitVec.ofNat 64 site.prepareOffset)
     (liveS : s.ms = none) (liveT : t.ms = none)
     (stack : s.regs.get .rsp = t.regs.get .rsp)
+    (source : s.regs.get .r13 = t.regs.get .r13)
+    (permitS : SpanOutside (s.regs.get .r13) (s.regs.get .rsp - 80#64))
+    (permitT : SpanOutside (t.regs.get .r13) (t.regs.get .rsp - 80#64))
     (argsS : CalleeArgs site s) (argsT : CalleeArgs site t)
     (target : canonical (base + BitVec.ofNat 64 multiplyOffset) = true) :
     site.events s = site.events t := by
@@ -36,15 +39,22 @@ theorem CallSite.events_public (site : CallSite) {base : Val} {s t : Cpu}
     constructor
     · exact (calleePC s pcS liveS).trans (calleePC t pcT liveT).symm
     · rw [argsS.stack, argsT.stack, stack]
+    · rw [argsS.right, argsT.right]
+      cases site <;> simp only [CallSite.rightAddress, stack, source]
     · rw [argsS.left, argsT.left, stack]
-    · rw [argsS.right, argsT.right, stack]
     · rw [argsS.dst, argsT.dst, stack]
-  have body := serial_public same argsS.live argsT.live (site.span argsS).1 (site.span argsS).2
-    (site.span argsT).1 (site.span argsT).2
+  have body := serial_public same argsS.live argsT.live (site.span argsS permitS).1 (site.span argsS permitS).2
+    (site.span argsT permitT).1 (site.span argsT permitT).2
   unfold CallSite.events
   change publicEvents site.setup s ++ _ :: publicEvents mulProgram (site.callee s) =
     publicEvents site.setup t ++ _ :: publicEvents mulProgram (site.callee t)
   rw [setup, body, prepEq, prepStack]
+
+theorem CallSite.product_position (site : CallSite) {s : Cpu} (live : s.ms = none)
+    (args : CalleeArgs site s) (serial : SerialResult (site.callee s) (site.product s)) :
+    (site.product s).rip = (site.prepare s).rip + 5#64 := by
+  rw [serial.returns, args.writesLink, args.stack]
+  exact Crypto.X86_64.read64_write64 _ _ _
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1200000 in

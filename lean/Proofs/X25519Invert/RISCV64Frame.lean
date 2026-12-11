@@ -7,14 +7,14 @@ open Crypto.Baseline (Region)
 open Crypto.ARM64.Imported (address_delta caller_outside_delta caller_region_contains_offset caller_region_read)
 open Crypto.HMACSHA256 (regionSlice)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_outside writeWords_word read64_eq_of_cells writeWords_canRead)
-open Crypto.X25519.Mul.RISCV64 (nthWord)
+open Crypto.X25519.Mul.Standard.RISCV64 (nthWord)
 
 def InputSaved (s : CPU) (p : Addr) : Prop :=
   ∃ n : Nat, n < 104 ∧ p = (fullStack s).base + BitVec.ofNat 64 (128 + n)
 
 private theorem local_stack (s : CPU) (r : EntryRegions s) : (entryHead s).reg 2#5 = (fullStack s).base + 64#64 := by
   have before := (saved_effect s).2.1
-  have after := (initialization_effect (execute save s) (input_separation s r)).2.1
+  have after := (initialization_effect (execute save s)).2.1
   exact (after.trans before).trans (local_base s).symm
 
 private theorem saved_offset {s : CPU} (p : Addr) (saved : InputSaved s p) (offset : Nat) (fits : offset ≤ 128) :
@@ -32,7 +32,7 @@ private theorem saved_offset {s : CPU} (p : Addr) (saved : InputSaved s p) (offs
 theorem frame_cells (s out : CPU) (r : EntryRegions s) (body : BodyFrame (entryHead s) out)
     (p : Addr) (saved : InputSaved s p) : out.mem.cells p = (execute save s).mem.cells p := by
   have stack := local_stack s r
-  have init := (initialization_effect (execute save s) (input_separation s r)).1
+  have init := (initialization_effect (execute save s)).1
   have loc : (execute save s).reg 2#5 = (fullStack s).base + 64#64 := ((saved_effect s).2.1).trans (local_base s).symm
   have product : (p - ((fullStack s).base + 64#64 + 32#64)).toNat ≥ 32 := by
     rw [BitVec.add_assoc]
@@ -51,10 +51,10 @@ theorem frame_cells (s out : CPU) (r : EntryRegions s) (body : BodyFrame (entryH
   have outside : OutsideBody ((entryHead s).reg 2#5) p := by
     unfold OutsideBody
     rw [stack]
-    exact ⟨scratch, product⟩
+    exact ⟨scratch, localInput, product⟩
   have head : (entryHead s).mem.cells p = (execute save s).mem.cells p := by
     unfold entryHead
-    rw [init, initializationWrites, loc, writeWords_outside _ _ _ _ _ product, writeWords_outside _ _ _ _ _ localInput]
+    rw [init, initializationWrites, loc, writeWords_outside _ _ _ _ _ product]
   exact (body.outside p outside).trans head
 
 theorem saved_address_inside (s current : CPU) (r : EntryRegions s)

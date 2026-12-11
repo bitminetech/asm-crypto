@@ -5,14 +5,14 @@ namespace Crypto.X25519.Invert.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Reg Access)
 open Crypto.HMACSHA256.ARM64 (writeWords_canRead writeWords_canWrite)
-open Crypto.X25519.Mul.RISCV64 (SerialResult stackImage)
+open Crypto.X25519.Mul.Standard.RISCV64 (SerialResult stackImage)
 
 def tableCode : List Op := tablePrefix ++ [shiftLimb, maskLimb, skipProduct]
 def latchCode : List Op := [decrement, continueRound]
 
 def afterTable (s : CPU) := execute tableCode s
 
-theorem fragments_checked : checkFragment .invert 0x4e tableCode = true ∧ checkFragment .invert 0x78 latchCode = true := by
+theorem fragments_checked : checkFragment .invert 0x38 tableCode = true ∧ checkFragment .invert 0x74 latchCode = true := by
   decide +kernel
 
 private theorem prepare_address (s : CPU) (i : Fin 255) (index : s.reg 18#5 = BitVec.ofNat 64 i.val) :
@@ -50,7 +50,7 @@ private theorem shift_mask_frame (s : CPU) :
   · simp [h]
 
 private theorem skip_keeps (s : CPU) (r : Reg) : (skipProduct.step s).reg r = s.reg r := by
-  change (if (s.reg 6#5 == s.reg 0#5) = true then {s with pc := s.pc + 14#64} else s.advance 4).reg r = _
+  change (if (s.reg 6#5 == s.reg 0#5) = true then {s with pc := s.pc + 16#64} else s.advance 4).reg r = _
   split <;> rfl
 
 set_option maxRecDepth 8192 in
@@ -58,7 +58,7 @@ set_option maxHeartbeats 1500000 in
 theorem table_effect (s : CPU) (i : Fin 255) (index : s.reg 18#5 = BitVec.ofNat 64 i.val)
     (word : s.mem.read64 (tableAddress s i.val) = exponentWord (i.val / 64)) :
     let out := afterTable s
-    out.pc = (if exponent.testBit i.val then s.pc + 32#64 else s.pc + 42#64) ∧
+    out.pc = (if exponent.testBit i.val then s.pc + 32#64 else s.pc + 44#64) ∧
       out.mem = s.mem ∧ (∀ r, r ≠ 5#5 → r ≠ 6#5 → out.reg r = s.reg r) := by
   have splitCode : afterTable s = skipProduct.step (maskLimb.step (shiftLimb.step (execute tablePrefix s))) := by
     unfold afterTable tableCode execute
@@ -81,7 +81,7 @@ theorem table_effect (s : CPU) (i : Fin 255) (index : s.reg 18#5 = BitVec.ofNat 
 set_option maxRecDepth 8192 in
 private theorem continue_keeps (s : CPU) (r : Reg) : (continueRound.step s).reg r = s.reg r := by
   have same : (continueRound.step s).regs = s.regs := by
-    change (if 0 ≤ (s.reg 18#5).toInt then {s with pc := s.pc + (-54#64)} else s.advance 4).regs = _
+    change (if 0 ≤ (s.reg 18#5).toInt then {s with pc := s.pc + (-72#64)} else s.advance 4).regs = _
     by_cases h : 0 ≤ (s.reg 18#5).toInt
     · simp only [if_pos h]
     · simp only [if_neg h, CPU.advance]

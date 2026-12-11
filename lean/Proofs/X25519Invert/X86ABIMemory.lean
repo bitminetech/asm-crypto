@@ -8,7 +8,7 @@ open Crypto.X86_64 (byteView byteView_read64 savedReg)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 open Crypto.HMACSHA256.X86_64 (savedBase savedOffset frame_saved_word frame_saved_memory)
 open Crypto.Poly1305.X86_64 (callerStack entered_caller_state)
-open Crypto.X25519.Mul.X86_64 (writes_byteView nthWord)
+open Crypto.X25519.Mul.Standard.X86_64 (writes_byteView nthWord)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside read64_eq_of_cells)
 
 private theorem saved_distance (sp : Val) (offset n : Nat) (lo : offset ≤ 152) (hi : n < 48) :
@@ -30,10 +30,10 @@ theorem saved_path_outside (s : Cpu) (p : Val) (n : Nat) (hn : n < 48)
   have accumAddress : origin + 80#64 + 32#64 = origin + BitVec.ofNat 64 112 := by
     rw [BitVec.add_assoc]
     rfl
-  rw [stack_coordinates, located, OutsideLoop, scratchAddress, linkAddress, accumAddress]
+  rw [stack_coordinates, located, OutsideLoop, OutsideBody, scratchAddress, linkAddress, accumAddress]
   have scratch := saved_distance origin 0 n (by decide) hn
   rw [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at scratch
-  rw [scratch, saved_distance origin 72 n (by decide) hn, saved_distance origin 112 n (by decide) hn]
+  rw [scratch, saved_distance origin 72 n (by decide) hn, saved_distance origin 80 n (by decide) hn, saved_distance origin 112 n (by decide) hn]
   omega
 
 theorem initialization_saves_cell {a : Authority} {s : Cpu} (r : EntryRegions a s) (live : s.ms = none)
@@ -44,20 +44,18 @@ theorem initialization_saves_cell {a : Authority} {s : Cpu} (r : EntryRegions a 
   have stack : (entryState s).regs.get .rsp = (fullStack s).base + 80#64 := by
     rw [show (entryState s).regs = _ from regs, Regs.get_set_same, stack_coordinates]
   have mem : (entryHead s).mem = initWrites (entryState s) :=
-    (initialize_effect (entryState s) (status.trans live) (entry_separation r)).1
+    (initialize_effect (entryState s) (status.trans live)).1
   change (byteView (entryHead s).mem).cells _ = _
-  rw [mem, initWrites, writes_byteView, writes_byteView, stack, BitVec.add_assoc]
+  rw [mem, initWrites, writes_byteView, stack, BitVec.add_assoc]
   have accum := saved_distance (fullStack s).base 112 n (by decide) hn
   have input := saved_distance (fullStack s).base 80 n (by decide) hn
   rw [show 80#64 + 32#64 = BitVec.ofNat 64 112 from rfl]
   have accumOutside : 32 ≤ (((fullStack s).base + BitVec.ofNat 64 (152 + n)) -
       ((fullStack s).base + BitVec.ofNat 64 112)).toNat := by rw [accum]; omega
-  have inputOutside : 32 ≤ (((fullStack s).base + BitVec.ofNat 64 (152 + n)) -
-      ((fullStack s).base + BitVec.ofNat 64 80)).toNat := by rw [input]; omega
-  rw [writeWords_outside _ _ _ _ _ accumOutside, writeWords_outside _ _ _ _ _ inputOutside]
+  rw [writeWords_outside _ _ _ _ _ accumOutside]
 
 theorem ready_saved {a : Authority} {s current : Cpu} (r : EntryRegions a s) (live : s.ms = none)
-    (stack : current.regs.get .rsp = callerStack s 72#64) (dest : current.regs.get .rbx = s.regs.get .rdi)
+    (stack : current.regs.get .rsp = callerStack s 72#64) (dest : current.regs.get .rbx = s.regs.get .rsi)
     (currentLive : current.ms = none)
     (loopFrame : ∀ p, OutsideLoop (callerStack s 72#64) p →
       (byteView current.mem).cells p = (byteView (entryHead s).mem).cells p)
@@ -65,7 +63,7 @@ theorem ready_saved {a : Authority} {s current : Cpu} (r : EntryRegions a s) (li
     (Crypto.ChaCha20.X86_64.execute finishBody current).mem.readSize .q
       (savedBase s + BitVec.ofNat 64 (savedOffset i)) = s.regs.get (savedReg i) := by
   let ready := Crypto.ChaCha20.X86_64.execute finishBody current
-  have written : ready.mem = Crypto.X25519.Mul.X86_64.writes current.mem (s.regs.get .rdi) (nthWord (accumulator current)) 4 := by
+  have written : ready.mem = Crypto.X25519.Mul.Standard.X86_64.writes current.mem (s.regs.get .rsi) (nthWord (accumulator current)) 4 := by
     have h := (finish_effect current currentLive (finish_separation r stack dest)).1
     simpa only [dest] using h
   have same : ready.mem.readSize .q (savedBase s + BitVec.ofNat 64 (savedOffset i)) =

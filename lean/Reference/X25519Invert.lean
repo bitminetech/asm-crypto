@@ -1,4 +1,5 @@
-import Reference.X25519Mul
+import Reference.X25519MulStandard
+import EthLib.Base.Proofs.ByteOrder
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.IntervalCases
 
@@ -56,6 +57,149 @@ theorem powerRounds_correct (a n e : Nat) (fit : e < 2 ^ n) :
 theorem inverseReference_rounds (a : FieldElement) :
     powerRounds (ofLE a) 255 exponent % modulus = inverseReference a :=
   powerRounds_correct (ofLE a) 255 exponent (by decide +kernel)
+
+
+/-- The exact unsigned integer written by the linked squaring and multiplication schedule. -/
+def representativeRounds (a : Nat) : Nat → Nat → Nat
+  | 0, _ => 1
+  | n + 1, e =>
+      let previous := representativeRounds a n (e / 2)
+      let square := Crypto.X25519.Mul.reduceProduct (previous * previous)
+      if e % 2 = 1 then Crypto.X25519.Mul.reduceProduct (square * a) else square
+
+def representative (a : FieldElement) : Nat :=
+  representativeRounds (ofLE a) 255 exponent
+
+theorem representativeRounds_mod (a n e : Nat) :
+    representativeRounds a n e ≡ powerRounds a n e [MOD modulus] := by
+  induction n generalizing e with
+  | zero => rfl
+  | succ n ih =>
+    have previous := ih (e / 2)
+    have square : Crypto.X25519.Mul.reduceProduct
+        (representativeRounds a n (e / 2) * representativeRounds a n (e / 2)) ≡
+        (powerRounds a n (e / 2) * powerRounds a n (e / 2)) % modulus [MOD modulus] :=
+      (Crypto.X25519.Mul.reduction_residue _).trans
+        ((previous.mul previous).trans (modReduce _).symm)
+    simp only [representativeRounds, powerRounds]
+    split
+    · exact (Crypto.X25519.Mul.reduction_residue _).trans
+        ((square.mul (Nat.ModEq.refl _)).trans (modReduce _).symm)
+    · exact square
+
+theorem representativeRounds_bound {a : Nat} (fit : a < Crypto.X25519.Add.wordBound)
+    (n e : Nat) : representativeRounds a n e < Crypto.X25519.Add.wordBound := by
+  induction n generalizing e with
+  | zero =>
+    change 1 < Crypto.X25519.Add.wordBound
+    decide +kernel
+  | succ n ih =>
+    have previous := ih (e / 2)
+    have square := Crypto.X25519.Mul.reduction_bound (Nat.mul_lt_mul_of_lt_of_lt previous previous)
+    simp only [representativeRounds]
+    split
+    · exact Crypto.X25519.Mul.reduction_bound (Nat.mul_lt_mul_of_lt_of_lt square fit)
+    · exact square
+
+theorem representative_bound (a : FieldElement) : representative a < Crypto.X25519.Add.wordBound :=
+  representativeRounds_bound (EthLib.Base.ByteOrder.ofLE_lt a) _ _
+
+theorem representative_mod (a : FieldElement) : representative a % modulus = inverseReference a :=
+  (representativeRounds_mod (ofLE a) 255 exponent).trans (inverseReference_rounds a)
+
+private theorem powModFuel_correct (b m fuel e : Nat) (fits : e < 2 ^ fuel) :
+    Nat.powModFuel b m fuel e = b ^ e % m := by
+  induction fuel generalizing e with
+  | zero =>
+    have zero : e = 0 := by simpa using fits
+    subst e
+    rfl
+  | succ fuel ih =>
+    have halfFits : e / 2 < 2 ^ fuel := by
+      rw [Nat.pow_succ] at fits
+      omega
+    simp only [Nat.powModFuel, ih (e / 2) halfFits]
+    have sq : (b ^ (e / 2) % m * (b ^ (e / 2) % m)) % m = b ^ (2 * (e / 2)) % m := by
+      rw [← Nat.mul_mod, Nat.mul_comm 2, Nat.pow_mul, Nat.pow_succ, Nat.pow_one]
+    rw [sq]
+    split
+    · next even =>
+      exact congrArg (fun index : Nat => b ^ index % m) (by omega)
+    · next odd =>
+      calc
+        b * (b ^ (2 * (e / 2)) % m) % m = b * b ^ (2 * (e / 2)) % m := by
+          rw [Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod]
+        _ = b ^ e % m := by
+          rw [← pow_succ']
+          exact congrArg (fun index : Nat => b ^ index % m) (by omega)
+
+private theorem powMod_correct (b e m : Nat) : Nat.powMod b e m = b ^ e % m :=
+  powModFuel_correct b m _ e (by
+    by_cases e0 : e = 0
+    · subst e; decide
+    · exact (Nat.log2_lt e0).mp (Nat.lt_succ_self _))
+
+open Crypto.X25519.Mul.Standard (fieldValue)
+
+def reference (a : FieldElement) : EthLib.Cryptography.X25519.Fp :=
+  Fin.ofNat EthLib.Cryptography.X25519.modulus
+    (Nat.powMod (fieldValue a).val exponent EthLib.Cryptography.X25519.modulus)
+
+theorem reference_val (a : FieldElement) : (reference a).val = inverseReference a := by
+  change Nat.powMod (ofLE a % modulus) exponent modulus % modulus = _
+  rw [powMod_correct, Nat.mod_mod, ← Nat.pow_mod]
+  rfl
+
+theorem representsInverse_iff_fieldValue (a out : FieldElement) :
+    RepresentsInverse a out ↔ fieldValue out = reference a := by
+  rw [Fin.ext_iff, reference_val]
+  rfl
+
+/-- This is the affine encoding in the pinned EthLib X25519 function after the final swap. -/
+theorem ladder_affine (s : EthLib.Cryptography.X25519.LadderState) (a : FieldElement)
+    (input : fieldValue a = s.z2) :
+    EthLib.Cryptography.X25519.encodeUCoordinate (s.x2 * reference a) =
+      EthLib.Cryptography.X25519.encodeUCoordinate
+        (Fin.ofNat EthLib.Cryptography.X25519.modulus
+          (s.x2.val * Nat.powMod s.z2.val exponent EthLib.Cryptography.X25519.modulus)) := by
+  apply congrArg EthLib.Cryptography.X25519.encodeUCoordinate
+  apply Fin.ext
+  change (s.x2.val * (Nat.powMod (fieldValue a).val exponent modulus % modulus)) % modulus = _
+  rw [input, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod]
+  rfl
+
+
+def resultBytes (a : FieldElement) : FieldElement :=
+  EthLib.Base.ByteOrder.toLE 32 (representative a)
+
+theorem resultBytes_value (a : FieldElement) : ofLE (resultBytes a) = representative a := by
+  rw [resultBytes, EthLib.Base.ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt (representative_bound a)]
+
+theorem resultBytes_field (a : FieldElement) : fieldValue (resultBytes a) = reference a := by
+  apply (representsInverse_iff_fieldValue _ _).mp
+  unfold RepresentsInverse
+  rw [resultBytes_value, representative_mod]
+
+/-- Using this exact representative in the affine multiplication recovers the pinned EthLib result. -/
+theorem x25519_affine (scalar u : EthLib.Cryptography.X25519.Key) :
+    let s := EthLib.Cryptography.X25519.ladder
+      (EthLib.Cryptography.X25519.decodeScalar scalar) (EthLib.Cryptography.X25519.decodeUCoordinate u)
+    let swapped := EthLib.Cryptography.X25519.conditionalSwap s.swap s
+    let input := EthLib.Base.ByteOrder.toLE 32 swapped.z2.val
+    EthLib.Cryptography.X25519.encodeUCoordinate (swapped.x2 * fieldValue (resultBytes input)) =
+      EthLib.Cryptography.X25519.x25519 scalar u := by
+  dsimp only
+  rw [resultBytes_field]
+  apply ladder_affine
+  let s := EthLib.Cryptography.X25519.ladder
+    (EthLib.Cryptography.X25519.decodeScalar scalar) (EthLib.Cryptography.X25519.decodeUCoordinate u)
+  let z := (EthLib.Cryptography.X25519.conditionalSwap s.swap s).z2
+  have primeBound : z.val < modulus := z.isLt
+  have wordBound : z.val < 256 ^ 32 :=
+    Nat.lt_trans primeBound (by decide +kernel)
+  apply Fin.ext
+  change ofLE (EthLib.Base.ByteOrder.toLE 32 z.val) % modulus = z.val
+  rw [EthLib.Base.ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt wordBound, Nat.mod_eq_of_lt primeBound]
 
 /-- The outputs furnished by the actual multiplication calls in one inversion.
 Each application uses the checked field-product relation, so non-canonical

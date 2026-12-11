@@ -7,17 +7,17 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (move move_effect)
 
 def selectLimb : Instr := ⟨.shift .shr .q (.reg .rax) (.imm8 6#8), 4⟩
-def tableBase : Instr := ⟨.lea .q .rdx {ripRel := true, disp := 0x411#64}, 7⟩
+def tableBase : Instr := ⟨.lea .q .rdx {ripRel := true, disp := 0x442#64}, 7⟩
 def tableOperand : Ea := {base := some .rdx, index := some .rax, scale := .s8}
 def tableLoad : Instr := ⟨.mov .q (.reg .rax) (.mem tableOperand), 4⟩
 def countMove : Instr := ⟨.mov .d (.reg .rcx) (.reg .r12), 3⟩
 def tablePrefix : List Instr := [move .rax .r12, selectLimb, tableBase, tableLoad, countMove]
 
 theorem table_prefix_decodes :
-    [decodeAt 0x71, decodeAt 0x74, decodeAt 0x78, decodeAt 0x7f, decodeAt 0x83] = tablePrefix.map some := by
+    [decodeAt 0x50, decodeAt 0x53, decodeAt 0x57, decodeAt 0x5e, decodeAt 0x62] = tablePrefix.map some := by
   decide +kernel
 
-def tableAddress (s : Cpu) (i : Nat) : Val := s.rip + 0x41f#64 + BitVec.ofNat 64 (8 * (i / 64))
+def tableAddress (s : Cpu) (i : Nat) : Val := s.rip + 0x450#64 + BitVec.ofNat 64 (8 * (i / 64))
 
 theorem select_limb_effect (s : Cpu) (live : s.ms = none) :
     let out := step selectLimb s
@@ -28,7 +28,7 @@ theorem select_limb_effect (s : Cpu) (live : s.ms = none) :
     Value.trunc_q, Value.writeView_q, Regs.get_set_same, Regs.get_set_ne]
 
 theorem base_effect (s : Cpu) (live : s.ms = none) :
-    step tableBase s = {s with regs := s.regs.set .rdx (s.rip + 7#64 + 0x411#64), rip := s.rip + 7#64} := by
+    step tableBase s = {s with regs := s.regs.set .rdx (s.rip + 7#64 + 0x442#64), rip := s.rip + 7#64} := by
   rw [tableBase, step_lea _ _ _ live rfl]
   simp [Cpu.setReg, Cpu.setRip, Value.writeView_q, Ea.addr, Ea.offset, BitVec.add_comm]
 
@@ -75,7 +75,7 @@ theorem table_prefix (s : Cpu) (i : Fin 255) (live : s.ms = none)
   have dMem : d.mem = s.mem := (congrArg Cpu.mem (base_effect j liveJ)).trans (memJ.trans aMem)
   have dLive : d.ms = none := (congrArg Cpu.ms (base_effect j liveJ)).trans liveJ
   have dAddr : d.regs.get .rdx + d.regs.get .rax * 8#64 = tableAddress s i.val := by
-    have same : d.regs.get .rdx = d.rip + 0x411#64 := by
+    have same : d.regs.get .rdx = d.rip + 0x442#64 := by
       change (step tableBase j).regs.get .rdx = (step tableBase j).rip + _
       rw [base_effect j liveJ, Regs.get_set_same]
     have keep : d.regs.get .rax = j.regs.get .rax := by

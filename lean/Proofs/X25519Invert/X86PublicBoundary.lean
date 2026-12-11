@@ -8,19 +8,9 @@ open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (callerStack callerEnter entered_caller_state scalarShape scalar_accesses)
 open Crypto.HMACSHA256.X86_64 (returnCode)
-open Crypto.X25519.Mul.X86_64 (publicEvents)
+open Crypto.X25519.Mul.Standard.X86_64 (publicEvents)
 open Crypto.AES128CTR.X86_64 (observations ctrAccesses ctr_scalar_accesses checkPublicFragment
   PublicRegisters caller_enter_public caller_return_public)
-
-private theorem scalar_trace (ops : List Instr) (s : Cpu)
-    (forms : ops.all (fun i => (scalarShape i.op).isSome) = true) : publicEvents ops s = observations ops s := by
-  induction ops generalizing s with
-  | nil => rfl
-  | cons i tail ih =>
-    obtain ⟨shape, _⟩ := Option.isSome_iff_exists.mp (List.all_eq_true.mp forms i List.mem_cons_self)
-    have scalar : Crypto.X86_64.ScalarLeaf i := ⟨shape.val, shape.property⟩
-    rw [publicEvents, observations, scalar_accesses scalar, ctr_scalar_accesses scalar,
-      ih _ (List.all_eq_true.mpr fun j hj => List.all_eq_true.mp forms j (List.mem_cons_of_mem _ hj))]
 
 private theorem pair_registers {s t : Cpu} {first second : GPR}
     (pc : s.rip = t.rip) (one : s.regs.get first = t.regs.get first) (two : s.regs.get second = t.regs.get second) :
@@ -35,8 +25,8 @@ private theorem pair_registers {s t : Cpu} {first second : GPR}
 structure SamePublic (s t : Cpu) : Prop where
   pc : s.rip = t.rip
   stack : s.regs.get .rsp = t.regs.get .rsp
-  input : s.regs.get .rsi = t.regs.get .rsi
-  output : s.regs.get .rdi = t.regs.get .rdi
+  input : s.regs.get .rdi = t.regs.get .rdi
+  output : s.regs.get .rsi = t.regs.get .rsi
   link : s.mem.readSize .q (s.regs.get .rsp) = t.mem.readSize .q (t.regs.get .rsp)
 
 private theorem entry_public {s t : Cpu} (same : SamePublic s t) (liveS : s.ms = none) (liveT : t.ms = none)
@@ -52,7 +42,7 @@ private theorem entry_public {s t : Cpu} (same : SamePublic s t) (liveS : s.ms =
     rw [show (entryState s).regs = _ from rS, show (entryState t).regs = _ from rT, Regs.get_set_same, Regs.get_set_same, sameStack]
   have input : (entryState s).regs.get .rsi = (entryState t).regs.get .rsi := by
     rw [show (entryState s).regs = _ from rS, show (entryState t).regs = _ from rT,
-      Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi), Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi), same.input]
+      Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi), Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi), same.output]
   have body := (Crypto.AES128CTR.X86_64.public_fragment (ops := entryBody) (pair_registers pc stack input)
     (by decide +kernel) doneS doneT).1
   have enterForms : (callerEnter 72#64 4).all (fun i => (scalarShape i.op).isSome) = true := by decide +kernel
@@ -73,10 +63,10 @@ theorem boundary_public {base : Val} {a b : Authority} {s t : Cpu} (same : SameP
   have localSP := left.stack.trans (initialStack.trans right.stack.symm)
   have code0 := left.path.keeps_images codeS rightsS tableS
   have code1 := right.path.keeps_images codeT rightsT tableT
-  have grants0 := loop_grants regionsS left.stack
-  have grants1 := loop_grants regionsT right.stack
+  have grants0 := loop_grants regionsS left.stack left.source
+  have grants1 := loop_grants regionsT right.stack right.source
   have loop := loop_public _ _ 254 (by decide) left.start right.start left.counter right.counter left.live right.live
-    localSP code0 code1 rightsS rightsT tableS tableT grants0 grants1
+    localSP (left.source.trans (same.input.trans right.source.symm)) code0 code1 rightsS rightsT tableS tableT grants0 grants1
   obtain ⟨_, end0, stack0, dst0, done0⟩ := loop_replay _ 254 (by decide) left.start left.counter left.live code0 rightsS tableS grants0
   obtain ⟨_, end1, stack1, dst1, done1⟩ := loop_replay _ 254 (by decide) right.start right.counter right.live code1 rightsT tableT grants1
   have out0 := finish_control (loopEnd s) done0

@@ -6,10 +6,10 @@ open Crypto.ARM64.Imported
 open Crypto.AES128CTR.ARM64 (PublicRegisters preparedCallEvents prepared_call_public)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
 open Crypto.Poly1305.ARM64 (fragment_replay checkStraightLine_permitted)
-open Crypto.X25519.Mul.ARM64 (publicArgs public_trace image_decodes)
+open Crypto.X25519.Mul.Standard.ARM64 (publicArgs public_trace image_decodes)
 
 def CallSite.events (site : CallSite) (s : Arm64.State) : List InstructionObservation :=
-  preparedCallEvents (prepareOperands site.rightOffset) site.displacement s ++ decodedEvents mulProgram (site.callee s)
+  preparedCallEvents site.operands site.displacement s ++ decodedEvents mulProgram (site.callee s)
 
 theorem CallSite.events_path (site : CallSite) {base : BitVec 64} {s : Arm64.State}
     (pc : s.pc = base + BitVec.ofNat 64 site.prepareOffset)
@@ -40,17 +40,19 @@ theorem CallSite.events_path (site : CallSite) {base : BitVec 64} {s : Arm64.Sta
 
 private theorem prepare_observations (site : CallSite) {s t : Arm64.State}
     (pc : s.pc = t.pc) (sp : s.sp = t.sp) :
-    decodedEvents (prepareOperands site.rightOffset) s = decodedEvents (prepareOperands site.rightOffset) t := by
-  change ([⟨s.pc, s.pc + 4#64, s.sp, s.sp, []⟩,
+    decodedEvents site.operands s = decodedEvents site.operands t := by
+  cases site <;>
+    change ([⟨s.pc, s.pc + 4#64, s.sp, s.sp, []⟩,
     ⟨s.pc + 4#64, s.pc + 4#64 + 4#64, s.sp, s.sp, []⟩,
     ⟨s.pc + 4#64 + 4#64, s.pc + 4#64 + 4#64 + 4#64, s.sp, s.sp, []⟩] : List InstructionObservation) =
     [⟨t.pc, t.pc + 4#64, t.sp, t.sp, []⟩,
     ⟨t.pc + 4#64, t.pc + 4#64 + 4#64, t.sp, t.sp, []⟩,
     ⟨t.pc + 4#64 + 4#64, t.pc + 4#64 + 4#64 + 4#64, t.sp, t.sp, []⟩]
-  rw [pc, sp]
+  all_goals rw [pc, sp]
 
 private theorem public_callee (site : CallSite) {s t : Arm64.State}
-    (pc : s.pc = t.pc) (stack : s.sp = t.sp) : PublicRegisters publicArgs (site.callee s) (site.callee t) := by
+    (pc : s.pc = t.pc) (stack : s.sp = t.sp)
+    (input : s.readReg64 .x21 = t.readReg64 .x21) : PublicRegisters publicArgs (site.callee s) (site.callee t) := by
   obtain ⟨s0, s1, s2, sPC, sSP, _, _⟩ := site.prepare_effect s
   obtain ⟨t0, t1, t2, tPC, tSP, _, _⟩ := site.prepare_effect t
   have samePC : (site.prepare s).pc = (site.prepare t).pc := sPC.trans ((congrArg (· + 12#64) pc).trans tPC.symm)
@@ -59,18 +61,21 @@ private theorem public_callee (site : CallSite) {s t : Arm64.State}
     unfold CallSite.callee CallSite.enter CallSite.instruction
     rw [Crypto.Poly1305.ARM64.call_state, Crypto.Poly1305.ARM64.call_state]
     exact congrArg (· + site.displacement) samePC
+  have left : site.left s = site.left t := by cases site <;> simp [CallSite.left, stack]
+  have right : site.right s = site.right t := by cases site <;> simp [CallSite.right, stack, input]
+  have output : site.output s = site.output t := by cases site <;> simp [CallSite.output, stack]
   exact ⟨callPC, (site.enter_stack _).trans (sameSP.trans (site.enter_stack _).symm), by
     intro r hr
     simp only [publicArgs, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl
     · exact (site.enter_keeps (site.prepare s) (by decide : (0#5 : BitVec 5) ≠ 30#5)).trans
-        (s0.trans ((congrArg (· + 32#64) stack).trans (t0.symm.trans
+        (s0.trans (left.trans (t0.symm.trans
           (site.enter_keeps (site.prepare t) (by decide : (0#5 : BitVec 5) ≠ 30#5)).symm)))
     · exact (site.enter_keeps (site.prepare s) (by decide : (1#5 : BitVec 5) ≠ 30#5)).trans
-        (s1.trans ((congrArg (· + 32#64) stack).trans (t1.symm.trans
+        (s1.trans (right.trans (t1.symm.trans
           (site.enter_keeps (site.prepare t) (by decide : (1#5 : BitVec 5) ≠ 30#5)).symm)))
     · exact (site.enter_keeps (site.prepare s) (by decide : (2#5 : BitVec 5) ≠ 30#5)).trans
-        (s2.trans ((congrArg (· + site.rightOffset.zeroExtend 64) stack).trans (t2.symm.trans
+        (s2.trans (output.trans (t2.symm.trans
           (site.enter_keeps (site.prepare t) (by decide : (2#5 : BitVec 5) ≠ 30#5)).symm)))
     · exact (site.link _).trans ((congrArg (· + 4#64) samePC).trans (site.link _).symm)⟩
 
@@ -78,12 +83,13 @@ theorem CallSite.events_public (site : CallSite) {base : BitVec 64} {s t : Arm64
     (pc : s.pc = base + BitVec.ofNat 64 site.prepareOffset) (samePC : s.pc = t.pc) (sameSP : s.sp = t.sp)
     (loadS : (image base).CodeLoaded s.mem) (loadT : (image base).CodeLoaded t.mem)
     (mulS : (Routine.multiply.image base).CodeLoaded s.mem) (mulT : (Routine.multiply.image base).CodeLoaded t.mem)
+    (sameInput : s.readReg64 .x21 = t.readReg64 .x21)
     (liveS : s.status = .Running) (liveT : t.status = .Running)
     (resS : MultiplyResources (site.callee s)) (resT : MultiplyResources (site.callee t)) :
     site.events s = site.events t := by
   have left := (site.events_path pc loadS mulS liveS resS).2
   have right := (site.events_path (samePC.symm.trans pc) loadT mulT liveT resT).2
-  have body := public_trace left right (public_callee site samePC sameSP)
+  have body := public_trace left right (public_callee site samePC sameSP sameInput)
   have sInfo := site.prepare_effect s
   have tInfo := site.prepare_effect t
   have prep := prepared_call_public site.displacement (prepare_observations site samePC sameSP)

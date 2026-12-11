@@ -10,7 +10,7 @@ def platformReg : Arm64.Reg := .gpr 18
 
 private theorem CallSite.platform (site : CallSite) (s : Arm64.State) :
     (productCall site s).readReg64 platformReg = s.readReg64 platformReg := by
-  exact ((Crypto.X25519.Mul.ARM64.frame (site.callee s)).regs 18#5 (by decide)).trans
+  exact ((Crypto.X25519.Mul.Standard.ARM64.frame (site.callee s)).regs 18#5 (by decide)).trans
     ((site.enter_keeps _ (by decide : (18#5 : BitVec 5) ≠ 30#5)).trans ((site.prepare_frame s).regs 18#5 (by decide)))
 
 private theorem table_platform (s : Arm64.State) :
@@ -36,8 +36,12 @@ private theorem round_platform (s : Arm64.State) (i : Fin 255) :
   rw [keep]
   unfold afterProducts
   split
-  · exact (CallSite.multiply.platform _).trans square
-  · exact square
+  · rw [show execute (.b 20) (productCall .multiply (afterSquare s)) =
+        (productCall .multiply (afterSquare s)).setPC
+          ((productCall .multiply (afterSquare s)).pc + 20#64) from rfl, reg_set_pc]
+    exact (CallSite.multiply.platform _).trans square
+  · exact ((decoded_register_frame (fun r => r == 18) retainSquare (afterSquare s)
+      (by decide +kernel)).regs 18#5 (by decide)).trans square
 
 theorem loop_platform (s : Arm64.State) (n : Nat) (fits : n < 255) :
     (runLoop n fits s).readReg64 platformReg = s.readReg64 platformReg := by

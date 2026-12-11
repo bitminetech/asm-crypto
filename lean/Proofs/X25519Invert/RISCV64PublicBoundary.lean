@@ -17,7 +17,7 @@ theorem entry_public {s t : CPU} (same : PublicFlow [0#5, 2#5, 10#5, 11#5] s t) 
     observations save s ++ observations initializeBody (execute save s) =
       observations save t ++ observations initializeBody (execute save t) := by
   have static : ((projectAll (save ++ initializeBody)).bind fun program => publicPath program [0#5, 2#5, 10#5, 11#5]) =
-      some [18#5, 5#5, 9#5, 2#5, 0#5, 10#5, 11#5] := by decide +kernel
+      some [18#5, 5#5, 19#5, 9#5, 2#5, 0#5, 10#5, 11#5] := by decide +kernel
   simpa only [observations_append] using (public_fragment same static).1
 
 theorem finish_public {s t : CPU} (same : PublicFlow [2#5, 9#5] s t) :

@@ -7,10 +7,10 @@ open Crypto.RISCV64 (CPU Addr)
 
 def decrement : Op := scalar (.addi 18#5 18#5 (-1#64)) 2
 
-def continueRound : Op := .core (.branchNonnegative 18#5 (-54#64))
+def continueRound : Op := .core (.branchNonnegative 18#5 (-72#64))
 
 theorem latch_decodes :
-    decodeAt 0x78 = some decrement ∧ decodeAt 0x7a = some continueRound := by
+    decodeAt 0x74 = some decrement ∧ decodeAt 0x76 = some continueRound := by
   decide +kernel
 
 theorem decrement_effect (s : CPU) :
@@ -29,7 +29,7 @@ set_option maxRecDepth 8192 in
 theorem latch_effect (s : CPU) (i : Fin 255)
     (counter : s.reg 18#5 = BitVec.ofNat 64 i.val) :
     let out := continueRound.step (decrement.step s)
-    out.pc = (if 0 < i.val then s.pc - 52#64 else s.pc + 6#64) ∧
+    out.pc = (if 0 < i.val then s.pc - 70#64 else s.pc + 6#64) ∧
       out.reg 18#5 = s.reg 18#5 - 1#64 ∧ out.mem = s.mem := by
   let next := decrement.step s
   have nextReg : next.reg 18#5 = s.reg 18#5 - 1#64 := by
@@ -49,14 +49,14 @@ theorem latch_effect (s : CPU) (i : Fin 255)
     exact decide_eq_decide.mp (counter_nonnegative i)
   change (continueRound.step next).pc = _ ∧ (continueRound.step next).reg 18#5 = _ ∧
     (continueRound.step next).mem = _
-  change (if 0 ≤ (next.reg 18#5).toInt then {next with pc := next.pc + (-54#64)} else next.advance 4).pc = _ ∧
-    (if 0 ≤ (next.reg 18#5).toInt then {next with pc := next.pc + (-54#64)} else next.advance 4).reg 18#5 = _ ∧
-    (if 0 ≤ (next.reg 18#5).toInt then {next with pc := next.pc + (-54#64)} else next.advance 4).mem = _
+  change (if 0 ≤ (next.reg 18#5).toInt then {next with pc := next.pc + (-72#64)} else next.advance 4).pc = _ ∧
+    (if 0 ≤ (next.reg 18#5).toInt then {next with pc := next.pc + (-72#64)} else next.advance 4).reg 18#5 = _ ∧
+    (if 0 ≤ (next.reg 18#5).toInt then {next with pc := next.pc + (-72#64)} else next.advance 4).mem = _
   simp only [guard]
   by_cases more : 0 < i.val
   · simp only [if_pos more]
     refine ⟨?_, ?_, nextMem⟩
-    · change next.pc + (-54#64) = s.pc - 52#64
+    · change next.pc + (-72#64) = s.pc - 70#64
       rw [nextPC, BitVec.add_assoc, BitVec.sub_eq_add_neg]
       rfl
     · simpa only [Crypto.RISCV64.CPU.reg] using nextReg

@@ -8,23 +8,23 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.ARM64.Imported (address_delta)
 open Crypto.Keccak256 (DecodedBytes decodedBytes fetchBytes instructionAt)
 open Crypto.Poly1305.X86_64 (CodeAuthority Replay loaded)
-open Crypto.X25519.Mul.X86_64 (Grants SpanOutside SerialResult answer answer_reference inputA inputB
+open Crypto.X25519.Mul.Standard.X86_64 (Grants SpanOutside SerialResult answer answer_reference inputA inputB
   native_trace serial_effect stackBase)
 
-abbrev mulProgram := Crypto.X25519.Mul.X86_64.program
-abbrev mulInstructions := Crypto.X25519.Mul.X86_64.instructions
+abbrev mulProgram := Crypto.X25519.Mul.Standard.X86_64.program
+abbrev mulInstructions := Crypto.X25519.Mul.Standard.X86_64.instructions
 
 inductive CallSite
   | square
   | multiply
 
 def CallSite.offset : CallSite → Nat
-  | .square => 0x6c
-  | .multiply => 0x9a
+  | .square => 0x4b
+  | .multiply => 0x77
 
 def CallSite.displacement : CallSite → Val
-  | .square => 0x6f
-  | .multiply => 0x41
+  | .square => 0x90
+  | .multiply => 0x64
 
 def CallSite.instruction (site : CallSite) : Instr := ⟨.call (.rel site.displacement), 5⟩
 
@@ -95,9 +95,9 @@ theorem CallSite.multiplyReplay (site : CallSite) {base : Val} {s : Cpu} {author
     (calleeAuthority : CodeAuthority mulInstructions (base + BitVec.ofNat 64 multiplyOffset) authority)
     (grants : Grants authority (site.enter s))
     (leftOutside : SpanOutside ((site.enter s).regs.get .rsi) (stackBase (site.enter s)))
-    (rightOutside : SpanOutside ((site.enter s).regs.get .rdx) (stackBase (site.enter s)))
+    (rightOutside : SpanOutside ((site.enter s).regs.get .rdi) (stackBase (site.enter s)))
     (linkOutside : ∀ i : Fin 8,
-      32 ≤ ((site.enter s).regs.get .rsp + BitVec.ofNat 64 i.val - (site.enter s).regs.get .rdi).toNat) :
+      32 ≤ ((site.enter s).regs.get .rsp + BitVec.ofNat 64 i.val - (site.enter s).regs.get .rdx).toNat) :
     let called := site.enter s
     let result := execute mulProgram called
     fetch base s = some site.instruction ∧
@@ -116,5 +116,16 @@ theorem CallSite.multiplyReplay (site : CallSite) {base : Val} {s : Cpu} {author
   have result := serial_effect (site.enter s) ready leftOutside rightOutside canonicalReturn linkOutside
   refine ⟨site.fetched pc code, ?_, result, answer_reference _, result.returns.trans link⟩
   exact native_trace _ dest ready mulLoaded calleeAuthority grants leftOutside rightOutside canonicalReturn linkOutside
+
+open EthLib.Base.ByteOrder (ofLE)
+open Crypto.X25519.Add (ofLE_words)
+open Crypto.X25519.Mul
+
+theorem product_exact (s : Cpu) :
+    ofLE (answer s).bytes = Crypto.X25519.Mul.reduceProduct
+      (ofLE (inputA s).bytes * ofLE (inputB s).bytes) := by
+  unfold answer
+  rw [ofLE_words, finish_scaled_value, product_words_value]
+  simp only [ofLE_words]
 
 end Crypto.X25519.Invert.X86_64

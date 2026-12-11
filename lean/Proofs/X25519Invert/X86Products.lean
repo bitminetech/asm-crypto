@@ -1,4 +1,5 @@
 import Proofs.X25519Invert.X86Operands
+import Proofs.X25519MulStandard.X86Frame
 
 namespace Crypto.X25519.Invert.X86_64
 
@@ -7,15 +8,16 @@ open Crypto.ARM64.Imported (DataAccess address_delta)
 open Crypto.X86_64 (DataByte Event savedReg platformState)
 open Crypto.Poly1305.X86_64 (CodeAuthority loaded)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
-open Crypto.X25519.Mul.X86_64 (SerialResult SpanOutside stackBase publicEvents replay_observes)
+open Crypto.X25519.Mul.Standard.X86_64 (SerialResult SpanOutside stackBase publicEvents replay_observes)
 
 structure CodeRights (base : Val) (authority : Authority) : Prop where
   caller : CodeAuthority instructions base authority
   multiply : CodeAuthority mulInstructions (base + BitVec.ofNat 64 multiplyOffset) authority
 
-theorem CallSite.span (site : CallSite) {s : Cpu} (args : CalleeArgs site s) :
+theorem CallSite.span (site : CallSite) {s : Cpu} (args : CalleeArgs site s)
+    (input : SpanOutside (s.regs.get .r13) (s.regs.get .rsp - 80#64)) :
     SpanOutside ((site.callee s).regs.get .rsi) (stackBase (site.callee s)) ∧
-    SpanOutside ((site.callee s).regs.get .rdx) (stackBase (site.callee s)) := by
+    SpanOutside ((site.callee s).regs.get .rdi) (stackBase (site.callee s)) := by
   have general (p : Val) (d : Nat) (fits : d < 64) :
       SpanOutside (p + BitVec.ofNat 64 d) (p - 80#64) := by
     intro i j
@@ -30,10 +32,9 @@ theorem CallSite.span (site : CallSite) {s : Cpu} (args : CalleeArgs site s) :
       BitVec.toNat_ofNat, Nat.mod_eq_of_lt off]
     omega
   rw [args.left, args.right, args.scratch]
-  refine ⟨general _ 32 (by decide), ?_⟩
   cases site
-  · exact general _ 32 (by decide)
-  · exact general _ 0 (by decide)
+  · exact ⟨general _ 32 (by decide), general _ 32 (by decide)⟩
+  · exact ⟨input, by simpa only [CallSite.leftOffset, BitVec.add_zero] using (general (s.regs.get .rsp) 0 (by decide))⟩
 
 private theorem link_delta (p b : BitVec 64) : (p - 8#64 + b) - (p + 32#64) = b - 40#64 := by
   simp only [BitVec.sub_eq_add_neg, BitVec.neg_add]
@@ -42,15 +43,30 @@ private theorem link_delta (p b : BitVec 64) : (p - 8#64 + b) - (p + 32#64) = b 
     _ = _ := by rw [BitVec.add_neg_eq_sub, BitVec.sub_self, BitVec.zero_add]; rfl
 
 private theorem CallSite.link_outside (site : CallSite) {s : Cpu} (args : CalleeArgs site s) :
-    ∀ i : Fin 8, 32 ≤ ((site.callee s).regs.get .rsp + BitVec.ofNat 64 i.val - (site.callee s).regs.get .rdi).toNat := by
+    ∀ i : Fin 8, 32 ≤ ((site.callee s).regs.get .rsp + BitVec.ofNat 64 i.val - (site.callee s).regs.get .rdx).toNat := by
   intro i
   rw [args.stack, args.dst]
   have index : (BitVec.ofNat 64 i.val).toNat = i.val := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := i.isLt; omega)]
-  rw [link_delta, BitVec.toNat_sub, index]
-  change 32 ≤ (2^64 - 40 + i.val) % 2^64
-  rw [Nat.mod_eq_of_lt (by have := i.isLt; omega : 2^64 - 40 + i.val < 2^64)]
-  omega
+  cases site with
+  | square =>
+    simp only [CallSite.destOffset, BitVec.add_zero]
+    rw [show s.regs.get .rsp - 8#64 + BitVec.ofNat 64 i.val - s.regs.get .rsp =
+        BitVec.ofNat 64 i.val - 8#64 by
+          simp only [BitVec.sub_eq_add_neg]
+          rw [show s.regs.get .rsp + -8#64 + BitVec.ofNat 64 i.val + -(s.regs.get .rsp) =
+            (s.regs.get .rsp + -(s.regs.get .rsp)) + (BitVec.ofNat 64 i.val + -8#64) by ac_rfl]
+          simp [BitVec.add_neg_eq_sub]]
+    rw [BitVec.toNat_sub, index]
+    change 32 ≤ (2^64 - 8 + i.val) % 2^64
+    rw [Nat.mod_eq_of_lt (by have := i.isLt; omega : 2^64 - 8 + i.val < 2^64)]
+    omega
+  | multiply =>
+    change 32 ≤ ((s.regs.get .rsp - 8#64 + BitVec.ofNat 64 i.val) - (s.regs.get .rsp + 32#64)).toNat
+    rw [link_delta, BitVec.toNat_sub, index]
+    change 32 ≤ (2^64 - 40 + i.val) % 2^64
+    rw [Nat.mod_eq_of_lt (by have := i.isLt; omega : 2^64 - 40 + i.val < 2^64)]
+    omega
 
 def CallSite.events (site : CallSite) (s : Cpu) : List Event :=
   let prep := site.prepare s
@@ -61,7 +77,8 @@ set_option maxRecDepth 8192 in
 theorem CallSite.execute_product (site : CallSite) {base : Val} {authority : Authority} {s : Cpu}
     (pc : s.rip = base + BitVec.ofNat 64 site.prepareOffset) (live : s.ms = none)
     (caller : loaded instructions base s) (callee : loaded mulInstructions (base + BitVec.ofNat 64 multiplyOffset) s)
-    (rights : CodeRights base authority) (grants : StackGrants authority s) :
+    (rights : CodeRights base authority) (grants : StackGrants authority s)
+    (input : SpanOutside (s.regs.get .r13) (s.regs.get .rsp - 80#64)) :
     LinkedReplay base authority s (site.events s) (site.product s) ∧
       SerialResult (site.callee s) (site.product s) ∧ (site.product s).rip = base + BitVec.ofNat 64 site.offset + 5#64 ∧
       (∀ i : Fin 6, (site.product s).regs.get (savedReg i) = s.regs.get (savedReg i)) := by
@@ -88,7 +105,7 @@ theorem CallSite.execute_product (site : CallSite) {base : Val} {authority : Aut
       change j < 5 at inside
       change (canonical ((site.prepare s).rip + BitVec.ofNat 64 j) = true ∧ _)
       rw [prepPC, BitVec.add_assoc, ← BitVec.ofNat_add]
-      have size : Crypto.Keccak256.byteLength instructions = 215 := by decide +kernel
+      have size : Crypto.Keccak256.byteLength instructions = 221 := by decide +kernel
       exact rights.caller.code _ (by rw [size]; cases site <;> simp [CallSite.offset] <;> omega)
     · intro a member p hit
       have same := List.mem_singleton.mp member
@@ -100,7 +117,7 @@ theorem CallSite.execute_product (site : CallSite) {base : Val} {authority : Aut
   have start := first.append call
   obtain ⟨_, ⟨_, body⟩, serial, _, back⟩ := site.multiplyReplay prepPC ready code target ret
     (start.keeps_code rights.multiply callee) rights.multiply (site.callee_grants args grants)
-    (site.span args).1 (site.span args).2 (site.link_outside args)
+    (site.span args input).1 (site.span args input).2 (site.link_outside args)
   have bodyCanonical := replay_observes body
   rw [bodyCanonical] at body
   refine ⟨?_, serial, back.trans (congrArg (· + 5#64) prepPC), ?_⟩
@@ -111,7 +128,7 @@ theorem CallSite.execute_product (site : CallSite) {base : Val} {authority : Aut
     rw [← List.append_assoc]
     exact start.append (of_multiply body)
   intro i
-  have saved := (Crypto.X25519.Mul.X86_64.program_frame body).1 i
+  have saved := (Crypto.X25519.Mul.Standard.X86_64.program_frame body).1 i
   have enteredRegs := site.enter_effect prepPC ready target
   have keeps : (site.callee s).regs.get (savedReg i) = s.regs.get (savedReg i) := by
     change (site.enter (site.prepare s)).regs.get (savedReg i) = _
