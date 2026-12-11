@@ -62,8 +62,10 @@ def subgroup_invocation {adx base rights s prior u es}
     (curve : onCurve
       (decode (readPoint (byteView u.mem) (u.regs.get .rdi)))) :
     Invocation adx (subgroupBase base) := by
-  obtain ⟨input, output, owned⟩ := subgroup_slots entry
-  obtain ⟨frame, _, _⟩ := stack_slices entry.stack
+  have input := (subgroup_slots entry).1
+  have output := (subgroup_slots entry).2.1
+  have owned := (subgroup_slots entry).2.2
+  have frame := (stack_slices entry.stack).1
   have work : workStack s = slice (fullStack s) 0 2504 := by simp [workStack, slice]
   have outOwned : outputRegion u = slice (workStack s) 2432 8 := by rw [output]; rfl
   have stackOwned : ownedStack u = slice (workStack s) 0 2280 := by rw [owned]; rfl
