@@ -283,7 +283,7 @@ private theorem saved_cells {base : Word} (c : Call base) (p : Word)
   exact outside_slice c p outside 160 96 (by decide)
 
 structure EntryRun {base : Word} (c : Call base) : Prop where
-  path : Path base c.cpu (seeded c.cpu)
+  bounded : BoundedPath base c.cpu (seeded c.cpu) 18
   instruction : (seeded c.cpu).pc = base + 72#64
   cursor : (seeded c.cpu).readReg64 .x20 = 254#64
   table : (seeded c.cpu).readReg64 .x21 = c.cpu.readReg64 .x1
@@ -294,6 +294,9 @@ structure EntryRun {base : Word} (c : Call base) : Prop where
   outside : ∀ p, ¬(stackArea c.cpu).Contains p → (seeded c.cpu).mem.cells p = c.cpu.mem.cells p
   frame : ∀ j : Fin 96, let p := c.cpu.sp - 96#64 + BitVec.ofNat 64 j.val
     (seeded c.cpu).mem.cells p = (Crypto.HMACSHA256.ARM64.frameMem c.cpu 96#64).cells p
+
+theorem EntryRun.path {base : Word} {c : Call base} (entry : EntryRun c) :
+    Path base c.cpu (seeded c.cpu) := entry.bounded.path
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4500000 in
@@ -333,16 +336,14 @@ theorem enter_fresh {base : Word} (c : Call base) : EntryRun c := by
       simpa only [saved, Memory.canWrite, Memory.allPerm, perms] using granted
   obtain ⟨_, front⟩ := Crypto.Poly1305.ARM64.fragment_replay power_decodes.1
     (by simpa using c.entry) c.wrapper live
-  have first : Path base c.cpu (saved c.cpu) := ⟨_,
-    Crypto.ARM64.Linked.replay_linked (imageAt := imageAt base) (routine := Routine.wrapper) front
-      (by decide +kernel)⟩
+  have first : BoundedPath base c.cpu (saved c.cpu) 8 :=
+    replay_bounded (routine := .wrapper) front (by decide +kernel)
   have setup := setup_control (saved c.cpu) access
   have suffixLive := setup.1.trans live
   obtain ⟨_, suffix⟩ := Crypto.Poly1305.ARM64.fragment_replay power_decodes.2.1
-    site (first.code c.wrapper) suffixLive
-  have last : Path base (saved c.cpu) (seeded c.cpu) := ⟨_,
-    Crypto.ARM64.Linked.replay_linked (imageAt := imageAt base) (routine := Routine.wrapper) suffix
-      (by decide +kernel)⟩
+    site (first.path.code c.wrapper) suffixLive
+  have last : BoundedPath base (saved c.cpu) (seeded c.cpu) 10 :=
+    replay_bounded (routine := .wrapper) suffix (by decide +kernel)
   have placed := setup_memory (saved c.cpu) access
   have init := setup_value (saved c.cpu) access
   refine ⟨first.trans last, ?_, setup.2.2.1, ?_, ?_, placed.1.trans stack, init.1, ?_, ?_, ?_⟩

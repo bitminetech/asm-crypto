@@ -61,8 +61,10 @@ private theorem saved_word (s : State) (resultMem : Memory)
   exact same.trans slot
 
 
+def instructionBound : Nat := 18 + 319 * 255 + 5 + 8
+
 structure SerialResult {base : Word} (c : Call base) (state : State) : Prop where
-  path : Path base c.cpu state
+  bounded : BoundedPath base c.cpu state instructionBound
   pc : state.pc = c.cpu.readReg64 .lr
   sp : state.sp = c.cpu.sp
   running : state.status = .Running
@@ -75,6 +77,9 @@ structure SerialResult {base : Word} (c : Call base) (state : State) : Prop wher
     (fieldAt state (outputArea c.cpu).base)
   outside : ∀ p, ¬(stackArea c.cpu).Contains p → ¬(outputArea c.cpu).Contains p →
     state.mem.cells p = c.cpu.mem.cells p
+
+theorem SerialResult.path {base : Word} {c : Call base} {state : State} (result : SerialResult c state) :
+    Path base c.cpu state := result.bounded.path
 
 attribute [local irreducible] iterate runDecoded
 
@@ -101,9 +106,9 @@ private theorem exit_from {base : Word} (c : Call base) (last : State)
   obtain ⟨events, native⟩ := Crypto.Poly1305.ARM64.fragment_replay
     power_decodes.2.2.2.2.2.2.2.2.2.2.1 body.instruction
     (body.path.code c.wrapper) live
-  have copyPath : Path base last out := ⟨events,
-    Crypto.ARM64.Linked.replay_linked (imageAt := imageAt base) (routine := Routine.wrapper) native (by decide +kernel)⟩
-  have throughCopy := body.path.trans copyPath
+  have copyPath : BoundedPath base last out 5 :=
+    replay_bounded (routine := .wrapper) native (by decide +kernel)
+  have throughCopy := body.bounded.trans copyPath
   have regularSP : out.sp = (c.cpu.sp - 96#64) - 96#64 := by
     have h := effect.2.1.trans body.stack.position
     change out.sp = c.cpu.sp - 192#64 at h
@@ -119,7 +124,7 @@ private theorem exit_from {base : Word} (c : Call base) (last : State)
   have wordsRead (i : Fin 12) :
       out.mem.canRead (c.cpu.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
     rw [framePosition, BitVec.add_assoc, ← BitVec.ofNat_add]
-    apply throughCopy.readable
+    apply throughCopy.path.readable
     apply caller_region_read _ _ c.stack_valid c.stackRead
     have bound := i.isLt
     change 160 + 8 * i.val + 8 ≤ 256
@@ -145,9 +150,9 @@ private theorem exit_from {base : Word} (c : Call base) (last : State)
   have abi := caller_restores c.cpu out 96#12 frameAligned wordsRead values regularSP (live.trans c.running.symm)
   have returnedLive : (returned last).status = .Running := abi.2.2.1.trans c.running
   obtain ⟨returnEvents, epilogue⟩ := Crypto.Poly1305.ARM64.fragment_replay
-    power_decodes.2.2.2.2.2.2.2.2.2.2.2 copySite (throughCopy.code c.wrapper) returnedLive
-  have restore : Path base out (returned last) := ⟨returnEvents,
-    Crypto.ARM64.Linked.replay_linked (imageAt := imageAt base) (routine := Routine.wrapper) epilogue (by decide +kernel)⟩
+    power_decodes.2.2.2.2.2.2.2.2.2.2.2 copySite (throughCopy.path.code c.wrapper) returnedLive
+  have restore : BoundedPath base out (returned last) 8 :=
+    replay_bounded (routine := .wrapper) epilogue (by decide +kernel)
   have keepStatus := (decoded_register_frame (· == 0) powerRestore out (by decide +kernel)).regs 0 (by decide)
   have restoreMem : (returned last).mem = out.mem := abi.2.2.2.1
   have answer : fieldAt (returned last) (outputArea c.cpu).base = accumulator last := by
@@ -155,7 +160,7 @@ private theorem exit_from {base : Word} (c : Call base) (last : State)
       (readWords last.mem (last.sp + 32#64)).bytes
     rw [restoreMem, outputMem, readStoredWords]
   refine {
-    path := throughCopy.trans restore
+    bounded := throughCopy.trans restore
     pc := ?_
     sp := ?_
     running := returnedLive

@@ -10,7 +10,6 @@ open Crypto.ARM64.Imported (InstructionObservation runDecoded loaded_fetch_of_fe
 open Crypto.ARM64.Linked (LinkedExecution Operation PureOperation replay_linked)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Poly1305.ARM64 (Replay localInstruction)
-open Crypto.Ed25519.PublicKey.ARM64 (BranchPath)
 open Crypto.X25519.Invert.ARM64 (variableShift)
 
 inductive Routine where
@@ -24,6 +23,30 @@ def imageAt (base : Word) : Routine → Program
 def Path (base : Word) (s t : State) :=
   ∃ events, LinkedExecution (imageAt base) s events t
 
+def BoundedPath (base : Word) (s t : State) (steps : Nat) :=
+  ∃ events, LinkedExecution (imageAt base) s events t ∧ events.length ≤ steps
+
+theorem BoundedPath.path {base : Word} {s t : State} {n : Nat} (p : BoundedPath base s t n) :
+    Path base s t := by
+  obtain ⟨events, run, _⟩ := p
+  exact ⟨events, run⟩
+
+theorem BoundedPath.trans {base : Word} {s t u : State} {n m : Nat}
+    (a : BoundedPath base s t n) (b : BoundedPath base t u m) : BoundedPath base s u (n + m) := by
+  obtain ⟨_, first, nBound⟩ := a
+  obtain ⟨_, last, mBound⟩ := b
+  exact ⟨_, first.append last, by rw [List.length_append]; omega⟩
+
+theorem BoundedPath.weaken {base : Word} {s t : State} {n m : Nat}
+    (p : BoundedPath base s t n) (bound : n ≤ m) : BoundedPath base s t m := by
+  obtain ⟨events, q, fit⟩ := p
+  exact ⟨events, q, fit.trans bound⟩
+
+theorem replay_bounded {base : Word} {routine : Routine} {s t : State} {code : List Instr}
+    {events : List InstructionObservation} (r : Replay (imageAt base routine) s code events t)
+    (forms : code.all localInstruction = true) : BoundedPath base s t code.length :=
+  ⟨events, replay_linked (imageAt := imageAt base) (routine := routine) r forms, r.event_count.le⟩
+
 theorem Path.trans {base : Word} {s t u : State} (a : Path base s t) (b : Path base t u) : Path base s u := by
   obtain ⟨_, left⟩ := a
   obtain ⟨_, right⟩ := b
@@ -33,10 +56,6 @@ theorem Path.code {base : Word} {s t : State} (run : Path base s t) {image : Pro
     (loaded : image.CodeLoaded s.mem) : image.CodeLoaded t.mem := by
   obtain ⟨_, trace⟩ := run
   exact trace.keeps_code loaded
-
-private theorem wrapper_path {base : Word} {s t : State} (candidate : PowerPath base s t) : Path base s t := by
-  obtain ⟨ops, events, replay, localForms⟩ := candidate
-  exact ⟨events, replay_linked (imageAt := imageAt base) (routine := Routine.wrapper) replay localForms⟩
 
 private theorem replay_operations {base : Word} {s t : State} {ops : List Instr} {events : List InstructionObservation}
     (native : Replay (imageAt base .wrapper) s ops events t)
@@ -48,54 +67,72 @@ private theorem replay_operations {base : Word} {s t : State} {ops : List Instr}
     intro op belongs
     exact ready op (List.mem_cons_of_mem _ belongs)
 
-private theorem one_path {base : Word} {s t : State} {op : Instr} {events : List InstructionObservation}
+private theorem one_bounded {base : Word} {s t : State} {op : Instr} {events : List InstructionObservation}
     (native : Replay (powerProgram base) s [op] events t)
-    (operation : Operation op) : Path base s t := by
-  refine ⟨events, replay_operations native ?_⟩
+    (operation : Operation op) : BoundedPath base s t 1 := by
+  refine ⟨events, replay_operations native ?_, native.event_count.le⟩
   intro i belongs
   rwa [List.mem_singleton.mp belongs]
 
-theorem probe_path {base : Word} {s : State} (probe : PowerProbeExecution base s) : Path base s (powerChosen s) := by
-  obtain ⟨events, load⟩ := probe.load
-  have loading : Path base s (powerLoaded s) := ⟨events, replay_linked (imageAt := imageAt base) (routine := Routine.wrapper) load (by decide +kernel)⟩
-  have shift : Path base (powerLoaded s) (powerShifted s) :=
-    one_path probe.shift (.pure (PureOperation.variableShiftRight64 .x9 .x9 .x20))
-  have branch : Path base (powerShifted s) (powerChosen s) :=
-    one_path probe.branch (.pure (PureOperation.testBit .W32 false .x9 0 24#64))
+theorem probe_bounded {base : Word} {s : State} (probe : PowerProbeExecution base s) :
+    BoundedPath base s (powerChosen s) 4 := by
+  obtain ⟨_, load⟩ := probe.load
+  have loading : BoundedPath base s (powerLoaded s) 2 :=
+    replay_bounded (routine := .wrapper) load (by decide +kernel)
+  have shift : BoundedPath base (powerLoaded s) (powerShifted s) 1 :=
+    one_bounded probe.shift (.pure (PureOperation.variableShiftRight64 .x9 .x9 .x20))
+  have branch : BoundedPath base (powerShifted s) (powerChosen s) 1 :=
+    one_bounded probe.branch (.pure (PureOperation.testBit .W32 false .x9 0 24#64))
   exact loading.trans (shift.trans branch)
+
+theorem probe_path {base : Word} {s : State} (probe : PowerProbeExecution base s) :
+    Path base s (powerChosen s) := (probe_bounded probe).path
+
+theorem child_bounded (square : Bool) (base : Word) (s : State)
+    (pc : s.pc = base + BitVec.ofNat 64 (mulArgPC square))
+    (live : s.status = .Running) (caller : (powerProgram base).CodeLoaded s.mem)
+    (child : (imageAt base .multiplier).CodeLoaded s.mem) (grants : MulGrants square s) :
+    BoundedPath base s (mulOutput square s) 156 ∧
+      (mulOutput square s).pc = base + BitVec.ofNat 64 (mulCallPC square + 4) := by
+  obtain ⟨⟨_, front⟩, branch, ⟨_, after⟩, ret⟩ := mulOutput_replays square base s pc live caller child grants
+  have allowed : (mulArgs square).all localInstruction = true := by cases square <;> decide +kernel
+  have len : (mulArgs square).length = 3 := by cases square <;> rfl
+  have first : BoundedPath base s (mulSite square s) 3 := by
+    simpa only [len] using replay_bounded (routine := .wrapper) front allowed
+  have middle := one_bounded branch (.call (mulDisp square))
+  have last : BoundedPath base (mulEntry square s) (mulOutput square s) 152 :=
+    replay_bounded (routine := .multiplier) after (by decide +kernel)
+  exact ⟨first.trans (middle.trans last), ret⟩
 
 theorem child_path (square : Bool) (base : Word) (s : State)
     (pc : s.pc = base + BitVec.ofNat 64 (mulArgPC square))
     (live : s.status = .Running) (caller : (powerProgram base).CodeLoaded s.mem)
     (child : (imageAt base .multiplier).CodeLoaded s.mem) (grants : MulGrants square s) :
     Path base s (mulOutput square s) ∧ (mulOutput square s).pc = base + BitVec.ofNat 64 (mulCallPC square + 4) := by
-  obtain ⟨⟨frontEvents, front⟩, branch, ⟨childEvents, after⟩, ret⟩ := mulOutput_replays square base s pc live caller child grants
-  have allowed : (mulArgs square).all localInstruction = true := by cases square <;> decide +kernel
-  have first : Path base s (mulSite square s) := ⟨frontEvents, replay_linked (imageAt := imageAt base) (routine := Routine.wrapper) front allowed⟩
-  have middle := one_path branch (.call (mulDisp square))
-  have last : Path base (mulEntry square s) (mulOutput square s) :=
-    ⟨childEvents, replay_linked (imageAt := imageAt base) (routine := Routine.multiplier) after (by decide +kernel)⟩
-  exact ⟨first.trans (middle.trans last), ret⟩
+  obtain ⟨p, site⟩ := child_bounded square base s pc live caller child grants
+  exact ⟨p.path, site⟩
 
-theorem copy_path (base : Word) (s : State) (ready : CopyAccess s)
+theorem copy_bounded (base : Word) (s : State) (ready : CopyAccess s)
     (pc : s.pc = base + 124#64) (text : (powerProgram base).CodeLoaded s.mem)
-    (live : s.status = .Running) : Path base s (squareCopy s) := by
-  obtain ⟨events, replay⟩ := squareCopy_replays base s ready pc text live
-  exact ⟨events, replay_linked (imageAt := imageAt base) (routine := Routine.wrapper) replay (by decide +kernel)⟩
+    (live : s.status = .Running) : BoundedPath base s (squareCopy s) 4 := by
+  obtain ⟨_, replay⟩ := squareCopy_replays base s ready pc text live
+  exact replay_bounded (routine := .wrapper) replay (by decide +kernel)
 
-theorem product_join (base : Word) (s : State)
+theorem product_join_bounded (base : Word) (s : State)
     (pc : s.pc = base + 120#64) (text : (powerProgram base).CodeLoaded s.mem)
-    (live : s.status = .Running) : Path base s (runDecoded [.b 20#64] s) := by
+    (live : s.status = .Running) : BoundedPath base s (runDecoded [.b 20#64] s) 1 := by
   have decode := power_decodes.2.2.2.2.2.2.2.1
   have requested := power_fetch base s 120 (.b 20#64) (by decide) pc decode
   have pureJump : PureOperation (.b 20#64) := ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
   exact ⟨_, .step (imageAt := imageAt base) (routine := Routine.wrapper) (.pure pureJump) live requested
-    (loaded_fetch_of_fetch text requested) (.nil _ live)⟩
+    (loaded_fetch_of_fetch text requested) (.nil _ live), Nat.le_refl 1⟩
 
-theorem latch_path (base : Word) (s : State)
+theorem latch_bounded (base : Word) (s : State)
     (pc : s.pc = base + 140#64) (text : (powerProgram base).CodeLoaded s.mem)
-    (live : (runDecoded powerLatch s).status = .Running) : Path base s (runDecoded powerLatch s) :=
-  wrapper_path (PowerPath.fragment power_decodes.2.2.2.2.2.2.2.2.2.1 pc text live)
+    (live : (runDecoded powerLatch s).status = .Running) :
+    BoundedPath base s (runDecoded powerLatch s) 2 := by
+  obtain ⟨_, replay⟩ := Crypto.Poly1305.ARM64.fragment_replay power_decodes.2.2.2.2.2.2.2.2.2.1 pc text live
+  exact replay_bounded (routine := .wrapper) replay (by decide +kernel)
 
 theorem Path.running {base : Word} {s t : State} (path : Path base s t) :
     t.status = .Running := by
@@ -117,51 +154,84 @@ attribute [local irreducible] runDecoded mulOutput powerChosen
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4500000 in
+theorem round_joined_bounded {base : Word} {s : State} {index : Fin 255} {e : Nat}
+    (ready : RoundValues base s index e)
+    (pc : s.pc = base + 72#64) (live : s.status = .Running)
+    (text : (powerProgram base).CodeLoaded s.mem)
+    (child : (imageAt base .multiplier).CodeLoaded s.mem) :
+    BoundedPath base s (joined base s) 317 ∧ (joined base s).pc = base + 140#64 := by
+  obtain ⟨square, _⟩ := child_bounded true base s pc live text child ready.square
+  have probe := probe_bounded (powerProbe_replays base _ index e ready.bit ready.squareReturn
+    (square.path.code text) square.path.running)
+  change BoundedPath base (mulOutput true s) (afterProbe s) 4 at probe
+  have start := square.trans probe
+  have branch : (afterProbe s).pc = base + (if e.testBit index.val then 104#64 else 124#64) := by
+    rw [show (afterProbe s).pc = _ from (power_chosen _ index e ready.bit).1, ready.squareReturn]
+    cases e.testBit index.val <;> simp [BitVec.add_assoc]
+  have joinedPath : BoundedPath base (afterProbe s) (joined base s) 157 ∧ (joined base s).pc = base + 140#64 := by
+    cases bit : e.testBit index.val
+    · have skip : (afterProbe s).pc = base + 124#64 := by rw [branch, bit]; rfl
+      have notProduct : (afterProbe s).pc ≠ base + 104#64 := by rw [skip]; simp
+      rw [joined, if_neg notProduct]
+      refine ⟨(copy_bounded base _ (ready.copy bit) skip (start.path.code text) start.path.running).weaken (by decide), ?_⟩
+      rw [(squareCopy_effect _ (ready.copy bit)).2.2.1, skip, BitVec.add_assoc]
+      rfl
+    · have taken : (afterProbe s).pc = base + 104#64 := by rw [branch, bit]; rfl
+      rw [joined, if_pos taken]
+      obtain ⟨product, exit⟩ := child_bounded false base _ taken start.path.running (start.path.code text)
+        (start.path.code child) (ready.product bit)
+      have here : (mulOutput false (afterProbe s)).pc = base + 120#64 := exit
+      refine ⟨product.trans (product_join_bounded base _ here (product.path.code (start.path.code text)) product.path.running), ?_⟩
+      rw [product_join_position, here, BitVec.add_assoc]
+      rfl
+  exact ⟨start.trans joinedPath.1, joinedPath.2⟩
+
+theorem round_bounded {base : Word} {s : State} {index : Fin 255} {e : Nat}
+    (ready : RoundValues base s index e)
+    (pc : s.pc = base + 72#64) (live : s.status = .Running)
+    (text : (powerProgram base).CodeLoaded s.mem)
+    (child : (imageAt base .multiplier).CodeLoaded s.mem) :
+    BoundedPath base s (round base s) 319 := by
+  obtain ⟨path, site⟩ := round_joined_bounded ready pc live text child
+  exact path.trans (latch_bounded base _ site (path.path.code text) ((latch_status _).trans path.path.running))
+
+
 theorem round_joined {base : Word} {s : State} {index : Fin 255} {e : Nat}
     (ready : RoundValues base s index e)
     (pc : s.pc = base + 72#64) (live : s.status = .Running)
     (text : (powerProgram base).CodeLoaded s.mem)
     (child : (imageAt base .multiplier).CodeLoaded s.mem) :
     Path base s (joined base s) ∧ (joined base s).pc = base + 140#64 := by
-  obtain ⟨square, _⟩ := child_path true base s pc live text child ready.square
-  have probe := probe_path (powerProbe_replays base _ index e ready.bit ready.squareReturn
-    (square.code text) square.running)
-  change Path base (mulOutput true s) (afterProbe s) at probe
-  have start := square.trans probe
-  have branch : (afterProbe s).pc = base + (if e.testBit index.val then 104#64 else 124#64) := by
-    rw [show (afterProbe s).pc = _ from (power_chosen _ index e ready.bit).1, ready.squareReturn]
-    cases e.testBit index.val <;> simp [BitVec.add_assoc]
-  have joinedPath : Path base (afterProbe s) (joined base s) ∧ (joined base s).pc = base + 140#64 := by
-    cases bit : e.testBit index.val
-    · have skip : (afterProbe s).pc = base + 124#64 := by rw [branch, bit]; rfl
-      have notProduct : (afterProbe s).pc ≠ base + 104#64 := by rw [skip]; simp
-      rw [joined, if_neg notProduct]
-      refine ⟨copy_path base _ (ready.copy bit) skip (start.code text) start.running, ?_⟩
-      rw [(squareCopy_effect _ (ready.copy bit)).2.2.1, skip, BitVec.add_assoc]
-      rfl
-    · have taken : (afterProbe s).pc = base + 104#64 := by rw [branch, bit]; rfl
-      rw [joined, if_pos taken]
-      obtain ⟨product, exit⟩ := child_path false base _ taken start.running (start.code text)
-        (start.code child) (ready.product bit)
-      have here : (mulOutput false (afterProbe s)).pc = base + 120#64 := exit
-      refine ⟨product.trans (product_join base _ here (product.code (start.code text)) product.running), ?_⟩
-      rw [product_join_position, here, BitVec.add_assoc]
-      rfl
-  exact ⟨start.trans joinedPath.1, joinedPath.2⟩
+  obtain ⟨p, site⟩ := round_joined_bounded ready pc live text child
+  exact ⟨p.path, site⟩
 
 theorem round_path {base : Word} {s : State} {index : Fin 255} {e : Nat}
     (ready : RoundValues base s index e)
     (pc : s.pc = base + 72#64) (live : s.status = .Running)
     (text : (powerProgram base).CodeLoaded s.mem)
-    (child : (imageAt base .multiplier).CodeLoaded s.mem) :
-    Path base s (round base s) := by
-  obtain ⟨path, site⟩ := round_joined ready pc live text child
-  exact path.trans (latch_path base _ site (path.code text) ((latch_status _).trans path.running))
+    (child : (imageAt base .multiplier).CodeLoaded s.mem) : Path base s (round base s) :=
+  (round_bounded ready pc live text child).path
 
 
 section Iterate
 
 open EthLib.Base.ByteOrder (ofLE toLE)
+
+theorem iterate_bounded (base : Word) (s : State) (e : Nat)
+    (live : s.status = .Running)
+    (text : (powerProgram base).CodeLoaded s.mem)
+    (child : (imageAt base .multiplier).CodeLoaded s.mem)
+    (sites : ∀ n, n < 255 → (iterate base s n).pc = base + 72#64)
+    (inputs : ∀ n (h : n < 255), RoundValues base (iterate base s n) ⟨254 - n, by omega⟩ e)
+    (n : Nat) (bound : n ≤ 255) : BoundedPath base s (iterate base s n) (319 * n) := by
+  induction n with
+  | zero => exact ⟨[], .nil s live, by decide⟩
+  | succ n ih =>
+    have cut : n < 255 := by omega
+    have previous := ih (by omega)
+    have next := round_bounded (inputs n cut) (sites n cut) previous.path.running
+      (previous.path.code text) (previous.path.code child)
+    simpa only [Nat.mul_succ] using previous.trans next
 
 theorem iterate_path (base : Word) (s : State) (e : Nat)
     (live : s.status = .Running)
@@ -169,14 +239,8 @@ theorem iterate_path (base : Word) (s : State) (e : Nat)
     (child : (imageAt base .multiplier).CodeLoaded s.mem)
     (sites : ∀ n, n < 255 → (iterate base s n).pc = base + 72#64)
     (inputs : ∀ n (h : n < 255), RoundValues base (iterate base s n) ⟨254 - n, by omega⟩ e)
-    (n : Nat) (bound : n ≤ 255) : Path base s (iterate base s n) := by
-  induction n with
-  | zero => exact ⟨[], .nil s live⟩
-  | succ n ih =>
-    have cut : n < 255 := by omega
-    have previous := ih (by omega)
-    exact previous.trans (round_path (inputs n cut) (sites n cut) previous.running
-      (previous.code text) (previous.code child))
+    (n : Nat) (bound : n ≤ 255) : Path base s (iterate base s n) :=
+  (iterate_bounded base s e live text child sites inputs n bound).path
 
 theorem iterate_path_rfc (base : Word) (s : State) (exponent : Crypto.X25519.Add.FieldElement)
     (fits : ofLE exponent < 2 ^ 255)

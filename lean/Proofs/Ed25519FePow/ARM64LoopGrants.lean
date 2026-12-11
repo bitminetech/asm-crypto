@@ -277,9 +277,9 @@ theorem loop_setup {base : Word} {c : Call base} {s : State} {e : Nat}
       pass.path.code prior.child, next, pass.pointer, pass.table⟩
 
 theorem loop_complete {base : Word} {c : Call base} {s : State} {e : Nat}
-    (init : RoundSetup c s 254 e) : Path base s (iterate base s 255) ∧
+    (init : RoundSetup c s 254 e) : BoundedPath base s (iterate base s 255) (319 * 255) ∧
       (iterate base s 255).pc = base + 148#64 ∧ RoundStack c (iterate base s 255) := by
-  have path := iterate_path base s e init.live init.text init.child
+  have path := iterate_bounded base s e init.live init.text init.child
     (fun n bound => (loop_setup init n bound).site)
     (fun n bound => (round_ready (loop_setup init n bound)).1) 255 (by decide)
   have last := round_result (loop_setup init 254 (by decide))
@@ -346,7 +346,7 @@ private theorem iterate_keeps_frame {base : Word} {c : Call base} {s : State} {e
   | succ n ih => exact (round_keeps_frame (loop_setup init n (by omega)) j).trans (ih (by omega))
 
 structure BodyRun {base : Word} (c : Call base) (state : State) : Prop where
-  path : Path base c.cpu state
+  bounded : BoundedPath base c.cpu state (18 + 319 * 255)
   instruction : state.pc = base + 148#64
   stack : RoundStack c state
   target : state.readReg64 .x19 = (outputArea c.cpu).base
@@ -355,6 +355,9 @@ structure BodyRun {base : Word} (c : Call base) (state : State) : Prop where
   outside : ∀ p, ¬(stackArea c.cpu).Contains p → state.mem.cells p = c.cpu.mem.cells p
   frame : ∀ j : Fin 96, let p := c.cpu.sp - 96#64 + BitVec.ofNat 64 j.val
     state.mem.cells p = (Crypto.HMACSHA256.ARM64.frameMem c.cpu 96#64).cells p
+
+theorem BodyRun.path {base : Word} {c : Call base} {state : State} (body : BodyRun c state) :
+    Path base c.cpu state := body.bounded.path
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
@@ -366,7 +369,7 @@ theorem body_run {base : Word} (c : Call base) : BodyRun c (finished c) := by
   have result := iterate_rfc base (seeded c.cpu) (exponent c.cpu) c.exponentFits entry.accumulator
     (fun n bound => (round_ready (loop_setup initial n bound)).1)
   rw [entry.data] at result
-  exact ⟨entry.path.trans path, site, stack, target, result.1, result.2,
+  exact ⟨entry.bounded.trans path, site, stack, target, result.1, result.2,
     fun p outside => (iterate_keeps_outside initial p outside 255 (by decide)).trans (entry.outside p outside),
     fun j => (iterate_keeps_frame initial j 255 (by decide)).trans (entry.frame j)⟩
 
