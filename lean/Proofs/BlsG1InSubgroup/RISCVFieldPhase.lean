@@ -1,4 +1,5 @@
-import Proofs.BlsG1InSubgroup.RISCVChildLaunch
+import Proofs.BlsG1InSubgroup.RISCVLaunchAmbient
+import Proofs.BlsG1InSubgroup.RISCVFieldOwnership
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
 
@@ -6,7 +7,6 @@ open Crypto.BlsG1InSubgroup.Image (riscvInstructions)
 open Crypto.Baseline (CallAccess)
 open Crypto.RISCV64 (Addr CPU Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.RISCV64.SailPort
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.AES128CTR.RISCV64 (observations runDecoded)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.Keccak256 (byteLength)
@@ -24,7 +24,6 @@ structure FieldPhaseInput (base : Addr) (i : Fin 10) (original s actual : CPU)
   localCode : ScheduledCode env riscvInstructions base s
   liveCode : ScheduledCode env riscvInstructions base actual
   agreement : BorrowAgreement (scopeAt base original).protected s actual
-  permission : ScopedPermissions (scopeAt base original) s.mem
   ram : ∀ p, (scopeAt base original).protected p → RAMWindow p 1
   board : ScalarBoard machine
   state : StateAgrees machine actual
@@ -53,16 +52,20 @@ theorem retire_phase {base : Addr} {i : Fin 10} {original s actual : CPU}
       ∀ addr, (scopeAt base original).protected addr → ¬(stackRegion call.cpu).Contains addr →
         ¬(Crypto.BlsFpMul.RISCV64.StandardCall.resultRegion call.cpu).Contains addr → out.mem.cells addr = s.mem.cells addr := by
   obtain ⟨middle,live,firstRun,current,hw,agree,memory,firstAccess⟩ :=
-    retire_field_launch (tick := tick) i inputs.pc align inputs.localCode inputs.liveCode inputs.agreement
-      inputs.permission inputs.ram inputs.board inputs.state
+    retire_field_launch_ambient (tick := tick) i inputs.pc align inputs.localCode inputs.liveCode inputs.agreement
+      inputs.ram inputs.board inputs.state
   let target := (productAnchor base original).pc
   have addresses : FieldEntry i base s call.cpu := launched ▸ (field_entry i base s inputs.pc)
   have same : BorrowAgreement (scopeAt base original).protected call.cpu live := launched ▸ agree
   have held := (product_scope_embedded inputs.stack inputs.input addresses.toFieldArguments
-    call.pc inputs.stackValid inputs.pointValid).1
+    call.pc inputs.stackValid inputs.pointValid)
   have childScope : ∀ p, (scope target call.cpu).protected p → (scopeAt base original).protected p := by
     intro p hp
-    apply held
+    apply held.1
+    rwa [call.pc]
+  have exclusive : ∀ p, (scope target call.cpu).exclusive p → (scopeAt base original).exclusive p := by
+    intro p hp
+    apply held.2
     rwa [call.pc]
   have heldCode (j : Nat) (inside : j < byteLength image + 2) :
       (scopeAt base original).protected (target + BitVec.ofNat 64 j) := by
@@ -71,9 +74,20 @@ theorem retire_phase {base : Addr} {i : Fin 10} {original s actual : CPU}
     apply Or.inl
     exact caller_region_contains_offset (codeRegion target) call.codeValid j inside
   have code := code_after_child liveImage (fun j hj => memory _ (heldCode j hj))
-  have permission : ScopedPermissions (scopeAt base original) call.cpu.mem := addresses.memory.symm ▸ inputs.permission
+  have registers : RegistersAgree middle call.cpu := by
+    refine ⟨current.regs.pc.trans (congrArg some same.pc.symm),?_⟩
+    intro r
+    unfold Crypto.RISCV64.CPU.reg
+    rw [same.registers]
+    exact current.regs.gprs r
+  have owned := Product.ambient_ownership call (inputs.board.of_system hw) registers
+    ⟨code.place.window,call.executable,code.place.packed⟩ (fun p h => inputs.ram p (childScope p h))
+  have rights : ∀ e ∈ Crypto.Poly1305.RISCV64.observations stagedCode call.cpu, ∀ a ∈ e, CallAccess (scopeAt base original) (memoryEvent a) := by
+    intro e he a ha
+    obtain ⟨rd,wr,rel,prot⟩ := owned e he a ha
+    exact ⟨fun p h => childScope p (rd p h), fun p h => exclusive p (wr p h),rel,prot⟩
   obtain ⟨events,final,out,lastRun,done,stable,result,childAgreement,lastAccess,_,trace,frame⟩ :=
-    Product.retire (tick := tick + (observations (fieldLaunch i) s).length) call permission
+    Product.retire (tick := tick + (observations (fieldLaunch i) s).length) call rights
       same childScope code.image code.place heldCode inputs.ram (inputs.board.of_system hw) current
   refine ⟨final,out,events,MixedRun.aes firstRun ?_,done,hw.trans stable,result,childAgreement,trace,?_,?_⟩
   · simpa only [List.append_nil] using MixedRun.poly lastRun (MixedRun.nil _ _ _)
@@ -116,23 +130,27 @@ theorem retire_phase {base : Addr} {i : Fin 10} {original s actual : CPU}
       ∀ addr, (scopeAt base original).protected addr →
         ¬(Crypto.Baseline.Region.mk (call.cpu.reg 12#5) 48).Contains addr → out.mem.cells addr = s.mem.cells addr := by
   obtain ⟨middle,live,firstRun,current,hw,agree,memory,firstAccess⟩ :=
-    retire_field_launch (tick := tick) i inputs.pc align inputs.localCode inputs.liveCode inputs.agreement
-      inputs.permission inputs.ram inputs.board inputs.state
+    retire_field_launch_ambient (tick := tick) i inputs.pc align inputs.localCode inputs.liveCode inputs.agreement
+      inputs.ram inputs.board inputs.state
   have addresses : FieldEntry i base s call.cpu := launched ▸ (field_entry i base s inputs.pc)
   have same : BorrowAgreement (scopeAt base original).protected call.cpu live := launched ▸ agree
   have held := (sum_scope_embedded inputs.stack inputs.input addresses.toFieldArguments
-    inputs.stackValid inputs.pointValid).1
+    inputs.stackValid inputs.pointValid)
   have heldCode (j : Nat) (inside : j < byteLength image + 2) :
       (scopeAt base original).protected (sumBase base + BitVec.ofNat 64 j) := by
-    apply held
+    apply held.1
     apply Or.inl
     apply Or.inl
     exact caller_region_contains_offset (codeRegion (sumBase base)) call.codeValid j inside
   have code := code_after_child liveImage (fun j hj => memory _ (heldCode j hj))
-  have permission : ScopedPermissions (scopeAt base original) call.cpu.mem := addresses.memory.symm ▸ inputs.permission
+  have owned := Sum.ambient_ownership call
+  have rights : ∀ e ∈ observations fullCode call.cpu, ∀ a ∈ e, CallAccess (scopeAt base original) (memoryEvent a) := by
+    intro e he a ha
+    obtain ⟨rd,wr,rel,prot⟩ := owned e he a ha
+    exact ⟨fun p h => held.1 p (rd p h), fun p h => held.2 p (wr p h),rel,prot⟩
   obtain ⟨final,out,lastRun,done,stable,result,childAgreement,lastAccess,frame⟩ :=
-    Sum.retire (tick := tick + (observations (fieldLaunch i) s).length) call permission
-      same held code inputs.ram (inputs.board.of_system hw) current
+    Sum.retire (tick := tick + (observations (fieldLaunch i) s).length) call rights
+      same held.1 code inputs.ram (inputs.board.of_system hw) current
   refine ⟨final,out,MixedRun.aes firstRun ?_,done,hw.trans stable,result,childAgreement,?_,?_⟩
   · simpa only [List.append_nil] using MixedRun.aes lastRun (MixedRun.nil _ _ _)
   · intro e member a included

@@ -8,7 +8,7 @@ namespace Crypto.BlsG1InSubgroup.RISCV64
 open Crypto.Baseline (BorrowScope CallAccess Region)
 open Crypto.RISCV64 (Addr CPU Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.RISCV64.SailPort
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions within_scope)
+open Crypto.HMACSHA256.RISCV64 (within_scope)
 open Crypto.Keccak256 (byteLength)
 open Crypto.ARM64.Imported (allPerm_true_iff canExec_cells_eq caller_outside_delta)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
@@ -61,7 +61,8 @@ private theorem native_path {base : Addr} (c : Call base) :
 
 theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent.protected}
     {tick : Nat} {actual : CPU} {machine : Machine}
-    (call : Call base) (authority : ScopedPermissions parent call.cpu.mem)
+    (call : Call base)
+    (owned : ∀ e ∈ observations stagedCode call.cpu, ∀ a ∈ e, CallAccess parent (memoryEvent a))
     (agreement : BorrowAgreement parent.protected call.cpu actual)
     (held : ∀ p, (scope base call.cpu).protected p → parent.protected p)
     (code : loaded image base actual) (placed : ChunkCodePlacement image base actual.mem)
@@ -76,7 +77,7 @@ theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent
       (∀ addr, parent.protected addr → ¬(stackRegion call.cpu).Contains addr →
         ¬(resultRegion call.cpu).Contains addr → out.mem.cells addr = call.cpu.mem.cells addr) := by
   obtain ⟨events,path⟩ := native_path call
-  have rights := path.borrowed_accesses authority
+  have rights := path.observations_eq.symm ▸ owned
   obtain ⟨out,run,agree⟩ := path.scheduled env tick agreement
     (fun e he a ha => within_scope (rights e he a ha)) (fun j hj => codeHeld j (by omega))
   have exec (n : Nat) (s : CPU) (before : s.mem.canExec base (byteLength image + 2) = true) :
@@ -130,7 +131,8 @@ private abbrev image := Crypto.BlsFpAdd.StandardImage.riscvInstructions
 
 theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent.protected}
     {tick : Nat} {actual : CPU} {machine : Machine}
-    (call : Call base) (authority : ScopedPermissions parent call.cpu.mem)
+    (call : Call base)
+    (rights : ∀ e ∈ observations fullCode call.cpu, ∀ a ∈ e, CallAccess parent (memoryEvent a))
     (agreement : BorrowAgreement parent.protected call.cpu actual)
     (held : ∀ p, (scopeAt base call.cpu).protected p → parent.protected p)
     (code : ScheduledCode env image base actual)
@@ -143,7 +145,6 @@ theorem retire {base : Addr} {parent : BorrowScope} {env : MemorySchedule parent
       (∀ addr, parent.protected addr → ¬(Region.mk (call.cpu.reg 12#5) 48).Contains addr →
         out.mem.cells addr = call.cpu.mem.cells addr) := by
   have path := native_path call
-  have rights := path.borrowed_accesses authority
   obtain ⟨out, run, agree⟩ := path.scheduled env tick agreement
     (fun e he a ha => within_scope (rights e he a ha)) code.held
   obtain ⟨final, retired, view, stable⟩ := run.to_sail sail_image code ram rights board state

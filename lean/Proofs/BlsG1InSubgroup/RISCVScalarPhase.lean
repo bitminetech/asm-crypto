@@ -1,4 +1,4 @@
-import Proofs.BlsG1InSubgroup.RISCVChildLaunch
+import Proofs.BlsG1InSubgroup.RISCVLaunchAmbient
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
 
@@ -6,7 +6,7 @@ open Crypto.BlsG1InSubgroup.Image (riscvInstructions)
 open Crypto.Baseline (BorrowScope CallAccess)
 open Crypto.RISCV64 (Addr CPU Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.RISCV64.SailPort
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions frameSlot)
+open Crypto.HMACSHA256.RISCV64 (frameSlot)
 open Crypto.AES128CTR.RISCV64 (observations runDecoded)
 open Crypto.BlsG1Mul.Standard.RISCV64 (Image imagesAt EntryResources AmbientResult traceCount entryStack)
 open Crypto.BlsG1Double (coordinates pointValue pointRegion onCurve)
@@ -25,7 +25,6 @@ structure ScalarPhaseInput (base : Addr) (again : Bool) (original s actual : CPU
   localCode : ScheduledCode env riscvInstructions base s
   liveCode : ScheduledCode env riscvInstructions base actual
   agreement : BorrowAgreement (scopeAt base original).protected s actual
-  permission : ScopedPermissions (scopeAt base original) s.mem
   ram : ∀ p, (scopeAt base original).protected p → RAMWindow p 1
   resources : EntryResources (runDecoded (scalarEntry again) s)
   placement : ∀ r : Image,
@@ -60,9 +59,9 @@ theorem retire_scalar_phase_pair {base : Addr} {again : Bool} {originalA origina
       (∀ addr, (scopeAt base originalB).protected addr → ¬(entryStack childB).Contains addr →
         ¬(pointRegion (childB.reg 12#5)).Contains addr → outB.mem.cells addr = t.mem.cells addr) := by
   obtain ⟨m', launchA, dispatchA, viewA, hwA, sameA, _, grantA⟩ :=
-    retire_scalar_launch (tick := tick) again a.pc align a.localCode a.liveCode a.agreement a.permission a.ram a.board a.state
+    retire_scalar_launch_ambient (tick := tick) again a.pc align a.localCode a.liveCode a.agreement a.ram a.board a.state
   obtain ⟨n', launchB, dispatchB, viewB, hwB, sameB, _, grantB⟩ :=
-    retire_scalar_launch (tick := tick) again b.pc align b.localCode b.liveCode b.agreement b.permission b.ram b.board b.state
+    retire_scalar_launch_ambient (tick := tick) again b.pc align b.localCode b.liveCode b.agreement b.ram b.board b.state
   have callA := scalar_entry again base s a.pc
   have callB := scalar_entry again base t b.pc
   obtain ⟨heldA, writeA⟩ := scalar_scope_embedded a.frame a.input callA a.stackValid
