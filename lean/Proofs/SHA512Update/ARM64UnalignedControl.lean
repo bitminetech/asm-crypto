@@ -347,4 +347,229 @@ theorem unaligned_rounds_matched {base s t}
         viewA.context.trans (matched.context.trans viewB.context.symm),
         viewA.remaining.trans ((congrArg (· - 128#64) matched.remaining).trans viewB.remaining.symm)⟩⟩
 
+open Crypto.Reference.SHA512Block (State)
+open Crypto.Reference.SHA512Blocks (compressBlocks)
+open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
+open Crypto.SHA512Block.ARM64 (hashAddress inputHash digestWord)
+open Crypto.SHA512Blocks.ARM64 (snapshot snapshot_data argumentBlocks addresses)
+open Crypto.ChaCha20 (readBytes)
+
+def contextChain (s : Arm64.State) : State :=
+  ⟨s.mem.read64 (s.readReg64 .x19), s.mem.read64 (s.readReg64 .x19 + 8#64),
+    s.mem.read64 (s.readReg64 .x19 + 16#64), s.mem.read64 (s.readReg64 .x19 + 24#64),
+    s.mem.read64 (s.readReg64 .x19 + 32#64), s.mem.read64 (s.readReg64 .x19 + 40#64),
+    s.mem.read64 (s.readReg64 .x19 + 48#64), s.mem.read64 (s.readReg64 .x19 + 56#64)⟩
+
+private theorem contextChain_word (s : Arm64.State) (i : Fin 8) :
+    (contextChain s).words.get i = s.mem.read64 (s.readReg64 .x19 + BitVec.ofNat 64 (8 * i.val)) := by
+  fin_cases i <;> first | rfl | exact (congrArg s.mem.read64 (BitVec.add_zero (s.readReg64 .x19))).symm
+
+private theorem inputHash_word (s : Arm64.State) (i : Fin 8) :
+    (inputHash s).words.get i = s.mem.read64 (hashAddress s + BitVec.ofNat 64 (8 * i.val)) := by
+  fin_cases i <;> rfl
+
+private theorem hash_ext {a b : State} (words : ∀ i : Fin 8, a.words.get i = b.words.get i) : a = b := by
+  cases a
+  cases b
+  simp only [State.mk.injEq]
+  exact ⟨words 0, words 1, words 2, words 3, words 4, words 5, words 6, words 7⟩
+
+private theorem sourceMemory (s : Arm64.State) : (copyStart s).mem = s.mem :=
+  (unalignedSetup_effect (runDecoded unalignedCheck s)).2.2.2.2.2.2.2.1.trans (unalignedCheck_effect s).2.1
+
+private theorem callMemory (s : Arm64.State) : (callStart s).mem = (unalignedPrefix (copyStart s) 128).mem := by
+  unfold callStart
+  exact (unalignedConsume_effect (unalignedPrefix (copyStart s) 128)).2.2.2.2.2.1
+
+private theorem contextApart (p : Word) (i j : Fin 8) :
+    128 ≤ (p + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val - (p + 72#64)).toNat := by
+  have same : p + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val - (p + 72#64) =
+      BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val - 72#64 := by bv_omega
+  rw [same]
+  generalize i = u, j = v
+  revert u v
+  decide +kernel
+
+private theorem readByte (mem : Arm64.Memory) (ptr : Word) (n : Nat) (i : Fin n) :
+    (readBytes mem ptr n)[i.val].toBitVec = mem.read8 (ptr + BitVec.ofNat 64 i.val) := by
+  simp only [readBytes, Vector.getElem_ofFn, UInt8.toBitVec_ofBitVec]
+
+private theorem captured_block {s v : Arm64.State}
+    (hash : hashAddress v = s.readReg64 .x19)
+    (data : (addresses v).data = s.readReg64 .x19 + 72#64)
+    (unchanged : ∀ i j : Fin 8,
+      v.mem.cells (s.readReg64 .x19 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val) =
+        s.mem.cells (s.readReg64 .x19 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val))
+    (copied : ∀ j < 128, v.mem.read8 (s.readReg64 .x19 + 72#64 + BitVec.ofNat 64 j) =
+      s.mem.read8 (s.readReg64 .x20 + BitVec.ofNat 64 j)) :
+    inputHash v = contextChain s ∧ argumentBlocks (snapshot v 1#64) =
+      Crypto.Reference.SHA512Blocks.readBlocks (readBytes s.mem (s.readReg64 .x20) 128).toArray 1 := by
+  constructor
+  · apply hash_ext
+    intro i
+    rw [inputHash_word, contextChain_word, hash]
+    apply read64_eq_of_cells
+    exact unchanged i
+  · have sample : (snapshot v 1#64).data = readBytes s.mem (s.readReg64 .x20) 128 := by
+      apply Vector.ext
+      intro j fit
+      apply UInt8.toBitVec_inj.mp
+      have capture := snapshot_data v 1#64 ⟨j, fit⟩
+      rw [data] at capture
+      have org := readByte s.mem (s.readReg64 .x20) 128 ⟨j, fit⟩
+      exact capture.trans ((copied j fit).trans org.symm)
+    exact congrArg (fun bytes : Vector UInt8 128 => Crypto.Reference.SHA512Blocks.readBlocks bytes.toArray 1) sample
+
+private theorem chain_from_result {s v w out : Arm64.State}
+    (context : out.readReg64 .x19 = s.readReg64 .x19) (memory : out.mem = w.mem)
+    (hash : hashAddress v = s.readReg64 .x19)
+    (input : inputHash v = contextChain s)
+    (data : argumentBlocks (snapshot v 1#64) =
+      Crypto.Reference.SHA512Blocks.readBlocks (readBytes s.mem (s.readReg64 .x20) 128).toArray 1)
+    (result : Crypto.SHA512Blocks.ARM64.CompressionResult v w (argumentBlocks (snapshot v 1#64))) :
+    contextChain out = compressBlocks (contextChain s)
+      (Crypto.Reference.SHA512Blocks.readBlocks (readBytes s.mem (s.readReg64 .x20) 128).toArray 1) := by
+  apply hash_ext
+  intro i
+  rw [contextChain_word, context, memory, ← hash, result.hash, input, data]
+
+abbrev unalignedCallee (s : Arm64.State) := BufferSite.unaligned.enter (callStart s)
+
+private theorem unalignedCallMem {base s} (g : UnalignedStepGrants base s) :
+    (unalignedCallee s).mem = (unalignedPrefix (copyStart s) 128).mem :=
+  (BufferSite.unaligned.enter_effect (callStart s) (callCursor g)).memory.trans (callMemory s)
+
+private theorem unaligned_callee_bytes {base s} (g : UnalignedStepGrants base s) (j : Nat) (fit : j < 128) :
+    (unalignedCallee s).mem.read8 (s.readReg64 .x19 + 72#64 + BitVec.ofNat 64 j) =
+      s.mem.read8 (s.readReg64 .x20 + BitVec.ofNat 64 j) := by
+  have front := checkThenSetup g
+  have copy := (unaligned_prefix_effect (copyStart s) g.copy 128 (by decide)).body
+  have dst : (copyStart s).readReg64 .x11 = s.readReg64 .x19 + 72#64 := front.2.2.2.2.1
+  have source : (copyStart s).readReg64 .x20 = s.readReg64 .x20 := front.2.2.2.1
+  have content := copy.contents j fit
+  change (unalignedPrefix (copyStart s) 128).mem.read8 _ = _ at content
+  rw [dst, source, sourceMemory] at content
+  exact (congrArg (fun m : Arm64.Memory => m.read8 _) (unalignedCallMem g)).trans content
+
+private theorem unaligned_callee_preserve {base s} (g : UnalignedStepGrants base s) (p : Word)
+    (away : 128 ≤ (p - (s.readReg64 .x19 + 72#64)).toNat) : (unalignedCallee s).mem.cells p = s.mem.cells p := by
+  have front := checkThenSetup g
+  have dst : (copyStart s).readReg64 .x11 = s.readReg64 .x19 + 72#64 := front.2.2.2.2.1
+  have copy := (unaligned_prefix_effect (copyStart s) g.copy 128 (by decide)).body
+  have far : 128 ≤ (p - (copyStart s).readReg64 .x11).toNat := by rw [dst]; exact away
+  have keep := copy.outside p far
+  change (unalignedPrefix (copyStart s) 128).mem.cells p = (copyStart s).mem.cells p at keep
+  rw [sourceMemory] at keep
+  exact (congrArg (fun m : Arm64.Memory => m.cells p) (unalignedCallMem g)).trans keep
+
+private theorem unaligned_back_memory (u : Arm64.State) : (runDecoded unalignedBack u).mem = u.mem :=
+  (congrArg Arm64.State.mem (unalignedBack_effect u)).trans rfl
+
+private theorem unaligned_next_memory (s : Arm64.State) :
+    (unalignedNext s).mem = (returned (unalignedCallee s) 1).mem :=
+  unaligned_back_memory (returned (unalignedCallee s) 1)
+
+theorem unaligned_step_chain {base s} (g : UnalignedStepGrants base s) :
+    let data := readBytes s.mem (s.readReg64 .x20) 128
+    contextChain (unalignedNext s) =
+      compressBlocks (contextChain s) (Crypto.Reference.SHA512Blocks.readBlocks data.toArray 1) := by
+  let v := unalignedCallee s
+  let w := returned v 1
+  have cursor := callCursor g
+  have ready := consume_stack_status g
+  have entry := BufferSite.unaligned.enter_effect (callStart s) cursor
+  have whole := unaligned_step_result g
+  have hash : hashAddress v = s.readReg64 .x19 := entry.context.trans ready.2.2.2.1
+  have data : (addresses v).data = s.readReg64 .x19 + 72#64 :=
+    entry.data.trans (congrArg (· + 72#64) ready.2.2.2.1)
+  have before := captured_block hash data
+    (fun i j => unaligned_callee_preserve g _ (contextApart (s.readReg64 .x19) i j))
+    (unaligned_callee_bytes g)
+  have result : Crypto.SHA512Blocks.ARM64.CompressionResult v w (argumentBlocks (snapshot v 1#64)) :=
+    (BufferSite.unaligned.subcall g.buffer cursor ready.2.1).result
+  exact chain_from_result whole.context (unaligned_next_memory s) hash before.1 before.2 result
+
+theorem unaligned_step_outside {base s} (g : UnalignedStepGrants base s) (p : Word)
+    (frame : 640 ≤ (p - (s.sp - 640#64)).toNat)
+    (chain : 64 ≤ (p - s.readReg64 .x19).toNat)
+    (buffer : 128 ≤ (p - (s.readReg64 .x19 + 72#64)).toNat) :
+    (unalignedNext s).mem.cells p = s.mem.cells p := by
+  have cursor := callCursor g
+  have regs := consume_stack_status g
+  have entry := BufferSite.unaligned.enter_effect (callStart s) cursor
+  have native := (BufferSite.unaligned.subcall g.buffer cursor regs.2.1).result
+  have stack : (unalignedCallee s).sp = s.sp := entry.stack.trans regs.1
+  have hash : hashAddress (unalignedCallee s) = s.readReg64 .x19 := entry.context.trans regs.2.2.2.1
+  have safeFrame : 640 ≤ (p - ((unalignedCallee s).sp - 640#64)).toNat := by rw [stack]; exact frame
+  have safeChain : 64 ≤ (p - hashAddress (unalignedCallee s)).toNat := by rw [hash]; exact chain
+  exact (congrArg (fun m : Arm64.Memory => m.cells p) (unaligned_next_memory s)).trans
+    ((native.outside p safeFrame safeChain).trans (unaligned_callee_preserve g p buffer))
+
+def unalignedBlocks (s : Arm64.State) (n : Nat) : List Crypto.Reference.SHA512Block.Block :=
+  (List.range n).flatMap fun i =>
+    Crypto.Reference.SHA512Blocks.readBlocks
+      (readBytes s.mem (s.readReg64 .x20 + BitVec.ofNat 64 (128 * i)) 128).toArray 1
+
+structure OutsideUnaligned (s : Arm64.State) (p : Word) : Prop where
+  frame : 640 ≤ (p - (s.sp - 640#64)).toNat
+  chain : 64 ≤ (p - s.readReg64 .x19).toNat
+  buffer : 128 ≤ (p - (s.readReg64 .x19 + 72#64)).toNat
+
+structure UnalignedRoundsView (s out : Arm64.State) (n : Nat) : Prop where
+  chain : contextChain out = compressBlocks (contextChain s) (unalignedBlocks s n)
+  stack : out.sp = s.sp
+  context : out.readReg64 .x19 = s.readReg64 .x19
+  source : out.readReg64 .x20 = s.readReg64 .x20 + BitVec.ofNat 64 (128 * n)
+  remaining : (out.readReg64 .x21).toNat = (s.readReg64 .x21).toNat - 128 * n
+  outside : ∀ p, OutsideUnaligned s p → out.mem.cells p = s.mem.cells p
+
+private theorem blocks_succ (s : Arm64.State) (n : Nat) :
+    unalignedBlocks s (n + 1) = unalignedBlocks s n ++ Crypto.Reference.SHA512Blocks.readBlocks
+      (readBytes s.mem (s.readReg64 .x20 + BitVec.ofNat 64 (128 * n)) 128).toArray 1 := by
+  simp [unalignedBlocks, List.range_succ]
+
+theorem unaligned_rounds_effect {base s} (n : Nat)
+    (admitted : ∀ i < n, UnalignedStepGrants base (unalignedRounds s i))
+    (payload : ∀ i < n, ∀ j : Fin 128,
+      OutsideUnaligned s (s.readReg64 .x20 + BitVec.ofNat 64 (128 * i) + BitVec.ofNat 64 j.val)) :
+    UnalignedRoundsView s (unalignedRounds s n) n := by
+  induction n with
+  | zero =>
+    exact ⟨rfl, rfl, rfl, (BitVec.add_zero _).symm, (Nat.sub_zero _).symm, fun _ _ => rfl⟩
+  | succ n ih =>
+    let mid := unalignedRounds s n
+    let out := unalignedNext mid
+    have past := ih (fun i h => admitted i (by omega)) (fun i h => payload i (by omega))
+    have plan := admitted n (by omega)
+    have step := unaligned_step_result plan
+    have common : readBytes mid.mem (mid.readReg64 .x20) 128 =
+        readBytes s.mem (s.readReg64 .x20 + BitVec.ofNat 64 (128 * n)) 128 := by
+      apply Vector.ext
+      intro j fit
+      apply UInt8.toBitVec_inj.mp
+      rw [readByte mid.mem _ 128 ⟨j, fit⟩, readByte s.mem _ 128 ⟨j, fit⟩]
+      have src : mid.readReg64 .x20 = _ := past.source
+      rw [src]
+      exact Crypto.ARM64.Imported.read8_of_cell _ (past.outside _ (payload n (by omega) ⟨j, fit⟩))
+    have digest := unaligned_step_chain plan
+    have chainEq : contextChain mid = _ := past.chain
+    rw [common, chainEq] at digest
+    have bytes : out.readReg64 .x20 = s.readReg64 .x20 + BitVec.ofNat 64 (128 * (n + 1)) := by
+      rw [show out.readReg64 .x20 = _ from step.source, show mid.readReg64 .x20 = _ from past.source,
+        Nat.mul_succ, BitVec.ofNat_add, BitVec.add_assoc]
+    have remaining : (out.readReg64 .x21).toNat = (s.readReg64 .x21).toNat - 128 * (n + 1) := by
+      rw [show (out.readReg64 .x21).toNat = _ from step.remainingNat,
+        show (mid.readReg64 .x21).toNat = _ from past.remaining]
+      omega
+    refine ⟨?_, step.stack.trans past.stack, step.context.trans past.context, bytes, remaining, ?_⟩
+    · rw [blocks_succ, Crypto.Reference.SHA512Blocks.compressBlocks, List.foldl_append]
+      exact digest
+    · intro p h
+      have phys : OutsideUnaligned mid p := by
+        refine ⟨?_, ?_, ?_⟩
+        · rw [show mid.sp = _ from past.stack]; exact h.frame
+        · rw [show mid.readReg64 .x19 = _ from past.context]; exact h.chain
+        · rw [show mid.readReg64 .x19 = _ from past.context]; exact h.buffer
+      exact (unaligned_step_outside plan p phys.frame phys.chain phys.buffer).trans (past.outside p h)
+
 end Crypto.SHA512Update.ARM64
