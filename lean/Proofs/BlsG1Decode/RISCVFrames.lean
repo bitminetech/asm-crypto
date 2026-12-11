@@ -102,6 +102,61 @@ theorem NativeRun.frame {P : Addr → Prop} {env : MemorySchedule P} {tick : Nat
     exact (ih (fun e h => outside e (List.mem_append_right _ h))).trans
       (segment_frame checked path p hold (fun e h => outside e (List.mem_append_left _ h)))
 
+theorem Projection.grants {α : Type} {project : _ → Option α} {width : α → Nat}
+    {apply : α → CPU → CPU} {observe : α → CPU → List Access}
+    (checked : Projection α project width apply observe) (op : α) (s : CPU) (p : Addr) :
+    (apply op s).mem.canWrite p 1 = s.mem.canWrite p 1 ∧
+      (s.mem.canRead p 1 = true → (apply op s).mem.canRead p 1 = true) := by
+  have aes (op : Crypto.AES128CTR.RISCV64.Op) :
+      (op.step s).mem.canWrite p 1 = s.mem.canWrite p 1 ∧
+        (s.mem.canRead p 1 = true → (op.step s).mem.canRead p 1 = true) := by
+    refine ⟨?_, op.keeps_read s p 1⟩
+    simp [Arm64.Memory.canWrite, Arm64.Memory.allPerm, op.permissions]
+  cases checked with
+  | aes => exact aes op
+  | poly => exact op.memory_grants s p 1
+  | scalar =>
+    cases op with
+    | core i => exact aes i
+    | shiftRight => exact ⟨rfl, id⟩
+  | exponent =>
+    cases op with
+    | core i => exact i.memory_grants s p 1
+    | shiftNibble => exact ⟨rfl, id⟩
+    | branchSigned branch off =>
+      simp only [Crypto.BlsFpPow.RISCV64.Op.step]
+      split <;> exact ⟨rfl, id⟩
+
+private theorem segment_grants {α : Type} {project : _ → Option α} {width : α → Nat}
+    {apply : α → CPU → CPU} {observe : α → CPU → List Access}
+    {P : Addr → Prop} {env : MemorySchedule P} {tick : Nat} {m n : Machine} {s t : CPU}
+    {events : List (List Access)} (checked : Projection α project width apply observe)
+    (run : OpSchedule project width apply observe env tick m s events n t) (p : Addr) (hold : P p) :
+    t.mem.canWrite p 1 = s.mem.canWrite p 1 ∧
+      (s.mem.canRead p 1 = true → t.mem.canRead p 1 = true) := by
+  induction run with
+  | nil => exact ⟨rfl, id⟩
+  | @cons tick m next final s out op ast events decoded projection step tail ih =>
+    have window : Crypto.ARM64.Imported.CellsOnRange (env.advance tick s) s.mem p 1 := by
+      intro j hj
+      have zero : j = 0 := by omega
+      simpa [zero] using (env.preserves tick s p hold).symm
+    have write := Crypto.ARM64.Imported.canWrite_cells_eq _ _ _ _ window
+    have read := Crypto.ARM64.Imported.canRead_cells_eq _ _ _ _ window
+    have opProof := checked.grants op (s.write (env.advance tick s)) p
+    exact ⟨ih.1.trans (opProof.1.trans write), fun before => ih.2 (opProof.2 (read.trans before))⟩
+
+theorem NativeRun.grants {P : Addr → Prop} {env : MemorySchedule P} {tick : Nat}
+    {m n : Machine} {s t : CPU} {events : List (List Access)} (run : NativeRun env tick m s events n t)
+    (p : Addr) (hold : P p) :
+    t.mem.canWrite p 1 = s.mem.canWrite p 1 ∧
+      (s.mem.canRead p 1 = true → t.mem.canRead p 1 = true) := by
+  induction run with
+  | nil => exact ⟨rfl, id⟩
+  | segment checked path rest ih =>
+    have here := segment_grants checked path p hold
+    exact ⟨ih.1.trans here.1, fun h => ih.2 (here.2 h)⟩
+
 #print axioms NativeRun.frame
 
 end Crypto.BlsG1Decode.RISCV64
