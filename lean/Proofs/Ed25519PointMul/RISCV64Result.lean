@@ -85,4 +85,3 @@ theorem serialResult {base : Addr} (c : Call base) :
 #print axioms serialResult
 
 end Crypto.Ed25519.PointMul.RISCV64
-

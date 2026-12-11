@@ -193,4 +193,3 @@ theorem exitPublic {base : Addr} {c d : Call base} (same : SamePublic c d)
   exact scalarReturn_observedPublic returnFlow (by decide +kernel)
 
 end Crypto.Ed25519.PointMul.RISCV64
-

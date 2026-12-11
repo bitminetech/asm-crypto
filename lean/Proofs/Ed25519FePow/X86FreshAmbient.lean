@@ -29,7 +29,7 @@ theorem LinkedForm.platform {i : Instr} (form : LinkedForm i) (s : Cpu) (live : 
       exact scalar_platform_frame _ s ⟨.bin .test .b (.reg .rax) (.imm 1#64), rfl⟩
     | roundBranch eq =>
       subst i
-      exact scalar_platform_frame _ s ⟨.branch .ge (-72#64), rfl⟩
+      exact scalar_platform_frame _ s ⟨.branch .ge (-109#64), rfl⟩
   | selectLimb eq =>
     subst i
     exact scalar_platform_frame _ s ⟨.shr .q (.reg .rax) 6#8, rfl⟩

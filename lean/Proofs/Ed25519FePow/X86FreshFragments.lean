@@ -1,4 +1,5 @@
 import Proofs.Ed25519FePow.X86FreshChild
+import Proofs.X25519Mul.X86Public
 
 namespace Crypto.Ed25519.FePow.X86_64
 

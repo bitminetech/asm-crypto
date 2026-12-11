@@ -112,4 +112,3 @@ theorem copiedFrame {base : Addr} (c : Call base) {s : CPU} (ready : LoopBoundar
   exact caller_outside_delta _ c.outputRAM.noWrap p outside
 
 end Crypto.Ed25519.PointMul.RISCV64
-

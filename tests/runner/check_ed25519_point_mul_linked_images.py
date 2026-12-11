@@ -12,8 +12,8 @@ from check_arm64_artifacts import require
 from check_bls_fp6_neg_linked_images import relink
 from check_bls_fp_sub_linked_images import chunks
 from check_ed25519_fe_pow_linked_images import call_targets
-from check_ed25519_point_add_linked_images import capture as capture_add
-from check_ed25519_point_double_linked_images import capture as capture_double
+from check_ed25519_point_add_linked_images import capture as capture_add, check as check_add
+from check_ed25519_point_double_linked_images import capture as capture_double, check as check_double
 from check_keccak_linked_images import sha256
 from check_kzg_fr_inverse_linked_images import code_at
 from check_x25519_add_linked_images import symbol
@@ -69,6 +69,10 @@ def check(build, nm="llvm-nm", root=ROOT, *, objdump="llvm-objdump", lld="ld.lld
           lld_link="lld-link", ld64="ld64.lld"):
     images = linux_images(build, nm, objdump)
     require((root / MODEL).read_text() == render(images), "Ed25519 point multiplication image differs from Lean")
+    child_evidence = {
+        "add": check_add(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64),
+        "double": check_double(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64),
+    }
     evidence = {}
     captures = {"add": capture_add, "double": capture_double}
     with TemporaryDirectory(prefix="asm-ed25519-point-mul-") as work:
@@ -101,6 +105,7 @@ def check(build, nm="llvm-nm", root=ROOT, *, objdump="llvm-objdump", lld="ld.lld
                         "relink_sha256": sha256(probe.read_bytes()),
                         "instructions_sha256": sha256(b"".join(instructions) + suffix),
                         "child_offsets": offsets,
+                        "children": {name: claims[profile] for name, claims in child_evidence.items()},
                     }
                     if system != "macos":
                         extension = ".exe" if system == "windows" else ""

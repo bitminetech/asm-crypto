@@ -66,4 +66,3 @@ theorem actualPaired {base : Addr} {c d : Call base} (same : SamePublic c d)
 #print axioms actualPaired
 
 end Crypto.Ed25519.PointMul.RISCV64
-

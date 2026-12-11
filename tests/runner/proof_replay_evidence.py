@@ -60,6 +60,11 @@ RECIPES = {
         "tests/runner/lean/ExpectedEd25519PointAdd.lean",
         "tests/runner/lean/CheckEd25519PointAddEqual.lean",
     ),
+    "ed25519-point-mul": (
+        "Proofs.Ed25519PointMul.AllEqual",
+        "tests/runner/lean/ExpectedEd25519PointMul.lean",
+        "tests/runner/lean/CheckEd25519PointMulEqual.lean",
+    ),
     "ed25519-fe-pow": (
         "Proofs.Ed25519FePow.AllEqual",
         "tests/runner/lean/Ed25519FePowVectors.lean",

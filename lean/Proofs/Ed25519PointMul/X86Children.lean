@@ -78,7 +78,7 @@ def doubleCall {base : Val} (c : Call base) {s t : Cpu} {events past}
   have input := layout.doubleIn
   have output := layout.doubleOut
   have link := layout.doubleReturn
-  
+
   have stack := c.childStack .double layout
   have internal {off bytes : Nat} (fit : off+bytes ≤ 1160) (positive : 0 < bytes) (p : Val)
       (inside : (slice (stackRegion c.cpu) off bytes).Contains p) :
@@ -95,7 +95,7 @@ def doubleCall {base : Val} (c : Call base) {s t : Cpu} {events past}
   have separate {off bytes : Nat} (fit : off+bytes ≤ 1160) (positive : 0 < bytes)
       (returnApart : off+bytes ≤ 712 ∨ 720 ≤ off)
       (inputApart : off+bytes ≤ Child.inputStart .double ∨ Child.inputStart .double + 128 ≤ off)
-      
+
       (p : Val) (inSlice : (slice (stackRegion c.cpu) off bytes).Contains p) :
       ¬PointDouble.X86_64.shared (doubleBase base) t p := by
     rintro (code | ⟨op, code⟩ | linkHit | inputHit)

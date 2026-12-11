@@ -92,4 +92,3 @@ theorem copyReplay {base : Addr} (c : Call base) {s : CPU} {prior : List (List A
     (c.permissions.preserved path.permissions) grant
 
 end Crypto.Ed25519.PointMul.RISCV64
-
