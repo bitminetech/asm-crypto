@@ -23,10 +23,10 @@ def constantAddr (base : Word) : Word := base + BitVec.ofNat 64 riscvModulusOffs
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 11000000 in
 theorem difference_effect (s : CPU) :
-    let diff := subLimbs (readLimbs s.mem (s.reg 11#5)) (readLimbs s.mem (s.reg 12#5))
+    let diff := subLimbs (readLimbs s.mem (s.reg 10#5)) (readLimbs s.mem (s.reg 11#5))
     let out := execute difference s
     accumulated out = diff.1 ∧ out.reg 7#5 = flagWord diff.2 ∧ out.mem = s.mem ∧
-      out.pc = s.pc + 108 ∧ out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+      out.pc = s.pc + 108 ∧ out.reg 12#5 = s.reg 12#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
   have zero : s.reg 0#5 = flagWord false := rfl
   simp (config := {decide := true}) [difference, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
@@ -39,7 +39,7 @@ theorem locate_effect (s : CPU) (borrow : Bool) (flag : s.reg 7#5 = flagWord bor
     let out := execute locate s
     accumulated out = accumulated s ∧ out.reg 11#5 = s.pc + BitVec.ofNat 64 (riscvModulusOffset - 108) ∧
       out.reg 7#5 = -flagWord borrow ∧ out.reg 29#5 = 0 ∧ out.mem = s.mem ∧
-      out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+      out.reg 12#5 = s.reg 12#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
   have zero : s.reg 0#5 = 0#64 := rfl
   simp (config := {decide := true}) [locate, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
@@ -65,7 +65,7 @@ theorem correction_effect (s : CPU) (borrow : Bool) (mask : s.reg 7#5 = -flagWor
     let m := readLimbs s.mem (s.reg 11#5)
     let out := execute correction s
     accumulated out = (if borrow then (addLimbs (accumulated s) m).1 else accumulated s) ∧
-      out.mem = s.mem ∧ out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
+      out.mem = s.mem ∧ out.reg 12#5 = s.reg 12#5 ∧ out.reg 1#5 = s.reg 1#5 ∧ out.reg 2#5 = s.reg 2#5 := by
   cases borrow <;>
     simp (config := {decide := true}) [correction, execute, scalar, Op.step,
       Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,

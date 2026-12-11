@@ -1,3 +1,4 @@
+import Reference.KzgFrSubEthLib
 import Proofs.KzgFrSub.Limbs
 
 open Crypto.Kzg.FrSub
@@ -17,5 +18,6 @@ private def vectors : List (Words × Words × Nat) :=
 
 example : vectors.all (fun (left, right, expected) =>
     referenceBytes (toLE 32 left.value) (toLE 32 right.value) == toLE 32 expected &&
+      reference (toLE 32 left.value) (toLE 32 right.value) == expected &&
       (subtractResidues left right modulusWords).value == expected) = true := by
   decide +kernel

@@ -88,14 +88,18 @@ private def establishesConstant (constantReg : BitVec 5) : Arm64.Instr → Bool
   | .adr false (.gpr r) _ => decide (r = constantReg)
   | _ => false
 
-private theorem transfer_never_reads_flags (constantReg : BitVec 5) (i : Arm64.Instr) (h : establishesConstant constantReg i) :
-    Crypto.AES128CTR.ARM64.needsFlags [i] = false := by
-  cases i <;> simp_all [establishesConstant, Crypto.AES128CTR.ARM64.needsFlags]
+private def resetsInput : Arm64.Instr → Bool
+  | .moveWide .W64 .MOVZ (.gpr r) _ _ => decide (r = 0#5)
+  | _ => false
 
-def checkPublic (constantReg : BitVec 5) : Bool → List Arm64.Instr → Bool
+private theorem transfer_never_reads_flags (constantReg : BitVec 5) (i : Arm64.Instr) (h : establishesConstant constantReg i = true ∨ resetsInput i = true) :
+    Crypto.AES128CTR.ARM64.needsFlags [i] = false := by
+  cases i <;> simp_all [establishesConstant, resetsInput, Crypto.AES128CTR.ARM64.needsFlags]
+
+private def checkPublic (constantReg : BitVec 5) : Bool → List Arm64.Instr → Bool
   | _, [] => true
   | constants, i :: tail =>
-      if establishesConstant constantReg i then
+      if establishesConstant constantReg i || resetsInput i then
         Crypto.AES128CTR.ARM64.checkPublicTransfer (publicArgsFor constantReg constants) (publicArgsFor constantReg true) i false &&
           checkPublic constantReg true tail
       else publicInstruction constantReg constants i && checkPublic constantReg constants tail
@@ -111,14 +115,16 @@ theorem trace_of_public_for {constantReg : BitVec 5} {img : Arm64.Program} {s t 
   | @step _ _ i _ _ _ _ _ restS ih =>
     cases walkT with
     | step _ _ _ restT =>
-      by_cases transfer : establishesConstant constantReg i
-      · simp only [checkPublic, if_pos transfer, Bool.and_eq_true] at checked
+      by_cases transfer : establishesConstant constantReg i = true ∨ resetsInput i = true
+      · simp only [checkPublic, Bool.or_eq_true_iff.mpr transfer, if_true, decide_true, Bool.and_eq_true] at checked
         obtain ⟨heads, after, _⟩ := Crypto.AES128CTR.ARM64.public_transfer (tail := [])
           same (fun h => by rw [transfer_never_reads_flags constantReg i transfer] at h; cases h) checked.1 restS.running restT.running
         exact congrArg₂ List.cons heads (ih restT after checked.2)
-      · simp only [checkPublic, if_neg transfer, Bool.and_eq_true] at checked
+      · have disabled : (establishesConstant constantReg i || resetsInput i) = false := Bool.eq_false_iff.mpr (fun h => transfer (Bool.or_eq_true_iff.mp h))
+        simp only [checkPublic, disabled, Bool.false_eq_true, if_false, Bool.and_eq_true] at checked
         obtain ⟨heads, after⟩ := public_step _ _ _ same checked.1 restS.running restT.running
         exact congrArg₂ List.cons heads (ih restT after checked.2)
+
 
 abbrev publicArgs (constants : Bool) : List (BitVec 5) := publicArgsFor 12 constants
 

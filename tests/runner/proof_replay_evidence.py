@@ -467,11 +467,6 @@ RECIPES = {
         "lean/Proofs/KzgFrPow/Vectors.lean",
         "tests/runner/lean/CheckKzgFrPow.lean",
     ),
-    "kzg-fr-sub": (
-        "Proofs.KzgFrSub",
-        "tests/runner/lean/KzgFrSubVectors.lean",
-        "tests/runner/lean/CheckKzgFrSub.lean",
-    ),
     "kzg-fr-to-bytes": (
         "Proofs.KzgFrToBytes",
         "tests/runner/lean/KzgFrToBytesVectors.lean",

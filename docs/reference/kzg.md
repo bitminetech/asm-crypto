@@ -633,61 +633,59 @@ The reference calls Ethereum EthLib's BLS12-381 `Fr` addition at revision `784bc
 
 ## Function `crypto_kzg_fr_sub`
 
-Computes a - b mod r (`Fr.sub`).
+Subtracts two canonical BLS12-381 scalar-field elements in Montgomery representation.
 
 ### Signature
 
 ```
-crypto_kzg_fr_sub(result, a, b) -> nothing
+crypto_kzg_fr_sub(a, b, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
 | `a` | input | `FrElement` |
 | `b` | input | `FrElement` |
+| `result` | output | `FrElement` |
+
+### Returns
+
+The full 64-bit status is `CRYPTO_OK` (0).
 
 ### Caller must
 
-- Supply canonical 32-byte little-endian Montgomery representatives of Fr elements.
-- Provide two readable input regions and a writable 32-byte result region. The result may alias either input.
+- Supply two readable, 8-byte-aligned 32-byte canonical little-endian Montgomery representatives. The two inputs may overlap.
+- Provide an independently writable, 8-byte-aligned 32-byte result disjoint from both inputs, the code, constants and stack.
+- Keep the call's borrowed memory valid and respect its shared and exclusive permissions for the invocation.
 
 ### Function does
 
-- Subtracts, then adds the modulus masked by the borrow bit.
-- Writes `result` last, so it may be `a` or `b`.
-
-### Function never
-
-- Branches or picks an address based on either field element.
-- Writes more than `result`.
-- Makes an OS call.
-
-### Confidentiality
-
-The input field elements are secret. The caller-visible result is their difference.
-The instruction trace depends on the public argument addresses and return linkage.
-
-### Reference
-
-- EthLib byte order for canonical Montgomery representatives. [Lean reference](../../lean/Reference/KzgFrSub.lean)
-
-### Proofs
-
-- `equal` proves modular subtraction, the ABI frame, the public instruction trace and the bound linked modulus. [ARM64 statement](../../lean/Proofs/KzgFrSub/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgFrSub/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrSub/RISCVEqual.lean)
+- Writes the exact canonical Montgomery representative of the difference and preserves both inputs.
+- Uses a public straight-line instruction and access trace. The operand bytes are secret and the result bytes are the only data output. The caller controls preparation, invocation timing and any disclosure of the result.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (the return address), 0 bytes on ARM64 and RISC-V.
+The leaf uses an 8-byte return slot on x86-64 and no stack memory on ARM64 or RV64GC.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `crypto_kzg_fr_sub`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `a`, `b`.
+- Symbol: `crypto_kzg_fr_sub`, local to the BLS12-381 object.
+- Convention: the core ABI on Linux, macOS and Windows. The full status is returned in the integer return register.
+- Argument order: `a`, `b`, `result`.
+
+### Reference
+
+The reference calls Ethereum EthLib's BLS12-381 `Fr` subtraction at revision `784bccaf1632af158cbe8fd7c056137cfd6c47b8`, with its little-endian codec. The proof checks that decoding the returned representative gives the EthLib subtraction of the decoded operands. [Lean reference](../../lean/Reference/KzgFrSubEthLib.lean)
+
+### Test vectors
+
+The direct suite checks borrow boundaries, zero, equal operands, seeded random operands and shared input storage against integer subtraction modulo the pinned scalar modulus. [Direct test](../../tests/runner/test_kzg_fr_sub_native.py)
+
+### Proofs
+
+`equal` starts in the original caller state and checks exact result bytes, the ABI frame, and the public trace under permitted interleavings. The linked checks bind the code and modulus on all thirteen baseline and accelerated profiles and resolve all eight production call sites. RV64GC checks Sail execution and system-register agreement. [Typed expected statement](../../tests/runner/lean/ExpectedKzgFrSub.lean)
 
 ## Function `crypto_kzg_fr_neg`
 

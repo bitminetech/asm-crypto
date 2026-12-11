@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind KZG scalar-field subtraction and its modulus to the seven rebuilt artifacts."""
+"""Bind BLS12-381 Fr subtraction and its modulus to the thirteen rebuilt profiles."""
 
 import argparse
 import json
@@ -13,16 +13,66 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_x25519_add_linked_images as binder
 from check_arm64_artifacts import require
-from check_bls_fp_neg_linked_images import chunks, elf_executable_bytes, relocs_at, signed
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = 'lean/Models/KzgFrSubImage.lean'
 LEAF = 'crypto_kzg_fr_sub'
-EXPORTED = 'crypto_bls_sk_to_pk'
-MEMBER = 'bls12381.o'
+EXPORTED = 'crypto_kzg_recover_cells_and_kzg_proofs'
+CALLERS = {
+    "crypto_kzg_fft": 1,
+    "crypto_kzg_evaluate": 2,
+    "crypto_kzg_quotient_in_domain": 2,
+    "crypto_kzg_proof_impl": 2,
+    "crypto_kzg_recover_cells_and_kzg_proofs": 1,
+}
 P = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001
 CONSTANT = P.to_bytes(32, 'little')
-LAYOUT = {'arm64': (183, 92), 'x86_64': (62, 98), 'riscv64': (243, 230)}
+LAYOUT = {'arm64': (183, 96), 'x86_64': (62, 100), 'riscv64': (243, 232)}
+
+
+def call_sites(path, isa, entry, nm, objdump):
+    """Require the four direct caller marks to reach the resolved native leaf."""
+    symbol_table = subprocess.check_output([nm, "-n", path], text=True)
+    symbols = {fields[-1].removeprefix("_"): int(fields[0], 16)
+               for row in symbol_table.splitlines()
+               if len(fields := row.split()) == 3 and fields[1].lower() == "t"}
+    sites = {}
+    opcode = {"x86_64": "callq?", "arm64": "bl", "riscv64": "jal"}[isa]
+    branch = re.compile(rf"^\s*([0-9a-f]+):\s+{opcode}\s+(?:ra,\s*)?(0x[0-9a-f]+)\b", re.M)
+    for caller, count in CALLERS.items():
+        first = symbols[caller]
+        stop = min(addr for name, addr in symbols.items() if addr > first and name.startswith("crypto_"))
+        asm = subprocess.check_output(
+            [objdump, "-d", "--no-show-raw-insn", f"--start-address={first:#x}",
+             f"--stop-address={stop:#x}", path], text=True)
+        calls = [int(match[1], 16) - first for match in branch.finditer(asm)
+                 if int(match[2], 16) == entry]
+        require(len(calls) == count, f"{path}: incorrect Fr subtraction call marks in {caller}")
+        sites[caller] = calls
+    return sites
+
+
+def signed(x, bits):
+    return x - 2**bits if x >= 2**(bits - 1) else x
+
+
+def chunks(path, entry, raw, isa, objdump):
+    stop = entry + len(raw)
+    output = subprocess.check_output(
+        [objdump, "-d", "--no-show-raw-insn", f"--start-address={entry:#x}",
+         f"--stop-address={stop:#x}", path], text=True)
+    offsets = []
+    for line in output.splitlines():
+        match = re.match(r"^\s*([a-f0-9]+):\s+\S", line)
+        if match:
+            address = int(match[1], 16)
+            if entry <= address < stop:
+                offsets.append(address - entry)
+    require(bool(offsets) and offsets[0] == 0, f"{path}: missing first instruction at {entry:#x}")
+    sized = [raw[a:b] for a, b in zip(offsets, offsets[1:] + [len(raw)])]
+    widths = {"arm64": range(4, 5), "riscv64": (2, 4), "x86_64": range(1, 16)}
+    require(all(len(insn) in widths[isa] for insn in sized), f"{path}: invalid {isa} instruction widths")
+    return sized
 
 
 def modulus_addresses(code, entry, isa):
@@ -54,6 +104,24 @@ def modulus_addresses(code, entry, isa):
     return hits[0]
 
 
+def elf_executable_bytes(path, address, width):
+    data = path.read_bytes()
+    require(data[:6] == b"\x7fELF\x02\x01", f"{path}: expected little-endian ELF64")
+    header = struct.unpack_from("<HHIQQQIHHHHHH", data, 16)
+    require(header[8] == 56, f"{path}: unexpected ELF program header width")
+    views = []
+    for i in range(header[9]):
+        pos = header[4] + i * header[8]
+        kind, flags, offset, va, _, extent, _, _ = struct.unpack_from("<IIQQQQQQ", data, pos)
+        if kind == 1 and va <= address and address + width <= va + extent:
+            require(flags & 7 == 5, f"{path}: expected a read-only executable segment")
+            start = offset + address - va
+            require(start + width <= len(data), f"{path}: executable mapping exceeds file size")
+            views.append(data[start:start + width])
+    require(len(views) == 1, f"{path}: expected a unique executable mapping at {address:#x}")
+    return views[0]
+
+
 def elf_constant(path, address):
     require(elf_executable_bytes(path, address, 32) == CONSTANT,
             f"{path}: incorrect linked modulus")
@@ -62,6 +130,23 @@ def elf_constant(path, address):
 def section_constant(reader, path, isa, address):
     require(reader(path, isa, address, 32, leaf="modulus table") == CONSTANT,
             f"{path}: modulus bytes differ")
+
+
+def relocs_at(path, entry, size, section, objdump):
+    in_text = False
+    result = []
+    for line in subprocess.check_output([objdump, '-r', path], text=True).splitlines():
+        hdr = re.fullmatch(r'RELOCATION RECORDS FOR \[([\w.]+)\]:', line)
+        if hdr:
+            in_text = hdr[1] == section
+        elif in_text and line and not line.startswith('OFFSET'):
+            match = re.fullmatch(r'([0-9a-f]+)\s+(\w+)\s+(\S+)', line)
+            require(match is not None,
+                    f"KZG Fr sub artifact mismatch: {(path, line)}")
+            pos = int(match[1], 16)
+            if entry <= pos < entry + size:
+                result.append((pos - entry, match[2], match[3]))
+    return result
 
 
 def proof_bytes(code, isa, os_name):
@@ -84,16 +169,18 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
     models = {}
     with TemporaryDirectory() as scratch:
         for isa, (machine, size) in LAYOUT.items():
-            for os_name in ('linux',) if isa == 'riscv64' else ('linux', 'macos', 'windows'):
-                target = f'{os_name}-{isa}'
-                directory = build / target
-                obj, arc = (directory / f for f in (MEMBER, 'libasm-crypto.a'))
+            platforms = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
+            variants = ("",) if isa == "riscv64" else ("", "-sha")
+            for os_name, variant in ((os, suffix) for os in platforms for suffix in variants):
+                target = f"{os_name}-{isa}{variant}"
+                directory = build / f"{os_name}-{isa}"
+                member = "bls12381x.o" if isa == "x86_64" and variant else "bls12381.o"
+                obj = directory / member
+                arc = directory / f"libasm-crypto{variant}.a"
                 archive = arc.read_bytes()
                 obj_contents = obj.read_bytes()
-                require(binder.archive_object(archive, MEMBER) == obj_contents,
-                        f"{target}: archive member differs from the built object")
                 export = ('_' if os_name == 'macos' else '') + EXPORTED
-                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), MEMBER)
+                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), member)
                 section = '__text' if os_name == 'macos' else '.text'
                 object_entry, _ = binder.symbol(obj, nm, leaf=LEAF)
                 object_text = bytes(binder.object_text(objdump, obj, section))
@@ -124,26 +211,34 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     require(sorted(relocs) == [(o, 'X86_64_RELOC_SIGNED', '_crypto_kzg_recover_cells_and_kzg_proofs')
                                               for o in fields],
                             f"{target}: unexpected Mach-O modulus relocations")
-                    target_off = None
+                    anchors = [int(parts[0], 16) for row in subprocess.check_output(
+                        [nm, '-n', obj], text=True).splitlines()
+                        if len(parts := row.split()) == 3 and parts[1:] == ['T', export]]
+                    require(len(anchors) == 1, f"{target}: expected one relocation target symbol")
+                    targets = [anchors[0] + struct.unpack_from('<i', object_text, object_entry+off)[0]
+                               for off in fields]
+                    target_off = targets[0]
+                    require(targets == list(range(target_off, target_off + 32, 8)),
+                            f"{target}: relocated reads do not cover the modulus limbs")
                 else:
-                    require(not relocs, f"{target}: unexpected code relocations: {relocs}")
+                    require(not relocs,
+                            f"KZG Fr sub artifact mismatch: {(target, relocs)}")
                     _, target_off = modulus_addresses(object_chunks, object_entry, isa)
-                if target_off is not None:
-                    require(object_text[target_off:target_off + 32] == CONSTANT,
-                            f"{target}: object modulus table differs")
+                require(object_text[target_off:target_off + 32] == CONSTANT,
+                        f"{target}: object modulus table differs")
                 probe = Path(scratch) / target
                 if os_name == 'linux':
                     argv = [lld, f'--entry={export}', '-Ttext=0x220000', '-o', probe, arc]
                     reader = lambda p: binder.loaded_code(p, machine, size, nm, leaf=LEAF)
                     constant_reader = elf_constant
-                    runner = directory / 'runner'
+                    runner = directory / f'runner{variant}'
                 elif os_name == 'windows':
                     cpu = {'arm64': 'arm64', 'x86_64': 'x64'}[isa]
                     argv = [lld_link, f'/machine:{cpu}', f'/entry:{export}', '/subsystem:console',
                             '/nodefaultlib', '/timestamp:0', '/debug:dwarf', f'/out:{probe}', arc]
                     reader = lambda p: binder.pe_code(p, isa, size, nm, leaf=LEAF)
                     constant_reader = lambda p, a: section_constant(binder.pe_code_at, p, isa, a)
-                    runner = directory / 'runner.exe'
+                    runner = directory / f'runner{variant}.exe'
                 else:
                     argv = [ld64, '-arch', isa, '-platform_version', 'macos', '12.0', '12.0',
                             '-no_uuid', '-e', export, '-u', export, '-o', probe, arc]
@@ -157,34 +252,36 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                         f"{target}: linked bytes differ from the object outside the validated relocations")
                 ref_off, constant_address = modulus_addresses(probe_chunks, linked_address, isa)
                 constant_reader(probe, constant_address)
+                marks = call_sites(probe, isa, linked_address, nm, objdump)
                 suffix = {}
                 if isa == "riscv64":
                     # The final compressed RET can fetch four bytes, without decoding the upper halfword.
                     obj_suffix = object_text[object_entry + size:object_entry + size + 2]
                     linked_suffix = elf_executable_bytes(probe, linked_address + size, 2)
-                    require(len(obj_suffix) == 2, f"{target}: object lacks the return fetch suffix")
-                    # Linker relaxation may change adjacent padding. The proof does not constrain its value.
+                    require(obj_suffix == bytes.fromhex("0100") and linked_suffix == bytes.fromhex("1300"),
+                            f"{target}: incorrect compressed return fetch suffix")
                     suffix["object_return_fetch_suffix"] = obj_suffix.hex()
                     suffix["relink_return_fetch_suffix"] = linked_suffix.hex()
                 if runner is not None:
                     actual_address, actual = reader(runner)
                     require(actual == linked,
-                            f"KZG scalar-field subtraction artifact mismatch: {(target, 'runner differs from relink')}")
+                            f"KZG Fr sub artifact mismatch: {(target, 'runner differs from relink')}")
+                    require(call_sites(runner, isa, actual_address, nm, objdump) == marks,
+                            f"{target}: runner caller marks differ")
                     _, actual_const = modulus_addresses(probe_chunks, actual_address, isa)
                     constant_reader(runner, actual_const)
                     if isa == "riscv64":
                         fetched = elf_executable_bytes(runner, actual_address + size, 2)
+                        require(fetched == linked_suffix, f"{target}: runner return fetch suffix differs")
                         suffix["runner_return_fetch_suffix"] = fetched.hex()
                 delta = constant_address - linked_address
-                if target_off is None:
-                    # Mach-O encodes the first reference as a signed text-section relocation.
-                    # The exact relink and the table at the same section-relative offset must agree.
-                    target_off = object_entry + delta
-                    require(object_text[target_off:target_off + 32] == CONSTANT,
-                            f"{target}: object modulus differs at the resolved offset")
                 require(models.setdefault(isa, (probe_chunks, delta)) == (probe_chunks, delta),
-                        f"{target}: native code or modulus placement differs across operating systems")
+                        f"{target}: native code or modulus placement differs across profiles")
                 outputs[target] = {
+                    'archive_member': member,
+                    'object_entry': object_entry,
+                    'relink_entry': linked_address,
+                    'call_sites': marks,
                     'archive_member_entry': index, 'object_sha256': binder.sha256(obj_contents),
                     'archive_sha256': binder.sha256(archive), 'relink_sha256': binder.sha256(probe.read_bytes()),
                     'code_sha256': binder.sha256(linked), 'modulus_delta': delta, 'first_reference_offset': ref_off,
@@ -204,6 +301,7 @@ def image_source(models):
         source.extend('  #[' + ', '.join(f'0x{b:02x}' for b in insn) + '],' for insn in code[:-1])
         source.append('  #[' + ', '.join(f'0x{b:02x}' for b in code[-1]) + ']')
         source.append(']')
+    source.extend(['', 'def riscvFetchSuffix : List UInt8 := [0x13, 0x00]'])
     return '\n'.join(source + ['', 'end Crypto.Kzg.FrSub', ''])
 
 
@@ -211,7 +309,7 @@ def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
           lld_link="lld-link", ld64="ld64.lld"):
     receipt, models = verify(build, nm, objdump, lld, lld_link, ld64)
     require((root / IMAGE).read_text(encoding="utf-8") == image_source(models),
-            "KZG scalar-field subtraction linked images differ from the checked Lean source")
+            "KZG Fr sub linked images differ from the checked Lean source")
     return receipt
 
 

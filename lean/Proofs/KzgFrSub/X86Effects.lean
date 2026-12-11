@@ -14,9 +14,9 @@ def limbsInRegisters (s : Cpu) : Words :=
   ⟨s.regs.get .rax, s.regs.get .rcx, s.regs.get .r8, s.regs.get .r9⟩
 
 def maskedInRegisters (s : Cpu) : Words :=
-  ⟨s.regs.get .rsi, s.regs.get .r10, s.regs.get .r11, s.regs.get .rdx⟩
+  ⟨s.regs.get .rdi, s.regs.get .r10, s.regs.get .r11, s.regs.get .rsi⟩
 
-def coreClobbered : List GPR := [.rdx, .rax, .rcx, .r8, .r9]
+def coreClobbered : List GPR := [.rsi, .rax, .rcx, .r8, .r9]
 
 private def borrowMask (borrow : Bool) : Word := if borrow then 18446744073709551615#64 else 0#64
 
@@ -37,9 +37,9 @@ private theorem subtract_self (word : Word) (borrow : Bool) : (subWord word word
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 7000000 in
 theorem difference_effect (s : Cpu) (live : s.ms = none) :
-    let result := subLimbs (readLimbs s.mem (s.regs.get .rsi)) (readLimbs s.mem (s.regs.get .rdx))
+    let result := subLimbs (readLimbs s.mem (s.regs.get .rdi)) (readLimbs s.mem (s.regs.get .rsi))
     let out := execute difference s
-    limbsInRegisters out = result.1 ∧ out.regs.get .rdx = borrowMask result.2 ∧
+    limbsInRegisters out = result.1 ∧ out.regs.get .rsi = borrowMask result.2 ∧
       out.rip = s.rip + 33#64 ∧ out.mem = s.mem ∧ out.ms = none ∧ ∀ r ∉ coreClobbered, out.regs.get r = s.regs.get r := by
   simp (config := {decide := true}) [difference, loadInputs, loadWord, execute,
     step_mov, step_sub_operand, step_sbb_operand, live, Op.lockIllegal, wellFormed2, Operand.isMem,
@@ -67,11 +67,11 @@ private theorem full_mask_left (w : Word) : 18446744073709551615#64 &&& w = w :=
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 7000000 in
 theorem constants_effect (base : Val) (s : Cpu) (live : s.ms = none)
-    (entry : s.rip = base + 33#64) (borrow : Bool) (mask : s.regs.get .rdx = borrowMask borrow) :
+    (entry : s.rip = base + 33#64) (borrow : Bool) (mask : s.regs.get .rsi = borrowMask borrow) :
     let out := execute constants s
     maskedInRegisters out = maskedWords (readLimbs s.mem (constantAddr base)) borrow ∧
       limbsInRegisters out = limbsInRegisters s ∧ out.mem = s.mem ∧ out.ms = none ∧
-      ∀ r ∉ ([.rsi, .r10, .r11, .rdx] : List GPR), out.regs.get r = s.regs.get r := by
+      ∀ r ∉ ([.rdi, .r10, .r11, .rsi] : List GPR), out.regs.get r = s.regs.get r := by
   cases borrow <;>
     simp (config := {decide := true}) [constants, execute, step_mov, step_and_reg_op, Live, Cpu.stopped, live,
       Op.lockIllegal, Operand.locked, Operand.isMem, wellFormed2, Cpu.readOperand, Cpu.writeOperand, Cpu.readMem,

@@ -33,15 +33,15 @@ private def corrected (s : CPU) : CPU := execute correction (addressed s)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6000000 in
 private theorem phases :
-    phaseChecked [11, 12] [] (lift difference) = true ∧
+    phaseChecked [10, 11] [] (lift difference) = true ∧
     phaseChecked [] [] (lift locate) = true ∧
     phaseChecked [11] [] (lift correction) = true ∧
-    phaseChecked [] [10] (lift stores) = true := by decide +kernel
+    phaseChecked [] [12] (lift stores) = true := by decide +kernel
 
 private theorem frames (s : CPU) :
     (addressed s).mem = s.mem ∧ (addressed s).reg 11#5 = constantAddr s.pc ∧
-    (corrected s).mem = s.mem ∧ (corrected s).reg 10#5 = s.reg 10#5 := by
-  let diff := subLimbs (readLimbs s.mem (s.reg 11#5)) (readLimbs s.mem (s.reg 12#5))
+    (corrected s).mem = s.mem ∧ (corrected s).reg 12#5 = s.reg 12#5 := by
+  let diff := subLimbs (readLimbs s.mem (s.reg 10#5)) (readLimbs s.mem (s.reg 11#5))
   obtain ⟨value, borrow, mem, pc, ptr, _⟩ := difference_effect s
   obtain ⟨_, addr, mask, carry, addressMem, addressPtr, _⟩ := locate_effect (reduced s) diff.2 borrow
   obtain ⟨_, correctionMem, correctionPtr, _⟩ := correction_effect (addressed s) diff.2 mask carry
@@ -56,16 +56,16 @@ private theorem frames (s : CPU) :
     correctionPtr.trans (addressPtr.trans ptr)⟩
 
 structure CallGrants (s : CPU) : Prop where
-  left : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 11#5 + BitVec.ofNat 64 off) .double).permitted s.mem = true
-  right : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 12#5 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  left : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 10#5 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  right : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (s.reg 11#5 + BitVec.ofNat 64 off) .double).permitted s.mem = true
   pool : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.read (constantAddr s.pc + BitVec.ofNat 64 off) .double).permitted s.mem = true
-  result : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.write (s.reg 10#5 + BitVec.ofNat 64 off) .double).permitted s.mem = true
+  result : ∀ off, off % 8 = 0 → off + 8 ≤ 32 → (Access.write (s.reg 12#5 + BitVec.ofNat 64 off) .double).permitted s.mem = true
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7000000 in
 theorem call_grants {s : CPU} (grants : CallGrants s) : DataGrants code s := by
   obtain ⟨pDiff, pLocate, pCorrect, pStore⟩ := phases
-  have input : Windows [11, 12] [] s := by
+  have input : Windows [10, 11] [] s := by
     refine ⟨?_, by simp⟩
     intro r member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
@@ -80,10 +80,10 @@ theorem call_grants {s : CPU} (grants : CallGrants s) : DataGrants code s := by
     subst r
     rw [(frames s).1, (frames s).2.1]
     exact grants.pool off align fit
-  have output : Windows [] [10] (corrected s) := by
+  have output : Windows [] [12] (corrected s) := by
     refine ⟨by simp, ?_⟩
     intro r member off align fit
-    have eq : r = 10#5 := by simpa using member
+    have eq : r = 12#5 := by simpa using member
     subst r
     rw [(frames s).2.2.1, (frames s).2.2.2]
     exact grants.result off align fit
@@ -93,9 +93,9 @@ theorem call_grants {s : CPU} (grants : CallGrants s) : DataGrants code s := by
 
 structure SamePublic (s t : CPU) : Prop where
   pc : s.pc = t.pc
-  left : s.reg 11#5 = t.reg 11#5
-  right : s.reg 12#5 = t.reg 12#5
-  output : s.reg 10#5 = t.reg 10#5
+  left : s.reg 10#5 = t.reg 10#5
+  right : s.reg 11#5 = t.reg 11#5
+  output : s.reg 12#5 = t.reg 12#5
   link : s.reg 1#5 = t.reg 1#5
   stack : s.reg 2#5 = t.reg 2#5
 
@@ -117,7 +117,7 @@ theorem public_trace {s t : CPU} (same : SamePublic s t) : observations code s =
   have afterCorrection : (corrected s).pc = (corrected t).pc := by rw [(phase_pcs s).2.2, (phase_pcs t).2.2, afterLocate]
   have first := phase_public pDiff (by decide +kernel) same.pc (by
     intro r member
-    change r ∈ ([11, 12] ++ [] : List Reg) at member
+    change r ∈ ([10, 11] ++ [] : List Reg) at member
     simp only [List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl
     exacts [same.left, same.right])
@@ -133,8 +133,8 @@ theorem public_trace {s t : CPU} (same : SamePublic s t) : observations code s =
     rw [(frames s).2.1, (frames t).2.1, same.pc])
   have fourth := phase_public pStore (by decide +kernel) afterCorrection (by
     intro r member
-    change r ∈ ([10] : List Reg) at member
-    have eq : r = 10#5 := by simpa using member
+    change r ∈ ([12] : List Reg) at member
+    have eq : r = 12#5 := by simpa using member
     subst r
     rw [(frames s).2.2.2, (frames t).2.2.2, same.output])
   simpa only [code, program, lift, List.map_append, List.append_assoc, Crypto.AES128CTR.RISCV64.observations_append,

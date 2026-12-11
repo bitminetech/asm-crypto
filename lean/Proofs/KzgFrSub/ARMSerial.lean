@@ -14,21 +14,21 @@ def constantAddr (s : Arm64.State) : Word :=
   s.pc + BitVec.ofNat 64 arm64ModulusOffset
 
 structure Operands (s : Arm64.State) : Prop where
-  left : ReadBlock s.mem (s.readReg64 .x1)
-  right : ReadBlock s.mem (s.readReg64 .x2)
+  left : ReadBlock s.mem (s.readReg64 .x0)
+  right : ReadBlock s.mem (s.readReg64 .x1)
   pool : ReadBlock s.mem (constantAddr s)
   poolValue : readLimbs s.mem (constantAddr s) = modulusWords
-  output : WriteBlock s.mem (s.readReg64 .x0)
+  output : WriteBlock s.mem (s.readReg64 .x2)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6000000 in
-private theorem loaded_pc (s : Arm64.State) (a : ReadBlock s.mem (s.readReg64 .x1))
-    (b : ReadBlock s.mem (s.readReg64 .x2)) :
+private theorem loaded_pc (s : Arm64.State) (a : ReadBlock s.mem (s.readReg64 .x0))
+    (b : ReadBlock s.mem (s.readReg64 .x1)) :
     (runDecoded armInputs s).pc = s.pc + 16#64 := by
   simp (config := {decide := true}) [armInputs, runDecoded, Arm64.execInstWithSvc,
     Arm64.execLdp, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned,
     Arm64.evalAddrMode, Arm64.Memory.readSized, Arm64.State.writeReg, Arm64.State.readReg,
-    Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
+    Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
     Arm64.Reg.x7, Arm64.Reg.x8, Arm64.Reg.x9, Arm64.Reg.x10, BitVec.add_assoc,
     a.first, a.second, a.third, a.fourth, b.first, b.second, b.third, b.fourth]
 
@@ -73,12 +73,12 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5000000 in
 theorem serial_effect (s : Arm64.State) (perm : Operands s) :
     let out := execute s
-    out.mem = writeLimbs s.mem (s.readReg64 .x0) (subtractResidues
-      (readLimbs s.mem (s.readReg64 .x1)) (readLimbs s.mem (s.readReg64 .x2))
+    out.mem = writeLimbs s.mem (s.readReg64 .x2) (subtractResidues
+      (readLimbs s.mem (s.readReg64 .x0)) (readLimbs s.mem (s.readReg64 .x1))
       modulusWords) ∧
-    out.status = s.status ∧ out.pc = s.readReg64 .lr ∧ out.sp = s.sp := by
-  let left := readLimbs s.mem (s.readReg64 .x1)
-  let right := readLimbs s.mem (s.readReg64 .x2)
+    out.status = s.status ∧ out.pc = s.readReg64 .lr ∧ out.sp = s.sp ∧ out.readReg64 .x0 = 0 := by
+  let left := readLimbs s.mem (s.readReg64 .x0)
+  let right := readLimbs s.mem (s.readReg64 .x1)
   let modulus := modulusWords
   let diff := subLimbs left right
   let inputs := runDecoded armInputs s
@@ -112,21 +112,21 @@ theorem serial_effect (s : Arm64.State) (perm : Operands s) :
     rw [correctedResult]
     cases borrow : diff.2 <;> simp [borrow, add_zero_words] <;> rfl
   have correctedMemory : corrected.mem = s.mem := correctionMem.trans (maskMem.trans (fetchMem.trans addressedMemory))
-  have outParams : corrected.readReg64 .x0 = s.readReg64 .x0 ∧ corrected.readReg64 .lr = s.readReg64 .lr := by
-    let keep : Nat → Bool := fun r => r == 0 || r == 30
+  have outParams : corrected.readReg64 .x2 = s.readReg64 .x2 ∧ corrected.readReg64 .lr = s.readReg64 .lr := by
+    let keep : Nat → Bool := fun r => r == 2 || r == 30
     have frame := decoded_register_frame keep body s (by decide +kernel)
-    have values := And.intro (frame.regs 0#5 (by decide)) (frame.regs 30#5 (by decide))
+    have values := And.intro (frame.regs 2#5 (by decide)) (frame.regs 30#5 (by decide))
     simpa only [body, run_append, corrected, masked, fetched, addressed, reduced, inputs] using values
-  have stores : WriteBlock corrected.mem (corrected.readReg64 .x0) := by
+  have stores : WriteBlock corrected.mem (corrected.readReg64 .x2) := by
     rw [correctedMemory, outParams.1]
     exact perm.output
-  obtain ⟨memory, active, pc, stack⟩ := finish_effect corrected stores
+  obtain ⟨memory, active, pc, stack, zero⟩ := finish_effect corrected stores
   rw [correctedMemory, outParams.1, finalResult] at memory
   have run : execute s = runDecoded armFinish corrected := by
     simp only [execute, code, run_append, corrected, masked, fetched, addressed, reduced, inputs]
   dsimp only
   rw [run]
   exact ⟨memory, active.trans (correctionStatus.trans (maskStatus.trans (fetchStatus.trans (locateStatus.trans (subStatus.trans initialStatus))))),
-    pc.trans outParams.2, stack.trans (correctionStack.trans (maskStack.trans (fetchStack.trans (locateStack.trans (subStack.trans initialStack)))))⟩
+    pc.trans outParams.2, stack.trans (correctionStack.trans (maskStack.trans (fetchStack.trans (locateStack.trans (subStack.trans initialStack))))), zero⟩
 
 end Crypto.Kzg.FrSub.ARM64

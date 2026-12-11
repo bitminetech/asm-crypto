@@ -19,10 +19,10 @@ def highRegs (s : Arm64.State) : Words :=
   ⟨s.readReg64 .x7, s.readReg64 .x8, s.readReg64 .x9, s.readReg64 .x10⟩
 
 def armInputs : List Arm64.Instr :=
-  [.ldp .W64 false .x3 .x4 (.Offset .x1 0),
-   .ldp .W64 false .x5 .x6 (.Offset .x1 16),
-   .ldp .W64 false .x7 .x8 (.Offset .x2 0),
-   .ldp .W64 false .x9 .x10 (.Offset .x2 16)]
+  [.ldp .W64 false .x3 .x4 (.Offset .x0 0),
+   .ldp .W64 false .x5 .x6 (.Offset .x0 16),
+   .ldp .W64 false .x7 .x8 (.Offset .x1 0),
+   .ldp .W64 false .x9 .x10 (.Offset .x1 16)]
 
 def locateModulus : List Arm64.Instr :=
   [.adr false .x12 (BitVec.ofNat 64 (arm64ModulusOffset - 36))]
@@ -32,8 +32,9 @@ def armModulus : List Arm64.Instr :=
    .ldp .W64 false .x9 .x10 (.Offset .x12 16)]
 
 def armFinish : List Arm64.Instr :=
-  [.stp .W64 .x3 .x4 (.Offset .x0 0),
-   .stp .W64 .x5 .x6 (.Offset .x0 16),
+  [.stp .W64 .x3 .x4 (.Offset .x2 0),
+   .stp .W64 .x5 .x6 (.Offset .x2 16),
+   .moveWide .W64 .MOVZ .x0 0 0,
    .ret .lr]
 
 def differences : List Arm64.Instr :=
@@ -121,15 +122,15 @@ theorem correct_registers (s : Arm64.State) :
 set_option maxHeartbeats 5000000 in
 set_option maxRecDepth 8192 in
 theorem load_inputs (s : Arm64.State)
-    (left : ReadBlock s.mem (s.readReg64 .x1)) (right : ReadBlock s.mem (s.readReg64 .x2)) :
+    (left : ReadBlock s.mem (s.readReg64 .x0)) (right : ReadBlock s.mem (s.readReg64 .x1)) :
     let out := runDecoded armInputs s
-    lowRegs out = readLimbs s.mem (s.readReg64 .x1) ∧
-    highRegs out = readLimbs s.mem (s.readReg64 .x2) ∧ out.mem = s.mem ∧ out.status = s.status ∧
+    lowRegs out = readLimbs s.mem (s.readReg64 .x0) ∧
+    highRegs out = readLimbs s.mem (s.readReg64 .x1) ∧ out.mem = s.mem ∧ out.status = s.status ∧
     out.sp = s.sp := by
   simp (config := {decide := true}) [armInputs, runDecoded, Arm64.execInstWithSvc,
     Arm64.execLdp, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned,
     Arm64.evalAddrMode, Arm64.Memory.readSized, Arm64.State.writeReg, Arm64.State.readReg,
-    Arm64.Reg.x1, Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
+    Arm64.Reg.x0, Arm64.Reg.x1, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
     Arm64.Reg.x7, Arm64.Reg.x8, Arm64.Reg.x9, Arm64.Reg.x10, trace_read_write_reg64,
     lowRegs, highRegs, readLimbs, BitVec.truncate_eq_setWidth, BitVec.add_assoc,
     left.first, left.second, left.third, left.fourth, right.first, right.second, right.third, right.fourth]
@@ -150,14 +151,15 @@ theorem load_modulus (s : Arm64.State) (read : ReadBlock s.mem (s.readReg64 .x12
 
 set_option maxHeartbeats 5000000 in
 set_option maxRecDepth 8192 in
-theorem finish_effect (s : Arm64.State) (write : WriteBlock s.mem (s.readReg64 .x0)) :
+theorem finish_effect (s : Arm64.State) (write : WriteBlock s.mem (s.readReg64 .x2)) :
     let out := runDecoded armFinish s
-    out.mem = writeLimbs s.mem (s.readReg64 .x0) (lowRegs s) ∧ out.status = s.status ∧
-    out.pc = s.readReg64 .lr ∧ out.sp = s.sp := by
+    out.mem = writeLimbs s.mem (s.readReg64 .x2) (lowRegs s) ∧ out.status = s.status ∧
+    out.pc = s.readReg64 .lr ∧ out.sp = s.sp ∧ out.readReg64 .x0 = 0 := by
   simp (config := {decide := true}) [armFinish, runDecoded, Arm64.execInstWithSvc,
     Arm64.execStp, Arm64.checkAddrSPAligned, Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned,
     Arm64.evalAddrMode, Arm64.Memory.writeSized, Arm64.State.readReg,
-    Arm64.Reg.x0, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
+    Arm64.Reg.x2, Arm64.Reg.x3, Arm64.Reg.x4, Arm64.Reg.x5, Arm64.Reg.x6,
+    Arm64.execMoveWide, Arm64.Reg.x0, Arm64.State.writeReg,
     writeLimbs, writeWords, wordAt, lowRegs, BitVec.add_assoc,
     write.first, write.second, write.third, write.fourth]
 

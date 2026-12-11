@@ -21,15 +21,15 @@ inductive Site where
 
 def siteAccess (base : Val) (s : Cpu) : Site → List DataAccess
   | .plain => []
-  | .left off => [⟨false, s.regs.get .rsi + BitVec.ofNat 64 off, 8⟩]
-  | .right off => [⟨false, s.regs.get .rdx + BitVec.ofNat 64 off, 8⟩]
+  | .left off => [⟨false, s.regs.get .rdi + BitVec.ofNat 64 off, 8⟩]
+  | .right off => [⟨false, s.regs.get .rsi + BitVec.ofNat 64 off, 8⟩]
   | .pool off => [⟨false, (base + BitVec.ofNat 64 x86ModulusOffset) + BitVec.ofNat 64 off, 8⟩]
-  | .store off => [⟨true, s.regs.get .rdi + BitVec.ofNat 64 off, 8⟩]
+  | .store off => [⟨true, s.regs.get .rdx + BitVec.ofNat 64 off, 8⟩]
   | .link => [⟨false, s.regs.get .rsp, 8⟩]
 
 def siteTable : List (Nat × (Instr × Site)) :=
-  [0, 3, 7, 11, 15, 18, 22, 26, 30, 33, 40, 47, 54, 57, 60, 63, 70, 73, 76, 79, 82, 85, 89, 93, 97].zip <|
-  program.zip [.left 0, .left 8, .left 16, .left 24, .right 0, .right 8, .right 16, .right 24, .plain, .pool 0, .pool 8, .pool 16, .plain, .plain, .plain, .pool 24, .plain, .plain, .plain, .plain, .store 0, .store 8, .store 16, .store 24, .link]
+  [0, 3, 7, 11, 15, 18, 22, 26, 30, 33, 40, 47, 54, 57, 60, 63, 70, 73, 76, 79, 82, 85, 89, 93, 97, 99].zip <|
+  program.zip [.left 0, .left 8, .left 16, .left 24, .right 0, .right 8, .right 16, .right 24, .plain, .pool 0, .pool 8, .pool 16, .plain, .plain, .plain, .pool 24, .plain, .plain, .plain, .plain, .store 0, .store 8, .store 16, .store 24, .plain, .link]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9000000 in
@@ -40,11 +40,11 @@ theorem site_sound (off : Nat) (i : Instr) (site : Site) (s : Cpu) (base : Val)
       | .left j | .right j => off < 30 ∧ j + 8 ≤ 32
       | .pool off | .store off => off + 8 ≤ 32
       | _ => True) := by
-  simp only [siteTable, program, difference, loadInputs, constants, correction, stores,
+  simp only [siteTable, program, difference, loadInputs, constants, correction, stores, clearStatus,
     List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.zip_cons_cons,
     List.zip_nil_right, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with
-    h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+    h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
   all_goals
     have ho := congrArg Prod.fst h
     have hi := congrArg (fun p => p.2.1) h
@@ -69,10 +69,10 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9000000 in
 theorem body_context (i : Instr) (mem : i ∈ body) (s : Cpu) (live : s.ms = none) :
     (step i s).ms = none ∧ ∀ r, keeps i r = true → (step i s).regs.get r = s.regs.get r := by
-  simp only [body, difference, loadInputs, constants, correction, stores, List.map_cons, List.map_nil,
+  simp only [body, difference, loadInputs, constants, correction, stores, clearStatus, List.map_cons, List.map_nil,
     List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at mem
   rcases mem with
-    eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
+    eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
   all_goals
     subst i
     refine ⟨?_, ?_⟩

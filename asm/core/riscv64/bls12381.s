@@ -3676,9 +3676,6 @@ END_FUNCTION crypto_bls_key_cache_fill
 .macro RMUL ra, oa, rb, ob, rc, oc
     C3      crypto_kzg_fr_mul, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
-.macro RSUB ra, oa, rb, ob, rc, oc
-    C3      crypto_kzg_fr_sub, \ra, \oa, \rb, \ob, \rc, \oc
-.endm
 
 /* The Fr element 1 (Montgomery form) at rd + od. Uses t2 to t6. */
 .macro SET_FR_ONE rd, od
@@ -3855,21 +3852,21 @@ LOCAL_FUNCTION crypto_kzg_fr_add
 END_FUNCTION crypto_kzg_fr_add
     .2byte 0x0001                         # pinned upper halfword of the compressed RET fetch
 
-/* crypto_kzg_fr_sub(result, a, b): a - b mod r, for a, b < r. result may be a or b. A leaf. */
+/* crypto_kzg_fr_sub(a, b, result): a - b mod r for a, b < r. Disjoint result; returns CRYPTO_OK. */
 LOCAL_FUNCTION crypto_kzg_fr_sub
     UNWIND_END_PROLOGUE
     li      t2, 0                           # the difference in a3 to a6, borrow t2
-    ld      a3, 0(a1)
-    ld      t1, 0(a2)
+    ld      a3, 0(a0)
+    ld      t1, 0(a1)
     SUBBORROW a3, t1, t2, t3, t5
-    ld      a4, 8(a1)
-    ld      t1, 8(a2)
+    ld      a4, 8(a0)
+    ld      t1, 8(a1)
     SUBBORROW a4, t1, t2, t3, t5
-    ld      a5, 16(a1)
-    ld      t1, 16(a2)
+    ld      a5, 16(a0)
+    ld      t1, 16(a1)
     SUBBORROW a5, t1, t2, t3, t5
-    ld      a6, 24(a1)
-    ld      t1, 24(a2)
+    ld      a6, 24(a0)
+    ld      t1, 24(a1)
     SUBBORROW a6, t1, t2, t3, t5
     neg     t2, t2                          # all ones on a borrow
     lla     a1, 940f                        # + (r and mask)
@@ -3886,10 +3883,11 @@ LOCAL_FUNCTION crypto_kzg_fr_sub
     ld      t1, 24(a1)
     and     t1, t1, t2
     ADDCARRY a6, t1, t4, t3
-    sd      a3, 0(a0)
-    sd      a4, 8(a0)
-    sd      a5, 16(a0)
-    sd      a6, 24(a0)
+    sd      a3, 0(a2)
+    sd      a4, 8(a2)
+    sd      a5, 16(a2)
+    sd      a6, 24(a2)
+    li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_kzg_fr_sub
 
@@ -4217,11 +4215,11 @@ LOCAL_FUNCTION crypto_kzg_fft
     slli    a2, t4, 5
     add     a2, s3, a2
     call    crypto_kzg_fr_mul
-    slli    a0, s9, 5                       # x[i2] = x[i1] - t
+    slli    a2, s9, 5                       # x[i2] = x[i1] - t
+    add     a2, s1, a2
+    slli    a0, s8, 5
     add     a0, s1, a0
-    slli    a1, s8, 5
-    add     a1, s1, a1
-    addi    a2, sp, KF_T
+    addi    a1, sp, KF_T
     call    crypto_kzg_fr_sub
     slli    a0, s8, 5                       # x[i1] = x[i1] + t
     add     a0, s1, a0
@@ -4911,10 +4909,10 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     li      t0, 4096
     bltu    s7, t0, 1b
     li      s7, 0
-3:  slli    a2, s7, 5
-    add     a0, s5, a2
-    mv      a1, s3
-    add     a2, s4, a2
+3:  slli    a1, s7, 5
+    add     a2, s5, a1
+    mv      a0, s3
+    add     a1, s4, a1
     call    crypto_kzg_fr_sub
     addi    s7, s7, 1
     li      t0, 4096
@@ -4946,9 +4944,11 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     sd      zero, EV_E+16(sp)
     sd      zero, EV_E+24(sp)
     C3      crypto_kzg_fr_pow, sp, EV_T, s3, 0, sp, EV_E
-    SET_FR_ONE sp, EV_E
-    RSUB    sp, EV_T, sp, EV_T, sp, EV_E
-    RMUL    sp, EV_ACC, sp, EV_ACC, sp, EV_T        # acc r / 4096
+    addi    a0, sp, EV_T
+    lla     a1, 940f+KZG_FR_RECORD_ONE
+    addi    a2, sp, EV_E
+    call    crypto_kzg_fr_sub
+    RMUL    sp, EV_ACC, sp, EV_ACC, sp, EV_E        # acc r / 4096
     addi    a0, sp, EV_T
     li      a1, 4096
     call    crypto_kzg_fr_from_u64
@@ -4956,6 +4956,11 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     RMUL    s1, 0, sp, EV_ACC, sp, EV_T
 5:  LEAVE   EV_SIZE
 END_FUNCTION crypto_kzg_evaluate
+
+/* Retain the checked linked placement of subsequent routines and the shared pool. */
+    .rept   15
+    c.nop
+    .endr
 
 /*
  * crypto_kzg_quotient_in_domain(result, z, poly, y, work): the quotient at the
@@ -4980,10 +4985,10 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     mv      a0, s5
     call    crypto_kzg_domain
     li      s8, 0
-1:  slli    a2, s8, 5
-    add     a0, s6, a2
-    mv      a1, s2
-    add     a2, s5, a2
+1:  slli    a1, s8, 5
+    add     a2, s6, a1
+    mv      a0, s2
+    add     a1, s5, a1
     call    crypto_kzg_fr_sub
     slli    a0, s8, 5
     add     a0, s6, a0
@@ -5003,10 +5008,10 @@ LOCAL_FUNCTION crypto_kzg_quotient_in_domain
     add     s9, s5, s9
     EQUAL   s9, 0, s2, 0, 32                # skip d_i = z
     beqz    t0, 3f
-    addi    a0, sp, QD_T
-    slli    a1, s8, 5
-    add     a1, s3, a1
-    mv      a2, s4
+    addi    a2, sp, QD_T
+    slli    a0, s8, 5
+    add     a0, s3, a0
+    mv      a1, s4
     call    crypto_kzg_fr_sub
     RMUL    sp, QD_T, sp, QD_T, s9, 0
     addi    a0, sp, QD_T
@@ -5054,16 +5059,16 @@ LOCAL_FUNCTION crypto_kzg_proof_impl
     li      s7, 0
 1:  slli    s8, s7, 5                       # p_i - y, and d_i - z
     li      t0, PI_SHIFT
-    add     a0, s4, t0
-    add     a0, a0, s8
-    add     a1, s2, s8
-    mv      a2, s6
+    add     a2, s4, t0
+    add     a2, a2, s8
+    add     a0, s2, s8
+    mv      a1, s6
     call    crypto_kzg_fr_sub
     li      t0, PI_DEN
-    add     a0, s4, t0
-    add     a0, a0, s8
-    add     a1, s4, s8
-    mv      a2, s3
+    add     a2, s4, t0
+    add     a2, a2, s8
+    add     a0, s4, s8
+    mv      a1, s3
     call    crypto_kzg_fr_sub
     addi    s7, s7, 1
     li      t0, 4096
@@ -6580,11 +6585,11 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     li      t0, RC_X
     add     a2, s4, t0
     call    crypto_kzg_fr_mul
-    slli    a0, s9, 5
-    add     a0, s8, a0
-    addi    a1, a0, -32
+    slli    a2, s9, 5
+    add     a2, s8, a2
+    addi    a0, a2, -32
     li      t0, RC_T + 32
-    add     a2, s4, t0
+    add     a1, s4, t0
     call    crypto_kzg_fr_sub
     addi    s9, s9, -1
     j       21b
