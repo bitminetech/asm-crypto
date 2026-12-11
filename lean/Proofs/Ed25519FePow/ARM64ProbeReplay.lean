@@ -13,7 +13,7 @@ private theorem powerProbe_exact :
       decodeAt powerProgram 96 = some variableShift ∧
       decodeAt powerProgram 100 = some skipProduct := by decide +kernel
 
-private theorem power_fetch (base : BitVec 64) (s : Arm64.State) (offset : Nat) (op : Arm64.Instr)
+theorem power_fetch (base : BitVec 64) (s : Arm64.State) (offset : Nat) (op : Arm64.Instr)
     (fits : offset < 2^64) (site : s.pc = base + BitVec.ofNat 64 offset)
     (decoded : decodeAt powerProgram offset = some op) :
     (powerProgram base).fetch s.pc = some op := by
