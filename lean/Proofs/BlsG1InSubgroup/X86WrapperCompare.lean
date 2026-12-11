@@ -27,7 +27,7 @@ theorem compare_decoded (adx : Bool) :
       (true,301) = (true,421) := by
   cases adx <;> decide +kernel
 
-private theorem compare_head (s : Cpu) (live : s.ms = none) :
+theorem compare_head (s : Cpu) (live : s.ms = none) :
     execute compareHead s = {s with
       regs := ((s.regs.set .rcx (s.regs.get .rsp + 288#64)).set .rdx
         (s.regs.get .rsp + 240#64)).set .rax 0

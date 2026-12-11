@@ -47,7 +47,7 @@ theorem Probe.decoded (p : Probe) (adx : Bool) :
       (true,p.start)) = (true,p.start + p.width + 44) := by
   cases p <;> cases adx <;> decide +kernel
 
-private theorem head_effect (p : Probe) (s : Cpu) (live : s.ms = none) :
+theorem Probe.head_effect (p : Probe) (s : Cpu) (live : s.ms = none) :
     execute p.head s = {s with
       regs := (s.regs.set .rcx (s.regs.get p.source + p.offset)).set .rax 0
       flags := Flags.logic .d 0 (s.oracle.bits s.oracle.cursor) s.flags
@@ -73,14 +73,14 @@ structure ProbeEffect (p : Probe) (s t : Cpu) : Prop where
 theorem Probe.effect (p : Probe) (s : Cpu) (live : s.ms = none) :
     ProbeEffect p s (execute p.code s) := by
   constructor
-  · simp (config := {decide := true}) [Probe.code,execute_append,head_effect _ _ live,fold_effect,
+  · simp (config := {decide := true}) [Probe.code,execute_append,p.head_effect _ live,fold_effect,
       reduceOne,Regs.get_set_same,Regs.get_set_ne,readLimbs,Words.orReduce,BitVec.add_assoc,BitVec.or_assoc,live]
-  · simp [Probe.code,execute_append,head_effect _ _ live,fold_effect,live]
+  · simp [Probe.code,execute_append,p.head_effect _ live,fold_effect,live]
   · intro r otherA otherC
-    simp [Probe.code,execute_append,head_effect _ _ live,fold_effect,live,
+    simp [Probe.code,execute_append,p.head_effect _ live,fold_effect,live,
       Regs.get_set_ne,Ne.symm otherA,Ne.symm otherC]
-  · simp [Probe.code,execute_append,head_effect _ _ live,fold_effect,live]
-  · simp [Probe.code,execute_append,head_effect _ _ live,fold_effect,live,BitVec.add_assoc]
+  · simp [Probe.code,execute_append,p.head_effect _ live,fold_effect,live]
+  · simp [Probe.code,execute_append,p.head_effect _ live,fold_effect,live,BitVec.add_assoc]
 
 #print axioms Probe.decoded
 #print axioms Probe.effect
