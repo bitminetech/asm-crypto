@@ -25,15 +25,15 @@ theorem frame_cells (s : Cpu) (b : Boundary s) (p : Val) (outside : ¬(saved s).
   exact congrArg (fun value => some (none, value)) bytes
 
 theorem prepared_effect_of (s : Cpu) (b : Boundary s) : Prepared s (prepared s) :=
-  prepared_effect s b.live b.outputValid b.sourceValid b.shares
+  prepared_effect s b.live b.outputValid b.sourceValid (Or.inr b.separate)
 
 structure CalleeReady (s : Cpu) : Prop where
-  target : (Crypto.BlsFp6Neg.X86_64.destination (child s)).base = highAddress (output s)
-  source : (Crypto.BlsFp6Neg.X86_64.left (child s)).base = highAddress (input s)
-  stack : Crypto.BlsFp6Neg.X86_64.stack (child s) = nestedStack s
-  link : Crypto.BlsFp6Neg.X86_64.outerLink (child s) = nestedLink s
-  modulusRegion : Crypto.BlsFp6Neg.X86_64.constants (child s) = constants s
-  boundary : Crypto.BlsFp6Neg.X86_64.Boundary (child s)
+  target : (Crypto.BlsFp6NegStandard.X86_64.destination (child s)).base = highAddress (output s)
+  source : (Crypto.BlsFp6NegStandard.X86_64.left (child s)).base = highAddress (input s)
+  stack : Crypto.BlsFp6NegStandard.X86_64.stack (child s) = nestedStack s
+  link : Crypto.BlsFp6NegStandard.X86_64.outerLink (child s) = nestedLink s
+  modulusRegion : Crypto.BlsFp6NegStandard.X86_64.constants (child s) = constants s
+  boundary : Crypto.BlsFp6NegStandard.X86_64.Boundary (child s)
   inputWords : Crypto.BlsFp6Neg.readFp6 (byteView (child s).mem) (highAddress (input s)) =
     Crypto.BlsFp6Neg.readFp6 (byteView s.mem) (highAddress (input s))
 
@@ -59,36 +59,36 @@ set_option maxHeartbeats 4000000 in
 theorem ready_callee (s : Cpu) (b : Boundary s) (head : Prepared s (prepared s)) :
     CalleeReady s := by
   let c := child s
-  have target : (Crypto.BlsFp6Neg.X86_64.destination c).base = highAddress (output s) :=
-    (called_register s.rip _ .rdi (by decide)).trans head.target
-  have source : (Crypto.BlsFp6Neg.X86_64.left c).base = highAddress (input s) :=
-    (called_register s.rip _ .rsi (by decide)).trans head.source
+  have target : (Crypto.BlsFp6NegStandard.X86_64.destination c).base = highAddress (output s) :=
+    (called_register s.rip _ .rsi (by decide)).trans head.target
+  have source : (Crypto.BlsFp6NegStandard.X86_64.left c).base = highAddress (input s) :=
+    (called_register s.rip _ .rdi (by decide)).trans head.source
   have sp : c.regs.get .rsp = (nestedLink s).base := by
     simp only [c, child, called, Regs.get_set_same, head.stack, nested_link_addr, BitVec.sub_sub]
     rfl
-  have stk : Crypto.BlsFp6Neg.X86_64.stack c = nestedStack s := by
-    simp only [Crypto.BlsFp6Neg.X86_64.stack, sp, nested_link_addr, nestedStack, stack, slice,
+  have stk : Crypto.BlsFp6NegStandard.X86_64.stack c = nestedStack s := by
+    simp only [Crypto.BlsFp6NegStandard.X86_64.stack, sp, nested_link_addr, nestedStack, stack, slice,
       BitVec.sub_sub, BitVec.add_zero]
     rfl
-  have link : Crypto.BlsFp6Neg.X86_64.outerLink c = nestedLink s := by
+  have link : Crypto.BlsFp6NegStandard.X86_64.outerLink c = nestedLink s := by
     change Region.mk (c.regs.get .rsp) 8 = _
     rw [sp]
     rfl
-  have modRegion : Crypto.BlsFp6Neg.X86_64.constants c = constants s := rfl
+  have modRegion : Crypto.BlsFp6NegStandard.X86_64.constants c = constants s := rfl
   have rawWords : readFp6 (byteView c.mem) (highAddress (input s)) = readFp6 (byteView s.mem) (highAddress (input s)) := by
     apply readFp6_agree _ _ _ (high_valid b.sourceValid)
     intro p inside
     apply child_cells s b head p
     · exact fun overlap => b.stackInput p ⟨overlap, held_high b.sourceValid inside⟩
-    · exact fun overlap => low_high_separate b.sourceValid b.shares p ⟨overlap, inside⟩
+    · exact fun overlap => low_high_separate b.sourceValid (Or.inr b.separate) p ⟨overlap, inside⟩
   have inputWords : Crypto.BlsFp6Neg.readFp6 (byteView c.mem) (highAddress (input s)) =
       Crypto.BlsFp6Neg.readFp6 (byteView s.mem) (highAddress (input s)) := by
     rw [readFp6_common (byteView c.mem), readFp6_common (byteView s.mem)]
     exact rawWords
-  have dstEq : Crypto.BlsFp6Neg.X86_64.destination c = high (output s) := by
+  have dstEq : Crypto.BlsFp6NegStandard.X86_64.destination c = high (output s) := by
     change Region.mk (output c) 288 = Region.mk (highAddress (output s)) 288
     exact congrArg (fun base => Region.mk base 288) target
-  have srcEq : Crypto.BlsFp6Neg.X86_64.left c = high (input s) := by
+  have srcEq : Crypto.BlsFp6NegStandard.X86_64.left c = high (input s) := by
     change Region.mk (input c) 288 = Region.mk (highAddress (input s)) 288
     exact congrArg (fun base => Region.mk base 288) source
   have modulo : readWords (byteView c.mem) (constants s).base = modulusWords := by
@@ -97,7 +97,7 @@ theorem ready_callee (s : Cpu) (b : Boundary s) (head : Prepared s (prepared s))
     intro p inside
     exact child_cells s b head p (fun overlap => b.stackConstants p ⟨overlap, inside⟩)
       (fun overlap => b.outputConstants p ⟨held_low overlap, inside⟩)
-  have linkWord : c.mem.readSize .q (Crypto.BlsFp6Neg.X86_64.outerLink c).base = resume s.rip :=
+  have linkWord : c.mem.readSize .q (Crypto.BlsFp6NegStandard.X86_64.outerLink c).base = resume s.rip :=
     called_return s.rip (prepared s)
   refine ⟨target, source, stk, link, modRegion, ?_, inputWords⟩
   constructor
@@ -129,12 +129,12 @@ theorem ready_callee (s : Cpu) (b : Boundary s) (head : Prepared s (prepared s))
   · rw [dstEq, link]
     exact fun p both => b.stackOutput p ⟨nested_link_in_stack s b p both.2, held_high b.outputValid both.1⟩
   · rw [dstEq, srcEq]
-    exact high_shares b.outputValid b.sourceValid b.shares
+    exact fun addr hit => b.separate addr ⟨held_high b.outputValid hit.1, held_high b.sourceValid hit.2⟩
   · intro i
     have canonical : (Crypto.BlsFp6Neg.readFp6 (byteView c.mem) (highAddress (input s))).canonical := by
       rw [inputWords]
       exact b.canonicalInput.2
-    change (readFp2 (byteView c.mem) (coefficientRegion (Crypto.BlsFp6Neg.X86_64.left c).base i).base).canonical
+    change (readFp2 (byteView c.mem) (coefficientRegion (Crypto.BlsFp6NegStandard.X86_64.left c).base i).base).canonical
     rw [source]
     obtain ⟨first, second, third⟩ := canonical
     fin_cases i

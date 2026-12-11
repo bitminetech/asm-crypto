@@ -2531,16 +2531,8 @@ LOCAL_FUNCTION crypto_bls_fp6_sub
     LEAVE   8
 END_FUNCTION crypto_bls_fp6_sub
 
-/* Conjugate upper coefficients, including exact in-place operation. */
-LOCAL_FUNCTION crypto_bls_fp12_conjugate_upper
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    C2      crypto_bls_fp2_neg_legacy, %rbx, 0, %rbp, 0
-    C2      crypto_bls_fp2_neg_legacy, %rbx, 96, %rbp, 96
-    C2      crypto_bls_fp2_neg_legacy, %rbx, 192, %rbp, 192
-    LEAVE   8
-END_FUNCTION crypto_bls_fp12_conjugate_upper
+/* Preserve downstream linked images at the removed helper. */
+    .space 79
 
 /*
  * crypto_bls_fp6_mul(result, a, b): a * b (Fp6.mul): with t_i = a_i b_i,
@@ -2677,15 +2669,8 @@ LOCAL_FUNCTION crypto_bls_fp12_mul
     LEAVE   M12_SIZE
 END_FUNCTION crypto_bls_fp12_mul
 
-/* crypto_bls_fp12_conjugate(result, a): (a0, -a1) (Fp12.conjugate). result may be a. */
-LOCAL_FUNCTION crypto_bls_fp12_conjugate
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    COPY    %rbx, 0, %rbp, 0, 288
-    C2      crypto_bls_fp12_conjugate_upper, %rbx, 288, %rbp, 288
-    LEAVE   8
-END_FUNCTION crypto_bls_fp12_conjugate
+/* Keep the layout of the routines that followed the old conjugation location. */
+    .space 565
 
 /*
  * crypto_bls_fp12_inverse(a, result): (a0 / n, -a1 / n), n = a0^2 - v a1^2
@@ -3091,7 +3076,7 @@ LOCAL_FUNCTION crypto_bls_final_exponentiation
     mov     %rdx, %r12                      /* work */
     lea     927f(%rip), %r13                /* |x|, |x| + 1, (|x| + 1) / 3 */
     C2      crypto_bls_fp12_inverse, %rbp, 0, %r12, FE_U        /* t = conj(f) / f */
-    C2      crypto_bls_fp12_conjugate, %r12, FE_T, %rbp, 0
+    C2      crypto_bls_fp12_conjugate, %rbp, 0, %r12, FE_T
     F12MUL  %r12, FE_T, %r12, FE_T, %r12, FE_U
     C2      crypto_bls_fp12_frobenius, %r12, FE_M, %r12, FE_T   /* m = frob(frob(t)) t */
     C2      crypto_bls_fp12_frobenius, %r12, FE_M, %r12, FE_M
@@ -3099,15 +3084,16 @@ LOCAL_FUNCTION crypto_bls_final_exponentiation
     C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r12, FE_M, %r13, 16   /* a = (m^((|x| + 1) / 3))^(|x| + 1) */
     C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_A, %r12, FE_U, %r13, 8
     C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r12, FE_A, %r13, 0    /* b = frob(a) conj(a^|x|) */
-    C2      crypto_bls_fp12_conjugate, %r12, FE_U, %r12, FE_U
+    /* FE_C is available until the next cyclotomic power. */
+    C2      crypto_bls_fp12_conjugate, %r12, FE_U, %r12, FE_C
     C2      crypto_bls_fp12_frobenius, %r12, FE_B, %r12, FE_A
-    F12MUL  %r12, FE_B, %r12, FE_B, %r12, FE_U
+    F12MUL  %r12, FE_B, %r12, FE_B, %r12, FE_C
     C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_U, %r12, FE_B, %r13, 0    /* c = (b^|x|)^|x| frob(frob(b)) conj(b) */
     C3      crypto_bls_fp12_cyclotomic_pow, %r12, FE_C, %r12, FE_U, %r13, 0
     C2      crypto_bls_fp12_frobenius, %r12, FE_U, %r12, FE_B
     C2      crypto_bls_fp12_frobenius, %r12, FE_U, %r12, FE_U
     F12MUL  %r12, FE_C, %r12, FE_C, %r12, FE_U
-    C2      crypto_bls_fp12_conjugate, %r12, FE_U, %r12, FE_B
+    C2      crypto_bls_fp12_conjugate, %r12, FE_B, %r12, FE_U
     F12MUL  %r12, FE_C, %r12, FE_C, %r12, FE_U
     F12MUL  %rbx, 0, %r12, FE_C, %r12, FE_M /* c m */
     LEAVE   8
@@ -3138,8 +3124,9 @@ END_FUNCTION crypto_bls_final_exponentiation
     mov     %r15, %rdx
     lea     PC_ML(%rbp), %rcx
     call    crypto_bls_miller_loop
-    C2      crypto_bls_fp12_conjugate, %rbp, PC_F, %rbp, PC_F
-    F12MUL  %rbp, PC_ACC, %rbp, PC_ACC, %rbp, PC_F
+    /* The Miller loop has finished reading the affine entries in PC_E. */
+    C2      crypto_bls_fp12_conjugate, %rbp, PC_F, %rbp, PC_E
+    F12MUL  %rbp, PC_ACC, %rbp, PC_ACC, %rbp, PC_E
     xor     %r15d, %r15d
 .endm
 LOCAL_FUNCTION crypto_bls_pairing_check
@@ -7400,3 +7387,14 @@ LOCAL_FUNCTION crypto_bls_fp6_neg
     C2      crypto_bls_fp2_neg, %rbx, 192, %rbp, 192
     LEAVE   8
 END_FUNCTION crypto_bls_fp6_neg
+
+/* Keep the call displacement identical with and without the ADX field routines. */
+/* crypto_bls_fp12_conjugate(a, result): (a0, -a1), with disjoint buffers. */
+LOCAL_FUNCTION crypto_bls_fp12_conjugate
+    ENTER   8
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
+    COPY    %rbx, 0, %rbp, 0, 288
+    C2      crypto_bls_fp6_neg, %rbp, 288, %rbx, 288
+    LEAVE   8
+END_FUNCTION crypto_bls_fp12_conjugate

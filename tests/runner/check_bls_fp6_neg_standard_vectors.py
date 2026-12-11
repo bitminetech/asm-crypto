@@ -22,7 +22,7 @@ def main():
     source = r"""
 typedef unsigned long long u64;
 extern u64 crypto_bls_fp6_neg(const u64 *, u64 *);
-extern void crypto_bls_fp12_conjugate(u64 *, const u64 *);
+extern u64 crypto_bls_fp12_conjugate(const u64 *, u64 *);
 extern u64 crypto_bls_fp12_inverse(const u64 *, u64 *);
 extern void crypto_bls_fp12_mul(u64 *, const u64 *, const u64 *);
 void crypto_sha256(void) { __builtin_trap(); }
@@ -35,29 +35,33 @@ static const u64 guard = 0xd9fb83aebbe2237cULL;
 
 static unsigned run(void) {
   for (unsigned row = 0; row < sizeof(vectors) / sizeof(vectors[0]); ++row) {
-    u64 input[38], output[38], conjugate[74], inPlace[74], fp12[74];
+    u64 input[38], output[38], conjugate[74], roundTrip[74], fp12[74];
     u64 inverse[74], product[72];
     inverse[0] = inverse[73] = guard;
     input[0] = input[37] = output[0] = output[37] = guard;
-    conjugate[0] = conjugate[73] = inPlace[0] = inPlace[73] = fp12[0] = fp12[73] = guard;
+    conjugate[0] = conjugate[73] = roundTrip[0] = roundTrip[73] = fp12[0] = fp12[73] = guard;
     for (unsigned i = 0; i < 36; ++i) {
       input[i + 1] = vectors[row].input[i];
       output[i + 1] = ~vectors[row].want[i];
       fp12[i + 1] = vectors[(row + 1) % VECTOR_COUNT].input[i];
       fp12[i + 37] = input[i + 1];
-      inPlace[i + 1] = fp12[i + 1];
-      inPlace[i + 37] = fp12[i + 37];
+      conjugate[i + 1] = ~fp12[i + 1];
+      conjugate[i + 37] = ~vectors[row].want[i];
+      roundTrip[i + 1] = ~fp12[i + 1];
+      roundTrip[i + 37] = ~fp12[i + 37];
     }
     if (crypto_bls_fp6_neg(input + 1, output + 1) != 0) return 1;
-    crypto_bls_fp12_conjugate(conjugate + 1, fp12 + 1);
-    crypto_bls_fp12_conjugate(inPlace + 1, inPlace + 1);
+    if (crypto_bls_fp12_conjugate(fp12 + 1, conjugate + 1) != 0 ||
+        crypto_bls_fp12_conjugate(conjugate + 1, roundTrip + 1) != 0) return 8;
     for (unsigned i = 0; i < 36; ++i) {
       if (input[i + 1] != vectors[row].input[i] ||
           output[i + 1] != vectors[row].want[i]) return 2;
-      if (conjugate[i + 1] != fp12[i + 1] ||
-          inPlace[i + 1] != fp12[i + 1] ||
+      if (fp12[i + 1] != vectors[(row + 1) % VECTOR_COUNT].input[i] ||
+          fp12[i + 37] != vectors[row].input[i] ||
+          conjugate[i + 1] != fp12[i + 1] ||
+          roundTrip[i + 1] != fp12[i + 1] ||
           conjugate[i + 37] != vectors[row].want[i] ||
-          inPlace[i + 37] != vectors[row].want[i]) return 3;
+          roundTrip[i + 37] != fp12[i + 37]) return 3;
     }
     if (crypto_bls_fp12_inverse(fp12 + 1, inverse + 1) != 0) return 5;
     crypto_bls_fp12_mul(product, fp12 + 1, inverse + 1);
@@ -67,7 +71,7 @@ static unsigned run(void) {
     if (input[0] != guard || input[37] != guard ||
         output[0] != guard || output[37] != guard ||
         conjugate[0] != guard || conjugate[73] != guard ||
-        inPlace[0] != guard || inPlace[73] != guard ||
+        roundTrip[0] != guard || roundTrip[73] != guard ||
         fp12[0] != guard || fp12[73] != guard) return 4;
   }
   return 0;

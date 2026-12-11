@@ -8214,18 +8214,93 @@
         "theorems": {
           "crypto_bls_fp12_conjugate": "Crypto.BlsFp12Conjugate.X86_64.bls_fp12_conjugate.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_conjugate"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_conjugate": "lean/Proofs/BlsFp12Conjugate/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_conjugate": "Crypto.BlsFp12Conjugate.ARM64.bls_fp12_conjugate.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_conjugate"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_conjugate": "lean/Proofs/BlsFp12Conjugate/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_conjugate": "Crypto.BlsFp12Conjugate.X86_64.bls_fp12_conjugate.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_conjugate"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_conjugate": "lean/Proofs/BlsFp12Conjugate/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_conjugate": "Crypto.BlsFp12Conjugate.ARM64.bls_fp12_conjugate.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_conjugate"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_conjugate": "lean/Proofs/BlsFp12Conjugate/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_conjugate": "Crypto.BlsFp12Conjugate.X86_64.bls_fp12_conjugate.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_conjugate"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_conjugate": "lean/Proofs/BlsFp12Conjugate/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_conjugate": "Crypto.BlsFp12Conjugate.ARM64.bls_fp12_conjugate.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp12_conjugate"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp12_conjugate": "lean/Proofs/BlsFp12Conjugate/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp12_conjugate": "Crypto.BlsFp12Conjugate.X86_64.bls_fp12_conjugate.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.BlsFp12Conjugate.reference",
+      "entry": "Crypto.BlsFp12Conjugate.ethlibReference",
       "modules": [
-        "lean/Reference/BlsFp12Conjugate.lean"
+        "lean/Reference/BlsFp12ConjugateEthLib.lean",
+        "lean/Reference/BlsFp12Mul.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp12.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "upstream_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Two consecutive Fp6 values with six canonical 48-byte little-endian Montgomery representatives per value"
     },
     "image": "lean/Models/BlsFp12ConjugateImage.lean",
     "artifact_check": "tests/runner/check_bls_fp12_conjugate_linked_images.py",
-    "runtime_binding": "The caller lends one readable 576-byte Fp12 input and a writable 576-byte result. An alias is included in the result\u2019s exclusive borrow. The loader binds the wrapper, one call to Fp6 negation, and the Fp2 and Fp code reached by that call on x86-64 and RV64. The active stack footprint is 192 bytes on x86-64, 96 bytes on ARM64 and 336 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s instruction-fetch suffix.",
+    "runtime_binding": "The caller supplies disjoint aligned 576-byte input and output. The loader binds the exact wrapper and standard Fp6 negation call across seven baseline and six accelerated profiles. The writable stack footprint is 192 bytes on x86-64, 96 bytes on ARM64 and 336 bytes on RV64. x86-64 adds an 8-byte shared incoming return slot. RV64 requires Sail RAM placement and each executable fetch suffix.",
     "expected_manifest_variable": "BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP12_CONJUGATE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp12-conjugate.json"

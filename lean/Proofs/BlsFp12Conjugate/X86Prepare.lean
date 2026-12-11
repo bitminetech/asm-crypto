@@ -5,15 +5,27 @@ namespace Crypto.BlsFp12Conjugate.X86_64
 
 open X86
 open Crypto.ChaCha20.X86_64 (fromReg execute)
-open Crypto.BlsFp2Neg.X86_64 (keepPointers remembered remember_effect lea_reg)
+open Crypto.BlsFp2Neg.X86_64 (move move_effect lea_reg)
 open Crypto.Poly1305.X86_64
   (execute_append callerEnter enteredCaller entered_caller_state caller_enter_execution callerStack)
 open Crypto.HMACSHA256.X86_64 (pushedMemory)
 open Crypto.X86_64 (byteView)
 
-def input (s : Cpu) := s.regs.get .rsi
-def output (s : Cpu) := s.regs.get .rdi
+def input (s : Cpu) := s.regs.get .rdi
+def output (s : Cpu) := s.regs.get .rsi
 def beforeCall : List Instr := prepare ++ copy ++ highArgs
+
+private def keepPointers : List Instr := [move .rbx .rsi, move .rbp .rdi]
+
+private def remembered (s : Cpu) : Cpu :=
+  {s with
+    regs := (s.regs.set .rbx (s.regs.get .rsi)).set .rbp (s.regs.get .rdi)
+    rip := s.rip + 6#64}
+
+private theorem remember_effect (s : Cpu) (live : s.ms = none) :
+    execute keepPointers s = remembered s := by
+  simp (config := {decide := true}) [execute, keepPointers, remembered, move_effect, live,
+    Regs.get_set_ne, BitVec.add_assoc]
 
 structure Entry (s t : Cpu) : Prop where
   source : src t = input s
@@ -42,11 +54,11 @@ theorem entry (s : Cpu) (live : s.ms = none) : Entry s (execute prepare s) := by
 
 private theorem high_args (s : Cpu) (live : s.ms = none) :
     let out := execute highArgs s
-    out.regs.get .rdi = highAddress (s.regs.get .rbx) ∧
-    out.regs.get .rsi = highAddress (s.regs.get .rbp) ∧ out.rip = s.rip + 14#64 ∧
+    out.regs.get .rsi = highAddress (s.regs.get .rbx) ∧
+    out.regs.get .rdi = highAddress (s.regs.get .rbp) ∧ out.rip = s.rip + 14#64 ∧
     out.mem = s.mem ∧ out.ms = none ∧ out.regs.get .rsp = s.regs.get .rsp := by
   simp only [highArgs, execute, List.foldl_cons, List.foldl_nil]
-  rw [lea_reg _ .rdi .rbx 288 7 live, lea_reg _ .rsi .rbp 288 7 (by exact live)]
+  rw [lea_reg _ .rdi .rbp 288 7 live, lea_reg _ .rsi .rbx 288 7 (by exact live)]
   simp (config := {decide := true}) [highAddress, Regs.get_set_ne, BitVec.add_assoc, live]
 
 structure Prepared (s t : Cpu) : Prop where

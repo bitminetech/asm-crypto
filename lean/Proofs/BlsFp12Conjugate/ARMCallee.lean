@@ -33,7 +33,7 @@ structure CalleeReady {base : Word} (c : Invocation base) : Prop where
   link : (called c.cpu).readReg64 .lr = base + 200#64
   stack : (called c.cpu).sp = stackBase c.cpu
   memory : (called c.cpu).mem = (prepared c.cpu).mem
-  boundary : Crypto.BlsFp6Neg.ARM64.Boundary (called c.cpu)
+  boundary : Crypto.BlsFp6NegStandard.ARM64.Boundary (called c.cpu)
   words : ∀ i : Fin 6, readWords (called c.cpu).mem (laneRegion (sourceAddr (called c.cpu)) i).base =
     readWords c.cpu.mem (laneRegion (highAddress (sourceAddr c.cpu)) i).base
 
@@ -44,8 +44,8 @@ theorem ready_callee {base : Word} (c : Invocation base) (p : Prepared c.cpu (pr
   obtain ⟨calleePC, link, inArgs, outArgs, stack, mem, live⟩ := call_target base (prepared c.cpu) atCall
   have src : sourceAddr (called c.cpu) = highAddress (sourceAddr c.cpu) := inArgs.trans p.source
   have dst : targetAddr (called c.cpu) = highAddress (targetAddr c.cpu) := outArgs.trans p.target
-  have table : Crypto.BlsFp6Neg.ARM64.table (called c.cpu) = modulusRegion base := by
-    unfold Crypto.BlsFp6Neg.ARM64.table modulusRegion
+  have table : Crypto.BlsFp6NegStandard.ARM64.table (called c.cpu) = modulusRegion base := by
+    unfold Crypto.BlsFp6NegStandard.ARM64.table modulusRegion
     rw [show (called c.cpu).pc = calleeAddr base from calleePC]
   have words (i : Fin 6) : readWords (called c.cpu).mem (laneRegion (sourceAddr (called c.cpu)) i).base =
       readWords c.cpu.mem (laneRegion (highAddress (sourceAddr c.cpu)) i).base := by
@@ -73,7 +73,7 @@ theorem ready_callee {base : Word} (c : Invocation base) (p : Prepared c.cpu (pr
     exact high_shares c.targetValid c.sourceValid c.shares
   · rw [table]
     exact c.modulusValid
-  · change (fullRegion (targetAddr (called c.cpu))).Disjoint (Crypto.BlsFp6Neg.ARM64.table (called c.cpu))
+  · change (fullRegion (targetAddr (called c.cpu))).Disjoint (Crypto.BlsFp6NegStandard.ARM64.table (called c.cpu))
     rw [dst, table]
     exact fun address both => c.outputModulus address ⟨held_high c.targetValid both.1, both.2⟩
   · rw [table, show (called c.cpu).mem = (prepared c.cpu).mem from mem, ← c.modulus]

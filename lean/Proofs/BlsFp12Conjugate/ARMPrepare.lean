@@ -8,8 +8,8 @@ open Crypto.ARM64.Imported (runDecoded addWithCarry64_add)
 open Crypto.Poly1305.ARM64 (addImm run_append routineImage checkStraightLine call_state)
 open Crypto.HMACSHA256.ARM64 (frameMem enter_code enteredState restoreCode writeWords_canRead writeWords_canWrite)
 
-def sourceAddr (s : Arm64.State) := s.readReg64 .x1
-def targetAddr (s : Arm64.State) := s.readReg64 .x0
+def sourceAddr (s : Arm64.State) := s.readReg64 .x0
+def targetAddr (s : Arm64.State) := s.readReg64 .x1
 def stackBase (s : Arm64.State) := s.sp - 96#64
 def beforeCall : List Arm64.Instr := prepare ++ copy ++ highArgs
 

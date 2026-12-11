@@ -42,19 +42,15 @@ private theorem serial_high (s : Cpu) (ready : CalleeReady s)
   exact done.words
 
 set_option maxRecDepth 12000 in
-theorem serial_value (s : Cpu) (b : Boundary s) (p : Prepared s (prepared s))
+theorem serial_words (s : Cpu) (b : Boundary s) (p : Prepared s (prepared s))
     (ready : CalleeReady s) (done : Fp6Outcome (child s) (afterNeg s)) (fin : SerialABI s) :
-    (readLimbs (byteView (complete s).mem) (output s)).values =
-      reference (readLimbs (byteView s.mem) (input s)).bytes := by
+    readLimbs (byteView (complete s).mem) (output s) =
+      conjugated (readLimbs (byteView s.mem) (input s)) := by
   rw [fin.memory]
-  simp only [readLimbs, Limbs.values, Limbs.bytes, reference]
+  simp only [readLimbs, conjugated]
   rw [readFp6_common (byteView (afterNeg s).mem), readFp6_common (byteView (afterNeg s).mem),
     readFp6_common (byteView s.mem), readFp6_common (byteView s.mem)]
   rw [serial_low s b p ready done, serial_high s ready done]
-  have valid : (readFp6 (byteView s.mem) (highAddress (input s))).canonical := by
-    rw [← readFp6_common]
-    exact b.canonicalInput.2
-  exact conjugate_values _ _ valid
 
 theorem serial_outside (s : Cpu) (b : Boundary s) (p : Prepared s (prepared s))
     (ready : CalleeReady s) (done : Fp6Outcome (child s) (afterNeg s)) (fin : SerialABI s)

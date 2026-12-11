@@ -1,5 +1,5 @@
 import Proofs.BlsFp12Conjugate.X86Path
-import Proofs.BlsFp6Neg.X86Trace
+import Proofs.BlsFp6NegStandard.X86Trace
 import Proofs.BlsG1Neg.X86CopyTrace
 
 namespace Crypto.BlsFp12Conjugate.X86_64
@@ -11,7 +11,7 @@ open Crypto.AES128CTR.X86_64 (observations observations_append ctrAccesses
   caller_enter_public caller_return_public)
 open Crypto.P256.ModAdd.X86_64 (Replay)
 open Crypto.HMACSHA256.X86_64 (returnCode)
-open Crypto.BlsFp2Neg.X86_64 (keepPointers move move_effect lea_reg)
+open Crypto.BlsFp2NegStandard.X86_64 (keepPointers move move_effect lea_reg)
 open Crypto.Poly1305.X86_64 (callerEnter enteredCaller caller_enter_execution entered_caller_state execute_append)
 
 set_option maxRecDepth 18000
@@ -49,7 +49,7 @@ private theorem copy_observations {s : Cpu} {ops : List Instr} (shape : ops.all 
 private theorem prepare_public {s t : Cpu} (pc : s.rip = t.rip)
     (sp : s.regs.get .rsp = t.regs.get .rsp) (ls : s.ms = none) (lt : t.ms = none) :
     observations prepare s = observations prepare t := by
-  let ops : List Instr := [move .rbx .rdi, move .rbp .rsi,
+  let ops : List Instr := [move .rbx .rsi, move .rbp .rdi,
     ⟨.lea .q .rcx (fromReg .rbp 0), 4⟩, ⟨.lea .q .rdx (fromReg .rbx 0), 3⟩]
   change observations (callerEnter 8#64 4 ++ ops) s = observations (callerEnter 8#64 4 ++ ops) t
   rw [observations_append, observations_append, caller_enter_public 8#64 4 pc sp ls lt,
@@ -58,11 +58,11 @@ private theorem prepare_public {s t : Cpu} (pc : s.rip = t.rip)
       observations ops u = observations ops v := by
     have publicPrefix (w : Cpu) (live : w.ms = none) :
         observations ops w =
-          [(w.rip, move .rbx .rdi, []), (w.rip + 3#64, move .rbp .rsi, []),
+          [(w.rip, move .rbx .rsi, []), (w.rip + 3#64, move .rbp .rdi, []),
            (w.rip + 6#64, ⟨.lea .q .rcx (fromReg .rbp 0), 4⟩, []),
            (w.rip + 10#64, ⟨.lea .q .rdx (fromReg .rbx 0), 3⟩, [])] := by
       simp only [ops, observations]
-      rw [move_effect _ .rbx .rdi live, move_effect _ .rbp .rsi (by exact live),
+      rw [move_effect _ .rbx .rsi live, move_effect _ .rbp .rdi (by exact live),
         lea_reg _ .rcx .rbp 0 4 (by exact live)]
       simp only [BitVec.add_assoc]
       rfl
@@ -96,10 +96,10 @@ private theorem prefix_public {s t : Cpu} (bs : Boundary s) (bt : Boundary t) (s
   have p : Entry s u := entry s bs.live
   have q : Entry t v := entry t bt.live
   have one : Copied u (execute copy u) 36 := copy_prefix u p.live (p.target ▸ low_valid bs.outputValid) (p.source ▸ low_valid bs.sourceValid)
-    (by rw [p.target, p.source]; exact bs.shares.imp_right (fun sep addr both =>
+    (by rw [p.target, p.source]; exact (Or.inr bs.separate).imp_right (fun sep addr both =>
       sep addr ⟨held_low both.1, held_low both.2⟩)) 36 (by decide)
   have two : Copied v (execute copy v) 36 := copy_prefix v q.live (q.target ▸ low_valid bt.outputValid) (q.source ▸ low_valid bt.sourceValid)
-    (by rw [q.target, q.source]; exact bt.shares.imp_right (fun sep addr both =>
+    (by rw [q.target, q.source]; exact (Or.inr bt.separate).imp_right (fun sep addr both =>
       sep addr ⟨held_low both.1, held_low both.2⟩)) 36 (by decide)
   simp only [beforeCall, observations_append, execute_append]
   change (observations prepare s ++ observations copy u) ++ observations highArgs (execute copy u) =
@@ -112,16 +112,16 @@ attribute [local irreducible] prepared
 
 private theorem child_public {s t : Cpu} (same : SamePublic s t)
     (hs : Prepared s (prepared s)) (ht : Prepared t (prepared t)) :
-    Crypto.BlsFp6Neg.X86_64.SamePublic (child s) (child t) := by
+    Crypto.BlsFp6NegStandard.X86_64.SamePublic (child s) (child t) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · change calleeAddr s.rip = calleeAddr t.rip
     rw [same.pc]
   · simp only [child, called, Regs.get_set_same, hs.stack, ht.stack, same.sp]
   · have source (w : Cpu) : output (child w) = output (prepared w) :=
-      called_register w.rip (prepared w) .rdi (by decide)
+      called_register w.rip (prepared w) .rsi (by decide)
     exact (source s).trans (hs.target.trans ((congrArg highAddress same.dst).trans ((source t).trans ht.target).symm))
   · have source (w : Cpu) : input (child w) = input (prepared w) :=
-      called_register w.rip (prepared w) .rsi (by decide)
+      called_register w.rip (prepared w) .rdi (by decide)
     exact (source s).trans (hs.source.trans ((congrArg highAddress same.src).trans ((source t).trans ht.source).symm))
   · change (child s).mem.readSize .q ((child s).regs.get .rsp) =
       (child t).mem.readSize .q ((child t).regs.get .rsp)
@@ -143,7 +143,7 @@ theorem public_trace {s t : Cpu} {a b : Authority} {x y : Trace}
     exact prefix_public bs bt same
   have branch : x.branch = y.branch := by
     simp only [one.branch, two.branch, callEvent, hs.pc, ht.pc, hs.stack, ht.stack, same.pc, same.sp]
-  have inner := Crypto.BlsFp6Neg.X86_64.public_trace one.inner two.inner ls.boundary lt.boundary
+  have inner := Crypto.BlsFp6NegStandard.X86_64.public_trace one.inner two.inner ls.boundary lt.boundary
     (child_public same hs ht)
   have finish : x.suffix = y.suffix := by
     rw [Replay.observation one.finish fragments.2.2, Replay.observation two.finish fragments.2.2]

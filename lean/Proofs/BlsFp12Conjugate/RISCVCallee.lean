@@ -1,5 +1,5 @@
 import Proofs.BlsFp12Conjugate.RISCVPrepare
-import Proofs.BlsFp6Neg.RISCVReturn
+import Proofs.BlsFp6NegStandard.RISCVReturn
 
 namespace Crypto.BlsFp12Conjugate.RISCV64
 
@@ -21,7 +21,7 @@ structure Boundary (s : CPU) : Prop where
   outputValid : (destination s).Valid
   stackValid : (stack s).Valid
   constantsValid : (constants s).Valid
-  shares : output s = input s ∨ (destination s).Disjoint (left s)
+  separate : (destination s).Disjoint (left s)
   stackInput : (stack s).Disjoint (left s)
   stackOutput : (stack s).Disjoint (destination s)
   stackConstants : (stack s).Disjoint (constants s)
@@ -58,11 +58,11 @@ theorem child_cells (s : CPU) (b : Boundary s) (head : Prepared s) (p : Addr)
     (spilled_cells s b p (fun h => outsideStack (outer_inside s b h)))
 
 structure CalleeReady (s : CPU) : Prop where
-  source : Crypto.BlsFp6Neg.RISCV64.left (child s) = high (input s)
-  target : Crypto.BlsFp6Neg.RISCV64.destination (child s) = high (output s)
-  stack : Crypto.BlsFp6Neg.RISCV64.stack (child s) = nestedStack s
-  constants : Crypto.BlsFp6Neg.RISCV64.constants (child s) = constants s
-  boundary : Crypto.BlsFp6Neg.RISCV64.Boundary (child s)
+  source : Crypto.BlsFp6NegStandard.RISCV64.left (child s) = high (input s)
+  target : Crypto.BlsFp6NegStandard.RISCV64.destination (child s) = high (output s)
+  stack : Crypto.BlsFp6NegStandard.RISCV64.stack (child s) = nestedStack s
+  constants : Crypto.BlsFp6NegStandard.RISCV64.constants (child s) = constants s
+  boundary : Crypto.BlsFp6NegStandard.RISCV64.Boundary (child s)
   words : Crypto.BlsFp6Neg.readFp6 (child s).mem (highAddress (input s)) =
     Crypto.BlsFp6Neg.readFp6 s.mem (highAddress (input s))
 
@@ -73,21 +73,21 @@ private theorem even_offset (x : Addr) {n : Nat} (h : x.toNat % 2 = 0) (he : n %
 
 set_option maxHeartbeats 3500000 in
 theorem ready_callee (s : CPU) (b : Boundary s) (p : Prepared s) : CalleeReady s := by
-  have source : Crypto.BlsFp6Neg.RISCV64.left (child s) = high (input s) := by
-    change Region.mk ((child s).reg 11#5) 288 = Region.mk (highAddress (input s)) 288
-    rw [child_reg s 11#5 (by decide)]
-    exact congrArg (fun addr => Region.mk addr 288) p.source
-  have target : Crypto.BlsFp6Neg.RISCV64.destination (child s) = high (output s) := by
-    change Region.mk ((child s).reg 10#5) 288 = Region.mk (highAddress (output s)) 288
+  have source : Crypto.BlsFp6NegStandard.RISCV64.left (child s) = high (input s) := by
+    change Region.mk ((child s).reg 10#5) 288 = Region.mk (highAddress (input s)) 288
     rw [child_reg s 10#5 (by decide)]
+    exact congrArg (fun addr => Region.mk addr 288) p.source
+  have target : Crypto.BlsFp6NegStandard.RISCV64.destination (child s) = high (output s) := by
+    change Region.mk ((child s).reg 11#5) 288 = Region.mk (highAddress (output s)) 288
+    rw [child_reg s 11#5 (by decide)]
     exact congrArg (fun addr => Region.mk addr 288) p.target
-  have stk : Crypto.BlsFp6Neg.RISCV64.stack (child s) = nestedStack s := by
-    simp only [Crypto.BlsFp6Neg.RISCV64.stack, child_reg s 2#5 (by decide), p.stack,
+  have stk : Crypto.BlsFp6NegStandard.RISCV64.stack (child s) = nestedStack s := by
+    simp only [Crypto.BlsFp6NegStandard.RISCV64.stack, child_reg s 2#5 (by decide), p.stack,
       savedBase, nestedStack, slice, stack, BitVec.sub_sub]
     change Region.mk (s.reg 2#5 - (112#64 + 224#64)) 224 = Region.mk (s.reg 2#5 - 336#64 + 0#64) 224
     rw [show 112#64 + 224#64 = 336#64 by decide, BitVec.add_zero]
-  have table : Crypto.BlsFp6Neg.RISCV64.constants (child s) = constants s := by
-    simp only [Crypto.BlsFp6Neg.RISCV64.constants, Crypto.BlsFp6Neg.RISCV64.calleeAddr,
+  have table : Crypto.BlsFp6NegStandard.RISCV64.constants (child s) = constants s := by
+    simp only [Crypto.BlsFp6NegStandard.RISCV64.constants, Crypto.BlsFp6NegStandard.RISCV64.calleeAddr,
       constants, child_pc s p]
   have words : Crypto.BlsFp6Neg.readFp6 (child s).mem (highAddress (input s)) =
       Crypto.BlsFp6Neg.readFp6 s.mem (highAddress (input s)) := by
@@ -95,13 +95,13 @@ theorem ready_callee (s : CPU) (b : Boundary s) (p : Prepared s) : CalleeReady s
     apply readFp6_agree _ _ _ (high_valid b.sourceValid)
     intro addr inside
     exact child_cells s b p addr (fun hit => b.stackInput addr ⟨hit, held_high b.sourceValid inside⟩)
-      (fun hit => low_high_separate b.sourceValid b.shares addr ⟨hit, inside⟩)
+      (fun hit => low_high_separate b.sourceValid (.inr b.separate) addr ⟨hit, inside⟩)
   refine ⟨source, target, stk, table, ?_, words⟩
   constructor
   · rw [child_pc s p, calleeAddr]
-    have imm : BitVec.ofInt 64 riscvReferenceDelta = BitVec.ofNat 64 (2 ^ 64 - 1248) := by decide +kernel
+    have imm : BitVec.ofInt 64 riscvReferenceDelta = BitVec.ofNat 64 32128 := by decide +kernel
     rw [imm]
-    exact even_offset s.pc b.evenPC (by decide : (2^64 - 1248) % 2 = 0)
+    exact even_offset s.pc b.evenPC (by decide : 32128 % 2 = 0)
   · rw [child_link s p]
     exact even_offset s.pc b.evenPC (by decide : 70 % 2 = 0)
   · rw [target]; exact high_valid b.outputValid
@@ -117,7 +117,7 @@ theorem ready_callee (s : CPU) (b : Boundary s) (p : Prepared s) : CalleeReady s
   · rw [target, table]
     exact fun addr hit => b.outputConstants addr ⟨held_high b.outputValid hit.1, hit.2⟩
   · rw [target, source]
-    exact high_shares b.outputValid b.sourceValid b.shares
+    exact fun addr both => b.separate addr ⟨held_high b.outputValid both.1, held_high b.sourceValid both.2⟩
   · intro lane
     rw [source]
     have canon : (Crypto.BlsFp6Neg.readFp6 (child s).mem (highAddress (input s))).canonical := by

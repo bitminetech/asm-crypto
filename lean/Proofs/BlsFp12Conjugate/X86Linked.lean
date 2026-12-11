@@ -1,5 +1,5 @@
 import Proofs.BlsFp12Conjugate.X86Entry
-import Proofs.BlsFp6Neg.X86Replay
+import Proofs.BlsFp6NegStandard.X86Replay
 import Proofs.AES128CTR.X86FrameTrace
 
 namespace Crypto.BlsFp12Conjugate.X86_64
@@ -16,7 +16,7 @@ open Crypto.Keccak256 (byteLength)
 
 inductive Image where
   | wrapper
-  | inner (image : Crypto.BlsFp6Neg.X86_64.Image)
+  | inner (image : Crypto.BlsFp6NegStandard.X86_64.Image)
 
 def Image.decoder : Image → Array UInt8 → Option Instr
   | .wrapper => Crypto.P256.ModAdd.X86_64.decodeChunk
@@ -34,7 +34,7 @@ def Image.address (s : Cpu) : Image → Val
 
 inductive CallSite where
   | outer
-  | inner (site : Crypto.BlsFp6Neg.X86_64.CallSite)
+  | inner (site : Crypto.BlsFp6NegStandard.X86_64.CallSite)
 
 def CallSite.image : CallSite → Image
   | .outer => .wrapper
@@ -70,7 +70,7 @@ theorem call_cert (site : CallSite) :
     decodeAt site.image.decoder site.image.bytes site.siteOffset = some site.code ∧ site.siteOffset < 2 ^ 64 := by
   cases site with
   | outer => decide +kernel
-  | inner site => exact Crypto.BlsFp6Neg.X86_64.call_cert site
+  | inner site => exact Crypto.BlsFp6NegStandard.X86_64.call_cert site
 
 private theorem call_step (site : CallSite) (start curr : Cpu) (live : curr.ms = none)
     (pc : curr.rip = site.image.address start + BitVec.ofNat 64 site.siteOffset)
@@ -80,9 +80,9 @@ private theorem call_step (site : CallSite) (start curr : Cpu) (live : curr.ms =
   | outer => exact call_effect start.rip curr live pc address
   | inner site =>
     cases site with
-    | outer lane => exact Crypto.BlsFp6Neg.X86_64.call_effect (calleeAddr start.rip) lane curr live pc address
+    | outer lane => exact Crypto.BlsFp6NegStandard.X86_64.call_effect (calleeAddr start.rip) lane curr live pc address
     | inner upper =>
-      exact Crypto.BlsFp2Neg.X86_64.call_effect (Crypto.BlsFp6Neg.X86_64.calleeAddr (calleeAddr start.rip)) upper curr live pc address
+      exact Crypto.BlsFp2NegStandard.X86_64.call_effect (Crypto.BlsFp6NegStandard.X86_64.calleeAddr (calleeAddr start.rip)) upper curr live pc address
 
 inductive Path (start : Cpu) (authority : Authority) : Cpu → List Event → Cpu → Prop where
   | nil (s : Cpu) : Path start authority s [] s
@@ -234,13 +234,13 @@ theorem Path.scheduled {start s t : Cpu} {a : Authority} {events : List Event} (
     exact tail
 
 private theorem image_address (start child : Cpu) (target : child.rip = calleeAddr start.rip)
-    (image : Crypto.BlsFp6Neg.X86_64.Image) :
+    (image : Crypto.BlsFp6NegStandard.X86_64.Image) :
     (Image.inner image).address start = image.address child := by
-  cases image <;> simp [Image.address, childStart, Crypto.BlsFp6Neg.X86_64.Image.address, target]
+  cases image <;> simp [Image.address, childStart, Crypto.BlsFp6NegStandard.X86_64.Image.address, target]
 
 theorem Placed.for_child {start child curr : Cpu} {a : Authority}
     (mapped : Placed start curr a) (target : child.rip = calleeAddr start.rip) :
-    Crypto.BlsFp6Neg.X86_64.Placed child curr a := by
+    Crypto.BlsFp6NegStandard.X86_64.Placed child curr a := by
   constructor
   · intro image
     simpa only [Image.bytes, image_address start child target image] using mapped.image (.inner image)
@@ -249,7 +249,7 @@ theorem Placed.for_child {start child curr : Cpu} {a : Authority}
 
 theorem Path.child {start child curr out : Cpu} {a : Authority} {events : List Event}
     (target : child.rip = calleeAddr start.rip)
-    (nested : Crypto.BlsFp6Neg.X86_64.Path child a curr events out) : Path start a curr events out := by
+    (nested : Crypto.BlsFp6NegStandard.X86_64.Path child a curr events out) : Path start a curr events out := by
   induction nested with
   | nil => exact .nil _
   | segment image front _ ih =>
@@ -258,10 +258,10 @@ theorem Path.child {start child curr out : Cpu} {a : Authority} {events : List E
   | @call curr out events site live fetch pc canonical grants rest ih =>
     have stable : (CallSite.inner site).entered start curr = site.entered child curr := by
       cases site <;> simp [CallSite.entered, CallSite.link, CallSite.target, childStart,
-        Crypto.BlsFp6Neg.X86_64.CallSite.entered, Crypto.BlsFp6Neg.X86_64.CallSite.link,
-        Crypto.BlsFp6Neg.X86_64.CallSite.target, target]
+        Crypto.BlsFp6NegStandard.X86_64.CallSite.entered, Crypto.BlsFp6NegStandard.X86_64.CallSite.link,
+        Crypto.BlsFp6NegStandard.X86_64.CallSite.target, target]
     have dest : (CallSite.inner site).target start = site.target child := by
-      cases site <;> simp [CallSite.target, childStart, Crypto.BlsFp6Neg.X86_64.CallSite.target, target]
+      cases site <;> simp [CallSite.target, childStart, Crypto.BlsFp6NegStandard.X86_64.CallSite.target, target]
     exact .call (.inner site) live
       (by simpa only [CallSite.image, CallSite.code, Image.bytes, Image.decoder, image_address start child target site.image] using fetch)
       (by simpa only [CallSite.image, CallSite.siteOffset, image_address start child target site.image] using pc)

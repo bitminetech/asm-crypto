@@ -1,5 +1,5 @@
 import Proofs.BlsFp12Conjugate.RISCVSerial
-import Proofs.BlsFp6Neg.RISCVRun
+import Proofs.BlsFp6NegStandard.RISCVRun
 
 namespace Crypto.BlsFp12Conjugate.RISCV64
 
@@ -56,7 +56,7 @@ private theorem start_path (s : CPU) (placed : Placed s s) (allowed : Permission
   let allocated := runDecoded allocate s
   have atEntry : s.pc = Image.addr s .wrapper + BitVec.ofNat 64 0 := by simp [Image.addr]
   have reserve := Path.one placed .wrapper checked_fragments.1 atEntry (no_windows wrapper_accesses.1)
-  obtain ⟨pc, sp⟩ := Crypto.BlsFp2Neg.RISCV64.after_allocate s
+  obtain ⟨pc, sp⟩ := Crypto.BlsFp2NegStandard.RISCV64.after_allocate s
   have atSpill : allocated.pc = Image.addr s .wrapper + BitVec.ofNat 64 2 := pc
   have spill := Path.one (reserve.keeps_placed placed) .wrapper checked_fragments.2.1 atSpill
     (sized_phase_grants (stack_writes (reserve.keeps_permissions allowed) sp) wrapper_accesses.2.1)
@@ -72,7 +72,7 @@ theorem copy_effect (s : CPU) (b : Boundary s) (p : Entered s) (n : Nat) (fits :
     CopyEffect (entered s) (runCopy (entered s) n) n := by
   apply copy_prefix_effect _ p.count (p.target ▸ low_valid b.outputValid) (p.source ▸ low_valid b.sourceValid) _ n fits
   rw [p.target, p.source]
-  exact b.shares.imp_right (fun sep addr hit => sep addr ⟨held_low hit.1, held_low hit.2⟩)
+  exact (Or.inr b.separate).imp_right (fun sep addr hit => sep addr ⟨held_low hit.1, held_low hit.2⟩)
 
 private theorem copy_path (s : CPU) (b : Boundary s) (p : Entered s)
     (placed : Placed s (entered s)) (allowed : Permissions s (entered s)) (n : Nat) (fits : n ≤ 36) :
@@ -115,7 +115,7 @@ private theorem copy_path (s : CPU) (b : Boundary s) (p : Entered s)
     exact previous.append single
 
 private theorem callee_permissions (s : CPU) (ready : CalleeReady s) (allowed : Permissions s (child s)) :
-    Crypto.BlsFp6Neg.RISCV64.Permissions (child s) (child s) := by
+    Crypto.BlsFp6NegStandard.RISCV64.Permissions (child s) (child s) := by
   constructor
   · rw [ready.source]
     intro off align fit
@@ -152,14 +152,14 @@ private theorem end_path {s curr : CPU} (placed : Placed s curr) (allowed : Perm
 
 def observation (s : CPU) : List (List Access) :=
   observations prepare s ++ loopObservations (entered s) 36 ++ observations highArgs (copied s) ++
-  observations [call] (prepared s) ++ Crypto.BlsFp6Neg.RISCV64.observation (child s) ++
+  observations [call] (prepared s) ++ Crypto.BlsFp6NegStandard.RISCV64.observation (child s) ++
   observations ((callerLeave 0).map Op.core) (afterNeg s)
 
 set_option maxHeartbeats 7500000 in
 theorem run (s : CPU) (b : Boundary s) (placed : Placed s s) (allowed : Permissions s s) :
     Path s s (observation s) (complete s) := by
   have ent := entered_effect s
-  have prep := prepare_effect s b.outputValid b.sourceValid b.shares ent
+  have prep := prepare_effect s b.outputValid b.sourceValid (Or.inr b.separate) ent
   have ready := ready_callee s b prep
   have done := after_neg s ready
   have start := start_path s placed allowed
@@ -176,7 +176,7 @@ theorem run (s : CPU) (b : Boundary s) (placed : Placed s s) (allowed : Permissi
     (no_windows wrapper_accesses.2.2.2.1)
   have throughCall : Path s s _ (child s) := throughArgs.append branch
   have atChild := child_pc s prep
-  have nested := Crypto.BlsFp6Neg.RISCV64.run _ ready.boundary ((throughCall.keeps_placed placed).for_child atChild)
+  have nested := Crypto.BlsFp6NegStandard.RISCV64.run _ ready.boundary ((throughCall.keeps_placed placed).for_child atChild)
     (callee_permissions s ready (throughCall.keeps_permissions allowed))
   have throughNested := throughCall.append (Path.child atChild nested)
   have ending := end_path (throughNested.keeps_placed placed) (throughNested.keeps_permissions allowed)

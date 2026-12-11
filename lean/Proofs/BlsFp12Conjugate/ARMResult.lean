@@ -50,28 +50,24 @@ private theorem serial_high {base : Word} {c : Invocation base} (ready : CalleeR
   rw [done.memory]
   change readWords
     (Crypto.BlsFp6Neg.writePrefix (called c.cpu).mem (targetAddr (called c.cpu))
-      (Crypto.BlsFp6Neg.ARM64.laneAnswer (called c.cpu)) 6) (laneRegion (targetAddr (called c.cpu)) i).base =
+      (Crypto.BlsFp6NegStandard.ARM64.laneAnswer (called c.cpu)) 6) (laneRegion (targetAddr (called c.cpu)) i).base =
     fromInput i
   have valid : (Crypto.BlsFp6Neg.fullRegion (targetAddr (called c.cpu))).Valid :=
     ready.boundary.destination
   rw [read_written _ _ _ valid i 6 i.isLt]
-  unfold Crypto.BlsFp6Neg.ARM64.laneAnswer fromInput Crypto.BlsFp6Neg.ARM64.leftAddr
+  unfold Crypto.BlsFp6NegStandard.ARM64.laneAnswer fromInput Crypto.BlsFp6NegStandard.ARM64.leftAddr
   exact congrArg negateWords (ready.words i)
 
 set_option maxRecDepth 12000 in
-theorem serial_value {base : Word} {c : Invocation base}
+theorem serial_words {base : Word} {c : Invocation base}
     (p : Prepared c.cpu (prepared c.cpu)) (ready : CalleeReady c) (done : Returned c) (fin : SerialABI c) :
-    (readLimbs (complete c.cpu).mem (targetAddr c.cpu)).values =
-      reference (readLimbs c.cpu.mem (sourceAddr c.cpu)).bytes := by
+    readLimbs (complete c.cpu).mem (targetAddr c.cpu) =
+      conjugated (readLimbs c.cpu.mem (sourceAddr c.cpu)) := by
   rw [fin.memory]
-  simp only [readLimbs, Limbs.values, Limbs.bytes, reference]
+  simp only [readLimbs, conjugated]
   rw [readFp6_common (afterNeg c.cpu).mem, readFp6_common (afterNeg c.cpu).mem,
     readFp6_common c.cpu.mem, readFp6_common c.cpu.mem]
   rw [serial_low p ready done, serial_high ready done]
-  have valid : (readFp6 c.cpu.mem (highAddress (sourceAddr c.cpu))).canonical := by
-    rw [← readFp6_common]
-    exact c.canonicalInput.2
-  exact conjugate_values _ _ valid
 
 theorem serial_outside {base : Word} {c : Invocation base}
     (p : Prepared c.cpu (prepared c.cpu)) (ready : CalleeReady c) (done : Returned c) (fin : SerialABI c)

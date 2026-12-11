@@ -109,7 +109,7 @@ private theorem copying_grants (s : Cpu) (b : Boundary s) (a : Authority) (allow
   have r : (copiedRegion (src start) 36).Valid := ent.source ▸ low_valid b.sourceValid
   have shares : dst start = src start ∨ (copiedRegion (dst start) 36).Disjoint (copiedRegion (src start) 36) := by
     rw [ent.target, ent.source]
-    rcases b.shares with same | apart
+    rcases (Or.inr b.separate) with same | apart
     · exact .inl same
     · exact .inr (fun addr hit => apart addr ⟨held_low hit.1, held_low hit.2⟩)
   induction n with
@@ -121,10 +121,14 @@ private theorem copying_grants (s : Cpu) (b : Boundary s) (a : Authority) (allow
     refine ⟨ih (by omega), word_grants _ a effect.live ?_ ?_⟩
     · intro i within
       rw [effect.source, ent.source, BitVec.add_assoc, ← BitVec.ofNat_add]
-      exact allowed.source _ (caller_region_contains_offset _ b.sourceValid _ (by change 8*n+i < 576; omega))
+      exact allowed.source _ (caller_region_contains_offset _ b.sourceValid _ (by
+        change 8 * n + i < 576
+        omega))
     · intro i within
       rw [effect.target, ent.target, BitVec.add_assoc, ← BitVec.ofNat_add]
-      exact allowed.output _ (caller_region_contains_offset _ b.outputValid _ (by change 8*n+i < 576; omega))
+      exact allowed.output _ (caller_region_contains_offset _ b.outputValid _ (by
+        change 8 * n + i < 576
+        omega))
 
 theorem prefix_grants (s : Cpu) (b : Boundary s) (a : Authority) (allowed : Grants s a) :
     DataGrants a beforeCall s := by

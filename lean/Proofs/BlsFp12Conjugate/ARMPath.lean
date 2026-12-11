@@ -3,15 +3,16 @@ import Proofs.BlsFp12Conjugate.ARMSerial
 namespace Crypto.BlsFp12Conjugate.ARM64
 
 open Crypto.ARM64.Imported
+open Crypto.ARM64.Linked (replay_linked)
 open Crypto.Poly1305.ARM64 (Replay checkStraightLine checkStraightLine_permitted fragment_replay
   localInstruction local_codeLoaded routineImage)
 open Crypto.HMACSHA256.ARM64 (restoreCode)
 
-abbrev negCode := Crypto.BlsFp6Neg.ARM64.code
+abbrev negCode := Crypto.BlsFp6NegStandard.ARM64.code
 
 set_option maxRecDepth 18000 in
 theorem callee_decodes :
-    checkStraightLine (routineImage Crypto.BlsFp6Neg.arm64Instructions) 0 negCode = true := by
+    checkStraightLine (routineImage Crypto.BlsFp6NegStandard.arm64Instructions) 0 negCode = true := by
   decide +kernel
 
 structure Path {base : Word} (c : Invocation base) (front middle last : List InstructionObservation) : Prop where
@@ -53,9 +54,9 @@ theorem actual_path {base : Word} (c : Invocation base) (p : Prepared c.cpu (pre
     exact wrapper
   have atSuffix := keep_loaded mid (checkStraightLine_permitted callee_decodes) wrapperThere
   obtain ⟨d, last⟩ := fragment_replay suffix_decodes done.pc atSuffix finish.live
-  have firstLink := replay_linked (routine := .wrapper) first before
-  have midLink := replay_linked (routine := .callee) mid (checkStraightLine_permitted callee_decodes)
-  have lastLink := replay_linked (routine := .wrapper) last (checkStraightLine_permitted suffix_decodes)
+  have firstLink := replay_linked (imageAt := linkedImage base) (routine := .wrapper) first before
+  have midLink := replay_linked (imageAt := linkedImage base) (routine := .callee) mid (checkStraightLine_permitted callee_decodes)
+  have lastLink := replay_linked (imageAt := linkedImage base) (routine := .wrapper) last (checkStraightLine_permitted suffix_decodes)
   exact ⟨a, b, d, first, mid, last, ((firstLink.append jump).append midLink).append lastLink⟩
 
 end Crypto.BlsFp12Conjugate.ARM64

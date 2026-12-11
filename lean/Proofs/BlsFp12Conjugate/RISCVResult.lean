@@ -36,21 +36,17 @@ private theorem serial_high (s : CPU) (ready : CalleeReady s) (done : Fp6Outcome
     Crypto.BlsFp6Neg.negateCoefficients (Crypto.BlsFp6Neg.readFp6 s.mem (highAddress (input s)))
   rw [← ready.target, ← ready.words]
   have src := congrArg Region.base ready.source
-  change (Crypto.BlsFp6Neg.RISCV64.left (child s)).base = highAddress (input s) at src
+  change (Crypto.BlsFp6NegStandard.RISCV64.left (child s)).base = highAddress (input s) at src
   rw [← src]
   exact done.words
 
-theorem serial_value (s : CPU) (b : Boundary s) (p : Prepared s) (ready : CalleeReady s)
+theorem serial_words (s : CPU) (b : Boundary s) (p : Prepared s) (ready : CalleeReady s)
     (done : Fp6Outcome (child s) (afterNeg s)) (fin : SerialABI s) :
-    (readLimbs (complete s).mem (output s)).values = reference (readLimbs s.mem (input s)).bytes := by
+    readLimbs (complete s).mem (output s) = conjugated (readLimbs s.mem (input s)) := by
   rw [fin.memory]
-  simp only [readLimbs, Limbs.values, Limbs.bytes, reference]
+  simp only [readLimbs, conjugated]
   rw [readFp6_common (afterNeg s).mem, readFp6_common (afterNeg s).mem, readFp6_common s.mem, readFp6_common s.mem]
   rw [serial_low s b p ready done, serial_high s ready done]
-  have valid : (readFp6 s.mem (highAddress (input s))).canonical := by
-    rw [← readFp6_common]
-    exact b.canonicalInput.2
-  exact conjugate_values _ _ valid
 
 theorem serial_outside (s : CPU) (b : Boundary s) (p : Prepared s) (ready : CalleeReady s)
     (done : Fp6Outcome (child s) (afterNeg s)) (fin : SerialABI s) (addr : Addr)

@@ -10,20 +10,21 @@ open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.HMACSHA256.ARM64
   (frameMem restoreCode restoreState return_code restored_register savedRegister writeWords_word read64_eq_of_cells)
 
-def afterNeg (s : Arm64.State) := Crypto.BlsFp6Neg.ARM64.execute (called s)
+def afterNeg (s : Arm64.State) := Crypto.BlsFp6NegStandard.ARM64.execute (called s)
 def complete (s : Arm64.State) := runDecoded (restoreCode 96#64) (afterNeg s)
 
 structure Returned {base : Word} (c : Invocation base) : Prop where
-  memory : (afterNeg c.cpu).mem = Crypto.BlsFp6Neg.ARM64.prefixMemory (called c.cpu) 6
+  memory : (afterNeg c.cpu).mem = Crypto.BlsFp6NegStandard.ARM64.prefixMemory (called c.cpu) 6
   pc : (afterNeg c.cpu).pc = base + 200#64
   stack : (afterNeg c.cpu).sp = stackBase c.cpu
   live : (afterNeg c.cpu).status = .Running
+  statusCode : (afterNeg c.cpu).readReg64 .x0 = 0#64
 
 theorem return_from_callee {base : Word} {c : Invocation base} (ready : CalleeReady c) : Returned c := by
-  obtain ⟨memory, ret, stack, status⟩ := Crypto.BlsFp6Neg.ARM64.native _ ready.boundary
-  exact ⟨memory, ret.trans ready.link, stack.trans ready.stack, status.trans ready.boundary.live⟩
+  obtain ⟨memory, ret, stack, status, statusCode⟩ := Crypto.BlsFp6NegStandard.ARM64.native _ ready.boundary
+  exact ⟨memory, ret.trans ready.link, stack.trans ready.stack, status.trans ready.boundary.live, statusCode⟩
 
-attribute [local irreducible] afterNeg prepared called complete Crypto.BlsFp6Neg.writePrefix Crypto.BlsFp6Neg.ARM64.laneAnswer
+attribute [local irreducible] afterNeg prepared called complete Crypto.BlsFp6Neg.writePrefix Crypto.BlsFp6NegStandard.ARM64.laneAnswer
 
 set_option maxRecDepth 10000 in
 theorem Returned.keeps_outside {base : Word} {c : Invocation base}
@@ -34,9 +35,9 @@ theorem Returned.keeps_outside {base : Word} {c : Invocation base}
     rw [ready.target]
     exact outside
   have frame := prefix_frame (called c.cpu).mem (targetAddr (called c.cpu))
-    (Crypto.BlsFp6Neg.ARM64.laneAnswer (called c.cpu)) ready.boundary.destination 6 p outsideCalled
-  have witness : (Crypto.BlsFp6Neg.ARM64.prefixMemory (called c.cpu) 6).cells p = (called c.cpu).mem.cells p := by
-    simpa only [Crypto.BlsFp6Neg.ARM64.prefixMemory] using frame
+    (Crypto.BlsFp6NegStandard.ARM64.laneAnswer (called c.cpu)) ready.boundary.destination 6 p outsideCalled
+  have witness : (Crypto.BlsFp6NegStandard.ARM64.prefixMemory (called c.cpu) 6).cells p = (called c.cpu).mem.cells p := by
+    simpa only [Crypto.BlsFp6NegStandard.ARM64.prefixMemory] using frame
   exact (congrArg (fun m : Arm64.Memory => m.cells p) done.memory).trans
     (witness.trans (congrArg (fun m : Arm64.Memory => m.cells p) ready.memory))
 
@@ -73,12 +74,13 @@ theorem readable_words {base : Word} {c : Invocation base}
     (p : Prepared c.cpu (prepared c.cpu)) (ready : CalleeReady c) (done : Returned c) (i : Fin 12) :
     (afterNeg c.cpu).mem.canRead ((afterNeg c.cpu).sp + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
   rw [done.stack, done.memory]
-  unfold Crypto.BlsFp6Neg.ARM64.prefixMemory
+  unfold Crypto.BlsFp6NegStandard.ARM64.prefixMemory
   apply prefix_can_read
   rw [ready.memory]
   exact p.keeps_read _ _ (c.reads_frame i)
 
 structure SerialABI {base : Word} (c : Invocation base) : Prop where
+  statusCode : (complete c.cpu).readReg64 .x0 = 0#64
   pc : (complete c.cpu).pc = c.cpu.readReg64 .lr
   stack : (complete c.cpu).sp = c.cpu.sp
   live : (complete c.cpu).status = .Running
@@ -114,6 +116,11 @@ theorem serial_abi {base : Word} {c : Invocation base} (p : Prepared c.cpu (prep
   have restored : Restored c.cpu (afterNeg c.cpu) (complete c.cpu) := by
     unfold complete
     exact epilogue _ _ done.stack aligned done.live (readable_words p ready done) (saved_words p ready done)
-  exact ⟨restored.pc, restored.stack, restored.live, restored.memory, restored.saved⟩
+  have preserved := Crypto.AES128CTR.ARM64.decoded_register_frame
+    (fun r => r == 0) (restoreCode 96#64) (afterNeg c.cpu) (by decide +kernel)
+  have statusCode : (complete c.cpu).readReg64 .x0 = 0#64 := by
+    unfold complete
+    exact (preserved.regs 0#5 (by decide)).trans done.statusCode
+  exact ⟨statusCode, restored.pc, restored.stack, restored.live, restored.memory, restored.saved⟩
 
 end Crypto.BlsFp12Conjugate.ARM64

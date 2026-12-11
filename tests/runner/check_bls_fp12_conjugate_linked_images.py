@@ -1,4 +1,4 @@
-"""Bind the Fp12 conjugation entry and its Fp6 negation call on seven targets."""
+"""Bind the Fp12 conjugation entry and its Fp6 negation call on all thirteen physical profiles."""
 import argparse
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_bls_fp6_neg_linked_images as fp6
+import check_bls_fp6_neg_standard_linked_images as fp6
 from check_arm64_artifacts import require
 
 FP = fp6.fp
@@ -29,11 +29,11 @@ def arm64_calls(code, entry):
 
 
 def inspect(path, os_name, isa, parent, nm, objdump):
-    entry, raw = fp6.region(os_name, path, isa, LEAF, SIZES[isa], nm)
+    entry, raw = fp6.fp2.region(os_name, path, isa, LEAF, SIZES[isa], nm)
     code = FP.chunks(path, entry, raw, isa, objdump)
-    target, child = fp6.region(os_name, path, isa, CALLEE, fp6.SIZES[isa], nm)
+    target, child = fp6.fp2.region(os_name, path, isa, CALLEE, fp6.SIZES[isa], nm)
     require(child == b''.join(parent[0]), f'{path}: Fp6 negation differs from its checked image')
-    calls = arm64_calls(code, entry) if isa == 'arm64' else fp6.calls(code, entry, isa)
+    calls = arm64_calls(code, entry) if isa == 'arm64' else fp6.fp2.calls(code, entry, isa)
     require(len(calls) == 1 and calls[0][1] == target, f'{path}: invalid Fp6 negation call target')
     if isa == 'riscv64':
         FP.elf_executable_bytes(path, entry + SIZES[isa], 2)
@@ -67,34 +67,42 @@ def object_provenance(obj, os_name, isa, code, site, nm, objdump):
 
 
 def image_source(models):
-    return fp6.image_source(models).replace('BlsFp6Neg', 'BlsFp12Conjugate')
+    return fp6.image_source(models).replace('BlsFp6NegStandard', 'BlsFp12Conjugate')
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64):
-    fp6_artifacts, parents, quadratics, coefficients = fp6.verify(build, nm, objdump, lld, lld_link, ld64)
+def verify(build, nm, objdump, lld, lld_link, ld64, accelerated=False):
+    fp6_artifacts, parents, _, _ = fp6.verify(build, nm, objdump, lld, lld_link, ld64, accelerated)
     models = {}
     report = {}
     with TemporaryDirectory() as scratch:
-        for isa in SIZES:
+        for isa in (('arm64', 'x86_64') if accelerated else SIZES):
+            fp6.fp.artifacts.CORE_OBJECTS = tuple(
+                'sha256x.o' if accelerated and name == 'sha256.o' else
+                'bls12381x.o' if accelerated and isa == 'x86_64' and name == 'bls12381.o' else name
+                for name in ('sha256.o', 'keccak.o', 'hmac.o', 'aes.o', 'secp256k1.o',
+                             'chacha20.o', 'x25519.o', 'p256.o', 'sha512.o', 'ed25519.o', 'bls12381.o')
+            )
             platforms = ['linux'] if isa == 'riscv64' else ['linux', 'macos', 'windows']
             for os_name in platforms:
                 target = f'{os_name}-{isa}'
                 directory = build / target
-                obj = directory / FP.MEMBER
-                archive = directory / 'libasm-crypto.a'
+                member_name = 'bls12381x.o' if accelerated and isa == 'x86_64' else FP.MEMBER
+                obj = directory / member_name
+                archive = directory / ('libasm-crypto-sha.a' if accelerated else 'libasm-crypto.a')
                 archive_bytes, member = archive.read_bytes(), obj.read_bytes()
                 export = ('_' if os_name == 'macos' else '') + FP.EXPORTED
-                require(BINDER.archive_object(archive_bytes, FP.MEMBER) == member,
+                require(BINDER.archive_object(archive_bytes, member_name) == member,
                         f'{target}: archive member differs')
-                index = BINDER.archive_binding(os_name, archive_bytes, member, export.encode(), FP.MEMBER)
+                index = BINDER.archive_binding(os_name, archive_bytes, member, export.encode(), member_name)
                 probe = Path(scratch) / target
-                fp6.relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
+                fp6.fp2.relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
                 linked = inspect(probe, os_name, isa, parents[isa], nm, objdump)
                 require(models.setdefault(isa, linked) == linked, f'{target}: native images differ')
                 object_provenance(obj, os_name, isa, linked[0], linked[1][0], nm, objdump)
                 runner_digest = {}
                 if os_name != 'macos':
-                    runner = directory / ('runner.exe' if os_name == 'windows' else 'runner')
+                    entrypoint = 'runner-sha' if accelerated else 'runner'
+                    runner = directory / (entrypoint + ('.exe' if os_name == 'windows' else ''))
                     require(inspect(runner, os_name, isa, parents[isa], nm, objdump) == linked,
                             f'{target}: runner differs')
                     runner_digest = {'runner_sha256': BINDER.sha256(runner.read_bytes())}
@@ -109,18 +117,28 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     'fp6_neg': fp6_artifacts[target],
                     **runner_digest,
                 }
-    return report, models, parents, quadratics, coefficients
+    return report, models
 
 
-def check(build, nm, root, *, objdump='llvm-objdump', lld='ld.lld', lld_link='lld-link', ld64='ld64.lld'):
-    report, models, parents, quadratics, coefficients = verify(build, nm, objdump, lld, lld_link, ld64)
-    for path, source in (
-        (MODEL, image_source(models)),
-        (fp6.MODEL, fp6.image_source(parents)),
-        (fp6.fp2.MODEL, fp6.fp2.image_source(quadratics)),
-        (FP.IMAGE, FP.image_source(coefficients)),
-    ):
-        require((root / path).read_text() == source, f'{path}: rebuilt native image differs')
+def check(build, nm, root, *, objdump='llvm-objdump', lld='ld.lld', lld_link='lld-link',
+          ld64='ld64.lld', accelerated=False):
+    report, models = verify(build, nm, objdump, lld, lld_link, ld64, accelerated)
+    fp6.check(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64,
+              accelerated=accelerated)
+    from generate_riscv64_sail_decode import instruction_chunks
+
+    model = root / MODEL
+    source = model.read_text()
+    names = {'arm64': 'arm64', 'x86_64': 'x86', 'riscv64': 'riscv'}
+    for isa, (code, sites, delta) in models.items():
+        name = names[isa]
+        checked = instruction_chunks('BlsFp12Conjugate', f'{name}Instructions',
+                                     has_namespace=False, model_dir=model.parent)
+        require(tuple(code) == checked, f'{isa}: Fp12 conjugation bytes differ from the model')
+        require(f'def {name}ReferenceDelta : Int := {delta}\n' in source,
+                f'{isa}: Fp6 negation target delta differs')
+        require(f'def {name}ReferenceSites : List Nat := {sites}\n' in source,
+                f'{isa}: Fp6 negation call site differs')
     return report
 
 
@@ -132,9 +150,10 @@ def main():
     parser.add_argument('--lld', default='ld.lld')
     parser.add_argument('--lld-link', default='lld-link')
     parser.add_argument('--ld64', default='ld64.lld')
+    parser.add_argument('--accelerated', action='store_true')
     args = parser.parse_args()
     print(json.dumps(check(args.build, args.nm, ROOT, objdump=args.objdump,
-                           lld=args.lld, lld_link=args.lld_link, ld64=args.ld64), indent=2, sort_keys=True))
+                           lld=args.lld, lld_link=args.lld_link, ld64=args.ld64, accelerated=args.accelerated), indent=2, sort_keys=True))
 
 
 if __name__ == '__main__':

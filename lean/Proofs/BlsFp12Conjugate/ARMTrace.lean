@@ -25,7 +25,7 @@ private def argsEvents (pc sp : Word) : List InstructionObservation :=
   [noAccess pc sp, noAccess (pc + 4#64) sp]
 
 private theorem setup_events (s : Arm64.State) :
-    decodedEvents [move .x19 .x0, move .x20 .x1, addImm .x11 .x20 0, addImm .x12 .x19 0] s =
+    decodedEvents [move .x19 .x1, move .x20 .x0, addImm .x11 .x20 0, addImm .x12 .x19 0] s =
       setupEvents s.pc s.sp := by
   simp (config := {decide := true}) [setupEvents, noAccess, decodedEvents, instructionObservation, dataAccesses,
     move, addImm, Arm64.execInstWithSvc, Arm64.execLogicalShift, Arm64.evalLogical, Arm64.execAddSubImm,
@@ -126,13 +126,13 @@ theorem public_trace {base : Word} {a b : Invocation base} (same : SamePublic a 
     call_observation_public _ (p.cursor.trans ((congrArg (· + 196#64) (a.pc.trans b.pc.symm)).trans q.cursor.symm))
       (p.stack.trans (frame.trans q.stack.symm))
   have callee : a₁ = b₁ := by
-    apply Crypto.BlsFp6Neg.ARM64.public_trace one.calleeRun two.calleeRun
+    apply Crypto.BlsFp6NegStandard.ARM64.public_trace one.calleeRun two.calleeRun
     refine ⟨x.pc.trans y.pc.symm, x.stack.trans (frame.trans y.stack.symm), ?_⟩
     intro r seen
     simp [Crypto.BlsFpNeg.ARM64.publicArgs] at seen
     rcases seen with rfl | rfl | rfl
-    · exact x.target.trans ((congrArg highAddress same.target).trans y.target.symm)
     · exact x.source.trans ((congrArg highAddress same.source).trans y.source.symm)
+    · exact x.target.trans ((congrArg highAddress same.target).trans y.target.symm)
     · exact x.link.trans y.link.symm
   have finish : a₂ = b₂ := by
     rw [observes one.suffixRun, observes two.suffixRun, suffix_events p x (return_from_callee x),

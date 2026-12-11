@@ -1,6 +1,6 @@
 import Proofs.BlsFp12Conjugate.RISCVFragments
 import Proofs.BlsFp12Conjugate.Halves
-import Proofs.BlsFp6Neg.RISCVReplay
+import Proofs.BlsFp6NegStandard.RISCVReplay
 
 namespace Crypto.BlsFp12Conjugate.RISCV64
 
@@ -17,13 +17,13 @@ open Crypto.Baseline (Region)
 def calleeAddr (s : CPU) : Addr := s.pc + BitVec.ofInt 64 riscvReferenceDelta
 
 def stack (s : CPU) : Region := ⟨s.reg 2#5 - 336#64, 336⟩
-def left (s : CPU) : Region := whole (s.reg 11#5)
-def destination (s : CPU) : Region := whole (s.reg 10#5)
-def constants (s : CPU) : Region := Crypto.BlsFp6Neg.RISCV64.constants {s with pc := calleeAddr s}
+def left (s : CPU) : Region := whole (s.reg 10#5)
+def destination (s : CPU) : Region := whole (s.reg 11#5)
+def constants (s : CPU) : Region := Crypto.BlsFp6NegStandard.RISCV64.constants {s with pc := calleeAddr s}
 
 inductive Image where
   | wrapper
-  | child (image : Crypto.BlsFp6Neg.RISCV64.Image)
+  | child (image : Crypto.BlsFp6NegStandard.RISCV64.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
@@ -131,19 +131,19 @@ theorem Path.one {start curr : CPU} (places : Placed start curr) (image : Image)
   exact Path.segment image
     (fragment_replay checked pc (places.image image) (places.grants image) data) (.nil _)
 
-private def childImage : Crypto.BlsFp6Neg.RISCV64.Image → Image := Image.child
+private def childImage : Crypto.BlsFp6NegStandard.RISCV64.Image → Image := Image.child
 
-private theorem child_bytes (image : Crypto.BlsFp6Neg.RISCV64.Image) :
+private theorem child_bytes (image : Crypto.BlsFp6NegStandard.RISCV64.Image) :
     (childImage image).bytes = image.bytes := by cases image <;> rfl
 
 private theorem child_base (start child : CPU) (same : child.pc = calleeAddr start)
-    (image : Crypto.BlsFp6Neg.RISCV64.Image) :
+    (image : Crypto.BlsFp6NegStandard.RISCV64.Image) :
     (childImage image).addr start = image.addr child := by
-  cases image <;> simp [childImage, Image.addr, Crypto.BlsFp6Neg.RISCV64.Image.addr,
-    Crypto.BlsFp6Neg.RISCV64.calleeAddr, same]
+  cases image <;> simp [childImage, Image.addr, Crypto.BlsFp6NegStandard.RISCV64.Image.addr,
+    Crypto.BlsFp6NegStandard.RISCV64.calleeAddr, same]
 
 theorem Placed.for_child {start child curr : CPU} (placement : Placed start curr) (whereAt : child.pc = calleeAddr start) :
-    Crypto.BlsFp6Neg.RISCV64.Placed child curr := by
+    Crypto.BlsFp6NegStandard.RISCV64.Placed child curr := by
   refine ⟨?_, ?_, ?_⟩
   · intro image
     simpa only [child_bytes, child_base start child whereAt image] using placement.image (childImage image)
@@ -154,7 +154,7 @@ theorem Placed.for_child {start child curr : CPU} (placement : Placed start curr
 
 theorem Path.child {start child curr out : CPU} {events : List (List Access)}
     (whereAt : child.pc = calleeAddr start)
-    (nested : Crypto.BlsFp6Neg.RISCV64.Path child curr events out) : Path start curr events out := by
+    (nested : Crypto.BlsFp6NegStandard.RISCV64.Path child curr events out) : Path start curr events out := by
   induction nested with
   | nil => exact .nil _
   | segment image next _ ih =>

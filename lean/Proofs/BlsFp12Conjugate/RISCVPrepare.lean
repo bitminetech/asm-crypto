@@ -13,8 +13,8 @@ open Crypto.HMACSHA256.ARM64 (writeWords)
 
 set_option maxRecDepth 16000
 
-def input (s : CPU) : Addr := s.reg 11#5
-def output (s : CPU) : Addr := s.reg 10#5
+def input (s : CPU) : Addr := s.reg 10#5
+def output (s : CPU) : Addr := s.reg 11#5
 def outerFrame (s : CPU) : Region := slice (stack s) 224 112
 def nestedStack (s : CPU) : Region := slice (stack s) 0 224
 def frameMemory (s : CPU) := writeWords s.mem (savedBase s) (fun i => s.reg (frameSlot i).register) 13
@@ -25,7 +25,7 @@ def prepared (s : CPU) := runDecoded highArgs (copied s)
 def child (s : CPU) := call.step (prepared s)
 
 private def cursorSetup : List Op := [
-  .core (scalar (.add 9 0 10) 2), .core (scalar (.add 18 0 11) 2),
+  .core (scalar (.add 9 0 11) 2), .core (scalar (.add 18 0 10) 2),
   .core (scalar (.add 29 0 18) 2), .core (scalar (.add 30 0 9) 2),
   .core (scalar (.addi 7 0 36) 4)]
 
@@ -75,10 +75,10 @@ theorem entered_effect (s : CPU) : Entered s := by
     rw [reg_put, if_neg (by decide), if_pos rfl]
     rfl
   constructor <;> rw [split]
-  · exact src.trans (before 11#5 (by decide))
-  · exact dst.trans (before 10#5 (by decide))
-  · exact savedSrc.trans (before 11#5 (by decide))
-  · exact savedDst.trans (before 10#5 (by decide))
+  · exact src.trans (before 10#5 (by decide))
+  · exact dst.trans (before 11#5 (by decide))
+  · exact savedSrc.trans (before 10#5 (by decide))
+  · exact savedDst.trans (before 11#5 (by decide))
   · exact sp.trans frameSp
   · rw [time, pc, BitVec.add_assoc]
     rfl

@@ -94,11 +94,5 @@ theorem Invocation.access {base : Addr} (c : Invocation base) : Permissions c.cp
     read_grant c.boundary.stackValid c.readableStack stack8,
     write_grant c.boundary.stackValid c.writableStack stack8⟩
 
-structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
-  fieldValue : (readLimbs out.mem (output c.cpu)).values = reference (readLimbs c.cpu.mem (input c.cpu)).bytes
-  returns : out.pc = c.cpu.reg 1#5
-  stack : out.reg 2#5 = c.cpu.reg 2#5
-  saved : ∀ i : Fin 13, out.reg (frameSlot i.val).register = c.cpu.reg (frameSlot i.val).register
-  frame : ∀ p, (scopeAt c.cpu).protected p → ¬(scopeAt c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p
 
 end Crypto.BlsFp12Conjugate.RISCV64

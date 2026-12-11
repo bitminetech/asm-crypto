@@ -4,22 +4,24 @@ namespace Crypto.BlsFp12Conjugate.RISCV64
 
 open Crypto.Baseline (Region)
 open Crypto.RISCV64 (CPU Addr)
-open Crypto.AES128CTR.RISCV64 (Op runDecoded run_core)
+open Crypto.AES128CTR.RISCV64 (Op runDecoded run_core run_keeps_register)
 open Crypto.Poly1305.RISCV64 (callerLeave caller_return_pc caller_return_stack caller_return_slot
   caller_return_memory frameSlotAddress savedOffset savedBase)
 open Crypto.HMACSHA256.RISCV64 (frameSlot frameSlot_index frameSlots)
 open Crypto.HMACSHA256.ARM64 (writeWords_word read64_eq_of_cells)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
+open Crypto.BlsFp6NegStandard.RISCV64 (Fixed preserves_fixed)
+
 set_option maxRecDepth 18000
 
-def afterNeg (s : CPU) := Crypto.BlsFp6Neg.RISCV64.fullRun (child s)
+def afterNeg (s : CPU) := Crypto.BlsFp6NegStandard.RISCV64.fullRun (child s)
 def complete (s : CPU) := runDecoded ((callerLeave 0).map Op.core) (afterNeg s)
 
-abbrev Fp6Outcome := Crypto.BlsFp6Neg.RISCV64.Outcome
+abbrev Fp6Outcome := Crypto.BlsFp6NegStandard.RISCV64.Outcome
 
 theorem after_neg (s : CPU) (ready : CalleeReady s) : Fp6Outcome (child s) (afterNeg s) :=
-  Crypto.BlsFp6Neg.RISCV64.serial _ ready.boundary
+  Crypto.BlsFp6NegStandard.RISCV64.serial _ ready.boundary
 
 attribute [local irreducible] afterNeg child
 
@@ -68,7 +70,16 @@ private theorem saved_word (s : CPU) (b : Boundary s) (p : Prepared s) (ready : 
     (congrArg (fun m : Arm64.Memory => m.cells addr) (child_mem s p)).trans copy
   exact kept.trans middle
 
+private theorem copy_fixed (s : CPU) (n : Nat) : Fixed s (runCopy s n) := by
+  induction n with
+  | zero => exact fun _ _ => rfl
+  | succ n ih =>
+    intro r base
+    exact (preserves_fixed copyLoop (by decide +kernel) (runCopy s n) r base).trans (ih r base)
+
 structure SerialABI (s : CPU) : Prop where
+  fixed : Fixed s (complete s)
+  statusCode : (complete s).reg 10#5 = 0#64
   pc : (complete s).pc = s.reg 1#5
   stack : (complete s).reg 2#5 = s.reg 2#5
   memory : (complete s).mem = (afterNeg s).mem
@@ -80,6 +91,30 @@ theorem serial_abi (s : CPU) (b : Boundary s) (p : Prepared s) (ready : CalleeRe
   have epilogue : complete s = Crypto.Poly1305.RISCV64.execute (callerLeave 0) (afterNeg s) := run_core _ _
   have sp := after_stack s p done
   constructor
+  · intro r fixed
+    have first := preserves_fixed prepare (by decide +kernel) s r fixed
+    have copiedFixed := copy_fixed (entered s) 36 r fixed
+    have args := preserves_fixed highArgs (by decide +kernel) (copied s) r fixed
+    have last := preserves_fixed ((callerLeave 0).map Op.core) (by decide +kernel) (afterNeg s) r fixed
+    change (entered s).reg r = s.reg r at first
+    change (copied s).reg r = (entered s).reg r at copiedFixed
+    change (prepared s).reg r = (copied s).reg r at args
+    have jump := child_reg s r (by
+      intro equal
+      subst r
+      simp at fixed)
+    change (complete s).reg r = (afterNeg s).reg r at last
+    exact last.trans ((done.fixed r fixed).trans (jump.trans (args.trans (copiedFixed.trans first))))
+  · have keeps : (complete s).reg 10#5 = (afterNeg s).reg 10#5 := by
+      unfold complete
+      apply run_keeps_register
+      have checked : ((callerLeave 0).map Op.core).all
+          (fun op => op.registerTarget.all (· != 10#5)) = true := by decide +kernel
+      intro op member target
+      have ok := List.all_eq_true.mp checked op member
+      rw [target] at ok
+      exact of_decide_eq_true ok
+    exact keeps.trans done.statusCode
   · rw [epilogue, caller_return_pc, sp, BitVec.add_zero]
     have link := saved_word s b p ready done ⟨0, by decide⟩
     change (afterNeg s).mem.read64 (savedBase s + 0#64) = s.reg 1#5 at link

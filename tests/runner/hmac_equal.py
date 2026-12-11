@@ -1174,10 +1174,12 @@ BLS_FP6_NEG = BlsNegProfilesProof(
 
 def check_bls_fp12_conjugate_artifacts(build, nm, root):
     from check_bls_fp12_conjugate_linked_images import check
-    return check(build, nm, root)
+    baseline = check(build, nm, root)
+    accelerated = check(build, nm, root, accelerated=True)
+    return baseline | {target + "-sha": artifact for target, artifact in accelerated.items()}
 
 
-BLS_FP12_CONJUGATE = Proof(
+BLS_FP12_CONJUGATE = BlsNegProfilesProof(
     "bls-fp12-conjugate", "BlsFp12Conjugate", "docs/reference/bls12-381.md",
     ("crypto_bls_fp12_conjugate",), check_bls_fp12_conjugate_artifacts, KECCAK.targets,
     module="BlsFp12ConjugateEqual", review_name="bls-fp12-conjugate",
@@ -2402,6 +2404,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "bls-fp12-conjugate":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFp12Conjugate.lean").read_text()
     if proof.name == "bls-fp6-neg":
         return (ROOT / "tests/runner/lean/ExpectedBlsFp6NegStandard.lean").read_text()
     if proof.name == "bls-g1-in-subgroup":

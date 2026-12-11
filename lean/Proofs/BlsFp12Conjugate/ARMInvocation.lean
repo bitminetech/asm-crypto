@@ -10,8 +10,8 @@ open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 
 def wrapperRegion (base : Word) : Region := ⟨base, 228⟩
-def calleeRegion (base : Word) : Region := Crypto.BlsFp6Neg.ARM64.imageRegion (calleeAddr base)
-def modulusRegion (base : Word) : Region := ⟨calleeAddr base + BitVec.ofInt 64 Crypto.BlsFp6Neg.arm64ReferenceDelta, 48⟩
+def calleeRegion (base : Word) : Region := Crypto.BlsFp6NegStandard.ARM64.imageRegion (calleeAddr base)
+def modulusRegion (base : Word) : Region := ⟨calleeAddr base + BitVec.ofInt 64 Crypto.BlsFp6NegStandard.arm64ReferenceDelta, 48⟩
 def frameRegion (s : Arm64.State) : Region := ⟨stackBase s, 96⟩
 
 def scopeAt (base : Word) (s : Arm64.State) : BorrowScope where

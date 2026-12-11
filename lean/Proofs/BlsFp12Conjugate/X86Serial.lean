@@ -11,13 +11,13 @@ open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.Poly1305.X86_64 (caller_leave_execution)
 open Crypto.ChaCha20.X86_64 (execute)
 
-def afterNeg (s : Cpu) := Crypto.BlsFp6Neg.X86_64.fullRun (child s)
+def afterNeg (s : Cpu) := Crypto.BlsFp6NegStandard.X86_64.fullRun (child s)
 def complete (s : Cpu) := execute (returnCode 8#64 4) (afterNeg s)
 
-abbrev Fp6Outcome := Crypto.BlsFp6Neg.X86_64.Outcome
+abbrev Fp6Outcome := Crypto.BlsFp6NegStandard.X86_64.Outcome
 
 theorem after_neg (s : Cpu) (ready : CalleeReady s) : Fp6Outcome (child s) (afterNeg s) :=
-  Crypto.BlsFp6Neg.X86_64.serial _ ready.boundary
+  Crypto.BlsFp6NegStandard.X86_64.serial _ ready.boundary
 
 attribute [local irreducible] afterNeg complete child prepared
 
@@ -30,7 +30,7 @@ theorem keeps_byte (s : Cpu) (ready : CalleeReady s) (done : Fp6Outcome (child s
     (byteView (afterNeg s).mem).cells p = (byteView (child s).mem).cells p := by
   apply frame_to_cells
   apply done.frame p
-  · change ¬(Crypto.BlsFp6Neg.fullRegion (Crypto.BlsFp6Neg.X86_64.destination (child s)).base).Contains p
+  · change ¬(Crypto.BlsFp6Neg.fullRegion (Crypto.BlsFp6NegStandard.X86_64.destination (child s)).base).Contains p
     rw [ready.target]
     exact noHigh
   · rw [ready.stack]
@@ -95,6 +95,7 @@ private theorem outer_return_word (s : Cpu) (b : Boundary s) (head : Prepared s 
     (child_cells s b head addr notStack (fun h => notOutput (held_low h)))
 
 structure SerialABI (s : Cpu) : Prop where
+  statusCode : (complete s).regs.get .rax = 0#64
   pc : (complete s).rip = s.mem.readSize .q (outerLink s).base
   stack : (complete s).regs.get .rsp = s.regs.get .rsp + 8#64
   live : (complete s).ms = none
@@ -116,7 +117,9 @@ theorem serial_abi (s : Cpu) (b : Boundary s) (head : Prepared s (prepared s))
     unfold complete
     exact caller_leave_execution _ _ _ done.live can
   obtain ⟨sp, pc, mem⟩ := restored_stack_and_link (afterNeg s) 8#64 4
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [endRun, Crypto.HMACSHA256.X86_64.restored_status]
+    exact done.statusCode
   · rw [endRun, pc, link, same]
   · rw [endRun, sp, bodyStack]
     simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]

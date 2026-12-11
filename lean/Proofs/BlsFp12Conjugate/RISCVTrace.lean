@@ -1,5 +1,5 @@
 import Proofs.BlsFp12Conjugate.RISCVPath
-import Proofs.BlsFp6Neg.RISCVTrace
+import Proofs.BlsFp6NegStandard.RISCVTrace
 
 namespace Crypto.BlsFp12Conjugate.RISCV64
 
@@ -11,7 +11,7 @@ open Crypto.Poly1305.RISCV64 (callerLeave savedBase)
 set_option maxRecDepth 18000
 set_option maxHeartbeats 1800000
 
-abbrev SamePublic := Crypto.BlsFp6Neg.RISCV64.SamePublic
+abbrev SamePublic := Crypto.BlsFp6NegStandard.RISCV64.SamePublic
 
 private theorem empty_regs (s t : CPU) : ∀ r ∈ ([] : List Reg) ++ [], s.reg r = t.reg r := by simp
 
@@ -24,10 +24,10 @@ private theorem stack_regs (s t : CPU) (sp : s.reg 2#5 = t.reg 2#5) :
 
 private theorem entry_public {s t : CPU} (same : SamePublic s t) :
     observations prepare s = observations prepare t := by
-  have sa : (runDecoded allocate s).pc = s.pc + 2#64 := (Crypto.BlsFp2Neg.RISCV64.after_allocate s).1
-  have ta : (runDecoded allocate t).pc = t.pc + 2#64 := (Crypto.BlsFp2Neg.RISCV64.after_allocate t).1
-  have ss : (runDecoded allocate s).reg 2#5 = savedBase s := (Crypto.BlsFp2Neg.RISCV64.after_allocate s).2
-  have ts : (runDecoded allocate t).reg 2#5 = savedBase t := (Crypto.BlsFp2Neg.RISCV64.after_allocate t).2
+  have sa : (runDecoded allocate s).pc = s.pc + 2#64 := (Crypto.BlsFp2NegStandard.RISCV64.after_allocate s).1
+  have ta : (runDecoded allocate t).pc = t.pc + 2#64 := (Crypto.BlsFp2NegStandard.RISCV64.after_allocate t).1
+  have ss : (runDecoded allocate s).reg 2#5 = savedBase s := (Crypto.BlsFp2NegStandard.RISCV64.after_allocate s).2
+  have ts : (runDecoded allocate t).reg 2#5 = savedBase t := (Crypto.BlsFp2NegStandard.RISCV64.after_allocate t).2
   have start := sized_phase_public wrapper_accesses.1 (by decide +kernel) same.pc (empty_regs s t)
   have savedPC : (runDecoded allocate s).pc = (runDecoded allocate t).pc := by rw [sa, ta, same.pc]
   have savedSP : (runDecoded allocate s).reg 2#5 = (runDecoded allocate t).reg 2#5 := by
@@ -79,9 +79,9 @@ private theorem child_public {s t : CPU} (same : SamePublic s t) (p : Prepared s
   · rw [child_pc s p, child_pc t q, calleeAddr, calleeAddr, same.pc]
   · rw [child_reg s 2#5 (by decide), child_reg t 2#5 (by decide), p.stack, q.stack, savedBase, savedBase, same.sp]
   · rw [child_link s p, child_link t q, same.pc]
-  · rw [child_reg s 10#5 (by decide), child_reg t 10#5 (by decide)]
-    exact p.target.trans ((congrArg highAddress same.output).trans q.target.symm)
   · rw [child_reg s 11#5 (by decide), child_reg t 11#5 (by decide)]
+    exact p.target.trans ((congrArg highAddress same.output).trans q.target.symm)
+  · rw [child_reg s 10#5 (by decide), child_reg t 10#5 (by decide)]
     exact p.source.trans ((congrArg highAddress same.left).trans q.source.symm)
 
 private theorem return_public {u v : CPU} (pc : u.pc = v.pc) (sp : u.reg 2#5 = v.reg 2#5) :
@@ -100,8 +100,8 @@ theorem public_trace {s t : CPU} (a : Boundary s) (b : Boundary t) (same : SameP
     observation s = observation t := by
   have p := entered_effect s
   have q := entered_effect t
-  have ps := prepare_effect s a.outputValid a.sourceValid a.shares p
-  have pt := prepare_effect t b.outputValid b.sourceValid b.shares q
+  have ps := prepare_effect s a.outputValid a.sourceValid (Or.inr a.separate) p
+  have pt := prepare_effect t b.outputValid b.sourceValid (Or.inr b.separate) q
   have rs := ready_callee s a ps
   have rt := ready_callee t b pt
   have ds := after_neg s rs
@@ -112,7 +112,7 @@ theorem public_trace {s t : CPU} (a : Boundary s) (b : Boundary t) (same : SameP
   have prepPC : (prepared s).pc = (prepared t).pc := by rw [ps.pc, pt.pc, same.pc]
   have args := sized_phase_public wrapper_accesses.2.2.1 (by decide +kernel) copiedPC (empty_regs _ _)
   have jump := sized_phase_public wrapper_accesses.2.2.2.1 (by decide +kernel) prepPC (empty_regs _ _)
-  have inner := Crypto.BlsFp6Neg.RISCV64.public_trace rs.boundary rt.boundary (child_public same ps pt)
+  have inner := Crypto.BlsFp6NegStandard.RISCV64.public_trace rs.boundary rt.boundary (child_public same ps pt)
   have returnPC : (afterNeg s).pc = (afterNeg t).pc := by
     rw [after_pc s ps ds, after_pc t pt dt, same.pc]
   have returnSP : (afterNeg s).reg 2#5 = (afterNeg t).reg 2#5 := by

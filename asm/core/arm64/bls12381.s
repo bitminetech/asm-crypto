@@ -3745,17 +3745,8 @@ LOCAL_FUNCTION crypto_bls_fp6_sub
     ret
 END_FUNCTION crypto_bls_fp6_sub
 
-/* Conjugate upper coefficients, including exact in-place operation. */
-LOCAL_FUNCTION crypto_bls_fp12_conjugate_upper
-    UNWIND_END_PROLOGUE
-    FP_NEG_AT 0
-    FP_NEG_AT 48
-    FP_NEG_AT 96
-    FP_NEG_AT 144
-    FP_NEG_AT 192
-    FP_NEG_AT 240
-    ret
-END_FUNCTION crypto_bls_fp12_conjugate_upper
+/* Preserve downstream linked images at the removed helper. */
+    .space 716
 
 /*
  * crypto_bls_fp6_mul(result, a, b): a * b (Fp6.mul): with t_i = a_i b_i,
@@ -3887,13 +3878,13 @@ LOCAL_FUNCTION crypto_bls_fp12_mul
     LEAVE   0, M12_SIZE
 END_FUNCTION crypto_bls_fp12_mul
 
-/* crypto_bls_fp12_conjugate(result, a): (a0, -a1) (Fp12.conjugate). result may be a. */
+/* crypto_bls_fp12_conjugate(a, result): (a0, -a1), with disjoint buffers. */
 LOCAL_FUNCTION crypto_bls_fp12_conjugate
     ENTER   0
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    mov     x20, x0
     COPY    x19, 0, x20, 0, 288
-    C2      crypto_bls_fp12_conjugate_upper, x19, 288, x20, 288
+    C2      crypto_bls_fp6_neg, x20, 288, x19, 288
     LEAVE   0
 END_FUNCTION crypto_bls_fp12_conjugate
 
@@ -4304,7 +4295,7 @@ LOCAL_FUNCTION crypto_bls_final_exponentiation
     mov     x21, x2                         /* work */
     adr     x22, 927f                       /* |x|, |x| + 1, (|x| + 1) / 3 */
     C2      crypto_bls_fp12_inverse, x20, 0, x21, FE_U          /* t = conj(f) / f */
-    C2      crypto_bls_fp12_conjugate, x21, FE_T, x20, 0
+    C2      crypto_bls_fp12_conjugate, x20, 0, x21, FE_T
     F12MUL  x21, FE_T, x21, FE_T, x21, FE_U
     C2      crypto_bls_fp12_frobenius, x21, FE_M, x21, FE_T     /* m = frob(frob(t)) t */
     C2      crypto_bls_fp12_frobenius, x21, FE_M, x21, FE_M
@@ -4312,15 +4303,16 @@ LOCAL_FUNCTION crypto_bls_final_exponentiation
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x21, FE_M, x22, 16  /* a = (m^((|x| + 1) / 3))^(|x| + 1) */
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_A, x21, FE_U, x22, 8
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x21, FE_A, x22, 0   /* b = frob(a) conj(a^|x|) */
-    C2      crypto_bls_fp12_conjugate, x21, FE_U, x21, FE_U
+    /* FE_C is available until the next cyclotomic power. */
+    C2      crypto_bls_fp12_conjugate, x21, FE_U, x21, FE_C
     C2      crypto_bls_fp12_frobenius, x21, FE_B, x21, FE_A
-    F12MUL  x21, FE_B, x21, FE_B, x21, FE_U
+    F12MUL  x21, FE_B, x21, FE_B, x21, FE_C
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_U, x21, FE_B, x22, 0   /* c = (b^|x|)^|x| frob(frob(b)) conj(b) */
     C3      crypto_bls_fp12_cyclotomic_pow, x21, FE_C, x21, FE_U, x22, 0
     C2      crypto_bls_fp12_frobenius, x21, FE_U, x21, FE_B
     C2      crypto_bls_fp12_frobenius, x21, FE_U, x21, FE_U
     F12MUL  x21, FE_C, x21, FE_C, x21, FE_U
-    C2      crypto_bls_fp12_conjugate, x21, FE_U, x21, FE_B
+    C2      crypto_bls_fp12_conjugate, x21, FE_B, x21, FE_U
     F12MUL  x21, FE_C, x21, FE_C, x21, FE_U
     F12MUL  x19, 0, x21, FE_C, x21, FE_M    /* c m */
     LEAVE   0
@@ -4352,8 +4344,9 @@ END_FUNCTION crypto_bls_final_exponentiation
     mov     x2, x24
     add     x3, x20, #PC_ML
     bl      crypto_bls_miller_loop
-    C2      crypto_bls_fp12_conjugate, x20, PC_F, x20, PC_F
-    F12MUL  x20, PC_ACC, x20, PC_ACC, x20, PC_F
+    /* The Miller loop has finished reading the affine entries in PC_E. */
+    C2      crypto_bls_fp12_conjugate, x20, PC_F, x20, PC_E
+    F12MUL  x20, PC_ACC, x20, PC_ACC, x20, PC_E
     mov     x24, #0
 .endm
 LOCAL_FUNCTION crypto_bls_pairing_check

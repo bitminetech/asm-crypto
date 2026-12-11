@@ -1,4 +1,5 @@
 import Proofs.BlsFp12Conjugate.Halves
+import Reference.BlsFp12ConjugateEthLib
 
 open Crypto.BlsFp12Conjugate
 open Crypto.BlsFpNeg (Words modulus)
@@ -24,5 +25,5 @@ private def vectors : List (Limbs × Value) :=
    (⟨low, high⟩, (lowValue, highNegated))]
 
 example : vectors.all (fun (a, expected) =>
-    reference a.bytes == expected && (conjugated a).values == expected) = true := by
+    ethlibReference a.bytes == expected && (conjugated a).values == expected) = true := by
   decide +kernel
