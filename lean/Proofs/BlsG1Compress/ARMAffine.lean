@@ -4,6 +4,8 @@ import Proofs.BlsG1Affine.ARMPaired
 
 namespace Crypto.BlsG1Compress.ARM64
 
+set_option maxRecDepth 20000
+
 open Arm64 (State)
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.BlsFp2Mul (read_field_agree)

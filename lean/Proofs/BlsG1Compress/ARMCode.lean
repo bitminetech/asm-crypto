@@ -18,9 +18,9 @@ def entry : List Instr := capture ++ zeroTest ++ [infinityFlag]
 
 def prepareAffine : List Instr := [addImm .x0 .x20 0, addImm .x1 .sp 0]
 
-def prepareToBytes : List Instr := [addImm .x0 .x19 0, addImm .x1 .sp 0]
+def prepareToBytes : List Instr := [addImm .x0 .sp 0, addImm .x1 .x19 0]
 
-def prepareSignBit : List Instr := [addImm .x0 .sp 96, addImm .x1 .sp 48]
+def prepareSignBit : List Instr := [addImm .x0 .sp 48, addImm .x1 .sp 96]
 
 def calls : List Instr :=
   prepareAffine ++ [.bl (BitVec.ofInt 64 (arm64AffineDelta - 100))] ++

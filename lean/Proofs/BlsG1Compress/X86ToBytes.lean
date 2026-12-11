@@ -3,6 +3,10 @@ import Proofs.BlsG1Compress.X86FieldMemory
 
 namespace Crypto.BlsG1Compress.X86_64
 
+local instance ToBytesBaselineProfile : Crypto.BlsG1Affine.X86_64.FeatureProfile := ⟨false⟩
+
+set_option maxRecDepth 20000
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -11,15 +15,15 @@ open Crypto.ARM64.Imported (caller_region_contains_offset address_reconstruct)
 open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 
-local notation "BytesInv" => Crypto.BlsFpToBytes.X86_64.Invocation
-local notation "bytesInput" => Crypto.BlsFpToBytes.X86_64.inputRegion
-local notation "bytesOutput" => Crypto.BlsFpToBytes.X86_64.outputRegion
-local notation "bytesWide" => Crypto.BlsFpToBytes.X86_64.wideStack
-local notation "bytesOwned" => Crypto.BlsFpToBytes.X86_64.ownedStack
-local notation "bytesLink" => Crypto.BlsFpToBytes.X86_64.linkageRegion
-local notation "bytesScope" => Crypto.BlsFpToBytes.X86_64.scope
-local notation "bytesConstants" => Crypto.BlsFpToBytes.X86_64.constantsRegion
-local notation "bytesFinished" => Crypto.BlsFpToBytes.X86_64.finished
+local notation "BytesInv" => Crypto.BlsFpToBytes.X86_64.StandardCall.Invocation
+local notation "bytesInput" => Crypto.BlsFpToBytes.X86_64.StandardCall.inputRegion
+local notation "bytesOutput" => Crypto.BlsFpToBytes.X86_64.StandardCall.outputRegion
+local notation "bytesWide" => Crypto.BlsFpToBytes.X86_64.StandardCall.wideStack
+local notation "bytesOwned" => Crypto.BlsFpToBytes.X86_64.StandardCall.ownedStack
+local notation "bytesLink" => Crypto.BlsFpToBytes.X86_64.StandardCall.linkageRegion
+local notation "bytesScope" => Crypto.BlsFpToBytes.X86_64.StandardCall.scope
+local notation "bytesConstants" => Crypto.BlsFpToBytes.X86_64.StandardCall.constantsRegion
+local notation "bytesFinished" => Crypto.BlsFpToBytes.X86_64.StandardCall.finished
 
 def toBytesEntry (s : Cpu) := entered .toBytes s
 
@@ -28,11 +32,11 @@ theorem bytes_args {base : Val} (c : Invocation base) {s : Cpu} (a : AfterAffine
     stack (toBytesEntry s) = stack c.cpu - 176#64 := by
   have en := enter_effect .toBytes base s a.cursor.pc a.cursor.live (c.childCanonical .toBytes)
   refine ⟨?_, ?_, field_launch c a.cursor⟩
-  · change (⟨(entered .toBytes s).regs.get .rsi, 48⟩ : Region) = _
-    rw [en.second, affine_x_eq]
-    exact congrArg (fun p => (⟨p, 48⟩ : Region)) a.cursor.stack
   · change (⟨(entered .toBytes s).regs.get .rdi, 48⟩ : Region) = _
-    rw [en.first]
+    rw [en.first, affine_x_eq]
+    exact congrArg (fun p => (⟨p, 48⟩ : Region)) a.cursor.stack
+  · change (⟨(entered .toBytes s).regs.get .rsi, 48⟩ : Region) = _
+    rw [en.second]
     exact congrArg (fun p => (⟨p, 48⟩ : Region)) a.cursor.output
 
 set_option maxRecDepth 20000 in
@@ -162,10 +166,10 @@ private noncomputable def bytesResources {base : Val} (c : Invocation base) {s :
         Nat.mod_eq_of_lt (by simpa only [Nat.reducePow] using fitLow),
         Nat.mod_eq_of_lt (by simpa only [Nat.reducePow] using fitLink)] at belongs exclude ⊢
       omega
-  · rw [show t.mem.readSize .q (Crypto.BlsFpCanonical.X86_64.stack t) = Callee.toBytes.resume base from link_read .toBytes c front.cursor]
+  · rw [show t.mem.readSize .q (Crypto.BlsFpCanonical.X86_64.StandardCall.stack t) = Callee.toBytes.resume base from link_read .toBytes c front.cursor]
     exact return_link_canonical .toBytes c
   · rw [literals]
-    unfold Crypto.BlsFpMul.X86_64.constantWord
+    unfold Crypto.BlsFpMul.X86_64.StandardCall.constantWord
     rw [BitVec.ofNat_add, ← BitVec.add_assoc]
     exact literal.inverseValue
 

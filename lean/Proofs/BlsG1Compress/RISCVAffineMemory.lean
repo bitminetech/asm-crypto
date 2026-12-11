@@ -2,6 +2,8 @@ import Proofs.BlsG1Compress.RISCVCall
 
 namespace Crypto.BlsG1Compress.RISCV64
 
+set_option maxRecDepth 20000
+
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside)

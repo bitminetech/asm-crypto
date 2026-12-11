@@ -12,8 +12,8 @@ open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (ofLE_words)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside regionSlices_disjoint)
 
-local notation "ByteScope" => Crypto.BlsFpToBytes.RISCV64.scope
-local notation "ByteEvents" => Crypto.BlsFpToBytes.RISCV64.events
+local notation "ByteScope" => Crypto.BlsFpToBytes.RISCV64.StandardCall.scope
+local notation "ByteEvents" => Crypto.BlsFpToBytes.RISCV64.StandardCall.events
 
 def affineWords (origin out : CPU) :=
   ((readLimbs out.mem (affineX origin).base).bytes, (readLimbs out.mem (affineY origin).base).bytes)
@@ -74,8 +74,8 @@ theorem bytes_result {base : Addr} (c : Invocation base) {prev p q r s out : CPU
       (awayStack : ¬(leafStack c.cpu).Contains addr) : out.mem.cells addr = prev.mem.cells addr := by
     have noWrite : ¬(ByteScope (Callee.toBytes.base base) (bytesEntry prev)).exclusive addr := by
       intro hit
-      change (Crypto.BlsFpToBytes.RISCV64.outputRegion (bytesEntry prev)).Contains addr ∨
-        (Crypto.BlsFpToBytes.RISCV64.stackRegion (bytesEntry prev)).Contains addr at hit
+      change (Crypto.BlsFpToBytes.RISCV64.StandardCall.outputRegion (bytesEntry prev)).Contains addr ∨
+        (Crypto.BlsFpToBytes.RISCV64.StandardCall.stackRegion (bytesEntry prev)).Contains addr at hit
       rw [entry.output, entry.frame] at hit
       exact hit.elim awayResult awayStack
     exact (run.frame addr noWrite).trans (congrArg (fun m : Crypto.RISCV64.Memory => m.cells addr) call.memory)
@@ -97,17 +97,17 @@ theorem bytes_result {base : Addr} (c : Invocation base) {prev p q r s out : CPU
 
 theorem bytes_public {base : Addr} {a b : Invocation base} (same : SamePublic a.cpu b.cpu)
     {p q : CPU} (affA : AfterAffine base a.cpu p) (affB : AfterAffine base b.cpu q)
-    (ctxA : Context a p) (ctxB : Context b q) : Crypto.BlsFpToBytes.RISCV64.SamePublic
+    (ctxA : Context a p) (ctxB : Context b q) : Crypto.BlsFpToBytes.RISCV64.StandardCall.SamePublic
       (bytesChild affA ctxA) (bytesChild affB ctxB) := by
   let left := bytes_entered affA.cursor (x_is_canonical affA)
   let right := bytes_entered affB.cursor (x_is_canonical affB)
-  rw [Crypto.BlsFpToBytes.RISCV64.SamePublic, toBytesInvocation_cpu left (bytes_call_context affA ctxA),
+  rw [Crypto.BlsFpToBytes.RISCV64.StandardCall.SamePublic, toBytesInvocation_cpu left (bytes_call_context affA ctxA),
     toBytesInvocation_cpu right (bytes_call_context affB ctxB)]
   change (bytesEntry p).reg 2#5 = (bytesEntry q).reg 2#5 ∧
-    (Crypto.BlsFpToBytes.RISCV64.inputRegion (bytesEntry p)).base =
-      (Crypto.BlsFpToBytes.RISCV64.inputRegion (bytesEntry q)).base ∧
-    (Crypto.BlsFpToBytes.RISCV64.outputRegion (bytesEntry p)).base =
-      (Crypto.BlsFpToBytes.RISCV64.outputRegion (bytesEntry q)).base ∧ (bytesEntry p).reg 1#5 = (bytesEntry q).reg 1#5
+    (Crypto.BlsFpToBytes.RISCV64.StandardCall.inputRegion (bytesEntry p)).base =
+      (Crypto.BlsFpToBytes.RISCV64.StandardCall.inputRegion (bytesEntry q)).base ∧
+    (Crypto.BlsFpToBytes.RISCV64.StandardCall.outputRegion (bytesEntry p)).base =
+      (Crypto.BlsFpToBytes.RISCV64.StandardCall.outputRegion (bytesEntry q)).base ∧ (bytesEntry p).reg 1#5 = (bytesEntry q).reg 1#5
   refine ⟨?_, ?_, ?_, left.link.trans right.link.symm⟩
   · rw [left.stack, right.stack, same.stack]
   · rw [left.input, right.input, affine_x_eq, affine_x_eq, same.stack]

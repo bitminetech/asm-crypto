@@ -11,31 +11,31 @@ open Crypto.Kzg.Challenge.RISCV64 (restore_replay)
 open Crypto.BlsFp6Mul.RISCV64 (view view_register view_pc view_mem)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 
-local notation "ToBytes" => Crypto.BlsFpToBytes.RISCV64.Invocation
-local notation "BytePath" => Crypto.BlsFpToBytes.RISCV64.Path
-local notation "byteScope" => Crypto.BlsFpToBytes.RISCV64.scope
-local notation "byteImage" => Crypto.BlsFpToBytes.RISCV64.Image
-local notation "byteEvents" => Crypto.BlsFpToBytes.RISCV64.events
-local notation "byteInput" => Crypto.BlsFpToBytes.RISCV64.inputRegion
-local notation "byteOutput" => Crypto.BlsFpToBytes.RISCV64.outputRegion
+local notation "ToBytes" => Crypto.BlsFpToBytes.RISCV64.StandardCall.Invocation
+local notation "BytePath" => Crypto.BlsFpToBytes.RISCV64.StandardCall.Path
+local notation "byteScope" => Crypto.BlsFpToBytes.RISCV64.StandardCall.scope
+local notation "byteImage" => Crypto.BlsFpToBytes.RISCV64.StandardCall.Image
+local notation "byteEvents" => Crypto.BlsFpToBytes.RISCV64.StandardCall.events
+local notation "byteInput" => Crypto.BlsFpToBytes.RISCV64.StandardCall.inputRegion
+local notation "byteOutput" => Crypto.BlsFpToBytes.RISCV64.StandardCall.outputRegion
 
 structure BytesNative {base : Addr} (child : ToBytes (Callee.toBytes.base base)) (entry : CPU)
     (a b d e f : List (List Access)) (p q r s out : CPU) : Prop where
   original : BytePath child a b d e f
-  start : Replay Crypto.BlsFpToBytes.riscvInstructions (Callee.toBytes.base base) entry
-    Crypto.BlsFpToBytes.RISCV64.transfer a p
-  before : Replay Crypto.BlsFpCanonical.riscvInstructions
-    (Crypto.BlsFpToBytes.RISCV64.canonicalBase (Callee.toBytes.base base)) p
-    Crypto.BlsFpCanonical.RISCV64.transfer b q
-  product : Replay Crypto.BlsFpMul.riscvInstructions
-    (Crypto.BlsFpCanonical.RISCV64.multiplyBase (Crypto.BlsFpToBytes.RISCV64.canonicalBase (Callee.toBytes.base base)))
-    q Crypto.BlsFpMul.RISCV64.code d r
-  after : Replay Crypto.BlsFpCanonical.riscvInstructions
-    (Crypto.BlsFpToBytes.RISCV64.canonicalBase (Callee.toBytes.base base)) r
-    Crypto.BlsFpCanonical.RISCV64.afterCall e s
-  finish : Replay Crypto.BlsFpToBytes.riscvInstructions (Callee.toBytes.base base) s
-    Crypto.BlsFpToBytes.RISCV64.afterCall f out
-  projected : Crypto.BlsFpToBytes.RISCV64.finished child = view (byteScope (Callee.toBytes.base base) entry) out
+  start : Replay Crypto.BlsFpToBytes.Standard.riscvInstructions (Callee.toBytes.base base) entry
+    Crypto.BlsFpToBytes.RISCV64.StandardCall.transfer a p
+  before : Replay Crypto.BlsFpCanonical.Standard.riscvInstructions
+    (Crypto.BlsFpToBytes.RISCV64.StandardCall.canonicalBase (Callee.toBytes.base base)) p
+    Crypto.BlsFpCanonical.RISCV64.StandardCall.transfer b q
+  product : Replay Crypto.BlsFpMul.Standard.riscvInstructions
+    (Crypto.BlsFpCanonical.RISCV64.StandardCall.multiplyBase (Crypto.BlsFpToBytes.RISCV64.StandardCall.canonicalBase (Callee.toBytes.base base)))
+    q Crypto.BlsFpMul.RISCV64.StandardCall.stagedCode d r
+  after : Replay Crypto.BlsFpCanonical.Standard.riscvInstructions
+    (Crypto.BlsFpToBytes.RISCV64.StandardCall.canonicalBase (Callee.toBytes.base base)) r
+    Crypto.BlsFpCanonical.RISCV64.StandardCall.afterCall e s
+  finish : Replay Crypto.BlsFpToBytes.Standard.riscvInstructions (Callee.toBytes.base base) s
+    Crypto.BlsFpToBytes.RISCV64.StandardCall.afterCall f out
+  projected : Crypto.BlsFpToBytes.RISCV64.StandardCall.finished child = view (byteScope (Callee.toBytes.base base) entry) out
   frame : ∀ p, ¬(byteScope (Callee.toBytes.base base) entry).exclusive p → out.mem.cells p = entry.mem.cells p
 
 set_option maxRecDepth 16000 in
@@ -62,8 +62,8 @@ theorem BytesNative.control {base : Addr} {child : ToBytes (Callee.toBytes.base 
     (run : BytesNative child entry a b d e f p q r s out)
     (project : child.cpu = view (byteScope (Callee.toBytes.base base) entry) entry) :
     out.pc = entry.reg 1#5 ∧ out.reg 2#5 = entry.reg 2#5 ∧
-      (∀ i : Fin 13, out.reg (Crypto.BlsFpCanonical.RISCV64.savedReg i) =
-        entry.reg (Crypto.BlsFpCanonical.RISCV64.savedReg i)) ∧
+      (∀ i : Fin 13, out.reg (Crypto.BlsFpCanonical.RISCV64.StandardCall.savedReg i) =
+        entry.reg (Crypto.BlsFpCanonical.RISCV64.StandardCall.savedReg i)) ∧
       (∀ r ∈ ([3#5, 4#5] : List Reg), out.reg r = entry.reg r) := by
   obtain ⟨_, product⟩ := run.original.product
   have ret := child.return_facts product run.original.result
@@ -82,62 +82,28 @@ theorem BytesNative.value {base : Addr} {child : ToBytes (Callee.toBytes.base ba
       Crypto.BlsFpToBytes.reference (readLimbs entry.mem (byteInput entry).base).bytes := by
   have val := child.encoded_bytes run.original.result
   rw [run.projected, project] at val
-  simpa only [Crypto.BlsFpToBytes.RISCV64.outputRegion, Crypto.BlsFpToBytes.RISCV64.inputRegion,
+  simpa only [Crypto.BlsFpToBytes.RISCV64.StandardCall.outputRegion, Crypto.BlsFpToBytes.RISCV64.StandardCall.inputRegion,
     view_mem, view_register, read_limbs_view] using val
 
-private theorem bytes_valid (r : byteImage) :
+theorem bytes_valid (r : byteImage) :
     (r.bytes.all fun bytes => (decodeChunk bytes).any validPoly) = true := by
   cases r with
   | wrapper => decide +kernel
   | child i =>
     cases i
-    · exact Crypto.BlsFpCanonical.RISCV64.wrapper_valid
-    · exact Crypto.BlsFpMul.RISCV64.operand_forms
+    · exact Crypto.BlsFpCanonical.RISCV64.StandardCall.wrapper_valid
+    · exact Crypto.BlsFpMul.RISCV64.StandardCall.operand_forms
 
-private theorem bytes_certificate (r : byteImage) (m : Machine) (i : Nat) (profile : DecodeProfile m)
+theorem bytes_certificate (r : byteImage) (m : Machine) (i : Nat) (profile : DecodeProfile m)
     (inside : i < r.bytes.length) : ChunkImageDecodeAt polyInstruction decodeChunk r.bytes m i := by
   cases r with
   | wrapper =>
-    apply blsfptobytesDecodeAtStarts m profile
-    rw [← Option.some.inj blsfptobytesDecodeStartsComplete]
+    apply blsfptobytesstandardDecodeAtStarts m profile
+    rw [← Option.some.inj blsfptobytesstandardDecodeStartsComplete]
     exact List.mem_range.mpr inside
   | child child =>
     cases child
-    · exact Crypto.BlsFpCanonical.RISCV64.wrapper_certificate m i profile inside
-    · exact Crypto.BlsFpMul.RISCV64.sail_certificate m i profile inside
-
-set_option maxRecDepth 18000 in
-set_option maxHeartbeats 5000000 in
-theorem BytesNative.retire {base : Addr} {c : Invocation base} {child : ToBytes (Callee.toBytes.base base)}
-    {entry p q r s out current : CPU} {a b d e f : List (List Access)}
-    (run : BytesNative child entry a b d e f p q r s out) (ctx : Context c entry)
-    (env : c.Environment) (tick : Nat) (same : BorrowAgreement (scope base c.cpu).protected entry current)
-    {machine : Machine} (board : ScalarBoard machine) (state : StateAgrees machine current) :
-    ∃ m final, PolySailRun env.schedule tick machine current (byteEvents a b d e f) m final ∧
-      StateAgrees m final ∧ SystemRegistersAgree machine m ∧ BorrowAgreement (scope base c.cpu).protected out final := by
-  let wrapper : byteImage := .wrapper
-  let canonical : byteImage := .child .canonical
-  let multiply : byteImage := .child .multiply
-  obtain ⟨m₁, s₁, n₁, view₁, sys₁, rel₁⟩ := leaf_retire (.toBytes wrapper) run.start ctx env tick same
-    (bytes_valid wrapper) (bytes_certificate wrapper) board state
-  have ctx₁ := ctx.advancePoly run.start
-  obtain ⟨m₂, s₂, n₂, view₂, sys₂, rel₂⟩ := leaf_retire (.toBytes canonical) run.before ctx₁ env
-    (tick + a.length) rel₁ (bytes_valid canonical) (bytes_certificate canonical) (board.of_system sys₁) view₁
-  have ctx₂ := ctx₁.advancePoly run.before
-  obtain ⟨m₃, s₃, n₃, view₃, sys₃, rel₃⟩ := leaf_retire (.toBytes multiply) run.product ctx₂ env
-    (tick + a.length + b.length) rel₂ (bytes_valid multiply) (bytes_certificate multiply) (board.of_system (sys₁.trans sys₂)) view₂
-  have ctx₃ := ctx₂.advancePoly run.product
-  obtain ⟨m₄, s₄, n₄, view₄, sys₄, rel₄⟩ := leaf_retire (.toBytes canonical) run.after ctx₃ env
-    (tick + a.length + b.length + d.length) rel₃ (bytes_valid canonical) (bytes_certificate canonical)
-    (board.of_system (sys₁.trans (sys₂.trans sys₃))) view₃
-  have ctx₄ := ctx₃.advancePoly run.after
-  obtain ⟨m₅, s₅, n₅, view₅, sys₅, rel₅⟩ := leaf_retire (.toBytes wrapper) run.finish ctx₄ env
-    (tick + a.length + b.length + d.length + e.length) rel₄ (bytes_valid wrapper) (bytes_certificate wrapper)
-    (board.of_system (sys₁.trans (sys₂.trans (sys₃.trans sys₄)))) view₄
-  have throughPair := n₁.append n₂
-  have throughMul := throughPair.append (by simpa only [List.length_append, Nat.add_assoc] using n₃)
-  have throughCanonical := throughMul.append (by simpa only [List.length_append, Nat.add_assoc] using n₄)
-  have complete := throughCanonical.append (by simpa only [List.length_append, Nat.add_assoc] using n₅)
-  exact ⟨m₅, s₅, complete, view₅, sys₁.trans (sys₂.trans (sys₃.trans (sys₄.trans sys₅))), rel₅⟩
+    · exact Crypto.BlsFpCanonical.RISCV64.StandardCall.wrapper_certificate m i profile inside
+    · exact Crypto.BlsFpMul.RISCV64.StandardCall.sail_certificate m i profile inside
 
 end Crypto.BlsG1Compress.RISCV64

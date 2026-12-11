@@ -1,10 +1,14 @@
 import Proofs.BlsG1Compress.X86Fragments
 import Proofs.BlsG1Affine.X86Paired
-import Proofs.BlsFpToBytes.X86Equal
-import Proofs.BlsFpSignBit.X86Equal
+import Proofs.BlsFpToBytes.X86StandardEqual
+import Proofs.BlsFpSignBit.X86StandardEqual
 import Proofs.BlsFp2SignBit.X86Linked
 
 namespace Crypto.BlsG1Compress.X86_64
+
+local instance ImagesBaselineProfile : Crypto.BlsG1Affine.X86_64.FeatureProfile := ⟨false⟩
+
+set_option maxRecDepth 20000
 
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (DataAccess)
@@ -17,8 +21,8 @@ inductive Image where
   | wrapper
   | affineWrapper
   | affineField (image : Crypto.BlsG1Affine.X86_64.FieldImage)
-  | toBytes (image : Crypto.BlsFpToBytes.X86_64.Image)
-  | signBit (image : Crypto.BlsFpSignBit.X86_64.Image)
+  | toBytes (image : Crypto.BlsFpToBytes.X86_64.StandardCall.Image)
+  | signBit (image : Crypto.BlsFpSignBit.X86_64.StandardCall.Image)
 
 def Image.affine : Crypto.BlsG1Affine.X86_64.Image → Image
   | .wrapper => .affineWrapper
@@ -60,8 +64,8 @@ inductive LinkedForm (affineEntry : Cpu) : Image → Instr → Prop where
   | affineCall (disp : Val) : LinkedForm affineEntry .affineWrapper ⟨.call (.rel disp), 5⟩
   | affineField {r i} : (Crypto.BlsG1Affine.X86_64.fieldFamily affineEntry).form r i →
       LinkedForm affineEntry (.affineField r) i
-  | toBytes {r i} : Crypto.BlsFpToBytes.X86_64.Form r i → LinkedForm affineEntry (.toBytes r) i
-  | signBit {r i} : Crypto.BlsFpSignBit.X86_64.Form r i → LinkedForm affineEntry (.signBit r) i
+  | toBytes {r i} : Crypto.BlsFpToBytes.X86_64.StandardCall.Form r i → LinkedForm affineEntry (.toBytes r) i
+  | signBit {r i} : Crypto.BlsFpSignBit.X86_64.StandardCall.Form r i → LinkedForm affineEntry (.signBit r) i
 
 private theorem affine_observes {i : Instr} (form : Crypto.BlsFpNeg.X86_64.LocalForm i) (entry s : Cpu) :
     Image.observes entry .affineWrapper s i = Crypto.BlsFpNeg.X86_64.localAccesses s i := by
@@ -86,10 +90,10 @@ private theorem LinkedForm.effect {base : Val} {affineEntry : Cpu} {r : Image} {
     exact Crypto.BlsFpNeg.X86_64.local_memory_effect i s other data form live
       ((affine_observes form affineEntry s).symm ▸ observed) reads
   | affineCall disp =>
-    exact (Crypto.BlsFpCanonical.X86_64.LinkedForm.directCall disp rfl).memory_effect s other data live observed reads
+    exact (Crypto.BlsFpCanonical.X86_64.StandardCall.LinkedForm.directCall disp rfl).memory_effect s other data live observed reads
   | affineField form => exact (Crypto.BlsG1Affine.X86_64.fieldFamily affineEntry).memory_effect form s other data live observed reads
-  | toBytes form => exact (Crypto.BlsFpToBytes.X86_64.family (Callee.toBytes.base base)).memory_effect form s other data live observed reads
-  | signBit form => exact (Crypto.BlsFpSignBit.X86_64.family (Callee.signBit.base base)).memory_effect form s other data live observed reads
+  | toBytes form => exact (Crypto.BlsFpToBytes.X86_64.StandardCall.family (Callee.toBytes.base base)).memory_effect form s other data live observed reads
+  | signBit form => exact (Crypto.BlsFpSignBit.X86_64.StandardCall.family (Callee.signBit.base base)).memory_effect form s other data live observed reads
 
 private theorem LinkedForm.platform {base : Val} {affineEntry : Cpu} {r : Image} {i : Instr}
     (form : LinkedForm affineEntry r i) (s : Cpu) (live : s.ms = none) :
@@ -97,10 +101,10 @@ private theorem LinkedForm.platform {base : Val} {affineEntry : Cpu} {r : Image}
   cases form with
   | wrapper form => exact (family base).platform form s live
   | affine form => exact form.platform s live
-  | affineCall disp => exact (Crypto.BlsFpCanonical.X86_64.LinkedForm.directCall disp rfl).platform s live
+  | affineCall disp => exact (Crypto.BlsFpCanonical.X86_64.StandardCall.LinkedForm.directCall disp rfl).platform s live
   | affineField form => exact (Crypto.BlsG1Affine.X86_64.fieldFamily affineEntry).platform form s live
-  | toBytes form => exact (Crypto.BlsFpToBytes.X86_64.family (Callee.toBytes.base base)).platform form s live
-  | signBit form => exact (Crypto.BlsFpSignBit.X86_64.family (Callee.signBit.base base)).platform form s live
+  | toBytes form => exact (Crypto.BlsFpToBytes.X86_64.StandardCall.family (Callee.toBytes.base base)).platform form s live
+  | signBit form => exact (Crypto.BlsFpSignBit.X86_64.StandardCall.family (Callee.signBit.base base)).platform form s live
 
 def linked (base : Val) (affineEntry : Cpu) : Family Image where
   bytes := Image.bytes
@@ -117,8 +121,8 @@ def linked (base : Val) (affineEntry : Cpu) : Family Image where
       · exact Crypto.HMACSHA256.X86_64.localAccesses_overlay s m i
       · exact Crypto.BlsFpNeg.X86_64.localAccesses_overlay s m i
     | affineField r => exact (Crypto.BlsG1Affine.X86_64.fieldFamily affineEntry).observes_overlay r s m i
-    | toBytes r => exact (Crypto.BlsFpToBytes.X86_64.family (Callee.toBytes.base base)).observes_overlay r s m i
-    | signBit r => exact (Crypto.BlsFpSignBit.X86_64.family (Callee.signBit.base base)).observes_overlay r s m i
+    | toBytes r => exact (Crypto.BlsFpToBytes.X86_64.StandardCall.family (Callee.toBytes.base base)).observes_overlay r s m i
+    | signBit r => exact (Crypto.BlsFpSignBit.X86_64.StandardCall.family (Callee.signBit.base base)).observes_overlay r s m i
   memory_effect := LinkedForm.effect (base := base)
   platform := LinkedForm.platform (base := base)
 
@@ -170,7 +174,7 @@ theorem lift_affine {base : Val} {entry s t : Cpu} {parent : Authority} {scope :
     exact LinkedReplay.step (family := linked base entry) (r := Image.affineWrapper) live fetched (.affineCall _) rfl (parent_grants grants) ih
 
 theorem lift_to_bytes {base : Val} {entry s t : Cpu} {parent : Authority} {scope : BorrowScope} {events : List Event}
-    (run : LinkedReplay (Crypto.BlsFpToBytes.X86_64.family (Callee.toBytes.base base))
+    (run : LinkedReplay (Crypto.BlsFpToBytes.X86_64.StandardCall.family (Callee.toBytes.base base))
       (childAuthority parent scope) s events t) : LinkedReplay (linked base entry) parent s events t := by
   induction run with
   | nil => exact .nil _
@@ -178,7 +182,7 @@ theorem lift_to_bytes {base : Val} {entry s t : Cpu} {parent : Authority} {scope
     exact LinkedReplay.step (family := linked base entry) (r := Image.toBytes r) live fetched (.toBytes form) observed (parent_grants grants) ih
 
 theorem lift_sign_bit {base : Val} {entry s t : Cpu} {parent : Authority} {scope : BorrowScope} {events : List Event}
-    (run : LinkedReplay (Crypto.BlsFpSignBit.X86_64.family (Callee.signBit.base base))
+    (run : LinkedReplay (Crypto.BlsFpSignBit.X86_64.StandardCall.family (Callee.signBit.base base))
       (childAuthority parent scope) s events t) : LinkedReplay (linked base entry) parent s events t := by
   induction run with
   | nil => exact .nil _

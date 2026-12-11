@@ -2,6 +2,10 @@ import Proofs.BlsG1Compress.X86Call
 
 namespace Crypto.BlsG1Compress.X86_64
 
+local instance AffineMemoryBaselineProfile : Crypto.BlsG1Affine.X86_64.FeatureProfile := ⟨false⟩
+
+set_option maxRecDepth 20000
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.X86_64.Linked (LinkedReplay)

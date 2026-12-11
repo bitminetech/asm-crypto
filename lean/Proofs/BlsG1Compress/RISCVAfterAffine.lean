@@ -15,13 +15,71 @@ open Crypto.Keccak256 (byteLength)
 local notation "AffinePath" => Crypto.BlsG1Affine.RISCV64.Native
 local notation "AffineSerial" => Crypto.BlsG1Affine.RISCV64.SerialResult
 
+private theorem leaf_permissions {bytes : List (Array UInt8)} {base : Addr} {s t : CPU}
+    {code : List Crypto.Poly1305.RISCV64.Op} {events : List (List Access)}
+    (run : Crypto.Poly1305.RISCV64.Replay bytes base s code events t) (p : Addr) :
+    t.mem.perm p = s.mem.perm p := by
+  induction run with
+  | nil => rfl
+  | step _ _ _ ih => exact ih.trans (Crypto.Poly1305.RISCV64.Op.permissions _ _ p)
+
 private theorem affine_perm {base : Addr} {c : Crypto.BlsG1Affine.RISCV64.Invocation base} {s t : CPU}
     {events} (run : AffinePath c s events t) (p : Addr) : t.mem.perm p = s.mem.perm p := by
   induction run with
   | nil => rfl
   | segment _ _ path => exact Crypto.BlsFp2Inverse.RISCV64.segment_permissions path p
-  | inverse _ _ _ _ path => exact Crypto.BlsFpInverse.RISCV64.native_permissions path p
+  | inverse _ _ _ _ path =>
+    cases path with
+    | call _ _ powered tail => exact (leaf_permissions tail p).trans (powered.permission p)
+  | multiply _ _ path => exact leaf_permissions path p
   | append _ _ first last => exact last.trans first
+
+private theorem core_preserves_access {bytes : List (Array UInt8)} {base : Addr}
+    {s t : CPU} {ops : List Crypto.Poly1305.RISCV64.Op} {trace : List (List Access)}
+    (path : Crypto.Poly1305.RISCV64.Replay bytes base s ops trace t) (a : Access)
+    (grant : a.permitted s.mem = true) : a.permitted t.mem = true := by
+  induction path with
+  | nil => exact grant
+  | step _ _ _ ih => exact ih (Crypto.AES128CTR.RISCV64.Op.permitted_after (.core _) _ a grant)
+
+private theorem power_op_preserves_access (op : Crypto.BlsFpPow.RISCV64.Op) (s : CPU)
+    (a : Access) (grant : a.permitted s.mem = true) : a.permitted (op.step s).mem = true := by
+  cases op with
+  | core i => exact Crypto.AES128CTR.RISCV64.Op.permitted_after (.core i) s a grant
+  | shiftNibble => exact grant
+  | branchSigned direction disp =>
+    have eq : ((Crypto.BlsFpPow.RISCV64.Op.branchSigned direction disp).step s).mem = s.mem := by
+      change (if Crypto.RISCV64.SailPort.branchTaken (Crypto.BlsFpPow.RISCV64.Op.branchCode direction) (s.reg 19) (s.reg 0)
+        then {s with pc := s.pc + disp.signExtend 64} else s.advance 4).mem = s.mem
+      split <;> rfl
+    rw [eq]
+    exact grant
+
+private theorem power_wrapper_preserves_access {base : Addr} {s t : CPU} {trace : List (List Access)}
+    (path : Crypto.BlsFpPow.RISCV64.Standard.Serial base s trace t) (a : Access)
+    (grant : a.permitted s.mem = true) : a.permitted t.mem = true := by
+  induction path with
+  | nil => exact grant
+  | @step s out op off tail decoded pc loaded placement ops rest ih =>
+    exact ih (power_op_preserves_access op s a grant)
+
+
+private theorem power_preserves_access {base : Addr} {s t : CPU} {trace : List (List Access)}
+    (path : Crypto.BlsFpPow.RISCV64.Standard.Native base s trace t) (a : Access)
+    (grant : a.permitted s.mem = true) : a.permitted t.mem = true := by
+  induction path with
+  | done => exact grant
+  | wrapper front _ ih => exact ih (power_wrapper_preserves_access front a grant)
+  | product _ _ front _ ih => exact ih (core_preserves_access front a grant)
+
+private theorem inverse_preserves_access {base : Addr} {c : Crypto.BlsFpInverse.RISCV64.Standard.Invocation base}
+    {events : List (List Access)} {out : CPU} (native : Crypto.BlsFpInverse.RISCV64.Standard.Native c events out)
+    (a : Access) (grant : a.permitted c.cpu.mem = true) : a.permitted out.mem = true := by
+  cases native with
+  | call prologue power _ tail =>
+    have before := core_preserves_access prologue a grant
+    rw [← Crypto.BlsFpInverse.RISCV64.Standard.power_memory] at before
+    exact core_preserves_access tail a (power_preserves_access power a before)
 
 private theorem affine_allowed {base : Addr} {c : Crypto.BlsG1Affine.RISCV64.Invocation base} {s t : CPU}
     {events} (run : AffinePath c s events t) (a : Access) (permits : a.permitted s.mem = true) :
@@ -29,7 +87,8 @@ private theorem affine_allowed {base : Addr} {c : Crypto.BlsG1Affine.RISCV64.Inv
   induction run with
   | nil => exact permits
   | segment _ _ path => exact Crypto.BlsFp2Inverse.RISCV64.permitted_after path a permits
-  | inverse _ _ _ _ path => exact Crypto.BlsFpInverse.RISCV64.native_preserves_access path a permits
+  | inverse _ _ _ _ path => exact inverse_preserves_access path a permits
+  | multiply _ _ path => exact core_preserves_access path a permits
   | append _ _ first last => exact last (first permits)
 
 theorem affine_context {base : Addr} (c : Invocation base) {s : CPU} {events}
@@ -142,36 +201,12 @@ theorem affine_pair {base : Addr} (a b : Invocation base) (same : SamePublic a.c
   exact ⟨_, _, _, bound, runA, runB, affine_result a serialA, affine_result b serialB,
     affine_context a runA serialA, affine_context b runB serialB⟩
 
-private theorem affine_schedule_transport {x y : BorrowScope} (scopeEq : x = y)
+theorem affine_schedule_transport {x y : BorrowScope} (scopeEq : x = y)
     (env : Crypto.RISCV64.MemorySchedule y.protected) (base : Addr) (tick : Nat)
     {m final : Machine} {s t : CPU} {events : List (List Access)}
     (run : Crypto.BlsG1Affine.RISCV64.SailPath (scopeEq.symm ▸ env) base tick m s events final t) :
     Crypto.BlsG1Affine.RISCV64.SailPath env base tick m s events final t := by
   subst y
   exact run
-
-set_option maxRecDepth 18000 in
-set_option maxHeartbeats 6500000 in
-theorem affine_retire {base : Addr} (c : Invocation base) {t current : CPU} {events : List (List Access)}
-    (path : AffinePath (affineInvocation c) (affineEntry c.cpu) events t)
-    (env : c.Environment) (tick : Nat) (same : BorrowAgreement (scope base c.cpu).protected (affineEntry c.cpu) current)
-    {machine : Machine} (board : ScalarBoard machine) (state : StateAgrees machine current) :
-    ∃ final out, Crypto.BlsG1Affine.RISCV64.SailPath env.schedule (Callee.affine.base base) tick machine current events final out ∧
-      StateAgrees final out ∧ SystemRegistersAgree machine final ∧ BorrowAgreement (scope base c.cpu).protected t out := by
-  let child := affineInvocation c
-  have narrowed : child.ambient = scope base c.cpu := affineInvocation_scope c
-  let schedule : Crypto.RISCV64.MemorySchedule child.ambient.protected := narrowed.symm ▸ env.schedule
-  have keep : ∀ p, child.ambient.protected p → RAMWindow p 1 := by rw [affineInvocation_scope]; exact env.ram
-  have agree : BorrowAgreement child.ambient.protected child.cpu current := by
-    rw [affineInvocation_scope, affineInvocation_cpu]
-    exact same
-  have lift : AffinePath child child.cpu events t := by rw [affineInvocation_cpu]; exact path
-  obtain ⟨m, out, retired, together, platform, afterward⟩ := lift.scheduled schedule keep tick board state agree
-  have pc : child.cpu.pc = Callee.affine.base base := child.pc
-  refine ⟨m, out, ?_, together, platform, ?_⟩
-  · rw [pc] at retired
-    exact affine_schedule_transport narrowed env.schedule _ _ retired
-  · rw [narrowed] at afterward
-    exact afterward
 
 end Crypto.BlsG1Compress.RISCV64

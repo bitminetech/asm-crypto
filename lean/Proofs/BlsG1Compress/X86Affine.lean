@@ -2,6 +2,10 @@ import Proofs.BlsG1Compress.X86AffineMemory
 
 namespace Crypto.BlsG1Compress.X86_64
 
+local instance AffineBaselineProfile : Crypto.BlsG1Affine.X86_64.FeatureProfile := ⟨false⟩
+
+set_option maxRecDepth 20000
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -190,8 +194,8 @@ private noncomputable def affineResources {base : Val} (c : Invocation base) {ev
     change canonical ((Crypto.BlsG1Affine.X86_64.fieldFamily t).address .inverse + 0#64) = true at inv
     change canonical ((Crypto.BlsG1Affine.X86_64.fieldFamily t).address .multiply + 0#64) = true at mul
     rw [BitVec.add_zero] at inv mul
-    change canonical (Crypto.BlsFp2Inverse.X86_64.inverseAt (Crypto.BlsG1Affine.X86_64.fieldAnchor t)) = true at inv
-    rw [Crypto.BlsG1Affine.X86_64.field_inverse, Crypto.BlsG1Affine.X86_64.inverseBase, en.pc] at inv
+    change canonical ((Crypto.BlsG1Affine.X86_64.fieldFamily t).address .inverse) = true at inv
+    rw [Crypto.BlsG1Affine.X86_64.field_inverse_address, Crypto.BlsG1Affine.X86_64.inverseBase, en.pc] at inv
     rw [Crypto.BlsG1Affine.X86_64.field_multiply, en.pc] at mul
     rcases stage with ⟨site, off⟩
     change canonical (Callee.affine.base base + BitVec.ofInt 64 site.operation.x86Delta) = true

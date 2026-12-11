@@ -138,7 +138,7 @@ theorem tail_result {base : Address} (c : Invocation base) {s : State} (body : B
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 6000000 in
 theorem completed_pair {base : Address} (a b : Invocation base) (same : SamePublic a.cpu b.cpu) :
-    ∃ outA outB observed, observed.length ≤ 1064 + Crypto.BlsG1Affine.ARM64.instructionBound ∧
+    ∃ outA outB observed, observed.length ≤ 1087 + Crypto.BlsG1Affine.ARM64.instructionBound ∧
       LinkedExecution (imageAt base) a.cpu observed outA ∧ LinkedExecution (imageAt base) b.cpu observed outB ∧
       SerialResult base a.cpu outA ∧ SerialResult base b.cpu outB := by
   obtain ⟨s, t, start, bound, pathA, pathB, bodyA, bodyB⟩ := body_pair a b same

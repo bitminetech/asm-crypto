@@ -86,28 +86,4 @@ theorem Context.advancePoly {base : Addr} {c : Invocation base} {s t : CPU}
   | nil => exact ctx
   | step _ allowed _ ih => exact ih (ctx.step (.core _) allowed)
 
-set_option maxRecDepth 16000 in
-set_option maxHeartbeats 6500000 in
-theorem wrapper_retire {base : Addr} {c : Invocation base} {s t initial : CPU} {events : List (List Access)}
-    (path : Replay riscvInstructions base s events t) (ctx : Context c s) (env : c.Environment) (tick : Nat)
-    (same : BorrowAgreement (scope base c.cpu).protected s initial)
-    {machine : Machine} (board : ScalarBoard machine) (state : StateAgrees machine initial) :
-    ∃ final out, SailRun env.schedule tick machine initial events final out ∧ StateAgrees final out ∧
-      SystemRegistersAgree machine final ∧ BorrowAgreement (scope base c.cpu).protected t out := by
-  have held (j : Nat) (fits : j < byteLength riscvInstructions + 2) :
-      (scope base c.cpu).protected (base+BitVec.ofNat 64 j) := code_held c .wrapper j fits
-  have borrowed := path.borrowed_accesses ctx.authority
-  obtain ⟨out, scheduled, related⟩ := path.scheduled env.schedule tick same
-    (fun e he a ha => within_scope (borrowed e he a ha)) (fun j h => held j (by omega))
-  have rest := ctx.place .wrapper
-  have code : ScheduledCode env.schedule riscvInstructions base initial := by
-    refine ⟨?_, ⟨rest.window, ?_, rest.packed⟩, fun off fits => held off (by omega), env.executable .wrapper⟩
-    · intro j fits
-      have cell := same.memory _ (held j (by omega))
-      exact (congrArg UInt8.ofBitVec (read8_of_cell _ cell.symm)).trans (ctx.loaded .wrapper j fits)
-    · have h (j : Nat) (fits : j < byteLength riscvInstructions + 2) := same.memory _ (held j fits)
-      exact (canExec_cells_eq _ _ _ _ h).symm.trans rest.executable
-  obtain ⟨m, retired, final, stable⟩ := scheduled.to_sail wrapper_sail code env.ram borrowed board state
-  exact ⟨m, out, retired, final, stable, related⟩
-
 end Crypto.BlsG1Compress.RISCV64

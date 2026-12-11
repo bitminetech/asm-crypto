@@ -9,7 +9,7 @@ open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (ofLE_words)
 open Crypto.HMACSHA256 (regionSlice_inside regionSlices_disjoint)
 
-local notation "SignScope" => Crypto.BlsFpSignBit.RISCV64.scope
+local notation "SignScope" => Crypto.BlsFpSignBit.RISCV64.StandardCall.scope
 
 structure AfterSign (base : Addr) (origin prev out : CPU) : Prop where
   cursor : Cursor base origin out 90
@@ -56,8 +56,8 @@ theorem sign_result {base : Addr} (c : Invocation base) {aff prev p q r s out : 
       (awayStack : ¬(leafStack c.cpu).Contains addr) : out.mem.cells addr = prev.mem.cells addr := by
     have noWrite : ¬(SignScope (Callee.signBit.base base) (signEntry prev)).exclusive addr := by
       intro hit
-      change (Crypto.BlsFpSignBit.RISCV64.outputRegion (signEntry prev)).Contains addr ∨
-        (Crypto.BlsFpSignBit.RISCV64.stackRegion (signEntry prev)).Contains addr at hit
+      change (Crypto.BlsFpSignBit.RISCV64.StandardCall.outputRegion (signEntry prev)).Contains addr ∨
+        (Crypto.BlsFpSignBit.RISCV64.StandardCall.stackRegion (signEntry prev)).Contains addr at hit
       rw [entry.output, entry.frame] at hit
       exact hit.elim awayResult awayStack
     exact (run.frame addr noWrite).trans (congrArg (fun m : Crypto.RISCV64.Memory => m.cells addr) call.memory)
@@ -80,16 +80,16 @@ theorem sign_result {base : Addr} (c : Invocation base) {aff prev p q r s out : 
 theorem sign_public {base : Addr} {a b : Invocation base} (same : SamePublic a.cpu b.cpu)
     {affA affB p q : CPU} (firstA : AfterAffine base a.cpu affA) (firstB : AfterAffine base b.cpu affB)
     (frontA : AfterBytes base a.cpu affA p) (frontB : AfterBytes base b.cpu affB q)
-    (ctxA : Context a p) (ctxB : Context b q) : Crypto.BlsFpSignBit.RISCV64.SamePublic
+    (ctxA : Context a p) (ctxB : Context b q) : Crypto.BlsFpSignBit.RISCV64.StandardCall.SamePublic
       (signChild firstA frontA ctxA) (signChild firstB frontB ctxB) := by
   let left := sign_entered frontA.cursor (y_is_canonical firstA frontA)
   let right := sign_entered frontB.cursor (y_is_canonical firstB frontB)
-  rw [Crypto.BlsFpSignBit.RISCV64.SamePublic, signChild_project firstA frontA ctxA, signChild_project firstB frontB ctxB]
+  rw [Crypto.BlsFpSignBit.RISCV64.StandardCall.SamePublic, signChild_project firstA frontA ctxA, signChild_project firstB frontB ctxB]
   change (signEntry p).reg 2#5 = (signEntry q).reg 2#5 ∧
-    (Crypto.BlsFpSignBit.RISCV64.inputRegion (signEntry p)).base =
-      (Crypto.BlsFpSignBit.RISCV64.inputRegion (signEntry q)).base ∧
-    (Crypto.BlsFpSignBit.RISCV64.outputRegion (signEntry p)).base =
-      (Crypto.BlsFpSignBit.RISCV64.outputRegion (signEntry q)).base ∧ (signEntry p).reg 1#5 = (signEntry q).reg 1#5
+    (Crypto.BlsFpSignBit.RISCV64.StandardCall.inputRegion (signEntry p)).base =
+      (Crypto.BlsFpSignBit.RISCV64.StandardCall.inputRegion (signEntry q)).base ∧
+    (Crypto.BlsFpSignBit.RISCV64.StandardCall.outputRegion (signEntry p)).base =
+      (Crypto.BlsFpSignBit.RISCV64.StandardCall.outputRegion (signEntry q)).base ∧ (signEntry p).reg 1#5 = (signEntry q).reg 1#5
   refine ⟨?_, ?_, ?_, left.link.trans right.link.symm⟩
   · rw [left.stack, right.stack, same.stack]
   · rw [left.input, right.input, affine_y_eq, affine_y_eq, same.stack]

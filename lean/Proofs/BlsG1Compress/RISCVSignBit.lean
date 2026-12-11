@@ -2,6 +2,8 @@ import Proofs.BlsG1Compress.RISCVLeafMemory
 
 namespace Crypto.BlsG1Compress.RISCV64
 
+set_option maxRecDepth 20000
+
 open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.Keccak256 (byteLength)
@@ -10,15 +12,16 @@ open Crypto.HMACSHA256 (regionSlice_inside regionSlice_valid regionSlices_disjoi
 open Crypto.BlsFp6Mul.RISCV64 (view view_mem view_pc view_register restricted_scope restricted_read
   restricted_write restricted_read8 restricted_read64 restricted_exec)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
+open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 
-local notation "Sign" => Crypto.BlsFpSignBit.RISCV64.Invocation
-local notation "signScope" => Crypto.BlsFpSignBit.RISCV64.scope
-local notation "signImage" => Crypto.BlsFpSignBit.RISCV64.Image
-local notation "signCode" => Crypto.BlsFpSignBit.RISCV64.imageRegion
-local notation "signInput" => Crypto.BlsFpSignBit.RISCV64.inputRegion
-local notation "signOutput" => Crypto.BlsFpSignBit.RISCV64.outputRegion
-local notation "signStack" => Crypto.BlsFpSignBit.RISCV64.stackRegion
-local notation "signPool" => Crypto.BlsFpSignBit.RISCV64.constantsRegion
+local notation "Sign" => Crypto.BlsFpSignBit.RISCV64.StandardCall.Invocation
+local notation "signScope" => Crypto.BlsFpSignBit.RISCV64.StandardCall.scope
+local notation "signImage" => Crypto.BlsFpSignBit.RISCV64.StandardCall.Image
+local notation "signCode" => Crypto.BlsFpSignBit.RISCV64.StandardCall.imageRegion
+local notation "signInput" => Crypto.BlsFpSignBit.RISCV64.StandardCall.inputRegion
+local notation "signOutput" => Crypto.BlsFpSignBit.RISCV64.StandardCall.outputRegion
+local notation "signStack" => Crypto.BlsFpSignBit.RISCV64.StandardCall.stackRegion
+local notation "signPool" => Crypto.BlsFpSignBit.RISCV64.StandardCall.childConstantsRegion
 
 structure SignEntry {base : Addr} (c : Invocation base) (s : CPU) : Prop where
   pc : s.pc = Callee.signBit.base base
@@ -35,12 +38,12 @@ theorem sign_entered {base : Addr} {c : Invocation base} {s : CPU} (cur : Cursor
     SignEntry c (signEntry s) := by
   have enter := enter_effect .signBit base s cur.pc
   refine ⟨enter.pc, enter.stack.trans cur.stack, enter.link, ?_, ?_, ?_⟩
-  · change (⟨(signEntry s).reg 11#5, 48⟩ : Region) = _
-    rw [signEntry, enter.second]
+  · change (⟨(signEntry s).reg 10#5, 48⟩ : Region) = _
+    rw [signEntry, enter.first]
     change (⟨s.reg 2#5 + 48#64, 48⟩ : Region) = _
     rw [cur.stack, affine_y_eq]
-  · change (⟨(signEntry s).reg 10#5, 8⟩ : Region) = _
-    rw [signEntry, enter.first]
+  · change (⟨(signEntry s).reg 11#5, 8⟩ : Region) = _
+    rw [signEntry, enter.second]
     change (⟨s.reg 2#5 + 96#64, 8⟩ : Region) = _
     rw [cur.stack, sign_area_eq]
   · rw [signEntry, enter.memory]
@@ -48,7 +51,7 @@ theorem sign_entered {base : Addr} {c : Invocation base} {s : CPU} (cur : Cursor
 
 theorem SignEntry.frame {base : Addr} {c : Invocation base} {s : CPU} (enter : SignEntry c s) :
     signStack s = leafStack c.cpu := by
-  rw [Crypto.BlsFpSignBit.RISCV64.stackRegion, enter.stack, leafStack, RISCV64.frame,
+  rw [Crypto.BlsFpSignBit.RISCV64.StandardCall.stackRegion, enter.stack, leafStack, RISCV64.frame,
     Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide), BitVec.sub_sub]
   rfl
 
@@ -66,11 +69,16 @@ private theorem sign_exclusive {base : Addr} {c : Invocation base} {s : CPU} (en
     (p : Addr) (h : (signScope (Callee.signBit.base base) s).exclusive p) : (scope base c.cpu).exclusive p :=
   .inr (h.elim (sign_output_frame enter p) (fun v => leaf_stack_inside c p (enter.frame ▸ v)))
 
+private theorem sign_pool_member (base : Addr) (p : Addr)
+    (h : (signPool (Callee.signBit.base base)).Contains p) : (modulusArea base).Contains p :=
+  (signBit_pool base) ▸ h
+
 theorem sign_protected {base : Addr} {c : Invocation base} {s : CPU} (enter : SignEntry c s)
     (p : Addr) (h : (signScope (Callee.signBit.base base) s).protected p) : (scope base c.cpu).protected p := by
-  rcases h with (⟨i, code⟩ | literal | ⟨src, _⟩) | write
+  rcases h with (⟨i, code⟩ | literal | pool | ⟨src, _⟩) | write
   · exact .inl (.inl ⟨.signBit i, code⟩)
   · exact .inl (.inr (.inl (.inr (.inr literal))))
+  · exact .inl (.inr (.inl (.inl (.inr (.inr (sign_pool_member base p pool))))))
   · exact .inr (.inr (sign_input_frame enter p src))
   · exact .inr (sign_exclusive enter p write)
 
@@ -122,16 +130,19 @@ noncomputable def signInvocation {base : Addr} {c : Invocation base} {s : CPU}
     returnAlign := by change (s.reg 1#5).toNat % 2 = 0; rw [enter.link]; exact leaf_return_aligned c .signBit
     outputAlign := ?_
     inputAlign := ?_
-    constantsAlign := pool.symm ▸ memory.modulus.aligned
+    constantsAlign := c.signWindow.aligned
+    childConstantsAlign := pool.symm ▸ memory.modulus.aligned
     stackRoom := by change 400 ≤ (s.reg 2#5).toNat; omega
     stackValid := ?_
     inputValid := ?_
     outputValid := ?_
-    constantsValid := pool.symm ▸ memory.modulus.extent
+    constantsValid := c.signWindow.extent
+    childConstantsValid := pool.symm ▸ memory.modulus.extent
     stackInput := ?_
     stackOutput := ?_
     outputInput := separated
     scopeSeparated := ?_
+    readChildConstants := ?_
     readInput := ?_
     readConstants := ?_
     readStack := ?_
@@ -140,7 +151,8 @@ noncomputable def signInvocation {base : Addr} {c : Invocation base} {s : CPU}
     inputCanonical := ?_
     constants := ?_
     inverse := ?_
-    permissions := restricted_scope grants s.mem }
+    childConstants := ?_
+    childInverse := ?_ }
   · intro i off fit
     change UInt8.ofBitVec ((Crypto.BlsFp6Mul.RISCV64.restrictMem grants s.mem).read8
       (i.address address + BitVec.ofNat 64 off)) = _
@@ -179,9 +191,10 @@ noncomputable def signInvocation {base : Addr} {c : Invocation base} {s : CPU}
     exact regionSlices_disjoint _ 976 400 1472 8 (frame_valid c) (by decide)
       (by change 1472 + 8 ≤ 1600; decide)
   · intro p readonly write
-    rcases readonly with ⟨i, code⟩ | lit | ⟨input, notOut⟩
+    rcases readonly with ⟨i, code⟩ | lit | child | ⟨input, notOut⟩
     · exact c.noCodeWrite p (sign_exclusive enter p write) ⟨.signBit i, code⟩
     · exact c.noConstantWrite p (sign_exclusive enter p write) (.inr (.inr lit))
+    · exact c.noConstantWrite p (sign_exclusive enter p write) (.inl (.inr (.inr (sign_pool_member base p child))))
     · rcases write with out | stk
       · exact notOut out
       · change (signStack s).Contains p at stk
@@ -191,7 +204,10 @@ noncomputable def signInvocation {base : Addr} {c : Invocation base} {s : CPU}
         exact regionSlices_disjoint _ 976 400 1424 48 (frame_valid c) (by decide)
           (by change 1424 + 48 ≤ 1600; decide) p ⟨stk, input⟩
   · intro p h
-    exact readOne p (.inl (.inr (.inr ⟨h, fun w => separated p ⟨w, h⟩⟩)))
+    exact readOne p (.inl (.inr (.inr (.inl h))))
+      (ctx.canRead p (c.readConstants p (.inl (.inr (.inr (sign_pool_member base p h))))))
+  · intro p h
+    exact readOne p (.inl (.inr (.inr (.inr ⟨h, fun w => separated p ⟨w, h⟩⟩))))
       (ctx.canRead p (c.readFrame p (sign_input_frame enter p h)))
   · intro p h
     exact readOne p (.inl (.inr (.inl h))) (ctx.canRead p (c.readConstants p (.inr (.inr h))))
@@ -204,6 +220,25 @@ noncomputable def signInvocation {base : Addr} {c : Invocation base} {s : CPU}
   · change (readLimbs (Crypto.BlsFp6Mul.RISCV64.restrictMem grants s.mem) (signInput s).base).value < _
     rw [read_limbs_view, enter.input]
     exact enter.canonical
+  · change readLimbs (Crypto.BlsFp6Mul.RISCV64.restrictMem grants s.mem) (signLiteral base).base = _
+    rw [read_limbs_view, ← c.signModulus]
+    have extent := c.signWindow.extent
+    change (signLiteral base).base.toNat + 56 ≤ 2^64 at extent
+    apply Crypto.BlsFp2Mul.read_field_agree _ (show (⟨(signLiteral base).base, 48⟩ : Region).Valid by
+      change (signLiteral base).base.toNat + 48 ≤ 2^64
+      omega)
+    intro p h
+    apply ctx.constants p ∘ Or.inr ∘ Or.inr
+    have upper := h.2
+    change p.toNat < (signLiteral base).base.toNat + 48 at upper
+    exact ⟨h.1, by change p.toNat < (signLiteral base).base.toNat + 56; omega⟩
+  · change (Crypto.BlsFp6Mul.RISCV64.restrictMem grants s.mem).read64 ((signLiteral base).base + 48#64) = _
+    rw [restricted_read64, ← c.signInverse]
+    apply read64_eq_of_cells
+    intro i
+    apply ctx.constants _ ∘ Or.inr ∘ Or.inr
+    rw [BitVec.add_assoc, ← show BitVec.ofNat 64 48 = 48#64 from rfl, ← BitVec.ofNat_add]
+    exact caller_region_contains_offset _ c.signWindow.extent _ (by change 48 + i.val < 56; have := i.isLt; omega)
   · change readLimbs (Crypto.BlsFp6Mul.RISCV64.restrictMem grants s.mem) (signPool address).base = _
     rw [read_limbs_view, pool]
     exact memory.modulusValue

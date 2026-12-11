@@ -2,8 +2,8 @@ import Proofs.BlsG1Compress.RISCVDispatch
 import Proofs.BlsG1Compress.RISCVHead
 import Proofs.BlsG1Compress.ChildEncoding
 import Proofs.BlsG1Affine.RISCVEqual
-import Proofs.BlsFpToBytes.RISCVEqual
-import Proofs.BlsFpSignBit.RISCVEqual
+import Proofs.BlsFpToBytes.RISCVStandardEqual
+import Proofs.BlsFpSignBit.RISCVStandardEqual
 
 namespace Crypto.BlsG1Compress.RISCV64
 
@@ -22,8 +22,8 @@ open Crypto.Keccak256 (byteLength)
 inductive Image where
   | wrapper
   | affine (r : Crypto.BlsG1Affine.RISCV64.Image)
-  | toBytes (r : Crypto.BlsFpToBytes.RISCV64.Image)
-  | signBit (r : Crypto.BlsFpSignBit.RISCV64.Image)
+  | toBytes (r : Crypto.BlsFpToBytes.RISCV64.StandardCall.Image)
+  | signBit (r : Crypto.BlsFpSignBit.RISCV64.StandardCall.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
@@ -43,10 +43,13 @@ def codeArea (base : Addr) (s : CPU) (r : Image) : Region := ⟨r.address base s
 
 def codeMember (base : Addr) (s : CPU) (p : Addr) : Prop := ∃ i, (codeArea base s i).Contains p
 
+def signLiteral (base : Addr) : Region :=
+  Crypto.BlsFpSignBit.RISCV64.StandardCall.constantsRegion (Callee.signBit.base base)
+
 def constantsMember (base : Addr) (s : CPU) (p : Addr) : Prop :=
   Crypto.BlsG1Affine.RISCV64.constants (affineAnchor base s) p ∨
-    (Crypto.BlsFpToBytes.RISCV64.constantsRegion (Callee.toBytes.base base)).Contains p ∨
-    (Crypto.BlsFpSignBit.RISCV64.constantsRegion (Callee.signBit.base base)).Contains p
+    (Crypto.BlsFpToBytes.RISCV64.StandardCall.constantsRegion (Callee.toBytes.base base)).Contains p ∨
+    (signLiteral base).Contains p
 
 def input (s : CPU) : Region := ⟨s.reg 10#5, 144⟩
 def output (s : CPU) : Region := ⟨s.reg 11#5, 48⟩
@@ -61,9 +64,9 @@ def point (s : CPU) : Crypto.BlsG1Neg.Point :=
   ⟨(readLimbs s.mem x).bytes, (readLimbs s.mem (x + 48#64)).bytes, (readLimbs s.mem (x + 96#64)).bytes⟩
 
 def inverseAddress (base : Addr) : Addr := Crypto.BlsG1Affine.RISCV64.inverseAt (Callee.affine.base base)
-def exponentArea (base : Addr) : Region := Crypto.BlsFpInverse.RISCV64.exponentArea (inverseAddress base)
-def oneArea (base : Addr) : Region := Crypto.BlsFpInverse.RISCV64.oneArea (inverseAddress base)
-def modulusArea (base : Addr) : Region := Crypto.BlsFpInverse.RISCV64.poolArea (inverseAddress base)
+def exponentArea (base : Addr) : Region := Crypto.BlsFpInverse.RISCV64.Standard.exponentArea (inverseAddress base)
+def oneArea (base : Addr) : Region := Crypto.BlsFpInverse.RISCV64.Standard.oneArea (inverseAddress base)
+def modulusArea (base : Addr) : Region := Crypto.BlsFpInverse.RISCV64.Standard.poolArea (inverseAddress base)
 
 structure AffineConstants (base : Addr) (s : CPU) : Prop where
   exponent : Window (exponentArea base)
@@ -74,7 +77,7 @@ structure AffineConstants (base : Addr) (s : CPU) : Prop where
   modulusValue : readLimbs s.mem (modulusArea base).base = Crypto.BlsFpNeg.modulusWords
   inverseValue : s.mem.read64 ((modulusArea base).base+48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
-structure Invocation (base : Addr) where
+structure Caller (base : Addr) where
   cpu : CPU
   atEntry : cpu.pc = base
   alignedReturn : (cpu.reg 1#5).toNat % 2 = 0
@@ -100,18 +103,12 @@ structure Invocation (base : Addr) where
   readConstants : ∀ p, constantsMember base cpu p → cpu.mem.canRead p 1 = true
   canonical : Crypto.BlsG1Neg.Valid (point cpu)
   affineConstants : AffineConstants base cpu
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
+  signWindow : Window (signLiteral base)
+  signModulus : readLimbs cpu.mem (signLiteral base).base = Crypto.BlsFpNeg.modulusWords
+  signInverse : cpu.mem.read64 ((signLiteral base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
-structure Invocation.Environment {base : Addr} (c : Invocation base) where
-  schedule : MemorySchedule (scope base c.cpu).protected
-  event : Nat → CPU → AccessEvent
-  permitted : ∀ tick s, EnvironmentAccess (scope base c.cpu) (event tick s)
-  machine : Machine
-  board : ScalarBoard machine
-  initial : StateAgrees machine c.cpu
-  executable : ∀ (i : Image) tick s, s.mem.canExec (i.address base c.cpu) (byteLength i.bytes+2) = true →
-    (schedule.advance tick s).canExec (i.address base c.cpu) (byteLength i.bytes+2) = true
-  ram : ∀ p, (scope base c.cpu).protected p → RAMWindow p 1
+structure Invocation (base : Addr) extends Caller base where
+  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 theorem frame_valid {base : Addr} (c : Invocation base) : (frame c.cpu).Valid :=
   stackRegion_valid _ _ c.stackAvailable

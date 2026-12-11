@@ -5,6 +5,10 @@ import Proofs.BlsG1Double.X86Resources
 
 namespace Crypto.BlsG1Compress.X86_64
 
+local instance InvocationBaselineProfile : Crypto.BlsG1Affine.X86_64.FeatureProfile := ⟨false⟩
+
+set_option maxRecDepth 20000
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView Event)
 open Crypto.X86_64.FieldReplay (loaded)
@@ -33,8 +37,8 @@ def imageMember (base : Val) (s : Cpu) (p : Val) : Prop := ∃ i, (imageRegion b
 
 def constantsMember (base : Val) (s : Cpu) (p : Val) : Prop :=
   Crypto.BlsG1Affine.X86_64.constants (affineEntry s) p ∨
-    (Crypto.BlsFpToBytes.X86_64.constantsRegion (Callee.toBytes.base base)).Contains p ∨
-    (Crypto.BlsFpSignBit.X86_64.constantsRegion (Callee.signBit.base base)).Contains p
+    (Crypto.BlsFpToBytes.X86_64.StandardCall.constantsRegion (Callee.toBytes.base base)).Contains p ∨
+    (Crypto.BlsFpSignBit.X86_64.StandardCall.constantsRegion (Callee.signBit.base base)).Contains p
 
 def scope (base : Val) (s : Cpu) : BorrowScope where
   shared p := imageMember base s p ∨ constantsMember base s p ∨ (incoming s).Contains p ∨ (input s).Contains p
@@ -46,9 +50,9 @@ def point (s : Cpu) : Crypto.BlsG1Neg.Point :=
 
 def inverseAddress (base : Val) : Val := (Callee.affine.base base) + BitVec.ofInt 64 Crypto.BlsG1Affine.x86InverseDelta
 
-def exponentArea (base : Val) : Region := Crypto.BlsFpInverse.X86_64.exponentArea (inverseAddress base)
-def oneArea (base : Val) : Region := Crypto.BlsFpInverse.X86_64.oneArea (inverseAddress base)
-def modulusArea (base : Val) : Region := Crypto.BlsFpInverse.X86_64.poolArea (inverseAddress base)
+def exponentArea (base : Val) : Region := Crypto.BlsFpInverse.X86_64.Standard.exponentArea (inverseAddress base)
+def oneArea (base : Val) : Region := Crypto.BlsFpInverse.X86_64.Standard.oneArea false (inverseAddress base)
+def modulusArea (base : Val) : Region := Crypto.BlsFpInverse.X86_64.Standard.poolArea false (inverseAddress base)
 
 structure AffineConstants (base : Val) (s : Cpu) : Prop where
   exponentValid : (exponentArea base).Valid
@@ -61,7 +65,7 @@ structure AffineConstants (base : Val) (s : Cpu) : Prop where
   modulusValue : readLimbs s.mem (modulusArea base).base = Crypto.BlsFpNeg.modulusWords
   inverseValue : s.mem.readSize .q ((modulusArea base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
-structure Invocation (base : Val) where
+structure Caller (base : Val) where
   cpu : Cpu
   authority : Authority
   atEntry : cpu.rip = base
@@ -93,6 +97,10 @@ structure Invocation (base : Val) where
   readConstants : ∀ p, constantsMember base cpu p → canonical p = true ∧ authority.readable p
   canonical : Crypto.BlsG1Neg.Valid (point cpu)
   affineConstants : AffineConstants base cpu
+  signValid : (Crypto.BlsFpSignBit.X86_64.StandardCall.constantsRegion (Callee.signBit.base base)).Valid
+  signAligned : (Crypto.BlsFpSignBit.X86_64.StandardCall.constantsRegion (Callee.signBit.base base)).base.toNat % 8 = 0
+  signModulus : readLimbs cpu.mem (Crypto.BlsFpSignBit.X86_64.StandardCall.constantsRegion (Callee.signBit.base base)).base = Crypto.BlsFpNeg.modulusWords
+structure Invocation (base : Val) extends Caller base where
   permissions : ScopedAuthority (scope base cpu) authority
 
 theorem frame_valid {base : Val} (c : Invocation base) : (frame c.cpu).Valid :=

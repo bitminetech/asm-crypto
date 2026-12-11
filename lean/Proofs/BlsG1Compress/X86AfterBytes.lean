@@ -3,6 +3,10 @@ import Proofs.BlsG1Compress.X86PrefixTrace
 
 namespace Crypto.BlsG1Compress.X86_64
 
+local instance AfterBytesBaselineProfile : Crypto.BlsG1Affine.X86_64.FeatureProfile := ⟨false⟩
+
+set_option maxRecDepth 20000
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -11,10 +15,10 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsFp2SignBit.X86_64 (childAuthority)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 
-local notation "bytesIn" => Crypto.BlsFpToBytes.X86_64.inputRegion
-local notation "bytesOut" => Crypto.BlsFpToBytes.X86_64.outputRegion
-local notation "bytesScope" => Crypto.BlsFpToBytes.X86_64.scope
-local notation "bytesFinished" => Crypto.BlsFpToBytes.X86_64.finished
+local notation "bytesIn" => Crypto.BlsFpToBytes.X86_64.StandardCall.inputRegion
+local notation "bytesOut" => Crypto.BlsFpToBytes.X86_64.StandardCall.outputRegion
+local notation "bytesScope" => Crypto.BlsFpToBytes.X86_64.StandardCall.scope
+local notation "bytesFinished" => Crypto.BlsFpToBytes.X86_64.StandardCall.finished
 
 structure AfterBytes (base : Val) (origin before out : Cpu) : Prop where
   cursor : Cursor base origin out 111
@@ -53,7 +57,7 @@ set_option maxHeartbeats 6800000 in
 private theorem bytes_result {base : Val} (c : Invocation base) {s : Cpu} (front : AfterAffine base c.cpu s)
     {beforeEvents first middle last : List Event}
     (before : LinkedReplay (linked base (affineEntry c.cpu)) c.authority c.cpu beforeEvents (toBytesEntry s))
-    (run : Crypto.BlsFpToBytes.X86_64.Path (bytesInvocation c front before) first middle last) :
+    (run : Crypto.BlsFpToBytes.X86_64.StandardCall.Path (bytesInvocation c front before) first middle last) :
     AfterBytes base c.cpu s (bytesFinished (bytesInvocation c front before)) := by
   let inv := bytesInvocation c front before
   let out := bytesFinished inv
@@ -74,12 +78,12 @@ private theorem bytes_result {base : Val} (c : Invocation base) {s : Cpu} (front
     (reg 2).trans en.flags, bytes.trans matched.2.2.1, ?_, ?_⟩
   · exact ret.trans (link_read .toBytes c body)
   · change out.regs.get .rsp = stack c.cpu - 168#64
-    rw [sp, show Crypto.BlsFpCanonical.X86_64.stack (toBytesEntry s) = _ from top]
+    rw [sp, show Crypto.BlsFpCanonical.X86_64.StandardCall.stack (toBytesEntry s) = _ from top]
     bv_omega
   · apply limbs_agree _ (regionSlice_valid _ 1264 48 (frame_valid c) (by change 1264 + 48 ≤ 1384; decide))
     intro p hit
-    have outsideOwned : ¬(Crypto.BlsFpToBytes.X86_64.ownedStack (toBytesEntry s)).Contains p := by
-      rw [show Crypto.BlsFpToBytes.X86_64.ownedStack (toBytesEntry s) = _ from stack_280 _ _ top]
+    have outsideOwned : ¬(Crypto.BlsFpToBytes.X86_64.StandardCall.ownedStack (toBytesEntry s)).Contains p := by
+      rw [show Crypto.BlsFpToBytes.X86_64.StandardCall.ownedStack (toBytesEntry s) = _ from stack_280 _ _ top]
       intro nested
       exact regionSlices_disjoint _ 928 280 1264 48 (frame_valid c) (by decide) (by change 1264 + 48 ≤ 1384; decide) p ⟨nested, hit⟩
     have outsideOut : ¬(bytesOut (toBytesEntry s)).Contains p := by
@@ -95,8 +99,8 @@ private theorem bytes_result {base : Val} (c : Invocation base) {s : Cpu} (front
       (frame_valid c) (by decide) (by change 1264 + 48 ≤ 1384; decide) p ⟨link, hit⟩))
 
   · intro p hit
-    have outsideOwned : ¬(Crypto.BlsFpToBytes.X86_64.ownedStack (toBytesEntry s)).Contains p := by
-      rw [show Crypto.BlsFpToBytes.X86_64.ownedStack (toBytesEntry s) = _ from stack_280 _ _ top]
+    have outsideOwned : ¬(Crypto.BlsFpToBytes.X86_64.StandardCall.ownedStack (toBytesEntry s)).Contains p := by
+      rw [show Crypto.BlsFpToBytes.X86_64.StandardCall.ownedStack (toBytesEntry s) = _ from stack_280 _ _ top]
       intro nested
       exact regionSlices_disjoint _ 928 280 1336 48 (frame_valid c) (by decide) (by change 1336 + 48 ≤ 1384; decide) p ⟨nested, hit⟩
     have outsideOut : ¬(bytesOut (toBytesEntry s)).Contains p := by
@@ -118,7 +122,7 @@ theorem bytes_pair {base : Val} (a b : Invocation base) (same : SamePublic a.cpu
     {s t : Cpu} {olderA olderB : List Event} (frontA : AfterAffine base a.cpu s) (frontB : AfterAffine base b.cpu t)
     (oldA : LinkedReplay (linked base (affineEntry a.cpu)) a.authority a.cpu olderA s)
     (oldB : LinkedReplay (linked base (affineEntry b.cpu)) b.authority b.cpu olderB t) :
-    ∃ outA outB events call, events.length ≤ Crypto.BlsFpToBytes.X86_64.stepBound ∧
+    ∃ outA outB events call, events.length ≤ Crypto.BlsFpToBytes.X86_64.StandardCall.stepBound ∧
       LinkedReplay (linked base (affineEntry a.cpu)) a.authority a.cpu ((olderA ++ call) ++ events) outA ∧
       LinkedReplay (linked base (affineEntry b.cpu)) b.authority b.cpu ((olderB ++ call) ++ events) outB ∧
       AfterBytes base a.cpu s outA ∧ AfterBytes base b.cpu t outB ∧ call.length = 3 := by
@@ -136,8 +140,8 @@ theorem bytes_pair {base : Val} (a b : Invocation base) (same : SamePublic a.cpu
     rw [args_public _ (curA.pc.trans curB.pc.symm) curA.live curB.live, stackSame]
   have first := bytes_args a frontA
   have second := bytes_args b frontB
-  have pub : Crypto.BlsFpToBytes.X86_64.SamePublic invA invB := by
-    unfold Crypto.BlsFpToBytes.X86_64.SamePublic
+  have pub : Crypto.BlsFpToBytes.X86_64.StandardCall.SamePublic invA invB := by
+    unfold Crypto.BlsFpToBytes.X86_64.StandardCall.SamePublic
     rw [bytesInvocation_cpu, bytesInvocation_cpu, first.1, second.1, first.2.1, second.2.1]
     refine ⟨?_, ?_, same.output, (link_read .toBytes a curA).trans (link_read .toBytes b curB).symm⟩
     · change stack (toBytesEntry s) = stack (toBytesEntry t)
@@ -145,7 +149,7 @@ theorem bytes_pair {base : Val} (a b : Invocation base) (same : SamePublic a.cpu
     · rw [affine_x_eq, affine_x_eq, same.stack]
   obtain ⟨firstA, mulA, lastA, toA⟩ := invA.native_path
   obtain ⟨firstB, mulB, lastB, toB⟩ := invB.native_path
-  have trace := Crypto.BlsFpToBytes.X86_64.public_trace pub toA toB
+  have trace := Crypto.BlsFpToBytes.X86_64.StandardCall.public_trace pub toA toB
   have liftA := toA.linked
   have liftB := toB.linked
   rw [bytesInvocation_cpu, bytesInvocation_authority] at liftA liftB
@@ -155,9 +159,9 @@ theorem bytes_pair {base : Val} (a b : Invocation base) (same : SamePublic a.cpu
       induction ops generalizing s with
       | nil => rfl
       | cons i tail ih => simp only [Crypto.HMACSHA256.X86_64.rangeEvents, List.length_cons, ih]
-    simp only [Crypto.BlsFpToBytes.X86_64.events, List.length_append, List.length_singleton, count,
+    simp only [Crypto.BlsFpToBytes.X86_64.StandardCall.events, List.length_append, List.length_singleton, count,
       toA.child.wrapper.event_count, toA.child.inner.event_count, toA.child.tail.event_count,
-      Crypto.BlsFpToBytes.X86_64.stepBound, Crypto.BlsFpCanonical.X86_64.stepBound, Nat.le_refl]
+      Crypto.BlsFpToBytes.X86_64.StandardCall.stepBound, Crypto.BlsFpCanonical.X86_64.StandardCall.stepBound, Nat.le_refl]
   · rw [trace, callSame]
     exact fullB.append (lift_to_bytes liftB)
 

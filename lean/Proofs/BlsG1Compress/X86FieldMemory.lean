@@ -3,46 +3,52 @@ import Proofs.BlsG1Compress.ChildEncoding
 
 namespace Crypto.BlsG1Compress.X86_64
 
+local instance FieldMemoryBaselineProfile : Crypto.BlsG1Affine.X86_64.FeatureProfile := ⟨false⟩
+
+set_option maxRecDepth 20000
+
 open X86 Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside frame_base_end)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 
-local notation "bytesBase" => Crypto.BlsFpToBytes.X86_64.canonicalBase
-local notation "signBase" => Crypto.BlsFpSignBit.X86_64.canonicalBase
-local notation "mulBase" => Crypto.BlsFpCanonical.X86_64.multiplyBase
+local notation "bytesBase" => Crypto.BlsFpToBytes.X86_64.StandardCall.canonicalBase
+local notation "signBase" => Crypto.BlsFpSignBit.X86_64.StandardCall.canonicalBase
+local notation "mulBase" => Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase
 
 theorem to_bytes_multiply (base : Val) :
-    mulBase (bytesBase (Callee.toBytes.base base)) = Crypto.BlsFpInverse.X86_64.multiplyAt (inverseAddress base) := by
-  have left : BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.x86CanonicalDelta +
-      BitVec.ofInt 64 Crypto.BlsFpCanonical.x86MulDelta = BitVec.ofInt 64 (-14160) := by decide +kernel
+    mulBase (bytesBase (Callee.toBytes.base base)) = Crypto.BlsFpInverse.X86_64.Standard.multiplyAt false (inverseAddress base) := by
+  have left : BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.Standard.x86CanonicalDelta +
+      BitVec.ofInt 64 Crypto.BlsFpCanonical.Standard.x86MulDelta = BitVec.ofInt 64 64512 := by decide +kernel
   have right : BitVec.ofInt 64 x86AffineDelta + BitVec.ofInt 64 Crypto.BlsG1Affine.x86InverseDelta +
-      BitVec.ofInt 64 Crypto.BlsFpInverse.x86PowDelta + BitVec.ofInt 64 Crypto.BlsFpPow.x86MulDelta =
-      BitVec.ofInt 64 (-14160) := by decide +kernel
-  change base + BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.x86CanonicalDelta +
-    BitVec.ofInt 64 Crypto.BlsFpCanonical.x86MulDelta =
+      BitVec.ofInt 64 Crypto.BlsFpInverse.Standard.x86PowDelta + BitVec.ofInt 64 Crypto.BlsFpPow.Standard.x86MulDelta =
+      BitVec.ofInt 64 64512 := by decide +kernel
+  change base + BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.Standard.x86CanonicalDelta +
+    BitVec.ofInt 64 Crypto.BlsFpCanonical.Standard.x86MulDelta =
     base + BitVec.ofInt 64 x86AffineDelta + BitVec.ofInt 64 Crypto.BlsG1Affine.x86InverseDelta +
-    BitVec.ofInt 64 Crypto.BlsFpInverse.x86PowDelta + BitVec.ofInt 64 Crypto.BlsFpPow.x86MulDelta
+    BitVec.ofInt 64 Crypto.BlsFpInverse.Standard.x86PowDelta + BitVec.ofInt 64 Crypto.BlsFpPow.Standard.x86MulDelta
   bv_omega
 
 theorem sign_bit_multiply (base : Val) :
     mulBase (signBase (Callee.signBit.base base)) = mulBase (bytesBase (Callee.toBytes.base base)) := by
-  have delta : BitVec.ofInt 64 x86SignBitDelta + BitVec.ofInt 64 Crypto.BlsFpSignBit.x86CanonicalDelta =
-      BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.x86CanonicalDelta := by decide +kernel
-  change base + BitVec.ofInt 64 x86SignBitDelta + BitVec.ofInt 64 Crypto.BlsFpSignBit.x86CanonicalDelta +
-    BitVec.ofInt 64 Crypto.BlsFpCanonical.x86MulDelta =
-    base + BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.x86CanonicalDelta +
-    BitVec.ofInt 64 Crypto.BlsFpCanonical.x86MulDelta
+  have delta : BitVec.ofInt 64 x86SignBitDelta + BitVec.ofInt 64 Crypto.BlsFpSignBit.Standard.x86CanonicalDelta =
+      BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.Standard.x86CanonicalDelta := by decide +kernel
+  change base + BitVec.ofInt 64 x86SignBitDelta + BitVec.ofInt 64 Crypto.BlsFpSignBit.Standard.x86CanonicalDelta +
+    BitVec.ofInt 64 Crypto.BlsFpCanonical.Standard.x86MulDelta =
+    base + BitVec.ofInt 64 x86ToBytesDelta + BitVec.ofInt 64 Crypto.BlsFpToBytes.Standard.x86CanonicalDelta +
+    BitVec.ofInt 64 Crypto.BlsFpCanonical.Standard.x86MulDelta
   bv_omega
 
-theorem bytes_pool (base : Val) : Crypto.BlsFpToBytes.X86_64.constantsRegion (Callee.toBytes.base base) = modulusArea base := by
-  unfold Crypto.BlsFpToBytes.X86_64.constantsRegion Crypto.BlsFpCanonical.X86_64.constantsRegion
-    modulusArea Crypto.BlsFpInverse.X86_64.poolArea
+theorem bytes_pool (base : Val) : Crypto.BlsFpToBytes.X86_64.StandardCall.constantsRegion (Callee.toBytes.base base) = modulusArea base := by
+  unfold Crypto.BlsFpToBytes.X86_64.StandardCall.constantsRegion Crypto.BlsFpCanonical.X86_64.StandardCall.constantsRegion
+    modulusArea Crypto.BlsFpInverse.X86_64.Standard.poolArea
   rw [to_bytes_multiply]
+  rfl
 
-theorem sign_pool (base : Val) : Crypto.BlsFpSignBit.X86_64.constantsRegion (Callee.signBit.base base) = modulusArea base := by
-  unfold Crypto.BlsFpSignBit.X86_64.constantsRegion Crypto.BlsFpCanonical.X86_64.constantsRegion
-    modulusArea Crypto.BlsFpInverse.X86_64.poolArea
+theorem sign_pool (base : Val) : Crypto.BlsFpSignBit.X86_64.StandardCall.childConstantsRegion (Callee.signBit.base base) = modulusArea base := by
+  unfold Crypto.BlsFpSignBit.X86_64.StandardCall.childConstantsRegion Crypto.BlsFpCanonical.X86_64.StandardCall.constantsRegion
+    modulusArea Crypto.BlsFpInverse.X86_64.Standard.poolArea
   rw [sign_bit_multiply, to_bytes_multiply]
+  rfl
 
 theorem field_launch {base : Val} (c : Invocation base) {s : Cpu} {child : Callee}
     (cur : Cursor base c.cpu s (child.offset - child.argumentBytes)) :

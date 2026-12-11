@@ -1,7 +1,7 @@
 import Proofs.BlsG1Compress.ARMDispatch
 import Proofs.BlsG1Affine.ARMLinked
-import Proofs.BlsFpToBytes.ARMPath
-import Proofs.BlsFpSignBit.ARMPath
+import Proofs.BlsFpToBytes.ARMStandardPath
+import Proofs.BlsFpSignBit.ARMStandardPath
 import Proofs.BlsG2Neg.ARM64Trace
 
 namespace Crypto.BlsG1Compress.ARM64
@@ -16,8 +16,8 @@ open Crypto.Poly1305 (Word)
 open Crypto.Poly1305.ARM64 (Replay call_state checkStraightLine checkStraightLine_permitted decodeAt fragment_replay)
 
 abbrev AffineImage := Crypto.BlsG1Affine.ARM64.Image
-abbrev BytesImage := Crypto.BlsFpToBytes.ARM64.Image
-abbrev SignImage := Crypto.BlsFpSignBit.ARM64.Image
+abbrev BytesImage := Crypto.BlsFpToBytes.ARM64.StandardCall.Image
+abbrev SignImage := Crypto.BlsFpSignBit.ARM64.StandardCall.Image
 
 def Callee.base (callee : Callee) (base : Word) : Word := base + BitVec.ofInt 64 callee.delta
 
@@ -30,8 +30,8 @@ inductive Image where
 def imageAt (base : Word) : Image → Program
   | .wrapper => loadedProgram base
   | .affine i => Crypto.BlsG1Affine.ARM64.imageAt (Callee.affine.base base) i
-  | .toBytes i => Crypto.BlsFpToBytes.ARM64.imageAt (Callee.toBytes.base base) i
-  | .signBit i => Crypto.BlsFpSignBit.ARM64.imageAt (Callee.signBit.base base) i
+  | .toBytes i => Crypto.BlsFpToBytes.ARM64.StandardCall.imageAt (Callee.toBytes.base base) i
+  | .signBit i => Crypto.BlsFpSignBit.ARM64.StandardCall.imageAt (Callee.signBit.base base) i
 
 private theorem embed {Child : Type} {images : Child → Program} {base : Word}
     (inject : Child → Image) (same : ∀ i, imageAt base (inject i) = images i) {s t : State} {events}
@@ -46,11 +46,11 @@ theorem embed_affine {base : Word} {s t : State} {events}
     LinkedExecution (imageAt base) s events t := embed .affine (fun _ => rfl) run
 
 theorem embed_to_bytes {base : Word} {s t : State} {events}
-    (run : LinkedExecution (Crypto.BlsFpToBytes.ARM64.imageAt (Callee.toBytes.base base)) s events t) :
+    (run : LinkedExecution (Crypto.BlsFpToBytes.ARM64.StandardCall.imageAt (Callee.toBytes.base base)) s events t) :
     LinkedExecution (imageAt base) s events t := embed .toBytes (fun _ => rfl) run
 
 theorem embed_sign_bit {base : Word} {s t : State} {events}
-    (run : LinkedExecution (Crypto.BlsFpSignBit.ARM64.imageAt (Callee.signBit.base base)) s events t) :
+    (run : LinkedExecution (Crypto.BlsFpSignBit.ARM64.StandardCall.imageAt (Callee.signBit.base base)) s events t) :
     LinkedExecution (imageAt base) s events t := embed .signBit (fun _ => rfl) run
 
 theorem entry_decodes : checkStraightLine loadedProgram 0 entry = true := by decide +kernel

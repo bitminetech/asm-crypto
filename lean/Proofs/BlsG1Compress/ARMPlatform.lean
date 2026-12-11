@@ -36,7 +36,7 @@ theorem invoke_platform (child : Callee) (s : State) : Platform s (entered child
     intro i kept
     have idx : i = 18#5 := BitVec.eq_of_toNat_eq (beq_iff_eq.mp kept)
     subst i
-    exact Crypto.BlsFpCanonical.ARM64.branch_reg _ _ _ _ (by decide)
+    exact Crypto.BlsFpCanonical.ARM64.StandardCall.branch_reg _ _ _ _ (by decide)
   exact prepare.trans enter
 
 end Crypto.BlsG1Compress.ARM64

@@ -1564,10 +1564,33 @@ BLS_G1_AFFINE = BlsG1AffineProof(
 
 
 def check_bls_g1_compress_artifacts(build, nm, root):
-    raise RuntimeError("G1 compression receipt retired: linked serialization ABI changed")
+    from check_bls_g1_compress_linked_images import check
+    result = check(build, nm, root)
+    baseline = set(KECCAK.targets)
+    accelerated = {target + "-sha" for target in baseline if target != "linux-riscv64"}
+    if set(result) != baseline | accelerated:
+        raise ValueError("BLS G1 compression requires seven baseline and six accelerated images")
+    return result
 
 
-BLS_G1_COMPRESS = Proof(
+class BlsG1CompressProof(Proof):
+    @property
+    def claims(self):
+        suffix = {"ARM64": "ARM64", "X86_64": "X86_64", "RISCV64": "RISCV64"}
+        claims = {}
+        for target, (isa, profile) in self.targets.items():
+            theorem = f"Crypto.BlsG1Compress.{suffix[isa]}.bls_g1_compress.equal"
+            claims[target] = {"profile": profile, "theorems": {"crypto_bls_g1_compress": theorem}}
+            if isa == "RISCV64":
+                continue
+            if isa == "X86_64":
+                theorem = "Crypto.BlsG1Compress.X86_64.ADX.bls_g1_compress.equal"
+            claims[target + "-sha"] = {"profile": profile + " accelerated",
+                                      "theorems": {"crypto_bls_g1_compress": theorem}}
+        return claims
+
+
+BLS_G1_COMPRESS = BlsG1CompressProof(
     "bls-g1-compress", "BlsG1Compress", "docs/reference/bls12-381.md",
     ("crypto_bls_g1_compress",), check_bls_g1_compress_artifacts, KECCAK.targets,
     module="BlsG1CompressEqual", review_name="bls-g1-compress",
@@ -2368,6 +2391,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsFpInverseStandard.lean").read_text()
     if proof.name == "bls-g1-affine":
         return (ROOT / "tests/runner/lean/ExpectedBlsG1AffineStandard.lean").read_text()
+    if proof.name == "bls-g1-compress":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1CompressStandard.lean").read_text()
     if proof.name == "bls-fp-sqrt":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpSqrtStandard.lean").read_text()
     if proof.name == "bls-fp-from-bytes":
@@ -2719,12 +2744,12 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine"}:
+    if proof.name in {"p256-public-key", "bls-g1-mul", "bls-g1-add", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine"}:
+    if proof.name in {"bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -3118,7 +3143,7 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-uncompress", "bls-g1-affine"} else []
+            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
             result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)

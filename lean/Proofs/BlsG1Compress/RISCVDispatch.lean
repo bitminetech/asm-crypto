@@ -17,12 +17,13 @@ def Callee.argumentBytes : Callee → Nat
 
 def Callee.first : Callee → CPU → Addr
   | .affine => fun s => s.reg 9#5
-  | .toBytes => fun s => s.reg 18#5
-  | .signBit => fun s => s.reg 2#5 + 96#64
+  | .toBytes => fun s => s.reg 2#5
+  | .signBit => fun s => s.reg 2#5 + 48#64
 
 def Callee.second : Callee → CPU → Addr
-  | .affine | .toBytes => fun s => s.reg 2#5
-  | .signBit => fun s => s.reg 2#5 + 48#64
+  | .affine => fun s => s.reg 2#5
+  | .toBytes => fun s => s.reg 18#5
+  | .signBit => fun s => s.reg 2#5 + 96#64
 
 def prepared (child : Callee) (s : CPU) := execute child.arguments s
 

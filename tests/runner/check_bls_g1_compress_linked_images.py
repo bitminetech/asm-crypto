@@ -8,13 +8,16 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_bls_g1_affine_linked_images as affine
-import check_bls_fp_to_bytes_linked_images as encode
-import check_bls_fp_sign_bit_linked_images as sign
+import check_bls_fp_canonical_standard_images as canonical
+import check_bls_fp_mul_standard_images as multiply
+import check_bls_fp_to_bytes_standard_images as encode
+import check_bls_fp_sign_bit_standard_images as sign
 from check_arm64_artifacts import require
 from check_bls_fp_inverse_linked_images import BINDER, ROOT, calls, chunks, region, relink
-from check_bls_fp_sub_linked_images import MEMBER, elf_executable_bytes, relocs_at
+from check_bls_fp_sub_linked_images import EXPORTED, MEMBER, elf_executable_bytes, relocs_at
 from check_curve25519_sub_linked_images import symbol_bytes_macho, symbol_bytes_pe
 from check_hmac_linked_images import read_images
+from generate_riscv64_sail_decode import instruction_chunks
 
 ENTRY = "crypto_bls_g1_compress"
 MODEL = Path("lean/Models/BlsG1CompressImage.lean")
@@ -49,6 +52,44 @@ def object_entry(path, nm):
             matches.append(int(fields[0], 16))
     require(len(matches) == 1, f"{path}: expected one compression entry")
     return matches[0]
+
+
+def match_field_children(path, platform, isa, profile, children, nm, objdump):
+    prefix = affine.PROFILES[profile]
+    product = b"".join(instruction_chunks("BlsFpMulStandard", prefix + "Instructions", has_namespace=False))
+    product_pc, actual = region(platform, path, isa, multiply.LEAF, len(product), nm)
+    require(actual == product, f"{path}: field multiplication differs from the checked profile")
+    canonical_pc, raw = region(platform, path, isa, canonical.LEAF, canonical.SIZES[isa], nm)
+    canonical_report = children[encode]["fp_canonical"]
+
+    def check_call(address, binary, receipt):
+        require(BINDER.sha256(binary) == receipt["code_sha256"], f"{path}: callee code differs")
+        edges = calls(chunks(path, address, binary, isa, objdump), address, isa)
+        require(edges == [(receipt["call_offset"], address + receipt["callee_delta"])],
+                f"{path}: unexpected callee dispatch")
+        if isa == "riscv64":
+            elf_executable_bytes(path, address + len(binary), 2)
+        return edges[0][1]
+
+    require(check_call(canonical_pc, raw, canonical_report) == product_pc,
+            f"{path}: canonicalization must call the checked product")
+    modulus_offset = {"arm64": 1824, "x86_64": 2208, "x86_64-sha": 2104, "riscv64": 2480}[profile]
+
+    def check_constant(address):
+        if platform == "linux":
+            multiply.binder.elf_constant(path, address)
+        else:
+            reader = BINDER.macho_code_at if platform == "macos" else BINDER.pe_code_at
+            multiply.binder.section_constant(reader, path, isa, address)
+
+    check_constant(product_pc + modulus_offset)
+    for child in (encode, sign):
+        address, raw = region(platform, path, isa, child.LEAF, child.SIZES[isa], nm)
+        report = children[child]
+        require(report["fp_canonical"] == canonical_report, f"{path}: different checked canonicalization profile")
+        require(check_call(address, raw, report) == canonical_pc, f"{path}: unexpected canonicalization target")
+        if child is sign:
+            check_constant(address + report["modulus_delta"])
 
 
 def inspect(path, platform, isa, child_reports, nm, objdump):
@@ -113,39 +154,53 @@ def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",
                                  lld_link=lld_link, ld64=ld64) for child, _, _, _ in CHILDREN}
     results, models = {}, {}
     with TemporaryDirectory(prefix="bls-g1-compress-linked-") as scratch:
-        for isa in SIZES:
-            platforms = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
-            for platform in platforms:
-                target = f"{platform}-{isa}"
-                folder = build / target
-                obj = folder / MEMBER
-                archive = folder / "libasm-crypto.a"
-                member, library = obj.read_bytes(), archive.read_bytes()
-                export = ("_" if platform == "macos" else "") + ENTRY
-                require(BINDER.archive_object(library, MEMBER) == member, f"{target}: archive member differs")
-                index = BINDER.archive_binding(platform, library, member, export.encode(), MEMBER)
-                probe = Path(scratch) / target
-                relink(isa, platform, archive, probe, export, lld, lld_link, ld64)
-                children = {child: report[target] for child, report in reports.items()}
-                wrapper = inspect(probe, platform, isa, children, nm, objdump)
-                require(models.setdefault(isa, wrapper) == wrapper, f"{target}: different linked G1 compression code")
-                instructions, sites, deltas = wrapper
-                check_relocations(obj, platform, isa, instructions, sites, nm, objdump)
-                receipt = {
-                    "archive_member_entry": index,
-                    "archive_sha256": BINDER.sha256(library),
-                    "object_sha256": BINDER.sha256(member),
-                    "code_sha256": BINDER.sha256(b"".join(instructions)),
-                    "call_sites": sites,
-                    "callee_deltas": deltas,
-                    "callee_code_sha256": {name: children[child]["code_sha256"] for child, _, _, name in CHILDREN},
-                }
-                if platform != "macos":
-                    runner = folder / ("runner.exe" if platform == "windows" else "runner")
-                    require(inspect(runner, platform, isa, children, nm, objdump) == wrapper,
-                            f"{target}: runner differs from the checked code")
-                    receipt["runner_sha256"] = BINDER.sha256(runner.read_bytes())
-                results[target] = receipt
+        for target in reports[affine]:
+            platform, isa = target.removesuffix("-sha").split("-", 1)
+            accelerated = target.endswith("-sha")
+            profile = "x86_64-sha" if accelerated and isa == "x86_64" else isa
+            folder = build / f"{platform}-{isa}"
+            member_name = "bls12381x.o" if profile == "x86_64-sha" else MEMBER
+            obj = folder / member_name
+            archive = folder / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
+            member, library = obj.read_bytes(), archive.read_bytes()
+            archive_sha = BINDER.sha256(library)
+            object_sha = BINDER.sha256(member)
+            children = {child: report[target] for child, report in reports.items()}
+            for child, report in children.items():
+                require((archive_sha, object_sha) == (report["archive_sha256"], report["object_sha256"]),
+                        f"{target}: {child.__name__} describes a different archive member")
+            export = ("_" if platform == "macos" else "") + EXPORTED
+            index = BINDER.archive_binding(platform, library, member, export.encode(), member_name)
+            probe = Path(scratch) / target
+            relink(isa, platform, archive, probe, export, lld, lld_link, ld64)
+            require(BINDER.sha256(probe.read_bytes()) == children[affine]["relink_sha256"],
+                    f"{target}: affine was checked in a different probe")
+            match_field_children(probe, platform, isa, profile, children, nm, objdump)
+            wrapper = inspect(probe, platform, isa, children, nm, objdump)
+            require(models.setdefault(profile, wrapper) == wrapper, f"{target}: different linked G1 compression code")
+            instructions, sites, deltas = wrapper
+            check_relocations(obj, platform, isa, instructions, sites, nm, objdump)
+            receipt = {
+                "archive_member_entry": index,
+                "archive_sha256": archive_sha,
+                "object_sha256": object_sha,
+                "relink_sha256": BINDER.sha256(probe.read_bytes()),
+                "code_sha256": BINDER.sha256(b"".join(instructions)),
+                "call_sites": sites,
+                "callee_deltas": deltas,
+                "callees": {name: children[child] for child, _, _, name in CHILDREN},
+            }
+            if platform != "macos":
+                runner = folder / (("runner-sha" if accelerated else "runner") + (".exe" if platform == "windows" else ""))
+                require(inspect(runner, platform, isa, children, nm, objdump) == wrapper,
+                        f"{target}: runner differs from the checked code")
+                receipt["runner_sha256"] = BINDER.sha256(runner.read_bytes())
+                require(all(receipt["runner_sha256"] == child["runner_sha256"] for child in children.values()),
+                        f"{target}: callees were checked against different runner bytes")
+            results[target] = receipt
+    require(len(results) == 13, "expected all 13 profiles")
+    require(models["x86_64"] == models["x86_64-sha"],
+            "x86 baseline and BMI2/ADX must use the identical compression wrapper")
     source = image_source(models)
     if generate is None:
         require((root / MODEL).read_text() == source, "G1 compression model differs from the linked targets")

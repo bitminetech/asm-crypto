@@ -158,6 +158,7 @@ RECIPES = {
     ),
     "bls-g1-compress": (
         "Proofs.BlsG1CompressEqual",
+        "tests/runner/lean/ExpectedBlsG1CompressStandard.lean",
         "tests/runner/lean/BlsG1CompressVectors.lean",
         "tests/runner/lean/CheckBlsG1Compress.lean",
     ),

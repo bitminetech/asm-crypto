@@ -8,8 +8,8 @@ open Crypto.P256.ModAdd.RISCV64.Linked (Replay)
 open Crypto.AES128CTR.RISCV64 (observations observations_length)
 
 local notation "AffineRun" => Crypto.BlsG1Affine.RISCV64.Native
-local notation "BytesEvents" => Crypto.BlsFpToBytes.RISCV64.events
-local notation "SignEvents" => Crypto.BlsFpSignBit.RISCV64.events
+local notation "BytesEvents" => Crypto.BlsFpToBytes.RISCV64.StandardCall.events
+local notation "SignEvents" => Crypto.BlsFpSignBit.RISCV64.StandardCall.events
 
 structure Events where
   head : List (List Access)
@@ -26,7 +26,7 @@ def frontEvents (s : CPU) := headEvents s ++ observations Callee.affine.segment 
 
 def instructionBound : Nat := capture.length + scanStart.length + (scanCode 6).length + mark.length +
   Callee.affine.segment.length + Crypto.BlsG1Affine.RISCV64.instructionBound + Callee.toBytes.segment.length +
-  Crypto.BlsFpToBytes.RISCV64.stepBound + Callee.signBit.segment.length + Crypto.BlsFpSignBit.RISCV64.stepBound +
+  Crypto.BlsFpToBytes.RISCV64.StandardCall.stepBound + Callee.signBit.segment.length + Crypto.BlsFpSignBit.RISCV64.StandardCall.stepBound +
   emit.length + finish.length
 
 structure SerialPath {base : Addr} (c : Invocation base) (e : Events) (aff bytes sign : CPU) : Prop where
@@ -50,7 +50,7 @@ structure SerialPath {base : Addr} (c : Invocation base) (e : Events) (aff bytes
 
 theorem bytesChild_project {base : Addr} {c : Invocation base} {s : CPU}
     (aff : AfterAffine base c.cpu s) (ctx : Context c s) : (bytesChild aff ctx).cpu =
-    Crypto.BlsFp6Mul.RISCV64.view (Crypto.BlsFpToBytes.RISCV64.scope (Callee.toBytes.base base) (bytesEntry s)) (bytesEntry s) :=
+    Crypto.BlsFp6Mul.RISCV64.view (Crypto.BlsFpToBytes.RISCV64.StandardCall.scope (Callee.toBytes.base base) (bytesEntry s)) (bytesEntry s) :=
   toBytesInvocation_cpu _ _
 
 private theorem complete_bound {base : Addr} {c : Invocation base} {aff bytes sign : CPU} {affEvent : List (List Access)}
@@ -62,14 +62,14 @@ private theorem complete_bound {base : Addr} {c : Invocation base} {aff bytes si
     (Events.all ⟨frontEvents c.cpu, affEvent, observations Callee.toBytes.segment aff,
       BytesEvents aa₀ aa₁ aa₂ aa₃ aa₄, observations Callee.signBit.segment bytes,
       SignEvents bb₀ bb₁ bb₂ bb₃ bb₄, tailEvents sign⟩).length ≤ instructionBound := by
-  have bytesCount : (BytesEvents aa₀ aa₁ aa₂ aa₃ aa₄).length = Crypto.BlsFpToBytes.RISCV64.stepBound := by
-    simp only [Crypto.BlsFpToBytes.RISCV64.events, List.length_append, fb.start.event_count, fb.before.event_count,
-      fb.product.event_count, fb.after.event_count, fb.finish.event_count, Crypto.BlsFpToBytes.RISCV64.stepBound,
-      Crypto.BlsFpCanonical.RISCV64.stepBound, Nat.add_assoc]
-  have signCount : (SignEvents bb₀ bb₁ bb₂ bb₃ bb₄).length = Crypto.BlsFpSignBit.RISCV64.stepBound := by
-    simp only [Crypto.BlsFpSignBit.RISCV64.events, List.length_append, fs.start.event_count, fs.before.event_count,
-      fs.product.event_count, fs.after.event_count, fs.finish.event_count, Crypto.BlsFpSignBit.RISCV64.stepBound,
-      Crypto.BlsFpCanonical.RISCV64.stepBound, Nat.add_assoc]
+  have bytesCount : (BytesEvents aa₀ aa₁ aa₂ aa₃ aa₄).length = Crypto.BlsFpToBytes.RISCV64.StandardCall.stepBound := by
+    simp only [Crypto.BlsFpToBytes.RISCV64.StandardCall.events, List.length_append, fb.start.event_count, fb.before.event_count,
+      fb.product.event_count, fb.after.event_count, fb.finish.event_count, Crypto.BlsFpToBytes.RISCV64.StandardCall.stepBound,
+      Crypto.BlsFpCanonical.RISCV64.StandardCall.stepBound, Nat.add_assoc]
+  have signCount : (SignEvents bb₀ bb₁ bb₂ bb₃ bb₄).length = Crypto.BlsFpSignBit.RISCV64.StandardCall.stepBound := by
+    simp only [Crypto.BlsFpSignBit.RISCV64.StandardCall.events, List.length_append, fs.start.event_count, fs.before.event_count,
+      fs.product.event_count, fs.after.event_count, fs.finish.event_count, Crypto.BlsFpSignBit.RISCV64.StandardCall.stepBound,
+      Crypto.BlsFpCanonical.RISCV64.StandardCall.stepBound, Nat.add_assoc]
   simp only [Events.all, List.length_append, bytesCount, signCount, frontEvents, headEvents, tailEvents,
     observations_length, instructionBound]
   omega
@@ -107,12 +107,12 @@ theorem complete_pair {base : Addr} (a b : Invocation base) (same : SamePublic a
   obtain ⟨eb, bq, sb, br, right⟩ := serial_complete b pb fb cb bound
   obtain ⟨a₀, a₁, a₂, a₃, a₄, _, _, _, _, eaEq, bytesA⟩ := left.bytesPath
   obtain ⟨b₀, b₁, b₂, b₃, b₄, _, _, _, _, ebEq, bytesB⟩ := right.bytesPath
-  have bytesEq : ea = eb := eaEq.trans ((Crypto.BlsFpToBytes.RISCV64.public_trace
+  have bytesEq : ea = eb := eaEq.trans ((Crypto.BlsFpToBytes.RISCV64.StandardCall.public_trace
     (bytes_public same left.affineFacts right.affineFacts left.affineContext right.affineContext)
     bytesA.original bytesB.original).trans ebEq.symm)
   obtain ⟨a₀, a₁, a₂, a₃, a₄, _, _, _, _, saEq, signA⟩ := left.signPath
   obtain ⟨b₀, b₁, b₂, b₃, b₄, _, _, _, _, sbEq, signB⟩ := right.signPath
-  have signEq : sa = sb := saEq.trans ((Crypto.BlsFpSignBit.RISCV64.public_trace
+  have signEq : sa = sb := saEq.trans ((Crypto.BlsFpSignBit.RISCV64.StandardCall.public_trace
     (sign_public same left.affineFacts right.affineFacts left.bytesFacts right.bytesFacts left.bytesContext right.bytesContext)
     signA.original signB.original).trans sbEq.symm)
   refine ⟨_, _, ap, aq, ar, bp, bq, br, ?_, left, right⟩

@@ -68,6 +68,10 @@ private theorem input_reduced {base : Addr} (c : Invocation base) (i : Fin 3) : 
   · simpa only [Crypto.BlsG1Neg.Valid, Crypto.BlsG1Affine.RISCV64.inputPoint, Crypto.BlsFpNeg.Valid, ofLE_words]
       using valid.2.2
 
+private theorem affineWindow {r : Region} (hw : Window r) :
+    Crypto.BlsFpPow.RISCV64.Standard.Window r :=
+  ⟨hw.extent, hw.aligned, hw.ram⟩
+
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 6500000 in
 private def affineResources {base : Addr} (c : Invocation base) :
@@ -124,11 +128,11 @@ private def affineResources {base : Addr} (c : Invocation base) :
       omega
     stackAvailable := by change 1376 ≤ (t.reg 2#5).toNat; have := c.stackAvailable; omega
     stackRAM := ?_
-    input := src.symm ▸ c.inputWindow
+    input := src.symm ▸ affineWindow c.inputWindow
     output := ?_
-    exponent := inv.symm ▸ const.exponent
-    pool := inv.symm ▸ const.modulus
-    one := inv.symm ▸ const.one
+    exponent := inv.symm ▸ affineWindow const.exponent
+    pool := inv.symm ▸ affineWindow const.modulus
+    one := inv.symm ▸ affineWindow const.one
     inputOutput := fun p holds => c.stackInput p ⟨outStack p holds.2, src ▸ holds.1⟩
     inputStack := fun p holds => c.stackInput p ⟨frameStack p holds.2, src ▸ holds.1⟩
     outputStack := ?_
@@ -138,10 +142,10 @@ private def affineResources {base : Addr} (c : Invocation base) :
     readStack := fun p h => ctx.canRead p (c.readFrame p (frameStack p h))
     writeStack := fun p h => ctx.canWrite p (c.writeFrame p (frameStack p h))
     readConstants := fun p h => ctx.canRead p (c.readConstants p (lit p h))
-    exponentMatch := inv.symm ▸ const.exponentValue
-    oneMatch := inv.symm ▸ const.oneValue
-    poolMatch := inv.symm ▸ const.modulusValue
-    inverseMatch := inv.symm ▸ const.inverseValue
+    exponentMatch := by rw [inv]; exact const.exponentValue
+    oneMatch := by rw [inv]; exact const.oneValue
+    poolMatch := by rw [inv]; exact const.modulusValue
+    inverseMatch := by rw [inv]; exact const.inverseValue
     inputReduced := input_reduced c
     ambient := scope base c.cpu
     ambientIncludes := ?_

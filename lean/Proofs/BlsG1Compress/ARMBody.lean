@@ -106,7 +106,7 @@ private theorem body_result {base : Address} (c : Invocation base) {s t u : Stat
 set_option maxRecDepth 22000 in
 set_option maxHeartbeats 9000000 in
 theorem body_pair {base : Address} (a b : Invocation base) (same : SamePublic a.cpu b.cpu) :
-    ∃ outA outB observed, observed.length ≤ 1049 + Crypto.BlsG1Affine.ARM64.instructionBound ∧
+    ∃ outA outB observed, observed.length ≤ 1072 + Crypto.BlsG1Affine.ARM64.instructionBound ∧
       LinkedExecution (imageAt base) a.cpu observed outA ∧ LinkedExecution (imageAt base) b.cpu observed outB ∧
       BodyResult base a.cpu outA ∧ BodyResult base b.cpu outB := by
   obtain ⟨s, t, first, firstBound, prefixA, prefixB, dataA, dataB⟩ := prefix_pair a b same

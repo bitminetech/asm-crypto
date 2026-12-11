@@ -38,8 +38,8 @@ def Callee.delta : Callee → Int
 
 def Callee.arguments : Callee → List Op
   | .affine => [move 10 9, move 11 2]
-  | .toBytes => [move 10 18, move 11 2]
-  | .signBit => [address 10 2 96, address 11 2 48]
+  | .toBytes => [move 10 2, move 11 18]
+  | .signBit => [address 10 2 48, address 11 2 96]
 
 def Callee.call (r : Callee) : Op := .core (.core (.core (.jal 1 (BitVec.ofInt 64 (r.delta - r.offset)))))
 

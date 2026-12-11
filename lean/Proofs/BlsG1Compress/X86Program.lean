@@ -38,8 +38,8 @@ def Callee.delta : Callee → Int
 
 def Callee.arguments : Callee → List Instr
   | .affine => [⟨.lea .q .rdi (fromReg .rbx), 3⟩, ⟨.lea .q .rsi (fromReg .rsp), 4⟩]
-  | .toBytes => [⟨.lea .q .rdi (fromReg .rbp), 4⟩, ⟨.lea .q .rsi (fromReg .rsp), 4⟩]
-  | .signBit => [⟨.lea .q .rdi (fromReg .rsp 96), 5⟩, ⟨.lea .q .rsi (fromReg .rsp 48), 5⟩]
+  | .toBytes => [⟨.lea .q .rdi (fromReg .rsp), 4⟩, ⟨.lea .q .rsi (fromReg .rbp), 4⟩]
+  | .signBit => [⟨.lea .q .rdi (fromReg .rsp 48), 5⟩, ⟨.lea .q .rsi (fromReg .rsp 96), 5⟩]
 
 def Callee.call (r : Callee) : Instr := ⟨.call (.rel (BitVec.ofInt 64 (r.delta - r.offset - 5))), 5⟩
 

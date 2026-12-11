@@ -2,6 +2,10 @@ import Proofs.BlsG1Compress.X86Tail
 
 namespace Crypto.BlsG1Compress.X86_64
 
+local instance CompleteBaselineProfile : Crypto.BlsG1Affine.X86_64.FeatureProfile := ⟨false⟩
+
+set_option maxRecDepth 20000
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event savedReg platformState)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -21,7 +25,7 @@ structure SerialResult (origin out : Cpu) : Prop where
   live : out.ms = none
 
 def instructionBound : Nat := head.length + 9 + Crypto.BlsG1Affine.X86_64.instructionBound +
-  Crypto.BlsFpToBytes.X86_64.stepBound + Crypto.BlsFpSignBit.X86_64.stepBound + emit.length + finish.length
+  Crypto.BlsFpToBytes.X86_64.StandardCall.stepBound + Crypto.BlsFpSignBit.X86_64.StandardCall.stepBound + emit.length + finish.length
 
 private theorem events_count (ops : List Instr) (s : Cpu) : (wrapperEvents ops s).length = ops.length := by
   induction ops generalizing s with

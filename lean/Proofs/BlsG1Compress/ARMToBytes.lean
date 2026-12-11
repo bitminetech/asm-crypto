@@ -1,4 +1,4 @@
-import Proofs.BlsG1Compress.ARMFieldCalls
+import Proofs.BlsG1Compress.ARMStandardFieldCalls
 import Proofs.BlsG1Compress.ARMFieldMemory
 
 namespace Crypto.BlsG1Compress.ARM64
@@ -10,11 +10,11 @@ open Crypto.BlsFp6Mul.RISCV64 (restricted_read64)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 
-local notation "BytesInv" => Crypto.BlsFpToBytes.ARM64.Invocation
-local notation "bytesScope" => Crypto.BlsFpToBytes.ARM64.scope
-local notation "bytesIn" => Crypto.BlsFpToBytes.ARM64.inputRegion
-local notation "bytesOut" => Crypto.BlsFpToBytes.ARM64.outputRegion
-local notation "bytesFrame" => Crypto.BlsFpToBytes.ARM64.stackRegion
+local notation "BytesInv" => Crypto.BlsFpToBytes.ARM64.StandardCall.Invocation
+local notation "bytesScope" => Crypto.BlsFpToBytes.ARM64.StandardCall.scope
+local notation "bytesIn" => Crypto.BlsFpToBytes.ARM64.StandardCall.inputRegion
+local notation "bytesOut" => Crypto.BlsFpToBytes.ARM64.StandardCall.outputRegion
+local notation "bytesFrame" => Crypto.BlsFpToBytes.ARM64.StandardCall.stackRegion
 
 noncomputable def toBytesView (base : Address) (s : State) : State :=
   let entry := entered .toBytes s
@@ -45,14 +45,14 @@ noncomputable def toBytesInvocation {base : Address} (c : Invocation base) {s : 
   have stack : entry.sp = c.cpu.sp - 208#64 := dispatch.stack.trans cur.stack
   have src : bytesIn entry = affineX c.cpu := by
     as_aux_lemma =>
-      change (⟨entry.readReg64 .x1, 48⟩ : Region) = _
-      rw [dispatch.second]
+      change (⟨entry.readReg64 .x0, 48⟩ : Region) = _
+      rw [dispatch.first]
       change (⟨s.sp, 48⟩ : Region) = _
       rw [cur.stack, affine_x_eq]
   have dst : bytesOut entry = output c.cpu := by
     as_aux_lemma =>
-      change (⟨entry.readReg64 .x0, 48⟩ : Region) = _
-      rw [dispatch.first]
+      change (⟨entry.readReg64 .x1, 48⟩ : Region) = _
+      rw [dispatch.second]
       change (⟨s.readReg64 .x19, 48⟩ : Region) = _
       rw [cur.output]
       rfl
@@ -63,20 +63,15 @@ noncomputable def toBytesInvocation {base : Address} (c : Invocation base) {s : 
       rfl
   have cpuSrc : bytesIn (toBytesView base s) = bytesIn entry := by
     as_aux_lemma =>
-      change (⟨(toBytesView base s).readReg64 .x1, 48⟩ : Region) = _
-      rw [show (toBytesView base s).readReg64 .x1 = entry.readReg64 .x1 from view_reg _ _ _]
-      rfl
-  have cpuDst : bytesOut (toBytesView base s) = bytesOut entry := by
-    as_aux_lemma =>
       change (⟨(toBytesView base s).readReg64 .x0, 48⟩ : Region) = _
       rw [show (toBytesView base s).readReg64 .x0 = entry.readReg64 .x0 from view_reg _ _ _]
       rfl
-  have cpuFrame : bytesFrame (toBytesView base s) = bytesFrame entry := rfl
-  have scopeEq : bytesScope addr (toBytesView base s) = narrowed := by
+  have cpuDst : bytesOut (toBytesView base s) = bytesOut entry := by
     as_aux_lemma =>
-      change bytesScope addr (toBytesView base s) = bytesScope addr entry
-      unfold Crypto.BlsFpToBytes.ARM64.scope
-      rw [cpuSrc, cpuDst, cpuFrame]
+      change (⟨(toBytesView base s).readReg64 .x1, 48⟩ : Region) = _
+      rw [show (toBytesView base s).readReg64 .x1 = entry.readReg64 .x1 from view_reg _ _ _]
+      rfl
+  have cpuFrame : bytesFrame (toBytesView base s) = bytesFrame entry := rfl
   have stackInside (p : Address) (held : (bytesFrame (toBytesView base s)).Contains p) : (frame c.cpu).Contains p := by
     as_aux_lemma =>
       rw [cpuFrame, extra] at held
@@ -85,7 +80,7 @@ noncomputable def toBytesInvocation {base : Address} (c : Invocation base) {s : 
     as_aux_lemma =>
       rw [cpuSrc, src] at held
       exact regionSlice_inside _ _ _ (frame_valid c) (by change 1280+48 ≤ 1488; decide) p held
-  have pool : Crypto.BlsFpToBytes.ARM64.constantsRegion addr = modulusArea base := bytes_pool_eq base
+  have pool : Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion addr = modulusArea base := bytes_pool_eq base
   have constants := affine_constants_stable ctx c.affineConstants
   have noStackCode (i : BytesImage) : (bytesFrame (toBytesView base s)).Disjoint (Image.area base (.toBytes i)) := by
     as_aux_lemma =>
@@ -95,7 +90,7 @@ noncomputable def toBytesInvocation {base : Address} (c : Invocation base) {s : 
     as_aux_lemma =>
       intro p ⟨inOut, inCode⟩
       exact c.noCodeWrite p (.inl ((cpuDst.trans dst) ▸ inOut)) ⟨.toBytes i, inCode⟩
-  have alignedWork := Crypto.BlsFpToBytes.ARM64.stack_aligned_sub c.cpu.sp 208#64 (eq_of_beq c.alignedSP) (by decide)
+  have alignedWork := Crypto.BlsFpToBytes.ARM64.StandardCall.stack_aligned_sub c.cpu.sp 208#64 (eq_of_beq c.alignedSP) (by decide)
   refine {
     cpu := (toBytesView base s)
     live := dispatch.live.trans cur.live
@@ -134,8 +129,7 @@ noncomputable def toBytesInvocation {base : Address} (c : Invocation base) {s : 
     outputInput := fun p both => c.stackOutput p ⟨(cpuDst.trans dst) ▸ both.1, inputInside p both.2⟩
     inputCanonical := ?_
     constantsMatch := ?_
-    inverseMatch := ?_
-    permissions := scopeEq.symm ▸ view_scoped _ _ }
+    inverseMatch := ?_ }
   · as_aux_lemma =>
       change ((toBytesView base s).readReg64 .lr).toNat % 4 = 0
       rw [toBytesView, view_reg, dispatch.link]
@@ -169,11 +163,11 @@ noncomputable def toBytesInvocation {base : Address} (c : Invocation base) {s : 
       rw [cpuSrc, src, toBytesView, view_mem, field_words_view, dispatch.memory]
       exact canonical
   · as_aux_lemma =>
-      change readWords (toBytesView base s).mem (Crypto.BlsFpToBytes.ARM64.constantsRegion addr).base = _
+      change readWords (toBytesView base s).mem (Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion addr).base = _
       rw [toBytesView, view_mem, field_words_view, pool]
       exact constants.modulusValue
   · as_aux_lemma =>
-      change (toBytesView base s).mem.read64 ((Crypto.BlsFpToBytes.ARM64.constantsRegion addr).base + 48#64) = _
+      change (toBytesView base s).mem.read64 ((Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion addr).base + 48#64) = _
       rw [toBytesView, view_mem, restricted_read64, pool]
       exact constants.inverseValue
 
@@ -207,9 +201,9 @@ private theorem bytes_restore {base : Address} (c : Invocation base) {s t : Stat
     (canonical : (readWords s.mem (affineX c.cpu).base).value < Crypto.BlsFpNeg.modulus)
     (matching : Crypto.BlsFpToBytes.reference (readWords s.mem (affineX c.cpu).base).bytes =
       (fieldBytes (Crypto.BlsG1Affine.decode (point c.cpu)).toAffine.1).toList)
-    (walk : Crypto.ARM64.Linked.LinkedExecution (Crypto.BlsFpToBytes.ARM64.imageAt (Callee.toBytes.base base))
+    (walk : Crypto.ARM64.Linked.LinkedExecution (Crypto.BlsFpToBytes.ARM64.StandardCall.imageAt (Callee.toBytes.base base))
       (toBytesInvocation c before ctx canonical).cpu events t)
-    (verdict : Crypto.BlsFpToBytes.ARM64.Result (toBytesInvocation c before ctx canonical) t) :
+    (verdict : Crypto.BlsFpToBytes.ARM64.StandardCall.Result (toBytesInvocation c before ctx canonical) t) :
     ∃ out, Crypto.ARM64.Linked.LinkedExecution (imageAt base) (entered .toBytes s) events out ∧
       AfterBytes base c.cpu s out := by
   let entry := entered .toBytes s
@@ -228,18 +222,18 @@ private theorem bytes_restore {base : Address} (c : Invocation base) {s t : Stat
     rw [view_reg, view_reg] at h
     rw [number]
     exact h
-  have dst : (bytesOut entry).base = (output c.cpu).base := dispatch.first.trans before.output
+  have dst : (bytesOut entry).base = (output c.cpu).base := dispatch.second.trans before.output
   have src : (bytesIn entry).base = (affineX c.cpu).base := by
-    change entry.readReg64 .x1 = _
-    rw [dispatch.second]
+    change entry.readReg64 .x0 = _
+    rw [dispatch.first]
     change s.sp = _
     rw [before.stack, affine_x_eq]
   have smallDst : (bytesOut invoked.cpu).base = (output c.cpu).base := by
-    change invoked.cpu.readReg64 .x0 = _
+    change invoked.cpu.readReg64 .x1 = _
     rw [same, toBytesView, view_reg]
     exact dst
   have smallSrc : (bytesIn invoked.cpu).base = (affineX c.cpu).base := by
-    change invoked.cpu.readReg64 .x1 = _
+    change invoked.cpu.readReg64 .x0 = _
     rw [same, toBytesView, view_reg]
     exact src
   have memStack : bytesFrame entry = regionSlice (frame c.cpu) 960 320 := by
@@ -285,7 +279,7 @@ set_option maxHeartbeats 9000000 in
 theorem bytes_pair {base : Address} (a b : Invocation base) {s t : State} {startA startB : State}
     (affineA : AfterAffine base a.cpu startA s) (affineB : AfterAffine base b.cpu startB t)
     (ctxA : Context base a.cpu s) (ctxB : Context base b.cpu t) (same : SamePublic a.cpu b.cpu) :
-    ∃ outA outB events, events.length ≤ 504 ∧
+    ∃ outA outB events, events.length ≤ 520 ∧
       Crypto.ARM64.Linked.LinkedExecution (imageAt base) s (invokeEvents .toBytes s ++ events) outA ∧
       Crypto.ARM64.Linked.LinkedExecution (imageAt base) t (invokeEvents .toBytes t ++ events) outB ∧
       AfterBytes base a.cpu s outA ∧ AfterBytes base b.cpu t outB := by
@@ -301,21 +295,21 @@ theorem bytes_pair {base : Address} (a b : Invocation base) {s t : State} {start
   have sp : s.sp = t.sp := by rw [affineA.cursor.stack, affineB.cursor.stack, same.stack]
   have outRegister : s.readReg64 .x19 = t.readReg64 .x19 :=
     affineA.cursor.output.trans (same.output.trans affineB.cursor.output.symm)
-  have samePublic : Crypto.BlsFpToBytes.ARM64.SamePublic left right := by
-    unfold Crypto.BlsFpToBytes.ARM64.SamePublic
+  have samePublic : Crypto.BlsFpToBytes.ARM64.StandardCall.SamePublic left right := by
+    unfold Crypto.BlsFpToBytes.ARM64.StandardCall.SamePublic
     rw [show left.cpu = toBytesView base s from bytes_cpu _ _ _ _,
       show right.cpu = toBytesView base t from bytes_cpu _ _ _ _, toBytesView, toBytesView]
     refine ⟨?_, ?_, ?_, ?_⟩
     · rw [view_sp, view_sp, startedA.stack, startedB.stack, sp]
-    · simp only [Crypto.BlsFpToBytes.ARM64.inputRegion, view_reg]
-      rw [startedA.second, startedB.second]
-      exact sp
-    · simp only [Crypto.BlsFpToBytes.ARM64.outputRegion, view_reg]
+    · simp only [Crypto.BlsFpToBytes.ARM64.StandardCall.inputRegion, view_reg]
       rw [startedA.first, startedB.first]
+      exact sp
+    · simp only [Crypto.BlsFpToBytes.ARM64.StandardCall.outputRegion, view_reg]
+      rw [startedA.second, startedB.second]
       exact outRegister
     · rw [view_reg, view_reg, startedA.link, startedB.link]
   obtain ⟨events, limit, leftPath, rightPath, leftResult, rightResult⟩ :=
-    Crypto.BlsFpToBytes.ARM64.compress_pair left right samePublic
+    Crypto.BlsFpToBytes.ARM64.StandardCall.compress_pair left right samePublic
   obtain ⟨outA, traceA, outcomeA⟩ := bytes_restore a affineA.cursor enrichedA (valid a affineA)
     (affine_encodings affineA).2.2.1 leftPath leftResult
   obtain ⟨outB, traceB, outcomeB⟩ := bytes_restore b affineB.cursor enrichedB (valid b affineB)

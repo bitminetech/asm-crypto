@@ -7215,6 +7215,78 @@
         "theorems": {
           "crypto_bls_g1_compress": "Crypto.BlsG1Compress.X86_64.bls_g1_compress.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.ARM64.bls_g1_compress.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.X86_64.ADX.bls_g1_compress.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.ARM64.bls_g1_compress.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.X86_64.ADX.bls_g1_compress.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.ARM64.bls_g1_compress.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_compress"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_compress": "lean/Proofs/BlsG1Compress/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_compress": "Crypto.BlsG1Compress.X86_64.ADX.bls_g1_compress.equal"
+        }
       }
     }
   },

@@ -2,16 +2,20 @@ import Proofs.BlsG1Compress.X86SignBit
 
 namespace Crypto.BlsG1Compress.X86_64
 
+local instance AfterSignBaselineProfile : Crypto.BlsG1Affine.X86_64.FeatureProfile := ⟨false⟩
+
+set_option maxRecDepth 20000
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint)
 open Crypto.BlsFpMul.X86_64 (readLimbs)
 
-local notation "signIn" => Crypto.BlsFpSignBit.X86_64.inputRegion
-local notation "signOut" => Crypto.BlsFpSignBit.X86_64.outputRegion
-local notation "signScope" => Crypto.BlsFpSignBit.X86_64.scope
-local notation "signFinished" => Crypto.BlsFpSignBit.X86_64.finished
+local notation "signIn" => Crypto.BlsFpSignBit.X86_64.StandardCall.inputRegion
+local notation "signOut" => Crypto.BlsFpSignBit.X86_64.StandardCall.outputRegion
+local notation "signScope" => Crypto.BlsFpSignBit.X86_64.StandardCall.scope
+local notation "signFinished" => Crypto.BlsFpSignBit.X86_64.StandardCall.finished
 
 structure AfterSign (base : Val) (origin before out : Cpu) : Prop where
   cursor : Cursor base origin out 126
@@ -39,7 +43,7 @@ private theorem sign_result {base : Val} (c : Invocation base) {prior s : Cpu}
     (canonical : (readLimbs s.mem (affineY c.cpu).base).value < Crypto.BlsFpNeg.modulus)
     {beforeEvents first middle last : List Event}
     (before : LinkedReplay (linked base (affineEntry c.cpu)) c.authority c.cpu beforeEvents (signBitEntry s))
-    (run : Crypto.BlsFpSignBit.X86_64.Path (signInvocation c front canonical before) first middle last) :
+    (run : Crypto.BlsFpSignBit.X86_64.StandardCall.Path (signInvocation c front canonical before) first middle last) :
     AfterSign base c.cpu s (signFinished (signInvocation c front canonical before)) := by
   let inv := signInvocation c front canonical before
   let out := signFinished inv
@@ -55,8 +59,11 @@ private theorem sign_result {base : Val} (c : Invocation base) {prior s : Cpu}
   rw [eq] at ret sp saved
   have matching := affine_words (point c.cpu) (readLimbs prior.mem (affineX c.cpu).base).bytes
     (readLimbs prior.mem (affineY c.cpu).base).bytes (by simpa only [Crypto.BlsFpNeg.ofLE_words] using affine.pointValue)
-  rw [eq, src, dst, y_into_sign c front] at sign
-  have preserves (p : Val) (outsideFrame : ¬(Crypto.BlsFpSignBit.X86_64.ownedStack (signBitEntry s)).Contains p)
+  rw [eq, src, dst] at sign
+  change (signFinished inv).mem.readSize .q (signArea c.cpu).base =
+    Crypto.BlsFpSignBit.reference (readLimbs (signBitEntry s).mem (affineY c.cpu).base).bytes at sign
+  rw [y_into_sign c front] at sign
+  have preserves (p : Val) (outsideFrame : ¬(Crypto.BlsFpSignBit.X86_64.StandardCall.ownedStack (signBitEntry s)).Contains p)
       (outsideResult : ¬(signOut (signBitEntry s)).Contains p) (outsideLink : ¬(nestedLink c.cpu).Contains p) :
       out.mem.read p = s.mem.read p := by
     have away : ¬(signScope (Callee.signBit.base base) inv.cpu).exclusive p := by
@@ -69,13 +76,13 @@ private theorem sign_result {base : Val} (c : Invocation base) {prior s : Cpu}
     (saved 2).trans en.flags, ?_, sign.trans matching.2.2.2, ?_⟩
   · exact ret.trans (link_read .signBit c body)
   · change out.regs.get .rsp = stack c.cpu - 168#64
-    rw [sp, show Crypto.BlsFpCanonical.X86_64.stack (signBitEntry s) = _ from top]
+    rw [sp, show Crypto.BlsFpCanonical.X86_64.StandardCall.stack (signBitEntry s) = _ from top]
     bv_omega
   · have encoded : readLimbs out.mem (output c.cpu).base = readLimbs s.mem (output c.cpu).base := by
       apply limbs_agree _ c.validOutput
       intro p hit
       apply preserves p
-      · rw [show Crypto.BlsFpSignBit.X86_64.ownedStack (signBitEntry s) = _ from stack_280 _ _ top]
+      · rw [show Crypto.BlsFpSignBit.X86_64.StandardCall.ownedStack (signBitEntry s) = _ from stack_280 _ _ top]
         exact fun h => c.stackOutput p ⟨regionSlice_inside _ 928 280 (frame_valid c)
           (by change 928 + 280 ≤ 1384; decide) p h, hit⟩
       · rw [dst]
@@ -86,7 +93,7 @@ private theorem sign_result {base : Val} (c : Invocation base) {prior s : Cpu}
     rw [encoded, front.encoding]
   · intro p hit
     apply preserves p
-    · rw [show Crypto.BlsFpSignBit.X86_64.ownedStack (signBitEntry s) = _ from stack_280 _ _ top]
+    · rw [show Crypto.BlsFpSignBit.X86_64.StandardCall.ownedStack (signBitEntry s) = _ from stack_280 _ _ top]
       exact fun h => regionSlices_disjoint _ 928 280 1336 48 (frame_valid c) (by decide)
         (by change 1336 + 48 ≤ 1384; decide) p ⟨h, hit⟩
     · rw [dst]
@@ -102,7 +109,7 @@ theorem sign_pair {base : Val} (a b : Invocation base) (same : SamePublic a.cpu 
     (frontA : AfterBytes base a.cpu priorA s) (frontB : AfterBytes base b.cpu priorB t)
     (oldA : LinkedReplay (linked base (affineEntry a.cpu)) a.authority a.cpu olderA s)
     (oldB : LinkedReplay (linked base (affineEntry b.cpu)) b.authority b.cpu olderB t) :
-    ∃ outA outB events call, events.length ≤ Crypto.BlsFpSignBit.X86_64.stepBound ∧
+    ∃ outA outB events call, events.length ≤ Crypto.BlsFpSignBit.X86_64.StandardCall.stepBound ∧
       LinkedReplay (linked base (affineEntry a.cpu)) a.authority a.cpu ((olderA ++ call) ++ events) outA ∧
       LinkedReplay (linked base (affineEntry b.cpu)) b.authority b.cpu ((olderB ++ call) ++ events) outB ∧
       AfterSign base a.cpu s outA ∧ AfterSign base b.cpu t outB ∧ call.length = 3 := by
@@ -124,8 +131,8 @@ theorem sign_pair {base : Val} (a b : Invocation base) (same : SamePublic a.cpu 
     rw [args_public _ (curA.pc.trans curB.pc.symm) curA.live curB.live, stackSame]
   have first := sign_args a frontA
   have second := sign_args b frontB
-  have pub : Crypto.BlsFpSignBit.X86_64.SamePublic invA invB := by
-    unfold Crypto.BlsFpSignBit.X86_64.SamePublic
+  have pub : Crypto.BlsFpSignBit.X86_64.StandardCall.SamePublic invA invB := by
+    unfold Crypto.BlsFpSignBit.X86_64.StandardCall.SamePublic
     rw [signInvocation_cpu, signInvocation_cpu, first.1, second.1, first.2.1, second.2.1]
     refine ⟨?_, ?_, ?_, (link_read .signBit a curA).trans (link_read .signBit b curB).symm⟩
     · change stack (signBitEntry s) = stack (signBitEntry t)
@@ -134,7 +141,7 @@ theorem sign_pair {base : Val} (a b : Invocation base) (same : SamePublic a.cpu 
     · simp only [sign_area_eq, same.stack]
   obtain ⟨firstA, mulA, lastA, sigA⟩ := invA.native_path
   obtain ⟨firstB, mulB, lastB, sigB⟩ := invB.native_path
-  have trace := Crypto.BlsFpSignBit.X86_64.public_trace pub sigA sigB
+  have trace := Crypto.BlsFpSignBit.X86_64.StandardCall.public_trace pub sigA sigB
   have liftA := sigA.linked
   have liftB := sigB.linked
   rw [signInvocation_cpu, signInvocation_authority] at liftA liftB
@@ -144,9 +151,9 @@ theorem sign_pair {base : Val} (a b : Invocation base) (same : SamePublic a.cpu 
       induction ops generalizing s with
       | nil => rfl
       | cons i tail ih => simp only [Crypto.HMACSHA256.X86_64.rangeEvents, List.length_cons, ih]
-    simp only [Crypto.BlsFpSignBit.X86_64.events, List.length_append, List.length_singleton, count,
+    simp only [Crypto.BlsFpSignBit.X86_64.StandardCall.events, List.length_append, List.length_singleton, count,
       sigA.child.wrapper.event_count, sigA.child.inner.event_count, sigA.child.tail.event_count,
-      Crypto.BlsFpSignBit.X86_64.stepBound, Crypto.BlsFpCanonical.X86_64.stepBound, Nat.le_refl]
+      Crypto.BlsFpSignBit.X86_64.StandardCall.stepBound, Crypto.BlsFpCanonical.X86_64.StandardCall.stepBound, Nat.le_refl]
   · rw [trace, callSame]
     exact fullB.append (lift_sign_bit liftB)
 

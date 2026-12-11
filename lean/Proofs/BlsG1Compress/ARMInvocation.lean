@@ -3,6 +3,8 @@ import Proofs.BlsG1Affine.ARMContext
 
 namespace Crypto.BlsG1Compress.ARM64
 
+set_option maxRecDepth 20000
+
 open Arm64 (State)
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
@@ -16,19 +18,22 @@ open Crypto.BlsG1Affine.ARM64 (constantMember)
 def Image.area (base : Address) : Image → Region
   | .wrapper => ⟨base, 188⟩
   | .affine i => Crypto.BlsG1Affine.ARM64.codeArea (Callee.affine.base base) i
-  | .toBytes .wrapper => Crypto.BlsFpToBytes.ARM64.codeRegion (Callee.toBytes.base base)
-  | .toBytes .canonical => Crypto.BlsFpToBytes.ARM64.canonicalRegion (Callee.toBytes.base base)
-  | .toBytes .multiply => Crypto.BlsFpToBytes.ARM64.multiplyRegion (Callee.toBytes.base base)
-  | .signBit .wrapper => Crypto.BlsFpSignBit.ARM64.codeRegion (Callee.signBit.base base)
-  | .signBit .canonical => Crypto.BlsFpSignBit.ARM64.canonicalRegion (Callee.signBit.base base)
-  | .signBit .multiply => Crypto.BlsFpSignBit.ARM64.multiplyRegion (Callee.signBit.base base)
+  | .toBytes .wrapper => Crypto.BlsFpToBytes.ARM64.StandardCall.codeRegion (Callee.toBytes.base base)
+  | .toBytes .canonical => Crypto.BlsFpToBytes.ARM64.StandardCall.canonicalRegion (Callee.toBytes.base base)
+  | .toBytes .multiply => Crypto.BlsFpToBytes.ARM64.StandardCall.multiplyRegion (Callee.toBytes.base base)
+  | .signBit .wrapper => Crypto.BlsFpSignBit.ARM64.StandardCall.codeRegion (Callee.signBit.base base)
+  | .signBit .canonical => Crypto.BlsFpSignBit.ARM64.StandardCall.canonicalRegion (Callee.signBit.base base)
+  | .signBit .multiply => Crypto.BlsFpSignBit.ARM64.StandardCall.multiplyRegion (Callee.signBit.base base)
 
 def codeMember (base p : Address) : Prop := ∃ i, (Image.area base i).Contains p
 
+def signLiteral (base : Address) : Region :=
+  Crypto.BlsFpSignBit.ARM64.StandardCall.constantsRegion (Callee.signBit.base base)
+
 def poolMember (base p : Address) : Prop :=
   constantMember (Callee.affine.base base) p ∨
-  (Crypto.BlsFpToBytes.ARM64.constantsRegion (Callee.toBytes.base base)).Contains p ∨
-  (Crypto.BlsFpSignBit.ARM64.constantsRegion (Callee.signBit.base base)).Contains p
+  (Crypto.BlsFpToBytes.ARM64.StandardCall.constantsRegion (Callee.toBytes.base base)).Contains p ∨
+  (signLiteral base).Contains p
 
 def input (s : State) : Region := ⟨s.readReg64 .x0, 144⟩
 def output (s : State) : Region := ⟨s.readReg64 .x1, 48⟩
@@ -45,9 +50,9 @@ def point (s : State) : Crypto.BlsG1Neg.Point :=
 def inverseAddress (base : Address) : Address :=
   Crypto.BlsG1Affine.ARM64.inverseBase (Callee.affine.base base)
 
-def exponentArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.exponentArea (inverseAddress base)
-def oneArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.oneArea (inverseAddress base)
-def modulusArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.modulusArea (inverseAddress base)
+def exponentArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.Standard.exponentArea (inverseAddress base)
+def oneArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.Standard.oneArea (inverseAddress base)
+def modulusArea (base : Address) : Region := Crypto.BlsFpInverse.ARM64.Standard.modulusArea (inverseAddress base)
 
 structure AffineConstants (base : Address) (s : State) : Prop where
   exponentValid : (exponentArea base).Valid
@@ -60,7 +65,7 @@ structure AffineConstants (base : Address) (s : State) : Prop where
   modulusValue : readWords s.mem (modulusArea base).base = Crypto.BlsFpNeg.modulusWords
   inverseValue : s.mem.read64 ((modulusArea base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
-structure Invocation (base : Address) where
+structure Caller (base : Address) where
   cpu : State
   atEntry : cpu.pc = base
   live : cpu.status = .Running
@@ -87,6 +92,12 @@ structure Invocation (base : Address) where
   readConstants : ∀ p, poolMember base p → cpu.mem.canRead p 1 = true
   canonical : Crypto.BlsG1Neg.Valid (point cpu)
   affineConstants : AffineConstants base cpu
+  signLiteralValid : (signLiteral base).Valid
+  signLiteralAligned : (signLiteral base).base.toNat % 8 = 0
+  signModulus : readWords cpu.mem (signLiteral base).base = Crypto.BlsFpNeg.modulusWords
+  signInverse : cpu.mem.read64 ((signLiteral base).base + 48#64) = BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
+
+structure Invocation (base : Address) extends Caller base where
   permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 structure Cursor (base : Address) (origin current : State) (offset : Nat) : Prop where
