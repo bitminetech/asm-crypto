@@ -118,44 +118,44 @@ private theorem byte_write {cpu : CPU} {p : Addr} (grant : cpu.mem.canWrite p 1 
   simp only [allowed, Access.permitted, Crypto.RISCV64.Width.bytes, Nat.mod_one, beq_self_eq_true,
     Bool.true_and, grant]
 
-private theorem mapped_read {memory : CallMemory} {m : Arm64.Memory} {message : Crypto.Reference.ByteList}
-    {authority : Authority} (entry : memory.Valid message authority) (region : Region)
-    (regionValid : region.Valid) (read : ∀ p, region.Contains p → memory.reads message p)
-    {off count : Nat} (within : off + count ≤ region.bytes) :
-    (logicalMemory memory message m).canRead (region.base + BitVec.ofNat 64 off) count = true :=
-  caller_region_read _ region regionValid (fun _ h => logical_read_one entry (read _ h)) off count within
-
-private theorem mapped_write {memory : CallMemory} {m : Arm64.Memory} {message : Crypto.Reference.ByteList}
-    {authority : Authority} (entry : memory.Valid message authority) (region : Region)
-    (regionValid : region.Valid) (write : ∀ p, region.Contains p → memory.scope.exclusive p)
-    {off count : Nat} (within : off + count ≤ region.bytes) :
-    (logicalMemory memory message m).canWrite (region.base + BitVec.ofNat 64 off) count = true :=
-  caller_region_write _ region regionValid (fun _ h => logical_write_one entry (write _ h)) off count within
-
 set_option maxRecDepth 8192 in
-theorem logical_grants {base : Addr} {cpu : CPU} {message : Crypto.Reference.ByteList} {extent : Nat}
+private theorem mapped_grants {base : Addr} {cpu : CPU} {message : Crypto.Reference.ByteList} {extent : Nat}
     {authority : Authority} (entry : MemoryEntry base cpu message extent authority) {code : List Op}
-    (identified : roundCode = some code) :
-    let view := logicalState (callMemory base cpu extent) message cpu
+    (identified : roundCode = some code) (m : Arm64.Memory)
+    (call : CallEntry base {cpu with mem := m} message)
+    (read : ∀ p, (callMemory base cpu extent).reads message p → m.canRead p 1 = true)
+    (write : ∀ p, (callMemory base cpu extent).scope.exclusive p → m.canWrite p 1 = true)
+    (exec : m.canExec base codeBytes = true) :
+    let view := {cpu with mem := m}
     (observations (callCode code message.bytes) view).all (allowed view) = true := by
   let memory := callMemory base cpu extent
-  let view := logicalState memory message cpu
+  let view := {cpu with mem := m}
+  have mapped_read (region : Region) (valid : region.Valid)
+      (inside : ∀ p, region.Contains p → memory.reads message p)
+      {off count : Nat} (fit : off + count ≤ region.bytes) :
+      m.canRead (region.base + BitVec.ofNat 64 off) count = true :=
+    caller_region_read m region valid (fun p h => read p (inside p h)) off count fit
+  have mapped_write (region : Region) (valid : region.Valid)
+      (inside : ∀ p, region.Contains p → memory.scope.exclusive p)
+      {off count : Nat} (fit : off + count ≤ region.bytes) :
+      m.canWrite (region.base + BitVec.ofNat 64 off) count = true :=
+    caller_region_write m region valid (fun p h => write p (inside p h)) off count fit
   have headerAligned : memory.header.base.toNat % 8 = 0 :=
     aligned_add memory.input.base 8 entry.memory.inputAligned (by decide)
   have headerRead (off : Nat) (fit : off + 8 ≤ 16) (aligned : off % 8 = 0) :
       allowed view (.read (memory.header.base + BitVec.ofNat 64 off) .double) = true :=
     double_read (aligned_add _ _ headerAligned aligned)
-      (mapped_read entry.memory memory.header entry.memory.header_valid (fun _ h => .inl h) fit)
+      (mapped_read memory.header entry.memory.header_valid (fun _ h => .inl h) fit)
   have payloadAligned : (memory.payload message).base.toNat % 8 = 0 :=
     aligned_add memory.input.base message.offset entry.memory.inputAligned entry.memory.layout.2.1
   have payloadRead : ReadWords view (payloadStart view message) (message.bytes.size / 8) := by
     intro i fit
     apply double_read (aligned_add _ _ payloadAligned (by omega : 8 * i % 8 = 0))
-    exact mapped_read entry.memory (memory.payload message) entry.memory.payload_valid
+    exact mapped_read (memory.payload message) entry.memory.payload_valid
       (fun _ h => .inr (.inl h)) (by change 8 * i + 8 ≤ message.bytes.size; omega)
   have byteRead : ReadBytes view (payloadStart view message) message.bytes.size := by
     intro i fit
-    have grant := mapped_read (m := cpu.mem) entry.memory (memory.payload message) entry.memory.payload_valid
+    have grant := mapped_read (memory.payload message) entry.memory.payload_valid
       (fun _ h => .inr (.inl h)) (by change i + 1 ≤ message.bytes.size; omega : i + 1 ≤ (memory.payload message).bytes)
     change allowed view (.read ((memory.payload message).base + BitVec.ofNat 64 i) .byte) = true
     exact byte_read grant
@@ -165,10 +165,10 @@ theorem logical_grants {base : Addr} {cpu : CPU} {message : Crypto.Reference.Byt
     omega
   have frameRead (off n : Nat) (fit : off + n ≤ 432) :
       view.mem.canRead (memory.frame.base + BitVec.ofNat 64 off) n = true :=
-    mapped_read entry.memory memory.frame entry.memory.frameValid (fun _ h => .inr (.inr (.inl h))) fit
+    mapped_read memory.frame entry.memory.frameValid (fun _ h => .inr (.inr (.inl h))) fit
   have frameWrite (off n : Nat) (fit : off + n ≤ 432) :
       view.mem.canWrite (memory.frame.base + BitVec.ofNat 64 off) n = true :=
-    mapped_write entry.memory memory.frame entry.memory.frameValid (fun _ h => .inr h) fit
+    mapped_write memory.frame entry.memory.frameValid (fun _ h => .inr h) fit
   have readWords : ReadWords view (frameBase view) 54 := by
     intro i fit
     exact double_read (aligned_add _ _ frameAligned (by omega : 8 * i % 8 = 0)) (frameRead (8 * i) 8 (by omega))
@@ -207,12 +207,12 @@ theorem logical_grants {base : Addr} {cpu : CPU} {message : Crypto.Reference.Byt
       simp only [wordAddress, BitVec.ofNat_add, BitVec.add_assoc]
     rw [atWord]
     exact double_read (aligned_add _ _ entry.codeAligned (by omega : (0x560 + 8 * i) % 8 = 0))
-      (mapped_read entry.memory memory.image entry.memory.imageValid (fun _ h => .inr (.inr (.inr h)))
+      (mapped_read memory.image entry.memory.imageValid (fun _ h => .inr (.inr (.inr h)))
         (by change 0x560 + 8 * i + 8 ≤ 0x560 + 8 * ROUNDS; omega))
   have digest : WriteWords view (view.reg 11#5) 4 := by
     intro i fit
     exact double_write (aligned_add _ _ entry.memory.digestAligned (by omega : 8 * i % 8 = 0))
-      (mapped_write entry.memory memory.digest entry.memory.digestValid (fun _ h => .inl h)
+      (mapped_write memory.digest entry.memory.digestValid (fun _ h => .inl h)
         (by change 8 * i + 8 ≤ 32; omega))
   have off : allowed view (.read (view.reg 10#5 + 8#64) .double) = true := by
     have h := headerRead 0 (by decide) (by decide)
@@ -223,8 +223,30 @@ theorem logical_grants {base : Addr} {cpu : CPU} {message : Crypto.Reference.Byt
     change allowed view (.read (view.reg 10#5 + 8#64 + 8#64) .double) = true at h
     rw [BitVec.add_assoc] at h
     exact h
-  exact decoded_call_granted identified view message (logical_call_entry entry) off count payloadRead byteRead
+  exact decoded_call_granted identified view message call off count payloadRead byteRead
     readWords writeWords scratchReads scratchWrites scratchWords scratchZero constants digest
-    (by have := entry.codeAligned; omega) (logical_image entry).2.2
+    (by have := entry.codeAligned; omega) exec
+
+theorem original_call_entry {base : Addr} {cpu : CPU} {message : Crypto.Reference.ByteList} {extent : Nat}
+    {authority : Authority} (entry : MemoryEntry base cpu message extent authority) :
+    CallEntry base cpu message := by
+  have clipped :=  logical_call_entry entry
+  exact ⟨entry.pc, entry.input, clipped.fits, clipped.header, clipped.payload, entry.constants, clipped.tableOutside⟩
+
+theorem logical_grants {base : Addr} {cpu : CPU} {message : Crypto.Reference.ByteList} {extent : Nat}
+    {authority : Authority} (entry : MemoryEntry base cpu message extent authority) {code : List Op}
+    (identified : roundCode = some code) :
+    let view := logicalState (callMemory base cpu extent) message cpu
+    (observations (callCode code message.bytes) view).all (allowed view) = true :=
+  mapped_grants entry identified _ (logical_call_entry entry)
+    (fun _ h => logical_read_one entry.memory h) (fun _ h => logical_write_one entry.memory h)
+    (logical_image entry).2.2
+
+theorem original_grants {base : Addr} {cpu : CPU} {message : Crypto.Reference.ByteList} {extent : Nat}
+    (entry : MemoryEntry base cpu message extent (machineAuthority cpu.mem)) {code : List Op}
+    (identified : roundCode = some code) (exec : cpu.mem.canExec base codeBytes = true) :
+    (observations (callCode code message.bytes) cpu).all (allowed cpu) = true := by
+  exact mapped_grants entry identified cpu.mem (original_call_entry entry)
+    (fun _ => machine_read entry.memory) (fun _ => machine_write entry.memory) exec
 
 end Crypto.Keccak256.RISCV64

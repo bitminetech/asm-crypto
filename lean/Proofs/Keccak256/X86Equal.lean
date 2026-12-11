@@ -8,7 +8,7 @@ namespace Crypto.Keccak256.X86_64
 
 open X86
 open Crypto.Baseline
-open Crypto.X86_64 (Event Environment ReportedAccess byteView byteView_read platformState savedReg)
+open Crypto.X86_64 (Event Environment ReportedAccess DataByte byteView byteView_read platformState savedReg)
 open Crypto.ARM64.Imported (DataAccess caller_outside_delta caller_region_contains_offset memoryBytes32)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses localAccesses)
@@ -41,6 +41,51 @@ def Invocation.code {base : Val} (call : Invocation base) : List Instr :=
 
 def Invocation.bound {base : Val} (call : Invocation base) : Nat :=
   call.code.length
+
+/-- The local proof uses only authority granted by the original caller. -/
+theorem Invocation.promote {base : Val} (c : Invocation base) {s : Cpu} {i : Instr}
+    {accesses : List DataAccess} (localRights : PermittedAccesses c.rights s i accesses) :
+    PermittedAccesses c.authority s i accesses := by
+  refine ⟨?_, ?_⟩
+  · intro p fetched
+    exact ⟨(localRights.1 p fetched).1, c.caller.executable p (localRights.1 p fetched).2⟩
+  · intro a member p byte
+    have granted := localRights.2 a member p byte
+    refine ⟨granted.1, ?_⟩
+    cases writes : a.write
+    · simp only [writes, Bool.false_eq_true, if_false] at granted ⊢
+      rcases granted.2 with header | payload | frame | image
+      · exact c.caller.memory.inputRead p (c.caller.memory.header_inside header)
+      · exact c.caller.memory.inputRead p (c.caller.memory.payload_inside payload)
+      · exact c.caller.memory.frameRead p frame
+      · exact c.caller.memory.imageRead p image
+    · simp only [writes, if_true] at granted ⊢
+      exact granted.2.elim (c.caller.memory.digestWrite p) (c.caller.memory.frameWrite p)
+
+def DataFootprint {base : Val} (c : Invocation base) (events : List Event) : Prop :=
+  ∀ e ∈ events, ∀ a ∈ e.2.2, ∀ p, DataByte a p →
+    if a.write then c.memory.scope.exclusive p else c.memory.reads c.message p
+
+theorem ScheduledExecution.dataFootprint {base : Val} (c : Invocation base)
+    {env : Environment c.memory.scope} {tick s out events}
+    (run : ScheduledExecution base c.rights env tick s events out) :
+    DataFootprint c events := by
+  induction run with
+  | nil => simp [DataFootprint]
+  | step live known fetched observe granted safe tail ih =>
+    intro e seen a member p byte
+    rcases List.mem_cons.mp seen with rfl | later
+    · exact (granted.2 a member p byte).2
+    · exact ih e later a member p byte
+
+theorem ScheduledExecution.callerAuthority {base : Val} (c : Invocation base)
+    {env : Environment c.memory.scope} {tick s out events}
+    (run : ScheduledExecution base c.rights env tick s events out) :
+    ScheduledExecution base c.authority env tick s events out := by
+  induction run with
+  | nil => exact .nil _ _
+  | step live known fetched observe granted safe _ ih =>
+    exact .step live known fetched observe (c.promote granted) safe ih
 
 structure Result {base : Val} (call : Invocation base) (out : Cpu) : Prop where
   status : out.regs.get .rax = BitVec.ofNat 64 (Crypto.Reference.keccak256 call.message).1
@@ -196,8 +241,10 @@ def specification : BorrowedNative where
   permittedEnvironment env := env.permitted
   result := Result
   stepBound := Invocation.bound
-  scheduled := fun {base} c env events out => ScheduledExecution base c.rights env 0 c.cpu events out
-  costed := fun {base} c env profile events out cost => CostedExecution base c.rights profile env 0 c.cpu events out cost
+  scheduled := fun {base} c env events out =>
+    ScheduledExecution base c.authority env 0 c.cpu events out ∧ DataFootprint c events
+  costed := fun {base} c env profile events out cost =>
+    CostedExecution base c.authority profile env 0 c.cpu events out cost ∧ DataFootprint c events
   samePublic a b := SamePublicCall a.cpu b.cpu a.message b.message
 
 namespace keccak256
@@ -209,7 +256,7 @@ theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ => instructionUnits) ?_
   · intro base call env
     obtain ⟨out, events, run, bound, result, allowed, _⟩ := call_under_schedule call env
-    exact ⟨out, events, run, bound, result, fun e hit a seen => (List.mem_singleton.mp seen).symm ▸ allowed e hit⟩
+    exact ⟨out, events, ⟨run.callerAuthority call, run.dataFootprint call⟩, bound, result, fun e hit a seen => (List.mem_singleton.mp seen).symm ▸ allowed e hit⟩
   · intro base a b envA envB same profile
     obtain ⟨outA, eventsA, runA, _, _, _, traceA⟩ := call_under_schedule a envA
     obtain ⟨outB, eventsB, runB, _, _, _, traceB⟩ := call_under_schedule b envB
@@ -217,9 +264,11 @@ theorem equal : Stateless.Equal requirements := by
       (logical_call_entry b.caller) same (digest_apart a.caller) (digest_apart b.caller) a.caller.link b.caller.link
     have observations := traceA.trans (publicInputs.trans traceB.symm)
     rw [← observations] at runB
-    exact ⟨outA, outB, eventsA, profile.traceCost eventsA, runA.costed profile, runB.costed profile⟩
+    exact ⟨outA, outB, eventsA, profile.traceCost eventsA,
+      ⟨(runA.callerAuthority a).costed profile, runA.dataFootprint a⟩,
+      ⟨(runB.callerAuthority b).costed profile, runB.dataFootprint b⟩⟩
   · intro base call env profile events out cost run
-    exact run.erase
+    exact ⟨run.1.erase, run.2⟩
 
 end keccak256
 end Crypto.Keccak256.X86_64

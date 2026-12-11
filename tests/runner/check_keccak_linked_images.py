@@ -7,9 +7,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_arm64_artifacts import archive_object, chunk, require
+from check_arm64_artifacts import chunk, require
 from check_hmac_linked_images import read_images
 from check_x86_sha256_artifacts import archive_binding
 
@@ -113,7 +114,24 @@ def recorded_chunks(source):
     return chunks
 
 
-def check(build, nm, root):
+def region(path, os, isa, size, nm):
+    if os == "linux":
+        _, machine, width = TARGETS[isa]
+        return read_images(path, nm, machine, 0, 0, {"keccak": (SYMBOL, "T")},
+                           extended={"keccak": (width, size)})["keccak"]
+
+    from check_x25519_add_linked_images import macho_code_at, pe_code_at
+    symbol = ("_" if os == "macos" else "") + SYMBOL
+    found = [int(fields[0], 16)
+             for row in subprocess.check_output([nm, "-n", path], text=True).splitlines()
+             if len(fields := row.split()) == 3 and fields[1:] == ["T", symbol]]
+    require(len(found) == 1, f"{path}: expected one global text symbol {symbol}")
+    reader = macho_code_at if os == "macos" else pe_code_at
+    return found[0], reader(path, isa, found[0], size, leaf=SYMBOL)
+
+
+def check(build, nm, root, *, lld="ld.lld", lld_link="lld-link", ld64="ld64.lld"):
+    from check_bls_fp6_neg_linked_images import relink
     linked = linked_images(build, nm)
     source = (root / IMAGE).read_text()
     chunks = recorded_chunks(source)
@@ -121,25 +139,38 @@ def check(build, nm, root):
         require(b"".join(chunks[isa]) == linked[isa][1][:code_length], f"{isa}: linked instructions differ from Lean")
     require(render_image(linked, chunks) == source, "linked Keccak images differ from Lean")
     records = {}
-    for target, (offset, identity) in OBJECTS.items():
-        os, isa = target.split("-", 1)
-        directory = build / target
-        archive = (directory / "libasm-crypto.a").read_bytes()
-        obj = (directory / "keccak.o").read_bytes()
-        require(sha256(obj) == identity, f"{target}: unexpected Keccak object")
-        require(archive_object(archive, "keccak.o") == obj, f"{target}: Keccak archive differs from object")
-        symbol = ("_" if os == "macos" else "") + SYMBOL
-        member_offset = archive_binding(os, archive, obj, symbol.encode(), "keccak.o")
-        address, image = linked[isa]
-        if isa != "riscv64":
-            require(chunk(obj, offset, len(image)) == image, f"{target}: Keccak instructions or constants differ")
-        records[target] = {
-            "symbol": symbol, "archive_member_offset": member_offset, "entry_offset": 0,
-            "object_sha256": identity, "archive_sha256": sha256(archive),
-            "code_bytes": TARGETS[isa][2], "image_bytes": len(image), "image_sha256": sha256(image),
-        }
-        if os == "linux":
-            records[target].update(entry_address=address, runner_sha256=sha256((directory / "runner").read_bytes()))
+    with TemporaryDirectory() as temp:
+        for target, (offset, identity) in OBJECTS.items():
+            os, isa = target.split("-", 1)
+            directory = build / target
+            obj = (directory / "keccak.o").read_bytes()
+            require(sha256(obj) == identity, f"{target}: unexpected Keccak object")
+            symbol = ("_" if os == "macos" else "") + SYMBOL
+            image = linked[isa][1]
+            if isa != "riscv64":
+                require(chunk(obj, offset, len(image)) == image, f"{target}: Keccak instructions or constants differ")
+            for suffix in ("", "-sha") if isa != "riscv64" else ("",):
+                profile = target + suffix
+                archive_path = directory / f"libasm-crypto{suffix}.a"
+                archive = archive_path.read_bytes()
+                member_offset = archive_binding(os, archive, obj, symbol.encode(), "keccak.o")
+                probe = Path(temp) / profile
+                relink(isa, os, archive_path, probe, symbol, lld, lld_link, ld64)
+                address, raw = region(probe, os, isa, len(image), nm)
+                require(raw == image, f"{profile}: relinked instructions or constants differ")
+                record = {
+                    "symbol": symbol, "archive_member_offset": member_offset, "entry_offset": 0,
+                    "object_sha256": identity, "archive_sha256": sha256(archive),
+                    "relink_sha256": sha256(probe.read_bytes()), "relink_entry": address,
+                    "code_bytes": TARGETS[isa][2], "image_bytes": len(image), "image_sha256": sha256(image),
+                }
+                if os != "macos":
+                    extension = ".exe" if os == "windows" else ""
+                    runner = directory / f"runner{suffix}{extension}"
+                    address, raw = region(runner, os, isa, len(image), nm)
+                    require(raw == image, f"{profile}: runner instructions or constants differ")
+                    record.update(entry_address=address, runner_sha256=sha256(runner.read_bytes()))
+                records[profile] = record
     return records
 
 

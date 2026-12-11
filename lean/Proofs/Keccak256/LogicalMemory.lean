@@ -9,6 +9,12 @@ open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 local instance (region : Region) (p : Address) : Decidable (region.Contains p) :=
   inferInstanceAs (Decidable (region.base.toNat ≤ p.toNat ∧ p.toNat < region.base.toNat + region.bytes))
 
+/-- Bytewise capability checks are taken from the original machine memory. -/
+def machineAuthority (m : Arm64.Memory) : Authority where
+  readable p := m.canRead p 1 = true
+  writable p := m.canWrite p 1 = true
+  executable p := m.canExec p 1 = true
+
 def logicalPermission (memory : CallMemory) (message : Crypto.Reference.ByteList) (p : Address) : Option Arm64.Perm :=
   if memory.image.Contains p then some Arm64.Perm.rx
   else if memory.frame.Contains p then some Arm64.Perm.rw
@@ -79,6 +85,20 @@ theorem write_bound {memory : CallMemory} {message : Crypto.Reference.ByteList} 
   split at write
   · exact .inl ‹_›
   split at write <;> contradiction
+
+theorem machine_read {memory : CallMemory} {message : Crypto.Reference.ByteList} {m : Arm64.Memory}
+    (valid : memory.Valid message (machineAuthority m)) {p : Address} (h : memory.reads message p) :
+    m.canRead p 1 = true := by
+  rcases h with header | payload | frame | image
+  · exact valid.inputRead p (valid.header_inside header)
+  · exact valid.inputRead p (valid.payload_inside payload)
+  · exact valid.frameRead p frame
+  · exact valid.imageRead p image
+
+theorem machine_write {memory : CallMemory} {message : Crypto.Reference.ByteList} {m : Arm64.Memory}
+    (valid : memory.Valid message (machineAuthority m)) {p : Address} (h : memory.scope.exclusive p) :
+    m.canWrite p 1 = true :=
+  h.elim (valid.digestWrite p) (valid.frameWrite p)
 
 theorem scoped_memory {memory : CallMemory} {message : Crypto.Reference.ByteList} {m : Arm64.Memory}
     {authority : Authority} (valid : memory.Valid message authority) :

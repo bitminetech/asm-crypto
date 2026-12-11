@@ -1139,21 +1139,71 @@
         "theorems": {
           "crypto_keccak256": "Crypto.Keccak256.X86_64.keccak256.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entry": "crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/ARM64Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.ARM64.keccak256.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entry": "crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/X86Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.X86_64.keccak256.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entry": "crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/ARM64Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.ARM64.keccak256.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entry": "crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/X86Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.X86_64.keccak256.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entry": "_crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/ARM64Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.ARM64.keccak256.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entry": "_crypto_keccak256",
+        "statement_module": "lean/Proofs/Keccak256/X86Equal.lean",
+        "theorems": {
+          "crypto_keccak256": "Crypto.Keccak256.X86_64.keccak256.equal"
+        }
       }
     },
     "reference": {
       "module": "lean/Reference/Keccak256.lean",
-      "entry": "EthLib.Cryptography.Hash.Keccak.keccak256"
+      "entry": "EthLib.Cryptography.Hash.Keccak.keccak256",
+      "pin": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
     "image": "lean/Models/Keccak256Image.lean",
-    "artifact": "Core entry in the recorded ELF runners and ELF, COFF and Mach-O library archives.",
+    "artifact": "Common-ABI entry in the seven baseline and six accelerated archives, the matching ELF and PE runners, and independent ELF, PE and macOS relinks.",
     "artifact_check": "tests/runner/check_keccak_linked_images.py",
-    "artifact_trust": "llvm-nm, ELF segment extraction, archive-member lookup and byte comparison. Lean checks the decoder against the recorded boundaries and bytes.",
-    "runtime_binding": "The loader maps the recorded entry, read-execute code and round constants at the checked relative offsets. The caller and environment establish the documented ABI, validity, separation, scheduling and timing premises.",
+    "artifact_trust": "Pinned LLVM linkers and llvm-nm, ELF, PE and Mach-O executable mapping extraction, archive symbol directory lookup, and byte comparison. Lean proves instruction execution from the recorded code, and RV64 retires the decoded instructions in the pinned Sail model.",
+    "runtime_binding": "The loader maps the matching executable image at the verified entry and table offsets. Each root starts in the original caller state, with actual accessible ByteList, result-buffer and stack bounds and permissions. RV64 additionally establishes the pinned Sail board configuration, register and RAM correspondence, and accessible instruction-fetch and data windows. The scheduler preserves the borrowed buffers and resumed architecture context.",
     "expected_manifest_variable": "KECCAK256_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KECCAK256_EXPECTED_MANIFEST_SHA256",
     "trusted_default_branch_bootstrap": ".github/workflows/arm64-equal-pin.yml",
-    "checked_targets_evidence": "build/verification/checked-equal-keccak-256.json"
+    "checked_targets_evidence": "build/verification/checked-equal-keccak-256.json",
+    "typed_expected_statement": "tests/runner/lean/ExpectedKeccak256.lean"
   },
   "chacha20_equal": {
     "proof_id": "equal",

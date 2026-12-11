@@ -45,11 +45,13 @@ crypto_keccak256(message, digest) -> status
 
 ### Caller must
 
-- Pass a valid `ByteList` in `message`. It is not checked.
-- Keep `message` and `digest` apart. They must not overlap.
+- Supply a readable, 8-byte-aligned `ByteList` and establish its accessible extent independently of the header. Its declared `size` fits in that extent. The aligned `offset` is at least 24, and `offset + count` fits in `size`.
+- Supply a disjoint writable, 8-byte-aligned 32-byte `digest`. Supply the readable and writable private stack space below, with the ABI stack alignment and a valid return address. Keep the private stack and digest apart from the mapped image.
+- Keep the input and image shared and stable while the call runs. Give the call exclusive use of the digest and its private stack. Protect secret-dependent setup, invocation timing, use of the digest, and reuse of private stack bytes.
 
 ### Function does
 
+- Returns zero and writes all 32 bytes independently of the previous digest or private stack contents.
 - Absorbs the `count` bytes that start at `offset` in blocks of 136 bytes, with Keccak-f[1600] after each block.
 - Pads the last block with pad10*1: the byte 0x01 after the message, zeros, and 0x80 in the last byte of the block.
 - Writes the first 32 bytes of the state to `digest`.
@@ -66,6 +68,8 @@ crypto_keccak256(message, digest) -> status
 
 - Stack: 496 bytes on x86-64 (return address included), 400 bytes on ARM64, 432 bytes on RISC-V.
 - Permutations: `floor(count / 136) + 1`.
+- Modeled instruction bound on ARM64 is `8208 + 7351 * floor(count / 136)`. The x86-64 bound is the length of its decoded call path for the public count. The RV64 bound counts up to two architectural observations per instruction on its decoded path for the public count. These paths include initialization, full blocks, padding, digest storage, and return.
+- No extra workspace, resource handles, or OS services.
 
 ### ABI
 
@@ -73,10 +77,6 @@ crypto_keccak256(message, digest) -> status
 - Symbol: `crypto_keccak256` (`_crypto_keccak256` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `message`, `digest`.
-
-### Proofs
-
-- The `equal` proof establishes the stateless baseline on Linux RV64. [Expected Lean statement](../../lean/Proofs/Keccak256/RISCV64Equal.lean#L243) · [`Crypto.Keccak256.RISCV64.keccak256.equal`](../../lean/Proofs/Keccak256/RISCV64Equal.lean#L245)
 
 ## Type `KeccakDigest`
 
@@ -104,19 +104,17 @@ A Keccak-256 result.
 
 ## Proofs
 
-- The `equal` statements apply the shared [stateless baseline](../../lean/Proofs/StatelessBaseline.lean) to the common-ABI assembly entry and the pinned EthLib reference.
-- The Linux RV64 claim uses Sail execution of the linked Keccak-256 routine for safety and modeled timing. [RISC-V model and caller assumptions](../models/riscv64.md)
+The `equal` claims apply the shared stateless baseline to the common-ABI entry and pinned EthLib reference. All three roots start from the original caller CPU and permissions. The ARM64 and RV64 proofs use a separate restricted permission view to establish the data-access footprint and transfer it to the original execution by equality of public traces. The RV64 root also retires the same instructions in pinned Sail and preserves the system registers, GP, and TP. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean) · [Typed expected statements](../../tests/runner/lean/ExpectedKeccak256.lean) · [RISC-V model and caller assumptions](../models/riscv64.md)
 
-| ISA | Expected statement and theorem | Targets |
+| ISA | Theorem | Linked profiles |
 |---|---|---|
-| ARM64 | [`Crypto.Keccak256.ARM64.keccak256.equal`](../../lean/Proofs/Keccak256/ARM64Equal.lean) | Linux, Windows and macOS |
-| x86-64 | [`Crypto.Keccak256.X86_64.keccak256.equal`](../../lean/Proofs/Keccak256/X86Equal.lean) | Linux, Windows and macOS |
+| ARM64 | [`Crypto.Keccak256.ARM64.keccak256.equal`](../../lean/Proofs/Keccak256/ARM64Equal.lean) | Linux, Windows, macOS, baseline and accelerated |
+| x86-64 | [`Crypto.Keccak256.X86_64.keccak256.equal`](../../lean/Proofs/Keccak256/X86Equal.lean) | Linux, Windows, macOS, baseline and accelerated |
+| RISC-V | [`Crypto.Keccak256.RISCV64.keccak256.equal`](../../lean/Proofs/Keccak256/RISCV64Equal.lean) | Linux RV64GC |
 
-- The caller supplies an independently established accessible extent for the `ByteList`, the writable digest, the stack, and the declared ownership and ABI conditions. The loader establishes the recorded code and constant mapping. The scheduler permits unrelated progress while preserving borrowed memory and resumes the invocation at each instruction boundary. The routine makes no OS calls and retains no buffers.
+Argument addresses, offset, count, the stack and return addresses, and the code mapping are public. The payload is secret. The contract permits publication of the digest and zero status. The architectural timing model uses instruction costs determined by the public observations.
 
-- The trace policy treats argument addresses, the payload offset and byte count, the stack and return addresses, and the code mapping as public. It permits disclosure of the digest and zero status. The caller must protect secret-dependent preparation, invocation timing and use of the digest. Instruction timing is modeled by a target cost that depends only on the architectural instruction and its public observation.
-
-- CI requires the external statement and dependency pin, the axiom audit, fresh kernel replay, and the exact artifact check. All supported platform tests must pass for an ISA before its `equal` tick appears. [Verification scope and trusted inputs](../../lean/verification-scope.json).
+Verification depends on the runtime loader mapping the exact recorded code and constant table, the documented caller permissions and ABI, and a scheduler that preserves the borrowed regions and resumes the invocation’s CPU context. CI checks the linked image for all 13 profiles, audits the trusted axioms, replays the proof in a fresh kernel, and matches the externally pinned expected statement and semantic dependencies. [Verification scope](../../lean/verification-scope.json)
 
 ## Results
 

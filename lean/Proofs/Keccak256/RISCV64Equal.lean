@@ -10,10 +10,10 @@ import Models.RISCV64SailWindow
 
 namespace Crypto.Keccak256.RISCV64
 
-open Crypto.RISCV64 (Addr CPU Access MemorySchedule memoryEvent)
+open Crypto.RISCV64 (Addr CPU Access MemorySchedule memoryEvent BorrowAgreement)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset memoryBytes32 read8_of_cell)
 open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions aligned_link)
+open Crypto.HMACSHA256.RISCV64 (ScopedPermissions aligned_link within_scope)
 open Crypto.Baseline
 open Crypto.RISCV64.SailPort
 
@@ -31,11 +31,11 @@ structure Invocation (base : Addr) where
   cpu : CPU
   message : Crypto.Reference.ByteList
   extent : Nat
-  authority : Authority
-  caller : MemoryEntry base cpu message extent authority
+  caller : MemoryEntry base cpu message extent (machineAuthority cpu.mem)
+  executable : cpu.mem.canExec base (byteLength instructions + 2) = true
   machine : Machine
   board : ScalarBoard machine
-  registersAndRAM : StateAgrees machine (logicalState (callMemory base cpu extent) message cpu)
+  registersAndRAM : StateAgrees machine cpu
   imageWindow : RAMWindow base (byteLength instructions + 2)
   borrowWindow : ∀ p, (callMemory base cpu extent).scope.protected p → RAMWindow p 1
 
@@ -44,6 +44,24 @@ def Invocation.memory {base : Addr} (call : Invocation base) : CallMemory :=
 
 def Invocation.view {base : Addr} (call : Invocation base) : CPU :=
   logicalState call.memory call.message call.cpu
+
+private theorem codeBytes_eq : byteLength instructions = codeBytes := by
+  set_option maxRecDepth 32768 in
+  decide +kernel
+
+private theorem Invocation.fetchable {base : Addr} (call : Invocation base) :
+    call.cpu.mem.canExec base codeBytes = true := by
+  apply (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mpr
+  intro j hj
+  apply (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mp call.executable
+  rw [codeBytes_eq]
+  omega
+
+private theorem Invocation.readOnly {base : Addr} (call : Invocation base) :
+    ImageReadOnly base call.cpu := by
+  intro j hj
+  have executable := (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mp call.executable j (by omega)
+  simp [executable]
 
 def Invocation.code {base : Addr} (call : Invocation base) : List Op :=
   callCode body call.message.bytes
@@ -59,7 +77,8 @@ structure Result {base : Addr} (call : Invocation base) (out : CPU) : Prop where
   digest : memoryBytes32 out.mem (call.cpu.reg 11#5) =
     (Crypto.Reference.keccak256 call.message).2.map UInt8.toBitVec
   preservesBorrowed : ∀ p, call.memory.scope.protected p →
-    ¬call.memory.frame.Contains p → ¬call.memory.digest.Contains p → out.mem.read8 p = call.cpu.mem.read8 p
+    ¬call.memory.frame.Contains p → ¬call.memory.digest.Contains p → out.mem.cells p = call.cpu.mem.cells p
+  permissions : ∀ p, call.memory.scope.protected p → out.mem.perm p = call.cpu.mem.perm p
 
 structure Environment {base : Addr} (call : Invocation base) where
   schedule : MemorySchedule call.memory.scope.protected
@@ -68,8 +87,22 @@ structure Environment {base : Addr} (call : Invocation base) where
 
 def Invocation.Execution {base : Addr} (call : Invocation base) (environment : Environment call)
     (events : List Access) (out : CPU) : Prop :=
-  ScheduledExecution base environment.schedule 0 call.view call.code events out ∧
+  ScheduledExecution base environment.schedule 0 call.cpu call.code events out ∧
     ∀ e ∈ events, AccessBound (call.memory.reads call.message) call.memory.scope.exclusive call.memory.image.Contains e
+
+private theorem ScheduledExecution.permissions {base : Addr} {P : Addr → Prop}
+    {schedule : MemorySchedule P} {tick start out code events}
+    (run : ScheduledExecution base schedule tick start code events out) :
+    ∀ p, P p → out.mem.perm p = start.mem.perm p := by
+  induction run with
+  | nil => exact fun _ _ => rfl
+  | @step tick s out op code events fetched grants tail ih =>
+    intro p held
+    have keeps := schedule.preserves tick s p held
+    exact (ih p held).trans ((op.mem_perm (s.write (schedule.advance tick s)) p).trans
+      (by
+        change (schedule.advance tick s).perm p = s.mem.perm p
+        simp only [Arm64.Memory.perm, keeps]))
 
 structure TimingProfile where
   cost : Op → CPU → Nat
@@ -154,23 +187,47 @@ theorem call_under_schedule {base : Addr} (call : Invocation base) (env : Enviro
     ∃ actual events, call.Execution env events actual ∧ events.length ≤ call.bound ∧ Result call actual ∧
       (∀ e ∈ events, CallAccess call.memory.scope (memoryEvent e)) ∧
       events = observations call.code call.view := by
-  obtain ⟨image, protectedImage, exec⟩ := logical_image call.caller
-  obtain ⟨run, _, status, sp, regs, digest, outside⟩ := native_call_from_permissions body_decoded call.view call.message
-    (logical_call_entry call.caller) image protectedImage (logical_grants call.caller body_decoded)
+  have entry := original_call_entry call.caller
+  obtain ⟨run, _, status, sp, regs, digest, outside⟩ :=
+    native_call_from_permissions body_decoded call.cpu call.message entry call.caller.code
+      call.readOnly (original_grants call.caller body_decoded call.fetchable)
+  obtain ⟨image, protectedImage, _⟩ := logical_image call.caller
+  have viewEntry := logical_call_entry call.caller
+  obtain ⟨viewRun, _, _, _, _, _, _⟩ := native_call_from_permissions body_decoded call.view call.message
+    viewEntry image protectedImage (logical_grants call.caller body_decoded)
   have scope : ScopedPermissions call.memory.scope call.view.mem :=
     ⟨fun _ h => call.caller.memory.read_protected (read_bound h),
       fun _ h => .inl (.inr (exec_bound h)), fun _ h => write_bound h⟩
-  obtain ⟨out, actual, agreement⟩ := run.scheduled_borrowed scope exec env.schedule
-  have reg (r : Crypto.RISCV64.Reg) : out.reg r = (runRoundCode call.code call.view).reg r := by
+  have same : SamePublicCall call.view call.cpu call.message call.message :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have trace : observations call.code call.view = observations call.code call.cpu :=
+    call_public body_decoded call.view call.cpu call.message call.message viewEntry entry same
+  have owned : ∀ e ∈ observations call.code call.cpu, CallAccess call.memory.scope (memoryEvent e) := by
+    rw [← trace]
+    exact viewRun.borrowed_accesses scope
+  have imageHeld (i : Nat) (within : i < codeBytes) :
+      call.memory.scope.protected (base + BitVec.ofNat 64 i) := by
+    rw [← codeBytes_eq] at within
+    have extent : byteLength instructions ≤ call.memory.image.bytes := by
+      change byteLength instructions ≤ 0x620
+      decide +kernel
+    exact .inl (.inr (caller_region_contains_offset call.memory.image call.caller.memory.imageValid i
+      (Nat.lt_of_lt_of_le within extent)))
+  obtain ⟨out, actual, agreement⟩ :=
+    run.scheduled env.schedule 0 (BorrowAgreement.refl _ _) (fun a h => within_scope (owned a h)) imageHeld
+  have reg (r : Crypto.RISCV64.Reg) : out.reg r = (runRoundCode call.code call.cpu).reg r := by
     unfold CPU.reg
     rw [← agreement.registers]
     rfl
-  have returns := return_pc body call.message call.view regs call.caller.linkAligned
-  refine ⟨out, observations call.code call.view, ⟨actual, run.memory_safe (fun _ => read_bound)
-      (fun _ => write_bound) (fun _ => exec_bound)⟩, trace_bound _ _,
+  have returns := return_pc body call.message call.cpu regs call.caller.linkAligned
+  have footprint : ∀ e ∈ observations call.code call.cpu,
+      AccessBound (call.memory.reads call.message) call.memory.scope.exclusive call.memory.image.Contains e := by
+    rw [← trace]
+    exact viewRun.memory_safe (fun _ => read_bound) (fun _ => write_bound) (fun _ => exec_bound)
+  refine ⟨out, observations call.code call.cpu, ⟨actual, footprint⟩, trace_bound _ _,
     ⟨(reg _).trans status, agreement.pc.symm.trans returns, (reg _).trans sp,
-      fun r seen => (reg _).trans (regs r seen), ?_, ?_⟩, run.borrowed_accesses scope, rfl⟩
-  · change memoryBytes32 out.mem (call.view.reg 11#5) =
+      fun r seen => (reg _).trans (regs r seen), ?_, ?_, actual.permissions⟩, owned, trace.symm⟩
+  · change memoryBytes32 out.mem (call.cpu.reg 11#5) =
       (EthLib.Cryptography.Hash.Keccak.keccak256 call.message.bytes).map UInt8.toBitVec
     rw [← digest]
     apply Vector.ext
@@ -181,30 +238,25 @@ theorem call_under_schedule {base : Addr} (call : Invocation base) (env : Enviro
   · intro p held offFrame offDigest
     have dead := caller_outside_delta call.memory.frame call.caller.memory.frameValid p offFrame
     have untouched := caller_outside_delta call.memory.digest call.caller.memory.digestValid p offDigest
-    exact (read8_of_cell _ ((agreement.memory p held).symm.trans (outside p dead untouched))).trans rfl
+    exact (agreement.memory p held).symm.trans (outside p dead untouched)
 
 def Invocation.SailExecution {base : Addr} (call : Invocation base) (environment : Environment call)
     (events : List Access) (out : CPU) : Prop :=
-  ∃ final, SailSchedule base environment.schedule 0 call.machine call.view events final out ∧ StateAgrees final out
+  ∃ final, SailSchedule base environment.schedule 0 call.machine call.cpu events final out ∧ StateAgrees final out ∧
+    SystemRegistersAgree call.machine final
 
 private theorem placed_execution {base : Addr} {call : Invocation base} {env : Environment call}
     {events : List Access} {out : CPU} (run : call.Execution env events out) :
     call.SailExecution env events out := by
-  obtain ⟨image,protectedImage,_⟩ := logical_image call.caller
   have extent : byteLength instructions + 2 ≤ call.memory.image.bytes := by
     change byteLength instructions + 2 ≤ 0x620
     decide +kernel
   have imageByte (j : Nat) (h : j < byteLength instructions + 2) :
       call.memory.image.Contains (base + BitVec.ofNat 64 j) :=
     caller_region_contains_offset call.memory.image call.caller.memory.imageValid j (Nat.lt_of_lt_of_le h extent)
-  have place : ChunkCodePlacement instructions base call.view.mem := by
-    refine ⟨call.imageWindow, ?_, keccak_chunks_packed⟩
-    apply (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mpr
-    intro j hj
-    change ((logicalMemory call.memory call.message call.cpu.mem).perm _).x = true
-    rw [logical_perm]
-    simp [logicalPermission, imageByte j hj, Arm64.Perm.rx]
-  apply schedule_sail run.1 _ image protectedImage place
+  have place : ChunkCodePlacement instructions base call.cpu.mem :=
+    ⟨call.imageWindow, call.executable, keccak_chunks_packed⟩
+  apply schedule_sail run.1 _ call.caller.code call.readOnly place
     (fun j h => Or.inl (Or.inr (imageByte j h))) _ call.board call.registersAndRAM
   · intro m profile n hn
     apply keccak256instructionsDecodeAtStarts m profile
@@ -233,7 +285,7 @@ def specification : BorrowedNative where
   stepBound := Invocation.bound
   scheduled := fun call env events out => call.Execution env events out ∧ call.SailExecution env events out
   costed := fun {base} call env profile events out cost =>
-    CostedExecution base profile env.schedule 0 call.view call.code events out cost ∧
+    CostedExecution base profile env.schedule 0 call.cpu call.code events out cost ∧
       (∀ e ∈ events, AccessBound (call.memory.reads call.message) call.memory.scope.exclusive call.memory.image.Contains e) ∧
       call.SailExecution env events out
   samePublic a b := SamePublicCall a.cpu b.cpu a.message b.message

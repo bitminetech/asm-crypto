@@ -371,8 +371,8 @@ jobs:
       - name: Check Keccak-256 axioms, fresh kernel replay and artifacts
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm; then
-            sudo apt-get update && sudo apt-get install -y llvm-18
+          if ! command -v llvm-nm || ! command -v ld64.lld || ! command -v lld-link || ! command -v ld.lld; then
+            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then

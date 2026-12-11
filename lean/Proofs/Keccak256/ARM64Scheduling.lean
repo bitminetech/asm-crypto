@@ -58,11 +58,11 @@ inductive ScheduledExecution (base : Address) {scope : BorrowScope}
         (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) rest out) :
       ScheduledExecution base env tick s (instructionObservation i (env.advance tick s) :: rest) out
 
-theorem Execution.scheduled {base : Address} {s out : Arm64.State} {code : List Arm64.Instr}
+theorem Execution.scheduleOwned {base : Address} {s out : Arm64.State} {code : List Arm64.Instr}
     {obs : List InstructionObservation} (run : Execution base s code obs out)
     (allowed : code.all permittedInstruction = true) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True))
-    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) (tick : Nat) (actual : Arm64.State)
     (cpu : CPUProjection s = CPUProjection actual)
     (cells : SameCellsOn scope.protected s.mem actual.mem) :
     ∃ actualOut, ScheduledExecution base env tick actual obs actualOut ∧
@@ -72,7 +72,7 @@ theorem Execution.scheduled {base : Address} {s out : Arm64.State} {code : List 
   | @step s out i tail obs running fetched rest ih =>
     simp only [List.all_cons, Bool.and_eq_true] at allowed
     let advanced := env.advance tick actual
-    have access := observation_permission g allowed.1 fetched rest.running_after
+    have access := owned _ List.mem_cons_self
     have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
     have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p h =>
       (cells p h).trans (env.cells tick actual trivial p h)
@@ -94,7 +94,7 @@ theorem Execution.scheduled {base : Address} {s out : Arm64.State} {code : List 
     have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
     rw [observations] at safe
     obtain ⟨result, later, regs, memory⟩ := ih allowed.2
-      (g.transport (permitted_preserves_permissions i allowed.1 s)) (tick + 1) _ afterCPU afterMem
+      (fun e hit => owned e (List.mem_cons_of_mem _ hit)) (tick + 1) _ afterCPU afterMem
     rw [observations]
     exact ⟨result, .step allowed.1 nextRunning nextFetch globals safe later, regs, memory⟩
 

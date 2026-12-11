@@ -98,9 +98,9 @@ theorem schedule_sail {base : Addr} {P : Addr → Prop} {env : MemorySchedule P}
     (held : ∀ j < byteLength instructions + 2, P (base + BitVec.ofNat 64 j))
     (data : ∀ a ∈ events, a.isData = true → RAMWindow a.span.1 a.span.2)
     {m : Machine} (board : ScalarBoard m) (view : StateAgrees m s) :
-    ∃ final, SailSchedule base env tick m s events final out ∧ StateAgrees final out := by
+    ∃ final, SailSchedule base env tick m s events final out ∧ StateAgrees final out ∧ SystemRegistersAgree m final := by
   induction path generalizing m with
-  | nil => exact ⟨m,.nil ..,view⟩
+  | nil => exact ⟨m, .nil .., view, fun _ _ => rfl⟩
   | @step tick s out op code tail step grant later ih =>
     let c := s.write (env.advance tick s)
     let r := resumeRAM m c.mem
@@ -154,8 +154,8 @@ theorem schedule_sail {base : Addr} {P : Addr → Prop} {env : MemorySchedule P}
       intro j hj
       rw [op.mem_perm]
       exact (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mp executable j hj
-    obtain ⟨final,run,agree⟩ := ih nextImage nextRO nextPlace
+    obtain ⟨final,run,agree,system⟩ := ih nextImage nextRO nextPlace
       (fun a h => data a (List.mem_append_right _ h)) (rb.of_system sys) nview
-    exact ⟨final,.cons dec proj actual run,agree⟩
+    exact ⟨final, .cons dec proj actual run, agree, sys.trans system⟩
 
 end Crypto.Keccak256.RISCV64

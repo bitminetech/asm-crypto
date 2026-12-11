@@ -60,30 +60,33 @@ theorem logical_code {base : Address} {cpu : Arm64.State} {message : Crypto.Refe
     unfold logicalPermission
     exact if_pos inside
 
-theorem logical_call_entry {base : Address} {cpu : Arm64.State} {message : Crypto.Reference.ByteList}
-    {extent : Nat} {authority : Authority} (entry : MemoryEntry base cpu message extent authority) :
-    let view := logicalState (callMemory base cpu extent) message cpu
+private theorem mapped_call_entry {base : Address} {cpu : Arm64.State} {message : Crypto.Reference.ByteList}
+    {extent : Nat} {authority : Authority} (entry : MemoryEntry base cpu message extent authority) (m : Arm64.Memory)
+    (input : EncodedByteList m (cpu.readReg64 .x0) message)
+    (table : ∀ i : Fin ROUNDS, m.read64 (wordAddress (base + 0x5c0#64) i.val) = RC[i].toBitVec)
+    (read : ∀ p, (callMemory base cpu extent).reads message p → m.canRead p 1 = true)
+    (write : ∀ p, (callMemory base cpu extent).scope.exclusive p → m.canWrite p 1 = true) :
+    let view := cpu.setMem m
     CallEntry base view message ∧
       ∀ i : Fin 32, OutsideFrameWords (frameBase view) (view.readReg64 .x1 + BitVec.ofNat 64 i.val) := by
   let memory := callMemory base cpu extent
-  let m := logicalMemory memory message cpu.mem
   have header (off : Nat) (fit : off + 8 ≤ 16) :
       m.canRead (memory.header.base + BitVec.ofNat 64 off) 8 = true :=
-    caller_region_read m memory.header entry.memory.header_valid (fun _ h => logical_read_one entry.memory (.inl h))
+    caller_region_read m memory.header entry.memory.header_valid (fun _ h => read _ (.inl h))
       off 8 fit
   have image (off : Nat) (fit : off + 8 ≤ memory.image.bytes) :
       m.canRead (base + BitVec.ofNat 64 off) 8 = true :=
-    caller_region_read m memory.image entry.memory.imageValid (fun _ h => logical_read_one entry.memory (.inr (.inr (.inr h))))
+    caller_region_read m memory.image entry.memory.imageValid (fun _ h => read _ (.inr (.inr (.inr h))))
       off 8 fit
   have stack (i : Nat) (fit : i < 50) : m.canRead (wordAddress (frameBase cpu) i) 8 = true :=
     caller_region_read m memory.frame entry.memory.frameValid
-      (fun _ h => logical_read_one entry.memory (.inr (.inr (.inl h)))) (8 * i) 8 (by change 8 * i + 8 ≤ 400; omega)
+      (fun _ h => read _ (.inr (.inr (.inl h)))) (8 * i) 8 (by change 8 * i + 8 ≤ 400; omega)
   have store (i : Nat) (fit : i < 50) : m.canWrite (wordAddress (frameBase cpu) i) 8 = true :=
     caller_region_write m memory.frame entry.memory.frameValid
-      (fun _ h => logical_write_one entry.memory (.inr h)) (8 * i) 8 (by change 8 * i + 8 ≤ 400; omega)
+      (fun _ h => write _ (.inr h)) (8 * i) 8 (by change 8 * i + 8 ≤ 400; omega)
   have out (i : Nat) (fit : i < 4) : m.canWrite (wordAddress (cpu.readReg64 .x1) i) 8 = true :=
     caller_region_write m memory.digest entry.memory.digestValid
-      (fun _ h => logical_write_one entry.memory (.inl h)) (8 * i) 8 (by change 8 * i + 8 ≤ 32; omega)
+      (fun _ h => write _ (.inl h)) (8 * i) 8 (by change 8 * i + 8 ≤ 32; omega)
   have external (p : Address)
       (inside : memory.input.Contains p ∨ memory.digest.Contains p ∨ memory.image.Contains p) :
       OutsideFrameWords (frameBase cpu) p := by
@@ -94,8 +97,7 @@ theorem logical_call_entry {base : Address} {cpu : Arm64.State} {message : Crypt
     have := j.isLt
     omega
   refine ⟨⟨entry.pc, entry.running, ?_, entry.memory.countFits, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, out⟩, ?_⟩
-  · exact ⟨(logical_read64 _ _ _ _).trans entry.input.size, (logical_read64 _ _ _ _).trans entry.input.offset,
-      (logical_read64 _ _ _ _).trans entry.input.count, entry.input.bytes⟩
+  · exact input
   · simpa [show memory.header.base = cpu.readReg64 .x0 + 8#64 from rfl] using header 0 (by decide)
   · have length := header 8 (by decide)
     change m.canRead (cpu.readReg64 .x0 + 8#64 + 8#64) 8 = true at length
@@ -104,11 +106,11 @@ theorem logical_call_entry {base : Address} {cpu : Arm64.State} {message : Crypt
   · exact ⟨entry.stackAligned, stack, store⟩
   · intro start n fit
     exact caller_region_read m (memory.payload message) entry.memory.payload_valid
-      (fun _ h => logical_read_one entry.memory (.inr (.inl h))) start n fit
+      (fun _ h => read _ (.inr (.inl h))) start n fit
   · intro i fit
     exact external _ (.inl (entry.memory.payload_inside (caller_region_contains_offset _ entry.memory.payload_valid i fit)))
   · intro i
-    exact (logical_read64 _ _ _ _).trans (entry.constants i)
+    exact table i
   · intro i
     have readable := image (0x5c0 + 8 * i.val) (by change 0x5c0 + 8 * i.val + 8 ≤ 0x5c0 + 8 * ROUNDS; omega)
     simpa only [wordAddress, BitVec.ofNat_add, BitVec.add_assoc] using readable
@@ -126,5 +128,25 @@ theorem logical_call_entry {base : Address} {cpu : Arm64.State} {message : Crypt
     omega
   · intro i
     exact external _ (.inr (.inl (caller_region_contains_offset _ entry.memory.digestValid i.val i.isLt)))
+
+theorem logical_call_entry {base : Address} {cpu : Arm64.State} {message : Crypto.Reference.ByteList}
+    {extent : Nat} {authority : Authority} (entry : MemoryEntry base cpu message extent authority) :
+    let view := logicalState (callMemory base cpu extent) message cpu
+    CallEntry base view message ∧
+      ∀ i : Fin 32, OutsideFrameWords (frameBase view) (view.readReg64 .x1 + BitVec.ofNat 64 i.val) := by
+  apply mapped_call_entry entry
+  · exact ⟨(logical_read64 _ _ _ _).trans entry.input.size, (logical_read64 _ _ _ _).trans entry.input.offset,
+      (logical_read64 _ _ _ _).trans entry.input.count, entry.input.bytes⟩
+  · exact fun i => (logical_read64 _ _ _ _).trans (entry.constants i)
+  · exact fun _ h => logical_read_one entry.memory h
+  · exact fun _ h => logical_write_one entry.memory h
+
+theorem original_call_entry {base : Address} {cpu : Arm64.State} {message : Crypto.Reference.ByteList}
+    {extent : Nat} (entry : MemoryEntry base cpu message extent (machineAuthority cpu.mem)) :
+    CallEntry base cpu message ∧
+      ∀ i : Fin 32, OutsideFrameWords (frameBase cpu) (cpu.readReg64 .x1 + BitVec.ofNat 64 i.val) :=
+  mapped_call_entry entry cpu.mem entry.input entry.constants (fun _ => machine_read entry.memory)
+    (fun _ => machine_write entry.memory)
+
 
 end Crypto.Keccak256.ARM64

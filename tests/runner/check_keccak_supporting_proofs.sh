@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run with the pinned Lean toolchain and all seven target builds.
+# Run with the pinned Lean toolchain and all thirteen linked profiles.
 set -eu
 cd "$(dirname "$0")/../.."
 output=build/verification

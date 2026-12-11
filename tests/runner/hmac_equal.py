@@ -123,7 +123,15 @@ def check_keccak_artifacts(build, nm, root):
     return check(build, nm, root)
 
 
-KECCAK = Proof("keccak-256", "Keccak256", "docs/reference/keccak-256.md",
+class KeccakProof(Proof):
+    @property
+    def claims(self):
+        claims = super().claims
+        return {**claims, **{target + "-sha": claim for target, claim in claims.items()
+                            if target != "linux-riscv64"}}
+
+
+KECCAK = KeccakProof("keccak-256", "Keccak256", "docs/reference/keccak-256.md",
                ("crypto_keccak256",), check_keccak_artifacts, {
                    **TARGETS,
                    **{f"{os}-{isa}": TARGETS[f"linux-{isa}"]
@@ -2485,6 +2493,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "keccak-256":
+        return (ROOT / "tests/runner/lean/ExpectedKeccak256.lean").read_text()
     if proof.name == "bls-fp-from-bytes64":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpFromBytes64.lean").read_text()
     if proof.name == "bls-fp2-sgn0":
@@ -2878,12 +2888,12 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -3233,6 +3243,8 @@ def main():
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
+        elif proof.name == "keccak-256" and support != evidence(root, args.build, args.evidence, proof):
+            raise ValueError("Keccak-256 supporting evidence differs from the audit and replay logs")
         result = checked_receipt(root, args.build, selected, args.trusted_sha256, support, proof, index)
         if result != json.loads((args.evidence / proof.receipt).read_text()):
             raise ValueError(f"{proof.name} receipt differs from the trusted validation")
