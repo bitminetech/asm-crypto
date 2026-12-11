@@ -6,9 +6,11 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_sha512_linked_images import OFFSETS, POOLS, SUFFIXES
+from check_sha512_one_shot_linked_images import check as check_linked_images
 from hmac_equal import SHA512_ONE_SHOT, expected_statement, source_digest
 from tick_tables import ISAS, table
 
@@ -23,7 +25,7 @@ class SHA512OneShotRegistrationTests(unittest.TestCase):
             target: {"profile": metadata["abi"], "theorems": metadata["theorems"]}
             for target, metadata in scope["targets"].items()
         })
-        self.assertEqual(len(scope["targets"]), 7)
+        self.assertEqual(len(scope["targets"]), 13)
         self.assertEqual(scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"], "1300")
         for metadata in scope["targets"].values():
             self.assertEqual(metadata["entries"], [ENTRY])
@@ -34,6 +36,21 @@ class SHA512OneShotRegistrationTests(unittest.TestCase):
         for theorem in SHA512_ONE_SHOT.theorems:
             self.assertIn(theorem.removesuffix(".equal") + ".requirements", pinned)
             self.assertIn("  " + theorem + "\n", pinned)
+
+    def test_report_preserves_linked_call_sites_across_json(self):
+        profiles = {
+            target: {"routines": {ENTRY: {
+                "calls": {44: "crypto_sha512_init"},
+                "callee_images": {"crypto_sha512_update": {"calls": {136: "crypto_sha512_blocks"}}},
+            }}}
+            for target in SHA512_ONE_SHOT.claims
+        }
+        with patch("check_sha512_one_shot_linked_images.exact_images", return_value=profiles.items()):
+            report = check_linked_images(ROOT / "build")
+        self.assertEqual(report, json.loads(json.dumps(report)))
+        wrapper = report["linux-arm64"]["routines"][ENTRY]
+        self.assertEqual(wrapper["calls"], {"44": "crypto_sha512_init"})
+        self.assertEqual(wrapper["callee_images"]["crypto_sha512_update"]["calls"], {"136": "crypto_sha512_blocks"})
 
     def test_exact_helper_and_literal_offsets(self):
         self.assertEqual(SUFFIXES, ("", "_init", "_update", "_final", "_blocks"))

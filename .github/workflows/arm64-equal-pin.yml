@@ -977,7 +977,7 @@ jobs:
         with:
           name: ed25519-public-key-equal-checked
           path: checked/checked-equal-ed25519-public-key.json
-      - name: Validate one-shot SHA-512 on the seven targets
+      - name: Validate one-shot SHA-512 across all profiles
         if: >-
           matrix.shard == 2 &&
           ((vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_B64 != '' || vars.SHA512_ONE_SHOT_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'sha512-one-shot-proofs')))
@@ -989,6 +989,12 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sha512-one-shot-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/sha512-one-shot-lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/sha512-one-shot-lean"
+          tar --zstd -xf "$RUNNER_TEMP/sha512-one-shot-lean.tar.zst" -C "$RUNNER_TEMP/sha512-one-shot-lean" --strip-components=1
+          export PATH="$RUNNER_TEMP/sha512-one-shot-lean/bin:$PATH"
+          ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/sha512-one-shot-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --sha512-one-shot \
             --candidate candidate --evidence proof-downloads/sha512-one-shot-proof-checks --build build \

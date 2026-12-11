@@ -1,4 +1,4 @@
-import Reference.SHA512Digest
+import Proofs.SHA512OneShot.EthLibDigest
 
 namespace SHA512DigestVectors
 
@@ -37,6 +37,8 @@ def runFile (path : System.FilePath) : IO Unit := do
     let (want, next) ← next.take 64
     unless (Crypto.Reference.SHA512Digest.hash data.data).toArray == want.data do
       throw (IO.userError s!"{path}: vector {index} ({String.fromUTF8! name}) disagrees")
+    unless (EthLib.Cryptography.Hash.Sha512.hash64 data).toArray == want.data do
+      throw (IO.userError s!"{path}: pinned EthLib differs on vector {index}")
     cursor := next
   unless cursor.position == bytes.size do
     throw (IO.userError "trailing SHA-512 vector bytes")
