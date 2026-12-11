@@ -61,7 +61,7 @@ theorem field_setup_and_call (adx : Bool) (site : Fin 10) {base : Val} {a : Auth
       (fieldEntry adx site s) := by
   obtain ⟨_, _, _, setupStack, callPC, active, _⟩ := field_arguments adx site base s live pc
   obtain ⟨events, setup, _, observed⟩ := wrapper_replay (checked_field_arguments adx site)
-    pc mapped code grants active
+    pc mapped code (wrapper_data_of_grants grants) active
   have call := wrapper_call_replay adx (fieldCallSite site) callPC active
     (setup.keeps_code code mapped) code (by simpa only [setupStack] using stack)
   rw [observed] at setup

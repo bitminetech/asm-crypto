@@ -9,9 +9,9 @@ open Crypto.BlsG1InSubgroup.Image (x86ScalarDelta x86ADXScalarDelta)
 
 set_option maxRecDepth 16000
 
-private def stackArg (dst : GPR) : Instr := ⟨.lea .q dst (fromReg .rsp 144#64),8⟩
+def stackArg (dst : GPR) : Instr := ⟨.lea .q dst (fromReg .rsp 144#64),8⟩
 
-private def tableArg (disp : Val) : Instr := ⟨.lea .q .rsi {ripRel := true, disp := disp},7⟩
+def tableArg (disp : Val) : Instr := ⟨.lea .q .rsi {ripRel := true, disp := disp},7⟩
 
 def scalarArgs (again : Bool) : List Instr :=
   if again then [stackArg .rdi, tableArg 64804#64, move .rdx .rsp]
@@ -26,13 +26,13 @@ theorem scalar_arguments_decode (adx again : Bool) :
       (scalarArgs again).map some := by
   cases adx <;> cases again <;> decide +kernel
 
-private theorem stack_step (s : Cpu) (dst : GPR) (live : s.ms = none) :
+theorem stack_step (s : Cpu) (dst : GPR) (live : s.ms = none) :
     step (stackArg dst) s =
       {s with regs := s.regs.set dst (s.regs.get .rsp + 144#64), rip := s.rip + 8#64} := by
   simp [stackArg, step, live, Cpu.stopped, fromReg, Ea.offset, Cpu.setReg, Cpu.setRip,
     Value.writeView_q, BitVec.add_comm]
 
-private theorem table_step (s : Cpu) (disp : Val) (live : s.ms = none) :
+theorem table_step (s : Cpu) (disp : Val) (live : s.ms = none) :
     step (tableArg disp) s =
       {s with regs := s.regs.set .rsi (s.rip + 7#64 + disp), rip := s.rip + 7#64} := by
   simp [tableArg, step, live, Cpu.stopped, Ea.offset, Cpu.setReg, Cpu.setRip, Value.writeView_q]

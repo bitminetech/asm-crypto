@@ -23,10 +23,53 @@ set_option maxHeartbeats 9500000
 def wrapperBytes (adx : Bool) : List (Array UInt8) :=
   if adx then x86ADXInstructions else x86Instructions
 
+def setRegister (op : Op) : Bool :=
+  match op with
+  | .setcc _ (.reg _ false) => true
+  | _ => false
+
+open Crypto.ARM64.Imported (DataAccess)
+
+def localAccesses (s : Cpu) (i : Instr) : Option (List DataAccess) :=
+  if setRegister i.op then some [] else Crypto.P256.ModAdd.X86_64.dataAccesses s i
+
+def WrapperData (a : Authority) : List Instr → Cpu → Prop
+  | [], _ => True
+  | i :: rest, s =>
+    (∃ data, localAccesses s i = some data ∧
+      ∀ d ∈ data, ∀ p, DataByte d p →
+        canonical p = true ∧ (if d.write then a.writable p else a.readable p)) ∧
+      WrapperData a rest (step i s)
+
+theorem wrapper_data_of_grants {a : Authority} {ops : List Instr} {s : Cpu}
+    (grants : DataGrants a ops s) : WrapperData a ops s := by
+  induction ops generalizing s with
+  | nil => trivial
+  | cons i rest ih =>
+    refine ⟨?_, ih grants.2⟩
+    by_cases flag : setRegister i.op = true
+    · exact ⟨[], by simp [localAccesses,flag], by simp⟩
+    · obtain ⟨data,seen,read⟩ := grants.1
+      exact ⟨data, by simpa [localAccesses,flag] using seen, read⟩
+
+private theorem local_getD (s : Cpu) (i : Instr) :
+    (localAccesses s i).getD [] = (Crypto.P256.ModAdd.X86_64.dataAccesses s i).getD [] := by
+  obtain ⟨op,length⟩ := i
+  unfold localAccesses
+  simp only
+  split
+  · rename_i flag
+    unfold setRegister at flag
+    split at flag
+    · rfl
+    · cases flag
+  · rfl
+
 abbrev sharedFamily := Crypto.BlsG1Compress.X86_64.family 0
 
 inductive WrapperForm : Unit → Instr → Prop where
-  | shared {i : Instr} (form : Crypto.BlsG1Compress.X86_64.Form () i) : WrapperForm () i
+  | shared {i : Instr} (form : Crypto.BlsG1Compress.X86_64.Form () i)
+      (ordinary : setRegister i.op = false) : WrapperForm () i
   | setReg (cc : Cc) (r : GPR) (length : Nat) : WrapperForm () ⟨.setcc cc (.reg r), length⟩
 
 def wrapperFamily (adx : Bool) (base : Val) : Family Unit where
@@ -34,12 +77,18 @@ def wrapperFamily (adx : Bool) (base : Val) : Family Unit where
   address := fun _ => base
   decoder := fun _ => decodeChunk
   form := WrapperForm
-  observes := sharedFamily.observes
-  observes_overlay := sharedFamily.observes_overlay
+  observes := fun _ s i => if setRegister i.op then some [] else sharedFamily.observes () s i
+  observes_overlay := by
+    intro _ s m i
+    split
+    · rfl
+    · exact sharedFamily.observes_overlay () s m i
   memory_effect := by
     intro region i form s m data live observed reads
     cases form with
-    | shared shape => exact sharedFamily.memory_effect shape s m data live observed reads
+    | shared shape ordinary =>
+      simp only [ordinary, Bool.false_eq_true, if_false] at observed
+      exact sharedFamily.memory_effect shape s m data live observed reads
     | setReg cc r length =>
       have overlay : ({s with mem := m} : Cpu).ms = none := live
       rw [step_setcc_reg cc r live, step_setcc_reg cc r overlay]
@@ -47,13 +96,9 @@ def wrapperFamily (adx : Bool) (base : Val) : Family Unit where
   platform := by
     intro region i form s live
     cases form with
-    | shared shape => exact sharedFamily.platform shape s live
+    | shared shape _ => exact sharedFamily.platform shape s live
     | setReg cc r length => rw [step_setcc_reg cc r live]; rfl
 
-def setRegister (op : Op) : Bool :=
-  match op with
-  | .setcc _ (.reg _ false) => true
-  | _ => false
 
 def wrapperOperation (op : Op) : Bool := operationChecked op || setRegister op
 
@@ -61,22 +106,23 @@ private theorem wrapper_form {i : Instr} (check : wrapperOperation i.op = true)
     (noCall : ∀ displacement, i.op ≠ .call (.rel displacement)) : WrapperForm () i := by
   have alternatives : operationChecked i.op = true ∨ setRegister i.op = true := by
     simpa [wrapperOperation, Bool.or_eq_true] using check
-  cases alternatives with
-  | inl known => exact .shared (.wrapper (operation_checked known) noCall)
-  | inr flag =>
+  by_cases flag : setRegister i.op = true
+  ·
     obtain ⟨op, length⟩ := i
     change setRegister op = true at flag
     unfold setRegister at flag
     split at flag
     · exact .setReg _ _ _
     · cases flag
+  · exact .shared (.wrapper (operation_checked (alternatives.resolve_right flag)) noCall)
+      (Bool.eq_false_iff.mpr flag)
 
 private theorem WrapperForm.next_pc {s : Cpu} {i : Instr} (form : WrapperForm () i)
     (noCall : ∀ displacement, i.op ≠ .call (.rel displacement)) (live : s.ms = none)
     (after : (step i s).ms = none) (linear : Crypto.X86_64.linear i = true) :
     (step i s).rip = s.rip + BitVec.ofNat 64 i.len := by
   cases form with
-  | shared shape =>
+  | shared shape _ =>
     cases shape with
     | wrapper f _ => exact f.next_pc live after linear
     | call displacement => exact (noCall displacement rfl).elim
@@ -92,7 +138,7 @@ def checkWrapper : Bool → Nat → List Instr → Bool
 theorem wrapper_replay {adx : Bool} {base : Val} {a : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
     (checked : checkWrapper adx off ops = true) (pc : s.rip = base + BitVec.ofNat 64 off)
     (mapped : loaded (wrapperBytes adx) base s) (code : CodeAuthority (wrapperBytes adx) base a)
-    (data : DataGrants a ops s) (live : (execute ops s).ms = none) :
+    (data : WrapperData a ops s) (live : (execute ops s).ms = none) :
     ∃ events, LinkedReplay (wrapperFamily adx base) a s events (execute ops s) ∧
       events.length = ops.length ∧ events = Crypto.BlsG1Compress.X86_64.wrapperEvents ops s := by
   induction ops generalizing s off with
@@ -116,17 +162,24 @@ theorem wrapper_replay {adx : Bool} {base : Val} {a : Authority} {s : Cpu} {off 
       cases ordinary
     have localForm : WrapperForm () i := wrapper_form form noCall
     have fetched := fetch_loaded (decoder := decodeChunk) mapped pc bound parsed
+    have seen : (wrapperFamily adx base).observes () s i = some accesses := by
+      change (if setRegister i.op then some [] else sharedFamily.observes () s i) = _
+      rw [show sharedFamily.observes () s i = _ from wrapper_observes s i noCall]
+      exact observed
+    have accessesExact : (Crypto.P256.ModAdd.X86_64.dataAccesses s i).getD [] = accesses := by
+      rw [← local_getD s i, observed]
+      rfl
     have stepped : LinkedReplay (wrapperFamily adx base) a s [(s.rip, i, accesses)] (step i s) := by
       exact LinkedReplay.step (family := wrapperFamily adx base) (r := ()) current fetched localForm
-        ((wrapper_observes s i noCall).trans observed) allowed (.nil _)
+        seen allowed (.nil _)
     cases tail with
-    | nil => exact ⟨_, stepped, rfl,by simp [Crypto.BlsG1Compress.X86_64.wrapperEvents,observed]⟩
+    | nil => exact ⟨_, stepped, rfl,by simp [Crypto.BlsG1Compress.X86_64.wrapperEvents,accessesExact]⟩
     | cons j js =>
       have nextLive := execute_live_before (j :: js) (step i s) live
       have nextPC := localForm.next_pc noCall current nextLive (by simpa using linear)
       rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add] at nextPC
       obtain ⟨after, replay, len, seen⟩ := ih rest nextPC (stepped.keeps_code code mapped) later live
-      exact ⟨_, stepped.append replay, by simp [len],by simp [Crypto.BlsG1Compress.X86_64.wrapperEvents,observed,seen]⟩
+      exact ⟨_, stepped.append replay, by simp [len],by simp [Crypto.BlsG1Compress.X86_64.wrapperEvents,accessesExact,seen]⟩
 
 theorem checked_scalar_arguments (adx again : Bool) :
     checkWrapper adx (scalarSetupOffset again) (scalarArgs again) = true := by
@@ -180,7 +233,7 @@ theorem wrapper_call_replay (adx : Bool) (site : Fin 12) {base : Val} {a : Autho
       obtain rfl := List.mem_singleton.mp seen
       exact stack j inside
   exact LinkedReplay.step (family := wrapperFamily adx base) (r := ()) live fetched
-    (.shared (.call _)) rfl allowed (.nil _)
+    (.shared (.call _) rfl) rfl allowed (.nil _)
 
 #print axioms wrapper_replay
 #print axioms checked_scalar_arguments

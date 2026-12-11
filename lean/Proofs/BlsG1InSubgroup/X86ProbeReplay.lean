@@ -14,9 +14,9 @@ set_option maxRecDepth 16000
 
 theorem one_access (a : Authority) (write : Bool) (address : Val) (count : Nat)
     (rights : ∀ j < count, canonical (address + BitVec.ofNat 64 j) = true ∧
-      (if write then a.writable else a.readable) (address + BitVec.ofNat 64 j)) :
+      (if write then a.writable (address + BitVec.ofNat 64 j) else a.readable (address + BitVec.ofNat 64 j))) :
     ∀ access ∈ ([⟨write,address,count⟩] : List DataAccess), ∀ p, DataByte access p →
-      canonical p = true ∧ (if access.write then a.writable else a.readable) p := by
+      canonical p = true ∧ (if access.write then a.writable p else a.readable p) := by
   intro access hit p inside
   obtain rfl := List.mem_singleton.mp hit
   obtain ⟨j, range, rfl⟩ := inside
@@ -80,7 +80,7 @@ theorem Probe.public_events (p : Probe) {s t : Cpu} (pc : s.rip = t.rip)
   have lead (q : Cpu) (live : q.ms = none) :
       wrapperEvents p.head q = [(q.rip,p.head[0]!,[]),(q.rip + BitVec.ofNat 64 p.width,p.head[1]!,[])] := by
     simp [Probe.head,wrapperEvents,Crypto.P256.ModAdd.X86_64.dataAccesses,Crypto.X86_64.dataAccesses,
-      Crypto.X86_64.operandAccess,step,Cpu.stopped,Op.lockIllegal,live,Cpu.setReg,Cpu.setRip,fromReg,Ea.lock]
+      Crypto.X86_64.operandAccess,step,Cpu.stopped,Op.lockIllegal,live,Cpu.setReg,Cpu.setRip,fromReg]
   rw [Probe.code, wrapper_events_append, wrapper_events_append, lead s ls, lead t lt, pc]
   have headS := p.head_effect s ls
   have headT := p.head_effect t lt

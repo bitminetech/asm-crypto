@@ -64,7 +64,7 @@ theorem scalar_setup_and_call (adx again : Bool) {base : Val} {a : Authority} {s
       (scalarEntry adx again s) := by
   have args := scalar_arguments again adx base s live pc
   obtain ⟨events, setup, _, observed⟩ := wrapper_replay (checked_scalar_arguments adx again)
-    pc mapped code grants args.live
+    pc mapped code (wrapper_data_of_grants grants) args.live
   have callPC : (execute (scalarArgs again) s).rip = base + BitVec.ofNat 64 (callOffset adx (scalarSite again)) := by
     rw [(scalar_sites adx again).1]
     exact args.pc
