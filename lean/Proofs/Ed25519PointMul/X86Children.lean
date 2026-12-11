@@ -21,7 +21,7 @@ private theorem memberOffset {r : Region} {p : Val} (h : r.Contains p) :
   have lower : r.base.toNat ≤ p.toNat := h.1
   omega
 
-private theorem Call.sliceApart {base : Val} (c : Call base)
+theorem Call.sliceApart {base : Val} (c : Call base)
     {a al b bl : Nat} (aFits : a+al ≤ 1160) (bFits : b+bl ≤ 1160)
     (aPositive : 0 < al) (bPositive : 0 < bl) (apart : a+al ≤ b ∨ b+bl ≤ a) :
     (slice (stackRegion c.cpu) a al).Disjoint (slice (stackRegion c.cpu) b bl) := by

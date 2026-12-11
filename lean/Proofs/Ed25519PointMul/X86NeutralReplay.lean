@@ -21,7 +21,9 @@ private theorem neutralWordCursor (s : Cpu) (i : Nat) (live : s.ms = none) :
   rw [store_immediate_effect _ _ _ _ _ live]
   exact ⟨rfl, rfl, live⟩
 
-open Crypto.X86_64 (DataByte)
+open Crypto.X86_64 (DataByte byteView byteView_write64)
+open Crypto.HMACSHA256.ARM64 (writeWords)
+open Crypto.SHA512Block.X86_64 (blockObservation)
 open Crypto.BlsFpNeg.X86_64 (localAccesses)
 
 def neutralByteLength : Nat → Val
@@ -66,5 +68,77 @@ theorem neutralPrefix_admitted (s : Cpu) (auth : Authority) (n : Nat) (live : s.
       exact next.2.2
 
 theorem neutralEntryByteLength : neutralByteLength 16 = 143#64 := by decide +kernel
+
+private theorem neutralWord_effect (s : Cpu) (i : Nat) (live : s.ms = none) :
+    let out := step (neutralWord i) s
+    out.mem = s.mem.writeSize .q (s.regs.get .rsp + BitVec.ofNat 64 (8 * i)) (neutralWordValue i) ∧
+      out.regs = s.regs ∧ out.ms = none := by
+  change let out := step (storeImmediate .rsp (BitVec.ofNat 64 (8 * i)) (neutralWordValue i)
+    (if i = 0 then 8 else 9)) s
+    out.mem = _ ∧ out.regs = _ ∧ out.ms = _
+  rw [store_immediate_effect _ _ _ _ _ live]
+  exact ⟨rfl, rfl, live⟩
+
+theorem neutralPrefix_effect (s : Cpu) (n : Nat) (running : s.ms = none) :
+    let out := neutralPrefix s n
+    byteView out.mem = writeWords (byteView s.mem) (s.regs.get .rsp) neutralWordValue n ∧
+      out.regs = s.regs ∧ out.ms = none := by
+  induction n with
+  | zero => exact ⟨rfl, rfl, running⟩
+  | succ n ih =>
+    let mid := neutralPrefix s n
+    have shape : neutralPrefix s (n + 1) = step (neutralWord n) mid := by
+      simp only [neutralPrefix, List.range_succ, List.map_append, List.map_cons, List.map_nil, run, List.foldl_append,
+        List.foldl_cons, List.foldl_nil, mid]
+    rw [shape]
+    have actual := neutralWord_effect mid n ih.2.2
+    refine ⟨?_, actual.2.1.trans ih.2.1, actual.2.2⟩
+    rw [actual.1, byteView_write64, ih.1, ih.2.1]
+    rfl
+
+theorem mulIndex_effect (s : Cpu) (running : s.ms = none) :
+    let out := run mulIndexCode s
+    out.mem = s.mem ∧ out.regs.get .rsp = s.regs.get .rsp ∧ out.regs.get .r12 = 255#64 := by
+  change let out := step ⟨.mov .d (.reg .r12) (.imm 255#64), 6⟩ s
+    out.mem = s.mem ∧ out.regs.get .rsp = s.regs.get .rsp ∧ out.regs.get .r12 = 255#64
+  rw [step_mov_reg_imm _ _ _ running]
+  simp (config := {decide := true}) [Regs.get_set_ne, Regs.get_set_same, Value.writeView, Value.trunc]
+
+private theorem observeAppend (a b : List Instr) (s : Cpu) :
+    blockObservation (a ++ b) s = blockObservation a s ++ blockObservation b (run a s) := by
+  induction a generalizing s with
+  | nil => rfl
+  | cons i tail ih => simp only [List.cons_append, blockObservation, ih, run, List.foldl_cons]
+
+private theorem neutralWordTrace {s t : Cpu} (i : Nat)
+    (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
+    blockObservation [neutralWord i] s = blockObservation [neutralWord i] t := by
+  simp [blockObservation, neutralWord, Crypto.BlsFpNeg.X86_64.localAccesses, Crypto.Poly1305.X86_64.localAccesses,
+    Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess,
+    Ea.addr, Ea.offset, pc, sp]
+
+theorem neutralPrefix_tracePublic {s t : Cpu}
+    (pc : s.rip = t.rip) (stack : s.regs.get .rsp = t.regs.get .rsp) (liveS : s.ms = none) (liveT : t.ms = none)
+    (n : Nat) :
+    blockObservation ((List.range n).map neutralWord) s = blockObservation ((List.range n).map neutralWord) t ∧
+      (neutralPrefix s n).rip = (neutralPrefix t n).rip ∧
+      (neutralPrefix s n).regs.get .rsp = s.regs.get .rsp ∧ (neutralPrefix t n).regs.get .rsp = t.regs.get .rsp ∧
+      (neutralPrefix s n).ms = none ∧ (neutralPrefix t n).ms = none := by
+  induction n with
+  | zero => exact ⟨rfl, pc, rfl, rfl, liveS, liveT⟩
+  | succ n ih =>
+    obtain ⟨obs, rip, spS, spT, okS, okT⟩ := ih
+    have nextS := neutralWordCursor (neutralPrefix s n) n okS
+    have nextT := neutralWordCursor (neutralPrefix t n) n okT
+    have accesses := neutralWordTrace n rip (spS.trans (stack.trans spT.symm))
+    refine ⟨?_, ?_⟩
+    · rw [List.range_succ, List.map_append, observeAppend, observeAppend, obs]
+      exact congrArg (fun tail => blockObservation ((List.range n).map neutralWord) t ++ tail) accesses
+    · simp only [neutralPrefix, List.range_succ, List.map_append, List.map_cons, List.map_nil, run, List.foldl_append,
+        List.foldl_cons, List.foldl_nil]
+      exact ⟨nextS.1.trans ((congrArg (fun p => p + BitVec.ofNat 64 (if n = 0 then 8 else 9)) rip).trans nextT.1.symm),
+        nextS.2.1.trans spS, nextT.2.1.trans spT, nextS.2.2, nextT.2.2⟩
+
+
 
 end Crypto.Ed25519.PointMul.X86_64

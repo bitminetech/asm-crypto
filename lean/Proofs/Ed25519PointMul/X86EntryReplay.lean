@@ -25,7 +25,7 @@ def mulBaseSaved (s : Cpu) := run mulBaseSnapshot (mulPointerReady s)
 def mulNeutral (s : Cpu) := run neutralCode (mulBaseSaved s)
 def mulEntered (s : Cpu) := run mulIndexCode (mulNeutral s)
 
-private theorem pointSnapshotByteLength :
+theorem pointSnapshotByteLength :
     Crypto.Ed25519.PublicKey.X86_64.snapshotLength 256 16 = 191#64 := by decide +kernel
 
 theorem mulSavedControl (s : Cpu) (live : s.ms = none) :

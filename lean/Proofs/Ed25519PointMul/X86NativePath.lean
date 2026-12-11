@@ -22,8 +22,18 @@ def textFootprint (base p : Val) : Prop :=
     (∃ op j, j < byteLength (PointDouble.X86_64.childBytes op) ∧
       p = PointDouble.X86_64.childBase (doubleBase base) op + BitVec.ofNat 64 j)
 
+def returnImage := pointMulImage.drop 118
+
+theorem returnImage_inside (base : Val) {j : Nat} (h : j < byteLength returnImage) :
+    ∃ k < byteLength pointMulImage, base + 612#64 + BitVec.ofNat 64 j = base + BitVec.ofNat 64 k := by
+  have shortened : byteLength returnImage = 18 := by decide +kernel
+  have complete : byteLength pointMulImage = 630 := by decide +kernel
+  refine ⟨612+j, by omega, ?_⟩
+  rw [BitVec.ofNat_add]
+  exact BitVec.add_assoc _ _ _
+
 inductive NativeFetch (base : Val) (s : Cpu) (i : Instr) : Prop where
-  | returning (found : Crypto.Poly1305.X86_64.fetch pointMulImage base s = some i)
+  | returning (found : Crypto.Poly1305.X86_64.fetch returnImage (base + 612#64) s = some i)
   | wrapper (found : Crypto.X86_64.FieldReplay.fetch pointDecode pointMulImage base s = some i)
   | add (found : PointAdd.X86_64.NativeFetch (addBase base) s i)
   | double (found : PointDouble.X86_64.NativeFetch (doubleBase base) s i)
@@ -42,7 +52,8 @@ private theorem NativeFetch.overlay {base : Val} {scope : BorrowScope} {s : Cpu}
   have doubleField (op : PointDouble.Operation) (j : Nat) (h : j < byteLength (PointDouble.X86_64.childBytes op)) :=
     textHeld _ (.inr (.inr (.inr (.inr ⟨op, j, h, rfl⟩))))
   cases found with
-  | returning h => exact .returning ((Crypto.Poly1305.X86_64.fetch_agrees same wrapper).trans h)
+  | returning h => exact .returning ((Crypto.Poly1305.X86_64.fetch_agrees same
+      (fun _ within => textHeld _ (.inl (returnImage_inside base within)))).trans h)
   | wrapper h => exact .wrapper ((Crypto.X86_64.FieldReplay.fetch_agrees same wrapper).trans h)
   | add h =>
     cases h with
@@ -240,7 +251,7 @@ open Crypto.SHA512Block.X86_64
   (MachineSeedAccess MachineSeedReplay MachineSeedCallView seedDecode seedCall seedCallAccess blockObservation seedReplay_observed)
 
 theorem NativePath.ofReturn {base : Val} {auth : Authority} {s out : Cpu} {ops : List Instr} {events : List Event}
-    (path : Replay pointMulImage base auth s ops events out) : NativePath base auth s events out := by
+    (path : Replay returnImage (base + 612#64) auth s ops events out) : NativePath base auth s events out := by
   induction path with
   | nil => exact .nil _
   | step live fetched form seen grants _ ih =>
