@@ -113,7 +113,7 @@ theorem direct_compression_matched {root a b s t} (left : DirectPlacement root a
   have fixed : fullBuffers.length + fullArgs.length + 1 = 8 := by decide +kernel
   omega
 
-private theorem direct_buffers_keep (s : Cpu) (live : s.ms = none) :
+theorem direct_buffers_keep (s : Cpu) (live : s.ms = none) :
     let t := run fullBuffers s
     t.regs.get .rbx = s.regs.get .rbx ∧ t.regs.get .r12 = s.regs.get .r12 ∧
       t.regs.get .rbp = s.regs.get .rbp + (s.regs.get .rdx <<< 7) := by
@@ -122,7 +122,7 @@ private theorem direct_buffers_keep (s : Cpu) (live : s.ms = none) :
     Value.writeView, Value.trunc_q, Regs.get_set_ne, Regs.get_set_same, Flags.shiftCount, Flags.addResult,
     BitVec.shiftLeft_eq, BitVec.add_comm]
 
-private theorem direct_args_keep (s : Cpu) (live : s.ms = none) :
+theorem direct_args_keep (s : Cpu) (live : s.ms = none) :
     let t := fullCall s
     t.regs.get .rbx = s.regs.get .rbx ∧ t.regs.get .r12 = s.regs.get .r12 ∧
       t.regs.get .rbp = s.regs.get .rbp := by
@@ -131,7 +131,7 @@ private theorem direct_args_keep (s : Cpu) (live : s.ms = none) :
     Cpu.getReg, Cpu.writeMem, Value.writeView, Value.trunc_q, Regs.get_set_ne, Regs.get_set_same,
     Ea.addr, Ea.offset]
 
-private theorem direct_call_keep (s : Cpu) (live : s.ms = none)
+theorem direct_call_keep (s : Cpu) (live : s.ms = none)
     (pc : canonical (s.rip + 5#64 + 430#64) = true) :
     let t := step (seedCall 430#64) s
     t.regs.get .rbx = s.regs.get .rbx ∧ t.regs.get .r12 = s.regs.get .r12 ∧
