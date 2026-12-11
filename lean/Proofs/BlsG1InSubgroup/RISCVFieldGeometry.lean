@@ -155,9 +155,25 @@ theorem product_stack_separates {base : Addr} {initial s child : CPU} {i : Fin 1
     intro addr collision
     exact betaApart addr ⟨product_stack_inside childStack stackValid addr collision.1,collision.2⟩
 
+theorem field_phase_avoids_saved {initial s child : CPU} {base : Addr} {i : Fin 10}
+    (launch : FieldEntry i base s child)
+    (stack : s.reg 2#5 = initial.reg 2#5 - 448#64) (valid : (fullStack initial).Valid) :
+    (stackRegion child).Disjoint (savedArea initial) ∧
+    (fieldRegion (child.reg 12#5)).Disjoint (savedArea initial) := by
+  have childStack : child.reg 2#5 = initial.reg 2#5 - 448#64 := launch.stack.trans stack
+  have destination : child.reg 12#5 = (fieldSite i).output s := launch.output
+  refine ⟨?_,?_⟩
+  · rw [product_stack_slice childStack,saved_slice]
+    exact slices_disjoint _ _ _ _ _ valid (by decide) (by change 2384 + 112 ≤ 2496; decide) (by decide) (by decide)
+  · rw [destination]
+    obtain ⟨offset,fits,_,addr⟩ := (field_address_cases i base s).2.2
+    rw [addr,work_field_slice stack offset,saved_slice]
+    exact slices_disjoint _ _ _ _ _ valid (by omega) (by change 2384 + 112 ≤ 2496; decide) (by decide) (by decide)
+
 #print axioms field_region_valid
 #print axioms field_region_aligned
 #print axioms field_output_separates
 #print axioms product_stack_separates
+#print axioms field_phase_avoids_saved
 
 end Crypto.BlsG1InSubgroup.RISCV64

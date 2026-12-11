@@ -3,7 +3,8 @@ import Proofs.BlsG1InSubgroup.EncodedComparison
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
 
-open Crypto.RISCV64 (Addr CPU)
+open Crypto.RISCV64 (Addr CPU Reg)
+open Crypto.AES128CTR.RISCV64 (runDecoded)
 open Crypto.BlsFp6Mul (fromFp toFp fromFp_toFp)
 open Crypto.BlsFpNeg (modulus)
 open Crypto.BlsFpSub.RISCV64 (readLimbs)
@@ -60,6 +61,16 @@ private theorem toFp_from (x : Fp) : toFp (fromFp x) = x := by
   rw [fromFp_toFp]
   exact Nat.mod_eq_of_lt x.lt
 
+structure FieldReturn (i : Fin 10) (base : Addr) (s out : CPU) : Prop where
+  pc : out.pc = base + BitVec.ofNat 64 (fieldCallOffset i + 4)
+  status : out.reg 10#5 = 0#64
+  retained : ∀ r ∈ wrapperRetained, out.reg r = s.reg r
+
+private theorem retained_registers (r : Reg) (kept : r ∈ wrapperRetained) :
+    r ≠ 1#5 ∧ r ≠ 10#5 ∧ r ≠ 11#5 ∧ r ≠ 12#5 := by
+  have h : ∀ r : Reg, r ∈ wrapperRetained → r ≠ 1#5 ∧ r ≠ 10#5 ∧ r ≠ 11#5 ∧ r ≠ 12#5 := by decide +kernel
+  exact h r kept
+
 namespace Product
 
 open Crypto.BlsFpMul.RISCV64.StandardCall (Call CallResult encoded expected)
@@ -81,6 +92,25 @@ theorem field_of_result {base : Addr} {c : Call base} {out : CPU} {x y : Fp}
     Nat.mod_eq_of_lt (show fromFp (x * y) < 256 ^ 48 from Nat.lt_trans (x * y).lt (by decide))] at value
   exact value
 
+theorem returns {base childBase : Addr} {i : Fin 10} {s out : CPU} {c : Call childBase}
+    (pc : s.pc = base + (fieldSite i).offset)
+    (cpu : c.cpu = runDecoded (fieldLaunch i) s) (result : CallResult c out) :
+    FieldReturn i base s out := by
+  have enter := field_entry i base s pc
+  refine ⟨result.pc.trans (cpu ▸ enter.link),result.status,?_⟩
+  intro r kept
+  have exclusions := retained_registers r kept
+  have before : c.cpu.reg r = s.reg r := by
+    rw [cpu]
+    exact field_launch_preserves i s r exclusions.1 exclusions.2.1 exclusions.2.2.1 exclusions.2.2.2
+  have saved : ∀ r : Reg, r ∈ wrapperRetained →
+      r = 2#5 ∨ r ∈ Crypto.BlsFpMul.RISCV64.StandardCall.stableRegisters ++ Crypto.Kzg.FrMul.RISCV64.saveRegs := by
+    decide +kernel
+  rcases saved r kept with equal | inSaved
+  · subst r
+    exact result.stack.trans before
+  · exact (result.saved r inSaved).trans before
+
 end Product
 
 namespace Sum
@@ -97,10 +127,28 @@ theorem field_of_result {base : Addr} {c : Call base} {out : CPU} {x y : Fp}
   rw [Crypto.BlsFpAdd.ethlibReference,Crypto.BlsFpNeg.ofLE_words,Crypto.BlsFpNeg.ofLE_words,left,right,toFp_from,toFp_from] at value
   exact value
 
+theorem returns {base childBase : Addr} {i : Fin 10} {s out : CPU} {c : Call childBase}
+    (pc : s.pc = base + (fieldSite i).offset)
+    (cpu : c.cpu = runDecoded (fieldLaunch i) s) (result : Result c out) :
+    FieldReturn i base s out := by
+  have enter := field_entry i base s pc
+  refine ⟨result.returns.trans (cpu ▸ enter.link),result.status,?_⟩
+  intro r kept
+  have exclusions := retained_registers r kept
+  have before : c.cpu.reg r = s.reg r := by
+    rw [cpu]
+    exact field_launch_preserves i s r exclusions.1 exclusions.2.1 exclusions.2.2.1 exclusions.2.2.2
+  apply Eq.trans (result.saved r ?_) before
+  revert kept
+  have h : ∀ r : Reg, r ∈ wrapperRetained → r ∉ ([5,6,7,10,11,12,13,14,15,16,17,28,29,30,31] : List Reg) := by decide +kernel
+  exact h r
+
 end Sum
 
 #print axioms FieldValue.preserved
 #print axioms Product.field_of_result
 #print axioms Sum.field_of_result
+#print axioms Product.returns
+#print axioms Sum.returns
 
 end Crypto.BlsG1InSubgroup.RISCV64

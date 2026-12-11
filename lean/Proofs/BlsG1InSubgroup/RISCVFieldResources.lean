@@ -109,27 +109,27 @@ def call_of_geometry {base : Addr} {initial s child : CPU} {i : Fin 10}
     unfold Crypto.BlsFpMul.RISCV64.StandardCall.resultRegion fieldRegion
     rw [outReg]
   have pool : constantRegion child = constantRegion (productAnchor base initial) := by simp [constantRegion,poolAddress,position]
-  obtain ⟨leftValid,rightValid,outValid⟩ := field_region_valid (i := i) caller.stackPosition
+  have validity := field_region_valid (i := i) caller.stackPosition
     caller.originalPointPointer caller.stackValid caller.pointValid caller.betaValid
-  obtain ⟨leftAlign,rightAlign,outAlign⟩ := field_region_aligned (i := i) stackBeforeAligned pointAligned fixed.codeAligned
-  obtain ⟨apartL,apartR⟩ := field_output_separates i caller.stackPosition caller.originalPointPointer
+  have alignment := field_region_aligned (i := i) stackBeforeAligned pointAligned fixed.codeAligned
+  have outputApart := field_output_separates i caller.stackPosition caller.originalPointPointer
     caller.stackValid caller.pointValid caller.pointApart caller.betaApart
-  obtain ⟨stackL,stackR,stackO⟩ := product_stack_separates entry caller.stackPosition caller.originalPointPointer
+  have stackApart := product_stack_separates entry caller.stackPosition caller.originalPointPointer
     caller.stackValid caller.pointValid caller.pointApart caller.betaApart
-  obtain ⟨readL,readR⟩ := field_read_of_caller i caller
+  have rights := field_read_of_caller i caller
   have childStack (p) (h : (stackRegion child).Contains p) : (fullStack initial).Contains p :=
     product_stack_inside stack caller.stackValid p h
   have childOutput := (field_operands_embedded caller.stackPosition caller.originalPointPointer entry.toFieldArguments
     caller.stackValid caller.pointValid).2.2
   have footprint : Footprints child := by
-    refine ⟨?_,o.symm ▸ outValid,l.symm ▸ leftValid,r.symm ▸ rightValid,pool.symm ▸ fixed.poolValid,
-      o.symm ▸ stackO,l.symm ▸ stackL,r.symm ▸ stackR,?_,?_,?_⟩
+    refine ⟨?_,o.symm ▸ validity.2.2,l.symm ▸ validity.1,r.symm ▸ validity.2.1,pool.symm ▸ fixed.poolValid,
+      o.symm ▸ stackApart.2.2,l.symm ▸ stackApart.1,r.symm ▸ stackApart.2.1,?_,?_,?_⟩
     · rw [product_stack_slice stack]
       exact slice_valid _ _ _ caller.stackValid (by change 1968 + 80 ≤ 2496; decide) (by decide)
     · intro p h
       exact fixed.poolApart p ⟨childStack p h.1,pool ▸ h.2⟩
-    · rwa [o,l]
-    · rwa [o,r]
+    · rw [o,l]; exact outputApart.1
+    · rw [o,r]; exact outputApart.2
   have separated (p) (owned : (scope (baseAt base initial) child).exclusive p) :
       ¬ (scope (baseAt base initial) child).shared p := by
     intro shared
@@ -151,11 +151,11 @@ def call_of_geometry {base : Addr} {initial s child : CPU} {i : Fin 10}
   · unfold loaded
     rw [entry.memory]
     exact fixed.code
-  · rw [l]; exact leftAlign
-  · rw [r]; exact rightAlign
-  · rw [o]; exact outAlign
-  · rw [entry.memory,l]; exact readL
-  · rw [entry.memory,r]; exact readR
+  · rw [l]; exact alignment.1
+  · rw [r]; exact alignment.2.1
+  · rw [o]; exact alignment.2.2
+  · rw [entry.memory,l]; exact rights.1
+  · rw [entry.memory,r]; exact rights.2
   · rw [entry.memory,pool]; exact fixed.poolRead
   · exact fun p h => entry.memory.symm ▸ caller.stackWrite p (childOutput p h)
   · exact fun p h => entry.memory.symm ▸ caller.stackRead p (childStack p h)
@@ -216,34 +216,34 @@ def call_of_geometry {base : Addr} {initial s child : CPU} {i : Fin 10}
   have o : Crypto.BlsFpAdd.RISCV64.Standard.resultRegion child = fieldRegion ((fieldSite i).output s) := by
     unfold Crypto.BlsFpAdd.RISCV64.Standard.resultRegion fieldRegion
     rw [show child.reg 12#5 = _ from entry.output]
-  obtain ⟨leftValid,rightValid,outValid⟩ := field_region_valid (i := i) caller.stackPosition
+  have validity := field_region_valid (i := i) caller.stackPosition
     caller.originalPointPointer caller.stackValid caller.pointValid caller.betaValid
-  obtain ⟨leftAlign,rightAlign,outAlign⟩ := field_region_aligned (i := i) stackAlign pointAligned fixed.codeAligned
-  obtain ⟨apartL,apartR⟩ := field_output_separates i caller.stackPosition caller.originalPointPointer
+  have alignment := field_region_aligned (i := i) stackAlign pointAligned fixed.codeAligned
+  have outputApart := field_output_separates i caller.stackPosition caller.originalPointPointer
     caller.stackValid caller.pointValid caller.pointApart caller.betaApart
-  obtain ⟨readL,readR⟩ := field_read_of_caller i caller
+  have rights := field_read_of_caller i caller
   have childOutput := (field_operands_embedded caller.stackPosition caller.originalPointPointer entry.toFieldArguments
     caller.stackValid caller.pointValid).2.2
   refine {
     cpu := child, pc := position, code := entry.memory.symm ▸ fixed.code, baseAligned := codeAlign,
     stackAligned := by rw [show child.reg 2#5 = _ from entry.stack]; exact stackAlign,
     returnAligned := linkAlign, resultAligned := ?_, leftAligned := ?_, rightAligned := ?_, modulusAligned := fixed.poolAligned,
-    codeValid := fixed.codeValid, resultValid := o.symm ▸ outValid, separateLeft := ?_, separateRight := ?_,
+    codeValid := fixed.codeValid, resultValid := o.symm ▸ validity.2.2, separateLeft := ?_, separateRight := ?_,
     separateCode := fun p h => fixed.codeApart p ⟨childOutput p h.1,h.2⟩,
     separateModulus := fun p h => fixed.poolApart p ⟨childOutput p h.1,h.2⟩,
     left := ?_, right := ?_, modulus := entry.memory.symm ▸ fixed.pool,
     constantsMatch := entry.memory.symm ▸ fixed.constants, executable := entry.memory.symm ▸ fixed.executable,
     writable := fun p h => entry.memory.symm ▸ caller.stackWrite p (childOutput p h),
     leftBound := leftBound, rightBound := rightBound }
-  · rw [show child.reg 12#5 = _ from entry.output]; exact outAlign
-  · rw [show child.reg 10#5 = _ from entry.left]; exact leftAlign
-  · rw [show child.reg 11#5 = _ from entry.right]; exact rightAlign
-  · rwa [o,l]
-  · rwa [o,r]
+  · rw [show child.reg 12#5 = _ from entry.output]; exact alignment.2.2
+  · rw [show child.reg 10#5 = _ from entry.left]; exact alignment.1
+  · rw [show child.reg 11#5 = _ from entry.right]; exact alignment.2.1
+  · rw [o,l]; exact outputApart.1
+  · rw [o,r]; exact outputApart.2
   · rw [entry.memory,l]
-    exact ⟨leftValid,readL⟩
+    exact ⟨validity.1,rights.1⟩
   · rw [entry.memory,r]
-    exact ⟨rightValid,readR⟩
+    exact ⟨validity.2.1,rights.2⟩
 
 #print axioms call_of_geometry
 
