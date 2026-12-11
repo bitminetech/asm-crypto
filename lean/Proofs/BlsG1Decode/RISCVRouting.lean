@@ -26,7 +26,6 @@ structure SubgroupEntered (base : Addr) (initial u reached : CPU) : Prop where
   point : reached.reg 10#5 = (pointSlot initial).base
   flag : reached.reg 11#5 = (flagSlot initial).base
   output : reached.reg 18#5 = u.reg 18#5
-  memory : reached.mem = u.mem
 
 theorem parser_branch {base : Addr} {s : CPU} (pc : s.pc = base + 38#64) :
     (runDecoded [parserGuard] s).pc = base + (if s.reg 10#5 = 0#64 then 40#64 else 110#64) ∧
@@ -40,7 +39,8 @@ theorem parser_branch {base : Addr} {s : CPU} (pc : s.pc = base + 38#64) :
 
 theorem subgroup_launch {base : Addr} {initial s : CPU} (pc : s.pc = base + 40#64)
     (sp : s.reg 2#5 = initial.reg 2#5 - 272#64) :
-    SubgroupEntered base initial s (runDecoded subgroupLaunch s) := by
+    SubgroupEntered base initial s (runDecoded subgroupLaunch s) ∧
+      (runDecoded subgroupLaunch s).mem = s.mem := by
   let prep := runDecoded subgroupArgs s
   have args : prep.pc = base + 44#64 ∧
       prep.reg 2#5 = s.reg 2#5 ∧ prep.reg 10#5 = s.reg 2#5 ∧
@@ -55,8 +55,8 @@ theorem subgroup_launch {base : Addr} {initial s : CPU} (pc : s.pc = base + 40#6
     apply Crypto.AES128CTR.RISCV64.run_keeps_register
     decide +kernel
   rw [subgroupLaunch, Crypto.AES128CTR.RISCV64.run_append]
-  refine ⟨call.1, call.2.1, call.2.2.1.trans args.2.1, ?_, ?_,
-    unchanged.trans args.2.2.2.2.1, call.2.2.2.2.2.2.trans args.2.2.2.2.2⟩
+  refine ⟨⟨call.1, call.2.1, call.2.2.1.trans args.2.1, ?_, ?_,
+    unchanged.trans args.2.2.2.2.1⟩, call.2.2.2.2.2.2.trans args.2.2.2.2.2⟩
   · refine call.2.2.2.1.trans (args.2.2.1.trans ?_)
     rw [sp]
     unfold pointSlot slice fullStack
