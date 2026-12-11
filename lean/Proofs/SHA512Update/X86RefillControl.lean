@@ -304,7 +304,7 @@ theorem full_refill_resume_effect {root rights s n} (g : FullRefill root rights 
   refine ⟨⟨(save 1).trans buf.source, (save 0).trans buf.context, (save 2).trans buf.remaining, ?_, core.live⟩,
     core.cursor.trans call.ret⟩
   rw [core.stack, call.stack, buf.stack]
-  bv_decide
+  bv_omega
 
 theorem full_refill_matched {root a b s t n} (left : FullRefill root a s n) (right : FullRefill root b t n)
     (source : s.regs.get .rbp = t.regs.get .rbp) (ctx : s.regs.get .rbx = t.regs.get .rbx)
