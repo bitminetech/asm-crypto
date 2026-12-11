@@ -211,8 +211,8 @@ FUNCTION crypto_ed25519_public_key
     addi    a1, sp, PK_H
     lla     a2, 330f
     call    crypto_ed25519_point_mul
-    mv      a0, s0
-    addi    a1, sp, PK_P
+    mv      a1, s0
+    addi    a0, sp, PK_P
     call    crypto_ed25519_point_encode
     li      a0, CRYPTO_OK
     LEAVE   PK_FRAME
@@ -246,8 +246,8 @@ FUNCTION crypto_ed25519_sign
     addi    a1, sp, SG_H
     lla     a2, 330f
     call    crypto_ed25519_point_mul
-    addi    a0, sp, SG_RA + 32
-    addi    a1, sp, SG_P
+    addi    a1, sp, SG_RA + 32
+    addi    a0, sp, SG_P
     call    crypto_ed25519_point_encode
     addi    a0, sp, SG_RH                   # r = SHA-512(prefix || M) mod L
     addi    a1, sp, SG_H + 32
@@ -261,8 +261,8 @@ FUNCTION crypto_ed25519_sign
     addi    a1, sp, SG_R
     lla     a2, 330f
     call    crypto_ed25519_point_mul
-    addi    a0, sp, SG_RA
-    addi    a1, sp, SG_P
+    addi    a1, sp, SG_RA
+    addi    a0, sp, SG_P
     call    crypto_ed25519_point_encode
     addi    a0, sp, SG_KH                   # k = SHA-512(R || A || M) mod L
     addi    a1, sp, SG_RA
@@ -355,8 +355,8 @@ FUNCTION crypto_ed25519_verify
     addi    a1, sp, VF_P1
     addi    a2, sp, VF_P2
     call    crypto_ed25519_point_add
-    addi    a0, sp, VF_E
-    addi    a1, sp, VF_P1
+    addi    a1, sp, VF_E
+    addi    a0, sp, VF_P1
     call    crypto_ed25519_point_encode
     li      t1, 0                           # valid when the encoding equals R
     .irp off, 0, 8, 16, 24
@@ -794,14 +794,14 @@ LOCAL_FUNCTION crypto_ed25519_point_double
 END_FUNCTION crypto_ed25519_point_double
 
 /*
- * crypto_ed25519_point_encode(encoding, p): y = Y / Z with the low bit of
+ * crypto_ed25519_point_encode(p, encoding): y = Y / Z with the low bit of
  * x = X / Z in bit 255 (section 5.1.2). s0 encoding, s1 p.
  * 1 / Z at sp, x at sp + 32, y at sp + 64.
  */
 LOCAL_FUNCTION crypto_ed25519_point_encode
     ENTER   96
-    mv      s0, a0
-    mv      s1, a1
+    mv      s0, a1
+    mv      s1, a0
     addi    a0, s1, 64
     lla     a1, 300f
     mv      a2, sp

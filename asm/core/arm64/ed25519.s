@@ -126,8 +126,8 @@ FUNCTION crypto_ed25519_public_key
     add     x1, sp, #PK_H
     adr     x2, 330f
     bl      crypto_ed25519_point_mul
-    mov     x0, x19
-    add     x1, sp, #PK_P
+    mov     x1, x19
+    add     x0, sp, #PK_P
     bl      crypto_ed25519_point_encode
     mov     x0, #CRYPTO_OK
     LEAVE   0, PK_FRAME
@@ -161,8 +161,8 @@ FUNCTION crypto_ed25519_sign
     add     x1, sp, #SG_H
     adr     x2, 330f
     bl      crypto_ed25519_point_mul
-    add     x0, sp, #SG_RA + 32
-    add     x1, sp, #SG_P
+    add     x1, sp, #SG_RA + 32
+    add     x0, sp, #SG_P
     bl      crypto_ed25519_point_encode
     add     x0, sp, #SG_RH                  /* r = SHA-512(prefix || M) mod L */
     add     x1, sp, #SG_H + 32
@@ -176,8 +176,8 @@ FUNCTION crypto_ed25519_sign
     add     x1, sp, #SG_R
     adr     x2, 330f
     bl      crypto_ed25519_point_mul
-    add     x0, sp, #SG_RA
-    add     x1, sp, #SG_P
+    add     x1, sp, #SG_RA
+    add     x0, sp, #SG_P
     bl      crypto_ed25519_point_encode
     add     x0, sp, #SG_KH                  /* k = SHA-512(R || A || M) mod L */
     add     x1, sp, #SG_RA
@@ -287,8 +287,8 @@ FUNCTION crypto_ed25519_verify
     add     x1, sp, #VF_P1
     add     x2, sp, #VF_P2
     bl      crypto_ed25519_point_add
-    add     x0, sp, #VF_E
-    add     x1, sp, #VF_P1
+    add     x1, sp, #VF_E
+    add     x0, sp, #VF_P1
     bl      crypto_ed25519_point_encode
     ldp     x9, x10, [sp, #VF_E]            /* valid when the encoding equals R */
     ldp     x11, x12, [sp, #VF_E + 16]
@@ -692,14 +692,14 @@ LOCAL_FUNCTION crypto_ed25519_point_double
 END_FUNCTION crypto_ed25519_point_double
 
 /*
- * crypto_ed25519_point_encode(encoding, p): y = Y / Z with the low bit of
+ * crypto_ed25519_point_encode(p, encoding): y = Y / Z with the low bit of
  * x = X / Z in bit 255 (section 5.1.2). x19 encoding, x20 p.
  * 1 / Z at sp, x at sp + 32, y at sp + 64.
  */
 LOCAL_FUNCTION crypto_ed25519_point_encode
     ENTER   0, 96
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    mov     x20, x0
     add     x0, x20, #64
     adr     x1, 300f
     mov     x2, sp

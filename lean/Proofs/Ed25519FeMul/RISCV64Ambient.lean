@@ -225,7 +225,7 @@ private theorem replay_execution {bytes base s out code events}
   | step _ _ _ ih => exact ih
 
 set_option maxRecDepth 16384 in
-private theorem scheduledMul {base : Addr} (c : Invocation base) (env : c.Environment) :
+theorem scheduledMul {base : Addr} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay instructions base c.cpu program events (run c.cpu) ∧
       ScheduledExecution instructions base env.schedule 0 c.cpu program events out ∧
       events.length ≤ 236 ∧ Result c out ∧

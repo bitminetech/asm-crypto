@@ -78,7 +78,7 @@ theorem schedule_path {base : Val} (c : Call base) (env : c.Environment) {seen :
   rw [home] at ran
   exact ⟨mem, ran, preserved⟩
 
-private theorem ambient_rel_result {base : Val} (c : Call base) {t : Cpu} (evidence : SerialResult c t)
+theorem ambient_rel_result {base : Val} (c : Call base) {t : Cpu} (evidence : SerialResult c t)
     (machine : platformState t = platformState c.cpu) (mem : Mem)
     (same : KeepsBorrowed (borrowScope base c.cpu) t.mem.read mem.read) :
     ScheduledResult c {t with mem := mem} := by

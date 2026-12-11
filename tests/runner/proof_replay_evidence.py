@@ -45,6 +45,11 @@ RECIPES = {
         "tests/runner/lean/Ed25519ScalarReduceVectors.lean",
         "tests/runner/lean/CheckEd25519ScalarReduce.lean",
     ),
+    "ed25519-point-encode": (
+        "Proofs.Ed25519PointEncode.AllEqual",
+        "tests/runner/lean/ExpectedEd25519PointEncode.lean",
+        "tests/runner/lean/CheckEd25519PointEncodeEqual.lean",
+    ),
     "ed25519-fe-pow": (
         "Proofs.Ed25519FePow.AllEqual",
         "tests/runner/lean/Ed25519FePowVectors.lean",

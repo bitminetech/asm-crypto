@@ -51,7 +51,7 @@ def completeEvents {base : Addr} (c : Invocation base) (n : Nat) :=
 def completeState {base : Addr} (c : Invocation base) (n : Nat) :=
   returned (iterate (entered c.cpu) n)
 
-private theorem complete_count {base : Addr} (c : Invocation base) (n : Nat) (bound : n ≤ 255) :
+theorem complete_count {base : Addr} (c : Invocation base) (n : Nat) (bound : n ≤ 255) :
     (completeEvents c n).length ≤ instructionBound := by
   have count := loop_count (exponentValue c.cpu) (entered c.cpu) n
   have setup : powerSetup.length = 30 := by decide +kernel
@@ -73,7 +73,7 @@ attribute [local irreducible] entered iterate completeState
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
-private theorem serial_run {base : Addr} (c : Invocation base) (n : Nat) (final : n = 255) :
+theorem serial_run {base : Addr} (c : Invocation base) (n : Nat) (final : n = 255) :
     BorrowedSailTrace (scope base c.cpu).protected c.cpu (completeEvents c n) (completeState c n) ∧
       SerialResult c (completeState c n) := by
   let s := entered c.cpu
@@ -111,7 +111,7 @@ private theorem serial_run {base : Addr} (c : Invocation base) (n : Nat) (final 
   exact (keep_return last r hr).trans ((keep_iteration s n r hr).trans (keep_entry c.cpu r hr))
 
 set_option maxHeartbeats 1500000 in
-private theorem events_paired {base : Addr} {c d : Invocation base} (same : SamePublic c d)
+theorem events_paired {base : Addr} {c d : Invocation base} (same : SamePublic c d)
     (n : Nat) (bound : n ≤ 255) : completeEvents c n = completeEvents d n := by
   have a := entry_start c
   have b := entry_start d
@@ -178,7 +178,7 @@ def specification : BorrowedNative where
 open Crypto.BlsFpSqrt.ARM64.Restricted (view)
 open Crypto.BlsFpSqrt.RISCV64.ViewOps (view_register view_pc)
 
-private theorem paired_clipped {base : Addr} {a b : Call base} (same : a.PubliclyAgrees b) :
+theorem paired_clipped {base : Addr} {a b : Call base} (same : a.PubliclyAgrees b) :
     SamePublic a.clipped b.clipped := by
   refine ⟨same.stack, same.input, same.exponent, same.output, same.link, ?_⟩
   change fieldAt (view (scope base a.cpu) a.cpu) (a.cpu.reg 11#5) =

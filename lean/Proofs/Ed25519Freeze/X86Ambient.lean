@@ -214,7 +214,7 @@ private theorem scheduled_owned {bytes : List (Array UInt8)} {base : Val} {autho
 
 
 set_option maxRecDepth 8192 in
-private theorem scheduledFreeze {base : Val} (c : Invocation base) (env : c.Environment) :
+theorem scheduledFreeze {base : Val} (c : Invocation base) (env : c.Environment) :
     ∃ out a b, Path (base := base) (authority := c.authority) c.cpu a b ∧
       ScheduledExecution x86Instructions base c.authority env 0 c.cpu (a ++ b) out ∧
       (a ++ b).length ≤ 39 ∧ Result c out ∧

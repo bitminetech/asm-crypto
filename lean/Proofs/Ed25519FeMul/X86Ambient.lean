@@ -132,12 +132,12 @@ def run (s : Cpu) := execute program s
 
 attribute [local irreducible] run
 
-private theorem Invocation.actualLeft {base : Val} (c : Invocation base) :
+theorem Invocation.actualLeft {base : Val} (c : Invocation base) :
     SpanOutside ((execute argumentPermutation c.cpu).regs.get .rsi) (stackBase (execute argumentPermutation c.cpu)) := by
   obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
   simpa only [left, stackBase, sp] using c.leftOutside
 
-private theorem Invocation.actualRight {base : Val} (c : Invocation base) :
+theorem Invocation.actualRight {base : Val} (c : Invocation base) :
     SpanOutside ((execute argumentPermutation c.cpu).regs.get .rdx) (stackBase (execute argumentPermutation c.cpu)) := by
   obtain ⟨mem, sp, live, out, left, right⟩ := permutation_facts c.cpu c.live
   simpa only [right, stackBase, sp] using c.rightOutside
@@ -271,7 +271,7 @@ private theorem weaken {base : Val} {inner outer : Authority} {s t : Cpu} {ops e
     exact .step live fetched form observed (Crypto.BlsFp6Mul.X86_64.permits_weaken subset grants) ih
 
 set_option maxRecDepth 32768 in
-private theorem scheduledMul {base : Val} (c : Invocation base) (env : c.Environment) :
+theorem scheduledMul {base : Val} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay instructions base c.authority c.cpu program events (run c.cpu) ∧
       ScheduledExecution instructions base c.authority env 0 c.cpu events out ∧
       events.length ≤ 157 ∧ Result c out ∧
@@ -287,7 +287,7 @@ private theorem scheduledMul {base : Val} (c : Invocation base) (env : c.Environ
   obtain ⟨out, scheduled, bound, result, accesses⟩ := scheduleSerial c env path rfl owned
   exact ⟨out, events, by simpa only [run] using path, scheduled, bound, result, accesses⟩
 
-private theorem observes {base : Val} {authority : Authority} {s t : Cpu}
+theorem observes {base : Val} {authority : Authority} {s t : Cpu}
     {ops : List Instr} {events : List Event} (path : Replay instructions base authority s ops events t) :
     events = Crypto.X25519.Mul.X86_64.publicEvents ops s := by
   induction path with

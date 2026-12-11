@@ -25,7 +25,7 @@ theorem cleared_effect (s : Cpu) (live : s.ms = none) :
     rw [step_xor_reg_reg .d _ _ live]
     exact ⟨rfl, rfl, live⟩⟩
 
-private theorem pops_granted (slots : List (GPR × Nat)) (a : Authority) (s : Cpu) (live : s.ms = none)
+theorem pops_granted (slots : List (GPR × Nat)) (a : Authority) (s : Cpu) (live : s.ms = none)
     (safe : ∀ item ∈ slots, item.1 ≠ .rsp)
     (permissions : ∀ j < slots.length + 1, DataPermitted a ⟨false, s.regs.get .rsp + BitVec.ofNat 64 (8*j), 8⟩) :
     DataGrants a (slots.map popInstruction ++ [⟨.ret, 1⟩]) s := by

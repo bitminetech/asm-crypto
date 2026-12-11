@@ -121,8 +121,8 @@ FUNCTION crypto_ed25519_public_key
     lea     PK_H(%rsp), %rsi
     lea     330f(%rip), %rdx
     call    crypto_ed25519_point_mul
-    mov     %rbx, %rdi
-    lea     PK_P(%rsp), %rsi
+    mov     %rbx, %rsi
+    lea     PK_P(%rsp), %rdi
     call    crypto_ed25519_point_encode
     mov     $CRYPTO_OK, %eax
     LEAVE   PK_FRAME
@@ -156,8 +156,8 @@ FUNCTION crypto_ed25519_sign
     lea     SG_H(%rsp), %rsi
     lea     330f(%rip), %rdx
     call    crypto_ed25519_point_mul
-    lea     (SG_RA + 32)(%rsp), %rdi
-    lea     SG_P(%rsp), %rsi
+    lea     (SG_RA + 32)(%rsp), %rsi
+    lea     SG_P(%rsp), %rdi
     call    crypto_ed25519_point_encode
     lea     SG_RH(%rsp), %rdi               /* r = SHA-512(prefix || M) mod L */
     lea     (SG_H + 32)(%rsp), %rsi
@@ -171,8 +171,8 @@ FUNCTION crypto_ed25519_sign
     lea     SG_R(%rsp), %rsi
     lea     330f(%rip), %rdx
     call    crypto_ed25519_point_mul
-    lea     SG_RA(%rsp), %rdi
-    lea     SG_P(%rsp), %rsi
+    lea     SG_RA(%rsp), %rsi
+    lea     SG_P(%rsp), %rdi
     call    crypto_ed25519_point_encode
     lea     SG_KH(%rsp), %rdi               /* k = SHA-512(R || A || M) mod L */
     lea     SG_RA(%rsp), %rsi
@@ -282,8 +282,8 @@ FUNCTION crypto_ed25519_verify
     lea     VF_P1(%rsp), %rsi
     lea     VF_P2(%rsp), %rdx
     call    crypto_ed25519_point_add
-    lea     VF_E(%rsp), %rdi
-    lea     VF_P1(%rsp), %rsi
+    lea     VF_E(%rsp), %rsi
+    lea     VF_P1(%rsp), %rdi
     call    crypto_ed25519_point_encode
     mov     VF_E(%rsp), %rax                /* valid when the encoding equals R */
     xor     (%r12), %rax
@@ -723,14 +723,14 @@ LOCAL_FUNCTION crypto_ed25519_point_double
 END_FUNCTION crypto_ed25519_point_double
 
 /*
- * crypto_ed25519_point_encode(encoding, p): y = Y / Z with the low bit of
+ * crypto_ed25519_point_encode(p, encoding): y = Y / Z with the low bit of
  * x = X / Z in bit 255 (section 5.1.2). rbx encoding, rbp p.
  * 1 / Z at rsp, x at rsp + 32, y at rsp + 64.
  */
 LOCAL_FUNCTION crypto_ed25519_point_encode
     ENTER   104
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
     lea     64(%rbp), %rdi
     lea     300f(%rip), %rsi
     mov     %rsp, %rdx
@@ -751,15 +751,15 @@ LOCAL_FUNCTION crypto_ed25519_point_encode
     call    crypto_ed25519_fe_freeze
     mov     (%rsp), %rcx
     shl     $63, %rcx
-    mov     56(%rsp), %rax
-    or      %rcx, %rax
-    mov     %rax, 24(%rbx)
-    mov     32(%rsp), %rax
-    mov     %rax, (%rbx)
-    mov     40(%rsp), %rax
-    mov     %rax, 8(%rbx)
-    mov     48(%rsp), %rax
-    mov     %rax, 16(%rbx)
+    mov     56(%rsp), %rdx
+    or      %rcx, %rdx
+    mov     %rdx, 24(%rbx)
+    mov     32(%rsp), %rdx
+    mov     %rdx, (%rbx)
+    mov     40(%rsp), %rdx
+    mov     %rdx, 8(%rbx)
+    mov     48(%rsp), %rdx
+    mov     %rdx, 16(%rbx)
     LEAVE   104
 END_FUNCTION crypto_ed25519_point_encode
 

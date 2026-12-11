@@ -14,7 +14,7 @@ theorem seedReplay_append {decoder image base authority s t out code tail events
   | nil => exact last
   | step live fetch form reads rights _ ih => exact .step live fetch form reads rights (ih last)
 
-private theorem seedReplay_observed {decoder image base authority s code}
+theorem seedReplay_observed {decoder image base authority s code}
     (p : MachineSeedAccess decoder image base authority s code) :
     MachineSeedReplay decoder image base authority s code (blockObservation code s) (run code s) := by
   induction p with

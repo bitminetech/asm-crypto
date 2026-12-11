@@ -29,7 +29,7 @@ private theorem native_access_view (scope : BorrowScope) (op : NativeOp) (s : CP
     op.accesses (view scope s) = op.accesses s :=
   op.accesses_agree (P := fun _ => False) ⟨rfl, rfl, fun _ h => h.elim⟩
 
-private theorem native_frame (scope : BorrowScope) (s : CPU) (op : NativeOp)
+theorem native_frame (scope : BorrowScope) (s : CPU) (op : NativeOp)
     (rights : ∀ a ∈ op.accesses s, CallAccess scope (memoryEvent a))
     (p : Addr) (outside : ¬scope.exclusive p) : (op.step s).mem.cells p = s.mem.cells p := by
   cases op with

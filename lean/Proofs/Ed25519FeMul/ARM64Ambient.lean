@@ -220,7 +220,7 @@ noncomputable def clipped {base : Address} (c : Invocation base) : Crypto.Ed2551
     exact view_scoped sc c.cpu.mem
 
 set_option maxRecDepth 32768 in
-private theorem scheduledMul {base : Address} (c : Invocation base) (env : c.Environment) :
+theorem scheduledMul {base : Address} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay (image base) c.cpu program events (run c.cpu) ∧
       ScheduledExecution (image base) env 0 c.cpu events out ∧
       events.length ≤ 152 ∧ Result c out ∧

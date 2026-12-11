@@ -157,7 +157,7 @@ private theorem replay_execution {bytes base s out code events}
   | step _ _ _ ih => exact ih
 
 set_option maxRecDepth 8192 in
-private theorem scheduledFreeze {base : Addr} (c : Invocation base) (env : c.Environment) :
+theorem scheduledFreeze {base : Addr} (c : Invocation base) (env : c.Environment) :
     ∃ out a b, Path base c.cpu a b ∧
       ScheduledExecution riscvInstructions base env.schedule 0 c.cpu program (a ++ b) out ∧
       (a ++ b).length ≤ 56 ∧ Result c out ∧
