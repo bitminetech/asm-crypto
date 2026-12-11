@@ -111,9 +111,11 @@ end RISCV64
 
 namespace X86_64
 
-example : instructionBound false = 11691550 := by decide
+set_option maxRecDepth 130000 in
+example : instructionBound false = 11691550 := by decide +kernel
 
-example : instructionBound true = 8269420 := by decide
+set_option maxRecDepth 130000 in
+example : instructionBound true = 8269420 := by decide +kernel
 open X86
 open BlsG1Uncompress.X86_64 (callerEncoded callerOutput callerPoint)
 
