@@ -38,14 +38,14 @@ private theorem reg_put_other {s : CPU} {dst r : Reg} {v : Addr} (h : r ≠ dst)
     rw [zero, Crypto.RISCV64.reg_zero]
   · rfl
 
-private theorem slow_start {base : Addr} {s : CPU} (h : SlowRound base s) :
+theorem slow_start {s : CPU} (h : 128 ≤ (s.reg 18#5).toNat) :
     let u := slowStarted s
     u.pc = s.pc + 12#64 ∧ u.mem = s.mem ∧
       u.reg 5#5 = 128#64 ∧ u.reg 7#5 = s.reg 8#5 + 72#64 ∧
       ∀ r : Reg, r ≠ 5#5 → r ≠ 7#5 → u.reg r = s.reg r := by
   have gate : slowGated s = (s.advance 8).put 5#5 128#64 := by
     unfold slowGated
-    rw [slow_gate_effect, if_neg (Nat.not_lt.mpr h.enough)]
+    rw [slow_gate_effect, if_neg (Nat.not_lt.mpr h)]
     rfl
   have init : slowStarted s = ((slowGated s).advance 4).put 7#5 ((slowGated s).reg 8#5 + 72#64) :=
     slow_setup_effect (slowGated s)
@@ -65,7 +65,7 @@ private theorem slow_start {base : Addr} {s : CPU} (h : SlowRound base s) :
 
 private theorem slow_copy {base : Addr} {s : CPU} (h : SlowRound base s) :
     UnalignedCopy (slowStarted s) (slowCopied s) 128 := by
-  have u := slow_start h
+  have u := slow_start h.enough
   refine unaligned_prefix_effect (slowStarted s) u.2.2.1 ?_ 128 (by decide)
   intro i hi
   rw [u.2.2.2.2 9#5 (by decide) (by decide), u.2.2.2.1]
@@ -82,7 +82,7 @@ structure SlowCopyResult (s out : CPU) : Prop where
 
 theorem slow_copy_effect {base : Addr} {s : CPU} (g : SlowRound base s) :
     SlowCopyResult s (slowPrepared s) ∧ (slowPrepared s).pc = base + 256#64 := by
-  have u := slow_start g
+  have u := slow_start g.enough
   have byte := slow_copy g
   have prep : slowPrepared s = ((slowCopied s).advance 4).put 18#5 ((slowCopied s).reg 18#5 - 128#64) :=
     slow_advance_effect (slowCopied s)
