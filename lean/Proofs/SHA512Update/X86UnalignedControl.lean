@@ -192,15 +192,15 @@ theorem slow_round_matched {root a b s t} (left : SlowRound root a s) (right : S
     ∃ events, UpdateReplay root a s events (slowNext s) ∧
       UpdateReplay root b t events (slowNext t) ∧
       CompressorResult (slowEntered s) (slowReturned s) (argumentBlocks (snapshot (slowEntered s) 1#64)) ∧
-      CompressorResult (slowEntered t) (slowReturned t) (argumentBlocks (snapshot (slowEntered t) 1#64)) := by
+      CompressorResult (slowEntered t) (slowReturned t) (argumentBlocks (snapshot (slowEntered t) 1#64)) ∧ events.length ≤ 12200 := by
   have pc := left.pc.trans right.pc.symm
-  obtain ⟨_, gateS, gateT, _⟩ := matchedFragment (updateFetch root) left.gate right.gate
+  obtain ⟨_, gateS, gateT, gateCost⟩ := matchedFragment (updateFetch root) left.gate right.gate
     (slow_gate_observed left.live right.live pc)
   have liveS : (run slowGate s).ms = none := by rw [slow_gate_open_from left.copyInputs]; exact left.live
   have liveT : (run slowGate t).ms = none := by rw [slow_gate_open_from right.copyInputs]; exact right.live
   have gatePC : (run slowGate s).rip = (run slowGate t).rip := by
     rw [slow_gate_open_from left.copyInputs, slow_gate_open_from right.copyInputs, pc]
-  obtain ⟨setupEvents, setupS, setupT, _⟩ := matchedFragment (updateFetch root) left.setup right.setup
+  obtain ⟨setupEvents, setupS, setupT, setupCost⟩ := matchedFragment (updateFetch root) left.setup right.setup
     (slow_setup_observed liveS liveT gatePC)
   have readyS := slow_ready_from left.copyInputs
   have readyT := slow_ready_from right.copyInputs
@@ -209,12 +209,12 @@ theorem slow_round_matched {root a b s t} (left : SlowRound root a s) (right : S
   have sourceT := readyT.2.2.2 .rbp (by decide) (by decide)
   have source := sourceS.trans (same.source.trans sourceT.symm)
   have dest := readyS.2.2.1.trans ((congrArg (· + 72#64) same.context).trans readyT.2.2.1.symm)
-  obtain ⟨_, copyEvents, copyS, copyT⟩ := unaligned_prefix_matched left.copy right.copy
+  obtain ⟨_, copyEvents, copyS, copyT, copyCost⟩ := unaligned_prefix_matched left.copy right.copy
     readyS.1 readyT.1 ⟨copyPC, source, dest⟩ 128 (by decide)
   have x := slow_bytes_from left.copyInputs
   have y := slow_bytes_from right.copyInputs
   have nextPC := x.cursor.trans ((congrArg (· + (if 128 = 128 then 20#64 else 0#64)) copyPC).trans y.cursor.symm)
-  obtain ⟨advanceEvents, advanceS, advanceT, _⟩ := matchedFragment (updateFetch root) left.advance right.advance
+  obtain ⟨advanceEvents, advanceS, advanceT, advanceCost⟩ := matchedFragment (updateFetch root) left.advance right.advance
     (slow_advance_observed x.live y.live nextPC)
   have keeps {u c} (h : SlowRound root c u) (r : GPR)
       (p : r ≠ .rdi) (q : r ≠ .rcx) (ix : r ≠ .rax) (d : r ≠ .rbp) (e : r ≠ .r12) :
@@ -225,14 +225,14 @@ theorem slow_round_matched {root a b s t} (left : SlowRound root a s) (right : S
     (same.stack.trans (keeps right .rsp (by decide) (by decide) (by decide) (by decide) (by decide)).symm)
   have ctx := (keeps left .rbx (by decide) (by decide) (by decide) (by decide) (by decide)).trans
     (same.context.trans (keeps right .rbx (by decide) (by decide) (by decide) (by decide) (by decide)).symm)
-  obtain ⟨coreEvents, coreS, coreT, _, rs, rt⟩ := BufferSite.unaligned.compression_matched left.compress right.compress sp ctx
+  obtain ⟨coreEvents, coreS, coreT, coreCost, rs, rt⟩ := BufferSite.unaligned.compression_matched left.compress right.compress sp ctx
   have retS := (BufferSite.unaligned.enter_replays left.compress.pc left.compress.live
     left.compress.args left.compress.count left.compress.call).2.2.ret
   have retT := (BufferSite.unaligned.enter_replays right.compress.pc right.compress.live
     right.compress.args right.compress.count right.compress.call).2.2.ret
   have returnPC : (slowReturned s).rip = (slowReturned t).rip :=
     (rs.cursor.trans retS).trans (rt.cursor.trans retT).symm
-  obtain ⟨backEvents, backS, backT, _⟩ := matchedFragment (updateFetch root) left.back right.back
+  obtain ⟨backEvents, backS, backT, backCost⟩ := matchedFragment (updateFetch root) left.back right.back
     (by change [( (slowReturned s).rip, slowBack, [])] = [((slowReturned t).rip, slowBack, [])]; rw [returnPC])
   change UpdateReplay root a (run slowGate s) setupEvents (slowStart s) at setupS
   change UpdateReplay root b (run slowGate t) setupEvents (slowStart t) at setupT
@@ -248,10 +248,10 @@ theorem slow_round_matched {root a b s t} (left : SlowRound root a s) (right : S
   change UpdateReplay root b (slowReturned t) backEvents (slowNext t) at backT
   have traceS := ((((gateS.append setupS).append copyLS).append advanceS).append coreS).append backS
   have traceT := ((((gateT.append setupT).append copyLT).append advanceT).append coreT).append backT
-  refine ⟨_, traceS, ?_, ?_, ?_⟩
-  · exact traceT
-  · exact rs
-  · exact rt
+  refine ⟨_, traceS, traceT, rs, rt, ?_⟩
+  simp only [List.length_append, gateCost, setupCost, advanceCost, backCost]
+  have : slowGate.length + slowSetup.length + slowAdvance.length + [slowBack].length ≤ 107 := by decide +kernel
+  omega
 
 structure SlowCopyResult (s out : Cpu) : Prop where
   pc : out.rip = s.rip + 49#64
@@ -364,20 +364,22 @@ theorem slow_rounds_matched {root a b s t} (same : SlowPublic s t) (n : Nat)
     (left : ∀ i < n, SlowRound root a (slowRounds s i))
     (right : ∀ i < n, SlowRound root b (slowRounds t i)) :
     ∃ events, UpdateReplay root a s events (slowRounds s n) ∧
-      UpdateReplay root b t events (slowRounds t n) ∧ SlowPublic (slowRounds s n) (slowRounds t n) := by
+      UpdateReplay root b t events (slowRounds t n) ∧ SlowPublic (slowRounds s n) (slowRounds t n) ∧ events.length ≤ 12200 * n := by
   induction n with
-  | zero => exact ⟨[], .nil _, .nil _, same⟩
+  | zero => exact ⟨[], .nil _, .nil _, same, by simp⟩
   | succ n ih =>
-    obtain ⟨_, prefixS, prefixT, both⟩ := ih (fun i b => left i (by omega)) (fun i b => right i (by omega))
+    obtain ⟨_, prefixS, prefixT, both, prefixCost⟩ := ih (fun i b => left i (by omega)) (fun i b => right i (by omega))
     have ls := left n (by omega)
     have lt := right n (by omega)
-    obtain ⟨_, nextS, nextT, _, _⟩ := slow_round_matched ls lt both
+    obtain ⟨_, nextS, nextT, _, _, nextCost⟩ := slow_round_matched ls lt both
     have sfx := slow_control_effect ls
     have tfx := slow_control_effect lt
-    exact ⟨_, prefixS.append nextS, prefixT.append nextT,
+    refine ⟨_, prefixS.append nextS, prefixT.append nextT,
       ⟨sfx.source.trans ((congrArg (· + 128#64) both.source).trans tfx.source.symm),
         sfx.context.trans (both.context.trans tfx.context.symm),
-        sfx.stack.trans (both.stack.trans tfx.stack.symm)⟩⟩
+        sfx.stack.trans (both.stack.trans tfx.stack.symm)⟩, ?_⟩
+    simp only [List.length_append]
+    omega
 
 theorem slow_rounds_controls {root rights s} (n : Nat)
     (admit : ∀ i < n, SlowRound root rights (slowRounds s i)) :

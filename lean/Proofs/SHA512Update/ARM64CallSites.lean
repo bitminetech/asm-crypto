@@ -103,7 +103,7 @@ theorem BufferSite.matched (site : BufferSite) {base : Word} {s t : Arm64.State}
       CompressionResult (site.enter s) (returned (site.enter s) 1)
         (argumentBlocks (snapshot (site.enter s) 1#64)) ∧
       CompressionResult (site.enter t) (returned (site.enter t) 1)
-        (argumentBlocks (snapshot (site.enter t) 1#64)) := by
+        (argumentBlocks (snapshot (site.enter t) 1#64)) ∧ events.length ≤ 16020 := by
   have es := site.enter_effect s pcS
   have et := site.enter_effect t pcT
   have aligned : PubliclyAgrees (site.enter s) (site.enter t) :=
@@ -138,16 +138,20 @@ theorem BufferSite.matched (site : BufferSite) {base : Word} {s t : Arm64.State}
   have callS := checked s pcS readyS (frontS.keeps_code permitted textS)
   have callT := checked t pcT readyT (frontT.keeps_code permitted textT)
   have callPublic := congrArg (fun ev => [ev]) (call_observation_public site.delta argsGood.2.pc argsGood.2.stack)
-  obtain ⟨_, _, coreS, coreT, allowed, _⟩ := subS.publicTrace subT aligned
+  obtain ⟨_, _, coreS, coreT, allowed, coreCost⟩ := subS.publicTrace subT aligned
   have goodCore : _ := Crypto.SHA512Blocks.ARM64.Caller.linkLocal allowed
   have callTLinked : LinkedReplay (runDecoded site.args t)
       [instructionObservation (.bl site.delta) (runDecoded site.args s)] (site.enter t) :=
     (congrArg (fun e => LinkedReplay (runDecoded site.args t) e (site.enter t)) callPublic.symm).mp
       (LinkedReplay.from callT callForms)
-  exact ⟨_, ((LinkedReplay.from frontS forms).append (LinkedReplay.from callS callForms)).append
+  refine ⟨_, ((LinkedReplay.from frontS forms).append (LinkedReplay.from callS callForms)).append
     (LinkedReplay.from coreS goodCore),
     ((argsGood.1.symm ▸ LinkedReplay.from frontT forms).append callTLinked).append
-      (LinkedReplay.from coreT goodCore), subS.result, subT.result⟩
+      (LinkedReplay.from coreT goodCore), subS.result, subT.result, ?_⟩
+  simp only [List.length_append, frontS.event_count, List.length_cons, List.length_nil]
+  change _ ≤ 16006 at coreCost
+  have small : site.args.length ≤ 13 := by cases site <;> decide +kernel
+  omega
 
 open Crypto.SHA512Blocks.ARM64.Caller (FullBorrow direct_effect direct_replays fullEntry fullSite
   fullArgs fullBranch fullArgs_checked linkLocal)
@@ -169,7 +173,7 @@ theorem direct_matched {base : Word} {s t : Arm64.State}
       CompressionResult (fullEntry s) (returned (fullEntry s) n.toNat)
         (argumentBlocks (snapshot (fullEntry s) n)) ∧
       CompressionResult (fullEntry t) (returned (fullEntry t) n.toNat)
-        (argumentBlocks (snapshot (fullEntry t) n)) := by
+        (argumentBlocks (snapshot (fullEntry t) n)) ∧ events.length ≤ 16000 * n.toNat + 20 := by
   have es := direct_effect s pcS alignedS writableS
   have et := direct_effect t pcT alignedT writableT
   have admitsS := subS.admits pcS liveS alignedS writableS
@@ -188,11 +192,14 @@ theorem direct_matched {base : Word} {s t : Arm64.State}
   have callTLinked : LinkedReplay (fullSite t) [instructionObservation fullBranch (fullSite s)] (fullEntry t) :=
     (congrArg (fun e => LinkedReplay (fullSite t) e (fullEntry t)) callPublic.symm).mp
       (LinkedReplay.from callT callForms)
-  obtain ⟨_, _, coreS, coreT, allowed, _⟩ := admitsS.publicTrace admitsT same
+  obtain ⟨_, _, coreS, coreT, allowed, coreCost⟩ := admitsS.publicTrace admitsT same
   have forms := linkLocal (checkStraightLine_permitted fullArgs_checked)
-  exact ⟨_, ((LinkedReplay.from frontS forms).append (LinkedReplay.from callS callForms)).append
+  refine ⟨_, ((LinkedReplay.from frontS forms).append (LinkedReplay.from callS callForms)).append
     (LinkedReplay.from coreS (linkLocal allowed)),
     ((argsGood.1.symm ▸ LinkedReplay.from frontT forms).append callTLinked).append
-      (LinkedReplay.from coreT (linkLocal allowed)), admitsS.result, admitsT.result⟩
+      (LinkedReplay.from coreT (linkLocal allowed)), admitsS.result, admitsT.result, ?_⟩
+  simp only [List.length_append, frontS.event_count, callS.event_count, List.length_cons, List.length_nil]
+  have small : fullArgs.length ≤ 13 := by decide +kernel
+  omega
 
 end Crypto.SHA512Update.ARM64

@@ -188,7 +188,7 @@ private theorem copiedCursor {base s} (g : UnalignedStepGrants base s) :
 set_option maxHeartbeats 7000000 in
 theorem unaligned_step_matched {base s t} (a : UnalignedStepGrants base s)
     (b : UnalignedStepGrants base t) (same : UnalignedPublic s t) :
-    ∃ events, LinkedReplay s events (unalignedNext s) ∧ LinkedReplay t events (unalignedNext t) := by
+    ∃ events, LinkedReplay s events (unalignedNext s) ∧ LinkedReplay t events (unalignedNext t) ∧ events.length ≤ 17000 := by
   have startA := checkThenSetup a
   have startB := checkThenSetup b
   have sameSp := startA.2.2.1.trans (same.stack.trans startB.2.2.1.symm)
@@ -231,7 +231,7 @@ theorem unaligned_step_matched {base s t} (a : UnalignedStepGrants base s)
   have cutB := callCursor b
   have compA := BufferSite.unaligned.subcall a.buffer cutA valuesA.2.1
   have compB := BufferSite.unaligned.subcall b.buffer cutB valuesB.2.1
-  obtain ⟨_, callA, callB, resA, resB⟩ := BufferSite.unaligned.matched cutA cutB valuesA.2.1 valuesB.2.1
+  obtain ⟨_, callA, callB, resA, resB, coreCost⟩ := BufferSite.unaligned.matched cutA cutB valuesA.2.1 valuesB.2.1
     (allA.keepsCode a.text) (allB.keepsCode b.text)
     (valuesA.1.trans (same.stack.trans valuesB.1.symm))
     (valuesA.2.2.2.1.trans (same.context.trans valuesB.2.2.2.1.symm))
@@ -261,8 +261,13 @@ theorem unaligned_step_matched {base s t} (a : UnalignedStepGrants base s)
     ⟨backPCa.trans backPCb.symm, spA.trans (same.stack.trans spB.symm), by simp⟩
   have jumpSame := (replay_public jumpA jumpB regsJump (by intro h; exact Bool.noConfusion h) (by decide +kernel)).1
   have jumpForms := linkLocal (checkStraightLine_permitted unaligned_control_checked.2)
-  exact ⟨_, wholeA.append (LinkedReplay.from jumpA jumpForms),
-    wholeB.append (jumpSame.symm ▸ LinkedReplay.from jumpB jumpForms)⟩
+  refine ⟨_, wholeA.append (LinkedReplay.from jumpA jumpForms),
+    wholeB.append (jumpSame.symm ▸ LinkedReplay.from jumpB jumpForms), ?_⟩
+  simp only [List.length_append, frontA.event_count, copyA.event_count, lenA.event_count, jumpA.event_count]
+  have : (unalignedCheck ++ unalignedSetup).length + (unalignedCode 128).length + unalignedConsume.length +
+      unalignedBack.length ≤ 980 := by decide +kernel
+  simp only [List.length_append] at this
+  omega
 
 structure UnalignedStepResult (base : Word) (s out : Arm64.State) : Prop where
   stack : out.sp = s.sp
@@ -331,21 +336,23 @@ theorem unaligned_rounds_matched {base s t}
     (b : ∀ i < n, UnalignedStepGrants base (unalignedRounds t i))
     (liveS : s.status = .Running) (liveT : t.status = .Running) :
     ∃ events, LinkedReplay s events (unalignedRounds s n) ∧ LinkedReplay t events (unalignedRounds t n) ∧
-      UnalignedPublic (unalignedRounds s n) (unalignedRounds t n) := by
+      UnalignedPublic (unalignedRounds s n) (unalignedRounds t n) ∧ events.length ≤ 17000 * n := by
   induction n with
-  | zero => exact ⟨[], .nil _ liveS, .nil _ liveT, same⟩
+  | zero => exact ⟨[], .nil _ liveS, .nil _ liveT, same, by simp⟩
   | succ i ih =>
-    obtain ⟨_, pastA, pastB, matched⟩ := ih (fun j hj => a j (by omega)) (fun j hj => b j (by omega))
+    obtain ⟨_, pastA, pastB, matched, pastCost⟩ := ih (fun j hj => a j (by omega)) (fun j hj => b j (by omega))
     have aa := a i (by omega)
     have bb := b i (by omega)
-    obtain ⟨_, replayA, replayB⟩ := unaligned_step_matched aa bb matched
+    obtain ⟨_, replayA, replayB, oneCost⟩ := unaligned_step_matched aa bb matched
     have viewA := unaligned_step_result aa
     have viewB := unaligned_step_result bb
-    exact ⟨_, pastA.append replayA, pastB.append replayB,
+    refine ⟨_, pastA.append replayA, pastB.append replayB,
       ⟨viewA.stack.trans (matched.stack.trans viewB.stack.symm),
         viewA.source.trans ((congrArg (· + 128#64) matched.source).trans viewB.source.symm),
         viewA.context.trans (matched.context.trans viewB.context.symm),
-        viewA.remaining.trans ((congrArg (· - 128#64) matched.remaining).trans viewB.remaining.symm)⟩⟩
+        viewA.remaining.trans ((congrArg (· - 128#64) matched.remaining).trans viewB.remaining.symm)⟩, ?_⟩
+    simp only [List.length_append]
+    omega
 
 open Crypto.Reference.SHA512Block (State)
 open Crypto.Reference.SHA512Blocks (compressBlocks)

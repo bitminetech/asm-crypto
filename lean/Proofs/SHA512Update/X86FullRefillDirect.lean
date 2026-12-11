@@ -27,7 +27,7 @@ private theorem full_refill_block_gate {root rights entry refill}
   obtain ⟨first, _⟩ := described_replays opening
   obtain ⟨_, front⟩ := update_linked first
   obtain ⟨_, branchPath, _, _⟩ := matchedFragment (updateFetch root) branch branch rfl
-  obtain ⟨_, rf, _, _, _⟩ := full_refill_matched plan plan rfl rfl rfl rfl
+  obtain ⟨_, rf, _, _, _, _⟩ := full_refill_matched plan plan rfl rfl rfl rfl
   obtain ⟨view, pc⟩ := full_refill_route_effect plan
   rw [if_pos aligned] at pc
   have tailPC : canonical (s.rip + 37#64) = true := by

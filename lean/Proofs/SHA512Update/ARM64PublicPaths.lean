@@ -49,7 +49,7 @@ theorem blocks_matched {base s t} (ps : s.pc = base + 148#64) (pt : t.pc = base 
     (cs : (program base).CodeLoaded s.mem) (ct : (program base).CodeLoaded t.mem)
     (sp : s.sp = t.sp) (len : s.readReg64 .x21 = t.readReg64 .x21) :
     ∃ events, LinkedReplay s events (runDecoded blockGate s) ∧
-      LinkedReplay t events (runDecoded blockGate t) := by
+      LinkedReplay t events (runDecoded blockGate t) ∧ events.length ≤ 2 := by
   have es := updateBlockGate_effect_at s 28#64
   have et := updateBlockGate_effect_at t 28#64
   obtain ⟨_, a⟩ := fragment_replay block_checked ps cs (es.status.trans ls)
@@ -63,7 +63,11 @@ theorem blocks_matched {base s t} (ps : s.pc = base + 148#64) (pt : t.pc = base 
     rw [ps, pt, sp]
   have forms := linkLocal (checkStraightLine_permitted block_checked)
   exact ⟨_, LinkedReplay.from a forms, (a.decoded_events.trans (eq.trans b.decoded_events.symm)).symm ▸
-    LinkedReplay.from b forms⟩
+    LinkedReplay.from b forms, a.event_count.trans_le (by decide +kernel)⟩
+
+def freshOutput (s : Arm64.State) (size : Nat) :=
+  if messageCount s >>> 7 = 0#64 then shortOutput s
+  else updateReturned (returned (fullEntry (tailOnly s)) (messageCount s >>> 7).toNat) (size % 128)
 
 theorem fresh_matched {base s t m n ex ey}
     (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
@@ -71,15 +75,16 @@ theorem fresh_matched {base s t m n ex ey}
     (bscope : ScopedPermissions (updateScope base t ey) t.mem)
     (empty : fill s = 0#64) :
     ∃ outS outT events, LinkedReplay s events outS ∧ LinkedReplay t events outT ∧
-      Crypto.SHA512Blocks.ARM64.Caller.OrdinaryABI s outS ∧ Crypto.SHA512Blocks.ARM64.Caller.OrdinaryABI t outT := by
+      Crypto.SHA512Blocks.ARM64.Caller.OrdinaryABI s outS ∧ Crypto.SHA512Blocks.ARM64.Caller.OrdinaryABI t outT ∧ events.length ≤ 18000 * (messageCount s).toNat + 1000 ∧
+      outS = freshOutput s m.bytes.size := by
   have emptyT := pub.filled.symm.trans empty
-  obtain ⟨_, ps, pt, _⟩ := prefix_matched a.opening b.opening pub
+  obtain ⟨_, ps, pt, prefixCost⟩ := prefix_matched a.opening b.opening pub
   have x := described_replays a.opening a.descriptor
   have y := described_replays b.opening b.descriptor
   have atS : (described s).pc = base + 148#64 := by rw [x.cursor, if_pos empty]
   have atT : (described t).pc = base + 148#64 := by rw [y.cursor, if_pos emptyT]
   have stack := x.stack.trans ((congrArg (· - 112#64) pub.stack).trans y.stack.symm)
-  obtain ⟨_, bs, bt⟩ := blocks_matched atS atT x.live y.live x.text y.text stack
+  obtain ⟨_, bs, bt, blockCost⟩ := blocks_matched atS atT x.live y.live x.text y.text stack
     (x.remaining.trans (pub.length.trans y.remaining.symm))
   have e := updateBlockGate_effect_at (described s) 28#64
   have f := updateBlockGate_effect_at (described t) 28#64
@@ -107,11 +112,14 @@ theorem fresh_matched {base s t m n ex ey}
     have count := congrArg BitVec.toNat pub.length
     have sameGrants : UpdateTailGrants t (tailOnly t) (messageCount s).toNat :=
       (congrArg (UpdateTailGrants t (tailOnly t)) count).mpr grantsT
-    obtain ⟨_, ss, ts⟩ := tail_matched grantsS sameGrants startS startT textS textT liveS liveT
+    obtain ⟨_, ss, ts, tailCost⟩ := tail_matched grantsS sameGrants startS startT textS textT liveS liveT
       a.opening.live b.opening.live pub.stack pub.link sameSP sameSrc sameCtx
-    exact ⟨_, _, _, (ps.append bs).append ss, (pt.append bt).append ts,
+    refine ⟨_, _, _, (ps.append bs).append ss, (pt.append bt).append ts,
       (tail_returns grantsS startS textS liveS a.opening.live).abi,
-      (tail_returns sameGrants startT textT liveT b.opening.live).abi⟩
+      (tail_returns sameGrants startT textT liveT b.opening.live).abi, ?_, ?_⟩
+    · simp only [List.length_append]
+      omega
+    · simp only [freshOutput, shortOutput, if_pos short, if_pos empty]
   · have shortT : messageCount t >>> 7 ≠ 0#64 := by rw [← pub.length]; exact short
     have startS := pc atS x.remaining
     have startT := pc atT y.remaining
@@ -124,9 +132,9 @@ theorem fresh_matched {base s t m n ex ey}
     have blocksT : (tailOnly t).readReg64 .x2 = messageCount t >>> 7 :=
       f.count.trans (congrArg (fun q : Word => q >>> 7) y.remaining)
     have blocks := congrArg (fun q : Word => q >>> 7) pub.length
-    obtain ⟨_, ss, ts, _, _⟩ := direct_matched startS startT liveS liveT textS textT sameSP sameCtx sameSrc
+    obtain ⟨_, ss, ts, _, _, coreCost⟩ := direct_matched startS startT liveS liveT textS textT sameSP sameCtx sameSrc
       (blocksS.trans (blocks.trans blocksT.symm)) alignedS alignedT writeS writeT borrowS borrowT
-    rw [blocksS] at ss ts
+    rw [blocksS] at ss ts coreCost
     have countBlocks := congrArg BitVec.toNat blocks
     let tailS := returned (fullEntry (tailOnly s)) (messageCount s >>> 7).toNat
     let tailT := returned (fullEntry (tailOnly t)) (messageCount t >>> 7).toNat
@@ -144,10 +152,17 @@ theorem fresh_matched {base s t m n ex ey}
       (Crypto.SHA512Blocks.ARM64.Caller.direct_effect _ startS alignedS writeS).stack).trans
       (sameSP.trans ((Crypto.SHA512Blocks.ARM64.Caller.direct_effect _ startT alignedT writeT).stack.symm.trans resultT.stack.symm)))
     have source := srcS.trans ((congrArg₂ (fun p q : Word => p + (q <<< 7)) pub.source blocks).trans srcT.symm)
-    obtain ⟨_, finS, finT⟩ := tail_matched grantsS sameGrants endS endT loadS loadT readyS readyT
+    obtain ⟨_, finS, finT, tailCost⟩ := tail_matched grantsS sameGrants endS endT loadS loadT readyS readyT
       a.opening.live b.opening.live pub.stack pub.link stk source (ctxS.trans (pub.context.trans ctxT.symm))
-    exact ⟨_, _, _, ((ps.append bs).append ss).append finS, ((pt.append bt).append traceT).append finT,
+    refine ⟨_, _, _, ((ps.append bs).append ss).append finS, ((pt.append bt).append traceT).append finT,
       (tail_returns grantsS endS loadS readyS a.opening.live).abi,
-      (tail_returns sameGrants endT loadT readyT b.opening.live).abi⟩
+      (tail_returns sameGrants endT loadT readyT b.opening.live).abi, ?_, ?_⟩
+    · simp only [List.length_append]
+      have bound : (messageCount s >>> 7).toNat ≤ (messageCount s).toNat := by
+        rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+        exact Nat.div_le_self _ _
+      have tiny : m.bytes.size % 128 < 128 := Nat.mod_lt _ (by decide)
+      omega
+    · simp only [freshOutput, if_neg short]
 
 end Crypto.SHA512Update.ARM64

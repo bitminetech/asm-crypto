@@ -19,15 +19,15 @@ theorem full_refill_slow_matched {root a b s t entryS entryT refill rounds resid
     let outS := tailReturned (slowExit (slowRounds (refillAligned s refill) rounds)) residual
     let outT := tailReturned (slowExit (slowRounds (refillAligned t refill) rounds)) residual
     ∃ events, UpdateReplay root a s events outS ∧ UpdateReplay root b t events outT := by
-  obtain ⟨_, fs, ft, _, _⟩ := full_refill_matched left right same.source same.context same.stack fill
+  obtain ⟨_, fs, ft, _, _, _⟩ := full_refill_matched left right same.source same.context same.stack fill
   obtain ⟨sfx, _⟩ := full_refill_route_effect left
   obtain ⟨tfx, _⟩ := full_refill_route_effect right
   have start : SlowPublic (refillAligned s refill) (refillAligned t refill) :=
     ⟨sfx.source.trans ((congrArg (· + BitVec.ofNat 64 refill) same.source).trans tfx.source.symm),
       sfx.context.trans (same.context.trans tfx.context.symm),
       sfx.stack.trans (same.stack.trans tfx.stack.symm)⟩
-  obtain ⟨_, qs, qt, ready⟩ := slow_rounds_matched start rounds ls lt
-  obtain ⟨_, es, et⟩ := slow_exit_matched closeS closeT ready
+  obtain ⟨_, qs, qt, ready, _⟩ := slow_rounds_matched start rounds ls lt
+  obtain ⟨_, es, et, _⟩ := slow_exit_matched closeS closeT ready
   exact ⟨_, fs.append (qs.append es), ft.append (qt.append et)⟩
 
 abbrev refillStart (s : Cpu) := run skipRefill (described s)

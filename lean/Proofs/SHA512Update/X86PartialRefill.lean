@@ -79,7 +79,7 @@ theorem CallerMemory.partial_refill_bytes {base rights s message extent}
   let dst := regionSlice (contextRegion s) (72 + fillCount s) n
   have g := caller.refill_entry active
   have plan := caller.partial_refill_plan active short
-  obtain ⟨_, loop, _⟩ := refill_routed_matched plan.refill plan.refill rfl rfl rfl
+  obtain ⟨_, loop, _, _⟩ := refill_routed_matched plan.refill plan.refill rfl rfl rfl
   obtain ⟨fx, _⟩ := refill_routed_effect plan.refill
   obtain ⟨rest, abi⟩ := return_exact plan.close fx.live
   obtain ⟨fits, valid, edge⟩ := caller.refill_context_geometry

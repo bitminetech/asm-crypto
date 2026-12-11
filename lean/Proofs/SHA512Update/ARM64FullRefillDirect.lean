@@ -66,7 +66,7 @@ theorem full_refill_direct_core {base : Word} {s : Arm64.State} {refill : Nat}
   rw [if_neg nonempty] at pc
   have callLive := view.status.trans live
   have callText := gatePath.keepsCode text
-  obtain ⟨_, compression, _, digest, _⟩ := direct_matched pc pc callLive callLive callText callText
+  obtain ⟨_, compression, _, digest, _, _⟩ := direct_matched pc pc callLive callLive callText callText
     rfl rfl rfl rfl stackAligned stackAligned writable writable borrow borrow
   have size : call.readReg64 .x2 = count := view.count
   have core : CompressionResult c t (argumentBlocks (snapshot c count)) := by

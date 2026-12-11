@@ -74,7 +74,7 @@ theorem full_refill_compression {base : Word} {s : Arm64.State} {n : Nat}
   have text := all.keepsCode g.text
   have sub := BufferSite.refill.subcall g.buffer place gateLive
   have entry := BufferSite.refill.enter_effect gate place
-  obtain ⟨_, a, _, result, _⟩ :=
+  obtain ⟨_, a, _, result, _, _⟩ :=
     BufferSite.refill.matched place place gateLive gateLive text text rfl rfl sub sub
   exact ⟨⟨_, all.append a⟩, result, result.returns.trans entry.link,
     result.running.trans (entry.status.trans gateLive), a.keepsCode text⟩

@@ -87,7 +87,7 @@ open Crypto.Ed25519.PublicKey.X86_64 (callerReturn_tracePublic)
 theorem return_matched {root a b entryS entryT s t}
     (ls : ReturnPlacement (root + 176#64) a entryS s) (lt : ReturnPlacement (root + 176#64) b entryT t)
     (hs : s.ms = none) (ht : t.ms = none) (pc : s.rip = t.rip) (sp : s.regs.get .rsp = t.regs.get .rsp) :
-    ∃ events, UpdateReplay root a s events (finish s) ∧ UpdateReplay root b t events (finish t) := by
+    ∃ events, UpdateReplay root a s events (finish s) ∧ UpdateReplay root b t events (finish t) ∧ events.length ≤ 16 := by
   have after (u : Cpu) (live : u.ms = none) : (step zeroStatus u).rip = u.rip + 5#64 := by
     simp [zeroStatus, step, Cpu.stopped, live, wellFormed2, Operand.isMem, Cpu.writeOperand, Cpu.setRip, Cpu.setReg]
   have obs : blockObservation updateRestoreCode s = blockObservation updateRestoreCode t := by
@@ -99,7 +99,7 @@ theorem return_matched {root a b entryS entryT s t}
     have y := statusView t ht
     exact callerReturn_tracePublic 8 4 ((after s hs).trans ((congrArg (· + 5#64) pc).trans (after t ht).symm))
       (x.2.1.trans (sp.trans y.2.1.symm)) x.1 y.1
-  obtain ⟨events, l, r, _⟩ := matchedFragment (updateFetch root) ls.placed lt.placed obs
-  exact ⟨events, l, r⟩
+  obtain ⟨events, l, r, count⟩ := matchedFragment (updateFetch root) ls.placed lt.placed obs
+  exact ⟨events, l, r, count.trans_le (by decide +kernel)⟩
 
 end Crypto.SHA512Update.X86_64

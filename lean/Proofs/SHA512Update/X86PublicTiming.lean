@@ -13,18 +13,18 @@ theorem serial_matched {root a b s t m n ex ey}
     ∃ events outS outT, UpdateReplay root a s events outS ∧ UpdateReplay root b t events outT := by
   by_cases empty : updateCountWord s &&& 127#64 = 0#64
   · by_cases short : updateLengthWord s >>> 7 = 0#64
-    · obtain ⟨events, ls, lt⟩ := fresh_short_matched left right pub empty short
+    · obtain ⟨events, ls, lt, _⟩ := fresh_short_matched left right pub empty short
       exact ⟨events, _, _, ls, lt⟩
-    · obtain ⟨events, ls, lt⟩ := fresh_direct_matched left right pub empty short
+    · obtain ⟨events, ls, lt, _⟩ := fresh_direct_matched left right pub empty short
       exact ⟨events, _, _, ls, lt⟩
   · by_cases smaller : fillCount s + (updateLengthWord s).toNat < 128
-    · obtain ⟨events, ls, lt⟩ := partial_refill_matched left right pub empty smaller
+    · obtain ⟨events, ls, lt, _⟩ := partial_refill_matched left right pub empty smaller
       exact ⟨events, _, _, ls, lt⟩
     · have enough := Nat.le_of_not_gt smaller
       by_cases aligned : ((afterSkip s).regs.get .rbp + BitVec.ofNat 64 (refillCount s)) &&& 7#64 = 0#64
-      · obtain ⟨events, outS, outT, ls, lt, _⟩ := aligned_refill_matched left right pub empty enough aligned
+      · obtain ⟨events, outS, outT, ls, lt, _, _⟩ := aligned_refill_matched left right pub empty enough aligned
         exact ⟨events, outS, outT, ls, lt⟩
-      · obtain ⟨events, ls, lt⟩ := unaligned_refill_matched left right pub empty enough aligned
+      · obtain ⟨events, ls, lt, _⟩ := unaligned_refill_matched left right pub empty enough aligned
         exact ⟨events, _, _, ls, lt⟩
 
 theorem scheduled_matched {base a b s t m n ex ey}

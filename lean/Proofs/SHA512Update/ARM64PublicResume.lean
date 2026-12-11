@@ -15,7 +15,7 @@ theorem partial_matched {base s t m n ex ey}
     (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
     (active : fill s ≠ 0#64) (short : (fill s).toNat + (messageCount s).toNat < 128) :
     ∃ events, LinkedReplay s events (finish (afterRefill s)) ∧ LinkedReplay t events (finish (afterRefill t)) ∧
-      OrdinaryABI s (finish (afterRefill s)) ∧ OrdinaryABI t (finish (afterRefill t)) := by
+      OrdinaryABI s (finish (afterRefill s)) ∧ OrdinaryABI t (finish (afterRefill t)) ∧ events.length ≤ 5 * refillCount s + 60 := by
   have activeT : fill t ≠ 0#64 := by rw [← pub.filled]; exact active
   have x := described_replays a.opening a.descriptor
   have y := described_replays b.opening b.descriptor
@@ -27,8 +27,8 @@ theorem partial_matched {base s t m n ex ey}
     (congrArg (Crypto.SHA512OneShot.ARM64.CopyGrants (refillStarted (described t))) sameN).mpr ct
   have atS : (described s).pc = base + 64#64 := by rw [x.cursor, if_neg active]
   have atT : (described t).pc = base + 64#64 := by rw [y.cursor, if_neg activeT]
-  obtain ⟨_, pS, pT, _⟩ := prefix_matched a.opening b.opening pub
-  obtain ⟨_, rs, rt, samePC⟩ := refill_matched p atS atT x.live y.live x.text y.text cs grantsT
+  obtain ⟨_, pS, pT, prefixCost⟩ := prefix_matched a.opening b.opening pub
+  obtain ⟨_, rs, rt, samePC, copyCost⟩ := refill_matched p atS atT x.live y.live x.text y.text cs grantsT
   have rt' : LinkedReplay (described t) _ (afterRefill t) := sameN ▸ rt
   have samePC' : (afterRefill s).pc = (afterRefill t).pc :=
     samePC.trans (congrArg (fun k => (refillRouted (described t) k).pc) sameN)
@@ -60,11 +60,13 @@ theorem partial_matched {base s t m n ex ey}
   have textT := rt'.keepsCode y.text
   have liveS := rsView.status.trans x.live
   have liveT := rtView.status.trans y.live
-  obtain ⟨_, ss, ts, _⟩ := return_matched savedS savedT atReturn atReturnT textS textT liveS liveT a.live b.live
+  obtain ⟨_, ss, ts, retCost⟩ := return_matched savedS savedT atReturn atReturnT textS textT liveS liveT a.live b.live
     pub.stack pub.link
-  exact ⟨_, (pS.append rs).append ss, (pT.append rt').append ts,
+  refine ⟨_, (pS.append rs).append ss, (pT.append rt').append ts,
     (return_exact atReturn liveS a.live textS savedS).2.2,
-    (return_exact atReturnT liveT b.live textT savedT).2.2⟩
+    (return_exact atReturnT liveT b.live textT savedT).2.2, ?_⟩
+  simp only [List.length_append]
+  omega
 
 theorem alignment_matched {base s t}
     (ps : s.pc = base + 140#64) (pt : t.pc = base + 140#64)
@@ -72,7 +74,7 @@ theorem alignment_matched {base s t}
     (cs : (program base).CodeLoaded s.mem) (ct : (program base).CodeLoaded t.mem)
     (sp : s.sp = t.sp) (src : s.readReg64 .x20 = t.readReg64 .x20) :
     ∃ events, LinkedReplay s events (runDecoded alignmentGate s) ∧
-      LinkedReplay t events (runDecoded alignmentGate t) := by
+      LinkedReplay t events (runDecoded alignmentGate t) ∧ events.length ≤ 2 := by
   have es := alignment_effect s
   have et := alignment_effect t
   obtain ⟨_, a⟩ := fragment_replay alignment_checked ps cs (es.2.2.2.2.trans ls)
@@ -83,7 +85,7 @@ theorem alignment_matched {base s t}
     rw [ps, pt, sp, src]
   have forms := linkLocal (checkStraightLine_permitted alignment_checked)
   exact ⟨_, LinkedReplay.from a forms, (a.decoded_events.trans (same.trans b.decoded_events.symm)).symm ▸
-    LinkedReplay.from b forms⟩
+    LinkedReplay.from b forms, a.event_count.trans_le (by decide +kernel)⟩
 
 theorem refill_resume_matched {base s t m n ex ey}
     (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
@@ -92,7 +94,7 @@ theorem refill_resume_matched {base s t m n ex ey}
     let v := refillAlignedState t (refillCount t)
     ∃ events, LinkedReplay s events u ∧ LinkedReplay t events v ∧ UnalignedPublic u v ∧
       u.pc = base + 140#64 ∧ v.pc = base + 140#64 ∧ u.status = .Running ∧ v.status = .Running ∧
-      (program base).CodeLoaded u.mem ∧ (program base).CodeLoaded v.mem := by
+      (program base).CodeLoaded u.mem ∧ (program base).CodeLoaded v.mem ∧ events.length ≤ 5 * refillCount s + 16100 := by
   have activeT : fill t ≠ 0#64 := by rw [← pub.filled]; exact active
   have completeT : 128 ≤ (fill t).toNat + (messageCount t).toNat := by rw [← pub.filled, ← pub.length]; exact complete
   have x := described_replays a.opening a.descriptor
@@ -103,8 +105,8 @@ theorem refill_resume_matched {base s t m n ex ey}
   have sameN := refill_count_matched pub
   have grantsT : Crypto.SHA512OneShot.ARM64.CopyGrants (refillStarted (described t)) (refillCount s) :=
     (congrArg (Crypto.SHA512OneShot.ARM64.CopyGrants (refillStarted (described t))) sameN).mpr pb.copy
-  obtain ⟨_, ps, pt, _⟩ := prefix_matched a.opening b.opening pub
-  obtain ⟨_, rs, rt, _⟩ := refill_matched pubD pa.pc pb.pc pa.live pb.live pa.text pb.text pa.copy grantsT
+  obtain ⟨_, ps, pt, prefixCost⟩ := prefix_matched a.opening b.opening pub
+  obtain ⟨_, rs, rt, _, refillCost⟩ := refill_matched pubD pa.pc pb.pc pa.live pb.live pa.text pb.text pa.copy grantsT
   have rt' : LinkedReplay (described t) _ (afterRefill t) := sameN ▸ rt
   obtain ⟨_, gateS, liveS⟩ := full_refill_to_call pa.pc pa.live pa.text pa.copy pa.complete
   obtain ⟨_, gateT, liveT⟩ := full_refill_to_call pb.pc pb.live pb.text pb.copy pb.complete
@@ -112,7 +114,7 @@ theorem refill_resume_matched {base s t m n ex ey}
   have subT := BufferSite.refill.subcall pb.buffer gateT liveT
   have ra := refill_view (described s) (refillCount s) pa.copy
   have rb := refill_view (described t) (refillCount t) pb.copy
-  obtain ⟨_, ss, ts, _, _⟩ := BufferSite.refill.matched gateS gateT liveS liveT
+  obtain ⟨_, ss, ts, _, _, coreCost⟩ := BufferSite.refill.matched gateS gateT liveS liveT
     (rs.keepsCode x.text) (rt'.keepsCode y.text) (ra.stack.trans (pubD.stack.trans rb.stack.symm))
     (ra.context.trans (pubD.context.trans rb.context.symm)) subS subT
   obtain ⟨_, _, aPC, aLive, aCode, aSP, aCtx, aSrc, aLen⟩ := full_refill_resume pa
@@ -122,6 +124,8 @@ theorem refill_resume_matched {base s t m n ex ey}
       aSrc.trans ((congrArg₂ (fun p k : Word => p + k) pubD.source (congrArg (BitVec.ofNat 64) sameN)).trans bSrc.symm),
       aCtx.trans (pubD.context.trans bCtx.symm),
       aLen.trans ((congrArg₂ (fun p k : Word => p - k) pubD.length (congrArg (BitVec.ofNat 64) sameN)).trans bLen.symm)⟩
-  exact ⟨_, (ps.append rs).append ss, (pt.append rt').append ts, same, aPC, bPC, aLive, bLive, aCode, bCode⟩
+  refine ⟨_, (ps.append rs).append ss, (pt.append rt').append ts, same, aPC, bPC, aLive, bLive, aCode, bCode, ?_⟩
+  simp only [List.length_append]
+  omega
 
 end Crypto.SHA512Update.ARM64

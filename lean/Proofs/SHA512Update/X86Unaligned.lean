@@ -216,11 +216,11 @@ theorem unaligned_prefix_matched {base a b s t}
     (readyS : UnalignedEntrance s) (readyT : UnalignedEntrance t) (same : UnalignedPublic s t)
     (n : Nat) (bound : n ≤ 128) :
     ∃ code events, MachineSeedReplay seedDecode update base a s code events (unalignedPrefix s n) ∧
-      MachineSeedReplay seedDecode update base b t code events (unalignedPrefix t n) := by
+      MachineSeedReplay seedDecode update base b t code events (unalignedPrefix t n) ∧ events.length ≤ 16 * n := by
   induction n with
-  | zero => exact ⟨[], [], .nil _, .nil _⟩
+  | zero => exact ⟨[], [], .nil _, .nil _, by simp⟩
   | succ i ih =>
-    obtain ⟨_, _, pastS, pastT⟩ := ih (by omega)
+    obtain ⟨_, _, pastS, pastT, cost⟩ := ih (by omega)
     let u := unalignedPrefix s i
     let v := unalignedPrefix t i
     have U := unaligned_prefix_effect s readyS.index readyS.live readyS.back readyS.disjoint i (by omega)
@@ -230,7 +230,14 @@ theorem unaligned_prefix_matched {base a b s t}
         U.preserve .rbp (by decide) (by decide), V.preserve .rbp (by decide) (by decide), same.source,
         U.preserve .rdi (by decide) (by decide), V.preserve .rdi (by decide) (by decide), same.dest,
         U.index, V.index]
-    obtain ⟨_, runS, runT⟩ := seedReplay_matched (ps i (by omega)) (pt i (by omega)) obs
-    exact ⟨_, _, seedReplay_append pastS runS, seedReplay_append pastT runT⟩
+    have runS := seedReplay_observed (ps i (by omega))
+    have runT := obs.symm ▸ seedReplay_observed (pt i (by omega))
+    refine ⟨_, _, seedReplay_append pastS runS, seedReplay_append pastT runT, ?_⟩
+    simp only [List.length_append]
+    have : (blockObservation unalignedByte (unalignedPrefix s i)).length ≤ 16 := by
+      rw [unaligned_byte_events u U.live]
+      change 5 ≤ 16
+      decide +kernel
+    omega
 
 end Crypto.SHA512Update.X86_64

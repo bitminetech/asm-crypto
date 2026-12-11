@@ -46,8 +46,8 @@ theorem tail_return_matched {root a b entryS entryT s t n}
     (endS : ReturnPlacement (root + 176#64) a entryS (tailCopied s n))
     (endT : ReturnPlacement (root + 176#64) b entryT (tailCopied t n))
     (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) (same : SlowPublic s t) :
-    ∃ es, UpdateReplay root a s es (tailReturned s n) ∧ UpdateReplay root b t es (tailReturned t n) := by
-  obtain ⟨args, argS, argT, _⟩ := matchedFragment (updateFetch root) left.args right.args (tail_args_observed ls lt pc)
+    ∃ es, UpdateReplay root a s es (tailReturned s n) ∧ UpdateReplay root b t es (tailReturned t n) ∧ es.length ≤ 16 * n + 40 := by
+  obtain ⟨args, argS, argT, argsCost⟩ := matchedFragment (updateFetch root) left.args right.args (tail_args_observed ls lt pc)
   change UpdateReplay root a s args (tailCopyStart s) at argS
   change UpdateReplay root b t args (tailCopyStart t) at argT
   have x : UpdateCopyArgsView s (tailCopyStart s) := updateCopyArgs_effect s ls
@@ -57,7 +57,7 @@ theorem tail_return_matched {root a b entryS entryT s t n}
   have dest := x.dest.trans ((congrArg (· + 72#64) same.context).trans y.dest.symm)
   have ps : TailCopyPlacement (root + 176#64) a (tailCopyStart s) n := ⟨left.test, left.data, left.back⟩
   have pt : TailCopyPlacement (root + 176#64) b (tailCopyStart t) n := ⟨right.test, right.data, right.back⟩
-  obtain ⟨_, ev, cs, ct, _⟩ := Crypto.SHA512Blocks.X86_64.Caller.copyDone_linkedReplayPublic_count
+  obtain ⟨_, ev, cs, ct, copyCost⟩ := Crypto.SHA512Blocks.X86_64.Caller.copyDone_linkedReplayPublic_count
     n ps pt readyS readyT ⟨copyPC, ptr, dest⟩
   have copyS : UpdateReplay root a (tailCopyStart s) ev (tailCopied s n) :=
     UpdateReplay.fromScalar (routine := .update) (updateFetch root) cs
@@ -73,16 +73,19 @@ theorem tail_return_matched {root a b entryS entryT s t n}
   have outSP : (tailCopied s n).regs.get .rsp = (tailCopied t n).regs.get .rsp := by
     unfold tailCopied
     rw [xs.registers, yt.registers, cx.stack, cy.stack, x.stack, y.stack, same.stack]
-  obtain ⟨_, rs, rt⟩ := return_matched endS endT xs.live yt.live outPC outSP
-  exact ⟨_, (argS.append copyS).append rs, (argT.append copyT).append rt⟩
+  obtain ⟨_, rs, rt, retCost⟩ := return_matched endS endT xs.live yt.live outPC outSP
+  refine ⟨_, (argS.append copyS).append rs, (argT.append copyT).append rt, ?_⟩
+  simp only [List.length_append, argsCost]
+  have : updateCopyArgsCode.length ≤ 8 := by decide +kernel
+  omega
 
 theorem slow_exit_matched {root a b entryS entryT s t n}
     (left : SlowFinish root a entryS s n) (right : SlowFinish root b entryT t n) (same : SlowPublic s t) :
     ∃ es, UpdateReplay root a s es (tailReturned (slowExit s) n) ∧
-      UpdateReplay root b t es (tailReturned (slowExit t) n) := by
+      UpdateReplay root b t es (tailReturned (slowExit t) n) ∧ es.length ≤ 16 * n + 48 := by
   obtain ⟨px, regsS, _, liveS⟩ := slow_gate_tail left.live left.pc left.small left.jump
   obtain ⟨py, regsT, _, liveT⟩ := slow_gate_tail right.live right.pc right.small right.jump
-  obtain ⟨_, gs, gt, _⟩ := matchedFragment (updateFetch root) left.gate right.gate
+  obtain ⟨_, gs, gt, gateCost⟩ := matchedFragment (updateFetch root) left.gate right.gate
     (slow_gate_observed left.live right.live (left.pc.trans right.pc.symm))
   have p : SlowPublic (slowExit s) (slowExit t) := by
     unfold slowExit
@@ -90,8 +93,11 @@ theorem slow_exit_matched {root a b entryS entryT s t n}
     · rw [regsS, regsT]; exact same.source
     · rw [regsS, regsT]; exact same.context
     · rw [regsS, regsT]; exact same.stack
-  obtain ⟨_, rs, rt⟩ := tail_return_matched left.tail right.tail left.input right.input left.close right.close
+  obtain ⟨_, rs, rt, tailCost⟩ := tail_return_matched left.tail right.tail left.input right.input left.close right.close
     liveS liveT (px.trans py.symm) p
-  exact ⟨_, gs.append rs, gt.append rt⟩
+  refine ⟨_, gs.append rs, gt.append rt, ?_⟩
+  simp only [List.length_append, gateCost]
+  have : slowGate.length ≤ 8 := by decide +kernel
+  omega
 
 end Crypto.SHA512Update.X86_64

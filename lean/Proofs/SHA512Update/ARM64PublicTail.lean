@@ -71,6 +71,14 @@ theorem return_matched {base a b s t}
 private theorem tail_args_checked : checkStraightLine program 180 updateTailArgsCode = true := by decide +kernel
 
 set_option maxRecDepth 8192 in
+theorem seedCopyCost (n : Nat) : (seedCopyCode n).length = n * 5 := by
+  induction n with
+  | zero => rfl
+  | succ i ih =>
+    rw [seedCopyCode, List.length_append, ih]
+    have : (seedCopyTest ++ Crypto.SHA512Block.ARM64.seedCopyByte).length = 5 := rfl
+    omega
+
 theorem tail_matched {base a b s t n}
     (one : UpdateTailGrants a s n) (two : UpdateTailGrants b t n)
     (pcS : s.pc = base + 180#64) (pcT : t.pc = base + 180#64)
@@ -80,11 +88,11 @@ theorem tail_matched {base a b s t n}
     (stack : a.sp = b.sp) (link : a.readReg64 .lr = b.readReg64 .lr)
     (sp : s.sp = t.sp) (src : s.readReg64 .x20 = t.readReg64 .x20)
     (ctx : s.readReg64 .x19 = t.readReg64 .x19) :
-    ∃ events, LinkedReplay s events (updateReturned s n) ∧ LinkedReplay t events (updateReturned t n) := by
+    ∃ events, LinkedReplay s events (updateReturned s n) ∧ LinkedReplay t events (updateReturned t n) ∧ events.length ≤ 5 * n + 40 := by
   let args := runDecoded updateTailArgsCode
   obtain ⟨_, viewS, startS, activeS⟩ := updateTailArguments s pcS codeS liveS
   obtain ⟨_, viewT, startT, activeT⟩ := updateTailArguments t pcT codeT liveT
-  obtain ⟨_, argsS, argsT, equalSP, _⟩ := publicArgs_trace tail_args_checked (by decide +kernel) (by decide +kernel)
+  obtain ⟨_, argsS, argsT, equalSP, argCost⟩ := publicArgs_trace tail_args_checked (by decide +kernel) (by decide +kernel)
     pcS pcT codeS codeT activeS activeT sp
   obtain ⟨_, cs, ct⟩ := updateTail_tracePublic n one.copy two.copy startS startT
     (argsS.keepsCode codeS) (argsT.keepsCode codeT) activeS activeT equalSP
@@ -112,8 +120,11 @@ theorem tail_matched {base a b s t n}
       exact g.words i
   obtain ⟨pcA, copiedA, gs⟩ := copied s one startS activeS
   obtain ⟨pcB, copiedB, gt⟩ := copied t two startT activeT
-  obtain ⟨_, es, et, _⟩ := return_matched gs gt pcA pcB (left.keepsCode codeS) (right.keepsCode codeT)
+  obtain ⟨_, es, et, returnCost⟩ := return_matched gs gt pcA pcB (left.keepsCode codeS) (right.keepsCode codeT)
     copiedA copiedB liveA liveB stack link
-  exact ⟨_, left.append es, right.append et⟩
+  refine ⟨_, left.append es, right.append et, ?_⟩
+  simp only [List.length_append, argCost, cs.event_count, seedCopyCost]
+  have : updateTailArgsCode.length + seedCopyTest.length ≤ 8 := by decide +kernel
+  omega
 
 end Crypto.SHA512Update.ARM64

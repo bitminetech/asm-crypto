@@ -72,28 +72,28 @@ theorem refill_gate_matched {root a b s t}
     (right : RepairedUpdateAccess (root + 176#64) b t refillGate)
     (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
     ∃ events, UpdateReplay root a s events (run refillGate s) ∧
-      UpdateReplay root b t events (run refillGate t) := by
+      UpdateReplay root b t events (run refillGate t) ∧ events.length = refillGate.length := by
   have obs : blockObservation refillGate s = blockObservation refillGate t := by
     simp [refillGate, refillCompare, refillChoice, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
       Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
       Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, step, Cpu.stopped, ls, lt,
       wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.setRip, Cpu.setFlags, pc]
-  obtain ⟨es, l, r, _⟩ := matchedFragment (updateFetch root) left right obs
-  exact ⟨es, l, r⟩
+  obtain ⟨es, l, r, count⟩ := matchedFragment (updateFetch root) left right obs
+  exact ⟨es, l, r, count⟩
 
 theorem alignment_gate_matched {root a b s t}
     (left : RepairedUpdateAccess (root + 176#64) a s alignmentGate)
     (right : RepairedUpdateAccess (root + 176#64) b t alignmentGate)
     (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
     ∃ events, UpdateReplay root a s events (run alignmentGate s) ∧
-      UpdateReplay root b t events (run alignmentGate t) := by
+      UpdateReplay root b t events (run alignmentGate t) ∧ events.length = alignmentGate.length := by
   have obs : blockObservation alignmentGate s = blockObservation alignmentGate t := by
     simp [alignmentGate, alignmentTest, alignmentChoice, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
       Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
       Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, step, Cpu.stopped, ls, lt,
       wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, pc]
-  obtain ⟨es, l, r, _⟩ := matchedFragment (updateFetch root) left right obs
-  exact ⟨es, l, r⟩
+  obtain ⟨es, l, r, count⟩ := matchedFragment (updateFetch root) left right obs
+  exact ⟨es, l, r, count⟩
 
 private theorem copyData_preserves {s : Cpu} (live : s.ms = none) (r : GPR)
     (a : r ≠ .rax) (b : r ≠ .rbp) (c : r ≠ .rdi) (d : r ≠ .rcx) :
@@ -250,7 +250,7 @@ private theorem refill_setup_pair {root a b s t}
     (left : RefillSetupPlacement root a s) (right : RefillSetupPlacement root b t)
     (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
     ∃ events, UpdateReplay root a s events (refillCopyStart s) ∧
-      UpdateReplay root b t events (refillCopyStart t) := by
+      UpdateReplay root b t events (refillCopyStart t) ∧ events.length ≤ 16 := by
   have prePC : (refillPrefix s).rip = (refillPrefix t).rip := by
     simp only [refillPrefix, compare_room s ls, compare_room t lt, pc]
   have selS : refillSelected s = run (refillSetup.take 4) s := rfl
@@ -270,34 +270,39 @@ private theorem refill_setup_pair {root a b s t}
       Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
       Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, step, Cpu.stopped, sl, tl,
       Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.setFlags, selPC]
-  obtain ⟨_, p, q, _⟩ := matchedFragment (updateFetch root) left.front right.front pre
-  obtain ⟨_, u, v, _⟩ := matchedFragment (updateFetch root) left.back right.back suf
+  obtain ⟨_, p, q, pf⟩ := matchedFragment (updateFetch root) left.front right.front pre
+  obtain ⟨_, u, v, pb⟩ := matchedFragment (updateFetch root) left.back right.back suf
   have selection := right.select
   rw [← prePC] at selection
-  exact ⟨_, (p.append left.select).append u, (q.append selection).append v⟩
+  refine ⟨_, (p.append left.select).append u, (q.append selection).append v, ?_⟩
+  simp only [List.length_append, List.length_cons, List.length_nil, pf, pb]
+  decide +kernel
 
 theorem refill_routed_matched {root a b s t n}
     (left : RefillCopyPlacement root a s n) (right : RefillCopyPlacement root b t n)
     (source : s.regs.get .rbp = t.regs.get .rbp) (ctx : s.regs.get .rbx = t.regs.get .rbx)
     (fill : s.regs.get .r13 = t.regs.get .r13) :
     ∃ events, UpdateReplay root a s events (refillGateDone s n) ∧
-      UpdateReplay root b t events (refillGateDone t n) := by
+      UpdateReplay root b t events (refillGateDone t n) ∧ events.length ≤ 16 * n + 40 := by
   have pc := left.pc.trans right.pc.symm
-  obtain ⟨_, l, r⟩ := refill_setup_pair left.setup right.setup left.live right.live pc
+  obtain ⟨_, l, r, setupCost⟩ := refill_setup_pair left.setup right.setup left.live right.live pc
   have x : RefillResult s (refillCopyStart s) := refill_effect s left.live
   have y : RefillResult t (refillCopyStart t) := refill_effect t right.live
   have line := x.cursor.trans ((congrArg (· + 26#64) pc).trans y.cursor.symm)
   have src := x.source.trans (source.trans y.source.symm)
   have dst := x.dest.trans ((congrArg₂ (fun a b => a + 72#64 + b) ctx fill).trans y.dest.symm)
-  obtain ⟨_, es, cs, ct⟩ := refill_copy_matched n left.copy right.copy left.input right.input ⟨line, src, dst⟩
+  obtain ⟨_, es, cs, ct, copyCost⟩ := Crypto.SHA512Blocks.X86_64.Caller.copyDone_linkedReplayPublic_count n left.copy right.copy left.input right.input ⟨line, src, dst⟩
   have ls : UpdateReplay root a (refillCopyStart s) es (refillCopyDone s n) :=
     UpdateReplay.fromScalar (routine := .update) (updateFetch root) cs
   have lt : UpdateReplay root b (refillCopyStart t) es (refillCopyDone t n) :=
     UpdateReplay.fromScalar (routine := .update) (updateFetch root) ct
   obtain ⟨sf, sp⟩ := refill_copy_effect left
   obtain ⟨tf, tp⟩ := refill_copy_effect right
-  obtain ⟨_, js, jt⟩ := refill_gate_matched left.gate right.gate sf.live tf.live (sp.trans tp.symm)
-  exact ⟨_, (l.append ls).append js, (r.append lt).append jt⟩
+  obtain ⟨_, js, jt, gateCost⟩ := refill_gate_matched left.gate right.gate sf.live tf.live (sp.trans tp.symm)
+  refine ⟨_, (l.append ls).append js, (r.append lt).append jt, ?_⟩
+  simp only [List.length_append, gateCost]
+  have : refillGate.length ≤ 8 := by decide +kernel
+  omega
 
 def refillCompressor (s : Cpu) (n : Nat) := BufferSite.refill.enter (refillGateDone s n)
 def refillResume (s : Cpu) (n : Nat) := returned 1 (refillCompressor s n)
@@ -341,19 +346,22 @@ theorem full_refill_matched {root a b s t n} (left : FullRefill root a s n) (rig
     (sp : s.regs.get .rsp = t.regs.get .rsp) (fill : s.regs.get .r13 = t.regs.get .r13) :
     ∃ events, UpdateReplay root a s events (refillAligned s n) ∧ UpdateReplay root b t events (refillAligned t n) ∧
       CompressorResult (refillCompressor s n) (refillResume s n) (argumentBlocks (snapshot (refillCompressor s n) 1#64)) ∧
-      CompressorResult (refillCompressor t n) (refillResume t n) (argumentBlocks (snapshot (refillCompressor t n) 1#64)) := by
-  obtain ⟨_, bs, bt⟩ := refill_routed_matched left.refill right.refill source ctx fill
+      CompressorResult (refillCompressor t n) (refillResume t n) (argumentBlocks (snapshot (refillCompressor t n) 1#64)) ∧ events.length ≤ 16 * n + 10100 := by
+  obtain ⟨_, bs, bt, copyCost⟩ := refill_routed_matched left.refill right.refill source ctx fill
   obtain ⟨l, _⟩ := refill_routed_effect left.refill
   obtain ⟨r, _⟩ := refill_routed_effect right.refill
   have frame := l.stack.trans (sp.trans r.stack.symm)
   have dest := l.context.trans (ctx.trans r.context.symm)
-  obtain ⟨e, ls, lt, _, cS, cT⟩ := BufferSite.refill.compression_matched left.compressor right.compressor frame dest
+  obtain ⟨e, ls, lt, coreCost, cS, cT⟩ := BufferSite.refill.compression_matched left.compressor right.compressor frame dest
   change UpdateReplay root a (refillGateDone s n) e (refillResume s n) at ls
   change UpdateReplay root b (refillGateDone t n) e (refillResume t n) at lt
   obtain ⟨lx, lp⟩ := full_refill_resume_effect left
   obtain ⟨rx, rp⟩ := full_refill_resume_effect right
-  obtain ⟨_, rs, rt⟩ := alignment_gate_matched left.route right.route lx.live rx.live (lp.trans rp.symm)
-  exact ⟨_, (bs.append ls).append rs, (bt.append lt).append rt, cS, cT⟩
+  obtain ⟨_, rs, rt, routeCost⟩ := alignment_gate_matched left.route right.route lx.live rx.live (lp.trans rp.symm)
+  refine ⟨_, (bs.append ls).append rs, (bt.append lt).append rt, cS, cT, ?_⟩
+  simp only [List.length_append, routeCost]
+  have : alignmentGate.length ≤ 15 := by decide +kernel
+  omega
 
 theorem full_refill_route_effect {root rights s n} (g : FullRefill root rights s n) :
     FullRefillResult s (refillAligned s n) n ∧
@@ -384,7 +392,7 @@ theorem partial_refill_returns {root a b startS startT s t n}
     (sp : s.regs.get .rsp = t.regs.get .rsp) (fill : s.regs.get .r13 = t.regs.get .r13) :
     let outS := finish (refillGateDone s n)
     let outT := finish (refillGateDone t n)
-    ∃ events, UpdateReplay root a s events outS ∧ UpdateReplay root b t events outT ∧
+    ∃ events, UpdateReplay root a s events outS ∧ UpdateReplay root b t events outT ∧ events.length ≤ 16 * n + 56 ∧
       ReturnResult startS (refillGateDone s n) outS ∧ ReturnResult startT (refillGateDone t n) outT ∧
       (∀ i < n, outS.mem.read (s.regs.get .rbx + 72#64 + s.regs.get .r13 + BitVec.ofNat 64 i) =
         s.mem.read (s.regs.get .rbp + BitVec.ofNat 64 i)) ∧
@@ -392,16 +400,18 @@ theorem partial_refill_returns {root a b startS startT s t n}
       (∀ i < n, outT.mem.read (t.regs.get .rbx + 72#64 + t.regs.get .r13 + BitVec.ofNat 64 i) =
         t.mem.read (t.regs.get .rbp + BitVec.ofNat 64 i)) ∧
       (∀ p, n ≤ (p - (t.regs.get .rbx + 72#64 + t.regs.get .r13)).toNat → outT.mem.read p = t.mem.read p) := by
-  obtain ⟨_, copyS, copyT⟩ := refill_routed_matched left.refill right.refill source ctx fill
+  obtain ⟨_, copyS, copyT, copyCost⟩ := refill_routed_matched left.refill right.refill source ctx fill
   obtain ⟨ls, lp⟩ := refill_routed_effect left.refill
   obtain ⟨rt, rp⟩ := refill_routed_effect right.refill
   rw [if_pos left.underfilled] at lp
   rw [if_pos right.underfilled] at rp
   have frame := ls.stack.trans (sp.trans rt.stack.symm)
-  obtain ⟨_, rs, tt⟩ := return_matched left.close right.close ls.live rt.live (lp.trans rp.symm) frame
+  obtain ⟨_, rs, tt, retCost⟩ := return_matched left.close right.close ls.live rt.live (lp.trans rp.symm) frame
   have sAbi := (return_exact left.close ls.live).2
   have tAbi := (return_exact right.close rt.live).2
-  refine ⟨_, copyS.append rs, copyT.append tt, sAbi, tAbi, ?_, ?_, ?_, ?_⟩
+  refine ⟨_, copyS.append rs, copyT.append tt, ?_, sAbi, tAbi, ?_, ?_, ?_, ?_⟩
+  · simp only [List.length_append]
+    omega
   · intro i hi
     rw [sAbi.memory]
     exact ls.copied i hi

@@ -60,7 +60,7 @@ theorem full_refill_unaligned_returns {base : Word} {s : Arm64.State} {refill : 
     change (program base).CodeLoaded (runDecoded alignmentGate q).mem
     rw [effect.2.2.2.1]
     exact refillText
-  obtain ⟨_, rounds, _, _⟩ :=
+  obtain ⟨_, rounds, _, _, _⟩ :=
     unaligned_rounds_matched (n / 128) (show UnalignedPublic r r from ⟨rfl, rfl, rfl, rfl⟩)
       steps steps live live
   have afterPC : after.pc = base + 240#64 := by

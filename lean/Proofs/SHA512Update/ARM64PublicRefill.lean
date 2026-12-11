@@ -57,7 +57,7 @@ theorem refill_matched {base s t n} (pub : RefillPublic s t)
     (cs : (program base).CodeLoaded s.mem) (ct : (program base).CodeLoaded t.mem)
     (a : CopyGrants (refillStarted s) n) (b : CopyGrants (refillStarted t) n) :
     ∃ events, LinkedReplay s events (refillRouted s n) ∧ LinkedReplay t events (refillRouted t n) ∧
-      (refillRouted s n).pc = (refillRouted t n).pc := by
+      (refillRouted s n).pc = (refillRouted t n).pc ∧ events.length ≤ 5 * n + 12 := by
   have x := refill_effect s
   have y := refill_effect t
   have liveS := x.status.trans ls
@@ -118,7 +118,10 @@ theorem refill_matched {base s t n} (pub : RefillPublic s t)
     unfold branchEvents
     rw [atS, atT, sameSP]
   have allow := linkLocal (checkStraightLine_permitted refill_gate_checked)
-  exact ⟨_, left.append (LinkedReplay.from gs allow), right.append
-    ((gs.decoded_events.trans (same.trans gt.decoded_events.symm)).symm ▸ LinkedReplay.from gt allow), samePC⟩
+  refine ⟨_, left.append (LinkedReplay.from gs allow), right.append
+    ((gs.decoded_events.trans (same.trans gt.decoded_events.symm)).symm ▸ LinkedReplay.from gt allow), samePC, ?_⟩
+  simp only [List.length_append, argsS.event_count, ss.event_count, gs.event_count, seedCopyCost]
+  have : refillSetup.length + seedCopyTest.length + refillGate.length ≤ 12 := by decide +kernel
+  omega
 
 end Crypto.SHA512Update.ARM64

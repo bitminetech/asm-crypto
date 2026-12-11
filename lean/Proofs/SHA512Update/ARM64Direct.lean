@@ -36,7 +36,7 @@ theorem no_buffer_direct {base : Word} {entry : Arm64.State}
     gate.count.trans (congrArg (fun x : Word => x >>> (7 : Nat)) pre.remaining)
   have run := gate.status.trans pre.live
   have image := step.keepsCode pre.text
-  obtain ⟨_, a, _, expect, _⟩ := direct_matched pc pc run run image image rfl rfl rfl rfl
+  obtain ⟨_, a, _, expect, _, _⟩ := direct_matched pc pc run run image image rfl rfl rfl rfl
     aligned aligned writable writable borrow borrow
   have effect := direct_effect s pc aligned writable
   have path : LinkedPath entry (returned (fullEntry s) (s.readReg64 .x2).toNat) :=

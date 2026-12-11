@@ -219,7 +219,7 @@ set_option maxRecDepth 4096 in
 theorem SlowSite.next {base : Word} {entry s : Arm64.State} {message : ByteList} {offset : Nat}
     (site : SlowSite base entry s message offset) (step : UnalignedStepGrants base s) :
     SlowSite base entry (unalignedNext s) message (offset + 128) := by
-  obtain ⟨events, ran, _⟩ := unaligned_step_matched step step ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨events, ran, _, _⟩ := unaligned_step_matched step step ⟨rfl, rfl, rfl, rfl⟩
   have view := unaligned_step_result step
   refine ⟨site.path.trans ⟨events, ran⟩, view.pc, finishes_running ran, view.stack.trans site.stack,
     view.context.trans site.context, ?_, ?_⟩
