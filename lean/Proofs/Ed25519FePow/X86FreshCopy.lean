@@ -10,23 +10,23 @@ open Crypto.ARM64.Imported (write64_cells_outside bv_add_sub_add_left)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
 open Crypto.X25519.Add.X86_64 (memoryWords)
 
-def transferWord (src dst : Val) (dstReg : GPR) (storeLen : Nat) : List Instr :=
-  [⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := src}), 5⟩,
+def transferWordFrom (srcReg : GPR) (src dst : Val) (dstReg : GPR) (loadLen storeLen : Nat) : List Instr :=
+  [⟨.mov .q (.reg .rax) (.mem {base := some srcReg, disp := src}), loadLen⟩,
    ⟨.mov .q (.mem {base := some dstReg, disp := dst}) (.reg .rax), storeLen⟩]
 
-theorem transferWord_effect (s : Cpu) (src dst : Val) (dstReg : GPR) (storeLen : Nat)
+theorem transferWordFrom_effect (s : Cpu) (srcReg : GPR) (src dst : Val) (dstReg : GPR) (loadLen storeLen : Nat)
     (other : dstReg ≠ .rax) (live : s.ms = none) :
-    let t := execute (transferWord src dst dstReg storeLen) s
+    let t := execute (transferWordFrom srcReg src dst dstReg loadLen storeLen) s
     t = {s with
-      regs := s.regs.set .rax (s.mem.readSize .q (s.regs.get .rsp + src)),
-      mem := s.mem.writeSize .q (s.regs.get dstReg + dst) (s.mem.readSize .q (s.regs.get .rsp + src)),
-      rip := s.rip + 5#64 + BitVec.ofNat 64 storeLen} := by
-  let read : Instr := ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := src}), 5⟩
+      regs := s.regs.set .rax (s.mem.readSize .q (s.regs.get srcReg + src)),
+      mem := s.mem.writeSize .q (s.regs.get dstReg + dst) (s.mem.readSize .q (s.regs.get srcReg + src)),
+      rip := s.rip + BitVec.ofNat 64 loadLen + BitVec.ofNat 64 storeLen} := by
+  let read : Instr := ⟨.mov .q (.reg .rax) (.mem {base := some srcReg, disp := src}), loadLen⟩
   let write : Instr := ⟨.mov .q (.mem {base := some dstReg, disp := dst}) (.reg .rax), storeLen⟩
   have load :
       step read s = {s with
-        regs := s.regs.set .rax (s.mem.readSize .q (s.regs.get .rsp + src)),
-        rip := s.rip + 5#64} := by
+        regs := s.regs.set .rax (s.mem.readSize .q (s.regs.get srcReg + src)),
+        rip := s.rip + BitVec.ofNat 64 loadLen} := by
     dsimp only [read]
     rw [ step_mov_reg_mem _ _ _ live rfl]
     simp [Value.writeView_q, Ea.addr, Ea.offset]
@@ -35,6 +35,18 @@ theorem transferWord_effect (s : Cpu) (src dst : Val) (dstReg : GPR) (storeLen :
   dsimp only [write]
   rw [ step_mov_mem_reg _ _ _ liveLoad rfl, load]
   simp [Cpu.getReg, Value.trunc_q, Ea.addr, Ea.offset, Regs.get_set_same, Regs.get_set_ne, Ne.symm other]
+
+abbrev transferWord (src dst : Val) (dstReg : GPR) (storeLen : Nat) :=
+  transferWordFrom .rsp src dst dstReg 5 storeLen
+
+theorem transferWord_effect (s : Cpu) (src dst : Val) (dstReg : GPR) (storeLen : Nat)
+    (other : dstReg ≠ .rax) (live : s.ms = none) :
+    let t := execute (transferWord src dst dstReg storeLen) s
+    t = {s with
+      regs := s.regs.set .rax (s.mem.readSize .q (s.regs.get .rsp + src)),
+      mem := s.mem.writeSize .q (s.regs.get dstReg + dst) (s.mem.readSize .q (s.regs.get .rsp + src)),
+      rip := s.rip + 5#64 + BitVec.ofNat 64 storeLen} :=
+  transferWordFrom_effect s .rsp src dst dstReg 5 storeLen other live
 
 private theorem source_word_preserved (m : Mem) (sp v : Val) (i j : Fin 4) :
     (m.writeSize .q (sp + BitVec.ofNat 64 (32 + 8 * i.val)) v).readSize .q

@@ -102,16 +102,16 @@ theorem productJoin_path {base : Val} (c : Call base) (s : Cpu)
   exact fragment_path (off := 156) (ops := [powerProductJoin]) (by decide +kernel)
     pc text c.wrapperCode ⟨⟨[], rfl, by simp⟩, trivial⟩ (finish.trans live)
 
-private theorem transfer_grants {a : Authority} (s : Cpu) (src dst : Val) (dstReg : GPR) (len : Nat)
+theorem transfer_from_grants {a : Authority} (s : Cpu) (srcReg : GPR) (src dst : Val) (dstReg : GPR) (loadLen len : Nat)
     (other : dstReg ≠ .rax) (live : s.ms = none)
-    (read : DataPermitted a ⟨false, s.regs.get .rsp + src, 8⟩)
+    (read : DataPermitted a ⟨false, s.regs.get srcReg + src, 8⟩)
     (write : DataPermitted a ⟨true, s.regs.get dstReg + dst, 8⟩) :
-    DataGrants a (transferWord src dst dstReg len) s := by
-  let first : Instr := ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := src}), 5⟩
+    DataGrants a (transferWordFrom srcReg src dst dstReg loadLen len) s := by
+  let first : Instr := ⟨.mov .q (.reg .rax) (.mem {base := some srcReg, disp := src}), loadLen⟩
   have unchanged : (step first s).regs.get dstReg = s.regs.get dstReg := by
     dsimp only [first]
     rw [step_mov_reg_mem _ _ _ live rfl, Regs.get_set_ne _ _ _ _ (Ne.symm other)]
-  refine ⟨⟨[⟨false, s.regs.get .rsp + src, 8⟩], ?_, ?_⟩,
+  refine ⟨⟨[⟨false, s.regs.get srcReg + src, 8⟩], ?_, ?_⟩,
     ⟨[⟨true, s.regs.get dstReg + dst, 8⟩], ?_, ?_⟩, trivial⟩
   · simp [Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
       Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, Ea.addr, Ea.offset]
@@ -130,7 +130,7 @@ private theorem transfer_local_grants {base : Val} (c : Call base) (s : Cpu) (li
     (stack : s.regs.get .rsp = localStack c.cpu) (src dst : Nat)
     (srcFits : 80 + src + 8 ≤ 232) (dstFits : 80 + dst + 8 ≤ 232) :
     DataGrants c.auth (transferWord (BitVec.ofNat 64 src) (BitVec.ofNat 64 dst) .rsp 5) s := by
-  apply transfer_grants _ _ _ _ _ (by decide) live <;> rw [stack, localStack, BitVec.add_assoc]
+  apply transfer_from_grants _ _ _ _ _ _ _ (by decide) live <;> rw [stack, localStack, BitVec.add_assoc]
   · change DataPermitted c.auth ⟨false, (stackArea c.cpu).base + (BitVec.ofNat 64 80 + BitVec.ofNat 64 src), 8⟩
     rw [← BitVec.ofNat_add]
     exact c.stackData false (80 + src) 8 srcFits
