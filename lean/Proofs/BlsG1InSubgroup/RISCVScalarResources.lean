@@ -31,7 +31,7 @@ theorem scalar_resources_of_geometry {base : Crypto.RISCV64.Addr} {original s ch
     (codeAligned : base.toNat % 8 = 0)
     (scalarRead : Readable s.mem (scalarLiteral base))
     (scalarApart : (fullStack original).Disjoint (scalarLiteral base))
-    (loaded : Loaded (imagesAt child) s.mem) (grants : ImageGrants child child)
+    (loaded : Loaded (imagesAt child) child.mem) (grants : ImageGrants child child)
     (literal : EntryLiteral child) (children : EntryChildCode child)
     (literalApart : (fullStack original).Disjoint (entryLiteral child))
     (poolApart : ∀ op, (fullStack original).Disjoint
@@ -51,7 +51,7 @@ theorem scalar_resources_of_geometry {base : Crypto.RISCV64.Addr} {original s ch
     scalarApart stack.aligned stack.inputAligned codeAligned
   have output := scalar_output_resources stack.position launch stack.valid rd wr windows alignment.2.2.1
     literalApart poolApart oneApart codeApart
-  exact ⟨launch.memory.symm ▸ loaded, grants,
+  exact ⟨loaded, grants,
     (scalar_stack_bookkeeping stack.position launch stack.valid rd wr).1,
     alignment.1, alignment.2.2.2, resources, literal, output, children⟩
 
