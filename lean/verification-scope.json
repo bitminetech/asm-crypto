@@ -2349,22 +2349,98 @@
         "theorems": {
           "crypto_sha512_init": "Crypto.SHA512.X86_64.sha512_init.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_init"
+        ],
+        "statement_modules": {
+          "crypto_sha512_init": "lean/Proofs/SHA512/ARM64InitEqual.lean"
+        },
+        "theorems": {
+          "crypto_sha512_init": "Crypto.SHA512.ARM64.sha512_init.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_init"
+        ],
+        "statement_modules": {
+          "crypto_sha512_init": "lean/Proofs/SHA512/X86InitEqual.lean"
+        },
+        "theorems": {
+          "crypto_sha512_init": "Crypto.SHA512.X86_64.sha512_init.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_init"
+        ],
+        "statement_modules": {
+          "crypto_sha512_init": "lean/Proofs/SHA512/ARM64InitEqual.lean"
+        },
+        "theorems": {
+          "crypto_sha512_init": "Crypto.SHA512.ARM64.sha512_init.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_init"
+        ],
+        "statement_modules": {
+          "crypto_sha512_init": "lean/Proofs/SHA512/X86InitEqual.lean"
+        },
+        "theorems": {
+          "crypto_sha512_init": "Crypto.SHA512.X86_64.sha512_init.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_init"
+        ],
+        "statement_modules": {
+          "crypto_sha512_init": "lean/Proofs/SHA512/ARM64InitEqual.lean"
+        },
+        "theorems": {
+          "crypto_sha512_init": "Crypto.SHA512.ARM64.sha512_init.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_init"
+        ],
+        "statement_modules": {
+          "crypto_sha512_init": "lean/Proofs/SHA512/X86InitEqual.lean"
+        },
+        "theorems": {
+          "crypto_sha512_init": "Crypto.SHA512.X86_64.sha512_init.equal"
+        }
       }
     },
     "reference": {
       "standard_section": "FIPS 180-4 \u00a75.3.5",
-      "entry": "Crypto.Reference.sha512Init",
+      "entry": "EthLib.Cryptography.Hash.Sha512.initial",
       "modules": [
         "lean/Reference/SHA512.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "iv": "EthLib.Cryptography.Hash.Sha512.IV",
+      "repository": "https://github.com/ethereum/EthLib",
+      "commit": "24168b5eb7ed5064adc2e5b028c88eab796b14fe"
     },
     "image": "lean/Models/SHA512InitImage.lean",
     "artifact_check": "tests/runner/check_sha512_init_linked_images.py",
     "runtime_binding": "The loader establishes the checked code and IV ranges. The caller grants the ABI, independent 200-byte state extent and 72-byte write scope. Concurrent execution respects the borrowed regions.",
     "expected_manifest_variable": "SHA512_INIT_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "SHA512_INIT_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-sha512-init.json"
+    "checked_targets_evidence": "build/verification/checked-equal-sha512-init.json",
+    "expected_statement": "tests/runner/lean/ExpectedSHA512Init.lean"
   },
   "x25519_cswap_equal": {
     "proof_id": "equal",

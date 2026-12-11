@@ -1,4 +1,6 @@
+import Proofs.SHA512.InitNoRead
 import Proofs.SHA512.RISCV64Replay
+import Proofs.BlsFpSqrt.ARMStandardRestricted
 import Proofs.SHA512.InitIV
 import Proofs.RISCV64.Generated.SailSHA512InitDecode
 import Proofs.Poly1305.RISCV64SailSchedule
@@ -43,12 +45,10 @@ structure Invocation (base : Addr) where
   ivExtent : (ivRegion cpu).Valid
   stateCode : (stateRegion cpu).Disjoint (codeRegion base)
   stateIV : (stateRegion cpu).Disjoint (ivRegion cpu)
-  stateAccess : ∀ p, (stateRegion cpu).Contains p → cpu.mem.canRead p 1 = true ∨ cpu.mem.canWrite p 1 = true
   executable : cpu.mem.canExec base 82 = true
   writable : ∀ p, (writtenRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   ivReadable : ∀ p, (ivRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   ivBytes : ∀ j : Fin 64, cpu.mem.read8 (pool cpu + BitVec.ofNat 64 j.val) = RISCV64IV[j.val]!.toBitVec
-  permissions : ScopedPermissions (initScope base cpu) cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (initScope base c.cpu).protected
@@ -103,7 +103,7 @@ private theorem Invocation.readReference {base : Addr} (c : Invocation base) (i 
   exact read_iv _ _ (fun j => by rw [c.ivBytes, target_iv_bytes.2]) i
 
 structure InitResult {base : Addr} (c : Invocation base) (out : CPU) : Prop where
-  words : ∀ i : Fin 8, out.mem.read64 (buffer c.cpu + BitVec.ofNat 64 (8 * i.val)) = derivedIV i
+  words : ∀ i : Fin 8, out.mem.read64 (buffer c.cpu + BitVec.ofNat 64 (8 * i.val)) = (EthLib.Cryptography.Hash.Sha512.IV.get i).toBitVec
   count : out.mem.read64 (buffer c.cpu + 64#64) = 0#64
   status : out.reg 10#5 = 0#64
   returns : out.pc = c.cpu.reg 1#5
@@ -121,21 +121,91 @@ private theorem Invocation.codeHeld {base : Addr} (c : Invocation base) (i : Nat
     (initScope base c.cpu).protected (base + BitVec.ofNat 64 i) :=
   .inl (.inl (caller_region_contains_offset _ c.codeExtent i hi))
 
+open Crypto.BlsFpSqrt.ARM64.Restricted
+  (restrictMem restricted_read8 restricted_read restricted_write restricted_exec restricted_scope)
+
+private noncomputable def borrowedCPU {base : Addr} (c : Invocation base) : CPU :=
+  c.cpu.write (restrictMem (initScope base c.cpu) c.cpu.mem)
+
+private noncomputable def borrowedCall {base : Addr} (c : Invocation base) : Invocation base where
+  cpu := borrowedCPU c
+  pc := c.pc
+  code := by simpa only [borrowedCPU, CPU.write, loaded, restricted_read8] using c.code
+  baseAligned := c.baseAligned
+  stackAligned := c.stackAligned
+  stateAligned := c.stateAligned
+  returnAligned := c.returnAligned
+  stateExtent := c.stateExtent
+  codeExtent := c.codeExtent
+  ivExtent := c.ivExtent
+  stateCode := c.stateCode
+  stateIV := c.stateIV
+  executable := (restricted_exec c.codeHeld).trans c.executable
+  writable p hit := (restricted_write (fun i hi => by
+    have zero : i = 0 := by omega
+    simpa [zero] using hit)).trans (c.writable p hit)
+  ivReadable p hit := (restricted_read (fun i hi => by
+    have zero : i = 0 := by omega
+    simpa [zero] using (show (initScope base c.cpu).protected p from .inl (.inr (.inl hit))))).trans
+    (c.ivReadable p hit)
+  ivBytes i := (restricted_read8 _ _ _).trans (c.ivBytes i)
+
 def observations (s : CPU) (mid : List (List Access)) := startEvents s ++ mid ++ endEvents s
 
 attribute [local irreducible] rvRun
+
+
+private noncomputable def maskedCPU {base : Addr} (c : Invocation base) : CPU :=
+  c.cpu.write (maskStateReads (stateRegion c.cpu) c.cpu.mem)
+
+private noncomputable def maskedCall {base : Addr} (c : Invocation base) : Invocation base where
+  cpu := maskedCPU c
+  pc := c.pc
+  code := by simpa only [maskedCPU, CPU.write, loaded, mask_read8] using c.code
+  baseAligned := c.baseAligned
+  executable := (mask_canExec _ _ _ _).trans c.executable
+  stackAligned := c.stackAligned
+  stateAligned := c.stateAligned
+  returnAligned := c.returnAligned
+  stateExtent := c.stateExtent
+  codeExtent := c.codeExtent
+  ivExtent := c.ivExtent
+  stateIV := c.stateIV
+  writable p hit := (mask_canWrite _ _ _ _).trans (c.writable p hit)
+  ivReadable p hit := (mask_byteRead (fun inState => c.stateIV p ⟨inState, hit⟩)).trans (c.ivReadable p hit)
+  ivBytes i := (mask_read8 _ _ _).trans (c.ivBytes i)
+  stateCode := c.stateCode
+
+def NoStateReads {base : Addr} (c : Invocation base) (events : List (List Access)) : Prop :=
+  ∀ e ∈ events, ∀ address width, Access.read address width ∈ e →
+    ∀ j < width.bytes, ¬(stateRegion c.cpu).Contains (address + BitVec.ofNat 64 j)
 
 set_option maxRecDepth 8192 in
 private theorem scheduledInit {base : Addr} (c : Invocation base) (env : c.Environment) :
     ∃ out mid, Replay RISCV64Code base (middleEntry c.cpu) middleCode mid (finishEntry c.cpu) ∧
       ScheduledExecution RISCV64Code base env.schedule 0 c.cpu rvOps (observations c.cpu mid) out ∧
       (observations c.cpu mid).length ≤ 21 ∧ InitResult c out ∧
-      ∀ e ∈ observations c.cpu mid, ∀ a ∈ e, CallAccess (initScope base c.cpu) (memoryEvent a) := by
+      (∀ e ∈ observations c.cpu mid, ∀ a ∈ e, CallAccess (initScope base c.cpu) (memoryEvent a)) ∧
+      NoStateReads c (observations c.cpu mid) := by
   obtain ⟨mid, middle, full⟩ := path c.cpu c.pc c.code c.grants
   have effect := rv_effect c.cpu c.operands
   dsimp only at effect
   generalize rvRun c.cpu = serial at full effect
-  have accesses := full.borrowed_accesses c.permissions
+  let view := borrowedCall c
+  obtain ⟨viewMid, viewMiddle, viewFull⟩ := path view.cpu view.pc view.code view.grants
+  have observed : observations c.cpu mid = observations view.cpu viewMid :=
+    trace middle viewMiddle rfl rfl rfl rfl
+  have accesses : ∀ e ∈ observations c.cpu mid, ∀ a ∈ e,
+      CallAccess (initScope base c.cpu) (memoryEvent a) := by
+    rw [observed]
+    exact viewFull.borrowed_accesses (restricted_scope _ _)
+  let masked := maskedCall c
+  obtain ⟨maskedMid, maskedMiddle, maskedRun⟩ := path masked.cpu masked.pc masked.code masked.grants
+  have observedReads : observations c.cpu mid = observations masked.cpu maskedMid :=
+    trace middle maskedMiddle rfl rfl rfl rfl
+  have noRead : NoStateReads c (observations c.cpu mid) := by
+    rw [observedReads]
+    exact rv_noDataRead maskedRun (mask_noRead _ _)
   have code (i : Nat) (inside : i < byteLength RISCV64Code) : (initScope base c.cpu).protected (base + BitVec.ofNat 64 i) := by
     have length : byteLength RISCV64Code = 80 := by decide +kernel
     exact c.codeHeld i (by omega)
@@ -150,7 +220,7 @@ private theorem scheduledInit {base : Addr} (c : Invocation base) (env : c.Envir
     rw [agree, memory, writeWords_word _ _ _ _ _ i.isLt (by decide)]
   refine ⟨out, mid, middle, ran, ?_,
     ⟨?_, word 8, (reg _).trans status, same.pc.symm.trans (returns.trans (aligned_link _ c.returnAligned)),
-      fun r kept away => (reg r).trans (regs r kept away), ?_⟩, accesses⟩
+      fun r kept away => (reg r).trans (regs r kept away), ?_⟩, accesses, noRead⟩
   · have events := full.event_count
     change (observations c.cpu mid).length = rvOps.length at events
     rw [events]
@@ -158,7 +228,7 @@ private theorem scheduledInit {base : Addr} (c : Invocation base) (env : c.Envir
   · intro i
     exact (word ⟨i.val, by have := i.isLt; omega⟩).trans (by
       simp only [outputWord, if_pos i.isLt]
-      exact c.readReference i)
+      exact (c.readReference i).trans (Crypto.Reference.sha512InitialWord_eq_ethlib i))
   · intro p held outside
     refine (same.memory p held).symm.trans ?_
     rw [memory]
@@ -177,9 +247,10 @@ def specification : BorrowedNative where
   permittedEnvironment env tick state := env.permitted tick state
   result := InitResult
   stepBound := fun _ => 21
-  scheduled := fun {base} c env events out => ScheduledExecution RISCV64Code base env.schedule 0 c.cpu rvOps events out
+  scheduled := fun {base} c env events out =>
+    ScheduledExecution RISCV64Code base env.schedule 0 c.cpu rvOps events out ∧ NoStateReads c events
   costed := fun {base} c env _ events out cost =>
-    ScheduledExecution RISCV64Code base env.schedule 0 c.cpu rvOps events out ∧ cost = events.length
+    ScheduledExecution RISCV64Code base env.schedule 0 c.cpu rvOps events out ∧ NoStateReads c events ∧ cost = events.length
   samePublic a b := a.cpu.pc = b.cpu.pc ∧ a.cpu.reg 2#5 = b.cpu.reg 2#5 ∧
     buffer a.cpu = buffer b.cpu ∧ a.cpu.reg 1#5 = b.cpu.reg 1#5
 
@@ -190,20 +261,20 @@ def symbolicRequirements : Stateless.Requirements := specification.requirements
 theorem symbolicEqual : Stateless.Equal symbolicRequirements := by
   refine specification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base call env
-    obtain ⟨out, mid, _, native, bound, result, allowed⟩ := scheduledInit call env
-    refine ⟨out, _, native, bound, result, ?_⟩
+    obtain ⟨out, mid, _, native, bound, result, allowed, noRead⟩ := scheduledInit call env
+    refine ⟨out, _, ⟨native, noRead⟩, bound, result, ?_⟩
     intro e he a ha
     obtain ⟨aa, here, rfl⟩ := List.mem_map.mp ha
     exact allowed e he aa here
   · intro base a b envA envB same _
-    obtain ⟨outA, midA, runA, scheduledA, _, _, _⟩ := scheduledInit a envA
-    obtain ⟨outB, midB, runB, scheduledB, _, _, _⟩ := scheduledInit b envB
+    obtain ⟨outA, midA, runA, scheduledA, _, _, _, noReadA⟩ := scheduledInit a envA
+    obtain ⟨outB, midB, runB, scheduledB, _, _, _, noReadB⟩ := scheduledInit b envB
     have observed : observations a.cpu midA = observations b.cpu midB :=
       trace runA runB same.1 same.2.1 same.2.2.1 same.2.2.2
-    rw [← observed] at scheduledB
-    exact ⟨outA, outB, observations a.cpu midA, _, ⟨scheduledA, rfl⟩, ⟨scheduledB, rfl⟩⟩
+    rw [← observed] at scheduledB noReadB
+    exact ⟨outA, outB, observations a.cpu midA, _, ⟨scheduledA, noReadA, rfl⟩, ⟨scheduledB, noReadB, rfl⟩⟩
   · intro base c env profile events out cost h
-    exact h.1
+    exact ⟨h.1, h.2.1⟩
 
 structure SailEnvironment {base : Addr} (call : Invocation base) where
   legacy : call.Environment
@@ -223,7 +294,8 @@ def sailTransfer : SailTransfer specification where
     OpSchedule polyInstruction Op.width Op.step Op.accesses env.legacy.schedule 0 env.machine
       call.cpu events actual out ∧ StateAgrees actual out ∧ SystemRegistersAgree env.machine actual
   realize := by
-    intro base call env events out path
+    intro base call env events out admitted
+    have path := admitted.1
     have certify (m : Machine) (i : Nat) (profile : DecodeProfile m) (inside : i < RISCV64Code.length) :
         ChunkImageDecodeAt polyInstruction decodeChunk RISCV64Code m i := by
       apply sha512initDecodePart0 m profile i
@@ -231,7 +303,7 @@ def sailTransfer : SailTransfer specification where
       rw [same]
       exact List.mem_range.mpr inside
     have valid : (RISCV64Code.all fun bytes => (decodeChunk bytes).any validPoly) = true := by decide +kernel
-    obtain ⟨_, _, _, checked, _, _, allowed⟩ := scheduledInit call env.legacy
+    obtain ⟨_, _, _, checked, _, _, allowed, _⟩ := scheduledInit call env.legacy
     have observed := ScheduledExecution.events_eq path checked
     have facts := ScheduledExecution.placement path call.code env.placement (by
       intro i hi
@@ -244,7 +316,7 @@ def sailTransfer : SailTransfer specification where
 def requirements : Stateless.Requirements := sailTransfer.specification.requirements
 
 theorem equal : Stateless.Equal requirements :=
-  sailTransfer.equal symbolicEqual (fun _ => ()) (fun run => run.1)
+  sailTransfer.equal symbolicEqual (fun _ => ()) (fun run => ⟨run.1, run.2.1⟩)
 
 #print axioms equal
 end sha512_init

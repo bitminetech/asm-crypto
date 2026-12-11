@@ -12,9 +12,10 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_aes128_ctr_linked_images import object_text
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
 from check_keccak_linked_images import sha256
 from check_x86_sha256_artifacts import archive_binding
+from check_x25519_add_linked_images import macho_code_at, pe_code_at
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "lean/Models/SHA512InitImage.lean"
@@ -103,40 +104,70 @@ def recorded(source, name, kind):
     return bytes(int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})\b", match[1]))
 
 
-def check(build, nm="llvm-nm", root=ROOT, objdump="llvm-objdump", linker="ld.lld"):
+def check(build, nm="llvm-nm", root=ROOT, objdump="llvm-objdump", linker="ld.lld",
+          lld_link="lld-link", ld64="ld64.lld"):
     source = (root / IMAGE).read_text()
     report = {}
     with TemporaryDirectory() as temporary:
-        for isa, (name, _, size, _) in TARGETS.items():
+        for isa, (name, _, size, iv_offset) in TARGETS.items():
             expected = (recorded(source, name, "Code"), recorded(source, name, "IV"))
             require(tuple(map(len, expected)) == (size, 64), f"{isa}: recorded init image has wrong width")
             supported = ("linux",) if isa == "riscv64" else ("linux", "windows", "macos")
-            for os_name in supported:
-                target = f"{os_name}-{isa}"
-                directory = build / target
+            variants = ("",) if isa == "riscv64" else ("", "-sha")
+            for os_name, variant in ((os, suffix) for os in supported for suffix in variants):
+                target = f"{os_name}-{isa}{variant}"
+                directory = build / f"{os_name}-{isa}"
                 obj = directory / "sha512.o"
-                archive = (directory / "libasm-crypto.a").read_bytes()
+                archive_path = directory / f"libasm-crypto{variant}.a"
+                archive = archive_path.read_bytes()
                 obj_bytes = obj.read_bytes()
-                require(archive_object(archive, "sha512.o") == obj_bytes, f"{target}: SHA-512 archive member differs")
-                entry = (("_" if os_name == "macos" else "") + ENTRY).encode()
-                binding = archive_binding(os_name, archive, obj_bytes, entry, "sha512.o")
-                extra = {}
+                entry = ("_" if os_name == "macos" else "") + ENTRY
+                binding = archive_binding(os_name, archive, obj_bytes, entry.encode(), "sha512.o")
+                probe = Path(temporary) / target
+                runner = None
                 if os_name == "linux":
-                    runner = directory / "runner"
-                    start, actual = elf_image(runner, isa, nm)
-                    image = Path(temporary) / isa
-                    subprocess.run([linker, f"--entry={ENTRY}", "-Ttext=0x220000", obj, "-o", image],
-                                   check=True, capture_output=True)
-                    _, relinked = elf_image(image, isa, nm)
-                    require(relinked == expected, f"{target}: isolated relink differs from Lean")
-                    extra["runner_sha256"] = sha256(runner.read_bytes())
+                    runner = directory / f"runner{variant}"
+                    reader = lambda path: elf_image(path, isa, nm)
+                    args = [linker, f"--entry={entry}", "-Ttext=0x220000", "-o", probe, archive_path]
                 else:
-                    start, actual = native_image(obj, os_name, isa, nm, objdump)
-                require(actual == expected, f"{target}: SHA-512 init instructions or IV differ from Lean")
+                    _, object_image = native_image(obj, os_name, isa, nm, objdump)
+                    require(object_image == expected, f"{target}: normalized object instructions or IV differ")
+                    if os_name == "windows":
+                        runner = directory / f"runner{variant}.exe"
+                        machine = {"arm64": "arm64", "x86_64": "x64"}[isa]
+                        byte_reader = pe_code_at
+                        args = [lld_link, f"/machine:{machine}", f"/entry:{entry}", "/subsystem:console",
+                                "/nodefaultlib", "/timestamp:0", "/debug:dwarf", f"/out:{probe}", archive_path]
+                    else:
+                        byte_reader = macho_code_at
+                        args = [ld64, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
+                                "-no_uuid", "-e", entry, "-u", entry, "-o", probe, archive_path]
+
+                    def reader(path):
+                        start, _ = symbol(path, ENTRY, nm)
+                        return start, (byte_reader(path, isa, start, size, leaf=ENTRY),
+                                       byte_reader(path, isa, start + iv_offset, 64, leaf="SHA-512 IV"))
+
+                subprocess.run(args, check=True, capture_output=True)
+                probe_start, probe_image = reader(probe)
+                require(probe_image == expected, f"{target}: relinked SHA-512 init instructions or IV differ from Lean")
+                runner_report = {}
+                if runner is not None:
+                    start, actual = reader(runner)
+                    require(actual == expected, f"{target}: runner instructions or IV differ from Lean")
+                    runner_report = {"runner_entry_address": start, "runner_sha256": sha256(runner.read_bytes())}
+                suffix = {}
+                if isa == "riscv64":
+                    for label, path, start in (("relink", probe, probe_start), ("runner", runner,
+                                                   runner_report["runner_entry_address"])):
+                        raw = path.read_bytes()
+                        header = struct.unpack_from("<HHIQQQIHHHHHH", raw, 16)
+                        suffix[label + "_return_fetch_suffix"] = loaded(raw, header, start + size, 2).hex()
                 report[target] = {
-                    **extra, "entry_address": start, "archive_entry": binding,
+                    **runner_report, **suffix, "relink_entry_address": probe_start, "archive_entry": binding,
                     "archive_sha256": sha256(archive), "object_sha256": sha256(obj_bytes),
-                    "init_sha256": sha256(actual[0]), "iv_sha256": sha256(actual[1]),
+                    "relink_sha256": sha256(probe.read_bytes()), "iv_offset": iv_offset,
+                    "init_sha256": sha256(expected[0]), "iv_sha256": sha256(expected[1]),
                 }
     return report
 

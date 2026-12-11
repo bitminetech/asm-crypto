@@ -488,6 +488,7 @@ RECIPES = {
     ),
     "sha512-init": (
         "Proofs.SHA512Init",
+        "tests/runner/lean/ExpectedSHA512Init.lean",
         "tests/runner/lean/SHA512InitVectors.lean",
         "tests/runner/lean/CheckSHA512Init.lean",
     ),

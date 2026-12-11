@@ -13,7 +13,7 @@ import re
 import subprocess
 
 
-ROOTS = ("lean", "lean/Imports/ethlib", "lean/Models/SailPlatform")
+ROOTS = ("lean", "lean/Imports/ethlib", "lean/Imports/ethlib-sha512", "lean/Models/SailPlatform")
 EXTERNAL = frozenset(("Init", "Lean", "Std", "Lake", "LeanChecker", "Mathlib", "Batteries", "Aesop",
                       "Qq", "ProofWidgets", "Plausible", "ImportGraph", "LeanSearchClient", "Cli", "Sail", "X86",
                       "Arm64", "LeanRV64D"))

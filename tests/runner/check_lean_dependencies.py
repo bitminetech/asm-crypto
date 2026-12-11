@@ -44,6 +44,38 @@ def check(root, *, check_package_checkouts=True):
     report.append({"name": "EthLib", "commit": reference["commit"],
                    "url": reference["repository"], "path": reference["path"],
                    "files_sha256": files})
+    sha512_root = root / "lean/Imports/ethlib-sha512"
+    sha512_pins = {
+        "Sha512": "523ad74af6a694360593fc6554ce4e966487ed0e94d03b6c1d6ff375705ddfc7",
+        "Padding": "7db5e4a1a41ec11545c0a68626ae74dcc874dc93910c5610e6ba32886f4bbaad",
+    }
+    sha512_sources = {}
+    sha512_files = {}
+    for name, digest in sha512_pins.items():
+        path = sha512_root / "upstream" / (name + ".lean")
+        source = path.read_bytes()
+        if hashlib.sha256(source).hexdigest() != digest:
+            raise ValueError("imported EthLib SHA-512 source differs from the pin: " + name)
+        sha512_sources[name] = source
+        sha512_files[path.relative_to(root).as_posix()] = digest
+    sha512_generated = {
+        "Sha512": sha512_sources["Sha512"]
+            .replace(b"Hash.Padding\n", b"Hash.Sha512Padding\n")
+            .replace(b"  Padding.pad ", b"  Sha512Padding.pad "),
+        "Sha512Padding": sha512_sources["Padding"].replace(b"Hash.Padding", b"Hash.Sha512Padding"),
+    }
+    for name, expected in sha512_generated.items():
+        path = sha512_root / "EthLib/Cryptography/Hash" / (name + ".lean")
+        if path.read_bytes() != expected:
+            raise ValueError("EthLib SHA-512 import differs from the pinned source with Padding renamed: " + name)
+        sha512_files[path.relative_to(root).as_posix()] = hashlib.sha256(expected).hexdigest()
+    entries = list(sha512_root.rglob("*"))
+    if any(entry.is_symlink() for entry in [sha512_root, *entries]):
+        raise ValueError("symbolic links in the imported EthLib SHA-512 closure are not permitted")
+    if {entry.relative_to(root).as_posix() for entry in entries if entry.is_file()} != sha512_files.keys():
+        raise ValueError("the imported EthLib SHA-512 source closure contains unexpected files")
+    report.append({"name": "EthLib SHA-512", "commit": "24168b5eb7ed5064adc2e5b028c88eab796b14fe",
+                   "url": reference["repository"], "files_sha256": sha512_files})
     model_path = "lean/Imports/arm64"
     model_pin = "b0f729accbc21a0413e7ca4e1da43fa45b5f2e1b"
     model = root / model_path

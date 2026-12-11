@@ -1,4 +1,7 @@
+import Proofs.SHA512.InitNoRead
 import Proofs.SHA512.ARM64Effect
+import Proofs.KzgFrNeg.ARM64FPCR
+import Proofs.BlsFp12Mul.ARMBorrowView
 import Proofs.SHA512.InitIV
 import Proofs.AES128CTR.ARM64PublicFragment
 import Proofs.ARM64.ImportedABI
@@ -37,11 +40,9 @@ structure Invocation (base : Address) where
   ivExtent : (ivRegion cpu).Valid
   stateImage : (stateRegion cpu).Disjoint (imageRegion base)
   stateIV : (stateRegion cpu).Disjoint (ivRegion cpu)
-  stateAccess : ∀ p, (stateRegion cpu).Contains p → cpu.mem.canRead p 1 = true ∨ cpu.mem.canWrite p 1 = true
   writable : ∀ p, (writtenRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   ivReadable : ∀ p, (ivRegion cpu).Contains p → cpu.mem.canRead p 1 = true
   ivBytes : ∀ i : Fin 64, cpu.mem.read8 (pool cpu + BitVec.ofNat 64 i.val) = ARM64IV[i.val]!.toBitVec
-  permissions : ScopedPermissions (initScope base cpu) cpu.mem
 
 def Invocation.Environment {base : Address} (c : Invocation base) :=
   BorrowEnvironment (initScope base c.cpu) (fun _ => True)
@@ -76,8 +77,57 @@ private theorem Invocation.readReference {base : Address} (c : Invocation base) 
     readIV c.cpu i.val = derivedIV i :=
   read_iv _ _ c.ivBytes i
 
+open Crypto.BlsFp6Mul.RISCV64 (restrictMem restricted_read8 restricted_scope)
+open Crypto.BlsFp12Mul.ARM64 (code_view restrict_byte_read restrict_byte_write)
+
+private noncomputable def borrowedCPU {base : Address} (c : Invocation base) : Arm64.State :=
+  {c.cpu with mem := restrictMem (initScope base c.cpu) c.cpu.mem}
+
+private theorem borrowed_code {base : Address} (c : Invocation base) :
+    (initImage base).CodeLoaded (borrowedCPU c).mem := by
+  refine code_view c.code ?_
+  intro i hi
+  have length : (initImage base).code.length = 48 := by
+    change (initImage 0).code.length = 48
+    decide +kernel
+  rw [length] at hi
+  exact .inl (.inl (caller_region_contains_offset _ c.codeExtent i hi))
+
+private noncomputable def borrowedCall {base : Address} (c : Invocation base) : Invocation base where
+  cpu := borrowedCPU c
+  pc := c.pc
+  live := c.live
+  code := borrowed_code c
+  stackAligned := c.stackAligned
+  stateAligned := c.stateAligned
+  returnAligned := c.returnAligned
+  stateExtent := c.stateExtent
+  codeExtent := c.codeExtent
+  ivExtent := c.ivExtent
+  stateImage := c.stateImage
+  stateIV := c.stateIV
+  writable p hit := restrict_byte_write hit (c.writable p hit)
+  ivReadable p hit := restrict_byte_read (.inl (.inr (.inl hit))) (c.ivReadable p hit)
+  ivBytes i := (restricted_read8 _ _ _).trans (c.ivBytes i)
+
+attribute [local irreducible] armRun
+
+private theorem native_path {base : Address} (c : Invocation base) :
+    ∃ events, Replay (initImage base) c.cpu ARM64Ops events (armRun c.cpu) := by
+  simpa only [armRun] using fragment_replay arm64_decode (by simpa using c.pc) c.code
+    (by simpa only [armRun] using (arm_effect c.cpu c.operands).2.2.2.2.trans c.live)
+
+private theorem public_trace {base : Address} {a b : Arm64.State} {eventsA eventsB}
+    (runA : Replay (initImage base) a ARM64Ops eventsA (armRun a))
+    (runB : Replay (initImage base) b ARM64Ops eventsB (armRun b))
+    (same : PublicRegisters [0#5, 30#5] a b) : eventsA = eventsB := by
+  have shape : ARM64Ops = (.adr false .x9 0x878#64) :: ARM64Ops.drop 1 := by unfold ARM64Ops; rfl
+  rw [shape] at runA runB
+  exact (replay_public_after_transfer (outputs := [0#5, 9#5, 30#5])
+    runA runB same (by decide +kernel) (by decide +kernel) (by decide +kernel)).1
+
 structure InitResult {base : Address} (c : Invocation base) (out : Arm64.State) : Prop where
-  words : ∀ i : Fin 8, out.mem.read64 (buffer c.cpu + BitVec.ofNat 64 (8 * i.val)) = derivedIV i
+  words : ∀ i : Fin 8, out.mem.read64 (buffer c.cpu + BitVec.ofNat 64 (8 * i.val)) = (EthLib.Cryptography.Hash.Sha512.IV.get i).toBitVec
   count : out.mem.read64 (buffer c.cpu + 64#64) = 0#64
   status : out.readReg64 .x0 = 0#64
   returns : out.pc = c.cpu.readReg64 .lr
@@ -92,25 +142,61 @@ private theorem stateWordHeld {base : Address} (c : Invocation base) (i : Fin 9)
   rw [BitVec.add_assoc, ← BitVec.ofNat_add, ← written_base]
   exact caller_region_contains_offset _ c.writtenExtent _ (by change 8 * i.val + j.val < 72; have := i.isLt; have := j.isLt; omega)
 
-attribute [local irreducible] armRun
+
+private noncomputable def maskedCPU {base : Address} (c : Invocation base) : Arm64.State :=
+  {c.cpu with mem := maskStateReads (stateRegion c.cpu) c.cpu.mem}
+
+private noncomputable def maskedCall {base : Address} (c : Invocation base) : Invocation base where
+  cpu := maskedCPU c
+  pc := c.pc
+  code := mask_code c.code (fun i hi => by
+    have length : (initImage base).code.length = 48 := by
+      change (initImage 0).code.length = 48
+      decide +kernel
+    rw [length] at hi
+    exact fun hit => c.stateImage _ ⟨hit, caller_region_contains_offset _ c.codeExtent i hi⟩)
+  live := c.live
+  stackAligned := c.stackAligned
+  stateAligned := c.stateAligned
+  returnAligned := c.returnAligned
+  stateExtent := c.stateExtent
+  codeExtent := c.codeExtent
+  ivExtent := c.ivExtent
+  stateIV := c.stateIV
+  writable p hit := (mask_canWrite _ _ _ _).trans (c.writable p hit)
+  ivReadable p hit := (mask_byteRead (fun inState => c.stateIV p ⟨inState, hit⟩)).trans (c.ivReadable p hit)
+  ivBytes i := (mask_read8 _ _ _).trans (c.ivBytes i)
+  stateImage := c.stateImage
+
+def NoStateReads {base : Address} (c : Invocation base) (events : List InstructionObservation) : Prop :=
+  ∀ e ∈ events, ∀ a ∈ e.accesses, a.write = false →
+    ∀ j < a.bytes, ¬(stateRegion c.cpu).Contains (a.address + BitVec.ofNat 64 j)
 
 set_option maxRecDepth 8192 in
 private theorem scheduledInit {base : Address} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay (initImage base) c.cpu ARM64Ops events (armRun c.cpu) ∧
       ScheduledExecution (initImage base) env 0 c.cpu events out ∧
       events.length ≤ 12 ∧ InitResult c out ∧
-      ∀ e ∈ events, CallAccess (initScope base c.cpu) (observedAccessEvent e) := by
+      (∀ e ∈ events, CallAccess (initScope base c.cpu) (observedAccessEvent e)) ∧ NoStateReads c events := by
   have result := arm_effect c.cpu c.operands
   have frame := arm_frame c.cpu
-  have replay : ∃ events, Replay (initImage base) c.cpu ARM64Ops events (armRun c.cpu) :=
-    by
-      simpa only [armRun] using fragment_replay arm64_decode (by simpa using c.pc) c.code
-        (by simpa only [armRun] using result.2.2.2.2.trans c.live)
-  generalize armRun c.cpu = serial at replay result frame ⊢
-  obtain ⟨events, path⟩ := replay
-  obtain ⟨memory, status, returns, stack, live⟩ := result
+  obtain ⟨events, path⟩ := native_path c
+  obtain ⟨viewEvents, view⟩ := native_path (borrowedCall c)
+  have observed := public_trace path view ⟨rfl, rfl, fun _ _ => rfl⟩
   have allowed := checkStraightLine_permitted arm64_decode
-  obtain ⟨out, scheduled, registers, cells⟩ := path.scheduled allowed env c.permissions 0 c.cpu rfl (fun _ _ => rfl)
+  have owned : ∀ e ∈ events, CallAccess (initScope base c.cpu) (observedAccessEvent e) := by
+    rw [observed]
+    have scope := restricted_scope (initScope base c.cpu) c.cpu.mem
+    exact view.borrowed_accesses allowed ⟨scope.read, scope.exec, scope.write⟩
+  obtain ⟨maskEvents, maskRun⟩ := native_path (maskedCall c)
+  have sameReads := public_trace path maskRun ⟨rfl, rfl, fun _ _ => rfl⟩
+  have noRead : NoStateReads c events := by
+    rw [sameReads]
+    exact arm_noDataRead maskRun allowed (mask_noRead _ _)
+  generalize armRun c.cpu = serial at path result frame ⊢
+  obtain ⟨memory, status, returns, stack, live⟩ := result
+  obtain ⟨out, scheduled, registers, cells⟩ :=
+    Crypto.KzgFrNeg.ARM64.scheduleOwned path allowed env owned 0 c.cpu rfl (fun _ _ => rfl)
   have reg (r : Arm64.Reg) : out.readReg64 r = serial.readReg64 r := by
     simpa only [projection_read64] using (congrArg (fun s : Arm64.State => s.readReg64 r) registers).symm
   have word (i : Fin 9) : out.mem.read64 (buffer c.cpu + BitVec.ofNat 64 (8 * i.val)) = outputWord c.cpu i.val := by
@@ -121,11 +207,11 @@ private theorem scheduledInit {base : Address} (c : Invocation base) (env : c.En
   refine ⟨out, events, path, scheduled, by rw [path.event_count]; decide +kernel,
     ⟨?_, ?_, (reg _).trans status, (congrArg Arm64.State.pc registers).symm.trans returns,
       (congrArg Arm64.State.status registers).symm.trans (live.trans c.live), ?_, ?_⟩,
-    path.borrowed_accesses allowed c.permissions⟩
+    owned, noRead⟩
   · intro i
     exact (word ⟨i.val, by have := i.isLt; omega⟩).trans (by
       simp only [outputWord, if_pos i.isLt]
-      exact c.readReference i)
+      exact (c.readReference i).trans (Crypto.Reference.sha512InitialWord_eq_ethlib i))
   · exact word 8
   · refine ⟨?_, (congrArg Arm64.State.sp registers).symm.trans stack,
       (congrArg Arm64.State.vregs registers).symm.trans frame.vectors,
@@ -152,9 +238,10 @@ def specification : BorrowedNative where
   permittedEnvironment env tick state := env.accesses tick state trivial
   result := InitResult
   stepBound := fun _ => 12
-  scheduled := fun {base} c env events out => ScheduledExecution (initImage base) env 0 c.cpu events out
+  scheduled := fun {base} c env events out =>
+    ScheduledExecution (initImage base) env 0 c.cpu events out ∧ NoStateReads c events
   costed := fun {base} c env _ events out cost =>
-    ScheduledExecution (initImage base) env 0 c.cpu events out ∧ cost = events.length
+    ScheduledExecution (initImage base) env 0 c.cpu events out ∧ NoStateReads c events ∧ cost = events.length
   samePublic a b := PublicRegisters [0#5, 30#5] a.cpu b.cpu
 
 namespace sha512_init
@@ -165,19 +252,24 @@ set_option maxRecDepth 8192 in
 theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ => ()) ?_
   · intro base call env
-    obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduledInit call env
-    exact ⟨out, events, native, bound, result, fun e he a ha => (List.mem_singleton.mp ha).symm ▸ allowed e he⟩
+    obtain ⟨out, events, _, native, bound, result, allowed, noRead⟩ := scheduledInit call env
+    exact ⟨out, events, ⟨native, noRead⟩, bound, result, fun e he a ha => (List.mem_singleton.mp ha).symm ▸ allowed e he⟩
   · intro base a b envA envB same _
-    obtain ⟨outA, eventsA, runA, scheduledA, _, _, _⟩ := scheduledInit a envA
-    obtain ⟨outB, eventsB, runB, scheduledB, _, _, _⟩ := scheduledInit b envB
-    have shape : ARM64Ops = (.adr false .x9 0x878#64) :: ARM64Ops.drop 1 := by unfold ARM64Ops; rfl
-    rw [shape] at runA runB
-    have observed := (replay_public_after_transfer (outputs := [0#5, 9#5, 30#5])
-      runA runB same (by decide +kernel) (by decide +kernel) (by decide +kernel)).1
-    rw [← observed] at scheduledB
-    exact ⟨outA, outB, eventsA, eventsA.length, ⟨scheduledA, rfl⟩, ⟨scheduledB, rfl⟩⟩
+    obtain ⟨outA, eventsA, runA, scheduledA, _, _, _, noReadA⟩ := scheduledInit a envA
+    obtain ⟨outB, eventsB, runB, scheduledB, _, _, _, noReadB⟩ := scheduledInit b envB
+    have observed := public_trace runA runB same
+    rw [← observed] at scheduledB noReadB
+    exact ⟨outA, outB, eventsA, eventsA.length, ⟨scheduledA, noReadA, rfl⟩, ⟨scheduledB, noReadB, rfl⟩⟩
   · intro base c env profile events out cost run
-    exact run.1
+    exact ⟨run.1, run.2.1⟩
+
+open Crypto.KzgFrNeg.ARM64 (FramedExecution modelStep modelEnvironment framed_schedule)
+
+theorem referenceWithFPCR {base : Address} (c : Invocation base) (env : c.Environment) (fpcr : BitVec 32) :
+    ∃ out events, FramedExecution (initImage base) env modelStep (modelEnvironment env) 0
+        ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩ ∧ events.length ≤ 12 ∧ InitResult c out := by
+  obtain ⟨out, events, run, bound, result, _⟩ := equal.referenceAndSafety c env
+  exact ⟨out, events, framed_schedule run.1 fpcr, bound, result⟩
 
 #print axioms equal
 end sha512_init
