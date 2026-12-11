@@ -31,6 +31,13 @@ def powerSquareCopy : List Op := (List.range 4).flatMap fun i =>
 def exponentLatch : List NativeOp :=
   [op (.addi 9 9 (-1#64)) 2, .core (.core (.branchNonnegative 9#5 (-64#64)))]
 
+def decodeJoin (bytes : Array UInt8) : Option (BitVec 64) :=
+  if bytes = #[0x09, 0xa8] then some 18#64 else none
+
+def joinInstruction : Nat × LeanRV64D.instruction → Option (BitVec 64)
+  | (2, .C_J immediate) => some (immediate.signExtend 64 <<< 1)
+  | _ => none
+
 def powerReturnCode := callerLeave 96
 
 def powerSetup : List Op := callerEnter 96 ++
@@ -49,7 +56,7 @@ theorem power_decodes :
     (chunks 30 4).mapM decodeChunk = some squareCall ∧
     (chunks 34 7).mapM decodeNative = some exponentTest ∧
     (chunks 41 4).mapM decodeChunk = some productCall ∧
-    instructions[45]! = #[0x09, 0xa8] ∧
+    decodeJoin instructions[45]! = some 18#64 ∧
     (chunks 46 8).mapM decodeChunk = some powerSquareCopy ∧
     (chunks 54 2).mapM decodeNative = some exponentLatch ∧
     (chunks 56 8).mapM decodeChunk = some powerOutputCode ∧

@@ -415,6 +415,8 @@ def images(family):
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
         windows = (
             ("Entry", 0, 30, f"({chunks}.take 30)"),
+            ("SquareCall", 30, 34, f"(({chunks}.drop 30).take 4)"),
+            ("ProductCall", 41, 45, f"(({chunks}.drop 41).take 4)"),
             ("SquareCopy", 46, 54, f"(({chunks}.drop 46).take 8)"),
             ("Output", 56, 64, f"(({chunks}.drop 56).take 8)"),
             ("Status", 64, 65, f"(({chunks}.drop 64).take 1)"),
@@ -427,6 +429,24 @@ def images(family):
                 f"(fun idx => {legacy} {window}[idx]!)", "polyInstruction",
                 f"some (List.range {window}.length)", indexed=True,
             )
+        native = "Crypto.Ed25519.PublicKey.RISCV64"
+        for name, start, count in (("Probe", 34, 7), ("Latch", 54, 2)):
+            window = f"(({chunks}.drop {start}).take {count})"
+            yield Image(
+                f"Ed25519FePow{name}", ("Proofs.Ed25519FePow.RISCV64Code",),
+                data[start:start + count],
+                f"(ChunkImageDecodeAt {native}.nativeInstruction {native}.decodeNative {window})",
+                f"(fun idx => {native}.decodeNative {window}[idx]!)",
+                f"{native}.nativeInstruction", f"some (List.range {window}.length)", indexed=True,
+            )
+        namespace = "Crypto.Ed25519.FePow.RISCV64"
+        window = f"(({chunks}.drop 45).take 1)"
+        yield Image(
+            "Ed25519FePowJoin", ("Proofs.Ed25519FePow.RISCV64Code",),
+            data[45:46], f"(ChunkImageDecodeAt {namespace}.joinInstruction {namespace}.decodeJoin {window})",
+            f"(fun idx => {namespace}.decodeJoin {window}[idx]!)",
+            f"{namespace}.joinInstruction", f"some (List.range {window}.length)", indexed=True,
+        )
         return
     if family == "ed25519-scalar-reduce":
         chunks = "Crypto.Ed25519.ScalarReduceImage.RISCV64.instructions"
