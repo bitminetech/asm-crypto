@@ -42,15 +42,22 @@ private theorem lowThree_aligned {p : Addr} (h : p &&& 7#64 = 0#64) : p.toNat % 
 private theorem noCompression (state : Crypto.Reference.SHA512Block.State) :
     compressBlocks state [] = state := rfl
 
+structure AlignedTiming (base : Addr) (s : CPU) (message : Crypto.Reference.ByteList) : Prop where
+  gate : SegmentAccess skipBlocksImage skipBlocksCode (filledStage s) (progressedGate s)
+  dispatch : filledCount s ≠ 0#64 → Nonempty (DirectPlacement (progressedGate s))
+  tail : TailSite base s (alignedEnd s) message (refillCount s + filledBytes s) (filledResidual s)
+  length : (alignedEnd s).reg 18#5 = (filledStage s).reg 18#5
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
 set_option backward.isDefEq.respectTransparency true in
 attribute [local irreducible] returned filledStage described opened directTarget directPrepared segmentBytes compressBlocks in
-theorem CallerMemory.aligned_result {base s message extent}
+theorem CallerMemory.aligned_result_with_admission {base s message extent}
     (c : CallerMemory base s message extent) (active : fill s ≠ 0#64)
     (enough : 128 ≤ (fill s).toNat + message.bytes.size)
     (aligned : (s.reg 11#5 + BitVec.ofNat 64 (message.offset + refillCount s)) &&& 7#64 = 0#64)
     (fit : (readInput s.mem (s.reg 10#5)).count.toNat + message.bytes.size < 2^64) :
+    AlignedTiming base s message ∧ (
     let ctx := s.reg 10#5
     let input := readInput s.mem ctx
     let stage := alignedEnd s
@@ -59,7 +66,7 @@ theorem CallerMemory.aligned_result {base s message extent}
       ReturnResult s (tailEnd stage (filledResidual s)) out ∧
       StateMatches out.mem ctx (updateByteList input message fit).2 ∧
       (readInput out.mem ctx).chain = ethLibChain input message.bytes.data ∧
-      (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.cells p = s.mem.cells p) := by
+      (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.cells p = s.mem.cells p)) := by
   let initial := filledStage s
   let phase := progressedGate s
   let core := progressedCore s
@@ -113,6 +120,7 @@ theorem CallerMemory.aligned_result {base s message extent}
         exact src
       · rw [remain]
         exact filledResidual_word s
+    refine ⟨⟨gate, (fun h => (h empty).elim), (by simpa only [alignedEnd, if_pos empty] using site), (by simpa only [alignedEnd, if_pos empty] using remain)⟩, ?_⟩
     apply c.finish_filled site ⟨_, prefixPath⟩ stable active enough fit
     change (readInput phase.mem ctx).chain = compressBlocks
       (compressBlocks input.chain (readBlocks (pending input message.bytes.data) 1))
@@ -171,6 +179,7 @@ theorem CallerMemory.aligned_result {base s message extent}
         c.filled_saved stageSP keep⟩
       rw [stageLength]
       exact filledResidual_word s
+    refine ⟨⟨gate, (fun _ => ⟨dispatch⟩), (by simpa only [alignedEnd, if_neg empty] using tail), (by simpa only [alignedEnd, if_neg empty] using stageLength)⟩, ?_⟩
     apply c.finish_filled tail ⟨_, prefixPath.append suffix⟩ keep active enough fit
     have stateCapture : (snapshot core q).state = readBytes initial.mem ctx 64 := by
       change readBytes core.mem (core.reg 10#5) 64 = _
@@ -241,5 +250,21 @@ theorem CallerMemory.aligned_result {base s message extent}
     rw [digest, stateCapture, dataCapture]
     change compressBlocks (readInput initial.mem ctx).chain _ = _
     rw [reference]
+
+theorem CallerMemory.aligned_result {base s message extent}
+    (c : CallerMemory base s message extent) (active : fill s ≠ 0#64)
+    (enough : 128 ≤ (fill s).toNat + message.bytes.size)
+    (aligned : (s.reg 11#5 + BitVec.ofNat 64 (message.offset + refillCount s)) &&& 7#64 = 0#64)
+    (fit : (readInput s.mem (s.reg 10#5)).count.toNat + message.bytes.size < 2^64) :
+    let ctx := s.reg 10#5
+    let input := readInput s.mem ctx
+    let stage := alignedEnd s
+    let out := tailReturned stage (filledResidual s)
+    BorrowedPhase (updateScope base s extent).protected s out ∧
+      ReturnResult s (tailEnd stage (filledResidual s)) out ∧
+      StateMatches out.mem ctx (updateByteList input message fit).2 ∧
+      (readInput out.mem ctx).chain = ethLibChain input message.bytes.data ∧
+      (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.cells p = s.mem.cells p) :=
+  (c.aligned_result_with_admission active enough aligned fit).2
 
 end Crypto.SHA512Update.RISCV64

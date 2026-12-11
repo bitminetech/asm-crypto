@@ -3,6 +3,7 @@ import Proofs.SHA512Update.RISCV64SlowRounds
 namespace Crypto.SHA512Update.RISCV64
 
 open Crypto.RISCV64 (CPU Addr)
+open Crypto.SHA512Block.RISCV64 (SegmentAccess)
 open Crypto.SHA512Blocks.RISCV64.Caller (tailReturned tailEnd)
 open Crypto.Ed25519.PublicKey.RISCV64 (BorrowedPhase borrowedSegment_observed)
 open Crypto.SHA512Update.ARM64 (readInput StateMatches)
@@ -10,14 +11,19 @@ open Crypto.Reference.SHA512Update (ethLibChain updateByteList)
 
 def unalignedEnd (s : CPU) := slowExit (slowRounds (filledStage s) (filledCount s).toNat)
 
+structure UnalignedTiming (base : Addr) (s : CPU) (message : Crypto.Reference.ByteList) : Prop where
+  gate : SegmentAccess slowGateImage slowGate (slowRounds (filledStage s) (filledCount s).toNat) (unalignedEnd s)
+  tail : TailSite base s (unalignedEnd s) message (refillCount s + filledBytes s) (filledResidual s)
+
 set_option maxRecDepth 8192 in
 set_option backward.isDefEq.respectTransparency true in
 attribute [local irreducible] filledStage described opened slowRounds slowExit in
-theorem CallerMemory.unaligned_result {base s message extent}
+theorem CallerMemory.unaligned_result_with_admission {base s message extent}
     (c : CallerMemory base s message extent) (active : fill s ≠ 0#64)
     (enough : 128 ≤ (fill s).toNat + message.bytes.size)
     (unaligned : (s.reg 11#5 + BitVec.ofNat 64 (message.offset + refillCount s)) &&& 7#64 ≠ 0#64)
     (fit : (readInput s.mem (s.reg 10#5)).count.toNat + message.bytes.size < 2^64) :
+    UnalignedTiming base s message ∧ (
     let ctx := s.reg 10#5
     let input := readInput s.mem ctx
     let stage := unalignedEnd s
@@ -26,7 +32,7 @@ theorem CallerMemory.unaligned_result {base s message extent}
       ReturnResult s (tailEnd stage (filledResidual s)) out ∧
       StateMatches out.mem ctx (updateByteList input message fit).2 ∧
       (readInput out.mem ctx).chain = ethLibChain input message.bytes.data ∧
-      (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.cells p = s.mem.cells p) := by
+      (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.cells p = s.mem.cells p)) := by
   let q := (filledCount s).toNat
   let start := filledStage s
   let mid := slowRounds start q
@@ -73,6 +79,7 @@ theorem CallerMemory.unaligned_result {base s message extent}
       unfold phase unalignedEnd slowExit q; rfl
     have whole := path.append trace
     exact ⟨_, eq ▸ whole⟩
+  refine ⟨⟨(by simpa only [unalignedEnd, slowExit] using gate), tail⟩, ?_⟩
   apply c.finish_filled tail toExit stable active enough fit
   have hash : contextChain mid = (readInput mid.mem (s.reg 10#5)).chain := by
     unfold contextChain readInput
@@ -83,5 +90,21 @@ theorem CallerMemory.unaligned_result {base s message extent}
   change (readInput phase.mem (s.reg 10#5)).chain = _
   rw [show phase.mem = mid.mem from mem, ← hash, result.chain, before,
     (c.filled_reference active enough).2.2, c.filled_blocks active enough]
+
+theorem CallerMemory.unaligned_result {base s message extent}
+    (c : CallerMemory base s message extent) (active : fill s ≠ 0#64)
+    (enough : 128 ≤ (fill s).toNat + message.bytes.size)
+    (unaligned : (s.reg 11#5 + BitVec.ofNat 64 (message.offset + refillCount s)) &&& 7#64 ≠ 0#64)
+    (fit : (readInput s.mem (s.reg 10#5)).count.toNat + message.bytes.size < 2^64) :
+    let ctx := s.reg 10#5
+    let input := readInput s.mem ctx
+    let stage := unalignedEnd s
+    let out := tailReturned stage (filledResidual s)
+    BorrowedPhase (updateScope base s extent).protected s out ∧
+      ReturnResult s (tailEnd stage (filledResidual s)) out ∧
+      StateMatches out.mem ctx (updateByteList input message fit).2 ∧
+      (readInput out.mem ctx).chain = ethLibChain input message.bytes.data ∧
+      (∀ p, ¬ (updateScope base s extent).exclusive p → out.mem.cells p = s.mem.cells p) :=
+  (c.unaligned_result_with_admission active enough unaligned fit).2
 
 end Crypto.SHA512Update.RISCV64

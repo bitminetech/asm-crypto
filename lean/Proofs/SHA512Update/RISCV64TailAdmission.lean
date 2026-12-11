@@ -35,6 +35,7 @@ structure TailAdmission (entry phase : CPU) (count : Nat) : Prop where
   length : (tailStart phase).reg 6#5 = BitVec.ofNat 64 count
   apart : ∀ i < count, count ≤ ((tailStart phase).reg 9#5 + BitVec.ofNat 64 i - (tailStart phase).reg 7#5).toNat
   stack : (tailEnd phase count).reg 2#5 = entry.reg 2#5 - 112#64
+  cursor : (tailEnd phase count).pc = phase.pc + 28#64
   saved : ∀ i : Fin 13, (tailEnd phase count).mem.read64 ((tailEnd phase count).reg 2#5 + BitVec.ofNat 64 (8 * i.val)) =
     entry.reg (frameSlot i.val).register
 
@@ -153,26 +154,28 @@ theorem CallerMemory.tail_admission {base s phase message extent offset count ev
       rw [statSP, BitVec.add_assoc, ← BitVec.ofNat_add]
       exact memReads _ _ (path.keepsRead _ _ (c.stackRead _ (caller_region_contains_offset _ c.stack_valid _
         (by change 752 + j < 864; omega))))
-  refine ⟨⟨args, guard, move, placed, seedUpdateReturn_fromMemory restore⟩, byteCount, copy.separate, endSP, ?_⟩
-  intro i
-  rw [endSP, ← g.stack, ← g.saved i]
-  apply read64_eq_of_cells
-  intro j
-  let p := phase.reg 2#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
-  have onStack : (stackRegion s).Contains p := by
-    have atStack : phase.reg 2#5 = (stackRegion s).base + BitVec.ofNat 64 752 := by
-      rw [g.stack]
-      change s.reg 2#5 - 112#64 = s.reg 2#5 - 864#64 + 752#64
-      bv_omega
-    change (stackRegion s).Contains (phase.reg 2#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val)
-    rw [atStack, BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact caller_region_contains_offset _ c.stack_valid _ (by change 752 + (8 * i.val + j.val) < 864; have := i.isLt; have := j.isLt; omega)
-  change ending.mem.cells p = phase.mem.cells p
-  rw [endState, Crypto.RISCV64.memory_advance]
-  have h := result.outside p (by
-    rw [targetAt]
-    exact caller_outside_delta dst dv p
-      (fun inside => c.contextStack _ ⟨regionSlice_inside _ _ _ c.context_valid dstFit _ inside, onStack⟩))
-  exact h.trans (congrArg (fun m : Arm64.Memory => m.cells p) control.memory)
+  refine ⟨⟨args, guard, move, placed, seedUpdateReturn_fromMemory restore⟩, byteCount, copy.separate, endSP, ?_, ?_⟩
+  · rw [g.pc, endPC, BitVec.add_assoc]
+    rfl
+  · intro i
+    rw [endSP, ← g.stack, ← g.saved i]
+    apply read64_eq_of_cells
+    intro j
+    let p := phase.reg 2#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
+    have onStack : (stackRegion s).Contains p := by
+      have atStack : phase.reg 2#5 = (stackRegion s).base + BitVec.ofNat 64 752 := by
+        rw [g.stack]
+        change s.reg 2#5 - 112#64 = s.reg 2#5 - 864#64 + 752#64
+        bv_omega
+      change (stackRegion s).Contains (phase.reg 2#5 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val)
+      rw [atStack, BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact caller_region_contains_offset _ c.stack_valid _ (by change 752 + (8 * i.val + j.val) < 864; have := i.isLt; have := j.isLt; omega)
+    change ending.mem.cells p = phase.mem.cells p
+    rw [endState, Crypto.RISCV64.memory_advance]
+    have h := result.outside p (by
+      rw [targetAt]
+      exact caller_outside_delta dst dv p
+        (fun inside => c.contextStack _ ⟨regionSlice_inside _ _ _ c.context_valid dstFit _ inside, onStack⟩))
+    exact h.trans (congrArg (fun m : Arm64.Memory => m.cells p) control.memory)
 
 end Crypto.SHA512Update.RISCV64
