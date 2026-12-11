@@ -1,0 +1,3 @@
+import Proofs.Ed25519PointAdd.ARM64FPCR
+import Proofs.Ed25519PointAdd.X86Equal
+import Proofs.Ed25519PointAdd.RISCV64Equal

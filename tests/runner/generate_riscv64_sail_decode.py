@@ -118,7 +118,7 @@ IMAGE_GROUPS = (
     "bls-fp-pow-standard",
     "ed25519-scalar-add", "ed25519-fe-mul",
     "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
-    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "bls-fp-inverse", "bls-fp-inverse-standard", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-fp12-inverse",
+    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "bls-fp-inverse", "bls-fp-inverse-standard", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-fp12-inverse",
     "ed25519-scalar-reduce", "p256-point-load", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "p256-public-key", "bls-g1-affine", "bls-g1-compress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
 
@@ -460,6 +460,15 @@ def images(family):
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
         yield Image("Ed25519PointDouble", ("Models.RISCV64SailDecodePoly", "Models.Ed25519PointDoubleImage"),
                     instruction_chunks("Ed25519PointDouble", "instructions"),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
+        return
+    if family == "ed25519-point-add":
+        chunks = "Crypto.Ed25519.PointAdd.RISCV64.instructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("Ed25519PointAdd", ("Models.RISCV64SailDecodePoly", "Models.Ed25519PointAddImage"),
+                    instruction_chunks("Ed25519PointAdd", "instructions"),
                     f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)

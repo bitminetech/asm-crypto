@@ -352,11 +352,11 @@ FUNCTION crypto_ed25519_verify
     FSUB    VF_A, VF_ZERO, VF_P2 + CRYPTO_ED25519_POINT_T
     COPY32  sp, VF_P2 + CRYPTO_ED25519_POINT_T, sp, VF_A
     addi    a0, sp, VF_P1
-    addi    a1, sp, VF_P1
-    addi    a2, sp, VF_P2
+    addi    a1, sp, VF_P2
+    addi    a2, sp, VF_KH                  # dead digest, scalar, and encoding scratch
     call    crypto_ed25519_point_add
     addi    a1, sp, VF_E
-    addi    a0, sp, VF_P1
+    addi    a0, sp, VF_KH
     call    crypto_ed25519_point_encode
     li      t1, 0                           # valid when the encoding equals R
     .irp off, 0, 8, 16, 24
@@ -659,9 +659,9 @@ LOCAL_FUNCTION crypto_ed25519_point_mul
 1:  mv      a0, sp
     addi    a1, sp, 128
     call    crypto_ed25519_point_double
-    mv      a0, sp
-    addi    a1, sp, 128
-    addi    a2, sp, 256
+    addi    a0, sp, 128
+    addi    a1, sp, 256
+    mv      a2, sp
     call    crypto_ed25519_point_add
     srli    t0, s2, 3                       # mask = bit - 1
     add     t0, s1, t0
@@ -701,14 +701,14 @@ END_FUNCTION crypto_ed25519_point_mul
 .set PA_FRAME, 576
 
 /*
- * crypto_ed25519_point_add(result, p, q): p + q, with the formulas of
- * section 5.1.4. result may be p or q. s0 result.
+ * crypto_ed25519_point_add(p, q, result): p + q, with the formulas of
+ * section 5.1.4. Returns CRYPTO_OK. s0 result.
  */
 LOCAL_FUNCTION crypto_ed25519_point_add
     ENTER   PA_FRAME
-    mv      s0, a0
-    COPY128 sp, PA_P, a1, 0
-    COPY128 sp, PA_Q, a2, 0
+    mv      s0, a2
+    COPY128 sp, PA_P, a0, 0
+    COPY128 sp, PA_Q, a1, 0
     FSUB    PA_T1, PA_P + 32, PA_P          # A = (Y1 - X1) * (Y2 - X2)
     FSUB    PA_T2, PA_Q + 32, PA_Q
     FMUL    PA_A, PA_T1, PA_T2

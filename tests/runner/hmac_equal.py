@@ -730,6 +730,22 @@ ED25519_POINT_DOUBLE = Ed25519PointProof(
 )
 
 
+def check_ed25519_point_add_artifacts(build, nm, root):
+    from check_ed25519_point_add_linked_images import check
+    images = check(build, nm, root)
+    if set(images) != set(ED25519_FE_POW_TARGETS):
+        raise ValueError("Ed25519 point addition requires seven baseline and six accelerated images")
+    return images
+
+
+ED25519_POINT_ADD = Ed25519PointProof(
+    "ed25519-point-add", "Ed25519.PointAdd", "docs/reference/ed25519.md",
+    ("crypto_ed25519_point_add",), check_ed25519_point_add_artifacts, ED25519_FE_POW_TARGETS,
+    module="Ed25519PointAdd.AllEqual", review_name="ed25519-point-add",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
 def check_ed25519_fe_mul_artifacts(build, nm, root):
     from check_ed25519_fe_mul_linked_images import check
     images = check(build, nm, root)
@@ -2525,6 +2541,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedEd25519PointEncode.lean").read_text()
     if proof.name == "ed25519-point-double":
         return (ROOT / "tests/runner/lean/ExpectedEd25519PointDouble.lean").read_text()
+    if proof.name == "ed25519-point-add":
+        return (ROOT / "tests/runner/lean/ExpectedEd25519PointAdd.lean").read_text()
     if proof.name == "ed25519-fe-pow":
         return (ROOT / "tests/runner/lean/ExpectedEd25519FePowAmbient.lean").read_text()
     if proof.name == "bls-fp-add-standard":
@@ -2811,7 +2829,7 @@ def manifest(root, proof=HMAC):
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double"} else {}),
+           if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add"} else {}),
     }
 
 
@@ -2892,19 +2910,19 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name == "x25519-add":
+    if proof.name in {"x25519-add", "ed25519-point-add"}:
         approved = {"propext", "Quot.sound", "Classical.choice"}
         for line in audit:
             if "AXIOMS PASS " in line:
                 match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
                 if match is None or set(match[1].split(", ")) != approved:
-                    raise ValueError("x25519-add axiom audit lists an unapproved set")
-    if proof.name in {"x25519-add", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+                    raise ValueError(f"{proof.name} axiom audit lists an unapproved set")
+    if proof.name in {"x25519-add", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"x25519-add", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"x25519-add", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -3033,6 +3051,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_point_encode_equal"]["reference"]
     if proof.name == "ed25519-point-double":
         receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_point_double_equal"]["reference"]
+    if proof.name == "ed25519-point-add":
+        receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_point_add_equal"]["reference"]
     if proof.name == "ed25519-fe-pow":
         receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_fe_pow_equal"]["reference"]
     if proof.name == "ed25519-fe-add":
@@ -3211,6 +3231,7 @@ def main():
     selection.add_argument("--ed25519-scalar-reduce", dest="proof", action="store_const", const=ED25519_SCALAR_REDUCE)
     selection.add_argument("--ed25519-point-encode", dest="proof", action="store_const", const=ED25519_POINT_ENCODE)
     selection.add_argument("--ed25519-point-double", dest="proof", action="store_const", const=ED25519_POINT_DOUBLE)
+    selection.add_argument("--ed25519-point-add", dest="proof", action="store_const", const=ED25519_POINT_ADD)
     selection.add_argument("--ed25519-fe-pow", dest="proof", action="store_const", const=ED25519_FE_POW)
     selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
     selection.add_argument("--sha512-one-shot", dest="proof", action="store_const", const=SHA512_ONE_SHOT)
@@ -3254,7 +3275,7 @@ def main():
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
-        elif proof.name in {"keccak-256", "x25519-add"} and support != evidence(root, args.build, args.evidence, proof):
+        elif proof.name in {"keccak-256", "x25519-add", "ed25519-point-add"} and support != evidence(root, args.build, args.evidence, proof):
             raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
         result = checked_receipt(root, args.build, selected, args.trusted_sha256, support, proof, index)
         if result != json.loads((args.evidence / proof.receipt).read_text()):
@@ -3311,8 +3332,8 @@ def main():
             lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
-            if proof.name == "x25519-add" and support != evidence(ROOT, build, output, proof):
-                raise ValueError("x25519-add supporting evidence differs from the audit and replay logs")
+            if proof.name in {"x25519-add", "ed25519-point-add"} and support != evidence(ROOT, build, output, proof):
+                raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
             result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)
         receipt.write_bytes(raw_json(result))
 

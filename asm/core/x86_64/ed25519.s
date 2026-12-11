@@ -279,11 +279,11 @@ FUNCTION crypto_ed25519_verify
     movdqu  %xmm0, (VF_P2 + CRYPTO_ED25519_POINT_T)(%rsp)
     movdqu  %xmm1, (VF_P2 + CRYPTO_ED25519_POINT_T + 16)(%rsp)
     lea     VF_P1(%rsp), %rdi
-    lea     VF_P1(%rsp), %rsi
-    lea     VF_P2(%rsp), %rdx
+    lea     VF_P2(%rsp), %rsi
+    lea     VF_KH(%rsp), %rdx                /* dead digest, scalar, and encoding scratch */
     call    crypto_ed25519_point_add
     lea     VF_E(%rsp), %rsi
-    lea     VF_P1(%rsp), %rdi
+    lea     VF_KH(%rsp), %rdi
     call    crypto_ed25519_point_encode
     mov     VF_E(%rsp), %rax                /* valid when the encoding equals R */
     xor     (%r12), %rax
@@ -587,9 +587,9 @@ LOCAL_FUNCTION crypto_ed25519_point_mul
 1:  mov     %rsp, %rdi
     lea     128(%rsp), %rsi
     call    crypto_ed25519_point_double
-    mov     %rsp, %rdi
-    lea     128(%rsp), %rsi
-    lea     256(%rsp), %rdx
+    lea     128(%rsp), %rdi
+    lea     256(%rsp), %rsi
+    mov     %rsp, %rdx
     call    crypto_ed25519_point_add
     mov     %r12d, %eax                      /* mask = bit - 1 */
     shr     $3, %eax
@@ -630,14 +630,14 @@ END_FUNCTION crypto_ed25519_point_mul
 .set PA_FRAME, 584
 
 /*
- * crypto_ed25519_point_add(result, p, q): p + q, with the formulas of
- * section 5.1.4. result may be p or q. rbx result.
+ * crypto_ed25519_point_add(p, q, result): p + q, with the formulas of
+ * section 5.1.4. Returns CRYPTO_OK. rbx result.
  */
 LOCAL_FUNCTION crypto_ed25519_point_add
     ENTER   PA_FRAME
-    mov     %rdi, %rbx
-    COPY128 %rsp, PA_P, %rsi, 0
-    COPY128 %rsp, PA_Q, %rdx, 0
+    mov     %rdx, %rbx
+    COPY128 %rsp, PA_P, %rdi, 0
+    COPY128 %rsp, PA_Q, %rsi, 0
     FSUB    PA_T1, (PA_P + 32), PA_P        /* A = (Y1 - X1) * (Y2 - X2) */
     FSUB    PA_T2, (PA_Q + 32), PA_Q
     FMUL    PA_A, PA_T1, PA_T2
