@@ -14,8 +14,8 @@ open Crypto.X25519.Add.X86_64 (loads stores read_loads)
 open Crypto.Poly1305.X86_64 (load_word_effect)
 open Crypto.Keccak256 (byteLength)
 
-def resultAddr (s : Cpu) := s.regs.get .rdi
-def inputAddr (s : Cpu) := s.regs.get .rsi
+def resultAddr (s : Cpu) := s.regs.get .rsi
+def inputAddr (s : Cpu) := s.regs.get .rdi
 def stackAddr (s : Cpu) := s.regs.get .rsp
 
 structure Grants (base : Val) (authority : Authority) (s : Cpu) : Prop where
@@ -127,8 +127,8 @@ private theorem fragment {base : Val} {authority : Authority} {s : Cpu} {off : N
       have keep := keeps_unclobbered i (body_member i member ordinary.2)
       have nextEntry : Grants base authority (step i s) := by
         refine ⟨entry.code, ?_, entry.constants, ?_, ?_⟩
-        · simpa only [inputAddr, regs .rsi (keep _ (by decide))] using entry.readInput
-        · simpa only [resultAddr, regs .rdi (keep _ (by decide))] using entry.writes
+        · simpa only [inputAddr, regs .rdi (keep _ (by decide))] using entry.readInput
+        · simpa only [resultAddr, regs .rsi (keep _ (by decide))] using entry.writes
         · simpa only [stackAddr, regs .rsp (keep _ (by decide))] using entry.readLink
       have nextImage : loaded x86Instructions base (step i s) := by
         obtain ⟨effect, touched, memory, _⟩ := local_memory_effect i s s.mem data form live observed (fun _ _ => rfl)

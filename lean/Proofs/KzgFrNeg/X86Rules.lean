@@ -19,19 +19,19 @@ inductive Site where
 
 def siteAccess (base : Val) (s : Cpu) : Site → List DataAccess
   | .plain => []
-  | .readInput off => [⟨false, s.regs.get .rsi + BitVec.ofNat 64 off, 8⟩]
+  | .readInput off => [⟨false, s.regs.get .rdi + BitVec.ofNat 64 off, 8⟩]
   | .readConstant off => [⟨false, (base + BitVec.ofNat 64 x86ModulusOffset) + BitVec.ofNat 64 off, 8⟩]
-  | .store off => [⟨true, s.regs.get .rdi + BitVec.ofNat 64 off, 8⟩]
+  | .store off => [⟨true, s.regs.get .rsi + BitVec.ofNat 64 off, 8⟩]
   | .link => [⟨false, s.regs.get .rsp, 8⟩]
 
 def siteTable : List (Nat × (Instr × Site)) :=
   [0, 3, 7, 11, 15, 18, 21, 28, 35, 42, 49, 52, 56, 60, 64, 67, 70, 73,
-   76, 79, 83, 87, 91].zip <|
+   76, 79, 83, 87, 91, 93].zip <|
   program.zip [
     .readInput 0, .readInput 8, .readInput 16, .readInput 24, .plain, .plain,
     .readConstant 0, .readConstant 8, .readConstant 16, .readConstant 24,
     .readInput 0, .readInput 8, .readInput 16, .readInput 24,
-    .plain, .plain, .plain, .plain, .store 0, .store 8, .store 16, .store 24, .link]
+    .plain, .plain, .plain, .plain, .store 0, .store 8, .store 16, .store 24, .plain, .link]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9000000 in
@@ -41,11 +41,11 @@ theorem site_sound (off : Nat) (i : Instr) (site : Site) (s : Cpu) (base : Val)
       (match site with
       | .readInput off | .readConstant off | .store off => off + 8 ≤ 32
       | _ => True) := by
-  simp only [siteTable, program, testZero, loadConstants, difference, mask, stores,
+  simp only [siteTable, program, testZero, loadConstants, difference, mask, stores, clearStatus,
     List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.zip_cons_cons,
     List.zip_nil_right, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with
-    h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+    h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
   all_goals
     have ho := congrArg Prod.fst h
     have hi := congrArg (fun p => p.2.1) h
@@ -72,10 +72,10 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9000000 in
 theorem body_context (i : Instr) (mem : i ∈ body) (s : Cpu) (live : s.ms = none) :
     (step i s).ms = none ∧ ∀ r, keeps i r = true → (step i s).regs.get r = s.regs.get r := by
-  simp only [body, testZero, loadConstants, difference, mask, stores, List.map_cons, List.map_nil,
+  simp only [body, testZero, loadConstants, difference, mask, stores, clearStatus, List.map_cons, List.map_nil,
     List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at mem
   rcases mem with
-    eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
+    eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq | eq
   all_goals
     subst i
     refine ⟨?_, ?_⟩

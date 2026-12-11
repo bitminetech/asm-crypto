@@ -6,8 +6,8 @@ namespace Crypto.KzgFrNeg.ARM64
 open Arm64 (Instr)
 
 def loads : List Instr :=
-  [.ldp .W64 false .x3 .x4 (.Offset .x1 0),
-   .ldp .W64 false .x5 .x6 (.Offset .x1 16)]
+  [.ldp .W64 false .x3 .x4 (.Offset .x0 0),
+   .ldp .W64 false .x5 .x6 (.Offset .x0 16)]
 
 def testZero : List Instr :=
   [.logicalShift .W64 .ORR .x11 .x3 .x4 .LSL 0,
@@ -36,11 +36,13 @@ def mask : List Instr :=
    .logicalShift .W64 .AND .x10 .x10 .x11 .LSL 0]
 
 def stores : List Instr :=
-  [.stp .W64 .x7 .x8 (.Offset .x0 0),
-   .stp .W64 .x9 .x10 (.Offset .x0 16)]
+  [.stp .W64 .x7 .x8 (.Offset .x1 0),
+   .stp .W64 .x9 .x10 (.Offset .x1 16)]
+
+def clearStatus : Instr := .moveWide .W64 .MOVZ .x0 0 0
 
 def program : List Instr :=
-  loads ++ testZero ++ locate ++ loadConstants ++ difference ++ mask ++ stores ++ [.ret .lr]
+  loads ++ testZero ++ locate ++ loadConstants ++ difference ++ mask ++ stores ++ [clearStatus, .ret .lr]
 
 set_option maxRecDepth 8192 in
 theorem exact_program : arm64Instructions.mapM Crypto.Keccak256.ARM64.decodeChunk = some program := by

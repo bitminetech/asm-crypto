@@ -6227,7 +6227,7 @@ jobs:
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.Sqrt Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
       - uses: ./.github/actions/restore-lean-dependencies
         if: steps.replay.outputs.matched != 'true'
-      - name: Check KZG Fr negation axioms, fresh kernel replay and artifacts
+      - name: Check KZG Fr negation proofs and all thirteen linked profiles
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
@@ -7579,6 +7579,10 @@ jobs:
           mkdir -p build
           docker build -t asm-crypto-build -f platform/linux/Dockerfile platform/linux
           docker run --rm -v "$PWD:/src" asm-crypto-build platform/build-all.sh
+      - name: Run KZG Fr negation ABI and stack vectors across five Linux profiles
+        run: |
+          docker run --rm -v "$PWD:/src" asm-crypto-build \
+            python3 -I tests/runner/test_kzg_fr_neg_native.py
       - name: Run Ed25519 point doubling vectors across five Linux profiles
         run: |
           docker run --rm -v "$PWD:/src" asm-crypto-build sh -c '

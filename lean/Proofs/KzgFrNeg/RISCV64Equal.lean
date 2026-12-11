@@ -6,6 +6,7 @@ import Proofs.Poly1305.RISCV64SailSchedule
 import Proofs.HMACSHA256.RISCV64SailCall
 import Proofs.HMACSHA256.BorrowedNative
 import Proofs.HMACSHA256.RISCV64Frame
+import Proofs.BlsFpSqrt.ARMStandardRestricted
 
 namespace Crypto.KzgFrNeg.RISCV64
 
@@ -20,10 +21,12 @@ open Crypto.HMACSHA256.ARM64 (writeWords_word writeWords_outside read64_eq_of_ce
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions SailTransfer within_scope aligned_link)
 open Crypto.Poly1305.RISCV64 (LeafGrants SameLeafAddresses loaded Replay ScheduledExecution Op decodeChunk)
 open Crypto.Keccak256 (byteLength)
+open Crypto.BlsFpSqrt.ARM64.Restricted
+  (restrictMem restricted_read8 restricted_read64 restricted_read restricted_write restricted_exec restricted_scope)
 
 def codeRegion (base : Addr) : Region := ⟨base, 172⟩
-def resultAddr (s : CPU) := s.reg 10#5
-def inputAddr (s : CPU) := s.reg 11#5
+def resultAddr (s : CPU) := s.reg 11#5
+def inputAddr (s : CPU) := s.reg 10#5
 def fieldRegion (base : Addr) : Region := ⟨base, 32⟩
 def constantRegion (base : Addr) : Region := ⟨base + BitVec.ofNat 64 riscvModulusOffset, 32⟩
 def callScope (base : Addr) (s : CPU) : BorrowScope where
@@ -52,7 +55,7 @@ structure Invocation (base : Addr) where
   writable : ∀ p, (fieldRegion (resultAddr cpu)).Contains p → cpu.mem.canWrite p 1 = true
   constantReadable : ∀ p, (constantRegion base).Contains p → cpu.mem.canRead p 1 = true
   inputReadable : ∀ p, (fieldRegion (inputAddr cpu)).Contains p → cpu.mem.canRead p 1 = true
-  permissions : ScopedPermissions (callScope base cpu) cpu.mem
+  separateInput : (fieldRegion (resultAddr cpu)).Disjoint (fieldRegion (inputAddr cpu))
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (callScope base c.cpu).protected
@@ -95,6 +98,7 @@ def input (s : CPU) := memoryWords s (inputAddr s)
 def answer (s : CPU) := negateWords (input s)
 
 structure NegResult {base : Addr} (c : Invocation base) (out : CPU) : Prop where
+  status : out.reg 10#5 = 0
   exactWords : memoryWords out (resultAddr c.cpu) = answer c.cpu
   fieldValue : Crypto.KzgFrNeg.Result (input c.cpu).bytes
     (memoryWords out (resultAddr c.cpu)).bytes
@@ -111,6 +115,7 @@ private structure SerialResult {base : Addr} (c : Invocation base) (serialState 
   memory : serialState.mem = writeResult c.cpu.mem (resultAddr c.cpu) (answer c.cpu)
   returns : serialState.pc = c.cpu.reg 1#5 &&& ~~~(1#64)
   reference : Crypto.KzgFrNeg.Result (input c.cpu).bytes (answer c.cpu).bytes
+  status : serialState.reg 10#5 = 0
   registers : ∀ r ∉ localClobbers, serialState.reg r = c.cpu.reg r
 
 private theorem Invocation.pool_read {base : Addr} (c : Invocation base) :
@@ -133,13 +138,14 @@ set_option maxRecDepth 8192 in
 private theorem serial_result {base : Addr} (c : Invocation base) : SerialResult c (run c.cpu) := by
   have effect : (run c.cpu).mem = writeResult c.cpu.mem (resultAddr c.cpu) (answer c.cpu) ∧
       (run c.cpu).pc = c.cpu.reg 1#5 &&& ~~~(1#64) ∧
-      Crypto.KzgFrNeg.Result (input c.cpu).bytes (answer c.cpu).bytes := by
+      Crypto.KzgFrNeg.Result (input c.cpu).bytes (answer c.cpu).bytes ∧
+      (run c.cpu).reg 10#5 = 0 := by
     simpa only [run, resultAddr, inputAddr, answer, input] using serial c.cpu (by rw [c.pc]; exact c.constantMatch) c.valid
       c.resultExtent (by rw [c.pc]; exact c.constantExtent) (by rw [c.pc]; exact c.separateConstant)
   have regs : ∀ r ∉ localClobbers, (run c.cpu).reg r = c.cpu.reg r := by
     intro r keep
     simpa only [run] using native_registers c.cpu r keep
-  exact ⟨effect.1, effect.2.1, effect.2.2, regs⟩
+  exact ⟨effect.1, effect.2.1, effect.2.2.1, effect.2.2.2, regs⟩
 
 private theorem result_word {base : Addr} (c : Invocation base) {serialState out : CPU}
     (agreement : BorrowAgreement (callScope base c.cpu).protected serialState out)
@@ -168,10 +174,10 @@ private theorem transport_result {base : Addr} (c : Invocation base) {serialStat
     (serial : SerialResult c serialState)
     (agreement : BorrowAgreement (callScope base c.cpu).protected serialState out) :
     NegResult c out := by
-  obtain ⟨memory, returns, reference, regs⟩ := serial
+  obtain ⟨memory, returns, reference, status, regs⟩ := serial
   have result := result_words c agreement memory
   have reg (r : Reg) : out.reg r = serialState.reg r := by simp [CPU.reg, agreement.registers]
-  refine ⟨result, by rw [result]; exact reference,
+  refine ⟨(reg _).trans status, result, by rw [result]; exact reference,
     agreement.pc.symm.trans (returns.trans (aligned_link _ c.returnAligned)),
     fun r keep => (reg r).trans (regs r keep), ?_⟩
   intro p held outside
@@ -186,20 +192,60 @@ private theorem protected_code {base : Addr} (c : Invocation base) (i : Nat)
   have length : byteLength riscvInstructions = 170 := by decide +kernel
   exact c.codeHeld i (by omega)
 
+private noncomputable def borrowedCPU {base : Addr} (c : Invocation base) : CPU :=
+  c.cpu.write (restrictMem (callScope base c.cpu) c.cpu.mem)
+
+private theorem borrowed_words {base : Addr} (c : Invocation base) (p : Addr) :
+    memoryWords (borrowedCPU c) p = memoryWords c.cpu p := by
+  simp only [borrowedCPU, CPU.write, memoryWords, restricted_read64]
+
+private noncomputable def borrowedCall {base : Addr} (c : Invocation base) : Invocation base where
+  cpu := borrowedCPU c
+  pc := c.pc
+  code := by simpa only [borrowedCPU, CPU.write, loaded, restricted_read8] using c.code
+  baseAligned := c.baseAligned
+  stackAligned := c.stackAligned
+  resultAligned := c.resultAligned
+  inputAligned := c.inputAligned
+  returnAligned := c.returnAligned
+  codeExtent := c.codeExtent
+  constantExtent := c.constantExtent
+  constantMatch := (borrowed_words c _).trans c.constantMatch
+  valid := by rw [show inputAddr (borrowedCPU c) = inputAddr c.cpu from rfl, borrowed_words]; exact c.valid
+  resultExtent := c.resultExtent
+  inputExtent := c.inputExtent
+  separateCode := c.separateCode
+  separateConstant := c.separateConstant
+  separateInput := c.separateInput
+  executable := (restricted_exec c.codeHeld).trans c.executable
+  writable p hit := (restricted_write (fun i hi => by
+    have eq : i = 0 := by omega
+    simpa [eq] using hit)).trans (c.writable p hit)
+  constantReadable p hit := (restricted_read (fun i hi => by
+    have eq : i = 0 := by omega
+    subst i
+    simpa using (show (callScope base c.cpu).protected p from .inl (.inl (.inr hit))))).trans
+    (c.constantReadable p hit)
+  inputReadable p hit := (restricted_read (fun i hi => by
+    have eq : i = 0 := by omega
+    subst i
+    simpa using (show (callScope base c.cpu).protected p from
+      .inl (.inr ⟨hit, fun both => c.separateInput p ⟨both, hit⟩⟩)))).trans (c.inputReadable p hit)
+
 private theorem scheduled_from_replay {base : Addr} (c : Invocation base) (env : c.Environment)
     {serialState : CPU} {events : List (List Access)}
     (checked : Replay riscvInstructions base c.cpu program events serialState)
+    (accesses : ∀ e ∈ events, ∀ access ∈ e, CallAccess (callScope base c.cpu) (memoryEvent access))
     (serial : SerialResult c serialState) :
     ∃ out, ScheduledExecution riscvInstructions base env.schedule 0 c.cpu program events out ∧
       NegResult c out ∧
       ∀ e ∈ events, ∀ access ∈ e, CallAccess (callScope base c.cpu) (memoryEvent access) := by
-  have accesses := checked.borrowed_accesses c.permissions
   obtain ⟨out, ran, agreement⟩ := checked.scheduled env.schedule 0 (BorrowAgreement.refl _ _)
     (fun e he access ha => within_scope (accesses e he access ha)) (protected_code c)
   exact ⟨out, ran, transport_result c serial agreement, accesses⟩
 
 private theorem steps_bound {base : Addr} {s serialState : CPU} {events : List (List Access)}
-    (checked : Replay riscvInstructions base s program events serialState) : events.length ≤ 45 := by
+    (checked : Replay riscvInstructions base s program events serialState) : events.length ≤ 46 := by
   rw [checked.event_count]
   decide +kernel
 
@@ -211,11 +257,18 @@ private theorem path_replay {base : Addr} {s : CPU} {a b d : List (List Access)}
 private theorem scheduledNeg {base : Addr} (c : Invocation base) (env : c.Environment) :
     ∃ out a b d, Path base c.cpu a b d ∧
       ScheduledExecution riscvInstructions base env.schedule 0 c.cpu program ((a ++ b) ++ d) out ∧
-      ((a ++ b) ++ d).length ≤ 45 ∧ NegResult c out ∧
+      ((a ++ b) ++ d).length ≤ 46 ∧ NegResult c out ∧
       ∀ e ∈ (a ++ b) ++ d, ∀ access ∈ e, CallAccess (callScope base c.cpu) (memoryEvent access) := by
   obtain ⟨a, b, d, native⟩ := native_path c
   have checked := path_replay native
-  obtain ⟨out, ran, result, accesses⟩ := scheduled_from_replay c env checked (serial_result c)
+  obtain ⟨x, y, z, view⟩ := native_path (borrowedCall c)
+  have same : SameLeafAddresses leaf c.cpu (borrowedCPU c) := ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have trace := path_public native view same
+  have owned : ∀ e ∈ (a ++ b) ++ d, ∀ access ∈ e,
+      CallAccess (callScope base c.cpu) (memoryEvent access) := by
+    rw [trace]
+    exact view.full.borrowed_accesses (restricted_scope _ _)
+  obtain ⟨out, ran, result, accesses⟩ := scheduled_from_replay c env checked owned (serial_result c)
   exact ⟨out, a, b, d, native, ran, steps_bound checked, result, accesses⟩
 
 def specification : BorrowedNative where
@@ -223,16 +276,16 @@ def specification : BorrowedNative where
   Event := List Access
   Call := Invocation
   Environment := Invocation.Environment
-  Profile := fun _ => Unit
+  Profile := fun _ => List Access → Nat
   scope := fun {base} c => callScope base c.cpu
   accesses e := e.map memoryEvent
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.permitted tick state
   result := NegResult
-  stepBound := fun _ => 45
+  stepBound := fun _ => 46
   scheduled := fun {base} c env events out => ScheduledExecution riscvInstructions base env.schedule 0 c.cpu program events out
-  costed := fun {base} c env _ events out cost =>
-    ScheduledExecution riscvInstructions base env.schedule 0 c.cpu program events out ∧ cost = events.length
+  costed := fun {base} c env profile events out cost =>
+    ScheduledExecution riscvInstructions base env.schedule 0 c.cpu program events out ∧ cost = (events.map profile).sum
   samePublic a b := SameLeafAddresses leaf a.cpu b.cpu
 
 namespace kzg_fr_neg
@@ -240,14 +293,14 @@ namespace kzg_fr_neg
 def symbolicRequirements : Stateless.Requirements := specification.requirements
 
 theorem symbolicEqual : Stateless.Equal symbolicRequirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  refine specification.equal ?_ ?_ (fun _ _ => 1) ?_
   · intro base call env
     obtain ⟨out, a, b, d, _, native, bound, result, allowed⟩ := scheduledNeg call env
     refine ⟨out, (a ++ b) ++ d, native, bound, result, ?_⟩
     intro e he access ha
     obtain ⟨access, here, rfl⟩ := List.mem_map.mp ha
     exact allowed e he access here
-  · intro base a b envA envB same _
+  · intro base a b envA envB same profile
     obtain ⟨outA, a₁, b₁, d₁, runA, scheduledA, _, _, _⟩ := scheduledNeg a envA
     obtain ⟨outB, a₂, b₂, d₂, runB, scheduledB, _, _, _⟩ := scheduledNeg b envB
     have trace := path_public runA runB same
@@ -277,11 +330,11 @@ def sailTransfer : SailTransfer specification where
     intro base call env events out native
     have certify (m : Machine) (i : Nat) (profile : DecodeProfile m) (inside : i < riscvInstructions.length) :
         ChunkImageDecodeAt polyInstruction decodeChunk riscvInstructions m i := by
-      have all : kzgFrNegStarts = List.range riscvInstructions.length := by decide +kernel
-      have selected : i ∈ kzgFrNegStarts := by
+      have all : checkedKzgFrNegStarts = List.range riscvInstructions.length := by decide +kernel
+      have selected : i ∈ checkedKzgFrNegStarts := by
         rw [all]
         exact List.mem_range.mpr inside
-      exact kzgFrNegDecode m profile i selected
+      exact kzgfrnegDecodeAtStarts m profile i selected
     have valid : (riscvInstructions.all fun bytes => (decodeChunk bytes).any validPoly) = true := by decide +kernel
     obtain ⟨_, _, _, _, _, checked, _, _, allowed⟩ := scheduledNeg call env.legacy
     have trace := ScheduledExecution.events_eq native checked
@@ -296,7 +349,7 @@ def sailTransfer : SailTransfer specification where
 def requirements : Stateless.Requirements := sailTransfer.specification.requirements
 
 theorem equal : Stateless.Equal requirements :=
-  sailTransfer.equal symbolicEqual (fun _ => ()) (fun run => run.1)
+  sailTransfer.equal symbolicEqual (fun _ _ => 1) (fun run => run.1)
 
 #print axioms equal
 end kzg_fr_neg

@@ -3316,7 +3316,7 @@ jobs:
           name: kzg-fr-from-u64-equal-checked
           path: checked/checked-equal-kzg-fr-from-u64.json
 
-      - name: Validate KZG scalar-field negation on the seven targets
+      - name: Validate KZG scalar-field negation on thirteen linked profiles
         if: >-
           matrix.shard == 0 &&
           ((vars.KZG_FR_NEG_EXPECTED_MANIFEST_B64 != '' || vars.KZG_FR_NEG_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-neg-proofs')))

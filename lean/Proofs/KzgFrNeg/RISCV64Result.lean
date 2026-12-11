@@ -26,7 +26,7 @@ private def inputReg : Nat → Reg
   | 0 => 13
   | 1 => 14
   | 2 => 15
-  | _ => 16
+  | _ => 12
 
 private def codeUpTo : Nat → List Op
   | 0 => []
@@ -66,9 +66,9 @@ private theorem word_inputs (s : CPU) (r : Reg) (off : Addr) :
     inputWords (execute (word r off) s) = inputWords s := by
   unfold inputWords
   change Crypto.X25519.Add.Words.mk ((execute (word r off) s).reg 13#5) ((execute (word r off) s).reg 14#5)
-    ((execute (word r off) s).reg 15#5) ((execute (word r off) s).reg 16#5) = _
+    ((execute (word r off) s).reg 15#5) ((execute (word r off) s).reg 12#5) = _
   simp only [word_context _ 13#5 _ (by decide) r, word_context _ 14#5 _ (by decide) r,
-    word_context _ 15#5 _ (by decide) r, word_context _ 16#5 _ (by decide) r]
+    word_context _ 15#5 _ (by decide) r, word_context _ 12#5 _ (by decide) r]
   rfl
 
 private theorem read_pool_after_writes (m : Arm64.Memory) (dst pool : Addr) (val : Nat → Word)
@@ -92,19 +92,19 @@ private theorem read_pool_after_writes (m : Arm64.Memory) (dst pool : Addr) (val
 
 structure BodyEffect (s : CPU) (n : Nat) : Prop where
   memory : (execute (codeUpTo n) s).mem =
-    Crypto.HMACSHA256.ARM64.writeWords s.mem (s.reg 10#5)
-      (valueAt (memoryWords s (s.reg 11#5)) (inputWords s) (s.reg 6#5)) n
+    Crypto.HMACSHA256.ARM64.writeWords s.mem (s.reg 11#5)
+      (valueAt (memoryWords s (s.reg 16#5)) (inputWords s) (s.reg 6#5)) n
   borrow : (execute (codeUpTo n) s).reg 7#5 =
-    flagValue (borrowAt (memoryWords s (s.reg 11#5)) (inputWords s) n)
+    flagValue (borrowAt (memoryWords s (s.reg 16#5)) (inputWords s) n)
   input : inputWords (execute (codeUpTo n) s) = inputWords s
-  dst : (execute (codeUpTo n) s).reg 10#5 = s.reg 10#5
-  pool : (execute (codeUpTo n) s).reg 11#5 = s.reg 11#5
+  dst : (execute (codeUpTo n) s).reg 11#5 = s.reg 11#5
+  pool : (execute (codeUpTo n) s).reg 16#5 = s.reg 16#5
   mask : (execute (codeUpTo n) s).reg 6#5 = s.reg 6#5
   link : (execute (codeUpTo n) s).reg 1#5 = s.reg 1#5
 
 private theorem body_effect (s : CPU) (borrow : s.reg 7#5 = flagValue false)
-    (dstValid : (Region.mk (s.reg 10#5) 32).Valid) (poolValid : (Region.mk (s.reg 11#5) 32).Valid)
-    (separate : (Region.mk (s.reg 10#5) 32).Disjoint (Region.mk (s.reg 11#5) 32))
+    (dstValid : (Region.mk (s.reg 11#5) 32).Valid) (poolValid : (Region.mk (s.reg 16#5) 32).Valid)
+    (separate : (Region.mk (s.reg 11#5) 32).Disjoint (Region.mk (s.reg 16#5) 32))
     (n : Nat) (bound : n ≤ 4) : BodyEffect s n := by
   induction n with
   | zero => exact ⟨rfl, borrow, rfl, rfl, rfl, rfl, rfl⟩
@@ -112,9 +112,9 @@ private theorem body_effect (s : CPU) (borrow : s.reg 7#5 = flagValue false)
     have previous := ih (by omega)
     let before := execute (codeUpTo n) s
     let off : Addr := BitVec.ofNat 64 (8 * n)
-    let words := memoryWords s (s.reg 11#5)
+    let words := memoryWords s (s.reg 16#5)
     let prior := borrowAt words (inputWords s) n
-    have fromPool : before.mem.read64 (before.reg 11#5 + off) = nthWord words n := by
+    have fromPool : before.mem.read64 (before.reg 16#5 + off) = nthWord words n := by
       rw [previous.pool, previous.memory, read_nth _ _ _ (by omega)]
       exact read_pool_after_writes _ _ _ _ dstValid poolValid separate n n (by omega) (by omega)
     have fromInput : before.reg (inputReg n) = nthWord (inputWords s) n := by rw [← input_nth, previous.input]
@@ -155,55 +155,65 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
 theorem serial (s : CPU)
     (pool : memoryWords s (s.pc + BitVec.ofNat 64 riscvModulusOffset) = modulusWords)
-    (valid : (memoryWords s (s.reg 11#5)).value < modulus)
-    (dstValid : (Region.mk (s.reg 10#5) 32).Valid)
+    (valid : (memoryWords s (s.reg 10#5)).value < modulus)
+    (dstValid : (Region.mk (s.reg 11#5) 32).Valid)
     (poolValid : (Region.mk (s.pc + BitVec.ofNat 64 riscvModulusOffset) 32).Valid)
-    (separate : (Region.mk (s.reg 10#5) 32).Disjoint (Region.mk (s.pc + BitVec.ofNat 64 riscvModulusOffset) 32)) :
-    let input := memoryWords s (s.reg 11#5)
+    (separate : (Region.mk (s.reg 11#5) 32).Disjoint (Region.mk (s.pc + BitVec.ofNat 64 riscvModulusOffset) 32)) :
+    let input := memoryWords s (s.reg 10#5)
     let answer := negateWords input
     let out := execute program s
-    out.mem = writeResult s.mem (s.reg 10#5) answer ∧
-      out.pc = s.reg 1#5 &&& ~~~(1#64) ∧ Result input.bytes answer.bytes := by
+    out.mem = writeResult s.mem (s.reg 11#5) answer ∧
+      out.pc = s.reg 1#5 &&& ~~~(1#64) ∧ Result input.bytes answer.bytes ∧ out.reg 10#5 = 0 := by
   let before := execute prepare s
   obtain ⟨input, mask, table, borrow, dst, link, memory, _⟩ := prepare_effect s
-  have dstBefore : (Region.mk (before.reg 10#5) 32).Valid := by
-    change (Region.mk ((execute prepare s).reg 10#5) 32).Valid
+  have dstBefore : (Region.mk (before.reg 11#5) 32).Valid := by
+    change (Region.mk ((execute prepare s).reg 11#5) 32).Valid
     rw [dst]
     exact dstValid
-  have poolBefore : (Region.mk (before.reg 11#5) 32).Valid := by
-    change (Region.mk ((execute prepare s).reg 11#5) 32).Valid
+  have poolBefore : (Region.mk (before.reg 16#5) 32).Valid := by
+    change (Region.mk ((execute prepare s).reg 16#5) 32).Valid
     rw [table]
     exact poolValid
-  have separateBefore : (Region.mk (before.reg 10#5) 32).Disjoint (Region.mk (before.reg 11#5) 32) := by
-    change (Region.mk ((execute prepare s).reg 10#5) 32).Disjoint (Region.mk ((execute prepare s).reg 11#5) 32)
+  have separateBefore : (Region.mk (before.reg 11#5) 32).Disjoint (Region.mk (before.reg 16#5) 32) := by
+    change (Region.mk ((execute prepare s).reg 11#5) 32).Disjoint (Region.mk ((execute prepare s).reg 16#5) 32)
     rw [dst, table]
     exact separate
   have holds := body_effect before borrow dstBefore poolBefore separateBefore 4 (by decide)
   let after := execute (codeUpTo 4) before
   have bodyMemory := holds.memory
   change after.mem = _ at bodyMemory
-  have poolWords : memoryWords before (before.reg 11#5) = modulusWords := by
-    change before.reg 11#5 = _ at table
+  have poolWords : memoryWords before (before.reg 16#5) = modulusWords := by
+    change before.reg 16#5 = _ at table
     rw [table]
     simp only [memoryWords, show before.mem = s.mem from memory] at pool ⊢
     exact pool
-  have seq : execute program s = (scalar .ret 2).step after := by
+  have seq : execute program s = (scalar .ret 2).step (clearStatus.step after) := by
     rw [phases, ← prepare_shape, execute_append, tailCode, execute_append, body_exact]
-    exact execute_one _ _
+    rw [show [clearStatus, scalar .ret 2] = [clearStatus] ++ [scalar .ret 2] from rfl, execute_append, execute_one, execute_one]
   dsimp only
   rw [seq]
-  refine ⟨?_, ?_, negateWords_reference _ valid⟩
+  refine ⟨?_, ?_, negateWords_reference _ valid, ?_⟩
   · change after.mem = _
     rw [bodyMemory]
     change _ = writeResult s.mem _ _
     change inputWords before = _ at input
     change before.reg 6#5 = _ at mask
     change before.mem = s.mem at memory
-    change before.reg 10#5 = _ at dst
+    change before.reg 11#5 = _ at dst
     rw [poolWords, input, mask, memory, dst, writeResult]
     exact writeWords_congr _ _ _ _ _ (mask_words _)
-  · change after.reg 1#5 &&& ~~~(1#64) = _
+  · simp only [clearStatus, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+      Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step]
+    change ((after.advance 2).put 10#5 (after.reg 0#5)).reg 1#5 &&& ~~~(1#64) = _
+    simp only [Crypto.RISCV64.reg_put, show (1#5 : BitVec 5) ≠ 10#5 by decide, if_false]
+    change after.reg 1#5 &&& ~~~(1#64) = _
     change before.reg 1#5 = _ at link
     rw [holds.link, link]
+  · simp [clearStatus, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
+      Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step]
+    change ((after.advance 2).put 10#5 (after.reg 0#5)).reg 10#5 = _
+    rw [Crypto.RISCV64.reg_put]
+    change after.reg 0#5 = 0
+    rfl
 
 end Crypto.KzgFrNeg.RISCV64

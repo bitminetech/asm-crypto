@@ -10,7 +10,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (saveWord step_mov)
 open Crypto.X86_64 (byteView byteView_write64)
 
-def body : List Instr := testZero ++ loadConstants ++ difference ++ mask ++ stores
+def body : List Instr := testZero ++ loadConstants ++ difference ++ mask ++ stores ++ [clearStatus]
 
 private theorem execute_append (front back : List Instr) (s : Cpu) :
     execute (front ++ back) s = execute back (execute front s) := by
@@ -29,12 +29,14 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8500000 in
 theorem stores_effect (s : Cpu) (live : s.ms = none) :
     let out := execute stores s
-    byteView out.mem = writeWords (byteView s.mem) (s.regs.get .rdi) (outputWords s) ∧
+    byteView out.mem = writeWords (byteView s.mem) (s.regs.get .rsi) (outputWords s) ∧
       out.ms = none := by
   simp (config := {decide := true}) [stores, execute, saveWord, step_mov, live,
     Cpu.readOperand, Cpu.writeOperand, Cpu.writeMem, Cpu.getReg, Cpu.setRip, Ea.addr, Ea.offset,
     Crypto.ChaCha20.X86_64.fromReg, BitVec.add_assoc, writeWords, Crypto.HMACSHA256.ARM64.writeWords,
     nthWord, outputWords, byteView_write64]
+
+private theorem execute_one (i : Instr) (s : Cpu) : execute [i] s = step i s := rfl
 
 private theorem memoryWords_eq {s t : Cpu} (h : s.mem = t.mem) (p : Word) :
     memoryWords s p = memoryWords t p := by simp only [memoryWords, h]
@@ -45,12 +47,12 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
 theorem body_serial (s : Cpu) (live : s.ms = none)
     (constant : memoryWords s (s.rip + BitVec.ofNat 64 x86ModulusOffset) = modulusWords)
-    (valid : (memoryWords s (s.regs.get .rsi)).value < modulus) :
-    let input := memoryWords s (s.regs.get .rsi)
+    (valid : (memoryWords s (s.regs.get .rdi)).value < modulus) :
+    let input := memoryWords s (s.regs.get .rdi)
     let answer := negateWords input
     let out := execute body s
-    byteView out.mem = writeWords (byteView s.mem) (s.regs.get .rdi) answer ∧
-      out.ms = none ∧ Result input.bytes answer.bytes := by
+    byteView out.mem = writeWords (byteView s.mem) (s.regs.get .rsi) answer ∧
+      out.ms = none ∧ Result input.bytes answer.bytes ∧ out.regs.get .rax = 0 := by
   let tested := execute testZero s
   let loaded := execute loadConstants tested
   let subtracted := execute difference loaded
@@ -68,13 +70,20 @@ theorem body_serial (s : Cpu) (live : s.ms = none)
   have pWords : outputWords loaded = modulusWords := by
     rw [loadedConst, constAddress, memoryWords_eq mem₀]
     exact constant
-  have input : memoryWords loaded (loaded.regs.get .rsi) = memoryWords s (s.regs.get .rsi) := by
+  have input : memoryWords loaded (loaded.regs.get .rdi) = memoryWords s (s.regs.get .rdi) := by
     rw [src₁, src₀, memoryWords_eq (mem₁.trans mem₀)]
-  have answer : outputWords masked = negateWords (memoryWords s (s.regs.get .rsi)) := by
+  have answer : outputWords masked = negateWords (memoryWords s (s.regs.get .rdi)) := by
     rw [maskedWords, subtractedWords, pWords, input, mask₂, mask₁, flag, negateWords]
   simp only [body, List.append_assoc, execute_append]
-  change byteView (execute stores masked).mem = _ ∧ _ ∧ _
-  exact ⟨by rw [written, mem₃, mem₂, mem₁, mem₀, dst₃, dst₂, dst₁, dst₀, answer],
-    live₄, negateWords_reference _ valid⟩
+  rw [execute_one]
+  have finish (cpu : Cpu) (live : cpu.ms = none) :
+      (step clearStatus cpu).mem = cpu.mem ∧ (step clearStatus cpu).ms = none ∧
+        (step clearStatus cpu).regs.get .rax = 0 := by
+    simp (config := {decide := true}) [clearStatus, step, Cpu.stopped, live,
+      Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.setReg, Cpu.setRip,
+      Cpu.setFlags, Cpu.undefBit, Regs.get_set_same, Value.writeView, Value.trunc]
+  obtain ⟨keep, running, status⟩ := finish (execute stores masked) live₄
+  refine ⟨?_, running, negateWords_reference _ valid, status⟩
+  rw [keep, written, mem₃, mem₂, mem₁, mem₀, dst₃, dst₂, dst₁, dst₀, answer]
 
 end Crypto.KzgFrNeg.X86_64

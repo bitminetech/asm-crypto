@@ -2439,7 +2439,7 @@ def check_kzg_fr_neg_artifacts(build, nm, root):
     return check(build, nm, root)
 
 
-KZG_FR_NEG = Proof(
+KZG_FR_NEG = KeccakProof(
     "kzg-fr-neg", "KzgFrNeg", "docs/reference/kzg.md",
     ("crypto_kzg_fr_neg",), check_kzg_fr_neg_artifacts, KECCAK.targets,
     module="KzgFrNegEqual", review_name="kzg-fr-neg",
@@ -2493,6 +2493,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "kzg-fr-neg":
+        return (ROOT / "tests/runner/lean/ExpectedKzgFrNeg.lean").read_text()
     if proof.name == "keccak-256":
         return (ROOT / "tests/runner/lean/ExpectedKeccak256.lean").read_text()
     if proof.name == "bls-fp-from-bytes64":

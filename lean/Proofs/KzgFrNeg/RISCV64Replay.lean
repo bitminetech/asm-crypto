@@ -9,11 +9,13 @@ open Crypto.Poly1305.RISCV64 (Op execute LeafImage LeafGrants SameLeafAddresses 
   checkLeafPath leaf_fragment leaf_fragment_public)
 open Crypto.X25519.Add.RISCV64 (scalar execute_append)
 
-def leaf : LeafImage := ⟨riscvInstructions, 11#5, 10#5, 32, 32, .double⟩
-def locator : LeafImage := ⟨riscvInstructions, 0#5, 10#5, 0, 32, .byte⟩
+def leaf : LeafImage := ⟨riscvInstructions, 10#5, 11#5, 32, 32, .double⟩
+def locator : LeafImage := ⟨riscvInstructions, 0#5, 11#5, 0, 32, .byte⟩
+
+def pooled : LeafImage := ⟨riscvInstructions, 16#5, 11#5, 32, 32, .double⟩
 
 def front : List Op := loads ++ testZero
-def tailCode : List Op := body ++ [scalar .ret 2]
+def tailCode : List Op := body ++ [clearStatus, scalar .ret 2]
 
 theorem phases : program = (front ++ locate) ++ tailCode := by
   simp [program, front, tailCode, List.append_assoc]
@@ -24,15 +26,15 @@ set_option maxRecDepth 8192 in
 theorem first_checked : checkLeafPath leaf 0 front = true := by decide +kernel
 
 set_option maxRecDepth 8192 in
-theorem locator_checked : checkLeafPath locator 30 locate = true := by decide +kernel
+theorem locator_checked : checkLeafPath locator 28 locate = true := by decide +kernel
 
 set_option maxRecDepth 8192 in
-theorem tail_checked : checkLeafPath leaf 40 tailCode = true := by decide +kernel
+theorem tail_checked : checkLeafPath pooled 38 tailCode = true := by decide +kernel
 
 set_option maxRecDepth 8192 in
 theorem front_frame (s : CPU) :
     let out := execute front s
-    out.pc = s.pc + 30 ∧ out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧
+    out.pc = s.pc + 28 ∧ out.reg 11#5 = s.reg 11#5 ∧ out.reg 1#5 = s.reg 1#5 ∧
       out.reg 2#5 = s.reg 2#5 ∧ out.mem = s.mem := by
   simp (config := {decide := true}) [front, loads, testZero, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
@@ -81,18 +83,18 @@ theorem path {base : Addr} (s : CPU) (pc : s.pc = base) (code : loaded riscvInst
   change (execute prepare s).mem = s.mem at mem
   have code₂ : loaded riscvInstructions base (execute prepare s) := by
     simpa only [loaded, mem] using code
-  have poolGrants : LeafGrants leaf base (execute prepare s) := by
+  have poolGrants : LeafGrants pooled base (execute prepare s) := by
     refine ⟨grants.baseAligned, ?_, ?_, ?_, ?_, ?_⟩
     · simpa only [mem] using grants.codeExec
-    · change (execute prepare s).mem.canRead ((execute prepare s).reg 11#5) 32 = true
+    · change (execute prepare s).mem.canRead ((execute prepare s).reg 16#5) 32 = true
       rw [mem, pool, pc]
       exact poolRead
-    · change ((execute prepare s).reg 11#5).toNat % 8 = 0
+    · change ((execute prepare s).reg 16#5).toNat % 8 = 0
       rw [pool, pc]
       exact poolAligned
-    · simpa only [LeafImage.target, leaf, dst] using grants.targetAligned
-    · simpa only [LeafImage.target, leaf, dst, mem] using grants.targetWrite
-  obtain ⟨c, finish⟩ := leaf_fragment leaf tail_checked (by rw [nextPC, pc]; rfl) code₂ poolGrants
+    · simpa only [LeafImage.target, leaf, pooled, dst] using grants.targetAligned
+    · simpa only [LeafImage.target, leaf, pooled, dst, mem] using grants.targetWrite
+  obtain ⟨c, finish⟩ := leaf_fragment pooled tail_checked (by rw [nextPC, pc]; rfl) code₂ poolGrants
   have fullSequence : execute program s = execute tailCode (execute prepare s) := by
     rw [phases, execute_append, prepare_shape]
   refine ⟨a, b, c, ⟨entry, middle, ?_⟩⟩
@@ -105,28 +107,28 @@ theorem path_public {base : Addr} {s t : CPU} {a b c d e f : List (List Access)}
   have first := leaf_fragment_public leaf one.first other.first same first_checked
   obtain ⟨pcS, dstS, linkS, spS, _⟩ := front_frame s
   obtain ⟨pcT, dstT, linkT, spT, _⟩ := front_frame t
-  have address : s.reg 10#5 = t.reg 10#5 := same.state
+  have address : s.reg 11#5 = t.reg 11#5 := same.state
   have middlePublic : SameLeafAddresses locator (execute front s) (execute front t) := by
     refine ⟨?_, linkS.trans (same.link.trans linkT.symm), spS.trans (same.stack.trans spT.symm), ?_, ?_⟩
     · rw [pcS, pcT, same.pc]
-    · change (execute front s).reg 10#5 = (execute front t).reg 10#5
+    · change (execute front s).reg 11#5 = (execute front t).reg 11#5
       rw [dstS, dstT, address]
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
   have middle := leaf_fragment_public locator one.locatePool other.locatePool middlePublic locator_checked
   obtain ⟨_, _, poolS, _, baseS, retS, _, nextS⟩ := prepare_effect s
   obtain ⟨_, _, poolT, _, baseT, retT, _, nextT⟩ := prepare_effect t
-  have tailPublic : SameLeafAddresses leaf (execute prepare s) (execute prepare t) := by
+  have tailPublic : SameLeafAddresses pooled (execute prepare s) (execute prepare t) := by
     refine ⟨?_, retS.trans (same.link.trans retT.symm),
       (prepare_stack s).trans (same.stack.trans (prepare_stack t).symm), ?_, ?_⟩
     · rw [nextS, nextT, same.pc]
-    · change (execute prepare s).reg 10#5 = (execute prepare t).reg 10#5
-      rw [baseS, baseT, address]
     · change (execute prepare s).reg 11#5 = (execute prepare t).reg 11#5
+      rw [baseS, baseT, address]
+    · change (execute prepare s).reg 16#5 = (execute prepare t).reg 16#5
       rw [poolS, poolT, same.pc]
-  have last := leaf_fragment_public leaf one.finish other.finish tailPublic tail_checked
+  have last := leaf_fragment_public pooled one.finish other.finish tailPublic tail_checked
   rw [first, middle, last]
 
-def localClobbers : List Reg := [6, 7, 11, 13, 14, 15, 16, 28, 29, 30]
+def localClobbers : List Reg := [6, 7, 10, 12, 13, 14, 15, 16, 28, 29, 30]
 
 private def localTargets (op : Op) : Bool :=
   match op.target with

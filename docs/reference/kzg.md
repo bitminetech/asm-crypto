@@ -692,60 +692,66 @@ The instruction trace depends on the public argument addresses and return linkag
 
 ## Function `crypto_kzg_fr_neg`
 
-Computes -a mod r; 0 stays 0 (`Fr.neg`).
+Negates a canonical BLS12-381 scalar-field element. Zero maps to zero.
 
 ### Signature
 
 ```
-crypto_kzg_fr_neg(result, a) -> nothing
+crypto_kzg_fr_neg(a, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
 | `a` | secret input | `FrElement` |
+| `result` | output | `FrElement` |
+
+### Returns
+
+Returns unsigned 64-bit status zero for every valid input.
 
 ### Caller must
 
-- Supply a canonical 32-byte little-endian Montgomery representative of an Fr element.
-- Provide a readable input region and a writable 32-byte result. The result may alias the input.
+- Supply the complete 32-byte canonical little-endian Montgomery representative of `a`, including zero. Both pointers start on 8-byte boundaries and have independently established 32-byte accessible extents.
+- Supply a writable output disjoint from the input, code, constants, and callee stack. Borrow the input for reading and the result exclusively until return. Keep both mapped and protect them from conflicting concurrent accesses.
+- Provide ABI-valid entry and return linkage, with the loader's exact linked code and read-only scalar modulus. The x86-64 caller supplies the readable 8-byte return slot and a canonical return address. The ARM64 and RV64GC caller supplies an aligned link and stack.
+- Keep the scalar and result secret as required by the application, including during preparation, invocation, and use of the result.
 
 ### Function does
 
-- Computes r - a, or 0 when a is 0.
-- Reads `a` first, so `result` may be `a`.
+- Writes the canonical representative of the additive inverse in `result` and returns the unsigned 64-bit status zero.
+- Preserves the input and borrowed bytes outside the output. The routine returns once and ends the borrow. Providing the required fixed extents leaves no recovery operation.
 
 ### Function never
 
-- Branches or picks an address based on the field element.
-- Writes more than `result`.
-- Makes an OS call.
+- Reads old output bytes, uses scratch space, allocates stack storage, or selects an address or branch based on the scalar.
+- Makes another call, performs an OS operation, changes protection or ownership, publishes an action, or retains buffers or pending work after return.
 
 ### Trace and disclosure
 
-- Public trace inputs are the two buffer addresses and return linkage, with fixed 32-byte field elements.
-- The output is the intended negation of the input.
+The code location, linked constants, pointer addresses, stack pointer and return linkage are public. The scalar and its negation are secret, with disclosure of the negation to the output owner. The coupled traces cover modeled instruction and data addresses. The timing profile assumes value-independent costs for the checked scalar instructions. The ISA and hardware correspondence for that profile, truthful reporting of environment accesses, and physical ARM FPCR framing are platform assumptions.
 
-### Reference
+### Reference and proof
 
-- Negation of a canonical 32-byte Montgomery representative, using EthLib byte order. [Lean reference](../../lean/Reference/KzgFrNeg.lean)
+The reference uses the Ethereum EthLib BLS12-381 `Fr` additive inverse and its little-endian byte-order codec at revision `784bccaf1632af158cbe8fd7c056137cfd6c47b8`. Modular membership and exact output bytes are proved for all canonical inputs. [Lean reference](../../lean/Reference/KzgFrNeg.lean)
 
-### Proofs
-
-- `equal` proves field negation, the ABI frame, the public instruction trace and the bound linked modulus. [ARM64 statement](../../lean/Proofs/KzgFrNeg/ARM64Equal.lean), [x86-64 statement](../../lean/Proofs/KzgFrNeg/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgFrNeg/RISCV64Equal.lean)
+The `equal` proof starts from the actual caller state and derives a scoped borrow under unrestricted unrelated permissions. It proves execution under permitted interleavings and binds the leaf and its literal to thirteen baseline and accelerated linked profiles. RV64GC uses Sail execution with register and system agreement. [Typed expected statement](../../tests/runner/lean/ExpectedKzgFrNeg.lean)
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (the return address), 0 bytes on ARM64 and RISC-V.
+| Core profile | Modeled instructions | Stack bytes touched |
+|---|---:|---:|
+| x86-64 | 24 | 8 for return linkage |
+| ARM64 | 22 | 0 |
+| RV64GC | 46 | 0 |
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_fr_neg`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `a`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). The ABI integer return register carries unsigned 64-bit status zero.
+- Argument order: `a`, `result`.
 
 ## Function `crypto_kzg_fr_pow`
 

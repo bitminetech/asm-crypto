@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind BLS12-381 Fr negation and its modulus to the seven rebuilt artifacts."""
+"""Bind BLS12-381 Fr negation and its modulus to the thirteen rebuilt profiles."""
 
 import argparse
 import json
@@ -18,10 +18,36 @@ ROOT = Path(__file__).resolve().parents[2]
 IMAGE = 'lean/Models/KzgFrNegImage.lean'
 LEAF = 'crypto_kzg_fr_neg'
 EXPORTED = 'crypto_kzg_recover_cells_and_kzg_proofs'
-MEMBER = 'bls12381.o'
+CALLERS = {
+    "crypto_kzg_verify_impl": 2,
+    "crypto_kzg_verify_blob_kzg_proof_batch": 1,
+    EXPORTED: 1,
+}
 P = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001
 CONSTANT = P.to_bytes(32, 'little')
-LAYOUT = {'arm64': (183, 84), 'x86_64': (62, 92), 'riscv64': (243, 170)}
+LAYOUT = {'arm64': (183, 88), 'x86_64': (62, 94), 'riscv64': (243, 170)}
+
+
+def call_sites(path, isa, entry, nm, objdump):
+    """Require the four direct caller marks to reach the resolved native leaf."""
+    symbol_table = subprocess.check_output([nm, "-n", path], text=True)
+    symbols = {fields[-1].removeprefix("_"): int(fields[0], 16)
+               for row in symbol_table.splitlines()
+               if len(fields := row.split()) == 3 and fields[1].lower() == "t"}
+    sites = {}
+    opcode = {"x86_64": "callq?", "arm64": "bl", "riscv64": "jal"}[isa]
+    branch = re.compile(rf"^\s*([0-9a-f]+):\s+{opcode}\s+(?:ra,\s*)?(0x[0-9a-f]+)\b", re.M)
+    for caller, count in CALLERS.items():
+        first = symbols[caller]
+        stop = min(addr for name, addr in symbols.items() if addr > first and name.startswith("crypto_"))
+        asm = subprocess.check_output(
+            [objdump, "-d", "--no-show-raw-insn", f"--start-address={first:#x}",
+             f"--stop-address={stop:#x}", path], text=True)
+        calls = [int(match[1], 16) - first for match in branch.finditer(asm)
+                 if int(match[2], 16) == entry]
+        require(len(calls) == count, f"{path}: incorrect Fr negation call marks in {caller}")
+        sites[caller] = calls
+    return sites
 
 
 def signed(x, bits):
@@ -59,11 +85,11 @@ def modulus_addresses(code, entry, isa):
             op = int.from_bytes(insn, 'little')
             if isa == 'arm64' and op & 0x9f00001f == 0x1000000c:
                 hits.append((pc - entry, pc + signed(((op >> 5) & 0x7ffff) * 4 + ((op >> 29) & 3), 21)))
-            if isa == 'riscv64' and op & 0xfff == 0x597:
+            if isa == 'riscv64' and op & 0xfff == 0x817:
                 require(index + 1 < len(code) and len(code[index + 1]) == 4,
                         "RISC-V modulus AUIPC must be followed by a four-byte ADDI")
                 addi = int.from_bytes(code[index + 1], 'little')
-                require(addi & 0xfffff == 0x58593,
+                require(addi & 0xfffff == 0x80813,
                         "RISC-V modulus ADDI uses an unexpected register or opcode")
                 hits.append((pc - entry, pc + signed(op >> 12, 20) * 4096 + signed(addi >> 20, 12)))
         pc += len(insn)
@@ -141,16 +167,18 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
     models = {}
     with TemporaryDirectory() as scratch:
         for isa, (machine, size) in LAYOUT.items():
-            for os_name in ('linux',) if isa == 'riscv64' else ('linux', 'macos', 'windows'):
-                target = f'{os_name}-{isa}'
-                directory = build / target
-                obj, arc = (directory / f for f in (MEMBER, 'libasm-crypto.a'))
+            platforms = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
+            variants = ("",) if isa == "riscv64" else ("", "-sha")
+            for os_name, variant in ((os, suffix) for os in platforms for suffix in variants):
+                target = f"{os_name}-{isa}{variant}"
+                directory = build / f"{os_name}-{isa}"
+                member = "bls12381x.o" if isa == "x86_64" and variant else "bls12381.o"
+                obj = directory / member
+                arc = directory / f"libasm-crypto{variant}.a"
                 archive = arc.read_bytes()
                 obj_contents = obj.read_bytes()
-                require(binder.archive_object(archive, MEMBER) == obj_contents,
-                        f"{target}: archive member differs from the built object")
                 export = ('_' if os_name == 'macos' else '') + EXPORTED
-                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), MEMBER)
+                index = binder.archive_binding(os_name, archive, obj_contents, export.encode(), member)
                 section = '__text' if os_name == 'macos' else '.text'
                 object_entry, _ = binder.symbol(obj, nm, leaf=LEAF)
                 object_text = bytes(binder.object_text(objdump, obj, section))
@@ -201,14 +229,14 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     argv = [lld, f'--entry={export}', '-Ttext=0x220000', '-o', probe, arc]
                     reader = lambda p: binder.loaded_code(p, machine, size, nm, leaf=LEAF)
                     constant_reader = elf_constant
-                    runner = directory / 'runner'
+                    runner = directory / f'runner{variant}'
                 elif os_name == 'windows':
                     cpu = {'arm64': 'arm64', 'x86_64': 'x64'}[isa]
                     argv = [lld_link, f'/machine:{cpu}', f'/entry:{export}', '/subsystem:console',
                             '/nodefaultlib', '/timestamp:0', '/debug:dwarf', f'/out:{probe}', arc]
                     reader = lambda p: binder.pe_code(p, isa, size, nm, leaf=LEAF)
                     constant_reader = lambda p, a: section_constant(binder.pe_code_at, p, isa, a)
-                    runner = directory / 'runner.exe'
+                    runner = directory / f'runner{variant}.exe'
                 else:
                     argv = [ld64, '-arch', isa, '-platform_version', 'macos', '12.0', '12.0',
                             '-no_uuid', '-e', export, '-u', export, '-o', probe, arc]
@@ -222,6 +250,7 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                         f"{target}: linked bytes differ from the object outside the validated relocations")
                 ref_off, constant_address = modulus_addresses(probe_chunks, linked_address, isa)
                 constant_reader(probe, constant_address)
+                marks = call_sites(probe, isa, linked_address, nm, objdump)
                 suffix = {}
                 if isa == "riscv64":
                     # The final compressed RET can fetch four bytes, without decoding the upper halfword.
@@ -235,6 +264,8 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     actual_address, actual = reader(runner)
                     require(actual == linked,
                             f"KZG Fr neg artifact mismatch: {(target, 'runner differs from relink')}")
+                    require(call_sites(runner, isa, actual_address, nm, objdump) == marks,
+                            f"{target}: runner caller marks differ")
                     _, actual_const = modulus_addresses(probe_chunks, actual_address, isa)
                     constant_reader(runner, actual_const)
                     if isa == "riscv64":
@@ -242,8 +273,12 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                         suffix["runner_return_fetch_suffix"] = fetched.hex()
                 delta = constant_address - linked_address
                 require(models.setdefault(isa, (probe_chunks, delta)) == (probe_chunks, delta),
-                        f"{target}: native code or modulus placement differs across operating systems")
+                        f"{target}: native code or modulus placement differs across profiles")
                 outputs[target] = {
+                    'archive_member': member,
+                    'object_entry': object_entry,
+                    'relink_entry': linked_address,
+                    'call_sites': marks,
                     'archive_member_entry': index, 'object_sha256': binder.sha256(obj_contents),
                     'archive_sha256': binder.sha256(archive), 'relink_sha256': binder.sha256(probe.read_bytes()),
                     'code_sha256': binder.sha256(linked), 'modulus_delta': delta, 'first_reference_offset': ref_off,

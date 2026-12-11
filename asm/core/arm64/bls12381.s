@@ -4896,11 +4896,11 @@ LOCAL_FUNCTION crypto_kzg_fr_sub
     ret
 END_FUNCTION crypto_kzg_fr_sub
 
-/* crypto_kzg_fr_neg(result, a): -a mod r, for a < r; 0 stays 0. result may be a. A leaf. */
+/* crypto_kzg_fr_neg(a, result): -a mod r, for a < r; 0 stays 0. Disjoint buffers. Returns status 0. */
 LOCAL_FUNCTION crypto_kzg_fr_neg
     UNWIND_END_PROLOGUE
-    ldp     x3, x4, [x1]
-    ldp     x5, x6, [x1, #16]
+    ldp     x3, x4, [x0]
+    ldp     x5, x6, [x0, #16]
     orr     x11, x3, x4
     orr     x11, x11, x5
     orr     x11, x11, x6
@@ -4917,8 +4917,9 @@ LOCAL_FUNCTION crypto_kzg_fr_neg
     and     x8, x8, x11
     and     x9, x9, x11
     and     x10, x10, x11
-    stp     x7, x8, [x0]
-    stp     x9, x10, [x0, #16]
+    stp     x7, x8, [x1]
+    stp     x9, x10, [x1, #16]
+    mov     x0, #0
     ret
 END_FUNCTION crypto_kzg_fr_neg
 
@@ -6054,7 +6055,7 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     mov     x20, x1
     mov     x21, x2
     add     x22, x20, #VI_PAIRS             /* pair 1: (C - [y], -[1]) */
-    C2      crypto_kzg_fr_neg, x20, VI_K, x20, VI_Y
+    C2      crypto_kzg_fr_neg, x20, VI_Y, x20, VI_K
     C2      crypto_kzg_fr_canonical, x20, VI_K, x20, VI_K
     G1_GEN  x22, 8
     C3      crypto_bls_g1_mul, x22, 8, x20, VI_K, x20, VI_WORK
@@ -6062,7 +6063,7 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     G2_GEN  x22, 152
     C2      crypto_bls_fp2_neg_legacy, x22, 152+96, x22, 152+96
     COPY    x22, 440, x20, VI_P, BLS_G1      /* pair 2: (proof, [s] - [z]) */
-    C2      crypto_kzg_fr_neg, x20, VI_K, x20, VI_Z
+    C2      crypto_kzg_fr_neg, x20, VI_Z, x20, VI_K
     C2      crypto_kzg_fr_canonical, x20, VI_K, x20, VI_K
     G2_GEN  x22, 584
     C3      crypto_bls_g2_mul, x22, 584, x22, 584, x20, VI_K
@@ -6481,8 +6482,8 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 35: cmp     x26, x25
     b.hs    36f
     ldr     x9, [sp, #VBS_YS]
-    add     x1, x9, x26, lsl #5
-    mov     x0, x28
+    add     x0, x9, x26, lsl #5
+    mov     x1, x28
     bl      crypto_kzg_fr_neg
     C2      crypto_kzg_fr_canonical, x28, 0, x28, 0
     G1_GEN  x28, (VBB_TMP - VBB_K)
@@ -7428,9 +7429,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     lsr     x9, x9, #57
     add     x10, x22, #(RC_R128 >> 12), lsl #12
     add     x9, x10, x9, lsl #5
-    add     x10, x22, #(RC_X >> 12), lsl #12
-    add     x10, x10, #(RC_X & 0xFFF)
-    COPY    x10, 0, x9, 0, 32
+    add     x21, x22, #(RC_X >> 12), lsl #12 /* retain the root copy across field calls */
+    add     x21, x21, #(RC_X & 0xFFF)
+    COPY    x21, 0, x9, 0, 32
     add     x9, x28, x26, lsl #5            /* p[L] = p[L - 1], L = count + 1 */
     COPY    x9, 32, x9, 0, 32
     mov     x27, x26                        /* k from L - 1 down to 1: p[k] = p[k - 1] - x p[k] */
@@ -7448,12 +7449,12 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     bl      crypto_kzg_fr_sub
     sub     x27, x27, #1
     b       21b
-22: mov     x0, x28                         /* p[0] = -(x p[0]) */
-    mov     x1, x28
+22: mov     x1, x28                         /* p[0] = -(x p[0]); reuse the current root copy */
     add     x2, x22, #(RC_X >> 12), lsl #12
     add     x2, x2, #(RC_X & 0xFFF)
+    mov     x0, x2
     bl      crypto_kzg_fr_mul
-    mov     x0, x28
+    mov     x0, x21
     mov     x1, x28
     bl      crypto_kzg_fr_neg
     add     x26, x26, #1

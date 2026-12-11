@@ -10,7 +10,7 @@ open Crypto.X25519.Add.RISCV64 (scalar flagValue execute_append)
 open Crypto.Curve25519Sub (subWord)
 open Crypto.Poly1305.RISCV64 (Op execute)
 
-def inputWords (s : CPU) : Words := ⟨s.reg 13, s.reg 14, s.reg 15, s.reg 16⟩
+def inputWords (s : CPU) : Words := ⟨s.reg 13, s.reg 14, s.reg 15, s.reg 12⟩
 
 def memoryWords (s : CPU) (p : Addr) : Words :=
   ⟨s.mem.read64 p, s.mem.read64 (p + 8), s.mem.read64 (p + 16), s.mem.read64 (p + 24)⟩
@@ -56,11 +56,11 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
 theorem prepare_effect (s : CPU) :
     let out := execute prepare s
-    let input := memoryWords s (s.reg 11#5)
+    let input := memoryWords s (s.reg 10#5)
     inputWords out = input ∧ out.reg 6#5 = nonzeroMask input ∧
-      out.reg 11#5 = s.pc + BitVec.ofNat 64 riscvModulusOffset ∧
-      out.reg 7#5 = flagValue false ∧ out.reg 10#5 = s.reg 10#5 ∧ out.reg 1#5 = s.reg 1#5 ∧
-      out.mem = s.mem ∧ out.pc = s.pc + 40 := by
+      out.reg 16#5 = s.pc + BitVec.ofNat 64 riscvModulusOffset ∧
+      out.reg 7#5 = flagValue false ∧ out.reg 11#5 = s.reg 11#5 ∧ out.reg 1#5 = s.reg 1#5 ∧
+      out.mem = s.mem ∧ out.pc = s.pc + 38 := by
   simp (config := {decide := true}) [-BitVec.toNat_or, -BitVec.or_eq_zero_iff, prepare, loads, testZero, locate, execute,
     inputWords, memoryWords, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step,
@@ -72,8 +72,8 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7000000 in
 theorem word_effect (s : CPU) (r : Reg) (a : Addr) (borrow : Bool) (known : s.reg 7#5 = flagValue borrow) (stable : r ≠ 28#5) (stableCompare : r ≠ 29#5) (nonzero : r ≠ 0#5) :
     let out := execute (word r a) s
-    let v := subWord (s.mem.read64 (s.reg 11#5 + a)) (s.reg r) borrow
-    out.mem = s.mem.write64 (s.reg 10#5 + a) (v.1 &&& s.reg 6#5) ∧
+    let v := subWord (s.mem.read64 (s.reg 16#5 + a)) (s.reg r) borrow
+    out.mem = s.mem.write64 (s.reg 11#5 + a) (v.1 &&& s.reg 6#5) ∧
       out.reg 7#5 = flagValue v.2 ∧ out.pc = s.pc + 32 := by
   have arithmetic (p x : Word) : p - x - flagValue borrow = (subWord p x borrow).1 := rfl
   simp (config := {decide := true}) [-BitVec.toNat_sub, word, execute, scalar, Op.step,

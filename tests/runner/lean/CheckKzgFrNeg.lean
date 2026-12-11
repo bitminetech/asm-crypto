@@ -8,11 +8,14 @@ run_cmd do
     ``Crypto.KzgFrNeg.ARM64.kzg_fr_neg.equal,
     ``Crypto.KzgFrNeg.X86_64.kzg_fr_neg.equal,
     ``Crypto.KzgFrNeg.RISCV64.kzg_fr_neg.equal]
+  let supporting := #[``Crypto.KzgFrNeg.reference_modular,
+    ``Crypto.KzgFrNeg.result_has_pinned_bytes, ``Crypto.KzgFrNeg.ARM64.referenceWithFPCR]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
-  for name in names do
+  for name in names ++ supporting do
     let axioms ← collectAxioms name
     let forbidden := axioms.filter fun axiomName => !allowed.contains axiomName
     unless forbidden.isEmpty do
       throwError "Forbidden axioms in {name}: {forbidden}"
-    logInfo m!"AXIOMS PASS {name}: {axioms}"
+    if names.contains name then
+      logInfo m!"AXIOMS PASS {name}: {axioms}"
   Crypto.SailClaimAudit.checkRegistered names 1

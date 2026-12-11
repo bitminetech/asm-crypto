@@ -25,14 +25,15 @@ private def extra (bytes : Array UInt8) : ByteReader Op := do
   | _ => failure
 
 def decodeChunk (bytes : Array UInt8) : Option Instr := do
+  if bytes = #[0x31, 0xc0] then return ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
   if let some decoded := Crypto.X25519.Add.X86_64.decodeChunk bytes then return decoded
   let (op, width) ← (extra bytes).run 0
   return ⟨op, width⟩
 
-def orWord (offset : Val) : Instr := ⟨.bin .or .q (.reg .rax) (.mem (fromReg .rsi offset)), 4⟩
+def orWord (offset : Val) : Instr := ⟨.bin .or .q (.reg .rax) (.mem (fromReg .rdi offset)), 4⟩
 
 def testZero : List Instr :=
-  [loadWord .rax .rsi 0 3, orWord 8, orWord 16, orWord 24,
+  [loadWord .rax .rdi 0 3, orWord 8, orWord 16, orWord 24,
    ⟨.un .neg .q (.reg .rax), 3⟩, ⟨.bin .sbb .q (.reg .rdx) (.reg .rdx), 3⟩]
 
 def copyConstant (dst : GPR) (i : Nat) : Instr :=
@@ -43,19 +44,21 @@ def loadConstants : List Instr :=
    copyConstant .r9 3]
 
 def difference : List Instr :=
-  [⟨.bin .sub .q (.reg .rax) (.mem (fromReg .rsi 0)), 3⟩,
-   ⟨.bin .sbb .q (.reg .rcx) (.mem (fromReg .rsi 8)), 4⟩,
-   ⟨.bin .sbb .q (.reg .r8) (.mem (fromReg .rsi 16)), 4⟩,
-   ⟨.bin .sbb .q (.reg .r9) (.mem (fromReg .rsi 24)), 4⟩]
+  [⟨.bin .sub .q (.reg .rax) (.mem (fromReg .rdi 0)), 3⟩,
+   ⟨.bin .sbb .q (.reg .rcx) (.mem (fromReg .rdi 8)), 4⟩,
+   ⟨.bin .sbb .q (.reg .r8) (.mem (fromReg .rdi 16)), 4⟩,
+   ⟨.bin .sbb .q (.reg .r9) (.mem (fromReg .rdi 24)), 4⟩]
 
 def mask : List Instr :=
   [.rax, .rcx, .r8, .r9].map fun r => ⟨.bin .and .q (.reg r) (.reg .rdx), 3⟩
 
 def stores : List Instr :=
-  [saveWord .rdi 0 .rax 3, saveWord .rdi 8 .rcx 4, saveWord .rdi 16 .r8 4,
-   saveWord .rdi 24 .r9 4]
+  [saveWord .rsi 0 .rax 3, saveWord .rsi 8 .rcx 4, saveWord .rsi 16 .r8 4,
+   saveWord .rsi 24 .r9 4]
 
-def program : List Instr := testZero ++ loadConstants ++ difference ++ mask ++ stores ++ [returnInstr]
+def clearStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+
+def program : List Instr := testZero ++ loadConstants ++ difference ++ mask ++ stores ++ [clearStatus, returnInstr]
 
 set_option maxRecDepth 8192 in
 theorem exact_program : x86Instructions.mapM decodeChunk = some program := by decide +kernel

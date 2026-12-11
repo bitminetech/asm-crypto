@@ -1,5 +1,6 @@
 import Proofs.KzgFrNeg.ARM64Replay
-import Proofs.Poly1305.ARM64Scheduling
+import Proofs.KzgFrNeg.ARM64Schedule
+import Proofs.BlsFp12Mul.ARMBorrowView
 import Proofs.ARM64.ImportedABI
 import Proofs.HMACSHA256.BorrowedNative
 
@@ -11,10 +12,12 @@ open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions read64_eq_of_cells writeWords writeWords_outside writeWords_word)
 open Crypto.Poly1305.ARM64 (Replay ScheduledExecution checkStraightLine_permitted)
 open Crypto.AES128CTR.ARM64 (PublicRegisters nativeSaved)
+open Crypto.BlsFp6Mul.RISCV64 (restrictMem restricted_read64 restricted_scope)
+open Crypto.BlsFp12Mul.ARM64 (code_view restrict_byte_read restrict_byte_write)
 
-def imageRegion (base : Address) : Region := ⟨base, 84⟩
-def resultAddr (s : Arm64.State) := s.readReg64 .x0
-def inputAddr (s : Arm64.State) := s.readReg64 .x1
+def imageRegion (base : Address) : Region := ⟨base, 88⟩
+def resultAddr (s : Arm64.State) := s.readReg64 .x1
+def inputAddr (s : Arm64.State) := s.readReg64 .x0
 def fieldRegion (base : Address) : Region := ⟨base, 32⟩
 
 def modulusRegion (base : Address) : Region :=
@@ -45,7 +48,7 @@ structure Invocation (base : Address) where
   readInput : ∀ p, (fieldRegion (inputAddr cpu)).Contains p → cpu.mem.canRead p 1 = true
   readConstants : ∀ p, (modulusRegion base).Contains p → cpu.mem.canRead p 1 = true
   writeResult : ∀ p, (fieldRegion (resultAddr cpu)).Contains p → cpu.mem.canWrite p 1 = true
-  permissions : ScopedPermissions (negScope base cpu) cpu.mem
+  inputDisjoint : (fieldRegion (resultAddr cpu)).Disjoint (fieldRegion (inputAddr cpu))
 
 def Invocation.Environment {base : Address} (c : Invocation base) :=
   BorrowEnvironment (negScope base c.cpu) (fun _ => True)
@@ -84,6 +87,7 @@ structure NegResult {base : Address} (c : Invocation base) (out : Arm64.State) :
   fieldValue : Result (input c.cpu).bytes
     (readWords out.mem (resultAddr c.cpu)).bytes
   returns : out.pc = c.cpu.readReg64 .lr
+  status : out.readReg64 .x0 = 0
   live : out.status = .Running
   abi : ModeledCPUABI c.cpu out
   outside : ∀ p, (negScope base c.cpu).protected p → ¬(fieldRegion (resultAddr c.cpu)).Contains p →
@@ -99,17 +103,58 @@ private structure SerialResult {base : Address} (c : Invocation base) (serialSta
   stack : serialState.sp = c.cpu.sp
   running : serialState.status = c.cpu.status
   reference : Result (input c.cpu).bytes (answer c.cpu).bytes
+  status : serialState.readReg64 .x0 = 0
   saved : Crypto.AES128CTR.ARM64.RegisterFrame nativeSaved c.cpu serialState
 
 private theorem native_path {base : Address} (c : Invocation base) :
     ∃ events, Replay (image base) c.cpu program events (run c.cpu) := by
   simpa only [run] using native_trace c.pc c.live c.code c.operands c.valid
 
+private noncomputable def borrowedCPU {base : Address} (c : Invocation base) : Arm64.State :=
+  {c.cpu with mem := restrictMem (negScope base c.cpu) c.cpu.mem}
+
+private theorem borrowed_words {base : Address} (c : Invocation base) (p : Address) :
+    readWords (borrowedCPU c).mem p = readWords c.cpu.mem p := by
+  simp only [borrowedCPU, readWords, Crypto.X25519.Add.ARM64.readWords, restricted_read64]
+
+private theorem borrowed_code {base : Address} (c : Invocation base) :
+    (image base).CodeLoaded (borrowedCPU c).mem := by
+  refine code_view c.code ?_
+  intro i hi
+  have n : (image base).code.length = 88 := by
+    change (image 0).code.length = 88
+    decide +kernel
+  rw [n] at hi
+  exact .inl (.inl (caller_region_contains_offset _ c.codeExtent i hi))
+
+private noncomputable def borrowedCall {base : Address} (c : Invocation base) : Invocation base where
+  cpu := borrowedCPU c
+  pc := c.pc
+  live := c.live
+  code := borrowed_code c
+  codeExtent := c.codeExtent
+  constantsExtent := c.constantsExtent
+  constantsMatch := (borrowed_words c _).trans c.constantsMatch
+  valid := by rw [show inputAddr (borrowedCPU c) = inputAddr c.cpu from rfl, borrowed_words]; exact c.valid
+  resultExtent := c.resultExtent
+  inputExtent := c.inputExtent
+  codeDisjoint := c.codeDisjoint
+  constantsDisjoint := c.constantsDisjoint
+  alignedResult := c.alignedResult
+  alignedInput := c.alignedInput
+  alignedStack := c.alignedStack
+  alignedReturn := c.alignedReturn
+  inputDisjoint := c.inputDisjoint
+  readInput p hit := restrict_byte_read
+    (.inl (.inr (.inr ⟨hit, fun both => c.inputDisjoint p ⟨both, hit⟩⟩))) (c.readInput p hit)
+  readConstants p hit := restrict_byte_read (.inl (.inr (.inl hit))) (c.readConstants p hit)
+  writeResult p hit := restrict_byte_write hit (c.writeResult p hit)
+
 private theorem serial_result {base : Address} (c : Invocation base) :
     SerialResult c (run c.cpu) := by
-  obtain ⟨memory, ret, stack, running, reference⟩ := serial c.cpu c.operands c.valid
+  obtain ⟨memory, ret, stack, running, reference, status⟩ := serial c.cpu c.operands c.valid
   unfold run
-  exact ⟨memory, ret, stack, running, reference, frame c.cpu⟩
+  exact ⟨memory, ret, stack, running, reference, status, frame c.cpu⟩
 
 private theorem result_word {base : Address} (c : Invocation base) {serialState out : Arm64.State}
     (cells : SameCellsOn (negScope base c.cpu).protected serialState.mem out.mem)
@@ -137,9 +182,11 @@ private theorem result_words {base : Address} (c : Invocation base) {serialState
 private theorem transport_result {base : Address} (c : Invocation base) {serialState out : Arm64.State}
     (facts : SerialResult c serialState) (states : CPUProjection serialState = CPUProjection out)
     (cells : SameCellsOn (negScope base c.cpu).protected serialState.mem out.mem) : NegResult c out := by
-  obtain ⟨memory, ret, stack, running, reference, regsSaved⟩ := facts
+  obtain ⟨memory, ret, stack, running, reference, status, regsSaved⟩ := facts
   have output := result_words c cells memory
   refine ⟨output, by rw [output]; exact reference, (congrArg Arm64.State.pc states).symm.trans ret,
+    (by simpa only [projection_read64] using
+      (congrArg (fun s : Arm64.State => s.readReg64 .x0) states).symm.trans status),
     (congrArg Arm64.State.status states).symm.trans (running.trans c.live), ?_, ?_⟩
   · refine ⟨?_, (congrArg Arm64.State.sp states).symm.trans stack,
       (congrArg Arm64.State.vregs states).symm.trans regsSaved.vectors,
@@ -161,7 +208,7 @@ private theorem straight_line : program.all Crypto.Poly1305.ARM64.localInstructi
 
 private theorem steps_bound {base : Address} {s serialState : Arm64.State}
     {events : List InstructionObservation}
-    (path : Replay (image base) s program events serialState) : events.length ≤ 21 := by
+    (path : Replay (image base) s program events serialState) : events.length ≤ 22 := by
   rw [path.event_count]
   decide +kernel
 
@@ -171,15 +218,22 @@ private theorem schedule_from_replay {base : Address} (c : Invocation base) (env
     (facts : SerialResult c serialState) :
     ∃ out, ScheduledExecution (image base) env 0 c.cpu events out ∧ NegResult c out ∧
       ∀ e ∈ events, CallAccess (negScope base c.cpu) (observedAccessEvent e) := by
-  obtain ⟨out, scheduled, states, cells⟩ := path.scheduled straight_line env c.permissions 0 c.cpu rfl
-    (fun _ _ => rfl)
-  exact ⟨out, scheduled, transport_result c facts states cells,
-    path.borrowed_accesses straight_line c.permissions⟩
+  obtain ⟨viewEvents, view⟩ := native_path (borrowedCall c)
+  have same : PublicRegisters (publicArgs false) c.cpu (borrowedCPU c) :=
+    ⟨rfl, rfl, fun _ _ => rfl⟩
+  have eq : events = viewEvents := public_trace path view same
+  have owned : ∀ e ∈ events, CallAccess (negScope base c.cpu) (observedAccessEvent e) := by
+    rw [eq]
+    have scope := restricted_scope (negScope base c.cpu) c.cpu.mem
+    exact view.borrowed_accesses straight_line ⟨scope.read, scope.exec, scope.write⟩
+  obtain ⟨out, scheduled, states, cells⟩ :=
+    scheduleOwned path straight_line env owned 0 c.cpu rfl (fun _ _ => rfl)
+  exact ⟨out, scheduled, transport_result c facts states cells, owned⟩
 
 private theorem scheduledNeg {base : Address} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay (image base) c.cpu program events (run c.cpu) ∧
       ScheduledExecution (image base) env 0 c.cpu events out ∧
-      events.length ≤ 21 ∧ NegResult c out ∧
+      events.length ≤ 22 ∧ NegResult c out ∧
       ∀ e ∈ events, CallAccess (negScope base c.cpu) (observedAccessEvent e) := by
   obtain ⟨events, path⟩ := native_path c
   obtain ⟨out, scheduled, result, accesses⟩ := schedule_from_replay c env path (serial_result c)
@@ -190,16 +244,16 @@ def specification : BorrowedNative where
   Event := InstructionObservation
   Call := Invocation
   Environment := Invocation.Environment
-  Profile := fun _ => Unit
+  Profile := fun _ => InstructionObservation → Nat
   scope := fun {base} c => negScope base c.cpu
   accesses e := [observedAccessEvent e]
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.accesses tick state trivial
   result := NegResult
-  stepBound := fun _ => 21
+  stepBound := fun _ => 22
   scheduled := fun {base} c env events out => ScheduledExecution (image base) env 0 c.cpu events out
-  costed := fun {base} c env _ events out cost =>
-    ScheduledExecution (image base) env 0 c.cpu events out ∧ cost = events.length
+  costed := fun {base} c env profile events out cost =>
+    ScheduledExecution (image base) env 0 c.cpu events out ∧ cost = (events.map profile).sum
   samePublic a b := PublicRegisters (publicArgs false) a.cpu b.cpu
 
 namespace kzg_fr_neg
@@ -208,16 +262,16 @@ def requirements : Stateless.Requirements := specification.requirements
 
 set_option maxRecDepth 8192 in
 theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  refine specification.equal ?_ ?_ (fun _ _ => 1) ?_
   · intro base call env
     obtain ⟨out, events, _, native, bound, result, allowed⟩ := scheduledNeg call env
     exact ⟨out, events, native, bound, result, fun e he a ha => (List.mem_singleton.mp ha).symm ▸ allowed e he⟩
-  · intro base a b envA envB same _
+  · intro base a b envA envB same profile
     obtain ⟨outA, eventsA, runA, scheduledA, _, _, _⟩ := scheduledNeg a envA
     obtain ⟨outB, eventsB, runB, scheduledB, _, _, _⟩ := scheduledNeg b envB
     have observed := public_trace runA runB same
     rw [← observed] at scheduledB
-    exact ⟨outA, outB, eventsA, eventsA.length, ⟨scheduledA, rfl⟩, ⟨scheduledB, rfl⟩⟩
+    exact ⟨outA, outB, eventsA, (eventsA.map profile).sum, ⟨scheduledA, rfl⟩, ⟨scheduledB, rfl⟩⟩
   · intro base c env profile events out cost run
     exact run.1
 

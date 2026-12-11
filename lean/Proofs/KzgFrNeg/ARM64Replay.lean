@@ -22,7 +22,7 @@ theorem frame (s : Arm64.State) :
 theorem native_trace {base : BitVec 64} {s : Arm64.State}
     (pc : s.pc = base) (live : s.status = .Running)
     (loaded : (image base).CodeLoaded s.mem) (ops : Operands s)
-    (valid : (readWords s.mem (s.readReg64 .x1)).value < modulus) :
+    (valid : (readWords s.mem (s.readReg64 .x0)).value < modulus) :
     ∃ events, Replay (image base) s program events (runDecoded program s) := by
   apply fragment_replay image_decodes (by simpa using pc) loaded
   exact (serial s ops valid).2.2.2.1.trans live
@@ -107,14 +107,18 @@ private def establishesConstant : Arm64.Instr → Bool
   | .adr false (.gpr r) _ => decide (r = 12#5)
   | _ => false
 
-private theorem transfer_never_reads_flags (i : Arm64.Instr) (h : establishesConstant i) :
+private def resetsInput : Arm64.Instr → Bool
+  | .moveWide .W64 .MOVZ (.gpr r) _ _ => decide (r = 0#5)
+  | _ => false
+
+private theorem transfer_never_reads_flags (i : Arm64.Instr) (h : establishesConstant i = true ∨ resetsInput i = true) :
     Crypto.AES128CTR.ARM64.needsFlags [i] = false := by
-  cases i <;> simp_all [establishesConstant, Crypto.AES128CTR.ARM64.needsFlags]
+  cases i <;> simp_all [establishesConstant, resetsInput, Crypto.AES128CTR.ARM64.needsFlags]
 
 private def checkPublic : Bool → List Arm64.Instr → Bool
   | _, [] => true
   | constants, i :: tail =>
-      if establishesConstant i then
+      if establishesConstant i || resetsInput i then
         Crypto.AES128CTR.ARM64.checkPublicTransfer (publicArgs constants) (publicArgs true) i false &&
           checkPublic true tail
       else publicInstruction constants i && checkPublic constants tail
@@ -130,12 +134,13 @@ private theorem trace_of_public {img : Arm64.Program} {s t outS outT : Arm64.Sta
   | @step _ _ i _ _ _ _ _ restS ih =>
     cases walkT with
     | step _ _ _ restT =>
-      by_cases transfer : establishesConstant i
-      · simp only [checkPublic, if_pos transfer, Bool.and_eq_true] at checked
+      by_cases transfer : establishesConstant i = true ∨ resetsInput i = true
+      · simp only [checkPublic, Bool.or_eq_true_iff.mpr transfer, if_true, decide_true, Bool.and_eq_true] at checked
         obtain ⟨heads, after, _⟩ := Crypto.AES128CTR.ARM64.public_transfer (tail := [])
           same (fun h => by rw [transfer_never_reads_flags i transfer] at h; cases h) checked.1 restS.running restT.running
         exact congrArg₂ List.cons heads (ih restT after checked.2)
-      · simp only [checkPublic, if_neg transfer, Bool.and_eq_true] at checked
+      · have disabled : (establishesConstant i || resetsInput i) = false := Bool.eq_false_iff.mpr (fun h => transfer (Bool.or_eq_true_iff.mp h))
+        simp only [checkPublic, disabled, Bool.false_eq_true, if_false, Bool.and_eq_true] at checked
         obtain ⟨heads, after⟩ := public_step _ _ _ same checked.1 restS.running restT.running
         exact congrArg₂ List.cons heads (ih restT after checked.2)
 

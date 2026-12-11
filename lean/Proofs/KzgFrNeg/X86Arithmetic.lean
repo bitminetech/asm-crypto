@@ -27,8 +27,8 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 12500000 in
 theorem testZero_effect (s : Cpu) (live : s.ms = none) :
     let out := execute testZero s
-    out.regs.get .rdx = nonzeroMask (memoryWords s (s.regs.get .rsi)) ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rsi = s.regs.get .rsi ∧
+    out.regs.get .rdx = nonzeroMask (memoryWords s (s.regs.get .rdi)) ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rdi = s.regs.get .rdi ∧
       out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 21 := by
   simp (config := {decide := true}) [testZero, execute, load_word_effect, orWord, step_or_reg_op,
     step_neg_reg, step_sbb_reg_op, Live, live, Operand.locked, Flags.neg, Flags.fromResult,
@@ -41,7 +41,7 @@ set_option maxHeartbeats 9000000 in
 theorem loadConstants_effect (s : Cpu) (live : s.ms = none) :
     let out := execute loadConstants s
     outputWords out = memoryWords s (s.rip + BitVec.ofNat 64 (x86ModulusOffset - 21)) ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rsi = s.regs.get .rsi ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rdi = s.regs.get .rdi ∧
       out.regs.get .rdx = s.regs.get .rdx ∧ out.mem = s.mem ∧ out.ms = none := by
   simp (config := {decide := true}) [loadConstants, copyConstant, execute, step_mov, live,
     wellFormed2, Operand.isMem, Op.lockIllegal, Cpu.readOperand, Cpu.readMem, Cpu.writeOperand,
@@ -91,8 +91,8 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 9000000 in
 theorem difference_effect (s : Cpu) (live : s.ms = none) :
     let out := execute difference s
-    outputWords out = (subLimbs (outputWords s) (memoryWords s (s.regs.get .rsi))).1 ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.regs.get .rdx = s.regs.get .rdx ∧
+    outputWords out = (subLimbs (outputWords s) (memoryWords s (s.regs.get .rdi))).1 ∧
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.regs.get .rdx = s.regs.get .rdx ∧
       out.mem = s.mem ∧ out.ms = none := by
   simp (config := {decide := true}) [difference, execute, step_sub_operand, step_sbb_operand, live,
     sub_carry, sbb_carry, Cpu.readOperand, Cpu.readMem, Cpu.getReg, Ea.addr, Ea.offset, fromReg,
@@ -104,7 +104,7 @@ set_option maxHeartbeats 8500000 in
 theorem mask_effect (s : Cpu) (live : s.ms = none) :
     let out := execute mask s
     outputWords out = Words.mask (outputWords s) (s.regs.get .rdx) ∧
-      out.regs.get .rdi = s.regs.get .rdi ∧ out.mem = s.mem ∧ out.ms = none := by
+      out.regs.get .rsi = s.regs.get .rsi ∧ out.mem = s.mem ∧ out.ms = none := by
   simp (config := {decide := true}) [mask, execute, step_and, live, Cpu.undefBit,
     Cpu.setFlags, Cpu.setReg, Cpu.setRip, Value.writeView, Regs.get_set_same, Regs.get_set_ne,
     outputWords, Words.mask]

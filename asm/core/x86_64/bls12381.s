@@ -3719,31 +3719,32 @@ LOCAL_FUNCTION crypto_kzg_fr_sub
     ret
 END_FUNCTION crypto_kzg_fr_sub
 
-/* crypto_kzg_fr_neg(result, a): -a mod r, for a < r; 0 stays 0. result may be a. A leaf. */
+/* crypto_kzg_fr_neg(a, result): -a mod r, for a < r; 0 stays 0. Disjoint buffers. Returns status 0. */
 LOCAL_FUNCTION crypto_kzg_fr_neg
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %rax
-    or      8(%rsi), %rax
-    or      16(%rsi), %rax
-    or      24(%rsi), %rax
+    mov     (%rdi), %rax
+    or      8(%rdi), %rax
+    or      16(%rdi), %rax
+    or      24(%rdi), %rax
     neg     %rax
     sbb     %rdx, %rdx                     /* all ones when a != 0 */
     mov     940f(%rip), %rax
     mov     940f+8(%rip), %rcx
     mov     940f+16(%rip), %r8
     mov     940f+24(%rip), %r9
-    sub     (%rsi), %rax
-    sbb     8(%rsi), %rcx
-    sbb     16(%rsi), %r8
-    sbb     24(%rsi), %r9
+    sub     (%rdi), %rax
+    sbb     8(%rdi), %rcx
+    sbb     16(%rdi), %r8
+    sbb     24(%rdi), %r9
     and     %rdx, %rax
     and     %rdx, %rcx
     and     %rdx, %r8
     and     %rdx, %r9
-    mov     %rax, (%rdi)
-    mov     %rcx, 8(%rdi)
-    mov     %r8, 16(%rdi)
-    mov     %r9, 24(%rdi)
+    mov     %rax, (%rsi)
+    mov     %rcx, 8(%rsi)
+    mov     %r8, 16(%rsi)
+    mov     %r9, 24(%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_kzg_fr_neg
 
@@ -4988,7 +4989,7 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     mov     %rsi, %rbp
     mov     %rdx, %r12
     lea     VI_PAIRS(%rbp), %r13            /* pair 1: (C - [y], -[1]) */
-    C2      crypto_kzg_fr_neg, %rbp, VI_K, %rbp, VI_Y
+    C2      crypto_kzg_fr_neg, %rbp, VI_Y, %rbp, VI_K
     C2      crypto_kzg_fr_canonical, %rbp, VI_K, %rbp, VI_K
     G1_GEN  %r13, 8
     C3      crypto_bls_g1_mul, %r13, 8, %rbp, VI_K, %rbp, VI_WORK
@@ -4996,7 +4997,7 @@ LOCAL_FUNCTION crypto_kzg_verify_impl
     G2_GEN  %r13, 152
     C2      crypto_bls_fp2_neg_legacy, %r13, 152+96, %r13, 152+96
     COPY    %r13, 440, %rbp, VI_P, BLS_G1   /* pair 2: (proof, [s] - [z]) */
-    C2      crypto_kzg_fr_neg, %rbp, VI_K, %rbp, VI_Z
+    C2      crypto_kzg_fr_neg, %rbp, VI_Z, %rbp, VI_K
     C2      crypto_kzg_fr_canonical, %rbp, VI_K, %rbp, VI_K
     G2_GEN  %r13, 584
     C3      crypto_bls_g2_mul, %r13, 584, %r13, 584, %rbp, VI_K
@@ -5435,9 +5436,9 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     cmp     %r13, %rax
     jae     36f
     shl     $5, %rax
-    mov     VBS_YS(%rsp), %rsi
-    add     %rax, %rsi
-    lea     VBB_K(%r14), %rdi
+    mov     VBS_YS(%rsp), %rdi
+    add     %rax, %rdi
+    lea     VBB_K(%r14), %rsi
     call    crypto_kzg_fr_neg
     C2      crypto_kzg_fr_canonical, %r14, VBB_K, %r14, VBB_K
     G1_GEN  %r14, VBB_TMP
@@ -6420,9 +6421,10 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     jnz     21b
     shl     $5, %rsi
     lea     RC_R128(%r13,%rsi), %rsi
+    lea     RC_X(%r13), %r12               /* retain the root copy across field calls */
     .irp i, 0, 8, 16, 24
     mov     \i(%rsi), %rax
-    mov     %rax, RC_X+\i(%r13)
+    mov     %rax, \i(%r12)
     .endr
     mov     RCS_I(%rsp), %rax               /* p[L] = p[L - 1], L = count + 1 */
     shl     $5, %rax
@@ -6449,12 +6451,12 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     call    crypto_kzg_fr_sub
     subq    $1, RCS_K(%rsp)
     jmp     22b
-23: lea     RC_SHORT(%r13), %rdi            /* p[0] = -(x p[0]) */
-    mov     %rdi, %rsi
-    lea     RC_X(%r13), %rdx
+23: lea     RC_SHORT(%r13), %rsi            /* p[0] = -(x p[0]); reuse the current root copy */
+    mov     %r12, %rdx
+    mov     %r12, %rdi
     call    crypto_kzg_fr_mul
-    lea     RC_SHORT(%r13), %rdi
-    mov     %rdi, %rsi
+    mov     %r12, %rdi
+    lea     RC_SHORT(%r13), %rsi
     call    crypto_kzg_fr_neg
     addq    $1, RCS_I(%rsp)
     jmp     20b
@@ -6553,6 +6555,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 7:  mov     $CRYPTO_KZG_INDICES_NOT_ASCENDING, %eax
     LEAVE   RCS_SIZE
 END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
+
+/* Keep the following shared constant pool at its checked linked offset. */
+    .space 6, 0x90
 
 /* ---------------------------------------------------------------- Constants */
 
