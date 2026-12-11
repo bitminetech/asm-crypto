@@ -2538,8 +2538,8 @@ LOCAL_FUNCTION crypto_bls_fp6_sub
     LEAVE   8
 END_FUNCTION crypto_bls_fp6_sub
 
-/* crypto_bls_fp6_neg(result, a): -a (Fp6.neg). result may be a. */
-LOCAL_FUNCTION crypto_bls_fp6_neg
+/* Conjugate upper coefficients, including exact in-place operation. */
+LOCAL_FUNCTION crypto_bls_fp12_conjugate_upper
     ENTER   8
     mov     %rdi, %rbx
     mov     %rsi, %rbp
@@ -2547,7 +2547,7 @@ LOCAL_FUNCTION crypto_bls_fp6_neg
     C2      crypto_bls_fp2_neg_legacy, %rbx, 96, %rbp, 96
     C2      crypto_bls_fp2_neg_legacy, %rbx, 192, %rbp, 192
     LEAVE   8
-END_FUNCTION crypto_bls_fp6_neg
+END_FUNCTION crypto_bls_fp12_conjugate_upper
 
 /*
  * crypto_bls_fp6_mul(result, a, b): a * b (Fp6.mul): with t_i = a_i b_i,
@@ -2690,7 +2690,7 @@ LOCAL_FUNCTION crypto_bls_fp12_conjugate
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     COPY    %rbx, 0, %rbp, 0, 288
-    C2      crypto_bls_fp6_neg, %rbx, 288, %rbp, 288
+    C2      crypto_bls_fp12_conjugate_upper, %rbx, 288, %rbp, 288
     LEAVE   8
 END_FUNCTION crypto_bls_fp12_conjugate
 
@@ -2711,7 +2711,7 @@ LOCAL_FUNCTION crypto_bls_fp12_inverse
     F6SUB   %rsp, N12_N, %rsp, N12_N, %rsp, N12_U
     C2      crypto_bls_fp6_inverse, %rsp, N12_N, %rsp, N12_U
     F6MUL   %rsp, N12_N, %rbp, 288, %rsp, N12_U
-    C2      crypto_bls_fp6_neg, %rbx, 288, %rsp, N12_N
+    C2      crypto_bls_fp6_neg, %rsp, N12_N, %rbx, 288
     F6MUL   %rbx, 0, %rbp, 0, %rsp, N12_U
     xor     %eax, %eax
     LEAVE   N12_SIZE
@@ -7396,3 +7396,14 @@ LOCAL_FUNCTION crypto_bls_g2_neg
     C2      crypto_bls_fp2_neg, %rbp, 96, %rbx, 96
     LEAVE   8
 END_FUNCTION crypto_bls_g2_neg
+
+/* crypto_bls_fp6_neg(a, result): -a (Fp6.neg) with disjoint buffers. Returns CRYPTO_OK. */
+LOCAL_FUNCTION crypto_bls_fp6_neg
+    ENTER   8
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    C2      crypto_bls_fp2_neg, %rbx, 0, %rbp, 0
+    C2      crypto_bls_fp2_neg, %rbx, 96, %rbp, 96
+    C2      crypto_bls_fp2_neg, %rbx, 192, %rbp, 192
+    LEAVE   8
+END_FUNCTION crypto_bls_fp6_neg

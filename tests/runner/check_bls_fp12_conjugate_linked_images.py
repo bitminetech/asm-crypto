@@ -13,7 +13,7 @@ from check_arm64_artifacts import require
 FP = fp6.fp
 BINDER = fp6.BINDER
 LEAF = 'crypto_bls_fp12_conjugate'
-CALLEE = 'crypto_bls_fp6_neg'
+CALLEE = fp6.LEAF
 MODEL = 'lean/Models/BlsFp12ConjugateImage.lean'
 SIZES = {'arm64': 0xe4, 'x86_64': 0x235, 'riscv64': 0x64}
 

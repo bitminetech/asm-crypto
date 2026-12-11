@@ -314,7 +314,7 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp6MulV.lean",
     ),
     "bls-fp6-neg": (
-        "Proofs.BlsFp6NegEqual",
+        "Proofs.BlsFp6NegStandardEqual",
         "tests/runner/lean/BlsFp6NegVectors.lean",
         "tests/runner/lean/CheckBlsFp6Neg.lean",
     ),

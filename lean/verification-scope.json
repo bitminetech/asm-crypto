@@ -7091,10 +7091,10 @@
           "crypto_bls_fp6_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6Neg/ARMEqual.lean"
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_neg": "Crypto.BlsFp6Neg.ARM64.bls_fp6_neg.equal"
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.ARM64.bls_fp6_neg.equal"
         }
       },
       "linux-x86_64": {
@@ -7103,10 +7103,10 @@
           "crypto_bls_fp6_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6Neg/X86Equal.lean"
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_neg": "Crypto.BlsFp6Neg.X86_64.bls_fp6_neg.equal"
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.X86_64.bls_fp6_neg.equal"
         }
       },
       "linux-riscv64": {
@@ -7115,10 +7115,10 @@
           "crypto_bls_fp6_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6Neg/RISCVEqual.lean"
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/RISCVEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_neg": "Crypto.BlsFp6Neg.RISCV64.bls_fp6_neg.equal"
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.RISCV64.bls_fp6_neg.equal"
         }
       },
       "windows-arm64": {
@@ -7127,10 +7127,10 @@
           "crypto_bls_fp6_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6Neg/ARMEqual.lean"
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_neg": "Crypto.BlsFp6Neg.ARM64.bls_fp6_neg.equal"
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.ARM64.bls_fp6_neg.equal"
         }
       },
       "windows-x86_64": {
@@ -7139,10 +7139,10 @@
           "crypto_bls_fp6_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6Neg/X86Equal.lean"
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_neg": "Crypto.BlsFp6Neg.X86_64.bls_fp6_neg.equal"
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.X86_64.bls_fp6_neg.equal"
         }
       },
       "macos-arm64": {
@@ -7151,10 +7151,10 @@
           "crypto_bls_fp6_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6Neg/ARMEqual.lean"
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_neg": "Crypto.BlsFp6Neg.ARM64.bls_fp6_neg.equal"
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.ARM64.bls_fp6_neg.equal"
         }
       },
       "macos-x86_64": {
@@ -7163,23 +7163,98 @@
           "crypto_bls_fp6_neg"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6Neg/X86Equal.lean"
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_neg": "Crypto.BlsFp6Neg.X86_64.bls_fp6_neg.equal"
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.X86_64.bls_fp6_neg.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.ARM64.bls_fp6_neg.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.X86_64.bls_fp6_neg.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.ARM64.bls_fp6_neg.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.X86_64.bls_fp6_neg.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.ARM64.bls_fp6_neg.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_neg"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_neg": "lean/Proofs/BlsFp6NegStandard/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_neg": "Crypto.BlsFp6NegStandard.X86_64.bls_fp6_neg.equal"
         }
       }
     },
     "reference": {
-      "entry": "Crypto.BlsFp6Neg.reference",
+      "entry": "Crypto.BlsFp6NegStandard.ethlibReference",
       "modules": [
-        "lean/Reference/BlsFp6Neg.lean"
+        "lean/Reference/BlsFp6NegStandard.lean",
+        "lean/Reference/BlsFp2NegStandard.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp6.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "upstream_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "Three consecutive 96-byte Fp2 coefficients, each holding two canonical 48-byte little-endian Montgomery representatives"
     },
-    "image": "lean/Models/BlsFp6NegImage.lean",
-    "artifact_check": "tests/runner/check_bls_fp6_neg_linked_images.py",
-    "runtime_binding": "The caller lends one readable 288-byte Fp6 input and a writable 288-byte result. An aliased argument belongs to the result\u2019s exclusive borrow. The loader binds the wrapper and all three Fp2 calls, the linked Fp2 and Fp negation routines, or the six inline ARM64 negations, and checks the linked modulus table. The active stack footprint is 128 bytes on x86-64 and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s instruction-fetch suffix.",
+    "image": "lean/Models/BlsFp6NegStandardImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp6_neg_standard_linked_images.py",
+    "runtime_binding": "The caller supplies disjoint aligned 288-byte input and output with local grants. The loader binds the exact wrapper, modulus and direct Fp2 and Fp calls on x86-64 and RV64. The writable stack footprint is 128 bytes on x86-64, none on ARM64 and 224 bytes on RV64. RV64 supplies pinned Sail memory placement and each executable fetch suffix. Baseline and accelerated entries share a theorem only after linked bytes and targets compare equal.",
     "expected_manifest_variable": "BLS_FP6_NEG_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP6_NEG_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp6-neg.json"

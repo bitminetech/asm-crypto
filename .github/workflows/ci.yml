@@ -7331,6 +7331,10 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" asm-crypto-build \
             python3 -B tests/runner/check_bls_fp2_neg_standard_vectors.py
+      - name: Run BLS Fp6 negation ABI and Fp12 caller vectors across five Linux profiles
+        run: |
+          docker run --rm -v "$PWD:/src" asm-crypto-build \
+            python3 -B tests/runner/check_bls_fp6_neg_standard_vectors.py
       - name: Record exact inputs to executable Lean vector checks
         run: python3 -I tests/runner/proof_replay_evidence.py vectors "$RUNNER_TEMP/vectors" build/lean-vector-inputs.json
       - name: Check replay input and provenance guards

@@ -74,6 +74,10 @@
  * Functions, roles and allowed calls (ARCHITECTURE.md sections 4 and 5).
  * L0 helpers are listed in their documents as they are added.
  *
+ * Internal Fp6 negation and Fp12 conjugation helper requirements:
+ * docs/reference/bls12-381.md#function-crypto_bls_fp6_neg
+ * docs/reference/bls12-381.md#function-crypto_bls_fp12_conjugate
+ *
  * | Function                             | Role | Arguments                                              | Requirements                       |
  * |--------------------------------------|------|--------------------------------------------------------|------------------------------------|
  * | crypto_bls_sk_to_pk                  | L2   | secret_key, public_key                                 | docs/reference/bls-signatures.md   |
