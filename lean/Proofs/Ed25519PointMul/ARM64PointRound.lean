@@ -123,7 +123,7 @@ theorem addPath {base : Word} {s : State} (pc : s.pc = base + 220#64)
 
 set_option maxHeartbeats 750000 in
 set_option maxRecDepth 8192 in
-private theorem keepPoint {s out : State} {ptr : Word}
+theorem keepPoint {s out : State} {ptr : Word}
     (keep : ∀ i : Fin 128, out.mem.cells (ptr + BitVec.ofNat 64 i.val) =
       s.mem.cells (ptr + BitVec.ofNat 64 i.val)) : pointAt out ptr = pointAt s ptr := by
   apply Vector.ext
@@ -131,33 +131,37 @@ private theorem keepPoint {s out : State} {ptr : Word}
   simp only [pointAt, Vector.getElem_ofFn]
   exact congrArg UInt8.ofBitVec (Crypto.ARM64.Imported.read8_of_cell _ (keep ⟨i, hi⟩))
 
+theorem keepsInputFromDouble {s d : State} {point : PointBytes}
+    (stackLow : 736 ≤ s.sp.toNat) (stackHigh : s.sp.toNat + 384 ≤ 2^64)
+    (dr : ChildResult s d false) (input : pointAt s (s.sp + 256#64) = point) :
+    pointAt d (d.sp + 256#64) = point := by
+  rw [dr.sp, ← input]
+  apply keepPoint
+  intro k
+  apply dr.outside
+  · change ¬(Region.Contains ⟨s.sp - 544#64, 544⟩ (s.sp + 256#64 + BitVec.ofNat 64 k.val))
+    unfold Region.Contains
+    have lo : (544#64 : Word) ≤ s.sp := by change 544 ≤ s.sp.toNat; omega
+    rw [BitVec.toNat_sub_of_le lo, BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat]
+    norm_num only [BitVec.toNat_ofNat]
+    have h := k.isLt
+    omega
+  · change ¬(Region.Contains ⟨s.sp + 128#64, 128⟩ (s.sp + 256#64 + BitVec.ofNat 64 k.val))
+    unfold Region.Contains
+    rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat]
+    norm_num only [BitVec.toNat_ofNat]
+    have h := k.isLt
+    omega
+
 set_option maxHeartbeats 1200000 in
-private theorem childCoordinates {s d a : State} {point : PointBytes}
+theorem childCoordinates {s d a : State} {point : PointBytes}
     (stackLow : 736 ≤ s.sp.toNat) (stackHigh : s.sp.toNat + 384 ≤ 2^64)
     (dr : ChildResult s d false) (ar : ChildResult d a true)
     (input : pointAt s (s.sp + 256#64) = point) :
     (fields (pointAt a (a.sp + 128#64))).point = Crypto.Ed25519.PublicKey.double (fields (pointAt s s.sp)).point ∧
     (fields (pointAt a a.sp)).point =
       Crypto.Ed25519.PublicKey.add (fields (pointAt a (a.sp + 128#64))).point (fields point).point := by
-  have dInput : pointAt d (d.sp + 256#64) = point := by
-    as_aux_lemma =>
-      rw [dr.sp, ← input]
-      apply keepPoint
-      intro k
-      apply dr.outside
-      · change ¬(Region.Contains ⟨s.sp - 544#64, 544⟩ (s.sp + 256#64 + BitVec.ofNat 64 k.val))
-        unfold Region.Contains
-        have lo : (544#64 : Word) ≤ s.sp := by change 544 ≤ s.sp.toNat; omega
-        rw [BitVec.toNat_sub_of_le lo, BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat]
-        norm_num only [BitVec.toNat_ofNat]
-        have h := k.isLt
-        omega
-      · change ¬(Region.Contains ⟨s.sp + 128#64, 128⟩ (s.sp + 256#64 + BitVec.ofNat 64 k.val))
-        unfold Region.Contains
-        rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat]
-        norm_num only [BitVec.toNat_ofNat]
-        have h := k.isLt
-        omega
+  have dInput := keepsInputFromDouble stackLow stackHigh dr input
   have aDouble : pointAt a (a.sp + 128#64) = pointAt d (d.sp + 128#64) := by
     as_aux_lemma =>
       rw [ar.sp]
