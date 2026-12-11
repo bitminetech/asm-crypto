@@ -34,7 +34,7 @@ private theorem parsed_agrees (input : Vector UInt8 48) :
       parsedSpec input := by
   rfl
 
-private theorem spec_encoding_eq (input : FieldElement) : G1.uncompress input =
+theorem spec_encoding_eq (input : FieldElement) : G1.uncompress input =
     specEncoding input[0] (tailAllZero (packBytes input) 1) (parsedSpec input) := by
   have native := congrFun uncompress_decoding_flags input
   have layout := flags_agree input Fp.fromBytesBE Fp.sqrt
