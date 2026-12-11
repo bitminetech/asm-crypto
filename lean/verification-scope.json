@@ -5636,6 +5636,186 @@
     "checked_targets_evidence": "build/verification/checked-equal-sha512-blocks.json",
     "expected_statement": "tests/runner/lean/ExpectedSHA512Blocks.lean"
   },
+  "sha512_update_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.ARM64.sha512_update.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.X86_64.sha512_update.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.RISCV64.sha512_update.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.ARM64.sha512_update.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.X86_64.sha512_update.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.ARM64.sha512_update.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.X86_64.sha512_update.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.ARM64.sha512_update.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.X86_64.sha512_update.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.ARM64.sha512_update.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.X86_64.sha512_update.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.ARM64.sha512_update.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_sha512_update"
+        ],
+        "statement_modules": {
+          "crypto_sha512_update": "lean/Proofs/SHA512Update/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_sha512_update": "Crypto.SHA512Update.X86_64.sha512_update.equal"
+        }
+      }
+    },
+    "reference": {
+      "standard_section": "FIPS 180-4 §6.4.2",
+      "entry": "Crypto.Reference.SHA512Update.updateByteList",
+      "modules": [
+        "lean/Reference/SHA512Update.lean",
+        "lean/Reference/SHA512Block.lean",
+        "lean/Proofs/SHA512Update/EthLibUpdate.lean"
+      ],
+      "word_layout": "EthLib.Base.ByteOrder.ofBE and EthLib.Base.ByteOrder.toBE",
+      "ethlib_commit": "24168b5eb7ed5064adc2e5b028c88eab796b14fe"
+    },
+    "image": "crypto_sha512_update and its three reached calls to crypto_sha512_blocks in each linked profile",
+    "artifact_check": "tests/runner/check_sha512_update_linked_images.py",
+    "runtime_binding": "Production crypto_sha512 streaming path and direct seeded crypto_sha512_update ABI/stack/state on all five Linux profiles",
+    "expected_manifest_variable": "SHA512_UPDATE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "SHA512_UPDATE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-sha512-update.json",
+    "expected_statement": "tests/runner/lean/ExpectedSHA512Update.lean"
+  },
   "sha512_final_equal": {
     "proof_id": "equal",
     "targets": {

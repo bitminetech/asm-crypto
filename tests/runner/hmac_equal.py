@@ -602,6 +602,19 @@ SHA512_FINAL = KeccakProof(
 )
 
 
+def check_sha512_update_artifacts(build, nm, root):
+    from check_sha512_update_linked_images import check
+    return check(build, root=root, nm=nm)
+
+
+SHA512_UPDATE = KeccakProof(
+    "sha512-update", "SHA512Update", "docs/reference/sha-512.md",
+    ("crypto_sha512_update",), check_sha512_update_artifacts, KECCAK.targets,
+    module="SHA512Update.AllEqual", review_name="sha512-update",
+    result_functions=SHA512_INIT.result_functions,
+)
+
+
 def check_sha512_one_shot_artifacts(build, nm, root):
     from check_sha512_linked_images import check
     return check(build, nm, root)
@@ -2525,6 +2538,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedX25519Invert.lean").read_text()
     if proof.name == "sha512-blocks":
         return (ROOT / "tests/runner/lean/ExpectedSHA512Blocks.lean").read_text()
+    if proof.name == "sha512-update":
+        return (ROOT / "tests/runner/lean/ExpectedSHA512Update.lean").read_text()
     if proof.name == "sha512-final":
         return (ROOT / "tests/runner/lean/ExpectedSHA512Final.lean").read_text()
     if proof.name == "sha512-init":
@@ -2978,7 +2993,7 @@ def manifest(root, proof=HMAC):
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
         **({"ethlib": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64"} else {}),
+           if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-update"} else {}),
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
            if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul"} else {}),
     }
@@ -3056,6 +3071,14 @@ def ed25519_scalar_add_bridge_checks():
         "rfc8032_specialization_kernel_replay": "fresh kernel; successful exit"}
 
 
+def sha512_update_bridge_checks():
+    return {
+        "ethlib_axiom_audit": ["Crypto.Reference.SHA512Update.seeded_chain_agrees"],
+        "ethlib_kernel_replay": "fresh kernel; successful exit",
+        "arm64_fpcr_audit": "Crypto.SHA512Update.ARM64.sha512_update.equal",
+    }
+
+
 def sha512_final_bridge_checks():
     return {
         "ethlib_axiom_audit": sorted([
@@ -3065,6 +3088,41 @@ def sha512_final_bridge_checks():
         ]),
         "ethlib_kernel_replay": "fresh kernel; successful exit",
     }
+
+
+def fresh_sha512_update_audit(root, selected_statement, *, replay):
+    """Run the pinned typed claim and actual Sail and FPCR audits."""
+    suite = ROOT / "tests/runner/lean"
+    if replay:
+        if not (root / "lean/Imports/sail-riscv-lean/README.md").is_file() and os.getenv("GITHUB_ACTIONS"):
+            subprocess.run(["git", "submodule", "update", "--init", "--recursive"], cwd=root, check=True)
+        if not (root / ".lake/packages/mathlib").is_dir() and os.getenv("GITHUB_ACTIONS"):
+            subprocess.run(["lake", "exe", "cache", "get"], cwd=root, check=True)
+        subprocess.run(["lake", "build", "+Proofs.SHA512Update.AllEqual:olean", "+Proofs.SailClaimAudit:olean"],
+                       cwd=root, check=True)
+    lean = ["lake", "env", "lean", "--tstack=400000"]
+    with TemporaryDirectory(prefix="sha512-update-audit-") as scratch:
+        statement = Path(scratch) / "ExpectedSHA512Update.lean"
+        statement.write_text(selected_statement, encoding="utf-8")
+        subprocess.run([*lean, statement], cwd=root, check=True)
+    output = subprocess.check_output([*lean, suite / "CheckSHA512Update.lean"], cwd=root, text=True)
+    proof = SHA512_UPDATE
+    axioms = re.findall(r"^AXIOMS PASS ([\w.]+): \[(.*)\]$", output, re.MULTILINE)
+    sail = [line for line in output.splitlines() if line.startswith("SAIL CLAIM PASS ")]
+    fpcr = [line for line in output.splitlines() if line.startswith("FPCR CLAIM PASS ")]
+    if (len(axioms) != 3 or {name for name, _ in axioms} != proof.theorems or
+            any(set(names.split(", ")) != {"propext", "Quot.sound", "Classical.choice"} for _, names in axioms) or
+            sail != ["SAIL CLAIM PASS Crypto.SHA512Update.RISCV64.sha512_update.equal"] or
+            fpcr != ["FPCR CLAIM PASS Crypto.SHA512Update.ARM64.sha512_update.equal"]):
+        raise ValueError("fresh SHA-512 update axiom, Sail or FPCR audit differs")
+    print(output, end="")
+    if replay:
+        for isa, module in (("ARM64", "ARM64Equal"), ("X86_64", "X86Equal"), ("RISCV64", "RISCV64Equal")):
+            claim, = (name for name in proof.theorems if isa in name.split("."))
+            subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", "Proofs.SHA512Update." + module, claim],
+                           cwd=root, check=True)
+        subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", "Proofs.SHA512Update.EthLibUpdate",
+                        "Crypto.Reference.SHA512Update.seeded_chain_agrees"], cwd=root, check=True)
 
 
 def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof):
@@ -3108,24 +3166,24 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "sha512-update", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"}:
         approved = {"propext", "Quot.sound", "Classical.choice"}
         for line in audit:
             if "AXIOMS PASS " in line:
                 match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
                 if match is None or set(match[1].split(", ")) != approved:
                     raise ValueError(f"{proof.name} axiom audit lists an unapproved set")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "sha512-update", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "sha512-update", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
         lines = kernel_log.splitlines()
         header = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
         if lines[::2] != [header] * len(proof.theorems) or lines[1::2] != [f"KERNEL PASS {name}" for name in replayed]:
             raise ValueError(f"{proof.name} fresh kernel replay must contain one run for each ISA")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "sha512-update", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -3152,6 +3210,45 @@ def evidence(root, build, output, proof=HMAC):
         if (output / "x25519-reference-vectors.log").read_text().splitlines() != expected_vectors:
             raise ValueError("x25519 pinned EthLib reference vector checks differ")
     bridge = {}
+    if proof.name == "sha512-update":
+        fpcr = "FPCR CLAIM PASS Crypto.SHA512Update.ARM64.sha512_update.equal"
+        if [line for line in audit if line.startswith("FPCR CLAIM PASS ")] != [fpcr]:
+            raise ValueError("SHA-512 update requires a positive arbitrary-FPCR frame audit")
+        if (output / "sha512-update-typed.log").read_bytes():
+            raise ValueError("SHA-512 update typed statement log differs")
+        if (output / "sha512-update-reference-vectors.log").read_text().splitlines() != [
+                "PASS 10899 SHA-512 streaming reference cases"]:
+            raise ValueError("SHA-512 update reference vector checks differ")
+        direct = []
+        production = (output / "sha512-update-production.log").read_text().splitlines()
+        profiles = [
+            ("linux-x86_64", 768), ("linux-x86_64-sha", 768), ("linux-arm64", 752),
+            ("linux-arm64-sha", 752), ("linux-riscv64", 864),
+        ]
+        for profile, stack in profiles:
+            direct.extend([profile, f"PASS 10899 SHA-512 update cases, ABI and stack {stack} <= {stack} bytes"])
+        if (output / "sha512-update-native.log").read_text().splitlines() != direct:
+            raise ValueError("SHA-512 update direct ABI vectors differ")
+        indices = [production.index(profile) for profile, _ in profiles] + [len(production)]
+        if indices != sorted(indices) or len(set(indices)) != len(indices):
+            raise ValueError("SHA-512 update production profiles differ")
+        for index, (_, stack) in enumerate(profiles):
+            lines = production[indices[index]+1:indices[index+1]]
+            required = {"PASS sha512-cavp.bin: 257 cases", "PASS sha512-generated.bin: 331 cases",
+                        f"PASS stack crypto_sha512_update: {stack} bytes, cap 4096",
+                        "PASS abi crypto_sha512_update: kept registers, stack pointer and flags"}
+            if not required <= set(lines):
+                raise ValueError("SHA-512 update production vectors, stack or ABI checks differ")
+        bridge = sha512_update_bridge_checks()
+        name = bridge["ethlib_axiom_audit"][0]
+        axiom_log = (output / "sha512-update-ethlib-axioms.log").read_text()
+        audited = re.findall(r"\bAXIOMS PASS ([\w.]+): \[(.*)\]$", axiom_log, re.MULTILINE)
+        kernel = (output / "sha512-update-ethlib-kernel.log").read_text().splitlines()
+        if (len(audited) != 1 or audited[0][0] != name or
+                set(audited[0][1].split(", ")) - {"", "propext", "Quot.sound", "Classical.choice"} or
+                kernel != ["Replaying 1 audited declarations and their dependencies in a fresh kernel",
+                           f"KERNEL PASS {name}"]):
+            raise ValueError("SHA-512 update EthLib bridge or fresh kernel replay differs")
     if proof.name == "sha512-final":
         bridge = sha512_final_bridge_checks()
         names = set(bridge["ethlib_axiom_audit"])
@@ -3287,6 +3384,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         "expected_statement_sha256": sha256(expected_statement(proof).encode()),
         "artifacts": json.loads(raw_json(artifacts)),
     }
+    if proof.name == "sha512-update":
+        receipt.update(sha512_update_bridge_checks())
     if proof.name == "sha512-final":
         receipt.update(sha512_final_bridge_checks())
     if proof.name == "ed25519-fe-mul":
@@ -3335,12 +3434,13 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
     replay = support.get("replay_origin")
     if replay is not None:
-        if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+        if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "sha512-update", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
             raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(sha512_final_bridge_checks()) if proof.name == "sha512-final" else
+    bridge_keys = (tuple(sha512_update_bridge_checks()) if proof.name == "sha512-update" else
+                   tuple(sha512_final_bridge_checks()) if proof.name == "sha512-final" else
                    tuple(ed25519_fe_mul_bridge_checks()) if proof.name == "ed25519-fe-mul" else
                    tuple(ed25519_add_bridge_checks()) if proof.name == "ed25519-fe-add" else
                    tuple(ed25519_sub_bridge_checks()) if proof.name == "ed25519-fe-sub" else
@@ -3487,6 +3587,7 @@ def main():
     selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
     selection.add_argument("--sha512-one-shot", dest="proof", action="store_const", const=SHA512_ONE_SHOT)
     selection.add_argument("--sha512-blocks", dest="proof", action="store_const", const=SHA512_BLOCKS)
+    selection.add_argument("--sha512-update", dest="proof", action="store_const", const=SHA512_UPDATE)
     selection.add_argument("--sha512-final", dest="proof", action="store_const", const=SHA512_FINAL)
     selection.add_argument("--ed25519-fe-mul", dest="proof", action="store_const", const=ED25519_FE_MUL)
     selection.add_argument("--kzg-fr-neg", dest="proof", action="store_const", const=KZG_FR_NEG)
@@ -3525,13 +3626,15 @@ def main():
         support = json.loads((args.evidence / proof.support).read_text())
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
-            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "sha512-update", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
-        elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(root, args.build, args.evidence, proof):
+        elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "sha512-update", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(root, args.build, args.evidence, proof):
             raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
         if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64"}:
             fresh_kzg_scalar_replay(root, args.build, selected["expected_statement"], support, proof)
+        if proof.name == "sha512-update":
+            fresh_sha512_update_audit(root, selected["expected_statement"], replay=True)
         result = checked_receipt(root, args.build, selected, args.trusted_sha256, support, proof, index)
         if result != json.loads((args.evidence / proof.receipt).read_text()):
             raise ValueError(f"{proof.name} receipt differs from the trusted validation")
@@ -3573,7 +3676,7 @@ def main():
             # The approved replay identity includes the exact Lake package pins.
             # This runner reads only the vendored sources and current binaries.
             check_dependencies(ROOT, check_package_checkouts=False)
-            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "sha512-update", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             replay = json.loads(replay_path.read_bytes())
             index = json.loads((build / replay_evidence.BASELINE).read_bytes())
@@ -3589,10 +3692,12 @@ def main():
             lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg", "ed25519-point-mul", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
-            if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(ROOT, build, output, proof):
+            if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "sha512-blocks", "sha512-final", "sha512-update", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(ROOT, build, output, proof):
                 raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
             if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64"}:
                 fresh_kzg_scalar_replay(ROOT, build, selected["expected_statement"], support, proof)
+            if proof.name == "sha512-update":
+                fresh_sha512_update_audit(ROOT, selected["expected_statement"], replay=False)
             result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)
         receipt.write_bytes(raw_json(result))
 
