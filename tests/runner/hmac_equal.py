@@ -658,7 +658,8 @@ ED25519_SCALAR_REDUCE = Ed25519ScalarReduceProof(
 
 ED25519_FE_POW_TARGETS = {
     **KECCAK.targets,
-    **{target + "-sha": spec for target, spec in KECCAK.targets.items() if target != "linux-riscv64"},
+    **{target + "-sha": (isa, profile + " accelerated")
+       for target, (isa, profile) in KECCAK.targets.items() if target != "linux-riscv64"},
 }
 
 
@@ -2353,6 +2354,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeSubAmbient.lean").read_text()
     if proof.name == "ed25519-fe-mul":
         return (ROOT / "tests/runner/lean/ExpectedEd25519FeMulStandard.lean").read_text()
+    if proof.name == "ed25519-fe-pow":
+        return (ROOT / "tests/runner/lean/ExpectedEd25519FePowAmbient.lean").read_text()
     if proof.name == "bls-fp-add-standard":
         return (ROOT / "tests/runner/lean/ExpectedBlsFpAddStandardAmbient.lean").read_text()
     if proof.name == "bls-fp-mul-standard":
@@ -2634,7 +2637,8 @@ def manifest(root, proof=HMAC):
         "sail_model_commit": model_pin(root),
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
-        **({"rfc8032": scope["ed25519_fe_mul_equal"]["reference"]} if proof.name == "ed25519-fe-mul" else {}),
+        **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
+           if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow"} else {}),
     }
 
 
@@ -2845,6 +2849,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
     if proof.name == "ed25519-fe-mul":
         receipt.update(ed25519_fe_mul_bridge_checks())
         receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_fe_mul_equal"]["reference"]
+    if proof.name == "ed25519-fe-pow":
+        receipt["rfc8032"] = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_fe_pow_equal"]["reference"]
     if proof.name == "ed25519-fe-add":
         receipt.update(ed25519_add_bridge_checks())
     if proof.name == "ed25519-fe-sub":

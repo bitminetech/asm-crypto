@@ -7,6 +7,9 @@ mkdir -p "$output"
 rm -f "$output/ed25519-fe-pow-status.json" "$output/checked-equal-ed25519-fe-pow.json"
 python3 -I tests/runner/check_lean_dependencies.py > "$output/ed25519-fe-pow-dependencies.json"
 lake build +Proofs.Ed25519FePow.AllEqual:olean +Proofs.SailClaimAudit:olean
+python3 tests/runner/generate_riscv64_sail_decode.py --output lean --module-prefix Proofs.RISCV64.Generated \
+  --image ed25519-fe-pow --check > "$output/ed25519-fe-pow-sail.log"
+lake env lean --tstack=400000 tests/runner/lean/ExpectedEd25519FePowAmbient.lean > "$output/ed25519-fe-pow-expected.log"
 lake env lean tests/runner/lean/Ed25519FePowVectors.lean > "$output/ed25519-fe-pow-vectors.log"
 lake env lean tests/runner/lean/CheckEd25519FePow.lean > "$output/ed25519-fe-pow-axioms.log"
 python3 -I tests/runner/check_ed25519_fe_pow_linked_images.py > "$output/ed25519-fe-pow-artifacts.json"

@@ -22,7 +22,7 @@ def specification : BorrowedNative where
   Event := Event
   Call := Call
   Environment := Call.Environment
-  Profile := fun _ => Unit
+  Profile := fun _ => Event → Nat
   scope := fun {base} c => borrowScope base c.cpu
   accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
   environmentAccess env := env.event
@@ -30,8 +30,8 @@ def specification : BorrowedNative where
   result := ScheduledResult
   stepBound := fun _ => instructionBound
   scheduled := fun {base} c env events out => LinkedSchedule base c.auth env 0 c.cpu events out
-  costed := fun {base} c env _ events out cost =>
-    LinkedSchedule base c.auth env 0 c.cpu events out ∧ cost = events.length
+  costed := fun {base} c env profile events out cost =>
+    LinkedSchedule base c.auth env 0 c.cpu events out ∧ cost = (events.map profile).sum
   samePublic := SameCallerPublic
 
 namespace ed25519_fe_pow
@@ -39,13 +39,13 @@ namespace ed25519_fe_pow
 def requirements : Stateless.Requirements := specification.requirements
 
 theorem equal : Stateless.Equal requirements := by
-  refine specification.equal ?_ ?_ (fun _ => ()) ?_
+  refine specification.equal ?_ ?_ (fun _ _ => 1) ?_
   · intro base c env
     obtain ⟨out, events, run, count, value, grants⟩ := ambient_result c env
     exact ⟨out, events, run, count, value, fun e seen a ha => (List.mem_singleton.mp ha).symm ▸ grants e seen⟩
-  · intro base c d envC envD same _
+  · intro base c d envC envD same profile
     obtain ⟨outC, outD, events, runC, runD⟩ := scheduled_public same envC envD
-    exact ⟨outC, outD, events, events.length, ⟨runC, rfl⟩, ⟨runD, rfl⟩⟩
+    exact ⟨outC, outD, events, (events.map profile).sum, ⟨runC, rfl⟩, ⟨runD, rfl⟩⟩
   · intro base c env profile events out cost proof
     exact proof.1
 
