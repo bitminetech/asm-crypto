@@ -1,3 +1,4 @@
+import Proofs.BlsG1InSubgroup.RISCVReturnAmbient
 import Proofs.BlsG1InSubgroup.RISCVEntryFrame
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
@@ -6,7 +7,7 @@ open Crypto.BlsG1InSubgroup.Image (riscvInstructions)
 open Crypto.Baseline (CallAccess)
 open Crypto.RISCV64 (Addr CPU Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.RISCV64.SailPort
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions frameSlots)
+open Crypto.HMACSHA256.RISCV64 (frameSlots)
 open Crypto.HMACSHA256.ARM64 (writeWords_perm writeWords_canRead writeWords_outside read64_eq_of_cells)
 open Crypto.AES128CTR.RISCV64 (observations runDecoded)
 open Crypto.BlsG1Double.RISCV64 (ReadWindow)
@@ -32,7 +33,6 @@ theorem retire_result_and_release {base : Addr} {initial s actual : CPU}
     (codeValid : (wrapperRegion base).Valid) (codeApart : (wrapperRegion base).Disjoint (resultRegion initial))
     (read : ReadWindow (fullStack initial) s.mem) (saved : SavedImage initial s)
     (link : (initial.reg 1#5).toNat % 2 = 0)
-    (permission : ScopedPermissions (scopeAt base initial) s.mem)
     (ram : ∀ p, (scopeAt base initial).protected p → RAMWindow p 1)
     (board : ScalarBoard machine) (view : StateAgrees machine actual) :
     let afterStore := runDecoded (wrapperSpan 107 5) s
@@ -48,7 +48,7 @@ theorem retire_result_and_release {base : Addr} {initial s actual : CPU}
       ∀ e ∈ events, ∀ a ∈ e, CallAccess (scopeAt base initial) (memoryEvent a) := by
   let afterStore := runDecoded (wrapperSpan 107 5) s
   obtain ⟨middle,live,first,current,hardware,agreed,_,_,_,answer,frame,rights⟩ :=
-    retire_result (tick := tick) pc align entry placed incoming destination valid write p x y permission ram board view
+    retire_result_ambient (tick := tick) pc align entry placed incoming destination valid write p x y ram board view
   have effect : ResultEffect s afterStore (pInf || (goodX && zeroY)) := result_effect s pInf goodX zeroY p x y
   have written : afterStore.mem = Crypto.HMACSHA256.ARM64.writeWords s.mem (initial.reg 11#5)
       (fun _ => boolWord (pInf || (goodX && zeroY))) 1 := by
@@ -73,7 +73,6 @@ theorem retire_result_and_release {base : Addr} {initial s actual : CPU}
     intro contained
     rw [saved_slice] at inside
     exact stackApart a ⟨slice_inside _ _ _ stackValid (by simp [fullStack]) (by decide) a inside,contained⟩
-  have resultPermissions : ScopedPermissions (scopeAt base initial) afterStore.mem := permission.preserved (fun a => by rw [written,writeWords_perm])
   have nativeCode := code_after_child entry (fun j hj =>
     nativeFrame _ (fun inResult => codeApart _ ⟨caller_region_contains_offset _ codeValid j hj,inResult⟩))
   have liveCode := code_after_child placed (fun j hj => by
@@ -82,9 +81,9 @@ theorem retire_result_and_release {base : Addr} {initial s actual : CPU}
       .inl (.inr (.inr (.inr (.inr (.inl inCode)))))
     exact (frame _ held (fun inResult => codeApart _ ⟨inCode,inResult⟩)).trans (incoming.memory _ held))
   obtain ⟨final,out,last,done,stable,sp,ret,status,gp,tp,registers,memory,access⟩ :=
-    retire_release (tick := tick + (observations (wrapperSpan 107 5) s).length)
+    retire_release_ambient (tick := tick + (observations (wrapperSpan 107 5) s).length)
       resultPC align nativeCode liveCode agreed (effect.stack.trans stack) resultRead link resultSaved
-      resultPermissions ram (board.of_system hardware) current
+      stackValid ram (board.of_system hardware) current
   have answerAgreement : out.mem.read64 (initial.reg 11#5) = live.mem.read64 (initial.reg 11#5) := by
     apply read64_eq_of_cells
     intro j

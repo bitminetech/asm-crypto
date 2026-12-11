@@ -1,15 +1,17 @@
 import Proofs.BlsG1InSubgroup.RISCVOutputProbe
+import Proofs.BlsG1InSubgroup.RISCVProbeAmbient
+import Proofs.BlsG1InSubgroup.RISCVLaunchAmbient
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
 
 open Crypto.RISCV64 (Addr CPU Reg Access MemorySchedule BorrowAgreement memoryEvent reg_put reg_advance pc_advance)
 open Crypto.RISCV64.SailPort (Machine StateAgrees SystemRegistersAgree ScheduledCode RAMWindow ScalarBoard)
-open Crypto.Baseline (CallAccess)
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
+open Crypto.Baseline (CallAccess Region)
+open Crypto.BlsFp12Conjugate (slice_valid slice_inside)
 open Crypto.BlsG1InSubgroup.Image (riscvInstructions)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.Poly1305.RISCV64 (execute scalar Op)
-open Crypto.AES128CTR.RISCV64 (runDecoded run_core observations DataGrants)
+open Crypto.AES128CTR.RISCV64 (runDecoded run_core observations DataGrants publicPath)
 open Crypto.BlsG1Double.RISCV64 (loop ReadWindow)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsFp6Mul (fromFp)
@@ -90,7 +92,7 @@ theorem retire_comparison_phase {base : Addr} {initial s actual : CPU}
     (placed : ScheduledCode env riscvInstructions base actual)
     (valid : (wrapperRegion base).Valid)
     (incoming : BorrowAgreement (scopeAt base initial).protected s actual)
-    (permission : ScopedPermissions (scopeAt base initial) s.mem)
+    (stackValid : (fullStack initial).Valid)
     (stack : s.reg 2#5 = initial.reg 2#5 - 448#64)
     (read : ReadWindow (fullStack initial) s.mem)
     (left : FieldValue s (s.reg 2#5 + 288#64) p)
@@ -115,15 +117,16 @@ theorem retire_comparison_phase {base : Addr} {initial s actual : CPU}
   let firstEvents := observations (compareArgs.map .core) s
   let scanEvents := loopObservations compareCycle ready 6
   have setup : CompareSetup s ready := compare_setup s
-  have setupGrants : DataGrants (compareArgs.map .core) s := by
+  have setupGrants (cpu : CPU) : DataGrants (compareArgs.map .core) cpu := by
     unfold compareArgs
     repeat' constructor
   obtain ⟨firstMachine,firstOut,first,firstView,firstSystem,firstAgreement,firstRights⟩ :=
-    retire_fragment (tick := tick) compare_checked.1 pc code.image (wrapper_grants align code) setupGrants incoming permission placed ram board view
+    retire_fragment_ambient (tick := tick) compare_checked.1 pc align code placed incoming
+      (setupGrants s) (setupGrants _)
+      (view_observations _ s (show publicPath (compareArgs.map .core) [] = some [] by decide +kernel)) ram board view
   rw [run_core] at firstAgreement
   have readyCode : ScheduledCode env riscvInstructions base ready :=
     code_after_child code (fun j _ => congrArg (·.cells (base + BitVec.ofNat 64 j)) setup.memory)
-  have readyPermissions : ScopedPermissions (scopeAt base initial) ready.mem := setup.memory.symm ▸ permission
   have readyPC : ready.pc = base + 192#64 := by rw [setup.pc,pc,BitVec.add_assoc]; rfl
   have scratchWindow (atOffset : Nat) (fits : atOffset + 48 ≤ 336) (alignOff : atOffset % 8 = 0) :
       ReadWindow ⟨s.reg 2#5 + BitVec.ofNat 64 atOffset,48⟩ ready.mem := by
@@ -139,14 +142,34 @@ theorem retire_comparison_phase {base : Addr} {initial s actual : CPU}
       (by change off + 8 ≤ 48 at inside; change 2048 + atOffset + off + 8 ≤ 2496; omega)
   have readL : ReadWindow ⟨ready.reg 29#5,48⟩ ready.mem := by rw [setup.left]; exact scratchWindow 288 (by decide) (by decide)
   have readR : ReadWindow ⟨ready.reg 30#5,48⟩ ready.mem := by rw [setup.right]; exact scratchWindow 240 (by decide) (by decide)
+  have window (off : Nat) (fits : off + 48 ≤ 336) :
+      (⟨s.reg 2#5 + BitVec.ofNat 64 off,48⟩ : Region).Valid ∧
+      (∀ p, (⟨s.reg 2#5 + BitVec.ofNat 64 off,48⟩ : Region).Contains p →
+        (scopeAt base initial).protected p) := by
+    change (fieldRegion (s.reg 2#5 + BitVec.ofNat 64 off)).Valid ∧
+      (∀ p, (fieldRegion (s.reg 2#5 + BitVec.ofNat 64 off)).Contains p → (scopeAt base initial).protected p)
+    rw [work_field_slice stack off]
+    have bounded : 2048 + off + 48 ≤ (fullStack initial).bytes := by
+      change 2048 + off + 48 ≤ 2496
+      omega
+    exact ⟨slice_valid _ _ _ stackValid bounded (by decide),
+      fun p hp => .inr (.inl (slice_inside _ _ _ stackValid bounded (by decide) p hp))⟩
+  have leftSlot : (⟨ready.reg 29#5,48⟩ : Region).Valid ∧
+      (∀ p, (⟨ready.reg 29#5,48⟩ : Region).Contains p → (scopeAt base initial).protected p) := by
+    rw [setup.left]
+    exact window 288 (by decide)
+  have rightSlot : (⟨ready.reg 30#5,48⟩ : Region).Valid ∧
+      (∀ p, (⟨ready.reg 30#5,48⟩ : Region).Contains p → (scopeAt base initial).protected p) := by
+    rw [setup.right]
+    exact window 240 (by decide)
   obtain ⟨scanMachine,scanOut,scanRun,scanView,scanSystem,scanAgreement,scanRights⟩ :=
-    retire_compare (tick := tick + firstEvents.length) readyPC setup.count readyCode.image (wrapper_grants align readyCode)
-      readL readR firstAgreement readyPermissions (live_wrapper_code readyCode valid firstAgreement) ram (board.of_system firstSystem) firstView
+    retire_compare_ambient (tick := tick + firstEvents.length) readyPC setup.count align readyCode
+      readL readR leftSlot.1 rightSlot.1 leftSlot.2 rightSlot.2 firstAgreement
+      (live_wrapper_code readyCode valid firstAgreement) ram (board.of_system firstSystem) firstView
   have loopEffect := compare_loop ready setup.count 6 (by decide)
   have comparedMem : compared.mem = ready.mem := loopEffect.mem
   have comparedCode : ScheduledCode env riscvInstructions base compared :=
     code_after_child readyCode (fun j _ => congrArg (·.cells (base + BitVec.ofNat 64 j)) comparedMem)
-  have comparedPermission : ScopedPermissions (scopeAt base initial) compared.mem := comparedMem.symm ▸ readyPermissions
   have comparedPC : compared.pc = base + 218#64 := by
     have loc : compared.pc = ready.pc + 26#64 := loopEffect.pc.trans (if_pos rfl)
     rw [loc,readyPC,BitVec.add_assoc]
@@ -155,9 +178,9 @@ theorem retire_comparison_phase {base : Addr} {initial s actual : CPU}
     unfold compareMarker
     exact ⟨rfl,rfl,True.intro⟩
   obtain ⟨final,out,markerRun,finalView,markerSystem,finalAgreement,markerRights⟩ :=
-    retire_fragment (tick := (tick + firstEvents.length) + scanEvents.length) marker_bytes.2.2 comparedPC
-      comparedCode.image (wrapper_grants align comparedCode) markerGrant scanAgreement
-      comparedPermission (live_wrapper_code comparedCode valid scanAgreement) ram
+    retire_fragment_ambient (tick := (tick + firstEvents.length) + scanEvents.length) marker_bytes.2.2 comparedPC
+      align comparedCode (live_wrapper_code comparedCode valid scanAgreement) scanAgreement markerGrant
+      ⟨rfl,rfl,True.intro⟩ (view_observations _ compared (show publicPath compareMarker [] = some [] by decide +kernel)) ram
       (board.of_system (firstSystem.trans scanSystem)) scanView
   obtain ⟨markFlag,markMemory,markPC,keeps⟩ := compare_phase_effect left right flag
   have reg (r : Reg) : out.reg r = (comparisonMarked s).reg r := by

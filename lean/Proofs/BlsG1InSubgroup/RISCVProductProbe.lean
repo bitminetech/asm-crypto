@@ -1,13 +1,14 @@
 import Proofs.BlsG1InSubgroup.RISCVComparePhase
+import Proofs.BlsG1InSubgroup.RISCVProbeAmbient
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
 
 open Crypto.RISCV64 (Addr CPU Reg MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.RISCV64.SailPort
-open Crypto.Baseline (CallAccess)
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
+open Crypto.Baseline (CallAccess Region)
+open Crypto.BlsFp12Conjugate (slice slice_valid slice_inside)
 open Crypto.BlsG1InSubgroup.Image (riscvInstructions)
-open Crypto.AES128CTR.RISCV64 (observations runDecoded DataGrants)
+open Crypto.AES128CTR.RISCV64 (observations runDecoded DataGrants public_path publicPath)
 open Crypto.BlsG1Double.RISCV64 (ReadWindow testCycle)
 open Crypto.Poly1305.RISCV64 (execute)
 open Crypto.BlsFpNeg.ARM64 (readWords)
@@ -32,7 +33,7 @@ theorem retire_product_probe {base : Addr} {initial s actual : CPU}
     (placed : ScheduledCode env riscvInstructions base actual)
     (valid : (wrapperRegion base).Valid)
     (incoming : BorrowAgreement (scopeAt base initial).protected s actual)
-    (permission : ScopedPermissions (scopeAt base initial) s.mem)
+    (stackValid : (fullStack initial).Valid)
     (stack : s.reg 2#5 = initial.reg 2#5 - 448#64)
     (read : ReadWindow (fullStack initial) s.mem)
     (value : FieldValue s (s.reg 2#5 + 96#64) z)
@@ -61,9 +62,21 @@ theorem retire_product_probe {base : Addr} {initial s actual : CPU}
     rw [show (⟨Probe.productZ.address s,48⟩ : Crypto.Baseline.Region).base + BitVec.ofNat 64 off = _ from addr]
     exact read (2144 + off) (by omega)
       (by change off + 8 ≤ 48 at fits; change 2144 + off + 8 ≤ 2496; omega)
+  have location : (⟨Probe.productZ.address s,48⟩ : Region) = slice (fullStack initial) 2144 48 := by
+    change (⟨s.reg 2#5 + 96#64,48⟩ : Region) = ⟨initial.reg 2#5 - 2496#64 + 2144#64,48⟩
+    rw [stack]
+    congr 1
+    bv_omega
+  have extent : (⟨Probe.productZ.address s,48⟩ : Region).Valid := by
+    rw [location]
+    exact slice_valid _ _ _ stackValid (by change 2144 + 48 ≤ 2496; decide) (by decide)
+  have held p (h : (⟨Probe.productZ.address s,48⟩ : Region).Contains p) :
+      (scopeAt base initial).protected p := by
+    rw [location] at h
+    exact .inr (.inl (slice_inside _ _ _ stackValid (by change 2144 + 48 ≤ 2496; decide) (by decide) p h))
   obtain ⟨middle,live,probe,current,hardware,agreement,firstRights⟩ :=
-    Probe.retire (tick := tick) .productZ position entry.image (wrapper_grants align entry)
-      window incoming permission placed ram board view
+    Probe.retire_ambient (tick := tick) .productZ position align entry
+      window extent held incoming placed ram board view
   have scan := Probe.productZ.scan_result s
   have scannedPC : scanned.pc = base + 116#64 := by
     calc
@@ -71,12 +84,13 @@ theorem retire_product_probe {base : Addr} {initial s actual : CPU}
       _ = base + 116#64 := by rw [pc,BitVec.add_assoc]; rfl
   have scannedMem : scanned.mem = s.mem := scan.2.2
   have newCode := code_after_child entry (fun j _ => congrArg (·.cells (base + BitVec.ofNat 64 j)) scannedMem)
-  have newPermissions : ScopedPermissions (scopeAt base initial) scanned.mem := scannedMem.symm ▸ permission
   have setup : DataGrants productMarker scanned := ⟨rfl,True.intro⟩
   obtain ⟨final,out,marked,done,stable,same,lastRights⟩ :=
-    retire_fragment (tick := tick + (productProbeEvents s).length) marker_bytes.2.1 scannedPC newCode.image
-      (wrapper_grants align newCode) setup agreement newPermissions
-      (live_wrapper_code newCode valid agreement) ram (board.of_system hardware) current
+    retire_fragment_ambient (tick := tick + (productProbeEvents s).length) marker_bytes.2.1 scannedPC align newCode
+      (live_wrapper_code newCode valid agreement) agreement setup ⟨rfl,True.intro⟩
+      (public_path (s := Crypto.BlsFp6Mul.RISCV64.view (scopeAt base initial) scanned) (t := scanned)
+        (show publicPath productMarker [] = some [] by decide +kernel) ⟨rfl,fun _ _ => rfl⟩).1
+      ram (board.of_system hardware) current
   have mark := product_marker scanned
   have scanValue : (readWords s.mem (Probe.productZ.address s)).value = fromFp z := value
   have test : (scanned.reg 5#5 != 0#64) = !FieldOps.isZero z := by

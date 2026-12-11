@@ -6,9 +6,10 @@ namespace Crypto.BlsG1InSubgroup.RISCV64
 
 open Crypto.RISCV64 (Addr CPU Access MemorySchedule BorrowAgreement memoryEvent)
 open Crypto.RISCV64.SailPort
-open Crypto.Baseline (CallAccess)
+open Crypto.Baseline (CallAccess Region)
+open Crypto.BlsFp12Conjugate (slice_valid slice_inside)
 open Crypto.AES128CTR.RISCV64 (observations runDecoded)
-open Crypto.HMACSHA256.RISCV64 (ScopedPermissions frameSlots)
+open Crypto.HMACSHA256.RISCV64 (frameSlots)
 open Crypto.BlsG1InSubgroup.Image (riscvInstructions)
 open Crypto.BlsG1Double.RISCV64 (ReadWindow testCycle)
 open Crypto.Poly1305.RISCV64 (execute)
@@ -44,7 +45,6 @@ theorem retire_sum_probe_and_finish {base : Addr} {initial s actual : CPU}
     (codeValid : (wrapperRegion base).Valid) (codeApart : (wrapperRegion base).Disjoint (resultRegion initial))
     (read : ReadWindow (fullStack initial) s.mem) (saved : SavedImage initial s)
     (link : (initial.reg 1#5).toNat % 2 = 0)
-    (permission : ScopedPermissions (scopeAt base initial) s.mem)
     (ram : ∀ p, (scopeAt base initial).protected p → RAMWindow p 1)
     (board : ScalarBoard machine) (view : StateAgrees machine actual) :
     let scanned := Probe.sum.scanned s
@@ -72,8 +72,18 @@ theorem retire_sum_probe_and_finish {base : Addr} {initial s actual : CPU}
       bv_omega
     rw [show (⟨Probe.sum.address s,48⟩ : Crypto.Baseline.Region).base + BitVec.ofNat 64 off = _ from addr]
     exact read (2192 + off) (by omega) (by change off + 8 ≤ 48 at fits; change 2192 + off + 8 ≤ 2496; omega)
+  have location : (⟨Probe.sum.address s,48⟩ : Region) =
+      Crypto.BlsFp12Conjugate.slice (fullStack initial) (2048 + 144) 48 :=
+    work_field_slice stack 144
+  have extent : (⟨Probe.sum.address s,48⟩ : Region).Valid := by
+    rw [location]
+    exact slice_valid _ _ _ stackValid (by change 2192 + 48 ≤ 2496; decide) (by decide)
+  have held p (inside : (⟨Probe.sum.address s,48⟩ : Region).Contains p) :
+      (scopeAt base initial).protected p := by
+    rw [location] at inside
+    exact .inr (.inl (slice_inside _ _ _ stackValid (by change 2192 + 48 ≤ 2496; decide) (by decide) p inside))
   obtain ⟨middle,live,head,current,hardware,agreed,firstRights⟩ :=
-    Probe.retire (tick := tick) .sum probeReady entry.image (wrapper_grants align entry) window incoming permission placed ram board view
+    Probe.retire_ambient (tick := tick) .sum probeReady align entry window extent held incoming placed ram board view
   have scan := Probe.sum.scan_result s
   have eqMem : scanned.mem = s.mem := scan.2.2
   have keep (r : Crypto.RISCV64.Reg) (held : r ∈ wrapperRetained) := Probe.sum.retains s r held
@@ -104,7 +114,6 @@ theorem retire_sum_probe_and_finish {base : Addr} {initial s actual : CPU}
     exact write
   have destination' : scanned.reg 18#5 = initial.reg 11#5 := (keep 18#5 (by decide)).trans destination
   have stack' : scanned.reg 2#5 = initial.reg 2#5 - 448#64 := (keep 2#5 (by decide)).trans stack
-  have afterPermissions : ScopedPermissions (scopeAt base initial) scanned.mem := eqMem.symm ▸ permission
   have grants : ReadWindow (fullStack initial) scanned.mem := eqMem.symm ▸ read
   have saved' : SavedImage initial scanned := by
     intro i
@@ -114,7 +123,7 @@ theorem retire_sum_probe_and_finish {base : Addr} {initial s actual : CPU}
   have x' : scanned.reg 20#5 = boolWord goodX := (keep 20#5 (by decide)).trans x
   obtain ⟨final,out,tail,finished,stable,status,sp,ret,gp,tp,registers,answer,frame,lastRights⟩ :=
     retire_result_and_release (tick := tick + probeEvents.length) afterProbe align newCode liveCode agreed
-      destination' valid writeResult p' x' scanZero stack' stackValid stackApart codeValid codeApart grants saved' link afterPermissions ram
+      destination' valid writeResult p' x' scanZero stack' stackValid stackApart codeValid codeApart grants saved' link ram
       (board.of_system hardware) current
   exact ⟨final,out,MixedRun.aes head tail,finished,hardware.trans stable,status,sp,ret,
     gp.trans (keep 3#5 (by decide)),tp.trans (keep 4#5 (by decide)),registers,answer,
