@@ -185,4 +185,30 @@ theorem BufferSite.saved_on_entry (site : BufferSite) {base rights s}
     Cpu.setRip, Cpu.setReg, Cpu.getReg, Cpu.writeMem, Value.writeView_q, Value.trunc_q,
     Regs.get_set_ne, Ne.symm di, Ne.symm si, Ne.symm dx]
 
+set_option maxRecDepth 8192 in
+theorem BufferSite.entry_memory (site : BufferSite) {base rights s}
+    (live : s.ms = none)
+    (placed : SeedCallPlacement update base rights (callStart s) (site.offset + 18) site.delta) :
+    (site.enter s).mem =
+      (s.mem.writeSize .q (s.regs.get .rsp) 1#64).writeSize .q
+        (s.regs.get .rsp - 8#64) (s.rip + 23#64) := by
+  have prep := buffers_effect s live
+  have count := singleton_count_prepared (buffers s) prep.2.1
+  have countMemory : (callStart s).mem = s.mem.writeSize .q (s.regs.get .rsp) 1#64 := by
+    change (shortCall (buffers s)).mem = _
+    simp (config := {decide := true}) [shortCall, shortArgs, storeCount, pointCount,
+      step, Cpu.stopped, prep.2.1, Cpu.readOperand, Cpu.writeOperand,
+      Cpu.setRip, Cpu.setReg, Cpu.getReg, Cpu.writeMem, Ea.addr, Ea.offset, Value.trunc_q,
+      Value.writeView_q, prep.2.2.1, prep.2.2.2.1]
+  have pc : (callStart s).rip + 5#64 = s.rip + 23#64 := by
+    change (shortCall (buffers s)).rip + 5#64 = _
+    rw [(singleton_registers (buffers s) prep.2.1).1, prep.1]
+    simp only [BitVec.add_assoc]
+    rfl
+  have stack : (callStart s).regs.get .rsp = s.regs.get .rsp :=
+    count.2.2.1.trans prep.2.2.2.1
+  unfold BufferSite.enter seedCall
+  rw [Crypto.HMACSHA256.X86_64.direct_call (callStart s) site.delta placed.live placed.canonical]
+  simp only [Cpu.push, Cpu.setRip, Cpu.writeMem, Cpu.setReg, Size.bytes, stack, countMemory, pc]
+
 end Crypto.SHA512Update.X86_64
