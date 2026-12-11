@@ -1,5 +1,5 @@
 import Proofs.BlsG1InSubgroup.RISCVComparisonPlan
-import Proofs.BlsG1InSubgroup.RISCVProductProbe
+import Proofs.BlsG1InSubgroup.RISCVComparisonEvents
 import Proofs.BlsG1InSubgroup.Comparison
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
@@ -35,7 +35,8 @@ theorem retire_comparison {base : Addr} {initial s : CPU} {p q : G1 Fp}
     (write : (Access.write (initial.reg 11#5) .double).permitted s.mem = true)
     (stackApart : (fullStack initial).Disjoint (resultRegion initial))
     (codeApart : (wrapperRegion base).Disjoint (resultRegion initial)) :
-    ∃ events final out, MixedRun env tick machine s events final out ∧
+    let events := comparisonEvents base s
+    ∃ final out, MixedRun env tick machine s events final out ∧
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧
       out.reg 10#5 = 0#64 ∧ out.reg 2#5 = initial.reg 2#5 ∧ out.pc = initial.reg 1#5 ∧
       out.reg 3#5 = s.reg 3#5 ∧ out.reg 4#5 = s.reg 4#5 ∧
@@ -55,8 +56,9 @@ theorem retire_comparison {base : Addr} {initial s : CPU} {p q : G1 Fp}
   have c₁ := context.mark sp₁ in₁ f₁ h₁ v₁
   have w₁ : ArithmeticValues base s₁ pi G1.beta (pointScratch (qi 0) (qi 1) (qi 2)) :=
     values.mark context.memory sp₁ in₁ f₁
-  obtain ⟨e₂,m₂,s₂,r₂,c₂,h₂,w₂,pc₂,k₂,f₂,a₂⟩ :=
+  obtain ⟨m₂,s₂,r₂,c₂,h₂,w₂,pc₂,k₂,f₂,a₂⟩ :=
     (x_block pi qi G1.beta).retire (tick := tick + _) pc₁ c₁ w₁
+  let e₂ := blockEvents base s₁ [0,1,2,3,4]
   have xl : FieldValue s₂ (s₂.reg 2#5 + 288#64) ((p.x * G1.beta) * (q.z * q.z)) :=
     w₂.work 6 _ (x_operands pi qi G1.beta).1
   have xr : FieldValue s₂ (s₂.reg 2#5 + 240#64) (q.x * (p.z * p.z)) :=
@@ -69,8 +71,9 @@ theorem retire_comparison {base : Addr} {initial s : CPU} {p q : G1 Fp}
   obtain ⟨sp₃,in₃,d₃,i₃,gp₃,tp₃⟩ := retain_small k₃
   have c₃ := c₂.mark sp₃ in₃ f₃ h₃ v₃
   have w₃ := w₂.mark c₂.memory sp₃ in₃ f₃
-  obtain ⟨e₄,m₄,s₄,r₄,c₄,h₄,w₄,pc₄,k₄,f₄,a₄⟩ :=
+  obtain ⟨m₄,s₄,r₄,c₄,h₄,w₄,pc₄,k₄,f₄,a₄⟩ :=
     (y_block pi qi G1.beta).retire (tick := (tick + _ + e₂.length + _) ) pc₃ c₃ w₃
+  let e₄ := blockEvents base s₃ [5,6,7,8,9]
   have y : FieldValue s₄ (s₄.reg 2#5 + 144#64)
       (p.y * (q.z * q.z * q.z) + q.y * (p.z * p.z * p.z)) := w₄.work 3 _ (y_operand pi qi G1.beta)
   have destination₄ := (k₄ 18#5 (by decide)).trans (d₃.trans ((k₂ 18#5 (by decide)).trans (d₁.trans destination)))
@@ -94,12 +97,29 @@ theorem retire_comparison {base : Addr} {initial s : CPU} {p q : G1 Fp}
   have ref : out.mem.read64 (initial.reg 11#5) = boolWord (comparison p q) := by
     rw [result]
     simp only [comparison,G1.isInfinity,mul_comm G1.beta p.x,Bool.and_assoc]
-  have gp' := gp.trans ((k₄ 3#5 (by decide)).trans (gp₃.trans ((k₂ 3#5 (by decide)).trans gp₁)))
-  have tp' := tp.trans ((k₄ 4#5 (by decide)).trans (tp₃.trans ((k₂ 4#5 (by decide)).trans tp₁)))
-  refine ⟨_,final,out,r₁.append (r₂.append (r₃.append (r₄.append r₅))),v₅,
-    h₁.trans (h₂.trans (h₃.trans (h₄.trans h₅))),status,sp,ret,gp',tp',regs,ref,
+  have gpFinal := gp.trans ((k₄ 3#5 (by decide)).trans (gp₃.trans ((k₂ 3#5 (by decide)).trans gp₁)))
+  have tpFinal := tp.trans ((k₄ 4#5 (by decide)).trans (tp₃.trans ((k₂ 4#5 (by decide)).trans tp₁)))
+  have e₁Eq : productEvents s = productEvents {s with pc := base + 92#64} :=
+    product_events_public pc rfl
+  have e₂Eq : blockEvents base s₁ [0,1,2,3,4] = blockEvents base s [0,1,2,3,4] :=
+    block_events_public _ sp₁ in₁
+  have e₃Eq : compareEvents s₂ = compareEvents {s with pc := base + 180#64} :=
+    compare_events_public pc₂ ((k₂ 2#5 (by decide)).trans sp₁)
+  have e₄Eq : blockEvents base s₃ [5,6,7,8,9] = blockEvents base s [5,6,7,8,9] :=
+    block_events_public _ (sp₃.trans ((k₂ 2#5 (by decide)).trans sp₁)) (in₃.trans ((k₂ 9#5 (by decide)).trans in₁))
+  have e₅Eq : finishEvents s₄ = finishEvents {s with pc := base + 280#64} :=
+    finish_events_public pc₄ ((k₄ 2#5 (by decide)).trans (sp₃.trans ((k₂ 2#5 (by decide)).trans sp₁)))
+      ((k₄ 18#5 (by decide)).trans (d₃.trans ((k₂ 18#5 (by decide)).trans d₁)))
+  have execution := r₁.append (r₂.append (r₃.append (r₄.append r₅)))
+  change MixedRun env tick machine s (productEvents s ++ (blockEvents base s₁ [0,1,2,3,4] ++
+    (compareEvents s₂ ++ (blockEvents base s₃ [5,6,7,8,9] ++ finishEvents s₄)))) final out at execution
+  rw [e₁Eq,e₂Eq,e₃Eq,e₄Eq,e₅Eq] at execution
+  refine ⟨final,out,execution,v₅,
+    h₁.trans (h₂.trans (h₃.trans (h₄.trans h₅))),status,sp,ret,gpFinal,tpFinal,regs,ref,
     fun a held away notResult => (f₅ a held notResult).trans (fixed a held away),?_⟩
   intro e seen a hit
+  unfold comparisonEvents at seen
+  rw [← e₁Eq,← e₂Eq,← e₃Eq,← e₄Eq,← e₅Eq] at seen
   rcases List.mem_append.mp seen with phase | remaining
   · exact a₁ e phase a hit
   rcases List.mem_append.mp remaining with phase | remaining

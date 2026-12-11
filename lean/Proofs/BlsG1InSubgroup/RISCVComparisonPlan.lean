@@ -31,7 +31,7 @@ def workY (p q : Fin 3 → Fp) (beta : Fp) : ScratchValues :=
   arithWrite 9 values (p 1 * zq) (q 1 * zp)
 
 theorem x_block (p q : Fin 3 → Fp) (beta : Fp) :
-    ArithmeticBlock p beta 120#64 (pointScratch (q 0) (q 1) (q 2)) 180#64 (workX p q beta) := by
+    ArithmeticBlock p beta [0,1,2,3,4] 120#64 (pointScratch (q 0) (q 1) (q 2)) 180#64 (workX p q beta) := by
   exact .cons 0 (q 2) (q 2) rfl rfl <|
     .cons 1 (p 2) (p 2) rfl rfl <|
     .cons 2 (p 0) beta rfl rfl <|
@@ -39,7 +39,7 @@ theorem x_block (p q : Fin 3 → Fp) (beta : Fp) :
     .cons 4 (q 0) (p 2 * p 2) rfl rfl <| .nil _ _
 
 theorem y_block (p q : Fin 3 → Fp) (beta : Fp) :
-    ArithmeticBlock p beta 226#64 (workX p q beta) 280#64 (workY p q beta) := by
+    ArithmeticBlock p beta [5,6,7,8,9] 226#64 (workX p q beta) 280#64 (workY p q beta) := by
   let zq := q 2 * q 2 * q 2
   let zp := p 2 * p 2 * p 2
   exact .cons 5 (q 2 * q 2) (q 2) rfl rfl <|
