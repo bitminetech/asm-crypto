@@ -52,6 +52,13 @@ theorem prepared_view (s : Arm64.State)
     split <;> rw [BitVec.add_assoc] <;> rfl
   · rw [route, view.status, effect]; rfl
 
+theorem returned_zero_memory (s : Arm64.State)
+    (readable : s.mem.canRead (s.readReg64 .x2) 8 = true) :
+    (returned s 0).mem = s.mem := by
+  unfold returned
+  rw [nativeReturn_effect]
+  exact (prepared_view s readable).memory
+
 private theorem readHash_word (s : Arm64.State) (i : Fin 8) :
     (inputHash s).words.get i = s.mem.read64 (hashAddress s + BitVec.ofNat 64 (8 * i.val)) := by
   fin_cases i <;> rfl

@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_sha512_blocks_linked_images import IMAGE
-from hmac_equal import SHA512_BLOCKS, expected_statement, source_digest
+from hmac_equal import SHA512_BLOCKS, evidence, expected_statement, source_digest
 from tick_tables import ISAS, table
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,7 +23,7 @@ class SHA512BlocksRegistrationTests(unittest.TestCase):
             target: {"profile": metadata["abi"], "theorems": metadata["theorems"]}
             for target, metadata in scope["targets"].items()
         })
-        self.assertEqual(len(scope["targets"]), 7)
+        self.assertEqual(len(scope["targets"]), 13)
         self.assertEqual(scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"], "0100")
         for metadata in scope["targets"].values():
             self.assertEqual(metadata["entries"], [ENTRY])
@@ -34,6 +34,28 @@ class SHA512BlocksRegistrationTests(unittest.TestCase):
         for theorem in SHA512_BLOCKS.theorems:
             self.assertIn(theorem.removesuffix(".equal") + ".requirements", pinned)
             self.assertIn("  " + theorem + "\n", pinned)
+
+    def test_rejects_unapproved_axioms_missing_fresh_replay_and_wrong_sail_claim(self):
+        names = sorted(SHA512_BLOCKS.theorems)
+        axioms = "\n".join(f"AXIOMS PASS {name}: [propext, Classical.choice, Quot.sound]" for name in names)
+        with TemporaryDirectory() as directory:
+            out = Path(directory)
+            report = out / "sha512-blocks-axioms.log"
+            replay = out / "sha512-blocks-kernel.log"
+            report.write_text(axioms.replace("Quot.sound", "sorryAx", 1))
+            with self.assertRaisesRegex(ValueError, "unapproved set"):
+                evidence(ROOT, out, out, SHA512_BLOCKS)
+
+            report.write_text(axioms)
+            replay.write_text("".join(f"KERNEL PASS {name}\n" for name in names))
+            with self.assertRaisesRegex(ValueError, "one run for each ISA"):
+                evidence(ROOT, out, out, SHA512_BLOCKS)
+
+            header = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
+            replay.write_text("".join(f"{header}\nKERNEL PASS {name}\n" for name in names))
+            report.write_text(axioms + f"\nSAIL CLAIM PASS {next(name for name in names if '.ARM64.' in name)}\n")
+            with self.assertRaisesRegex(ValueError, "Sail claim audit differs"):
+                evidence(ROOT, out, out, SHA512_BLOCKS)
 
     def test_linked_compressor_binder(self):
         self.assertEqual(IMAGE, "lean/Models/SHA512BlocksImage.lean")
@@ -68,7 +90,7 @@ class SHA512BlocksRegistrationTests(unittest.TestCase):
             doc.write_text(text)
             original = source_digest(root, doc, SHA512_BLOCKS)
             head, tail = text.split(f"### `{ENTRY}`", 1)
-            doc.write_text(head + f"### `{ENTRY}`" + tail.replace("| ARM64 | ✅ | ✅ | ✅ |  |",
+            doc.write_text(head + f"### `{ENTRY}`" + tail.replace("| ARM64 |  |  |  |  |",
                                                                   "| ARM64 | ✅ | ✅ | ✅ | ✅ |", 1))
             self.assertEqual(source_digest(root, doc, SHA512_BLOCKS), original)
             doc.write_text(text.replace("704 bytes on x86-64", "703 bytes on x86-64", 1))

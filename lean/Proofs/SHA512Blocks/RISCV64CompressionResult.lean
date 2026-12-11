@@ -117,6 +117,15 @@ private theorem savedOutside (s : CPU) (p : Addr) (frame : outsideFrame s p) :
   rw [show (saved s).mem = _ from (wideEnter_effect s 640).2]
   exact writeWords_outside _ _ _ _ _ away
 
+theorem returned_zero_outside_frame (s : CPU) (p : Addr) (away : outsideFrame s p) :
+    (returned s 0).mem.cells p = s.mem.cells p := by
+  have returnMemory : (returned s 0).mem = (computed s 0).mem :=
+    (wideLeave_effect _ 640).2.2.1.trans (positioned_memory _ _)
+  rw [returnMemory]
+  change (gated s).mem.cells p = s.mem.cells p
+  rw [afterGate_memory]
+  exact savedOutside s p away
+
 set_option maxRecDepth 8192 in
 theorem runCompressor_outside (s : CPU) (blocks : List Block)
     (fit : blocks.length < 2 ^ 64) (ready : LoopInputs blocks (gated s))

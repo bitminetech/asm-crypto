@@ -8,7 +8,7 @@ open Crypto.HMACSHA256.ARM64 (decodedEvents)
 open Crypto.Poly1305.ARM64 (Replay checkStraightLine_permitted fragment_replay localInstruction)
 open Crypto.Reference.SHA512Block (Block Word)
 open Crypto.SHA512Block.ARM64 (blockProgram)
-open Crypto.SHA512OneShot.ARM64 (BlockPublic LoopInputs runBlocks_tracePublic runBlocks_keepsRegisters)
+open Crypto.SHA512OneShot.ARM64 (BlockPublic LoopInputs blockTraceLength runBlocks_tracePublic runBlocks_keepsRegisters)
 
 structure PubliclyAgrees (s t : Arm64.State) : Prop where
   body : BlockPublic s t
@@ -30,7 +30,8 @@ theorem returned_tracePublic {base : Word} {s t : Arm64.State} (left right : Lis
     ∃ code events,
       Replay (blockProgram base) s code events (returned s left.length) ∧
       Replay (blockProgram base) t code events (returned t right.length) ∧
-      code.all localInstruction = true ∧ events.length ≤ 16000 * left.length + 6 := by
+      code.all localInstruction = true ∧ events.length ≤ 16000 * left.length + 6 ∧
+      events.length = blockTraceLength * left.length + 6 := by
   have frontS := prepared_view s loadS
   have frontT := prepared_view t loadT
   obtain ⟨_, beginS⟩ := fragment_replay nativeGate_bound (by simpa using pcS) textS
@@ -60,7 +61,7 @@ theorem returned_tracePublic {base : Word} {s t : Arm64.State} (left right : Lis
     apply h
     apply List.length_eq_zero_iff.mp
     simpa [impossible] using lengths.symm
-  obtain ⟨_, _, middleS, middleT, after, returnSite, finalTextS, finalTextT, forms, bound⟩ :=
+  obtain ⟨_, _, middleS, middleT, after, returnSite, finalTextS, finalTextT, forms, bound, exactBound⟩ :=
     runBlocks_tracePublic left right lengths fit a b pS pT
       (beginS.keeps_code (checkStraightLine_permitted nativeGate_bound) textS)
       (beginT.keeps_code (checkStraightLine_permitted nativeGate_bound) textT)
@@ -94,11 +95,14 @@ theorem returned_tracePublic {base : Word} {s t : Arm64.State} (left right : Lis
   rw [endT.decoded_events] at endT
   unfold computed at returnMatch
   rw [← returnMatch] at endT
-  refine ⟨_, _, (beginS.append middleS).append endS, (beginT.append middleT).append endT, ?_, ?_⟩
+  refine ⟨_, _, (beginS.append middleS).append endS, (beginT.append middleT).append endT, ?_, ?_, ?_⟩
   · have start : nativeGate.all localInstruction = true := by decide +kernel
     have finish : nativeReturn.all localInstruction = true := by decide +kernel
     simp [List.all_append, start, finish, forms]
   · rw [List.length_append, List.length_append, beginS.event_count, endS.event_count]
+    have short : nativeGate.length + nativeReturn.length = 6 := by decide +kernel
+    omega
+  · rw [List.length_append, List.length_append, beginS.event_count, endS.event_count, exactBound]
     have short : nativeGate.length + nativeReturn.length = 6 := by decide +kernel
     omega
 

@@ -107,7 +107,7 @@ theorem runCompressor_tracePublic {base : Word} {s t : Arm64.State} (left right 
     apply h
     apply List.length_eq_zero_iff.mp
     simpa [empty] using lengths.symm
-  obtain ⟨_, _, middleS, middleT, after, returnSite, finalTextS, finalTextT, forms, bound⟩ :=
+  obtain ⟨_, _, middleS, middleT, after, returnSite, finalTextS, finalTextT, forms, bound, _⟩ :=
     runBlocks_tracePublic left right lengths fit a b entersS entersT
       (beginS.keeps_code (checkStraightLine_permitted gateCheck) textS)
       (beginT.keeps_code (checkStraightLine_permitted gateCheck) textT)

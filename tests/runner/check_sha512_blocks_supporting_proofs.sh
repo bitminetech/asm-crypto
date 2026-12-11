@@ -7,6 +7,8 @@ rm -f "$output/sha512-blocks-status.json" "$output/checked-equal-sha512-blocks.j
 python3 -I tests/runner/check_lean_dependencies.py > "$output/sha512-blocks-dependencies.json"
 python3 -I tests/runner/test_sha512_blocks_registration.py
 lake build +Proofs.SHA512Blocks.AllEqual:olean +Proofs.SailClaimAudit:olean
+lake env lean tests/runner/lean/ExpectedSHA512Blocks.lean > "$output/sha512-blocks-typed.log"
+python3 -I tests/runner/check_sha512_blocks_linked_images.py > "$output/sha512-blocks-artifacts.json"
 lake env lean tests/runner/lean/CheckSHA512Blocks.lean > "$output/sha512-blocks-axioms.log"
 python3 -I tests/runner/generate_sha512_block_vectors.py "$output/sha512-blocks.bin"
 lake env lean --run tests/runner/lean/SHA512BlocksVectors.lean "$output/sha512-blocks.bin" > "$output/sha512-blocks-reference-vectors.log"

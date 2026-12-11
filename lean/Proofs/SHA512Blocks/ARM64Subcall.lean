@@ -56,7 +56,7 @@ theorem Subcall.publicTrace {s t : Arm64.State} {count : Word}
     rw [length_args]
     exact count.isLt
   have text : (blockProgram s.pc).CodeLoaded t.mem := same.body.pc.symm ▸ n.text
-  obtain ⟨ops, events, first, second, forms, bound⟩ := returned_tracePublic _ _ sizes fits m.blocks n.blocks
+  obtain ⟨ops, events, first, second, forms, bound, _⟩ := returned_tracePublic _ _ sizes fits m.blocks n.blocks
     rfl same.body.pc.symm m.countRead n.countRead m.text text m.alive n.alive same m.countLength n.countLength
   rw [length_args] at first second bound
   exact ⟨ops, events, first, second, forms, bound⟩

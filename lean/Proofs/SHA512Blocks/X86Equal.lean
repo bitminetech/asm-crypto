@@ -1,3 +1,4 @@
+import Proofs.SHA512Blocks.EthLibCompression
 import Proofs.SHA512Blocks.X86Placement
 import Proofs.SHA512Blocks.MemoryWriteEncoding
 import Proofs.HMACSHA256.BorrowedNative
@@ -5,11 +6,11 @@ import Proofs.HMACSHA256.BorrowedNative
 namespace Crypto.SHA512Blocks.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.Reference.SHA512Blocks (readState writeState sha512Blocks)
+open Crypto.Reference.SHA512Blocks (readState writeState ethLibBlocks ethLibBlocks_agrees)
 open Crypto.X86_64 (Event Environment ReportedAccess platformState savedReg byteView_read64 byteView_read)
 open Crypto.X86_64.FieldReplay (ScheduledExecution)
 open Crypto.HMACSHA256 (BorrowedNative)
-open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
+open Crypto.HMACSHA256.X86_64 (ScopedAuthority PermittedAccesses)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 open Crypto.SHA512Block.X86_64 (blockImage decodeChunk BlockReplay CompressionPublicMatch hashAddress inputHash)
 
@@ -18,13 +19,17 @@ structure Invocation (base : Val) where
   args : Arguments
   pc : view.rip = base
   native : NativeMemory view args
+  authority : Authority
+  readBorrow : ∀ p, (X86_64.owned view args).protected p → authority.readable p
+  writeBorrow : ∀ p, (X86_64.owned view args).exclusive p → authority.writable p
+  execBorrow : ∀ p, (code view).Contains p → authority.executable p
 
 private def Invocation.owned {base : Val} (call : Invocation base) := X86_64.owned call.view call.args
 
-private def Invocation.granted {base : Val} (call : Invocation base) := authority call.view call.args
+private def Invocation.granted {base : Val} (call : Invocation base) := X86_64.authority call.view call.args
 
 private def Invocation.target {base : Val} (call : Invocation base) :=
-  (sha512Blocks (readState call.args.state) call.args.data.toArray call.args.count.toNat).2
+  ethLibBlocks (readState call.args.state) call.args.count.toNat call.args.data
 
 private def Invocation.output {base : Val} (call : Invocation base) :=
   returned call.args.count.toNat call.view
@@ -125,7 +130,7 @@ private theorem serialResult {base : Val} (call : Invocation base) {ops events}
     rw [← byteView_read]
     apply state_writeBytes _ _ call.target _ i
     intro j
-    rw [← byteView_read64, result.digest j, initialHash call]
+    rw [← byteView_read64, result.digest j, initialHash call, Invocation.target, ethLibBlocks_agrees]
     rfl
   · intro p borrowed
     have entry := call.native.entry.geometry
@@ -134,16 +139,35 @@ private theorem serialResult {base : Val} (call : Invocation base) {ops events}
     · exact caller_outside_delta _ entry.frameValid p (fun h => never (.inr h))
     · exact caller_outside_delta _ entry.hashValid p (fun h => never (.inl h))
 
+private theorem ambientGrants {base : Val} (call : Invocation base) {s : Cpu} {op : Instr} {data}
+    (grants : PermittedAccesses call.granted s op data) : PermittedAccesses call.authority s op data := by
+  refine ⟨fun p hit => ⟨(grants.1 p hit).1, call.execBorrow p (grants.1 p hit).2⟩, ?_⟩
+  intro a member p hit
+  have access := grants.2 a member p hit
+  refine ⟨access.1, ?_⟩
+  cases writing : a.write
+  · exact call.readBorrow p (by simpa [writing] using access.2)
+  · exact call.writeBorrow p (by simpa [writing] using access.2)
+
+private theorem ambientSchedule {base : Val} (call : Invocation base) {s out : Cpu}
+    {env : Environment call.owned} {tick : Nat} {events}
+    (view : ScheduledExecution decodeChunk blockImage base call.granted env tick s events out) :
+    ScheduledExecution decodeChunk blockImage base call.authority env tick s events out := by
+  induction view with
+  | nil => exact .nil _ _
+  | step live fetched form observed grants _ ih =>
+    exact .step live fetched form observed (ambientGrants call grants) ih
+
 private def scheduled {base : Val} (call : Invocation base) (env : Environment call.owned)
     (events : List Event) (out : Cpu) :=
-  ScheduledExecution decodeChunk blockImage base call.granted env 0 call.view events out
+  ScheduledExecution decodeChunk blockImage base call.authority env 0 call.view events out
 
 private theorem liftNative {base : Val} (call : Invocation base) (env : Environment call.owned) {ops events}
     (trace : BlockReplay base call.granted call.view ops events call.output) :
     ∃ out, scheduled call env events out ∧ Result call out := by
   have result := serialResult call trace
   obtain ⟨memory, ran, cells⟩ := trace.scheduled env call.scoped call.protectedImage 0 call.view.mem (fun _ _ => rfl)
-  refine ⟨_, ran, ⟨result.stack, result.cursor, result.status, result.live, result.saved, result.platform, ?_, ?_⟩⟩
+  refine ⟨_, ambientSchedule call ran, ⟨result.stack, result.cursor, result.status, result.live, result.saved, result.platform, ?_, ?_⟩⟩
   · intro i
     have inside := caller_region_contains_offset _ call.native.entry.geometry.hashValid i.val i.isLt
     exact (cells _ (.inr (.inl inside))).trans (result.chaining i)

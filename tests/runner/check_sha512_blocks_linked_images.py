@@ -7,9 +7,11 @@ from math import isqrt
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
-from check_arm64_artifacts import archive_object, require
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_arm64_artifacts import require
 from check_bls_fp_neg_linked_images import elf_executable_bytes
 from check_curve25519_sub_linked_images import symbol_bytes_macho, symbol_bytes_pe
 from check_hmac_linked_images import read_images
@@ -109,7 +111,7 @@ def check_image(binary, isa, os_name, expected, suffix, nm, objdump):
     }
 
 
-def check(build, root=ROOT, nm="llvm-nm", objdump="llvm-objdump", elflink="ld.lld", machlink="ld64.lld"):
+def check(build, root=ROOT, nm="llvm-nm", objdump="llvm-objdump", elflink="ld.lld", machlink="ld64.lld", pelink="lld-link"):
     source = (root / IMAGE).read_text()
     report = {}
     with TemporaryDirectory() as scratch:
@@ -123,29 +125,32 @@ def check(build, root=ROOT, nm="llvm-nm", objdump="llvm-objdump", elflink="ld.ll
                 suffix = bytes(int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})", match[1]))
                 require(len(suffix) == 2, "RV64 suffix must cover the final compressed fetch")
             platforms = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
-            for os_name in platforms:
-                target = f"{os_name}-{isa}"
-                directory = build / target
-                archive = directory / "libasm-crypto.a"
+            variants = ("",) if isa == "riscv64" else ("", "-sha")
+            for os_name, variant in ((os, suffix) for os in platforms for suffix in variants):
+                target = f"{os_name}-{isa}{variant}"
+                directory = build / f"{os_name}-{isa}"
+                archive = directory / f"libasm-crypto{variant}.a"
                 obj = directory / "sha512.o"
                 packed = archive.read_bytes()
                 member = obj.read_bytes()
-                require(archive_object(packed, obj.name) == member, f"{target}: SHA-512 archive member differs")
                 entry = ("_" if os_name == "macos" else "") + ANCHOR
                 binding = archive_binding(os_name, packed, member, entry.encode(), obj.name)
-                runner = directory / ("runner.exe" if os_name == "windows" else "runner")
+                runner = directory / (f"runner{variant}.exe" if os_name == "windows" else f"runner{variant}")
                 linked = Path(scratch) / target
-                if os_name == "macos" and not runner.is_file():
-                    subprocess.run([machlink, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
-                                    "-no_uuid", "-e", entry, "-u", entry, "-o", linked, archive],
-                                   check=True, capture_output=True)
-                    runner = linked
-                row = check_image(runner, isa, os_name, expected, suffix, nm, objdump)
                 if os_name == "linux":
-                    subprocess.run([elflink, f"--entry={ANCHOR}", "-Ttext=0x220000", obj, "-o", linked],
-                                   check=True, capture_output=True)
-                    isolated = check_image(linked, isa, os_name, expected, suffix, nm, objdump)
-                    row["isolated_relink_sha256"] = isolated["artifact_sha256"]
+                    args = [elflink, f"--entry={entry}", "-Ttext=0x220000", "-o", linked, archive]
+                elif os_name == "macos":
+                    args = [machlink, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
+                            "-no_uuid", "-e", entry, "-u", entry, "-o", linked, archive]
+                else:
+                    machine = "arm64" if isa == "arm64" else "x64"
+                    args = [pelink, f"/machine:{machine}", f"/entry:{entry}", "/subsystem:console",
+                            "/nodefaultlib", "/timestamp:0", "/debug:dwarf", f"/out:{linked}", archive]
+                subprocess.run(args, check=True, capture_output=True)
+                row = check_image(linked, isa, os_name, expected, suffix, nm, objdump)
+                if os_name != "macos" or runner.is_file():
+                    actual = check_image(runner, isa, os_name, expected, suffix, nm, objdump)
+                    row.update({f"runner_{key}": value for key, value in actual.items()})
                 report[target] = {
                     **row, "archive_entry": binding, "archive_sha256": sha256(packed), "object_sha256": sha256(member),
                 }

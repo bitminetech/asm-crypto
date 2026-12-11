@@ -192,6 +192,8 @@ structure CompressorResult (s out : Cpu) (blocks : List Block) : Prop where
     (blocks.foldl (fun h b => compress b h) (inputHash s)).words.get i
   outside : ∀ p, 696 ≤ (p - callerStack s 648#64).toNat → 64 ≤ (p - hashAddress s).toNat →
     out.mem.read p = s.mem.read p
+  outsideAtZero : blocks = [] → ∀ p, 696 ≤ (p - callerStack s 648#64).toNat →
+    out.mem.read p = s.mem.read p
   live : out.ms = none
   status : out.regs.get .rax = 0
 
@@ -280,7 +282,7 @@ theorem runCompressor_result (s : Cpu) (blocks : List Block) (ready : Compressor
     caller_leave_execution readyReturn 648#64 7 status.2.2.2 boundReturn
   have exit := restored_stack_and_link readyReturn 648#64 7
   rw [pop]
-  refine ⟨?_, ?_, ?_, ?_, ?_, (restored_live _ _ _).trans status.2.2.2, (restored_status _ _ _).trans status.1⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, (restored_live _ _ _).trans status.2.2.2, (restored_status _ _ _).trans status.1⟩
   · rw [exit.1, retSP, BitVec.add_assoc, show 56#64 = 48#64 + 8#64 from rfl, ← BitVec.add_assoc, ← BitVec.add_assoc, linkBase]
   · rw [exit.2.1, retMemory, retSP, linkBase, word]
   · intro i
@@ -294,5 +296,12 @@ theorem runCompressor_result (s : Cpu) (blocks : List Block) (ready : Compressor
       (by rw [show entryState.regs.get .rsp = _ from entry.stack]; exact (by decide : 648 ≤ 696).trans away)
       (by rw [show hashAddress entryState = _ from entry.context]; exact hashAway)
     exact (read8_of_cell p keep).trans (entry.outside p away)
+  · intro zero p away
+    rw [exit.2.2, retMemory]
+    have same : finish = entryState := by
+      change computed blocks.length s = start blocks.length s
+      simp only [zero, List.length_nil, computed, Crypto.SHA512OneShot.X86_64.runBlocks_zero]
+    rw [same]
+    exact entry.outside p away
 
 end Crypto.SHA512Blocks.X86_64

@@ -1,6 +1,8 @@
+import Proofs.SHA512Blocks.EthLibCompression
 import Proofs.SHA512Blocks.MemoryWriteEncoding
 import Proofs.SHA512Blocks.RISCV64Platform
 import Proofs.HMACSHA256.BorrowedNative
+import Proofs.SHA512Blocks.RISCV64Ambient
 
 namespace Crypto.SHA512Blocks.RISCV64
 
@@ -13,11 +15,11 @@ open Crypto.Poly1305.RISCV64 (PublicFlow)
 open Crypto.Ed25519.PublicKey.RISCV64 (BorrowedSailTrace NativeOp nativeInstruction)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 open Crypto.Reference.SHA512Block (roundConstant)
-open Crypto.Reference.SHA512Blocks (readState writeState sha512Blocks)
+open Crypto.Reference.SHA512Blocks (readState writeState ethLibBlocks ethLibBlocks_agrees)
 open Crypto.SHA512Block.RISCV64 (wordOffset)
 open Crypto.ARM64.Imported (caller_region_contains_offset read8_of_cell)
 
-structure Invocation (base : Addr) where
+structure Entry (base : Addr) where
   view : CPU
   args : Arguments
   pc : view.pc = base
@@ -29,20 +31,93 @@ structure Invocation (base : Addr) where
   stackAlign : (view.reg 2#5).toNat % 16 = 0
   stackAvailable : 752 ≤ (view.reg 2#5).toNat
   returnEven : (view.reg 1#5).toNat % 2 = 0
+
+structure Invocation (base : Addr) extends Entry base where
   machine : Machine
   board : ScalarBoard machine
   agreement : StateAgrees machine view
-  rights : ScopedPermissions (scope (addresses view) args.count (frame view) (code view) (constants view) (link view)) view.mem
 
-private def Invocation.owned {base : Addr} (call : Invocation base) :=
+private def Entry.owned {base : Addr} (call : Entry base) :=
   scope (addresses call.view) call.args.count (frame call.view) (code call.view) (constants call.view) (link call.view)
 
-private def Invocation.target {base : Addr} (call : Invocation base) :=
-  (sha512Blocks (readState call.args.state) call.args.data.toArray call.args.count.toNat).2
+private abbrev Invocation.owned {base : Addr} (call : Invocation base) := call.toEntry.owned
 
-private def Invocation.output {base : Addr} (call : Invocation base) := returned call.view call.args.count.toNat
+open Crypto.BlsFpSqrt.ARM64.Restricted
+open Crypto.SHA512OneShot.RISCV64 (WordReadSpan)
+open Crypto.Poly1305.RISCV64 (savedBase)
 
-private theorem Invocation.operands {base : Addr} (call : Invocation base) : Operands call.view call.args :=
+private theorem regionOffset (r : Region) (valid : r.Valid) (offset j : Nat)
+    (fit : offset + j < r.bytes) :
+    r.Contains (r.base + BitVec.ofNat 64 offset + BitVec.ofNat 64 j) := by
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact caller_region_contains_offset r valid _ fit
+
+private theorem oneByte (p : Addr) (P : Addr → Prop) (hit : P p) (j : Nat) (lt : j < 1) :
+    P (p + BitVec.ofNat 64 j) := by
+  have eq : j = 0 := by omega
+  simpa [eq] using hit
+
+private theorem borrowedMemory {base : Addr} (call : Entry base) :
+    NativeMemory (view call.owned call.view) call.args.count.toNat := by
+  let s := call.view
+  let own := call.owned
+  let m := call.native
+  have codeHeld (j : Nat) (fit : j < 1540) : own.protected (s.pc + BitVec.ofNat 64 j) :=
+    .inl (.inr (.inr (.inl (caller_region_contains_offset _ call.regions.codeValid j fit))))
+  have frameHeld (j : Nat) (fit : j < 752) : own.exclusive (localBase s + BitVec.ofNat 64 j) :=
+    .inr (caller_region_contains_offset _ call.regions.frameValid j fit)
+  have hashHeld (i : Nat) (hi : i < 8) (j : Nat) (hj : j < 8) :
+      own.exclusive (s.reg 10#5 + wordOffset i + BitVec.ofNat 64 j) :=
+    .inl (regionOffset _ call.regions.hashValid _ _ (by change 8 * i + j < 64; omega))
+  have tableHeld (i : Nat) (hi : i < 80) (j : Nat) (hj : j < 8) :
+      own.protected (s.pc + 1544#64 + wordOffset i + BitVec.ofNat 64 j) :=
+    .inl (.inr (.inr (.inr (.inl (regionOffset _ call.regions.constantsValid _ _
+      (by change 8 * i + j < 640; omega))))))
+  have dataHeld (j : Nat) (fit : j < 128 * call.args.count.toNat) :
+      own.protected (s.reg 11#5 + BitVec.ofNat 64 j) :=
+    .inl (.inl (caller_region_contains_offset _ call.regions.dataValid j fit))
+  have countHeld (j : Nat) (fit : j < 8) : own.protected (s.reg 12#5 + BitVec.ofNat 64 j) :=
+    .inl (.inr (.inl (caller_region_contains_offset _ call.regions.countValid j fit)))
+  have saveHeld (j : Nat) (fit : j < 104) : own.exclusive (savedBase s + BitVec.ofNat 64 j) := by
+    rw [← local_saved_base, BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact frameHeld (640 + j) (by omega)
+  exact ⟨⟨fun i hi => (congrArg UInt8.ofBitVec (restricted_read8 _ _ _)).trans (m.text.loaded i hi),
+      m.text.ram, (restricted_exec codeHeld).trans m.text.exec, m.text.length⟩,
+    m.even, m.frameRAM, m.frameAligned,
+    fun j fit => (restricted_read (oneByte _ _ (.inr (frameHeld j fit)))).trans (m.frameRead j fit),
+    fun j fit => (restricted_write (oneByte _ _ (frameHeld j (by omega)))).trans (m.scheduleWrite j fit),
+    (restricted_write saveHeld).trans m.saveWrite,
+    ⟨m.hash.ram, m.hash.aligned, fun i fit => (restricted_read (fun j hj => .inr (hashHeld i fit j hj))).trans
+      (m.hash.read i fit)⟩,
+    fun i fit => (restricted_write (hashHeld i fit)).trans (m.hashWrite i fit),
+    ⟨m.table.ram, m.table.aligned, fun i fit => (restricted_read (tableHeld i fit)).trans (m.table.read i fit)⟩,
+    m.sourceRAM, fun j fit => (restricted_read (oneByte _ _ (dataHeld j fit))).trans (m.sourceRead j fit),
+    m.countRAM, m.countAligned, (restricted_read countHeld).trans m.countRead⟩
+
+private noncomputable def borrowedEntry {base : Addr} (call : Invocation base) : Entry base where
+  view := view call.owned call.view
+  args := call.args
+  pc := call.pc
+  regions := call.regions
+  encoded := by simpa only [Encoded, view, CPU.write, restricted_read8] using call.encoded
+  native := borrowedMemory call.toEntry
+  table i := (restricted_read64 _ _ _).trans (call.table i)
+  fetchSuffix := by simpa only [view, CPU.write, Arm64.Memory.read16, restricted_read8]
+    using call.fetchSuffix
+  stackAlign := call.stackAlign
+  stackAvailable := call.stackAvailable
+  returnEven := call.returnEven
+
+private theorem borrowedRights {base : Addr} (call : Invocation base) :
+    ScopedPermissions call.owned (borrowedEntry call).view.mem :=
+  restricted_scope _ _
+
+private def Entry.target {base : Addr} (call : Entry base) :=
+  ethLibBlocks (readState call.args.state) call.args.count.toNat call.args.data
+
+private def Entry.output {base : Addr} (call : Entry base) := returned call.view call.args.count.toNat
+
+private theorem Entry.operands {base : Addr} (call : Entry base) : Operands call.view call.args :=
   operands_fromEntry call.regions call.encoded call.table
 
 structure Invocation.Env {base : Addr} (call : Invocation base) where
@@ -55,7 +130,7 @@ structure Invocation.PubliclyAgrees {base : Addr} (a b : Invocation base) : Prop
   returnAddress : a.view.reg 1#5 = b.view.reg 1#5
   count : a.args.count = b.args.count
 
-structure Result {base : Addr} (call : Invocation base) (out : CPU) : Prop where
+structure Result {base : Addr} (call : Entry base) (out : CPU) : Prop where
   cursor : out.pc = call.view.reg 1#5
   stack : out.reg 2#5 = call.view.reg 2#5
   status : out.reg 10#5 = 0#64
@@ -65,26 +140,31 @@ structure Result {base : Addr} (call : Invocation base) (out : CPU) : Prop where
     out.mem.read8 (call.view.reg 10#5 + BitVec.ofNat 64 i.val) = (writeState call.target)[i.val].toBitVec
   shared : ∀ p, call.owned.shared p → out.mem.cells p = call.view.mem.cells p
 
-private theorem length {base : Addr} (call : Invocation base) : (argumentBlocks call.args).length = call.args.count.toNat :=
+private theorem length {base : Addr} (call : Entry base) : (argumentBlocks call.args).length = call.args.count.toNat :=
   Crypto.Reference.SHA512Blocks.readBlocks_length _ _
 
 set_option maxRecDepth 8192 in
 private theorem paired {base : Addr} {a b : Invocation base} (same : a.PubliclyAgrees b) :
-    ∃ events, BorrowedSailTrace a.owned.protected a.view events a.output ∧
-      BorrowedSailTrace b.owned.protected b.view events b.output ∧
+    ∃ events, BorrowedSailTrace a.owned.protected (borrowedEntry a).view events (borrowedEntry a).output ∧
+      BorrowedSailTrace b.owned.protected (borrowedEntry b).view events (borrowedEntry b).output ∧
       events.length ≤ 16400 * a.args.count.toNat + 64 := by
-  have sizes : (argumentBlocks a.args).length = (argumentBlocks b.args).length := by
-    rw [length a, length b, same.count]
-  have m : NativeMemory a.view (argumentBlocks a.args).length := by rw [length a]; exact a.native
-  have n : NativeMemory b.view (argumentBlocks b.args).length := by rw [length b]; exact b.native
-  have counts : (counted a.view).reg 12#5 = (counted b.view).reg 12#5 := by
-    rw [counted_value _ a.operands.countApart, counted_value _ b.operands.countApart,
-      a.operands.count, b.operands.count, same.count]
-  obtain ⟨es, one, two, cost⟩ := returned_sailTracePublic (argumentBlocks a.args) (argumentBlocks b.args)
-    sizes (native_fromMemory m a.operands a.rights) (native_fromMemory n b.operands b.rights)
-    (admitted_inputs a.operands) (admitted_inputs b.operands) a.rights b.rights same.flow counts
-  rw [length a] at one cost
-  rw [length b] at two
+  let x := borrowedEntry a
+  let y := borrowedEntry b
+  have sizes : (argumentBlocks x.args).length = (argumentBlocks y.args).length := by
+    rw [length x, length y]
+    exact congrArg BitVec.toNat same.count
+  have m : NativeMemory x.view (argumentBlocks x.args).length := by rw [length x]; exact x.native
+  have n : NativeMemory y.view (argumentBlocks y.args).length := by rw [length y]; exact y.native
+  have counts : (counted x.view).reg 12#5 = (counted y.view).reg 12#5 := by
+    rw [counted_value _ x.operands.countApart, counted_value _ y.operands.countApart,
+      x.operands.count, y.operands.count]
+    exact same.count
+  have flow : PublicFlow [0, 2, 10, 11, 12] x.view y.view := ⟨same.flow.1, same.flow.2⟩
+  obtain ⟨es, one, two, cost⟩ := returned_sailTracePublic (argumentBlocks x.args) (argumentBlocks y.args)
+    sizes (native_fromMemory m x.operands (borrowedRights a)) (native_fromMemory n y.operands (borrowedRights b))
+    (admitted_inputs x.operands) (admitted_inputs y.operands) (borrowedRights a) (borrowedRights b) flow counts
+  rw [length x] at one cost
+  rw [length y] at two
   exact ⟨es, one, two, cost⟩
 
 private def scheduled {base : Addr} (call : Invocation base) (env : call.Env)
@@ -93,7 +173,8 @@ private def scheduled {base : Addr} (call : Invocation base) (env : call.Env)
     call.machine call.view events next out ∧ StateAgrees next out ∧ SystemRegistersAgree call.machine next
 
 set_option maxRecDepth 8192 in
-private theorem result_serial {base : Addr} (call : Invocation base)
+private theorem result_serial {base : Addr} (call : Entry base)
+    (rights : ScopedPermissions call.owned call.view.mem)
     {events} (path : BorrowedSailTrace call.owned.protected call.view events call.output) :
     Result call call.output := by
   let blocks := argumentBlocks call.args
@@ -110,29 +191,34 @@ private theorem result_serial {base : Addr} (call : Invocation base)
   · intro i
     rw [done]
     exact runCompressor_saved _ blocks fit input count operands.hashApart i
-  · exact state_writeBytes _ _ call.target (fun i => (returned_reference operands i).2)
+  · apply state_writeBytes _ _ call.target
+    intro i
+    simpa only [Entry.target, ethLibBlocks_agrees] using (returned_reference operands i).2
   · intro p borrowed
     apply path.keepsUnwritable
     cases write : ((call.view.mem.perm p).w && !(call.view.mem.perm p).x)
     · rfl
-    · exact False.elim (call.regions.immutable p borrowed (call.rights.write p write))
+    · exact False.elim (call.regions.immutable p borrowed (rights.write p write))
 
 private theorem liftNative {base : Addr} (call : Invocation base) (env : call.Env) {events}
-    (path : BorrowedSailTrace call.owned.protected call.view events call.output) :
-    ∃ out, scheduled call env events out ∧ Result call out := by
-  have reference := result_serial call path
-  obtain ⟨next, out, run, state, equal, system⟩ :=
-    path.schedule env.schedule 0 call.view (BorrowAgreement.refl _ _) call.machine call.board call.agreement
-  have reg (r : Crypto.RISCV64.Reg) : out.reg r = call.output.reg r := by unfold CPU.reg; rw [equal.registers]
+    (path : BorrowedSailTrace call.owned.protected (borrowedEntry call).view events (borrowedEntry call).output) :
+    ∃ out, scheduled call env events out ∧ Result call.toEntry out := by
+  let serial :=  borrowedEntry call
+  have reference := result_serial serial (borrowedRights call) path
+  obtain ⟨next, out, run, state, equal, system, shared⟩ :=
+    path.scheduleAmbient env.schedule 0 call.view (BorrowAgreement.refl _ _) call.machine call.board call.agreement
+  have regs : serial.output.regs = out.regs := equal.registers
+  have reg (r : Crypto.RISCV64.Reg) : out.reg r = serial.output.reg r := by unfold CPU.reg; rw [regs]
   refine ⟨out, ⟨next, run, state, system⟩, ⟨equal.pc.symm.trans reference.cursor, (reg _).trans reference.stack,
     (reg _).trans reference.status, fun i => (reg _).trans (reference.saved i),
-    fun r h => (reg r).trans (reference.platform r h), ?_, ?_⟩⟩
+    fun r h => (reg _).trans (reference.platform r h), ?_, ?_⟩⟩
   · intro i
     have inside : (addresses call.view).hashRegion.Contains (call.view.reg 10#5 + BitVec.ofNat 64 i.val) :=
       caller_region_contains_offset _ call.regions.hashValid i.val i.isLt
+    rw [← restricted_read8 call.owned out.mem]
     exact (read8_of_cell _ (equal.memory _ (.inr (.inl inside))).symm).trans (reference.chaining i)
-  · intro p shared
-    exact (equal.memory p (.inl shared)).symm.trans (reference.shared p shared)
+  · intro p held
+    exact shared p held (call.regions.immutable p held)
 
 def specification : BorrowedNative where
   State := CPU
@@ -144,7 +230,7 @@ def specification : BorrowedNative where
   accesses e := e.map memoryEvent
   environmentAccess env := env.event
   permittedEnvironment env := env.permitted
-  result := Result
+  result call := Result call.toEntry
   stepBound call := 16400 * call.args.count.toNat + 64
   scheduled := scheduled
   costed call env _ events out cost := scheduled call env events out ∧ cost = events.length
@@ -158,7 +244,7 @@ private theorem complete : specification.Complete := by
   refine ⟨out, events, run, cost, result, ?_⟩
   intro event found access member
   obtain ⟨native, inside, rfl⟩ := List.mem_map.mp (show access ∈ event.map memoryEvent from member)
-  exact trace.accesses call.rights event found native inside
+  exact trace.accesses (borrowedRights call) event found native inside
 
 private theorem timing : specification.Timing := by
   intro base a b envA envB same _

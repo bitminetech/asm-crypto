@@ -147,6 +147,9 @@ theorem runBlock_tracePublic {base : Word} {s t : Arm64.State} (left right : Blo
     exit, endS.keeps_code (checkStraightLine_permitted latchCheck) latchTextS,
     endT.keeps_code (checkStraightLine_permitted latchCheck) latchTextT⟩
 
+def blockTraceLength : Nat :=
+  (blockSetup ++ compressorTraceCode ++ blockLatch).length
+
 set_option maxRecDepth 8192 in
 theorem runBlocks_tracePublic {base : Word} {s t : Arm64.State} (left right : List Block)
     (lengths : left.length = right.length) (fit : left.length < 2 ^ 64)
@@ -164,13 +167,13 @@ theorem runBlocks_tracePublic {base : Word} {s t : Arm64.State} (left right : Li
       (left ≠ [] → (runBlocks left.length s).pc = base + 920#64) ∧
       (blockProgram base).CodeLoaded (runBlocks left.length s).mem ∧
       (blockProgram base).CodeLoaded (runBlocks right.length t).mem ∧
-      code.all Crypto.Poly1305.ARM64.localInstruction = true ∧ events.length ≤ 16000 * left.length := by
+      code.all Crypto.Poly1305.ARM64.localInstruction = true ∧ events.length ≤ 16000 * left.length ∧ events.length = blockTraceLength * left.length := by
   induction left generalizing right s t with
   | nil =>
     have empty : right = [] := List.length_eq_zero_iff.mp lengths.symm
     subst right
     exact ⟨[], [], .nil _ liveS, .nil _ liveT, same, fun impossible => False.elim (impossible rfl),
-      textS, textT, rfl, by simp⟩
+      textS, textT, rfl, by simp, by simp⟩
   | cons l left ih =>
     cases right with
     | nil => simp at lengths
@@ -206,19 +209,21 @@ theorem runBlocks_tracePublic {base : Word} {s t : Arm64.State} (left right : Li
       have countNextT : (runBlock t).readReg64 .x2 = BitVec.ofNat 64 right.length := by
         rw [← lengths']
         exact (runBlock_hash t r headB rem counterT).2
-      obtain ⟨_, _, restS, restT, done, out, finalS, finalT, forms, cost⟩ := ih right lengths' fit' tailA tailB nextPC nextPCT
+      obtain ⟨_, _, restS, restT, done, out, finalS, finalT, forms, cost, exactCost⟩ := ih right lengths' fit' tailA tailB nextPC nextPCT
         codeS codeT oneS.done_running oneT.done_running next countNextS countNextT
       have exit : (runBlocks left.length (runBlock s)).pc = base + 920#64 := by
         by_cases empty : left = []
         · subst left
           exact pc
         · exact out empty
-      refine ⟨_, _, oneS.append restS, oneT.append restT, done, fun _ => exit, finalS, finalT, ?_, ?_⟩
+      refine ⟨_, _, oneS.append restS, oneT.append restT, done, fun _ => exit, finalS, finalT, ?_, ?_, ?_⟩
       · have valid : (blockSetup ++ compressorTraceCode ++ blockLatch).all Crypto.Poly1305.ARM64.localInstruction = true := by
           decide +kernel
         simpa only [List.all_append, valid, Bool.true_and] using forms
       · rw [List.length_append, oneS.event_count, List.length_cons]
         have short : (blockSetup ++ compressorTraceCode ++ blockLatch).length ≤ 16000 := by decide +kernel
         omega
+      · rw [List.length_append, oneS.event_count, List.length_cons, Nat.mul_succ, exactCost, blockTraceLength]
+        exact Nat.add_comm _ _
 
 end Crypto.SHA512OneShot.ARM64
