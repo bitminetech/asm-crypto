@@ -2,16 +2,19 @@ import Proofs.BlsFpFromBytes64.X86ChildGeometry
 
 namespace Crypto.BlsFpFromBytes64.X86_64
 
+variable {profile : Profile}
+
 open X86 Crypto.Baseline
+open Crypto.BlsFpMul.X86_64 (DataPermitted)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside)
-open Crypto.BlsFpMul.X86_64 (CallGrants savedBase DataPermitted)
+open Crypto.BlsFpMul.X86_64.StandardCall (savedBase)
 
-theorem link_inside {base : Val} (c : Invocation base) (p : Val)
+theorem link_inside {base : Val} (c : Invocation profile base) (p : Val)
     (hit : (nestedLink c.cpu).Contains p) : (stack c.cpu).Contains p :=
   regionSlice_inside _ 56 8 c.stackValid (by change _ ≤ 264; decide) p hit
 
-theorem link_region_valid {base : Val} (c : Invocation base) : (nestedLink c.cpu).Valid :=
+theorem link_region_valid {base : Val} (c : Invocation profile base) : (nestedLink c.cpu).Valid :=
   regionSlice_valid _ 56 8 c.stackValid (by change _ ≤ 264; decide)
 
 theorem child_return_slot {base : Val} {s t u : Cpu} {i : Stage}
@@ -20,9 +23,9 @@ theorem child_return_slot {base : Val} {s t u : Cpu} {i : Stage}
   rw [call.rsp, fixed.stack, nested_base, BitVec.sub_sub]
   rfl
 
-theorem child_multiply_grants {base : Val} (c : Invocation base) {t u : Cpu} {i : Stage}
+theorem child_multiply_grants {base : Val} (c : Invocation profile base) {t u : Cpu} {i : Stage}
     (fixed : Pointers c.cpu t) (call : Entered i base t u) :
-    CallGrants c.authority (Image.mul.address base) u := by
+    MontgomeryGrants profile c.authority (Image.mul.address base) u := by
   obtain ⟨dst, left, right⟩ := child_pointers fixed call
   have scratch : savedBase u = (childFrame c.cpu).base :=
     congrArg Region.base (child_stack_exact fixed call)
@@ -51,8 +54,8 @@ theorem child_multiply_grants {base : Val} (c : Invocation base) {t u : Cpu} {i 
     simpa only [BitVec.ofNat_eq_ofNat, BitVec.add_zero] using read_window (link_region_valid c) allowed 0 8 (by change 8 ≤ 8; decide)
   · intro off width lower upper
     have atPool : Image.mul.address base + BitVec.ofNat 64 off =
-        (tableRegion base .mulModulus).base + BitVec.ofNat 64 (off - Crypto.BlsFpMul.x86ModulusOffset) := by
-      rw [tableRegion, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le lower]
+        (tableRegion base .mulModulus profile).base + BitVec.ofNat 64 (off - profile.modulusOffset) := by
+      rw [tableRegion, modulusAddress, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_of_le lower]
     rw [atPool]
     exact read_window (c.tableValid .mulModulus) (c.readTable .mulModulus) _ _ (by change _ ≤ 56; omega)
 

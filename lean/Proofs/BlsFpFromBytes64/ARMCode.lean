@@ -8,7 +8,7 @@ open Arm64 (Instr)
 open Crypto.BlsFp12Conjugate.ARM64 (move)
 open Crypto.Poly1305.ARM64 (addImm callerEnter callerLeave)
 
-def capture : List Instr := callerEnter 144 ++ [move .x19 .x0, move .x20 .x1]
+def capture : List Instr := callerEnter 144 ++ [move .x19 .x1, move .x20 .x0]
 
 def loadPair (source destination : Nat) : List Instr :=
   [.ldp .W64 false .x10 .x9 (.Offset .x20 (BitVec.ofNat 64 source)),
@@ -24,15 +24,15 @@ def loadInput : List Instr :=
   loadPair 48 0 ++ loadPair 32 16 ++ loadPair 16 32 ++ loadPair 0 48 ++ clearUpper
 
 def lowArguments : List Instr :=
-  [.adr false .x2 (35860#64),
-   addImm .x2 .x2 104, addImm .x0 .sp 96, addImm .x1 .sp 0]
+  [.adr false .x1 (35940#64),
+   addImm .x1 .x1 104, addImm .x2 .sp 96, addImm .x0 .sp 0]
 
 def highArguments : List Instr :=
-  [.adr false .x2 (38520#64),
-   addImm .x0 .sp 0, addImm .x1 .sp 48]
+  [.adr false .x1 (38600#64),
+   addImm .x2 .sp 0, addImm .x0 .sp 48]
 
 def addArguments : List Instr :=
-  [addImm .x0 .x19 0, addImm .x1 .sp 96, addImm .x2 .sp 0]
+  [addImm .x0 .sp 96, addImm .x1 .sp 0, addImm .x2 .x19 0]
 
 def lowCall : Instr := .bl (BitVec.ofInt 64 (arm64MulDelta - 132))
 def highCall : Instr := .bl (BitVec.ofInt 64 (arm64MulDelta - 148))

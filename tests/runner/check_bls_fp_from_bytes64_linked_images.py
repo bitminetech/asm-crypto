@@ -9,8 +9,9 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_bls_fp_add_linked_images as add
+import check_bls_fp_add_standard_linked_images as add
 import check_bls_fp_mul_linked_images as mul
+import check_bls_fp_mul_standard_images as mul_standard
 import check_bls_fp_sub_linked_images as sub
 import check_bls_fp6_neg_linked_images as linked
 from check_arm64_artifacts import require
@@ -19,8 +20,8 @@ BINDER = linked.BINDER
 LEAF = "crypto_bls_fp_from_bytes64"
 MODEL = "lean/Models/BlsFpFromBytes64Image.lean"
 SIZES = {"arm64": 0xc8, "x86_64": 0xe2, "riscv64": 0x2de}
-CALLEES = (mul, add)
-CALL_ORDER = (mul, mul, add)
+CALLEES = (mul_standard.LEAF, add.LEAF)
+CALL_ORDER = (CALLEES[0], CALLEES[0], CALLEES[1])
 R2_RECORD_OFFSET = 104
 POOL_WORDS = (
     (0xF4DF1F341C341746, 0x0A76E6A609D104F1, 0x8DE5476C4C95B6D5,
@@ -48,20 +49,20 @@ def pool_references(code, entry, isa):
     site = 0
     for i, chunk in enumerate(code):
         word = int.from_bytes(chunk, "little")
-        if isa == "arm64" and word & 0x9f00001f == 0x10000002:
+        if isa == "arm64" and word & 0x9f00001f == 0x10000001:
             displacement = sub.signed(((word >> 29) & 3) + (4 * ((word >> 5) & 0x7ffff)), 21)
             adjustment = R2_RECORD_OFFSET if not references else 0
             if not references:
-                require(int.from_bytes(code[i + 1], "little") == 0x9101a042, "missing AArch64 R² offset")
+                require(int.from_bytes(code[i + 1], "little") == 0x9101a021, "missing AArch64 R² offset")
             references.append((site, entry + site + displacement + adjustment))
-        elif isa == "x86_64" and len(chunk) == 7 and bytes(chunk[:3]) == bytes.fromhex("488d15"):
+        elif isa == "x86_64" and len(chunk) == 7 and bytes(chunk[:3]) == bytes.fromhex("488d35"):
             references.append((site + 3, entry + site + 7 + int.from_bytes(chunk[3:], "little", signed=True)))
-        elif isa == "riscv64" and len(chunk) == 4 and word & 0xfff == 0x617:
+        elif isa == "riscv64" and len(chunk) == 4 and word & 0xfff == 0x597:
             low = int.from_bytes(code[i + 1], "little")
-            require(low & 0xfffff == 0x60613, "missing RISC-V AUIPC low immediate")
+            require(low & 0xfffff == 0x58593, "missing RISC-V AUIPC low immediate")
             adjustment = R2_RECORD_OFFSET if not references else 0
             if not references:
-                require(int.from_bytes(code[i + 2], "little") == 0x06860613, "missing RISC-V R² offset")
+                require(int.from_bytes(code[i + 2], "little") == 0x06858593, "missing RISC-V R² offset")
             references.append((site, entry + site + sub.signed(word & 0xfffff000, 32) +
                                sub.signed(low >> 20, 12) + adjustment))
         site += len(chunk)
@@ -80,10 +81,10 @@ def inspect(path, os_name, isa, parents, nm, objdump):
     entry, raw = linked.region(os_name, path, isa, LEAF, SIZES[isa], nm)
     code = sub.chunks(path, entry, raw, isa, objdump)
     targets = {}
-    for binder, model in zip(CALLEES, parents):
+    for callee, binder, model in zip(CALLEES, (mul, add), parents):
         child_code, modulus_delta = model[isa]
-        address, data = linked.region(os_name, path, isa, binder.LEAF, binder.LAYOUT[isa][1], nm)
-        require(data == b"".join(child_code), f"{path}: {binder.LEAF} differs from its checked image")
+        address, data = linked.region(os_name, path, isa, callee, sum(map(len, child_code)), nm)
+        require(data == b"".join(child_code), f"{path}: {callee} differs from its checked image")
         pool = address + modulus_delta
         if os_name == "linux":
             binder.elf_constant(path, pool)
@@ -92,7 +93,7 @@ def inspect(path, os_name, isa, parents, nm, objdump):
             binder.section_constant(reader, path, isa, pool)
         if isa == "riscv64":
             binder.elf_executable_bytes(path, address + len(data), 2)
-        targets[binder] = address
+        targets[callee] = address
     branches = calls(code, entry, isa)
     require([target for _, target in branches] == [targets[child] for child in CALL_ORDER],
             f"{path}: unexpected ordered scalar callees")
@@ -118,15 +119,15 @@ def object_provenance(obj, os_name, isa, code, sites, nm, objdump):
     replacements = []
     for i, (site, callee) in enumerate(zip(sites, CALL_ORDER)):
         if isa == "arm64" and os_name == "windows":
-            expected_relocs.append((site, "IMAGE_REL_ARM64_BRANCH26", callee.LEAF))
+            expected_relocs.append((site, "IMAGE_REL_ARM64_BRANCH26", callee))
             replacements.append((site, 4, bytes.fromhex("00000094")))
         elif isa == "x86_64" and os_name in ("macos", "windows"):
             kind = "X86_64_RELOC_BRANCH" if os_name == "macos" else "IMAGE_REL_AMD64_REL32"
-            expected_relocs.append((site + 1, kind, callee.LEAF))
+            expected_relocs.append((site + 1, kind, callee))
             replacements.append((site + 1, 4, bytes(4)))
         elif isa == "riscv64":
             loc = site + 4 * i
-            expected_relocs.extend(((loc, "R_RISCV_CALL_PLT", callee.LEAF), (loc, "R_RISCV_RELAX", "*ABS*")))
+            expected_relocs.extend(((loc, "R_RISCV_CALL_PLT", callee), (loc, "R_RISCV_RELAX", "*ABS*")))
             replacements.append((site, 4, bytes.fromhex("97000000e7800000")))
     references = pool_references(code, 0, isa)
     if isa == "riscv64":
@@ -142,7 +143,7 @@ def object_provenance(obj, os_name, isa, code, sites, nm, objdump):
             require(object_text[pool_at:pool_at + len(pool)] == pool, f"{obj}: wrong PC-relative table")
             expected_relocs.extend(pair)
             expected_relocs.extend((off, "R_RISCV_RELAX", "*ABS*") for off in (at, at + 4))
-            replacements.append((site, 8, bytes.fromhex("1706000013060600")))
+            replacements.append((site, 8, bytes.fromhex("9705000093850500")))
     elif isa == "x86_64" and os_name == "macos":
         symbol = "_" + mul.EXPORTED
         anchors = [row.split()[0] for row in subprocess.check_output([nm, "-n", obj], text=True).splitlines()
@@ -150,10 +151,12 @@ def object_provenance(obj, os_name, isa, code, sites, nm, objdump):
         require(len(anchors) == 1, f"{obj}: missing Mach-O constant relocation anchor")
         anchor = int(anchors[0], 16)
         for (field, _), pool in zip(references, POOLS):
-            pool_at = object_text.find(pool)
-            require(pool_at >= 0 and pool_at == object_text.rfind(pool), f"{obj}: expected one conversion table")
-            expected_relocs.append((field, "X86_64_RELOC_SIGNED", "_" + mul.EXPORTED))
-            replacements.append((field, 4, (pool_at - anchor).to_bytes(4, "little", signed=True)))
+            addend = raw[field:field + 4]
+            pool_at = anchor + int.from_bytes(addend, "little", signed=True)
+            require(pool_at >= 0 and object_text[pool_at:pool_at + len(pool)] == pool,
+                    f"{obj}: Mach-O relocation addend does not identify the conversion table")
+            expected_relocs.append((field, "X86_64_RELOC_SIGNED", symbol))
+            replacements.append((field, 4, addend))
     else:
         for (_, delta), pool in zip(references, POOLS):
             require(object_text[entry + delta:entry + delta + len(pool)] == pool, f"{obj}: wrong local table")
@@ -164,10 +167,11 @@ def object_provenance(obj, os_name, isa, code, sites, nm, objdump):
     require(raw == expected, f"{obj}: object differs outside approved relocation bytes")
 
 
-def image_source(models):
+def image_source(models, fast):
     source = ["namespace Crypto.BlsFpFromBytes64"]
-    for isa, name in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv")):
-        code, sites, deltas, pools = models[isa]
+    for name, model in (("arm64", models["arm64"]), ("x86", models["x86_64"]),
+                        ("riscv", models["riscv64"]), ("x86ADX", fast["x86_64"])):
+        code, sites, deltas, pools = model
         source.extend(["", f"def {name}CallOffsets : List Nat := {sites}",
                        f"def {name}MulDelta : Int := {deltas[0]}",
                        f"def {name}AddDelta : Int := {deltas[1]}",
@@ -180,21 +184,38 @@ def image_source(models):
     return "\n".join(source + ["", "end Crypto.BlsFpFromBytes64", ""])
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64):
-    pair = [callee.verify(build, nm, objdump, lld, lld_link, ld64) for callee in CALLEES]
+def verify(build, nm, objdump, lld, lld_link, ld64, accelerated=False):
+    BINDER.CORE_OBJECTS = mul.CORE_OBJECTS
+    mul.LEAF = mul_standard.LEAF
+    mul.LAYOUT = mul_standard.LAYOUT
+    mul_report, products = mul.verify(build, nm, objdump, lld, lld_link, ld64)
+    if accelerated:
+        mul.LAYOUT = {"x86_64": (62, 2099)}
+        fast_report, fast_products = mul.verify(build, nm, objdump, lld, lld_link, ld64, accelerated=True)
+        mul_report.update(fast_report)
+        products.update(fast_products)
+    pair = [(mul_report, products), add.verify(build, nm, objdump, lld, lld_link, ld64, accelerated)]
     parents = [model for _, model in pair]
     all_models = {}
     report = {}
     with TemporaryDirectory() as scratch:
         for isa in SIZES:
+            if accelerated and isa == 'riscv64':
+                continue
             for os_name in ("linux",) if isa == "riscv64" else ("linux", "macos", "windows"):
                 target = f"{os_name}-{isa}"
                 directory = build / target
-                obj, archive = directory / sub.MEMBER, directory / "libasm-crypto.a"
+                member_name = "bls12381x.o" if accelerated and isa == "x86_64" else sub.MEMBER
+                obj = directory / member_name
+                archive = directory / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
                 member, archive_bytes = obj.read_bytes(), archive.read_bytes()
                 export = ("_" if os_name == "macos" else "") + sub.EXPORTED
-                require(BINDER.archive_object(archive_bytes, sub.MEMBER) == member, f"{target}: archive differs")
-                index = BINDER.archive_binding(os_name, archive_bytes, member, export.encode(), sub.MEMBER)
+                if accelerated and isa == "arm64":
+                    extracted = subprocess.check_output(["ar", "p", str(archive), member_name])
+                else:
+                    extracted = mul.accelerated_object(archive_bytes, member_name) if accelerated else BINDER.archive_object(archive_bytes, member_name)
+                require(extracted == member, f"{target}: archive differs")
+                index = BINDER.archive_binding(os_name, archive_bytes, member, export.encode(), member_name)
                 probe = Path(scratch) / target
                 linked.relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
                 code, sites, deltas, pools = inspect(probe, os_name, isa, parents, nm, objdump)
@@ -203,7 +224,9 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                 object_provenance(obj, os_name, isa, code, sites, nm, objdump)
                 runner_digest = {}
                 if os_name != "macos":
-                    runner = directory / ("runner.exe" if os_name == "windows" else "runner")
+                    suffix = "-sha" if accelerated else ""
+                    extension = ".exe" if os_name == "windows" else ""
+                    runner = directory / f"runner{suffix}{extension}"
                     require(inspect(runner, os_name, isa, parents, nm, objdump) == (code, sites, deltas, pools),
                             f"{target}: runner differs")
                     runner_digest = {"runner_sha256": BINDER.sha256(runner.read_bytes())}
@@ -224,10 +247,14 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
 
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld"):
-    report, models, parents = verify(build, nm, objdump, lld, lld_link, ld64)
-    require((root / MODEL).read_text() == image_source(models), "Fp 64-byte decoder linked model differs")
-    for callee, parent in zip(CALLEES, parents):
-        require((root / callee.IMAGE).read_text() == callee.image_source(parent), f"{callee.LEAF} model differs")
+    mul_standard.check(build, nm, root)
+    report, models, _ = verify(build, nm, objdump, lld, lld_link, ld64)
+    accelerated, fast, _ = verify(build, nm, objdump, lld, lld_link, ld64, accelerated=True)
+    require(models["arm64"] == fast["arm64"], "ARM accelerated 64-byte decoder differs")
+    require((root / MODEL).read_text() == image_source(models, fast), "Fp 64-byte decoder linked model differs")
+    report.update({target + "-sha": binding for target, binding in accelerated.items()})
+    add.check_all_profiles(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64)
+    require(len(report) == 13, "expected all 13 profiles")
     return report
 
 
@@ -238,7 +265,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.generate:
         report, model, _ = verify(args.build, "llvm-nm", "llvm-objdump", "ld.lld", "lld-link", "ld64.lld")
-        args.generate.write_text(image_source(model))
+        accelerated, fast, _ = verify(args.build, "llvm-nm", "llvm-objdump", "ld.lld", "lld-link", "ld64.lld", accelerated=True)
+        require(model["arm64"] == fast["arm64"], "ARM accelerated 64-byte decoder differs")
+        args.generate.write_text(image_source(model, fast))
+        report.update({target + "-sha": binding for target, binding in accelerated.items()})
     else:
         report = check(args.build, "llvm-nm", ROOT)
     print(json.dumps(report, indent=2, sort_keys=True))

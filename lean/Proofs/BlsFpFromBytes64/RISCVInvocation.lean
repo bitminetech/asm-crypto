@@ -1,7 +1,7 @@
 import Proofs.BlsFpFromBytes64.RISCVZero
 import Proofs.BlsFpFromBytes64.LoadMemory
-import Proofs.BlsFpMul.RISCVEqual
-import Proofs.BlsFpAdd.RISCVEqual
+import Proofs.BlsFpMul.RISCVStandardEqual
+import Proofs.BlsFpAdd.RISCVStandardEqual
 import Proofs.RISCV64.Generated.SailBlsFpFromBytes64Decode
 
 namespace Crypto.BlsFpFromBytes64.RISCV64
@@ -21,8 +21,8 @@ inductive Image where
 
 def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
-  | .mul => BlsFpMul.riscvInstructions
-  | .add => BlsFpAdd.riscvInstructions
+  | .mul => BlsFpMul.Standard.riscvInstructions
+  | .add => BlsFpAdd.StandardImage.riscvInstructions
 
 def Image.address (base : Addr) : Image → Addr
   | .wrapper => base
@@ -39,13 +39,13 @@ inductive Table where
   | radixCubed
 
 def tableRegion (base : Addr) : Table → Region
-  | .mulModulus => ⟨Image.mul.address base + BitVec.ofNat 64 BlsFpMul.riscvModulusOffset, 56⟩
-  | .addModulus => BlsFpAdd.RISCV64.modulusRegion (Image.add.address base)
+  | .mulModulus => ⟨Image.mul.address base + BitVec.ofNat 64 BlsFpMul.Standard.riscvModulusOffset, 56⟩
+  | .addModulus => BlsFpAdd.RISCV64.Standard.modulusRegion (Image.add.address base)
   | .radixSquared => ⟨base + BitVec.ofInt 64 riscvRadixSquaredDelta, 48⟩
   | .radixCubed => ⟨base + BitVec.ofInt 64 riscvRadixCubedDelta, 48⟩
 
-def input (s : CPU) : Region := ⟨s.reg 11, 64⟩
-def output (s : CPU) : Region := ⟨s.reg 10, 48⟩
+def input (s : CPU) : Region := ⟨s.reg 10, 64⟩
+def output (s : CPU) : Region := ⟨s.reg 11, 48⟩
 def stack (s : CPU) : Region := stackRegion (s.reg 2) 336
 def localArea (s : CPU) : Region := regionSlice (stack s) 80 144
 def savedArea (s : CPU) : Region := regionSlice (stack s) 224 104
@@ -55,13 +55,12 @@ def scopeAt (base : Addr) (s : CPU) : BorrowScope where
     (∃ table, (tableRegion base table).Contains p) ∨ (input s).Contains p
   exclusive p := (output s).Contains p ∨ (stack s).Contains p
 
-structure Invocation (base : Addr) where
+structure Caller (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   baseAligned : base.toNat % 2 = 0
   loaded : ∀ (im : Image), Loaded im.bytes (im.address base) cpu.mem
   executable : ∀ (im : Image), cpu.mem.canExec (im.address base) (byteLength im.bytes + 2) = true
-  permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
   inputValid : (input cpu).Valid
   outputValid : (output cpu).Valid
   stackValid : (stack cpu).Valid
@@ -89,5 +88,8 @@ structure Invocation (base : Addr) where
   addModulus : readLimbs cpu.mem (tableRegion base .addModulus).base = Crypto.BlsFpNeg.modulusWords
   squaredValue : (readLimbs cpu.mem (tableRegion base .radixSquared).base).value = radixSquared
   cubedValue : (readLimbs cpu.mem (tableRegion base .radixCubed).base).value = radixCubed
+
+structure Invocation (base : Addr) extends Caller base where
+  permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
 
 end Crypto.BlsFpFromBytes64.RISCV64

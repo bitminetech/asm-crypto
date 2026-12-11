@@ -2999,7 +2999,7 @@ LOCAL_FUNCTION crypto_bls_xmd
 END_FUNCTION crypto_bls_xmd
 
 /*
- * crypto_bls_fp_from_bytes64(result, bytes): the 64 big-endian bytes, a
+ * crypto_bls_fp_from_bytes64(bytes, result) -> CRYPTO_OK: the 64 big-endian bytes, a
  * number n below 2^512, as n mod p in Montgomery form (fpFromBytesL).
  * n = hi 2^384 + lo: result = lo * R^2 / R + hi * R^3 / R, with R = 2^384.
  */
@@ -3009,8 +3009,8 @@ END_FUNCTION crypto_bls_xmd
 .set F64_SIZE, 144
 LOCAL_FUNCTION crypto_bls_fp_from_bytes64
     ENTER   0, F64_SIZE
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    mov     x20, x0
     ldp     x10, x9, [x20, #48]             /* lo: bytes 16 to 63, least significant last */
     rev     x9, x9
     rev     x10, x10
@@ -3028,16 +3028,16 @@ LOCAL_FUNCTION crypto_bls_fp_from_bytes64
     rev     x10, x10
     stp     x9, x10, [sp, #F64_HI]
     ZERO    sp, F64_HI + 16, 32
-    adr     x2, 900f
-    add     x2, x2, #BLS_FP_RECORD_R2
-    add     x0, sp, #F64_A
-    add     x1, sp, #F64_LO
-    bl      crypto_bls_fp_mul
-    adr     x2, 925f
+    adr     x1, 900f
+    add     x1, x1, #BLS_FP_RECORD_R2
+    add     x2, sp, #F64_A
     add     x0, sp, #F64_LO
-    add     x1, sp, #F64_HI
-    bl      crypto_bls_fp_mul
-    FADD    x19, 0, sp, F64_A, sp, F64_LO
+    bl      crypto_bls_fp_mul_standard
+    adr     x1, 925f
+    add     x2, sp, #F64_LO
+    add     x0, sp, #F64_HI
+    bl      crypto_bls_fp_mul_standard
+    C3      crypto_bls_fp_add_standard, sp, F64_A, sp, F64_LO, x19, 0
     LEAVE   0, F64_SIZE
 END_FUNCTION crypto_bls_fp_from_bytes64
 
@@ -3385,10 +3385,10 @@ LOCAL_FUNCTION crypto_bls_hash_to_g2_point
     add     x3, x21, #HW_XMD
     add     x4, x21, #HW_U
     bl      crypto_bls_xmd
-    C2      crypto_bls_fp_from_bytes64, x21, HW_U0, x21, HW_U        /* hash_to_field: u0, u1 */
-    C2      crypto_bls_fp_from_bytes64, x21, HW_U0 + 48, x21, HW_U + 64
-    C2      crypto_bls_fp_from_bytes64, x21, HW_U1, x21, HW_U + 128
-    C2      crypto_bls_fp_from_bytes64, x21, HW_U1 + 48, x21, HW_U + 192
+    C2      crypto_bls_fp_from_bytes64, x21, HW_U, x21, HW_U0        /* hash_to_field: u0, u1 */
+    C2      crypto_bls_fp_from_bytes64, x21, HW_U + 64, x21, HW_U0 + 48
+    C2      crypto_bls_fp_from_bytes64, x21, HW_U + 128, x21, HW_U1
+    C2      crypto_bls_fp_from_bytes64, x21, HW_U + 192, x21, HW_U1 + 48
     C2      crypto_bls_simple_swu, x21, HW_XY0, x21, HW_U0
     cbnz    x0, 9f
     C2      crypto_bls_simple_swu, x21, HW_XY1, x21, HW_U1

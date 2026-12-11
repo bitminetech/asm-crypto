@@ -6,7 +6,8 @@ namespace Crypto.BlsFpFromBytes64.RISCV64
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Baseline (Region)
 open Crypto.BlsFpNeg (Words modulus)
-open Crypto.BlsFpMul.RISCV64 (SerialResult Inputs constantRegion poolAddress load_limbs_outside readLimbs)
+open Crypto.BlsFpMul.RISCV64 (load_limbs_outside readLimbs)
+open Crypto.BlsFpMul.RISCV64.StandardCall (SerialResult Inputs constantRegion poolAddress)
 open Crypto.Kzg.FrMul.RISCV64 (savedStack savedMemory read_outside_stack)
 open Crypto.HMACSHA256 (regionSlice)
 

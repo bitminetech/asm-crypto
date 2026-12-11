@@ -2,6 +2,8 @@ import Proofs.BlsFpFromBytes64.X86ZeroPath
 
 namespace Crypto.BlsFpFromBytes64.X86_64
 
+variable {profile : Profile}
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -12,12 +14,12 @@ attribute [local irreducible] execute
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 4000000 in
-theorem initialized_path {base : Val} (c : Invocation base) :
-    ∃ events, LinkedReplay (family base) c.authority c.cpu events (initialized c.cpu) ∧
+theorem initialized_path {base : Val} (c : Invocation profile base) :
+    ∃ events, LinkedReplay (family profile base) c.authority c.cpu events (initialized c.cpu) ∧
       observe (capture ++ loadInput) c.cpu = some events := by
   obtain ⟨head, first, firstTrace⟩ := capture_path c
   let s := captured c.cpu
-  have src : s.regs.get .rsi = (input c.cpu).base := captured_source c.cpu
+  have src : s.regs.get .rdi = (input c.cpu).base := captured_source c.cpu
   have sp : s.regs.get .rsp = (localArea c.cpu).base := by rw [captured_stack, local_area_base]
   have live : s.ms = none := c.live
   have grants : DataGrants c.authority loadInput s := by
@@ -31,7 +33,7 @@ theorem initialized_path {base : Val} (c : Invocation base) :
   have pc : s.rip = base + BitVec.ofNat 64 20 := by rw [captured_pc, c.pc]
   have done : (execute loadInput s).ms = none := (initialized_facts c).live.trans c.live
   obtain ⟨tail, last⟩ := wrapper_replay operands_checked pc loaded fetched grants done
-  refine ⟨head ++ tail, first.append (wrapper_family last), ?_⟩
+  refine ⟨head ++ tail, first.append (wrapper_family (p := profile) last), ?_⟩
   rw [observe_append, firstTrace, capture_effect _ c.live, replay_observes last]
   rfl
 

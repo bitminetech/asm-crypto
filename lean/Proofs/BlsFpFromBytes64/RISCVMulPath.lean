@@ -6,7 +6,8 @@ namespace Crypto.BlsFpFromBytes64.RISCV64
 
 open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.BlsFpNeg (Words modulus)
-open Crypto.BlsFpMul.RISCV64 (SerialResult Inputs readLimbs)
+open Crypto.BlsFpMul.RISCV64 (readLimbs)
+open Crypto.BlsFpMul.RISCV64.StandardCall (SerialResult Inputs)
 open Crypto.AES128CTR.RISCV64 (observations)
 open Crypto.Poly1305.RISCV64 (execute)
 
@@ -37,10 +38,10 @@ theorem multiply_path {base : Addr} (c : Invocation base) (i : Stage) (isMul : i
     {s : CPU} {past : List (List Access)} (prior : Path c.cpu c.cpu past s)
     (ptr : Pointers c.cpu s) (pc : s.pc = base + BitVec.ofNat 64 i.setupOffset) :
     let u := entered i s
-    let v := execute Crypto.BlsFpMul.RISCV64.code u
+    let v := execute Crypto.BlsFpMul.RISCV64.StandardCall.stagedCode u
     ∃ words, Path c.cpu s (multiplyTrace i s) v ∧ MultiplyPath c i s u v words := by
   let u := entered i s
-  let v := execute Crypto.BlsFpMul.RISCV64.code u
+  let v := execute Crypto.BlsFpMul.RISCV64.StandardCall.stagedCode u
   have placed := original_placed c
   have head := call_path (prior.keeps_placed placed) i (by rw [c.pc]; exact pc)
   have call := entered_effect i base s pc
@@ -65,7 +66,7 @@ theorem multiply_path {base : Addr} (c : Invocation base) (i : Stage) (isMul : i
     rw [call.code, isMul, Image.addr, c.pc]
   obtain ⟨words, run, serial⟩ := execute_montgomery (through.keeps_placed placed) atMul input
     (multiply_grants c through ptr call isMul)
-  have dest := Crypto.BlsFpMul.RISCV64.restore_saved u v words (mul_footprints c ptr call isMul) serial (9,1)
+  have dest := Crypto.BlsFpMul.RISCV64.StandardCall.restore_saved u v words (mul_footprints c ptr call isMul) serial (9,1)
     (by decide +kernel)
   have ret : v.pc = base + BitVec.ofNat 64 (i.callOffset + 4) := by
     rw [serial.pc, call.link]

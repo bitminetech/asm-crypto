@@ -64,7 +64,7 @@ private theorem mul_public (i : MulSite) {base : Word} {s t : State}
   obtain ⟨_, _, prepA, leafA, rfl⟩ := runA
   obtain ⟨_, _, prepB, leafB, rfl⟩ := runB
   have stage := stage_public i.stage a b sp saved prepA prepB
-  have leaf := BlsFpMul.ARM64.public_trace leafA leafB (child_public i.stage a b sp saved)
+  have leaf := BlsFpMul.ARM64.StandardPublic.public_trace leafA leafB (child_public i.stage a b sp saved)
   rw [stage, leaf]
 
 private theorem sum_public {base : Word} {s t : State}
@@ -75,7 +75,7 @@ private theorem sum_public {base : Word} {s t : State}
   obtain ⟨_, _, prepA, leafA, rfl⟩ := runA
   obtain ⟨_, _, prepB, leafB, rfl⟩ := runB
   have stage := stage_public .sum a b sp saved prepA prepB
-  have leaf := BlsFpAdd.ARM64.public_trace leafA leafB (child_public .sum a b sp saved)
+  have leaf := BlsFpAdd.ARM64.Standard.public_trace leafA leafB (child_public .sum a b sp saved)
   rw [stage, leaf]
 
 private theorem stack_public {s t sa sb : State} (same : SamePublic s t) (a : Pointers s sa)

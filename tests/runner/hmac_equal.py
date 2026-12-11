@@ -1973,7 +1973,20 @@ def check_bls_fp_from_bytes64_artifacts(build, nm, root):
     return check(build, nm, root)
 
 
-BLS_FP_FROM_BYTES64 = Proof(
+class BlsFpFromBytes64Proof(BlsNegProfilesProof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, _) in self.targets.items():
+            if isa == "X86_64":
+                claims[target + "-sha"]["theorems"] = {
+                    "crypto_bls_fp_from_bytes64":
+                        "Crypto.BlsFpFromBytes64.X86_64.ADX.bls_fp_from_bytes64.equal",
+                }
+        return claims
+
+
+BLS_FP_FROM_BYTES64 = BlsFpFromBytes64Proof(
     "bls-fp-from-bytes64", "BlsFpFromBytes64", "docs/reference/hash-to-curve.md",
     ("crypto_bls_fp_from_bytes64",), check_bls_fp_from_bytes64_artifacts, KECCAK.targets,
     module="BlsFpFromBytes64Equal", review_name="bls-fp-from-bytes64",
@@ -2443,6 +2456,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "bls-fp-from-bytes64":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFpFromBytes64.lean").read_text()
     if proof.name == "bls-fp2-sgn0":
         return (ROOT / "tests/runner/lean/ExpectedBlsFp2Sgn0.lean").read_text()
     if proof.name == "bls-fp12-conjugate":

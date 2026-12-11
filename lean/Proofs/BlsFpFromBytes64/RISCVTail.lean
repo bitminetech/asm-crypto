@@ -5,7 +5,7 @@ namespace Crypto.BlsFpFromBytes64.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Reg Access)
 open Crypto.Poly1305.RISCV64 (execute align_link)
-open Crypto.AES128CTR.RISCV64 (Op observations runDecoded run_core run_append observations_append linear_run_pc)
+open Crypto.AES128CTR.RISCV64 (Op observations runDecoded run_core run_keeps_register run_append observations_append linear_run_pc)
 open Crypto.P256.ModAdd.RISCV64 (SizedWindows sizedPhaseChecked sized_phase_grants)
 open Crypto.P256.ModAdd.RISCV64.Linked (checkFragment)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
@@ -23,6 +23,7 @@ private theorem finish_windows : sizedPhaseChecked 0 [] [] finishCode = true := 
 def returned (s : CPU) : CPU := returnState (afterSum s)
 
 structure ReturnResult {base : Addr} (c : Invocation base) (s : CPU) : Prop where
+  status : s.reg 10#5 = 0
   pc : s.pc = c.cpu.reg 1#5
   stack : s.reg 2#5 = c.cpu.reg 2#5
   frame : ∀ i : Fin 13, s.reg (slotReg i.val) = c.cpu.reg (slotReg i.val)
@@ -77,7 +78,12 @@ theorem tail_path {base : Addr} (c : Invocation base) {past : List (List Access)
   have path := first.append suffix
   have split : reloadCode ++ finishCode = leaveCode := List.take_append_drop 13 leaveCode
   rw [← observations_append, ← run_append, split, leaveCode, run_core, leave_effect] at path
-  refine ⟨path, ⟨?_, ?_, ?_, return_mem s⟩⟩
+  have status : (runDecoded leaveCode s).reg 10#5 = s.reg 10#5 := by
+    apply run_keeps_register
+    have safe : leaveCode.all (fun op => decide (op.registerTarget ≠ some 10#5)) = true := by decide +kernel
+    exact fun op member => of_decide_eq_true (List.all_eq_true.mp safe op member)
+  rw [leaveCode, run_core, leave_effect] at status
+  refine ⟨path, ⟨status.trans body.status, ?_, ?_, ?_, return_mem s⟩⟩
   · have ra := saved_slot c body ⟨0, by decide⟩
     change s.mem.read64 (s.reg 2#5 + 144#64) = c.cpu.reg 1#5 at ra
     rw [returned, return_pc, ra]

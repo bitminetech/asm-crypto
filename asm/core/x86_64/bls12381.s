@@ -1774,7 +1774,7 @@ LOCAL_FUNCTION crypto_bls_xmd
 END_FUNCTION crypto_bls_xmd
 
 /*
- * crypto_bls_fp_from_bytes64(result, bytes): the 64 big-endian bytes, a
+ * crypto_bls_fp_from_bytes64(bytes, result) -> CRYPTO_OK: the 64 big-endian bytes, a
  * number n below 2^512, as n mod p in Montgomery form (fpFromBytesL).
  * n = hi 2^384 + lo: result = lo * R^2 / R + hi * R^3 / R, with R = 2^384.
  */
@@ -1784,28 +1784,28 @@ END_FUNCTION crypto_bls_xmd
 .set F64_SIZE, 152
 LOCAL_FUNCTION crypto_bls_fp_from_bytes64
     ENTER   F64_SIZE
-    mov     %rdi, %rbx
+    mov     %rsi, %rbx
     .irp i, 0, 1, 2, 3, 4, 5
-    mov     56-8*\i(%rsi), %rax             /* lo: bytes 16 to 63, least significant last */
+    mov     56-8*\i(%rdi), %rax             /* lo: bytes 16 to 63, least significant last */
     bswap   %rax
     mov     %rax, F64_LO+8*\i(%rsp)
     .endr
-    mov     8(%rsi), %rax                   /* hi: bytes 0 to 15 */
+    mov     8(%rdi), %rax                   /* hi: bytes 0 to 15 */
     bswap   %rax
     mov     %rax, F64_HI(%rsp)
-    mov     (%rsi), %rax
+    mov     (%rdi), %rax
     bswap   %rax
     mov     %rax, F64_HI+8(%rsp)
     ZERO    %rsp, F64_HI + 16, 32
-    lea     F64_A(%rsp), %rdi
-    lea     F64_LO(%rsp), %rsi
-    lea     900f+BLS_FP_RECORD_R2(%rip), %rdx
-    call    crypto_bls_fp_mul
+    lea     F64_A(%rsp), %rdx
     lea     F64_LO(%rsp), %rdi
-    lea     F64_HI(%rsp), %rsi
-    lea     925f(%rip), %rdx
-    call    crypto_bls_fp_mul
-    FADD    %rbx, 0, %rsp, F64_A, %rsp, F64_LO
+    lea     900f+BLS_FP_RECORD_R2(%rip), %rsi
+    call    crypto_bls_fp_mul_standard
+    lea     F64_LO(%rsp), %rdx
+    lea     F64_HI(%rsp), %rdi
+    lea     925f(%rip), %rsi
+    call    crypto_bls_fp_mul_standard
+    C3      crypto_bls_fp_add_standard, %rsp, F64_A, %rsp, F64_LO, %rbx, 0
     LEAVE   F64_SIZE
 END_FUNCTION crypto_bls_fp_from_bytes64
 
@@ -2158,10 +2158,10 @@ LOCAL_FUNCTION crypto_bls_hash_to_g2_point
     lea     HW_XMD(%r12), %rcx
     lea     HW_U(%r12), %r8
     call    crypto_bls_xmd
-    C2      crypto_bls_fp_from_bytes64, %r12, HW_U0, %r12, HW_U       /* hash_to_field: u0, u1 */
-    C2      crypto_bls_fp_from_bytes64, %r12, HW_U0 + 48, %r12, HW_U + 64
-    C2      crypto_bls_fp_from_bytes64, %r12, HW_U1, %r12, HW_U + 128
-    C2      crypto_bls_fp_from_bytes64, %r12, HW_U1 + 48, %r12, HW_U + 192
+    C2      crypto_bls_fp_from_bytes64, %r12, HW_U, %r12, HW_U0       /* hash_to_field: u0, u1 */
+    C2      crypto_bls_fp_from_bytes64, %r12, HW_U + 64, %r12, HW_U0 + 48
+    C2      crypto_bls_fp_from_bytes64, %r12, HW_U + 128, %r12, HW_U1
+    C2      crypto_bls_fp_from_bytes64, %r12, HW_U + 192, %r12, HW_U1 + 48
     C2      crypto_bls_simple_swu, %r12, HW_XY0, %r12, HW_U0
     test    %rax, %rax
     jnz     9f

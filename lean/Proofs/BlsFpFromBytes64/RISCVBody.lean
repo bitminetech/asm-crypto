@@ -14,10 +14,10 @@ open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.HMACSHA256 (regionSlices_disjoint regionSlice_valid regionSlice_inside)
 
 def afterLow (s : CPU) : CPU :=
-  Crypto.Poly1305.RISCV64.execute Crypto.BlsFpMul.RISCV64.code (entered .low (initialized s))
+  Crypto.Poly1305.RISCV64.execute Crypto.BlsFpMul.RISCV64.StandardCall.stagedCode (entered .low (initialized s))
 
 def afterHigh (s : CPU) : CPU :=
-  Crypto.Poly1305.RISCV64.execute Crypto.BlsFpMul.RISCV64.code (entered .high (afterLow s))
+  Crypto.Poly1305.RISCV64.execute Crypto.BlsFpMul.RISCV64.StandardCall.stagedCode (entered .high (afterLow s))
 
 def afterSum (s : CPU) : CPU := Crypto.AES128CTR.RISCV64.runDecoded addCode (entered .sum (afterHigh s))
 
@@ -59,6 +59,7 @@ theorem products_preserve_left {base : Addr} (c : Invocation base) {t u v : CPU}
 
 structure BodyResult {base : Addr} (c : Invocation base) (s : CPU) : Prop where
   value : (readLimbs s.mem (output c.cpu).base).value = representative (reference (inputAt c.cpu.mem (input c.cpu).base))
+  status : s.reg 10#5 = 0
   pc : s.pc = base + 704#64
   stack : s.reg 2 = (localArea c.cpu).base
   frame : ∀ p, (savedArea c.cpu).Contains p → s.mem.cells p = (captured c.cpu).mem.cells p
@@ -131,9 +132,9 @@ theorem body_run {base : Addr} (c : Invocation base) :
   change Path c.cpu w _ sumEntry at addHead
   have beforeSum := start1.append addHead
   obtain ⟨dst, src1, src2⟩ := child_pointers high.pointers addCall
-  change sumEntry.reg 10#5 = (output c.cpu).base at dst
-  change sumEntry.reg 11#5 = (childLeft c.cpu .sum).base at src1
-  change sumEntry.reg 12#5 = (childRight base c.cpu .sum).base at src2
+  change sumEntry.reg 12#5 = (output c.cpu).base at dst
+  change sumEntry.reg 10#5 = (childLeft c.cpu .sum).base at src1
+  change sumEntry.reg 11#5 = (childRight base c.cpu .sum).base at src2
   have initWords := input_operands c
   have leftOperand : readLimbs (entered .low t).mem (childLeft c.cpu .low).base =
       lowWords (captured c.cpu).mem (input c.cpu).base := by
@@ -157,14 +158,14 @@ theorem body_run {base : Addr} (c : Invocation base) :
   rw [leftOperand, lowRadix] at lowValue
   have highValue := high.value
   rw [rightOperand, highRadix] at highValue
-  have a : readLimbs sumEntry.mem (sumEntry.reg 11#5) = lo := by rw [src1, addCall.memory]; exact leftWord
-  have b : readLimbs sumEntry.mem (sumEntry.reg 12#5) = hi := by rw [src2, addCall.memory]; exact rightWord
+  have a : readLimbs sumEntry.mem (sumEntry.reg 10#5) = lo := by rw [src1, addCall.memory]; exact leftWord
+  have b : readLimbs sumEntry.mem (sumEntry.reg 11#5) = hi := by rw [src2, addCall.memory]; exact rightWord
   have al : lo.value < modulus := by rw [lowValue]; exact Nat.mod_lt _ (by decide +kernel)
   have bl : hi.value < modulus := by rw [highValue]; exact Nat.mod_lt _ (by decide +kernel)
   obtain ⟨addRun, result⟩ := execute_add c beforeSum high.pointers addCall
     (by rwa [← a] at al) (by rwa [← b] at bl)
-  have aSub : Crypto.BlsFpSub.RISCV64.readLimbs sumEntry.mem (sumEntry.reg 11#5) = lo := a
-  have bSub : Crypto.BlsFpSub.RISCV64.readLimbs sumEntry.mem (sumEntry.reg 12#5) = hi := b
+  have aSub : Crypto.BlsFpSub.RISCV64.readLimbs sumEntry.mem (sumEntry.reg 10#5) = lo := a
+  have bSub : Crypto.BlsFpSub.RISCV64.readLimbs sumEntry.mem (sumEntry.reg 11#5) = hi := b
   have value : (readLimbs out.mem (output c.cpu).base).value =
       representative (reference (inputAt c.cpu.mem (input c.cpu).base)) := by
     rw [show out.mem = _ from result.memory, dst,
@@ -177,7 +178,7 @@ theorem body_run {base : Addr} (c : Invocation base) :
     have linkAt : sumEntry.reg 1#5 = base + 704#64 := addCall.link
     rw [result.pc, linkAt]
     exact Crypto.Poly1305.RISCV64.align_link _ (resume_aligned c .sum)
-  refine ⟨beforeSum.append addRun, ⟨value, ret, ?_, ?_, low.pc, high.pc, low.pointers, high.pointers⟩⟩
+  refine ⟨beforeSum.append addRun, ⟨value, result.status, ret, ?_, ?_, low.pc, high.pc, low.pointers, high.pointers⟩⟩
   · change (Crypto.AES128CTR.RISCV64.runDecoded addCode sumEntry).reg 2#5 = _
     have stack : sumEntry.reg 2#5 = w.reg 2#5 := addCall.stack
     have returnedSP : w.reg 2#5 = c.cpu.reg 2#5 - 256#64 := high.pointers.stack

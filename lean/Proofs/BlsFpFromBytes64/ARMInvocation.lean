@@ -1,7 +1,7 @@
 import Proofs.BlsFpFromBytes64.ARMCode
 import Proofs.BlsFpFromBytes64.Encoding
-import Proofs.BlsFpMul.ARMEqual
-import Proofs.BlsFpAdd.ARMEqual
+import Proofs.BlsFpMul.ARMStandardEqual
+import Proofs.BlsFpAdd.ARMStandardEqual
 import Proofs.ARM64.LinkedExecution
 import Proofs.HMACSHA256.RegionSlice
 
@@ -25,13 +25,13 @@ def addBase (base : Word) : Word := base + BitVec.ofInt 64 arm64AddDelta
 
 def imageAt (base : Word) : Image → Arm64.Program
   | .wrapper => routineImage arm64Instructions base
-  | .mul => Crypto.BlsFpMul.ARM64.image (mulBase base)
-  | .add => Crypto.BlsFpAdd.ARM64.program (addBase base)
+  | .mul => Crypto.BlsFpMul.ARM64.StandardPublic.program (mulBase base)
+  | .add => Crypto.BlsFpAdd.ARM64.Standard.program (addBase base)
 
 def imageRegion (base : Word) : Image → Region
   | .wrapper => ⟨base, 200⟩
-  | .mul => Crypto.BlsFpMul.ARM64.imageRegion (mulBase base)
-  | .add => Crypto.BlsFpAdd.ARM64.imageRegion (addBase base)
+  | .mul => Crypto.BlsFpMul.ARM64.StandardCall.imageRegion (mulBase base)
+  | .add => Crypto.BlsFpAdd.ARM64.Standard.imageRegion (addBase base)
 
 inductive Table where
   | mulModulus
@@ -40,13 +40,13 @@ inductive Table where
   | radixCubed
 
 def tableRegion (base : Word) : Table → Region
-  | .mulModulus => Crypto.BlsFpMul.ARM64.modulusRegion (mulBase base)
-  | .addModulus => Crypto.BlsFpAdd.ARM64.modulusRegion (addBase base)
+  | .mulModulus => Crypto.BlsFpMul.ARM64.StandardCall.modulusRegion (mulBase base)
+  | .addModulus => Crypto.BlsFpAdd.ARM64.Standard.modulusRegion (addBase base)
   | .radixSquared => ⟨base + BitVec.ofInt 64 arm64RadixSquaredDelta, 48⟩
   | .radixCubed => ⟨base + BitVec.ofInt 64 arm64RadixCubedDelta, 48⟩
 
-def input (s : Arm64.State) : Region := ⟨s.readReg64 .x1, 64⟩
-def output (s : Arm64.State) : Region := ⟨s.readReg64 .x0, 48⟩
+def input (s : Arm64.State) : Region := ⟨s.readReg64 .x0, 64⟩
+def output (s : Arm64.State) : Region := ⟨s.readReg64 .x1, 48⟩
 def stack (s : Arm64.State) : Region := stackRegion s.sp 272
 def low (s : Arm64.State) : Region := regionSlice (stack s) 32 48
 def high (s : Arm64.State) : Region := regionSlice (stack s) 80 48
@@ -59,13 +59,12 @@ def scopeAt (base : Word) (s : Arm64.State) : BorrowScope where
     (∃ table : Table, (tableRegion base table).Contains p) ∨ (input s).Contains p
   exclusive p := (output s).Contains p ∨ (stack s).Contains p
 
-structure Invocation (base : Word) where
+structure Caller (base : Word) where
   cpu : Arm64.State
   pc : cpu.pc = base
   live : cpu.status = .Running
   alignedPC : base.toNat % 4 = 0
   loaded : ∀ image, (imageAt base image).CodeLoaded cpu.mem
-  permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
   inputValid : (input cpu).Valid
   outputValid : (output cpu).Valid
   stackValid : (stack cpu).Valid
@@ -94,7 +93,10 @@ structure Invocation (base : Word) where
   squaredValue : (readWords cpu.mem (tableRegion base .radixSquared).base).value = radixSquared
   cubedValue : (readWords cpu.mem (tableRegion base .radixCubed).base).value = radixCubed
 
-def Invocation.Environment {base : Word} (c : Invocation base) :=
+structure Invocation (base : Word) extends Caller base where
+  permissions : ScopedPermissions (scopeAt base cpu) cpu.mem
+
+def Caller.Environment {base : Word} (c : Caller base) :=
   BorrowEnvironment (scopeAt base c.cpu) (fun _ => True)
 
 theorem low_address (s : Arm64.State) : (low s).base = s.sp - 240#64 := by

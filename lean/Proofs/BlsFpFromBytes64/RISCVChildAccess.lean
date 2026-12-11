@@ -5,7 +5,7 @@ namespace Crypto.BlsFpFromBytes64.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.Baseline (Region)
-open Crypto.BlsFpMul.RISCV64 (CallGrants poolAddress)
+open Crypto.BlsFpMul.RISCV64.StandardCall (CallGrants poolAddress)
 open Crypto.Kzg.FrMul.RISCV64 (savedStack)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside)
 

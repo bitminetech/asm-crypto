@@ -16,7 +16,7 @@ def reserved (s : Cpu) : Cpu :=
 
 def captured (s : Cpu) : Cpu :=
   let t := reserved (pushed s)
-  { t with regs := t.regs.set .rbx (t.regs.get .rdi)
+  { t with regs := t.regs.set .rbx (t.regs.get .rsi)
            rip := t.rip + 3#64 }
 
 theorem reserve_effect (s : Cpu) (live : s.ms = none) :
@@ -40,10 +40,10 @@ theorem captured_stack (s : Cpu) :
     saveRegister, Regs.get_set_same, Regs.get_set_ne _ _ _ _ (by decide : GPR.rbx ≠ .rsp),
     BitVec.sub_sub, BitVec.reduceAdd]
 
-theorem captured_source (s : Cpu) : (captured s).regs.get .rsi = s.regs.get .rsi := by
+theorem captured_source (s : Cpu) : (captured s).regs.get .rdi = s.regs.get .rdi := by
   simp [captured, reserved, pushed, saveSlots, saveRegister, Regs.get_set_ne]
 
-theorem captured_destination (s : Cpu) : (captured s).regs.get .rbx = s.regs.get .rdi := by
+theorem captured_destination (s : Cpu) : (captured s).regs.get .rbx = s.regs.get .rsi := by
   simp [captured, reserved, pushed, saveSlots, saveRegister, Regs.get_set_ne]
 
 theorem captured_pc (s : Cpu) : (captured s).rip = s.rip + 20#64 := by

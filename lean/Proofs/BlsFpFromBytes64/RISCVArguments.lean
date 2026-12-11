@@ -37,9 +37,9 @@ def Stage.call (i : Stage) : Op := callAt i.delta i.callOffset
 
 def Stage.values (i : Stage) (base : Addr) (s : CPU) : Addr × Addr × Addr :=
   match i with
-  | .low => (s.reg 2 + 96#64, s.reg 2, (tableRegion base .radixSquared).base)
-  | .high => (s.reg 2, s.reg 2 + 48#64, (tableRegion base .radixCubed).base)
-  | .sum => (s.reg 9, s.reg 2 + 96#64, s.reg 2)
+  | .low => (s.reg 2, (tableRegion base .radixSquared).base, s.reg 2 + 96#64)
+  | .high => (s.reg 2 + 48#64, (tableRegion base .radixCubed).base, s.reg 2)
+  | .sum => (s.reg 2 + 96#64, s.reg 2, s.reg 9)
 
 structure Prepared (i : Stage) (base : Addr) (s t : CPU) : Prop where
   output : t.reg 10 = (i.values base s).1

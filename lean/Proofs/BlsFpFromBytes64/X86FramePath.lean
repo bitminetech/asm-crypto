@@ -5,6 +5,8 @@ import Proofs.Poly1305.X86MacStart
 
 namespace Crypto.BlsFpFromBytes64.X86_64
 
+variable {profile : Profile}
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.Linked (LinkedReplay)
@@ -31,7 +33,7 @@ private theorem adapt_push_grants (a : Authority) (slots : List (GPR × Nat)) (s
   | cons slot tail ih =>
     exact ⟨grant.1, ih _ grant.2⟩
 
-theorem capture_grants {base : Val} (c : Invocation base) : DataGrants c.authority capture c.cpu := by
+theorem capture_grants {base : Val} (c : Invocation profile base) : DataGrants c.authority capture c.cpu := by
   rw [capture, grants_append]
   refine ⟨adapt_push_grants _ _ _ (Crypto.Poly1305.X86_64.push_grants _ _ _ c.live ?_),
     ⟨⟨[], rfl, by simp⟩, ⟨⟨[], rfl, by simp⟩, trivial⟩⟩⟩
@@ -54,8 +56,8 @@ theorem capture_grants {base : Val} (c : Invocation base) : DataGrants c.authori
 attribute [local irreducible] execute in
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 4000000 in
-theorem capture_path {base : Val} (c : Invocation base) :
-    ∃ events, LinkedReplay (family base) c.authority c.cpu events (captured c.cpu) ∧
+theorem capture_path {base : Val} (c : Invocation profile base) :
+    ∃ events, LinkedReplay (family profile base) c.authority c.cpu events (captured c.cpu) ∧
       observe capture c.cpu = some events := by
   have pc : c.cpu.rip = base + BitVec.ofNat 64 0 := by simpa using c.pc
   have after : (execute capture c.cpu).ms = none := by
@@ -65,6 +67,6 @@ theorem capture_path {base : Val} (c : Invocation base) :
   obtain ⟨events, replay⟩ := wrapper_replay capture_checked pc (c.loaded .wrapper)
     (c.codeAuthority .wrapper) (capture_grants c) after
   rw [capture_effect _ c.live] at replay
-  exact ⟨events, wrapper_family replay, replay_observes replay⟩
+  exact ⟨events, wrapper_family (p := profile) replay, replay_observes replay⟩
 
 end Crypto.BlsFpFromBytes64.X86_64

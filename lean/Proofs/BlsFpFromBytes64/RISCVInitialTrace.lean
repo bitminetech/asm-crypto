@@ -92,9 +92,9 @@ theorem initialized_path_exact {base : Addr} (c : Invocation base) :
   exact clear_path_exact c 4 (by decide)
 
 set_option maxRecDepth 20000 in
-theorem initial_public {s t : CPU} (same : PublicFlow [0, 2, 11] s t) :
+theorem initial_public {s t : CPU} (same : PublicFlow [0, 2, 10] s t) :
     observations initialCode s = observations initialCode t := by
-  have checked : (publicPath (capture ++ loadInput ++ zeroPath) [0, 2, 11]).isSome = true := by decide +kernel
+  have checked : (publicPath (capture ++ loadInput ++ zeroPath) [0, 2, 10]).isSome = true := by decide +kernel
   obtain ⟨_, flow⟩ := Option.isSome_iff_exists.mp checked
   unfold initialCode
   rw [observe_core, observe_core]

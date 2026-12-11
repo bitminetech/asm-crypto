@@ -15,8 +15,8 @@ open Crypto.AES128CTR.ARM64 (PublicRegisters needsFlags)
 structure SamePublic (s t : State) : Prop where
   pc : s.pc = t.pc
   stack : s.sp = t.sp
-  source : s.readReg64 .x1 = t.readReg64 .x1
-  destination : s.readReg64 .x0 = t.readReg64 .x0
+  source : s.readReg64 .x0 = t.readReg64 .x0
+  destination : s.readReg64 .x1 = t.readReg64 .x1
   link : s.readReg64 .lr = t.readReg64 .lr
 
 private def quiet (pc sp : Word) : InstructionObservation :=
@@ -25,7 +25,7 @@ private def quiet (pc sp : Word) : InstructionObservation :=
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 2500000 in
 private theorem reserve_trace (s : State) :
-    decodedEvents [subImm .sp .sp 144, move .x19 .x0, move .x20 .x1] s =
+    decodedEvents [subImm .sp .sp 144, move .x19 .x1, move .x20 .x0] s =
       [⟨s.pc, s.pc + 4#64, s.sp, s.sp - 144#64, []⟩,
        quiet (s.pc + 4#64) (s.sp - 144#64), quiet (s.pc + 8#64) (s.sp - 144#64)] := by
   simp (config := {decide := true}) [decodedEvents, instructionObservation, dataAccesses, subImm,
@@ -39,7 +39,7 @@ private theorem entry_trace {base : Word} (c : Invocation base) :
       [⟨c.cpu.pc + 28#64, c.cpu.pc + 32#64, c.cpu.sp - 96#64, c.cpu.sp - 240#64, []⟩,
        quiet (c.cpu.pc + 32#64) (c.cpu.sp - 240#64), quiet (c.cpu.pc + 36#64) (c.cpu.sp - 240#64)] := by
   have aligned := aligned_sub c.cpu.sp 96#64 (beq_iff_eq.mp c.alignedStack) (by decide)
-  have shape : capture = saveCode 96#64 ++ [subImm .sp .sp 144, move .x19 .x0, move .x20 .x1] := by
+  have shape : capture = saveCode 96#64 ++ [subImm .sp .sp 144, move .x19 .x1, move .x20 .x0] := by
     simp [capture, callerEnter, List.append_assoc]
   rw [shape, decodedEvents_append, save_code_events _ _ c.alignedStack aligned (frame_write c),
     enter_code _ _ c.alignedStack aligned (frame_write c), reserve_trace]

@@ -14,13 +14,13 @@ open Crypto.Poly1305.X86_64 (callerEnter enteredCaller caller_enter_execution en
 structure SamePublic (s t : Cpu) : Prop where
   pc : s.rip = t.rip
   stack : s.regs.get .rsp = t.regs.get .rsp
-  output : s.regs.get .rdi = t.regs.get .rdi
-  input : s.regs.get .rsi = t.regs.get .rsi
+  output : s.regs.get .rsi = t.regs.get .rsi
+  input : s.regs.get .rdi = t.regs.get .rdi
   link : s.mem.readSize .q (link s).base = t.mem.readSize .q (link t).base
 
 private theorem capture_public {s t : Cpu} (same : SamePublic s t) (sa : s.ms = none) (tb : t.ms = none) :
     observations capture s = observations capture t := by
-  let moved := Crypto.Poly1305.X86_64.move .rbx .rdi
+  let moved := Crypto.Poly1305.X86_64.move .rbx .rsi
   have shape : capture = callerEnter 152#64 7 ++ [moved] := by decide +kernel
   rw [shape, observations_append, observations_append, caller_enter_public 152#64 7 same.pc same.stack sa tb,
     caller_enter_execution _ _ _ sa, caller_enter_execution _ _ _ tb]
@@ -30,19 +30,19 @@ private theorem capture_public {s t : Cpu} (same : SamePublic s t) (sa : s.ms = 
     _ ++ [((enteredCaller t 152#64 7).rip, moved, [])]
   rw [pc]
 
-private theorem limb_public (s t : Cpu) (i : Fin 8) (same : PublicRegisters [.rsp, .rsi] s t)
+private theorem limb_public (s t : Cpu) (i : Fin 8) (same : PublicRegisters [.rsp, .rdi] s t)
     (sa : s.ms = none) (tb : t.ms = none) :
     observations (loadLimb i) s = observations (loadLimb i) t := by
   have check : (loadLimb i).all (fun i => (Crypto.Kzg.FrFromDigest.X86_64.wrapperShape i.op).isSome) = true := by
     fin_cases i <;> decide +kernel
   rw [← observe_as_ctr _ _ check (observe_limb s i sa), ← observe_as_ctr _ _ check (observe_limb t i tb)]
   rw [same.pc]
-  simp only [operandData, same.values .rsi (by decide), same.values .rsp (by decide)]
+  simp only [operandData, same.values .rdi (by decide), same.values .rsp (by decide)]
 
 private theorem load_public {s t : Cpu} (n : Nat) (fits : n ≤ 8)
-    (same : PublicRegisters [.rsp, .rsi] s t) (sa : s.ms = none) (tb : t.ms = none) :
+    (same : PublicRegisters [.rsp, .rdi] s t) (sa : s.ms = none) (tb : t.ms = none) :
     observations ((List.range n).flatMap loadLimb) s = observations ((List.range n).flatMap loadLimb) t ∧
-      PublicRegisters [.rsp, .rsi] (operandsAfter s n) (operandsAfter t n) := by
+      PublicRegisters [.rsp, .rdi] (operandsAfter s n) (operandsAfter t n) := by
   induction n with
   | zero => exact ⟨rfl, same⟩
   | succ n ih =>
@@ -57,7 +57,7 @@ private theorem load_public {s t : Cpu} (n : Nat) (fits : n ≤ 8)
         show execute ((List.range n).flatMap loadLimb) t = operandsAfter t n from staged_limbs_effect t _ tb, obs]
     · rw [operands_next, operands_next]
       refine ⟨?_, ?_⟩
-      · simp only [stagedLimb, Crypto.Kzg.FrFromDigest.X86_64.stagedWord, mid.pc]
+      · simp only [stagedLimb, stagedWord, mid.pc]
       · intro r member
         simp only [List.mem_cons, List.not_mem_nil, or_false] at member
         rcases member with rfl | rfl
@@ -105,7 +105,7 @@ set_option maxHeartbeats 6000000 in
 theorem initialized_trace_public {s t : Cpu} (same : SamePublic s t) (sa : s.ms = none) (tb : t.ms = none) :
     observations (capture ++ loadInput) s = observations (capture ++ loadInput) t := by
   rw [observations_append, observations_append, capture_public same sa tb, capture_effect _ sa, capture_effect _ tb]
-  have mid : PublicRegisters [.rsp, .rsi] (captured s) (captured t) := by
+  have mid : PublicRegisters [.rsp, .rdi] (captured s) (captured t) := by
     refine ⟨by rw [captured_pc, captured_pc, same.pc], ?_⟩
     intro r member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member

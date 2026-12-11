@@ -2,6 +2,8 @@ import Proofs.BlsFpFromBytes64.X86OperandPath
 
 namespace Crypto.BlsFpFromBytes64.X86_64
 
+variable {profile : Profile}
+
 open X86 Crypto.Baseline
 open Crypto.Kzg.FrFromDigest.X86_64 (DataGrants)
 open Crypto.Poly1305.X86_64 (leaWord lea_word_effect saveWord save_word_effect execute_append)
@@ -69,7 +71,7 @@ private theorem zero_slots_effect (s : Cpu) (count : Nat) (live : s.ms = none) :
     rfl
 
 set_option maxRecDepth 12000 in
-theorem clear_grants {base : Val} (c : Invocation base) (s : Cpu)
+theorem clear_grants {base : Val} (c : Invocation profile base) (s : Cpu)
     (live : s.ms = none) (sp : s.regs.get .rsp = (localArea c.cpu).base) :
     DataGrants c.authority clearUpper s := by
   have shape : clearUpper = zeroSeed ++ zeroSlots 4 := rfl

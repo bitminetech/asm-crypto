@@ -32,10 +32,10 @@ theorem completed_platform (s : State) : RegisterFrame platform s (completed s) 
   have b : RegisterFrame platform (captured s) (initialized s) :=
     decoded_register_frame _ _ _ (by decide +kernel)
   have leafMul (i : MulSite) (curr : State) : RegisterFrame platform curr (mulResultState i curr) :=
-    (entered_platform i.stage curr).trans (decoded_register_frame platform BlsFpMul.ARM64.code _
+    (entered_platform i.stage curr).trans (decoded_register_frame platform BlsFpMul.ARM64.stagedCode _
       (by decide +kernel))
   have c : RegisterFrame platform (afterHigh s) (afterSum s) :=
-    (entered_platform .sum _).trans (decoded_register_frame platform BlsFpAdd.ARM64.code _
+    (entered_platform .sum _).trans (decoded_register_frame platform BlsFpAdd.ARM64.Standard.fullCode _
       (by decide +kernel))
   have d : RegisterFrame platform (afterSum s) (completed s) :=
     decoded_register_frame _ _ _ (by decide +kernel)

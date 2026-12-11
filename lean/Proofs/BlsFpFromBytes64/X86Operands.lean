@@ -8,7 +8,6 @@ open Crypto.Baseline (Region)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (execute_append)
 open Crypto.X86_64 (byteView byteView_write64)
-open Crypto.Kzg.FrFromDigest.X86_64 (stagedWord)
 open Crypto.Kzg.FrFromDigest (decodeWord)
 
 def operandsAfter (s : Cpu) (count : Nat) : Cpu := (List.range count).foldl stagedLimb s
@@ -28,7 +27,7 @@ theorem operands_stack (s : Cpu) (n : Nat) : (operandsAfter s n).regs.get .rsp =
   | zero => rfl
   | succ n ih => rw [operands_next, staged_limb_stack, ih]
 
-theorem operands_source (s : Cpu) (n : Nat) : (operandsAfter s n).regs.get .rsi = s.regs.get .rsi := by
+theorem operands_source (s : Cpu) (n : Nat) : (operandsAfter s n).regs.get .rdi = s.regs.get .rdi := by
   induction n with
   | zero => rfl
   | succ n ih => rw [operands_next, staged_limb_source, ih]
@@ -39,12 +38,12 @@ theorem operands_destination (s : Cpu) (n : Nat) : (operandsAfter s n).regs.get 
   | succ n ih => rw [operands_next, staged_limb_destination, ih]
 
 structure LoadWindow (s : Cpu) : Prop where
-  input : (⟨s.regs.get .rsi, 64⟩ : Region).Valid
+  input : (⟨s.regs.get .rdi, 64⟩ : Region).Valid
   localArea : (⟨s.regs.get .rsp, 96⟩ : Region).Valid
-  separate : (⟨s.regs.get .rsp, 96⟩ : Region).Disjoint ⟨s.regs.get .rsi, 64⟩
+  separate : (⟨s.regs.get .rsp, 96⟩ : Region).Disjoint ⟨s.regs.get .rdi, 64⟩
 
 theorem operand_memory (s : Cpu) (window : LoadWindow s) (n : Nat) (count : n ≤ 8) :
-    byteView (operandsAfter s n).mem = encodedLocals (byteView s.mem) (s.regs.get .rsi) (s.regs.get .rsp) n := by
+    byteView (operandsAfter s n).mem = encodedLocals (byteView s.mem) (s.regs.get .rdi) (s.regs.get .rsp) n := by
   induction n with
   | zero => rfl
   | succ n ih =>
@@ -53,7 +52,7 @@ theorem operand_memory (s : Cpu) (window : LoadWindow s) (n : Nat) (count : n �
     change byteView ((operandsAfter s n).mem.writeSize .q
       ((operandsAfter s n).regs.get .rsp + BitVec.ofNat 64 (8 * n))
       (decodeWord (byteView (operandsAfter s n).mem)
-        ((operandsAfter s n).regs.get .rsi + BitVec.ofNat 64 (56 - 8 * n)))) = _
+        ((operandsAfter s n).regs.get .rdi + BitVec.ofNat 64 (56 - 8 * n)))) = _
     rw [byteView_write64, previous, operands_source, operands_stack,
       encoded_reads_source _ _ _ window.input window.localArea window.separate n (56 - 8 * n)
         (by omega) (by omega)]

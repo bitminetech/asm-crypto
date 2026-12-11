@@ -14,7 +14,7 @@ open Crypto.Keccak256 (byteLength)
 
 open Crypto.Kzg.FrFromDigest.X86_64 (DataGrants wrapperShape wrapper_form)
 open Crypto.Poly1305.X86_64 (CodeAuthority)
-abbrev wrapperDecoder := Image.wrapper.decoder
+abbrev wrapperDecoder := Image.wrapper.decoder .baseline
 
 def checkFragment : Nat → List Instr → Bool
   | _, [] => true

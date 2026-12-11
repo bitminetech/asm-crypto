@@ -2,16 +2,18 @@ import Proofs.BlsFpFromBytes64.X86MultiplyPath
 
 namespace Crypto.BlsFpFromBytes64.X86_64
 
+variable {profile : Profile}
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView byteView_write64)
 open Crypto.BlsFp2Mul (fieldRegion read_field_agree FieldWrite)
 open Crypto.BlsFpNeg (Words)
 open Crypto.BlsFpNeg.ARM64 (readWords)
-open Crypto.BlsFpMul.X86_64 (readLimbs pushed_byte savedBase)
+open Crypto.BlsFpMul.X86_64.StandardCall (readLimbs pushed_byte savedBase)
 open Crypto.HMACSHA256 (regionSlice_subset)
 open Crypto.ARM64.Imported (caller_outside_delta write64_cells_outside)
 
-theorem call_preserves {base : Val} (c : Invocation base) {t u : Cpu} {i : Stage}
+theorem call_preserves {base : Val} (c : Invocation profile base) {t u : Cpu} {i : Stage}
     (fixed : Pointers c.cpu t) (call : Entered i base t u)
     (p : Val) (past : ¬(nestedLink c.cpu).Contains p) :
     (byteView u.mem).cells p = (byteView t.mem).cells p := by
@@ -22,11 +24,11 @@ where
     rw [fixed.stack, nested_base, BitVec.sub_sub]
     rfl
 
-theorem link_inside_child {base : Val} (c : Invocation base) (p : Val) :
+theorem link_inside_child {base : Val} (c : Invocation profile base) (p : Val) :
     (nestedLink c.cpu).Contains p → (childFrame c.cpu).Contains p :=
   regionSlice_subset _ 56 8 0 64 c.stackValid (by decide) (by decide) (by change _ ≤ 264; decide) p
 
-theorem backing_preserves {base : Val} (c : Invocation base) {t u : Cpu} {i : Stage}
+theorem backing_preserves {base : Val} (c : Invocation profile base) {t u : Cpu} {i : Stage}
     (fixed : Pointers c.cpu t) (call : Entered i base t u)
     (p : Val) (outside : ¬(childFrame c.cpu).Contains p) :
     (byteView (childPushed u).mem).cells p = (byteView t.mem).cells p := by
@@ -38,7 +40,7 @@ theorem backing_preserves {base : Val} (c : Invocation base) {t u : Cpu} {i : St
   exact (pushed_byte u p (Nat.le_trans (by decide : 56 ≤ 64) beyond)).trans
     (call_preserves c fixed call p fun hit => outside (link_inside_child c p hit))
 
-theorem left_call_preserves {base : Val} (c : Invocation base) {t u : Cpu} {i : Stage}
+theorem left_call_preserves {base : Val} (c : Invocation profile base) {t u : Cpu} {i : Stage}
     (fixed : Pointers c.cpu t) (call : Entered i base t u) :
     readLimbs u.mem (childLeft c.cpu i).base = readLimbs t.mem (childLeft c.cpu i).base := by
   rw [native_readLimbs, native_readLimbs]
@@ -51,7 +53,7 @@ theorem left_call_preserves {base : Val} (c : Invocation base) {t u : Cpu} {i : 
       have area : fieldRegion (childLeft c.cpu i).base = childLeft c.cpu i := by cases i <;> rfl
       rwa [area] at present⟩
 
-theorem multiplication_store {base : Val} (c : Invocation base) {t u v : Cpu} {i : Stage} {words : Words}
+theorem multiplication_store {base : Val} (c : Invocation profile base) {t u v : Cpu} {i : Stage} {words : Words}
     (fixed : Pointers c.cpu t) (stage : MultiplyPath c i t u v words) :
     FieldWrite (byteView (childPushed u).mem) (byteView v.mem) (childOutput c.cpu i).base words := by
   rw [stage.native.memory, (child_pointers fixed stage.call).1]
@@ -61,7 +63,7 @@ theorem multiplication_store {base : Val} (c : Invocation base) {t u v : Cpu} {i
   · exact child_output_valid c .high
   · exact c.outputValid
 
-theorem multiplication_preserves {base : Val} (c : Invocation base) {t u v : Cpu} {i : Stage} {words : Words}
+theorem multiplication_preserves {base : Val} (c : Invocation profile base) {t u v : Cpu} {i : Stage} {words : Words}
     (fixed : Pointers c.cpu t) (stage : MultiplyPath c i t u v words) (p : Val)
     (outsideFrame : ¬(childFrame c.cpu).Contains p) (outsideOut : ¬(childOutput c.cpu i).Contains p) :
     (byteView v.mem).cells p = (byteView t.mem).cells p := by

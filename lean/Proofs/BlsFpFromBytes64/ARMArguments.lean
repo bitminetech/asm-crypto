@@ -24,9 +24,9 @@ def Stage.offset : Stage → Word
 
 def Stage.values (i : Stage) (base : Word) (s : State) : Word × Word × Word :=
   match i with
-  | .low => (s.sp + 96#64, s.sp, (tableRegion base .radixSquared).base)
-  | .high => (s.sp, s.sp + 48#64, (tableRegion base .radixCubed).base)
-  | .sum => (s.readReg64 .x19, s.sp + 96#64, s.sp)
+  | .low => (s.sp, (tableRegion base .radixSquared).base, s.sp + 96#64)
+  | .high => (s.sp + 48#64, (tableRegion base .radixCubed).base, s.sp)
+  | .sum => (s.sp + 96#64, s.sp, s.readReg64 .x19)
 
 structure Prepared (i : Stage) (base : Word) (s t : State) : Prop where
   output : t.readReg64 .x0 = (i.values base s).1
@@ -40,10 +40,10 @@ structure Prepared (i : Stage) (base : Word) (s t : State) : Prop where
   pc : t.pc = s.pc + BitVec.ofNat 64 (4 * i.arguments.length)
 
 private theorem lowTarget :
-    36080#64 = BitVec.ofInt 64 arm64RadixSquaredDelta := by decide +kernel
+    36160#64 = BitVec.ofInt 64 arm64RadixSquaredDelta := by decide +kernel
 
 private theorem highTarget :
-    38656#64 = BitVec.ofInt 64 arm64RadixCubedDelta := by decide +kernel
+    38736#64 = BitVec.ofInt 64 arm64RadixCubedDelta := by decide +kernel
 
 private theorem run_add (s : State) (dst src : Reg) (imm : BitVec 12) :
     execute (addImm dst src imm) s =
@@ -52,8 +52,8 @@ private theorem run_add (s : State) (dst src : Reg) (imm : BitVec 12) :
     addWithCarry64_add]
 
 private theorem run_adr (s : State) (offset : Word) :
-    execute (.adr false .x2 offset) s =
-      (s.writeReg64 .x2 (s.pc + offset)).advancePC := rfl
+    execute (.adr false .x1 offset) s =
+      (s.writeReg64 .x1 (s.pc + offset)).advancePC := rfl
 
 private theorem prepared_read (s : State) (r d : BitVec 5) (v : Word) (usable : r ≠ 31#5) :
     ((s.writeReg64 (.gpr d) v).advancePC).readReg64 (.gpr r) =
@@ -87,9 +87,9 @@ set_option maxRecDepth 12000 in
 set_option maxHeartbeats 3500000 in
 private theorem lowArgs (base : Word) (s : State) (pc : s.pc = base + 116#64) :
     Prepared .low base s (runDecoded lowArguments s) := by
-  change Prepared .low base s (execute (addImm .x1 .sp 0)
-    (execute (addImm .x0 .sp 96) (execute (addImm .x2 .x2 104)
-      (execute (.adr false .x2 (35860#64)) s))))
+  change Prepared .low base s (execute (addImm .x0 .sp 0)
+    (execute (addImm .x2 .sp 96) (execute (addImm .x1 .x1 104)
+      (execute (.adr false .x1 (35940#64)) s))))
   simp only [run_add, run_adr]
   constructor <;>
     simp (config := {decide := true}) [Stage.arguments, Stage.values, lowArguments, tableRegion,
@@ -100,9 +100,9 @@ set_option maxRecDepth 12000 in
 set_option maxHeartbeats 3500000 in
 private theorem highArgs (base : Word) (s : State) (pc : s.pc = base + 136#64) :
     Prepared .high base s (runDecoded highArguments s) := by
-  change Prepared .high base s (execute (addImm .x1 .sp 48)
-    (execute (addImm .x0 .sp 0)
-      (execute (.adr false .x2 (38520#64)) s)))
+  change Prepared .high base s (execute (addImm .x0 .sp 48)
+    (execute (addImm .x2 .sp 0)
+      (execute (.adr false .x1 (38600#64)) s)))
   simp only [run_add, run_adr]
   constructor <;>
     simp (config := {decide := true}) [Stage.arguments, Stage.values, highArguments, tableRegion,
@@ -112,8 +112,8 @@ private theorem highArgs (base : Word) (s : State) (pc : s.pc = base + 136#64) :
 set_option maxRecDepth 12000 in
 private theorem sumArgs (base : Word) (s : State) :
     Prepared .sum base s (runDecoded addArguments s) := by
-  change Prepared .sum base s (execute (addImm .x2 .sp 0)
-    (execute (addImm .x1 .sp 96) (execute (addImm .x0 .x19 0) s)))
+  change Prepared .sum base s (execute (addImm .x2 .x19 0)
+    (execute (addImm .x1 .sp 0) (execute (addImm .x0 .sp 96) s)))
   simp only [run_add]
   constructor <;>
     simp (config := {decide := true}) [Stage.arguments, Stage.values, addArguments,

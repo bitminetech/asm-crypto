@@ -3,13 +3,14 @@ import Proofs.HMACSHA256.X86FrameMemory
 
 namespace Crypto.BlsFpFromBytes64.X86_64
 
+variable {profile : Profile}
+
 open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.X86_64 (byteView byteView_read byteView_write64)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside stackRegion_slice disjoint_subsets)
 open Crypto.HMACSHA256.X86_64 (frame_saved_outside savedBase)
-open Crypto.Kzg.FrFromDigest.X86_64 (stagedWord)
 
 def initialized (s : Cpu) : Cpu := execute loadInput (captured s)
 
@@ -28,7 +29,7 @@ theorem saved_address (s : Cpu) : (saved s).base = savedBase s := by
   rw [saved, stack, stackRegion_slice _ _ _ _ (by decide)]
   rfl
 
-theorem captured_mem_outside {base : Val} (c : Invocation base) (p : Val) (outside : ¬(stack c.cpu).Contains p) :
+theorem captured_mem_outside {base : Val} (c : Invocation profile base) (p : Val) (outside : ¬(stack c.cpu).Contains p) :
     (captured c.cpu).mem.read p = c.cpu.mem.read p := by
   have valid : (saved c.cpu).Valid := regionSlice_valid _ _ _ c.stackValid (by change _ ≤ 264; decide)
   have inStack := regionSlice_inside (stack c.cpu) 216 48 c.stackValid (by change _ ≤ 264; decide) p
@@ -36,7 +37,7 @@ theorem captured_mem_outside {base : Val} (c : Invocation base) (p : Val) (outsi
   rw [saved_address] at separated
   exact frame_saved_outside .entry c.cpu p separated
 
-theorem captured_input {base : Val} (c : Invocation base) :
+theorem captured_input {base : Val} (c : Invocation profile base) :
     inputAt (byteView (captured c.cpu).mem) (input c.cpu).base =
       inputAt (byteView c.cpu.mem) (input c.cpu).base := by
   apply inputs_agree
@@ -46,7 +47,7 @@ theorem captured_input {base : Val} (c : Invocation base) :
   intro stackHit
   exact c.stackInput _ ⟨stackHit, caller_region_contains_offset _ c.inputValid _ inside⟩
 
-theorem load_window {base : Val} (c : Invocation base) : LoadWindow (captured c.cpu) := by
+theorem load_window {base : Val} (c : Invocation profile base) : LoadWindow (captured c.cpu) := by
   constructor
   · simpa only [captured_source] using c.inputValid
   · rw [captured_stack]
@@ -68,7 +69,7 @@ theorem limb_pc (s : Cpu) : (operandsAfter s 8).rip = s.rip + 94#64 := by
 attribute [local irreducible] execute operandsAfter in
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 4200000 in
-theorem initialized_facts {base : Val} (c : Invocation base) : Initialized c.cpu (initialized c.cpu) := by
+theorem initialized_facts {base : Val} (c : Invocation profile base) : Initialized c.cpu (initialized c.cpu) := by
   let s := captured c.cpu
   let loaded := operandsAfter s 8
   have live : s.ms = none := c.live

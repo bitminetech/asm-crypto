@@ -12,7 +12,7 @@ def saved : List Reg := [1, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
 def capture : List Op :=
   scalar (.addi 2 2 (-256#64)) 2 ::
     (saved.zipIdx.map fun (r, i) => scalar (.store .double r 2 (BitVec.ofNat 64 (144 + 8 * i))) 2) ++
-    [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2]
+    [scalar (.add 9 0 11) 2, scalar (.add 18 0 10) 2]
 
 def loadLimb (index : Nat) : List Op :=
   let off := 56 - 8 * index
@@ -31,15 +31,15 @@ def zeroBody : List Op :=
    scalar (.addi 7 7 (-1#64)) 2, scalar (.branch .ne 7 0 (-8#64)) 4]
 
 def lowArguments : List Op :=
-  [scalar (.auipc 12 28672) 4, scalar (.addi 12 12 (-10#64)) 4, scalar (.addi 12 12 104) 4,
-   scalar (.addi 10 2 96) 2, scalar (.add 11 0 2) 2]
+  [scalar (.auipc 11 28672) 4, scalar (.addi 11 11 22) 4, scalar (.addi 11 11 104) 4,
+   scalar (.addi 12 2 96) 2, scalar (.add 10 0 2) 2]
 
 def highArguments : List Op :=
-  [scalar (.auipc 12 32768) 4, scalar (.addi 12 12 (-1542#64)) 4,
-   scalar (.add 10 0 2) 2, scalar (.addi 11 2 48) 2]
+  [scalar (.auipc 11 32768) 4, scalar (.addi 11 11 (-1510#64)) 4,
+   scalar (.add 12 0 2) 2, scalar (.addi 10 2 48) 2]
 
 def addArguments : List Op :=
-  [scalar (.add 10 0 9) 2, scalar (.addi 11 2 96) 2, scalar (.add 12 0 2) 2]
+  [scalar (.addi 10 2 96) 2, scalar (.add 11 0 2) 2, scalar (.add 12 0 9) 2]
 
 def callAt (delta : Int) (site : Nat) : Op :=
   .core (.core (.jal 1 (BitVec.ofInt 64 (delta - site))))

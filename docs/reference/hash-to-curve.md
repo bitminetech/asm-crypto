@@ -203,50 +203,58 @@ crypto_bls_xmd(message, dst, length, work, uniform) -> nothing
 
 ## Function `crypto_bls_fp_from_bytes64`
 
-Reads 64 big-endian bytes as a number n below 2^512, and writes n mod p in canonical Montgomery representation (`fpFromBytesL`).
+Reads a 64-byte big-endian integer and writes its canonical Montgomery representation modulo the BLS12-381 base-field prime.
 
 ### Signature
 
 ```
-crypto_bls_fp_from_bytes64(result, bytes) -> nothing
+crypto_bls_fp_from_bytes64(bytes, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
+| `bytes` | input | 64 bytes containing a big-endian integer |
 | `result` | output | [`FpElement`](bls12-381.md#type-fpelement) |
-| `bytes` | input | 64 bytes: a big-endian number |
 
 ### Caller must
 
-- Lend 64 readable input bytes and a disjoint writable 48-byte result aligned to eight bytes. On x86-64, also lend read access to the result and the incoming return address.
-- Lend disjoint readable and writable stack space below the entry pointer as specified under Limits. Follow the selected ABI's stack and return-address alignment.
-- The loader supplies the linked code and read-only Montgomery constants at the verified addresses.
+- Lend 64 readable input bytes and a disjoint writable 48-byte result aligned to eight bytes. Every 64-byte string is accepted. RV64 loads the input byte by byte, x86-64 uses word loads, and ARM64 uses paired word loads from normal memory.
+- On x86-64, also lend read access to the incoming return slot and the result. The field addition reads back words it has just written. The initial contents of the result can be arbitrary on every profile.
+- Lend disjoint readable and writable stack space as specified under Limits. Follow the selected ABI for stack and return alignment. The loader supplies the linked code and the read-only, eight-byte-aligned Montgomery and modulus constants.
 
 ### Function does
 
-- Splits n = hi 2^384 + lo, and computes lo * 2^768 / 2^384 + hi * 2^1152 / 2^384 mod p with two Montgomery products and a field addition.
+- Splits the input into low 384 bits and high 128 bits. It calls `crypto_bls_fp_mul_standard` twice with canonical Montgomery constants, then calls `crypto_bls_fp_add_standard` to write the canonical result and return `CRYPTO_OK` (0).
 
 ### Function never
 
-- Writes more than `result` and its own stack.
+- Writes outside `result` and its borrowed stack.
 - Makes an OS call.
+
+### Confidentiality
+
+All 64 input bytes are secret. The result releases the canonical Montgomery encoding of their residue modulo the base-field prime. Argument addresses, stack placement, linked image placement and return linkage are public. The caller manages input preparation, invocation timing and release of the result under its own confidentiality policy.
+
+### Reference
+
+- The Lean reference uses EthLib `HashToCurve.fpFromBytesL` at commit `784bccaf1632af158cbe8fd7c056137cfd6c47b8`. [Lean reference](../../lean/Reference/BlsFpFromBytes64.lean)
+
+### Proofs
+
+- The caller-state `equal` statements cover the exact linked wrapper and both field operations. They prove the result, zero status, borrow safety, ABI preservation and equal architectural instruction and address traces across secret inputs. RV64 includes scheduled Sail retirement. [ARM64](../../lean/Proofs/BlsFpFromBytes64/ARMEqual.lean), [x86-64 baseline](../../lean/Proofs/BlsFpFromBytes64/X86Equal.lean), [x86-64 accelerated](../../lean/Proofs/BlsFpFromBytes64/X86ADXEqual.lean), [RV64](../../lean/Proofs/BlsFpFromBytes64/RISCVEqual.lean), [typed statements](../../tests/runner/lean/ExpectedBlsFpFromBytes64.lean)
 
 ### Limits
 
-- Stack of its own: 208 bytes on x86-64 (return address included), 240 bytes on ARM64, 256 bytes on RISC-V. Including the linked callees, it uses 264 bytes below entry on x86-64, 272 bytes on ARM64, and 336 bytes on RV64.
+- Inclusive stack below entry, including linked callees, is 264 bytes on x86-64, 272 bytes on ARM64, and 336 bytes on RV64. The incoming x86-64 return slot adds eight readable bytes.
+- Inclusive retired instruction bounds are 1,328 on x86-64 baseline, 884 on x86-64 accelerated, 1,001 on ARM64, and 2,018 on RV64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_bls_fp_from_bytes64`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `bytes`.
-
-### Verification
-
-The [Lean reference](../../lean/Reference/BlsFpFromBytes64.lean) uses the pinned EthLib conversion. The [ARM64](../../lean/Proofs/BlsFpFromBytes64/ARMEqual.lean), [x86-64](../../lean/Proofs/BlsFpFromBytes64/X86Equal.lean), and [RV64](../../lean/Proofs/BlsFpFromBytes64/RISCVEqual.lean) statements bind the exact wrapper and linked field arithmetic.
+- The selected core ABI passes `bytes` first and `result` second. Status uses the ABI integer return register.
 
 ## Function `crypto_bls_fp2_sgn0`
 

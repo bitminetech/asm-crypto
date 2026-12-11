@@ -10,7 +10,7 @@ open Crypto.Poly1305.ARM64 (Replay fragment_replay)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside writeWords_perm writeWords_canRead)
 
 def mulResultState (i : MulSite) (s : State) : State :=
-  runDecoded Crypto.BlsFpMul.ARM64.code (entered i.stage s)
+  runDecoded Crypto.BlsFpMul.ARM64.stagedCode (entered i.stage s)
 
 def MulSite.factor : MulSite → Nat
   | .low => radixSquared
@@ -27,7 +27,7 @@ structure MulFinished {base : Word} (c : Invocation base) (i : MulSite) (s t : S
 
 def MulTrace (base : Word) (i : MulSite) (s : State) (events : List InstructionObservation) : Prop :=
   ∃ front child, DispatchTrace base i.stage s front ∧
-    Replay (imageAt base .mul) (entered i.stage s) BlsFpMul.ARM64.code child (mulResultState i s) ∧
+    Replay (imageAt base .mul) (entered i.stage s) BlsFpMul.ARM64.stagedCode child (mulResultState i s) ∧
     events = front ++ child
 
 theorem MulEntry.frame {base : Word} {c : Invocation base} {i : MulSite} {s t : State}
@@ -52,15 +52,15 @@ theorem run_multiply {base : Word} (c : Invocation base) (i : MulSite) (s : Stat
     · intro p n grant; rw [facts.memory]; exact ctx.readable p n grant
     · intro p a b; rw [facts.memory]; exact ctx.cells p a b
   have operands := mul_operands i c facts inContext
-  obtain ⟨words, numeric, mem, returned, stack, status, backedDst, backedSrc, _, _⟩ :=
-    Crypto.BlsFpMul.ARM64.serial entry operands
+  obtain ⟨words, numeric, mem, returned, stack, status, _, backedDst, backedSrc, _, _⟩ :=
+    Crypto.BlsFpMul.ARM64.staged_serial entry operands
   change out.mem = _ at mem
   have outLive := status.trans facts.live
   obtain ⟨_, dispatch, beforeTrace⟩ := stage_dispatch i.stage pc live (loaded .wrapper)
   have atEntry := dispatch.keeps_code (loaded .mul)
-  obtain ⟨_, called⟩ := fragment_replay Crypto.BlsFpMul.ARM64.image_decodes
+  obtain ⟨_, called⟩ := fragment_replay Crypto.BlsFpMul.ARM64.StandardCall.image_decodes
     (by simpa using facts.pc) atEntry outLive
-  have body := replay_linked (imageAt := imageAt base) (routine := Image.mul) called Crypto.BlsFpMul.ARM64.allowedCode
+  have body := replay_linked (imageAt := imageAt base) (routine := Image.mul) called Crypto.BlsFpMul.ARM64.StandardCall.allowedCode
   have targetMem : FieldWrite (Crypto.BlsFpMul.ARM64.frameMemory entry) out.mem (i.target c.cpu).base words := by
     rw [mem, facts.result]
     exact FieldWrite.of_store _ _ _ (mul_target_valid c i)
@@ -93,7 +93,7 @@ theorem run_multiply {base : Word} (c : Invocation base) (i : MulSite) (s : Stat
   have numeric' :
       words.value = Crypto.BlsFpMul.referenceValue (readWords s.mem (i.left c.cpu).base).value i.factor := by
     change words.value = Crypto.BlsFpMul.referenceValue
-      (readWords entry.mem (entry.readReg64 .x1)).value (readWords entry.mem (entry.readReg64 .x2)).value at numeric
+      (readWords entry.mem (entry.readReg64 .x0)).value (readWords entry.mem (entry.readReg64 .x1)).value at numeric
     rw [facts.left, facts.right, valRight, facts.memory] at numeric
     exact numeric
   exact ⟨_, dispatch.append body, ⟨(congrArg Crypto.BlsFpNeg.Words.value targetMem.result).trans numeric',

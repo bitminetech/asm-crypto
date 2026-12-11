@@ -1,3 +1,4 @@
 import Proofs.BlsFpFromBytes64.ARMEqual
 import Proofs.BlsFpFromBytes64.X86Equal
+import Proofs.BlsFpFromBytes64.X86ADXEqual
 import Proofs.BlsFpFromBytes64.RISCVEqual

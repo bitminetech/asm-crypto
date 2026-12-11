@@ -15,9 +15,9 @@ structure MulEntry (i : MulSite) (base : Word) (initial current entry : State) :
   returns : entry.readReg64 .lr = base + BitVec.ofNat 64 (i.stage.callOffset + 4)
   live : entry.status = .Running
   stack : entry.sp = (low initial).base
-  result : entry.readReg64 .x0 = (i.target initial).base
-  left : entry.readReg64 .x1 = (i.left initial).base
-  right : entry.readReg64 .x2 = (tableRegion base i.table).base
+  result : entry.readReg64 .x2 = (i.target initial).base
+  left : entry.readReg64 .x0 = (i.left initial).base
+  right : entry.readReg64 .x1 = (tableRegion base i.table).base
   memory : entry.mem = current.mem
   dst : entry.readReg64 .x19 = (output initial).base
   src : entry.readReg64 .x20 = (input initial).base
@@ -31,15 +31,15 @@ theorem mul_entry (i : MulSite) {base : Word} {initial current : State} (p : Poi
   refine ⟨addrs.1.trans target, addrs.2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa only [entered, Stage.branch, call_state] using args.live.trans live
   · simpa only [entered, Stage.branch, call_state] using args.stack.trans p.localStack
+  · change (entered i.stage current).readReg64 (.gpr 2) = _
+    rw [entered_keeps_reg i.stage current 2 (by decide), mul_target_address]
+    cases i <;> simpa only [stateArgs, MulSite.stage, Stage.values, p.localStack, Bool.false_eq_true, if_false, if_true, BitVec.add_zero] using args.second
   · change (entered i.stage current).readReg64 (.gpr 0) = _
-    rw [entered_keeps_reg i.stage current 0 (by decide), mul_target_address]
+    rw [entered_keeps_reg i.stage current 0 (by decide), mul_left_address]
     cases i <;> simpa only [stateArgs, MulSite.stage, Stage.values, p.localStack, Bool.false_eq_true, if_false, if_true, BitVec.add_zero] using args.output
   · change (entered i.stage current).readReg64 (.gpr 1) = _
-    rw [entered_keeps_reg i.stage current 1 (by decide), mul_left_address]
-    cases i <;> simpa only [stateArgs, MulSite.stage, Stage.values, p.localStack, Bool.false_eq_true, if_false, if_true, BitVec.add_zero] using args.first
-  · change (entered i.stage current).readReg64 (.gpr 2) = _
-    rw [entered_keeps_reg i.stage current 2 (by decide)]
-    cases i <;> simpa only [stateArgs, MulSite.stage, Stage.values, MulSite.table] using args.second
+    rw [entered_keeps_reg i.stage current 1 (by decide)]
+    cases i <;> simpa only [stateArgs, MulSite.stage, Stage.values, MulSite.table] using args.first
   · simpa only [entered, Stage.branch, call_state] using args.mem
   · change (entered i.stage current).readReg64 (.gpr 19) = _
     rw [entered_keeps_reg i.stage current 19 (by decide)]
@@ -59,12 +59,12 @@ private theorem table_reads (m : Arm64.Memory) (region : Region)
 
 theorem mul_operands (i : MulSite) {base : Word} (c : Invocation base) {curr entry : State}
     (facts : MulEntry i base c.cpu curr entry) (ctx : Context c.cpu entry) :
-    BlsFpMul.ARM64.Operands entry := by
+    BlsFpMul.ARM64.StagedOperands entry := by
   have frame : BlsFpMul.ARM64.frameAddress entry = (mulStack c.cpu).base := by
     rw [BlsFpMul.ARM64.frameAddress, facts.stack, low_address, mul_stack_base, BitVec.sub_sub]
     rfl
-  have table : BlsFpMul.ARM64.tableAddress entry = (tableRegion base .mulModulus).base := by
-    rw [BlsFpMul.ARM64.tableAddress, facts.pc]
+  have table : BlsFpMul.ARM64.stagedTableAddress entry = (tableRegion base .mulModulus).base := by
+    rw [BlsFpMul.ARM64.stagedTableAddress, facts.pc]
     rfl
   have tableSize : (tableRegion base i.table).bytes = 48 := by cases i <;> rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

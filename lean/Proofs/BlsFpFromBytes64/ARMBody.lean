@@ -22,6 +22,7 @@ structure BodyFinished {base : Word} (c : Invocation base) (s : State) : Prop wh
   pc : s.pc = base + 168#64
   live : s.status = .Running
   context : Context c.cpu s
+  status : s.readReg64 .x0 = 0
 
 def BodyTrace (base : Word) (s : State) (events : List InstructionObservation) : Prop :=
   ∃ init low high sum, InitTrace base s init ∧ MulTrace base .low (initialized s) low ∧
@@ -124,7 +125,7 @@ theorem body_run {base : Word} (c : Invocation base) :
       _ = ready.mem.cells p := mul_keeps_saved c .low lowDone p hit
       _ = (frameMem c.cpu 96#64).cells p := loaded_saved c p hit
   exact ⟨_, ((initializedRun.append firstRun).append secondRun).append addRun,
-    ⟨result, keepSaved, addDone.stack, addDone.pc, addDone.live, addDone.context⟩,
+    ⟨result, keepSaved, addDone.stack, addDone.pc, addDone.live, addDone.context, addDone.status⟩,
     ⟨_, _, _, _, initTrace, firstTrace, secondTrace, sumTrace, lowDone.pointers, highDone.pointers,
       lowDone.pc, highDone.pc, rfl⟩⟩
 

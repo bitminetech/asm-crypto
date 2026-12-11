@@ -4,6 +4,7 @@ import Proofs.KzgFrFromDigest.X86Trace
 
 namespace Crypto.BlsFpFromBytes64.X86_64
 
+
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event)
 open Crypto.Kzg.FrFromDigest.X86_64 (observe wrapperShape)
@@ -13,7 +14,7 @@ def wrapperTrace (ops : List Instr) (s : Cpu) : List Event := (observe ops s).ge
 
 theorem replay_observes {base : Val} {rights : Authority} {s t : Cpu}
     {ops : List Instr} {events : List Event}
-    (run : Replay Image.wrapper.decoder Image.wrapper.bytes base rights s ops events t) :
+    (run : Replay (Image.wrapper.decoder .baseline) (Image.wrapper.bytes .baseline) base rights s ops events t) :
     observe ops s = some events := by
   induction run with
   | nil => rfl
@@ -23,7 +24,7 @@ theorem replay_observes {base : Val} {rights : Authority} {s t : Cpu}
 
 theorem wrapper_trace_eq {base : Val} {rights : Authority} {s t : Cpu}
     {ops : List Instr} {events : List Event}
-    (run : Replay Image.wrapper.decoder Image.wrapper.bytes base rights s ops events t) :
+    (run : Replay (Image.wrapper.decoder .baseline) (Image.wrapper.bytes .baseline) base rights s ops events t) :
     events = wrapperTrace ops s := by
   simp only [wrapperTrace, replay_observes run, Option.getD_some]
 

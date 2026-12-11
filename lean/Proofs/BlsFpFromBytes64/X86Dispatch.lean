@@ -3,6 +3,8 @@ import Proofs.BlsFpFromBytes64.X86Fragments
 
 namespace Crypto.BlsFpFromBytes64.X86_64
 
+variable {profile : Profile}
+
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
@@ -20,7 +22,7 @@ theorem nested_base (s : Cpu) : (nestedLink s).base = s.regs.get .rsp - 208#64 :
 
 structure Pointers (s t : Cpu) : Prop where
   stack : t.regs.get .rsp = s.regs.get .rsp - 200#64
-  destination : t.regs.get .rbx = s.regs.get .rdi
+  destination : t.regs.get .rbx = s.regs.get .rsi
 
 def args (i : Stage) (s : Cpu) := execute i.arguments s
 
@@ -54,19 +56,19 @@ def DispatchTrace (i : Stage) (s : Cpu) (events : List Event) : Prop :=
 structure Entered (i : Stage) (base : Val) (s t : Cpu) : Prop where
   pc : t.rip = i.callee.address base
   rsp : t.regs.get .rsp = s.regs.get .rsp - 8#64
-  output : t.regs.get .rdi = (i.values base s).1
-  left : t.regs.get .rsi = (i.values base s).2.1
-  right : t.regs.get .rdx = (i.values base s).2.2
+  left : t.regs.get .rdi = (i.values base s).1
+  right : t.regs.get .rsi = (i.values base s).2.1
+  output : t.regs.get .rdx = (i.values base s).2.2
   saved : t.regs.get .rbx = s.regs.get .rbx
   mem : t.mem = s.mem.writeSize .q (s.regs.get .rsp - 8#64) (base + BitVec.ofNat 64 (i.callOffset + 5))
   live : t.ms = none
 
 set_option maxRecDepth 15000 in
 set_option maxHeartbeats 4800000 in
-theorem route_call {base : Val} (c : Invocation base) (i : Stage) {s : Cpu}
+theorem route_call {base : Val} (c : Invocation profile base) (i : Stage) {s : Cpu}
     (fixed : Pointers c.cpu s) (pc : s.rip = base + BitVec.ofNat 64 i.setupOffset) (live : s.ms = none)
     (code : Crypto.X86_64.FieldReplay.loaded x86Instructions base s) :
-    ∃ events, LinkedReplay (family base) c.authority s events (entered i s) ∧
+    ∃ events, LinkedReplay (family profile base) c.authority s events (entered i s) ∧
       Entered i base s (entered i s) ∧ DispatchTrace i s events := by
   let before := args i s
   have prep := prepare i base s live pc
@@ -74,7 +76,7 @@ theorem route_call {base : Val} (c : Invocation base) (i : Stage) {s : Cpu}
   have cursor : before.rip = base + BitVec.ofNat 64 i.callOffset := prep.pc
   obtain ⟨_, argsRun⟩ := wrapper_replay (stage_checked i) pc code (c.codeAuthority .wrapper)
     (argument_grants i c.authority s) beforeLive
-  have argsLinked := wrapper_family argsRun
+  have argsLinked := wrapper_family (p := profile) argsRun
   have wrapperCode := c.codeAuthority .wrapper
   have atCode := argsLinked.keeps_code ⟨wrapperCode.code, wrapperCode.separate⟩ code
   have fits : i.callOffset < 2 ^ 64 := by cases i <;> decide
@@ -100,10 +102,10 @@ theorem route_call {base : Val} (c : Invocation base) (i : Stage) {s : Cpu}
       exact writable _ (caller_region_contains_offset _ linkValid _ index)
   have target : canonical (before.rip + 5#64 + BitVec.ofInt 64 (i.delta - (i.callOffset + 5))) = true := by
     rw [cursor, i.exact_destination]
-    have nz : 0 < Crypto.Keccak256.byteLength i.callee.bytes := by cases i <;> decide +kernel
+    have nz : 0 < Crypto.Keccak256.byteLength (i.callee.bytes profile) := by cases i <;> cases profile <;> decide +kernel
     simpa only [BitVec.ofNat_eq_ofNat, BitVec.add_zero] using ((c.codeAuthority i.callee).code 0 nz).1
-  have branch : LinkedReplay (family base) c.authority before [(before.rip, i.call, callData before)] (entered i s) := by
-    exact .step (family := family base) (r := Image.wrapper) beforeLive fetched (.call _) rfl data (.nil _)
+  have branch : LinkedReplay (family profile base) c.authority before [(before.rip, i.call, callData before)] (entered i s) := by
+    exact .step (family := family profile base) (r := Image.wrapper) beforeLive fetched (.call _) rfl data (.nil _)
   refine ⟨_, argsLinked.append branch, ?_, ⟨_, replay_observes argsRun, rfl⟩⟩
   rw [entered, Stage.call, callAt, step_call_rel _ beforeLive target]
   constructor <;>

@@ -4,7 +4,7 @@ namespace Crypto.BlsFpFromBytes64.RISCV64
 
 open Crypto.RISCV64 (CPU Addr)
 open Crypto.Baseline (Region)
-open Crypto.BlsFpMul.RISCV64 (Footprints resultRegion leftRegion rightRegion constantRegion)
+open Crypto.BlsFpMul.RISCV64.StandardCall (Footprints resultRegion leftRegion rightRegion constantRegion)
 open Crypto.Kzg.FrMul.RISCV64 (stackRegion)
 open Crypto.HMACSHA256 (regionSlices_disjoint regionSlice_inside)
 
@@ -24,15 +24,13 @@ theorem mul_footprints {base : Addr} (c : Invocation base) {t u : CPU} {i : Stag
   · rw [spill, a]; exact child_frame_left c i
   · rw [spill, b]; exact child_frame_right c i
   · rw [spill, pool]; exact child_tables_separated c .mulModulus
-  · apply Or.inr
-    rw [d, a]
+  · rw [d, a]
     cases i
     · intro p apart
       exact regionSlices_disjoint _ 80 48 176 48 c.stackValid (by decide) (by change _ ≤ 336; decide) p ⟨apart.2, apart.1⟩
     · exact regionSlices_disjoint _ 80 48 128 48 c.stackValid (by decide) (by change _ ≤ 336; decide)
     · cases isMul
-  · apply Or.inr
-    rw [d, b]
+  · rw [d, b]
     cases i
     · intro p h
       exact c.stackTable .radixSquared p ⟨regionSlice_inside _ 176 48 c.stackValid (by change _ ≤ 336; decide) p h.1, h.2⟩

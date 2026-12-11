@@ -1,6 +1,6 @@
 import Proofs.BlsFpFromBytes64.RISCVTail
-import Proofs.BlsFpMul.RISCVTrace
-import Proofs.BlsFpAdd.RISCVPath
+import Proofs.BlsFpMul.RISCVStandardTrace
+import Proofs.BlsFpAdd.RISCVStandardEntryPath
 
 namespace Crypto.BlsFpFromBytes64.RISCV64
 
@@ -11,8 +11,8 @@ open Crypto.P256.ModAdd.RISCV64 (sized_phase_public sizedPhaseChecked publicPath
 structure SamePublic (s t : CPU) : Prop where
   pc : s.pc = t.pc
   stack : s.reg 2#5 = t.reg 2#5
-  output : s.reg 10#5 = t.reg 10#5
-  input : s.reg 11#5 = t.reg 11#5
+  output : s.reg 11#5 = t.reg 11#5
+  input : s.reg 10#5 = t.reg 10#5
   link : s.reg 1#5 = t.reg 1#5
 
 theorem SamePublic.stack_region {s t : CPU} (pub : SamePublic s t) : Crypto.BlsFpFromBytes64.RISCV64.stack s = Crypto.BlsFpFromBytes64.RISCV64.stack t := by
@@ -29,39 +29,39 @@ private theorem call_public (i : Stage) {s t : CPU} (pc : s.pc = t.pc) :
 private theorem equal_child_addresses {base : Addr} {start final s t : CPU} (pub : SamePublic start final)
     (i : Stage) (lhs : Pointers start s) (rhs : Pointers final t)
     (pcS : s.pc = base + BitVec.ofNat 64 i.setupOffset) (pcT : t.pc = base + BitVec.ofNat 64 i.setupOffset) :
-    Crypto.BlsFpAdd.RISCV64.SamePublic (entered i s) (entered i t) := by
+    Crypto.BlsFpAdd.RISCV64.Standard.EntryPublic (entered i s) (entered i t) := by
   have x := entered_effect i base s pcS
   have y := entered_effect i base t pcT
   have sp : s.reg 2 = t.reg 2 := by
     have atStart : start.reg 2 = final.reg 2 := pub.stack
     rw [lhs.stack, rhs.stack, atStart]
   have dst : s.reg 9 = t.reg 9 := by
-    have atStart : start.reg 10 = final.reg 10 := pub.output
+    have atStart : start.reg 11 = final.reg 11 := pub.output
     rw [lhs.destination, rhs.destination, atStart]
   refine ⟨x.code.trans y.code.symm, ?_, ?_, ?_, x.link.trans y.link.symm,
     x.stack.trans (sp.trans y.stack.symm)⟩
+  · change (entered i s).reg 10 = (entered i t).reg 10
+    rw [x.output, y.output]
+    cases i <;> simp only [Stage.values, sp]
   · change (entered i s).reg 11 = (entered i t).reg 11
     rw [x.left, y.left]
     cases i <;> simp only [Stage.values, sp]
   · change (entered i s).reg 12 = (entered i t).reg 12
     rw [x.right, y.right]
-    cases i <;> simp only [Stage.values, sp]
-  · change (entered i s).reg 10 = (entered i t).reg 10
-    rw [x.output, y.output]
     cases i <;> simp only [Stage.values, sp, dst]
 
 private theorem multiplication_public (i : Stage) {s t : CPU} (pc : s.pc = t.pc)
-    (child : Crypto.BlsFpAdd.RISCV64.SamePublic (entered i s) (entered i t)) :
+    (child : Crypto.BlsFpAdd.RISCV64.Standard.EntryPublic (entered i s) (entered i t)) :
     multiplyTrace i s = multiplyTrace i t := by
   unfold multiplyTrace montgomeryCode
   rw [call_public i pc, observe_core, observe_core]
   apply congrArg (_ ++ ·)
-  apply Crypto.BlsFpMul.RISCV64.public_trace
+  apply Crypto.BlsFpMul.RISCV64.StandardCall.public_trace
   refine ⟨child.pc, ?_⟩
   intro r member
-  simp only [Crypto.BlsFpMul.RISCV64.initialRegisters, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl | rfl | rfl | rfl
-  exacts [child.link, child.stack, child.output, child.left, child.right]
+  simp only [Crypto.BlsFpMul.RISCV64.StandardCall.initialRegisters, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl
+  exacts [rfl, child.link, child.stack, child.left, child.right, child.output]
 
 private theorem exit_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
     observations leaveCode s = observations leaveCode t := by
@@ -117,7 +117,7 @@ theorem public_trace {base : Addr} (a b : Invocation base) (pub : SamePublic a.c
   have high := multiplication_public .high (factsA.lowPC.trans factsB.lowPC.symm)
     (equal_child_addresses pub .high factsA.lowPointers factsB.lowPointers factsA.lowPC factsB.lowPC)
   have lastCall := call_public .sum (factsA.highPC.trans factsB.highPC.symm)
-  have sum := Crypto.BlsFpAdd.RISCV64.public_trace
+  have sum := Crypto.BlsFpAdd.RISCV64.Standard.entry_public
     (equal_child_addresses pub .sum factsA.highPointers factsB.highPointers factsA.highPC factsB.highPC)
   have localSame : (localArea a.cpu).base = (localArea b.cpu).base := by
     unfold localArea

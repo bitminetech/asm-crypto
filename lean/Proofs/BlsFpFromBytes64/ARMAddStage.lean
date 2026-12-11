@@ -10,9 +10,10 @@ open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsFp2Mul (FieldWrite)
 open Crypto.Poly1305.ARM64 (Replay call_state fragment_replay checkStraightLine checkStraightLine_permitted)
 open Crypto.HMACSHA256 (regionSlice_inside)
+open Crypto.BlsFpAdd.ARM64.Standard (entryMoves prefix_effect fullCode)
 open Crypto.HMACSHA256.ARM64 (writeWords_canRead writeWords_perm)
 
-def sumResultState (s : State) : State := BlsFpAdd.ARM64.execute (entered .sum s)
+def sumResultState (s : State) : State := runDecoded fullCode (entered .sum s)
 
 structure SumOperands (initial current : State) : Prop where
   left : (readWords current.mem (intermediate initial).base).value < modulus
@@ -26,14 +27,15 @@ structure SumFinished {base : Word} (c : Invocation base) (s t : State) : Prop w
   pc : t.pc = base + 168#64
   live : t.status = .Running
   context : Context c.cpu t
+  status : t.readReg64 .x0 = 0
 
 def SumTrace (base : Word) (s : State) (events : List InstructionObservation) : Prop :=
   ∃ front child, DispatchTrace base .sum s front ∧
-    Replay (imageAt base .add) (entered .sum s) BlsFpAdd.ARM64.code child (sumResultState s) ∧
+    Replay (imageAt base .add) (entered .sum s) fullCode child (sumResultState s) ∧
     events = front ++ child
 
 private theorem checked_add :
-    checkStraightLine BlsFpAdd.ARM64.program 0 BlsFpAdd.ARM64.code = true := by decide +kernel
+    checkStraightLine BlsFpAdd.ARM64.Standard.program 0 fullCode = true := by decide +kernel
 
 theorem intermediate_address (s : State) :
     (intermediate s).base = (low s).base + 96#64 := by
@@ -56,51 +58,56 @@ theorem run_addition {base : Word} (c : Invocation base) (s : State)
   have sameMem : entry.mem = s.mem := by simpa only [entered, Stage.branch, call_state] using args.mem
   have sp : entry.sp = (low c.cpu).base := by simpa only [entered, Stage.branch, call_state] using args.stack.trans ptrs.localStack
   have entryLive : entry.status = .Running := by simpa only [entered, Stage.branch, call_state] using args.live.trans live
-  have r0 : entry.readReg64 .x0 = (output c.cpu).base := by
+  have r0 : entry.readReg64 .x0 = (intermediate c.cpu).base := by
     change (entered .sum s).readReg64 (.gpr 0) = _
-    rw [entered_keeps_reg .sum s 0 (by decide)]
-    exact args.output.trans ptrs.result
-  have r1 : entry.readReg64 .x1 = (intermediate c.cpu).base := by
+    rw [entered_keeps_reg .sum s 0 (by decide), intermediate_address]
+    simpa only [stateArgs, Stage.values, ptrs.localStack] using args.output
+  have r1 : entry.readReg64 .x1 = (low c.cpu).base := by
     change (entered .sum s).readReg64 (.gpr 1) = _
-    rw [entered_keeps_reg .sum s 1 (by decide), intermediate_address]
-    simpa only [stateArgs, Stage.values, ptrs.localStack] using args.first
-  have r2 : entry.readReg64 .x2 = (low c.cpu).base := by
+    rw [entered_keeps_reg .sum s 1 (by decide)]
+    exact args.first.trans ptrs.localStack
+  have r2 : entry.readReg64 .x2 = (output c.cpu).base := by
     change (entered .sum s).readReg64 (.gpr 2) = _
     rw [entered_keeps_reg .sum s 2 (by decide)]
-    exact args.second.trans ptrs.localStack
-  have table : BlsFpAdd.ARM64.constantAddr entry = (tableRegion base .addModulus).base := by
-    rw [BlsFpAdd.ARM64.constantAddr, atTarget]
-    rfl
+    exact args.second.trans ptrs.result
+  let core := runDecoded entryMoves entry
+  obtain ⟨coreOut, coreA, coreB, _, coreMem, _, _, corePC⟩ := prefix_effect entry
+  have table : BlsFpAdd.ARM64.Standard.constantAddr core = (tableRegion base .addModulus).base := by
+    change BlsFpAdd.ARM64.Standard.constantAddr (runDecoded entryMoves entry) = _
+    rw [BlsFpAdd.ARM64.Standard.constantAddr, corePC, atTarget, BitVec.add_assoc]
+    congr 1
   have modMatch := (ctx.table_words c .addModulus (by change 48 ≤ 48; decide)).trans c.addModulus
   have middleRead (p : Word) (hit : (intermediate c.cpu).Contains p) := c.stackRead p
     (regionSlice_inside _ _ _ c.stackValid (by change 128 + 48 ≤ 272; decide) p hit)
   have lowRead (p : Word) (hit : (low c.cpu).Contains p) := c.stackRead p
     (regionSlice_inside _ _ _ c.stackValid (by change 32 + 48 ≤ 272; decide) p hit)
-  have ops : BlsFpAdd.ARM64.Operands entry := by
+  have ops : BlsFpAdd.ARM64.Standard.Operands core := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i
-      rw [sameMem, r1]
+      simp only [core, coreMem, sameMem, coreA, r0]
       exact ctx.read (caller_region_read _ _ (intermediate_valid c) middleRead _ _
         (by have := i.isLt; change _ ≤ 48; omega))
     · intro i
-      rw [sameMem, r2]
+      simp only [core, coreMem, sameMem, coreB, r1]
       exact ctx.read (caller_region_read _ _ (low_valid c) lowRead _ _
         (by have := i.isLt; change _ ≤ 48; omega))
     · intro i
-      rw [sameMem, table]
+      rw [table]
+      simp only [core, coreMem, sameMem]
       exact ctx.read (caller_region_read _ _ (c.tableValid .addModulus) (c.tableRead .addModulus) _ _
         (by have := i.isLt; change _ ≤ 48; omega))
-    · rw [sameMem, table]
+    · rw [table]
+      simp only [core, coreMem, sameMem]
       exact modMatch
     · intro i
-      rw [sameMem, r0]
+      simp only [core, coreMem, sameMem, coreOut, r2]
       exact ctx.write (caller_region_write _ _ c.outputValid c.outputWrite _ _
         (by have := i.isLt; change _ ≤ 48; omega))
-    · rw [sameMem, r1]
+    · simp only [core, coreMem, sameMem, coreA, r0]
       exact canonical.left
-    · rw [sameMem, r2]
+    · simp only [core, coreMem, sameMem, coreB, r1]
       exact canonical.right
-  obtain ⟨mem, returned, stack, alive⟩ := BlsFpAdd.ARM64.serial entry ops
+  obtain ⟨mem, returned, stack, alive, ok⟩ := BlsFpAdd.ARM64.Standard.entry_serial entry ops
   have outLive : out.status = .Running := alive.trans entryLive
   have outSP : out.sp = (low c.cpu).base := stack.trans sp
   have outPC : out.pc = base + 168#64 := returned.trans atRet
@@ -129,6 +136,6 @@ theorem run_addition {base : Word} (c : Invocation base) (s : State)
   have numeric := BlsFpAdd.residues_reference _ _ canonical.left canonical.right
   rw [BlsFpAdd.reference, Crypto.BlsFpNeg.ofLE_words, Crypto.BlsFpNeg.ofLE_words] at numeric
   exact ⟨_, dispatch.append body, ⟨(congrArg Crypto.BlsFpNeg.Words.value stored.result).trans numeric,
-    stored.outside, outSP, outPC, outLive, preserves⟩, ⟨_, _, beforeTrace, addition, rfl⟩⟩
+    stored.outside, outSP, outPC, outLive, preserves, ok⟩, ⟨_, _, beforeTrace, addition, rfl⟩⟩
 
 end Crypto.BlsFpFromBytes64.ARM64

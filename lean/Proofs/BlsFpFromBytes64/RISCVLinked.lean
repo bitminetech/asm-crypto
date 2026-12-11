@@ -1,6 +1,5 @@
 import Proofs.BlsFpFromBytes64.RISCVInvocation
 import Proofs.BlsFpFromBytes64.RISCVSail
-import Proofs.BlsFp2Mul.RISCVSail
 
 namespace Crypto.BlsFpFromBytes64.RISCV64
 
@@ -19,8 +18,8 @@ def Image.addr (s : CPU) (i : Image) : Addr := i.address s.pc
 theorem Image.verified (image : Image) : CheckedSailImage image.bytes := by
   cases image with
   | wrapper => exact wrapper_sail
-  | mul => exact Crypto.BlsFp2Mul.RISCV64.multiplication_sail
-  | add => exact Crypto.BlsFpAdd.RISCV64.sail_image
+  | mul => exact multiplication_sail
+  | add => exact Crypto.BlsFpAdd.RISCV64.Standard.sail_image
 
 structure Placed (s curr : CPU) : Prop where
   image : ∀ r : Image, Loaded r.bytes (r.addr s) curr.mem

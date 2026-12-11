@@ -15,6 +15,7 @@ open Crypto.Keccak256 (byteLength)
 structure NativeResult {base : Addr} (c : Invocation base) (out : CPU) : Prop where
   value : (readWords out.mem (output c.cpu).base).value =
     representative (reference (inputAt c.cpu.mem (input c.cpu).base))
+  status : out.reg 10#5 = 0
   pc : out.pc = c.cpu.reg 1#5
   stack : out.reg 2#5 = c.cpu.reg 2#5
   saved : ∀ i : Fin 13, out.reg (slotReg i.val) = c.cpu.reg (slotReg i.val)
@@ -48,7 +49,7 @@ private theorem pure_keeps (s : CPU) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) 
     rw [← ops]
     apply core
     rcases platform with rfl | rfl <;> cases i <;> decide +kernel
-  have calcMul (s : CPU) : (execute Crypto.BlsFpMul.RISCV64.code s).reg r = s.reg r := by
+  have calcMul (s : CPU) : (execute Crypto.BlsFpMul.RISCV64.StandardCall.stagedCode s).reg r = s.reg r := by
     apply core
     rcases platform with rfl | rfl <;> decide +kernel
   rw [returned, ← leave_effect, core leave, afterSum, add, calcCall, afterHigh, calcMul, calcCall,
@@ -66,7 +67,7 @@ theorem full_execution {base : Addr} (c : Invocation base) :
       representative (reference (inputAt c.cpu.mem (input c.cpu).base)) := by
     rw [finish.memory]
     exact body.value
-  refine ⟨run, ⟨value, finish.pc, finish.stack, finish.frame,
+  refine ⟨run, ⟨value, finish.status, finish.pc, finish.stack, finish.frame,
     ⟨pure_keeps c.cpu 3 (.inl rfl), pure_keeps c.cpu 4 (.inr rfl)⟩, ?_⟩⟩
   exact fun p _ notExclusive => frame p notExclusive
 

@@ -14,13 +14,13 @@ def spill (s : CPU) (slots : List (Reg × Nat)) : Arm64.Memory :=
 
 def reserve (s : CPU) : CPU := {(s.put 2 (s.reg 2 - 256#64)) with pc := s.pc + 2#64}
 
-def captureArgs : List Op := [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2]
+def captureArgs : List Op := [scalar (.add 9 0 11) 2, scalar (.add 18 0 10) 2]
 
 def framed (s : CPU) : CPU :=
   {reserve s with pc := s.pc + 28#64, mem := spill (reserve s) saved.zipIdx}
 
 def captured (s : CPU) : CPU :=
-  {((framed s).put 9 (s.reg 10)).put 18 (s.reg 11) with pc := s.pc + 32#64}
+  {((framed s).put 9 (s.reg 11)).put 18 (s.reg 10) with pc := s.pc + 32#64}
 
 theorem spill_effect (s : CPU) (slots : List (Reg × Nat)) :
     execute (saveStores slots) s = {s with pc := s.pc + BitVec.ofNat 64 (2 * slots.length), mem := spill s slots} := by
@@ -75,7 +75,7 @@ theorem capture_effect (s : CPU) : execute capture s = captured s := by
     simp only [updated, reserve, framed, show saved.zipIdx.length = 13 by decide +kernel, BitVec.add_assoc]
     rfl
   rw [done]
-  change (scalar (.add 18 0 11) 2).step ((scalar (.add 9 0 10) 2).step (framed s)) = _
+  change (scalar (.add 18 0 10) 2).step ((scalar (.add 9 0 11) 2).step (framed s)) = _
   simp only [move_step, Crypto.RISCV64.reg_put, Crypto.RISCV64.reg_advance,
     if_neg (by decide : (11 : Reg) ≠ 9), if_neg (by decide : (11 : Reg) ≠ 0),
     frame_keeps_register _ 10 (by decide), frame_keeps_register _ 11 (by decide)]

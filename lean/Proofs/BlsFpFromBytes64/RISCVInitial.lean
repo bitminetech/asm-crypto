@@ -10,17 +10,17 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside stackRe
 
 def initialized (s : CPU) : CPU := execute zeroPath (execute loadInput (captured s))
 
-theorem captured_source (s : CPU) : (captured s).reg 18 = s.reg 11 := by
-  change (((framed s).put 9 (s.reg 10)).put 18 (s.reg 11)).reg 18 = _
+theorem captured_source (s : CPU) : (captured s).reg 18 = s.reg 10 := by
+  change (((framed s).put 9 (s.reg 11)).put 18 (s.reg 10)).reg 18 = _
   rw [Crypto.RISCV64.reg_put]
   rfl
 
-theorem captured_destination (s : CPU) : (captured s).reg 9 = s.reg 10 := by
-  change (((framed s).put 9 (s.reg 10)).put 18 (s.reg 11)).reg 9 = _
+theorem captured_destination (s : CPU) : (captured s).reg 9 = s.reg 11 := by
+  change (((framed s).put 9 (s.reg 11)).put 18 (s.reg 10)).reg 9 = _
   simp (config := {decide := true}) [Crypto.RISCV64.reg_put]
 
 theorem captured_stack (s : CPU) : (captured s).reg 2 = s.reg 2 - 256#64 := by
-  change (((framed s).put 9 (s.reg 10)).put 18 (s.reg 11)).reg 2 = _
+  change (((framed s).put 9 (s.reg 11)).put 18 (s.reg 10)).reg 2 = _
   rw [Crypto.RISCV64.reg_put, if_neg (by decide), if_neg (by decide),
     Crypto.RISCV64.reg_put, if_neg (by decide), if_neg (by decide)]
   change (s.put 2 (s.reg 2 - 256#64)).reg 2 = _

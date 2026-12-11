@@ -79,7 +79,7 @@ theorem child_frame_output {base : Addr} (c : Invocation base) (i : Stage) :
 
 structure Pointers (s t : CPU) : Prop where
   stack : t.reg 2 = s.reg 2 - 256#64
-  destination : t.reg 9 = s.reg 10
+  destination : t.reg 9 = s.reg 11
 
 theorem child_stack_exact {base : Addr} {s t u : CPU} {i : Stage}
     (fixed : Pointers s t) (call : Entered i base t u) :
@@ -90,12 +90,12 @@ theorem child_stack_exact {base : Addr} {s t u : CPU} {i : Stage}
 
 theorem child_pointers {base : Addr} {s t u : CPU} {i : Stage}
     (fixed : Pointers s t) (call : Entered i base t u) :
-    u.reg 10 = (childOutput s i).base ∧
-      u.reg 11 = (childLeft s i).base ∧
-      u.reg 12 = (childRight base s i).base := by
+    u.reg 12 = (childOutput s i).base ∧
+      u.reg 10 = (childLeft s i).base ∧
+      u.reg 11 = (childRight base s i).base := by
   rw [call.output, call.left, call.right]
   have sp : t.reg 2#5 = s.reg 2#5 - 256#64 := fixed.stack
-  have out : t.reg 9#5 = s.reg 10#5 := fixed.destination
+  have out : t.reg 9#5 = s.reg 11#5 := fixed.destination
   cases i <;>
     simp only [Stage.values, sp, out, childOutput, childLeft, childRight, output, stack,
       stackRegion_slice _ 336 80 48 (by decide), stackRegion_slice _ 336 128 48 (by decide),
