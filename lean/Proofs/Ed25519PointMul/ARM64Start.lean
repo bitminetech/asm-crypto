@@ -122,9 +122,13 @@ structure LoopStart (base : Word) (s out : State) : Prop where
   saved : ∀ i : Fin 96, let p := s.sp - 96#64 + BitVec.ofNat 64 i.val
     out.mem.cells p = (frameMem s 96#64).cells p
 
+def startTrace (pc sp point : Word) : List InstructionObservation :=
+  neutralTrace pc sp point 4 ++
+    [⟨pc + 204#64, pc + 208#64, sp - 480#64, sp - 480#64, []⟩]
+
 theorem startReplay {base : Word} (c : Invocation base) :
-    ∃ out events, LinkedExecution (image base) c.cpu events out ∧ events.length = 52 ∧ LoopStart base c.cpu out := by
-  obtain ⟨t, prior, path, count, h⟩ := neutralReplay c 4 (by decide)
+    ∃ out events, LinkedExecution (image base) c.cpu events out ∧ events.length = 52 ∧ LoopStart base c.cpu out ∧ events = startTrace c.cpu.pc c.cpu.sp (inputPoint c.cpu).base := by
+  obtain ⟨t, prior, path, count, h, trace⟩ := neutralReplay c 4 (by decide)
   let out := runDecoded mulIndexCode t
   have sp : out.sp = t.sp := rfl
   have mem : out.mem = t.mem := rfl
@@ -135,7 +139,7 @@ theorem startReplay {base : Word} (c : Invocation base) :
   have scalar : out.readReg64 .x20 = c.cpu.readReg64 .x0 := h.scalar
   have live : out.status = .Running := h.live.trans c.running
   have tailPC : t.pc = base + 204#64 := h.pc.trans (by rw [c.entry])
-  obtain ⟨e, tail, tailCount⟩ := localFragment pointMul_decodes.2.2.2.2.1 tailPC
+  obtain ⟨e, tail, tailCount, tailTrace⟩ := localFragment_exact pointMul_decodes.2.2.2.2.1 tailPC
     (path.keeps_code c.wrapper) live
   have run := path.append tail
   have frame (p : Word) (hp : ¬(stackRegion c.cpu).Contains p) : out.mem.cells p = c.cpu.mem.cells p :=
@@ -145,7 +149,7 @@ theorem startReplay {base : Word} (c : Invocation base) :
   have workspace := c.workspace.transportFrom run outStack rfl (fun p hp =>
     frame p (fun stack => c.coefficientStack p ⟨stack, hp⟩))
   refine ⟨out, prior ++ e, run, by rw [List.length_append, count, tailCount]; rfl,
-    ⟨?_, live, outStack, result, scalar, index, ?_, ?_, workspace, ?_, ?_, frame, ?_⟩⟩
+    ⟨?_, live, outStack, result, scalar, index, ?_, ?_, workspace, ?_, ?_, frame, ?_⟩, ?_⟩
   · change t.pc + 4#64 = _
     rw [tailPC, BitVec.add_assoc]
     rfl
@@ -173,5 +177,11 @@ theorem startReplay {base : Word} (c : Invocation base) :
   · intro j
     rw [mem]
     exact neutralKeepsSlots h j
+
+  · rw [startTrace, trace, tailTrace]
+    have headPC : t.pc = c.cpu.pc + 204#64 := h.pc
+    change _ ++ [InstructionObservation.mk t.pc (t.pc + 4#64) t.sp t.sp []] = _
+    rw [headPC, h.stack, BitVec.add_assoc]
+    rfl
 
 end Crypto.Ed25519.PointMul.ARM64

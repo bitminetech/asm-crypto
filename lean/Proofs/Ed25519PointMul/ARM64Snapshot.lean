@@ -1,4 +1,5 @@
 import Proofs.Ed25519PointMul.ARM64EntryReplay
+import Proofs.Ed25519PublicKey.ARM64SnapshotCoordinateTrace
 
 namespace Crypto.Ed25519.PointMul.ARM64
 
@@ -8,7 +9,7 @@ open Crypto.Poly1305.ARM64 (checkStraightLine)
 open Crypto.HMACSHA256.ARM64 (frameMem writeWords writeWords_outside writeWords_byte read64_byte read64_eq_of_cells)
 open Crypto.Ed25519.PointAdd.ARM64 (pointAt)
 open Crypto.Ed25519.PublicKey.ARM64
-  (snapshotCoordinate snapshotSrc snapshotDst CoordinateSnapshotGrant snapshotCoordinate_effect copiedCoordinate)
+  (snapshotCoordinate snapshotSrc snapshotDst CoordinateSnapshotGrant snapshotCoordinate_effect copiedCoordinate snapshotEvents snapshotCoordinate_observations)
 
 def copyDst (s : State) : Word := s.sp - 480#64 + 256#64
 def copyWords (s : State) (i : Nat) : Word := s.mem.read64 ((inputPoint s).base + BitVec.ofNat 64 (8 * i))
@@ -128,26 +129,32 @@ private theorem copyChunk {base : Word} {t : State} {n : Nat} (c : Invocation ba
   have a3 : 32 * n+24 = 8*(4 * n+1+1+1) := by omega
   rw [a1, a2, a3, a0]
 
+def copyTrace (pc sp point : Word) : Nat → List InstructionObservation
+  | 0 => entryHeadTrace pc sp
+  | n + 1 => copyTrace pc sp point n ++
+    snapshotEvents (pc + BitVec.ofNat 64 (44 + 24 * n)) (sp - 480#64)
+      (point + BitVec.ofNat 64 (32 * n)) (sp - 480#64 + 256#64 + BitVec.ofNat 64 (32 * n))
+
 set_option maxHeartbeats 1700000 in
 theorem copyReplay {base : Word} (c : Invocation base) (n : Nat) (bound : n ≤ 4) :
-    ∃ t events, LinkedExecution (image base) c.cpu events t ∧ events.length = 11 + 6 * n ∧ CopyPrefix c.cpu t n := by
+    ∃ t events, LinkedExecution (image base) c.cpu events t ∧ events.length = 11 + 6 * n ∧ CopyPrefix c.cpu t n ∧ events = copyTrace c.cpu.pc c.cpu.sp (inputPoint c.cpu).base n := by
   induction n with
   | zero =>
-    obtain ⟨events, path, count⟩ := entryReplay c
+    obtain ⟨events, path, count, trace⟩ := entryReplay c
     have h := entryHead c
-    exact ⟨_, events, path, by omega, ⟨h.pc, h.live, h.stack, h.copy, h.input, h.result, h.scalar, h.memory⟩⟩
+    exact ⟨_, events, path, by omega, ⟨h.pc, h.live, h.stack, h.copy, h.input, h.result, h.scalar, h.memory⟩, trace⟩
   | succ n ih =>
-    obtain ⟨t, priorEvents, priorPath, priorCount, prior⟩ := ih (by omega)
+    obtain ⟨t, priorEvents, priorPath, priorCount, prior, priorTrace⟩ := ih (by omega)
     let coordinate := snapshotCoordinate .x1 (32 * n) (256+32 * n)
     have effect := snapshotCoordinate_effect t .x1 (32 * n) (256+32 * n) (.inl rfl)
       (copyGrants c priorPath prior (by omega))
     have pc : t.pc = base + BitVec.ofNat 64 (44 + 24 * n) := prior.pc.trans (by rw [c.entry])
-    obtain ⟨lastEvents, step, stepCount⟩ := localFragment (copy_decode ⟨n, by omega⟩) pc
+    obtain ⟨lastEvents, step, stepCount, stepTrace⟩ := localFragment_exact (copy_decode ⟨n, by omega⟩) pc
       (priorPath.keeps_code c.wrapper) (effect.status.trans (prior.live.trans c.running))
     refine ⟨runDecoded coordinate t, _, priorPath.append step, ?_, ⟨?_, effect.status.trans prior.live,
       effect.stack.trans prior.stack, effect.localBase.trans (prior.target.trans effect.stack.symm),
       effect.left.trans prior.source, effect.target.trans prior.result, effect.scalar.trans prior.scalar,
-      effect.memory.trans (copyChunk c prior (by omega))⟩⟩
+      effect.memory.trans (copyChunk c prior (by omega))⟩, ?_⟩
     · rw [List.length_append, priorCount, stepCount]
       change 11 + 6 * n + 6 = 11 + 6*(n+1)
       omega
@@ -155,6 +162,10 @@ theorem copyReplay {base : Word} (c : Invocation base) (n : Nat) (bound : n ≤ 
       congr 1
       rw [← show BitVec.ofNat 64 24 = 24#64 from rfl, ← BitVec.ofNat_add]
       congr 1
+
+    · rw [copyTrace, priorTrace, stepTrace, observe_eq_decoded,
+        snapshotCoordinate_observations _ _ _ _ (.inl rfl) (copyGrants c priorPath prior (by omega)),
+        prior.pc, prior.stack, snapshotSource prior (by omega), snapshotDest prior (by omega), copyDst]
 
 theorem copyValue {s t : State} (stack : t.sp = s.sp - 480#64) (memory : t.mem = copyMemory s 4) :
     pointAt t (t.sp + 256#64) = pointAt s (inputPoint s).base := by

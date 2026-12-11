@@ -114,6 +114,14 @@ structure RoundResult (base : Word) (s out : State) (i : Fin 256) : Prop where
   workspace : RoundWorkspace base out
   outside : ∀ p, ¬(roundStack s).Contains p → out.mem.cells p = s.mem.cells p
 
+def RoundTrace (base : Word) (s : State) (i : Fin 256) (events : List InstructionObservation) : Prop :=
+  s.pc = base + 208#64 ∧ s.readReg64 .x21 = BitVec.ofNat 64 i.val ∧
+  ∃ (d a : State) (dbl : DoubleCall base) (add : AddCall base) (first middle : List InstructionObservation),
+    dbl.cpu = doubleEntered s ∧ add.cpu = addEntered d ∧
+    ChildResult s d false ∧ ChildResult d a true ∧
+    DoubleRoundPath base s d dbl first ∧ AddRoundPath base d a add middle ∧
+    events = first ++ (middle ++ suffixEvents base a i)
+
 set_option maxHeartbeats 1800000 in
 theorem roundReplay {base : Word} {s : State} {i : Fin 256}
     (pc : s.pc = base + 208#64) (text : (pointMulProgram base).CodeLoaded s.mem)
@@ -124,15 +132,16 @@ theorem roundReplay {base : Word} {s : State} {i : Fin 256}
     (pointKnown : pointAt s (s.sp + 256#64) = point)
     (previous : Prefix scalar point (pointAt s s.sp) good (255 - i.val)) :
     ∃ out events, LinkedExecution (image base) s events out ∧ events.length ≤ 3311 ∧
-      RoundResult base s out i ∧ Prefix scalar point (pointAt out out.sp) good (256 - i.val) := by
-  obtain ⟨dbl, enter⟩ := admitsDouble workspace pc live previous.choose
-  obtain ⟨d, de, dp, dn, dr⟩ := doublePath pc text live dbl enter
+      RoundResult base s out i ∧ Prefix scalar point (pointAt out out.sp) good (256 - i.val) ∧
+      RoundTrace base s i events := by
+  obtain ⟨dbl, dblEnter⟩ := admitsDouble workspace pc live previous.choose
+  obtain ⟨d, de, dp, dn, dr, dblTrace⟩ := doublePath pc text live dbl dblEnter
   have dpc : d.pc = base + 220#64 := by rw [dr.pc, pc, BitVec.add_assoc]; rfl
   have dw := dr.workspace dp workspace
   have doubled : WellFormed (pointAt d (d.sp + 128#64)) := by rw [dr.sp]; exact dr.valid
   have dPoint := keepsInputFromDouble workspace.low workspace.high dr pointKnown
-  obtain ⟨add, enter⟩ := admitsAdd dw dpc dr.status doubled (dPoint.symm ▸ good)
-  obtain ⟨a, ae, ap, an, ar⟩ := addPath dpc (dp.keeps_code text) dr.status add enter
+  obtain ⟨add, addEnter⟩ := admitsAdd dw dpc dr.status doubled (dPoint.symm ▸ good)
+  obtain ⟨a, ae, ap, an, ar, addTrace⟩ := addPath dpc (dp.keeps_code text) dr.status add addEnter
   have apc : a.pc = base + 236#64 := by rw [ar.pc, dpc, BitVec.add_assoc]; rfl
   have asp : a.sp = s.sp := ar.sp.trans dr.sp
   have ai : a.readReg64 .x21 = BitVec.ofNat 64 i.val :=
@@ -145,7 +154,7 @@ theorem roundReplay {base : Word} {s : State} {i : Fin 256}
   have ainput := input.transport (dp.append ap) asp ascalar
   have read := getScalar ainput i ai
   have ready := selectorInput aw read
-  obtain ⟨se, spath, sn⟩ := suffixReplay apc (ap.keeps_code (dp.keeps_code text)) ar.status read ready i ai
+  obtain ⟨se, spath, sn, suffixTrace⟩ := suffixReplay apc (ap.keeps_code (dp.keeps_code text)) ar.status read ready i ai
   obtain ⟨outStack, outIndex, picked⟩ := localRound i ai read ready
   let out := afterMulLatch (selectPrefix (maskReady a) 16)
   have sf := suffixFrame (s := a) (by have := aw.high; omega) read ready i ai
@@ -181,7 +190,8 @@ theorem roundReplay {base : Word} {s : State} {i : Fin 256}
     omega
   refine ⟨out, _, dp.append (ap.append spath), bound,
     ⟨?_, sf.running.trans ar.status, outStack.trans asp, sf.scalar.trans ascalar,
-      sf.result.trans aresult, outIndex, nextPoint.trans pointKnown.symm, outro, ?_⟩, ?_⟩
+      sf.result.trans aresult, outIndex, nextPoint.trans pointKnown.symm, outro, ?_⟩, ?_,
+    ⟨pc, index, d, a, dbl, add, de, ae, dblEnter, addEnter, dr, ar, dblTrace, addTrace, by rw [suffixTrace]⟩⟩
   · rw [sf.pc, apc]
     split <;> bv_omega
   · intro p notIn
@@ -203,6 +213,13 @@ structure LoopResult (base : Word) (s out : State) : Prop where
   workspace : RoundWorkspace base out
   outside : ∀ p, ¬(roundStack s).Contains p → out.mem.cells p = s.mem.cells p
 
+inductive LoopTrace (base : Word) : Nat → State → State → List InstructionObservation → Prop where
+  | done (s : State) : LoopTrace base 0 s s []
+  | step {n : Nat} {s t out : State} {first rest : List InstructionObservation}
+      (i : Fin 256) (index : i.val = n)
+      (effect : RoundResult base s t i) (seen : RoundTrace base s i first)
+      (tail : LoopTrace base n t out rest) : LoopTrace base (n + 1) s out (first ++ rest)
+
 private theorem remainingWord (remaining : Nat) (positive : 0 < remaining) :
     BitVec.ofNat 64 (remaining - 1) = BitVec.ofNat 64 remaining - 1#64 := by
   have h : remaining - 1 + 1 = remaining := by omega
@@ -221,11 +238,12 @@ theorem loopReplay {base : Word} {s : State} (remaining : Nat) (width : remainin
     (pointKnown : pointAt s (s.sp + 256#64) = point)
     (previous : Prefix scalar point (pointAt s s.sp) good (256 - remaining)) :
     ∃ out events, LinkedExecution (image base) s events out ∧ events.length ≤ 3311 * remaining ∧
-      LoopResult base s out ∧ Result scalar point (pointAt out out.sp) good := by
+      LoopResult base s out ∧ Result scalar point (pointAt out out.sp) good ∧
+      LoopTrace base remaining s out events := by
   induction remaining generalizing s with
   | zero =>
     exact ⟨s, [], .nil _ live, by simp, ⟨by simpa using pc, live, rfl, rfl, rfl, workspace,
-      fun _ _ => rfl⟩, prefix_complete (by simpa only [Nat.sub_zero] using previous)⟩
+      fun _ _ => rfl⟩, prefix_complete (by simpa only [Nat.sub_zero] using previous), .done s⟩
   | succ n ih =>
     let i : Fin 256 := ⟨n, by omega⟩
     have rpc : s.pc = base + 208#64 := by simpa using pc
@@ -235,7 +253,7 @@ theorem loopReplay {base : Word} {s : State} (remaining : Nat) (width : remainin
     have stepPrefix : Prefix scalar point (pointAt s s.sp) good (255 - i.val) := by
       rw [show 255 - i.val = 256 - (n + 1) by dsimp [i]; omega]
       exact previous
-    obtain ⟨t, te, tp, tn, tr, post⟩ :=
+    obtain ⟨t, te, tp, tn, tr, post, trace⟩ :=
       roundReplay rpc text live ridx workspace input scalarKnown pointKnown stepPrefix
     have nextPC : t.pc = base + if n = 0 then 312 else 208 := by
       rw [tr.pc]
@@ -244,11 +262,11 @@ theorem loopReplay {base : Word} {s : State} (remaining : Nat) (width : remainin
     have field := input.transport tp tr.stack tr.scalar
     have nextScalar := (keepScalar input tr.scalar tr.outside).trans scalarKnown
     have nextPoint := tr.point.trans pointKnown
-    obtain ⟨out, oe, op, on, or, result⟩ := ih (by omega) nextPC (tp.keeps_code text)
+    obtain ⟨out, oe, op, on, or, result, rest⟩ := ih (by omega) nextPC (tp.keeps_code text)
       tr.live tr.index tr.workspace field nextScalar nextPoint post
     refine ⟨out, te ++ oe, tp.append op, ?_,
       ⟨or.exit, or.live, or.stack.trans tr.stack, or.result.trans tr.result, or.scalar.trans tr.scalar,
-        or.workspace, ?_⟩, result⟩
+        or.workspace, ?_⟩, result, .step i rfl tr trace rest⟩
     · rw [List.length_append, Nat.mul_succ]
       omega
     · intro p hp

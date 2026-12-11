@@ -1,4 +1,4 @@
-import Proofs.Ed25519PointMul.ARM64Ambient
+import Proofs.Ed25519PointMul.ARM64Workspace
 import Proofs.Ed25519PointDouble.ARM64Paired
 import Proofs.Ed25519PointAdd.ARM64Paired
 

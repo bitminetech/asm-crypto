@@ -7,7 +7,7 @@ open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.Ed25519.PointEncode (PointBytes WellFormed fields)
 open Crypto.Ed25519.PointAdd.ARM64 (pointAt)
 open Crypto.Ed25519.PublicKey.ARM64
-  (SelectInput selectPrefix selectPrefix_effect scalarSelected scalarAddress afterMulLatch mulLatch_effect)
+  (observeDecoded SelectInput selectPrefix selectPrefix_effect scalarSelected scalarAddress afterMulLatch mulLatch_effect)
 
 abbrev DoubleCall (base : Word) := Crypto.Ed25519.PointDouble.ARM64.Invocation (base + BitVec.ofNat 64 doubleOffset)
 abbrev AddCall (base : Word) := Crypto.Ed25519.PointAdd.ARM64.Invocation (base + BitVec.ofNat 64 addOffset)
@@ -30,12 +30,26 @@ structure ChildResult (s out : State) (isAdd : Bool) : Prop where
     else Crypto.Ed25519.PublicKey.double (fields (pointAt s s.sp)).point
   valid : WellFormed (pointAt out (s.sp + if isAdd then 0 else 128))
 
+structure DoubleRoundPath (base : Word) (s out : State) (child : DoubleCall base)
+    (events : List InstructionObservation) : Prop where
+  proof : ∃ childEvents,
+    LinkedExecution (PointDouble.ARM64.image (base + BitVec.ofNat 64 doubleOffset)) child.cpu childEvents out ∧
+      events = observeDecoded (mulDoubleArgs ++ [.bl doubleDelta]) s ++ childEvents
+  returned : out.pc = child.cpu.readReg64 .lr
+
+structure AddRoundPath (base : Word) (s out : State) (child : AddCall base)
+    (events : List InstructionObservation) : Prop where
+  proof : ∃ childEvents,
+    LinkedExecution (PointAdd.ARM64.image (base + BitVec.ofNat 64 addOffset)) child.cpu childEvents out ∧
+      events = observeDecoded (mulAddArgs ++ [.bl addDelta]) s ++ childEvents
+  returned : out.pc = child.cpu.readReg64 .lr
+
 set_option maxHeartbeats 1000000 in
 theorem doublePath {base : Word} {s : State} (pc : s.pc = base + 208#64)
     (text : (pointMulProgram base).CodeLoaded s.mem) (live : s.status = .Running)
     (child : DoubleCall base) (enter : child.cpu = doubleEntered s) :
-    ∃ out events, LinkedExecution (image base) s events out ∧ events.length ≤ 1443 ∧ ChildResult s out false := by
-  obtain ⟨setupEvents, setup, setupCount⟩ := doubleCall pc text live
+    ∃ out events, LinkedExecution (image base) s events out ∧ events.length ≤ 1443 ∧ ChildResult s out false ∧ DoubleRoundPath base s out child events := by
+  obtain ⟨setupEvents, setup, setupCount, setupTrace⟩ := doubleCall pc text live
   obtain ⟨out, events, run, count, value, frame, _⟩ := doubling child
   have args := doubleArguments s
   have path := widenImage run Routine.doublePoint (fun _ => rfl)
@@ -50,7 +64,7 @@ theorem doublePath {base : Word} {s : State} (pc : s.pc = base + 208#64)
       Crypto.Ed25519.PointDouble.ARM64.outputRegion Crypto.Ed25519.PointDouble.ARM64.pointAt pointAt
     rw [enter, args.x1]
     rfl
-  refine ⟨out, _, setup.append path, ?_, ⟨?_, value.running, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨out, _, setup.append path, ?_, ⟨?_, value.running, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨⟨events, run, by rw [setupTrace]⟩, value.link⟩⟩
   · rw [List.length_append, setupCount]
     omega
   · exact value.link.trans (congrArg (fun x : State => x.readReg64 .lr) enter |>.trans args.link)
@@ -74,8 +88,8 @@ set_option maxHeartbeats 1000000 in
 theorem addPath {base : Word} {s : State} (pc : s.pc = base + 220#64)
     (text : (pointMulProgram base).CodeLoaded s.mem) (live : s.status = .Running)
     (child : AddCall base) (enter : child.cpu = addEntered s) :
-    ∃ out events, LinkedExecution (image base) s events out ∧ events.length ≤ 1699 ∧ ChildResult s out true := by
-  obtain ⟨setupEvents, setup, setupCount⟩ := addCall pc text live
+    ∃ out events, LinkedExecution (image base) s events out ∧ events.length ≤ 1699 ∧ ChildResult s out true ∧ AddRoundPath base s out child events := by
+  obtain ⟨setupEvents, setup, setupCount, setupTrace⟩ := addCall pc text live
   obtain ⟨out, events, run, count, value, frame, _⟩ := addition child
   have args := addArguments s
   have path := widenImage run Routine.addPoint (fun _ => rfl)
@@ -94,7 +108,7 @@ theorem addPath {base : Word} {s : State} (pc : s.pc = base + 220#64)
     unfold Crypto.Ed25519.PointAdd.ARM64.output
       Crypto.Ed25519.PointAdd.ARM64.outputRegion Crypto.Ed25519.PointAdd.ARM64.pointAt
     rw [enter, args.x2 rfl]
-  refine ⟨out, _, setup.append path, ?_, ⟨?_, value.running, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨out, _, setup.append path, ?_, ⟨?_, value.running, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨⟨events, run, by rw [setupTrace]⟩, value.link⟩⟩
   · rw [List.length_append, setupCount]
     omega
   · exact value.link.trans (congrArg (fun x : State => x.readReg64 .lr) enter |>.trans args.link)
@@ -223,17 +237,17 @@ theorem pointRound {base : Word} {s : State} {i : Fin 256}
       out.sp = s.sp ∧ out.readReg64 .x21 = BitVec.ofNat 64 i.val - 1#64 ∧
       Prefix scalar point (pointAt out out.sp) good (256 - i.val) := by
   obtain ⟨c, enter⟩ := doubleInvocation
-  obtain ⟨d, de, dp, dn, dr⟩ := doublePath pc text live c enter
+  obtain ⟨d, de, dp, dn, dr, _⟩ := doublePath pc text live c enter
   have dpc : d.pc = base + 220#64 := by rw [dr.pc, pc, BitVec.add_assoc]; rfl
   obtain ⟨c, enter⟩ := addInvocation d dr
-  obtain ⟨a, ae, ap, an, ar⟩ := addPath dpc (dp.keeps_code text) dr.status c enter
+  obtain ⟨a, ae, ap, an, ar, _⟩ := addPath dpc (dp.keeps_code text) dr.status c enter
   have apc : a.pc = base + 236#64 := by rw [ar.pc, dpc, BitVec.add_assoc]; rfl
   have asp : a.sp = s.sp := ar.sp.trans dr.sp
   have ai : a.readReg64 .x21 = BitVec.ofNat 64 i.val :=
     (ar.regs ⟨4, by decide⟩ (by decide)).trans ((dr.regs ⟨4, by decide⟩ (by decide)).trans index)
   obtain ⟨doubled, addedResult⟩ := childCoordinates stackLow stackHigh dr ar input
   obtain ⟨read, ready⟩ := suffixInput d a dr ar
-  obtain ⟨se, spath, sn⟩ := suffixReplay apc (ap.keeps_code (dp.keeps_code text)) ar.status read ready i ai
+  obtain ⟨se, spath, sn, _⟩ := suffixReplay apc (ap.keeps_code (dp.keeps_code text)) ar.status read ready i ai
   obtain ⟨outStack, outIndex, picked⟩ := localRound i ai read ready
   have next := prefix_next (scalar := scalar) (point := point) (acc := pointAt s s.sp)
     (doubled := pointAt a (a.sp + 128#64)) (added := pointAt a a.sp)

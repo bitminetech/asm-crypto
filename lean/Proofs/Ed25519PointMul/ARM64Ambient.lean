@@ -137,7 +137,7 @@ theorem actualResult {base : Word} (c : Invocation base)
     (env : BorrowEnvironment (borrow base c.cpu) (fun _ => True)) :
     ∃ out events, LinkedSchedule (image base) env 0 c.cpu events out ∧ events.length ≤ 847701 ∧
       ActualResult c out ∧ ∀ ev ∈ events, CallAccess (borrow base c.cpu) (observedAccessEvent ev) := by
-  obtain ⟨small, events, run, count, claim⟩ := serialResult c.clipped
+  obtain ⟨small, events, run, count, claim, _⟩ := serialResult c.clipped
   have smallABI := modeledABI run claim.returns
   have owned := run.borrowed_accesses (view_scoped (borrow base c.cpu) c.cpu.mem)
   obtain ⟨serial, path, endpoint, outside⟩ := restore_linked_path run c.cpu rfl

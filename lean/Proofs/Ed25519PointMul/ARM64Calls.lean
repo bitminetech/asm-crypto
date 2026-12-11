@@ -1,13 +1,14 @@
 import Proofs.Ed25519PointMul.ARM64Children
 import Proofs.Ed25519PointMul.ARM64Code
 import Proofs.Ed25519PublicKey.ARM64LinkedBranch
+import Proofs.Ed25519PublicKey.ARM64PointSelectTrace
 
 namespace Crypto.Ed25519.PointMul.ARM64
 
 open Arm64 Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
 open Crypto.Poly1305.ARM64 (checkStraightLine checkStraightLine_permitted fragment_replay)
-open Crypto.Ed25519.PublicKey.ARM64 (linkedBranch linkedBranch_replays)
+open Crypto.Ed25519.PublicKey.ARM64 (linkedBranch linkedBranch_replays observeDecoded observations_exact)
 
 set_option maxRecDepth 16000
 set_option maxHeartbeats 1000000
@@ -36,13 +37,22 @@ theorem widenImage {Kind : Type} {source : Kind → Program} {base : Word}
   | @step s out op kind events legal live site fetched tail ih =>
     exact .step (routine := route kind) legal live (binds kind ▸ site) (binds kind ▸ fetched) ih
 
+theorem localFragment_exact {base : Word} {s : State} {off : Nat} {code : List Instr}
+    (decoded : checkStraightLine pointMulProgram off code = true)
+    (pc : s.pc = base + BitVec.ofNat 64 off) (text : (pointMulProgram base).CodeLoaded s.mem)
+    (live : (runDecoded code s).status = .Running) :
+    ∃ events, LinkedExecution (image base) s events (runDecoded code s) ∧ events.length = code.length ∧
+      events = observeDecoded code s := by
+  obtain ⟨events, ran⟩ := fragment_replay decoded pc text live
+  exact ⟨events, replay_linked (imageAt := image base) (routine := .parent) ran (checkStraightLine_permitted decoded), ran.event_count, observations_exact ran⟩
+
 theorem localFragment {base : Word} {s : State} {off : Nat} {code : List Instr}
     (decoded : checkStraightLine pointMulProgram off code = true)
     (pc : s.pc = base + BitVec.ofNat 64 off) (text : (pointMulProgram base).CodeLoaded s.mem)
     (live : (runDecoded code s).status = .Running) :
     ∃ events, LinkedExecution (image base) s events (runDecoded code s) ∧ events.length = code.length := by
-  obtain ⟨events, ran⟩ := fragment_replay decoded pc text live
-  exact ⟨events, replay_linked (imageAt := image base) (routine := .parent) ran (checkStraightLine_permitted decoded), ran.event_count⟩
+  obtain ⟨events, ran, count, _⟩ := localFragment_exact decoded pc text live
+  exact ⟨events, ran, count⟩
 
 def doubleDelta : Word := BitVec.ofNat 64 doubleOffset - 216#64
 def addDelta : Word := BitVec.ofNat 64 addOffset - 232#64
@@ -111,9 +121,9 @@ private theorem branchFetch {base : Word} {s : State} {delta : Word}
 theorem doubleCall {base : Word} {s : State}
     (pc : s.pc = base + 208#64) (text : (pointMulProgram base).CodeLoaded s.mem)
     (live : s.status = .Running) :
-    ∃ events, LinkedExecution (image base) s events (doubleEntered s) ∧ events.length = 3 := by
+    ∃ events, LinkedExecution (image base) s events (doubleEntered s) ∧ events.length = 3 ∧ events = observeDecoded (mulDoubleArgs ++ [.bl doubleDelta]) s := by
   have ready : (doubleReady s).status = .Running := live
-  obtain ⟨events, first, count⟩ := localFragment pointMul_decodes.2.2.2.2.2.1 pc text ready
+  obtain ⟨events, first, count, trace⟩ := localFragment_exact pointMul_decodes.2.2.2.2.2.1 pc text ready
   have linkPC : (doubleReady s).pc = base + 216#64 := by rw [doubleReady_pc, pc, BitVec.add_assoc]; rfl
   have last := linkedBranch_replays instructions base (doubleReady s) 216 doubleDelta
     (by decide) pointMul_decodes.2.2.2.2.2.2.1 linkPC (first.keeps_code text) ready
@@ -122,14 +132,14 @@ theorem doubleCall {base : Word} {s : State}
       [instructionObservation (.bl doubleDelta) (doubleReady s)] (doubleEntered s) :=
     LinkedExecution.step (imageAt := image base) (routine := Routine.parent) (.call doubleDelta) ready site fetching
       (.nil _ ((doubleArguments s).status.trans live))
-  exact ⟨_, first.append ran, by rw [List.length_append, count]; rfl⟩
+  exact ⟨_, first.append ran, by rw [List.length_append, count]; rfl, by rw [trace]; rfl⟩
 
 theorem addCall {base : Word} {s : State}
     (pc : s.pc = base + 220#64) (text : (pointMulProgram base).CodeLoaded s.mem)
     (live : s.status = .Running) :
-    ∃ events, LinkedExecution (image base) s events (addEntered s) ∧ events.length = 4 := by
+    ∃ events, LinkedExecution (image base) s events (addEntered s) ∧ events.length = 4 ∧ events = observeDecoded (mulAddArgs ++ [.bl addDelta]) s := by
   have ready : (addReady s).status = .Running := live
-  obtain ⟨events, first, count⟩ := localFragment pointMul_decodes.2.2.2.2.2.2.2.1 pc text ready
+  obtain ⟨events, first, count, trace⟩ := localFragment_exact pointMul_decodes.2.2.2.2.2.2.2.1 pc text ready
   have linkPC : (addReady s).pc = base + 232#64 := by rw [addReady_pc, pc, BitVec.add_assoc]; rfl
   have last := linkedBranch_replays instructions base (addReady s) 232 addDelta
     (by decide) pointMul_decodes.2.2.2.2.2.2.2.2.1 linkPC (first.keeps_code text) ready
@@ -138,6 +148,6 @@ theorem addCall {base : Word} {s : State}
       [instructionObservation (.bl addDelta) (addReady s)] (addEntered s) :=
     LinkedExecution.step (imageAt := image base) (routine := Routine.parent) (.call addDelta) ready site fetching
       (.nil _ ((addArguments s).status.trans live))
-  exact ⟨_, first.append ran, by rw [List.length_append, count]; rfl⟩
+  exact ⟨_, first.append ran, by rw [List.length_append, count]; rfl, by rw [trace]; rfl⟩
 
 end Crypto.Ed25519.PointMul.ARM64

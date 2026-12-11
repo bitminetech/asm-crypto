@@ -5,8 +5,11 @@ namespace Crypto.Ed25519.PointMul.ARM64
 
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
-open Crypto.Poly1305.ARM64 (enter_caller reserveLocals run_append)
-open Crypto.HMACSHA256.ARM64 (enteredState frameMem savedRegister writeWords writeWords_outside)
+open Crypto.Poly1305.ARM64 (enter_caller reserveLocals reserve_locals run_append callerEnter subImm)
+open Crypto.Ed25519.PublicKey.ARM64 (observeDecoded)
+open Crypto.ChaCha20.ARM64 (execute)
+open Crypto.HMACSHA256.ARM64 (enteredState frameMem savedRegister writeWords writeWords_outside
+  decodedEvents decodedEvents_append saveCode save_code_events frameEnterEvents enter_code)
 open Crypto.Ed25519.PointEncode (PointBytes WellFormed)
 open Crypto.Ed25519.PointAdd.ARM64 (pointAt)
 open Crypto.Ed25519.PublicKey (neutralWordValue)
@@ -114,18 +117,67 @@ theorem entryHead {base : Word} (c : Invocation base) : EntryHead c.cpu (pointer
   rw [h.2.2.2.2.2.2.2, sPC, BitVec.add_assoc]
   rfl
 
+theorem observe_eq_decoded (code : List Instr) (s : State) :
+    observeDecoded code s = decodedEvents code s := by
+  induction code generalizing s with
+  | nil => rfl
+  | cons op rest ih => exact congrArg (instructionObservation op s :: ·) (ih _)
+
+def entryHeadTrace (pc sp : Word) : List InstructionObservation :=
+  frameEnterEvents pc sp 96#64 ++
+    [⟨pc + 28#64, pc + 32#64, sp - 96#64, sp - 480#64, []⟩,
+      ⟨pc + 32#64, pc + 36#64, sp - 480#64, sp - 480#64, []⟩,
+      ⟨pc + 36#64, pc + 40#64, sp - 480#64, sp - 480#64, []⟩,
+      ⟨pc + 40#64, pc + 44#64, sp - 480#64, sp - 480#64, []⟩]
+
+private theorem saveTrace {base : Word} (c : Invocation base) :
+    observeDecoded mulSave c.cpu = frameEnterEvents c.cpu.pc c.cpu.sp 96#64 ++
+      [⟨c.cpu.pc + 28#64, c.cpu.pc + 32#64, c.cpu.sp - 96#64, c.cpu.sp - 480#64, []⟩] := by
+  have aligned : (c.cpu.sp - 96#64) &&& 15#64 = 0#64 := by
+    rw [BitVec.sub_eq_add_neg]
+    exact PointAdd.ARM64.addAligned16 _ _ (beq_iff_eq.mp c.stackAligned) (by decide)
+  rw [observe_eq_decoded, mulSave, callerEnter, decodedEvents_append, save_code_events _ _ c.stackAligned aligned (saveSlots c),
+    enter_code _ _ c.stackAligned aligned (saveSlots c)]
+  congr 1
+  let s := enteredState c.cpu 96#64
+  change [instructionObservation (subImm .sp .sp 384#12) s] = _
+  change [InstructionObservation.mk s.pc (execute (subImm .sp .sp 384#12) s).pc s.sp
+    (execute (subImm .sp .sp 384#12) s).sp []] = _
+  rw [reserve_locals]
+  simp only [s, enteredState, reserveLocals, State.advancePC, State.writeReg64, State.writeReg, State.setPC,
+    State.setMem, BitVec.add_assoc, BitVec.sub_sub]
+  rfl
+
+private theorem pointerTrace (s : State) :
+    observeDecoded mulPointerCode s =
+      [⟨s.pc, s.pc + 4#64, s.sp, s.sp, []⟩,
+        ⟨s.pc + 4#64, s.pc + 8#64, s.sp, s.sp, []⟩,
+        ⟨s.pc + 8#64, s.pc + 12#64, s.sp, s.sp, []⟩] := by
+  simp [observeDecoded, mulPointerCode, instructionObservation, dataAccesses, BitVec.add_assoc,
+    execute, execInstWithSvc, execLogicalShift, evalLogical, execAddSubImm, evalAddSub,
+    State.readReg64, State.writeReg64, State.readReg, State.writeReg, State.advancePC,
+    State.setPC, RegFile.read, RegFile.write]
+
 theorem entryReplay {base : Word} (c : Invocation base) :
-    ∃ events, LinkedExecution (image base) c.cpu events (pointers c.cpu) ∧ events.length = 11 := by
+    ∃ events, LinkedExecution (image base) c.cpu events (pointers c.cpu) ∧ events.length = 11 ∧ events = entryHeadTrace c.cpu.pc c.cpu.sp := by
   have live : (saved c.cpu).status = .Running := by rw [savedShape c]; exact c.running
-  obtain ⟨pre, pPath, pCount⟩ := localFragment pointMul_decodes.1
+  obtain ⟨pre, pPath, pCount, pTrace⟩ := localFragment_exact pointMul_decodes.1
     (show c.cpu.pc = base + 0#64 by rw [BitVec.add_zero]; exact c.entry) c.wrapper live
   have pc : (saved c.cpu).pc = base + 32#64 := by
     rw [savedShape c]
     change c.cpu.pc + 28#64 + 4#64 = _
     rw [c.entry, BitVec.add_assoc]
     rfl
-  obtain ⟨tail, tPath, tCount⟩ := localFragment pointMul_decodes.2.1 pc
+  obtain ⟨tail, tPath, tCount, tTrace⟩ := localFragment_exact pointMul_decodes.2.1 pc
     (pPath.keeps_code c.wrapper) ((entryHead c).live.trans c.running)
-  exact ⟨_, pPath.append tPath, by rw [List.length_append, pCount, tCount]; rfl⟩
+  refine ⟨_, pPath.append tPath, by rw [List.length_append, pCount, tCount]; rfl, ?_⟩
+  have relSP : (saved c.cpu).sp = c.cpu.sp - 480#64 := by
+    rw [savedShape c]
+    change c.cpu.sp - 96#64 - 384#64 = _
+    bv_omega
+  have relPC : (saved c.cpu).pc = c.cpu.pc + 32#64 := by rw [pc, c.entry]
+  rw [pTrace, saveTrace c, tTrace, pointerTrace, relSP, relPC]
+  simp only [BitVec.add_assoc]
+  rfl
 
 end Crypto.Ed25519.PointMul.ARM64
