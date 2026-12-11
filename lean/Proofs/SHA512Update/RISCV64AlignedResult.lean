@@ -104,11 +104,11 @@ theorem CallerMemory.aligned_result {base s message extent}
     have stable : FilledPreserves s phase := by
       intro p a b cc d
       rw [mem]
-      exact front.stable p a b cc d
+      exact c.filled_preserves active enough p a b cc d
     have bytesZero : bytes = 0 := by simp [bytes, filledBytes, empty]
     have site : TailSite base s phase message (n + bytes) residual := by
       refine ⟨cursor.trans (congrArg (base + ·) (if_pos empty)), gateCtx, gateSP, ?_, ?_, part.le,
-        small, c.filled_saved gateSP stable active⟩
+        small, c.filled_saved gateSP stable⟩
       · rw [bytesZero, Nat.add_zero]
         exact src
       · rw [remain]
@@ -165,10 +165,10 @@ theorem CallerMemory.aligned_result {base s message extent}
       have preserve := c.direct_preserves site dispatch p a b cc
       change (returned core (phase.reg 12#5).toNat).mem.cells p = _ at preserve
       rw [numbered, mem] at preserve
-      exact preserve.trans (front.stable p a b cc d)
+      exact preserve.trans (c.filled_preserves active enough p a b cc d)
     have tail : TailSite base s stage message (n + bytes) residual := by
       refine ⟨abi.pc.trans e.ret, stageCtx, stageSP, stageSource, ?_, part.le, small,
-        c.filled_saved stageSP keep active⟩
+        c.filled_saved stageSP keep⟩
       rw [stageLength]
       exact filledResidual_word s
     apply c.finish_filled tail ⟨_, prefixPath.append suffix⟩ keep active enough fit

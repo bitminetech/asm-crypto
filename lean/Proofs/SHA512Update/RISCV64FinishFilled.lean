@@ -45,14 +45,34 @@ def FilledPreserves (s stage : CPU) : Prop :=
   ∀ p, ¬ (regionSlice (stackRegion s) 0 752).Contains p →
     ¬ (regionSlice (stackRegion s) 856 8).Contains p →
     ¬ (regionSlice (contextRegion s) 0 64).Contains p →
-    ¬ (regionSlice (contextRegion s) (72 + (fill s).toNat) (refillCount s)).Contains p →
+    ¬ (regionSlice (contextRegion s) 72 128).Contains p →
     stage.mem.cells p = (described s).mem.cells p
+
+theorem CallerMemory.filled_preserves {base s message extent}
+    (c : CallerMemory base s message extent) (active : fill s ≠ 0#64)
+    (enough : 128 ≤ (fill s).toNat + message.bytes.size) :
+    FilledPreserves s (filledStage s) := by
+  let g := c.filled_result active enough
+  intro p a b h noBuffer
+  apply g.stable p a b h
+  intro inside
+  have inner : (regionSlice (regionSlice (contextRegion s) 72 128) (fill s).toNat (refillCount s)).Contains p := by
+    change (regionSlice (contextRegion s) (72 + (fill s).toNat) (refillCount s)).Contains p at inside
+    have same : regionSlice (regionSlice (contextRegion s) 72 128) (fill s).toNat (refillCount s) =
+        regionSlice (contextRegion s) (72 + (fill s).toNat) (refillCount s) := by
+      unfold regionSlice
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact same.symm ▸ inside
+  have outer := regionSlice_valid (contextRegion s) 72 128 c.context_valid (by change 200 ≤ 200; decide)
+  exact noBuffer (regionSlice_inside _ _ _ outer (by
+    change (fill s).toNat + refillCount s ≤ 128
+    exact g.total.le) p inner)
+
 
 set_option maxRecDepth 8192 in
 attribute [local irreducible] described opened filledStage in
 theorem CallerMemory.filled_saved {base s stage message extent} (c : CallerMemory base s message extent)
-    (sp : stage.reg 2#5 = s.reg 2#5 - 112#64) (stable : FilledPreserves s stage)
-    (active : fill s ≠ 0#64) :
+    (sp : stage.reg 2#5 = s.reg 2#5 - 112#64) (stable : FilledPreserves s stage) :
     ∀ i : Fin 13, stage.mem.read64 (stage.reg 2#5 + BitVec.ofNat 64 (8 * i.val)) =
       s.reg (frameSlot i.val).register := by
   intro i
@@ -77,7 +97,7 @@ theorem CallerMemory.filled_saved {base s stage message extent} (c : CallerMemor
     (fun h => regionSlices_disjoint _ _ _ _ _ c.stack_valid (by decide : 752 + 104 ≤ 856)
       (by change 864 ≤ 864; decide) p ⟨inside, h⟩)
     (fun h => noCtx (regionSlice_inside _ _ _ c.context_valid (by change 64 ≤ 200; decide) p h))
-    (fun h => noCtx (regionSlice_inside _ _ _ c.context_valid (by change _ ≤ 200; have := (c.refill_result active).endFit; omega) p h))
+    (fun h => noCtx (regionSlice_inside _ _ _ c.context_valid (by change 200 ≤ 200; decide) p h))
 
 set_option maxRecDepth 8192 in
 set_option backward.isDefEq.respectTransparency true in
@@ -131,14 +151,14 @@ theorem CallerMemory.finish_filled {base s stage message extent} (c : CallerMemo
     exact stable p (fun h => offFrame (regionSlice_inside _ _ _ c.stack_valid (by change 752 ≤ 864; decide) p h))
       (fun h => offFrame (regionSlice_inside _ _ _ c.stack_valid (by change 864 ≤ 864; decide) p h))
       (fun h => regionSlices_disjoint _ _ _ _ _ c.context_valid (by decide : 0 + 64 ≤ 64) cf p ⟨h, inCount⟩)
-      (fun h => regionSlices_disjoint _ _ _ _ _ c.context_valid (by omega : 64 + 8 ≤ 72 + (fill s).toNat)
-        (by change _ ≤ 200; omega) p ⟨inCount, h⟩)
+      (fun h => regionSlices_disjoint _ _ _ _ _ c.context_valid (by decide : 64 + 8 ≤ 72)
+        (by change 200 ≤ 200; decide) p ⟨inCount, h⟩)
   have keep (p : Addr) (noCtx : ¬ (contextRegion s).Contains p) (noFrame : ¬ (stackRegion s).Contains p) :
       stage.mem.cells p = s.mem.cells p :=
     (stable p (fun h => noFrame (regionSlice_inside _ _ _ c.stack_valid (by change 752 ≤ 864; decide) p h))
       (fun h => noFrame (regionSlice_inside _ _ _ c.stack_valid (by change 864 ≤ 864; decide) p h))
       (fun h => noCtx (regionSlice_inside _ _ _ c.context_valid (by change 64 ≤ 200; decide) p h))
-      (fun h => noCtx (regionSlice_inside _ _ _ c.context_valid (by change _ ≤ 200; omega) p h))).trans
+      (fun h => noCtx (regionSlice_inside _ _ _ c.context_valid (by change 200 ≤ 200; decide) p h))).trans
         (described_cells c.opening p (c.save_gap p noFrame) (c.count_gap p noCtx))
   exact c.complete_tail site replay fit (.inl ref.2.1) index (c.filled_partition active enough) chainEq counted keep
 
