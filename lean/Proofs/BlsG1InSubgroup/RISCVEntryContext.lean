@@ -78,6 +78,7 @@ theorem EntryContext.retire {base : Addr} {s : CPU}
     ∃ n out, MixedRun env tick m s (inputEvents s) n out ∧
       FieldContext base s out env n ∧ SystemRegistersAgree m n ∧
       out.pc = base + 60#64 ∧ out.reg 18#5 = s.reg 11#5 ∧
+      out.reg 3#5 = s.reg 3#5 ∧ out.reg 4#5 = s.reg 4#5 ∧
       out.reg 19#5 = boolWord
         ((Probe.inputZ.scanned (runDecoded (wrapperSpan 0 16) s)).reg 5#5 == 0) ∧
       (∀ a, (scopeAt base s).protected a → ¬(fullStack s).Contains a → out.mem.cells a = s.mem.cells a) ∧
@@ -110,7 +111,8 @@ theorem EntryContext.retire {base : Addr} {s : CPU}
     have held := Crypto.ARM64.Imported.caller_region_contains_offset
       (Crypto.BlsFpAdd.RISCV64.Standard.codeRegion (sumBase base)) context.sum.codeValid j hj
     exact .inl (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl held))))))))) context.sum.codeApart
-  refine ⟨n,out,run,?_,system,next,destination,mark,frame,access⟩
+  obtain ⟨gp,tp⟩ := input_ambient_platform agreement
+  refine ⟨n,out,run,?_,system,next,destination,gp,tp,mark,frame,access⟩
   exact ⟨memory,saved,wrapper,context.wrapperValid,context.wrapperApart,product,
     context.product.after_cells frame product,sum,context.sum.after_cells frame sum,
     context.ram,context.board.of_system system,view⟩

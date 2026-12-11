@@ -87,6 +87,21 @@ theorem input_ambient_infinity {s out : CPU} {p : G1 Fp}
   rw [scan, addr, Crypto.BlsG1Add.zero_reduce, eq, Crypto.BlsG1InSubgroup.encoded_zero]
   rfl
 
+theorem input_ambient_platform {base : Addr} {s out : CPU}
+    (agreement : BorrowAgreement (scopeAt base s).protected (inputMarked s) out) :
+    out.reg 3#5 = s.reg 3#5 ∧ out.reg 4#5 = s.reg 4#5 := by
+  let capture := runDecoded (wrapperSpan 0 16) s
+  let scanned := Probe.inputZ.scanned capture
+  have checked : keeps (wrapperSpan 0 16) [3#5,4#5] = true := by decide +kernel
+  have one (r : Crypto.RISCV64.Reg) (held : r ∈ ([3#5,4#5] : List Crypto.RISCV64.Reg))
+      (keep : r ∈ wrapperRetained) (mark : r ≠ 19#5) : out.reg r = s.reg r := by
+    have actual : out.reg r = (inputMarked s).reg r := by
+      unfold CPU.reg
+      rw [agreement.registers]
+    exact actual.trans ((input_marker_retains scanned r keep mark).trans
+      ((Probe.inputZ.retains capture r keep).trans (keeps_regs checked s r held)))
+  exact ⟨one 3 (by decide) (by decide) (by decide),one 4 (by decide) (by decide) (by decide)⟩
+
 #print axioms point_values
 #print axioms input_ambient_facts
 #print axioms input_ambient_infinity
