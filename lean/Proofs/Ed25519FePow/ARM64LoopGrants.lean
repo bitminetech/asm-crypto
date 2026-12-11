@@ -176,11 +176,15 @@ theorem round_ready {base : Word} {c : Call base} {s : State} {i : Fin 255} {e :
   have stack := start.stack.transport (path.trans probe) (after_probe_stack s square)
   exact ⟨⟨square, site, bit, fun _ => stack.mulGrants false, fun _ => stack.copyGrants⟩, stack⟩
 
-theorem round_keeps_outside {base : Word} {c : Call base} {s : State} {i : Fin 255} {e : Nat}
-    (start : RoundSetup c s i e) (p : Word) (outside : ¬(stackArea c.cpu).Contains p) :
+private theorem round_keeps_cells {base : Word} {c : Call base} {s : State} {i : Fin 255} {e : Nat}
+    (start : RoundSetup c s i e) (p : Word)
+    (acc : 32 ≤ (p - (s.sp + 32#64)).toNat)
+    (temp : 32 ≤ (p - (s.sp + 64#64)).toNat)
+    (work : 64 ≤ (p - scratch s).toNat) :
     (round base s).mem.cells p = s.mem.cells p := by
-  obtain ⟨ready, stack⟩ := round_ready start
-  have square := mulOutput_keeps_outside start.stack true outside
+  obtain ⟨ready, _⟩ := round_ready start
+  have square := mulOutput_outside ready.square p temp work
+  have sp := after_probe_stack s ready.square
   have probe : (afterProbe s).mem.cells p = s.mem.cells p := by
     have mem : (afterProbe s).mem = (mulOutput true s).mem := (power_chosen _ i e ready.bit).2
     rw [mem]
@@ -194,11 +198,41 @@ theorem round_keeps_outside {base : Word} {c : Call base} {s : State} {i : Fin 2
   · rw [bit] at site
     have skip : (afterProbe s).pc ≠ base + 104#64 := by rw [site]; simp
     rw [joined, if_neg skip]
-    exact (squareCopy_outside _ (ready.copy bit) p (outside_offset stack outside 32 32 (by decide))).trans probe
+    exact (squareCopy_outside _ (ready.copy bit) p (by rw [sp]; exact acc)).trans probe
   · rw [bit] at site
     have hit : (afterProbe s).pc = base + 104#64 := site
     rw [joined, if_pos hit]
-    exact (mulOutput_keeps_outside stack false outside).trans probe
+    apply Eq.trans (mulOutput_outside (ready.product bit) p ?_ ?_) probe
+    · change 32 ≤ (p - ((afterProbe s).sp + 32#64)).toNat
+      rwa [sp]
+    · change 64 ≤ (p - ((afterProbe s).sp - 64#64)).toNat
+      rw [sp]
+      exact work
+
+theorem round_keeps_outside {base : Word} {c : Call base} {s : State} {i : Fin 255} {e : Nat}
+    (start : RoundSetup c s i e) (p : Word) (outside : ¬(stackArea c.cpu).Contains p) :
+    (round base s).mem.cells p = s.mem.cells p :=
+  round_keeps_cells start p (outside_offset start.stack outside 32 32 (by decide))
+    (outside_offset start.stack outside 64 32 (by decide)) (outside_scratch start.stack outside)
+
+theorem round_keeps_frame {base : Word} {c : Call base} {s : State} {i : Fin 255} {e : Nat}
+    (start : RoundSetup c s i e) (j : Fin 96) :
+    let p := c.cpu.sp - 96#64 + BitVec.ofNat 64 j.val
+    (round base s).mem.cells p = s.mem.cells p := by
+  have atFrame : c.cpu.sp - 96#64 = s.sp + 96#64 := by rw [start.stack.position]; bv_omega
+  dsimp only
+  rw [atFrame]
+  apply round_keeps_cells start
+  · have delta (x o : Word) : x + 96#64 + o - (x + 32#64) = 64#64 + o := by bv_omega
+    rw [delta]
+    exact (show ∀ k : Fin 96, 32 ≤ (64#64 + BitVec.ofNat 64 k.val).toNat from by decide +kernel) j
+  · have delta (x o : Word) : x + 96#64 + o - (x + 64#64) = 32#64 + o := by bv_omega
+    rw [delta]
+    exact (show ∀ k : Fin 96, 32 ≤ (32#64 + BitVec.ofNat 64 k.val).toNat from by decide +kernel) j
+  · have delta (x o : Word) : x + 96#64 + o - (x - 64#64) = 160#64 + o := by bv_omega
+    change 64 ≤ (s.sp + 96#64 + _ - (s.sp - 64#64)).toNat
+    rw [delta]
+    exact (show ∀ k : Fin 96, 64 ≤ (160#64 + BitVec.ofNat 64 k.val).toNat from by decide +kernel) j
 
 structure RoundResult {base : Word} (c : Call base) (s : State) (i : Fin 255) (e : Nat) : Prop where
   path : Path base s (round base s)
@@ -303,18 +337,28 @@ private theorem iterate_keeps_outside {base : Word} {c : Call base} {s : State} 
 
 def finished {base : Word} (c : Call base) := iterate base (seeded c.cpu) 255
 
-structure BodyRun {base : Word} (c : Call base) : Prop where
-  path : Path base c.cpu (finished c)
-  instruction : (finished c).pc = base + 148#64
-  stack : RoundStack c (finished c)
-  target : (finished c).readReg64 .x19 = (outputArea c.cpu).base
-  exactAccumulator : accumulator (finished c) = foldedReference (fieldAt c.cpu (inputArea c.cpu).base) (exponent c.cpu)
-  result : RepresentsPower (fieldAt c.cpu (inputArea c.cpu).base) (exponent c.cpu) (accumulator (finished c))
-  outside : ∀ p, ¬(stackArea c.cpu).Contains p → (finished c).mem.cells p = c.cpu.mem.cells p
+private theorem iterate_keeps_frame {base : Word} {c : Call base} {s : State} {e : Nat}
+    (init : RoundSetup c s 254 e) (j : Fin 96) (n : Nat) (bound : n ≤ 255) :
+    let p := c.cpu.sp - 96#64 + BitVec.ofNat 64 j.val
+    (iterate base s n).mem.cells p = s.mem.cells p := by
+  induction n with
+  | zero => rfl
+  | succ n ih => exact (round_keeps_frame (loop_setup init n (by omega)) j).trans (ih (by omega))
+
+structure BodyRun {base : Word} (c : Call base) (state : State) : Prop where
+  path : Path base c.cpu state
+  instruction : state.pc = base + 148#64
+  stack : RoundStack c state
+  target : state.readReg64 .x19 = (outputArea c.cpu).base
+  exactAccumulator : accumulator state = foldedReference (fieldAt c.cpu (inputArea c.cpu).base) (exponent c.cpu)
+  result : RepresentsPower (fieldAt c.cpu (inputArea c.cpu).base) (exponent c.cpu) (accumulator state)
+  outside : ∀ p, ¬(stackArea c.cpu).Contains p → state.mem.cells p = c.cpu.mem.cells p
+  frame : ∀ j : Fin 96, let p := c.cpu.sp - 96#64 + BitVec.ofNat 64 j.val
+    state.mem.cells p = (Crypto.HMACSHA256.ARM64.frameMem c.cpu 96#64).cells p
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3500000 in
-theorem body_run {base : Word} (c : Call base) : BodyRun c := by
+theorem body_run {base : Word} (c : Call base) : BodyRun c (finished c) := by
   have entry := enter_fresh c
   have initial := entry_round_setup c entry
   obtain ⟨path, site, stack⟩ := loop_complete initial
@@ -323,6 +367,7 @@ theorem body_run {base : Word} (c : Call base) : BodyRun c := by
     (fun n bound => (round_ready (loop_setup initial n bound)).1)
   rw [entry.data] at result
   exact ⟨entry.path.trans path, site, stack, target, result.1, result.2,
-    fun p outside => (iterate_keeps_outside initial p outside 255 (by decide)).trans (entry.outside p outside)⟩
+    fun p outside => (iterate_keeps_outside initial p outside 255 (by decide)).trans (entry.outside p outside),
+    fun j => (iterate_keeps_frame initial j 255 (by decide)).trans (entry.frame j)⟩
 
 end Crypto.Ed25519.FePow.ARM64

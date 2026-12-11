@@ -292,6 +292,8 @@ structure EntryRun {base : Word} (c : Call base) : Prop where
   accumulator : accumulator (seeded c.cpu) = toLE 32 1
   data : input (seeded c.cpu) = fieldAt c.cpu (inputArea c.cpu).base
   outside : ∀ p, ¬(stackArea c.cpu).Contains p → (seeded c.cpu).mem.cells p = c.cpu.mem.cells p
+  frame : ∀ j : Fin 96, let p := c.cpu.sp - 96#64 + BitVec.ofNat 64 j.val
+    (seeded c.cpu).mem.cells p = (Crypto.HMACSHA256.ARM64.frameMem c.cpu 96#64).cells p
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4500000 in
@@ -343,7 +345,7 @@ theorem enter_fresh {base : Word} (c : Call base) : EntryRun c := by
       (by decide +kernel)⟩
   have placed := setup_memory (saved c.cpu) access
   have init := setup_value (saved c.cpu) access
-  refine ⟨first.trans last, ?_, setup.2.2.1, ?_, ?_, placed.1.trans stack, init.1, ?_, ?_⟩
+  refine ⟨first.trans last, ?_, setup.2.2.1, ?_, ?_, placed.1.trans stack, init.1, ?_, ?_, ?_⟩
   · change (runDecoded powerSetup (saved c.cpu)).pc = _
     rw [setup.2.1, site, BitVec.add_assoc]
     rfl
@@ -374,5 +376,26 @@ theorem enter_fresh {base : Word} (c : Call base) : EntryRun c := by
       exact outside_slice c p apart 96 32 (by decide)
     exact (storeWords_outside _ _ _ _ storeAcc).trans
       ((storeWords_outside _ _ _ _ storeBase).trans (saved_cells c p apart))
+
+  · intro j
+    have head : c.cpu.sp - 96#64 = (saved c.cpu).sp + 96#64 := by rw [stack]; bv_omega
+    let p := c.cpu.sp - 96#64 + BitVec.ofNat 64 j.val
+    have offsets : ∀ k : Fin 96, 32 ≤ (96#64 + BitVec.ofNat 64 k.val).toNat ∧
+        32 ≤ (64#64 + BitVec.ofNat 64 k.val).toNat := by decide +kernel
+    have offBase : 32 ≤ (p - (saved c.cpu).sp).toNat := by
+      unfold p
+      rw [head]
+      have delta (x o : Word) : x + 96#64 + o - x = 96#64 + o := by bv_omega
+      rw [delta]
+      exact (offsets j).1
+    have offAcc : 32 ≤ (p - ((saved c.cpu).sp + 32#64)).toNat := by
+      unfold p
+      rw [head]
+      have delta (x o : Word) : x + 96#64 + o - (x + 32#64) = 64#64 + o := by bv_omega
+      rw [delta]
+      exact (offsets j).2
+    change (runDecoded powerSetup (saved c.cpu)).mem.cells p = _
+    rw [placed.2, storeWords_outside _ _ _ _ offAcc, storeWords_outside _ _ _ _ offBase, saved_effect c]
+    rfl
 
 end Crypto.Ed25519.FePow.ARM64
