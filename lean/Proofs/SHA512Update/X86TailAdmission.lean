@@ -30,6 +30,67 @@ structure TailSite (base : Val) (entry t : Cpu) (message : ByteList) (offset n :
   saved : ∀ i : Fin 6, t.mem.readSize .q (savedBase entry + BitVec.ofNat 64 (8 * (5 - i.val))) =
     entry.regs.get (savedReg i)
 
+theorem return_admission {base rights message extent} {entry t done : Cpu}
+    (caller : CallerMemory base rights entry message extent)
+    (pc : done.rip = base + 211#64) (text : loaded update base done) (live : done.ms = none)
+    (stack : done.regs.get .rsp = entry.regs.get .rsp - 56#64)
+    (preserved : ∀ p, ¬ (contextRegion entry).Contains p → done.mem.read p = t.mem.read p)
+    (ret : t.mem.readSize .q (entry.regs.get .rsp) = entry.mem.readSize .q (entry.regs.get .rsp))
+    (saved : ∀ i : Fin 6, t.mem.readSize .q (savedBase entry + BitVec.ofNat 64 (8 * (5 - i.val))) =
+      entry.regs.get (savedReg i)) :
+    ReturnPlacement base rights entry done := by
+  have popBase : done.regs.get .rsp + 8#64 = savedBase entry := by
+    rw [stack]
+    change _ = entry.regs.get .rsp - 48#64
+    bv_omega
+  have ra : done.regs.get .rsp + 8#64 + 48#64 = entry.regs.get .rsp := by
+    rw [popBase, savedBase, BitVec.sub_add_cancel]
+  have link : done.mem.readSize .q (done.regs.get .rsp + 8#64 + 48#64) = entry.mem.readSize .q (entry.regs.get .rsp) := by
+    rw [ra, ← ret]
+    apply read_qword
+    intro j
+    apply preserved
+    intro h
+    exact caller.contextLink _ ⟨h,
+      caller_region_contains_offset _ caller.linkValid j.val j.isLt⟩
+  have sf : 720 + 48 ≤ (frameRegion entry).bytes := by change 768 ≤ 768; decide
+  have saveValid : (saveRegion entry).Valid := save_slice entry ▸ regionSlice_valid _ _ _ caller.frameValid sf
+  have inFrame (j : Nat) (small : j < 48) :
+      (frameRegion entry).Contains (savedBase entry + BitVec.ofNat 64 j) :=
+    regionSlice_inside _ _ _ caller.frameValid sf _ (save_slice entry ▸ caller_region_contains_offset _ saveValid j small)
+  have registers (i : Fin 6) :
+      done.mem.readSize .q (done.regs.get .rsp + 8#64 + BitVec.ofNat 64 (8 * (5 - i.val))) =
+        entry.regs.get (savedReg i) := by
+    rw [popBase, ← saved i]
+    apply read_qword
+    intro j
+    apply preserved
+    intro h
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add] at h
+    exact caller.contextFrame _ ⟨h, inFrame _ (by have := i.isLt; have := j.isLt; omega)⟩
+  have read (j : Nat) (bound : j < 56) :
+      canonical (done.regs.get .rsp + 8#64 + BitVec.ofNat 64 j) = true ∧
+        rights.readable (done.regs.get .rsp + 8#64 + BitVec.ofNat 64 j) := by
+    rw [popBase]
+    by_cases small : j < 48
+    · have h := inFrame j small
+      exact ⟨caller.canonicalRegion _ (.inr (.inr h)), caller.frameRead _ h⟩
+    · have add : j = 48 + (j - 48) := by omega
+      have eq : savedBase entry + BitVec.ofNat 64 j = entry.regs.get .rsp + BitVec.ofNat 64 (j - 48) := by
+        conv => lhs; arg 2; rw [add]
+        rw [BitVec.ofNat_add, ← BitVec.add_assoc, savedBase, BitVec.sub_add_cancel]
+      rw [eq]
+      have h := caller_region_contains_offset _ caller.linkValid (j - 48) (by change j - 48 < 8; omega)
+      exact ⟨caller.canonicalRegion _ (.inl (.inr (.inl h))), caller.linkRead _ h⟩
+  have canonicalLink : canonical (done.mem.readSize .q (done.regs.get .rsp + 8#64 + 48#64)) = true := by
+    rw [link]
+    exact caller.returnCanonical
+  have restore := zeroStatusReturnGrants done rights 8#64 4 live canonicalLink read
+  have placed : RepairedUpdateAccess base rights done updateRestoreCode :=
+    fragmentPlacement_fromText (show checkedFragment seedDecode update 211 updateRestoreCode = true by decide +kernel)
+      pc text caller.image_authority restore.1 restore.2
+  exact ⟨placed, link, caller.returnCanonical, stack, registers⟩
+
 private theorem copy_args_memory (s : Cpu) (live : s.ms = none) : (tailCopyStart s).mem = s.mem := by
   unfold tailCopyStart
   simp (config := {decide := true}) [updateCopyArgsCode, step, Cpu.stopped, live, wellFormed2, Operand.isMem,
@@ -103,57 +164,7 @@ theorem tail_admission {base rights entry t message extent offset n}
       (fun h => outside (regionSlice_inside _ _ _ caller.contextValid fits p h))
     exact (congrArg (fun m : Mem => m.read p) tested.memory).trans
       ((copy.preserved p (by rw [target]; exact gap)).trans (congrArg (fun m : Mem => m.read p) (copy_args_memory t g.live)))
-  have popBase : done.regs.get .rsp + 8#64 = savedBase entry := by
-    rw [stack]
-    change _ = entry.regs.get .rsp - 48#64
-    bv_omega
-  have ra : done.regs.get .rsp + 8#64 + 48#64 = entry.regs.get .rsp := by
-    rw [popBase, savedBase, BitVec.sub_add_cancel]
-  have link : done.mem.readSize .q (done.regs.get .rsp + 8#64 + 48#64) = entry.mem.readSize .q (entry.regs.get .rsp) := by
-    rw [ra, ← g.ret]
-    apply read_qword
-    intro j
-    apply preserved
-    intro h
-    exact caller.contextLink _ ⟨h,
-      caller_region_contains_offset _ caller.linkValid j.val j.isLt⟩
-  have sf : 720 + 48 ≤ (frameRegion entry).bytes := by change 768 ≤ 768; decide
-  have saveValid : (saveRegion entry).Valid := save_slice entry ▸ regionSlice_valid _ _ _ caller.frameValid sf
-  have inFrame (j : Nat) (small : j < 48) :
-      (frameRegion entry).Contains (savedBase entry + BitVec.ofNat 64 j) :=
-    regionSlice_inside _ _ _ caller.frameValid sf _ (save_slice entry ▸ caller_region_contains_offset _ saveValid j small)
-  have registers (i : Fin 6) :
-      done.mem.readSize .q (done.regs.get .rsp + 8#64 + BitVec.ofNat 64 (8 * (5 - i.val))) =
-        entry.regs.get (savedReg i) := by
-    rw [popBase, ← g.saved i]
-    apply read_qword
-    intro j
-    apply preserved
-    intro h
-    rw [BitVec.add_assoc, ← BitVec.ofNat_add] at h
-    exact caller.contextFrame _ ⟨h, inFrame _ (by have := i.isLt; have := j.isLt; omega)⟩
-  have read (j : Nat) (bound : j < 56) :
-      canonical (done.regs.get .rsp + 8#64 + BitVec.ofNat 64 j) = true ∧
-        rights.readable (done.regs.get .rsp + 8#64 + BitVec.ofNat 64 j) := by
-    rw [popBase]
-    by_cases small : j < 48
-    · have h := inFrame j small
-      exact ⟨caller.canonicalRegion _ (.inr (.inr h)), caller.frameRead _ h⟩
-    · have add : j = 48 + (j - 48) := by omega
-      have eq : savedBase entry + BitVec.ofNat 64 j = entry.regs.get .rsp + BitVec.ofNat 64 (j - 48) := by
-        conv => lhs; arg 2; rw [add]
-        rw [BitVec.ofNat_add, ← BitVec.add_assoc, savedBase, BitVec.sub_add_cancel]
-      rw [eq]
-      have h := caller_region_contains_offset _ caller.linkValid (j - 48) (by change j - 48 < 8; omega)
-      exact ⟨caller.canonicalRegion _ (.inl (.inr (.inl h))), caller.linkRead _ h⟩
-  have canonicalLink : canonical (done.mem.readSize .q (done.regs.get .rsp + 8#64 + 48#64)) = true := by
-    rw [link]
-    exact caller.returnCanonical
-  have restore := zeroStatusReturnGrants done rights 8#64 4 loop.live canonicalLink read
-  have placed : RepairedUpdateAccess base rights done updateRestoreCode :=
-    fragmentPlacement_fromText (show checkedFragment seedDecode update 211 updateRestoreCode = true by decide +kernel)
-      loop.pc loop.text caller.image_authority restore.1 restore.2
-  exact ⟨⟨args, loop.placement.guard, loop.placement.data, loop.placement.back, placed⟩, input,
-    ⟨placed, link, caller.returnCanonical, stack, registers⟩⟩
+  have restored := return_admission caller loop.pc loop.text loop.live stack preserved g.ret g.saved
+  exact ⟨⟨args, loop.placement.guard, loop.placement.data, loop.placement.back, restored.placed⟩, input, restored⟩
 
 end Crypto.SHA512Update.X86_64
