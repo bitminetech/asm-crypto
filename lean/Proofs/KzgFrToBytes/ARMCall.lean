@@ -15,15 +15,15 @@ open Crypto.Kzg.FrMul (negInverse)
 def codeImage (base : Word) : Arm64.Program := routineImage arm64Instructions base
 def codeRegion (base : Word) : Region := ⟨base, 108⟩
 def stackRegion (s : State) : Region := ⟨s.sp - 256#64, 256⟩
-def inputRegion (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
-def outputRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
+def inputRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
+def outputRegion (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
 def canonicalRegion (base : Word) := Crypto.Kzg.FrCanonical.ARM64.codeRegion (canonicalBase base)
 def multiplyRegion (base : Word) := Crypto.Kzg.FrCanonical.ARM64.multiplyRegion (canonicalBase base)
 def constantsRegion (base : Word) := Crypto.Kzg.FrCanonical.ARM64.constantsRegion (canonicalBase base)
 
 def scope (base : Word) (s : State) : BorrowScope where
   shared p := (codeRegion base).Contains p ∨ (canonicalRegion base).Contains p ∨ (multiplyRegion base).Contains p ∨
-    (constantsRegion base).Contains p ∨ ((inputRegion s).Contains p ∧ ¬(outputRegion s).Contains p)
+    (constantsRegion base).Contains p ∨ (inputRegion s).Contains p
   exclusive p := (stackRegion s).Contains p ∨ (outputRegion s).Contains p
 
 structure Invocation (base : Word) where
@@ -48,6 +48,7 @@ structure Invocation (base : Word) where
   stackCanonical : (stackRegion cpu).Disjoint (canonicalRegion base)
   stackMultiply : (stackRegion cpu).Disjoint (multiplyRegion base)
   stackConstants : (stackRegion cpu).Disjoint (constantsRegion base)
+  outputInput : (outputRegion cpu).Disjoint (inputRegion cpu)
   stackInput : (stackRegion cpu).Disjoint (inputRegion cpu)
   stackOutput : (stackRegion cpu).Disjoint (outputRegion cpu)
   outputCode : (outputRegion cpu).Disjoint (codeRegion base)
@@ -61,7 +62,6 @@ structure Invocation (base : Word) where
   writeOutput : ∀ p, (outputRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   constantsMatch : readLimbs cpu.mem (constantsRegion base).base = modulusWords
   inverseMatch : cpu.mem.read64 ((constantsRegion base).base + 32#64) = BitVec.ofNat 64 negInverse
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 def Invocation.Environment {base : Word} (c : Invocation base) := BorrowEnvironment (scope base c.cpu) (fun _ => True)
 

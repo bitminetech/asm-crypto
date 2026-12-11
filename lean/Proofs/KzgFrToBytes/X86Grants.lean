@@ -9,17 +9,17 @@ open Crypto.Kzg.FrCanonical.X86_64 (stack locals nestedEntry window push_offset 
 open Crypto.X86_64 (Event DataByte)
 
 private theorem stack_write {base : Val} (c : Invocation base) (off width : Nat) (fits : off + width ≤ 232) :
-    Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨true, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ := by
+    Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨true, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ := by
   have valid := c.stackValid
   have owned : (ownedStack c.cpu).Valid := by
     change (wideStack c.cpu).base.toNat + 240 ≤ 2 ^ 64 at valid
     change (wideStack c.cpu).base.toNat + 232 ≤ 2 ^ 64
     omega
-  exact window true owned c.writeStack off width fits
+  exact window true owned c.serialStackWrite off width fits
 
 private theorem stack_read {base : Val} (c : Invocation base) (off width : Nat) (fits : off + width ≤ 240) :
-    Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨false, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
-  window false c.stackValid c.readStack off width fits
+    Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨false, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
+  window false c.stackValid c.serialStackRead off width fits
 
 private theorem shifted (sp : Val) (off : Nat) (inside : off ≤ 232) :
     sp - BitVec.ofNat 64 off = sp - 232#64 + BitVec.ofNat 64 (232 - off) := by
@@ -35,7 +35,7 @@ private theorem scratch_address (s : Cpu) : locals s = (wideStack s).base + 144#
 theorem Invocation.before_grants {base : Val} (c : Invocation base) {e : Event}
     (seen : e ∈ observations beforeCall c.cpu) {a : DataAccess} (member : a ∈ e.2.2)
     (p : Val) (byte : DataByte a p) : canonical p = true ∧
-      if a.write then c.authority.writable p else c.authority.readable p := by
+      if a.write then c.serialAuthority.writable p else c.serialAuthority.readable p := by
   rw [prefix_events c.cpu c.live, prefixEvents] at seen
   rcases List.mem_append.mp seen with push | other
   · obtain ⟨i, fits, atStack⟩ := push_offset saveSlots _ _ push member
@@ -47,7 +47,7 @@ theorem Invocation.before_grants {base : Val} (c : Invocation base) {e : Event}
     rcases other with rfl | rfl | rfl <;> cases member
 
 theorem Invocation.branch_grants {base : Val} (c : Invocation base) :
-    PermittedAccesses c.authority (entered c.cpu) call [⟨true, (entered c.cpu).regs.get .rsp - 8#64, 8⟩] := by
+    PermittedAccesses c.serialAuthority (entered c.cpu) call [⟨true, (entered c.cpu).regs.get .rsp - 8#64, 8⟩] := by
   have start := entry_facts c.cpu c.live
   constructor
   · rintro _ ⟨i, fit, rfl⟩
@@ -82,7 +82,7 @@ set_option maxRecDepth 16000 in
 theorem Invocation.after_grants {base : Val} (c : Invocation base) (result : ChildResult c) {e : Event}
     (seen : e ∈ observations afterCall (childFinish c)) {a : DataAccess} (member : a ∈ e.2.2)
     (p : Val) (byte : DataByte a p) : canonical p = true ∧
-      if a.write then c.authority.writable p else c.authority.readable p := by
+      if a.write then c.serialAuthority.writable p else c.serialAuthority.readable p := by
   have returned := c.child_return result
   rw [suffix_events _ (c.encoding_input result), suffixEvents,
     show stack (childFinish c) = locals c.cpu from returned.2.1, returned.1, returned.2.2.2] at seen
@@ -93,7 +93,7 @@ theorem Invocation.after_grants {base : Val} (c : Invocation base) (result : Chi
       · rw [addr, scratch_address c.cpu, BitVec.add_assoc, ← BitVec.ofNat_add] at byte ⊢
         exact stack_read c _ 8 (by omega) p byte
       · rw [addr] at byte ⊢
-        exact window true c.outputValid c.writeOutput off 8 fits p byte
+        exact window true c.outputValid c.serialOutput off 8 fits p byte
     · obtain rfl := List.mem_singleton.mp release
       cases member
   · obtain ⟨i, fits, addr⟩ := pop_offset returnSlots _ _ pops member

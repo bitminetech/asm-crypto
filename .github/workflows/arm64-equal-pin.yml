@@ -3105,7 +3105,7 @@ jobs:
           name: kzg-fr-pow-equal-checked
           path: checked/checked-equal-kzg-fr-pow.json
 
-      - name: Validate KZG big-endian scalar serialization on the seven targets
+      - name: Validate KZG big-endian scalar serialization on thirteen profiles
         if: >-
           matrix.shard == 2 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-fr-to-bytes-proofs'))
@@ -3117,6 +3117,11 @@ jobs:
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld || ! command -v ld.lld || ! command -v lld-link; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kzg-serializer-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/kzg-serializer-lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/kzg-serializer-lean"
+          tar --zstd -xf "$RUNNER_TEMP/kzg-serializer-lean.tar.zst" -C "$RUNNER_TEMP/kzg-serializer-lean" --strip-components=1
+          export PATH="$RUNNER_TEMP/kzg-serializer-lean/bin:$PATH"
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-fr-to-bytes-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-fr-to-bytes \
             --candidate candidate --evidence proof-downloads/kzg-fr-to-bytes-proof-checks --build build \

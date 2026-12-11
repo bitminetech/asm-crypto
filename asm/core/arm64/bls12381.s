@@ -5050,11 +5050,10 @@ END_FUNCTION crypto_kzg_fr_canonical
     nop
     .endr
 
-/* crypto_kzg_fr_to_bytes(bytes, a): the 32 big-endian bytes of a (blsFieldToBytes). */
+/* crypto_kzg_fr_to_bytes(a, bytes): the 32 big-endian bytes of a (blsFieldToBytes). */
 LOCAL_FUNCTION crypto_kzg_fr_to_bytes
     ENTER   0, 32
-    mov     x19, x0
-    mov     x0, x1
+    mov     x19, x1
     mov     x1, sp
     bl      crypto_kzg_fr_canonical
     ldp     x9, x10, [sp]
@@ -5391,8 +5390,8 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     mov     x2, #32
     bl      crypto_kzg_bit_reversal
     mov     x23, #0
-3:  add     x0, x19, x23, lsl #5
-    add     x1, x21, x23, lsl #5
+3:  add     x1, x19, x23, lsl #5
+    add     x0, x21, x23, lsl #5
     bl      crypto_kzg_fr_to_bytes
     add     x23, x23, #1
     cmp     x23, #8192
@@ -5619,8 +5618,8 @@ FUNCTION crypto_kzg_compute_challenge
     mov     x2, x20
     add     x3, x24, #(CC_WORK - CC_POINT)
     bl      crypto_kzg_challenge
-    mov     x0, x22
-    add     x1, x24, #(CC_FR - CC_POINT)
+    mov     x1, x22
+    add     x0, x24, #(CC_FR - CC_POINT)
     bl      crypto_kzg_fr_to_bytes
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0
@@ -6136,7 +6135,7 @@ FUNCTION crypto_kzg_compute_kzg_proof
     add     x5, x26, #(KP_Y - KP_Z)
     bl      crypto_kzg_proof_impl
     G2      crypto_bls_g1_compress, x26, (KP_POINT - KP_Z), x23, 0
-    C2      crypto_kzg_fr_to_bytes, x24, 0, x26, (KP_Y - KP_Z)
+    C2      crypto_kzg_fr_to_bytes, x26, (KP_Y - KP_Z), x24, 0
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0
 8:  mov     x0, #CRYPTO_BUFFER_TOO_SMALL
@@ -6405,13 +6404,13 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     stp     x10, x11, [x28, #16]
     ldp     x10, x11, [x9, #32]
     stp     x10, x11, [x28, #32]
-    add     x0, x28, #48
+    add     x1, x28, #48
     ldr     x9, [sp, #VBS_ZS]
-    add     x1, x9, x26, lsl #5
+    add     x0, x9, x26, lsl #5
     bl      crypto_kzg_fr_to_bytes
-    add     x0, x28, #80
+    add     x1, x28, #80
     ldr     x9, [sp, #VBS_YS]
-    add     x1, x9, x26, lsl #5
+    add     x0, x9, x26, lsl #5
     bl      crypto_kzg_fr_to_bytes
     mov     x9, #48
     madd    x9, x26, x9, x22
@@ -6901,7 +6900,7 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     add     x2, x24, #VQ_PTRS               /* the data, after the m addresses */
     add     x2, x2, x26, lsl #3
     bl      crypto_kzg_cell_challenge
-    C2      crypto_kzg_fr_to_bytes, x25, 0, x24, VQ_FR
+    C2      crypto_kzg_fr_to_bytes, x24, VQ_FR, x25, 0
     mov     x0, #CRYPTO_OK
 9:  LEAVE   0
 8:  mov     x0, #CRYPTO_BUFFER_TOO_SMALL

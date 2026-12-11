@@ -4054,11 +4054,10 @@ END_FUNCTION crypto_kzg_fr_canonical
     c.nop
     .endr
 
-/* crypto_kzg_fr_to_bytes(bytes, a): the 32 big-endian bytes of a (blsFieldToBytes). */
+/* crypto_kzg_fr_to_bytes(a, bytes): the 32 big-endian bytes of a (blsFieldToBytes). */
 LOCAL_FUNCTION crypto_kzg_fr_to_bytes
     ENTER   32
-    mv      s1, a0
-    mv      a0, a1
+    mv      s1, a1
     mv      a1, sp
     call    crypto_kzg_fr_canonical
     .irp i, 0, 1, 2, 3
@@ -4427,9 +4426,9 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     li      a2, 32
     call    crypto_kzg_bit_reversal
     li      s5, 0
-1:  slli    a1, s5, 5
-    add     a0, s1, a1
-    add     a1, s3, a1
+1:  slli    a0, s5, 5
+    add     a1, s1, a0
+    add     a0, s3, a0
     call    crypto_kzg_fr_to_bytes
     addi    s5, s5, 1
     li      t0, 8192
@@ -4650,7 +4649,7 @@ FUNCTION crypto_kzg_compute_challenge
     li      t0, CC_WORK
     add     a3, s5, t0
     call    crypto_kzg_challenge
-    C2      crypto_kzg_fr_to_bytes, s4, 0, s5, CC_FR
+    C2      crypto_kzg_fr_to_bytes, s5, CC_FR, s4, 0
     li      a0, CRYPTO_OK
 9:  LEAVE   0
 7:  li      a0, CRYPTO_BUFFER_TOO_SMALL
@@ -5202,7 +5201,7 @@ FUNCTION crypto_kzg_compute_kzg_proof
     addi    a5, s8, (KP_Y - KP_Z)
     call    crypto_kzg_proof_impl
     G2      crypto_bls_g1_compress, s8, (KP_POINT - KP_Z), s5, 0
-    C2      crypto_kzg_fr_to_bytes, s6, 0, s8, (KP_Y - KP_Z)
+    C2      crypto_kzg_fr_to_bytes, s8, (KP_Y - KP_Z), s6, 0
     li      a0, CRYPTO_OK
 9:  LEAVE   0
 8:  li      a0, CRYPTO_BUFFER_TOO_SMALL
@@ -5473,15 +5472,15 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     add     a4, s3, a4
     li      a5, 48
     COPY_BYTES s8, a4, a5
-    mv      a0, s8
+    mv      a1, s8
     ld      a7, VBS_SIZE - 8(sp)
-    slli    a1, a7, 5
-    add     a1, s11, a1
+    slli    a0, a7, 5
+    add     a0, s11, a0
     call    crypto_kzg_fr_to_bytes
-    addi    a0, s8, 32
+    addi    a1, s8, 32
     ld      a7, VBS_SIZE - 8(sp)
-    slli    a1, a7, 5
-    add     a1, s0, a1
+    slli    a0, a7, 5
+    add     a0, s0, a0
     call    crypto_kzg_fr_to_bytes
     addi    s8, s8, 64
     ld      a7, VBS_SIZE - 8(sp)
@@ -5984,7 +5983,7 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     slli    t0, s8, 3
     add     a2, a2, t0
     call    crypto_kzg_cell_challenge
-    C2      crypto_kzg_fr_to_bytes, s7, 0, s6, VQ_FR
+    C2      crypto_kzg_fr_to_bytes, s6, VQ_FR, s7, 0
     li      a0, CRYPTO_OK
 9:  LEAVE   0
 8:  li      a0, CRYPTO_BUFFER_TOO_SMALL

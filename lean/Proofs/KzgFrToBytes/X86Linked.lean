@@ -32,7 +32,7 @@ def Image.observes : Image → Cpu → Instr → Option (List DataAccess)
 
 inductive Form : Image → Instr → Prop where
   | scalar {i : Instr} : ScalarLeaf i → Form .wrapper i
-  | bswap : Form .wrapper ⟨.bswap .q .rax, 3⟩
+  | bswap : Form .wrapper ⟨.bswap .q .rcx, 3⟩
   | branch (disp : Val) : Form .wrapper ⟨.call (.rel disp), 5⟩
   | child {r : Crypto.Kzg.FrCanonical.X86_64.Image} {i : Instr} :
       Crypto.Kzg.FrCanonical.X86_64.LinkedForm r i → Form (.child r) i

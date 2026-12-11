@@ -1066,54 +1066,60 @@ The reference encodes `Fr.val (FrInverse.decode a)` as 32 little-endian bytes. T
 
 ## Function `crypto_kzg_fr_to_bytes`
 
-Writes a as 32 big-endian bytes (`blsFieldToBytes`).
+Writes the pinned EthLib scalar encoding in 32 big-endian bytes.
 
 ### Signature
 
 ```
-crypto_kzg_fr_to_bytes(bytes, a) -> nothing
+crypto_kzg_fr_to_bytes(a, bytes) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
+| `a` | input | 32 little-endian bytes representing an unsigned 256-bit integer |
 | `bytes` | output | `KzgFieldElement` |
-| `a` | input | `FrElement` |
+
+### Returns
+
+- `CRYPTO_OK` as a full 64-bit register value.
+
+### Caller must
+
+- Lend eight-byte-aligned readable input and a disjoint writable 32-byte output.
+- Lend a separate, readable and writable stack with platform ABI alignment.
+- Keep writable storage disjoint from linked code, constants, and the incoming x86-64 return slot.
 
 ### Function does
 
-- Writes the value from `crypto_kzg_fr_canonical`, most significant byte first.
+- Calls `crypto_kzg_fr_canonical` to decode the input by the inverse Montgomery radix modulo the Fr modulus.
+- Writes exactly the bytes from EthLib `Fr.toBytesBE` of the decoded scalar, including for noncanonical inputs.
+- Preserves the input. The instruction and memory address traces depend only on public placement and return linkage.
 
 ### Function never
 
-- Writes more than `bytes` and its own stack.
+- Writes outside the output and private stack.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Peak writable stack is 232 bytes on x86-64, 256 bytes on ARM64, and 368 bytes on RV64. The incoming x86-64 return slot adds eight readable bytes.
+
+### Reference
+
+- [Pinned EthLib Fr encoding](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Fr.lean)
+- [Lean reference and byte layout](../../lean/Reference/KzgFrToBytes.lean)
+### Proofs
+
+- `equal` checks the bytes, full status, call frame, and paired public traces for the linked serializer and both scalar callees. RV64 checks scheduled Sail execution and CPU and system register agreement. [Pinned typed statement](../../tests/runner/lean/ExpectedKzgFrToBytes.lean)
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_fr_to_bytes`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `bytes`, `a`.
-
-### Reference and proof
-
-- [Lean scalar serialization reference](../../lean/Reference/KzgFrToBytes.lean).
-- [ARM64 equal statement](../../lean/Proofs/KzgFrToBytes/ARMEqual.lean).
-- [x86-64 equal statement](../../lean/Proofs/KzgFrToBytes/X86Equal.lean).
-- [RV64 equal statement](../../lean/Proofs/KzgFrToBytes/RISCVEqual.lean).
-
-The proof covers every 32-byte little-endian Montgomery representative.
-It checks the linked canonical conversion and Montgomery multiplication
-before serializing the result as 32 big-endian bytes. The input may overlap
-the output. The private stack below the entry pointer spans 256 bytes on
-ARM64, 232 bytes on x86-64, and 368 bytes on RV64. The x86-64 call also
-lends its 8-byte return slot.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `a`, `bytes`.
 
 ## Function `crypto_kzg_roots_of_unity`
 

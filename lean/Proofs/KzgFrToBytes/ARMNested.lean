@@ -114,6 +114,9 @@ def Invocation.child {base : Word} (c : Invocation base) : Crypto.Kzg.FrCanonica
   outputValid := by rw [output_pointer]; exact scratch_valid c
   multiplyValid := c.multiplyValid
   constantsValid := c.constantsValid
+  outputInput := by
+    rw [input_pointer, output_pointer]
+    exact fun p ⟨a,b⟩ => c.stackInput p ⟨scratch_in_stack c p a, b⟩
   stackInput := by rw [input_pointer]; exact fun p ⟨a, b⟩ => c.stackInput p ⟨nested_in_stack c p a, b⟩
   stackOutput := by rw [output_pointer]; exact nested_scratch_disjoint c
   stackCode := fun p ⟨a, b⟩ => c.stackCanonical p ⟨nested_in_stack c p a, b⟩

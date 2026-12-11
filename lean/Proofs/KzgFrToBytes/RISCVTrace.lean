@@ -23,8 +23,8 @@ private theorem entry_trace {base : Addr} {a b : Invocation base} (same : SamePu
     · exact (Crypto.RISCV64.reg_zero a.cpu).trans (Crypto.RISCV64.reg_zero b.cpu).symm
     · exact same.2.2.2
     · exact same.1
-    · exact same.2.2.1
     · exact same.2.1
+    · exact same.2.2.1
   exact (public_path cert start).1
 
 private theorem observations_append (a b : List Op) (s : CPU) :

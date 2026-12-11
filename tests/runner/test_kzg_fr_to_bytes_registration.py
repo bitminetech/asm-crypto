@@ -20,7 +20,7 @@ CALLER = "crypto_kzg_recover_cells_and_kzg_proofs"
 class KzgFrToBytesRegistrationTests(unittest.TestCase):
     def test_ci_runs_the_registered_proof(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
-        job = ci.split("  kzg-fr-to-bytes-proofs:\n", 1)[1].split("\n  kzg-fr-from-u64-proofs:", 1)[0]
+        job = ci.split("  kzg-fr-to-bytes-proofs:\n", 1)[1].split("\n  kzg-fr-from-bytes-proofs:", 1)[0]
         self.assertIn("tests/runner/check_kzg_fr_to_bytes_supporting_proofs.sh", job)
         self.assertIn("hmac_equal.py check --kzg-fr-to-bytes", job)
         self.assertIn("vars.KZG_FR_TO_BYTES_EXPECTED_MANIFEST_B64", job)
@@ -31,13 +31,18 @@ class KzgFrToBytesRegistrationTests(unittest.TestCase):
         self.assertIn("hmac_equal.py verify --kzg-fr-to-bytes", pins)
         self.assertIn("name: kzg-fr-to-bytes-equal-checked", pins)
 
+    def test_supporting_script_checks_serializer_artifacts(self):
+        script = (ROOT / "tests/runner/check_kzg_fr_to_bytes_supporting_proofs.sh").read_text()
+        self.assertIn("tests/runner/check_kzg_fr_to_bytes_linked_images.py", script)
+        self.assertNotIn("tests/runner/check_kzg_fr_canonical_linked_images.py", script)
+
     def test_claim_matches_scope(self):
         scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["kzg_fr_to_bytes_equal"]
         self.assertEqual(KZG_FR_TO_BYTES.claims, {
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(KZG_FR_TO_BYTES.claims), 7)
+        self.assertEqual(len(KZG_FR_TO_BYTES.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))

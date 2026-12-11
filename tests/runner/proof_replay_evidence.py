@@ -457,11 +457,6 @@ RECIPES = {
         "lean/Proofs/KzgFrPow/Vectors.lean",
         "tests/runner/lean/CheckKzgFrPow.lean",
     ),
-    "kzg-fr-to-bytes": (
-        "Proofs.KzgFrToBytes",
-        "tests/runner/lean/KzgFrToBytesVectors.lean",
-        "tests/runner/lean/CheckKzgFrToBytes.lean",
-    ),
     "kzg-roots-of-unity": (
         "Proofs.KzgRootsOfUnity",
         "lean/Proofs/KzgRootsOfUnity/Vectors.lean",

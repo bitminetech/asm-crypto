@@ -12,6 +12,7 @@ open Crypto.P256.ModAdd.ARM64 (readLimbs writeLimbs)
 open EthLib.Base.ByteOrder (toLE)
 
 structure Result {base : Word} (c : Invocation base) (out : State) : Prop where
+  returnStatus : out.readReg64 .x0 = 0
   bytes : toLE 32 (readLimbs out.mem (outputRegion c.cpu).base).value =
     referenceBytes (toLE 32 (readLimbs c.cpu.mem (inputRegion c.cpu).base).value)
   returns : out.pc = c.cpu.readReg64 .lr
@@ -104,7 +105,12 @@ theorem serial_result {base : Word} {c : Invocation base} {w : Words}
     (result : Crypto.Kzg.FrCanonical.ARM64.Result c.child (childFinish c))
     (enc : EncodingFacts (childFinish c)) (returned : ReturnFacts c)
     (nested : (childFinish c).mem = nestedMemory c w) : Result c (finished c) := by
-  refine ⟨?_, returned.pc, returned.status, serial_abi result returned,
+  have encodedReg : RegisterFrame (fun r => r == 0) (childFinish c) (encoded (childFinish c)) :=
+    decoded_register_frame _ encodeCode _ (by decide +kernel)
+  have tailReg : RegisterFrame (fun r => r == 0) (encoded (childFinish c)) (finished c) :=
+    decoded_register_frame _ restore _ (by decide +kernel)
+  have status := ((encodedReg.trans tailReg).regs 0 (by decide)).trans result.returnStatus
+  refine ⟨status, ?_, returned.pc, returned.status, serial_abi result returned,
     fun p _ except => finished_frame result enc returned nested p except⟩
   rw [returned.memory, enc.memory, (c.child_return result).2.2.2, Crypto.Kzg.FrCanonical.ARM64.limbs_written, (c.child_return result).2.1]
   exact c.reference_after_encoding result

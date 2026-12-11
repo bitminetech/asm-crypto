@@ -25,7 +25,41 @@ def events {base : Val} (c : Invocation base) (start mul back : List Event) :=
 structure Path {base : Val} (c : Invocation base) (a b d : List Event) : Prop where
   child : Crypto.Kzg.FrCanonical.X86_64.Path c.child a b d
   result : ChildResult c
-  linked : LinkedReplay (family base) c.authority c.cpu (events c a b d) (finished c)
+  linked : LinkedReplay (family base) c.serialAuthority c.cpu (events c a b d) (finished c)
+
+private theorem replay_widen {base : Val} {c : Invocation base}
+    {s t : Cpu} {events : List Event} (same : c.child.authority = c.serialAuthority)
+    (run : LinkedReplay (family base) c.child.serialAuthority s events t) :
+    LinkedReplay (family base) c.serialAuthority s events t := by
+  induction run with
+  | nil => exact .nil _
+  | step live fetch form observed grants _ ih =>
+    refine .step live fetch form observed ⟨?_, ?_⟩ ih
+    · intro p h
+      exact ⟨(grants.1 p h).1, same ▸ (grants.1 p h).2.1⟩
+    · intro a member p h
+      have g := grants.2 a member p h
+      refine ⟨g.1, ?_⟩
+      cases writes : a.write
+      · exact same ▸ (show c.child.serialAuthority.readable p by simpa [writes] using g.2).1
+      · exact same ▸ (show c.child.serialAuthority.writable p by simpa [writes] using g.2).1
+
+private theorem schedule_widen {base : Val} {c : Invocation base} {env : c.Environment}
+    {tick : Nat} {s t : Cpu} {events : List Event}
+    (run : LinkedSchedule (family base) c.serialAuthority env tick s events t) :
+    LinkedSchedule (family base) c.authority env tick s events t := by
+  induction run with
+  | nil => exact .nil _ _
+  | step live fetch form observed grants _ ih =>
+    refine .step live fetch form observed ⟨?_, ?_⟩ ih
+    · intro p h
+      exact ⟨(grants.1 p h).1, (grants.1 p h).2.1⟩
+    · intro a member p h
+      have g := grants.2 a member p h
+      refine ⟨g.1, ?_⟩
+      cases writes : a.write
+      · exact (show c.serialAuthority.readable p by simpa [writes] using g.2).1
+      · exact (show c.serialAuthority.writable p by simpa [writes] using g.2).1
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 5500000 in
@@ -42,18 +76,23 @@ theorem Invocation.native_path {base : Val} (c : Invocation base) : ∃ a b d, P
     ready.pc.trans (congrArg (· + 21#64) c.pc)
   have callImage := pre.keeps_code c.wrapper_code (c.images .wrapper)
   have actual := fetch_loaded callImage site (by decide) call_decodes
-  have edge : LinkedReplay (family base) c.authority (entered c.cpu) [branchEvent c.cpu] (called c.cpu) := by
-    refine @LinkedReplay.step Image (family base) c.authority (entered c.cpu) (called c.cpu) .wrapper call [] _
+  have edge : LinkedReplay (family base) c.serialAuthority (entered c.cpu) [branchEvent c.cpu] (called c.cpu) := by
+    refine @LinkedReplay.step Image (family base) c.serialAuthority (entered c.cpu) (called c.cpu) .wrapper call [] _
       ready.live ?_ (.branch _) ?_ c.branch_grants (.nil _)
     · exact actual
     · rfl
-  have joint := (pre.append edge).append (lift_child child.linked)
+  have childRun := lift_child child.linked
+  have nested : LinkedReplay (family base) c.serialAuthority c.child.cpu
+      (a ++ [Crypto.Kzg.FrCanonical.X86_64.callEvent c.child.cpu] ++ b ++ d) (childFinish c) := by
+    exact replay_widen (show c.child.authority = c.serialAuthority from rfl) childRun
+  have joint := (pre.append edge).append nested
   have finalCode := joint.keeps_code c.wrapper_code (c.images .wrapper)
   have suffix := fragment_replay suffix_checked (c.child_return result).1 finalCode c.wrapper_code
     (fun e seen access present => c.after_grants result seen present) (c.return_facts result).live
   exact ⟨a, b, d, child, result, joint.append suffix⟩
 
 structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
+  returnStatus : out.regs.get .rax = 0
   bytes : toLE 32 (readLimbs out.mem (outputRegion c.cpu).base).value =
     referenceBytes (toLE 32 (readLimbs c.cpu.mem (inputRegion c.cpu).base).value)
   pc : out.rip = c.cpu.mem.readSize .q (stack c.cpu)
@@ -69,7 +108,7 @@ private theorem transport {base : Val} {c : Invocation base} {a b d : List Event
     {memory : Mem} (held : KeepsBorrowed (scope base c.cpu) (finished c).mem.read memory.read) :
     Result c {(finished c) with mem := memory} := by
   have ret := c.return_facts path.result
-  refine ⟨?_, ret.pc, ret.stack, ret.live, ret.saved, path.linked.keeps_platform, ?_⟩
+  refine ⟨ret.returnStatus, ?_, ret.pc, ret.stack, ret.live, ret.saved, path.linked.keeps_platform, ?_⟩
   · have word (off : Nat) (fits : off + 8 ≤ 32) :
         memory.readSize .q ((outputRegion c.cpu).base + BitVec.ofNat 64 off) =
           (finished c).mem.readSize .q ((outputRegion c.cpu).base + BitVec.ofNat 64 off) := by
@@ -89,7 +128,7 @@ private theorem transport {base : Val} {c : Invocation base} {a b d : List Event
     rw [words]
     exact c.encoded_bytes path.result
   · intro p inside outside
-    exact (held p inside).trans (path.linked.keeps_unwritable p (fun writes => outside (c.permissions.write p writes)))
+    exact (held p inside).trans (path.linked.keeps_unwritable p (fun writes => outside (c.serialScope.write p writes)))
 
 def SamePublic {base : Val} (a b : Invocation base) : Prop :=
   stack a.cpu = stack b.cpu ∧ (inputRegion a.cpu).base = (inputRegion b.cpu).base ∧
@@ -139,13 +178,13 @@ private theorem run_call {base : Val} (c : Invocation base) (env : c.Environment
   have own (r : Image) (j : Nat) (within : j < byteLength r.bytes) :
       (scope base c.cpu).protected (r.address base + BitVec.ofNat 64 j) :=
     .inl (.inl ⟨r, caller_region_contains_offset _ (c.imageValid r) j within⟩)
-  obtain ⟨m, execution, same⟩ := path.linked.scheduled env c.permissions own 0 c.cpu.mem (fun _ _ => rfl)
+  obtain ⟨m, execution, same⟩ := path.linked.scheduled env c.serialScope own 0 c.cpu.mem (fun _ _ => rfl)
   have initial : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [initial] at execution
   have bound : (events c a b d).length ≤ stepBound := by
     simp only [events, List.length_append, List.length_singleton, observation_count, path.child.wrapper.event_count,
       path.child.inner.event_count, path.child.tail.event_count, stepBound, Crypto.Kzg.FrCanonical.X86_64.stepBound, Nat.le_refl]
-  exact ⟨_, a, b, d, path, execution, bound, transport path same, path.linked.borrowed_accesses c.permissions⟩
+  exact ⟨_, a, b, d, path, schedule_widen execution, bound, transport path same, path.linked.borrowed_accesses c.serialScope⟩
 
 def specification : BorrowedNative where
   State := Cpu

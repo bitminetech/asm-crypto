@@ -21,13 +21,13 @@ theorem Invocation.child_path {base : Word} (c : Invocation base) :
       ∃ w : Words, (childFinish c).mem = writeLimbs
         (Crypto.Kzg.FrCanonical.ARM64.called c.child.cpu).mem (scratchRegion c.cpu).base w := by
   have ready := Crypto.Kzg.FrCanonical.ARM64.call_ready c.child
-  obtain ⟨w, memory, value, pc, live⟩ := ready.multiply
+  obtain ⟨w, memory, value, pc, live, ok⟩ := ready.multiply
   have frame := Crypto.Kzg.FrCanonical.ARM64.return_frame ready w memory
   obtain ⟨before, body, after, path⟩ := Crypto.Kzg.FrCanonical.ARM64.actual_path c.child ready pc live frame
   have atScratch : (Crypto.Kzg.FrCanonical.ARM64.outputRegion c.child.cpu).base = (scratchRegion c.cpu).base := by
-    change (called c.cpu).readReg64 .x0 = locals c.cpu
+    change (called c.cpu).readReg64 .x1 = locals c.cpu
     exact c.call_facts.destination
-  exact ⟨before, body, after, path, Crypto.Kzg.FrCanonical.ARM64.serial_result ready w memory value live frame,
+  exact ⟨before, body, after, path, Crypto.Kzg.FrCanonical.ARM64.serial_result ready w memory value live ok frame,
     w, frame.memory.trans (memory.trans (congrArg (fun p => writeLimbs _ p w) atScratch))⟩
 
 theorem Invocation.child_return {base : Word} {c : Invocation base}
@@ -44,8 +44,8 @@ theorem Invocation.reference_after_encoding {base : Word} {c : Invocation base}
     toLE 32 (reverseWords (readLimbs (childFinish c).mem (locals c.cpu))).value =
       referenceBytes (toLE 32 (readLimbs c.cpu.mem (inputRegion c.cpu).base).value) := by
   have bytes := result.bytes
-  change toLE 32 (readLimbs (childFinish c).mem ((called c.cpu).readReg64 .x0)).value =
-    Crypto.Kzg.FrCanonical.referenceBytes (toLE 32 (readLimbs (called c.cpu).mem ((called c.cpu).readReg64 .x1)).value)
+  change toLE 32 (readLimbs (childFinish c).mem ((called c.cpu).readReg64 .x1)).value =
+    Crypto.Kzg.FrCanonical.referenceBytes (toLE 32 (readLimbs (called c.cpu).mem ((called c.cpu).readReg64 .x0)).value)
     at bytes
   rw [c.call_facts.destination, c.call_facts.input,
     c.call_facts.readBlock _ c.inputValid c.stackInput (by change 32 ≤ 32; decide)] at bytes

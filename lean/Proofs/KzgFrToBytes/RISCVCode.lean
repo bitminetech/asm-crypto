@@ -7,7 +7,7 @@ open Crypto.Poly1305.RISCV64 (Op decodeChunk)
 open Crypto.X25519.Add.RISCV64 (scalar)
 
 def beforeCall : List Op := Crypto.Kzg.FrCanonical.RISCV64.prologue ++
-  [scalar (.add 9 0 10) 2, scalar (.add 10 0 2) 2]
+  [scalar (.add 9 0 11) 2, scalar (.add 11 0 2) 2]
 
 def call : Op := .core (.core (.jal 1 (BitVec.ofInt 64 (riscvCanonicalDelta - riscvCallOffset))))
 

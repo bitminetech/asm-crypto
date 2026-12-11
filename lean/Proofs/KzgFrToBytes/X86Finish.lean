@@ -17,6 +17,7 @@ open EthLib.Base.ByteOrder (toLE)
 def finished {base : Val} (c : Invocation base) : Cpu := execute afterCall (childFinish c)
 
 structure ReturnFacts {base : Val} (c : Invocation base) : Prop where
+  returnStatus : (finished c).regs.get .rax = 0
   memory : (finished c).mem = (encoded (childFinish c)).mem
   pc : (finished c).rip = c.cpu.mem.readSize .q (stack c.cpu)
   stack : (finished c).regs.get .rsp = stack c.cpu + 8#64
@@ -139,7 +140,12 @@ theorem Invocation.return_facts {base : Val} (c : Invocation base) (result : Chi
     rw [execute_append]
     exact return_run mid 40#64 4 live (by rw [word]; exact c.returnCanonical)
   obtain ⟨sp, ip, mem⟩ := restored_stack_and_link mid 40#64 4
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> rw [shape]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [shape]
+  · have unchanged : (restoredState mid 40#64 4).regs.get .rax = mid.regs.get .rax := by
+      simp (config := {decide := true}) [restoredState, Crypto.HMACSHA256.X86_64.readyReturn,
+        Crypto.HMACSHA256.X86_64.returnSlots, Crypto.HMACSHA256.X86_64.restoreSlot,
+        Crypto.HMACSHA256.X86_64.releaseFrame, Regs.get_set_ne]
+    exact unchanged.trans (enc.statusRegister.trans result.returnStatus)
   · exact mem
   · exact ip.trans word
   · rw [sp, show 56#64 = 48#64 + 8#64 from rfl, ← BitVec.add_assoc, link]

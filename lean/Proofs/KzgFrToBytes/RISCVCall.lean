@@ -25,21 +25,27 @@ def Image.bytes : Image → List (Array UInt8)
   | .wrapper => riscvInstructions
   | .child r => r.bytes
 
+def Image.suffix : Image → Array UInt8
+  | .wrapper => riscvSuffix.toArray
+  | .child r => r.fetchSuffix
+
 def imageRegion (base : Addr) (r : Image) : Region := ⟨r.address base, byteLength r.bytes + 2⟩
 def stackRegion (s : CPU) : Region := ⟨s.reg 2#5 - 368#64, 368⟩
-def inputRegion (s : CPU) : Region := ⟨s.reg 11#5, 32⟩
-def outputRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
+def inputRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
+def outputRegion (s : CPU) : Region := ⟨s.reg 11#5, 32⟩
 def constantsRegion (base : Addr) : Region := Crypto.Kzg.FrCanonical.RISCV64.constantRegion (canonicalBase base)
 
 def scope (base : Addr) (s : CPU) : BorrowScope where
   shared p := (∃ r, (imageRegion base r).Contains p) ∨ (constantsRegion base).Contains p ∨
-    ((inputRegion s).Contains p ∧ ¬(outputRegion s).Contains p)
+    (inputRegion s).Contains p
   exclusive p := (outputRegion s).Contains p ∨ (stackRegion s).Contains p
 
 structure Invocation (base : Addr) where
   cpu : CPU
   pc : cpu.pc = base
   images : ∀ r : Image, loaded r.bytes (r.address base) cpu
+  fetchSuffix : ∀ (r : Image) (j : Fin 2),
+    cpu.mem.read8 (r.address base + BitVec.ofNat 64 (byteLength r.bytes + j.val)) = r.suffix[j.val]!.toBitVec
   imageValid : ∀ r, (imageRegion base r).Valid
   executable : ∀ r : Image, cpu.mem.canExec (r.address base) (byteLength r.bytes + 2) = true
   imageAlign : ∀ r : Image, (r.address base).toNat % 2 = 0
@@ -52,6 +58,7 @@ structure Invocation (base : Addr) where
   inputValid : (inputRegion cpu).Valid
   outputValid : (outputRegion cpu).Valid
   constantsValid : (constantsRegion base).Valid
+  outputInput : (outputRegion cpu).Disjoint (inputRegion cpu)
   stackInput : (stackRegion cpu).Disjoint (inputRegion cpu)
   stackOutput : (stackRegion cpu).Disjoint (outputRegion cpu)
   scopeSeparated : ∀ p, (scope base cpu).shared p → ¬(scope base cpu).exclusive p
@@ -62,7 +69,6 @@ structure Invocation (base : Addr) where
   writeOutput : ∀ p, (outputRegion cpu).Contains p → cpu.mem.canWrite p 1 = true
   constants : readLimbs cpu.mem (constantsRegion base).base = modulusWords
   inverse : cpu.mem.read64 ((constantsRegion base).base + 32#64) = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected

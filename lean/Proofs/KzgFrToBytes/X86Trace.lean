@@ -29,7 +29,7 @@ private theorem push_events (slots : List (GPR × Nat)) (s : Cpu) (live : s.ms =
 
 def prefixEvents (pc sp : Val) : List Event :=
   saveEvents pc sp saveSlots ++ [(pc + 10#64, stackAllocate, []),
-    (pc + 14#64, move .rbx .rdi, []), (pc + 17#64, prepare[1]!, [])]
+    (pc + 14#64, move .rbx .rsi, []), (pc + 17#64, prepare[1]!, [])]
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 3000000 in
@@ -47,7 +47,7 @@ theorem prefix_events (s : Cpu) (live : s.ms = none) :
   rw [observations_append, framed_effect _ live, split, observations_append, push_events _ _ live, pushed,
     prefixEvents]
   have entry : observations prepare (framed s) =
-      [(s.rip + 14#64, move .rbx .rdi, []), (s.rip + 17#64, prepare[1]!, [])] := by
+      [(s.rip + 14#64, move .rbx .rsi, []), (s.rip + 17#64, prepare[1]!, [])] := by
     simp only [prepare, rangeEvents, move_effect _ _ _ active, framed_pc, BitVec.add_assoc]
     rfl
   rw [entry]
@@ -64,15 +64,15 @@ def limbEvents (i : Nat) (pc sp out : Val) : List Event :=
   let storeLen := storeLength i
   let source := BitVec.ofNat 64 (8 * i)
   let dst := BitVec.ofNat 64 (8 * (3 - i))
-  [(pc, loadWord .rax .rsp source readLen, [⟨false, sp + source, 8⟩]),
+  [(pc, loadWord .rcx .rsp source readLen, [⟨false, sp + source, 8⟩]),
     (pc + BitVec.ofNat 64 readLen, swap, []),
-    (pc + BitVec.ofNat 64 (readLen + 3), saveWord .rbx dst .rax storeLen, [⟨true, out + dst, 8⟩])]
+    (pc + BitVec.ofNat 64 (readLen + 3), saveWord .rbx dst .rcx storeLen, [⟨true, out + dst, 8⟩])]
 
 set_option maxRecDepth 12000 in
 private theorem limb_events (i : Nat) (s : Cpu) (live : s.ms = none) :
     observations (encodeLimb i) s = limbEvents i s.rip (stack s) (s.regs.get .rbx) := by
-  let read := loadWord .rax .rsp (BitVec.ofNat 64 (8 * i)) (loadLength i)
-  let write := saveWord .rbx (BitVec.ofNat 64 (8 * (3 - i))) .rax (storeLength i)
+  let read := loadWord .rcx .rsp (BitVec.ofNat 64 (8 * i)) (loadLength i)
+  let write := saveWord .rbx (BitVec.ofNat 64 (8 * (3 - i))) .rcx (storeLength i)
   have loaded : (step read s).ms = none := by
     dsimp only [read]
     rw [load_word_effect _ _ _ _ _ live]

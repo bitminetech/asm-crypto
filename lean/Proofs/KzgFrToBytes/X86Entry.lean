@@ -12,7 +12,7 @@ open Crypto.Poly1305.X86_64 (execute_append move move_effect)
 open Crypto.X86_64.FieldReplay (decodeAt)
 open Crypto.Kzg.FrCanonical.X86_64 (framed framed_effect framed_memory framed_reg framed_stack framed_pc stack locals nestedEntry)
 
-def prepare : List Instr := [move .rbx .rdi, ⟨.lea .q .rdi {base := some .rsp, disp := 0#64}, 4⟩]
+def prepare : List Instr := [move .rbx .rsi, ⟨.lea .q .rsi {base := some .rsp, disp := 0#64}, 4⟩]
 def entered (s : Cpu) : Cpu := execute prepare (framed s)
 def called (s : Cpu) : Cpu := step call (entered s)
 def canonicalBase (base : Val) : Val := base + BitVec.ofInt 64 x86CanonicalDelta
@@ -25,9 +25,9 @@ theorem entry_effect (s : Cpu) (live : s.ms = none) : execute beforeCall s = ent
 
 structure EntryFacts (s : Cpu) : Prop where
   stack : (entered s).regs.get .rsp = locals s
-  source : (entered s).regs.get .rsi = s.regs.get .rsi
-  destination : (entered s).regs.get .rdi = locals s
-  savedOutput : (entered s).regs.get .rbx = s.regs.get .rdi
+  source : (entered s).regs.get .rdi = s.regs.get .rdi
+  destination : (entered s).regs.get .rsi = locals s
+  savedOutput : (entered s).regs.get .rbx = s.regs.get .rsi
   memory : (entered s).mem = pushedMemory s 6
   pc : (entered s).rip = s.rip + 21#64
   live : (entered s).ms = none
@@ -40,20 +40,20 @@ theorem entry_facts (s : Cpu) (live : s.ms = none) : EntryFacts s := by
   have active : (framed s).ms = none := by unfold framed; exact live
   have shape : (entered s) =
       {(framed s) with
-        regs := ((framed s).regs.set .rbx ((framed s).regs.get .rdi)).set .rdi ((framed s).regs.get .rsp)
+        regs := ((framed s).regs.set .rbx ((framed s).regs.get .rsi)).set .rsi ((framed s).regs.get .rsp)
         rip := (framed s).rip + 7#64} := by
     simp (config := {decide := true}) [entered, prepare, execute, move_effect, lea_stack, active,
       Regs.get_set_ne, BitVec.add_assoc]
   constructor <;> rw [shape]
-  · simp only [Regs.get_set_ne _ _ _ _ (by decide : GPR.rdi ≠ .rsp),
+  · simp only [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rsp),
       Regs.get_set_ne _ _ _ _ (by decide : GPR.rbx ≠ .rsp), framed_stack]
-  · simp only [Regs.get_set_ne _ _ _ _ (by decide : GPR.rdi ≠ .rsi),
-      Regs.get_set_ne _ _ _ _ (by decide : GPR.rbx ≠ .rsi)]
-    exact framed_reg s .rsi (by decide)
-  · change (((framed s).regs.set .rbx ((framed s).regs.get .rdi)).set .rdi
-        ((framed s).regs.get .rsp)).get .rdi = locals s
+  · simp only [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rdi),
+      Regs.get_set_ne _ _ _ _ (by decide : GPR.rbx ≠ .rdi)]
+    exact framed_reg s .rdi (by decide)
+  · change (((framed s).regs.set .rbx ((framed s).regs.get .rsi)).set .rsi
+        ((framed s).regs.get .rsp)).get .rsi = locals s
     rw [Regs.get_set_same, framed_stack]
-  · rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rdi ≠ .rbx), Regs.get_set_same, framed_reg _ _ (by decide)]
+  · rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rbx), Regs.get_set_same, framed_reg _ _ (by decide)]
   · exact framed_memory s
   · rw [framed_pc, BitVec.add_assoc]
     rfl
@@ -80,9 +80,9 @@ theorem step_call {base : Val} (s : Cpu) (site : s.rip = base + 21#64) (live : s
 
 structure CallFacts (base : Val) (s : Cpu) : Prop where
   stack : (called s).regs.get .rsp = nestedEntry s
-  source : (called s).regs.get .rsi = s.regs.get .rsi
-  destination : (called s).regs.get .rdi = locals s
-  savedOutput : (called s).regs.get .rbx = s.regs.get .rdi
+  source : (called s).regs.get .rdi = s.regs.get .rdi
+  destination : (called s).regs.get .rsi = locals s
+  savedOutput : (called s).regs.get .rbx = s.regs.get .rsi
   memory : (called s).mem = (pushedMemory s 6).writeSize .q (nestedEntry s) (continueAt base)
   pc : (called s).rip = canonicalBase base
   live : (called s).ms = none
@@ -102,8 +102,8 @@ theorem call_facts {base : Val} (s : Cpu) (pc : s.rip = base) (live : s.ms = non
   have stackSlot : locals s - 8#64 = nestedEntry s := by rw [locals, nestedEntry, BitVec.sub_sub]; rfl
   constructor <;> rw [jump]
   · rw [Regs.get_set_same, entry.stack, stackSlot]
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans entry.source
-  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans entry.destination
+  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)).trans entry.source
+  · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)).trans entry.destination
   · exact (Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rbx)).trans entry.savedOutput
   · rw [entry.memory, entry.stack, stackSlot]
   · exact entry.live

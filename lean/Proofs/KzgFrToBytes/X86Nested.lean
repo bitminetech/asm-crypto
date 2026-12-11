@@ -151,7 +151,7 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 6000000 in
 def Invocation.child {base : Val} (c : Invocation base) : Crypto.Kzg.FrCanonical.X86_64.Invocation (canonicalBase base) where
   cpu := called c.cpu
-  authority := c.authority
+  authority := c.serialAuthority
   pc := c.ready.pc
   live := c.ready.live
   code := c.loaded_after_call (.child .wrapper)
@@ -166,6 +166,9 @@ def Invocation.child {base : Val} (c : Invocation base) : Crypto.Kzg.FrCanonical
   inputValid := by rw [input_ptr]; exact c.inputValid
   outputValid := by rw [output_ptr]; exact (scratch_room c).1
   constantsValid := c.constantsValid
+  outputInput := by
+    rw [input_ptr, output_ptr]
+    exact fun p ⟨a,b⟩ => c.stackInput p ⟨owned_wide _ _ ((scratch_room c).2 p a), b⟩
   stackInput := by rw [input_ptr]; exact fun p ⟨a, b⟩ => c.stackInput p ⟨(child_room c).2 p a, b⟩
   stackOutput := by rw [output_ptr]; exact child_scratch_disjoint c
   stackConstants := fun p ⟨a, b⟩ => c.stackConstants p ⟨(child_room c).2 p a, b⟩
@@ -180,14 +183,19 @@ def Invocation.child {base : Val} (c : Invocation base) : Crypto.Kzg.FrCanonical
   outputConstants := by
     rw [output_ptr]
     exact fun p ⟨a, b⟩ => c.stackConstants p ⟨owned_wide _ _ ((scratch_room c).2 p a), b⟩
-  codeRights := c.imageRights (.child .wrapper)
-  calleeRights := c.imageRights (.child .callee)
-  codeReadOnly := c.codeReadOnly
-  readInput := by rw [input_ptr]; exact c.readInput
-  readConstants := c.readConstants
-  readStack := fun p h => c.readStack p ((child_room c).2 p h)
-  writeStack := fun p h => c.writeStack p (child_owned c p h)
-  writeOutput := by rw [output_ptr]; exact fun p h => c.writeStack p ((scratch_room c).2 p h)
+  codeRights := c.serialCode (.child .wrapper)
+  calleeRights := c.serialCode (.child .callee)
+  readInput := by
+    rw [input_ptr]
+    intro p h
+    have g := c.readInput p h
+    exact ⟨g.1, g.2, .inl (.inr (.inr (.inr h)))⟩
+  readConstants p h :=
+    let g := c.readConstants p h
+    ⟨g.1, g.2, .inl (.inr (.inl h))⟩
+  readStack := fun p h => c.serialStackRead p ((child_room c).2 p h)
+  writeStack := fun p h => c.serialStackWrite p (child_owned c p h)
+  writeOutput := by rw [output_ptr]; exact fun p h => c.serialStackWrite p ((scratch_room c).2 p h)
   returnCanonical := (congrArg canonical (child_link c)).trans c.nextCanonical
   modulusImage := by
     simp only [Crypto.Kzg.FrMul.X86_64.correctionConstants, pool_word c 0 (by decide), pool_word c 8 (by decide),

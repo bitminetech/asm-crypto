@@ -20,8 +20,8 @@ theorem bswap_eq_reverse (w : Val) : Value.bswap .q w = Arm64.rev64 w := by
     simp (config := {decide := true})
 
 theorem bswap_step (s : Cpu) (live : s.ms = none) :
-    step ⟨.bswap .q .rax, 3⟩ s =
-      {s with regs := s.regs.set .rax (Arm64.rev64 (s.regs.get .rax)), rip := s.rip + 3#64} := by
+    step ⟨.bswap .q .rcx, 3⟩ s =
+      {s with regs := s.regs.set .rcx (Arm64.rev64 (s.regs.get .rcx)), rip := s.rip + 3#64} := by
   simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setRip, Cpu.setReg, Cpu.getReg, bswap_eq_reverse]
 
 def sourceAddress (s : Cpu) (index : Nat) : Val := s.regs.get .rsp + BitVec.ofNat 64 (8 * index)
@@ -32,7 +32,7 @@ def encodedLimb (s : Cpu) (index : Nat) : Cpu :=
   let loadLength : Nat := if index = 0 then 4 else 5
   let storeLength : Nat := if index = 3 then 3 else 4
   {s with
-    regs := s.regs.set .rax word
+    regs := s.regs.set .rcx word
     mem := s.mem.writeSize .q (outputAddress s index) word
     rip := s.rip + BitVec.ofNat 64 (loadLength + 3 + storeLength)}
 

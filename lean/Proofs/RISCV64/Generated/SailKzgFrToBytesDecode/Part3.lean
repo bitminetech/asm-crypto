@@ -17,82 +17,82 @@ private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
 private theorem agrees_30 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x30 := by
   sail_decode32 (0x648b23#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x30)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x30)
 
 private theorem agrees_31 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x31 := by
   sail_decode32 (0x2d313#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x31)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x31)
 
 private theorem agrees_32 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x32 := by
   sail_decode32 (0x648ba3#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x32)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x32)
 
 private theorem agrees_33 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x33 := by
   sail_decode16 (0x62c2#16) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x33)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x33)
 
 private theorem agrees_34 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x34 := by
   sail_decode32 (0x382d313#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x34)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x34)
 
 private theorem agrees_35 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x35 := by
   sail_decode32 (0x648423#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x35)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x35)
 
 private theorem agrees_36 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x36 := by
   sail_decode32 (0x302d313#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x36)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x36)
 
 private theorem agrees_37 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x37 := by
   sail_decode32 (0x6484a3#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x37)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x37)
 
 private theorem agrees_38 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x38 := by
   sail_decode32 (0x282d313#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x38)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x38)
 
 private theorem agrees_39 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x39 := by
   sail_decode32 (0x648523#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x39)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x39)
 
 private theorem agrees_3a (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x3a := by
   sail_decode32 (0x202d313#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x3a)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x3a)
 
 private theorem agrees_3b (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x3b := by
   sail_decode32 (0x6485a3#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x3b)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x3b)
 
 private theorem agrees_3c (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x3c := by
   sail_decode32 (0x182d313#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x3c)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x3c)
 
 private theorem agrees_3d (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x3d := by
   sail_decode32 (0x648623#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x3d)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x3d)
 
 private theorem agrees_3e (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x3e := by
   sail_decode32 (0x102d313#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x3e)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x3e)
 
 private theorem agrees_3f (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions) s 0x3f := by
   sail_decode32 (0x6486a3#32) in s under profile as polyInstruction
-    agrees ((fun index => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[index]!) 0x3f)
+    agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.FrToBytes.riscvInstructions[idx]!) 0x3f)
 
 def kzgfrtobytesDecodeStarts3 : List Nat := [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f]
 

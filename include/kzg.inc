@@ -4,6 +4,7 @@
  * docs/reference/kzg-cells.md. The KZG functions are in the object of
  * bls12381.s, so that they can call its local helpers.
  * Shared status codes: CRYPTO_INVALID_ENCODING, in crypto.inc.
+ * Local scalar serialization contract: docs/reference/kzg.md#function-crypto_kzg_fr_to_bytes.
  * Local canonicalization contract: docs/reference/kzg.md#function-crypto_kzg_fr_canonical.
  */
 

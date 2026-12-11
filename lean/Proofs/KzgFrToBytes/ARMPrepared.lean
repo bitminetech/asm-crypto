@@ -12,8 +12,8 @@ open Crypto.P256.ModAdd.ARM64 (readLimbs)
 
 structure CallFacts {base : Word} (c : Invocation base) : Prop where
   stack : (called c.cpu).sp = locals c.cpu
-  destination : (called c.cpu).readReg64 .x0 = locals c.cpu
-  input : (called c.cpu).readReg64 .x1 = (inputRegion c.cpu).base
+  destination : (called c.cpu).readReg64 .x1 = locals c.cpu
+  input : (called c.cpu).readReg64 .x0 = (inputRegion c.cpu).base
   retained : (called c.cpu).readReg64 .x19 = (outputRegion c.cpu).base
   pc : (called c.cpu).pc = canonicalBase base
   link : (called c.cpu).readReg64 .lr = base + 44#64
@@ -49,7 +49,7 @@ theorem Invocation.call_facts {base : Word} (c : Invocation base) : CallFacts c 
     (congrArg (fun s => s.readReg64 (.gpr r)) branch).trans
       (Crypto.Kzg.FrCanonical.ARM64.branch_reg _ _ _ _ distinct)
   exact ⟨(congrArg State.sp branch).trans ((branch_stack _ _ _).trans entry.stack),
-    (regs 0 (by decide)).trans entry.destination, (regs 1 (by decide)).trans entry.input,
+    (regs 1 (by decide)).trans entry.destination, (regs 0 (by decide)).trans entry.input,
     (regs 19 (by decide)).trans entry.retained, (congrArg State.pc branch).trans (branch_pc _ _ _),
     (congrArg (fun s => s.readReg64 .lr) branch).trans (branch_link _ _ _),
     (congrArg State.status branch).trans ((branch_status _ _ _).trans (entry.live.trans c.live)),

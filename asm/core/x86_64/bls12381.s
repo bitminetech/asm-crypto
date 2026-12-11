@@ -3889,17 +3889,16 @@ END_FUNCTION crypto_kzg_fr_canonical
 /* Preserve the downstream constant-pool displacements. */
     .space 16, 0x90
 
-/* crypto_kzg_fr_to_bytes(bytes, a): the 32 big-endian bytes of a (blsFieldToBytes). */
+/* crypto_kzg_fr_to_bytes(a, bytes): the 32 big-endian bytes of a (blsFieldToBytes). */
 LOCAL_FUNCTION crypto_kzg_fr_to_bytes
     ENTER   RB_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rdi
+    mov     %rsi, %rbx
     lea     RB_N(%rsp), %rsi
     call    crypto_kzg_fr_canonical
     .irp i, 0, 1, 2, 3
-    mov     RB_N+8*\i(%rsp), %rax
-    bswap   %rax
-    mov     %rax, 24-8*\i(%rbx)
+    mov     RB_N+8*\i(%rsp), %rcx
+    bswap   %rcx
+    mov     %rcx, 24-8*\i(%rbx)
     .endr
     LEAVE   RB_SIZE
 END_FUNCTION crypto_kzg_fr_to_bytes
@@ -4256,10 +4255,10 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     mov     $32, %edx
     call    crypto_kzg_bit_reversal
     xor     %r14d, %r14d
-1:  mov     %r14, %rsi
-    shl     $5, %rsi
-    lea     (%rbx,%rsi), %rdi
-    add     %r12, %rsi
+1:  mov     %r14, %rdi
+    shl     $5, %rdi
+    lea     (%rbx,%rdi), %rsi
+    add     %r12, %rdi
     call    crypto_kzg_fr_to_bytes
     add     $1, %r14
     cmp     $8192, %r14
@@ -4469,7 +4468,7 @@ FUNCTION crypto_kzg_compute_challenge
     mov     %rbp, %rdx
     lea     CC_WORK(%r14), %rcx
     call    crypto_kzg_challenge
-    C2      crypto_kzg_fr_to_bytes, %r13, 0, %r14, CC_FR
+    C2      crypto_kzg_fr_to_bytes, %r14, CC_FR, %r13, 0
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   8
 7:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
@@ -5068,7 +5067,7 @@ FUNCTION crypto_kzg_compute_kzg_proof
     lea     KP_Y(%r13), %r9
     call    crypto_kzg_proof_impl
     G2      crypto_bls_g1_compress, %r13, KP_POINT, %r14, 0
-    C2      crypto_kzg_fr_to_bytes, %r15, 0, %r13, KP_Y
+    C2      crypto_kzg_fr_to_bytes, %r13, KP_Y, %r15, 0
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   8
 8:  mov     $CRYPTO_BUFFER_TOO_SMALL, %eax
@@ -5353,17 +5352,17 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     mov     VBS_P(%rsp), %rdi
     mov     $48, %ecx
     rep movsb
-    mov     VBS_I(%rsp), %rsi
-    shl     $5, %rsi
-    add     VBS_ZS(%rsp), %rsi
-    mov     VBS_P(%rsp), %rdi
-    add     $48, %rdi
+    mov     VBS_I(%rsp), %rdi
+    shl     $5, %rdi
+    add     VBS_ZS(%rsp), %rdi
+    mov     VBS_P(%rsp), %rsi
+    add     $48, %rsi
     call    crypto_kzg_fr_to_bytes
-    mov     VBS_I(%rsp), %rsi
-    shl     $5, %rsi
-    add     VBS_YS(%rsp), %rsi
-    mov     VBS_P(%rsp), %rdi
-    add     $80, %rdi
+    mov     VBS_I(%rsp), %rdi
+    shl     $5, %rdi
+    add     VBS_YS(%rsp), %rdi
+    mov     VBS_P(%rsp), %rsi
+    add     $80, %rsi
     call    crypto_kzg_fr_to_bytes
     mov     VBS_I(%rsp), %rax
     imul    $48, %rax, %rsi
@@ -5878,8 +5877,8 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     mov     VQS_M(%rsp), %rdx               /* the data, after the m addresses */
     lea     VQ_PTRS(%r15,%rdx,8), %rdx
     call    crypto_kzg_cell_challenge
-    mov     VQS_SIZE+56(%rsp), %rdi         /* challenge */
-    lea     VQ_FR(%r15), %rsi
+    mov     VQS_SIZE+56(%rsp), %rsi         /* challenge */
+    lea     VQ_FR(%r15), %rdi
     call    crypto_kzg_fr_to_bytes
     mov     $CRYPTO_OK, %eax
 9:  LEAVE   VQS_SIZE

@@ -17,7 +17,7 @@ theorem observations_append (a b : List Instr) (s : Cpu) :
     observations (a ++ b) s = observations a s ++ observations b (execute a s) :=
   rangeEvents_append a b s
 
-def swap : Instr := ⟨.bswap .q .rax, 3⟩
+def swap : Instr := ⟨.bswap .q .rcx, 3⟩
 
 def recognized (i : Instr) : Bool := decide (i = swap) || (Crypto.Poly1305.X86_64.scalarShape i.op).isSome
 
@@ -67,9 +67,9 @@ private theorem earlier_live (code : List Instr) (s : Cpu) (after : (execute cod
     | none => rfl
     | some _ => simp [step, Cpu.stopped, fault] at active
 
-theorem Invocation.wrapper_code {base : Val} (c : Invocation base) : CodeAuthority x86Instructions base c.authority :=
-  ⟨fun n fits => c.imageRights .wrapper _ (Crypto.ARM64.Imported.caller_region_contains_offset _ (c.imageValid .wrapper) n fits),
-    c.codeReadOnly⟩
+theorem Invocation.wrapper_code {base : Val} (c : Invocation base) : CodeAuthority x86Instructions base c.serialAuthority :=
+  ⟨fun n fits => c.serialCode .wrapper _ (Crypto.ARM64.Imported.caller_region_contains_offset _ (c.imageValid .wrapper) n fits),
+    c.serialReadOnly⟩
 
 set_option maxRecDepth 10000 in
 theorem fragment_replay {base : Val} {rights : Authority} {s : Cpu} {off : Nat} {ops : List Instr}

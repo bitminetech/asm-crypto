@@ -57,12 +57,13 @@ private structure PrefixFacts (s out : Cpu) (count : Nat) : Prop where
   stack : out.regs.get .rsp = s.regs.get .rsp
   output : out.regs.get .rbx = s.regs.get .rbx
   live : out.ms = s.ms
+  statusRegister : out.regs.get .rax = s.regs.get .rax
 
 set_option maxRecDepth 12000 in
 private theorem prefix_facts (s : Cpu) (input : EncodingInput s) (n : Nat) (limit : n ≤ 4) :
     PrefixFacts s (execute (encodePrefix n) s) n := by
   induction n with
-  | zero => exact ⟨rfl, rfl, rfl, rfl⟩
+  | zero => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   | succ n ih =>
     let before := execute (encodePrefix n) s
     have prev : PrefixFacts s before n := ih (by omega)
@@ -78,11 +79,13 @@ private theorem prefix_facts (s : Cpu) (input : EncodingInput s) (n : Nat) (limi
     have running := prev.live.trans input.live
     rw [split]
     refine ⟨?_, (encode_limb_rsp _ _ running).trans prev.stack,
-      (encode_limb_rbx _ _ running).trans prev.output, ?_⟩
+      (encode_limb_rbx _ _ running).trans prev.output, ?_, ?_⟩
     · rw [encode_limb_memory _ _ running, written, word, prev.memory]
       rfl
     · rw [encode_limb_effect _ _ running]
       exact prev.live
+    · rw [encode_limb_effect _ _ running]
+      simpa [encodedLimb, Regs.get_set_ne] using prev.statusRegister
 
 structure EncodingFacts (s : Cpu) : Prop where
   words : readLimbs (encoded s).mem (s.regs.get .rbx) =
@@ -90,6 +93,7 @@ structure EncodingFacts (s : Cpu) : Prop where
   stack : (encoded s).regs.get .rsp = s.regs.get .rsp
   output : (encoded s).regs.get .rbx = s.regs.get .rbx
   live : (encoded s).ms = s.ms
+  statusRegister : (encoded s).regs.get .rax = s.regs.get .rax
   frame : ∀ p, ¬(Region.mk (s.regs.get .rbx) 32).Contains p → (encoded s).mem.read p = s.mem.read p
 
 private theorem stored_at (s : Cpu) (n i : Nat) (earlier : i < n) (limit : n ≤ 4) :
@@ -115,7 +119,7 @@ theorem encoding_facts (s : Cpu) (input : EncodingInput s) : EncodingFacts s := 
   have facts : PrefixFacts s (encoded s) 4 := by
     unfold encoded
     exact prefix_facts s input 4 (by decide)
-  refine ⟨?_, facts.stack, facts.output, facts.live, ?_⟩
+  refine ⟨?_, facts.stack, facts.output, facts.live, facts.statusRegister, ?_⟩
   · rw [facts.memory]
     simp only [readLimbs, ← byteView_read64, reverseWords]
     have low := stored_at s 4 3 (by decide) (by decide)

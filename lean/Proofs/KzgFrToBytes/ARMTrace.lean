@@ -22,8 +22,8 @@ private def setupEvents (pc stack : Word) : List InstructionObservation :=
 
 private theorem setup_events (s : State) :
     decodedEvents [.addSubImm .W64 .SUB .sp .sp 32 false,
-      .logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0,
-      .addSubImm .W64 .ADD .x0 .sp 0 false] s = setupEvents s.pc s.sp := by
+      .logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0,
+      .addSubImm .W64 .ADD .x1 .sp 0 false] s = setupEvents s.pc s.sp := by
   have subtract : (Arm64.AddWithCarry64 s.sp 18446744073709551583#64 true).1 = s.sp - 32#64 :=
     addWithCarry64_sub s.sp 32#64
   simp [decodedEvents, instructionObservation, setupEvents, dataAccesses, Arm64.execInstWithSvc,

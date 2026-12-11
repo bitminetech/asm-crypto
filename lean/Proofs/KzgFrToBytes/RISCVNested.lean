@@ -15,9 +15,9 @@ open Crypto.Keccak256 (byteLength)
 
 structure CallFacts (base : Addr) (s : CPU) : Prop where
   sp : (called s).reg 2#5 = frameBase s
-  input : (called s).reg 11#5 = s.reg 11#5
-  output : (called s).reg 10#5 = frameBase s
-  retained : (called s).reg 9#5 = s.reg 10#5
+  input : (called s).reg 10#5 = s.reg 10#5
+  output : (called s).reg 11#5 = frameBase s
+  retained : (called s).reg 9#5 = s.reg 11#5
   pc : (called s).pc = canonicalBase base
   link : (called s).reg 1#5 = continueAt base
   memory : (called s).mem = frameMemory s
@@ -60,8 +60,8 @@ theorem Invocation.ready {base : Addr} (c : Invocation base) : CallFacts base c.
     rw [Crypto.RISCV64.reg_put]
     rfl
   exact ⟨(other 2 (by decide) (by decide)).trans entry.sp,
-    (other 11 (by decide) (by decide)).trans entry.source,
-    (other 10 (by decide) (by decide)).trans entry.destination,
+    (other 10 (by decide) (by decide)).trans entry.source,
+    (other 11 (by decide) (by decide)).trans entry.destination,
     (other 9 (by decide) (by decide)).trans entry.retained, (congrArg CPU.pc jump).trans (pc_update up _), link,
     (congrArg CPU.mem jump).trans ((mem_update_pc up _).trans entry.memory)⟩
 
@@ -227,6 +227,13 @@ def Invocation.child {base : Addr} (c : Invocation base) : Crypto.Kzg.FrCanonica
   cpu := called c.cpu
   pc := c.ready.pc
   image := fun r => c.loaded_after_call (.child r)
+  fetchSuffix := by
+    intro r j
+    let image := Image.child r
+    have inCode := caller_region_contains_offset _ (c.imageValid image) (byteLength image.bytes + j.val) (by change byteLength image.bytes + j.val < byteLength image.bytes + 2; have := j.isLt; omega)
+    have same := c.frame _ (fun held => c.scopeSeparated _ (.inl ⟨image, inCode⟩) (.inr (c.save_region.2 _ held)))
+    change (called c.cpu).mem.read8 (image.address base + BitVec.ofNat 64 (byteLength image.bytes + j.val)) = _
+    exact (Crypto.ARM64.Imported.read8_of_cell _ same).trans (c.fetchSuffix image j)
   imageValid := fun r => c.imageValid (.child r)
   executable := fun r => executable_after_call c (.child r)
   codeAlign := c.imageAlign (.child .canonical)
@@ -247,12 +254,15 @@ def Invocation.child {base : Addr} (c : Invocation base) : Crypto.Kzg.FrCanonica
   inputValid := child_input c ▸ c.inputValid
   outputValid := child_output c ▸ c.scratch_region.1
   constantValid := c.constantsValid
+  outputInput := by
+    rw [child_input, child_output]
+    exact fun p ⟨a,b⟩ => c.stackInput p ⟨c.scratch_region.2 p a, b⟩
   stackInput := by rw [child_input]; exact fun p ⟨h,i⟩ => c.stackInput p ⟨c.child_stack_region.2 _ h, i⟩
   stackOutput := by rw [child_output]; exact child_scratch_disjoint c
   scopeSeparated := by
     intro p shared exclusive
     have onStack := uses_stack c p exclusive
-    rcases shared with ⟨r, image⟩ | pool | ⟨input, _⟩
+    rcases shared with ⟨r, image⟩ | pool | input
     · exact c.scopeSeparated p (.inl ⟨.child r, image⟩) (.inr onStack)
     · exact pool_disjoint c p ⟨onStack, pool⟩
     · exact c.stackInput p ⟨onStack, child_input c ▸ input⟩

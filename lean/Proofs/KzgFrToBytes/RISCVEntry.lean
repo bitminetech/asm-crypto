@@ -8,10 +8,10 @@ open Crypto.Poly1305.RISCV64 (Op execute)
 open Crypto.X25519.Add.RISCV64 (scalar execute_append)
 open Crypto.Kzg.FrCanonical.RISCV64 (frameBase framed frameMemory frame_enter)
 
-def prepare : List Op := [scalar (.add 9 0 10) 2, scalar (.add 10 0 2) 2]
+def prepare : List Op := [scalar (.add 9 0 11) 2, scalar (.add 11 0 2) 2]
 
 def prepared (s : CPU) : CPU :=
-  {((s.put 9#5 (s.reg 10#5)).put 10#5 (s.reg 2#5)) with pc := s.pc + 4#64}
+  {((s.put 9#5 (s.reg 11#5)).put 11#5 (s.reg 2#5)) with pc := s.pc + 4#64}
 
 def entered (s : CPU) : CPU := prepared (framed s)
 def called (s : CPU) : CPU := call.step (entered s)
@@ -32,9 +32,9 @@ theorem entry_effect (s : CPU) : execute beforeCall s = entered s := by
 structure EntryFacts (s : CPU) : Prop where
   pc : (entered s).pc = s.pc + 32#64
   sp : (entered s).reg 2#5 = frameBase s
-  source : (entered s).reg 11#5 = s.reg 11#5
-  destination : (entered s).reg 10#5 = frameBase s
-  retained : (entered s).reg 9#5 = s.reg 10#5
+  source : (entered s).reg 10#5 = s.reg 10#5
+  destination : (entered s).reg 11#5 = frameBase s
+  retained : (entered s).reg 9#5 = s.reg 11#5
   memory : (entered s).mem = frameMemory s
 
 theorem entry_facts (s : CPU) : EntryFacts s := by

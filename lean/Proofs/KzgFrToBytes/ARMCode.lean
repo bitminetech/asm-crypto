@@ -9,8 +9,8 @@ open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 
 def beforeCall : List Instr := saveCode 96#64 ++
   [.addSubImm .W64 .SUB .sp .sp 32 false,
-   .logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0,
-   .addSubImm .W64 .ADD .x0 .sp 0 false]
+   .logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0,
+   .addSubImm .W64 .ADD .x1 .sp 0 false]
 
 def call : Instr := .bl (BitVec.ofInt 64 (arm64CanonicalDelta - arm64CallOffset))
 
