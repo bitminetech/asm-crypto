@@ -152,4 +152,18 @@ theorem described_replays {base s} (g : Opening base s) (d : DescriptorPlacement
     rw [view.cursor, before, start.pc, BitVec.add_assoc]
     split <;> rfl
 
+theorem described_cells {base s} (g : Opening base s) (p : Word)
+    (save : ¬ (saveArea s).Contains p)
+    (count : 8 ≤ (p - (s.readReg64 .x0 + 64#64)).toNat) :
+    (described s).mem.cells p = s.mem.cells p := by
+  have enter := opened_replays g
+  have effect := front_effect (opened s) enter.grants
+  unfold described
+  rw [effect.memory, enter.context]
+  have outside := writeWords_outside (opened s).mem (s.readReg64 .x0 + 64#64)
+    (fun _ => oldCount (opened s) + messageCount (opened s)) 1 p count
+  have same := outside.trans (enter.outside p save)
+  simpa only [Crypto.HMACSHA256.ARM64.writeWords, Nat.mul_zero, show BitVec.ofNat 64 0 = 0#64 from rfl,
+    BitVec.add_zero] using same
+
 end Crypto.SHA512Update.ARM64
