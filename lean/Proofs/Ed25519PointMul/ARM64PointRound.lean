@@ -121,4 +121,127 @@ theorem addPath {base : Word} {s : State} (pc : s.pc = base + 220#64)
     rw [BitVec.add_zero, ← output]
     exact value.valid
 
+set_option maxHeartbeats 750000 in
+set_option maxRecDepth 8192 in
+private theorem keepPoint {s out : State} {ptr : Word}
+    (keep : ∀ i : Fin 128, out.mem.cells (ptr + BitVec.ofNat 64 i.val) =
+      s.mem.cells (ptr + BitVec.ofNat 64 i.val)) : pointAt out ptr = pointAt s ptr := by
+  apply Vector.ext
+  intro i hi
+  simp only [pointAt, Vector.getElem_ofFn]
+  exact congrArg UInt8.ofBitVec (Crypto.ARM64.Imported.read8_of_cell _ (keep ⟨i, hi⟩))
+
+set_option maxHeartbeats 1200000 in
+private theorem childCoordinates {s d a : State} {point : PointBytes}
+    (stackLow : 736 ≤ s.sp.toNat) (stackHigh : s.sp.toNat + 384 ≤ 2^64)
+    (dr : ChildResult s d false) (ar : ChildResult d a true)
+    (input : pointAt s (s.sp + 256#64) = point) :
+    (fields (pointAt a (a.sp + 128#64))).point = Crypto.Ed25519.PublicKey.double (fields (pointAt s s.sp)).point ∧
+    (fields (pointAt a a.sp)).point =
+      Crypto.Ed25519.PublicKey.add (fields (pointAt a (a.sp + 128#64))).point (fields point).point := by
+  have dInput : pointAt d (d.sp + 256#64) = point := by
+    as_aux_lemma =>
+      rw [dr.sp, ← input]
+      apply keepPoint
+      intro k
+      apply dr.outside
+      · change ¬(Region.Contains ⟨s.sp - 544#64, 544⟩ (s.sp + 256#64 + BitVec.ofNat 64 k.val))
+        unfold Region.Contains
+        have lo : (544#64 : Word) ≤ s.sp := by change 544 ≤ s.sp.toNat; omega
+        rw [BitVec.toNat_sub_of_le lo, BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat]
+        norm_num only [BitVec.toNat_ofNat]
+        have h := k.isLt
+        omega
+      · change ¬(Region.Contains ⟨s.sp + 128#64, 128⟩ (s.sp + 256#64 + BitVec.ofNat 64 k.val))
+        unfold Region.Contains
+        rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat]
+        norm_num only [BitVec.toNat_ofNat]
+        have h := k.isLt
+        omega
+  have aDouble : pointAt a (a.sp + 128#64) = pointAt d (d.sp + 128#64) := by
+    as_aux_lemma =>
+      rw [ar.sp]
+      apply keepPoint
+      intro k
+      apply ar.outside
+      · change ¬(Region.Contains ⟨d.sp - 736#64, 736⟩ (d.sp + 128#64 + BitVec.ofNat 64 k.val))
+        rw [dr.sp]
+        unfold Region.Contains
+        have lo : (736#64 : Word) ≤ s.sp := stackLow
+        rw [BitVec.toNat_sub_of_le lo, BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat]
+        norm_num only [BitVec.toNat_ofNat]
+        have h := k.isLt
+        omega
+      · change ¬(Region.Contains ⟨d.sp + 0#64, 128⟩ (d.sp + 128#64 + BitVec.ofNat 64 k.val))
+        rw [dr.sp, BitVec.add_zero]
+        unfold Region.Contains
+        rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat]
+        norm_num only [BitVec.toNat_ofNat]
+        have h := k.isLt
+        omega
+  have doubled := dr.coords
+  change (fields (pointAt d (s.sp + 128#64))).point =
+    Crypto.Ed25519.PublicKey.double (fields (pointAt s s.sp)).point at doubled
+  have mid : pointAt d (d.sp + 128#64) = pointAt d (s.sp + 128#64) :=
+    congrArg (fun sp => pointAt d (sp + 128#64)) dr.sp
+  have added := ar.coords
+  change (fields (pointAt a (d.sp + 0#64))).point =
+    Crypto.Ed25519.PublicKey.add (fields (pointAt d (d.sp + 128#64))).point
+      (fields (pointAt d (d.sp + 256#64))).point at added
+  constructor
+  · exact (congrArg (fun p : PointBytes => (fields p).point) (aDouble.trans mid)).trans doubled
+  · calc
+      _ = (fields (pointAt a (d.sp + 0#64))).point :=
+        congrArg (fun sp : Word => (fields (pointAt a sp)).point)
+          (ar.sp.trans (BitVec.add_zero _).symm)
+      _ = _ := added
+      _ = _ := congrArg₂ (fun l r : PointBytes => Crypto.Ed25519.PublicKey.add
+        (fields l).point (fields r).point) aDouble.symm dInput
+
+set_option maxHeartbeats 1200000 in
+/-- Two linked child calls and the native selector implement the descending
+scalar-prefix transition. Workspace admission is supplied at the call sites. -/
+theorem pointRound {base : Word} {s : State} {i : Fin 256}
+    (pc : s.pc = base + 208#64) (text : (pointMulProgram base).CodeLoaded s.mem)
+    (live : s.status = .Running) (index : s.readReg64 .x21 = BitVec.ofNat 64 i.val)
+    (stackLow : 736 ≤ s.sp.toNat) (stackHigh : s.sp.toNat + 384 ≤ 2^64)
+    (doubleInvocation : ∃ c : DoubleCall base, c.cpu = doubleEntered s)
+    (addInvocation : ∀ d, ChildResult s d false → ∃ c : AddCall base, c.cpu = addEntered d)
+    (suffixInput : ∀ d a, ChildResult s d false → ChildResult d a true →
+      a.mem.canRead (scalarAddress a) 1 = true ∧
+      SelectInput (maskReady a) (!scalarSelected a))
+    {point : PointBytes} {scalar : ScalarBytes} {good : WellFormed point}
+    (scalarKnown : ∀ d a, ChildResult s d false → ChildResult d a true →
+      scalarAt a (a.readReg64 .x20) = scalar)
+    (input : pointAt s (s.sp + 256#64) = point)
+    (previous : Prefix scalar point (pointAt s s.sp) good (255 - i.val)) :
+    ∃ out events, LinkedExecution (image base) s events out ∧ events.length ≤ 3311 ∧
+      out.sp = s.sp ∧ out.readReg64 .x21 = BitVec.ofNat 64 i.val - 1#64 ∧
+      Prefix scalar point (pointAt out out.sp) good (256 - i.val) := by
+  obtain ⟨c, enter⟩ := doubleInvocation
+  obtain ⟨d, de, dp, dn, dr⟩ := doublePath pc text live c enter
+  have dpc : d.pc = base + 220#64 := by rw [dr.pc, pc, BitVec.add_assoc]; rfl
+  obtain ⟨c, enter⟩ := addInvocation d dr
+  obtain ⟨a, ae, ap, an, ar⟩ := addPath dpc (dp.keeps_code text) dr.status c enter
+  have apc : a.pc = base + 236#64 := by rw [ar.pc, dpc, BitVec.add_assoc]; rfl
+  have asp : a.sp = s.sp := ar.sp.trans dr.sp
+  have ai : a.readReg64 .x21 = BitVec.ofNat 64 i.val :=
+    (ar.regs ⟨4, by decide⟩ (by decide)).trans ((dr.regs ⟨4, by decide⟩ (by decide)).trans index)
+  obtain ⟨doubled, addedResult⟩ := childCoordinates stackLow stackHigh dr ar input
+  obtain ⟨read, ready⟩ := suffixInput d a dr ar
+  obtain ⟨se, spath, sn⟩ := suffixReplay apc (ap.keeps_code (dp.keeps_code text)) ar.status read ready i ai
+  obtain ⟨outStack, outIndex, picked⟩ := localRound i ai read ready
+  have next := prefix_next (scalar := scalar) (point := point) (acc := pointAt s s.sp)
+    (doubled := pointAt a (a.sp + 128#64)) (added := pointAt a a.sp)
+    (processed := 255 - i.val) (by omega) previous doubled addedResult
+  rw [scalarKnown d a dr ar] at picked
+  rw [show 255 - (255 - i.val) = i.val by omega] at next
+  let out := afterMulLatch (selectPrefix (maskReady a) 16)
+  refine ⟨out, de ++ (ae ++ se), dp.append (ap.append spath), ?_, outStack.trans asp, outIndex, ?_⟩
+  · rw [List.length_append, List.length_append, sn]
+    omega
+  · rw [picked]
+    rw [show 256 - i.val = 255 - i.val + 1 by omega]
+    exact next
+
 end Crypto.Ed25519.PointMul.ARM64
