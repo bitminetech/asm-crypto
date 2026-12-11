@@ -26,10 +26,10 @@ inductive LinkedImage where
 def linkedFamily (adx : Bool) (base : Val) : Family LinkedImage where
   bytes
     | .wrapper => (wrapperFamily adx base).bytes ()
-    | .scalarStandard r => (Crypto.BlsG1Mul.Standard.X86_64.family (pointBase base)).bytes r
-    | .scalarADX r => (Crypto.BlsG1Mul.Standard.X86_64.ADX.family (pointBase base)).bytes r
-    | .mulStandard => (Crypto.BlsG1Double.Standard.X86_64.family 0).bytes .mul
-    | .mulADX => (Crypto.BlsG1Double.Standard.X86_64.ADX.family 0).bytes .mul
+    | .scalarStandard r => if adx then [] else (Crypto.BlsG1Mul.Standard.X86_64.family (pointBase base)).bytes r
+    | .scalarADX r => if adx then (Crypto.BlsG1Mul.Standard.X86_64.ADX.family (pointBase base)).bytes r else []
+    | .mulStandard => if adx then [] else (Crypto.BlsG1Double.Standard.X86_64.family 0).bytes .mul
+    | .mulADX => if adx then (Crypto.BlsG1Double.Standard.X86_64.ADX.family 0).bytes .mul else []
     | .add => (Crypto.BlsG1Double.Standard.X86_64.family 0).bytes .add
   address
     | .wrapper => (wrapperFamily adx base).address ()
@@ -96,40 +96,40 @@ theorem lift_wrapper {adx : Bool} {base : Val} {a : Authority} {s t : Cpu} {even
     exact LinkedReplay.step (family := linkedFamily adx base) (r := .wrapper)
       live fetched form observed grants ih
 
-theorem lift_scalarStandard {adx : Bool} {base : Val} {a : Authority} {s t : Cpu} {events : List Event}
+theorem lift_scalarStandard {base : Val} {a : Authority} {s t : Cpu} {events : List Event}
     (path : LinkedReplay (Crypto.BlsG1Mul.Standard.X86_64.family (pointBase base)) a s events t) :
-    LinkedReplay (linkedFamily adx base) a s events t := by
+    LinkedReplay (linkedFamily false base) a s events t := by
   induction path with
   | nil => exact .nil _
   | @step before after region i events data live fetched form observed grants path ih =>
-    exact LinkedReplay.step (family := linkedFamily adx base) (r := .scalarStandard region)
+    exact LinkedReplay.step (family := linkedFamily false base) (r := .scalarStandard region)
       live fetched form observed grants ih
 
-theorem lift_scalarADX {adx : Bool} {base : Val} {a : Authority} {s t : Cpu} {events : List Event}
+theorem lift_scalarADX {base : Val} {a : Authority} {s t : Cpu} {events : List Event}
     (path : LinkedReplay (Crypto.BlsG1Mul.Standard.X86_64.ADX.family (pointBase base)) a s events t) :
-    LinkedReplay (linkedFamily adx base) a s events t := by
+    LinkedReplay (linkedFamily true base) a s events t := by
   induction path with
   | nil => exact .nil _
   | @step before after region i events data live fetched form observed grants path ih =>
-    exact LinkedReplay.step (family := linkedFamily adx base) (r := .scalarADX region)
+    exact LinkedReplay.step (family := linkedFamily true base) (r := .scalarADX region)
       live fetched form observed grants ih
 
-theorem lift_mulStandard {adx : Bool} {base : Val} {a : Authority} {s t : Cpu}
+theorem lift_mulStandard {base : Val} {a : Authority} {s t : Cpu}
     {ops : List Instr} {events : List Event} (path : Crypto.BlsFpMul.X86_64.StandardCall.Replay (mulBase base) a s ops events t) :
-    LinkedReplay (linkedFamily adx base) a s events t := by
+    LinkedReplay (linkedFamily false base) a s events t := by
   induction path with
   | nil => exact .nil _
   | step live fetched form observed grants _ ih =>
-    exact LinkedReplay.step (family := linkedFamily adx base) (r := .mulStandard)
+    exact LinkedReplay.step (family := linkedFamily false base) (r := .mulStandard)
       live fetched (.mul form) observed grants ih
 
-theorem lift_mulADX {adx : Bool} {base : Val} {a : Authority} {s t : Cpu}
+theorem lift_mulADX {base : Val} {a : Authority} {s t : Cpu}
     {ops : List Instr} {events : List Event} (path : Crypto.BlsFpMul.X86_64.ADX.Replay (mulBase base) a s ops events t) :
-    LinkedReplay (linkedFamily adx base) a s events t := by
+    LinkedReplay (linkedFamily true base) a s events t := by
   induction path with
   | nil => exact .nil _
   | step live fetched form observed grants _ ih =>
-    exact LinkedReplay.step (family := linkedFamily adx base) (r := .mulADX)
+    exact LinkedReplay.step (family := linkedFamily true base) (r := .mulADX)
       live fetched (.mul form) observed grants ih
 
 theorem lift_add {adx : Bool} {base : Val} {a : Authority} {s t : Cpu}
