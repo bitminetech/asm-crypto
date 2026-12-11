@@ -1,6 +1,7 @@
 import Proofs.Ed25519FePow.X86Code
 import Proofs.Ed25519FeMul.X86Native
 import Proofs.Ed25519FeMul.X86Result
+import Proofs.X86_64.PlatformFrame
 
 namespace Crypto.Ed25519.FePow.X86_64
 
@@ -53,6 +54,32 @@ theorem mulSite_arguments (square : Bool) (s : Cpu) (live : s.ms = none) :
         (step ⟨.lea .q .rdx {base := some .rsp, disp := 64#64}, 5⟩ s)))
     constructor <;> simp (config := {decide := true}) [lea_effect, leftOffset, rightOffset, resultOffset, live,
       Regs.get_set_same, Regs.get_set_ne, BitVec.add_assoc]
+
+theorem mulSite_frame (square : Bool) (s : Cpu) (live : s.ms = none) :
+    (∀ i : Fin 6, (mulSite square s).regs.get (Crypto.X86_64.savedReg i) = s.regs.get (Crypto.X86_64.savedReg i)) ∧
+    Crypto.X86_64.platformState (mulSite square s) = Crypto.X86_64.platformState s := by
+  have ne (i : Fin 6) : Crypto.X86_64.savedReg i ≠ .rdi ∧ Crypto.X86_64.savedReg i ≠ .rsi ∧
+      Crypto.X86_64.savedReg i ≠ .rdx := by
+    have each : ∀ j : Fin 6, Crypto.X86_64.savedReg j ≠ .rdi ∧ Crypto.X86_64.savedReg j ≠ .rsi ∧
+      Crypto.X86_64.savedReg j ≠ .rdx := by decide +kernel
+    exact each i
+  cases square
+  · let t := step (Crypto.X25519.MulA24.X86_64.mov .rsi .rsp)
+      (step ⟨.lea .q .rdi {base := some .rsp, disp := 64#64}, 5⟩
+        (step ⟨.lea .q .rdx {base := some .rsp, disp := 32#64}, 5⟩ s))
+    change (∀ i : Fin 6, t.regs.get (Crypto.X86_64.savedReg i) = s.regs.get (Crypto.X86_64.savedReg i)) ∧ Crypto.X86_64.platformState t = Crypto.X86_64.platformState s
+    dsimp only [t]
+    simp only [lea_effect, step_move, live]
+    exact ⟨fun i => by rw [Regs.get_set_ne _ _ _ _ (Ne.symm (ne i).2.1), Regs.get_set_ne _ _ _ _ (Ne.symm (ne i).1),
+      Regs.get_set_ne _ _ _ _ (Ne.symm (ne i).2.2)], rfl⟩
+  · let t := step ⟨.lea .q .rsi {base := some .rsp, disp := 32#64}, 5⟩
+      (step ⟨.lea .q .rdi {base := some .rsp, disp := 32#64}, 5⟩
+        (step ⟨.lea .q .rdx {base := some .rsp, disp := 64#64}, 5⟩ s))
+    change (∀ i : Fin 6, t.regs.get (Crypto.X86_64.savedReg i) = s.regs.get (Crypto.X86_64.savedReg i)) ∧ Crypto.X86_64.platformState t = Crypto.X86_64.platformState s
+    dsimp only [t]
+    simp only [lea_effect, live]
+    exact ⟨fun i => by rw [Regs.get_set_ne _ _ _ _ (Ne.symm (ne i).2.1), Regs.get_set_ne _ _ _ _ (Ne.symm (ne i).1),
+      Regs.get_set_ne _ _ _ _ (Ne.symm (ne i).2.2)], rfl⟩
 
 theorem mulEntry_replays (square : Bool) (base : Val) (auth : Authority) (s : Cpu)
     (ready : SeedCallPlacement instructions base auth (mulSite square s) (mulCallPC square) (mulDisp square)) :
