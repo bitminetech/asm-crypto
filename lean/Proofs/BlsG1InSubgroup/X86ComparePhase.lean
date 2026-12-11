@@ -80,7 +80,7 @@ theorem x_replay {adx : Bool} {base : Val} {c : Invocation adx base} {s : Cpu} {
   have point := reg .rbx (by decide) (by decide) (by decide) (by decide) (by decide)
   have dest := reg .rbp (by decide) (by decide) (by decide) (by decide) (by decide)
   refine ⟨first.append (lift_wrapper marks),?_,⟨metadata.2.1,stack.trans pos.stack,point.trans pos.point,
-    dest.trans pos.destination,?_,?_⟩,?_⟩
+    dest.trans pos.destination,?_,?_,pos.savedArea.same_memory (metadata.1.trans scan.memory)⟩,?_⟩
   · change (execute compareMarkers mid).rip = _
     rw [metadata.2.2.1,cursor]
     change base + 421#64 + 9#64 = base + 430#64

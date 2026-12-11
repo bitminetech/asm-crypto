@@ -1,4 +1,4 @@
-import Proofs.BlsG1InSubgroup.X86Front
+import Proofs.BlsG1InSubgroup.X86SavedStack
 
 namespace Crypto.BlsG1InSubgroup.X86_64
 
@@ -79,17 +79,19 @@ structure ScalarPrefixResult {adx : Bool} {base : Val} (c : Invocation adx base)
   point : s.regs.get .rbx = c.cpu.regs.get .rdi
   destination : s.regs.get .rbp = c.cpu.regs.get .rsi
   inputInf : s.getReg .b .r12 = (frontState c.cpu).getReg .b .r12
+  savedArea : SavedRegisters c.cpu s
   result : pointValue (byteView s.mem) (s.regs.get .rsp) =
     coordinates (Crypto.BlsG1Mul.reference blsX (Crypto.BlsG1Mul.reference blsX (initialPoint c)))
 
 theorem scalar_prefix_result {adx : Bool} {base : Val} {c : Invocation adx base} {s t : Cpu}
     (front : FrontResult c)
     (first : ScalarRetirement base false (frontState c.cpu) s (initialPoint c))
-    (second : ScalarRetirement base true s t (Crypto.BlsG1Mul.reference blsX (initialPoint c))) :
+    (second : ScalarRetirement base true s t (Crypto.BlsG1Mul.reference blsX (initialPoint c)))
+    (saved : SavedRegisters c.cpu t) :
     ScalarPrefixResult c t := by
   have save (i : Fin 6) := (second.saved i).trans (first.saved i)
   refine ⟨?_,second.live,second.stack.trans (first.stack.trans front.stage.stack),
-    (save 0).trans front.stage.point,(save 1).trans front.destination,?_,?_⟩
+    (save 0).trans front.stage.point,(save 1).trans front.destination,?_,saved,?_⟩
   · rw [second.pc]
     change base + 119#64 + 5#64 = base + 124#64
     bv_omega
@@ -114,7 +116,7 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation false base)
   obtain ⟨canA,pa⟩ := first_scalar_input a frontA atA.stage
   obtain ⟨canB,pb⟩ := first_scalar_input b frontB atB.stage
   have pairedFront := front_public (a.entry.trans b.entry.symm) stack point a.live b.live
-  obtain ⟨x,y,one,pathA,pathB,resultA,resultB,_,_⟩ :=
+  obtain ⟨x,y,one,pathA,pathB,resultA,resultB,frameA,frameB⟩ :=
     retire_wrapper_pair a b frontA frontB atA.stage atB.stage
       (by rw [atA.stage.stack,atB.stage.stack,stack]) (by rw [atA.stage.point,atB.stage.point,point])
       extent ia ib fa fb _ _ canA canB pa pb a.curve b.curve
@@ -122,13 +124,16 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation false base)
   have stageB := after_first atB.stage resultB
   obtain ⟨ca,da⟩ := second_scalar_input atA.stage resultA
   obtain ⟨cb,db⟩ := second_scalar_input atB.stage resultB
-  obtain ⟨x',y',two,secondA,secondB,doneA,doneB,_,_⟩ :=
+  obtain ⟨x',y',two,secondA,secondB,doneA,doneB,frameC,frameD⟩ :=
     retire_wrapper_pair a b (frontA.append pathA) (frontB.append pathB) stageA stageB
       (by rw [stageA.stack,stageB.stack,stack]) (by rw [stageA.point,stageB.point,point])
       extent ia ib fa fb _ _ ca cb da db
       (Crypto.BlsG1Mul.reference_on_curve blsX _ a.curve) (Crypto.BlsG1Mul.reference_on_curve blsX _ b.curve)
   exact ⟨x',y',_,frontA.append (pathA.append secondA),pairedFront.symm ▸ frontB.append (pathB.append secondB),
-    scalar_prefix_result atA resultA doneA,scalar_prefix_result atB resultB doneB⟩
+    scalar_prefix_result atA resultA doneA
+      (scalar_preserves_saves stageA frameC (scalar_preserves_saves atA.stage frameA (front_saves a))),
+    scalar_prefix_result atB resultB doneB
+      (scalar_preserves_saves stageB frameD (scalar_preserves_saves atB.stage frameB (front_saves b)))⟩
 
 #print axioms scalar_prefix_pair
 
@@ -150,7 +155,7 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation true base)
   obtain ⟨canA,pa⟩ := first_scalar_input a frontA atA.stage
   obtain ⟨canB,pb⟩ := first_scalar_input b frontB atB.stage
   have pairedFront := front_public (a.entry.trans b.entry.symm) stack point a.live b.live
-  obtain ⟨x,y,one,pathA,pathB,resultA,resultB,_,_⟩ :=
+  obtain ⟨x,y,one,pathA,pathB,resultA,resultB,frameA,frameB⟩ :=
     retire_wrapper_pair a b frontA frontB atA.stage atB.stage
       (by rw [atA.stage.stack,atB.stage.stack,stack]) (by rw [atA.stage.point,atB.stage.point,point])
       extent ia ib fa fb _ _ canA canB pa pb a.curve b.curve
@@ -158,13 +163,16 @@ theorem scalar_prefix_pair {base : Val} (a b : Invocation true base)
   have stageB := after_first atB.stage resultB
   obtain ⟨ca,da⟩ := second_scalar_input atA.stage resultA
   obtain ⟨cb,db⟩ := second_scalar_input atB.stage resultB
-  obtain ⟨x',y',two,secondA,secondB,doneA,doneB,_,_⟩ :=
+  obtain ⟨x',y',two,secondA,secondB,doneA,doneB,frameC,frameD⟩ :=
     retire_wrapper_pair a b (frontA.append pathA) (frontB.append pathB) stageA stageB
       (by rw [stageA.stack,stageB.stack,stack]) (by rw [stageA.point,stageB.point,point])
       extent ia ib fa fb _ _ ca cb da db
       (Crypto.BlsG1Mul.reference_on_curve blsX _ a.curve) (Crypto.BlsG1Mul.reference_on_curve blsX _ b.curve)
   exact ⟨x',y',_,frontA.append (pathA.append secondA),pairedFront.symm ▸ frontB.append (pathB.append secondB),
-    scalar_prefix_result atA resultA doneA,scalar_prefix_result atB resultB doneB⟩
+    scalar_prefix_result atA resultA doneA
+      (scalar_preserves_saves stageA frameC (scalar_preserves_saves atA.stage frameA (front_saves a))),
+    scalar_prefix_result atB resultB doneB
+      (scalar_preserves_saves stageB frameD (scalar_preserves_saves atB.stage frameB (front_saves b)))⟩
 
 #print axioms scalar_prefix_pair
 

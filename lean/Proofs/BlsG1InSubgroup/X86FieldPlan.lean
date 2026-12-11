@@ -94,8 +94,8 @@ theorem field_step_pair {adx : Bool} {base : Val} {a b : Invocation adx base}
   have advance (w : Cpu) (loc : w.rip = base + BitVec.ofNat 64 (callOffset adx (fieldCallSite site)) + 5#64) :
       w.rip = base + BitVec.ofNat 64 next := by
     rw [loc,offset,BitVec.ofNat_add,BitVec.add_assoc]
-  refine ⟨x,y,shared,⟨before.left.append runA,before.right.append runB,before.first.after_call doneA,
-    before.second.after_call doneB,advance _ doneA.pc,advance _ doneB.pc,?_,?_⟩⟩
+  refine ⟨x,y,shared,⟨before.left.append runA,before.right.append runB,before.first.after_call aPos doneA,
+    before.second.after_call bPos doneB,advance _ doneA.pc,advance _ doneB.pc,?_,?_⟩⟩
   · rw [after_field_step]
     exact stored_stage aPos ctx.imageA before.valuesA doneA left.1 left.2
   · rw [after_field_step]

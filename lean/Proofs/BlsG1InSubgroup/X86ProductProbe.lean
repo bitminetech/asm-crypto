@@ -25,12 +25,13 @@ structure FieldPosition {adx : Bool} {base : Val} (c : Invocation adx base) (s :
   destination : s.regs.get .rbp = c.cpu.regs.get .rsi
   inputInf : s.getReg .b .r12 = boolWord (initialPoint c).isInfinity
   gating : s.getReg .b .r13 = boolWord gate
+  savedArea : SavedRegisters c.cpu s
 
 theorem FieldPosition.after_call {adx : Bool} {base : Val} {c : Invocation adx base}
-    {s t : Cpu} {site op gate} (before : FieldPosition c s gate) (after : WrapperFieldEffect c site op s t) :
+    {s t : Cpu} {site op gate} (before : FieldPosition c s gate) (stage : AtField c site s) (after : WrapperFieldEffect c site op s t) :
     FieldPosition c t gate := by
   refine ⟨after.live,after.stack.trans before.stack,(after.saved 0).trans before.point,
-    (after.saved 1).trans before.destination,?_,?_⟩
+    (after.saved 1).trans before.destination,?_,?_,after.saved_area stage before.savedArea⟩
   · exact (congrArg (Value.trunc .b) (after.saved 2)).trans before.inputInf
   · exact (congrArg (Value.trunc .b) (after.saved 3)).trans before.gating
 
@@ -102,7 +103,7 @@ theorem product_replay {adx : Bool} {base : Val} (c : Invocation adx base)
     change boolWord (!(mid.regs.get .rax == 0#64)) = _
     rw [knownZero]
     rfl
-  refine ⟨path,?_,⟨frame.2.1,stack.trans scalar.stack,point,?_,?_,finite⟩,?_⟩
+  refine ⟨path,?_,⟨frame.2.1,stack.trans scalar.stack,point,?_,?_,finite,scalar.savedArea.same_memory (frame.1.trans probe.memory)⟩,?_⟩
   · change (execute productMarkers mid).rip = _
     rw [frame.2.2.1,pc]
     change base + 173#64 + 7#64 = base + 180#64
