@@ -117,4 +117,21 @@ theorem field_arguments (adx : Bool) (site : Fin 10) (base : Val) (s : Cpu)
 #print axioms field_arguments_decoded
 #print axioms field_arguments
 
+theorem FieldAddress.keeps (addr : FieldAddress) (dst r : GPR) (s : Cpu)
+    (live : s.ms = none) (outside : dst ≠ r) :
+    (step (addr.instruction dst) s).regs.get r = s.regs.get r := by
+  cases addr with
+  | stack off width =>
+    simp only [FieldAddress.instruction]
+    rw [argument_step _ _ _ _ _ live, Regs.get_set_ne _ _ _ _ outside]
+  | beta =>
+    simp only [FieldAddress.instruction]
+    rw [beta_step _ _ live, Regs.get_set_ne _ _ _ _ outside]
+  | point off =>
+    by_cases zero : off = (0 : Val)
+    · simp only [FieldAddress.instruction,if_pos zero]
+      rw [move_effect _ _ _ live, Regs.get_set_ne _ _ _ _ outside]
+    · simp only [FieldAddress.instruction,if_neg zero]
+      rw [argument_step _ _ _ _ _ live, Regs.get_set_ne _ _ _ _ outside]
+
 end Crypto.BlsG1InSubgroup.X86_64
