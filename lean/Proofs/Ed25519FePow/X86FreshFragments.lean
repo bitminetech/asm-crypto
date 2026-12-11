@@ -6,8 +6,9 @@ open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
 open Crypto.Keccak256 (byteLength)
-open Crypto.Poly1305.X86_64 (CodeAuthority DataGrants LocalForm execute_live_before loaded operationChecked operation_checked)
-open Crypto.X86_64 (DataByte)
+open Crypto.Poly1305.X86_64 (CodeAuthority DataGrants Replay LocalForm execute_live_before loaded operationChecked operation_checked)
+open Crypto.X86_64 (DataByte Event)
+open Crypto.X25519.Mul.X86_64 (publicEvents publicEvents_append)
 open Crypto.X86_64.FieldReplay (decodeAt fetch_loaded)
 open Crypto.X25519.Invert.X86_64 (shiftByCL shift_data)
 
@@ -49,14 +50,14 @@ private theorem nextPC {i : Instr} {s : Cpu} (h : operationChecked i.op = true �
   · subst i
     exact (shift_data s start).2.1
 
-theorem fragment_path {base : Val} {auth : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
+theorem fragment_observed {base : Val} {auth : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
     (check : checkFragment off ops = true)
     (pc : s.rip = base + BitVec.ofNat 64 off) (code : loaded instructions base s)
     (entry : CodeAuthority instructions base auth) (data : DataGrants auth ops s)
     (live : (execute ops s).ms = none) :
-    Path base auth s (execute ops s) := by
+    LinkedReplay base auth s (publicEvents ops s) (execute ops s) := by
   induction ops generalizing s off with
-  | nil => exact ⟨[], .nil _⟩
+  | nil => exact .nil _
   | cons i tail ih =>
     simp only [checkFragment, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at check
     obtain ⟨⟨⟨⟨decoded, fits, bound⟩, shape⟩, linear⟩, rest⟩ := check
@@ -73,35 +74,65 @@ theorem fragment_path {base : Val} {auth : Authority} {s : Cpu} {off : Nat} {ops
     have one : LinkedReplay base auth s [(s.rip, i, events)] (step i s) :=
       .step current fetched (linkedForm shape) observed allowed (.nil _)
     cases tail with
-    | nil => exact ⟨_, one⟩
+    | nil =>
+      simpa only [publicEvents, observed, Option.getD_some] using one
     | cons j js =>
       have nextLive := execute_live_before (j :: js) (step i s) live
       have advance := nextPC shape (by simpa using linear) current nextLive
       rw [pc, BitVec.add_assoc, ← BitVec.ofNat_add] at advance
-      obtain ⟨after, replay⟩ := ih rest advance (one.keeps_code entry code) remaining live
-      exact ⟨_, one.append replay⟩
+      have replay := ih rest advance (one.keeps_code entry code) remaining live
+      simpa only [publicEvents, observed, Option.getD_some, List.singleton_append] using one.append replay
 
-theorem ChildSite.args_path {base : Val} {c : Call base} {square : Bool} {s : Cpu}
-    (h : ChildSite c square s) : Path base c.auth s (mulSite square s) := by
-  refine fragment_path (off := mulArgPC square) (ops := mulArgs square) ?_ h.pc h.wrapper c.wrapperCode ?_ ?_
+theorem fragment_path {base : Val} {auth : Authority} {s : Cpu} {off : Nat} {ops : List Instr}
+    (check : checkFragment off ops = true)
+    (pc : s.rip = base + BitVec.ofNat 64 off) (code : loaded instructions base s)
+    (entry : CodeAuthority instructions base auth) (data : DataGrants auth ops s)
+    (live : (execute ops s).ms = none) :
+    Path base auth s (execute ops s) :=
+  ⟨_, fragment_observed check pc code entry data live⟩
+
+theorem ChildSite.args_observed {base : Val} {c : Call base} {square : Bool} {s : Cpu}
+    (h : ChildSite c square s) : LinkedReplay base c.auth s (publicEvents (mulArgs square) s) (mulSite square s) := by
+  refine fragment_observed (off := mulArgPC square) (ops := mulArgs square) ?_ h.pc h.wrapper c.wrapperCode ?_ ?_
   · cases square <;> decide +kernel
   · cases square <;> refine ⟨⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
   · exact (mulSite_arguments square s h.live).live
 
-theorem ChildSite.child_path {base : Val} {c : Call base} {square : Bool} {s : Cpu}
+theorem ChildSite.args_path {base : Val} {c : Call base} {square : Bool} {s : Cpu}
+    (h : ChildSite c square s) : Path base c.auth s (mulSite square s) := ⟨_, h.args_observed⟩
+
+def childEventCode (square : Bool) :=
+  mulArgs square ++ [Crypto.SHA512Block.X86_64.seedCall (mulDisp square)] ++ Crypto.Ed25519.FeMul.X86_64.program
+
+private theorem childReplay_observed {base : Val} {a : Authority} {s t : Cpu} {ops : List Instr} {seen : List Event}
+    (run : Replay childInstructions base a s ops seen t) : seen = publicEvents ops s := by
+  induction run with
+  | nil => rfl
+  | step _ _ _ obs _ _ ih => simp only [publicEvents, obs, Option.getD_some, ih]
+
+theorem ChildSite.child_observed {base : Val} {c : Call base} {square : Bool} {s : Cpu}
     (h : ChildSite c square s)
     (childCode : loaded childInstructions (multiplierArea base).base s) :
-    Path base c.auth s (mulOutput square s) := by
+    LinkedReplay base c.auth s (publicEvents (childEventCode square) s) (mulOutput square s) := by
   let disp := mulDisp square
   let atCall := mulSite square s
   have ready := h.callPlacement
   have call := mulEntry_replays square base c.auth s ready
-  have called : LinkedReplay base c.auth atCall [(atCall.rip, Crypto.SHA512Block.X86_64.seedCall disp,
-      Crypto.SHA512Block.X86_64.seedCallAccess atCall)] (mulEntry square s) :=
+  have called : LinkedReplay base c.auth atCall (publicEvents [Crypto.SHA512Block.X86_64.seedCall disp] atCall)
+      (mulEntry square s) :=
     .step ready.live (.wrapper call.fetched) (.ordinary (.directCall disp rfl)) rfl call.grant (.nil _)
-  have front := h.args_path.trans (show Path base c.auth atCall (mulEntry square s) from ⟨_, called⟩)
-  have child := front.keepsCode c.multiplierCode childCode
+  have front := h.args_observed.append called
+  have child := front.keeps_code c.multiplierCode childCode
   obtain ⟨⟨events, replay⟩, _, _⟩ := mulOutput_replays ready child c.multiplierCode h.grants
-  exact front.trans ⟨events, of_multiply replay⟩
+  have tail := of_multiply replay
+  rw [childReplay_observed replay] at tail
+  unfold childEventCode
+  rw [List.append_assoc, publicEvents_append, publicEvents_append]
+  exact h.args_observed.append (called.append tail)
+
+theorem ChildSite.child_path {base : Val} {c : Call base} {square : Bool} {s : Cpu}
+    (h : ChildSite c square s)
+    (childCode : loaded childInstructions (multiplierArea base).base s) :
+    Path base c.auth s (mulOutput square s) := ⟨_, h.child_observed childCode⟩
 
 end Crypto.Ed25519.FePow.X86_64
