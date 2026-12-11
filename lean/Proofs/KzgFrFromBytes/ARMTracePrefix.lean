@@ -7,7 +7,7 @@ open Arm64
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.HMACSHA256.ARM64 (saveCode decodedEvents decodedEvents_append save_code_events
   enteredState frameEnterEvents enter_code frameMem writeWords_canRead)
-open Crypto.Kzg.FrFromDigest.ARM64 (loadAndSwap loadedWords load_digest DigestGrant locals allocate argumentAddress)
+open Crypto.Kzg.FrFromDigest.ARM64 (locals allocate argumentAddress)
 open Crypto.Poly1305.ARM64 (run_append)
 
 private def loadEvents (pc stack source : Word) : List InstructionObservation :=
@@ -21,16 +21,16 @@ private def loadEvents (pc stack source : Word) : List InstructionObservation :=
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 4000000 in
 private theorem load_events (s : State) (grant : DigestGrant s) :
-    decodedEvents loadAndSwap s = loadEvents s.pc s.sp (s.readReg64 .x1) := by
-  have h0 : s.mem.canRead (s.regs.regs 1#5) 8 = true := grant.first
-  have h1 : s.mem.canRead (s.regs.regs 1#5 + 8#64) 8 = true := grant.second
-  have h2 : s.mem.canRead (s.regs.regs 1#5 + 16#64) 8 = true := grant.third
-  have h3 : s.mem.canRead (s.regs.regs 1#5 + 24#64) 8 = true := grant.fourth
-  simp [loadAndSwap, decodedEvents, loadEvents, instructionObservation, dataAccesses,
+    decodedEvents loadAndSwap s = loadEvents s.pc s.sp (s.readReg64 .x0) := by
+  have h0 : s.mem.canRead (s.regs.regs 0#5) 8 = true := grant.first
+  have h1 : s.mem.canRead (s.regs.regs 0#5 + 8#64) 8 = true := grant.second
+  have h2 : s.mem.canRead (s.regs.regs 0#5 + 16#64) 8 = true := grant.third
+  have h3 : s.mem.canRead (s.regs.regs 0#5 + 24#64) 8 = true := grant.fourth
+  simp [loadAndSwap, Crypto.Kzg.FrFromDigest.ARM64.loadAndSwap, decodedEvents, loadEvents, instructionObservation, dataAccesses,
     Arm64.execInstWithSvc, Arm64.execLdp, Arm64.execDataProc1, Arm64.checkAddrSPAligned,
     Arm64.AddrMode.baseReg, Arm64.checkRegSPAligned, Arm64.evalAddrMode, Arm64.Memory.readSized,
     Arm64.State.writeReg, Arm64.State.readReg, Arm64.State.writeReg64, Arm64.State.readReg64,
-    Arm64.State.setPC, Arm64.State.advancePC, Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x1,
+    Arm64.State.setPC, Arm64.State.advancePC, Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.x0,
     Arm64.Reg.x9, Arm64.Reg.x10, Arm64.Reg.x11, Arm64.Reg.x12, h0, h1, h2, h3, BitVec.add_assoc]
 
 private theorem observed_step (i : Arm64.Instr) (s t : State) (finished : runDecoded [i] s = t) :
@@ -47,7 +47,7 @@ def inputEvents (pc sp source : Word) : List InstructionObservation :=
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 5000000 in
 theorem input_events {base : Word} (c : Invocation base) :
-    decodedEvents loadPrefix c.cpu = inputEvents base c.cpu.sp (c.cpu.readReg64 .x1) := by
+    decodedEvents loadPrefix c.cpu = inputEvents base c.cpu.sp (c.cpu.readReg64 .x0) := by
   let s := c.cpu
   let frame := enteredState s 96#64
   have g := c.entryGrants
@@ -58,10 +58,10 @@ theorem input_events {base : Word} (c : Invocation base) :
     rw [allocate, room]
     simp only [allocated, show frame.pc = s.pc + 28#64 from rfl, BitVec.add_assoc]
     rfl
-  have dst : (allocated s).readReg64 .x0 = s.readReg64 .x0 := by
+  have dst : (allocated s).readReg64 .x1 = s.readReg64 .x1 := by
     simp [allocated, enteredState, State.setPC, State.setMem, State.writeReg64, State.readReg64,
-      RegFile.read, RegFile.write, Reg.x0, Reg.x29]
-  have copied : runDecoded [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0] (allocated s) = savedDestination s := by
+      RegFile.read, RegFile.write, Reg.x1, Reg.x29]
+  have copied : runDecoded [.logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0] (allocated s) = savedDestination s := by
     rw [copied_reg, dst]
     simp only [savedDestination, allocated, State.setPC, BitVec.add_assoc]
     rfl
@@ -73,13 +73,13 @@ theorem input_events {base : Word} (c : Invocation base) :
     · exact d
     · exact e
   have code : loadPrefix = (saveCode 96#64 ++ [.addSubImm .W64 .SUB .sp .sp 32 false]) ++
-      [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0] ++ loadAndSwap := rfl
+      [.logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0] ++ loadAndSwap := rfl
   rw [code, decodedEvents_append, decodedEvents_append, decodedEvents_append, run_append, run_append, run_append,
     enter_code _ _ g.stackAligned g.savedAligned g.saved, reduced, copied,
     save_code_events _ _ g.stackAligned g.savedAligned g.saved, load_events _ read]
   have reserveEvent : instructionObservation (.addSubImm .W64 .SUB .sp .sp 32 false) (enteredState c.cpu 96#64) =
       ⟨s.pc + 28#64, s.pc + 32#64, s.sp - 96#64, locals s, []⟩ := observed_step _ frame _ reduced
-  have destinationEvent : instructionObservation (.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0) (allocated s) =
+  have destinationEvent : instructionObservation (.logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0) (allocated s) =
       ⟨s.pc + 32#64, s.pc + 36#64, locals s, locals s, []⟩ := observed_step _ _ _ copied
   simp only [decodedEvents, reserveEvent, destinationEvent, List.cons_append,
     List.nil_append, inputEvents, saved_source]
@@ -108,11 +108,11 @@ private theorem locate_events (s : State) (grants : TableGrant s) :
   have h2 := grants.third
   have h3 := grants.fourth
   rw [prefix_memory] at h0
-  change (frameMem s 96#64).canRead (s.pc + 19496#64) 8 = true at h0
+  change (frameMem s 96#64).canRead (s.pc + 19560#64) 8 = true at h0
   rw [prefix_memory, modulusAt, BitVec.add_assoc] at h1 h2 h3
-  change (frameMem s 96#64).canRead (s.pc + 19504#64) 8 = true at h1
-  change (frameMem s 96#64).canRead (s.pc + 19512#64) 8 = true at h2
-  change (frameMem s 96#64).canRead (s.pc + 19520#64) 8 = true at h3
+  change (frameMem s 96#64).canRead (s.pc + 19568#64) 8 = true at h1
+  change (frameMem s 96#64).canRead (s.pc + 19576#64) 8 = true at h2
+  change (frameMem s 96#64).canRead (s.pc + 19584#64) 8 = true at h3
   simp [locate, locateEvents, decodedEvents, instructionObservation, dataAccesses, execInstWithSvc, execLdp,
     checkAddrSPAligned, AddrMode.baseReg, checkRegSPAligned, evalAddrMode, Memory.readSized, State.writeReg,
     State.readReg, State.writeReg64, State.readReg64, State.setPC, State.advancePC, RegFile.write, RegFile.read,
@@ -140,7 +140,7 @@ set_option maxRecDepth 16000 in
 set_option maxHeartbeats 4500000 in
 theorem comparison_events {base : Word} (c : Invocation base) :
     decodedEvents (beforeTest ++ [test]) c.cpu =
-      comparisonEvents base c.cpu.sp (c.cpu.readReg64 .x1) (decided c.cpu).pc := by
+      comparisonEvents base c.cpu.sp (c.cpu.readReg64 .x0) (decided c.cpu).pc := by
   have grant := table_grants c
   have step : instructionObservation test (compared c.cpu) =
       ⟨base + 88#64, (decided c.cpu).pc, locals c.cpu, locals c.cpu, []⟩ := by

@@ -39,17 +39,6 @@ theorem reject_path {base : Word} (c : Invocation base) (invalid : ¬ c.valid) :
     (replay_linked (imageAt := imageAt base) (routine := Image.parser) first permitted).append
       (replay_linked (imageAt := imageAt base) (routine := Image.parser) last (checkStraightLine_permitted reject_decodes))⟩
 
-set_option maxRecDepth 32768 in
-set_option maxHeartbeats 4000000 in
-theorem scheduled_reject {base : Word} (c : Invocation base) (invalid : ¬ c.valid) (env : c.Environment) :
-    ∃ out before after, RejectPath c before after ∧
-      LinkedSchedule (imageAt base) env 0 c.cpu (before ++ after) out ∧
-      CPUProjection (rejection c.cpu) = CPUProjection out ∧
-      SameCellsOn (scope base c.cpu).protected (rejection c.cpu).mem out.mem := by
-  obtain ⟨before, after, path⟩ := reject_path c invalid
-  obtain ⟨out, schedule, cpu, cells⟩ := path.linked.scheduled env c.permissions 0 c.cpu rfl (fun _ _ => rfl)
-  exact ⟨out, before, after, path, schedule, cpu, cells⟩
-
 theorem scheduled_reject_no_output_write {base : Word} (c : Invocation base) (out : State)
     (cells : SameCellsOn (scope base c.cpu).protected (rejection c.cpu).mem out.mem) :
     ∀ p, (outputRegion c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p := by

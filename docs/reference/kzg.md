@@ -848,15 +848,15 @@ Reads 32 big-endian bytes as an element of Fr (`Fr.fromBytesBE`, `bytesToBlsFiel
 ### Signature
 
 ```
-crypto_kzg_fr_from_bytes(result, bytes) -> status
+crypto_kzg_fr_from_bytes(bytes, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
 | `bytes` | input | `KzgFieldElement` |
+| `result` | output | `FrElement` |
 
 ### Returns
 
@@ -865,12 +865,14 @@ crypto_kzg_fr_from_bytes(result, bytes) -> status
 
 ### Caller must
 
-- Keep `result` apart from `bytes`.
+- Provide a readable 32-byte input and a writable 32-byte output.
+- Align the output to 8 bytes on RISC-V.
+- Keep the output and call stack disjoint from the input, code and constants.
 
 ### Function does
 
 - Checks that the number is below r.
-- Converts it with a Montgomery product by 2^512 mod r.
+- Converts it with a Montgomery product by 2^512 mod r using `crypto_kzg_fr_mul`.
 
 ### Function never
 
@@ -880,25 +882,23 @@ crypto_kzg_fr_from_bytes(result, bytes) -> status
 ### Limits
 
 - Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Reserve 136 writable bytes below the stack pointer on x86-64 and a separate 8-byte readable return slot. Reserve 128 writable stack bytes on ARM64 and 224 on RISC-V. These bounds include the multiplication call.
+
+### Reference
+
+- [Pinned EthLib canonical scalar parser](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Fr.lean).
+- [Lean reference and pinned parser correspondence](../../lean/Reference/KzgFrFromBytes.lean).
+
+### Proofs
+
+- `equal`: For each 32-byte public encoding, the returned status agrees with EthLib's parser. On success the output is canonical and its inverse-radix decode is the parsed element. On failure every output byte retains its original value. [Expected statement](../../tests/runner/lean/ExpectedKzgFrFromBytes.lean).
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_fr_from_bytes`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `result`, `bytes`.
-
-### Reference and proof
-
-- [Lean canonical scalar parser](../../lean/Reference/KzgFrFromBytes.lean).
-- [ARM64 equal statement](../../lean/Proofs/KzgFrFromBytes/ARMEqual.lean).
-- [x86-64 equal statement](../../lean/Proofs/KzgFrFromBytes/X86Equal.lean).
-- [RV64 equal statement](../../lean/Proofs/KzgFrFromBytes/RISCVEqual.lean).
-
-The proof covers all 32-byte public field encodings. An encoding of a number
-below r succeeds and writes its little-endian Montgomery representation.
-Every other encoding returns `CRYPTO_INVALID_ENCODING` with the output
-bytes unchanged. Paired traces use the same public encoding.
+- Argument order: `bytes`, `result`.
 
 ## Function `crypto_kzg_fr_from_digest`
 

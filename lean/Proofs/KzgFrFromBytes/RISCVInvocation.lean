@@ -36,8 +36,8 @@ def imageRegion (base : Addr) (image : Image) : Region :=
 def stackRegion (s : CPU) : Region := ⟨s.reg 2#5 - 224#64, 224⟩
 def localRegion (s : CPU) : Region := ⟨frameBase s, 144⟩
 def radixRegion (base : Addr) : Region := ⟨base + BitVec.ofNat 64 riscvR2Offset, 32⟩
-def inputRegion (s : CPU) : Region := ⟨s.reg 11#5,32⟩
-def outputRegion (s : CPU) : Region := ⟨s.reg 10#5, 32⟩
+def inputRegion (s : CPU) : Region := ⟨s.reg 10#5,32⟩
+def outputRegion (s : CPU) : Region := ⟨s.reg 11#5, 32⟩
 def constantRegion (base : Addr) : Region :=
   ⟨multiplyBase base + BitVec.ofNat 64 Crypto.Kzg.FrMul.riscvModulusOffset, 40⟩
 
@@ -79,7 +79,6 @@ structure Invocation (base : Addr) where
   radix : (readLimbs cpu.mem (radixRegion base).base).value = radixSquared
   constants : readLimbs cpu.mem (constantRegion base).base = modulusWords
   inverse : cpu.mem.read64 ((constantRegion base).base + 32#64) = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
-  permissionScope : ScopedPermissions (scope base cpu) cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu).protected
@@ -127,7 +126,7 @@ theorem Invocation.local_region {base : Addr} (c : Invocation base) :
     omega
 
 def Invocation.valid {base : Addr} (c : Invocation base) : Prop :=
-  digestValue (digestAt c.cpu.mem (c.cpu.reg 11#5)) < Crypto.Kzg.FrSub.modulus
+  digestValue (digestAt c.cpu.mem (c.cpu.reg 10#5)) < Crypto.Kzg.FrSub.modulus
 
 theorem constants_at (base : Addr) : (constantRegion base).base = modulusAt base := by
   unfold constantRegion multiplyBase modulusAt

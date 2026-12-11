@@ -12,22 +12,22 @@ def edgeEvents (s : Cpu) : List Event :=
   [((prepared s).rip, call, [⟨true, (prepared s).regs.get .rsp - 8#64, 8⟩])]
 
 structure RejectPath {base : Val} (c : Invocation base) (early late : List Event) : Prop where
-  entry : Replay wrapperDecoder x86Instructions base c.authority c.cpu (beforeTest ++ [test]) early (decided c.cpu)
-  tail : Replay wrapperDecoder x86Instructions base c.authority (decided c.cpu) (tail 10) late (rejection c.cpu)
-  linked : LinkedReplay base c.authority c.cpu (early ++ late) (rejection c.cpu)
+  entry : Replay wrapperDecoder x86Instructions base c.serialAuthority c.cpu (beforeTest ++ [test]) early (decided c.cpu)
+  tail : Replay wrapperDecoder x86Instructions base c.serialAuthority (decided c.cpu) (tail 10) late (rejection c.cpu)
+  linked : LinkedReplay base c.serialAuthority c.cpu (early ++ late) (rejection c.cpu)
 
 structure AcceptPath {base : Val} (c : Invocation base) (early argEvents middle late : List Event) : Prop where
-  entry : Replay wrapperDecoder x86Instructions base c.authority c.cpu (beforeTest ++ [test]) early (decided c.cpu)
-  setup : Replay wrapperDecoder x86Instructions base c.authority (decided c.cpu) validSetup argEvents (prepared c.cpu)
-  child : Crypto.Kzg.FrMul.X86_64.Replay (multiplyBase base) c.authority (called c.cpu)
+  entry : Replay wrapperDecoder x86Instructions base c.serialAuthority c.cpu (beforeTest ++ [test]) early (decided c.cpu)
+  setup : Replay wrapperDecoder x86Instructions base c.serialAuthority (decided c.cpu) validSetup argEvents (prepared c.cpu)
+  child : Crypto.Kzg.FrMul.X86_64.Replay (multiplyBase base) c.serialAuthority (called c.cpu)
     Crypto.Kzg.FrMul.X86_64.program middle (multiplied c.cpu)
-  tail : Replay wrapperDecoder x86Instructions base c.authority (multiplied c.cpu) (tail 0) late (finished c.cpu)
-  linked : LinkedReplay base c.authority c.cpu (early ++ argEvents ++ edgeEvents c.cpu ++ middle ++ late) (finished c.cpu)
+  tail : Replay wrapperDecoder x86Instructions base c.serialAuthority (multiplied c.cpu) (tail 0) late (finished c.cpu)
+  linked : LinkedReplay base c.serialAuthority c.cpu (early ++ argEvents ++ edgeEvents c.cpu ++ middle ++ late) (finished c.cpu)
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 5500000 in
 private theorem entry_replay {base : Val} (c : Invocation base) :
-    ∃ early, Replay wrapperDecoder x86Instructions base c.authority c.cpu (beforeTest ++ [test]) early (decided c.cpu) := by
+    ∃ early, Replay wrapperDecoder x86Instructions base c.serialAuthority c.cpu (beforeTest ++ [test]) early (decided c.cpu) := by
   have effect := decided_effect c.cpu c.live
   have valid : (execute (beforeTest ++ [test]) c.cpu).ms = none := effect.symm ▸ decision_live c
   have atEntry : c.cpu.rip = base + BitVec.ofNat 64 0 := by simpa using c.pc
@@ -63,14 +63,14 @@ theorem accept_path {base : Val} (c : Invocation base) (valid : c.valid) (ready 
   have preCall := first.append (wrapper_linked args)
   have edge := call_replay (prepared c.cpu) (prepared_pc c valid) (preCall.keeps_code c.wrapperCode c.code)
     (prepared_live c) c.target (edge_grant c valid)
-  have jump : LinkedReplay base c.authority (prepared c.cpu) (edgeEvents c.cpu) (called c.cpu) := by
+  have jump : LinkedReplay base c.serialAuthority (prepared c.cpu) (edgeEvents c.cpu) (called c.cpu) := by
     unfold called edgeEvents
     rw [call_effect _ (prepared_pc c valid) (prepared_live c) c.target]
     exact edge
   have pre := preCall.append jump
   have childImage := pre.keeps_code c.calleeCode c.multiplyImage
   have childGrant : Crypto.Poly1305.X86_64.CodeAuthority Crypto.Kzg.FrMul.x86Instructions
-      (multiplyBase base) c.authority := ⟨c.calleeCode.code, c.calleeCode.separate⟩
+      (multiplyBase base) c.serialAuthority := ⟨c.calleeCode.code, c.calleeCode.separate⟩
   have childPC : (called c.cpu).rip = multiplyBase base + BitVec.ofNat 64 0 := by simpa using ready.pc
   obtain ⟨middle, inside⟩ := Crypto.Kzg.FrMul.X86_64.fragment_replay
     Crypto.Kzg.FrMul.X86_64.image_checked childPC childImage childGrant

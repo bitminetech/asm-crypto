@@ -129,4 +129,29 @@ theorem call_effect (base : Addr) (s : CPU) (atCall : s.pc = base + 346#64) :
   rw [atCall, continueAt, multiplyBase, BitVec.add_assoc, BitVec.add_assoc]
   rfl
 
+open Crypto.HMACSHA256.ARM64 (writeWords) in
+section
+private theorem fold_words (m : Arm64.Memory) (base : Addr) (src : Nat → Addr) (n : Nat) :
+    (List.range n).foldl (fun mem i => mem.write64 (base + BitVec.ofNat 64 (8 * i)) (src i)) m =
+      writeWords m base src n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [List.range_succ, List.foldl_append, ih]
+    rfl
+
+theorem frame_words (s : CPU) :
+    frameMemory s = writeWords s.mem (frameBase s + 32#64) (fun i => (reserve s).reg (saved[i]?.getD 0)) 13 := by
+  have indexes : saved.zipIdx = (List.range 13).map (fun i => (saved[i]?.getD 0#5, i)) := by decide +kernel
+  simp only [frameMemory]
+  change saved.zipIdx.foldl (fun mem (r, i) =>
+    mem.write64 ((reserve s).reg 2#5 + BitVec.ofNat 64 (32 + 8 * i)) ((reserve s).reg r)) (reserve s).mem = _
+  rw [indexes, List.foldl_map]
+  have empty : (reserve s).mem = s.mem := rfl
+  rw [empty, reserve_stack]
+  simp only [BitVec.ofNat_add, ← BitVec.add_assoc]
+  exact fold_words _ _ _ _
+
+end
+
 end Crypto.Kzg.FrFromDigest.RISCV64

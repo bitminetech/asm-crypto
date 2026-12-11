@@ -5,7 +5,7 @@ namespace Crypto.Kzg.FrFromBytes.ARM64
 open Arm64
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Kzg.FrFromDigest (digestAt decodeWord reverse_load_word)
-open Crypto.Kzg.FrFromDigest.ARM64 (DigestGrant load_digest loadedWords loadAndSwap allocate locals argumentAddress)
+open Crypto.Kzg.FrFromDigest.ARM64 (allocate locals argumentAddress)
 open Crypto.HMACSHA256.ARM64 (enteredState enter_code frameMem read64_eq_of_cells writeWords_canRead writeWords_outside)
 open Crypto.P256.ModAdd (Words)
 open Crypto.Poly1305.ARM64 (run_append)
@@ -17,7 +17,7 @@ def allocated (s : State) : State :=
   (frame.writeReg64 .sp (locals s)).setPC (s.pc + 32#64)
 
 def savedDestination (s : State) : State :=
-  ((allocated s).writeReg64 .x19 (s.readReg64 .x0)).setPC (s.pc + 36#64)
+  ((allocated s).writeReg64 .x19 (s.readReg64 .x1)).setPC (s.pc + 36#64)
 
 def prefixState (s : State) : State := loadedWords (savedDestination s)
 
@@ -27,15 +27,15 @@ theorem copied_reg (s : State) (target source : Reg) :
   simp [runDecoded, execInstWithSvc, execLogicalShift, evalLogical, shiftVal, shift64,
     State.readReg, State.writeReg, State.writeReg64, State.setPC, State.advancePC]
 
-theorem saved_source (s : State) : (savedDestination s).readReg64 .x1 = s.readReg64 .x1 := by
+theorem saved_source (s : State) : (savedDestination s).readReg64 .x0 = s.readReg64 .x0 := by
   simp [savedDestination, allocated, enteredState, State.setPC, State.setMem, State.writeReg64, State.readReg64,
-    RegFile.read, RegFile.write, Reg.x0, Reg.x1, Reg.x29, Reg.x19]
+    RegFile.read, RegFile.write, Reg.x1, Reg.x0, Reg.x29, Reg.x19]
 
 theorem saved_memory (s : State) : (savedDestination s).mem = frameMem s 96#64 := rfl
 
-private theorem allocated_dest (s : State) : (allocated s).readReg64 .x0 = s.readReg64 .x0 := by
+private theorem allocated_dest (s : State) : (allocated s).readReg64 .x1 = s.readReg64 .x1 := by
   simp [allocated, enteredState, State.setPC, State.setMem, State.writeReg64, State.readReg64,
-    RegFile.read, RegFile.write, Reg.x0, Reg.x29]
+    RegFile.read, RegFile.write, Reg.x1, Reg.x29]
 
 theorem prefix_effect {base : pword} (c : Invocation base) : runDecoded loadPrefix c.cpu = prefixState c.cpu := by
   let s := c.cpu
@@ -49,7 +49,7 @@ theorem prefix_effect {base : pword} (c : Invocation base) : runDecoded loadPref
     rw [allocate, room]
     simp only [allocated, show (enteredState s 96#64).pc = s.pc + 28#64 from rfl, BitVec.add_assoc]
     rfl
-  have copy : runDecoded [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0] (allocated s) = savedDestination s := by
+  have copy : runDecoded [.logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0] (allocated s) = savedDestination s := by
     rw [copied_reg, allocated_dest]
     simp only [savedDestination, allocated, State.setPC, BitVec.add_assoc]
     rfl
@@ -61,7 +61,7 @@ theorem prefix_effect {base : pword} (c : Invocation base) : runDecoded loadPref
     · exact d
     · exact e
   have split : loadPrefix = (Crypto.HMACSHA256.ARM64.saveCode 96#64 ++
-      [.addSubImm .W64 .SUB .sp .sp 32 false]) ++ [.logicalShift .W64 .ORR .x19 .xzr .x0 .LSL 0] ++
+      [.addSubImm .W64 .SUB .sp .sp 32 false]) ++ [.logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0] ++
       loadAndSwap := by simp only [loadPrefix, List.append_assoc, List.singleton_append]; rfl
   rw [split, run_append, run_append, run_append, frame, alloc, copy, load_digest _ read]
   rfl
@@ -76,14 +76,14 @@ theorem prefix_memory (s : State) : (prefixState s).mem = frameMem s 96#64 := rf
 theorem prefix_status (s : State) : (prefixState s).status = s.status := rfl
 
 theorem prefix_number (s : State) :
-    numberRegs (prefixState s) = FrFromDigest.digestWords (frameMem s 96#64) (s.readReg64 .x1) := by
-  have src : (savedDestination s).regs.regs 1#5 = s.regs.regs 1#5 := saved_source s
+    numberRegs (prefixState s) = FrFromDigest.digestWords (frameMem s 96#64) (s.readReg64 .x0) := by
+  have src : (savedDestination s).regs.regs 0#5 = s.regs.regs 0#5 := saved_source s
   unfold prefixState loadedWords numberRegs
   simp [src, saved_memory, State.setPC, State.readReg64, State.writeReg64,
     RegFile.read, RegFile.write, Reg.x9, Reg.x10, Reg.x11, Reg.x12]
 
 theorem prefix_reg (s : State) :
-    (prefixState s).readReg64 .x19 = s.readReg64 .x0 := by
+    (prefixState s).readReg64 .x19 = s.readReg64 .x1 := by
   simp [prefixState, loadedWords, savedDestination, State.readReg64, State.writeReg64, State.setPC,
     RegFile.read, RegFile.write, Reg.x9, Reg.x10, Reg.x11, Reg.x12, Reg.x19]
 
@@ -116,9 +116,9 @@ theorem frame_word {base : pword} (c : Invocation base) (r : Region) (valid : r.
   exact caller_region_contains_offset r valid _ (by have := i.isLt; omega)
 
 theorem digest_preserved {base : pword} (c : Invocation base) :
-    FrFromDigest.digestWords (frameMem c.cpu 96#64) (c.cpu.readReg64 .x1) =
-       FrFromDigest.digestWords c.cpu.mem (c.cpu.readReg64 .x1) := by
-  have addr : (inputRegion c.cpu).base = c.cpu.readReg64 .x1 := rfl
+    FrFromDigest.digestWords (frameMem c.cpu 96#64) (c.cpu.readReg64 .x0) =
+       FrFromDigest.digestWords c.cpu.mem (c.cpu.readReg64 .x0) := by
+  have addr : (inputRegion c.cpu).base = c.cpu.readReg64 .x0 := rfl
   have low := frame_word c _ c.inputValid c.stackInput 0 (by change 8 ≤ 32; decide)
   simp only [BitVec.add_zero, addr] at low
   simp only [FrFromDigest.digestWords, ← reverse_load_word]

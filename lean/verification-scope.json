@@ -14424,21 +14424,96 @@
         "theorems": {
           "crypto_kzg_fr_from_bytes": "Crypto.Kzg.FrFromBytes.X86_64.kzg_fr_from_bytes.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_bytes": "lean/Proofs/KzgFrFromBytes/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_bytes": "Crypto.Kzg.FrFromBytes.ARM64.kzg_fr_from_bytes.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_bytes": "lean/Proofs/KzgFrFromBytes/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_bytes": "Crypto.Kzg.FrFromBytes.X86_64.kzg_fr_from_bytes.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_bytes": "lean/Proofs/KzgFrFromBytes/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_bytes": "Crypto.Kzg.FrFromBytes.ARM64.kzg_fr_from_bytes.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_bytes": "lean/Proofs/KzgFrFromBytes/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_bytes": "Crypto.Kzg.FrFromBytes.X86_64.kzg_fr_from_bytes.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_bytes": "lean/Proofs/KzgFrFromBytes/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_bytes": "Crypto.Kzg.FrFromBytes.ARM64.kzg_fr_from_bytes.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_from_bytes"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_from_bytes": "lean/Proofs/KzgFrFromBytes/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_from_bytes": "Crypto.Kzg.FrFromBytes.X86_64.kzg_fr_from_bytes.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.FrFromBytes.parse",
+      "entry": "EthLib.Cryptography.Bls.Fr.fromBytesBE",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
       "modules": [
-        "lean/Reference/KzgFrFromBytes.lean"
+        "lean/Reference/KzgFrFromBytes.lean",
+        "lean/Reference/KzgFrInverse.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofBE"
+      "word_layout": "32-byte big-endian input, canonical little-endian Montgomery output"
     },
     "image": "lean/Models/KzgFrFromBytesImage.lean",
     "artifact_check": "tests/runner/check_kzg_fr_from_bytes_linked_images.py",
-    "runtime_binding": "The loader supplies the checked parser and callee images, modulus and inverse table, R-squared multiplier and return linkage. The caller lends the public 32-byte input disjoint from the result and private stack, reserves both stack frames and lends the writable 32-byte result. Rejection preserves every result byte.",
+    "runtime_binding": "The loader supplies the exact linked parser and Fr multiplication images, scalar modulus, Montgomery inverse and R-squared records. The caller provides 32 readable public input bytes, 32 writable result bytes separate from the input and the call stack, the core ABI's return linkage, and valid permissions within the accessed regions. Success writes the canonical Montgomery representation of the pinned EthLib element. Rejection sets CRYPTO_INVALID_ENCODING and preserves all result bytes.",
     "expected_manifest_variable": "KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_FROM_BYTES_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-from-bytes.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-from-bytes.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgFrFromBytes.lean"
   },
   "bls_secret_key_equal": {
     "proof_id": "equal",

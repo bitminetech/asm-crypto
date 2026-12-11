@@ -11,6 +11,15 @@ open Crypto.HMACSHA256 (BorrowedNative)
 set_option maxRecDepth 32500
 set_option maxHeartbeats 5000000
 
+def PinnedNativeResult {base : Word} (c : Invocation base) (out : State) : Prop :=
+  Result c out ∧ PinnedResult (FrFromDigest.digestAt c.cpu.mem (c.cpu.readReg64 Arm64.Reg.x0))
+    (out.readReg64 Arm64.Reg.x0) (EthLib.Base.ByteOrder.toLE 32 (Crypto.P256.ModAdd.ARM64.readLimbs out.mem (outputRegion c.cpu).base).value)
+    (∀ p, (outputRegion c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p)
+
+theorem result_refines_pinned {base : Word} {c : Invocation base} {out : State}
+    (result : Result c out) : PinnedNativeResult c out :=
+  ⟨result, pinned_result _ _ _ _ result.status result.bytes⟩
+
 def specification : BorrowedNative where
   State := State
   Event := InstructionObservation
@@ -21,8 +30,8 @@ def specification : BorrowedNative where
   accesses e := [observedAccessEvent e]
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.accesses tick state trivial
-  result := Result
-  stepBound := fun _ => 256
+  result := PinnedNativeResult
+  stepBound := fun _ => 268
   scheduled := fun {base} c env seen out => LinkedSchedule (imageAt base) env 0 c.cpu seen out
   costed := fun {base} c env profile seen out cost =>
     LinkedSchedule (imageAt base) env 0 c.cpu seen out ∧ cost = (seen.map profile).sum
@@ -37,10 +46,10 @@ theorem equal : Stateless.Equal requirements := by
   · intro base c env
     by_cases valid : c.valid
     · obtain ⟨out, a, b, d, e, _, ran, bound, result, allowed⟩ := run_accept c valid env
-      exact ⟨out, _, ran, bound, result, fun item hit access member =>
+      exact ⟨out, _, ran, bound, result_refines_pinned result, fun item hit access member =>
         (List.mem_singleton.mp member).symm ▸ allowed item hit⟩
     · obtain ⟨out, a, b, _, ran, bound, result, allowed⟩ := run_reject c valid env
-      exact ⟨out, _, ran, bound, result, fun item hit access member =>
+      exact ⟨out, _, ran, bound, result_refines_pinned result, fun item hit access member =>
         (List.mem_singleton.mp member).symm ▸ allowed item hit⟩
   · intro base a b envA envB same profile
     by_cases validA : a.valid

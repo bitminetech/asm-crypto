@@ -15,7 +15,7 @@ open Crypto.HMACSHA256.ARM64 (writeWords)
 private abbrev lift := Crypto.AES128CTR.RISCV64.Op.core
 
 open Crypto.Kzg.FrFromDigest.RISCV64 (phase_grants permitted_after frameBase frameMemory reserve reserve_stack
-  reserve_effect prologue prologue_split saveStores saved inputLoads epilogue restoreLoads frame_enter framed)
+  reserve_effect prologue prologue_split saveStores saved epilogue restoreLoads frame_enter framed)
 
 theorem framing_aligned {base : Addr} (c : Invocation base) : (frameBase c.cpu).toNat % 8 = 0 := by
   have value : (frameBase c.cpu).toNat = (c.cpu.reg 2#5).toNat - 144 := stack_sub 144 (by have := c.stackRoom; omega)
@@ -58,13 +58,13 @@ theorem framed_stack (s : CPU) : (framed s).reg 2#5 = frameBase s := by
 
 private def byteForm : Op → Option (Option Addr)
   | .core (.core (.scalar ⟨.load .byte _ base off, _⟩)) =>
-    if base = 11#5 ∧ off.toNat < 32 then some (some off) else none
+    if base = 10#5 ∧ off.toNat < 32 then some (some off) else none
   | .core (.core (.scalar ⟨.slli .., _⟩)) => some none
   | .core (.core (.scalar ⟨.or .., _⟩)) => some none
   | _ => none
 
 private theorem byteForm_access (op : Op) (s : CPU) (site : Option Addr) (decoded : byteForm op = some site) :
-    (op.accesses s).tail = (site.map (fun off => Access.read (s.reg 11#5 + off) .byte)).toList ∧
+    (op.accesses s).tail = (site.map (fun off => Access.read (s.reg 10#5 + off) .byte)).toList ∧
     ∀ off ∈ site, off.toNat < 32 := by
   cases op with
   | mul | sltu => simp [byteForm] at decoded
@@ -86,8 +86,8 @@ private theorem byteForm_access (op : Op) (s : CPU) (site : Option Addr) (decode
 
 
 private theorem byte_grants (ops : List Op) (s : CPU)
-    (checked : ops.all (fun op => (byteForm op).isSome && !(op.target == some 11#5)) = true)
-    (read : ∀ off : Addr, off.toNat < 32 → (Access.read (s.reg 11#5 + off) .byte).permitted s.mem = true) :
+    (checked : ops.all (fun op => (byteForm op).isSome && !(op.target == some 10#5)) = true)
+    (read : ∀ off : Addr, off.toNat < 32 → (Access.read (s.reg 10#5 + off) .byte).permitted s.mem = true) :
     DataGrants ops s := by
   induction ops generalizing s with
   | nil => trivial
@@ -104,7 +104,7 @@ private theorem byte_grants (ops : List Op) (s : CPU)
         simp only [Option.map_some, Option.toList_some, List.all_cons, List.all_nil, Bool.and_true]
         exact read off (spec.2 off (by simp))
     · intro off fits
-      rw [i.keeps_register s 11#5 checked.1.2]
+      rw [i.keeps_register s 10#5 checked.1.2]
       exact permitted_after [i] s _ (read off fits)
 
 private theorem input_grants {base : Addr} (c : Invocation base) : DataGrants inputLoads (savedDestination c.cpu) := by
@@ -123,7 +123,7 @@ private theorem input_grants {base : Addr} (c : Invocation base) : DataGrants in
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 3500000 in
 theorem input_prefix_grants {base : Addr} (c : Invocation base) : DataGrants loadPrefix c.cpu := by
-  let copy := scalar (.add 9 0 10) 2
+  let copy := scalar (.add 9 0 11) 2
   have split : loadPrefix = prologue ++ ([copy] ++ inputLoads) := by simp only [loadPrefix, List.append_assoc]; rfl
   have framedEq : execute prologue c.cpu = framed c.cpu := frame_enter c.cpu
   have copyGrant : DataGrants [copy] (framed c.cpu) := ⟨rfl, trivial⟩

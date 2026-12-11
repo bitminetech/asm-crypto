@@ -1,6 +1,6 @@
 import Proofs.KzgFrFromBytes.X86Fragments
 import Proofs.KzgFrFromBytes.X86Tail
-import Proofs.KzgFrFromDigest.X86Trace
+import Proofs.KzgFrFromDigest.X86Observations
 
 namespace Crypto.Kzg.FrFromBytes.X86_64
 
@@ -15,8 +15,7 @@ open Crypto.HMACSHA256.X86_64 (saveSlots saveRegister returnSlots returnCode res
   popInstruction pop_step releaseFrame release_step lea_stack)
 
 open Crypto.Kzg.FrFromDigest.X86_64 (observe observe_append fromAddresses slot tailEvents observe_tail
-  framed framed_pc framed_stack framed_reg framed_effect locals stack prologue decodeWord word_effect words_live
-  stagedWord staged_live afterWords words_stack reverse_effect load_effect loadOperand)
+  framed framed_pc framed_stack framed_reg framed_effect locals stack prologue reverse_effect)
 open Crypto.Poly1305.X86_64 (move immediate immediate_effect execute_append loadWord)
 
 private theorem push_effect (s : Cpu) (r : GPR) (len : Nat) (live : s.ms = none) :
@@ -50,19 +49,19 @@ def operandEvents (pc sp src : Val) : List Event :=
 
 private theorem observe_word (s : Cpu) (source target n k : Nat) (live : s.ms = none) :
     observe (decodeWord source target n k) s = some (fromAddresses (decodeWord source target n k) s.rip
-      [slot false (s.regs.get .rsi + BitVec.ofNat 64 source), [], slot true (s.regs.get .rsp + BitVec.ofNat 64 target)]) := by
+      [slot false (s.regs.get .rdi + BitVec.ofNat 64 source), [], slot true (s.regs.get .rsp + BitVec.ofNat 64 target)]) := by
   change observe [loadOperand source n, ⟨.bswap .q .rax, 3⟩, saveWord .rsp (BitVec.ofNat 64 target) .rax k] s = _
   simp only [observe, load_effect _ _ _ live, reverse_effect, live]
   simp (config := {decide := true}) [localAccesses, Crypto.Poly1305.X86_64.localAccesses,
     Crypto.HMACSHA256.X86_64.localAccesses, dataAccesses, Crypto.X86_64.operandAccess,
-    loadOperand, saveWord, fromReg, Ea.addr, Ea.offset, fromAddresses, decodeWord, slot,
+    loadOperand, saveWord, fromReg, Ea.addr, Ea.offset, fromAddresses, decodeWord, loadWord, slot,
     Regs.get_set_ne, Regs.get_set_same]
 
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 6000000 in
 private theorem observe_operands (s : Cpu) (live : s.ms = none) :
-    observe literalOperations s = some (operandEvents s.rip (s.regs.get .rsp) (s.regs.get .rsi)) := by
+    observe literalOperations s = some (operandEvents s.rip (s.regs.get .rsp) (s.regs.get .rdi)) := by
   have regroup : literalOperations = decodeWord 24 0 4 4 ++ (decodeWord 16 8 4 5 ++
       (decodeWord 8 16 4 5 ++ decodeWord 0 24 3 5)) := rfl
   rw [regroup, observe_append (decodeWord 24 0 4 4), word_effect s 24 0 4 4 live, observe_word s 24 0 4 4 live]
@@ -75,31 +74,31 @@ private theorem observe_operands (s : Cpu) (live : s.ms = none) :
   rw [observe_word _ 0 24 3 5 liveC]
   simp only [operandEvents, literalOperations, fromAddresses, decodeWord, List.cons_append, List.nil_append,
     stagedWord, Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsp),
-    Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rsi), BitVec.add_zero, BitVec.add_assoc]
+    Regs.get_set_ne _ _ _ _ (by decide : GPR.rax ≠ .rdi), BitVec.add_zero, BitVec.add_assoc]
   rfl
 
 private def stackAllocate : Instr := ⟨.bin .sub .q (.reg .rsp) (.imm 40), 4⟩
 
 def inputEvents (pc sp src : Val) : List Event :=
-  saveEvents pc sp saveSlots ++ [(pc + 10#64, stackAllocate, []), (pc + 14#64, move .rbx .rdi, [])] ++
+  saveEvents pc sp saveSlots ++ [(pc + 10#64, stackAllocate, []), (pc + 14#64, move .rbx .rsi, [])] ++
     operandEvents (pc + 17#64) (sp - 88#64) src
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 5000000 in
 theorem observe_input (s : Cpu) (live : s.ms = none) :
-    observe loadPrefix s = some (inputEvents s.rip (s.regs.get .rsp) (s.regs.get .rsi)) := by
+    observe loadPrefix s = some (inputEvents s.rip (s.regs.get .rsp) (s.regs.get .rdi)) := by
   have split : prologue = saveSlots.map (fun (r,n) => ⟨.push .q (.reg r), n⟩) ++ [stackAllocate] := rfl
   have pushes := Crypto.HMACSHA256.X86_64.run_save_registers saveSlots s live
   change execute (saveSlots.map (fun (r,n) => ⟨.push .q (.reg r), n⟩)) s = _ at pushes
   have headPC : (saveSlots.foldl saveRegister s).rip = s.rip + 10#64 := by
     simp only [saveSlots, List.foldl_cons, List.foldl_nil, saveRegister, BitVec.add_assoc]; rfl
   have active : (savedDestination s).ms = none := live
-  have assoc : loadPrefix = prologue ++ ([move .rbx .rdi] ++ literalOperations) := rfl
+  have assoc : loadPrefix = prologue ++ ([move .rbx .rsi] ++ literalOperations) := rfl
   rw [assoc, observe_append, framed_effect s live, observe_append]
-  have moved : execute [move .rbx .rdi] (framed s) = savedDestination s := save_destination s live
+  have moved : execute [move .rbx .rsi] (framed s) = savedDestination s := save_destination s live
   rw [moved, observe_operands _ active, split, observe_append, push_events _ _ live, pushes]
-  have src : (savedDestination s).regs.get .rsi = s.regs.get .rsi := by
-    rw [savedDestination, Regs.get_set_ne _ _ _ _ (by decide : GPR.rbx ≠ .rsi)]
+  have src : (savedDestination s).regs.get .rdi = s.regs.get .rdi := by
+    rw [savedDestination, Regs.get_set_ne _ _ _ _ (by decide : GPR.rbx ≠ .rdi)]
     exact framed_reg _ _ (by decide)
   have ptr : (savedDestination s).regs.get .rsp = locals s := (words_stack _).symm.trans (loaded_stack s)
   have pc : (savedDestination s).rip = s.rip + 17#64 := by
@@ -107,7 +106,7 @@ theorem observe_input (s : Cpu) (live : s.ms = none) :
     rw [framed_pc, BitVec.add_assoc]; rfl
   rw [src, ptr, pc]
   change some (saveEvents s.rip (stack s) saveSlots ++ [((saveSlots.foldl saveRegister s).rip, stackAllocate, [])] ++
-    [((framed s).rip, move .rbx .rdi, [])] ++ operandEvents (s.rip + 17#64) (locals s) (s.regs.get .rsi)) = _
+    [((framed s).rip, move .rbx .rsi, [])] ++ operandEvents (s.rip + 17#64) (locals s) (s.regs.get .rdi)) = _
   rw [headPC, framed_pc]
   simp only [inputEvents, locals, stack, List.append_assoc, List.cons_append, List.nil_append]
 

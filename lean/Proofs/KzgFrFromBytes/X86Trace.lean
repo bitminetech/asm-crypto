@@ -11,7 +11,7 @@ def SamePublic {base : Val} (a b : Invocation base) : Prop :=
   stack a.cpu = stack b.cpu ∧ (inputRegion a.cpu).base = (inputRegion b.cpu).base ∧
   (outputRegion a.cpu).base = (outputRegion b.cpu).base ∧
   a.cpu.mem.readSize .q (stack a.cpu) = b.cpu.mem.readSize .q (stack b.cpu) ∧
-  digestAt (byteView a.cpu.mem) (a.cpu.regs.get .rsi) = digestAt (byteView b.cpu.mem) (b.cpu.regs.get .rsi)
+  digestAt (byteView a.cpu.mem) (a.cpu.regs.get .rdi) = digestAt (byteView b.cpu.mem) (b.cpu.regs.get .rdi)
 
 theorem public_valid {base : Val} {a b : Invocation base} (same : SamePublic a b) :
     a.valid ↔ b.valid := by
@@ -23,7 +23,7 @@ private theorem entry_same {base : Val} {a b : Invocation base} (same : SamePubl
     (one : observe (beforeTest ++ [test]) a.cpu = some x)
     (two : observe (beforeTest ++ [test]) b.cpu = some y) : x = y := by
   rw [observe_decision a, show a.cpu.regs.get .rsp = b.cpu.regs.get .rsp from same.1,
-    show a.cpu.regs.get .rsi = b.cpu.regs.get .rsi from same.2.1] at one
+    show a.cpu.regs.get .rdi = b.cpu.regs.get .rdi from same.2.1] at one
   rw [observe_decision b] at two
   exact (Option.some.inj one).symm.trans (Option.some.inj two)
 

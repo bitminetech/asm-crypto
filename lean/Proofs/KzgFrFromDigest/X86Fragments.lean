@@ -1,4 +1,5 @@
 import Proofs.KzgFrFromDigest.X86Linked
+import Proofs.KzgFrFromDigest.X86Observations
 
 namespace Crypto.Kzg.FrFromDigest.X86_64
 
@@ -18,13 +19,7 @@ def checkFragment : Nat → List Instr → Bool
         (wrapperShape i.op).isSome &&
         (tail.isEmpty || Crypto.X86_64.linear i) && checkFragment (off + i.len) tail
 
-def DataGrants (rights : Authority) : List Instr → Cpu → Prop
-  | [], _ => True
-  | i :: tail, s =>
-    (∃ data, localAccesses s i = some data ∧
-      ∀ a ∈ data, ∀ p, DataByte a p → canonical p = true ∧
-        (if a.write then rights.writable p else rights.readable p)) ∧
-      DataGrants rights tail (step i s)
+
 
 private theorem before_live (s : Cpu) (i : Instr) (active : (step i s).ms = none) : s.ms = none := by
   cases fault : s.ms with

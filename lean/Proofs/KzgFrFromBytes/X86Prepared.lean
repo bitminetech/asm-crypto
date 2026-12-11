@@ -9,15 +9,16 @@ open Crypto.Kzg.FrFromDigest.X86_64 (locals nestedEntry literalMemory)
 open Crypto.HMACSHA256.X86_64 (pushedMemory move_reg lea_stack)
 
 def setupState (s : Cpu) : Cpu :=
-  {s with regs := ((s.regs.set .rdi (s.regs.get .rbx)).set .rsi (s.regs.get .rsp)).set .rdx (s.rip + BitVec.ofNat 64 (x86R2Offset - 112))
+  {s with regs := ((s.regs.set .rdi (s.regs.get .rsp)).set .rsi
+      (s.rip + BitVec.ofNat 64 (x86R2Offset - 112))).set .rdx (s.regs.get .rbx)
           rip := s.rip + 14#64}
 
-private def loadRadix : Instr :=
-  ⟨.lea .q .rdx {ripRel := true, disp := BitVec.ofNat 64 (x86R2Offset - x86CallOffset)}, 7⟩
+def loadRadix : Instr :=
+  ⟨.lea .q .rsi {ripRel := true, disp := BitVec.ofNat 64 (x86R2Offset - (x86CallOffset - 3))}, 7⟩
 
-private theorem locate_radix (s : Cpu) (live : s.ms = none) :
+theorem locate_radix (s : Cpu) (live : s.ms = none) :
     step loadRadix s = {s with
-      regs := s.regs.set .rdx (s.rip + BitVec.ofNat 64 (7 + (x86R2Offset - x86CallOffset)))
+      regs := s.regs.set .rsi (s.rip + BitVec.ofNat 64 (7 + (x86R2Offset - (x86CallOffset - 3))))
       rip := s.rip + 7#64} := by
   simp [loadRadix, step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.setRip,
     Ea.addr, Ea.offset, Value.writeView, Value.trunc, BitVec.add_assoc]
@@ -25,20 +26,22 @@ private theorem locate_radix (s : Cpu) (live : s.ms = none) :
 
 set_option maxHeartbeats 3000000 in
 theorem setup_effect (s : Cpu) (live : s.ms = none) : execute validSetup s = setupState s := by
-  have mov := move_reg s .rdi .rbx 3 live
-  let u := {s with regs := s.regs.set .rdi (s.regs.get .rbx), rip := s.rip + 3#64}
-  have lea := lea_stack u .rsi 0 4 live
-  let v := {u with regs := u.regs.set .rsi (u.regs.get .rsp + 0#64), rip := u.rip + 4#64}
-  have radix := locate_radix v live
-  change step loadRadix (step ⟨.lea .q .rsi {base := some .rsp}, 4⟩
-    (step ⟨.mov .q (.reg .rdi) (.reg .rbx), 3⟩ s)) = _
-  rw [mov]
-  change step loadRadix (step ⟨.lea .q .rsi {base := some .rsp}, 4⟩ u) = _
+  have lea := lea_stack s .rdi 0 4 live
+  let u := {s with regs := s.regs.set .rdi (s.regs.get .rsp + 0#64), rip := s.rip + 4#64}
+  have radix := locate_radix u live
+  let v := {u with regs := u.regs.set .rsi (u.rip + BitVec.ofNat 64
+      (7 + (x86R2Offset - (x86CallOffset - 3)))), rip := u.rip + 7#64}
+  have mov := move_reg v .rdx .rbx 3 live
+  change step ⟨.mov .q (.reg .rdx) (.reg .rbx), 3⟩
+    (step loadRadix (step ⟨.lea .q .rdi {base := some .rsp}, 4⟩ s)) = _
   rw [lea]
-  change step loadRadix v = _
+  change step ⟨.mov .q (.reg .rdx) (.reg .rbx), 3⟩ (step loadRadix u) = _
   rw [radix]
-  simp only [u, v, setupState, Regs.get_set_ne _ _ _ _ (by decide : GPR.rdi ≠ .rsp),
-    BitVec.add_zero, BitVec.add_assoc, x86R2Offset, x86CallOffset]
+  change step ⟨.mov .q (.reg .rdx) (.reg .rbx), 3⟩ v = _
+  rw [mov]
+  simp only [u, v, setupState, Regs.get_set_ne _ _ _ _ (by decide : GPR.rsi ≠ .rbx),
+    Regs.get_set_ne _ _ _ _ (by decide : GPR.rdi ≠ .rbx), BitVec.add_zero, BitVec.add_assoc,
+    x86R2Offset, x86CallOffset]
   rfl
 
 def prepared (s : Cpu) : Cpu := setupState (decided s)
@@ -81,9 +84,9 @@ theorem call_effect {base : Val} (s : Cpu) (site : s.rip = base + 126#64) (live 
 
 structure CallReady {base : Val} (c : Invocation base) : Prop where
   stack : (called c.cpu).regs.get .rsp = nestedEntry c.cpu
-  left : (called c.cpu).regs.get .rsi = locals c.cpu
-  right : (called c.cpu).regs.get .rdx = (radixRegion base).base
-  destination : (called c.cpu).regs.get .rdi = (outputRegion c.cpu).base
+  left : (called c.cpu).regs.get .rdi = locals c.cpu
+  right : (called c.cpu).regs.get .rsi = (radixRegion base).base
+  destination : (called c.cpu).regs.get .rdx = (outputRegion c.cpu).base
   memory : (called c.cpu).mem = ((loaded c.cpu).mem).writeSize .q (nestedEntry c.cpu) (continueAt base)
   pc : (called c.cpu).rip = multiplyBase base
   live : (called c.cpu).ms = none

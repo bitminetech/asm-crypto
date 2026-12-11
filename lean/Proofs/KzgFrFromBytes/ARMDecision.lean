@@ -51,11 +51,11 @@ theorem locate_effect (s : State) (grants : TableGrant s) :
   have h2 := grants.third
   have h3 := grants.fourth
   rw [prefix_memory] at h0
-  change (frameMem s 96#64).canRead (s.pc + 19496#64) 8 = true at h0
+  change (frameMem s 96#64).canRead (s.pc + 19560#64) 8 = true at h0
   rw [prefix_memory, modulusAt, BitVec.add_assoc] at h1 h2 h3
-  change (frameMem s 96#64).canRead (s.pc + 19504#64) 8 = true at h1
-  change (frameMem s 96#64).canRead (s.pc + 19512#64) 8 = true at h2
-  change (frameMem s 96#64).canRead (s.pc + 19520#64) 8 = true at h3
+  change (frameMem s 96#64).canRead (s.pc + 19568#64) 8 = true at h1
+  change (frameMem s 96#64).canRead (s.pc + 19576#64) 8 = true at h2
+  change (frameMem s 96#64).canRead (s.pc + 19584#64) 8 = true at h3
   simp [locate, located, runDecoded, execInstWithSvc, execLdp, checkAddrSPAligned,
     AddrMode.baseReg, checkRegSPAligned, evalAddrMode, Memory.readSized, State.writeReg, State.readReg,
     State.writeReg64, State.readReg64, State.setPC, State.advancePC, RegFile.write, RegFile.read,
@@ -64,7 +64,7 @@ theorem locate_effect (s : State) (grants : TableGrant s) :
     h0, h1, h2, h3]
 
 theorem located_regs_number {base : pword} (c : Invocation base) :
-    numberRegs (located c.cpu) = FrFromDigest.digestWords c.cpu.mem (c.cpu.readReg64 .x1) := by
+    numberRegs (located c.cpu) = FrFromDigest.digestWords c.cpu.mem (c.cpu.readReg64 .x0) := by
   have value := prefix_number c.cpu
   have preserved : numberRegs (located c.cpu) = numberRegs (prefixState c.cpu) := by
     simp [located, numberRegs, State.readReg64, State.writeReg64, State.setPC, RegFile.read, RegFile.write]
@@ -89,7 +89,7 @@ def compared (s : State) : State := runDecoded compareLimbs (located s)
 def decided (s : State) : State := runDecoded [test] (compared s)
 
 def Invocation.valid {base : pword} (c : Invocation base) : Prop :=
-  digestValue (digestAt c.cpu.mem (c.cpu.readReg64 .x1)) < modulus
+  digestValue (digestAt c.cpu.mem (c.cpu.readReg64 .x0)) < modulus
 
 theorem before_effect {base : pword} (c : Invocation base) : runDecoded beforeTest c.cpu = compared c.cpu := by
   rw [beforeTest, run_append, run_append, prefix_effect c, locate_effect _ (table_grants c)]

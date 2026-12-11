@@ -1,13 +1,26 @@
 import Proofs.KzgFrFromBytes.ARMDecision
-import Proofs.KzgFrFromDigest.ARMReturn
 
 namespace Crypto.Kzg.FrFromBytes.ARM64
 
 open Arm64
 open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.HMACSHA256.ARM64 (frameMem restoreCode restoreState restoreRegs return_code restored_register savedRegister writeWords_word writeWords_canRead)
-open Crypto.Kzg.FrFromDigest.ARM64 (released release_effect release_aligned locals)
+open Crypto.Kzg.FrFromDigest.ARM64 (locals)
 open Crypto.Poly1305.ARM64 (run_append)
+
+def released (s : State) : State := (s.writeReg64 .sp (s.sp + 32#64)).setPC (s.pc + 4#64)
+
+theorem release_effect (s : State) :
+    runDecoded [.addSubImm .W64 .ADD .sp .sp 32 false] s = released s := by
+  simp [released, runDecoded, Arm64.execInstWithSvc, Arm64.execAddSubImm, Arm64.evalAddSub,
+    Arm64.State.readReg, Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.setPC,
+    Arm64.State.advancePC, addWithCarry64_add]
+
+theorem release_aligned (s : State) {stack : Word} (rest : (released s).sp = stack)
+    (aligned : stack &&& 15#64 = 0#64) : (released s).spAligned = true := by
+  unfold State.spAligned
+  rw [rest, aligned]
+  rfl
 
 def statusState (s : State) (status : BitVec 16) : State :=
   (s.writeReg64 .x0 (status.zeroExtend 64)).setPC (s.pc + 4#64)

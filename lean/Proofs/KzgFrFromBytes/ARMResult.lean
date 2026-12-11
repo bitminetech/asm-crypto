@@ -15,8 +15,8 @@ open Crypto.Poly1305.ARM64 (run_append)
 abbrev encode (w : Words) := toLE 32 w.value
 
 structure Result {base : Word} (c : Invocation base) (out : State) : Prop where
-  status : out.readReg64 .x0 = status (digestAt c.cpu.mem (c.cpu.readReg64 .x1))
-  bytes : match parse (digestAt c.cpu.mem (c.cpu.readReg64 .x1)) with
+  status : out.readReg64 .x0 = status (digestAt c.cpu.mem (c.cpu.readReg64 .x0))
+  bytes : match parse (digestAt c.cpu.mem (c.cpu.readReg64 .x0)) with
     | some expected => encode (readLimbs out.mem (outputRegion c.cpu).base) = expected
     | none => ∀ p, (outputRegion c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p
   returns : out.pc = c.cpu.readReg64 .lr
@@ -107,7 +107,7 @@ private theorem limbs_written (m : Arm64.Memory) (address : Word) (output : Word
 
 theorem serial_accept {base : Word} {c : Invocation base} (valid : c.valid) (ready : CallReady c) (output : Words)
     (memory : (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output)
-    (value : encode output = referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x1)))
+    (value : encode output = referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x0)))
     (live : (multiplied c.cpu).status = .Running) (frame : ReturnFrame c) : Result c (finished c.cpu) := by
   refine ⟨frame.success.trans (status_valid _ valid).symm, ?_, frame.link, frame.status.trans live,
     serial_abi _ _ (preserved_registers c) frame.stack frame.saves, ?_⟩

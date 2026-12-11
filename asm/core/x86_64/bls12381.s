@@ -3806,7 +3806,7 @@ LOCAL_FUNCTION crypto_kzg_fr_inverse
 END_FUNCTION crypto_kzg_fr_inverse
 
 /*
- * crypto_kzg_fr_from_bytes(result, bytes) -> status: the 32 big-endian bytes
+ * crypto_kzg_fr_from_bytes(bytes, result) -> status: the 32 big-endian bytes
  * as an element of Fr (Fr.fromBytesBE, bytesToBlsField).
  * CRYPTO_INVALID_ENCODING when the number is r or more; nothing is written.
  */
@@ -3814,9 +3814,9 @@ END_FUNCTION crypto_kzg_fr_inverse
 .set RB_SIZE, 40
 LOCAL_FUNCTION crypto_kzg_fr_from_bytes
     ENTER   RB_SIZE
-    mov     %rdi, %rbx
+    mov     %rsi, %rbx
     .irp i, 0, 1, 2, 3
-    mov     24-8*\i(%rsi), %rax
+    mov     24-8*\i(%rdi), %rax
     bswap   %rax
     mov     %rax, RB_N+8*\i(%rsp)
     .endr
@@ -3833,6 +3833,7 @@ LOCAL_FUNCTION crypto_kzg_fr_from_bytes
     lea     940f+KZG_FR_RECORD_R2(%rip), %rsi
     mov     %rbx, %rdx
     call    crypto_kzg_fr_mul
+    mov     $CRYPTO_OK, %eax
     LEAVE   RB_SIZE
 9:  mov     $CRYPTO_INVALID_ENCODING, %eax
     LEAVE   RB_SIZE
@@ -4185,10 +4186,10 @@ LOCAL_FUNCTION crypto_kzg_blob_to_poly
     xor     %r13d, %r13d
 1:  cmp     %r12, %r13
     jae     8f
-    mov     %r13, %rsi
-    shl     $5, %rsi
-    lea     (%rbx,%rsi), %rdi
-    add     %rbp, %rsi
+    mov     %r13, %rdi
+    shl     $5, %rdi
+    lea     (%rbx,%rdi), %rsi
+    add     %rbp, %rdi
     call    crypto_kzg_fr_from_bytes
     test    %rax, %rax
     jnz     9f
@@ -5054,8 +5055,8 @@ FUNCTION crypto_kzg_compute_kzg_proof
     call    crypto_kzg_blob_to_poly
     test    %rax, %rax
     jnz     9f
-    lea     KP_Z(%r13), %rdi
-    mov     %r12, %rsi
+    lea     KP_Z(%r13), %rsi
+    mov     %r12, %rdi
     call    crypto_kzg_fr_from_bytes
     test    %rax, %rax
     jnz     9f
@@ -5094,10 +5095,10 @@ FUNCTION crypto_kzg_verify_kzg_proof
     C2      crypto_kzg_validate_g1, %r14, 0, %r15, VI_P
     test    %rax, %rax
     jnz     6f
-    C2      crypto_kzg_fr_from_bytes, %r15, VI_Z, %r12, 0
+    C2      crypto_kzg_fr_from_bytes, %r12, 0, %r15, VI_Z
     test    %rax, %rax
     jnz     9f
-    C2      crypto_kzg_fr_from_bytes, %r15, VI_Y, %r13, 0
+    C2      crypto_kzg_fr_from_bytes, %r13, 0, %r15, VI_Y
     test    %rax, %rax
     jnz     9f
     lea     CRYPTO_KZG_SETTINGS_G2_MONOMIAL+BLS_G2(%rbx), %rdi     /* [s] */

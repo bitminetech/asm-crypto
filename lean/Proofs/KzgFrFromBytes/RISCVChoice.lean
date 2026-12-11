@@ -1,5 +1,4 @@
 import Proofs.KzgFrFromBytes.RISCVInvocation
-import Proofs.KzgFrFromDigest.RISCVMemory
 
 namespace Crypto.Kzg.FrFromBytes.RISCV64
 
@@ -38,9 +37,9 @@ theorem frame_word {base : Addr} (c : Invocation base) (r : Region) (valid : r.V
   exact caller_region_contains_offset r valid _ (by have := i.isLt; omega)
 
 theorem input_preserved {base : Addr} (c : Invocation base) :
-    FrFromDigest.digestWords (frameMemory c.cpu) (c.cpu.reg 11#5) =
-      FrFromDigest.digestWords c.cpu.mem (c.cpu.reg 11#5) := by
-  have addr : (inputRegion c.cpu).base = c.cpu.reg 11#5 := rfl
+    FrFromDigest.digestWords (frameMemory c.cpu) (c.cpu.reg 10#5) =
+      FrFromDigest.digestWords c.cpu.mem (c.cpu.reg 10#5) := by
+  have addr : (inputRegion c.cpu).base = c.cpu.reg 10#5 := rfl
   have low := frame_word c _ c.inputValid c.stackInput 0 (by change 8 ≤ 32; decide)
   simp only [BitVec.add_zero, addr] at low
   simp only [FrFromDigest.digestWords, ← FrFromDigest.reverse_load_word]

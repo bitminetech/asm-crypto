@@ -29,12 +29,12 @@ private theorem write_valid {base : Val} (c : Invocation base) : (ownedStack c.c
   omega
 
 theorem stack_read {base : Val} (c : Invocation base) (off width : Nat) (within : off + width ≤ 144) :
-    Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨false, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
-  window (write := false) c.stackValid c.readStack off width within
+    Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨false, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
+  window (write := false) c.stackValid c.serialStackRead off width within
 
 theorem stack_write {base : Val} (c : Invocation base) (off width : Nat) (within : off + width ≤ 136) :
-    Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨true, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
-  window (write := true) (write_valid c) c.writeStack off width within
+    Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨true, (wideStack c.cpu).base + BitVec.ofNat 64 off, width⟩ :=
+  window (write := true) (write_valid c) c.serialStackWrite off width within
 
 private theorem stack_at (s : Cpu) (off : Nat) (fits : off ≤ 136) :
     stack s - BitVec.ofNat 64 off = (wideStack s).base + BitVec.ofNat 64 (136 - off) := by
@@ -43,42 +43,42 @@ private theorem stack_at (s : Cpu) (off : Nat) (fits : off ≤ 136) :
   bv_omega
 
 
-theorem Invocation.wrapperCode {base : Val} (c : Invocation base) : CodeAuthority x86Instructions base c.authority :=
-  ⟨fun j inside => c.codeRights _ (caller_region_contains_offset _ c.codeValid _ inside), c.codeReadOnly⟩
+theorem Invocation.wrapperCode {base : Val} (c : Invocation base) : CodeAuthority x86Instructions base c.serialAuthority :=
+  ⟨fun j inside => c.serialCode _ (caller_region_contains_offset _ c.codeValid _ inside), c.codeReadOnly⟩
 
 theorem Invocation.calleeCode {base : Val} (c : Invocation base) :
-    CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.authority :=
-  ⟨fun j inside => c.calleeRights _ (caller_region_contains_offset _ c.calleeValid _ inside), c.codeReadOnly⟩
+    CodeAuthority Crypto.Kzg.FrMul.x86Instructions (multiplyBase base) c.serialAuthority :=
+  ⟨fun j inside => c.serialCallee _ (caller_region_contains_offset _ c.calleeValid _ inside), c.codeReadOnly⟩
 
 private theorem input_read {base : Val} (c : Invocation base) (off : Nat) (within : off + 8 ≤ 32) :
-    Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority
-      ⟨false, c.cpu.regs.get .rsi + BitVec.ofNat 64 off, 8⟩ :=
-  window (write := false) c.inputValid c.readInput off 8 within
+    Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority
+      ⟨false, c.cpu.regs.get .rdi + BitVec.ofNat 64 off, 8⟩ :=
+  window (write := false) c.inputValid c.serialInput off 8 within
 
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 3500000 in
 theorem Invocation.entry_grants {base : Val} (c : Invocation base) :
-    DataGrants c.authority (beforeTest ++ [test]) c.cpu := by
+    DataGrants c.serialAuthority (beforeTest ++ [test]) c.cpu := by
   apply grants_of_observes (observe_decision c)
   intro e member access part ptr hit
   have localWrite (off : Nat) (fits : off + 8 ≤ 32) :
-      Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨true, stack c.cpu - 88#64 + BitVec.ofNat 64 off, 8⟩ := by
+      Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨true, stack c.cpu - 88#64 + BitVec.ofNat 64 off, 8⟩ := by
     rw [show stack c.cpu - 88#64 = (wideStack c.cpu).base + 48#64 from stack_at _ 88 (by decide),
       BitVec.add_assoc, ← BitVec.ofNat_add]
     exact stack_write c (48 + off) 8 (by omega)
   have save (off : Nat) (fits : 8 ≤ off) (inside : off ≤ 136) :
-      Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨true, stack c.cpu - BitVec.ofNat 64 off, 8⟩ := by
+      Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨true, stack c.cpu - BitVec.ofNat 64 off, 8⟩ := by
     rw [stack_at c.cpu off inside]
     exact stack_write c (136 - off) 8 (by omega)
   have localRead (off : Nat) (fits : off + 8 ≤ 32) :
-      Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨false, stack c.cpu - 88#64 + BitVec.ofNat 64 off, 8⟩ := by
+      Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨false, stack c.cpu - 88#64 + BitVec.ofNat 64 off, 8⟩ := by
     rw [show stack c.cpu - 88#64 = (wideStack c.cpu).base + 48#64 from stack_at _ 88 (by decide),
       BitVec.add_assoc, ← BitVec.ofNat_add]
     exact stack_read c (48 + off) 8 (by omega)
   have constantRead (off : Nat) (fits : off + 8 ≤ 40) :
-      Crypto.Kzg.FrMul.X86_64.DataPermitted c.authority ⟨false, modulusAddress base + BitVec.ofNat 64 off, 8⟩ := by
+      Crypto.Kzg.FrMul.X86_64.DataPermitted c.serialAuthority ⟨false, modulusAddress base + BitVec.ofNat 64 off, 8⟩ := by
     rw [← constants_address]
-    exact window (write := false) c.constantsValid c.readConstants off 8 fits
+    exact window (write := false) c.constantsValid c.serialConstants off 8 fits
   simp only [decisionEvents, inputEvents, operandEvents, literalOperations, Crypto.HMACSHA256.X86_64.saveEvents, Crypto.HMACSHA256.X86_64.saveSlots,
     compareEvents, compareLimbs, compareWord, decodeWord, fromAddresses, List.map_cons, List.map_nil,
     List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -113,7 +113,7 @@ set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4000000 in
 theorem return_grants {base : Val} (c : Invocation base) (s : Cpu) (code : Val) (live : s.ms = none)
     (fit : Value.trunc .d code = code) (sp : s.regs.get .rsp = locals c.cpu) :
-    DataGrants c.authority (tail code) s := by
+    DataGrants c.serialAuthority (tail code) s := by
   apply grants_of_observes (observe_parser_tail s code fit live)
   intro e member access part ptr hit
   simp only [parserTailEvents, tailEvents, FrFromDigest.X86_64.afterCall,
@@ -129,7 +129,7 @@ theorem return_grants {base : Val} (c : Invocation base) (s : Cpu) (code : Val) 
     exact stack_read c _ _ (by decide) _ hit
 
 theorem Invocation.mul_grants {base : Val} (c : Invocation base) (ready : CallReady c) :
-    Crypto.Kzg.FrMul.X86_64.CallGrants c.authority (multiplyBase base) (called c.cpu) := by
+    Crypto.Kzg.FrMul.X86_64.CallGrants c.serialAuthority (multiplyBase base) (called c.cpu) := by
   constructor
   · intro off width fits
     have pos : locals c.cpu = (wideStack c.cpu).base + 48#64 := stack_at c.cpu 88 (by decide)
@@ -137,10 +137,10 @@ theorem Invocation.mul_grants {base : Val} (c : Invocation base) (ready : CallRe
     exact stack_read c (48 + off) width (by omega)
   · intro off width fits
     rw [ready.right]
-    exact window (write := false) c.radixValid c.readRadix off width fits
+    exact window (write := false) c.radixValid c.serialRadix off width fits
   · intro off width fits
     rw [ready.destination]
-    exact window (write := true) c.outputValid c.writeOutput off width fits
+    exact window (write := true) c.outputValid c.serialOutput off width fits
   · intro off fits
     rw [ready.saved_base]
     exact stack_read c off 8 (by omega)
@@ -151,7 +151,7 @@ theorem Invocation.mul_grants {base : Val} (c : Invocation base) (ready : CallRe
     exact stack_read c 40 8 (by decide)
   · intro off width atLeast fits
     have room : off - Crypto.Kzg.FrMul.x86ModulusOffset + width ≤ 40 := by omega
-    have grant := window (write := false) c.constantsValid c.readConstants _ _ room
+    have grant := window (write := false) c.constantsValid c.serialConstants _ _ room
     simpa only [constantsRegion, Crypto.Kzg.FrMul.X86_64.poolRegion, BitVec.add_assoc, ← BitVec.ofNat_add,
       Nat.add_sub_of_le atLeast] using grant
 
@@ -159,24 +159,24 @@ theorem Invocation.mul_grants {base : Val} (c : Invocation base) (ready : CallRe
 def setupEvents (pc : Val) : List Event := fromAddresses validSetup pc [[], [], []]
 
 theorem setup_observes (s : Cpu) (live : s.ms = none) : observe validSetup s = some (setupEvents s.rip) := by
-  let u : Cpu := {s with regs := s.regs.set .rdi (s.regs.get .rbx), rip := s.rip + 3#64}
-  let radix : Instr := ⟨.lea .q .rdx {ripRel := true, disp := BitVec.ofNat 64 (x86R2Offset - x86CallOffset)}, 7⟩
-  have moved : step (move .rdi .rbx) s = u := move_reg _ _ _ _ live
-  have lea : step ⟨.lea .q .rsi (fromReg .rsp), 4⟩ u =
-      {u with regs := u.regs.set .rsi (u.regs.get .rsp + 0#64), rip := u.rip + 4#64} := lea_stack _ _ _ _ live
-  change observe [move .rdi .rbx, ⟨.lea .q .rsi (fromReg .rsp), 4⟩, radix] s = _
-  simp only [observe, moved, lea]
+  let u : Cpu := {s with regs := s.regs.set .rdi (s.regs.get .rsp + 0#64), rip := s.rip + 4#64}
+  let v : Cpu := {u with regs := u.regs.set .rsi (u.rip + BitVec.ofNat 64
+    (7 + (x86R2Offset - (x86CallOffset - 3)))), rip := u.rip + 7#64}
+  have lea : step ⟨.lea .q .rdi (fromReg .rsp), 4⟩ s = u := lea_stack _ _ _ _ live
+  have locate : step loadRadix u = v := locate_radix u live
+  change observe [⟨.lea .q .rdi (fromReg .rsp), 4⟩, loadRadix, move .rdx .rbx] s = _
+  simp only [observe, lea, locate]
   rfl
 
 theorem setup_grants {base : Val} (c : Invocation base) :
-    DataGrants c.authority validSetup (decided c.cpu) := by
+    DataGrants c.serialAuthority validSetup (decided c.cpu) := by
   apply grants_of_observes (setup_observes _ (decision_live c))
   intro e member access part
   simp only [setupEvents, validSetup, fromAddresses, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with h | h | h <;> subst e <;> simp at part
 
 theorem edge_grant {base : Val} (c : Invocation base) (valid : c.valid) :
-    Crypto.HMACSHA256.X86_64.PermittedAccesses c.authority (prepared c.cpu) call
+    Crypto.HMACSHA256.X86_64.PermittedAccesses c.serialAuthority (prepared c.cpu) call
       [⟨true, (prepared c.cpu).regs.get .rsp - 8#64, 8⟩] := by
   refine ⟨?_, ?_⟩
   · rintro _ ⟨off, inside, rfl⟩

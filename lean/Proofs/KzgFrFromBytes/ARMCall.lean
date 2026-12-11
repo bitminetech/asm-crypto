@@ -12,7 +12,7 @@ open Crypto.P256.ModAdd.ARM64 (readLimbs)
 open Crypto.Kzg.FrSub (modulusWords)
 open Crypto.Kzg.FrMul (negInverse)
 open Crypto.Kzg.FrFromDigest (radixSquared digestAt)
-open Crypto.Kzg.FrFromDigest.ARM64 (EntryGrants locals)
+open Crypto.Kzg.FrFromDigest.ARM64 (locals)
 
 abbrev Word := BitVec 64
 
@@ -21,8 +21,8 @@ def multiplyBase (base : Word) := base + BitVec.ofInt 64 arm64FrMulDelta
 def codeRegion (base : Word) : Region := ⟨base, 188⟩
 def stackRegion (s : State) : Region := ⟨locals s, 128⟩
 def radixRegion (base : Word) : Region := ⟨base + BitVec.ofNat 64 arm64R2Offset, 32⟩
-def inputRegion (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
-def outputRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
+def inputRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
+def outputRegion (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
 def multiplyRegion (base : Word) := Crypto.Kzg.FrMul.ARM64.programRegion (multiplyBase base)
 def constantsRegion (base : Word) := Crypto.Kzg.FrMul.ARM64.modulusRegion (multiplyBase base)
 
@@ -71,7 +71,6 @@ structure Invocation (base : Word) where
   radixMatch : (readLimbs cpu.mem (radixRegion base).base).value = radixSquared
   constantsMatch : readLimbs cpu.mem (constantsRegion base).base = modulusWords
   inverseMatch : cpu.mem.read64 ((constantsRegion base).base + 32#64) = BitVec.ofNat 64 negInverse
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 def Invocation.Environment {base : Word} (c : Invocation base) :=
   BorrowEnvironment (scope base c.cpu) (fun _ => True)
@@ -92,7 +91,15 @@ private theorem saved_address (s : State) : s.sp - 96#64 = locals s + 32#64 := b
   simp only [locals, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   rfl
 
-theorem Invocation.entryGrants {base : Word} (c : Invocation base) : EntryGrants c.cpu := by
+structure ParserEntryGrants (s : State) : Prop where
+  stackAligned : s.spAligned = true
+  savedAligned : (s.sp - 96#64) &&& 15#64 = 0#64
+  localAligned : locals s &&& 15#64 = 0#64
+  saved : ∀ i : Fin 12, s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true
+  sourceRead : DigestGrant s
+  localWrite : ∀ i : Fin 4, s.mem.canWrite (locals s + BitVec.ofNat 64 (8 * i.val)) 8 = true
+
+theorem Invocation.entryGrants {base : Word} (c : Invocation base) : ParserEntryGrants c.cpu := by
   refine ⟨c.stackAligned, c.savedAligned, c.localAligned, ?_, ?_, ?_⟩
   · intro i
     rw [saved_address, BitVec.add_assoc, ← BitVec.ofNat_add]

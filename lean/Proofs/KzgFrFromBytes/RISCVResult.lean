@@ -21,8 +21,8 @@ open Crypto.Kzg.FrFromDigest.RISCV64 (frameBase frameMemory savedReg)
 abbrev encode (w : Words) := toLE 32 w.value
 
 structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
-  status : out.reg 10#5 = FrFromBytes.status (digestAt c.cpu.mem (c.cpu.reg 11#5))
-  bytes : match parse (digestAt c.cpu.mem (c.cpu.reg 11#5)) with
+  status : out.reg 10#5 = FrFromBytes.status (digestAt c.cpu.mem (c.cpu.reg 10#5))
+  bytes : match parse (digestAt c.cpu.mem (c.cpu.reg 10#5)) with
     | some bytes => encode (readLimbs out.mem (outputRegion c.cpu).base) = bytes
     | none => ∀ p, (outputRegion c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p
   pc : out.pc = c.cpu.reg 1#5
@@ -71,7 +71,7 @@ private theorem saved_byte {base : Addr} (c : Invocation base) (ready : CallRead
   have numerical : ((frameBase c.cpu + BitVec.ofNat 64 off) - frameBase c.cpu).toNat = off := by
     rw [address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : off < 2 ^ 64)]
   rw [returned.memory, writeLimbs]
-  have output : (called c.cpu).reg 10 = (outputRegion c.cpu).base := ready.dst
+  have output : (called c.cpu).reg 12 = (outputRegion c.cpu).base := ready.dst
   rw [output, writeWords_outside _ _ _ _ _ past,
     save_outside _ (c.nested_region ready).1 _ membership.1, ready.memory,
     writeWords_outside _ _ _ _ _ (by omega)]
@@ -92,7 +92,7 @@ private theorem result_words {base : Addr} (c : Invocation base) (ready : CallRe
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) w)
     (same : BorrowAgreement (scope base c.cpu).protected (finished c.cpu) out) :
     readLimbs out.mem (outputRegion c.cpu).base = w := by
-  have address : (called c.cpu).reg 10 = (outputRegion c.cpu).base := ready.dst
+  have address : (called c.cpu).reg 12 = (outputRegion c.cpu).base := ready.dst
   have word (i : Fin 4) :
       out.mem.read64 ((outputRegion c.cpu).base + BitVec.ofNat 64 (8 * i.val)) = wordAt w i.val := by
     have held (j : Fin 8) : (scope base c.cpu).protected
@@ -162,7 +162,7 @@ theorem accept_result {base : Addr} (c : Invocation base) (valid : c.valid) (rea
     have noOutput : ¬(outputRegion c.cpu).Contains p := fun h => outside (.inl h)
     have noChild : ¬(Crypto.Kzg.FrMul.RISCV64.stackRegion (called c.cpu)).Contains p :=
       fun h => noStack ((c.nested_region ready).2 p h)
-    have addr : (called c.cpu).reg 10 = (outputRegion c.cpu).base := ready.dst
+    have addr : (called c.cpu).reg 12 = (outputRegion c.cpu).base := ready.dst
     refine (same.memory p held).symm.trans ?_
     rw [frame.memory, body.memory, addr, writeLimbs, writeWords_outside _ _ _ _ _
       (caller_outside_delta _ c.outputValid _ noOutput), save_outside _ (c.nested_region ready).1 _ noChild]

@@ -79,11 +79,11 @@ private theorem radix_word {base : Val} (c : Invocation base) (ready : CallReady
   full_word ready _ c.radixValid c.stackRadix off fits
 
 private theorem radix_words {base : Val} (c : Invocation base) (ready : CallReady c) :
-    readLimbs (pushed (called c.cpu)).mem ((called c.cpu).regs.get .rdx) =
+    readLimbs (pushed (called c.cpu)).mem ((called c.cpu).regs.get .rsi) =
       readLimbs c.cpu.mem (radixRegion base).base := by
   have low := radix_word c ready 0 (by decide)
   simp only [BitVec.add_zero] at low
-  have addr : (called c.cpu).regs.get .rdx = (radixRegion base).base := ready.right
+  have addr : (called c.cpu).regs.get .rsi = (radixRegion base).base := ready.right
   rw [addr]
   simp only [readLimbs, ← byteView_read64]
   rw [low, radix_word c ready 8 (by decide), radix_word c ready 16 (by decide), radix_word c ready 24 (by decide)]
@@ -94,7 +94,7 @@ private theorem literal_address (s : Cpu) : locals s = (wideStack s).base + 48#6
 
 private theorem CallReady.literal {base : Val} {c : Invocation base} (r : CallReady c) :
     readLimbs (called c.cpu).mem (locals c.cpu) =
-      digestWords (byteView (pushedMemory c.cpu 6)) (c.cpu.regs.get .rsi) := by
+      digestWords (byteView (pushedMemory c.cpu 6)) (c.cpu.regs.get .rdi) := by
   have word (off : Nat) (fits : off < 32) :
       (called c.cpu).mem.readSize .q (locals c.cpu + BitVec.ofNat 64 off) =
         (loaded c.cpu).mem.readSize .q (locals c.cpu + BitVec.ofNat 64 off) := by
@@ -130,7 +130,7 @@ private theorem literal_pushed_word {base : Val} {c : Invocation base} (r : Call
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 3000000 in
 private theorem literal_pushed {base : Val} {c : Invocation base} (r : CallReady c) :
-    readLimbs (pushed (called c.cpu)).mem ((called c.cpu).regs.get .rsi) = digestWords (byteView (Crypto.HMACSHA256.X86_64.pushedMemory c.cpu 6)) (c.cpu.regs.get .rsi) := by
+    readLimbs (pushed (called c.cpu)).mem ((called c.cpu).regs.get .rdi) = digestWords (byteView (Crypto.HMACSHA256.X86_64.pushedMemory c.cpu 6)) (c.cpu.regs.get .rdi) := by
   have literal := r.literal
   rw [r.left]
   have low := literal_pushed_word r 0 (by decide)
@@ -190,7 +190,7 @@ theorem CallReady.mul_result {base : Val} {c : Invocation base} (ready : CallRea
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 3000000 in
 theorem CallReady.mul_value {base : Val} {c : Invocation base} (ready : CallReady c) :
-    toLE 32 (answer c.cpu).value = referenceBytes (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rsi)) := by
+    toLE 32 (answer c.cpu).value = referenceBytes (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rdi)) := by
   have value := ready.mul_result.value
   rw [pack_words, pack_words, literal_pushed ready, radix_words c ready, c.radixImage, digest_preserved c, digest_words_value] at value
   exact congrArg (toLE 32) (value.trans (reference_mul _))

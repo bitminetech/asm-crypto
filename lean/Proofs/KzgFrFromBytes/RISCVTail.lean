@@ -1,5 +1,5 @@
 import Proofs.KzgFrFromBytes.RISCVPrepared
-import Proofs.KzgFrFromDigest.RISCVReturn
+import Proofs.KzgFrFromDigest.RISCVRestore
 
 namespace Crypto.Kzg.FrFromBytes.RISCV64
 

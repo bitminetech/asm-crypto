@@ -33,10 +33,10 @@ private theorem operand_pool {base : Word} {c : Invocation base} (ready : CallRe
   rfl
 
 theorem CallReady.literal {base : Word} {c : Invocation base} (ready : CallReady c) :
-    readLimbs (called c.cpu).mem (locals c.cpu) = FrFromDigest.digestWords c.cpu.mem (c.cpu.readReg64 .x1) := by
+    readLimbs (called c.cpu).mem (locals c.cpu) = FrFromDigest.digestWords c.cpu.mem (c.cpu.readReg64 .x0) := by
   have word (i : Fin 4) :
       (called c.cpu).mem.read64 (locals c.cpu + BitVec.ofNat 64 (8 * i.val)) =
-        inputWord (FrFromDigest.digestWords c.cpu.mem (c.cpu.readReg64 .x1)) i.val := by
+        inputWord (FrFromDigest.digestWords c.cpu.mem (c.cpu.readReg64 .x0)) i.val := by
     rw [ready.memory]
     exact writeWords_word _ _ _ _ _ i.isLt (by decide)
   have a := word 0
@@ -79,10 +79,10 @@ def multiplied (s : State) := runDecoded Crypto.Kzg.FrMul.ARM64.code (called s)
 set_option maxHeartbeats 2000000 in
 theorem CallReady.multiply {base : Word} {c : Invocation base} (ready : CallReady c) :
     ∃ output : Words, (multiplied c.cpu).mem = writeLimbs (called c.cpu).mem (outputRegion c.cpu).base output ∧
-      toLE 32 output.value = referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x1)) ∧
+      toLE 32 output.value = referenceBytes (digestAt c.cpu.mem (c.cpu.readReg64 .x0)) ∧
       (multiplied c.cpu).pc = base + 116#64 ∧ (multiplied c.cpu).status = .Running := by
   obtain ⟨output, memory, value, pc, status⟩ := Crypto.Kzg.FrMul.ARM64.serial_effect _ ready.operands
-  refine ⟨output, ?_, ?_, pc.trans ready.link, status.trans ready.live⟩
+  refine ⟨output, ?_, ?_, pc.trans ready.link, status.1.trans ready.live⟩
   · exact memory.trans (congrArg (fun atDst => writeLimbs (called c.cpu).mem atDst output) ready.dst)
   · have decode (w : Words) : ofLE (toLE 32 w.value) = w.value := by
       rw [EthLib.Base.ByteOrder.ofLE_toLE]

@@ -78,6 +78,7 @@
  *
  * | Function                                                  | Role | Arguments                                                                | Requirements                  |
  * |-----------------------------------------------------------|------|--------------------------------------------------------------------------|-------------------------------|
+ * | crypto_kzg_fr_from_bytes (calls crypto_kzg_fr_mul)         | L0   | bytes, result                                                            | docs/reference/kzg.md         |
  * | crypto_kzg_trusted_setup_of_bytes                         | L2   | g1_lagrange, g1_monomial, g2_monomial, settings                          | docs/reference/kzg.md         |
  * | crypto_kzg_blob_to_kzg_commitment                         | L2   | settings, blob, scratch, commitment                                      | docs/reference/kzg.md         |
  * | crypto_kzg_compute_kzg_proof                              | L2   | settings, blob, z, scratch, proof, y                                     | docs/reference/kzg.md         |

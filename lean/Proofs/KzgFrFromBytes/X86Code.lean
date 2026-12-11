@@ -8,9 +8,13 @@ open X86
 open Crypto.ChaCha20.X86_64 (fromReg)
 open Crypto.Poly1305.X86_64 (loadWord move immediate)
 open Crypto.HMACSHA256.X86_64 (returnCode)
-open Crypto.Kzg.FrFromDigest.X86_64 (prologue decodeWord)
+open Crypto.Kzg.FrFromDigest.X86_64 (prologue)
 
-def loadPrefix : List Instr := prologue ++ [move .rbx .rdi] ++
+def decodeWord (source target loadWidth storeWidth : Nat) : List Instr :=
+  [loadWord .rax .rdi (BitVec.ofNat 64 source) loadWidth, ⟨.bswap .q .rax, 3⟩,
+   Crypto.Poly1305.X86_64.saveWord .rsp (BitVec.ofNat 64 target) .rax storeWidth]
+
+def loadPrefix : List Instr := prologue ++ [move .rbx .rsi] ++
   decodeWord 24 0 4 4 ++ decodeWord 16 8 4 5 ++ decodeWord 8 16 4 5 ++ decodeWord 0 24 3 5
 
 def compareWord (op : BinKind) (limb site loadWidth : Nat) : List Instr :=
@@ -25,8 +29,9 @@ def beforeTest : List Instr := loadPrefix ++ compareLimbs
 def test : Instr := ⟨.jcc .ae (BitVec.ofNat 64 (x86RejectOffset - (x86CompareOffset + 2))), 2⟩
 
 def validSetup : List Instr :=
-  [move .rdi .rbx, ⟨.lea .q .rsi (fromReg .rsp), 4⟩,
-   ⟨.lea .q .rdx {ripRel := true, disp := BitVec.ofNat 64 (x86R2Offset - x86CallOffset)}, 7⟩]
+  [⟨.lea .q .rdi (fromReg .rsp), 4⟩,
+   ⟨.lea .q .rsi {ripRel := true, disp := BitVec.ofNat 64 (x86R2Offset - (x86CallOffset - 3))}, 7⟩,
+   move .rdx .rbx]
 
 def call : Instr := ⟨.call (.rel (BitVec.ofInt 64 (x86FrMulDelta - (x86CallOffset + 5)))), 5⟩
 

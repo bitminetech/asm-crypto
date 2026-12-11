@@ -26,17 +26,17 @@ theorem CallReady.outside {base : Addr} {c : Invocation base} (ready : CallReady
   exact frame_keeps c p outside
 
 theorem CallReady.literal_words {base : Addr} {c : Invocation base} (r : CallReady c) :
-    readLimbs (called c.cpu).mem (frameBase c.cpu) = digestWords c.cpu.mem (c.cpu.reg 11#5) := by
+    readLimbs (called c.cpu).mem (frameBase c.cpu) = digestWords c.cpu.mem (c.cpu.reg 10#5) := by
   rw [r.memory]
-  have read (i : Fin 4) := writeWords_word (frameMemory c.cpu) (frameBase c.cpu) (inputWord (digestWords c.cpu.mem (c.cpu.reg 11#5))) 4 i.val i.isLt (by decide)
+  have read (i : Fin 4) := writeWords_word (frameMemory c.cpu) (frameBase c.cpu) (inputWord (digestWords c.cpu.mem (c.cpu.reg 10#5))) 4 i.val i.isLt (by decide)
   have zero := read 0
   have one := read 1
   have two := read 2
   have three := read 3
   simp only [inputWord, Fin.val_zero, Fin.val_one, Nat.mul_zero, BitVec.add_zero] at zero one two three
-  change (frameMemory c.cpu |> fun m => writeWords m (frameBase c.cpu) (inputWord (digestWords c.cpu.mem (c.cpu.reg 11#5))) 4).read64
+  change (frameMemory c.cpu |> fun m => writeWords m (frameBase c.cpu) (inputWord (digestWords c.cpu.mem (c.cpu.reg 10#5))) 4).read64
     (frameBase c.cpu + 16#64) = _ at two
-  change (frameMemory c.cpu |> fun m => writeWords m (frameBase c.cpu) (inputWord (digestWords c.cpu.mem (c.cpu.reg 11#5))) 4).read64
+  change (frameMemory c.cpu |> fun m => writeWords m (frameBase c.cpu) (inputWord (digestWords c.cpu.mem (c.cpu.reg 10#5))) 4).read64
     (frameBase c.cpu + 24#64) = _ at three
   unfold readLimbs
   rw [zero, one, two, three]
@@ -121,7 +121,7 @@ theorem CallReady.multiply_inputs {base : Addr} {c : Invocation base} (ready : C
     exact (ready.preserved_limbs _ (by change 32 ≤ 40; decide) c.constantValid constantApart).trans c.constants
   · rw [constant_spot ready]
     exact (read_outside ready _ c.constantValid constantApart 32 (by change 40 ≤ 40; decide)).trans c.inverse
-  · change (readLimbs (savedMemory (called c.cpu)) ((called c.cpu).reg 12#5)).value < modulus
+  · change (readLimbs (savedMemory (called c.cpu)) ((called c.cpu).reg 11#5)).value < modulus
     rw [ready.right]
     rw [ready.preserved_limbs _ (by change 32 ≤ 32; decide) c.radixValid c.stackRadix, c.radix]
     exact radix_squared_canonical
@@ -147,11 +147,11 @@ theorem CallReady.mul_pc {base : Addr} {c : Invocation base} (ready : CallReady 
 
 theorem CallReady.serial_value {base : Addr} {c : Invocation base} (ready : CallReady c) (out : Words)
     (returned : SerialResult (called c.cpu) (multiplied c.cpu) out) :
-    toLE 32 out.value = referenceBytes (digestAt c.cpu.mem (c.cpu.reg 11#5)) := by
+    toLE 32 out.value = referenceBytes (digestAt c.cpu.mem (c.cpu.reg 10#5)) := by
   have preserved := ready.preserved_limbs (radixRegion base) (by change 32 ≤ 32; decide) c.radixValid c.stackRadix
-  have left : (called c.cpu).reg 11 = frameBase c.cpu := ready.left
-  have right : (called c.cpu).reg 12 = (radixRegion base).base := ready.right
-  have operand : readLimbs (savedMemory (called c.cpu)) (frameBase c.cpu) = digestWords c.cpu.mem (c.cpu.reg 11#5) := by
+  have left : (called c.cpu).reg 10 = frameBase c.cpu := ready.left
+  have right : (called c.cpu).reg 11 = (radixRegion base).base := ready.right
+  have operand : readLimbs (savedMemory (called c.cpu)) (frameBase c.cpu) = digestWords c.cpu.mem (c.cpu.reg 10#5) := by
     have slots := literal_region c ready
     have keep := Crypto.Kzg.FrMul.RISCV64.load_limbs_outside _ (c.nested_region ready).1
       (⟨frameBase c.cpu,32⟩ : Region) slots.1 slots.2 (by change 32 ≤ 32; decide)

@@ -20,9 +20,9 @@ private theorem permission_frame {bytes : List (Array UInt8)} {base : Addr} {s t
   | step _ _ _ ih => exact ih (permissions.preserved (Op.permissions _ _))
 
 theorem Path.allowed {base : Addr} {c : Invocation base} {a b d : List (List Access)}
-    (path : Path c a b d) : ∀ e ∈ a ++ b ++ d, ∀ access ∈ e, CallAccess (scope base c.cpu) (memoryEvent access) := by
+    (path : Path c a b d) (permissions : ScopedPermissions (scope base c.cpu) c.cpu.mem) : ∀ e ∈ a ++ b ++ d, ∀ access ∈ e, CallAccess (scope base c.cpu) (memoryEvent access) := by
   intro e found access member
-  have inFirst := c.permissionScope
+  have inFirst := permissions
   have inSecond := permission_frame path.wrapper inFirst
   have inThird := permission_frame path.inner inSecond
   rcases List.mem_append.mp found with early | late
@@ -43,12 +43,13 @@ private theorem code_frame {bytes : List (Array UInt8)} {base : Addr} {P : Addr 
     exact Op.protected_cell _ _ p grants (by simp [executable])
 
 theorem Path.scheduled {base : Addr} {c : Invocation base} {early body suffix : List (List Access)}
-    (path : Path c early body suffix) (env : c.Environment) :
+    (path : Path c early body suffix) (env : c.Environment)
+    (allowed : ∀ e ∈ early ++ body ++ suffix, ∀ access ∈ e, CallAccess (scope base c.cpu) (memoryEvent access)) :
     ∃ out, SailExecution c env (early ++ body ++ suffix) out ∧
       BorrowAgreement (scope base c.cpu).protected (finished c.cpu) out.1 := by
-  have a (e) (h : e ∈ early) := path.allowed e (List.mem_append_left _ (List.mem_append_left _ h))
-  have b (e) (h : e ∈ body) := path.allowed e (List.mem_append_left _ (List.mem_append_right _ h))
-  have d (e) (h : e ∈ suffix) := path.allowed e (List.mem_append_right _ h)
+  have a (e) (h : e ∈ early) := allowed e (List.mem_append_left _ (List.mem_append_left _ h))
+  have b (e) (h : e ∈ body) := allowed e (List.mem_append_left _ (List.mem_append_right _ h))
+  have d (e) (h : e ∈ suffix) := allowed e (List.mem_append_right _ h)
   have owned (i : Image) (j : Nat) (within : j < byteLength i.bytes) :=
     c.image_held i j (by omega)
   obtain ⟨s₁, first, e₁⟩ := path.wrapper.scheduled env.schedule 0 (BorrowAgreement.refl _ _)

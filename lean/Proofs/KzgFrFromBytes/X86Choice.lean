@@ -68,10 +68,10 @@ private theorem word_preserved {before after : Mem} (c : Invocation base) (r : R
 
 open FrFromDigest in
 theorem digest_preserved {base : Val} (c : Invocation base) :
-    digestWords (byteView (pushedMemory c.cpu 6)) (c.cpu.regs.get .rsi) =
-      digestWords (byteView c.cpu.mem) (c.cpu.regs.get .rsi) := by
+    digestWords (byteView (pushedMemory c.cpu 6)) (c.cpu.regs.get .rdi) =
+      digestWords (byteView c.cpu.mem) (c.cpu.regs.get .rdi) := by
   have agrees := word_preserved c _ c.inputValid c.stackInput (pushes_outside c)
-  have src : (inputRegion c.cpu).base = c.cpu.regs.get .rsi := rfl
+  have src : (inputRegion c.cpu).base = c.cpu.regs.get .rdi := rfl
   have low := agrees 0 (by change 8 ≤ 32; decide)
   simp only [BitVec.add_zero] at low
   simp only [digestWords, ← reverse_load_word, ← byteView_read64, ← src]

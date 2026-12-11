@@ -3965,17 +3965,17 @@ LOCAL_FUNCTION crypto_kzg_fr_inverse
 END_FUNCTION crypto_kzg_fr_inverse
 
 /*
- * crypto_kzg_fr_from_bytes(result, bytes) -> status: the 32 big-endian bytes
+ * crypto_kzg_fr_from_bytes(bytes, result) -> status: the 32 big-endian bytes
  * as an element of Fr (Fr.fromBytesBE, bytesToBlsField).
  * CRYPTO_INVALID_ENCODING when the number is r or more; nothing is written.
  */
 LOCAL_FUNCTION crypto_kzg_fr_from_bytes
     ENTER   32
-    mv      s1, a0
-    LOAD_BE64 a2, a1, 24, t6
-    LOAD_BE64 a3, a1, 16, t6
-    LOAD_BE64 a4, a1, 8, t6
-    LOAD_BE64 a5, a1, 0, t6
+    mv      s1, a1
+    LOAD_BE64 a2, a0, 24, t6
+    LOAD_BE64 a3, a0, 16, t6
+    LOAD_BE64 a4, a0, 8, t6
+    LOAD_BE64 a5, a0, 0, t6
     lla     t4, 940f                        # below r?
     li      t0, 0
     ld      t1, 0(t4)
@@ -3995,6 +3995,7 @@ LOCAL_FUNCTION crypto_kzg_fr_from_bytes
     addi    a1, t4, KZG_FR_RECORD_R2
     mv      a2, s1
     call    crypto_kzg_fr_mul
+    li      a0, CRYPTO_OK
     LEAVE   32
 9:  li      a0, CRYPTO_INVALID_ENCODING
     LEAVE   32
@@ -4341,8 +4342,8 @@ LOCAL_FUNCTION crypto_kzg_blob_to_poly
     li      s4, 0
 1:  bgeu    s4, s3, 8f
     slli    a1, s4, 5
-    add     a0, s1, a1
-    add     a1, s2, a1
+    add     a0, s2, a1
+    add     a1, s1, a1
     call    crypto_kzg_fr_from_bytes
     bnez    a0, 9f
     addi    s4, s4, 1
@@ -5189,8 +5190,8 @@ FUNCTION crypto_kzg_compute_kzg_proof
     bnez    a0, 9f
     li      t0, KP_Z
     add     s8, s7, t0
-    mv      a0, s8
-    mv      a1, s3
+    mv      a0, s3
+    mv      a1, s8
     call    crypto_kzg_fr_from_bytes
     bnez    a0, 9f
     mv      a0, s1
@@ -5224,9 +5225,9 @@ FUNCTION crypto_kzg_verify_kzg_proof
     bnez    a0, 5f
     C2      crypto_kzg_validate_g1, s5, 0, s8, VI_P
     bnez    a0, 6f
-    C2      crypto_kzg_fr_from_bytes, s8, VI_Z, s3, 0
+    C2      crypto_kzg_fr_from_bytes, s3, 0, s8, VI_Z
     bnez    a0, 9f
-    C2      crypto_kzg_fr_from_bytes, s8, VI_Y, s4, 0
+    C2      crypto_kzg_fr_from_bytes, s4, 0, s8, VI_Y
     bnez    a0, 9f
     li      t0, CRYPTO_KZG_SETTINGS_G2_MONOMIAL + BLS_G2    # [s]
     add     a0, s1, t0

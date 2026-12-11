@@ -120,6 +120,7 @@ IMAGE_GROUPS = (
     "kzg-fr-neg",
     "kzg-fr-canonical",
     "kzg-fr-to-bytes",
+    "kzg-fr-from-bytes",
     "bls-fp-pow-standard",
     "ed25519-scalar-add", "ed25519-fe-mul",
     "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
@@ -596,6 +597,15 @@ def images(family):
         legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
         yield Image("KzgFrToBytes", ("Models.KzgFrToBytesImage", "Models.RISCV64SailDecodePoly"),
                     instruction_chunks("KzgFrToBytes", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)", "polyInstruction",
+                    f"some (List.range {chunks}.length)", indexed=True, batch_size=16)
+        return
+    if family == "kzg-fr-from-bytes":
+        chunks = "Crypto.Kzg.FrFromBytes.riscvInstructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("KzgFrFromBytes", ("Models.KzgFrFromBytesImage", "Models.RISCV64SailDecodePoly"),
+                    instruction_chunks("KzgFrFromBytes", "riscvInstructions", has_namespace=False),
                     f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)", "polyInstruction",
                     f"some (List.range {chunks}.length)", indexed=True, batch_size=16)

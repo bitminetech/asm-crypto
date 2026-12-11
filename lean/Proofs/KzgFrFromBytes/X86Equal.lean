@@ -17,8 +17,8 @@ open Crypto.Kzg.FrFromDigest.X86_64 (stack)
 def Invocation.Environment {base : Val} (c : Invocation base) := Crypto.X86_64.Environment (scope base c.cpu)
 
 structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
-  status : out.regs.get .rax = FrFromBytes.status (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rsi))
-  value : match parse (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rsi)) with
+  status : out.regs.get .rax = FrFromBytes.status (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rdi))
+  value : match parse (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rdi)) with
     | some bytes => toLE 32 (readLimbs out.mem (outputRegion c.cpu).base).value = bytes
     | none => ∀ p, (outputRegion c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p
   pc : out.rip = c.cpu.mem.readSize .q (stack c.cpu)
@@ -50,7 +50,7 @@ set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4000000 in
 private theorem accept_result {base : Val} (c : Invocation base) (valid : c.valid) (ready : CallReady c)
     {events : List Event} (m : Mem)
-    (path : LinkedReplay base c.authority c.cpu events (finished c.cpu))
+    (path : LinkedReplay base c.serialAuthority c.cpu events (finished c.cpu))
     (same : KeepsBorrowed (scope base c.cpu) (finished c.cpu).mem.read m.read) :
     Result c {finished c.cpu with mem := m} := by
   have low := output_word c ready 0 m same
@@ -74,7 +74,7 @@ private theorem accept_result {base : Val} (c : Invocation base) (valid : c.vali
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 4000000 in
 private theorem reject_result {base : Val} (c : Invocation base) (invalid : ¬c.valid) {events : List Event} (m : Mem)
-    (path : LinkedReplay base c.authority c.cpu events (rejection c.cpu))
+    (path : LinkedReplay base c.serialAuthority c.cpu events (rejection c.cpu))
     (same : KeepsBorrowed (scope base c.cpu) (rejection c.cpu).mem.read m.read) :
     Result c {rejection c.cpu with mem := m} := by
   have r := reject_effect c
@@ -83,6 +83,23 @@ private theorem reject_result {base : Val} (c : Invocation base) (invalid : ¬c.
   · rw [parse_invalid _ (Nat.not_lt.mp invalid)]
     exact fun p inside => (same p (.inr (.inr inside))).trans (reject_no_output_write c p inside)
   · exact fun p held readOnly => (same p held).trans (path.keeps_unwritable p (fun writes => readOnly (c.permissions.write p writes)))
+
+private theorem schedule_widen {base : Val} {c : Invocation base} {env : c.Environment}
+    {tick : Nat} {s t : Cpu} {events : List Event}
+    (run : LinkedSchedule base c.serialAuthority env tick s events t) :
+    LinkedSchedule base c.authority env tick s events t := by
+  induction run with
+  | nil => exact .nil _ _
+  | step live fetch form observed grants _ ih =>
+    refine .step live fetch form observed ⟨?_, ?_⟩ ih
+    · intro p h
+      exact ⟨(grants.1 p h).1, (grants.1 p h).2.1⟩
+    · intro a member p h
+      have g := grants.2 a member p h
+      refine ⟨g.1, ?_⟩
+      cases writes : a.write
+      · exact (show c.serialAuthority.readable p by simpa [writes] using g.2).1
+      · exact (show c.serialAuthority.writable p by simpa [writes] using g.2).1
 
 private theorem protect_image {base : Val} (c : Invocation base) (r : Image) (i : Nat)
     (within : i < byteLength r.bytes) :
@@ -111,7 +128,7 @@ theorem run_accept {base : Val} (c : Invocation base) (valid : c.valid) (env : c
   have count : (early ++ setup ++ edgeEvents c.cpu ++ middle ++ late).length = stepBound := by
     simp only [List.length_append, edgeEvents, List.length_singleton, stepBound, path.entry.event_count,
       path.setup.event_count, path.child.event_count, path.tail.event_count]
-  exact ⟨_, early, setup, middle, late, path, actual, count.le, accept_result c valid ready m path.linked same,
+  exact ⟨_, early, setup, middle, late, path, schedule_widen actual, count.le, accept_result c valid ready m path.linked same,
     path.linked.borrowed_accesses c.permissions⟩
 
 set_option maxRecDepth 22000 in
@@ -128,8 +145,17 @@ theorem run_reject {base : Val} (c : Invocation base) (invalid : ¬c.valid) (env
   have count : (early ++ late).length ≤ stepBound := by
     simp only [List.length_append, path.entry.event_count, path.tail.event_count]
     decide +kernel
-  exact ⟨_, early, late, path, actual, count, reject_result c invalid m path.linked same,
+  exact ⟨_, early, late, path, schedule_widen actual, count, reject_result c invalid m path.linked same,
     path.linked.borrowed_accesses c.permissions⟩
+
+def PinnedNativeResult {base : Val} (c : Invocation base) (out : Cpu) : Prop :=
+  Result c out ∧ PinnedResult (digestAt (byteView c.cpu.mem) (c.cpu.regs.get .rdi))
+    (out.regs.get .rax) (toLE 32 (readLimbs out.mem (outputRegion c.cpu).base).value)
+    (∀ p, (outputRegion c.cpu).Contains p → out.mem.read p = c.cpu.mem.read p)
+
+theorem result_refines_pinned {base : Val} {c : Invocation base} {out : Cpu}
+    (result : Result c out) : PinnedNativeResult c out :=
+  ⟨result, pinned_result _ _ _ _ result.status result.value⟩
 
 def specification : BorrowedNative where
   State := Cpu
@@ -141,7 +167,7 @@ def specification : BorrowedNative where
   accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.permitted tick state
-  result := Result
+  result := PinnedNativeResult
   stepBound := fun _ => stepBound
   scheduled := fun {base} c env events out => LinkedSchedule base c.authority env 0 c.cpu events out
   costed := fun {base} c env _ events out cost =>
@@ -157,10 +183,10 @@ theorem equal : Stateless.Equal requirements := by
   · intro base c env
     by_cases valid : c.valid
     · obtain ⟨out, a, b, d, e, _, ran, bound, result, allowed⟩ := run_accept c valid env
-      exact ⟨out, _, ran, bound, result, fun f hit access member =>
+      exact ⟨out, _, ran, bound, result_refines_pinned result, fun f hit access member =>
         (List.mem_singleton.mp member).symm ▸ allowed f hit⟩
     · obtain ⟨out, a, b, _, ran, bound, result, allowed⟩ := run_reject c valid env
-      exact ⟨out, _, ran, bound, result, fun f hit access member =>
+      exact ⟨out, _, ran, bound, result_refines_pinned result, fun f hit access member =>
         (List.mem_singleton.mp member).symm ▸ allowed f hit⟩
   · intro base a b envA envB same profile
     by_cases hA : a.valid

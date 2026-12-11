@@ -4968,15 +4968,15 @@ LOCAL_FUNCTION crypto_kzg_fr_inverse
 END_FUNCTION crypto_kzg_fr_inverse
 
 /*
- * crypto_kzg_fr_from_bytes(result, bytes) -> status: the 32 big-endian bytes
+ * crypto_kzg_fr_from_bytes(bytes, result) -> status: the 32 big-endian bytes
  * as an element of Fr (Fr.fromBytesBE, bytesToBlsField).
  * CRYPTO_INVALID_ENCODING when the number is r or more; nothing is written.
  */
 LOCAL_FUNCTION crypto_kzg_fr_from_bytes
     ENTER   0, 32
-    mov     x19, x0
-    ldp     x12, x11, [x1]
-    ldp     x10, x9, [x1, #16]
+    mov     x19, x1
+    ldp     x12, x11, [x0]
+    ldp     x10, x9, [x0, #16]
     rev     x9, x9
     rev     x10, x10
     rev     x11, x11
@@ -4995,6 +4995,7 @@ LOCAL_FUNCTION crypto_kzg_fr_from_bytes
     add     x1, x15, #KZG_FR_RECORD_R2
     mov     x2, x19
     bl      crypto_kzg_fr_mul
+    mov     x0, #CRYPTO_OK
     LEAVE   0, 32
 9:  mov     x0, #CRYPTO_INVALID_ENCODING
     LEAVE   0, 32
@@ -5316,8 +5317,8 @@ LOCAL_FUNCTION crypto_kzg_blob_to_poly
     mov     x22, #0
 1:  cmp     x22, x21
     b.hs    8f
-    add     x0, x19, x22, lsl #5
-    add     x1, x20, x22, lsl #5
+    add     x0, x20, x22, lsl #5
+    add     x1, x19, x22, lsl #5
     bl      crypto_kzg_fr_from_bytes
     cbnz    x0, 9f
     add     x22, x22, #1
@@ -6123,8 +6124,8 @@ FUNCTION crypto_kzg_compute_kzg_proof
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     add     x26, x25, #(KP_Z >> 12), lsl #12
-    mov     x0, x26
-    mov     x1, x21
+    mov     x0, x21
+    mov     x1, x26
     bl      crypto_kzg_fr_from_bytes
     cbnz    x0, 9f
     mov     x0, x19
@@ -6158,9 +6159,9 @@ FUNCTION crypto_kzg_verify_kzg_proof
     cbnz    x0, 5f
     C2      crypto_kzg_validate_g1, x23, 0, x26, VI_P
     cbnz    x0, 6f
-    C2      crypto_kzg_fr_from_bytes, x26, VI_Z, x21, 0
+    C2      crypto_kzg_fr_from_bytes, x21, 0, x26, VI_Z
     cbnz    x0, 9f
-    C2      crypto_kzg_fr_from_bytes, x26, VI_Y, x22, 0
+    C2      crypto_kzg_fr_from_bytes, x22, 0, x26, VI_Y
     cbnz    x0, 9f
     add     x0, x19, #(CRYPTO_KZG_SETTINGS_G2_MONOMIAL >> 12), lsl #12
     add     x0, x0, #BLS_G2                 /* [s] */

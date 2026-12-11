@@ -86,7 +86,7 @@ def decisionEvents (base sp src : Val) : List Event :=
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 5000000 in
 theorem observe_decision {base : Val} (c : Invocation base) :
-    observe (beforeTest ++ [test]) c.cpu = some (decisionEvents base (c.cpu.regs.get .rsp) (c.cpu.regs.get .rsi)) := by
+    observe (beforeTest ++ [test]) c.cpu = some (decisionEvents base (c.cpu.regs.get .rsp) (c.cpu.regs.get .rdi)) := by
   have pc : (loaded c.cpu).rip = base + 63#64 :=
     (loaded_pc c.cpu).trans (congrArg (· + 63#64) c.pc)
   have split : execute beforeTest c.cpu = comparedState c.cpu := by

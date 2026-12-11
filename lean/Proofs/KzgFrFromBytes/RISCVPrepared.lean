@@ -10,7 +10,7 @@ open Crypto.HMACSHA256.ARM64 (writeWords)
 open Crypto.Kzg.FrFromDigest.RISCV64 (inputWord frameMemory frameBase framed)
 
 def setupState (s : CPU) : CPU :=
-  {(((s.put 10#5 (s.reg 9#5)).put 11#5 (s.reg 2#5)).put 12#5 (s.reg 29#5 + 72#64)) with
+  {(((s.put 10#5 (s.reg 2#5)).put 11#5 (s.reg 29#5 + 72#64)).put 12#5 (s.reg 9#5)) with
     pc := s.pc + 16#64
     mem := writeWords s.mem (s.reg 2#5) (inputWord (inputRegs s)) 4}
 
@@ -26,13 +26,13 @@ theorem decision_stack (s : CPU) : (decided s).reg 2#5 = frameBase s := by
     located_reg _ _ (by decide) (by decide), loaded_reg _ _ (by decide +kernel)]
   simp (config := {decide := true}) [savedDestination, framed, CPU.reg, CPU.put]
 
-theorem decision_destination (s : CPU) : (decided s).reg 9#5 = s.reg 10#5 := by
+theorem decision_destination (s : CPU) : (decided s).reg 9#5 = s.reg 11#5 := by
   rw [decision_reg _ _ (by decide) (by decide) (by decide) (by decide),
     located_reg _ _ (by decide) (by decide), loaded_reg _ _ (by decide +kernel)]
   simp (config := {decide := true}) [savedDestination, CPU.reg, CPU.put]
 
 theorem decision_words {base : Addr} (c : Invocation base) :
-    inputRegs (decided c.cpu) = FrFromDigest.digestWords c.cpu.mem (c.cpu.reg 11#5) := by
+    inputRegs (decided c.cpu) = FrFromDigest.digestWords c.cpu.mem (c.cpu.reg 10#5) := by
   have reg (r : Reg) (good : r = 12 ∨ r = 13 ∨ r = 14 ∨ r = 15) :
       (decided c.cpu).reg r = (located c.cpu).reg r := by
     rcases good with rfl | rfl | rfl | rfl <;> exact decision_reg _ _ (by decide) (by decide) (by decide) (by decide)
@@ -65,11 +65,11 @@ structure CallReady {base : Addr} (c : Invocation base) : Prop where
   pc : (called c.cpu).pc = multiplyBase base
   sp : (called c.cpu).reg 2#5 = frameBase c.cpu
   link : (called c.cpu).reg 1#5 = continueAt base
-  dst : (called c.cpu).reg 10#5 = (outputRegion c.cpu).base
-  left : (called c.cpu).reg 11#5 = frameBase c.cpu
-  right : (called c.cpu).reg 12#5 = (radixRegion base).base
+  dst : (called c.cpu).reg 12#5 = (outputRegion c.cpu).base
+  left : (called c.cpu).reg 10#5 = frameBase c.cpu
+  right : (called c.cpu).reg 11#5 = (radixRegion base).base
   memory : (called c.cpu).mem = writeWords (frameMemory c.cpu) (frameBase c.cpu)
-    (inputWord (FrFromDigest.digestWords c.cpu.mem (c.cpu.reg 11#5))) 4
+    (inputWord (FrFromDigest.digestWords c.cpu.mem (c.cpu.reg 10#5))) 4
 
 attribute [local irreducible] decided
 

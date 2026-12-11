@@ -5,7 +5,7 @@ namespace Crypto.Kzg.FrFromBytes.ARM64
 
 open Arm64
 open Crypto.Baseline Crypto.ARM64.Imported
-open Crypto.Kzg.FrFromDigest.ARM64 (locals released release_effect release_aligned)
+open Crypto.Kzg.FrFromDigest.ARM64 (locals)
 open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append restore_code_events frameReturnEvents
   restoreCode frameMem savedRegister writeWords_canWrite writeWords_canRead writeWords_word)
 open Crypto.P256.ModAdd (Words)

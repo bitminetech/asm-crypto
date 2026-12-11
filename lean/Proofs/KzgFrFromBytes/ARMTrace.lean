@@ -24,7 +24,7 @@ private theorem replay_observes {image : Arm64.Program} {ops : List Arm64.Instr}
 def SamePublic {base : Word} (a b : Invocation base) : Prop :=
   a.cpu.sp = b.cpu.sp ∧ (inputRegion a.cpu).base = (inputRegion b.cpu).base ∧
   (outputRegion a.cpu).base = (outputRegion b.cpu).base ∧ a.cpu.readReg64 .lr = b.cpu.readReg64 .lr ∧
-    digestAt a.cpu.mem (a.cpu.readReg64 .x1) = digestAt b.cpu.mem (b.cpu.readReg64 .x1)
+    digestAt a.cpu.mem (a.cpu.readReg64 .x0) = digestAt b.cpu.mem (b.cpu.readReg64 .x0)
 
 theorem public_valid {base : Word} {a b : Invocation base} (same : SamePublic a b) :
     a.valid ↔ b.valid := by
@@ -39,9 +39,9 @@ private theorem public_multiply {base : Word} {a b : Invocation base} (same : Sa
   intro i used
   simp [Crypto.Kzg.FrMul.ARM64.publicArgs] at used
   rcases used with rfl | rfl | rfl | rfl
-  · exact one.dst.trans (same.2.2.1.trans two.dst.symm)
   · exact one.src.trans (stack.trans two.src.symm)
   · exact one.data.trans two.data.symm
+  · exact one.dst.trans (same.2.2.1.trans two.dst.symm)
   · exact one.link.trans two.link.symm
 
 private theorem entry_trace {base : Word} {a b : Invocation base} (same : SamePublic a b)
@@ -50,7 +50,7 @@ private theorem entry_trace {base : Word} {a b : Invocation base} (same : SamePu
     (pathB : Replay (codeImage base) b.cpu (beforeTest ++ [test]) right (decided b.cpu)) : left = right := by
   rw [replay_observes pathA, replay_observes pathB, comparison_events a, comparison_events b,
     decision_pc a, decision_pc b, same.1]
-  have source : a.cpu.readReg64 .x1 = b.cpu.readReg64 .x1 := same.2.1
+  have source : a.cpu.readReg64 .x0 = b.cpu.readReg64 .x0 := same.2.1
   rw [source]
   by_cases valid : a.valid
   · rw [if_pos valid, if_pos ((public_valid same).mp valid)]
