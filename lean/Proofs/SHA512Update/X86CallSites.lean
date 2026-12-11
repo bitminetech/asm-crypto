@@ -171,4 +171,18 @@ theorem BufferSite.compression_matched (site : BufferSite) {root a b s t}
     decide +kernel
   omega
 
+set_option maxRecDepth 8192 in
+theorem BufferSite.saved_on_entry (site : BufferSite) {base rights s}
+    (live : s.ms = none)
+    (placed : SeedCallPlacement update base rights (callStart s) (site.offset + 18) site.delta)
+    (r : GPR) (di : r ≠ .rdi) (si : r ≠ .rsi) (dx : r ≠ .rdx) (sp : r ≠ .rsp) :
+    (site.enter s).regs.get r = s.regs.get r := by
+  unfold BufferSite.enter seedCall
+  rw [Crypto.HMACSHA256.X86_64.direct_call (callStart s) site.delta placed.live placed.canonical]
+  simp [Cpu.push, Cpu.setRip, Cpu.setReg, Regs.get_set_ne, Ne.symm sp]
+  simp (config := {decide := true}) [callStart, shortCall, shortArgs, storeCount, pointCount, buffers, bufferArgs,
+    step, Cpu.stopped, live, Cpu.readOperand, Cpu.writeOperand,
+    Cpu.setRip, Cpu.setReg, Cpu.getReg, Cpu.writeMem, Value.writeView_q, Value.trunc_q,
+    Regs.get_set_ne, Ne.symm di, Ne.symm si, Ne.symm dx]
+
 end Crypto.SHA512Update.X86_64

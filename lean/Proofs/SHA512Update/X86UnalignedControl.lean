@@ -242,4 +242,161 @@ theorem slow_round_matched {root a b s t} (left : SlowRound root a s) (right : S
   · exact rs
   · exact rt
 
+structure SlowCopyResult (s out : Cpu) : Prop where
+  pc : out.rip = s.rip + 49#64
+  live : out.ms = none
+  source : out.regs.get .rbp = s.regs.get .rbp + 128#64
+  remaining : out.regs.get .r12 = s.regs.get .r12 - 128#64
+  context : out.regs.get .rbx = s.regs.get .rbx
+  stack : out.regs.get .rsp = s.regs.get .rsp
+  copied : ∀ i < 128, out.mem.read (s.regs.get .rbx + 72#64 + BitVec.ofNat 64 i) =
+    s.mem.read (s.regs.get .rbp + BitVec.ofNat 64 i)
+  outside : ∀ p, 128 ≤ (p - (s.regs.get .rbx + 72#64)).toNat → out.mem.read p = s.mem.read p
+
+set_option maxRecDepth 8192 in
+theorem slow_copy_effect {s root a} (h : SlowRound root a s) : SlowCopyResult s (slowPrepared s) := by
+  have ready := slow_ready h
+  have c := slow_bytes h
+  have startMem : (slowStart s).mem = s.mem := by
+    have live : (run slowGate s).ms = none := by rw [slow_gate_open h]; exact h.live
+    have setup := (slow_setup_effect (run slowGate s) live).1
+    change (slowStart s).mem = (run slowGate s).mem at setup
+    rw [setup, slow_gate_open h]
+  have p := slow_advance_effect (slowCopied s) c.live
+  change (slowPrepared s).mem = _ ∧ (slowPrepared s).ms = none ∧
+    (slowPrepared s).rip = _ ∧ (slowPrepared s).regs.get .rbp = _ ∧
+    (slowPrepared s).regs.get .r12 = _ ∧
+    (∀ r, r ≠ .rbp → r ≠ .r12 → (slowPrepared s).regs.get r = _) at p
+  have source := (c.preserve .rbp (by decide) (by decide)).trans (ready.2.2.2 .rbp (by decide) (by decide))
+  have remain := (c.preserve .r12 (by decide) (by decide)).trans (ready.2.2.2 .r12 (by decide) (by decide))
+  have keep (r : GPR) (d : r ≠ .rbp) (n : r ≠ .r12) (u : r ≠ .rax) (v : r ≠ .rcx) (w : r ≠ .rdi) :
+      (slowPrepared s).regs.get r = s.regs.get r :=
+    (p.2.2.2.2.2 r d n).trans ((c.preserve r u v).trans (ready.2.2.2 r w v))
+  refine ⟨?_, p.2.1, p.2.2.2.1.trans (congrArg (· + 128#64) source),
+    p.2.2.2.2.1.trans (congrArg (· - 128#64) remain),
+    keep .rbx (by decide) (by decide) (by decide) (by decide) (by decide),
+    keep .rsp (by decide) (by decide) (by decide) (by decide) (by decide), ?_, ?_⟩
+  · rw [p.2.2.1, c.cursor, ready.2.1]
+    simp only [BitVec.add_assoc]
+    rfl
+  · intro i bound
+    have hi := c.copied i bound
+    rw [ready.2.2.1, ready.2.2.2 .rbp (by decide) (by decide), startMem] at hi
+    rwa [p.1]
+  · intro addr outside
+    have hi := c.outside addr
+    rw [ready.2.2.1, startMem] at hi
+    rw [p.1]
+    exact hi outside
+
+structure SlowControlResult (s out : Cpu) : Prop where
+  pc : out.rip = s.rip
+  live : out.ms = none
+  source : out.regs.get .rbp = s.regs.get .rbp + 128#64
+  remaining : out.regs.get .r12 = s.regs.get .r12 - 128#64
+  context : out.regs.get .rbx = s.regs.get .rbx
+  stack : out.regs.get .rsp = s.regs.get .rsp
+  memory : out.mem = (slowReturned s).mem
+
+private theorem slow_back_run (u : Cpu) : run [slowBack] u = step slowBack u := rfl
+
+private theorem replace_cursor_projection {K : Type} {u v : Cpu} {pc : Val} (f : Cpu → K)
+    (ignored : ∀ a : Cpu, ∀ p : Val, f {a with rip := p} = f a)
+    (h : u = {v with rip := pc}) : f u = f v :=
+  (congrArg f h).trans (ignored v pc)
+
+set_option maxRecDepth 8192 in
+theorem slow_control_effect {s root rights} (h : SlowRound root rights s) :
+    SlowControlResult s (slowNext s) := by
+  have copy := slow_copy_effect h
+  have site := (BufferSite.unaligned.enter_replays h.compress.pc h.compress.live
+    h.compress.args h.compress.count h.compress.call).2.2
+  have core : CompressorResult (slowEntered s) (slowReturned s)
+      (argumentBlocks (snapshot (slowEntered s) 1#64)) := h.compress.core.result
+  have back : slowNext s = {slowReturned s with rip := (slowReturned s).rip - 72#64} := by
+    unfold slowNext
+    rw [slow_back_run]
+    exact slow_back_effect _ core.live h.canonicalBack
+  have save (i : Fin 6) :
+      (slowReturned s).regs.get (Crypto.X86_64.savedReg i) =
+        (slowPrepared s).regs.get (Crypto.X86_64.savedReg i) :=
+    (core.saved i).trans (BufferSite.unaligned.saved_on_entry h.compress.live h.compress.call _
+      (by fin_cases i <;> decide) (by fin_cases i <;> decide)
+      (by fin_cases i <;> decide) (by fin_cases i <;> decide))
+  have pc : (slowReturned s).rip = root + 176#64 + 303#64 := core.cursor.trans site.ret
+  have sp : (slowReturned s).regs.get .rsp = s.regs.get .rsp := by
+    have enterStack : (slowEntered s).regs.get .rsp = (slowPrepared s).regs.get .rsp - 8#64 := site.stack
+    rw [core.stack, enterStack, copy.stack]
+    bv_decide
+  have loopPC : (slowReturned s).rip - 72#64 = s.rip := by
+    rw [pc, h.pc]
+    bv_decide
+  have reg (r : GPR) : (slowNext s).regs.get r = (slowReturned s).regs.get r :=
+    replace_cursor_projection (fun u : Cpu => u.regs.get r) (fun _ _ => rfl) back
+  have source : (slowReturned s).regs.get .rbp = (slowPrepared s).regs.get .rbp := save 1
+  have remaining : (slowReturned s).regs.get .r12 = (slowPrepared s).regs.get .r12 := save 2
+  have context : (slowReturned s).regs.get .rbx = (slowPrepared s).regs.get .rbx := save 0
+  have live := replace_cursor_projection Cpu.ms (fun _ _ => rfl) back
+  have sameMem := replace_cursor_projection Cpu.mem (fun _ _ => rfl) back
+  refine ⟨(congrArg Cpu.rip back).trans loopPC, live.trans core.live,
+    (reg .rbp).trans (source.trans copy.source), (reg .r12).trans (remaining.trans copy.remaining),
+    (reg .rbx).trans (context.trans copy.context), (reg .rsp).trans sp, sameMem⟩
+
+def slowRounds (s : Cpu) : Nat → Cpu
+  | 0 => s
+  | n + 1 => slowNext (slowRounds s n)
+
+theorem slow_rounds_matched {root a b s t} (same : SlowPublic s t) (n : Nat)
+    (left : ∀ i < n, SlowRound root a (slowRounds s i))
+    (right : ∀ i < n, SlowRound root b (slowRounds t i)) :
+    ∃ events, LinkedReplay root a s events (slowRounds s n) ∧
+      LinkedReplay root b t events (slowRounds t n) ∧ SlowPublic (slowRounds s n) (slowRounds t n) := by
+  induction n with
+  | zero => exact ⟨[], .nil _, .nil _, same⟩
+  | succ n ih =>
+    obtain ⟨_, prefixS, prefixT, both⟩ := ih (fun i b => left i (by omega)) (fun i b => right i (by omega))
+    have ls := left n (by omega)
+    have lt := right n (by omega)
+    obtain ⟨_, nextS, nextT, _, _⟩ := slow_round_matched ls lt both
+    have sfx := slow_control_effect ls
+    have tfx := slow_control_effect lt
+    exact ⟨_, prefixS.append nextS, prefixT.append nextT,
+      ⟨sfx.source.trans ((congrArg (· + 128#64) both.source).trans tfx.source.symm),
+        sfx.context.trans (both.context.trans tfx.context.symm),
+        sfx.stack.trans (both.stack.trans tfx.stack.symm)⟩⟩
+
+theorem slow_rounds_controls {root rights s} (n : Nat)
+    (admit : ∀ i < n, SlowRound root rights (slowRounds s i)) :
+    let out := slowRounds s n
+    out.regs.get .rbp = s.regs.get .rbp + BitVec.ofNat 64 (128 * n) ∧
+      (out.regs.get .r12).toNat = (s.regs.get .r12).toNat - 128 * n ∧
+      out.regs.get .rbx = s.regs.get .rbx ∧ out.regs.get .rsp = s.regs.get .rsp ∧
+      out.rip = s.rip ∧ 128 * n ≤ (s.regs.get .r12).toNat := by
+  induction n with
+  | zero => simp [slowRounds]
+  | succ n ih =>
+    have g := admit n (by omega)
+    obtain ⟨ptr, remaining, thread, stack, cursor, bound⟩ := ih (fun i b => admit i (by omega))
+    have effect := slow_control_effect g
+    have enough := g.enough
+    rw [remaining] at enough
+    refine ⟨?_, ?_, effect.context.trans thread, effect.stack.trans stack, effect.pc.trans cursor, by omega⟩
+    · change (slowNext (slowRounds s n)).regs.get .rbp = _
+      rw [effect.source, ptr, BitVec.add_assoc, ← BitVec.ofNat_add]
+      congr 1
+    · change ((slowNext (slowRounds s n)).regs.get .r12).toNat = _
+      rw [effect.remaining, BitVec.toNat_sub_of_le (by exact g.enough), remaining]
+      change (s.regs.get .r12).toNat - 128 * n - 128 = _
+      omega
+
+theorem slow_gate_tail {s root} (running : s.ms = none) (h : s.rip = root + 176#64 + 231#64)
+    (fit : (s.regs.get .r12).toNat < 128) (can : canonical (s.rip - 53#64) = true) :
+    let tail := run slowGate s
+    tail.rip = root + 176#64 + 178#64 ∧ tail.regs = s.regs ∧ tail.mem = s.mem ∧ tail.ms = none := by
+  dsimp only
+  rw [slow_gate_effect s running can, if_pos fit]
+  refine ⟨?_, rfl, rfl, running⟩
+  rw [h]
+  bv_decide
+
 end Crypto.SHA512Update.X86_64
