@@ -163,8 +163,8 @@ structure OutputResult {base : Val} (c : Call base) (s t : Cpu) : Prop where
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4500000 in
 theorem outputReplay {base : Val} (c : Call base) {s : Cpu} {events : List Event}
-    (loop : Accumulation c s events) : ∃ t, OutputResult c s t := by
-  have finish := loop.finish
+    (prefixRun : NativePath base c.borrowed c.cpu events s) (finish : LoopBoundary c s 0) :
+    ∃ t, OutputResult c s t := by
   have sp := finish.sp
   have dst := finish.dest
   have acc := accumulatorAddress c sp
@@ -180,7 +180,7 @@ theorem outputReplay {base : Val} (c : Call base) {s : Cpu} {events : List Event
     rw [dst]
     have p := caller_region_contains_offset _ c.outputFits j bound
     exact ⟨c.addresses _ (.inr (.inr p)), c.outputWrite _ p, .inr p⟩
-  have text := (c.keepsText loop.path c.text).wrapper
+  have text := (c.keepsText prefixRun c.text).wrapper
   have copy := outputLoop c text finish.pc finish.live src dstGrant 16 (by decide)
   let t := stackCopyPrefix s 0 16
   have apart : ∀ i : Fin 16, ∀ j : Fin 8,

@@ -159,8 +159,10 @@ private theorem stackSaveByte {base : Val} (c : Call base) (off n : Nat)
     omega
 
 theorem returnTail {base : Val} (c : Call base) {m s : Cpu} {events : List Event}
-    (loop : Accumulation c m events) (output : OutputResult c m s) : ReturnTail c s := by
-  have ran := loop.path.append output.path
+    (prefixRun : NativePath base c.borrowed c.cpu events m)
+    (frame : ∀ p, ¬(roundScratch c.cpu).Contains p → m.mem.read p = (mulEntered c.cpu).mem.read p)
+    (output : OutputResult c m s) : ReturnTail c s := by
+  have ran := prefixRun.append output.path
   refine ⟨output.pc, (c.keepsText ran c.text).wrapper, output.live, output.stack, output.status, ?_, ?_⟩
   · apply Mem.readN_congr _ _ _ 8
     intro j hj
@@ -179,7 +181,7 @@ theorem returnTail {base : Val} (c : Call base) {m s : Cpu} {events : List Event
     have held := Crypto.Ed25519.PointEncode.ARM64.slice_inside c.stackValid
       (show 1112 + 48 ≤ (stackRegion c.cpu).bytes from by change 1160 ≤ 1160; decide)
       (by decide) _ h.1
-    rw [output.frame _ (fun dest => c.stackOutput _ ⟨held, dest⟩), loop.frame _ ?_]
+    rw [output.frame _ (fun dest => c.stackOutput _ ⟨held, dest⟩), frame _ ?_]
     · exact (startReplay c).saved _ h.2
     · intro overlap
       exact c.sliceApart (a := 0) (al := 976) (b := 1112) (bl := 48)
@@ -204,8 +206,8 @@ theorem serialResult {base : Val} (c : Call base) :
           (outputEvents base (c.cpu.regs.get .rsp - 440#64) (outputRegion c.cpu).base ++
             Crypto.Ed25519.PublicKey.X86_64.observeScalarCode mulRestore s) := by
   obtain ⟨m, prior, loop⟩ := accumulate c
-  obtain ⟨s, output⟩ := outputReplay c loop
-  have tail := returnTail c loop output
+  obtain ⟨s, output⟩ := outputReplay c loop.path loop.finish
+  have tail := returnTail c loop.path loop.frame output
   have boundary := tail.effect
   obtain ⟨rest, back, count, seen⟩ := returnTrace tail
   have path := loop.path.append (output.path.append back)

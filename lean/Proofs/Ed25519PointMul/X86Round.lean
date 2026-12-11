@@ -21,7 +21,7 @@ private theorem spanOffset (s : Cpu) (off bytes : Nat) :
   unfold roundScratch slice
   simp
 
-private theorem roundOutside {base : Val} (c : Call base) {off bytes : Nat}
+theorem roundOutside {base : Val} (c : Call base) {off bytes : Nat}
     (fit : off + bytes ≤ 976) (positive : 0 < bytes) (p : Val)
     (outside : ¬(roundScratch c.cpu).Contains p) :
     ¬(slice (stackRegion c.cpu) off bytes).Contains p := by
@@ -30,10 +30,10 @@ private theorem roundOutside {base : Val} (c : Call base) {off bytes : Nat}
   have valid : (roundScratch c.cpu).Valid := slice_valid c.stackValid (by change 976 ≤ 1160; decide) (by decide)
   exact outside (slice_inside valid fit positive p h)
 
-private theorem accumulatorValid {base : Val} (c : Call base) : (accumulatorRegion c.cpu).Valid :=
+theorem accumulatorValid {base : Val} (c : Call base) : (accumulatorRegion c.cpu).Valid :=
   slice_valid c.stackValid (by change 848 ≤ 1160; decide) (by decide)
 
-private theorem doubledValid {base : Val} (c : Call base) : (doubledRegion c.cpu).Valid :=
+theorem doubledValid {base : Val} (c : Call base) : (doubledRegion c.cpu).Valid :=
   slice_valid c.stackValid (by change 976 ≤ 1160; decide) (by decide)
 
 theorem snapshotValid {base : Val} (c : Call base) : (snapshot c.cpu).Valid :=

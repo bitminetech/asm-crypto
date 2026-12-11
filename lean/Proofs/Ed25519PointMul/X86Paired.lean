@@ -1,0 +1,150 @@
+import Proofs.Ed25519PointMul.X86PairedRound
+import Proofs.Ed25519PointMul.X86Scheduled
+
+namespace Crypto.Ed25519.PointMul.X86_64
+
+open X86 Crypto.Baseline
+open Crypto.Ed25519.PointAdd.X86_64 (pointAt)
+open Crypto.Ed25519.PointEncode (WellFormed)
+open Crypto.Ed25519.PointEncode.X86_64 (blockObservation_eq_scalar)
+open Crypto.Ed25519.PublicKey.X86_64
+  (observeScalarCode callerEnter_tracePublic callerReturn_tracePublic snapshotWords_tracePublic)
+open Crypto.Ed25519.PointDouble.X86_64 (pureEvents)
+open Crypto.SHA512Block.X86_64 (blockObservation)
+open Crypto.X86_64 (Environment Event)
+open Crypto.Poly1305.X86_64 (callerStack)
+set_option maxRecDepth 16000
+set_option maxHeartbeats 4000000
+
+private theorem pointerEvents (s : Cpu) (live : s.ms = none) :
+    blockObservation mulPointers s = pureEvents mulPointers s.rip := by
+  simp (config := {decide := true}) [mulPointers, pureEvents, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
+    Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+    Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, step, Cpu.stopped, live,
+    wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg]
+
+private theorem entryPublic {base : Val} {c d : Call base} (same : SamePublic c d) :
+    entryEvents c.cpu = entryEvents d.cpu := by
+  have entryPC := c.entry.trans d.entry.symm
+  have prologue : blockObservation mulSave c.cpu = blockObservation mulSave d.cpu := by
+    rw [blockObservation_eq_scalar, blockObservation_eq_scalar]
+    exact callerEnter_tracePublic 392#64 7 entryPC same.stack c.live d.live
+  have a := mulSavedControl c.cpu c.live
+  have b := mulSavedControl d.cpu d.live
+  have afterSave := a.1.trans ((congrArg (· + 17#64) entryPC).trans b.1.symm)
+  have sp : (mulSaved c.cpu).regs.get .rsp = (mulSaved d.cpu).regs.get .rsp := by
+    rw [a.2.1, b.2.1]
+    simp only [callerStack, same.stack]
+  have pointers : blockObservation mulPointers (mulSaved c.cpu) = blockObservation mulPointers (mulSaved d.cpu) := by
+    rw [pointerEvents _ a.2.2.2.2, pointerEvents _ b.2.2.2.2, afterSave]
+  have p := mulPointersControl (mulSaved c.cpu) a.2.2.2.2
+  have q := mulPointersControl (mulSaved d.cpu) b.2.2.2.2
+  have rsi : (mulPointerReady c.cpu).regs.get .rsi = (mulPointerReady d.cpu).regs.get .rsi :=
+    p.2.2.2.1.trans (a.2.2.1.trans (same.input.trans (b.2.2.1.symm.trans q.2.2.2.1.symm)))
+  have copied := snapshotWords_tracePublic (s := mulPointerReady c.cpu) (t := mulPointerReady d.cpu)
+    .rsi 256 (by decide) (p.1.trans ((congrArg (· + 6#64) afterSave).trans q.1.symm))
+    (p.2.1.trans (sp.trans q.2.1.symm)) rsi p.2.2.2.2 q.2.2.2.2 16
+  have snapshot : blockObservation mulBaseSnapshot (mulPointerReady c.cpu) =
+      blockObservation mulBaseSnapshot (mulPointerReady d.cpu) := by
+    rw [blockObservation_eq_scalar, blockObservation_eq_scalar]
+    exact copied.1
+  obtain ⟨_, copyPC, copyS, copyT, _, _, _, _, liveS, liveT⟩ := copied
+  have copyStack : (mulBaseSaved c.cpu).regs.get .rsp = (mulBaseSaved d.cpu).regs.get .rsp :=
+    copyS.trans (p.2.1.trans (sp.trans (q.2.1.symm.trans copyT.symm)))
+  have neutral := neutralPrefix_tracePublic (s := mulBaseSaved c.cpu) (t := mulBaseSaved d.cpu)
+    copyPC copyStack liveS liveT 16
+  have neutralEvents : blockObservation neutralCode (mulBaseSaved c.cpu) =
+      blockObservation neutralCode (mulBaseSaved d.cpu) := neutral.1
+  have index : blockObservation mulIndexCode (mulNeutral c.cpu) =
+      blockObservation mulIndexCode (mulNeutral d.cpu) := by
+    have pc : (mulNeutral c.cpu).rip = (mulNeutral d.cpu).rip := neutral.2.1
+    change [( (mulNeutral c.cpu).rip, (⟨.mov .d (.reg .r12) (.imm 255#64), 6⟩ : Instr), ([] : List Crypto.ARM64.Imported.DataAccess))] =
+      [( (mulNeutral d.cpu).rip, (⟨.mov .d (.reg .r12) (.imm 255#64), 6⟩ : Instr), ([] : List Crypto.ARM64.Imported.DataAccess))]
+    rw [pc]
+  unfold entryEvents
+  rw [prologue, pointers, snapshot, neutralEvents, index]
+
+private theorem roundReady {base : Val} {c : Call base} {s : Cpu} {n : Nat} (bound : n < 256)
+    (cursor : LoopBoundary c s (n+1)) : RoundInputs c s ⟨n, bound⟩ :=
+  ⟨by simpa using cursor.pc, cursor.sp, cursor.live, cursor.idx (by omega), cursor.scalar, cursor.dest⟩
+
+private theorem roundFinish {base : Val} {c : Call base} {s t : Cpu} {n : Nat} (bound : n < 256)
+    (step : RoundResult c s t ⟨n, bound⟩) : LoopBoundary c t n := by
+  refine ⟨?_, step.sp, step.live, ?_, step.scalar, step.dest⟩
+  · by_cases hz : n = 0
+    · subst n; exact step.pc
+    · have positive : 0 < n := by omega
+      simpa [hz, positive] using step.pc
+  · intro nonzero
+    exact step.counter.trans (decrement ⟨n, bound⟩ nonzero)
+
+private theorem pairedLoop {base : Val} {c d : Call base} (same : SamePublic c d)
+    (remaining : Nat) (bound : remaining ≤ 256) {s t : Cpu} {past : List Event}
+    (pathS : NativePath base c.borrowed c.cpu past s)
+    (pathT : NativePath base d.borrowed d.cpu past t)
+    (cursorS : LoopBoundary c s remaining) (cursorT : LoopBoundary d t remaining)
+    (validS : WellFormed (pointAt s (accumulatorRegion c.cpu).base))
+    (validT : WellFormed (pointAt t (accumulatorRegion d.cpu).base))
+    (rightS : WellFormed (pointAt s (snapshot c.cpu).base))
+    (rightT : WellFormed (pointAt t (snapshot d.cpu).base)) :
+    ∃ s' t' events, NativePath base c.borrowed s events s' ∧ NativePath base d.borrowed t events t' ∧
+      LoopBoundary c s' 0 ∧ LoopBoundary d t' 0 ∧
+      (∀ p, ¬(roundScratch c.cpu).Contains p → s'.mem.read p = s.mem.read p) ∧
+      (∀ p, ¬(roundScratch d.cpu).Contains p → t'.mem.read p = t.mem.read p) := by
+  induction remaining generalizing s t past with
+  | zero => exact ⟨s, t, [], .nil _, .nil _, cursorS, cursorT, fun _ _ => rfl, fun _ _ => rfl⟩
+  | succ n ih =>
+    have fits : n < 256 := by omega
+    obtain ⟨m, u, first, firstS, firstT, endS, endT, validMS, validMT⟩ := pairedRound same
+      pathS pathT ⟨n, fits⟩ (roundReady fits cursorS) (roundReady fits cursorT) validS validT rightS rightT
+    have rightMS : WellFormed (pointAt m (snapshot c.cpu).base) := (roundKeepsSnapshot c endS.frame).symm ▸ rightS
+    have rightMT : WellFormed (pointAt u (snapshot d.cpu).base) := (roundKeepsSnapshot d endT.frame).symm ▸ rightT
+    obtain ⟨s', t', later, restS, restT, lastS, lastT, frameS, frameT⟩ := ih (by omega)
+      (pathS.append firstS) (pathT.append firstT) (roundFinish fits endS) (roundFinish fits endT)
+      validMS validMT rightMS rightMT
+    exact ⟨s', t', first ++ later, firstS.append restS, firstT.append restT, lastS, lastT,
+      fun p h => (frameS p h).trans (endS.frame p h), fun p h => (frameT p h).trans (endT.frame p h)⟩
+
+theorem serialPaired {base : Val} {c d : Call base} (same : SamePublic c d) :
+    ∃ s t events, NativePath base c.borrowed c.cpu events s ∧ NativePath base d.borrowed d.cpu events t := by
+  have a := startReplay c
+  have b := startReplay d
+  have enterEq := entryPublic same
+  have pathB := b.path
+  rw [← enterEq] at pathB
+  have cursorA : LoopBoundary c (mulEntered c.cpu) 256 :=
+    ⟨a.inputs.pc, a.inputs.sp, a.inputs.live, fun _ => a.inputs.idx, a.inputs.scalar, a.inputs.dest⟩
+  have cursorB : LoopBoundary d (mulEntered d.cpu) 256 :=
+    ⟨b.inputs.pc, b.inputs.sp, b.inputs.live, fun _ => b.inputs.idx, b.inputs.scalar, b.inputs.dest⟩
+  obtain ⟨s, t, rounds, loopA, loopB, endA, endB, frameA, frameB⟩ := pairedLoop same 256 (by decide)
+    a.path pathB cursorA cursorB (a.zero.symm ▸ neutralValid) (b.zero.symm ▸ neutralValid)
+    (a.snapshot.symm ▸ c.inputValid) (b.snapshot.symm ▸ d.inputValid)
+  let pathA := a.path.append loopA
+  let pathB := pathB.append loopB
+  obtain ⟨u, outputA⟩ := outputReplay c pathA endA
+  obtain ⟨v, outputB⟩ := outputReplay d pathB endB
+  have tailA := returnTail c pathA frameA outputA
+  have tailB := returnTail d pathB frameB outputB
+  obtain ⟨retA, backA, _, traceA⟩ := returnTrace tailA
+  obtain ⟨retB, backB, _, traceB⟩ := returnTrace tailB
+  have link := tailA.pc.trans tailB.pc.symm
+  have stack := tailA.stack.trans ((congrArg (· - 440#64) same.stack).trans tailB.stack.symm)
+  have back : retA = retB := traceA.trans ((callerReturn_tracePublic 392#64 7 link stack tailA.live tailB.live).trans traceB.symm)
+  have copy : outputEvents base (s.regs.get .rsp) (s.regs.get .rbx) =
+      outputEvents base (t.regs.get .rsp) (t.regs.get .rbx) := by
+    rw [endA.sp, endB.sp, endA.dest, endB.dest, same.stack, same.output]
+  have allB := pathB.append (outputB.path.append backB)
+  rw [← copy, ← back] at allB
+  exact ⟨_, _, _, pathA.append (outputA.path.append backA), allB⟩
+
+theorem actualPaired {base : Val} {c d : Call base} (same : SamePublic c d)
+    (envC : Environment (borrow base c.cpu)) (envD : Environment (borrow base d.cpu)) :
+    ∃ s t events, ScheduledPath base c.auth envC 0 c.cpu events s ∧ ScheduledPath base d.auth envD 0 d.cpu events t := by
+  obtain ⟨_, _, events, a, b⟩ := serialPaired same
+  obtain ⟨_, a, _⟩ := schedule c envC a
+  obtain ⟨_, b, _⟩ := schedule d envD b
+  exact ⟨_, _, events, a, b⟩
+
+#print axioms actualPaired
+
+end Crypto.Ed25519.PointMul.X86_64

@@ -31,7 +31,7 @@ theorem scalarPreserved {base : Val} (c : Call base) {s t : Cpu} {events : List 
   intro p hp
   exact path.keepsNonWritable p (c.sharedNotWritable (.inr (.inr (.inr (.inl hp)))))
 
-private theorem decrement (i : Fin 256) (positive : 0 < i.val) :
+theorem decrement (i : Fin 256) (positive : 0 < i.val) :
     (BitVec.ofNat 64 i.val - 1#64) &&& Size.d.mask = BitVec.ofNat 64 (i.val - 1) :=
   (show ∀ j : Fin 256, 0 < j.val →
     (BitVec.ofNat 64 j.val - 1#64) &&& Size.d.mask = BitVec.ofNat 64 (j.val - 1)

@@ -11,7 +11,7 @@ open Crypto.HMACSHA256.X86_64 (store64_outside)
 open Crypto.X86_64 (Event savedReg)
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 1400000
+set_option maxHeartbeats 2800000
 
 theorem pointAt_congr {s t : Cpu} {region : Region} (valid : region.Valid) (size : region.bytes = 128)
     (mem : ∀ p, region.Contains p → s.mem.read p = t.mem.read p) :
@@ -69,16 +69,16 @@ private theorem restoredSP {base : Val} (c : Call base) {ch : Child} {u t : Cpu}
   unfold returnSlot slice stackRegion
   bv_omega
 
-theorem doubleReplay {base : Val} (c : Call base) {s u : Cpu} {head past : List Event}
+theorem transportDouble {base : Val} (c : Call base) {s u : Cpu} {head past : List Event}
     (dispatch : Dispatch base .double c.borrowed s u head)
     (prior : NativePath base c.borrowed c.cpu past u)
     (layout : ChildLayout c.cpu .double u)
-    (valid : WellFormed (pointAt u (Child.input .double c.cpu).base)) :
-    ∃ out events, NativePath base c.borrowed u events out ∧ events.length ≤ Child.budget .double ∧
-      ChildResult c .double u out ∧
-      PointDouble.X86_64.NativePath (doubleBase base) (doubleCall c dispatch prior layout valid).borrowed u events out := by
+    (valid : WellFormed (pointAt u (Child.input .double c.cpu).base))
+    {out : Cpu} {events : List Event}
+    (replay : PointDouble.X86_64.NativePath (doubleBase base) (doubleCall c dispatch prior layout valid).borrowed u events out)
+    (result : PointDouble.X86_64.SerialResult (doubleCall c dispatch prior layout valid).toInvocation out) :
+    NativePath base c.borrowed u events out ∧ ChildResult c .double u out := by
   let call := doubleCall c dispatch prior layout valid
-  obtain ⟨out, events, replay, count, result⟩ := PointDouble.X86_64.serial_doubling call.toInvocation call.scoped
   have ran := NativePath.ofDouble replay
   have inputAt : PointDouble.X86_64.input u = pointAt u (Child.input .double c.cpu).base := by
     unfold PointDouble.X86_64.input
@@ -90,29 +90,46 @@ theorem doubleReplay {base : Val} (c : Call base) {s u : Cpu} {head past : List 
     rfl
   have sameIn : PointDouble.X86_64.input call.toInvocation.cpu = PointDouble.X86_64.input u := rfl
   have sameOut : PointDouble.X86_64.output call.toInvocation.cpu out = PointDouble.X86_64.output u out := rfl
-  refine ⟨out, events, ran.widen (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1), count,
+  refine ⟨ran.widen (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1),
     ⟨result.running, result.link.trans dispatch.returnWord, restoredSP c layout result.stack,
-      result.saved, ?_, ?_, ?_⟩, replay⟩
+      result.saved, ?_, ?_, ?_⟩⟩
   · rw [← outputAt, ← sameOut]
     exact result.valid
-  · simpa only [Child.compute, sameIn, sameOut, inputAt, outputAt] using result.coordinates
+  · have equality := result.coordinates
+    change (fields (PointDouble.X86_64.output u out)).point =
+      Crypto.Ed25519.PublicKey.double (fields (PointDouble.X86_64.input u)).point at equality
+    rw [inputAt, outputAt] at equality
+    exact equality
   · intro p notScratch notOutput
     apply ran.keepsNonWritable
     rintro ⟨_, h | h⟩
     · exact notScratch (layout.doubleScratch ▸ h)
     · exact notOutput (layout.doubleOut ▸ h)
 
-theorem addReplay {base : Val} (c : Call base) {s u : Cpu} {head past : List Event}
+theorem doubleReplay {base : Val} (c : Call base) {s u : Cpu} {head past : List Event}
+    (dispatch : Dispatch base .double c.borrowed s u head)
+    (prior : NativePath base c.borrowed c.cpu past u)
+    (layout : ChildLayout c.cpu .double u)
+    (valid : WellFormed (pointAt u (Child.input .double c.cpu).base)) :
+    ∃ out events, NativePath base c.borrowed u events out ∧ events.length ≤ Child.budget .double ∧
+      ChildResult c .double u out ∧
+      PointDouble.X86_64.NativePath (doubleBase base) (doubleCall c dispatch prior layout valid).borrowed u events out := by
+  let call := doubleCall c dispatch prior layout valid
+  obtain ⟨out, events, replay, count, result⟩ := PointDouble.X86_64.serial_doubling call.toInvocation call.scoped
+  have lifted := transportDouble c dispatch prior layout valid replay result
+  exact ⟨out, events, lifted.1, count, lifted.2, replay⟩
+
+theorem transportAdd {base : Val} (c : Call base) {s u : Cpu} {head past : List Event}
     (dispatch : Dispatch base .add c.borrowed s u head)
     (prior : NativePath base c.borrowed c.cpu past u)
     (layout : ChildLayout c.cpu .add u)
     (valid : WellFormed (pointAt u (Child.input .add c.cpu).base))
-    (right : WellFormed (pointAt u (snapshot c.cpu).base)) :
-    ∃ out events, NativePath base c.borrowed u events out ∧ events.length ≤ Child.budget .add ∧
-      ChildResult c .add u out ∧
-      PointAdd.X86_64.NativePath (addBase base) (addCall c dispatch prior layout valid right).borrowed u events out := by
+    (right : WellFormed (pointAt u (snapshot c.cpu).base))
+    {out : Cpu} {events : List Event}
+    (replay : PointAdd.X86_64.NativePath (addBase base) (addCall c dispatch prior layout valid right).borrowed u events out)
+    (result : PointAdd.X86_64.SerialResult (addCall c dispatch prior layout valid right).toInvocation out) :
+    NativePath base c.borrowed u events out ∧ ChildResult c .add u out := by
   let call := addCall c dispatch prior layout valid right
-  obtain ⟨out, events, replay, count, result⟩ := PointAdd.X86_64.serial_addition call.toInvocation call.scoped
   have ran := NativePath.ofAdd replay
   have inputAt : PointAdd.X86_64.input call.toInvocation.cpu = pointAt u (Child.input .add c.cpu).base := by
     change PointAdd.X86_64.input u = _
@@ -126,17 +143,36 @@ theorem addReplay {base : Val} (c : Call base) {s u : Cpu} {head past : List Eve
     change PointAdd.X86_64.output u out = _
     unfold PointAdd.X86_64.output
     rw [layout.addOut]
-  refine ⟨out, events, ran.widen (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1), count,
+  refine ⟨ran.widen (fun _ h => h.1) (fun _ h => h.1) (fun _ h => h.1),
     ⟨result.running, result.link.trans dispatch.returnWord, restoredSP c layout result.stack,
-      result.saved, ?_, ?_, ?_⟩, replay⟩
+      result.saved, ?_, ?_, ?_⟩⟩
   · rw [← outputAt]
     exact result.valid
-  · simpa only [Child.compute, inputAt, rightAt, outputAt] using result.coordinates
+  · have equality := result.coordinates
+    change (fields (PointAdd.X86_64.output call.toInvocation.cpu out)).point =
+      Crypto.Ed25519.PublicKey.add (fields (PointAdd.X86_64.input call.toInvocation.cpu)).point
+        (fields (PointAdd.X86_64.rightInput call.toInvocation.cpu)).point at equality
+    rw [inputAt, rightAt, outputAt] at equality
+    exact equality
   · intro p notScratch notOutput
     apply ran.keepsNonWritable
     rintro ⟨_, h | h⟩
     · exact notScratch (layout.addScratch ▸ h)
     · exact notOutput (layout.addOut ▸ h)
+
+theorem addReplay {base : Val} (c : Call base) {s u : Cpu} {head past : List Event}
+    (dispatch : Dispatch base .add c.borrowed s u head)
+    (prior : NativePath base c.borrowed c.cpu past u)
+    (layout : ChildLayout c.cpu .add u)
+    (valid : WellFormed (pointAt u (Child.input .add c.cpu).base))
+    (right : WellFormed (pointAt u (snapshot c.cpu).base)) :
+    ∃ out events, NativePath base c.borrowed u events out ∧ events.length ≤ Child.budget .add ∧
+      ChildResult c .add u out ∧
+      PointAdd.X86_64.NativePath (addBase base) (addCall c dispatch prior layout valid right).borrowed u events out := by
+  let call := addCall c dispatch prior layout valid right
+  obtain ⟨out, events, replay, count, result⟩ := PointAdd.X86_64.serial_addition call.toInvocation call.scoped
+  have lifted := transportAdd c dispatch prior layout valid right replay result
+  exact ⟨out, events, lifted.1, count, lifted.2, replay⟩
 
 #print axioms doubleReplay
 #print axioms addReplay

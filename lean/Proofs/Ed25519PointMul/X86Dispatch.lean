@@ -3,7 +3,7 @@ import Proofs.Ed25519PointMul.X86Scope
 namespace Crypto.Ed25519.PointMul.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.SHA512Block.X86_64 (seedCall seedCallAccess SeedCallPlacement MachineSeedCallView machineSeedCall_replays)
+open Crypto.SHA512Block.X86_64 (seedCall seedCallAccess blockObservation SeedCallPlacement MachineSeedCallView machineSeedCall_replays)
 open Crypto.Ed25519.PublicKey.X86_64 (observedDataGrants checkedFragment fragmentPlacement_fromText)
 open Crypto.Poly1305.X86_64 (move move_effect callerStack)
 open Crypto.HMACSHA256.X86_64 (direct_call)
@@ -43,7 +43,7 @@ def argsRegisters (ch : Child) (s : Cpu) : Regs :=
   | .add => ((s.regs.set .rdi (s.regs.get .rsp + 128#64)).set
     .rsi (s.regs.get .rsp + 256#64)).set .rdx (s.regs.get .rsp)
 
-private theorem argsEffect (ch : Child) (s : Cpu) (live : s.ms = none) :
+theorem argsEffect (ch : Child) (s : Cpu) (live : s.ms = none) :
     run ch.args s = {s with
       regs := argsRegisters ch s
       rip := s.rip + BitVec.ofNat 64 (ch.site - ch.begin)} := by
@@ -87,6 +87,8 @@ private theorem argsGrants (ch : Child) (s : Cpu) (auth : Authority) :
 structure Dispatch (base : Val) (ch : Child) (auth : Authority) (s out : Cpu) (events : List Event) : Prop where
   path : NativePath base auth s events out
   count : events.length = ch.args.length + 1
+  observed : events = blockObservation ch.args s ++
+    [(base + BitVec.ofNat 64 ch.site, seedCall ch.displacement, [⟨true, s.regs.get .rsp - 8#64, 8⟩])]
   entry : out.rip = ch.target base
   returnWord : out.mem.readSize .q (out.regs.get .rsp) = ch.continuation base
   regs : out.regs = (argsRegisters ch s).set .rsp (s.regs.get .rsp - 8#64)
@@ -106,7 +108,7 @@ theorem dispatch {base : Val} (c : Call base) (ch : Child) (s : Cpu)
     (decoder := pointDecode) (image := pointMulImage)
     (show checkedFragment pointDecode pointMulImage ch.begin ch.args = true by cases ch <;> decide +kernel)
     origin text.wrapper c.wrapperCode (argsGrants ch s c.borrowed) awake
-  obtain ⟨head, path, count, _⟩ := NativePath.ofSeedAccess placed
+  obtain ⟨head, path, count, observed⟩ := NativePath.ofSeedAccess placed
   have readyPC : ready.rip = base + BitVec.ofNat 64 ch.site := by
     rw [show ready.rip = s.rip + BitVec.ofNat 64 (ch.site - ch.begin) from congrArg Cpu.rip effect, origin, BitVec.add_assoc]
     cases ch <;> rfl
@@ -153,8 +155,9 @@ theorem dispatch {base : Val} (c : Call base) (ch : Child) (s : Cpu)
     rw [direct_call _ _ awake call.canonical]
     change ready.regs.set .rsp (ready.regs.get .rsp - 8#64) = _
     rw [readySP, show ready.regs = _ from congrArg Cpu.regs effect]
-  refine ⟨_, _, ⟨path.append (NativePath.ofDirect awake native), by simp [count],
+  refine ⟨_, _, ⟨path.append (NativePath.ofDirect awake native), by simp [count], ?_,
     native.pc.trans jump, native.returnWord.trans link, regs, native.live, ?_⟩⟩
+  · rw [observed, readyPC, seedCallAccess, readySP]
   unfold seedCall
   rw [direct_call _ _ awake call.canonical]
   change ready.mem.writeSize .q (ready.regs.get .rsp - 8#64) (ready.rip + 5#64) = _
