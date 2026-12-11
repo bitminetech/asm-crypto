@@ -6122,6 +6122,180 @@
     "expected_manifest_sha256_variable": "BLS_G1_ADD_AFFINE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-g1-add-affine.json"
   },
+  "bls_g1_in_subgroup_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.ARM64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.X86_64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.RISCV64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.ARM64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.X86_64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.ARM64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.X86_64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.ARM64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.X86_64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.ARM64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.X86_64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.ARM64.bls_g1_in_subgroup.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_g1_in_subgroup"
+        ],
+        "statement_modules": {
+          "crypto_bls_g1_in_subgroup": "lean/Proofs/BlsG1InSubgroup/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_g1_in_subgroup": "Crypto.BlsG1InSubgroup.X86_64.bls_g1_in_subgroup.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsG1InSubgroup.reference",
+      "modules": [
+        "lean/Reference/BlsG1InSubgroup.lean"
+      ],
+      "word_layout": "Canonical Montgomery Jacobian coordinates and a little-endian u64 Boolean"
+    },
+    "image": "lean/Models/BlsG1InSubgroupImage.lean",
+    "artifact_check": "tests/runner/check_bls_g1_in_subgroup_linked_images.py",
+    "runtime_binding": "The loader binds the subgroup wrapper, two linked scalar calls, ten field calls and immutable literals. Callers lend a canonical on-curve 144-byte E1 point, a disjoint writable 8-byte result and the aligned stack. RV64 supplies Sail RAM placement for the instruction streams and their fetch suffixes.",
+    "expected_manifest_variable": "BLS_G1_IN_SUBGROUP_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_G1_IN_SUBGROUP_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-g1-in-subgroup.json"
+  },
   "bls_g2_neg_equal": {
     "proof_id": "equal",
     "targets": {
