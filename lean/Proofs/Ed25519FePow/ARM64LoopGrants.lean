@@ -1,4 +1,5 @@
 import Proofs.Ed25519FePow.ARM64LoopGeometry
+import Proofs.Ed25519FePow.ExponentWords
 
 namespace Crypto.Ed25519.FePow.ARM64
 
@@ -114,17 +115,8 @@ private theorem outside_offset {base : Word} {c : Call base} {s : State} {p : Wo
     (grants : RoundStack c s) (outside : ¬(stackArea c.cpu).Contains p)
     (offset size : Nat) (fits : 64 + offset + size ≤ 256) :
     size ≤ (p - (s.sp + BitVec.ofNat 64 offset)).toNat := by
-  by_contra bad
-  let n := (p - (s.sp + BitVec.ofNat 64 offset)).toNat
-  have small : n < size := by dsimp only [n]; omega
-  have eq : p = (stackArea c.cpu).base + BitVec.ofNat 64 (64 + offset + n) := by
-    rw [BitVec.ofNat_add, BitVec.ofNat_add, ← BitVec.add_assoc, ← BitVec.add_assoc, ← stack_offset grants]
-    have cast : BitVec.ofNat 64 n = p - (s.sp + BitVec.ofNat 64 offset) := by rw [show n = (p - (s.sp + BitVec.ofNat 64 offset)).toNat from rfl, BitVec.ofNat_toNat]; simp
-    rw [cast]
-    bv_omega
-  exact outside (eq ▸ caller_region_contains_offset _ c.stack_valid _ (by
-    change 64 + offset + n < 256
-    omega))
+  rw [stack_offset grants, BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact outside_slice c p outside (64 + offset) size fits
 
 private theorem outside_scratch {base : Word} {c : Call base} {s : State} {p : Word}
     (grants : RoundStack c s) (outside : ¬(stackArea c.cpu).Contains p) :
@@ -258,5 +250,79 @@ theorem loop_complete {base : Word} {c : Call base} {s : State} {e : Nat}
     (fun n bound => (round_ready (loop_setup init n bound)).1) 255 (by decide)
   have last := round_result (loop_setup init 254 (by decide))
   exact ⟨path, last.site, last.stack⟩
+
+open EthLib.Base.ByteOrder (ofLE)
+
+def exponent (s : State) := fieldAt s (exponentArea s).base
+
+theorem entry_round_setup {base : Word} (c : Call base) (entry : EntryRun c) :
+    RoundSetup c (seeded c.cpu) 254 (ofLE (exponent c.cpu)) := by
+  have spAligned : (seeded c.cpu).spAligned = true := by
+    change ((seeded c.cpu).sp &&& 15#64 == 0#64) = true
+    rw [entry.stack]
+    apply beq_iff_eq.mpr
+    have fits : 256 ≤ c.cpu.sp.toNat := c.stackFits
+    exact Crypto.Ed25519.PublicKey.ARM64.subAligned _ 192 (by omega) (by decide)
+      (beq_iff_eq.mp c.stackAligned)
+  have stack : RoundStack c (seeded c.cpu) :=
+    ⟨entry.stack, spAligned, fun p inside => entry.path.readable _ _ (c.stackRead p inside),
+      fun p inside => entry.path.writable _ _ (c.stackWrite p inside)⟩
+  have initialTable : ExponentTable c.cpu (exponentArea c.cpu).base (ofLE (exponent c.cpu)) := by
+    refine ⟨?_, ?_⟩
+    · intro i
+      apply caller_region_read _ _ c.exponentValid c.exponentRead _ _
+      have bound := i.isLt
+      change 8 * i.val + 8 ≤ 32
+      omega
+    · intro i
+      have eq := exponent_word_eq
+        (Crypto.X25519.Add.ARM64.readWords c.cpu.mem (exponentArea c.cpu).base) i
+      have small : ∀ i : Fin 4, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by decide +kernel
+      rw [exponent, fieldAt, eq]
+      rcases small i with rfl | rfl | rfl | rfl <;> first | rfl | simp [exponentLimb, Crypto.X25519.Add.ARM64.readWords]
+  have table := exponent_table_after initialTable entry.path (fun k =>
+    entry.outside _ (fun hit =>
+      c.stackExponent _ ⟨hit, caller_region_contains_offset _ c.exponentValid k.val k.isLt⟩))
+  exact ⟨stack, entry.instruction, entry.path.running, entry.path.code c.wrapper,
+    entry.path.code c.multiplier, entry.cursor, entry.table, table⟩
+
+private theorem iterate_keeps_target {base : Word} {c : Call base} {s : State} {e : Nat}
+    (init : RoundSetup c s 254 e) (n : Nat) (bound : n ≤ 255) :
+    (iterate base s n).readReg64 .x19 = s.readReg64 .x19 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => exact (round_result (loop_setup init n (by omega))).target.trans (ih (by omega))
+
+private theorem iterate_keeps_outside {base : Word} {c : Call base} {s : State} {e : Nat}
+    (init : RoundSetup c s 254 e) (p : Word) (outside : ¬(stackArea c.cpu).Contains p)
+    (n : Nat) (bound : n ≤ 255) :
+    (iterate base s n).mem.cells p = s.mem.cells p := by
+  induction n with
+  | zero => rfl
+  | succ n ih => exact (round_keeps_outside (loop_setup init n (by omega)) p outside).trans (ih (by omega))
+
+def finished {base : Word} (c : Call base) := iterate base (seeded c.cpu) 255
+
+structure BodyRun {base : Word} (c : Call base) : Prop where
+  path : Path base c.cpu (finished c)
+  instruction : (finished c).pc = base + 148#64
+  stack : RoundStack c (finished c)
+  target : (finished c).readReg64 .x19 = (outputArea c.cpu).base
+  exactAccumulator : accumulator (finished c) = foldedReference (fieldAt c.cpu (inputArea c.cpu).base) (exponent c.cpu)
+  result : RepresentsPower (fieldAt c.cpu (inputArea c.cpu).base) (exponent c.cpu) (accumulator (finished c))
+  outside : ∀ p, ¬(stackArea c.cpu).Contains p → (finished c).mem.cells p = c.cpu.mem.cells p
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 3500000 in
+theorem body_run {base : Word} (c : Call base) : BodyRun c := by
+  have entry := enter_fresh c
+  have initial := entry_round_setup c entry
+  obtain ⟨path, site, stack⟩ := loop_complete initial
+  have target := (iterate_keeps_target initial 255 (by decide)).trans entry.target
+  have result := iterate_rfc base (seeded c.cpu) (exponent c.cpu) c.exponentFits entry.accumulator
+    (fun n bound => (round_ready (loop_setup initial n bound)).1)
+  rw [entry.data] at result
+  exact ⟨entry.path.trans path, site, stack, target, result.1, result.2,
+    fun p outside => (iterate_keeps_outside initial p outside 255 (by decide)).trans (entry.outside p outside)⟩
 
 end Crypto.Ed25519.FePow.ARM64

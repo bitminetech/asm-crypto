@@ -30,7 +30,7 @@ def iterate (base : Word) (s : State) : Nat → State
   | 0 => s
   | n + 1 => round base (iterate base s n)
 
-private theorem field_eq_of_cells (s t : State) (p : Word)
+theorem field_eq_of_cells (s t : State) (p : Word)
     (agree : ∀ i : Fin 32, s.mem.cells (p + BitVec.ofNat 64 i.val) =
       t.mem.cells (p + BitVec.ofNat 64 i.val)) :
     fieldAt s p = fieldAt t p := by
