@@ -53,20 +53,22 @@ theorem wrapper_grants {base : Addr} {s : CPU} {P : Addr → Prop} {env : Memory
   intro j hj
   exact (Crypto.ARM64.Imported.allPerm_true_iff _ _ _ _).mp entry.place.executable j (by omega)
 
-theorem retire_capture {base : Addr} {s : CPU} {env : MemorySchedule (scopeAt base s).protected}
+theorem retire_capture {base : Addr} {s actual : CPU} {env : MemorySchedule (scopeAt base s).protected}
     {tick : Nat} {machine : Machine}
     (pc : s.pc = base) (align : base.toNat % 2 = 0)
     (entry : ScheduledCode env riscvInstructions base s)
+    (placed : ScheduledCode env riscvInstructions base actual)
+    (incoming : BorrowAgreement (scopeAt base s).protected s actual)
     (write : Crypto.BlsG1Add.Standard.RISCV64.WriteWindow (fullStack s) s.mem)
     (permission : ScopedPermissions (scopeAt base s) s.mem)
     (ram : ∀ p, (scopeAt base s).protected p → RAMWindow p 1)
-    (board : ScalarBoard machine) (view : StateAgrees machine s) :
-    ∃ final out, SailRun env tick machine s (observations (wrapperSpan 0 16) s) final out ∧
+    (board : ScalarBoard machine) (view : StateAgrees machine actual) :
+    ∃ final out, SailRun env tick machine actual (observations (wrapperSpan 0 16) s) final out ∧
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧
       BorrowAgreement (scopeAt base s).protected (runDecoded (wrapperSpan 0 16) s) out ∧
       (∀ e ∈ observations (wrapperSpan 0 16) s, ∀ a ∈ e, CallAccess (scopeAt base s) (memoryEvent a)) := by
   exact retire_fragment capture_checked (by simpa using pc) entry.image (wrapper_grants align entry)
-    (capture_grants s (capture_slot_grants s write)) ⟨rfl,rfl,fun _ _ => rfl⟩ permission entry ram board view
+    (capture_grants s (capture_slot_grants s write)) incoming permission placed ram board view
 
 theorem capture_actual {base : Addr} {initial out : CPU}
     (valid : (fullStack initial).Valid)
@@ -115,27 +117,29 @@ theorem wrapper_code_after_capture {base : Addr} {initial out : CPU}
 def inputProbeEvents (s : CPU) :=
   observations (Probe.inputZ.args.map .core) s ++ loopObservations testCycle (execute Probe.inputZ.args s) 6
 
-theorem retire_input_probe {base : Addr} {s : CPU} {env : MemorySchedule (scopeAt base s).protected}
+theorem retire_input_probe {base : Addr} {s actual : CPU} {env : MemorySchedule (scopeAt base s).protected}
     {tick : Nat} {machine : Machine}
     (pc : s.pc = base) (align : base.toNat % 2 = 0)
     (entry : ScheduledCode env riscvInstructions base s)
+    (placed : ScheduledCode env riscvInstructions base actual)
+    (incoming : BorrowAgreement (scopeAt base s).protected s actual)
     (write : Crypto.BlsG1Add.Standard.RISCV64.WriteWindow (fullStack s) s.mem)
     (read : ReadWindow (pointRegion (s.reg 10#5)) s.mem)
     (stackValid : (fullStack s).Valid) (codeValid : (wrapperRegion base).Valid)
     (apart : (fullStack s).Disjoint (wrapperRegion base))
     (permission : ScopedPermissions (scopeAt base s) s.mem)
     (ram : ∀ p, (scopeAt base s).protected p → RAMWindow p 1)
-    (board : ScalarBoard machine) (view : StateAgrees machine s) :
+    (board : ScalarBoard machine) (view : StateAgrees machine actual) :
     let captured := runDecoded (wrapperSpan 0 16) s
     let events := observations (wrapperSpan 0 16) s ++ inputProbeEvents captured
-    ∃ final out, MixedRun env tick machine s events final out ∧
+    ∃ final out, MixedRun env tick machine actual events final out ∧
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧
       BorrowAgreement (scopeAt base s).protected (Probe.inputZ.scanned captured) out ∧
       ∀ e ∈ events, ∀ a ∈ e, CallAccess (scopeAt base s) (memoryEvent a) := by
   let captured := runDecoded (wrapperSpan 0 16) s
   have effect : CaptureEffect s captured := capture_effect s
   obtain ⟨middle, live, first, current, system, frame, firstAccess⟩ :=
-    retire_capture (tick := tick) pc align entry write permission ram board view
+    retire_capture (tick := tick) pc align entry placed incoming write permission ram board view
   have afterCode := wrapper_code_after_capture entry stackValid codeValid apart frame
   have nativeCode : ScheduledCode env riscvInstructions base captured :=
     wrapper_code_after_capture entry stackValid codeValid apart ⟨rfl,rfl,fun _ _ => rfl⟩

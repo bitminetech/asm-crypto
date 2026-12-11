@@ -19,23 +19,25 @@ set_option maxHeartbeats 3500000
 attribute [local irreducible] Probe.scanned runDecoded observations inputProbeEvents
   Crypto.BlsG1InSubgroup.Image.riscvInstructions
 
-theorem retire_input_marker {base : Addr} {s : CPU} {env : MemorySchedule (scopeAt base s).protected}
+theorem retire_input_marker {base : Addr} {s actual : CPU} {env : MemorySchedule (scopeAt base s).protected}
     {tick : Nat} {machine : Machine}
     (pc : s.pc = base) (align : base.toNat % 2 = 0)
     (entry : ScheduledCode env riscvInstructions base s)
+    (placed : ScheduledCode env riscvInstructions base actual)
+    (incoming : BorrowAgreement (scopeAt base s).protected s actual)
     (write : Crypto.BlsG1Add.Standard.RISCV64.WriteWindow (fullStack s) s.mem)
     (read : ReadWindow (pointRegion (s.reg 10#5)) s.mem)
     (stackValid : (fullStack s).Valid) (codeValid : (wrapperRegion base).Valid)
     (apart : (fullStack s).Disjoint (wrapperRegion base))
     (permission : ScopedPermissions (scopeAt base s) s.mem)
     (ram : ∀ p, (scopeAt base s).protected p → RAMWindow p 1)
-    (board : ScalarBoard machine) (view : StateAgrees machine s) :
+    (board : ScalarBoard machine) (view : StateAgrees machine actual) :
     let captured := runDecoded (wrapperSpan 0 16) s
     let scanned := Probe.inputZ.scanned captured
     let marked := runDecoded inputMarker scanned
     let leading := observations (wrapperSpan 0 16) s ++ inputProbeEvents captured
     let events := leading ++ observations inputMarker scanned
-    ∃ final out, MixedRun env tick machine s events final out ∧
+    ∃ final out, MixedRun env tick machine actual events final out ∧
       StateAgrees final out ∧ SystemRegistersAgree machine final ∧
       BorrowAgreement (scopeAt base s).protected marked out ∧
       out.pc = base + 60#64 ∧
@@ -47,7 +49,7 @@ theorem retire_input_marker {base : Addr} {s : CPU} {env : MemorySchedule (scope
   have effect : CaptureEffect s captured := capture_effect s
   have scanMem : scanned.mem = captured.mem := (Probe.inputZ.scan_result captured).2.2
   obtain ⟨middle,live,prefixRun,current,hw,frame,firstAccess⟩ :=
-    retire_input_probe (tick := tick) pc align entry write read stackValid codeValid apart permission ram board view
+    retire_input_probe (tick := tick) pc align entry placed incoming write read stackValid codeValid apart permission ram board view
   have capturedCode : ScheduledCode env riscvInstructions base captured :=
     wrapper_code_after_capture entry stackValid codeValid apart ⟨rfl,rfl,fun _ _ => rfl⟩
   have scannedCode : ScheduledCode env riscvInstructions base scanned :=
