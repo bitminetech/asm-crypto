@@ -24,15 +24,15 @@ private theorem first_trace {base : Addr} {a b : Invocation base} (same : SamePu
   · exact (Crypto.RISCV64.reg_zero a.cpu).trans (Crypto.RISCV64.reg_zero b.cpu).symm
   · exact same.2.2.2
   · exact same.1
-  · exact same.2.2.1
   · exact same.2.1
+  · exact same.2.2.1
 
 private theorem child_public {base : Addr} {a b : Invocation base} {s t : CPU} (same : SamePublic a b)
     {upper : Bool} (g : ChildPoint a upper s) (h : ChildPoint b upper t) :
-    Crypto.BlsFpCanonical.RISCV64.SamePublic g.invocation h.invocation := by
-  change s.reg 2#5 = t.reg 2#5 ∧ (Crypto.BlsFpCanonical.RISCV64.inputRegion s).base =
-    (Crypto.BlsFpCanonical.RISCV64.inputRegion t).base ∧ (Crypto.BlsFpCanonical.RISCV64.outputRegion s).base =
-      (Crypto.BlsFpCanonical.RISCV64.outputRegion t).base ∧ s.reg 1#5 = t.reg 1#5
+    Crypto.BlsFpCanonical.RISCV64.StandardCall.SamePublic g.invocation h.invocation := by
+  change s.reg 2#5 = t.reg 2#5 ∧ (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion s).base =
+    (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion t).base ∧ (Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion s).base =
+      (Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion t).base ∧ s.reg 1#5 = t.reg 1#5
   have source : (coefficient a.cpu upper).base = (coefficient b.cpu upper).base := by
     simp only [coefficient, Crypto.HMACSHA256.regionSlice, same.2.1]
   rw [g.sp, h.sp, frameBase, frameBase, same.1, g.input_region, h.input_region, source, g.output_region, h.output_region,

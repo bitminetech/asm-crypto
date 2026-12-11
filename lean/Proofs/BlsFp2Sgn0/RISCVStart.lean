@@ -51,8 +51,8 @@ theorem first_grants : DataGrants firstTransfer c.cpu := by
 structure ChildRegisters (upper : Bool) (t : CPU) : Prop where
   pc : t.pc = canonicalBase base
   sp : t.reg 2#5 = frameBase c.cpu
-  input : t.reg 11#5 = (coefficient c.cpu upper).base
-  output : t.reg 10#5 = (scratch c.cpu).base
+  input : t.reg 10#5 = (coefficient c.cpu upper).base
+  output : t.reg 11#5 = (scratch c.cpu).base
   link : t.reg 1#5 = base + (if upper then 82#64 else 40#64)
 
 set_option maxRecDepth 16000 in
@@ -97,17 +97,17 @@ private theorem called_register (r : Crypto.RISCV64.Reg) (notZero : r ≠ 0#5) (
 theorem first_registers : ChildRegisters c false (calledFirst c) := by
   have f := first_facts c.cpu
   refine ⟨rfl, (called_register c 2#5 (by decide) (by decide)).trans f.stack, ?_, ?_, ?_⟩
-  · exact (called_register c 11#5 (by decide) (by decide)).trans (by
+  · exact (called_register c 10#5 (by decide) (by decide)).trans (by
       rw [f.lowInput]
       simp [coefficient, inputRegion, regionSlice])
-  · exact (called_register c 10#5 (by decide) (by decide)).trans (f.scratch.trans (scratch_location c.cpu).symm)
+  · exact (called_register c 11#5 (by decide) (by decide)).trans (f.scratch.trans (scratch_location c.cpu).symm)
   · rw [calledFirst, linked_register, reg_put]
     rfl
 
-theorem first_destination : (calledFirst c).reg 9#5 = c.cpu.reg 10#5 :=
+theorem first_destination : (calledFirst c).reg 9#5 = c.cpu.reg 11#5 :=
   (called_register c 9#5 (by decide) (by decide)).trans (first_facts c.cpu).output
 
-theorem first_source : (calledFirst c).reg 18#5 = c.cpu.reg 11#5 :=
+theorem first_source : (calledFirst c).reg 18#5 = c.cpu.reg 10#5 :=
   (called_register c 18#5 (by decide) (by decide)).trans (first_facts c.cpu).savedInput
 
 theorem first_memory : (calledFirst c).mem = Crypto.BlsFpCanonical.RISCV64.frameMemory c.cpu :=

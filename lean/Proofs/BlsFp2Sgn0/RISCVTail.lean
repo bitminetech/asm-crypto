@@ -6,8 +6,7 @@ namespace Crypto.BlsFp2Sgn0.RISCV64
 open Crypto.Baseline
 open Crypto.RISCV64 (Addr Access CPU Reg Width)
 open Crypto.Poly1305.RISCV64 (Op DataGrants dataGrants_append fragment_replay observations execute_keeps_register align_link)
-open Crypto.BlsFpCanonical.RISCV64 (savedReg frameBase frame_exit afterFrame after_frame_memory restored_stack saved_register_restored
-  restoreLoads epilogue phase_grants saved permitted_after)
+open Crypto.BlsFpCanonical.RISCV64 (savedReg frameBase frame_exit afterFrame after_frame_memory restored_stack saved_register_restored restoreLoads epilogue phase_grants saved permitted_after)
 open Crypto.Kzg.FrCanonical.RISCV64 (read_window write_window)
 open Crypto.P256.ModAdd.RISCV64 (SizedWindows)
 open Crypto.HMACSHA256.ARM64 (writeWords_word)
@@ -83,6 +82,7 @@ structure TailResult (c : Invocation base) (s : CPU) : Prop where
   value : s.mem.read64 (outputRegion c.cpu).base =
     reference (readLimbs c.cpu.mem (coefficient c.cpu false).base).bytes
       (readLimbs c.cpu.mem (coefficient c.cpu true).base).bytes
+  statusCode : s.reg 10#5 = 0#64
   returns : s.pc = c.cpu.reg 1#5
   stack : s.reg 2#5 = c.cpu.reg 2#5
   saved : ∀ i : Fin 13, s.reg (savedReg i) = c.cpu.reg (savedReg i)
@@ -93,6 +93,7 @@ private theorem read_result (m : Arm64.Memory) (atAddr value : Addr) : (m.write6
 
 theorem tail_native {s : CPU} {events : List (List Access)}
     (before : LinkedRun base c.cpu events s) (ready : BeforeEmit c s)
+    (status : s.reg 10#5 = 0#64)
     (saved : ∀ i : Fin 13, (emitted s).mem.read64 (frameBase c.cpu + BitVec.ofNat 64 (48 + 8 * i.val)) =
       c.cpu.reg (savedReg i)) :
     LinkedRun base s (observations exitCode s) (finished s) ∧ TailResult c (finished s) := by
@@ -112,8 +113,10 @@ theorem tail_native {s : CPU} {events : List (List Access)}
   have shape : finished s = afterFrame (emitted s) := frame_exit _
   have effect := emitted_effect s
   have sp := effect.stack.trans ready.stack
-  refine ⟨run, ?_, ?_, ?_, ?_⟩
+  refine ⟨run, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, after_frame_memory, effect.result, ready.output, ready.value, read_result]
+  · rw [← execute_exit]
+    exact (execute_keeps_register exitCode s 10#5 (by decide +kernel)).trans status
   · rw [shape]
     change ((emitted s).mem.read64 ((emitted s).reg 2#5 + 48#64) &&& (-2#64)) = _
     rw [sp, show (emitted s).mem.read64 (frameBase c.cpu + 48#64) = c.cpu.reg 1#5 from saved 0]

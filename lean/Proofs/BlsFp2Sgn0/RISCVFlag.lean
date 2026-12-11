@@ -57,11 +57,12 @@ theorem flag_allowed {base : Addr} (c : Invocation base) {serial : CPU}
 
 set_option maxRecDepth 18000 in
 set_option maxHeartbeats 10000000 in
-theorem schedule_flag {base : Addr} {c : Invocation base} {env : c.Environment}
+theorem schedule_flag {base : Addr} {c : AmbientInvocation base} {env : c.Environment}
     {serial actual : CPU} {m : Machine} (start : ScheduleState env serial actual m)
-    (pc : serial.pc = Image.flag.address base) (tick : Nat) :
+    (pc : serial.pc = Image.flag.address base) (tick : Nat)
+    (allowed : Allowed (scope base c.cpu) (flagEvents serial)) :
     ∃ out next, SailRun env.schedule tick m actual (flagEvents serial) next out ∧
-      ScheduleState env (flagOp.step serial) out next ∧ Allowed (scope base c.cpu) (flagEvents serial) := by
+      ScheduleState env (flagOp.step serial) out next := by
   let live := actual.write (env.schedule.advance tick actual)
   let resumed := resumeRAM m live.mem
   have board : ScalarBoard resumed := (env.board.of_system start.system).replaceRAM _
@@ -91,12 +92,10 @@ theorem schedule_flag {base : Addr} {c : Invocation base} {env : c.Environment}
     start.agrees.trans ⟨rfl, rfl, fun p held => env.schedule.preserves tick actual p held⟩
   have after := flagOp.step_agrees same (fun a h => by
     obtain rfl := List.mem_singleton.mp (show a ∈ [Access.fetch serial.pc 4] from h)
-    have allowed := flag_allowed c pc
     exact Crypto.HMACSHA256.RISCV64.within_scope (allowed [Access.fetch serial.pc 4] (List.mem_singleton_self _)
       (Access.fetch serial.pc 4) (List.mem_singleton_self _)))
   have code : ScheduledCodeFrame env.schedule tick actual (flagOp.step live) :=
     .step (by intro p; rfl) (by intro p executable; rfl) (.nil _ _)
-  exact ⟨_, next, schedule, ⟨after, related, start.system.trans stable, fun i => code.keep (start.code i),
-    start.permissions⟩, flag_allowed c pc⟩
+  exact ⟨_, next, schedule, ⟨after, related, start.system.trans stable, fun i => code.keep (start.code i)⟩⟩
 
 end Crypto.BlsFp2Sgn0.RISCV64

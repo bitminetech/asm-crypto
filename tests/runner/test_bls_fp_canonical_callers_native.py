@@ -15,8 +15,9 @@ def main():
     r = pow(RINV, -1, P)
     cases += [(x * r % P, x) for x in ((P - 1) // 2, (P + 1) // 2)]
     rows = []
-    for i, (a, x) in enumerate(cases):
-        b, y = cases[(i + 1) % len(cases)]
+    pairs = list(zip(cases, cases[1:] + cases[:1]))
+    pairs += [((0, 0), (value * r % P, value)) for value in (0, 1, 2)]
+    for (a, x), (b, y) in pairs:
         be = ",".join(str(z) for z in x.to_bytes(48, "big"))
         sign = int(x > P - x)
         sgn = (x & 1) | (int(x == 0) & (y & 1))
@@ -27,16 +28,20 @@ def main():
 #include <string.h>
 extern uint64_t crypto_bls_fp_to_bytes(const uint64_t *, uint8_t *);
 extern uint64_t crypto_bls_fp_sign_bit(const uint64_t *, uint64_t *);
-extern void crypto_bls_fp2_sgn0(uint64_t *, const uint64_t *);
+extern uint64_t crypto_bls_fp2_sgn0(const uint64_t *, uint64_t *);
 struct row { uint64_t a[6], b[6]; uint8_t bytes[48]; uint64_t sign, sgn; };
 static const struct row rows[] = { ROWS };
 int main(void) {
   for (unsigned i=0;i<sizeof(rows)/sizeof(rows[0]);i++) {
-    uint8_t out[48]; uint64_t sign=9, sgn=9, fp2[12];
+    uint8_t out[48]; uint64_t sign=9, fp2[12];
+    uint64_t sgn_guard[] = {0xa1, 9, 0xb2};
     memcpy(fp2,rows[i].a,48); memcpy(fp2+6,rows[i].b,48);
     uint64_t bytes_status = crypto_bls_fp_to_bytes(rows[i].a, out);
     uint64_t sign_status = crypto_bls_fp_sign_bit(rows[i].a, &sign);
-    crypto_bls_fp2_sgn0(&sgn, fp2);
+    if (crypto_bls_fp2_sgn0(fp2, &sgn_guard[1]) != 0) return 4;
+    if (sgn_guard[0] != 0xa1 || sgn_guard[2] != 0xb2 ||
+        memcmp(fp2, rows[i].a, 48) || memcmp(fp2 + 6, rows[i].b, 48)) return 5;
+    uint64_t sgn = sgn_guard[1];
     if (bytes_status || sign_status || memcmp(out,rows[i].bytes,48) || sign!=rows[i].sign || sgn!=rows[i].sgn) {
       fprintf(stderr,"caller vector %u failed: sign=%llu sgn=%llu\n",i,(unsigned long long)sign,(unsigned long long)sgn); return 1;
     }
@@ -47,6 +52,8 @@ int main(void) {
     profiles = [("libasm-crypto.a", "bls12381.o")]
     if args.isa == "x86_64":
         profiles.append(("libasm-crypto-sha.a", "bls12381x.o"))
+    elif args.isa == "arm64":
+        profiles.append(("libasm-crypto-sha.a", "bls12381.o"))
     with tempfile.TemporaryDirectory(prefix="bls-canonical-callers-") as scratch:
         temp=Path(scratch); (temp/"test.c").write_text(source)
         for profile, member in profiles:

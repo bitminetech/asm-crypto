@@ -11,12 +11,12 @@ open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.BlsFpMul (negInverse)
 open Crypto.Poly1305.ARM64 (routineImage)
 
-abbrev canonicalCode (base : Word) := Crypto.BlsFpCanonical.ARM64.codeRegion (canonicalBase base)
-abbrev multiplyCode (base : Word) := Crypto.BlsFpCanonical.ARM64.multiplyRegion (canonicalBase base)
-abbrev constantPool (base : Word) := Crypto.BlsFpCanonical.ARM64.constantsRegion (canonicalBase base)
+abbrev canonicalCode (base : Word) := Crypto.BlsFpCanonical.ARM64.StandardCall.codeRegion (canonicalBase base)
+abbrev multiplyCode (base : Word) := Crypto.BlsFpCanonical.ARM64.StandardCall.multiplyRegion (canonicalBase base)
+abbrev constantPool (base : Word) := Crypto.BlsFpCanonical.ARM64.StandardCall.constantsRegion (canonicalBase base)
 
-abbrev canonicalImage (base : Word) := Crypto.BlsFpCanonical.ARM64.codeImage (canonicalBase base)
-abbrev multiplyImage (base : Word) := Crypto.BlsFpMul.ARM64.image (Crypto.BlsFpCanonical.ARM64.multiplyBase (canonicalBase base))
+abbrev canonicalImage (base : Word) := Crypto.BlsFpCanonical.ARM64.StandardCall.codeImage (canonicalBase base)
+abbrev multiplyImage (base : Word) := Crypto.BlsFpMul.ARM64.StandardPublic.program (Crypto.BlsFpCanonical.ARM64.StandardCall.multiplyBase (canonicalBase base))
 
 def scope (base : Word) (s : State) : BorrowScope where
   shared p := (codeRegion base).Contains p ∨ (canonicalCode base).Contains p ∨
@@ -78,8 +78,8 @@ structure ChildPoint {base : Word} (parent : Invocation base) (upper : Bool) (ac
   callPC : actual.pc = canonicalBase base
   stack : actual.sp = parent.cpu.sp - 144#64
   link : actual.readReg64 .lr = base + (if upper then 124#64 else 52#64)
-  input : actual.readReg64 .x1 = (coefficient parent.cpu upper).base
-  output : actual.readReg64 .x0 = (scratch parent.cpu).base
+  input : actual.readReg64 .x0 = (coefficient parent.cpu upper).base
+  output : actual.readReg64 .x1 = (scratch parent.cpu).base
   canonicalLoaded : (canonicalImage base).CodeLoaded actual.mem
   multiplyLoaded : (multiplyImage base).CodeLoaded actual.mem
   actualPerms : ∀ p, actual.mem.perm p = parent.cpu.mem.perm p

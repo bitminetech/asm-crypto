@@ -1,3 +1,4 @@
+import Proofs.BlsFpCanonical.RISCVStandardEqual
 import Proofs.BlsFp2Sgn0.RISCVCode
 import Proofs.BlsFpCanonical.RISCVSchedule
 import Proofs.AES128CTR.RISCV64SailLinked

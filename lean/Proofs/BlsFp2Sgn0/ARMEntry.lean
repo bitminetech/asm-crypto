@@ -13,8 +13,8 @@ abbrev Word := BitVec 64
 def allocated (s : State) : State := (s.writeReg64 .sp (s.sp - 48#64)).setPC (s.pc + 4#64)
 
 def initialArgs (s : State) : State :=
-  let retained := (s.writeReg64 .x19 (s.readReg64 .x0)).writeReg64 .x20 (s.readReg64 .x1)
-  let pointers := (retained.writeReg64 .x0 s.sp).writeReg64 .x1 (s.readReg64 .x1)
+  let retained := (s.writeReg64 .x19 (s.readReg64 .x1)).writeReg64 .x20 (s.readReg64 .x0)
+  let pointers := (retained.writeReg64 .x0 (s.readReg64 .x0)).writeReg64 .x1 s.sp
   pointers.setPC (s.pc + 16#64)
 
 def readyFirst (s : State) : State := initialArgs (allocated (enteredState s 96#64))
@@ -26,7 +26,7 @@ theorem first_entry (s : State) (aligned : s.spAligned = true)
     (write : ∀ i : Fin 12, s.mem.canWrite (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) 8 = true) :
     runDecoded beforeFirst s = readyFirst s := by
   have split : beforeFirst = Crypto.HMACSHA256.ARM64.saveCode 96#64 ++
-      ([.addSubImm .W64 .SUB .sp .sp 48 false] ++ ([copy .x19 .x0, copy .x20 .x1] ++ arguments 0)) := by
+      ([.addSubImm .W64 .SUB .sp .sp 48 false] ++ ([copy .x19 .x1, copy .x20 .x0] ++ arguments 0)) := by
     simp only [beforeFirst, List.append_assoc, List.cons_append, List.nil_append]
   rw [split, run_append, enter_code _ _ aligned frameAligned write, run_append, readyFirst]
   have allocate (u : State) :
@@ -42,10 +42,10 @@ theorem first_entry (s : State) (aligned : s.spAligned = true)
 
 structure FirstFacts (s : State) : Prop where
   stack : (readyFirst s).sp = s.sp - 144#64
-  firstDest : (readyFirst s).readReg64 .x0 = s.sp - 144#64
-  firstInput : (readyFirst s).readReg64 .x1 = s.readReg64 .x1
-  destination : (readyFirst s).readReg64 .x19 = s.readReg64 .x0
-  baseInput : (readyFirst s).readReg64 .x20 = s.readReg64 .x1
+  firstDest : (readyFirst s).readReg64 .x1 = s.sp - 144#64
+  firstInput : (readyFirst s).readReg64 .x0 = s.readReg64 .x0
+  destination : (readyFirst s).readReg64 .x19 = s.readReg64 .x1
+  baseInput : (readyFirst s).readReg64 .x20 = s.readReg64 .x0
   pc : (readyFirst s).pc = s.pc + 48#64
   memory : (readyFirst s).mem = frameMem s 96#64
   live : (readyFirst s).status = s.status

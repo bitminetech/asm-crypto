@@ -287,6 +287,9 @@ RECIPES = {
         "Proofs.BlsFp2Sgn0Equal",
         "tests/runner/lean/BlsFp2Sgn0Vectors.lean",
         "tests/runner/lean/CheckBlsFp2Sgn0.lean",
+        "tests/runner/generate_bls_fp2_sgn0_sail.py",
+        "tests/runner/generate_riscv64_sail_decode.py",
+        "tests/runner/lean/ExpectedBlsFp2Sgn0.lean",
     ),
     "bls-fp2-sign-bit": (
         "Proofs.BlsFp2SignBitEqual",

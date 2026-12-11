@@ -14,14 +14,14 @@ open Crypto.BlsFpNeg (modulus modulusWords)
 open Crypto.BlsFpCanonical.RISCV64 (frameBase)
 open Crypto.BlsFp2SignBit.RISCV64 (confined confined_agrees confined_permissions)
 
-abbrev ChildImage := Crypto.BlsFpCanonical.RISCV64.Image
-abbrev childScope (base : Addr) (cpu : CPU) := Crypto.BlsFpCanonical.RISCV64.scope (canonicalBase base) cpu
+abbrev ChildImage := Crypto.BlsFpCanonical.RISCV64.StandardCall.Image
+abbrev childScope (base : Addr) (cpu : CPU) := Crypto.BlsFpCanonical.RISCV64.StandardCall.scope (canonicalBase base) cpu
 
 structure ChildPoint {base : Addr} (c : Invocation base) (upper : Bool) (actual : CPU) : Prop where
   pc : actual.pc = canonicalBase base
   sp : actual.reg 2#5 = frameBase c.cpu
-  input : actual.reg 11#5 = (coefficient c.cpu upper).base
-  output : actual.reg 10#5 = (scratch c.cpu).base
+  input : actual.reg 10#5 = (coefficient c.cpu upper).base
+  output : actual.reg 11#5 = (scratch c.cpu).base
   link : actual.reg 1#5 = base + (if upper then 82#64 else 40#64)
   images : ∀ r : ChildImage, loaded r.bytes (r.address (canonicalBase base)) actual
   executable : ∀ r : ChildImage, actual.mem.canExec (r.address (canonicalBase base)) (byteLength r.bytes + 2) = true
@@ -37,16 +37,16 @@ structure ChildPoint {base : Addr} (c : Invocation base) (upper : Bool) (actual 
 variable {base : Addr} {c : Invocation base} {upper : Bool} {actual : CPU}
 
 theorem ChildPoint.stack_region (g : ChildPoint c upper actual) :
-    Crypto.BlsFpCanonical.RISCV64.stackRegion actual = componentStack c.cpu := component_sp _ _ g.sp
+    Crypto.BlsFpCanonical.RISCV64.StandardCall.stackRegion actual = componentStack c.cpu := component_sp _ _ g.sp
 
 theorem ChildPoint.input_region (g : ChildPoint c upper actual) :
-    Crypto.BlsFpCanonical.RISCV64.inputRegion actual = coefficient c.cpu upper := by
-  rw [Crypto.BlsFpCanonical.RISCV64.inputRegion, g.input]
+    Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion actual = coefficient c.cpu upper := by
+  rw [Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion, g.input]
   rfl
 
 theorem ChildPoint.output_region (g : ChildPoint c upper actual) :
-    Crypto.BlsFpCanonical.RISCV64.outputRegion actual = scratch c.cpu := by
-  rw [Crypto.BlsFpCanonical.RISCV64.outputRegion, g.output]
+    Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion actual = scratch c.cpu := by
+  rw [Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion, g.output]
   rfl
 
 private theorem output_fits : 240 + 48 ≤ 400 := by decide
@@ -63,29 +63,29 @@ theorem ChildPoint.slot_valid (_ : ChildPoint c upper actual) : (scratch c.cpu).
   regionSlice_valid _ _ _ c.stackValid output_fits
 
 theorem ChildPoint.stack_inside (g : ChildPoint c upper actual) (p : Addr)
-    (held : (Crypto.BlsFpCanonical.RISCV64.stackRegion actual).Contains p) : (stackRegion c.cpu).Contains p := by
+    (held : (Crypto.BlsFpCanonical.RISCV64.StandardCall.stackRegion actual).Contains p) : (stackRegion c.cpu).Contains p := by
   rw [g.stack_region] at held
   exact regionSlice_inside _ _ _ c.stackValid (by decide : 0 + 240 ≤ 400) p held
 
 theorem ChildPoint.slot_inside (g : ChildPoint c upper actual) (p : Addr)
-    (held : (Crypto.BlsFpCanonical.RISCV64.outputRegion actual).Contains p) : (stackRegion c.cpu).Contains p := by
+    (held : (Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion actual).Contains p) : (stackRegion c.cpu).Contains p := by
   rw [g.output_region] at held
   exact regionSlice_inside _ _ _ c.stackValid output_fits p held
 
 theorem ChildPoint.input_inside (g : ChildPoint c upper actual) (p : Addr)
-    (held : (Crypto.BlsFpCanonical.RISCV64.inputRegion actual).Contains p) : (inputRegion c.cpu).Contains p := by
+    (held : (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion actual).Contains p) : (inputRegion c.cpu).Contains p := by
   rw [g.input_region] at held
   exact regionSlice_inside _ _ _ c.inputValid (input_fits upper) p held
 
 theorem ChildPoint.stack_slot (g : ChildPoint c upper actual) :
-    (Crypto.BlsFpCanonical.RISCV64.stackRegion actual).Disjoint (Crypto.BlsFpCanonical.RISCV64.outputRegion actual) := by
+    (Crypto.BlsFpCanonical.RISCV64.StandardCall.stackRegion actual).Disjoint (Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion actual) := by
   rw [g.stack_region, g.output_region]
   apply regionSlices_disjoint _ _ _ _ _ c.stackValid
   · decide
   · exact output_fits
 
 theorem ChildPoint.slot_input (g : ChildPoint c upper actual) :
-    (Crypto.BlsFpCanonical.RISCV64.outputRegion actual).Disjoint (Crypto.BlsFpCanonical.RISCV64.inputRegion actual) := by
+    (Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion actual).Disjoint (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion actual) := by
   rintro p ⟨slot, input⟩
   exact c.scopeSeparated p (.inr (.inr (g.input_inside p input))) (.inr (g.slot_inside p slot))
 

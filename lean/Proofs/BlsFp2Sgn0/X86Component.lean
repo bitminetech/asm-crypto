@@ -5,27 +5,27 @@ namespace Crypto.BlsFp2Sgn0.X86_64
 open X86 Crypto.Baseline
 open Crypto.HMACSHA256 (disjoint_subsets)
 open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
-open Crypto.BlsFpCanonical.X86_64 (codeRegion multiplyCodeRegion)
+open Crypto.BlsFpCanonical.X86_64.StandardCall (codeRegion multiplyCodeRegion)
 
 variable {base : Val} {parent : Invocation base} {upper : Bool} {actual : Cpu}
 
 private theorem input_part (g : ChildPoint parent upper actual) (p : Val) :
-    (Crypto.BlsFpCanonical.X86_64.inputRegion actual).Contains p → (inputRegion parent.cpu).Contains p := by
+    (Crypto.BlsFpCanonical.X86_64.StandardCall.inputRegion actual).Contains p → (inputRegion parent.cpu).Contains p := by
   rw [g.input_region]
   exact g.coefficient_inside p
 
 private theorem stack_part (g : ChildPoint parent upper actual) (p : Val) :
-    (Crypto.BlsFpCanonical.X86_64.wideStack actual).Contains p → (wideStack parent.cpu).Contains p := by
+    (Crypto.BlsFpCanonical.X86_64.StandardCall.wideStack actual).Contains p → (wideStack parent.cpu).Contains p := by
   rw [g.frame]
   exact parent.component_frame_inside p
 
 private theorem slot_part (g : ChildPoint parent upper actual) (p : Val) :
-    (Crypto.BlsFpCanonical.X86_64.outputRegion actual).Contains p → (wideStack parent.cpu).Contains p := by
+    (Crypto.BlsFpCanonical.X86_64.StandardCall.outputRegion actual).Contains p → (wideStack parent.cpu).Contains p := by
   rw [g.output_region]
   exact g.slot_in_frame p
 
 theorem ChildPoint.slot_apart (g : ChildPoint parent upper actual) :
-    (Crypto.BlsFpCanonical.X86_64.outputRegion actual).Disjoint (Crypto.BlsFpCanonical.X86_64.inputRegion actual) :=
+    (Crypto.BlsFpCanonical.X86_64.StandardCall.outputRegion actual).Disjoint (Crypto.BlsFpCanonical.X86_64.StandardCall.inputRegion actual) :=
   disjoint_subsets parent.stackInput (slot_part g) (input_part g)
 
 private theorem child_stack_aligned (g : ChildPoint parent upper actual) : (stack actual).toNat % 16 = 8 := by
@@ -52,7 +52,7 @@ private def writeExclusive (scope : BorrowScope) (a : Authority) (p : Val)
     (grant : canonical p = true ∧ a.writable p) (held : scope.exclusive p) :
     canonical p = true ∧ (childAuthority a scope).writable p := ⟨grant.1, grant.2, held⟩
 
-def ChildPoint.invocation (g : ChildPoint parent upper actual) : Crypto.BlsFpCanonical.X86_64.Invocation (canonicalBase base) where
+def ChildPoint.invocation (g : ChildPoint parent upper actual) : Crypto.BlsFpCanonical.X86_64.StandardCall.Invocation (canonicalBase base) where
   cpu := actual
   authority := childAuthority parent.authority (childScope base actual)
   pc := g.pc
@@ -76,7 +76,7 @@ def ChildPoint.invocation (g : ChildPoint parent upper actual) : Crypto.BlsFpCan
   stackCallee := disjoint_subsets (parent.stackImages (.child .callee)) (stack_part g) (fun _ h => h)
   outputCode := disjoint_subsets (parent.stackImages (.child .wrapper)) (slot_part g) (fun _ h => h)
   outputCallee := disjoint_subsets (parent.stackImages (.child .callee)) (slot_part g) (fun _ h => h)
-  shares := .inr g.slot_apart
+  shares := g.slot_apart
   outputConstants := disjoint_subsets parent.stackConstants (slot_part g) (fun _ h => h)
   codeRights := fun p h => ⟨(parent.imageRights (.child .wrapper) p h).1,
     (parent.imageRights (.child .wrapper) p h).2, .inl (.inl h)⟩

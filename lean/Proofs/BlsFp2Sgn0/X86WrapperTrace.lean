@@ -1,3 +1,4 @@
+import Proofs.BlsFpCanonical.X86StandardEqual
 import Proofs.BlsFp2Sgn0.X86Branches
 import Proofs.BlsFpCanonical.X86Trace
 import Proofs.BlsFpCanonical.X86Grants

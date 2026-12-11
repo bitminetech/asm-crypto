@@ -145,9 +145,9 @@ private theorem second_facts {s : CPU} (ready : AfterFirst c s) {events : List (
   have original : s.reg 2#5 = (scratch c.cpu).base := ready.stack.trans (scratch_location c.cpu).symm
   refine ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
   · exact (second_register s 2#5 (by decide) (by decide)).trans (args.stack.trans stack)
-  · rw [second_register s 11#5 (by decide) (by decide), args.input, fold.input, lowFacts.input, ready.input]
+  · rw [second_register s 10#5 (by decide) (by decide), args.input, fold.input, lowFacts.input, ready.input]
     rfl
-  · exact (second_register s 10#5 (by decide) (by decide)).trans
+  · exact (second_register s 11#5 (by decide) (by decide)).trans
       (args.localOutput.trans (stack.trans (scratch_location c.cpu).symm))
   · rw [calledSecond, linked_register, reg_put]
     rfl

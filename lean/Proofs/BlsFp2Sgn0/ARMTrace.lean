@@ -7,7 +7,7 @@ namespace Crypto.BlsFp2Sgn0.ARM64
 open Arm64 (State Instr)
 open Crypto.ARM64.Imported
 open Crypto.AES128CTR.ARM64 (call_observation_public)
-open Crypto.BlsFpCanonical.ARM64 (released release_effect release_aligned)
+open Crypto.BlsFpCanonical.ARM64.StandardCall (released release_effect release_aligned)
 open Crypto.BlsFp2SignBit.ARM64 (keeps_writable)
 open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append saveCode frameEnterEvents
   save_code_events enter_code enteredState restoreCode restore_code_events frameReturnEvents)
@@ -24,7 +24,7 @@ private def stackEvent (pc before after : Word) : InstructionObservation :=
 
 private def allocateFrame : List Instr := [.addSubImm .W64 .SUB .sp .sp 48 false]
 
-private def firstArguments : List Instr := [copy .x19 .x0, copy .x20 .x1] ++ arguments 0
+private def firstArguments : List Instr := [copy .x19 .x1, copy .x20 .x0] ++ arguments 0
 
 private theorem args_observed (s : State) :
     decodedEvents firstArguments s = stepEvents s.pc s.sp [[], [], [], []] := by
@@ -41,9 +41,9 @@ private theorem first_trace (c : Invocation base) : decodedEvents beforeFirst c.
     save_code_events _ _ c.stackAligned c.frame_aligned c.frame_write,
     enter_code _ _ c.stackAligned c.frame_aligned c.frame_write, decodedEvents_append, args_observed]
   rw [show runDecoded allocateFrame (enteredState c.cpu 96#64) = allocated (enteredState c.cpu 96#64) from
-    Crypto.BlsFpCanonical.ARM64.allocate _]
+    Crypto.BlsFpCanonical.ARM64.StandardCall.allocate _]
   have allocTrace (u : State) : decodedEvents allocateFrame u = [stackEvent u.pc u.sp (u.sp - 48#64)] := by
-    have effect := Crypto.BlsFpCanonical.ARM64.allocate u
+    have effect := Crypto.BlsFpCanonical.ARM64.StandardCall.allocate u
     change Arm64.execInstWithSvc Arm64.noSyscalls (.addSubImm .W64 .SUB .sp .sp 48 false) u = allocated u at effect
     simp only [allocateFrame, decodedEvents, stackEvent, instructionObservation, dataAccesses, List.cons.injEq,
       InstructionObservation.mk.injEq, and_true, true_and]
@@ -56,12 +56,12 @@ private theorem first_trace (c : Invocation base) : decodedEvents beforeFirst c.
 
 private theorem child_agreement {a b : Invocation base} (same : SamePublic a b) (upper : Bool) {s t : State}
     (x : ChildPoint a upper s) (y : ChildPoint b upper t) :
-    Crypto.BlsFpCanonical.ARM64.SamePublic x.invocation y.invocation := by
-  change s.sp = t.sp ∧ (Crypto.BlsFpCanonical.ARM64.inputRegion s).base =
-    (Crypto.BlsFpCanonical.ARM64.inputRegion t).base ∧ (Crypto.BlsFpCanonical.ARM64.outputRegion s).base =
-      (Crypto.BlsFpCanonical.ARM64.outputRegion t).base ∧ s.readReg64 .lr = t.readReg64 .lr
+    Crypto.BlsFpCanonical.ARM64.StandardCall.SamePublic x.invocation y.invocation := by
+  change s.sp = t.sp ∧ (Crypto.BlsFpCanonical.ARM64.StandardCall.inputRegion s).base =
+    (Crypto.BlsFpCanonical.ARM64.StandardCall.inputRegion t).base ∧ (Crypto.BlsFpCanonical.ARM64.StandardCall.outputRegion s).base =
+      (Crypto.BlsFpCanonical.ARM64.StandardCall.outputRegion t).base ∧ s.readReg64 .lr = t.readReg64 .lr
   rw [x.stack, y.stack, same.1, x.input_region, y.input_region, coefficient_address, coefficient_address,
-    same.2.1, x.output_region, y.output_region, scratch_address, scratch_address, same.1, x.link, y.link]
+    same.2.2.1, x.output_region, y.output_region, scratch_address, scratch_address, same.1, x.link, y.link]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem resume_middle {c : Invocation base} {a b d e : List InstructionObservation} {mid last : State}
@@ -72,7 +72,7 @@ private theorem middle_stack {c : Invocation base} {a b d e : List InstructionOb
 
 private theorem result_trace {c : Invocation base} {a b d e f h : List InstructionObservation} {mid last : State}
     (p : FullPath c a b d e f h mid last) :
-    f = resultEvents (base + 124#64) (c.cpu.sp - 144#64) (c.cpu.readReg64 .x0) := by
+    f = resultEvents (base + 124#64) (c.cpu.sp - 144#64) (c.cpu.readReg64 .x1) := by
   have r := p.route
   have write : last.mem.canWrite (last.readReg64 .x19) 8 = true := by
     rw [r.target, keeps_writable r.linked]
@@ -148,7 +148,7 @@ theorem traces_equal {a b : Invocation base} (same : SamePublic a b)
       middle_observes mid₂ ay gy, pc, sp]
     rw [show instructionObservation secondCall (prepared mid₁) = instructionObservation secondCall (prepared mid₂)
       from call_observation_public (BitVec.ofInt 64 (arm64CanonicalDelta - 120)) branchPC branchSP]
-  have store : f₁ = f₂ := by rw [result_trace x, result_trace y, same.1, same.2.2.1]
+  have store : f₁ = f₂ := by rw [result_trace x, result_trace y, same.1, same.2.1]
   have exit : h₁ = h₂ := by rw [restore_trace x, restore_trace y, same.1, same.2.2.2]
   rw [entry, lo, between, hi, store, exit]
 

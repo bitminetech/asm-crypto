@@ -22,13 +22,13 @@ private theorem coefficient_public {base : Val} {a b : Invocation base} (same : 
 private theorem child_public {base : Val} {a b : Invocation base} {s t : Cpu} {upper : Bool}
     (same : SamePublic a b) (g : ChildPoint a upper s) (h : ChildPoint b upper t)
     (link : s.mem.readSize .q (stack s) = t.mem.readSize .q (stack t)) :
-    Crypto.BlsFpCanonical.X86_64.SamePublic g.invocation h.invocation := by
+    Crypto.BlsFpCanonical.X86_64.StandardCall.SamePublic g.invocation h.invocation := by
   refine ⟨?_, ?_, ?_, link⟩
   · change stack s = stack t
     rw [g.sp, h.sp, same.1]
-  · change s.regs.get .rsi = t.regs.get .rsi
-    rw [g.input, h.input, coefficient_public same upper]
   · change s.regs.get .rdi = t.regs.get .rdi
+    rw [g.input, h.input, coefficient_public same upper]
+  · change s.regs.get .rsi = t.regs.get .rsi
     rw [g.output, h.output, scratch_public same]
 
 set_option maxRecDepth 17000 in

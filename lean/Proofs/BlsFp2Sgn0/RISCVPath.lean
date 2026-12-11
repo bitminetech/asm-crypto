@@ -59,7 +59,7 @@ theorem native_path {base : Addr} (c : Invocation base) : ∃ middle last low hi
   have nested := (first.append lower).append step
   have through := nested.append upper
   have ready := second_returns state q₁ q₂ first nested
-  obtain ⟨tail, result⟩ := tail_native through ready (saved_correct q₁ q₂ ready)
+  obtain ⟨tail, result⟩ := tail_native through ready q₂.statusCode (saved_correct q₁ q₂ ready)
   have fixed (r : Reg) (held : r ∈ ([3#5, 4#5] : List Reg)) : (finished last).reg r = c.cpu.reg r := by
     obtain ⟨entry, _, _, _, exit⟩ := fixed_code r held
     have head : (calledFirst c).reg r = c.cpu.reg r := by
@@ -71,7 +71,7 @@ theorem native_path {base : Addr} (c : Invocation base) : ∃ middle last low hi
 
 def stepBound : Nat :=
   firstTransfer.length + lowScan.length + (loopCode 6).length + 1 + secondTransfer.length + exitCode.length +
-    2 * Crypto.BlsFpCanonical.RISCV64.stepBound
+    2 * Crypto.BlsFpCanonical.RISCV64.StandardCall.stepBound
 
 private theorem count_events (ops : List Op) (s : CPU) : (observations ops s).length = ops.length := by
   induction ops generalizing s with

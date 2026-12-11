@@ -65,7 +65,7 @@ theorem ChildPoint.read_limbs (g : ChildPoint c upper actual) (r : Region) (vali
 
 theorem ChildPoint.input_held (g : ChildPoint c upper actual) (p : Addr)
     (held : (coefficient c.cpu upper).Contains p) : (childScope base actual).protected p := by
-  have own : (Crypto.BlsFpCanonical.RISCV64.inputRegion actual).Contains p := g.input_region ▸ held
+  have own : (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion actual).Contains p := g.input_region ▸ held
   exact .inl (.inr (.inr ⟨own, fun out => g.slot_input p ⟨out, own⟩⟩))
 
 theorem ChildPoint.constant_held (_ : ChildPoint c upper actual) (p : Addr)

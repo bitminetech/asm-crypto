@@ -250,31 +250,31 @@ The [Lean reference](../../lean/Reference/BlsFpFromBytes64.lean) uses the pinned
 
 ## Function `crypto_bls_fp2_sgn0`
 
-Writes sgn0 of RFC 9380 section 4.1 for Fp2 (`sgn0Fp2`): s0 or (c0 = 0 and s1), with s_i the parity of the value of c_i.
+Writes the RFC 9380 `sgn0Fp2` bit. The result is 1 when the first coefficient is odd or when the first coefficient is zero and the second coefficient is odd.
 
 ### Signature
 
 ```
-crypto_bls_fp2_sgn0(bit, a) -> nothing
+crypto_bls_fp2_sgn0(a, bit) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `bit` | output | [`Valid`](secp256k1.md#type-valid) |
 | `a` | input | [`Fp2Element`](bls12-381.md#type-fp2element) |
+| `bit` | output | [`Valid`](secp256k1.md#type-valid) |
 
 ### Caller must
 
 - Supply two canonical Montgomery residues in the readable 96-byte Fp2 input.
 - Lend a disjoint writable eight-byte output word. Align the input and output to eight bytes.
-- Lend a disjoint stack with the target ABI alignment and readable and writable space below the entry pointer. The full call needs 280 bytes on x86-64, 320 bytes on ARM64, or 400 bytes on RV64. The incoming x86-64 return slot must be readable.
+- Lend a disjoint stack with the target ABI alignment and readable and writable space below the entry pointer. The incoming x86-64 return slot must be readable.
 - Use the ABI of the selected target. The loader supplies the linked code and read-only field constants at the verified addresses.
 
 ### Function does
 
-- Normalizes both coefficients with `crypto_bls_fp_canonical`, then writes the RFC 9380 sign to `bit`.
+- Normalizes both coefficients with `crypto_bls_fp_canonical`, then writes the RFC 9380 sign to `bit` and returns `CRYPTO_OK` (0) in the ABI integer return register.
 
 ### Function never
 
@@ -287,22 +287,23 @@ Both coefficients are secret. The result releases one RFC 9380 sign bit. Argumen
 
 ### Reference
 
-- Decodes the Montgomery coefficients and applies pinned EthLib `Fp2.sgn0`. [Lean reference](../../lean/Reference/BlsFp2Sgn0.lean)
+- Decodes the Montgomery coefficients and applies EthLib `Fp2.sgn0` at commit `784bccaf1632af158cbe8fd7c056137cfd6c47b8`. [Lean reference](../../lean/Reference/BlsFp2Sgn0.lean), [RFC 9380 §4.1](https://www.rfc-editor.org/rfc/rfc9380.html#section-4.1)
 
 ### Proofs
 
-- `equal` proves the result, borrow safety, ABI preservation and paired architectural instruction and address traces for the linked code. RV64 includes actual scheduled Sail retirement. [ARM64 statement](../../lean/Proofs/BlsFp2Sgn0/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/BlsFp2Sgn0/X86Equal.lean), [RV64 statement](../../lean/Proofs/BlsFp2Sgn0/RISCVEqual.lean)
+- `equal` proves the result, borrow safety, ABI preservation and equality of architectural instruction and address traces across secret inputs on all 13 linked profiles. Each proof starts at the caller state and covers both calls to `crypto_bls_fp_canonical` and the linked multiplication they use. RV64 includes scheduled Sail retirement. [ARM64](../../lean/Proofs/BlsFp2Sgn0/ARMEqual.lean), [x86-64 baseline](../../lean/Proofs/BlsFp2Sgn0/X86Equal.lean), [x86-64 accelerated](../../lean/Proofs/BlsFp2Sgn0/X86ADXEqual.lean), [RV64](../../lean/Proofs/BlsFp2Sgn0/RISCVEqual.lean), [typed statements](../../tests/runner/lean/ExpectedBlsFp2Sgn0.lean)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Inclusive stack below entry, including both levels of linked callees, is 280 bytes on x86-64, 320 bytes on ARM64, and 400 bytes on RV64. The incoming x86-64 return slot adds 8 readable bytes.
+- Inclusive retired instruction bounds are 1,316 on x86-64 baseline, 872 on x86-64 accelerated, 1,001 on ARM64, and 1,791 on RV64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_bls_fp2_sgn0`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `bit`, `a`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns an integer status.
+- Argument order: `a`, `bit`.
 
 ## Function `crypto_bls_simple_swu`
 

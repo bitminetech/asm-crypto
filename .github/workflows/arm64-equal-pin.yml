@@ -2563,7 +2563,7 @@ jobs:
         with:
           name: bls-fp2-sign-bit-equal-checked
           path: checked/checked-equal-bls-fp2-sign-bit.json
-      - name: Validate BLS Fp2 sgn0 on the seven targets
+      - name: Validate BLS Fp2 sgn0 on thirteen linked profiles
         if: >-
           matrix.shard == 1 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-sgn0-proofs'))

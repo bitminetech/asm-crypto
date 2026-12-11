@@ -5,7 +5,7 @@ namespace Crypto.BlsFp2Sgn0.X86_64
 open X86
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (DataByte Event)
-open Crypto.BlsFpCanonical.X86_64 (window pop_offset stackRelease suffixEvents)
+open Crypto.BlsFpCanonical.X86_64.StandardCall (window pop_offset stackRelease suffixEvents)
 open Crypto.HMACSHA256.X86_64 (staticEvents rangeAddresses rangeEvents returnSlots returnCode restoreEvents
   popInstruction pop_step restoreSlot releaseFrame release_step localAccesses)
 open Crypto.Poly1305.X86_64 (loadWord saveWord load_word_effect)
@@ -16,16 +16,16 @@ def outputEvents (pc sp output : Val) : List Event :=
 set_option maxRecDepth 15000 in
 theorem emit_observations (s : Cpu) (live : s.ms = none) :
     observations emit s = outputEvents s.rip (s.regs.get .rsp) (s.regs.get .rbx) := by
-  let load := step (loadWord .rax .rsp 0 4) s
-  have read := load_word_effect s .rax .rsp 0 4 live
+  let load := step (loadWord .rcx .rsp 0 4) s
+  have read := load_word_effect s .rcx .rsp 0 4 live
   have active : load.ms = none := (congrArg Cpu.ms read).trans live
-  let maskOp : Instr := ⟨.bin .and .q (.reg .rax) (.reg .r13), 3⟩
+  let maskOp : Instr := ⟨.bin .and .q (.reg .rcx) (.reg .r13), 3⟩
   let masked := step maskOp load
-  have mask := step_and_reg_reg (s := load) (len := 3) .q .rax .r13 active
+  have mask := step_and_reg_reg (s := load) (len := 3) .q .rcx .r13 active
   have active' : masked.ms = none := (congrArg Cpu.ms mask).trans active
-  have joined := step_or_reg_reg (s := masked) (len := 3) .q .rax .r12 active'
-  change (_, _, _) :: (_, _, _) :: (_, _, _) :: rangeEvents [saveWord .rbx 0 .rax 3]
-    (step ⟨.bin .or .q (.reg .rax) (.reg .r12), 3⟩ masked) = _
+  have joined := step_or_reg_reg (s := masked) (len := 3) .q .rcx .r12 active'
+  change (_, _, _) :: (_, _, _) :: (_, _, _) :: rangeEvents [saveWord .rbx 0 .rcx 3]
+    (step ⟨.bin .or .q (.reg .rcx) (.reg .r12), 3⟩ masked) = _
   rw [joined]
   dsimp only [masked, maskOp]
   rw [mask]

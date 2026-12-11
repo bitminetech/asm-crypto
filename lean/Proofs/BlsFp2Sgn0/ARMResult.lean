@@ -19,6 +19,7 @@ structure Result (c : Invocation base) (final : State) : Prop where
   value : final.mem.read64 (outputRegion c.cpu).base =
     reference (readWords c.cpu.mem (coefficient c.cpu false).base).bytes
       (readWords c.cpu.mem (coefficient c.cpu true).base).bytes
+  statusCode : final.readReg64 .x0 = 0#64
   returns : final.pc = c.cpu.readReg64 .lr
   running : final.status = .Running
   abi : ModeledCPUABI c.cpu final
@@ -75,7 +76,10 @@ theorem Route.result {a b d e : List InstructionObservation} {mid last : State} 
     {events : List InstructionObservation} (native : LinkedExecution (imageAt base) c.cpu events (finished last)) :
     Result c (finished last) := by
   have effect := r.emit
-  refine ⟨?_, returned.link, returned.status.trans (effect.status.trans r.upperResult.live),
+  have unchangedEmit := decoded_register_frame (fun r => r == 0) Crypto.BlsFp2Sgn0.ARM64.emit last (by decide +kernel)
+  have unchangedExit := decoded_register_frame (fun r => r == 0) epilogue (emitted last) (by decide +kernel)
+  have status := (unchangedExit.regs 0#5 (by decide)).trans ((unchangedEmit.regs 0#5 (by decide)).trans r.upperResult.statusCode)
+  refine ⟨?_, status, returned.link, returned.status.trans (effect.status.trans r.upperResult.live),
     result_abi r returned, ?_⟩
   · rw [returned.memory, effect.result, r.target, r.value]
     exact read_result _ _ _

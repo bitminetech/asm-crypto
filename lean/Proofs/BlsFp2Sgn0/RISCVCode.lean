@@ -11,7 +11,7 @@ open Crypto.BlsFpCanonical.RISCV64 (prologue epilogue)
 def scalar (op : Crypto.RISCV64.Op) (len : Nat) : Op := .core (Crypto.X25519.Add.RISCV64.scalar op len)
 
 def beforeFirst : List Op := prologue.map Op.core ++
-  [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2, scalar (.add 10 0 2) 2, scalar (.add 11 0 18) 2]
+  [scalar (.add 9 0 11) 2, scalar (.add 18 0 10) 2, scalar (.add 10 0 18) 2, scalar (.add 11 0 2) 2]
 
 def firstCall : Op := .core (.core (.core (.jal 1 (BitVec.ofInt 64 (riscvCanonicalDelta - 36)))))
 def secondCall : Op := .core (.core (.core (.jal 1 (BitVec.ofInt 64 (riscvCanonicalDelta - 78)))))
@@ -24,7 +24,7 @@ def foldStep : List Op :=
   [scalar (.load .double 6 29 0) 4, scalar (.or 5 5 6) 4, scalar (.addi 29 29 8) 2,
    scalar (.addi 7 7 (-1#64)) 2, scalar (.branch .ne 7 0 (-12#64)) 4]
 
-def beforeSecond : List Op := [.setIfZero 20 5, scalar (.add 10 0 2) 2, scalar (.addi 11 18 48) 4]
+def beforeSecond : List Op := [.setIfZero 20 5, scalar (.addi 10 18 48) 4, scalar (.add 11 0 2) 2]
 
 def emit : List Op :=
   [scalar (.load .double 5 2 0) 2, scalar (.and 5 5 20) 4,

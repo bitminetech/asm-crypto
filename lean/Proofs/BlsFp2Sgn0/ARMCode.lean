@@ -10,10 +10,10 @@ open Crypto.HMACSHA256.ARM64 (saveCode restoreCode)
 def copy (dst src : Reg) : Instr := .logicalShift .W64 .ORR dst .xzr src .LSL 0
 
 def arguments (input : BitVec 12) : List Instr :=
-  [.addSubImm .W64 .ADD .x0 .sp 0 false, .addSubImm .W64 .ADD .x1 .x20 input false]
+  [.addSubImm .W64 .ADD .x0 .x20 input false, .addSubImm .W64 .ADD .x1 .sp 0 false]
 
 def beforeFirst : List Instr := saveCode 96#64 ++
-  [.addSubImm .W64 .SUB .sp .sp 48 false, copy .x19 .x0, copy .x20 .x1] ++ arguments 0
+  [.addSubImm .W64 .SUB .sp .sp 48 false, copy .x19 .x1, copy .x20 .x0] ++ arguments 0
 
 def firstCall : Instr := .bl (BitVec.ofInt 64 (arm64CanonicalDelta - 48))
 def secondCall : Instr := .bl (BitVec.ofInt 64 (arm64CanonicalDelta - 120))

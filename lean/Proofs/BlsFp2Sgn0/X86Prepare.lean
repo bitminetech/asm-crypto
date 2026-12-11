@@ -68,8 +68,8 @@ def prepared (s : Cpu) := execute beforeSecond s
 structure Prepared (s t : Cpu) : Prop where
   parity : t.regs.get .r12 = parityBit (readLimbs s.mem (s.regs.get .rsp))
   zero : t.regs.get .r13 = zeroBit (readLimbs s.mem (s.regs.get .rsp))
-  scratch : t.regs.get .rdi = s.regs.get .rsp
-  source : t.regs.get .rsi = s.regs.get .rbp + 48#64
+  scratch : t.regs.get .rsi = s.regs.get .rsp
+  source : t.regs.get .rdi = s.regs.get .rbp + 48#64
   output : t.regs.get .rbx = s.regs.get .rbx
   stack : t.regs.get .rsp = s.regs.get .rsp
   memory : t.mem = s.mem

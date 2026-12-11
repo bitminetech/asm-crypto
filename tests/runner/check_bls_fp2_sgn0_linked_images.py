@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Bind the BLS12-381 Fp2 sgn0 wrapper and its two field normalization calls."""
+"""Bind both normalization calls and the parity selection in the BLS12-381 Fp2 sign routine."""
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_bls_fp_canonical_linked_images as canonical
+import check_bls_fp_canonical_standard_images as canonical
 from check_arm64_artifacts import require
 
 BINDER = canonical.BINDER
@@ -57,11 +58,11 @@ def object_provenance(obj, os_name, isa, model, nm, objdump):
             expected.append((site + 1, kind, canonical.LEAF))
             linked[site + 1:site + 5] = bytes(4)
     relocations = MUL.relocs_at(obj, entry, size, section, objdump)
-    require(sorted(relocations) == sorted(expected), f"{obj}: unexpected sgn0 relocations")
-    require(raw == bytes(linked), f"{obj}: sgn0 bytes differ outside checked call relocations")
+    require(sorted(relocations) == sorted(expected), f"{obj}: unexpected coefficient normalization relocations")
+    require(raw == bytes(linked), f"{obj}: coefficient normalization bytes differ outside checked call relocations")
 
 
-def image_source(models):
+def image_source(models, fast):
     source = ["namespace Crypto.BlsFp2Sgn0"]
     for isa, name in (("arm64", "arm64"), ("x86_64", "x86"), ("riscv64", "riscv")):
         code, sites, delta = models[isa]
@@ -69,27 +70,38 @@ def image_source(models):
                        f"def {name}Instructions : List (Array UInt8) := ["])
         chunks = ["  #[" + ", ".join(f"0x{byte:02x}" for byte in insn) + "]" for insn in code]
         source.extend([",\n".join(chunks), "]"])
+    code, sites, delta = fast["x86_64"]
+    source.extend(["", f"def x86ADXCallOffsets : List Nat := {sites}", f"def x86ADXCanonicalDelta : Int := {delta}", "def x86ADXInstructions : List (Array UInt8) := ["])
+    source.append(",\n".join("  #[" + ", ".join(f"0x{byte:02x}" for byte in insn) + "]" for insn in code))
+    source.append("]")
     return "\n".join(source + ["", "end Crypto.BlsFp2Sgn0", ""])
 
 
-def verify(build, nm, objdump, lld, lld_link, ld64):
-    ancestors, canonicals, products = canonical.verify(build, nm, objdump, lld, lld_link, ld64)
+def verify(build, nm, objdump, lld, lld_link, ld64, accelerated=False):
+    ancestors, canonicals, products = canonical.verify(build, nm, objdump, lld, lld_link, ld64, accelerated=accelerated)
     report, models = {}, {}
     with TemporaryDirectory() as scratch:
         for isa in SIZES:
+            if accelerated and isa == "riscv64":
+                continue
             parents = canonicals[isa], products[isa]
             for os_name in ("linux",) if isa == "riscv64" else ("linux", "macos", "windows"):
                 target = f"{os_name}-{isa}"
                 directory = build / target
-                obj, archive = directory / MUL.MEMBER, directory / "libasm-crypto.a"
+                member_name = "bls12381x.o" if accelerated and isa == "x86_64" else MUL.MEMBER
+                obj, archive = directory / member_name, directory / ("libasm-crypto-sha.a" if accelerated else "libasm-crypto.a")
                 member, contents = obj.read_bytes(), archive.read_bytes()
                 export = ("_" if os_name == "macos" else "") + MUL.EXPORTED
-                require(BINDER.archive_object(contents, MUL.MEMBER) == member, f"{target}: archive differs")
-                index = BINDER.archive_binding(os_name, contents, member, export.encode(), MUL.MEMBER)
+                if accelerated and isa == "arm64":
+                    extracted = subprocess.check_output(["ar", "p", str(archive), member_name])
+                else:
+                    extracted = MUL.accelerated_object(contents, member_name) if accelerated else BINDER.archive_object(contents, member_name)
+                require(extracted == member, f"{target}: archive differs")
+                index = BINDER.archive_binding(os_name, contents, member, export.encode(), member_name)
                 probe = Path(scratch) / target
                 LINKED.relink(isa, os_name, archive, probe, export, lld, lld_link, ld64)
                 model = inspect(probe, os_name, isa, parents, nm, objdump)
-                require(models.setdefault(isa, model) == model, f"{target}: different sgn0 wrapper")
+                require(models.setdefault(isa, model) == model, f"{target}: different coefficient normalization wrapper")
                 code, sites, delta = model
                 object_provenance(obj, os_name, isa, model, nm, objdump)
                 evidence = {
@@ -103,7 +115,7 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     "fp_canonical": ancestors[target],
                 }
                 if os_name != "macos":
-                    runner = directory / ("runner.exe" if os_name == "windows" else "runner")
+                    runner = directory / (("runner-sha.exe" if accelerated else "runner.exe") if os_name == "windows" else ("runner-sha" if accelerated else "runner"))
                     require(inspect(runner, os_name, isa, parents, nm, objdump) == model, f"{target}: runner differs")
                     evidence["runner_sha256"] = BINDER.sha256(runner.read_bytes())
                 report[target] = evidence
@@ -111,10 +123,13 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
 
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld"):
-    report, models, canonicals, products = verify(build, nm, objdump, lld, lld_link, ld64)
-    for binder, expected in ((canonical, canonicals), (MUL, products)):
-        require((root / binder.IMAGE).read_text() == binder.image_source(expected), f"{binder.LEAF}: linked model differs")
-    require((root / IMAGE).read_text() == image_source(models), "Fp2 sgn0 wrapper model differs")
+    canonical.check(build, nm, root, objdump=objdump, lld=lld, lld_link=lld_link, ld64=ld64)
+    report, models, _, _ = verify(build, nm, objdump, lld, lld_link, ld64)
+    fast_report, fast, _, _ = verify(build, nm, objdump, lld, lld_link, ld64, accelerated=True)
+    require(fast["arm64"] == models["arm64"], "ARM accelerated wrapper differs")
+    require((root / IMAGE).read_text() == image_source(models, fast), "Fp2 parity wrapper model differs")
+    report.update({key + "-sha": value for key, value in fast_report.items()})
+    require(len(report) == 13, "expected all 13 profiles")
     return report
 
 
@@ -125,7 +140,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.generate:
         report, models, _, _ = verify(args.build, "llvm-nm", "llvm-objdump", "ld.lld", "lld-link", "ld64.lld")
-        args.generate.write_text(image_source(models))
+        _, fast, _, _ = verify(args.build, "llvm-nm", "llvm-objdump", "ld.lld", "lld-link", "ld64.lld", accelerated=True)
+        args.generate.write_text(image_source(models, fast))
     else:
         report = check(args.build, "llvm-nm", ROOT)
     print(json.dumps(report, indent=2, sort_keys=True))

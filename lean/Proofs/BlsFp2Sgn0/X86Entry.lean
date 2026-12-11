@@ -22,11 +22,11 @@ def firstLink (base : Val) : Val := base + 33#64
 def secondLink (base : Val) : Val := base + 112#64
 
 def prepareFirst : List Instr :=
-  [move .rbx .rdi, move .rbp .rsi, ⟨.lea .q .rdi (fromReg .rsp), 4⟩, ⟨.lea .q .rsi (fromReg .rbp), 4⟩]
+  [move .rbx .rsi, move .rbp .rdi, ⟨.lea .q .rdi (fromReg .rbp), 4⟩, ⟨.lea .q .rsi (fromReg .rsp), 4⟩]
 
 def firstArgs (s : Cpu) : Cpu := {
   s with
-    regs := (((s.regs.set .rbx (s.regs.get .rdi)).set .rbp (s.regs.get .rsi)).set .rdi (s.regs.get .rsp)).set .rsi (s.regs.get .rsi)
+    regs := (((s.regs.set .rbx (s.regs.get .rsi)).set .rbp (s.regs.get .rdi)).set .rdi (s.regs.get .rdi)).set .rsi (s.regs.get .rsp)
     rip := s.rip + 14#64
 }
 
@@ -44,10 +44,10 @@ theorem first_entry (s : Cpu) (live : s.ms = none) : execute beforeFirst s = ent
 
 structure FirstFacts (s : Cpu) : Prop where
   stack : (entered s).regs.get .rsp = s.regs.get .rsp - 104#64
-  scratch : (entered s).regs.get .rdi = s.regs.get .rsp - 104#64
-  low : (entered s).regs.get .rsi = s.regs.get .rsi
-  destination : (entered s).regs.get .rbx = s.regs.get .rdi
-  input : (entered s).regs.get .rbp = s.regs.get .rsi
+  scratch : (entered s).regs.get .rsi = s.regs.get .rsp - 104#64
+  low : (entered s).regs.get .rdi = s.regs.get .rdi
+  destination : (entered s).regs.get .rbx = s.regs.get .rsi
+  input : (entered s).regs.get .rbp = s.regs.get .rdi
   memory : (entered s).mem = pushedMemory s 6
   pc : (entered s).rip = s.rip + 28#64
   live : (entered s).ms = s.ms

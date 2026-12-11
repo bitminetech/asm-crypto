@@ -3042,15 +3042,16 @@ LOCAL_FUNCTION crypto_bls_fp_from_bytes64
 END_FUNCTION crypto_bls_fp_from_bytes64
 
 /*
- * crypto_bls_fp2_sgn0(bit, a): sgn0 of RFC 9380 section 4.1 for Fp2
+ * crypto_bls_fp2_sgn0(a, bit): sgn0 of RFC 9380 section 4.1 for Fp2
  * (sgn0Fp2): s0 or (c0 = 0 and s1), with si the parity of ci, as the u64 1 or 0.
+ * The second field canonicalization supplies the CRYPTO_OK return status.
  */
 .set SG_C, 0
 .set SG_SIZE, 48
 LOCAL_FUNCTION crypto_bls_fp2_sgn0
     ENTER   0, SG_SIZE
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    mov     x20, x0
     C2      crypto_bls_fp_canonical, x20, 0, sp, SG_C
     ldr     x21, [sp, #SG_C]
     and     x21, x21, #1                    /* s0 */
@@ -3114,8 +3115,8 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     C2      crypto_bls_swu_g, sp, SW_GX, sp, SW_X
     C2      crypto_bls_fp2_sqrt, sp, SW_GX, sp, SW_Y
     cbnz    x0, 8f
-3:  C2      crypto_bls_fp2_sgn0, sp, SW_BIT, x20, 0
-    C2      crypto_bls_fp2_sgn0, sp, SW_BIT + 8, sp, SW_Y
+3:  C2      crypto_bls_fp2_sgn0, x20, 0, sp, SW_BIT
+    C2      crypto_bls_fp2_sgn0, sp, SW_Y, sp, SW_BIT + 8
     add     x11, sp, #SW_BIT
     ldp     x9, x10, [x11]
     cmp     x9, x10

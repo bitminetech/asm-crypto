@@ -27,11 +27,11 @@ theorem transfer_stack (s : Cpu) (target resume : Val) :
 theorem Invocation.child_canonical (c : Invocation base) : canonical (canonicalBase base) = true := by
   let r := Image.child .wrapper
   have bytes : 0 < (imageRegion base r).bytes := by
-    change 0 < Crypto.Keccak256.byteLength Crypto.BlsFpCanonical.x86Instructions
+    change 0 < Crypto.Keccak256.byteLength Crypto.BlsFpCanonical.Standard.x86Instructions
     decide +kernel
   have address := caller_region_contains_offset _ (c.imageValid r) 0 bytes
   have grant := (c.imageRights r _ address).1
-  simpa only [r, imageRegion, Image.address, Crypto.BlsFpCanonical.X86_64.Image.address, BitVec.add_zero] using grant
+  simpa only [r, imageRegion, Image.address, Crypto.BlsFpCanonical.X86_64.StandardCall.Image.address, BitVec.add_zero] using grant
 
 theorem Invocation.first_link_canonical (c : Invocation base) : canonical (firstLink base) = true :=
   (c.code_authority .wrapper).code 33 (by decide +kernel) |>.1
@@ -73,10 +73,10 @@ theorem first_native (c : Invocation base) : ∃ seen, LinkedReplay (family base
   have path := run.append edge
   exact ⟨_, path, component_ready path (shape_first c), rfl⟩
 
-theorem first_output_pointer (c : Invocation base) : (calledFirst c).regs.get .rbx = c.cpu.regs.get .rdi :=
+theorem first_output_pointer (c : Invocation base) : (calledFirst c).regs.get .rbx = c.cpu.regs.get .rsi :=
   (transfer_reg _ _ _ _ (by decide)).trans (first_facts c.cpu).destination
 
-theorem first_input_pointer (c : Invocation base) : (calledFirst c).regs.get .rbp = c.cpu.regs.get .rsi :=
+theorem first_input_pointer (c : Invocation base) : (calledFirst c).regs.get .rbp = c.cpu.regs.get .rdi :=
   (transfer_reg _ _ _ _ (by decide)).trans (first_facts c.cpu).input
 
 theorem first_return_slot (c : Invocation base) : (calledFirst c).mem.readSize .q (stack (calledFirst c)) = firstLink base :=

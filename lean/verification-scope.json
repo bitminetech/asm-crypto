@@ -13392,18 +13392,93 @@
         "theorems": {
           "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.X86_64.bls_fp2_sgn0.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.ARM64.bls_fp2_sgn0.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.X86_64.ADX.bls_fp2_sgn0.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.ARM64.bls_fp2_sgn0.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.X86_64.ADX.bls_fp2_sgn0.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.ARM64.bls_fp2_sgn0.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp2_sgn0"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp2_sgn0": "lean/Proofs/BlsFp2Sgn0/X86ADXEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.X86_64.ADX.bls_fp2_sgn0.equal"
+        }
       }
     },
     "reference": {
       "entry": "Crypto.BlsFp2Sgn0.reference",
       "modules": [
-        "lean/Reference/BlsFp2Sgn0.lean"
+        "lean/Reference/BlsFp2Sgn0.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Fp2.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Fp2.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "Two consecutive canonical 48-byte little-endian Montgomery residues",
+      "upstream_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
     "image": "lean/Models/BlsFp2Sgn0Image.lean",
     "artifact_check": "tests/runner/check_bls_fp2_sgn0_linked_images.py",
-    "runtime_binding": "The caller lends a readable aligned canonical 96-byte Montgomery input and a disjoint aligned writable 8-byte sgn0 word. The stack grants are 280 bytes below entry on x86-64 plus the readable incoming return slot, 320 bytes below entry on ARM64, or 400 bytes below entry on RV64. The loader binds both actual field normalization calls, their Montgomery multiplication, and the modulus table. RV64 uses the three contiguous wrapper fetch extents and both linked child images in Sail RAM.",
+    "runtime_binding": "The caller lends a readable aligned 96-byte canonical Montgomery input and a disjoint aligned writable eight-byte sign word. The status register returns zero. The inclusive stack grants are 280 bytes below entry on x86-64 plus the readable eight-byte incoming return slot, 320 bytes below entry on ARM64, and 400 bytes below entry on RV64. The loader binds both standard Fp canonicalization calls and their linked multiplication and modulus on seven baseline and six accelerated profiles. Each proof starts at the actual caller CPU and authority. The x86-64 code and borrowed writable stack and output are disjoint. RV64 retires the linked instructions in Sail with executable fetch suffixes in RAM.",
     "expected_manifest_variable": "BLS_FP2_SGN0_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "BLS_FP2_SGN0_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp2-sgn0.json"

@@ -1810,15 +1810,16 @@ LOCAL_FUNCTION crypto_bls_fp_from_bytes64
 END_FUNCTION crypto_bls_fp_from_bytes64
 
 /*
- * crypto_bls_fp2_sgn0(bit, a): sgn0 of RFC 9380 section 4.1 for Fp2
+ * crypto_bls_fp2_sgn0(a, bit): sgn0 of RFC 9380 section 4.1 for Fp2
  * (sgn0Fp2): s0 or (c0 = 0 and s1), with si the parity of ci, as the u64 1 or 0.
+ * The second field canonicalization supplies the CRYPTO_OK return status.
  */
 .set SG_C, 0
 .set SG_SIZE, 56
 LOCAL_FUNCTION crypto_bls_fp2_sgn0
     ENTER   SG_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     %rsi, %rbx
+    mov     %rdi, %rbp
     C2      crypto_bls_fp_canonical, %rbp, 0, %rsp, SG_C
     mov     SG_C(%rsp), %r12
     and     $1, %r12d                       /* s0 */
@@ -1826,10 +1827,10 @@ LOCAL_FUNCTION crypto_bls_fp2_sgn0
     setz    %al
     movzbl  %al, %r13d                      /* z0 */
     C2      crypto_bls_fp_canonical, %rbp, 48, %rsp, SG_C
-    mov     SG_C(%rsp), %rax
-    and     %r13, %rax                      /* z0 and s1 */
-    or      %r12, %rax
-    mov     %rax, (%rbx)
+    mov     SG_C(%rsp), %rcx
+    and     %r13, %rcx                      /* z0 and s1 */
+    or      %r12, %rcx
+    mov     %rcx, (%rbx)
     LEAVE   SG_SIZE
 END_FUNCTION crypto_bls_fp2_sgn0
 
@@ -1883,8 +1884,8 @@ LOCAL_FUNCTION crypto_bls_simple_swu
     C2      crypto_bls_fp2_sqrt, %rsp, SW_GX, %rsp, SW_Y
     test    %rax, %rax
     jnz     8f
-3:  C2      crypto_bls_fp2_sgn0, %rsp, SW_BIT, %rbp, 0
-    C2      crypto_bls_fp2_sgn0, %rsp, SW_BIT + 8, %rsp, SW_Y
+3:  C2      crypto_bls_fp2_sgn0, %rbp, 0, %rsp, SW_BIT
+    C2      crypto_bls_fp2_sgn0, %rsp, SW_Y, %rsp, SW_BIT + 8
     mov     SW_BIT(%rsp), %rax
     cmp     SW_BIT+8(%rsp), %rax
     je      4f

@@ -37,19 +37,19 @@ private theorem stack_room (g : ChildPoint c upper actual) : 240 ≤ (actual.reg
   omega
 
 private theorem output_aligned (g : ChildPoint c upper actual) :
-    (Crypto.BlsFpCanonical.RISCV64.outputRegion actual).base.toNat % 8 = 0 := by
+    (Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion actual).base.toNat % 8 = 0 := by
   rw [g.output_region, scratch_location, ← show actual.reg 2#5 = c.cpu.reg 2#5 - 160#64 from g.sp]
   have h := stack_aligned g
   omega
 
 private theorem input_aligned (g : ChildPoint c upper actual) :
-    (Crypto.BlsFpCanonical.RISCV64.inputRegion actual).base.toNat % 8 = 0 := by
+    (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion actual).base.toNat % 8 = 0 := by
   rw [g.input_region]
   exact add_aligned _ _ 8 (by decide) c.inputAlign (by cases upper <;> decide)
 
 set_option maxRecDepth 12000 in
 noncomputable def ChildPoint.invocation (g : ChildPoint c upper actual) :
-    Crypto.BlsFpCanonical.RISCV64.Invocation (canonicalBase base) where
+    Crypto.BlsFpCanonical.RISCV64.StandardCall.Invocation (canonicalBase base) where
   cpu := g.view
   pc := g.pc
   image := g.code_loaded
@@ -62,22 +62,22 @@ noncomputable def ChildPoint.invocation (g : ChildPoint c upper actual) :
     change (actual.reg 1#5).toNat % 2 = 0
     rw [g.link]
     exact add_aligned _ _ 2 (by decide) (c.imageAlign .beforeFlag) (by cases upper <;> decide)
-  outputAlign := by change (Crypto.BlsFpCanonical.RISCV64.outputRegion actual).base.toNat % 8 = 0; exact output_aligned g
-  inputAlign := by change (Crypto.BlsFpCanonical.RISCV64.inputRegion actual).base.toNat % 8 = 0; exact input_aligned g
+  outputAlign := by change (Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion actual).base.toNat % 8 = 0; exact output_aligned g
+  inputAlign := by change (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion actual).base.toNat % 8 = 0; exact input_aligned g
   constantAlign := c.constantsAlign
   stackRoom := by change 240 ≤ (actual.reg 2#5).toNat; exact stack_room g
-  stackValid := by change (Crypto.BlsFpCanonical.RISCV64.stackRegion actual).Valid; rw [g.stack_region]; exact g.stack_valid
-  inputValid := by change (Crypto.BlsFpCanonical.RISCV64.inputRegion actual).Valid; rw [g.input_region]; exact g.input_valid
-  outputValid := by change (Crypto.BlsFpCanonical.RISCV64.outputRegion actual).Valid; rw [g.output_region]; exact g.slot_valid
+  stackValid := by change (Crypto.BlsFpCanonical.RISCV64.StandardCall.stackRegion actual).Valid; rw [g.stack_region]; exact g.stack_valid
+  inputValid := by change (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion actual).Valid; rw [g.input_region]; exact g.input_valid
+  outputValid := by change (Crypto.BlsFpCanonical.RISCV64.StandardCall.outputRegion actual).Valid; rw [g.output_region]; exact g.slot_valid
   constantValid := c.constantsValid
   stackInput := fun p ⟨stk, inp⟩ =>
     c.scopeSeparated p (.inr (.inr (g.input_inside p inp))) (.inr (g.stack_inside p stk))
   stackOutput := g.stack_slot
-  shares := .inr g.slot_input
+  disjoint := g.slot_input
   scopeSeparated := g.separated
   readInput := by
     intro p held
-    change (Crypto.BlsFpCanonical.RISCV64.inputRegion actual).Contains p at held
+    change (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion actual).Contains p at held
     rw [g.input_region] at held
     exact g.read_byte p (g.input_held p held) (g.readInput p held)
   readConstants := fun p h => g.read_byte p (g.constant_held p h) (g.readConstants p h)
@@ -85,7 +85,7 @@ noncomputable def ChildPoint.invocation (g : ChildPoint c upper actual) :
   writeStack := fun p h => g.write_byte p (.inr h) (g.writeStack p (g.stack_inside p h))
   writeOutput := fun p h => g.write_byte p (.inl h) (g.writeStack p (g.slot_inside p h))
   inputCanonical := by
-    change (readLimbs g.view.mem (Crypto.BlsFpCanonical.RISCV64.inputRegion actual).base).value < _
+    change (readLimbs g.view.mem (Crypto.BlsFpCanonical.RISCV64.StandardCall.inputRegion actual).base).value < _
     rw [g.input_region, g.read_limbs _ g.input_valid g.input_held (by decide : 48 ≤ 48)]
     exact g.canonical
   constants := (g.read_limbs _ c.constantsValid g.constant_held (by decide : 48 ≤ 56)).trans g.constants

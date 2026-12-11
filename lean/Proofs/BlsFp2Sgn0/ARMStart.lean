@@ -26,16 +26,16 @@ private theorem first_registers : CallRegisters c false (calledFirst c) := by
   have regs := first_facts c.cpu
   have marked := first_branch c
   refine ⟨marked.pc, marked.sp.trans regs.stack, marked.link, ?_, ?_⟩
-  · have same : (calledFirst c).readReg64 .x1 = (readyFirst c.cpu).readReg64 .x1 := marked.reg 1#5 (by decide)
+  · have same : (calledFirst c).readReg64 .x0 = (readyFirst c.cpu).readReg64 .x0 := marked.reg 0#5 (by decide)
     rw [same, regs.firstInput, coefficient_address]
     simp
-  · have same : (calledFirst c).readReg64 .x0 = (readyFirst c.cpu).readReg64 .x0 := marked.reg 0#5 (by decide)
+  · have same : (calledFirst c).readReg64 .x1 = (readyFirst c.cpu).readReg64 .x1 := marked.reg 1#5 (by decide)
     rw [same, regs.firstDest, scratch_address]
 
-theorem first_saved_output : (calledFirst c).readReg64 .x19 = c.cpu.readReg64 .x0 :=
+theorem first_saved_output : (calledFirst c).readReg64 .x19 = c.cpu.readReg64 .x1 :=
   ((first_branch c).reg 19#5 (by decide)).trans (first_facts c.cpu).destination
 
-theorem first_saved_input : (calledFirst c).readReg64 .x20 = c.cpu.readReg64 .x1 :=
+theorem first_saved_input : (calledFirst c).readReg64 .x20 = c.cpu.readReg64 .x0 :=
   ((first_branch c).reg 20#5 (by decide)).trans (first_facts c.cpu).baseInput
 
 theorem first_is_live : (calledFirst c).status = .Running :=

@@ -18,8 +18,8 @@ structure CallRegisters (c : Invocation base) (upper : Bool) (actual : State) : 
   pc : actual.pc = canonicalBase base
   sp : actual.sp = c.cpu.sp - 144#64
   link : actual.readReg64 .lr = base + (if upper then 124#64 else 52#64)
-  source : actual.readReg64 .x1 = (coefficient c.cpu upper).base
-  result : actual.readReg64 .x0 = (scratch c.cpu).base
+  source : actual.readReg64 .x0 = (coefficient c.cpu upper).base
+  result : actual.readReg64 .x1 = (scratch c.cpu).base
 
 private theorem shared_cell (path : LinkedExecution (imageAt base) c.cpu seen u) (p : Word)
     (shared : (scope base c.cpu).shared p) : u.mem.cells p = c.cpu.mem.cells p := by

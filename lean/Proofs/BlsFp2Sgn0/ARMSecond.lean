@@ -45,7 +45,7 @@ structure SecondFacts (c : Invocation base) (s : State) : Prop where
     parityBit (Crypto.BlsFpNeg.ARM64.readWords s.mem s.sp)
   lowZero : (calledSecond base s).readReg64 .x22 =
     zeroBit (Crypto.BlsFpNeg.ARM64.readWords s.mem s.sp)
-  retainedOutput : (calledSecond base s).readReg64 .x19 = c.cpu.readReg64 .x0
+  retainedOutput : (calledSecond base s).readReg64 .x19 = c.cpu.readReg64 .x1
 
 theorem second_native {g : ChildPoint c false (calledFirst c)} (result : ComponentResult g mid)
     (prior : LinkedExecution (imageAt base) c.cpu seen mid) :
@@ -65,16 +65,16 @@ theorem second_native {g : ChildPoint c false (calledFirst c)} (result : Compone
   have call := second_call_path branch ((prior.append preparation).keeps_code c.wrapperLoaded) executing
   rw [second_edge _ _ branch] at call
   have piece : LinkedExecution (imageAt base) mid _ (calledSecond base mid) := preparation.append call
-  have source : mid.readReg64 .x20 = c.cpu.readReg64 .x1 :=
+  have source : mid.readReg64 .x20 = c.cpu.readReg64 .x0 :=
     (congrFun result.abi.nonvolatile 2).trans (first_saved_input c)
-  have destination : mid.readReg64 .x19 = c.cpu.readReg64 .x0 :=
+  have destination : mid.readReg64 .x19 = c.cpu.readReg64 .x1 :=
     (congrFun result.abi.nonvolatile 1).trans (first_saved_output c)
   have regs : CallRegisters c true (calledSecond base mid) := by
     refine ⟨fields.pc, fields.sp.trans (ready.stack.trans stack), fields.link, ?_, ?_⟩
-    · have retained : (calledSecond base mid).readReg64 .x1 = (prepared mid).readReg64 .x1 := fields.reg 1#5 (by decide)
+    · have retained : (calledSecond base mid).readReg64 .x0 = (prepared mid).readReg64 .x0 := fields.reg 0#5 (by decide)
       rw [retained, ready.input, source, coefficient_address]
       rfl
-    · have retained : (calledSecond base mid).readReg64 .x0 = (prepared mid).readReg64 .x0 := fields.reg 0#5 (by decide)
+    · have retained : (calledSecond base mid).readReg64 .x1 = (prepared mid).readReg64 .x1 := fields.reg 1#5 (by decide)
       rw [retained, ready.scratch, stack, scratch_address]
   have live := fields.status.trans executing
   refine ⟨_, by simp [n], by rw [trace], piece, component_ready (prior.append piece) live regs, regs, live,

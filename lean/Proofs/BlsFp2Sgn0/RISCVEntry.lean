@@ -8,10 +8,10 @@ open Crypto.AES128CTR.RISCV64 (Op)
 open Crypto.BlsFpCanonical.RISCV64 (frameBase frame_enter framed frameMemory)
 
 def firstArgs : List Op :=
-  [scalar (.add 9 0 10) 2, scalar (.add 18 0 11) 2, scalar (.add 10 0 2) 2, scalar (.add 11 0 18) 2]
+  [scalar (.add 9 0 11) 2, scalar (.add 18 0 10) 2, scalar (.add 10 0 18) 2, scalar (.add 11 0 2) 2]
 
 def readyFirst (s : CPU) : CPU :=
-  {(((s.put 9#5 (s.reg 10#5)).put 18#5 (s.reg 11#5)).put 10#5 (s.reg 2#5)).put 11#5 (s.reg 11#5)
+  {(((s.put 9#5 (s.reg 11#5)).put 18#5 (s.reg 10#5)).put 10#5 (s.reg 10#5)).put 11#5 (s.reg 2#5)
     with pc := s.pc + 8#64}
 
 theorem execute_append (first rest : List Op) (s : CPU) :
@@ -32,10 +32,10 @@ theorem first_ready (s : CPU) : execute beforeFirst s = readyFirst (framed s) :=
 
 structure FirstFacts (s : CPU) : Prop where
   stack : (readyFirst (framed s)).reg 2#5 = frameBase s
-  lowInput : (readyFirst (framed s)).reg 11#5 = s.reg 11#5
-  savedInput : (readyFirst (framed s)).reg 18#5 = s.reg 11#5
-  scratch : (readyFirst (framed s)).reg 10#5 = frameBase s
-  output : (readyFirst (framed s)).reg 9#5 = s.reg 10#5
+  lowInput : (readyFirst (framed s)).reg 10#5 = s.reg 10#5
+  savedInput : (readyFirst (framed s)).reg 18#5 = s.reg 10#5
+  scratch : (readyFirst (framed s)).reg 11#5 = frameBase s
+  output : (readyFirst (framed s)).reg 9#5 = s.reg 11#5
   memory : (readyFirst (framed s)).mem = frameMemory s
   pc : (readyFirst (framed s)).pc = s.pc + 36#64
 

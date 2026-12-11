@@ -39,7 +39,7 @@ theorem Route.linked (r : Route c a b d e mid last) :
 theorem Route.stack (r : Route c a b d e mid last) : last.sp = c.cpu.sp - 144#64 :=
   r.upperResult.abi.stack.trans r.secondGate.stack
 
-theorem Route.target (r : Route c a b d e mid last) : last.readReg64 .x19 = c.cpu.readReg64 .x0 :=
+theorem Route.target (r : Route c a b d e mid last) : last.readReg64 .x19 = c.cpu.readReg64 .x1 :=
   (congrFun r.upperResult.abi.nonvolatile 1).trans r.secondFacts.retainedOutput
 
 theorem Route.resumes (r : Route c a b d e mid last) : last.pc = base + 124#64 :=

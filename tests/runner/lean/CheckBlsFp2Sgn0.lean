@@ -7,6 +7,7 @@ run_cmd do
   let names := #[
     ``Crypto.BlsFp2Sgn0.ARM64.bls_fp2_sgn0.equal,
     ``Crypto.BlsFp2Sgn0.X86_64.bls_fp2_sgn0.equal,
+    ``Crypto.BlsFp2Sgn0.X86_64.ADX.bls_fp2_sgn0.equal,
     ``Crypto.BlsFp2Sgn0.RISCV64.bls_fp2_sgn0.equal]
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for name in names do

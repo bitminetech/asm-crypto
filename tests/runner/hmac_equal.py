@@ -1908,7 +1908,19 @@ def check_bls_fp2_sgn0_artifacts(build, nm, root):
     return check(build, nm, root)
 
 
-BLS_FP2_SGN0 = Proof(
+class BlsFp2Sgn0Proof(BlsNegProfilesProof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, _) in self.targets.items():
+            if isa == "X86_64":
+                claims[target + "-sha"]["theorems"] = {
+                    "crypto_bls_fp2_sgn0": "Crypto.BlsFp2Sgn0.X86_64.ADX.bls_fp2_sgn0.equal",
+                }
+        return claims
+
+
+BLS_FP2_SGN0 = BlsFp2Sgn0Proof(
     "bls-fp2-sgn0", "BlsFp2Sgn0", "docs/reference/hash-to-curve.md",
     ("crypto_bls_fp2_sgn0",), check_bls_fp2_sgn0_artifacts, KECCAK.targets,
     module="BlsFp2Sgn0Equal", review_name="bls-fp2-sgn0",
@@ -2431,6 +2443,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "bls-fp2-sgn0":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFp2Sgn0.lean").read_text()
     if proof.name == "bls-fp12-conjugate":
         return (ROOT / "tests/runner/lean/ExpectedBlsFp12Conjugate.lean").read_text()
     if proof.name == "bls-fp6-neg":
@@ -2816,12 +2830,12 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"ed25519-point-encode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"bls-fp2-sgn0", "ed25519-point-encode", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"ed25519-point-encode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"bls-fp2-sgn0", "ed25519-point-encode", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:

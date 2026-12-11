@@ -9,10 +9,10 @@ open Crypto.ChaCha20.X86_64 (fromReg)
 open Crypto.Poly1305.X86_64 (loadWord move saveWord)
 
 def arguments (offset : Val) : List Instr :=
-  [⟨.lea .q .rdi (fromReg .rsp), 4⟩, ⟨.lea .q .rsi (fromReg .rbp offset), 4⟩]
+  [⟨.lea .q .rdi (fromReg .rbp offset), 4⟩, ⟨.lea .q .rsi (fromReg .rsp), 4⟩]
 
 def beforeFirst : List Instr :=
-  Crypto.BlsFpCanonical.X86_64.prologue ++ [move .rbx .rdi, move .rbp .rsi] ++ arguments 0
+  Crypto.BlsFpCanonical.X86_64.prologue ++ [move .rbx .rsi, move .rbp .rdi] ++ arguments 0
 
 def firstCall : Instr := ⟨.call (.rel (BitVec.ofInt 64 (x86CanonicalDelta - 33))), 5⟩
 def secondCall : Instr := ⟨.call (.rel (BitVec.ofInt 64 (x86CanonicalDelta - 112))), 5⟩
@@ -30,8 +30,8 @@ def beforeSecond : List Instr :=
   [⟨.bin .test .q (.reg .rax) (.reg .rax), 3⟩, setZero, widenZero] ++ arguments 48
 
 def emit : List Instr :=
-  [loadWord .rax .rsp 0 4, ⟨.bin .and .q (.reg .rax) (.reg .r13), 3⟩,
-   ⟨.bin .or .q (.reg .rax) (.reg .r12), 3⟩, saveWord .rbx 0 .rax 3]
+  [loadWord .rcx .rsp 0 4, ⟨.bin .and .q (.reg .rcx) (.reg .r13), 3⟩,
+   ⟨.bin .or .q (.reg .rcx) (.reg .r12), 3⟩, saveWord .rbx 0 .rcx 3]
 
 def program := beforeFirst ++ [firstCall] ++ beforeSecond ++ [secondCall] ++ emit ++ returnCode 56 4
 

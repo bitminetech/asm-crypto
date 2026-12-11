@@ -11,20 +11,20 @@ variable {base : Word} {parent : Invocation base} {upper : Bool} {actual : State
 
 private theorem ChildPoint.stack_other (g : ChildPoint parent upper actual) (r : Region)
     (shared : ∀ p, r.Contains p → (scope base parent.cpu).shared p) :
-    (Crypto.BlsFpCanonical.ARM64.stackRegion actual).Disjoint r := by
+    (Crypto.BlsFpCanonical.ARM64.StandardCall.stackRegion actual).Disjoint r := by
   rintro p ⟨stack, other⟩
   rw [g.stack_region] at stack
   exact parent.separated p (.inl (g.stack_inside p stack)) (shared p other)
 
 private theorem ChildPoint.slot_other (g : ChildPoint parent upper actual) (r : Region)
     (shared : ∀ p, r.Contains p → (scope base parent.cpu).shared p) :
-    (Crypto.BlsFpCanonical.ARM64.outputRegion actual).Disjoint r := by
+    (Crypto.BlsFpCanonical.ARM64.StandardCall.outputRegion actual).Disjoint r := by
   rintro p ⟨slot, other⟩
   rw [g.output_region] at slot
   exact parent.separated p (.inl (g.slot_inside p slot)) (shared p other)
 
 private theorem ChildPoint.input_shared (g : ChildPoint parent upper actual) (p : Word)
-    (inside : (Crypto.BlsFpCanonical.ARM64.inputRegion actual).Contains p) : (scope base parent.cpu).shared p := by
+    (inside : (Crypto.BlsFpCanonical.ARM64.StandardCall.inputRegion actual).Contains p) : (scope base parent.cpu).shared p := by
   rw [g.input_region] at inside
   exact .inr (.inr (.inr (.inr (g.coefficient_inside p inside))))
 
@@ -61,7 +61,7 @@ private theorem ChildPoint.output_aligned (g : ChildPoint parent upper actual) :
   exact aligned
 
 noncomputable def ChildPoint.invocation (g : ChildPoint parent upper actual) :
-    Crypto.BlsFpCanonical.ARM64.Invocation (canonicalBase base) where
+    Crypto.BlsFpCanonical.ARM64.StandardCall.Invocation (canonicalBase base) where
   cpu := g.view
   live := g.running
   pc := g.callPC
@@ -72,32 +72,32 @@ noncomputable def ChildPoint.invocation (g : ChildPoint parent upper actual) :
   savedAligned := Crypto.BlsFpSignBit.ARM64.stack_aligned_sub _ 96#64 (beq_iff_eq.mp g.stack_aligned) (by decide)
   localAligned := Crypto.BlsFpSignBit.ARM64.stack_aligned_sub _ 144#64 (beq_iff_eq.mp g.stack_aligned) (by decide)
   leafAligned := Crypto.BlsFpSignBit.ARM64.stack_aligned_sub _ 176#64 (beq_iff_eq.mp g.stack_aligned) (by decide)
-  outputAligned := by change (Crypto.BlsFpCanonical.ARM64.outputRegion actual).base.toNat % 8 = 0; rw [g.output_region]; exact g.output_aligned
-  inputAligned := by change (Crypto.BlsFpCanonical.ARM64.inputRegion actual).base.toNat % 8 = 0; rw [g.input_region]; exact g.input_aligned
+  outputAligned := by change (Crypto.BlsFpCanonical.ARM64.StandardCall.outputRegion actual).base.toNat % 8 = 0; rw [g.output_region]; exact g.output_aligned
+  inputAligned := by change (Crypto.BlsFpCanonical.ARM64.StandardCall.inputRegion actual).base.toNat % 8 = 0; rw [g.input_region]; exact g.input_aligned
   constantAligned := parent.poolAligned
   codeValid := parent.canonicalValid
   multiplyValid := parent.multiplyValid
   constantsValid := parent.poolValid
-  stackValid := by change (Crypto.BlsFpCanonical.ARM64.stackRegion actual).Valid; rw [g.stack_region]; exact g.component_stack_valid
-  inputValid := by change (Crypto.BlsFpCanonical.ARM64.inputRegion actual).Valid; rw [g.input_region]; exact g.coefficient_valid
-  outputValid := by change (Crypto.BlsFpCanonical.ARM64.outputRegion actual).Valid; rw [g.output_region]; exact g.slot_valid
+  stackValid := by change (Crypto.BlsFpCanonical.ARM64.StandardCall.stackRegion actual).Valid; rw [g.stack_region]; exact g.component_stack_valid
+  inputValid := by change (Crypto.BlsFpCanonical.ARM64.StandardCall.inputRegion actual).Valid; rw [g.input_region]; exact g.coefficient_valid
+  outputValid := by change (Crypto.BlsFpCanonical.ARM64.StandardCall.outputRegion actual).Valid; rw [g.output_region]; exact g.slot_valid
   stackCode := g.stack_other _ (fun _ h => .inr (.inl h))
   stackMultiply := g.stack_other _ (fun _ h => .inr (.inr (.inl h)))
   stackConstants := g.stack_other _ (fun _ h => .inr (.inr (.inr (.inl h))))
   stackInput := g.stack_other _ g.input_shared
   stackOutput := by
-    change (Crypto.BlsFpCanonical.ARM64.stackRegion actual).Disjoint (Crypto.BlsFpCanonical.ARM64.outputRegion actual)
+    change (Crypto.BlsFpCanonical.ARM64.StandardCall.stackRegion actual).Disjoint (Crypto.BlsFpCanonical.ARM64.StandardCall.outputRegion actual)
     rw [g.stack_region, g.output_region]
     exact g.stack_slot
   outputCode := g.slot_other _ (fun _ h => .inr (.inl h))
   outputMultiply := g.slot_other _ (fun _ h => .inr (.inr (.inl h)))
   outputConstants := g.slot_other _ (fun _ h => .inr (.inr (.inr (.inl h))))
-  shares := .inr (g.slot_other _ g.input_shared)
+  disjoint := g.slot_other _ g.input_shared
   readInput := by
     intro p h
     have apart := g.slot_other _ g.input_shared
     apply g.read_byte p (.inl (.inr (.inr (.inr ⟨h, fun slot => apart p ⟨slot, h⟩⟩))))
-    change (Crypto.BlsFpCanonical.ARM64.inputRegion actual).Contains p at h
+    change (Crypto.BlsFpCanonical.ARM64.StandardCall.inputRegion actual).Contains p at h
     rw [g.input_region] at h
     exact g.inputRead p h
   readConstants := fun p h => g.read_byte p (.inl (.inr (.inr (.inl h)))) (g.poolRead p h)
@@ -108,7 +108,7 @@ noncomputable def ChildPoint.invocation (g : ChildPoint parent upper actual) :
   writeStack := fun p h => g.write_byte p (.inl h) (g.stackWrite p (g.exclusive_inside p (.inl h)))
   writeOutput := fun p h => g.write_byte p (.inr h) (g.stackWrite p (g.exclusive_inside p (.inr h)))
   inputCanonical := by
-    change (readWords g.view.mem (Crypto.BlsFpCanonical.ARM64.inputRegion actual).base).value < _
+    change (readWords g.view.mem (Crypto.BlsFpCanonical.ARM64.StandardCall.inputRegion actual).base).value < _
     rw [g.input_region]
     have inside (p : Word) (h : (coefficient parent.cpu upper).Contains p) :
         (childScope base actual).protected p := by

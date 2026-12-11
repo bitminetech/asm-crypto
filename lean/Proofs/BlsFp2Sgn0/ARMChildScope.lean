@@ -9,26 +9,26 @@ open Crypto.HMACSHA256.ARM64 (ScopedPermissions read64_eq_of_cells)
 open Crypto.BlsFp2SignBit.ARM64 (childView child_agrees child_permissions)
 open Crypto.HMACSHA256 (regionSlice_valid regionSlice_inside regionSlices_disjoint)
 
-abbrev childScope (base : Word) (actual : State) := Crypto.BlsFpCanonical.ARM64.scope (canonicalBase base) actual
+abbrev childScope (base : Word) (actual : State) := Crypto.BlsFpCanonical.ARM64.StandardCall.scope (canonicalBase base) actual
 
 noncomputable def ChildPoint.view {base : Word} {parent : Invocation base} {upper : Bool} {actual : State}
     (_ : ChildPoint parent upper actual) := childView (childScope base actual) actual
 
 theorem ChildPoint.stack_region {base : Word} {parent : Invocation base} {upper : Bool} {actual : State}
     (g : ChildPoint parent upper actual) :
-    Crypto.BlsFpCanonical.ARM64.stackRegion actual = childStack parent.cpu := child_stack_geometry _ _ g.stack
+    Crypto.BlsFpCanonical.ARM64.StandardCall.stackRegion actual = childStack parent.cpu := child_stack_geometry _ _ g.stack
 
 theorem ChildPoint.input_region {base : Word} {parent : Invocation base} {upper : Bool} {actual : State}
     (g : ChildPoint parent upper actual) :
-    Crypto.BlsFpCanonical.ARM64.inputRegion actual = coefficient parent.cpu upper := by
-  unfold Crypto.BlsFpCanonical.ARM64.inputRegion
+    Crypto.BlsFpCanonical.ARM64.StandardCall.inputRegion actual = coefficient parent.cpu upper := by
+  unfold Crypto.BlsFpCanonical.ARM64.StandardCall.inputRegion
   rw [g.input]
   cases upper <;> rfl
 
 theorem ChildPoint.output_region {base : Word} {parent : Invocation base} {upper : Bool} {actual : State}
     (g : ChildPoint parent upper actual) :
-    Crypto.BlsFpCanonical.ARM64.outputRegion actual = scratch parent.cpu := by
-  unfold Crypto.BlsFpCanonical.ARM64.outputRegion
+    Crypto.BlsFpCanonical.ARM64.StandardCall.outputRegion actual = scratch parent.cpu := by
+  unfold Crypto.BlsFpCanonical.ARM64.StandardCall.outputRegion
   rw [g.output]
   rfl
 

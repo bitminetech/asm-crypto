@@ -50,8 +50,8 @@ structure CallRegisters (parent : Invocation base) (upper : Bool) (actual : Cpu)
   pc : actual.rip = canonicalBase base
   live : actual.ms = none
   sp : stack actual = stack parent.cpu - 112#64
-  input : actual.regs.get .rsi = (coefficient parent.cpu upper).base
-  output : actual.regs.get .rdi = (scratch parent.cpu).base
+  input : actual.regs.get .rdi = (coefficient parent.cpu upper).base
+  output : actual.regs.get .rsi = (scratch parent.cpu).base
   target : canonical (actual.mem.readSize .q (stack actual)) = true
 
 theorem coefficient_preserved (path : LinkedReplay (family base) parent.authority parent.cpu seen actual) (upper : Bool) :
@@ -76,11 +76,11 @@ theorem component_ready (path : LinkedReplay (family base) parent.authority pare
   · have words := stable_limbs path _ parent.constantsValid parent.pool_readonly (by change 48 ≤ 56; decide)
     exact words.trans parent.modulusImage
   · have word := stable_word path _ parent.constantsValid parent.pool_readonly 48 (by change 48 + 8 ≤ 56; decide)
-    have preserved : Crypto.BlsFpMul.X86_64.constantWord actual
-        (Crypto.BlsFpCanonical.X86_64.multiplyBase (canonicalBase base)) 48 =
-        Crypto.BlsFpMul.X86_64.constantWord parent.cpu
-        (Crypto.BlsFpCanonical.X86_64.multiplyBase (canonicalBase base)) 48 := by
-      simpa only [Crypto.BlsFpMul.X86_64.constantWord, constantPool, Crypto.BlsFpCanonical.X86_64.constantsRegion, Crypto.BlsFpMul.X86_64.poolRegion,
+    have preserved : Crypto.BlsFpMul.X86_64.StandardCall.constantWord actual
+        (Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase (canonicalBase base)) 48 =
+        Crypto.BlsFpMul.X86_64.StandardCall.constantWord parent.cpu
+        (Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase (canonicalBase base)) 48 := by
+      simpa only [Crypto.BlsFpMul.X86_64.StandardCall.constantWord, constantPool, Crypto.BlsFpCanonical.X86_64.StandardCall.constantsRegion, Crypto.BlsFpMul.X86_64.StandardCall.poolRegion,
         BitVec.ofNat_add, BitVec.add_assoc] using word
     exact preserved.trans parent.inverseImage
 

@@ -16,8 +16,8 @@ def prepared (s : State) := runDecoded beforeSecond s
 structure Prepared (s t : State) : Prop where
   lowParity : t.readReg64 .x21 = parityBit (readWords s.mem s.sp)
   lowZero : t.readReg64 .x22 = zeroBit (readWords s.mem s.sp)
-  scratch : t.readReg64 .x0 = s.sp
-  input : t.readReg64 .x1 = s.readReg64 .x20 + 48#64
+  scratch : t.readReg64 .x1 = s.sp
+  input : t.readReg64 .x0 = s.readReg64 .x20 + 48#64
   output : t.readReg64 .x19 = s.readReg64 .x19
   keptInput : t.readReg64 .x20 = s.readReg64 .x20
   stack : t.sp = s.sp

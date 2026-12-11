@@ -1,3 +1,4 @@
+import Proofs.BlsFpCanonical.X86StandardCall
 import Proofs.BlsFp2Sgn0.X86Fragments
 import Proofs.BlsFpCanonical.X86Call
 import Proofs.HMACSHA256.RegionSlice
@@ -24,12 +25,12 @@ def componentOwned (s : Cpu) : Region := regionSlice (wideStack s) 0 168
 def componentLink (s : Cpu) : Region := regionSlice (wideStack s) 168 8
 def scratch (s : Cpu) : Region := regionSlice (wideStack s) 176 48
 
-def inputRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 96⟩
-def outputRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 8⟩
+def inputRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 96⟩
+def outputRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 8⟩
 def coefficient (s : Cpu) (upper : Bool) := regionSlice (inputRegion s) (if upper then 48 else 0) 48
 
 def imageRegion (base : Val) (r : Image) : Region := ⟨r.address base, byteLength r.bytes⟩
-abbrev constantPool (base : Val) := Crypto.BlsFpCanonical.X86_64.constantsRegion (canonicalBase base)
+abbrev constantPool (base : Val) := Crypto.BlsFpCanonical.X86_64.StandardCall.constantsRegion (canonicalBase base)
 
 def scope (base : Val) (s : Cpu) : BorrowScope where
   shared p := (∃ r, (imageRegion base r).Contains p) ∨ (constantPool base).Contains p ∨
@@ -68,10 +69,10 @@ structure Invocation (base : Val) where
   returnCanonical : canonical (cpu.mem.readSize .q (stack cpu)) = true
   lowCanonical : (readLimbs cpu.mem (coefficient cpu false).base).value < modulus
   highCanonical : (readLimbs cpu.mem (coefficient cpu true).base).value < modulus
-  modulusImage : Crypto.BlsFpMul.X86_64.modulusWords cpu
-    (Crypto.BlsFpCanonical.X86_64.multiplyBase (canonicalBase base)) = modulusWords
-  inverseImage : Crypto.BlsFpMul.X86_64.constantWord cpu
-    (Crypto.BlsFpCanonical.X86_64.multiplyBase (canonicalBase base)) 48 =
+  modulusImage : Crypto.BlsFpMul.X86_64.StandardCall.modulusWords cpu
+    (Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase (canonicalBase base)) = modulusWords
+  inverseImage : Crypto.BlsFpMul.X86_64.StandardCall.constantWord cpu
+    (Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase (canonicalBase base)) 48 =
       BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
   permissions : ScopedAuthority (scope base cpu) authority
 
@@ -93,8 +94,8 @@ theorem Invocation.component_separate {base : Val} (c : Invocation base) :
   regionSlices_disjoint _ _ _ _ _ c.stackValid (by decide) (by change 176 + 48 ≤ 288; decide)
 
 theorem component_stack (start child : Cpu) (sp : stack child = stack start - 112#64) :
-    Crypto.BlsFpCanonical.X86_64.wideStack child = componentWide start := by
-  unfold Crypto.BlsFpCanonical.X86_64.wideStack Crypto.BlsFpCanonical.X86_64.stack componentWide regionSlice wideStack
+    Crypto.BlsFpCanonical.X86_64.StandardCall.wideStack child = componentWide start := by
+  unfold Crypto.BlsFpCanonical.X86_64.StandardCall.wideStack Crypto.BlsFpCanonical.X86_64.StandardCall.stack componentWide regionSlice wideStack
   change (⟨stack child - 168#64, 176⟩ : Region) = _
   rw [sp, BitVec.sub_sub]
   simp

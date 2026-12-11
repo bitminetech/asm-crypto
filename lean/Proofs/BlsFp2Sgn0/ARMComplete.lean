@@ -10,7 +10,7 @@ open Crypto.BlsFp2SignBit.ARM64 (transport_abi)
 
 variable {base : Word} {c : Invocation base}
 
-def stepBound : Nat := 989
+def stepBound : Nat := 1001
 
 structure FullPath (c : Invocation base) (a b d e f h : List InstructionObservation) (mid last : State) : Prop where
   route : Route c a b d e mid last
@@ -34,7 +34,7 @@ theorem FullPath.bounded {a b d e f h : List InstructionObservation} {mid last :
   simp only [observations, List.length_append, p.route.firstCount, p.route.secondCount, p.selectCount, p.exitCount]
   have lo := p.route.lowerTrace.length_le
   have hi := p.route.upperTrace.length_le
-  change 13 + b.length + 18 + e.length + 4 + 8 ≤ 989
+  change 13 + b.length + 18 + e.length + 4 + 8 ≤ 1001
   omega
 
 theorem full_path (c : Invocation base) : ∃ a b d e f h mid last, FullPath c a b d e f h mid last := by
@@ -59,7 +59,8 @@ private theorem transport {before after : State}
     apply read64_eq_of_cells
     intro i
     exact (cells _ (.inr (.inr (caller_region_contains_offset _ c.outputValid _ i.isLt)))).symm
-  refine ⟨valueAddress.trans result.value, (congrArg State.pc cpu).symm.trans result.returns,
+  refine ⟨valueAddress.trans result.value,
+    (congrArg (fun s : State => s.readReg64 .x0) cpu).symm.trans result.statusCode, (congrArg State.pc cpu).symm.trans result.returns,
     (congrArg State.status cpu).symm.trans result.running, ?_, ?_⟩
   · exact transport_abi result.abi rfl cpu
   · exact fun p held outside => (cells p held).symm.trans (result.frame p held outside)

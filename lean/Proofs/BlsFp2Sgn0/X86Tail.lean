@@ -125,6 +125,7 @@ structure TailResult (c : Invocation base) (s : Cpu) : Prop where
   word : s.mem.readSize .q (outputRegion c.cpu).base =
     reference (readLimbs c.cpu.mem (coefficient c.cpu false).base).bytes
       (readLimbs c.cpu.mem (coefficient c.cpu true).base).bytes
+  statusCode : s.regs.get .rax = 0#64
   link : s.rip = c.cpu.mem.readSize .q (stack c.cpu)
   sp : stack s = stack c.cpu + 8#64
   saved : ∀ i : Fin 6, s.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
@@ -136,6 +137,8 @@ theorem tail_native {t : Cpu} {seen : List Event}
     (select : EmitResult c t (emitted t))
     (grant : ∀ e ∈ observations emit t, ∀ a ∈ e.2.2, ∀ p, Crypto.X86_64.DataByte a p →
       canonical p = true ∧ (if a.write then c.authority.writable p else c.authority.readable p))
+    (started : t.ms = none)
+    (status : t.regs.get .rax = 0#64)
     (ip : t.rip = secondLink base)
     (saved : ∀ i : Fin 6, (emitted t).mem.readSize .q (savedBase c.cpu + BitVec.ofNat 64 (savedOffset i)) =
       c.cpu.regs.get (savedReg i)) :
@@ -163,8 +166,13 @@ theorem tail_native {t : Cpu} {seen : List Event}
     (fun _ spot _ access p byte => restore_grants select.live select.sp spot access p byte) (finish.symm ▸ live)
   rw [finish] at leave
   have ret := restored_stack_and_link (emitted t) 56 4
-  refine ⟨_, result.append leave, ⟨?_, ?_, ?_, ?_, live⟩, rfl⟩
+  refine ⟨_, result.append leave, ⟨?_, ?_, ?_, ?_, ?_, live⟩, rfl⟩
   · exact (congrArg (fun m : Mem => m.readSize .q (outputRegion c.cpu).base) ret.2.2).trans select.word
+  · have keeps : (finished t).regs.get .rax = (emitted t).regs.get .rax := by
+      simp (config := {decide := true}) [finished, restoredState, Crypto.HMACSHA256.X86_64.readyReturn,
+        Crypto.HMACSHA256.X86_64.returnSlots, Crypto.HMACSHA256.X86_64.restoreSlot,
+        Crypto.HMACSHA256.X86_64.releaseFrame, Regs.get_set_ne]
+    exact keeps.trans ((emit_effect t started).statusRegister.trans status)
   · exact ret.2.1.trans ((congrArg ((emitted t).mem.readSize .q) returnSlot).trans (link_keep (before.append result)))
   · have adjust : (emitted t).regs.get .rsp + 56#64 + 56#64 = stack c.cpu + 8#64 := by
       rw [← returnSlot, BitVec.add_assoc, BitVec.add_assoc, BitVec.add_assoc]

@@ -36,13 +36,13 @@ private theorem routine_size (base : Word) (chunks : List (Array UInt8)) :
   simp [Crypto.Poly1305.ARM64.routineImage, Crypto.HMACSHA256.ARM64.programAt, fold_byte_count]
 
 private theorem canonical_size (base : Word) : (canonicalImage base).code.length = (canonicalCode base).bytes := by
-  exact (routine_size (canonicalBase base) Crypto.BlsFpCanonical.arm64Instructions).trans
-    (show Crypto.BlsFpCanonical.arm64Instructions.foldl (fun n chunk => n + chunk.size) 0 = 88 by decide +kernel)
+  exact (routine_size (canonicalBase base) Crypto.BlsFpCanonical.Standard.arm64Instructions).trans
+    (show Crypto.BlsFpCanonical.Standard.arm64Instructions.foldl (fun n chunk => n + chunk.size) 0 = 92 by decide +kernel)
 
 private theorem multiply_size (base : Word) : (multiplyImage base).code.length = (multiplyCode base).bytes := by
-  exact (routine_size (Crypto.BlsFpCanonical.ARM64.multiplyBase (canonicalBase base))
-      Crypto.BlsFpMul.arm64Instructions).trans
-    (show Crypto.BlsFpMul.arm64Instructions.foldl (fun n chunk => n + chunk.size) 0 = 1804 by decide +kernel)
+  exact (routine_size (Crypto.BlsFpCanonical.ARM64.StandardCall.multiplyBase (canonicalBase base))
+      Crypto.BlsFpMul.Standard.arm64Instructions).trans
+    (show Crypto.BlsFpMul.Standard.arm64Instructions.foldl (fun n chunk => n + chunk.size) 0 = 1824 by decide +kernel)
 
 theorem ChildPoint.canonical_code_loaded (g : ChildPoint parent upper actual) :
     (canonicalImage base).CodeLoaded g.view.mem :=

@@ -57,8 +57,8 @@ structure SecondArguments (s t : CPU) : Prop where
   low : t.reg 19#5 = s.reg 19#5
   stack : t.reg 2#5 = s.reg 2#5
   output : t.reg 9#5 = s.reg 9#5
-  localOutput : t.reg 10#5 = s.reg 2#5
-  input : t.reg 11#5 = s.reg 18#5 + 48#64
+  localOutput : t.reg 11#5 = s.reg 2#5
+  input : t.reg 10#5 = s.reg 18#5 + 48#64
   memory : t.mem = s.mem
   pc : t.pc = s.pc + 10#64
 

@@ -11,50 +11,50 @@ open Crypto.BlsFp2SignBit.X86_64 (childAuthority child_scoped)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.X86_64.Linked (LinkedReplay)
 
-abbrev childScope (base : Val) (actual : Cpu) := Crypto.BlsFpCanonical.X86_64.scope (canonicalBase base) actual
+abbrev childScope (base : Val) (actual : Cpu) := Crypto.BlsFpCanonical.X86_64.StandardCall.scope (canonicalBase base) actual
 
 structure ChildPoint {base : Val} (parent : Invocation base) (upper : Bool) (actual : Cpu) : Prop where
   pc : actual.rip = canonicalBase base
   live : actual.ms = none
   sp : stack actual = stack parent.cpu - 112#64
-  input : actual.regs.get .rsi = (coefficient parent.cpu upper).base
-  output : actual.regs.get .rdi = (scratch parent.cpu).base
+  input : actual.regs.get .rdi = (coefficient parent.cpu upper).base
+  output : actual.regs.get .rsi = (scratch parent.cpu).base
   target : canonical (actual.mem.readSize .q (stack actual)) = true
-  images : ∀ r : Crypto.BlsFpCanonical.X86_64.Image, loaded r.bytes (r.address (canonicalBase base)) actual
+  images : ∀ r : Crypto.BlsFpCanonical.X86_64.StandardCall.Image, loaded r.bytes (r.address (canonicalBase base)) actual
   inputCanonical : (readLimbs actual.mem (coefficient parent.cpu upper).base).value < modulus
-  modulusImage : Crypto.BlsFpMul.X86_64.modulusWords actual
-    (Crypto.BlsFpCanonical.X86_64.multiplyBase (canonicalBase base)) = modulusWords
-  inverseImage : Crypto.BlsFpMul.X86_64.constantWord actual
-    (Crypto.BlsFpCanonical.X86_64.multiplyBase (canonicalBase base)) 48 =
+  modulusImage : Crypto.BlsFpMul.X86_64.StandardCall.modulusWords actual
+    (Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase (canonicalBase base)) = modulusWords
+  inverseImage : Crypto.BlsFpMul.X86_64.StandardCall.constantWord actual
+    (Crypto.BlsFpCanonical.X86_64.StandardCall.multiplyBase (canonicalBase base)) 48 =
       BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
 
 variable {base : Val} {parent : Invocation base} {upper : Bool} {actual : Cpu}
 
 theorem ChildPoint.frame (g : ChildPoint parent upper actual) :
-    Crypto.BlsFpCanonical.X86_64.wideStack actual = componentWide parent.cpu := component_stack _ _ g.sp
+    Crypto.BlsFpCanonical.X86_64.StandardCall.wideStack actual = componentWide parent.cpu := component_stack _ _ g.sp
 
 theorem ChildPoint.owned (g : ChildPoint parent upper actual) :
-    Crypto.BlsFpCanonical.X86_64.ownedStack actual = componentOwned parent.cpu := by
-  unfold Crypto.BlsFpCanonical.X86_64.ownedStack
+    Crypto.BlsFpCanonical.X86_64.StandardCall.ownedStack actual = componentOwned parent.cpu := by
+  unfold Crypto.BlsFpCanonical.X86_64.StandardCall.ownedStack
   rw [g.frame]
   simp [componentWide, componentOwned, regionSlice]
 
 theorem ChildPoint.link (g : ChildPoint parent upper actual) :
-    Crypto.BlsFpCanonical.X86_64.linkageRegion actual = componentLink parent.cpu := by
-  unfold Crypto.BlsFpCanonical.X86_64.linkageRegion Crypto.BlsFpCanonical.X86_64.stack
+    Crypto.BlsFpCanonical.X86_64.StandardCall.linkageRegion actual = componentLink parent.cpu := by
+  unfold Crypto.BlsFpCanonical.X86_64.StandardCall.linkageRegion Crypto.BlsFpCanonical.X86_64.StandardCall.stack
   change (⟨stack actual, 8⟩ : Region) = _
   rw [g.sp]
   simp [wideStack, componentLink, regionSlice, BitVec.sub_eq_add_neg, BitVec.add_assoc]
 
 theorem ChildPoint.input_region (g : ChildPoint parent upper actual) :
-    Crypto.BlsFpCanonical.X86_64.inputRegion actual = coefficient parent.cpu upper := by
-  unfold Crypto.BlsFpCanonical.X86_64.inputRegion
+    Crypto.BlsFpCanonical.X86_64.StandardCall.inputRegion actual = coefficient parent.cpu upper := by
+  unfold Crypto.BlsFpCanonical.X86_64.StandardCall.inputRegion
   rw [g.input]
   rfl
 
 theorem ChildPoint.output_region (g : ChildPoint parent upper actual) :
-    Crypto.BlsFpCanonical.X86_64.outputRegion actual = scratch parent.cpu := by
-  unfold Crypto.BlsFpCanonical.X86_64.outputRegion
+    Crypto.BlsFpCanonical.X86_64.StandardCall.outputRegion actual = scratch parent.cpu := by
+  unfold Crypto.BlsFpCanonical.X86_64.StandardCall.outputRegion
   rw [g.output]
   rfl
 
@@ -83,7 +83,7 @@ theorem ChildPoint.owned_inside (_ : ChildPoint parent upper actual) (p : Val) :
   regionSlice_subset _ _ _ _ _ parent.stackValid (by decide) (by decide) (by change 280 ≤ 288; decide) p
 
 theorem ChildPoint.frame_shared (g : ChildPoint parent upper actual) (p : Val)
-    (held : (Crypto.BlsFpCanonical.X86_64.wideStack actual).Contains p) : (childScope base actual).protected p := by
+    (held : (Crypto.BlsFpCanonical.X86_64.StandardCall.wideStack actual).Contains p) : (childScope base actual).protected p := by
   rw [g.frame] at held
   have bounds : (wideStack parent.cpu).base.toNat ≤ p.toNat ∧
       p.toNat < (wideStack parent.cpu).base.toNat + 176 := by

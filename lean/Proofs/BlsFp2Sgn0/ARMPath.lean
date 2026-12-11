@@ -1,3 +1,4 @@
+import Proofs.BlsFpCanonical.ARMStandardTrace
 import Proofs.BlsFp2Sgn0.ARMEntry
 import Proofs.BlsFpCanonical.ARMPath
 import Proofs.BlsFpCanonical.ARMTrace
@@ -8,7 +9,7 @@ open Arm64 (State Instr)
 open Crypto.ARM64.Imported (InstructionObservation instructionObservation loaded_fetch_of_fetch runDecoded address_delta)
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
-open Crypto.BlsFpCanonical.ARM64 (replay_observes)
+open Crypto.BlsFpCanonical.ARM64.StandardCall (replay_observes)
 open Crypto.Poly1305.ARM64 (checkStraightLine checkStraightLine_permitted fragment_replay routineImage)
 
 set_option maxRecDepth 18000
@@ -16,17 +17,17 @@ set_option maxHeartbeats 8000000
 
 inductive Image where
   | wrapper
-  | canonical (image : Crypto.BlsFpCanonical.ARM64.Image)
+  | canonical (image : Crypto.BlsFpCanonical.ARM64.StandardCall.Image)
 
 def imageAt (base : Word) : Image → Arm64.Program
   | .wrapper => routineImage arm64Instructions base
-  | .canonical image => Crypto.BlsFpCanonical.ARM64.imageAt (canonicalBase base) image
+  | .canonical image => Crypto.BlsFpCanonical.ARM64.StandardCall.imageAt (canonicalBase base) image
 
-private theorem canonical_image (base : Word) (image : Crypto.BlsFpCanonical.ARM64.Image) :
-    imageAt base (Image.canonical image) = Crypto.BlsFpCanonical.ARM64.imageAt (canonicalBase base) image := rfl
+private theorem canonical_image (base : Word) (image : Crypto.BlsFpCanonical.ARM64.StandardCall.Image) :
+    imageAt base (Image.canonical image) = Crypto.BlsFpCanonical.ARM64.StandardCall.imageAt (canonicalBase base) image := rfl
 
 theorem lift_canonical {base : Word} {s t : State} {seen : List InstructionObservation}
-    (path : LinkedExecution (Crypto.BlsFpCanonical.ARM64.imageAt (canonicalBase base)) s seen t) :
+    (path : LinkedExecution (Crypto.BlsFpCanonical.ARM64.StandardCall.imageAt (canonicalBase base)) s seen t) :
     LinkedExecution (imageAt base) s seen t := by
   induction path with
   | nil _ live => exact .nil _ live

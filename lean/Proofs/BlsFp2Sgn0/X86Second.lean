@@ -6,7 +6,7 @@ namespace Crypto.BlsFp2Sgn0.X86_64
 
 open X86
 open Crypto.ARM64.Imported (DataAccess)
-open Crypto.BlsFpCanonical.X86_64 (window)
+open Crypto.BlsFpCanonical.X86_64.StandardCall (window)
 open Crypto.HMACSHA256 (regionSlice regionSlice_inside)
 open Crypto.HMACSHA256.X86_64 (staticEvents rangeAddresses)
 open Crypto.X86_64 (DataByte Event savedReg)
@@ -21,8 +21,8 @@ structure AfterFirst (c : Invocation base) (s : Cpu) : Prop where
   live : s.ms = none
   ip : s.rip = firstLink base
   sp : stack s = (scratch c.cpu).base
-  destination : s.regs.get .rbx = c.cpu.regs.get .rdi
-  input : s.regs.get .rbp = c.cpu.regs.get .rsi
+  destination : s.regs.get .rbx = c.cpu.regs.get .rsi
+  input : s.regs.get .rbp = c.cpu.regs.get .rdi
 
 set_option maxRecDepth 15000 in
 theorem first_returns {g : ChildPoint c false (calledFirst c)} {s : Cpu}
@@ -71,7 +71,7 @@ private theorem second_pc {s : Cpu} (f : AfterFirst c s) : (prepared s).rip = ba
 private theorem second_live {s : Cpu} (f : AfterFirst c s) : (prepared s).ms = none := (prepare_effect s f.live).live
 
 theorem second_output_pointer {s : Cpu} (f : AfterFirst c s) :
-    (calledSecond c s).regs.get .rbx = c.cpu.regs.get .rdi := by
+    (calledSecond c s).regs.get .rbx = c.cpu.regs.get .rsi := by
   rw [calledSecond, transfer_reg _ _ _ _ (by decide), (prepare_effect s f.live).output, f.destination]
 
 theorem second_low_parity {s : Cpu} (f : AfterFirst c s) :

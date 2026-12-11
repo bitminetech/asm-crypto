@@ -38,7 +38,7 @@ theorem native_path : ∃ middle beforeTail firstSign secondSign, Path c middle 
   have values := second_returns ready a b start mid
   have selected := emit_result values
   obtain ⟨_, suffix, result, rfl⟩ := tail_native beforeTail selected
-    (fun _ seen _ access p byte => emit_grants values seen access p byte) values.ip (saved_value ready a b selected)
+    (fun _ seen _ access p byte => emit_grants values seen access p byte) values.live b.statusCode values.ip (saved_value ready a b selected)
   have path := beforeTail.append suffix
   exact ⟨s, t, firstSign, secondSign, ⟨firstPoint, secondPoint, firstTrace, secondTrace, ready, values, selected, result,
     by simpa only [events, List.append_assoc] using path⟩⟩
@@ -49,7 +49,7 @@ theorem observation_count (code : List Instr) (s : Cpu) : (observations code s).
   | cons i rest ih => simp only [observations, rangeEvents, List.length_cons, ih]
 
 def stepBound : Nat := beforeFirst.length + 1 + beforeSecond.length + 1 + emit.length + (returnCode 56 4).length +
-  2 * Crypto.BlsFpCanonical.X86_64.stepBound
+  2 * Crypto.BlsFpCanonical.X86_64.StandardCall.stepBound
 
 theorem Path.length_le {s t : Cpu} {firstSign secondSign : List Event} (path : Path c s t firstSign secondSign) :
     (events c s t firstSign secondSign).length ≤ stepBound := by

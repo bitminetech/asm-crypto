@@ -7,7 +7,7 @@ open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU Access memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.Poly1305.RISCV64 (Op Replay)
-open Crypto.BlsFpCanonical.RISCV64 (permission_frame)
+open Crypto.BlsFpCanonical.RISCV64.StandardCall (permission_frame)
 open Crypto.BlsFp2SignBit.RISCV64 (replay_permissions replay_outside)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 
@@ -64,20 +64,29 @@ theorem LinkedRun.allowed {base : Addr} (c : Invocation base) {s t : CPU} {event
     exact allowed_append (part.borrowed_accesses initial) (ih (permission_frame part initial))
   | flag pc _ ih => exact allowed_append (flag_allowed c pc) (ih initial)
 
-theorem LinkedRun.to_sail {base : Addr} {c : Invocation base} {env : c.Environment}
+
+private theorem allowed_first {scope : BorrowScope} {a b : List (List Access)}
+    (h : Allowed scope (a ++ b)) : Allowed scope a :=
+  fun e he => h e (List.mem_append_left _ he)
+
+private theorem allowed_rest {scope : BorrowScope} {a b : List (List Access)}
+    (h : Allowed scope (a ++ b)) : Allowed scope b :=
+  fun e he => h e (List.mem_append_right _ he)
+
+theorem LinkedRun.to_sail {base : Addr} {c : AmbientInvocation base} {env : c.Environment}
     {s t actual : CPU} {machine : Machine} {events : List (List Access)}
-    (run : LinkedRun base s events t) (start : ScheduleState env s actual machine) (tick : Nat) :
-    ∃ out m, SailRun env.schedule tick machine actual events m out ∧
-      ScheduleState env t out m ∧ Allowed (scope base c.cpu) events := by
+    (run : LinkedRun base s events t) (start : ScheduleState env s actual machine) (tick : Nat)
+    (permitted : Allowed (scope base c.cpu) events) :
+    ∃ out m, SailRun env.schedule tick machine actual events m out ∧ ScheduleState env t out m := by
   induction run generalizing actual machine tick with
-  | done => exact ⟨_, _, .nil _ _ _, start, by simp [Allowed]⟩
+  | done => exact ⟨_, _, .nil _ _ _, start⟩
   | @segment s t u image ops head rest poly proof tail ih =>
-    obtain ⟨mid, next, ran, middle, one⟩ := schedule_fragment start image poly proof tick
-    obtain ⟨out, m, exit, final, two⟩ := ih middle (tick + head.length)
-    exact ⟨out, m, ran.append exit, final, allowed_append one two⟩
+    obtain ⟨mid, next, ran, middle⟩ := schedule_fragment start image poly proof tick (allowed_first permitted)
+    obtain ⟨out, m, exit, final⟩ := ih middle (tick + head.length) (allowed_rest permitted)
+    exact ⟨out, m, ran.append exit, final⟩
   | @flag s out tail pc rest ih =>
-    obtain ⟨mid, next, ran, middle, one⟩ := schedule_flag start pc tick
-    obtain ⟨final, m, exit, last, two⟩ := ih middle (tick + (flagEvents s).length)
-    exact ⟨final, m, ran.append exit, last, allowed_append one two⟩
+    obtain ⟨mid, next, ran, middle⟩ := schedule_flag start pc tick (allowed_first permitted)
+    obtain ⟨final, m, exit, last⟩ := ih middle (tick + (flagEvents s).length) (allowed_rest permitted)
+    exact ⟨final, m, ran.append exit, last⟩
 
 end Crypto.BlsFp2Sgn0.RISCV64

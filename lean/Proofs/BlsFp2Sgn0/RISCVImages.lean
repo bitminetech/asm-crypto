@@ -2,6 +2,8 @@ import Proofs.BlsFp2Sgn0.RISCVProjection
 import Proofs.BlsFp2Sgn0.RISCVEntry
 
 namespace Crypto.BlsFp2Sgn0.RISCV64
+set_option maxRecDepth 20000
+set_option maxHeartbeats 4000000
 
 open Crypto.RISCV64 (Addr)
 open Crypto.RISCV64.SailPort
@@ -18,7 +20,7 @@ theorem flag_extent : byteLength flagBytes = 4 := by decide +kernel
 
 inductive Image
   | beforeFlag | flag | afterFlag
-  | canonical (image : Crypto.BlsFpCanonical.RISCV64.Image)
+  | canonical (image : Crypto.BlsFpCanonical.RISCV64.StandardCall.Image)
 
 def Image.bytes : Image → List (Array UInt8)
   | .beforeFlag => prefixBytes
@@ -44,8 +46,8 @@ theorem Image.valid (image : Image) (poly : image.poly) :
   | flag => exact poly.elim
   | canonical child =>
     cases child
-    · exact Crypto.BlsFpCanonical.RISCV64.wrapper_valid
-    · exact Crypto.BlsFpMul.RISCV64.operand_forms
+    · exact Crypto.BlsFpCanonical.RISCV64.StandardCall.wrapper_valid
+    · exact Crypto.BlsFpMul.RISCV64.StandardCall.operand_forms
 
 private theorem legacy_exists {image : Image} (poly : image.poly) {i : Nat} (inside : i < image.bytes.length) :
     ∃ op, decodeChunk image.bytes[i]! = some op := by
@@ -88,8 +90,8 @@ theorem Image.certificate (image : Image) (poly : image.poly) (m : Machine) (i :
     simpa only [ChunkImageDecodeAt, Image.bytes, chunk] using check
   | canonical child =>
     cases child
-    · exact Crypto.BlsFpCanonical.RISCV64.wrapper_certificate m i profile inside
-    · exact Crypto.BlsFpMul.RISCV64.sail_certificate m i profile inside
+    · exact Crypto.BlsFpCanonical.RISCV64.StandardCall.wrapper_certificate m i profile inside
+    · exact Crypto.BlsFpMul.RISCV64.StandardCall.sail_certificate m i profile inside
 
 def coreOps (ops : List ExtendedOp) : List Op := ops.filterMap fun
   | .core op => some op
