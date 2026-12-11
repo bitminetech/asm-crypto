@@ -1037,6 +1037,19 @@ class BlsNegProfilesProof(Proof):
         return claims
 
 
+def check_bls_g1_in_subgroup_artifacts(build, nm, root):
+    from check_bls_g1_in_subgroup_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_G1_IN_SUBGROUP = BlsNegProfilesProof(
+    "bls-g1-in-subgroup", "BlsG1InSubgroup", "docs/reference/bls12-381.md",
+    ("crypto_bls_g1_in_subgroup",), check_bls_g1_in_subgroup_artifacts, KECCAK.targets,
+    module="BlsG1InSubgroupEqual", review_name="bls-g1-in-subgroup",
+    result_functions=BLS_FP_NEG.result_functions,
+)
+
+
 def check_bls_g2_neg_artifacts(build, nm, root):
     from check_bls_g2_neg_linked_images import check
     baseline = check(build, nm, root)
@@ -2391,6 +2404,8 @@ KZG_BIT_REVERSAL = Proof(
 def expected_statement(proof=HMAC):
     if proof.name == "bls-fp6-neg":
         return (ROOT / "tests/runner/lean/ExpectedBlsFp6NegStandard.lean").read_text()
+    if proof.name == "bls-g1-in-subgroup":
+        return (ROOT / "tests/runner/lean/ExpectedBlsG1InSubgroup.lean").read_text()
     if proof.name == "bls-g2-neg":
         return (ROOT / "tests/runner/lean/ExpectedBlsG2Neg.lean").read_text()
     if proof.name == "bls-fp2-neg":
@@ -2768,12 +2783,12 @@ def evidence(root, build, output, proof=HMAC):
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -2991,6 +3006,7 @@ def main():
     selection.add_argument("--ed25519-fe-sub", dest="proof", action="store_const", const=ED25519_FE_SUB)
     selection.add_argument("--bls-g1-neg", dest="proof", action="store_const", const=BLS_G1_NEG)
     selection.add_argument("--bls-g1-mul", dest="proof", action="store_const", const=BLS_G1_MUL)
+    selection.add_argument("--bls-g1-in-subgroup", dest="proof", action="store_const", const=BLS_G1_IN_SUBGROUP)
     selection.add_argument("--bls-g1-uncompress", dest="proof", action="store_const", const=BLS_G1_UNCOMPRESS)
     selection.add_argument("--bls-g1-double", dest="proof", action="store_const", const=BLS_G1_DOUBLE)
     selection.add_argument("--bls-g1-add", dest="proof", action="store_const", const=BLS_G1_ADD)
@@ -3167,7 +3183,7 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg"} else []
+            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
             result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)
