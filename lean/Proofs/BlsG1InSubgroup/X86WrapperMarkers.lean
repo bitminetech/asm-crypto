@@ -84,4 +84,18 @@ theorem compare_marker (s : Cpu) (live : s.ms = none) (finite : Bool)
 #print axioms product_marker
 #print axioms compare_marker
 
+theorem input_marker_frame (s : Cpu) (live : s.ms = none) :
+    let out := execute inputMarkers s
+    out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 7#64 ∧
+      ∀ r : GPR, r ≠ .r12 → out.regs.get r = s.regs.get r := by
+  have effect := (marker_effect s live .r12 false 4).2
+  simpa only [BitVec.add_assoc] using effect
+
+theorem product_marker_frame (s : Cpu) (live : s.ms = none) :
+    let out := execute productMarkers s
+    out.mem = s.mem ∧ out.ms = none ∧ out.rip = s.rip + 7#64 ∧
+      ∀ r : GPR, r ≠ .r13 → out.regs.get r = s.regs.get r := by
+  have effect := (marker_effect s live .r13 true 4).2
+  simpa only [BitVec.add_assoc] using effect
+
 end Crypto.BlsG1InSubgroup.X86_64
