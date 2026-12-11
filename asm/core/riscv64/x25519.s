@@ -99,7 +99,7 @@
 .endm
 
 .macro FSUB d, a, b
-    OP      crypto_x25519_sub, \d, \a, \b
+    OP      crypto_x25519_sub, \a, \b, \d
 .endm
 
 /* crypto_x25519_cswap(sp + a, sp + b, mask s1). */
@@ -519,24 +519,27 @@ LOCAL_FUNCTION crypto_x25519_mul_a24
     ret
 END_FUNCTION crypto_x25519_mul_a24
 
+    .2byte  0x6194                         # A24 compressed return fetch parcel
+
 /*
- * crypto_x25519_sub(result, a, b): a - b mod p, below 2^256. A leaf:
- * the difference a3 to a6, the borrow t4.
+ * crypto_x25519_sub(a, b, result) -> CRYPTO_OK: a - b mod p, below 2^256. A leaf:
+ * the difference a3 to a6, the borrow t4. Eight-byte alignment gives
+ * A24 its fetch parcel and preserves the subsequent leaf placements.
  */
-LOCAL_FUNCTION crypto_x25519_sub
+LOCAL_FUNCTION crypto_x25519_sub, 3
     UNWIND_END_PROLOGUE
-    ld      a3, 0(a1)
-    ld      a4, 8(a1)
-    ld      a5, 16(a1)
-    ld      a6, 24(a1)
+    ld      a3, 0(a0)
+    ld      a4, 8(a0)
+    ld      a5, 16(a0)
+    ld      a6, 24(a0)
     li      t4, 0
-    ld      t0, 0(a2)
-    SUBB    a3, t0, t4
-    ld      t0, 8(a2)
+    ld      a0, 0(a1)
+    SUBB    a3, a0, t4
+    ld      t0, 8(a1)
     SUBB    a4, t0, t4
-    ld      t0, 16(a2)
+    ld      t0, 16(a1)
     SUBB    a5, t0, t4
-    ld      t0, 24(a2)
+    ld      t0, 24(a1)
     SUBB    a6, t0, t4
     .rept 2
     neg     t4, t4                          # a borrow of 2^256 = 38
@@ -550,12 +553,15 @@ LOCAL_FUNCTION crypto_x25519_sub
     sltu    t4, a6, t0
     sub     a6, a6, t0
     .endr
-    sd      a3, 0(a0)
-    sd      a4, 8(a0)
-    sd      a5, 16(a0)
-    sd      a6, 24(a0)
+    sd      a3, 0(a2)
+    sd      a4, 8(a2)
+    sd      a5, 16(a2)
+    sd      a6, 24(a2)
+    li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_x25519_sub
+
+    .2byte  0x0001                         # Subtraction compressed return fetch parcel
 
 /*
  * crypto_x25519_cswap(a, b, mask): swaps the 32 bytes at a and b when mask

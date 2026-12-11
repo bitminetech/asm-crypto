@@ -8,12 +8,12 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hmac_equal import ED25519_FE_SUB, X25519_SUB, expected_statement, source_digest
+from hmac_equal import ED25519_FE_SUB, X25519_SUB, evidence, expected_statement, source_digest
 from tick_tables import ISAS, table
 
 
 REGISTRATIONS = (
-    ("x25519_sub_equal", X25519_SUB, "1300", "crypto_x25519", "crypto_x25519_add", "x25519_sub_claims"),
+    ("x25519_sub_equal", X25519_SUB, "0100", "crypto_x25519", "crypto_x25519_add", "x25519_sub_claims"),
     ("ed25519_fe_sub_equal", ED25519_FE_SUB, "0100", "crypto_ed25519_public_key", "crypto_ed25519_fe_add",
      "ed25519_fe_sub_claims"),
 )
@@ -34,8 +34,7 @@ class Curve25519SubRegistrationTests(unittest.TestCase):
                     "linux-arm64", "linux-riscv64", "linux-x86_64", "macos-arm64",
                     "macos-x86_64", "windows-arm64", "windows-x86_64",
                 }
-                if proof is ED25519_FE_SUB:
-                    expected_targets |= {target + "-sha" for target in expected_targets if target != "linux-riscv64"}
+                expected_targets |= {target + "-sha" for target in expected_targets if target != "linux-riscv64"}
                 self.assertEqual(set(proof.claims), expected_targets)
                 self.assertEqual(targets["linux-riscv64"]["compressed_return_fetch_suffix_hex"], suffix)
                 for target in targets.values():
@@ -79,6 +78,38 @@ class Curve25519SubRegistrationTests(unittest.TestCase):
                 doc.write_text(head + heading + tail.replace("| ARM64 | ✅ | ✅ | ✅ |  |",
                                                              "| ARM64 | ✅ | ✅ | ✅ | ✅ |", 1))
                 self.assertEqual(source_digest(root, doc, proof), original)
+
+
+    def test_x25519_subtraction_requires_fresh_audits(self):
+        proof = X25519_SUB
+        names = sorted(proof.theorems)
+        rv = next(name for name in names if ".RISCV64." in name)
+        approved = "propext, Quot.sound, Classical.choice"
+        axioms = "".join(f"AXIOMS PASS {name}: [{approved}]\n" for name in names)
+        sail = f"SAIL CLAIM PASS {rv}\n"
+        header = "Replaying 1 audited declarations and their dependencies in a fresh kernel\n"
+        kernel = "".join(f"{header}KERNEL PASS {name}\n" for name in names)
+        cases = [
+            (axioms, kernel, "Sail claim audit differs"),
+            (axioms + sail, None, "x25519-sub-kernel.log"),
+            (axioms + sail, kernel.replace(header, ""), "must contain one run for each ISA"),
+            (axioms + sail, kernel.replace(f"KERNEL PASS {rv}\n", ""), "fresh kernel replay differs"),
+            (axioms.replace(approved, "propext, sorryAx") + sail, kernel, "unapproved set"),
+        ]
+        with TemporaryDirectory() as directory:
+            out = Path(directory)
+            kernel_log = out / "x25519-sub-kernel.log"
+            for audit, replay, reason in cases:
+                with self.subTest(reason=reason):
+                    (out / "x25519-sub-axioms.log").write_text(audit)
+                    if replay is None:
+                        kernel_log.unlink(missing_ok=True)
+                        with self.assertRaisesRegex(FileNotFoundError, reason):
+                            evidence(ROOT, out, out, proof)
+                    else:
+                        kernel_log.write_text(replay)
+                        with self.assertRaisesRegex(ValueError, reason):
+                            evidence(ROOT, out, out, proof)
 
 
 if __name__ == "__main__":

@@ -661,10 +661,10 @@ jobs:
           name: ed25519-fe-freeze-equal-checked
           path: checked/checked-equal-ed25519-fe-freeze.json
 
-      - name: Validate X25519 field subtraction on the seven targets
+      - name: Validate X25519 field subtraction on thirteen linked profiles
         if: >-
           matrix.shard == 0 &&
-          ((vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'curve25519-sub-proofs')))
+          ((vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-sub-proofs')))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.X25519_SUB_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 }}
@@ -675,14 +675,14 @@ jobs:
           fi
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-sub-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-sub \
-            --candidate candidate --evidence proof-downloads/curve25519-sub-proof-checks --build build \
+            --candidate candidate --evidence proof-downloads/x25519-sub-proof-checks --build build \
             --trusted-manifest "$RUNNER_TEMP/x25519-sub-expected.json" \
             --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
             --output checked/checked-equal-x25519-sub.json
       - name: Publish X25519 field subtraction technical receipt
         if: >-
           matrix.shard == 0 &&
-          ((vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'curve25519-sub-proofs')))
+          ((vars.X25519_SUB_EXPECTED_MANIFEST_B64 != '' || vars.X25519_SUB_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-sub-proofs')))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: x25519-sub-equal-checked

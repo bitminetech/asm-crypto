@@ -80,7 +80,7 @@
 .endm
 
 .macro FSUB d, a, b
-    OP      crypto_x25519_sub, \d, \a, \b
+    OP      crypto_x25519_sub, \a, \b, \d
 .endm
 
 /* crypto_x25519_cswap(sp + a, sp + b, mask x19). */
@@ -426,22 +426,21 @@ LOCAL_FUNCTION crypto_x25519_add
 END_FUNCTION crypto_x25519_add
 
 /*
- * crypto_x25519_sub(result, a, b): a - b mod p, below 2^256. A leaf:
+ * crypto_x25519_sub(a, b, result) -> CRYPTO_OK: a - b mod p, below 2^256. A leaf:
  * the difference x3 to x6, b x7 to x10, the fold x11.
  */
 LOCAL_FUNCTION crypto_x25519_sub
     UNWIND_END_PROLOGUE
-    ldp     x3, x4, [x1]
-    ldp     x5, x6, [x1, #16]
-    ldp     x7, x8, [x2]
-    ldp     x9, x10, [x2, #16]
+    ldp     x3, x4, [x0]
+    ldp     x5, x6, [x0, #16]
+    ldp     x7, x8, [x1]
+    ldp     x9, x10, [x1, #16]
     subs    x3, x3, x7
     sbcs    x4, x4, x8
     sbcs    x5, x5, x9
     sbcs    x6, x6, x10
-    cset    x11, lo                         /* a borrow of 2^256 = 38 */
-    mov     x12, #38
-    mul     x11, x11, x12
+    mov     x12, #38                        /* a borrow of 2^256 = 38 */
+    csel    x11, x12, xzr, lo
     subs    x3, x3, x11
     sbcs    x4, x4, xzr
     sbcs    x5, x5, xzr
@@ -449,8 +448,9 @@ LOCAL_FUNCTION crypto_x25519_sub
     cset    x11, lo
     mul     x11, x11, x12
     sub     x3, x3, x11
-    stp     x3, x4, [x0]
-    stp     x5, x6, [x0, #16]
+    stp     x3, x4, [x2]
+    stp     x5, x6, [x2, #16]
+    mov     x0, #CRYPTO_OK
     ret
 END_FUNCTION crypto_x25519_sub
 

@@ -23,7 +23,7 @@
  * | crypto_x25519_invert    | L0   | result, a          | docs/reference/x25519.md | crypto_x25519_mul |
  * | crypto_x25519_mul       | L0   | result, a, b       | docs/reference/x25519.md | none          |
  * | crypto_x25519_add       | L0   | a, b, result       | docs/reference/x25519.md | none          |
- * | crypto_x25519_sub       | L0   | result, a, b       | docs/reference/x25519.md | none          |
+ * | crypto_x25519_sub       | L0   | a, b, result       | docs/reference/x25519.md | none          |
  * | crypto_x25519_mul_a24   | L0   | result, a          | docs/reference/x25519.md | none          |
  * | crypto_x25519_cswap     | L0   | a, b, mask         | docs/reference/x25519.md | none          |
  */

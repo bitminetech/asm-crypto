@@ -48,7 +48,7 @@ HARNESS = r"""
 #include <stdio.h>
 #include <string.h>
 
-extern uint64_t crypto_x25519_add(const uint64_t *, const uint64_t *, uint64_t *);
+extern uint64_t X25519_LEAF(const uint64_t *, const uint64_t *, uint64_t *);
 struct abi_ctx {
     uint64_t fn, arg[5], paint, status, fault, stack, scratch[4], more[2];
 };
@@ -69,7 +69,7 @@ int main(void) {
         memcpy(before, in, sizeof(in));
 
         struct abi_ctx ctx = {
-            .fn = (uintptr_t)crypto_x25519_add,
+            .fn = (uintptr_t)X25519_LEAF,
             .arg = {(uintptr_t)in, (uintptr_t)(in + test->offset), (uintptr_t)(out + 1)},
             .paint = 4096
         };
@@ -85,21 +85,20 @@ int main(void) {
         if (ctx.stack > peak)
             peak = ctx.stack;
     }
-    printf("PASS %zu direct X25519 addition cases, max stack=%llu\n",
+    printf("PASS %zu direct X25519 OPERATION cases, max stack=%llu\n",
            sizeof(tests) / sizeof(tests[0]), (unsigned long long)peak);
 }
 """
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", type=Path, default=ROOT / "build")
-    args = parser.parse_args()
-    rows = ",\n".join(vectors())
+def run_cases(build, leaf, operation, cases):
+    rows = ",\n".join(cases)
+    harness = (HARNESS.replace("X25519_LEAF", leaf)
+               .replace("OPERATION", operation).replace("ROWS", rows))
     for isa, (target, flags, emulator, stack) in TARGETS.items():
         profiles = ("",) if isa == "riscv64" else ("", "-sha")
         for suffix in profiles:
-            directory = args.build / f"linux-{isa}"
+            directory = build / f"linux-{isa}"
             archive = (directory / f"libasm-crypto{suffix}.a").resolve()
             with tempfile.TemporaryDirectory() as tmp:
                 tmp = Path(tmp)
@@ -107,9 +106,9 @@ def main():
                 obj.write_bytes(subprocess.check_output(["llvm-ar", "p", archive, obj.name]))
                 if obj.read_bytes() != (directory / obj.name).read_bytes():
                     raise ValueError(f"{archive}: member differs from the checked object")
-                globalize_elf_symbol(obj, LEAF)
+                globalize_elf_symbol(obj, leaf)
                 source = tmp / "test.c"
-                source.write_text(HARNESS.replace("ROWS", rows).replace("STACK_BYTES", str(stack)))
+                source.write_text(harness.replace("STACK_BYTES", str(stack)))
                 test = tmp / "test"
                 abi = ROOT / f"tests/runner/abi_{isa}.s"
                 subprocess.run([
@@ -119,6 +118,13 @@ def main():
                 ], check=True)
                 print(f"linux-{isa}{suffix}", flush=True)
                 subprocess.run([*emulator, test], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", type=Path, default=ROOT / "build")
+    args = parser.parse_args()
+    run_cases(args.build, LEAF, "addition", vectors())
 
 
 if __name__ == "__main__":

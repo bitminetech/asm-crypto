@@ -77,7 +77,7 @@
 .endm
 
 .macro FSUB d, a, b
-    OP      crypto_x25519_sub, \d, \a, \b
+    OP      crypto_x25519_sub, \a, \b, \d
 .endm
 
 /* crypto_x25519_cswap(rsp + a, rsp + b, mask rbx). */
@@ -477,19 +477,19 @@ LOCAL_FUNCTION crypto_x25519_add
 END_FUNCTION crypto_x25519_add
 
 /*
- * crypto_x25519_sub(result, a, b): a - b mod p, below 2^256. A leaf:
+ * crypto_x25519_sub(a, b, result) -> CRYPTO_OK: a - b mod p, below 2^256. A leaf:
  * the difference r8 to r11.
  */
 LOCAL_FUNCTION crypto_x25519_sub
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
-    sub     (%rdx), %r8
-    sbb     8(%rdx), %r9
-    sbb     16(%rdx), %r10
-    sbb     24(%rdx), %r11
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
+    sub     (%rsi), %r8
+    sbb     8(%rsi), %r9
+    sbb     16(%rsi), %r10
+    sbb     24(%rsi), %r11
     sbb     %rax, %rax                      /* a borrow of 2^256 = 38 */
     and     $38, %eax
     sub     %rax, %r8
@@ -499,10 +499,11 @@ LOCAL_FUNCTION crypto_x25519_sub
     sbb     %rax, %rax
     and     $38, %eax
     sub     %rax, %r8
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
+    mov     %r8, (%rdx)
+    mov     %r9, 8(%rdx)
+    mov     %r10, 16(%rdx)
+    mov     %r11, 24(%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_x25519_sub
 

@@ -515,9 +515,6 @@ RECIPES = {
         "tests/runner/lean/CheckChaCha20.lean",
     ),
     "curve25519-sub": (
-        "Proofs.Curve25519Sub",
-        "tests/runner/lean/Curve25519SubVectors.lean",
-        "tests/runner/lean/CheckCurve25519Sub.lean",
         "lean/Proofs/Ed25519SubEqual.lean",
         "tests/runner/lean/CheckEd25519FeSub.lean",
         "tests/runner/lean/CheckEd25519SubRFC.lean",
@@ -638,7 +635,6 @@ PROOF_JOBS = {
     "secp256k1-mod-mul": "p256-mod-mul",
     "secp256k1-mod-pow": "p256-mod-pow",
     "secp256k1-mod-sub": "modular-sub",
-    "x25519-sub": "curve25519-sub",
 }
 RUNNER_NAMES = {
     "ctr": "aes128_ctr",
