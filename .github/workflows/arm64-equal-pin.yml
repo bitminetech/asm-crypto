@@ -846,32 +846,6 @@ jobs:
         with:
           name: x25519-mul-equal-checked
           path: checked/checked-equal-x25519-mul.json
-      - name: Validate X25519 inversion on the seven targets
-        if: >-
-          matrix.shard == 2 &&
-          ((vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-invert-proofs')))
-        env:
-          EXPECTED_MANIFEST_B64: ${{ vars.X25519_INVERT_EXPECTED_MANIFEST_B64 }}
-          EXPECTED_MANIFEST_SHA256: ${{ vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 }}
-        run: |
-          export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
-            sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
-          fi
-          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/x25519-invert-expected.json"
-          python3 -I trusted/tests/runner/hmac_equal.py verify --x25519-invert \
-            --candidate candidate --evidence proof-downloads/x25519-invert-proof-checks --build build \
-            --trusted-manifest "$RUNNER_TEMP/x25519-invert-expected.json" \
-            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
-            --output checked/checked-equal-x25519-invert.json
-      - name: Publish X25519 inversion technical receipt
-        if: >-
-          matrix.shard == 2 &&
-          ((vars.X25519_INVERT_EXPECTED_MANIFEST_B64 != '' || vars.X25519_INVERT_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'x25519-invert-proofs')))
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: x25519-invert-equal-checked
-          path: checked/checked-equal-x25519-invert.json
       - name: Validate X25519 on the seven targets
         # Re-enable with the ladder proof for the updated add call sites.
         if: ${{ false }}

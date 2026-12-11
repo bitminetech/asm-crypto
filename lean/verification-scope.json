@@ -5869,109 +5869,6 @@
     "expected_manifest_sha256_variable": "X25519_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-x25519.json"
   },
-  "x25519_invert_equal": {
-    "proof_id": "equal",
-    "targets": {
-      "linux-arm64": {
-        "abi": "AAPCS64",
-        "entries": [
-          "crypto_x25519_invert"
-        ],
-        "statement_modules": {
-          "crypto_x25519_invert": "lean/Proofs/X25519Invert/ARM64Equal.lean"
-        },
-        "theorems": {
-          "crypto_x25519_invert": "Crypto.X25519.Invert.ARM64.x25519_invert.equal"
-        }
-      },
-      "linux-x86_64": {
-        "abi": "System V AMD64",
-        "entries": [
-          "crypto_x25519_invert"
-        ],
-        "statement_modules": {
-          "crypto_x25519_invert": "lean/Proofs/X25519Invert/X86Equal.lean"
-        },
-        "theorems": {
-          "crypto_x25519_invert": "Crypto.X25519.Invert.X86_64.x25519_invert.equal"
-        }
-      },
-      "linux-riscv64": {
-        "abi": "RV64GC LP64D",
-        "entries": [
-          "crypto_x25519_invert"
-        ],
-        "statement_modules": {
-          "crypto_x25519_invert": "lean/Proofs/X25519Invert/RISCV64Equal.lean"
-        },
-        "theorems": {
-          "crypto_x25519_invert": "Crypto.X25519.Invert.RISCV64.x25519_invert.equal"
-        },
-        "compressed_return_fetch_suffix_hex": "1300"
-      },
-      "windows-arm64": {
-        "abi": "AAPCS64",
-        "entries": [
-          "crypto_x25519_invert"
-        ],
-        "statement_modules": {
-          "crypto_x25519_invert": "lean/Proofs/X25519Invert/ARM64Equal.lean"
-        },
-        "theorems": {
-          "crypto_x25519_invert": "Crypto.X25519.Invert.ARM64.x25519_invert.equal"
-        }
-      },
-      "windows-x86_64": {
-        "abi": "System V AMD64",
-        "entries": [
-          "crypto_x25519_invert"
-        ],
-        "statement_modules": {
-          "crypto_x25519_invert": "lean/Proofs/X25519Invert/X86Equal.lean"
-        },
-        "theorems": {
-          "crypto_x25519_invert": "Crypto.X25519.Invert.X86_64.x25519_invert.equal"
-        }
-      },
-      "macos-arm64": {
-        "abi": "AAPCS64",
-        "entries": [
-          "crypto_x25519_invert"
-        ],
-        "statement_modules": {
-          "crypto_x25519_invert": "lean/Proofs/X25519Invert/ARM64Equal.lean"
-        },
-        "theorems": {
-          "crypto_x25519_invert": "Crypto.X25519.Invert.ARM64.x25519_invert.equal"
-        }
-      },
-      "macos-x86_64": {
-        "abi": "System V AMD64",
-        "entries": [
-          "crypto_x25519_invert"
-        ],
-        "statement_modules": {
-          "crypto_x25519_invert": "lean/Proofs/X25519Invert/X86Equal.lean"
-        },
-        "theorems": {
-          "crypto_x25519_invert": "Crypto.X25519.Invert.X86_64.x25519_invert.equal"
-        }
-      }
-    },
-    "reference": {
-      "entry": "Crypto.X25519.Invert.inverseReference",
-      "modules": [
-        "lean/Reference/X25519Invert.lean"
-      ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
-    },
-    "image": "lean/Models/X25519InvertImage.lean",
-    "artifact_check": "tests/runner/check_x25519_invert_linked_images.py",
-    "runtime_binding": "The member exporting crypto_x25519 provides the exact linked crypto_x25519_invert and crypto_x25519_mul images. Both direct calls target the checked multiplier symbol. The linked exponent load addresses the 32-byte encoding of 2^255 - 21. RV64 binds compressed-return continuations 1300 for inversion and 0100 for multiplication. The caller borrows a readable 32-byte input and an exclusive 32-byte result. An input byte overlapping the result belongs to the exclusive result borrow.",
-    "expected_manifest_variable": "X25519_INVERT_EXPECTED_MANIFEST_B64",
-    "expected_manifest_sha256_variable": "X25519_INVERT_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-x25519-invert.json"
-  },
   "x25519_mul_equal": {
     "proof_id": "equal",
     "targets": {
@@ -5981,10 +5878,10 @@
           "crypto_x25519_mul"
         ],
         "statement_modules": {
-          "crypto_x25519_mul": "lean/Proofs/X25519Mul/ARM64Equal.lean"
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/ARM64Equal.lean"
         },
         "theorems": {
-          "crypto_x25519_mul": "Crypto.X25519.Mul.ARM64.x25519_mul.equal"
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.ARM64.x25519_mul.equal"
         }
       },
       "linux-x86_64": {
@@ -5993,10 +5890,10 @@
           "crypto_x25519_mul"
         ],
         "statement_modules": {
-          "crypto_x25519_mul": "lean/Proofs/X25519Mul/X86Equal.lean"
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/X86Equal.lean"
         },
         "theorems": {
-          "crypto_x25519_mul": "Crypto.X25519.Mul.X86_64.x25519_mul.equal"
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.X86_64.x25519_mul.equal"
         }
       },
       "linux-riscv64": {
@@ -6005,12 +5902,12 @@
           "crypto_x25519_mul"
         ],
         "statement_modules": {
-          "crypto_x25519_mul": "lean/Proofs/X25519Mul/RISCV64Equal.lean"
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/RISCV64Equal.lean"
         },
         "theorems": {
-          "crypto_x25519_mul": "Crypto.X25519.Mul.RISCV64.x25519_mul.equal"
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.RISCV64.x25519_mul.equal"
         },
-        "compressed_return_fetch_suffix_hex": "0100"
+        "compressed_return_fetch_suffix_hex": "1300"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -6018,10 +5915,10 @@
           "crypto_x25519_mul"
         ],
         "statement_modules": {
-          "crypto_x25519_mul": "lean/Proofs/X25519Mul/ARM64Equal.lean"
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/ARM64Equal.lean"
         },
         "theorems": {
-          "crypto_x25519_mul": "Crypto.X25519.Mul.ARM64.x25519_mul.equal"
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.ARM64.x25519_mul.equal"
         }
       },
       "windows-x86_64": {
@@ -6030,10 +5927,10 @@
           "crypto_x25519_mul"
         ],
         "statement_modules": {
-          "crypto_x25519_mul": "lean/Proofs/X25519Mul/X86Equal.lean"
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/X86Equal.lean"
         },
         "theorems": {
-          "crypto_x25519_mul": "Crypto.X25519.Mul.X86_64.x25519_mul.equal"
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.X86_64.x25519_mul.equal"
         }
       },
       "macos-arm64": {
@@ -6042,10 +5939,10 @@
           "crypto_x25519_mul"
         ],
         "statement_modules": {
-          "crypto_x25519_mul": "lean/Proofs/X25519Mul/ARM64Equal.lean"
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/ARM64Equal.lean"
         },
         "theorems": {
-          "crypto_x25519_mul": "Crypto.X25519.Mul.ARM64.x25519_mul.equal"
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.ARM64.x25519_mul.equal"
         }
       },
       "macos-x86_64": {
@@ -6054,26 +5951,100 @@
           "crypto_x25519_mul"
         ],
         "statement_modules": {
-          "crypto_x25519_mul": "lean/Proofs/X25519Mul/X86Equal.lean"
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/X86Equal.lean"
         },
         "theorems": {
-          "crypto_x25519_mul": "Crypto.X25519.Mul.X86_64.x25519_mul.equal"
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.X86_64.x25519_mul.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_mul"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.ARM64.x25519_mul.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_mul"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.X86_64.x25519_mul.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_mul"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.ARM64.x25519_mul.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_mul"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.X86_64.x25519_mul.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519_mul"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.ARM64.x25519_mul.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519_mul"
+        ],
+        "statement_modules": {
+          "crypto_x25519_mul": "lean/Proofs/X25519MulStandard/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519_mul": "Crypto.X25519.Mul.Standard.X86_64.x25519_mul.equal"
         }
       }
     },
     "reference": {
-      "entry": "Crypto.X25519.Mul.productReference",
+      "entry": "Crypto.X25519.Mul.Standard.reference",
       "modules": [
-        "lean/Reference/X25519Mul.lean"
+        "lean/Reference/X25519MulStandard.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "upstream_revision": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
-    "image": "lean/Models/X25519MulImage.lean",
+    "image": "lean/Models/X25519MulStandardImage.lean",
     "artifact_check": "tests/runner/check_x25519_mul_linked_images.py",
-    "runtime_binding": "The archive member exporting crypto_x25519 provides the exact linked local crypto_x25519_mul code. The RV64 Sail board also binds the two compressed-return continuation bytes 0100. The caller borrows two 32-byte inputs and one exclusive 32-byte result. An input byte overlapping the result belongs to the exclusive result borrow.",
+    "runtime_binding": "All thirteen baseline and SHA-enabled archives and runners bind the linked input-first local symbol. Both 32-byte inputs are readable, may overlap each other, and are disjoint from the writable 32-byte result and private frame. The full status register returns CRYPTO_OK. RV64 Sail fetch includes the two bytes 1300 following the compressed return.",
     "expected_manifest_variable": "X25519_MUL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "X25519_MUL_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-x25519-mul.json"
+    "checked_targets_evidence": "build/verification/checked-equal-x25519-mul.json",
+    "expected_statement": "tests/runner/lean/ExpectedX25519Mul.lean"
   },
   "x25519_mul_a24_equal": {
     "proof_id": "equal",

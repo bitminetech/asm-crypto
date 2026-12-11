@@ -91,7 +91,7 @@
 .endm
 
 .macro FMUL d, a, b
-    OP      crypto_x25519_mul, \d, \a, \b
+    OP      crypto_x25519_mul, \a, \b, \d
 .endm
 
 .macro FADD d, a, b
@@ -229,8 +229,8 @@ FUNCTION crypto_x25519
     FADD    X_T, X_DA, X_CB                 # x3 = (DA + CB)^2
     FMUL    X_X3, X_T, X_T
     FSUB    X_T, X_DA, X_CB                 # z3 = x1 * (DA - CB)^2
-    FMUL    X_T, X_T, X_T
-    FMUL    X_Z3, X_X1, X_T
+    FMUL    X_C, X_T, X_T
+    FMUL    X_Z3, X_X1, X_C
     FMUL    X_X2, X_AA, X_BB                # x2 = AA * BB
     addi    a1, sp, X_T                     # z2 = E * (AA + a24 * E)
     addi    a0, sp, X_E
@@ -245,11 +245,11 @@ FUNCTION crypto_x25519
     addi    a0, sp, X_T                     # x2 / z2
     addi    a1, sp, X_Z2
     call    crypto_x25519_invert
-    FMUL    X_T, X_X2, X_T
-    ld      a3, X_T(sp)                     # reduce below p, then check for zero
-    ld      a4, X_T+8(sp)
-    ld      a5, X_T+16(sp)
-    ld      a6, X_T+24(sp)
+    FMUL    X_D, X_X2, X_T
+    ld      a3, X_D(sp)                     # reduce below p, then check for zero
+    ld      a4, X_D+8(sp)
+    ld      a5, X_D+16(sp)
+    ld      a6, X_D+24(sp)
     .rept 2
     srli    t0, a6, 63                      # fold bit 255: 2^255 = 19
     slli    a6, a6, 1
@@ -294,20 +294,13 @@ END_FUNCTION crypto_x25519
 
 /*
  * crypto_x25519_invert(result, a): a^(p - 2), by squaring and multiplying
- * from bit 254 down. The exponent is public. s1 result, s2 bit.
- * a at sp, the running value at sp + 32.
+ * from bit 254 down. The exponent is public. s1 result, s2 bit, s3 a.
+ * The square is at sp, the running value at sp + 32.
  */
 LOCAL_FUNCTION crypto_x25519_invert
     ENTER   64
     mv      s1, a0
-    ld      t0, 0(a1)
-    sd      t0, 0(sp)
-    ld      t0, 8(a1)
-    sd      t0, 8(sp)
-    ld      t0, 16(a1)
-    sd      t0, 16(sp)
-    ld      t0, 24(a1)
-    sd      t0, 24(sp)
+    mv      s3, a1
     li      t0, 1
     sd      t0, 32(sp)
     sd      zero, 40(sp)
@@ -316,7 +309,7 @@ LOCAL_FUNCTION crypto_x25519_invert
     li      s2, 254
 1:  addi    a0, sp, 32
     addi    a1, sp, 32
-    addi    a2, sp, 32
+    mv      a2, sp
     call    crypto_x25519_mul
     srli    t0, s2, 6                       # bit t of p - 2
     slli    t0, t0, 3
@@ -326,11 +319,20 @@ LOCAL_FUNCTION crypto_x25519_invert
     srl     t1, t1, s2
     andi    t1, t1, 1
     beqz    t1, 2f
-    addi    a0, sp, 32
-    addi    a1, sp, 32
-    mv      a2, sp
+    mv      a0, sp
+    mv      a1, s3
+    addi    a2, sp, 32
     call    crypto_x25519_mul
-2:  addi    s2, s2, -1
+    j       3f
+2:  ld      t0, 0(sp)
+    sd      t0, 32(sp)
+    ld      t0, 8(sp)
+    sd      t0, 40(sp)
+    ld      t0, 16(sp)
+    sd      t0, 48(sp)
+    ld      t0, 24(sp)
+    sd      t0, 56(sp)
+3:  addi    s2, s2, -1
     bgez    s2, 1b
     ld      t0, 32(sp)
     sd      t0, 0(s1)
@@ -415,52 +417,52 @@ END_FUNCTION crypto_x25519_invert
     sltu    t0, a6, t0
     mul     t0, t0, a7
     add     a3, a3, t0                      # no carry: the sum wrapped, so it is small
-    sd      a3, 0(a0)
-    sd      a4, 8(a0)
-    sd      a5, 16(a0)
-    sd      a6, 24(a0)
+    sd      a3, 0(a2)
+    sd      a4, 8(a2)
+    sd      a5, 16(a2)
+    sd      a6, 24(a2)
 .endm
 
 /*
- * crypto_x25519_mul(result, a, b): a * b mod p, below 2^256, for a, b below
- * 2^256. result may be a or b. A leaf: a a3 to a6, b a7, a1, a2, t3, the
+ * crypto_x25519_mul(a, b, result) -> CRYPTO_OK. The result is a * b mod p
+ * represented below 2^256 and disjoint from the inputs. A leaf: a a3 to a6, b a7, a1, a2, t3, the
  * column t4 to t6. The 8-limb product at sp.
  */
 LOCAL_FUNCTION crypto_x25519_mul
     addi    sp, sp, -64
     UNWIND_ALLOC 64
     UNWIND_END_PROLOGUE
-    ld      a3, 0(a1)
-    ld      a4, 8(a1)
-    ld      a5, 16(a1)
-    ld      a6, 24(a1)
-    ld      a7, 0(a2)
-    ld      t3, 24(a2)
-    ld      a1, 8(a2)
-    ld      a2, 16(a2)
+    ld      a3, 0(a0)
+    ld      a4, 8(a0)
+    ld      a5, 16(a0)
+    ld      a6, 24(a0)
+    ld      a7, 0(a1)
+    ld      t3, 24(a1)
+    ld      a0, 8(a1)
+    ld      a1, 16(a1)
     li      t4, 0
     li      t5, 0
     li      t6, 0
     MULACC  a3, a7
     COLUMN  0
-    MULACC  a3, a1
+    MULACC  a3, a0
     MULACC  a4, a7
     COLUMN  8
-    MULACC  a3, a2
-    MULACC  a4, a1
+    MULACC  a3, a1
+    MULACC  a4, a0
     MULACC  a5, a7
     COLUMN  16
     MULACC  a3, t3
-    MULACC  a4, a2
-    MULACC  a5, a1
+    MULACC  a4, a1
+    MULACC  a5, a0
     MULACC  a6, a7
     COLUMN  24
     MULACC  a4, t3
-    MULACC  a5, a2
-    MULACC  a6, a1
+    MULACC  a5, a1
+    MULACC  a6, a0
     COLUMN  32
     MULACC  a5, t3
-    MULACC  a6, a2
+    MULACC  a6, a1
     COLUMN  40
     MULACC  a6, t3
     sd      t4, 48(sp)
@@ -470,6 +472,7 @@ LOCAL_FUNCTION crypto_x25519_mul
     addi    sp, sp, 64
     UNWIND_FREE 64
     UNWIND_END_EPILOGUE
+    li      a0, CRYPTO_OK
     ret
 END_FUNCTION crypto_x25519_mul
 

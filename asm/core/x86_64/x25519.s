@@ -69,7 +69,7 @@
 .endm
 
 .macro FMUL d, a, b
-    OP      crypto_x25519_mul, \d, \a, \b
+    OP      crypto_x25519_mul, \a, \b, \d
 .endm
 
 .macro FADD d, a, b
@@ -193,8 +193,8 @@ FUNCTION crypto_x25519
     FADD    X_T, X_DA, X_CB                 /* x3 = (DA + CB)^2 */
     FMUL    X_X3, X_T, X_T
     FSUB    X_T, X_DA, X_CB                 /* z3 = x1 * (DA - CB)^2 */
-    FMUL    X_T, X_T, X_T
-    FMUL    X_Z3, X_X1, X_T
+    FMUL    X_C, X_T, X_T
+    FMUL    X_Z3, X_X1, X_C
     FMUL    X_X2, X_AA, X_BB                /* x2 = AA * BB */
     lea     X_T(%rsp), %rsi                 /* z2 = E * (AA + a24 * E) */
     lea     X_E(%rsp), %rdi
@@ -210,11 +210,11 @@ FUNCTION crypto_x25519
     lea     X_T(%rsp), %rdi                 /* x2 / z2 */
     lea     X_Z2(%rsp), %rsi
     call    crypto_x25519_invert
-    FMUL    X_T, X_X2, X_T
-    mov     X_T(%rsp), %r8                  /* reduce below p, then check for zero */
-    mov     X_T+8(%rsp), %r9
-    mov     X_T+16(%rsp), %r10
-    mov     X_T+24(%rsp), %r11
+    FMUL    X_D, X_X2, X_T
+    mov     X_D(%rsp), %r8                  /* reduce below p, then check for zero */
+    mov     X_D+8(%rsp), %r9
+    mov     X_D+16(%rsp), %r10
+    mov     X_D+24(%rsp), %r11
     FOLD255
     FOLD255
     mov     %r8, %rax                       /* v + 19 reaches 2^255 when v >= p */
@@ -246,20 +246,13 @@ END_FUNCTION crypto_x25519
 
 /*
  * crypto_x25519_invert(result, a): a^(p - 2), by squaring and multiplying
- * from bit 254 down. The exponent is public. rbx result, r12 bit.
- * a at rsp, the running value at rsp + 32.
+ * from bit 254 down. The exponent is public. rbx result, r12 bit, r13 a.
+ * The square is at rsp, the running value at rsp + 32.
  */
 LOCAL_FUNCTION crypto_x25519_invert
     ENTER   72
     mov     %rdi, %rbx
-    mov     (%rsi), %rax
-    mov     %rax, (%rsp)
-    mov     8(%rsi), %rax
-    mov     %rax, 8(%rsp)
-    mov     16(%rsi), %rax
-    mov     %rax, 16(%rsp)
-    mov     24(%rsi), %rax
-    mov     %rax, 24(%rsp)
+    mov     %rsi, %r13
     movq    $1, 32(%rsp)
     movq    $0, 40(%rsp)
     movq    $0, 48(%rsp)
@@ -267,7 +260,7 @@ LOCAL_FUNCTION crypto_x25519_invert
     mov     $254, %r12d
 1:  lea     32(%rsp), %rdi
     lea     32(%rsp), %rsi
-    lea     32(%rsp), %rdx
+    mov     %rsp, %rdx
     call    crypto_x25519_mul
     mov     %r12, %rax                      /* bit t of p - 2 */
     shr     $6, %rax
@@ -277,11 +270,20 @@ LOCAL_FUNCTION crypto_x25519_invert
     shr     %cl, %rax
     test    $1, %al
     jz      2f
-    lea     32(%rsp), %rdi
-    lea     32(%rsp), %rsi
-    mov     %rsp, %rdx
+    mov     %rsp, %rdi
+    mov     %r13, %rsi
+    lea     32(%rsp), %rdx
     call    crypto_x25519_mul
-2:  sub     $1, %r12
+    jmp     3f
+2:  mov     (%rsp), %rax
+    mov     %rax, 32(%rsp)
+    mov     8(%rsp), %rax
+    mov     %rax, 40(%rsp)
+    mov     16(%rsp), %rax
+    mov     %rax, 48(%rsp)
+    mov     24(%rsp), %rax
+    mov     %rax, 56(%rsp)
+3:  sub     $1, %r12
     jge     1b
     mov     32(%rsp), %rax
     mov     %rax, (%rbx)
@@ -362,15 +364,16 @@ END_FUNCTION crypto_x25519_invert
 .endm
 
 /*
- * crypto_x25519_mul(result, a, b): a * b mod p, below 2^256, for a, b below
- * 2^256. result may be a or b. A leaf: b at rcx, the column r8 to r10.
+ * crypto_x25519_mul(a, b, result) -> CRYPTO_OK. The result is a * b mod p
+ * represented below 2^256 and disjoint from the inputs. A leaf: b at rcx, the column r8 to r10.
  * The 8-limb product at rsp.
  */
 LOCAL_FUNCTION crypto_x25519_mul
     sub     $72, %rsp
     UNWIND_ALLOC 72
     UNWIND_END_PROLOGUE
-    mov     %rdx, %rcx
+    mov     %rdi, %rcx
+    mov     %rdx, %rdi
     xor     %r8d, %r8d
     xor     %r9d, %r9d
     xor     %r10d, %r10d
@@ -403,6 +406,7 @@ LOCAL_FUNCTION crypto_x25519_mul
     add     $72, %rsp
     UNWIND_FREE 72
     UNWIND_END_EPILOGUE
+    xor     %eax, %eax
     ret
 END_FUNCTION crypto_x25519_mul
 

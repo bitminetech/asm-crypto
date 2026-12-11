@@ -72,7 +72,7 @@
 .endm
 
 .macro FMUL d, a, b
-    OP      crypto_x25519_mul, \d, \a, \b
+    OP      crypto_x25519_mul, \a, \b, \d
 .endm
 
 .macro FADD d, a, b
@@ -164,8 +164,8 @@ FUNCTION crypto_x25519
     FADD    X_T, X_DA, X_CB                 /* x3 = (DA + CB)^2 */
     FMUL    X_X3, X_T, X_T
     FSUB    X_T, X_DA, X_CB                 /* z3 = x1 * (DA - CB)^2 */
-    FMUL    X_T, X_T, X_T
-    FMUL    X_Z3, X_X1, X_T
+    FMUL    X_C, X_T, X_T
+    FMUL    X_Z3, X_X1, X_C
     FMUL    X_X2, X_AA, X_BB                /* x2 = AA * BB */
     add     x1, sp, #X_T                    /* z2 = E * (AA + a24 * E) */
     add     x0, sp, #X_E
@@ -180,9 +180,9 @@ FUNCTION crypto_x25519
     add     x0, sp, #X_T                    /* x2 / z2 */
     add     x1, sp, #X_Z2
     bl      crypto_x25519_invert
-    FMUL    X_T, X_X2, X_T
-    ldp     x9, x10, [sp, #X_T]             /* reduce below p, then check for zero */
-    ldp     x11, x12, [sp, #X_T + 16]
+    FMUL    X_D, X_X2, X_T
+    ldp     x9, x10, [sp, #X_D]             /* reduce below p, then check for zero */
+    ldp     x11, x12, [sp, #X_D + 16]
     .rept 2
     lsr     x13, x12, #63                   /* fold bit 255: 2^255 = 19 */
     and     x12, x12, #0x7FFFFFFFFFFFFFFF
@@ -217,33 +217,35 @@ END_FUNCTION crypto_x25519
 /*
  * crypto_x25519_invert(result, a): a^(p - 2), by squaring and multiplying
  * from bit 254 down. The exponent is public. x19 result, x20 bit,
- * x21 the exponent limb. a at sp, the running value at sp + 32.
+ * x21 a. The square is at sp, the running value at sp + 32.
  */
 LOCAL_FUNCTION crypto_x25519_invert
     ENTER   0, 64
     mov     x19, x0
-    ldp     x9, x10, [x1]
-    ldp     x11, x12, [x1, #16]
-    stp     x9, x10, [sp]
-    stp     x11, x12, [sp, #16]
+    mov     x21, x1
     mov     x9, #1
     stp     x9, xzr, [sp, #32]
     stp     xzr, xzr, [sp, #48]
     mov     x20, #254
 1:  add     x0, sp, #32
     add     x1, sp, #32
-    add     x2, sp, #32
+    mov     x2, sp
     bl      crypto_x25519_mul
     adr     x9, 300f                        /* p - 2 */
     lsr     x10, x20, #6
     ldr     x9, [x9, x10, lsl #3]
     lsr     x9, x9, x20
     tbz     x9, #0, 2f
-    add     x0, sp, #32
-    add     x1, sp, #32
-    mov     x2, sp
+    mov     x0, sp
+    mov     x1, x21
+    add     x2, sp, #32
     bl      crypto_x25519_mul
-2:  subs    x20, x20, #1
+    b       3f
+2:  ldp     x9, x10, [sp]
+    ldp     x11, x12, [sp, #16]
+    stp     x9, x10, [sp, #32]
+    stp     x11, x12, [sp, #48]
+3:  subs    x20, x20, #1
     b.ge    1b
     ldp     x9, x10, [sp, #32]
     ldp     x11, x12, [sp, #48]
@@ -305,23 +307,23 @@ END_FUNCTION crypto_x25519_invert
     cset    x10, hs
     mul     x10, x10, x17
     add     x3, x3, x10                     /* no carry: the sum wrapped, so it is small */
-    stp     x3, x4, [x0]
-    stp     x5, x6, [x0, #16]
+    stp     x3, x4, [x2]
+    stp     x5, x6, [x2, #16]
 .endm
 
 /*
- * crypto_x25519_mul(result, a, b): a * b mod p, below 2^256, for a, b below
- * 2^256. result may be a or b. A leaf: a x3 to x6, b x7 to x10, the column
+ * crypto_x25519_mul(a, b, result) -> CRYPTO_OK. The result is a * b mod p
+ * represented below 2^256 and disjoint from the inputs. A leaf: a x3 to x6, b x7 to x10, the column
  * x11 to x13, products x14, x15. The 8-limb product at sp.
  */
 LOCAL_FUNCTION crypto_x25519_mul
     sub     sp, sp, #64
     UNWIND_ALLOC 64
     UNWIND_END_PROLOGUE
-    ldp     x3, x4, [x1]
-    ldp     x5, x6, [x1, #16]
-    ldp     x7, x8, [x2]
-    ldp     x9, x10, [x2, #16]
+    ldp     x3, x4, [x0]
+    ldp     x5, x6, [x0, #16]
+    ldp     x7, x8, [x1]
+    ldp     x9, x10, [x1, #16]
     mov     x11, #0
     mov     x12, #0
     mov     x13, #0
@@ -357,6 +359,7 @@ LOCAL_FUNCTION crypto_x25519_mul
     add     sp, sp, #64
     UNWIND_FREE 64
     UNWIND_END_EPILOGUE
+    mov     x0, #CRYPTO_OK
     ret
 END_FUNCTION crypto_x25519_mul
 

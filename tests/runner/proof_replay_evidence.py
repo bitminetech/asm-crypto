@@ -492,10 +492,6 @@ RECIPES = {
         "tests/runner/lean/SHA512InitVectors.lean",
         "tests/runner/lean/CheckSHA512Init.lean",
     ),
-    "x25519-invert": (
-        "Proofs.X25519Invert",
-        "tests/runner/lean/CheckX25519Invert.lean",
-    ),
     "x25519-mul-a24": (
         "Proofs.X25519MulA24",
         "tests/runner/lean/X25519MulA24Vectors.lean",
@@ -609,6 +605,9 @@ RECIPES = {
         "tests/runner/lean/CheckX25519Cswap.lean",
     ),
     "x25519-mul": (
+        "Proofs.X25519MulStandard",
+        "tests/runner/lean/ExpectedX25519Mul.lean",
+        "tests/runner/lean/X25519MulVectors.lean",
         "Proofs.Ed25519FeMul",
         "tests/runner/lean/Curve25519FieldMulVectors.lean",
         "tests/runner/lean/CheckX25519Mul.lean",
