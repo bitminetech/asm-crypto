@@ -134,13 +134,13 @@ theorem swap_body_keeps_grants (s : Arm64.State) (swap : Bool) (access : FieldAc
   have finish : PairResult first 16 swap second :=
     Crypto.X25519Cswap.ARM64.swapPair_effect first 16 swap
       (pair_access first (pair_keeps_access start access) 2 (by decide)) (start.mask.trans mask)
-  have ret (t : Arm64.State) : runDecoded [.ret .lr] t = t.setPC (t.readReg64 .lr) := by
-    simp only [runDecoded]
+  have ret (t : Arm64.State) : (runDecoded Crypto.X25519Cswap.ARM64.returnCode t).mem = t.mem := by
+    simp only [Crypto.X25519Cswap.ARM64.returnCode, runDecoded]
     rfl
-  have done : Crypto.X25519Cswap.ARM64.execute s = second.setPC (second.readReg64 .lr) := by
+  have done : (Crypto.X25519Cswap.ARM64.execute s).mem = second.mem := by
     unfold Crypto.X25519Cswap.ARM64.execute Crypto.X25519Cswap.ARM64.code
     rw [run_append, run_append, ret]
-  simp only [done, mem_set_pc]
+  simp only [done]
   exact ⟨fun p n was => pair_keeps_reads finish p n (pair_keeps_reads start p n was),
     fun p n => (pair_keeps_writes finish p n).trans (pair_keeps_writes start p n)⟩
 

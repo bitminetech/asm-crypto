@@ -9,17 +9,17 @@ structure Arguments where
   swapMask : Bool
 
 def workArguments : Work → Arguments
-  | .add dest left right => ⟨.add, [dest, left, right], false⟩
-  | .sub dest left right => ⟨.sub, [dest, left, right], false⟩
-  | .mul dest left right => ⟨.mul, [dest, left, right], false⟩
-  | .scale dest input => ⟨.mulA24, [dest, input], false⟩
+  | .add dest left right => ⟨.add, [left, right, dest], false⟩
+  | .sub dest left right => ⟨.sub, [left, right, dest], false⟩
+  | .mul dest left right => ⟨.mul, [left, right, dest], false⟩
+  | .scale dest input => ⟨.mulA24, [input, dest], false⟩
 
 def swapArguments : List Arguments :=
   [⟨.cswap, [.x2, .x3], true⟩, ⟨.cswap, [.z2, .z3], true⟩]
 
 def argumentPlan : List Arguments :=
   swapArguments ++ workSchedule.map workArguments ++ swapArguments ++
-    [⟨.invert, [.temp, .z2], false⟩, workArguments (.mul .temp .x2 .temp)]
+    [⟨.invert, [.z2, .temp], false⟩, workArguments (.mul .d .x2 .temp)]
 
 theorem argument_count : argumentPlan.length = 24 := by decide +kernel
 
@@ -33,7 +33,7 @@ inductive ArgumentShape : Arguments → Prop where
 
 private theorem work_shape (job : Work) : ArgumentShape (workArguments job) := by
   cases job
-  case scale dest input => exact .two dest input
+  case scale dest input => exact .two input dest
   all_goals exact .three _ _ _
 
 theorem arguments_shape (i : Fin 24) : ArgumentShape (argumentsAt i) := by

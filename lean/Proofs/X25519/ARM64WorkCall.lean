@@ -4,7 +4,7 @@ namespace Crypto.X25519.Ladder.ARM64
 
 open Crypto.ARM64.Imported
 open Crypto.Poly1305.ARM64 (Replay localInstruction)
-open Crypto.X25519.Mul.ARM64 (StackRead StackWrite scratch)
+open Crypto.X25519.Mul.Standard.ARM64 (StackRead StackWrite scratch)
 open Crypto.AES128CTR.ARM64 (RegisterFrame nativeSaved)
 
 theorem allWorkLocal (job : Work) : (WorkCode job).all localInstruction = true := by

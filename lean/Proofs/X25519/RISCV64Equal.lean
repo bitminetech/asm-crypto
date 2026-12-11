@@ -62,7 +62,7 @@ def specification : BorrowedNative where
   Event := List Access
   Call := Invocation
   Environment := Invocation.Env
-  Profile := fun _ => Unit
+  Profile := fun _ => (List Access) → Nat
   scope := fun {base} c => scopeOf base c.cpu
   accesses e := e.map memoryEvent
   environmentAccess env := env.event
@@ -70,7 +70,7 @@ def specification : BorrowedNative where
   result := Result
   stepBound := fun _ => instructionBound
   scheduled := Invocation.executed
-  costed := fun call env _ events out cost => call.executed env events out ∧ cost = events.length
+  costed := fun call env weight events out cost => call.executed env events out ∧ cost = (events.map weight).sum
   samePublic := Invocation.publiclyAgrees
 
 namespace x25519
@@ -87,13 +87,13 @@ theorem equal : Stateless.Equal requirements := by
     intro e present access member
     obtain ⟨a, inside, rfl⟩ := List.mem_map.mp member
     exact native.borrowed c.permissions e present a inside
-  · intro base a b envA envB same _
+  · intro base a b envA envB same weight
     obtain ⟨_, _, events, nativeA, nativeB, resultA, resultB, _⟩ := boundary_paired a b same
     obtain ⟨outA, runA, _⟩ := scheduled_result a envA nativeA resultA
     obtain ⟨outB, runB, _⟩ := scheduled_result b envB nativeB resultB
-    exact ⟨outA, outB, events, events.length, ⟨runA, rfl⟩, ⟨runB, rfl⟩⟩
+    exact ⟨outA, outB, events, (events.map weight).sum, ⟨runA, rfl⟩, ⟨runB, rfl⟩⟩
   · intro _
-    exact ()
+    exact fun _ => 1
   · intro base call env profile events out cost run
     exact run.1
 

@@ -63,11 +63,17 @@ theorem BeforeOutput.epilogue {base : Val} {c : Invocation base} {s : Cpu}
   rw [pc, ready.pc, BitVec.add_assoc]
   rfl
 
+private theorem outcome_observed_count (ops : List Instr) (s : Cpu) :
+    (Crypto.X25519.Mul.X86_64.publicEvents ops s).length = ops.length := by
+  induction ops generalizing s with
+  | nil => rfl
+  | cons i tail ih => simp only [Crypto.X25519.Mul.X86_64.publicEvents, List.length_cons, ih]
+
 private theorem outcome_event_count (s : Cpu) : (outputEvents s).length ≤ 11 := by
   by_cases zero : (execute computeProbe s).flags.zf = true
-  · simp only [outputEvents, if_pos zero, List.length_append, observed_count, List.length_cons, List.length_nil]
+  · simp only [outputEvents, if_pos zero, List.length_append, outcome_observed_count, List.length_cons, List.length_nil]
     decide +kernel
-  · simp only [outputEvents, if_neg zero, List.length_append, observed_count, List.length_cons, List.length_nil]
+  · simp only [outputEvents, if_neg zero, List.length_append, outcome_observed_count, List.length_cons, List.length_nil]
     decide +kernel
 
 set_option maxRecDepth 8192 in

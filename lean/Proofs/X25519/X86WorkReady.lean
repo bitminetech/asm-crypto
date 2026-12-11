@@ -96,7 +96,7 @@ def executeWork (i : Fin 24) (job : Work) (s : Cpu) : Cpu := execute (WorkProgra
 def WorkReplay (base : Val) (authority : Authority) (job : Work) (s : Cpu)
     (events : List Crypto.X86_64.Event) (out : Cpu) : Prop :=
   match job with
-  | .add .. => Crypto.X25519.Add.X86_64.Replay (WorkImage job) (workAddress base job) authority
+  | .add .. => Crypto.Ed25519.Add.X86_64.Replay (WorkImage job) (workAddress base job) authority
       s (WorkProgram job) events out
   | .sub .. => Crypto.X25519.Add.X86_64.Replay (WorkImage job) (workAddress base job) authority
       s (WorkProgram job) events out
@@ -133,9 +133,9 @@ theorem invoke_work {base : Val} {authority : Authority} {s : Cpu} (i : Fin 24) 
     rw [target]
     have existsByte : 0 < byteLength (WorkImage job) := by
       cases job
-      · change 0 < byteLength Crypto.X25519.Add.x86Instructions; decide +kernel
-      · change 0 < byteLength Crypto.Curve25519Sub.X86_64.instructions; decide +kernel
-      · change 0 < byteLength Crypto.X25519.Mul.X86_64.instructions; decide +kernel
+      · change 0 < byteLength Crypto.Ed25519.Add.X86_64.instructions; decide +kernel
+      · change 0 < byteLength Crypto.Ed25519.Sub.X86_64.instructions; decide +kernel
+      · change 0 < byteLength Crypto.X25519.Mul.Standard.X86_64.instructions; decide +kernel
       · change 0 < byteLength Crypto.X25519.MulA24.X86_64.instructions; decide +kernel
     simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using (rights.code 0 existsByte).1
   have effect := call_effect i ready.live pc canonicalTarget
@@ -146,11 +146,11 @@ theorem invoke_work {base : Val} {authority : Authority} {s : Cpu} (i : Fin 24) 
   | add dst left right =>
     have result := work_add effect plan (ready.resume i)
     have access := ready.stack.add effect plan (target.symm ▸ rights)
-    exact ⟨result, Crypto.X25519.Add.X86_64.path native (target ▸ coded) effect.live (target ▸ access) rights.separate⟩
+    exact ⟨result, Crypto.Ed25519.Add.X86_64.path native (target ▸ coded) effect.live (target ▸ access) rights.separate⟩
   | sub dst left right =>
     have result := work_sub effect plan (ready.resume i)
     have access := ready.stack.sub effect plan (target.symm ▸ rights)
-    exact ⟨result, Crypto.Curve25519Sub.X86_64.path native (target ▸ coded) effect.live (target ▸ access) rights.separate⟩
+    exact ⟨result, Crypto.Ed25519.Sub.X86_64.path native (target ▸ coded) effect.live (target ▸ access) rights.separate⟩
   | scale dst input =>
     have result := work_scale effect plan (ready.resume i)
     have access := ready.stack.scale effect plan (target.symm ▸ rights)
@@ -160,8 +160,8 @@ theorem invoke_work {base : Val} {authority : Authority} {s : Cpu} (i : Fin 24) 
     obtain ⟨result, trace⟩ := work_multiply effect plan (ready.resume i) coded (target.symm ▸ rights)
       (ready.stack.multiply effect plan)
     refine ⟨result, ?_⟩
-    change ∃ events, Replay Crypto.X25519.Mul.X86_64.instructions
-      (workAddress base (.mul dst left right)) authority (called i s) Crypto.X25519.Mul.X86_64.program events _
+    change ∃ events, Replay Crypto.X25519.Mul.Standard.X86_64.instructions
+      (workAddress base (.mul dst left right)) authority (called i s) Crypto.X25519.Mul.Standard.X86_64.program events _
     rw [← target]
     exact trace
 

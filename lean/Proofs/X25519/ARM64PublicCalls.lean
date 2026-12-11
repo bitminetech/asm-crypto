@@ -6,7 +6,7 @@ namespace Crypto.X25519.Ladder.ARM64
 open Crypto.ARM64.Imported
 open Crypto.Poly1305.ARM64 (Replay checkStraightLine_permitted)
 open Crypto.AES128CTR.ARM64 (PublicRegisters replay_public checkPublicFragment needsFlags call_observation_public)
-open Crypto.X25519.Mul.ARM64 (mov)
+open Crypto.X25519.Mul.Standard.ARM64 (mov)
 
 def PairedReplay (base : BitVec 64) (s t outS outT : Arm64.State) : Prop :=
   ∃ events, LinkedReplay base s events outS ∧ LinkedReplay base t events outT
@@ -110,9 +110,9 @@ theorem InvokedWork.paired {base : BitVec 64} {i : Fin 24} {job : Work}
   have sameInput : PublicRegisters (leafArgs (.work job)) (callee i a) (callee i b) := x.call ▸ input
   have observed : eventsA = eventsB := by
     cases job
-    · exact Crypto.X25519.Add.ARM64.public_trace workA workB sameInput
-    · exact Crypto.Curve25519Sub.ARM64.public_trace workA workB sameInput
-    · exact Crypto.X25519.Mul.ARM64.public_trace workA workB sameInput
+    · exact Crypto.Ed25519.Add.ARM64.public_trace workA workB sameInput
+    · exact Crypto.Ed25519.Sub.ARM64.public_trace workA workB sameInput
+    · exact Crypto.X25519.Mul.Standard.ARM64.public_trace workA workB sameInput
     · exact Crypto.X25519.MulA24.ARM64.public_trace workA workB sameInput
   have work : PairedReplay base (callee i a) (callee i b) outS outT :=
     ⟨_, LinkedReplay.ofLocal workA (.field job) (allWorkLocal job),

@@ -46,7 +46,7 @@ private theorem inverse_fetched {base : Val} {scope : BorrowScope} {s : Cpu} {i 
     simpa only [atSite, Option.bind_some] using found
 
 private theorem inverses_share_multiply (base : Val) :
-    inverseBase base + BitVec.ofNat 64 multiplyOffset = workAddress base (.mul .temp .x2 .temp) := by
+    inverseBase base + BitVec.ofNat 64 multiplyOffset = workAddress base (.mul .d .x2 .temp) := by
   unfold inverseBase workAddress
   rw [BitVec.add_assoc]
   rfl
@@ -93,14 +93,14 @@ private theorem inverse_effect {s : Cpu} {i : Instr} {data : List DataAccess}
       Cpu.readOperand, Cpu.getReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, MemoryEffect.apply]
   | roundBranch shape =>
     subst i
-    exact local_effect (.scalar ⟨.branch .ge (-72#64), rfl⟩) live seen
+    exact local_effect (.scalar ⟨.branch .ge (-109#64), rfl⟩) live seen
 
 theorem of_inverse {base : Val} {scope : BorrowScope} {a : Authority} {s out : Cpu}
     {events : List Event} (run : LinkedReplay (inverseBase base) a s events out)
     (bodyHeld : ∀ j < byteLength Crypto.X25519.Invert.X86_64.instructions,
       scope.protected (inverseBase base + BitVec.ofNat 64 j))
     (mulHeld : ∀ j < byteLength mulInstructions,
-      scope.protected (workAddress base (.mul .temp .x2 .temp) + BitVec.ofNat 64 j)) :
+      scope.protected (workAddress base (.mul .d .x2 .temp) + BitVec.ofNat 64 j)) :
     NativeReplay base scope a s events out := by
   induction run with
   | nil => exact .nil _

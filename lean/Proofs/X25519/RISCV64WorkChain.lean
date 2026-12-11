@@ -18,9 +18,9 @@ def workPC (index : Nat) : Nat :=
 def executeWork (i : Fin 24) (job : Work) (s : CPU) : CPU :=
   let entered := called i s
   match job with
-  | .add .. => execute Crypto.X25519.Add.RISCV64.program entered
-  | .sub .. => execute Crypto.Curve25519Sub.RISCV64.program entered
-  | .mul .. => execute Crypto.X25519.Mul.RISCV64.program entered
+  | .add .. => execute Crypto.Ed25519.Add.RISCV64.program entered
+  | .sub .. => execute Crypto.Ed25519.Sub.RISCV64.program entered
+  | .mul .. => execute Crypto.X25519.Mul.Standard.RISCV64.program entered
   | .scale .. => execute Crypto.X25519.MulA24.RISCV64.program entered
 
 theorem even_resume {base : Addr} (i : Fin 24) (alignment : base.toNat % 2 = 0) :

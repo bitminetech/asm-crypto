@@ -58,15 +58,16 @@ theorem InverseCall.keeps_x2 {base : Val} {authority : Authority} {s out : Cpu}
 
 def finalProductSite : Fin 24 := 23
 
+set_option maxHeartbeats 2000000 in
 theorem final_product {base : Val} {authority : Authority} {s afterInverse : Cpu}
     (inverse : InverseCall base authority s afterInverse) (prep : CallEffect base inverseSite s)
     (before : WorkReady base authority s) (area : InverseArea authority (s.regs.get .rsp)) :
-    ∃ out, WorkResult base finalProductSite (.mul .temp .x2 .temp) afterInverse out ∧
-      (∃ events, WorkReplay base authority (.mul .temp .x2 .temp) (called finalProductSite afterInverse) events out) ∧
-      RepresentsProduct (fieldImage s .x2) (fieldImage afterInverse .temp) (fieldImage out .temp) :=
+    ∃ out, WorkResult base finalProductSite (.mul .d .x2 .temp) afterInverse out ∧
+      (∃ events, WorkReplay base authority (.mul .d .x2 .temp) (called finalProductSite afterInverse) events out) ∧
+      RepresentsProduct (fieldImage s .x2) (fieldImage afterInverse .temp) (fieldImage out .d) :=
   by
     have pc : afterInverse.rip = base + BitVec.ofNat 64 (prepareOffset finalProductSite) := inverse.pc
-    obtain ⟨ran, path⟩ := invoke_work finalProductSite (.mul .temp .x2 .temp) rfl pc (inverse.ready prep before)
+    obtain ⟨ran, path⟩ := invoke_work finalProductSite (.mul .d .x2 .temp) rfl pc (inverse.ready prep before)
     obtain ⟨bytes, field, memory⟩ := ran.output
     refine ⟨_, ran, path, ?_⟩
     rw [memory, ← inverse.keeps_x2 prep area]

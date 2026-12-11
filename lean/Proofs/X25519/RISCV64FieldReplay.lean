@@ -9,10 +9,10 @@ open Crypto.ARM64.Imported (allPerm_true_iff)
 open Crypto.X25519.Ladder.ARM64 (slot_valid different_slots)
 
 def fieldProgram : Work → List Crypto.Poly1305.RISCV64.Op
-  | .add .. => Crypto.X25519.Add.RISCV64.program
-  | .sub .. => Crypto.Curve25519Sub.RISCV64.program
+  | .add .. => Crypto.Ed25519.Add.RISCV64.program
+  | .sub .. => Crypto.Ed25519.Sub.RISCV64.program
   | .scale .. => Crypto.X25519.MulA24.RISCV64.program
-  | .mul .. => Crypto.X25519.Mul.RISCV64.program
+  | .mul .. => Crypto.X25519.Mul.Standard.RISCV64.program
 
 def fieldRoutine : Work → Routine
   | .add .. => .add
@@ -58,38 +58,39 @@ theorem call_field_native {base : Addr} {s : CPU} {i : Fin 24} {job : Work}
       (called i s) (fieldProgram job) trace (execute (fieldProgram job) (called i s)) := by
     cases job with
     | add dst lhs rhs =>
-      have a := call_leaf_grants (image := Crypto.X25519.Add.RISCV64.leftLeaf) area effect (image.rights .add) lhs dst (argument 1 lhs rfl) (argument 0 dst rfl) rfl rfl rfl
-      have b := call_leaf_grants (image := Crypto.X25519.Add.RISCV64.rightLeaf) area effect (image.rights .add) rhs dst (argument 2 rhs rfl) (argument 0 dst rfl) rfl rfl rfl
-      obtain ⟨_, _, _, path⟩ := Crypto.X25519.Add.RISCV64.path _ target (image.bytes .add) a b
+      have a := call_leaf_grants (image := Crypto.Ed25519.Add.RISCV64.leftLeaf) area effect (image.rights .add) lhs dst (argument 0 lhs rfl) (argument 2 dst rfl) rfl rfl rfl
+      have b := call_leaf_grants (image := Crypto.Ed25519.Add.RISCV64.rightLeaf) area effect (image.rights .add) rhs dst (argument 1 rhs rfl) (argument 2 dst rfl) rfl rfl rfl
+      obtain ⟨_, _, _, path⟩ := Crypto.Ed25519.Add.RISCV64.path _ target (image.bytes .add) a b
       exact ⟨_, path.full⟩
     | sub dst lhs rhs =>
-      have a := call_leaf_grants (image := Crypto.Curve25519Sub.RISCV64.leftLeaf) area effect (image.rights .sub) lhs dst (argument 1 lhs rfl) (argument 0 dst rfl) rfl rfl rfl
-      have b := call_leaf_grants (image := Crypto.Curve25519Sub.RISCV64.rightLeaf) area effect (image.rights .sub) rhs dst (argument 2 rhs rfl) (argument 0 dst rfl) rfl rfl rfl
-      obtain ⟨_, _, _, path⟩ := Crypto.Curve25519Sub.RISCV64.path _ target (image.bytes .sub) a b
+      have a := call_leaf_grants (image := Crypto.Ed25519.Sub.RISCV64.leftLeaf) area effect (image.rights .sub) lhs dst (argument 0 lhs rfl) (argument 2 dst rfl) rfl rfl rfl
+      have b := call_leaf_grants (image := Crypto.Ed25519.Sub.RISCV64.rightLeaf) area effect (image.rights .sub) rhs dst (argument 1 rhs rfl) (argument 2 dst rfl) rfl rfl rfl
+      obtain ⟨_, _, _, path⟩ := Crypto.Ed25519.Sub.RISCV64.path _ target (image.bytes .sub) a b
       exact ⟨_, path.full⟩
     | scale dst src =>
-      have a := call_leaf_grants (image := Crypto.X25519.MulA24.RISCV64.leaf) area effect (image.rights .mulA24) src dst (argument 1 src rfl) (argument 0 dst rfl) rfl rfl rfl
-      exact Crypto.X25519.MulA24.RISCV64.native_trace target (image.bytes .mulA24) a
+      have a := call_leaf_grants (image := Crypto.X25519.MulA24.RISCV64.leaf) area effect (image.rights .mulA24) src dst (argument 0 src rfl) (argument 1 dst rfl) rfl rfl rfl
+      obtain ⟨_, path⟩ := Crypto.X25519.MulA24.RISCV64.path target (image.bytes .mulA24) a
+      exact ⟨_, path.full⟩
     | mul dst lhs rhs =>
-      have dstPtr : (called i s).reg 10 = s.reg 2 + BitVec.ofNat 64 dst.offset := argument 0 dst rfl
-      have lhsPtr : (called i s).reg 11 = s.reg 2 + BitVec.ofNat 64 lhs.offset := argument 1 lhs rfl
-      have rhsPtr : (called i s).reg 12 = s.reg 2 + BitVec.ofNat 64 rhs.offset := argument 2 rhs rfl
-      have stack : Crypto.X25519.Mul.RISCV64.stackBase (called i s) =
+      have dstPtr : (called i s).reg 12 = s.reg 2 + BitVec.ofNat 64 dst.offset := argument 2 dst rfl
+      have lhsPtr : (called i s).reg 10 = s.reg 2 + BitVec.ofNat 64 lhs.offset := argument 0 lhs rfl
+      have rhsPtr : (called i s).reg 11 = s.reg 2 + BitVec.ofNat 64 rhs.offset := argument 1 rhs rfl
+      have stack : Crypto.X25519.Mul.Standard.RISCV64.stackBase (called i s) =
           (inverseArea (s.reg 2)).base + 176#64 := by
-        unfold Crypto.X25519.Mul.RISCV64.stackBase inverseArea
+        unfold Crypto.X25519.Mul.Standard.RISCV64.stackBase inverseArea
         rw [effect.stack]
         simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]
         rfl
       have aligned := area.aligned
-      have grants : Crypto.X25519.Mul.RISCV64.Grants (called i s) := by
+      have grants : Crypto.X25519.Mul.Standard.RISCV64.Grants (called i s) := by
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-        · change ((called i s).reg 11).toNat % 8 = 0 ∧ (called i s).mem.canRead ((called i s).reg 11) 32 = true
+        · change ((called i s).reg 10).toNat % 8 = 0 ∧ (called i s).mem.canRead ((called i s).reg 10) 32 = true
           rw [lhsPtr, effect.memory]
           exact ⟨area.slot_align lhs, area.slot_read lhs⟩
-        · change ((called i s).reg 12).toNat % 8 = 0 ∧ (called i s).mem.canRead ((called i s).reg 12) 32 = true
+        · change ((called i s).reg 11).toNat % 8 = 0 ∧ (called i s).mem.canRead ((called i s).reg 11) 32 = true
           rw [rhsPtr, effect.memory]
           exact ⟨area.slot_align rhs, area.slot_read rhs⟩
-        · unfold Crypto.X25519.Mul.RISCV64.stackBase
+        · unfold Crypto.X25519.Mul.Standard.RISCV64.stackBase
           rw [effect.stack, BitVec.toNat_sub]
           change (2^64 - 64 + (s.reg 2).toNat) % 2^64 % 8 = 0
           omega
@@ -97,10 +98,10 @@ theorem call_field_native {base : Addr} {s : CPU} {i : Fin 24} {job : Work}
           exact area.local_read 176 64 (by decide)
         · rw [stack, effect.memory]
           exact area.local_write 176 64 (by decide)
-        · change ((called i s).reg 10).toNat % 8 = 0 ∧ (called i s).mem.canWrite ((called i s).reg 10) 32 = true
+        · change ((called i s).reg 12).toNat % 8 = 0 ∧ (called i s).mem.canWrite ((called i s).reg 12) 32 = true
           rw [dstPtr, effect.memory]
           exact ⟨area.slot_align dst, area.slot_write dst⟩
-      exact Crypto.X25519.Mul.RISCV64.native_trace _ target (image.bytes .mul) (image.rights .mul) grants
+      exact Crypto.X25519.Mul.Standard.RISCV64.native_trace _ target (image.bytes .mul) (image.rights .mul) grants
   obtain ⟨_, run⟩ := actual
   have decoder : (Image.leaf (fieldRoutine job)).decode = fun bytes =>
       (Crypto.Poly1305.RISCV64.decodeChunk bytes).map (fun op => .core (.core op)) := by cases job <;> rfl

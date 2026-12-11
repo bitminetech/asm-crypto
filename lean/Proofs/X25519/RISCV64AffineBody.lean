@@ -68,7 +68,7 @@ theorem InverseCall.keeps_outside {base : Addr} {s out : CPU} (ran : InverseCall
     rw [show (called inverseSite s).reg 2#5 = s.reg 2 from effect.stack, BitVec.add_zero]
   have dest : resultRegion (called inverseSite s) = regionSlice (inverseArea (s.reg 2)) 720 32 := by
     unfold resultRegion regionSlice inverseArea
-    have ptr : (called inverseSite s).reg 10#5 = s.reg 2 + 480#64 := effect.arguments 0 .temp rfl
+    have ptr : (called inverseSite s).reg 11#5 = s.reg 2 + 480#64 := effect.arguments 1 .temp rfl
     rw [ptr, BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
   have untouched := ran.native.outside p
@@ -80,8 +80,8 @@ structure AffineBody (base : Addr) (s out : CPU) (scalar u : FieldElement) : Pro
   parts : ∃ ladder swapped inverted product last,
     LoopRun base (decodeScalar scalar) 254 false s last ladder ∧
       SwapPair base 20 21 last (finalMask.step ladder) swapped ∧ InverseCall base swapped inverted ∧
-      WorkResult base finalMulSite (.mul .temp .x2 .temp) inverted product ∧
-      product = executeWork finalMulSite (.mul .temp .x2 .temp) inverted ∧ out = reduceProduct product
+      WorkResult base finalMulSite (.mul .d .x2 .temp) inverted product ∧
+      product = executeWork finalMulSite (.mul .d .x2 .temp) inverted ∧ out = reduceProduct product
   coordinate : ofLE (outputWords out).bytes = sharedCoordinate scalar u
   pc : out.pc = base + 616#64
   stack : out.reg 2 = s.reg 2
@@ -107,13 +107,13 @@ theorem affine_body {base : Addr} {s : CPU} {scalar u : FieldElement} (align : b
   have swapArea := loopArea.keep swapPath swapSP
   obtain ⟨inverted, _, inverse, invPath⟩ := final_inverse_replayed swapPC align swapImages swapArea
     (table_after (loopPath.append swapPath) table)
-  let product := executeWork finalMulSite (.mul .temp .x2 .temp) inverted
+  let product := executeWork finalMulSite (.mul .d .x2 .temp) inverted
   obtain ⟨mul, mulValue⟩ := final_product inverse swapPC even swapArea
   have quotient : RepresentsInverse ((fieldImage ladder).swap last .z2) (fieldImage inverted .temp) := by
     rw [← swappedFields]
     exact inverse.value
   have multiply : Crypto.X25519.Mul.RepresentsProduct ((fieldImage ladder).swap last .x2)
-      (fieldImage inverted .temp) (fieldImage product .temp) := by
+      (fieldImage inverted .temp) (fieldImage product .d) := by
     rw [← swappedFields]
     exact mulValue
   have projected := loop.refines
@@ -144,7 +144,7 @@ theorem affine_body {base : Addr} {s : CPU} {scalar u : FieldElement} (align : b
       rw [maskStack] at hi
       exact loopOutside (area_slot_contains loopArea j p hi)
     rw [mem]
-    exact (mul.frame p (invArea.outside_slot p .temp invOutside) (invArea.outside_scratch p invOutside)).trans
+    exact (mul.frame p (invArea.outside_slot p .d invOutside) (invArea.outside_scratch p invOutside)).trans
       ((inverse.keeps_outside swapPC swapArea p swapOutside).trans (afterSwap.trans fields))
 
 end Crypto.X25519.Ladder.RISCV64

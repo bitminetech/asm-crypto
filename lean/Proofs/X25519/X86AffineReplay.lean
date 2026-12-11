@@ -55,12 +55,12 @@ theorem InverseCall.events_agree {base : Val} {a b : Authority} {s t outA outB :
     (left : InverseCall base a s outA) (right : InverseCall base b t outB)
     (stack : s.regs.get .rsp = t.regs.get .rsp) :
     boundaryEvents (called inverseSite s) = boundaryEvents (called inverseSite t) := by
-  have arg0 : (argumentsAt inverseSite).localSlots[0]? = some .temp := rfl
-  have arg1 : (argumentsAt inverseSite).localSlots[1]? = some .z2 := rfl
+  have arg0 : (argumentsAt inverseSite).localSlots[1]? = some .temp := rfl
+  have arg1 : (argumentsAt inverseSite).localSlots[0]? = some .z2 := rfl
   have pc := left.entry.nativePC.trans right.entry.nativePC.symm
   have sp := left.entry.same_stack right.entry stack
-  have input := left.entry.same_argument right.entry stack 1 .z2 arg1
-  have output := left.entry.same_argument right.entry stack 0 .temp arg0
+  have input := left.entry.same_argument right.entry stack 0 .z2 arg1
+  have output := left.entry.same_argument right.entry stack 1 .temp arg0
   have ret := left.entry.link.trans right.entry.link.symm
   exact Crypto.X25519.Invert.X86_64.boundary_public ⟨pc, sp, input, output, ret⟩
     left.entry.live right.entry.live left.images right.images left.rights right.rights
@@ -73,7 +73,7 @@ theorem AffineBody.paired {base : Val} {scopeA scopeB : BorrowScope} {a b : Auth
     (sameStack : (afterInput s).regs.get .rsp = (afterInput t).regs.get .rsp)
     (heldA : ImageScope base scopeA) (heldB : ImageScope base scopeB) :
     ∃ events, NativeReplay base scopeA a (afterInput s) events (reducedOutput outA) ∧
-      NativeReplay base scopeB b (afterInput t) events (reducedOutput outB) ∧ events.length ≤ 1359000 := by
+      NativeReplay base scopeB b (afterInput t) events (reducedOutput outB) ∧ events.length ≤ 1364000 := by
   obtain ⟨aLadder, aSwap, aInv, aLast, aLoop, aExchange, aInverse, aMul⟩ := one.parts
   obtain ⟨bLadder, bSwap, bInv, bLast, bLoop, bExchange, bInverse, bMul⟩ := two.parts
   obtain ⟨_, aPath, bPath, loopCount⟩ := aLoop.paired bLoop (by decide) startA startB sameStack heldA heldB
@@ -95,24 +95,24 @@ theorem AffineBody.paired {base : Val} {scopeA scopeB : BorrowScope} {a b : Auth
   have leftInvCall := native_call inverseSite aCallPC aExchange.granted heldA.main (target_inverse aInverse)
   have rightInvCall := native_call inverseSite bCallPC bExchange.granted heldB.main (target_inverse bInverse)
   have sameInvocation := invocation_events_agree inverseSite aCallPC bCallPC aExchange.granted bExchange.granted swapSp
-  have leftInv := of_inverse aInverse.body heldA.inverse (heldA.leaf (.mul .temp .x2 .temp))
-  have rightInv := of_inverse bInverse.body heldB.inverse (heldB.leaf (.mul .temp .x2 .temp))
+  have leftInv := of_inverse aInverse.body heldA.inverse (heldA.leaf (.mul .d .x2 .temp))
+  have rightInv := of_inverse bInverse.body heldB.inverse (heldB.leaf (.mul .d .x2 .temp))
   have sameInverse := aInverse.events_agree bInverse swapSp
   have aAfterInv := aInverse.ready aInverse.entry aExchange.granted
   have bAfterInv := bInverse.ready bInverse.entry bExchange.granted
   have aMulPC : aInv.rip = base + BitVec.ofNat 64 (prepareOffset finalProductSite) := aInverse.pc
   have bMulPC : bInv.rip = base + BitVec.ofNat 64 (prepareOffset finalProductSite) := bInverse.pc
   have afterSp := aInverse.stack.trans (swapSp.trans bInverse.stack.symm)
-  have leftMulCall := native_call finalProductSite aMulPC aAfterInv heldA.main (work_valid_target (job := .mul .temp .x2 .temp) aAfterInv rfl)
-  have rightMulCall := native_call finalProductSite bMulPC bAfterInv heldB.main (work_valid_target (job := .mul .temp .x2 .temp) bAfterInv rfl)
+  have leftMulCall := native_call finalProductSite aMulPC aAfterInv heldA.main (work_valid_target (job := .mul .d .x2 .temp) aAfterInv rfl)
+  have rightMulCall := native_call finalProductSite bMulPC bAfterInv heldB.main (work_valid_target (job := .mul .d .x2 .temp) bAfterInv rfl)
   have mulPrefix := invocation_events_agree finalProductSite aMulPC bMulPC aAfterInv bAfterInv afterSp
   obtain ⟨_, mulA⟩ := aMul.native
   obtain ⟨_, mulB⟩ := bMul.native
   have bodyEq := work_trace_agrees aMul.effect bMul.effect mulA mulB rfl afterSp
   have first := aPath.append (leftMask.append (leftExchange.append (leftInvCall.append (leftInv.append
-    (leftMulCall.append (of_work mulA (heldA.leaf (.mul .temp .x2 .temp))))))))
+    (leftMulCall.append (of_work mulA (heldA.leaf (.mul .d .x2 .temp))))))))
   have second := bPath.append (rightMask.append (rightExchange.append (rightInvCall.append (rightInv.append
-    (rightMulCall.append (of_work mulB (heldB.leaf (.mul .temp .x2 .temp))))))))
+    (rightMulCall.append (of_work mulB (heldB.leaf (.mul .d .x2 .temp))))))))
   have maskEq : finalMaskEvents aLadder = finalMaskEvents bLadder := by
     simp only [finalMaskEvents, aLoop.last_pc, bLoop.last_pc]
   have reduceA := native_reduction one.pc (aMul.effect.ready aAfterInv) heldA.main

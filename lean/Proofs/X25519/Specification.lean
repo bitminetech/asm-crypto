@@ -1,10 +1,12 @@
 import Proofs.X25519.ZeroResult
+import Reference.X25519EthLib
 
 namespace Crypto.X25519.Ladder
 
 open Crypto.X25519.Add (FieldElement Words)
 open Crypto.Ed25519.Freeze (reduceWords)
 open EthLib.Base.ByteOrder (ofLE)
+attribute [local irreducible] Pinned.ethLibReference
 
 inductive Status where
   | ok
@@ -16,13 +18,15 @@ def Status.code : Status → Nat
   | .zero => 7
 
 def referenceStatus (scalar u : FieldElement) : Status :=
-  match reference scalar u with
+  match Pinned.ethLibReference scalar u with
   | some _ => .ok
   | none => .zero
 
 theorem referenceStatus_zero_iff (scalar u : FieldElement) :
     referenceStatus scalar u = .zero ↔ sharedCoordinate scalar u = 0 := by
-  unfold referenceStatus reference
+  unfold referenceStatus
+  rw [← Pinned.reference_eq_ethLib]
+  unfold reference
   split <;> simp_all
 
 /-- Each native boundary supplies the public addresses and linkage, including
@@ -51,7 +55,7 @@ theorem SamePublic.zero_iff {Profile : Type} {left right : PublicBoundary Profil
   rw [← referenceStatus_zero_iff, ← referenceStatus_zero_iff, same.2]
 
 def referenceResult (scalar u before : FieldElement) : Status × FieldElement :=
-  match reference scalar u with
+  match Pinned.ethLibReference scalar u with
   | some output => (.ok, output)
   | none => (.zero, before)
 
@@ -59,12 +63,12 @@ theorem failure_preserves_result {scalar u before : FieldElement}
     (zero : referenceStatus scalar u = .zero) :
     referenceResult scalar u before = (.zero, before) := by
   have coordinate := (referenceStatus_zero_iff scalar u).mp zero
-  simp [referenceResult, reference, coordinate]
+  rw [referenceResult, ← Pinned.reference_eq_ethLib, reference, if_pos coordinate]
 
 theorem referenceResult_status (scalar u before : FieldElement) :
     (referenceResult scalar u before).1 = referenceStatus scalar u := by
   unfold referenceResult referenceStatus
-  cases reference scalar u <;> rfl
+  cases Pinned.ethLibReference scalar u <;> rfl
 
 /-- Native reduction and the zero check select the appropriate branch of the
 same contract. This theorem applies to every admitted 32-byte input pair. -/
@@ -77,8 +81,9 @@ theorem outcome_refines {scalar u before : FieldElement} {w : Words}
     match result with
     | some bytes => (Status.ok, bytes)
     | none => (Status.zero, before)) refined
+  rw [referenceResult, ← Pinned.reference_eq_ethLib]
   by_cases zero : zeroProbe (reduceWords w) = 0#64 <;>
-    simpa only [zero, if_true, if_false, referenceResult] using mapped
+    simpa only [zero, if_true, if_false] using mapped
 
 theorem matching_branch_of_status {scalarLeft coordinateLeft scalarRight coordinateRight : FieldElement}
     {left right : Words}

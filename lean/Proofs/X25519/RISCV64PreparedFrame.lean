@@ -32,9 +32,12 @@ theorem prepared_keeps (s : CPU) (i : Fin 24) (r : Reg)
   have shape := arguments_shape i
   generalize argumentsAt i = plan at shape ⊢
   cases shape with
-  | two first second =>
-    change ((loadAddress 1 second).step ((loadAddress 0 first).step s)).reg r = _
-    rw [keeps_address _ r 1 _ away.2.1, keeps_address _ r 0 _ away.1]
+  | @two routine first second =>
+    cases routine <;> first
+    | change ((loadAddress 1 second).step ((loadAddress 0 first).step s)).reg r = _
+      rw [keeps_address _ r 1 _ away.2.1, keeps_address _ r 0 _ away.1]
+    | change ((loadAddress 0 first).step ((loadAddress 1 second).step s)).reg r = _
+      rw [keeps_address _ r 0 _ away.1, keeps_address _ r 1 _ away.2.1]
   | swap first second =>
     change (setupMask.step ((loadAddress 1 second).step ((loadAddress 0 first).step s))).reg r = _
     rw [keeps_mask _ r away.2.2, keeps_address _ r 1 _ away.2.1, keeps_address _ r 0 _ away.1]

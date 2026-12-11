@@ -21,19 +21,19 @@ private theorem body_context (i : Instr) (member : i ∈ body) (s : Cpu) (live :
       j ≠ .r8 ∧ j ≠ .r9 ∧ j ≠ .r10 ∧ j ≠ .r11 := by
     simpa [clobbers] using saved
   simp only [body, scale, firstProduct, middleProduct, highProduct,
-    Crypto.X25519.Add.X86_64.foldWords, Crypto.X25519.Add.X86_64.stores, List.cons_append,
+    Crypto.X25519.Add.X86_64.foldWords, stores, List.cons_append,
     List.nil_append, List.append_assoc, List.mem_cons, List.not_mem_nil, or_false] at member
   repeat' rcases member with rfl | member
   all_goals
     refine ⟨?_, ?_⟩
-    · simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    · simp (config := {decide := true}) [zeroStatus, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
         Cpu.readOperand, Cpu.writeOperand, Cpu.setMdPair, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.writeMem,
         Cpu.undefBit, imulrEncodable, mov, add, adcHigh, umul, factorMove, multiplyTop, loadWord, saveWord,
         Crypto.X25519.Add.X86_64.foldLow, Crypto.X25519.Add.X86_64.captureCarry,
         Crypto.X25519.Add.X86_64.restrictCarry]
     · intro r saved
       obtain ⟨ha, hc, hd, h8, h9, h10, h11⟩ := preserve r saved
-      simp (config := {decide := true}) [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+      simp (config := {decide := true}) [zeroStatus, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
         Cpu.readOperand, Cpu.writeOperand, Cpu.setMdPair, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.writeMem,
         Cpu.undefBit, imulrEncodable, mov, add, adcHigh, umul, factorMove, multiplyTop, loadWord, saveWord,
         Crypto.X25519.Add.X86_64.foldLow, Crypto.X25519.Add.X86_64.captureCarry,

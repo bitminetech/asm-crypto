@@ -11,7 +11,7 @@ open Crypto.Poly1305.ARM64 (Replay checkStraightLine fragment_replay)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Baseline (Region)
 open Crypto.X25519Cswap (maskWord)
-open Crypto.X25519.Mul.ARM64 (scratch StackRead StackWrite)
+open Crypto.X25519.Mul.Standard.ARM64 (scratch StackRead StackWrite)
 
 def swapCodeLoaded (base : BitVec 64) (s : Arm64.State) : Prop :=
   (Crypto.X25519Cswap.ARM64.image (base + BitVec.ofNat 64 (routineOffset .cswap))).CodeLoaded s.mem

@@ -15,8 +15,8 @@ open Crypto.Ed25519.Freeze.RISCV64 (outputWords)
 open EthLib.Base.ByteOrder (ofLE)
 
 def loadProduct : List Op :=
-  [scalar (.load .double 13 2 480) 2, scalar (.load .double 14 2 488) 2,
-    scalar (.load .double 15 2 496) 2, scalar (.load .double 16 2 504) 2]
+  [scalar (.load .double 13 2 384) 2, scalar (.load .double 14 2 392) 2,
+    scalar (.load .double 15 2 400) 2, scalar (.load .double 16 2 408) 2]
 
 set_option maxRecDepth 16384 in
 theorem load_product_bytes :
@@ -25,7 +25,7 @@ theorem load_product_bytes :
 set_option maxHeartbeats 1500000 in
 theorem load_product (s : CPU) :
     let out := run loadProduct s
-    outputWords out = readWords s.mem (s.reg 2 + 480#64) ∧ out.mem = s.mem ∧
+    outputWords out = readWords s.mem (s.reg 2 + 384#64) ∧ out.mem = s.mem ∧
       out.reg 2 = s.reg 2 ∧ out.reg 18 = s.reg 18 ∧ out.pc = s.pc + 8#64 := by
   simp (config := {decide := true}) [loadProduct, run, scalar, Op.step, Crypto.AES128CTR.RISCV64.Op.step,
     Crypto.Poly1305.RISCV64.scalar, Crypto.Poly1305.RISCV64.Op.step, Crypto.ChaCha20.RISCV64.Op.step,
@@ -41,9 +41,9 @@ theorem reduced_coordinate {s : CPU} {scalar u : FieldElement}
       ladderRemaining (decodeScalar scalar) (decodeU u % Crypto.X25519.Add.modulus) 255
         (LadderState.initial (decodeU u % Crypto.X25519.Add.modulus)))
     (inverse : RepresentsInverse (round.swap last .z2) inverted)
-    (product : RepresentsProduct (round.swap last .x2) inverted (fieldImage s .temp)) :
+    (product : RepresentsProduct (round.swap last .x2) inverted (fieldImage s .d)) :
     ofLE (outputWords (reduceProduct s)).bytes = sharedCoordinate scalar u := by
-  have same : (outputWords (run loadProduct s)).bytes = fieldImage s .temp := by
+  have same : (outputWords (run loadProduct s)).bytes = fieldImage s .d := by
     rw [(load_product s).1]
     rfl
   have quotient := affine_result_of_projection projected inverse product

@@ -56,15 +56,15 @@ private theorem load_product_grants {a : Authority} {s : Cpu} (live : s.ms = non
     obtain rfl := List.mem_singleton.mp seen
     rw [same] at byte
     exact read_local_slot grants off fits p byte
-  let a1 := step (loadWord .r8 .rsp 480 8) s
-  let a2 := step (loadWord .r9 .rsp 488 8) a1
-  let a3 := step (loadWord .r10 .rsp 496 8) a2
-  have first := preserve s .r8 (by decide) 480 live
-  have second := preserve a1 .r9 (by decide) 488 first.2
-  have third := preserve a2 .r10 (by decide) 496 second.2
-  exact ⟨one s .r8 480 (by decide) rfl, one a1 .r9 488 (by decide) first.1,
-    one a2 .r10 496 (by decide) (second.1.trans first.1),
-    one a3 .r11 504 (by decide) (third.1.trans (second.1.trans first.1)), trivial⟩
+  let a1 := step (loadWord .r8 .rsp 384 8) s
+  let a2 := step (loadWord .r9 .rsp 392 8) a1
+  let a3 := step (loadWord .r10 .rsp 400 8) a2
+  have first := preserve s .r8 (by decide) 384 live
+  have second := preserve a1 .r9 (by decide) 392 first.2
+  have third := preserve a2 .r10 (by decide) 400 second.2
+  exact ⟨one s .r8 384 (by decide) rfl, one a1 .r9 392 (by decide) first.1,
+    one a2 .r10 400 (by decide) (second.1.trans first.1),
+    one a3 .r11 408 (by decide) (third.1.trans (second.1.trans first.1)), trivial⟩
 
 private theorem reduction_rules {i : Instr} (part : i ∈ reduction) :
     LinearForm i ∧ ∀ s : Cpu, siteAccesses s i = some [] := by

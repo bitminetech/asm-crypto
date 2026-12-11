@@ -6850,8 +6850,6 @@ jobs:
           path: build/verification/
 
   x25519-proofs:
-    # Re-enable the ladder receipt after its proof binds the updated field arithmetic call sites.
-    if: ${{ false }}
     needs: [build, lean-dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -6872,12 +6870,7 @@ jobs:
         with: { name: build, path: build }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: vectors, path: vectors }
-      - uses: ./.github/actions/select-lean-replay
-        id: replay
-        with:
-          proofs: --x25519
       - name: Install pinned Lean
-        if: steps.replay.outputs.matched != 'true'
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
@@ -6885,11 +6878,9 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
-        if: steps.replay.outputs.matched != 'true'
         run: |
           lake exe cache get Mathlib.Data.List.Induction Mathlib.Data.List.Range Mathlib.Data.Nat.Find Mathlib.Data.Nat.ModEq Mathlib.Logic.Basic Mathlib.Tactic.IntervalCases Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
       - uses: ./.github/actions/restore-lean-dependencies
-        if: steps.replay.outputs.matched != 'true'
       - name: Check X25519 reference vectors, axioms, fresh kernel replay and artifacts
         id: x25519_support
         run: |
@@ -6898,9 +6889,7 @@ jobs:
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-          if [ -z "${ASM_CRYPTO_REPLAY_DIR:-}" ]; then
-            tests/runner/check_x25519_supporting_proofs.sh
-          fi
+          tests/runner/check_x25519_supporting_proofs.sh
       - name: Check externally pinned X25519 equal
         if: >-
           always() && steps.x25519_support.outcome == 'success' &&
@@ -7714,6 +7703,10 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" asm-crypto-build \
             python3 -B tests/runner/test_x25519_add_native.py
+      - name: Run public X25519 boundary, overlap and ABI cases across five Linux profiles
+        run: |
+          docker run --rm -v "$PWD:/src" asm-crypto-build \
+            python3 -B tests/runner/test_x25519_native.py
       - name: Run X25519 conditional swap state and ABI cases across five Linux profiles
         run: |
           docker run --rm -v "$PWD:/src" asm-crypto-build \

@@ -8,7 +8,7 @@ open Crypto.ARM64.Imported
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Poly1305.ARM64 (callerLeave checkStraightLine decodeAt)
 open Crypto.X25519.Add.ARM64 (storeWords)
-open Crypto.X25519.Mul.ARM64 (movz)
+open Crypto.X25519.Mul.Standard.ARM64 (movz)
 open Crypto.Ed25519.Freeze.ARM64 (outputWords)
 
 def computeProbe : List Arm64.Instr :=

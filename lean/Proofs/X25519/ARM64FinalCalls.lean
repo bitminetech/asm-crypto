@@ -77,6 +77,7 @@ structure InvokedInverse (base : BitVec 64) (s out : Arm64.State) : Prop where
   destination : out.readReg64 .x20 = s.readReg64 .x20
   live : out.status = .Running
 
+set_option maxHeartbeats 3000000 in
 theorem invoke_inverse {base : BitVec 64} {s : Arm64.State}
     (pc : s.pc = base + 520#64) (ready : WorkReady base s)
     (loaded : InverseInputs base s) (entry : Invert.ARM64.EntryRegions (swapPrepared invertSite s)) :
@@ -99,8 +100,8 @@ theorem invoke_inverse {base : BitVec 64} {s : Arm64.State}
     have asWritten : (planAt invertSite).arguments s before := arg
     rwa [invert_plan] at asWritten
   obtain ⟨targetAddr, inputAddr⟩ := actualArgs
-  have output : entered.readReg64 .x0 = s.sp + BitVec.ofNat 64 Slot.temp.offset := a0.trans targetAddr
-  have source : entered.readReg64 .x1 = s.sp + BitVec.ofNat 64 Slot.z2.offset := a1.trans inputAddr
+  have output : entered.readReg64 .x1 = s.sp + BitVec.ofNat 64 Slot.temp.offset := a1.trans inputAddr
+  have source : entered.readReg64 .x0 = s.sp + BitVec.ofNat 64 Slot.z2.offset := a0.trans targetAddr
   obtain ⟨out, body, effect, _⟩ := Invert.ARM64.native_inverts entered calleePC started
     (actualMem.symm ▸ loaded.caller) (actualMem.symm ▸ loaded.callee) (actualMem.symm ▸ loaded.exponent) entry
   have outSP := effect.sp.trans actualSp
@@ -116,7 +117,10 @@ theorem invoke_inverse {base : BitVec 64} {s : Arm64.State}
   refine ⟨out, ⟨before, pre, prefixRun, start, body⟩, calleePC, entry, loaded, ?_, ?_, ret, outSP,
     savedDest.trans keptDest, effect.live⟩
   · rw [outSP]
-    exact result
+    change Invert.RepresentsInverse (readWords s.mem (s.sp + BitVec.ofNat 64 Slot.z2.offset)).bytes
+      (readWords out.mem (s.sp + BitVec.ofNat 64 Slot.temp.offset)).bytes
+    rw [Invert.RepresentsInverse, result]
+    exact Invert.representative_mod _
   · intro p noStack noTarget
     have offStack : ¬(Invert.ARM64.stackRegionOf entered).Contains p := by
       unfold Invert.ARM64.stackRegionOf
@@ -162,21 +166,21 @@ theorem InvokedInverse.keeps_x2 {base : BitVec 64} {s out : Arm64.State}
 
 def finalMulSite : Fin 24 := 23
 
-theorem final_mul_plan : planAt finalMulSite = .work (.mul .temp .x2 .temp) := rfl
+theorem final_mul_plan : planAt finalMulSite = .work (.mul .d .x2 .temp) := rfl
 
 theorem final_multiply {base : BitVec 64} {s afterInverse : Arm64.State}
     (inverse : InvokedInverse base s afterInverse) (ready : WorkReady base afterInverse)
     (full : (⟨s.sp, 512⟩ : Region).Valid) (room : 224 ≤ s.sp.toNat) :
-    ∃ out, InvokedWork base finalMulSite (.mul .temp .x2 .temp) afterInverse out ∧
+    ∃ out, InvokedWork base finalMulSite (.mul .d .x2 .temp) afterInverse out ∧
       Invert.RepresentsInverse (fieldImage s.mem s.sp .z2) (fieldImage afterInverse.mem afterInverse.sp .temp) ∧
       Crypto.X25519.Mul.RepresentsProduct (fieldImage s.mem s.sp .x2)
-        (fieldImage afterInverse.mem afterInverse.sp .temp) (fieldImage out.mem out.sp .temp) := by
-  let job := Work.mul .temp .x2 .temp
+        (fieldImage afterInverse.mem afterInverse.sp .temp) (fieldImage out.mem out.sp .d) := by
+  let job := Work.mul .d .x2 .temp
   obtain ⟨out, ran⟩ := invoke_work finalMulSite job final_mul_plan inverse.pc ready.running ready.top
     (ready.bodies job) ready.slots ready.aligned ready.stack
   obtain ⟨_, _, _, _, _, effect, _⟩ := ran.lowered
   obtain ⟨bytes, field, memory⟩ := effect.output
-  have result : fieldImage out.mem out.sp .temp = bytes := by
+  have result : fieldImage out.mem out.sp .d = bytes := by
     rw [memory]
     simp only [job, Work.target, FieldImage.store, if_true]
   refine ⟨out, ran, inverse.answer, ?_⟩

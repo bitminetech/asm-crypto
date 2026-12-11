@@ -1,9 +1,9 @@
 import Proofs.X25519.RISCV64PreparedCall
 import Proofs.X25519.ARM64FieldImage
-import Proofs.X25519Add.RISCV64Result
-import Proofs.X25519Add.RISCV64Replay
-import Proofs.Curve25519Sub.RISCV64Result
-import Proofs.Curve25519Sub.RISCV64Replay
+import Proofs.Ed25519Add.RISCV64Result
+import Proofs.Ed25519Add.RISCV64Replay
+import Proofs.Ed25519Sub.RISCV64Result
+import Proofs.Ed25519Sub.RISCV64Replay
 import Proofs.X25519MulA24.RISCV64Replay
 
 namespace Crypto.X25519.Ladder.RISCV64
@@ -35,44 +35,44 @@ private theorem field_bytes {base : Addr} {s : CPU} {i : Fin 24} (args : CallEff
 theorem scalar_add {base : Addr} {s : CPU} {i : Fin 24} (args : CallEffect base i s)
     (dst a b : Slot) (plan : argumentsAt i = workArguments (.add dst a b)) :
     ScalarLeaves base i (.add dst a b) s
-      (execute Crypto.X25519.Add.RISCV64.program (called i s)) := by
+      (execute Crypto.Ed25519.Add.RISCV64.program (called i s)) := by
   let c := called i s
-  obtain ⟨memory, ret, arithmetic⟩ := Crypto.X25519.Add.RISCV64.serial c
-  have dstPointer := args.arguments 0 dst (by rw [plan]; rfl)
-  have left := field_bytes args 1 a (by rw [plan]; rfl)
-  have right := field_bytes args 2 b (by rw [plan]; rfl)
-  let answer := (addCarry38 (addCarry38 (addLimbs (memoryWords c (c.reg 11)) (memoryWords c (c.reg 12))))).1
+  obtain ⟨memory, ret, _, arithmetic⟩ := Crypto.Ed25519.Add.RISCV64.serial c
+  have dstPointer := args.arguments 2 dst (by rw [plan]; rfl)
+  have left := field_bytes args 0 a (by rw [plan]; rfl)
+  have right := field_bytes args 1 b (by rw [plan]; rfl)
+  let answer := (addCarry38 (addCarry38 (addLimbs (memoryWords c (c.reg 10)) (memoryWords c (c.reg 11))))).1
   refine ⟨⟨answer, ?_, ?_⟩, ret.trans (congrArg (fun p : Addr => p &&& ~~~1#64) args.link), ?_⟩
   · change Crypto.X25519.Add.RepresentsSum (fieldImage s a) (fieldImage s b) _
     rw [← left, ← right]
     exact arithmetic
   · change _ = storeWords s.mem (s.reg 2 + BitVec.ofNat 64 dst.offset) answer
-    rw [← show c.reg 10 = _ from dstPointer, ← show c.mem = s.mem from args.memory]
+    rw [← show c.reg 12 = _ from dstPointer, ← show c.mem = s.mem from args.memory]
     exact memory
   · intro r held
-    apply Crypto.X25519.Add.RISCV64.native_registers
+    apply Crypto.Ed25519.Add.RISCV64.native_registers
     simp only [holdsWorkRegister, List.mem_cons, List.not_mem_nil, or_false] at held
     rcases held with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 theorem scalar_sub {base : Addr} {s : CPU} {i : Fin 24} (args : CallEffect base i s)
     (dst a b : Slot) (plan : argumentsAt i = workArguments (.sub dst a b)) :
     ScalarLeaves base i (.sub dst a b) s
-      (execute Crypto.Curve25519Sub.RISCV64.program (called i s)) := by
+      (execute Crypto.Ed25519.Sub.RISCV64.program (called i s)) := by
   let c := called i s
-  obtain ⟨memory, ret, arithmetic⟩ := Crypto.Curve25519Sub.RISCV64.serial c
-  have dstPointer := args.arguments 0 dst (by rw [plan]; rfl)
-  have left := field_bytes args 1 a (by rw [plan]; rfl)
-  have right := field_bytes args 2 b (by rw [plan]; rfl)
-  let answer := (subBorrow38 (subBorrow38 (subLimbs (memoryWords c (c.reg 11)) (memoryWords c (c.reg 12))))).1
+  obtain ⟨memory, ret, _, arithmetic⟩ := Crypto.Ed25519.Sub.RISCV64.serial c
+  have dstPointer := args.arguments 2 dst (by rw [plan]; rfl)
+  have left := field_bytes args 0 a (by rw [plan]; rfl)
+  have right := field_bytes args 1 b (by rw [plan]; rfl)
+  let answer := (subBorrow38 (subBorrow38 (subLimbs (memoryWords c (c.reg 10)) (memoryWords c (c.reg 11))))).1
   refine ⟨⟨answer, ?_, ?_⟩, ret.trans (congrArg (fun p : Addr => p &&& ~~~1#64) args.link), ?_⟩
   · change Crypto.Reference.Curve25519Sub.RepresentsDifference (fieldImage s a) (fieldImage s b) _
     rw [← left, ← right]
     exact arithmetic
   · change _ = storeWords s.mem (s.reg 2 + BitVec.ofNat 64 dst.offset) answer
-    rw [← show c.reg 10 = _ from dstPointer, ← show c.mem = s.mem from args.memory]
+    rw [← show c.reg 12 = _ from dstPointer, ← show c.mem = s.mem from args.memory]
     exact memory
   · intro r held
-    apply Crypto.Curve25519Sub.RISCV64.native_registers
+    apply Crypto.Ed25519.Sub.RISCV64.native_registers
     simp only [holdsWorkRegister, List.mem_cons, List.not_mem_nil, or_false] at held
     rcases held with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
@@ -81,16 +81,16 @@ theorem scalar_scale {base : Addr} {s : CPU} {i : Fin 24} (args : CallEffect bas
     ScalarLeaves base i (.scale dst a) s
       (execute Crypto.X25519.MulA24.RISCV64.program (called i s)) := by
   let c := called i s
-  obtain ⟨memory, ret, arithmetic⟩ := Crypto.X25519.MulA24.RISCV64.serial c
-  have dstPointer := args.arguments 0 dst (by rw [plan]; rfl)
-  have left := field_bytes args 1 a (by rw [plan]; rfl)
-  let answer := result (memoryWords c (c.reg 11))
+  obtain ⟨memory, ret, _, arithmetic⟩ := Crypto.X25519.MulA24.RISCV64.serial c
+  have dstPointer := args.arguments 1 dst (by rw [plan]; rfl)
+  have left := field_bytes args 0 a (by rw [plan]; rfl)
+  let answer := result (memoryWords c (c.reg 10))
   refine ⟨⟨answer, ?_, ?_⟩, ret.trans (congrArg (fun p : Addr => p &&& ~~~1#64) args.link), ?_⟩
   · change Crypto.X25519.MulA24.RepresentsScale (fieldImage s a) _
     rw [← left]
     exact arithmetic
   · change _ = storeWords s.mem (s.reg 2 + BitVec.ofNat 64 dst.offset) answer
-    rw [← show c.reg 10 = _ from dstPointer, ← show c.mem = s.mem from args.memory]
+    rw [← show c.reg 11 = _ from dstPointer, ← show c.mem = s.mem from args.memory]
     exact memory
   · intro r held
     apply Crypto.X25519.MulA24.RISCV64.native_registers

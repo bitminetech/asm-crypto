@@ -29,21 +29,21 @@ theorem entry_regions {base : Addr} {s : CPU} (call : CallEffect base inverseSit
     (area : InverseArea s) : EntryRegions (called inverseSite s) := by
   let whole := inverseArea (s.reg 2)
   let entered := called inverseSite s
-  have arg0 : entered.reg 10 = s.reg 2 + 480#64 := call.arguments 0 .temp (by rfl)
-  have arg1 : entered.reg 11 = s.reg 2 + 96#64 := call.arguments 1 .z2 (by rfl)
+  have arg0 : entered.reg 11 = s.reg 2 + 480#64 := call.arguments 1 .temp (by rfl)
+  have arg1 : entered.reg 10 = s.reg 2 + 96#64 := call.arguments 0 .z2 (by rfl)
   have stack : fullStack entered = regionSlice whole 0 240 := by
     unfold fullStack Crypto.HMACSHA256.stackRegion regionSlice whole inverseArea
     change (⟨entered.reg 2 - 240#64, 240⟩ : Region) = ⟨s.reg 2 - 240#64 + 0#64, 240⟩
     rw [show entered.reg 2 = s.reg 2 from call.stack, BitVec.add_zero]
   have lhs : inputRegion entered = regionSlice whole 336 32 := by
     unfold inputRegion
-    rw [show entered.reg 11#5 = _ from arg1]
+    rw [show entered.reg 10#5 = _ from arg1]
     unfold whole inverseArea regionSlice
     simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
   have rhs : resultRegion entered = regionSlice whole 720 32 := by
     unfold resultRegion
-    rw [show entered.reg 10#5 = _ from arg0]
+    rw [show entered.reg 11#5 = _ from arg0]
     unfold whole inverseArea regionSlice
     simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rfl
@@ -57,7 +57,7 @@ theorem entry_regions {base : Addr} {s : CPU} (call : CallEffect base inverseSit
     rw [show entered.mem = s.mem from call.memory]
     exact area.write p h
   change EntryRegions entered
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [show entered.reg 2#5 = s.reg 2 from call.stack]
     exact area.available
   · rw [show entered.reg 2#5 = s.reg 2 from call.stack]
@@ -66,11 +66,11 @@ theorem entry_regions {base : Addr} {s : CPU} (call : CallEffect base inverseSit
     exact regionSlice_valid _ _ _ area.valid (by change 368 ≤ 752; decide)
   · rw [rhs]
     exact regionSlice_valid _ _ _ area.valid (by change 752 ≤ 752; decide)
-  · rw [show entered.reg 11#5 = _ from arg1, BitVec.toNat_add]
+  · rw [show entered.reg 10#5 = _ from arg1, BitVec.toNat_add]
     change ((s.reg 2).toNat + 96) % (2 ^ 64) % 8 = 0
     have h := area.aligned
     omega
-  · rw [show entered.reg 10#5 = _ from arg0, BitVec.toNat_add]
+  · rw [show entered.reg 11#5 = _ from arg0, BitVec.toNat_add]
     change ((s.reg 2).toNat + 480) % (2 ^ 64) % 8 = 0
     have h := area.aligned
     omega
@@ -78,6 +78,8 @@ theorem entry_regions {base : Addr} {s : CPU} (call : CallEffect base inverseSit
     exact regionSlices_disjoint _ _ _ _ _ area.valid (by decide) (by change 368 ≤ 752; decide)
   · rw [stack, rhs]
     exact regionSlices_disjoint _ _ _ _ _ area.valid (by decide) (by change 752 ≤ 752; decide)
+  · rw [lhs, rhs]
+    exact regionSlices_disjoint _ _ _ _ _ area.valid (by change 368 ≤ 720; decide) (by change 752 ≤ 752; decide)
   · rw [stack]
     exact fun p h => readable p (inside (by decide) p h)
   · rw [stack]
@@ -94,6 +96,7 @@ structure InverseCall (base : Addr) (s out : CPU) : Prop where
   pc : out.pc = base + 436#64
   stack : out.reg 2 = s.reg 2
 
+set_option maxHeartbeats 2000000 in
 theorem inverse_call {base : Addr} {s : CPU} (atSite : s.pc = base + 428#64)
     (alignment : base.toNat % 8 = 0) (area : InverseArea s)
     (images : LinkedCodeLoaded (inverseBase base) s.mem)
@@ -118,19 +121,21 @@ theorem inverse_call {base : Addr} {s : CPU} (atSite : s.pc = base + 428#64)
   subst out
   have sp : (boundary (called inverseSite s)).reg 2 = s.reg 2 := result.stack.trans effect.stack
   have source : (inputWords (called inverseSite s)).bytes = fieldImage s .z2 := by
-    change (readWords (called inverseSite s).mem ((called inverseSite s).reg 11)).bytes = _
-    rw [effect.memory, show (called inverseSite s).reg 11 = _ from effect.arguments 1 .z2 (by rfl)]
+    change (readWords (called inverseSite s).mem ((called inverseSite s).reg 10)).bytes = _
+    rw [effect.memory, show (called inverseSite s).reg 10 = _ from effect.arguments 0 .z2 (by rfl)]
     rfl
   have dest : (outputWords (called inverseSite s) (boundary (called inverseSite s))).bytes =
       fieldImage (boundary (called inverseSite s)) .temp := by
-    change (readWords (boundary (called inverseSite s)).mem ((called inverseSite s).reg 10)).bytes = _
-    rw [show (called inverseSite s).reg 10 = _ from effect.arguments 0 .temp (by rfl)]
+    change (readWords (boundary (called inverseSite s)).mem ((called inverseSite s).reg 11)).bytes = _
+    rw [show (called inverseSite s).reg 11 = _ from effect.arguments 1 .temp (by rfl)]
     unfold fieldImage
     rw [sp]
     rfl
   refine ⟨path, result, ?_, ?_, sp⟩
   · rw [← source, ← dest]
-    exact result.value
+    unfold RepresentsInverse
+    rw [result.value]
+    exact Crypto.X25519.Invert.representative_mod _
   · have pc := result.pc.trans effect.link
     change _ = base + 432#64 + 4#64 at pc
     simpa only [BitVec.add_assoc] using pc

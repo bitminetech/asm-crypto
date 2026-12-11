@@ -1,7 +1,7 @@
 import Proofs.X25519.ARM64Calls
 import Proofs.X25519.ARM64FieldImage
-import Proofs.X25519Add.ARM64Replay
-import Proofs.Curve25519Sub.ARM64Replay
+import Proofs.Ed25519Add.ARM64Replay
+import Proofs.Ed25519Sub.ARM64Replay
 import Proofs.X25519MulA24.ARM64Replay
 
 namespace Crypto.X25519.Ladder.ARM64
@@ -9,21 +9,22 @@ namespace Crypto.X25519.Ladder.ARM64
 open Crypto.ARM64.Imported
 open Crypto.Poly1305.ARM64 (Replay)
 open Crypto.X25519.Add (FieldElement Words)
-open Crypto.X25519.Add.ARM64 (Operands readWords storeWords)
+open Crypto.X25519.Add.ARM64 (readWords storeWords)
+open Crypto.Ed25519.Add.ARM64 (Operands)
 open Crypto.AES128CTR.ARM64 (RegisterFrame nativeSaved)
 
 
 def WorkImage (job : Work) : BitVec 64 → Arm64.Program :=
   match job with
-  | .add .. => Crypto.X25519.Add.ARM64.image
-  | .sub .. => Crypto.Curve25519Sub.ARM64.image
-  | .mul .. => Crypto.X25519.Mul.ARM64.image
+  | .add .. => Crypto.Ed25519.Add.ARM64.image
+  | .sub .. => Crypto.Ed25519.Sub.ARM64.image
+  | .mul .. => Crypto.X25519.Mul.Standard.ARM64.image
   | .scale .. => Crypto.X25519.MulA24.ARM64.image
 
 def WorkCode : Work → List Arm64.Instr
-  | .add .. => Crypto.X25519.Add.ARM64.program
-  | .sub .. => Crypto.Curve25519Sub.ARM64.program
-  | .mul .. => Crypto.X25519.Mul.ARM64.program
+  | .add .. => Crypto.Ed25519.Add.ARM64.program
+  | .sub .. => Crypto.Ed25519.Sub.ARM64.program
+  | .mul .. => Crypto.X25519.Mul.Standard.ARM64.program
   | .scale .. => Crypto.X25519.MulA24.ARM64.program
 
 structure StackSlots (s : Arm64.State) : Prop where
@@ -34,19 +35,19 @@ structure StackSlots (s : Arm64.State) : Prop where
 
 private theorem Slot.operands {before called : Arm64.State} {dest left right : Slot}
     (slots : StackSlots before) (memory : called.mem = before.mem)
-    (arg0 : called.readReg64 .x0 = before.sp + BitVec.ofNat 64 dest.offset)
-    (arg1 : called.readReg64 .x1 = before.sp + BitVec.ofNat 64 left.offset)
-    (arg2 : called.readReg64 .x2 = before.sp + BitVec.ofNat 64 right.offset) :
+    (arg0 : called.readReg64 .x0 = before.sp + BitVec.ofNat 64 left.offset)
+    (arg1 : called.readReg64 .x1 = before.sp + BitVec.ofNat 64 right.offset)
+    (arg2 : called.readReg64 .x2 = before.sp + BitVec.ofNat 64 dest.offset) :
     Operands called := by
   refine ⟨?_, ?_, ?_⟩
   · intro i
-    rw [memory, arg1]
+    rw [memory, arg0]
     exact slots.reads left i
   · intro i
-    rw [memory, arg2]
+    rw [memory, arg1]
     exact slots.reads right i
   · intro i
-    rw [memory, arg0]
+    rw [memory, arg2]
     exact slots.writes dest i
 
 structure WorkEffect (job : Work) (before called out : Arm64.State) : Prop where
@@ -75,9 +76,9 @@ private theorem store_readable (mem : Arm64.Memory) (address : BitVec 64) (value
 private theorem stores_outside (mem : Arm64.Memory) (address : BitVec 64) (value : Words)
     (p : BitVec 64) (outside : 32 ≤ (p - address).toNat) :
     (storeWords mem address value).cells p = mem.cells p := by
-  let words := Crypto.X25519.Mul.ARM64.nthWord value
+  let words := Crypto.X25519.Invert.ARM64.nthWord value
   have writes : storeWords mem address value = Crypto.HMACSHA256.ARM64.writeWords mem address words 4 := by
-    simp [storeWords, Crypto.HMACSHA256.ARM64.writeWords, words, Crypto.X25519.Mul.ARM64.nthWord]
+    simp [storeWords, Crypto.HMACSHA256.ARM64.writeWords, words, Crypto.X25519.Invert.ARM64.nthWord]
   rw [writes]
   exact Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ _ _ outside
 
@@ -104,7 +105,7 @@ private theorem inputBytes (before called : Arm64.State) (slot : Slot) (register
 
 theorem add_call {base : BitVec 64} {before called : Arm64.State} {dest l r : Slot}
     (pc : called.pc = base) (live : called.status = .Running)
-    (loaded : (Crypto.X25519.Add.ARM64.image base).CodeLoaded called.mem)
+    (loaded : (Crypto.Ed25519.Add.ARM64.image base).CodeLoaded called.mem)
     (slots : StackSlots before) (memory : called.mem = before.mem) (sp : called.sp = before.sp)
     (arguments : (CallPlan.work (.add dest l r)).arguments before called) :
     let job := Work.add dest l r
@@ -112,28 +113,28 @@ theorem add_call {base : BitVec 64} {before called : Arm64.State} {dest l r : Sl
     (∃ events, Replay (WorkImage job base) called (WorkCode job) events out) ∧
       WorkEffect job before called out ∧ RegisterFrame nativeSaved called out := by
   obtain ⟨⟨arg0, arg1⟩, arg2⟩ := arguments
-  change called.readReg64 .x0 = before.sp + BitVec.ofNat 64 dest.offset at arg0
   have operands := Slot.operands slots memory arg0 arg1 arg2
-  obtain ⟨outMemory, ret, outStack, status, sum⟩ := Crypto.X25519.Add.ARM64.serial called operands
-  have trace := Crypto.X25519.Add.ARM64.native_trace pc live loaded operands
-  have frame := Crypto.X25519.Add.ARM64.frame called
-  let left := readWords called.mem (called.readReg64 .x1)
-  let right := readWords called.mem (called.readReg64 .x2)
+  obtain ⟨outMemory, ret, outStack, status, _, sum⟩ := Crypto.Ed25519.Add.ARM64.serial called operands
+  have trace := Crypto.Ed25519.Add.ARM64.native_trace pc live loaded operands
+  have frame := Crypto.Ed25519.Add.ARM64.frame called
+  let left := readWords called.mem (called.readReg64 .x0)
+  let right := readWords called.mem (called.readReg64 .x1)
   let answer := Crypto.X25519.Add.addLastCarry38 (Crypto.X25519.Add.addCarry38 (Crypto.X25519.Add.addLimbs left right))
   have result : Crypto.X25519.Add.RepresentsSum left.bytes right.bytes answer.bytes := sum
   have field : (Work.add dest l r).returned (fieldImage before.mem before.sp) answer.bytes := by
     change Crypto.X25519.Add.RepresentsSum (fieldImage before.mem before.sp l) (fieldImage before.mem before.sp r) answer.bytes
-    rw [← inputBytes before called l .x1 memory arg1, ← inputBytes before called r .x2 memory arg2]
+    rw [← inputBytes before called l .x0 memory arg0, ← inputBytes before called r .x1 memory arg1]
     exact result
-  have stored : (runDecoded Crypto.X25519.Add.ARM64.program called).mem =
+  have stored : (runDecoded Crypto.Ed25519.Add.ARM64.program called).mem =
       storeWords before.mem (before.sp + BitVec.ofNat 64 dest.offset) answer := by
-    rw [← arg0, ← memory]
+    change called.readReg64 .x2 = before.sp + BitVec.ofNat 64 dest.offset at arg2
+    rw [← arg2, ← memory]
     exact outMemory
   exact ⟨trace, finish_field field ret (outStack.trans sp) status stored, frame⟩
 
 theorem sub_call {base : BitVec 64} {before called : Arm64.State} {dest l r : Slot}
     (pc : called.pc = base) (live : called.status = .Running)
-    (loaded : (Crypto.Curve25519Sub.ARM64.image base).CodeLoaded called.mem)
+    (loaded : (Crypto.Ed25519.Sub.ARM64.image base).CodeLoaded called.mem)
     (slots : StackSlots before) (memory : called.mem = before.mem) (sp : called.sp = before.sp)
     (arguments : (CallPlan.work (.sub dest l r)).arguments before called) :
     let job := Work.sub dest l r
@@ -141,22 +142,23 @@ theorem sub_call {base : BitVec 64} {before called : Arm64.State} {dest l r : Sl
     (∃ events, Replay (WorkImage job base) called (WorkCode job) events out) ∧
       WorkEffect job before called out ∧ RegisterFrame nativeSaved called out := by
   obtain ⟨⟨arg0, arg1⟩, arg2⟩ := arguments
-  change called.readReg64 .x0 = before.sp + BitVec.ofNat 64 dest.offset at arg0
-  have operands := Slot.operands slots memory arg0 arg1 arg2
-  obtain ⟨outMemory, ret, outStack, status, difference⟩ := Crypto.Curve25519Sub.ARM64.serial called operands
-  have trace := Crypto.Curve25519Sub.ARM64.native_trace pc live loaded operands
-  have frame := Crypto.Curve25519Sub.ARM64.frame called
-  let left := readWords called.mem (called.readReg64 .x1)
-  let right := readWords called.mem (called.readReg64 .x2)
+  have baseOps := Slot.operands slots memory arg0 arg1 arg2
+  have operands : Crypto.Ed25519.Sub.ARM64.Operands called := ⟨baseOps.left, baseOps.right, baseOps.writable⟩
+  obtain ⟨outMemory, ret, outStack, status, _, difference⟩ := Crypto.Ed25519.Sub.ARM64.serial called operands
+  have trace := Crypto.Ed25519.Sub.ARM64.native_trace pc live loaded operands
+  have frame := Crypto.Ed25519.Sub.ARM64.frame called
+  let left := readWords called.mem (called.readReg64 .x0)
+  let right := readWords called.mem (called.readReg64 .x1)
   let answer := Crypto.Curve25519Sub.subLastBorrow38 (Crypto.Curve25519Sub.subBorrow38 (Crypto.Curve25519Sub.subLimbs left right))
   have result : Crypto.Reference.Curve25519Sub.RepresentsDifference left.bytes right.bytes answer.bytes := difference
   have field : (Work.sub dest l r).returned (fieldImage before.mem before.sp) answer.bytes := by
     change Crypto.Reference.Curve25519Sub.RepresentsDifference (fieldImage before.mem before.sp l) (fieldImage before.mem before.sp r) answer.bytes
-    rw [← inputBytes before called l .x1 memory arg1, ← inputBytes before called r .x2 memory arg2]
+    rw [← inputBytes before called l .x0 memory arg0, ← inputBytes before called r .x1 memory arg1]
     exact result
-  have stored : (runDecoded Crypto.Curve25519Sub.ARM64.program called).mem =
+  have stored : (runDecoded Crypto.Ed25519.Sub.ARM64.program called).mem =
       storeWords before.mem (before.sp + BitVec.ofNat 64 dest.offset) answer := by
-    rw [← arg0, ← memory]
+    change called.readReg64 .x2 = before.sp + BitVec.ofNat 64 dest.offset at arg2
+    rw [← arg2, ← memory]
     exact outMemory
   exact ⟨trace, finish_field field ret (outStack.trans sp) status stored, frame⟩
 
@@ -170,83 +172,83 @@ theorem scale_call {base : BitVec 64} {before called : Arm64.State} {dest l : Sl
     (∃ events, Replay (WorkImage job base) called (WorkCode job) events out) ∧
       WorkEffect job before called out ∧ RegisterFrame nativeSaved called out := by
   obtain ⟨arg0, arg1⟩ := arguments
-  change called.readReg64 .x0 = before.sp + BitVec.ofNat 64 dest.offset at arg0
   have operands : Crypto.X25519.MulA24.ARM64.Operands called := by
     constructor
     · intro i
-      rw [memory, arg1]
+      rw [memory, arg0]
       exact slots.reads l i
     · intro i
-      rw [memory, arg0]
+      rw [memory, arg1]
       exact slots.writes dest i
-  obtain ⟨outMemory, ret, outStack, status, scaled⟩ := Crypto.X25519.MulA24.ARM64.serial called operands
+  obtain ⟨outMemory, ret, outStack, status, _, scaled⟩ := Crypto.X25519.MulA24.ARM64.serial called operands
   have trace := Crypto.X25519.MulA24.ARM64.native_trace pc live loaded operands
   have frame := Crypto.X25519.MulA24.ARM64.frame called
-  let left := readWords called.mem (called.readReg64 .x1)
+  let left := readWords called.mem (called.readReg64 .x0)
   let answer := Crypto.X25519.MulA24.result left
   have result : Crypto.X25519.MulA24.RepresentsScale left.bytes answer.bytes := scaled
   have field : (Work.scale dest l).returned (fieldImage before.mem before.sp) answer.bytes := by
     change Crypto.X25519.MulA24.RepresentsScale (fieldImage before.mem before.sp l) answer.bytes
-    rw [← inputBytes before called l .x1 memory arg1]
+    rw [← inputBytes before called l .x0 memory arg0]
     exact result
   have stored : (runDecoded Crypto.X25519.MulA24.ARM64.program called).mem =
       storeWords before.mem (before.sp + BitVec.ofNat 64 dest.offset) answer := by
-    rw [← arg0, ← memory]
+    change called.readReg64 .x1 = before.sp + BitVec.ofNat 64 dest.offset at arg1
+    rw [← arg1, ← memory]
     exact outMemory
   exact ⟨trace, finish_field field ret (outStack.trans sp) status stored, frame⟩
 
 theorem mul_call {base : BitVec 64} {before called : Arm64.State} {dest l r : Slot}
     (pc : called.pc = base) (live : called.status = .Running)
-    (loaded : (Crypto.X25519.Mul.ARM64.image base).CodeLoaded called.mem)
+    (loaded : (Crypto.X25519.Mul.Standard.ARM64.image base).CodeLoaded called.mem)
     (slots : StackSlots before) (memory : called.mem = before.mem) (sp : called.sp = before.sp)
     (aligned : called.spAligned = true)
-    (stack : Crypto.X25519.Mul.ARM64.StackRead called.mem (Crypto.X25519.Mul.ARM64.scratch called) ∧
-      Crypto.X25519.Mul.ARM64.StackWrite called.mem (Crypto.X25519.Mul.ARM64.scratch called))
+    (stack : Crypto.X25519.Mul.Standard.ARM64.StackRead called.mem (Crypto.X25519.Mul.Standard.ARM64.scratch called) ∧
+      Crypto.X25519.Mul.Standard.ARM64.StackWrite called.mem (Crypto.X25519.Mul.Standard.ARM64.scratch called))
     (arguments : (CallPlan.work (.mul dest l r)).arguments before called) :
     let job := Work.mul dest l r
     let out := runDecoded (WorkCode job) called
     (∃ events, Replay (WorkImage job base) called (WorkCode job) events out) ∧
       WorkEffect job before called out ∧ RegisterFrame nativeSaved called out := by
   obtain ⟨⟨arg0, arg1⟩, arg2⟩ := arguments
-  change called.readReg64 .x0 = before.sp + BitVec.ofNat 64 dest.offset at arg0
-  have operands := Slot.operands slots memory arg0 arg1 arg2
-  have effect := Crypto.X25519.Mul.ARM64.serial_effect called operands aligned stack
-  have trace := Crypto.X25519.Mul.ARM64.native_trace pc live loaded operands aligned stack
-  have frame := Crypto.X25519.Mul.ARM64.frame called
-  let answer := Crypto.X25519.Mul.ARM64.resultWords called
+  have baseOps := Slot.operands slots memory arg0 arg1 arg2
+  have operands : Crypto.X25519.Mul.Standard.ARM64.Operands called := ⟨baseOps.left, baseOps.right, baseOps.writable⟩
+  have effect := Crypto.X25519.Mul.Standard.ARM64.serial_effect called operands aligned stack
+  have trace := Crypto.X25519.Mul.Standard.ARM64.native_trace pc live loaded operands aligned stack
+  have frame := Crypto.X25519.Mul.Standard.ARM64.frame called
+  let answer := Crypto.X25519.Mul.Standard.ARM64.resultWords called
   have sp' := effect.stack.trans sp
   refine ⟨trace, ⟨effect.ret, sp', effect.status, ?_, ?_, answer.bytes, ?_, ?_⟩, frame⟩
   · intro p n readable
-    change (runDecoded Crypto.X25519.Mul.ARM64.program called).mem.canRead p n = true
+    change (runDecoded Crypto.X25519.Mul.Standard.ARM64.program called).mem.canRead p n = true
 
     rw [effect.memory]
     apply store_readable
-    unfold Crypto.X25519.Mul.ARM64.stackImage
+    unfold Crypto.X25519.Mul.Standard.ARM64.stackImage
     apply Crypto.HMACSHA256.ARM64.writeWords_canRead
     rwa [memory]
   · intro p outsideTarget outsideStack
-    change (runDecoded Crypto.X25519.Mul.ARM64.program called).mem.cells p = _
-    rw [effect.memory, arg0]
+    change (runDecoded Crypto.X25519.Mul.Standard.ARM64.program called).mem.cells p = _
+    rw [effect.memory, arg2]
     exact (stores_outside _ _ _ _ outsideTarget).trans
       ((Crypto.HMACSHA256.ARM64.writeWords_outside _ _ _ _ _ (by
-        rw [Crypto.X25519.Mul.ARM64.scratch, sp]
+        rw [Crypto.X25519.Mul.Standard.ARM64.scratch, sp]
         exact outsideStack)).trans (congrArg (fun m : Arm64.Memory => m.cells p) memory))
   · change Crypto.X25519.Mul.RepresentsProduct (fieldImage before.mem before.sp l)
       (fieldImage before.mem before.sp r) answer.bytes
-    rw [← inputBytes before called l .x1 memory arg1, ← inputBytes before called r .x2 memory arg2]
+    rw [← inputBytes before called l .x0 memory arg0, ← inputBytes before called r .x1 memory arg1]
     change Crypto.X25519.Mul.RepresentsProduct
-      (Crypto.X25519.Mul.ARM64.inputLeft called).bytes
-      (Crypto.X25519.Mul.ARM64.inputRight called).bytes
-      (Crypto.X25519.Mul.ARM64.resultWords called).bytes
-    exact Crypto.X25519.Mul.ARM64.result_reference called
-  · change fieldImage (runDecoded Crypto.X25519.Mul.ARM64.program called).mem
-      (runDecoded Crypto.X25519.Mul.ARM64.program called).sp = _
-    rw [sp', effect.memory, arg0, fieldImage_store]
-    unfold Crypto.X25519.Mul.ARM64.stackImage Crypto.X25519.Mul.ARM64.scratch
+      (Crypto.X25519.Mul.Standard.ARM64.inputLeft called).bytes
+      (Crypto.X25519.Mul.Standard.ARM64.inputRight called).bytes
+      (Crypto.X25519.Mul.Standard.ARM64.resultWords called).bytes
+    exact Crypto.X25519.Mul.Standard.ARM64.result_reference called
+  · change fieldImage (runDecoded Crypto.X25519.Mul.Standard.ARM64.program called).mem
+      (runDecoded Crypto.X25519.Mul.Standard.ARM64.program called).sp = _
+    rw [sp', effect.memory, arg2, fieldImage_store]
+    unfold Crypto.X25519.Mul.Standard.ARM64.stackImage Crypto.X25519.Mul.Standard.ARM64.scratch
     rw [sp, memory]
     exact congrArg (fun words : FieldImage => words.store dest answer.bytes)
       (fieldImage_callee_scratch before.mem before.sp
-        (Crypto.X25519.Mul.productWord (Crypto.X25519.Mul.ARM64.inputLeft called)
-          (Crypto.X25519.Mul.ARM64.inputRight called)))
+        (Crypto.X25519.Mul.productWord (Crypto.X25519.Mul.Standard.ARM64.inputLeft called)
+          (Crypto.X25519.Mul.Standard.ARM64.inputRight called)))
 
 end Crypto.X25519.Ladder.ARM64

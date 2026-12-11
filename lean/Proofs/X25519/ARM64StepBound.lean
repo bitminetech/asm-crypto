@@ -42,9 +42,9 @@ private theorem work_bound {base : BitVec 64} {s out : Arm64.State} {i : Fin 24}
   have prefixSize : ∀ i : Fin 24, (planAt i).prepare.length ≤ 3 := by decide +kernel
   have bodySize : (WorkCode job).length ≤ 196 := by
     cases job
-    · change Crypto.X25519.Add.ARM64.program.length ≤ 196; decide +kernel
-    · change Crypto.Curve25519Sub.ARM64.program.length ≤ 196; decide +kernel
-    · change Crypto.X25519.Mul.ARM64.program.length ≤ 196; decide +kernel
+    · change Crypto.Ed25519.Add.ARM64.program.length ≤ 196; decide +kernel
+    · change Crypto.Ed25519.Sub.ARM64.program.length ≤ 196; decide +kernel
+    · change Crypto.X25519.Mul.Standard.ARM64.program.length ≤ 196; decide +kernel
     · change Crypto.X25519.MulA24.ARM64.program.length ≤ 196; decide +kernel
   have fit := prefixSize i
   exact (front.append ((call_bound call).append body)).weaken (by omega)
@@ -58,7 +58,7 @@ private theorem swap_bound {base : BitVec 64} {s out : Arm64.State} {i : Fin 24}
     (checkStraightLine_permitted Crypto.X25519Cswap.ARM64.image_checked)
   have prefixSize : ∀ i : Fin 24, (planAt i).prepare.length ≤ 3 := by decide +kernel
   have fit := prefixSize i
-  have size : Crypto.X25519Cswap.ARM64.code.length = 25 := by decide +kernel
+  have size : Crypto.X25519Cswap.ARM64.code.length = 26 := by decide +kernel
   exact (front.append ((call_bound call).append operation)).weaken (by omega)
 
 private theorem swap_pair_bound {base : BitVec 64} {s out : Arm64.State} {i j : Fin 24} {swap : Bool}
@@ -104,17 +104,17 @@ open Crypto.X25519.Invert.ARM64
 open Crypto.X25519.Invert (exponent)
 open Crypto.AES128CTR.ARM64 (preparedCallEvents)
 
-private theorem product_length (site : CallSite) (s : Arm64.State) : (site.events s).length = 151 := by
+private theorem product_length (site : CallSite) (s : Arm64.State) : (site.events s).length = 152 := by
   simp only [CallSite.events, preparedCallEvents, List.length_append, decodedEvents_length, List.length_singleton]
   cases site <;> decide +kernel
 
-private theorem round_length (s : Arm64.State) (i : Fin 255) : (roundEvents s i).length ≤ 309 := by
+private theorem round_length (s : Arm64.State) (i : Fin 255) : (roundEvents s i).length ≤ 312 := by
   unfold roundEvents productEvents
   cases bit : exponent.testBit i.val <;>
-    simp only [bit, Bool.false_eq_true, if_false, if_true, List.length_append, List.length_nil, decodedEvents_length, product_length] <;>
+    simp only [bit, Bool.false_eq_true, if_false, if_true, List.length_append, List.length_singleton, decodedEvents_length, product_length] <;>
     decide +kernel
 
-private theorem loop_length (s : Arm64.State) (n : Nat) (fits : n < 255) : (loopEvents n fits s).length ≤ 309 * (n + 1) := by
+private theorem loop_length (s : Arm64.State) (n : Nat) (fits : n < 255) : (loopEvents n fits s).length ≤ 312 * (n + 1) := by
   induction n generalizing s with
   | zero => exact round_length s ⟨0, fits⟩
   | succ n ih =>
@@ -126,7 +126,7 @@ private theorem loop_length (s : Arm64.State) (n : Nat) (fits : n < 255) : (loop
 theorem boundary_bound (s : Arm64.State) : (boundaryEvents s).length ≤ 80000 := by
   simp only [boundaryEvents, List.length_append, decodedEvents_length]
   have rounds := loop_length (runDecoded entry s) 254 (by decide)
-  have first : entry.length = 17 := by decide +kernel
+  have first : entry.length = 14 := by decide +kernel
   have last : finish.length = 12 := by decide +kernel
   omega
 

@@ -59,8 +59,8 @@ theorem InverseCall.keeps_x2 {base : Addr} {s out : CPU} (call : InverseCall bas
   let target := regionSlice whole 720 32
   let keep := regionSlice whole 304 32
   have effect := call_effect base inverseSite s pc
-  have input := effect.arguments 0 .temp (by rfl)
-  change (called inverseSite s).reg 10#5 = s.reg 2 + 480#64 at input
+  have input := effect.arguments 1 .temp (by rfl)
+  change (called inverseSite s).reg 11#5 = s.reg 2 + 480#64 at input
   have stack : fullStack (called inverseSite s) = regionSlice whole 0 240 := by
     unfold fullStack Crypto.HMACSHA256.stackRegion
     rw [show (called inverseSite s).reg 2#5 = _ from effect.stack]
@@ -96,11 +96,11 @@ def finalMulSite : Fin 24 := 23
 
 theorem final_product {base : Addr} {s inverted : CPU} (inverse : InverseCall base s inverted)
     (pc : s.pc = base + 428#64) (even : base.toNat % 2 = 0) (area : InverseArea s) :
-    let out := executeWork finalMulSite (.mul .temp .x2 .temp) inverted
-    WorkResult base finalMulSite (.mul .temp .x2 .temp) inverted out ∧
-      RepresentsProduct (fieldImage s .x2) (fieldImage inverted .temp) (fieldImage out .temp) := by
+    let out := executeWork finalMulSite (.mul .d .x2 .temp) inverted
+    WorkResult base finalMulSite (.mul .d .x2 .temp) inverted out ∧
+      RepresentsProduct (fieldImage s .x2) (fieldImage inverted .temp) (fieldImage out .d) := by
   have entered : inverted.pc = base + BitVec.ofNat 64 (prepareOffset finalMulSite) := inverse.pc
-  have ran := work_result (call_effect base finalMulSite inverted entered) (job := .mul .temp .x2 .temp) rfl even
+  have ran := work_result (call_effect base finalMulSite inverted entered) (job := .mul .d .x2 .temp) rfl even
   refine ⟨ran, ?_⟩
   rw [← inverse.keeps_x2 pc area]
   exact ran.value

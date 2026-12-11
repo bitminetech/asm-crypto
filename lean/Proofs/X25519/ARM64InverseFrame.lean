@@ -28,10 +28,10 @@ theorem InvokedInverse.ready {base : BitVec 64} {s out : Arm64.State}
     rw [run.sp]
     exact ready.aligned
   · intro index
-    rw [Crypto.X25519.Mul.ARM64.scratch, run.sp]
+    rw [Crypto.X25519.Mul.Standard.ARM64.scratch, run.sp]
     exact canRead _ _ (ready.stack.1 index)
   · intro index
-    rw [Crypto.X25519.Mul.ARM64.scratch, run.sp, canWrite]
+    rw [Crypto.X25519.Mul.Standard.ARM64.scratch, run.sp, canWrite]
     exact ready.stack.2 index
 
 end Crypto.X25519.Ladder.ARM64

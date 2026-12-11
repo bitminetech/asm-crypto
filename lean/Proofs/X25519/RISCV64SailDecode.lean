@@ -282,7 +282,7 @@ private theorem agrees68 (s : RegisterMachine) (profile : DecodeProfile s) : At 
     agrees ((fun idx => decodeChunk instructions[idx]!) 68)
 
 private theorem agrees69 (s : RegisterMachine) (profile : DecodeProfile s) : At s 69 := by
-  sail_decode32 (0x764000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x6a4000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 69)
 
 private theorem agrees70 (s : RegisterMachine) (profile : DecodeProfile s) : At s 70 := by
@@ -294,31 +294,27 @@ private theorem agrees71 (s : RegisterMachine) (profile : DecodeProfile s) : At 
     agrees ((fun idx => decodeChunk instructions[idx]!) 71)
 
 private theorem agrees73 (s : RegisterMachine) (profile : DecodeProfile s) : At s 73 := by
-  sail_decode32 (0x75a000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x69a000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 73)
 
 private theorem agrees74 (s : RegisterMachine) (profile : DecodeProfile s) : At s 74 := by
   sail_decode16 (0x8a56#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 74)
 
-private theorem agrees75 (s : RegisterMachine) (profile : DecodeProfile s) : At s 75 := by
-  sail_decode16 (0x0188#16) in s under profile as projectInstruction
-    agrees ((fun idx => decodeChunk instructions[idx]!) 75)
-
 private theorem agrees76 (s : RegisterMachine) (profile : DecodeProfile s) : At s 76 := by
-  sail_decode16 (0x008c#16) in s under profile as projectInstruction
+  sail_decode16 (0x108c#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 76)
 
 private theorem agrees77 (s : RegisterMachine) (profile : DecodeProfile s) : At s 77 := by
-  sail_decode16 (0x1090#16) in s under profile as projectInstruction
+  sail_decode16 (0x0190#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 77)
 
 private theorem agrees78 (s : RegisterMachine) (profile : DecodeProfile s) : At s 78 := by
-  sail_decode32 (0x5ce000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x716000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 78)
 
 private theorem agrees79 (s : RegisterMachine) (profile : DecodeProfile s) : At s 79 := by
-  sail_decode16 (0x1188#16) in s under profile as projectInstruction
+  sail_decode16 (0x0188#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 79)
 
 private theorem agrees80 (s : RegisterMachine) (profile : DecodeProfile s) : At s 80 := by
@@ -326,23 +322,23 @@ private theorem agrees80 (s : RegisterMachine) (profile : DecodeProfile s) : At 
     agrees ((fun idx => decodeChunk instructions[idx]!) 80)
 
 private theorem agrees81 (s : RegisterMachine) (profile : DecodeProfile s) : At s 81 := by
-  sail_decode16 (0x0190#16) in s under profile as projectInstruction
+  sail_decode16 (0x1190#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 81)
 
 private theorem agrees82 (s : RegisterMachine) (profile : DecodeProfile s) : At s 82 := by
-  sail_decode32 (0x2a4000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x294000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 82)
 
-private theorem agrees83 (s : RegisterMachine) (profile : DecodeProfile s) : At s 83 := by
-  sail_decode16 (0x0208#16) in s under profile as projectInstruction
-    agrees ((fun idx => decodeChunk instructions[idx]!) 83)
+private theorem agrees85 (s : RegisterMachine) (profile : DecodeProfile s) : At s 85 := by
+  sail_decode16 (0x0210#16) in s under profile as projectInstruction
+    agrees ((fun idx => decodeChunk instructions[idx]!) 85)
 
 private theorem agrees86 (s : RegisterMachine) (profile : DecodeProfile s) : At s 86 := by
-  sail_decode32 (0x66a000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x5b2000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 86)
 
 private theorem agrees87 (s : RegisterMachine) (profile : DecodeProfile s) : At s 87 := by
-  sail_decode16 (0x1208#16) in s under profile as projectInstruction
+  sail_decode16 (0x0208#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 87)
 
 private theorem agrees88 (s : RegisterMachine) (profile : DecodeProfile s) : At s 88 := by
@@ -350,91 +346,91 @@ private theorem agrees88 (s : RegisterMachine) (profile : DecodeProfile s) : At 
     agrees ((fun idx => decodeChunk instructions[idx]!) 88)
 
 private theorem agrees89 (s : RegisterMachine) (profile : DecodeProfile s) : At s 89 := by
-  sail_decode16 (0x0210#16) in s under profile as projectInstruction
+  sail_decode16 (0x1210#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 89)
 
 private theorem agrees90 (s : RegisterMachine) (profile : DecodeProfile s) : At s 90 := by
-  sail_decode32 (0x290000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x280000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 90)
 
 private theorem agrees91 (s : RegisterMachine) (profile : DecodeProfile s) : At s 91 := by
-  sail_decode16 (0x0288#16) in s under profile as projectInstruction
+  sail_decode16 (0x1188#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 91)
 
 private theorem agrees92 (s : RegisterMachine) (profile : DecodeProfile s) : At s 92 := by
-  sail_decode16 (0x118c#16) in s under profile as projectInstruction
+  sail_decode16 (0x120c#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 92)
 
 private theorem agrees93 (s : RegisterMachine) (profile : DecodeProfile s) : At s 93 := by
-  sail_decode16 (0x1210#16) in s under profile as projectInstruction
+  sail_decode16 (0x0290#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 93)
 
 private theorem agrees94 (s : RegisterMachine) (profile : DecodeProfile s) : At s 94 := by
-  sail_decode32 (0x656000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x59e000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 94)
 
 private theorem agrees95 (s : RegisterMachine) (profile : DecodeProfile s) : At s 95 := by
-  sail_decode16 (0x1288#16) in s under profile as projectInstruction
+  sail_decode16 (0x0108#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 95)
 
 private theorem agrees97 (s : RegisterMachine) (profile : DecodeProfile s) : At s 97 := by
-  sail_decode16 (0x1110#16) in s under profile as projectInstruction
+  sail_decode16 (0x1290#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 97)
 
 private theorem agrees98 (s : RegisterMachine) (profile : DecodeProfile s) : At s 98 := by
-  sail_decode32 (0x59c000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x6e4000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 98)
 
-private theorem agrees99 (s : RegisterMachine) (profile : DecodeProfile s) : At s 99 := by
-  sail_decode16 (0x0308#16) in s under profile as projectInstruction
-    agrees ((fun idx => decodeChunk instructions[idx]!) 99)
+private theorem agrees101 (s : RegisterMachine) (profile : DecodeProfile s) : At s 101 := by
+  sail_decode16 (0x0310#16) in s under profile as projectInstruction
+    agrees ((fun idx => decodeChunk instructions[idx]!) 101)
 
 private theorem agrees102 (s : RegisterMachine) (profile : DecodeProfile s) : At s 102 := by
-  sail_decode32 (0x642000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x58a000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 102)
 
 private theorem agrees103 (s : RegisterMachine) (profile : DecodeProfile s) : At s 103 := by
-  sail_decode16 (0x1308#16) in s under profile as projectInstruction
+  sail_decode16 (0x0308#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 103)
 
-private theorem agrees104 (s : RegisterMachine) (profile : DecodeProfile s) : At s 104 := by
-  sail_decode16 (0x030c#16) in s under profile as projectInstruction
-    agrees ((fun idx => decodeChunk instructions[idx]!) 104)
+private theorem agrees105 (s : RegisterMachine) (profile : DecodeProfile s) : At s 105 := by
+  sail_decode16 (0x1310#16) in s under profile as projectInstruction
+    agrees ((fun idx => decodeChunk instructions[idx]!) 105)
 
 private theorem agrees106 (s : RegisterMachine) (profile : DecodeProfile s) : At s 106 := by
-  sail_decode32 (0x268000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x258000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 106)
 
 private theorem agrees107 (s : RegisterMachine) (profile : DecodeProfile s) : At s 107 := by
-  sail_decode16 (0x0388#16) in s under profile as projectInstruction
+  sail_decode16 (0x1288#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 107)
 
-private theorem agrees108 (s : RegisterMachine) (profile : DecodeProfile s) : At s 108 := by
-  sail_decode16 (0x128c#16) in s under profile as projectInstruction
-    agrees ((fun idx => decodeChunk instructions[idx]!) 108)
+private theorem agrees109 (s : RegisterMachine) (profile : DecodeProfile s) : At s 109 := by
+  sail_decode16 (0x0390#16) in s under profile as projectInstruction
+    agrees ((fun idx => decodeChunk instructions[idx]!) 109)
 
 private theorem agrees110 (s : RegisterMachine) (profile : DecodeProfile s) : At s 110 := by
-  sail_decode32 (0x25e000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x24e000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 110)
 
 private theorem agrees111 (s : RegisterMachine) (profile : DecodeProfile s) : At s 111 := by
-  sail_decode16 (0x1388#16) in s under profile as projectInstruction
+  sail_decode16 (0x1308#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 111)
 
 private theorem agrees112 (s : RegisterMachine) (profile : DecodeProfile s) : At s 112 := by
-  sail_decode16 (0x130c#16) in s under profile as projectInstruction
+  sail_decode16 (0x038c#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 112)
 
 private theorem agrees113 (s : RegisterMachine) (profile : DecodeProfile s) : At s 113 := by
-  sail_decode16 (0x0390#16) in s under profile as projectInstruction
+  sail_decode16 (0x1390#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 113)
 
 private theorem agrees114 (s : RegisterMachine) (profile : DecodeProfile s) : At s 114 := by
-  sail_decode32 (0x574000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x6bc000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 114)
 
 private theorem agrees115 (s : RegisterMachine) (profile : DecodeProfile s) : At s 115 := by
-  sail_decode16 (0x0108#16) in s under profile as projectInstruction
+  sail_decode16 (0x1388#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 115)
 
 private theorem agrees116 (s : RegisterMachine) (profile : DecodeProfile s) : At s 116 := by
@@ -442,51 +438,63 @@ private theorem agrees116 (s : RegisterMachine) (profile : DecodeProfile s) : At
     agrees ((fun idx => decodeChunk instructions[idx]!) 116)
 
 private theorem agrees117 (s : RegisterMachine) (profile : DecodeProfile s) : At s 117 := by
-  sail_decode16 (0x1390#16) in s under profile as projectInstruction
+  sail_decode16 (0x0110#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 117)
 
 private theorem agrees118 (s : RegisterMachine) (profile : DecodeProfile s) : At s 118 := by
-  sail_decode32 (0x24a000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x23a000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 118)
 
 private theorem agrees122 (s : RegisterMachine) (profile : DecodeProfile s) : At s 122 := by
-  sail_decode32 (0x610000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x558000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 122)
 
 private theorem agrees126 (s : RegisterMachine) (profile : DecodeProfile s) : At s 126 := by
-  sail_decode32 (0x236000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x226000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 126)
 
 private theorem agrees127 (s : RegisterMachine) (profile : DecodeProfile s) : At s 127 := by
-  sail_decode16 (0x1108#16) in s under profile as projectInstruction
+  sail_decode16 (0x1008#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 127)
 
 private theorem agrees128 (s : RegisterMachine) (profile : DecodeProfile s) : At s 128 := by
-  sail_decode16 (0x100c#16) in s under profile as projectInstruction
+  sail_decode16 (0x128c#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 128)
 
+private theorem agrees129 (s : RegisterMachine) (profile : DecodeProfile s) : At s 129 := by
+  sail_decode16 (0x1110#16) in s under profile as projectInstruction
+    agrees ((fun idx => decodeChunk instructions[idx]!) 129)
+
 private theorem agrees130 (s : RegisterMachine) (profile : DecodeProfile s) : At s 130 := by
-  sail_decode32 (0x22c000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x21c000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 130)
 
+private theorem agrees133 (s : RegisterMachine) (profile : DecodeProfile s) : At s 133 := by
+  sail_decode16 (0x0090#16) in s under profile as projectInstruction
+    agrees ((fun idx => decodeChunk instructions[idx]!) 133)
+
 private theorem agrees134 (s : RegisterMachine) (profile : DecodeProfile s) : At s 134 := by
-  sail_decode32 (0x222000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x212000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 134)
 
 private theorem agrees136 (s : RegisterMachine) (profile : DecodeProfile s) : At s 136 := by
-  sail_decode16 (0x028c#16) in s under profile as projectInstruction
+  sail_decode16 (0x0288#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 136)
 
 private theorem agrees137 (s : RegisterMachine) (profile : DecodeProfile s) : At s 137 := by
-  sail_decode32 (0x4ba000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x4aa000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 137)
 
 private theorem agrees141 (s : RegisterMachine) (profile : DecodeProfile s) : At s 141 := by
-  sail_decode32 (0x530000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x678000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 141)
 
+private theorem agrees144 (s : RegisterMachine) (profile : DecodeProfile s) : At s 144 := by
+  sail_decode16 (0x1090#16) in s under profile as projectInstruction
+    agrees ((fun idx => decodeChunk instructions[idx]!) 144)
+
 private theorem agrees145 (s : RegisterMachine) (profile : DecodeProfile s) : At s 145 := by
-  sail_decode32 (0x206000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x1f6000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 145)
 
 private theorem agrees146 (s : RegisterMachine) (profile : DecodeProfile s) : At s 146 := by
@@ -498,39 +506,35 @@ private theorem agrees147 (s : RegisterMachine) (profile : DecodeProfile s) : At
     agrees ((fun idx => decodeChunk instructions[idx]!) 147)
 
 private theorem agrees152 (s : RegisterMachine) (profile : DecodeProfile s) : At s 152 := by
-  sail_decode32 (0x692000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x5d2000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 152)
 
 private theorem agrees156 (s : RegisterMachine) (profile : DecodeProfile s) : At s 156 := by
-  sail_decode32 (0x688000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x5c8000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 156)
-
-private theorem agrees158 (s : RegisterMachine) (profile : DecodeProfile s) : At s 158 := by
-  sail_decode16 (0x108c#16) in s under profile as projectInstruction
-    agrees ((fun idx => decodeChunk instructions[idx]!) 158)
 
 private theorem agrees159 (s : RegisterMachine) (profile : DecodeProfile s) : At s 159 := by
   sail_decode32 (0x120000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 159)
 
 private theorem agrees163 (s : RegisterMachine) (profile : DecodeProfile s) : At s 163 := by
-  sail_decode32 (0x1d6000ef#32) in s under profile as projectInstruction
+  sail_decode32 (0x1c6000ef#32) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 163)
 
 private theorem agrees164 (s : RegisterMachine) (profile : DecodeProfile s) : At s 164 := by
-  sail_decode16 (0x769e#16) in s under profile as projectInstruction
+  sail_decode16 (0x669a#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 164)
 
 private theorem agrees165 (s : RegisterMachine) (profile : DecodeProfile s) : At s 165 := by
-  sail_decode16 (0x773e#16) in s under profile as projectInstruction
+  sail_decode16 (0x673a#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 165)
 
 private theorem agrees166 (s : RegisterMachine) (profile : DecodeProfile s) : At s 166 := by
-  sail_decode16 (0x77de#16) in s under profile as projectInstruction
+  sail_decode16 (0x67da#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 166)
 
 private theorem agrees167 (s : RegisterMachine) (profile : DecodeProfile s) : At s 167 := by
-  sail_decode16 (0x787e#16) in s under profile as projectInstruction
+  sail_decode16 (0x687a#16) in s under profile as projectInstruction
     agrees ((fun idx => decodeChunk instructions[idx]!) 167)
 
 private theorem agrees168 (s : RegisterMachine) (profile : DecodeProfile s) : At s 168 := by
@@ -857,7 +861,7 @@ private theorem batch2 (s : RegisterMachine) (profile : DecodeProfile s) (i : Na
   · exact same_chunk (j := 68) (by decide +kernel) (agrees68 s profile)
   · exact agrees73 s profile
   · exact agrees74 s profile
-  · exact agrees75 s profile
+  · exact same_chunk (j := 66) (by decide +kernel) (agrees66 s profile)
   · exact agrees76 s profile
   · exact agrees77 s profile
   · exact agrees78 s profile
@@ -865,9 +869,9 @@ private theorem batch2 (s : RegisterMachine) (profile : DecodeProfile s) (i : Na
   · exact agrees80 s profile
   · exact agrees81 s profile
   · exact agrees82 s profile
-  · exact agrees83 s profile
+  · exact same_chunk (j := 66) (by decide +kernel) (agrees66 s profile)
   · exact same_chunk (j := 76) (by decide +kernel) (agrees76 s profile)
-  · exact same_chunk (j := 77) (by decide +kernel) (agrees77 s profile)
+  · exact agrees85 s profile
   · exact agrees86 s profile
   · exact agrees87 s profile
   · exact agrees88 s profile
@@ -883,20 +887,20 @@ private theorem batch3 (s : RegisterMachine) (profile : DecodeProfile s) (i : Na
   · exact agrees93 s profile
   · exact agrees94 s profile
   · exact agrees95 s profile
-  · exact same_chunk (j := 67) (by decide +kernel) (agrees67 s profile)
+  · exact same_chunk (j := 71) (by decide +kernel) (agrees71 s profile)
   · exact agrees97 s profile
   · exact agrees98 s profile
-  · exact agrees99 s profile
-  · exact same_chunk (j := 67) (by decide +kernel) (agrees67 s profile)
-  · exact same_chunk (j := 97) (by decide +kernel) (agrees97 s profile)
+  · exact same_chunk (j := 95) (by decide +kernel) (agrees95 s profile)
+  · exact same_chunk (j := 71) (by decide +kernel) (agrees71 s profile)
+  · exact agrees101 s profile
   · exact agrees102 s profile
   · exact agrees103 s profile
-  · exact agrees104 s profile
-  · exact same_chunk (j := 81) (by decide +kernel) (agrees81 s profile)
+  · exact same_chunk (j := 80) (by decide +kernel) (agrees80 s profile)
+  · exact agrees105 s profile
   · exact agrees106 s profile
   · exact agrees107 s profile
-  · exact agrees108 s profile
-  · exact same_chunk (j := 89) (by decide +kernel) (agrees89 s profile)
+  · exact same_chunk (j := 88) (by decide +kernel) (agrees88 s profile)
+  · exact agrees109 s profile
   · exact agrees110 s profile
   · exact agrees111 s profile
   · exact agrees112 s profile
@@ -915,28 +919,28 @@ private theorem batch4 (s : RegisterMachine) (profile : DecodeProfile s) (i : Na
   · exact same_chunk (j := 112) (by decide +kernel) (agrees112 s profile)
   · exact same_chunk (j := 113) (by decide +kernel) (agrees113 s profile)
   · exact agrees122 s profile
-  · exact same_chunk (j := 111) (by decide +kernel) (agrees111 s profile)
+  · exact same_chunk (j := 115) (by decide +kernel) (agrees115 s profile)
   · exact same_chunk (j := 116) (by decide +kernel) (agrees116 s profile)
-  · exact same_chunk (j := 117) (by decide +kernel) (agrees117 s profile)
+  · exact same_chunk (j := 97) (by decide +kernel) (agrees97 s profile)
   · exact agrees126 s profile
   · exact agrees127 s profile
   · exact agrees128 s profile
-  · exact same_chunk (j := 117) (by decide +kernel) (agrees117 s profile)
+  · exact agrees129 s profile
   · exact agrees130 s profile
-  · exact same_chunk (j := 66) (by decide +kernel) (agrees66 s profile)
+  · exact same_chunk (j := 91) (by decide +kernel) (agrees91 s profile)
   · exact same_chunk (j := 92) (by decide +kernel) (agrees92 s profile)
-  · exact same_chunk (j := 93) (by decide +kernel) (agrees93 s profile)
+  · exact agrees133 s profile
   · exact agrees134 s profile
-  · exact same_chunk (j := 111) (by decide +kernel) (agrees111 s profile)
+  · exact same_chunk (j := 116) (by decide +kernel) (agrees116 s profile)
   · exact agrees136 s profile
   · exact agrees137 s profile
-  · exact same_chunk (j := 111) (by decide +kernel) (agrees111 s profile)
-  · exact same_chunk (j := 92) (by decide +kernel) (agrees92 s profile)
-  · exact same_chunk (j := 117) (by decide +kernel) (agrees117 s profile)
+  · exact same_chunk (j := 91) (by decide +kernel) (agrees91 s profile)
+  · exact same_chunk (j := 116) (by decide +kernel) (agrees116 s profile)
+  · exact same_chunk (j := 77) (by decide +kernel) (agrees77 s profile)
   · exact agrees141 s profile
-  · exact same_chunk (j := 70) (by decide +kernel) (agrees70 s profile)
   · exact same_chunk (j := 136) (by decide +kernel) (agrees136 s profile)
-  · exact same_chunk (j := 117) (by decide +kernel) (agrees117 s profile)
+  · exact same_chunk (j := 80) (by decide +kernel) (agrees80 s profile)
+  · exact agrees144 s profile
   · exact agrees145 s profile
   · exact agrees146 s profile
   · exact agrees147 s profile
@@ -954,12 +958,12 @@ private theorem batch5 (s : RegisterMachine) (profile : DecodeProfile s) (i : Na
   · exact same_chunk (j := 71) (by decide +kernel) (agrees71 s profile)
   · exact same_chunk (j := 68) (by decide +kernel) (agrees68 s profile)
   · exact agrees156 s profile
-  · exact same_chunk (j := 111) (by decide +kernel) (agrees111 s profile)
-  · exact agrees158 s profile
+  · exact same_chunk (j := 70) (by decide +kernel) (agrees70 s profile)
+  · exact same_chunk (j := 116) (by decide +kernel) (agrees116 s profile)
   · exact agrees159 s profile
-  · exact same_chunk (j := 111) (by decide +kernel) (agrees111 s profile)
-  · exact same_chunk (j := 76) (by decide +kernel) (agrees76 s profile)
-  · exact same_chunk (j := 117) (by decide +kernel) (agrees117 s profile)
+  · exact same_chunk (j := 66) (by decide +kernel) (agrees66 s profile)
+  · exact same_chunk (j := 116) (by decide +kernel) (agrees116 s profile)
+  · exact same_chunk (j := 101) (by decide +kernel) (agrees101 s profile)
   · exact agrees163 s profile
   · exact agrees164 s profile
   · exact agrees165 s profile

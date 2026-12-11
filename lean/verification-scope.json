@@ -6111,6 +6111,78 @@
         "theorems": {
           "crypto_x25519": "Crypto.X25519.Ladder.X86_64.x25519.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519"
+        ],
+        "statement_modules": {
+          "crypto_x25519": "lean/Proofs/X25519/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519": "Crypto.X25519.Ladder.ARM64.x25519.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519"
+        ],
+        "statement_modules": {
+          "crypto_x25519": "lean/Proofs/X25519/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519": "Crypto.X25519.Ladder.X86_64.x25519.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519"
+        ],
+        "statement_modules": {
+          "crypto_x25519": "lean/Proofs/X25519/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519": "Crypto.X25519.Ladder.ARM64.x25519.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519"
+        ],
+        "statement_modules": {
+          "crypto_x25519": "lean/Proofs/X25519/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519": "Crypto.X25519.Ladder.X86_64.x25519.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_x25519"
+        ],
+        "statement_modules": {
+          "crypto_x25519": "lean/Proofs/X25519/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519": "Crypto.X25519.Ladder.ARM64.x25519.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_x25519"
+        ],
+        "statement_modules": {
+          "crypto_x25519": "lean/Proofs/X25519/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_x25519": "Crypto.X25519.Ladder.X86_64.x25519.equal"
+        }
       }
     },
     "reference": {
@@ -6118,13 +6190,15 @@
       "modules": [
         "lean/Proofs/X25519/Specification.lean",
         "lean/Reference/X25519.lean",
+        "lean/Reference/X25519EthLib.lean",
         "lean/Reference/X25519Canonical.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "EthLib.Base.ByteOrder.ofLE",
+      "upstream": "EthLib.Cryptography.X25519.x25519 at 784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
     "image": "lean/Models/X25519LadderImage.lean",
     "artifact_check": "tests/runner/check_x25519_linked_images.py",
-    "runtime_binding": "The archive member exporting crypto_x25519 provides the linked entry and all six native helpers. All 24 direct call sites target their checked linked helper. The artifact checker verifies the nested inversion multiplications, exponent table, and RV64 compressed-return continuation bytes. The caller borrows two readable 32-byte inputs and an exclusive disjoint 32-byte result. The equal timing claim holds public addresses, linkage, environment profile, and the reference zero-result status equal.",
+    "runtime_binding": "The crypto_x25519 member of each of the 13 baseline and SHA-profile archives provides the linked entry and all six native helpers. All 24 direct call sites target their checked linked helper. The artifact checker verifies the nested inversion multiplications, exponent table, and RV64 compressed-return continuation bytes. The caller borrows two readable 32-byte inputs and an exclusive disjoint 32-byte result. The equal timing claim holds public addresses, linkage, environment profile, and the reference zero-result status equal.",
     "expected_manifest_variable": "X25519_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "X25519_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-x25519.json"

@@ -5,7 +5,7 @@ import Proofs.X25519Invert.ARM64Call
 namespace Crypto.X25519.Ladder.ARM64
 
 open Crypto.Poly1305.ARM64 (Replay decodeAt routineImage call_state checkStraightLine fragment_replay)
-open Crypto.X25519.Mul.ARM64 (mov)
+open Crypto.X25519.Mul.Standard.ARM64 (mov)
 open Crypto.ARM64.Imported
 open Crypto.ChaCha20.ARM64 (execute)
 
@@ -30,8 +30,9 @@ def loadSlot (register : Arm64.Reg) (slot : Slot) : Arm64.Instr :=
 def CallPlan.prepare : CallPlan → List Arm64.Instr
   | .swap left right => [loadSlot .x0 left, loadSlot .x1 right, mov .x2 .x19]
   | .work (.add dest left right) | .work (.sub dest left right) | .work (.mul dest left right) =>
-      [loadSlot .x0 dest, loadSlot .x1 left, loadSlot .x2 right]
-  | .inverse dest input | .work (.scale dest input) => [loadSlot .x0 dest, loadSlot .x1 input]
+      [loadSlot .x0 left, loadSlot .x1 right, loadSlot .x2 dest]
+  | .inverse dest input => [loadSlot .x0 input, loadSlot .x1 dest]
+  | .work (.scale dest input) => [loadSlot .x1 dest, loadSlot .x0 input]
 
 def CallPlan.displacement (offset : Nat) (plan : CallPlan) : BitVec 64 :=
   BitVec.ofNat 64 (routineOffset plan.routine) - BitVec.ofNat 64 offset
@@ -43,7 +44,7 @@ def swapPlans : List CallPlan := [.swap .x2 .x3, .swap .z2 .z3]
 
 def plans : List CallPlan :=
   swapPlans ++ workSchedule.map CallPlan.work ++ swapPlans ++
-    [.inverse .temp .z2, .work (.mul .temp .x2 .temp)]
+    [.inverse .temp .z2, .work (.mul .d .x2 .temp)]
 
 theorem plan_length : plans.length = 24 := by decide +kernel
 
@@ -86,8 +87,8 @@ def CallPlan.arguments (plan : CallPlan) (before after : Arm64.State) : Prop :=
   match plan with
   | .swap left right => two left right ∧ after.readReg64 .x2 = before.readReg64 .x19
   | .work (.add dest left right) | .work (.sub dest left right) | .work (.mul dest left right) =>
-      two dest left ∧ after.readReg64 .x2 = address right
-  | .inverse dest input | .work (.scale dest input) => two dest input
+      two left right ∧ after.readReg64 .x2 = address dest
+  | .inverse dest input | .work (.scale dest input) => two input dest
 
 private theorem slot_width (slot : Slot) :
     (BitVec.ofNat 12 slot.offset).setWidth 64 = BitVec.ofNat 64 slot.offset := by

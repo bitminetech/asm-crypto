@@ -23,7 +23,7 @@ structure AffineBody (base : Val) (authority : Authority) (entry out : Cpu) : Pr
     LoopRun base authority (decodeScalar (scalarWords entry).bytes) 254 false (afterInput entry) last ladder ∧
     SwapPair base authority 20 21 last (execute finalMask ladder) swapped ∧
     InverseCall base authority swapped inverted ∧
-    InvokedWork base authority finalProductSite (.mul .temp .x2 .temp) inverted out
+    InvokedWork base authority finalProductSite (.mul .d .x2 .temp) inverted out
   coordinate : ofLE (resultWords (reducedOutput out)).bytes = sharedCoordinate
     (scalarWords entry).bytes (coordinateWords entry).bytes
   destination : out.regs.get .rbp = entry.regs.get .rdx

@@ -12,7 +12,9 @@ def loadAddress (index : Nat) (slot : Slot) : Op :=
 def setupMask : Op := scalar (.add 12 0 9) 2
 
 def prepare (a : Arguments) : List Op :=
-  a.localSlots.zipIdx.map (fun (slot, i) => loadAddress i slot) ++ if a.swapMask then [setupMask] else []
+  let addresses := a.localSlots.zipIdx.map (fun (slot, i) => loadAddress i slot)
+  let ordered := if a.localSlots.length = 2 ∧ a.routine = .mulA24 then addresses.reverse else addresses
+  ordered ++ if a.swapMask then [setupMask] else []
 
 private theorem site_count : callSites.length = 24 := by decide +kernel
 
@@ -73,7 +75,7 @@ private theorem prepared_effect (a : Arguments) (shape : ArgumentShape a) (s : C
       (setup : (⟨routine, [first, second], swap⟩ : Arguments).swapMask = swap) :
       argumentEffect ⟨routine, [first, second], swap⟩ s
         (prepared ⟨routine, [first, second], swap⟩ s) := by
-    cases swap
+    cases routine <;> cases swap
     all_goals
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · intro index slot target

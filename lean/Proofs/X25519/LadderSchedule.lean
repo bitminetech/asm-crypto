@@ -39,10 +39,10 @@ private def opening : List Work :=
 
 private def differential : List Work :=
   [.mul .da .d .a, .mul .cb .c .b, .add .temp .da .cb, .mul .x3 .temp .temp,
-   .sub .temp .da .cb, .mul .temp .temp .temp, .mul .z3 .u .temp]
+   .sub .temp .da .cb, .mul .c .temp .temp, .mul .z3 .u .c]
 
 private def doubling : List Work :=
-  [.mul .x2 .aa .bb, .scale .temp .e, .add .temp .aa .temp, .mul .z2 .e .temp]
+  [.mul .x2 .aa .bb, .scale .temp .e, .add .a .aa .temp, .mul .z2 .e .a]
 
 /-- The 18 field operations between the two swaps and the public loop latch. -/
 def workSchedule : List Work := opening ++ differential ++ doubling

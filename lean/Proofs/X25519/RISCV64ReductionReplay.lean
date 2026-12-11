@@ -15,8 +15,8 @@ def reductionProgram : List Op := reduction.map extend
 private theorem load_grants {s : CPU} (area : InverseArea s) :
     accessGrants loadProduct s := by
   have read (off : Nat) (fits : off + 8 ≤ 32) (multiple : off % 8 = 0) :
-      (Access.read (s.reg 2 + 480#64 + BitVec.ofNat 64 off) .double).permitted s.mem = true :=
-    InRegion.permitted_read ⟨off, fits, multiple, rfl⟩ (area.slot_align .temp) (area.slot_read .temp)
+      (Access.read (s.reg 2 + 384#64 + BitVec.ofNat 64 off) .double).permitted s.mem = true :=
+    InRegion.permitted_read ⟨off, fits, multiple, rfl⟩ (area.slot_align .d) (area.slot_read .d)
   have r0 := read 0 (by decide) (by decide)
   have r8 := read 8 (by decide) (by decide)
   have r16 := read 16 (by decide) (by decide)

@@ -19,7 +19,7 @@ private theorem canonical_branch (before : Arm64.Memory) (dest : BitVec 64) (wor
   have zero : zeroProbe words = 0#64 ↔ sharedCoordinate scalar u = 0 := by rw [zeroProbe_eq_zero, correct]
   have bytes : words.bytes = EthLib.Base.ByteOrder.toLE 32 (sharedCoordinate scalar u) := by
     rw [← correct, EthLib.Base.ByteOrder.toLE_ofLE]
-  rw [referenceResult, reference]
+  rw [referenceResult, ← Pinned.reference_eq_ethLib, reference]
   by_cases empty : zeroProbe words = 0#64
   · rw [if_pos empty, if_pos (zero.mp empty)]
   · have nonempty : sharedCoordinate scalar u ≠ 0 := fun eq => empty (zero.mpr eq)

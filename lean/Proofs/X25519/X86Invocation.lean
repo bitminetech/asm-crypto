@@ -26,7 +26,7 @@ def linkedAddress (base : Val) (r : Routine) : Val := base + BitVec.ofNat 64 (ro
 def linkedBytes : Routine → List (Array UInt8)
   | .add => WorkImage (.add .a .x2 .z2)
   | .sub => WorkImage (.sub .b .x2 .z2)
-  | .mul => WorkImage (.mul .temp .x2 .temp)
+  | .mul => WorkImage (.mul .d .x2 .temp)
   | .mulA24 => WorkImage (.scale .temp .e)
   | .cswap => Crypto.X25519Cswap.X86_64.instructions
   | .invert => Crypto.X25519.Invert.X86_64.instructions

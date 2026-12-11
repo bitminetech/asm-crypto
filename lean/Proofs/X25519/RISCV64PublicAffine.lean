@@ -46,7 +46,7 @@ theorem AffineBody.paired {base : Addr} {s t outA outB : CPU} {scalarA scalarB u
     (align : base.toNat % 8 = 0) (sp : s.reg 2 = t.reg 2)
     (imA : NativeImages base s) (imB : NativeImages base t) (areaA : InverseArea s) (areaB : InverseArea t)
     (tableA : TableLoaded (inverseBase base) s.mem) (tableB : TableLoaded (inverseBase base) t.mem) :
-    ∃ events, NativePath base s events outA ∧ NativePath base t events outB ∧ events.length ≤ 1350000 := by
+    ∃ events, NativePath base s events outA ∧ NativePath base t events outB ∧ events.length ≤ 1360000 := by
   have even : base.toNat % 2 = 0 := by omega
   obtain ⟨aLadder, aSwap, aInv, aProd, aLast, aLoop, aExchange, aInverse, aMul, aProgram, aDone⟩ := a.parts
   obtain ⟨bLadder, bSwap, bInv, bProd, bLast, bLoop, bExchange, bInverse, bMul, bProgram, bDone⟩ := b.parts
@@ -89,12 +89,12 @@ theorem AffineBody.paired {base : Addr} {s t outA outB : CPU} {scalarA scalarB u
   have mulPcA : aInv.pc = base + BitVec.ofNat 64 (prepareOffset finalMulSite) := aInverse.pc
   have mulPcB : bInv.pc = base + BitVec.ofNat 64 (prepareOffset finalMulSite) := bInverse.pc
   have multA := call_field_native mulPcA (imagesA.grants .top even) (imagesA.fields even) (areaA.keep beforeA invSP_A)
-    (job := .mul .temp .x2 .temp) rfl
+    (job := .mul .d .x2 .temp) rfl
   have multB := call_field_native mulPcB (imagesB.grants .top even) (imagesB.fields even) (areaB.keep beforeB invSP_B)
-    (job := .mul .temp .x2 .temp) rfl
-  have mulA : NativePath base aInv (fieldEvents finalMulSite (.mul .temp .x2 .temp) aInv) aProd := aProgram ▸ multA
-  have mulB : NativePath base bInv (fieldEvents finalMulSite (.mul .temp .x2 .temp) bInv) bProd := bProgram ▸ multB
-  have mulSame := field_events_agree mulPcA mulPcB sameInv (job := .mul .temp .x2 .temp) rfl
+    (job := .mul .d .x2 .temp) rfl
+  have mulA : NativePath base aInv (fieldEvents finalMulSite (.mul .d .x2 .temp) aInv) aProd := aProgram ▸ multA
+  have mulB : NativePath base bInv (fieldEvents finalMulSite (.mul .d .x2 .temp) bInv) bProd := bProgram ▸ multB
+  have mulSame := field_events_agree mulPcA mulPcB sameInv (job := .mul .d .x2 .temp) rfl
   have beforeRedA := beforeA.append mulA
   have beforeRedB := beforeB.append mulB
   have aProdPC : aProd.pc = base + 446#64 := by rw [aMul.ret, BitVec.add_assoc]; rfl
@@ -114,7 +114,7 @@ theorem AffineBody.paired {base : Addr} {s t outA outB : CPU} {scalarA scalarB u
   · simp only [List.length_append, symbolic_trace_count, List.length_cons, List.length_nil]
     have invCount := boundary_count (called inverseSite aSwap)
     have invPrefix := call_count inverseSite aSwap
-    have mulCount := field_count finalMulSite (.mul .temp .x2 .temp) aInv
+    have mulCount := field_count finalMulSite (.mul .d .x2 .temp) aInv
     have redBound : loadProduct.length + reductionProgram.length ≤ 100 := by decide +kernel
     omega
 

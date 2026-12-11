@@ -25,9 +25,9 @@ theorem work_valid_target {base : Val} {a : Authority} {s : Cpu} {i : Fin 24} {j
   rw [target]
   have size : 0 < byteLength (WorkImage job) := by
     cases job
-    · change 0 < byteLength Crypto.X25519.Add.x86Instructions; decide +kernel
-    · change 0 < byteLength Crypto.Curve25519Sub.X86_64.instructions; decide +kernel
-    · change 0 < byteLength Crypto.X25519.Mul.X86_64.instructions; decide +kernel
+    · change 0 < byteLength Crypto.Ed25519.Add.X86_64.instructions; decide +kernel
+    · change 0 < byteLength Crypto.Ed25519.Sub.X86_64.instructions; decide +kernel
+    · change 0 < byteLength Crypto.X25519.Mul.Standard.X86_64.instructions; decide +kernel
     · change 0 < byteLength Crypto.X25519.MulA24.X86_64.instructions; decide +kernel
   simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using (ready.images.bodyRights job |>.code 0 size).1
 

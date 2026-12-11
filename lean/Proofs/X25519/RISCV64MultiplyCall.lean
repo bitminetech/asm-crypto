@@ -1,5 +1,5 @@
 import Proofs.X25519.RISCV64ScalarLeaves
-import Proofs.X25519Mul.RISCV64Public
+import Proofs.X25519MulStandard.RISCV64Public
 import Proofs.X25519Invert.ARM64EntryValue
 
 namespace Crypto.X25519.Ladder.RISCV64
@@ -8,7 +8,7 @@ open Crypto.RISCV64 (CPU Addr)
 open Crypto.X25519.Add (Words)
 open Crypto.X25519.Add.ARM64 (readWords storeWords)
 open Crypto.Poly1305.RISCV64 (execute Replay loaded CodeGrants)
-open Crypto.X25519.Mul.RISCV64
+open Crypto.X25519.Mul.Standard.RISCV64
   (program inputA inputB answer answer_reference stackImage stackBase nthWord Grants native_trace)
 open Crypto.X25519.Invert.ARM64 (translated_difference storeWords_eq)
 open Crypto.HMACSHA256.ARM64 (writeWords_outside)
@@ -43,19 +43,19 @@ theorem multiply_value {base : Addr} {s : CPU} {i : Fin 24} (args : CallEffect b
     MultiplyCall base i dst left right s (execute program (called i s)) := by
   let c := called i s
   let out := execute program c
-  have effect := Crypto.X25519.Mul.RISCV64.serial_effect c
-  have dstPtr : c.reg 10 = s.reg 2 + BitVec.ofNat 64 dst.offset :=
-    args.arguments 0 dst (by rw [plan]; rfl)
-  have leftPtr : c.reg 11 = s.reg 2 + BitVec.ofNat 64 left.offset :=
-    args.arguments 1 left (by rw [plan]; rfl)
-  have rightPtr : c.reg 12 = s.reg 2 + BitVec.ofNat 64 right.offset :=
-    args.arguments 2 right (by rw [plan]; rfl)
+  have effect := Crypto.X25519.Mul.Standard.RISCV64.serial_effect c
+  have dstPtr : c.reg 12 = s.reg 2 + BitVec.ofNat 64 dst.offset :=
+    args.arguments 2 dst (by rw [plan]; rfl)
+  have leftPtr : c.reg 10 = s.reg 2 + BitVec.ofNat 64 left.offset :=
+    args.arguments 0 left (by rw [plan]; rfl)
+  have rightPtr : c.reg 11 = s.reg 2 + BitVec.ofNat 64 right.offset :=
+    args.arguments 1 right (by rw [plan]; rfl)
   have exactL : (inputA c).bytes = fieldImage s left := by
-    change (readWords c.mem (c.reg 11)).bytes = _
+    change (readWords c.mem (c.reg 10)).bytes = _
     rw [leftPtr, args.memory]
     rfl
   have exactR : (inputB c).bytes = fieldImage s right := by
-    change (readWords c.mem (c.reg 12)).bytes = _
+    change (readWords c.mem (c.reg 11)).bytes = _
     rw [rightPtr, args.memory]
     rfl
   have stack : out.reg 2 = s.reg 2 := effect.stack.trans args.stack
@@ -80,7 +80,7 @@ theorem multiply_value {base : Addr} {s : CPU} {i : Fin 24} (args : CallEffect b
   · rw [atDst]
     exact wrote
   · intro r held
-    apply Crypto.X25519.Mul.RISCV64.native_registers
+    apply Crypto.X25519.Mul.Standard.RISCV64.native_registers
     simp only [holdsWorkRegister, List.mem_cons, List.not_mem_nil, or_false] at held
     rcases held with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   · intro p offDst offStack
@@ -95,10 +95,10 @@ theorem multiply_value {base : Addr} {s : CPU} {i : Fin 24} (args : CallEffect b
 set_option maxRecDepth 8192 in
 theorem multiply_path {base : Addr} {s : CPU} {i : Fin 24} (args : CallEffect base i s)
     (dst left right : Slot) (plan : argumentsAt i = workArguments (.mul dst left right))
-    (code : loaded Crypto.X25519.Mul.RISCV64.instructions (base + BitVec.ofNat 64 (routineOffset .mul)) (called i s))
-    (permission : CodeGrants Crypto.X25519.Mul.RISCV64.instructions (base + BitVec.ofNat 64 (routineOffset .mul)) (called i s))
+    (code : loaded Crypto.X25519.Mul.Standard.RISCV64.instructions (base + BitVec.ofNat 64 (routineOffset .mul)) (called i s))
+    (permission : CodeGrants Crypto.X25519.Mul.Standard.RISCV64.instructions (base + BitVec.ofNat 64 (routineOffset .mul)) (called i s))
     (grants : Grants (called i s)) :
-    ∃ trace, Replay Crypto.X25519.Mul.RISCV64.instructions (base + BitVec.ofNat 64 (routineOffset .mul)) (called i s) program trace
+    ∃ trace, Replay Crypto.X25519.Mul.Standard.RISCV64.instructions (base + BitVec.ofNat 64 (routineOffset .mul)) (called i s) program trace
       (execute program (called i s)) := by
   have native := args.target
   rw [plan] at native

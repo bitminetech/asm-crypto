@@ -47,18 +47,22 @@ theorem field_events_agree {base : Addr} {s t : CPU} {i : Fin 24} {job : Work}
     rcases basic with rfl | rfl | rfl | rfl
     · exact l.link.trans r.link.symm
     · exact l.stack.trans (sp.trans r.stack.symm)
-    · exact call_argument_agrees l r sp 0 job.target (by rw [plan]; cases job <;> rfl)
     · cases job with
-      | add dst src rhs => exact call_argument_agrees l r sp 1 src (by rw [plan]; rfl)
-      | sub dst src rhs => exact call_argument_agrees l r sp 1 src (by rw [plan]; rfl)
-      | mul dst src rhs => exact call_argument_agrees l r sp 1 src (by rw [plan]; rfl)
-      | scale dst src => exact call_argument_agrees l r sp 1 src (by rw [plan]; rfl)
+      | add dst src rhs => exact call_argument_agrees l r sp 0 src (by rw [plan]; rfl)
+      | sub dst src rhs => exact call_argument_agrees l r sp 0 src (by rw [plan]; rfl)
+      | mul dst src rhs => exact call_argument_agrees l r sp 0 src (by rw [plan]; rfl)
+      | scale dst src => exact call_argument_agrees l r sp 0 src (by rw [plan]; rfl)
+    · cases job with
+      | add dst src rhs => exact call_argument_agrees l r sp 1 rhs (by rw [plan]; rfl)
+      | sub dst src rhs => exact call_argument_agrees l r sp 1 rhs (by rw [plan]; rfl)
+      | mul dst src rhs => exact call_argument_agrees l r sp 1 rhs (by rw [plan]; rfl)
+      | scale dst src => exact call_argument_agrees l r sp 1 dst (by rw [plan]; rfl)
   · have rightReg : reg = 12 := by cases job <;> simpa [rightAddress] using right
     subst reg
     cases job with
-    | add dst lhs rhs => exact call_argument_agrees l r sp 2 rhs (by rw [plan]; rfl)
-    | sub dst lhs rhs => exact call_argument_agrees l r sp 2 rhs (by rw [plan]; rfl)
-    | mul dst lhs rhs => exact call_argument_agrees l r sp 2 rhs (by rw [plan]; rfl)
+    | add dst lhs rhs => exact call_argument_agrees l r sp 2 dst (by rw [plan]; rfl)
+    | sub dst lhs rhs => exact call_argument_agrees l r sp 2 dst (by rw [plan]; rfl)
+    | mul dst lhs rhs => exact call_argument_agrees l r sp 2 dst (by rw [plan]; rfl)
     | scale dst src => cases right
 
 
@@ -77,8 +81,9 @@ theorem swap_events_agree {base : Addr} {s t : CPU} {i : Fin 24} {left right : S
     · exact l.link.trans r.link.symm
     · exact call_argument_agrees l r sp 0 left (by rw [plan]; rfl)
     · exact call_argument_agrees l r sp 1 right (by rw [plan]; rfl)
-  have body := (public_path (ops := Crypto.X25519Cswap.RISCV64.code)
-    (after := [1#5, 10#5, 11#5]) (by decide +kernel) same).1
+  have checked : (publicPath Crypto.X25519Cswap.RISCV64.code [1#5, 10#5, 11#5]).isSome = true := by decide +kernel
+  obtain ⟨_, verified⟩ := Option.isSome_iff_exists.mp checked
+  have body := (public_path verified same).1
   unfold swapEvents callEvents
   rw [call_trace_agrees i (a.trans b.symm), body]
 

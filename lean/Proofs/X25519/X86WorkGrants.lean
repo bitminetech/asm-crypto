@@ -9,7 +9,7 @@ open X86 Crypto.Baseline
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.X86_64 (DataByte)
 open Crypto.Poly1305.X86_64 (CodeAuthority DataPermitted LeafGrants)
-open Crypto.X25519.Mul.X86_64 (stackBase)
+open Crypto.X25519.Mul.Standard.X86_64 (stackBase)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlices_disjoint stackRegion_valid)
 
 def callStackArea (sp : Val) : Region := ⟨sp - 80#64, 592⟩
@@ -74,18 +74,18 @@ private theorem span_contained {authority : Authority} {sp : Val} (g : StackGran
 theorem StackGrants.multiply {base : Val} {i : Fin 24} {s : Cpu} {dst a b : Slot} {authority : Authority}
     (g : StackGrants authority (s.regs.get .rsp)) (effect : CallEffect base i s)
     (plan : argumentsAt i = workArguments (.mul dst a b)) :
-    Crypto.X25519.Mul.X86_64.Grants authority (called i s) := by
-  have dest : (called i s).regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 dst.offset := effect.pointers 0 dst (by rw [plan]; rfl)
-  have left : (called i s).regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 a.offset := effect.pointers 1 a (by rw [plan]; rfl)
-  have right : (called i s).regs.get .rdx = s.regs.get .rsp + BitVec.ofNat 64 b.offset := effect.pointers 2 b (by rw [plan]; rfl)
+    Crypto.X25519.Mul.Standard.X86_64.Grants authority (called i s) := by
+  have dest : (called i s).regs.get .rdx = s.regs.get .rsp + BitVec.ofNat 64 dst.offset := effect.pointers 2 dst (by rw [plan]; rfl)
+  have left : (called i s).regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 a.offset := effect.pointers 0 a (by rw [plan]; rfl)
+  have right : (called i s).regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 b.offset := effect.pointers 1 b (by rw [plan]; rfl)
   have fit (slot : Slot) : slot.offset ≤ 480 := by cases slot <;> decide
   refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · intro j
-    rw [left, BitVec.add_assoc, ← BitVec.ofNat_add, stack_delta]
-    exact span_contained g _ _ (by have := fit a; have := j.isLt; omega) false
-  · intro j
     rw [right, BitVec.add_assoc, ← BitVec.ofNat_add, stack_delta]
     exact span_contained g _ _ (by have := fit b; have := j.isLt; omega) false
+  · intro j
+    rw [left, BitVec.add_assoc, ← BitVec.ofNat_add, stack_delta]
+    exact span_contained g _ _ (by have := fit a; have := j.isLt; omega) false
   · intro j
     unfold stackBase
     rw [effect.stack, BitVec.sub_sub]
@@ -106,50 +106,50 @@ theorem StackGrants.add {base : Val} {i : Fin 24} {s : Cpu} {dst left right : Sl
     (g : StackGrants authority (s.regs.get .rsp)) (effect : CallEffect base i s)
     (plan : argumentsAt i = workArguments (.add dst left right))
     (code : CodeAuthority (WorkImage (.add dst left right)) (calleeAddress base i) authority) :
-    Crypto.X25519.Add.X86_64.Grants (calleeAddress base i) authority (called i s) := by
-  have dstPtr : (called i s).regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
-    effect.pointers 0 dst (by rw [plan]; rfl)
-  have leftPtr : (called i s).regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 left.offset :=
-    effect.pointers 1 left (by rw [plan]; rfl)
-  have rightPtr : (called i s).regs.get .rdx = s.regs.get .rsp + BitVec.ofNat 64 right.offset :=
-    effect.pointers 2 right (by rw [plan]; rfl)
+    Crypto.Ed25519.Add.X86_64.Grants (calleeAddress base i) authority (called i s) := by
+  have dstPtr : (called i s).regs.get .rdx = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
+    effect.pointers 2 dst (by rw [plan]; rfl)
+  have leftPtr : (called i s).regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 left.offset :=
+    effect.pointers 0 left (by rw [plan]; rfl)
+  have rightPtr : (called i s).regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 right.offset :=
+    effect.pointers 1 right (by rw [plan]; rfl)
   refine ⟨code.code, ?_, ?_, ?_, ?_⟩
   · intro j valid
-    simpa only [Crypto.X25519.Add.X86_64.leftAddr, leftPtr] using
+    simpa only [Crypto.Ed25519.Add.X86_64.leftAddr, leftPtr] using
       And.intro (g.field_byte left j valid).1 (g.field_byte left j valid).2.1
   · intro j valid
-    simpa only [Crypto.X25519.Add.X86_64.rightAddr, rightPtr] using
+    simpa only [Crypto.Ed25519.Add.X86_64.rightAddr, rightPtr] using
       And.intro (g.field_byte right j valid).1 (g.field_byte right j valid).2.1
   · intro j valid
-    simpa only [Crypto.X25519.Add.X86_64.resultAddr, dstPtr] using
+    simpa only [Crypto.Ed25519.Add.X86_64.resultAddr, dstPtr] using
       And.intro (g.field_byte dst j valid).1 (g.field_byte dst j valid).2.2
   · intro j valid
-    simpa only [Crypto.X25519.Add.X86_64.stackAddr, effect.stack] using
+    simpa only [Crypto.Ed25519.Add.X86_64.stackAddr, effect.stack] using
       And.intro (g.link_byte j valid).1 (g.link_byte j valid).2.1
 
 theorem StackGrants.sub {base : Val} {i : Fin 24} {s : Cpu} {dst left right : Slot} {authority : Authority}
     (g : StackGrants authority (s.regs.get .rsp)) (effect : CallEffect base i s)
     (plan : argumentsAt i = workArguments (.sub dst left right))
     (code : CodeAuthority (WorkImage (.sub dst left right)) (calleeAddress base i) authority) :
-    Crypto.Curve25519Sub.X86_64.Grants (calleeAddress base i) authority (called i s) := by
-  have dstPtr : (called i s).regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
-    effect.pointers 0 dst (by rw [plan]; rfl)
-  have leftPtr : (called i s).regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 left.offset :=
-    effect.pointers 1 left (by rw [plan]; rfl)
-  have rightPtr : (called i s).regs.get .rdx = s.regs.get .rsp + BitVec.ofNat 64 right.offset :=
-    effect.pointers 2 right (by rw [plan]; rfl)
+    Crypto.Ed25519.Sub.X86_64.Grants (calleeAddress base i) authority (called i s) := by
+  have dstPtr : (called i s).regs.get .rdx = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
+    effect.pointers 2 dst (by rw [plan]; rfl)
+  have leftPtr : (called i s).regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 left.offset :=
+    effect.pointers 0 left (by rw [plan]; rfl)
+  have rightPtr : (called i s).regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 right.offset :=
+    effect.pointers 1 right (by rw [plan]; rfl)
   refine ⟨code.code, ?_, ?_, ?_, ?_⟩
   · intro j valid
-    simpa only [Crypto.Curve25519Sub.X86_64.leftAddr, leftPtr] using
+    simpa only [Crypto.Ed25519.Sub.X86_64.leftAddr, leftPtr] using
       And.intro (g.field_byte left j valid).1 (g.field_byte left j valid).2.1
   · intro j valid
-    simpa only [Crypto.Curve25519Sub.X86_64.rightAddr, rightPtr] using
+    simpa only [Crypto.Ed25519.Sub.X86_64.rightAddr, rightPtr] using
       And.intro (g.field_byte right j valid).1 (g.field_byte right j valid).2.1
   · intro j valid
-    simpa only [Crypto.Curve25519Sub.X86_64.resultAddr, dstPtr] using
+    simpa only [Crypto.Ed25519.Sub.X86_64.resultAddr, dstPtr] using
       And.intro (g.field_byte dst j valid).1 (g.field_byte dst j valid).2.2
   · intro j valid
-    simpa only [Crypto.Curve25519Sub.X86_64.stackAddr, effect.stack] using
+    simpa only [Crypto.Ed25519.Sub.X86_64.stackAddr, effect.stack] using
       And.intro (g.link_byte j valid).1 (g.link_byte j valid).2.1
 
 theorem StackGrants.scale {base : Val} {i : Fin 24} {s : Cpu} {dst left : Slot} {authority : Authority}
@@ -157,21 +157,21 @@ theorem StackGrants.scale {base : Val} {i : Fin 24} {s : Cpu} {dst left : Slot} 
     (plan : argumentsAt i = workArguments (.scale dst left))
     (code : CodeAuthority (WorkImage (.scale dst left)) (calleeAddress base i) authority) :
     LeafGrants Crypto.X25519.MulA24.X86_64.leaf (calleeAddress base i) authority (called i s) := by
-  have dstPtr : (called i s).regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
-    effect.pointers 0 dst (by rw [plan]; rfl)
-  have srcPtr : (called i s).regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 left.offset :=
-    effect.pointers 1 left (by rw [plan]; rfl)
+  have dstPtr : (called i s).regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
+    effect.pointers 1 dst (by rw [plan]; rfl)
+  have srcPtr : (called i s).regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 left.offset :=
+    effect.pointers 0 left (by rw [plan]; rfl)
   refine ⟨code.code, ?_, ?_, ?_⟩
   · intro j valid
     change j < 32 at valid
-    change canonical ((called i s).regs.get .rsi + BitVec.ofNat 64 j) = true ∧
-      authority.readable ((called i s).regs.get .rsi + BitVec.ofNat 64 j)
+    change canonical ((called i s).regs.get .rdi + BitVec.ofNat 64 j) = true ∧
+      authority.readable ((called i s).regs.get .rdi + BitVec.ofNat 64 j)
     rw [srcPtr]
     exact ⟨(g.field_byte left j valid).1, (g.field_byte left j valid).2.1⟩
   · intro j valid
     change j < 32 at valid
-    change canonical ((called i s).regs.get .rdi + BitVec.ofNat 64 j) = true ∧
-      authority.writable ((called i s).regs.get .rdi + BitVec.ofNat 64 j)
+    change canonical ((called i s).regs.get .rsi + BitVec.ofNat 64 j) = true ∧
+      authority.writable ((called i s).regs.get .rsi + BitVec.ofNat 64 j)
     rw [dstPtr]
     exact ⟨(g.field_byte dst j valid).1, (g.field_byte dst j valid).2.2⟩
   · intro j valid

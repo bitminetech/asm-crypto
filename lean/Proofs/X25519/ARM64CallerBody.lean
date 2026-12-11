@@ -6,7 +6,7 @@ open Crypto.ARM64.Imported
 open Crypto.Baseline (Region)
 open Crypto.HMACSHA256 (stackRegion stackRegion_aligned regionSlice regionSlice_valid regionSlice_inside)
 open Crypto.X25519.Add.ARM64 (readWords)
-open Crypto.X25519.Mul.ARM64 (scratch StackRead StackWrite)
+open Crypto.X25519.Mul.Standard.ARM64 (scratch StackRead StackWrite)
 open Crypto.Poly1305.ARM64 (checkStraightLine_permitted)
 
 def Caller.body {base : BitVec 64} (c : Caller base) := pointEntry (prologue c.cpu)

@@ -1,5 +1,5 @@
 import Proofs.X25519.X86NestedReplay
-import Proofs.X25519Mul.X86Trace
+import Proofs.X25519MulStandard.X86Trace
 
 namespace Crypto.X25519.Ladder.X86_64
 
@@ -20,8 +20,8 @@ theorem CallEffect.same_stack {base : Val} {i : Fin 24} {s t : Cpu}
 
 private theorem span_at_slot {base : Val} {i : Fin 24} {s : Cpu} (call : CallEffect base i s)
     (j : Nat) (slot : Slot) (present : (argumentsAt i).localSlots[j]? = some slot) :
-    Crypto.X25519.Mul.X86_64.SpanOutside ((called i s).regs.get (argumentRegister j))
-      (Crypto.X25519.Mul.X86_64.stackBase (called i s)) := by
+    Crypto.X25519.Mul.Standard.X86_64.SpanOutside ((called i s).regs.get (argumentRegister j))
+      (Crypto.X25519.Mul.Standard.X86_64.stackBase (called i s)) := by
   rw [call.pointers j slot present, stack_address call]
   exact stack_inputs _ slot
 
@@ -38,27 +38,27 @@ theorem work_trace_agrees {base : Val} {a b : Authority} {i : Fin 24} {job : Wor
     left.call.same_argument right.call stack j slot hit
   cases job with
   | add dst l r =>
-    have dest := ptr 0 dst (by rw [plan]; rfl)
-    have lhs := ptr 1 l (by rw [plan]; rfl)
-    have rhs := ptr 2 r (by rw [plan]; rfl)
-    exact Crypto.X25519.Add.X86_64.public_trace one two ⟨pc, lhs, rhs, dest, sp⟩
+    have dest := ptr 2 dst (by rw [plan]; rfl)
+    have lhs := ptr 0 l (by rw [plan]; rfl)
+    have rhs := ptr 1 r (by rw [plan]; rfl)
+    exact Crypto.Ed25519.Add.X86_64.public_trace one two ⟨pc, lhs, rhs, dest, sp⟩
   | sub dst l r =>
-    have dest := ptr 0 dst (by rw [plan]; rfl)
-    have lhs := ptr 1 l (by rw [plan]; rfl)
-    have rhs := ptr 2 r (by rw [plan]; rfl)
-    exact Crypto.Curve25519Sub.X86_64.public_trace one two ⟨pc, lhs, rhs, dest, sp⟩
+    have dest := ptr 2 dst (by rw [plan]; rfl)
+    have lhs := ptr 0 l (by rw [plan]; rfl)
+    have rhs := ptr 1 r (by rw [plan]; rfl)
+    exact Crypto.Ed25519.Sub.X86_64.public_trace one two ⟨pc, lhs, rhs, dest, sp⟩
   | scale dst l =>
-    have dest := ptr 0 dst (by rw [plan]; rfl)
-    have src := ptr 1 l (by rw [plan]; rfl)
+    have dest := ptr 1 dst (by rw [plan]; rfl)
+    have src := ptr 0 l (by rw [plan]; rfl)
     exact Crypto.X25519.MulA24.X86_64.public_trace one two ⟨pc, src, dest, sp⟩
   | mul dst l r =>
-    have haveDst : (argumentsAt i).localSlots[0]? = some dst := by rw [plan]; rfl
-    have haveLeft : (argumentsAt i).localSlots[1]? = some l := by rw [plan]; rfl
-    have haveRight : (argumentsAt i).localSlots[2]? = some r := by rw [plan]; rfl
-    exact Crypto.X25519.Mul.X86_64.public_trace one two
-      ⟨pc, sp, ptr 1 l haveLeft, ptr 2 r haveRight, ptr 0 dst haveDst⟩ left.call.live right.call.live
-      (span_at_slot left.call 1 l haveLeft) (span_at_slot left.call 2 r haveRight)
-      (span_at_slot right.call 1 l haveLeft) (span_at_slot right.call 2 r haveRight)
+    have haveDst : (argumentsAt i).localSlots[2]? = some dst := by rw [plan]; rfl
+    have haveLeft : (argumentsAt i).localSlots[0]? = some l := by rw [plan]; rfl
+    have haveRight : (argumentsAt i).localSlots[1]? = some r := by rw [plan]; rfl
+    exact Crypto.X25519.Mul.Standard.X86_64.public_trace one two
+      ⟨pc, sp, ptr 1 r haveRight, ptr 0 l haveLeft, ptr 2 dst haveDst⟩ left.call.live right.call.live
+      (span_at_slot left.call 1 r haveRight) (span_at_slot left.call 0 l haveLeft)
+      (span_at_slot right.call 1 r haveRight) (span_at_slot right.call 0 l haveLeft)
 
 private theorem poly_end {bytes : List (Array UInt8)} {base : Val} {a : Authority}
     {s out : Cpu} {ops : List Instr} {events : List Event}

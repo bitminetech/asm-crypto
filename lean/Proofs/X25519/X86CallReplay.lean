@@ -4,7 +4,7 @@ namespace Crypto.X25519.Ladder.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (Event linear)
-open Crypto.X25519.Mul.X86_64 (publicEvents pure_observe)
+open Crypto.X25519.Mul.Standard.X86_64 (publicEvents pure_observe)
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (loaded CodeAuthority localAccesses operation_checked)
@@ -27,8 +27,12 @@ private theorem preparation_valid (a : Arguments) (i : Instr) (inside : i ∈ pr
     PreparationInstruction i := by
   unfold prepare at inside
   rcases List.mem_append.mp inside with left | right
-  · obtain ⟨⟨slot, n⟩, _, rfl⟩ := List.mem_map.mp left
-    exact .inl ⟨n, slot, rfl⟩
+  · split at left
+    · rw [List.mem_reverse] at left
+      obtain ⟨⟨slot, n⟩, _, rfl⟩ := List.mem_map.mp left
+      exact .inl ⟨n, slot, rfl⟩
+    · obtain ⟨⟨slot, n⟩, _, rfl⟩ := List.mem_map.mp left
+      exact .inl ⟨n, slot, rfl⟩
   · right
     by_cases mask : a.swapMask = true <;> simpa [mask] using right
 

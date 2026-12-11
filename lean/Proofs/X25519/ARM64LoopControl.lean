@@ -5,7 +5,7 @@ namespace Crypto.X25519.Ladder.ARM64
 open Crypto.ARM64.Imported
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Poly1305.ARM64 (decodeAt checkStraightLine)
-open Crypto.X25519.Mul.ARM64 (mov)
+open Crypto.X25519.Mul.Standard.ARM64 (mov)
 
 def rememberBit : Arm64.Instr := mov .x22 .x23
 

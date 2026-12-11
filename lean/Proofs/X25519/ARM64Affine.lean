@@ -29,7 +29,7 @@ theorem reduce_replay_bytes : checkStraightLine image 556 reduction = true := by
 structure AffineRun (base : BitVec 64) (s out : Arm64.State) : Prop where
   path : ∃ afterInverse afterProduct,
     InvokedInverse base s afterInverse ∧
-    InvokedWork base finalMulSite (.mul .temp .x2 .temp) afterInverse afterProduct ∧
+    InvokedWork base finalMulSite (.mul .d .x2 .temp) afterInverse afterProduct ∧
     out = runDecoded reduction (runDecoded loadResult afterProduct) ∧
     ∃ loadTrace reductionTrace, Replay (image base) afterProduct loadResult loadTrace (runDecoded loadResult afterProduct) ∧
     Replay (image base) (runDecoded loadResult afterProduct) reduction reductionTrace out
@@ -40,7 +40,7 @@ structure AffineRun (base : BitVec 64) (s out : Arm64.State) : Prop where
   live : out.status = .Running
   cellsOutside : ∀ p : BitVec 64,
     ¬ (stackRegion s.sp 224).Contains p → ¬ (slotRegion s.sp .temp).Contains p →
-    32 ≤ (p - (s.sp + BitVec.ofNat 64 Slot.temp.offset)).toNat →
+    32 ≤ (p - (s.sp + BitVec.ofNat 64 Slot.d.offset)).toNat →
     64 ≤ (p - (s.sp - 64#64)).toNat → out.mem.cells p = s.mem.cells p
   correct : ∀ {scalar u : FieldElement} {preSwap : FieldImage} {last : Bool},
     fieldImage s.mem s.sp = preSwap.swap last →
@@ -59,9 +59,9 @@ theorem run_affine {base : BitVec 64} {s : Arm64.State}
   have afterReady := inv.ready ready
   obtain ⟨afterProduct, mul, inverse, product⟩ := final_multiply inv afterReady full room
   have productReady := mul.ready afterReady
-  have read : blockRead afterProduct.mem (afterProduct.sp + BitVec.ofNat 64 Slot.temp.offset) := by
+  have read : blockRead afterProduct.mem (afterProduct.sp + BitVec.ofNat 64 Slot.d.offset) := by
     intro i
-    exact productReady.slots.reads .temp i
+    exact productReady.slots.reads .d i
   let loadedResult := runDecoded loadResult afterProduct
   let reduced := runDecoded reduction loadedResult
   obtain ⟨result, loadMem, loadStack, loadPC, loadStatus, loadDest⟩ :=
@@ -93,7 +93,7 @@ theorem run_affine {base : BitVec 64} {s : Arm64.State}
     reduceStatus.trans (loadStatus.trans mul.running), ?_, ?_⟩⟩
   · intro p noDeep noSlot apartSlot apartScratch
     have noWrites := effect.cells p
-    change 32 ≤ (p - (afterInverse.sp + BitVec.ofNat 64 Slot.temp.offset)).toNat →
+    change 32 ≤ (p - (afterInverse.sp + BitVec.ofNat 64 Slot.d.offset)).toNat →
       64 ≤ (p - (afterInverse.sp - 64#64)).toNat → _ at noWrites
     rw [inv.sp] at noWrites
     unfold reduced

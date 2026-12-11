@@ -7,7 +7,7 @@ open Crypto.X25519.Add (Words)
 open Crypto.X25519.Add.ARM64 (readWords storeWords)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_outside read64_eq_of_cells)
 open Crypto.X25519.Invert.ARM64 (read_store translated_difference)
-open Crypto.X25519.Mul.ARM64 (nthWord)
+open Crypto.X25519.Invert.ARM64 (nthWord)
 
 def fieldImage (memory : Arm64.Memory) (sp : BitVec 64) : FieldImage :=
   fun slot => (readWords memory (sp + BitVec.ofNat 64 slot.offset)).bytes

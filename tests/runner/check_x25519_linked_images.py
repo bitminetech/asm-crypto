@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check X25519's linked entry, callees, and inversion table on all seven targets."""
+"""Check X25519's linked entry, callees, and inversion table on all 13 linked profiles."""
 
 import argparse
 import json
@@ -11,12 +11,14 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
+from check_bls_fp_neg_linked_images import elf_executable_bytes
 from check_curve25519_sub_linked_images import symbol_bytes_macho, symbol_bytes_pe
 from check_hmac_linked_images import read_images
 from check_keccak_linked_images import sha256
 from check_x25519_invert_linked_images import (
-    EXPONENT, decode_call, decode_exponent, lean_layout as inversion_layout, return_suffix,
+    EXPONENT, TARGETS as INVERT_TARGETS, decode_call, decode_exponent,
+    lean_layout as inversion_layout, return_suffix,
 )
 from check_x86_sha256_artifacts import archive_binding
 
@@ -29,13 +31,15 @@ TARGETS = {
 }
 LEAVES = {
     "cswap": ("cswap", "X25519CswapImage"),
-    "add": ("add", "X25519AddImage"),
-    "sub": ("sub", "Curve25519SubImage"),
-    "mul": ("mul", "X25519MulImage"),
+    "add": ("add", "Ed25519AddImage"),
+    "sub": ("sub", "Ed25519SubImage"),
+    "mul": ("mul", "X25519MulStandardImage"),
     "mulA24": ("mul_a24", "X25519MulA24Image"),
     "invert": ("invert", "X25519InvertImage"),
 }
-ADD_NAMES = {"X86_64": "x86Instructions", "ARM64": "arm64Instructions", "RISCV64": "riscvInstructions"}
+# The standard addition and subtraction proofs pin these continuation parcels.
+RV64_LEAF_SUFFIXES = {"add": bytes.fromhex("1300"), "sub": bytes.fromhex("0100")}
+
 
 
 def namespace(source, name):
@@ -93,94 +97,117 @@ def expected_images(root, isa):
     expected = {"entry": (code, return_suffix(model, ENTRY) if isa == "riscv64" else b"")}
     for leaf, (_, model_name) in LEAVES.items():
         text = (model_dir / f"{model_name}.lean").read_text()
-        ops = chunks(text, ADD_NAMES[name]) if leaf == "add" else chunks(namespace(text, name))
+        ops = chunks(namespace(text, name))
         suffix = b""
         if isa == "riscv64":
-            if leaf == "sub":
-                declaration = (root / "lean/Proofs/Curve25519Sub/RISCV64Equal.lean").read_text()
-                options = re.findall(r"^  \| \.x25519 => 0x([0-9a-f]{4})$", declaration, re.M)
-                require(len(options) == 1, "missing X25519 subtraction fetch suffix")
-                suffix = int(options[0], 16).to_bytes(2, "little")
-            elif leaf in {"add", "cswap"}:
-                # The checked decoder uses the low halfword for these returns.
-                # Check the extra bytes are mapped and record their actual values.
-                suffix = None
+            if leaf in RV64_LEAF_SUFFIXES:
+                suffix = RV64_LEAF_SUFFIXES[leaf]
             else:
                 suffix = return_suffix(text, leaf)
         expected[leaf] = b"".join(ops), suffix
     return expected, layout, called
 
 
+def isolated_image(os_name, isa, public, archive, output, macho_linker):
+    if os_name == "linux":
+        command = ["ld.lld", f"--entry={public}", "-Ttext=0x220000", archive, "-o", output]
+    elif os_name == "windows":
+        machine = "arm64" if isa == "arm64" else "x64"
+        command = ["lld-link", f"/machine:{machine}", f"/entry:{public}", "/subsystem:console",
+                   "/nodefaultlib", "/timestamp:0", "/debug:dwarf", f"/out:{output}", archive]
+    else:
+        command = [macho_linker, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
+                   "-no_uuid", "-e", public, "-u", public, "-o", output, archive]
+    subprocess.run(command, check=True, capture_output=True)
+
+
+def linked_routines(path, os_name, isa, elf_machine, pe_machine, nm, names, expected, invert_span):
+    if os_name == "linux":
+        images = read_images(path, nm, elf_machine, 0, 0, names, extended={})
+        for tag, (address, actual) in images.items():
+            code, suffix = expected[tag]
+            require(actual == code, f"{path}: {names[tag][0]} symbol differs from Lean")
+            span = invert_span if tag == "invert" else len(code) + len(suffix)
+            if span > len(code):
+                images[tag] = address, elf_executable_bytes(path, address, span)
+        return images
+    images = {}
+    for tag, (symbol, kind) in names.items():
+        size = invert_span if tag == "invert" else len(expected[tag][0])
+        if os_name == "macos":
+            exported = f"_{symbol}" if tag == "entry" else symbol
+            images[tag] = symbol_bytes_macho(path, isa, size, nm, exported, symbol_kind=kind)
+        else:
+            images[tag] = symbol_bytes_pe(path, pe_machine, size, nm, symbol, symbol_kind=kind)
+    return images
+
+
+def verify_image(path, isa, names, images, expected, layout, calls, exp_offset, inv_calls):
+    entry, _ = images["entry"]
+    verified = {}
+    for tag, (address, loaded) in images.items():
+        code, suffix = expected[tag]
+        actual = loaded[:len(code) + len(suffix)] if tag == "invert" else loaded
+        require(actual == code + suffix, f"{path}: {names[tag][0]} differs from Lean")
+        if tag != "entry":
+            require(address == entry + layout[tag], f"{path}: {names[tag][0]} offset differs")
+        require(isa != "riscv64" or address % 8 == 0, f"{path}: {names[tag][0]} alignment differs")
+        verified[names[tag][0]] = {"entry_address": address, "instruction_sha256": sha256(code),
+                                  "fetch_suffix": suffix.hex()}
+    _, entry_image = images["entry"]
+    require(all(entry + decode_call(isa, entry_image, site) == images[tag][0] for site, tag in calls),
+            f"{path}: ladder calls differ from Lean")
+    inv_entry, inv_image = images["invert"]
+    exponent_site = INVERT_TARGETS[isa][3]
+    require(inv_image[exp_offset:] == EXPONENT and decode_exponent(isa, inv_image, exponent_site) == exp_offset,
+            f"{path}: inversion exponent table differs from Lean")
+    require(all(inv_entry + decode_call(isa, inv_image, site) == images["mul"][0] for site in inv_calls),
+            f"{path}: inversion does not call the verified multiplier")
+    return {"sha256": sha256(path.read_bytes()), "routines": verified}
+
+
 def check(build, nm="llvm-nm", linker="ld64.lld", root=ROOT):
     report = {}
     names = {"entry": (ENTRY, "T"), **{
-        leaf: (f"{ENTRY}_{suffix}", "t") for leaf, (suffix, _) in LEAVES.items()
+        tag: (f"{ENTRY}_{symbol}", "t") for tag, (symbol, _) in LEAVES.items()
     }}
-    model_dir = root / "lean/Models"
-    inversion = (model_dir / "X25519InvertImage.lean").read_text()
+    inversion = (root / "lean/Models/X25519InvertImage.lean").read_text()
     with TemporaryDirectory() as probe:
         for isa, (name, elf_machine, pe_machine) in TARGETS.items():
             expected, layout, calls = expected_images(root, isa)
             _, mul_offset, exp_offset, inv_calls = inversion_layout(inversion, name, len(expected["invert"][0]))
             require(layout["invert"] + mul_offset == layout["mul"], f"{isa}: nested multiplier moved")
-            span = exp_offset + len(EXPONENT)
-            for os_name in ("linux",) if isa == "riscv64" else ("linux", "macos", "windows"):
-                target = f"{os_name}-{isa}"
-                directory = build / target
-                archive_path = directory / "libasm-crypto.a"
-                archive = archive_path.read_bytes()
+            invert_span = exp_offset + len(EXPONENT)
+            os_names = ("linux",) if isa == "riscv64" else ("linux", "macos", "windows")
+            variants = ("",) if isa == "riscv64" else ("", "-sha")
+            for os_name in os_names:
+                directory = build / f"{os_name}-{isa}"
                 member = (directory / "x25519.o").read_bytes()
-                require(archive_object(archive, "x25519.o") == member, f"{target}: mismatched archive member")
                 public = f"_{ENTRY}" if os_name == "macos" else ENTRY
-                binding = archive_binding(os_name, archive, member, public.encode(), member_name="x25519.o")
-                binary = directory / ("runner.exe" if os_name == "windows" else "runner")
-                if os_name == "linux":
-                    extents = {key: (len(code), len(code) + 2) for key, (code, suffix) in expected.items() if suffix != b""}
-                    extents["invert"] = len(expected["invert"][0]), span
-                    images = read_images(binary, nm, elf_machine, 0, 0, names, extended=extents)
-                else:
-                    if os_name == "macos" and not binary.is_file():
-                        binary = Path(probe) / target
-                        static = [] if Path(linker).name == "ld64.lld" else ["-static"]
-                        subprocess.run([linker, "-arch", isa, *static, "-platform_version", "macos", "12.0", "12.0",
-                                        "-no_uuid", "-e", public, "-u", public, "-o", binary, archive_path],
-                                       check=True, capture_output=True)
+                for variant in variants:
+                    target = directory.name + variant
+                    archive_path = directory / f"libasm-crypto{variant}.a"
+                    archive = archive_path.read_bytes()
+                    binding = archive_binding(os_name, archive, member, public.encode(), member_name="x25519.o")
+                    relink = Path(probe) / target
+                    isolated_image(os_name, isa, public, archive_path, relink, linker)
+                    binaries = {"relink": relink}
+                    if os_name != "macos":
+                        binary = directory / f"runner{variant}{'.exe' if os_name == 'windows' else ''}"
+                        binaries["runner"] = binary
                     images = {}
-                    for key, (symbol, kind) in names.items():
-                        size = span if key == "invert" else len(expected[key][0])
-                        if os_name == "macos":
-                            native = public if key == "entry" else symbol
-                            images[key] = symbol_bytes_macho(binary, isa, size, nm, native, symbol_kind=kind)
-                        else:
-                            images[key] = symbol_bytes_pe(binary, pe_machine, size, nm, symbol, symbol_kind=kind)
-                entry = images["entry"][0]
-                verified = {}
-                for key, (address, loaded) in images.items():
-                    code, suffix = expected[key]
-                    width = len(code) + (2 if suffix != b"" else 0)
-                    actual = loaded[:width] if key == "invert" else loaded
-                    continuation = actual[len(code):]
-                    require(len(actual) == width and actual[:len(code)] == code and
-                            (suffix is None or continuation == suffix), f"{target}: {names[key][0]} differs from Lean")
-                    if key != "entry":
-                        require(address == entry + layout[key], f"{target}: {names[key][0]} is at the wrong displacement")
-                    verified[names[key][0]] = {"entry_address": address,
-                                                 "instruction_sha256": sha256(code), "fetch_suffix": continuation.hex()}
-                inv_entry, inv_image = images["invert"]
-                require(inv_image[exp_offset:] == EXPONENT and decode_exponent(isa, inv_image, {"X86_64": 0x78, "ARM64": 0x54, "RISCV64": 0x54}[name]) == exp_offset,
-                        f"{target}: inversion exponent table differs from Lean")
-                require(all(inv_entry + decode_call(isa, inv_image, site) == images["mul"][0] for site in inv_calls),
-                        f"{target}: inversion does not call the proved multiplier")
-                report[target] = {
-                    "archive_sha256": sha256(archive),
-                    "linked_artifact_sha256": sha256(binary.read_bytes()),
-                    "routines": {ENTRY: {
-                        **verified[ENTRY], "archive_entry": binding, "object_sha256": sha256(member),
-                        "callee_images": {key: d for key, d in verified.items() if key != ENTRY},
-                        "calls": calls,
-                        "exponent_offset": exp_offset, "exponent_hex": EXPONENT.hex(),
-                    }},
-                }
+                    for role, binary in binaries.items():
+                        routines = linked_routines(binary, os_name, isa, elf_machine, pe_machine, nm, names,
+                                                   expected, invert_span)
+                        images[role] = verify_image(binary, isa, names, routines, expected, layout, calls,
+                                                    exp_offset, inv_calls)
+                    report[target] = {
+                        "archive_sha256": sha256(archive), "archive_entry": binding,
+                        "object_sha256": sha256(member), "images": images,
+                        "calls": [[offset, routine] for offset, routine in calls],
+                        "inversion_exponent_offset": exp_offset, "inversion_exponent_hex": EXPONENT.hex(),
+                        "inversion_multiply_calls": list(inv_calls),
+                    }
     return report
 
 

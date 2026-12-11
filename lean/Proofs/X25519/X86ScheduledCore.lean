@@ -14,14 +14,14 @@ open Crypto.Poly1305.X86_64 (LocalForm localAccesses localAccesses_overlay local
 inductive Fetched (base : Val) (s : Cpu) (i : Instr) : Prop where
   | main (found : fetch base s = some i)
   | inverse (found : Crypto.X25519.Invert.X86_64.fetch (inverseBase base) s = some i)
-  | add (found : Crypto.X25519.Add.X86_64.fetch (WorkImage (.add .a .x2 .z2))
+  | add (found : Crypto.Ed25519.Add.X86_64.fetch (WorkImage (.add .a .x2 .z2))
       (workAddress base (.add .a .x2 .z2)) s = some i)
   | sub (found : Crypto.X25519.Add.X86_64.fetch (WorkImage (.sub .b .x2 .z2))
       (workAddress base (.sub .b .x2 .z2)) s = some i)
   | scale (found : Crypto.Poly1305.X86_64.fetch (WorkImage (.scale .temp .e))
       (workAddress base (.scale .temp .e)) s = some i)
-  | mul (found : Crypto.Poly1305.X86_64.fetch (WorkImage (.mul .temp .x2 .temp))
-      (workAddress base (.mul .temp .x2 .temp)) s = some i)
+  | mul (found : Crypto.Poly1305.X86_64.fetch (WorkImage (.mul .d .x2 .temp))
+      (workAddress base (.mul .d .x2 .temp)) s = some i)
   | swap (found : Crypto.Poly1305.X86_64.fetch Crypto.X25519Cswap.X86_64.instructions
       (swapAddress base) s = some i)
 

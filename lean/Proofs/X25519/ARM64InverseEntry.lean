@@ -28,8 +28,8 @@ theorem inverse_stack_apart {s : Arm64.State} (room : 224 ≤ s.sp.toNat)
   omega
 
 private theorem inverse_args (s : Arm64.State) :
-    (swapPrepared invertSite s).readReg64 .x0 = s.sp + BitVec.ofNat 64 Slot.temp.offset ∧
-    (swapPrepared invertSite s).readReg64 .x1 = s.sp + BitVec.ofNat 64 Slot.z2.offset := by
+    (swapPrepared invertSite s).readReg64 .x0 = s.sp + BitVec.ofNat 64 Slot.z2.offset ∧
+    (swapPrepared invertSite s).readReg64 .x1 = s.sp + BitVec.ofNat 64 Slot.temp.offset := by
   let before := runDecoded (planAt invertSite).prepare s
   have arg := ((planAt invertSite).prepare_effect s).1
   change (planAt invertSite).arguments s before at arg
@@ -44,7 +44,7 @@ theorem inverse_entry {base : BitVec 64} {s : Arm64.State}
     EntryRegions (swapPrepared invertSite s) := by
   have stdStack := swapPrepared_stack invertSite s
   have mem := swapPrepared_memory invertSite s
-  obtain ⟨destination, source⟩ := inverse_args s
+  obtain ⟨source, destination⟩ := inverse_args s
   have stack : stackRegionOf (swapPrepared invertSite s) = stackRegion s.sp 224 := by
     rw [stackRegionOf, stdStack]
   have input : inputRegionOf (swapPrepared invertSite s) = slotRegion s.sp .z2 := by

@@ -70,7 +70,7 @@ private def inverse_multiply_body {off : Nat} {op : Op}
     DecodedBytes (Image.leaf .mul).decode Op.width (Image.leaf .mul).bytes 0 off op := by
   have present : site.bytes ∈ Crypto.X25519.Invert.RISCV64.Routine.multiply.bytes :=
     (congrArg (site.bytes ∈ ·) site.partition).mpr (List.mem_append_right _ List.mem_cons_self)
-  have every : (Crypto.X25519.Mul.RISCV64.instructions.all fun chunk =>
+  have every : (Crypto.X25519.Mul.Standard.RISCV64.instructions.all fun chunk =>
       chunk != #[0x33, 0x53, 0x23, 0x01]) = true := by decide +kernel
   have noShift : site.bytes ≠ #[0x33, 0x53, 0x23, 0x01] := by
     intro h
@@ -83,7 +83,7 @@ private def inverse_multiply_body {off : Nat} {op : Op}
   have decoded : (Image.leaf .mul).decode site.bytes = some op := by
     unfold Image.decode
     unfold Crypto.AES128CTR.RISCV64.decodeChunk at cert
-    have regular : (Crypto.X25519.Mul.RISCV64.instructions.all fun chunk =>
+    have regular : (Crypto.X25519.Mul.Standard.RISCV64.instructions.all fun chunk =>
         (Crypto.Poly1305.RISCV64.decodeChunk chunk).isSome) = true := by decide +kernel
     have any := List.all_eq_true.mp regular _ present
     obtain ⟨body, h⟩ := Option.isSome_iff_exists.mp any

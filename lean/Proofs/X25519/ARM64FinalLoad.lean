@@ -9,7 +9,7 @@ open Crypto.X25519.Add.ARM64 (readWords)
 open Crypto.Ed25519.Freeze.ARM64 (outputWords)
 
 def loadResult : List Arm64.Instr :=
-  [.ldp .W64 false .x9 .x10 (.Offset .sp 480), .ldp .W64 false .x11 .x12 (.Offset .sp 496)]
+  [.ldp .W64 false .x9 .x10 (.Offset .sp 384), .ldp .W64 false .x11 .x12 (.Offset .sp 400)]
 
 theorem result_load_decodes :
     ((instructions.drop 137).take 2).mapM Crypto.Keccak256.ARM64.decodeChunk = some loadResult := by
@@ -17,9 +17,9 @@ theorem result_load_decodes :
 
 set_option maxHeartbeats 1500000 in
 theorem result_load_effect (s : Arm64.State) (stack : s.spAligned = true)
-    (read : blockRead s.mem (s.sp + BitVec.ofNat 64 Slot.temp.offset)) :
+    (read : blockRead s.mem (s.sp + BitVec.ofNat 64 Slot.d.offset)) :
     let out := runDecoded loadResult s
-    outputWords out = readWords s.mem (s.sp + BitVec.ofNat 64 Slot.temp.offset) ∧
+    outputWords out = readWords s.mem (s.sp + BitVec.ofNat 64 Slot.d.offset) ∧
     out.mem = s.mem ∧ out.sp = s.sp ∧ out.pc = s.pc + 8 ∧
     out.status = s.status ∧ out.readReg64 .x20 = s.readReg64 .x20 := by
   unfold Arm64.State.spAligned at stack

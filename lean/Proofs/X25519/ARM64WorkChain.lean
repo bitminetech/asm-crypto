@@ -6,7 +6,7 @@ namespace Crypto.X25519.Ladder.ARM64
 open Crypto.ARM64.Imported
 open Crypto.Poly1305.ARM64 (Replay localInstruction local_permissions local_codeLoaded
   checkStraightLine_permitted)
-open Crypto.X25519.Mul.ARM64 (scratch StackRead StackWrite)
+open Crypto.X25519.Mul.Standard.ARM64 (scratch StackRead StackWrite)
 
 theorem replay_keeps_other_image {source image : Arm64.Program} {s out : Arm64.State}
     {code : List Arm64.Instr} {events : List InstructionObservation}
@@ -93,7 +93,7 @@ private theorem work_at_site (i : Fin 18) : planAt (workSite i) = .work (workAt 
     simp only [planAt, plans, workSite, List.append_assoc]
     have after : swapPlans.length ≤ i.val + 2 := by change 2 ≤ i.val + 2; omega
     rw [List.getElem_append_right after]
-    let last := swapPlans ++ [.inverse .temp .z2, .work (.mul .temp .x2 .temp)]
+    let last := swapPlans ++ [.inverse .temp .z2, .work (.mul .d .x2 .temp)]
     have inside : i.val + 2 - 2 < ((workSchedule.map CallPlan.work) ++ last).length := by
       rw [Nat.add_sub_cancel, List.length_append]
       omega

@@ -100,7 +100,7 @@ theorem AffineBody.outside {base : Val} {a : Authority} {entry out : Cpu}
   have beforeInverse := read8_of_cell p (swaps.cells p (by simpa only [marked] using slots)
     (by simpa only [marked] using scratch))
   have afterInverse := inverse_outside inverse p (by rwa [afterSwap]) (by rwa [afterSwap])
-  have afterProduct := read8_of_cell p (product.cells p (by simpa only [afterInv] using slots .temp)
+  have afterProduct := read8_of_cell p (product.cells p (by simpa only [afterInv] using slots .d)
     (by simpa only [afterInv] using scratch))
   exact afterProduct.trans (afterInverse.trans (beforeInverse.trans
     ((congrArg (fun m : Mem => m.read p) mask.2.2.1).trans frameLoop)))

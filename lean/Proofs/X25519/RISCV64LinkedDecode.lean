@@ -1,8 +1,8 @@
 import Proofs.X25519.RISCV64SailStep
 import Proofs.X25519Invert.RISCV64SailDecode
-import Proofs.RISCV64.Generated.SailX25519MulDecode
-import Proofs.RISCV64.Generated.SailX25519AddDecode
-import Proofs.RISCV64.Generated.SailCurve25519SubDecode
+import Proofs.RISCV64.Generated.SailX25519MulStandardDecode
+import Proofs.RISCV64.Generated.SailEd25519AddDecode
+import Proofs.RISCV64.Generated.SailEd25519SubDecode
 import Proofs.RISCV64.Generated.SailX25519MulA24Decode
 import Proofs.X25519Cswap.Generated.SailX25519CswapDecode
 
@@ -20,9 +20,9 @@ inductive Image where
 def Image.bytes : Image → List (Array UInt8)
   | .top => instructions
   | .leaf .invert => Crypto.X25519.Invert.RISCV64.instructions
-  | .leaf .mul => Crypto.X25519.Mul.RISCV64.instructions
-  | .leaf .add => Crypto.X25519.Add.riscvInstructions
-  | .leaf .sub => Crypto.Curve25519Sub.RISCV64.instructions
+  | .leaf .mul => Crypto.X25519.Mul.Standard.RISCV64.instructions
+  | .leaf .add => Crypto.Ed25519.Add.RISCV64.instructions
+  | .leaf .sub => Crypto.Ed25519.Sub.RISCV64.instructions
   | .leaf .mulA24 => Crypto.X25519.MulA24.RISCV64.instructions
   | .leaf .cswap => Crypto.X25519Cswap.RISCV64.instructions
 
@@ -47,34 +47,29 @@ private theorem lift_poly {m : Machine} {i : Nat} {bytes : List (Array UInt8)}
 
 set_option maxRecDepth 8192 in
 theorem poly_add (m : Machine) (i : Nat) (profile : DecodeProfile m)
-    (inside : i < Crypto.X25519.Add.riscvInstructions.length) :
-    ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.X25519.Add.riscvInstructions m i := by
-  have all : x25519AddStarts0 ++ x25519AddStarts1 ++ x25519AddStarts2 =
-      List.range Crypto.X25519.Add.riscvInstructions.length := by decide +kernel
-  have selected : i ∈ x25519AddStarts0 ++ x25519AddStarts1 ++ x25519AddStarts2 := by
-    rw [all]
-    exact List.mem_range.mpr inside
-  rcases List.mem_append.mp selected with first | last
-  · rcases List.mem_append.mp first with a | b
-    · exact x25519AddDecodePart0 m profile _ a
-    · exact x25519AddDecodePart1 m profile _ b
-  · exact x25519AddDecodePart2 m profile _ last
+    (inside : i < Crypto.Ed25519.Add.RISCV64.instructions.length) :
+    ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Ed25519.Add.RISCV64.instructions m i := by
+  apply ed25519addDecodeAtStarts m profile i
+  rw [← Option.some.inj ed25519addDecodeStartsComplete]
+  exact List.mem_range.mpr inside
 
 set_option maxRecDepth 8192 in
 theorem poly_sub (m : Machine) (i : Nat) (profile : DecodeProfile m)
-    (inside : i < Crypto.Curve25519Sub.RISCV64.instructions.length) :
+    (inside : i < Crypto.Ed25519.Sub.RISCV64.instructions.length) :
     ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk
-      Crypto.Curve25519Sub.RISCV64.instructions m i := by
-  have all : curve25519SubStarts0 ++ curve25519SubStarts1 ++ curve25519SubStarts2 =
-      List.range Crypto.Curve25519Sub.RISCV64.instructions.length := by decide +kernel
-  have selected : i ∈ curve25519SubStarts0 ++ curve25519SubStarts1 ++ curve25519SubStarts2 := by
+      Crypto.Ed25519.Sub.RISCV64.instructions m i := by
+  have all : edSubStarts0 ++ edSubStarts1 ++ edSubStarts2 ++ edSubStarts3 =
+      List.range Crypto.Ed25519.Sub.RISCV64.instructions.length := by decide +kernel
+  have selected : i ∈ edSubStarts0 ++ edSubStarts1 ++ edSubStarts2 ++ edSubStarts3 := by
     rw [all]
     exact List.mem_range.mpr inside
-  rcases List.mem_append.mp selected with first | last
-  · rcases List.mem_append.mp first with a | b
-    · exact curve25519SubDecodePart0 m profile _ a
-    · exact curve25519SubDecodePart1 m profile _ b
-  · exact curve25519SubDecodePart2 m profile _ last
+  rcases List.mem_append.mp selected with earlier | last
+  · rcases List.mem_append.mp earlier with pair | c
+    · rcases List.mem_append.mp pair with a | b
+      · exact edSubDecodePart0 m profile _ a
+      · exact edSubDecodePart1 m profile _ b
+    · exact edSubDecodePart2 m profile _ c
+  · exact edSubDecodePart3 m profile _ last
 
 set_option maxRecDepth 8192 in
 theorem poly_scale (m : Machine) (i : Nat) (profile : DecodeProfile m)
@@ -109,7 +104,7 @@ theorem Image.sail_decode (image : Image) (m : Machine) (i : Nat) (profile : Dec
   | leaf routine =>
     cases routine with
     | invert => exact x25519InvertDecode m i profile inside
-    | mul => exact lift_poly (x25519MulDecode m i profile inside)
+    | mul => exact lift_poly (x25519MulStandardDecode m i profile inside)
     | mulA24 => exact lift_poly (poly_scale m i profile inside)
     | add => exact lift_poly (poly_add m i profile inside)
     | sub => exact lift_poly (poly_sub m i profile inside)

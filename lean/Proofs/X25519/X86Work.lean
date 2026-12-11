@@ -1,6 +1,6 @@
 import Proofs.X25519.X86PreparedCall
 import Proofs.X25519.X86ScalarLeaves
-import Proofs.X25519Mul.X86Frame
+import Proofs.X25519MulStandard.X86Frame
 
 namespace Crypto.X25519.Ladder.X86_64
 
@@ -15,16 +15,16 @@ open Crypto.X25519.Invert.ARM64 (storeWords_eq translated_difference)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_outside)
 
 def WorkProgram : Work → List Instr
-  | .add .. => Crypto.X25519.Add.X86_64.program
-  | .sub .. => Crypto.Curve25519Sub.X86_64.program
+  | .add .. => Crypto.Ed25519.Add.X86_64.program
+  | .sub .. => Crypto.Ed25519.Sub.X86_64.program
   | .scale .. => Crypto.X25519.MulA24.X86_64.program
-  | .mul .. => Crypto.X25519.Mul.X86_64.program
+  | .mul .. => Crypto.X25519.Mul.Standard.X86_64.program
 
 def WorkImage : Work → List (Array UInt8)
-  | .add .. => Crypto.X25519.Add.x86Instructions
-  | .sub .. => Crypto.Curve25519Sub.X86_64.instructions
+  | .add .. => Crypto.Ed25519.Add.X86_64.instructions
+  | .sub .. => Crypto.Ed25519.Sub.X86_64.instructions
   | .scale .. => Crypto.X25519.MulA24.X86_64.instructions
-  | .mul .. => Crypto.X25519.Mul.X86_64.instructions
+  | .mul .. => Crypto.X25519.Mul.Standard.X86_64.instructions
 
 structure WorkResult (base : Val) (i : Fin 24) (job : Work) (s out : Cpu) : Prop where
   replay : out = execute (WorkProgram job) (called i s)
@@ -38,10 +38,10 @@ structure WorkResult (base : Val) (i : Fin 24) (job : Work) (s out : Cpu) : Prop
   cells : ∀ p, 32 ≤ (p - (s.regs.get .rsp + BitVec.ofNat 64 job.target.offset)).toNat →
     80 ≤ (p - (s.regs.get .rsp - 80#64)).toNat → (byteView out.mem).cells p = (byteView s.mem).cells p
 
-theorem link_separation {base : Val} {i : Fin 24} {s : Cpu} {dst : Slot}
-    (effect : CallEffect base i s) (pointer : (called i s).regs.get .rdi =
+theorem link_separation {base : Val} {i : Fin 24} {s : Cpu} {dst : Slot} {dstReg : GPR}
+    (effect : CallEffect base i s) (pointer : (called i s).regs.get dstReg =
       s.regs.get .rsp + BitVec.ofNat 64 dst.offset) (j : Fin 8) :
-    32 ≤ ((called i s).regs.get .rsp + BitVec.ofNat 64 j.val - (called i s).regs.get .rdi).toNat := by
+    32 ≤ ((called i s).regs.get .rsp + BitVec.ofNat 64 j.val - (called i s).regs.get dstReg).toNat := by
   rw [effect.stack, pointer, BitVec.sub_eq_add_neg (s.regs.get .rsp), BitVec.add_assoc, translated_difference]
   have offset : dst.offset ≤ 480 := by cases dst <;> decide
   have hi := j.isLt
@@ -68,11 +68,11 @@ theorem callOutside (sp p : Val) (outside : 80 ≤ (p - (sp - 80#64)).toNat) :
   omega
 
 set_option maxRecDepth 8192 in
-private theorem finish_nonmul {base : Val} {i : Fin 24} {job : Work} {s out : Cpu}
+private theorem finish_nonmul {base : Val} {i : Fin 24} {job : Work} {s out : Cpu} {dstReg : GPR}
     (effect : CallEffect base i s)
     {answer : Words} (exec : out = execute (WorkProgram job) (called i s))
-    (result : StoresAndReturns (called i s) out answer)
-    (target : (called i s).regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 job.target.offset)
+    (result : StoresAndReturns dstReg (called i s) out answer)
+    (target : (called i s).regs.get dstReg = s.regs.get .rsp + BitVec.ofNat 64 job.target.offset)
     (value : job.returned (fieldImage s) answer.bytes) :
     WorkResult base i job s out := by
   have sp := result.stack.trans ((congrArg (· + 8#64) effect.stack).trans (BitVec.sub_add_cancel _ _))
@@ -101,12 +101,12 @@ theorem work_add {base : Val} {i : Fin 24} {s : Cpu} {dst left right : Slot}
     (returnTarget : canonical (base + BitVec.ofNat 64 (callOffset i) + 5#64) = true) :
     WorkResult base i (.add dst left right) s (execute (WorkProgram (.add dst left right)) (called i s)) := by
   let c := called i s
-  have destination : c.regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
-    effect.pointers 0 dst (by rw [plan]; rfl)
-  have first : (Crypto.X25519.Add.X86_64.inputA c).bytes = fieldImage s left :=
-    effect.field_inputs 1 left (by rw [plan]; rfl)
-  have second : (Crypto.X25519.Add.X86_64.inputB c).bytes = fieldImage s right :=
-    effect.field_inputs 2 right (by rw [plan]; rfl)
+  have destination : c.regs.get .rdx = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
+    effect.pointers 2 dst (by rw [plan]; rfl)
+  have first : (Crypto.Ed25519.Add.X86_64.inputA c).bytes = fieldImage s left :=
+    effect.field_inputs 0 left (by rw [plan]; rfl)
+  have second : (Crypto.Ed25519.Add.X86_64.inputB c).bytes = fieldImage s right :=
+    effect.field_inputs 1 right (by rw [plan]; rfl)
   obtain ⟨result, sum⟩ := add_returns c effect.live
     (effect.link.symm ▸ returnTarget) (link_separation effect destination)
   rw [first, second] at sum
@@ -118,12 +118,12 @@ theorem work_sub {base : Val} {i : Fin 24} {s : Cpu} {dst left right : Slot}
     (returnTarget : canonical (base + BitVec.ofNat 64 (callOffset i) + 5#64) = true) :
     WorkResult base i (.sub dst left right) s (execute (WorkProgram (.sub dst left right)) (called i s)) := by
   let c := called i s
-  have destination : c.regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
-    effect.pointers 0 dst (by rw [plan]; rfl)
-  have first : (Crypto.Curve25519Sub.X86_64.inputA c).bytes = fieldImage s left :=
-    effect.field_inputs 1 left (by rw [plan]; rfl)
-  have second : (Crypto.Curve25519Sub.X86_64.inputB c).bytes = fieldImage s right :=
-    effect.field_inputs 2 right (by rw [plan]; rfl)
+  have destination : c.regs.get .rdx = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
+    effect.pointers 2 dst (by rw [plan]; rfl)
+  have first : (Crypto.Ed25519.Sub.X86_64.inputA c).bytes = fieldImage s left :=
+    effect.field_inputs 0 left (by rw [plan]; rfl)
+  have second : (Crypto.Ed25519.Sub.X86_64.inputB c).bytes = fieldImage s right :=
+    effect.field_inputs 1 right (by rw [plan]; rfl)
   obtain ⟨result, difference⟩ := sub_returns c effect.live
     (effect.link.symm ▸ returnTarget) (link_separation effect destination)
   rw [first, second] at difference
@@ -135,10 +135,10 @@ theorem work_scale {base : Val} {i : Fin 24} {s : Cpu} {dst left : Slot}
     (returnTarget : canonical (base + BitVec.ofNat 64 (callOffset i) + 5#64) = true) :
     WorkResult base i (.scale dst left) s (execute (WorkProgram (.scale dst left)) (called i s)) := by
   let c := called i s
-  have destination : c.regs.get .rdi = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
-    effect.pointers 0 dst (by rw [plan]; rfl)
+  have destination : c.regs.get .rsi = s.regs.get .rsp + BitVec.ofNat 64 dst.offset :=
+    effect.pointers 1 dst (by rw [plan]; rfl)
   have first : (Crypto.X25519.MulA24.X86_64.inputA c).bytes = fieldImage s left :=
-    effect.field_inputs 1 left (by rw [plan]; rfl)
+    effect.field_inputs 0 left (by rw [plan]; rfl)
   obtain ⟨result, scaled⟩ := scale_returns c effect.live
     (effect.link.symm ▸ returnTarget) (link_separation effect destination)
   rw [first] at scaled

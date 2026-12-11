@@ -7,7 +7,7 @@ open Crypto.ARM64.Imported
 open Crypto.Poly1305.ARM64 (callerEnter checkStraightLine run_append)
 open Crypto.X25519.Add (Words)
 open Crypto.X25519.Add.ARM64 (readWords storeWords)
-open Crypto.X25519.Mul.ARM64 (mov movz)
+open Crypto.X25519.Mul.Standard.ARM64 (mov movz)
 
 def saveFrame := callerEnter 512
 

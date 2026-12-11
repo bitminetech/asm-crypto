@@ -29,9 +29,9 @@ private theorem image_frame_check {base : BitVec 64} {program : Arm64.Program}
     decide +kernel
   | field job =>
     cases job
-    case add => change codeCheck (Crypto.X25519.Add.ARM64.image 0).code = true; decide +kernel
-    case sub => change codeCheck (Crypto.Curve25519Sub.ARM64.image 0).code = true; decide +kernel
-    case mul => change codeCheck (Crypto.X25519.Mul.ARM64.image 0).code = true; decide +kernel
+    case add => change codeCheck (Crypto.Ed25519.Add.ARM64.image 0).code = true; decide +kernel
+    case sub => change codeCheck (Crypto.Ed25519.Sub.ARM64.image 0).code = true; decide +kernel
+    case mul => change codeCheck (Crypto.X25519.Mul.Standard.ARM64.image 0).code = true; decide +kernel
     case scale => change codeCheck (Crypto.X25519.MulA24.ARM64.image 0).code = true; decide +kernel
   | swap =>
     change codeCheck (Crypto.X25519Cswap.ARM64.image 0).code = true
@@ -40,7 +40,7 @@ private theorem image_frame_check {base : BitVec 64} {program : Arm64.Program}
     cases routine
     · change codeCheck (Invert.ARM64.image 0).code = true
       decide +kernel
-    · change codeCheck (Crypto.X25519.Mul.ARM64.image 0).code = true
+    · change codeCheck (Crypto.X25519.Mul.Standard.ARM64.image 0).code = true
       decide +kernel
 
 private def wordHead : List (BitVec 8) → Option (BitVec 32)

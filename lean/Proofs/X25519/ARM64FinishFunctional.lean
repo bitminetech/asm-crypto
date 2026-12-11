@@ -90,7 +90,7 @@ theorem FinishRun.cells {base : BitVec 64} {s out : Arm64.State} {last : Bool}
   have midStack := (first.effect.stack.trans (swapPrepared_stack finalSwapSite1 _)).trans markedStack
   have finalStack := swaps.sp.trans markedStack
   exact (affine.cellsOutside p (by rwa [finalStack]) (by rwa [finalStack])
-    (by rw [finalStack]; exact fields .temp) (by rwa [finalStack])).trans
+    (by rw [finalStack]; exact fields .d) (by rwa [finalStack])).trans
     ((second.slot_frame p (by simpa only [midStack] using fields)).trans
       ((first.slot_frame p (by simpa only [markedStack] using fields)).trans
         (congrArg (fun m : Arm64.Memory => m.cells p) markedMem)))
@@ -113,7 +113,7 @@ theorem FinishRun.keeps_write {base : BitVec 64} {s out : Arm64.State} {last : B
   rw [machine, (reduction_state _).1]
   have load : (runDecoded loadResult _).mem = _ :=
     (result_load_effect _ ((multiply.ready (inverse.ready swaps.grants)).aligned)
-      ((multiply.ready (inverse.ready swaps.grants)).slots.reads .temp)).2.1
+      ((multiply.ready (inverse.ready swaps.grants)).slots.reads .d)).2.1
   rw [load, multiply.keeps_write, inverse.keeps_write, swaps.keeps_write,
     finalMask_effect s last previous]
   rfl

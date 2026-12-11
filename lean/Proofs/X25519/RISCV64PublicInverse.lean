@@ -9,16 +9,20 @@ open Crypto.Poly1305.RISCV64 (PublicFlow)
 
 namespace InversePublic
 
+set_option maxRecDepth 16384
+set_option maxHeartbeats 3000000
+
 open Crypto.X25519.Invert.RISCV64
 
 private theorem beginning {base : Addr} (s : CPU) (entry : s.pc = base)
     (code : LinkedCodeLoaded base s.mem) (rights : CodeRights base s) (regions : EntryRegions s) :
     LinkedReplay base s
       (observations save s ++ observations initializeBody (execute save s)) (entryHead s) ∧
-    (entryHead s).pc = base + 0x44#64 ∧
+    (entryHead s).pc = base + 0x2e#64 ∧
     (entryHead s).reg 18#5 = 254#64 ∧
     (entryHead s).reg 2#5 = s.reg 2#5 - 176#64 ∧
-    (entryHead s).reg 9#5 = s.reg 10#5 ∧ StackGrants (entryHead s) := by
+    (entryHead s).reg 9#5 = s.reg 11#5 ∧
+    (entryHead s).reg 19#5 = s.reg 10#5 ∧ StackGrants (entryHead s) := by
   let before := execute save s
   have pc : s.pc = Crypto.X25519.Invert.RISCV64.Routine.invert.address base + BitVec.ofNat 64 0 := by
     simpa only [Crypto.X25519.Invert.RISCV64.Routine.address, Crypto.X25519.Invert.RISCV64.Routine.offset, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using entry
@@ -29,13 +33,13 @@ private theorem beginning {base : Addr} (s : CPU) (entry : s.pc = base)
       show BitVec.ofNat 64 0x1c = 28#64 from rfl] using pc0.trans (congrArg (· + 28#64) entry)
   have copyPath := fragment_replay boundary_decodes.2.1 position (savePath.keeps_code code)
     ((savePath.keeps_code_rights rights).permits .invert) (initialize_grants s regions)
-  obtain ⟨_, stack, dest, count, pc1⟩ := initialization_effect before (input_separation s regions)
-  have ready : (entryHead s).pc = base + 0x44#64 := by
+  obtain ⟨_, stack, dest, input, count, pc1⟩ := initialization_effect before
+  have ready : (entryHead s).pc = base + 0x2e#64 := by
     change (execute initializeBody before).pc = _
     rw [pc1, position, Crypto.X25519.Invert.RISCV64.Routine.address, Crypto.X25519.Invert.RISCV64.Routine.offset, BitVec.add_assoc, BitVec.add_assoc]
     rfl
   exact ⟨savePath.append copyPath, ready, count, stack.trans sp0, dest.trans (registers _ (by decide)),
-    entry_grants s regions (input_separation s regions)⟩
+    input.trans (registers _ (by decide)), entry_grants s regions⟩
 
 private theorem pair_registers {s t : CPU} {first second : Reg}
     (pc : s.pc = t.pc) (one : s.reg first = t.reg first) (two : s.reg second = t.reg second) :
@@ -54,10 +58,11 @@ theorem observes_public {base : Addr} {a b : CPU} (align : base.toNat % 8 = 0)
     (codeA : CodeRights base a) (codeB : CodeRights base b) (tableA : TableLoaded base a.mem)
     (tableB : TableLoaded base b.mem) (areaA : EntryRegions a) (areaB : EntryRegions b) :
     boundaryEvents a = boundaryEvents b := by
-  obtain ⟨prefixA, pcA, countA, spA, destA, grantsA⟩ := beginning a entryA imagesA codeA areaA
-  obtain ⟨prefixB, pcB, countB, spB, destB, grantsB⟩ := beginning b entryB imagesB codeB areaB
+  obtain ⟨prefixA, pcA, countA, spA, destA, srcA, grantsA⟩ := beginning a entryA imagesA codeA areaA
+  obtain ⟨prefixB, pcB, countB, spB, destB, srcB, grantsB⟩ := beginning b entryB imagesB codeB areaB
   have stack := same.regs 2#5 (by decide)
-  have result := same.regs 10#5 (by decide)
+  have source := srcA.trans ((same.regs 10#5 (by decide)).trans srcB.symm)
+  have result := same.regs 11#5 (by decide)
   have headSP := spA.trans ((congrArg (· - 176#64) stack).trans spB.symm)
   have savedCodeA := prefixA.keeps_code imagesA
   have savedCodeB := prefixB.keeps_code imagesB
@@ -65,7 +70,7 @@ theorem observes_public {base : Addr} {a b : CPU} (align : base.toNat % 8 = 0)
   have rightsB := prefixB.keeps_code_rights codeB
   have heldTableA := prefixA.keeps_table tableA
   have heldTableB := prefixB.keeps_table tableB
-  have loop := loop_public _ _ 254 (by decide) pcA pcB countA countB headSP savedCodeA savedCodeB rightsA rightsB
+  have loop := loop_public _ _ 254 (by decide) pcA pcB countA countB headSP source savedCodeA savedCodeB rightsA rightsB
     heldTableA heldTableB align grantsA grantsB
   obtain ⟨_, endA, _, frameA⟩ := loop_execution _ 254 (by decide) pcA countA savedCodeA rightsA heldTableA align grantsA
   obtain ⟨_, endB, _, frameB⟩ := loop_execution _ 254 (by decide) pcB countB savedCodeB rightsB heldTableB align grantsB
@@ -79,7 +84,7 @@ theorem observes_public {base : Addr} {a b : CPU} (align : base.toNat % 8 = 0)
   have outB := finish_effect (bodyEnd b) (output_separation b (bodyEnd b) areaB endStackB endDstB)
   have samePC : (bodyEnd a).pc = (bodyEnd b).pc := endA.trans endB.symm
   have finishFlow : PublicFlow [2#5, 9#5] (bodyEnd a) (bodyEnd b) := pair_registers samePC doneSP doneDst
-  have retPC := outA.2.2.trans ((congrArg (· + 24#64) samePC).trans outB.2.2.symm)
+  have retPC := outA.2.2.1.trans ((congrArg (· + 24#64) samePC).trans outB.2.2.1.symm)
   have retSP := outA.2.1.trans (doneSP.trans outB.2.1.symm)
   have restoreFlow : PublicFlow [2#5] (execute finish (bodyEnd a)) (execute finish (bodyEnd b)) :=
     ⟨retPC, fun r inside => by simp only [List.mem_singleton] at inside; subst r; exact retSP⟩
@@ -113,12 +118,12 @@ theorem inverse_events_agree {base : Addr} {s t : CPU}
     rcases held with rfl | rfl | rfl | rfl
     · rfl
     · exact a.stack.trans (stack.trans b.stack.symm)
-    · have x : (called inverseSite s).reg 10 = s.reg 2 + 480#64 := a.arguments 0 .temp rfl
-      have y : (called inverseSite t).reg 10 = t.reg 2 + 480#64 := b.arguments 0 .temp rfl
-      exact x.trans ((congrArg (· + 480#64) stack).trans y.symm)
-    · have x : (called inverseSite s).reg 11 = s.reg 2 + 96#64 := a.arguments 1 .z2 rfl
-      have y : (called inverseSite t).reg 11 = t.reg 2 + 96#64 := b.arguments 1 .z2 rfl
+    · have x : (called inverseSite s).reg 10 = s.reg 2 + 96#64 := a.arguments 0 .z2 rfl
+      have y : (called inverseSite t).reg 10 = t.reg 2 + 96#64 := b.arguments 0 .z2 rfl
       exact x.trans ((congrArg (· + 96#64) stack).trans y.symm)
+    · have x : (called inverseSite s).reg 11 = s.reg 2 + 480#64 := a.arguments 1 .temp rfl
+      have y : (called inverseSite t).reg 11 = t.reg 2 + 480#64 := b.arguments 1 .temp rfl
+      exact x.trans ((congrArg (· + 480#64) stack).trans y.symm)
   have proof {inlet : CPU} (effect : CallEffect base inverseSite inlet) (code : NativeImages base inlet) :
       Crypto.X25519.Invert.RISCV64.CodeRights (inverseBase base) (called inverseSite inlet) := by
     have old := code.inverse_grants even

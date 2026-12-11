@@ -33,19 +33,20 @@ private theorem prepared_arguments (desc : Arguments) (shape : ArgumentShape des
     (live : s.ms = none) : ArgumentEffect desc s (execute (prepare desc) s) := by
   cases shape with
   | @two routine left right =>
-    have code : prepare ⟨routine, [left, right], false⟩ = [loadAddress 0 left, loadAddress 1 right] := rfl
-    refine ⟨?_, by simp, ?_, ?_, ?_, ?_⟩
-    · intro index slot atSlot
-      match index with
-      | 0 | 1 =>
-        simp at atSlot
-        subst slot
-        simp (config := {decide := true}) [code, execute, load_address, argumentRegister,
-          Regs.get_set_ne, Regs.get_set_same, live]
-      | _ + 2 => simp at atSlot
-    all_goals simp (config := {decide := true}) [code, execute, load_address, argumentRegister,
-      Regs.get_set_ne, live, codeLength, BitVec.add_assoc, ← BitVec.ofNat_add]
-    all_goals simp [loadAddress, Nat.add_assoc]
+    cases routine
+    all_goals
+      refine ⟨?_, by simp, ?_, ?_, ?_, ?_⟩
+      · intro index slot atSlot
+        match index with
+        | 0 | 1 =>
+          simp at atSlot
+          subst slot
+          simp (config := {decide := true}) [prepare, execute, load_address, argumentRegister,
+            Regs.get_set_ne, Regs.get_set_same, live]
+        | _ + 2 => simp at atSlot
+      all_goals simp (config := {decide := true}) [prepare, execute, load_address, argumentRegister,
+        Regs.get_set_ne, live, codeLength, BitVec.add_assoc, ← BitVec.ofNat_add]
+      all_goals simp [loadAddress, Nat.add_assoc, Nat.add_comm]
   | @three routine left middle right =>
     have code : prepare ⟨routine, [left, middle, right], false⟩ =
       [loadAddress 0 left, loadAddress 1 middle, loadAddress 2 right] := rfl
@@ -85,9 +86,9 @@ theorem prepared_keeps {desc : Arguments} (shape : ArgumentShape desc) (s : Cpu)
     (execute (prepare desc) s).regs.get r = s.regs.get r := by
   cases shape with
   | @two routine left right =>
-    have code : prepare ⟨routine, [left, right], false⟩ = [loadAddress 0 left, loadAddress 1 right] := rfl
-    simp (config := {decide := true}) [code, execute, load_address, argumentRegister, Regs.get_set_ne,
-      live, away0, away1, Ne.symm away0, Ne.symm away1]
+    cases routine <;>
+      simp (config := {decide := true}) [prepare, execute, load_address, argumentRegister, Regs.get_set_ne,
+        live, away0, away1, Ne.symm away0, Ne.symm away1]
   | @three routine left middle right =>
     have code : prepare ⟨routine, [left, middle, right], false⟩ =
       [loadAddress 0 left, loadAddress 1 middle, loadAddress 2 right] := rfl

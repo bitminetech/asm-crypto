@@ -50,12 +50,15 @@ theorem inverse_call {base : Val} {authority : Authority} {s : Cpu}
     native.stack.trans (effect.stack ▸ BitVec.sub_add_cancel (s.regs.get .rsp) 8#64)
   refine ⟨effect, code, rights, table, regions, InverseAuthority.widen path, ?_, native.pc.trans linkWord, stack, native.live,
     native.saved, native.platform, preserved⟩
-  have argument : (inputWords entered).bytes = fieldImage s .z2 := effect.field_inputs 1 .z2 (by rfl)
+  have argument : (inputWords entered).bytes = fieldImage s .z2 := effect.field_inputs 0 .z2 (by rfl)
   have result : (outputWords entered (inverseReturn s)).bytes = fieldImage (inverseReturn s) .temp := by
     rw [outputWords, fieldImage_words, stack]
     exact congrArg (fun p => (Crypto.X25519.Add.X86_64.memoryWords (inverseReturn s) p).bytes)
-      (effect.pointers 0 .temp (by rfl))
+      (effect.pointers 1 .temp (by rfl))
   rw [← argument, ← result]
-  exact native.value
+  unfold RepresentsInverse
+  change EthLib.Base.ByteOrder.ofLE (outputWords entered (boundary entered)).bytes % _ = _
+  rw [native.value]
+  exact Crypto.X25519.Invert.representative_mod _
 
 end Crypto.X25519.Ladder.X86_64

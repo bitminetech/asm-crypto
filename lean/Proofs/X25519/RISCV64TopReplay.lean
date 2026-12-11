@@ -84,8 +84,12 @@ private theorem call_no_memory (a : Arguments) (op : Op)
     (h : op ∈ prepare a) (s : CPU) : (op.accesses s).drop 1 = [] := by
   unfold prepare at h
   rcases List.mem_append.mp h with plan | tail
-  · obtain ⟨⟨slot, index⟩, _, rfl⟩ := List.mem_map.mp plan
-    rfl
+  · split at plan
+    · rw [List.mem_reverse] at plan
+      obtain ⟨⟨slot, index⟩, _, rfl⟩ := List.mem_map.mp plan
+      rfl
+    · obtain ⟨⟨slot, index⟩, _, rfl⟩ := List.mem_map.mp plan
+      rfl
   · by_cases mask : a.swapMask = true
     · have same : op = setupMask := by simpa only [if_pos mask, List.mem_singleton] using tail
       subst op

@@ -6,7 +6,7 @@ namespace Crypto.X25519.Ladder.ARM64
 open Crypto.ARM64.Imported
 open Crypto.AES128CTR.ARM64 (RegisterFrame nativeSaved decoded_register_frame preservesRegisters)
 open Crypto.Poly1305.ARM64 (localInstruction checkStraightLine_permitted call_state)
-open Crypto.X25519.Mul.ARM64 (scratch StackRead StackWrite)
+open Crypto.X25519.Mul.Standard.ARM64 (scratch StackRead StackWrite)
 open Crypto.X25519Cswap (maskWord)
 open Crypto.Baseline (Region)
 

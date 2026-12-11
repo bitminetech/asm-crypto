@@ -19,6 +19,7 @@ def callScope (base : BitVec 64) (s : Arm64.State) : BorrowScope where
   exclusive p := (stackAllocation s).Contains p ∨ (outputRegion s).Contains p
 
 structure Invocation (base : BitVec 64) extends Caller base where
+  fpcr : BitVec 32
   alignedBase : base.toNat % 4 = 0
   codeExtent : ∀ program, ImageAt base program → (codeRegion program).Valid
   exponentExtent : (codeRegion (Invert.ARM64.exponentImage (invertBase base))).Valid

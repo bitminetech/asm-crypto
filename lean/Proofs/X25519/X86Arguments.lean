@@ -17,7 +17,9 @@ def loadAddress (index : Nat) (slot : Slot) : Instr :=
 def setupMask : Instr := ⟨.mov .q (.reg .rdx) (.reg .rbx), 3⟩
 
 def prepare (a : Arguments) : List Instr :=
-  a.localSlots.zipIdx.map (fun (slot, i) => loadAddress i slot) ++ if a.swapMask then [setupMask] else []
+  let addresses := a.localSlots.zipIdx.map (fun (slot, i) => loadAddress i slot)
+  let ordered := if a.localSlots.length = 2 ∧ a.routine = .mulA24 then addresses.reverse else addresses
+  ordered ++ if a.swapMask then [setupMask] else []
 
 private theorem site_count : callSites.length = 24 := by decide +kernel
 
