@@ -1,9 +1,13 @@
 import Proofs.BlsG1InSubgroup.RISCVFieldStep
+import Proofs.BlsG1InSubgroup.RISCVCodeFrame
 
 namespace Crypto.BlsG1InSubgroup.RISCV64
 
-open Crypto.RISCV64 (Addr CPU BorrowAgreement)
-open Crypto.ARM64.Imported (canRead_cells_eq canWrite_cells_eq)
+open Crypto.RISCV64 (Addr CPU BorrowAgreement MemorySchedule)
+open Crypto.ARM64.Imported (canRead_cells_eq canWrite_cells_eq caller_region_contains_offset)
+open Crypto.RISCV64.SailPort (ScheduledCode)
+open Crypto.Keccak256 (byteLength)
+open Crypto.Baseline (Region)
 open EthLib.Cryptography.Bls (Fp)
 
 theorem FieldCallerMemory.transport {base : Addr} {initial s t : CPU}
@@ -50,6 +54,25 @@ theorem FieldStep.caller {base : Addr} {i : Fin 10} {original s t : CPU} {answer
     (write : ∀ p, (fullStack original).Contains p → s.mem.canWrite p 1 = true → t.mem.canWrite p 1 = true) :
     FieldCallerMemory base original t :=
   caller.transport (step.returnState.retained _ (by decide)) (step.returnState.retained _ (by decide)) read write
+
+theorem FieldStep.code {base codeBase : Addr} {i : Fin 10} {original s t : CPU}
+    {answer : Fp} {chunks : List (Array UInt8)}
+    {env : MemorySchedule (scopeAt base original).protected}
+    (step : FieldStep base i original s t answer)
+    (image : ScheduledCode env chunks codeBase s)
+    (valid : (⟨codeBase,byteLength chunks + 2⟩ : Region).Valid)
+    (padding : ∀ j, byteLength chunks ≤ j → j < byteLength chunks + 2 →
+      (scopeAt base original).protected (codeBase + BitVec.ofNat 64 j))
+    (outside : (fullStack original).Disjoint (⟨codeBase,byteLength chunks + 2⟩ : Region)) :
+    ScheduledCode env chunks codeBase t := by
+  apply code_after_child image
+  intro j hj
+  apply step.memory
+  · by_cases body : j < byteLength chunks
+    · exact image.held j body
+    · exact padding j (by omega) hj
+  · intro hit
+    exact outside _ ⟨hit, caller_region_contains_offset _ valid j hj⟩
 
 theorem FieldStep.caller_of_agreement {base : Addr} {i : Fin 10}
     {original s shadow t : CPU} {answer : Fp}

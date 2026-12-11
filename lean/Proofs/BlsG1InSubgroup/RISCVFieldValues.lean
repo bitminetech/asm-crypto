@@ -24,10 +24,9 @@ theorem FieldValue.bound {s : CPU} {addr : Addr} {value : Fp} (h : FieldValue s 
   rw [show (readLimbs s.mem addr).value = fromFp value from h]
   exact value.lt
 
-theorem FieldValue.preserved {before after : CPU} {addr : Addr} {value : Fp}
-    (h : FieldValue before addr value)
+theorem read_limbs_preserved {before after : CPU} {addr : Addr}
     (keep : ∀ j < 48, after.mem.cells (addr + BitVec.ofNat 64 j) = before.mem.cells (addr + BitVec.ofNat 64 j)) :
-    FieldValue after addr value := by
+    readLimbs after.mem addr = readLimbs before.mem addr := by
   have word (offset : Nat) (within : offset + 8 ≤ 48) :
       after.mem.read64 (addr + BitVec.ofNat 64 offset) = before.mem.read64 (addr + BitVec.ofNat 64 offset) := by
     apply Crypto.HMACSHA256.ARM64.read64_eq_of_cells
@@ -38,14 +37,20 @@ theorem FieldValue.preserved {before after : CPU} {addr : Addr} {value : Fp}
     omega
   have first : after.mem.read64 addr = before.mem.read64 addr := by
     simpa only [BitVec.add_zero] using word 0 (by decide)
-  unfold FieldValue readLimbs at h ⊢
+  unfold readLimbs
   have w1 : after.mem.read64 (addr + 8) = before.mem.read64 (addr + 8) := word 8 (by decide)
   have w2 : after.mem.read64 (addr + 16) = before.mem.read64 (addr + 16) := word 16 (by decide)
   have w3 : after.mem.read64 (addr + 24) = before.mem.read64 (addr + 24) := word 24 (by decide)
   have w4 : after.mem.read64 (addr + 32) = before.mem.read64 (addr + 32) := word 32 (by decide)
   have w5 : after.mem.read64 (addr + 40) = before.mem.read64 (addr + 40) := word 40 (by decide)
   rw [first,w1,w2,w3,w4,w5]
-  exact h
+
+theorem FieldValue.preserved {before after : CPU} {addr : Addr} {value : Fp}
+    (h : FieldValue before addr value)
+    (keep : ∀ j < 48, after.mem.cells (addr + BitVec.ofNat 64 j) = before.mem.cells (addr + BitVec.ofNat 64 j)) :
+    FieldValue after addr value := by
+  unfold FieldValue at h ⊢
+  rwa [read_limbs_preserved keep]
 
 private theorem toFp_from (x : Fp) : toFp (fromFp x) = x := by
   have injective : Function.Injective fromFp := by
