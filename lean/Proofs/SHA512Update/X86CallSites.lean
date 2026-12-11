@@ -1,5 +1,6 @@
 import Proofs.SHA512Update.X86Refill
 import Proofs.SHA512Blocks.X86UpdateDispatch
+import Proofs.SHA512Blocks.X86OrdinaryUpdateTrace
 
 namespace Crypto.SHA512Update.X86_64
 
@@ -100,5 +101,74 @@ theorem BufferSite.enter_replays (site : BufferSite) {base rights s}
     ⟨jump.pc.trans targets, jump.returnWord.trans retPC, jump.stack.trans (congrArg (· - 8#64) sp), jump.live,
       rdi.trans (regs.2.1.trans prep.2.2.2.2.1), rsi.trans (regs.2.2.trans prep.2.2.2.2.2),
       word.1.trans sp, word.2⟩⟩
+
+open Crypto.SHA512Blocks.X86_64 (Subcall authority snapshot returned CompressorResult argumentBlocks)
+open Crypto.SHA512Blocks.X86_64.Caller (LinkedReplay AuthorityFlows updateFetch matchedFragment matchedCall linkedCompressor)
+
+private theorem buffers_observed {s t : Cpu} (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = t.rip) : blockObservation bufferArgs s = blockObservation bufferArgs t := by
+  simp (config := {decide := true}) [bufferArgs, blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses,
+    Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+    Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, step, Cpu.stopped, liveS, liveT,
+    wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.setRip, Cpu.writeOperand, Cpu.setReg, pc]
+
+private theorem singleton_observed {s t : Cpu} (liveS : s.ms = none) (liveT : t.ms = none)
+    (pc : s.rip = t.rip) (stack : s.regs.get .rsp = t.regs.get .rsp) :
+    blockObservation shortArgs s = blockObservation shortArgs t := by
+  simp (config := {decide := true}) [shortArgs, storeCount, pointCount, blockObservation,
+    Crypto.BlsFpNeg.X86_64.localAccesses, Crypto.Poly1305.X86_64.localAccesses,
+    Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess,
+    step, Cpu.stopped, liveS, liveT, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.setRip,
+    Cpu.writeOperand, Cpu.setReg, Cpu.writeMem, Cpu.getReg, Ea.addr, Ea.offset,
+    Value.writeView, Value.trunc_q, pc, stack]
+
+structure BufferPlacement (site : BufferSite) (root : Val) (rights : Authority) (s : Cpu) : Prop where
+  pc : s.rip = root + 176#64 + BitVec.ofNat 64 site.offset
+  live : s.ms = none
+  args : RepairedUpdateAccess (root + 176#64) rights s bufferArgs
+  count : RepairedUpdateAccess (root + 176#64) rights (buffers s) shortArgs
+  call : SeedCallPlacement update (root + 176#64) rights (callStart s) (site.offset + 18) site.delta
+  core : Subcall (site.enter s) 1#64
+  flow : AuthorityFlows (authority (site.enter s) (snapshot (site.enter s) 1#64)) rights
+
+set_option maxRecDepth 8192 in
+theorem BufferSite.compression_matched (site : BufferSite) {root a b s t}
+    (left : BufferPlacement site root a s) (right : BufferPlacement site root b t)
+    (sp : s.regs.get .rsp = t.regs.get .rsp) (ctx : s.regs.get .rbx = t.regs.get .rbx) :
+    ∃ events, LinkedReplay root a s events (returned 1 (site.enter s)) ∧
+      LinkedReplay root b t events (returned 1 (site.enter t)) ∧ events.length ≤ 10045 ∧
+      CompressorResult (site.enter s) (returned 1 (site.enter s)) (argumentBlocks (snapshot (site.enter s) 1#64)) ∧
+      CompressorResult (site.enter t) (returned 1 (site.enter t)) (argumentBlocks (snapshot (site.enter t) 1#64)) := by
+  have sPrep := buffers_effect s left.live
+  have tPrep := buffers_effect t right.live
+  have pc := left.pc.trans right.pc.symm
+  have argsPC := sPrep.1.trans ((congrArg (· + 7#64) pc).trans tPrep.1.symm)
+  have argsSP := sPrep.2.2.2.1.trans (sp.trans tPrep.2.2.2.1.symm)
+  have callSP := (singleton_count_prepared (buffers s) sPrep.2.1).2.2.1.trans
+    (argsSP.trans (singleton_count_prepared (buffers t) tPrep.2.1).2.2.1.symm)
+  obtain ⟨_, argsS, argsT, na⟩ := matchedFragment (updateFetch root) left.args right.args
+    (buffers_observed left.live right.live pc)
+  obtain ⟨_, cs, ct, nc⟩ := matchedFragment (updateFetch root) left.count right.count
+    (singleton_observed sPrep.2.1 tPrep.2.1 argsPC argsSP)
+  obtain ⟨_, js, jt, nj⟩ := matchedCall (updateFetch root) left.call right.call
+    (by cases site <;> decide) site.checked.2 callSP
+  have x := (site.enter_replays left.pc left.live left.args left.count left.call).2.2
+  have y := (site.enter_replays right.pc right.live right.args right.count right.call).2.2
+  have samePC := x.target.trans y.target.symm
+  have sameStack := x.stack.trans ((congrArg (· - 8#64) sp).trans y.stack.symm)
+  have sameData := x.data.trans ((congrArg (· + 72#64) ctx).trans y.data.symm)
+  have sameContext := x.context.trans (ctx.trans y.context.symm)
+  have sameCount := x.countPointer.trans (sp.trans y.countPointer.symm)
+  obtain ⟨_, events, ranS, ranT, cost⟩ := left.core.publicTrace right.core
+    ⟨⟨samePC, sameStack, sameData⟩, sameContext⟩ sameCount
+  have target : root + 176#64 + 608#64 = root + 784#64 := by rw [BitVec.add_assoc]; rfl
+  have coreS := linkedCompressor ranS (x.target.trans target) left.flow
+  have coreT := linkedCompressor (samePC ▸ ranT) (y.target.trans target) right.flow
+  refine ⟨_, (((argsS.append cs).append js).append coreS),
+    (((argsT.append ct).append jt).append coreT), ?_, left.core.result, right.core.result⟩
+  simp only [List.length_append, na, nc, nj]
+  have args : bufferArgs.length + shortArgs.length + 1 + (10008 * (1#64).toNat + 32) = 10045 := by
+    decide +kernel
+  omega
 
 end Crypto.SHA512Update.X86_64
