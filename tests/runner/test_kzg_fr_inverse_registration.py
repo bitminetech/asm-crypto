@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Check that the KZG scalar-field inverse receipt authorizes only the inverse routine."""
 
+from dataclasses import replace
 import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hmac_equal import KZG_FR_INVERSE, expected_statement, source_digest
+from hmac_equal import (KZG_FR_CANONICAL, KZG_FR_INVERSE, KZG_FR_POW, evidence,
+                        expected_statement, fresh_kzg_scalar_replay, source_digest)
+import check_kzg_fr_inverse_qualified_images as linked
 from tick_tables import ISAS, table
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,11 +41,86 @@ class KzgFrInverseRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(KZG_FR_INVERSE.claims), 7)
+        self.assertEqual(len(KZG_FR_INVERSE.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
         self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(KZG_FR_INVERSE))
+
+    def test_supporting_evidence_requires_fresh_audits_and_quiet_logs(self):
+        proof = replace(KZG_FR_INVERSE, check_artifacts=lambda *_: {"image": ("linked",)})
+        claims = sorted(proof.theorems)
+        rv = next(claim for claim in claims if ".RISCV64." in claim)
+        header = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
+        axioms = [f"AXIOMS PASS {claim}: [propext, Quot.sound, Classical.choice]" for claim in claims]
+        sail = f"SAIL CLAIM PASS {rv}"
+        fpcr = ["FPCR FRAME PASS Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR: [propext]",
+                "FPCR FRAME PASS Crypto.Kzg.FrInverse.Qualified.ARM64.referenceWithFPCR: [propext]"]
+        audit = "\n".join([*axioms, sail, *fpcr])
+        kernels = "\n".join(f"{header}\nKERNEL PASS {claim}" for claim in claims)
+        clean = {"axioms.log": audit, "kernel.log": kernels, "typed.log": "", "vectors.log": "",
+                 "artifacts.json": '{"image":["linked"]}'}
+        bad = [
+            ("axioms.log", audit.replace(sail, ""), "Sail claim audit differs"),
+            ("axioms.log", audit.replace(fpcr[0], ""), "requires both ARM64 FPCR frame audits"),
+            ("axioms.log", audit.replace("Quot.sound", "unexpected"), "unapproved set"),
+            ("kernel.log", kernels.replace(header, "reused", 1), "must contain one run for each ISA"),
+            ("typed.log", "warning\n", "typed validation log differs"),
+            ("vectors.log", "warning\n", "vectors validation log differs"),
+            ("artifacts.json", '{"image":["different"]}', "artifact evidence differs"),
+        ]
+        with TemporaryDirectory() as directory:
+            output = Path(directory)
+            for name, content in clean.items():
+                (output / f"{proof.name}-{name}").write_text(content)
+            with patch("hmac_equal.commit", return_value="candidate"), patch("hmac_equal.source_hashes", return_value={}):
+                self.assertEqual(evidence(ROOT, output, output, proof)["artifacts"], {"image": ["linked"]})
+            for name, content, error in bad:
+                with self.subTest(error=error):
+                    path = output / f"{proof.name}-{name}"
+                    path.write_text(content)
+                    with self.assertRaisesRegex(ValueError, error):
+                        evidence(ROOT, output, output, proof)
+                    path.write_text(clean[name])
+
+    def test_fresh_replay_dispatches_qualified_and_existing_modules(self):
+        for selection, modules in (
+            (KZG_FR_INVERSE, ("ARMQualified", "X86Qualified", "RISCVQualified")),
+            (KZG_FR_POW, ("ARMQualified", "X86Equal", "RISCVEqual")),
+            (KZG_FR_CANONICAL, ("ARMEqual", "X86Equal", "RISCVEqual")),
+        ):
+            with self.subTest(proof=selection.name):
+                proof = replace(selection, check_artifacts=lambda *_: {})
+                support = {"fresh": True}
+                with patch("hmac_equal.subprocess.run") as run, patch("hmac_equal.evidence", return_value=support):
+                    fresh_kzg_scalar_replay(ROOT, ROOT / "build", expected_statement(proof), support, proof)
+                replays = [invocation.args[0][-2:] for invocation in run.call_args_list
+                           if "--run" in invocation.args[0]]
+                self.assertEqual(replays, [
+                    [f"Proofs.{proof.module}.{module}", next(name for name in proof.theorems
+                                                           if isa in name.split("."))]
+                    for isa, module in zip(("ARM64", "X86_64", "RISCV64"), modules, strict=True)
+                ])
+
+    def test_artifact_checker_reads_the_supplied_candidate_models(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            # The script checkout is separate. Only the supplied candidate has
+            # the synthetic model files with the exact presumed linked bytes.
+            for module, contents in ((linked.pow_check.IMAGE, "linked power"),
+                                     (linked.fr.IMAGE, "linked multiply"),
+                                     (linked.IMAGE, "linked inverse")):
+                path = root / module
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(contents)
+            with (patch.object(linked.pow_check, "verify", return_value=({}, {}, {})),
+                  patch.object(linked.pow_check, "image_source", return_value="linked power"),
+                  patch.object(linked.fr, "image_source", return_value="linked multiply"),
+                  patch.object(linked, "image_source", return_value="linked inverse")):
+                self.assertEqual(linked.check(root / "build", "llvm-nm", root), {})
+                (root / linked.pow_check.IMAGE).write_text("different power")
+                with self.assertRaisesRegex(ValueError, "qualified Pow image changed"):
+                    linked.check(root / "build", "llvm-nm", root)
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):
         with TemporaryDirectory() as directory:

@@ -70,7 +70,7 @@ private theorem replace_memory_result {base : Val} (c : Invocation base) (s : Cp
   ⟨scheduled_output c s m agreed facts.value, facts.pc, facts.stack, live, facts.status, facts.saved, platform,
     scheduled_frame c s m agreed facts.frame⟩
 
-private theorem result_of_schedule {base : Val} (c : Invocation base) (m : Mem)
+theorem result_of_schedule {base : Val} (c : Invocation base) (m : Mem)
     (agreed : KeepsBorrowed (scope base c.cpu) (serial c.cpu).mem.read m.read) :
     Result c {(serial c.cpu) with mem := m} :=
   replace_memory_result c (serial c.cpu) m c.finish_result c.finish_result.live c.serial_trace.keeps_platform agreed

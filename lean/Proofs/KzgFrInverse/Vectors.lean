@@ -22,6 +22,8 @@ theorem reference_vectors :
     referenceBytes (toLE 32 0x5bc8f5f97cd877d899ad88181ce5880ffb38ec08fffb13fcfffffffd00000003) = toLE 32 0x5bc8f5f97cd877d899ad88181ce5880ffb38ec08fffb13fcfffffffd00000003 ∧
     referenceBytes (toLE 32 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000) = toLE 32 0x6ca4cd798a437e372d66c371974d9e762850b637786bffdb3666166e0c0d6394 := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  all_goals rw [check_raw _ (by decide +kernel)] <;> decide +kernel
+  all_goals
+    rw [check_raw _ (by decide +kernel)]
+    decide +kernel
 
 end Crypto.Kzg.FrInverse

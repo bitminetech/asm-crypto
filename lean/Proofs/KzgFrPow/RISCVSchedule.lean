@@ -44,7 +44,7 @@ structure Result {base : Addr} (c : Invocation base) (out : CPU) : Prop where
   frame : ∀ p, (scope base c.cpu).protected p → ¬(totalStack c.cpu).Contains p → ¬(resultArea c.cpu).Contains p →
     out.mem.cells p = c.cpu.mem.cells p
 
-private theorem transport_result {base : Addr} (c : Invocation base) {s out : CPU}
+theorem transport_result {base : Addr} (c : Invocation base) {s out : CPU}
     (serialFacts : SerialResult c.borrowed (serial c.borrowed.cpu))
     (serialView : serial c.borrowed.cpu = view (scope base c.cpu) s)
     (agreement : BorrowAgreement (scope base c.cpu).protected s out)

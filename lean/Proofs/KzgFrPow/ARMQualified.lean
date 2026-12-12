@@ -114,7 +114,7 @@ private theorem output_equivalence (s : State) (raw : Nat) (value :
   rw [value, referenceBytes, FrInverse.encode, FrInverse.decode, inputBytes, exponentBytes, exponentValue,
     ofLE_toLE, ofLE_toLE, Nat.mod_eq_of_lt baseFit, Nat.mod_eq_of_lt expFit]
 
-private theorem transport_result {base : Word} (c : Invocation base) {out : State}
+theorem transport_result {base : Word} (c : Invocation base) {out : State}
     (cpu : CPUProjection (powerResult c.cpu) = CPUProjection out)
     (cells : SameCellsOn (scope base c.cpu).protected (powerResult c.cpu).mem out.mem) : Result c out := by
   have serial := c.execute

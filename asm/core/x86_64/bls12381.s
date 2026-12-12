@@ -3798,29 +3798,12 @@ LOCAL_FUNCTION crypto_kzg_fr_pow
     LEAVE   RW_SIZE
 END_FUNCTION crypto_kzg_fr_pow
 
-/* crypto_kzg_fr_inverse(result, a): a^(r - 2) (Fr.inverse); 0 gives 0. result may be a. */
-LOCAL_FUNCTION crypto_kzg_fr_inverse
-    push    %rbx
-    UNWIND_PUSH %rbx
-    sub     $32, %rsp
-    UNWIND_ALLOC 32
+/* Input-first inverse of a canonical Montgomery Fr value, including zero. */
+LOCAL_FUNCTION crypto_kzg_fr_inverse, 0
     UNWIND_END_PROLOGUE
-    mov     %rdi, %rbx
-    mov     %rsi, %rdi
+    mov     %rsi, %rdx
     lea     941f(%rip), %rsi
-    mov     %rsp, %rdx
-    call    crypto_kzg_fr_pow
-    movups  (%rsp), %xmm0
-    movups  16(%rsp), %xmm1
-    movups  %xmm0, (%rbx)
-    movups  %xmm1, 16(%rbx)
-    UNWIND_BEGIN_EPILOGUE
-    add     $32, %rsp
-    UNWIND_FREE 32
-    pop     %rbx
-    UNWIND_POP %rbx
-    UNWIND_END_EPILOGUE
-    ret
+    jmp     crypto_kzg_fr_pow
 END_FUNCTION crypto_kzg_fr_inverse
 
 /* Keep the linked Fr encoders at their checked displacement. */
@@ -4106,18 +4089,18 @@ LOCAL_FUNCTION crypto_kzg_fft
     jz      9f
     mov     %rbp, KF_J(%rsp)
     C2      crypto_kzg_fr_from_u64, %rsp, KF_J, %rsp, KF_T
-    C2      crypto_kzg_fr_inverse, %rsp, KF_T, %rsp, KF_T
+    C2      crypto_kzg_fr_inverse, %rsp, KF_T, %rsp, KF_SUM
     xor     %r14d, %r14d
 6:  mov     %r14, %rdi
     shl     $5, %rdi
     add     %rbx, %rdi
-    lea     KF_T(%rsp), %rsi
-    lea     KF_SUM(%rsp), %rdx
+    lea     KF_SUM(%rsp), %rsi
+    lea     KF_T(%rsp), %rdx
     call    crypto_kzg_fr_mul
     mov     %r14, %rdi
     shl     $5, %rdi
     add     %rbx, %rdi
-    KZG_COPY_16 %rdi, 0, %rsp, KF_SUM, 32
+    KZG_COPY_16 %rdi, 0, %rsp, KF_T, 32
     add     $1, %r14
     cmp     %rbp, %r14
     jb      6b
@@ -4160,7 +4143,8 @@ END_FUNCTION crypto_kzg_shift_vals
  * n and inverse are in rsi and rcx.
  */
 .set CF_F, 0
-.set CF_SIZE, 40
+.set CF_INV, 32
+.set CF_SIZE, 72
 LOCAL_FUNCTION crypto_kzg_coset_fft
     ENTER   CF_SIZE
     mov     %rdi, %rbx
@@ -4187,10 +4171,10 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
     mov     %r12, %rdx
     mov     $1, %ecx
     call    crypto_kzg_fft
-    C2      crypto_kzg_fr_inverse, %rsp, CF_F, %rsp, CF_F
+    C2      crypto_kzg_fr_inverse, %rsp, CF_F, %rsp, CF_INV
     mov     %rbx, %rdi
     mov     %rbp, %rsi
-    lea     CF_F(%rsp), %rdx
+    lea     CF_INV(%rsp), %rdx
     call    crypto_kzg_shift_vals
     LEAVE   CF_SIZE
 END_FUNCTION crypto_kzg_coset_fft
@@ -4814,13 +4798,13 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     lea     .Lkzg_u64_4096(%rip), %rdi
     lea     EV_ACC(%rsp), %rsi
     call    crypto_kzg_fr_from_u64
-    C2      crypto_kzg_fr_inverse, %rsp, EV_ACC, %rsp, EV_ACC
-    RMUL    %rbx, 0, %rsp, EV_T, %rsp, EV_ACC
+    C2      crypto_kzg_fr_inverse, %rsp, EV_ACC, %rsp, EV_E
+    RMUL    %rbx, 0, %rsp, EV_T, %rsp, EV_E
     LEAVE   EV_SIZE
 END_FUNCTION crypto_kzg_evaluate
 
 /* Retain the checked linked placement of subsequent routines and the shared pool. */
-    .space 16, 0x90
+    .space 14, 0x90
 
 /*
  * crypto_kzg_quotient_in_domain(result, z, poly, y, work): the quotient at the
@@ -5948,7 +5932,7 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     mov     %r13, %rdx
     mov     $1, %ecx
     call    crypto_kzg_fft
-    C2      crypto_kzg_fr_inverse, %r13, IP_H, %rbp, 0
+    C2      crypto_kzg_fr_inverse, %rbp, 0, %r13, IP_H
     mov     %rbx, %rdi
     mov     $64, %esi
     lea     IP_H(%r13), %rdx
@@ -7464,7 +7448,7 @@ LOCAL_FUNCTION crypto_kzg_batch_inverse
     KZG_COPY_16 %rsp, BI_P, %rsp, BI_S, 32
 2:  add     $1, %r13
     jmp     1b
-3:  C2      crypto_kzg_fr_inverse, %rsp, BI_S, %rsp, BI_P  /* s = 1 / the product */
+3:  C2      crypto_kzg_fr_inverse, %rsp, BI_P, %rsp, BI_S  /* s = 1 / the product */
 4:  test    %r13, %r13
     jz      9f
     sub     $1, %r13

@@ -331,7 +331,15 @@ def check_object(target, isa, obj, roles, deps, calls):
                     destination = addresses.get(reloc)
                 else:
                     destination = target_address(operands)
-                if destination is None or not lo <= destination < hi:
+                tail = (
+                    name == "crypto_kzg_fr_inverse"
+                    and i == len(code) - 1
+                    and mnemonic in {"b", "jmp", "j"}
+                    and start_of.get(destination) == "crypto_kzg_fr_pow"
+                )
+                if tail:
+                    calls.append((name, "crypto_kzg_fr_pow"))
+                elif destination is None or not lo <= destination < hi:
                     fail(target, f"{where}: branch out of the function: {mnemonic} {operands}")
 
             if isa == "arm64" and re.search(r"\b[xw]18\b", operands):

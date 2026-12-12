@@ -821,48 +821,71 @@ The exponent-zero result is Montgomery one, including for a zero base.
 
 ## Function `crypto_kzg_fr_inverse`
 
-Computes a^(r - 2), which is 1 / a for a not 0, and 0 for a = 0 (`Fr.inverse`).
+Computes the inverse of a canonical Montgomery scalar. Zero maps to zero.
 
 ### Signature
 
 ```
-crypto_kzg_fr_inverse(result, a) -> nothing
+crypto_kzg_fr_inverse(a, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
 | `a` | input | `FrElement` |
+| `result` | output | `FrElement` |
+
+### Returns
+
+- `CRYPTO_OK` when the result is written, including for zero input.
+
+### Caller must
+
+- Supply a readable canonical 32-byte Montgomery scalar and a separately borrowed, disjoint writable 32-byte result.
+- Keep the shared byte regions stable and reserve the result and scratch stack against conflicting accesses for the call.
+- Follow the core ABI for return state and stack alignment, and supply readable, writable scratch storage.
+- Align the input and result to 8 bytes on ARM64 and RISC-V. x86-64 accepts byte-aligned input and result.
 
 ### Function does
 
-- Calls `crypto_kzg_fr_pow` with the exponent r - 2.
-- `result` may be `a`.
+- Raises the decoded scalar to the fixed exponent r − 2 using `crypto_kzg_fr_pow`.
+- Writes the entire canonical Montgomery encoding of the pinned EthLib `Fr.inverse` and preserves platform ABI state.
+- Returns the full success status `CRYPTO_OK`.
 
 ### Function never
 
-- Writes more than `result` and its own stack.
+- Writes the input or any byte outside the result and scratch stack.
 - Makes an OS call.
+- Branches, chooses an address or varies modeled timing with the scalar contents at fixed public call state.
+- Discloses the scalar through status or effects outside the private result and scratch stack.
+
+### Effects
+
+- Keep the scalar, result and scratch stack private if the scalar is confidential. Treat code placement, the input and output addresses, the stack address and the return address as public.
+- The result and scratch stack are the only regions written. The caller retains ownership of both.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Scratch stack is 208 bytes on x86-64 including the incoming return slot, 192 bytes on ARM64, and 288 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_fr_inverse`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `a`.
+- Convention: the core ABI (ARCHITECTURE.md section 6).
+- Argument order: `a`, `result`.
 
-### Reference and proof
+### Reference
 
 - [Lean Fr inversion reference](../../lean/Reference/KzgFrInverse.lean).
-- [ARM64 equal statement](../../lean/Proofs/KzgFrInverse/ARMEqual.lean).
-- [x86-64 equal statement](../../lean/Proofs/KzgFrInverse/X86Equal.lean).
-- [RV64 equal statement](../../lean/Proofs/KzgFrInverse/RISCVEqual.lean).
+
+### Proofs
+
+- `kzg_fr_inverse_equal`: refines pinned EthLib inversion and preserves the core ABI, local memory scope and paired timing on all 13 supported linked profiles. Statement: [ExpectedKzgFrInverse.lean](../../tests/runner/lean/ExpectedKzgFrInverse.lean).
+- [ARM64 proof and FPCR frame](../../lean/Proofs/KzgFrInverse/ARMQualified.lean).
+- [x86-64 proof](../../lean/Proofs/KzgFrInverse/X86Qualified.lean).
+- [RV64 proof with Sail retirement](../../lean/Proofs/KzgFrInverse/RISCVQualified.lean).
 
 ## Function `crypto_kzg_fr_from_bytes`
 

@@ -41,7 +41,7 @@ theorem Invocation.product_authority {base : Val} (c : Invocation base) :
     CodeAuthority mulInstructions (multiplyAddress base) c.borrowed.authority :=
   ⟨c.borrowed.productAccess, fun p granted write => c.partition p write.2 granted.2⟩
 
-private theorem widen_grant {a : Authority} {scope : BorrowScope} {s : Cpu} {i : Instr} {ds}
+theorem widen_grant {a : Authority} {scope : BorrowScope} {s : Cpu} {i : Instr} {ds}
     (granted : PermittedAccesses (restrictAuthority scope a) s i ds) :
     PermittedAccesses a s i ds := by
   refine ⟨fun p h => ⟨(granted.1 p h).1, (granted.1 p h).2.1⟩, ?_⟩

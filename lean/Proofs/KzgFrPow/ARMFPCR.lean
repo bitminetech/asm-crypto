@@ -18,7 +18,7 @@ def modelEnvironment {scope : BorrowScope} (env : BorrowEnvironment scope (fun _
     (tick : Nat) (s : State) : State :=
   ⟨env.advance tick s.cpu, s.fpcr⟩
 
-inductive FramedSchedule (image : Image → Arm64.Program) {scope : BorrowScope}
+inductive FramedSchedule {ProgramImage : Type} (image : ProgramImage → Arm64.Program) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True))
     (step : Arm64.Instr → State → State → Prop)
     (advance : Nat → State → State) :
@@ -38,18 +38,19 @@ inductive FramedSchedule (image : Image → Arm64.Program) {scope : BorrowScope}
       FramedSchedule image env step advance tick before
         (instructionObservation op (advance tick before).cpu :: tail) out
 
-theorem FramedSchedule.preservesFPCR {image scope env step advance tick before events out}
+theorem FramedSchedule.preservesFPCR {ProgramImage : Type} {image : ProgramImage → Arm64.Program}
+    {scope env step advance tick before events out}
     (frames : HardwareFPCRFrames step)
     (environmentFrames : ∀ tick before, (advance tick before).fpcr = before.fpcr)
-    (run : @FramedSchedule image scope env step advance tick before events out) :
+    (run : @FramedSchedule ProgramImage image scope env step advance tick before events out) :
     out.fpcr = before.fpcr := by
   induction run with
   | nil => rfl
   | cons allowed _ _ _ _ actual _ _ _ ih =>
     exact ih.trans ((frames _ _ _ allowed actual).trans (environmentFrames _ _))
 
-theorem lift_schedule {image scope env tick before events out}
-    (run : @LinkedSchedule Image image scope env tick before events out) (fpcr : BitVec 32) :
+theorem lift_schedule {ProgramImage : Type} {image : ProgramImage → Arm64.Program} {scope env tick before events out}
+    (run : @LinkedSchedule ProgramImage image scope env tick before events out) (fpcr : BitVec 32) :
     FramedSchedule image env modelStep (modelEnvironment env) tick ⟨before, fpcr⟩ events ⟨out, fpcr⟩ := by
   induction run with
   | nil => exact .nil _ _

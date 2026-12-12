@@ -14046,10 +14046,10 @@
           "crypto_kzg_fr_inverse"
         ],
         "statement_modules": {
-          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/ARMEqual.lean"
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/ARMQualified.lean"
         },
         "theorems": {
-          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.ARM64.kzg_fr_inverse.equal"
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.ARM64.kzg_fr_inverse.equal"
         }
       },
       "linux-x86_64": {
@@ -14058,10 +14058,10 @@
           "crypto_kzg_fr_inverse"
         ],
         "statement_modules": {
-          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/X86Equal.lean"
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/X86Qualified.lean"
         },
         "theorems": {
-          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.X86_64.kzg_fr_inverse.equal"
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.X86_64.kzg_fr_inverse.equal"
         }
       },
       "linux-riscv64": {
@@ -14070,10 +14070,10 @@
           "crypto_kzg_fr_inverse"
         ],
         "statement_modules": {
-          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/RISCVEqual.lean"
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/RISCVQualified.lean"
         },
         "theorems": {
-          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.RISCV64.kzg_fr_inverse.equal"
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.RISCV64.kzg_fr_inverse.equal"
         }
       },
       "windows-arm64": {
@@ -14082,10 +14082,10 @@
           "crypto_kzg_fr_inverse"
         ],
         "statement_modules": {
-          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/ARMEqual.lean"
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/ARMQualified.lean"
         },
         "theorems": {
-          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.ARM64.kzg_fr_inverse.equal"
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.ARM64.kzg_fr_inverse.equal"
         }
       },
       "windows-x86_64": {
@@ -14094,10 +14094,10 @@
           "crypto_kzg_fr_inverse"
         ],
         "statement_modules": {
-          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/X86Equal.lean"
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/X86Qualified.lean"
         },
         "theorems": {
-          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.X86_64.kzg_fr_inverse.equal"
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.X86_64.kzg_fr_inverse.equal"
         }
       },
       "macos-arm64": {
@@ -14106,10 +14106,10 @@
           "crypto_kzg_fr_inverse"
         ],
         "statement_modules": {
-          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/ARMEqual.lean"
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/ARMQualified.lean"
         },
         "theorems": {
-          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.ARM64.kzg_fr_inverse.equal"
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.ARM64.kzg_fr_inverse.equal"
         }
       },
       "macos-x86_64": {
@@ -14118,26 +14118,101 @@
           "crypto_kzg_fr_inverse"
         ],
         "statement_modules": {
-          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/X86Equal.lean"
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/X86Qualified.lean"
         },
         "theorems": {
-          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.X86_64.kzg_fr_inverse.equal"
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.X86_64.kzg_fr_inverse.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/ARMQualified.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.ARM64.kzg_fr_inverse.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/X86Qualified.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.X86_64.kzg_fr_inverse.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/ARMQualified.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.ARM64.kzg_fr_inverse.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/X86Qualified.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.X86_64.kzg_fr_inverse.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_fr_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/ARMQualified.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.ARM64.kzg_fr_inverse.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_fr_inverse"
+        ],
+        "statement_modules": {
+          "crypto_kzg_fr_inverse": "lean/Proofs/KzgFrInverse/X86Qualified.lean"
+        },
+        "theorems": {
+          "crypto_kzg_fr_inverse": "Crypto.Kzg.FrInverse.Qualified.X86_64.kzg_fr_inverse.equal"
         }
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.FrInverse.referenceBytes",
+      "entry": "EthLib.Cryptography.Bls.Fr.inverse",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
       "modules": [
-        "lean/Reference/KzgFrInverse.lean"
+        "lean/Reference/KzgFrInverse.lean",
+        "lean/Reference/KzgFrPow.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE/toLE"
+      "word_layout": "32-byte canonical little-endian Montgomery Fr input and output"
     },
-    "image": "lean/Models/KzgFrInverseImage.lean",
-    "artifact_check": "tests/runner/check_kzg_fr_inverse_linked_images.py",
-    "runtime_binding": "The loader supplies the checked inverse and fixed-exponent power wrappers and FrMul, the modulus and inverse table, the read-only Montgomery one and r \u2212 2, and return linkage. The caller lends a canonical 32-byte Fr input and a writable 32-byte result, which may alias. The caller also reserves the complete stack footprint of the linked call chain.",
+    "image": "lean/Models/KzgFrInverseQualifiedImage.lean",
+    "artifact_check": "tests/runner/check_kzg_fr_inverse_qualified_images.py",
+    "runtime_binding": "The loader binds the native inverse tail transfer, the exact r\u22122 literal, and the qualified linked exponentiation and multiplication images, including their constants and return linkage. The caller lends a canonical readable 32-byte Montgomery input, a distinct writable 32-byte result, and the complete scratch stack. Every valid call returns zero status and the canonical encoding of the pinned EthLib inverse, including zero. Instruction, address and timing observations are independent of the scalar when the public call state is fixed.",
     "expected_manifest_variable": "KZG_FR_INVERSE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_FR_INVERSE_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-inverse.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-fr-inverse.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgFrInverse.lean"
   },
   "kzg_roots_of_unity_equal": {
     "proof_id": "equal",

@@ -444,6 +444,7 @@ RECIPES = {
     ),
     "kzg-fr-inverse": (
         "Proofs.KzgFrInverse",
+        "tests/runner/lean/ExpectedKzgFrInverse.lean",
         "lean/Proofs/KzgFrInverse/Vectors.lean",
         "tests/runner/lean/CheckKzgFrInverse.lean",
     ),
