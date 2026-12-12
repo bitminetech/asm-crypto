@@ -30,6 +30,18 @@ def Multiply.Input.admit {base root scope} {entry : Entry base root scope} {env 
       (caller_region_contains_offset _ input.point.noWrap i.val i.isLt))).trans (input.bytes i))
     (entry.layout.advance pre.ran pre.owned).stack
 
+theorem Multiply.Input.pointAt {base root scope} {entry : Entry base root scope} {env tick events m s slot}
+    (input : Multiply.Input base root scope) (pre : Progress entry env tick events m s)
+    (abi : Multiply.ABI slot base root s) :
+    PointAdd.RISCV64.pointAt s (PointMul.RISCV64.inputRegion s).base = basePointBytes := by
+  rw [(Multiply.geometry abi).2.2.1]
+  apply Vector.ext
+  intro i hi
+  have hit := caller_region_contains_offset (Multiply.basePointRegion base) input.point.noWrap i hi
+  have value := (sharedByte pre.ran pre.owned input.layout.separate (input.layout.point _ hit)).trans
+    (input.bytes ⟨i, hi⟩)
+  simp only [PointAdd.RISCV64.pointAt, Vector.getElem_ofFn, value, UInt8.ofBitVec_toBitVec]
+
 theorem pairedMultiply {base rootA rootB scopeA scopeB}
     {a : Entry base rootA scopeA} {b : Entry base rootB scopeB}
     {envA : Environment scopeA} {envB : Environment scopeB} {tick events m n s t}
@@ -44,6 +56,10 @@ theorem pairedMultiply {base rootA rootB scopeA scopeB}
       Cursor base rootA outA (stageSite slot.stage + 4) ∧ Cursor base rootB outB (stageSite slot.stage + 4) ∧
       Multiply.ABI slot base rootA callA.cpu ∧ Multiply.ABI slot base rootB callB.cpu ∧
       PointMul.RISCV64.ReferenceResult callA outA ∧ PointMul.RISCV64.ReferenceResult callB outB ∧
+      PointAdd.RISCV64.pointAt callA.cpu (PointMul.RISCV64.inputRegion callA.cpu).base = basePointBytes ∧
+      PointAdd.RISCV64.pointAt callB.cpu (PointMul.RISCV64.inputRegion callB.cpu).base = basePointBytes ∧
+      (∀ p, scopeA.protected p → callA.cpu.mem.read8 p = s.mem.read8 p) ∧
+      (∀ p, scopeB.protected p → callB.cpu.mem.read8 p = t.mem.read8 p) ∧
       (∀ p, scopeA.protected p → ¬(PointMul.RISCV64.borrow (Multiply.mulBase base) callA.cpu).exclusive p →
         outA.mem.read8 p = s.mem.read8 p) ∧
       (∀ p, scopeB.protected p → ¬(PointMul.RISCV64.borrow (Multiply.mulBase base) callB.cpu).exclusive p →
@@ -79,7 +95,8 @@ theorem pairedMultiply {base rootA rootB scopeA scopeB}
       (fun e h access seen => insideB.access (ownB e h access seen))),
     localA.returned (valueA.pc.trans abiA.link) valueA.stack valueA.saved,
     localB.returned (valueB.pc.trans abiB.link) valueB.stack valueB.saved,
-    abiA, abiB, valueA, valueB, ?_, ?_⟩
+    abiA, abiB, valueA, valueB, inputA.pointAt dispatchedA abiA, inputB.pointAt dispatchedB abiB,
+    bytesA, bytesB, ?_, ?_⟩
   all_goals
     intro p held outside
     first | exact (workByte_kept runA ownA held outside).trans (bytesA p held) | exact (workByte_kept runB ownB held outside).trans (bytesB p held)
@@ -132,6 +149,8 @@ theorem pairedEncode {base rootA rootB scopeA scopeB}
       Cursor base rootA outA (stageSite slot.stage + 4) ∧ Cursor base rootB outB (stageSite slot.stage + 4) ∧
       Encode.ABI slot base rootA callA.cpu ∧ Encode.ABI slot base rootB callB.cpu ∧
       PointEncode.RISCV64.ReferenceResult callA outA ∧ PointEncode.RISCV64.ReferenceResult callB outB ∧
+      PointEncode.RISCV64.pointAt callA.cpu = PointAdd.RISCV64.pointAt s (rootA.reg 2#5 - 592#64 + 352#64) ∧
+      PointEncode.RISCV64.pointAt callB.cpu = PointAdd.RISCV64.pointAt t (rootB.reg 2#5 - 592#64 + 352#64) ∧
       (∀ p, scopeA.protected p → ¬(PointEncode.RISCV64.borrow (Encode.encodeBase base) callA.cpu).exclusive p →
         outA.mem.read8 p = s.mem.read8 p) ∧
       (∀ p, scopeB.protected p → ¬(PointEncode.RISCV64.borrow (Encode.encodeBase base) callB.cpu).exclusive p →
@@ -166,7 +185,8 @@ theorem pairedEncode {base rootA rootB scopeA scopeB}
       (fun e h access seen => insideB.access (ownB e h access seen))),
     localA.returned (valueA.pc.trans abiA.link) valueA.stack valueA.saved,
     localB.returned (valueB.pc.trans abiB.link) valueB.stack valueB.saved,
-    abiA, abiB, valueA, valueB, ?_, ?_⟩
+    abiA, abiB, valueA, valueB,
+    (inputA.pointKept abiA bytesA).symm, (inputB.pointKept abiB bytesB).symm, ?_, ?_⟩
   all_goals
     intro p held outside
     first | exact (workByte_kept runA ownA held outside).trans (bytesA p held) | exact (workByte_kept runB ownB held outside).trans (bytesB p held)
