@@ -26,6 +26,18 @@ def authority (adx : Bool) (base : Val) (s : Cpu) (actual : Authority) : Authori
 def childAuthority (adx : Bool) (base : Val) (s t : Cpu) (actual : Authority) : Authority :=
   BlsKeyValidatePoint.X86_64.callerAuthority adx (pointBase base) t (authority adx base s actual)
 
+def readAt (adx : Bool) (base : Val) (s : Cpu) (p : Val) : Prop :=
+  (workStack s).Contains p ∨ (callerLink s).Contains p ∨ (callerInput s).Contains p ∨
+    BlsKeyValidatePoint.X86_64.literalAt adx (pointBase base) p
+
+theorem readAt.protected {adx base s p} (h : readAt adx base s p) :
+    (scopeAt adx base s).protected p := by
+  rcases h with stack | link | input | literal
+  · exact .inr (.inl stack)
+  · exact .inl (.inr (.inr (.inr link)))
+  · exact .inl (.inr (.inr (.inl input)))
+  · exact .inl (.inr (.inl literal))
+
 structure Resources (adx : Bool) (base : Val) (s : Cpu) (actual : Authority) : Prop where
   pc : s.rip = base
   live : s.ms = none
@@ -47,7 +59,7 @@ structure Resources (adx : Bool) (base : Val) (s : Cpu) (actual : Authority) : P
   separated : ∀ p, (scopeAt adx base s).exclusive p → ¬(scopeAt adx base s).shared p
   outputSeparate : (workStack s).Disjoint (output s)
   canonical : ∀ p, (scopeAt adx base s).protected p → X86.canonical p = true
-  read : ∀ p, (scopeAt adx base s).protected p → actual.readable p
+  read : ∀ p, readAt adx base s p → actual.readable p
   write : ∀ p, (scopeAt adx base s).exclusive p → actual.writable p
   execute : ∀ p, codeAt adx base p → actual.executable p
   childParser : X86.canonical (parserBase (pointBase base)) = true
@@ -83,20 +95,6 @@ theorem child_regions {base : Val} {s t : Cpu} (entry : Entered base s t) :
   simp only [fullStack, BlsKeyValidatePoint.X86_64.workStack, workStack, callerLink, callerOutput,
     slice, entry.stack, entry.scratch]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> congr 1 <;> bv_omega
-
-theorem child_protected {adx base s t actual} (r : Resources adx base s actual)
-    (entry : Entered base s t) (p : Val)
-    (h : (BlsKeyValidatePoint.X86_64.scope adx (pointBase base) t).protected p) :
-    (scopeAt adx base s).protected p := by
-  obtain ⟨_, work, link, point⟩ := child_regions entry
-  have valid := work_valid r.room
-  rcases h with ((code | literal | input | linkHit) | workHit | outputHit)
-  · exact .inl (.inl (.inr code))
-  · exact .inl (.inr (.inl literal))
-  · exact .inl (.inr (.inr (.inl (by simpa only [callerInput, entry.input] using input))))
-  · exact .inr (.inl (slice_inside _ _ _ valid (by decide : 2504 + 8 ≤ 2712) (by decide) p (link ▸ linkHit)))
-  · exact .inr (.inl (slice_inside _ _ _ valid (by decide : 0 + 2504 ≤ 2712) (by decide) p (work ▸ workHit)))
-  · exact .inr (.inl (slice_inside _ _ _ valid (by decide : 2512 + 144 ≤ 2712) (by decide) p (point ▸ outputHit)))
 
 theorem child_exclusive {adx base s t actual} (r : Resources adx base s actual)
     (entry : Entered base s t) (p : Val)
@@ -170,9 +168,9 @@ theorem admit {adx base s t actual es} (r : Resources adx base s actual)
     have hs := r.room
     change ((s.regs.get .rsp).toNat - 208) % 16 = 8
     omega
-  have read p (h : childScope.protected p) : canonical p = true ∧ rights.readable p :=
-    let owns := child_protected r entry p h
-    ⟨r.canonical p owns, ⟨⟨r.read p owns, owns⟩, h⟩⟩
+  have read p (h : childScope.protected p) (owns : readAt adx base s p) :
+      canonical p = true ∧ rights.readable p :=
+    ⟨r.canonical p owns.protected, ⟨⟨r.read p owns, owns.protected⟩, h⟩⟩
   have write p (h : childScope.exclusive p) : canonical p = true ∧ rights.writable p :=
     let owns := child_exclusive r entry p h
     ⟨r.canonical p (.inr (.inl owns)), ⟨⟨r.write p (.inl owns), .inl owns⟩, h⟩⟩
@@ -235,11 +233,12 @@ theorem admit {adx base s t actual es} (r : Resources adx base s actual)
     have h := caller_region_contains_offset (imageRegion adx base) r.imageValid 29
       (by cases adx <;> decide +kernel : 29 < byteLength (bytes adx))
     exact r.canonical _ (.inl (.inl (.inl h)))
-  refine ⟨⟨entry.pc, entry.live, pointCode, pointLoaded, childRoom, ?_, fun p h => read p (frame p h),
+  refine ⟨⟨entry.pc, entry.live, pointCode, pointLoaded, childRoom, ?_, fun p h => read p (frame p h)
+        (.inl (slice_inside _ _ _ valid (by decide : 0 + 2512 ≤ 2712) (by decide) p (whole ▸ h))),
       fun p h => write p (.inl h), r.childParser, r.childSubgroup, r.childReject⟩,
     ⟨?_, fun p h => write p (.inr h), outApart, returnGood⟩,
     ⟨parser_image r path, childAlign, r.childParserLink, input.symm ▸ r.inputValid,
-      fun p h => read p (.inl (.inr (.inr (.inl h)))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+      fun p h => read p (.inl (.inr (.inr (.inl h)))) (.inr (.inr (.inl (input ▸ h)))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
     ⟨?_, r.subgroup.valid, fun p h => exec p (groupExe p h), ?_, ?_, r.subgroup.link⟩,
     preserve_literals r.literals (fun p h => frozen p (.inr (.inl (.inr h)))), ?_, ?_⟩
   · rw [whole]; exact slice_valid _ _ _ valid (by decide : 0 + 2512 ≤ 2712) (by decide)
@@ -247,7 +246,7 @@ theorem admit {adx base s t actual es} (r : Resources adx base s actual)
   · intro p h
     exact apart p (.inl h.1) (.inr (.inr (.inl (input ▸ h.2))))
   · intro p h
-    exact read p (.inl (.inl (parsExe p h)))
+    exact r.canonical p (.inl (.inl (.inr (parsExe p h))))
   · intro p h
     exact (exec p (parsExe p h)).2
   · intro p h w
@@ -255,7 +254,7 @@ theorem admit {adx base s t actual es} (r : Resources adx base s actual)
   · intro p h code
     exact apart p (.inl h) (.inl (.inr (parsExe p code)))
   · intro k p h
-    exact read p (.inl (.inr (.inl (.inl ⟨k, h⟩))))
+    exact read p (.inl (.inr (.inl (.inl ⟨k, h⟩)))) (.inr (.inr (.inr (.inl ⟨k, h⟩))))
   · intro k p h
     exact apart p (.inl h.1) (.inr (.inl (.inl ⟨k, h.2⟩)))
   · intro k p h w
@@ -267,7 +266,7 @@ theorem admit {adx base s t actual es} (r : Resources adx base s actual)
     rw [frozen _ (.inl (.inr (groupExe _ ⟨i, h⟩)))]
     exact r.subgroup.image i j fits
   · intro p h
-    exact read p (.inl (.inr (.inl (.inr h))))
+    exact read p (.inl (.inr (.inl (.inr h)))) (.inr (.inr (.inr (.inr h))))
   · intro p h w
     exact apart p w.2 (h.elim (fun code => .inl (.inr (groupExe p code))) (fun lit => .inr (.inl (.inr lit))))
   · intro p h w

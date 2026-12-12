@@ -38,22 +38,22 @@ theorem caller_return_read {fast : Bool} {base : Val} {s t : Cpu} {rights : Auth
   obtain ⟨j, bound, rfl⟩ := hit
   change j < 8 at bound
   change canonical (t.regs.get .rsp + 216#64 + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 j) = true ∧ _
-  have held : (callerScope fast base s).protected
+  have held : callerReadAt fast base s
       (t.regs.get .rsp + 216#64 + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 j) := by
     by_cases last : i = 6
     · subst i
       rw [stack, show s.regs.get .rsp - 264#64 + 216#64 + BitVec.ofNat 64 (8 * 6) =
         s.regs.get .rsp by bv_omega]
-      exact Or.inl (caller_link_readonly resources j bound).1
+      exact .inr (.inl (caller_region_contains_offset (callerLink s) resources.linkValid j bound))
     · rw [stack, BitVec.add_assoc _ (BitVec.ofNat 64 (8 * i)), ← BitVec.ofNat_add]
       have address : s.regs.get .rsp - 264#64 + 216#64 + BitVec.ofNat 64 (8 * i + j) =
           (callerFrame s).base + BitVec.ofNat 64 (1320 + (8 * i + j)) := by
         change _ = s.regs.get .rsp - 1368#64 + _
         rw [BitVec.ofNat_add]; bv_omega
       rw [address]
-      exact Or.inr (Or.inl (caller_region_contains_offset (callerFrame s) (caller_frame_valid resources)
-        (1320 + (8 * i + j)) (by change _ < 1368; omega)))
-  exact ⟨resources.canonicalBorrow _ held, resources.readBorrow _ held, held⟩
+      exact .inr (.inr (.inr (caller_region_contains_offset (callerFrame s) (caller_frame_valid resources)
+        (1320 + (8 * i + j)) (by change _ < 1368; omega))))
+  exact ⟨resources.canonicalBorrow _ held.protected, resources.readBorrow _ held, held.protected⟩
 
 structure CallerABI (s t : Cpu) : Prop where
   stack : t.regs.get .rsp = s.regs.get .rsp + 8#64

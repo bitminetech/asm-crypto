@@ -67,7 +67,7 @@ theorem caller_frame_slice_read {base : Val} {rights : Authority} {s : Cpu} {fas
     (resources : CallerResources fast base rights s) (off len : Nat) (fits : off + len ≤ 1368)
     (p : Val) (held : (regionSlice (callerFrame s) off len).Contains p) :
     canonical p = true ∧ (callerAuthority fast base s rights).readable p :=
-  caller_read resources p (Or.inr (caller_slice resources off len fits p held))
+  caller_read_slice resources off len fits p held
 
 
 section

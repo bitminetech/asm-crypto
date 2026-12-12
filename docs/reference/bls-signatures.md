@@ -352,6 +352,7 @@ crypto_bls_key_validate(public_key, valid) -> status
 - Supply a readable and writable work stack with the listed footprint and the core ABI alignment.
 - Supply a readable return-address slot on x86-64 and an aligned return address in the link register on ARM64 and RV64.
 - Load the linked instructions and readable literals at their bound addresses. RV64 requires the fetch suffixes and borrowed storage in Sail RAM.
+- On x86-64, grant execute access to linked instructions and data-read access to the input, work stack, return-address slot and literals. The result slot requires only write access.
 - Establish BMI2 and ADX before entering the accelerated x86-64 archive.
 
 ### Function does

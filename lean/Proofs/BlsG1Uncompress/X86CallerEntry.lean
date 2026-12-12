@@ -65,7 +65,7 @@ theorem caller_read_input {fast : Bool} {base : Val} {s : Cpu} {rights : Authori
   let p := s.regs.get .rdi + BitVec.ofNat 64 j
   have hit := caller_region_contains_offset (callerInput s) resources.inputValid j bound
   have shared : (callerScope fast base s).shared p := Or.inl hit
-  exact ⟨resources.canonicalBorrow p (Or.inl shared), ⟨resources.readBorrow p (Or.inl shared), Or.inl shared⟩,
+  exact ⟨resources.canonicalBorrow p (Or.inl shared), ⟨resources.readBorrow p (.inl hit), Or.inl shared⟩,
     fun h => resources.separate p h.2 shared⟩
 
 theorem paired_caller_header {fast : Bool} {base : Val} {a b : Cpu} {rightsA rightsB : Authority}

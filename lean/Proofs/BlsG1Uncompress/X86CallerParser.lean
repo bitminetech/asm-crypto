@@ -180,9 +180,9 @@ def standardCallerParser {base : Val} {s t : Cpu} {rights : Authority} {events}
     exact ⟨resources.canonicalBorrow p (Or.inl (Or.inr (Or.inr (Or.inl held)))), resources.executeCode p held, held⟩
   · rw [outputEq]; exact caller_literal_disjoint resources 1104 48 (by decide) .parserRadix
   · intro p hit; rw [inputEq] at hit
-    exact caller_read resources p (Or.inr (caller_slice resources 1248 48 (by decide) p hit))
+    exact caller_read_slice resources 1248 48 (by decide) p hit
   · intro p hit; rw [wideEq] at hit
-    exact caller_read resources p (Or.inr (caller_slice resources 928 176 (by decide) p hit))
+    exact caller_read_slice resources 928 176 (by decide) p hit
   · intro p hit; rw [ownEq] at hit
     exact caller_write resources p (caller_slice resources 928 168 (by decide) p hit)
   · intro p hit; rw [outputEq] at hit
@@ -325,9 +325,9 @@ def adxCallerParser {base : Val} {s t : Cpu} {rights : Authority} {events}
     exact ⟨resources.canonicalBorrow p (Or.inl (Or.inr (Or.inr (Or.inl held)))), resources.executeCode p held, held⟩
   · rw [outputEq]; exact caller_literal_disjoint resources 1104 48 (by decide) .parserRadix
   · intro p hit; rw [inputEq] at hit
-    exact caller_read resources p (Or.inr (caller_slice resources 1248 48 (by decide) p hit))
+    exact caller_read_slice resources 1248 48 (by decide) p hit
   · intro p hit; rw [wideEq] at hit
-    exact caller_read resources p (Or.inr (caller_slice resources 928 176 (by decide) p hit))
+    exact caller_read_slice resources 928 176 (by decide) p hit
   · intro p hit; rw [ownEq] at hit
     exact caller_write resources p (caller_slice resources 928 168 (by decide) p hit)
   · intro p hit; rw [outputEq] at hit

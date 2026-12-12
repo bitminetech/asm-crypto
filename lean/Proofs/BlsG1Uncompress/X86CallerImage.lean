@@ -63,6 +63,18 @@ def callerScope (fast : Bool) (base : Val) (s : Cpu) : BorrowScope where
 def callerAuthority (fast : Bool) (base : Val) (s : Cpu) (rights : Authority) : Authority :=
   parserAuthority rights (callerScope fast base s) (linkedCode fast base)
 
+def callerReadAt (fast : Bool) (base : Val) (s : Cpu) (p : Val) : Prop :=
+  (callerInput s).Contains p ∨ (callerLink s).Contains p ∨
+    (∃ k, (linkedLiteral fast base k).Contains p) ∨ (callerFrame s).Contains p
+
+theorem callerReadAt.protected {fast base s p} (h : callerReadAt fast base s p) :
+    (callerScope fast base s).protected p := by
+  rcases h with input | link | literal | frame
+  · exact .inl (.inl input)
+  · exact .inl (.inr (.inl link))
+  · exact .inl (.inr (.inr (.inr literal)))
+  · exact .inr (.inl frame)
+
 structure CallerImage (fast : Bool) (base : Val) (s : Cpu) : Prop where
   code : ∀ i, loaded ((completeFamily fast base).bytes i) ((completeFamily fast base).address i) s
   codeValid : ∀ i, (imageRegion fast base i).Valid
@@ -86,7 +98,7 @@ structure CallerResources (fast : Bool) (base : Val) (rights : Authority) (s : C
   stackOutput : (callerFrame s).Disjoint (callerOutput s)
   separate : ∀ p, (callerScope fast base s).exclusive p → ¬(callerScope fast base s).shared p
   canonicalBorrow : ∀ p, (callerScope fast base s).protected p → canonical p = true
-  readBorrow : ∀ p, (callerScope fast base s).protected p → rights.readable p
+  readBorrow : ∀ p, callerReadAt fast base s p → rights.readable p
   writeBorrow : ∀ p, (callerScope fast base s).exclusive p → rights.writable p
   executeCode : ∀ p, linkedCode fast base p → rights.executable p
 

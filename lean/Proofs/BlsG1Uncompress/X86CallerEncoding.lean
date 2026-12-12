@@ -146,7 +146,9 @@ theorem caller_finite_access {fast : Bool} {base : Val} {rights : Authority} {s 
         change j < 1 at h
         dsimp only
         rw [area]
-      · exact caller_read resources _ (Or.inr (writeByte j (by omega)))
+      · apply caller_read_slice resources 1248 48 (by decide)
+        rw [← dst]
+        exact caller_region_contains_offset _ destination j (Nat.lt_trans h (by decide : 1 < 48))
       · exact caller_write resources _ (writeByte j (by omega))
     · exact checked_supported (profile_clear_flags_checked false)
   · apply caller_parse_call_access resources

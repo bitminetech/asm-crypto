@@ -100,7 +100,13 @@ end RISCV64
 namespace X86_64
 
 open X86
-open BlsG1Uncompress.X86_64 (callerEncoded)
+open BlsG1Uncompress.X86_64 (callerEncoded callerInput callerLink)
+
+example {adx : Bool} {base : Val} {s : Cpu} {actual : Authority}
+    (h : Resources adx base s actual) (p : Val)
+    (owned : (workStack s).Contains p ∨ (callerLink s).Contains p ∨ (callerInput s).Contains p ∨
+      BlsKeyValidatePoint.X86_64.literalAt adx (pointBase base) p) : actual.readable p :=
+  h.read p owned
 
 example : Stateless.Equal specification.requirements := bls_key_validate.equal
 

@@ -14,9 +14,9 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_inside)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
 theorem caller_read {fast : Bool} {base : Val} {s : Cpu} {rights : Authority}
-    (resources : CallerResources fast base rights s) (p : Val) (held : (callerScope fast base s).protected p) :
+    (resources : CallerResources fast base rights s) (p : Val) (held : callerReadAt fast base s p) :
     canonical p = true ∧ (callerAuthority fast base s rights).readable p :=
-  ⟨resources.canonicalBorrow p held, resources.readBorrow p held, held⟩
+  ⟨resources.canonicalBorrow p held.protected, resources.readBorrow p held, held.protected⟩
 
 theorem caller_write {fast : Bool} {base : Val} {s : Cpu} {rights : Authority}
     (resources : CallerResources fast base rights s) (p : Val) (held : (callerScope fast base s).exclusive p) :
@@ -29,11 +29,18 @@ theorem caller_slice {fast : Bool} {base : Val} {s : Cpu} {rights : Authority}
     (callerScope fast base s).exclusive p :=
   Or.inl (regionSlice_inside _ offset len (caller_frame_valid resources) fits _ inside)
 
+theorem caller_read_slice {fast : Bool} {base : Val} {s : Cpu} {rights : Authority}
+    (resources : CallerResources fast base rights s) (offset len : Nat) (fits : offset + len ≤ 1368)
+    (p : Val) (inside : (regionSlice (callerFrame s) offset len).Contains p) :
+    canonical p = true ∧ (callerAuthority fast base s rights).readable p :=
+  caller_read resources p (.inr (.inr (.inr
+    (regionSlice_inside _ offset len (caller_frame_valid resources) fits p inside))))
+
 theorem caller_literal_read {fast : Bool} {base : Val} {s : Cpu} {rights : Authority}
     (resources : CallerResources fast base rights s) (kind : Literal) (p : Val)
     (held : (linkedLiteral fast base kind).Contains p) :
     canonical p = true ∧ (callerAuthority fast base s rights).readable p :=
-  caller_read resources p (Or.inl (Or.inr (Or.inr (Or.inr ⟨kind, held⟩))))
+  caller_read resources p (.inr (.inr (.inl ⟨kind, held⟩)))
 
 theorem caller_code_readonly {fast : Bool} {base : Val} {s : Cpu} {rights : Authority}
     (resources : CallerResources fast base rights s) (p : Val)

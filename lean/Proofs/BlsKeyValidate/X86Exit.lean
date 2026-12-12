@@ -127,7 +127,7 @@ theorem close {adx base s u actual es} (r : Resources adx base s actual)
       bv_omega
     change canonical (_ + BitVec.ofNat 64 j) = true ∧ _
     rw [addr]
-    have owns : (scopeAt adx base s).protected ((slots s).base + BitVec.ofNat 64 (8 * i + j)) := by
+    have owns : readAt adx base s ((slots s).base + BitVec.ofNat 64 (8 * i + j)) := by
       by_cases last : i = 6
       · subst i
         have atRead : (slots s).base + BitVec.ofNat 64 (8 * 6 + j) =
@@ -136,10 +136,10 @@ theorem close {adx base s u actual es} (r : Resources adx base s actual)
           unfold savedBase callerLink
           bv_omega
         rw [atRead]
-        exact .inl (.inr (.inr (.inr (caller_region_contains_offset _ r.linkValid j fits))))
-      · exact .inr (.inl (slots_inside r _ (caller_region_contains_offset (slots s) (slots_valid r)
-          (8 * i + j) (by change _ < 48; omega))))
-    exact ⟨r.canonical _ owns, r.read _ owns, owns⟩
+        exact .inr (.inl (caller_region_contains_offset _ r.linkValid j fits))
+      · exact .inl (slots_inside r _ (caller_region_contains_offset (slots s) (slots_valid r)
+          (8 * i + j) (by change _ < 48; omega)))
+    exact ⟨r.canonical _ owns.protected, r.read _ owns, owns.protected⟩
   have run := retire_fragment (suffix_checked adx) (show u.rip = base + BitVec.ofNat 64 29 from pc)
     (path.keeps_code ⟨r.wrapper.code.code, r.wrapper.code.separate⟩ r.ownCode)
     r.wrapper.code (suffix_data u live _ write read) outLive

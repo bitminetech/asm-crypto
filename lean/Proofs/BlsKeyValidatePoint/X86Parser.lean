@@ -29,7 +29,7 @@ structure ParserStatic (adx : Bool) (base : Val) (rights : Authority) (s : Cpu) 
   inputValid : (callerInput s).Valid
   inputRead : ∀ p, (callerInput s).Contains p → canonical p = true ∧ rights.readable p
   inputAway : (workStack s).Disjoint (callerInput s)
-  codeRead : ∀ p, linkedCode adx (parserBase base) p → canonical p = true ∧ rights.readable p
+  codeCanonical : ∀ p, linkedCode adx (parserBase base) p → canonical p = true
   codeExec : ∀ p, linkedCode adx (parserBase base) p → rights.executable p
   codeReadonly : ∀ p, linkedCode adx (parserBase base) p → ¬ rights.writable p
   codeAway : ∀ p, (workStack s).Contains p → ¬ linkedCode adx (parserBase base) p
@@ -107,19 +107,26 @@ theorem parser_admission {adx base rights s u events}
     · rw [point] at h
       exact slices_disjoint _ _ _ _ _ res.extent (by decide : 2280 + 8 ≤ 2288)
         ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) p ⟨linkHit, h⟩
-  have share p (seen : (callerScope adx (parserBase base) u).protected p) :
+  have read p (seen : BlsG1Uncompress.X86_64.callerReadAt adx (parserBase base) u p) :
       canonical p = true ∧ rights.readable p := by
-    rcases seen with (reads | ret | insns | ⟨k,literal⟩) | (tmp | pointHit)
+    rcases seen with reads | ret | ⟨k, literal⟩ | tmp
     · exact static.inputRead p (input ▸ reads)
     · exact res.read p (slice_inside _ _ _ res.extent ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) p (link ▸ ret))
-    · exact static.codeRead p insns
     · exact static.literalRead k p literal
     · exact res.read p (slice_inside _ _ _ res.extent ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) p (frame ▸ tmp))
-    · exact res.read p (slice_inside _ _ _ res.extent ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) p (point ▸ pointHit))
+  have canonicalBorrow p (seen : (callerScope adx (parserBase base) u).protected p) :
+      canonical p = true := by
+    rcases seen with (reads | ret | insns | literal) | (tmp | pointHit)
+    · exact (read p (.inl reads)).1
+    · exact (read p (.inr (.inl ret))).1
+    · exact static.codeCanonical p insns
+    · exact (read p (.inr (.inr (.inl literal)))).1
+    · exact (read p (.inr (.inr (.inr tmp)))).1
+    · exact (res.write p (pointOwned p pointHit)).1
   refine ⟨parser_image static path, entered.pc, entered.live, ?_, ?_, ?_, input.symm ▸ static.inputValid,
     point.symm ▸ slice_valid _ _ _ res.extent ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)),
     link.symm ▸ slice_valid _ _ _ res.extent ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)) ( by first | decide | (change _ ≤ 2512; decide) | (change _ ≤ 2504; decide)), frameApart,
-    ?_, fun p h => (share p h).1, fun p h => (share p h).2,
+    ?_, canonicalBorrow, fun p h => (read p h).2,
     (fun p h => (res.write p (h.elim (frameOwned p) (pointOwned p))).2), static.codeExec⟩
   · rw [entered.stack, BitVec.toNat_sub_of_le (by simp [BitVec.le_def]; have room := res.space; omega)]
     have room := res.space
