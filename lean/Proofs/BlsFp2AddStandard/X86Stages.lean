@@ -6,7 +6,7 @@ namespace Crypto.BlsFp2AddStandard.X86_64
 open X86 Crypto.Baseline
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses)
 open Crypto.X86_64.Linked (LinkedReplay)
-open Crypto.P256.ModAdd.X86_64 (DataGrants data_grants_append loaded)
+open Crypto.P256.ModAdd.X86_64 (DataGrants data_grants_append loaded Replay)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.BlsG1Add.Standard.X86_64 (push_grants)
 open Crypto.BlsFpNeg.X86_64 (memoryWords)
@@ -46,11 +46,13 @@ theorem enter_grants {sha : Bool} {base : Val} (c : Call sha base) :
 theorem entry_live (s : Cpu) : (entered s).ms = s.ms := rfl
 
 theorem entry_segment {sha : Bool} {base : Val} (c : Call sha base) :
-    ∃ trace, LinkedReplay (family sha base) (clipped c) c.cpu trace (entered c.cpu) := by
-  obtain ⟨trace, _, replay⟩ := wrapper_segment (fragments sha).1 (by simpa using c.pc)
+    ∃ trace, Replay (bytes sha) base (clipped c) c.cpu enter trace (entered c.cpu) ∧
+      LinkedReplay (family sha base) (clipped c) c.cpu trace (entered c.cpu) := by
+  obtain ⟨trace, proof, replay⟩ := wrapper_segment (fragments sha).1 (by simpa using c.pc)
     c.wrapperLoaded (wrapper_authority c) (enter_grants c)
     (by rw [enter_effect _ c.live, entry_live, c.live])
-  exact ⟨trace, by simpa only [enter_effect _ c.live] using replay⟩
+  rw [enter_effect _ c.live] at proof replay
+  exact ⟨trace, proof, replay⟩
 
 theorem branch_grants {sha : Bool} {base : Val} (c : Call sha base) (hi : Bool) (s : Cpu)
     (pc : s.rip = base + BitVec.ofNat 64 (callOffset hi))

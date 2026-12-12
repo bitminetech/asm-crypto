@@ -4,6 +4,7 @@ namespace Crypto.BlsFp2AddStandard.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.X86_64.Linked (LinkedReplay)
+open Crypto.P256.ModAdd.X86_64 (Replay)
 open Crypto.BlsFpAdd.X86_64.Standard (Result)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.BlsFp2Add.X86_64 (args withArguments args_effect remembered keepPointers upper_grants)
@@ -52,10 +53,12 @@ theorem upper_position {sha : Bool} {base : Val} (c : Call sha base) (t : Cpu)
 theorem upper_segment {sha : Bool} {base : Val} (c : Call sha base) {t : Cpu} {prev : List Crypto.X86_64.Event}
     (prior : LinkedReplay (family sha base) (clipped c) c.cpu prev t)
     (pc : t.rip = resume base false) (live : t.ms = none) :
-    ∃ trace, LinkedReplay (family sha base) (clipped c) t trace (withArguments true t) := by
+    ∃ trace, Replay (bytes sha) base (clipped c) t (args true) trace (withArguments true t) ∧
+      LinkedReplay (family sha base) (clipped c) t trace (withArguments true t) := by
   have code := prior.keeps_code (loaded_authority c .wrapper) c.wrapperLoaded
-  obtain ⟨trace, _, linked⟩ := wrapper_segment (fragments sha).2.1 pc code (wrapper_authority c)
+  obtain ⟨trace, replay, linked⟩ := wrapper_segment (fragments sha).2.1 pc code (wrapper_authority c)
     (upper_grants _ t) (by rw [args_effect _ _ live]; exact live)
-  exact ⟨trace, by simpa only [args_effect _ _ live] using linked⟩
+  rw [args_effect _ _ live] at replay linked
+  exact ⟨trace, replay, linked⟩
 
 end Crypto.BlsFp2AddStandard.X86_64

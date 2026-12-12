@@ -5,7 +5,7 @@ namespace Crypto.BlsFp2AddStandard.X86_64
 open X86 Crypto.Baseline
 open Crypto.X86_64 (DataByte Event)
 open Crypto.X86_64.Linked (LinkedReplay)
-open Crypto.P256.ModAdd.X86_64 (DataGrants)
+open Crypto.P256.ModAdd.X86_64 (DataGrants Replay)
 open Crypto.HMACSHA256.X86_64 (restoreSlot pop_step popInstruction)
 open Crypto.ARM64.Imported (DataAccess caller_region_contains_offset)
 open Crypto.ChaCha20.X86_64 (execute)
@@ -86,13 +86,15 @@ theorem tail_segment {sha : Bool} {base : Val} (c : Call sha base) {s : Cpu} {tr
     (prior : LinkedReplay (family sha base) (clipped c) c.cpu trace s)
     (pc : s.rip = resume base true) (sp : s.regs.get .rsp = c.cpu.regs.get .rsp - 24#64)
     (live : s.ms = none) :
-    ∃ tail, LinkedReplay (family sha base) (clipped c) s tail (returned s) := by
+    ∃ tail, Replay (bytes sha) base (clipped c) s leave tail (returned s) ∧
+      LinkedReplay (family sha base) (clipped c) s tail (returned s) := by
   have code := prior.keeps_code (loaded_authority c .wrapper) c.wrapperLoaded
   have ret : canonical (s.mem.readSize .q (s.regs.get .rsp + 24#64)) = true := by
     rw [return_word c prior sp]; exact c.canonicalReturn
-  obtain ⟨tail, _, linked⟩ := wrapper_segment (fragments sha).2.2.1 pc code (wrapper_authority c)
+  obtain ⟨tail, replay, linked⟩ := wrapper_segment (fragments sha).2.2.1 pc code (wrapper_authority c)
     (leave_grants c s sp live) (by rw [leave_effect _ live ret]; exact live)
-  exact ⟨tail, by simpa only [leave_effect _ live ret] using linked⟩
+  rw [leave_effect _ live ret] at replay linked
+  exact ⟨tail, replay, linked⟩
 
 theorem tail_memory (s : Cpu) : (returned s).mem = s.mem := rfl
 
