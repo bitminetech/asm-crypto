@@ -92,6 +92,10 @@ structure InitView (s : CPU) (base : Addr) (words : Nat) : Prop where
     (initialized s words).mem.cells p = (copied s words).mem.cells p
   context : readInput (initialized s words).mem (frameBase s) = initial
 
+def initializedEvents (s : CPU) (words : Nat) : List (List Access) :=
+  (copiedEvents s words ++ observePolyCode (HashChild.phase .init).program (copied s words)) ++
+    observePolyCode Crypto.SHA512.rvOps (initEntry s words)
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2500000 in
 attribute [local irreducible] rvRun in
@@ -99,7 +103,7 @@ theorem initialized_replay {base : Addr} {s : CPU} {words : Nat} {scope : Borrow
     (text : WrapperText base s) (entry : s.pc = base)
     (rights : ScopedPermissions scope s.mem) (opening : OpeningMemory s words)
     (linked : InitLink base s) :
-    ∃ events, BorrowedSailTrace scope.protected s events (initialized s words) ∧
+    BorrowedSailTrace scope.protected s (initializedEvents s words) (initialized s words) ∧
       InitView s base words := by
   obtain ⟨before, openingView, place⟩ := copied_replay text entry rights opening
   have copyView := prefix_effect _ _ place words (Nat.le_refl _)
@@ -112,8 +116,8 @@ theorem initialized_replay {base : Addr} {s : CPU} {words : Nat} {scope : Borrow
   have destination : (initEntry s words).reg 10#5 = frameBase s := edge.context.trans stack
   have g := initMemory opening linked first destination (by simpa [initBase, shaBase, HashChild.target, BitVec.add_assoc] using edge.pc)
     (by exact edge.link)
-  obtain ⟨child, initializedPath, effect⟩ := init_replayed g (rights.preserved first.permissions)
-  refine ⟨_, first.append initializedPath, ⟨effect.returns.trans edge.link, ?_, ?_, ?_, ?_, ?_⟩⟩
+  obtain ⟨initializedPath, effect⟩ := init_replayed g (rights.preserved first.permissions)
+  refine ⟨first.append initializedPath, ⟨effect.returns.trans edge.link, ?_, ?_, ?_, ?_, ?_⟩⟩
   · exact (effect.kept 2#5 (by decide) (by decide)).trans
       ((edge.saved 2#5 (by decide) (by decide) (by decide)).trans stack)
   · exact (effect.kept 8#5 (by decide) (by decide)).trans

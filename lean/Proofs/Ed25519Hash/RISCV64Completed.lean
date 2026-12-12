@@ -15,7 +15,7 @@ open Crypto.Poly1305.RISCV64 (callerLeave)
 open Crypto.Baseline (Region)
 open Crypto.HMACSHA256 (regionSlices_disjoint)
 
-theorem FinalReady.chain {base : Addr} {c : ClosingCall base} {s : CPU} (r : FinalReady c s) :
+theorem FinalReady.chain {base : Addr} {c : ClosingCall base} {s : CPU} {streamTrace} (r : FinalReady c s streamTrace) :
     ChainLoaded (finalView base (finalArg s)) c.fullInput := by
   intro i
   change (restrictMem _ (finalArg s).mem).read64 _ = _
@@ -23,7 +23,7 @@ theorem FinalReady.chain {base : Addr} {c : ClosingCall base} {s : CPU} (r : Fin
   change (finalArg s).mem.read64 ((finalArg s).reg 10#5 + BitVec.ofNat 64 (8 * i.val)) = _
   rw [← read_chain_word, r.input]
 
-theorem FinalReady.tail {base : Addr} {c : ClosingCall base} {s : CPU} (r : FinalReady c s) :
+theorem FinalReady.tail {base : Addr} {c : ClosingCall base} {s : CPU} {streamTrace} (r : FinalReady c s streamTrace) :
     TailLoaded (finalView base (finalArg s)) c.fullInput := by
   rw [← r.input]
   intro j
@@ -34,11 +34,11 @@ theorem FinalReady.tail {base : Addr} {c : ClosingCall base} {s : CPU} (r : Fina
       UInt8.ofBitVec ((finalArg s).mem.read8 ((finalArg s).reg 10#5 + 72#64 + BitVec.ofNat 64 i.val))))[j.val]).toBitVec
   rw [Vector.getElem_ofFn]
 
-theorem FinalReady.even {base : Addr} {c : ClosingCall base} {s : CPU} (r : FinalReady c s) :
+theorem FinalReady.even {base : Addr} {c : ClosingCall base} {s : CPU} {streamTrace} (r : FinalReady c s streamTrace) :
     ((finalView base (finalArg s)).reg 1#5).toNat % 2 = 0 :=
   r.link.symm ▸ forwardEven base 94 c.text.even (by decide)
 
-theorem FinalReady.rights {base : Addr} {c : ClosingCall base} {s : CPU} (_ : FinalReady c s) :
+theorem FinalReady.rights {base : Addr} {c : ClosingCall base} {s : CPU} {streamTrace} (_ : FinalReady c s streamTrace) :
     ScopedPermissions (scope (finalBase base) (finalView base (finalArg s))) (finalView base (finalArg s)).mem :=
   restricted_scope _ _
 
@@ -64,7 +64,7 @@ structure Finalized {base : Addr} (c : ClosingCall base) (out : CPU) (events : L
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2500000 in
-theorem FinalReady.compose {base : Addr} {c : ClosingCall base} {s : CPU} (f : FinalReady c s)
+theorem FinalReady.compose {base : Addr} {c : ClosingCall base} {s : CPU} {streamTrace} (f : FinalReady c s streamTrace)
     {entryOut : CPU} {events}
     (path : BorrowedSailTrace (scope (finalBase base) (finalView base (finalArg s))).protected
       (finalView base (finalArg s)) events entryOut)

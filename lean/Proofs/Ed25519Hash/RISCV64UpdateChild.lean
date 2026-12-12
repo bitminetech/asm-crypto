@@ -18,7 +18,7 @@ noncomputable def updateView (base : Addr) (s : CPU) (extent : Nat) : CPU :=
 private theorem updateView_scope (base : Addr) (s : CPU) (extent : Nat) :
     updateScope base (updateView base s extent) extent = updateScope base s extent := rfl
 
-private theorem updateView_input (base : Addr) (s : CPU) (extent : Nat) :
+theorem updateView_input (base : Addr) (s : CPU) (extent : Nat) :
     readInput (updateView base s extent).mem ((updateView base s extent).reg 10#5) =
       readInput s.mem (s.reg 10#5) :=
   restricted_input (updateScope base s extent) s.mem (s.reg 10#5)

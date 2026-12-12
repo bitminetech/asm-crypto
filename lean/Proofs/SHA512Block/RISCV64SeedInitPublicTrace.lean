@@ -16,7 +16,7 @@ open Crypto.Ed25519.PublicKey.RISCV64
 private def initTail := middleCode ++ endCode
 private def initRegs : List Reg := [0, 1, 5, 10]
 
-private theorem initTraceObserved {s t : CPU} (same : PublicFlow [0, 1, 10] s t) :
+theorem initTraceObserved {s t : CPU} (same : PublicFlow [0, 1, 10] s t) :
     observePolyCode rvOps s = observePolyCode rvOps t := by
   have shape : rvOps = startCode ++ initTail := by rw [code_parts, initTail, List.append_assoc]
   have start (u : CPU) : observePolyCode startCode u = [[Access.fetch u.pc 4], [.fetch (u.pc + 4#64) 4]] := rfl

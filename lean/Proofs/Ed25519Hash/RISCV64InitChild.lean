@@ -8,10 +8,10 @@ namespace Crypto.Ed25519.Hash.RISCV64
 open Crypto.Baseline (Region BorrowScope)
 open Crypto.RISCV64 (CPU Access)
 open Crypto.SHA512Block.RISCV64 (SeedInitAdmission SeedInitInput SeedInitResult
-  seedInit_fromCaller seedInitCall_result seedInitCall_borrowed seedInitCall_sailTracePublic)
+  seedInit_fromCaller seedInitCall_result seedInit_image seedInit_decode seedInitCall_sailTracePublic)
 open Crypto.SHA512.RISCV64 (buffer pool rvRun)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
-open Crypto.Ed25519.PublicKey.RISCV64 (BorrowedSailTrace)
+open Crypto.Ed25519.PublicKey.RISCV64 (BorrowedSailTrace borrowedSegment_observed observePolyCode)
 open Crypto.Poly1305.RISCV64 (PublicFlow)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 
@@ -37,9 +37,12 @@ theorem InitMemory.input {s : CPU} (m : InitMemory s) : SeedInitInput s := by
 
 theorem init_replayed {s : CPU} {scope : BorrowScope}
     (g : InitMemory s) (rights : ScopedPermissions scope s.mem) :
-    ∃ events, BorrowedSailTrace scope.protected s events (rvRun s) ∧ SeedInitResult s (rvRun s) := by
-  obtain ⟨events, path⟩ := seedInitCall_borrowed s (seedInit_fromCaller s g.admission) rights
-  exact ⟨events, .fromSeed path, seedInitCall_result s g.input⟩
+    BorrowedSailTrace scope.protected s (observePolyCode Crypto.SHA512.rvOps s) (rvRun s) ∧
+      SeedInitResult s (rvRun s) := by
+  have place := seedInit_fromCaller s g.admission
+  rw [seedInit_image] at place
+  exact ⟨borrowedSegment_observed place (by decide +kernel) (by decide +kernel) seedInit_decode rights,
+    seedInitCall_result s g.input⟩
 
 theorem init_matched {s t : CPU} {a b : BorrowScope}
     (gs : InitMemory s) (gt : InitMemory t) (rs : ScopedPermissions a s.mem)

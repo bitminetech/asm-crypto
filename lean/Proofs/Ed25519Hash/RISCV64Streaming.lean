@@ -122,9 +122,12 @@ private theorem updateSubset {base : Addr} (c : StreamingCall base) {s : CPU} {e
 def prefixEntry {base : Addr} (c : StreamingCall base) : CPU :=
   execute (HashChild.phase .prefix).program (initialized c.cpu c.words)
 
+def prefixEvents {base : Addr} (c : StreamingCall base) :=
+  initializedEvents c.cpu c.words ++ observePolyCode (HashChild.phase .prefix).program
+    (initialized c.cpu c.words)
+
 structure PrefixReady {base : Addr} (c : StreamingCall base) where
-  events : List (List Access)
-  path : BorrowedSailTrace c.scope.protected c.cpu events (prefixEntry c)
+  path : BorrowedSailTrace c.scope.protected c.cpu (prefixEvents c) (prefixEntry c)
   resources : UpdateResources base (prefixEntry c) (prefixDescriptor c.prefixBytes) 88
   sp : (prefixEntry c).reg 2#5 = frameBase c.cpu
   context : (prefixEntry c).reg 10#5 = frameBase c.cpu
@@ -145,7 +148,7 @@ set_option maxHeartbeats 3000000 in
 attribute [local irreducible] Crypto.SHA512.RISCV64.rvRun in
 theorem prefixReady {base : Addr} (c : StreamingCall base)
     (rights : ScopedPermissions c.scope c.cpu.mem) : Nonempty (PrefixReady c) := by
-  obtain ⟨events, before, init⟩ := initialized_replay c.text c.pc rights c.opening c.initLink
+  obtain ⟨before, init⟩ := initialized_replay c.text c.pc rights c.opening c.initLink
   obtain ⟨edge, toUpdate⟩ := linkedHandoff (base := base) .prefix (c.text.keep before) init.pc (rights.preserved before.permissions)
   have path := before.append toUpdate
   have pc : (prefixEntry c).pc = updateBase base := edge.pc.trans (by rw [updateBase, shaBase, BitVec.add_assoc]; rfl)
@@ -162,7 +165,7 @@ theorem prefixReady {base : Addr} (c : StreamingCall base)
     edge.link.symm ▸ forwardEven base 78 c.text.even (by decide)
   have resources := c.updateLink.resources path pc sp ctx desc c.updateLink.prefixDescriptor
     (prefixDescriptor_layout c.prefixBytes c.prefixLength) (Nat.le_refl _) (memory.symm ▸ encoded) returnEven
-  refine ⟨⟨_, path, resources, sp, ctx, desc, edge.link, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨⟨path, resources, sp, ctx, desc, edge.link, ?_, ?_, ?_, ?_⟩⟩
   · exact (edge.saved 8#5 (by decide) (by decide) (by decide)).trans init.output
   · exact (edge.saved 9#5 (by decide) (by decide) (by decide)).trans init.message
   · intro p hit
@@ -199,7 +202,7 @@ theorem update_keeps_outer {base : Addr} {c : StreamingCall base} {s out : CPU} 
 
 def messageEntry (s : CPU) : CPU := execute (HashChild.phase .message).program s
 
-structure MessageReady {base : Addr} (c : StreamingCall base) (s : CPU) where
+structure MessageReady {base : Addr} (c : StreamingCall base) (s : CPU) (prefixTrace : List (List Access)) where
   events : List (List Access)
   path : BorrowedSailTrace c.scope.protected c.cpu events (messageEntry s)
   resources : UpdateResources base (messageEntry s) c.message c.extent
@@ -211,12 +214,15 @@ structure MessageReady {base : Addr} (c : StreamingCall base) (s : CPU) where
   saved : OuterSaved c.cpu (messageEntry s)
   prefixed : readInput (messageEntry s).mem ((messageEntry s).reg 10#5) = c.prefixed
 
-theorem MessageReady.fits {base : Addr} {c : StreamingCall base} {s : CPU} (r : MessageReady c s) :
+  observed : events = (prefixEvents c ++ prefixTrace) ++
+    observePolyCode (HashChild.phase .message).program s
+
+theorem MessageReady.fits {base : Addr} {c : StreamingCall base} {s : CPU} {prefixTrace} (r : MessageReady c s prefixTrace) :
     (readInput (messageEntry s).mem ((messageEntry s).reg 10#5)).count.toNat + c.message.bytes.size < 2^64 := by
   rw [r.prefixed]
   exact c.payloadFits
 
-theorem MessageReady.subset {base : Addr} {c : StreamingCall base} {s : CPU} (r : MessageReady c s) :
+theorem MessageReady.subset {base : Addr} {c : StreamingCall base} {s : CPU} {prefixTrace} (r : MessageReady c s prefixTrace) :
     ∀ p, (updateScope (updateBase base) (messageEntry s) c.extent).protected p → c.scope.protected p :=
   updateSubset c r.sp r.context (fun p desc => by
     have eq : descriptorRegion (messageEntry s) c.extent = messageRegion c.cpu c.extent := by
@@ -233,7 +239,7 @@ theorem messageReady {base : Addr} (c : StreamingCall base) (r : PrefixReady c)
     (outcome : UpdateOutcome (prefixEntry c) s (prefixDescriptor c.prefixBytes) r.fits)
     (frame : ∀ p, ¬(updateScope (updateBase base) (prefixEntry c) 88).exclusive p →
       s.mem.cells p = (prefixEntry c).mem.cells p) :
-    Nonempty (MessageReady c s) := by
+    Nonempty (MessageReady c s events) := by
   have before := r.path.append update
   have returnPC : s.pc = base + 78#64 := outcome.abi.pc.trans r.link
   obtain ⟨edge, stepped⟩ := linkedHandoff (base := base) .message (c.text.keep before) returnPC
@@ -250,7 +256,7 @@ theorem messageReady {base : Addr} (c : StreamingCall base) (r : PrefixReady c)
     edge.link.symm ▸ forwardEven base 86 c.text.even (by decide)
   have resources := c.updateLink.resources path pc sp ctx desc c.messageDescriptor c.messageLayout c.messageFits
     (c.readMessage path) even
-  refine ⟨⟨_, path, resources, sp, ctx, desc, edge.link, ?_, ?_, ?_⟩⟩
+  refine ⟨⟨_, path, resources, sp, ctx, desc, edge.link, ?_, ?_, ?_, rfl⟩⟩
   · exact (edge.saved 8#5 (by decide) (by decide) (by decide)).trans ((outcome.abi.saved 1).trans r.output)
   · intro p hit
     have memory : (messageEntry s).mem = s.mem := edge.memory
@@ -271,8 +277,8 @@ structure Streamed {base : Addr} (c : StreamingCall base) (out : CPU) (events : 
   saved : OuterSaved c.cpu out
   state : readInput out.mem (frameBase c.cpu) = c.fullInput
 
-theorem finishStreaming {base : Addr} {c : StreamingCall base} {s out : CPU} {events}
-    (m : MessageReady c s) (update : BorrowedSailTrace c.scope.protected (messageEntry s) events out)
+theorem finishStreaming {base : Addr} {c : StreamingCall base} {s out : CPU} {events prefixTrace}
+    (m : MessageReady c s prefixTrace) (update : BorrowedSailTrace c.scope.protected (messageEntry s) events out)
     (value : UpdateOutcome (messageEntry s) out c.message m.fits)
     (frame : ∀ p, ¬(updateScope (updateBase base) (messageEntry s) c.extent).exclusive p →
       out.mem.cells p = (messageEntry s).mem.cells p) :

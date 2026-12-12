@@ -35,7 +35,7 @@ def finalArg (s : CPU) : CPU := execute (HashChild.phase .final).program s
 
 noncomputable def finalView (base : Addr) (s : CPU) : CPU := view (scope (finalBase base) s) s
 
-structure FinalReady {base : Addr} (c : ClosingCall base) (s : CPU) where
+structure FinalReady {base : Addr} (c : ClosingCall base) (s : CPU) (streamTrace : List (List Access)) where
   events : List (List Access)
   path : BorrowedSailTrace c.scope.protected c.cpu events (finalArg s)
   sp : (finalArg s).reg 2#5 = frameBase c.cpu
@@ -46,16 +46,18 @@ structure FinalReady {base : Addr} (c : ClosingCall base) (s : CPU) where
   saved : OuterSaved c.cpu (finalArg s)
   input : readInput (finalArg s).mem ((finalArg s).reg 10#5) = c.fullInput
 
+  observed : events = streamTrace ++ observePolyCode (HashChild.phase .final).program s
+
 theorem finalReady {base : Addr} (c : ClosingCall base) {s : CPU} {events}
     (stream : Streamed c.toStreamingCall s events) (rights : ScopedPermissions c.scope c.cpu.mem) :
-    Nonempty (FinalReady c s) := by
+    Nonempty (FinalReady c s events) := by
   obtain ⟨edge, tail⟩ := linkedHandoff (base := base) .final (c.text.keep stream.path) stream.pc
     (rights.preserved stream.path.permissions)
   have stack : (finalArg s).reg 2#5 = frameBase c.cpu :=
     (edge.saved 2#5 (by decide) (by decide) (by decide)).trans stream.sp
   have ctx : (finalArg s).reg 10#5 = frameBase c.cpu := edge.context.trans stream.sp
   have memory : (finalArg s).mem = s.mem := edge.memory
-  refine ⟨⟨_, stream.path.append tail, stack, ctx, edge.argument.trans stream.output, edge.link, ?_, ?_, ?_⟩⟩
+  refine ⟨⟨_, stream.path.append tail, stack, ctx, edge.argument.trans stream.output, edge.link, ?_, ?_, ?_, rfl⟩⟩
   · exact edge.pc.trans (by rw [finalBase, shaBase, BitVec.add_assoc]; rfl)
   · intro p hit
     rw [memory]
@@ -133,7 +135,7 @@ structure FinalGeometry {base : Addr} (c : ClosingCall base) (s : CPU) : Prop wh
   stack : stackRegion (finalView base s) = childFrame c.cpu
   out : digest (finalView base s) = digestRegion c.cpu
 
-theorem FinalReady.geo {base : Addr} {c : ClosingCall base} {s : CPU} (r : FinalReady c s) :
+theorem FinalReady.geo {base : Addr} {c : ClosingCall base} {s : CPU} {streamTrace} (r : FinalReady c s streamTrace) :
     FinalGeometry c (finalArg s) := by
   refine ⟨?_, ?_, ?_⟩
   · change Crypto.SHA512Update.RISCV64.contextRegion (finalArg s) = _
@@ -144,7 +146,7 @@ theorem FinalReady.geo {base : Addr} {c : ClosingCall base} {s : CPU} (r : Final
     rw [r.output]
     rfl
 
-theorem FinalReady.subset {base : Addr} {c : ClosingCall base} {s : CPU} (r : FinalReady c s)
+theorem FinalReady.subset {base : Addr} {c : ClosingCall base} {s : CPU} {streamTrace} (r : FinalReady c s streamTrace)
     (p : Addr) (used : (scope (finalBase base) (finalArg s)).protected p) :
     c.scope.protected p := by
   have valid : (fullFrame c.cpu).Valid := c.updateLink.frameRAM.noWrap
@@ -310,7 +312,7 @@ private theorem admitView {base : Addr} (c : ClosingCall base) (original : CPU)
     disjoint_subsets c.outputImage (fun _ h => digestAt ▸ h) (finalCodeSubset c),
     (by change RAMWindow (original.reg 11#5) 64; rw [output]; exact c.outputRAM), writeDigest⟩
 
-theorem FinalReady.admit {base : Addr} {c : ClosingCall base} {s : CPU} (r : FinalReady c s) :
+theorem FinalReady.admit {base : Addr} {c : ClosingCall base} {s : CPU} {streamTrace} (r : FinalReady c s streamTrace) :
     DigestEntry (finalBase base) (finalView base (finalArg s)) c.fullInput :=
   admitView c (finalArg s) r.path r.geo r.sp r.ctx r.output r.pc r.input
 
