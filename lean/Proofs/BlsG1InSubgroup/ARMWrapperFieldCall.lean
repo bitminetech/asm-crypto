@@ -1,5 +1,5 @@
 import Proofs.BlsG1InSubgroup.ARMLinked
-import Proofs.KzgFrInverse.ARMLinked
+import Proofs.ARM64.DeclaredInstruction
 
 set_option maxRecDepth 17000
 set_option maxHeartbeats 10000000
@@ -11,7 +11,7 @@ open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution replay_linked)
 open Crypto.BlsG1InSubgroup.Image
 open Crypto.ChaCha20.ARM64 (execute)
-open Crypto.Kzg.FrInverse.ARM64 (declared_instruction)
+open Crypto.ARM64 (declared_instruction)
 open Crypto.Poly1305.ARM64 (Replay addImm checkStraightLine_permitted fragment_replay call_state)
 
 def Operand.location (operand : Operand) (base : Word) (s : State) : Word :=

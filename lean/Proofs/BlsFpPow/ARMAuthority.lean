@@ -1,6 +1,6 @@
 import Proofs.BlsFpPow.ARMLinked
 import Proofs.BlsFpToBytes.ARMCall
-import Proofs.KzgFrInverse.ARMRegions
+import Proofs.KzgFrInverse.RegionSlice
 
 namespace Crypto.BlsFpPow.ARM64
 

@@ -1,4 +1,5 @@
 import Proofs.KzgFrInverse.ARMOne
+import Proofs.KzgFrInverse.ARMRestoration
 
 namespace Crypto.Kzg.FrInverse.ARM64
 
@@ -26,26 +27,6 @@ def released (s : State) : State := (s.writeReg64 .sp (s.sp + 64#64)).setPC (s.p
 theorem release_effect (s : State) : runDecoded releaseLocals s = released s := by
   simp [releaseLocals, released, runDecoded, execInstWithSvc, execAddSubImm, evalAddSub,
     addWithCarry64_add, State.readReg, State.writeReg, State.writeReg64, State.setPC, State.advancePC]
-
-structure Restoration (saved current : State) : Prop where
-  stack : current.sp = saved.sp - 96#64
-  aligned : current.spAligned = true
-  readable : ∀ i : Fin 12, current.mem.canRead (current.sp + BitVec.ofNat 64 (8 * i.val)) 8 = true
-  preserved : ∀ i : Fin 12, current.mem.read64 (current.sp + BitVec.ofNat 64 (8 * i.val)) =
-    saved.readReg64 (savedRegister i.val)
-
-theorem restore_effect {saved current : State} (ready : Restoration saved current) :
-    let out := runDecoded (restoreCode 96#64) current
-    out.pc = saved.readReg64 .lr ∧ out.sp = saved.sp ∧ out.mem = current.mem ∧ out.status = current.status ∧
-      ∀ i : Fin 12, out.readReg64 (savedRegister i.val) = saved.readReg64 (savedRegister i.val) := by
-  have exactState : runDecoded (restoreCode 96#64) current = restoreState current 96#64 :=
-    return_code current _ ready.aligned ready.readable
-  dsimp only
-  change (runDecoded (restoreCode 96#64) current).pc = _ ∧ _
-  rw [exactState]
-  refine ⟨ready.preserved 1, ?_, rfl, rfl, fun i => (restored_register current 96#64 i).trans (ready.preserved i)⟩
-  change current.sp + 96#64 = saved.sp
-  rw [ready.stack, BitVec.sub_add_cancel]
 
 theorem power_return_split :
     powerReturn = resultCursors ++ (copyPair ++ copyPair) ++ releaseLocals ++ restoreCode 96 := rfl

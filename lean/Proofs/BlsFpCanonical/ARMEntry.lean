@@ -29,7 +29,7 @@ theorem allocate (s : State) :
 
 open Crypto.Kzg.FrCanonical.ARM64 (move_one store_pair)
 
-private theorem move_argument (s : State) :
+theorem move_argument (s : State) :
     runDecoded [.addSubImm .W64 .ADD .x2 .sp 0 false] s =
       (s.writeReg64 .x2 s.sp).setPC (s.pc + 4) := by
   simp [runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, State.readReg, State.writeReg,

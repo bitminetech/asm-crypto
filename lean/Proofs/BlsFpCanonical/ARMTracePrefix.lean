@@ -4,7 +4,7 @@ import Proofs.HMACSHA256.ARM64FrameTrace
 namespace Crypto.BlsFpCanonical.ARM64
 
 open Arm64 (State)
-open Crypto.Kzg.FrCanonical.ARM64 (move_one move_address store_pair)
+open Crypto.Kzg.FrCanonical.ARM64 (move_one store_pair)
 open Crypto.ARM64.Imported
 open Crypto.HMACSHA256.ARM64 (saveCode decodedEvents decodedEvents_append save_code_events
   enteredState frameEnterEvents enter_code)
@@ -71,7 +71,7 @@ private theorem literal_events (s : State) (aligned : (argumentAddress s) &&& 15
   have pair1 : runDecoded [c] marked = first := store_pair _ _ _ _ firstAlignment w0 w1
   have pair2 : runDecoded [d] first = second := store_pair _ _ _ _ firstAlignment w2 w3
   have pair3 : runDecoded [e] second = third := store_pair _ _ _ _ firstAlignment w4 w5
-  have ptr : runDecoded [f] third = last := move_address third
+  have ptr : runDecoded [f] third = last := move_argument third
   change decodedEvents [a, b, c, d, e, f] s = _
   rw [observed_cons _ _ _ _ enter, observed_cons _ _ _ _ mark, observed_cons _ _ _ _ pair1,
     observed_cons _ _ _ _ pair2, observed_cons _ _ _ _ pair3, observed_cons _ _ _ _ ptr, observed_step _ _ _ enter,

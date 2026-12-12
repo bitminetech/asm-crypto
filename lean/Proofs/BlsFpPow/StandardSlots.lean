@@ -1,4 +1,4 @@
-import Proofs.KzgFrInverse.ARMRegions
+import Proofs.KzgFrInverse.RegionSlice
 
 namespace Crypto.BlsFpPow.Standard
 

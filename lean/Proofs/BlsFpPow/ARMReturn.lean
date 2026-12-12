@@ -1,5 +1,6 @@
 import Proofs.BlsFpPow.ARMSaved
-import Proofs.KzgFrInverse.ARMReturn
+import Proofs.KzgFrInverse.ARMRestoration
+import Proofs.KzgFrInverse.RegionSlice
 
 namespace Crypto.BlsFpPow.ARM64
 
