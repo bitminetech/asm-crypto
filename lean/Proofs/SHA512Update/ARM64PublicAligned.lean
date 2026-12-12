@@ -26,7 +26,7 @@ def alignedOutput (s : Arm64.State) (size : Nat) :=
   else updateReturned (refillDirectReturned s) ((size - k) % 128)
 
 set_option maxRecDepth 8192 in
-theorem aligned_matched {base s t m n ex ey}
+theorem aligned_matched_both {base s t m n ex ey}
     (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
     (ascope : ScopedPermissions (updateScope base s ex) s.mem)
     (bscope : ScopedPermissions (updateScope base t ey) t.mem)
@@ -34,7 +34,8 @@ theorem aligned_matched {base s t m n ex ey}
     (aligned : (refillAlignedState s (refillCount s)).readReg64 .x20 &&& 7#64 = 0#64) :
     ∃ outS outT events, LinkedReplay s events outS ∧ LinkedReplay t events outT ∧
       OrdinaryABI s outS ∧ OrdinaryABI t outT ∧ events.length ≤ 18000 * m.bytes.size + 18000 ∧
-      outS = alignedOutput s m.bytes.size := by
+      outS = alignedOutput s m.bytes.size ∧
+      outT = alignedOutput t n.bytes.size := by
   have activeT : fill t ≠ 0#64 := by rw [← pub.filled]; exact active
   have completeT : 128 ≤ (fill t).toNat + (messageCount t).toNat := by rw [← pub.filled, ← pub.length]; exact complete
   obtain ⟨_, rs, rt, same, aPC, bPC, aLive, bLive, aCode, bCode, resumeCost⟩ := refill_resume_matched a b pub active complete
@@ -84,10 +85,11 @@ theorem aligned_matched {base s t m n ex ey}
       (congrArg (UpdateTailGrants t y) (pub.remaining a b)).mpr ht
     obtain ⟨_, fs, ft, tailCost⟩ := tail_matched hs ht' atX atY cs ct ls lt a.live b.live pub.stack pub.link sp src ctx
     refine ⟨_, _, _, left.append fs, right.append ft, (tail_returns hs atX cs ls a.live).abi,
-      (tail_returns ht' atY ct lt b.live).abi, ?_, ?_⟩
+      (tail_returns ht' atY ct lt b.live).abi, ?_, ?_, ?_⟩
     · simp only [List.length_append]
       omega
     · simp only [alignedOutput, if_pos no]
+    · simp only [alignedOutput, if_pos noT, ← pub.remaining a b, y]
   · have noT : refillDirectCount t ≠ 0#64 := by rw [← count]; exact no
     have atX := viewS.cursor
     have atY := viewT.cursor
@@ -119,7 +121,7 @@ theorem aligned_matched {base s t m n ex ey}
     obtain ⟨_, fs, ft, tailCost⟩ := tail_matched gs gt' ps pt codeS codeT liveS liveT a.live b.live pub.stack pub.link
       stackOut source (ctxS.trans ((read .x19 same.context).trans ctxT.symm))
     refine ⟨_, _, _, (left.append ds).append fs, (right.append dt').append ft,
-      (tail_returns gs ps codeS liveS a.live).abi, (tail_returns gt' pt codeT liveT b.live).abi, ?_, ?_⟩
+      (tail_returns gs ps codeS liveS a.live).abi, (tail_returns gt' pt codeT liveT b.live).abi, ?_, ?_, ?_⟩
     · simp only [List.length_append]
       have q : (refillDirectCount s).toNat ≤ m.bytes.size := by
         change (u.readReg64 .x21 >>> 7).toNat ≤ m.bytes.size
@@ -129,5 +131,19 @@ theorem aligned_matched {base s t m n ex ey}
       have tiny : (m.bytes.size - refillCount s) % 128 < 128 := Nat.mod_lt _ (by decide)
       omega
     · simp only [alignedOutput, if_neg no]
+    · simp only [alignedOutput, if_neg noT, ← pub.remaining a b]
+
+theorem aligned_matched {base s t m n ex ey}
+    (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
+    (ascope : ScopedPermissions (updateScope base s ex) s.mem)
+    (bscope : ScopedPermissions (updateScope base t ey) t.mem)
+    (active : fill s ≠ 0#64) (complete : 128 ≤ (fill s).toNat + (messageCount s).toNat)
+    (aligned : (refillAlignedState s (refillCount s)).readReg64 .x20 &&& 7#64 = 0#64) :
+    ∃ outS outT events, LinkedReplay s events outS ∧ LinkedReplay t events outT ∧
+      OrdinaryABI s outS ∧ OrdinaryABI t outT ∧ events.length ≤ 18000 * m.bytes.size + 18000 ∧
+      outS = alignedOutput s m.bytes.size := by
+  obtain ⟨o, p, events, left, right, abiL, abiR, cost, shapeL, _⟩ :=
+    aligned_matched_both a b pub ascope bscope active complete aligned
+  exact ⟨o, p, events, left, right, abiL, abiR, cost, shapeL⟩
 
 end Crypto.SHA512Update.ARM64

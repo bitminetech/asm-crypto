@@ -69,14 +69,15 @@ def freshOutput (s : Arm64.State) (size : Nat) :=
   if messageCount s >>> 7 = 0#64 then shortOutput s
   else updateReturned (returned (fullEntry (tailOnly s)) (messageCount s >>> 7).toNat) (size % 128)
 
-theorem fresh_matched {base s t m n ex ey}
+theorem fresh_matched_both {base s t m n ex ey}
     (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
     (ascope : ScopedPermissions (updateScope base s ex) s.mem)
     (bscope : ScopedPermissions (updateScope base t ey) t.mem)
     (empty : fill s = 0#64) :
     ∃ outS outT events, LinkedReplay s events outS ∧ LinkedReplay t events outT ∧
       Crypto.SHA512Blocks.ARM64.Caller.OrdinaryABI s outS ∧ Crypto.SHA512Blocks.ARM64.Caller.OrdinaryABI t outT ∧ events.length ≤ 18000 * (messageCount s).toNat + 1000 ∧
-      outS = freshOutput s m.bytes.size := by
+      outS = freshOutput s m.bytes.size ∧
+      outT = freshOutput t n.bytes.size := by
   have emptyT := pub.filled.symm.trans empty
   obtain ⟨_, ps, pt, prefixCost⟩ := prefix_matched a.opening b.opening pub
   have x := described_replays a.opening a.descriptor
@@ -116,10 +117,12 @@ theorem fresh_matched {base s t m n ex ey}
       a.opening.live b.opening.live pub.stack pub.link sameSP sameSrc sameCtx
     refine ⟨_, _, _, (ps.append bs).append ss, (pt.append bt).append ts,
       (tail_returns grantsS startS textS liveS a.opening.live).abi,
-      (tail_returns sameGrants startT textT liveT b.opening.live).abi, ?_, ?_⟩
+      (tail_returns sameGrants startT textT liveT b.opening.live).abi, ?_, ?_, ?_⟩
     · simp only [List.length_append]
       omega
     · simp only [freshOutput, shortOutput, if_pos short, if_pos empty]
+    · simp only [freshOutput, shortOutput, if_pos shortT, if_pos emptyT]
+      rw [pub.length]
   · have shortT : messageCount t >>> 7 ≠ 0#64 := by rw [← pub.length]; exact short
     have startS := pc atS x.remaining
     have startT := pc atT y.remaining
@@ -156,7 +159,7 @@ theorem fresh_matched {base s t m n ex ey}
       a.opening.live b.opening.live pub.stack pub.link stk source (ctxS.trans (pub.context.trans ctxT.symm))
     refine ⟨_, _, _, ((ps.append bs).append ss).append finS, ((pt.append bt).append traceT).append finT,
       (tail_returns grantsS endS loadS readyS a.opening.live).abi,
-      (tail_returns sameGrants endT loadT readyT b.opening.live).abi, ?_, ?_⟩
+      (tail_returns sameGrants endT loadT readyT b.opening.live).abi, ?_, ?_, ?_⟩
     · simp only [List.length_append]
       have bound : (messageCount s >>> 7).toNat ≤ (messageCount s).toNat := by
         rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
@@ -164,5 +167,18 @@ theorem fresh_matched {base s t m n ex ey}
       have tiny : m.bytes.size % 128 < 128 := Nat.mod_lt _ (by decide)
       omega
     · simp only [freshOutput, if_neg short]
+    · simp only [freshOutput, if_neg shortT, ← rem, tailT]
+
+theorem fresh_matched {base s t m n ex ey}
+    (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
+    (ascope : ScopedPermissions (updateScope base s ex) s.mem)
+    (bscope : ScopedPermissions (updateScope base t ey) t.mem)
+    (empty : fill s = 0#64) :
+    ∃ outS outT events, LinkedReplay s events outS ∧ LinkedReplay t events outT ∧
+      Crypto.SHA512Blocks.ARM64.Caller.OrdinaryABI s outS ∧ Crypto.SHA512Blocks.ARM64.Caller.OrdinaryABI t outT ∧ events.length ≤ 18000 * (messageCount s).toNat + 1000 ∧
+      outS = freshOutput s m.bytes.size := by
+  obtain ⟨o, p, events, left, right, abiL, abiR, cost, shapeL, _⟩ :=
+    fresh_matched_both a b pub ascope bscope empty
+  exact ⟨o, p, events, left, right, abiL, abiR, cost, shapeL⟩
 
 end Crypto.SHA512Update.ARM64

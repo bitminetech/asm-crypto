@@ -28,7 +28,7 @@ theorem unaligned_check_matched {base s t} (pub : UnalignedPublic s t)
     LinkedReplay.from b forms, a.event_count.trans_le (by decide +kernel)⟩
 
 set_option maxRecDepth 8192 in
-theorem unaligned_matched {base s t m n ex ey}
+theorem unaligned_matched_both {base s t m n ex ey}
     (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
     (ascope : ScopedPermissions (updateScope base s ex) s.mem)
     (bscope : ScopedPermissions (updateScope base t ey) t.mem)
@@ -36,7 +36,8 @@ theorem unaligned_matched {base s t m n ex ey}
     (unaligned : (refillAlignedState s (refillCount s)).readReg64 .x20 &&& 7#64 ≠ 0#64) :
     ∃ outS outT events, LinkedReplay s events outS ∧ LinkedReplay t events outT ∧
       OrdinaryABI s outS ∧ OrdinaryABI t outT ∧ events.length ≤ 18000 * m.bytes.size + 18000 ∧
-      outS = updateReturned (slowTail s ((m.bytes.size - refillCount s) / 128)) ((m.bytes.size - refillCount s) % 128) := by
+      outS = updateReturned (slowTail s ((m.bytes.size - refillCount s) / 128)) ((m.bytes.size - refillCount s) % 128) ∧
+      outT = updateReturned (slowTail t ((n.bytes.size - refillCount t) / 128)) ((n.bytes.size - refillCount t) % 128) := by
   have activeT : fill t ≠ 0#64 := by rw [← pub.filled]; exact active
   have completeT : 128 ≤ (fill t).toNat + (messageCount t).toNat := by rw [← pub.filled, ← pub.length]; exact complete
   obtain ⟨_, rs, rt, same, aPC, bPC, aLive, bLive, aCode, bCode, resumeCost⟩ := refill_resume_matched a b pub active complete
@@ -94,12 +95,26 @@ theorem unaligned_matched {base s t m n ex ey}
     (read .x20 loopPublic.source) (read .x19 loopPublic.context)
   refine ⟨_, _, _, left.append endS, right.append endT,
     (tail_returns tailS finishS.cursor finishS.code finishS.live a.live).abi,
-    (tail_returns tailT' finishT.cursor finishT.code finishT.live b.live).abi, ?_, rfl⟩
-  simp only [List.length_append]
-  have qFits : q ≤ m.bytes.size := (Nat.div_le_self _ _).trans (Nat.sub_le _ _)
-  have kFits : refillCount s ≤ m.bytes.size := (refillCount_fits s).trans_eq a.payload_count
-  have tiny : (m.bytes.size - refillCount s) % 128 < 128 := Nat.mod_lt _ (by decide)
-  omega
+    (tail_returns tailT' finishT.cursor finishT.code finishT.live b.live).abi, ?_, rfl, ?_⟩
+  · simp only [List.length_append]
+    have qFits : q ≤ m.bytes.size := (Nat.div_le_self _ _).trans (Nat.sub_le _ _)
+    have kFits : refillCount s ≤ m.bytes.size := (refillCount_fits s).trans_eq a.payload_count
+    have tiny : (m.bytes.size - refillCount s) % 128 < 128 := Nat.mod_lt _ (by decide)
+    omega
+  · rw [pub.remaining a b]
+
+theorem unaligned_matched {base s t m n ex ey}
+    (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
+    (ascope : ScopedPermissions (updateScope base s ex) s.mem)
+    (bscope : ScopedPermissions (updateScope base t ey) t.mem)
+    (active : fill s ≠ 0#64) (complete : 128 ≤ (fill s).toNat + (messageCount s).toNat)
+    (unaligned : (refillAlignedState s (refillCount s)).readReg64 .x20 &&& 7#64 ≠ 0#64) :
+    ∃ outS outT events, LinkedReplay s events outS ∧ LinkedReplay t events outT ∧
+      OrdinaryABI s outS ∧ OrdinaryABI t outT ∧ events.length ≤ 18000 * m.bytes.size + 18000 ∧
+      outS = updateReturned (slowTail s ((m.bytes.size - refillCount s) / 128)) ((m.bytes.size - refillCount s) % 128) := by
+  obtain ⟨o, p, events, left, right, abiL, abiR, cost, shapeL, _⟩ :=
+    unaligned_matched_both a b pub ascope bscope active complete unaligned
+  exact ⟨o, p, events, left, right, abiL, abiR, cost, shapeL⟩
 
 theorem serial_matched {base s t m n ex ey}
     (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)

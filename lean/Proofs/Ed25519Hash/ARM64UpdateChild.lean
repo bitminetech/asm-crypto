@@ -15,11 +15,100 @@ open Crypto.Reference.SHA512Block (Word)
 open Crypto.SHA512Update.ARM64
 open Crypto.Ed25519.PublicKey.ARM64 (LinkedReplay)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
-open Crypto.SHA512Blocks.ARM64.Caller (OrdinaryABI)
+open Crypto.SHA512Blocks.ARM64.Caller (OrdinaryABI updateReturned)
+
+def updateOutput (s : Arm64.State) (size : Nat) : Arm64.State :=
+  if fill s = 0#64 then freshOutput s size
+  else if (fill s).toNat + (messageCount s).toNat < 128 then shortOutput s
+  else if (refillAlignedState s (refillCount s)).readReg64 .x20 &&& 7#64 = 0#64 then alignedOutput s size
+  else updateReturned (slowTail s ((size - refillCount s) / 128)) ((size - refillCount s) % 128)
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 4000000 in
 set_option backward.isDefEq.respectTransparency true in
+theorem updateOutput_value {base : Word} {s : Arm64.State} {message : ByteList} {extent : Nat}
+    (c : CallerMemory base s message extent)
+    (rights : ScopedPermissions (updateScope base s extent) s.mem)
+    (fit : (readInput s.mem (s.readReg64 .x0)).count.toNat + message.bytes.size < 2 ^ 64) :
+    StateMatches (updateOutput s message.bytes.size).mem (s.readReg64 .x0)
+      (updateByteList (readInput s.mem (s.readReg64 .x0)) message fit).2 := by
+  have len : (messageCount s).toNat = message.bytes.size := c.payload_count
+  unfold updateOutput
+  split
+  next empty =>
+    by_cases short : messageCount s >>> 7 = 0#64
+    · have numeric := congrArg BitVec.toNat short
+      rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, len] at numeric
+      change message.bytes.size / 128 = 0 at numeric
+      have fillZero : (oldCount s).toNat % 128 = 0 := (fill_size s).symm.trans (congrArg BitVec.toNat empty)
+      have small : (oldCount s).toNat % 128 + message.bytes.size < 128 := by omega
+      rw [freshOutput, if_pos short]
+      exact (c.short_update small fit).2.2.1
+    · rw [freshOutput, if_neg short]
+      exact (c.fresh_update rights empty short fit).2.2.1
+  next empty =>
+    split
+    next short =>
+      have small : (oldCount s).toNat % 128 + message.bytes.size < 128 := by rwa [fill_size, len] at short
+      exact (c.short_update small fit).2.2.1
+    next short =>
+      have enough := Nat.le_of_not_gt short
+      split
+      next aligned =>
+        by_cases zero : refillDirectCount s = 0#64
+        · rw [alignedOutput, if_pos zero]
+          exact (c.aligned_refill_short_update rights empty enough aligned zero fit).2.2.1
+        · rw [alignedOutput, if_neg zero]
+          exact (c.aligned_refill_direct_update rights empty enough aligned zero fit).2.2.1
+      next unaligned =>
+        exact (c.unaligned_refill_update rights empty enough unaligned fit).2.2.1
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 4000000 in
+set_option backward.isDefEq.respectTransparency true in
+theorem updateChildMatched {base : Word} {s t : Arm64.State} {m n : ByteList} {ex ey : Nat}
+    (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)
+    (rightsS : ScopedPermissions (updateScope base s ex) s.mem)
+    (rightsT : ScopedPermissions (updateScope base t ey) t.mem) :
+    ∃ events, LinkedReplay s events (updateOutput s m.bytes.size) ∧
+      LinkedReplay t events (updateOutput t n.bytes.size) ∧
+      events.length ≤ 18000 * m.bytes.size + 18000 ∧
+      OrdinaryABI s (updateOutput s m.bytes.size) ∧ OrdinaryABI t (updateOutput t n.bytes.size) := by
+  unfold updateOutput
+  by_cases empty : fill s = 0#64
+  · have emptyT : fill t = 0#64 := pub.filled.symm.trans empty
+    obtain ⟨_, _, ev, x, y, abiX, abiY, cost, rfl, rfl⟩ := fresh_matched_both a b pub rightsS rightsT empty
+    rw [if_pos empty, if_pos emptyT]
+    exact ⟨ev, x, y, by rw [a.payload_count] at cost; omega, abiX, abiY⟩
+  have emptyT : fill t ≠ 0#64 := by rwa [← pub.filled]
+  rw [if_neg empty, if_neg emptyT]
+  by_cases short : (fill s).toNat + (messageCount s).toNat < 128
+  · have shortT : (fill t).toNat + (messageCount t).toNat < 128 := by rwa [← pub.filled, ← pub.length]
+    obtain ⟨ev, x, y, abiX, abiY, cost⟩ := partial_matched a b pub empty short
+    have shape {u : Arm64.State} (active : fill u ≠ 0#64)
+        (small : (fill u).toNat + (messageCount u).toNat < 128) : finish (afterRefill u) = shortOutput u := by
+      rw [shortOutput, if_neg active]
+      exact congrArg (fun k => finish (refillRouted (described u) k)) (Nat.min_eq_left (by omega))
+    rw [shape empty short] at x abiX
+    rw [shape emptyT shortT] at y abiY
+    rw [if_pos short, if_pos shortT]
+    have enoughBytes : refillCount s ≤ m.bytes.size := (refillCount_fits s).trans_eq a.payload_count
+    exact ⟨ev, x, y, by omega, abiX, abiY⟩
+  have shortT : ¬ (fill t).toNat + (messageCount t).toNat < 128 := by rwa [← pub.filled, ← pub.length]
+  rw [if_neg short, if_neg shortT]
+  have complete := Nat.le_of_not_gt short
+  obtain ⟨_, _, _, same, _⟩ := refill_resume_matched a b pub empty complete
+  rw [← same.source]
+  split
+  next aligned =>
+    obtain ⟨_, _, ev, x, y, abiX, abiY, cost, rfl, rfl⟩ :=
+      aligned_matched_both a b pub rightsS rightsT empty complete aligned
+    exact ⟨ev, x, y, cost, abiX, abiY⟩
+  next unaligned =>
+    obtain ⟨_, _, ev, x, y, abiX, abiY, cost, rfl, rfl⟩ :=
+      unaligned_matched_both a b pub rightsS rightsT empty complete unaligned
+    exact ⟨ev, x, y, cost, abiX, abiY⟩
+
 theorem updateChild {base : Word} {s : Arm64.State} {message : ByteList} {extent : Nat}
     (c : CallerMemory base s message extent)
     (rights : ScopedPermissions (updateScope base s extent) s.mem)
@@ -28,59 +117,8 @@ theorem updateChild {base : Word} {s : Arm64.State} {message : ByteList} {extent
       events.length ≤ 18000 * message.bytes.size + 18000 ∧ OrdinaryABI s out ∧
       StateMatches out.mem (s.readReg64 .x0) (updateByteList (readInput s.mem (s.readReg64 .x0)) message fit).2 := by
   have pub : PublicEntry s s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have run {out events} (path : LinkedReplay s events out)
-      (bound : events.length ≤ 18000 * message.bytes.size + 18000)
-      (abi : OrdinaryABI s out)
-      (value : StateMatches out.mem (s.readReg64 .x0)
-        (updateByteList (readInput s.mem (s.readReg64 .x0)) message fit).2) :
-      ∃ out events, LinkedReplay s events out ∧ events.length ≤ 18000 * message.bytes.size + 18000 ∧
-        OrdinaryABI s out ∧
-        StateMatches out.mem (s.readReg64 .x0) (updateByteList (readInput s.mem (s.readReg64 .x0)) message fit).2 :=
-    ⟨out, events, path, bound, abi, value⟩
-  have len : (messageCount s).toNat = message.bytes.size := c.payload_count
-  by_cases empty : fill s = 0#64
-  · obtain ⟨_, _, events, path, _, _, _, cost, shape⟩ := fresh_matched c c pub rights rights empty
-    have legal := cost.trans (Nat.add_le_add_left (show 1000 ≤ 18000 by decide) (18000 * (messageCount s).toNat))
-    rw [show (messageCount s).toNat = message.bytes.size from c.payload_count] at legal
-    have native := (congrArg (LinkedReplay s events) shape).mp path
-    by_cases short : messageCount s >>> 7 = 0#64
-    · have numeric := congrArg BitVec.toNat short
-      rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, len] at numeric
-      change message.bytes.size / 128 = 0 at numeric
-      have fillZero : (oldCount s).toNat % 128 = 0 := (fill_size s).symm.trans (congrArg BitVec.toNat empty)
-      have small : (oldCount s).toNat % 128 + message.bytes.size < 128 := by omega
-      obtain ⟨_, abi, data, _, _⟩ := c.short_update small fit
-      rw [freshOutput, if_pos short] at native
-      exact run native legal abi data
-    · obtain ⟨_, abi, data, _, _⟩ := c.fresh_update rights empty short fit
-      rw [freshOutput, if_neg short] at native
-      exact run native legal abi data
-  · by_cases short : (fill s).toNat + (messageCount s).toNat < 128
-    · obtain ⟨events, path, _, _, _, cost⟩ := partial_matched c c pub empty short
-      have small : (oldCount s).toNat % 128 + message.bytes.size < 128 := by
-        rwa [fill_size, len] at short
-      have eq : finish (afterRefill s) = shortOutput s := by
-        rw [shortOutput, if_neg empty]
-        exact congrArg (fun n => finish (refillRouted (described s) n)) (Nat.min_eq_left (by omega))
-      obtain ⟨_, abi, data, _, _⟩ := c.short_update small fit
-      have enoughBytes : refillCount s ≤ message.bytes.size := (refillCount_fits s).trans_eq c.payload_count
-      exact run ((congrArg (LinkedReplay s events) eq).mp path) (by omega) abi data
-    · have enough := Nat.le_of_not_gt short
-      by_cases aligned : (refillAlignedState s (refillCount s)).readReg64 .x20 &&& 7#64 = 0#64
-      · obtain ⟨_, _, events, path, _, _, _, cost, shape⟩ :=
-          aligned_matched c c pub rights rights empty enough aligned
-        have native := (congrArg (LinkedReplay s events) shape).mp path
-        by_cases zero : refillDirectCount s = 0#64
-        · obtain ⟨_, abi, data, _, _⟩ := c.aligned_refill_short_update rights empty enough aligned zero fit
-          rw [alignedOutput, if_pos zero] at native
-          exact run native cost abi data
-        · obtain ⟨_, abi, data, _, _⟩ := c.aligned_refill_direct_update rights empty enough aligned zero fit
-          rw [alignedOutput, if_neg zero] at native
-          exact run native cost abi data
-      · obtain ⟨_, _, events, path, _, _, _, cost, shape⟩ :=
-          unaligned_matched c c pub rights rights empty enough aligned
-        obtain ⟨_, abi, data, _, _⟩ := c.unaligned_refill_update rights empty enough aligned fit
-        exact run ((congrArg (LinkedReplay s events) shape).mp path) cost abi data
+  obtain ⟨events, path, _, cost, abi, _⟩ := updateChildMatched c c pub rights rights
+  exact ⟨_, events, path, cost, abi, updateOutput_value c rights fit⟩
 
 def quietEnvironment (scope : BorrowScope) : BorrowEnvironment scope (fun _ => True) where
   advance _ s := s
