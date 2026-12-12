@@ -2312,16 +2312,9 @@ LOCAL_FUNCTION crypto_bls_fp2_square
     LEAVE   0, M2_SIZE
 END_FUNCTION crypto_bls_fp2_square
 
-/* crypto_bls_fp2_mul_fp(result, a, k): (a0 k, a1 k), for k in Fp (Fp2.ofFp k * a). result may be a. */
-LOCAL_FUNCTION crypto_bls_fp2_mul_fp
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    FMUL    x19, 0, x20, 0, x21, 0
-    FMUL    x19, 48, x20, 48, x21, 0
-    LEAVE   0
-END_FUNCTION crypto_bls_fp2_mul_fp
+/* Reserved text extent preserves the linked layout of following entry points. */
+    .p2align 4
+    .zero   100
 
 /* crypto_bls_fp2_mul_nr_compat(result, a): a (1 + u) = (a0 - a1, a0 + a1) (Fp2.mulByOnePlusI). result may be a. */
 .set MN_T, 0
@@ -3285,9 +3278,9 @@ LOCAL_FUNCTION crypto_bls_psi2
     csetm   x20, ne
 
     C2      crypto_bls_g2_affine, x19, 0, sp, P2_XY
-    add     x0, x19, #192
-    add     x1, sp, #P2_XY
-    adr     x2, 908f
+    add     x0, sp, #P2_XY
+    adr     x1, 908f
+    add     x2, x19, #192
     bl      crypto_bls_fp2_mul_fp
     mov     x13, x19
     P2_SELECT
@@ -4150,13 +4143,13 @@ LOCAL_FUNCTION crypto_bls_miller_double
     F2MUL   x19, 0, x22, MD_A, x20, 0        /* c0 = 3 xx X - 2 Y^2 */
     F2ADD   x22, MD_T, x22, MD_B, x22, MD_B
     F2SUB   x19, 0, x19, 0, x22, MD_T
-    F2MUL   x19, 96, x22, MD_A, x22, MD_ZZ    /* c2 = -(3 xx zz xp) */
-    C3      crypto_bls_fp2_mul_fp, x19, 96, x19, 96, x21, 0
+    F2MUL   x22, MD_T, x22, MD_A, x22, MD_ZZ    /* c2 = -(3 xx zz xp) */
+    C3      crypto_bls_fp2_mul_fp, x22, MD_T, x21, 0, x19, 96
     C2      crypto_bls_fp2_neg_legacy, x19, 0+96, x19, 0+96
     F2ADD   x22, MD_Z3, x20, 96, x20, 96     /* z3 = 2 Y Z, c3 = z3 zz yp = 2 Y zz Z yp */
     F2MUL   x22, MD_Z3, x22, MD_Z3, x20, 192
-    F2MUL   x19, 192, x22, MD_Z3, x22, MD_ZZ
-    C3      crypto_bls_fp2_mul_fp, x19, 192, x19, 192, x21, 48
+    F2MUL   x22, MD_T, x22, MD_Z3, x22, MD_ZZ
+    C3      crypto_bls_fp2_mul_fp, x22, MD_T, x21, 48, x19, 192
     IS_ZERO x20, 192, 96                    /* T = 2 T as crypto_bls_g2_double does: infinity stays */
     b.eq    9f
     F2SQR   x22, MD_C, x22, MD_B            /* C = b^2 */
@@ -4205,9 +4198,9 @@ LOCAL_FUNCTION crypto_bls_miller_add
     F2MUL   x19, 0, x23, MA_N, x21, 0        /* c0 = n xq - d yq */
     F2MUL   x23, MA_U, x23, MA_D, x21, 96
     F2SUB   x19, 0, x19, 0, x23, MA_U
-    C3      crypto_bls_fp2_mul_fp, x19, 96, x23, MA_N, x22, 0  /* c2 = -(n xp) */
+    C3      crypto_bls_fp2_mul_fp, x23, MA_N, x22, 0, x19, 96  /* c2 = -(n xp) */
     C2      crypto_bls_fp2_neg_legacy, x19, 0+96, x19, 0+96
-    C3      crypto_bls_fp2_mul_fp, x19, 192, x23, MA_D, x22, 48  /* c3 = d yp */
+    C3      crypto_bls_fp2_mul_fp, x23, MA_D, x22, 48, x19, 192  /* c3 = d yp */
     COPY    x23, 0, x21, 0, 192             /* Q = (xq, yq, 1) */
     SET_ONE x23, 192
     ZERO    x23, 240, 48
@@ -8452,3 +8445,31 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_nr
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp2_mul_nr
+
+    .p2align 3
+/* crypto_bls_fp2_mul_fp(a, k, result): multiply by the embedded scalar into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_mul_fp
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 48
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 48
+    UNWIND_END_PROLOGUE
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    bl      crypto_bls_fp_mul_standard
+    C3      crypto_bls_fp_mul_standard, x19, 48, x20, 0, x21, 48
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_mul_fp

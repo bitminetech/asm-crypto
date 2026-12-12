@@ -1203,16 +1203,9 @@ LOCAL_FUNCTION crypto_bls_fp2_square
     LEAVE   M2_SIZE
 END_FUNCTION crypto_bls_fp2_square
 
-/* crypto_bls_fp2_mul_fp(result, a, k): (a0 k, a1 k), for k in Fp (Fp2.ofFp k * a). result may be a. */
-LOCAL_FUNCTION crypto_bls_fp2_mul_fp
-    ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    FMUL    s1, 0, s2, 0, s3, 0
-    FMUL    s1, 48, s2, 48, s3, 0
-    LEAVE   0
-END_FUNCTION crypto_bls_fp2_mul_fp
+/* Reserved text extent preserves the linked layout of following entry points. */
+    .p2align 4
+    .zero   88
 
 /* crypto_bls_fp2_mul_nr_compat(result, a): a (1 + u) = (a0 - a1, a0 + a1) (Fp2.mulByOnePlusI). result may be a. */
 .set MN_T, 0
@@ -2220,9 +2213,9 @@ LOCAL_FUNCTION crypto_bls_psi2
     neg     s2, s2
 
     C2      crypto_bls_g2_affine, s1, 0, sp, P2_XY
-    ADDR    a0, s1, 192
-    ADDR    a1, sp, P2_XY
-    lla     a2, 908f
+    ADDR    a0, sp, P2_XY
+    lla     a1, 908f
+    ADDR    a2, s1, 192
     call    crypto_bls_fp2_mul_fp
     mv      a3, s1
     P2_SELECT
@@ -3110,13 +3103,13 @@ LOCAL_FUNCTION crypto_bls_miller_double
     F2MUL   s1, 0, s4, MD_A, s2, 0        # c0 = 3 xx X - 2 Y^2
     F2ADD   s4, MD_T, s4, MD_B, s4, MD_B
     F2SUB   s1, 0, s1, 0, s4, MD_T
-    F2MUL   s1, 96, s4, MD_A, s4, MD_ZZ    # c2 = -(3 xx zz xp)
-    C3      crypto_bls_fp2_mul_fp, s1, 96, s1, 96, s3, 0
+    F2MUL   s4, MD_T, s4, MD_A, s4, MD_ZZ    # c2 = -(3 xx zz xp)
+    C3      crypto_bls_fp2_mul_fp, s4, MD_T, s3, 0, s1, 96
     C2      crypto_bls_fp2_neg_legacy, s1, 96, s1, 96
     F2ADD   s4, MD_Z3, s2, 96, s2, 96     # z3 = 2 Y Z, c3 = z3 zz yp = 2 Y zz Z yp
     F2MUL   s4, MD_Z3, s4, MD_Z3, s2, 192
-    F2MUL   s1, 192, s4, MD_Z3, s4, MD_ZZ
-    C3      crypto_bls_fp2_mul_fp, s1, 192, s1, 192, s3, 48
+    F2MUL   s4, MD_T, s4, MD_Z3, s4, MD_ZZ
+    C3      crypto_bls_fp2_mul_fp, s4, MD_T, s3, 48, s1, 192
     IS_ZERO s2, 192, 96                    # T = 2 T as crypto_bls_g2_double does: infinity stays
     beqz    t0, 9f
     F2SQR   s4, MD_C, s4, MD_B            # C = b^2
@@ -3165,9 +3158,9 @@ LOCAL_FUNCTION crypto_bls_miller_add
     F2MUL   s1, 0, s5, MA_N, s3, 0        # c0 = n xq - d yq
     F2MUL   s5, MA_U, s5, MA_D, s3, 96
     F2SUB   s1, 0, s1, 0, s5, MA_U
-    C3      crypto_bls_fp2_mul_fp, s1, 96, s5, MA_N, s4, 0  # c2 = -(n xp)
+    C3      crypto_bls_fp2_mul_fp, s5, MA_N, s4, 0, s1, 96  # c2 = -(n xp)
     C2      crypto_bls_fp2_neg_legacy, s1, 96, s1, 96
-    C3      crypto_bls_fp2_mul_fp, s1, 192, s5, MA_D, s4, 48  # c3 = d yp
+    C3      crypto_bls_fp2_mul_fp, s5, MA_D, s4, 48, s1, 192  # c3 = d yp
     COPY    s5, 0, s3, 0, 192             # Q = (xq, yq, 1)
     SET_ONE s5, 192
     ZERO    s5, 240, 48
@@ -6445,7 +6438,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    0xc528
+    .org    0xc520
 
 /* ---------------------------------------------------------------- Constants */
 
@@ -7689,5 +7682,41 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_nr
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp2_mul_nr
+    /* Upper halfword for Sail's four-byte fetch at the compressed RET. */
+    .2byte  0x0001
+
+    .p2align 3
+/* crypto_bls_fp2_mul_fp(a, k, result): multiply by the embedded scalar into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_mul_fp
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    UNWIND_END_PROLOGUE
+    mv      s1, a0
+    mv      s2, a1
+    mv      s3, a2
+    call    crypto_bls_fp_mul_standard
+    C3      crypto_bls_fp_mul_standard, s1, 48, s2, 0, s3, 48
+    UNWIND_BEGIN_EPILOGUE
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_mul_fp
     /* Upper halfword for Sail's four-byte fetch at the compressed RET. */
     .2byte  0x0001

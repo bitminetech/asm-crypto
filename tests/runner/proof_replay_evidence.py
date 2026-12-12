@@ -286,9 +286,12 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp2Mul.lean",
     ),
     "bls-fp2-mul-fp": (
-        "Proofs.BlsFp2MulFpEqual",
+        "Proofs.BlsFp2MulFpStandardEqual",
         "tests/runner/lean/BlsFp2MulFpVectors.lean",
         "tests/runner/lean/CheckBlsFp2MulFp.lean",
+        "tests/runner/lean/ExpectedBlsFp2MulFpStandard.lean",
+        "tests/runner/generate_riscv64_sail_decode.py",
+        "tests/runner/test_bls_fp2_mul_fp_standard_linked_images.py",
     ),
     "bls-fp2-mul-nr": (
         "Proofs.BlsFp2MulNrStandardEqual",
