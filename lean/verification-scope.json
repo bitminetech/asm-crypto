@@ -18081,5 +18081,198 @@
     "expected_manifest_sha256_variable": "ED25519_HASH_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-hash.json",
     "expected_statement": "tests/runner/lean/ExpectedEd25519Hash.lean"
+  },
+  "ed25519_sign_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.ARM64.ed25519_sign.equal"
+        },
+        "link_profile": "unix"
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/X86Qualified.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.X86_64.ed25519_sign.equal"
+        },
+        "link_profile": "unix"
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/RISCV64Qualified.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.RISCV64.ed25519_sign.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.ARM64.ed25519_sign.equal"
+        },
+        "link_profile": "windowsBaseline"
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/X86Qualified.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.X86_64.ed25519_sign.equal"
+        },
+        "link_profile": "windowsBaseline"
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.ARM64.ed25519_sign.equal"
+        },
+        "link_profile": "unix"
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/X86Qualified.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.X86_64.ed25519_sign.equal"
+        },
+        "link_profile": "unix"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.ARM64.ed25519_sign.equal"
+        },
+        "link_profile": "unix"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/X86Qualified.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.X86_64.ed25519_sign.equal"
+        },
+        "link_profile": "unix"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.ARM64.ed25519_sign.equal"
+        },
+        "link_profile": "windowsSha"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/X86Qualified.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.X86_64.ed25519_sign.equal"
+        },
+        "link_profile": "windowsSha"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.ARM64.ed25519_sign.equal"
+        },
+        "link_profile": "unix"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_sign"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_sign": "lean/Proofs/Ed25519Sign/X86Qualified.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_sign": "Crypto.Ed25519.Sign.X86_64.ed25519_sign.equal"
+        },
+        "link_profile": "unix"
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Reference.Ed25519SignRFC.reference",
+      "modules": [
+        "lean/Reference/Ed25519SignRFC.lean",
+        "lean/Proofs/Ed25519Sign/ReferenceBridge.lean"
+      ],
+      "rfc": "https://www.rfc-editor.org/rfc/rfc8032.html#section-5.1.6",
+      "rfc_text_sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3",
+      "ethereum_ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream": "EthLib.Cryptography.Hash.Sha512.hash64",
+      "ethlib_commit": "24168b5eb7ed5064adc2e5b028c88eab796b14fe"
+    },
+    "image": "lean/Proofs/Ed25519Sign",
+    "artifact_check": "tests/runner/check_ed25519_sign_entry_image.py",
+    "runtime_binding": "Binds the exact entry, all twelve calls, and the linked instructions and literals of its children in thirteen profiles. Includes both Windows SHA-512 placements, and the RV64 Sail fetch windows.",
+    "expected_manifest_variable": "ED25519_SIGN_EXPECTED_MANIFEST",
+    "expected_manifest_sha256_variable": "ED25519_SIGN_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-ed25519-sign.json",
+    "expected_statement": "tests/runner/lean/ExpectedEd25519Sign.lean"
   }
 }

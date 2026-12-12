@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test rejected signing-entry mutations in linked ELF images."""
 
+import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -14,9 +15,9 @@ from check_ed25519_sign_entry_image import LITERALS, ROOT, image, inspect
 
 
 class SigningEntryMutations(unittest.TestCase):
-    def check_entry(self, runner, isa, expected, suffix):
+    def check_entry(self, runner, isa, expected, suffix, **closure):
         return inspect(runner, "linux", isa, "llvm-nm", expected, suffix,
-                       modulus_record(ROOT), expected_constants()["base_point"])
+                       modulus_record(ROOT), expected_constants()["base_point"], False, **closure)
 
     def mutate(self, runner, pattern, offset):
         binary = runner.read_bytes()
@@ -65,6 +66,22 @@ class SigningEntryMutations(unittest.TestCase):
         self.mutate(runner, code + suffix, len(code))
         with self.assertRaisesRegex(ValueError, "signing fetch suffix differs"):
             self.check_entry(self.output, isa, expected, suffix)
+
+    def test_transitive_sha512_fetch_and_constants_change(self):
+        isa = "riscv64"
+        runner = ROOT / "build" / f"linux-{isa}" / "runner"
+        expected, suffix = image(ROOT, LITERALS[isa][0])
+        linked = json.loads((ROOT / "build/verification/ed25519-sign-riscv64-linked.source.json").read_text())
+        options = {"riscv64_linked": linked}
+        self.check_entry(runner, isa, expected, suffix, **options)
+        for item in linked["unix"]:
+            if item["label"] not in {"sha512_update", "sha512_round_constants"}:
+                continue
+            body = bytes(item["bytes"])
+            with self.subTest(section=item["label"]):
+                self.mutate(runner, body, len(body) - 1)
+                with self.assertRaisesRegex(ValueError, "signing literal differs"):
+                    self.check_entry(self.output, isa, expected, suffix, **options)
 
 
 if __name__ == "__main__":

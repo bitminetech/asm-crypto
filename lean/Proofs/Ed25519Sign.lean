@@ -1,0 +1,3 @@
+import Proofs.Ed25519Sign.ARM64Equal
+import Proofs.Ed25519Sign.X86Qualified
+import Proofs.Ed25519Sign.RISCV64Qualified

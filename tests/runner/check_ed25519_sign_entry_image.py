@@ -48,7 +48,7 @@ def image(root, module):
     return chunks(text, "image"), bytes(int(part, 16) for part in suffix[1].split(",")) if suffix else b""
 
 
-def inspect(path, system, isa, nm, expected, suffix, modulus, base_point, sha_variant, *, qualified_layout=True, arm64_linked=None, x86_linked=None):
+def inspect(path, system, isa, nm, expected, suffix, modulus, base_point, sha_variant, *, qualified_layout=True, arm64_linked=None, x86_linked=None, riscv64_linked=None):
     entry, code = read_symbol(path, isa, system, nm, ENTRY, sum(map(len, expected)), "T")
     require(code == b"".join(expected), f"{path}: signing bytes differ from Lean")
     if suffix:
@@ -119,21 +119,31 @@ def inspect(path, system, isa, nm, expected, suffix, modulus, base_point, sha_va
         nop = bytes.fromhex("1f2003d5")
         report["sha512_from_hash"] = sha_addr - callees["hash"]
         report["sha512_platform_padding"] = [literal(sha_addr + offset, nop) for offset in padding_offsets]
-    closure_by_isa = {"arm64": (arm64_linked, 40), "x86_64": (x86_linked, 32)}
+    closure_by_isa = {"arm64": (arm64_linked, 40), "x86_64": (x86_linked, 32),
+                      "riscv64": (riscv64_linked, 32)}
     linked, section_count = closure_by_isa.get(isa, (None, 0))
     if qualified_layout and linked is not None:
         profile = ("windowsSha" if sha_variant else "windowsBaseline") if system == "windows" else "unix"
         sections = linked[profile]
-        require(len(sections) == section_count, f"unexpected {isa} signer source section count")
-        report[f"{isa}_child_closure"] = {
-            item["label"]: {"offset": item["offset"], "bytes": len(item["bytes"]),
-                            **literal(entry + item["offset"], bytes(item["bytes"]))}
-            for item in sections
-        }
+        require(len(sections) == section_count and len({item["label"] for item in sections}) == section_count,
+                f"unexpected {isa} signer source sections")
+        closure = {}
+        for item in sections:
+            offset = item["offset"]
+            wanted = bytes(item["bytes"])
+            record = {"offset": offset, "bytes": len(wanted), **literal(entry + offset, wanted)}
+            fetch = item.get("fetchBytes", 0)
+            if fetch:
+                require(isa == "riscv64" and fetch == 2, f"unexpected {isa} fetch extension")
+                address = entry + offset + len(wanted)
+                value = code_at(path, system, isa, address, fetch, ENTRY)
+                record["fetch_extension"] = {"address": address, "bytes_hex": value.hex(), "sha256": sha256(value)}
+            closure[item["label"]] = record
+        report[f"{isa}_child_closure"] = closure
     return report
 
 
-def check(build, nm="llvm-nm", root=ROOT, *, arm64_linked=None, x86_linked=None):
+def check(build, nm="llvm-nm", root=ROOT, *, arm64_linked=None, x86_linked=None, riscv64_linked=None):
     pool = modulus_record(root)
     base_point = expected_constants()["base_point"]
     report = {}
@@ -155,11 +165,11 @@ def check(build, nm="llvm-nm", root=ROOT, *, arm64_linked=None, x86_linked=None)
                     relink(isa, system, archive, probe, public, "ld.lld", "lld-link", "ld64.lld")
                     artifacts = {"relink": inspect(probe, system, isa, nm, expected, suffix, pool, base_point,
                                                   bool(variant), qualified_layout=(system == "macos"),
-                                                  arm64_linked=arm64_linked, x86_linked=x86_linked)}
+                                                  arm64_linked=arm64_linked, x86_linked=x86_linked, riscv64_linked=riscv64_linked)}
                     if system != "macos":
                         runner = directory / f"runner{variant}{'.exe' if system == 'windows' else ''}"
                         artifacts["runner"] = inspect(runner, system, isa, nm, expected, suffix, pool, base_point, bool(variant),
-                                                      arm64_linked=arm64_linked, x86_linked=x86_linked)
+                                                      arm64_linked=arm64_linked, x86_linked=x86_linked, riscv64_linked=riscv64_linked)
                     report[profile] = {
                         "archive_entry": archive_entry,
                         "archive_sha256": sha256(archive_bytes),
@@ -180,8 +190,11 @@ if __name__ == "__main__":
                         help="exact link admission exported by Ed25519SignARM64Linked.lean")
     parser.add_argument("--x86-linked", type=Path,
                         help="exact link admission exported by Ed25519SignX86Linked.lean")
+    parser.add_argument("--riscv64-linked", type=Path,
+                        help="exact link admission exported by Ed25519SignRISCV64Linked.lean")
     args = parser.parse_args()
     print(json.dumps(check(args.build, args.nm, args.root,
                            arm64_linked=json.loads(args.arm64_linked.read_text()) if args.arm64_linked else None,
-                           x86_linked=json.loads(args.x86_linked.read_text()) if args.x86_linked else None),
+                           x86_linked=json.loads(args.x86_linked.read_text()) if args.x86_linked else None,
+                           riscv64_linked=json.loads(args.riscv64_linked.read_text()) if args.riscv64_linked else None),
                      indent=2, sort_keys=True))
