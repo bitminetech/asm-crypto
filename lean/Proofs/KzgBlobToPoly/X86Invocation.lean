@@ -70,7 +70,8 @@ structure PhysicalInvocation (base : Val) where
   stackOutput : (stackArea cpu).Disjoint (outputArea cpu n)
   stackInput : (stackArea cpu).Disjoint (inputArea cpu n)
   outputInput : (outputArea cpu n).Disjoint (inputArea cpu n)
-  readable : ∀ p, (scope base cpu n).protected p → canonical p = true ∧ authority.readable p
+  readable : ∀ p, (scope base cpu n).shared p ∨ (stackArea cpu).Contains p →
+    canonical p = true ∧ authority.readable p
   writable : ∀ p, (scope base cpu n).exclusive p → canonical p = true ∧ authority.writable p
   radixImage : (readLimbs cpu.mem (Child.radixRegion (parserBase base)).base).value = radixSquared
   modulusImage : pack (Crypto.Kzg.FrMul.X86_64.correctionConstants cpu (Child.multiplyBase (parserBase base))) = modulus
@@ -103,7 +104,7 @@ def PhysicalInvocation.borrowed {base : Val} (c : PhysicalInvocation base) : Inv
     c with
     authority := restrict c.authority (scope base c.cpu c.n)
     codeExec := fun r j h => ⟨(c.codeExec r j h).1, (c.codeExec r j h).2, c.image_shared r j h⟩
-    readable := fun p h => ⟨(c.readable p h).1, (c.readable p h).2, h⟩
+    readable := fun p h => ⟨(c.readable p h).1, (c.readable p h).2, h.elim Or.inl (fun stack => .inr (.inl stack))⟩
     writable := fun p h => ⟨(c.writable p h).1, (c.writable p h).2, h⟩ }
   permissions := restrict_scoped _ _
   code r := ⟨fun j h => ⟨(c.codeExec r j h).1, (c.codeExec r j h).2, c.image_shared r j h⟩, by

@@ -150,7 +150,7 @@ def parser_passing {base : Val} {c : Invocation base} {s : Cpu} {i : Nat}
     readInput := fun p held => c.readable p (.inl (.inl (inputIn p held)))
     readRadix := fixedRead radix
     readConstants := fixedRead consts
-    readStack := fun p held => c.readable p (.inr (.inl (frameIn p held)))
+    readStack := fun p held => c.readable p (.inr (frameIn p held))
     writeStack := fun p held => c.writable p (.inl (ownIn p held))
     writeOutput := fun p held => c.writable p (.inr (outIn p held))
     returnCanonical := ?_

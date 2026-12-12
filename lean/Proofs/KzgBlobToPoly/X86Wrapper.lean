@@ -35,7 +35,7 @@ theorem stack_data {base : Val} (c : Invocation base) (writes : Bool) (off n : N
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   have held := caller_region_contains_offset _ c.stack_valid (off + j) (by change off + j < 200; omega)
   cases writes
-  · exact c.readable _ (.inr (.inl held))
+  · exact c.readable _ (.inr held)
   · exact c.writable _ (.inl held)
 
 private theorem pushes_wrapper {auth : Authority} (slots : List (GPR × Nat)) (s : Cpu)

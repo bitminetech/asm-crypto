@@ -3688,7 +3688,7 @@ def evidence(root, build, output, proof=HMAC):
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
             raise ValueError(f"{proof.name} Sail claim audit differs")
-    if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity"}:
+    if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly"}:
         stem = proof.namespace
         frames = [line.removeprefix("FPCR FRAME PASS ").split(":", 1)[0]
                   for line in audit if line.startswith("FPCR FRAME PASS ")]
@@ -3700,6 +3700,9 @@ def evidence(root, build, output, proof=HMAC):
         if proof.name == "kzg-roots-of-unity":
             expected = ["Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR",
                         "Crypto.Kzg.RootsOfUnity.Qualified.ARM64.reference_with_fpcr"]
+        if proof.name == "kzg-blob-to-poly":
+            expected = ["Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR",
+                        "Crypto.Kzg.BlobToPoly.ARM64.preserves_fpcr"]
         if sorted(frames) != sorted(expected):
             raise ValueError(f"{proof.name} requires both ARM64 FPCR frame audits")
     if proof.name == "ed25519-point-mul":

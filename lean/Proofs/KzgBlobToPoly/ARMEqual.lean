@@ -21,6 +21,18 @@ def framedSchedule {base : Word} (c : Invocation base) (env : Environment c)
   FramedSchedule (imageAt base) env.memory modelStep (modelEnvironment env.memory) 0
     ⟨c.cpu, env.fpcr⟩ events ⟨out, env.fpcr⟩
 
+theorem preserves_fpcr {base : Word} {c : Invocation base} (env : Environment c)
+    {events : List InstructionObservation} {out : Crypto.ARM64.CallFrame.State}
+    (run : FramedSchedule (imageAt base) env.memory modelStep (modelEnvironment env.memory)
+      0 ⟨c.cpu, env.fpcr⟩ events out) : out.fpcr = env.fpcr := by
+  have modelFrames : Crypto.Kzg.FrPow.ARM64.HardwareFPCRFrames modelStep := by
+    intro _ _ _ _ actual
+    unfold modelStep at actual
+    cases actual
+    rfl
+  exact Crypto.Kzg.FrPow.ARM64.FramedSchedule.preservesFPCR
+    (advance := modelEnvironment env.memory) modelFrames (fun _ _ => rfl) run
+
 def PinnedNativeResult {base : Word} (c : Invocation base) (out : State) : Prop :=
   Result c out ∧ PinnedResult (inputVector (n := c.n) c.cpu.mem (c.cpu.readReg64 .x0)) (fun i => (readLimbs out.mem (outputAt c i).base).value)
 

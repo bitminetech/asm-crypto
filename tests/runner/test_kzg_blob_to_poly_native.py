@@ -74,8 +74,9 @@ int main(void) {
         const uint64_t errors[] = {n, 0, n / 2, n ? n - 1 : 0};
         for (size_t v = 0; v < (n ? 4u : 1u); ++v) {
             uint64_t bad = errors[v];
-            memset(output - 16, 0xa5, bytes + 16);
-            memset(expected, 0xa5, bytes + 16);
+            for (size_t j = 0; j < bytes + 16; ++j)
+                expected[j] = (uint8_t)((j * 149u) ^ (j >> 8) ^ (n << 2) ^ (v * 31u));
+            memcpy(output - 16, expected, bytes + 16);
             for (uint64_t i = 0; i < n; ++i) {
                 uint8_t *word = input + 32 * i;
                 uint8_t *result = expected + 16 + 32 * i;

@@ -1377,14 +1377,15 @@ crypto_kzg_blob_to_poly(bytes, count, poly) -> status
 
 ### Caller must
 
-- Lend a readable, 8-byte aligned count word for every call.
-- Lend a readable input extent and writable output extent of `32 * count` bytes each. Both extents fit in the address space, and the output base is 8-byte aligned.
+- Lend eight readable bytes at an 8-byte-aligned count address for every call. The count load reads those eight bytes once.
+- Lend a readable input extent and writable output extent of `32 * count` bytes each. Both extents fit in the address space. Align the output base to eight bytes. The input uses byte loads and needs no additional alignment. The initial output bytes are arbitrary.
 - Keep the output extent disjoint from the input array, count word, executable images, constants and callee stack. Keep the stack disjoint from the other loans.
+- Supply a readable and writable stack of the stated transitive size. Align the incoming stack pointer as specified by the core ABI. On x86-64 the incoming return address occupies a separate readable 8-byte slot. ARM64 and RV64 require aligned return links in their link registers.
+- The loader supplies executable wrapper and callee images and readable modulus and radix tables. Their 64-bit data words are 8-byte aligned.
 - Treat the count, input encodings and addresses as public.
 
 ### Function does
 
-- Reads the count word once.
 - Decodes the input encodings in order with `crypto_kzg_fr_from_bytes`, stopping at the first encoding at least as large as the scalar modulus.
 - Writes each decoded scalar in canonical Montgomery form.
 

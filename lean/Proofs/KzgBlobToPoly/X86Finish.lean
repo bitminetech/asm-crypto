@@ -41,7 +41,7 @@ private theorem restored_grants {base : Val} {c : Invocation base} {s : Cpu}
         exact c.readable _ (.inl (.inr ⟨_, fixed, caller_region_contains_offset _ (c.fixedValid _ fixed) offset size⟩))
       · have h : j + 8 ≤ 48 := by omega
         exact region_data _ _ (saved_valid c) false
-          (fun p hp => c.readable p (.inr (.inl (saved_inside c p hp)))) j 8 h)
+          (fun p hp => c.readable p (.inr (saved_inside c p hp))) j 8 h)
   obtain ⟨⟨a, ha, ap⟩, ⟨⟨b, hb, bp⟩, ⟨⟨d, hd, dp⟩, ⟨⟨e, he, ep⟩,
     ⟨⟨f, hf, fp⟩, ⟨⟨g, hg, gp⟩, ⟨⟨h, hh, hp⟩, ⟨⟨i, hi, ip⟩, _⟩⟩⟩⟩⟩⟩⟩⟩ := old
   exact ⟨⟨a, ha, ap⟩, ⟨b, hb, bp⟩, ⟨d, hd, dp⟩, ⟨e, he, ep⟩,
