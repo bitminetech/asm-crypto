@@ -347,22 +347,32 @@ crypto_bls_key_validate(public_key, valid) -> status
 
 ### Caller must
 
-- Keep `valid` apart from `public_key`.
+- Supply 48 readable input bytes and 8 writable output bytes, both aligned to 8 bytes.
+- Keep the output disjoint from the input, the work stack, linked instructions and readable constants. Keep the work stack disjoint from the input, linked instructions and constants.
+- Supply a readable and writable work stack with the listed footprint and the core ABI alignment.
+- Supply a readable return-address slot on x86-64 and an aligned return address in the link register on ARM64 and RV64.
+- Load the linked instructions and readable literals at their bound addresses. RV64 requires the fetch suffixes and borrowed storage in Sail RAM.
+- Establish BMI2 and ADX before entering the accelerated x86-64 archive.
 
 ### Function does
 
-- Writes 1 when the key decompresses to a point of the curve with `crypto_bls_g1_uncompress`, the point is not the point at infinity, and r times the point is the point at infinity; else 0.
+- Calls `crypto_bls_key_validate_point` with an internal stack buffer for the staged point.
+- Writes eight little-endian bytes encoding 1 if the point check succeeds or 0 for any rejection.
+- Returns status 0 in the full ABI return register.
+- Restores the stack pointer and the registers required by the core ABI.
+- Bases the instruction and address trace on the public key and public call addresses.
 
 ### Function never
 
-- Reads more than `public_key`.
-- Writes more than `valid` and its own stack.
+- Reads outside the input, work stack, return storage, linked instructions and constants.
+- Uses the output's previous contents.
+- Writes outside the output and work stack.
 - Keeps a pointer after it returns.
 - Makes an OS call.
 
 ### Limits
 
-- Stack: 2032 bytes on x86-64 (return address included), 2160 bytes on ARM64, 2288 bytes on RISC-V, callees included.
+- Stack: 2,720 bytes on x86-64, including the return address, 2,880 bytes on ARM64 and 3,024 bytes on RV64, including callees.
 
 ### ABI
 
@@ -370,6 +380,11 @@ crypto_bls_key_validate(public_key, valid) -> status
 - Symbol: `crypto_bls_key_validate` (`_crypto_bls_key_validate` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `public_key`, `valid`.
+
+### Reference
+
+- [`G1.keyValidate` in EthLib](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Compress.lean#L152)
+- [Lean reference for the core ABI](../../lean/Reference/BlsKeyValidate.lean)
 
 ## Function `crypto_bls_eth_aggregate_pubkeys`
 
