@@ -10,7 +10,7 @@ open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64
   (DataPermitted execute_append loadWord saveWord load_word_effect save_word_effect)
-open Crypto.X25519.Invert.X86_64 (CopyResult copyPrefix copy_prefix transfer transfer_effect)
+open Crypto.X25519.Invert.X86_64 (CopyResult copyPrefix copyPrefixWith copy_prefix transfer transfer_effect)
 open Crypto.X25519.Mul.X86_64 (writes publicEvents)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.Poly1305.X86_64 (CodeAuthority)
@@ -22,13 +22,13 @@ private theorem static_prefix_pc (s : Cpu) (n : Nat) (live : s.ms = none) :
     (execute (staticPrefix n) s).ms = none ∧
     (execute (staticPrefix n) s).rip = s.rip + BitVec.ofNat 64 (if n = 0 then 0 else 8 * n - 2) := by
   induction n with
-  | zero => exact ⟨live, by simp [staticPrefix, copyPrefix, execute]⟩
+  | zero => exact ⟨live, by simp [staticPrefix, copyPrefix, copyPrefixWith, execute]⟩
   | succ n ih =>
     let before := execute (staticPrefix n) s
     let len := if n = 0 then 3 else 4
     let off := BitVec.ofNat 64 (0 + 8 * n)
     let loaded := step (loadWord .rax .rcx off len) before
-    rw [staticPrefix, copyPrefix, execute_append]
+    rw [staticPrefix, copyPrefix, copyPrefixWith, execute_append]
     change (step (saveWord .rdx off .rax len) loaded).ms = none ∧
       (step (saveWord .rdx off .rax len) loaded).rip = _
     have readEffect := load_word_effect before .rax .rcx off len ih.1

@@ -1,3 +1,4 @@
+import Proofs.X25519Mul.X86Public
 import Proofs.KzgFrInverse.X86Linked
 import Proofs.X25519Invert.X86Fragments
 

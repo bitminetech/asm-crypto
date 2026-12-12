@@ -1,5 +1,5 @@
 import Proofs.BlsFpSqrt.X86Squared
-import Proofs.KzgFrInverse.X86CopyProof
+import Proofs.KzgFrInverse.X86CopySupport
 
 namespace Crypto.BlsFpSqrt.X86_64
 

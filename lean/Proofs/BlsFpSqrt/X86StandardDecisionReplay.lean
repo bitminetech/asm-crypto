@@ -1,5 +1,5 @@
 import Proofs.BlsFpSqrt.X86StandardSquareReplay
-import Proofs.KzgFrInverse.X86CopyProof
+import Proofs.KzgFrInverse.X86CopySupport
 namespace Crypto.BlsFpSqrt.X86_64.Standard
 open X86 Crypto.Baseline
 open Crypto.ChaCha20.X86_64 (execute fromReg)

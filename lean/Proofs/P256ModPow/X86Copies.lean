@@ -67,6 +67,12 @@ theorem copied_effect (s : Cpu) (live : s.ms = none) (apart : CopySeparation s) 
   refine ⟨?_, a.live, fun r away => (a.regs r away).trans (bReg r away)⟩
   unfold copyOne
   rw [a.memory, bMem, bReg .rsp (by decide), initializedMemory]
+  have same (m : Mem) (p : Val) (word : Nat → Val) (n : Nat) :
+      Crypto.X25519.Mul.Standard.X86_64.writes m p word n = writes m p word n := by
+    induction n with
+    | zero => rfl
+    | succ n ih => rw [Crypto.X25519.Mul.Standard.X86_64.writes, writes, ih]
+  rw [same]
   apply writes_congr
   intro i valid
   rw [← bMem]

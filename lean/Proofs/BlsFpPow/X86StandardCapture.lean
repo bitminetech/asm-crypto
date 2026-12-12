@@ -1,7 +1,7 @@
 import Proofs.BlsFpPow.X86StandardProductMemory
 import Proofs.BlsFpPow.X86ADXProductMemory
 import Proofs.Poly1305.X86MacStart
-import Proofs.KzgFrInverse.X86CopyProof
+import Proofs.KzgFrInverse.X86CopySupport
 import Proofs.X25519Invert.X86BoundaryGrants
 
 namespace Crypto.BlsFpPow.X86_64.Standard

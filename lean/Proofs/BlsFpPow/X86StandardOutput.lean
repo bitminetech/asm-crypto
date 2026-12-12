@@ -1,6 +1,5 @@
 import Proofs.BlsFpPow.X86StandardValue
 import Proofs.BlsFpPow.X86ADXValue
-import Proofs.KzgFrInverse.X86ReturnProof
 import Proofs.X25519Invert.X86Platform
 
 namespace Crypto.BlsFpPow.X86_64.Standard

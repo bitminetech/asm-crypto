@@ -1,7 +1,7 @@
 import Proofs.BlsFpInverse.X86Linked
 import Proofs.BlsFpInverse.X86PublicEntry
 import Proofs.BlsFpInverse.X86Tail
-import Proofs.KzgFrInverse.X86ReturnProof
+import Proofs.KzgFrInverse.X86ReturnSupport
 
 namespace Crypto.BlsFpInverse.X86_64
 

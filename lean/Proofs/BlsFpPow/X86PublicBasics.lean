@@ -1,5 +1,5 @@
 import Proofs.BlsFpPow.X86Functional
-import Proofs.KzgFrInverse.X86Public
+import Proofs.KzgFrInverse.X86CopySupport
 
 namespace Crypto.BlsFpPow.X86_64
 

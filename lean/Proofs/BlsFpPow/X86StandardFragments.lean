@@ -1,3 +1,4 @@
+import Proofs.X25519Mul.X86Public
 import Proofs.BlsFpPow.X86StandardLinked
 import Proofs.BlsFpPow.X86MovingCopy
 
