@@ -1432,7 +1432,7 @@ crypto_kzg_validate_g1(bytes, point) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `bytes` | input | `KzgCommitment` |
+| `bytes` | input | 48 compressed commitment or proof bytes |
 | `point` | output | [`G1Point`](bls12-381.md#type-g1point) |
 
 ### Returns
@@ -1442,16 +1442,21 @@ crypto_kzg_validate_g1(bytes, point) -> status
 
 ### Caller must
 
-- Keep `point` apart from `bytes`.
+- Provide 48 readable bytes and 144 writable point bytes with the alignment required by the core ABI and G1 layout.
+- Keep the point and writable stack regions disjoint from the input, linked code and linked constants.
+- Keep the point region disjoint from the writable stack and keep the input stable for the call.
 
 ### Function does
 
-- Writes the point at infinity for 0xC0 followed by 47 zero bytes.
-- Otherwise runs `crypto_bls_key_validate_point`.
+- Writes the native Montgomery Jacobian point `(one, one, zero)` and returns `CRYPTO_OK` for 0xC0 followed by 47 zero bytes.
+- Delegates the other encodings to `crypto_bls_key_validate_point`, preserving its status and point result.
+- Treats all 48 input bytes as public. The caller treats the invocation and returned validity status as public.
 
 ### Function never
 
-- Writes more than `point` and its own stack.
+- Reads outside the input, linked constants and stack.
+- Writes outside the point and stack.
+- Writes any point byte on failure.
 - Makes an OS call.
 
 ### Limits
@@ -1464,6 +1469,16 @@ crypto_kzg_validate_g1(bytes, point) -> status
 - Symbol: `crypto_kzg_validate_g1`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `bytes`, `point`.
+
+### Reference
+
+- [EthLib `validateKzgG1Point`](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Core.lean#L49).
+- [Core layout adapter](../../lean/Reference/KzgValidateG1.lean).
+
+### Test vectors
+
+- The KZG and BLS official and generated production vectors exercise commitment and proof validation through their enclosing operations.
+- [Direct native vectors](../../tests/runner/test_kzg_validate_g1_native.py) cover accepted infinity, finite subgroup points of either sign, invalid encodings, rejection rollback and stack and ABI preservation.
 
 ## Function `crypto_kzg_challenge`
 
