@@ -120,7 +120,7 @@ theorem stage {kind : Product} {base root signature scope} {s : State}
       ∃ tail, events = dispatchTrace kind.slot.stage base s.sp ++ tail ∧
         Replay (Crypto.Ed25519.ScalarMul.ARM64.program (mulBase base)) c.cpu
           Crypto.Ed25519.ScalarMul.ARM64.code tail (Crypto.Ed25519.ScalarMul.ARM64.execute c.cpu) := by
-  obtain ⟨entry, front, frontRun, count, view, held, _, trace⟩ :=
+  obtain ⟨entry, front, frontRun, count, view, held, frontAccess, trace⟩ :=
     dispatch_scheduled kind.slot.stage q.pc q.live q.code q.codeOwned env tick
   have areas := regions kind.slot base root signature s entry q.pc q.sp q.modulus q.output view
   have movedStack := q.stack.transfer (fun p h => (held p (.inr (q.owned.frame p h))).symm)
@@ -163,7 +163,7 @@ theorem stage {kind : Product} {base root signature scope} {s : State}
     cCPU.symm ▸ args.2.1, cCPU.symm ▸ args.2.2.2.2.2.2.1, arithmetic, ?_, cCPU.symm ▸ view, cCPU.symm ▸ held,
     tail, congrArg (· ++ tail) trace, native⟩
   · intro fpcr
-    exact (Schedule.ofLocal frontRun fpcr).append (cCPU ▸ run fpcr)
+    exact (Schedule.ofLocal frontRun frontAccess fpcr).append (cCPU ▸ run fpcr)
   · rw [List.length_append, count]
     omega
   · intro p hp outside
@@ -233,7 +233,7 @@ theorem stage {base root signature scope} {s : State}
       ∃ tail, events = dispatchTrace Slot.add.stage base s.sp ++ tail ∧
         Replay (Crypto.Ed25519.ScalarAdd.ARM64.program (addBase base)) c.cpu
           Crypto.Ed25519.ScalarAdd.ARM64.code tail (Crypto.Ed25519.ScalarAdd.ARM64.execute c.cpu) := by
-  obtain ⟨entry, front, frontRun, count, view, held, _, trace⟩ :=
+  obtain ⟨entry, front, frontRun, count, view, held, frontAccess, trace⟩ :=
     dispatch_scheduled Slot.add.stage q.pc q.live q.code q.codeOwned env tick
   have args := setup .add base signature s entry q.pc q.modulus q.output view
   have areas := regions .add base root signature s entry q.pc q.sp q.modulus q.output view
@@ -281,7 +281,7 @@ theorem stage {base root signature scope} {s : State}
     cCPU.symm ▸ args.2.1, cCPU.symm ▸ args.2.2.2.2.2.2.1, arithmetic, ?_, cCPU.symm ▸ view, cCPU.symm ▸ held,
     tail, congrArg (· ++ tail) trace, native⟩
   · intro fpcr
-    exact (Schedule.ofLocal frontRun fpcr).append (cCPU ▸ run fpcr)
+    exact (Schedule.ofLocal frontRun frontAccess fpcr).append (cCPU ▸ run fpcr)
   · rw [List.length_append, count]
     omega
   · intro p hp outside

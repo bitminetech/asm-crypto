@@ -201,7 +201,7 @@ theorem entry_scheduled {scope : BorrowScope} {base : BitVec 64} {s : State}
   have localRun := replayLocal run (by decide +kernel)
   obtain ⟨out, schedule, projection, same⟩ := localRun.scheduled_owned env
     (fun e seen => entryOwned stack.space text privateStack e (eventsEq ▸ seen)) tick s rfl (fun _ _ => rfl)
-  exact ⟨out, fun fpcr => eventsEq ▸ Schedule.ofLocal schedule fpcr, projection.symm, effect.2.2.2.1 ▸ same⟩
+  exact ⟨out, fun fpcr => eventsEq ▸ Schedule.ofLocal schedule (fun e seen => entryOwned stack.space text privateStack e (eventsEq ▸ seen)) fpcr, projection.symm, effect.2.2.2.1 ▸ same⟩
 
 set_option maxRecDepth 10000 in
 theorem entered_saved_slots {scope : BorrowScope} {s out : State}

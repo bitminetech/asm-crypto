@@ -210,7 +210,7 @@ theorem return_scheduled {root s : State} {base scope} (q : ReturnInput base roo
     rw [← projection_read64 out, ← cpu, projection_read64]
   have heldOut (i : Fin 32) := q.outputOwned _
     (caller_region_contains_offset _ q.destination i.val (by change i.val < 64; have := i.isLt; omega))
-  refine ⟨out, fun fpcr => same ▸ Schedule.ofLocal run fpcr,
+  refine ⟨out, fun fpcr => same ▸ Schedule.ofLocal run (fun e h => returnOwnership q e (same ▸ h)) fpcr,
     ⟨(congrArg State.sp cpu).symm.trans abi.1.stack, (congrArg State.pc cpu).symm.trans abi.1.link,
       fun i => (reg _).trans (abi.1.regs i), (reg _).trans abi.1.status, (congrArg State.status cpu).symm.trans abi.1.live⟩,
     ?_, ?_, ?_, returnOwnership q⟩

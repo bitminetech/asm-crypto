@@ -94,12 +94,14 @@ private theorem native {base : Word} (call : Invocation base)
     (exclusive : ∀ p, (scopeAt base call.cpu).exclusive p → scope.exclusive p)
     (env : BorrowEnvironment scope (fun _ => True)) (tick : Nat) :
     ∃ out, LinkedSchedule (Text.program base) env tick call.cpu (wholeEvents call.cpu) out ∧
-      Result call out ∧ (∀ p, scope.protected p → ¬(scopeAt base call.cpu).exclusive p → out.mem.cells p = call.cpu.mem.cells p) := by
+      Result call out ∧ (∀ p, scope.protected p → ¬(scopeAt base call.cpu).exclusive p → out.mem.cells p = call.cpu.mem.cells p) ∧
+      (∀ e ∈ wholeEvents call.cpu, CallAccess scope (observedAccessEvent e)) := by
   obtain ⟨out, run, value, access⟩ := call.scheduled_ambient (childEnvironment inside exclusive env tick)
   have lifted : LinkedSchedule (Text.program base) env tick call.cpu (wholeEvents call.cpu) out := by
     simpa only [Nat.add_zero] using liftLinked inside exclusive env tick run
   exact ⟨out, lifted, value, fun p held outside =>
-    linkedKeepsCell lifted _ (fun e hit a => (access e hit).2.1 a) p held outside⟩
+    linkedKeepsCell lifted _ (fun e hit a => (access e hit).2.1 a) p held outside,
+    fun e hit => liftCallAccess inside exclusive (access e hit)⟩
 
 def writes (slot : Slot) (root : Word) (p : Word) : Prop :=
   (regionSlice (localFrame root) 992 224).Contains p ∨
@@ -135,9 +137,9 @@ theorem stage_pair {slot base rootL rootR scopeL scopeR s t}
       (∀ p, scopeR.protected p → ¬writes slot rootR p → outR.mem.cells p = t.mem.cells p) ∧
       CPUProjection a.cpu = CPUProjection (childEntry slot.stage s) ∧
       CPUProjection b.cpu = CPUProjection (childEntry slot.stage t) := by
-  obtain ⟨entryL, frontL, runL, count, viewL, heldL, _, traceL⟩ :=
+  obtain ⟨entryL, frontL, runL, count, viewL, heldL, accessL, traceL⟩ :=
     dispatch_scheduled slot.stage left.pc left.live left.code left.codeOwned envL tick
-  obtain ⟨entryR, frontR, runR, _, viewR, heldR, _, traceR⟩ :=
+  obtain ⟨entryR, frontR, runR, _, viewR, heldR, accessR, traceR⟩ :=
     dispatch_scheduled slot.stage right.pc right.live right.code right.codeOwned envR tick
   have same : frontL = frontR := by rw [traceL, traceR, sameStack]
   let a := argument left entryL viewL heldL
@@ -153,17 +155,17 @@ theorem stage_pair {slot base rootL rootR scopeL scopeR s t}
       rw [outputL, outputR, sp]
   obtain ⟨insideL, ownL⟩ := argumentScope left entryL viewL heldL
   obtain ⟨insideR, ownR⟩ := argumentScope right entryR viewR heldR
-  obtain ⟨outL, childL, valueL, frameL⟩ := native a insideL ownL envL (tick + frontL.length)
-  obtain ⟨outR, childR, valueR, frameR⟩ := native b insideR ownR envR (tick + frontR.length)
-  rw [← whole_events_public a b pub] at childR
+  obtain ⟨outL, childL, valueL, frameL, childAccessL⟩ := native a insideL ownL envL (tick + frontL.length)
+  obtain ⟨outR, childR, valueR, frameR, childAccessR⟩ := native b insideR ownR envR (tick + frontR.length)
+  rw [← whole_events_public a b pub] at childR childAccessR
   refine ⟨outL, outR, frontL ++ wholeEvents a.cpu, a, b, ?_, ?_, ?_,
     sourceBytes left viewL heldL, sourceBytes right viewR heldR, outputL, outputR,
     valueL.pc.trans linkL, valueR.pc.trans linkR, valueL, valueR, ?_, ?_, viewL, viewR⟩
   · intro fpcr
-    exact (Schedule.ofLocal runL fpcr).append (Schedule.ofLocal childL fpcr)
+    exact (Schedule.ofLocal runL accessL fpcr).append (Schedule.ofLocal childL childAccessL fpcr)
   · intro fpcr
     rw [same]
-    exact (Schedule.ofLocal runR fpcr).append (Schedule.ofLocal childR fpcr)
+    exact (Schedule.ofLocal runR accessR fpcr).append (Schedule.ofLocal childR childAccessR fpcr)
   · rw [List.length_append, count, whole_event_count]
     cases slot <;> decide
   · exact fun p owned outside => (frameL p owned (fun hit => outside (writesOfChild left viewL p hit))).trans (heldL p owned).symm

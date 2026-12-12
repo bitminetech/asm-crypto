@@ -79,12 +79,14 @@ private theorem promote {base : BitVec 64} {child parent : BorrowScope}
 
 private theorem toSignerSchedule {base : BitVec 64} {scope : BorrowScope}
     {env : BorrowEnvironment scope (fun _ => True)} {tick s out events}
-    (run : NativePath base env tick s events out) (fpcr : BitVec 32) :
+    (run : NativePath base env tick s events out)
+    (rights : ∀ e ∈ events, CallAccess scope (observedAccessEvent e)) (fpcr : BitVec 32) :
     Schedule env tick ⟨s, fpcr⟩ events ⟨out, fpcr⟩ := by
   induction run with
   | nil => exact .done _ _
   | step _ allowed _ live fetched global safe _ ih =>
-    exact .step (.inl allowed) live fetched global safe ih
+    exact .step (.inl allowed) live fetched global (rights _ List.mem_cons_self) safe
+      (ih (fun e h => rights e (List.mem_cons_of_mem _ h)))
 
 open Crypto.Ed25519.PointEncode.ARM64 (outputRegion)
 open Crypto.Ed25519.FePow.ARM64 (fieldAt field_eq_of_cells)
@@ -116,7 +118,7 @@ private theorem rebaseValue {base : BitVec 64} (c : Invocation base) {scope : Bo
     intro p held outside
     exact run.keepsCells (borrow base c.cpu).exclusive
       (fun e hit q writes => (access e hit).2.1 q writes) p held outside
-  exact ⟨actual, toSignerSchedule run, ⟨output.trans result.encoding, (regs _).trans result.status,
+  exact ⟨actual, toSignerSchedule run grants, ⟨output.trans result.encoding, (regs _).trans result.status,
     (congrArg State.status cpu).symm.trans result.live, (congrArg State.pc cpu).symm.trans result.returns,
     abi, abi.stack, fun i => (regs _).trans (result.saved i), fun p h => frame p (owned.protectedBytes p h)⟩, frame⟩
 

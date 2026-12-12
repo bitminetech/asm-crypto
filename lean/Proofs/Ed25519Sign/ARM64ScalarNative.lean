@@ -25,7 +25,8 @@ private theorem liftScalar {image : Program} {parent child : BorrowScope}
     obtain ⟨next, keeps⟩ := ih (fun e h => rights e (List.mem_cons_of_mem _ h))
     refine ⟨?_, ?_⟩
     · intro fpcr
-      exact .step (.inl (.localStep allowed)) live fetched globals safe
+      exact .step (.inl (.localStep allowed)) live fetched globals
+        (liftCallAccess inside exclusive owned) safe
         (by simpa only [Nat.add_assoc] using next fpcr)
     · intro p parentHeld outside
       have bounded : WritesInside child op ready := by
@@ -34,12 +35,6 @@ private theorem liftScalar {image : Program} {parent child : BorrowScope}
       exact (keeps p parentHeld outside).trans
         ((operation_frame child op ready (.localStep allowed) bounded p outside).trans
           (env.cells (tick + now) s trivial p parentHeld).symm)
-
-private theorem liftAccess {parent child : BorrowScope}
-    (inside : ∀ p, child.protected p → parent.protected p)
-    (exclusive : ∀ p, child.exclusive p → parent.exclusive p)
-    {access : AccessEvent} (rights : CallAccess child access) : CallAccess parent access :=
-  ⟨fun p h => inside p (rights.1 p h), fun p h => exclusive p (rights.2.1 p h), rights.2.2⟩
 
 namespace ProductNative
 
@@ -63,7 +58,7 @@ theorem scheduled {base : Word} (c : Invocation base) {parent : BorrowScope}
     certified (base := base) c (childEnvironment inside exclusive env tick)
   obtain ⟨schedule, frame⟩ := liftScalar inside exclusive env tick path rights
   refine ⟨out, events, by simpa only [Nat.add_zero] using schedule, bound, result, frame,
-    (fun e h => liftAccess inside exclusive (rights e h)), ?_⟩
+    (fun e h => liftCallAccess inside exclusive (rights e h)), ?_⟩
   exact native
 
 end ProductNative
@@ -90,7 +85,7 @@ theorem scheduled {base : Word} (c : Invocation 136 base) {parent : BorrowScope}
     certified (base := base) c (childEnvironment inside exclusive env tick)
   obtain ⟨schedule, frame⟩ := liftScalar inside exclusive env tick path rights
   refine ⟨out, events, by simpa only [Nat.add_zero] using schedule, bound, result, frame,
-    (fun e h => liftAccess inside exclusive (rights e h)), ?_⟩
+    (fun e h => liftCallAccess inside exclusive (rights e h)), ?_⟩
   exact native
 
 end AdditionNative

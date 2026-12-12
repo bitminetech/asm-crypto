@@ -57,7 +57,7 @@ private theorem lift {base : Word} (c : Invocation base) {scope : BorrowScope}
     exact viewScalar _ _ _
   have preserved : ∀ p, scope.protected p → ¬(borrow base c.cpu).exclusive p →
       out.mem.cells p = c.cpu.mem.cells p := fun p h untouched => (cells p h).symm.trans (outside p untouched)
-  refine ⟨out, fun fpcr => Schedule.ofLocal scheduled fpcr, ⟨?_, ⟨?_, ?_, abi.stack, ?_, ?_⟩, abi,
+  refine ⟨out, fun fpcr => Schedule.ofLocal scheduled promoted fpcr, ⟨?_, ⟨?_, ?_, abi.stack, ?_, ?_⟩, abi,
     fun p h => preserved p (owned.protectedBytes p h)⟩, preserved⟩
   · have h (p q : _) (r : _) (valid : Crypto.Ed25519.PointEncode.WellFormed q) :
         Crypto.Ed25519.PointMul.Result p q r valid → ∀ newValid, Crypto.Ed25519.PointMul.Result p q r newValid :=
@@ -242,9 +242,9 @@ theorem stage_pair {slot base rootL rootR scopeL scopeR s t}
         Crypto.Ed25519.PublicKey.basePointBytes (pointAt outL (s.sp + 352#64)) Crypto.Ed25519.PublicKey.basePointBytes_formed ∧
       Crypto.Ed25519.PointMul.Result (blockAt t.mem (t.sp + BitVec.ofNat 64 slot.scalar))
         Crypto.Ed25519.PublicKey.basePointBytes (pointAt outR (t.sp + 352#64)) Crypto.Ed25519.PublicKey.basePointBytes_formed := by
-  obtain ⟨entryL, setupL, runL, steps, viewL, heldL, _, traceL⟩ :=
+  obtain ⟨entryL, setupL, runL, steps, viewL, heldL, accessL, traceL⟩ :=
     dispatch_scheduled slot.stage left.pc left.live left.code left.codeOwned envL tick
-  obtain ⟨entryR, setupR, runR, _, viewR, heldR, _, traceR⟩ :=
+  obtain ⟨entryR, setupR, runR, _, viewR, heldR, accessR, traceR⟩ :=
     dispatch_scheduled slot.stage right.pc right.live right.code right.codeOwned envR tick
   have same : setupL = setupR := by rw [traceL, traceR, sameStack]
   let a := argument left entryL viewL heldL
@@ -266,10 +266,10 @@ theorem stage_pair {slot base rootL rootR scopeL scopeR s t}
   refine ⟨outL, outR, setupL ++ childEvents, a, b, ?_, ?_, ?_, scalarL, scalarR, outputL, outputR,
     valueL.returns.pc.trans returnL, valueR.returns.pc.trans returnR, valueL, valueR, ?_, ?_, viewL, viewR, valueAt left viewL heldL valueL, valueAt right viewR heldR valueR⟩
   · intro fpcr
-    exact (Schedule.ofLocal runL fpcr).append (childL fpcr)
+    exact (Schedule.ofLocal runL accessL fpcr).append (childL fpcr)
   · intro fpcr
     rw [same]
-    exact (Schedule.ofLocal runR fpcr).append (by simpa only [← same] using childR fpcr)
+    exact (Schedule.ofLocal runR accessR fpcr).append (by simpa only [← same] using childR fpcr)
   · rw [List.length_append, steps]
     cases slot <;> change 4 + childEvents.length ≤ 847705 <;> omega
   · exact fun p owned outside => (frameL p owned (fun hit => outside (writesOfChild left viewL p hit))).trans (heldL p owned).symm

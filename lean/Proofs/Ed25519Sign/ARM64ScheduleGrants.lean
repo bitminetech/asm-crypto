@@ -35,7 +35,7 @@ theorem Schedule.keepsGrants {scope : BorrowScope} {env : BorrowEnvironment scop
     (before.cpu.mem.canRead p 1 = true → after.cpu.mem.canRead p 1 = true) := by
   induction path with
   | done => exact ⟨rfl, id⟩
-  | @step now s out image i events allowed live fetched globals safe tail ih =>
+  | @step now s out image i events allowed live fetched globals rights safe tail ih =>
     let ready := env.advance now s.cpu
     have cell : ready.mem.cells p = s.cpu.mem.cells p := (env.cells now s.cpu trivial p held).symm
     have perm : ready.mem.perm p = s.cpu.mem.perm p := by simp only [Memory.perm, cell]

@@ -147,9 +147,9 @@ theorem hash_stage_scheduled_pair {slot profile base rootL rootR scopeL scopeR s
       (∀ fpcr, Schedule envR tick ⟨t, fpcr⟩ events ⟨outR, fpcr⟩) ∧
       events.length ≤ (stageSetup slot.stage).length + 1 + (18000 * left.message.bytes.size + 1221171) ∧
       HashStageResult left outL ∧ HashStageResult right outR := by
-  obtain ⟨entryL, setupL, runL, steps, viewL, heldL, _, traceL⟩ :=
+  obtain ⟨entryL, setupL, runL, steps, viewL, heldL, accessL, traceL⟩ :=
     dispatch_scheduled slot.stage left.pc left.live left.signText left.signOwned envL tick
-  obtain ⟨entryR, setupR, runR, _, viewR, heldR, _, traceR⟩ :=
+  obtain ⟨entryR, setupR, runR, _, viewR, heldR, accessR, traceR⟩ :=
     dispatch_scheduled slot.stage right.pc right.live right.signText right.signOwned envR tick
   have same : setupL = setupR := by rw [traceL, traceR, sameStack]
   let a := closingFromActual left entryL viewL heldL
@@ -158,17 +158,17 @@ theorem hash_stage_scheduled_pair {slot profile base rootL rootR scopeL scopeR s
   have spR := hash_scope_inside slot b right.pc right.sp right.stack.space viewR rfl right.footprint
   have agreement := hash_stage_public slot left.pc right.pc sameStack messagePointer
     a b viewL viewR rfl rfl offset count
-  obtain ⟨outL, outR, child, childL, childR, work, resultL, resultR, frameL, frameR⟩ :=
+  obtain ⟨outL, outR, child, childL, childR, work, resultL, resultR, frameL, frameR, childAccessL, childAccessR⟩ :=
     scheduled_hash_pair a b agreement spL.1 spR.1 spL.2 spR.2 envL envR (tick + setupL.length)
   have work' : child.length ≤ 18000 * left.message.bytes.size + 1221171 := work
   refine ⟨outL, outR, setupL ++ child, ?_, ?_, ?_,
     hashStageResult left entryL viewL heldL outL resultL frameL,
     hashStageResult right entryR viewR heldR outR resultR frameR⟩
   · intro fpcr
-    exact (Schedule.ofLocal runL fpcr).append (Schedule.ofChild (childL fpcr))
+    exact (Schedule.ofLocal runL accessL fpcr).append (Schedule.ofChild (childL fpcr) childAccessL)
   · intro fpcr
     rw [same]
-    exact (Schedule.ofLocal runR fpcr).append (Schedule.ofChild (by simpa only [← same] using childR fpcr))
+    exact (Schedule.ofLocal runR accessR fpcr).append (Schedule.ofChild (by simpa only [← same] using childR fpcr) (by simpa only [← same] using childAccessR))
   · rw [List.length_append, steps]
     omega
 

@@ -40,8 +40,10 @@ theorem scheduled_pair {profile : LinkProfile} {base : Word} (left right : Invoc
     simpa only [Nat.add_zero] using liftSchedule insideL exclusiveL envL tick (runL fpcr)
   have rightFramed (fpcr : BitVec 32) : FramedSchedule envR tick ⟨right.cpu, fpcr⟩ events ⟨outR, fpcr⟩ := by
     simpa only [Nat.add_zero] using liftSchedule insideR exclusiveR envR tick (runR fpcr)
-  refine ⟨outL, outR, events, fun fpcr => Schedule.ofChild (leftFramed fpcr),
-    fun fpcr => Schedule.ofChild (rightFramed fpcr), count, valueL, valueR, ?_, ?_, platformL, platformR⟩
+  refine ⟨outL, outR, events, fun fpcr => Schedule.ofChild (leftFramed fpcr) fun e seen =>
+      liftCallAccess insideL exclusiveL (traceL.borrowed_accesses (left.memory.scoped left.layout left.cpu.mem) e seen),
+    fun fpcr => Schedule.ofChild (rightFramed fpcr) fun e seen =>
+      liftCallAccess insideR exclusiveR (traceR.borrowed_accesses (right.memory.scoped right.layout right.cpu.mem) e seen), count, valueL, valueR, ?_, ?_, platformL, platformR⟩
   · intro p held outside
     apply framedPreservesCell (leftFramed 0) valueL.abi.live p held
     intro e seen write
@@ -192,9 +194,9 @@ theorem stage_pair {profile base rootL rootR scopeL scopeR s t}
       CPUProjection a.cpu = CPUProjection (childEntry .expand s) ∧
       CPUProjection b.cpu = CPUProjection (childEntry .expand t) ∧
       NativeABIFields s outL ∧ NativeABIFields t outR := by
-  obtain ⟨entryL, setupL, runL, steps, viewL, cellsL, _, traceL⟩ :=
+  obtain ⟨entryL, setupL, runL, steps, viewL, cellsL, accessL, traceL⟩ :=
     dispatch_scheduled .expand left.pc left.live left.text left.textOwned envL tick
-  obtain ⟨entryR, setupR, runR, _, viewR, cellsR, _, traceR⟩ :=
+  obtain ⟨entryR, setupR, runR, _, viewR, cellsR, accessR, traceR⟩ :=
     dispatch_scheduled .expand right.pc right.live right.text right.textOwned envR tick
   have same : setupL = setupR := by rw [traceL, traceR, sameStack]
   let a := argument left entryL viewL cellsL
@@ -216,10 +218,10 @@ theorem stage_pair {profile base rootL rootR scopeL scopeR s t}
     platformCompose (platformCompose (dispatchPlatform .expand s) (platformFromProjection viewL)) platformL,
     platformCompose (platformCompose (dispatchPlatform .expand t) (platformFromProjection viewR)) platformR⟩
   · intro fpcr
-    exact (Schedule.ofLocal runL fpcr).append (childL fpcr)
+    exact (Schedule.ofLocal runL accessL fpcr).append (childL fpcr)
   · intro fpcr
     rw [same]
-    exact (Schedule.ofLocal runR fpcr).append (by simpa only [← same] using childR fpcr)
+    exact (Schedule.ofLocal runR accessR fpcr).append (by simpa only [← same] using childR fpcr)
   · rw [List.length_append, steps]
     change 6 + child.length ≤ 35399
     omega

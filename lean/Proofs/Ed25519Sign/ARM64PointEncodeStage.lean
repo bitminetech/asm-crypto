@@ -152,9 +152,9 @@ theorem stage_pair {slot base rootL rootR scopeL scopeR s t}
       (∀ p, scopeR.protected p → ¬writes slot rootR p → outR.mem.cells p = t.mem.cells p) ∧
       CPUProjection a.cpu = CPUProjection (childEntry slot.stage s) ∧
       CPUProjection b.cpu = CPUProjection (childEntry slot.stage t) := by
-  obtain ⟨entryL, frontL, runL, count, viewL, heldL, _, traceL⟩ :=
+  obtain ⟨entryL, frontL, runL, count, viewL, heldL, accessL, traceL⟩ :=
     dispatch_scheduled slot.stage left.pc left.live left.code left.codeOwned envL tick
-  obtain ⟨entryR, frontR, runR, _, viewR, heldR, _, traceR⟩ :=
+  obtain ⟨entryR, frontR, runR, _, viewR, heldR, accessR, traceR⟩ :=
     dispatch_scheduled slot.stage right.pc right.live right.code right.codeOwned envR tick
   have same : frontL = frontR := by rw [traceL, traceR, sameStack]
   let a := argument left entryL viewL heldL
@@ -176,10 +176,10 @@ theorem stage_pair {slot base rootL rootR scopeL scopeR s t}
     point_kept right viewR heldR, outputL, outputR, valueL.returns.trans linkL, valueR.returns.trans linkR,
     valueL, valueR, ?_, ?_, viewL, viewR⟩
   · intro fpcr
-    exact (Schedule.ofLocal runL fpcr).append (childL fpcr)
+    exact (Schedule.ofLocal runL accessL fpcr).append (childL fpcr)
   · intro fpcr
     rw [same]
-    exact (Schedule.ofLocal runR fpcr).append (by simpa only [← same] using childR fpcr)
+    exact (Schedule.ofLocal runR accessR fpcr).append (by simpa only [← same] using childR fpcr)
   · rw [List.length_append, count]
     cases slot <;> change 3 + tail.length ≤ instructionBound + 3 <;> omega
   · exact fun p owned outside => (frameL p owned (fun hit => outside (writesOfChild left viewL p hit))).trans (heldL p owned).symm

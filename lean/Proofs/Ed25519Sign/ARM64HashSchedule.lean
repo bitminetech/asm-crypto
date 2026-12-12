@@ -80,20 +80,28 @@ theorem scheduled_hash_pair {profile base} (left right : ClosingCall profile bas
       Crypto.Ed25519.Hash.ARM64.ScheduledResult left endL ∧
       Crypto.Ed25519.Hash.ARM64.ScheduledResult right endR ∧
       (∀ p, scopeL.protected p → ¬(hashScope left).exclusive p → endL.mem.cells p = left.cpu.mem.cells p) ∧
-      (∀ p, scopeR.protected p → ¬(hashScope right).exclusive p → endR.mem.cells p = right.cpu.mem.cells p) := by
+      (∀ p, scopeR.protected p → ¬(hashScope right).exclusive p → endR.mem.cells p = right.cpu.mem.cells p) ∧
+      (∀ e ∈ events, CallAccess scopeL (observedAccessEvent e)) ∧
+      (∀ e ∈ events, CallAccess scopeR (observedAccessEvent e)) := by
   obtain ⟨endL, endR, events, runL, runR, work, valueL, valueR, accessL, accessR⟩ := scheduledHash_matched
     left right agreement (childEnvironment insideL exclusiveL envL tick) (childEnvironment insideR exclusiveR envR tick)
   have liftedL (fpcr : BitVec 32) : FramedSchedule envL tick ⟨left.cpu, fpcr⟩ events ⟨endL, fpcr⟩ := by
     simpa only [Nat.add_zero] using liftSchedule insideL exclusiveL envL tick (runL fpcr)
   have liftedR (fpcr : BitVec 32) : FramedSchedule envR tick ⟨right.cpu, fpcr⟩ events ⟨endR, fpcr⟩ := by
     simpa only [Nat.add_zero] using liftSchedule insideR exclusiveR envR tick (runR fpcr)
-  refine ⟨endL, endR, events, liftedL, liftedR, work, valueL, valueR, ?_, ?_⟩
+  refine ⟨endL, endR, events, liftedL, liftedR, work, valueL, valueR, ?_, ?_, ?_, ?_⟩
   · intro p held outside
     exact framedPreservesCell (liftedL 0) valueL.abi.live p held
       (fun e reached write => outside ((accessL e reached).2.1 p write))
   · intro p held outside
     exact framedPreservesCell (liftedR 0) valueR.abi.live p held
       (fun e reached write => outside ((accessR e reached).2.1 p write))
+  · intro e member
+    obtain ⟨reads, writes, releases, protections⟩ := accessL e member
+    exact ⟨fun p h => insideL p (reads p h), fun p h => exclusiveL p (writes p h), releases, protections⟩
+  · intro e member
+    obtain ⟨reads, writes, releases, protections⟩ := accessR e member
+    exact ⟨fun p h => insideR p (reads p h), fun p h => exclusiveR p (writes p h), releases, protections⟩
 
 theorem hash_stage_public (slot : HashSlot) {profile base} {s t : State}
     (pcS : s.pc = base + BitVec.ofNat 64 (stageStart slot.stage))
