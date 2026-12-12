@@ -28,17 +28,10 @@ theorem EntryInput.dispatchMultiply {profile base scope initial}
     Replay scope s (dispatchTrace slot.stage base (s.regs.get .rsp)) (childEntry slot.stage s) ∧
       (childEntry slot.stage s).mem.readSize .q ((childEntry slot.stage s).regs.get .rsp) =
         base + BitVec.ofNat 64 (stageSite slot.stage + 5) := by
-  have root : loaded image base s := by
-    intro j fits
-    have there := caller_region_contains_offset _ c.rootValid j fits
-    exact (congrArg UInt8.ofBitVec (front.frame _ (c.sharedStable _ (c.rootOwned _ there)))).trans (c.rootImage j fits)
   have target : canonical (address base) = true := c.canonical _ (.inl (text.owned _ (.inl
     ⟨0, by decide +kernel, (BitVec.add_zero _).symm⟩)))
-  have loc : base + BitVec.ofNat 64 (stageTarget slot.stage) = address base := by cases slot <;> rfl
-  have d := dispatch_replay slot.stage pc live root c.ownsText (fun j fits => by
-    rw [stack, BitVec.sub_sub]
-    exact c.frameOwned _ (c.frameOffset 1168 8 j (by decide) fits)) (loc.symm ▸ target)
-  exact ⟨d.1, d.2.2.2.1⟩
+  have loc : childBase base slot.stage = address base := by cases slot <;> rfl
+  exact c.runDispatch slot.stage front stack pc live (loc.symm ▸ target)
 
 structure Completed {base : Val} (slot : Slot) (parent before after : Cpu) (c : Call (address base)) : Prop where
   result : SerialResult c after

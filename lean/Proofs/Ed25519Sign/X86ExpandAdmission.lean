@@ -101,6 +101,39 @@ theorem localEntry {profile base scope s} (c : EntryInput profile base scope s) 
   have inside := c.frameOffset 1664 48 j (by decide) fits
   exact ⟨c.canonical _ (.inr (c.frameOwned _ inside)), c.frameOwned _ inside, c.writeFrame _ inside⟩
 
+theorem runDispatch {profile base scope initial s} (c : EntryInput profile base scope initial)
+    (stage : Stage) {events} (front : Replay scope initial events s)
+    (stack : s.regs.get .rsp = initial.regs.get .rsp - 536#64)
+    (pc : s.rip = base + BitVec.ofNat 64 (stageStart stage)) (live : s.ms = none)
+    (target : X86.canonical (childBase base stage) = true) :
+    Replay scope s (dispatchTrace stage base (s.regs.get .rsp)) (childEntry stage s) ∧
+      (childEntry stage s).mem.readSize .q ((childEntry stage s).regs.get .rsp) =
+        base + BitVec.ofNat 64 (stageSite stage + 5) := by
+  have root : loaded image base s := by
+    intro j fits
+    have there := caller_region_contains_offset _ c.rootValid j fits
+    exact (congrArg UInt8.ofBitVec (front.frame _ (c.sharedStable _ (c.rootOwned _ there)))).trans (c.rootImage j fits)
+  have d := dispatch_replay stage pc live root c.ownsText (fun j fits => by
+    rw [stack, BitVec.sub_sub]
+    exact c.frameOwned _ (c.frameOffset 1168 8 j (by decide) fits)) target
+  exact ⟨d.1, d.2.2.2.1⟩
+
+theorem dispatchKeeps {profile base scope initial s} (c : EntryInput profile base scope initial)
+    (stage : Stage) (stack : s.regs.get .rsp = initial.regs.get .rsp - 536#64)
+    (pc : s.rip = base + BitVec.ofNat 64 (stageStart stage)) (live : s.ms = none)
+    (target : X86.canonical (childBase base stage) = true) (p : Val)
+    (outside : ¬(regionSlice (frame initial) 1168 8).Contains p) :
+    (childEntry stage s).mem.read p = s.mem.read p := by
+  apply child_dispatch_frame stage base s pc live target
+  rw [stack, BitVec.sub_sub]
+  have valid := regionSlice_valid (frame initial) 1168 8 c.frameValid (by change 1176 ≤ 1712; decide)
+  have pos : regionSlice (frame initial) 1168 8 =
+      ⟨initial.regs.get .rsp - (536#64 + 8#64), 8⟩ :=
+    stackRegion_slice _ 1712 1168 8 (by decide)
+  have gap := Crypto.ARM64.Imported.caller_outside_delta _ valid p outside
+  rw [pos] at gap
+  exact gap
+
 theorem localDispatch {profile base scope s} (c : EntryInput profile base scope s) {events}
     (p : Replay scope s events (entered s)) :
     Replay scope (entered s) (dispatchTrace .expand base ((entered s).regs.get .rsp))

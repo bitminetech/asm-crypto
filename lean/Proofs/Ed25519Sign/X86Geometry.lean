@@ -117,6 +117,14 @@ theorem child_dispatch_model (stage : Stage) (base : Val) (s : Cpu)
   simp (config := {decide := true}) [Cpu.push, Cpu.setRip, Cpu.setReg, Cpu.writeMem, stack, memory,
     site, BitVec.ofNat_add, BitVec.add_assoc]
 
+theorem child_dispatch_frame (stage : Stage) (base : Val) (s : Cpu)
+    (pc : s.rip = base + BitVec.ofNat 64 (stageStart stage)) (live : s.ms = none)
+    (target : canonical (childBase base stage) = true) (p : Val)
+    (outside : 8 ≤ (p - (s.regs.get .rsp - 8#64)).toNat) :
+    (childEntry stage s).mem.read p = s.mem.read p := by
+  rw [child_dispatch_model stage base s pc live target]
+  exact Crypto.HMACSHA256.X86_64.store64_outside _ _ _ _ outside
+
 #print axioms child_dispatch_model
 #print axioms expand_child_effect
 #print axioms sha_from_expand
