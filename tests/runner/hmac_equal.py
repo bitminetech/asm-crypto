@@ -628,6 +628,23 @@ SHA512_ONE_SHOT = KeccakProof(
 )
 
 
+def check_ed25519_expand_artifacts(build, nm, root):
+    from check_ed25519_expand_linked_images import check
+    artifacts = check(build, nm, root)
+    expected = set(KECCAK.claims)
+    if set(artifacts) != expected:
+        raise ValueError("Ed25519 Expand requires seven baseline and six accelerated images")
+    return json.loads(json.dumps(artifacts))
+
+
+ED25519_EXPAND = KeccakProof(
+    "ed25519-expand", "Ed25519.Expand", "docs/reference/ed25519.md",
+    ("crypto_ed25519_expand",), check_ed25519_expand_artifacts, KECCAK.targets,
+    module="Ed25519Expand.AllEqual", review_name="ed25519-expand",
+    result_functions=ED25519_FE_ADD.result_functions,
+)
+
+
 def check_ed25519_scalar_mul_artifacts(build, nm, root):
     from check_ed25519_scalar_mul_linked_images import check
     artifacts = check(build, nm, root)
@@ -2532,6 +2549,8 @@ KZG_BIT_REVERSAL = Proof(
 
 
 def expected_statement(proof=HMAC):
+    if proof.name == "ed25519-expand":
+        return (ROOT / "tests/runner/lean/ExpectedEd25519Expand.lean").read_text()
     if proof.name == "x25519":
         return (ROOT / "tests/runner/lean/ExpectedX25519.lean").read_text()
     if proof.name == "x25519-invert":
@@ -3000,7 +3019,35 @@ def validate_fr_digest_requirements(root, proof):
         raise ValueError("Fr digest proof scope differs")
 
 
+def validate_ed25519_expand_requirements(root, proof):
+    path = root / proof.documentation
+    doc = path.read_text(encoding="utf-8")
+    title = "## Function `crypto_ed25519_expand`\n"
+    if doc.count(title) != 1:
+        raise ValueError("expected one Ed25519 Expand contract")
+    section = doc.split(title, 1)[1].split("\n## ", 1)[0]
+    abi = section.split("### ABI\n", 1)[1].split("\n### ", 1)[0].splitlines()
+    if "- Role: L0." not in abi or "- Symbol: `crypto_ed25519_expand`." not in abi:
+        raise ValueError("Ed25519 Expand ABI documentation differs")
+    scope = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_expand_equal"]
+    claims = {target: {"profile": binding["abi"], "theorems": binding["theorems"]}
+              for target, binding in scope["targets"].items()}
+    if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedEd25519Expand.lean":
+        raise ValueError("Ed25519 Expand proof scope differs")
+    if scope["targets"]["linux-riscv64"].get("compressed_return_fetch_suffix_hex") != "1300":
+        raise ValueError("Ed25519 Expand RV64 return fetch parcel differs")
+    from check_ed25519_expand_linked_images import SHA_CALL_DELTAS
+    for target, binding in scope["targets"].items():
+        if target.startswith("windows-"):
+            isa = target.removeprefix("windows-").removesuffix("-sha")
+            profile = "windows-sha" if target.endswith("-sha") else "windows"
+            if binding.get("sha512_call_delta") != SHA_CALL_DELTAS[(isa, profile)]:
+                raise ValueError(f"{target}: Ed25519 Expand SHA-512 call delta differs")
+
+
 def manifest(root, proof=HMAC):
+    if proof.name == "ed25519-expand":
+        validate_ed25519_expand_requirements(root, proof)
     if proof.name == "kzg-fr-canonical":
         validate_canonical_requirements(root, proof)
     if proof.name == "kzg-fr-to-bytes":
@@ -3026,7 +3073,7 @@ def manifest(root, proof=HMAC):
         **({"ethlib": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
            if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-update"} else {}),
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul"} else {}),
+           if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-expand"} else {}),
     }
 
 
@@ -3203,29 +3250,122 @@ def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof):
             raise ValueError("KZG scalar supporting evidence differs from independent fresh checks")
 
 
+EXPAND_BRIDGE_CLAIMS = (
+    "Crypto.Ed25519.Expand.sha512_seed",
+    "Crypto.Ed25519.Expand.rfc_agrees",
+)
+
+
+def expand_bridge_checks(root):
+    binding = json.loads((root / "lean/verification-scope.json").read_text())["ed25519_expand_equal"]
+    return {
+        "rfc8032": binding["reference"],
+        "rfc8032_axiom_audit": list(EXPAND_BRIDGE_CLAIMS),
+        "rfc8032_kernel_replay": "fresh kernel; successful exit",
+        "arm64_fpcr_audit": "Crypto.Ed25519.Expand.ARM64.ed25519_expand.equal",
+    }
+
+
+def validate_expand_audits(output, *, replay):
+    proof = ED25519_EXPAND
+    axioms = {"propext", "Classical.choice", "Quot.sound"}
+
+    def audited(path, claims, exact):
+        text = path.read_text()
+        found = re.findall(r"^AXIOMS PASS ([\w.]+): \[(.*)\]$", text, re.MULTILINE)
+        if len(found) != len(claims) or {name for name, _ in found} != set(claims):
+            raise ValueError(f"Ed25519 Expand claim audit differs in {path.name}")
+        for _, declared in found:
+            used = set(filter(None, declared.split(", ")))
+            if not used <= axioms or (exact and used != axioms):
+                raise ValueError(f"Ed25519 Expand has unexpected axioms in {path.name}")
+        return text
+
+    def replayed(path, claims, separate):
+        text = path.read_text()
+        found = re.findall(r"^KERNEL PASS ([\w.]+)$", text, re.MULTILINE)
+        if len(found) != len(claims) or set(found) != set(claims):
+            raise ValueError(f"Ed25519 Expand kernel audit differs in {path.name}")
+        header_count = len(claims) if separate else 1
+        total = 1 if separate else len(claims)
+        header = f"Replaying {total} audited declarations and their dependencies in a fresh kernel"
+        if text.splitlines().count(header) != header_count:
+            raise ValueError(f"Ed25519 Expand fresh-kernel count differs in {path.name}")
+
+    if (output / "ed25519-expand-typed.log").read_bytes():
+        raise ValueError("Ed25519 Expand typed statement must elaborate cleanly")
+    text = audited(output / "ed25519-expand-axioms.log", proof.theorems, True)
+    for marker, claim in [
+        ("SAIL CLAIM PASS", "Crypto.Ed25519.Expand.RISCV64.ed25519_expand.equal"),
+        ("FPCR CLAIM PASS", "Crypto.Ed25519.Expand.ARM64.ed25519_expand.equal"),
+    ]:
+        if re.findall(rf"^{marker} (.*)$", text, re.MULTILINE) != [claim]:
+            raise ValueError(f"Ed25519 Expand lacks the positive {marker} audit")
+    audited(output / "ed25519-expand-bridge-axioms.log", EXPAND_BRIDGE_CLAIMS, False)
+    if replay:
+        replayed(output / "ed25519-expand-kernel.log", proof.theorems, True)
+        replayed(output / "ed25519-expand-bridge-kernel.log", EXPAND_BRIDGE_CLAIMS, False)
+
+
+def fresh_ed25519_expand_audit(root, selected_statement, *, replay):
+    suite = ROOT / "tests/runner/lean"
+    if replay:
+        if not (root / "lean/Imports/sail-riscv-lean/README.md").is_file() and os.getenv("GITHUB_ACTIONS"):
+            subprocess.run(["git", "submodule", "update", "--init", "--recursive"], cwd=root, check=True)
+        if not (root / ".lake/packages/mathlib").is_dir() and os.getenv("GITHUB_ACTIONS"):
+            subprocess.run(["lake", "exe", "cache", "get"], cwd=root, check=True)
+        subprocess.run(["lake", "build", "+Proofs.Ed25519Expand.AllEqual:olean", "+Proofs.SailClaimAudit:olean"],
+                       cwd=root, check=True)
+    with TemporaryDirectory(prefix="ed25519-expand-replay-") as scratch:
+        out = Path(scratch)
+        statement = out / "ExpectedEd25519Expand.lean"
+        statement.write_text(selected_statement, encoding="utf-8")
+        lean = ["lake", "env", "lean"]
+        for kind, file in [
+            ("typed", statement),
+            ("axioms", suite / "CheckEd25519Expand.lean"),
+            ("bridge-axioms", suite / "CheckEd25519ExpandBridge.lean"),
+        ]:
+            with (out / f"ed25519-expand-{kind}.log").open("w", encoding="utf-8") as log:
+                subprocess.run([*lean, file], cwd=root, stdout=log, check=True)
+        if replay:
+            runner = ROOT / "tests/runner/replay_audited_proofs.py"
+            for group, module, selection in [
+                ("", "AllEqual", ["--isa-module", "ARM64", "Proofs.Ed25519Expand.ARM64Equal",
+                    "--isa-module", "X86_64", "Proofs.Ed25519Expand.X86Equal",
+                    "--isa-module", "RISCV64", "Proofs.Ed25519Expand.RISCV64Equal"]),
+                ("bridge-", "ReferenceBridge", []),
+            ]:
+                with (out / f"ed25519-expand-{group}kernel.log").open("w", encoding="utf-8") as log:
+                    subprocess.run([sys.executable, "-I", runner, f"Proofs.Ed25519Expand.{module}",
+                                    out / f"ed25519-expand-{group}axioms.log", *selection],
+                                   cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
+        validate_expand_audits(out, replay=replay)
+
+
 def evidence(root, build, output, proof=HMAC):
     audit = (output / f"{proof.name}-axioms.log").read_text().splitlines()
     passed = [line.split("AXIOMS PASS ", 1)[1].split(":", 1)[0] for line in audit if "AXIOMS PASS " in line]
     if len(passed) != len(proof.theorems) or set(passed) != proof.theorems:
         raise ValueError(f"{proof.name} axiom audit differs from the registered theorems")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"}:
         approved = {"propext", "Quot.sound", "Classical.choice"}
         for line in audit:
             if "AXIOMS PASS " in line:
                 match = re.fullmatch(r"AXIOMS PASS [\w.]+: \[(.*)\]", line)
                 if match is None or set(match[1].split(", ")) != approved:
                     raise ValueError(f"{proof.name} axiom audit lists an unapproved set")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "p256-public-key", "bls-fp6-neg", "bls-g1-mul", "bls-g1-add", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         kernel_log = (output / f"{proof.name}-kernel.log").read_text()
         replayed = re.findall(r"^KERNEL PASS ([\w.]+)$", kernel_log, re.MULTILINE)
         if len(replayed) != len(proof.theorems) or set(replayed) != proof.theorems:
             raise ValueError(f"{proof.name} fresh kernel replay differs")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
         lines = kernel_log.splitlines()
         header = "Replaying 1 audited declarations and their dependencies in a fresh kernel"
         if lines[::2] != [header] * len(proof.theorems) or lines[1::2] != [f"KERNEL PASS {name}" for name in replayed]:
             raise ValueError(f"{proof.name} fresh kernel replay must contain one run for each ISA")
-    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
+    if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "keccak-256", "bls-fp2-sgn0", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "bls-fp6-neg", "bls-fp-mul-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-fp-inverse", "bls-g1-affine", "bls-g1-compress"}:
         sail = [line.removeprefix("SAIL CLAIM PASS ") for line in audit if line.startswith("SAIL CLAIM PASS ")]
         rv64 = {name for name in proof.theorems if "RISCV64" in name.split(".")}
         if len(sail) != 1 or set(sail) != rv64:
@@ -3291,6 +3431,31 @@ def evidence(root, build, output, proof=HMAC):
                 kernel != ["Replaying 1 audited declarations and their dependencies in a fresh kernel",
                            f"KERNEL PASS {name}"]):
             raise ValueError("SHA-512 update EthLib bridge or fresh kernel replay differs")
+    if proof.name == "ed25519-expand":
+        validate_expand_audits(output, replay=True)
+        bridge = expand_bridge_checks(root)
+        profiles = ["linux-x86_64", "linux-x86_64-sha", "linux-arm64", "linux-arm64-sha", "linux-riscv64"]
+        native = (output / "ed25519-expand-native.log").read_text().splitlines()
+        expected = [
+            line
+            for profile, used, cap in zip(profiles, [1168, 1168, 1200, 1200, 1360], [1168, 1168, 1216, 1216, 1360])
+            for line in (profile, f"PASS 1285 seeds with two output patterns, peak stack {used}/{cap} bytes")
+        ]
+        if native != expected:
+            raise ValueError("Ed25519 Expand direct native checks differ")
+        production = (output / "ed25519-expand-production.log").read_text().splitlines()
+        positions = [production.index(profile) for profile in profiles] + [len(production)]
+        if positions != sorted(positions):
+            raise ValueError("Ed25519 Expand production profiles differ")
+        for start, end in zip(positions, positions[1:]):
+            lines = production[start:end]
+            for vectors, count in [("rfc8032", 15), ("wycheproof", 195), ("generated", 1429)]:
+                if f"PASS ed25519-{vectors}.bin: {count} cases" not in lines:
+                    raise ValueError("Ed25519 Expand production vector checks differ")
+            for symbol in ("public_key", "sign", "verify"):
+                if not all(any(line.startswith(f"PASS {kind} crypto_ed25519_{symbol}:") for line in lines)
+                           for kind in ("abi", "stack")):
+                    raise ValueError("Ed25519 Expand production ABI checks differ")
     if proof.name == "sha512-one-shot":
         bridge = sha512_one_shot_bridge_checks()
         fpcr = "FPCR CLAIM PASS " + bridge["arm64_fpcr_audit"]
@@ -3467,6 +3632,8 @@ def receipt_fields(root, build, selected_hash, proof=HMAC, replay=None, *, sourc
         receipt.update(sha512_update_bridge_checks())
     if proof.name == "sha512-one-shot":
         receipt.update(sha512_one_shot_bridge_checks())
+    if proof.name == "ed25519-expand":
+        receipt.update(expand_bridge_checks(root))
     if proof.name == "sha512-final":
         receipt.update(sha512_final_bridge_checks())
     if proof.name == "ed25519-fe-mul":
@@ -3515,12 +3682,13 @@ def checked_receipt(root, build, selected, selected_hash, support, proof=HMAC, i
         raise ValueError(f"{proof.name} proof evidence is missing a theorem audit")
     replay = support.get("replay_origin")
     if replay is not None:
-        if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+        if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
             raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
         identity, scope, scope_v2 = replay_keys(root, proof, build)
         replay_evidence.verify(replay, proof.name, identity, index or {}, scope, scope_v2)
     result = receipt_fields(root, build, selected_hash, proof, replay)
-    bridge_keys = (tuple(sha512_update_bridge_checks()) if proof.name == "sha512-update" else
+    bridge_keys = (tuple(expand_bridge_checks(root)) if proof.name == "ed25519-expand" else
+                   tuple(sha512_update_bridge_checks()) if proof.name == "sha512-update" else
                    tuple(sha512_one_shot_bridge_checks()) if proof.name == "sha512-one-shot" else
                    tuple(sha512_final_bridge_checks()) if proof.name == "sha512-final" else
                    tuple(ed25519_fe_mul_bridge_checks()) if proof.name == "ed25519-fe-mul" else
@@ -3664,6 +3832,7 @@ def main():
     selection.add_argument("--ed25519-point-encode", dest="proof", action="store_const", const=ED25519_POINT_ENCODE)
     selection.add_argument("--ed25519-point-double", dest="proof", action="store_const", const=ED25519_POINT_DOUBLE)
     selection.add_argument("--ed25519-point-add", dest="proof", action="store_const", const=ED25519_POINT_ADD)
+    selection.add_argument("--ed25519-expand", dest="proof", action="store_const", const=ED25519_EXPAND)
     selection.add_argument("--ed25519-point-mul", dest="proof", action="store_const", const=ED25519_POINT_MUL)
     selection.add_argument("--ed25519-fe-pow", dest="proof", action="store_const", const=ED25519_FE_POW)
     selection.add_argument("--ed25519-public-key", dest="proof", action="store_const", const=ED25519_PUBLIC_KEY)
@@ -3708,15 +3877,17 @@ def main():
         support = json.loads((args.evidence / proof.support).read_text())
         index = None
         if isinstance(support, dict) and support.get("replay_origin") is not None:
-            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
-        elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(root, args.build, args.evidence, proof):
+        elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(root, args.build, args.evidence, proof):
             raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
         if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest"}:
             fresh_kzg_scalar_replay(root, args.build, selected["expected_statement"], support, proof)
         if proof.name in {"sha512-update", "sha512-one-shot"}:
             fresh_sha512_stream_audit(root, selected["expected_statement"], proof, replay=True)
+        if proof.name == "ed25519-expand":
+            fresh_ed25519_expand_audit(root, selected["expected_statement"], replay=True)
         result = checked_receipt(root, args.build, selected, args.trusted_sha256, support, proof, index)
         if result != json.loads((args.evidence / proof.receipt).read_text()):
             raise ValueError(f"{proof.name} receipt differs from the trusted validation")
@@ -3758,7 +3929,7 @@ def main():
             # The approved replay identity includes the exact Lake package pins.
             # This runner reads only the vendored sources and current binaries.
             check_dependencies(ROOT, check_package_checkouts=False)
-            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
+            if proof.name in {"kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-mul"}:
                 raise ValueError(f"{proof.name} requires fresh kernel replay for this build")
             replay = json.loads(replay_path.read_bytes())
             index = json.loads((build / replay_evidence.BASELINE).read_bytes())
@@ -3774,12 +3945,14 @@ def main():
             lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg", "ed25519-point-mul", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
-            if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(ROOT, build, output, proof):
+            if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul"} and support != evidence(ROOT, build, output, proof):
                 raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
             if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest"}:
                 fresh_kzg_scalar_replay(ROOT, build, selected["expected_statement"], support, proof)
             if proof.name in {"sha512-update", "sha512-one-shot"}:
                 fresh_sha512_stream_audit(ROOT, selected["expected_statement"], proof, replay=False)
+            if proof.name == "ed25519-expand":
+                fresh_ed25519_expand_audit(ROOT, selected["expected_statement"], replay=False)
             result = checked_receipt(ROOT, build, selected, args.trusted_sha256, support, proof)
         receipt.write_bytes(raw_json(result))
 

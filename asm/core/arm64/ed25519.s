@@ -119,8 +119,8 @@
 FUNCTION crypto_ed25519_public_key
     ENTER   0, PK_FRAME
     mov     x19, x1
-    mov     x1, x0
-    add     x0, sp, #PK_H
+    nop
+    add     x1, sp, #PK_H
     bl      crypto_ed25519_expand
     add     x0, sp, #PK_H
     adr     x1, 330f
@@ -154,8 +154,8 @@ FUNCTION crypto_ed25519_sign
     mov     x19, x1
     mov     x20, x2
     adr     x21, 320f
-    mov     x1, x0                          /* h = SHA-512(private key), a clamped */
-    add     x0, sp, #SG_H
+    nop
+    add     x1, sp, #SG_H
     bl      crypto_ed25519_expand
     add     x0, sp, #SG_H
     adr     x1, 330f
@@ -314,20 +314,20 @@ END_FUNCTION crypto_ed25519_verify
 /* ---------------------------------------------------------------- Hashing */
 
 /*
- * crypto_ed25519_expand(h, private_key): h = SHA-512(private_key), then
+ * crypto_ed25519_expand(private_key, h): h = SHA-512(private_key), then
  * the first half clamped as section 5.1.5 step 2 says. The 32-byte message
  * as a ByteList at sp. x19 h.
  */
 LOCAL_FUNCTION crypto_ed25519_expand
     ENTER   0, 64
-    mov     x19, x0
+    mov     x19, x1
     mov     x9, #56                         /* size, offset, count */
     mov     x10, #24
     stp     x9, x10, [sp]
     mov     x9, #32
     str     x9, [sp, #16]
     mov     x15, sp
-    COPY32  x15, 24, x1, 0
+    COPY32  x15, 24, x0, 0
     mov     x0, sp
     mov     x1, x19
     CALL_GLOBAL crypto_sha512

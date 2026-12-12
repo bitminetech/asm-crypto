@@ -5996,6 +5996,185 @@
     "checked_targets_evidence": "build/verification/checked-equal-sha512-final.json",
     "typed_statement": "tests/runner/lean/ExpectedSHA512Final.lean"
   },
+  "ed25519_expand_equal": {
+    "proof_id": "equal",
+    "expected_statement": "tests/runner/lean/ExpectedEd25519Expand.lean",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.ARM64.ed25519_expand.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.X86_64.ed25519_expand.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.RISCV64.ed25519_expand.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "sha512_call_delta": 24336,
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.ARM64.ed25519_expand.equal"
+        }
+      },
+      "windows-x86_64": {
+        "sha512_call_delta": 30768,
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.X86_64.ed25519_expand.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.ARM64.ed25519_expand.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.X86_64.ed25519_expand.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.ARM64.ed25519_expand.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.X86_64.ed25519_expand.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "sha512_call_delta": 24400,
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.ARM64.ed25519_expand.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "sha512_call_delta": 30848,
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.X86_64.ed25519_expand.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.ARM64.ed25519_expand.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_expand"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_expand": "lean/Proofs/Ed25519Expand/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_expand": "Crypto.Ed25519.Expand.X86_64.ed25519_expand.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Reference.Ed25519ExpandRFC.reference",
+      "modules": [
+        "lean/Reference/Ed25519ExpandRFC.lean",
+        "lean/Proofs/Ed25519Expand/ReferenceBridge.lean"
+      ],
+      "rfc": "https://www.rfc-editor.org/rfc/rfc8032.html#section-5.1.5",
+      "word_layout": "32-byte seed; 32-byte clamped little-endian scalar and 32-byte nonce prefix",
+      "ethereum_ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream": "EthLib.Cryptography.Hash.Sha512.hash64",
+      "ethlib_commit": "24168b5eb7ed5064adc2e5b028c88eab796b14fe"
+    }
+  },
   "sha512_one_shot_equal": {
     "proof_id": "equal",
     "targets": {
