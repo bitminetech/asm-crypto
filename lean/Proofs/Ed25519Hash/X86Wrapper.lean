@@ -75,16 +75,20 @@ def copiedWordMemory (s : Cpu) : Mem :=
   s.mem.writeSize .q (s.regs.get .rsp + s.regs.get .rcx + 232#64)
     (s.mem.readSize .q (s.regs.get .rdi + s.regs.get .rcx))
 
+private theorem trunc_toNat (a : Val) : (Value.trunc .d a).toNat = a.toNat % (2^32) := by
+  change (a &&& 0xffffffff#64).toNat = _
+  rw [BitVec.toNat_and]
+  exact Nat.and_two_pow_sub_one_eq_mod _ 32
+
 private theorem trunc_add (a : Val) :
     Value.trunc .d (Value.trunc .d a + Value.trunc .d 8#64) = Value.trunc .d (a + 8#64) := by
-  change ((a &&& 0xffffffff#64) + (8#64 &&& 0xffffffff#64)) &&& 0xffffffff#64 =
-    (a + 8#64) &&& 0xffffffff#64
-  bv_decide
+  apply BitVec.eq_of_toNat_eq
+  simp only [trunc_toNat, BitVec.toNat_add, show (8#64).toNat = 8 from rfl]
+  omega
 
 private theorem trunc_twice (a : Val) :
     Value.trunc .d (Value.trunc .d a) = Value.trunc .d a := by
-  change (a &&& 0xffffffff#64) &&& 0xffffffff#64 = a &&& 0xffffffff#64
-  bv_decide
+  exact BitVec.eq_of_toNat_eq (by rw [trunc_toNat, trunc_toNat, Nat.mod_mod])
 
 set_option maxHeartbeats 2000000 in
 theorem word_stored (s : Cpu) (live : s.ms = none) :

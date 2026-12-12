@@ -150,6 +150,7 @@ structure Updated (profile : LinkProfile) (base top : Word) (site : UpdateSite) 
   digestPointer : out.readReg64 .x19 = s.readReg64 .x19
   live : out.status = .Running
   unspilled : Unspilled s out
+  x18 : out.readReg64 .x18 = s.readReg64 .x18
   value : ∀ (fit : (readInput s.mem s.sp).count.toNat + message.bytes.size < 2 ^ 64),
     StateMatches out.mem s.sp (updateByteList (readInput s.mem s.sp) message fit).2
   outside : ∀ p, ¬(regionSlice (stackRegion top 1088) 0 752).Contains p →
@@ -228,7 +229,8 @@ theorem UpdateReady.complete {profile base top site s message extent}
   have x19 := handoff_x19 site profile s
   have x20 := handoff_x20 site profile s
   refine ⟨start.append run.path, by rw [List.length_append, handoffLength]; omega,
-    abi.returnPC.trans ready.link, abi.stack.trans ready.stack, (abi.saved 3).trans x20, (abi.saved 2).trans x19, abi.live, (handoff_unspilled site.call profile s).trans (fun i _ => abi.saved i), ?_, ?_⟩
+    abi.returnPC.trans ready.link, abi.stack.trans ready.stack, (abi.saved 3).trans x20, (abi.saved 2).trans x19, abi.live, (handoff_unspilled site.call profile s).trans (fun i _ => abi.saved i),
+    run.x18.trans (handoff_x18 site.call profile s), ?_, ?_⟩
   · intro fitValue
     have sameInput : readInput child.mem (child.readReg64 .x0) = readInput s.mem s.sp := by
       rw [childMem, childContext]

@@ -79,18 +79,23 @@ theorem updateChild_matched {base : Addr} {s t : CPU} {m n : ByteList} {ex ey : 
     ∃ events outS outT, BorrowedSailTrace a.protected s events outS ∧
       BorrowedSailTrace b.protected t events outT ∧ UpdateOutcome s outS m fitS ∧ UpdateOutcome t outT n fitT ∧
       (∀ p, ¬(updateScope base s ex).exclusive p → outS.mem.cells p = s.mem.cells p) ∧
-      (∀ p, ¬(updateScope base t ey).exclusive p → outT.mem.cells p = t.mem.cells p) := by
+      (∀ p, ¬(updateScope base t ey).exclusive p → outT.mem.cells p = t.mem.cells p) ∧
+      events.length ≤ 20000 * m.bytes.size + 22000 ∧
+      (∀ r, PlatformRegister r → outS.reg r = s.reg r) ∧
+      (∀ r, PlatformRegister r → outT.reg r = t.reg r) := by
   have fitLeft : (readInput (updateView base s ex).mem ((updateView base s ex).reg 10#5)).count.toNat
       + m.bytes.size < 2^64 := by rwa [updateView_input]
   have fitRight : (readInput (updateView base t ey).mem ((updateView base t ey).reg 10#5)).count.toNat
       + n.bytes.size < 2^64 := by rwa [updateView_input]
-  obtain ⟨events, narrowS, narrowT, ls, lt, valueS, valueT⟩ :=
+  obtain ⟨events, narrowS, narrowT, ls, lt, valueS, valueT, bound, platS, platT⟩ :=
     serial_matched_outcomes left right same fitLeft fitRight
   rw [updateView_scope] at ls lt
   obtain ⟨outS, ls, sameS, frameS⟩ := ls.liftView subsetS
   obtain ⟨outT, lt, sameT, frameT⟩ := lt.liftView subsetT
   rw [sameS] at valueS
   rw [sameT] at valueT
-  exact ⟨events, outS, outT, ls, lt, updateOutcome_lift fitS fitLeft valueS, updateOutcome_lift fitT fitRight valueT, frameS, frameT⟩
+  rw [sameS] at platS
+  rw [sameT] at platT
+  exact ⟨events, outS, outT, ls, lt, updateOutcome_lift fitS fitLeft valueS, updateOutcome_lift fitT fitRight valueT, frameS, frameT, bound, platS, platT⟩
 
 end Crypto.Ed25519.Hash.RISCV64

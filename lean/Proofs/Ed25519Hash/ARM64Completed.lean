@@ -59,6 +59,7 @@ structure Finished {profile : LinkProfile} {base : Word} (c : ClosingCall profil
   x19 : out.readReg64 .x19 = c.cpu.readReg64 .x19
   x20 : out.readReg64 .x20 = c.cpu.readReg64 .x20
   unspilled : Unspilled c.cpu out
+  x18 : out.readReg64 .x18 = c.cpu.readReg64 .x18
   running : out.status = .Running
   status : out.readReg64 .x0 = 0#64
   digest : ∀ i : Fin 64, out.mem.read8 (c.cpu.readReg64 .x3 + BitVec.ofNat 64 i.val) =
@@ -97,6 +98,7 @@ structure FinalReturned {profile : LinkProfile} {base : Word} (c : ClosingCall p
   outside : ∀ p, ¬(openingFrame c.cpu).Contains p → ¬(⟨c.cpu.readReg64 .x3, 64⟩ : Region).Contains p →
     out.mem.cells p = c.cpu.mem.cells p
   unspilled : Unspilled c.cpu out
+  x18 : out.readReg64 .x18 = c.cpu.readReg64 .x18
   saved : ∀ p, (savedExtent c.cpu).Contains p → out.mem.cells p = (savedMemory c.cpu).cells p
 
 attribute [local irreducible] HashCall.enter
@@ -149,7 +151,8 @@ theorem completeFinal {profile base} (c : ClosingCall profile base) {input strea
     (digest : ∀ i : Fin 64, returned.mem.read8 (((finalTarget profile input).readReg64 .x1) +
       BitVec.ofNat 64 i.val) = ((finalize c.fullInput).2.2.get i).toBitVec)
     (frame : ∀ p, ¬(scope (shaBase profile base) (viewedTarget profile base input)).exclusive p →
-      returned.mem.cells p = (finalTarget profile input).mem.cells p) :
+      returned.mem.cells p = (finalTarget profile input).mem.cells p)
+    (x18 : returned.readReg64 .x18 = (finalTarget profile input).readReg64 .x18) :
     FinalReturned c returned ((stream ++ handoff) ++ finalized) := by
   let child := finalTarget profile input
   let sha := shaBase profile base
@@ -163,7 +166,8 @@ theorem completeFinal {profile base} (c : ClosingCall profile base) {input strea
     rw [abi.returnPC, ready.link, BitVec.add_assoc]
     rfl
   refine ⟨(prior.path.append call).append body, ?_, returnedPC,
-    returnedSP, abi.live, abi.status, ?_, ?_, ?_, ?_⟩
+    returnedSP, abi.live, abi.status, ?_, ?_, ?_,
+    x18.trans ((handoff_x18 .final profile input).trans prior.x18), ?_⟩
   · simp only [List.length_append, callLength]
     have := prior.bound
     omega
@@ -218,9 +222,9 @@ theorem finalReturn {profile : LinkProfile} {base : Word} (c : ClosingCall profi
   have pub : StreamPublic c.toStreamingCall c.toStreamingCall := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨input, _, stream, pre, _⟩ := streaming_matched c.toStreamingCall c.toStreamingCall pub
   obtain ⟨handoff, call, callCost, ready⟩ := prepareFinal c pre
-  obtain ⟨returned, finalized, body, cost, abi, digest, frame⟩ :=
+  obtain ⟨returned, finalized, body, cost, abi, digest, frame, x18⟩ :=
     finalChild ready.entry ready.tail ready.chain (actual := finalTarget profile input) rfl (fun _ _ => rfl)
-  exact ⟨returned, (stream ++ handoff) ++ finalized, completeFinal c pre ready call callCost body cost abi digest frame⟩
+  exact ⟨returned, (stream ++ handoff) ++ finalized, completeFinal c pre ready call callCost body cost abi digest frame x18⟩
 
 structure HashPublic {profile base} (a b : ClosingCall profile base) : Prop where
   stream : StreamPublic a.toStreamingCall b.toStreamingCall
@@ -253,13 +257,13 @@ theorem finalReturn_matched {profile base} (a b : ClosingCall profile base) (pub
     ⟨inCount, stack, ra.context.trans (stack.trans rb.context.symm),
       ra.output.trans (pub.digest.trans rb.output.symm), ra.link.trans rb.link.symm⟩
   obtain ⟨events, sa, sb, bound⟩ := public_trace ra.entry rb.entry ra.tail rb.tail fp
-  obtain ⟨outA, bodyA, abiA, digestA, frameA⟩ :=
+  obtain ⟨outA, bodyA, abiA, digestA, frameA, x18A⟩ :=
     transferFinalChild ra.entry ra.tail ra.chain sa (actual := finalTarget profile left) rfl (fun _ _ => rfl)
-  obtain ⟨outB, bodyB, abiB, digestB, frameB⟩ :=
+  obtain ⟨outB, bodyB, abiB, digestB, frameB, x18B⟩ :=
     transferFinalChild rb.entry rb.tail rb.chain sb (actual := finalTarget profile right) rfl (fun _ _ => rfl)
   have callCost : handoff.length = 3 := cost
-  exact ⟨outA, outB, (stream ++ handoff) ++ events, completeFinal a pa ra callA callCost bodyA bound abiA digestA frameA,
-    completeFinal b pb rb callB callCost bodyB bound abiB digestB frameB⟩
+  exact ⟨outA, outB, (stream ++ handoff) ++ events, completeFinal a pa ra callA callCost bodyA bound abiA digestA frameA x18A,
+    completeFinal b pb rb callB callCost bodyB bound abiB digestB frameB x18B⟩
 
 private theorem returnedWord {profile base} {c : ClosingCall profile base} {returned events}
     (step : FinalReturned c returned events) (i : Fin 4) :
@@ -327,7 +331,8 @@ theorem finishFromFinal {profile : LinkProfile} {base : Word} {c : ClosingCall p
   have endCost : restored.length = 4 := endPath.event_count.trans rfl
   rw [← endPath.decoded_events]
   refine ⟨step.replay.append (LinkedReplay.from endPath endForms), ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      step.unspilled.trans (return_unspilled returned), ret.2.1.trans step.running, ret.2.2.2.2.1.trans step.status, ?_, ?_⟩
+      step.unspilled.trans (return_unspilled returned), (wrapperReturn_x18 returned).trans step.x18,
+      ret.2.1.trans step.running, ret.2.2.2.2.1.trans step.status, ?_, ?_⟩
   · rw [List.length_append, endCost]
     have := step.work
     omega

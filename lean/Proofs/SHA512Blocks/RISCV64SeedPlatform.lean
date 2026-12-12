@@ -30,7 +30,7 @@ private theorem lengthPlatform (code : List LengthOp) (s : CPU) (r : Reg)
   · exact Crypto.AES128CTR.RISCV64.run_keeps_register code s _ gp
   · exact Crypto.AES128CTR.RISCV64.run_keeps_register code s _ tp
 
-private theorem copyPlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
+theorem copyPlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
     (runSeedCopy s n).reg r = s.reg r := by
   induction n with
   | zero => rfl
@@ -39,7 +39,7 @@ private theorem copyPlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 �
     platformStep platform
     exact ih
 
-private theorem padPlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
+theorem padPlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
     (runSeedZeroPad s n).reg r = s.reg r := by
   induction n with
   | zero => rfl
@@ -48,7 +48,7 @@ private theorem padPlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 �
     platformStep platform
     exact ih
 
-private theorem lengthStorePlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
+theorem lengthStorePlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
     (runLengthStores s n).reg r = s.reg r := by
   induction n with
   | zero => rfl
@@ -56,7 +56,7 @@ private theorem lengthStorePlatform (s : CPU) (n : Nat) (r : Reg) (platform : r 
     rw [runLengthStores]
     exact (lengthPlatform lengthStore _ r platform (by decide +kernel) (by decide +kernel)).trans ih
 
-private theorem lengthReversePlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
+theorem lengthReversePlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
     (runLengthReverse s n).reg r = s.reg r := by
   induction n with
   | zero => rfl
@@ -74,7 +74,7 @@ private theorem wordPlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 �
     platformStep platform
     exact ih
 
-private theorem digestPlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
+theorem digestPlatform (s : CPU) (n : Nat) (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
     (emitDigest s n).reg r = s.reg r := by
   induction n with
   | zero => rfl

@@ -114,6 +114,7 @@ structure ScheduledResult {profile : LinkProfile} {base : Word} (c : ClosingCall
   vectors : out.vregs = c.cpu.vregs
   fpsr : out.fpsr = c.cpu.fpsr
   threadPointer : out.tpidrEl0 = c.cpu.tpidrEl0
+  x18 : out.readReg64 .x18 = c.cpu.readReg64 .x18
   digest : ∀ i : Fin 64, out.mem.read8 (c.cpu.readReg64 .x3 + BitVec.ofNat 64 i.val) =
     ((Crypto.Reference.Ed25519HashRFC.reference c.prefixBytes c.message.bytes).2.get i).toBitVec
   shared : ∀ p, (hashScope c).shared p → ¬(hashScope c).exclusive p → out.mem.cells p = c.cpu.mem.cells p
@@ -155,7 +156,7 @@ private theorem transferHash {profile base} (c : ClosingCall profile base)
   obtain ⟨out, actual, registers, cells, abi, preserved⟩ := Crypto.SHA512Update.ARM64.native_restricted_schedule
     run.replay rights env 0 c.cpu rfl (fun _ _ => rfl) (finished_abi run)
   have platform := linked_platform run.replay
-  refine ⟨out, actual, ⟨abi, ?_, ?_, ?_, ?_, preserved⟩, run.replay.borrowed_accesses rights⟩
+  refine ⟨out, actual, ⟨abi, ?_, ?_, ?_, (projected_x18 registers).symm.trans run.x18, ?_, preserved⟩, run.replay.borrowed_accesses rights⟩
   · have same := congrArg State.vregs registers
     exact same.symm.trans platform.vectors
   · have same := congrArg State.fpsr registers

@@ -27,8 +27,8 @@ theorem final_serial_matched {base s t x y} {a b : BorrowScope}
     (tailS : TailLoaded s x) (tailT : TailLoaded t y)
     (returnS : (s.reg 1#5).toNat % 2 = 0) (returnT : (t.reg 1#5).toNat % 2 = 0) :
     ∃ events, BorrowedSailTrace a.protected s events (done s x) ∧ BorrowedSailTrace b.protected t events (done t y) ∧
-      SerialResult s (done s x) x ∧ SerialResult t (done t y) y := by
-  obtain ⟨events, ls, lt, _⟩ := final_matched left right ra rb pub
-  exact ⟨events, ls, lt, final_serial left ra chainS tailS returnS, final_serial right rb chainT tailT returnT⟩
+      SerialResult s (done s x) x ∧ SerialResult t (done t y) y ∧ events.length ≤ 40500 := by
+  obtain ⟨events, ls, lt, bound⟩ := final_matched left right ra rb pub
+  exact ⟨events, ls, lt, final_serial left ra chainS tailS returnS, final_serial right rb chainT tailT returnT, bound⟩
 
 end Crypto.SHA512Final.RISCV64

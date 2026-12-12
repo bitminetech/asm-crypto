@@ -1,4 +1,4 @@
-import Proofs.SHA512Update.ARM64PublicTiming
+import Proofs.Ed25519Hash.ARM64ChildRegisterFrame
 import Proofs.SHA512Update.ARM64Ambient
 import Proofs.BlsFp12Mul.ARMBorrowView
 
@@ -16,12 +16,6 @@ open Crypto.SHA512Update.ARM64
 open Crypto.Ed25519.PublicKey.ARM64 (LinkedReplay)
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 open Crypto.SHA512Blocks.ARM64.Caller (OrdinaryABI updateReturned)
-
-def updateOutput (s : Arm64.State) (size : Nat) : Arm64.State :=
-  if fill s = 0#64 then freshOutput s size
-  else if (fill s).toNat + (messageCount s).toNat < 128 then shortOutput s
-  else if (refillAlignedState s (refillCount s)).readReg64 .x20 &&& 7#64 = 0#64 then alignedOutput s size
-  else updateReturned (slowTail s ((size - refillCount s) / 128)) ((size - refillCount s) % 128)
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 4000000 in
@@ -146,15 +140,17 @@ theorem transferUpdateChild {base : Word} {s : Arm64.State} {message : ByteList}
     ∃ out, LinkedReplay actual events out ∧ OrdinaryABI actual out ∧
       StateMatches out.mem (s.readReg64 .x0) (updateByteList (readInput s.mem (s.readReg64 .x0)) message fit).2 ∧
       (∀ event ∈ events, CallAccess (updateScope base s extent) (observedAccessEvent event)) ∧
-      (∀ p, ¬(updateScope base s extent).exclusive p → out.mem.cells p = actual.mem.cells p) := by
+      (∀ p, ¬(updateScope base s extent).exclusive p → out.mem.cells p = actual.mem.cells p) ∧
+      out.readReg64 .x18 = actual.readReg64 .x18 := by
   have state := updateOutput_value c rights fit
-  obtain ⟨final, run, _, cells, physicalABI, _⟩ :=
+  obtain ⟨final, run, registers, cells, physicalABI, _⟩ :=
     native_restricted_schedule steps rights (quietEnvironment _) 0 actual cpu held abi
   have copy := readInput_matches_cells s final.mem (updateOutput s message.bytes.size).mem c.contextValid (fun p h => (cells p (.inl h)).symm)
   have native := quiet_replay (run 0#32) physicalABI.live
   have accesses := steps.borrowed_accesses rights
   refine ⟨final, native, physicalABI,
-    ⟨copy.chain.trans state.chain, copy.count.trans state.count, copy.tail.trans state.tail⟩, accesses, ?_⟩
+    ⟨copy.chain.trans state.chain, copy.count.trans state.count, copy.tail.trans state.tail⟩, accesses, ?_,
+    (projected_x18 registers).symm.trans ((updateOutput_x18 s _).trans (projected_x18 cpu))⟩
   intro p outside
   apply native.frame p
   exact fun event seen write => outside ((accesses event seen).2.1 p write)
@@ -173,7 +169,7 @@ theorem updateChildPhysical {base : Word} {s : Arm64.State} {message : ByteList}
       (∀ p, ¬(updateScope base s extent).exclusive p → out.mem.cells p = actual.mem.cells p) := by
   have pub : PublicEntry s s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨events, steps, _, bound, abi, _⟩ := updateChildMatched c c pub rights rights
-  obtain ⟨out, path, physicalABI, value, access, unchanged⟩ :=
+  obtain ⟨out, path, physicalABI, value, access, unchanged, _⟩ :=
     transferUpdateChild c rights fit steps abi actual cpu held
   exact ⟨out, events, path, bound, physicalABI, value, access, unchanged⟩
 
@@ -254,6 +250,7 @@ structure PhysicalUpdate {base : Word} (s : Arm64.State) (message : ByteList) (e
     (events : List InstructionObservation) (out : Arm64.State) : Prop where
   path : LinkedReplay s events out
   abi : OrdinaryABI s out
+  x18 : out.readReg64 .x18 = s.readReg64 .x18
   value : StateMatches out.mem (s.readReg64 .x0)
     (updateByteList (readInput s.mem (s.readReg64 .x0)) message fit).2
   access : ∀ event ∈ events, CallAccess (updateScope base s extent) (observedAccessEvent event)
@@ -269,7 +266,7 @@ private theorem transferUpdateAdmitted {base : Word} {s : Arm64.State} {message 
       (updateOutput (updateView base s extent) message.bytes.size))
     (abi : OrdinaryABI (updateView base s extent) (updateOutput (updateView base s extent) message.bytes.size)) :
     ∃ out, PhysicalUpdate (base := base) s message extent fit events out := by
-  obtain ⟨out, physical, abi, shape, access, outside⟩ := transferUpdateChild (restrictUpdateMemory c)
+  obtain ⟨out, physical, abi, shape, access, outside, x18⟩ := transferUpdateChild (restrictUpdateMemory c)
     updateView_rights (updateView_fit (base := base) (extent := extent) fit) path abi s rfl (fun _ _ => rfl)
   change StateMatches out.mem (s.readReg64 .x0)
     (updateByteList (readInput (updateView base s extent).mem (s.readReg64 .x0))
@@ -279,7 +276,7 @@ private theorem transferUpdateAdmitted {base : Word} {s : Arm64.State} {message 
       (updateByteList (readInput s.mem (s.readReg64 .x0)) message fit).2 := by
     have same := updateView_input base s extent
     congr
-  exact ⟨out, physical, abi, value ▸ shape, access, outside⟩
+  exact ⟨out, physical, abi, x18, value ▸ shape, access, outside⟩
 
 theorem updateChildAdmittedMatched {base : Word} {s t : Arm64.State} {m n : ByteList} {ex ey : Nat}
     (a : CallerMemory base s m ex) (b : CallerMemory base t n ey) (pub : PublicEntry s t)

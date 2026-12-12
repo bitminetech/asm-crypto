@@ -69,7 +69,7 @@ theorem FinalReady.compose {base : Addr} {c : ClosingCall base} {s : CPU} {strea
     (path : BorrowedSailTrace (scope (finalBase base) (finalView base (finalArg s))).protected
       (finalView base (finalArg s)) events entryOut)
     (value : SerialResult (finalView base (finalArg s)) entryOut c.fullInput) :
-    ∃ out, Finalized c out (f.events ++ events) := by
+    ∃ out, Finalized c out (f.events ++ events) ∧ out.regs = entryOut.regs := by
   have path' : BorrowedSailTrace (scope (finalBase base) (finalArg s)).protected (finalView base (finalArg s)) events entryOut := path
   obtain ⟨out, child, state, frame⟩ := path'.liftView f.subset
   rw [state] at value
@@ -77,7 +77,7 @@ theorem FinalReady.compose {base : Addr} {c : ClosingCall base} {s : CPU} {strea
   have returnPC : out.pc = (finalArg s).reg 1#5 := abi.returns
   have stack : out.reg 2#5 = (finalArg s).reg 2#5 := abi.stack
   have status : out.reg 10#5 = 0#64 := abi.status
-  refine ⟨out, ⟨f.path.append child, returnPC.trans f.link, stack.trans f.sp, status, ?_, ?_⟩⟩
+  refine ⟨out, ⟨f.path.append child, returnPC.trans f.link, stack.trans f.sp, status, ?_, ?_⟩, ?_⟩
   · have valid : (fullFrame c.cpu).Valid := c.updateLink.frameRAM.noWrap
     have geo := f.geo
     intro p saved
@@ -100,6 +100,7 @@ theorem FinalReady.compose {base : Addr} {c : ClosingCall base} {s : CPU} {strea
       (digestState c.fullInput).bytes[i.val].toBitVec at bytes
     rw [restricted_read8, f.output, c.digestReference] at bytes
     exact bytes
+  · exact (congrArg CPU.regs state).symm
 
 structure Finished {base : Addr} (c : ClosingCall base) (out : CPU) (events : List (List Access)) : Prop where
   path : BorrowedSailTrace c.scope.protected c.cpu events out
@@ -119,7 +120,7 @@ theorem finished {base : Addr} (c : ClosingCall base) (rights : ScopedPermission
   obtain ⟨_, _, stream⟩ := throughUpdates c.toStreamingCall rights
   obtain ⟨r⟩ := finalReady c stream rights
   obtain ⟨events, child, value⟩ := final_serial_outcome r.admit r.rights r.chain r.tail r.even
-  obtain ⟨out, closed⟩ := r.compose child value
+  obtain ⟨out, closed, _⟩ := r.compose child value
   exact ⟨_, _, closed.close rights⟩
 
 end Crypto.Ed25519.Hash.RISCV64

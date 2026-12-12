@@ -1,5 +1,6 @@
 import Proofs.Ed25519Hash.ARM64PrefixCopy
 import Proofs.Ed25519Hash.ARM64Calls
+import Proofs.Ed25519Hash.ARM64ChildRegisterFrame
 import Proofs.AES128CTR.ARM64Registers
 import Proofs.SHA512Blocks.ARM64OrdinaryResult
 
@@ -81,5 +82,21 @@ theorem handoff_unspilled (site : HashCall) (p : LinkProfile) (s : State) : Unsp
     cases site <;> decide +kernel
   exact (localFrame_unspilled (decoded_register_frame _ _ _ localCheck)).trans
     (branch_unspilled _ (site.displacement p))
+
+theorem handoff_x18 (site : HashCall) (p : LinkProfile) (s : State) :
+    (site.enter p s).readReg64 .x18 = s.readReg64 .x18 := by
+  refine (branch_x18 _ _).trans ?_
+  cases site <;> exact decoded_x18 _ _ (by decide +kernel)
+
+theorem wrapperReturn_x18 (s : State) :
+    (runDecoded wrapperReturn s).readReg64 .x18 = s.readReg64 .x18 :=
+  decoded_x18 _ _ (by decide +kernel)
+
+theorem copyPrefix_x18 (s : State) (n : Nat) :
+    (copyPrefix s n).readReg64 .x18 = s.readReg64 .x18 := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    exact (decoded_x18 copyBody _ (by decide +kernel)).trans ih
 
 end Crypto.Ed25519.Hash.ARM64

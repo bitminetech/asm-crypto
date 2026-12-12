@@ -3,7 +3,7 @@ import Proofs.Ed25519Hash.ARM64UpdateAdmission
 namespace Crypto.Ed25519.Hash.ARM64
 
 open Arm64 Crypto.Baseline
-open Crypto.ARM64.Imported (InstructionObservation)
+open Crypto.ARM64.Imported (InstructionObservation runDecoded)
 open Crypto.HMACSHA256 (EncodedByteList regionSlice regionSlice_inside regionSlice_valid regionSlices_disjoint
   stackRegion stackRegion_valid)
 open Crypto.Reference (ByteList)
@@ -81,6 +81,13 @@ private theorem slice_miss {top p : Word} {off len : Nat}
     (valid : (stackRegion top 1088).Valid) (fit : off + len ≤ 1088)
     (outside : ¬(stackRegion top 1088).Contains p) : ¬(regionSlice (stackRegion top 1088) off len).Contains p :=
   fun hit => outside (regionSlice_inside _ _ _ valid fit _ hit)
+
+theorem initialized_x18 (p : LinkProfile) (s : State) (n : Nat) :
+    (Crypto.SHA512.ARM64.armRun (initEntry p s n)).readReg64 .x18 = s.readReg64 .x18 := by
+  unfold Crypto.SHA512.ARM64.armRun initEntry initSite copied described entered
+  refine (decoded_x18 _ _ (by decide +kernel)).trans ((branch_x18 _ _).trans ?_)
+  refine (decoded_x18 _ _ (by decide +kernel)).trans ((copyPrefix_x18 _ _).trans ?_)
+  exact (decoded_x18 _ _ (by decide +kernel)).trans (decoded_x18 _ _ (by decide +kernel))
 
 attribute [local irreducible] armRun initEntry
 
@@ -239,6 +246,7 @@ structure Streamed {profile base} (c : StreamingCall profile base) (out : State)
   message : out.readReg64 .x20 = c.cpu.readReg64 .x2
   live : out.status = .Running
   unspilled : Unspilled c.cpu out
+  x18 : out.readReg64 .x18 = c.cpu.readReg64 .x18
   value : StateMatches out.mem out.sp c.fullInput
   bound : events.length ≤ 18000 * c.message.bytes.size + 1188064
   outside : ∀ p, ¬(openingFrame c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p
@@ -256,7 +264,8 @@ theorem finishStreaming {profile base} (c : StreamingCall profile base) (a : Pre
   let frame := openingFrame c.cpu
   have valid : frame.Valid := stackRegion_valid _ _ c.opening.space
   refine ⟨(init.append pre.path).append post.path, post.pc, post.stack.trans (pre.stack.trans a.stack),
-    post.digestPointer.trans (pre.digestPointer.trans a.digest), post.messagePointer.trans (pre.messagePointer.trans a.message), post.live, (a.unspilled.trans pre.unspilled).trans post.unspilled, ?_, ?_, ?_, ?_⟩
+    post.digestPointer.trans (pre.digestPointer.trans a.digest), post.messagePointer.trans (pre.messagePointer.trans a.message), post.live, (a.unspilled.trans pre.unspilled).trans post.unspilled,
+    post.x18.trans (pre.x18.trans (show c.initialized.readReg64 .x18 = _ from initialized_x18 profile c.cpu c.words)), ?_, ?_, ?_, ?_⟩
   · rw [post.stack]
     have value := post.value b.fit
     rw [update_congr b.context _ b.fit c.messageFits] at value

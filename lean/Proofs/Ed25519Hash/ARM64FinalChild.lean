@@ -41,15 +41,17 @@ theorem transferFinalChild {base : Word} {s actual : State} {input : Input}
     (held : SameCellsOn (scope base s).protected s.mem (restrictMem (scope base s) actual.mem)) :
     ∃ out, LinkedReplay actual events out ∧ OrdinaryABI actual out ∧
       (∀ i : Fin 64, out.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) = ((finalize input).2.2.get i).toBitVec) ∧
-      (∀ p, ¬(scope base s).exclusive p → out.mem.cells p = actual.mem.cells p) := by
+      (∀ p, ¬(scope base s).exclusive p → out.mem.cells p = actual.mem.cells p) ∧
+      out.readReg64 .x18 = actual.readReg64 .x18 := by
   have frame := (final_native c tail).2
   have abi : OrdinaryABI s (finalDone s input.count) :=
     ⟨frame.stack, frame.returns, frame.registers, returnStatus (finalOutput s input.count),
       frame.status.trans c.live⟩
-  obtain ⟨out, run, _, cells, physical, _⟩ := Crypto.SHA512Update.ARM64.native_restricted_schedule path
+  obtain ⟨out, run, registers, cells, physical, _⟩ := Crypto.SHA512Update.ARM64.native_restricted_schedule path
     c.permissions (quietEnvironment _) 0 actual cpu held abi
   have native := quiet_replay (run 0#32) physical.live
-  refine ⟨out, native, physical, ?_, ?_⟩
+  refine ⟨out, native, physical, ?_, ?_,
+    (projected_x18 registers).symm.trans ((Final.done_x18 s input.count).trans (projected_x18 cpu))⟩
   · intro i
     let p := s.readReg64 .x1 + BitVec.ofNat 64 i.val
     have present := caller_region_contains_offset (digestRegion s) c.digestValid i.val i.isLt
@@ -65,9 +67,10 @@ theorem finalChild {base : Word} {s actual : State} {input : Input}
     (held : SameCellsOn (scope base s).protected s.mem (restrictMem (scope base s) actual.mem)) :
     ∃ out events, LinkedReplay actual events out ∧ events.length ≤ 33100 ∧ OrdinaryABI actual out ∧
       (∀ i : Fin 64, out.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i.val) = ((finalize input).2.2.get i).toBitVec) ∧
-      (∀ p, ¬(scope base s).exclusive p → out.mem.cells p = actual.mem.cells p) := by
+      (∀ p, ¬(scope base s).exclusive p → out.mem.cells p = actual.mem.cells p) ∧
+      out.readReg64 .x18 = actual.readReg64 .x18 := by
   obtain ⟨events, path, _, bound⟩ := public_trace c c tail tail ⟨rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨out, native, abi, digest, frame⟩ := transferFinalChild c tail chain path cpu held
-  exact ⟨out, events, native, bound, abi, digest, frame⟩
+  obtain ⟨out, native, abi, digest, frame, x18⟩ := transferFinalChild c tail chain path cpu held
+  exact ⟨out, events, native, bound, abi, digest, frame, x18⟩
 
 end Crypto.Ed25519.Hash.ARM64

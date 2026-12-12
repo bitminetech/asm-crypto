@@ -13,6 +13,7 @@ open Crypto.Reference.Ed25519HashRFC (reference)
 
 structure ScheduledResult {base : Addr} (c : NativeCall base) (before after : Machine) (out : CPU) : Prop where
   abi : ReturnedABI c.cpu out
+  platform : ∀ r, PlatformRegister r → out.reg r = c.cpu.reg r
   state : StateAgrees after out
   machine : SystemRegistersAgree before after
   digest : ∀ i : Fin 64, out.mem.read8 (c.cpu.reg 13#5 + BitVec.ofNat 64 i.val) =
@@ -22,6 +23,7 @@ structure ScheduledResult {base : Addr} (c : NativeCall base) (before after : Ma
 set_option maxRecDepth 8192 in
 private theorem transfer {base : Addr} (c : NativeCall base) {serial : CPU} {events}
     (run : Finished c.closeCall serial events)
+    (platform : ∀ r, PlatformRegister r → serial.reg r = c.cpu.reg r)
     (env : MemorySchedule c.scope.protected) (tick : Nat)
     (m : Machine) (board : ScalarBoard m) (state : StateAgrees m c.cpu) :
     ∃ next out, OpSchedule nativeInstruction NativeOp.width NativeOp.step NativeOp.accesses env
@@ -35,7 +37,7 @@ private theorem transfer {base : Addr} (c : NativeCall base) {serial : CPU} {eve
     rw [properties]
   refine ⟨next, out, replay, ⟨⟨agree.pc.symm.trans run.abi.pc,
     (reg _).trans run.abi.stack, (reg _).trans run.abi.status,
-    fun i => (reg _).trans (run.abi.saved i)⟩, updated, systems, ?_, ?_⟩⟩
+    fun i => (reg _).trans (run.abi.saved i)⟩, fun r h => (reg r).trans (platform r h), updated, systems, ?_, ?_⟩⟩
   · intro i
     let p := c.cpu.reg 13#5 + BitVec.ofNat 64 i.val
     have owned : c.scope.protected p := .inr (.inr
@@ -44,16 +46,6 @@ private theorem transfer {base : Addr} (c : NativeCall base) {serial : CPU} {eve
       read8_of_cell p (agree.memory p owned).symm
     exact ((restricted_read8 c.scope out.mem p).symm.trans values).trans (run.bytes i)
   · exact fun p h => fixed p h (c.separated p h)
-
-theorem hash_scheduled {base : Addr} (c : NativeCall base)
-    (env : MemorySchedule c.scope.protected) (tick : Nat)
-    (m : Machine) (board : ScalarBoard m) (state : StateAgrees m c.cpu) :
-    ∃ events next out, OpSchedule nativeInstruction NativeOp.width NativeOp.step NativeOp.accesses env
-      tick m c.cpu events next out ∧ ScheduledResult c m next out ∧
-      ∀ e ∈ events, ∀ a ∈ e, CallAccess c.scope (memoryEvent a) := by
-  obtain ⟨_, events, serial⟩ := finished c.closeCall c.rights
-  obtain ⟨next, out, replay, result⟩ := transfer c serial env tick m board state
-  exact ⟨events, next, out, replay, result, serial.path.accesses c.rights⟩
 
 theorem hash_scheduled_matched {base : Addr} (s t : NativeCall base)
     (agreement : PublicCall s.closeCall.toStreamingCall t.closeCall.toStreamingCall)
@@ -65,11 +57,12 @@ theorem hash_scheduled_matched {base : Addr} (s t : NativeCall base)
       OpSchedule nativeInstruction NativeOp.width NativeOp.step NativeOp.accesses envT tickT n t.cpu events nextT outT ∧
       ScheduledResult s m nextS outS ∧ ScheduledResult t n nextT outT ∧
       (∀ e ∈ events, ∀ a ∈ e, CallAccess s.scope (memoryEvent a)) ∧
-      (∀ e ∈ events, ∀ a ∈ e, CallAccess t.scope (memoryEvent a)) := by
-  obtain ⟨events, _, _, left, right⟩ := finished_matched agreement s.rights t.rights
-  obtain ⟨nextS, outS, traceS, resultS⟩ := transfer s left envS tickS m sm stateS
-  obtain ⟨nextT, outT, traceT, resultT⟩ := transfer t right envT tickT n tn stateT
+      (∀ e ∈ events, ∀ a ∈ e, CallAccess t.scope (memoryEvent a)) ∧
+      events.length ≤ 20000 * s.message.bytes.size + 1365600 := by
+  obtain ⟨events, _, _, left, right, cost, platformS, platformT⟩ := finished_matched agreement s.rights t.rights
+  obtain ⟨nextS, outS, traceS, resultS⟩ := transfer s left platformS envS tickS m sm stateS
+  obtain ⟨nextT, outT, traceT, resultT⟩ := transfer t right platformT envT tickT n tn stateT
   exact ⟨events, nextS, nextT, outS, outT, traceS, traceT, resultS, resultT,
-    left.path.accesses s.rights, right.path.accesses t.rights⟩
+    left.path.accesses s.rights, right.path.accesses t.rights, cost⟩
 
 end Crypto.Ed25519.Hash.RISCV64
