@@ -25,7 +25,7 @@ private theorem codeTransport {prog : Program} {region : Region} {a b : Arm64.Me
   exact same _ (caller_region_contains_offset region valid i (eq.2 ▸ fits))
 
 set_option maxRecDepth 12000 in
-private theorem ChildImages.transfer {base root a b} (m : ChildImages base root a)
+theorem ChildImages.transfer {base root a b} (m : ChildImages base root a)
     (cells : ∀ p, imageBytes base p → b.cells p = a.cells p) : ChildImages base root b := by
   refine ⟨?_, ?_, ?_, ?_, m.encoderFits, m.powerFits, m.multiplyFits, m.freezeFits,
     m.exponentFits, ?_, ?_, m.separate⟩

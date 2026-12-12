@@ -332,9 +332,9 @@ private theorem oneCell {a b : Arm64.Memory} {p : Word} (same : b.cells p = a.ce
 
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 3500000 in
-theorem Resources.transfer {profile base root before old actual}
+theorem Resources.transferWithStack {profile base root before old actual}
     (r : Resources profile base root before old)
-    (stack : ∀ p, (localFrame root).Contains p → actual.mem.cells p = old.mem.cells p)
+    (stack : HashStack root actual.mem)
     (seed : ∀ p, (seedRegion before).Contains p → actual.mem.cells p = old.mem.cells p)
     (text : ∀ p, (expandText base).Contains p → actual.mem.cells p = old.mem.cells p)
     (sha : ∀ p, (Crypto.Ed25519.Hash.ARM64.shaRegion profile (base + 880#64)).Contains p →
@@ -356,7 +356,7 @@ theorem Resources.transfer {profile base root before old actual}
       actual.mem.read64 (region.base + BitVec.ofNat 64 off) =
         old.mem.read64 (region.base + BitVec.ofNat 64 off) :=
     readSized_cells_eq _ _ _ .X64 false (cover off 8 fit)
-  refine ⟨r.geometry, r.stack.transfer stack, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨r.geometry, stack, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact fun p hit => (canRead_cells_eq _ _ _ 1 (oneCell (seed p hit))).trans (r.seedRead p hit)
   · exact fun p hit => (canRead_cells_eq _ _ _ 1 (oneCell (text p hit))).trans (r.textRead p hit)
   · exact fun p hit => (canRead_cells_eq _ _ _ 1 (oneCell (sha p hit))).trans (r.shaRead p hit)
@@ -398,6 +398,15 @@ theorem Resources.transfer {profile base root before old actual}
       have lane := shaWord (1640 + 8 * i.val) (by have := i.isLt; omega)
       rw [BitVec.ofNat_add, ← BitVec.add_assoc] at lane
       exact lane.trans (r.sha.constants i)
+
+theorem Resources.transfer {profile base root before old actual}
+    (r : Resources profile base root before old)
+    (stack : ∀ p, (localFrame root).Contains p → actual.mem.cells p = old.mem.cells p)
+    (seed : ∀ p, (seedRegion before).Contains p → actual.mem.cells p = old.mem.cells p)
+    (text : ∀ p, (expandText base).Contains p → actual.mem.cells p = old.mem.cells p)
+    (sha : ∀ p, (Crypto.Ed25519.Hash.ARM64.shaRegion profile (base + 880#64)).Contains p →
+      actual.mem.cells p = old.mem.cells p) : Resources profile base root before actual :=
+  r.transferWithStack (r.stack.transfer stack) seed text sha
 
 #print axioms sha_address
 #print axioms setup

@@ -97,9 +97,9 @@ structure Footprint (scope : BorrowScope) (base root : Word) : Prop where
   pool : ∀ p, (poolRegion (childBase base)).Contains p → scope.protected p
 
 set_option maxRecDepth 12000 in
-theorem Images.transfer {base root a b} (images : Images base root a)
-    {scope : BorrowScope} (owns : Footprint scope base root)
-    (cells : SameCellsOn scope.protected a b) : Images base root b := by
+theorem Images.transferByRegion {base root a b} (images : Images base root a)
+    (text : ∀ t : Text, ∀ p, (t.region (childBase base)).Contains p → b.cells p = a.cells p)
+    (pool : ∀ p, (poolRegion (childBase base)).Contains p → b.cells p = a.cells p) : Images base root b := by
   refine ⟨?_, images.fits, ⟨images.pool.valid, ?_⟩, ?_, images.stackText, images.stackPool⟩
   · intro t
     apply codeLoaded_of_cells (images.text t)
@@ -107,9 +107,9 @@ theorem Images.transfer {base root a b} (images : Images base root a)
     have address : (t.program (childBase base)).base = (t.region (childBase base)).base := by cases t <;> rfl
     have length : (t.program (childBase base)).code.length = (t.region (childBase base)).bytes := by cases t <;> rfl
     rw [address]
-    exact (cells _ (owns.text t _ (caller_region_contains_offset _ (images.fits t) i (length ▸ hi)))).symm
+    exact text t _ (caller_region_contains_offset _ (images.fits t) i (length ▸ hi))
   · intro p hit
-    exact (Crypto.SHA512OneShot.read_one_of_cell (cells p (owns.pool p hit)).symm).trans (images.pool.read p hit)
+    exact (Crypto.SHA512OneShot.read_one_of_cell (pool p hit)).trans (images.pool.read p hit)
   · intro i
     refine (readSized_cells_eq b a _ .X64 false ?_).trans (images.words i)
     intro j small
@@ -117,7 +117,13 @@ theorem Images.transfer {base root a b} (images : Images base root a)
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     have hit := caller_region_contains_offset _ images.pool.valid (8 * i.val + j)
       (by change 8 * i.val + j < 136; have := i.isLt; omega)
-    exact (cells _ (owns.pool _ hit)).symm
+    exact pool _ hit
+
+theorem Images.transfer {base root a b} (images : Images base root a)
+    {scope : BorrowScope} (owns : Footprint scope base root)
+    (cells : SameCellsOn scope.protected a b) : Images base root b :=
+  images.transferByRegion (fun t p hit => (cells p (owns.text t p hit)).symm)
+    (fun p hit => (cells p (owns.pool p hit)).symm)
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 2000000 in

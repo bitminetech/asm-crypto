@@ -122,9 +122,40 @@ private theorem callLR {s entry : State} {base : Word}
   simp only [BitVec.add_assoc]
   rfl
 
+def writeArea (root : Word) : Region := Crypto.HMACSHA256.regionSlice (localFrame root) 0 1280
+
+private theorem writesInside {profile base root scope s} (q : Input profile base root scope s)
+    {entry : State} (projection : CPUProjection entry = CPUProjection (childEntry .expand s))
+    (p : Word) (hit : (Crypto.Ed25519.Expand.ARM64.memory (linkProfile profile) (base + 720#64) entry).scope.exclusive p) :
+    (writeArea root).Contains p := by
+  have areas := regions profile base root s entry q.pc q.sp projection
+  rcases hit with output | stack
+  · have h : (Crypto.HMACSHA256.regionSlice (localFrame root) 1216 64).Contains p := areas.2.1 ▸ output
+    unfold writeArea Crypto.HMACSHA256.regionSlice Region.Contains at h ⊢
+    have frame := Crypto.HMACSHA256.stackRegion_valid root 1792 q.resources.geometry.space
+    have bound : ((localFrame root).base + 1216#64).toNat = (localFrame root).base.toNat + 1216 := by
+      apply BitVec.toNat_add_of_lt
+      change (localFrame root).base.toNat + 1216 < 2^64
+      have h := frame
+      change (localFrame root).base.toNat + 1792 ≤ 2^64 at h
+      omega
+    change ((localFrame root).base + 1216#64).toNat ≤ p.toNat ∧
+      p.toNat < ((localFrame root).base + 1216#64).toNat + 64 at h
+    rw [bound] at h
+    simp only [BitVec.add_zero]
+    omega
+  · have h : (Crypto.HMACSHA256.regionSlice (localFrame root) 0 1216).Contains p := areas.1 ▸ stack
+    unfold writeArea Crypto.HMACSHA256.regionSlice Region.Contains at h ⊢
+    change ((localFrame root).base + 0#64).toNat ≤ p.toNat ∧
+      p.toNat < ((localFrame root).base + 0#64).toNat + 1216 at h
+    change ((localFrame root).base + 0#64).toNat ≤ p.toNat ∧
+      p.toNat < ((localFrame root).base + 0#64).toNat + 1280
+    omega
+
 set_option maxHeartbeats 3000000 in
-theorem stage_pair {profile base root scopeL scopeR s t}
-    (left : Input profile base root scopeL s) (right : Input profile base root scopeR t)
+theorem stage_pair {profile base rootL rootR scopeL scopeR s t}
+    (left : Input profile base rootL scopeL s) (right : Input profile base rootR scopeR t)
+    (sameStack : s.sp = t.sp)
     (seedPointer : s.readReg64 .x0 = t.readReg64 .x0)
     (envL : BorrowEnvironment scopeL (fun _ => True)) (envR : BorrowEnvironment scopeR (fun _ => True))
     (tick : Nat) :
@@ -136,22 +167,23 @@ theorem stage_pair {profile base root scopeL scopeR s t}
       a.cpu.readReg64 .x1 = s.sp ∧ b.cpu.readReg64 .x1 = t.sp ∧
       outL.pc = base + 56#64 ∧ outR.pc = base + 56#64 ∧
       NativeResult a outL ∧ NativeResult b outR ∧
-      (∀ p, scopeL.protected p → ¬a.memory.scope.exclusive p → outL.mem.cells p = s.mem.cells p) ∧
-      (∀ p, scopeR.protected p → ¬b.memory.scope.exclusive p → outR.mem.cells p = t.mem.cells p) := by
+      (∀ p, scopeL.protected p → ¬(writeArea rootL).Contains p → outL.mem.cells p = s.mem.cells p) ∧
+      (∀ p, scopeR.protected p → ¬(writeArea rootR).Contains p → outR.mem.cells p = t.mem.cells p) ∧
+      CPUProjection a.cpu = CPUProjection (childEntry .expand s) ∧
+      CPUProjection b.cpu = CPUProjection (childEntry .expand t) := by
   obtain ⟨entryL, setupL, runL, steps, viewL, cellsL, _, traceL⟩ :=
     dispatch_scheduled .expand left.pc left.live left.text left.textOwned envL tick
   obtain ⟨entryR, setupR, runR, _, viewR, cellsR, _, traceR⟩ :=
     dispatch_scheduled .expand right.pc right.live right.text right.textOwned envR tick
-  have same : setupL = setupR := by rw [traceL, traceR, left.sp, right.sp]
+  have same : setupL = setupR := by rw [traceL, traceR, sameStack]
   let a := argument left entryL viewL cellsL
   let b := argument right entryR viewR cellsR
   have valuesL := setup base s entryL left.pc viewL
   have valuesR := setup base t entryR right.pc viewR
-  have samesp := left.sp.trans right.sp.symm
   have agree : Invocation.PubliclyAgrees a b :=
-    ⟨valuesL.2.1.trans (samesp.trans valuesR.2.1.symm),
+    ⟨valuesL.2.1.trans (sameStack.trans valuesR.2.1.symm),
       valuesL.2.2.2.1.trans (seedPointer.trans valuesR.2.2.2.1.symm),
-      valuesL.2.2.2.2.trans (samesp.trans valuesR.2.2.2.2.symm),
+      valuesL.2.2.2.2.trans (sameStack.trans valuesR.2.2.2.2.symm),
       (callLR left.pc viewL).trans (callLR right.pc viewR).symm⟩
   have inL := argumentScope left entryL viewL cellsL
   have inR := argumentScope right entryR viewR cellsR
@@ -159,7 +191,7 @@ theorem stage_pair {profile base root scopeL scopeR s t}
     scheduled_pair a b agree inL.1 inR.1 inL.2 inR.2 envL envR (tick + setupL.length)
   refine ⟨outL, outR, setupL ++ child, a, b, ?_, ?_, ?_, rfl, rfl, valuesL.2.2.2.2, valuesR.2.2.2.2,
     valueL.abi.returnPC.trans (callLR left.pc viewL), valueR.abi.returnPC.trans (callLR right.pc viewR),
-    valueL, valueR, ?_, ?_⟩
+    valueL, valueR, ?_, ?_, viewL, viewR⟩
   · intro fpcr
     exact (Schedule.ofLocal runL fpcr).append (childL fpcr)
   · intro fpcr
@@ -168,8 +200,8 @@ theorem stage_pair {profile base root scopeL scopeR s t}
   · rw [List.length_append, steps]
     change 6 + child.length ≤ 35399
     omega
-  · exact fun p held outside => (frameL p held outside).trans (cellsL p held).symm
-  · exact fun p held outside => (frameR p held outside).trans (cellsR p held).symm
+  · exact fun p held outside => (frameL p held (fun hit => outside (writesInside left viewL p hit))).trans (cellsL p held).symm
+  · exact fun p held outside => (frameR p held (fun hit => outside (writesInside right viewR p hit))).trans (cellsR p held).symm
 
 #print axioms scheduled_pair
 #print axioms stage_pair
