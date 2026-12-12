@@ -31,6 +31,7 @@ private theorem regValues {s t : CPU} (same : SameNativeValues s t) (r : Reg) :
 structure PhysicalSeedResult (s out : CPU) (seed : Vector UInt8 32) : Prop where
   bytes : ∀ i : Fin 64, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) = (hashSeed seed)[i.val].toBitVec
   abi : CallABIResult s out
+  platform : ∀ r : Reg, r = 3#5 ∨ r = 4#5 → out.reg r = s.reg r
 
 private theorem liftSeedResult {s t beforeOut physicalOut : CPU} {seed : Vector UInt8 32}
     (before : SameNativeValues s t) (after : SameNativeValues beforeOut physicalOut)
@@ -44,6 +45,8 @@ private theorem liftSeedResult {s t beforeOut physicalOut : CPU} {seed : Vector 
       after.pc.symm.trans (data.abi.returns.trans (regValues before 1#5)),
       (regValues after 10#5).symm.trans data.abi.status,
       fun i => (regValues after _).symm.trans ((data.abi.saved i).trans (regValues before _))⟩
+  · intro r platform
+    exact (regValues after r).symm.trans ((data.platform r platform).trans (regValues before r))
 
 structure FramedPhysicalSeedResult {base : Addr} {s : CPU} {seed : Vector UInt8 32}
     {scope : BorrowScope} (call : ReboundSeedCall base s seed scope) (out : CPU) : Prop where

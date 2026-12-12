@@ -1,9 +1,10 @@
 import Proofs.SHA512Blocks.RISCV64OrdinaryOneShotEqual
 import Proofs.SHA512Blocks.SeedDigestAgreement
+import Proofs.SHA512Blocks.RISCV64SeedPlatform
 
 namespace Crypto.SHA512Blocks.RISCV64.Caller.Seed
 
-open Crypto.RISCV64 (Addr CPU Access)
+open Crypto.RISCV64 (Addr CPU Access Reg)
 open Crypto.Reference (ByteList)
 open Crypto.Reference.SHA512Block (hashSeed)
 open Crypto.Ed25519.PublicKey.RISCV64 (BorrowedSailTrace)
@@ -16,6 +17,7 @@ structure Result (input out : CPU) (seed : Vector UInt8 32) : Prop where
   digest : ∀ i : Fin 64, out.mem.read8 (input.reg 11#5 + BitVec.ofNat 64 i.val) =
     (hashSeed seed)[i.val].toBitVec
   abi : CallABIResult input out
+  platform : ∀ r : Reg, r = 3#5 ∨ r = 4#5 → out.reg r = input.reg r
 
 set_option maxRecDepth 16384 in
 private theorem functional {base : Addr} (c : Invocation base) (seed : Vector UInt8 32)
@@ -25,8 +27,11 @@ private theorem functional {base : Addr} (c : Invocation base) (seed : Vector UI
   have reference : Crypto.Reference.SHA512Digest.hash c.message.bytes.data = hashSeed seed := by
     rw [encoding]
     exact Crypto.SHA512Blocks.seedDigestAgreement seed
-  exact ⟨fun i => (native.digest i).trans
-    (congrArg (fun v : Vector UInt8 64 => v[i.val].toBitVec) reference), native.abi⟩
+  have size : c.message.bytes.size = 32 := by simp [encoding, descriptor]
+  refine ⟨fun i => (native.digest i).trans
+    (congrArg (fun v : Vector UInt8 64 => v[i.val].toBitVec) reference), native.abi, ?_⟩
+  rw [size]
+  exact seed32Platform c.view
 
 set_option maxRecDepth 16384 in
 theorem matched {base : Addr} (a b : Invocation base) (seedA seedB : Vector UInt8 32)

@@ -43,6 +43,16 @@ theorem runPrune_effect (s : CPU) : ExpandPruneView s (runPrune s) := by
       Instruction.step, Crypto.RISCV64.Width.load, Crypto.RISCV64.Width.store, pruneOutputMemory,
       CPU.advance, CPU.put, CPU.reg, CPU.write, BitVec.add_assoc]
 
+theorem runPrune_platform (s : CPU) (r : Crypto.RISCV64.Reg) (platform : r = 3#5 ∨ r = 4#5) :
+    (runPrune s).reg r = s.reg r := by
+  rcases platform with rfl | rfl
+  all_goals
+    simp (config := {decide := true}) [runPrune, expandPrune, narrow, NativeOp.step,
+      Crypto.X25519.Invert.RISCV64.Op.step, Crypto.AES128CTR.RISCV64.Op.step,
+      scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+      Instruction.step, Crypto.RISCV64.Width.load, Crypto.RISCV64.Width.store,
+      CPU.advance, CPU.put, CPU.reg, CPU.write, BitVec.add_assoc]
+
 private theorem lowAddress (p : Addr) (i : Fin 32) :
     p + BitVec.ofNat 64 i.val = p ↔ i.val = 0 := by
   have h : p + BitVec.ofNat 64 i.val = p ↔ BitVec.ofNat 64 i.val = 0#64 := by

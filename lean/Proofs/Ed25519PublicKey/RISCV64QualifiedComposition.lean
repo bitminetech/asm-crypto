@@ -1,5 +1,6 @@
 import Proofs.Ed25519PublicKey.RISCV64QualifiedLinkedMemory
 import Proofs.Ed25519PublicKey.RISCV64QualifiedValue
+import Proofs.SHA512Blocks.MemoryEncoding
 
 namespace Crypto.Ed25519.PublicKey.RISCV64.Qualified
 
@@ -43,8 +44,9 @@ theorem Call.openAndExpand {base} (c : Call base) (env : Environment (scope base
       events.length ≤ 45250 ∧ Run env tick c.machine c.cpu events next out ∧ StateAgrees next out ∧
       SystemRegistersAgree c.machine next ∧ Owned (base := base) (root := c.cpu) events ∧
       ExpandABI base c.cpu child.cpu ∧ child.seed = c.seed ∧ Expand.RISCV64.NativeResult child out ∧
-      out.reg 8#5 = c.cpu.reg 11#5 ∧ Saved c.cpu out := by
-  obtain ⟨m, s, front, count, entry, agree, system, granted, args, savedOut, frame, saved⟩ :=
+      out.reg 8#5 = c.cpu.reg 11#5 ∧ Saved c.cpu out ∧
+      (∀ (r : Crypto.RISCV64.Reg), r = 3#5 ∨ r = 4#5 → out.reg r = c.cpu.reg r) := by
+  obtain ⟨m, s, front, count, entry, agree, system, granted, args, savedOut, frame, saved, prePlatform⟩ :=
     openTrajectory c.layout c.entry c.wrapper env tick c.machine c.board c.agrees
   have seedHeld (p : Addr) (h : (seedRegion c.cpu).Contains p) : (scope base c.cpu).shared p :=
     .inr (.inl h)
@@ -62,7 +64,7 @@ theorem Call.openAndExpand {base} (c : Call base) (env : Environment (scope base
   obtain ⟨back, n, _, out, _, bound, through, _, state, _, systems, _, value, _, grants, _, localGrants, _⟩ :=
     expandPaired c.layout c.layout args args child child original original rfl rfl env env (tick + front.length)
   refine ⟨child, n, out, front ++ back, ?_, entry.append through, state, system.trans systems,
-    Owned.append granted grants, original.symm ▸ args, childSeed, value, ?_, ?_⟩
+    Owned.append granted grants, original.symm ▸ args, childSeed, value, ?_, ?_, fun r held => (value.platform r held).trans (prePlatform r held)⟩
   · rw [List.length_append, count]
     omega
   · have correct : (Crypto.HMACSHA256.RISCV64.frameSlot 1).register = 8#5 := rfl
@@ -88,10 +90,11 @@ theorem Call.throughMultiply {base} (c : Call base) (env : Environment (scope ba
       ExpandABI base c.cpu expand.cpu ∧ expand.seed = c.seed ∧ Expand.RISCV64.NativeResult expand expanded ∧
       MultiplyABI base c.cpu mul.cpu ∧ PointMul.RISCV64.ReferenceResult mul out ∧
       out.reg 8#5 = c.cpu.reg 11#5 ∧ Saved c.cpu out ∧
+      (∀ (r : Crypto.RISCV64.Reg), r = 3#5 ∨ r = 4#5 → out.reg r = c.cpu.reg r) ∧
       PointAdd.RISCV64.pointAt mul.cpu (PointMul.RISCV64.inputRegion mul.cpu).base = basePointBytes ∧
       PointMul.RISCV64.scalarAt mul.cpu (PointMul.RISCV64.scalarRegion mul.cpu).base =
         PointMul.RISCV64.scalarAt expanded (expand.cpu.reg 11#5) := by
-  obtain ⟨expand, m, src, front, count, through, state, system, owner, args, seed, expansion, savedOutput, savedSlots⟩ :=
+  obtain ⟨expand, m, src, front, count, through, state, system, owner, args, seed, expansion, savedOutput, savedSlots, prePlatform⟩ :=
     c.openAndExpand env tick
   have initialPC := expansion.abi.returns.trans args.link
   have stack := expansion.abi.stack.trans args.stack
@@ -153,9 +156,18 @@ theorem Call.throughMultiply {base} (c : Call base) (env : Environment (scope ba
     intro p held e found a present writes
     have childWrite := (all e found a present).2.1 p writes
     exact multiplyAwayFromSave c.layout abi p held (original ▸ childWrite)
+  have platform (r : Crypto.RISCV64.Reg) (held : r = 3#5 ∨ r = 4#5) :
+      out.reg r = c.cpu.reg r := by
+    have equal : entered.reg r = (execute mulCode src).reg r := by
+      change entered.reg r = (execute Part.multiply.code src).reg r
+      simp only [CPU.reg, regs]
+    have constant : (execute mulCode src).reg r = src.reg r := by
+      rcases held with rfl | rfl
+      all_goals exact FePow.RISCV64.execute_keeps_register mulCode _ _ (by decide +kernel)
+    exact (result.platform r held).trans (equal.trans (constant.trans (prePlatform r held)))
   refine ⟨expand, src, mul, next, out, (front ++ middle) ++ suffix, ?_, prefixRun.append scheduled, relation,
     (system.trans systems).trans nativeSystems, Owned.append grants (fun e h a seen => ownedMul.access (all e h a seen)),
-    args, seed, expansion, abi, result, keepOut, newSlots, ?_, ?_⟩
+    args, seed, expansion, abi, result, keepOut, newSlots, platform, ?_, ?_⟩
   · simp only [List.length_append, middle, observePolyCode_length]
     change front.length + 5 + suffix.length ≤ 45255 + PointMul.RISCV64.instructionBound
     omega
@@ -191,9 +203,10 @@ theorem Call.throughEncode {base} (c : Call base) (env : Environment (scope base
       Run env tick c.machine c.cpu events next out ∧ StateAgrees next out ∧ SystemRegistersAgree c.machine next ∧
       Owned (base := base) (root := c.cpu) events ∧ out.pc = base + 62#64 ∧
       out.reg 2#5 = c.cpu.reg 2#5 - 304#64 ∧ Saved c.cpu out ∧
+      (∀ (r : Crypto.RISCV64.Reg), r = 3#5 ∨ r = 4#5 → out.reg r = c.cpu.reg r) ∧
       FePow.RISCV64.fieldAt out (outputRegion c.cpu).base = rfcPublicKey c.seed := by
   obtain ⟨expand, expanded, mul, m, src, front, count, through, relation, system, owner,
-    expandABI, seed, expansion, mulABI, result, savedOutput, savedSlots, basePoint, scalarLink⟩ :=
+    expandABI, seed, expansion, mulABI, result, savedOutput, savedSlots, prePlatform, basePoint, scalarLink⟩ :=
     c.throughMultiply env tick
   have initialPC := result.pc.trans mulABI.link
   have stack := result.stack.trans mulABI.stack
@@ -268,9 +281,18 @@ theorem Call.throughEncode {base} (c : Call base) (env : Environment (scope base
     intro p held e found a present writes
     have childWrite := (all e found a present).2.1 p writes
     exact encodeAwayFromSave c.layout abi p held (original ▸ childWrite)
+  have platform (r : Crypto.RISCV64.Reg) (held : r = 3#5 ∨ r = 4#5) :
+      out.reg r = c.cpu.reg r := by
+    have equal : entered.reg r = (execute encodeCode src).reg r := by
+      change entered.reg r = (execute Part.encode.code src).reg r
+      simp only [CPU.reg, regs]
+    have constant : (execute encodeCode src).reg r = src.reg r := by
+      rcases held with rfl | rfl
+      all_goals exact FePow.RISCV64.execute_keeps_register encodeCode _ _ (by decide +kernel)
+    exact (value.platform r held).trans (equal.trans (constant.trans (prePlatform r held)))
   refine ⟨next, out, (front ++ middle) ++ suffix, ?_, prefixRun.append scheduled, state,
     (system.trans systems).trans nativeSystems, Owned.append grants (fun e h a seen => ownedEnc.access (all e h a seen)),
-    value.pc.trans abi.link, value.stack.trans abi.stack, newSlots, ?_⟩
+    value.pc.trans abi.link, value.stack.trans abi.stack, newSlots, platform, ?_⟩
   · simp only [List.length_append, middle, observePolyCode_length]
     change front.length + 3 + suffix.length ≤
       45258 + PointMul.RISCV64.instructionBound + PointEncode.RISCV64.instructionBound
@@ -315,5 +337,59 @@ theorem leaveTrajectory {base root before} (layout : Layout base root)
     (reg _).trans abi.thread⟩, ?_⟩
   intro p held
   exact (bytes p held).trans (congrArg (fun m : Arm64.Memory => m.read8 p) mem)
+
+def bound : Nat := 45274 + PointMul.RISCV64.instructionBound + PointEncode.RISCV64.instructionBound
+
+structure Result {base : Addr} (c : Call base) (out : CPU) : Prop where
+  abi : CallerABI c.cpu out
+  output : FePow.RISCV64.fieldAt out (outputRegion c.cpu).base = rfcPublicKey c.seed
+  shared : ∀ p, (scope base c.cpu).shared p → out.mem.cells p = c.cpu.mem.cells p
+  grants : ∀ p, (scope base c.cpu).protected p → out.mem.perm p = c.cpu.mem.perm p
+
+private theorem fieldOfProtected {region : Region} {a b : CPU} (valid : region.Valid)
+    (size : region.bytes = 32)
+    (bytes : ∀ p, region.Contains p → a.mem.read8 p = b.mem.read8 p) :
+    FePow.RISCV64.fieldAt a region.base = FePow.RISCV64.fieldAt b region.base := by
+  have word (off : Nat) (fit : off + 8 ≤ 32) :
+      a.mem.read64 (region.base + BitVec.ofNat 64 off) =
+        b.mem.read64 (region.base + BitVec.ofNat 64 off) := by
+    let p := region.base + BitVec.ofNat 64 off
+    have same : Crypto.ChaCha20.readBytes a.mem p 8 = Crypto.ChaCha20.readBytes b.mem p 8 := by
+      apply Vector.ext
+      intro i hi
+      have h := caller_region_contains_offset region valid (off + i) (by rw [size]; omega)
+      simp only [Crypto.ChaCha20.readBytes, Vector.getElem_ofFn, p]
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add, bytes _ h]
+    rw [← Crypto.SHA512Blocks.read64_ofLE a.mem, ← Crypto.SHA512Blocks.read64_ofLE b.mem, same]
+  have zero : a.mem.read64 region.base = b.mem.read64 region.base := by
+    simpa only [BitVec.add_zero] using word 0 (by decide)
+  have same : Crypto.X25519.Add.RISCV64.memoryWords a region.base =
+      Crypto.X25519.Add.RISCV64.memoryWords b region.base := by
+    change Crypto.X25519.Add.Words.mk (a.mem.read64 region.base) (a.mem.read64 (region.base + 8#64)) (a.mem.read64 (region.base + 16#64)) (a.mem.read64 (region.base + 24#64)) =
+      Crypto.X25519.Add.Words.mk (b.mem.read64 region.base) (b.mem.read64 (region.base + 8#64)) (b.mem.read64 (region.base + 16#64)) (b.mem.read64 (region.base + 24#64))
+    rw [zero, word 8 (by decide), word 16 (by decide), word 24 (by decide)]
+  exact congrArg Crypto.X25519.Add.Words.bytes same
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 1200000 in
+theorem Call.physicalResult {base} (c : Call base) (env : Environment (scope base c.cpu)) (tick : Nat) :
+    ∃ next out events, events.length ≤ bound ∧ Run env tick c.machine c.cpu events next out ∧
+      StateAgrees next out ∧ SystemRegistersAgree c.machine next ∧
+      Owned (base := base) (root := c.cpu) events ∧ Result c out := by
+  obtain ⟨m, before, front, count, ran, state, system, owner, pos, stack, saved, platform, value⟩ :=
+    c.throughEncode env tick
+  obtain ⟨next, out, tail, relation, systems, ownership, abi, bytes⟩ :=
+    leaveTrajectory c.layout (ran.text owner c.layout c.wrapper (fun _ h => .inl h)) pos stack
+      (ran.frameArea c.layout.stack) saved (platform 3#5 (.inl rfl)) (platform 4#5 (.inr rfl))
+      env (tick + front.length) m (c.board.of_system system) state
+  have whole : Run env tick c.machine c.cpu (front ++ observePolyCode returnCode before) next out := ran.append tail
+  have owned := Owned.append owner ownership
+  refine ⟨next, out, _, ?_, whole, relation, system.trans systems, owned,
+    ⟨abi, ?_, fun _ shared => whole.keepsShared owned c.layout.sharedSeparate shared,
+      fun _ held => whole.keepsPermissions held⟩⟩
+  · simp only [bound, List.length_append, observePolyCode_length]
+    change front.length + 16 ≤ _
+    omega
+  · exact (fieldOfProtected c.layout.output.noWrap rfl (fun p h => bytes p (.inr (.inr h)))).trans value
 
 end Crypto.Ed25519.PublicKey.RISCV64.Qualified

@@ -112,7 +112,8 @@ theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc 
       SystemRegistersAgree m next ∧
       (∀ e ∈ events, ∀ a ∈ e, CallAccess (scope base root) (memoryEvent a)) ∧
       ExpandABI base root out ∧ out.reg 8#5 = root.reg 11#5 ∧
-      ByteArea out (rootFrame root).base 1664 ∧ Saved root out := by
+      ByteArea out (rootFrame root).base 1664 ∧ Saved root out ∧
+      (∀ (r : Crypto.RISCV64.Reg), r = 3#5 ∨ r = 4#5 → out.reg r = root.reg r) := by
   have even : base.toNat % 2 = 0 := by have := layout.baseAligned; omega
   have atSave : root.pc = base + BitVec.ofNat 64 (byteLength (Part.leading .save)) := by
     rw [entry]
@@ -141,7 +142,7 @@ theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc 
   have serial := expandControl pc1 regs1
   have out := afterOpen entry (pc2.trans serial.1) (regs2.trans serial.2)
   refine ⟨m2, f2, head ++ tail, ?_, run1.append run2, agr2, sys1.trans sys2,
-    ?_, out.1, out.2, run2.frameArea (run1.frameArea layout.stack), ?_⟩
+    ?_, out.1, out.2, run2.frameArea (run1.frameArea layout.stack), ?_, ?_⟩
   · simp only [head, tail, List.length_append, observePolyCode_length]
     decide +kernel
   · intro e seen a present
@@ -157,6 +158,13 @@ theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc 
       rw [(expandArguments f1).2.2.2.2.2] at value
       exact value) i
     exact second.trans (first.trans (caller_enter_saved root 192 i))
+  · intro r platform
+    have first : f1.reg r = (execute save root).reg r := by change f1.reg r = (execute Part.save.code root).reg r; simp only [CPU.reg, regs1]
+    have second : f2.reg r = (execute expandCode f1).reg r := by change f2.reg r = (execute Part.expand.code f1).reg r; simp only [CPU.reg, regs2]
+    rcases platform with rfl | rfl
+    all_goals
+      exact second.trans ((FePow.RISCV64.execute_keeps_register expandCode _ _ (by decide +kernel)).trans
+        (first.trans (FePow.RISCV64.execute_keeps_register save _ _ (by decide +kernel))))
 
 theorem Layout.slotApartFromSave {base root} (layout : Layout base root) {off n : Nat}
     (fit : off + n ≤ 1552) :

@@ -6,7 +6,7 @@ namespace Crypto.Ed25519.Expand.RISCV64
 
 open Crypto.Ed25519.PublicKey.RISCV64
 
-open Crypto.RISCV64 (CPU Addr)
+open Crypto.RISCV64 (CPU Addr Reg)
 open Crypto.Poly1305.RISCV64
 open Crypto.SHA512Block.RISCV64 (wordOffset callerLeave_keeps_status)
 open Crypto.SHA512OneShot.RISCV64 (CallABIResult)
@@ -213,10 +213,32 @@ private theorem expandDigestPointer (s : CPU) (seed : Vector UInt8 32)
 
 structure FullExpansionResult (s out : CPU) (seed : Vector UInt8 32) : Prop where
   abi : CallABIResult s out
+  platform : ∀ r : Reg, r = 3#5 ∨ r = 4#5 → out.reg r = s.reg r
   scalar : ∀ i : Fin 32, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 i.val) =
     (Crypto.Reference.Ed25519ExpandRFC.reference seed).1[i.val].toBitVec
   noncePrefix : ∀ i : Fin 32, out.mem.read8 (s.reg 11#5 + BitVec.ofNat 64 (32 + i.val)) =
     (Crypto.Reference.Ed25519ExpandRFC.reference seed).2[i.val].toBitVec
+
+set_option maxRecDepth 8192 in
+private theorem reboundExpandPlatform {s out : CPU} {seed : Vector UInt8 32}
+    (hash : PhysicalSeedResult (reboundHashEntry s) out seed)
+    (r : Reg) (platform : r = 3#5 ∨ r = 4#5) :
+    (expandAfterPrune out).reg r = s.reg r := by
+  have before : (reboundHashEntry s).reg r = s.reg r := by
+    unfold reboundHashEntry expandHashEntry expandCopied expandHeaderRun expandSave
+    rcases platform with rfl | rfl
+    all_goals
+      refine (execute_keeps_register expandCall _ _ (by decide +kernel)).trans ?_
+      refine (execute_keeps_register expandCopy _ _ (by decide +kernel)).trans ?_
+      refine (execute_keeps_register expandHeader _ _ (by decide +kernel)).trans ?_
+      exact execute_keeps_register (callerEnter 64) _ _ (by decide +kernel)
+  have after : (expandAfterPrune out).reg r = out.reg r := by
+    unfold expandAfterPrune
+    rcases platform with rfl | rfl
+    all_goals
+      refine (execute_keeps_register (callerLeave 64) _ _ (by decide +kernel)).trans ?_
+      exact runPrune_platform out _ (by decide)
+  exact after.trans ((hash.platform r platform).trans before)
 
 private theorem prefixResult {s out : CPU} {seed : Vector UInt8 32}
     (hash : PhysicalSeedResult s out seed) (target : out.reg 8#5 = s.reg 11#5) (i : Fin 32) :
@@ -281,7 +303,8 @@ theorem fullReboundExpand_matched {base shaBase : Addr} {scope : BorrowScope} {s
   have pointerT := expandDigestPointer t seedT encT
   have abiS := reboundExpandABI encS a.sha resultS a.tail pointerS apartS returnS
   have abiT := reboundExpandABI encT b.sha resultT b.tail pointerT apartT returnT
-  refine ⟨_, _, _, beforeS.append pruneS, beforeT.append pruneT, ⟨abiS, ?_, ?_⟩, ⟨abiT, ?_, ?_⟩, ?_⟩
+  refine ⟨_, _, _, beforeS.append pruneS, beforeT.append pruneT, ⟨abiS, reboundExpandPlatform resultS.native, ?_, ?_⟩,
+    ⟨abiT, reboundExpandPlatform resultT.native, ?_, ?_⟩, ?_⟩
   · intro i
     rw [← pointerS, rfc_agrees]
     exact reboundPrune_reference resultS.native ((resultS.native.abi.saved ⟨1, by decide⟩).trans a.tail.digestPtr) i

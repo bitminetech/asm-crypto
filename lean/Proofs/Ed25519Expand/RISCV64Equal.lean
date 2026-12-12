@@ -24,6 +24,7 @@ structure Invocation.PubliclyAgrees {base : Addr} (a b : Invocation base) : Prop
 
 structure NativeResult {base : Addr} (c : Invocation base) (out : CPU) : Prop where
   abi : CallABIResult c.cpu out
+  platform : ∀ r : Reg, r = 3#5 ∨ r = 4#5 → out.reg r = c.cpu.reg r
   scalar : ∀ i : Fin 32, out.mem.read8 (c.cpu.reg 11#5 + BitVec.ofNat 64 i.val) =
     (reference c.seed).1[i.val].toBitVec
   noncePrefix : ∀ i : Fin 32, out.mem.read8 (c.cpu.reg 11#5 + BitVec.ofNat 64 (32 + i.val)) =
@@ -90,6 +91,7 @@ theorem lift_native {base : Addr} (c : Invocation base) (env : c.Env)
   exact ⟨out, ⟨next, run, state, system⟩, ⟨⟨(eqReg _).trans result.abi.stack,
     same.pc.symm.trans result.abi.returns, (eqReg _).trans result.abi.status,
     fun i => (eqReg _).trans (result.abi.saved i)⟩,
+    fun r platform => (eqReg r).trans (result.platform r platform),
     fun i => (byte i.val (by have := i.isLt; omega)).trans (result.scalar i),
     fun i => (byte (32 + i.val) (by have := i.isLt; omega)).trans (result.noncePrefix i),
     fun p h => shared p h (c.memory.noSharedWrite c.layout p h)⟩⟩
