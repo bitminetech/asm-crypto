@@ -120,6 +120,43 @@ theorem Invocation.outside {bytes : List (Array UInt8)} {size : Nat} {base : Val
   exact caller_outside_delta _ c.resultExtent _ (fun hit => sep _ ⟨hit, caller_region_contains_offset _ valid _ inside⟩)
 
 set_option maxHeartbeats 6000000 in
+private theorem result_from_memory {bytes : List (Array UInt8)} {size : Nat} {base : Val} {authority : Authority} (c : Invocation bytes size base)
+    (final : Cpu) {ops : List Instr} {events : List Event} (replay : Replay bytes base authority c.cpu ops events final)
+    (mem : Mem) (kept : KeepsBorrowed (scopeAt bytes size base c.cpu) final.mem.read mem.read)
+    (first answer : Words) (expected : NumberBytes) (reference : encodeLimbs answer = expected)
+    (memory : byteView final.mem = writeLimbs (writeLimbs (byteView c.cpu.mem) (c.cpu.regs.get .rcx) first)
+      (c.cpu.regs.get .rcx) answer)
+    (live : final.ms = none) (status : final.regs.get .rax = 0) (ret : final.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp))
+    (stack : final.regs.get .rsp = c.cpu.regs.get .rsp + 8#64)
+    (regs : ∀ r ∉ .rsp :: coreClobbered, final.regs.get r = c.cpu.regs.get r) :
+    Result c expected {final with mem := mem} := by
+  have word (i : Fin 4) : mem.readSize .q (c.cpu.regs.get .rcx + BitVec.ofNat 64 (8 * i.val)) = wordAt answer i.val := by
+    have agree : mem.readSize .q (c.cpu.regs.get .rcx + BitVec.ofNat 64 (8 * i.val)) =
+        final.mem.readSize .q (c.cpu.regs.get .rcx + BitVec.ofNat 64 (8 * i.val)) :=
+      Mem.readN_congr _ _ _ 8 (fun j hj => kept _ (resultByteHeld c i ⟨j, hj⟩))
+    rw [agree, byteView_read64, memory, writeLimbs, writeWords_word _ _ _ _ _ i.isLt (by decide)]
+  have result : readLimbs mem (c.cpu.regs.get .rcx) = answer := by
+    have a := word 0
+    have b := word 1
+    have d := word 2
+    have e := word 3
+    generalize answer = output at a b d e ⊢
+    cases output
+    simp [readLimbs, wordAt, byteView_read64] at a b d e ⊢
+    exact ⟨a, b, d, e⟩
+  have platform : platformState final = platformState c.cpu := Crypto.Ed25519.ScalarAdd.X86_64.Replay.platform_frame replay
+  refine ⟨(congrArg encodeLimbs result).trans reference, status, ret, stack, live, regs, platform, ?_⟩
+  · intro p owned outside
+    refine (kept p owned).trans ?_
+    have h : 32 ≤ (p - c.cpu.regs.get .rcx).toNat := caller_outside_delta _ c.resultExtent p outside
+    have cell : (byteView final.mem).cells p = (byteView c.cpu.mem).cells p := by
+      rw [memory]
+      simp only [writeLimbs]
+      have bound : 8 * 4 ≤ (p - c.cpu.regs.get .rcx).toNat := h
+      rw [writeWords_outside _ _ _ _ _ bound, writeWords_outside _ _ _ _ _ bound]
+    simpa only [byteView_read] using read8_of_cell p cell
+
+set_option maxHeartbeats 6000000 in
 theorem result_from_replay {bytes : List (Array UInt8)} {size : Nat} {base : Val} (c : Invocation bytes size base) (env : c.Environment)
     (final : Cpu) {ops : List Instr} {events : List Event} (replay : Replay bytes base c.authority c.cpu ops events final)
     (owned : ∀ e ∈ events, CallAccess (scopeAt bytes size base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2))
@@ -136,31 +173,8 @@ theorem result_from_replay {bytes : List (Array UInt8)} {size : Nat} {base : Val
   obtain ⟨mem, scheduled, kept⟩ := replay.scheduled_owned env owned image 0 c.cpu.mem (KeepsBorrowed.refl _ _)
   have initial : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [initial] at scheduled
-  have word (i : Fin 4) : mem.readSize .q (c.cpu.regs.get .rcx + BitVec.ofNat 64 (8 * i.val)) = wordAt answer i.val := by
-    have agree : mem.readSize .q (c.cpu.regs.get .rcx + BitVec.ofNat 64 (8 * i.val)) =
-        final.mem.readSize .q (c.cpu.regs.get .rcx + BitVec.ofNat 64 (8 * i.val)) :=
-      Mem.readN_congr _ _ _ 8 (fun j hj => kept _ (resultByteHeld c i ⟨j, hj⟩))
-    rw [agree, byteView_read64, memory, writeLimbs, writeWords_word _ _ _ _ _ i.isLt (by decide)]
-  have result : readLimbs mem (c.cpu.regs.get .rcx) = answer := by
-    have a := word 0
-    have b := word 1
-    have d := word 2
-    have e := word 3
-    generalize answer = output at a b d e ⊢
-    cases output
-    simp [readLimbs, wordAt, byteView_read64] at a b d e ⊢
-    exact ⟨a, b, d, e⟩
-  have platform : platformState final = platformState c.cpu := Crypto.Ed25519.ScalarAdd.X86_64.Replay.platform_frame replay
-  refine ⟨_, scheduled, ⟨(congrArg encodeLimbs result).trans reference, status, ret, stack, live, regs, platform, ?_⟩⟩
-  · intro p owned outside
-    refine (kept p owned).trans ?_
-    have h : 32 ≤ (p - c.cpu.regs.get .rcx).toNat := caller_outside_delta _ c.resultExtent p outside
-    have cell : (byteView final.mem).cells p = (byteView c.cpu.mem).cells p := by
-      rw [memory]
-      simp only [writeLimbs]
-      have bound : 8 * 4 ≤ (p - c.cpu.regs.get .rcx).toNat := h
-      rw [writeWords_outside _ _ _ _ _ bound, writeWords_outside _ _ _ _ _ bound]
-    simpa only [byteView_read] using read8_of_cell p cell
+  exact ⟨_, scheduled, result_from_memory c final replay mem kept first answer expected reference memory
+    live status ret stack regs⟩
 
 noncomputable def clipped {size : Nat} {base : Val} (c : Invocation instructions size base) :
     Crypto.Ed25519.ScalarAdd.X86_64.Invocation instructions size base := by
@@ -204,7 +218,7 @@ private theorem weaken {base : Val} {inner outer : Authority} {s t : Cpu} {ops e
 local notation "Invocation" => Crypto.Ed25519.ScalarAdd.X86_64.Standard.Invocation instructions
 local notation "scopeAt" => Crypto.Ed25519.ScalarAdd.X86_64.Standard.scopeAt instructions
 
-private def expected (s : Cpu) : NumberBytes := referenceBytes (encodeLimbs (readLimbs s.mem (s.regs.get .rdi)))
+def expected (s : Cpu) : NumberBytes := referenceBytes (encodeLimbs (readLimbs s.mem (s.regs.get .rdi)))
   (encodeLimbs (readLimbs s.mem (s.regs.get .rsi))) (encodeLimbs (readLimbs s.mem (s.regs.get .rdx)))
 
 abbrev serial (s : Cpu) := execute code s
@@ -214,13 +228,19 @@ private def serialEffect {size : Nat} {base : Val} (c : Invocation size base) :=
     (fun j => c.outside _ c.modulus.extent c.resultModulus j (Nat.lt_of_lt_of_le j.isLt c.modulusLength))
     (fun j => c.outside _ c.link.extent c.resultLink j j.isLt) c.returnCanonical
 
+private theorem clipped_path {size : Nat} {base : Val} (c : Invocation size base) :
+    ∃ events, Replay instructions base (clipped c).authority c.cpu code events (serial c.cpu) := by
+  let small := clipped c
+  have pc : c.cpu.rip = base + BitVec.ofNat 64 0 := by simpa using c.pc
+  have running := (serialEffect c).2.1
+  exact fragment_replay image_checked pc small.image small.codeAuthority
+    (data_grants small.windows operands_checked running) running
+
 private theorem machine_path {size : Nat} {base : Val} (c : Invocation size base) :
     ∃ events, Replay instructions base c.authority c.cpu code events (serial c.cpu) ∧
       (∀ e ∈ events, CallAccess (scopeAt size base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2)) := by
   let small := clipped c
-  have pc : c.cpu.rip = base + BitVec.ofNat 64 0 := by simpa using c.pc
-  have running := (serialEffect c).2.1
-  obtain ⟨events, path⟩ := fragment_replay image_checked pc small.image small.codeAuthority (data_grants small.windows operands_checked running) running
+  obtain ⟨events, path⟩ := clipped_path c
   have owned := path.borrowed_accesses small.permissions
   have subset : Crypto.BlsFp6Mul.X86_64.Subset small.authority c.authority :=
     ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => h.1⟩
@@ -243,6 +263,27 @@ private theorem scheduled {size : Nat} {base : Val} (c : Invocation size base) (
   refine ⟨out, events, machine, run, ?_, result, owned⟩
   rw [machine.event_count]
   decide +kernel
+
+theorem serialResult {size : Nat} {base : Val} (c : Invocation size base) :
+    ∃ events, Replay instructions base (clipped c).authority c.cpu code events (serial c.cpu) ∧
+      Result c (expected c.cpu) (serial c.cpu) := by
+  obtain ⟨events, path⟩ := clipped_path c
+  obtain ⟨memory, live, ret, stack, status, regs⟩ := serialEffect c
+  let a := readLimbs c.cpu.mem (c.cpu.regs.get .rdi)
+  let b := readLimbs c.cpu.mem (c.cpu.regs.get .rsi)
+  let m := readLimbs c.cpu.mem (c.cpu.regs.get .rdx)
+  have reference : encodeLimbs (selectLimbs a b m) = expected c.cpu := by
+    rw [expected, referenceBytes]
+    simp only [encoded_value]
+    exact congrArg (toLE 32) (selectLimbs_value _ _ _ c.leftBound c.rightBound)
+  have erase (s : Cpu) (h : Result c (expected c.cpu) {s with mem := s.mem}) : Result c (expected c.cpu) s := by
+    cases s
+    exact h
+  have resolved := result_from_memory c (serial c.cpu) path (serial c.cpu).mem
+    (KeepsBorrowed.refl _ _) _ _ _ reference memory live status ret stack regs
+  exact ⟨events, path, erase (serial c.cpu) resolved⟩
+
+#print axioms serialResult
 
 def specification (size : Nat) : BorrowedNative where
   State := Cpu
