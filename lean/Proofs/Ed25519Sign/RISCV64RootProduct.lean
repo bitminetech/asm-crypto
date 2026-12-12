@@ -114,8 +114,8 @@ theorem rootPair {base rootA rootB scopeA scopeB} {a : Entry base rootA scopeA} 
       FrameBytes rootA outA slot.output (rfcMontgomery leftA rightA) ∧
       FrameBytes rootB outB slot.output (rfcMontgomery leftB rightB) ∧
       (∀ p, scopeA.protected p → ¬written slot rootA p → outA.mem.read8 p = s.mem.read8 p) ∧
-      (∀ p, scopeB.protected p → ¬written slot rootB p → outB.mem.read8 p = t.mem.read8 p) := by
-  obtain ⟨midA, midB, u, v, front, preA, preB, enteredA, enteredB, memA, memB⟩ :=
+      (∀ p, scopeB.protected p → ¬written slot rootB p → outB.mem.read8 p = t.mem.read8 p) ∧ StageFacts s t outA outB tail.length (16 + 2000) := by
+  obtain ⟨midA, midB, u, v, front, preA, preB, enteredA, enteredB, memA, memB, dispatched⟩ :=
     pairedDispatch pathA pathB slot.stage cursorA.pc cursorB.pc
   have abiA := childABI cursorA enteredA
   have abiB := childABI cursorB enteredB
@@ -150,7 +150,7 @@ theorem rootPair {base rootA rootB scopeA scopeB} {a : Entry base rootA scopeA} 
       rw [stack]
   have ownA := contained inA a.layout abiA
   have ownB := contained inB b.layout abiB
-  obtain ⟨tail, nextA, nextB, outA, outB, runA, runB, stateA, stateB, sysA, sysB, valA, valB, rightsA, rightsB, _⟩ :=
+  obtain ⟨tail, nextA, nextB, outA, outB, runA, runB, stateA, stateB, sysA, sysB, valA, valB, rightsA, rightsB, count⟩ :=
     paired callA callB same ownA ownB (placement inA callA) (placement inB callB)
       (ram inA a.layout abiA) (ram inB b.layout abiB) envA envB (tick + (events ++ front).length)
       (tick + (events ++ front).length) midA midB preA.board preB.board preA.state preB.state
@@ -172,9 +172,15 @@ theorem rootPair {base rootA rootB scopeA scopeB} {a : Entry base rootA scopeA} 
     by simpa only [List.append_assoc] using (preB.append runB stateB sysB
       (fun e h access seen => ownB.access (rightsB e h access seen))),
     returnCursor abiA locA valA, returnCursor abiB locB valB,
-    value abiA dataA valA valuesA.1 valuesA.2.1, value abiB dataB valB valuesB.1 valuesB.2.1, ?_, ?_⟩
+    value abiA dataA valA valuesA.1 valuesA.2.1, value abiB dataB valB valuesB.1 valuesB.2.1, ?_, ?_, ?_⟩
   · exact fun p own away => (workByte_kept runA rightsA own (outsideChild abiA away)).trans (memA p own)
   · exact fun p own away => (workByte_kept runB rightsB own (outsideChild abiB away)).trans (memB p own)
+  · have keep {c : Invocation (productBase base)} {o} (result : Result c o) : PlatformPreserved c.cpu o := by
+      rintro r (rfl | rfl)
+      · exact result.saved 3 (by decide +kernel)
+      · exact result.saved 4 (by decide +kernel)
+    have limit : tail.length ≤ 2000 := count.trans (by decide +kernel)
+    simpa only [List.length_append] using dispatched.append (⟨limit, keep valA, keep valB⟩ : StageFacts u v outA outB tail.length _)
 
 #print axioms rootPair
 end Crypto.Ed25519.Sign.RISCV64.ScalarMultiply

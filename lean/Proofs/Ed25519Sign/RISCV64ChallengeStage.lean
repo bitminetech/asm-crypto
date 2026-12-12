@@ -12,6 +12,7 @@ set_option maxHeartbeats 4000000
 
 structure ChallengeReady (base : Addr) (root out : CPU) (seed : Vector UInt8 32) (message : ByteArray) : Prop where
   cursor : Cursor base root out 160
+  saved : Saved root out
   scalar : FrameBytes root out 1360 (expandedScalar seed)
   nonceBytes : FrameBytes root out 1616 (nonce seed message)
   encodedNonce : FrameBytes root out 1424 (noncePoint seed message)
@@ -30,8 +31,9 @@ theorem pairedChallenge {base rootA rootB scopeA scopeB} {a : Entry base rootA s
     ∃ nextA nextB outA outB tail,
       Progress a envA tick (events ++ tail) nextA outA ∧ Progress b envB tick (events ++ tail) nextB outB ∧
       ChallengeReady base rootA outA seedA hashA.hash.message.bytes ∧
-      ChallengeReady base rootB outB seedB hashB.hash.message.bytes := by
-  obtain ⟨_, _, _, _, front, pathA, pathB, cursorA, cursorB, rA, rB, writesA, writesB⟩ :=
+      ChallengeReady base rootB outB seedB hashB.hash.message.bytes ∧
+      StageFacts s t outA outB tail.length (20000 * hashA.hash.message.bytes.size + 3000000) := by
+  obtain ⟨_, _, _, _, front, pathA, pathB, cursorA, cursorB, rA, rB, writesA, writesB, first⟩ :=
     pairedPoint left right pointA.multiply pointB.multiply pointA.encode pointB.encode
       .nonce stack preA.cursor preB.cursor preA.nonceBytes preB.nonceBytes
   let prefixA := noncePoint seedA hashA.hash.message.bytes ++ publicKey seedA
@@ -40,7 +42,7 @@ theorem pairedChallenge {base rootA rootB scopeA scopeB} {a : Entry base rootA s
     (rA.concat (preA.publicBytes.pointKept .nonce a.layout (by decide) writesA (by decide) (by decide) (by decide)))
   let argB := Digest.Arguments.ofFrame (slot := .challenge) prefixB
     (rB.concat (preB.publicBytes.pointKept .nonce b.layout (by decide) writesB (by decide) (by decide) (by decide)))
-  obtain ⟨nextA, nextB, outA, outB, back, ranA, ranB, endA, endB, _, _, kA, kB, memA, memB⟩ :=
+  obtain ⟨nextA, nextB, outA, outB, back, ranA, ranB, endA, endB, _, _, kA, kB, memA, memB, second⟩ :=
     pairedHashReduce pathA pathB hashA.hash hashB.hash hashA.reduce hashB.reduce .challenge
       stack message offset count cursorA cursorB argA argB
   have preserve {root before mid out scope seed bytes}
@@ -50,15 +52,16 @@ theorem pairedChallenge {base rootA rootB scopeA scopeB} {a : Entry base rootA s
       (pointBytes : FrameBytes root mid 1424 (noncePoint seed bytes))
       (result : FrameBytes root out 1648 (signingChallenge seed bytes))
       (cursor : Cursor base root out 160) : ChallengeReady base root out seed bytes :=
-    ⟨cursor,
+    ⟨cursor, (pre.saved.pointKept .nonce layout pointMem).digestKept .challenge layout hashMem,
       (pre.scalar.pointKept .nonce layout (by decide) pointMem (by decide) (by decide) (by decide)).digestKept
         .challenge layout (by decide) hashMem (by decide) (by decide) (by decide),
       (pre.nonceBytes.pointKept .nonce layout (by decide) pointMem (by decide) (by decide) (by decide)).digestKept
         .challenge layout (by decide) hashMem (by decide) (by decide) (by decide),
       pointBytes.digestKept .challenge layout (by decide) hashMem (by decide) (by decide) (by decide), result⟩
-  exact ⟨nextA, nextB, outA, outB, front ++ back, by simpa only [List.append_assoc] using ranA,
+  refine ⟨nextA, nextB, outA, outB, front ++ back, by simpa only [List.append_assoc] using ranA,
     by simpa only [List.append_assoc] using ranB,
-    preserve a.layout preA writesA memA rA kA endA, preserve b.layout preB writesB memB rB kB endB⟩
+    preserve a.layout preA writesA memA rA kA endA, preserve b.layout preB writesB memB rB kB endB, ?_⟩
+  simpa only [List.length_append, Nat.add_left_comm 1600000, Nat.add_assoc] using first.append second
 
 #print axioms pairedChallenge
 

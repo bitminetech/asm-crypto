@@ -78,8 +78,8 @@ theorem pairedDigest {base rootA rootB scopeA scopeB}
       callA.message = inputA.message ∧ callB.message = inputB.message ∧
       ScheduledResult callA midA nextA outA ∧ ScheduledResult callB midB nextB outB ∧
       (∀ p, scopeA.protected p → ¬callA.scope.exclusive p → outA.mem.read8 p = s.mem.read8 p) ∧
-      (∀ p, scopeB.protected p → ¬callB.scope.exclusive p → outB.mem.read8 p = t.mem.read8 p) := by
-  obtain ⟨midA, midB, u, v, front, preA, preB, enteredA, enteredB, memA, memB⟩ :=
+      (∀ p, scopeB.protected p → ¬callB.scope.exclusive p → outB.mem.read8 p = t.mem.read8 p) ∧ StageFacts s t outA outB tail.length (16 + (20000 * inputA.message.bytes.size + 1365600)) := by
+  obtain ⟨midA, midB, u, v, front, preA, preB, enteredA, enteredB, memA, memB, dispatched⟩ :=
     pairedDispatch left right slot.stage cursorA.pc cursorB.pc
   have abiA := Digest.childABI cursorA enteredA
   have abiB := Digest.childABI cursorB enteredB
@@ -95,7 +95,7 @@ theorem pairedDigest {base rootA rootB scopeA scopeB}
       abiA.link.trans abiB.link.symm, rfl, offset, count⟩
   have insideA := Digest.contained inputA.layout abiA (a.layout.advance preA.ran preA.owned).stack
   have insideB := Digest.contained inputB.layout abiB (b.layout.advance preB.ran preB.owned).stack
-  obtain ⟨tail, nextA, nextB, outA, outB, runA, runB, valA, valB, ownA, ownB, _⟩ :=
+  obtain ⟨tail, nextA, nextB, outA, outB, runA, runB, valA, valB, ownA, ownB, bound⟩ :=
     Digest.paired callA callB same insideA insideB envA envB (tick + (events ++ front).length)
       (tick + (events ++ front).length) midA midB preA.board preB.board preA.state preB.state
   refine ⟨nextA, nextB, outA, outB, front ++ tail, callA, callB, midA, midB,
@@ -105,9 +105,10 @@ theorem pairedDigest {base rootA rootB scopeA scopeB}
       (fun e h access seen => insideB.access (ownB e h access seen))),
     localA.returned (valA.abi.pc.trans abiA.link) valA.abi.stack valA.abi.saved,
     localB.returned (valB.abi.pc.trans abiB.link) valB.abi.stack valB.abi.saved,
-    abiA, abiB, rfl, rfl, rfl, rfl, valA, valB, ?_, ?_⟩
+    abiA, abiB, rfl, rfl, rfl, rfl, valA, valB, ?_, ?_, ?_⟩
   · exact fun p own away => (workByte_kept runA ownA own away).trans (memA p own)
   · exact fun p own away => (workByte_kept runB ownB own away).trans (memB p own)
+  · simpa only [List.length_append] using dispatched.append (⟨bound, valA.platform, valB.platform⟩ : StageFacts u v outA outB tail.length _)
 
 #print axioms pairedDigest
 

@@ -76,8 +76,39 @@ theorem FrameBytes.concat {root s offset n m} {left : Vector UInt8 n} {right : V
     rw [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add, show n + (i.val - n) = i.val by omega] at x
     simpa only [BitVec.add_assoc] using x
 
+theorem Saved.kept {base root scope before out} (value : Saved root before)
+    (layout : RootLayout base root scope) {written : Addr → Prop}
+    (memory : ∀ p, scope.protected p → ¬written p → out.mem.read8 p = before.mem.read8 p)
+    (apart : ∀ p, (regionSlice (rootFrame root) 1840 104).Contains p → ¬written p) :
+    Saved root out := fun i =>
+  (readSaved layout before out (fun p hit => memory p
+    (.inr (layout.expand.inside (by decide : 1840 + 104 ≤ 1952) hit)) (apart p hit)) i).trans (value i)
+
+theorem Saved.pointKept {base root scope before out} (value : Saved root before) (slot : Multiply.Slot)
+    (layout : RootLayout base root scope)
+    (memory : ∀ p, scope.protected p → ¬pointWrites slot root p → out.mem.read8 p = before.mem.read8 p) :
+    Saved root out := by
+  apply value.kept layout memory
+  intro p src written
+  rcases written with a | b | c
+  · exact FrameBytes.apart layout 1840 104 112 1248 (by decide) (by decide) (by decide) src a
+  · exact FrameBytes.apart layout 1840 104 1712 128 (by decide) (by decide) (by decide) src b
+  · exact FrameBytes.apart layout 1840 104 _ 32 (by decide) (by cases slot <;> decide) (by cases slot <;> decide) src c
+
+theorem Saved.digestKept {base root scope before out} (value : Saved root before) (slot : Digest.Slot)
+    (layout : RootLayout base root scope)
+    (memory : ∀ p, scope.protected p → ¬digestWrites slot root p → out.mem.read8 p = before.mem.read8 p) :
+    Saved root out := by
+  apply value.kept layout memory
+  intro p src written
+  rcases written with a | b | c
+  · exact FrameBytes.apart layout 1840 104 80 1280 (by decide) (by decide) (by decide) src a
+  · exact FrameBytes.apart layout 1840 104 _ 64 (by decide) (by cases slot <;> decide) (by cases slot <;> decide) src b
+  · exact FrameBytes.apart layout 1840 104 _ 32 (by decide) (by cases slot <;> decide) (by cases slot <;> decide) src c
+
 structure NonceReady (base : Addr) (root out : CPU) (seed : Vector UInt8 32) (message : ByteArray) : Prop where
   cursor : Cursor base root out 114
+  saved : Saved root out
   scalar : FrameBytes root out 1360 (expandedScalar seed)
   publicBytes : FrameBytes root out 1456 (publicKey seed)
   nonceBytes : FrameBytes root out 1616 (nonce seed message)
@@ -94,7 +125,8 @@ theorem pairedNonce {base rootA rootB scopeA scopeB} {a : Entry base rootA scope
     ∃ nextA nextB outA outB tail,
       Progress a envA tick (events ++ tail) nextA outA ∧ Progress b envB tick (events ++ tail) nextB outB ∧
       NonceReady base rootA outA seedA hashA.hash.message.bytes ∧
-      NonceReady base rootB outB seedB hashB.hash.message.bytes := by
+      NonceReady base rootB outB seedB hashB.hash.message.bytes ∧
+      StageFacts s t outA outB tail.length (20000 * hashA.hash.message.bytes.size + 3000000) := by
   have read {root out seed} (e : ExpandedSeed base root out seed) :
       FrameBytes root out 1360 (expandedScalar seed) ∧ FrameBytes root out 1392 (expandedPrefix seed) := by
     constructor
@@ -107,14 +139,14 @@ theorem pairedNonce {base rootA rootB scopeA scopeB} {a : Entry base rootA scope
       exact e.noncePrefix i
   have ea := read expA
   have eb := read expB
-  obtain ⟨_, _, _, _, front, pathA, pathB, cursorA, cursorB, keyA, keyB, writesA, writesB⟩ :=
+  obtain ⟨_, _, _, _, front, pathA, pathB, cursorA, cursorB, keyA, keyB, writesA, writesB, first⟩ :=
     pairedPoint left right pointA.multiply pointB.multiply pointA.encode pointB.encode
       .publicKey stack expA.cursor expB.cursor ea.1 eb.1
   let argA := Digest.Arguments.ofFrame (slot := .nonce) (expandedPrefix seedA)
     (ea.2.pointKept .publicKey a.layout (by decide) writesA (by decide) (by decide) (by decide))
   let argB := Digest.Arguments.ofFrame (slot := .nonce) (expandedPrefix seedB)
     (eb.2.pointKept .publicKey b.layout (by decide) writesB (by decide) (by decide) (by decide))
-  obtain ⟨nextA, nextB, outA, outB, back, ranA, ranB, endA, endB, _, _, nonceA, nonceB, hashWritesA, hashWritesB⟩ :=
+  obtain ⟨nextA, nextB, outA, outB, back, ranA, ranB, endA, endB, _, _, nonceA, nonceB, hashWritesA, hashWritesB, second⟩ :=
     pairedHashReduce pathA pathB hashA.hash hashB.hash hashA.reduce hashB.reduce .nonce
       stack message offset count cursorA cursorB argA argB
   have preserve {root before mid out scope seed}
@@ -129,8 +161,12 @@ theorem pairedNonce {base rootA rootB scopeA scopeB} {a : Entry base rootA scope
       key.digestKept .nonce layout (by decide) hashMem (by decide) (by decide) (by decide)⟩
   have pa := preserve a.layout ea.1 keyA writesA hashWritesA
   have pb := preserve b.layout eb.1 keyB writesB hashWritesB
-  exact ⟨nextA, nextB, outA, outB, front ++ back, by simpa only [List.append_assoc] using ranA,
-    by simpa only [List.append_assoc] using ranB, ⟨endA, pa.1, pa.2, nonceA⟩, ⟨endB, pb.1, pb.2, nonceB⟩⟩
+  refine ⟨nextA, nextB, outA, outB, front ++ back, by simpa only [List.append_assoc] using ranA,
+    by simpa only [List.append_assoc] using ranB, ⟨endA, (expA.saved.pointKept .publicKey a.layout writesA).digestKept .nonce a.layout hashWritesA,
+      pa.1, pa.2, nonceA⟩,
+    ⟨endB, (expB.saved.pointKept .publicKey b.layout writesB).digestKept .nonce b.layout hashWritesB,
+      pb.1, pb.2, nonceB⟩, ?_⟩
+  simpa only [List.length_append, Nat.add_left_comm 1600000, Nat.add_assoc] using first.append second
 
 #print axioms pairedNonce
 

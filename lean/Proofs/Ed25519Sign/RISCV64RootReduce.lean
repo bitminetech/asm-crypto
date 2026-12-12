@@ -29,8 +29,8 @@ theorem pairedReduce {base rootA rootB scopeA scopeB}
       (∀ p, scopeA.protected p → ¬(Crypto.Ed25519.ScalarReduce.RISCV64.scopeAt (Reduce.reduceBase base) callA.cpu).exclusive p →
         outA.mem.read8 p = s.mem.read8 p) ∧
       (∀ p, scopeB.protected p → ¬(Crypto.Ed25519.ScalarReduce.RISCV64.scopeAt (Reduce.reduceBase base) callB.cpu).exclusive p →
-        outB.mem.read8 p = t.mem.read8 p) := by
-  obtain ⟨midA, midB, u, v, front, preA, preB, enteredA, enteredB, memA, memB⟩ :=
+        outB.mem.read8 p = t.mem.read8 p) ∧ StageFacts s t outA outB tail.length (16 + Crypto.Ed25519.ScalarReduce.RISCV64.instructionCount) := by
+  obtain ⟨midA, midB, u, v, front, preA, preB, enteredA, enteredB, memA, memB, dispatched⟩ :=
     pairedDispatch left right slot.stage cursorA.pc cursorB.pc
   have abiA := Reduce.childABI cursorA enteredA
   have abiB := Reduce.childABI cursorB enteredB
@@ -45,7 +45,7 @@ theorem pairedReduce {base rootA rootB scopeA scopeB}
       abiA.returns.trans abiB.returns.symm⟩
   have insideA := inputA.contained a.layout abiA
   have insideB := inputB.contained b.layout abiB
-  obtain ⟨tail, nextA, nextB, outA, outB, runA, runB, stateA, stateB, sysA, sysB, valA, valB, ownA, ownB, _⟩ :=
+  obtain ⟨tail, nextA, nextB, outA, outB, runA, runB, stateA, stateB, sysA, sysB, valA, valB, ownA, ownB, count⟩ :=
     Reduce.paired callA callB common insideA insideB (inputA.placement a.layout abiA callA.holds_text)
       (inputB.placement b.layout abiB callB.holds_text) envA envB (tick + (events ++ front).length)
       (tick + (events ++ front).length) midA midB preA.board preB.board preA.state preB.state
@@ -56,9 +56,14 @@ theorem pairedReduce {base rootA rootB scopeA scopeB}
       (fun e h access seen => insideB.access (ownB e h access seen))),
     localA.returned (valA.pc.trans abiA.returns) valA.stack valA.callee,
     localB.returned (valB.pc.trans abiB.returns) valB.stack valB.callee,
-    abiA, abiB, valA, valB, memA, memB, ?_, ?_⟩
+    abiA, abiB, valA, valB, memA, memB, ?_, ?_, ?_⟩
   · exact fun p own away => (workByte_kept runA ownA own away).trans (memA p own)
   · exact fun p own away => (workByte_kept runB ownB own away).trans (memB p own)
+  · have platform {c : Invocation (Reduce.reduceBase base)} {o} (result : Result c o) : PlatformPreserved c.cpu o := by
+      rintro r (rfl | rfl)
+      · exact result.globalPointer
+      · exact result.threadPointer
+    simpa only [List.length_append] using dispatched.append (⟨count.le, platform valA, platform valB⟩ : StageFacts u v outA outB tail.length _)
 
 #print axioms pairedReduce
 end Crypto.Ed25519.Sign.RISCV64

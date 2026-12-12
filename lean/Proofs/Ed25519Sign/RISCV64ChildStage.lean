@@ -45,11 +45,13 @@ theorem pairedDispatch {base rootA rootB scopeA scopeB}
       Progress a envA tick (events ++ tail) nextA u ∧ Progress b envB tick (events ++ tail) nextB v ∧
       ChildEntry stage base s u ∧ ChildEntry stage base t v ∧
       (∀ p, scopeA.protected p → u.mem.read8 p = s.mem.read8 p) ∧
-      (∀ p, scopeB.protected p → v.mem.read8 p = t.mem.read8 p) := by
-  obtain ⟨nextA, u, ranA, abiA, _, bytesA⟩ := left.dispatch stage atA
-  obtain ⟨nextB, v, ranB, abiB, _, bytesB⟩ := right.dispatch stage atB
+      (∀ p, scopeB.protected p → v.mem.read8 p = t.mem.read8 p) ∧ StageFacts s t u v tail.length 16 := by
+  obtain ⟨nextA, u, ranA, abiA, platformA, bytesA⟩ := left.dispatch stage atA
+  obtain ⟨nextB, v, ranB, abiB, platformB, bytesB⟩ := right.dispatch stage atB
   have same := dispatchTrace stage (atA.trans atB.symm)
-  exact ⟨nextA, nextB, u, v, _, ranA, (congrArg (events ++ ·) same).symm ▸ ranB, abiA, abiB, bytesA, bytesB⟩
+  exact ⟨nextA, nextB, u, v, _, ranA, (congrArg (events ++ ·) same).symm ▸ ranB, abiA, abiB, bytesA, bytesB,
+    ⟨by rw [Crypto.Ed25519.PublicKey.RISCV64.observePolyCode_length]; cases stage <;> decide +kernel,
+      platformA, platformB⟩⟩
 
 theorem workByte_kept {scope child} {env : Environment scope} {tick m s events next out p}
     (run : Run env tick m s events next out) (owner : Owned child events)

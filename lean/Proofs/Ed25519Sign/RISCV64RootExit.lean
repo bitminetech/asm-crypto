@@ -78,7 +78,7 @@ theorem copyRun {base root scope} {entry : Entry base root scope} {env tick prio
     (pre : Progress entry env tick prior m s) (cursor : Cursor base root s 200) :
     ∃ next out, Progress entry env tick (prior ++ observePolyCode Segment.copySignature.code s) next out ∧
       out.pc = base + 226#64 ∧ out.reg 2#5 = root.reg 2#5 - 592#64 ∧ out.reg 10#5 = 0#64 ∧
-      (∀ p, scope.protected p → out.mem.read8 p = (execute copyR s).mem.read8 p) := by
+      (∀ p, scope.protected p → out.mem.read8 p = (execute copyR s).mem.read8 p) ∧ PlatformPreserved s out := by
   have pc : s.pc = base + BitVec.ofNat 64 (byteLength Segment.copySignature.leading) := cursor.pc
   have even := stageEven entry.layout.expand.baseAligned pc (by decide)
   obtain ⟨next, out, actual, state, system, owned, outPC, regs, memory⟩ :=
@@ -89,9 +89,13 @@ theorem copyRun {base root scope} {entry : Entry base root scope} {env tick prio
   rw [copyR_decode] at outPC regs memory
   have reg (r : Crypto.RISCV64.Reg) : out.reg r = (execute copyR s).reg r := by simp only [CPU.reg, regs]
   refine ⟨next, out, pre.append actual state system owned, outPC.trans (copied.1.trans ?_),
-    (reg 2).trans (copied.2.1.trans cursor.stack), (reg 10).trans copied.2.2.2.1, memory⟩
-  rw [cursor.pc, BitVec.add_assoc]
-  rfl
+    (reg 2).trans (copied.2.1.trans cursor.stack), (reg 10).trans copied.2.2.2.1, memory, ?_⟩
+  · rw [cursor.pc, BitVec.add_assoc]
+    rfl
+  · intro r held
+    apply (reg r).trans
+    rw [← copyR_decode]
+    exact segmentPlatform .copySignature s r held
 
 open Crypto.HMACSHA256.RISCV64 (aligned_link frameSlot frameSlot_index)
 open Crypto.Poly1305.RISCV64 (frameSlotAddress savedOffset)

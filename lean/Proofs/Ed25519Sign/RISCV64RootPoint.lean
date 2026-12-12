@@ -63,8 +63,8 @@ theorem pairedMultiply {base rootA rootB scopeA scopeB}
       (∀ p, scopeA.protected p → ¬(PointMul.RISCV64.borrow (Multiply.mulBase base) callA.cpu).exclusive p →
         outA.mem.read8 p = s.mem.read8 p) ∧
       (∀ p, scopeB.protected p → ¬(PointMul.RISCV64.borrow (Multiply.mulBase base) callB.cpu).exclusive p →
-        outB.mem.read8 p = t.mem.read8 p) := by
-  obtain ⟨_, _, u, v, front, dispatchedA, dispatchedB, enteredA, enteredB, bytesA, bytesB⟩ :=
+        outB.mem.read8 p = t.mem.read8 p) ∧ StageFacts s t outA outB tail.length (16 + PointMul.RISCV64.instructionBound) := by
+  obtain ⟨_, _, u, v, front, dispatchedA, dispatchedB, enteredA, enteredB, bytesA, bytesB, dispatched⟩ :=
     pairedDispatch left right slot.stage cursorA.pc cursorB.pc
   have abiA := Multiply.childABI cursorA enteredA
   have abiB := Multiply.childABI cursorB enteredB
@@ -84,7 +84,7 @@ theorem pairedMultiply {base rootA rootB scopeA scopeB}
     · exact abiA.link.trans abiB.link.symm
   have insideA := Multiply.contained inputA.layout abiA
   have insideB := Multiply.contained inputB.layout abiB
-  obtain ⟨outA, outB, nextA, nextB, tail, _, runA, runB, agreeA, agreeB, sysA, sysB, valueA, valueB, ownA, ownB⟩ :=
+  obtain ⟨outA, outB, nextA, nextB, tail, bound, runA, runB, agreeA, agreeB, sysA, sysB, valueA, valueB, ownA, ownB⟩ :=
     Multiply.paired callA callB same insideA insideB envA envB
       (tick + (events ++ front).length) (tick + (events ++ front).length)
       _ _ dispatchedA.board dispatchedB.board dispatchedA.state dispatchedB.state
@@ -96,7 +96,9 @@ theorem pairedMultiply {base rootA rootB scopeA scopeB}
     localA.returned (valueA.pc.trans abiA.link) valueA.stack valueA.saved,
     localB.returned (valueB.pc.trans abiB.link) valueB.stack valueB.saved,
     abiA, abiB, valueA, valueB, inputA.pointAt dispatchedA abiA, inputB.pointAt dispatchedB abiB,
-    bytesA, bytesB, ?_, ?_⟩
+    bytesA, bytesB, ?_, ?_, ?facts⟩
+  case facts =>
+    simpa only [List.length_append] using dispatched.append (⟨bound, valueA.platform, valueB.platform⟩ : StageFacts u v outA outB tail.length _)
   all_goals
     intro p held outside
     first | exact (workByte_kept runA ownA held outside).trans (bytesA p held) | exact (workByte_kept runB ownB held outside).trans (bytesB p held)
@@ -154,8 +156,8 @@ theorem pairedEncode {base rootA rootB scopeA scopeB}
       (∀ p, scopeA.protected p → ¬(PointEncode.RISCV64.borrow (Encode.encodeBase base) callA.cpu).exclusive p →
         outA.mem.read8 p = s.mem.read8 p) ∧
       (∀ p, scopeB.protected p → ¬(PointEncode.RISCV64.borrow (Encode.encodeBase base) callB.cpu).exclusive p →
-        outB.mem.read8 p = t.mem.read8 p) := by
-  obtain ⟨_, _, u, v, front, dispatchedA, dispatchedB, enteredA, enteredB, bytesA, bytesB⟩ :=
+        outB.mem.read8 p = t.mem.read8 p) ∧ StageFacts s t outA outB tail.length (16 + PointEncode.RISCV64.instructionBound) := by
+  obtain ⟨_, _, u, v, front, dispatchedA, dispatchedB, enteredA, enteredB, bytesA, bytesB, dispatched⟩ :=
     pairedDispatch left right slot.stage cursorA.pc cursorB.pc
   have abiA := Encode.childABI cursorA enteredA
   have abiB := Encode.childABI cursorB enteredB
@@ -174,7 +176,7 @@ theorem pairedEncode {base rootA rootB scopeA scopeB}
     · exact abiA.link.trans abiB.link.symm
   have insideA := Encode.contained inputA.layout abiA
   have insideB := Encode.contained inputB.layout abiB
-  obtain ⟨outA, outB, nextA, nextB, tail, _, runA, runB, agreeA, agreeB, sysA, sysB, valueA, valueB, ownA, ownB⟩ :=
+  obtain ⟨outA, outB, nextA, nextB, tail, bound, runA, runB, agreeA, agreeB, sysA, sysB, valueA, valueB, ownA, ownB⟩ :=
     Encode.paired callA callB same insideA insideB envA envB
       (tick + (events ++ front).length) (tick + (events ++ front).length)
       _ _ dispatchedA.board dispatchedB.board dispatchedA.state dispatchedB.state
@@ -186,7 +188,9 @@ theorem pairedEncode {base rootA rootB scopeA scopeB}
     localA.returned (valueA.pc.trans abiA.link) valueA.stack valueA.saved,
     localB.returned (valueB.pc.trans abiB.link) valueB.stack valueB.saved,
     abiA, abiB, valueA, valueB,
-    (inputA.pointKept abiA bytesA).symm, (inputB.pointKept abiB bytesB).symm, ?_, ?_⟩
+    (inputA.pointKept abiA bytesA).symm, (inputB.pointKept abiB bytesB).symm, ?_, ?_, ?facts⟩
+  case facts =>
+    simpa only [List.length_append] using dispatched.append (⟨bound, valueA.platform, valueB.platform⟩ : StageFacts u v outA outB tail.length _)
   all_goals
     intro p held outside
     first | exact (workByte_kept runA ownA held outside).trans (bytesA p held) | exact (workByte_kept runB ownB held outside).trans (bytesB p held)

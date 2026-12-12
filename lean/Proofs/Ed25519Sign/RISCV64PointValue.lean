@@ -85,9 +85,9 @@ theorem pairedPoint {base rootA rootB scopeA scopeB}
       FrameBytes rootA outA (1360 + (encodeSlot slot).output) (encodeMultiple scalarA) ∧
       FrameBytes rootB outB (1360 + (encodeSlot slot).output) (encodeMultiple scalarB) ∧
       (∀ p, scopeA.protected p → ¬pointWrites slot rootA p → outA.mem.read8 p = s.mem.read8 p) ∧
-      (∀ p, scopeB.protected p → ¬pointWrites slot rootB p → outB.mem.read8 p = t.mem.read8 p) := by
+      (∀ p, scopeB.protected p → ¬pointWrites slot rootB p → outB.mem.read8 p = t.mem.read8 p) ∧ StageFacts s t outA outB tail.length 1600000 := by
   obtain ⟨_, _, u, v, front, _, _, preA, preB, atA, atB, abiA, abiB,
-      valA, valB, baseA, baseB, memA, memB, keptA, keptB⟩ :=
+      valA, valB, baseA, baseB, memA, memB, keptA, keptB, first⟩ :=
     pairedMultiply left right mulA mulB slot stack cursorA cursorB
   have productA := Multiply.value a.layout abiA valA baseA scalarAtA memA
   have productB := Multiply.value b.layout abiB valB baseB scalarAtB memB
@@ -96,7 +96,7 @@ theorem pairedPoint {base rootA rootB scopeA scopeB}
   have formedA := Exists.elim productA (fun h _ => h)
   have formedB := Exists.elim productB (fun h _ => h)
   obtain ⟨nextA, nextB, outA, outB, back, _, _, postA, postB, endA, endB, encABI_A, encABI_B,
-      resultA, resultB, sourceA, sourceB, finalA, finalB⟩ :=
+      resultA, resultB, sourceA, sourceB, finalA, finalB, second⟩ :=
     pairedEncode preA preB encA encB formedA formedB (encodeSlot slot) stack savedA savedB
   have valueA := Encode.value encABI_A resultA sourceA productA
   have valueB := Encode.value encABI_B resultB sourceB productB
@@ -134,7 +134,8 @@ theorem pairedPoint {base rootA rootB scopeA scopeB}
   exact ⟨nextA, nextB, outA, outB, front ++ back,
     by simpa only [List.append_assoc] using postA, by simpa only [List.append_assoc] using postB,
     endA, endB, valueA, valueB, kept a.layout abiA encABI_A keptA finalA,
-    kept b.layout abiB encABI_B keptB finalB⟩
+    kept b.layout abiB encABI_B keptB finalB,
+    by simpa only [List.length_append] using (first.append second).weaken (by decide +kernel)⟩
 
 #print axioms pairedPoint
 

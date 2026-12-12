@@ -105,9 +105,10 @@ theorem pairedHashReduce {base rootA rootB scopeA scopeB}
       FrameBytes rootB outB (reduceSlot slot).output
         (Crypto.Ed25519.ScalarReduce.reference (Crypto.Reference.Ed25519HashRFC.reference argB.bytes hashB.message.bytes).2) ∧
       (∀ p, scopeA.protected p → ¬digestWrites slot rootA p → outA.mem.read8 p = s.mem.read8 p) ∧
-      (∀ p, scopeB.protected p → ¬digestWrites slot rootB p → outB.mem.read8 p = t.mem.read8 p) := by
+      (∀ p, scopeB.protected p → ¬digestWrites slot rootB p → outB.mem.read8 p = t.mem.read8 p) ∧
+      StageFacts s t outA outB tail.length (20000 * hashA.message.bytes.size + 1400000) := by
   obtain ⟨_, _, u, v, front, _, _, _, _, preA, preB, atA, atB, hashAbiA, hashAbiB,
-      pfxA, pfxB, msgA, msgB, valueA, valueB, keptA, keptB⟩ :=
+      pfxA, pfxB, msgA, msgB, valueA, valueB, keptA, keptB, first⟩ :=
     pairedDigest left right hashA hashB slot stack message offset count cursorA cursorB argA argB
   have digestA := Digest.frameValue hashAbiA valueA
   have digestB := Digest.frameValue hashAbiB valueB
@@ -116,7 +117,7 @@ theorem pairedHashReduce {base rootA rootB scopeA scopeB}
   have readyA : Cursor base rootA u (stageStart (reduceSlot slot).stage) := by rw [digestReductionStart]; exact atA
   have readyB : Cursor base rootB v (stageStart (reduceSlot slot).stage) := by rw [digestReductionStart]; exact atB
   obtain ⟨nextA, nextB, outA, outB, back, _, _, postA, postB, endA, endB, abiA, abiB,
-      scalarA, scalarB, memA, memB, finalA, finalB⟩ :=
+      scalarA, scalarB, memA, memB, finalA, finalB, second⟩ :=
     pairedReduce preA preB redA redB (reduceSlot slot) stack readyA readyB
   have rA := Reduce.frameValue a.layout abiA scalarA (by rw [digestReductionInput]; exact digestA) memA
   have rB := Reduce.frameValue b.layout abiB scalarB (by rw [digestReductionInput]; exact digestB) memB
@@ -164,10 +165,14 @@ theorem pairedHashReduce {base rootA rootB scopeA scopeB}
         (by cases slot <;> decide) here (g.1 ▸ first)
     · exact FrameBytes.apart layout _ 64 (reduceSlot slot).output 32 (by cases slot <;> decide)
         (by cases slot <;> decide) (by cases slot <;> decide) here (g.2.2 ▸ second)
-  exact ⟨nextA, nextB, outA, outB, front ++ back,
+  refine ⟨nextA, nextB, outA, outB, front ++ back,
     by simpa only [List.append_assoc] using postA, by simpa only [List.append_assoc] using postB,
     endA, endB, retainDigest a.layout abiA finalA digestA, retainDigest b.layout abiB finalB digestB,
-    rA, rB, preserve a.layout hashAbiA abiA keptA finalA, preserve b.layout hashAbiB abiB keptB finalB⟩
+    rA, rB, preserve a.layout hashAbiA abiA keptA finalA, preserve b.layout hashAbiB abiB keptB finalB, ?_⟩
+  rw [List.length_append]
+  apply (first.append second).weaken
+  have size : Crypto.Ed25519.ScalarReduce.RISCV64.instructionCount ≤ 34368 := by decide +kernel
+  omega
 
 #print axioms pairedHashReduce
 end Crypto.Ed25519.Sign.RISCV64

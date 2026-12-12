@@ -14,6 +14,26 @@ open Crypto.Ed25519.PublicKey.RISCV64.Qualified (Run Environment observed)
 open Crypto.Poly1305.RISCV64 (PublicFlow publicPath)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 
+def PlatformPreserved (before out : CPU) : Prop :=
+  ∀ r : Crypto.RISCV64.Reg, r = 3#5 ∨ r = 4#5 → out.reg r = before.reg r
+
+theorem PlatformPreserved.trans {a b c : CPU} (ab : PlatformPreserved a b) (bc : PlatformPreserved b c) :
+    PlatformPreserved a c := fun r h => (bc r h).trans (ab r h)
+
+structure StageFacts (s t outA outB : CPU) (steps limit : Nat) : Prop where
+  bound : steps ≤ limit
+  platformA : PlatformPreserved s outA
+  platformB : PlatformPreserved t outB
+
+theorem StageFacts.append {s t u v outA outB : CPU} {front back first second : Nat}
+    (a : StageFacts s t u v front first) (b : StageFacts u v outA outB back second) :
+    StageFacts s t outA outB (front + back) (first + second) :=
+  ⟨Nat.add_le_add a.bound b.bound, a.platformA.trans b.platformA, a.platformB.trans b.platformB⟩
+
+theorem StageFacts.weaken {s t u v : CPU} {steps a b : Nat}
+    (facts : StageFacts s t u v steps a) (ordered : a ≤ b) : StageFacts s t u v steps b :=
+  ⟨facts.bound.trans ordered, facts.platformA, facts.platformB⟩
+
 structure Entry (base : Addr) (root : CPU) (scope : BorrowScope) where
   layout : RootLayout base root scope
   pc : root.pc = base
