@@ -374,6 +374,12 @@ crypto_bls_key_validate(public_key, valid) -> status
 
 - Stack: 2,720 bytes on x86-64, including the return address, 2,880 bytes on ARM64 and 3,024 bytes on RV64, including callees.
 
+### Proofs
+
+- `equal` binds the linked wrapper and its qualified point-validation callee to EthLib `G1.keyValidate` for every 48-byte input. It checks the full return register and all eight result bytes, including every rejection.
+- The proof checks the serial memory frame, the scheduled caller-owned memory frame, and paired instruction-access traces and costs. It covers all thirteen linked profiles, including the six accelerated archives.
+- The ABI proof covers ARM64 x18, SIMD registers, FPSR, TPIDR_EL0 and arbitrary FPCR. RV64 retires the linked instructions in Sail, including the final compressed return's fetch suffix, and preserves gp, tp and system registers.
+
 ### ABI
 
 - Role: L2.
