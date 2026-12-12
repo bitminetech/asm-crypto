@@ -116,7 +116,7 @@ private theorem Invocation.codeOwned {base : Val} {windows : LinkProfile} (c : I
     rw [Routine.address, BitVec.add_assoc, ← BitVec.ofNat_add]
     exact caller_region_contains_offset _ c.shaValid _ (by change child.offset + j < 2624; omega)
 
-private theorem lift_native {base : Val} {windows : LinkProfile} (c : Invocation base windows) (env : Environment c.scope)
+theorem lift_native {base : Val} {windows : LinkProfile} (c : Invocation base windows) (env : Environment c.scope)
     {serial : Cpu} {events : List Event} (path : Replay windows base c.granted c.cpu events serial)
     (result : NativeResult c serial) :
     ∃ out, (specification windows).scheduled c env events out ∧ NativeResult c out := by
