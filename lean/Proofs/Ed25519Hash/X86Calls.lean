@@ -6,7 +6,7 @@ namespace Crypto.Ed25519.Hash.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.Ed25519.PublicKey.X86_64 (checkedFragment)
-open Crypto.SHA512Block.X86_64 (seedDecode seedCall seedCallAccess seedCall_replays SeedCallPlacement MachineSeedAccess)
+open Crypto.SHA512Block.X86_64 (seedDecode seedCall seedCallAccess seedCall_replays SeedCallPlacement MachineSeedAccess blockObservation seedReplay_observed)
 open Crypto.X86_64 (Event)
 open Crypto.X86_64.FieldReplay (decodeAt)
 
@@ -96,5 +96,46 @@ theorem HashCall.handoff {profile base authority} (site : HashCall) (s : Cpu)
       call.site, BitVec.add_assoc]
     cases site <;> rfl
   · simp only [List.length_append, List.length_cons, List.length_nil, p.event_count]
+
+set_option maxRecDepth 8192 in
+theorem HashCall.arguments_observed (site : HashCall) (s t : Cpu)
+    (ls : s.ms = none) (lt : t.ms = none) (pc : s.rip = t.rip) :
+    blockObservation site.arguments s = blockObservation site.arguments t := by
+  cases site <;> simp (config := {decide := true}) [HashCall.arguments, initArgs, prefixArgs, messageArgs, finalArgs,
+    blockObservation, Crypto.BlsFpNeg.X86_64.localAccesses, Crypto.Poly1305.X86_64.localAccesses,
+    Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess,
+    step, Cpu.stopped, ls, lt, Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Value.writeView, pc]
+
+theorem HashCall.handoff_matched {profile base authA authB} (site : HashCall) (s t : Cpu)
+    (setupA : MachineSeedAccess seedDecode (image profile).toList base authA s site.arguments)
+    (setupB : MachineSeedAccess seedDecode (image profile).toList base authB t site.arguments)
+    (callA : SeedCallPlacement (image profile).toList base authA (run site.arguments s) site.offset (site.displacement profile))
+    (callB : SeedCallPlacement (image profile).toList base authB (run site.arguments t) site.offset (site.displacement profile))
+    (sp : s.regs.get .rsp = t.regs.get .rsp) (pc : s.rip = t.rip) (ls : s.ms = none) (lt : t.ms = none) :
+    ∃ events, Replay profile base authA s events (site.entry profile s) ∧
+      Replay profile base authB t events (site.entry profile t) ∧
+      Called profile base site s (site.entry profile s) ∧ Called profile base site t (site.entry profile t) ∧
+      events.length = site.arguments.length + 1 := by
+  have p := seedReplay_observed setupA
+  have q := seedReplay_observed setupB
+  have same := site.arguments_observed s t ls lt pc
+  have shapeA := site.argument_effect s ls
+  have shapeB := site.argument_effect t lt
+  have stack : (run site.arguments s).regs.get .rsp = (run site.arguments t).regs.get .rsp :=
+    shapeA.2.2.2.1.trans (sp.trans shapeB.2.2.2.1.symm)
+  have a := seedCall_replays (image profile).toList base authA (run site.arguments s) site.offset
+    (site.displacement profile) (by cases site <;> decide) (site.callDecoded profile) callA
+  have b := seedCall_replays (image profile).toList base authB (run site.arguments t) site.offset
+    (site.displacement profile) (by cases site <;> decide) (site.callDecoded profile) callB
+  have edges : ([( (run site.arguments s).rip, seedCall (site.displacement profile),
+      seedCallAccess (run site.arguments s))] : List Event) =
+      [((run site.arguments t).rip, seedCall (site.displacement profile), seedCallAccess (run site.arguments t))] := by
+    rw [callA.site, callB.site]
+    simp only [seedCallAccess, stack]
+  obtain ⟨_, _, fa, _⟩ := site.handoff s setupA callA
+  obtain ⟨_, _, fb, _⟩ := site.handoff t setupB callB
+  exact ⟨_, (Replay.fromLocal p).append (Replay.call a),
+    (same.symm ▸ Replay.fromLocal q).append (edges.symm ▸ Replay.call b), fa, fb,
+    by simp only [List.length_append, List.length_cons, List.length_nil, p.event_count]⟩
 
 end Crypto.Ed25519.Hash.X86_64
