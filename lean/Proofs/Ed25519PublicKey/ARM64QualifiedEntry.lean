@@ -50,7 +50,8 @@ theorem expandSetup_effect (s : State) :
 theorem mulSetup_effect (s : State) :
     let t := runDecoded mulSetup s
     t.readReg64 .x0 = s.sp ∧ t.readReg64 .x1 = s.pc + 6112#64 ∧
-      t.readReg64 .x2 = s.sp + 64#64 ∧ t.sp = s.sp ∧ t.mem = s.mem := by
+      t.readReg64 .x2 = s.sp + 64#64 ∧ t.sp = s.sp ∧ t.mem = s.mem ∧
+      t.readReg64 .x19 = s.readReg64 .x19 := by
   simp (config := {decide := true}) [mulSetup, runDecoded, execInstWithSvc, evalAddSub,
     State.readReg64, State.readReg, State.writeReg64, State.writeReg,
     State.advancePC, State.setPC, RegFile.read, RegFile.write, addWithCarry64_add, BitVec.add_assoc]

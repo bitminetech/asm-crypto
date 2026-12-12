@@ -25,7 +25,7 @@ structure MulArguments (base : BitVec 64) (s entered : State) : Prop where
   point : entered.readReg64 .x1 = base + 6160#64
   result : entered.readReg64 .x2 = s.sp + 64#64
   stack : entered.sp = s.sp
-  memory : entered.mem = s.mem
+  savedOutput : entered.readReg64 .x19 = s.readReg64 .x19
 
 structure EncodeArguments (base : BitVec 64) (s entered : State) : Prop where
   pc : entered.pc = base + 3792#64
@@ -34,7 +34,6 @@ structure EncodeArguments (base : BitVec 64) (s entered : State) : Prop where
   point : entered.readReg64 .x0 = s.sp + 64#64
   result : entered.readReg64 .x1 = s.readReg64 .x19
   stack : entered.sp = s.sp
-  memory : entered.mem = s.mem
 
 set_option maxRecDepth 8192 in
 theorem multiplyDispatch {base : BitVec 64} {s : State} (d : Dispatch base 48 s) :
@@ -64,7 +63,7 @@ theorem multiplyDispatch {base : BitVec 64} {s : State} (d : Dispatch base 48 s)
     single (by decide +kernel) (by decide) (.call _) atCall
       (before.keeps_code d.text) alive alive
   exact ⟨⟨target, link, branch.status.trans alive, setup.1, point,
-    setup.2.2.1, setup.2.2.2.1, setup.2.2.2.2⟩, _, before.append call⟩
+    setup.2.2.1, setup.2.2.2.1, setup.2.2.2.2.2⟩, _, before.append call⟩
 
 set_option maxRecDepth 8192 in
 theorem encodeDispatch {base : BitVec 64} {s : State} (d : Dispatch base 64 s) :
@@ -90,7 +89,7 @@ theorem encodeDispatch {base : BitVec 64} {s : State} (d : Dispatch base 64 s) :
       [instructionObservation (.bl (3792#64 - 72#64)) site] (encodeEntry s) :=
     single (by decide +kernel) (by decide) (.call _) atCall
       (before.keeps_code d.text) alive alive
-  exact ⟨⟨target, link, branch.status.trans alive, setup.1, setup.2.1, setup.2.2.1, setup.2.2.2⟩,
+  exact ⟨⟨target, link, branch.status.trans alive, setup.1, setup.2.1, setup.2.2.1⟩,
     _, before.append call⟩
 
 end Crypto.Ed25519.PublicKey.ARM64.Qualified
