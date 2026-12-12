@@ -263,6 +263,37 @@ private theorem scheduledInit {base : Val} (c : Invocation base) (env : c.Enviro
       exact writeWords_outside _ _ _ _ _ difference
     simpa only [byteView_read] using read8_of_cell p cell
 
+/-- A linked caller can reuse the serial Init path without changing its CPU state or grants. -/
+theorem Invocation.serialPath {base : Val} (c : Invocation base)
+    (wx : ∀ p, c.authority.executable p → ¬c.authority.writable p) :
+    ∃ events, Replay X86Code base c.authority c.cpu x86Ops events (x86Run c.cpu) :=
+  path c.pc c.live c.code c.grants wx
+
+set_option maxRecDepth 8192 in
+theorem Invocation.serialResult {base : Val} (c : Invocation base) :
+    InitResult c (x86Run c.cpu) ∧
+      (∀ p, ¬(writtenRegion c.cpu).Contains p → (x86Run c.cpu).mem.read p = c.cpu.mem.read p) := by
+  obtain ⟨memory, status, returns, stack, live, regs, platform⟩ := x86_effect c.cpu c.operands
+  have word (i : Fin 9) : (x86Run c.cpu).mem.readSize .q (buffer c.cpu + BitVec.ofNat 64 (8 * i.val)) =
+      outputWord c.cpu i.val := by
+    rw [byteView_read64, memory, writeWords_word _ _ _ _ _ i.isLt (by decide)]
+  have outside (p : Val) (h : ¬(writtenRegion c.cpu).Contains p) :
+      (x86Run c.cpu).mem.read p = c.cpu.mem.read p := by
+    have difference : 72 ≤ (p - buffer c.cpu).toNat := by
+      simpa only [written_base] using caller_outside_delta _ c.writtenExtent p h
+    have cell : (byteView (x86Run c.cpu).mem).cells p = (byteView c.cpu.mem).cells p := by
+      rw [memory]
+      exact writeWords_outside _ _ _ _ _ difference
+    simpa only [byteView_read] using read8_of_cell p cell
+  refine ⟨⟨?_, word 8, status, returns, stack, live, ?_, platform, fun p _ => outside p⟩, outside⟩
+  · intro i
+    exact (word ⟨i.val, by have := i.isLt; omega⟩).trans (by
+      simp only [outputWord, if_pos i.isLt]
+      exact (c.readReference i).trans (Crypto.Reference.sha512InitialWord_eq_ethlib i))
+  · intro i
+    exact regs _ (by revert i; decide +kernel) (by revert i; decide +kernel)
+
+
 def specification : BorrowedNative where
   State := Cpu
   Event := Event

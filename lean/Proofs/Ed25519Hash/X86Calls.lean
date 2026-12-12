@@ -138,4 +138,30 @@ theorem HashCall.handoff_matched {profile base authA authB} (site : HashCall) (s
     (same.symm ▸ Replay.fromLocal q).append (edges.symm ▸ Replay.call b), fa, fb,
     by simp only [List.length_append, List.length_cons, List.length_nil, p.event_count]⟩
 
+theorem HashCall.child_effect {profile base auth} (site : HashCall) (s : Cpu) (live : s.ms = none)
+    (call : SeedCallPlacement (image profile).toList base auth (run site.arguments s) site.offset (site.displacement profile)) :
+    let child := site.entry profile s
+    child.mem = s.mem.writeSize .q (s.regs.get .rsp - 8#64) (base + BitVec.ofNat 64 (site.offset + 5)) ∧
+      child.regs.get .rdi = s.regs.get .rsp ∧ child.regs.get .rsi = site.argumentTwo s ∧
+      (∀ r, r ≠ .rsp → r ≠ .rdi → r ≠ .rsi → child.regs.get r = s.regs.get r) := by
+  have shape := site.argument_effect s live
+  let setup := run site.arguments s
+  have applyCall := Crypto.HMACSHA256.X86_64.direct_call setup (site.displacement profile) call.live call.canonical
+  have link : setup.rip + 5#64 = base + BitVec.ofNat 64 (site.offset + 5) := by
+    rw [show setup.rip = _ from call.site, BitVec.add_assoc]
+    cases site <;> rfl
+  unfold HashCall.entry
+  rw [show X86.step (seedCall (site.displacement profile)) setup = _ from applyCall]
+  simp only [Cpu.push, Cpu.setRip, Cpu.setReg, Cpu.writeMem, Value.trunc_q]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [show setup.mem = _ from shape.2.2.1, show setup.regs.get .rsp = _ from shape.2.2.2.1, link]
+    rfl
+  · rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rdi)]
+    exact shape.2.2.2.2.1
+  · rw [Regs.get_set_ne _ _ _ _ (by decide : GPR.rsp ≠ .rsi)]
+    exact shape.2.2.2.2.2.1
+  · intro r rs rd rsi
+    rw [Regs.get_set_ne _ _ _ _ (Ne.symm rs)]
+    exact shape.2.2.2.2.2.2 r rd rsi
+
 end Crypto.Ed25519.Hash.X86_64
