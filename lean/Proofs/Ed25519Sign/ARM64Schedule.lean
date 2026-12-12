@@ -16,7 +16,6 @@ inductive Schedule {scope : BorrowScope} (env : BorrowEnvironment scope (fun _ =
   | step {tick : Nat} {state out : MachineState} {image : Program} {i : Instr} {rest : List InstructionObservation}
       (allowed : Operation i ∨ linkedInstruction i = true)
       (live : (env.advance tick state.cpu).status = .Running)
-      (decoded : image.fetch (env.advance tick state.cpu).pc = some i)
       (fetched : image.fetchMem (env.advance tick state.cpu).mem (env.advance tick state.cpu).pc = some i)
       (globals : GlobalTail (execute i (env.advance tick state.cpu)) = GlobalTail (env.advance tick state.cpu))
       (safe : ¬DataRace (observedAccessEvent (instructionObservation i (env.advance tick state.cpu)))
@@ -30,16 +29,16 @@ theorem Schedule.ofLocal {scope : BorrowScope} {env : BorrowEnvironment scope (f
     Schedule env tick ⟨before, fpcr⟩ events ⟨after, fpcr⟩ := by
   induction path with
   | nil => exact .done _ _
-  | step allowed live listed fetched globals safe _ ih =>
-    exact .step (.inl allowed) live listed fetched globals safe ih
+  | step allowed live _ fetched globals safe _ ih =>
+    exact .step (.inl allowed) live fetched globals safe ih
 
 theorem Schedule.ofChild {scope : BorrowScope} {env : BorrowEnvironment scope (fun _ => True)}
     {tick before events after} (path : FramedSchedule env tick before events after) :
     Schedule env tick before events after := by
   induction path with
   | nil => exact .done _ _
-  | step allowed live listed fetched globals safe _ ih =>
-    exact .step (.inr allowed) live listed fetched globals safe ih
+  | step allowed live _ fetched globals safe _ ih =>
+    exact .step (.inr allowed) live fetched globals safe ih
 
 theorem Schedule.append {scope : BorrowScope} {env : BorrowEnvironment scope (fun _ => True)}
     {tick before mid after front tail} (path : Schedule env tick before front mid)
@@ -47,8 +46,8 @@ theorem Schedule.append {scope : BorrowScope} {env : BorrowEnvironment scope (fu
     Schedule env tick before (front ++ tail) after := by
   induction path with
   | done => simpa using next
-  | step allowed live listed fetched globals safe _ ih =>
-    exact .step allowed live listed fetched globals safe (ih (by
+  | step allowed live fetched globals safe _ ih =>
+    exact .step allowed live fetched globals safe (ih (by
       simp only [List.length_cons] at next
       convert next using 1 <;> omega))
 
@@ -57,7 +56,7 @@ theorem Schedule.preservesFPCR {scope : BorrowScope} {env : BorrowEnvironment sc
     after.fpcr = before.fpcr := by
   induction path with
   | done => rfl
-  | step _ _ _ _ _ _ _ ih => exact ih
+  | step _ _ _ _ _ _ ih => exact ih
 
 #print axioms Schedule.ofLocal
 #print axioms Schedule.ofChild
