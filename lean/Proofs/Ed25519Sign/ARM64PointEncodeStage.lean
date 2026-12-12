@@ -119,9 +119,22 @@ private theorem argumentScope {slot base root scope s} (q : Input slot base root
     exact caller_region_contains_offset _ rootTextValid _ (by change _ < 300; cases slot <;> decide)
   exact (classify _ hit).elim (q.rootOutsideImages _ inRoot) (q.rootOutsideFrame _ inRoot)
 
+def writes (slot : Slot) (root : Word) (p : Word) : Prop :=
+  (Crypto.HMACSHA256.regionSlice (localFrame root) 768 448).Contains p ∨
+  (Crypto.HMACSHA256.regionSlice (localFrame root) (1216 + slot.output) 32).Contains p
+
+private theorem writesOfChild {slot base root scope s entry} (q : Input slot base root scope s)
+    (view : CPUProjection entry = CPUProjection (childEntry slot.stage s))
+    (p : Word) (hit : (borrow (childBase base) entry).exclusive p) : writes slot root p := by
+  have geometry := regions slot base root s entry q.pc q.sp view
+  rcases hit with stack | output
+  · exact .inl (geometry.1 ▸ stack)
+  · exact .inr (geometry.2.2 ▸ output)
+
 set_option maxHeartbeats 2000000 in
-theorem stage_pair {slot base root scopeL scopeR s t}
-    (left : Input slot base root scopeL s) (right : Input slot base root scopeR t)
+theorem stage_pair {slot base rootL rootR scopeL scopeR s t}
+    (left : Input slot base rootL scopeL s) (right : Input slot base rootR scopeR t)
+    (sameStack : s.sp = t.sp)
     (envL : BorrowEnvironment scopeL (fun _ => True)) (envR : BorrowEnvironment scopeR (fun _ => True))
     (tick : Nat) :
     ∃ outL outR events, ∃ a b : Invocation (childBase base),
@@ -135,18 +148,20 @@ theorem stage_pair {slot base root scopeL scopeR s t}
       outL.pc = base + BitVec.ofNat 64 (stageSite slot.stage + 4) ∧
       outR.pc = base + BitVec.ofNat 64 (stageSite slot.stage + 4) ∧
       ReferenceResult a outL ∧ ReferenceResult b outR ∧
-      (∀ p, scopeL.protected p → ¬(borrow (childBase base) a.cpu).exclusive p → outL.mem.cells p = s.mem.cells p) ∧
-      (∀ p, scopeR.protected p → ¬(borrow (childBase base) b.cpu).exclusive p → outR.mem.cells p = t.mem.cells p) := by
+      (∀ p, scopeL.protected p → ¬writes slot rootL p → outL.mem.cells p = s.mem.cells p) ∧
+      (∀ p, scopeR.protected p → ¬writes slot rootR p → outR.mem.cells p = t.mem.cells p) ∧
+      CPUProjection a.cpu = CPUProjection (childEntry slot.stage s) ∧
+      CPUProjection b.cpu = CPUProjection (childEntry slot.stage t) := by
   obtain ⟨entryL, frontL, runL, count, viewL, heldL, _, traceL⟩ :=
     dispatch_scheduled slot.stage left.pc left.live left.code left.codeOwned envL tick
   obtain ⟨entryR, frontR, runR, _, viewR, heldR, _, traceR⟩ :=
     dispatch_scheduled slot.stage right.pc right.live right.code right.codeOwned envR tick
-  have same : frontL = frontR := by rw [traceL, traceR, left.sp, right.sp]
+  have same : frontL = frontR := by rw [traceL, traceR, sameStack]
   let a := argument left entryL viewL heldL
   let b := argument right entryR viewR heldR
   obtain ⟨_, spL, _, inputL, outputL, linkL⟩ := setup slot base s entryL left.pc viewL
   obtain ⟨_, spR, _, inputR, outputR, linkR⟩ := setup slot base t entryR right.pc viewR
-  have sp := left.sp.trans right.sp.symm
+  have sp := sameStack
   have pub : SamePublic a b := by
     refine ⟨spL.trans (sp.trans spR.symm), ?_, ?_, linkL.trans linkR.symm⟩
     · change entryL.readReg64 .x0 = entryR.readReg64 .x0
@@ -159,7 +174,7 @@ theorem stage_pair {slot base root scopeL scopeR s t}
     scheduled_pair pub stopL stopR ownedL ownedR envL envR (tick + frontL.length)
   refine ⟨outL, outR, frontL ++ tail, a, b, ?_, ?_, ?_, point_kept left viewL heldL,
     point_kept right viewR heldR, outputL, outputR, valueL.returns.trans linkL, valueR.returns.trans linkR,
-    valueL, valueR, ?_, ?_⟩
+    valueL, valueR, ?_, ?_, viewL, viewR⟩
   · intro fpcr
     exact (Schedule.ofLocal runL fpcr).append (childL fpcr)
   · intro fpcr
@@ -167,8 +182,8 @@ theorem stage_pair {slot base root scopeL scopeR s t}
     exact (Schedule.ofLocal runR fpcr).append (by simpa only [← same] using childR fpcr)
   · rw [List.length_append, count]
     cases slot <;> change 3 + tail.length ≤ instructionBound + 3 <;> omega
-  · exact fun p owned outside => (frameL p owned outside).trans (heldL p owned).symm
-  · exact fun p owned outside => (frameR p owned outside).trans (heldR p owned).symm
+  · exact fun p owned outside => (frameL p owned (fun hit => outside (writesOfChild left viewL p hit))).trans (heldL p owned).symm
+  · exact fun p owned outside => (frameR p owned (fun hit => outside (writesOfChild right viewR p hit))).trans (heldR p owned).symm
 
 #print axioms stage_pair
 

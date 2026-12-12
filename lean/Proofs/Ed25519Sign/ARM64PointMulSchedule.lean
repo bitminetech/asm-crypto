@@ -1,5 +1,6 @@
 import Proofs.Ed25519Sign.ARM64PointMul
 import Proofs.Ed25519Sign.ARM64Schedule
+import Proofs.Ed25519ScalarReduce.ARMScheduled
 
 namespace Crypto.Ed25519.Sign.ARM64.Multiply
 
@@ -156,9 +157,69 @@ private theorem argumentScope {slot base root scope s} (caller : Input slot base
   · exact caller.footprint.point p (geometry.2.2.1 ▸ point)
   · exact .inr (ownership p own)
 
+open Crypto.HMACSHA256 (regionSlice stackRegion_valid regionSlice_inside regionSlice_valid)
+open Crypto.Ed25519.ScalarReduce.ARM64 (blockAt blockAt_same_cells)
+
+def writes (root : Word) (p : Word) : Prop :=
+  (regionSlice (localFrame root) 0 1216).Contains p ∨
+  (regionSlice (localFrame root) (1216 + 352) 128).Contains p
+
+private theorem writesOfChild {slot base root scope s entry}
+    (q : Input slot base root scope s)
+    (view : CPUProjection entry = CPUProjection (childEntry slot.stage s))
+    (p : Word) (hit : (borrow (base + 2272#64) entry).exclusive p) : writes root p := by
+  have geometry := regions slot base root s entry q.pc q.sp view
+  rcases hit with stack | output
+  · exact .inl (geometry.1 ▸ stack)
+  · exact .inr (geometry.2.2.2.2 ▸ output)
+
+private theorem transportValue {a b : Crypto.Ed25519.PointMul.ScalarBytes}
+    {p q r u : Crypto.Ed25519.PointEncode.PointBytes}
+    {hp : Crypto.Ed25519.PointEncode.WellFormed p} {hq : Crypto.Ed25519.PointEncode.WellFormed q}
+    (hs : a = b) (hpoint : p = q) (hout : r = u) :
+    Crypto.Ed25519.PointMul.Result a p r hp → Crypto.Ed25519.PointMul.Result b q u hq := by
+  cases hs
+  cases hpoint
+  cases hout
+  exact id
+
+set_option maxHeartbeats 1700000 in
+private theorem valueAt {slot base root scope s entry out} (q : Input slot base root scope s)
+    (view : CPUProjection entry = CPUProjection (childEntry slot.stage s))
+    (held : SameCellsOn scope.protected s.mem entry.mem)
+    (result : ActualResult (argument q entry view held) out) :
+    Crypto.Ed25519.PointMul.Result (blockAt s.mem (s.sp + BitVec.ofNat 64 slot.scalar))
+      Crypto.Ed25519.PublicKey.basePointBytes (pointAt out (s.sp + 352#64))
+      Crypto.Ed25519.PublicKey.basePointBytes_formed := by
+  have geometry := regions slot base root s entry q.pc q.sp view
+  have args := setup slot base s entry q.pc view
+  have valid := stackRegion_valid root 1792 q.stack.space
+  have fit : 1216 + slot.scalar + 32 ≤ 1792 := by cases slot <;> decide
+  have sourceFits : (inputScalar entry).Valid := geometry.2.2.2.1.symm ▸ regionSlice_valid _ _ _ valid fit
+  have scalar : scalarAt entry (inputScalar entry).base = blockAt s.mem (s.sp + BitVec.ofNat 64 slot.scalar) := by
+    change blockAt entry.mem (entry.readReg64 .x0) = _
+    have same := blockAt_same_cells (entry.readReg64 .x0) (m := entry.mem) (n := s.mem) (fun i => by
+      have hit := caller_region_contains_offset (inputScalar entry) sourceFits i.val i.isLt
+      exact (held _ (.inr (q.footprint.frame _ (regionSlice_inside _ _ _ valid fit _ (geometry.2.2.2.1 ▸ hit))))).symm)
+    rw [args.2.2.2.1] at same ⊢
+    exact same
+  have point : pointAt entry (inputPoint entry).base = Crypto.Ed25519.PublicKey.basePointBytes := by
+    apply Vector.ext
+    intro i hi
+    have hit := caller_region_contains_offset (basePointRegion base) q.point.valid i hi
+    have same := held _ (q.footprint.point _ hit)
+    have loaded := q.point.value ⟨i, hi⟩
+    have address : (inputPoint entry).base = (basePointRegion base).base :=
+      congrArg Region.base geometry.2.2.1
+    simp only [PointAdd.ARM64.pointAt, Vector.getElem_ofFn, address, read8_of_cell _ same.symm]
+    exact loaded
+  have output : (outputPoint entry).base = s.sp + 352#64 := args.2.2.2.2.2
+  exact transportValue scalar point (congrArg (pointAt out) output) result.value
+
 set_option maxHeartbeats 2400000 in
-theorem stage_pair {slot base root scopeL scopeR s t}
-    (left : Input slot base root scopeL s) (right : Input slot base root scopeR t)
+theorem stage_pair {slot base rootL rootR scopeL scopeR s t}
+    (left : Input slot base rootL scopeL s) (right : Input slot base rootR scopeR t)
+    (sameStack : s.sp = t.sp)
     (envL : BorrowEnvironment scopeL (fun _ => True)) (envR : BorrowEnvironment scopeR (fun _ => True))
     (tick : Nat) :
     ∃ outL outR events, ∃ a b : Invocation (base + 2272#64),
@@ -171,20 +232,26 @@ theorem stage_pair {slot base root scopeL scopeR s t}
       outL.pc = base + BitVec.ofNat 64 (stageSite slot.stage + 4) ∧
       outR.pc = base + BitVec.ofNat 64 (stageSite slot.stage + 4) ∧
       ActualResult a outL ∧ ActualResult b outR ∧
-      (∀ p, scopeL.protected p → ¬(borrow (base + 2272#64) a.cpu).exclusive p →
+      (∀ p, scopeL.protected p → ¬writes rootL p →
         outL.mem.cells p = s.mem.cells p) ∧
-      (∀ p, scopeR.protected p → ¬(borrow (base + 2272#64) b.cpu).exclusive p →
-        outR.mem.cells p = t.mem.cells p) := by
+      (∀ p, scopeR.protected p → ¬writes rootR p →
+        outR.mem.cells p = t.mem.cells p) ∧
+      CPUProjection a.cpu = CPUProjection (childEntry slot.stage s) ∧
+      CPUProjection b.cpu = CPUProjection (childEntry slot.stage t) ∧
+      Crypto.Ed25519.PointMul.Result (blockAt s.mem (s.sp + BitVec.ofNat 64 slot.scalar))
+        Crypto.Ed25519.PublicKey.basePointBytes (pointAt outL (s.sp + 352#64)) Crypto.Ed25519.PublicKey.basePointBytes_formed ∧
+      Crypto.Ed25519.PointMul.Result (blockAt t.mem (t.sp + BitVec.ofNat 64 slot.scalar))
+        Crypto.Ed25519.PublicKey.basePointBytes (pointAt outR (t.sp + 352#64)) Crypto.Ed25519.PublicKey.basePointBytes_formed := by
   obtain ⟨entryL, setupL, runL, steps, viewL, heldL, _, traceL⟩ :=
     dispatch_scheduled slot.stage left.pc left.live left.code left.codeOwned envL tick
   obtain ⟨entryR, setupR, runR, _, viewR, heldR, _, traceR⟩ :=
     dispatch_scheduled slot.stage right.pc right.live right.code right.codeOwned envR tick
-  have same : setupL = setupR := by rw [traceL, traceR, left.sp, right.sp]
+  have same : setupL = setupR := by rw [traceL, traceR, sameStack]
   let a := argument left entryL viewL heldL
   let b := argument right entryR viewR heldR
   obtain ⟨_, spL, _, scalarL, pointL, outputL⟩ := setup slot base s entryL left.pc viewL
   obtain ⟨_, spR, _, scalarR, pointR, outputR⟩ := setup slot base t entryR right.pc viewR
-  have sp := left.sp.trans right.sp.symm
+  have sp := sameStack
   have returnL := returnAddress slot base s entryL left.pc viewL
   have returnR := returnAddress slot base t entryR right.pc viewR
   have pub : SamePublic a b := by
@@ -197,7 +264,7 @@ theorem stage_pair {slot base root scopeL scopeR s t}
     scheduled_pair pub (argumentScope left entryL viewL heldL) (argumentScope right entryR viewR heldR)
       envL envR (tick + setupL.length)
   refine ⟨outL, outR, setupL ++ childEvents, a, b, ?_, ?_, ?_, scalarL, scalarR, outputL, outputR,
-    valueL.returns.pc.trans returnL, valueR.returns.pc.trans returnR, valueL, valueR, ?_, ?_⟩
+    valueL.returns.pc.trans returnL, valueR.returns.pc.trans returnR, valueL, valueR, ?_, ?_, viewL, viewR, valueAt left viewL heldL valueL, valueAt right viewR heldR valueR⟩
   · intro fpcr
     exact (Schedule.ofLocal runL fpcr).append (childL fpcr)
   · intro fpcr
@@ -205,8 +272,8 @@ theorem stage_pair {slot base root scopeL scopeR s t}
     exact (Schedule.ofLocal runR fpcr).append (by simpa only [← same] using childR fpcr)
   · rw [List.length_append, steps]
     cases slot <;> change 4 + childEvents.length ≤ 847705 <;> omega
-  · exact fun p owned outside => (frameL p owned outside).trans (heldL p owned).symm
-  · exact fun p owned outside => (frameR p owned outside).trans (heldR p owned).symm
+  · exact fun p owned outside => (frameL p owned (fun hit => outside (writesOfChild left viewL p hit))).trans (heldL p owned).symm
+  · exact fun p owned outside => (frameR p owned (fun hit => outside (writesOfChild right viewR p hit))).trans (heldR p owned).symm
 
 #print axioms scheduled_pair
 #print axioms stage_pair
