@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hmac_equal import KZG_FR_POW, expected_statement, source_digest
+from hmac_equal import KZG_FR_POW, expected_statement, source_digest, validate_fr_pow_requirements
 from tick_tables import ISAS, table
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,11 +37,38 @@ class KzgFrPowRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(KZG_FR_POW.claims), 7)
-        for target in scope["targets"].values():
-            self.assertEqual(target["entries"], [LEAF])
-            self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
-        self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(KZG_FR_POW))
+        baseline = {
+            "linux-arm64", "linux-x86_64", "linux-riscv64",
+            "windows-arm64", "windows-x86_64", "macos-arm64", "macos-x86_64",
+        }
+        sha = {f"{target}-sha" for target in baseline - {"linux-riscv64"}}
+        self.assertEqual(set(scope["targets"]), baseline | sha)
+        bindings = {
+            "arm64": ("AAPCS64", "ARM64", "ARMQualified"),
+            "x86_64": ("System V AMD64", "X86_64", "X86Equal"),
+            "riscv64": ("RV64GC LP64D", "RISCV64", "RISCVEqual"),
+        }
+        for name, target in scope["targets"].items():
+            with self.subTest(target=name):
+                isa = name.removesuffix("-sha").split("-", 1)[1]
+                abi, namespace, module_name = bindings[isa]
+                module = f"lean/Proofs/KzgFrPow/{module_name}.lean"
+                self.assertEqual(target["abi"], abi)
+                self.assertEqual(target["entries"], [LEAF])
+                self.assertEqual(target["theorems"], {LEAF: f"Crypto.Kzg.FrPow.{namespace}.kzg_fr_pow.equal"})
+                self.assertEqual(target["statement_modules"], {LEAF: module})
+                self.assertTrue((ROOT / module).is_file())
+
+        validate_fr_pow_requirements(ROOT, KZG_FR_POW)
+        self.assertEqual(scope["proof_id"], "equal")
+        self.assertEqual(scope["expected_statement"], "tests/runner/lean/ExpectedKzgFrPow.lean")
+        statement = expected_statement(KZG_FR_POW)
+        self.assertEqual(statement, (ROOT / scope["expected_statement"]).read_text())
+        for _, namespace, _ in bindings.values():
+            with self.subTest(statement_namespace=namespace):
+                body = statement.split(f"namespace {namespace}\n", 1)[1].split(f"\nend {namespace}", 1)[0]
+                self.assertIn("example : Stateless.Equal kzg_fr_pow.requirements := kzg_fr_pow.equal", body)
+        self.assertNotIn(SIBLING.removeprefix("crypto_"), statement)
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):
         with TemporaryDirectory() as directory:
@@ -55,6 +82,9 @@ class KzgFrPowRegistrationTests(unittest.TestCase):
                 return table(symbol, "L0", results, graphs, roles, kzg_fr_pow_claims=claims)
             self.assertIn("| ARM64 | ✅ | ✅ | ✅ | ✅ |", row(LEAF))
             self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", row(SIBLING))
+            claims["windows-arm64"].remove(LEAF)
+            self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", row(LEAF))
+            claims["windows-arm64"].add(LEAF)
             (results / "results-windows-arm64.txt").unlink()
             self.assertIn("| ARM64 | ✅ |  | ✅ |  |", row(LEAF))
 
