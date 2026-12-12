@@ -155,17 +155,18 @@ structure ReferenceResult {base : Val} (c : Call base) (out : Cpu) : Prop extend
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 3000000 in
-theorem actual_reference {base : Val} (c : Call base) (env : c.Environment) :
-    ∃ out events, ScheduledPath base c.auth env 0 c.cpu events out ∧ events.length ≤ instructionBound ∧
+theorem scheduleReference {base : Val} (c : Call base) (env : c.Environment)
+    {t : Cpu} {events : List Event} (path : NativePath base c.borrowed c.cpu events t)
+    (result : EncoderResult c.toInvocation t) :
+    ∃ out, ScheduledPath base c.auth env 0 c.cpu events out ∧
       ReferenceResult c out ∧ ∀ e ∈ events, CallAccess (borrow base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  obtain ⟨t, events, path, bound, result⟩ := serialEncoder c.toInvocation c.powerAlignment
   obtain ⟨m, ran, kept⟩ := path.scheduled c.toInvocation env 0 c.cpu.mem (KeepsBorrowed.refl _ _)
   have original : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   have actual : ScheduledPath base c.borrowed env 0 {c.cpu with mem := c.cpu.mem} events
       {t with mem := m} := ran
   rw [original] at actual
   have ownership := path.accesses c.toInvocation.permissions
-  refine ⟨{t with mem := m}, events, c.ambientSchedule actual, bound, ⟨?_, path.platform, ?_⟩, ownership⟩
+  refine ⟨{t with mem := m}, c.ambientSchedule actual, ⟨?_, path.platform, ?_⟩, ownership⟩
   · refine ⟨result.pc, result.live, result.stack, result.status, result.saved, ?_⟩
     apply Eq.trans _ result.bytes
     apply field_eq_of_bytes
@@ -175,5 +176,12 @@ theorem actual_reference {base : Val} (c : Call base) (env : c.Environment) :
     have readonly : ¬(borrow base c.cpu).exclusive p :=
       fun h => h.elim (fun stack => c.stackShared p stack present) (fun output => c.outputShared p output present)
     exact (kept p (.inl present)).trans (path.keepsIn ownership p readonly)
+
+theorem actual_reference {base : Val} (c : Call base) (env : c.Environment) :
+    ∃ out events, ScheduledPath base c.auth env 0 c.cpu events out ∧ events.length ≤ instructionBound ∧
+      ReferenceResult c out ∧ ∀ e ∈ events, CallAccess (borrow base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
+  obtain ⟨t, events, path, bound, result⟩ := serialEncoder c.toInvocation c.powerAlignment
+  obtain ⟨out, ran, proved, owned⟩ := scheduleReference c env path result
+  exact ⟨out, events, ran, bound, proved, owned⟩
 
 end Crypto.Ed25519.PointEncode.X86_64

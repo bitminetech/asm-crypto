@@ -126,7 +126,7 @@ def expandCall {profile base root entered auth} (layout : Layout profile base ro
     rw [args.seed]
     exact seedBytes i
 
-open Crypto.X86_64 (Environment)
+open Crypto.X86_64 (Environment ReportedAccess)
 
 theorem expandPaired {profile base rootA rootB enteredA enteredB authA authB}
     (layoutA : Layout profile base rootA authA) (layoutB : Layout profile base rootB authB)
@@ -139,7 +139,9 @@ theorem expandPaired {profile base rootA rootB enteredA enteredB authA authB}
     ∃ events outA outB, events.length ≤ 25033 ∧
       Scheduled profile base authA envA tick a.cpu events outA ∧
       Scheduled profile base authB envB tick b.cpu events outB ∧
-      Expand.X86_64.NativeResult a outA ∧ Expand.X86_64.NativeResult b outB := by
+      Expand.X86_64.NativeResult a outA ∧ Expand.X86_64.NativeResult b outB ∧
+      (∀ e ∈ events, CallAccess a.scope (ReportedAccess e.1 e.2.1 e.2.2)) ∧
+      (∀ e ∈ events, CallAccess b.scope (ReportedAccess e.1 e.2.1 e.2.2)) := by
   have insideA : Contained a.scope (scope profile base rootA) := by
     change Contained (Expand.X86_64.rootScope profile (expandBase base) a.cpu) _
     rw [startA]
@@ -159,6 +161,6 @@ theorem expandPaired {profile base rootA rootB enteredA enteredB authA authB}
   obtain ⟨outB, ranB, nativeB⟩ := Expand.X86_64.lift_native b (insideB.environment envB tick) pathB resultB
   exact ⟨events, outA, outB, bound,
     by simpa only [Nat.add_zero, authorityA] using Scheduled.ofExpand insideA envA tick ranA (pathA.borrowed a.scoped),
-    by simpa only [Nat.add_zero, authorityB] using Scheduled.ofExpand insideB envB tick ranB (pathB.borrowed b.scoped), nativeA, nativeB⟩
+    by simpa only [Nat.add_zero, authorityB] using Scheduled.ofExpand insideB envB tick ranB (pathB.borrowed b.scoped), nativeA, nativeB, pathA.borrowed a.scoped, pathB.borrowed b.scoped⟩
 
 end Crypto.Ed25519.PublicKey.X86_64.Qualified

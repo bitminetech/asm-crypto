@@ -55,19 +55,22 @@ inductive MachineSeedAccess (decoder : Array UInt8 → Option Instr) (image : Li
   | next {s : Cpu} {i : Instr} {tail : List Instr} (head : MachineSeedParcel decoder image base authority s i)
       (rest : MachineSeedAccess decoder image base authority (step i s) tail) : MachineSeedAccess decoder image base authority s (i :: tail)
 
+theorem MachineSeedAccess.replay {decoder : Array UInt8 → Option Instr} {image : List (Array UInt8)} {base : Val} {authority : Authority} {s : Cpu} {code : List Instr}
+    (place : MachineSeedAccess decoder image base authority s code) :
+    ∃ events, MachineSeedReplay decoder image base authority s code events (run code s) := by
+  induction place with
+  | nil s => exact ⟨[], .nil s⟩
+  | @next s instr tail one rest ih =>
+    obtain ⟨after, suffix⟩ := ih
+    obtain ⟨⟨shape, proof⟩, _⟩ := Option.isSome_iff_exists.mp one.allowedForm
+    have form : LocalForm instr := .scalar ⟨shape, proof⟩
+    have fetch := fetch_loaded one.code one.site one.fits one.instruction
+    exact ⟨(s.rip, instr, one.data) :: after, .step one.live fetch form one.reads one.grants suffix⟩
+
 theorem MachineSeedPath.fragment {decoder : Array UInt8 → Option Instr} {image : List (Array UInt8)} {base : Val} {authority : Authority} {s : Cpu} {code : List Instr}
     (place : MachineSeedAccess decoder image base authority s code) : MachineSeedPath decoder image base authority s (run code s) := by
-  have replay : ∃ events, MachineSeedReplay decoder image base authority s code events (run code s) := by
-    induction place with
-    | nil s => exact ⟨[], .nil s⟩
-    | @next s instr tail one rest ih =>
-      obtain ⟨after, suffix⟩ := ih
-      obtain ⟨⟨shape, proof⟩, _⟩ := Option.isSome_iff_exists.mp one.allowedForm
-      have form : LocalForm instr := .scalar ⟨shape, proof⟩
-      have fetch := fetch_loaded one.code one.site one.fits one.instruction
-      exact ⟨(s.rip, instr, one.data) :: after, .step one.live fetch form one.reads one.grants suffix⟩
-  obtain ⟨events, proof⟩ := replay
-  exact ⟨code, events, proof⟩
+  obtain ⟨events, replay⟩ := place.replay
+  exact ⟨code, events, replay⟩
 
 abbrev SeedPath := MachineSeedPath seedDecode
 abbrev SeedAccess := MachineSeedAccess seedDecode

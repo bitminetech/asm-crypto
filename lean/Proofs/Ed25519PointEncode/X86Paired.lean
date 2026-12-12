@@ -74,12 +74,13 @@ theorem freezePaired {base : Val} {c d : Invocation base} {s t : Cpu} {a b e f :
     cases x <;> simp [freezeStage, FieldStage.right, regs.2.1]
 
 set_option maxRecDepth 12000 in
-theorem serialPaired {base : Val} {c d : Call base} (same : SamePublic c.toInvocation d.toInvocation) :
-    ∃ outC outD events, NativePath base c.borrowed c.cpu events outC ∧ NativePath base d.borrowed d.cpu events outD := by
+theorem serialPairedResult {base : Val} {c d : Call base} (same : SamePublic c.toInvocation d.toInvocation) :
+    ∃ outC outD events, NativePath base c.borrowed c.cpu events outC ∧ NativePath base d.borrowed d.cpu events outD ∧
+      EncoderResult c.toInvocation outC ∧ EncoderResult d.toInvocation outD := by
   obtain ⟨p, q, pe, cp, dp⟩ := powerPaired same
-  obtain ⟨outC, ec, runC, _, _, s, x, y, fx, xe, ye, fxe, fye, tailC, left, eqC⟩ :=
+  obtain ⟨outC, ec, runC, _, resultC, s, x, y, fx, xe, ye, fxe, fye, tailC, left, eqC⟩ :=
     chosenEncoder c.toInvocation c.powerAlignment cp
-  obtain ⟨outD, ed, runD, _, _, t, u, v, gx, ue, ve, gxe, gye, tailD, right, eqD⟩ :=
+  obtain ⟨outD, ed, runD, _, resultD, t, u, v, gx, ue, ve, gxe, gye, tailD, right, eqD⟩ :=
     chosenEncoder d.toInvocation d.powerAlignment dp
   obtain ⟨_, _, freezeXc, e1⟩ := left.freezeX
   obtain ⟨_, _, freezeXd, e2⟩ := right.freezeX
@@ -97,7 +98,12 @@ theorem serialPaired {base : Val} {c d : Call base} (same : SamePublic c.toInvoc
       e1, e2, e3, e4,
       freezePaired true same left.third right.third freezeXc freezeXd,
       freezePaired false same left.fourth right.fourth freezeYc freezeYd]
-  exact ⟨outC, outD, ec, runC, equal.symm ▸ runD⟩
+  exact ⟨outC, outD, ec, runC, equal.symm ▸ runD, resultC, resultD⟩
+
+theorem serialPaired {base : Val} {c d : Call base} (same : SamePublic c.toInvocation d.toInvocation) :
+    ∃ outC outD events, NativePath base c.borrowed c.cpu events outC ∧ NativePath base d.borrowed d.cpu events outD := by
+  obtain ⟨u, v, events, left, right, _, _⟩ := serialPairedResult same
+  exact ⟨u, v, events, left, right⟩
 
 theorem actualPaired {base : Val} {c d : Call base} (same : SamePublic c.toInvocation d.toInvocation)
     (ec : c.Environment) (ed : d.Environment) :

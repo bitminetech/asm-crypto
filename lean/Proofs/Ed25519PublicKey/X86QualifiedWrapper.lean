@@ -1,3 +1,4 @@
+import Proofs.Ed25519PublicKey.X86SharedCallerTrace
 import Proofs.Ed25519PublicKey.X86QualifiedMemory
 import Proofs.Ed25519PublicKey.X86FragmentFromText
 import Proofs.Ed25519PublicKey.X86SharedSHAFragment
@@ -11,7 +12,7 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256 (stackRegion_valid)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses ScopedAuthority)
 open Crypto.Poly1305.X86_64 (CodeAuthority step_mov)
-open Crypto.SHA512Block.X86_64 (MachineSeedPath SeedCallPlacement seedCall seedCallAccess)
+open Crypto.SHA512Block.X86_64 (MachineSeedPath MachineSeedReplay SeedCallPlacement seedCall seedCallAccess)
 open Crypto.Keccak256 (byteLength)
 
 structure WrapperText (base : Val) (s : Cpu) (auth : Authority) : Prop where
@@ -28,7 +29,7 @@ theorem wrapperRights {profile base root auth} :
     ScopedAuthority (scope profile base root) (wrapperAuthority profile base root auth) :=
   ⟨fun _ h => h.1, fun _ h => h.1, fun _ h => .inl (.inl h.1)⟩
 
-private theorem wrapperCode {profile base root current auth} (layout : Layout profile base root auth)
+theorem wrapperCode {profile base root current auth} (layout : Layout profile base root auth)
     (text : WrapperText base current auth) :
     CodeAuthority entryImage base (wrapperAuthority profile base root auth) := by
   refine ⟨?_, fun p e w => layout.separate p (.inl e.1) w.1⟩
@@ -50,9 +51,23 @@ private theorem stackByte {profile base root auth} (layout : Layout profile base
   rw [adjust]
   exact caller_region_contains_offset (rootFrame root) (stackRegion_valid _ _ layout.stackSpace) _ off
 
+theorem observation_eq_scalar (code : List Instr) (s : Cpu) :
+    Crypto.SHA512Block.X86_64.blockObservation code s = observeScalarCode code s := by
+  induction code generalizing s with
+  | nil => rfl
+  | cons i tail ih =>
+    exact congrArg (List.cons (s.rip, i, (Crypto.BlsFpNeg.X86_64.localAccesses s i).getD [])) (ih (step i s))
+
+private theorem replayLength {auth base s out code events}
+    (path : MachineSeedReplay decode entryImage base auth s code events out) :
+    events.length = code.length := by
+  induction path with
+  | nil => rfl
+  | step _ _ _ _ _ _ ih => simp only [List.length_cons, ih]
+
 theorem saveReplay {profile base root auth} (layout : Layout profile base root auth)
     (text : WrapperText base root auth) (entry : root.rip = base) (live : root.ms = none) :
-    ∃ events, CallerReplay base (wrapperAuthority profile base root auth) root events (savedCaller root) := by
+    ∃ events, CallerReplay base (wrapperAuthority profile base root auth) root events (savedCaller root) ∧ events.length = 7 ∧ events = observeScalarCode save root := by
   let localAuth := wrapperAuthority profile base root auth
   have slots (i : Nat) (fit : i < 6) (p : Val)
       (byte : DataByte ⟨true, root.regs.get .rsp - BitVec.ofNat 64 (8 * (i + 1)), 8⟩ p) :
@@ -66,8 +81,9 @@ theorem saveReplay {profile base root auth} (layout : Layout profile base root a
   have pc : root.rip = base + BitVec.ofNat 64 0 := by simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero]
   have placement := fragmentPlacement_fromText checked pc text.loaded (wrapperCode layout text)
     data (saved_caller_effect root live).1
-  obtain ⟨_, events, ran⟩ := MachineSeedPath.fragment placement
-  exact ⟨events, CallerReplay.scalar ran⟩
+  have ran := Crypto.SHA512Block.X86_64.seedReplay_observed placement
+  rw [observation_eq_scalar] at ran
+  exact ⟨_, CallerReplay.scalar ran, (replayLength ran).trans (by decide +kernel), rfl⟩
 
 theorem callPlacement {profile base root current auth} (layout : Layout profile base root auth)
     (text : WrapperText base current auth) {off : Nat} {disp : Val} (fit : off + 5 ≤ 89)
@@ -155,10 +171,11 @@ theorem WrapperText.scalarReplay {profile base root current auth} (layout : Layo
     (data : observedDataGrants (wrapperAuthority profile base root auth) code current)
     (alive : (Crypto.ChaCha20.X86_64.execute code current).ms = none) :
     ∃ events, CallerReplay base (wrapperAuthority profile base root auth) current events
-      (Crypto.ChaCha20.X86_64.execute code current) := by
+      (Crypto.ChaCha20.X86_64.execute code current) ∧ events.length = code.length ∧ events = observeScalarCode code current := by
   have placement := fragmentPlacement_fromText checked atPC text.loaded (wrapperCode layout text) data alive
-  obtain ⟨_, events, ran⟩ := MachineSeedPath.fragment placement
-  exact ⟨events, CallerReplay.scalar ran⟩
+  have ran := Crypto.SHA512Block.X86_64.seedReplay_observed placement
+  rw [observation_eq_scalar] at ran
+  exact ⟨_, CallerReplay.scalar ran, replayLength ran, rfl⟩
 
 theorem WrapperText.expandNop {profile base root current auth} (layout : Layout profile base root auth)
     (text : WrapperText base current auth) (pc : current.rip = base + 20#64) (live : current.ms = none) :
@@ -183,9 +200,13 @@ private theorem leaSetupData (s : Cpu) (auth : Authority) :
   refine ⟨⟨[], rfl, ?_⟩, trivial⟩
   simp
 
+def expandSetupEvents (base : Val) : List Event :=
+  [(base + 17#64, expandSetup[0]!, []), (base + 20#64, nop, []),
+    (base + 23#64, expandSetup[2]!, [])]
+
 theorem expandSetupReplay {profile base root saved auth} (layout : Layout profile base root auth)
     (text : WrapperText base saved auth) (site : saved.rip = base + 17#64) (live : saved.ms = none) :
-    ∃ events, CallerReplay base (wrapperAuthority profile base root auth) saved events (execute expandSetup saved) := by
+    ∃ events, CallerReplay base (wrapperAuthority profile base root auth) saved events (execute expandSetup saved) ∧ events.length = 3 ∧ events = expandSetupEvents base := by
   let first := execute (expandSetup.take 1) saved
   have move : first = {saved with rip := saved.rip + 3#64, regs := saved.regs.set .rbx (saved.regs.get .rsi)} := by
     simp (config := {decide := true}) [first, execute, expandSetup, step_mov, live, wellFormed2,
@@ -204,7 +225,7 @@ theorem expandSetupReplay {profile base root saved auth} (layout : Layout profil
     change UInt8.ofBitVec (first.mem.read (base + BitVec.ofNat 64 j)) = _
     rw [memory]
     exact text.loaded j h
-  obtain ⟨head, prep⟩ := text.scalarReplay layout (off := 17)
+  obtain ⟨head, prep, firstCount, firstTrace⟩ := text.scalarReplay layout (off := 17)
     site (by decide +kernel) (movSetupData saved _) firstLive
   let bridge : Cpu := {first with rip := first.rip + 3#64}
   have middle := firstText.expandNop layout firstPC firstLive
@@ -218,13 +239,21 @@ theorem expandSetupReplay {profile base root saved auth} (layout : Layout profil
     have bridgeLive : bridge.ms = none := firstLive
     rw [step_lea .q .rsi _ bridgeLive rfl]
     exact bridgeLive
-  obtain ⟨tail, finish⟩ := bridgeText.scalarReplay layout (off := 23)
+  obtain ⟨tail, finish, lastCount, lastTrace⟩ := bridgeText.scalarReplay layout (off := 23)
     bridgePC (by decide +kernel) (leaSetupData bridge _) lastLive
   have serial : execute (expandSetup.drop 2) bridge = execute expandSetup saved := by
     change step ⟨.lea .q .rsi {base := some .rsp}, 4⟩ bridge =
       step ⟨.lea .q .rsi {base := some .rsp}, 4⟩ (step nop first)
     rw [wrapperNop_step _ firstLive]
-  exact ⟨head ++ [(first.rip, nop, [])] ++ tail, serial ▸ (prep.append middle).append finish⟩
+  have ran := (prep.append middle).append finish
+  rw [serial] at ran
+  refine ⟨head ++ [(first.rip, nop, [])] ++ tail, ran, ?_, ?_⟩
+  · rw [List.length_append, List.length_append, firstCount, lastCount]
+    rfl
+  · rw [firstTrace, lastTrace]
+    simp only [expandSetup, List.take_succ_cons, List.take_zero, List.drop_succ_cons, List.drop_zero,
+      observeScalarCode, site, firstPC, bridgePC]
+    rfl
 
 theorem CallerReplay.keepsCode {base profile root auth s events out}
     (path : CallerReplay base (wrapperAuthority profile base root auth) s events out)
@@ -245,19 +274,27 @@ theorem CallerReplay.keepsCode {base profile root auth s events out}
       exact layout.separate p (.inl held) grant.1
     exact (congrArg UInt8.ofBitVec (form.frame p keep)).trans (text.loaded j bound)
 
+def callEvent (pc sp disp : Val) : Event := (pc, seedCall disp, [⟨true, sp - 8#64, 8⟩])
+
+def openEvents (base : Val) (root : Cpu) : List Event :=
+  observeScalarCode save root ++ expandSetupEvents base ++
+    [callEvent (base + 27#64) (root.regs.get .rsp - 248#64) (1040#64 - 32#64)]
+
 set_option maxRecDepth 16000 in
 theorem openReplay {profile base root auth}
     (layout : Layout profile base root auth) (text : WrapperText base root auth)
     (entry : root.rip = base) (live : root.ms = none)
     (target : canonical (expandBase base) = true) :
     ∃ events out, CallerReplay base (wrapperAuthority profile base root auth) root events out ∧
-      ExpandABI base root out ∧ out.regs.get .rbx = root.regs.get .rsi := by
-  obtain ⟨a, head⟩ := saveReplay layout text entry live
+      ExpandABI base root out ∧ out.regs.get .rbx = root.regs.get .rsi ∧ events.length = 11 ∧ events = openEvents base root ∧
+      (∀ p, 8 ≤ (p - (root.regs.get .rsp - 256#64)).toNat →
+        out.mem.read p = (savedCaller root).mem.read p) := by
+  obtain ⟨a, head, firstCount, firstTrace⟩ := saveReplay layout text entry live
   have saved := saved_caller_effect root live
   have savedCode := head.keepsCode layout text
   have atSave : (savedCaller root).rip = base + 17#64 :=
     saved.2.1.trans (congrArg (· + 17#64) entry)
-  obtain ⟨b, middle⟩ := expandSetupReplay layout savedCode atSave saved.1
+  obtain ⟨b, middle, secondCount, secondTrace⟩ := expandSetupReplay layout savedCode atSave saved.1
   let before := execute expandSetup (savedCaller root)
   have code := middle.keepsCode layout savedCode
   have stack : before.regs.get .rsp = root.regs.get .rsp - 248#64 := by
@@ -280,8 +317,19 @@ theorem openReplay {profile base root auth}
     (by decide) control.1 control.2 stack canonicalTarget
   have call := CallerReplay.call place (by decide) entry_decodes.2.2.1
   have binding := expand_call_bindings live place
-  exact ⟨_, _, (head.append middle).append call,
+  refine ⟨_, _, (head.append middle).append call,
     ⟨binding.1, binding.2.1, binding.2.2.1, binding.2.2.2.1, binding.2.2.2.2.1, binding.2.2.2.2.2.2⟩,
-    binding.2.2.2.2.2.1⟩
+    binding.2.2.2.2.2.1, by rw [List.length_append, List.length_append, firstCount, secondCount]; rfl, ?_, ?_⟩
+  · rw [firstTrace, secondTrace]
+    change _ ++ _ ++ [(before.rip, seedCall _, seedCallAccess before)] = openEvents base root
+    simp only [openEvents, callEvent, seedCallAccess, control.1, stack]
+  intro p away
+  have stepped := Crypto.HMACSHA256.X86_64.direct_call before (1040#64 - 32#64) control.2 canonicalTarget
+  change step (seedCall (1040#64 - 32#64)) before = _ at stepped
+  rw [stepped]
+  change (before.mem.writeSize .q (before.regs.get .rsp - 8#64) (before.rip + 5#64)).read p = _
+  rw [stack, BitVec.sub_sub, show (248#64 : Val) + 8#64 = 256#64 from rfl,
+    (expandArguments (savedCaller root) saved.1).2.2.2.2]
+  exact Crypto.HMACSHA256.X86_64.store64_outside _ _ _ _ away
 
 end Crypto.Ed25519.PublicKey.X86_64.Qualified
