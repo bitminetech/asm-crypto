@@ -174,7 +174,9 @@ theorem expandPaired {base rootA rootB enteredA enteredB}
       Crypto.RISCV64.SailPort.SystemRegistersAgree b.machine nextB ∧
       Expand.RISCV64.NativeResult a outA ∧ Expand.RISCV64.NativeResult b outB ∧
       (∀ e ∈ events, ∀ access ∈ e, CallAccess (scope base rootA) (Crypto.RISCV64.memoryEvent access)) ∧
-      (∀ e ∈ events, ∀ access ∈ e, CallAccess (scope base rootB) (Crypto.RISCV64.memoryEvent access)) := by
+      (∀ e ∈ events, ∀ access ∈ e, CallAccess (scope base rootB) (Crypto.RISCV64.memoryEvent access)) ∧
+      (∀ e ∈ events, ∀ access ∈ e, CallAccess a.memory.scope (Crypto.RISCV64.memoryEvent access)) ∧
+      (∀ e ∈ events, ∀ access ∈ e, CallAccess b.memory.scope (Crypto.RISCV64.memoryEvent access)) := by
   have insideA : Contained a.memory.scope (scope base rootA) := by
     change Contained (expandMemory base a.cpu).scope _
     rw [startA]
@@ -207,6 +209,7 @@ theorem expandPaired {base rootA rootB enteredA enteredB}
     by simpa only [Nat.add_zero] using insideB.embed envB tick ranB,
     stateA, stateB, sysA, sysB, nativeA, nativeB,
     fun e seen access found => insideA.access (pathA.accesses (a.scoped a.cpu.mem) e seen access found),
-    fun e seen access found => insideB.access (pathB.accesses (b.scoped b.cpu.mem) e seen access found)⟩
+    fun e seen access found => insideB.access (pathB.accesses (b.scoped b.cpu.mem) e seen access found),
+    pathA.accesses (a.scoped a.cpu.mem), pathB.accesses (b.scoped b.cpu.mem)⟩
 
 end Crypto.Ed25519.PublicKey.RISCV64.Qualified

@@ -10,7 +10,7 @@ open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.HMACSHA256 (stackRegion_valid)
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses ScopedAuthority)
-open Crypto.Poly1305.X86_64 (CodeAuthority)
+open Crypto.Poly1305.X86_64 (CodeAuthority step_mov)
 open Crypto.SHA512Block.X86_64 (MachineSeedPath SeedCallPlacement seedCall seedCallAccess)
 open Crypto.Keccak256 (byteLength)
 
@@ -170,5 +170,118 @@ theorem WrapperText.expandNop {profile base root current auth} (layout : Layout 
   change j < 3 at fit
   rw [pc, BitVec.add_assoc, ← show BitVec.ofNat 64 20 = 20#64 from rfl, ← BitVec.ofNat_add]
   exact (wrapperCode layout text).code _ (by change 20 + j < 89; omega)
+
+open Crypto.ChaCha20.X86_64 (execute)
+
+private theorem movSetupData (s : Cpu) (auth : Authority) :
+    observedDataGrants auth (expandSetup.take 1) s := by
+  refine ⟨⟨[], rfl, ?_⟩, trivial⟩
+  simp
+
+private theorem leaSetupData (s : Cpu) (auth : Authority) :
+    observedDataGrants auth (expandSetup.drop 2) s := by
+  refine ⟨⟨[], rfl, ?_⟩, trivial⟩
+  simp
+
+theorem expandSetupReplay {profile base root saved auth} (layout : Layout profile base root auth)
+    (text : WrapperText base saved auth) (site : saved.rip = base + 17#64) (live : saved.ms = none) :
+    ∃ events, CallerReplay base (wrapperAuthority profile base root auth) saved events (execute expandSetup saved) := by
+  let first := execute (expandSetup.take 1) saved
+  have move : first = {saved with rip := saved.rip + 3#64, regs := saved.regs.set .rbx (saved.regs.get .rsi)} := by
+    simp (config := {decide := true}) [first, execute, expandSetup, step_mov, live, wellFormed2,
+      Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip,
+      Value.writeView_q, Value.trunc_q, Ea.addr, Ea.offset]
+  have firstLive : first.ms = none := by rw [move]; exact live
+  have firstPC : first.rip = base + 20#64 := by
+    rw [move]
+    change saved.rip + 3#64 = _
+    rw [site, BitVec.add_assoc]
+    rfl
+  have firstText : WrapperText base first auth := by
+    have memory : first.mem = saved.mem := by rw [move]
+    refine ⟨text.valid, ?_, text.exec⟩
+    intro j h
+    change UInt8.ofBitVec (first.mem.read (base + BitVec.ofNat 64 j)) = _
+    rw [memory]
+    exact text.loaded j h
+  obtain ⟨head, prep⟩ := text.scalarReplay layout (off := 17)
+    site (by decide +kernel) (movSetupData saved _) firstLive
+  let bridge : Cpu := {first with rip := first.rip + 3#64}
+  have middle := firstText.expandNop layout firstPC firstLive
+  have bridgePC : bridge.rip = base + 23#64 := by
+    change first.rip + 3#64 = _
+    rw [firstPC, BitVec.add_assoc]
+    rfl
+  have bridgeText : WrapperText base bridge auth := ⟨text.valid, firstText.loaded, text.exec⟩
+  have lastLive : (execute (expandSetup.drop 2) bridge).ms = none := by
+    change (step ⟨.lea .q .rsi {base := some .rsp}, 4⟩ bridge).ms = none
+    have bridgeLive : bridge.ms = none := firstLive
+    rw [step_lea .q .rsi _ bridgeLive rfl]
+    exact bridgeLive
+  obtain ⟨tail, finish⟩ := bridgeText.scalarReplay layout (off := 23)
+    bridgePC (by decide +kernel) (leaSetupData bridge _) lastLive
+  have serial : execute (expandSetup.drop 2) bridge = execute expandSetup saved := by
+    change step ⟨.lea .q .rsi {base := some .rsp}, 4⟩ bridge =
+      step ⟨.lea .q .rsi {base := some .rsp}, 4⟩ (step nop first)
+    rw [wrapperNop_step _ firstLive]
+  exact ⟨head ++ [(first.rip, nop, [])] ++ tail, serial ▸ (prep.append middle).append finish⟩
+
+theorem CallerReplay.keepsCode {base profile root auth s events out}
+    (path : CallerReplay base (wrapperAuthority profile base root auth) s events out)
+    (layout : Layout profile base root auth) (text : WrapperText base s auth) :
+    WrapperText base out auth := by
+  induction path with
+  | nil => exact text
+  | @step s out instr data events fetched form allowed rest ih =>
+    apply ih
+    refine ⟨text.valid, ?_, text.exec⟩
+    intro j bound
+    let p := base + BitVec.ofNat 64 j
+    have held : (wrapperRegion base).Contains p := caller_region_contains_offset _ text.valid j bound
+    have keep : ¬Crypto.X86_64.ObservedByte data true p := by
+      rintro ⟨a, seen, write, hit⟩
+      have grant := (allowed.2 a seen p hit).2
+      rw [write, if_pos rfl] at grant
+      exact layout.separate p (.inl held) grant.1
+    exact (congrArg UInt8.ofBitVec (form.frame p keep)).trans (text.loaded j bound)
+
+set_option maxRecDepth 16000 in
+theorem openReplay {profile base root auth}
+    (layout : Layout profile base root auth) (text : WrapperText base root auth)
+    (entry : root.rip = base) (live : root.ms = none)
+    (target : canonical (expandBase base) = true) :
+    ∃ events out, CallerReplay base (wrapperAuthority profile base root auth) root events out ∧
+      ExpandABI base root out ∧ out.regs.get .rbx = root.regs.get .rsi := by
+  obtain ⟨a, head⟩ := saveReplay layout text entry live
+  have saved := saved_caller_effect root live
+  have savedCode := head.keepsCode layout text
+  have atSave : (savedCaller root).rip = base + 17#64 :=
+    saved.2.1.trans (congrArg (· + 17#64) entry)
+  obtain ⟨b, middle⟩ := expandSetupReplay layout savedCode atSave saved.1
+  let before := execute expandSetup (savedCaller root)
+  have code := middle.keepsCode layout savedCode
+  have stack : before.regs.get .rsp = root.regs.get .rsp - 248#64 := by
+    have sp := (expandArguments (savedCaller root) saved.1).2.2.2.1
+    rw [saved.2.2.1, Regs.get_set_same] at sp
+    exact sp
+  have control : before.rip = base + 27#64 ∧ before.ms = none := by
+    change (execute expandSetup (savedCaller root)).rip = _ ∧ (execute expandSetup (savedCaller root)).ms = _
+    simp (config := {decide := true}) [execute, expandSetup, step_mov, step_lea, saved.1, wrapperNop_step, saved.2.1,
+      entry, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip,
+      Value.writeView_q, Value.trunc_q, Ea.addr, Ea.offset, BitVec.add_assoc]
+  have canonicalTarget : canonical (before.rip + 5#64 + (1040#64 - 32#64)) = true := by
+    have address : before.rip + 5#64 + (1040#64 - 32#64) = expandBase base := by
+      rw [control.1]
+      unfold expandBase
+      bv_omega
+    rw [address]
+    exact target
+  have place := callPlacement layout code (off := 27) (disp := 1040#64 - 32#64)
+    (by decide) control.1 control.2 stack canonicalTarget
+  have call := CallerReplay.call place (by decide) entry_decodes.2.2.1
+  have binding := expand_call_bindings live place
+  exact ⟨_, _, (head.append middle).append call,
+    ⟨binding.1, binding.2.1, binding.2.2.1, binding.2.2.2.1, binding.2.2.2.2.1, binding.2.2.2.2.2.2⟩,
+    binding.2.2.2.2.2.1⟩
 
 end Crypto.Ed25519.PublicKey.X86_64.Qualified

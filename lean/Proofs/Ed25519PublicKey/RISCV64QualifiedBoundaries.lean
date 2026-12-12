@@ -62,49 +62,6 @@ private theorem expandControl {s t : CPU} (pc : s.pc = t.pc) (regs : s.regs = t.
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
     Crypto.RISCV64.Instruction.step, CPU.reg, CPU.put, CPU.advance, pc, regs]
 
-theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc = base)
-    (text : CallerText entryImage base 96 root)
-    (env : Environment (scope base root)) (tick : Nat)
-    (m : Machine) (board : ScalarBoard m) (state : StateAgrees m root) :
-    ∃ next out events, events.length = 18 ∧ Run env tick m root events next out ∧ StateAgrees next out ∧
-      SystemRegistersAgree m next ∧
-      (∀ e ∈ events, ∀ a ∈ e, CallAccess (scope base root) (memoryEvent a)) ∧
-      ExpandABI base root out ∧ out.reg 8#5 = root.reg 11#5 ∧
-      ByteArea out (rootFrame root).base 1664 := by
-  have even : base.toNat % 2 = 0 := by have := layout.baseAligned; omega
-  have atSave : root.pc = base + BitVec.ofNat 64 (byteLength (Part.leading .save)) := by
-    rw [entry]
-    change base = base + 0#64
-    rw [BitVec.add_zero]
-  obtain ⟨m1, f1, run1, agr1, sys1, owner1, pc1, regs1, _⟩ :=
-    wrapperTrajectory (part := .save) text atSave
-      (entry.symm ▸ even) (fun _ => rfl) (by intro h; contradiction) layout.stack env tick m board state
-  have openText := run1.text owner1 layout text (fun _ h => .inl h)
-  have stagePC : f1.pc = base + 28#64 := by
-    rw [pc1]
-    change (execute (callerEnter 192) root).pc = _
-    rw [(caller_enter_execution root 192).2.1, entry]
-  have even1 : f1.pc.toNat % 2 = 0 := by
-    rw [stagePC]
-    exact forwardEven base 28 even (by decide)
-  have nextBoard := board.of_system sys1
-  have atExpand : f1.pc = base + BitVec.ofNat 64 (byteLength (Part.leading .expand)) := by
-    rw [stagePC]
-    rfl
-  let head := observePolyCode save root
-  let tail := observePolyCode expandCode f1
-  obtain ⟨m2, f2, run2, agr2, sys2, owner2, pc2, regs2, _⟩ :=
-    wrapperTrajectory (part := .expand) openText atExpand even1 (by intro h; contradiction)
-      (by intro h; contradiction) (run1.frameArea layout.stack) env (tick + head.length) m1 nextBoard agr1
-  have serial := expandControl pc1 regs1
-  have out := afterOpen entry (pc2.trans serial.1) (regs2.trans serial.2)
-  refine ⟨m2, f2, head ++ tail, ?_, run1.append run2, agr2, sys1.trans sys2,
-    ?_, out.1, out.2, run2.frameArea (run1.frameArea layout.stack)⟩
-  · simp only [head, tail, List.length_append, observePolyCode_length]
-    decide +kernel
-  · intro e seen a present
-    exact (List.mem_append.mp seen).elim (fun h => owner1 e h a present) (fun h => owner2 e h a present)
-
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid)
 open Crypto.SHA512Blocks (read64_ofLE)
@@ -138,5 +95,129 @@ theorem readSaved {base root} (layout : Layout base root) (s t : CPU)
   intro j fit
   simp only [Crypto.ChaCha20.readBytes, Vector.getElem_ofFn]
   rw [byte j fit]
+
+open Crypto.HMACSHA256 (regionSlice regionSlices_disjoint stackRegion_slice)
+
+def savedArea (s : CPU) := regionSlice (rootFrame s) 1552 104
+
+def Saved (root out : CPU) : Prop :=
+  ∀ i : Fin 13, out.mem.read64 (savedBase root + BitVec.ofNat 64 (8 * i.val)) =
+    root.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register
+
+theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc = base)
+    (text : CallerText entryImage base 96 root)
+    (env : Environment (scope base root)) (tick : Nat)
+    (m : Machine) (board : ScalarBoard m) (state : StateAgrees m root) :
+    ∃ next out events, events.length = 18 ∧ Run env tick m root events next out ∧ StateAgrees next out ∧
+      SystemRegistersAgree m next ∧
+      (∀ e ∈ events, ∀ a ∈ e, CallAccess (scope base root) (memoryEvent a)) ∧
+      ExpandABI base root out ∧ out.reg 8#5 = root.reg 11#5 ∧
+      ByteArea out (rootFrame root).base 1664 ∧ Saved root out := by
+  have even : base.toNat % 2 = 0 := by have := layout.baseAligned; omega
+  have atSave : root.pc = base + BitVec.ofNat 64 (byteLength (Part.leading .save)) := by
+    rw [entry]
+    change base = base + 0#64
+    rw [BitVec.add_zero]
+  obtain ⟨m1, f1, run1, agr1, sys1, owner1, pc1, regs1, bytes1⟩ :=
+    wrapperTrajectory (part := .save) text atSave
+      (entry.symm ▸ even) (fun _ => rfl) (by intro h; contradiction) layout.stack env tick m board state
+  have openText := run1.text owner1 layout text (fun _ h => .inl h)
+  have stagePC : f1.pc = base + 28#64 := by
+    rw [pc1]
+    change (execute (callerEnter 192) root).pc = _
+    rw [(caller_enter_execution root 192).2.1, entry]
+  have even1 : f1.pc.toNat % 2 = 0 := by
+    rw [stagePC]
+    exact forwardEven base 28 even (by decide)
+  have nextBoard := board.of_system sys1
+  have atExpand : f1.pc = base + BitVec.ofNat 64 (byteLength (Part.leading .expand)) := by
+    rw [stagePC]
+    rfl
+  let head := observePolyCode save root
+  let tail := observePolyCode expandCode f1
+  obtain ⟨m2, f2, run2, agr2, sys2, owner2, pc2, regs2, bytes2⟩ :=
+    wrapperTrajectory (part := .expand) openText atExpand even1 (by intro h; contradiction)
+      (by intro h; contradiction) (run1.frameArea layout.stack) env (tick + head.length) m1 nextBoard agr1
+  have serial := expandControl pc1 regs1
+  have out := afterOpen entry (pc2.trans serial.1) (regs2.trans serial.2)
+  refine ⟨m2, f2, head ++ tail, ?_, run1.append run2, agr2, sys1.trans sys2,
+    ?_, out.1, out.2, run2.frameArea (run1.frameArea layout.stack), ?_⟩
+  · simp only [head, tail, List.length_append, observePolyCode_length]
+    decide +kernel
+  · intro e seen a present
+    exact (List.mem_append.mp seen).elim (fun h => owner1 e h a present) (fun h => owner2 e h a present)
+
+  · intro i
+    have hold (p : Addr) (h : (savedArea root).Contains p) : (scope base root).protected p :=
+      .inr (.inl (layout.inside (by decide : 1552 + 104 ≤ 1664) h))
+    have first := readSaved layout (opened root) f1 (fun p h => bytes1 p (hold p h)) i
+    have second := readSaved layout f1 f2 (fun p h => by
+      have value := bytes2 p (hold p h)
+      change f2.mem.read8 p = (execute expandCode f1).mem.read8 p at value
+      rw [(expandArguments f1).2.2.2.2.2] at value
+      exact value) i
+    exact second.trans (first.trans (caller_enter_saved root 192 i))
+
+theorem Layout.slotApartFromSave {base root} (layout : Layout base root) {off n : Nat}
+    (fit : off + n ≤ 1552) :
+    (regionSlice (rootFrame root) off n).Disjoint (savedArea root) :=
+  regionSlices_disjoint _ off n 1552 104 layout.stack.ram.noWrap fit (by change _ ≤ 1664; decide)
+
+theorem Run.keepsSaved {base root} (layout : Layout base root)
+    {env : Environment (scope base root)} {tick m s events next out}
+    (ran : Run env tick m s events next out)
+    (away : ∀ p, (savedArea root).Contains p → ∀ e ∈ events, ∀ a ∈ e, ¬(memoryEvent a).writes p)
+    (saved : Saved root s) : Saved root out := by
+  intro i
+  refine (readSaved layout s out (fun p here => ?_) i).trans (saved i)
+  have held : (scope base root).protected p :=
+    .inr (.inl (layout.inside (by decide : 1552 + 104 ≤ 1664) here))
+  exact read8_of_cell p (ran.keepsCell held (away p here))
+
+theorem expandAwayFromSave {base root entered} (layout : Layout base root)
+    (args : ExpandABI base root entered) (p : Addr) (saved : (savedArea root).Contains p) :
+    ¬(expandMemory base entered).scope.exclusive p := by
+  have frame : (expandMemory base entered).frame = regionSlice (rootFrame root) 0 1360 := by
+    change Crypto.HMACSHA256.stackRegion (entered.reg 2#5) 1360 = _
+    rw [args.stack, rootFrame, stackRegion_slice _ _ _ _ (by decide)]
+    unfold Crypto.HMACSHA256.stackRegion
+    rw [BitVec.sub_sub]
+    rfl
+  have output : (expandMemory base entered).output = regionSlice (rootFrame root) 1360 64 := by
+    change (⟨entered.reg 11#5, 64⟩ : Region) = _
+    rw [args.result, rootFrame, stackRegion_slice _ _ _ _ (by decide)]
+  rintro (a | b)
+  · exact layout.slotApartFromSave (by decide : 1360 + 64 ≤ 1552) p ⟨output ▸ a, saved⟩
+  · exact layout.slotApartFromSave (by decide : 0 + 1360 ≤ 1552) p ⟨frame ▸ b, saved⟩
+
+theorem multiplyAwayFromSave {base root entered} (layout : Layout base root)
+    (args : MultiplyABI base root entered) (p : Addr) (saved : (savedArea root).Contains p) :
+    ¬(PointMul.RISCV64.borrow (mulBase base) entered).exclusive p := by
+  have frame : PointMul.RISCV64.stackRegion entered = regionSlice (rootFrame root) 112 1248 := by
+    unfold PointMul.RISCV64.stackRegion
+    rw [args.stack, rootFrame, stackRegion_slice _ _ _ _ (by decide), BitVec.sub_sub]
+    rfl
+  have output : PointMul.RISCV64.outputRegion entered = regionSlice (rootFrame root) 1424 128 := by
+    unfold PointMul.RISCV64.outputRegion
+    rw [args.result, rootFrame, stackRegion_slice _ _ _ _ (by decide)]
+    congr 1
+    bv_omega
+  rintro (a | b)
+  · exact layout.slotApartFromSave (by decide : 112 + 1248 ≤ 1552) p ⟨frame ▸ a, saved⟩
+  · exact layout.slotApartFromSave (by decide : 1424 + 128 ≤ 1552) p ⟨output ▸ b, saved⟩
+
+theorem encodeAwayFromSave {base root entered} (layout : Layout base root)
+    (args : EncodeABI base root entered) (p : Addr) (saved : (savedArea root).Contains p) :
+    ¬(PointEncode.RISCV64.borrow (encodeBase base) entered).exclusive p := by
+  have frame : PointEncode.RISCV64.stackRegion entered = regionSlice (rootFrame root) 880 480 := by
+    unfold PointEncode.RISCV64.stackRegion
+    rw [args.stack, rootFrame, stackRegion_slice _ _ _ _ (by decide), BitVec.sub_sub]
+    rfl
+  have output : PointEncode.RISCV64.outputRegion entered = outputRegion root := by
+    unfold PointEncode.RISCV64.outputRegion outputRegion
+    rw [args.output]
+  rintro (a | b)
+  · exact layout.slotApartFromSave (by decide : 880 + 480 ≤ 1552) p ⟨frame ▸ a, saved⟩
+  · exact layout.stackOutput p ⟨layout.inside (by decide : 1552 + 104 ≤ 1664) saved, output ▸ b⟩
 
 end Crypto.Ed25519.PublicKey.RISCV64.Qualified

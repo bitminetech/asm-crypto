@@ -43,8 +43,8 @@ theorem Call.openAndExpand {base} (c : Call base) (env : Environment (scope base
       events.length ≤ 45250 ∧ Run env tick c.machine c.cpu events next out ∧ StateAgrees next out ∧
       SystemRegistersAgree c.machine next ∧ Owned (base := base) (root := c.cpu) events ∧
       ExpandABI base c.cpu child.cpu ∧ child.seed = c.seed ∧ Expand.RISCV64.NativeResult child out ∧
-      out.reg 8#5 = c.cpu.reg 11#5 := by
-  obtain ⟨m, s, front, count, entry, agree, system, granted, args, savedOut, frame⟩ :=
+      out.reg 8#5 = c.cpu.reg 11#5 ∧ Saved c.cpu out := by
+  obtain ⟨m, s, front, count, entry, agree, system, granted, args, savedOut, frame, saved⟩ :=
     openTrajectory c.layout c.entry c.wrapper env tick c.machine c.board c.agrees
   have seedHeld (p : Addr) (h : (seedRegion c.cpu).Contains p) : (scope base c.cpu).shared p :=
     .inr (.inl h)
@@ -59,10 +59,10 @@ theorem Call.openAndExpand {base} (c : Call base) (env : Environment (scope base
     (c.expand.advance entry granted c.layout) frame c.seed sourceGrant initial
   have original : child.cpu = s := rfl
   have childSeed : child.seed = c.seed := rfl
-  obtain ⟨back, n, _, out, _, bound, through, _, state, _, systems, _, value, _, grants, _⟩ :=
+  obtain ⟨back, n, _, out, _, bound, through, _, state, _, systems, _, value, _, grants, _, localGrants, _⟩ :=
     expandPaired c.layout c.layout args args child child original original rfl rfl env env (tick + front.length)
   refine ⟨child, n, out, front ++ back, ?_, entry.append through, state, system.trans systems,
-    Owned.append granted grants, original.symm ▸ args, childSeed, value, ?_⟩
+    Owned.append granted grants, original.symm ▸ args, childSeed, value, ?_, ?_⟩
   · rw [List.length_append, count]
     omega
   · have correct : (Crypto.HMACSHA256.RISCV64.frameSlot 1).register = 8#5 := rfl
@@ -70,6 +70,11 @@ theorem Call.openAndExpand {base} (c : Call base) (env : Environment (scope base
     change out.reg (Crypto.HMACSHA256.RISCV64.frameSlot 1).register =
       child.cpu.reg (Crypto.HMACSHA256.RISCV64.frameSlot 1).register at saved
     rwa [correct, original, savedOut] at saved
+  · apply Run.keepsSaved c.layout through _ (show Saved c.cpu child.cpu from saved)
+    intro p held e found a present writes
+    have childWrite := (localGrants e found a present).2.1 p writes
+    have away := expandAwayFromSave c.layout args p held
+    exact away (by simpa only [Expand.RISCV64.Invocation.memory, original] using childWrite)
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 5000000 in
@@ -82,11 +87,11 @@ theorem Call.throughMultiply {base} (c : Call base) (env : Environment (scope ba
       SystemRegistersAgree c.machine next ∧ Owned (base := base) (root := c.cpu) events ∧
       ExpandABI base c.cpu expand.cpu ∧ expand.seed = c.seed ∧ Expand.RISCV64.NativeResult expand expanded ∧
       MultiplyABI base c.cpu mul.cpu ∧ PointMul.RISCV64.ReferenceResult mul out ∧
-      out.reg 8#5 = c.cpu.reg 11#5 ∧
+      out.reg 8#5 = c.cpu.reg 11#5 ∧ Saved c.cpu out ∧
       PointAdd.RISCV64.pointAt mul.cpu (PointMul.RISCV64.inputRegion mul.cpu).base = basePointBytes ∧
       PointMul.RISCV64.scalarAt mul.cpu (PointMul.RISCV64.scalarRegion mul.cpu).base =
         PointMul.RISCV64.scalarAt expanded (expand.cpu.reg 11#5) := by
-  obtain ⟨expand, m, src, front, count, through, state, system, owner, args, seed, expansion, savedOutput⟩ :=
+  obtain ⟨expand, m, src, front, count, through, state, system, owner, args, seed, expansion, savedOutput, savedSlots⟩ :=
     c.openAndExpand env tick
   have initialPC := expansion.abi.returns.trans args.link
   have stack := expansion.abi.stack.trans args.stack
@@ -136,9 +141,21 @@ theorem Call.throughMultiply {base} (c : Call base) (env : Environment (scope ba
         congrArg (fun v => v[8]) regs
       exact same.trans (FePow.RISCV64.execute_keeps_register mulCode src 8#5 (by decide +kernel))
     exact restore.trans (before.trans savedOutput)
+  have enteredSlots : Saved c.cpu entered := by
+    intro i
+    refine (readSaved c.layout src entered (fun p h => ?_) i).trans (savedSlots i)
+    have inScope : (scope base c.cpu).protected p := .inr (.inl (c.layout.inside (by decide : 1552 + 104 ≤ 1664) h))
+    have byte := bytes p inScope
+    change entered.mem.read8 p = (execute mulCode src).mem.read8 p at byte
+    rwa [(multiplyArguments src).2.2.2.2.2] at byte
+  have newSlots : Saved c.cpu out := by
+    apply Run.keepsSaved c.layout scheduled _ enteredSlots
+    intro p held e found a present writes
+    have childWrite := (all e found a present).2.1 p writes
+    exact multiplyAwayFromSave c.layout abi p held (original ▸ childWrite)
   refine ⟨expand, src, mul, next, out, (front ++ middle) ++ suffix, ?_, prefixRun.append scheduled, relation,
     (system.trans systems).trans nativeSystems, Owned.append grants (fun e h a seen => ownedMul.access (all e h a seen)),
-    args, seed, expansion, abi, result, keepOut, ?_, ?_⟩
+    args, seed, expansion, abi, result, keepOut, newSlots, ?_, ?_⟩
   · simp only [List.length_append, middle, observePolyCode_length]
     change front.length + 5 + suffix.length ≤ 45255 + PointMul.RISCV64.instructionBound
     omega
@@ -173,10 +190,10 @@ theorem Call.throughEncode {base} (c : Call base) (env : Environment (scope base
       events.length ≤ 45258 + PointMul.RISCV64.instructionBound + PointEncode.RISCV64.instructionBound ∧
       Run env tick c.machine c.cpu events next out ∧ StateAgrees next out ∧ SystemRegistersAgree c.machine next ∧
       Owned (base := base) (root := c.cpu) events ∧ out.pc = base + 62#64 ∧
-      out.reg 2#5 = c.cpu.reg 2#5 - 304#64 ∧
+      out.reg 2#5 = c.cpu.reg 2#5 - 304#64 ∧ Saved c.cpu out ∧
       FePow.RISCV64.fieldAt out (outputRegion c.cpu).base = rfcPublicKey c.seed := by
   obtain ⟨expand, expanded, mul, m, src, front, count, through, relation, system, owner,
-    expandABI, seed, expansion, mulABI, result, savedOutput, basePoint, scalarLink⟩ :=
+    expandABI, seed, expansion, mulABI, result, savedOutput, savedSlots, basePoint, scalarLink⟩ :=
     c.throughMultiply env tick
   have initialPC := result.pc.trans mulABI.link
   have stack := result.stack.trans mulABI.stack
@@ -239,9 +256,21 @@ theorem Call.throughEncode {base} (c : Call base) (env : Environment (scope base
     PointEncode.RISCV64.actual_reference enc encEnv
   have scheduled : Run env atEncode n entered suffix next out := by
     simpa only [Nat.add_zero] using ownedEnc.embed env atEncode ran
+  have enteredSlots : Saved c.cpu entered := by
+    intro i
+    refine (readSaved c.layout src entered (fun p h => ?_) i).trans (savedSlots i)
+    have inScope : (scope base c.cpu).protected p := .inr (.inl (c.layout.inside (by decide : 1552 + 104 ≤ 1664) h))
+    have byte := bytes p inScope
+    change entered.mem.read8 p = (execute encodeCode src).mem.read8 p at byte
+    rwa [(encodeArguments src).2.2.2.2] at byte
+  have newSlots : Saved c.cpu out := by
+    apply Run.keepsSaved c.layout scheduled _ enteredSlots
+    intro p held e found a present writes
+    have childWrite := (all e found a present).2.1 p writes
+    exact encodeAwayFromSave c.layout abi p held (original ▸ childWrite)
   refine ⟨next, out, (front ++ middle) ++ suffix, ?_, prefixRun.append scheduled, state,
     (system.trans systems).trans nativeSystems, Owned.append grants (fun e h a seen => ownedEnc.access (all e h a seen)),
-    value.pc.trans abi.link, value.stack.trans abi.stack, ?_⟩
+    value.pc.trans abi.link, value.stack.trans abi.stack, newSlots, ?_⟩
   · simp only [List.length_append, middle, observePolyCode_length]
     change front.length + 3 + suffix.length ≤
       45258 + PointMul.RISCV64.instructionBound + PointEncode.RISCV64.instructionBound
