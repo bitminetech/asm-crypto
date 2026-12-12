@@ -69,7 +69,7 @@ theorem paired {base : Addr} {a b : Invocation base} (same : a.PubliclyAgrees b)
       a.outputApart b.outputApart a.returnAligned b.returnAligned
   exact ⟨events, u, v, pathA, (congrArg Memory.scope mem) ▸ pathB, resultA, resultB, count⟩
 
-private theorem lift_native {base : Addr} (c : Invocation base) (env : c.Env)
+theorem lift_native {base : Addr} (c : Invocation base) (env : c.Env)
     {events serial} (path : BorrowedSailTrace c.memory.scope.protected c.view events serial)
     (result : FullExpansionResult c.view serial c.seed) :
     ∃ out, Scheduled c env events out ∧ NativeResult c out := by
