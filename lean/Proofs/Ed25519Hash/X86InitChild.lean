@@ -226,6 +226,48 @@ private theorem callerFetch_init (base : Val) (s : Cpu) :
 
 abbrev initialized (profile : LinkProfile) (s : Cpu) (words : Nat) := x86Run (initTarget profile s words)
 
+open Crypto.X86_64 (savedReg)
+
+set_option maxHeartbeats 1500000 in
+private theorem headerUnspilled (s : Cpu) (live : s.ms = none) (i : Fin 6) (unspilled : 2 ≤ i.val) :
+    (run wrapperHeader s).regs.get (savedReg i) = s.regs.get (savedReg i) := by
+  have b : .rbx ≠ savedReg i := by revert i; decide +kernel
+  have p : .rbp ≠ savedReg i := by revert i; decide +kernel
+  have d : .rdx ≠ savedReg i := by revert i; decide +kernel
+  have c : .rcx ≠ savedReg i := by revert i; decide +kernel
+  simp (config := {decide := true}) [wrapperHeader, step, Cpu.stopped, live,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.getReg, Ea.addr, Ea.offset,
+    Value.writeView, Value.trunc_q, Regs.get_set_same, Regs.get_set_ne, b, p, d, c,
+    Cpu.readMem, Cpu.writeMem, Cpu.undefBit, Cpu.setFlags]
+
+set_option maxHeartbeats 1500000 in
+private theorem copyUnspilled (s : Cpu) (words n : Nat) (ready : PrefixPlacement s words) (limit : n ≤ words)
+    (i : Fin 6) : (copyPrefix s n).regs.get (savedReg i) = s.regs.get (savedReg i) := by
+  have a : .rax ≠ savedReg i := by revert i; decide +kernel
+  have c : .rcx ≠ savedReg i := by revert i; decide +kernel
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    let mid := copyPrefix s n
+    let before := run [copyLoad, copyStore, copyAdvance, copyCompare] mid
+    have view := prefix_effect s words ready n (by omega)
+    have midLive : mid.ms = none := view.live
+    have effect := word_stored mid midLive
+    have pc : before.rip + 2#64 - 19#64 = mid.rip := by
+      rw [show before.rip = _ from effect.2.1]
+      bv_omega
+    have canonical : canonical mid.rip = true := by
+      rw [show mid.rip = _ from view.pc, if_pos (by omega : n < words)]
+      exact ready.canonicalPC
+    change (step copyBranch before).regs.get (savedReg i) = _
+    rw [copyBranch_effect before effect.2.2.1 (pc ▸ canonical)]
+    refine Eq.trans ?_ (ih (by omega))
+    change before.regs.get (savedReg i) = mid.regs.get (savedReg i)
+    simp (config := {decide := true}) [before, copyLoad, copyStore, copyAdvance, copyCompare,
+      step, Cpu.stopped, midLive, Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg,
+      Cpu.getReg, Cpu.readMem, Cpu.writeMem, Cpu.setFlags, Ea.addr, Ea.offset, Value.writeView,
+      Regs.get_set_same, Regs.get_set_ne, a, c]
+
 structure Initialized (profile : LinkProfile) (base : Val) (rights : Authority) (s : Cpu) (words : Nat)
     (events : List Event) : Prop where
   trace : Replay profile base rights s events (initialized profile s words)
@@ -235,6 +277,7 @@ structure Initialized (profile : LinkProfile) (base : Val) (rights : Authority) 
   live : (initialized profile s words).ms = none
   output : (initialized profile s words).regs.get .rbx = s.regs.get .rcx
   message : (initialized profile s words).regs.get .rbp = s.regs.get .rdx
+  unspilled : ∀ i : Fin 6, 2 ≤ i.val → (initialized profile s words).regs.get (savedReg i) = s.regs.get (savedReg i)
   context : StateMatches (byteView (initialized profile s words).mem) (s.regs.get .rsp - 328#64) Crypto.Ed25519.Hash.initial
   outside : ∀ p, ¬(openingFrame s).Contains p → (initialized profile s words).mem.read p = s.mem.read p
   saved : ∀ p, (savedExtent s).Contains p →
@@ -278,10 +321,21 @@ theorem completeInit {profile base rights s words} (m : OpeningMemory profile ba
     rw [← effect.2.1]
     exact serialInitial c
   refine ⟨opening.trace.append lifted, ?_, resultStack, word, r.1.live,
-    (r.1.regs 0).trans effect.2.2.1, (r.1.regs 1).trans effect.2.2.2, state, ?_, ?_, ?_⟩
+    (r.1.regs 0).trans effect.2.2.1, (r.1.regs 1).trans effect.2.2.2, ?_, state, ?_, ?_, ?_⟩
   · rw [List.length_append, opening.work, body.event_count]
     have measured : Crypto.SHA512.x86Ops.length ≤ 20 := by decide +kernel
     omega
+  · intro i untouched
+    have args := HashCall.init.child_effect (copied s words) view.live m.placement.initCall
+    have enteredLive := (enter_effect s m.live).1
+    have sp : savedReg i ≠ .rsp := by clear untouched; revert i; decide +kernel
+    have di : savedReg i ≠ .rdi := by clear untouched sp; revert i; decide +kernel
+    have si : savedReg i ≠ .rsi := by clear untouched sp di; revert i; decide +kernel
+    have copy := copyUnspilled (described s) words words m.placement.copy le_rfl i
+    refine (r.1.regs i).trans ((args.2.2.2 _ sp di si).trans ?_)
+    refine copy.trans ((headerUnspilled (entered s) enteredLive i untouched).trans ?_)
+    change (run wrapperEnter s).regs.get (savedReg i) = _
+    rw [(enter_effect s m.live).2.2.1, Regs.get_set_ne _ _ _ _ sp.symm]
   · intro p outside
     exact (r.2 p (fun hit => outside (regionSlice_inside _ _ _ valid (by decide : 776 + 72 ≤ 1104) p (written ▸ hit)))).trans
       (beforeInitOutside m p outside)

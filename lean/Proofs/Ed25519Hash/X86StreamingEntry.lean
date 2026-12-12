@@ -3,7 +3,7 @@ import Proofs.Ed25519Hash.X86StreamingMemory
 namespace Crypto.Ed25519.Hash.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.X86_64 (byteView)
+open Crypto.X86_64 (byteView savedReg)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.Keccak256 (byteLength)
 open Crypto.Reference (ByteList)
@@ -43,12 +43,13 @@ structure StreamStage (profile : LinkProfile) (base : Val) (s : Cpu) (site : Has
   outputPtr : stage.regs.get .rbx = s.regs.get .rcx
   messagePtr : stage.regs.get .rbp = s.regs.get .rdx
   outside : ∀ p, ¬(openingFrame s).Contains p → stage.mem.read p = s.mem.read p
+  unspilled : ∀ i : Fin 6, 2 ≤ i.val → stage.regs.get (savedReg i) = s.regs.get (savedReg i)
   saved : ∀ p, (savedExtent s).Contains p → stage.mem.read p = (savedMemory s).read p
 
 theorem Initialized.stage {profile base rights s words events}
     (h : Initialized profile base rights s words events) :
     StreamStage profile base s .prefix (initialized profile s words) initial := by
-  refine ⟨h.stack, h.pc, h.live, ?_, h.output, h.message, h.outside, h.saved⟩
+  refine ⟨h.stack, h.pc, h.live, ?_, h.output, h.message, h.outside, h.unspilled, h.saved⟩
   rw [h.stack]
   exact input_eq_of_components _ _ h.context.chain h.context.count h.context.tail
 

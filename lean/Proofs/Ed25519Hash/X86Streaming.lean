@@ -79,7 +79,7 @@ theorem UpdateReturned.nextStage {profile base rights s stage site message fit e
       (updateByteList (Crypto.SHA512Update.ARM64.readInput (byteView (site.entry profile stage).mem)
         ((site.entry profile stage).regs.get .rdi)) message fit).2 := by
   refine ⟨r.stack.trans h.stack, ?_, r.live, ?_, (r.saved ⟨0, by decide⟩).trans h.outputPtr,
-    (r.saved ⟨1, by decide⟩).trans h.messagePtr, ?_, ?_⟩
+    (r.saved ⟨1, by decide⟩).trans h.messagePtr, ?_, fun i untouched => (r.saved i).trans (h.unspilled i untouched), ?_⟩
   · rw [r.pc, nextPC]
   · rw [r.stack]
     exact input_eq_of_components _ _ r.state.chain r.state.count r.state.tail
