@@ -2,7 +2,7 @@ import Proofs.Ed25519Sign.RISCV64Expansion
 
 namespace Crypto.Ed25519.Sign.RISCV64
 
-open Crypto.RISCV64 (Addr CPU Instruction)
+open Crypto.RISCV64 (Addr CPU Instruction memoryEvent)
 open Crypto.Poly1305.RISCV64 (execute execute_append Op)
 open Crypto.Ed25519.PublicKey.RISCV64 (observePolyCode observePolyCode_length)
 open Crypto.Ed25519.PublicKey.RISCV64.Qualified (Environment Run)
@@ -89,14 +89,15 @@ theorem dispatch {base root current scope} (stage : Stage)
     (env : Environment scope) (tick : Nat) (m : Machine) (board : ScalarBoard m) (state : StateAgrees m current) :
     ∃ next out, Run env tick m current (observePolyCode (Segment.call stage).code current) next out ∧
       StateAgrees next out ∧ SystemRegistersAgree m next ∧ ChildEntry stage base current out ∧
+      (∀ e ∈ observePolyCode (Segment.call stage).code current, ∀ a ∈ e, CallAccess scope (memoryEvent a)) ∧
       (∀ r, (r = 3#5 ∨ r = 4#5) → out.reg r = current.reg r) ∧
       ∀ p, scope.protected p → out.mem.read8 p = current.mem.read8 p := by
-  obtain ⟨next, out, run, agrees, system, _, p, regs, kept⟩ := trajectory
+  obtain ⟨next, out, run, agrees, system, owned, p, regs, kept⟩ := trajectory
     (seg := .call stage) admit (by rw [segment_offset]; exact pc) even
     (fun h => by cases h) (fun h => by rcases h with h | h <;> cases h)
     (fun h => by cases h) env tick m board state
   obtain ⟨abi, mem⟩ := dispatchEffect stage base current out pc p regs
-  exact ⟨next, out, run, agrees, system, abi, fun r h =>
+  exact ⟨next, out, run, agrees, system, abi, owned, fun r h =>
     (show out.reg r = (execute (Segment.call stage).code current).reg r from by simp only [CPU.reg, regs]).trans
       (segmentPlatform (.call stage) current r h), fun q h => (kept q h).trans
         (congrArg (fun mem => mem.read8 q) mem)⟩

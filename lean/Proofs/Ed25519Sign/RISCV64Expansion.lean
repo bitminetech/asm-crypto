@@ -238,13 +238,13 @@ def localEnvironment {base} (call : Expand.RISCV64.Invocation base)
   let localEnv := inside.environment env tick
   ⟨localEnv.schedule, localEnv.event, localEnv.permitted⟩
 
-theorem paired {base rootA rootB enteredA enteredB scope}
-    (layoutA : ExpandLayout base rootA scope) (layoutB : ExpandLayout base rootB scope)
+theorem paired {base rootA rootB enteredA enteredB scopeA scopeB}
+    (layoutA : ExpandLayout base rootA scopeA) (layoutB : ExpandLayout base rootB scopeB)
     (argsA : ExpandABI base rootA enteredA) (argsB : ExpandABI base rootB enteredB)
     (a b : Expand.RISCV64.Invocation (expandBase base))
     (startA : a.cpu = enteredA) (startB : b.cpu = enteredB)
     (stack : rootA.reg 2#5 = rootB.reg 2#5) (seed : rootA.reg 10#5 = rootB.reg 10#5)
-    (envA : Environment scope) (envB : Environment scope) (tick : Nat) :
+    (envA : Environment scopeA) (envB : Environment scopeB) (tick : Nat) :
     ∃ events nextA nextB outA outB, events.length ≤ 45232 ∧
       Run envA tick a.machine a.cpu events nextA outA ∧
       Run envB tick b.machine b.cpu events nextB outB ∧
@@ -252,11 +252,11 @@ theorem paired {base rootA rootB enteredA enteredB scope}
       Crypto.RISCV64.SailPort.SystemRegistersAgree a.machine nextA ∧
       Crypto.RISCV64.SailPort.SystemRegistersAgree b.machine nextB ∧
       Expand.RISCV64.NativeResult a outA ∧ Expand.RISCV64.NativeResult b outB ∧
-      (∀ e ∈ events, ∀ access ∈ e, CallAccess scope (Crypto.RISCV64.memoryEvent access)) ∧
-      (∀ e ∈ events, ∀ access ∈ e, CallAccess scope (Crypto.RISCV64.memoryEvent access)) ∧
+      (∀ e ∈ events, ∀ access ∈ e, CallAccess scopeA (Crypto.RISCV64.memoryEvent access)) ∧
+      (∀ e ∈ events, ∀ access ∈ e, CallAccess scopeB (Crypto.RISCV64.memoryEvent access)) ∧
       (∀ e ∈ events, ∀ access ∈ e, CallAccess a.memory.scope (Crypto.RISCV64.memoryEvent access)) ∧
       (∀ e ∈ events, ∀ access ∈ e, CallAccess b.memory.scope (Crypto.RISCV64.memoryEvent access)) := by
-  have inside {root entered} (layout : ExpandLayout base root scope) (args : ExpandABI base root entered) :
+  have inside {root entered scope} (layout : ExpandLayout base root scope) (args : ExpandABI base root entered) :
       Contained (expandMemory base entered).scope scope := by
     have src : (expandMemory base entered).seed = seedRegion root := by
       change (⟨entered.reg 10#5, 32⟩ : Region) = _
@@ -284,12 +284,12 @@ theorem paired {base rootA rootB enteredA enteredB scope}
     · exact .inl (layout.textOwned p h)
     · exact .inl (layout.shaOwned p h)
     · exact .inr (exclusive p h)
-  have insideA : Contained a.memory.scope scope := by
-    change Contained (expandMemory base a.cpu).scope scope
+  have insideA : Contained a.memory.scope scopeA := by
+    change Contained (expandMemory base a.cpu).scope scopeA
     rw [startA]
     exact inside layoutA argsA
-  have insideB : Contained b.memory.scope scope := by
-    change Contained (expandMemory base b.cpu).scope scope
+  have insideB : Contained b.memory.scope scopeB := by
+    change Contained (expandMemory base b.cpu).scope scopeB
     rw [startB]
     exact inside layoutB argsB
   have same : a.PubliclyAgrees b := by
