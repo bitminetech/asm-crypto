@@ -9,5 +9,8 @@ python3 -I tests/runner/check_lean_dependencies.py > "$output/keccak-256-depende
 lake build +Proofs.Keccak256:olean +Proofs.SailClaimAudit:olean
 lake env lean tests/runner/lean/CheckKeccak256.lean > "$output/keccak-256-axioms.log"
 echo "Replaying all three Keccak-256 statements and their dependencies in a fresh kernel"
-python3 -I tests/runner/replay_audited_proofs.py Proofs.Keccak256 "$output/keccak-256-axioms.log" > "$output/keccak-256-kernel.log" 2>&1
+python3 -I tests/runner/replay_audited_proofs.py Proofs.Keccak256 "$output/keccak-256-axioms.log" \
+  --isa-module ARM64 Proofs.Keccak256.ARM64Equal \
+  --isa-module X86_64 Proofs.Keccak256.X86Equal \
+  --isa-module RISCV64 Proofs.Keccak256.RISCV64Equal > "$output/keccak-256-kernel.log" 2>&1
 python3 -I tests/runner/hmac_equal.py report --keccak

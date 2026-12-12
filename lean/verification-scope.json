@@ -1195,6 +1195,7 @@
       "entry": "EthLib.Cryptography.Hash.Keccak.keccak256",
       "pin": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
+    "arm64_fpcr": "The scalar retirement schedule starts from arbitrary FPCR, preserves it across each instruction and memory-only environment step, and concludes preservation in the public equality claim. Physical execution assumes the admitted instructions frame FPCR and the scheduler restores the invocation context.",
     "image": "lean/Models/Keccak256Image.lean",
     "artifact": "Common-ABI entry in the seven baseline and six accelerated archives, the matching ELF and PE runners, and independent ELF, PE and macOS relinks.",
     "artifact_check": "tests/runner/check_keccak_linked_images.py",

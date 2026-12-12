@@ -318,19 +318,29 @@ class KeccakReceiptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             receipt_path = root / KECCAK.receipt
-            artifacts = {target: {"image_sha256": "2" * 64} for target in KECCAK.targets}
+            targets = set(KECCAK.targets) | {
+                f"{os}-{isa}-sha" for os in ("linux", "windows", "macos")
+                for isa in ("arm64", "x86_64")
+            }
+            self.assertEqual(len(targets), 13)
+            artifacts = {target: {"image_sha256": "2" * 64} for target in targets}
             with (patch("hmac_equal.commit", return_value="4" * 40),
                   patch("hmac_equal.source_hashes", return_value={"proof.lean": "3" * 64}),
                   patch("check_keccak_linked_images.check", return_value=artifacts)):
                 receipt = receipt_fields(root, root, "5" * 64, KECCAK)
                 receipt_path.write_text(json.dumps(receipt))
                 claims = tick.checked_hmac_equal(receipt_path, root, root, keccak=True)
-                self.assertEqual(set(claims), set(KECCAK.targets))
+                self.assertEqual(set(claims), targets)
 
-                receipt["claims"].pop("windows-x86_64")
-                receipt_path.write_text(json.dumps(receipt))
-                with patch.object(tick, "print"):
-                    self.assertFalse(tick.checked_hmac_equal(receipt_path, root, root, keccak=True))
+                for field in ("claims", "artifacts"):
+                    for target in sorted(targets):
+                        with self.subTest(missing=target, field=field), patch.object(tick, "print"):
+                            incomplete = dict(receipt, **{field: {
+                                profile: value for profile, value in receipt[field].items()
+                                if profile != target
+                            }})
+                            receipt_path.write_text(json.dumps(incomplete))
+                            self.assertFalse(tick.checked_hmac_equal(receipt_path, root, root, keccak=True))
 
             graphs = {isa: {} for isa, _ in tick.ISAS}
             function = "crypto_keccak256"

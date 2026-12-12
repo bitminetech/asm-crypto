@@ -4,7 +4,7 @@ import Proofs.HMACSHA256.ARM64Scheduling
 
 namespace Crypto.Keccak256.ARM64
 
-open Crypto.ARM64.Imported Crypto.Baseline
+open Crypto.ARM64 Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.HMACSHA256.ARM64 (ScopedPermissions fetch_same_cells)
 
 set_option maxRecDepth 8192
@@ -45,30 +45,38 @@ theorem Execution.borrowed_accesses {base : Address} {s out : Arm64.State}
 borrowed regions and the executing thread's architectural context. -/
 inductive ScheduledExecution (base : Address) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True)) :
-    Nat → Arm64.State → List InstructionObservation → Arm64.State → Prop where
-  | nil (tick : Nat) (s : Arm64.State) : ScheduledExecution base env tick s [] s
-  | step {tick : Nat} {s out : Arm64.State} {i : Arm64.Instr} {rest : List InstructionObservation}
+    Nat → CallFrame.State → List InstructionObservation → CallFrame.State → Prop where
+  | nil (tick : Nat) (s : CallFrame.State) : ScheduledExecution base env tick s [] s
+  | step {tick : Nat} {s out : CallFrame.State} {i : Arm64.Instr} {rest : List InstructionObservation}
       (allowed : permittedInstruction i = true)
-      (running : (env.advance tick s).status = .Running)
-      (fetched : (program base).fetchMem (env.advance tick s).mem (env.advance tick s).pc = some i)
-      (global : GlobalTail (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) =
-        GlobalTail (env.advance tick s))
-      (safe : ¬DataRace (observedAccessEvent (instructionObservation i (env.advance tick s))) (env.event tick s))
+      (running : (env.advance tick s.cpu).status = .Running)
+      (fetched : (program base).fetchMem (env.advance tick s.cpu).mem (env.advance tick s.cpu).pc = some i)
+      (global : GlobalTail (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s.cpu)) =
+        GlobalTail (env.advance tick s.cpu))
+      (safe : ¬DataRace (observedAccessEvent (instructionObservation i (env.advance tick s.cpu))) (env.event tick s.cpu))
       (tail : ScheduledExecution base env (tick + 1)
-        (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) rest out) :
-      ScheduledExecution base env tick s (instructionObservation i (env.advance tick s) :: rest) out
+        ⟨Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s.cpu), s.fpcr⟩ rest out) :
+      ScheduledExecution base env tick s (instructionObservation i (env.advance tick s.cpu) :: rest) out
+
+theorem ScheduledExecution.preservesFPCR {base : Address} {scope : BorrowScope}
+    {env : BorrowEnvironment scope (fun _ => True)} {tick : Nat}
+    {s out : CallFrame.State} {events : List InstructionObservation}
+    (run : ScheduledExecution base env tick s events out) : out.fpcr = s.fpcr := by
+  induction run with
+  | nil => rfl
+  | step _ _ _ _ _ _ ih => exact ih
 
 theorem Execution.scheduleOwned {base : Address} {s out : Arm64.State} {code : List Arm64.Instr}
     {obs : List InstructionObservation} (run : Execution base s code obs out)
     (allowed : code.all permittedInstruction = true) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True))
-    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) (tick : Nat) (actual : Arm64.State)
+    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) (tick : Nat) (actual : Arm64.State) (fpcr : BitVec 32)
     (cpu : CPUProjection s = CPUProjection actual)
     (cells : SameCellsOn scope.protected s.mem actual.mem) :
-    ∃ actualOut, ScheduledExecution base env tick actual obs actualOut ∧
+    ∃ actualOut, ScheduledExecution base env tick ⟨actual, fpcr⟩ obs ⟨actualOut, fpcr⟩ ∧
       CPUProjection out = CPUProjection actualOut ∧ SameCellsOn scope.protected out.mem actualOut.mem := by
   induction run generalizing tick actual with
-  | nil => exact ⟨actual, .nil tick actual, cpu, cells⟩
+  | nil => exact ⟨actual, .nil tick ⟨actual, fpcr⟩, cpu, cells⟩
   | @step s out i tail obs running fetched rest ih =>
     simp only [List.all_cons, Bool.and_eq_true] at allowed
     let advanced := env.advance tick actual

@@ -77,6 +77,8 @@ crypto_keccak256(message, digest) -> status
 - Symbol: `crypto_keccak256` (`_crypto_keccak256` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `message`, `digest`.
+- ARM64 preserves x18, x19–x30, SP, the full vector register file, FPSR, FPCR, and TPIDR_EL0.
+- RV64 preserves GP, TP, and the modeled Sail system registers.
 
 ## Type `KeccakDigest`
 
@@ -104,7 +106,7 @@ A Keccak-256 result.
 
 ## Proofs
 
-The `equal` claims apply the shared stateless baseline to the common-ABI entry and pinned EthLib reference. All three roots start from the original caller CPU and permissions. The ARM64 and RV64 proofs use a separate restricted permission view to establish the data-access footprint and transfer it to the original execution by equality of public traces. The RV64 root also retires the same instructions in pinned Sail and preserves the system registers, GP, and TP. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean) · [Typed expected statements](../../tests/runner/lean/ExpectedKeccak256.lean) · [RISC-V model and caller assumptions](../models/riscv64.md)
+The `equal` claims apply the shared stateless baseline to the common-ABI entry and pinned EthLib reference. All three roots start from the original caller CPU and permissions. The ARM64 and RV64 proofs use a separate restricted permission view to establish the data-access footprint and transfer it to the original execution by equality of public traces. The ARM64 instruction schedule carries every incoming FPCR bit pattern through the call, including the executions used for timing. The RV64 root also retires the same instructions in pinned Sail and preserves GP, TP, the modeled system registers, and the two image bytes after the last compressed return that Sail fetches. [Stateless baseline](../../lean/Proofs/StatelessBaseline.lean) · [Typed expected statements](../../tests/runner/lean/ExpectedKeccak256.lean) · [RISC-V model and caller assumptions](../models/riscv64.md)
 
 | ISA | Theorem | Linked profiles |
 |---|---|---|
@@ -114,7 +116,7 @@ The `equal` claims apply the shared stateless baseline to the common-ABI entry a
 
 Argument addresses, offset, count, the stack and return addresses, and the code mapping are public. The payload is secret. The contract permits publication of the digest and zero status. The architectural timing model uses instruction costs determined by the public observations.
 
-Verification depends on the runtime loader mapping the exact recorded code and constant table, the documented caller permissions and ABI, and a scheduler that preserves the borrowed regions and resumes the invocation’s CPU context. CI checks the linked image for all 13 profiles, audits the trusted axioms, replays the proof in a fresh kernel, and matches the externally pinned expected statement and semantic dependencies. [Verification scope](../../lean/verification-scope.json)
+Verification depends on hardware conforming to the modeled scalar instructions, including ARM64 FPCR preservation, the runtime loader mapping the exact recorded code and constant table, the documented caller permissions and ABI, and a scheduler that preserves the borrowed regions and resumes the invocation’s CPU context. CI checks the linked image for all 13 profiles, audits the trusted axioms, replays the proof in a fresh kernel, and matches the externally pinned expected statement and semantic dependencies. [Verification scope](../../lean/verification-scope.json)
 
 ## Results
 

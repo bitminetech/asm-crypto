@@ -5,12 +5,13 @@ import Reference.Keccak256
 
 namespace Crypto.Keccak256.ARM64
 
-open Crypto.ARM64.Imported Crypto.Baseline
+open Crypto.ARM64 Crypto.ARM64.Imported Crypto.Baseline
 open Crypto.HMACSHA256 (BorrowedNative)
 open EthLib.Cryptography.Hash.Keccak (RATE_256)
 
 structure Invocation (base : Address) where
   cpu : Arm64.State
+  fpcr : BitVec 32
   message : Crypto.Reference.ByteList
   extent : Nat
   caller : MemoryEntry base cpu message extent (machineAuthority cpu.mem)
@@ -40,8 +41,8 @@ def Invocation.Schedule {base : Address} (call : Invocation base) :=
   BorrowEnvironment call.memory.scope (fun _ => True)
 
 def Invocation.Execution {base : Address} (call : Invocation base) (environment : call.Schedule)
-    (events : List InstructionObservation) (out : Arm64.State) : Prop :=
-  ScheduledExecution base environment 0 call.cpu events out ∧
+    (events : List InstructionObservation) (out : CallFrame.State) : Prop :=
+  ScheduledExecution base environment 0 ⟨call.cpu, call.fpcr⟩ events out ∧
     ObservedDataFootprint (call.memory.reads call.message) call.memory.scope.exclusive events
 
 /-- Each admitted instruction's cost in the declared timing model can be
@@ -49,13 +50,13 @@ computed from its permitted architectural observation. -/
 private theorem ScheduledExecution.permissions {base : Address} {scope : BorrowScope}
     {env : BorrowEnvironment scope (fun _ => True)} {tick start out events}
     (run : ScheduledExecution base env tick start events out) :
-    ∀ p, scope.protected p → out.mem.perm p = start.mem.perm p := by
+    ∀ p, scope.protected p → out.cpu.mem.perm p = start.cpu.mem.perm p := by
   induction run with
   | nil => exact fun _ _ => rfl
   | @step tick s out i rest allowed running fetched global safe tail ih =>
     intro p held
-    have keeps := env.cells tick s trivial p held
-    exact (ih p held).trans ((permitted_preserves_permissions i allowed (env.advance tick s) p).trans
+    have keeps := env.cells tick s.cpu trivial p held
+    exact (ih p held).trans ((permitted_preserves_permissions i allowed (env.advance tick s.cpu) p).trans
       (by simp only [Arm64.Memory.perm, keeps]))
 
 structure TimingProfile where
@@ -68,23 +69,23 @@ def TimingProfile.traceCost (profile : TimingProfile) (events : List Instruction
 
 inductive CostedExecution (base : Address) (profile : TimingProfile) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True)) :
-    Nat → Arm64.State → List InstructionObservation → Arm64.State → Nat → Prop where
-  | nil (tick : Nat) (s : Arm64.State) : CostedExecution base profile env tick s [] s 0
-  | step {tick : Nat} {s out : Arm64.State} {i : Arm64.Instr} {rest : List InstructionObservation}
+    Nat → CallFrame.State → List InstructionObservation → CallFrame.State → Nat → Prop where
+  | nil (tick : Nat) (s : CallFrame.State) : CostedExecution base profile env tick s [] s 0
+  | step {tick : Nat} {s out : CallFrame.State} {i : Arm64.Instr} {rest : List InstructionObservation}
       {cost : Nat}
       (allowed : permittedInstruction i = true)
-      (running : (env.advance tick s).status = .Running)
-      (fetched : (program base).fetchMem (env.advance tick s).mem (env.advance tick s).pc = some i)
-      (global : GlobalTail (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) =
-        GlobalTail (env.advance tick s))
-      (safe : ¬DataRace (observedAccessEvent (instructionObservation i (env.advance tick s))) (env.event tick s))
+      (running : (env.advance tick s.cpu).status = .Running)
+      (fetched : (program base).fetchMem (env.advance tick s.cpu).mem (env.advance tick s.cpu).pc = some i)
+      (global : GlobalTail (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s.cpu)) =
+        GlobalTail (env.advance tick s.cpu))
+      (safe : ¬DataRace (observedAccessEvent (instructionObservation i (env.advance tick s.cpu))) (env.event tick s.cpu))
       (tail : CostedExecution base profile env (tick + 1)
-        (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s)) rest out cost) :
-      CostedExecution base profile env tick s (instructionObservation i (env.advance tick s) :: rest) out
-        (profile.cost i (env.advance tick s) + cost)
+        ⟨Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s.cpu), s.fpcr⟩ rest out cost) :
+      CostedExecution base profile env tick s (instructionObservation i (env.advance tick s.cpu) :: rest) out
+        (profile.cost i (env.advance tick s.cpu) + cost)
 
 theorem ScheduledExecution.costed {base : Address} {scope : BorrowScope}
-    {env : BorrowEnvironment scope (fun _ => True)} {tick : Nat} {s out : Arm64.State}
+    {env : BorrowEnvironment scope (fun _ => True)} {tick : Nat} {s out : CallFrame.State}
     {events : List InstructionObservation} (run : ScheduledExecution base env tick s events out)
     (profile : TimingProfile) : CostedExecution base profile env tick s events out (profile.traceCost events) := by
   induction run with
@@ -157,7 +158,8 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6500000 in
 theorem call_under_schedule {base : Address} {code : List Arm64.Instr}
     (identified : roundCode = some code) (call : Invocation base) (env : call.Schedule) :
-    ∃ out events, call.Execution env events out ∧ events.length ≤ call.bound ∧ Result call out ∧
+    ∃ out events, call.Execution env events out ∧ events.length ≤ call.bound ∧
+      (Result call out.cpu ∧ out.fpcr = call.fpcr) ∧
       (∀ e ∈ events, CallAccess call.memory.scope (observedAccessEvent e)) ∧
       events = trace (callCode code call.message.bytes) call.view := by
   obtain ⟨entry, separate⟩ := original_call_entry call.caller
@@ -180,7 +182,7 @@ theorem call_under_schedule {base : Address} {code : List Arm64.Instr}
     rw [← sameTrace]
     exact viewRun.borrowed_accesses ordinary scope
   obtain ⟨out, scheduled, projected, cells⟩ :=
-    run.scheduleOwned ordinary env owned 0 call.cpu rfl (fun _ _ => rfl)
+    run.scheduleOwned ordinary env owned 0 call.cpu call.fpcr rfl (fun _ _ => rfl)
   have result : Result call out :=
     transport_result call serial out projected cells scheduled.permissions status link live abi digest exterior
   have footprint : ObservedDataFootprint (call.memory.reads call.message) call.memory.scope.exclusive events := by
@@ -191,23 +193,23 @@ theorem call_under_schedule {base : Address} {code : List Arm64.Instr}
   have bound : events.length ≤ call.bound := by
     rw [traceEq, trace_length]
     exact instruction_limit identified call.message.bytes
-  exact ⟨out, events, ⟨scheduled, footprint⟩, bound, result, owned, traceEq⟩
+  exact ⟨⟨out, call.fpcr⟩, events, ⟨scheduled, footprint⟩, bound, ⟨result, scheduled.preservesFPCR⟩, owned, traceEq⟩
 
 def specification : BorrowedNative where
-  State := Arm64.State
+  State := CallFrame.State
   Event := InstructionObservation
   Call := Invocation
   Environment := Invocation.Schedule
   Profile := fun _ => TimingProfile
   scope := fun c => c.memory.scope
   accesses e := [observedAccessEvent e]
-  environmentAccess env := env.event
-  permittedEnvironment env tick state := env.accesses tick state trivial
-  result := Result
+  environmentAccess env tick state := env.event tick state.cpu
+  permittedEnvironment env tick state := env.accesses tick state.cpu trivial
+  result := fun c out => Result c out.cpu ∧ out.fpcr = c.fpcr
   stepBound := Invocation.bound
   scheduled := Invocation.Execution
   costed := fun {base} c env profile events out cost =>
-    CostedExecution base profile env 0 c.cpu events out cost ∧
+    CostedExecution base profile env 0 ⟨c.cpu, c.fpcr⟩ events out cost ∧
       ObservedDataFootprint (c.memory.reads c.message) c.memory.scope.exclusive events
   samePublic a b := SamePublicCall a.cpu b.cpu a.message b.message
 
