@@ -113,13 +113,14 @@ private theorem liftHash {profile base} (c : NativeCall profile base) (env : c.e
 
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 2200000 in
-theorem hash_scheduled_matched {profile base} (a b : NativeCall profile base) (pub : SamePublic a b)
-    (envA : a.env) (envB : b.env) (tickA tickB : Nat) :
-    ∃ events outA outB, Schedule profile base a.physical envA tickA a.cpu events outA ∧
-      Schedule profile base b.physical envB tickB b.cpu events outB ∧
-      ScheduledResult a outA ∧ ScheduledResult b outB ∧
-      (∀ e ∈ events, CallAccess a.scope (ReportedAccess e.1 e.2.1 e.2.2) ∧
-        CallAccess b.scope (ReportedAccess e.1 e.2.1 e.2.2)) ∧
+theorem hash_native_matched {profile base} (a b : NativeCall profile base) (pub : SamePublic a b) :
+    ∃ events outA outB,
+      Replay profile base (localGrants profile base a.cpu a.words a.extent a.physical)
+        a.cpu events outA ∧
+      Replay profile base (localGrants profile base b.cpu b.words b.extent b.physical)
+        b.cpu events outB ∧
+      HashResult a.cpu outA a.prefixBytes a.message.bytes ∧
+      HashResult b.cpu outB b.prefixBytes b.message.bytes ∧
       events.length ≤ 13000 * a.message.bytes.size + 930000 := by
   have link : canonical (base + 79#64) = true := (a.stream.code.code 79 (by cases profile <;> decide +kernel)).1
   let rightRights (words : Nat) := localGrants profile base b.cpu words b.extent b.physical
@@ -135,15 +136,29 @@ theorem hash_scheduled_matched {profile base} (a b : NativeCall profile base) (p
     (congrArg (fun w => ∀ p, (rightRights w).executable p → ¬(rightRights w).writable p) pub.words).mpr b.wx
   have rlen : b.prefixBytes.size = 8 * a.words :=
     (congrArg (fun w => b.prefixBytes.size = 8 * w) pub.words).mpr b.prefixLength
-  obtain ⟨events, _, serialB, ra, rb, qa, qb, work⟩ :=
+  obtain ⟨events, serialA, serialB, ra, rb, qa, qb, work⟩ :=
     hash_serial_matched a.stream rs a.msg rm a.final rf a.close rc
       a.prefixLength rlen a.prefixData b.prefixData a.total b.total link
       a.wx rwx pub.stack pub.prefixPtr pub.lengthPtr pub.messagePtr pub.outputPtr
       pub.descriptorOffset pub.messageLength
-  obtain ⟨outA, pathA, resultA, boundsA⟩ := liftHash a envA tickA ra qa
   have restored : Replay profile base (rightRights b.words) b.cpu events serialB :=
-    (congrArg (fun w => Replay profile base (rightRights w) b.cpu events serialB) pub.words).mp rb
-  obtain ⟨outB, pathB, resultB, boundsB⟩ := liftHash b envB tickB restored qb
+    (congrArg (fun w => Replay profile base (rightRights w) b.cpu events serialB)
+      pub.words).mp rb
+  exact ⟨events, serialA, serialB, ra, restored, qa, qb, work⟩
+
+set_option maxRecDepth 14000 in
+set_option maxHeartbeats 2200000 in
+theorem hash_scheduled_matched {profile base} (a b : NativeCall profile base) (pub : SamePublic a b)
+    (envA : a.env) (envB : b.env) (tickA tickB : Nat) :
+    ∃ events outA outB, Schedule profile base a.physical envA tickA a.cpu events outA ∧
+      Schedule profile base b.physical envB tickB b.cpu events outB ∧
+      ScheduledResult a outA ∧ ScheduledResult b outB ∧
+      (∀ e ∈ events, CallAccess a.scope (ReportedAccess e.1 e.2.1 e.2.2) ∧
+        CallAccess b.scope (ReportedAccess e.1 e.2.1 e.2.2)) ∧
+      events.length ≤ 13000 * a.message.bytes.size + 930000 := by
+  obtain ⟨events, _, _, left, right, resultA, resultB, work⟩ := hash_native_matched a b pub
+  obtain ⟨outA, pathA, resultA, boundsA⟩ := liftHash a envA tickA left resultA
+  obtain ⟨outB, pathB, resultB, boundsB⟩ := liftHash b envB tickB right resultB
   exact ⟨events, outA, outB, pathA, pathB, resultA, resultB, fun e seen => ⟨boundsA e seen, boundsB e seen⟩, work⟩
 
 end Crypto.Ed25519.Hash.X86_64
