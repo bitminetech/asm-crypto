@@ -156,10 +156,12 @@ structure ReferenceResult {base : Addr} (c : Call base) (out : CPU) : Prop where
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 3000000 in
-theorem actual_reference {base : Addr} (c : Call base) (env : c.Environment) :
-    ∃ out events, Scheduled c env events out ∧ events.length ≤ instructionBound ∧ ReferenceResult c out ∧
+theorem scheduledReference {base : Addr} (c : Call base) (env : c.Environment)
+    {t : CPU} {events : List (List Access)}
+    (path : BorrowedSailTrace (borrow base c.toInvocation.cpu).protected c.toInvocation.cpu events t)
+    (result : EncoderResult c.toInvocation t) :
+    ∃ out, Scheduled c env events out ∧ ReferenceResult c out ∧
       ∀ e ∈ events, ∀ a ∈ e, CallAccess (borrow base c.cpu) (memoryEvent a) := by
-  obtain ⟨t, events, path, bound, result, _⟩ := serialEncoder c.toInvocation c.addressAlignment
   have rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess (borrow base c.cpu) (memoryEvent a) :=
     path.accesses c.toInvocation.permissions
   obtain ⟨original, restored, viewed, frame⟩ := c.restore path
@@ -176,7 +178,7 @@ theorem actual_reference {base : Addr} (c : Call base) (env : c.Environment) :
     exact heldField c.outputRAM.noWrap rfl (fun p hit => (same.memory p (.inr (.inr hit))).symm)
   have encoded := result.bytes
   rw [c.internal_view, pointAt_view] at encoded
-  refine ⟨out, events, ⟨next, ran, board, machine⟩, bound, ⟨pc.trans result.pc,
+  refine ⟨out, ⟨next, ran, board, machine⟩, ⟨pc.trans result.pc,
     (registers _).trans result.stack, (registers _).trans result.status,
     fun i => (registers _).trans (result.saved i), fun r h => (registers _).trans (result.platform r h),
     bytes.trans encoded, ?_⟩, rights⟩
@@ -184,5 +186,12 @@ theorem actual_reference {base : Addr} (c : Call base) (env : c.Environment) :
   have readonly : ¬(borrow base c.cpu).exclusive p :=
     fun h => h.elim (fun stack => c.stackShared p stack shared) (fun output => c.outputShared p output shared)
   exact (same.memory p (.inl shared)).symm.trans (frame p readonly)
+
+theorem actual_reference {base : Addr} (c : Call base) (env : c.Environment) :
+    ∃ out events, Scheduled c env events out ∧ events.length ≤ instructionBound ∧ ReferenceResult c out ∧
+      ∀ e ∈ events, ∀ a ∈ e, CallAccess (borrow base c.cpu) (memoryEvent a) := by
+  obtain ⟨t, events, path, bound, result, _⟩ := serialEncoder c.toInvocation c.addressAlignment
+  obtain ⟨out, ran, reference, rights⟩ := scheduledReference c env path result
+  exact ⟨out, events, ran, bound, reference, rights⟩
 
 end Crypto.Ed25519.PointEncode.RISCV64

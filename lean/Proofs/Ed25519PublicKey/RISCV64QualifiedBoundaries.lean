@@ -104,6 +104,34 @@ def Saved (root out : CPU) : Prop :=
   ∀ i : Fin 13, out.mem.read64 (savedBase root + BitVec.ofNat 64 (8 * i.val)) =
     root.reg (Crypto.HMACSHA256.RISCV64.frameSlot i.val).register
 
+theorem observed {code : List Op} {regs : List Reg} {s t : CPU}
+    (ready : PublicFlow regs s t) (checked : (publicPath code regs).isSome = true) :
+    observePolyCode code s = observePolyCode code t := by
+  obtain ⟨_, flow⟩ := Option.isSome_iff_exists.mp checked
+  rw [observePoly_eq, observePoly_eq]
+  exact (public_path flow ready).1
+
+def openEvents (s : CPU) := observePolyCode save s ++ observePolyCode expandCode (opened s)
+
+theorem openEvents_public {s t : CPU} (pc : s.pc = t.pc) (sp : s.reg 2#5 = t.reg 2#5) :
+    openEvents s = openEvents t := by
+  have flow : PublicFlow [0, 2] s t := by
+    refine ⟨pc, ?_⟩
+    intro r h
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl
+    · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
+    · exact sp
+  have head := observed (code := save) flow (by decide +kernel)
+  have tail : PublicFlow [0] (opened s) (opened t) := by
+    have pos (u : CPU) : (opened u).pc = u.pc + 28#64 := (caller_enter_execution u 192).2.1
+    refine ⟨(pos s).trans ((congrArg (· + 28#64) pc).trans (pos t).symm), ?_⟩
+    intro r h
+    have zero : r = 0#5 := by simpa using h
+    subst r
+    exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
+  exact congrArg₂ List.append head (observed (code := expandCode) tail (by decide +kernel))
+
 theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc = base)
     (text : CallerText entryImage base 96 root)
     (env : Environment (scope base root)) (tick : Nat)
@@ -113,7 +141,7 @@ theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc 
       (∀ e ∈ events, ∀ a ∈ e, CallAccess (scope base root) (memoryEvent a)) ∧
       ExpandABI base root out ∧ out.reg 8#5 = root.reg 11#5 ∧
       ByteArea out (rootFrame root).base 1664 ∧ Saved root out ∧
-      (∀ (r : Crypto.RISCV64.Reg), r = 3#5 ∨ r = 4#5 → out.reg r = root.reg r) := by
+      (∀ (r : Crypto.RISCV64.Reg), r = 3#5 ∨ r = 4#5 → out.reg r = root.reg r) ∧ events = openEvents root := by
   have even : base.toNat % 2 = 0 := by have := layout.baseAligned; omega
   have atSave : root.pc = base + BitVec.ofNat 64 (byteLength (Part.leading .save)) := by
     rw [entry]
@@ -142,7 +170,7 @@ theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc 
   have serial := expandControl pc1 regs1
   have out := afterOpen entry (pc2.trans serial.1) (regs2.trans serial.2)
   refine ⟨m2, f2, head ++ tail, ?_, run1.append run2, agr2, sys1.trans sys2,
-    ?_, out.1, out.2, run2.frameArea (run1.frameArea layout.stack), ?_, ?_⟩
+    ?_, out.1, out.2, run2.frameArea (run1.frameArea layout.stack), ?_, ?_, ?_⟩
   · simp only [head, tail, List.length_append, observePolyCode_length]
     decide +kernel
   · intro e seen a present
@@ -165,6 +193,12 @@ theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc 
     all_goals
       exact second.trans ((FePow.RISCV64.execute_keeps_register expandCode _ _ (by decide +kernel)).trans
         (first.trans (FePow.RISCV64.execute_keeps_register save _ _ (by decide +kernel))))
+  · have flow : PublicFlow [0] f1 (opened root) := by
+      exact ⟨pc1, fun r h => by
+        have zero : r = 0#5 := by simpa using h
+        subst r
+        exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm⟩
+    exact congrArg (head ++ ·) (observed (code := expandCode) flow (by decide +kernel))
 
 theorem Layout.slotApartFromSave {base root} (layout : Layout base root) {off n : Nat}
     (fit : off + n ≤ 1552) :

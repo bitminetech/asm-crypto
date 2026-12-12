@@ -170,12 +170,13 @@ theorem finishPaired {base : Addr} {c d : Invocation base} {u v : CPU}
   exact scalarReturn_observedPublic (sameSub endPc (sx.trans (stack.trans sy.symm))) (by decide +kernel)
 
 set_option maxRecDepth 12000 in
-theorem serialPaired {base : Addr} {c d : Call base} (same : SamePublic c.toInvocation d.toInvocation) :
+theorem serialPairedResult {base : Addr} {c d : Call base} (same : SamePublic c.toInvocation d.toInvocation) :
     ∃ outC outD events, BorrowedSailTrace (borrow base c.toInvocation.cpu).protected c.toInvocation.cpu events outC ∧
-      BorrowedSailTrace (borrow base d.toInvocation.cpu).protected d.toInvocation.cpu events outD := by
-  obtain ⟨outC, ec, runC, _, _, s, p, x, y, fx, pe, xe, ye, fxe, fye, tailC, left, eqC⟩ :=
+      BorrowedSailTrace (borrow base d.toInvocation.cpu).protected d.toInvocation.cpu events outD ∧
+      events.length ≤ instructionBound ∧ EncoderResult c.toInvocation outC ∧ EncoderResult d.toInvocation outD := by
+  obtain ⟨outC, ec, runC, boundC, resultC, s, p, x, y, fx, pe, xe, ye, fxe, fye, tailC, left, eqC⟩ :=
     serialEncoder c.toInvocation c.addressAlignment
-  obtain ⟨outD, ed, runD, _, _, t, q, u, v, gx, qe, ue, ve, gxe, gye, tailD, right, eqD⟩ :=
+  obtain ⟨outD, ed, runD, _, resultD, t, q, u, v, gx, qe, ue, ve, gxe, gye, tailD, right, eqD⟩ :=
     serialEncoder d.toInvocation d.addressAlignment
   obtain ⟨_, mulXc⟩ := left.multiplyX
   obtain ⟨_, mulXd⟩ := right.multiplyX
@@ -197,7 +198,13 @@ theorem serialPaired {base : Addr} {c d : Call base} (same : SamePublic c.toInvo
       e1, e2, e3, e4,
       freezePaired true same left.third right.third freezeXc freezeXd,
       freezePaired false same left.fourth right.fourth freezeYc freezeYd]
-  exact ⟨outC, outD, ec, runC, equal.symm ▸ runD⟩
+  exact ⟨outC, outD, ec, runC, equal.symm ▸ runD, boundC, resultC, resultD⟩
+
+theorem serialPaired {base : Addr} {c d : Call base} (same : SamePublic c.toInvocation d.toInvocation) :
+    ∃ outC outD events, BorrowedSailTrace (borrow base c.toInvocation.cpu).protected c.toInvocation.cpu events outC ∧
+      BorrowedSailTrace (borrow base d.toInvocation.cpu).protected d.toInvocation.cpu events outD := by
+  obtain ⟨outC, outD, events, left, right, _, _, _⟩ := serialPairedResult same
+  exact ⟨outC, outD, events, left, right⟩
 
 theorem actualPaired {base : Addr} {c d : Call base} (same : SamePublic c.toInvocation d.toInvocation)
     (ec : c.Environment) (ed : d.Environment) :

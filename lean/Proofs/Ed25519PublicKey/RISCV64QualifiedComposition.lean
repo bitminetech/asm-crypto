@@ -46,7 +46,7 @@ theorem Call.openAndExpand {base} (c : Call base) (env : Environment (scope base
       ExpandABI base c.cpu child.cpu ∧ child.seed = c.seed ∧ Expand.RISCV64.NativeResult child out ∧
       out.reg 8#5 = c.cpu.reg 11#5 ∧ Saved c.cpu out ∧
       (∀ (r : Crypto.RISCV64.Reg), r = 3#5 ∨ r = 4#5 → out.reg r = c.cpu.reg r) := by
-  obtain ⟨m, s, front, count, entry, agree, system, granted, args, savedOut, frame, saved, prePlatform⟩ :=
+  obtain ⟨m, s, front, count, entry, agree, system, granted, args, savedOut, frame, saved, prePlatform, _⟩ :=
     openTrajectory c.layout c.entry c.wrapper env tick c.machine c.board c.agrees
   have seedHeld (p : Addr) (h : (seedRegion c.cpu).Contains p) : (scope base c.cpu).shared p :=
     .inr (.inl h)

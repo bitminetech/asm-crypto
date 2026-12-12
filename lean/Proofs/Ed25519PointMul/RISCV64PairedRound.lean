@@ -5,9 +5,9 @@ import Proofs.Ed25519PointMul.RISCV64PairedDouble
 namespace Crypto.Ed25519.PointMul.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Reg Access)
-open Crypto.Ed25519.PointEncode (WellFormed)
+open Crypto.Ed25519.PointEncode (WellFormed fields)
 open Crypto.Ed25519.PointAdd.RISCV64 (pointAt)
-open Crypto.Ed25519.PublicKey.RISCV64 (observePolyCode)
+open Crypto.Ed25519.PublicKey.RISCV64 (observePolyCode observePolyCode_length)
 open Crypto.HMACSHA256.RISCV64 (frameSlot)
 set_option maxRecDepth 16000
 set_option maxHeartbeats 7500000
@@ -19,7 +19,7 @@ theorem doublePair {base : Addr} {c d : Call base} (same : SamePublic c d)
     (goodA : WellFormed (pointAt u (Child.input .double c.cpu).base))
     (goodB : WellFormed (pointAt v (Child.input .double d.cpu).base)) :
     ∃ x y events, Trace base c.cpu u events x ∧ Trace base d.cpu v events y ∧
-      ChildResult c .double u x ∧ ChildResult d .double v y := by
+      ChildResult c .double u x ∧ ChildResult d .double v y ∧ events.length ≤ 2332 := by
   let p := doubleCall c a left goodA
   let q := doubleCall d b right goodB
   have equal : PointDouble.RISCV64.SamePublic p q := by
@@ -37,10 +37,10 @@ theorem doublePair {base : Addr} {c d : Call base} (same : SamePublic c d)
       change (doubledRegion c.cpu).base = (doubledRegion d.cpu).base
       unfold doubledRegion
       rw [same.workspace]
-  obtain ⟨g, h, events, runP, runQ, _, resultP, resultQ⟩ := PointDouble.RISCV64.pointMulPaired equal
+  obtain ⟨g, h, events, runP, runQ, count, resultP, resultQ⟩ := PointDouble.RISCV64.pointMulPaired equal
   obtain ⟨x, traceP, provedP⟩ := transportDouble c a left goodA runP resultP
   obtain ⟨y, traceQ, provedQ⟩ := transportDouble d b right goodB runQ resultQ
-  exact ⟨x, y, events, traceP, traceQ, provedP, provedQ⟩
+  exact ⟨x, y, events, traceP, traceQ, provedP, provedQ, count⟩
 
 theorem addPair {base : Addr} {c d : Call base} (same : SamePublic c d)
     {s t u v : CPU} {past : List (List Access)}
@@ -51,7 +51,7 @@ theorem addPair {base : Addr} {c d : Call base} (same : SamePublic c d)
     (rightA : WellFormed (pointAt u (snapshotRegion c.cpu).base))
     (rightB : WellFormed (pointAt v (snapshotRegion d.cpu).base)) :
     ∃ x y events, Trace base c.cpu u events x ∧ Trace base d.cpu v events y ∧
-      ChildResult c .add u x ∧ ChildResult d .add v y := by
+      ChildResult c .add u x ∧ ChildResult d .add v y ∧ events.length ≤ 2798 := by
   let p := addCall c a left goodA rightA
   let q := addCall d b right goodB rightB
   have equal : PointAdd.RISCV64.SamePublic p q := by
@@ -73,10 +73,10 @@ theorem addPair {base : Addr} {c d : Call base} (same : SamePublic c d)
       rw [a.addOut (by decide), b.addOut (by decide)]
       unfold Child.output accumulatorRegion
       rw [same.workspace]
-  obtain ⟨g, h, events, runP, runQ, _, resultP, resultQ⟩ := PointAdd.RISCV64.pointMulPaired equal
+  obtain ⟨g, h, events, runP, runQ, count, resultP, resultQ⟩ := PointAdd.RISCV64.pointMulPaired equal
   obtain ⟨x, traceP, provedP⟩ := transportAdd c a left goodA rightA runP resultP
   obtain ⟨y, traceQ, provedQ⟩ := transportAdd d b right goodB rightB runQ resultQ
-  exact ⟨x, y, events, traceP, traceQ, provedP, provedQ⟩
+  exact ⟨x, y, events, traceP, traceQ, provedP, provedQ, count⟩
 
 private theorem savedTwice {base : Addr} {c : Call base} {s u d v a : CPU}
     (setupD : Dispatch c .double s u) (resultD : ChildResult c .double u d)
@@ -84,6 +84,13 @@ private theorem savedTwice {base : Addr} {c : Call base} {s u d v a : CPU}
     (i : Fin 13) (tracked : Tracked (frameSlot i.val).register) :
     a.reg (frameSlot i.val).register = s.reg (frameSlot i.val).register :=
   (resultA.saved i).trans ((setupA.saved _ tracked).trans ((resultD.saved i).trans (setupD.saved _ tracked)))
+
+def RoundValue {base : Addr} (c : Call base) (s t : CPU) (i : Fin 256) : Prop :=
+  ∃ doubled added,
+    (fields doubled).point = Crypto.Ed25519.PublicKey.double (fields (pointAt s (accumulatorRegion c.cpu).base)).point ∧
+    (fields added).point = Crypto.Ed25519.PublicKey.add (fields doubled).point (fields (pointAt s (snapshotRegion c.cpu).base)).point ∧
+    pointAt t (accumulatorRegion c.cpu).base =
+      if ScalarBit (scalarAt s (scalarRegion c.cpu).base) i.val then added else doubled
 
 theorem roundPair {base : Addr} {c f : Call base} (same : SamePublic c f)
     {s t : CPU} {past : List (List Access)} (left : Trace base c.cpu c.start past s)
@@ -96,7 +103,8 @@ theorem roundPair {base : Addr} {c f : Call base} (same : SamePublic c f)
     ∃ x y events, Trace base c.cpu s events x ∧ Trace base f.cpu t events y ∧
       RoundResult c s x i ∧ RoundResult f t y i ∧
       WellFormed (pointAt x (accumulatorRegion c.cpu).base) ∧
-      WellFormed (pointAt y (accumulatorRegion f.cpu).base) := by
+      WellFormed (pointAt y (accumulatorRegion f.cpu).base) ∧
+      events.length ≤ 5276 ∧ RoundValue c s x i ∧ RoundValue f t y i := by
   have commonSP : (frameRegion c.cpu).base = (frameRegion f.cpu).base := by
     unfold frameRegion
     rw [same.workspace]
@@ -105,7 +113,7 @@ theorem roundPair {base : Addr} {c f : Call base} (same : SamePublic c f)
   have dispatchD := dispatchPublic .double (l.pc.trans r.pc.symm) (l.stack.trans (commonSP.trans r.stack.symm))
   have lstart := left.append ld.path
   have rstart := right.append (dispatchD.symm ▸ rd.path)
-  obtain ⟨age, bge, doubleEvents, dbL, dbR, resL, resR⟩ := doublePair same ld rd lstart rstart
+  obtain ⟨age, bge, doubleEvents, dbL, dbR, resL, resR, doubleCount⟩ := doublePair same ld rd lstart rstart
     ((argumentBytes ld _).symm ▸ goodL) ((argumentBytes rd _).symm ▸ goodR)
   have la := dispatch c .add (lstart.append dbL) resL.pc resL.stack
   have ra := dispatch f .add (rstart.append dbR) resR.pc resR.stack
@@ -117,7 +125,7 @@ theorem roundPair {base : Addr} {c f : Call base} (same : SamePublic c f)
     ((doubleRight c resL).trans (argumentBytes ld (snapshotRegion c.cpu).base))
   have snapR := (argumentBytes ra (snapshotRegion f.cpu).base).trans
     ((doubleRight f resR).trans (argumentBytes rd (snapshotRegion f.cpu).base))
-  obtain ⟨u, v, addEvents, addL, addR, sumL, sumR⟩ := addPair same la ra lnext rnext
+  obtain ⟨u, v, addEvents, addL, addR, sumL, sumR, addCount⟩ := addPair same la ra lnext rnext
     ((argumentBytes la _).symm ▸ resL.valid) ((argumentBytes ra _).symm ▸ resR.valid)
     (snapL.symm ▸ rightL) (snapR.symm ▸ rightR)
   obtain ⟨tailL, stepL, valueL⟩ := finishRound c i l ld resL la sumL lnext addL
@@ -137,7 +145,7 @@ theorem roundPair {base : Addr} {c f : Call base} (same : SamePublic c f)
     (idxL.trans idxR.symm) ptr
   refine ⟨_, _, _, ld.path.append (dbL.append (la.path.append (addL.append tailL))),
     (dispatchD.symm ▸ rd.path).append (dbR.append ((dispatchA.symm ▸ ra.path).append
-      (addR.append (suffixEq.symm ▸ tailR)))), stepL, stepR, ?_, ?_⟩
+      (addR.append (suffixEq.symm ▸ tailR)))), stepL, stepR, ?_, ?_, ?_, ?_, ?_⟩
   · rw [valueL]
     split
     · exact sumL.valid
@@ -146,6 +154,22 @@ theorem roundPair {base : Addr} {c f : Call base} (same : SamePublic c f)
     split
     · exact sumR.valid
     · exact resR.valid
+
+  · simp only [List.length_append, observePolyCode_length, suffixEvents_length]
+    change 3 + (doubleEvents.length + (4 + (addEvents.length + 139))) ≤ 5276
+    omega
+  · refine ⟨pointAt age (doubledRegion c.cpu).base, pointAt u (accumulatorRegion c.cpu).base,
+      ?_, ?_, valueL⟩
+    · have eq := resL.coordinates
+      rwa [argumentBytes ld] at eq
+    · have eq := sumL.coordinates
+      rwa [argumentBytes la (Child.input .add c.cpu).base, snapL] at eq
+  · refine ⟨pointAt bge (doubledRegion f.cpu).base, pointAt v (accumulatorRegion f.cpu).base,
+      ?_, ?_, valueR⟩
+    · have eq := resR.coordinates
+      rwa [argumentBytes rd] at eq
+    · have eq := sumR.coordinates
+      rwa [argumentBytes ra (Child.input .add f.cpu).base, snapR] at eq
 
 #print axioms roundPair
 
