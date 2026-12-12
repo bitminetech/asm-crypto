@@ -211,6 +211,26 @@ private theorem assembled_result {base : Val} (c : Crypto.Ed25519.ScalarMul.X86_
 def Result {base : Val} (c : Invocation base) (out : Cpu) : Prop :=
   Crypto.Ed25519.ScalarMul.X86_64.Result (clipped c) out
 
+private theorem assembled_serial_result {base : Val}
+    (c : Crypto.Ed25519.ScalarMul.X86_64.Invocation base) {serial : Cpu} {answer : Words}
+    (effect : NativeResult (reordered c.cpu) serial answer) (ok : serial.regs.get .rax = 0)
+    (platform : platformState serial = platformState c.cpu) : X86_64.Result c serial := by
+  have result := assembled_result c (KeepsBorrowed.refl _ _) effect ok platform
+  cases serial
+  exact result
+
+set_option maxRecDepth 12000 in
+theorem serialResult {base : Val} (c : Invocation base) :
+    ∃ events, Replay instructions base (clipped c).authority c.cpu code events (execute code c.cpu) ∧
+      Result c (execute code c.cpu) := by
+  let small := clipped c
+  obtain ⟨answer, proof, ok⟩ := native_result small
+  have pc : c.cpu.rip = base + BitVec.ofNat 64 0 := by simpa using c.pc
+  obtain ⟨events, path⟩ := fragment_replay image_checked pc small.code small.codeRights (nativeGrants small) proof.live
+  exact ⟨events, path, assembled_serial_result small proof ok path.platform⟩
+
+#print axioms serialResult
+
 private theorem scheduled {base : Val} (c : Invocation base) (env : c.Environment) :
     ∃ out events, Replay instructions base c.authority c.cpu code events (execute code c.cpu) ∧
       ScheduledExecution instructions base c.authority env 0 c.cpu events out ∧ Result c out ∧
