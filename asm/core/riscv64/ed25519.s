@@ -218,6 +218,10 @@ FUNCTION crypto_ed25519_public_key
     LEAVE   PK_FRAME
 END_FUNCTION crypto_ed25519_public_key
 
+/* Byte offsets from the modulus record to the two hash length inputs. */
+.set ED_HASH_LEN32_OFFSET, 264
+.set ED_HASH_LEN64_OFFSET, 272
+
 /* ---------------------------------------------------------------- Sign */
 
 .set SG_H, 0                        # a (clamped), then the prefix
@@ -249,10 +253,10 @@ FUNCTION crypto_ed25519_sign
     addi    a1, sp, SG_RA + 32
     addi    a0, sp, SG_P
     call    crypto_ed25519_point_encode
-    addi    a0, sp, SG_RH                   # r = SHA-512(prefix || M) mod L
-    addi    a1, sp, SG_H + 32
-    li      a2, 32
-    mv      a3, s0
+    addi    a0, sp, SG_H + 32
+    addi    a1, s2, ED_HASH_LEN32_OFFSET
+    mv      a2, s0
+    addi    a3, sp, SG_RH
     call    crypto_ed25519_hash
     addi    a1, sp, SG_R
     addi    a0, sp, SG_RH
@@ -264,10 +268,10 @@ FUNCTION crypto_ed25519_sign
     addi    a1, sp, SG_RA
     addi    a0, sp, SG_P
     call    crypto_ed25519_point_encode
-    addi    a0, sp, SG_KH                   # k = SHA-512(R || A || M) mod L
-    addi    a1, sp, SG_RA
-    li      a2, 64
-    mv      a3, s0
+    addi    a0, sp, SG_RA
+    addi    a1, s2, ED_HASH_LEN64_OFFSET
+    mv      a2, s0
+    addi    a3, sp, SG_KH
     call    crypto_ed25519_hash
     addi    a1, sp, SG_K
     addi    a0, sp, SG_KH
@@ -330,10 +334,10 @@ FUNCTION crypto_ed25519_verify
     j       8f
 2:  COPY32  sp, VF_RA, s2, 0
     COPY32  sp, VF_RA + 32, s0, 0
-    addi    a0, sp, VF_KH
-    addi    a1, sp, VF_RA
-    li      a2, 64
-    mv      a3, s1
+    addi    a0, sp, VF_RA
+    addi    a1, t3, ED_HASH_LEN64_OFFSET
+    mv      a2, s1
+    addi    a3, sp, VF_KH
     call    crypto_ed25519_hash
     addi    a1, sp, VF_K
     addi    a0, sp, VF_KH
@@ -406,24 +410,25 @@ LOCAL_FUNCTION crypto_ed25519_expand
 END_FUNCTION crypto_ed25519_expand
 
 /*
- * crypto_ed25519_hash(digest, prefix, prefix_length, message): SHA-512 of
+ * crypto_ed25519_hash(prefix, prefix_length, message, digest) -> status: SHA-512 of
  * the prefix (32 or 64 bytes) followed by the message bytes. The state at
  * sp, the prefix as a ByteList at sp + 208. s0 digest, s1 message.
  */
 LOCAL_FUNCTION crypto_ed25519_hash
     ENTER   304
-    mv      s0, a0
-    mv      s1, a3
+    mv      s0, a3
+    mv      s1, a2
+    ld      a2, 0(a1)
     li      t0, 88                          # size, offset, count
     sd      t0, 208(sp)
     li      t0, 24
     sd      t0, 216(sp)
     sd      a2, 224(sp)
-    addi    t1, sp, 232
-1:  ld      t0, 0(a1)
-    sd      t0, 0(t1)
+    addi    a1, sp, 232
+1:  ld      t0, 0(a0)
+    sd      t0, 0(a1)
+    addi    a0, a0, 8
     addi    a1, a1, 8
-    addi    t1, t1, 8
     addi    a2, a2, -8
     bnez    a2, 1b
     mv      a0, sp
@@ -1302,3 +1307,14 @@ END_FUNCTION crypto_ed25519_fe_sub
     .quad   0x6666666666666658, 0x6666666666666666, 0x6666666666666666, 0x6666666666666666
     .quad   0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
     .quad   0x6DDE8AB3A5B7DDA3, 0x20F09F80775152F5, 0x66EA4E8E64ABE37D, 0x67875F0FD78B7665
+
+.Led_hash_len32:
+    .quad   32
+.Led_hash_len64:
+    .quad   64
+    .if (.Led_hash_len32 - 320b) != ED_HASH_LEN32_OFFSET
+        .error "unexpected Ed25519 hash prefix length offset"
+    .endif
+    .if (.Led_hash_len64 - 320b) != ED_HASH_LEN64_OFFSET
+        .error "unexpected Ed25519 hash prefix length offset"
+    .endif

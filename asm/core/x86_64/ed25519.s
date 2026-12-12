@@ -149,8 +149,7 @@ FUNCTION crypto_ed25519_sign
     mov     %rsi, %rbx
     mov     %rdx, %rbp
     lea     320f(%rip), %r12
-    nopl    (%rax)
-    lea     SG_H(%rsp), %rsi
+    mov     %rsp, %rsi
     call    crypto_ed25519_expand
     lea     SG_H(%rsp), %rdi
     lea     330f(%rip), %rsi
@@ -159,10 +158,10 @@ FUNCTION crypto_ed25519_sign
     lea     (SG_RA + 32)(%rsp), %rsi
     lea     SG_P(%rsp), %rdi
     call    crypto_ed25519_point_encode
-    lea     SG_RH(%rsp), %rdi               /* r = SHA-512(prefix || M) mod L */
-    lea     (SG_H + 32)(%rsp), %rsi
-    mov     $32, %edx
-    mov     %rbx, %rcx
+    lea     (SG_H + 32)(%rsp), %rdi
+    lea     .Led_hash_len32(%rip), %rsi
+    mov     %rbx, %rdx
+    lea     SG_RH(%rsp), %rcx
     call    crypto_ed25519_hash
     lea     SG_R(%rsp), %rsi
     lea     SG_RH(%rsp), %rdi
@@ -174,10 +173,10 @@ FUNCTION crypto_ed25519_sign
     lea     SG_RA(%rsp), %rsi
     lea     SG_P(%rsp), %rdi
     call    crypto_ed25519_point_encode
-    lea     SG_KH(%rsp), %rdi               /* k = SHA-512(R || A || M) mod L */
-    lea     SG_RA(%rsp), %rsi
-    mov     $64, %edx
-    mov     %rbx, %rcx
+    lea     SG_RA(%rsp), %rdi
+    lea     .Led_hash_len64(%rip), %rsi
+    mov     %rbx, %rdx
+    lea     SG_KH(%rsp), %rcx
     call    crypto_ed25519_hash
     lea     SG_K(%rsp), %rsi
     lea     SG_KH(%rsp), %rdi
@@ -249,10 +248,10 @@ FUNCTION crypto_ed25519_verify
     movdqu  16(%rbx), %xmm1
     movdqu  %xmm0, (VF_RA + 32)(%rsp)
     movdqu  %xmm1, (VF_RA + 48)(%rsp)
-    lea     VF_KH(%rsp), %rdi
-    lea     VF_RA(%rsp), %rsi
-    mov     $64, %edx
-    mov     %rbp, %rcx
+    lea     VF_RA(%rsp), %rdi
+    lea     .Led_hash_len64(%rip), %rsi
+    mov     %rbp, %rdx
+    lea     VF_KH(%rsp), %rcx
     call    crypto_ed25519_hash
     lea     VF_K(%rsp), %rsi
     lea     VF_KH(%rsp), %rdi
@@ -331,22 +330,29 @@ LOCAL_FUNCTION crypto_ed25519_expand
 END_FUNCTION crypto_ed25519_expand
 
 /*
- * crypto_ed25519_hash(digest, prefix, prefix_length, message): SHA-512 of
+ * crypto_ed25519_hash(prefix, prefix_length, message, digest) -> status: SHA-512 of
  * the prefix (32 or 64 bytes) followed by the message bytes. The state at
  * rsp, the prefix as a ByteList at rsp + 208. rbx digest, rbp message.
  */
 LOCAL_FUNCTION crypto_ed25519_hash
-    ENTER   312
-    mov     %rdi, %rbx
-    mov     %rcx, %rbp
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    sub     $312, %rsp
+    UNWIND_ALLOC 312
+    UNWIND_END_PROLOGUE
+    mov     %rcx, %rbx
+    mov     %rdx, %rbp
+    mov     (%rsi), %rdx
     movq    $88, 208(%rsp)                  /* size, offset, count */
     movq    $24, 216(%rsp)
     mov     %rdx, 224(%rsp)
     xor     %ecx, %ecx
-1:  mov     (%rsi,%rcx), %rax
+1:  mov     (%rdi,%rcx), %rax
     mov     %rax, 232(%rsp,%rcx)
-    add     $8, %rcx
-    cmp     %rdx, %rcx
+    add     $8, %ecx
+    cmp     %edx, %ecx
     jb      1b
     mov     %rsp, %rdi
     CALL_GLOBAL crypto_sha512_init
@@ -359,8 +365,22 @@ LOCAL_FUNCTION crypto_ed25519_hash
     mov     %rsp, %rdi
     mov     %rbx, %rsi
     CALL_GLOBAL crypto_sha512_final
-    LEAVE   312
+    UNWIND_BEGIN_EPILOGUE
+    add     $312, %rsp
+    UNWIND_FREE 312
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION crypto_ed25519_hash
+
+    .p2align 3
+.Led_hash_len32:
+    .quad   32
+.Led_hash_len64:
+    .quad   64
 
 /* ---------------------------------------------------------------- Numbers mod L */
 

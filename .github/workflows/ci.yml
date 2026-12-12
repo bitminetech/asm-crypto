@@ -7788,6 +7788,13 @@ jobs:
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP/vectors:/vectors:ro" \
             -e ED25519_POINT_DECODE_PRODUCTION_VECTORS=/vectors asm-crypto-build \
             tests/runner/check_ed25519_point_decode_native.sh
+      - name: Run Ed25519 hash linked artifact checks and Linux vectors
+        run: |
+          docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP/vectors:/vectors:ro" \
+            -e ED25519_HASH_PRODUCTION_VECTORS=/vectors asm-crypto-build sh -ec '
+              mkdir -p build/verification
+              python3 -I tests/runner/check_ed25519_hash_linked_images.py > build/verification/ed25519-hash-linked.json
+              tests/runner/check_ed25519_hash_native.sh'
       - name: Run BLS Fp2 negation ABI vectors across five Linux profiles
         run: |
           docker run --rm -v "$PWD:/src" asm-crypto-build \

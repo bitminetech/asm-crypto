@@ -164,10 +164,10 @@ FUNCTION crypto_ed25519_sign
     add     x1, sp, #SG_RA + 32
     add     x0, sp, #SG_P
     bl      crypto_ed25519_point_encode
-    add     x0, sp, #SG_RH                  /* r = SHA-512(prefix || M) mod L */
-    add     x1, sp, #SG_H + 32
-    mov     x2, #32
-    mov     x3, x19
+    add     x0, sp, #SG_H + 32
+    adr     x1, .Led_hash_len32
+    mov     x2, x19
+    add     x3, sp, #SG_RH
     bl      crypto_ed25519_hash
     add     x1, sp, #SG_R
     add     x0, sp, #SG_RH
@@ -179,10 +179,10 @@ FUNCTION crypto_ed25519_sign
     add     x1, sp, #SG_RA
     add     x0, sp, #SG_P
     bl      crypto_ed25519_point_encode
-    add     x0, sp, #SG_KH                  /* k = SHA-512(R || A || M) mod L */
-    add     x1, sp, #SG_RA
-    mov     x2, #64
-    mov     x3, x19
+    add     x0, sp, #SG_RA
+    adr     x1, .Led_hash_len64
+    mov     x2, x19
+    add     x3, sp, #SG_KH
     bl      crypto_ed25519_hash
     add     x1, sp, #SG_K
     add     x0, sp, #SG_KH
@@ -254,10 +254,10 @@ FUNCTION crypto_ed25519_verify
     ldp     x11, x12, [x19, #16]
     stp     x9, x10, [sp, #VF_RA + 32]
     stp     x11, x12, [sp, #VF_RA + 48]
-    add     x0, sp, #VF_KH
-    add     x1, sp, #VF_RA
-    mov     x2, #64
-    mov     x3, x20
+    add     x0, sp, #VF_RA
+    adr     x1, .Led_hash_len64
+    mov     x2, x20
+    add     x3, sp, #VF_KH
     bl      crypto_ed25519_hash
     add     x1, sp, #VF_K
     add     x0, sp, #VF_KH
@@ -342,20 +342,29 @@ LOCAL_FUNCTION crypto_ed25519_expand
 END_FUNCTION crypto_ed25519_expand
 
 /*
- * crypto_ed25519_hash(digest, prefix, prefix_length, message): SHA-512 of
+ * crypto_ed25519_hash(prefix, prefix_length, message, digest) -> status: SHA-512 of
  * the prefix (32 or 64 bytes) followed by the message bytes. The state at
  * sp, the prefix as a ByteList at sp + 208. x19 digest, x20 message.
  */
 LOCAL_FUNCTION crypto_ed25519_hash
-    ENTER   0, 304
-    mov     x19, x0
-    mov     x20, x3
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 32
+    sub     sp, sp, #304
+    UNWIND_ALLOC 304
+    UNWIND_END_PROLOGUE
+    mov     x19, x3
+    mov     x20, x2
+    ldr     x2, [x1]
     mov     x9, #88                         /* size, offset, count */
     mov     x10, #24
     stp     x9, x10, [sp, #208]
     str     x2, [sp, #224]
     add     x11, sp, #232
-1:  ldr     x9, [x1], #8
+1:  ldr     x9, [x0], #8
     str     x9, [x11], #8
     subs    x2, x2, #8
     b.ne    1b
@@ -370,8 +379,24 @@ LOCAL_FUNCTION crypto_ed25519_hash
     mov     x0, sp
     mov     x1, x19
     CALL_GLOBAL crypto_sha512_final
-    LEAVE   0, 304
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #304
+    UNWIND_FREE 304
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION crypto_ed25519_hash
+
+    .p2align 3
+.Led_hash_len32:
+    .quad   32
+.Led_hash_len64:
+    .quad   64
+    /* Retain the offsets of the surrounding verified entries. */
+    .zero   16
 
 /* ---------------------------------------------------------------- Numbers mod L */
 

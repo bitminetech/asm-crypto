@@ -35,7 +35,7 @@
  * | crypto_ed25519_sign            | L2   | private_key, message, signature         | docs/reference/ed25519.md | crypto_ed25519_expand, crypto_ed25519_point_mul, crypto_ed25519_point_encode, crypto_ed25519_hash, crypto_ed25519_scalar_reduce, crypto_ed25519_scalar_mul, crypto_ed25519_scalar_add |
  * | crypto_ed25519_verify          | L2   | public_key, message, signature, valid   | docs/reference/ed25519.md | crypto_ed25519_point_decode, crypto_ed25519_hash, crypto_ed25519_scalar_reduce, crypto_ed25519_point_mul, crypto_ed25519_point_add, crypto_ed25519_point_encode, crypto_ed25519_fe_sub |
  * | crypto_ed25519_expand          | L0   | private_key, h                          | docs/reference/ed25519.md | crypto_sha512 |
- * | crypto_ed25519_hash            | L0   | digest, prefix, prefix_length, message  | docs/reference/ed25519.md | crypto_sha512_init, crypto_sha512_update, crypto_sha512_final |
+ * | crypto_ed25519_hash            | L0   | prefix, prefix_length, message, digest  | docs/reference/ed25519.md | crypto_sha512_init, crypto_sha512_update, crypto_sha512_final |
  * | crypto_ed25519_scalar_reduce   | L0   | h, result                               | docs/reference/ed25519.md | crypto_ed25519_scalar_mul, crypto_ed25519_scalar_add |
  * | crypto_ed25519_scalar_mul      | L0   | a, b, modulus, result                   | docs/reference/ed25519.md | none          |
  * | crypto_ed25519_scalar_add      | L0   | a, b, modulus, result                   | docs/reference/ed25519.md | none          |

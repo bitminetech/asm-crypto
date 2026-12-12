@@ -130,7 +130,7 @@ IMAGE_GROUPS = (
     "bls-fp-pow-standard",
     "ed25519-scalar-add", "ed25519-fe-mul", "ed25519-public-key-abi",
     "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
-    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "bls-fp-inverse", "bls-fp-inverse-standard", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-fp12-inverse",
+    "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-hash", "bls-fp-inverse", "bls-fp-inverse-standard", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-fp12-inverse",
     "ed25519-scalar-reduce", "p256-point-load", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "p256-public-key", "bls-g1-affine", "bls-g1-compress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
 
@@ -501,6 +501,17 @@ def images(family):
         yield Image("Ed25519PointMul", ("Proofs.Ed25519PublicKey.RISCV64NativeCode",
                     "Models.Ed25519PointMulImage"),
                     instruction_chunks("Ed25519PointMul", "instructions"),
+                    f"(ChunkImageDecodeAt {native}.nativeInstruction {native}.decodeNative {chunks})",
+                    f"(fun idx => {native}.decodeNative {chunks}[idx]!)",
+                    f"{native}.nativeInstruction", f"some (List.range {chunks}.length)",
+                    indexed=True, batch_size=18)
+        return
+    if family == "ed25519-hash":
+        chunks = "Crypto.Ed25519.Hash.RISCV64.unixImage"
+        native = "Crypto.Ed25519.PublicKey.RISCV64"
+        yield Image("Ed25519Hash", ("Proofs.Ed25519PublicKey.RISCV64NativeCode",
+                    "Proofs.Ed25519Hash.RISCV64Image"),
+                    instruction_chunks("RISCV64", "unixImage", model_dir=MODELS.parent / "Proofs/Ed25519Hash"),
                     f"(ChunkImageDecodeAt {native}.nativeInstruction {native}.decodeNative {chunks})",
                     f"(fun idx => {native}.decodeNative {chunks}[idx]!)",
                     f"{native}.nativeInstruction", f"some (List.range {chunks}.length)",
