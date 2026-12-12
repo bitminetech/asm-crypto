@@ -14,7 +14,7 @@ def descriptorAddress (s : CPU) : Addr := frameBase s + 208#64
 private def headerWord (words i : Nat) : Addr :=
   if i = 0 then 88 else if i = 1 then 24 else BitVec.ofNat 64 (8 * words)
 
-private theorem headerMemory {base : Addr} {s : CPU} {words : Nat} (shape : OpenedView s base words) :
+theorem headerMemory {base : Addr} {s : CPU} {words : Nat} (shape : OpenedView s base words) :
     (opened s).mem = writeWords (entered s).mem (descriptorAddress s) (headerWord words) 3 := by
   have effect := header_effect (entered s)
   have count := effect.2.2.2.1.symm.trans shape.length
@@ -23,7 +23,7 @@ private theorem headerMemory {base : Addr} {s : CPU} {words : Nat} (shape : Open
   simp only [descriptorAddress, headerWord, writeWords, BitVec.add_assoc]
   rfl
 
-private theorem copiedMemory {base : Addr} {s : CPU} {words : Nat} (shape : OpenedView s base words)
+theorem copiedMemory {base : Addr} {s : CPU} {words : Nat} (shape : OpenedView s base words)
     (place : PrefixPlacement (opened s) words) :
     (copied s words).mem = writeWords (opened s).mem (descriptorAddress s + 24#64)
       (fun i => (opened s).mem.read64 (s.reg 10#5 + BitVec.ofNat 64 (8 * i))) words := by

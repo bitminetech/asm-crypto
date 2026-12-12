@@ -1,4 +1,4 @@
-import Proofs.Ed25519Hash.RISCV64UpdateAdmission
+import Proofs.Ed25519Hash.RISCV64OuterFrame
 
 namespace Crypto.Ed25519.Hash.RISCV64
 
@@ -132,6 +132,7 @@ structure PrefixReady {base : Addr} (c : StreamingCall base) where
   link : (prefixEntry c).reg 1#5 = base + 78#64
   output : (prefixEntry c).reg 8#5 = c.cpu.reg 13#5
   message : (prefixEntry c).reg 9#5 = c.cpu.reg 12#5
+  saved : OuterSaved c.cpu (prefixEntry c)
   initial : readInput (prefixEntry c).mem ((prefixEntry c).reg 10#5) = Crypto.Ed25519.Hash.initial
 
 theorem PrefixReady.fits {base : Addr} {c : StreamingCall base} (r : PrefixReady c) :
@@ -161,9 +162,12 @@ theorem prefixReady {base : Addr} (c : StreamingCall base)
     edge.link.symm ▸ forwardEven base 78 c.text.even (by decide)
   have resources := c.updateLink.resources path pc sp ctx desc c.updateLink.prefixDescriptor
     (prefixDescriptor_layout c.prefixBytes c.prefixLength) (Nat.le_refl _) (memory.symm ▸ encoded) returnEven
-  refine ⟨⟨_, path, resources, sp, ctx, desc, edge.link, ?_, ?_, ?_⟩⟩
+  refine ⟨⟨_, path, resources, sp, ctx, desc, edge.link, ?_, ?_, ?_, ?_⟩⟩
   · exact (edge.saved 8#5 (by decide) (by decide) (by decide)).trans init.output
   · exact (edge.saved 9#5 (by decide) (by decide) (by decide)).trans init.message
+  · intro p hit
+    rw [memory]
+    exact initial_saved c.updateLink.frameRAM.noWrap init view (view.placement c.opening) p hit
   · rw [ctx, memory]
     exact init.context
 
@@ -178,6 +182,21 @@ theorem PrefixReady.subset {base : Addr} {c : StreamingCall base} (r : PrefixRea
     exact .inr (.inl (regionSlice_inside _ 1072 88 c.updateLink.frameRAM.noWrap
       (by change 1072 + 88 ≤ 1280; decide) p desc)))
 
+theorem update_keeps_outer {base : Addr} {c : StreamingCall base} {s out : CPU} {extent : Nat}
+    (sp : s.reg 2#5 = frameBase c.cpu) (ctx : s.reg 10#5 = frameBase c.cpu)
+    (frame : ∀ p, ¬(updateScope (updateBase base) s extent).exclusive p → out.mem.cells p = s.mem.cells p)
+    (saved : OuterSaved c.cpu s) : OuterSaved c.cpu out := by
+  have valid : (fullFrame c.cpu).Valid := c.updateLink.frameRAM.noWrap
+  intro p hit
+  refine (frame p ?_).trans (saved p hit)
+  rintro (state | stack)
+  · rw [contextMem ctx] at state
+    exact Crypto.HMACSHA256.regionSlices_disjoint _ 864 200 1168 104 valid (by decide)
+      (by change 1168 + 104 ≤ 1280; decide) p ⟨state, hit⟩
+  · rw [stackMem sp] at stack
+    exact Crypto.HMACSHA256.regionSlices_disjoint _ 0 864 1168 104 valid (by decide)
+      (by change 1168 + 104 ≤ 1280; decide) p ⟨stack, hit⟩
+
 def messageEntry (s : CPU) : CPU := execute (HashChild.phase .message).program s
 
 structure MessageReady {base : Addr} (c : StreamingCall base) (s : CPU) where
@@ -189,6 +208,7 @@ structure MessageReady {base : Addr} (c : StreamingCall base) (s : CPU) where
   descriptor : (messageEntry s).reg 11#5 = c.cpu.reg 12#5
   link : (messageEntry s).reg 1#5 = base + 86#64
   output : (messageEntry s).reg 8#5 = c.cpu.reg 13#5
+  saved : OuterSaved c.cpu (messageEntry s)
   prefixed : readInput (messageEntry s).mem ((messageEntry s).reg 10#5) = c.prefixed
 
 theorem MessageReady.fits {base : Addr} {c : StreamingCall base} {s : CPU} (r : MessageReady c s) :
@@ -210,7 +230,9 @@ attribute [local irreducible] Crypto.SHA512.RISCV64.rvRun in
 theorem messageReady {base : Addr} (c : StreamingCall base) (r : PrefixReady c)
     (rights : ScopedPermissions c.scope c.cpu.mem) {s : CPU} {events}
     (update : BorrowedSailTrace c.scope.protected (prefixEntry c) events s)
-    (outcome : UpdateOutcome (prefixEntry c) s (prefixDescriptor c.prefixBytes) r.fits) :
+    (outcome : UpdateOutcome (prefixEntry c) s (prefixDescriptor c.prefixBytes) r.fits)
+    (frame : ∀ p, ¬(updateScope (updateBase base) (prefixEntry c) 88).exclusive p →
+      s.mem.cells p = (prefixEntry c).mem.cells p) :
     Nonempty (MessageReady c s) := by
   have before := r.path.append update
   have returnPC : s.pc = base + 78#64 := outcome.abi.pc.trans r.link
@@ -228,8 +250,12 @@ theorem messageReady {base : Addr} (c : StreamingCall base) (r : PrefixReady c)
     edge.link.symm ▸ forwardEven base 86 c.text.even (by decide)
   have resources := c.updateLink.resources path pc sp ctx desc c.messageDescriptor c.messageLayout c.messageFits
     (c.readMessage path) even
-  refine ⟨⟨_, path, resources, sp, ctx, desc, edge.link, ?_, ?_⟩⟩
+  refine ⟨⟨_, path, resources, sp, ctx, desc, edge.link, ?_, ?_, ?_⟩⟩
   · exact (edge.saved 8#5 (by decide) (by decide) (by decide)).trans ((outcome.abi.saved 1).trans r.output)
+  · intro p hit
+    have memory : (messageEntry s).mem = s.mem := edge.memory
+    rw [memory]
+    exact update_keeps_outer r.sp r.context frame r.saved p hit
   · have value := input_eq_of_components _ _ outcome.state.chain outcome.state.count outcome.state.tail
     have whole := value.trans (update_congr r.initial (prefixDescriptor c.prefixBytes) r.fits c.initFits)
     change readInput (messageEntry s).mem _ = _
@@ -242,14 +268,17 @@ structure Streamed {base : Addr} (c : StreamingCall base) (out : CPU) (events : 
   pc : out.pc = base + 86#64
   sp : out.reg 2#5 = frameBase c.cpu
   output : out.reg 8#5 = c.cpu.reg 13#5
+  saved : OuterSaved c.cpu out
   state : readInput out.mem (frameBase c.cpu) = c.fullInput
 
 theorem finishStreaming {base : Addr} {c : StreamingCall base} {s out : CPU} {events}
     (m : MessageReady c s) (update : BorrowedSailTrace c.scope.protected (messageEntry s) events out)
-    (value : UpdateOutcome (messageEntry s) out c.message m.fits) :
+    (value : UpdateOutcome (messageEntry s) out c.message m.fits)
+    (frame : ∀ p, ¬(updateScope (updateBase base) (messageEntry s) c.extent).exclusive p →
+      out.mem.cells p = (messageEntry s).mem.cells p) :
     Streamed c out (m.events ++ events) := by
   refine ⟨m.path.append update, value.abi.pc.trans m.link, value.abi.stack.trans m.sp,
-    (value.abi.saved 1).trans m.output, ?_⟩
+    (value.abi.saved 1).trans m.output, update_keeps_outer m.sp m.context frame m.saved, ?_⟩
   have outcome := input_eq_of_components _ _ value.state.chain value.state.count value.state.tail
   rw [← m.context]
   exact outcome.trans (update_congr m.prefixed c.message m.fits c.payloadFits)
@@ -259,9 +288,9 @@ set_option maxHeartbeats 2500000 in
 theorem throughUpdates {base : Addr} (c : StreamingCall base) (rights : ScopedPermissions c.scope c.cpu.mem) :
     ∃ out events, Streamed c out events := by
   obtain ⟨r⟩ := prefixReady c rights
-  obtain ⟨events, first, path, value, _⟩ := updateChild r.resources.admit r.subset r.fits
-  obtain ⟨msg⟩ := messageReady c r rights path value
-  obtain ⟨events, out, path, value, _⟩ := updateChild msg.resources.admit msg.subset msg.fits
-  exact ⟨out, _, finishStreaming msg path value⟩
+  obtain ⟨events, first, path, value, frame⟩ := updateChild r.resources.admit r.subset r.fits
+  obtain ⟨msg⟩ := messageReady c r rights path value frame
+  obtain ⟨events, out, path, value, frame⟩ := updateChild msg.resources.admit msg.subset msg.fits
+  exact ⟨out, _, finishStreaming msg path value frame⟩
 
 end Crypto.Ed25519.Hash.RISCV64
