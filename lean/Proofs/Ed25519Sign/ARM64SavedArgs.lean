@@ -59,6 +59,16 @@ private theorem laterArgs (stage : Stage) (s : State) :
   case expand => exact fun h => (h rfl).elim
   all_goals exact fun _ => rfl
 
+theorem SavedArgs.from_sample {stage : Stage} {s out : State} {message signature modulus : Word}
+    (later : stage ≠ .expand) (prior : SavedArgs s message signature modulus)
+    (saved : ∀ i : Fin 12, out.readReg64 (savedRegister i.val) =
+      (childEntry stage s).readReg64 (savedRegister i.val)) :
+    SavedArgs out message signature modulus := by
+  have shape := (sampledArgs stage s).trans (laterArgs stage s later)
+  exact ⟨(saved 2).trans ((congrArg Prod.fst shape).trans prior.message),
+    (saved 3).trans ((congrArg (fun p => p.2.1) shape).trans prior.signature),
+    (saved 4).trans ((congrArg (fun p => p.2.2) shape).trans prior.modulus)⟩
+
 set_option maxHeartbeats 1200000 in
 theorem SavedArgs.through {stage : Stage} {s entry out : State} {message signature modulus : Word}
     (later : stage ≠ .expand) (prior : SavedArgs s message signature modulus)

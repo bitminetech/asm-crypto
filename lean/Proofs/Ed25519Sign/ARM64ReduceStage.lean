@@ -7,7 +7,7 @@ namespace Crypto.Ed25519.Sign.ARM64.Reduce
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedSchedule)
 open Crypto.Reference.SHA512Block (Word)
-open Crypto.HMACSHA256 (regionSlice_inside regionSlice_valid stackRegion_valid)
+open Crypto.HMACSHA256 (regionSlice regionSlice_inside regionSlice_valid stackRegion_valid)
 open Crypto.Ed25519.ScalarReduce.ARM64 (Invocation Text Result SamePublic inputRegion outputRegion localsRegion
   scopeAt wholeEvents whole_events_public whole_event_count blockAt blockAt_same_cells inputAt)
 
@@ -101,9 +101,22 @@ private theorem native {base : Word} (call : Invocation base)
   exact ⟨out, lifted, value, fun p held outside =>
     linkedKeepsCell lifted _ (fun e hit a => (access e hit).2.1 a) p held outside⟩
 
+def writes (slot : Slot) (root : Word) (p : Word) : Prop :=
+  (regionSlice (localFrame root) 992 224).Contains p ∨
+  (regionSlice (localFrame root) (1216 + slot.destination) 32).Contains p
+
+private theorem writesOfChild {slot base root scope s entry} (q : Input slot base root scope s)
+    (view : CPUProjection entry = CPUProjection (childEntry slot.stage s))
+    (p : Word) (hit : (scopeAt (childBase base) entry).exclusive p) : writes slot root p := by
+  have geometry := regions slot base root s entry q.pc q.sp view
+  rcases hit with stack | output
+  · exact .inl (geometry.1 ▸ stack)
+  · exact .inr (geometry.2.2 ▸ output)
+
 set_option maxHeartbeats 2400000 in
-theorem stage_pair {slot base root scopeL scopeR s t}
-    (left : Input slot base root scopeL s) (right : Input slot base root scopeR t)
+theorem stage_pair {slot base rootL rootR scopeL scopeR s t}
+    (left : Input slot base rootL scopeL s) (right : Input slot base rootR scopeR t)
+    (sameStack : s.sp = t.sp)
     (envL : BorrowEnvironment scopeL (fun _ => True)) (envR : BorrowEnvironment scopeR (fun _ => True))
     (tick : Nat) :
     ∃ outL outR events, ∃ a b : Invocation (childBase base),
@@ -118,18 +131,20 @@ theorem stage_pair {slot base root scopeL scopeR s t}
       outL.pc = base + BitVec.ofNat 64 (stageSite slot.stage + 4) ∧
       outR.pc = base + BitVec.ofNat 64 (stageSite slot.stage + 4) ∧
       Result a outL ∧ Result b outR ∧
-      (∀ p, scopeL.protected p → ¬(scopeAt (childBase base) a.cpu).exclusive p → outL.mem.cells p = s.mem.cells p) ∧
-      (∀ p, scopeR.protected p → ¬(scopeAt (childBase base) b.cpu).exclusive p → outR.mem.cells p = t.mem.cells p) := by
+      (∀ p, scopeL.protected p → ¬writes slot rootL p → outL.mem.cells p = s.mem.cells p) ∧
+      (∀ p, scopeR.protected p → ¬writes slot rootR p → outR.mem.cells p = t.mem.cells p) ∧
+      CPUProjection a.cpu = CPUProjection (childEntry slot.stage s) ∧
+      CPUProjection b.cpu = CPUProjection (childEntry slot.stage t) := by
   obtain ⟨entryL, frontL, runL, count, viewL, heldL, _, traceL⟩ :=
     dispatch_scheduled slot.stage left.pc left.live left.code left.codeOwned envL tick
   obtain ⟨entryR, frontR, runR, _, viewR, heldR, _, traceR⟩ :=
     dispatch_scheduled slot.stage right.pc right.live right.code right.codeOwned envR tick
-  have same : frontL = frontR := by rw [traceL, traceR, left.sp, right.sp]
+  have same : frontL = frontR := by rw [traceL, traceR, sameStack]
   let a := argument left entryL viewL heldL
   let b := argument right entryR viewR heldR
   obtain ⟨_, spL, _, inputL, outputL, linkL⟩ := setup slot base s entryL left.pc viewL
   obtain ⟨_, spR, _, inputR, outputR, linkR⟩ := setup slot base t entryR right.pc viewR
-  have sp := left.sp.trans right.sp.symm
+  have sp := sameStack
   have pub : SamePublic a.cpu b.cpu := by
     refine ⟨?_, ?_, spL.trans (sp.trans spR.symm), linkL.trans linkR.symm⟩
     · change entryL.readReg64 .x0 = entryR.readReg64 .x0
@@ -143,7 +158,7 @@ theorem stage_pair {slot base root scopeL scopeR s t}
   rw [← whole_events_public a b pub] at childR
   refine ⟨outL, outR, frontL ++ wholeEvents a.cpu, a, b, ?_, ?_, ?_,
     sourceBytes left viewL heldL, sourceBytes right viewR heldR, outputL, outputR,
-    valueL.pc.trans linkL, valueR.pc.trans linkR, valueL, valueR, ?_, ?_⟩
+    valueL.pc.trans linkL, valueR.pc.trans linkR, valueL, valueR, ?_, ?_, viewL, viewR⟩
   · intro fpcr
     exact (Schedule.ofLocal runL fpcr).append (Schedule.ofLocal childL fpcr)
   · intro fpcr
@@ -151,8 +166,8 @@ theorem stage_pair {slot base root scopeL scopeR s t}
     exact (Schedule.ofLocal runR fpcr).append (Schedule.ofLocal childR fpcr)
   · rw [List.length_append, count, whole_event_count]
     cases slot <;> decide
-  · exact fun p owned outside => (frameL p owned outside).trans (heldL p owned).symm
-  · exact fun p owned outside => (frameR p owned outside).trans (heldR p owned).symm
+  · exact fun p owned outside => (frameL p owned (fun hit => outside (writesOfChild left viewL p hit))).trans (heldL p owned).symm
+  · exact fun p owned outside => (frameR p owned (fun hit => outside (writesOfChild right viewR p hit))).trans (heldR p owned).symm
 
 #print axioms stage_pair
 

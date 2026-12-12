@@ -95,10 +95,10 @@ theorem scheduled_hash_pair {profile base} (left right : ClosingCall profile bas
     exact framedPreservesCell (liftedR 0) valueR.abi.live p held
       (fun e reached write => outside ((accessR e reached).2.1 p write))
 
-theorem hash_stage_public (slot : HashSlot) {profile base root} {s t : State}
+theorem hash_stage_public (slot : HashSlot) {profile base} {s t : State}
     (pcS : s.pc = base + BitVec.ofNat 64 (stageStart slot.stage))
     (pcT : t.pc = base + BitVec.ofNat 64 (stageStart slot.stage))
-    (spS : s.sp = root - 576#64) (spT : t.sp = root - 576#64)
+    (sameSP : s.sp = t.sp)
     (messagePointer : s.readReg64 .x19 = t.readReg64 .x19)
     (left right : ClosingCall profile (base + 880#64))
     (cpuS : CPUProjection left.cpu = CPUProjection (childEntry slot.stage s))
@@ -109,7 +109,6 @@ theorem hash_stage_public (slot : HashSlot) {profile base root} {s t : State}
     HashPublic left right := by
   obtain ⟨_, leftSP, _, leftPrefix, leftCount, leftMessage, leftDigest⟩ := hash_actual_setup slot base s left.cpu pcS cpuS
   obtain ⟨_, rightSP, _, rightPrefix, rightCount, rightMessage, rightDigest⟩ := hash_actual_setup slot base t right.cpu pcT cpuT
-  have sameSP := spS.trans spT.symm
   refine ⟨⟨?_, ?_, ?_, ?_, wordsS.trans wordsT.symm, offset, count⟩, ?_, ?_⟩
   · rw [leftSP, rightSP, sameSP]
   · rw [leftPrefix, rightPrefix, sameSP]

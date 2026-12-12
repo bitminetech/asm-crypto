@@ -133,9 +133,10 @@ private theorem hashStageResult {slot profile base root scope s}
       rwa [digest] at outputHit
 
 set_option maxHeartbeats 2200000 in
-theorem hash_stage_scheduled_pair {slot profile base root scopeL scopeR s t}
-    (left : HashStageInput slot profile base root scopeL s)
-    (right : HashStageInput slot profile base root scopeR t)
+theorem hash_stage_scheduled_pair {slot profile base rootL rootR scopeL scopeR s t}
+    (left : HashStageInput slot profile base rootL scopeL s)
+    (right : HashStageInput slot profile base rootR scopeR t)
+    (sameStack : s.sp = t.sp)
     (messagePointer : s.readReg64 .x19 = t.readReg64 .x19)
     (offset : left.message.offset = right.message.offset)
     (count : left.message.bytes.size = right.message.bytes.size)
@@ -150,12 +151,12 @@ theorem hash_stage_scheduled_pair {slot profile base root scopeL scopeR s t}
     dispatch_scheduled slot.stage left.pc left.live left.signText left.signOwned envL tick
   obtain ⟨entryR, setupR, runR, _, viewR, heldR, _, traceR⟩ :=
     dispatch_scheduled slot.stage right.pc right.live right.signText right.signOwned envR tick
-  have same : setupL = setupR := by rw [traceL, traceR, left.sp, right.sp]
+  have same : setupL = setupR := by rw [traceL, traceR, sameStack]
   let a := closingFromActual left entryL viewL heldL
   let b := closingFromActual right entryR viewR heldR
   have spL := hash_scope_inside slot a left.pc left.sp left.stack.space viewL rfl left.footprint
   have spR := hash_scope_inside slot b right.pc right.sp right.stack.space viewR rfl right.footprint
-  have agreement := hash_stage_public slot left.pc right.pc left.sp right.sp messagePointer
+  have agreement := hash_stage_public slot left.pc right.pc sameStack messagePointer
     a b viewL viewR rfl rfl offset count
   obtain ⟨outL, outR, child, childL, childR, work, resultL, resultR, frameL, frameR⟩ :=
     scheduled_hash_pair a b agreement spL.1 spR.1 spL.2 spR.2 envL envR (tick + setupL.length)

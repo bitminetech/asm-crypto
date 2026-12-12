@@ -73,16 +73,16 @@ theorem limbsAt {scope : BorrowScope} {s entry : State}
 
 end Input
 
-private theorem publicArguments {slot base root signature scopeL scopeR} {s t entryL entryR : State}
-    (left : Input slot base root signature scopeL s) (right : Input slot base root signature scopeR t)
+private theorem publicArguments {slot base rootL rootR signatureL signatureR scopeL scopeR} {s t entryL entryR : State}
+    (left : Input slot base rootL signatureL scopeL s) (right : Input slot base rootR signatureR scopeR t)
+    (same : s.sp = t.sp) (sameSignature : signatureL = signatureR)
     (projectionL : CPUProjection entryL = CPUProjection (childEntry slot.stage s))
     (projectionR : CPUProjection entryR = CPUProjection (childEntry slot.stage t)) :
     PublicRegisters [0#5, 1#5, 2#5, 3#5, 30#5] entryL entryR := by
   obtain ⟨pcL, spL, _, lhsL, rhsL, modL, outputL, linkL⟩ :=
-    setup slot base signature s entryL left.pc left.modulus left.output projectionL
+    setup slot base signatureL s entryL left.pc left.modulus left.output projectionL
   obtain ⟨pcR, spR, _, lhsR, rhsR, modR, outputR, linkR⟩ :=
-    setup slot base signature t entryR right.pc right.modulus right.output projectionR
-  have same := left.sp.trans right.sp.symm
+    setup slot base signatureR t entryR right.pc right.modulus right.output projectionR
   refine ⟨pcL.trans pcR.symm, spL.trans (same.trans spR.symm), ?_⟩
   intro r h
   simp only [List.mem_cons, List.not_mem_nil, or_false] at h
@@ -93,7 +93,7 @@ private theorem publicArguments {slot base root signature scopeL scopeR} {s t en
       show entryR.readReg64 (.gpr 1#5) = entryR.readReg64 .x1 from rfl, rhsL, rhsR, same]
   · exact modL.trans modR.symm
   · rw [show entryL.readReg64 (.gpr 3#5) = entryL.readReg64 .x3 from rfl,
-      show entryR.readReg64 (.gpr 3#5) = entryR.readReg64 .x3 from rfl, outputL, outputR, same]
+      show entryR.readReg64 (.gpr 3#5) = entryR.readReg64 .x3 from rfl, outputL, outputR, same, sameSignature]
   · exact linkL.trans linkR.symm
 
 namespace Product
@@ -175,8 +175,9 @@ theorem stage {kind : Product} {base root signature scope} {s : State}
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 2400000 in
-theorem stage_pair {kind : Product} {base root signature scopeL scopeR} {s t : State}
-    (left : Input kind.slot base root signature scopeL s) (right : Input kind.slot base root signature scopeR t)
+theorem stage_pair {kind : Product} {base rootL rootR signatureL signatureR scopeL scopeR} {s t : State}
+    (left : Input kind.slot base rootL signatureL scopeL s) (right : Input kind.slot base rootR signatureR scopeR t)
+    (sameStack : s.sp = t.sp) (sameSignature : signatureL = signatureR)
     (leftBound : kind = .challenge → (readLimbs s.mem (s.sp + 288#64)).value < Crypto.Ed25519.ScalarAdd.order)
     (rightBound : kind = .challenge → (readLimbs t.mem (t.sp + 288#64)).value < Crypto.Ed25519.ScalarAdd.order)
     (envL : BorrowEnvironment scopeL (fun _ => True)) (envR : BorrowEnvironment scopeR (fun _ => True))
@@ -191,17 +192,17 @@ theorem stage_pair {kind : Product} {base root signature scopeL scopeR} {s t : S
       CPUProjection a.cpu = CPUProjection (childEntry kind.slot.stage s) ∧
       CPUProjection b.cpu = CPUProjection (childEntry kind.slot.stage t) ∧
       SameCellsOn scopeL.protected s.mem a.cpu.mem ∧ SameCellsOn scopeR.protected t.mem b.cpu.mem ∧
-      (∀ p, scopeL.protected p → ¬(resultArea kind.slot root signature).Contains p →
+      (∀ p, scopeL.protected p → ¬(resultArea kind.slot rootL signatureL).Contains p →
         outL.mem.cells p = s.mem.cells p) ∧
-      (∀ p, scopeR.protected p → ¬(resultArea kind.slot root signature).Contains p →
+      (∀ p, scopeR.protected p → ¬(resultArea kind.slot rootR signatureR).Contains p →
         outR.mem.cells p = t.mem.cells p) := by
   obtain ⟨outL, eventsL, a, runL, cap, pcL, _, _, valueL, frameL, viewL, cellsL, tailL, traceL, replayL⟩ :=
     stage left leftBound envL tick
   obtain ⟨outR, eventsR, b, runR, _, pcR, _, _, valueR, frameR, viewR, cellsR, tailR, traceR, replayR⟩ :=
     stage right rightBound envR tick
-  have args := publicArguments left right viewL viewR
+  have args := publicArguments left right sameStack sameSignature viewL viewR
   have tails := Crypto.Ed25519.ScalarMul.ARM64.publicTrace replayL replayR args
-  have matched : eventsL = eventsR := by rw [traceL, traceR, tails, left.sp, right.sp]
+  have matched : eventsL = eventsR := by rw [traceL, traceR, tails, sameStack]
   exact ⟨outL, outR, eventsL, a, b, runL, matched.symm ▸ runR, cap, pcL, pcR, valueL, valueR,
     viewL, viewR, cellsL, cellsR, frameL, frameR⟩
 
@@ -292,8 +293,9 @@ theorem stage {base root signature scope} {s : State}
 
 set_option maxRecDepth 12000 in
 set_option maxHeartbeats 2400000 in
-theorem stage_pair {base root signature scopeL scopeR} {s t : State}
-    (left : Input Slot.add base root signature scopeL s) (right : Input Slot.add base root signature scopeR t)
+theorem stage_pair {base rootL rootR signatureL signatureR scopeL scopeR} {s t : State}
+    (left : Input Slot.add base rootL signatureL scopeL s) (right : Input Slot.add base rootR signatureR scopeR t)
+    (sameStack : s.sp = t.sp) (sameSignature : signatureL = signatureR)
     (nonceL : (readLimbs s.mem (s.sp + 256#64)).value < Crypto.Ed25519.ScalarAdd.order)
     (termL : (readLimbs s.mem (s.sp + 128#64)).value < Crypto.Ed25519.ScalarAdd.order)
     (nonceR : (readLimbs t.mem (t.sp + 256#64)).value < Crypto.Ed25519.ScalarAdd.order)
@@ -310,17 +312,17 @@ theorem stage_pair {base root signature scopeL scopeR} {s t : State}
       CPUProjection a.cpu = CPUProjection (childEntry Slot.add.stage s) ∧
       CPUProjection b.cpu = CPUProjection (childEntry Slot.add.stage t) ∧
       SameCellsOn scopeL.protected s.mem a.cpu.mem ∧ SameCellsOn scopeR.protected t.mem b.cpu.mem ∧
-      (∀ p, scopeL.protected p → ¬(resultArea Slot.add root signature).Contains p →
+      (∀ p, scopeL.protected p → ¬(resultArea Slot.add rootL signatureL).Contains p →
         outL.mem.cells p = s.mem.cells p) ∧
-      (∀ p, scopeR.protected p → ¬(resultArea Slot.add root signature).Contains p →
+      (∀ p, scopeR.protected p → ¬(resultArea Slot.add rootR signatureR).Contains p →
         outR.mem.cells p = t.mem.cells p) := by
   obtain ⟨outL, eventsL, a, runL, cap, pcL, _, _, valueL, frameL, viewL, cellsL, tailL, traceL, replayL⟩ :=
     stage left nonceL termL envL tick
   obtain ⟨outR, eventsR, b, runR, _, pcR, _, _, valueR, frameR, viewR, cellsR, tailR, traceR, replayR⟩ :=
     stage right nonceR termR envR tick
-  have args := publicArguments left right viewL viewR
+  have args := publicArguments left right sameStack sameSignature viewL viewR
   have tails := Crypto.Ed25519.ScalarAdd.ARM64.public_trace replayL replayR args
-  have matched : eventsL = eventsR := by rw [traceL, traceR, tails, left.sp, right.sp]
+  have matched : eventsL = eventsR := by rw [traceL, traceR, tails, sameStack]
   exact ⟨outL, outR, eventsL, a, b, runL, matched.symm ▸ runR, cap, pcL, pcR, valueL, valueR,
     viewL, viewR, cellsL, cellsR, frameL, frameR⟩
 
