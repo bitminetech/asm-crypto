@@ -237,11 +237,46 @@ structure Expanded {profile : LinkProfile} {base : Val} {scope : BorrowScope} {s
     (Crypto.Reference.Ed25519ExpandRFC.reference c.seed).1[i.val].toBitVec
   noncePrefix : ∀ i : Fin 32, out.mem.read (out.regs.get .rsp + BitVec.ofNat 64 (32 + i.val)) =
     (Crypto.Reference.Ed25519ExpandRFC.reference c.seed).2[i.val].toBitVec
+  frame : ∀ p, ¬(regionSlice (frame s) 8 1160).Contains p →
+    ¬(regionSlice (frame s) 1168 8).Contains p →
+    ¬(regionSlice (frame s) 1176 64).Contains p → out.mem.read p = (entered s).mem.read p
+
+open Crypto.X86_64 (ObservedByte) in
+private theorem EntryInput.expand_frame {profile base scope s} (c : EntryInput profile base scope s)
+    {front events out} (borrowing : Replay scope s front (expandEntered s))
+    (link : (expandEntered s).mem.readSize .q ((expandEntered s).regs.get .rsp) = base + 38#64)
+    (run : Crypto.Ed25519.Expand.X86_64.Replay (expandProfile profile) (childBase base .expand)
+      (c.expandCall borrowing link).granted (expandEntered s) events out)
+    (p : Val) (a : ¬(regionSlice (frame s) 8 1160).Contains p)
+    (b : ¬(regionSlice (frame s) 1168 8).Contains p)
+    (d : ¬(regionSlice (frame s) 1176 64).Contains p) :
+    out.mem.read p = (entered s).mem.read p := by
+  have first := entered_shape s
+  have sp : (entered s).regs.get .rsp = s.regs.get .rsp - 536#64 := by
+    rw [first.2.2.1, Regs.get_set_same]
+  have cursor : (entered s).rip = base + 17#64 := by rw [first.2.1, c.pc]
+  have awake := first.1.trans c.live
+
+  have cell :
+      (regionSlice (frame s) 1168 8).base = (entered s).regs.get .rsp - 8#64 := by
+    rw [sp, BitVec.sub_sub]
+    exact congrArg Region.base (stackRegion_slice _ 1712 1168 8 (by decide))
+  have good : 8 ≤ (p - ((entered s).regs.get .rsp - 8#64)).toNat := by
+    rw [← cell]
+    exact Crypto.ARM64.Imported.caller_outside_delta _ (regionSlice_valid _ _ _ c.frameValid (by change 1176 ≤ 1712; decide)) p b
+  have push := child_dispatch_frame .expand base (entered s) cursor awake c.expandCanonical p good
+  refine (run.frame p (fun e member wrote => ?_)).trans push
+  have owns := (run.borrowed (c.expandCall borrowing link).scoped e member).2.1 p wrote
+  rcases owns with output | stack
+  · exact d (c.expandOutput ▸ output)
+  · exact a (c.expandFrame ▸ stack)
 
 private theorem EntryInput.expanded {profile base scope s} (c : EntryInput profile base scope s)
     {events out} (front : Replay scope s events (expandEntered s))
     (link : (expandEntered s).mem.readSize .q ((expandEntered s).regs.get .rsp) = base + 38#64)
-    (r : NativeResult (c.expandCall front link) out) : Expanded c out := by
+    (r : NativeResult (c.expandCall front link) out) {tail}
+    (run : Crypto.Ed25519.Expand.X86_64.Replay (expandProfile profile) (childBase base .expand)
+      (c.expandCall front link).granted (expandEntered s) tail out) : Expanded c out := by
   have sp : out.regs.get .rsp = s.regs.get .rsp - 536#64 := by
     rw [r.abi.stack]
     change (expandEntered s).regs.get .rsp + 8#64 = _
@@ -251,7 +286,8 @@ private theorem EntryInput.expanded {profile base scope s} (c : EntryInput profi
   refine ⟨r.abi.returnPC.trans link, r.abi.live, sp,
     (r.abi.saved ⟨0, by decide⟩).trans c.childGeometry.2.2.2.2.2.1,
     (r.abi.saved ⟨1, by decide⟩).trans c.childGeometry.2.2.2.2.2.2.1,
-    (r.abi.saved ⟨2, by decide⟩).trans c.childGeometry.2.2.2.2.2.2.2, ?_, ?_⟩
+    (r.abi.saved ⟨2, by decide⟩).trans c.childGeometry.2.2.2.2.2.2.2, ?_, ?_,
+    c.expand_frame front link run⟩
   · intro i
     rw [sp, ← c.childGeometry.2.2.2.2.1]
     exact r.scalar i
@@ -298,7 +334,7 @@ theorem expand_pair {profile base scopeA scopeB s t}
       fun p h => b.expandProtected frontB linkB p (scopedB.exec p h)⟩
   refine ⟨_, _, _, frontA.append (Replay.ofExpand ranA rightsA a.expandCodeOwned),
     frontB.append (Replay.ofExpand ranB rightsB b.expandCodeOwned),
-    a.expanded frontA linkA resultA, b.expanded frontB linkB resultB, ?_⟩
+    a.expanded frontA linkA resultA ranA, b.expanded frontB linkB resultB ranB, ?_⟩
   have width : (dispatchTrace .expand base ((entered s).regs.get .rsp)).length = 5 := rfl
   simp only [List.length_append, countA, width]
   omega
