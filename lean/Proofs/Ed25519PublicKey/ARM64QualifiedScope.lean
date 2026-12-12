@@ -93,7 +93,7 @@ def Layout.opening {profile base s} (layout : Layout profile base s)
     rw [BitVec.ofNat_add, ← BitVec.add_assoc, saved] at write
     exact write
 
-private theorem sliceInside {profile base s} (layout : Layout profile base s) {off bytes : Nat}
+theorem sliceInside {profile base s} (layout : Layout profile base s) {off bytes : Nat}
     (fits : off + bytes ≤ 1504) (p : Word) (slot : (regionSlice (frame s) off bytes).Contains p) :
     (frame s).Contains p :=
   regionSlice_inside (frame s) off bytes layout.frameValid fits p slot
@@ -270,10 +270,11 @@ theorem mulIncluded {profile base s before entered}
     exact .inl (.inr (.inr (.inl b)))
   · exact .inr (.inl (writes p out))
 
-theorem encodeIncluded {profile base s before entered}
-    (layout : Layout profile base s) (args : EncodeArguments base before entered)
+theorem encodeRegions {base s before entered} (args : EncodeArguments base before entered)
     (stack : before.sp = s.sp - 288#64) (destination : before.readReg64 .x19 = s.readReg64 .x1) :
-    IncludedScope (PointEncode.ARM64.borrow (encodeBase base) entered) (scope profile base s) := by
+    PointEncode.ARM64.stackRegion entered = regionSlice (frame s) 768 448 ∧
+    PointEncode.ARM64.inputRegion entered = pointSlot s ∧
+    PointEncode.ARM64.outputRegion entered = outputRegion s := by
   have subframe : PointEncode.ARM64.stackRegion entered = regionSlice (frame s) 768 448 := by
     unfold PointEncode.ARM64.stackRegion
     rw [args.stack, stack, frame, stackRegion_slice _ _ _ _ (by decide), BitVec.sub_sub]
@@ -286,6 +287,13 @@ theorem encodeIncluded {profile base s before entered}
   have result : PointEncode.ARM64.outputRegion entered = outputRegion s := by
     unfold PointEncode.ARM64.outputRegion outputRegion
     rw [args.result, destination]
+  exact ⟨subframe, temp, result⟩
+
+theorem encodeIncluded {profile base s before entered}
+    (layout : Layout profile base s) (args : EncodeArguments base before entered)
+    (stack : before.sp = s.sp - 288#64) (destination : before.readReg64 .x19 = s.readReg64 .x1) :
+    IncludedScope (PointEncode.ARM64.borrow (encodeBase base) entered) (scope profile base s) := by
+  obtain ⟨subframe, temp, result⟩ := encodeRegions args stack destination
   have writes (p : Word) (h : (PointEncode.ARM64.borrow (encodeBase base) entered).exclusive p) :
       (scope profile base s).exclusive p := by
     change (PointEncode.ARM64.stackRegion entered).Contains p ∨ (PointEncode.ARM64.outputRegion entered).Contains p at h
