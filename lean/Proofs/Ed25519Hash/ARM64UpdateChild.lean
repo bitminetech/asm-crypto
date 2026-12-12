@@ -126,13 +126,16 @@ noncomputable def updateView (base : Word) (s : Arm64.State) (extent : Nat) :=
 theorem updateView_scope (base : Word) (s : Arm64.State) (extent : Nat) :
     updateScope base (updateView base s extent) extent = updateScope base s extent := rfl
 
-theorem updateView_input (base : Word) (s : Arm64.State) (extent : Nat) :
-    readInput (updateView base s extent).mem (s.readReg64 .x0) = readInput s.mem (s.readReg64 .x0) := by
-  have read64 : (updateView base s extent).mem.read64 (s.readReg64 .x0 + 64#64) =
-      s.mem.read64 (s.readReg64 .x0 + 64#64) := restricted_read64 _ _ _
-  change Arm64.Memory.read64 (restrictMem (updateScope base s extent) s.mem) (s.readReg64 .x0 + 64#64) = _ at read64
-  simp only [readInput, updateView, Arm64.State.setMem, Crypto.ChaCha20.readBytes, restricted_read8]
+theorem restrictedInput (scope : BorrowScope) (mem : Arm64.Memory) (ctx : Word) :
+    readInput (restrictMem scope mem) ctx = readInput mem ctx := by
+  have read64 : Arm64.Memory.read64 (restrictMem scope mem) (ctx + 64#64) = mem.read64 (ctx + 64#64) :=
+    restricted_read64 _ _ _
+  simp only [readInput, Crypto.ChaCha20.readBytes, restricted_read8]
   rw [read64]
+
+theorem updateView_input (base : Word) (s : Arm64.State) (extent : Nat) :
+    readInput (updateView base s extent).mem (s.readReg64 .x0) = readInput s.mem (s.readReg64 .x0) :=
+  restrictedInput _ _ _
 
 set_option maxRecDepth 12000 in
 theorem restrictUpdateMemory {base : Word} {s : Arm64.State} {message : ByteList} {extent : Nat}
