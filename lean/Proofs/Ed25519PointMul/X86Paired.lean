@@ -83,29 +83,51 @@ private theorem pairedLoop {base : Val} {c d : Call base} (same : SamePublic c d
     (pathS : NativePath base c.borrowed c.cpu past s)
     (pathT : NativePath base d.borrowed d.cpu past t)
     (cursorS : LoopBoundary c s remaining) (cursorT : LoopBoundary d t remaining)
-    (validS : WellFormed (pointAt s (accumulatorRegion c.cpu).base))
-    (validT : WellFormed (pointAt t (accumulatorRegion d.cpu).base))
-    (rightS : WellFormed (pointAt s (snapshot c.cpu).base))
-    (rightT : WellFormed (pointAt t (snapshot d.cpu).base)) :
+    (snapshotS : pointAt s (snapshot c.cpu).base = pointAt c.cpu (inputRegion c.cpu).base)
+    (snapshotT : pointAt t (snapshot d.cpu).base = pointAt d.cpu (inputRegion d.cpu).base)
+    (refineS : Prefix (scalarAt c.cpu (scalarRegion c.cpu).base) (pointAt c.cpu (inputRegion c.cpu).base)
+      (pointAt s (accumulatorRegion c.cpu).base) c.inputValid (256 - remaining))
+    (refineT : Prefix (scalarAt d.cpu (scalarRegion d.cpu).base) (pointAt d.cpu (inputRegion d.cpu).base)
+      (pointAt t (accumulatorRegion d.cpu).base) d.inputValid (256 - remaining)) :
     ∃ s' t' events, NativePath base c.borrowed s events s' ∧ NativePath base d.borrowed t events t' ∧
-      LoopBoundary c s' 0 ∧ LoopBoundary d t' 0 ∧
+      events.length ≤ 3432 * remaining ∧ LoopBoundary c s' 0 ∧ LoopBoundary d t' 0 ∧
       (∀ p, ¬(roundScratch c.cpu).Contains p → s'.mem.read p = s.mem.read p) ∧
       (∀ p, ¬(roundScratch d.cpu).Contains p → t'.mem.read p = t.mem.read p) ∧
-      WellFormed (pointAt s' (accumulatorRegion c.cpu).base) ∧
-      WellFormed (pointAt t' (accumulatorRegion d.cpu).base) := by
+      Result (scalarAt c.cpu (scalarRegion c.cpu).base) (pointAt c.cpu (inputRegion c.cpu).base)
+        (pointAt s' (accumulatorRegion c.cpu).base) c.inputValid ∧
+      Result (scalarAt d.cpu (scalarRegion d.cpu).base) (pointAt d.cpu (inputRegion d.cpu).base)
+        (pointAt t' (accumulatorRegion d.cpu).base) d.inputValid := by
   induction remaining generalizing s t past with
-  | zero => exact ⟨s, t, [], .nil _, .nil _, cursorS, cursorT, fun _ _ => rfl, fun _ _ => rfl, validS, validT⟩
+  | zero =>
+    exact ⟨s, t, [], .nil _, .nil _, by simp, cursorS, cursorT, fun _ _ => rfl, fun _ _ => rfl,
+      prefix_complete refineS, prefix_complete refineT⟩
   | succ n ih =>
     have fits : n < 256 := by omega
-    obtain ⟨m, u, first, firstS, firstT, endS, endT, validMS, validMT⟩ := pairedRound same
-      pathS pathT ⟨n, fits⟩ (roundReady fits cursorS) (roundReady fits cursorT) validS validT rightS rightT
-    have rightMS : WellFormed (pointAt m (snapshot c.cpu).base) := (roundKeepsSnapshot c endS.frame).symm ▸ rightS
-    have rightMT : WellFormed (pointAt u (snapshot d.cpu).base) := (roundKeepsSnapshot d endT.frame).symm ▸ rightT
-    obtain ⟨s', t', later, restS, restT, lastS, lastT, frameS, frameT, formS, formT⟩ := ih (by omega)
+    obtain ⟨m, u, first, firstS, firstT, count, endS, endT, valueS, valueT⟩ := pairedRoundExact same
+      pathS pathT ⟨n, fits⟩ (roundReady fits cursorS) (roundReady fits cursorT) refineS.1 refineT.1
+      (snapshotS.symm ▸ c.inputValid) (snapshotT.symm ▸ d.inputValid)
+    have nextValue {q : Call base} {before after : Cpu} (run : NativePath base q.borrowed q.cpu past before)
+        (snap : pointAt before (snapshot q.cpu).base = pointAt q.cpu (inputRegion q.cpu).base)
+        (previous : Prefix (scalarAt q.cpu (scalarRegion q.cpu).base) (pointAt q.cpu (inputRegion q.cpu).base)
+          (pointAt before (accumulatorRegion q.cpu).base) q.inputValid (256 - (n+1)))
+        (value : RoundValue q before after ⟨n, fits⟩) :
+        Prefix (scalarAt q.cpu (scalarRegion q.cpu).base) (pointAt q.cpu (inputRegion q.cpu).base)
+          (pointAt after (accumulatorRegion q.cpu).base) q.inputValid (256 - n) := by
+      obtain ⟨doubled, added, mathD, mathA, picked⟩ := value.exactValue
+      rw [snap] at mathA
+      rw [scalarPreserved q run] at picked
+      have next := prefix_next (show 256 - (n+1) < 256 by omega) previous mathD mathA
+      have indexShape : 255 - (256 - (n+1)) = n := by omega
+      have processed : 256 - (n+1) + 1 = 256 - n := by omega
+      rwa [indexShape, processed, ← picked] at next
+    obtain ⟨s', t', later, restS, restT, laterCount, lastS, lastT, frameS, frameT, formS, formT⟩ := ih (by omega)
       (pathS.append firstS) (pathT.append firstT) (roundFinish fits endS) (roundFinish fits endT)
-      validMS validMT rightMS rightMT
-    exact ⟨s', t', first ++ later, firstS.append restS, firstT.append restT, lastS, lastT,
+      ((roundKeepsSnapshot c endS.frame).trans snapshotS) ((roundKeepsSnapshot d endT.frame).trans snapshotT)
+      (nextValue pathS snapshotS refineS valueS) (nextValue pathT snapshotT refineT valueT)
+    refine ⟨s', t', first ++ later, firstS.append restS, firstT.append restT, ?_, lastS, lastT,
       fun p h => (frameS p h).trans (endS.frame p h), fun p h => (frameT p h).trans (endT.frame p h), formS, formT⟩
+    rw [List.length_append, Nat.mul_succ]
+    omega
 
 structure PairedBoundary {base : Val} (c : Call base) (out : Cpu) : Prop where
   pc : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
@@ -114,9 +136,17 @@ structure PairedBoundary {base : Val} (c : Call base) (out : Cpu) : Prop where
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
   point : WellFormed (pointAt out (outputRegion c.cpu).base)
 
-theorem serialPairedBoundary {base : Val} {c d : Call base} (same : SamePublic c d) :
+private theorem serialResult_ofBoundary {base : Val} {c : Call base} {s t : Cpu} {events : List Event}
+    (path : NativePath base c.borrowed c.cpu events t) (abi : ReturnBoundary c.cpu s t)
+    (result : Result (scalarAt c.cpu (scalarRegion c.cpu).base) (pointAt c.cpu (inputRegion c.cpu).base)
+      (pointAt t (outputRegion c.cpu).base) c.inputValid) : SerialResult c t :=
+  ⟨result, abi.pc, abi.live, abi.stack, abi.status, abi.saved, path.platform,
+    fun p _ stable => path.keepsNonWritable p (fun h => stable h.2)⟩
+
+set_option maxHeartbeats 4000000 in
+theorem serialPairedResult {base : Val} {c d : Call base} (same : SamePublic c d) :
     ∃ s t events, NativePath base c.borrowed c.cpu events s ∧ NativePath base d.borrowed d.cpu events t ∧
-      PairedBoundary c s ∧ PairedBoundary d t := by
+      events.length ≤ 878691 ∧ SerialResult c s ∧ SerialResult d t := by
   have a := startReplay c
   have b := startReplay d
   have enterEq := entryPublic same
@@ -126,16 +156,23 @@ theorem serialPairedBoundary {base : Val} {c d : Call base} (same : SamePublic c
     ⟨a.inputs.pc, a.inputs.sp, a.inputs.live, fun _ => a.inputs.idx, a.inputs.scalar, a.inputs.dest⟩
   have cursorB : LoopBoundary d (mulEntered d.cpu) 256 :=
     ⟨b.inputs.pc, b.inputs.sp, b.inputs.live, fun _ => b.inputs.idx, b.inputs.scalar, b.inputs.dest⟩
-  obtain ⟨s, t, rounds, loopA, loopB, endA, endB, frameA, frameB, formA, formB⟩ := pairedLoop same 256 (by decide)
-    a.path pathB cursorA cursorB (a.zero.symm ▸ neutralValid) (b.zero.symm ▸ neutralValid)
-    (a.snapshot.symm ▸ c.inputValid) (b.snapshot.symm ▸ d.inputValid)
+  have firstC : Prefix (scalarAt c.cpu (scalarRegion c.cpu).base) (pointAt c.cpu (inputRegion c.cpu).base)
+      (pointAt (mulEntered c.cpu) (accumulatorRegion c.cpu).base) c.inputValid 0 := by
+    rw [a.zero]
+    exact prefix_initial c.inputValid neutralValid neutralAffine
+  have firstD : Prefix (scalarAt d.cpu (scalarRegion d.cpu).base) (pointAt d.cpu (inputRegion d.cpu).base)
+      (pointAt (mulEntered d.cpu) (accumulatorRegion d.cpu).base) d.inputValid 0 := by
+    rw [b.zero]
+    exact prefix_initial d.inputValid neutralValid neutralAffine
+  obtain ⟨s, t, rounds, loopA, loopB, roundsCount, endA, endB, frameA, frameB, formA, formB⟩ :=
+    pairedLoop same 256 (by decide) a.path pathB cursorA cursorB a.snapshot b.snapshot firstC firstD
   let pathA := a.path.append loopA
   let pathB := pathB.append loopB
   obtain ⟨u, outputA⟩ := outputReplay c pathA endA
   obtain ⟨v, outputB⟩ := outputReplay d pathB endB
   have tailA := returnTail c pathA frameA outputA
   have tailB := returnTail d pathB frameB outputB
-  obtain ⟨retA, backA, _, traceA⟩ := returnTrace tailA
+  obtain ⟨retA, backA, retCount, traceA⟩ := returnTrace tailA
   obtain ⟨retB, backB, _, traceB⟩ := returnTrace tailB
   have link := tailA.pc.trans tailB.pc.symm
   have stack := tailA.stack.trans ((congrArg (· - 440#64) same.stack).trans tailB.stack.symm)
@@ -147,16 +184,49 @@ theorem serialPairedBoundary {base : Val} {c d : Call base} (same : SamePublic c
   rw [← copy, ← back] at allB
   have abiA := tailA.effect
   have abiB := tailB.effect
-  have valueA : WellFormed (pointAt (returned u) (outputRegion c.cpu).base) := by
-    rw [show pointAt (returned u) (outputRegion c.cpu).base = pointAt u (outputRegion c.cpu).base by
-      unfold pointAt; rw [abiA.memory], outputA.bytes]
+  have outputEqA : pointAt (returned u) (outputRegion c.cpu).base = pointAt s (accumulatorRegion c.cpu).base := by
+    have retained : pointAt (returned u) (outputRegion c.cpu).base = pointAt u (outputRegion c.cpu).base := by
+      unfold pointAt
+      rw [abiA.memory]
+    exact retained.trans outputA.bytes
+  have outputEqB : pointAt (returned v) (outputRegion d.cpu).base = pointAt t (accumulatorRegion d.cpu).base := by
+    have retained : pointAt (returned v) (outputRegion d.cpu).base = pointAt v (outputRegion d.cpu).base := by
+      unfold pointAt
+      rw [abiB.memory]
+    exact retained.trans outputB.bytes
+  have exactA : Result (scalarAt c.cpu (scalarRegion c.cpu).base) (pointAt c.cpu (inputRegion c.cpu).base)
+      (pointAt (returned u) (outputRegion c.cpu).base) c.inputValid := by
+    rw [outputEqA]
     exact formA
-  have valueB : WellFormed (pointAt (returned v) (outputRegion d.cpu).base) := by
-    rw [show pointAt (returned v) (outputRegion d.cpu).base = pointAt v (outputRegion d.cpu).base by
-      unfold pointAt; rw [abiB.memory], outputB.bytes]
+  have exactB : Result (scalarAt d.cpu (scalarRegion d.cpu).base) (pointAt d.cpu (inputRegion d.cpu).base)
+      (pointAt (returned v) (outputRegion d.cpu).base) d.inputValid := by
+    rw [outputEqB]
     exact formB
-  exact ⟨_, _, _, pathA.append (outputA.path.append backA), allB,
-    ⟨abiA.pc, abiA.live, abiA.stack, abiA.saved, valueA⟩, ⟨abiB.pc, abiB.live, abiB.stack, abiB.saved, valueB⟩⟩
+  let events := (entryEvents c.cpu ++ rounds) ++
+    (outputEvents base (s.regs.get .rsp) (s.regs.get .rbx) ++ retA)
+  have allA : NativePath base c.borrowed c.cpu events (returned u) :=
+    pathA.append (outputA.path.append backA)
+  have allB' : NativePath base d.borrowed d.cpu events (returned v) := allB
+  have outCount : (outputEvents base (s.regs.get .rsp) (s.regs.get .rbx)).length = 33 := by
+    rw [outputEvents, List.length_append, copyEvents_count]
+    rfl
+  have count : events.length ≤ 878691 := by
+    have startCount : (entryEvents c.cpu).length = 58 := a.count
+    dsimp only [events]
+    rw [List.length_append, List.length_append, List.length_append, startCount, outCount, retCount]
+    omega
+  exact ⟨returned u, returned v, events, allA, allB', count,
+    serialResult_ofBoundary allA abiA exactA, serialResult_ofBoundary allB' abiB exactB⟩
+
+theorem serialPairedBoundary {base : Val} {c d : Call base} (same : SamePublic c d) :
+    ∃ s t events, NativePath base c.borrowed c.cpu events s ∧ NativePath base d.borrowed d.cpu events t ∧
+      PairedBoundary c s ∧ PairedBoundary d t := by
+  obtain ⟨s, t, events, left, right, _, resultS, resultT⟩ := serialPairedResult same
+  exact ⟨s, t, events, left, right,
+    ⟨resultS.pc, resultS.live, resultS.stack, resultS.saved, (by obtain ⟨good, _⟩ := resultS.result; exact good)⟩,
+    ⟨resultT.pc, resultT.live, resultT.stack, resultT.saved, (by obtain ⟨good, _⟩ := resultT.result; exact good)⟩⟩
+
+#print axioms serialPairedResult
 
 theorem serialPaired {base : Val} {c d : Call base} (same : SamePublic c d) :
     ∃ s t events, NativePath base c.borrowed c.cpu events s ∧ NativePath base d.borrowed d.cpu events t := by

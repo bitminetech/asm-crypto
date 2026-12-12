@@ -52,6 +52,18 @@ private theorem roundRight {base : Val} {c : Call base} {s u d v : Cpu} {ed ea :
   have output := roundOutside c (off := 848) (bytes := 128) (by decide) (by decide) p outside
   exact (setupA.keeps resultD.stack p link).trans ((resultD.frame p scratch output).trans (setupD.keeps idx p link))
 
+structure RoundValue {base : Val} (c : Call base) (s t : Cpu) (i : Fin 256) : Prop where
+  valid : WellFormed (pointAt t (accumulatorRegion c.cpu).base)
+  exactValue : ∃ doubled added,
+    (Crypto.Ed25519.PointEncode.fields doubled).point =
+      Crypto.Ed25519.PublicKey.double (Crypto.Ed25519.PointEncode.fields
+        (pointAt s (accumulatorRegion c.cpu).base)).point ∧
+    (Crypto.Ed25519.PointEncode.fields added).point =
+      Crypto.Ed25519.PublicKey.add (Crypto.Ed25519.PointEncode.fields doubled).point
+        (Crypto.Ed25519.PointEncode.fields (pointAt s (snapshot c.cpu).base)).point ∧
+    pointAt t (accumulatorRegion c.cpu).base =
+      if ScalarBit (scalarAt s (scalarRegion c.cpu).base) i.val then added else doubled
+
 private theorem finishPairedRound {base : Val} {c : Call base} {s u d v a : Cpu}
     {dispatchD dispatchA evA past : List Event} (i : Fin 256) (input : RoundInputs c s i)
     (setupD : Dispatch base .double c.borrowed s u dispatchD)
@@ -60,7 +72,7 @@ private theorem finishPairedRound {base : Val} {c : Call base} {s u d v a : Cpu}
     (prefixA : NativePath base c.borrowed c.cpu past v)
     (retA : NativePath base c.borrowed v evA a) :
     ∃ t, NativePath base c.borrowed a (suffixEvents base (scalarAddress a) (a.regs.get .rsp)) t ∧
-      RoundResult c s t i ∧ WellFormed (pointAt t (accumulatorRegion c.cpu).base) := by
+      RoundResult c s t i ∧ RoundValue c s t i := by
   have saved (j : Fin 6) : a.regs.get (savedReg j) = s.regs.get (savedReg j) :=
     (resultA.saved j).trans ((setupA.saved j).trans ((resultD.saved j).trans (setupD.saved j)))
   have aScalar : a.regs.get .rbp = (scalarRegion c.cpu).base := (saved ⟨1, by decide⟩).trans input.scalar
@@ -95,14 +107,30 @@ private theorem finishPairedRound {base : Val} {c : Call base} {s u d v a : Cpu}
     ⟨step.pc, step.stack, step.live, step.counter, step.scalar.trans aScalar, step.destination.trans aDest,
       fun p hp => (step.frame p (roundOutside c (off := 720) (bytes := 128) (by decide) (by decide) p hp)).trans (aFrame p hp)⟩
 
-  refine ⟨t, suffix, final, ?_⟩
-  rw [step.acc]
-  split
-  · exact resultA.valid
-  · rw [keptDouble]
-    exact resultD.valid
+  refine ⟨t, suffix, final, ⟨?_, ?_⟩⟩
+  · rw [step.acc]
+    split
+    · exact resultA.valid
+    · rw [keptDouble]
+      exact resultD.valid
+  · have uIn : pointAt u (accumulatorRegion c.cpu).base = pointAt s (accumulatorRegion c.cpu).base := by
+      apply pointAt_congr (accumulatorValid c) rfl
+      intro p hp
+      exact setupD.keeps input.sp p (fun hit =>
+        c.sliceApart (by decide) (by decide) (by decide) (by decide) (by decide) p ⟨hit, hp⟩)
+    have vIn : pointAt v (doubledRegion c.cpu).base = pointAt d (doubledRegion c.cpu).base := by
+      apply pointAt_congr (doubledValid c) rfl
+      intro p hp
+      exact setupA.keeps resultD.stack p (fun hit =>
+        c.sliceApart (by decide) (by decide) (by decide) (by decide) (by decide) p ⟨hit, hp⟩)
+    refine ⟨pointAt d (doubledRegion c.cpu).base, pointAt a (accumulatorRegion c.cpu).base, ?_, ?_, ?_⟩
+    · rw [← uIn]
+      exact resultD.coordinates
+    · rw [← vIn, ← roundRight input.sp setupD resultD setupA]
+      exact resultA.coordinates
+    · rw [step.acc, scalarSelected_eq a i aIndex, aScalar, scalarBytes, keptDouble]
 
-theorem pairedRound {base : Val} {c e : Call base} (same : SamePublic c e)
+theorem pairedRoundExact {base : Val} {c e : Call base} (same : SamePublic c e)
     {s t : Cpu} {past : List Event}
     (prefixS : NativePath base c.borrowed c.cpu past s)
     (prefixT : NativePath base e.borrowed e.cpu past t) (i : Fin 256)
@@ -112,8 +140,8 @@ theorem pairedRound {base : Val} {c e : Call base} (same : SamePublic c e)
     (rightS : WellFormed (pointAt s (snapshot c.cpu).base))
     (rightT : WellFormed (pointAt t (snapshot e.cpu).base)) :
     ∃ s' t' events, NativePath base c.borrowed s events s' ∧ NativePath base e.borrowed t events t' ∧
-      RoundResult c s s' i ∧ RoundResult e t t' i ∧ WellFormed (pointAt s' (accumulatorRegion c.cpu).base) ∧
-      WellFormed (pointAt t' (accumulatorRegion e.cpu).base) := by
+      events.length ≤ 3432 ∧ RoundResult c s s' i ∧ RoundResult e t t' i ∧
+      RoundValue c s s' i ∧ RoundValue e t t' i := by
   obtain ⟨uS, setupEventsS, setupDS⟩ :=
     dispatch c .double s (c.keepsText prefixS c.text) inputS.pc inputS.live inputS.sp
   let pathDS := prefixS.append setupDS.path
@@ -152,7 +180,7 @@ theorem pairedRound {base : Val} {c e : Call base} (same : SamePublic c e)
       rw [layoutDS.doubleOut, layoutDT.doubleOut]
       simp [Child.output, slice, stackRegion, same.stack]
     · exact setupDS.returnWord.trans setupDT.returnWord.symm
-  obtain ⟨dS, dT, evD, childDS, childDT, _, rawDS, rawDT⟩ :=
+  obtain ⟨dS, dT, evD, childDS, childDT, countD, rawDS, rawDT⟩ :=
     PointDouble.X86_64.pairedResult publicD callDS.scoped callDT.scoped
   have ⟨retDS, resultDS⟩ := transportDouble c setupDS pathDS layoutDS validDS childDS rawDS
   let ranDS := pathDS.append retDS
@@ -204,7 +232,7 @@ theorem pairedRound {base : Val} {c e : Call base} (same : SamePublic c e)
       rw [layoutAS.addOut, layoutAT.addOut]
       simp [Child.output, slice, stackRegion, same.stack]
     · exact setupAS.returnWord.trans setupAT.returnWord.symm
-  obtain ⟨aS, aT, evA, childAS, childAT, _, rawAS, rawAT⟩ :=
+  obtain ⟨aS, aT, evA, childAS, childAT, countA, rawAS, rawAT⟩ :=
     PointAdd.X86_64.pairedResult publicA callAS.scoped callAT.scoped
   have ⟨retAS, resultAS⟩ := transportAdd c setupAS pathAS layoutAS validAS rightAS childAS rawAS
   have ⟨retAT, resultAT⟩ := transportAdd e setupAT pathAT layoutAT validAT rightAT childAT rawAT
@@ -220,8 +248,29 @@ theorem pairedRound {base : Val} {c e : Call base} (same : SamePublic c e)
       suffixEvents base (scalarAddress aT) (aT.regs.get .rsp) := by rw [address, sp]
   have path := setupDT.path.append (retDT.append (setupAT.path.append (retAT.append ft)))
   rw [← startEvents, ← nextEvents, ← back] at path
-  exact ⟨s', t', _, setupDS.path.append (retDS.append (setupAS.path.append (retAS.append fs))),
-    path, rs, rt, vs, vt⟩
+  refine ⟨s', t', _, setupDS.path.append (retDS.append (setupAS.path.append (retAS.append fs))),
+    path, ?_, rs, rt, vs, vt⟩
+  simp only [List.length_append, setupDS.count, setupAS.count, suffixEvents_count]
+  change 2 + 1 + (evD.length + (3 + 1 + (evA.length + 155))) ≤ 3432
+  omega
+
+theorem pairedRound {base : Val} {c e : Call base} (same : SamePublic c e)
+    {s t : Cpu} {past : List Event}
+    (prefixS : NativePath base c.borrowed c.cpu past s)
+    (prefixT : NativePath base e.borrowed e.cpu past t) (i : Fin 256)
+    (inputS : RoundInputs c s i) (inputT : RoundInputs e t i)
+    (validS : WellFormed (pointAt s (accumulatorRegion c.cpu).base))
+    (validT : WellFormed (pointAt t (accumulatorRegion e.cpu).base))
+    (rightS : WellFormed (pointAt s (snapshot c.cpu).base))
+    (rightT : WellFormed (pointAt t (snapshot e.cpu).base)) :
+    ∃ s' t' events, NativePath base c.borrowed s events s' ∧ NativePath base e.borrowed t events t' ∧
+      RoundResult c s s' i ∧ RoundResult e t t' i ∧ WellFormed (pointAt s' (accumulatorRegion c.cpu).base) ∧
+      WellFormed (pointAt t' (accumulatorRegion e.cpu).base) := by
+  obtain ⟨s', t', events, left, right, _, ranL, ranR, resultL, resultR⟩ :=
+    pairedRoundExact same prefixS prefixT i inputS inputT validS validT rightS rightT
+  exact ⟨s', t', events, left, right, ranL, ranR, resultL.valid, resultR.valid⟩
+
+#print axioms pairedRoundExact
 
 #print axioms pairedRound
 
