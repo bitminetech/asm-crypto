@@ -154,7 +154,8 @@ theorem HashCall.handoff (site : HashCall) (profile : LinkProfile) (base : BitVe
       (site.enter profile s).status = .Running ∧
       (site.enter profile s).readReg64 .lr = base + BitVec.ofNat 64 site.offset + 4#64 ∧
       (site.enter profile s).readReg64 .x0 = s.sp ∧
-      (site.enter profile s).readReg64 .x1 = site.secondArgument s := by
+      (site.enter profile s).readReg64 .x1 = site.secondArgument s ∧
+      events.length = site.arguments.length + 1 := by
   let args := runDecoded site.arguments s
   have effect := site.arguments_effect s base pc
   have branch := site.branch_effect profile base args effect.1
@@ -164,7 +165,7 @@ theorem HashCall.handoff (site : HashCall) (profile : LinkProfile) (base : BitVe
     branch.2.2.2.1.trans effect.2.2.2.1, branch.2.2.1.trans (effect.2.2.1.trans live),
     branch.2.2.2.2.1.trans (congrArg (· + 4#64) effect.1),
     branch.2.2.2.2.2.1.trans effect.2.2.2.2.1,
-    branch.2.2.2.2.2.2.trans effect.2.2.2.2.2⟩
+    branch.2.2.2.2.2.2.trans effect.2.2.2.2.2, by simp⟩
 
 theorem HashCall.handoff_matched (site : HashCall) (profile : LinkProfile) (base : BitVec 64)
     (s t : State) (pcS : s.pc = base + BitVec.ofNat 64 site.argumentOffset)

@@ -9,6 +9,17 @@ open Crypto.Reference
 def initial : SHA512Final.Input :=
   ⟨SHA512Block.initial, 0#64, #v[]⟩
 
+theorem input_eq_of_components (a b : SHA512Final.Input) (chain : a.chain = b.chain)
+    (count : a.count = b.count) (tail : a.tail.toArray = b.tail.toArray) : a = b := by
+  cases a with
+  | mk ac an atail =>
+    cases b with
+    | mk bc bn btail =>
+      dsimp at chain count tail
+      subst bc bn
+      cases Vector.toArray_inj.mp tail
+      rfl
+
 theorem prefix_update_count (prefixBytes : Array UInt8)
     (fit : initial.count.toNat + prefixBytes.size < 2 ^ 64) :
     (SHA512Update.update initial prefixBytes fit).2.count.toNat = prefixBytes.size := by

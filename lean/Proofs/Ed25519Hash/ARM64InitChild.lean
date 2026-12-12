@@ -9,7 +9,7 @@ open Arm64 Crypto.Baseline
 open Crypto.SHA512.ARM64 (Invocation initImage buffer pool outputWord Operands armRun arm_effect arm_frame)
 open Crypto.ARM64.Imported (caller_region_read caller_region_write caller_region_contains_offset caller_outside_delta)
 open Crypto.Ed25519.PublicKey.ARM64 (LinkedReplay linkedInstruction)
-open Crypto.HMACSHA256 (stackRegion stackRegion_valid regionSlice regionSlice_valid regionSlice_inside)
+open Crypto.HMACSHA256 (EncodedByteList stackRegion stackRegion_valid regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
 open Crypto.HMACSHA256.ARM64 (writeWords writeWords_byte writeWords_outside writeWords_word)
 open Crypto.Poly1305.ARM64 (fragment_replay)
 open Crypto.SHA512Update.ARM64 (readInput StateMatches)
@@ -179,6 +179,15 @@ noncomputable def admitInit (profile : LinkProfile) (base : Address) (s : State)
     rw [show child.mem = (copied s words).mem from initEntryMem profile s words]
     exact (Crypto.ARM64.Imported.read8_of_cell p same).trans (sha.ivBytes i)
 
+theorem initFrame {base : Address} (c : Invocation base) (p : Address)
+    (outside : ¬(Crypto.SHA512.ARM64.writtenRegion c.cpu).Contains p) :
+    (armRun c.cpu).mem.cells p = c.cpu.mem.cells p := by
+  rw [(arm_effect c.cpu (init_operands c)).1]
+  apply writeWords_outside
+  have bounded := regionSlice_valid _ 0 72 c.stateExtent (by change 0 + 72 ≤ 200; decide)
+  have apart := caller_outside_delta (Crypto.SHA512.ARM64.writtenRegion c.cpu) bounded p outside
+  simpa [Crypto.SHA512.ARM64.writtenRegion, Crypto.SHA512.ARM64.stateRegion, regionSlice] using apart
+
 theorem openingThroughInit (profile : LinkProfile) (base : Address) (s : State) (words : Nat)
     (m : OpeningMemory s words) (sha : InitLinkMemory profile base s)
     (pc : s.pc = base) (loaded : (linkedProgram profile base).CodeLoaded s.mem) (live : s.status = .Running) :
@@ -186,15 +195,48 @@ theorem openingThroughInit (profile : LinkProfile) (base : Address) (s : State) 
     let out := armRun child
     ∃ events, LinkedReplay s events out ∧ events.length = 26 + 4 * words ∧
       StateMatches out.mem out.sp initial ∧ out.pc = base + 72#64 ∧ out.sp = s.sp - 336#64 ∧
-      out.readReg64 .x19 = s.readReg64 .x3 ∧ out.readReg64 .x20 = s.readReg64 .x2 ∧ out.status = .Running := by
+      out.readReg64 .x19 = s.readReg64 .x3 ∧ out.readReg64 .x20 = s.readReg64 .x2 ∧ out.status = .Running ∧
+      (∀ p, ¬(openingFrame s).Contains p → out.mem.cells p = s.mem.cells p) ∧
+      (∀ bytes : ByteArray, bytes.size = 8 * words →
+        (∀ i : Fin bytes.size, s.mem.read8 (s.readReg64 .x0 + BitVec.ofNat 64 i.val) = bytes[i.val]!.toBitVec) →
+        EncodedByteList out.mem (descriptorAddress s) (prefixDescriptor bytes)) := by
   obtain ⟨openingEvents, ready, view, count⟩ := opening profile base s words (m.grants s words) pc loaded live
   let c := admitInit profile base s words m sha ready view
   obtain ⟨events, run, elapsed, state, back, sp, running, x19, x20⟩ := initChild c
   change StateMatches (armRun (initEntry profile s words)).mem (buffer (initEntry profile s words)) initial at state
   rw [show buffer (initEntry profile s words) = (initEntry profile s words).sp from view.context,
       ← show (armRun (initEntry profile s words)).sp = (initEntry profile s words).sp from sp] at state
-  exact ⟨openingEvents ++ events, ready.append run,
+  have valid := stackRegion_valid _ _ m.space
+  have written : Crypto.SHA512.ARM64.writtenRegion c.cpu = regionSlice (openingFrame s) 752 72 := by
+    change (⟨(initEntry profile s words).readReg64 .x0 + 0#64, 72⟩ : Region) = _
+    rw [view.context, view.sp, BitVec.add_zero]
+    exact (Crypto.HMACSHA256.stackRegion_slice s.sp 1088 752 72 (by decide)).symm
+  refine ⟨openingEvents ++ events, ready.append run,
     by rw [List.length_append, count, elapsed]; omega,
-    state, back.trans view.lr, sp.trans view.sp, x19.trans view.digest, x20.trans view.message, running⟩
+    state, back.trans view.lr, sp.trans view.sp, x19.trans view.digest, x20.trans view.message, running, ?_, ?_⟩
+  · intro p outside
+    have same := initFrame c p (fun hit => outside
+      (regionSlice_inside _ _ _ valid (by decide : 752 + 72 ≤ 1088) p (written ▸ hit)))
+    change _ = (initEntry profile s words).mem.cells p at same
+    rw [initEntryMem] at same
+    exact same.trans (copied_outside s words m p outside)
+  · intro bytes width payload
+    have encoded := copied_descriptor s words m bytes width payload
+    have dr : (⟨descriptorAddress s, 88⟩ : Region) = regionSlice (openingFrame s) 960 88 := by
+      change (⟨s.sp - 336#64 + 208#64, 88⟩ : Region) = ⟨s.sp - 1088#64 + 960#64, 88⟩
+      exact congrArg (fun a => (⟨a, 88⟩ : Region)) (by bv_omega)
+    have dValid : (⟨descriptorAddress s, 88⟩ : Region).Valid :=
+      dr.symm ▸ regionSlice_valid _ _ _ valid (by decide : 960 + 88 ≤ 1088)
+    have layout : (prefixDescriptor bytes).WellFormed := by
+      apply prefixDescriptor_layout
+      rcases m.length with h | h
+      · exact .inl (width.trans (by rw [h]))
+      · exact .inr (width.trans (by rw [h]))
+    apply encoded.preserved layout (extent := 88) (by change 88 ≤ 88; decide) dValid
+    intro p hit
+    have same := initFrame c p (fun write =>
+      regionSlices_disjoint _ 752 72 960 88 valid (by decide) (by decide : 960 + 88 ≤ 1088) p ⟨written ▸ write, dr ▸ hit⟩)
+    change _ = (initEntry profile s words).mem.cells p at same
+    rwa [initEntryMem] at same
 
 end Crypto.Ed25519.Hash.ARM64
