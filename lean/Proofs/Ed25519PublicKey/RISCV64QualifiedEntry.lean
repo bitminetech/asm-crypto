@@ -3,6 +3,7 @@ import Proofs.Poly1305.RISCV64CallerFrame
 
 namespace Crypto.Ed25519.PublicKey.RISCV64.Qualified
 
+open Crypto.RISCV64 (CPU Instruction)
 open Crypto.Poly1305.RISCV64
 
 def entryImage := EntryImage.RISCV64.instructions
@@ -33,5 +34,32 @@ theorem entry_decodes :
     mulImage.mapM decodeChunk = some mulCode ∧
     encodeImage.mapM decodeChunk = some encodeCode ∧
     returnImage.mapM decodeChunk = some returnCode := by decide +kernel
+
+
+theorem expandArguments (s : CPU) :
+    let out := execute expandCode s
+    out.reg 10#5 = s.reg 10#5 ∧ out.reg 11#5 = s.reg 2#5 ∧
+      out.reg 8#5 = s.reg 11#5 ∧ out.pc = s.pc + 852#64 ∧
+      out.reg 1#5 = s.pc + 10#64 ∧ out.mem = s.mem := by
+  simp (config := {decide := true}) [execute, expandCode, scalar, Op.step,
+    Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+    Instruction.step, CPU.reg, CPU.put, CPU.advance, BitVec.add_assoc]
+
+theorem multiplyArguments (s : CPU) :
+    let out := execute mulCode s
+    out.reg 10#5 = s.reg 2#5 ∧ out.reg 11#5 = s.pc + 6410#64 ∧
+      out.reg 12#5 = s.reg 2#5 + 64#64 ∧ out.pc = s.pc + 2714#64 ∧
+      out.reg 1#5 = s.pc + 16#64 ∧ out.mem = s.mem := by
+  simp (config := {decide := true}) [execute, mulCode, scalar, Op.step,
+    Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+    Instruction.step, CPU.reg, CPU.put, CPU.advance, BitVec.add_assoc]
+
+theorem encodeArguments (s : CPU) :
+    let out := execute encodeCode s
+    out.reg 10#5 = s.reg 2#5 + 64#64 ∧ out.reg 11#5 = s.reg 8#5 ∧
+      out.pc = s.pc + 3898#64 ∧ out.reg 1#5 = s.pc + 8#64 ∧ out.mem = s.mem := by
+  simp (config := {decide := true}) [execute, encodeCode, scalar, Op.step,
+    Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
+    Instruction.step, CPU.reg, CPU.put, CPU.advance, BitVec.add_assoc]
 
 end Crypto.Ed25519.PublicKey.RISCV64.Qualified
