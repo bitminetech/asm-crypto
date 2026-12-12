@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_arm64_artifacts import require
 from check_bls_fp_neg_linked_images import chunks, elf_executable_bytes, relocs_at
 import check_x25519_add_linked_images as native
+from check_kzg_fr_pow_linked_images import call_target
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "lean/Models/KzgBitReversalImage.lean"
@@ -81,6 +82,99 @@ def resolve_object(path, isa, entry, operations, nm, objdump, section):
     return b"".join(sites.values())
 
 
+# A dynamic order is saved in the caller's function frame.
+CALLERS = {
+    "crypto_kzg_fft": (None, 32),
+    "crypto_kzg_eval_to_coeff": (4096, 32),
+    "crypto_kzg_extended_cells": (8192, 32),
+    "crypto_kzg_domain": (4096, 32),
+    "crypto_kzg_g1_fft": (None, 144),
+    "crypto_kzg_fk20": (128, 144),
+    "crypto_kzg_interpolate": (64, 32),
+    "crypto_kzg_verify_cell_kzg_proof_batch": (8192, 32),
+    "crypto_kzg_recover_cells_and_kzg_proofs": (8192, 32),
+}
+DYNAMIC_STACK = {
+    "arm64": {"crypto_kzg_fft": 64, "crypto_kzg_g1_fft": 0},
+    "x86_64": {"crypto_kzg_fft": 88, "crypto_kzg_g1_fft": 24},
+    "riscv64": {"crypto_kzg_fft": 64, "crypto_kzg_g1_fft": 0},
+}
+
+
+def signed(value, bits):
+    sign = 1 << (bits - 1)
+    return (value ^ sign) - sign
+
+
+def input_address(read, isa, pc, register):
+    if isa == "arm64":
+        word = int.from_bytes(read(pc, 4), "little")
+        require(word & 0x9f00001f == (0x10000000 | register), "bit reversal input address needs ADR")
+        return pc + signed(((word >> 5 & 0x7ffff) << 2) | (word >> 29 & 3), 21)
+    if isa == "x86_64":
+        code = read(pc, 7)
+        require(code[:3] == bytes((0x48, 0x8d, 5 | register << 3)), "bit reversal input address needs RIP-relative LEA")
+        return pc + 7 + int.from_bytes(code[3:], "little", signed=True)
+    upper = int.from_bytes(read(pc, 4), "little")
+    lower = int.from_bytes(read(pc + 4, 4), "little")
+    require(upper & 0xfff == (register << 7 | 0x17) and
+            lower & 0xfffff == (register << 15 | register << 7 | 0x13),
+            "bit reversal input address needs AUIPC and ADDI in the same register")
+    return pc + signed(upper >> 12, 20) * 4096 + signed(lower >> 20, 12)
+
+
+def dynamic_order(read, isa, pc, offset):
+    if isa == "arm64":
+        save = 0xf90003e1 | (offset // 8) << 10
+        form = 0x910003e1 | offset << 10
+        return read(pc - 12, 8) == save.to_bytes(4, "little") + form.to_bytes(4, "little")
+    if isa == "x86_64":
+        return read(pc - 17, 10) == bytes((0x48, 0x89, 0x74, 0x24, offset,
+                                           0x48, 0x8d, 0x74, 0x24, offset))
+    return read(pc - 12, 4) == bytes.fromhex("aee08c00" if offset == 64 else "2ee08a85")
+
+
+def linked_callers(path, isa, leaf, nm, objdump):
+    symbols = {}
+    for line in subprocess.check_output([nm, "-nS", path], text=True).splitlines():
+        symbol = re.fullmatch(r"([0-9a-f]+) ([0-9a-f]+) [tT] (.+)", line)
+        if symbol and symbol[3] in CALLERS:
+            require(symbol[3] not in symbols, f"{path}: duplicate bit reversal caller")
+            symbols[symbol[3]] = (int(symbol[1], 16), int(symbol[2], 16))
+    require(symbols.keys() == CALLERS.keys(), f"{path}: missing bit reversal caller symbol")
+    order_delta, stride_delta, order_register, stride_register, call_size = {
+        "arm64": (-8, -4, 1, 2, 4),
+        "x86_64": (-14, -7, 6, 2, 5),
+        "riscv64": (-16, -8, 11, 12, 4),
+    }[isa]
+    checked = {}
+
+    def read(address, length):
+        return elf_executable_bytes(path, address, length)
+
+    for caller, (order, stride) in CALLERS.items():
+        start, size = symbols[caller]
+        listing = subprocess.check_output([objdump, "-d", f"--start-address={start}",
+                                           f"--stop-address={start + size}", path], text=True)
+        sites = re.findall(rf"^\s*([0-9a-f]+):.*<{LEAF}>$", listing, re.MULTILINE)
+        require(len(sites) == 1, f"{path}: expected one bit reversal call in {caller}")
+        pc = int(sites[0], 16)
+        require(call_target(read(pc, call_size), pc, 0, isa) == leaf, f"{path}: incorrect bit reversal target")
+        stride_ptr = input_address(read, isa, pc + stride_delta, stride_register)
+        require(stride_ptr % 8 == 0 and int.from_bytes(read(stride_ptr, 8), "little") == stride,
+                f"{path}: incorrect {caller} stride buffer")
+        if order is None:
+            offset = DYNAMIC_STACK[isa][caller]
+            require(dynamic_order(read, isa, pc, offset), f"{path}: incorrect {caller} order frame slot")
+            checked[caller] = {"order_stack_offset": offset, "stride": stride}
+        else:
+            order_ptr = input_address(read, isa, pc + order_delta, order_register)
+            require(order_ptr % 8 == 0 and int.from_bytes(read(order_ptr, 8), "little") == order,
+                    f"{path}: incorrect {caller} order buffer")
+            checked[caller] = {"order": order, "stride": stride}
+    return checked
+
+
 def verify(build, nm, objdump, lld, lld_link, ld64):
     receipts, images = {}, {}
     with TemporaryDirectory() as directory:
@@ -127,9 +221,13 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                 tail = {}
                 if isa == "riscv64":
                     tail["relink_return_fetch_suffix"] = checked_fetch_suffix(probe, address + size, target)
+                callers = linked_callers(probe, isa, address, nm, objdump) if os_name == "linux" else None
                 if runner is not None:
                     actual_address, actual = reader(runner)
                     require(actual == code, f"{target}: runner instructions differ from the relink")
+                    if callers is not None:
+                        require(callers == linked_callers(runner, isa, actual_address, nm, objdump),
+                                f"{target}: runner bit reversal callers differ from the relink")
                     if isa == "riscv64":
                         tail["runner_return_fetch_suffix"] = checked_fetch_suffix(runner, actual_address + size, target)
                 receipts[target] = {
@@ -137,6 +235,7 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                     "archive_sha256": native.sha256(archive), "relink_sha256": native.sha256(probe.read_bytes()),
                     "instruction_sha256": native.sha256(code),
                     **({"runner_sha256": native.sha256(runner.read_bytes())} if runner else {}),
+                    **({"production_callers": callers} if callers is not None else {}),
                     **tail,
                 }
     return receipts, images

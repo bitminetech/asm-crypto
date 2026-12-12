@@ -2938,6 +2938,30 @@ def replay_keys(root, proof, build=None):
     )
 
 
+def validate_bit_reversal_requirements(root, proof):
+    doc = (root / proof.documentation).read_text(encoding="utf-8")
+    heading = "## Function `crypto_kzg_bit_reversal`\n"
+    if doc.count(heading) != 1:
+        raise ValueError("expected one KZG bit reversal contract")
+    section = doc.split(heading, 1)[1].split("\n## ", 1)[0]
+    for name in ("Caller must", "Function does", "Function never", "Proofs"):
+        if section.count(f"### {name}\n") != 1:
+            raise ValueError(f"KZG bit reversal is missing the {name} section")
+    abi = section.split("### ABI\n", 1)[-1].split("\n### ", 1)[0].strip().splitlines()
+    if abi != [
+        "- Role: L0.",
+        "- Symbol: `crypto_kzg_bit_reversal`, local to the BLS12-381 object.",
+        "- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).",
+        "- Argument order: `array`, `n`, `size`.",
+    ] or "crypto_kzg_bit_reversal(array, n, size) -> status" not in section:
+        raise ValueError("KZG bit reversal ABI documentation differs")
+    scope = json.loads((root / "lean/verification-scope.json").read_text())["kzg_bit_reversal_equal"]
+    claims = {target: {"profile": binding["abi"], "theorems": binding["theorems"]}
+              for target, binding in scope["targets"].items()}
+    if claims != proof.claims or scope["expected_statement"] != "tests/runner/lean/ExpectedKzgBitReversal.lean":
+        raise ValueError("KZG bit reversal proof scope differs")
+
+
 def validate_canonical_requirements(root, proof):
     doc = (root / proof.documentation).read_text(encoding="utf-8")
     heading = "## Function `crypto_kzg_fr_canonical`\n"
@@ -3209,6 +3233,8 @@ def manifest(root, proof=HMAC):
         validate_fr_pow_requirements(root, proof)
     if proof.name == "kzg-fr-inverse":
         validate_fr_inverse_requirements(root, proof)
+    if proof.name == "kzg-bit-reversal":
+        validate_bit_reversal_requirements(root, proof)
     if proof.name == "kzg-roots-of-unity":
         validate_roots_requirements(root, proof)
     gitlink = subprocess.check_output(["git", "-C", root, "ls-tree", "HEAD", "lean/Imports/arm64"], text=True).split()
@@ -3413,11 +3439,12 @@ def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof, na
                                 f"Proofs.{stem}.{module}", claim],
                                cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
         if proof.name == "kzg-bit-reversal":
-            prefix = output / "kzg-bit-reversal"
-            (output / f"{prefix.name}-native.log").write_bytes((native_evidence / f"{prefix.name}-native.log").read_bytes())
-            with (output / f"{prefix.name}-bridge-axioms.log").open("w", encoding="utf-8") as log:
+            prefix = "kzg-bit-reversal"
+            (output / f"{prefix}-native.log").write_bytes(
+                (native_evidence / f"{prefix}-native.log").read_bytes())
+            with (output / f"{prefix}-bridge-axioms.log").open("w", encoding="utf-8") as log:
                 subprocess.run([*lean, suite / "CheckKzgBitReversalBridge.lean"], cwd=root, stdout=log, check=True)
-            with (output / f"{prefix.name}-bridge-kernel.log").open("w", encoding="utf-8") as log:
+            with (output / f"{prefix}-bridge-kernel.log").open("w", encoding="utf-8") as log:
                 subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", "Proofs.KzgBitReversal.EthLib",
                                 *KZG_BIT_REVERSAL_BRIDGE],
                                cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
@@ -4187,7 +4214,7 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity"} else []
+            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-bit-reversal"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
             if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-bit-reversal", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key"} and support != evidence(ROOT, build, output, proof):

@@ -1288,23 +1288,27 @@ crypto_kzg_bit_reversal(array, n, size) -> status
 ### Limits
 
 - x86-64 uses 56 bytes below the entry stack pointer and reads the 8-byte return link. ARM64 and RV64 use no stack.
+- The internal scalar FFT and G1 FFT callers each reserve 16 additional bytes in their own frame for the order buffer on all three ISAs.
 - With B = log2(n) and D = size in bytes, the ARM64 instruction bound is 8 + n × (12 + 6 × (D / 16)).
 - The x86-64 instruction bound is 25 + n × (17 + 8 × B + 8 × (D / 8)).
 - The RV64 instruction bound is 11 + 4 × B + n × (12 + 7 × B + 8 × (D / 8)). The linked code extent includes two executable bytes after the compressed return for Sail instruction fetch.
 
 ### ABI
 
-- Role L0.
-- Symbol `crypto_kzg_bit_reversal`, local to the BLS12-381 object.
-- Core ABI of each ISA in ARCHITECTURE.md section 6.
-- Argument order `array`, `n`, `size`.
+- Role: L0.
+- Symbol: `crypto_kzg_bit_reversal`, local to the BLS12-381 object.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `array`, `n`, `size`.
 
 ### Reference
 
 - [EthLib bitReversalPermutation at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/BitReversal.lean).
 - [Index and array equivalence proof](../../lean/Proofs/KzgBitReversal/EthLib.lean).
+### Proofs
+
+- [ARM64 equal](../../lean/Proofs/KzgBitReversal/ARM64Equal.lean), [x86-64 equal](../../lean/Proofs/KzgBitReversal/X86Equal.lean), and [RV64 Sail equal](../../lean/Proofs/KzgBitReversal/RISCV64Equal.lean).
 - [Typed qualification statements](../../tests/runner/lean/ExpectedKzgBitReversal.lean).
-- [Native ABI and guard vectors](../../tests/runner/test_kzg_bit_reversal_native.py).
+- [Native ABI, guard and production KZG checks](../../tests/runner/test_kzg_bit_reversal_native.py).
 
 ## Function `crypto_kzg_batch_inverse`
 
@@ -2167,9 +2171,9 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_kzg_validate_g1`
 
@@ -2183,9 +2187,9 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_kzg_g1_lincomb`
 
