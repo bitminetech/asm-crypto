@@ -51,7 +51,7 @@ private theorem enter_grants (s : State) (words : Nat) (m : OpeningMemory s word
       (show (openingFrame s).base + BitVec.ofNat 64 1080 = s.sp - 32#64 + 24#64 by rw [address]; bv_omega) ▸
       frameWriteAt s words m 1080 8 (by decide))
 
-private theorem saved_outside (s : State) (p : BitVec 64) (valid : (openingFrame s).Valid)
+theorem saved_outside (s : State) (p : BitVec 64) (valid : (openingFrame s).Valid)
     (away : ¬(openingFrame s).Contains p) : (savedMemory s).cells p = s.mem.cells p := by
   have miss (off : Nat) (fit : off + 8 ≤ 1088) :
       8 ≤ (p - ((openingFrame s).base + BitVec.ofNat 64 off)).toNat := by
