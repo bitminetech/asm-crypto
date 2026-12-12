@@ -105,4 +105,38 @@ theorem openTrajectory {base root} (layout : Layout base root) (entry : root.pc 
   · intro e seen a present
     exact (List.mem_append.mp seen).elim (fun h => owner1 e h a present) (fun h => owner2 e h a present)
 
+open Crypto.HMACSHA256.RISCV64 (frameSlot)
+open Crypto.HMACSHA256 (regionSlice regionSlice_valid)
+open Crypto.SHA512Blocks (read64_ofLE)
+
+private theorem savedBaseEq (root : CPU) :
+    savedBase root = (rootFrame root).base + BitVec.ofNat 64 1552 := by
+  unfold savedBase rootFrame Crypto.HMACSHA256.stackRegion
+  change root.reg 2#5 - 112#64 = root.reg 2#5 - 1664#64 + 1552#64
+  bv_omega
+
+theorem readSaved {base root} (layout : Layout base root) (s t : CPU)
+    (same : ∀ p, (regionSlice (rootFrame root) 1552 104).Contains p → t.mem.read8 p = s.mem.read8 p)
+    (i : Fin 13) :
+    t.mem.read64 (savedBase root + BitVec.ofNat 64 (8 * i.val)) =
+      s.mem.read64 (savedBase root + BitVec.ofNat 64 (8 * i.val)) := by
+  have valid : (regionSlice (rootFrame root) 1552 104).Valid :=
+    regionSlice_valid _ _ _ layout.stack.ram.noWrap (by change _ ≤ 1664; decide)
+  have byte (j : Nat) (size : j < 8) :
+      t.mem.read8 (savedBase root + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j) =
+        s.mem.read8 (savedBase root + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j) := by
+    apply same
+    have fit : 8 * i.val + j < (regionSlice (rootFrame root) 1552 104).bytes := by
+      change 8 * i.val + j < 104
+      have := i.isLt
+      omega
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add, savedBaseEq]
+    exact caller_region_contains_offset (regionSlice (rootFrame root) 1552 104) valid _ fit
+  rw [← read64_ofLE, ← read64_ofLE]
+  congr 2
+  apply Vector.ext
+  intro j fit
+  simp only [Crypto.ChaCha20.readBytes, Vector.getElem_ofFn]
+  rw [byte j fit]
+
 end Crypto.Ed25519.PublicKey.RISCV64.Qualified
