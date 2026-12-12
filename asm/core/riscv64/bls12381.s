@@ -1120,14 +1120,14 @@ END_FUNCTION crypto_bls_g1_compress
     C2      crypto_bls_fp2_square, \ra, \oa, \rb, \ob
 .endm
 .macro F2ADD ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp2_add, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp2_add_compat, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 .macro F2SUB ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp2_sub, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 
-/* crypto_bls_fp2_add(result, a, b): a + b (Fp2.add). result may be a or b. */
-LOCAL_FUNCTION crypto_bls_fp2_add
+/* Private compatibility entry for callers still using output-first, alias-capable addition. */
+LOCAL_FUNCTION crypto_bls_fp2_add_compat
     ENTER   0
     mv      s1, a0
     mv      s2, a1
@@ -1135,7 +1135,7 @@ LOCAL_FUNCTION crypto_bls_fp2_add
     FADD    s1, 0, s2, 0, s3, 0
     FADD    s1, 48, s2, 48, s3, 48
     LEAVE   0
-END_FUNCTION crypto_bls_fp2_add
+END_FUNCTION crypto_bls_fp2_add_compat
 
 /* crypto_bls_fp2_sub(result, a, b): a - b (Fp2.sub). result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp2_sub
@@ -1746,10 +1746,10 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     F2SQR   sp, HU_RHS, sp, HU_X  # x^3 + 4 (1 + u)
     F2MUL   sp, HU_RHS, sp, HU_RHS, sp, HU_X
     ADDR    a0, sp, HU_RHS
-    ADDR    a1, sp, HU_RHS
-    lla     a2, 901f
+    lla     a1, 901f
+    ADDR    a2, sp, HU_Z
     call    crypto_bls_fp2_add
-    C2      crypto_bls_fp2_sqrt, sp, HU_RHS, sp, HU_Y
+    C2      crypto_bls_fp2_sqrt, sp, HU_Z, sp, HU_Y
     bnez    a0, 8f
     C2      crypto_bls_fp2_sign_bit, sp, HU_Y, sp, HU_BIT
     ld      t0, HU_BIT(sp)
@@ -7581,3 +7581,39 @@ END_FUNCTION crypto_kzg_bit_reversal
     .quad 32
 986:
     .quad 144
+
+    .p2align 3
+/* crypto_bls_fp2_add(a, b, result): coefficientwise addition into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_add
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    UNWIND_END_PROLOGUE
+    mv      s1, a0
+    mv      s2, a1
+    mv      s3, a2
+    call    crypto_bls_fp_add_standard
+    C3      crypto_bls_fp_add_standard, s1, 48, s2, 48, s3, 48
+    UNWIND_BEGIN_EPILOGUE
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_add
+    /* Upper halfword for Sail's four-byte fetch at the compressed RET. */
+    .2byte  0x0001

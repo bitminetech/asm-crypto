@@ -1057,14 +1057,14 @@ END_FUNCTION crypto_bls_g1_compress
     C2      crypto_bls_fp2_square, \ra, \oa, \rb, \ob
 .endm
 .macro F2ADD ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp2_add, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp2_add_compat, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 .macro F2SUB ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp2_sub, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 
-/* crypto_bls_fp2_add(result, a, b): a + b (Fp2.add). result may be a or b. */
-LOCAL_FUNCTION crypto_bls_fp2_add
+/* Private compatibility entry for callers still using output-first, alias-capable addition. */
+LOCAL_FUNCTION crypto_bls_fp2_add_compat
     ENTER   8
     mov     %rdi, %rbx
     mov     %rsi, %rbp
@@ -1072,7 +1072,7 @@ LOCAL_FUNCTION crypto_bls_fp2_add
     FADD    %rbx, 0, %rbp, 0, %r12, 0
     FADD    %rbx, 48, %rbp, 48, %r12, 48
     LEAVE   8
-END_FUNCTION crypto_bls_fp2_add
+END_FUNCTION crypto_bls_fp2_add_compat
 
 /* crypto_bls_fp2_sub(result, a, b): a - b (Fp2.sub). result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp2_sub
@@ -1585,10 +1585,10 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     F2SQR   %rsp, HU_RHS, %rsp, HU_X
     F2MUL   %rsp, HU_RHS, %rsp, HU_RHS, %rsp, HU_X
     lea     HU_RHS(%rsp), %rdi
-    lea     HU_RHS(%rsp), %rsi
-    lea     901f(%rip), %rdx
+    lea     901f(%rip), %rsi
+    lea     HU_Z(%rsp), %rdx
     call    crypto_bls_fp2_add
-    C2      crypto_bls_fp2_sqrt, %rsp, HU_RHS, %rsp, HU_Y
+    C2      crypto_bls_fp2_sqrt, %rsp, HU_Z, %rsp, HU_Y
     test    %rax, %rax
     jnz     8f
     C2      crypto_bls_fp2_sign_bit, %rsp, HU_Y, %rsp, HU_BIT
@@ -7514,3 +7514,29 @@ END_FUNCTION crypto_kzg_bit_reversal
     .quad 32
 986:
     .quad 144
+
+    .p2align 3
+/* crypto_bls_fp2_add(a, b, result): coefficientwise addition into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_add
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    call    crypto_bls_fp_add_standard
+    C3      crypto_bls_fp_add_standard, %rbx, 48, %rbp, 48, %r12, 48
+    UNWIND_BEGIN_EPILOGUE
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_add

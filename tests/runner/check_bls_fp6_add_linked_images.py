@@ -14,7 +14,7 @@ from check_arm64_artifacts import require
 
 BINDER = add.binder
 LEAF = 'crypto_bls_fp6_add'
-FP = 'crypto_bls_fp2_add'
+FP = 'crypto_bls_fp2_add_compat'
 MODEL = 'lean/Models/BlsFp6AddImage.lean'
 SIZES = {'arm64': 0x31c, 'x86_64': 0x63, 'riscv64': 0x6a}
 

@@ -12,7 +12,7 @@ import check_bls_fp_add_linked_images as add
 from check_arm64_artifacts import require
 
 BINDER = add.binder
-LEAF = 'crypto_bls_fp2_add'
+LEAF = 'crypto_bls_fp2_add_compat'
 FP = 'crypto_bls_fp_add'
 MODEL = 'lean/Models/BlsFp2AddImage.lean'
 SIZES = {'arm64': 0x10c, 'x86_64': 0x48, 'riscv64': 0x5a}
