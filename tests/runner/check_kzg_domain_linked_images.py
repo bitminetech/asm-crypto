@@ -9,25 +9,46 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
 import check_kzg_bit_reversal_linked_images as bit_reversal
 import check_kzg_fr_inverse_linked_images as native
 import check_kzg_roots_of_unity_linked_images as roots
-from check_bls_fp_neg_linked_images import relocs_at
+from check_bls_fp_neg_linked_images import chunks, relocs_at
 from check_x25519_add_linked_images import archive_binding, object_text
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = "lean/Models/KzgDomainImage.lean"
+IMAGE = "lean/Models/KzgDomainQualifiedImage.lean"
 SYMBOL = "crypto_kzg_domain"
 CALLEES = (roots.WRAPPER, bit_reversal.LEAF)
 LAYOUT = {
-    "arm64": ("arm64", 0x54, (0x24, 0x34)),
-    "x86_64": ("x86", 0x3c, (0x16, 0x28)),
-    "riscv64": ("riscv", 0x4e, (0x20, 0x2c)),
+    "arm64": ("arm64", 0x58, (0x28, 0x38)),
+    "x86_64": ("x86", 0x45, (0x1b, 0x31)),
+    "riscv64": ("riscv", 0x60, (0x28, 0x3e)),
 }
 
 
-def provenance(obj, os_name, isa, code, nm, objdump):
+
+# (instruction offset, first integer ABI register encoding)
+POOLS = {
+    "arm64": ((0x24, 0), (0x30, 1), (0x34, 2)),
+    "x86_64": ((0x14, 7), (0x23, 6), (0x2a, 2)),
+    "riscv64": ((0x20, 10), (0x2e, 11), (0x36, 12)),
+}
+VALUES = (4096, 4096, 32)
+
+
+def pool_data(code, entry, isa, read):
+    pools = []
+    for (site, reg), value in zip(POOLS[isa], VALUES):
+        pointer = bit_reversal.input_address(
+            lambda address, size: code[address - entry:address - entry + size], isa, entry + site, reg)
+        require(pointer % 8 == 0 and read(pointer, 8) == value.to_bytes(8, "little"),
+                f"incorrect domain argument buffer at offset {site:#x}")
+        pools.append(pointer)
+    return tuple(pools)
+
+
+def provenance(obj, os_name, isa, code, pools, nm, objdump):
     _, size, sites = LAYOUT[isa]
     section = "__text" if os_name == "macos" else ".text"
     original_size = size + (8 if isa == "riscv64" else 0)
@@ -37,14 +58,31 @@ def provenance(obj, os_name, isa, code, nm, objdump):
     require(len(original) == original_size, f"{obj}: truncated domain instructions")
     relocations = relocs_at(obj, origin, original_size, section, objdump)
     reconstructed = bytearray(code)
+    symbols = roots.local_addresses(obj, nm)
     if isa == "riscv64":
         raw_sites = [site + 4 * index for index, site in enumerate(sites)]
         expected = [(raw, kind, target) for raw, callee in zip(raw_sites, CALLEES)
                     for kind, target in (("R_RISCV_CALL_PLT", callee), ("R_RISCV_RELAX", "*ABS*"))]
+        for (site, reg), value in zip(POOLS[isa], VALUES):
+            raw = site + 4 * sum(call < site for call in sites)
+            reloc = {(off, kind): target for off, kind, target in relocations}
+            hi = reloc.get((raw, "R_RISCV_PCREL_HI20"))
+            lo = reloc.get((raw + 4, "R_RISCV_PCREL_LO12_I"))
+            require(hi in symbols and lo in symbols and symbols[lo] == origin + raw,
+                    f"{obj}: misplaced domain input relocation")
+            address = symbols[hi]
+            require(text[address:address + 8] == value.to_bytes(8, "little"),
+                    f"{obj}: wrong source domain argument bytes")
+            expected.extend(((raw, "R_RISCV_PCREL_HI20", hi), (raw, "R_RISCV_RELAX", "*ABS*"),
+                             (raw + 4, "R_RISCV_PCREL_LO12_I", lo), (raw + 4, "R_RISCV_RELAX", "*ABS*")))
+            blank = ((reg << 7 | 0x17).to_bytes(4, "little")
+                     + (reg << 15 | reg << 7 | 0x13).to_bytes(4, "little"))
+            require(original[raw:raw + 8] == blank, f"{obj}: wrong domain input relocation placeholder")
+            reconstructed[site:site + 8] = blank
         placeholder = bytes.fromhex("97000000e7800000")
-        for raw, linked in reversed(list(zip(raw_sites, sites))):
+        for raw, linked_site in reversed(list(zip(raw_sites, sites))):
             require(original[raw:raw + 8] == placeholder, f"{obj}: wrong domain JAL relaxation placeholder")
-            reconstructed[linked:linked + 4] = placeholder
+            reconstructed[linked_site:linked_site + 4] = placeholder
     else:
         expected = []
         kind = {("windows", "arm64"): "IMAGE_REL_ARM64_BRANCH26",
@@ -60,38 +98,63 @@ def provenance(obj, os_name, isa, code, nm, objdump):
             else:
                 require(native.call_target(original, origin, site, isa) == native.find_local(obj, callee, nm),
                         f"{obj}: resolved domain call reaches wrong local symbol")
+        if (os_name, isa) == ("macos", "x86_64"):
+            anchors = ("_crypto_kzg_recover_cells_and_kzg_proofs", bit_reversal.LEAF, bit_reversal.LEAF)
+            for (site, _), delta, anchor, value in zip(POOLS[isa], pools, anchors, VALUES):
+                pos = site + 3
+                expected.append((pos, "X86_64_RELOC_SIGNED", anchor))
+                addend = int.from_bytes(original[pos:pos + 4], "little", signed=True)
+                address = symbols[anchor] + addend
+                require(address == origin + delta and text[address:address + 8] == value.to_bytes(8, "little"),
+                        f"{obj}: wrong Mach-O domain input relocation addend")
+                reconstructed[pos:pos + 4] = original[pos:pos + 4]
+        else:
+            require(pool_data(original, origin, isa, lambda address, length: text[address:address + length]) ==
+                    tuple(origin + delta for delta in pools), f"{obj}: domain pool addresses differ")
     require(sorted(relocations) == sorted(expected), f"{obj}: unexpected domain relocation")
-    require(reconstructed == original, f"{obj}: domain image differs outside checked calls")
+    require(reconstructed == original, f"{obj}: domain image differs outside checked relocations")
 
 
 def linked(executable, os_name, isa, nm, objdump, roots_image, bit_image):
     _, size, sites = LAYOUT[isa]
     entry = native.find_local(executable, SYMBOL, nm, size if os_name == "linux" else None)
-    code = native.code_at(executable, os_name, isa, entry, size, SYMBOL)
+
+    def read(address, length):
+        return native.code_at(executable, os_name, isa, address, length, SYMBOL)
+
+    code = read(entry, size)
     displacements = []
-    for site, callee, chunks in zip(sites, CALLEES, (roots_image, bit_image)):
-        expected = b"".join(chunks)
+    for site, callee, operations in zip(sites, CALLEES, (roots_image, bit_image)):
+        expected = b"".join(operations)
         address = native.find_local(executable, callee, nm, len(expected) if os_name == "linux" else None)
         require(native.call_target(code, entry, site, isa) == address,
                 f"{executable}: domain call does not reach checked {callee}")
-        require(native.code_at(executable, os_name, isa, address, len(expected), callee) == expected,
+        require(read(address, len(expected)) == expected,
                 f"{executable}: domain callee {callee} has different instructions")
         displacements.append(address - entry)
-    return code, (roots.fr.chunks(executable, entry, code, isa, objdump), *displacements)
-
+    pools = tuple(address - entry for address in pool_data(code, entry, isa, read))
+    suffix = read(entry + size, 2) if isa == "riscv64" else b""
+    return code, (chunks(executable, entry, code, isa, objdump), *displacements, pools, suffix)
 
 def image_source(models):
-    output = ["namespace Crypto.Kzg.Domain"]
-    for isa, (prefix, _, calls) in LAYOUT.items():
-        instructions, roots_delta, reversal_delta = models[isa]
+    output = ["namespace Crypto.Kzg.Domain.Qualified"]
+    for isa, model in models.items():
+        prefix, _, calls = LAYOUT[isa.removesuffix("-sha")]
+        if isa.endswith("-sha"):
+            prefix += "Sha"
+        instructions, roots_delta, reversal_delta, pools, suffix = model
         output += ["", f"def {prefix}RootsDelta : Int := {roots_delta}",
                    f"def {prefix}ReversalDelta : Int := {reversal_delta}",
                    f"def {prefix}RootsCall : Nat := {calls[0]}",
                    f"def {prefix}ReversalCall : Nat := {calls[1]}",
+                   f"def {prefix}RootsOrderDelta : Int := {pools[0]}",
+                   f"def {prefix}ReversalOrderDelta : Int := {pools[1]}",
+                   f"def {prefix}ReversalStrideDelta : Int := {pools[2]}",
+                   *([f"def {prefix}FetchSuffix : Array UInt8 := #[{', '.join(f'0x{byte:02x}' for byte in suffix)}]"] if suffix else []),
                    f"def {prefix}Instructions : List (Array UInt8) := [",
                    ",\n".join("  #[" + ", ".join(f"0x{byte:02x}" for byte in op) + "]" for op in instructions),
                    "]"]
-    return "\n".join(output + ["", "end Crypto.Kzg.Domain", ""])
+    return "\n".join(output + ["", "end Crypto.Kzg.Domain.Qualified", ""])
 
 
 def verify(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld"):
@@ -102,26 +165,31 @@ def verify(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="l
     results, models = {}, {}
     with TemporaryDirectory(prefix="kzg-domain-linked-") as directory:
         for target in root_receipts:
-            os_name, isa = target.split("-", 1)
+            os_name, isa = target.removesuffix("-sha").split("-", 1)
+            variant = "-sha" if target.endswith("-sha") else ""
+            member_name = "bls12381x.o" if variant and isa == "x86_64" else native.MEMBER
             tool = {"linux": lld, "windows": lld_link, "macos": ld64}[os_name]
-            folder = build / target
-            archive = folder / "libasm-crypto.a"
-            obj = folder / native.MEMBER
+            folder = build / f"{os_name}-{isa}"
+            archive = folder / f"libasm-crypto{variant}.a"
+            obj = folder / member_name
             source, member = archive.read_bytes(), obj.read_bytes()
-            require(archive_object(source, native.MEMBER) == member, f"{target}: archive member differs")
             public = "_" + native.PUBLIC if os_name == "macos" else native.PUBLIC
-            indexed = archive_binding(os_name, source, member, public.encode(), native.MEMBER)
+            indexed = archive_binding(os_name, source, member, public.encode(), member_name)
             executable = Path(directory) / target
             subprocess.run(native.link_command(tool, os_name, isa, public, executable, archive), check=True)
             code, model = linked(executable, os_name, isa, nm, objdump, root_images[isa][0], bit_images[isa])
-            require(models.setdefault(isa, model) == model, f"{target}: domain executable differs within ISA")
-            provenance(obj, os_name, isa, code, nm, objdump)
+            profile = isa + variant if isa == "x86_64" else isa
+            require(models.setdefault(profile, model) == model, f"{target}: domain executable differs within profile")
+            provenance(obj, os_name, isa, code, model[-2], nm, objdump)
             evidence = {"archive_member_entry": indexed, "archive_sha256": native.digest(source),
                         "object_sha256": native.digest(member), "instruction_sha256": native.digest(code),
                         "relink_sha256": native.digest(executable.read_bytes()),
+                        "order": VALUES[0], "stride": VALUES[2],
                         "callee_roots": root_receipts[target], "callee_bit_reversal": bit_receipts[target]}
+            if isa == "riscv64":
+                evidence["return_fetch_suffix"] = model[-1].hex()
             if os_name != "macos":
-                runner = folder / ("runner.exe" if os_name == "windows" else "runner")
+                runner = folder / f"runner{variant}{'.exe' if os_name == 'windows' else ''}"
                 require(linked(runner, os_name, isa, nm, objdump, root_images[isa][0], bit_images[isa])[1] == model,
                         f"{target}: linked runner domain differs")
                 evidence["runner_sha256"] = native.digest(runner.read_bytes())

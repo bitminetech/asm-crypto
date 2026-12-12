@@ -1566,14 +1566,12 @@ crypto_kzg_g1_lincomb(result, points, scalars, n, work) -> nothing
 
 ## Function `crypto_kzg_domain`
 
-Writes the 4096-th roots of unity in bit-reversed order (`rootsOfUnityBrp 4096`).
-
-The former linked proof covered an earlier pair of child ABIs. The current domain setup is pending qualification against the state and input buffers used by its two child routines.
+Writes the 4096-th roots of unity in the order returned by EthLib's `rootsOfUnityBrp 4096`.
 
 ### Signature
 
 ```
-crypto_kzg_domain(domain) -> nothing
+crypto_kzg_domain(domain) -> status
 ```
 
 ### Arguments
@@ -1582,43 +1580,53 @@ crypto_kzg_domain(domain) -> nothing
 |---|---|---|
 | `domain` | output | 4096 `FrElement` values |
 
+### Returns
+
+- `0` when the complete table is available.
+
 ### Caller must
 
-- Lend an eight-byte-aligned, readable and writable table of 131,072 bytes, disjoint from the stack, linked code and constants.
-- Lend ABI-aligned, readable and writable stack below the entry pointer. Including nested calls, this needs 416 bytes on ARM64, 360 bytes on x86-64, or 544 bytes on RV64. The incoming x86-64 return slot must be readable.
-- Use the ABI of the selected target. The loader supplies the linked code and constants at the verified addresses.
+- Lend an eight-byte-aligned, readable and writable table of 131,072 bytes.
+- Keep the table disjoint from the stack, linked code and constants.
+- Lend ABI-aligned, readable and writable stack. Keep the incoming x86-64 return slot readable.
+- Keep the linked code, fixed order and stride buffers, and child constants readable and protected for the duration of the call.
 
 ### Function does
 
-- Calls `crypto_kzg_roots_of_unity`, then `crypto_kzg_bit_reversal`.
+- Generate the roots in exponent order with `crypto_kzg_roots_of_unity` and reorder the table in place with `crypto_kzg_bit_reversal`.
+- Write a canonical 32-byte little-endian Montgomery residue for every result.
+- Return full-width status `0`.
 
 ### Function never
 
-- Writes more than `domain` and its own stack.
-- Makes an OS call.
+- Write outside the table and the stack used by this call.
+- Use the initial contents of the table to compute a result.
+- Make an OS call.
 
 ### Confidentiality
 
-The mathematical output is public and fixed. The table address, stack placement and return linkage are public.
-
-### Reference
-
-- Writes the pinned EthLib roots of unity in bit-reversed order as Montgomery residues. [Lean reference](../../lean/Reference/KzgDomain.lean)
-
-### Proofs
-
-- `equal` proves the result, borrow safety, ABI preservation and paired architectural instruction and address traces of both linked child calls. RV64 includes scheduled Sail retirement. [ARM64 statement](../../lean/Proofs/KzgDomain/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgDomain/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgDomain/RISCVEqual.lean)
+The output, argument address, linked addresses, stack placement and return linkage are public.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Nested stack below the entry pointer spans at most 392 bytes on x86-64, 464 bytes on ARM64, and 592 bytes on RV64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `crypto_kzg_domain`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `domain`.
+- Role is L0.
+- The object-local symbol is `crypto_kzg_domain`.
+- The convention is the shared core ABI for each ISA.
+- The only argument is the output pointer `domain`.
+
+### Reference
+
+- [Lean reference](../../lean/Reference/KzgDomain.lean) encodes each value from the pinned [EthLib implementation](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/Polynomials.lean).
+- [Lean reference bridge](../../lean/Proofs/KzgDomain/Qualified/EthLib.lean) proves canonical encoding and decoding to each upstream table entry.
+
+### Test vectors
+
+- The [Lean vector generator](../../tests/runner/lean/KzgDomainExpectedVectors.lean) writes the complete upstream table. Its SHA-256 is `2b8bde3b16d8ee05b045e7f764dd3315208bd5dc96c2f4762de4e1ce428bcb1b`.
+- The [direct ABI test](../../tests/runner/test_kzg_domain_native.py) checks each linked Linux profile with guard pages and two initial fills.
 
 
 ## Function `crypto_kzg_evaluate`
