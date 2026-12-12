@@ -5077,9 +5077,9 @@ END_FUNCTION crypto_kzg_fr_to_bytes
 /* ---------------------------------------------------------------- Roots of unity, bit reversal, FFT (Kzg) */
 
 /*
- * crypto_kzg_roots_of_unity(roots, order): the powers 1, w, ..., w^(order - 1)
- * of w = 7^((r - 1) / order) (computeRootsOfUnity), for order a power of two
- * from 2 to 2^32, in x1.
+ * crypto_kzg_roots_of_unity(order, roots): write the natural-order Montgomery
+ * powers of 7^((r - 1) / order), with an aligned LE64 input order.
+ * The caller establishes that order is a power of two from 2 through 2^32.
  */
 .set RU_E, 0
 .set RU_W, 32
@@ -5087,8 +5087,8 @@ END_FUNCTION crypto_kzg_fr_to_bytes
 .set RU_SIZE, 80
 LOCAL_FUNCTION crypto_kzg_roots_of_unity
     ENTER   0, RU_SIZE
-    mov     x19, x0
-    mov     x20, x1
+    mov     x19, x1
+    ldr     x20, [x0]
     clz     x9, x20                         /* k = log2 order */
     mov     x10, #63
     sub     x9, x10, x9
@@ -5122,7 +5122,8 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     bl      crypto_kzg_fr_mul
     add     x21, x21, #1
     b       1b
-9:  LEAVE   0, RU_SIZE
+9:  mov     x0, #0
+    LEAVE   0, RU_SIZE
 END_FUNCTION crypto_kzg_roots_of_unity
 
 /*
@@ -5345,7 +5346,8 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
     mov     x19, x0
     mov     x20, x1
     mov     x0, x20
-    mov     x1, #4096
+    mov     x1, x0
+    adr     x0, 973f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x19
     mov     x1, #4096
@@ -5387,7 +5389,8 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     subs    x11, x11, #1
     b.ne    2b
     mov     x0, x22
-    mov     x1, #8192
+    mov     x1, x0
+    adr     x0, 974f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x21
     mov     x1, #8192
@@ -5812,7 +5815,8 @@ END_FUNCTION crypto_kzg_g1_lincomb
 LOCAL_FUNCTION crypto_kzg_domain
     ENTER   0
     mov     x19, x0
-    mov     x1, #4096
+    mov     x1, x0
+    adr     x0, 973f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x19
     mov     x1, #4096
@@ -6643,7 +6647,8 @@ LOCAL_FUNCTION crypto_kzg_fk20
     b.lo    2b
     add     x0, x21, #(FK_R >> 12), lsl #12
     add     x0, x0, #(FK_R & 0xFFF)
-    mov     x1, #128
+    mov     x1, x0
+    adr     x0, 972f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x24
     mov     x1, #128
@@ -6945,7 +6950,8 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     mov     x2, #32
     bl      crypto_kzg_bit_reversal
     mov     x0, x22
-    mov     x1, #64
+    mov     x1, x0
+    adr     x0, 971f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x19
     mov     x1, #64
@@ -7183,7 +7189,8 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ldr     x4, [sp, #VCS_MSM]
     bl      crypto_kzg_g1_lincomb
     mov     x0, x24                         /* the domain: rootsOfUnityBrp 8192 */
-    mov     x1, #8192
+    mov     x1, x0
+    adr     x0, 974f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x24
     mov     x1, #8192
@@ -7382,7 +7389,8 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     b       3b
 10: add     x27, x22, #(RC_ROU >> 12), lsl #12      /* the 8192-th roots of unity */
     mov     x0, x27
-    mov     x1, #8192
+    mov     x1, x0
+    adr     x0, 974f
     bl      crypto_kzg_roots_of_unity
     add     x28, x22, #(RC_EXT >> 12), lsl #12      /* E: the values in their places, zeros elsewhere */
     mov     x9, x28
@@ -7408,7 +7416,8 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     mov     x2, #32
     bl      crypto_kzg_bit_reversal
     add     x0, x22, #(RC_R128 >> 12), lsl #12      /* the missing cells, and their roots */
-    mov     x1, #128
+    mov     x1, x0
+    adr     x0, 972f
     bl      crypto_kzg_roots_of_unity
     mov     x26, #0                         /* cell index ci */
     mov     x15, #0                         /* missing count */
@@ -7580,6 +7589,16 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
 /* Preserve the checked displacement to the shared BLS and Fr literals. */
+.p2align 3
+971:
+    .quad 64
+972:
+    .quad 128
+973:
+    .quad 4096
+974:
+    .quad 8192
+
     .org    0xe758
 
 /* ---------------------------------------------------------------- Constants */

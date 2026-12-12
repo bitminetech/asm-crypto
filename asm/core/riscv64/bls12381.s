@@ -4101,9 +4101,9 @@ END_FUNCTION crypto_kzg_fr_to_bytes
 .endm
 
 /*
- * crypto_kzg_roots_of_unity(roots, order): the powers 1, w, ..., w^(order - 1)
- * of w = 7^((r - 1) / order) (computeRootsOfUnity), for order a power of two
- * from 2 to 2^32, in a1.
+ * crypto_kzg_roots_of_unity(order, roots): write the natural-order Montgomery
+ * powers of 7^((r - 1) / order), with an aligned LE64 input order.
+ * The caller establishes that order is a power of two from 2 through 2^32.
  */
 .set RU_E, 0
 .set RU_W, 32
@@ -4111,8 +4111,8 @@ END_FUNCTION crypto_kzg_fr_to_bytes
 .set RU_SIZE, 80
 LOCAL_FUNCTION crypto_kzg_roots_of_unity
     ENTER   RU_SIZE
-    mv      s1, a0
-    mv      s2, a1
+    mv      s1, a1
+    ld      s2, 0(a0)
     LOG2    s2                              # k = log2 order; e = (r - 1) >> k
     li      t1, 64
     sub     t1, t1, t0                      # 64 - k
@@ -4149,7 +4149,8 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     call    crypto_kzg_fr_mul
     addi    s3, s3, 1
     j       1b
-9:  LEAVE   RU_SIZE
+9:  li      a0, 0
+    LEAVE   RU_SIZE
 END_FUNCTION crypto_kzg_roots_of_unity
 
 /*
@@ -4370,7 +4371,8 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
     mv      s1, a0
     mv      s2, a1
     mv      a0, s2
-    li      a1, 4096
+    mv      a1, a0
+    lla     a0, .Lkzg_order_4096
     call    crypto_kzg_roots_of_unity
     mv      a0, s1
     li      a1, 4096
@@ -4423,7 +4425,8 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     li      a5, 131072
     ZERO_BYTES a3, a5
     mv      a0, s4
-    li      a1, 8192
+    mv      a1, a0
+    lla     a0, .Lkzg_order_8192
     call    crypto_kzg_roots_of_unity
     mv      a0, s3
     li      a1, 8192
@@ -4847,7 +4850,8 @@ END_FUNCTION crypto_kzg_g1_lincomb
 LOCAL_FUNCTION crypto_kzg_domain
     ENTER   0
     mv      s1, a0
-    li      a1, 4096
+    mv      a1, a0
+    lla     a0, .Lkzg_order_4096
     call    crypto_kzg_roots_of_unity
     mv      a0, s1
     li      a1, 4096
@@ -5723,7 +5727,8 @@ LOCAL_FUNCTION crypto_kzg_fk20
     bltu    s7, t0, 2b
     li      t0, FK_R
     add     a0, s3, t0
-    li      a1, 128
+    mv      a1, a0
+    lla     a0, .Lkzg_order_128
     call    crypto_kzg_roots_of_unity
     mv      a0, s6
     li      a1, 128
@@ -6031,7 +6036,8 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     li      a2, 32
     call    crypto_kzg_bit_reversal
     mv      a0, s4
-    li      a1, 64
+    mv      a1, a0
+    lla     a0, .Lkzg_order_64
     call    crypto_kzg_roots_of_unity
     mv      a0, s1
     li      a1, 64
@@ -6274,7 +6280,8 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     ld      a4, VCS_MSM(sp)
     call    crypto_kzg_g1_lincomb
     mv      a0, s6                          # the domain: rootsOfUnityBrp 8192
-    li      a1, 8192
+    mv      a1, a0
+    lla     a0, .Lkzg_order_8192
     call    crypto_kzg_roots_of_unity
     mv      a0, s6
     li      a1, 8192
@@ -6438,270 +6445,19 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 .set RC_MISS, 1581056
 .set RC_X, 1582080
 .set RC_T, 1582112
-FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
-    ENTER   16
-    mv      s1, a0                          # settings
-    mv      s2, a1                          # cell indices
-    mv      s3, a2                          # cells
-    mv      s4, a3                          # scratch, then work
-    mv      s5, a4
-    mv      s6, a5
-    KZG_SCRATCH_CHECK s4, zero, 8f
-    addi    s4, s4, 8
-    ld      s7, CRYPTO_KZG_LIST_COUNT(s2)   # n
-    ld      t0, CRYPTO_KZG_LIST_COUNT(s3)
-    bne     t0, s7, 4f
-    li      t0, CRYPTO_KZG_CELLS_PER_EXT_BLOB / 2
-    bltu    s7, t0, 5f
-    li      t0, CRYPTO_KZG_CELLS_PER_EXT_BLOB
-    bgtu    s7, t0, 6f
-    ld      t0, CRYPTO_KZG_LIST_OFFSET(s2)
-    add     s2, s2, t0
-    ld      t0, CRYPTO_KZG_LIST_OFFSET(s3)
-    add     s3, s3, t0
-    mv      a0, s2
-    mv      a1, s7
-    call    crypto_kzg_check_cell_indices
-    bnez    a0, 9f
-    li      t0, 1                           # strictly ascending
-1:  bgeu    t0, s7, 2f
-    slli    t1, t0, 3
-    add     t1, s2, t1
-    ld      t2, -8(t1)
-    ld      t3, 0(t1)
-    bleu    t3, t2, 7f
-    addi    t0, t0, 1
-    j       1b
-2:  li      s8, 0                           # cellToCosetEvals
-3:  bgeu    s8, s7, 10f
-    slli    t1, s8, 11
-    add     a0, s4, t1
-    add     a1, s3, t1
-    li      a2, 64
-    call    crypto_kzg_blob_to_poly
-    bnez    a0, 9f
-    addi    s8, s8, 1
-    j       3b
-10: li      t0, RC_ROU                      # the 8192-th roots of unity
-    add     s9, s4, t0
-    mv      a0, s9
-    li      a1, 8192
-    call    crypto_kzg_roots_of_unity
-    li      t0, RC_EXT                      # E: the values in their places, zeros elsewhere
-    add     s10, s4, t0
-    mv      a3, s10
-    li      a5, 262144
-    ZERO_BYTES a3, a5
-    li      s8, 0
-12: bgeu    s8, s7, 14f
-    slli    t1, s8, 3
-    add     t1, s2, t1
-    ld      t1, 0(t1)
-    slli    t1, t1, 11
-    add     a3, s10, t1
-    slli    t1, s8, 11
-    add     a4, s4, t1
-    li      a5, 2048
-    COPY_BYTES a3, a4, a5
-    addi    s8, s8, 1
-    j       12b
-14: mv      a0, s10
-    li      a1, 8192
-    li      a2, 32
-    call    crypto_kzg_bit_reversal
-    li      t0, RC_R128                     # the missing cells, and their roots
-    add     a0, s4, t0
-    li      a1, 128
-    call    crypto_kzg_roots_of_unity
-    li      t0, RC_MISS
-    add     s11, s4, t0                     # the missing list; its count in s0
-    li      a3, 0                           # cell index ci
-    li      s0, 0
-15: li      a4, 0
-16: bgeu    a4, s7, 17f
-    slli    t1, a4, 3
-    add     t1, s2, t1
-    ld      t1, 0(t1)
-    beq     t1, a3, 18f
-    addi    a4, a4, 1
-    j       16b
-17: slli    t1, s0, 3
-    add     t1, s11, t1
-    sd      a3, 0(t1)
-    addi    s0, s0, 1
-18: addi    a3, a3, 1
-    li      t0, 128
-    bltu    a3, t0, 15b
-    li      t0, RC_SHORT                    # the short polynomial: 1, then times (X - x) for each
-    add     s8, s4, t0
-    SET_FR_ONE s8, 0
-    li      a7, 0                           # missing cells done; also the length - 1
-    sd      a7, 0(sp)
-20: ld      a7, 0(sp)
-    bgeu    a7, s0, 25f
-    slli    t1, a7, 3                       # x = root rev(mci) of 128
-    add     t1, s11, t1
-    ld      a2, 0(t1)
-    li      a3, 7
-    REV_BITS a4, a2, a3
-    slli    a4, a4, 5
-    li      t0, RC_R128
-    add     a4, a4, t0
-    add     a4, s4, a4
-    li      s3, RC_X                        # retain the root offset across field calls
-    add     a3, s4, s3
-    li      a5, 32
-    COPY_BYTES a3, a4, a5
-    ld      a7, 0(sp)                    # p[L] = p[L - 1], L = count + 1
-    slli    t1, a7, 5
-    add     a4, s8, t1
-    addi    a3, a4, 32
-    li      a5, 32
-    COPY_BYTES a3, a4, a5
-    ld      s9, 0(sp)                    # k from L - 1 down to 1: p[k] = p[k - 1] - x p[k]
-21: beqz    s9, 22f
-    li      t0, RC_T + 32
-    add     a2, s4, t0
-    slli    a0, s9, 5
-    add     a0, s8, a0
-    li      t0, RC_X
-    add     a1, s4, t0
-    call    crypto_kzg_fr_mul
-    slli    a2, s9, 5
-    add     a2, s8, a2
-    addi    a0, a2, -32
-    li      t0, RC_T + 32
-    add     a1, s4, t0
-    call    crypto_kzg_fr_sub
-    addi    s9, s9, -1
-    j       21b
-22: mv      a0, s8                          # p[0] = -(x p[0])
-    add     a1, s4, s3
-    li      t0, RC_T + 32
-    add     a2, s4, t0
-    call    crypto_kzg_fr_mul
-    li      t0, RC_T + 32
-    add     a0, s4, t0
-    mv      a1, s8
-    call    crypto_kzg_fr_neg
-    ld      a7, 0(sp)
-    addi    a7, a7, 1
-    sd      a7, 0(sp)
-    j       20b
-25: li      t0, RC_ZC                       # Z: coefficient i of the short one at 64 i
-    add     s9, s4, t0
-    mv      a3, s9
-    li      a5, 262144
-    ZERO_BYTES a3, a5
-    li      a6, 0
-27: bgtu    a6, s0, 28f
-    slli    t1, a6, 5
-    add     a4, s8, t1
-    slli    t1, a6, 11
-    add     a3, s9, t1
-    li      a5, 32
-    COPY_BYTES a3, a4, a5
-    addi    a6, a6, 1
-    j       27b
-28: li      t0, RC_ZE                       # the FFT of Z
-    add     s8, s4, t0
-    mv      a3, s8
-    mv      a4, s9
-    li      a5, 262144
-    COPY_BYTES a3, a4, a5
-    mv      a0, s8
-    li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
-    li      a3, 0
-    call    crypto_kzg_fft
-    li      s11, 0                          # E Z, then P Z = its inverse FFT
-29: slli    t1, s11, 5
-    add     a0, s8, t1
-    add     a1, s10, t1
-    li      t0, RC_T + 32
-    add     a2, s4, t0
-    call    crypto_kzg_fr_mul
-    slli    t1, s11, 5
-    add     t1, s10, t1
-    li      t2, RC_T + 32
-    add     t2, s4, t2
-    COPY    t1, 0, t2, 0, 32
-    addi    s11, s11, 1
-    li      t0, 8192
-    bltu    s11, t0, 29b
-    mv      a0, s10
-    li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
-    li      a3, 1
-    call    crypto_kzg_fft
-    mv      a0, s10                         # P Z and Z over the coset
-    li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
-    li      a3, 0
-    call    crypto_kzg_coset_fft
-    mv      a3, s8
-    mv      a4, s9
-    li      a5, 262144
-    COPY_BYTES a3, a4, a5
-    mv      a0, s8
-    li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
-    li      a3, 0
-    call    crypto_kzg_coset_fft
-    li      t0, RC_ZI                       # P = P Z / Z over the coset
-    add     s9, s4, t0
-    mv      a0, s9
-    mv      a1, s8
-    li      a2, 8192
-    call    crypto_kzg_batch_inverse
-    li      s11, 0
-30: slli    t1, s11, 5
-    add     a0, s10, t1
-    add     a1, s9, t1
-    li      t0, RC_T + 32
-    add     a2, s4, t0
-    call    crypto_kzg_fr_mul
-    slli    t1, s11, 5
-    add     t1, s10, t1
-    li      t2, RC_T + 32
-    add     t2, s4, t2
-    COPY    t1, 0, t2, 0, 32
-    addi    s11, s11, 1
-    li      t0, 8192
-    bltu    s11, t0, 30b
-    mv      a0, s10
-    li      a1, 8192
-    li      t0, RC_ROU
-    add     a2, s4, t0
-    li      a3, 1
-    call    crypto_kzg_coset_fft
-    mv      a0, s1                          # the cells and proofs of the first 4096 coefficients
-    mv      a1, s10
-    li      t0, RC_ROU
-    add     a2, s4, t0
-    mv      a3, s5
-    mv      a4, s6
-    call    crypto_kzg_fk20
-    li      a0, CRYPTO_OK
-9:  LEAVE   16
-8:  li      a0, CRYPTO_BUFFER_TOO_SMALL
-    LEAVE   16
-4:  li      a0, CRYPTO_KZG_LENGTH_MISMATCH
-    LEAVE   16
-5:  li      a0, CRYPTO_KZG_NOT_ENOUGH_CELLS
-    LEAVE   16
-6:  li      a0, CRYPTO_KZG_TOO_MANY_CELLS
-    LEAVE   16
-7:  li      a0, CRYPTO_KZG_INDICES_NOT_ASCENDING
-    LEAVE   16
-END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
 /* Preserve the checked displacement to the shared BLS and Fr literals. */
-    .org    0xc568
+.p2align 3
+.Lkzg_order_64:
+    .quad 64
+.Lkzg_order_128:
+    .quad 128
+.Lkzg_order_4096:
+    .quad 4096
+.Lkzg_order_8192:
+    .quad 8192
+
+    .org    0xc4f8
 
 /* ---------------------------------------------------------------- Constants */
 
@@ -7527,3 +7283,267 @@ LOCAL_FUNCTION crypto_kzg_batch_inverse
     j       4b
 9:  LEAVE   BI_SIZE
 END_FUNCTION crypto_kzg_batch_inverse
+
+FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
+    ENTER   16
+    mv      s1, a0                          # settings
+    mv      s2, a1                          # cell indices
+    mv      s3, a2                          # cells
+    mv      s4, a3                          # scratch, then work
+    mv      s5, a4
+    mv      s6, a5
+    KZG_SCRATCH_CHECK s4, zero, 8f
+    addi    s4, s4, 8
+    ld      s7, CRYPTO_KZG_LIST_COUNT(s2)   # n
+    ld      t0, CRYPTO_KZG_LIST_COUNT(s3)
+    bne     t0, s7, 4f
+    li      t0, CRYPTO_KZG_CELLS_PER_EXT_BLOB / 2
+    bltu    s7, t0, 5f
+    li      t0, CRYPTO_KZG_CELLS_PER_EXT_BLOB
+    bgtu    s7, t0, 6f
+    ld      t0, CRYPTO_KZG_LIST_OFFSET(s2)
+    add     s2, s2, t0
+    ld      t0, CRYPTO_KZG_LIST_OFFSET(s3)
+    add     s3, s3, t0
+    mv      a0, s2
+    mv      a1, s7
+    call    crypto_kzg_check_cell_indices
+    bnez    a0, 9f
+    li      t0, 1                           # strictly ascending
+1:  bgeu    t0, s7, 2f
+    slli    t1, t0, 3
+    add     t1, s2, t1
+    ld      t2, -8(t1)
+    ld      t3, 0(t1)
+    bleu    t3, t2, 7f
+    addi    t0, t0, 1
+    j       1b
+2:  li      s8, 0                           # cellToCosetEvals
+3:  bgeu    s8, s7, 10f
+    slli    t1, s8, 11
+    add     a0, s4, t1
+    add     a1, s3, t1
+    li      a2, 64
+    call    crypto_kzg_blob_to_poly
+    bnez    a0, 9f
+    addi    s8, s8, 1
+    j       3b
+10: li      t0, RC_ROU                      # the 8192-th roots of unity
+    add     s9, s4, t0
+    mv      a0, s9
+    mv      a1, a0
+    lla     a0, .Lkzg_order_8192
+    call    crypto_kzg_roots_of_unity
+    li      t0, RC_EXT                      # E: the values in their places, zeros elsewhere
+    add     s10, s4, t0
+    mv      a3, s10
+    li      a5, 262144
+    ZERO_BYTES a3, a5
+    li      s8, 0
+12: bgeu    s8, s7, 14f
+    slli    t1, s8, 3
+    add     t1, s2, t1
+    ld      t1, 0(t1)
+    slli    t1, t1, 11
+    add     a3, s10, t1
+    slli    t1, s8, 11
+    add     a4, s4, t1
+    li      a5, 2048
+    COPY_BYTES a3, a4, a5
+    addi    s8, s8, 1
+    j       12b
+14: mv      a0, s10
+    li      a1, 8192
+    li      a2, 32
+    call    crypto_kzg_bit_reversal
+    li      t0, RC_R128                     # the missing cells, and their roots
+    add     a0, s4, t0
+    mv      a1, a0
+    lla     a0, .Lkzg_order_128
+    call    crypto_kzg_roots_of_unity
+    li      t0, RC_MISS
+    add     s11, s4, t0                     # the missing list; its count in s0
+    li      a3, 0                           # cell index ci
+    li      s0, 0
+15: li      a4, 0
+16: bgeu    a4, s7, 17f
+    slli    t1, a4, 3
+    add     t1, s2, t1
+    ld      t1, 0(t1)
+    beq     t1, a3, 18f
+    addi    a4, a4, 1
+    j       16b
+17: slli    t1, s0, 3
+    add     t1, s11, t1
+    sd      a3, 0(t1)
+    addi    s0, s0, 1
+18: addi    a3, a3, 1
+    li      t0, 128
+    bltu    a3, t0, 15b
+    li      t0, RC_SHORT                    # the short polynomial: 1, then times (X - x) for each
+    add     s8, s4, t0
+    SET_FR_ONE s8, 0, 940b
+    li      a7, 0                           # missing cells done; also the length - 1
+    sd      a7, 0(sp)
+20: ld      a7, 0(sp)
+    bgeu    a7, s0, 25f
+    slli    t1, a7, 3                       # x = root rev(mci) of 128
+    add     t1, s11, t1
+    ld      a2, 0(t1)
+    li      a3, 7
+    REV_BITS a4, a2, a3
+    slli    a4, a4, 5
+    li      t0, RC_R128
+    add     a4, a4, t0
+    add     a4, s4, a4
+    li      s3, RC_X                        # retain the root offset across field calls
+    add     a3, s4, s3
+    li      a5, 32
+    COPY_BYTES a3, a4, a5
+    ld      a7, 0(sp)                    # p[L] = p[L - 1], L = count + 1
+    slli    t1, a7, 5
+    add     a4, s8, t1
+    addi    a3, a4, 32
+    li      a5, 32
+    COPY_BYTES a3, a4, a5
+    ld      s9, 0(sp)                    # k from L - 1 down to 1: p[k] = p[k - 1] - x p[k]
+21: beqz    s9, 22f
+    li      t0, RC_T + 32
+    add     a2, s4, t0
+    slli    a0, s9, 5
+    add     a0, s8, a0
+    li      t0, RC_X
+    add     a1, s4, t0
+    call    crypto_kzg_fr_mul
+    slli    a2, s9, 5
+    add     a2, s8, a2
+    addi    a0, a2, -32
+    li      t0, RC_T + 32
+    add     a1, s4, t0
+    call    crypto_kzg_fr_sub
+    addi    s9, s9, -1
+    j       21b
+22: mv      a0, s8                          # p[0] = -(x p[0])
+    add     a1, s4, s3
+    li      t0, RC_T + 32
+    add     a2, s4, t0
+    call    crypto_kzg_fr_mul
+    li      t0, RC_T + 32
+    add     a0, s4, t0
+    mv      a1, s8
+    call    crypto_kzg_fr_neg
+    ld      a7, 0(sp)
+    addi    a7, a7, 1
+    sd      a7, 0(sp)
+    j       20b
+25: li      t0, RC_ZC                       # Z: coefficient i of the short one at 64 i
+    add     s9, s4, t0
+    mv      a3, s9
+    li      a5, 262144
+    ZERO_BYTES a3, a5
+    li      a6, 0
+27: bgtu    a6, s0, 28f
+    slli    t1, a6, 5
+    add     a4, s8, t1
+    slli    t1, a6, 11
+    add     a3, s9, t1
+    li      a5, 32
+    COPY_BYTES a3, a4, a5
+    addi    a6, a6, 1
+    j       27b
+28: li      t0, RC_ZE                       # the FFT of Z
+    add     s8, s4, t0
+    mv      a3, s8
+    mv      a4, s9
+    li      a5, 262144
+    COPY_BYTES a3, a4, a5
+    mv      a0, s8
+    li      a1, 8192
+    li      t0, RC_ROU
+    add     a2, s4, t0
+    li      a3, 0
+    call    crypto_kzg_fft
+    li      s11, 0                          # E Z, then P Z = its inverse FFT
+29: slli    t1, s11, 5
+    add     a0, s8, t1
+    add     a1, s10, t1
+    li      t0, RC_T + 32
+    add     a2, s4, t0
+    call    crypto_kzg_fr_mul
+    slli    t1, s11, 5
+    add     t1, s10, t1
+    li      t2, RC_T + 32
+    add     t2, s4, t2
+    COPY    t1, 0, t2, 0, 32
+    addi    s11, s11, 1
+    li      t0, 8192
+    bltu    s11, t0, 29b
+    mv      a0, s10
+    li      a1, 8192
+    li      t0, RC_ROU
+    add     a2, s4, t0
+    li      a3, 1
+    call    crypto_kzg_fft
+    mv      a0, s10                         # P Z and Z over the coset
+    li      a1, 8192
+    li      t0, RC_ROU
+    add     a2, s4, t0
+    li      a3, 0
+    call    crypto_kzg_coset_fft
+    mv      a3, s8
+    mv      a4, s9
+    li      a5, 262144
+    COPY_BYTES a3, a4, a5
+    mv      a0, s8
+    li      a1, 8192
+    li      t0, RC_ROU
+    add     a2, s4, t0
+    li      a3, 0
+    call    crypto_kzg_coset_fft
+    li      t0, RC_ZI                       # P = P Z / Z over the coset
+    add     s9, s4, t0
+    mv      a0, s9
+    mv      a1, s8
+    li      a2, 8192
+    call    crypto_kzg_batch_inverse
+    li      s11, 0
+30: slli    t1, s11, 5
+    add     a0, s10, t1
+    add     a1, s9, t1
+    li      t0, RC_T + 32
+    add     a2, s4, t0
+    call    crypto_kzg_fr_mul
+    slli    t1, s11, 5
+    add     t1, s10, t1
+    li      t2, RC_T + 32
+    add     t2, s4, t2
+    COPY    t1, 0, t2, 0, 32
+    addi    s11, s11, 1
+    li      t0, 8192
+    bltu    s11, t0, 30b
+    mv      a0, s10
+    li      a1, 8192
+    li      t0, RC_ROU
+    add     a2, s4, t0
+    li      a3, 1
+    call    crypto_kzg_coset_fft
+    mv      a0, s1                          # the cells and proofs of the first 4096 coefficients
+    mv      a1, s10
+    li      t0, RC_ROU
+    add     a2, s4, t0
+    mv      a3, s5
+    mv      a4, s6
+    call    crypto_kzg_fk20
+    li      a0, CRYPTO_OK
+9:  LEAVE   16
+8:  li      a0, CRYPTO_BUFFER_TOO_SMALL
+    LEAVE   16
+4:  li      a0, CRYPTO_KZG_LENGTH_MISMATCH
+    LEAVE   16
+5:  li      a0, CRYPTO_KZG_NOT_ENOUGH_CELLS
+    LEAVE   16
+6:  li      a0, CRYPTO_KZG_TOO_MANY_CELLS
+    LEAVE   16
+7:  li      a0, CRYPTO_KZG_INDICES_NOT_ASCENDING
+    LEAVE   16
+END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs

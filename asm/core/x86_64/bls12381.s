@@ -3807,6 +3807,9 @@ LOCAL_FUNCTION crypto_kzg_fr_inverse, 0
 END_FUNCTION crypto_kzg_fr_inverse
 
 /* Keep the linked Fr encoders at their checked displacement. */
+    .org    crypto_kzg_fr_pow + 0x178
+975:
+    .quad   7
     .org    crypto_kzg_fr_pow + 0x180
 
 /*
@@ -3913,17 +3916,17 @@ END_FUNCTION crypto_kzg_fr_to_bytes
 /* ---------------------------------------------------------------- Roots of unity, bit reversal, FFT (Kzg) */
 
 /*
- * crypto_kzg_roots_of_unity(roots, order): the powers 1, w, ..., w^(order - 1)
- * of w = 7^((r - 1) / order) (computeRootsOfUnity), for order a power of two
- * from 2 to 2^32, in rsi.
+ * crypto_kzg_roots_of_unity(order, roots): write the natural-order Montgomery
+ * powers of 7^((r - 1) / order), with an aligned LE64 input order.
+ * The caller establishes that order is a power of two from 2 through 2^32.
  */
 .set RU_E, 0
 .set RU_W, 32
 .set RU_SIZE, 72
 LOCAL_FUNCTION crypto_kzg_roots_of_unity
     ENTER   RU_SIZE
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     %rsi, %rbx
+    mov     (%rdi), %rbp
     bsr     %rbp, %rcx                      /* k = log2 order; e = (r - 1) >> k */
     mov     942f(%rip), %r8
     mov     942f+8(%rip), %r9
@@ -3937,7 +3940,7 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     mov     %r9, RU_E+8(%rsp)
     mov     %r10, RU_E+16(%rsp)
     mov     %r11, RU_E+24(%rsp)
-    lea     .Lkzg_u64_7(%rip), %rdi
+    lea     975b(%rip), %rdi
     mov     %rbx, %rsi
     call    crypto_kzg_fr_from_u64
     C3      crypto_kzg_fr_pow, %rbx, 0, %rsp, RU_E, %rsp, RU_W
@@ -3953,7 +3956,8 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     call    crypto_kzg_fr_mul
     add     $1, %r12
     jmp     1b
-9:  LEAVE   RU_SIZE
+9:  xor     %eax, %eax
+    LEAVE   RU_SIZE
 END_FUNCTION crypto_kzg_roots_of_unity
 
 /*
@@ -4215,7 +4219,8 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rbp, %rdi
-    mov     $4096, %esi
+    mov     %rdi, %rsi
+    lea     973f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %rbx, %rdi
     mov     $4096, %esi
@@ -4250,7 +4255,8 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     mov     $131072, %ecx
     rep stosb
     mov     %r13, %rdi
-    mov     $8192, %esi
+    mov     %rdi, %rsi
+    lea     974f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %r12, %rdi
     mov     $8192, %esi
@@ -4700,7 +4706,8 @@ END_FUNCTION crypto_kzg_g1_lincomb
 LOCAL_FUNCTION crypto_kzg_domain
     ENTER   8
     mov     %rdi, %rbx
-    mov     $4096, %esi
+    mov     %rdi, %rsi
+    lea     973f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %rbx, %rdi
     mov     $4096, %esi
@@ -5614,7 +5621,8 @@ LOCAL_FUNCTION crypto_kzg_fk20
     cmp     $128, %r15
     jb      2b
     lea     FK_R(%r12), %rdi
-    mov     $128, %esi
+    mov     %rdi, %rsi
+    lea     972f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     lea     FK_H(%r12), %rdi
     mov     $128, %esi
@@ -5925,7 +5933,8 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     mov     $32, %edx
     call    crypto_kzg_bit_reversal
     mov     %r13, %rdi
-    mov     $64, %esi
+    mov     %rdi, %rsi
+    lea     971f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %rbx, %rdi
     mov     $64, %esi
@@ -6165,7 +6174,8 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     mov     VCS_MSM(%rsp), %r8
     call    crypto_kzg_g1_lincomb
     mov     %r15, %rdi                      /* the domain: rootsOfUnityBrp 8192 */
-    mov     $8192, %esi
+    mov     %rdi, %rsi
+    lea     974f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %r15, %rdi
     mov     $8192, %esi
@@ -6369,7 +6379,8 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     addq    $1, RCS_I(%rsp)
     jmp     3b
 10: lea     RC_ROU(%r13), %rdi              /* the 8192-th roots of unity */
-    mov     $8192, %esi
+    mov     %rdi, %rsi
+    lea     974f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     lea     RC_EXT(%r13), %rdi              /* E: the values in their places, zeros elsewhere */
     mov     $262144, %ecx
@@ -6393,7 +6404,8 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     mov     $32, %edx
     call    crypto_kzg_bit_reversal
     lea     RC_R128(%r13), %rdi             /* the missing cells, and their roots */
-    mov     $128, %esi
+    mov     %rdi, %rsi
+    lea     972f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     xor     %edx, %edx                      /* cell index ci */
     xor     %r8d, %r8d                      /* missing count */
@@ -6572,6 +6584,16 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 END_FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 
 /* Preserve the checked displacement to the shared BLS and Fr literals. */
+.p2align 3
+971:
+    .quad 64
+972:
+    .quad 128
+973:
+    .quad 4096
+974:
+    .quad 8192
+
     .org    crypto_kzg_fr_mul + 0x4d30
 
 /* ---------------------------------------------------------------- Constants */

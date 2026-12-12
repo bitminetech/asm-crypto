@@ -1,5 +1,5 @@
 import Proofs.KzgRootsOfUnity.Reference
-import Proofs.KzgFrInverse.RISCVInitValues
+import Proofs.KzgFrPow.RISCVInitValues
 import Proofs.HMACSHA256.RegionSlice
 
 set_option autoImplicit false
@@ -9,10 +9,11 @@ namespace Crypto.Kzg.RootsOfUnity
 open Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
 open Crypto.Kzg.FrInverse (encodeValue encode_one)
-open Crypto.Kzg.FrInverse.RISCV64 (block_read_same)
+open Crypto.Kzg.FrPow.RISCV64 (block_read_same)
 open Crypto.P256.ModAdd.RISCV64 (readLimbs)
 open EthLib.Base.ByteOrder (toLE)
 open EthLib.Cryptography.Bls (Fr)
+open EthLib.Cryptography.Kzg (computeRootsOfUnity)
 
 def outputRegion (pointer : Address) (order : Nat) : Region := ⟨pointer, 32 * order⟩
 
@@ -69,5 +70,18 @@ theorem prefix_reference {m : Arm64.Memory} {p : Address} {order : Nat}
       (reference order)[i.val]'(by rw [size_reference]; exact i.isLt) := by
   rw [complete i.val i.isLt, reference_at]
   rfl
+
+theorem prefix_canonical {m : Arm64.Memory} {p : Address} {order : Nat}
+    (complete : Prefix m p order order) (i : Fin order) :
+    (readLimbs m (element p i.val).base).value < Crypto.Kzg.FrSub.modulus := by
+  rw [complete i.val i.isLt]
+  exact FrInverse.encoded_canonical _
+
+theorem prefix_decodes {m : Arm64.Memory} {p : Address} {order : Nat}
+    (complete : Prefix m p order order) (i : Fin order) :
+    FrInverse.decode (toLE 32 (readLimbs m (element p i.val).base).value) =
+      (computeRootsOfUnity order)[i.val]'(by simpa using i.isLt) := by
+  rw [prefix_reference complete i]
+  exact decode_reference_at order i
 
 end Crypto.Kzg.RootsOfUnity

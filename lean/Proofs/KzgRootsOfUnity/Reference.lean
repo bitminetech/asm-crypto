@@ -59,4 +59,15 @@ theorem reference_at (order : Nat) (i : Fin order) :
     congrArg (·.map encode) (upstream_roots order)
   simp only [arr, Array.getElem_map, array_power_at]
 
+theorem decode_encode (a : Fr) : FrInverse.decode (encode a) = a := by
+  unfold FrInverse.decode encode
+  rw [EthLib.Base.ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt
+    ((FrInverse.encoded_canonical a).trans (by decide +kernel)), FrInverse.decode_encodeValue]
+
+theorem decode_reference_at (order : Nat) (i : Fin order) :
+    FrInverse.decode ((reference order)[i.val]'(by rw [size_reference]; exact i.isLt)) =
+      (computeRootsOfUnity order)[i.val]'(by simpa using i.isLt) := by
+  rw [reference_at, decode_encode]
+  simpa only [upstream_roots] using (array_power_at (root order) order i).symm
+
 end Crypto.Kzg.RootsOfUnity

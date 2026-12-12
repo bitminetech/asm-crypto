@@ -11,21 +11,26 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_arm64_artifacts import archive_object, require
-import check_kzg_fr_inverse_linked_images as power
+from check_arm64_artifacts import require
+import check_kzg_fr_pow_linked_images as power
+from check_kzg_fr_inverse_linked_images import code_at, digest, find_local, link_command, rv_local_target
 import check_kzg_fr_from_u64_linked_images as u64
 import check_kzg_fr_mul_linked_images as fr
 from check_x25519_add_linked_images import archive_binding, object_text
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = "lean/Models/KzgRootsOfUnityImage.lean"
+IMAGE = "lean/Models/KzgRootsOfUnityQualifiedImage.lean"
 WRAPPER = "crypto_kzg_roots_of_unity"
 CALLEES = (u64.WRAPPER, power.POWER, power.MULTIPLY)
 EXPONENT = (fr.P - 1).to_bytes(32, "little")
+GENERATOR = (7).to_bytes(8, "little")
+X86_GENERATOR_SITE = 0x56
+X86_GENERATOR_FROM_POWER = 0x178
+RISCV_RETURN_SUFFIX = bytes.fromhex("1300")
 LAYOUT = {
-    "arm64": ("arm64", 0xf0, (0x7c, 0x8c, 0xc4), (0x38, 0x90)),
-    "x86_64": ("x86", 0xd8, (0x60, 0x73, 0xbe), ((0x18, 0x1f, 0x26, 0x2d), 0x78)),
-    "riscv64": ("riscv", 0xec, (0x84, 0x8e, 0xc6), (0x38, 0x92)),
+    "arm64": ("arm64", 0xfc, (0x84, 0x94, 0xcc), (0x38, 0x98)),
+    "x86_64": ("x86", 0xd8, (0x60, 0x71, 0xbc), ((0x18, 0x1f, 0x26, 0x2d), 0x76)),
+    "riscv64": ("riscv", 0xf4, (0x8a, 0x94, 0xcc), (0x3a, 0x98)),
 }
 
 
@@ -50,6 +55,13 @@ def pools(code, pc, isa):
     return pc + exponent + fr.signed(upper >> 12, 20) * 4096 + fr.signed(lower >> 20, 12), one_ptr
 
 
+
+def x86_generator_pointer(code, pc, anchor=0):
+    site = X86_GENERATOR_SITE
+    require(code[site:site + 3] == bytes.fromhex("488d3d"), "expected LEA generator into rdi")
+    return pc + site + 7 + int.from_bytes(code[site + 3:site + 7], "little", signed=True) + anchor
+
+
 def local_addresses(obj, nm):
     result = {}
     for line in subprocess.check_output([nm, "-an", obj], text=True).splitlines():
@@ -64,8 +76,8 @@ def riscv_provenance(obj, source, code, origin, record, nm, relocations):
     raw_calls = [site + 4 * i for i, site in enumerate(call_sites)]
     raw_pools = [(exponent, exponent, record + 136, bytes.fromhex("9703000093830300")),
                  (one + 8, one, record, bytes.fromhex("970e0000938e0e00"))]
-    local = {0x28: "R_RISCV_BRANCH", 0x2e: "R_RISCV_RVC_JUMP",
-             0xbe: "R_RISCV_BRANCH", 0xd8: "R_RISCV_RVC_JUMP"}
+    local = {0x2a: "R_RISCV_BRANCH", 0x30: "R_RISCV_RVC_JUMP",
+             0xc4: "R_RISCV_BRANCH", 0xde: "R_RISCV_RVC_JUMP"}
     wanted = list(local.items())
     for site in raw_calls:
         wanted.extend(((site, "R_RISCV_CALL_PLT"), (site, "R_RISCV_RELAX")))
@@ -91,7 +103,7 @@ def riscv_provenance(obj, source, code, origin, record, nm, relocations):
         candidate[linked:linked + 8] = placeholder
     for source_pc, kind in local.items():
         offset = relaxed(source_pc)
-        target, width, mask = power.rv_local_target(code, offset, kind)
+        target, width, mask = rv_local_target(code, offset, kind)
         require(target == relaxed(symbols[targets[(source_pc, kind)]] - origin),
                 f"{obj}: relocated branch reaches the wrong label")
         original = source[source_pc:source_pc + width]
@@ -115,7 +127,7 @@ def provenance(obj, os_name, isa, code, nm, objdump):
     require(text[record + 40:record + 72] == power.ONE and text[record + 136:record + 168] == EXPONENT,
             f"{obj}: incorrect exponent or Montgomery one bytes")
     original_size = size + (12 if isa == "riscv64" else 0)
-    origin = power.find_local(obj, WRAPPER, nm, original_size if os_name == "linux" else None)
+    origin = find_local(obj, WRAPPER, nm, original_size if os_name == "linux" else None)
     original = text[origin:origin + original_size]
     require(len(original) == original_size, f"{obj}: truncated roots instructions")
     relocations = fr.relocs_at(obj, origin, original_size, section, objdump)
@@ -135,7 +147,7 @@ def provenance(obj, os_name, isa, code, nm, objdump):
             require(original[site:site + len(placeholder)] == placeholder, f"{obj}: invalid call placeholder")
             candidate[site:site + len(placeholder)] = placeholder
         else:
-            require(power.call_target(original, origin, site, isa) == power.find_local(obj, callee, nm),
+            require(power.call_target(original, origin, site, isa) == find_local(obj, callee, nm),
                     f"{obj}: resolved call reaches wrong callee")
     if os_name == "macos" and isa == "x86_64":
         for site in (*exp, one):
@@ -143,17 +155,29 @@ def provenance(obj, os_name, isa, code, nm, objdump):
             candidate[site + 3:site + 7] = original[site + 3:site + 7]
     else:
         require(pools(original, origin, isa) == (record + 136, record + 40), f"{obj}: incorrect resolved pools")
+    if isa == "x86_64":
+        at = find_local(obj, power.POWER, nm) + X86_GENERATOR_FROM_POWER
+        require(text[at:at + 8] == GENERATOR, f"{obj}: incorrect generator bytes")
+        if os_name == "macos":
+            inverse = find_local(obj, "crypto_kzg_fr_inverse", nm)
+            site = X86_GENERATOR_SITE + 3
+            wanted.append((site, "X86_64_RELOC_SIGNED", "crypto_kzg_fr_inverse"))
+            require(x86_generator_pointer(original, 0, inverse - X86_GENERATOR_SITE - 7) == at,
+                    f"{obj}: incorrect generator relocation addend")
+            candidate[site:site + 4] = original[site:site + 4]
+        else:
+            require(x86_generator_pointer(original, origin) == at, f"{obj}: incorrect generator address")
     require(sorted(wanted) == sorted(relocations), f"{obj}: unexpected object relocations")
     require(candidate == original, f"{obj}: roots instructions differ outside checked relocations")
 
 
 def linked(path, os_name, isa, nm, objdump, mul_model):
     _, size, calls, _ = LAYOUT[isa]
-    entry = power.find_local(path, WRAPPER, nm, size if os_name == "linux" else None)
-    code = power.code_at(path, os_name, isa, entry, size, WRAPPER)
+    entry = find_local(path, WRAPPER, nm, size if os_name == "linux" else None)
+    code = code_at(path, os_name, isa, entry, size, WRAPPER)
     u64_entry, _, delta = u64.check_linked(path, os_name, isa, nm)
     power_link = power.linked(path, os_name, isa, nm, mul_model)
-    targets = (u64_entry, power_link[2], power_link[4])
+    targets = (u64_entry, power_link[0], power_link[0] + power_link[2])
     require(u64_entry + delta == targets[2], "u64 conversion and FrPow use different FrMul entry points")
     for site, target, name in zip(calls, targets, CALLEES):
         require(power.call_target(code, entry, site, isa) == target, f"{path}: incorrect {name} call")
@@ -162,12 +186,73 @@ def linked(path, os_name, isa, nm, objdump, mul_model):
     require((e, one) == (record + 136, record + 40), f"{path}: incorrect scalar record offsets")
     require(u64.r2_bytes(path, os_name, isa, e) == EXPONENT and
             u64.r2_bytes(path, os_name, isa, one) == power.ONE, f"{path}: incorrect scalar literals")
+    if isa == "x86_64":
+        address = x86_generator_pointer(code, entry)
+        require(address == targets[1] + X86_GENERATOR_FROM_POWER
+                and u64.r2_bytes(path, os_name, isa, address)[:8] == GENERATOR,
+                f"{path}: incorrect linked generator literal")
+    if isa == "riscv64":
+        require(fr.elf_executable_bytes(path, entry + size, len(RISCV_RETURN_SUFFIX)) == RISCV_RETURN_SUFFIX,
+                f"{path}: incorrect bytes after compressed return")
     chunks = fr.chunks(path, entry, code, isa, objdump)
     return code, (chunks, *(address - entry for address in (*targets, e, one)))
 
 
+PRODUCTION_CALLERS = {
+    "crypto_kzg_eval_to_coeff": (4096,),
+    "crypto_kzg_extended_cells": (8192,),
+    "crypto_kzg_domain": (4096,),
+    "crypto_kzg_fk20": (128,),
+    "crypto_kzg_interpolate": (64,),
+    "crypto_kzg_verify_cell_kzg_proof_batch": (8192,),
+    "crypto_kzg_recover_cells_and_kzg_proofs": (8192, 128),
+}
+
+
+def linked_production_callers(executable, isa, nm, objdump):
+    _, size, _, _ = LAYOUT[isa]
+    roots = find_local(executable, WRAPPER, nm, size)
+    requested = ",".join(PRODUCTION_CALLERS)
+    listing = subprocess.check_output([objdump, "-d", f"--disassemble-symbols={requested}", executable], text=True)
+    checked = {caller: [] for caller in PRODUCTION_CALLERS}
+    caller = None
+    for line in listing.splitlines():
+        heading = re.fullmatch(r"[0-9a-f]+ <([^>]+)>:", line)
+        if heading:
+            caller = heading[1]
+        site = re.match(r"^\s*([0-9a-f]+):.*<crypto_kzg_roots_of_unity>$", line)
+        if not site:
+            continue
+        require(caller in checked, f"{executable}: unexpected roots caller {caller}")
+        pc = int(site[1], 16)
+        read = lambda address, count: fr.elf_executable_bytes(executable, address, count)
+        if isa == "x86_64":
+            setup = read(pc - 10, 10)
+            require(setup[:6] == bytes.fromhex("4889fe488d3d"), f"{executable}: invalid x86 roots arguments")
+            literal = pc + int.from_bytes(setup[6:], "little", signed=True)
+            call = read(pc, 5)
+        elif isa == "arm64":
+            move, adr = struct.unpack("<II", read(pc - 8, 8))
+            require(move == 0xaa0003e1 and adr & 0x9f00001f == 0x10000000,
+                    f"{executable}: invalid ARM roots arguments")
+            literal = pc - 4 + fr.signed(((adr >> 5 & 0x7ffff) << 2) | (adr >> 29 & 3), 21)
+            call = read(pc, 4)
+        else:
+            move, upper, lower = struct.unpack("<HII", read(pc - 10, 10))
+            require(move == 0x85aa and upper & 0xfff == 0x517 and lower & 0xfffff == 0x50513,
+                    f"{executable}: invalid RV roots arguments")
+            literal = pc - 8 + fr.signed(upper >> 12, 20) * 4096 + fr.signed(lower >> 20, 12)
+            call = read(pc, 4)
+        require(power.call_target(call, pc, 0, isa) == roots and literal % 8 == 0,
+                f"{executable}: incorrect roots entry or misaligned order")
+        checked[caller].append(int.from_bytes(read(literal, 8), "little"))
+    require({caller: tuple(orders) for caller, orders in checked.items()} == PRODUCTION_CALLERS,
+            f"{executable}: incorrect roots call sites or order buffers")
+    return checked
+
+
 def image_source(models):
-    output = ["namespace Crypto.Kzg.RootsOfUnity"]
+    output = ["namespace Crypto.Kzg.RootsOfUnity.Qualified"]
     for isa, (prefix, _, sites, _) in LAYOUT.items():
         code, conversion, exponentiation, multiplication, exponent, one = models[isa]
         output += ["", f"def {prefix}FromU64Delta : Int := {conversion}",
@@ -179,7 +264,11 @@ def image_source(models):
                    f"def {prefix}Instructions : List (Array UInt8) := [",
                    ",\n".join("  #[" + ", ".join(f"0x{byte:02x}" for byte in chunk) + "]" for chunk in code),
                    "]"]
-    return "\n".join(output + ["", "end Crypto.Kzg.RootsOfUnity", ""])
+    x86_generator_delta = models["x86_64"][2] + X86_GENERATOR_FROM_POWER
+    riscv_suffix = ", ".join(f"0x{byte:02x}" for byte in RISCV_RETURN_SUFFIX)
+    output += ["", f"def x86GeneratorDelta : Int := {x86_generator_delta}",
+               f"def riscvReturnSuffix : Array UInt8 := #[{riscv_suffix}]"]
+    return "\n".join(output + ["", "end Crypto.Kzg.RootsOfUnity.Qualified", ""])
 
 
 def verify(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="lld-link", ld64="ld64.lld"):
@@ -191,31 +280,38 @@ def verify(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld", lld_link="l
     result, models = {}, {}
     with TemporaryDirectory(prefix="kzg-roots-linked-") as tmp:
         for target in power_receipts:
-            os_name, isa = target.split("-", 1)
+            os_name, isa = target.removesuffix("-sha").split("-", 1)
+            variant = "-sha" if target.endswith("-sha") else ""
+            member_name = "bls12381x.o" if isa == "x86_64" and variant else "bls12381.o"
             tool = {"linux": lld, "windows": lld_link, "macos": ld64}[os_name]
-            folder = build / target
-            archive = folder / "libasm-crypto.a"
-            obj = folder / power.MEMBER
+            folder = build / f"{os_name}-{isa}"
+            archive = folder / f"libasm-crypto{variant}.a"
+            obj = folder / member_name
             raw = archive.read_bytes()
             object_raw = obj.read_bytes()
-            require(archive_object(raw, power.MEMBER) == object_raw, f"{target}: archive member differs")
             public = "_" + power.PUBLIC if os_name == "macos" else power.PUBLIC
-            member = archive_binding(os_name, raw, object_raw, public.encode(), power.MEMBER)
+            member = archive_binding(os_name, raw, object_raw, public.encode(), member_name)
             executable = Path(tmp) / target
-            subprocess.run(power.link_command(tool, os_name, isa, public, executable, archive), check=True)
+            subprocess.run(link_command(tool, os_name, isa, public, executable, archive), check=True)
             code, image = linked(executable, os_name, isa, nm, objdump, mul_models[isa])
             require(models.setdefault(isa, image) == image, f"{target}: roots image differs within its ISA")
             provenance(obj, os_name, isa, code, nm, objdump)
-            receipt = {"archive_member_entry": member, "archive_sha256": power.digest(raw),
-                       "object_sha256": power.digest(object_raw), "relink_sha256": power.digest(executable.read_bytes()),
-                       "instruction_sha256": power.digest(code), "montgomery_one_sha256": power.digest(power.ONE),
-                       "modulus_minus_one_sha256": power.digest(EXPONENT), "callees_power": power_receipts[target],
+            receipt = {"archive_member_entry": member, "archive_sha256": digest(raw),
+                       "object_sha256": digest(object_raw), "relink_sha256": digest(executable.read_bytes()),
+                       "instruction_sha256": digest(code), "montgomery_one_sha256": digest(power.ONE),
+                       "modulus_minus_one_sha256": digest(EXPONENT), "callees_power": power_receipts[target],
                        "callee_from_u64": u64_receipts[target]}
             if os_name != "macos":
-                runner = folder / ("runner.exe" if os_name == "windows" else "runner")
+                runner = folder / f"runner{variant}{'.exe' if os_name == 'windows' else ''}"
                 require(linked(runner, os_name, isa, nm, objdump, mul_models[isa])[1] == image,
                         f"{target}: runner differs from relink")
-                receipt["runner_sha256"] = power.digest(runner.read_bytes())
+                receipt["runner_sha256"] = digest(runner.read_bytes())
+                if os_name == "linux":
+                    receipt["runner_production_callers"] = linked_production_callers(runner, isa, nm, objdump)
+            if isa == "riscv64":
+                receipt["return_fetch_suffix"] = RISCV_RETURN_SUFFIX.hex()
+            if isa == "x86_64":
+                receipt["generator_sha256"] = digest(GENERATOR)
             result[target] = receipt
     return result, models
 
@@ -229,11 +325,12 @@ def check(build, nm, root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build")
+    parser.add_argument("--verifier-root", type=Path, default=ROOT)
     parser.add_argument("--derive-image", type=Path)
     options = parser.parse_args()
     if options.derive_image is not None:
-        receipts, models = verify(options.build, "llvm-nm", ROOT)
+        receipts, models = verify(options.build, "llvm-nm", options.verifier_root)
         options.derive_image.write_text(image_source(models))
     else:
-        receipts = check(options.build, "llvm-nm", ROOT)
+        receipts = check(options.build, "llvm-nm", options.verifier_root)
     print(json.dumps(receipts, indent=2, sort_keys=True))

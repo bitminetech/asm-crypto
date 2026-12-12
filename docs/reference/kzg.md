@@ -1173,60 +1173,70 @@ crypto_kzg_fr_to_bytes(a, bytes) -> status
 
 ## Function `crypto_kzg_roots_of_unity`
 
-Writes 1, w, ..., w^(order - 1), with w = 7^((r - 1) / order) (`computeRootsOfUnity`).
+Writes the powers of the primitive root for a power-of-two order.
 
 ### Signature
 
 ```
-crypto_kzg_roots_of_unity(roots, order) -> nothing
+crypto_kzg_roots_of_unity(order, roots) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `roots` | output | order `FrElement` values |
-| `order` | input | u64 in a register: a power of two from 2 to 2^32 |
+| `order` | input | Readable buffer holding one little-endian u64 |
+| `roots` | output | Buffer for `order` consecutive `FrElement` values |
+
+### Returns
+
+- Status `0` in the full native return register after writing every element.
 
 ### Caller must
 
-- Supply a public order that is a power of two in 2 through 2^32.
-- Lend a readable and writable table of `32 * order` bytes with eight-byte alignment, disjoint from the stack, linked code and constants.
-- Lend ABI-aligned, readable and writable stack below the entry pointer. Including nested calls, this needs 320 bytes on ARM64, 296 bytes on x86-64, or 432 bytes on RV64. The incoming x86-64 return slot must be readable.
-- Use the ABI of the selected target. The loader supplies the linked code and constants at the verified addresses.
+- Supply a power of two from 2 through 2^32 in the eight-byte-aligned input buffer.
+- Lend an eight-byte-aligned, readable and writable table of `32 * order` bytes.
+- Keep the table disjoint from the input, stack, linked code and constants.
+- Lend a readable and writable ABI-aligned stack disjoint from the input, linked code and constants.
+- On x86-64, supply a readable return slot.
 
 ### Function does
 
-- Computes (r - 1) / order by a shift, w with `crypto_kzg_fr_pow`, then each power from the one before (`computePowers`).
+- Computes w = 7^((r - 1) / order), where r is the BLS12-381 scalar modulus.
+- Writes 1, w, ..., w^(order - 1) in ascending order as canonical Montgomery residues.
 
 ### Function never
 
-- Writes more than `roots` and its own stack.
+- Writes outside the table and its own stack.
 - Makes an OS call.
+
+### Effects
+
+- Borrows the order buffer, linked code and constants for reading.
+- Borrows the table and working stack exclusively for the duration of the call.
 
 ### Confidentiality
 
-The group order, table address, stack placement and return linkage are public. The roots depend on the order alone.
-
-### Reference
-
-- Uses the pinned EthLib roots of unity and writes the Montgomery-encoded powers in ascending order. [Lean reference](../../lean/Reference/KzgRootsOfUnity.lean)
-
-### Proofs
-
-- `equal` proves the emitted roots, borrow safety, ABI preservation and paired architectural instruction and address traces for the linked code. RV64 includes scheduled Sail retirement. [ARM64 statement](../../lean/Proofs/KzgRootsOfUnity/ARMEqual.lean), [x86-64 statement](../../lean/Proofs/KzgRootsOfUnity/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgRootsOfUnity/RISCVEqual.lean)
+- The order, order buffer address, table address, stack placement and return linkage are public.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- Including calls, stack use is at most 336 bytes on x86-64, 368 bytes on ARM64 and 480 bytes on RISC-V. The x86-64 figure includes the return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_roots_of_unity`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `roots`, `order`.
+- Convention: Core ABI for the selected ISA.
+- Argument order: `order`, `roots`.
 
+### Reference
+
+- The pinned EthLib `computeRootsOfUnity` uses `computePowers` to generate the table. [Lean reference](../../lean/Reference/KzgRootsOfUnity.lean)
+
+### Proofs
+
+- The ARM64 serial theorem proves the complete output, full success status and stack restoration in the scoped memory model. [ARM64 serial statement](../../lean/Proofs/KzgRootsOfUnity/Qualified/ARMSerial.lean)
 
 ## Function `crypto_kzg_bit_reversal`
 
@@ -2110,9 +2120,9 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |   |
+| ARM64 | ✅ | ✅ | ✅ |   |
+| RISC-V | ✅ |  |  |   |
 
 ### `crypto_kzg_bit_reversal`
 
