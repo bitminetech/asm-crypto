@@ -96,6 +96,19 @@ def inspect(path, system, isa, nm, expected, suffix, modulus, base_point, sha_va
         "prefix_length_64": literal(count_addrs[1], (64).to_bytes(8, "little")),
     }
 
+    if isa in ("x86_64", "riscv64"):
+        sha_addr, _ = read_symbol(path, isa, system, nm, "crypto_sha512", 76 if isa == "x86_64" else 86, "T")
+        if isa == "riscv64":
+            sha_delta = -4064
+        elif system == "windows":
+            sha_delta = 30720 if sha_variant else 30640
+        else:
+            sha_delta = -3792
+        if qualified_layout:
+            require(sha_addr == callees["hash"] + sha_delta,
+                    f"{path}: signing SHA-512 displacement differs from Lean")
+        report["sha512_from_hash"] = sha_addr - callees["hash"]
+
     if isa == "arm64":
         sha_addr, _ = read_symbol(path, isa, system, nm, "crypto_sha512", 108, "T")
         sha_delta = (24240 if sha_variant else 24176) if system == "windows" else -3344
