@@ -2885,6 +2885,19 @@ example {base} (c : Crypto.Ed25519.ScalarReduce.RISCV64.Invocation base) (env : 
     (events state) : Crypto.Ed25519.ScalarReduce.RISCV64.execution c env events state →
       Crypto.P256.ModAdd.RISCV64.Linked.SailRun env.legacy.schedule 0 env.machine c.cpu events state.2 state.1 :=
   fun h => h.2.1
+
+example {base} (c : Crypto.Ed25519.ScalarReduce.ARM64.Invocation base) (env : c.Environment)
+    (events out fpcr) : Crypto.Ed25519.ScalarReduce.ARM64.execution c env events out →
+      @Crypto.Ed25519.ScalarReduce.ARM64.FramedSchedule base _ env 0
+        ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩ :=
+  fun h => h.2 fpcr
+
+example {base} (c : Crypto.Ed25519.ScalarReduce.RISCV64.Invocation base) (env : c.SailEnvironment)
+    (events state) : Crypto.Ed25519.ScalarReduce.RISCV64.execution c env events state →
+      Crypto.RISCV64.SailPort.SystemRegistersAgree env.machine state.2 ∧
+      Crypto.RISCV64.SailPort.readGpr state.2 3 = Crypto.RISCV64.SailPort.readGpr env.machine 3 ∧
+      Crypto.RISCV64.SailPort.readGpr state.2 4 = Crypto.RISCV64.SailPort.readGpr env.machine 4 :=
+  fun h => h.2.2.2
 """)
     if proof.name == "ed25519-scalar-add":
         examples.append("""example (a b : Crypto.P256.ModAdd.NumberBytes) :
@@ -3430,7 +3443,7 @@ def manifest(root, proof=HMAC):
         **({"ethlib": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
            if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update"} else {}),
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-expand", "ed25519-public-key", "ed25519-hash"} else {}),
+           if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-expand", "ed25519-public-key", "ed25519-hash", "ed25519-scalar-reduce"} else {}),
     }
 
 

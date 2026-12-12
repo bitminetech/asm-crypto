@@ -34,15 +34,19 @@ def execution {base : Addr} (call : Invocation base) (env : call.SailEnvironment
     (events : List (List Access)) (state : CPU × Machine) : Prop :=
   ScheduledPath base env.legacy.schedule 0 call.cpu events state.1 ∧
   SailRun env.legacy.schedule 0 env.machine call.cpu events state.2 state.1 ∧
-  StateAgrees state.2 state.1 ∧ SystemRegistersAgree env.machine state.2
+  StateAgrees state.2 state.1 ∧ SystemRegistersAgree env.machine state.2 ∧
+  readGpr state.2 3 = readGpr env.machine 3 ∧
+  readGpr state.2 4 = readGpr env.machine 4
 
 private theorem Invocation.run {base : Addr} (call : Invocation base) (env : call.SailEnvironment) :
     ∃ state, execution call env (trace call.cpu) state ∧ Result call state.1 := by
   obtain ⟨out, native, agreement⟩ := call.serial_path.scheduled env.legacy.schedule 0 call.placed call.holds_text
     (Crypto.RISCV64.BorrowAgreement.refl _ _) call.borrowed_trace_ambient
   obtain ⟨machine, official, state, system⟩ := native.to_sail env.placement call.borrowed_trace_ambient env.board env.initial
-  exact ⟨(out,machine), ⟨native, official, state, system⟩,
-    call.result_from_agreement (global_registers _) agreement⟩
+  have result := call.result_from_agreement (global_registers _) agreement
+  have gp := (state.regs.gprs 3).trans ((congrArg some result.globalPointer).trans (env.initial.regs.gprs 3).symm)
+  have tp := (state.regs.gprs 4).trans ((congrArg some result.threadPointer).trans (env.initial.regs.gprs 4).symm)
+  exact ⟨(out, machine), ⟨native, official, state, system, gp, tp⟩, result⟩
 
 def specification : BorrowedNative where
   State := CPU × Machine
