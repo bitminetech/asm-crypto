@@ -951,18 +951,26 @@ jobs:
         with:
           name: ed25519-fe-pow-equal-checked
           path: checked/checked-equal-ed25519-fe-pow.json
-      - name: Validate Ed25519 public-key derivation on the seven targets
+      - name: Validate Ed25519 public-key derivation on all thirteen profiles
         if: >-
           matrix.shard == 3 &&
           ((vars.ED25519_PUBLIC_KEY_EXPECTED_MANIFEST_B64 != '' || vars.ED25519_PUBLIC_KEY_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'ed25519-public-key-proofs')))
         env:
           EXPECTED_MANIFEST_B64: ${{ vars.ED25519_PUBLIC_KEY_EXPECTED_MANIFEST_B64 }}
           EXPECTED_MANIFEST_SHA256: ${{ vars.ED25519_PUBLIC_KEY_EXPECTED_MANIFEST_SHA256 }}
+          LEAN_NUM_THREADS: "1"
+          SOURCE_DATE_EPOCH: "0"
         run: |
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           if ! command -v llvm-nm || ! command -v llvm-objdump || ! command -v ld64.lld; then
             sudo apt-get update && sudo apt-get install -y llvm-18 lld-18
           fi
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ed25519-public-key-lean.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/ed25519-public-key-lean.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ed25519-public-key-lean"
+          tar --zstd -xf "$RUNNER_TEMP/ed25519-public-key-lean.tar.zst" -C "$RUNNER_TEMP/ed25519-public-key-lean" --strip-components=1
+          export PATH="$RUNNER_TEMP/ed25519-public-key-lean/bin:$PATH"
+          ulimit -s 262144
           python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/ed25519-public-key-expected.json"
           python3 -I trusted/tests/runner/hmac_equal.py verify --ed25519-public-key \
             --candidate candidate --evidence proof-downloads/ed25519-public-key-proof-checks --build build \

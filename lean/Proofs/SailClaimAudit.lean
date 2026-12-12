@@ -137,12 +137,33 @@ def composedScheduleChecked (relation scalar : Name) : MetaM Bool :=
 def officialCompositionChecked (relation : Name) (segments : Nat) : MetaM Bool :=
   checkComposedSchedule relation none segments
 
+private def publicKeySailStage := `Crypto.Ed25519.PublicKey.RISCV64.Qualified.Stage
+
+private def publicKeyStageChecked : MetaM Bool := do
+  let .inductInfo info ← getConstInfo publicKeySailStage | return false
+  unless info.ctors.length == 1 do return false
+  forallTelescopeReducing (← getConstInfo info.ctors.head!).type fun fields goal => do
+    unless goal.getAppFn.isConstOf publicKeySailStage do return false
+    let args := goal.getAppArgs
+    let schedules ← constructorFields fields officialSchedule
+    unless args.size == 7 && schedules.size == 1 do return false
+    let ran := schedules[0]!
+    let sourceMachine ← mkAppM `Crypto.Ed25519.PublicKey.RISCV64.Qualified.Call.machine #[args[1]!]
+    let sourceCPU ← mkAppM `Crypto.Ed25519.PublicKey.RISCV64.Qualified.Call.cpu #[args[1]!]
+    let schedule ← mkAppM `Crypto.Ed25519.PublicKey.RISCV64.Qualified.Environment.schedule #[args[2]!]
+    return (← isDefEq ran[0]! schedule) && (← isDefEq ran[1]! args[3]!) &&
+      (← isDefEq ran[2]! sourceMachine) && (← isDefEq ran[3]! sourceCPU) &&
+      (← isDefEq ran[4]! args[4]!) && (← isDefEq ran[5]! args[5]!) &&
+      (← isDefEq ran[6]! args[6]!)
+
 /-- Only positive conclusions count. In particular, the type of a universal
 binder may be an execution hypothesis and contributes no execution result. -/
 private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM Nat := do
   if remaining == 0 then return 0
   let goal ← whnf goal
   if scheduleRelations.any (fun name => goal.getAppFn.isConstOf name) then return 1
+  if goal.getAppFn.isConstOf publicKeySailStage then
+    return if ← publicKeyStageChecked then 1 else 0
   if goal.getAppFn.isConstOf fp12SailPath then
     return if ← composedScheduleChecked fp12SailPath fp12SailRun then 1 else 0
   if goal.getAppFn.isConstOf fpPowSailPath then

@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_ed25519_public_key_linked_images import LITERAL_CONSTRUCTORS, PROFILE_NAMES, linked_extents
-from hmac_equal import ED25519_PUBLIC_KEY, expected_statement, source_digest
+from check_ed25519_public_key_entry_image import CHILDREN, LAYOUT, MODEL
+from hmac_equal import ED25519_PUBLIC_KEY, expected_statement, source_digest, validate_ed25519_public_key_requirements
 from tick_tables import ISAS, table
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,35 +23,28 @@ class Ed25519PublicKeyRegistrationTests(unittest.TestCase):
             target: {"profile": metadata["abi"], "theorems": metadata["theorems"]}
             for target, metadata in scope["targets"].items()
         })
-        self.assertEqual(len(scope["targets"]), 7)
+        self.assertEqual(len(scope["targets"]), 13)
         self.assertEqual(scope["targets"]["linux-riscv64"]["compressed_return_fetch_suffix_hex"], "0100")
         for metadata in scope["targets"].values():
             self.assertEqual(metadata["entries"], [ENTRY])
             self.assertTrue((ROOT / metadata["statement_modules"][ENTRY]).is_file())
         pinned = expected_statement(ED25519_PUBLIC_KEY)
         self.assertTrue(pinned.startswith("import Proofs.Ed25519PublicKey.AllEqual\n"))
-        self.assertEqual(pinned.count("example : Crypto.Baseline.Stateless.Equal"), 3)
+        self.assertEqual(pinned.count("Stateless.Equal"), 3)
         for theorem in ED25519_PUBLIC_KEY.theorems:
-            self.assertIn(theorem.removesuffix(".equal") + ".requirements", pinned)
-            self.assertIn("  " + theorem + "\n", pinned)
+            relative = theorem.removeprefix("Crypto.Ed25519.PublicKey.")
+            self.assertIn(relative.removesuffix(".equal") + ".requirements", pinned)
+            self.assertIn("  " + relative, pinned)
+        validate_ed25519_public_key_requirements(ROOT, ED25519_PUBLIC_KEY)
 
     def test_linked_scope_covers_every_routine_and_literal(self):
-        source = (ROOT / "lean/Proofs/Ed25519PublicKey/LinkedScope.lean").read_text()
-        routines = linked_extents(source, "routineExtent")
-        constants = linked_extents(source, "literalExtent")
-        self.assertEqual(len(routines), 5 * 16)
-        profiles = set(PROFILE_NAMES.values())
-        self.assertEqual(set(constants), {
-            (profile, literal) for profile in profiles for literal in LITERAL_CONSTRUCTORS.values()
+        scope = json.loads((ROOT / "lean/verification-scope.json").read_text())["ed25519_public_key_equal"]
+        self.assertEqual(scope["image"], MODEL)
+        self.assertEqual(scope["artifact_check"], "tests/runner/check_ed25519_public_key_entry_image.py")
+        self.assertEqual(set(CHILDREN), {
+            "crypto_ed25519_expand", "crypto_ed25519_point_mul", "crypto_ed25519_point_encode",
         })
-        self.assertEqual({
-            profile: constants[profile, "blockCount"] for profile in profiles
-        }, {
-            "armUnix": (-8, 8), "armWindows": (27512, 8),
-            "x86Unix": (0, 0), "x86Windows": (0, 0), "rvLinux": (0, 0),
-        })
-        self.assertEqual(routines["rvLinux", "publicKey"], (0, 96))
-        self.assertEqual(routines["rvLinux", "shaBlocks"], (-2256, 1540))
+        self.assertEqual({isa: row[1] for isa, row in LAYOUT.items()}, {"x86_64": 89, "arm64": 112, "riscv64": 94})
 
     def test_receipt_needs_runtime_results_and_does_not_tick_siblings(self):
         with TemporaryDirectory() as directory:

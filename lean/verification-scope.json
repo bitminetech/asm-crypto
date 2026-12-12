@@ -6550,11 +6550,12 @@
           "crypto_ed25519_public_key"
         ],
         "statement_modules": {
-          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/ARM64Equal.lean"
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/ARM64QualifiedEqual.lean"
         },
         "theorems": {
-          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.ARM64.ed25519_public_key.equal"
-        }
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.ARM64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "unix"
       },
       "linux-x86_64": {
         "abi": "System V AMD64",
@@ -6562,11 +6563,12 @@
           "crypto_ed25519_public_key"
         ],
         "statement_modules": {
-          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/X86Equal.lean"
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/X86QualifiedEqual.lean"
         },
         "theorems": {
-          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.X86_64.ed25519_public_key.equal"
-        }
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.X86_64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "unix"
       },
       "linux-riscv64": {
         "abi": "RV64GC LP64D",
@@ -6574,10 +6576,10 @@
           "crypto_ed25519_public_key"
         ],
         "statement_modules": {
-          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/RISCV64Equal.lean"
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/RISCV64QualifiedEqual.lean"
         },
         "theorems": {
-          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.RISCV64.ed25519_public_key.equal"
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.RISCV64.Qualified.crypto_ed25519_public_key.equal"
         },
         "compressed_return_fetch_suffix_hex": "0100"
       },
@@ -6587,11 +6589,12 @@
           "crypto_ed25519_public_key"
         ],
         "statement_modules": {
-          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/ARM64Equal.lean"
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/ARM64QualifiedEqual.lean"
         },
         "theorems": {
-          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.ARM64.ed25519_public_key.equal"
-        }
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.ARM64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "windowsBaseline"
       },
       "windows-x86_64": {
         "abi": "System V AMD64",
@@ -6599,11 +6602,12 @@
           "crypto_ed25519_public_key"
         ],
         "statement_modules": {
-          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/X86Equal.lean"
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/X86QualifiedEqual.lean"
         },
         "theorems": {
-          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.X86_64.ed25519_public_key.equal"
-        }
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.X86_64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "windowsBaseline"
       },
       "macos-arm64": {
         "abi": "AAPCS64",
@@ -6611,11 +6615,12 @@
           "crypto_ed25519_public_key"
         ],
         "statement_modules": {
-          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/ARM64Equal.lean"
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/ARM64QualifiedEqual.lean"
         },
         "theorems": {
-          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.ARM64.ed25519_public_key.equal"
-        }
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.ARM64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "unix"
       },
       "macos-x86_64": {
         "abi": "System V AMD64",
@@ -6623,27 +6628,111 @@
           "crypto_ed25519_public_key"
         ],
         "statement_modules": {
-          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/X86Equal.lean"
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/X86QualifiedEqual.lean"
         },
         "theorems": {
-          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.X86_64.ed25519_public_key.equal"
-        }
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.X86_64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "unix"
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_public_key"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/ARM64QualifiedEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.ARM64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "unix"
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_public_key"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/X86QualifiedEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.X86_64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "unix"
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_public_key"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/ARM64QualifiedEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.ARM64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "windowsSha"
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_public_key"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/X86QualifiedEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.X86_64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "windowsSha"
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_public_key"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/ARM64QualifiedEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.ARM64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "unix"
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_public_key"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_public_key": "lean/Proofs/Ed25519PublicKey/X86QualifiedEqual.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_public_key": "Crypto.Ed25519.PublicKey.X86_64.Qualified.crypto_ed25519_public_key.equal"
+        },
+        "link_profile": "unix"
       }
     },
     "reference": {
-      "entry": "Crypto.Ed25519.PublicKey.reference",
+      "entry": "Crypto.Ed25519.PublicKey.rfcPublicKey",
       "modules": [
-        "lean/Reference/Ed25519PublicKey.lean",
-        "lean/Reference/SHA512Block.lean"
+        "lean/Proofs/Ed25519PublicKey/ReferenceBridge.lean",
+        "lean/Reference/Ed25519ExpandRFC.lean",
+        "lean/Proofs/Ed25519PointMul/Reference.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "rfc": "https://www.rfc-editor.org/rfc/rfc8032.html#section-5.1.5",
+      "ethereum_ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream": "EthLib.Cryptography.Hash.Sha512.hash64",
+      "ethlib_commit": "24168b5eb7ed5064adc2e5b028c88eab796b14fe"
     },
-    "image": "lean/Models/Ed25519PublicKeyImage.lean",
-    "artifact_check": "tests/runner/check_ed25519_public_key_linked_images.py",
-    "runtime_binding": "The exact entry, all linked callees including the fixed 32-byte SHA-512 path, four link-relative Ed25519/SHA-512 table loads and the SHA-512 initialization pool are bound on all seven targets. RV64 includes the trailing compressed-return fetch parcels.",
+    "image": "lean/Models/Ed25519PublicKeyEntryImage.lean",
+    "artifact_check": "tests/runner/check_ed25519_public_key_entry_image.py",
+    "runtime_binding": "Binds the exact linked entry, BasePoint literal and qualified Expand, PointMul and PointEncode closures on thirteen profiles. RV64 includes the two-byte fetch continuation.",
     "expected_manifest_variable": "ED25519_PUBLIC_KEY_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "ED25519_PUBLIC_KEY_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-ed25519-public-key.json"
+    "checked_targets_evidence": "build/verification/checked-equal-ed25519-public-key.json",
+    "expected_statement": "tests/runner/lean/ExpectedEd25519PublicKey.lean"
   },
   "x25519_equal": {
     "proof_id": "equal",
