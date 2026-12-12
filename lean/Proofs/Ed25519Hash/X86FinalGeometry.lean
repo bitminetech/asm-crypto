@@ -19,7 +19,6 @@ structure FinalMemory (profile : LinkProfile) (base : Val) (rights : Authority) 
   outputValid : (outputRegion s).Valid
   outputFrame : (outputRegion s).Disjoint (openingFrame s)
   outputCode : (outputRegion s).Disjoint (shaRegion profile base)
-  outputRead : ∀ p, (outputRegion s).Contains p → canonical p = true ∧ rights.readable p
   outputWrite : ∀ p, (outputRegion s).Contains p → canonical p = true ∧ rights.writable p
   target : canonical (finalBase profile base) = true
   finalText : loaded final (finalBase profile base) s
