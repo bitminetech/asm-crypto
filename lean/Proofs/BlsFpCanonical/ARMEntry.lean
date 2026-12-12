@@ -27,7 +27,13 @@ theorem allocate (s : State) :
   simp [runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, State.readReg, State.writeReg,
     State.writeReg64, State.setPC, State.advancePC, subtract]
 
-open Crypto.Kzg.FrCanonical.ARM64 (move_one move_address store_pair)
+open Crypto.Kzg.FrCanonical.ARM64 (move_one store_pair)
+
+private theorem move_argument (s : State) :
+    runDecoded [.addSubImm .W64 .ADD .x2 .sp 0 false] s =
+      (s.writeReg64 .x2 s.sp).setPC (s.pc + 4) := by
+  simp [runDecoded, execInstWithSvc, execAddSubImm, evalAddSub, State.readReg, State.writeReg,
+    State.writeReg64, State.setPC, State.advancePC, addWithCarry64_add]
 
 private theorem execute_cons (first : Instr) (rest : List Instr) (s : State) :
     runDecoded (first :: rest) s = runDecoded rest (runDecoded [first] s) := rfl
@@ -76,7 +82,7 @@ theorem place_one (s : State) (newAligned : (argumentAddress s) &&& 15#64 = 0#64
     (second.sp + 32 + 8) (second.readReg64 .xzr))).setPC (second.pc + 4)
   have paired : runDecoded [.stp .W64 .xzr .xzr (.Offset .sp 32)] second = third :=
     store_pair _ _ _ _ secondAlign w4 w5
-  rw [execute_cons, paired, move_address]
+  rw [execute_cons, paired, move_argument]
   simp [prepared, third, second, first, marked, start, State.readReg64, State.writeReg64, State.readReg,
     State.writeReg, State.setMem, State.setPC, RegFile.write, RegFile.read,
     oneWord, writeWords, Reg.x9, Reg.x2, Reg.xzr, BitVec.add_assoc]

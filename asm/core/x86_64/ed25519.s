@@ -224,8 +224,8 @@ FUNCTION crypto_ed25519_verify
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rcx, %r13
-    lea     VF_A(%rsp), %rdi
-    mov     %rbx, %rsi
+    mov     %rbx, %rdi
+    lea     VF_A(%rsp), %rsi
     call    crypto_ed25519_point_decode
     test    %rax, %rax
     jz      1f
@@ -795,18 +795,19 @@ END_FUNCTION crypto_ed25519_point_encode
 .endm
 
 /*
- * crypto_ed25519_point_decode(result, encoding) -> 0, or 1 when the
+ * crypto_ed25519_point_decode(encoding, result) -> CRYPTO_OK, or
+ * CRYPTO_INVALID_PUBLIC_KEY when the
  * encoding is not a point: section 5.1.3, with y below p and no x = 0
  * with the sign bit set. Public data: it branches on it.
  * rbx result, rbp the sign bit.
  */
 LOCAL_FUNCTION crypto_ed25519_point_decode
     ENTER   DC_FRAME
-    mov     %rdi, %rbx
-    mov     (%rsi), %r8
-    mov     8(%rsi), %r9
-    mov     16(%rsi), %r10
-    mov     24(%rsi), %r11
+    mov     %rsi, %rbx
+    mov     (%rdi), %r8
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    mov     24(%rdi), %r11
     mov     %r11, %rbp
     shr     $63, %rbp
     btr     $63, %r11
@@ -816,10 +817,10 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     mov     %r11, (DC_Y + 24)(%rsp)
     mov     %r9, %rax                       /* y >= p: the top limbs all ones and y0 >= 2^64 - 19 */
     and     %r10, %rax
-    cmp     $-1, %rax
+    inc     %rax
     jne     1f
-    mov     $0x7FFFFFFFFFFFFFFF, %rax
-    cmp     %rax, %r11
+    add     %r11, %r11
+    cmp     $-2, %r11
     jne     1f
     cmp     $-19, %r8
     jae     8f
@@ -839,10 +840,10 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     FMUL    DC_T, DC_V3, DC_N               /* x = u v^3 (u v^7)^((p - 5) / 8) */
     lea     DC_T(%rsp), %rdi
     lea     301f(%rip), %rsi
-    mov     %rdi, %rdx
+    lea     DC_N(%rsp), %rdx
     call    crypto_ed25519_fe_pow
     FMUL    DC_X, DC_V3, DC_V7
-    FMUL    DC_U, DC_X, DC_T
+    FMUL    DC_U, DC_X, DC_N
     FMUL    DC_W, DC_U, DC_U                /* v x^2 against u and -u */
     FMUL    DC_N, DC_W, DC_V
     lea     DC_N(%rsp), %rdi
@@ -892,7 +893,8 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     call    crypto_ed25519_fe_mul
     xor     %eax, %eax
     jmp     9f
-8:  mov     $1, %eax
+8:  xor     %eax, %eax
+    mov     $CRYPTO_INVALID_PUBLIC_KEY, %al
 9:  LEAVE   DC_FRAME
     /* Preserve subsequent linked function addresses. */
 END_FUNCTION crypto_ed25519_point_decode

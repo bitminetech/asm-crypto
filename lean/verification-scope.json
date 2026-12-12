@@ -3815,6 +3815,192 @@
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-point-mul.json",
     "expected_statement": "tests/runner/lean/ExpectedEd25519PointMul.lean"
   },
+  "ed25519_point_decode_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.ARM64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.X86_64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/RISCV64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.RISCV64.crypto_ed25519_point_decode.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "0100"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.ARM64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.X86_64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.ARM64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.X86_64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.ARM64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.X86_64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.ARM64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.X86_64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.ARM64.crypto_ed25519_point_decode.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_ed25519_point_decode"
+        ],
+        "statement_modules": {
+          "crypto_ed25519_point_decode": "lean/Proofs/Ed25519PointDecode/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_ed25519_point_decode": "Crypto.Ed25519.PointDecode.X86_64.crypto_ed25519_point_decode.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.Ed25519.PointDecode.reference",
+      "modules": [
+        "lean/Reference/Ed25519PointDecode.lean",
+        "lean/Proofs/Ed25519PointDecode/Reference.lean",
+        "lean/Proofs/Ed25519PointDecode/FieldCalls.lean"
+      ],
+      "word_layout": "One 32-byte RFC 8032 encoding followed by a separate 128-byte extended-coordinate output buffer with little-endian coordinates at offsets 0, 32, 64 and 96",
+      "rfc": "RFC 8032 section 5.1.3",
+      "rfc_text_sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "ethlib_source_sha256": {
+        "ByteOrder.lean": "911e52f5193eed274fc1e798fc5961e4e897fd4222a77967d32f392375dcfd87",
+        "Pratt.lean": "800c487cf5a26fc3b61ce8c6e4a0c33b1ea79de493d1164ab7cf3f0c0ee39ced",
+        "PowMod.lean": "0dfc1351c8e8703f43e1a6e251980a5ba78779593e8e99a030bcaf8f2bf564c9"
+      }
+    },
+    "image": "lean/Models/Ed25519PointDecodeImage.lean",
+    "artifact_check": "tests/runner/check_ed25519_point_decode_linked_images.py",
+    "runtime_binding": "The exact linked decoder and its transitive field routines are bound on seven baseline and six accelerated target profiles. The RISC-V claim executes imported Sail from the original caller; the ARM64 claim includes the scalar FPCR frame.",
+    "expected_manifest_variable": "ED25519_POINT_DECODE_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "ED25519_POINT_DECODE_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-ed25519-point-decode.json",
+    "expected_statement": "tests/runner/lean/ExpectedEd25519PointDecode.lean"
+  },
   "ed25519_fe_pow_equal": {
     "proof_id": "equal",
     "targets": {

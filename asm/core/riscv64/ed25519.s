@@ -314,8 +314,8 @@ FUNCTION crypto_ed25519_verify
     mv      s1, a1
     mv      s2, a2
     mv      s3, a3
-    addi    a0, sp, VF_A
-    mv      a1, s0
+    mv      a0, s0
+    addi    a1, sp, VF_A
     call    crypto_ed25519_point_decode
     beqz    a0, 1f
     li      a0, CRYPTO_INVALID_PUBLIC_KEY
@@ -858,18 +858,19 @@ END_FUNCTION crypto_ed25519_point_encode
 .endm
 
 /*
- * crypto_ed25519_point_decode(result, encoding) -> 0, or 1 when the
+ * crypto_ed25519_point_decode(encoding, result) -> CRYPTO_OK, or
+ * CRYPTO_INVALID_PUBLIC_KEY when the
  * encoding is not a point: section 5.1.3, with y below p and no x = 0
  * with the sign bit set. Public data: it branches on it.
  * s0 result, s1 the sign bit.
  */
 LOCAL_FUNCTION crypto_ed25519_point_decode
     ENTER   DC_FRAME
-    mv      s0, a0
-    ld      t3, 0(a1)
-    ld      t4, 8(a1)
-    ld      t5, 16(a1)
-    ld      t6, 24(a1)
+    mv      s0, a1
+    ld      t3, 0(a0)
+    ld      t4, 8(a0)
+    ld      t5, 16(a0)
+    ld      t6, 24(a0)
     srli    s1, t6, 63
     slli    t6, t6, 1
     srli    t6, t6, 1
@@ -903,10 +904,10 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     FMUL    DC_T, DC_V3, DC_N               # x = u v^3 (u v^7)^((p - 5) / 8)
     addi    a0, sp, DC_T
     lla     a1, 301f
-    mv      a2, a0
+    addi    a2, sp, DC_N
     call    crypto_ed25519_fe_pow
     FMUL    DC_X, DC_V3, DC_V7
-    FMUL    DC_U, DC_X, DC_T
+    FMUL    DC_U, DC_X, DC_N
     FMUL    DC_W, DC_U, DC_U                # v x^2 against u and -u
     FMUL    DC_N, DC_W, DC_V
     addi    a0, sp, DC_N
@@ -957,7 +958,7 @@ LOCAL_FUNCTION crypto_ed25519_point_decode
     call    crypto_ed25519_fe_mul
     li      a0, 0
     j       9f
-8:  li      a0, 1
+8:  li      a0, CRYPTO_INVALID_PUBLIC_KEY
 9:  LEAVE   DC_FRAME
 END_FUNCTION crypto_ed25519_point_decode
     .fill   1, 2, 0x0001
