@@ -20,11 +20,12 @@ LEAF = "crypto_bls_fp6_mul"
 MODEL = "lean/Models/BlsFp6MulImage.lean"
 SIZES = {"arm64": 0x24c, "x86_64": 0x46e, "riscv64": 0x18e}
 CALLEES = (mul, add, subtract, nr)
+STANDARD_NR = "crypto_bls_fp2_mul_nr"
 CALL_ORDER = (
-    mul, mul, mul,
-    add, add, mul, subtract, subtract, nr, add,
-    add, add, mul, subtract, subtract, nr, add,
-    add, add, mul, subtract, subtract, add,
+    mul.LEAF, mul.LEAF, mul.LEAF,
+    add.LEAF, add.LEAF, mul.LEAF, subtract.LEAF, subtract.LEAF, nr.LEAF, add.LEAF,
+    add.LEAF, add.LEAF, mul.LEAF, subtract.LEAF, subtract.LEAF, STANDARD_NR, add.LEAF,
+    add.LEAF, add.LEAF, mul.LEAF, subtract.LEAF, subtract.LEAF, add.LEAF,
 )
 
 
@@ -50,13 +51,14 @@ def inspect(path, os_name, isa, parents, nm, objdump):
         require(data == b"".join(child_code), f"{path}: {binder.LEAF} differs from its checked image")
         if isa == "riscv64":
             sub.elf_executable_bytes(path, address + len(data), 2)
-        targets[binder] = address
+        targets[binder.LEAF] = address
+    targets[STANDARD_NR] = BINDER.symbol(path, nm, leaf=STANDARD_NR)[0]
     branches = calls(code, entry, isa)
     require([target for _, target in branches] == [targets[child] for child in CALL_ORDER],
             f"{path}: unexpected ordered scalar callees")
     if isa == "riscv64":
         sub.elf_executable_bytes(path, entry + SIZES[isa], 2)
-    return code, [site for site, _ in branches], [targets[child] - entry for child in CALLEES]
+    return code, [site for site, _ in branches], [targets[child.LEAF] - entry for child in CALLEES]
 
 
 def object_provenance(obj, os_name, isa, code, sites, nm, objdump):
@@ -70,15 +72,15 @@ def object_provenance(obj, os_name, isa, code, sites, nm, objdump):
     expected = b"".join(code)
     for i, (site, callee) in reversed(tuple(enumerate(zip(sites, CALL_ORDER)))):
         if isa == "arm64" and os_name == "windows":
-            expected_relocs.append((site, "IMAGE_REL_ARM64_BRANCH26", callee.LEAF))
+            expected_relocs.append((site, "IMAGE_REL_ARM64_BRANCH26", callee))
             expected = expected[:site] + bytes.fromhex("00000094") + expected[site + 4:]
         elif isa == "x86_64" and os_name in ("macos", "windows"):
             kind = "X86_64_RELOC_BRANCH" if os_name == "macos" else "IMAGE_REL_AMD64_REL32"
-            expected_relocs.append((site + 1, kind, callee.LEAF))
+            expected_relocs.append((site + 1, kind, callee))
             expected = expected[:site + 1] + bytes(4) + expected[site + 5:]
         elif isa == "riscv64":
             loc = site + 4 * i
-            expected_relocs.extend(((loc, "R_RISCV_CALL_PLT", callee.LEAF), (loc, "R_RISCV_RELAX", "*ABS*")))
+            expected_relocs.extend(((loc, "R_RISCV_CALL_PLT", callee), (loc, "R_RISCV_RELAX", "*ABS*")))
             expected = expected[:site] + bytes.fromhex("97000000e7800000") + expected[site + 4:]
     require(sorted(relocations) == sorted(expected_relocs), f"{obj}: unexpected call relocation")
     require(raw == expected, f"{obj}: object differs outside approved relocation bytes")

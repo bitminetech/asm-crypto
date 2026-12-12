@@ -274,9 +274,11 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp12Square.lean",
     ),
     "bls-fp2-add": (
-        "Proofs.BlsFp2AddEqual",
+        "Proofs.BlsFp2AddStandardEqual",
         "tests/runner/lean/BlsFp2AddVectors.lean",
         "tests/runner/lean/CheckBlsFp2Add.lean",
+        "tests/runner/lean/ExpectedBlsFp2AddStandard.lean",
+        "tests/runner/generate_riscv64_sail_decode.py",
     ),
     "bls-fp2-mul": (
         "Proofs.BlsFp2MulEqual",
@@ -289,9 +291,11 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp2MulFp.lean",
     ),
     "bls-fp2-mul-nr": (
-        "Proofs.BlsFp2MulNrEqual",
+        "Proofs.BlsFp2MulNrStandardEqual",
         "tests/runner/lean/BlsFp2MulNrVectors.lean",
         "tests/runner/lean/CheckBlsFp2MulNr.lean",
+        "tests/runner/lean/ExpectedBlsFp2MulNrStandard.lean",
+        "tests/runner/generate_riscv64_sail_decode.py",
     ),
     "bls-fp2-neg": (
         "Proofs.BlsFp2NegEqual",
@@ -317,9 +321,11 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp2Square.lean",
     ),
     "bls-fp2-sub": (
-        "Proofs.BlsFp2SubEqual",
+        "Proofs.BlsFp2SubStandardEqual",
         "tests/runner/lean/BlsFp2SubVectors.lean",
         "tests/runner/lean/CheckBlsFp2Sub.lean",
+        "tests/runner/lean/ExpectedBlsFp2SubStandard.lean",
+        "tests/runner/generate_riscv64_sail_decode.py",
     ),
     "bls-fp6-add": (
         "Proofs.BlsFp6AddEqual",

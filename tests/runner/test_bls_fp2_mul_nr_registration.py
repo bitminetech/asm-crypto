@@ -13,14 +13,14 @@ from tick_tables import ISAS, table
 
 ROOT = Path(__file__).resolve().parents[2]
 LEAF = "crypto_bls_fp2_mul_nr"
-SIBLING = "crypto_bls_fp2_square"
+SIBLING = "crypto_bls_fp2_neg"
 CALLER = "crypto_bls_sk_to_pk"
 
 
 class BlsFp2MulNrRegistrationTests(unittest.TestCase):
     def test_ci_runs_the_registered_proof(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
-        job = ci.split("  bls-fp2-mul-nr-proofs:\n", 1)[1].split("\n  kzg-fr-sub-proofs:", 1)[0]
+        job = ci.split("  bls-fp2-mul-nr-proofs:\n", 1)[1].split("\n  p256-mod-mul-proofs:", 1)[0]
         self.assertIn("tests/runner/check_bls_fp2_mul_nr_supporting_proofs.sh", job)
         self.assertIn("hmac_equal.py check --bls-fp2-mul-nr", job)
         self.assertIn("vars.BLS_FP2_MUL_NR_EXPECTED_MANIFEST_B64", job)
@@ -37,10 +37,15 @@ class BlsFp2MulNrRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP2_MUL_NR.claims), 7)
+        self.assertEqual(len(BLS_FP2_MUL_NR.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
+        for target in ("linux", "windows", "macos"):
+            self.assertNotEqual(
+                BLS_FP2_MUL_NR.claims[f"{target}-x86_64"]["theorems"],
+                BLS_FP2_MUL_NR.claims[f"{target}-x86_64-sha"]["theorems"],
+            )
         self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(BLS_FP2_MUL_NR))
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):

@@ -1,4 +1,5 @@
 import Proofs.BlsFp2MulNr.Limbs
+import Reference.BlsFp2MulNrStandard
 
 open Crypto.BlsFp2MulNr
 open Crypto.BlsFpNeg (Words modulus)
@@ -20,5 +21,6 @@ private def vectors : List (Coefficients × (Nat × Nat)) :=
    (⟨one, belowCarry⟩, (modulus - (2 ^ 64 - 2), 2 ^ 64))]
 
 example : vectors.all (fun (a, expected) =>
+    Crypto.BlsFp2MulNrStandard.ethlibReference a.bytes == expected &&
     reference a.bytes == expected && (multiplyNonresidue a).values == expected) = true := by
   decide +kernel

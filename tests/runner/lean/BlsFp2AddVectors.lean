@@ -1,4 +1,5 @@
 import Proofs.BlsFp2Add.Limbs
+import Reference.BlsFp2AddStandard
 
 open Crypto.BlsFp2Add
 open Crypto.BlsFpNeg (Words modulus)
@@ -23,5 +24,6 @@ private def vectors : List (Coefficients × Coefficients × (Nat × Nat)) :=
 example : vectors.all (fun (a, b, expected) =>
     let sum := addCoefficients a b
     reference a.bytes b.bytes == expected &&
+      Crypto.BlsFp2AddStandard.ethlibReference a.bytes b.bytes == expected &&
       (ofLE sum.c0.bytes, ofLE sum.c1.bytes) == expected) = true := by
   decide +kernel

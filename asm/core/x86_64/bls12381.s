@@ -1057,14 +1057,14 @@ END_FUNCTION crypto_bls_g1_compress
     C2      crypto_bls_fp2_square, \ra, \oa, \rb, \ob
 .endm
 .macro F2ADD ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp2_add, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp2_add_compat, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 .macro F2SUB ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp2_sub, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp2_sub_compat, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 
-/* crypto_bls_fp2_add(result, a, b): a + b (Fp2.add). result may be a or b. */
-LOCAL_FUNCTION crypto_bls_fp2_add
+/* Private compatibility entry for callers still using output-first, alias-capable addition. */
+LOCAL_FUNCTION crypto_bls_fp2_add_compat
     ENTER   8
     mov     %rdi, %rbx
     mov     %rsi, %rbp
@@ -1072,10 +1072,10 @@ LOCAL_FUNCTION crypto_bls_fp2_add
     FADD    %rbx, 0, %rbp, 0, %r12, 0
     FADD    %rbx, 48, %rbp, 48, %r12, 48
     LEAVE   8
-END_FUNCTION crypto_bls_fp2_add
+END_FUNCTION crypto_bls_fp2_add_compat
 
-/* crypto_bls_fp2_sub(result, a, b): a - b (Fp2.sub). result may be a or b. */
-LOCAL_FUNCTION crypto_bls_fp2_sub
+/* Private compatibility entry for callers still using output-first, alias-capable subtraction. */
+LOCAL_FUNCTION crypto_bls_fp2_sub_compat
     ENTER   8
     mov     %rdi, %rbx
     mov     %rsi, %rbp
@@ -1083,7 +1083,7 @@ LOCAL_FUNCTION crypto_bls_fp2_sub
     FSUB    %rbx, 0, %rbp, 0, %r12, 0
     FSUB    %rbx, 48, %rbp, 48, %r12, 48
     LEAVE   8
-END_FUNCTION crypto_bls_fp2_sub
+END_FUNCTION crypto_bls_fp2_sub_compat
 
 /* crypto_bls_fp2_neg_legacy(result, a): -a (Fp2.neg). result may be a. */
 LOCAL_FUNCTION crypto_bls_fp2_neg_legacy
@@ -1151,10 +1151,10 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_fp
     LEAVE   8
 END_FUNCTION crypto_bls_fp2_mul_fp
 
-/* crypto_bls_fp2_mul_nr(result, a): a (1 + u) = (a0 - a1, a0 + a1) (Fp2.mulByOnePlusI). result may be a. */
+/* crypto_bls_fp2_mul_nr_compat(result, a): a (1 + u) = (a0 - a1, a0 + a1) (Fp2.mulByOnePlusI). result may be a. */
 .set MN_T, 0
 .set MN_SIZE, 56
-LOCAL_FUNCTION crypto_bls_fp2_mul_nr
+LOCAL_FUNCTION crypto_bls_fp2_mul_nr_compat
     ENTER   MN_SIZE
     mov     %rdi, %rbx
     mov     %rsi, %rbp
@@ -1162,7 +1162,7 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_nr
     FADD    %rbx, 48, %rbp, 0, %rbp, 48
     COPY    %rbx, 0, %rsp, MN_T, 48
     LEAVE   MN_SIZE
-END_FUNCTION crypto_bls_fp2_mul_nr
+END_FUNCTION crypto_bls_fp2_mul_nr_compat
 
 /* crypto_bls_fp2_inverse(a, result) -> CRYPTO_OK: (a0 / n, -a1 / n), n = a0^2 + a1^2 (Fp2.inverse). Buffers are disjoint. */
 .set I2_N, 0
@@ -1585,10 +1585,10 @@ LOCAL_FUNCTION crypto_bls_g2_uncompress
     F2SQR   %rsp, HU_RHS, %rsp, HU_X
     F2MUL   %rsp, HU_RHS, %rsp, HU_RHS, %rsp, HU_X
     lea     HU_RHS(%rsp), %rdi
-    lea     HU_RHS(%rsp), %rsi
-    lea     901f(%rip), %rdx
+    lea     901f(%rip), %rsi
+    lea     HU_Z(%rsp), %rdx
     call    crypto_bls_fp2_add
-    C2      crypto_bls_fp2_sqrt, %rsp, HU_RHS, %rsp, HU_Y
+    C2      crypto_bls_fp2_sqrt, %rsp, HU_Z, %rsp, HU_Y
     test    %rax, %rax
     jnz     8f
     C2      crypto_bls_fp2_sign_bit, %rsp, HU_Y, %rsp, HU_BIT
@@ -2493,7 +2493,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
 /* ---------------------------------------------------------------- Fp6 (Fp6.lean) */
 
 .macro F2NR ra, oa, rb, ob
-    C2      crypto_bls_fp2_mul_nr, \ra, \oa, \rb, \ob
+    C2      crypto_bls_fp2_mul_nr_compat, \ra, \oa, \rb, \ob
 .endm
 .macro F6MUL ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp6_mul, \ra, \oa, \rb, \ob, \rc, \oc
@@ -2569,7 +2569,7 @@ LOCAL_FUNCTION crypto_bls_fp6_mul
     F2MUL   %rsp, M6_C1, %rsp, M6_S, %rsp, M6_U
     F2SUB   %rsp, M6_C1, %rsp, M6_C1, %rsp, M6_T0
     F2SUB   %rsp, M6_C1, %rsp, M6_C1, %rsp, M6_T1
-    F2NR    %rsp, M6_U, %rsp, M6_T2
+    C2      crypto_bls_fp2_mul_nr, %rsp, M6_T2, %rsp, M6_U
     F2ADD   %rsp, M6_C1, %rsp, M6_C1, %rsp, M6_U
     F2ADD   %rsp, M6_S, %rbp, 0, %rbp, 192          /* c2 */
     F2ADD   %rsp, M6_U, %r12, 0, %r12, 192
@@ -2948,7 +2948,7 @@ LOCAL_FUNCTION crypto_bls_miller_double
     F2SQR   %r13, MD_XX, %r13, MD_A           /* F = a^2 */
     F2ADD   %r13, MD_T, %r13, MD_D, %r13, MD_D /* X' = F - 2 D */
     F2SUB   %rbp, 0, %r13, MD_XX, %r13, MD_T
-    F2SUB   %r13, MD_T, %r13, MD_D, %rbp, 0    /* Y' = a (D - X') - 8 C */
+    C3      crypto_bls_fp2_sub, %r13, MD_D, %rbp, 0, %r13, MD_T    /* Y' = a (D - X') - 8 C */
     F2MUL   %rbp, 96, %r13, MD_A, %r13, MD_T
     F2ADD   %r13, MD_T, %r13, MD_C, %r13, MD_C
     F2ADD   %r13, MD_T, %r13, MD_T, %r13, MD_T
@@ -7514,3 +7514,83 @@ END_FUNCTION crypto_kzg_bit_reversal
     .quad 32
 986:
     .quad 144
+
+    .p2align 3
+/* crypto_bls_fp2_add(a, b, result): coefficientwise addition into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_add
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    call    crypto_bls_fp_add_standard
+    C3      crypto_bls_fp_add_standard, %rbx, 48, %rbp, 48, %r12, 48
+    UNWIND_BEGIN_EPILOGUE
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_add
+
+    .p2align 3
+/* crypto_bls_fp2_sub(a, b, result): coefficientwise subtraction into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_sub
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    call    crypto_bls_fp_sub_standard
+    C3      crypto_bls_fp_sub_standard, %rbx, 48, %rbp, 48, %r12, 48
+    UNWIND_BEGIN_EPILOGUE
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_sub
+
+    .p2align 3
+/* crypto_bls_fp2_mul_nr(a, result): multiply by 1 + u into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_mul_nr
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rsi, %r12
+    lea     48(%rdi), %rbp
+    mov     %rbp, %rsi
+    mov     %r12, %rdx
+    call    crypto_bls_fp_sub_standard
+    C3      crypto_bls_fp_add_standard, %rbx, 0, %rbp, 0, %r12, 48
+    UNWIND_BEGIN_EPILOGUE
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_mul_nr
