@@ -10019,10 +10019,10 @@
           "crypto_bls_fp6_add"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6Add/ARMEqual.lean"
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_add": "Crypto.BlsFp6Add.ARM64.bls_fp6_add.equal"
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.ARM64.bls_fp6_add.equal"
         }
       },
       "linux-x86_64": {
@@ -10031,10 +10031,10 @@
           "crypto_bls_fp6_add"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6Add/X86Equal.lean"
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_add": "Crypto.BlsFp6Add.X86_64.bls_fp6_add.equal"
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.X86_64.bls_fp6_add.baseline"
         }
       },
       "linux-riscv64": {
@@ -10043,10 +10043,10 @@
           "crypto_bls_fp6_add"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6Add/RISCVEqual.lean"
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/RISCVEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_add": "Crypto.BlsFp6Add.RISCV64.bls_fp6_add.equal"
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.RISCV64.bls_fp6_add.equal"
         }
       },
       "windows-arm64": {
@@ -10055,10 +10055,10 @@
           "crypto_bls_fp6_add"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6Add/ARMEqual.lean"
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_add": "Crypto.BlsFp6Add.ARM64.bls_fp6_add.equal"
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.ARM64.bls_fp6_add.equal"
         }
       },
       "windows-x86_64": {
@@ -10067,10 +10067,10 @@
           "crypto_bls_fp6_add"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6Add/X86Equal.lean"
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_add": "Crypto.BlsFp6Add.X86_64.bls_fp6_add.equal"
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.X86_64.bls_fp6_add.baseline"
         }
       },
       "macos-arm64": {
@@ -10079,10 +10079,10 @@
           "crypto_bls_fp6_add"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6Add/ARMEqual.lean"
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_add": "Crypto.BlsFp6Add.ARM64.bls_fp6_add.equal"
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.ARM64.bls_fp6_add.equal"
         }
       },
       "macos-x86_64": {
@@ -10091,25 +10091,101 @@
           "crypto_bls_fp6_add"
         ],
         "statement_modules": {
-          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6Add/X86Equal.lean"
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/X86Equal.lean"
         },
         "theorems": {
-          "crypto_bls_fp6_add": "Crypto.BlsFp6Add.X86_64.bls_fp6_add.equal"
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.X86_64.bls_fp6_add.baseline"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.ARM64.bls_fp6_add.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.X86_64.bls_fp6_add.accelerated"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.ARM64.bls_fp6_add.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.X86_64.bls_fp6_add.accelerated"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.ARM64.bls_fp6_add.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_fp6_add"
+        ],
+        "statement_modules": {
+          "crypto_bls_fp6_add": "lean/Proofs/BlsFp6AddStandard/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_fp6_add": "Crypto.BlsFp6AddStandard.X86_64.bls_fp6_add.accelerated"
         }
       }
     },
     "reference": {
-      "entry": "Crypto.BlsFp6Add.reference",
+      "entry": "Crypto.BlsFp6AddStandard.ethlibReference",
+      "upstream": "https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Fp6.lean",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "upstream_entry": "EthLib.Cryptography.Bls.Fp6.add",
       "modules": [
-        "lean/Reference/BlsFp6Add.lean"
+        "lean/Reference/BlsFp6AddStandard.lean",
+        "lean/Proofs/BlsFp6AddStandard/EthLibAdapter.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE"
+      "word_layout": "Three consecutive Fp2 coefficients in c0, c1, c2 order. Each Fp2 consists of two canonical Montgomery residues of six little-endian u64 limbs. Decode each residue by multiplying by the inverse Montgomery radix."
     },
-    "image": "lean/Models/BlsFp6AddImage.lean",
-    "artifact_check": "tests/runner/check_bls_fp6_add_linked_images.py",
-    "runtime_binding": "The caller lends two readable 288-byte Fp6 inputs and a writable 288-byte result. An aliased argument belongs to the result\u2019s exclusive borrow. The loader binds the wrapper and all three Fp2 calls, the Fp2 leaves and their Fp addition target, or the six inline ARM64 additions, and checks the linked modulus table. The x86-64 call reads its newly stored intermediate sums. The active stack footprint is 128 bytes on x86-64 and 224 bytes on RV64. RV64 supplies Sail RAM placement and each executable image\u2019s instruction-fetch suffix.",
-    "expected_manifest_variable": "BLS_FP6_ADD_EXPECTED_MANIFEST_B64",
-    "expected_manifest_sha256_variable": "BLS_FP6_ADD_EXPECTED_MANIFEST_SHA256",
+    "image": "lean/Models/BlsFp6AddStandardImage.lean",
+    "artifact_check": "tests/runner/check_bls_fp6_add_standard_linked_images.py",
+    "runtime_binding": "The caller lends two possibly overlapping readable canonical 288-byte operands and a disjoint writable 288-byte result. x86-64 also requires physical read permission for result bytes after the scalar stores each intermediate limb. Three standard Fp2Add calls compute the coefficients. The linked binder checks wrapper sites, child and scalar images with constants, and all eight production caller sites. ARM64 preserves FPCR and RV64 fetches the compressed-return suffix and retires the linked image in the pinned Sail model.",
+    "expected_manifest_variable": "BLS_FP2_MUL_FP_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_FP2_MUL_FP_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-fp6-add.json"
   },
   "bls_fp6_sub_equal": {

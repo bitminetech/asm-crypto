@@ -2655,7 +2655,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C3      crypto_bls_fp6_mul, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 .macro F6ADD ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp6_add, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp6_add, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F6SUB ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp6_sub, \ra, \oa, \rb, \ob, \rc, \oc
@@ -2664,17 +2664,9 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C3      crypto_bls_fp12_mul, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 
-/* crypto_bls_fp6_add(result, a, b): a + b (Fp6.add). result may be a or b. */
-LOCAL_FUNCTION crypto_bls_fp6_add
-    ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    F2ADD   s1, 0, s2, 0, s3, 0
-    F2ADD   s1, 96, s2, 96, s3, 96
-    F2ADD   s1, 192, s2, 192, s3, 192
-    LEAVE   0
-END_FUNCTION crypto_bls_fp6_add
+/* Reserved text extent preserves the linked layout of following entry points. */
+    .p2align 4
+    .zero   106
 
 /* crypto_bls_fp6_sub(result, a, b): a - b (Fp6.sub). result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp6_sub
@@ -3015,8 +3007,8 @@ LOCAL_FUNCTION crypto_bls_fp12_square
     F6MUL   sp, SQ_T, s2, 0, s2, 288      # t = a0 a1
     F6ADD   sp, SQ_A, s2, 0, s2, 288      # (a0 + a1)(a0 + a1 v)
     C2      crypto_bls_fp6_mul_v, sp, SQ_B, s2, 288
-    F6ADD   sp, SQ_B, sp, SQ_B, s2, 0
-    F6MUL   sp, SQ_A, sp, SQ_A, sp, SQ_B
+    F6ADD   s1, 288, sp, SQ_B, s2, 0
+    F6MUL   sp, SQ_A, sp, SQ_A, s1, 288
     F6SUB   sp, SQ_A, sp, SQ_A, sp, SQ_T
     C2      crypto_bls_fp6_mul_v, sp, SQ_B, sp, SQ_T
     F6SUB   s1, 0, sp, SQ_A, sp, SQ_B      # c0
@@ -6438,7 +6430,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    0xc520
+    .org    0xc518
 
 /* ---------------------------------------------------------------- Constants */
 
@@ -7719,4 +7711,41 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_fp
     ret
 END_FUNCTION crypto_bls_fp2_mul_fp
     /* Upper halfword for Sail's four-byte fetch at the compressed RET. */
+    .2byte  0x0001
+
+    .p2align 3
+/* crypto_bls_fp6_add(a, b, result): add three Fp2 coefficients into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp6_add
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    UNWIND_END_PROLOGUE
+    mv      s1, a0
+    mv      s2, a1
+    mv      s3, a2
+    call    crypto_bls_fp2_add
+    C3      crypto_bls_fp2_add, s1, 96, s2, 96, s3, 96
+    C3      crypto_bls_fp2_add, s1, 192, s2, 192, s3, 192
+    UNWIND_BEGIN_EPILOGUE
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp6_add
+    /* Upper halfword for Sail’s four-byte fetch at the compressed RET. */
     .2byte  0x0001

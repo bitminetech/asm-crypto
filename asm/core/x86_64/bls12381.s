@@ -2492,7 +2492,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C3      crypto_bls_fp6_mul, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 .macro F6ADD ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp6_add, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp6_add, \rb, \ob, \rc, \oc, \ra, \oa
 .endm
 .macro F6SUB ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp6_sub, \ra, \oa, \rb, \ob, \rc, \oc
@@ -2501,17 +2501,9 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
     C3      crypto_bls_fp12_mul, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 
-/* crypto_bls_fp6_add(result, a, b): a + b (Fp6.add). result may be a or b. */
-LOCAL_FUNCTION crypto_bls_fp6_add
-    ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    F2ADD   %rbx, 0, %rbp, 0, %r12, 0
-    F2ADD   %rbx, 96, %rbp, 96, %r12, 96
-    F2ADD   %rbx, 192, %rbp, 192, %r12, 192
-    LEAVE   8
-END_FUNCTION crypto_bls_fp6_add
+/* Reserved text extent preserves the linked layout of following entry points. */
+    .p2align 4
+    .zero   99
 
 /* crypto_bls_fp6_sub(result, a, b): a - b (Fp6.sub). result may be a or b. */
 LOCAL_FUNCTION crypto_bls_fp6_sub
@@ -2835,8 +2827,8 @@ LOCAL_FUNCTION crypto_bls_fp12_square
     F6MUL   %rsp, SQ_T, %rbp, 0, %rbp, 288      /* t = a0 a1 */
     F6ADD   %rsp, SQ_A, %rbp, 0, %rbp, 288      /* (a0 + a1)(a0 + a1 v) */
     C2      crypto_bls_fp6_mul_v, %rsp, SQ_B, %rbp, 288
-    F6ADD   %rsp, SQ_B, %rsp, SQ_B, %rbp, 0
-    F6MUL   %rsp, SQ_A, %rsp, SQ_A, %rsp, SQ_B
+    F6ADD   %rbx, 288, %rsp, SQ_B, %rbp, 0
+    F6MUL   %rsp, SQ_A, %rsp, SQ_A, %rbx, 288
     F6SUB   %rsp, SQ_A, %rsp, SQ_A, %rsp, SQ_T
     C2      crypto_bls_fp6_mul_v, %rsp, SQ_B, %rsp, SQ_T
     F6SUB   %rbx, 0, %rsp, SQ_A, %rsp, SQ_B      /* c0 */
@@ -7616,3 +7608,30 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_fp
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp2_mul_fp
+
+    .p2align 3
+/* crypto_bls_fp6_add(a, b, result): add three Fp2 coefficients into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp6_add
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    call    crypto_bls_fp2_add
+    C3      crypto_bls_fp2_add, %rbx, 96, %rbp, 96, %r12, 96
+    C3      crypto_bls_fp2_add, %rbx, 192, %rbp, 192, %r12, 192
+    UNWIND_BEGIN_EPILOGUE
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp6_add

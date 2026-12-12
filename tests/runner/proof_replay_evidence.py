@@ -331,9 +331,14 @@ RECIPES = {
         "tests/runner/generate_riscv64_sail_decode.py",
     ),
     "bls-fp6-add": (
-        "Proofs.BlsFp6AddEqual",
+        "Proofs.BlsFp6AddStandardEqual",
         "tests/runner/lean/BlsFp6AddVectors.lean",
         "tests/runner/lean/CheckBlsFp6Add.lean",
+        "tests/runner/lean/ExpectedBlsFp6AddStandard.lean",
+        "tests/runner/generate_riscv64_sail_decode.py",
+        "tests/runner/check_bls_fp6_add_standard_native.sh",
+        "tests/runner/check_bls_fp6_add_standard_vectors.py",
+        "tests/runner/test_bls_fp6_add_standard_linked_images.py",
     ),
     "bls-fp6-mul": (
         "Proofs.BlsFp6MulEqual",

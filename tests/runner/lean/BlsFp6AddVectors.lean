@@ -1,4 +1,4 @@
-import Proofs.BlsFp6Add.Limbs
+import Proofs.BlsFp6AddStandard.EthLibAdapter
 
 open Crypto.BlsFp6Add
 open Crypto.BlsFpNeg (Words modulus)
@@ -21,5 +21,5 @@ private def vectors : List (Coefficients × Coefficients × Value) :=
     ((modulus - 2, 2 ^ 64), (0, 1), (0, modulus - 2)))]
 
 example : vectors.all (fun (a, b, expected) =>
-    reference a.bytes b.bytes == expected && (addCoefficients a b).values == expected) = true := by
+    Crypto.BlsFp6AddStandard.ethlibReference a.bytes b.bytes == expected && (addCoefficients a b).values == expected) = true := by
   decide +kernel
