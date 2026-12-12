@@ -174,7 +174,7 @@ theorem HashCall.handoff_matched (site : HashCall) (profile : LinkProfile) (base
     (loadedT : (linkedProgram profile base).CodeLoaded t.mem)
     (liveS : s.status = .Running) (liveT : t.status = .Running) (sp : s.sp = t.sp) :
     ∃ events, LinkedReplay s events (site.enter profile s) ∧
-      LinkedReplay t events (site.enter profile t) := by
+      LinkedReplay t events (site.enter profile t) ∧ events.length = site.arguments.length + 1 := by
   have a := site.arguments_effect s base pcS
   have b := site.arguments_effect t base pcT
   have runA := site.arguments_linked profile base s pcS loadedS liveS
@@ -183,6 +183,6 @@ theorem HashCall.handoff_matched (site : HashCall) (profile : LinkProfile) (base
     (runA.keepsCode loadedS) (runB.keepsCode loadedT) (a.2.2.1.trans liveS) (b.2.2.1.trans liveT)
     (a.2.1.trans (sp.trans b.2.1.symm))
   have same := site.arguments_events s t (pcS.trans pcT.symm) sp
-  exact ⟨_, runA.append edgeA, (same.symm ▸ runB).append edgeB⟩
+  exact ⟨_, runA.append edgeA, (same.symm ▸ runB).append edgeB, by simp⟩
 
 end Crypto.Ed25519.Hash.ARM64

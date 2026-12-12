@@ -1,4 +1,5 @@
 import Proofs.Ed25519Hash.ARM64Descriptor
+import Proofs.Ed25519Hash.ARM64OpeningTiming
 import Proofs.Ed25519Hash.ReferenceBridge
 import Proofs.SHA512.ARM64InitEqual
 import Proofs.SHA512Update.ARM64StreamState
@@ -245,5 +246,57 @@ theorem openingThroughInit (profile : LinkProfile) (base : Address) (s : State) 
       regionSlices_disjoint _ 752 72 960 88 valid (by decide) (by decide : 960 + 88 ≤ 1088) p ⟨written ▸ write, dr ▸ hit⟩)
     change _ = (initEntry profile s words).mem.cells p at same
     rwa [initEntryMem] at same
+
+open Crypto.AES128CTR.ARM64 (PublicRegisters replay_public_after_transfer)
+open Crypto.ARM64.Imported (InstructionObservation)
+
+theorem initChild_matched {base : Address} (a b : Invocation base)
+    (same : PublicRegisters [0#5, 30#5] a.cpu b.cpu) :
+    ∃ events, LinkedReplay a.cpu events (armRun a.cpu) ∧ LinkedReplay b.cpu events (armRun b.cpu) ∧
+      events.length = 12 := by
+  have fa := arm_effect a.cpu (init_operands a)
+  have fb := arm_effect b.cpu (init_operands b)
+  obtain ⟨events, x⟩ := fragment_replay Crypto.SHA512.arm64_decode (by simpa using a.pc) a.code
+    (fa.2.2.2.2.trans a.live)
+  obtain ⟨_, y⟩ := fragment_replay Crypto.SHA512.arm64_decode (by simpa using b.pc) b.code
+    (fb.2.2.2.2.trans b.live)
+  have count := x.event_count.trans (show Crypto.SHA512.ARM64Ops.length = 12 from rfl)
+  have forms : Crypto.SHA512.ARM64Ops.all linkedInstruction = true := by decide +kernel
+  have linkedX := LinkedReplay.from x forms
+  have linkedY := LinkedReplay.from y forms
+  have shape : Crypto.SHA512.ARM64Ops = (.adr false .x9 0x878#64) :: Crypto.SHA512.ARM64Ops.drop 1 := by
+    unfold Crypto.SHA512.ARM64Ops
+    rfl
+  rw [shape] at x y
+  have agree := (replay_public_after_transfer (outputs := [0#5, 9#5, 30#5])
+    x y same (by decide +kernel) (by decide +kernel) (by decide +kernel)).1
+  exact ⟨events, linkedX, agree.symm ▸ linkedY, count⟩
+
+theorem openingThroughInit_matched {profile base s t words}
+    (a : OpeningMemory s words) (b : OpeningMemory t words)
+    (shaA : InitLinkMemory profile base s) (shaB : InitLinkMemory profile base t)
+    (pcA : s.pc = base) (pcB : t.pc = base)
+    (codeA : (linkedProgram profile base).CodeLoaded s.mem) (codeB : (linkedProgram profile base).CodeLoaded t.mem)
+    (liveA : s.status = .Running) (liveB : t.status = .Running)
+    (stack : s.sp = t.sp) (prefixPtr : s.readReg64 .x0 = t.readReg64 .x0)
+    (lengthPtr : s.readReg64 .x1 = t.readReg64 .x1) :
+    ∃ events, LinkedReplay s events (armRun (initEntry profile s words)) ∧
+      LinkedReplay t events (armRun (initEntry profile t words)) ∧ events.length = 26 + 4 * words := by
+  obtain ⟨front, x, y, frontCost⟩ := opening_matched (a.grants s words) (b.grants t words)
+    pcA pcB codeA codeB liveA liveB stack prefixPtr lengthPtr
+  obtain ⟨_, _, vx, _⟩ := opening profile base s words (a.grants s words) pcA codeA liveA
+  obtain ⟨_, _, vy, _⟩ := opening profile base t words (b.grants t words) pcB codeB liveB
+  let ca := admitInit profile base s words a shaA x vx
+  let cb := admitInit profile base t words b shaB y vy
+  have stackChild := vx.sp.trans ((congrArg (· - 336#64) stack).trans vy.sp.symm)
+  have args : PublicRegisters [0#5, 30#5] ca.cpu cb.cpu := by
+    refine ⟨vx.pc.trans vy.pc.symm, stackChild, ?_⟩
+    intro r member
+    simp at member
+    rcases member with rfl | rfl
+    · exact vx.context.trans (stackChild.trans vy.context.symm)
+    · exact vx.lr.trans vy.lr.symm
+  obtain ⟨events, fx, fy, cost⟩ := initChild_matched ca cb args
+  exact ⟨front ++ events, x.append fx, y.append fy, by rw [List.length_append, frontCost, cost]; omega⟩
 
 end Crypto.Ed25519.Hash.ARM64

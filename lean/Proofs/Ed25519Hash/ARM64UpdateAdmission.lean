@@ -141,7 +141,7 @@ def UpdateSite.nextOffset : UpdateSite → BitVec 64
   | .message => 96
 
 structure Updated (profile : LinkProfile) (base top : Word) (site : UpdateSite) (s out : State)
-    (events : List InstructionObservation) (message : ByteList) (extent : Nat) where
+    (events : List InstructionObservation) (message : ByteList) (extent : Nat) : Prop where
   path : LinkedReplay s events out
   work : events.length ≤ 18000 * message.bytes.size + 18003
   pc : out.pc = base + site.nextOffset
@@ -163,6 +163,93 @@ private theorem handoff_x20 (site : UpdateSite) (profile : LinkProfile) (s : Sta
 
 attribute [local irreducible] HashCall.enter
 
+structure UpdateReady (profile : LinkProfile) (base top : Word) (site : UpdateSite)
+    (s : State) (message : ByteList) (extent : Nat) : Prop where
+  frame : UpdateFrame profile base top (site.call.enter profile s)
+  admitted : CallerMemory (updateBase profile base) (site.call.enter profile s) message extent
+  stack : (site.call.enter profile s).sp = s.sp
+  memory : (site.call.enter profile s).mem = s.mem
+  ctx : (site.call.enter profile s).readReg64 .x0 = s.sp
+  arg : (site.call.enter profile s).readReg64 .x1 = site.call.secondArgument s
+  link : (site.call.enter profile s).readReg64 .lr = base + site.nextOffset
+
+theorem prepareUpdate (profile : LinkProfile) (base top : Word) (site : UpdateSite) (s : State)
+    (message : ByteList) (extent : Nat)
+    (pc : s.pc = base + BitVec.ofNat 64 site.call.argumentOffset)
+    (loaded : (linkedProgram profile base).CodeLoaded s.mem) (live : s.status = .Running)
+    (stack : s.sp = top - 336#64) (align : top &&& 15#64 = 0#64) (space : 1088 ≤ top.toNat)
+    (separate : (stackRegion top 1088).Disjoint (shaRegion profile base))
+    (readable : ∀ p, (stackRegion top 1088).Contains p → s.mem.canRead p 1 = true)
+    (writable : ∀ p, (stackRegion top 1088).Contains p → s.mem.canWrite p 1 = true)
+    (code : UpdateLinkMemory profile base s)
+    (input : ∀ t : State, t.mem = s.mem → t.readReg64 .x1 = site.call.secondArgument s →
+      UpdateInput profile base top t message extent) :
+    ∃ events, LinkedReplay s events (site.call.enter profile s) ∧ events.length = 3 ∧
+      UpdateReady profile base top site s message extent := by
+  obtain ⟨handoff, start, childPC, childSP, childMem, childLive, childLR, childContext, childArgument, handoffCount⟩ :=
+    site.call.handoff profile base s pc loaded live
+  let child := site.call.enter profile s
+  have atUpdate : child.pc = updateBase profile base := by cases site <;> exact childPC
+  have f : UpdateFrame profile base top child := ⟨atUpdate, childLive, childSP.trans stack,
+    childContext.trans childSP.symm, align, space, separate,
+    fun p h => start.keepsReadable p 1 (readable p h), fun p h => start.keepsWritable p 1 (writable p h)⟩
+  have advance := code.advance start (fun p _ => congrArg (fun m : Arm64.Memory => m.cells p) childMem)
+  have admitted := admitUpdate f advance (input child childMem childArgument)
+  have childNext : child.readReg64 .lr = base + site.nextOffset := by
+    rw [childLR, BitVec.add_assoc]
+    cases site <;> rfl
+  refine ⟨handoff, start, ?_, f, admitted, childSP, childMem, childContext, childArgument, childNext⟩
+  rw [handoffCount]
+  cases site <;> decide +kernel
+
+theorem UpdateReady.fit {profile base top site s message extent}
+    (ready : UpdateReady profile base top site s message extent)
+    (fit : (readInput s.mem s.sp).count.toNat + message.bytes.size < 2 ^ 64) :
+    (readInput (site.call.enter profile s).mem ((site.call.enter profile s).readReg64 .x0)).count.toNat +
+      message.bytes.size < 2 ^ 64 := by
+  rwa [ready.memory, ready.ctx]
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 600000 in
+theorem UpdateReady.complete {profile base top site s message extent}
+    (ready : UpdateReady profile base top site s message extent)
+    (fit : (readInput s.mem s.sp).count.toNat + message.bytes.size < 2 ^ 64)
+    {out handoff worked} (start : LinkedReplay s handoff (site.call.enter profile s)) (handoffLength : handoff.length = 3)
+    (run : PhysicalUpdate (base := updateBase profile base) (site.call.enter profile s) message extent (ready.fit fit) worked out)
+    (bound : worked.length ≤ 18000 * message.bytes.size + 18000) :
+    Updated profile base top site s out (handoff ++ worked) message extent := by
+  let child := site.call.enter profile s
+  have childFit := ready.fit fit
+  have childContext := ready.ctx
+  have childMem := ready.memory
+  have abi := run.abi
+  have result := run.value
+  have outside := run.outside
+  have x19 := handoff_x19 site profile s
+  have x20 := handoff_x20 site profile s
+  refine ⟨start.append run.path, by rw [List.length_append, handoffLength]; omega,
+    abi.returnPC.trans ready.link, abi.stack.trans ready.stack, (abi.saved 3).trans x20, (abi.saved 2).trans x19, abi.live, (handoff_unspilled site.call profile s).trans (fun i _ => abi.saved i), ?_, ?_⟩
+  · intro fitValue
+    have sameInput : readInput child.mem (child.readReg64 .x0) = readInput s.mem s.sp := by
+      rw [childMem, childContext]
+    have replaceInput (a b : Crypto.Reference.SHA512Final.Input) (same : a = b)
+        (ha : a.count.toNat + message.bytes.size < 2 ^ 64)
+        (hb : b.count.toNat + message.bytes.size < 2 ^ 64) :
+        (updateByteList a message ha).2 = (updateByteList b message hb).2 := by
+      subst b
+      rfl
+    have value : (updateByteList (readInput child.mem (child.readReg64 .x0)) message childFit).2 =
+        (updateByteList (readInput s.mem s.sp) message fitValue).2 := replaceInput _ _ sameInput childFit fitValue
+    rw [value, childContext] at result
+    exact result
+  · intro p scratch ctx
+    have slices := update_slices ready.frame
+    have away : ¬(updateScope (updateBase profile base) child extent).exclusive p := by
+      intro hit
+      rcases hit with inContext | inFrame
+      · exact ctx (slices.2.1 ▸ inContext)
+      · exact scratch (slices.1 ▸ inFrame)
+    exact (outside p away).trans (congrArg (fun m : Arm64.Memory => m.cells p) childMem)
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 600000 in
 theorem runUpdate (profile : LinkProfile) (base top : Word) (site : UpdateSite) (s : State)
@@ -178,47 +265,50 @@ theorem runUpdate (profile : LinkProfile) (base top : Word) (site : UpdateSite) 
       UpdateInput profile base top t message extent)
     (fit : (readInput s.mem s.sp).count.toNat + message.bytes.size < 2 ^ 64) :
     ∃ out events, Updated profile base top site s out events message extent := by
-  obtain ⟨handoff, start, childPC, childSP, childMem, childLive, childLR, childContext, childArgument, handoffCount⟩ :=
-    site.call.handoff profile base s pc loaded live
-  let child := site.call.enter profile s
-  have atUpdate : child.pc = updateBase profile base := by cases site <;> exact childPC
-  have f : UpdateFrame profile base top child := ⟨atUpdate, childLive, childSP.trans stack,
-    childContext.trans childSP.symm, align, space, separate,
-    fun p h => start.keepsReadable p 1 (readable p h), fun p h => start.keepsWritable p 1 (writable p h)⟩
-  have advance := code.advance start (fun p _ => congrArg (fun m : Arm64.Memory => m.cells p) childMem)
-  have admitted := admitUpdate f advance (input child childMem childArgument)
-  have childFit : (readInput child.mem (child.readReg64 .x0)).count.toNat + message.bytes.size < 2 ^ 64 := by
-    rw [childMem, childContext]
-    exact fit
-  obtain ⟨out, worked, steps, bound, abi, result, _, outside⟩ := updateChildAdmitted admitted childFit
-  have x19 := handoff_x19 site profile s
-  have x20 := handoff_x20 site profile s
-  have next : child.readReg64 .lr = base + site.nextOffset := by
-    rw [childLR, BitVec.add_assoc]
-    cases site <;> rfl
-  have handoffLength : handoff.length = 3 := by rw [handoffCount]; cases site <;> decide +kernel
-  refine ⟨out, handoff ++ worked, ⟨start.append steps, by rw [List.length_append, handoffLength]; omega,
-    abi.returnPC.trans next, abi.stack.trans childSP, (abi.saved 3).trans x20, (abi.saved 2).trans x19, abi.live, (handoff_unspilled site.call profile s).trans (fun i _ => abi.saved i), ?_, ?_⟩⟩
-  · intro fit
-    have sameInput : readInput child.mem (child.readReg64 .x0) = readInput s.mem s.sp := by
-      rw [childMem, childContext]
-    have replaceInput (a b : Crypto.Reference.SHA512Final.Input) (same : a = b)
-        (ha : a.count.toNat + message.bytes.size < 2 ^ 64)
-        (hb : b.count.toNat + message.bytes.size < 2 ^ 64) :
-        (updateByteList a message ha).2 = (updateByteList b message hb).2 := by
-      subst b
-      rfl
-    have value : (updateByteList (readInput child.mem (child.readReg64 .x0)) message childFit).2 =
-        (updateByteList (readInput s.mem s.sp) message fit).2 := replaceInput _ _ sameInput childFit fit
-    rw [value, childContext] at result
-    exact result
-  · intro p scratch ctx
-    have slices := update_slices f
-    have away : ¬(updateScope (updateBase profile base) child extent).exclusive p := by
-      intro hit
-      rcases hit with inContext | inFrame
-      · exact ctx (slices.2.1 ▸ inContext)
-      · exact scratch (slices.1 ▸ inFrame)
-    exact (outside p away).trans (congrArg (fun m : Arm64.Memory => m.cells p) childMem)
+  obtain ⟨handoff, start, handoffLength, ready⟩ :=
+    prepareUpdate profile base top site s message extent pc loaded live stack align space separate readable writable code input
+  have same : PublicEntry (site.call.enter profile s) (site.call.enter profile s) := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨out, _, events, run, _, bound⟩ := updateChildAdmittedMatched ready.admitted ready.admitted same (ready.fit fit) (ready.fit fit)
+  exact ⟨out, handoff ++ events, ready.complete fit start handoffLength run bound⟩
+
+theorem UpdateReady.public {profile base topA topB site s t m n ex ey}
+    (a : UpdateReady profile base topA site s m ex) (b : UpdateReady profile base topB site t n ey)
+    (stack : s.sp = t.sp) (descriptor : site.call.secondArgument s = site.call.secondArgument t)
+    (offset : m.offset = n.offset) (size : m.bytes.size = n.bytes.size)
+    (count : (readInput s.mem s.sp).count = (readInput t.mem t.sp).count) :
+    PublicEntry (site.call.enter profile s) (site.call.enter profile t) := by
+  have arg := a.arg.trans (descriptor.trans b.arg.symm)
+  have ea := a.admitted.encoded
+  have eb := b.admitted.encoded
+  refine ⟨a.stack.trans (stack.trans b.stack.symm), a.ctx.trans (stack.trans b.ctx.symm), arg, ?_, ?_, ?_,
+    a.link.trans b.link.symm⟩
+  · unfold messageStart
+    rw [ea.offset, eb.offset, arg, offset]
+  · unfold messageCount
+    rw [ea.count, eb.count, size]
+  · unfold fill oldCount
+    change (site.call.enter profile s).mem.read64 ((site.call.enter profile s).readReg64 .x0 + 64#64) &&& 127#64 =
+      (site.call.enter profile t).mem.read64 ((site.call.enter profile t).readReg64 .x0 + 64#64) &&& 127#64
+    rw [a.memory, b.memory, a.ctx, b.ctx]
+    exact congrArg (· &&& 127#64) count
+
+theorem UpdateReady.matched {profile base topA topB site s t m n ex ey}
+    (a : UpdateReady profile base topA site s m ex) (b : UpdateReady profile base topB site t n ey)
+    (pcS : s.pc = base + BitVec.ofNat 64 site.call.argumentOffset)
+    (pcT : t.pc = base + BitVec.ofNat 64 site.call.argumentOffset)
+    (codeS : (linkedProgram profile base).CodeLoaded s.mem) (codeT : (linkedProgram profile base).CodeLoaded t.mem)
+    (liveS : s.status = .Running) (liveT : t.status = .Running)
+    (stack : s.sp = t.sp) (descriptor : site.call.secondArgument s = site.call.secondArgument t)
+    (offset : m.offset = n.offset) (size : m.bytes.size = n.bytes.size)
+    (count : (readInput s.mem s.sp).count = (readInput t.mem t.sp).count)
+    (fitS : (readInput s.mem s.sp).count.toNat + m.bytes.size < 2 ^ 64)
+    (fitT : (readInput t.mem t.sp).count.toNat + n.bytes.size < 2 ^ 64) :
+    ∃ outS outT events, Updated profile base topA site s outS events m ex ∧ Updated profile base topB site t outT events n ey := by
+  obtain ⟨front, left, right, length⟩ := site.call.handoff_matched profile base s t pcS pcT codeS codeT liveS liveT stack
+  have frontCost : front.length = 3 := by rw [length]; cases site <;> decide +kernel
+  obtain ⟨outS, outT, events, runS, runT, cost⟩ := updateChildAdmittedMatched a.admitted b.admitted
+    (a.public b stack descriptor offset size count) (a.fit fitS) (b.fit fitT)
+  exact ⟨outS, outT, front ++ events, a.complete fitS left frontCost runS cost,
+    b.complete fitT right frontCost runT (by rwa [← size])⟩
 
 end Crypto.Ed25519.Hash.ARM64

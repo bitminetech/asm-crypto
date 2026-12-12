@@ -91,7 +91,7 @@ theorem opening_matched {profile base s t words} (gs : OpeningGrants s words) (g
     (stack : s.sp = t.sp) (prefixPtr : s.readReg64 .x0 = t.readReg64 .x0)
     (length : s.readReg64 .x1 = t.readReg64 .x1) :
     ∃ events, LinkedReplay s events (initEntry profile s words) ∧
-      LinkedReplay t events (initEntry profile t words) := by
+      LinkedReplay t events (initEntry profile t words) ∧ events.length = 14 + 4 * words := by
   obtain ⟨fs, ps, ls⟩ := untilCopy gs pcS codeS liveS
   obtain ⟨ft, pt, lt⟩ := untilCopy gt pcT codeT liveT
   have entryS := enter_effect s gs.enter
@@ -124,9 +124,13 @@ theorem opening_matched {profile base s t words} (gs : OpeningGrants s words) (g
       (copied u words).pc = base + 64#64 := by
     rw [copied, (prefix_effect _ _ grants.placement _ le_rfl).pc, if_neg (Nat.lt_irrefl words), pc, BitVec.add_assoc]
     rfl
-  obtain ⟨_, lastS, lastT⟩ := HashCall.init.handoff_matched profile base _ _ (target ps gs) (target pt gt)
+  obtain ⟨_, lastS, lastT, finishCost⟩ := HashCall.init.handoff_matched profile base _ _ (target ps gs) (target pt gt)
     (xs.keepsCode (fs.keepsCode codeS)) (xt.keepsCode (ft.keepsCode codeT))
     (es.status.trans ls) (et.status.trans lt) (es.stack.trans (descriptorSP.trans et.stack.symm))
-  exact ⟨_, (fs.append xs).append lastS, ((front.symm ▸ ft).append xt).append lastT⟩
+  refine ⟨_, (fs.append xs).append lastS, ((front.symm ▸ ft).append xt).append lastT, ?_⟩
+  rw [List.length_append, List.length_append, List.length_append, cs.event_count, prefixInstructions_count,
+    finishCost, Crypto.HMACSHA256.ARM64.decodedEvents_length, Crypto.HMACSHA256.ARM64.decodedEvents_length]
+  simp [wrapperEnter, wrapperHeader, HashCall.arguments, initArgs]
+  omega
 
 end Crypto.Ed25519.Hash.ARM64
