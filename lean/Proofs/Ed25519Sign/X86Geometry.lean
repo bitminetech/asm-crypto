@@ -86,6 +86,38 @@ theorem expand_child_effect (base : Val) (s : Cpu) (pc : s.rip = base + 17#64)
   simp (config := {decide := true}) [Cpu.push, Cpu.setRip, Cpu.setReg, Cpu.writeMem,
     Regs.get_set_ne, BitVec.add_assoc]
 
+set_option maxHeartbeats 4000000 in
+theorem child_dispatch_model (stage : Stage) (base : Val) (s : Cpu)
+    (pc : s.rip = base + BitVec.ofNat 64 (stageStart stage)) (live : s.ms = none)
+    (target : X86.canonical (childBase base stage) = true) :
+    let setup := Crypto.ChaCha20.X86_64.execute (stageSetup stage) s
+    childEntry stage s =
+      {setup with
+        rip := childBase base stage
+        regs := setup.regs.set .rsp (s.regs.get .rsp - 8#64)
+        mem := s.mem.writeSize .q (s.regs.get .rsp - 8#64) (base + BitVec.ofNat 64 (stageSite stage + 5))} := by
+  let setup := Crypto.ChaCha20.X86_64.execute (stageSetup stage) s
+  have args := stage_arguments stage s live
+  have site : setup.rip = base + BitVec.ofNat 64 (stageSite stage) := by
+    rw [show setup.rip = _ from args.2.2.2, pc, stageSite, BitVec.ofNat_add, BitVec.add_assoc]
+  have destination : setup.rip + 5#64 + callDelta stage = childBase base stage := by
+    rw [site, childBase, callDelta, BitVec.ofNat_add]
+    bv_omega
+  have executing : setup.ms = none := setup_live stage s live
+  have good : X86.canonical (setup.rip + 5#64 + callDelta stage) = true := destination.symm ▸ target
+  have jump := direct_call setup (callDelta stage) executing good
+  change step (Crypto.SHA512Block.X86_64.seedCall (callDelta stage)) setup = _
+  rw [show step (Crypto.SHA512Block.X86_64.seedCall (callDelta stage)) setup = _ from jump, destination]
+  change (setup.push Size.q (setup.rip + 5#64)).setRip (childBase base stage) = {setup with
+    rip := childBase base stage
+    regs := setup.regs.set .rsp (s.regs.get .rsp - 8#64)
+    mem := s.mem.writeSize .q (s.regs.get .rsp - 8#64) (base + BitVec.ofNat 64 (stageSite stage + 5))}
+  have stack : setup.regs.get .rsp = s.regs.get .rsp := args.2.1
+  have memory : setup.mem = s.mem := args.2.2.1
+  simp (config := {decide := true}) [Cpu.push, Cpu.setRip, Cpu.setReg, Cpu.writeMem, stack, memory,
+    site, BitVec.ofNat_add, BitVec.add_assoc]
+
+#print axioms child_dispatch_model
 #print axioms expand_child_effect
 #print axioms sha_from_expand
 #print axioms dispatch_child

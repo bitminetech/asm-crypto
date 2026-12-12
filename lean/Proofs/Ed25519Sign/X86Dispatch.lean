@@ -64,6 +64,16 @@ private theorem setup_decoded (stage : Stage) : SetupCode (stageStart stage) (st
         · decide +kernel
         · first | apply mov_setup | apply based_setup | apply adr_setup
 
+private theorem SetupCode.running {off code} (checked : SetupCode off code) (s : Cpu)
+    (live : s.ms = none) : (execute code s).ms = none := by
+  induction checked generalizing s with
+  | nil => exact live
+  | cons _ _ _ allowed _ ih => exact ih _ (allowed.live s live)
+
+theorem setup_live (stage : Stage) (s : Cpu) (live : s.ms = none) :
+    (execute (stageSetup stage) s).ms = none :=
+  (setup_decoded stage).running s live
+
 private def ownsFetch {scope : BorrowScope} {base : Val} {s : Cpu} {off : Nat} {i : Instr}
     (owned : ∀ j < byteLength image, scope.protected (base + BitVec.ofNat 64 j))
     (extent : off + i.len ≤ byteLength image) (pc : s.rip = base + BitVec.ofNat 64 off) :
