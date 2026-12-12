@@ -3925,8 +3925,8 @@ LOCAL_FUNCTION crypto_kzg_fr_neg
 END_FUNCTION crypto_kzg_fr_neg
 
 /*
- * crypto_kzg_fr_pow(result, base, exponent): base^e (Fr.powNat), with e the
- * 4 little-endian limbs at exponent, a public value. result may be base.
+ * crypto_kzg_fr_pow(base, exponent, result) -> status: base^e, with e the
+ * 4 little-endian limbs at exponent, a public value. Returns zero.
  */
 .set RW_ACC, 0
 .set RW_BASE, 32
@@ -3934,9 +3934,9 @@ END_FUNCTION crypto_kzg_fr_neg
 .set RW_SIZE, 96
 LOCAL_FUNCTION crypto_kzg_fr_pow
     ENTER   RW_SIZE
-    mv      s1, a0
-    mv      s2, a2
-    COPY    sp, RW_BASE, a1, 0, 32
+    mv      s1, a2
+    mv      s2, a1
+    COPY    sp, RW_BASE, a0, 0, 32
     SET_FR_ONE sp, RW_ACC
     li      s3, 255                         # bit index
 1:  BIT     s2, s3                          # skip the zero bits above the top set bit
@@ -3953,16 +3953,38 @@ LOCAL_FUNCTION crypto_kzg_fr_pow
 3:  addi    s3, s3, -1
     bgez    s3, 2b
 4:  COPY    s1, 0, sp, RW_ACC, 32
+    li      a0, 0
     LEAVE   RW_SIZE
 END_FUNCTION crypto_kzg_fr_pow
 
 /* crypto_kzg_fr_inverse(result, a): a^(r - 2) (Fr.inverse); 0 gives 0. result may be a. */
 LOCAL_FUNCTION crypto_kzg_fr_inverse
-    ENTER   0
-    lla     a2, 941f
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 40(sp)
+    UNWIND_SAVE ra, 40
+    sd      s1, 32(sp)
+    UNWIND_SAVE s1, 32
+    UNWIND_END_PROLOGUE
+    mv      s1, a0
+    mv      a0, a1
+    lla     a1, 941f
+    mv      a2, sp
     call    crypto_kzg_fr_pow
-    LEAVE   0
+    COPY    s1, 0, sp, 0, 32
+    UNWIND_BEGIN_EPILOGUE
+    ld      s1, 32(sp)
+    UNWIND_RESTORE s1
+    ld      ra, 40(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION crypto_kzg_fr_inverse
+
+/* Keep the linked Fr encoders at their checked displacement. */
+    .org    crypto_kzg_fr_pow + 0x164
 
 /*
  * crypto_kzg_fr_from_bytes(bytes, result) -> status: the 32 big-endian bytes
@@ -4133,8 +4155,8 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     sd      a5, RU_E+24(sp)
     li      t0, 7                           # w = 7^e
     sd      t0, RU_U64(sp)
-    C2      crypto_kzg_fr_from_u64, sp, RU_U64, sp, RU_W
-    C3      crypto_kzg_fr_pow, sp, RU_W, sp, RU_W, sp, RU_E
+    C2      crypto_kzg_fr_from_u64, sp, RU_U64, s1, 0
+    C3      crypto_kzg_fr_pow, s1, 0, sp, RU_E, sp, RU_W
     SET_FR_ONE s1, 0                        # computePowers
     li      s3, 1
 1:  bgeu    s3, s2, 9f
@@ -4921,7 +4943,7 @@ LOCAL_FUNCTION crypto_kzg_evaluate
     sd      zero, EV_E+8(sp)
     sd      zero, EV_E+16(sp)
     sd      zero, EV_E+24(sp)
-    C3      crypto_kzg_fr_pow, sp, EV_T, s3, 0, sp, EV_E
+    C3      crypto_kzg_fr_pow, s3, 0, sp, EV_E, sp, EV_T
     addi    a0, sp, EV_T
     lla     a1, 940f+KZG_FR_RECORD_ONE
     addi    a2, sp, EV_E
@@ -6347,11 +6369,11 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     sd      zero, 56(s10)
     li      s9, 0
 50: bgeu    s9, s8, 51f
-    mv      a0, s10
+    mv      a2, s10
     slli    t1, s9, 5
-    ld      a1, VCS_SH(sp)
-    add     a1, a1, t1
-    addi    a2, s10, (VC_E - VC_K)
+    ld      a0, VCS_SH(sp)
+    add     a0, a0, t1
+    addi    a1, s10, (VC_E - VC_K)
     call    crypto_kzg_fr_pow
     slli    t1, s9, 5
     ld      a2, VCS_WR(sp)

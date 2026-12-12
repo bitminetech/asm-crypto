@@ -1,4 +1,4 @@
-import Proofs.KzgFrInverse.RISCVLoopStep
+import Proofs.KzgFrPow.RISCVControlPath
 import Proofs.KzgFrPow.ExponentWords
 
 set_option autoImplicit false
@@ -6,10 +6,11 @@ set_option autoImplicit false
 namespace Crypto.Kzg.FrPow.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access Reg)
-open Crypto.Kzg.FrInverse.RISCV64
+open Crypto.Kzg.FrInverse.RISCV64 (latch_effect tableAddress)
+open Crypto.Poly1305.RISCV64 (CodeGrants)
 open Crypto.X25519.Invert.RISCV64 (Op scalar observations)
 
-def skipRounds : Op := scalar (.jump 52#64) 2
+def skipRounds : Op := scalar (.jump 80#64) 2
 
 def tested (s : CPU) := run (readExponent .scan) s
 def resumed (s : CPU) := runLatch TestSite.scan.displacement (tested s)
@@ -40,15 +41,33 @@ structure ScanFrame (s t : CPU) : Prop where
 theorem ScanFrame.trans {s t u : CPU} (a : ScanFrame s t) (b : ScanFrame t u) : ScanFrame s u :=
   ⟨b.memory.trans a.memory, b.stack.trans a.stack, b.exp.trans a.exp, b.output.trans a.output⟩
 
+structure ScanResources (base : Addr) (s : CPU) (e : ExponentWords) : Prop where
+  code : LinkedCodeLoaded base s.mem
+  powerExec : CodeGrants Routine.power.bytes (Routine.power.address base) s
+  exponent : ExponentLoaded s e
+  exponent_access : ∀ i : Fin 256, s.mem.canRead (tableAddress s i.val) 8 = true ∧
+    (tableAddress s i.val).toNat % 8 = 0
+
+theorem ScanResources.after_control {base : Addr} {s t : CPU} {e : ExponentWords}
+    (resources : ScanResources base s e) (memory : t.mem = s.mem)
+    (_stack : t.reg 2#5 = s.reg 2#5) (exp : t.reg 18#5 = s.reg 18#5) :
+    ScanResources base t e := by
+  refine ⟨memory.symm ▸ resources.code, ?_, ?_, ?_⟩
+  · exact ⟨resources.powerExec.align, by simpa only [memory] using resources.powerExec.executable⟩
+  · intro j
+    simpa only [memory, exp] using resources.exponent j
+  · intro i
+    simpa only [memory, tableAddress, exp] using resources.exponent_access i
+
 structure TestResult (base : Addr) (e : ExponentWords) (s t : CPU) (i : Fin 256) : Prop where
   trace : LinkedReplay base s (observations (readExponent .scan) s) t
-  resources : RoundResources base t e
+  resources : ScanResources base t e
   frame : ScanFrame s t
-  pc : t.pc = powerBase base + (if e.value.testBit i.val then 0x80#64 else 0x78#64)
+  pc : t.pc = base + (if e.value.testBit i.val then 0x80#64 else 0x78#64)
   count : t.reg 19#5 = BitVec.ofNat 64 i.val
 
-theorem scan_test {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResources base s e)
-    (pc : s.pc = powerBase base + 0x60#64) (i : Fin 256)
+theorem scan_test {base : Addr} {e : ExponentWords} {s : CPU} (r : ScanResources base s e)
+    (pc : s.pc = base + 0x60#64) (i : Fin 256)
     (index : s.reg 19#5 = BitVec.ofNat 64 i.val) : TestResult base e s (tested s) i := by
   have grant := r.exponent_access i
   have path := TestSite.scan.replay pc r.code r.powerExec i index grant.1 grant.2
@@ -63,13 +82,13 @@ theorem scan_test {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResource
 
 structure LatchResult (base : Addr) (e : ExponentWords) (s t : CPU) (i : Fin 256) : Prop where
   trace : LinkedReplay base s (observations TestSite.scan.latch s) t
-  resources : RoundResources base t e
+  resources : ScanResources base t e
   frame : ScanFrame s t
-  pc : t.pc = powerBase base + (if i.val = 0 then 0x7e#64 else 0x60#64)
+  pc : t.pc = base + (if i.val = 0 then 0x7e#64 else 0x60#64)
   count : 0 < i.val → t.reg 19#5 = BitVec.ofNat 64 (i.val - 1)
 
-theorem scan_latch {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResources base s e)
-    (pc : s.pc = powerBase base + 0x78#64) (i : Fin 256)
+theorem scan_latch {base : Addr} {e : ExponentWords} {s : CPU} (r : ScanResources base s e)
+    (pc : s.pc = base + 0x78#64) (i : Fin 256)
     (index : s.reg 19#5 = BitVec.ofNat 64 i.val) :
     LatchResult base e s (runLatch TestSite.scan.displacement s) i := by
   have path := TestSite.scan.latch_replay pc r.code r.powerExec
@@ -96,15 +115,15 @@ theorem scan_latch {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResourc
     rw [BitVec.ofNat_add, BitVec.add_sub_cancel]
 
 set_option maxRecDepth 8192 in
-theorem zero_jump {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResources base s e)
-    (pc : s.pc = powerBase base + 0x7e#64) :
+theorem zero_jump {base : Addr} {e : ExponentWords} {s : CPU} (r : ScanResources base s e)
+    (pc : s.pc = base + 0x7e#64) :
     LinkedReplay base s (observations [skipRounds] s) (skipRounds.step s) ∧
-      RoundResources base (skipRounds.step s) e ∧ ScanFrame s (skipRounds.step s) ∧
-      (skipRounds.step s).pc = powerBase base + 0xb2#64 := by
+      ScanResources base (skipRounds.step s) e ∧ ScanFrame s (skipRounds.step s) ∧
+      (skipRounds.step s).pc = base + 0xce#64 := by
   have decoded : checkFragment .power 0x7e [skipRounds] = true := by decide +kernel
-  have effect : skipRounds.step s = {s with pc := s.pc + 52#64} := rfl
+  have effect : skipRounds.step s = {s with pc := s.pc + 80#64} := rfl
   have frame : ScanFrame s (skipRounds.step s) := by rw [effect]; exact ⟨rfl, rfl, rfl, rfl⟩
-  have position : (skipRounds.step s).pc = powerBase base + 0xb2#64 := by
+  have position : (skipRounds.step s).pc = base + 0xce#64 := by
     rw [effect, pc, BitVec.add_assoc]
     rfl
   exact ⟨fragment_replay decoded pc r.code r.powerExec ⟨rfl, trivial⟩,
@@ -112,14 +131,14 @@ theorem zero_jump {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResource
 
 structure SearchResult (base : Addr) (e : ExponentWords) (s t : CPU) (n : Nat) : Prop where
   trace : LinkedReplay base s (scanEvents e n s) t
-  resources : RoundResources base t e
+  resources : ScanResources base t e
   frame : ScanFrame s t
-  pc : t.pc = powerBase base + (if rounds e.value n = 0 then 0xb2#64 else 0x80#64)
+  pc : t.pc = base + (if rounds e.value n = 0 then 0xce#64 else 0x80#64)
   count : 0 < rounds e.value n → t.reg 19#5 = BitVec.ofNat 64 (rounds e.value n - 1)
 
 set_option maxRecDepth 8192 in
-theorem scan_for {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResources base s e)
-    (pc : s.pc = powerBase base + 0x60#64) (n : Nat) (fits : n < 256)
+theorem scan_for {base : Addr} {e : ExponentWords} {s : CPU} (r : ScanResources base s e)
+    (pc : s.pc = base + 0x60#64) (n : Nat) (fits : n < 256)
     (count : s.reg 19#5 = BitVec.ofNat 64 n) :
     SearchResult base e s (scanned e (n + 1) s) (n + 1) := by
   induction n generalizing s with
@@ -128,11 +147,11 @@ theorem scan_for {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResources
     have first := scan_test r pc i count
     cases bit : e.value.testBit 0
     · have skip : e.value.testBit 0 ≠ true := by simp [bit]
-      have atLatch : (tested s).pc = powerBase base + 0x78#64 := by
-        have p : (tested s).pc = powerBase base + (if e.value.testBit 0 then 0x80#64 else 0x78#64) := first.pc
+      have atLatch : (tested s).pc = base + 0x78#64 := by
+        have p : (tested s).pc = base + (if e.value.testBit 0 then 0x80#64 else 0x78#64) := first.pc
         rwa [if_neg skip] at p
       have next := scan_latch first.resources atLatch i first.count
-      have atJump : (resumed s).pc = powerBase base + 0x7e#64 := next.pc
+      have atJump : (resumed s).pc = base + 0x7e#64 := next.pc
       obtain ⟨jump, resources, frame, ret⟩ := zero_jump next.resources atJump
       have after : scanned e (0 + 1) s = zeroExit s := by rw [scanned, if_neg skip, if_pos rfl]
       have number : rounds e.value (0 + 1) = 0 := by rw [rounds, if_neg skip]; rfl
@@ -148,7 +167,7 @@ theorem scan_for {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResources
       refine ⟨?_, first.resources, first.frame, ?_, ?_⟩
       · rw [scanEvents, if_pos bit]; exact first.trace
       · rw [number, if_neg (by decide : (1 : Nat) ≠ 0)]
-        have p : (tested s).pc = powerBase base + (if e.value.testBit 0 then 0x80#64 else 0x78#64) := first.pc
+        have p : (tested s).pc = base + (if e.value.testBit 0 then 0x80#64 else 0x78#64) := first.pc
         simpa only [if_pos bit] using p
       · rw [number]; exact fun _ => first.count
   | succ n ih =>
@@ -156,12 +175,12 @@ theorem scan_for {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResources
     have first := scan_test r pc i count
     cases bit : e.value.testBit (n + 1)
     · have skip : e.value.testBit (n + 1) ≠ true := by simp [bit]
-      have atLatch : (tested s).pc = powerBase base + 0x78#64 := by
-        have p : (tested s).pc = powerBase base + (if e.value.testBit (n + 1) then 0x80#64 else 0x78#64) := first.pc
+      have atLatch : (tested s).pc = base + 0x78#64 := by
+        have p : (tested s).pc = base + (if e.value.testBit (n + 1) then 0x80#64 else 0x78#64) := first.pc
         simpa only [if_neg skip] using p
       have next := scan_latch first.resources atLatch i first.count
       have more : n + 1 ≠ 0 := by omega
-      have again : (resumed s).pc = powerBase base + 0x60#64 := by simpa only [i, if_neg more] using next.pc
+      have again : (resumed s).pc = base + 0x60#64 := by simpa only [i, if_neg more] using next.pc
       have idx : (resumed s).reg 19#5 = BitVec.ofNat 64 n := next.count (by show 0 < n + 1; omega)
       have rest := ih next.resources again (by omega) idx
       have after : scanned e (n + 1 + 1) s = scanned e (n + 1) (resumed s) := by rw [scanned, if_neg skip, if_neg more]
@@ -178,7 +197,7 @@ theorem scan_for {base : Addr} {e : ExponentWords} {s : CPU} (r : RoundResources
       refine ⟨?_, first.resources, first.frame, ?_, ?_⟩
       · rw [scanEvents, if_pos bit]; exact first.trace
       · rw [number, if_neg (by omega : n + 1 + 1 ≠ 0)]
-        have p : (tested s).pc = powerBase base + (if e.value.testBit (n + 1) then 0x80#64 else 0x78#64) := first.pc
+        have p : (tested s).pc = base + (if e.value.testBit (n + 1) then 0x80#64 else 0x78#64) := first.pc
         simpa only [if_pos bit] using p
       · rw [number]; exact fun _ => first.count
 

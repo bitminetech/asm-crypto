@@ -1,6 +1,6 @@
 import Proofs.KzgFrPow.X86Public
 import Reference.KzgFrPow
-import Proofs.KzgFrInverse.X86Platform
+import Proofs.KzgFrPow.X86Platform
 import Proofs.KzgFrPow.X86TraceBound
 
 set_option autoImplicit false
@@ -8,11 +8,10 @@ set_option autoImplicit false
 namespace Crypto.Kzg.FrPow.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.Kzg.FrInverse.X86_64
 open Crypto.Kzg.FrInverse (decode encode)
 open Crypto.HMACSHA256 (BorrowedNative)
 open Crypto.ARM64.Imported (read8_of_cell)
-open Crypto.X86_64 (Event ReportedAccess byteView savedReg platformState)
+open Crypto.X86_64 (Event ReportedAccess byteView savedReg)
 open Crypto.Kzg.FrSub (ScalarBytes)
 open Crypto.P256.ModAdd.X86_64 (readLimbs)
 open EthLib.Base.ByteOrder (toLE ofLE_toLE)
@@ -29,13 +28,10 @@ structure Result {base : Val} (c : Invocation base) (out : Cpu) : Prop where
   pc : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
   stack : out.regs.get .rsp = c.cpu.regs.get .rsp + 8#64
   live : out.ms = none
+  status : out.regs.get .rax = 0
   saved : ∀ i : Fin 6, out.regs.get (savedReg i) = c.cpu.regs.get (savedReg i)
-  platform : platformState out = platformState c.cpu
+  platform : abiPlatform out = abiPlatform c.cpu
   frame : ∀ p, (scope base c.cpu).protected p → ¬(scope base c.cpu).exclusive p → out.mem.read p = c.cpu.mem.read p
-
-private theorem serial_live {base : Val} (c : Invocation base) : (serial c.cpu).ms = none := by
-  have facts := execute_return (outputCopied c.cpu) 72#64 c.output_regs.2.2 (c.return_link.symm ▸ c.returnTarget)
-  exact facts.2.2.2.1
 
 private theorem decode_input {base : Val} (c : Invocation base) : decode (inputBytes c.cpu) = originalFr c.cpu := by
   rw [decode, inputBytes, ofLE_toLE]
@@ -54,7 +50,7 @@ private theorem scheduled_output {base : Val} (c : Invocation base) (s : Cpu) (m
     apply block_agrees _ c.outputExtent (by change 32 ≤ 32; decide)
     intro p h
     exact same_cell_of_read (agreed p (.inr (.inr h)))
-  have fit : (exponentAt c.cpu).value < 256 ^ 32 := limbs_fit (readLimbs c.cpu.mem (exponentArea c.cpu).base)
+  have fit : (exponentAt c.cpu).value < 256 ^ 32 := limbs_fit (readLimbs c.cpu.mem (exponentInput c.cpu).base)
   rw [contents, value, answer, referenceBytes, decode_input c, exponentValue, exponentBytes, ofLE_toLE, Nat.mod_eq_of_lt fit]
   rfl
 
@@ -68,25 +64,26 @@ private theorem scheduled_frame {base : Val} (c : Invocation base) (s : Cpu) (m 
   exact (agreed p held).trans (read8_of_cell p same)
 
 private theorem replace_memory_result {base : Val} (c : Invocation base) (s : Cpu) (m : Mem)
-    (facts : SerialResult c s) (live : s.ms = none) (platform : platformState s = platformState c.cpu)
+    (facts : SerialResult c s) (live : s.ms = none) (platform : abiPlatform s = abiPlatform c.cpu)
     (agreed : KeepsBorrowed (scope base c.cpu) s.mem.read m.read) :
     Result c {s with mem := m} :=
-  ⟨scheduled_output c s m agreed facts.result, facts.pc, facts.stack, live, facts.preserved, platform,
+  ⟨scheduled_output c s m agreed facts.value, facts.pc, facts.stack, live, facts.status, facts.saved, platform,
     scheduled_frame c s m agreed facts.frame⟩
 
 private theorem result_of_schedule {base : Val} (c : Invocation base) (m : Mem)
     (agreed : KeepsBorrowed (scope base c.cpu) (serial c.cpu).mem.read m.read) :
     Result c {(serial c.cpu) with mem := m} :=
-  replace_memory_result c (serial c.cpu) m c.serial_facts (serial_live c) c.serial_trace.keeps_platform agreed
+  replace_memory_result c (serial c.cpu) m c.finish_result c.finish_result.live c.serial_trace.keeps_platform agreed
 
 theorem Invocation.schedule {base : Val} (c : Invocation base) (env : c.Environment) :
     ∃ out, LinkedSchedule base c.authority env 0 c.cpu (serialEvents c.cpu) out ∧ Result c out ∧
       ∀ e ∈ serialEvents c.cpu, CallAccess (scope base c.cpu) (ReportedAccess e.1 e.2.1 e.2.2) := by
   have run := c.serial_trace
-  obtain ⟨m, actual, held⟩ := run.scheduled env c.permissions c.wrapper_held c.multiply_held 0 c.cpu.mem (KeepsBorrowed.refl _ _)
+  have rights := restricted_scope (scope base c.cpu) c.authority
+  obtain ⟨m, actual, held⟩ := run.scheduled env rights c.wrapper_held c.multiply_held 0 c.cpu.mem (KeepsBorrowed.refl _ _)
   have entry : ({c.cpu with mem := c.cpu.mem} : Cpu) = c.cpu := by cases c.cpu; rfl
   rw [entry] at actual
-  exact ⟨_, actual, result_of_schedule c m held, run.borrowed_accesses c.permissions⟩
+  exact ⟨_, actual.restore_authority, result_of_schedule c m held, run.borrowed_accesses rights⟩
 
 def specification : BorrowedNative where
   State := Cpu
@@ -103,7 +100,7 @@ def specification : BorrowedNative where
   scheduled := fun {base} c env events out => LinkedSchedule base c.authority env 0 c.cpu events out
   costed := fun {base} c env _ events out cost =>
     LinkedSchedule base c.authority env 0 c.cpu events out ∧ cost = events.length
-  samePublic := SamePublic
+  samePublic := PublicCall
 
 namespace kzg_fr_pow
 

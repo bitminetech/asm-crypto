@@ -1,12 +1,11 @@
 import Proofs.KzgFrPow.RISCVScan
-import Proofs.KzgFrInverse.RISCVPublicControl
+import Proofs.KzgFrPow.RISCVPublicControl
 
 set_option autoImplicit false
 
 namespace Crypto.Kzg.FrPow.RISCV64
 
 open Crypto.RISCV64 (CPU Addr Access)
-open Crypto.Kzg.FrInverse.RISCV64
 open Crypto.X25519.Invert.RISCV64 (observations)
 
 private theorem skip_public {s t : CPU} (pc : s.pc = t.pc) :
@@ -17,8 +16,8 @@ private theorem skip_public {s t : CPU} (pc : s.pc = t.pc) :
 set_option maxRecDepth 8192 in
 theorem scan_public {base : Addr} {e : ExponentWords}
     (n : Nat) (bound : n < 256) {s t : CPU}
-    (a : RoundResources base s e) (b : RoundResources base t e)
-    (pcS : s.pc = powerBase base + 0x60#64) (pcT : t.pc = powerBase base + 0x60#64)
+    (a : ScanResources base s e) (b : ScanResources base t e)
+    (pcS : s.pc = base + 0x60#64) (pcT : t.pc = base + 0x60#64)
     (countS : s.reg 19#5 = BitVec.ofNat 64 n) (countT : t.reg 19#5 = BitVec.ofNat 64 n)
     (ptr : s.reg 18#5 = t.reg 18#5) :
     scanEvents e (n + 1) s = scanEvents e (n + 1) t := by
@@ -32,9 +31,9 @@ theorem scan_public {base : Addr} {e : ExponentWords}
     cases bit : e.value.testBit 0
     · have first := scan_test a pcS i countS
       have second := scan_test b pcT i countT
-      have firstPC : (tested s).pc = powerBase base + 0x78#64 := by
+      have firstPC : (tested s).pc = base + 0x78#64 := by
         simpa only [i, bit, Bool.false_eq_true, if_false] using first.pc
-      have secondPC : (tested t).pc = powerBase base + 0x78#64 := by
+      have secondPC : (tested t).pc = base + 0x78#64 := by
         simpa only [i, bit, Bool.false_eq_true, if_false] using second.pc
       have latch : observations TestSite.scan.latch (tested s) = observations TestSite.scan.latch (tested t) := by
         rw [TestSite.latch_observations, TestSite.latch_observations, firstPC, secondPC]
@@ -53,17 +52,17 @@ theorem scan_public {base : Addr} {e : ExponentWords}
     cases bit : e.value.testBit (n + 1)
     · have first := scan_test a pcS i countS
       have second := scan_test b pcT i countT
-      have firstPC : (tested s).pc = powerBase base + 0x78#64 := by
+      have firstPC : (tested s).pc = base + 0x78#64 := by
         simpa only [i, bit, Bool.false_eq_true, if_false] using first.pc
-      have secondPC : (tested t).pc = powerBase base + 0x78#64 := by
+      have secondPC : (tested t).pc = base + 0x78#64 := by
         simpa only [i, bit, Bool.false_eq_true, if_false] using second.pc
       have latch : observations TestSite.scan.latch (tested s) = observations TestSite.scan.latch (tested t) := by
         rw [TestSite.latch_observations, TestSite.latch_observations, firstPC, secondPC]
       have left := scan_latch first.resources firstPC i first.count
       have right := scan_latch second.resources secondPC i second.count
-      have pcA : (resumed s).pc = powerBase base + 0x60#64 := by
+      have pcA : (resumed s).pc = base + 0x60#64 := by
         simpa only [i, Nat.succ_ne_zero, if_false] using left.pc
-      have pcB : (resumed t).pc = powerBase base + 0x60#64 := by
+      have pcB : (resumed t).pc = base + 0x60#64 := by
         simpa only [i, Nat.succ_ne_zero, if_false] using right.pc
       have nextS : (resumed s).reg 19#5 = BitVec.ofNat 64 n := left.count (by dsimp [i]; omega)
       have nextT : (resumed t).reg 19#5 = BitVec.ofNat 64 n := right.count (by dsimp [i]; omega)

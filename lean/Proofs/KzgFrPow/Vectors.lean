@@ -40,6 +40,6 @@ theorem reference_vectors :
     referenceBytes (toLE 32 0x4c9cf6d363b9de5cc83b7a7960bb7c566d9f3df00120c0b0000000afffffff5) (toLE 32 (2 ^ 256 - 1)) =
       toLE 32 0x296519030ad7497eacf1b788d188d2fa100d8e334505eae8fecbc716ad010284 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals rw [check_raw _ _ (by decide +kernel) (by decide +kernel)] <;> decide +kernel
+  all_goals (rw [check_raw _ _ (by decide +kernel) (by decide +kernel)]; decide +kernel)
 
 end Crypto.Kzg.FrPow

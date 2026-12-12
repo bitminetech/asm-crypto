@@ -454,6 +454,7 @@ RECIPES = {
     ),
     "kzg-fr-pow": (
         "Proofs.KzgFrPow",
+        "tests/runner/lean/ExpectedKzgFrPow.lean",
         "lean/Proofs/KzgFrPow/Vectors.lean",
         "tests/runner/lean/CheckKzgFrPow.lean",
     ),

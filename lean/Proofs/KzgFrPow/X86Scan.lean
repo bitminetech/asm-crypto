@@ -1,16 +1,16 @@
-import Proofs.KzgFrInverse.X86ControlPublic
+import Proofs.KzgFrPow.X86ControlFrame
 
 set_option autoImplicit false
 
 namespace Crypto.Kzg.FrPow.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.Kzg.FrInverse.X86_64
 open Crypto.X86_64 (Event)
-open Crypto.X25519.Mul.X86_64 (publicEvents)
-open Crypto.Poly1305.X86_64 (DataGrants)
+open Crypto.Poly1305.X86_64 (CodeAuthority loaded)
+open Crypto.Keccak256 (byteLength)
+open Crypto.Kzg.FrMul.X86_64 (DataPermitted)
 
-def skipRounds : Instr := ⟨.jmp (.rel 0x3f#64), 2⟩
+def skipRounds : Instr := ⟨.jmp (.rel 0x5a#64), 2⟩
 
 def enteredTest (s : Cpu) := readExponent .scan s
 def resumedScan (s : Cpu) := latchState .scan (enteredTest s)
@@ -25,11 +25,11 @@ def scanned (e : ExponentWords) : Nat → Cpu → Cpu
 def scanEvents (e : ExponentWords) : Nat → Cpu → List Event
   | 0, _ => []
   | n + 1, s =>
-    let test := publicEvents TestKind.scan.code s
+    let test := powEvents TestKind.scan.code s
     if e.value.testBit n then test
     else
-      let more := test ++ publicEvents TestKind.scan.latch (enteredTest s)
-      if n = 0 then more ++ publicEvents [skipRounds] (resumedScan s)
+      let more := test ++ powEvents TestKind.scan.latch (enteredTest s)
+      if n = 0 then more ++ powEvents [skipRounds] (resumedScan s)
       else more ++ scanEvents e n (resumedScan s)
 
 structure ScanFrame (s t : Cpu) : Prop where
@@ -41,15 +41,38 @@ structure ScanFrame (s t : Cpu) : Prop where
 theorem ScanFrame.trans {a b c : Cpu} (left : ScanFrame a b) (right : ScanFrame b c) : ScanFrame a c :=
   ⟨right.memory.trans left.memory, right.stack.trans left.stack, right.exp.trans left.exp, right.output.trans left.output⟩
 
+structure ScanResources (base : Val) (auth : Authority) (s : Cpu) (e : ExponentWords) : Prop where
+  live : s.ms = none
+  code : loaded Wrapper.power.bytes base s
+  powerExec : CodeAuthority Wrapper.power.bytes base auth
+  exponent : ExponentLoaded s e
+  exp_grant : ∀ i : Fin 256, DataPermitted auth ⟨false, tableAddress s i.val, 8⟩
+
+theorem ScanResources.branch_target {base : Val} {auth : Authority} {s : Cpu} {e : ExponentWords}
+    (r : ScanResources base auth s e) (off : Nat) (fits : off < byteLength Wrapper.power.bytes) :
+    canonical (base + BitVec.ofNat 64 off) = true := (r.powerExec.code off fits).1
+
+theorem ScanResources.after_control {base : Val} {auth : Authority} {s t : Cpu} {e : ExponentWords}
+    (r : ScanResources base auth s e) (live : t.ms = none) (mem : t.mem = s.mem)
+    (_stack : t.regs.get .rsp = s.regs.get .rsp) (exp : t.regs.get .rbp = s.regs.get .rbp) :
+    ScanResources base auth t e := by
+  refine ⟨live, ?_, r.powerExec, ?_, ?_⟩
+  · intro j hj
+    simpa only [mem] using r.code j hj
+  · intro i
+    simpa only [mem, exp] using r.exponent i
+  · intro i
+    simpa only [tableAddress, exp] using r.exp_grant i
+
 structure ScannedStep (base : Val) (auth : Authority) (e : ExponentWords) (s t : Cpu) (i : Fin 256) : Prop where
-  trace : LinkedReplay base auth s (publicEvents TestKind.scan.code s) t
-  resources : RoundResources base auth t e
+  trace : LinkedReplay base auth s (powEvents TestKind.scan.code s) t
+  resources : ScanResources base auth t e
   frame : ScanFrame s t
-  pc : t.rip = powerBase base + (if e.value.testBit i.val then 0xa1#64 else 0x99#64)
+  pc : t.rip = base + (if e.value.testBit i.val then 0xa1#64 else 0x99#64)
   count : t.regs.get .r12 = BitVec.ofNat 64 i.val
 
-theorem scan_test {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (r : RoundResources base auth s e)
-    (pc : s.rip = powerBase base + 0x83#64) (i : Fin 256)
+theorem scan_test {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (r : ScanResources base auth s e)
+    (pc : s.rip = base + 0x83#64) (i : Fin 256)
     (count : s.regs.get .r12 = BitVec.ofNat 64 i.val) : ScannedStep base auth e s (enteredTest s) i := by
   have can : canonical (s.rip + (22#64 + TestKind.scan.displacement)) = true := by
     rw [pc, BitVec.add_assoc]
@@ -64,14 +87,14 @@ theorem scan_test {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} 
   cases e.value.testBit i.val <;> simp only [TestKind.taken, Bool.false_eq_true, if_false, if_true, BitVec.add_assoc] <;> rfl
 
 structure ScanLatch (base : Val) (auth : Authority) (e : ExponentWords) (s t : Cpu) (i : Fin 256) : Prop where
-  trace : LinkedReplay base auth s (publicEvents TestKind.scan.latch s) t
-  resources : RoundResources base auth t e
+  trace : LinkedReplay base auth s (powEvents TestKind.scan.latch s) t
+  resources : ScanResources base auth t e
   frame : ScanFrame s t
-  pc : t.rip = powerBase base + (if i.val = 0 then 0x9f#64 else 0x83#64)
+  pc : t.rip = base + (if i.val = 0 then 0x9f#64 else 0x83#64)
   count : 0 < i.val → t.regs.get .r12 = BitVec.ofNat 64 (i.val - 1)
 
-theorem scan_latch {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (r : RoundResources base auth s e)
-    (pc : s.rip = powerBase base + 0x99#64) (i : Fin 256)
+theorem scan_latch {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (r : ScanResources base auth s e)
+    (pc : s.rip = base + 0x99#64) (i : Fin 256)
     (count : s.regs.get .r12 = BitVec.ofNat 64 i.val) : ScanLatch base auth e s (latchState .scan s) i := by
   have can : canonical (s.rip + (6#64 + TestKind.scan.latchDisplacement)) = true := by
     rw [pc, BitVec.add_assoc]
@@ -96,38 +119,38 @@ theorem scan_latch {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu}
     rw [BitVec.ofNat_add, BitVec.add_sub_cancel]
 
 set_option maxRecDepth 8192 in
-theorem zero_jump {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (r : RoundResources base auth s e)
-    (pc : s.rip = powerBase base + 0x9f#64) :
-    LinkedReplay base auth s (publicEvents [skipRounds] s) (step skipRounds s) ∧
-      RoundResources base auth (step skipRounds s) e ∧ ScanFrame s (step skipRounds s) ∧
-      (step skipRounds s).rip = powerBase base + 0xe0#64 := by
-  have target : s.rip + 2#64 + 0x3f#64 = powerBase base + 0xe0#64 := by
+theorem zero_jump {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (r : ScanResources base auth s e)
+    (pc : s.rip = base + 0x9f#64) :
+    LinkedReplay base auth s (powEvents [skipRounds] s) (step skipRounds s) ∧
+      ScanResources base auth (step skipRounds s) e ∧ ScanFrame s (step skipRounds s) ∧
+      (step skipRounds s).rip = base + 0xfb#64 := by
+  have target : s.rip + 2#64 + 0x5a#64 = base + 0xfb#64 := by
     rw [pc, BitVec.add_assoc, BitVec.add_assoc]; rfl
-  have visited : canonical (s.rip + 2#64 + 0x3f#64) = true := target.symm ▸ r.branch_target 0xe0 (by decide +kernel)
-  have effect : step skipRounds s = {s with rip := powerBase base + 0xe0#64} := by
+  have visited : canonical (s.rip + 2#64 + 0x5a#64) = true := target.symm ▸ r.branch_target 0xfb (by decide +kernel)
+  have effect : step skipRounds s = {s with rip := base + 0xfb#64} := by
     rw [skipRounds, step_jmp_rel _ r.live visited, target]
   have live : (step skipRounds s).ms = none := by rw [effect]; exact r.live
   have frame : ScanFrame s (step skipRounds s) := by rw [effect]; exact ⟨rfl, rfl, rfl, rfl⟩
   have decoded : Wrapper.power.checkFragment 0x9f [skipRounds] = true := by decide +kernel
-  have data : DataGrants auth [skipRounds] s := ⟨⟨[], rfl, by simp⟩, trivial⟩
-  have trace : LinkedReplay base auth s (publicEvents [skipRounds] s) (step skipRounds s) :=
+  have data : PowGrants auth [skipRounds] s := ⟨⟨[], rfl, by simp⟩, trivial⟩
+  have trace : LinkedReplay base auth s (powEvents [skipRounds] s) (step skipRounds s) :=
     fragment_replay decoded pc r.code r.powerExec data live
-  have resources : RoundResources base auth (step skipRounds s) e :=
-    RoundResources.after_control (t := step skipRounds s) r live frame.memory frame.stack frame.exp
-  have position : (step skipRounds s).rip = powerBase base + 0xe0#64 := by
+  have resources : ScanResources base auth (step skipRounds s) e :=
+    ScanResources.after_control (t := step skipRounds s) r live frame.memory frame.stack frame.exp
+  have position : (step skipRounds s).rip = base + 0xfb#64 := by
     rw [effect]
   exact ⟨trace, resources, frame, position⟩
 
 structure SearchResult (base : Val) (auth : Authority) (e : ExponentWords) (s t : Cpu) (n : Nat) : Prop where
   trace : LinkedReplay base auth s (scanEvents e n s) t
-  resources : RoundResources base auth t e
+  resources : ScanResources base auth t e
   frame : ScanFrame s t
-  pc : t.rip = powerBase base + (if rounds e.value n = 0 then 0xe0#64 else 0xa1#64)
+  pc : t.rip = base + (if rounds e.value n = 0 then 0xfb#64 else 0xa1#64)
   count : 0 < rounds e.value n → t.regs.get .r12 = BitVec.ofNat 64 (rounds e.value n - 1)
 
 set_option maxRecDepth 8192 in
-theorem scan_for {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (r : RoundResources base auth s e)
-    (pc : s.rip = powerBase base + 0x83#64) (n : Nat) (fits : n < 256)
+theorem scan_for {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (r : ScanResources base auth s e)
+    (pc : s.rip = base + 0x83#64) (n : Nat) (fits : n < 256)
     (count : s.regs.get .r12 = BitVec.ofNat 64 n) :
     SearchResult base auth e s (scanned e (n + 1) s) (n + 1) := by
   induction n generalizing s with
@@ -136,11 +159,11 @@ theorem scan_for {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (
     have first := scan_test r pc i count
     cases bit : e.value.testBit 0
     · have skip : e.value.testBit 0 ≠ true := by simp [bit]
-      have atLatch : (enteredTest s).rip = powerBase base + 0x99#64 := by
-        have p : (enteredTest s).rip = powerBase base + (if e.value.testBit 0 then 0xa1#64 else 0x99#64) := first.pc
+      have atLatch : (enteredTest s).rip = base + 0x99#64 := by
+        have p : (enteredTest s).rip = base + (if e.value.testBit 0 then 0xa1#64 else 0x99#64) := first.pc
         rwa [if_neg skip] at p
       have next := scan_latch first.resources atLatch i first.count
-      have atJump : (resumedScan s).rip = powerBase base + 0x9f#64 := next.pc
+      have atJump : (resumedScan s).rip = base + 0x9f#64 := next.pc
       obtain ⟨jump, resources, frame, ret⟩ := zero_jump next.resources atJump
       have after : scanned e (0 + 1) s = exitedScan s := by rw [scanned, if_neg skip, if_pos rfl]
       have number : rounds e.value (0 + 1) = 0 := by rw [rounds, if_neg skip]; rfl
@@ -156,7 +179,7 @@ theorem scan_for {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (
       refine ⟨?_, first.resources, first.frame, ?_, ?_⟩
       · rw [scanEvents, if_pos bit]; exact first.trace
       · rw [number, if_neg (by decide : (1 : Nat) ≠ 0)]
-        have p : (enteredTest s).rip = powerBase base + (if e.value.testBit 0 then 0xa1#64 else 0x99#64) := first.pc
+        have p : (enteredTest s).rip = base + (if e.value.testBit 0 then 0xa1#64 else 0x99#64) := first.pc
         simpa only [if_pos bit] using p
       · rw [number]; exact fun _ => first.count
   | succ n ih =>
@@ -164,12 +187,12 @@ theorem scan_for {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (
     have first := scan_test r pc i count
     cases bit : e.value.testBit (n + 1)
     · have skip : e.value.testBit (n + 1) ≠ true := by simp [bit]
-      have atLatch : (enteredTest s).rip = powerBase base + 0x99#64 := by
-        have p : (enteredTest s).rip = powerBase base + (if e.value.testBit (n + 1) then 0xa1#64 else 0x99#64) := first.pc
+      have atLatch : (enteredTest s).rip = base + 0x99#64 := by
+        have p : (enteredTest s).rip = base + (if e.value.testBit (n + 1) then 0xa1#64 else 0x99#64) := first.pc
         simpa only [if_neg skip] using p
       have next := scan_latch first.resources atLatch i first.count
       have more : n + 1 ≠ 0 := by omega
-      have again : (resumedScan s).rip = powerBase base + 0x83#64 := by simpa only [i, if_neg more] using next.pc
+      have again : (resumedScan s).rip = base + 0x83#64 := by simpa only [i, if_neg more] using next.pc
       have idx : (resumedScan s).regs.get .r12 = BitVec.ofNat 64 n := next.count (by show 0 < n + 1; omega)
       have rest := ih next.resources again (by omega) idx
       have after : scanned e (n + 1 + 1) s = scanned e (n + 1) (resumedScan s) := by rw [scanned, if_neg skip, if_neg more]
@@ -186,7 +209,7 @@ theorem scan_for {base : Val} {auth : Authority} {e : ExponentWords} {s : Cpu} (
       refine ⟨?_, first.resources, first.frame, ?_, ?_⟩
       · rw [scanEvents, if_pos bit]; exact first.trace
       · rw [number, if_neg (by omega : n + 1 + 1 ≠ 0)]
-        have p : (enteredTest s).rip = powerBase base + (if e.value.testBit (n + 1) then 0xa1#64 else 0x99#64) := first.pc
+        have p : (enteredTest s).rip = base + (if e.value.testBit (n + 1) then 0xa1#64 else 0x99#64) := first.pc
         simpa only [if_pos bit] using p
       · rw [number]; exact fun _ => first.count
 

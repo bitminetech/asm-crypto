@@ -53,9 +53,9 @@ _\name:
 .endm
 
 /* A local function: unwind data, no export. */
-.macro LOCAL_FUNCTION name
+.macro LOCAL_FUNCTION name, alignment=4
     .text
-    .p2align 4
+    .p2align \alignment
 \name:
     .cfi_startproc
 .endm

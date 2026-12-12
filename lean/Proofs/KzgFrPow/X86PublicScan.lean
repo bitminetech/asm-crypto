@@ -1,24 +1,22 @@
-import Proofs.KzgFrPow.X86Scan
+import Proofs.KzgFrPow.X86ControlPublic
 
 set_option autoImplicit false
 
 namespace Crypto.Kzg.FrPow.X86_64
 
 open X86 Crypto.Baseline
-open Crypto.Kzg.FrInverse.X86_64
-open Crypto.X25519.Mul.X86_64 (publicEvents)
+open Crypto.X86_64 (Event)
 
 private theorem skip_public {s t : Cpu} (pc : s.rip = t.rip) :
-    publicEvents [skipRounds] s = publicEvents [skipRounds] t := by
-  change (s.rip, _, _) :: [] = (t.rip, _, _) :: []
+    powEvents [skipRounds] s = powEvents [skipRounds] t := by
+  change [(s.rip, skipRounds, [])] = [(t.rip, skipRounds, [])]
   rw [pc]
-  rfl
 
 set_option maxRecDepth 8192 in
-theorem scan_public {base : Val} {authS authT : Authority} {e : ExponentWords}
-    (n : Nat) (bound : n < 256) {s t : Cpu}
-    (a : RoundResources base authS s e) (b : RoundResources base authT t e)
-    (pcS : s.rip = powerBase base + 0x83#64) (pcT : t.rip = powerBase base + 0x83#64)
+theorem scan_public {base : Val} {e : ExponentWords}
+    {a₀ b₀ : Authority} (n : Nat) (bound : n < 256) {s t : Cpu}
+    (a : ScanResources base a₀ s e) (b : ScanResources base b₀ t e)
+    (pcS : s.rip = base + 0x83#64) (pcT : t.rip = base + 0x83#64)
     (countS : s.regs.get .r12 = BitVec.ofNat 64 n) (countT : t.regs.get .r12 = BitVec.ofNat 64 n)
     (ptr : s.regs.get .rbp = t.regs.get .rbp) :
     scanEvents e (n + 1) s = scanEvents e (n + 1) t := by
@@ -32,14 +30,15 @@ theorem scan_public {base : Val} {authS authT : Authority} {e : ExponentWords}
     cases bit : e.value.testBit 0
     · have first := scan_test a pcS i countS
       have second := scan_test b pcT i countT
-      have firstPC : (enteredTest s).rip = powerBase base + 0x99#64 := by
+      have firstPC : (enteredTest s).rip = base + 0x99#64 := by
         simpa only [i, bit, Bool.false_eq_true, if_false] using first.pc
-      have secondPC : (enteredTest t).rip = powerBase base + 0x99#64 := by
+      have secondPC : (enteredTest t).rip = base + 0x99#64 := by
         simpa only [i, bit, Bool.false_eq_true, if_false] using second.pc
-      have latch := TestKind.scan.latch_public first.resources.live second.resources.live (firstPC.trans secondPC.symm)
+      have latch : powEvents TestKind.scan.latch (enteredTest s) = powEvents TestKind.scan.latch (enteredTest t) := by
+        exact TestKind.scan.latch_public first.resources.live second.resources.live (firstPC.trans secondPC.symm)
       have left := scan_latch first.resources firstPC i first.count
       have right := scan_latch second.resources secondPC i second.count
-      have skipper : publicEvents [skipRounds] (resumedScan s) = publicEvents [skipRounds] (resumedScan t) :=
+      have skipper : powEvents [skipRounds] (resumedScan s) = powEvents [skipRounds] (resumedScan t) :=
         skip_public (left.pc.trans right.pc.symm)
       simp only [bit, Bool.false_eq_true, if_false, if_true, latch, skipper]
     · simp only [bit, if_true]
@@ -52,16 +51,17 @@ theorem scan_public {base : Val} {authS authT : Authority} {e : ExponentWords}
     cases bit : e.value.testBit (n + 1)
     · have first := scan_test a pcS i countS
       have second := scan_test b pcT i countT
-      have firstPC : (enteredTest s).rip = powerBase base + 0x99#64 := by
+      have firstPC : (enteredTest s).rip = base + 0x99#64 := by
         simpa only [i, bit, Bool.false_eq_true, if_false] using first.pc
-      have secondPC : (enteredTest t).rip = powerBase base + 0x99#64 := by
+      have secondPC : (enteredTest t).rip = base + 0x99#64 := by
         simpa only [i, bit, Bool.false_eq_true, if_false] using second.pc
-      have latch := TestKind.scan.latch_public first.resources.live second.resources.live (firstPC.trans secondPC.symm)
+      have latch : powEvents TestKind.scan.latch (enteredTest s) = powEvents TestKind.scan.latch (enteredTest t) := by
+        exact TestKind.scan.latch_public first.resources.live second.resources.live (firstPC.trans secondPC.symm)
       have left := scan_latch first.resources firstPC i first.count
       have right := scan_latch second.resources secondPC i second.count
-      have pcA : (resumedScan s).rip = powerBase base + 0x83#64 := by
+      have pcA : (resumedScan s).rip = base + 0x83#64 := by
         simpa only [i, Nat.succ_ne_zero, if_false] using left.pc
-      have pcB : (resumedScan t).rip = powerBase base + 0x83#64 := by
+      have pcB : (resumedScan t).rip = base + 0x83#64 := by
         simpa only [i, Nat.succ_ne_zero, if_false] using right.pc
       have nextS : (resumedScan s).regs.get .r12 = BitVec.ofNat 64 n := left.count (by dsimp [i]; omega)
       have nextT : (resumedScan t).regs.get .r12 = BitVec.ofNat 64 n := right.count (by dsimp [i]; omega)

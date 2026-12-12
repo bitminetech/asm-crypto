@@ -752,49 +752,72 @@ The `equal` proof starts from the actual caller state and derives a scoped borro
 
 ## Function `crypto_kzg_fr_pow`
 
-Computes base^e (`Fr.powNat`), for a public e.
+Computes the EthLib scalar-field power for a public exponent.
 
 ### Signature
 
 ```
-crypto_kzg_fr_pow(result, base, exponent) -> nothing
+crypto_kzg_fr_pow(base, exponent, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `result` | output | `FrElement` |
-| `base` | input | `FrElement` |
-| `exponent` | input | [`Scalar`](bls12-381.md#type-scalar): e |
+| `base` | input | Canonical Montgomery `FrElement` |
+| `exponent` | input | Unsigned 256-bit little-endian integer |
+| `result` | output | Canonical Montgomery `FrElement` |
+
+### Returns
+
+Status `0` on every valid call. The entire 32-byte result is initialized.
+The exponent-zero result is Montgomery one, including for a zero base.
+
+### Caller must
+
+- Supply three readable or writable 32-byte ranges as indicated, with 8-byte-aligned pointers.
+- Keep the output disjoint from the inputs, code, constants and callee stack. The two read-only inputs may overlap.
+- Supply a base strictly below the scalar-field modulus. Every 256-bit exponent is accepted.
+- Treat the exponent, input and output addresses, stack address, return address and linked code placement as public.
+- Keep the base, result buffer and callee stack private when they hold confidential data. Grant read access to the inputs and linkage and read/write access to the result and callee stack for the duration of the call. Keep the lent data and executable code stable against interfering accesses.
 
 ### Function does
 
-- Squares, and multiplies by base where a bit of e is 1, from the top set bit of e down. e = 0 gives 1.
-- Copies `base` first, so `result` may be `base`.
+- Scans the public exponent and performs the resulting sequence of squarings and multiplications.
+- Preserves input bytes and the ABI-preserved state. Returns the canonical Montgomery result and status zero.
+- For calls with the same public exponent and geometry, the instruction and address observations are independent of the base. Timing follows the same observations in the supported ISA timing models.
 
 ### Function never
 
-- Writes more than `result` and its own stack.
-- Makes an OS call.
+- Branches, chooses an address or varies the modeled execution time based on the secret base.
+- Discloses base-dependent data through status or effects outside the private result and callee stack.
+- Modifies the inputs or accesses memory beyond the supplied call regions and linked code and constants.
+- Performs OS operations or retains pointers.
+
+### Effects
+
+- Writes only the result and callee stack. Performs no OS operations and retains no pointers.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- The stack footprint, including nested scalar multiplication, is at most 208 bytes on x86-64 including the incoming return slot, 192 bytes on ARM64, and 288 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `crypto_kzg_fr_pow`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `result`, `base`, `exponent`.
+- Symbol: `crypto_kzg_fr_pow`.
+- Linkage is local to the assembly object.
+- Convention follows the core ABI for each ISA. The ABI integer return register carries unsigned 64-bit status zero.
+- Argument order: `base`, `exponent`, `result`.
 
-### Reference and proof
+### Proofs
 
+- `equal` on all 13 supported linked profiles uses the [expected Lean statement](../../tests/runner/lean/ExpectedKzgFrPow.lean).
 - [Lean Fr exponentiation reference](../../lean/Reference/KzgFrPow.lean).
-- [ARM64 equal statement](../../lean/Proofs/KzgFrPow/ARMEqual.lean).
-- [x86-64 equal statement](../../lean/Proofs/KzgFrPow/X86Equal.lean).
-- [RV64 equal statement](../../lean/Proofs/KzgFrPow/RISCVEqual.lean).
+- [ARM64 equal proof](../../lean/Proofs/KzgFrPow/ARMQualified.lean).
+- [x86-64 equal proof](../../lean/Proofs/KzgFrPow/X86Equal.lean).
+- [ARM64 FPCR frame](../../lean/Proofs/KzgFrPow/ARMFPCR.lean).
+- [RV64 equal proof](../../lean/Proofs/KzgFrPow/RISCVEqual.lean).
 
 ## Function `crypto_kzg_fr_inverse`
 

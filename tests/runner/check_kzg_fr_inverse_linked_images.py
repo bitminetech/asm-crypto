@@ -119,12 +119,13 @@ def rv_local_target(code, site, kind):
     return site + fr.signed(delta, 12), 2, 0x1FFC
 
 
-def rv_provenance(obj, name, code, raw, origin, pool, calls, symbols, relocations, record, inverse):
+def rv_provenance(obj, name, code, raw, origin, pool, calls, symbols, relocations, record, inverse, *, branch_sites=None):
     call_sites = [site + 4 * i for i, (site, _) in enumerate(calls)]
-    branch_sites = {} if inverse else {
-        0x74: "R_RISCV_BRANCH", 0x7A: "R_RISCV_BRANCH", 0x7E: "R_RISCV_RVC_JUMP",
+    if branch_sites is None:
+        branch_sites = {} if inverse else {
+            0x74: "R_RISCV_BRANCH", 0x7A: "R_RISCV_BRANCH", 0x7E: "R_RISCV_RVC_JUMP",
         0xA2: "R_RISCV_BRANCH", 0xB6: "R_RISCV_BRANCH",
-    }
+        }
     expected = [(pool, "R_RISCV_PCREL_HI20"), (pool, "R_RISCV_RELAX"),
                 (pool + 4, "R_RISCV_PCREL_LO12_I"), (pool + 4, "R_RISCV_RELAX")]
     for site in call_sites:

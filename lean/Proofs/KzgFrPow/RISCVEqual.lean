@@ -1,13 +1,15 @@
 import Proofs.KzgFrPow.RISCVPublic
 import Proofs.KzgFrPow.RISCVSchedule
 import Proofs.KzgFrPow.RISCVTraceBound
+import Proofs.KzgFrPow.RISCVSailLinked
 
 set_option autoImplicit false
 
 namespace Crypto.Kzg.FrPow.RISCV64
 
 open Crypto.Baseline
-open Crypto.Kzg.FrInverse.RISCV64
+open Crypto.BlsFp6Mul.RISCV64 (view_mem restricted_read64)
+open Crypto.P256.ModAdd.RISCV64 (readLimbs)
 open Crypto.RISCV64 (CPU Addr Access memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.HMACSHA256 (BorrowedNative)
@@ -33,13 +35,19 @@ def symbolic : BorrowedNative where
 theorem complete : symbolic.Complete := by
   intro base c env
   obtain ⟨out, run, result, permitted⟩ := c.schedule env
-  exact ⟨out, Events c, run, serial_events_bound c.cpu, result, ownership_events c permitted⟩
+  exact ⟨out, Events c, run, serial_events_bound c.borrowed.cpu, result, ownership_events c permitted⟩
 
 theorem paired : OwnedTiming symbolic := by
   intro base a b envA envB shared profile
   obtain ⟨left, runA, _, rightsA⟩ := a.schedule envA
   obtain ⟨right, runB, _, rightsB⟩ := b.schedule envB
-  have same : Events a = Events b := serial_events_public shared
+  have value (c : Invocation base) : exponentAt c.borrowed.cpu = exponentAt c.cpu := by
+    simp only [exponentAt, Invocation.borrowed, view_mem, readLimbs, restricted_read64]
+    rfl
+  have publicState : PublicCall a.borrowed b.borrowed :=
+    ⟨shared.stack, shared.source, shared.exponent, shared.destination, shared.link,
+      (value a).trans (shared.value.trans (value b).symm)⟩
+  have same : Events a = Events b := serial_events_public publicState
   rw [← same] at runB rightsB
   exact ⟨left, right, Events a, ((Events a).map profile).sum, ⟨runA, rfl⟩, ⟨runB, rfl⟩,
     ownership_events a rightsA, ownership_events b rightsB⟩
@@ -63,7 +71,7 @@ def sailTransfer : PlacedSailTransfer symbolic where
     have granted (e : List Access) (seen : e ∈ events) (a : Access) (owned : a ∈ e) :
         CallAccess (scope base c.cpu) (memoryEvent a) :=
       rights e seen _ (List.mem_map.mpr ⟨a, owned, rfl⟩)
-    exact scheduled_transfer_preserves_system native c.code env.placement c.code_held env.ram granted env.board env.initial
+    exact scheduled_transfer_preserves_system native c.code env.placement (fun p h => by obtain ⟨r,j,fit,rfl⟩ := h; exact c.code_held r j fit) env.ram granted env.board env.initial
 
 namespace kzg_fr_pow
 

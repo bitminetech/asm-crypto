@@ -1,4 +1,5 @@
-import Proofs.KzgFrInverse.ARMLoop
+import Proofs.KzgFrPow.ARMControlFrame
+import Proofs.KzgFrInverse.ARMLatch
 
 set_option autoImplicit false
 
@@ -9,12 +10,26 @@ open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution PureOperation replay_linked)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.HMACSHA256.ARM64 (decodedEvents)
-open Crypto.Kzg.FrInverse.ARM64
+open Crypto.Kzg.FrInverse.ARM64 (exponentAddress checkedBitFor scanLatch scan_latch examineBit)
 open Crypto.Poly1305.ARM64 (checkStraightLine_permitted decodeAt fragment_replay)
 
-def skipRounds : Instr := .b 60
 
-theorem skip_rounds_step (s : State) : execute skipRounds s = s.setPC (s.pc + 60#64) := rfl
+structure ExponentMemory (s : State) (e : ExponentWords) : Prop where
+  readable : ∀ i, i < 256 → s.mem.canRead (exponentAddress s i) 8 = true
+  literal : ∀ i, i < 256 → s.mem.read64 (exponentAddress s i) = e.word (i / 64)
+
+theorem ExponentMemory.keep {s t : State} {e : ExponentWords} (grant : ExponentMemory s e)
+    (pointer : t.readReg64 .x20 = s.readReg64 .x20) (memory : t.mem = s.mem) : ExponentMemory t e := by
+  constructor <;> intro i fits
+  · simpa only [exponentAddress, pointer, memory] using grant.readable i fits
+  · simpa only [exponentAddress, pointer, memory] using grant.literal i fits
+
+def testedFor (e : ExponentWords) (site : BitSite) (s : State) (index : Nat) : State :=
+  execute site.instruction (checkedBitFor e s index)
+
+def skipRounds : Instr := .b 80
+
+theorem skip_rounds_step (s : State) : execute skipRounds s = s.setPC (s.pc + 80#64) := rfl
 
 private theorem skip_rounds_pure : PureOperation skipRounds where
   noAccess := by intro s; simp [skipRounds, dataAccesses]
@@ -49,15 +64,15 @@ def scanForEvents (e : ExponentWords) : Nat → State → List InstructionObserv
       if i = 0 then compared ++ [instructionObservation skipRounds (retested e s i)]
       else compared ++ scanForEvents e i (retested e s i)
 
-theorem skipped_to_output {base : Word} {s : State} (pc : s.pc = powerBase base + 0x78#64)
+theorem skipped_to_output {base : Word} {s : State} (pc : s.pc = base + 0x78#64)
     (loaded : (imageAt base .power).CodeLoaded s.mem) (live : s.status = .Running) :
     LinkedExecution (imageAt base) s [instructionObservation skipRounds s] (execute skipRounds s) ∧
-      (execute skipRounds s).pc = powerBase base + 0xb4#64 ∧ ControlFrame s (execute skipRounds s) := by
+      (execute skipRounds s).pc = base + 0xc8#64 ∧ ControlFrame s (execute skipRounds s) := by
   have fetched : decodeAt powerImage 0x78 = some skipRounds := by decide +kernel
   have next : (execute skipRounds s).status = .Running := by rw [skip_rounds_step]; exact live
   refine ⟨pure_fetched skip_rounds_pure pc (by decide) fetched loaded live next, ?_, ?_⟩
   · rw [skip_rounds_step]
-    change s.pc + 60#64 = _
+    change s.pc + 80#64 = _
     rw [pc, BitVec.add_assoc]
     rfl
   · rw [skip_rounds_step]
@@ -66,15 +81,15 @@ theorem skipped_to_output {base : Word} {s : State} (pc : s.pc = powerBase base 
 structure SearchResult (base : Word) (e : ExponentWords) (s out : State) (bits : Nat) : Prop where
   path : LinkedExecution (imageAt base) s (scanForEvents e bits s) out
   frame : ControlFrame s out
-  location : out.pc = powerBase base + (if rounds e.value bits = 0 then 0xb4#64 else 0x7c#64)
+  location : out.pc = base + (if rounds e.value bits = 0 then 0xc8#64 else 0x7c#64)
   counter : 0 < rounds e.value bits → out.readReg64 .x21 = BitVec.ofNat 64 (rounds e.value bits - 1)
 
 theorem scan_test {base : Word} {e : ExponentWords} {s : State} (i : Fin 256)
-    (pc : s.pc = powerBase base + 0x60#64) (loaded : (imageAt base .power).CodeLoaded s.mem)
+    (pc : s.pc = base + 0x60#64) (loaded : (imageAt base .power).CodeLoaded s.mem)
     (grant : ExponentMemory s e) (live : s.status = .Running)
     (count : s.readReg64 .x21 = BitVec.ofNat 64 i.val) :
     LinkedExecution (imageAt base) s (decodedEvents (examineBit ++ [BitSite.scan.instruction]) s) (examined e s i.val) ∧
-      (examined e s i.val).pc = powerBase base + (if e.value.testBit i.val then 0x7c#64 else 0x70#64) ∧
+      (examined e s i.val).pc = base + (if e.value.testBit i.val then 0x7c#64 else 0x70#64) ∧
       ControlFrame s (examined e s i.val) ∧ (examined e s i.val).readReg64 .x21 = BitVec.ofNat 64 i.val := by
   have viewed := BitSite.scan.path_trace_for e pc loaded i.isLt count (grant.readable _ i.isLt)
     (grant.literal _ i.isLt) live
@@ -85,11 +100,11 @@ theorem scan_test {base : Word} {e : ExponentWords} {s : State} (i : Fin 256)
   cases e.value.testBit i.val <;> rfl
 
 theorem scan_decrement {base : Word} {s : State} (i : Fin 256)
-    (pc : s.pc = powerBase base + 0x70#64) (loaded : (imageAt base .power).CodeLoaded s.mem)
+    (pc : s.pc = base + 0x70#64) (loaded : (imageAt base .power).CodeLoaded s.mem)
     (live : s.status = .Running) (count : s.readReg64 .x21 = BitVec.ofNat 64 i.val) :
     let out := runDecoded scanLatch s
     LinkedExecution (imageAt base) s (decodedEvents scanLatch s) out ∧
-      out.pc = powerBase base + (if i.val = 0 then 0x78#64 else 0x60#64) ∧
+      out.pc = base + (if i.val = 0 then 0x78#64 else 0x60#64) ∧
       ControlFrame s out ∧ (0 < i.val → out.readReg64 .x21 = BitVec.ofNat 64 (i.val - 1)) := by
   let out := runDecoded scanLatch s
   obtain ⟨after, index, _, active⟩ := scan_latch s i count
@@ -116,7 +131,7 @@ theorem scan_decrement {base : Word} {s : State} (i : Fin 256)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1400000 in
 theorem scan_for {base : Word} (e : ExponentWords) (s : State) (n : Nat) (bounded : n < 256)
-    (pc : s.pc = powerBase base + 0x60#64) (loaded : (imageAt base .power).CodeLoaded s.mem)
+    (pc : s.pc = base + 0x60#64) (loaded : (imageAt base .power).CodeLoaded s.mem)
     (grant : ExponentMemory s e) (live : s.status = .Running) (count : s.readReg64 .x21 = BitVec.ofNat 64 n) :
     SearchResult base e s (scanFor e (n + 1) s) (n + 1) := by
   induction n generalizing s with
@@ -124,12 +139,12 @@ theorem scan_for {base : Word} (e : ExponentWords) (s : State) (n : Nat) (bounde
     let first := examined e s 0
     obtain ⟨path, pos, frame, counter⟩ := scan_test ⟨0, by decide⟩ pc loaded grant live count
     cases bit : e.value.testBit 0
-    · have latchPC : first.pc = powerBase base + 0x70#64 := by
+    · have latchPC : first.pc = base + 0x70#64 := by
         change first.pc = _ at pos
         simpa only [bit, Bool.false_eq_true, if_false] using pos
       have nextCode := path.keeps_code loaded
       obtain ⟨latch, latchPos, preserving, _⟩ := scan_decrement ⟨0, by decide⟩ latchPC nextCode (frame.status.trans live) counter
-      have jumpPC : (retested e s 0).pc = powerBase base + 0x78#64 := latchPos
+      have jumpPC : (retested e s 0).pc = base + 0x78#64 := latchPos
       obtain ⟨jump, result, rest⟩ := skipped_to_output jumpPC (latch.keeps_code nextCode)
         (preserving.status.trans (frame.status.trans live))
       have code := (path.append latch).append jump
@@ -160,12 +175,12 @@ theorem scan_for {base : Word} (e : ExponentWords) (s : State) (n : Nat) (bounde
     let index : Fin 256 := ⟨n + 1, bounded⟩
     obtain ⟨path, pos, frame, counter⟩ := scan_test index pc loaded grant live count
     cases bit : e.value.testBit (n + 1)
-    · have latchPC : first.pc = powerBase base + 0x70#64 := by
-        change first.pc = powerBase base + (if e.value.testBit (n + 1) then 0x7c#64 else 0x70#64) at pos
+    · have latchPC : first.pc = base + 0x70#64 := by
+        change first.pc = base + (if e.value.testBit (n + 1) then 0x7c#64 else 0x70#64) at pos
         simpa only [bit, Bool.false_eq_true, if_false] using pos
       have nextCode := path.keeps_code loaded
       obtain ⟨latch, restart, preserving, nextCount⟩ := scan_decrement index latchPC nextCode (frame.status.trans live) counter
-      have ready : back.pc = powerBase base + 0x60#64 := by simpa [index] using restart
+      have ready : back.pc = base + 0x60#64 := by simpa [index] using restart
       have idx : back.readReg64 .x21 = BitVec.ofNat 64 n := nextCount (by simp [index])
       have retained := ControlFrame.trans frame preserving
       have next := ih back (by omega) ready (latch.keeps_code nextCode) (grant.keep retained.exponent retained.memory)
@@ -184,8 +199,8 @@ theorem scan_for {base : Word} (e : ExponentWords) (s : State) (n : Nat) (bounde
         exact next.location
       · rw [more]
         exact next.counter
-    · have claimed : first.pc = powerBase base + 0x7c#64 := by
-        change first.pc = powerBase base + (if e.value.testBit (n + 1) then 0x7c#64 else 0x70#64) at pos
+    · have claimed : first.pc = base + 0x7c#64 := by
+        change first.pc = base + (if e.value.testBit (n + 1) then 0x7c#64 else 0x70#64) at pos
         simpa only [bit, if_true] using pos
       have found : scanFor e (n + 1 + 1) s = first := by rw [scanFor, if_pos bit]
       have more : rounds e.value (n + 1 + 1) = n + 1 + 1 := by rw [rounds, if_pos bit]

@@ -1,5 +1,5 @@
 import Proofs.KzgFrPow.ARMScan
-import Proofs.KzgFrInverse.ARMPublicLatch
+import Proofs.KzgFrPow.ARMPublicLatch
 
 set_option autoImplicit false
 
@@ -9,10 +9,9 @@ open Arm64
 open Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.ChaCha20.ARM64 (execute)
-open Crypto.Kzg.FrInverse.ARM64
 
 structure ScanReady (base : Word) (e : ExponentWords) (s : State) (index : Nat) : Prop where
-  pc : s.pc = powerBase base + 0x60#64
+  pc : s.pc = base + 0x60#64
   loaded : (imageAt base .power).CodeLoaded s.mem
   inputs : ExponentMemory s e
   live : s.status = .Running
@@ -30,13 +29,13 @@ private theorem test_paired {base : Word} {e : ExponentWords} {s t : State} (i :
 private structure ScanProgress (base : Word) (e : ExponentWords) (s t : State) (index : Nat) : Prop where
   code : (imageAt base .power).CodeLoaded t.mem
   frame : ControlFrame s t
-  position : t.pc = powerBase base + (if index = 0 then 0x78#64 else 0x60#64)
+  position : t.pc = base + (if index = 0 then 0x78#64 else 0x60#64)
   counter : 0 < index → t.readReg64 .x21 = BitVec.ofNat 64 (index - 1)
 
 private theorem ScanProgress.ready {base : Word} {e : ExponentWords} {s t : State} {i : Nat}
     (first : ScanReady base e s i) (next : ScanProgress base e s t i) (more : 0 < i) :
     ScanReady base e t (i - 1) := by
-  have pc : t.pc = powerBase base + 0x60#64 := by
+  have pc : t.pc = base + 0x60#64 := by
     simpa only [if_neg (Nat.ne_of_gt more)] using next.position
   exact ⟨pc, next.code, first.inputs.keep next.frame.exponent next.frame.memory, next.frame.status.trans first.live,
     next.counter more⟩
@@ -55,8 +54,8 @@ private theorem scan_prefix_pair {base : Word} {e : ExponentWords} {s t : State}
   obtain ⟨trace, length, first, second⟩ := test_paired i a b sameStack sameTable
   obtain ⟨_, pcS, stageS, indexS⟩ := scan_test i a.pc a.loaded a.inputs a.live a.counter
   obtain ⟨_, pcT, stageT, indexT⟩ := scan_test i b.pc b.loaded b.inputs b.live b.counter
-  have latchS : u.pc = powerBase base + 0x70#64 := by simpa only [zeroBit, Bool.false_eq_true, if_false] using pcS
-  have latchT : v.pc = powerBase base + 0x70#64 := by simpa only [zeroBit, Bool.false_eq_true, if_false] using pcT
+  have latchS : u.pc = base + 0x70#64 := by simpa only [zeroBit, Bool.false_eq_true, if_false] using pcS
+  have latchT : v.pc = base + 0x70#64 := by simpa only [zeroBit, Bool.false_eq_true, if_false] using pcT
   have loadS := first.keeps_code a.loaded
   have loadT := second.keeps_code b.loaded
   have liveS := stageS.status.trans a.live
@@ -72,15 +71,26 @@ private theorem scan_prefix_pair {base : Word} {e : ExponentWords} {s t : State}
 
 private theorem skip_public {s t : State} (pc : s.pc = t.pc) (stack : s.sp = t.sp) :
     instructionObservation skipRounds s = instructionObservation skipRounds t := by
-  change (⟨s.pc, s.pc + 60#64, s.sp, s.sp, []⟩ : InstructionObservation) =
-    ⟨t.pc, t.pc + 60#64, t.sp, t.sp, []⟩
+  change (⟨s.pc, s.pc + 80#64, s.sp, s.sp, []⟩ : InstructionObservation) =
+    ⟨t.pc, t.pc + 80#64, t.sp, t.sp, []⟩
   rw [pc, stack]
+
+def scanCount (e : ExponentWords) : Nat → Nat
+  | 0 => 0
+  | i + 1 => if e.value.testBit i then 4 else if i = 0 then 7 else 6 + scanCount e i
+
+theorem scan_count_bound (e : ExponentWords) (i : Nat) : scanCount e i ≤ 6 * i + 1 := by
+  induction i with
+  | zero => simp [scanCount]
+  | succ n ih =>
+    rw [scanCount]
+    split <;> first | omega | (split <;> omega)
 
 set_option maxRecDepth 8192 in
 theorem scan_paired {base : Word} {e : ExponentWords} {s t : State} (i : Nat) (bounded : i < 256)
     (a : ScanReady base e s i) (b : ScanReady base e t i)
     (sameStack : s.sp = t.sp) (sameTable : s.readReg64 .x20 = t.readReg64 .x20) :
-    ∃ trace, trace.length ≤ 6 * (i + 1) + 1 ∧
+    ∃ trace, trace.length = scanCount e (i + 1) ∧
       LinkedExecution (imageAt base) s trace (scanFor e (i + 1) s) ∧
       LinkedExecution (imageAt base) t trace (scanFor e (i + 1) t) := by
   induction i generalizing s t with
@@ -90,8 +100,8 @@ theorem scan_paired {base : Word} {e : ExponentWords} {s t : State} (i : Nat) (b
     cases bit : e.value.testBit 0
     · obtain ⟨⟨trace, length, left, right⟩, advanceS, advanceT⟩ :=
         scan_prefix_pair ⟨0, by decide⟩ a b sameStack sameTable bit
-      have pcS : u.pc = powerBase base + 0x78#64 := advanceS.position
-      have pcT : v.pc = powerBase base + 0x78#64 := advanceT.position
+      have pcS : u.pc = base + 0x78#64 := advanceS.position
+      have pcT : v.pc = base + 0x78#64 := advanceT.position
       obtain ⟨skipS, _, _⟩ := skipped_to_output pcS advanceS.code (advanceS.frame.status.trans a.live)
       obtain ⟨skipT, _, _⟩ := skipped_to_output pcT advanceT.code (advanceT.frame.status.trans b.live)
       have skipEq := skip_public (pcS.trans pcT.symm) (advanceS.frame.stack.trans (sameStack.trans advanceT.frame.stack.symm))
@@ -99,11 +109,11 @@ theorem scan_paired {base : Word} {e : ExponentWords} {s t : State} (i : Nat) (b
         rw [scanFor, if_neg (by simp [bit]), if_pos rfl]
       rw [stop, stop]
       rw [← skipEq] at skipT
-      exact ⟨trace ++ [instructionObservation skipRounds u], by simp [length], left.append skipS, right.append skipT⟩
+      exact ⟨trace ++ [instructionObservation skipRounds u], by simp [length, scanCount, bit], left.append skipS, right.append skipT⟩
     · obtain ⟨trace, length, left, right⟩ := test_paired ⟨0, by decide⟩ a b sameStack sameTable
       have hit (state : State) : scanFor e (0 + 1) state = examined e state 0 := by rw [scanFor, if_pos bit]
       rw [hit, hit]
-      exact ⟨trace, by omega, left, right⟩
+      exact ⟨trace, by simp [length, scanCount, bit], left, right⟩
   | succ i ih =>
     let idx : Fin 256 := ⟨i + 1, bounded⟩
     cases bit : e.value.testBit (i + 1)
@@ -119,11 +129,11 @@ theorem scan_paired {base : Word} {e : ExponentWords} {s t : State} (i : Nat) (b
       have keep (state : State) : scanFor e (i + 1 + 1) state = scanFor e (i + 1) (retested e state (i + 1)) := by
         rw [scanFor, if_neg (by simp [bit]), if_neg (by omega : i + 1 ≠ 0)]
       rw [keep, keep]
-      exact ⟨trace ++ tail, by rw [List.length_append]; omega, left.append laterS, right.append laterT⟩
+      exact ⟨trace ++ tail, by simp only [List.length_append, length, bound, scanCount, bit, Bool.false_eq_true, if_false, Nat.succ_ne_zero], left.append laterS, right.append laterT⟩
     · obtain ⟨trace, length, left, right⟩ := test_paired idx a b sameStack sameTable
       have hit (state : State) : scanFor e (i + 1 + 1) state = examined e state (i + 1) := by
         rw [scanFor, if_pos bit]
       rw [hit, hit]
-      exact ⟨trace, by omega, left, right⟩
+      exact ⟨trace, by simp [length, scanCount, bit], left, right⟩
 
 end Crypto.Kzg.FrPow.ARM64

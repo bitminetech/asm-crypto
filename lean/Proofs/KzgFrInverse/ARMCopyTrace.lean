@@ -1,4 +1,4 @@
-import Proofs.KzgFrInverse.ARMCopy
+import Proofs.KzgFrInverse.ARMWordCopy
 import Proofs.AES128CTR.ARM64PublicFragment
 import Proofs.HMACSHA256.ARM64FrameTrace
 
@@ -11,7 +11,7 @@ open Crypto.HMACSHA256.ARM64 (decodedEvents decodedEvents_append writeWords_canR
 open Crypto.P256.ModAdd.ARM64 (ReadBlock WriteBlock)
 open Crypto.Poly1305.ARM64 (Replay)
 
-def copyPairEvents (pc sp src dst : Word) : List InstructionObservation :=
+def copyPairEvents (pc sp src dst : BitVec 64) : List InstructionObservation :=
   [⟨pc, pc + 4#64, sp, sp, [⟨false, src, 8⟩, ⟨false, src + 8#64, 8⟩]⟩,
    ⟨pc + 4#64, pc + 8#64, sp, sp, [⟨true, dst, 8⟩, ⟨true, dst + 8#64, 8⟩]⟩]
 

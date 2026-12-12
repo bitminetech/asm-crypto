@@ -57,13 +57,13 @@
 .endm
 
 /* A local function: an SEH unwind record, no export. */
-.macro LOCAL_FUNCTION name
+.macro LOCAL_FUNCTION name, alignment=4
     .text
     .def \name
     .scl 3
     .type 32
     .endef
-    .p2align 4
+    .p2align \alignment
 \name:
     .seh_proc \name
 .endm
