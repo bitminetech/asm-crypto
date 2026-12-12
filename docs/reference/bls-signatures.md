@@ -673,14 +673,21 @@ crypto_bls_key_validate_point(public_key, point) -> status
 
 ### Returns
 
-- `CRYPTO_OK`: `point` holds the point.
-- `CRYPTO_INVALID_PUBLIC_KEY`: the key does not decompress, is the point at infinity, or is not in G1. Nothing is written.
+- `CRYPTO_OK` (0) writes the validated point in native Montgomery Jacobian format.
+- `CRYPTO_INVALID_PUBLIC_KEY` (5) leaves all 144 output bytes unchanged. It covers malformed encodings, coordinates that do not decompress, infinity and points outside G1.
 
 ### Caller must
 
-- Keep `point` apart from `public_key`.
+- Supply 48 readable input bytes and 144 writable output bytes, both aligned to 8 bytes. Keep the input, output and work stack disjoint.
+- Supply the core ABI stack alignment, a valid return address and a readable and writable stack for the listed footprint. x86-64 supplies the return address in a readable stack slot. ARM64 and RV64 supply an aligned return address in the link register.
+- Supply the linked executable instructions and readable literals at their bound addresses. Keep them disjoint from writable storage. RV64 requires the caller and callee fetch suffixes and borrowed storage in Sail RAM.
 
-### Function does
+#### Reference
+
+- [`G1.keyValidatePoint` in EthLib](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Compress.lean)
+- [Lean reference for the core ABI](../../lean/Reference/BlsKeyValidatePoint.lean)
+
+## Function does
 
 - Decompresses with `crypto_bls_g1_uncompress`, rejects the point at infinity, and checks the subgroup with `crypto_bls_g1_in_subgroup`.
 
