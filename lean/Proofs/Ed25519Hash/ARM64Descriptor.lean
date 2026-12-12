@@ -65,6 +65,23 @@ private theorem copy_memory (s : State) (words : Nat) (m : OpeningMemory s words
     (fun i => (described s).mem.read64 ((described s).readReg64 .x0 + BitVec.ofNat 64 (8 * i))) _ = _
   rw [payload_address s words m, descriptorSource s words m]
 
+theorem initEntryMem (profile : LinkProfile) (s : State) (words : Nat) :
+    (initEntry profile s words).mem = (copied s words).mem := rfl
+
+theorem copied_outside (s : State) (words : Nat) (m : OpeningMemory s words)
+    (p : BitVec 64) (away : ¬(openingFrame s).Contains p) :
+    (copied s words).mem.cells p = s.mem.cells p := by
+  have frameValid := stackRegion_valid _ _ m.space
+  have within : 984 + 8 * words ≤ (openingFrame s).bytes := by
+    change 984 + 8 * words ≤ 1088
+    rcases m.length with rfl | rfl <;> decide
+  rw [copy_memory s words m]
+  apply Eq.trans (writeWords_outside _ _ _ _ _ ?_) (header_outside s words m p away)
+  rw [descriptor_in_frame, BitVec.add_assoc]
+  exact caller_outside_delta (regionSlice (openingFrame s) 984 (8 * words))
+    (regionSlice_valid _ _ _ frameValid within) p
+    (fun hit => away (regionSlice_inside _ _ _ frameValid within p hit))
+
 private theorem copy_header_word (s : State) (words : Nat) (m : OpeningMemory s words)
     (i : Nat) (fit : i < 3) :
     (copied s words).mem.read64 (descriptorAddress s + BitVec.ofNat 64 (8 * i)) = headerWord words i := by
