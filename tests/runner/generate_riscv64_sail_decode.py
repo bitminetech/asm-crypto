@@ -130,7 +130,7 @@ IMAGE_GROUPS = (
     "kzg-domain-qualified",
     "bls-fp-pow-standard",
     "ed25519-scalar-add", "ed25519-fe-mul", "ed25519-public-key-abi",
-    "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
+    "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-key-validate-point", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
     "aes128-gcm-ad", "bls-secret-key", "bls-g1-add-affine", "ed25519-scalar-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-hash", "bls-fp-inverse", "bls-fp-inverse-standard", "bls-fp2-inverse", "bls-fp2-sqrt", "bls-psi2", "bls-psi", "bls-fp6-inverse", "bls-fp12-inverse",
     "ed25519-scalar-reduce", "p256-point-load", "p256-point-add", "p256-point-double", "p256-point-affine", "p256-point-mul", "p256-public-key", "bls-g1-affine", "bls-g1-compress", "bls-g2-compress", "bls-g2-affine", *CHUNK_GROUPS,
 )
@@ -267,6 +267,15 @@ def images(family):
         legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
         yield Image("BlsG1Decode", ("Models.RISCV64SailDecodeAES", "Models.BlsG1DecodeImage"),
                     instruction_chunks("BlsG1Decode", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
+        return
+    if family == "bls-key-validate-point":
+        chunks = "Crypto.BlsKeyValidatePoint.Image.riscvInstructions"
+        legacy = "Crypto.AES128CTR.RISCV64.decodeChunk"
+        yield Image("BlsKeyValidatePoint", ("Models.RISCV64SailDecodeAES", "Models.BlsKeyValidatePointImage"),
+                    instruction_chunks("BlsKeyValidatePoint", "riscvInstructions", has_namespace=False),
                     f"(ChunkImageDecodeAt aesInstruction {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)",
                     "aesInstruction", f"some (List.range {chunks}.length)", indexed=True, batch_size=20)
