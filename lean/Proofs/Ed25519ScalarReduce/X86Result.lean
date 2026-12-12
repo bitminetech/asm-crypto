@@ -10,7 +10,6 @@ open X86 Crypto.Baseline
 open Crypto.Keccak256 (byteLength)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModMul.X86_64 (readLimbs)
-open Crypto.P256.ModPow.X86_64 (read_limbs_of_agreement)
 open Crypto.X86_64 (Event ReportedAccess byteView byteView_read64 platformState savedReg)
 open Crypto.X86_64.Linked (LinkedSchedule)
 open EthLib.Base.ByteOrder (toLE)

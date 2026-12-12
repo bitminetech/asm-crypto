@@ -1,5 +1,5 @@
 import Proofs.Ed25519ScalarReduce.X86UpperRun
-import Proofs.P256ModPow.X86Memory
+import Proofs.Ed25519ScalarReduce.X86Memory
 
 namespace Crypto.Ed25519.ScalarReduce.X86_64
 
@@ -10,7 +10,6 @@ open X86
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModMul (referenceBytes referenceValue)
 open Crypto.P256.ModMul.X86_64 (NativeResult readLimbs)
-open Crypto.P256.ModPow.X86_64 (written_limbs)
 open EthLib.Base.ByteOrder (ofLE ofLE_toLE toLE)
 
 private theorem encoded_nat (n : Nat) (fits : n < 2 ^ 256) : ofLE (toLE 32 n) = n :=

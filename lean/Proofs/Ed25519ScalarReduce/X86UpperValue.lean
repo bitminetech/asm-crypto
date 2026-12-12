@@ -12,7 +12,6 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlices_disjoint)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModMul (radix referenceValue)
 open Crypto.P256.ModMul.X86_64 (NativeResult readLimbs)
-open Crypto.P256.ModPow.X86_64 (read_limbs_of_agreement)
 
 private theorem Invocation.upper_snapshot {base : Val} (call : Invocation base) :
     readLimbs (lowerEntry base call.cpu).mem ((snapshotRegion call.cpu).base + 32#64) =

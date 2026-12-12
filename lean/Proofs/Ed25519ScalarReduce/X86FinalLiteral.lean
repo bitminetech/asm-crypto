@@ -1,5 +1,5 @@
 import Proofs.Ed25519ScalarReduce.X86FinalBorrow
-import Proofs.P256ModPow.X86Memory
+import Proofs.Ed25519ScalarReduce.X86Memory
 
 namespace Crypto.Ed25519.ScalarReduce.X86_64
 
@@ -11,7 +11,6 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlices_disjoint)
 open Crypto.HMACSHA256.ARM64 (writeWords)
 open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModMul.X86_64 (readLimbs)
-open Crypto.P256.ModPow.X86_64 (read_limbs_of_agreement write_one_outside written_limbs)
 open Crypto.Kzg.FrMul.X86_64 (outputWord)
 open Crypto.Ed25519.ScalarReduce.ARM64 (order_words)
 open Crypto.X86_64 (byteView byteView_write64)

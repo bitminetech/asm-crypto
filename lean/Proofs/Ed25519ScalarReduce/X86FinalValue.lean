@@ -15,7 +15,6 @@ open Crypto.HMACSHA256.X86_64 (store64_outside)
 open Crypto.P256.ModAdd (Words selectLimbs selectLimbs_value)
 open Crypto.P256.ModAdd.X86_64 (writeLimbs wordAt)
 open Crypto.P256.ModMul.X86_64 (readLimbs)
-open Crypto.P256.ModPow.X86_64 (read_limbs_of_agreement)
 open Crypto.X86_64 (byteView_read64)
 
 private theorem add_read_limbs (m : Mem) (p : Val) :

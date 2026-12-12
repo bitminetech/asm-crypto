@@ -16,7 +16,6 @@ open Crypto.P256.ModAdd (Words)
 open Crypto.P256.ModMul (radix referenceValue)
 open EthLib.Base.ByteOrder (ofLE)
 open Crypto.P256.ModMul.X86_64 (NativeResult readLimbs)
-open Crypto.P256.ModPow.X86_64 (read_limbs_of_agreement)
 
 structure SumWords (base : Val) (cpu : Cpu) (left right : Words) : Prop where
   leftStored : readLimbs (sumEntry base cpu).mem ((snapshotRegion cpu).base + 64#64) = left
