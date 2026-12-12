@@ -107,4 +107,68 @@ theorem opened_replay {base : Addr} {s : CPU} {words : Nat} {scope : BorrowScope
   have first := frameEnter text entry rights m.frame
   exact ⟨first.append (header_replay text entry rights m first), opened_view entry m first⟩
 
+private theorem room (m : OpeningMemory s words) : 232 + 8 * words ≤ 416 := by
+  rcases m.length with rfl | rfl <;> decide
+
+theorem OpenedView.placement {base : Addr} {s : CPU} {words : Nat}
+    (shape : OpenedView s base words) (m : OpeningMemory s words) :
+    PrefixPlacement (opened s) words := by
+  refine ⟨m.length, shape.length, ?_, ?_, ?_⟩
+  · change (prefixRegion (opened s) words).Valid
+    simp only [prefixRegion, shape.source]
+    exact m.prefixRAM.noWrap
+  · change (Region.mk ((opened s).reg 11#5) (8 * words)).Valid
+    rw [shape.destination]
+    exact (m.frame.ram.offset (k := 232) (size := 8 * words) (room m)
+      (by rcases m.length with rfl | rfl <;> decide)).noWrap
+  · change (Region.mk ((opened s).reg 11#5) (8 * words)).Disjoint (prefixRegion (opened s) words)
+    rw [shape.destination, show prefixRegion (opened s) words = prefixRegion s words from
+      congrArg (fun p => Region.mk p (8 * words)) shape.source]
+    exact m.separate
+
+theorem OpenedView.copyGrants {base : Addr} {s : CPU} {words : Nat} {P : Addr → Prop}
+    (shape : OpenedView s base words) (m : OpeningMemory s words)
+    (front : BorrowedSailTrace P s (openedEvents s) (opened s)) : CopyGrants (opened s) words := by
+  have sp : (frameBase s).toNat % 8 = 0 := by have := frameAligned s m.frame.aligned; omega
+  have dest : (frameBase s + 232#64).toNat % 8 = 0 := aligned_add _ _ sp (by decide)
+  have delta (i : Nat) : (BitVec.ofNat 64 (8 * i)).toNat % 8 = 0 := by rw [BitVec.toNat_ofNat]; omega
+  have ptr (i : Nat) : frameBase s + 232#64 + BitVec.ofNat 64 (8 * i) =
+      frameBase s + BitVec.ofNat 64 (232 + 8 * i) := by rw [BitVec.add_assoc, BitVec.ofNat_add]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro i fit
+    change (Access.read ((opened s).reg 10#5 + BitVec.ofNat 64 (8 * i)) .double).permitted (opened s).mem = true
+    rw [shape.source]
+    exact Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr (aligned_add _ _ m.prefixAligned (delta i)),
+      front.keepsRead _ _ (m.prefixRead i fit)⟩
+  · intro i fit
+    change (Access.write ((opened s).reg 11#5 + BitVec.ofNat 64 (8 * i)) .double).permitted (opened s).mem = true
+    rw [shape.destination]
+    have allowed := frameWriteAt m.frame (232 + 8 * i) (by have := room m; omega)
+    exact Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr (aligned_add _ _ dest (delta i)),
+      (allPerm_eq_of_perm front.permissions _ _ _).trans ((ptr i).symm ▸ allowed)⟩
+  · intro i fit
+    change RAMWindow ((opened s).reg 10#5 + BitVec.ofNat 64 (8 * i)) 8
+    rw [shape.source]
+    exact m.prefixRAM.offset (by omega) (by decide)
+  · intro i fit
+    change RAMWindow ((opened s).reg 11#5 + BitVec.ofNat 64 (8 * i)) 8
+    rw [shape.destination, ptr]
+    exact m.frame.ram.offset (by have := room m; omega) (by decide)
+
+def copied (s : CPU) (words : Nat) : CPU := copyPrefix (opened s) words
+
+def copiedEvents (s : CPU) (words : Nat) : List (List Access) :=
+  openedEvents s ++ copyEvents (opened s) words
+
+theorem copied_replay {base : Addr} {s : CPU} {words : Nat} {scope : BorrowScope}
+    (text : WrapperText base s) (entry : s.pc = base)
+    (rights : ScopedPermissions scope s.mem) (m : OpeningMemory s words) :
+    BorrowedSailTrace scope.protected s (copiedEvents s words) (copied s words) ∧
+      OpenedView s base words ∧ PrefixPlacement (opened s) words := by
+  obtain ⟨opening, shape⟩ := opened_replay text entry rights m
+  have place := shape.placement m
+  have result := copyReplay (text.keep opening) shape.pc (rights.preserved opening.permissions)
+    place (shape.copyGrants m opening) (Nat.le_refl words)
+  exact ⟨opening.append result, shape, place⟩
+
 end Crypto.Ed25519.Hash.RISCV64

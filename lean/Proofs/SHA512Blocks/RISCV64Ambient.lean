@@ -150,7 +150,8 @@ theorem BorrowedSailTrace.liftView {scope : BorrowScope} {Q : Addr → Prop}
     {s out : CPU} {events}
     (path : BorrowedSailTrace scope.protected (view scope s) events out)
     (subset : ∀ p, scope.protected p → Q p) :
-    ∃ physical, BorrowedSailTrace Q s events physical ∧ out = view scope physical := by
+    ∃ physical, BorrowedSailTrace Q s events physical ∧ out = view scope physical ∧
+      ∀ p, ¬scope.exclusive p → physical.mem.cells p = s.mem.cells p := by
   have lift {before : CPU} {op : NativeOp} (head : BorrowedInstruction scope.protected (view scope before) (op := op)) :
       BorrowedInstruction Q before op := by
     have access := native_view_accesses scope op before
@@ -170,11 +171,17 @@ theorem BorrowedSailTrace.liftView {scope : BorrowScope} {Q : Addr → Prop}
   generalize startEq : view scope s = start at path
   induction path generalizing s with
   | nil =>
-    exact ⟨s, .nil _, startEq.symm⟩
+    exact ⟨s, .nil _, startEq.symm, fun _ _ => rfl⟩
   | @step v out op events head tail ih =>
     subst v
-    obtain ⟨done, after, result⟩ := ih (s := op.step s) (native_view_step scope op s).symm
-    exact ⟨done, (native_view_accesses scope op s).symm ▸ .step (lift head) after, result⟩
+    obtain ⟨done, after, result, frame⟩ := ih (s := op.step s) (native_view_step scope op s).symm
+    refine ⟨done, (native_view_accesses scope op s).symm ▸ .step (lift head) after, result, ?_⟩
+    intro p outside
+    refine (frame p outside).trans (native_frame scope op s ?_ p outside)
+    intro a visited
+    have seen : a ∈ op.accesses (view scope s) := (native_view_accesses scope op s).symm ▸ visited
+    exact permitted_access_borrow (restricted_scope scope s.mem) a
+      (List.all_eq_true.mp head.permitted.permitted a seen)
 
 
 end Crypto.Ed25519.PublicKey.RISCV64
