@@ -37,10 +37,15 @@ class BlsFp2AddRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(BLS_FP2_ADD.claims), 7)
+        self.assertEqual(len(BLS_FP2_ADD.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
+        for target in ("linux", "windows", "macos"):
+            self.assertNotEqual(
+                BLS_FP2_ADD.claims[f"{target}-x86_64"]["theorems"],
+                BLS_FP2_ADD.claims[f"{target}-x86_64-sha"]["theorems"],
+            )
         self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(BLS_FP2_ADD))
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):

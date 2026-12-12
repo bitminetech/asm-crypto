@@ -7962,6 +7962,10 @@ jobs:
               mkdir -p build/verification
               python3 -I tests/runner/check_ed25519_hash_linked_images.py > build/verification/ed25519-hash-linked.json
               tests/runner/check_ed25519_hash_native.sh'
+      - name: Run BLS Fp2 addition ABI vectors across five Linux profiles
+        run: |
+          docker run --rm -v "$PWD:/src" asm-crypto-build \
+            python3 -B tests/runner/check_bls_fp2_add_standard_vectors.py
       - name: Run BLS Fp2 negation ABI vectors across five Linux profiles
         run: |
           docker run --rm -v "$PWD:/src" asm-crypto-build \

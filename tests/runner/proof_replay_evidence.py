@@ -274,9 +274,11 @@ RECIPES = {
         "tests/runner/lean/CheckBlsFp12Square.lean",
     ),
     "bls-fp2-add": (
-        "Proofs.BlsFp2AddEqual",
+        "Proofs.BlsFp2AddStandardEqual",
         "tests/runner/lean/BlsFp2AddVectors.lean",
         "tests/runner/lean/CheckBlsFp2Add.lean",
+        "tests/runner/lean/ExpectedBlsFp2AddStandard.lean",
+        "tests/runner/generate_riscv64_sail_decode.py",
     ),
     "bls-fp2-mul": (
         "Proofs.BlsFp2MulEqual",

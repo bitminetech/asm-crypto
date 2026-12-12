@@ -1549,7 +1549,7 @@ jobs:
           name: bls-fp-add-equal-checked
           path: checked/checked-equal-bls-fp-add.json
 
-      - name: Validate BLS Fp2 addition on the seven targets
+      - name: Validate BLS Fp2 addition on all 13 linked profiles
         if: >-
           matrix.shard == 2 &&
           (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'bls-fp2-add-proofs'))

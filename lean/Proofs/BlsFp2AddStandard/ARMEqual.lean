@@ -16,6 +16,13 @@ structure VerifiedResult {base : Word} (c : Call base) (out : Arm64.State) : Pro
   unchanged : ∀ p, (scope base c.cpu).protected p → ¬ (scope base c.cpu).exclusive p →
     out.mem.cells p = c.cpu.mem.cells p
 
+def Executed {base : Word} (c : Call base) (env : c.Environment)
+    (events : List InstructionObservation) (out : Arm64.State) : Prop :=
+  LinkedSchedule (program base) env 0 c.cpu events out ∧
+    (∀ fpcr, FramedSchedule base env framedStep (framedAmbient env) 0 ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
+    ∃ serial, LinkedExecution (program base) c.cpu events serial ∧
+      ∀ p, ¬ (scope base c.cpu).exclusive p → serial.mem.cells p = c.cpu.mem.cells p
+
 def specification : BorrowedNative where
   State := Arm64.State
   Event := InstructionObservation
@@ -28,10 +35,9 @@ def specification : BorrowedNative where
   permittedEnvironment env tick s := env.accesses tick s trivial
   result := VerifiedResult
   stepBound := fun _ => stepCount
-  scheduled := fun {base} c env events out =>
-    LinkedSchedule (program base) env 0 c.cpu events out
+  scheduled := Executed
   costed := fun {base} c env profile events out cost =>
-    LinkedSchedule (program base) env 0 c.cpu events out ∧ cost = (events.map profile).sum
+    Executed c env events out ∧ cost = (events.map profile).sum
   samePublic a b := PublicRegisters publicEntry a.cpu b.cpu
 
 namespace bls_fp2_add
@@ -41,16 +47,16 @@ def requirements : Stateless.Requirements := specification.requirements
 theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ _ => 1) (fun outcome => outcome.1)
   · intro base call env
-    obtain ⟨r, _, out, _, schedule, result, _, preserved, access⟩ := ambient_result call env
-    exact ⟨out, r.observations, schedule, Nat.le_of_eq r.count, ⟨result, preserved⟩,
+    obtain ⟨r, serial, out, actual, schedule, result, frame, preserved, access⟩ := ambient_result call env
+    exact ⟨out, r.observations, ⟨schedule, scheduledFPCR schedule, serial, actual, frame⟩, Nat.le_of_eq r.count, ⟨result, preserved⟩,
       fun e he a ha => (List.mem_singleton.mp ha).symm ▸ access e he⟩
   · intro base a b envA envB same profile
-    obtain ⟨rA, _, outA, _, scheduleA, _, _, _, _⟩ := ambient_result a envA
-    obtain ⟨rB, _, outB, _, scheduleB, _, _, _, _⟩ := ambient_result b envB
+    obtain ⟨rA, serialA, outA, actualA, scheduleA, _, frameA, _, _⟩ := ambient_result a envA
+    obtain ⟨rB, serialB, outB, actualB, scheduleB, _, frameB, _, _⟩ := ambient_result b envB
     have viewSame : PublicRegisters publicEntry (clipped a).cpu (clipped b).cpu :=
       ⟨same.pc, same.stack, same.values⟩
-    rw [← paired_trace rA rB viewSame] at scheduleB
-    exact ⟨outA, outB, rA.observations, _, ⟨scheduleA, rfl⟩, ⟨scheduleB, rfl⟩⟩
+    rw [← paired_trace rA rB viewSame] at scheduleB actualB
+    exact ⟨outA, outB, rA.observations, _, ⟨⟨scheduleA, scheduledFPCR scheduleA, serialA, actualA, frameA⟩, rfl⟩, ⟨⟨scheduleB, scheduledFPCR scheduleB, serialB, actualB, frameB⟩, rfl⟩⟩
 
 #print axioms equal
 
