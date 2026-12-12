@@ -18270,7 +18270,7 @@
     "image": "lean/Proofs/Ed25519Sign",
     "artifact_check": "tests/runner/check_ed25519_sign_entry_image.py",
     "runtime_binding": "Binds the exact entry, all twelve calls, and the linked instructions and literals of its children in thirteen profiles. Includes both Windows SHA-512 placements, and the RV64 Sail fetch windows.",
-    "expected_manifest_variable": "ED25519_SIGN_EXPECTED_MANIFEST",
+    "expected_manifest_variable": "ED25519_SIGN_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "ED25519_SIGN_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-sign.json",
     "expected_statement": "tests/runner/lean/ExpectedEd25519Sign.lean"

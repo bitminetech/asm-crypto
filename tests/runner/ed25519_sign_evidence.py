@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Produce and verify a pinned Ed25519 signing evidence manifest."""
+"""Check the Ed25519 signing statements, kernel replays and native tests."""
 
-import argparse
-from hashlib import sha256
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
+import resource
 import subprocess
 import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from proof_replay_inputs import source_identity
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "tests/runner"
@@ -31,15 +29,6 @@ PINS = (
     "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
     "24168b5eb7ed5064adc2e5b028c88eab796b14fe",
 )
-INPUTS = (
-    EXPECTED, AUDIT, SCOPE, "docs/reference/ed25519.md",
-    "tests/runner/check_ed25519_sign_entry_image.py",
-    "tests/runner/check_ed25519_sign_native.sh", "tests/runner/check_ed25519_sign_supporting_proofs.sh",
-    "tests/runner/ed25519_sign_evidence.py", "tests/runner/test_ed25519_sign_entry_image.py",
-    "tests/runner/generate_riscv64_sail_decode.py",
-    "tests/runner/lean/Ed25519SignVectors.lean",
-    *(f"tests/runner/lean/Ed25519Sign{isa}Linked.lean" for isa in BINDS),
-)
 
 
 def require(condition, message):
@@ -47,25 +36,16 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def digest(path):
-    return sha256(path.read_bytes()).hexdigest()
-
-
-def serialized(value):
-    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
-
-
-def git(*args):
-    return subprocess.check_output(["git", "-C", ROOT, *args], text=True).strip()
-
-
-def registration():
-    scope = json.loads((ROOT / SCOPE).read_bytes())["ed25519_sign_equal"]
+def registration(root):
+    scope = json.loads((root / SCOPE).read_bytes())["ed25519_sign_equal"]
     reference = scope["reference"]
     require(tuple(reference[key] for key in ("rfc_text_sha256", "ethereum_ethlib_commit", "ethlib_commit"))
             == PINS and reference["entry"] == "Crypto.Reference.Ed25519SignRFC.reference",
             "signer RFC or upstream pin differs")
-    require(scope["expected_statement"] == EXPECTED, "signer statement registration differs")
+    require(scope["expected_statement"] == EXPECTED
+            and scope["expected_manifest_variable"] == "ED25519_SIGN_EXPECTED_MANIFEST_B64"
+            and scope["expected_manifest_sha256_variable"] == "ED25519_SIGN_EXPECTED_MANIFEST_SHA256",
+            "signer statement registration differs")
     targets = scope["targets"]
     expected_profiles = {
         f"{os}-{isa}{suffix}" for os in ("linux", "windows", "macos")
@@ -81,47 +61,13 @@ def registration():
         require(binding["entries"] == [NAME] and binding["theorems"] == {NAME: CLAIMS[idx]}
                 and binding["statement_modules"] == {NAME: f"lean/Proofs/Ed25519Sign/{MODULES[idx]}.lean"}
                 and binding.get("link_profile") == placement, f"{target}: signer theorem or placement differs")
-    section = (ROOT / "docs/reference/ed25519.md").read_text().split(f"## Function `{NAME}`\n")[1].split("\n## ", 1)[0]
+    section = (root / "docs/reference/ed25519.md").read_text().split(f"## Function `{NAME}`\n")[1].split("\n## ", 1)[0]
     for heading in ("Arguments", "Returns", "Caller must", "Function does", "Function never", "ABI", "Proofs"):
         require(section.count(f"### {heading}\n") == 1, f"signer contract is missing {heading}")
     return scope
 
 
-def manifest():
-    require(git("status", "--porcelain") == "", "signer candidate checkout must be clean")
-    scope = registration()
-    return {
-        "schema": 1, "producer": git("rev-parse", "HEAD"),
-        "expected_statement_sha256": digest(ROOT / EXPECTED),
-        "source_closure_sha256": source_identity(ROOT, ("Proofs.Ed25519Sign", "Proofs.SailClaimAudit"), INPUTS),
-        "reference": scope["reference"], "targets": scope["targets"],
-    }
-
-
-def check_pin(path, approved_hash, expected):
-    path, expected = path.resolve(strict=True), expected.resolve(strict=True)
-    require(not path.is_relative_to(ROOT) and not expected.is_relative_to(ROOT),
-            "external signer pin and typed statement must be outside the checkout")
-    require(digest(path) == approved_hash, "external signer manifest digest differs")
-    pin = json.loads(path.read_bytes())
-    require(pin == manifest(), "candidate signer source closure or producer differs")
-    require(digest(expected) == pin["expected_statement_sha256"], "independent statement digest differs")
-    return pin
-
-
-def check_artifacts(output):
-    binding = json.loads((output / "ed25519-sign-linked.all.json").read_bytes())
-    targets = registration()["targets"]
-    require(set(binding) == set(targets), "linked signer profiles differ")
-    for target, record in binding.items():
-        artifact = record["artifacts"]["relink" if target.startswith("macos-") else "runner"]
-        isa = next(arch for arch in ("arm64", "x86_64", "riscv64") if arch in target)
-        expected = {"arm64": 40, "x86_64": 32, "riscv64": 32}[isa]
-        require(len(artifact[f"{isa}_child_closure"]) == expected, f"{target}: incomplete transitive signer binding")
-    return digest(output / "ed25519-sign-linked.all.json")
-
-
-def check_audit(output):
+def check_audit(output, *, replay):
     text = (output / "ed25519-sign-axioms.log").read_text()
     records = re.findall(r"^AXIOMS PASS ([\w.]+): \[(.*)\]$", text, re.M)
     allowed = {"propext", "Classical.choice", "Quot.sound"}
@@ -132,6 +78,8 @@ def check_audit(output):
     for kind, name in (("FPCR", CLAIMS[0]), ("SAIL", CLAIMS[2])):
         require(f"{kind} CLAIM PASS {name}" in text.splitlines(), f"signer {kind} positive audit is missing")
     require(not (output / "ed25519-sign-typed.log").read_bytes(), "signer statement elaboration diagnostics")
+    if not replay:
+        return
     for isa, claim in zip(ISAS, CLAIMS):
         lines = (output / f"ed25519-sign-kernel-{isa}.log").read_text().splitlines()
         group = [claim, *BRIDGE] if isa == "RISCV64" else [claim]
@@ -148,30 +96,86 @@ def check_native(output):
         wanted = {f"PASS {name} cases" for name in RUNTIME}
         wanted.add("PASS abi crypto_ed25519_sign: kept registers, stack pointer and flags")
         require(wanted <= set(lines.splitlines()), "signer ABI guard or production vectors failed")
+    vectors = (output / "ed25519-sign-reference-vectors.log").read_text().splitlines()
+    expected = ("ed25519-rfc8032.bin: 5 Ed25519 signing vectors passed",
+                "ed25519-generated.bin: 152 Ed25519 signing vectors passed")
+    require(len(vectors) == len(expected) and all(line.endswith(want) for line, want in zip(vectors, expected)),
+            "signer RFC reference vector evidence differs")
+    mutations = (output / "ed25519-sign-mutations.log").read_text().splitlines()
+    require(bool(mutations) and mutations[-1] == "OK"
+            and sum(line.startswith("Ran 4 tests in ") for line in mutations) == 1,
+            "signer linked mutation evidence differs")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("manifest", "verify", "report"))
-    parser.add_argument("--pin", type=Path)
-    parser.add_argument("--sha256")
-    parser.add_argument("--expected", type=Path)
-    args = parser.parse_args()
-    if args.mode == "manifest":
-        sys.stdout.buffer.write(serialized(manifest()))
-        return
-    pin = check_pin(args.pin, args.sha256, args.expected)
-    if args.mode == "verify":
-        print("EXPECTED STATEMENT PASS", pin["expected_statement_sha256"])
-        print("SOURCE CLOSURE PASS", pin["source_closure_sha256"])
-        print("PRODUCER PASS", pin["producer"])
-        return
-    artifacts_hash = check_artifacts(OUTPUT)
-    check_audit(OUTPUT)
-    check_native(OUTPUT)
-    sys.stdout.buffer.write(serialized({"status": "pass", "manifest_sha256": args.sha256,
-                                       "linked_artifacts_sha256": artifacts_hash, **pin}))
+
+def bridge_checks(root):
+    return {
+        "reference_vector_counts": [5, 152],
+        "linked_mutation_count": 4,
+        "rfc8032": registration(root)["reference"],
+        "rfc8032_bridge_axiom_audit": sorted(BRIDGE),
+        "rfc8032_bridge_kernel_replay": "fresh kernel; successful exit",
+        "arm64_fpcr_audit": CLAIMS[0],
+        "rv64_sail_audit": CLAIMS[2],
+        "native_profiles": list(LINUX),
+    }
+
+
+def run_audit(root, output, expected, *, replay):
+    output.mkdir(parents=True, exist_ok=True)
+    soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+    stack = 262144 * 1024
+    if soft != resource.RLIM_INFINITY and soft < stack:
+        resource.setrlimit(resource.RLIMIT_STACK, (stack, hard))
+
+    def run(kind, *args):
+        path = output / f"ed25519-sign-{kind}.log"
+        with path.open("wb") as log:
+            result = subprocess.run(args, cwd=root, stdout=log, stderr=subprocess.STDOUT)
+        if result.returncode:
+            tail = path.read_text(errors="replace").splitlines()[-24:]
+            raise RuntimeError(f"Ed25519 signing {kind} failed\n" + "\n".join(tail))
+
+    lean = ("lake", "env", "lean", "--tstack=400000")
+    if replay:
+        if not (root / "lean/Imports/sail-riscv-lean/README.md").is_file():
+            run("submodules", "git", "submodule", "update", "--init", "--recursive")
+        if not (root / ".lake/packages/mathlib").is_dir():
+            run("mathlib", "lake", "exe", "cache", "get")
+        from check_lean_dependencies import check as check_dependencies
+        dependencies = check_dependencies(root)
+        (output / "ed25519-sign-dependencies.json").write_text(json.dumps(dependencies, indent=2) + "\n")
+        run("build", "lake", "build", "+Proofs.Ed25519Sign:olean", "+Proofs.SailClaimAudit:olean")
+        run("sail-decode", sys.executable, "-I", RUNNER / "generate_riscv64_sail_decode.py",
+            "--output", "lean", "--module-prefix", "Proofs.Ed25519Sign.Generated",
+            "--image", "ed25519-sign-entry", "--check")
+    run("typed", *lean, expected)
+    run("axioms", *lean, RUNNER / "lean/CheckEd25519Sign.lean")
+    for isa in BINDS:
+        source = RUNNER / f"lean/Ed25519Sign{isa}Linked.lean"
+        emitted = subprocess.check_output([*lean, "--run", source], cwd=root)
+        require(json.loads(emitted) == json.loads(source.with_suffix(".json").read_bytes()),
+                f"{isa}: linked bytes differ from the Lean model export")
+    if replay:
+        def replay_group(group):
+            isa, module, claim = group
+            declarations = (claim, *BRIDGE) if isa == "RISCV64" else (claim,)
+            run(f"kernel-{isa}", *lean, "--run", RUNNER / "lean/ReplayEqual.lean",
+                f"Proofs.Ed25519Sign.{module}", *declarations)
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(replay_group, zip(ISAS, MODULES, CLAIMS)))
+    check_audit(output, replay=replay)
+
+
+def fresh_audit(root, expected, *, replay):
+    with TemporaryDirectory(prefix="ed25519-sign-audit-") as scratch:
+        output = Path(scratch)
+        source = output / "ExpectedEd25519Sign.lean"
+        source.write_text(expected, encoding="utf-8")
+        run_audit(root, output, source, replay=replay)
 
 
 if __name__ == "__main__":
-    main()
+    sys.path.insert(0, str(RUNNER))
+    run_audit(ROOT, OUTPUT, ROOT / EXPECTED, replay=True)

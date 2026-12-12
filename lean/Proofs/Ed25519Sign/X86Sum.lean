@@ -20,7 +20,7 @@ structure Signature {profile base scope initial} (root : EntryInput profile base
   extent : (signatureRegion initial).Valid
   aligned : (initial.regs.get .rdx).toNat % 8 = 0
   owns : ∀ p, (signatureRegion initial).Contains p → scope.exclusive p
-  read : ∀ p, (signatureRegion initial).Contains p → root.physical.readable p
+  read : ∀ p, (regionSlice (signatureRegion initial) 32 32).Contains p → root.physical.readable p
   write : ∀ p, (signatureRegion initial).Contains p → root.physical.writable p
   apart : (signatureRegion initial).Disjoint (frame initial)
 
@@ -90,7 +90,7 @@ def Ready.call {profile base scope initial root s} (c : @Ready profile base scop
     modulus := modulus.symm ▸ ⟨c.text.tableValid, fun p h =>
       ⟨root.canonical p (.inl (c.text.tableOwned p h)), c.text.tableRead p h⟩⟩
     link := link.symm ▸ rd 1168 8 (by decide)
-    outputRead := fun p h => ⟨root.canonical p (.inr (c.signature.owns p (sig p h))), c.signature.read p (sig p h)⟩
+    outputRead := fun p h => ⟨root.canonical p (.inr (c.signature.owns p (sig p h))), c.signature.read p (result ▸ h)⟩
     outputWrite := fun p h => ⟨root.canonical p (.inr (c.signature.owns p (sig p h))), c.signature.write p (sig p h)⟩
     codeAccess := fun p h => ⟨root.canonical p (.inl (text.owned p h)), text.exec p h⟩
     returnCanonical := ?_

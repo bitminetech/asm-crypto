@@ -141,6 +141,7 @@ def source_paths(root):
         + [p for p in (root / "tests/runner").rglob("*.py") if "__pycache__" not in p.parts]
         + list((root / "tests/runner").glob("*.sh"))
         + list((root / "tests/runner/lean").glob("*.lean"))
+        + list((root / "tests/runner/lean").glob("Ed25519Sign*Linked.json"))
         + list((root / "tests/runner").glob("*.c"))
         + [p for p in (root / "tests/generator").rglob("*")
            if p.is_file() and "__pycache__" not in p.parts]

@@ -71,7 +71,7 @@ class SigningEntryMutations(unittest.TestCase):
         isa = "riscv64"
         runner = ROOT / "build" / f"linux-{isa}" / "runner"
         expected, suffix = image(ROOT, LITERALS[isa][0])
-        linked = json.loads((ROOT / "build/verification/ed25519-sign-riscv64-linked.source.json").read_text())
+        linked = json.loads((ROOT / "tests/runner/lean/Ed25519SignRISCV64Linked.json").read_text())
         options = {"riscv64_linked": linked}
         self.check_entry(runner, isa, expected, suffix, **options)
         for item in linked["unix"]:
