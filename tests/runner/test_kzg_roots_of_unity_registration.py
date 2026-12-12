@@ -8,7 +8,12 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hmac_equal import KZG_ROOTS_OF_UNITY, expected_statement, source_digest
+from hmac_equal import (
+    KZG_ROOTS_OF_UNITY,
+    expected_statement,
+    source_digest,
+    validate_roots_requirements,
+)
 from tick_tables import ISAS, table
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,11 +42,29 @@ class KzgRootsOfUnityRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(KZG_ROOTS_OF_UNITY.claims), 7)
-        for target in scope["targets"].values():
-            self.assertEqual(target["entries"], [LEAF])
-            self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
-        self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(KZG_ROOTS_OF_UNITY))
+        baseline = {
+            "linux-arm64", "linux-x86_64", "linux-riscv64",
+            "windows-arm64", "windows-x86_64", "macos-arm64", "macos-x86_64",
+        }
+        sha = {f"{target}-sha" for target in baseline - {"linux-riscv64"}}
+        self.assertEqual(set(scope["targets"]), baseline | sha)
+        modules = {"arm64": "ARMEqual", "x86_64": "X86Equal", "riscv64": "RISCVEqual"}
+        for name, target in scope["targets"].items():
+            with self.subTest(target=name):
+                isa = name.removesuffix("-sha").split("-", 1)[1]
+                module = f"lean/Proofs/KzgRootsOfUnity/Qualified/{modules[isa]}.lean"
+                self.assertEqual(target["entries"], [LEAF])
+                self.assertEqual(set(target["theorems"]), {LEAF})
+                self.assertEqual(target["statement_modules"], {LEAF: module})
+                self.assertTrue((ROOT / module).is_file())
+
+        validate_roots_requirements(ROOT, KZG_ROOTS_OF_UNITY)
+        self.assertEqual(scope["expected_statement"], "tests/runner/lean/ExpectedKzgRootsOfUnity.lean")
+        statement = expected_statement(KZG_ROOTS_OF_UNITY)
+        self.assertEqual(statement, (ROOT / scope["expected_statement"]).read_text())
+        for abi in ("ARM", "X86", "RISCV"):
+            self.assertIn(f"example : Stateless.Equal {abi} :=", statement)
+        self.assertNotIn(SIBLING.removeprefix("crypto_"), statement)
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):
         with TemporaryDirectory() as directory:
@@ -55,6 +78,9 @@ class KzgRootsOfUnityRegistrationTests(unittest.TestCase):
                 return table(symbol, "L0", results, graphs, roles, kzg_roots_of_unity_claims=claims)
             self.assertIn("| ARM64 | ✅ | ✅ | ✅ | ✅ |", row(LEAF))
             self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", row(SIBLING))
+            claims["windows-arm64"].remove(LEAF)
+            self.assertIn("| ARM64 | ✅ | ✅ | ✅ |  |", row(LEAF))
+            claims["windows-arm64"].add(LEAF)
             (results / "results-windows-arm64.txt").unlink()
             self.assertIn("| ARM64 | ✅ |  | ✅ |  |", row(LEAF))
 
