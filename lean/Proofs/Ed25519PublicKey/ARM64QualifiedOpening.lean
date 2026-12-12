@@ -1,3 +1,4 @@
+import Proofs.Poly1305.ARM64MacTraceModel
 import Proofs.Ed25519PublicKey.ARM64QualifiedEntry
 import Proofs.ARM64.LinkedExecution
 
@@ -87,6 +88,13 @@ theorem fragment {base : BitVec 64} {s : State} {offset : Nat} {ops : List Instr
     ∃ trace, LinkedExecution (rootImage base) s trace (runDecoded ops s) := by
   obtain ⟨trace, replay⟩ := fragment_replay decoded pc text live
   exact ⟨trace, replay_linked (routine := ()) replay (checkStraightLine_permitted decoded)⟩
+
+theorem fragment_exact {base : BitVec 64} {s : State} {offset : Nat} {ops : List Instr}
+    (decoded : checkStraightLine program offset ops = true) (pc : s.pc = base + BitVec.ofNat 64 offset)
+    (text : (program base).CodeLoaded s.mem) (live : (runDecoded ops s).status = .Running) :
+    LinkedExecution (rootImage base) s (Crypto.HMACSHA256.ARM64.decodedEvents ops s) (runDecoded ops s) := by
+  obtain ⟨_, replay⟩ := fragment_replay decoded pc text live
+  exact replay.decoded_events ▸ replay_linked (routine := ()) replay (checkStraightLine_permitted decoded)
 
 theorem single {base : BitVec 64} {s : State} {offset : Nat} {op : Instr}
     (decoded : decodeAt program offset = some op) (fits : offset < 2^64)

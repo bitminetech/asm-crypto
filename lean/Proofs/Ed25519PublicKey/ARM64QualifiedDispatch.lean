@@ -5,6 +5,11 @@ namespace Crypto.Ed25519.PublicKey.ARM64.Qualified
 open Arm64 Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.Poly1305.ARM64 (checkStraightLine)
+open Crypto.HMACSHA256.ARM64 (decodedEvents)
+open Crypto.Baseline (AccessEvent)
+
+def mulEvents (s : State) := decodedEvents (mulSetup ++ [.bl (2384#64 - 60#64)]) s
+def encodeEvents (s : State) := decodedEvents (encodeSetup ++ [.bl (3792#64 - 72#64)]) s
 
 def mulEntry (s : State) : State :=
   linkedBranch (runDecoded mulSetup s) (2384#64 - 60#64)
@@ -38,7 +43,7 @@ structure EncodeArguments (base : BitVec 64) (s entered : State) : Prop where
 set_option maxRecDepth 8192 in
 theorem multiplyDispatch {base : BitVec 64} {s : State} (d : Dispatch base 48 s) :
     MulArguments base s (mulEntry s) ∧
-      ∃ trace, LinkedExecution (rootImage base) s trace (mulEntry s) := by
+      LinkedExecution (rootImage base) s (mulEvents s) (mulEntry s) := by
   let site := runDecoded mulSetup s
   have atCall : site.pc = base + BitVec.ofNat 64 60 := by
     change s.pc + 4#64 + 4#64 + 4#64 = _
@@ -56,19 +61,19 @@ theorem multiplyDispatch {base : BitVec 64} {s : State} (d : Dispatch base 48 s)
   have point : (mulEntry s).readReg64 .x1 = base + 6160#64 := by
     rw [show (mulEntry s).readReg64 .x1 = s.pc + 6112#64 from setup.2.1, d.pc, BitVec.add_assoc]
     rfl
-  obtain ⟨_, before⟩ := fragment (by decide +kernel : checkStraightLine program 48 mulSetup = true)
+  have before := fragment_exact (by decide +kernel : checkStraightLine program 48 mulSetup = true)
     d.pc d.text alive
   have call : LinkedExecution (rootImage base) site
       [instructionObservation (.bl (2384#64 - 60#64)) site] (mulEntry s) :=
     single (by decide +kernel) (by decide) (.call _) atCall
       (before.keeps_code d.text) alive alive
   exact ⟨⟨target, link, branch.status.trans alive, setup.1, point,
-    setup.2.2.1, setup.2.2.2.1, setup.2.2.2.2.2⟩, _, before.append call⟩
+    setup.2.2.1, setup.2.2.2.1, setup.2.2.2.2.2⟩, before.append call⟩
 
 set_option maxRecDepth 8192 in
 theorem encodeDispatch {base : BitVec 64} {s : State} (d : Dispatch base 64 s) :
     EncodeArguments base s (encodeEntry s) ∧
-      ∃ trace, LinkedExecution (rootImage base) s trace (encodeEntry s) := by
+      LinkedExecution (rootImage base) s (encodeEvents s) (encodeEntry s) := by
   let site := runDecoded encodeSetup s
   have atCall : site.pc = base + BitVec.ofNat 64 72 := by
     change s.pc + 4#64 + 4#64 = _
@@ -83,13 +88,29 @@ theorem encodeDispatch {base : BitVec 64} {s : State} (d : Dispatch base 64 s) :
   have link : (encodeEntry s).readReg64 .lr = base + 76#64 := by
     rw [show (encodeEntry s).readReg64 .lr = _ from branch.link, atCall, BitVec.add_assoc]
     rfl
-  obtain ⟨_, before⟩ := fragment (by decide +kernel : checkStraightLine program 64 encodeSetup = true)
+  have before := fragment_exact (by decide +kernel : checkStraightLine program 64 encodeSetup = true)
     d.pc d.text alive
   have call : LinkedExecution (rootImage base) site
       [instructionObservation (.bl (3792#64 - 72#64)) site] (encodeEntry s) :=
     single (by decide +kernel) (by decide) (.call _) atCall
       (before.keeps_code d.text) alive alive
   exact ⟨⟨target, link, branch.status.trans alive, setup.1, setup.2.1, setup.2.2.1⟩,
-    _, before.append call⟩
+    before.append call⟩
+
+theorem mulEvents_noWrites (s : State) (event : InstructionObservation) (seen : event ∈ mulEvents s)
+    (p : BitVec 64) : ¬(observedAccessEvent event).writes p := by
+  simp only [mulEvents, mulSetup, decodedEvents, List.cons_append, List.nil_append, List.mem_cons,
+    List.not_mem_nil, or_false] at seen
+  rcases seen with rfl | rfl | rfl | rfl
+  all_goals rintro ⟨a, seen, _, _, _, _⟩
+  all_goals simp [instructionObservation, dataAccesses] at seen
+
+theorem encodeEvents_noWrites (s : State) (event : InstructionObservation) (seen : event ∈ encodeEvents s)
+    (p : BitVec 64) : ¬(observedAccessEvent event).writes p := by
+  simp only [encodeEvents, encodeSetup, decodedEvents, List.cons_append, List.nil_append, List.mem_cons,
+    List.not_mem_nil, or_false] at seen
+  rcases seen with rfl | rfl | rfl
+  all_goals rintro ⟨a, seen, _, _, _, _⟩
+  all_goals simp [instructionObservation, dataAccesses] at seen
 
 end Crypto.Ed25519.PublicKey.ARM64.Qualified
