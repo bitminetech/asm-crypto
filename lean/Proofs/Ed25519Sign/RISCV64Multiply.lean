@@ -81,13 +81,11 @@ private theorem ByteArea.writeRegion {s : CPU} {p start : Addr} {n : Nat}
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 5000000 in
-def admit {base root entered scope} {slot : Slot} (layout : Layout base root scope) (args : ABI slot base root entered)
-    (image : MultiplierText (mulBase base) entered)
-    (input : RAMWindow (basePointRegion base).base 128)
-    (inputRead : ∀ p, (basePointRegion base).Contains p → entered.mem.canRead p 1 = true)
-    (inputBytes : ∀ i : Fin 128, entered.mem.read8 ((basePointRegion base).base + BitVec.ofNat 64 i.val) =
-      basePointBytes[i.val].toBitVec)
-    (frame : ByteArea entered (rootFrame root).base 1952) : PointMul.RISCV64.Call (mulBase base) := by
+theorem geometry {base root entered slot} (args : ABI slot base root entered) :
+    PointMul.RISCV64.stackRegion entered = regionSlice (rootFrame root) 112 1248 ∧
+      PointMul.RISCV64.scalarRegion entered = regionSlice (rootFrame root) (1360 + slot.scalarOffset) 32 ∧
+      PointMul.RISCV64.inputRegion entered = basePointRegion base ∧
+      PointMul.RISCV64.outputRegion entered = regionSlice (rootFrame root) 1712 128 := by
   have stackSlot : PointMul.RISCV64.stackRegion entered = regionSlice (rootFrame root) 112 1248 := by
     unfold PointMul.RISCV64.stackRegion
     rw [args.stack, frameSlice root _ _ (by decide), BitVec.sub_sub]
@@ -104,6 +102,33 @@ def admit {base root entered scope} {slot : Slot} (layout : Layout base root sco
     rw [args.result, frameSlice root _ _ (by decide)]
     congr 1
     bv_omega
+  exact ⟨stackSlot, scalarSlot, pointSlot, outSlot⟩
+
+theorem contained {base root entered scope slot} (layout : Layout base root scope)
+    (args : ABI slot base root entered) : Contained (PointMul.RISCV64.borrow (mulBase base) entered) scope := by
+  obtain ⟨stackSlot, scalarSlot, pointSlot, outSlot⟩ := geometry args
+  refine ⟨?_, ?_⟩
+  · intro p found
+    rcases found with (h | h | h | h) | h | h
+    · exact .inl (layout.linked p h)
+    · exact .inl (layout.coefficient p h)
+    · exact .inr (layout.inside (by cases slot <;> decide : 1360 + slot.scalarOffset + 32 ≤ 1952) (scalarSlot ▸ h))
+    · exact .inl (layout.point p (pointSlot ▸ h))
+    · exact .inr (layout.inside (by decide : 112 + 1248 ≤ 1952) (stackSlot ▸ h))
+    · exact .inr (layout.inside (by decide : 1712 + 128 ≤ 1952) (outSlot ▸ h))
+  · intro p found
+    rcases found with h | h
+    · exact layout.inside (by decide : 112 + 1248 ≤ 1952) (stackSlot ▸ h)
+    · exact layout.inside (by decide : 1712 + 128 ≤ 1952) (outSlot ▸ h)
+
+def admit {base root entered scope} {slot : Slot} (layout : Layout base root scope) (args : ABI slot base root entered)
+    (image : MultiplierText (mulBase base) entered)
+    (input : RAMWindow (basePointRegion base).base 128)
+    (inputRead : ∀ p, (basePointRegion base).Contains p → entered.mem.canRead p 1 = true)
+    (inputBytes : ∀ i : Fin 128, entered.mem.read8 ((basePointRegion base).base + BitVec.ofNat 64 i.val) =
+      basePointBytes[i.val].toBitVec)
+    (frame : ByteArea entered (rootFrame root).base 1952) : PointMul.RISCV64.Call (mulBase base) := by
+  obtain ⟨stackSlot, scalarSlot, pointSlot, outSlot⟩ := geometry args
   have sp : (entered.reg 2#5).toNat = (root.reg 2#5).toNat - 592 := by
     rw [args.stack, BitVec.toNat_sub_of_le (Nat.le_trans (by decide : (592#64 : Addr).toNat ≤ 1952) layout.stackFits)]
     rfl
@@ -155,11 +180,11 @@ def admit {base root entered scope} {slot : Slot} (layout : Layout base root sco
       (by change _ ≤ 1952; decide)
 
 
-theorem paired {base parent} (a b : PointMul.RISCV64.Call (mulBase base))
+theorem paired {base parentA parentB} (a b : PointMul.RISCV64.Call (mulBase base))
     (same : PointMul.RISCV64.SamePublic a b)
-    (insideA : Contained (PointMul.RISCV64.borrow (mulBase base) a.cpu) parent)
-    (insideB : Contained (PointMul.RISCV64.borrow (mulBase base) b.cpu) parent)
-    (envA envB : Environment parent) (tickA tickB : Nat)
+    (insideA : Contained (PointMul.RISCV64.borrow (mulBase base) a.cpu) parentA)
+    (insideB : Contained (PointMul.RISCV64.borrow (mulBase base) b.cpu) parentB)
+    (envA : Environment parentA) (envB : Environment parentB) (tickA tickB : Nat)
     (m n : Machine) (boardA : ScalarBoard m) (boardB : ScalarBoard n)
     (stateA : StateAgrees m a.cpu) (stateB : StateAgrees n b.cpu) :
     ∃ u v nextA nextB events, events.length ≤ PointMul.RISCV64.instructionBound ∧

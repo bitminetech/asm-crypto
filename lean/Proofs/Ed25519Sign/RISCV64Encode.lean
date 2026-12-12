@@ -1,16 +1,20 @@
-import Proofs.Ed25519Sign.RISCV64Dispatch
+import Proofs.Ed25519Sign.RISCV64Resources
 import Proofs.Ed25519PointEncode.RISCV64Paired
 
 namespace Crypto.Ed25519.Sign.RISCV64.Encode
 
-open Crypto.RISCV64 (Addr CPU)
-open Crypto.RISCV64.SailPort (RAMWindow)
+open Crypto.RISCV64 (Addr CPU Access memoryEvent)
+open Crypto.RISCV64.SailPort (RAMWindow Machine ScalarBoard StateAgrees SystemRegistersAgree)
 open Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice regionSlices_disjoint stackRegion_slice)
 open Crypto.ARM64.Imported (address_reconstruct)
 open Crypto.Poly1305.RISCV64 (aligned_add)
 open Crypto.Ed25519.FePow.RISCV64 (ByteArea)
 open Crypto.Ed25519.PublicKey.RISCV64.Qualified (EncoderText)
+
+open Crypto.RISCV64.SailPort (RAMWindow Machine ScalarBoard StateAgrees SystemRegistersAgree)
+
+open Crypto.Ed25519.PublicKey.RISCV64.Qualified (Contained Environment Run)
 
 inductive Slot where
   | publicKey | nonce
@@ -77,12 +81,10 @@ private theorem reads {base root entered scope} {slot : Slot} (layout : Layout b
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 5000000 in
-def admit {base root entered scope} {slot : Slot} (layout : Layout base root scope)
-    (args : ABI slot base root entered)
-    (image : EncoderText (encodeBase base) entered)
-    (inputValid : PointEncode.WellFormed (PointEncode.RISCV64.pointAt entered))
-    (frame : ByteArea entered (rootFrame root).base 1952) :
-    PointEncode.RISCV64.Call (encodeBase base) := by
+theorem geometry {base root entered slot} (args : ABI slot base root entered) :
+    PointEncode.RISCV64.stackRegion entered = regionSlice (rootFrame root) 880 480 ∧
+      PointEncode.RISCV64.inputRegion entered = regionSlice (rootFrame root) 1712 128 ∧
+      PointEncode.RISCV64.outputRegion entered = regionSlice (rootFrame root) (1360 + slot.output) 32 := by
   have frameSlot : PointEncode.RISCV64.stackRegion entered = regionSlice (rootFrame root) 880 480 := by
     unfold PointEncode.RISCV64.stackRegion
     rw [args.stack, frameSlice root _ _ (by decide), BitVec.sub_sub]
@@ -97,6 +99,37 @@ def admit {base root entered scope} {slot : Slot} (layout : Layout base root sco
     unfold PointEncode.RISCV64.outputRegion
     rw [args.output]
     cases slot <;> rw [frameSlice root _ _ (by decide)] <;> congr 1 <;> simp only [Slot.output] <;> bv_omega
+  exact ⟨frameSlot, pointSlot, destination⟩
+
+theorem contained {base root entered scope slot} (layout : Layout base root scope)
+    (args : ABI slot base root entered) : Contained (PointEncode.RISCV64.borrow (encodeBase base) entered) scope := by
+  obtain ⟨frameSlot, pointSlot, destination⟩ := geometry args
+  have outFit : 1360 + slot.output + 32 ≤ 1952 := by cases slot <;> decide
+  have stack (p : Addr) (h : (PointEncode.RISCV64.stackRegion entered).Contains p) : scope.exclusive p :=
+    layout.inside (by decide : 880 + 480 ≤ 1952) (frameSlot ▸ h)
+  have output (p : Addr) (h : (PointEncode.RISCV64.outputRegion entered).Contains p) : scope.exclusive p :=
+    layout.inside outFit (destination ▸ h)
+  refine ⟨?_, ?_⟩
+  · intro p found
+    rcases found with (h | h | h | h | h | h) | h | h
+    · exact .inl (layout.code p (.inl h))
+    · exact .inl (layout.code p (.inr (.inl h)))
+    · exact .inl (layout.code p (.inr (.inr (.inl h))))
+    · exact .inl (layout.code p (.inr (.inr (.inr (.inl h)))))
+    · exact .inl (layout.code p (.inr (.inr (.inr (.inr h)))))
+    · exact .inr (layout.inside (by decide : 1712 + 128 ≤ 1952) (pointSlot ▸ h))
+    · exact .inr (stack p h)
+    · exact .inr (output p h)
+  · intro p found
+    exact found.elim (stack p) (output p)
+
+def admit {base root entered scope} {slot : Slot} (layout : Layout base root scope)
+    (args : ABI slot base root entered)
+    (image : EncoderText (encodeBase base) entered)
+    (inputValid : PointEncode.WellFormed (PointEncode.RISCV64.pointAt entered))
+    (frame : ByteArea entered (rootFrame root).base 1952) :
+    PointEncode.RISCV64.Call (encodeBase base) := by
+  obtain ⟨frameSlot, pointSlot, destination⟩ := geometry args
   have outArea : ByteArea entered (PointEncode.RISCV64.outputRegion entered).base 32 := by
     rw [destination]
     exact frame.slice (1360 + slot.output) 32 (by cases slot <;> decide) (by cases slot <;> decide) (by decide)
@@ -155,6 +188,35 @@ def admit {base root entered scope} {slot : Slot} (layout : Layout base root sco
   · rw [frameSlot, destination]
     exact regionSlices_disjoint _ 880 480 _ 32 layout.stack.noWrap (by cases slot <;> decide) outFit
 
+theorem paired {base parentA parentB} (a b : PointEncode.RISCV64.Call (encodeBase base))
+    (same : PointEncode.RISCV64.SamePublic a.toInvocation b.toInvocation)
+    (insideA : Contained (PointEncode.RISCV64.borrow (encodeBase base) a.cpu) parentA)
+    (insideB : Contained (PointEncode.RISCV64.borrow (encodeBase base) b.cpu) parentB)
+    (envA : Environment parentA) (envB : Environment parentB) (tickA tickB : Nat)
+    (m n : Machine) (boardA : ScalarBoard m) (boardB : ScalarBoard n)
+    (stateA : StateAgrees m a.cpu) (stateB : StateAgrees n b.cpu) :
+    ∃ u v nextA nextB events, events.length ≤ PointEncode.RISCV64.instructionBound ∧
+      Run envA tickA m a.cpu events nextA u ∧ Run envB tickB n b.cpu events nextB v ∧
+      StateAgrees nextA u ∧ StateAgrees nextB v ∧
+      SystemRegistersAgree m nextA ∧ SystemRegistersAgree n nextB ∧
+      PointEncode.RISCV64.ReferenceResult a u ∧ PointEncode.RISCV64.ReferenceResult b v ∧
+      (∀ e ∈ events, ∀ access ∈ e, CallAccess (PointEncode.RISCV64.borrow (encodeBase base) a.cpu) (memoryEvent access)) ∧
+      (∀ e ∈ events, ∀ access ∈ e, CallAccess (PointEncode.RISCV64.borrow (encodeBase base) b.cpu) (memoryEvent access)) := by
+  let l := insideA.environment envA tickA
+  let r := insideB.environment envB tickB
+  let ea : a.Environment := ⟨l.schedule, l.event, l.permitted, m, boardA, stateA⟩
+  let eb : b.Environment := ⟨r.schedule, r.event, r.permitted, n, boardB, stateB⟩
+  obtain ⟨_, _, events, pathA, pathB, count, valueA, valueB⟩ := PointEncode.RISCV64.serialPairedResult same
+  obtain ⟨u, ⟨nextA, ranA, agreesA, sysA⟩, resultA, grantsA⟩ :=
+    PointEncode.RISCV64.scheduledReference a ea pathA valueA
+  obtain ⟨v, ⟨nextB, ranB, agreesB, sysB⟩, resultB, grantsB⟩ :=
+    PointEncode.RISCV64.scheduledReference b eb pathB valueB
+  exact ⟨u, v, nextA, nextB, events, count,
+    by simpa only [Nat.add_zero] using insideA.embed envA tickA ranA,
+    by simpa only [Nat.add_zero] using insideB.embed envB tickB ranB,
+    agreesA, agreesB, sysA, sysB, resultA, resultB, grantsA, grantsB⟩
+
 #print axioms admit
+#print axioms paired
 
 end Crypto.Ed25519.Sign.RISCV64.Encode
