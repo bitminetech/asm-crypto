@@ -1,17 +1,23 @@
 import Proofs.Ed25519Sign.ARM64Expand
 import Proofs.Ed25519Sign.ARM64Schedule
+import Proofs.Ed25519Sign.ARM64ExpandPlatform
+import Proofs.Ed25519Sign.ARM64SavedArgs
 
 namespace Crypto.Ed25519.Sign.ARM64.Expander
 
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
-open Crypto.Ed25519.Expand.ARM64 (Invocation NativeResult LinkProfile specification expand_matched lift_native)
+open Crypto.Ed25519.Expand.ARM64 (Invocation NativeResult LinkProfile specification expand_matched shaBase)
 open Crypto.SHA512Final.ARM64 (FramedSchedule)
 open Crypto.Ed25519.PublicKey.ARM64 (LinkedReplay)
 open Crypto.Reference.SHA512Block (Word)
+open Crypto.Poly1305.ARM64 (NativeABIFields)
+open Crypto.Ed25519.PointEncode.ARM64 (platformCompose)
 
 set_option maxHeartbeats 2400000 in
 theorem scheduled_pair {profile : LinkProfile} {base : Word} (left right : Invocation base profile)
     (pub : Invocation.PubliclyAgrees left right)
+    (padL : PaddingBytes (shaBase profile base) left.cpu.mem)
+    (padR : PaddingBytes (shaBase profile base) right.cpu.mem)
     {scopeL scopeR : BorrowScope}
     (insideL : ∀ p, left.memory.scope.protected p → scopeL.protected p)
     (insideR : ∀ p, right.memory.scope.protected p → scopeR.protected p)
@@ -24,17 +30,18 @@ theorem scheduled_pair {profile : LinkProfile} {base : Word} (left right : Invoc
       (∀ fpcr, Schedule envR tick ⟨right.cpu, fpcr⟩ events ⟨outR, fpcr⟩) ∧
       events.length ≤ 35393 ∧ NativeResult left outL ∧ NativeResult right outR ∧
       (∀ p, scopeL.protected p → ¬left.memory.scope.exclusive p → outL.mem.cells p = left.cpu.mem.cells p) ∧
-      (∀ p, scopeR.protected p → ¬right.memory.scope.exclusive p → outR.mem.cells p = right.cpu.mem.cells p) := by
+      (∀ p, scopeR.protected p → ¬right.memory.scope.exclusive p → outR.mem.cells p = right.cpu.mem.cells p) ∧
+      NativeABIFields left.cpu outL ∧ NativeABIFields right.cpu outR := by
   obtain ⟨events, _, _, traceL, traceR, resultsL, resultsR, count⟩ :=
     expand_matched left.matchedEntry right.matchedEntry pub.stack pub.input pub.output pub.link
-  obtain ⟨outL, runL, valueL⟩ := lift_native left (childEnvironment insideL exclusiveL envL tick) traceL resultsL
-  obtain ⟨outR, runR, valueR⟩ := lift_native right (childEnvironment insideR exclusiveR envR tick) traceR resultsR
+  obtain ⟨outL, runL, valueL, platformL⟩ := lift_native_platform left (childEnvironment insideL exclusiveL envL tick) padL traceL resultsL
+  obtain ⟨outR, runR, valueR, platformR⟩ := lift_native_platform right (childEnvironment insideR exclusiveR envR tick) padR traceR resultsR
   have leftFramed (fpcr : BitVec 32) : FramedSchedule envL tick ⟨left.cpu, fpcr⟩ events ⟨outL, fpcr⟩ := by
     simpa only [Nat.add_zero] using liftSchedule insideL exclusiveL envL tick (runL fpcr)
   have rightFramed (fpcr : BitVec 32) : FramedSchedule envR tick ⟨right.cpu, fpcr⟩ events ⟨outR, fpcr⟩ := by
     simpa only [Nat.add_zero] using liftSchedule insideR exclusiveR envR tick (runR fpcr)
   refine ⟨outL, outR, events, fun fpcr => Schedule.ofChild (leftFramed fpcr),
-    fun fpcr => Schedule.ofChild (rightFramed fpcr), count, valueL, valueR, ?_, ?_⟩
+    fun fpcr => Schedule.ofChild (rightFramed fpcr), count, valueL, valueR, ?_, ?_, platformL, platformR⟩
   · intro p held outside
     apply framedPreservesCell (leftFramed 0) valueL.abi.live p held
     intro e seen write
@@ -63,6 +70,7 @@ structure Input (profile : Crypto.Ed25519.Hash.ARM64.LinkProfile) (base root : W
   seed : Vector UInt8 32
   seedAt : ∀ i : Fin 32, s.mem.read8 (s.readReg64 .x0 + BitVec.ofNat 64 i.val) = seed[i.val].toBitVec
   resources : Resources profile base root s s
+  padding : PaddingBytes (Crypto.Ed25519.Hash.ARM64.shaBase profile (base + 880#64)) s.mem
   footprint : Footprint scope profile base root s
 
 private def argument {profile base root scope s} (caller : Input profile base root scope s)
@@ -152,6 +160,18 @@ private theorem writesInside {profile base root scope s} (q : Input profile base
       p.toNat < ((localFrame root).base + 0#64).toNat + 1280
     omega
 
+private theorem padActual {profile base root scope} {s entry : State} (q : Input profile base root scope s)
+    (cells : SameCellsOn scope.protected s.mem entry.mem) :
+    PaddingBytes (shaBase (linkProfile profile) (base + 720#64)) entry.mem := by
+  rw [sha_address]
+  apply q.padding.transfer
+  intro i j
+  have off := paddingOffsetFits i
+  have hit := caller_region_contains_offset
+    (Crypto.Ed25519.Hash.ARM64.shaRegion profile (base + 880#64)) q.resources.geometry.shaValid
+    (paddingOffsets[i.val] + j.val) (by change paddingOffsets[i.val] + j.val < 2352; have := j.isLt; omega)
+  exact (cells _ (q.footprint.sha _ hit)).symm
+
 set_option maxHeartbeats 3000000 in
 theorem stage_pair {profile base rootL rootR scopeL scopeR s t}
     (left : Input profile base rootL scopeL s) (right : Input profile base rootR scopeR t)
@@ -170,7 +190,8 @@ theorem stage_pair {profile base rootL rootR scopeL scopeR s t}
       (∀ p, scopeL.protected p → ¬(writeArea rootL).Contains p → outL.mem.cells p = s.mem.cells p) ∧
       (∀ p, scopeR.protected p → ¬(writeArea rootR).Contains p → outR.mem.cells p = t.mem.cells p) ∧
       CPUProjection a.cpu = CPUProjection (childEntry .expand s) ∧
-      CPUProjection b.cpu = CPUProjection (childEntry .expand t) := by
+      CPUProjection b.cpu = CPUProjection (childEntry .expand t) ∧
+      NativeABIFields s outL ∧ NativeABIFields t outR := by
   obtain ⟨entryL, setupL, runL, steps, viewL, cellsL, _, traceL⟩ :=
     dispatch_scheduled .expand left.pc left.live left.text left.textOwned envL tick
   obtain ⟨entryR, setupR, runR, _, viewR, cellsR, _, traceR⟩ :=
@@ -187,11 +208,13 @@ theorem stage_pair {profile base rootL rootR scopeL scopeR s t}
       (callLR left.pc viewL).trans (callLR right.pc viewR).symm⟩
   have inL := argumentScope left entryL viewL cellsL
   have inR := argumentScope right entryR viewR cellsR
-  obtain ⟨outL, outR, child, childL, childR, work, valueL, valueR, frameL, frameR⟩ :=
-    scheduled_pair a b agree inL.1 inR.1 inL.2 inR.2 envL envR (tick + setupL.length)
+  obtain ⟨outL, outR, child, childL, childR, work, valueL, valueR, frameL, frameR, platformL, platformR⟩ :=
+    scheduled_pair a b agree (padActual left cellsL) (padActual right cellsR) inL.1 inR.1 inL.2 inR.2 envL envR (tick + setupL.length)
   refine ⟨outL, outR, setupL ++ child, a, b, ?_, ?_, ?_, rfl, rfl, valuesL.2.2.2.2, valuesR.2.2.2.2,
     valueL.abi.returnPC.trans (callLR left.pc viewL), valueR.abi.returnPC.trans (callLR right.pc viewR),
-    valueL, valueR, ?_, ?_, viewL, viewR⟩
+    valueL, valueR, ?_, ?_, viewL, viewR,
+    platformCompose (platformCompose (dispatchPlatform .expand s) (platformFromProjection viewL)) platformL,
+    platformCompose (platformCompose (dispatchPlatform .expand t) (platformFromProjection viewR)) platformR⟩
   · intro fpcr
     exact (Schedule.ofLocal runL fpcr).append (childL fpcr)
   · intro fpcr

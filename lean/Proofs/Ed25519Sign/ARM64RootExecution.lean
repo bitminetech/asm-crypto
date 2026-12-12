@@ -33,7 +33,7 @@ theorem root_pair {profile base scopeL scopeR initialL initialR}
       events.length ≤ workBound left.message.bytes.size ∧
       Expanded left.toEntryInput expandedL ∧ Expanded right.toEntryInput expandedR ∧
       NativeSignature left outL ∧ NativeSignature right outR ∧
-      NativeABIFields expandedL outL ∧ NativeABIFields expandedR outR := by
+      NativeABIFields initialL outL ∧ NativeABIFields initialR outR := by
   obtain ⟨expandedL, expandedR, expanding, runEL, runER, boundE, exL, exR⟩ :=
     enter_expand_pair left.toEntryInput right.toEntryInput same.stack same.seed envL envR tick
   have sameStack (s t : State) (l : s.sp = initialL.sp - 576#64) (r : t.sp = initialR.sp - 576#64) :
@@ -49,8 +49,8 @@ theorem root_pair {profile base scopeL scopeR initialL initialR}
       envL envR (tick + ((expanding ++ generating) ++ challenging).length)
   refine ⟨expandedL, expandedR, outL, outR, ((expanding ++ generating) ++ challenging) ++ combining,
     ?_, ?_, ?_, exL, exR, resultL, resultR,
-    platformCompose (platformCompose platformNL platformHL) platformCL,
-    platformCompose (platformCompose platformNR platformHR) platformCR⟩
+    platformCompose (platformCompose (platformCompose exL.platform platformNL) platformHL) platformCL,
+    platformCompose (platformCompose (platformCompose exR.platform platformNR) platformHR) platformCR⟩
   · exact fun fpcr => (((runEL fpcr).append (runNL fpcr)).append (runHL fpcr)).append (runCL fpcr)
   · exact fun fpcr => (((runER fpcr).append (runNR fpcr)).append (runHR fpcr)).append (runCR fpcr)
   · simpa only [workBound, List.length_append] using Nat.add_le_add (Nat.add_le_add (Nat.add_le_add boundE boundN) boundH) boundC

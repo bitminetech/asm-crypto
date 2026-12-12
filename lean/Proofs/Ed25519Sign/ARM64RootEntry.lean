@@ -9,6 +9,8 @@ open Crypto.Reference.SHA512Block (Word)
 open Crypto.Ed25519.Hash.ARM64 (LinkProfile)
 open Crypto.HMACSHA256 (stackRegion_valid stackRegion_slice regionSlice_inside regionSlice_valid)
 open Crypto.HMACSHA256.ARM64 (frameMem writeWords_outside savedRegister)
+open Crypto.Ed25519.PointEncode.ARM64 (platformCompose)
+open Crypto.Poly1305.ARM64 (NativeABIFields)
 
 def rootText (base : Word) : Region := ⟨base, 300⟩
 
@@ -22,6 +24,7 @@ structure EntryInput (profile : LinkProfile) (base : Word) (scope : BorrowScope)
   seed : Vector UInt8 32
   seedAt : ∀ i : Fin 32, s.mem.read8 (s.readReg64 .x0 + BitVec.ofNat 64 i.val) = seed[i.val].toBitVec
   expand : Expander.Resources profile base s.sp s s
+  padding : Expander.PaddingBytes (Crypto.Ed25519.Hash.ARM64.shaBase profile (base + 880#64)) s.mem
   owned : Expander.Footprint scope profile base s.sp s
 
 private theorem frameMemOutside {s : State} (stack : HashStack s.sp s.mem) (p : Word)
@@ -44,6 +47,7 @@ structure Entered {profile : LinkProfile} {base : Word} {scope : BorrowScope} {s
   saves : ∀ i : Fin 12, out.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
     s.readReg64 (savedRegister i.val)
   outside : ∀ p, scope.protected p → ¬(localFrame s.sp).Contains p → out.mem.cells p = s.mem.cells p
+  platform : NativeABIFields s out
 
 private theorem programSize (base : Word) : (program base).code.length = 300 := by
   change (program 0#64).code.length = 300
@@ -99,6 +103,10 @@ private theorem enteredLive {s out : State} (view : CPUProjection out = CPUProje
     out.status = .Running :=
   Eq.trans (sameStatus view) (Eq.trans enteredStatus live)
 
+open private decodedPlatform from Proofs.Ed25519Sign.ARM64SavedArgs in
+private theorem entryPlatform (s : State) : NativeABIFields s (entered s) :=
+  decodedPlatform save s (by decide +kernel)
+
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 2600000 in
 private def enteredFacts {profile base scope s out} (c : EntryInput profile base scope s)
@@ -131,11 +139,19 @@ private def enteredFacts {profile base scope s out} (c : EntryInput profile base
     have h := congrArg State.sp view
     simp only [projection_sp] at h
     exact h.trans effect.1
+  have padding := c.padding.transfer (n := out.mem) (fun i j => by
+    have off := Expander.paddingOffsetFits i
+    have hit := caller_region_contains_offset
+      (Crypto.Ed25519.Hash.ARM64.shaRegion profile (base + 880#64)) c.expand.geometry.shaValid
+      (Expander.paddingOffsets[i.val] + j.val)
+      (by change Expander.paddingOffsets[i.val] + j.val < 2352; have := j.isLt; omega)
+    exact outside _ (c.owned.sha _ hit) (fun privateHit => c.expand.geometry.privateSha _ ⟨privateHit, hit⟩))
   let input : Expander.Input profile base s.sp scope out :=
-    ⟨atPC, running, sp, code, text, c.seed, seedRead c pointer outside, resources,
+    ⟨atPC, running, sp, code, text, c.seed, seedRead c pointer outside, resources, padding,
       retagFootprint seedRegion c.owned⟩
   exact ⟨input, rfl, pointer, (reg _).trans effect.2.2.2.2.2.1,
-    (reg _).trans effect.2.2.2.2.2.2, entered_saved_slots c.expand.stack c.owned.stack held, outside⟩
+    (reg _).trans effect.2.2.2.2.2.2, entered_saved_slots c.expand.stack c.owned.stack held, outside,
+    platformCompose (entryPlatform s) (Expander.platformFromProjection view)⟩
 
 theorem enter {profile base scope s} (c : EntryInput profile base scope s)
     (env : BorrowEnvironment scope (fun _ => True)) (tick : Nat) :

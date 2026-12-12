@@ -10,6 +10,8 @@ open Crypto.Reference.Ed25519ExpandRFC (reference)
 open Crypto.HMACSHA256 (stackRegion_valid regionSlice_inside regionSlices_disjoint stackRegion_slice regionSlice_valid)
 open Crypto.HMACSHA256.ARM64 (savedRegister)
 open Crypto.Ed25519.ScalarReduce.ARM64 (blockAt)
+open Crypto.Poly1305.ARM64 (NativeABIFields)
+open Crypto.Ed25519.PointEncode.ARM64 (platformCompose)
 
 theorem workingInside {root p : Word} (valid : 1792 ≤ root.toNat)
     (hit : (Expander.writeArea root).Contains p) : (localFrame root).Contains p :=
@@ -27,6 +29,7 @@ structure Expanded {profile base scope s}
   saves : ∀ i : Fin 12, out.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
     s.readReg64 (savedRegister i.val)
   outside : ∀ p, scope.protected p → ¬(localFrame s.sp).Contains p → out.mem.cells p = s.mem.cells p
+  platform : NativeABIFields s out
 
 private theorem expandedResult {profile base scope s entered out}
     (c : EntryInput profile base scope s) (prepared : Entered c entered)
@@ -35,6 +38,7 @@ private theorem expandedResult {profile base scope s entered out}
     (pc : out.pc = base + 56#64) (stack : HashStack s.sp out.mem)
     (result : Crypto.Ed25519.Expand.ARM64.NativeResult a out)
     (seed : a.seed = prepared.expand.seed) (target : a.cpu.readReg64 .x1 = entered.sp)
+    (platform : NativeABIFields entered out)
     (preserved : ∀ p, scope.protected p → ¬(Expander.writeArea s.sp).Contains p → out.mem.cells p = entered.mem.cells p) :
     Expanded c out := by
   have call := Expander.setup base entered a.cpu prepared.expand.pc entry
@@ -42,7 +46,7 @@ private theorem expandedResult {profile base scope s entered out}
   have saved := SavedArgs.from_expand prepared.expand.pc entry result.abi.saved
   rw [prepared.message, prepared.signature] at saved
   have key := seed.trans prepared.seed
-  refine ⟨pc, result.abi.live, sp.trans prepared.expand.sp, saved, stack, ?_, ?_, ?_, ?_⟩
+  refine ⟨pc, result.abi.live, sp.trans prepared.expand.sp, saved, stack, ?_, ?_, ?_, ?_, platformCompose prepared.platform platform⟩
   · rw [sp, ← target, ← key]
     apply Vector.ext
     intro i hi
@@ -96,14 +100,14 @@ theorem enter_expand_pair {profile base scopeL scopeR s t}
   have childStack : enteredL.sp = enteredR.sp := prepL.expand.sp.trans
     ((congrArg (· - 576#64) sameStack).trans prepR.expand.sp.symm)
   obtain ⟨outL, outR, tail, a, b, expandL, expandR, bound, seedL, seedR, targetL, targetR, pcL, pcR,
-    valueL, valueR, frameL, frameR, viewL, viewR⟩ :=
+    valueL, valueR, frameL, frameR, viewL, viewR, platformL, platformR⟩ :=
     Expander.stage_pair prepL.expand prepR.expand childStack samePointer envL envR (tick + front.length)
   have stackL := (expandL 0#32).keepsStack s.sp (fun p h => .inr (left.owned.stack p h)) prepL.expand.resources.stack
   have stackR := (expandR 0#32).keepsStack t.sp (fun p h => .inr (right.owned.stack p h)) prepR.expand.resources.stack
   refine ⟨outL, outR, front ++ tail, fun fpcr => (schedL fpcr).append (expandL fpcr),
     fun fpcr => (schedR fpcr).append (expandR fpcr), ?_,
-    expandedResult left prepL viewL pcL stackL valueL seedL targetL frameL,
-    expandedResult right prepR viewR pcR stackR valueR seedR targetR frameR⟩
+    expandedResult left prepL viewL pcL stackL valueL seedL targetL platformL frameL,
+    expandedResult right prepR viewR pcR stackR valueR seedR targetR platformR frameR⟩
   · rw [List.length_append]
     change 8 + tail.length ≤ 35407
     omega

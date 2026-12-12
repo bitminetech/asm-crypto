@@ -48,7 +48,7 @@ def image(root, module):
     return chunks(text, "image"), bytes(int(part, 16) for part in suffix[1].split(",")) if suffix else b""
 
 
-def inspect(path, system, isa, nm, expected, suffix, modulus, base_point):
+def inspect(path, system, isa, nm, expected, suffix, modulus, base_point, sha_variant, *, qualified_layout=True):
     entry, code = read_symbol(path, isa, system, nm, ENTRY, sum(map(len, expected)), "T")
     require(code == b"".join(expected), f"{path}: signing bytes differ from Lean")
     if suffix:
@@ -83,7 +83,7 @@ def inspect(path, system, isa, nm, expected, suffix, modulus, base_point):
         require(actual == wanted, f"{path}: signing literal differs at {address:#x}")
         return {"address": address, "sha256": sha256(actual)}
 
-    return {
+    report = {
         "artifact_sha256": sha256(path.read_bytes()),
         "entry_address": entry,
         "instruction_sha256": sha256(code),
@@ -95,6 +95,18 @@ def inspect(path, system, isa, nm, expected, suffix, modulus, base_point):
         "prefix_length_32": literal(count_addrs[0], (32).to_bytes(8, "little")),
         "prefix_length_64": literal(count_addrs[1], (64).to_bytes(8, "little")),
     }
+
+    if isa == "arm64":
+        sha_addr, _ = read_symbol(path, isa, system, nm, "crypto_sha512", 108, "T")
+        sha_delta = (24240 if sha_variant else 24176) if system == "windows" else -3344
+        if qualified_layout:
+            require(sha_addr == callees["hash"] + sha_delta,
+                    f"{path}: signing SHA-512 displacement differs from Lean")
+        padding_offsets = (108, 456, 460, 692, 696, 700, 1636)
+        nop = bytes.fromhex("1f2003d5")
+        report["sha512_from_hash"] = sha_addr - callees["hash"]
+        report["sha512_platform_padding"] = [literal(sha_addr + offset, nop) for offset in padding_offsets]
+    return report
 
 
 def check(build, nm="llvm-nm", root=ROOT):
@@ -117,10 +129,11 @@ def check(build, nm="llvm-nm", root=ROOT):
                     archive_entry = archive_binding(system, archive_bytes, member, public.encode(), MEMBER)
                     probe = Path(scratch) / profile
                     relink(isa, system, archive, probe, public, "ld.lld", "lld-link", "ld64.lld")
-                    artifacts = {"relink": inspect(probe, system, isa, nm, expected, suffix, pool, base_point)}
+                    artifacts = {"relink": inspect(probe, system, isa, nm, expected, suffix, pool, base_point,
+                                                  bool(variant), qualified_layout=(system == "macos"))}
                     if system != "macos":
                         runner = directory / f"runner{variant}{'.exe' if system == 'windows' else ''}"
-                        artifacts["runner"] = inspect(runner, system, isa, nm, expected, suffix, pool, base_point)
+                        artifacts["runner"] = inspect(runner, system, isa, nm, expected, suffix, pool, base_point, bool(variant))
                     report[profile] = {
                         "archive_entry": archive_entry,
                         "archive_sha256": sha256(archive_bytes),
