@@ -182,4 +182,58 @@ theorem finish {profile base scope initial s} {c : RootInput profile base scope 
 
 #print axioms finish
 
+private theorem finishTail {profile base scope initial s mid} {c : RootInput profile base scope initial}
+    (q : Finishing c s) (env : BorrowEnvironment scope (fun _ => True)) {tick : Nat} {front}
+    (body : ∀ fpcr, Schedule env tick ⟨s, fpcr⟩ front ⟨mid, fpcr⟩)
+    {a : Crypto.Ed25519.ScalarAdd.ARM64.Standard.Invocation 136 (Scalar.addBase base)}
+    (view : CPUProjection a.cpu = CPUProjection (childEntry .scalarAdd s))
+    (cells : SameCellsOn scope.protected s.mem a.cpu.mem)
+    (result : Crypto.Ed25519.ScalarAdd.ARM64.Standard.Result a mid)
+    (pc : mid.pc = base + 236#64)
+    (frame : ∀ p, scope.protected p → ¬(Scalar.resultArea .add initial.sp (initial.readReg64 .x2)).Contains p →
+      mid.mem.cells p = s.mem.cells p) :
+    ∃ out, (∀ fpcr, Schedule env (tick + front.length) ⟨mid, fpcr⟩
+      (returnTrace (base + 236#64) s.sp (initial.readReg64 .x2) (initial.readReg64 .lr)) ⟨out, fpcr⟩) ∧
+      Finished c s out := by
+  let input := q.cursor.scalarInput (slot := .add) c
+  have stack := (body 0#32).keepsStack initial.sp (fun p h => .inr (c.owned.stack p h)) q.cursor.stack
+  have write (p : Word) (hit : (⟨initial.readReg64 .x2, 64⟩ : Region).Contains p) :
+      mid.mem.canWrite p 1 = true :=
+    ((body 0#32).keepsWrite p (.inr (c.signatureOwned p hit))).trans (input.destination.write p hit)
+  obtain ⟨ret, platform, sp, dst⟩ := carriedAfterAdd q view result pc stack write frame
+  obtain ⟨out, tail, abi, tailPlatform, bytes, finalFrame, _⟩ := return_scheduled ret env (tick + front.length)
+  have output : writeDestination mid = initial.readReg64 .x2 := dst
+  rw [pc, sp, output] at tail
+  exact ⟨out, tail, finishValue q abi (Crypto.Ed25519.PointEncode.ARM64.platformCompose platform tailPlatform)
+    sp dst (Scalar.Addition.value input result view cells) bytes finalFrame frame⟩
+
+set_option maxRecDepth 10000 in
+theorem finish_pair {profile base scopeL scopeR initialL initialR s t}
+    {left : RootInput profile base scopeL initialL} {right : RootInput profile base scopeR initialR}
+    (qL : Finishing left s) (qR : Finishing right t)
+    (stack : s.sp = t.sp) (signature : initialL.readReg64 .x2 = initialR.readReg64 .x2)
+    (link : initialL.readReg64 .lr = initialR.readReg64 .lr)
+    (envL : BorrowEnvironment scopeL (fun _ => True)) (envR : BorrowEnvironment scopeR (fun _ => True))
+    (tick : Nat) :
+    ∃ outL outR events,
+      (∀ fpcr, Schedule envL tick ⟨s, fpcr⟩ events ⟨outL, fpcr⟩) ∧
+      (∀ fpcr, Schedule envR tick ⟨t, fpcr⟩ events ⟨outR, fpcr⟩) ∧
+      events.length ≤ 45 ∧ Finished left s outL ∧ Finished right t outR := by
+  obtain ⟨midL, midR, front, a, b, addL, addR, work, pcL, pcR, resultL, resultR, viewL, viewR,
+    cellsL, cellsR, frameL, frameR⟩ :=
+    Scalar.Addition.stage_pair (qL.cursor.scalarInput left) (qR.cursor.scalarInput right)
+      stack signature qL.nonceBound qL.productBound qR.nonceBound qR.productBound envL envR tick
+  obtain ⟨outL, tailL, finalL⟩ := finishTail qL envL addL viewL cellsL resultL pcL frameL
+  obtain ⟨outR, tailR, finalR⟩ := finishTail qR envR addR viewR cellsR resultR pcR frameR
+  refine ⟨outL, outR, front ++ returnTrace (base + 236#64) s.sp (initialL.readReg64 .x2) (initialL.readReg64 .lr),
+    fun fpcr => (addL fpcr).append (tailL fpcr), ?_, ?_, finalL, finalR⟩
+  · rw [stack, signature, link]
+    exact fun fpcr => (addR fpcr).append (tailR fpcr)
+  · rw [List.length_append]
+    change front.length + 16 ≤ 45
+    change front.length ≤ 29 at work
+    omega
+
+#print axioms finish_pair
+
 end Crypto.Ed25519.Sign.ARM64
