@@ -2,9 +2,11 @@
 """Negative checks for the linked Fp2 addition wrapper."""
 import struct
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_bls_fp2_add_standard_linked_images as target
 
 
