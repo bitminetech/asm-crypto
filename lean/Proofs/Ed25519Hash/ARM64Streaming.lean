@@ -90,16 +90,17 @@ theorem throughBothUpdates {profile base} (c : StreamingCall profile base) :
     ∃ out events, LinkedReplay c.cpu events out ∧ out.pc = base + 96#64 ∧
       out.sp = c.cpu.sp - 336#64 ∧
       out.readReg64 .x19 = c.cpu.readReg64 .x3 ∧ out.readReg64 .x20 = c.cpu.readReg64 .x2 ∧
-      out.status = .Running ∧ StateMatches out.mem out.sp c.fullInput ∧
+      out.status = .Running ∧ Unspilled c.cpu out ∧ StateMatches out.mem out.sp c.fullInput ∧
       events.length ≤ 18000 * c.message.bytes.size + 1188064 ∧
-      ∀ p, ¬(openingFrame c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p := by
+      (∀ p, ¬(openingFrame c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p) ∧
+      (∀ p, (savedExtent c.cpu).Contains p → out.mem.cells p = (savedMemory c.cpu).cells p) := by
   let s := c.cpu
   let top := s.sp
   let frame := openingFrame s
   let initialized := armRun (initEntry profile s c.words)
   have topSpace : 1088 ≤ top.toNat := c.opening.space
   have valid : frame.Valid := stackRegion_valid _ _ c.opening.space
-  obtain ⟨front, init, count, iv, initPC, initSP, initDigest, initMessage, initLive, initOutside, encodedPrefix⟩ :=
+  obtain ⟨front, init, count, iv, initPC, initSP, initDigest, initMessage, initLive, initRegs, initOutside, initSaved, encodedPrefix⟩ :=
     openingThroughInit profile base s c.words c.opening c.initLink c.pc c.code c.live
   have stateInitial : readInput initialized.mem initialized.sp = initial :=
     input_eq_of_components _ _ iv.chain iv.count iv.tail
@@ -189,7 +190,7 @@ theorem throughBothUpdates {profile base} (c : StreamingCall profile base) :
     (fun p h => firstPath.keepsReadable p 1 (c.frameRead p h))
     (fun p h => firstPath.keepsWritable p 1 (c.opening.frameWrite p h)) preSHA messageAdmission messageFit
   refine ⟨out, (front ++ first) ++ second, firstPath.append post.path, post.pc, post.stack.trans (pre.stack.trans initSP),
-    post.digestPointer.trans (pre.digestPointer.trans initDigest), post.messagePointer.trans msgPointer, post.live, ?_, ?_, ?_⟩
+    post.digestPointer.trans (pre.digestPointer.trans initDigest), post.messagePointer.trans msgPointer, post.live, (initRegs.trans pre.unspilled).trans post.unspilled, ?_, ?_, ?_, ?_⟩
   · rw [post.stack]
     have value := post.value messageFit
     rw [update_congr prefixInput _ messageFit c.messageFits] at value
@@ -204,5 +205,12 @@ theorem throughBothUpdates {profile base} (c : StreamingCall profile base) :
   · intro p outside
     exact (post.outside p (slice_miss valid (by decide) outside) (slice_miss valid (by decide) outside)).trans
       (preOutside p outside)
+
+  · intro p saved
+    have scratch : ¬(regionSlice frame 0 752).Contains p := fun hit =>
+      regionSlices_disjoint _ 0 752 1056 32 valid (by decide) (by decide : 1056 + 32 ≤ 1088) p ⟨hit, saved⟩
+    have ctx : ¬(regionSlice frame 752 200).Contains p := fun hit =>
+      regionSlices_disjoint _ 752 200 1056 32 valid (by decide) (by decide : 1056 + 32 ≤ 1088) p ⟨hit, saved⟩
+    exact (post.outside p scratch ctx).trans ((pre.outside p scratch ctx).trans (initSaved p saved))
 
 end Crypto.Ed25519.Hash.ARM64

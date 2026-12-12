@@ -81,7 +81,7 @@ theorem initChild {base : Address} (c : Invocation base) :
       (armRun c.cpu).sp = c.cpu.sp ∧
       (armRun c.cpu).status = .Running ∧
       (armRun c.cpu).readReg64 .x19 = c.cpu.readReg64 .x19 ∧
-      (armRun c.cpu).readReg64 .x20 = c.cpu.readReg64 .x20 := by
+      (armRun c.cpu).readReg64 .x20 = c.cpu.readReg64 .x20 ∧ Unspilled c.cpu (armRun c.cpu) := by
   have effect := arm_effect c.cpu (init_operands c)
   have check := Crypto.SHA512.arm64_decode
   obtain ⟨events, replay⟩ := fragment_replay check (by simpa using c.pc) c.code (effect.2.2.2.2.trans c.live)
@@ -89,7 +89,7 @@ theorem initChild {base : Address} (c : Invocation base) :
   have regs := arm_frame c.cpu
   exact ⟨events, LinkedReplay.from replay forms, replay.event_count.trans rfl, init_state c,
     effect.2.2.1, effect.2.2.2.1, effect.2.2.2.2.trans c.live,
-    regs.regs _ (by decide +kernel), regs.regs _ (by decide +kernel)⟩
+    regs.regs _ (by decide +kernel), regs.regs _ (by decide +kernel), nativeFrame_unspilled regs⟩
 
 abbrev initBase (profile : LinkProfile) (base : Address) := base + shaBaseOffset profile + 112#64
 def shaRegion (profile : LinkProfile) (base : Address) : Region := ⟨base + shaBaseOffset profile, 2352⟩
@@ -195,14 +195,15 @@ theorem openingThroughInit (profile : LinkProfile) (base : Address) (s : State) 
     let out := armRun child
     ∃ events, LinkedReplay s events out ∧ events.length = 26 + 4 * words ∧
       StateMatches out.mem out.sp initial ∧ out.pc = base + 72#64 ∧ out.sp = s.sp - 336#64 ∧
-      out.readReg64 .x19 = s.readReg64 .x3 ∧ out.readReg64 .x20 = s.readReg64 .x2 ∧ out.status = .Running ∧
+      out.readReg64 .x19 = s.readReg64 .x3 ∧ out.readReg64 .x20 = s.readReg64 .x2 ∧ out.status = .Running ∧ Unspilled s out ∧
       (∀ p, ¬(openingFrame s).Contains p → out.mem.cells p = s.mem.cells p) ∧
+      (∀ p, (savedExtent s).Contains p → out.mem.cells p = (savedMemory s).cells p) ∧
       (∀ bytes : ByteArray, bytes.size = 8 * words →
         (∀ i : Fin bytes.size, s.mem.read8 (s.readReg64 .x0 + BitVec.ofNat 64 i.val) = bytes[i.val]!.toBitVec) →
         EncodedByteList out.mem (descriptorAddress s) (prefixDescriptor bytes)) := by
   obtain ⟨openingEvents, ready, view, count⟩ := opening profile base s words (m.grants s words) pc loaded live
   let c := admitInit profile base s words m sha ready view
-  obtain ⟨events, run, elapsed, state, back, sp, running, x19, x20⟩ := initChild c
+  obtain ⟨events, run, elapsed, state, back, sp, running, x19, x20, regs⟩ := initChild c
   change StateMatches (armRun (initEntry profile s words)).mem (buffer (initEntry profile s words)) initial at state
   rw [show buffer (initEntry profile s words) = (initEntry profile s words).sp from view.context,
       ← show (armRun (initEntry profile s words)).sp = (initEntry profile s words).sp from sp] at state
@@ -213,13 +214,19 @@ theorem openingThroughInit (profile : LinkProfile) (base : Address) (s : State) 
     exact (Crypto.HMACSHA256.stackRegion_slice s.sp 1088 752 72 (by decide)).symm
   refine ⟨openingEvents ++ events, ready.append run,
     by rw [List.length_append, count, elapsed]; omega,
-    state, back.trans view.lr, sp.trans view.sp, x19.trans view.digest, x20.trans view.message, running, ?_, ?_⟩
+    state, back.trans view.lr, sp.trans view.sp, x19.trans view.digest, x20.trans view.message, running, view.unspilled.trans regs, ?_, ?_, ?_⟩
   · intro p outside
     have same := initFrame c p (fun hit => outside
       (regionSlice_inside _ _ _ valid (by decide : 752 + 72 ≤ 1088) p (written ▸ hit)))
     change _ = (initEntry profile s words).mem.cells p at same
     rw [initEntryMem] at same
     exact same.trans (copied_outside s words m p outside)
+  · intro p saved
+    have same := initFrame c p (fun hit =>
+      regionSlices_disjoint _ 752 72 1056 32 valid (by decide) (by decide : 1056 + 32 ≤ 1088) p ⟨written ▸ hit, saved⟩)
+    change _ = (initEntry profile s words).mem.cells p at same
+    rw [initEntryMem] at same
+    exact same.trans (copied_saved s words m p saved)
   · intro bytes width payload
     have encoded := copied_descriptor s words m bytes width payload
     have dr : (⟨descriptorAddress s, 88⟩ : Region) = regionSlice (openingFrame s) 960 88 := by

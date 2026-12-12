@@ -44,17 +44,24 @@ private theorem descriptorSource (s : State) (words : Nat) (m : OpeningMemory s 
   (header_effect (entered s) (m.grants s words).header).2.2.2.1.trans
     (enter_effect s (m.grants s words).enter).2.2.2.2.1
 
+private theorem header_away (s : State) (words : Nat) (m : OpeningMemory s words) (p : BitVec 64)
+    (away : ¬(regionSlice (openingFrame s) 960 24).Contains p) :
+    (described s).mem.cells p = (savedMemory s).cells p := by
+  have frameValid := stackRegion_valid _ _ m.space
+  have headerFit : 960 + 24 ≤ (openingFrame s).bytes := by change 960 + 24 ≤ 1088; decide
+  rw [header_memory s words m]
+  apply writeWords_outside
+  rw [descriptor_in_frame]
+  exact caller_outside_delta (regionSlice (openingFrame s) 960 24)
+    (regionSlice_valid _ _ _ frameValid headerFit) p away
+
 private theorem header_outside (s : State) (words : Nat) (m : OpeningMemory s words)
     (p : BitVec 64) (away : ¬(openingFrame s).Contains p) :
     (described s).mem.cells p = s.mem.cells p := by
   have frameValid := stackRegion_valid _ _ m.space
-  have headerFit : 960 + 24 ≤ (openingFrame s).bytes := by change 960 + 24 ≤ 1088; decide
-  rw [header_memory s words m]
-  apply Eq.trans (writeWords_outside _ _ _ _ _ ?_) (saved_outside s p frameValid away)
-  rw [descriptor_in_frame]
-  exact caller_outside_delta (regionSlice (openingFrame s) 960 24)
-    (regionSlice_valid _ _ _ frameValid headerFit) p
-    (fun hit => away (regionSlice_inside _ _ _ frameValid headerFit p hit))
+  have outside : ¬(regionSlice (openingFrame s) 960 24).Contains p :=
+    fun hit => away (regionSlice_inside _ _ _ frameValid (by decide : 960 + 24 ≤ 1088) p hit)
+  exact (header_away s words m p outside).trans (saved_outside s p frameValid away)
 
 private theorem copy_memory (s : State) (words : Nat) (m : OpeningMemory s words) :
     (copied s words).mem = writeWords (described s).mem (descriptorAddress s + 24#64)
@@ -68,6 +75,19 @@ private theorem copy_memory (s : State) (words : Nat) (m : OpeningMemory s words
 theorem initEntryMem (profile : LinkProfile) (s : State) (words : Nat) :
     (initEntry profile s words).mem = (copied s words).mem := rfl
 
+private theorem copy_away (s : State) (words : Nat) (m : OpeningMemory s words) (p : BitVec 64)
+    (away : ¬(regionSlice (openingFrame s) 984 (8 * words)).Contains p) :
+    (copied s words).mem.cells p = (described s).mem.cells p := by
+  have frameValid := stackRegion_valid _ _ m.space
+  have within : 984 + 8 * words ≤ (openingFrame s).bytes := by
+    change 984 + 8 * words ≤ 1088
+    rcases m.length with rfl | rfl <;> decide
+  rw [copy_memory s words m]
+  apply writeWords_outside
+  rw [descriptor_in_frame, BitVec.add_assoc]
+  exact caller_outside_delta (regionSlice (openingFrame s) 984 (8 * words))
+    (regionSlice_valid _ _ _ frameValid within) p away
+
 theorem copied_outside (s : State) (words : Nat) (m : OpeningMemory s words)
     (p : BitVec 64) (away : ¬(openingFrame s).Contains p) :
     (copied s words).mem.cells p = s.mem.cells p := by
@@ -75,12 +95,20 @@ theorem copied_outside (s : State) (words : Nat) (m : OpeningMemory s words)
   have within : 984 + 8 * words ≤ (openingFrame s).bytes := by
     change 984 + 8 * words ≤ 1088
     rcases m.length with rfl | rfl <;> decide
-  rw [copy_memory s words m]
-  apply Eq.trans (writeWords_outside _ _ _ _ _ ?_) (header_outside s words m p away)
-  rw [descriptor_in_frame, BitVec.add_assoc]
-  exact caller_outside_delta (regionSlice (openingFrame s) 984 (8 * words))
-    (regionSlice_valid _ _ _ frameValid within) p
-    (fun hit => away (regionSlice_inside _ _ _ frameValid within p hit))
+  exact (copy_away s words m p (fun hit =>
+    away (regionSlice_inside _ _ _ frameValid within p hit))).trans (header_outside s words m p away)
+
+def savedExtent (s : State) := regionSlice (openingFrame s) 1056 32
+
+theorem copied_saved (s : State) (words : Nat) (m : OpeningMemory s words)
+    (p : BitVec 64) (inside : (savedExtent s).Contains p) :
+    (copied s words).mem.cells p = (savedMemory s).cells p := by
+  have v := stackRegion_valid _ _ m.space
+  have fits : 984 + 8 * words ≤ 1056 := by rcases m.length with rfl | rfl <;> decide
+  exact (copy_away s words m p (fun hit => Crypto.HMACSHA256.regionSlices_disjoint _
+    984 (8 * words) 1056 32 v fits (by decide : 1056 + 32 ≤ 1088) p ⟨hit, inside⟩)).trans
+    (header_away s words m p (fun hit => Crypto.HMACSHA256.regionSlices_disjoint _
+      960 24 1056 32 v (by decide) (by decide : 1056 + 32 ≤ 1088) p ⟨hit, inside⟩))
 
 private theorem copy_header_word (s : State) (words : Nat) (m : OpeningMemory s words)
     (i : Nat) (fit : i < 3) :

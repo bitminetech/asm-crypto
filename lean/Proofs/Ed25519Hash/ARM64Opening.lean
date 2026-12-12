@@ -1,6 +1,6 @@
 import Proofs.Ed25519Hash.ARM64PrefixReplay
 import Proofs.Ed25519Hash.ARM64Frame
-import Proofs.Ed25519Hash.ARM64Calls
+import Proofs.Ed25519Hash.ARM64RegisterFrame
 
 namespace Crypto.Ed25519.Hash.ARM64
 
@@ -29,6 +29,7 @@ structure InitEntryView (profile : LinkProfile) (base : BitVec 64) (s out : Stat
   message : out.readReg64 .x20 = s.readReg64 .x2
   digest : out.readReg64 .x19 = s.readReg64 .x3
   live : out.status = .Running
+  unspilled : Unspilled s out
 
 private theorem local_to_linked {code : List Instr}
     (okay : code.all Crypto.Poly1305.ARM64.localInstruction = true) :
@@ -91,6 +92,8 @@ theorem opening (profile : LinkProfile) (base : BitVec 64) (s : State) (words : 
     · exact (show (initEntry profile s words).readReg64 .x19 = (copied s words).readReg64 .x19 from rfl).trans
         (copyShape.output.trans (headerShape.2.2.2.2.2.2.1.trans enterShape.2.2.2.2.2.2.2))
     · exact branch.2.2.1.trans argsLive
+    · exact ((enter_unspilled s).trans (header_unspilled (entered s))).trans
+        ((copy_unspilled (described s) words).trans (handoff_unspilled .init profile (copied s words)))
   · have a := saveRun.event_count
     have b := headerRun.event_count
     have c := argsRun.event_count
