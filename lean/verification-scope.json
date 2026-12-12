@@ -14480,6 +14480,184 @@
     "checked_targets_evidence": "build/verification/checked-equal-kzg-roots-of-unity.json",
     "expected_statement": "tests/runner/lean/ExpectedKzgRootsOfUnity.lean"
   },
+  "kzg_domain_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.ARM64.kzg_domain.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.X86_64.kzg_domain.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.RISCV64.kzg_domain.equal"
+        }
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.ARM64.kzg_domain.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.X86_64.kzg_domain.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.ARM64.kzg_domain.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.X86_64.kzg_domain.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.ARM64.kzg_domain.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.X86_64.kzg_domain.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.ARM64.kzg_domain.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.X86_64.kzg_domain.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.ARM64.kzg_domain.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_domain"
+        ],
+        "statement_modules": {
+          "crypto_kzg_domain": "lean/Proofs/KzgDomain/Qualified/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_domain": "Crypto.Kzg.Domain.Qualified.X86_64.kzg_domain.equal"
+        }
+      }
+    },
+    "reference": {
+      "repository": "https://github.com/ethereum/EthLib",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "entry": "EthLib.Cryptography.Kzg.rootsOfUnityBrp",
+      "order": 4096,
+      "modules": [
+        "lean/Reference/KzgDomain.lean",
+        "lean/Proofs/KzgDomain/Qualified/EthLib.lean"
+      ]
+    },
+    "image": "lean/Models/KzgDomainQualifiedImage.lean",
+    "artifact_check": "tests/runner/check_kzg_domain_linked_images.py",
+    "runtime_binding": "The linked wrapper derives each child call from the actual order and stride buffers, with order 4096 and stride 32. It returns full-width zero and writes every canonical Montgomery result. Writable stack below entry is 464 ARM64 bytes, 392 x86-64 bytes plus an incoming readable return slot, or 592 RV64 bytes. RV64 binds the executable two-byte fetch suffixes.",
+    "expected_manifest_variable": "KZG_DOMAIN_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "KZG_DOMAIN_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-domain.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgDomain.lean"
+  },
   "kzg_shift_vals_equal": {
     "proof_id": "equal",
     "targets": {

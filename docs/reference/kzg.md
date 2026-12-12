@@ -1613,10 +1613,10 @@ The output, argument address, linked addresses, stack placement and return linka
 
 ### ABI
 
-- Role is L0.
-- The object-local symbol is `crypto_kzg_domain`.
-- The convention is the shared core ABI for each ISA.
-- The only argument is the output pointer `domain`.
+- Role: L0.
+- Symbol: `crypto_kzg_domain`, local to the BLS12-381 object.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `domain`.
 
 ### Reference
 
@@ -1628,6 +1628,12 @@ The output, argument address, linked addresses, stack placement and return linka
 - The [Lean vector generator](../../tests/runner/lean/KzgDomainExpectedVectors.lean) writes the complete upstream table. Its SHA-256 is `2b8bde3b16d8ee05b045e7f764dd3315208bd5dc96c2f4762de4e1ce428bcb1b`.
 - The [direct ABI test](../../tests/runner/test_kzg_domain_native.py) checks each linked Linux profile with guard pages and two initial fills.
 
+
+
+### Proofs
+
+- [ARM64](../../lean/Proofs/KzgDomain/Qualified/ARMEqual.lean), [x86-64 baseline and SHA](../../lean/Proofs/KzgDomain/Qualified/X86Equal.lean), and [RV64 Sail](../../lean/Proofs/KzgDomain/Qualified/RISCVEqual.lean) verify the linked wrapper and both child calls.
+- [Typed claim](../../tests/runner/lean/ExpectedKzgDomain.lean) and [linked image checks](../../tests/runner/check_kzg_domain_linked_images.py) bind the claim to thirteen build profiles.
 
 ## Function `crypto_kzg_evaluate`
 

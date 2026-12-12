@@ -3418,6 +3418,50 @@ jobs:
           name: kzg-fr-neg-equal-checked
           path: checked/checked-equal-kzg-fr-neg.json
 
+      - name: Validate KZG domain on the thirteen linked profiles
+        if: >-
+          matrix.shard == 0 &&
+          ((vars.KZG_DOMAIN_EXPECTED_MANIFEST_B64 != '' || vars.KZG_DOMAIN_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-domain-proofs')))
+        env:
+          EXPECTED_MANIFEST_B64: ${{ vars.KZG_DOMAIN_EXPECTED_MANIFEST_B64 }}
+          EXPECTED_MANIFEST_SHA256: ${{ vars.KZG_DOMAIN_EXPECTED_MANIFEST_SHA256 }}
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 lld-18 qemu-user gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+          chmod +x build/linux-*/runner*
+          python3 -I trusted/tests/runner/test_kzg_domain_native.py --build build \
+            --expected proof-downloads/kzg-domain-proof-checks/kzg-domain-montgomery.bin --vectors current-vectors \
+            > "$RUNNER_TEMP/kzg-domain-native.log"
+          cmp "$RUNNER_TEMP/kzg-domain-native.log" proof-downloads/kzg-domain-proof-checks/kzg-domain-native.log
+          python3 -I trusted/tests/runner/read_equal_manifest.py "$RUNNER_TEMP/kzg-domain-expected.json"
+          python3 -I trusted/tests/runner/hmac_equal.py verify --kzg-domain \
+            --candidate candidate --evidence proof-downloads/kzg-domain-proof-checks --build build \
+            --trusted-manifest "$RUNNER_TEMP/kzg-domain-expected.json" \
+            --trusted-sha256 "$EXPECTED_MANIFEST_SHA256" \
+            --output checked/checked-equal-kzg-domain.json
+      - name: Publish KZG domain technical receipt
+        if: >-
+          matrix.shard == 0 &&
+          ((vars.KZG_DOMAIN_EXPECTED_MANIFEST_B64 != '' || vars.KZG_DOMAIN_EXPECTED_MANIFEST_SHA256 != '') && (steps.candidate.outputs.partial != 'true' || contains(fromJSON(steps.candidate.outputs.successful_jobs), 'kzg-domain-proofs')))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kzg-domain-equal-checked
+          path: checked/checked-equal-kzg-domain.json
+      - name: Record the producer verified by this shard
+        env:
+          PRODUCER_SHA: ${{ steps.candidate.outputs.sha }}
+          PRODUCER_RUN: ${{ steps.candidate.outputs.run_id }}
+        run: |
+          mkdir -p "$VERIFIED_REPLAY_DIR"
+          printf '%s\n%s\n' "$PRODUCER_SHA" "$PRODUCER_RUN" > "$VERIFIED_REPLAY_DIR/producer"
+      - name: Publish the shard's verified Lean check inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: verified-lean-shard-${{ matrix.shard }}
+          path: verified-replays/
+          if-no-files-found: error
+          overwrite: true
+
       - name: Validate KZG bit reversal on the thirteen linked profiles
         if: >-
           matrix.shard == 0 &&

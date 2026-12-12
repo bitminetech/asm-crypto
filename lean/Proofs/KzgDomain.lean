@@ -1,3 +1,3 @@
-import Proofs.KzgDomain.ARMEqual
-import Proofs.KzgDomain.X86Equal
-import Proofs.KzgDomain.RISCVEqual
+import Proofs.KzgDomain.Qualified.ARMEqual
+import Proofs.KzgDomain.Qualified.X86Equal
+import Proofs.KzgDomain.Qualified.RISCVEqual

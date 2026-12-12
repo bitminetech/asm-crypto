@@ -94,7 +94,7 @@ def SailExecution {base : Addr} (c : Call base) (env : Environment base c.cpu)
       before.length mStart start roots mRoot mid ∧
     SailWrapper env.schedule (before.length + roots.length) mRoot mid prepare mCall entry ∧
     (∃ (borrow : BorrowScope) (subset : ∀ p, borrow.protected p → (scope base c.cpu).protected p),
-    BitSail (narrow env.schedule subset)
+    borrow = reverseScope base c.cpu ∧ BitSail (narrow env.schedule subset)
       (before.length + roots.length + prepare.length) mCall entry reverse mBit swapped) ∧
     SailWrapper env.schedule (before.length + roots.length + prepare.length + reverse.length)
       mBit swapped finish mFinish out ∧
@@ -105,7 +105,7 @@ theorem Scheduled.positive {base : Addr} {c : Call base} {env : Environment base
     SailExecution c env trace out := by
   cases run with
   | phases first root second bit last =>
-    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, first.ran, root.ran, second.ran, ⟨_, _, bit.ran⟩, last.ran,
+    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, first.ran, root.ran, second.ran, ⟨_, _, second.reversal_scope first root, bit.ran⟩, last.ran,
       last.alive, first.stable.trans (root.stable.trans (second.system.trans (bit.system.trans last.system)))⟩
 
 private theorem observations_length (ops : List Crypto.X25519.Invert.RISCV64.Op) (s : CPU) :

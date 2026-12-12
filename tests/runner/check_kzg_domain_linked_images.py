@@ -27,7 +27,6 @@ LAYOUT = {
 }
 
 
-
 # (instruction offset, first integer ABI register encoding)
 POOLS = {
     "arm64": ((0x24, 0), (0x30, 1), (0x34, 2)),
@@ -134,7 +133,10 @@ def linked(executable, os_name, isa, nm, objdump, roots_image, bit_image):
         displacements.append(address - entry)
     pools = tuple(address - entry for address in pool_data(code, entry, isa, read))
     suffix = read(entry + size, 2) if isa == "riscv64" else b""
+    if isa == "riscv64":
+        require(suffix == bytes.fromhex("5571"), f"{executable}: domain return fetch suffix differs")
     return code, (chunks(executable, entry, code, isa, objdump), *displacements, pools, suffix)
+
 
 def image_source(models):
     output = ["namespace Crypto.Kzg.Domain.Qualified"]
