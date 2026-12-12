@@ -90,4 +90,85 @@ theorem callPlacement {profile base root current auth} (layout : Layout profile 
     have held := stackByte layout (depth := 256) (j := j) (by decide) (by omega)
     exact ⟨layout.canonical _ (.inr (.inl held)), .inl held, layout.writeStack _ held⟩
 
+theorem Scheduled.widen {profile base source target sc} {env : Environment sc} {tick s events out}
+    (ran : Scheduled profile base source env tick s events out)
+    (read : ∀ p, source.readable p → target.readable p)
+    (write : ∀ p, source.writable p → target.writable p)
+    (exec : ∀ p, source.executable p → target.executable p) :
+    Scheduled profile base target env tick s events out := by
+  induction ran with
+  | nil => exact .nil _ _
+  | step fetched form allowed owned rest ih =>
+    refine .step fetched form ⟨fun p h => ⟨(allowed.1 p h).1, exec _ (allowed.1 p h).2⟩, ?_⟩ owned ih
+    intro a seen p hit
+    have permitted := allowed.2 a seen p hit
+    refine ⟨permitted.1, ?_⟩
+    by_cases h : a.write = true
+    · simpa only [if_pos h] using write _ (by simpa only [if_pos h] using permitted.2)
+    · simpa only [if_neg h] using read _ (by simpa only [if_neg h] using permitted.2)
+
+theorem CallerReplay.runInCaller {profile base root auth s events out}
+    (path : CallerReplay base (wrapperAuthority profile base root auth) s events out)
+    (text : WrapperText base s auth)
+    (env : Environment (scope profile base root)) (tick : Nat) :
+    ∃ final, Scheduled profile base auth env tick s events final ∧
+      final.rip = out.rip ∧ final.regs = out.regs ∧ final.ms = out.ms ∧
+      KeepsBorrowed (scope profile base root) out.mem.read final.mem.read := by
+  have code (j : Nat) (bound : j < byteLength entryImage) :
+      (scope profile base root).protected (base + BitVec.ofNat 64 j) :=
+    .inl (.inl (caller_region_contains_offset (wrapperRegion base) text.valid j bound))
+  obtain ⟨memory, ran, kept⟩ := path.schedule (profile := profile) wrapperRights code env tick s.mem (KeepsBorrowed.refl _ _)
+  have original : ({s with mem := s.mem} : Cpu) = s := by cases s; rfl
+  rw [original] at ran
+  exact ⟨_, ran.widen (fun _ h => h.2) (fun _ h => h.2) (fun _ h => h.2), rfl, rfl, rfl, kept⟩
+
+theorem Scheduled.owns {profile base auth sc} {env : Environment sc} {tick s events out}
+    (ran : Scheduled profile base auth env tick s events out) :
+    ∀ e ∈ events, CallAccess sc (ReportedAccess e.1 e.2.1 e.2.2) := by
+  induction ran with
+  | nil => simp
+  | step fetched form allowed owned rest ih =>
+    intro e found
+    obtain rfl | h := List.mem_cons.mp found
+    · exact owned
+    · exact ih e h
+
+theorem Scheduled.keepsShared {profile base auth root} {env : Environment (scope profile base root)}
+    {tick s events out} (ran : Scheduled profile base auth env tick s events out)
+    (layout : Layout profile base root auth) {p : Val} (held : (scope profile base root).shared p) :
+    out.mem.read p = s.mem.read p :=
+  ran.keepsCells p (.inl held) (fun e h wrote => layout.separate p held ((ran.owns e h).2.1 p wrote))
+
+theorem WrapperText.advance {profile base auth root} {env : Environment (scope profile base root)}
+    {tick s events out} (text : WrapperText base s auth)
+    (ran : Scheduled profile base auth env tick s events out)
+    (layout : Layout profile base root auth) : WrapperText base out auth := by
+  refine ⟨text.valid, ?_, text.exec⟩
+  intro j h
+  exact (congrArg UInt8.ofBitVec (ran.keepsShared layout (.inl
+    (caller_region_contains_offset (wrapperRegion base) text.valid j h)))).trans (text.loaded j h)
+
+theorem WrapperText.scalarReplay {profile base root current auth} (layout : Layout profile base root auth)
+    (text : WrapperText base current auth) {off : Nat} {code : List Instr}
+    (atPC : current.rip = base + BitVec.ofNat 64 off)
+    (checked : checkedFragment decode entryImage off code = true)
+    (data : observedDataGrants (wrapperAuthority profile base root auth) code current)
+    (alive : (Crypto.ChaCha20.X86_64.execute code current).ms = none) :
+    ∃ events, CallerReplay base (wrapperAuthority profile base root auth) current events
+      (Crypto.ChaCha20.X86_64.execute code current) := by
+  have placement := fragmentPlacement_fromText checked atPC text.loaded (wrapperCode layout text) data alive
+  obtain ⟨_, events, ran⟩ := MachineSeedPath.fragment placement
+  exact ⟨events, CallerReplay.scalar ran⟩
+
+theorem WrapperText.expandNop {profile base root current auth} (layout : Layout profile base root auth)
+    (text : WrapperText base current auth) (pc : current.rip = base + 20#64) (live : current.ms = none) :
+    CallerReplay base (wrapperAuthority profile base root auth) current [(current.rip, nop, [])]
+      {current with rip := current.rip + 3#64} := by
+  apply CallerReplay.expandNop pc text.loaded live
+  refine ⟨?_, by simp⟩
+  rintro p ⟨j, fit, rfl⟩
+  change j < 3 at fit
+  rw [pc, BitVec.add_assoc, ← show BitVec.ofNat 64 20 = 20#64 from rfl, ← BitVec.ofNat_add]
+  exact (wrapperCode layout text).code _ (by change 20 + j < 89; omega)
+
 end Crypto.Ed25519.PublicKey.X86_64.Qualified
