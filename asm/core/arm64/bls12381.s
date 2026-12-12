@@ -2323,10 +2323,10 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_fp
     LEAVE   0
 END_FUNCTION crypto_bls_fp2_mul_fp
 
-/* crypto_bls_fp2_mul_nr(result, a): a (1 + u) = (a0 - a1, a0 + a1) (Fp2.mulByOnePlusI). result may be a. */
+/* crypto_bls_fp2_mul_nr_compat(result, a): a (1 + u) = (a0 - a1, a0 + a1) (Fp2.mulByOnePlusI). result may be a. */
 .set MN_T, 0
 .set MN_SIZE, 48
-LOCAL_FUNCTION crypto_bls_fp2_mul_nr
+LOCAL_FUNCTION crypto_bls_fp2_mul_nr_compat
     ENTER   0, MN_SIZE
     mov     x19, x0
     mov     x20, x1
@@ -2334,7 +2334,7 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_nr
     FADD    x19, 48, x20, 0, x20, 48
     COPY    x19, 0, sp, MN_T, 48
     LEAVE   0, MN_SIZE
-END_FUNCTION crypto_bls_fp2_mul_nr
+END_FUNCTION crypto_bls_fp2_mul_nr_compat
 
 /*
  * crypto_bls_fp2_inverse(a, result) -> CRYPTO_OK: (a0 / n, -a1 / n), n = a0^2 + a1^2
@@ -3707,7 +3707,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
 /* ---------------------------------------------------------------- Fp6 (Fp6.lean) */
 
 .macro F2NR ra, oa, rb, ob
-    C2      crypto_bls_fp2_mul_nr, \ra, \oa, \rb, \ob
+    C2      crypto_bls_fp2_mul_nr_compat, \ra, \oa, \rb, \ob
 .endm
 .macro F6MUL ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp6_mul, \ra, \oa, \rb, \ob, \rc, \oc
@@ -3783,7 +3783,7 @@ LOCAL_FUNCTION crypto_bls_fp6_mul
     F2MUL   sp, M6_C1, sp, M6_S, sp, M6_U
     F2SUB   sp, M6_C1, sp, M6_C1, sp, M6_T0
     F2SUB   sp, M6_C1, sp, M6_C1, sp, M6_T1
-    F2NR    sp, M6_U, sp, M6_T2
+    C2      crypto_bls_fp2_mul_nr, sp, M6_T2, sp, M6_U
     F2ADD   sp, M6_C1, sp, M6_C1, sp, M6_U
     F2ADD   sp, M6_S, x20, 0, x20, 192      /* c2 */
     F2ADD   sp, M6_U, x21, 0, x21, 192
@@ -8422,3 +8422,33 @@ LOCAL_FUNCTION crypto_bls_fp2_sub
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp2_sub
+
+    .p2align 3
+/* crypto_bls_fp2_mul_nr(a, result): multiply by 1 + u into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_mul_nr
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 48
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 48
+    UNWIND_END_PROLOGUE
+    mov     x19, x0
+    mov     x21, x1
+    add     x20, x0, #48
+    mov     x1, x20
+    mov     x2, x21
+    bl      crypto_bls_fp_sub_standard
+    C3      crypto_bls_fp_add_standard, x19, 0, x20, 0, x21, 48
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_mul_nr

@@ -1,0 +1,3 @@
+import Proofs.BlsFp2MulNrStandard.ARMEqual
+import Proofs.BlsFp2MulNrStandard.X86Equal
+import Proofs.BlsFp2MulNrStandard.RISCVEqual

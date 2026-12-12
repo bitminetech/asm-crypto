@@ -13,7 +13,7 @@ import check_bls_fp6_neg_linked_images as linked
 from check_arm64_artifacts import require
 
 BINDER = linked.BINDER
-LEAF = "crypto_bls_fp2_mul_nr"
+LEAF = "crypto_bls_fp2_mul_nr_compat"
 MODEL = "lean/Models/BlsFp2MulNrImage.lean"
 SIZES = {"arm64": 136, "x86_64": 160, "riscv64": 112}
 CALLEES = (sub, add)

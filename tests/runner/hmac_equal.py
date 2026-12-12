@@ -1437,14 +1437,27 @@ BLS_FP12_CONJUGATE = BlsNegProfilesProof(
 
 
 def check_bls_fp2_mul_nr_artifacts(build, nm, root):
-    from check_bls_fp2_mul_nr_linked_images import check
+    from check_bls_fp2_mul_nr_standard_linked_images import check
     return check(build, nm, root)
 
 
-BLS_FP2_MUL_NR = Proof(
-    "bls-fp2-mul-nr", "BlsFp2MulNr", "docs/reference/bls12-381.md",
+class BlsFp2MulNrProof(BlsNegProfilesProof):
+    @property
+    def claims(self):
+        claims = super().claims
+        for target, (isa, _) in self.targets.items():
+            if isa == "X86_64":
+                entry = "crypto_bls_fp2_mul_nr"
+                theorem = "Crypto.BlsFp2MulNrStandard.X86_64.bls_fp2_mul_nr"
+                claims[target]["theorems"] = {entry: f"{theorem}.baseline"}
+                claims[target + "-sha"]["theorems"] = {entry: f"{theorem}.accelerated"}
+        return claims
+
+
+BLS_FP2_MUL_NR = BlsFp2MulNrProof(
+    "bls-fp2-mul-nr", "BlsFp2MulNrStandard", "docs/reference/bls12-381.md",
     ("crypto_bls_fp2_mul_nr",), check_bls_fp2_mul_nr_artifacts, KECCAK.targets,
-    module="BlsFp2MulNrEqual", review_name="bls-fp2-mul-nr",
+    module="BlsFp2MulNrStandardEqual", review_name="bls-fp2-mul-nr",
     result_functions=BLS_FP_NEG.result_functions,
 )
 
@@ -2746,6 +2759,8 @@ def expected_statement(proof=HMAC):
         return (ROOT / "tests/runner/lean/ExpectedBlsKeyValidatePoint.lean").read_text()
     if proof.name == "bls-g2-neg":
         return (ROOT / "tests/runner/lean/ExpectedBlsG2Neg.lean").read_text()
+    if proof.name == "bls-fp2-mul-nr":
+        return (ROOT / "tests/runner/lean/ExpectedBlsFp2MulNrStandard.lean").read_text()
     if proof.name == "bls-fp2-sub":
         return (ROOT / "tests/runner/lean/ExpectedBlsFp2SubStandard.lean").read_text()
     if proof.name == "bls-fp2-add":
@@ -3550,7 +3565,7 @@ def manifest(root, proof=HMAC):
         "lean_dependencies": json.loads((root / "lake-manifest.json").read_text()),
         "standard_commit": scope["standard"]["commit"],
         **({"ethlib": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
-           if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "bls-key-validate-point", "bls-fp2-sub"} else {}),
+           if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-domain", "sha512-update", "bls-key-validate-point", "bls-fp2-sub", "bls-fp2-mul-nr"} else {}),
         **({"rfc8032": scope[proof.name.replace("-", "_") + "_equal"]["reference"]}
            if proof.name in {"ed25519-fe-mul", "ed25519-fe-pow", "ed25519-point-encode", "ed25519-point-double", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-expand", "ed25519-public-key", "ed25519-hash", "ed25519-scalar-reduce"} else {}),
     }
@@ -4639,7 +4654,7 @@ def main():
             identity = proof.name.replace("-", "_") if proof.module == "Curve25519Sub" else proof.module or proof.namespace
             expected = output / f"ExternallyPinnedExpected{identity}.lean"
             expected.write_text(selected["expected_statement"])
-            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-key-validate-point", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"} else []
+            lean_options = ["--tstack=400000"] if proof.name in {"bls-g1-in-subgroup", "bls-g1-decode", "bls-key-validate-point", "bls-g1-uncompress", "bls-g1-affine", "bls-g1-compress", "bls-fp2-add", "bls-fp2-sub", "bls-fp2-mul-nr", "bls-fp2-neg", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key", "ed25519-hash", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-blob-to-poly", "kzg-bit-reversal", "kzg-domain"} else []
             subprocess.run(["lake", "env", "lean", *lean_options, expected], cwd=ROOT, check=True)
             support = json.loads((output / proof.support).read_text())
             if proof.name == "bls-key-validate-point" and support != json.loads(raw_json(evidence(ROOT, build, output, proof))):

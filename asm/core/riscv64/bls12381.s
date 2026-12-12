@@ -1214,10 +1214,10 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_fp
     LEAVE   0
 END_FUNCTION crypto_bls_fp2_mul_fp
 
-/* crypto_bls_fp2_mul_nr(result, a): a (1 + u) = (a0 - a1, a0 + a1) (Fp2.mulByOnePlusI). result may be a. */
+/* crypto_bls_fp2_mul_nr_compat(result, a): a (1 + u) = (a0 - a1, a0 + a1) (Fp2.mulByOnePlusI). result may be a. */
 .set MN_T, 0
 .set MN_SIZE, 48
-LOCAL_FUNCTION crypto_bls_fp2_mul_nr
+LOCAL_FUNCTION crypto_bls_fp2_mul_nr_compat
     ENTER   MN_SIZE
     mv      s1, a0
     mv      s2, a1
@@ -1225,7 +1225,7 @@ LOCAL_FUNCTION crypto_bls_fp2_mul_nr
     FADD    s1, 48, s2, 0, s2, 48
     COPY    s1, 0, sp, MN_T, 48
     LEAVE   MN_SIZE
-END_FUNCTION crypto_bls_fp2_mul_nr
+END_FUNCTION crypto_bls_fp2_mul_nr_compat
 
 /*
  * crypto_bls_fp2_inverse(a, result) -> CRYPTO_OK: (a0 / n, -a1 / n), n = a0^2 + a1^2
@@ -2656,7 +2656,7 @@ END_FUNCTION crypto_bls_eth_aggregate_pubkeys
 /* ---------------------------------------------------------------- Fp6 (Fp6.lean) */
 
 .macro F2NR ra, oa, rb, ob
-    C2      crypto_bls_fp2_mul_nr, \ra, \oa, \rb, \ob
+    C2      crypto_bls_fp2_mul_nr_compat, \ra, \oa, \rb, \ob
 .endm
 .macro F6MUL ra, oa, rb, ob, rc, oc
     C3      crypto_bls_fp6_mul, \ra, \oa, \rb, \ob, \rc, \oc
@@ -2732,7 +2732,7 @@ LOCAL_FUNCTION crypto_bls_fp6_mul
     F2MUL   sp, M6_C1, sp, M6_S, sp, M6_U
     F2SUB   sp, M6_C1, sp, M6_C1, sp, M6_T0
     F2SUB   sp, M6_C1, sp, M6_C1, sp, M6_T1
-    F2NR    sp, M6_U, sp, M6_T2
+    C2      crypto_bls_fp2_mul_nr, sp, M6_T2, sp, M6_U
     F2ADD   sp, M6_C1, sp, M6_C1, sp, M6_U
     F2ADD   sp, M6_S, s2, 0, s2, 192        # c2
     F2ADD   sp, M6_U, s3, 0, s3, 192
@@ -7651,5 +7651,43 @@ LOCAL_FUNCTION crypto_bls_fp2_sub
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp2_sub
+    /* Upper halfword for Sail's four-byte fetch at the compressed RET. */
+    .2byte  0x0001
+
+    .p2align 3
+/* crypto_bls_fp2_mul_nr(a, result): multiply by 1 + u into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_mul_nr
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    UNWIND_END_PROLOGUE
+    mv      s1, a0
+    mv      s3, a1
+    addi    s2, a0, 48
+    mv      a1, s2
+    mv      a2, s3
+    call    crypto_bls_fp_sub_standard
+    C3      crypto_bls_fp_add_standard, s1, 0, s2, 0, s3, 48
+    UNWIND_BEGIN_EPILOGUE
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_mul_nr
     /* Upper halfword for Sail's four-byte fetch at the compressed RET. */
     .2byte  0x0001
