@@ -6430,7 +6430,8 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 .Lkzg_order_8192:
     .quad 8192
 
-    .org    0xc4f8
+    /* Keep the linked constant pool fixed after call relaxation. */
+    .org    0xc518
 
 /* ---------------------------------------------------------------- Constants */
 

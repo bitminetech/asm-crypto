@@ -3367,9 +3367,9 @@ def fresh_sha512_stream_audit(root, selected_statement, proof, *, replay):
                         checks["ethlib_axiom_audit"][0]], cwd=root, check=True)
 
 
-def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof):
+def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof, native_evidence=None):
     """Re-elaborate the selected statement and replay each audited root."""
-    stem = proof.module
+    stem = "KzgBitReversal" if proof.name == "kzg-bit-reversal" else proof.module
     if reported.get("replay_origin") is not None:
         raise ValueError("KZG scalar proofs require fresh replay")
     suite = ROOT / "tests/runner/lean"
@@ -3389,7 +3389,7 @@ def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof):
         for label, source in (("typed", statement), ("vectors", vectors)):
             with (output / f"{proof.name}-{label}.log").open("w", encoding="utf-8") as log:
                 subprocess.run([*lean, source], cwd=root, stdout=log, check=True)
-        if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity"}:
+        if proof.name in {"kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-bit-reversal"}:
             artifacts = proof.check_artifacts(build, "llvm-nm", root)
             (output / f"{proof.name}-artifacts.json").write_bytes(raw_json(artifacts))
         audit = output / f"{proof.name}-axioms.log"
@@ -3399,6 +3399,8 @@ def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof):
             if proof.name == "kzg-fr-inverse":
                 modules = (("ARM64", "ARMQualified"), ("X86_64", "X86Qualified"),
                            ("RISCV64", "RISCVQualified"))
+            elif proof.name == "kzg-bit-reversal":
+                modules = (("ARM64", "ARM64Equal"), ("X86_64", "X86Equal"), ("RISCV64", "RISCV64Equal"))
             elif proof.name == "kzg-roots-of-unity":
                 modules = (("ARM64", "Qualified.ARMEqual"), ("X86_64", "Qualified.X86Equal"),
                            ("RISCV64", "Qualified.RISCVEqual"))
@@ -3409,6 +3411,15 @@ def fresh_kzg_scalar_replay(root, build, selected_statement, reported, proof):
                 claim, = (name for name in proof.theorems if isa in name.split("."))
                 subprocess.run([*lean, "--run", suite / "ReplayEqual.lean",
                                 f"Proofs.{stem}.{module}", claim],
+                               cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
+        if proof.name == "kzg-bit-reversal":
+            prefix = output / "kzg-bit-reversal"
+            (output / f"{prefix.name}-native.log").write_bytes((native_evidence / f"{prefix.name}-native.log").read_bytes())
+            with (output / f"{prefix.name}-bridge-axioms.log").open("w", encoding="utf-8") as log:
+                subprocess.run([*lean, suite / "CheckKzgBitReversalBridge.lean"], cwd=root, stdout=log, check=True)
+            with (output / f"{prefix.name}-bridge-kernel.log").open("w", encoding="utf-8") as log:
+                subprocess.run([*lean, "--run", suite / "ReplayEqual.lean", "Proofs.KzgBitReversal.EthLib",
+                                *KZG_BIT_REVERSAL_BRIDGE],
                                cwd=root, stdout=log, stderr=subprocess.STDOUT, check=True)
         if evidence(root, build, output, proof) != reported:
             raise ValueError("KZG scalar supporting evidence differs from independent fresh checks")
@@ -4110,8 +4121,8 @@ def main():
             index = json.loads(Path(os.environ["VERIFIED_REPLAY_INDEX"]).read_bytes())
         elif proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-bit-reversal", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "keccak-256", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key"} and support != evidence(root, args.build, args.evidence, proof):
             raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
-        if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity"}:
-            fresh_kzg_scalar_replay(root, args.build, selected["expected_statement"], support, proof)
+        if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-bit-reversal"}:
+            fresh_kzg_scalar_replay(root, args.build, selected["expected_statement"], support, proof, args.evidence)
         if proof.name in {"sha512-update", "sha512-one-shot"}:
             fresh_sha512_stream_audit(root, selected["expected_statement"], proof, replay=True)
         if proof.name == "ed25519-expand":
@@ -4181,8 +4192,8 @@ def main():
             support = json.loads((output / proof.support).read_text())
             if proof.name in {"sha512-init", "kzg-fr-add", "kzg-fr-sub", "kzg-fr-mul", "kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-bit-reversal", "sha512-blocks", "sha512-final", "sha512-update", "sha512-one-shot", "ed25519-expand", "x25519-add", "x25519-sub", "x25519-mul-a24", "x25519-mul", "x25519-invert", "x25519", "x25519-cswap", "ed25519-point-add", "ed25519-point-mul", "ed25519-point-decode", "ed25519-public-key"} and support != evidence(ROOT, build, output, proof):
                 raise ValueError(f"{proof.name} supporting evidence differs from the audit and replay logs")
-            if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity"}:
-                fresh_kzg_scalar_replay(ROOT, build, selected["expected_statement"], support, proof)
+            if proof.name in {"kzg-fr-canonical", "kzg-fr-to-bytes", "kzg-fr-from-bytes", "kzg-fr-from-u64", "kzg-fr-from-digest", "kzg-fr-pow", "kzg-fr-inverse", "kzg-roots-of-unity", "kzg-bit-reversal"}:
+                fresh_kzg_scalar_replay(ROOT, build, selected["expected_statement"], support, proof, output)
             if proof.name in {"sha512-update", "sha512-one-shot"}:
                 fresh_sha512_stream_audit(ROOT, selected["expected_statement"], proof, replay=False)
             if proof.name == "ed25519-expand":
