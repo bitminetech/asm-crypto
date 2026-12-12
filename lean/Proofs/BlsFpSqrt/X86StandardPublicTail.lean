@@ -1,3 +1,5 @@
+import Proofs.KzgFrInverse.X86CopySupport
+import Proofs.KzgFrInverse.X86ReturnSupport
 import Proofs.BlsFpSqrt.X86StandardPublicSquare
 namespace Crypto.BlsFpSqrt.X86_64.Standard
 open Crypto.BlsFpSqrt.X86_64 (compareWord compare_word xorRight accumulateWord repetitions scan compareTest reject compare_start compareStart compareSetup copySetup finish reported setStatus report copied copy_result)

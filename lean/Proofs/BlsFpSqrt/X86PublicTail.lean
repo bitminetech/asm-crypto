@@ -1,3 +1,5 @@
+import Proofs.KzgFrInverse.X86CopySupport
+import Proofs.KzgFrInverse.X86ReturnSupport
 import Proofs.BlsFpSqrt.X86PublicEntry
 import Proofs.BlsFpSqrt.X86Tail
 
