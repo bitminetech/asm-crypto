@@ -14312,10 +14312,10 @@
           "crypto_kzg_roots_of_unity"
         ],
         "statement_modules": {
-          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/ARMEqual.lean"
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.ARM64.kzg_roots_of_unity.equal"
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.ARM64.kzg_roots_of_unity.equal"
         }
       },
       "linux-x86_64": {
@@ -14324,10 +14324,10 @@
           "crypto_kzg_roots_of_unity"
         ],
         "statement_modules": {
-          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/X86Equal.lean"
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/X86Equal.lean"
         },
         "theorems": {
-          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.X86_64.kzg_roots_of_unity.equal"
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.X86_64.kzg_roots_of_unity.equal"
         }
       },
       "linux-riscv64": {
@@ -14336,10 +14336,10 @@
           "crypto_kzg_roots_of_unity"
         ],
         "statement_modules": {
-          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/RISCVEqual.lean"
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/RISCVEqual.lean"
         },
         "theorems": {
-          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.RISCV64.kzg_roots_of_unity.equal"
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.RISCV64.kzg_roots_of_unity.equal"
         }
       },
       "windows-arm64": {
@@ -14348,10 +14348,10 @@
           "crypto_kzg_roots_of_unity"
         ],
         "statement_modules": {
-          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/ARMEqual.lean"
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.ARM64.kzg_roots_of_unity.equal"
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.ARM64.kzg_roots_of_unity.equal"
         }
       },
       "windows-x86_64": {
@@ -14360,10 +14360,10 @@
           "crypto_kzg_roots_of_unity"
         ],
         "statement_modules": {
-          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/X86Equal.lean"
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/X86Equal.lean"
         },
         "theorems": {
-          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.X86_64.kzg_roots_of_unity.equal"
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.X86_64.kzg_roots_of_unity.equal"
         }
       },
       "macos-arm64": {
@@ -14372,10 +14372,10 @@
           "crypto_kzg_roots_of_unity"
         ],
         "statement_modules": {
-          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/ARMEqual.lean"
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/ARMEqual.lean"
         },
         "theorems": {
-          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.ARM64.kzg_roots_of_unity.equal"
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.ARM64.kzg_roots_of_unity.equal"
         }
       },
       "macos-x86_64": {
@@ -14384,26 +14384,100 @@
           "crypto_kzg_roots_of_unity"
         ],
         "statement_modules": {
-          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/X86Equal.lean"
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/X86Equal.lean"
         },
         "theorems": {
-          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.X86_64.kzg_roots_of_unity.equal"
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.X86_64.kzg_roots_of_unity.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.ARM64.kzg_roots_of_unity.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.X86_64.kzg_roots_of_unity.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.ARM64.kzg_roots_of_unity.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.X86_64.kzg_roots_of_unity.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.ARM64.kzg_roots_of_unity.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_roots_of_unity"
+        ],
+        "statement_modules": {
+          "crypto_kzg_roots_of_unity": "lean/Proofs/KzgRootsOfUnity/Qualified/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_roots_of_unity": "Crypto.Kzg.RootsOfUnity.Qualified.X86_64.kzg_roots_of_unity.equal"
         }
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.RootsOfUnity.reference",
+      "entry": "EthLib.Cryptography.Kzg.computeRootsOfUnity",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
       "modules": [
         "lean/Reference/KzgRootsOfUnity.lean"
       ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE/toLE"
+      "word_layout": "8-byte little-endian order and 32-byte canonical little-endian Montgomery Fr entries"
     },
-    "image": "lean/Models/KzgRootsOfUnityImage.lean",
+    "image": "lean/Models/KzgRootsOfUnityQualifiedImage.lean",
     "artifact_check": "tests/runner/check_kzg_roots_of_unity_linked_images.py",
-    "runtime_binding": "The loader binds the checked roots wrapper, FrFromU64, FrPow and FrMul code, their Montgomery constants and return sites. The power-of-two order in 2 through 2^32 is public. The table is read and written, with an independent stack footprint of 320 ARM64 bytes, 296 x86-64 writable bytes plus the incoming 8-byte return slot, or 432 RV64 bytes.",
+    "runtime_binding": "The loader binds the linked roots body, its qualified FromU64, FrPow and FrMul calls, constants, return linkage and eight production callers. The caller lends an 8-byte public power-of-two order from 2 through 2^32, its disjoint writable table and the complete scratch stack. The native call returns zero and canonical Montgomery encodings of the pinned EthLib table. Paired runs agree on instruction, address and cost observations.",
     "expected_manifest_variable": "KZG_ROOTS_OF_UNITY_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_ROOTS_OF_UNITY_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-roots-of-unity.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-roots-of-unity.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgRootsOfUnity.lean"
   },
   "kzg_domain_equal": {
     "proof_id": "equal",

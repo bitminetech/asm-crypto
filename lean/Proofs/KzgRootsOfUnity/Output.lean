@@ -84,4 +84,15 @@ theorem prefix_decodes {m : Arm64.Memory} {p : Address} {order : Nat}
   rw [prefix_reference complete i]
   exact decode_reference_at order i
 
+def TableContract (m : Arm64.Memory) (p : Address) (order : Nat) : Prop :=
+  ∀ i : Fin order,
+    let word := (readLimbs m (element p i.val).base).value
+    word < Crypto.Kzg.FrSub.modulus ∧
+    toLE 32 word = (reference order)[i.val]'(by rw [size_reference]; exact i.isLt) ∧
+    FrInverse.decode (toLE 32 word) = (computeRootsOfUnity order)[i.val]'(by simpa using i.isLt)
+
+theorem prefix_contract {m : Arm64.Memory} {p : Address} {order : Nat} (table : Prefix m p order order) :
+    TableContract m p order :=
+  fun i => ⟨prefix_canonical table i, prefix_reference table i, prefix_decodes table i⟩
+
 end Crypto.Kzg.RootsOfUnity

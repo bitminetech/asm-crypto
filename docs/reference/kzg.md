@@ -1198,7 +1198,8 @@ crypto_kzg_roots_of_unity(order, roots) -> status
 - Lend an eight-byte-aligned, readable and writable table of `32 * order` bytes.
 - Keep the table disjoint from the input, stack, linked code and constants.
 - Lend a readable and writable ABI-aligned stack disjoint from the input, linked code and constants.
-- On x86-64, supply a readable return slot.
+- Load the linked executable code and readable constants at the checked relative addresses, with the roots entry aligned to eight bytes on each ISA.
+- On ARM64, supply a running AArch64 core and a four-byte-aligned return address. On RISC-V, use RV64GC LP64D with the checked Sail RAM and system configuration and a two-byte-aligned return address. On x86-64, supply a running x86-64 core with canonical code and borrowed addresses, a readable return slot containing a canonical address, and the integer and SSE2 instructions used by the linked body.
 
 ### Function does
 
@@ -1217,7 +1218,7 @@ crypto_kzg_roots_of_unity(order, roots) -> status
 
 ### Confidentiality
 
-- The order, order buffer address, table address, stack placement and return linkage are public.
+- The order, order buffer address, table address, stack placement and return linkage are public. With those fixed, paired native executions have the same instruction and address observations and cost for the same public cost profile, including when the old table, stack contents and private register values differ.
 
 ### Limits
 
@@ -1236,7 +1237,9 @@ crypto_kzg_roots_of_unity(order, roots) -> status
 
 ### Proofs
 
-- The ARM64 serial theorem proves the complete output, full success status and stack restoration in the scoped memory model. [ARM64 serial statement](../../lean/Proofs/KzgRootsOfUnity/Qualified/ARMSerial.lean)
+- `equal` covers the linked ARM64, x86-64 and RISC-V profiles, including the six ARM64 and x86-64 SHA variants. It proves the full return status and ABI frame, scoped memory effects and paired observations. ARM64 includes the FPCR frame and RISC-V uses the imported Sail model. For every index, the written value is canonical, matches the reference Montgomery bytes and decodes to the corresponding EthLib root. [Typed statement](../../tests/runner/lean/ExpectedKzgRootsOfUnity.lean)
+
+- The event bounds for order `n` are `300 + ARM64 FrPow.stepBound + 227 * (n - 1)` on ARM64 and `initialBound + 1000 * (n - 1) + 20` on x86-64 and RISC-V. Their initial bounds are `130 + FrFromU64.stepBound + FrPow.stepBound` and `250 + FrFromU64.stepBound + FrPow.serialBound`, respectively. [ARM64](../../lean/Proofs/KzgRootsOfUnity/Qualified/ARMEqual.lean) · [x86-64](../../lean/Proofs/KzgRootsOfUnity/Qualified/X86Equal.lean) · [RISC-V](../../lean/Proofs/KzgRootsOfUnity/Qualified/RISCVEqual.lean)
 
 ## Function `crypto_kzg_bit_reversal`
 
@@ -2120,9 +2123,9 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |   |
-| ARM64 | ✅ | ✅ | ✅ |   |
-| RISC-V | ✅ |  |  |   |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_kzg_bit_reversal`
 

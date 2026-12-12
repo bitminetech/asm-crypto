@@ -1,3 +1,3 @@
-import Proofs.KzgRootsOfUnity.ARMEqual
-import Proofs.KzgRootsOfUnity.X86Equal
-import Proofs.KzgRootsOfUnity.RISCVEqual
+import Proofs.KzgRootsOfUnity.Qualified.ARMEqual
+import Proofs.KzgRootsOfUnity.Qualified.X86Equal
+import Proofs.KzgRootsOfUnity.Qualified.RISCVEqual

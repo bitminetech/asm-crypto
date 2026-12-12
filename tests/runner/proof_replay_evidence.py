@@ -461,6 +461,7 @@ RECIPES = {
     ),
     "kzg-roots-of-unity": (
         "Proofs.KzgRootsOfUnity",
+        "tests/runner/lean/ExpectedKzgRootsOfUnity.lean",
         "lean/Proofs/KzgRootsOfUnity/Vectors.lean",
         "tests/runner/lean/CheckKzgRootsOfUnity.lean",
     ),
