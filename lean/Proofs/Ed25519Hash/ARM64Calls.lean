@@ -1,12 +1,14 @@
 import Proofs.Ed25519Hash.ARM64Wrapper
-import Proofs.Ed25519PublicKey.ARM64LinkedCore
+import Proofs.Ed25519PublicKey.ARM64LinkedMemoryFrameCore
+import Proofs.Poly1305.ARM64MacTraceModel
 
 namespace Crypto.Ed25519.Hash.ARM64
 
 open Arm64 Crypto.Baseline
 open Crypto.ARM64.Imported (InstructionObservation instructionObservation loaded_fetch_of_fetch runDecoded addWithCarry64_add)
 open Crypto.Ed25519.PublicKey.ARM64 (LinkedReplay)
-open Crypto.Poly1305.ARM64 (decodeAt)
+open Crypto.Poly1305.ARM64 (decodeAt fragment_replay)
+open Crypto.HMACSHA256.ARM64 (decodedEvents)
 
 inductive HashCall where
   | init | prefix | message | final
@@ -121,5 +123,65 @@ theorem HashCall.matched (site : HashCall) (profile : LinkProfile) (base : BitVe
     rw [pcS, pcT, sp]
   exact ⟨_, site.linked profile base s pcS loadedS liveS,
     same.symm ▸ site.linked profile base t pcT loadedT liveT⟩
+
+def HashCall.enter (site : HashCall) (profile : LinkProfile) (s : State) :=
+  runDecoded [site.instruction profile] (runDecoded site.arguments s)
+
+theorem HashCall.arguments_linked (site : HashCall) (profile : LinkProfile) (base : BitVec 64)
+    (s : State) (pc : s.pc = base + BitVec.ofNat 64 site.argumentOffset)
+    (loaded : (linkedProgram profile base).CodeLoaded s.mem) (live : s.status = .Running) :
+    LinkedReplay s (decodedEvents site.arguments s) (runDecoded site.arguments s) := by
+  have effect := site.arguments_effect s base pc
+  obtain ⟨events, run⟩ := fragment_replay (site.arguments_decoded profile) pc loaded
+    (effect.2.2.1.trans live)
+  have permitted : site.arguments.all Crypto.Ed25519.PublicKey.ARM64.linkedInstruction = true := by
+    cases site <;> decide +kernel
+  exact run.decoded_events ▸ LinkedReplay.from run permitted
+
+theorem HashCall.arguments_events (site : HashCall) (s t : State) (pc : s.pc = t.pc)
+    (sp : s.sp = t.sp) : decodedEvents site.arguments s = decodedEvents site.arguments t := by
+  cases site <;> simp [HashCall.arguments, initArgs, prefixArgs, messageArgs, finalArgs, decodedEvents,
+    instructionObservation, Crypto.ARM64.Imported.dataAccesses, execInstWithSvc, execAddSubImm,
+    evalAddSub, execLogicalShift, evalLogical, shiftVal, shift64, addWithCarry64_add, State.readReg,
+    State.readReg64, State.writeReg, State.writeReg64, State.advancePC, RegFile.read, RegFile.write, pc, sp]
+
+theorem HashCall.handoff (site : HashCall) (profile : LinkProfile) (base : BitVec 64)
+    (s : State) (pc : s.pc = base + BitVec.ofNat 64 site.argumentOffset)
+    (loaded : (linkedProgram profile base).CodeLoaded s.mem) (live : s.status = .Running) :
+    ∃ events, LinkedReplay s events (site.enter profile s) ∧
+      (site.enter profile s).pc = base + shaBaseOffset profile + site.childOffset ∧
+      (site.enter profile s).sp = s.sp ∧ (site.enter profile s).mem = s.mem ∧
+      (site.enter profile s).status = .Running ∧
+      (site.enter profile s).readReg64 .lr = base + BitVec.ofNat 64 site.offset + 4#64 ∧
+      (site.enter profile s).readReg64 .x0 = s.sp ∧
+      (site.enter profile s).readReg64 .x1 = site.secondArgument s := by
+  let args := runDecoded site.arguments s
+  have effect := site.arguments_effect s base pc
+  have branch := site.branch_effect profile base args effect.1
+  have setup := site.arguments_linked profile base s pc loaded live
+  have call := site.linked profile base args effect.1 (setup.keepsCode loaded) (effect.2.2.1.trans live)
+  exact ⟨_, setup.append call, branch.1, branch.2.1.trans effect.2.1,
+    branch.2.2.2.1.trans effect.2.2.2.1, branch.2.2.1.trans (effect.2.2.1.trans live),
+    branch.2.2.2.2.1.trans (congrArg (· + 4#64) effect.1),
+    branch.2.2.2.2.2.1.trans effect.2.2.2.2.1,
+    branch.2.2.2.2.2.2.trans effect.2.2.2.2.2⟩
+
+theorem HashCall.handoff_matched (site : HashCall) (profile : LinkProfile) (base : BitVec 64)
+    (s t : State) (pcS : s.pc = base + BitVec.ofNat 64 site.argumentOffset)
+    (pcT : t.pc = base + BitVec.ofNat 64 site.argumentOffset)
+    (loadedS : (linkedProgram profile base).CodeLoaded s.mem)
+    (loadedT : (linkedProgram profile base).CodeLoaded t.mem)
+    (liveS : s.status = .Running) (liveT : t.status = .Running) (sp : s.sp = t.sp) :
+    ∃ events, LinkedReplay s events (site.enter profile s) ∧
+      LinkedReplay t events (site.enter profile t) := by
+  have a := site.arguments_effect s base pcS
+  have b := site.arguments_effect t base pcT
+  have runA := site.arguments_linked profile base s pcS loadedS liveS
+  have runB := site.arguments_linked profile base t pcT loadedT liveT
+  obtain ⟨event, edgeA, edgeB⟩ := site.matched profile base _ _ a.1 b.1
+    (runA.keepsCode loadedS) (runB.keepsCode loadedT) (a.2.2.1.trans liveS) (b.2.2.1.trans liveT)
+    (a.2.1.trans (sp.trans b.2.1.symm))
+  have same := site.arguments_events s t (pcS.trans pcT.symm) sp
+  exact ⟨_, runA.append edgeA, (same.symm ▸ runB).append edgeB⟩
 
 end Crypto.Ed25519.Hash.ARM64
