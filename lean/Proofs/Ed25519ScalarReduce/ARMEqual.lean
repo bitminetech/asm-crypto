@@ -14,7 +14,7 @@ open Crypto.HMACSHA256 (BorrowedNative)
 inductive FramedSchedule {base : Addr} {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True)) :
     Nat → State → List InstructionObservation → State → Prop where
-  | nil (tick : Nat) (s : State) : FramedSchedule env tick s [] s
+  | nil (tick : Nat) (s : State) : FramedSchedule (base := base) env tick s [] s
   | step {tick : Nat} {s out : State} {op : Arm64.Instr} {text : Text} {tail}
       (form : Operation op)
       (live : (env.advance tick s.cpu).status = .Running)
@@ -23,8 +23,8 @@ inductive FramedSchedule {base : Addr} {scope : BorrowScope}
         (env.advance tick s.cpu).pc = some op)
       (safe : ¬ DataRace (observedAccessEvent (instructionObservation op (env.advance tick s.cpu)))
         (env.event tick s.cpu))
-      (rest : FramedSchedule env (tick + 1) ⟨execute op (env.advance tick s.cpu), s.fpcr⟩ tail out) :
-      FramedSchedule env tick s (instructionObservation op (env.advance tick s.cpu) :: tail) out
+      (rest : FramedSchedule (base := base) env (tick + 1) ⟨execute op (env.advance tick s.cpu), s.fpcr⟩ tail out) :
+      FramedSchedule (base := base) env tick s (instructionObservation op (env.advance tick s.cpu) :: tail) out
 
 theorem FramedSchedule.preservesFPCR {base scope env tick s events out}
     (run : @FramedSchedule base scope env tick s events out) : out.fpcr = s.fpcr := by
