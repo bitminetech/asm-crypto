@@ -6,7 +6,7 @@ open Crypto.ARM64.Imported (runDecoded instructionObservation dataAccesses Instr
 open Crypto.KzgCellIndices.ARM64 (observations observation)
 open Crypto.ChaCha20.ARM64 (execute)
 
-def scalarSites : List Arm64.Instr := [zeroSize, .ret .lr] ++ setup ++ indexPair ++ addresses ++ advance
+def scalarSites : List Arm64.Instr := [zeroSize] ++ finish ++ setup ++ indexPair ++ addresses ++ advance
 
 def scalarNext (i : Arm64.Instr) : Bool :=
   Crypto.Poly1305.ARM64.sequential i || decide (i = variableShift)
@@ -15,13 +15,13 @@ abbrev NoData (i : Arm64.Instr) : Prop :=
   ∀ s : Arm64.State, (execute i s).sp = s.sp ∧ (execute i s).status = s.status ∧ dataAccesses i s = []
 
 private theorem scalar_no_data (i : Arm64.Instr) (site : i ∈ scalarSites) : NoData i := by
-  simp only [scalarSites, setup, indexPair, addresses, advance, List.append_assoc, List.cons_append,
+  simp only [scalarSites, finish, setup, indexPair, addresses, advance, List.append_assoc, List.cons_append,
     List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at site
   rcases site with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl
   all_goals
     intro s
-    simp (config := {decide := true}) [zeroSize, execute, Arm64.execInstWithSvc, Arm64.execDataProc1,
+    simp (config := {decide := true}) [clearStatus, zeroSize, execute, Arm64.execInstWithSvc, Arm64.execDataProc1,
       Arm64.execDataProc2, Arm64.execDataProc3, Arm64.execAddSubImm, Arm64.execAddSubShift,
       Arm64.execMoveWide, Arm64.execLogicalShift, Arm64.evalAddSub, Arm64.evalLogical,
       Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.State.setPC,
@@ -107,8 +107,10 @@ theorem advance_trace (s : Arm64.State) (live : s.status = .Running) :
   rfl
 
 theorem return_trace (s : Arm64.State) (live : s.status = .Running) :
-    observations [.ret .lr] s = scalarTrace s.sp (s.readReg64 .lr) 1 s.pc := by
-  rw [scalar_observes _ s (by intro i h; obtain rfl := List.mem_singleton.mp h; simp [scalarSites]) (by decide +kernel) live]
-  rfl
+    observations finish s = scalarTrace s.sp (s.readReg64 .lr) 2 s.pc := by
+  rw [scalar_observes _ s (by intro i h; simp [scalarSites, h]) (by decide +kernel) live]
+  simp [finish, clearStatus, runDecoded, Arm64.execInstWithSvc, Arm64.execMoveWide,
+    Arm64.State.advancePC, Arm64.State.setPC, Arm64.State.readReg, Arm64.State.writeReg,
+    Arm64.State.readReg64, Arm64.State.writeReg64, Arm64.RegFile.read, Arm64.RegFile.write, Arm64.Reg.lr, Arm64.Reg.x0]
 
 end Crypto.KzgBitReversal.ARM64

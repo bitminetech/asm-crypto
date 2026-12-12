@@ -34,8 +34,15 @@ def advance : List Instr :=
   [.addSubImm .W64 .ADD .x10 .x10 1 false,
    .addSubShift .W64 .SUBS .xzr .x10 .x1 .LSL 0, .bCond .CC (-68#64)]
 
+def prepareInputs : List Instr :=
+  [.ldr .W64 .X64 false .x1 (.Offset .x1 0), .ldr .W64 .X64 false .x2 (.Offset .x2 0)]
+
+def clearStatus : Instr := .moveWide .W64 .MOVZ .x0 0 0
+
+def finish : List Instr := [clearStatus, .ret .lr]
+
 def program : List Instr :=
-  [zeroSize] ++ setup ++ indexPair ++ addresses ++ exchange ++ advance ++ [.ret .lr]
+  prepareInputs ++ [zeroSize] ++ setup ++ indexPair ++ addresses ++ exchange ++ advance ++ finish
 
 set_option maxRecDepth 8192 in
 theorem exact_program : arm64Instructions.mapM Crypto.Keccak256.ARM64.decodeChunk = some program := by

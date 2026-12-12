@@ -13,18 +13,18 @@ private def boot (s : Cpu) := execute setup (execute entry s)
 private def scanned (bits stride : Nat) (s : Cpu) := execute (scanCode bits stride (2 ^ bits) 0) (boot s)
 
 private structure PositiveTraceState (base : Val) (bits stride : Nat) (s : Cpu) : Prop where
-  setupPC : (execute entry s).rip = base + 19#64
-  bootPC : (boot s).rip = base + 35#64
+  setupPC : (execute entry s).rip = base + 25#64
+  bootPC : (boot s).rip = base + 41#64
   active : (boot s).ms = none
   pointer : (boot s).regs.get .rbx = s.regs.get .rdi
   bootReady : ScanReady bits stride 0 (boot s)
-  scanPC : (scanned bits stride s).rip = base + 129#64
+  scanPC : (scanned bits stride s).rip = base + 135#64
   scanStack : (scanned bits stride s).regs.get .rsp = (stackRegion s).base
   scanLive : (scanned bits stride s).ms = none
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
-private theorem positive_trace_state {base : Val} (bits stride : Nat) (s : Cpu) (pc : s.rip = base)
+private theorem positive_trace_state {base : Val} (bits stride : Nat) (s : Cpu) (pc : s.rip = base + 6#64)
     (live : s.ms = none) (legal : CodeCanonical base)
     (bitsFit : bits < 64) (strideFit : stride < 2 ^ 64) (multiple : stride % 16 = 0)
     (length : s.regs.get .rsi = BitVec.ofNat 64 (2 ^ bits)) (size : s.regs.get .rdx = BitVec.ofNat 64 stride)
@@ -43,10 +43,10 @@ private theorem positive_trace_state {base : Val} (bits stride : Nat) (s : Cpu) 
     have zero := congrArg BitVec.toNat h
     simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt strideFit, BitVec.toNat_zero] at zero
     exact empty zero
-  have setupPC : entered.rip = base + 19#64 := by rw [init.pc, if_neg nonzero, pc]
+  have setupPC : entered.rip = base + 25#64 := by rw [init.pc, if_neg nonzero, pc, BitVec.add_assoc]; rfl
   obtain ⟨regs, pc, memory, active⟩ := setup_effect entered bits bitsFit init.live
     ((init.regs .rsi (by decide)).trans length)
-  have start : ready.rip = base + 35#64 := by rw [pc, setupPC, BitVec.add_assoc]; rfl
+  have start : ready.rip = base + 41#64 := by rw [pc, setupPC, BitVec.add_assoc]; rfl
   have pointer : ready.regs.get .rbx = s.regs.get .rdi := by
     rw [regs]
     simpa (config := {decide := true}) [Regs.get_set_ne] using init.regs .rdi (by decide)
@@ -76,7 +76,7 @@ private theorem positive_trace_state {base : Val} (bits stride : Nat) (s : Cpu) 
   rfl
 
 set_option maxRecDepth 8192 in
-theorem invocation_trace {base : Val} (bits stride : Nat) {s t : Cpu} (sPC : s.rip = base) (tPC : t.rip = base)
+theorem invocation_trace {base : Val} (bits stride : Nat) {s t : Cpu} (sPC : s.rip = base + 6#64) (tPC : t.rip = base + 6#64)
     (sLive : s.ms = none) (tLive : t.ms = none) (legal : CodeCanonical base)
     (sTarget : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (tTarget : canonical (t.mem.readSize .q (t.regs.get .rsp)) = true)

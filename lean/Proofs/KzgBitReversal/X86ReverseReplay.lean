@@ -9,7 +9,7 @@ open Crypto.Poly1305.X86_64 (execute_append)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 7000000 in
 theorem reverse_replay {base : Val} {authority : Authority} (n : Nat) (s : Cpu)
-    (location : s.rip = base + 44#64) (image : loaded x86Instructions base s)
+    (location : s.rip = base + 50#64) (image : loaded x86Instructions base s)
     (entry : CodeGrants base authority) (legal : CodeCanonical base)
     (live : s.ms = none) (fits : n < 2 ^ 64) (count : s.regs.get .rcx = BitVec.ofNat 64 n) :
     ∃ events, Replay x86Instructions base authority s (reverseCode n) events (execute (reverseCode n) s) := by
@@ -17,20 +17,20 @@ theorem reverse_replay {base : Val} {authority : Authority} (n : Nat) (s : Cpu)
   | zero =>
     have doesReturn : canonical (s.rip + 23#64) = true := by
       rw [location, BitVec.add_assoc]
-      exact legal 67 (by decide)
+      exact legal 73 (by decide)
     have guardLive := (reverse_guard_effect s live doesReturn).2.2.1
     exact fragment_replay reverse_guard_checked location image entry (reverse_guard_without_data authority s) guardLive
   | succ n ih =>
     have doesReturn : canonical (s.rip + 23#64) = true := by
       rw [location, BitVec.add_assoc]
-      exact legal 67 (by decide)
+      exact legal 73 (by decide)
     let tested := execute reverseGuard s
     let prepared := execute reverseData tested
     let next := step reverseBack prepared
     obtain ⟨subtract, positive, _⟩ := Crypto.KzgCellIndices.count_successor n fits
     have notEmpty : s.regs.get .rcx ≠ 0#64 := fun zero => positive (count.symm.trans zero)
     obtain ⟨guardRegs, _, active, guardPC⟩ := reverse_guard_effect s live doesReturn
-    have atData : tested.rip = base + 49#64 := by
+    have atData : tested.rip = base + 55#64 := by
       rw [guardPC, if_neg notEmpty, location, BitVec.add_assoc]
       rfl
     obtain ⟨guardEvents, guard⟩ := fragment_replay reverse_guard_checked location image entry
@@ -42,10 +42,10 @@ theorem reverse_replay {base : Val} {authority : Authority} (n : Nat) (s : Cpu)
       simp only [BitVec.add_assoc]
       change s.rip + (5#64 + (16#64 + (2#64 + (-23#64)))) = s.rip
       rw [show (5#64 + (16#64 + (2#64 + (-23#64)))) = 0#64 by decide +kernel, BitVec.add_zero]
-    have resume : canonical s.rip = true := by rw [location]; exact legal 44 (by decide)
+    have resume : canonical s.rip = true := by rw [location]; exact legal 50 (by decide)
     have stepped : next = prepared.setRip s.rip := reverse_back prepared s.rip preparedLive jump resume
     have nextLive : next.ms = none := by rw [stepped]; exact preparedLive
-    have atTop : next.rip = base + 44#64 := by rw [stepped]; exact location
+    have atTop : next.rip = base + 50#64 := by rw [stepped]; exact location
     have counted : next.regs.get .rcx = BitVec.ofNat 64 n := by
       rw [stepped]
       change prepared.regs.get .rcx = _

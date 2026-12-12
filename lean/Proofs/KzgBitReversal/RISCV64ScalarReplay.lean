@@ -9,18 +9,18 @@ open Crypto.X25519.Add.RISCV64 (scalar execute_append)
 def logContinue : List Op := logStep.drop 2
 def reverseBody : List Op := reverseStep.drop 1
 
-theorem log_guard_checked : checkFragment riscvInstructions 6 logFinish = true := by decide +kernel
-theorem log_body_checked : checkFragment riscvInstructions 14 logContinue = true := by decide +kernel
-theorem reverse_guard_checked : checkFragment riscvInstructions 28 reverseFinish = true := by decide +kernel
-theorem reverse_body_checked : checkFragment riscvInstructions 32 reverseBody = true := by decide +kernel
-theorem zero_checked : checkFragment riscvInstructions 0 [zeroSize] = true := by decide +kernel
-theorem setup_log_checked : checkFragment riscvInstructions 2 setupLog = true := by decide +kernel
-theorem setup_index_checked : checkFragment riscvInstructions 18 setupIndex = true := by decide +kernel
-theorem setup_reverse_checked : checkFragment riscvInstructions 22 setupReverse = true := by decide +kernel
-theorem paired_checked : checkFragment riscvInstructions 48 [paired] = true := by decide +kernel
-theorem addresses_checked : checkFragment riscvInstructions 52 addresses = true := by decide +kernel
-theorem advance_checked : checkFragment riscvInstructions 92 advance = true := by decide +kernel
-theorem return_checked : checkFragment riscvInstructions 98 [returnOp] = true := by decide +kernel
+theorem log_guard_checked : checkFragment riscvInstructions 10 logFinish = true := by decide +kernel
+theorem log_body_checked : checkFragment riscvInstructions 18 logContinue = true := by decide +kernel
+theorem reverse_guard_checked : checkFragment riscvInstructions 32 reverseFinish = true := by decide +kernel
+theorem reverse_body_checked : checkFragment riscvInstructions 36 reverseBody = true := by decide +kernel
+theorem zero_checked : checkFragment riscvInstructions 4 [zeroSize] = true := by decide +kernel
+theorem setup_log_checked : checkFragment riscvInstructions 6 setupLog = true := by decide +kernel
+theorem setup_index_checked : checkFragment riscvInstructions 22 setupIndex = true := by decide +kernel
+theorem setup_reverse_checked : checkFragment riscvInstructions 26 setupReverse = true := by decide +kernel
+theorem paired_checked : checkFragment riscvInstructions 52 [paired] = true := by decide +kernel
+theorem addresses_checked : checkFragment riscvInstructions 56 addresses = true := by decide +kernel
+theorem advance_checked : checkFragment riscvInstructions 96 advance = true := by decide +kernel
+theorem return_checked : checkFragment riscvInstructions 102 finish = true := by decide +kernel
 
 theorem log_finishes_without_data (s : CPU) : DataGrants logFinish s := ⟨rfl, rfl, trivial⟩
 theorem log_continues_without_data (s : CPU) : DataGrants logContinue s := ⟨rfl, rfl, trivial⟩
@@ -33,7 +33,7 @@ theorem setup_reverse_without_data (s : CPU) : DataGrants setupReverse s := ⟨r
 theorem paired_without_data (s : CPU) : DataGrants [paired] s := ⟨rfl, trivial⟩
 theorem addresses_without_data (s : CPU) : DataGrants addresses s := ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩
 theorem advance_without_data (s : CPU) : DataGrants advance s := ⟨rfl, rfl, trivial⟩
-theorem return_without_data (s : CPU) : DataGrants [returnOp] s := ⟨rfl, trivial⟩
+theorem return_without_data (s : CPU) : DataGrants finish s := ⟨rfl, rfl, trivial⟩
 
 theorem log_middle (s : CPU) (nonzero : s.reg 6#5 >>> (1 : Nat) ≠ 0#64) :
     (execute logFinish s).pc = s.pc + 8#64 := by
@@ -53,7 +53,7 @@ private theorem log_split : logStep = logFinish ++ logContinue := rfl
 private theorem reverse_split : reverseStep = reverseFinish ++ reverseBody := rfl
 
 theorem log_replay {base : Addr} (bits : Nat) (s : CPU)
-    (location : s.pc = base + 6#64) (image : loaded riscvInstructions base s)
+    (location : s.pc = base + 10#64) (image : loaded riscvInstructions base s)
     (grants : CodeGrants riscvInstructions base s) (fits : bits < 64)
     (counter : s.reg 6#5 = BitVec.ofNat 64 (2 ^ bits)) :
     ∃ events, Replay riscvInstructions base s (logCode bits) events (runLog bits s) := by
@@ -73,7 +73,7 @@ theorem log_replay {base : Addr} (bits : Nat) (s : CPU)
       have nan := congrArg BitVec.toNat zero
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, BitVec.toNat_zero] at nan
       exact (Nat.ne_of_gt (by positivity : 0 < 2 ^ bits)) nan
-    have midPC : mid.pc = base + 14#64 := by
+    have midPC : mid.pc = base + 18#64 := by
       rw [log_middle s nonzero, location, BitVec.add_assoc]
       rfl
     obtain ⟨code, exec⟩ := first.keeps_code image grants
@@ -88,7 +88,7 @@ theorem log_replay {base : Addr} (bits : Nat) (s : CPU)
     exact ⟨_, step.append tail⟩
 
 theorem reverse_replay {base : Addr} (bits : Nat) (s : CPU)
-    (location : s.pc = base + 28#64) (image : loaded riscvInstructions base s)
+    (location : s.pc = base + 32#64) (image : loaded riscvInstructions base s)
     (grants : CodeGrants riscvInstructions base s) (fits : bits < 2 ^ 64)
     (counter : s.reg 16#5 = BitVec.ofNat 64 bits) :
     ∃ events, Replay riscvInstructions base s (reverseCode bits) events (runReverse bits s) := by
@@ -100,7 +100,7 @@ theorem reverse_replay {base : Addr} (bits : Nat) (s : CPU)
     let mid := execute reverseFinish s
     obtain ⟨subtract, positive, _⟩ := Crypto.KzgCellIndices.count_successor bits fits
     have nonzero : s.reg 16#5 ≠ 0#64 := fun zero => positive (counter.symm.trans zero)
-    have midPC : mid.pc = base + 32#64 := by
+    have midPC : mid.pc = base + 36#64 := by
       rw [reverse_middle s nonzero, location, BitVec.add_assoc]
       rfl
     obtain ⟨code, exec⟩ := guard.keeps_code image grants

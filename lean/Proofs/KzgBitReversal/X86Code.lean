@@ -68,11 +68,15 @@ def exchange : List Instr :=
 
 def advance : List Instr := [⟨.un .inc .q (.reg .r14), 3⟩, compare .r14 .rbp, ⟨.jcc .b (-94#64), 2⟩]
 
-def exit : List Instr := [immediate .add .rsp 8] ++
+def prepareInputs : List Instr := [loadWord .rsi .rsi 0 3, loadWord .rdx .rdx 0 3]
+
+def clearStatus : Instr := ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+
+def exit : List Instr := [clearStatus, immediate .add .rsp 8] ++
   (saved.reverse.map fun (r, width) => ⟨.pop .q (.reg r), width⟩) ++ [returnInstr]
 
 def program : List Instr :=
-  entry ++ setup ++ setupReverse ++ reverseStep ++ paired ++ addresses ++ exchange ++ advance ++ exit
+  prepareInputs ++ entry ++ setup ++ setupReverse ++ reverseStep ++ paired ++ addresses ++ exchange ++ advance ++ exit
 
 set_option maxRecDepth 8192 in
 theorem exact_program : x86Instructions.mapM decodeChunk = some program := by decide +kernel

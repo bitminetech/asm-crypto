@@ -7,11 +7,11 @@ open Crypto.KzgCellIndices.ARM64 (observations observations_append)
 
 def invocationTrace (pc sp base link : Word) (bits stride : Nat) : List InstructionObservation :=
   if stride = 0 then
-    scalarTrace sp (pc + 88) 1 pc ++ scalarTrace sp link 1 (pc + 88)
+    scalarTrace sp (pc + 88) 1 pc ++ scalarTrace sp link 2 (pc + 88)
   else
     scalarTrace sp (pc + 4) 1 pc ++
       (scalarTrace sp (pc + 16) 3 (pc + 4) ++ scanTrace (pc + 16) sp base bits stride (2 ^ bits) 0) ++
-      scalarTrace sp link 1 (pc + 88)
+      scalarTrace sp link 2 (pc + 88)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6000000 in

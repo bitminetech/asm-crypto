@@ -14479,108 +14479,6 @@
     "checked_targets_evidence": "build/verification/checked-equal-kzg-roots-of-unity.json",
     "expected_statement": "tests/runner/lean/ExpectedKzgRootsOfUnity.lean"
   },
-  "kzg_domain_equal": {
-    "proof_id": "equal",
-    "targets": {
-      "linux-arm64": {
-        "abi": "AAPCS64",
-        "entries": [
-          "crypto_kzg_domain"
-        ],
-        "statement_modules": {
-          "crypto_kzg_domain": "lean/Proofs/KzgDomain/ARMEqual.lean"
-        },
-        "theorems": {
-          "crypto_kzg_domain": "Crypto.Kzg.Domain.ARM64.kzg_domain.equal"
-        }
-      },
-      "linux-x86_64": {
-        "abi": "System V AMD64",
-        "entries": [
-          "crypto_kzg_domain"
-        ],
-        "statement_modules": {
-          "crypto_kzg_domain": "lean/Proofs/KzgDomain/X86Equal.lean"
-        },
-        "theorems": {
-          "crypto_kzg_domain": "Crypto.Kzg.Domain.X86_64.kzg_domain.equal"
-        }
-      },
-      "linux-riscv64": {
-        "abi": "RV64GC LP64D",
-        "entries": [
-          "crypto_kzg_domain"
-        ],
-        "statement_modules": {
-          "crypto_kzg_domain": "lean/Proofs/KzgDomain/RISCVEqual.lean"
-        },
-        "theorems": {
-          "crypto_kzg_domain": "Crypto.Kzg.Domain.RISCV64.kzg_domain.equal"
-        }
-      },
-      "windows-arm64": {
-        "abi": "AAPCS64",
-        "entries": [
-          "crypto_kzg_domain"
-        ],
-        "statement_modules": {
-          "crypto_kzg_domain": "lean/Proofs/KzgDomain/ARMEqual.lean"
-        },
-        "theorems": {
-          "crypto_kzg_domain": "Crypto.Kzg.Domain.ARM64.kzg_domain.equal"
-        }
-      },
-      "windows-x86_64": {
-        "abi": "System V AMD64",
-        "entries": [
-          "crypto_kzg_domain"
-        ],
-        "statement_modules": {
-          "crypto_kzg_domain": "lean/Proofs/KzgDomain/X86Equal.lean"
-        },
-        "theorems": {
-          "crypto_kzg_domain": "Crypto.Kzg.Domain.X86_64.kzg_domain.equal"
-        }
-      },
-      "macos-arm64": {
-        "abi": "AAPCS64",
-        "entries": [
-          "crypto_kzg_domain"
-        ],
-        "statement_modules": {
-          "crypto_kzg_domain": "lean/Proofs/KzgDomain/ARMEqual.lean"
-        },
-        "theorems": {
-          "crypto_kzg_domain": "Crypto.Kzg.Domain.ARM64.kzg_domain.equal"
-        }
-      },
-      "macos-x86_64": {
-        "abi": "System V AMD64",
-        "entries": [
-          "crypto_kzg_domain"
-        ],
-        "statement_modules": {
-          "crypto_kzg_domain": "lean/Proofs/KzgDomain/X86Equal.lean"
-        },
-        "theorems": {
-          "crypto_kzg_domain": "Crypto.Kzg.Domain.X86_64.kzg_domain.equal"
-        }
-      }
-    },
-    "reference": {
-      "entry": "Crypto.Kzg.Domain.reference",
-      "modules": [
-        "lean/Reference/KzgDomain.lean"
-      ],
-      "word_layout": "EthLib.Base.ByteOrder.ofLE/toLE"
-    },
-    "image": "lean/Models/KzgDomainImage.lean",
-    "artifact_check": "tests/runner/check_kzg_domain_linked_images.py",
-    "runtime_binding": "The linked wrapper calls the checked powers-of-unity generator with order 4096 and the checked in-place bit reversal with order 4096 and stride 32. It borrows the full output region as readable and writable. The separated stack footprint including callees is 416 ARM64 bytes, 360 x86-64 writable bytes plus the incoming 8-byte return slot, or 544 RV64 bytes.",
-    "expected_manifest_variable": "KZG_DOMAIN_EXPECTED_MANIFEST_B64",
-    "expected_manifest_sha256_variable": "KZG_DOMAIN_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-domain.json"
-  },
   "kzg_shift_vals_equal": {
     "proof_id": "equal",
     "targets": {
@@ -15892,20 +15790,93 @@
         "theorems": {
           "crypto_kzg_bit_reversal": "Crypto.KzgBitReversal.X86_64.kzg_bit_reversal.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_bit_reversal"
+        ],
+        "statement_modules": {
+          "crypto_kzg_bit_reversal": "lean/Proofs/KzgBitReversal/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_bit_reversal": "Crypto.KzgBitReversal.ARM64.kzg_bit_reversal.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_bit_reversal"
+        ],
+        "statement_modules": {
+          "crypto_kzg_bit_reversal": "lean/Proofs/KzgBitReversal/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_bit_reversal": "Crypto.KzgBitReversal.X86_64.kzg_bit_reversal.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_bit_reversal"
+        ],
+        "statement_modules": {
+          "crypto_kzg_bit_reversal": "lean/Proofs/KzgBitReversal/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_bit_reversal": "Crypto.KzgBitReversal.ARM64.kzg_bit_reversal.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_bit_reversal"
+        ],
+        "statement_modules": {
+          "crypto_kzg_bit_reversal": "lean/Proofs/KzgBitReversal/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_bit_reversal": "Crypto.KzgBitReversal.X86_64.kzg_bit_reversal.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_bit_reversal"
+        ],
+        "statement_modules": {
+          "crypto_kzg_bit_reversal": "lean/Proofs/KzgBitReversal/ARM64Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_bit_reversal": "Crypto.KzgBitReversal.ARM64.kzg_bit_reversal.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_bit_reversal"
+        ],
+        "statement_modules": {
+          "crypto_kzg_bit_reversal": "lean/Proofs/KzgBitReversal/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_bit_reversal": "Crypto.KzgBitReversal.X86_64.kzg_bit_reversal.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.KzgBitReversal.reference",
+      "entry": "EthLib.Cryptography.Kzg.BitReversal.bitReversalPermutation",
       "modules": [
-        "lean/Reference/KzgBitReversal.lean"
+        "lean/Proofs/KzgBitReversal/EthLib.lean"
       ]
     },
     "image": "lean/Models/KzgBitReversalImage.lean",
     "artifact_check": "tests/runner/check_kzg_bit_reversal_linked_images.py",
-    "runtime_binding": "The loader supplies the exact checked local code and return linkage. The caller exclusively borrows n consecutive entries of size bytes. When size is zero, the array borrow is empty. x86-64 restores the six saved registers from its 56-byte stack scratch and reads the caller\u2019s 8-byte return link.",
+    "runtime_binding": "The exact linked image loads both eight-byte aligned little-endian input buffers and permutes the disjoint exclusive state in place. A zero stride has no state bytes. x86-64 borrows 56 bytes of stack scratch and the 8-byte return link. RV64 Sail fetch binds the two executable padding bytes after return. The paired scheduled runs preserve the core ABI and return a full zero status.",
     "expected_manifest_variable": "KZG_BIT_REVERSAL_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_BIT_REVERSAL_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-bit-reversal.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-bit-reversal.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgBitReversal.lean"
   },
   "kzg_fr_canonical_equal": {
     "proof_id": "equal",

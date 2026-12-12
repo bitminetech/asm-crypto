@@ -22,12 +22,12 @@ structure EntryResult (s out : Cpu) : Prop where
   memory : out.mem = (enteredFrame .key s).mem
   regs : ∀ r, r ≠ .rsp → out.regs.get r = s.regs.get r
 
-theorem entry_effect {base : Val} (s : Cpu) (site : s.rip = base) (live : s.ms = none) (legal : CodeCanonical base) :
+theorem entry_effect {base : Val} (s : Cpu) (site : s.rip = base + 6#64) (live : s.ms = none) (legal : CodeCanonical base) :
     EntryResult s (execute entry s) := by
   let entered := enteredFrame .key s
   have target : canonical (entered.rip + 115#64) = true := by
-    rw [entered_frame_pc, site, BitVec.add_assoc]
-    exact legal 129 (by decide)
+    rw [entered_frame_pc, site, BitVec.add_assoc, BitVec.add_assoc]
+    exact legal 135 (by decide)
   obtain ⟨regs, memory, active, pc⟩ := entry_guard_effect entered ((entered_frame_live .key s).trans live) target
   rw [entry_partition, execute_append, save_outcome s live]
   refine ⟨?_, active, ?_, memory, ?_⟩
@@ -49,7 +49,7 @@ structure SerialResult (bits stride : Nat) (s out : Cpu) : Prop where
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
-theorem serial_call {base : Val} (bits stride : Nat) (s : Cpu) (site : s.rip = base) (live : s.ms = none)
+theorem serial_call {base : Val} (bits stride : Nat) (s : Cpu) (site : s.rip = base + 6#64) (live : s.ms = none)
     (legal : CodeCanonical base) (target : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (bitsFit : bits < 64) (strideFit : stride < 2 ^ 64) (multiple : stride % 16 = 0)
     (length : s.regs.get .rsi = BitVec.ofNat 64 (2 ^ bits)) (size : s.regs.get .rdx = BitVec.ofNat 64 stride)
@@ -76,10 +76,10 @@ theorem serial_call {base : Val} (bits stride : Nat) (s : Cpu) (site : s.rip = b
       have zero := congrArg BitVec.toNat h
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt strideFit, BitVec.toNat_zero] at zero
       exact empty zero
-    have setupPC : entered.rip = base + 19#64 := by rw [init.pc, if_neg nonzero, site]
+    have setupPC : entered.rip = base + 25#64 := by rw [init.pc, if_neg nonzero, site, BitVec.add_assoc]; rfl
     obtain ⟨regs, pc, memory, active⟩ := setup_effect entered bits bitsFit init.live
       ((init.regs .rsi (by decide)).trans length)
-    have start : ready.rip = base + 35#64 := by rw [pc, setupPC, BitVec.add_assoc]; rfl
+    have start : ready.rip = base + 41#64 := by rw [pc, setupPC, BitVec.add_assoc]; rfl
     have pointer : ready.regs.get .rbx = s.regs.get .rdi := by
       rw [regs]
       simpa (config := {decide := true}) [Regs.get_set_ne] using init.regs .rdi (by decide)

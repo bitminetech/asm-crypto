@@ -27,7 +27,7 @@ def GrantPairs (s : CPU) (n : Nat) : Prop :=
   ∀ j < n, WordAccess s.mem (s.reg 15#5 + BitVec.ofNat 64 (8 * j)) ∧
     WordAccess s.mem (s.reg 16#5 + BitVec.ofNat 64 (8 * j))
 
-private theorem exchange_checked : checkFragment riscvInstructions 66 exchange = true := by decide +kernel
+private theorem exchange_checked : checkFragment riscvInstructions 70 exchange = true := by decide +kernel
 
 set_option maxRecDepth 8192 in
 private theorem data_grants (s : CPU) (left : WordAccess s.mem (s.reg 15#5))
@@ -55,7 +55,7 @@ private theorem next_addr (p : Addr) (j : Nat) :
   exact congrArg (p + ·) (BitVec.add_comm _ _)
 
 theorem exchange_replay {base : Addr} (n : Nat) (s : CPU)
-    (pc : s.pc = base + 66#64) (code : loaded riscvInstructions base s)
+    (pc : s.pc = base + 70#64) (code : loaded riscvInstructions base s)
     (executable : CodeGrants riscvInstructions base s) (fits : 8 * n < 2 ^ 64)
     (count : s.reg 28#5 = BitVec.ofNat 64 (8 * n)) (grants : GrantPairs s n) :
     ∃ events, Replay riscvInstructions base s (exchangeCode n) events (execute (exchangeCode n) s) ∧
@@ -78,7 +78,7 @@ theorem exchange_replay {base : Addr} (n : Nat) (s : CPU)
         by simpa only [exchangeCode, List.append_nil] using nextCode,
         by simpa only [exchangeCode, List.append_nil] using nextExec⟩
     | succ n =>
-      have location : next.pc = base + 66#64 := by
+      have location : next.pc = base + 70#64 := by
         have no : s.reg 28#5 ≠ 8#64 := by
           rw [count]
           exact mt (last_exchange (n + 1) fits).mp (Nat.succ_ne_zero n)

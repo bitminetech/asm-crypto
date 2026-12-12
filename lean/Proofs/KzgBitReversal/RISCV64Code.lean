@@ -32,8 +32,15 @@ def exchange : List Op :=
 
 def advance : List Op := [scalar (.addi 14 14 1) 2, scalar (.branch .ltu 14 11 (-72#64)) 4]
 
-def program : List Op := [zeroSize] ++ setupLog ++ logStep ++ setupIndex ++ setupReverse ++
-  reverseStep ++ [paired] ++ addresses ++ exchange ++ advance ++ [scalar .ret 2]
+def prepareInputs : List Op :=
+  [scalar (.load .double 11 11 0) 2, scalar (.load .double 12 12 0) 2]
+
+def clearStatus : Op := scalar (.addi 10 0 0) 2
+def returnOp : Op := scalar .ret 2
+def finish : List Op := [clearStatus, returnOp]
+
+def program : List Op := prepareInputs ++ [zeroSize] ++ setupLog ++ logStep ++ setupIndex ++ setupReverse ++
+  reverseStep ++ [paired] ++ addresses ++ exchange ++ advance ++ finish
 
 set_option maxRecDepth 8192 in
 theorem exact_program : riscvInstructions.mapM decodeChunk = some program := by decide +kernel

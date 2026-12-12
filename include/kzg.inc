@@ -5,6 +5,7 @@
  * bls12381.s, so that they can call its local helpers.
  * Shared status codes: CRYPTO_INVALID_ENCODING, in crypto.inc.
  * Local scalar serialization contract: docs/reference/kzg.md#function-crypto_kzg_fr_to_bytes.
+ * Local bit-reversal contract: docs/reference/kzg.md#function-crypto_kzg_bit_reversal.
  * Local canonicalization contract: docs/reference/kzg.md#function-crypto_kzg_fr_canonical.
  */
 

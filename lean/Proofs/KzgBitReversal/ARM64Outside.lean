@@ -36,12 +36,12 @@ private theorem preserve_pair_store (s : Arm64.State) (src1 src2 : Arm64.Reg) (m
 
 private theorem scalar_memory (i : Arm64.Instr) (s : Arm64.State) (site : i ∈ scalarSites) :
     (execute i s).mem = s.mem := by
-  simp only [scalarSites, setup, indexPair, addresses, advance, List.append_assoc, List.cons_append,
+  simp only [scalarSites, finish, setup, indexPair, addresses, advance, List.append_assoc, List.cons_append,
     List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at site
   rcases site with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl
   all_goals
-    simp [zeroSize, execute, Arm64.execInstWithSvc, Arm64.execDataProc1,
+    simp [clearStatus, zeroSize, execute, Arm64.execInstWithSvc, Arm64.execDataProc1,
       Arm64.execDataProc2, Arm64.execDataProc3, Arm64.execAddSubImm, Arm64.execAddSubShift,
       Arm64.execMoveWide, Arm64.execLogicalShift, Arm64.evalAddSub, Arm64.evalLogical,
       Arm64.State.writeReg, Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.State.setPC,
@@ -118,7 +118,7 @@ theorem invocation_sites (bits stride : Nat) :
         rcases List.mem_append.mp body with setup | scan
         · exact Or.inl (by simp [scalarSites, setup])
         · exact scan_sites bits stride _ _ i scan
-  · exact Or.inl (by obtain rfl := List.mem_singleton.mp last; simp [scalarSites])
+  · exact Or.inl (by simp [scalarSites, last])
 
 theorem replay_outside {program : Arm64.Program} {s t : Arm64.State} {code : List Arm64.Instr}
     {events : List InstructionObservation} (run : Replay program s code events t)

@@ -22,7 +22,7 @@ private theorem regs_same {s t : CPU} (same : s.regs = t.regs) (r : Reg) : s.reg
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8000000 in
 theorem visit_replay {base : Addr} {bits stride : Nat} (s : CPU) (i : Index bits)
-    (start : s.pc = base + 22#64) (image : loaded riscvInstructions base s)
+    (start : s.pc = base + 26#64) (image : loaded riscvInstructions base s)
     (executable : CodeGrants riscvInstructions base s) (fits : bits < 64)
     (strideFit : stride < 2 ^ 64) (multiple : stride % 16 = 0)
     (ready : VisitReady stride i s) (allowed : ArenaGrants (s.reg 10#5) bits stride s.mem) :
@@ -34,7 +34,7 @@ theorem visit_replay {base : Addr} {bits stride : Nat} (s : CPU) (i : Index bits
   let flipped := runReverse bits entered
   let compared := paired.step flipped
   obtain ⟨setupPC, source, count, zero, setupMem⟩ := setup_reverse s
-  have atReverse : entered.pc = base + 28#64 := by
+  have atReverse : entered.pc = base + 32#64 := by
     rw [setupPC, start, BitVec.add_assoc]
     rfl
   obtain ⟨_, setup⟩ := fragment_replay setup_reverse_checked start image executable (setup_reverse_without_data s)
@@ -43,7 +43,7 @@ theorem visit_replay {base : Addr} {bits stride : Nat} (s : CPU) (i : Index bits
     (count.trans ready.count)
   obtain ⟨loadedReverse, grantsReverse⟩ := reverse.keeps_code loadedSetup grantsSetup
   have reversedResult := run_reverse bits entered (by omega) (count.trans ready.count)
-  have atPair : flipped.pc = base + 48#64 := by
+  have atPair : flipped.pc = base + 52#64 := by
     rw [reversedResult.pc, atReverse, BitVec.add_assoc]
     rfl
   obtain ⟨_, pair⟩ := fragment_replay paired_checked atPair loadedReverse grantsReverse
@@ -66,7 +66,7 @@ theorem visit_replay {base : Addr} {bits stride : Nat} (s : CPU) (i : Index bits
       rw [publicRegister 14#5 (by simp), ready.index, revWord, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
         Nat.mod_eq_of_lt (i.isLt.trans bound), Nat.mod_eq_of_lt ((reversed bits i).isLt.trans bound)]
       exact swaps
-    have atAddresses : compared.pc = base + 52#64 := by rw [pairPC, if_pos goes, atPair, BitVec.add_assoc]; rfl
+    have atAddresses : compared.pc = base + 56#64 := by rw [pairPC, if_pos goes, atPair, BitVec.add_assoc]; rfl
     let positioned := execute addresses compared
     obtain ⟨_, locate⟩ := fragment_replay addresses_checked atAddresses pairLoaded pairExec
       (addresses_without_data compared)
@@ -82,7 +82,7 @@ theorem visit_replay {base : Addr} {bits stride : Nat} (s : CPU) (i : Index bits
         s.reg 10#5 + BitVec.ofNat 64 ((reversed bits i).val * stride) := by
       rw [right, publicPair 10#5 (by simp), regs_same pairRegs 17#5, revWord,
         publicPair 12#5 (by simp), ready.strideReg, BitVec.ofNat_mul]
-    have atExchange : positioned.pc = base + 66#64 := by rw [posPC, atAddresses, BitVec.add_assoc]; rfl
+    have atExchange : positioned.pc = base + 70#64 := by rw [posPC, atAddresses, BitVec.add_assoc]; rfl
     have data : GrantPairs positioned (stride / 8) := by
       intro j inside
       rw [left', right', posMem, memPair, BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add, ← BitVec.ofNat_add]

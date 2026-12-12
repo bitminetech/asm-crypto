@@ -33,7 +33,6 @@ class CommandLineTests(unittest.TestCase):
                 "--bls-fp-sqrt-equal-receipt", "fp-sqrt.json",
                 "--bls-g2-neg-equal-receipt", "g2-neg.json",
                 "--bls-fp-sub-equal-receipt", "fp-sub.json",
-                "--kzg-domain-equal-receipt", "domain.json",
                 "--kzg-fr-neg-equal-receipt", "fr-neg.json",
                 "--modular-equal-receipt", "p256-mod-sub", "mod-sub.json",
             ])
@@ -45,7 +44,6 @@ class CommandLineTests(unittest.TestCase):
             "bls_fp_sqrt_receipt_path": "fp-sqrt.json",
             "bls_g2_neg_receipt_path": "g2-neg.json",
             "bls_fp_sub_receipt_path": "fp-sub.json",
-            "kzg_domain_receipt_path": "domain.json",
             "kzg_fr_neg_receipt_path": "fr-neg.json",
             "modular_receipts": [["p256-mod-sub", "mod-sub.json"]],
         }.items():

@@ -39,7 +39,7 @@ theorem decoded_frame (code : List Arm64.Instr) (s : Arm64.State)
 def permittedFrame (i : Arm64.Instr) : Bool := allowedInstruction i && frameInstruction i
 
 private theorem fragments_valid :
-    ([zeroSize, .ret .lr] : List Arm64.Instr).all permittedFrame = true ∧
+    ([zeroSize] ++ finish : List Arm64.Instr).all permittedFrame = true ∧
     setup.all permittedFrame = true ∧ indexPair.all permittedFrame = true ∧
     addresses.all permittedFrame = true ∧ exchange.all permittedFrame = true ∧
     advance.all permittedFrame = true := by decide +kernel
@@ -71,10 +71,11 @@ theorem invocation_allowed (bits stride : Nat) :
       (invocationCode bits stride).all frameInstruction = true := by
   have valid : (invocationCode bits stride).all permittedFrame = true := by
     obtain ⟨ends, startup, _, _, _, _⟩ := fragments_valid
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at ends
+    have guard : permittedFrame zeroSize = true := by decide +kernel
+    have done : finish.all permittedFrame = true := by decide +kernel
     unfold invocationCode
     by_cases zero : stride = 0 <;>
-      simp [zero, ends, startup, List.all_append, scan_all]
+      simp [zero, guard, done, startup, List.all_append, scan_all]
   have every (i : Arm64.Instr) (h : i ∈ invocationCode bits stride) :
       allowedInstruction i = true ∧ frameInstruction i = true := by
     simpa only [permittedFrame, Bool.and_eq_true] using List.all_eq_true.mp valid i h
@@ -113,14 +114,14 @@ private theorem scan_bound (bits stride n i : Nat) :
     · simp
 
 theorem invocation_bound (bits stride : Nat) :
-    (invocationCode bits stride).length ≤ 5 + 2 ^ bits * (12 + 6 * (stride / 16)) := by
+    (invocationCode bits stride).length ≤ 6 + 2 ^ bits * (12 + 6 * (stride / 16)) := by
   unfold invocationCode
   split
-  · simp
+  · simp [finish]
     omega
   · have bound := scan_bound bits stride (2 ^ bits) 0
-    simp only [List.length_append, List.length_cons, List.length_nil]
-    change 1 + (3 + (scanCode bits stride (2 ^ bits) 0).length) + 1 ≤ _
+    simp only [List.length_append, List.length_cons, List.length_nil, finish]
+    change 1 + (3 + (scanCode bits stride (2 ^ bits) 0).length) + 2 ≤ _
     omega
 
 end Crypto.KzgBitReversal.ARM64

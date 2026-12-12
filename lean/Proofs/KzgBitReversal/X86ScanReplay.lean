@@ -9,7 +9,7 @@ open Crypto.Poly1305.X86_64 (execute_append)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
 theorem scan_replay {base : Val} {authority : Authority} {bits stride : Nat} (n i : Nat) (s : Cpu)
-    (location : s.rip = base + (if n = 0 then 129#64 else 35#64))
+    (location : s.rip = base + (if n = 0 then 135#64 else 41#64))
     (image : loaded x86Instructions base s) (entry : CodeGrants base authority)
     (legal : CodeCanonical base) (live : s.ms = none)
     (bitsFit : bits < 64) (strideFit : stride < 2 ^ 64)
@@ -27,7 +27,7 @@ theorem scan_replay {base : Val} {authority : Authority} {bits stride : Nat} (n 
     let slot : Index bits := ⟨i, inside⟩
     let visited := execute (visitCode stride slot) s
     let next := execute advance visited
-    have site : s.rip = base + 35#64 :=
+    have site : s.rip = base + 41#64 :=
       by simpa only [Nat.succ_ne_zero, if_false] using location
     have visitReady : VisitReady stride slot s := ⟨ready.count, ready.counter, ready.size⟩
     obtain ⟨_, body⟩ := visit_replay s slot site image entry legal live bitsFit strideFit multiple visitReady allowed
@@ -38,7 +38,7 @@ theorem scan_replay {base : Val} {authority : Authority} {bits stride : Nat} (n 
       rw [visit.pc, BitVec.add_assoc]
       have sum : 86#64 + (-86#64) = 0#64 := by decide +kernel
       rw [sum, BitVec.add_zero]
-    have dest : canonical (visited.rip + (-86#64)) = true := by rw [jump, site]; exact legal 35 (by decide)
+    have dest : canonical (visited.rip + (-86#64)) = true := by rw [jump, site]; exact legal 41 (by decide)
     obtain ⟨pc, regs, memory, active⟩ := advance_effect visited visit.live dest
     have pointer : next.regs.get .rbx = s.regs.get .rbx := by
       rw [regs]
@@ -60,7 +60,7 @@ theorem scan_replay {base : Val} {authority : Authority} {bits stride : Nat} (n 
         rfl
       · have yes := (next_below bitsFit inside).mpr (continues.mpr last)
         rw [if_pos yes, if_neg last, jump, BitVec.add_zero]
-    have latchPC : visited.rip = base + 121#64 := by
+    have latchPC : visited.rip = base + 127#64 := by
       rw [visit.pc, site, BitVec.add_assoc]
       rfl
     obtain ⟨_, latch⟩ := fragment_replay advance_checked latchPC bodyImage entry
@@ -68,7 +68,7 @@ theorem scan_replay {base : Val} {authority : Authority} {bits stride : Nat} (n 
     have nextImage := keeps_code latch bodyImage entry
     have nextValid : (arena (next.regs.get .rbx) bits stride).Valid := by rwa [pointer]
     have nextAllowed : ArenaGrants authority (next.regs.get .rbx) bits stride := by rwa [pointer]
-    have nextLocation : next.rip = base + (if n = 0 then 129#64 else 35#64) := by
+    have nextLocation : next.rip = base + (if n = 0 then 135#64 else 41#64) := by
       rw [nextPC, site]
       by_cases last : n = 0
       · rw [if_pos last, if_pos last, BitVec.add_assoc]

@@ -63,14 +63,27 @@ theorem exit_trace {s t : Cpu} (pc : s.rip = t.rip)
     observations exit s = observations exit t := by
   apply fragment_public exit_checked pc sEnd tEnd
   rw [epilogue_code]
-  change ([] :: observedData (returnSlots.map popInstruction ++ [⟨.ret, 1⟩])
-    (step ⟨.bin .add .q (.reg .rsp) (.imm 8), 4⟩ s)) =
-    ([] :: observedData (returnSlots.map popInstruction ++ [⟨.ret, 1⟩])
-    (step ⟨.bin .add .q (.reg .rsp) (.imm 8), 4⟩ t))
-  rw [release_step _ _ _ sLive, release_step _ _ _ tLive]
+  change [] :: observedData (returnCode 8#64 4) (step clearStatus s) =
+    [] :: observedData (returnCode 8#64 4) (step clearStatus t)
+  have eqS : step clearStatus s = cleared s :=
+    clear_effect s sLive
+  have eqT : step clearStatus t = cleared t :=
+    clear_effect t tLive
+  rw [eqS, eqT]
   apply congrArg ([] :: ·)
-  apply pop_data (s := releaseFrame s 8#64 4) (t := releaseFrame t 8#64 4) sLive tLive
-  · simp [releaseFrame, Regs.get_set_same, stack]
+  have l : (cleared s).ms = none := sLive
+  have r : (cleared t).ms = none := tLive
+  have sp := (clear_status_rsp s).trans (stack.trans (clear_status_rsp t).symm)
+  generalize cleared s = u at l sp ⊢
+  generalize cleared t = v at r sp ⊢
+  change ([] :: observedData (returnSlots.map popInstruction ++ [⟨.ret, 1⟩])
+    (step ⟨.bin .add .q (.reg .rsp) (.imm 8), 4⟩ u)) =
+    ([] :: observedData (returnSlots.map popInstruction ++ [⟨.ret, 1⟩])
+    (step ⟨.bin .add .q (.reg .rsp) (.imm 8), 4⟩ v))
+  rw [release_step _ _ _ l, release_step _ _ _ r]
+  apply congrArg ([] :: ·)
+  apply pop_data (s := releaseFrame u 8#64 4) (t := releaseFrame v 8#64 4) l r
+  · simp [releaseFrame, Regs.get_set_same, sp]
   · intro slot has
     simp [returnSlots] at has
     rcases has with rfl | rfl | rfl | rfl | rfl | rfl <;> decide

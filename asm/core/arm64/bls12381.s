@@ -5126,39 +5126,9 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     LEAVE   0, RU_SIZE
 END_FUNCTION crypto_kzg_roots_of_unity
 
-/*
- * crypto_kzg_bit_reversal(array, n, size): the bit-reversal permutation
- * (bitReversalPermutation) of the n entries of size bytes at array, in
- * place: entry i swaps with entry rev(i), with rev the reversal of log2 n
- * bits (reverseBits). n is a power of two from 2 up, in x1; size is a
- * multiple of 16, in x2. A leaf.
- */
-LOCAL_FUNCTION crypto_kzg_bit_reversal
-    UNWIND_END_PROLOGUE
-    cbz     x2, 4f                         /* zero-sized entries need no loads or stores */
-    clz     x9, x1                          /* 64 - log2 n */
-    add     x9, x9, #1
-    mov     x10, #0                         /* i */
-1:  rbit    x11, x10                        /* j = rev(i) */
-    lsr     x11, x11, x9
-    cmp     x10, x11
-    b.hs    3f
-    mul     x12, x10, x2
-    add     x12, x0, x12
-    mul     x13, x11, x2
-    add     x13, x0, x13
-    mov     x14, x2
-2:  ldp     x3, x4, [x12]
-    ldp     x5, x6, [x13]
-    stp     x5, x6, [x12], #16
-    stp     x3, x4, [x13], #16
-    subs    x14, x14, #16
-    b.ne    2b
-3:  add     x10, x10, #1
-    cmp     x10, x1
-    b.lo    1b
-4:  ret
-END_FUNCTION crypto_kzg_bit_reversal
+    /* Keep the original space before the following function. */
+    .p2align 4
+    .space 92
 
 /*
  * crypto_kzg_fft(vals, n, roots, inverse): the FFT of the n values at vals,
@@ -5172,12 +5142,14 @@ END_FUNCTION crypto_kzg_bit_reversal
 .set KF_SUM, 32
 .set KF_SIZE, 64
 LOCAL_FUNCTION crypto_kzg_fft
-    ENTER   0, KF_SIZE
+    ENTER   0, (KF_SIZE + 16)
     mov     x19, x0                         /* vals */
     mov     x20, x1                         /* n */
     mov     x21, x2                         /* roots */
     mov     x22, x3                         /* inverse */
-    mov     x2, #32
+    str     x1, [sp, #KF_SIZE]
+    add     x1, sp, #KF_SIZE
+    adr     x2, 985f
     bl      crypto_kzg_bit_reversal
     mov     x23, #0                         /* log2 h */
     lsr     x24, x20, #1                    /* m */
@@ -5236,7 +5208,7 @@ LOCAL_FUNCTION crypto_kzg_fft
     add     x25, x25, #1
     cmp     x25, x20
     b.lo    6b
-9:  LEAVE   0, KF_SIZE
+9:  LEAVE   0, (KF_SIZE + 16)
 END_FUNCTION crypto_kzg_fft
 
 /* crypto_kzg_shift_vals(vals, n, factor): vals[i] times factor^i, in place (shiftVals); n in x1. */
@@ -5350,8 +5322,8 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
     adr     x0, 973f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x19
-    mov     x1, #4096
-    mov     x2, #32
+    adr     x1, 983f
+    adr     x2, 985f
     bl      crypto_kzg_bit_reversal
     mov     x0, x19
     mov     x1, #4096
@@ -5398,8 +5370,8 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     mov     x3, #0
     bl      crypto_kzg_fft
     mov     x0, x21
-    mov     x1, #8192
-    mov     x2, #32
+    adr     x1, 984f
+    adr     x2, 985f
     bl      crypto_kzg_bit_reversal
     mov     x23, #0
 3:  add     x1, x19, x23, lsl #5
@@ -5819,8 +5791,8 @@ LOCAL_FUNCTION crypto_kzg_domain
     adr     x0, 973f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x19
-    mov     x1, #4096
-    mov     x2, #32
+    adr     x1, 983f
+    adr     x2, 985f
     bl      crypto_kzg_bit_reversal
     LEAVE   0
 END_FUNCTION crypto_kzg_domain
@@ -6557,12 +6529,14 @@ END_FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 .set GF_N, 144
 .set GF_K, 288
 LOCAL_FUNCTION crypto_kzg_g1_fft
-    ENTER   0
+    ENTER   0, (0 + 16)
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
     mov     x22, x3
-    mov     x2, #BLS_G1
+    str     x1, [sp, #0]
+    add     x1, sp, #0
+    adr     x2, 986f
     bl      crypto_kzg_bit_reversal
     mov     x23, #0                         /* log2 h */
     lsr     x24, x20, #1                    /* m */
@@ -6596,7 +6570,7 @@ LOCAL_FUNCTION crypto_kzg_g1_fft
     add     x23, x23, #1
     lsr     x24, x24, #1
     b       1b
-9:  LEAVE   0
+9:  LEAVE   0, (0 + 16)
 END_FUNCTION crypto_kzg_g1_fft
 
 /*
@@ -6658,8 +6632,8 @@ LOCAL_FUNCTION crypto_kzg_fk20
     add     x3, x3, #(FK_FW & 0xFFF)
     bl      crypto_kzg_g1_fft
     mov     x0, x24
-    mov     x1, #128
-    mov     x2, #BLS_G1
+    adr     x1, 982f
+    adr     x2, 986f
     bl      crypto_kzg_bit_reversal
     mov     x25, #0
 3:  mov     x9, #BLS_G1
@@ -6946,8 +6920,8 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     mov     x22, x3
     COPY    x19, 0, x21, 0, 2048
     mov     x0, x19
-    mov     x1, #64
-    mov     x2, #32
+    adr     x1, 981f
+    adr     x2, 985f
     bl      crypto_kzg_bit_reversal
     mov     x0, x22
     mov     x1, x0
@@ -7193,8 +7167,8 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     adr     x0, 974f
     bl      crypto_kzg_roots_of_unity
     mov     x0, x24
-    mov     x1, #8192
-    mov     x2, #32
+    adr     x1, 984f
+    adr     x2, 985f
     bl      crypto_kzg_bit_reversal
     mov     x27, #0                         /* shift_k = domain[64 cell index] */
 46: cmp     x27, x26
@@ -7412,8 +7386,8 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     add     x26, x26, #1
     b       12b
 14: mov     x0, x28
-    mov     x1, #8192
-    mov     x2, #32
+    adr     x1, 984f
+    adr     x2, 985f
     bl      crypto_kzg_bit_reversal
     add     x0, x22, #(RC_R128 >> 12), lsl #12      /* the missing cells, and their roots */
     mov     x1, x0
@@ -8347,3 +8321,48 @@ LOCAL_FUNCTION crypto_kzg_batch_inverse
     b       4b
 9:  LEAVE   0, BI_SIZE
 END_FUNCTION crypto_kzg_batch_inverse
+
+/* In-place bit reversal. Arguments are array, &n, &size. */
+LOCAL_FUNCTION crypto_kzg_bit_reversal
+    UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
+    ldr     x2, [x2]
+    cbz     x2, 4f                         /* zero-sized entries need no loads or stores */
+    clz     x9, x1                          /* 64 - log2 n */
+    add     x9, x9, #1
+    mov     x10, #0                         /* i */
+1:  rbit    x11, x10                        /* j = rev(i) */
+    lsr     x11, x11, x9
+    cmp     x10, x11
+    b.hs    3f
+    mul     x12, x10, x2
+    add     x12, x0, x12
+    mul     x13, x11, x2
+    add     x13, x0, x13
+    mov     x14, x2
+2:  ldp     x3, x4, [x12]
+    ldp     x5, x6, [x13]
+    stp     x5, x6, [x12], #16
+    stp     x3, x4, [x13], #16
+    subs    x14, x14, #16
+    b.ne    2b
+3:  add     x10, x10, #1
+    cmp     x10, x1
+    b.lo    1b
+4:  mov     x0, #0
+    ret
+END_FUNCTION crypto_kzg_bit_reversal
+
+    .p2align 3
+981:
+    .quad 64
+982:
+    .quad 128
+983:
+    .quad 4096
+984:
+    .quad 8192
+985:
+    .quad 32
+986:
+    .quad 144

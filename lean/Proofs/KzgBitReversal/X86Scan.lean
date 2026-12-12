@@ -38,7 +38,7 @@ theorem next_below {bits i : Nat} (bitsFit : bits < 64) (inside : i < 2 ^ bits) 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
 theorem scan_effect {base : Val} {bits stride : Nat} (n i : Nat) (s : Cpu)
-    (site : s.rip = base + 35#64) (legal : CodeCanonical base) (live : s.ms = none)
+    (site : s.rip = base + 41#64) (legal : CodeCanonical base) (live : s.ms = none)
     (bitsFit : bits < 64) (strideFit : stride < 2 ^ 64)
     (positive : 0 < stride) (multiple : stride % 16 = 0) (extent : 2 ^ bits * stride ≤ 2 ^ 64)
     (valid : (arena (s.regs.get .rbx) bits stride).Valid)
@@ -60,7 +60,7 @@ theorem scan_effect {base : Val} {bits stride : Nat} (n i : Nat) (s : Cpu)
       rw [visit.pc, BitVec.add_assoc]
       have sum : 86#64 + (-86#64) = 0#64 := by decide +kernel
       rw [sum, BitVec.add_zero]
-    have dest : canonical (visited.rip + (-86#64)) = true := by rw [jump, site]; exact legal 35 (by decide)
+    have dest : canonical (visited.rip + (-86#64)) = true := by rw [jump, site]; exact legal 41 (by decide)
     obtain ⟨pc, regs, memory, active⟩ := advance_effect visited visit.live dest
     have pointer : next.regs.get .rbx = s.regs.get .rbx := by
       rw [regs]
@@ -97,7 +97,7 @@ theorem scan_effect {base : Val} {bits stride : Nat} (n i : Nat) (s : Cpu)
       intro p outside
       rw [memory]
       exact visit.outside p outside
-    · have nextSite : next.rip = base + 35#64 := by simpa [last, site] using nextPC
+    · have nextSite : next.rip = base + 41#64 := by simpa [last, site] using nextPC
       have nextValid : (arena (next.regs.get .rbx) bits stride).Valid := by rwa [pointer]
       have tail := ih (i + 1) next nextSite active nextValid (by omega) nextReady nextCorrect
       refine ⟨?_, tail.pointer.trans pointer, tail.stack.trans stack, tail.live, ?_, ?_⟩

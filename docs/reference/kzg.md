@@ -1243,50 +1243,68 @@ crypto_kzg_roots_of_unity(order, roots) -> status
 
 ## Function `crypto_kzg_bit_reversal`
 
-Applies the bit-reversal permutation to n entries, in place (`bitReversalPermutation`).
+Permutes an array in place by reversing the bits of each index.
 
 ### Signature
 
 ```
-crypto_kzg_bit_reversal(array, n, size) -> nothing
+crypto_kzg_bit_reversal(array, n, size) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `array` | state | n entries of size bytes |
-| `n` | public input | u64 in a register: a power of two from 2 up |
-| `size` | public input | u64 in a register: a multiple of 16 |
+| `array` | State | Contiguous byte storage for `n` entries of `size` bytes |
+| `n` | Input | 8-byte little-endian order |
+| `size` | Input | 8-byte little-endian entry stride |
+
+### Returns
+
+- `0` on completion, including an empty byte extent.
+
+### Caller must
+
+- Supply `n` and `size` in readable, 8-byte-aligned buffers. They may overlap each other.
+- Set `n` to a power of two from 2 through 2^63 and `size` to a multiple of 16, including zero.
+- Provide `n × size` readable and writable bytes starting at an 8-byte-aligned `array` address for a nonempty extent. Calculate the product and verify the address range without wraparound.
+- Keep the writable state and callee stack disjoint from the two inputs, code, and each other.
+- Hold the state exclusively. Keep the two inputs readable and the linked instruction region executable throughout the call. Preserve the ISA’s stack alignment and return linkage.
+- Treat addresses, order, stride and return address as public. Use the permuted state under the same disclosure policy as the input state.
 
 ### Function does
 
-- Returns without accessing the array when `size` is zero.
-- Swaps entry i with entry rev(i) for each i < rev(i), with rev the reversal of log2 n bits (`reverseBits`).
+- Writes each destination entry from the original entry at the reversed `log2 n`-bit index.
+- Returns status zero in the full 64-bit integer result register.
+- Preserves the nonvolatile register state required by the core ABI.
 
 ### Function never
 
-- Writes more than `array` and its own stack.
-- Makes an OS call.
+- Accesses `array` when `size` is zero.
+- Writes outside the state and its own stack.
+- Reads private entry contents to choose a branch or memory address.
+- Retains arguments, calls other functions, or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
-
-### Reference
-
-- Fixed-width reversal of the binary index. [Lean reference](../../lean/Reference/KzgBitReversal.lean)
-
-### Proofs
-
-- `equal` proves the in-place permutation, caller ABI, memory frame, and public instruction and address trace against exact executable bytes. [ARM64 statement](../../lean/Proofs/KzgBitReversal/ARM64Equal.lean), [x86-64 statement](../../lean/Proofs/KzgBitReversal/X86Equal.lean), [RV64 statement](../../lean/Proofs/KzgBitReversal/RISCV64Equal.lean)
+- x86-64 uses 56 bytes below the entry stack pointer and reads the 8-byte return link. ARM64 and RV64 use no stack.
+- With B = log2(n) and D = size in bytes, the ARM64 instruction bound is 8 + n × (12 + 6 × (D / 16)).
+- The x86-64 instruction bound is 25 + n × (17 + 8 × B + 8 × (D / 8)).
+- The RV64 instruction bound is 11 + 4 × B + n × (12 + 7 × B + 8 × (D / 8)). The linked code extent includes two executable bytes after the compressed return for Sail instruction fetch.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `crypto_kzg_bit_reversal`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns no status.
-- Argument order: `array`, `n`, `size`.
+- Role L0.
+- Symbol `crypto_kzg_bit_reversal`, local to the BLS12-381 object.
+- Core ABI of each ISA in ARCHITECTURE.md section 6.
+- Argument order `array`, `n`, `size`.
+
+### Reference
+
+- [EthLib bitReversalPermutation at 784bccaf](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Kzg/BitReversal.lean).
+- [Index and array equivalence proof](../../lean/Proofs/KzgBitReversal/EthLib.lean).
+- [Typed qualification statements](../../tests/runner/lean/ExpectedKzgBitReversal.lean).
+- [Native ABI and guard vectors](../../tests/runner/test_kzg_bit_reversal_native.py).
 
 ## Function `crypto_kzg_batch_inverse`
 
@@ -1537,6 +1555,8 @@ crypto_kzg_g1_lincomb(result, points, scalars, n, work) -> nothing
 ## Function `crypto_kzg_domain`
 
 Writes the 4096-th roots of unity in bit-reversed order (`rootsOfUnityBrp 4096`).
+
+The former linked proof covered an earlier pair of child ABIs. The current domain setup is pending qualification against the state and input buffers used by its two child routines.
 
 ### Signature
 
@@ -2131,9 +2151,9 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_kzg_batch_inverse`
 
@@ -2179,9 +2199,9 @@ A list of the trusted setup has the wrong length, or one of its points does not 
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `crypto_kzg_evaluate`
 

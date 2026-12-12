@@ -9,7 +9,7 @@ open Crypto.X25519.Add.RISCV64 (execute_append)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8500000 in
 theorem scan_replay {base : Addr} {bits stride : Nat} (n i : Nat) (s : CPU)
-    (location : s.pc = base + (if n = 0 then 98#64 else 22#64))
+    (location : s.pc = base + (if n = 0 then 102#64 else 26#64))
     (image : loaded riscvInstructions base s) (executable : CodeGrants riscvInstructions base s)
     (bitsFit : bits < 64) (strideFit : stride < 2 ^ 64) (positive : 0 < stride)
     (multiple : stride % 16 = 0) (extent : 2 ^ bits * stride ≤ 2 ^ 64)
@@ -24,12 +24,12 @@ theorem scan_replay {base : Addr} {bits stride : Nat} (n i : Nat) (s : CPU)
     let slot : Index bits := ⟨i, inside⟩
     let visited := execute (visitCode stride slot) s
     let next := execute advance visited
-    have atVisit : s.pc = base + 22#64 := by simpa only [Nat.succ_ne_zero, if_false] using location
+    have atVisit : s.pc = base + 26#64 := by simpa only [Nat.succ_ne_zero, if_false] using location
     have entry : VisitReady stride slot s := ⟨ready.count, ready.counter, ready.size⟩
     obtain ⟨_, visit, afterVisit, execVisit, grantsVisit⟩ := visit_replay s slot atVisit image executable
       bitsFit strideFit multiple entry allowed
     have result := visit_effect s slot bitsFit positive strideFit extent multiple entry
-    have atAdvance : visited.pc = base + 92#64 := by rw [result.pc, atVisit, BitVec.add_assoc]; rfl
+    have atAdvance : visited.pc = base + 96#64 := by rw [result.pc, atVisit, BitVec.add_assoc]; rfl
     obtain ⟨_, latch⟩ := fragment_replay advance_checked atAdvance afterVisit execVisit
       (advance_without_data visited)
     obtain ⟨nextImage, nextExec⟩ := latch.keeps_code afterVisit execVisit
@@ -50,7 +50,7 @@ theorem scan_replay {base : Addr} {bits stride : Nat} (n i : Nat) (s : CPU)
       ⟨nextIndex, (kept 12#5 (by decide) (by decide)).trans ready.size,
        (kept 13#5 (by decide) (by decide)).trans ready.count,
        (kept 11#5 (by decide) (by decide)).trans ready.length⟩
-    have nextPC : next.pc = base + (if n = 0 then 98#64 else 22#64) := by
+    have nextPC : next.pc = base + (if n = 0 then 102#64 else 26#64) := by
       rw [pc, atAdvance, current, total]
       have continues : i + 1 < 2 ^ bits ↔ n ≠ 0 := by omega
       by_cases last : n = 0

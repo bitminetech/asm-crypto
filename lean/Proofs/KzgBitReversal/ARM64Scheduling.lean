@@ -1,3 +1,4 @@
+import Models.ARM64CallFrame
 import Proofs.KzgBitReversal.ARM64Native
 import Proofs.HMACSHA256.ARM64Scheduling
 
@@ -108,7 +109,7 @@ theorem replay_scheduled {image : Arm64.Program} {s out : Arm64.State} {code : L
     {obs : List InstructionObservation} (run : Replay image s code obs out)
     (allowed : code.all allowedInstruction = true) {scope : BorrowScope}
     (env : BorrowEnvironment scope (fun _ => True))
-    (g : ScopedPermissions scope s.mem) (tick : Nat) (actual : Arm64.State)
+    (owned : ∀ e ∈ obs, CallAccess scope (observedAccessEvent e)) (tick : Nat) (actual : Arm64.State)
     (cpu : CPUProjection s = CPUProjection actual)
     (cells : SameCellsOn scope.protected s.mem actual.mem) :
     ∃ actualOut, ScheduledExecution image env tick actual obs actualOut ∧
@@ -118,7 +119,7 @@ theorem replay_scheduled {image : Arm64.Program} {s out : Arm64.State} {code : L
   | @step s out i tail obs running _ fetched rest ih =>
     simp only [List.all_cons, Bool.and_eq_true] at allowed
     let advanced := env.advance tick actual
-    have access := observation_permission g allowed.1 fetched rest.running
+    have access := owned _ List.mem_cons_self
     have advancedCPU : CPUProjection s = CPUProjection advanced := cpu.trans (env.cpu tick actual).symm
     have advancedCells : SameCellsOn scope.protected s.mem advanced.mem := fun p h =>
       (cells p h).trans (env.cells tick actual trivial p h)
@@ -140,8 +141,44 @@ theorem replay_scheduled {image : Arm64.Program} {s out : Arm64.State} {code : L
     have safe := borrow_accesses_race_free _ _ _ access (env.accesses tick actual trivial)
     rw [observations] at safe
     obtain ⟨result, later, regs, memory⟩ := ih allowed.2
-      (g.transport (allowed_permissions i allowed.1 s)) (tick + 1) _ afterCPU afterMem
+      (fun e h => owned e (List.mem_cons_of_mem _ h)) (tick + 1) _ afterCPU afterMem
     rw [observations]
     exact ⟨result, .step allowed.1 nextRunning nextFetch globals safe later, regs, memory⟩
+
+/-- Scalar retirement extends the upstream CPU with its arbitrary incoming FPCR.
+    The environment changes memory through the CPU projection only. -/
+inductive FramedExecution (image : Arm64.Program) {scope : BorrowScope}
+    (env : BorrowEnvironment scope (fun _ => True)) :
+    Nat → Crypto.ARM64.CallFrame.State → List InstructionObservation →
+      Crypto.ARM64.CallFrame.State → Prop where
+  | nil (tick : Nat) (s : Crypto.ARM64.CallFrame.State) : FramedExecution image env tick s [] s
+  | step {tick : Nat} {s out : Crypto.ARM64.CallFrame.State} {i : Arm64.Instr}
+      {rest : List InstructionObservation}
+      (scalar : allowedInstruction i = true)
+      (running : (env.advance tick s.cpu).status = .Running)
+      (fetched : image.fetchMem (env.advance tick s.cpu).mem (env.advance tick s.cpu).pc = some i)
+      (global : GlobalTail (Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s.cpu)) =
+        GlobalTail (env.advance tick s.cpu))
+      (safe : ¬DataRace (observedAccessEvent (instructionObservation i (env.advance tick s.cpu)))
+        (env.event tick s.cpu))
+      (tail : FramedExecution image env (tick + 1)
+        ⟨Arm64.execInstWithSvc Arm64.noSyscalls i (env.advance tick s.cpu), s.fpcr⟩ rest out) :
+      FramedExecution image env tick s (instructionObservation i (env.advance tick s.cpu) :: rest) out
+
+theorem ScheduledExecution.withFPCR {image : Arm64.Program} {scope : BorrowScope}
+    {env : BorrowEnvironment scope (fun _ => True)} {tick : Nat} {s out : Arm64.State}
+    {events : List InstructionObservation} (run : ScheduledExecution image env tick s events out)
+    (fpcr : BitVec 32) : FramedExecution image env tick ⟨s, fpcr⟩ events ⟨out, fpcr⟩ := by
+  induction run with
+  | nil => exact .nil _ _
+  | step scalar running fetched global safe _ ih => exact .step scalar running fetched global safe ih
+
+theorem FramedExecution.preservesFPCR {image : Arm64.Program} {scope : BorrowScope}
+    {env : BorrowEnvironment scope (fun _ => True)} {tick : Nat}
+    {s out : Crypto.ARM64.CallFrame.State} {events : List InstructionObservation}
+    (run : FramedExecution image env tick s events out) : out.fpcr = s.fpcr := by
+  induction run with
+  | nil => rfl
+  | step _ _ _ _ _ _ ih => exact ih
 
 end Crypto.KzgBitReversal.ARM64

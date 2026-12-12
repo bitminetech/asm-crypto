@@ -110,12 +110,12 @@ theorem invocation_trace (bits stride : Nat) {s t : CPU} (same : PublicFlow entr
   unfold invocationCode
   split
   · rw [List.append_nil]
-    have finish : PublicTrace [returnOp] entryPublic entryPublic := trace_checked (by decide +kernel)
-    exact ((guard_trace.append finish) same).1
-  · have finish : PublicTrace [returnOp] indexPublic indexPublic := trace_checked (by decide +kernel)
+    have completed : PublicTrace finish entryPublic entryPublic := trace_checked (by decide +kernel)
+    exact ((guard_trace.append completed) same).1
+  · have completed : PublicTrace finish indexPublic indexPublic := trace_checked (by decide +kernel)
     have prep : PublicTrace (setupLog ++ logCode bits ++ setupIndex) entryPublic indexPublic := PublicTrace.append (PublicTrace.append setup_log_trace (log_trace bits)) setup_index_trace
     have live : PublicTrace (setupLog ++ logCode bits ++ setupIndex ++ scanCode bits stride (2 ^ bits) 0)
         entryPublic indexPublic := PublicTrace.append prep (scan_trace bits stride (2 ^ bits) 0)
-    exact ((PublicTrace.append (PublicTrace.append guard_trace live) finish) same).1
+    exact ((PublicTrace.append (PublicTrace.append guard_trace live) completed) same).1
 
 end Crypto.KzgBitReversal.RISCV64

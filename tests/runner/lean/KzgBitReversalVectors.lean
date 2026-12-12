@@ -1,4 +1,4 @@
-import Reference.KzgBitReversal
+import Proofs.KzgBitReversal.EthLib
 
 open Crypto.KzgBitReversal
 
@@ -12,3 +12,8 @@ example : List.ofFn (reference (bits := 4) (fun i => i.val)) =
   decide +kernel
 
 example : reference (bits := 6) (fun i => i.val) ⟨1, by decide⟩ = 32 := by decide +kernel
+
+open EthLib.Cryptography.Kzg.BitReversal in
+example : bitReversalPermutation (Array.ofFn fun i : Index 3 => i.val) = #[0, 4, 2, 6, 1, 5, 3, 7] := by
+  rw [← reference_eq_ethlib]
+  decide +kernel

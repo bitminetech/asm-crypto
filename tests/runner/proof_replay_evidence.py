@@ -394,13 +394,10 @@ RECIPES = {
     ),
     "kzg-bit-reversal": (
         "Proofs.KzgBitReversalEqual",
+        "tests/runner/lean/ExpectedKzgBitReversal.lean",
         "tests/runner/lean/KzgBitReversalVectors.lean",
         "tests/runner/lean/CheckKzgBitReversal.lean",
-    ),
-    "kzg-domain": (
-        "Proofs.KzgDomain",
-        "lean/Proofs/KzgDomain/Vectors.lean",
-        "tests/runner/lean/CheckKzgDomain.lean",
+        "tests/runner/lean/CheckKzgBitReversalBridge.lean",
     ),
     "kzg-shift-vals": (
         "Proofs.KzgShiftVals",

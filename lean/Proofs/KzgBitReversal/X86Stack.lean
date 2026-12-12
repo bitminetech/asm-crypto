@@ -48,6 +48,7 @@ theorem prologue_outside (s : Cpu) (valid : (stackRegion s).Valid) (p : Val)
   exact caller_region_contains_offset _ valid _ (by change 8 + delta < 64; omega)
 
 structure Restored (s out : Cpu) : Prop where
+  status : out.regs.get .rax = 0
   link : out.rip = s.mem.readSize .q (s.regs.get .rsp)
   stack : out.regs.get .rsp = s.regs.get .rsp + 8#64
   live : out.ms = none
@@ -72,18 +73,26 @@ theorem restored_stack (s body : Cpu) (live : body.ms = none)
   have legal : canonical (body.mem.readSize .q (body.regs.get .rsp + 8#64 + 48#64)) = true := by
     rwa [span, link]
   rw [epilogue_code]
-  have result : Crypto.ChaCha20.X86_64.execute (returnCode 8#64 4) body =
-      restoredState body 8#64 4 := return_run body 8#64 4 live legal
+  change (_ ∧ (Crypto.ChaCha20.X86_64.execute (returnCode 8#64 4) (step clearStatus body)).mem = _)
+  have stepEq : step clearStatus body = cleared body := clear_effect body live
+  rw [show Crypto.ChaCha20.X86_64.execute (clearStatus :: returnCode 8#64 4) body =
+    Crypto.ChaCha20.X86_64.execute (returnCode 8#64 4) (step clearStatus body) from rfl, stepEq]
+  have result : Crypto.ChaCha20.X86_64.execute (returnCode 8#64 4) (cleared body) =
+      restoredState (cleared body) 8#64 4 := return_run (cleared body) 8#64 4 live
+        (by rw [clear_status_rsp]; exact legal)
   rw [result]
-  obtain ⟨stack, ret, memory⟩ := restored_stack_and_link body 8#64 4
-  refine ⟨⟨?_, ?_, (restored_live _ _ _).trans live, ?_⟩, memory⟩
-  · rw [ret, span, link]
-  · rw [stack, rsp, BitVec.add_assoc]
+  obtain ⟨stack, ret, memory⟩ := restored_stack_and_link (cleared body) 8#64 4
+  refine ⟨⟨?_, ?_, ?_, (restored_live _ _ _).trans live, ?_⟩, memory⟩
+  · rw [restored_status]
+    simp [cleared, Regs.get_set_same]
+  · rw [ret, clear_status_rsp, span]
+    exact link
+  · rw [stack, clear_status_rsp, rsp, BitVec.add_assoc]
     change (stackRegion s).base + 64#64 = s.regs.get .rsp + 8#64
     rw [link_address s, BitVec.add_assoc]
     rfl
   · intro i
-    rw [restored_register, rsp, ← savedBase_address]
+    rw [restored_register, clear_status_rsp, rsp, ← savedBase_address]
     change body.mem.readSize .q (savedBase s + BitVec.ofNat 64 (savedOffset i)) = _
     rw [← frame_saved_word .key s i]
     apply Mem.readN_congr _ _ _ 8

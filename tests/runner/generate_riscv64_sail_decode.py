@@ -126,6 +126,7 @@ IMAGE_GROUPS = (
     "kzg-fr-pow",
     "kzg-fr-inverse-qualified",
     "kzg-roots-of-unity-qualified",
+    "kzg-bit-reversal",
     "bls-fp-pow-standard",
     "ed25519-scalar-add", "ed25519-fe-mul", "ed25519-public-key-abi",
     "bls-fp-from-bytes-standard", "bls-fp-add-standard", "bls-fp-sub-standard", "bls-fp-mul-standard", "bls-fp-neg-standard", "bls-fp2-neg", "sha256", "hmac-sha256", "hkdf-sha256", "p256-mod-mul", "bls-g1-double", "bls-g1-double-standard", "bls-g1-add", "bls-g1-decode", "bls-g1-in-subgroup", "bls-g2-double", "bls-g2-add", "bls-g2-neg",
@@ -683,6 +684,15 @@ def images(family):
                     f"(ChunkImageDecodeAt {projection} {legacy} {chunks})",
                     f"(fun idx => {legacy} {chunks}[idx]!)", projection,
                     f"some (List.range {chunks}.length)", indexed=True, batch_size=16)
+        return
+    if family == "kzg-bit-reversal":
+        chunks = "Crypto.KzgBitReversal.riscvInstructions"
+        legacy = "Crypto.Poly1305.RISCV64.decodeChunk"
+        yield Image("KzgBitReversal", ("Models.KzgBitReversalImage", "Models.RISCV64SailDecodePoly"),
+                    instruction_chunks("KzgBitReversal", "riscvInstructions", has_namespace=False),
+                    f"(ChunkImageDecodeAt polyInstruction {legacy} {chunks})",
+                    f"(fun idx => {legacy} {chunks}[idx]!)",
+                    "polyInstruction", f"some (List.range {chunks}.length)", indexed=True)
         return
     if family == "kzg-fr-neg":
         chunks = "Crypto.KzgFrNeg.riscvInstructions"

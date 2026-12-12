@@ -8,9 +8,9 @@ open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 open Crypto.Baseline (BorrowScope)
 
 def savedRegs : List Reg :=
-  [2#5, 3#5, 4#5, 8#5, 9#5, 18#5, 19#5, 20#5, 21#5, 22#5, 23#5, 24#5, 25#5, 26#5, 27#5]
+  [1#5, 2#5, 3#5, 4#5, 8#5, 9#5, 18#5, 19#5, 20#5, 21#5, 22#5, 23#5, 24#5, 25#5, 26#5, 27#5]
 
-def callerScratch : List Reg := [5#5, 6#5, 13#5, 14#5, 15#5, 16#5, 17#5, 28#5, 29#5, 30#5]
+def callerScratch : List Reg := [5#5, 6#5, 10#5, 13#5, 14#5, 15#5, 16#5, 17#5, 28#5, 29#5, 30#5]
 
 private theorem targets_append {a b : List Op} (one : TargetSubset a callerScratch = true)
     (two : TargetSubset b callerScratch = true) : TargetSubset (a ++ b) callerScratch = true := by
@@ -119,17 +119,17 @@ private theorem scan_bound (bits stride n i : Nat) :
     · simp
 
 def stepBound (bits stride : Nat) : Nat :=
-  8 + bits * 4 + 2 ^ bits * (12 + 7 * bits + 8 * (stride / 8))
+  9 + bits * 4 + 2 ^ bits * (12 + 7 * bits + 8 * (stride / 8))
 
 theorem invocation_bound (bits stride : Nat) : (invocationCode bits stride).length ≤ stepBound bits stride := by
   unfold invocationCode stepBound
   rw [List.length_append, List.length_append]
   split
-  · change 2 ≤ _
+  · change 3 ≤ _
     omega
   · simp only [List.length_append, loop_length]
     have body := scan_bound bits stride (2 ^ bits) 0
-    change 1 + (2 + (bits * 4 + 2) + 2 + (scanCode bits stride (2 ^ bits) 0).length) + 1 ≤ _
+    change 1 + (2 + (bits * 4 + 2) + 2 + (scanCode bits stride (2 ^ bits) 0).length) + 2 ≤ _
     omega
 
 end Crypto.KzgBitReversal.RISCV64

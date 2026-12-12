@@ -111,16 +111,24 @@ theorem exit_data (rights : Authority) (entry s : Cpu) (live : s.ms = none)
     (grant : ∀ p, (stackRegion entry).Contains p → canonical p = true ∧ rights.readable p) :
     DataGrants rights exit s := by
   rw [epilogue_code]
+  refine ⟨⟨[], rfl, by simp⟩, ?_⟩
+  change DataGrants rights (returnCode 8#64 4) (step clearStatus s)
+  have eq := clear_effect s live
+  change step clearStatus s = _ at eq
+  rw [eq]
+  have nextLive : (cleared s).ms = none := live
+  have nextStack := (clear_status_rsp s).trans stack
+  generalize cleared s = next at nextLive nextStack ⊢
   unfold returnCode
   refine ⟨⟨[], rfl, by simp⟩, ?_⟩
-  rw [release_step _ _ _ live]
-  apply pops_granted rights returnSlots (releaseFrame s 8#64 4) live
+  rw [release_step _ _ _ nextLive]
+  apply pops_granted rights returnSlots (releaseFrame next 8#64 4) nextLive
   · intro slot has
     simp [returnSlots] at has
     rcases has with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   · intro k within j inside
     change k ≤ 6 at within
-    rw [releaseFrame, Regs.get_set_same, stack, BitVec.add_assoc, BitVec.add_assoc]
+    rw [releaseFrame, Regs.get_set_same, nextStack, BitVec.add_assoc, BitVec.add_assoc]
     change canonical ((stackRegion entry).base + (BitVec.ofNat 64 8 +
       (BitVec.ofNat 64 (8 * k) + BitVec.ofNat 64 j))) = true ∧ _
     rw [← BitVec.ofNat_add, ← BitVec.ofNat_add]

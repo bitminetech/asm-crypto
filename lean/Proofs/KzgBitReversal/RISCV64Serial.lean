@@ -6,16 +6,22 @@ open Crypto.RISCV64 (CPU Addr Reg)
 open Crypto.Poly1305.RISCV64 (Op execute)
 open Crypto.X25519.Add.RISCV64 (scalar execute_append)
 
-def returnOp : Op := scalar .ret 2
-
 def invocationCode (bits stride : Nat) : List Op :=
   [zeroSize] ++ (if stride = 0 then []
-    else setupLog ++ logCode bits ++ setupIndex ++ scanCode bits stride (2 ^ bits) 0) ++ [returnOp]
+    else setupLog ++ logCode bits ++ setupIndex ++ scanCode bits stride (2 ^ bits) 0) ++ finish
 
 structure SerialResult (bits stride : Nat) (s out : CPU) : Prop where
   values : entries (bits := bits) (stride := stride) (s.reg 10#5) out.mem.read8 =
     reference (entries (s.reg 10#5) s.mem.read8)
+  status : out.reg 10#5 = 0
   returns : out.pc = s.reg 1#5 &&& ~~~(1 : Addr)
+
+theorem finish_effect (s : CPU) :
+    let out := execute finish s
+    out.reg 10#5 = 0 ∧ out.pc = s.reg 1#5 &&& ~~~(1 : Addr) ∧ out.mem = s.mem := by
+  simp [finish, execute, clearStatus, returnOp, Op.step, scalar, Crypto.ChaCha20.RISCV64.Op.step,
+    Crypto.HMACSHA256.RISCV64.Op.step, Crypto.RISCV64.Instruction.step, Crypto.RISCV64.CPU.advance,
+    Crypto.RISCV64.CPU.reg, Crypto.RISCV64.CPU.put]
 
 private theorem sameReg {s t : CPU} (same : s.regs = t.regs) (r : Reg) :
     s.reg r = t.reg r := by simp only [Crypto.RISCV64.CPU.reg, same]
@@ -44,8 +50,9 @@ theorem serial_call (bits stride : Nat) (s : CPU) (bitsFit : bits < 64)
   by_cases empty : stride = 0
   · subst stride
     rw [invocationCode, if_pos rfl, List.append_nil, execute_append]
-    exact ⟨by funext row byte; exact Fin.elim0 byte,
-      congrArg (fun link : Addr => link &&& ~~~(1 : Addr)) (guard_reg s 1#5)⟩
+    have result := finish_effect (execute [zeroSize] s)
+    exact ⟨by funext row byte; exact Fin.elim0 byte, result.1,
+      result.2.1.trans (congrArg (fun link : Addr => link &&& ~~~(1 : Addr)) (guard_reg s 1#5))⟩
   · let checked := execute [zeroSize] s
     let prepared := execute setupLog checked
     let logged := runLog bits prepared
@@ -75,9 +82,11 @@ theorem serial_call (bits stride : Nat) (s : CPU) (bitsFit : bits < 64)
       extent (Nat.zero_add _) boot source before
     rw [invocationCode, if_neg empty, execute_append, execute_append, execute_append, execute_append,
       execute_append, execute_loop_code]
-    change SerialResult bits stride s (returnOp.step completed)
-    constructor
-    · funext row
+    change SerialResult bits stride s (execute finish completed)
+    have result := finish_effect completed
+    refine ⟨?_, result.1, result.2.1.trans ?_⟩
+    · rw [result.2.2]
+      funext row
       have inside : first bits row < 0 + 2 ^ bits := by
         rw [Nat.zero_add]
         exact lt_of_le_of_lt (Nat.min_le_left _ _) row.isLt

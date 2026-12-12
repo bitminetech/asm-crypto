@@ -11,7 +11,7 @@ open Crypto.HMACSHA256.X86_64 (enteredFrame entered_frame_stack entered_frame_re
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
-theorem invocation_replay {base : Val} {rights : Authority} (bits stride : Nat) (s : Cpu) (site : s.rip = base) (live : s.ms = none)
+theorem invocation_replay {base : Val} {rights : Authority} (bits stride : Nat) (s : Cpu) (site : s.rip = base + 6#64) (live : s.ms = none)
     (legal : CodeCanonical base) (target : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true)
     (bitsFit : bits < 64) (strideFit : stride < 2 ^ 64) (multiple : stride % 16 = 0)
     (length : s.regs.get .rsi = BitVec.ofNat 64 (2 ^ bits)) (size : s.regs.get .rdx = BitVec.ofNat 64 stride)
@@ -31,12 +31,12 @@ theorem invocation_replay {base : Val} {rights : Authority} (bits stride : Nat) 
   let entered := execute entry s
   let frame := execute saveAndAllocate s
   have init := entry_effect s site live legal
-  have atSave : s.rip = base + BitVec.ofNat 64 0 := by simpa using site
+  have atSave : s.rip = base + BitVec.ofNat 64 6 := site
   have frameLive : frame.ms = none := by
     rw [show frame = execute saveAndAllocate s from rfl, save_outcome s live]
     exact (entered_frame_live .key s).trans live
-  have atGuard : frame.rip = base + 14#64 := by
-    rw [show frame = execute saveAndAllocate s from rfl, save_outcome s live, entered_frame_pc, site]
+  have atGuard : frame.rip = base + 20#64 := by
+    rw [show frame = execute saveAndAllocate s from rfl, save_outcome s live, entered_frame_pc, site, BitVec.add_assoc]
     rfl
   obtain ⟨prologueEvents, prologue⟩ := fragment_replay save_checked atSave image grants (save_data rights s live scratch) frameLive
   have frameImage := keeps_code prologue image grants
@@ -52,7 +52,7 @@ theorem invocation_replay {base : Val} {rights : Authority} (bits stride : Nat) 
   have entryImage := keeps_code entryReplay image grants
   by_cases empty : stride = 0
   · subst stride
-    have atExit : entered.rip = base + 129#64 := by rw [init.pc, site, size]; rfl
+    have atExit : entered.rip = base + 135#64 := by rw [init.pc, site, size, BitVec.add_assoc]; rfl
     have finalLive := result.abi.live
     rw [invocationCode, if_pos rfl, List.append_nil, execute_append] at finalLive
     obtain ⟨_, epilogue⟩ := fragment_replay exit_checked atExit entryImage grants
@@ -67,10 +67,10 @@ theorem invocation_replay {base : Val} {rights : Authority} (bits stride : Nat) 
       have zero := congrArg BitVec.toNat h
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt strideFit, BitVec.toNat_zero] at zero
       exact empty zero
-    have setupPC : entered.rip = base + 19#64 := by rw [init.pc, if_neg nonzero, site]
+    have setupPC : entered.rip = base + 25#64 := by rw [init.pc, if_neg nonzero, site, BitVec.add_assoc]; rfl
     obtain ⟨regs, pc, memory, active⟩ := setup_effect entered bits bitsFit init.live
       ((init.regs .rsi (by decide)).trans length)
-    have start : ready.rip = base + 35#64 := by rw [pc, setupPC, BitVec.add_assoc]; rfl
+    have start : ready.rip = base + 41#64 := by rw [pc, setupPC, BitVec.add_assoc]; rfl
     have pointer : ready.regs.get .rbx = s.regs.get .rdi := by
       rw [regs]
       simpa (config := {decide := true}) [Regs.get_set_ne] using init.regs .rdi (by decide)
@@ -96,14 +96,14 @@ theorem invocation_replay {base : Val} {rights : Authority} (bits stride : Nat) 
     obtain ⟨_, startReplay⟩ := fragment_replay setup_checked setupPC entryImage grants
       (setup_without_data rights entered) active
     have readyImage := keeps_code startReplay entryImage grants
-    have firstPC : ready.rip = base + (if 2 ^ bits = 0 then 129#64 else 35#64) := by
+    have firstPC : ready.rip = base + (if 2 ^ bits = 0 then 135#64 else 41#64) := by
       rw [if_neg (Nat.ne_of_gt (Nat.two_pow_pos bits))]
       exact start
     have bodyGrant : ArenaGrants rights (ready.regs.get .rbx) bits stride := by rwa [pointer]
     obtain ⟨_, loopReplay⟩ := scan_replay (2 ^ bits) 0 ready firstPC readyImage grants legal active bitsFit strideFit
       (Nat.pos_of_ne_zero empty) multiple extent bodyReady (Nat.zero_add _) boot bodyGrant
     have bodyImage := keeps_code loopReplay readyImage grants
-    have atExit : body.rip = base + 129#64 := by
+    have atExit : body.rip = base + 135#64 := by
       rw [scan.pc, if_neg (Nat.ne_of_gt (Nat.two_pow_pos bits)), start, BitVec.add_assoc]
       rfl
     have finalLive := result.abi.live

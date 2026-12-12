@@ -3960,55 +3960,9 @@ LOCAL_FUNCTION crypto_kzg_roots_of_unity
     LEAVE   RU_SIZE
 END_FUNCTION crypto_kzg_roots_of_unity
 
-/*
- * crypto_kzg_bit_reversal(array, n, size): the bit-reversal permutation
- * (bitReversalPermutation) of the n entries of size bytes at array, in
- * place: entry i swaps with entry rev(i), with rev the reversal of log2 n
- * bits (reverseBits). n is a power of two from 2 up, in rsi; size is a
- * multiple of 8, in rdx.
- */
-LOCAL_FUNCTION crypto_kzg_bit_reversal
-    ENTER   8
-    test    %rdx, %rdx                     /* zero-sized entries need no loads or stores */
-    jz      6f
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    bsr     %rbp, %r13                      /* log2 n */
-    xor     %r14d, %r14d                    /* i */
-1:  mov     %r14, %rax                      /* j = rev(i): reverseBitsAux */
-    xor     %r15d, %r15d
-    mov     %r13, %rcx
-2:  test    %rcx, %rcx
-    jz      3f
-    mov     %eax, %edx
-    and     $1, %edx
-    lea     (%rdx,%r15,2), %r15              /* append the low bit of rax */
-    shr     $1, %rax
-    sub     $1, %rcx
-    jmp     2b
-3:  cmp     %r15, %r14
-    jae     5f
-    mov     %r14, %rsi                      /* swap entries i and j */
-    imul    %r12, %rsi
-    add     %rbx, %rsi
-    mov     %r15, %rdi
-    imul    %r12, %rdi
-    add     %rbx, %rdi
-    mov     %r12, %rcx
-4:  mov     (%rsi), %rax
-    mov     (%rdi), %rdx
-    mov     %rdx, (%rsi)
-    mov     %rax, (%rdi)
-    add     $8, %rsi
-    add     $8, %rdi
-    sub     $8, %rcx
-    jnz     4b
-5:  inc     %r14
-    cmp     %rbp, %r14
-    jb      1b
-6:  LEAVE   8
-END_FUNCTION crypto_kzg_bit_reversal
+    /* Keep the original space before the following function. */
+    .p2align 4
+    .space 144
 
 /*
  * crypto_kzg_fft(vals, n, roots, inverse): the FFT of the n values at vals,
@@ -4025,13 +3979,15 @@ END_FUNCTION crypto_kzg_bit_reversal
 .set KF_SUM, 56
 .set KF_SIZE, 88
 LOCAL_FUNCTION crypto_kzg_fft
-    ENTER   KF_SIZE
+    ENTER   (KF_SIZE + 16)
     mov     %rdi, %rbx                      /* vals */
     mov     %rsi, %rbp                      /* n */
     mov     %rdx, %r12                      /* roots */
     mov     %rcx, %r13                      /* inverse */
-    mov     $32, %edx
-    call    crypto_kzg_bit_reversal
+    mov     %rsi, KF_SIZE(%rsp)
+    lea     KF_SIZE(%rsp), %rsi
+    lea     985f(%rip), %rdx
+    call      crypto_kzg_bit_reversal
     xor     %r14d, %r14d                    /* log2 h */
     mov     %rbp, %r15                      /* m */
     shr     $1, %r15
@@ -4108,7 +4064,7 @@ LOCAL_FUNCTION crypto_kzg_fft
     add     $1, %r14
     cmp     %rbp, %r14
     jb      6b
-9:  LEAVE   KF_SIZE
+9:  LEAVE   (KF_SIZE + 16)
 END_FUNCTION crypto_kzg_fft
 
 /* crypto_kzg_shift_vals(vals, n, factor): vals[i] times factor^i, in place (shiftVals); n in rsi. */
@@ -4223,8 +4179,8 @@ LOCAL_FUNCTION crypto_kzg_eval_to_coeff
     lea     973f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %rbx, %rdi
-    mov     $4096, %esi
-    mov     $32, %edx
+    lea     983f(%rip), %rsi
+    lea     985f(%rip), %rdx
     call    crypto_kzg_bit_reversal
     mov     %rbx, %rdi
     mov     $4096, %esi
@@ -4264,8 +4220,8 @@ LOCAL_FUNCTION crypto_kzg_extended_cells
     xor     %ecx, %ecx
     call    crypto_kzg_fft
     mov     %r12, %rdi
-    mov     $8192, %esi
-    mov     $32, %edx
+    lea     984f(%rip), %rsi
+    lea     985f(%rip), %rdx
     call    crypto_kzg_bit_reversal
     xor     %r14d, %r14d
 1:  mov     %r14, %rdi
@@ -4710,8 +4666,8 @@ LOCAL_FUNCTION crypto_kzg_domain
     lea     973f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %rbx, %rdi
-    mov     $4096, %esi
-    mov     $32, %edx
+    lea     983f(%rip), %rsi
+    lea     985f(%rip), %rdx
     call    crypto_kzg_bit_reversal
     LEAVE   8
 END_FUNCTION crypto_kzg_domain
@@ -5509,13 +5465,15 @@ END_FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
 .set GT_I2, 16
 .set GT_SIZE, 24
 LOCAL_FUNCTION crypto_kzg_g1_fft
-    ENTER   GT_SIZE
+    ENTER   (GT_SIZE + 16)
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rcx, %r13
-    mov     $BLS_G1, %edx
-    call    crypto_kzg_bit_reversal
+    mov     %rsi, GT_SIZE(%rsp)
+    lea     GT_SIZE(%rsp), %rsi
+    lea     986f(%rip), %rdx
+    call      crypto_kzg_bit_reversal
     xor     %r14d, %r14d                    /* log2 h */
     mov     %rbp, %r15                      /* m */
     shr     $1, %r15
@@ -5569,7 +5527,7 @@ LOCAL_FUNCTION crypto_kzg_g1_fft
     add     $1, %r14
     shr     $1, %r15
     jmp     1b
-9:  LEAVE   GT_SIZE
+9:  LEAVE   (GT_SIZE + 16)
 END_FUNCTION crypto_kzg_g1_fft
 
 /*
@@ -5630,8 +5588,8 @@ LOCAL_FUNCTION crypto_kzg_fk20
     lea     FK_FW(%r12), %rcx
     call    crypto_kzg_g1_fft
     lea     FK_H(%r12), %rdi
-    mov     $128, %esi
-    mov     $BLS_G1, %edx
+    lea     982f(%rip), %rsi
+    lea     986f(%rip), %rdx
     call    crypto_kzg_bit_reversal
     xor     %r15d, %r15d
 3:  imul    $BLS_G1, %r15, %rdi
@@ -5929,8 +5887,8 @@ LOCAL_FUNCTION crypto_kzg_interpolate
     mov     $2048, %ecx
     rep movsb
     mov     %rbx, %rdi
-    mov     $64, %esi
-    mov     $32, %edx
+    lea     981f(%rip), %rsi
+    lea     985f(%rip), %rdx
     call    crypto_kzg_bit_reversal
     mov     %r13, %rdi
     mov     %rdi, %rsi
@@ -6178,8 +6136,8 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     lea     974f(%rip), %rdi
     call    crypto_kzg_roots_of_unity
     mov     %r15, %rdi
-    mov     $8192, %esi
-    mov     $32, %edx
+    lea     984f(%rip), %rsi
+    lea     985f(%rip), %rdx
     call    crypto_kzg_bit_reversal
     xor     %ecx, %ecx                      /* shift_k = domain[64 cell index] */
 46: cmp     VCS_N(%rsp), %rcx
@@ -6400,8 +6358,8 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     add     $1, %rdx
     jmp     12b
 14: lea     RC_EXT(%r13), %rdi
-    mov     $8192, %esi
-    mov     $32, %edx
+    lea     984f(%rip), %rsi
+    lea     985f(%rip), %rdx
     call    crypto_kzg_bit_reversal
     lea     RC_R128(%r13), %rdi             /* the missing cells, and their roots */
     mov     %rdi, %rsi
@@ -7495,3 +7453,64 @@ END_FUNCTION crypto_kzg_batch_inverse
     .quad 7
 .Lkzg_u64_4096:
     .quad 4096
+
+/* In-place bit reversal. Arguments are array, &n, &size. */
+LOCAL_FUNCTION crypto_kzg_bit_reversal
+    mov     (%rsi), %rsi
+    mov     (%rdx), %rdx
+    ENTER   8
+    test    %rdx, %rdx                     /* zero-sized entries need no loads or stores */
+    jz      6f
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    bsr     %rbp, %r13                      /* log2 n */
+    xor     %r14d, %r14d                    /* i */
+1:  mov     %r14, %rax                      /* j = rev(i): reverseBitsAux */
+    xor     %r15d, %r15d
+    mov     %r13, %rcx
+2:  test    %rcx, %rcx
+    jz      3f
+    mov     %eax, %edx
+    and     $1, %edx
+    lea     (%rdx,%r15,2), %r15              /* append the low bit of rax */
+    shr     $1, %rax
+    sub     $1, %rcx
+    jmp     2b
+3:  cmp     %r15, %r14
+    jae     5f
+    mov     %r14, %rsi                      /* swap entries i and j */
+    imul    %r12, %rsi
+    add     %rbx, %rsi
+    mov     %r15, %rdi
+    imul    %r12, %rdi
+    add     %rbx, %rdi
+    mov     %r12, %rcx
+4:  mov     (%rsi), %rax
+    mov     (%rdi), %rdx
+    mov     %rdx, (%rsi)
+    mov     %rax, (%rdi)
+    add     $8, %rsi
+    add     $8, %rdi
+    sub     $8, %rcx
+    jnz     4b
+5:  inc     %r14
+    cmp     %rbp, %r14
+    jb      1b
+6:  xor     %eax, %eax
+    LEAVE   8
+END_FUNCTION crypto_kzg_bit_reversal
+
+    .p2align 3
+981:
+    .quad 64
+982:
+    .quad 128
+983:
+    .quad 4096
+984:
+    .quad 8192
+985:
+    .quad 32
+986:
+    .quad 144

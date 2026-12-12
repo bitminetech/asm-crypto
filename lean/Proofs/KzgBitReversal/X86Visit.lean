@@ -7,7 +7,7 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (execute_append)
 
 def CodeCanonical (base : Val) : Prop :=
-  ∀ off : Nat, off < 144 → canonical (base + BitVec.ofNat 64 off) = true
+  ∀ off : Nat, off < 152 → canonical (base + BitVec.ofNat 64 off) = true
 
 def visitCode {bits : Nat} (stride : Nat) (i : Index bits) : List Instr :=
   setupReverse ++ reverseCode bits ++ paired ++
@@ -45,7 +45,7 @@ structure VisitResult {bits : Nat} (stride : Nat) (i : Index bits) (s out : Cpu)
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
 theorem visit_effect {base : Val} {bits stride : Nat} (s : Cpu) (i : Index bits) (live : s.ms = none)
-    (site : s.rip = base + 35#64) (legal : CodeCanonical base)
+    (site : s.rip = base + 41#64) (legal : CodeCanonical base)
     (bitsFit : bits < 64) (positive : 0 < stride) (sizeFit : stride < 2 ^ 64)
     (extent : 2 ^ bits * stride ≤ 2 ^ 64) (valid : (arena (s.regs.get .rbx) bits stride).Valid)
     (multiple : stride % 16 = 0) (ready : VisitReady stride i s) :
@@ -58,11 +58,11 @@ theorem visit_effect {base : Val} {bits stride : Nat} (s : Cpu) (i : Index bits)
     constructor <;> rw [setupRegs] <;> simp (config := {decide := true}) [Regs.get_set_ne]
   have initCount : initialized.regs.get .rcx = BitVec.ofNat 64 bits := by
     rw [setupRegs, Regs.get_set_same, ready.count]
-  have start : initialized.rip = base + 44#64 := by rw [setupPC, site, BitVec.add_assoc]; rfl
+  have start : initialized.rip = base + 50#64 := by rw [setupPC, site, BitVec.add_assoc]; rfl
   have finish : canonical (initialized.rip + 23#64) = true := by
     rw [start, BitVec.add_assoc]
-    exact legal 67 (by decide)
-  have reverse := reverse_loop bits initialized setupLive (by omega) initCount (by rw [start]; exact legal 44 (by decide)) finish
+    exact legal 73 (by decide)
+  have reverse := reverse_loop bits initialized setupLive (by omega) initCount (by rw [start]; exact legal 50 (by decide)) finish
   have baseFrame : IndexFrame initialized flipped := by
     constructor <;> exact reverse.keeps.regs _ (by decide) (by decide) (by decide) (by decide)
   have reverseFrame := initFrame.trans baseFrame
@@ -72,10 +72,10 @@ theorem visit_effect {base : Val} {bits stride : Nat} (s : Cpu) (i : Index bits)
     simp (config := {decide := true}) only [Regs.get_set_ne, Regs.get_set_same, ready.counter]
     change reverseWordLoop bits (BitVec.ofNat 64 i.val) (BitVec.ofNat 64 0) = _
     rw [reverse_word_loop bits i.val 0 inputFit, reverseLoop_reference]
-  have pairPC : flipped.rip = base + 67#64 := by rw [reverse.pc, start, BitVec.add_assoc]; rfl
+  have pairPC : flipped.rip = base + 73#64 := by rw [reverse.pc, start, BitVec.add_assoc]; rfl
   have pairDest : canonical (flipped.rip + 54#64) = true := by
     rw [pairPC, BitVec.add_assoc]
-    exact legal 121 (by decide)
+    exact legal 127 (by decide)
   obtain ⟨pc, regs, memory, comparedLive⟩ := paired_effect flipped reverse.keeps.live pairDest
   have frame : IndexFrame s compared := reverseFrame.trans (IndexFrame.from_regs regs)
   have pointer : compared.regs.get .rbx = s.regs.get .rbx := frame.pointer
@@ -105,7 +105,7 @@ theorem visit_effect {base : Val} {bits stride : Nat} (s : Cpu) (i : Index bits)
     have start : positioned.rip = s.rip + 60#64 := by rw [posPC, comparedPC, if_pos swaps, BitVec.add_assoc]; rfl
     have loopLegal : canonical positioned.rip = true := by
       rw [start, site, BitVec.add_assoc]
-      exact legal 95 (by decide)
+      exact legal 101 (by decide)
     have count : positioned.regs.get .rcx = BitVec.ofNat 64 (8 * (stride / 8)) := by
       rw [posRegs, Regs.get_set_same, frame.size, ready.size, show 8 * (stride / 8) = stride by omega]
     have tail := exchange_loop (stride / 8) positioned posLive loopLegal (by omega) count

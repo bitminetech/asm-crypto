@@ -2,6 +2,7 @@
 """Check that the KZG bit reversal receipt authorizes only its native leaf."""
 
 import json
+import re
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -46,6 +47,36 @@ class KzgBitReversalRegistrationTests(unittest.TestCase):
                                           [bytes.fromhex("63000000"), bytes.fromhex("13000000")],
                                           "llvm-nm", "llvm-objdump", ".text")
 
+    def test_changed_prefix_status_and_exchange_are_rejected(self):
+        original = (ROOT / binder.SOURCE).read_text()
+        matches = list(re.finditer(r"(  #\[0x)([0-9a-f]{2})", original))
+        self.assertGreater(len(matches), 26)
+        # ARM64 input load, the first exchange load, and zero-status instruction.
+        for index in (0, 15, 24):
+            with self.subTest(index=index), TemporaryDirectory() as directory:
+                root = Path(directory)
+                lean = root / binder.SOURCE
+                lean.parent.mkdir(parents=True)
+                lean.write_text(original)
+                parts = original.split("def ")
+                images = {
+                    isa: [bytes.fromhex(match.replace("0x", "").replace(",", ""))
+                          for match in re.findall(r"#\[([^]]+)\]", part)]
+                    for isa, part in zip(binder.LAYOUT, parts[1:4])
+                }
+                operation = images["arm64"][index]
+                images["arm64"][index] = bytes([operation[0] ^ 1]) + operation[1:]
+                with patch.object(binder, "verify", return_value=({}, images)):
+                    with self.assertRaisesRegex(ValueError, "differ from the checked Lean source"):
+                        binder.check(root / "build", "llvm-nm", root)
+
+    def test_riscv_return_fetch_suffix_is_exact(self):
+        with patch.object(binder, "elf_executable_bytes", return_value=b"\x01\x00"):
+            self.assertEqual(binder.checked_fetch_suffix(Path("runner"), 106, "RV64"), "0100")
+        with patch.object(binder, "elf_executable_bytes", return_value=b"\x00\x00"):
+            with self.assertRaisesRegex(ValueError, "return fetch suffix differs"):
+                binder.checked_fetch_suffix(Path("runner"), 106, "RV64")
+
     def test_external_pin_revalidates_the_proof_receipt(self):
         pins = (ROOT / ".github/workflows/arm64-equal-pin.yml").read_text()
         self.assertIn("hmac_equal.py verify --kzg-bit-reversal", pins)
@@ -57,11 +88,13 @@ class KzgBitReversalRegistrationTests(unittest.TestCase):
             target: {"profile": entry["abi"], "theorems": entry["theorems"]}
             for target, entry in scope["targets"].items()
         })
-        self.assertEqual(len(KZG_BIT_REVERSAL.claims), 7)
+        self.assertEqual(len(KZG_BIT_REVERSAL.claims), 13)
         for target in scope["targets"].values():
             self.assertEqual(target["entries"], [LEAF])
             self.assertTrue(all((ROOT / path).is_file() for path in target["statement_modules"].values()))
         self.assertNotIn(SIBLING.removeprefix("crypto_"), expected_statement(KZG_BIT_REVERSAL))
+        self.assertIn("BorrowedState.Equal", expected_statement(KZG_BIT_REVERSAL))
+        self.assertIn("bitReversalPermutation", expected_statement(KZG_BIT_REVERSAL))
 
     def test_only_the_leaf_with_all_native_results_gets_a_tick(self):
         with TemporaryDirectory() as directory:

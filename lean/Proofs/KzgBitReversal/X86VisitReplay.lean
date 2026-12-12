@@ -15,7 +15,7 @@ def ArenaGrants (authority : Authority) (base : Val) (bits stride : Nat) : Prop 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
 theorem visit_replay {base : Val} {authority : Authority} {bits stride : Nat} (s : Cpu) (i : Index bits)
-    (site : s.rip = base + 35#64) (image : loaded x86Instructions base s) (entry : CodeGrants base authority)
+    (site : s.rip = base + 41#64) (image : loaded x86Instructions base s) (entry : CodeGrants base authority)
     (legal : CodeCanonical base) (live : s.ms = none)
     (bitsFit : bits < 64) (sizeFit : stride < 2 ^ 64) (multiple : stride % 16 = 0)
     (ready : VisitReady stride i s) (allowed : ArenaGrants authority (s.regs.get .rbx) bits stride) :
@@ -26,7 +26,7 @@ theorem visit_replay {base : Val} {authority : Authority} {bits stride : Nat} (s
   obtain ⟨initRegs, initPC, _, initLive⟩ := reverse_setup s live
   have initCount : initial.regs.get .rcx = BitVec.ofNat 64 bits := by
     rw [initRegs, Regs.get_set_same, ready.count]
-  have atReverse : initial.rip = base + 44#64 := by rw [initPC, site, BitVec.add_assoc]; rfl
+  have atReverse : initial.rip = base + 50#64 := by rw [initPC, site, BitVec.add_assoc]; rfl
   obtain ⟨_, setup⟩ := fragment_replay reverse_setup_checked site image entry
     (reverse_setup_without_data authority s) initLive
   have imageSetup := keeps_code setup image entry
@@ -34,13 +34,13 @@ theorem visit_replay {base : Val} {authority : Authority} {bits stride : Nat} (s
   have imageReverse := keeps_code reverse imageSetup entry
   have endLegal : canonical (initial.rip + 23#64) = true := by
     rw [atReverse, BitVec.add_assoc]
-    exact legal 67 (by decide)
+    exact legal 73 (by decide)
   have result := reverse_loop bits initial initLive (by omega) initCount
-    (by rw [atReverse]; exact legal 44 (by decide)) endLegal
-  have atPair : flipped.rip = base + 67#64 := by rw [result.pc, atReverse, BitVec.add_assoc]; rfl
+    (by rw [atReverse]; exact legal 50 (by decide)) endLegal
+  have atPair : flipped.rip = base + 73#64 := by rw [result.pc, atReverse, BitVec.add_assoc]; rfl
   have pairLegal : canonical (flipped.rip + 54#64) = true := by
     rw [atPair, BitVec.add_assoc]
-    exact legal 121 (by decide)
+    exact legal 127 (by decide)
   obtain ⟨pc, regs, _, active⟩ := paired_effect flipped result.keeps.live pairLegal
   obtain ⟨_, compare⟩ := fragment_replay paired_checked atPair imageReverse entry
     (paired_without_data authority flipped) active
@@ -64,13 +64,13 @@ theorem visit_replay {base : Val} {authority : Authority} {bits stride : Nat} (s
       rw [publicFrame.counter, ready.counter, rev, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
         Nat.mod_eq_of_lt iFit, Nat.mod_eq_of_lt revFit]
       exact swaps
-    have addrPC : pairedState.rip = base + 72#64 := by rw [pc, if_pos goes, atPair, BitVec.add_assoc]; rfl
+    have addrPC : pairedState.rip = base + 78#64 := by rw [pc, if_pos goes, atPair, BitVec.add_assoc]; rfl
     let positioned := execute addresses pairedState
     obtain ⟨posRegs, posPC, _, posLive⟩ := addresses_effect pairedState active
     obtain ⟨_, addr⟩ := fragment_replay addresses_checked addrPC imageCompare entry
       (addresses_without_data authority pairedState) posLive
     have imageAddresses := keeps_code addr imageCompare entry
-    have atExchange : positioned.rip = base + 95#64 := by rw [posPC, addrPC, BitVec.add_assoc]; rfl
+    have atExchange : positioned.rip = base + 101#64 := by rw [posPC, addrPC, BitVec.add_assoc]; rfl
     have src : positioned.regs.get .rsi = s.regs.get .rbx + BitVec.ofNat 64 (i.val * stride) := by
       have pointer : pairedState.regs.get .rbx = s.regs.get .rbx := pairedFrame.pointer
       have index : pairedState.regs.get .r14 = BitVec.ofNat 64 i.val := pairedFrame.counter.trans ready.counter

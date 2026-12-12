@@ -12,9 +12,9 @@ def decidePair : List Arm64.Instr :=
   [.addSubShift .W64 .SUBS .xzr .x10 .x11 .LSL 0, .bCond .CS 48]
 
 private theorem index_sites : indexPair = [bitReverse] ++ [variableShift] ++ decidePair := rfl
-private theorem reverse_checked : checkStraightLine image 16 [bitReverse] = true := by decide +kernel
-private theorem shift_checked : decodeAt image 20 = some variableShift := by decide +kernel
-private theorem comparison_checked : checkStraightLine image 24 decidePair = true := by decide +kernel
+private theorem reverse_checked : checkStraightLine image 24 [bitReverse] = true := by decide +kernel
+private theorem shift_checked : decodeAt image 28 = some variableShift := by decide +kernel
+private theorem comparison_checked : checkStraightLine image 32 decidePair = true := by decide +kernel
 
 theorem shift_effect (s : Arm64.State) :
     runDecoded [variableShift] s =
@@ -35,10 +35,10 @@ theorem shift_overlay (s g : Arm64.State) :
   rw [shift_effect, shift_effect]
   rfl
 
-theorem shift_replay {base : Word} (s : Arm64.State) (pc : s.pc = base + 20#64)
+theorem shift_replay {base : Word} (s : Arm64.State) (pc : s.pc = base + 28#64)
     (loaded : (image base).CodeLoaded s.mem) (live : s.status = .Running) :
     ∃ events, Replay (image base) s [variableShift] events (runDecoded [variableShift] s) := by
-  have relative : (s.pc - base).toNat = 20 := by rw [pc, address_delta]; rfl
+  have relative : (s.pc - base).toNat = 28 := by rw [pc, address_delta]; rfl
   have site : (image base).fetch s.pc = some variableShift := by
     change ((image base).readWordOff (s.pc - base).toNat).bind Arm64.decode = _
     rw [relative]
@@ -48,7 +48,7 @@ theorem shift_replay {base : Word} (s : Arm64.State) (pc : s.pc = base + 20#64)
     exact live
   exact ⟨_, .step live site (loaded_fetch_of_fetch loaded site) (.nil _ done)⟩
 
-theorem index_replay {base : Word} (s : Arm64.State) (entry : s.pc = base + 16#64)
+theorem index_replay {base : Word} (s : Arm64.State) (entry : s.pc = base + 24#64)
     (loaded : (image base).CodeLoaded s.mem) (live : s.status = .Running)
     (done : (runDecoded indexPair s).status = .Running) :
     ∃ events, Replay (image base) s indexPair events (runDecoded indexPair s) := by
@@ -58,10 +58,10 @@ theorem index_replay {base : Word} (s : Arm64.State) (entry : s.pc = base + 16#6
     simp [first, runDecoded, bitReverse, Arm64.execInstWithSvc, Arm64.execDataProc1, Arm64.State.writeReg,
       Arm64.State.advancePC, Arm64.State.writeReg64]
   obtain ⟨pc, mem, status⟩ := effects
-  have firstPC : first.pc = base + 20#64 := by
+  have firstPC : first.pc = base + 28#64 := by
     rw [pc, entry, BitVec.add_assoc]
     rfl
-  have middlePC : middle.pc = base + 24#64 := by
+  have middlePC : middle.pc = base + 32#64 := by
     change (runDecoded [variableShift] first).pc = _
     rw [shift_effect]
     change first.pc + 4#64 = _

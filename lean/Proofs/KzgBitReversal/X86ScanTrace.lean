@@ -8,16 +8,16 @@ open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (execute_append)
 
 private structure LatchState (base : Val) (bits stride i n : Nat) (s visited next : Cpu) : Prop where
-  location : visited.rip = base + 121#64
+  location : visited.rip = base + 127#64
   live : next.ms = none
   pointer : next.regs.get .rbx = s.regs.get .rbx
   ready : ScanReady bits stride (i + 1) next
-  nextPC : next.rip = base + (if n = 0 then 129#64 else 35#64)
+  nextPC : next.rip = base + (if n = 0 then 135#64 else 41#64)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 10000000 in
 private theorem latch_state {base : Val} {bits stride : Nat} (i n : Nat) (s : Cpu)
-    (inside : i < 2 ^ bits) (site : s.rip = base + 35#64) (legal : CodeCanonical base)
+    (inside : i < 2 ^ bits) (site : s.rip = base + 41#64) (legal : CodeCanonical base)
     (live : s.ms = none) (bitsFit : bits < 64) (positive : 0 < stride) (strideFit : stride < 2 ^ 64)
     (multiple : stride % 16 = 0) (extent : 2 ^ bits * stride ≤ 2 ^ 64)
     (valid : (arena (s.regs.get .rbx) bits stride).Valid)
@@ -33,7 +33,7 @@ private theorem latch_state {base : Val} {bits stride : Nat} (i n : Nat) (s : Cp
     rw [visit.pc, BitVec.add_assoc]
     have sum : 86#64 + (-86#64) = 0#64 := by decide +kernel
     rw [sum, BitVec.add_zero]
-  have dest : canonical (visited.rip + (-86#64)) = true := by rw [jump, site]; exact legal 35 (by decide)
+  have dest : canonical (visited.rip + (-86#64)) = true := by rw [jump, site]; exact legal 41 (by decide)
   obtain ⟨pc, regs, memory, active⟩ := advance_effect visited visit.live dest
   have pointer : next.regs.get .rbx = s.regs.get .rbx := by
     rw [regs]
@@ -66,8 +66,8 @@ private theorem latch_state {base : Val} {bits stride : Nat} (i n : Nat) (s : Cp
 
 set_option maxRecDepth 8192 in
 theorem scan_trace {base : Val} {bits stride : Nat} (n i : Nat) {s t : Cpu}
-    (sPC : s.rip = base + (if n = 0 then 129#64 else 35#64))
-    (tPC : t.rip = base + (if n = 0 then 129#64 else 35#64))
+    (sPC : s.rip = base + (if n = 0 then 135#64 else 41#64))
+    (tPC : t.rip = base + (if n = 0 then 135#64 else 41#64))
     (legal : CodeCanonical base) (sLive : s.ms = none) (tLive : t.ms = none)
     (bitsFit : bits < 64) (strideFit : stride < 2 ^ 64)
     (positive : 0 < stride) (multiple : stride % 16 = 0) (extent : 2 ^ bits * stride ≤ 2 ^ 64)
@@ -79,8 +79,8 @@ theorem scan_trace {base : Val} {bits stride : Nat} (n i : Nat) {s t : Cpu}
   | succ n ih =>
     have inside : i < 2 ^ bits := by omega
     let slot : Index bits := ⟨i, inside⟩
-    have sSite : s.rip = base + 35#64 := by simpa only [Nat.succ_ne_zero, if_false] using sPC
-    have tSite : t.rip = base + 35#64 := by simpa only [Nat.succ_ne_zero, if_false] using tPC
+    have sSite : s.rip = base + 41#64 := by simpa only [Nat.succ_ne_zero, if_false] using sPC
+    have tSite : t.rip = base + 41#64 := by simpa only [Nat.succ_ne_zero, if_false] using tPC
     have a := latch_state i n s inside sSite legal sLive bitsFit positive strideFit multiple extent valid remaining sReady
     have b := latch_state i n t inside tSite legal tLive bitsFit positive strideFit multiple extent
       (by rwa [← array]) remaining tReady

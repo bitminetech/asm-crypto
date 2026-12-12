@@ -6,10 +6,10 @@ open Crypto.ARM64.Imported (runDecoded)
 open Crypto.KzgCellIndices.ARM64 (run_append)
 open Crypto.Poly1305.ARM64 (Replay checkStraightLine fragment_replay)
 
-private theorem address_checked : checkStraightLine image 32 addresses = true := by decide +kernel
+private theorem address_checked : checkStraightLine image 40 addresses = true := by decide +kernel
 
 theorem visit_replay {base : Word} {bits stride : Nat} (s : Arm64.State) (i : Index bits)
-    (atVisit : s.pc = base + 16#64) (loaded : (image base).CodeLoaded s.mem)
+    (atVisit : s.pc = base + 24#64) (loaded : (image base).CodeLoaded s.mem)
     (live : s.status = .Running) (positive : 0 < bits) (bitsFit : bits < 64)
     (extent : stride < 2 ^ 64) (multiple : stride % 16 = 0)
     (ready : ScanReady bits stride i.val s) :
@@ -22,12 +22,12 @@ theorem visit_replay {base : Word} {bits stride : Nat} (s : Arm64.State) (i : In
   have loadedNext : (image base).CodeLoaded checked.mem := by rwa [memory]
   by_cases swaps : i.val < (reversed bits i).val
   · let positioned := runDecoded addresses checked
-    have addressPC : checked.pc = base + 32#64 := by
+    have addressPC : checked.pc = base + 40#64 := by
       rw [pc, if_pos swaps, atVisit, BitVec.add_assoc]
       rfl
     obtain ⟨left, right, count, placePC, placeMem, placeLive, _, _, _, _, _, _, _⟩ :=
       addresses_effect checked
-    have placed : positioned.pc = base + 52#64 := by
+    have placed : positioned.pc = base + 60#64 := by
       rw [placePC, addressPC, BitVec.add_assoc]
       rfl
     have active := placeLive.trans (status.trans live)

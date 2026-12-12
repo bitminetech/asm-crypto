@@ -4,20 +4,20 @@ namespace Crypto.KzgBitReversal.X86_64
 
 open X86 Crypto.Baseline
 
-theorem save_checked : checkFragment 0 (saveAndAllocate) = true := by decide +kernel
-theorem entry_guard_checked : checkFragment 14 (entryGuard) = true := by decide +kernel
-theorem setup_checked : checkFragment 19 (setup) = true := by decide +kernel
-theorem reverse_setup_checked : checkFragment 35 (setupReverse) = true := by decide +kernel
-theorem reverse_guard_checked : checkFragment 44 (reverseGuard) = true := by decide +kernel
-theorem reverse_data_checked : checkFragment 49 (reverseData ++ [reverseBack]) = true := by decide +kernel
-theorem paired_checked : checkFragment 67 (paired) = true := by decide +kernel
-theorem addresses_checked : checkFragment 72 (addresses) = true := by decide +kernel
-theorem exchange_checked : checkFragment 95 (exchange) = true := by decide +kernel
-theorem advance_checked : checkFragment 121 (advance) = true := by decide +kernel
-theorem exit_checked : checkFragment 129 (exit) = true := by decide +kernel
-theorem transfer_checked : checkFragment 95 (transferCode) = true := by decide +kernel
-theorem cursor_checked : checkFragment 107 (cursorCode) = true := by decide +kernel
-theorem exchange_branch_checked : checkFragment 119 ([exchangeBranch]) = true := by decide +kernel
+theorem save_checked : checkFragment 6 (saveAndAllocate) = true := by decide +kernel
+theorem entry_guard_checked : checkFragment 20 (entryGuard) = true := by decide +kernel
+theorem setup_checked : checkFragment 25 (setup) = true := by decide +kernel
+theorem reverse_setup_checked : checkFragment 41 (setupReverse) = true := by decide +kernel
+theorem reverse_guard_checked : checkFragment 50 (reverseGuard) = true := by decide +kernel
+theorem reverse_data_checked : checkFragment 55 (reverseData ++ [reverseBack]) = true := by decide +kernel
+theorem paired_checked : checkFragment 73 (paired) = true := by decide +kernel
+theorem addresses_checked : checkFragment 78 (addresses) = true := by decide +kernel
+theorem exchange_checked : checkFragment 101 (exchange) = true := by decide +kernel
+theorem advance_checked : checkFragment 127 (advance) = true := by decide +kernel
+theorem exit_checked : checkFragment 135 (exit) = true := by decide +kernel
+theorem transfer_checked : checkFragment 101 (transferCode) = true := by decide +kernel
+theorem cursor_checked : checkFragment 113 (cursorCode) = true := by decide +kernel
+theorem exchange_branch_checked : checkFragment 125 ([exchangeBranch]) = true := by decide +kernel
 
 theorem entry_guard_without_data (authority : Authority) (s : Cpu) :
     DataGrants authority (entryGuard) s :=

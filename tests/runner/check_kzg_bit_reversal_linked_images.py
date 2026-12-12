@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the in-place bit reversal leaf against all seven built targets."""
+"""Check the in-place bit reversal leaf against all thirteen built profiles."""
 
 import argparse
 import json
@@ -19,7 +19,7 @@ SOURCE = "lean/Models/KzgBitReversalImage.lean"
 LEAF = "crypto_kzg_bit_reversal"
 MEMBER = "bls12381.o"
 EXPORT = "crypto_kzg_recover_cells_and_kzg_proofs"
-LAYOUT = {"arm64": ("arm64", 183, 92), "x86_64": ("x86", 62, 144), "riscv64": ("riscv", 243, 100)}
+LAYOUT = {"arm64": ("arm64", 183, 104), "x86_64": ("x86", 62, 152), "riscv64": ("riscv", 243, 106)}
 
 # Each field is (source-immediate bit, instruction bit, width).
 RELOC_FIELDS = {
@@ -85,14 +85,17 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
     receipts, images = {}, {}
     with TemporaryDirectory() as directory:
         for isa, (_, machine, size) in LAYOUT.items():
-            for os_name in ("linux",) if isa == "riscv64" else ("linux", "windows", "macos"):
-                target = f"{os_name}-{isa}"
-                files = build / target
-                obj, arc = files / MEMBER, files / "libasm-crypto.a"
+            platforms = (("linux", ""),) if isa == "riscv64" else tuple(
+                (os_name, suffix) for os_name in ("linux", "windows", "macos") for suffix in ("", "-sha")
+            )
+            for os_name, variant in platforms:
+                target = f"{os_name}-{isa}{variant}"
+                files = build / f"{os_name}-{isa}"
+                member = "bls12381x.o" if variant and isa == "x86_64" else MEMBER
+                obj, arc = files / member, files / f"libasm-crypto{variant}.a"
                 archive, object_bytes = arc.read_bytes(), obj.read_bytes()
-                require(native.archive_object(archive, MEMBER) == object_bytes, f"{target}: archive member differs")
                 public = "_" + EXPORT if os_name == "macos" else EXPORT
-                binding = native.archive_binding(os_name, archive, object_bytes, public.encode(), MEMBER)
+                binding = native.archive_binding(os_name, archive, object_bytes, public.encode(), member)
                 section = "__text" if os_name == "macos" else ".text"
                 entry, _ = native.symbol(obj, nm, leaf=LEAF)
                 text = bytes(native.object_text(objdump, obj, section))
@@ -103,13 +106,13 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                 if os_name == "linux":
                     command = [lld, f"--entry={public}", "-Ttext=0x220000", "-o", probe, arc]
                     reader = lambda p: native.loaded_code(p, machine, size, nm, leaf=LEAF)
-                    runner = files / "runner"
+                    runner = files / f"runner{variant}"
                 elif os_name == "windows":
                     cpu = {"arm64": "arm64", "x86_64": "x64"}[isa]
                     command = [lld_link, f"/machine:{cpu}", f"/entry:{public}", "/subsystem:console",
                                "/nodefaultlib", "/timestamp:0", "/debug:dwarf", f"/out:{probe}", arc]
                     reader = lambda p: native.pe_code(p, isa, size, nm, leaf=LEAF)
-                    runner = files / "runner.exe"
+                    runner = files / f"runner{variant}.exe"
                 else:
                     command = [ld64, "-arch", isa, "-platform_version", "macos", "12.0", "12.0",
                                "-no_uuid", "-e", public, "-u", public, "-o", probe, arc]
@@ -123,12 +126,12 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
                         f"{target}: executable instructions differ within ISA")
                 tail = {}
                 if isa == "riscv64":
-                    tail["relink_return_fetch_suffix"] = elf_executable_bytes(probe, address + size, 2).hex()
+                    tail["relink_return_fetch_suffix"] = checked_fetch_suffix(probe, address + size, target)
                 if runner is not None:
                     actual_address, actual = reader(runner)
                     require(actual == code, f"{target}: runner instructions differ from the relink")
                     if isa == "riscv64":
-                        tail["runner_return_fetch_suffix"] = elf_executable_bytes(runner, actual_address + size, 2).hex()
+                        tail["runner_return_fetch_suffix"] = checked_fetch_suffix(runner, actual_address + size, target)
                 receipts[target] = {
                     "archive_member_entry": binding, "object_sha256": native.sha256(object_bytes),
                     "archive_sha256": native.sha256(archive), "relink_sha256": native.sha256(probe.read_bytes()),
@@ -139,6 +142,15 @@ def verify(build, nm, objdump, lld, lld_link, ld64):
     return receipts, images
 
 
+RISCV_FETCH_SUFFIX = bytes.fromhex("0100")
+
+
+def checked_fetch_suffix(executable, address, target):
+    suffix = elf_executable_bytes(executable, address, len(RISCV_FETCH_SUFFIX))
+    require(suffix == RISCV_FETCH_SUFFIX, f"{target}: {executable.name} return fetch suffix differs")
+    return suffix.hex()
+
+
 def image_source(images):
     lines = ["namespace Crypto.KzgBitReversal"]
     for isa, (name, _, _) in LAYOUT.items():
@@ -146,7 +158,9 @@ def image_source(images):
         raw = ["  #[" + ", ".join(f"0x{b:02x}" for b in operation) + "]" for operation in images[isa]]
         lines.extend(row + "," for row in raw[:-1])
         lines.extend([raw[-1], "]"])
-    return "\n".join(lines + ["", "end Crypto.KzgBitReversal", ""])
+    suffix = ", ".join(f"0x{b:02x}" for b in RISCV_FETCH_SUFFIX)
+    return "\n".join(lines + ["", f"def riscvFetchSuffix : Array UInt8 := #[{suffix}]",
+                              "", "end Crypto.KzgBitReversal", ""])
 
 
 def check(build, nm, root, *, objdump="llvm-objdump", lld="ld.lld",

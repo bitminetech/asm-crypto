@@ -6,12 +6,12 @@ open Crypto.ARM64.Imported (runDecoded)
 open Crypto.KzgCellIndices.ARM64 (run_append)
 open Crypto.Poly1305.ARM64 (Replay checkStraightLine fragment_replay)
 
-private theorem advance_checked : checkStraightLine image 76 advance = true := by decide +kernel
+private theorem advance_checked : checkStraightLine image 84 advance = true := by decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 6000000 in
 theorem scan_replay {base : Word} {bits stride : Nat} (n i : Nat) (s : Arm64.State)
-    (location : s.pc = base + (if n = 0 then 88#64 else 16#64))
+    (location : s.pc = base + (if n = 0 then 96#64 else 24#64))
     (loaded : (image base).CodeLoaded s.mem) (live : s.status = .Running)
     (bitsPositive : 0 < bits) (bitsFit : bits < 64)
     (positive : 0 < stride) (multiple : stride % 16 = 0)
@@ -27,14 +27,14 @@ theorem scan_replay {base : Word} {bits stride : Nat} (n i : Nat) (s : Arm64.Sta
     let slot : Index bits := ⟨i, inside⟩
     let visited := runDecoded (visitCode stride slot) s
     let next := runDecoded advance visited
-    have start : s.pc = base + 16#64 :=
+    have start : s.pc = base + 24#64 :=
       by simpa only [Nat.succ_ne_zero, if_false] using location
     have visit := visit_effect s slot bitsPositive bitsFit positive multiple extent ready.counter
       ready.shift ready.size ready.granted
     obtain ⟨_, body, bodyLoaded⟩ := visit_replay s slot start loaded live bitsPositive bitsFit
       (stride_bound bits stride bitsPositive extent) multiple ready
     obtain ⟨counter, pc, memory, nextLive, _, pointer, length, size, shift, _⟩ := advance_effect visited
-    have advancePC : visited.pc = base + 76#64 := by
+    have advancePC : visited.pc = base + 84#64 := by
       rw [visit.pc, start, BitVec.add_assoc]
       rfl
     have afterLive := nextLive.trans (visit.live.trans live)
@@ -49,7 +49,7 @@ theorem scan_replay {base : Word} {bits stride : Nat} (n i : Nat) (s : Arm64.Sta
     have nextReady : ScanReady bits stride (i + 1) next :=
       ⟨nextIndex, size.trans (visit.strideReg.trans ready.size), shift.trans (visit.shift.trans ready.shift),
         length.trans (visit.length.trans ready.length), nextGrants⟩
-    have nextPC : next.pc = base + (if n = 0 then 88#64 else 16#64) := by
+    have nextPC : next.pc = base + (if n = 0 then 96#64 else 24#64) := by
       rw [pc, advancePC, visit.index, visit.length, ready.counter, ready.length]
       have continues : i + 1 < 2 ^ bits ↔ n ≠ 0 := by omega
       by_cases last : n = 0

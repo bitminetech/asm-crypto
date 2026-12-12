@@ -96,7 +96,7 @@ private theorem next_address (p : Val) (j : Nat) :
 
 set_option maxRecDepth 8192 in
 theorem exchange_replay {base : Val} {authority : Authority} (n : Nat) (s : Cpu)
-    (location : s.rip = base + 95#64) (image : loaded x86Instructions base s)
+    (location : s.rip = base + 101#64) (image : loaded x86Instructions base s)
     (entry : CodeGrants base authority) (legal : CodeCanonical base)
     (live : s.ms = none) (fits : 8 * n < 2 ^ 64)
     (count : s.regs.get .rcx = BitVec.ofNat 64 (8 * n)) (grants : GrantPairs authority s n) :
@@ -105,7 +105,7 @@ theorem exchange_replay {base : Val} {authority : Authority} (n : Nat) (s : Cpu)
   | zero => exact ⟨[], .nil s⟩
   | succ n ih =>
     let next := execute exchange s
-    have canonical : X86.canonical s.rip = true := by rw [location]; exact legal 95 (by decide)
+    have canonical : X86.canonical s.rip = true := by rw [location]; exact legal 101 (by decide)
     have one := exchange_effect s live canonical
     have firstGrant := grants 0 (by omega)
     change WordPair authority (s.regs.get .rsi + 0#64) (s.regs.get .rdi + 0#64) at firstGrant
@@ -119,7 +119,7 @@ theorem exchange_replay {base : Val} {authority : Authority} (n : Nat) (s : Cpu)
     · have no : s.regs.get .rcx ≠ 8#64 := by
         rw [count]
         exact mt (last_exchange n fits).mp last
-      have nextPC : next.rip = base + 95#64 := by simpa only [if_neg no, BitVec.add_zero, location] using one.pc
+      have nextPC : next.rip = base + 101#64 := by simpa only [if_neg no, BitVec.add_zero, location] using one.pc
       have nextCount : next.regs.get .rcx = BitVec.ofNat 64 (8 * n) := by
         rw [one.registers, Regs.get_set_same, count, sub_count]
       have nextGrants : GrantPairs authority next n := by
