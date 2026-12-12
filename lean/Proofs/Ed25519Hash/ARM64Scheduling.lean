@@ -118,21 +118,44 @@ structure ScheduledResult {profile : LinkProfile} {base : Word} (c : ClosingCall
     ((Crypto.Reference.Ed25519HashRFC.reference c.prefixBytes c.message.bytes).2.get i).toBitVec
   shared : ∀ p, (hashScope c).shared p → ¬(hashScope c).exclusive p → out.mem.cells p = c.cpu.mem.cells p
 
+structure HashSeparated {profile base} (c : ClosingCall profile base) : Prop where
+  outputPrefix : (⟨c.cpu.readReg64 .x3, 64⟩ : Region).Disjoint (prefixRegion c.cpu c.words)
+  outputLength : (⟨c.cpu.readReg64 .x3, 64⟩ : Region).Disjoint (countRegion c.cpu)
+  outputMessage : (⟨c.cpu.readReg64 .x3, 64⟩ : Region).Disjoint ⟨c.cpu.readReg64 .x2, c.extent⟩
+  outputCode : (⟨c.cpu.readReg64 .x3, 64⟩ : Region).Disjoint ⟨base, (linkedProgram profile base).code.length⟩
+  stackCode : (openingFrame c.cpu).Disjoint ⟨base, (linkedProgram profile base).code.length⟩
+
+theorem HashSeparated.disjoint {profile base} {c : ClosingCall profile base} (h : HashSeparated c)
+    (p : Word) : (hashScope c).shared p → ¬(hashScope c).exclusive p := by
+  intro shared exclusive
+  rcases exclusive with frame | dest
+  · rcases shared with pref | length | message | wrapper | sha
+    · exact c.opening.prefixFrame p ⟨frame, pref⟩
+    · exact c.opening.countFrame p ⟨frame, length⟩
+    · exact c.messageFrame p ⟨frame, message⟩
+    · exact h.stackCode p ⟨frame, wrapper⟩
+    · exact c.initLink.separate p ⟨frame, sha⟩
+  · rcases shared with pref | length | message | wrapper | sha
+    · exact h.outputPrefix p ⟨dest, pref⟩
+    · exact h.outputLength p ⟨dest, length⟩
+    · exact h.outputMessage p ⟨dest, message⟩
+    · exact h.outputCode p ⟨dest, wrapper⟩
+    · exact c.digestImage p ⟨dest, sha⟩
+
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 1000000 in
-theorem scheduledHash {profile : LinkProfile} {base : Word} (c : ClosingCall profile base)
-    (env : BorrowEnvironment (hashScope c) (fun _ => True)) :
-    ∃ out events, (∀ fpcr, FramedSchedule env 0 ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
-      events.length ≤ 18000 * c.message.bytes.size + 1221171 ∧ ScheduledResult c out ∧
-      ∀ e ∈ events, CallAccess (hashScope c) (observedAccessEvent e) := by
+private theorem transferHash {profile base} (c : ClosingCall profile base)
+    (env : BorrowEnvironment (hashScope c) (fun _ => True)) {serial events}
+    (run : Finished (boundedCall c) serial events) :
+    ∃ out, (∀ fpcr, FramedSchedule env 0 ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
+      ScheduledResult c out ∧ ∀ e ∈ events, CallAccess (hashScope c) (observedAccessEvent e) := by
   let view := boundedCall c
-  obtain ⟨serial, events, run⟩ := finishHash view
   have mask := restricted_scope (hashScope c) c.cpu.mem
   have rights : ScopedPermissions (hashScope c) view.cpu.mem := ⟨mask.read, mask.exec, mask.write⟩
   obtain ⟨out, actual, registers, cells, abi, preserved⟩ := Crypto.SHA512Update.ARM64.native_restricted_schedule
     run.replay rights env 0 c.cpu rfl (fun _ _ => rfl) (finished_abi run)
   have platform := linked_platform run.replay
-  refine ⟨out, events, actual, run.work, ⟨abi, ?_, ?_, ?_, ?_, preserved⟩, run.replay.borrowed_accesses rights⟩
+  refine ⟨out, actual, ⟨abi, ?_, ?_, ?_, ?_, preserved⟩, run.replay.borrowed_accesses rights⟩
   · have same := congrArg State.vregs registers
     exact same.symm.trans platform.vectors
   · have same := congrArg State.fpsr registers
@@ -144,5 +167,33 @@ theorem scheduledHash {profile : LinkProfile} {base : Word} (c : ClosingCall pro
     let p := c.cpu.readReg64 .x3 + BitVec.ofNat 64 i.val
     have inside : region.Contains p := caller_region_contains_offset region c.digestValid i.val i.isLt
     exact (read8_of_cell p (cells p (.inr inside))).symm.trans (run.digest i)
+
+theorem scheduledHash {profile : LinkProfile} {base : Word} (c : ClosingCall profile base)
+    (env : BorrowEnvironment (hashScope c) (fun _ => True)) :
+    ∃ out events, (∀ fpcr, FramedSchedule env 0 ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
+      events.length ≤ 18000 * c.message.bytes.size + 1221171 ∧ ScheduledResult c out ∧
+      ∀ e ∈ events, CallAccess (hashScope c) (observedAccessEvent e) := by
+  obtain ⟨_, events, proof⟩ := finishHash (boundedCall c)
+  obtain ⟨out, actual, result, access⟩ := transferHash c env proof
+  exact ⟨out, events, actual, proof.work, result, access⟩
+
+set_option maxRecDepth 14000 in
+theorem scheduledHash_matched {profile base} (a b : ClosingCall profile base) (pub : HashPublic a b)
+    (envA : BorrowEnvironment (hashScope a) (fun _ => True))
+    (envB : BorrowEnvironment (hashScope b) (fun _ => True)) :
+    ∃ outA outB events,
+      (∀ fpcr, FramedSchedule envA 0 ⟨a.cpu, fpcr⟩ events ⟨outA, fpcr⟩) ∧
+      (∀ fpcr, FramedSchedule envB 0 ⟨b.cpu, fpcr⟩ events ⟨outB, fpcr⟩) ∧
+      events.length ≤ 18000 * a.message.bytes.size + 1221171 ∧
+      ScheduledResult a outA ∧ ScheduledResult b outB ∧
+      (∀ e ∈ events, CallAccess (hashScope a) (observedAccessEvent e)) ∧
+      (∀ e ∈ events, CallAccess (hashScope b) (observedAccessEvent e)) := by
+  have agreement : HashPublic (boundedCall a) (boundedCall b) :=
+    ⟨⟨pub.stream.stack, pub.stream.prefixPtr, pub.stream.lengthPtr, pub.stream.descriptor,
+      pub.stream.words, pub.stream.offset, pub.stream.count⟩, pub.digest, pub.link⟩
+  obtain ⟨_, _, events, left, right⟩ := finishHash_matched (boundedCall a) (boundedCall b) agreement
+  obtain ⟨outA, runA, aResult, aAccess⟩ := transferHash a envA left
+  obtain ⟨outB, runB, bResult, bAccess⟩ := transferHash b envB right
+  exact ⟨outA, outB, events, runA, runB, left.work, aResult, bResult, aAccess, bAccess⟩
 
 end Crypto.Ed25519.Hash.ARM64

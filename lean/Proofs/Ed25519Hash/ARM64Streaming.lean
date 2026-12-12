@@ -84,16 +84,39 @@ private theorem slice_miss {top p : Word} {off len : Nat}
 
 attribute [local irreducible] armRun initEntry
 
+open Crypto.SHA512Update.ARM64 (CallerMemory)
+
+def StreamingCall.initialized {profile base} (c : StreamingCall profile base) := armRun (initEntry profile c.cpu c.words)
+
+structure StreamPublic {profile base} (a b : StreamingCall profile base) : Prop where
+  stack : a.cpu.sp = b.cpu.sp
+  prefixPtr : a.cpu.readReg64 .x0 = b.cpu.readReg64 .x0
+  lengthPtr : a.cpu.readReg64 .x1 = b.cpu.readReg64 .x1
+  descriptor : a.cpu.readReg64 .x2 = b.cpu.readReg64 .x2
+  words : a.words = b.words
+  offset : a.message.offset = b.message.offset
+  count : a.message.bytes.size = b.message.bytes.size
+
+structure PrefixReady {profile base} (c : StreamingCall profile base) : Prop where
+  pc : c.initialized.pc = base + 72#64
+  stack : c.initialized.sp = c.cpu.sp - 336#64
+  digest : c.initialized.readReg64 .x19 = c.cpu.readReg64 .x3
+  message : c.initialized.readReg64 .x20 = c.cpu.readReg64 .x2
+  live : c.initialized.status = .Running
+  unspilled : Unspilled c.cpu c.initialized
+  outside : ∀ p, ¬(openingFrame c.cpu).Contains p → c.initialized.mem.cells p = c.cpu.mem.cells p
+  saved : ∀ p, (savedExtent c.cpu).Contains p → c.initialized.mem.cells p = (savedMemory c.cpu).cells p
+  context : readInput c.initialized.mem c.initialized.sp = initial
+  ready : UpdateReady profile base c.cpu.sp .prefixed c.initialized (prefixDescriptor c.prefixBytes) 88
+
+theorem PrefixReady.fit {profile base c} (a : PrefixReady (profile := profile) (base := base) c) :
+    (readInput c.initialized.mem c.initialized.sp).count.toNat + (prefixDescriptor c.prefixBytes).bytes.size < 2 ^ 64 := by
+  rw [a.context]
+  exact c.prefixFits
+
 set_option maxRecDepth 14000 in
 set_option maxHeartbeats 1000000 in
-theorem throughBothUpdates {profile base} (c : StreamingCall profile base) :
-    ∃ out events, LinkedReplay c.cpu events out ∧ out.pc = base + 96#64 ∧
-      out.sp = c.cpu.sp - 336#64 ∧
-      out.readReg64 .x19 = c.cpu.readReg64 .x3 ∧ out.readReg64 .x20 = c.cpu.readReg64 .x2 ∧
-      out.status = .Running ∧ Unspilled c.cpu out ∧ StateMatches out.mem out.sp c.fullInput ∧
-      events.length ≤ 18000 * c.message.bytes.size + 1188064 ∧
-      (∀ p, ¬(openingFrame c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p) ∧
-      (∀ p, (savedExtent c.cpu).Contains p → out.mem.cells p = (savedMemory c.cpu).cells p) := by
+theorem readyPrefix {profile base} (c : StreamingCall profile base) : PrefixReady c := by
   let s := c.cpu
   let top := s.sp
   let frame := openingFrame s
@@ -104,9 +127,6 @@ theorem throughBothUpdates {profile base} (c : StreamingCall profile base) :
     openingThroughInit profile base s c.words c.opening c.initLink c.pc c.code c.live
   have stateInitial : readInput initialized.mem initialized.sp = initial :=
     input_eq_of_components _ _ iv.chain iv.count iv.tail
-  have prefixFit : (readInput initialized.mem initialized.sp).count.toNat + c.prefixBytes.size < 2 ^ 64 := by
-    rw [stateInitial]
-    exact c.prefixFits
   have prefixAdmission (t : State) (mem : t.mem = initialized.mem)
       (arg : t.readReg64 .x1 = HashCall.prefix.secondArgument initialized) :
       UpdateInput profile base top t (prefixDescriptor c.prefixBytes) 88 := by
@@ -143,25 +163,45 @@ theorem throughBothUpdates {profile base} (c : StreamingCall profile base) :
       exact init.keepsReadable p 1 (c.frameRead p
         (regionSlice_inside _ _ _ valid (by decide : 960 + 88 ≤ 1088) p (slot ▸ inside)))
   have initSHA := c.update.advance init (fun p hit => initOutside p (fun stk => c.initLink.separate p ⟨stk, hit⟩))
-  obtain ⟨prefixed, first, pre⟩ := runUpdate profile base top .prefixed initialized (prefixDescriptor c.prefixBytes) 88
+  obtain ⟨_, _, _, ready⟩ := prepareUpdate profile base top .prefixed initialized (prefixDescriptor c.prefixBytes) 88
     initPC (init.keepsCode c.code) initLive initSP c.opening.aligned c.opening.space c.initLink.separate
     (fun p h => init.keepsReadable p 1 (c.frameRead p h))
-    (fun p h => init.keepsWritable p 1 (c.opening.frameWrite p h)) initSHA prefixAdmission prefixFit
+    (fun p h => init.keepsWritable p 1 (c.opening.frameWrite p h)) initSHA prefixAdmission
+  exact ⟨initPC, initSP, initDigest, initMessage, initLive, initRegs, initOutside, initSaved, stateInitial, ready⟩
+
+structure MessageReady {profile base} (c : StreamingCall profile base) (prefixed : State) : Prop where
+  context : readInput prefixed.mem prefixed.sp = c.prefixed
+  outside : ∀ p, ¬(openingFrame c.cpu).Contains p → prefixed.mem.cells p = c.cpu.mem.cells p
+  ready : UpdateReady profile base c.cpu.sp .message prefixed c.message c.extent
+
+theorem MessageReady.fit {profile base c prefixed} (a : MessageReady (profile := profile) (base := base) c prefixed) :
+    (readInput prefixed.mem prefixed.sp).count.toNat + c.message.bytes.size < 2 ^ 64 := by
+  rw [a.context]
+  exact c.messageFits
+
+set_option maxRecDepth 14000 in
+set_option maxHeartbeats 1000000 in
+theorem readyMessage {profile base} (c : StreamingCall profile base) (a : PrefixReady c)
+    {front first prefixed} (init : LinkedReplay c.cpu front c.initialized)
+    (pre : Updated profile base c.cpu.sp .prefixed c.initialized prefixed first (prefixDescriptor c.prefixBytes) 88) :
+    MessageReady c prefixed := by
+  let s := c.cpu
+  let top := s.sp
+  let frame := openingFrame s
+  let initialized := c.initialized
+  have valid : frame.Valid := stackRegion_valid _ _ c.opening.space
   have preOutside (p : Word) (outside : ¬frame.Contains p) : prefixed.mem.cells p = s.mem.cells p :=
     (pre.outside p (slice_miss valid (by decide) outside) (slice_miss valid (by decide) outside)).trans
-      (initOutside p outside)
+      (a.outside p outside)
   have prefixShape : StateMatches prefixed.mem initialized.sp
-      (updateByteList (readInput initialized.mem initialized.sp) (prefixDescriptor c.prefixBytes) prefixFit).2 :=
-    pre.value prefixFit
+      (updateByteList (readInput initialized.mem initialized.sp) (prefixDescriptor c.prefixBytes) a.fit).2 :=
+    pre.value a.fit
   have prefixInput : readInput prefixed.mem prefixed.sp = c.prefixed := by
     have result := input_eq_of_components _ _ prefixShape.chain prefixShape.count prefixShape.tail
     rw [pre.stack]
-    exact result.trans (update_congr stateInitial _ _ c.prefixFits)
-  have messageFit : (readInput prefixed.mem prefixed.sp).count.toNat + c.message.bytes.size < 2 ^ 64 := by
-    rw [prefixInput]
-    exact c.messageFits
+    exact result.trans (update_congr a.context _ _ c.prefixFits)
   have firstPath := init.append pre.path
-  have msgPointer := pre.messagePointer.trans initMessage
+  have msgPointer := pre.messagePointer.trans a.message
   have messageAdmission (t : State) (mem : t.mem = prefixed.mem)
       (arg : t.readReg64 .x1 = HashCall.message.secondArgument prefixed) :
       UpdateInput profile base top t c.message c.extent := by
@@ -184,16 +224,42 @@ theorem throughBothUpdates {profile base} (c : StreamingCall profile base) :
       rw [mem]
       exact firstPath.keepsReadable p 1 (c.messageRead p (range ▸ h))
   have preSHA := c.update.advance firstPath (fun p hit => preOutside p (fun stk => c.initLink.separate p ⟨stk, hit⟩))
-  obtain ⟨out, second, post⟩ := runUpdate profile base top .message prefixed c.message c.extent
-    pre.pc (firstPath.keepsCode c.code) pre.live (pre.stack.trans initSP)
+  obtain ⟨_, _, _, ready⟩ := prepareUpdate profile base top .message prefixed c.message c.extent
+    pre.pc (firstPath.keepsCode c.code) pre.live (pre.stack.trans a.stack)
     c.opening.aligned c.opening.space c.initLink.separate
     (fun p h => firstPath.keepsReadable p 1 (c.frameRead p h))
-    (fun p h => firstPath.keepsWritable p 1 (c.opening.frameWrite p h)) preSHA messageAdmission messageFit
-  refine ⟨out, (front ++ first) ++ second, firstPath.append post.path, post.pc, post.stack.trans (pre.stack.trans initSP),
-    post.digestPointer.trans (pre.digestPointer.trans initDigest), post.messagePointer.trans msgPointer, post.live, (initRegs.trans pre.unspilled).trans post.unspilled, ?_, ?_, ?_, ?_⟩
+    (fun p h => firstPath.keepsWritable p 1 (c.opening.frameWrite p h)) preSHA messageAdmission
+  exact ⟨prefixInput, preOutside, ready⟩
+
+structure Streamed {profile base} (c : StreamingCall profile base) (out : State) (events : List InstructionObservation) : Prop where
+  path : LinkedReplay c.cpu events out
+  pc : out.pc = base + 96#64
+  stack : out.sp = c.cpu.sp - 336#64
+  digest : out.readReg64 .x19 = c.cpu.readReg64 .x3
+  message : out.readReg64 .x20 = c.cpu.readReg64 .x2
+  live : out.status = .Running
+  unspilled : Unspilled c.cpu out
+  value : StateMatches out.mem out.sp c.fullInput
+  bound : events.length ≤ 18000 * c.message.bytes.size + 1188064
+  outside : ∀ p, ¬(openingFrame c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p
+  saved : ∀ p, (savedExtent c.cpu).Contains p → out.mem.cells p = (savedMemory c.cpu).cells p
+
+set_option maxRecDepth 14000 in
+set_option maxHeartbeats 1000000 in
+theorem finishStreaming {profile base} (c : StreamingCall profile base) (a : PrefixReady c)
+    {front first second prefixed out} (init : LinkedReplay c.cpu front c.initialized)
+    (count : front.length = 26 + 4 * c.words)
+    (pre : Updated profile base c.cpu.sp .prefixed c.initialized prefixed first (prefixDescriptor c.prefixBytes) 88)
+    (b : MessageReady c prefixed)
+    (post : Updated profile base c.cpu.sp .message prefixed out second c.message c.extent) :
+    Streamed c out ((front ++ first) ++ second) := by
+  let frame := openingFrame c.cpu
+  have valid : frame.Valid := stackRegion_valid _ _ c.opening.space
+  refine ⟨(init.append pre.path).append post.path, post.pc, post.stack.trans (pre.stack.trans a.stack),
+    post.digestPointer.trans (pre.digestPointer.trans a.digest), post.messagePointer.trans (pre.messagePointer.trans a.message), post.live, (a.unspilled.trans pre.unspilled).trans post.unspilled, ?_, ?_, ?_, ?_⟩
   · rw [post.stack]
-    have value := post.value messageFit
-    rw [update_congr prefixInput _ messageFit c.messageFits] at value
+    have value := post.value b.fit
+    rw [update_congr b.context _ b.fit c.messageFits] at value
     exact value
   · have wordsFit : c.words ≤ 8 := by rcases c.opening.length with h | h <;> omega
     have bytesFit : c.prefixBytes.size ≤ 64 := by rw [c.prefixWidth]; omega
@@ -204,13 +270,63 @@ theorem throughBothUpdates {profile base} (c : StreamingCall profile base) :
     omega
   · intro p outside
     exact (post.outside p (slice_miss valid (by decide) outside) (slice_miss valid (by decide) outside)).trans
-      (preOutside p outside)
+      (b.outside p outside)
 
   · intro p saved
     have scratch : ¬(regionSlice frame 0 752).Contains p := fun hit =>
       regionSlices_disjoint _ 0 752 1056 32 valid (by decide) (by decide : 1056 + 32 ≤ 1088) p ⟨hit, saved⟩
     have ctx : ¬(regionSlice frame 752 200).Contains p := fun hit =>
       regionSlices_disjoint _ 752 200 1056 32 valid (by decide) (by decide : 1056 + 32 ≤ 1088) p ⟨hit, saved⟩
-    exact (post.outside p scratch ctx).trans ((pre.outside p scratch ctx).trans (initSaved p saved))
+    exact (post.outside p scratch ctx).trans ((pre.outside p scratch ctx).trans (a.saved p saved))
+
+set_option maxRecDepth 14000 in
+set_option maxHeartbeats 1400000 in
+theorem streaming_matched {profile base} (a b : StreamingCall profile base) (pub : StreamPublic a b) :
+    ∃ outA outB events, Streamed a outA events ∧ Streamed b outB events := by
+  have x := readyPrefix a
+  have y := readyPrefix b
+  have equalWords := pub.words
+  have codeA := a.code
+  have codeB := b.code
+  have mb := b.opening
+  rw [← equalWords] at mb
+  obtain ⟨front, runA, rawB, frontCost⟩ := openingThroughInit_matched a.opening mb a.initLink b.initLink
+    a.pc b.pc codeA codeB a.live b.live pub.stack pub.prefixPtr pub.lengthPtr
+  have runB : LinkedReplay b.cpu front b.initialized := by
+    change LinkedReplay b.cpu front (armRun (initEntry profile b.cpu b.words))
+    exact (congrArg (fun n => armRun (initEntry profile b.cpu n)) equalWords) ▸ rawB
+  have stack := x.stack.trans ((congrArg (· - 336#64) pub.stack).trans y.stack.symm)
+  have preSize := a.prefixWidth.trans ((congrArg (8 * ·) pub.words).trans b.prefixWidth.symm)
+  obtain ⟨sa, sb, first, pax, pbx⟩ := x.ready.matched y.ready x.pc y.pc (runA.keepsCode codeA) (runB.keepsCode codeB)
+    x.live y.live stack (congrArg (· + 208#64) stack) rfl preSize
+    (congrArg Crypto.Reference.SHA512Final.Input.count (x.context.trans y.context.symm)) x.fit y.fit
+  have ha := readyMessage a x runA pax
+  have hb := readyMessage b y runB pbx
+  have endStack := pax.stack.trans (stack.trans pbx.stack.symm)
+  have descriptor := pax.messagePointer.trans (x.message.trans (pub.descriptor.trans (y.message.symm.trans pbx.messagePointer.symm)))
+  have equalCount : (readInput sa.mem sa.sp).count = (readInput sb.mem sb.sp).count := by
+    rw [ha.context, hb.context]
+    apply BitVec.eq_of_toNat_eq
+    rw [a.prefixedCount, b.prefixedCount, preSize]
+  obtain ⟨u, v, second, pa, pb⟩ := ha.ready.matched hb.ready pax.pc pbx.pc
+    ((runA.append pax.path).keepsCode codeA) ((runB.append pbx.path).keepsCode codeB)
+    pax.live pbx.live endStack descriptor pub.offset pub.count equalCount ha.fit hb.fit
+  exact ⟨u, v, (front ++ first) ++ second, finishStreaming a x runA frontCost pax ha pa,
+    finishStreaming b y runB (by rwa [← equalWords]) pbx hb pb⟩
+
+set_option maxRecDepth 14000 in
+set_option maxHeartbeats 1000000 in
+theorem throughBothUpdates {profile base} (c : StreamingCall profile base) :
+    ∃ out events, LinkedReplay c.cpu events out ∧ out.pc = base + 96#64 ∧
+      out.sp = c.cpu.sp - 336#64 ∧
+      out.readReg64 .x19 = c.cpu.readReg64 .x3 ∧ out.readReg64 .x20 = c.cpu.readReg64 .x2 ∧
+      out.status = .Running ∧ Unspilled c.cpu out ∧ StateMatches out.mem out.sp c.fullInput ∧
+      events.length ≤ 18000 * c.message.bytes.size + 1188064 ∧
+      (∀ p, ¬(openingFrame c.cpu).Contains p → out.mem.cells p = c.cpu.mem.cells p) ∧
+      (∀ p, (savedExtent c.cpu).Contains p → out.mem.cells p = (savedMemory c.cpu).cells p) := by
+  have pub : StreamPublic c c := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨out, _, events, result, _⟩ := streaming_matched c c pub
+  exact ⟨out, events, result.path, result.pc, result.stack, result.digest, result.message, result.live, result.unspilled,
+    result.value, result.bound, result.outside, result.saved⟩
 
 end Crypto.Ed25519.Hash.ARM64
