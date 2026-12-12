@@ -29,8 +29,9 @@ def encodeInvocation {profile base s before entered}
     (stack : before.sp = s.sp - 288#64) (destination : before.readReg64 .x19 = s.readReg64 .x1)
     (image : EncodeImage base entered)
     (valid : PointEncode.WellFormed (PointEncode.ARM64.pointAt entered))
-    (perms : ∀ p, entered.mem.perm p = s.mem.perm p)
-    (lazy : ∀ p, entered.mem.isLazyFree p = s.mem.isLazyFree p) :
+    (perms : ∀ p, (scope profile base s).protected p → entered.mem.perm p = s.mem.perm p)
+    (lazy : ∀ p, (scope profile base s).shared p ∨ (frame s).Contains p →
+      entered.mem.isLazyFree p = s.mem.isLazyFree p) :
     PointEncode.ARM64.Invocation (encodeBase base) := by
   obtain ⟨stackSlot, inputSlot, outputSlot⟩ := encodeRegions args stack destination
   have lower : (288#64 : Word).toNat ≤ s.sp.toNat :=
@@ -47,11 +48,13 @@ def encodeInvocation {profile base s before entered}
     exact sliceInside layout (by decide : 768 + 448 ≤ 1504) p hit
   have read (p : Word) (hit : (scope profile base s).shared p ∨ (frame s).Contains p) :
       entered.mem.canRead p 1 = true := by
-    simpa only [Arm64.Memory.canRead, Arm64.Memory.allPerm, Arm64.Memory.allNoLazyFree, perms, lazy]
+    have held : (scope profile base s).protected p := hit.imp id (fun h => .inl h)
+    simpa only [Arm64.Memory.canRead, Arm64.Memory.allPerm, Arm64.Memory.allNoLazyFree,
+      perms p held, lazy p hit]
       using layout.read p hit
   have write (p : Word) (hit : (scope profile base s).exclusive p) :
       entered.mem.canWrite p 1 = true := by
-    simpa only [Arm64.Memory.canWrite, Arm64.Memory.allPerm, perms] using layout.write p hit
+    simpa only [Arm64.Memory.canWrite, Arm64.Memory.allPerm, perms p (.inr hit)] using layout.write p hit
   have rootCode (p : Word) (hit : encodeShared base p) : (scope profile base s).shared p :=
     .inr (.inr (.inr (.inr (.inr (.inr hit)))))
   have reads (p : Word) (hit : PointEncode.ARM64.readFootprint (encodeBase base) entered p) :
@@ -111,6 +114,133 @@ def encodeInvocation {profile base s before entered}
   · intro p h
     rw [outputSlot] at h
     exact layout.stackOutput p ⟨inFrame p h.1, h.2⟩
+
+open PointMul.ARM64 (inputScalar inputPoint outputPoint roundStack RoundWorkspace doubleBase addBase)
+open Crypto.HMACSHA256 (stackRegion_slice)
+
+structure MulImage (base : Word) (s : State) : Prop where
+  wrapper : (PointMul.ARM64.pointMulProgram (mulBase base)).CodeLoaded s.mem
+  basePointFits : (basePointRegion base).Valid
+  doubleText : (PointDouble.ARM64.program (doubleBase (mulBase base))).CodeLoaded s.mem
+  doubleChild : ∀ op, (PointDouble.ARM64.childImage (doubleBase (mulBase base)) op).CodeLoaded s.mem
+  doubleFits : (PointDouble.ARM64.wrapperRegion (doubleBase (mulBase base))).Valid
+  doubleChildFits : ∀ op, (PointDouble.ARM64.childRegion (doubleBase (mulBase base)) op).Valid
+  addText : (PointAdd.ARM64.program (addBase (mulBase base))).CodeLoaded s.mem
+  addChild : ∀ op, (PointAdd.ARM64.childImage (addBase (mulBase base)) op).CodeLoaded s.mem
+  addFits : (PointAdd.ARM64.wrapperRegion (addBase (mulBase base))).Valid
+  addChildFits : ∀ op, (PointAdd.ARM64.childRegion (addBase (mulBase base)) op).Valid
+  coefficientFits : (PointAdd.ARM64.coefficientRegion (addBase (mulBase base))).Valid
+  coefficientLoaded : ∀ i : Fin 32, UInt8.ofBitVec (s.mem.read8
+    ((PointAdd.ARM64.coefficientRegion (addBase (mulBase base))).base + BitVec.ofNat 64 i.val)) =
+      PointAdd.ARM64.coefficientBytes[i.val]!
+
+def mulInvocation {profile base s before entered}
+    (layout : Layout profile base s) (args : MulArguments base before entered)
+    (stack : before.sp = s.sp - 288#64) (image : MulImage base entered)
+    (valid : PointEncode.WellFormed (PointAdd.ARM64.pointAt entered (inputPoint entered).base))
+    (perms : ∀ p, (scope profile base s).protected p → entered.mem.perm p = s.mem.perm p)
+    (lazy : ∀ p, (scope profile base s).shared p ∨ (frame s).Contains p →
+      entered.mem.isLazyFree p = s.mem.isLazyFree p) :
+    PointMul.ARM64.Invocation (mulBase base) := by
+  obtain ⟨stackSlot, resultSlot, secretSlot, pointRegion⟩ := mulRegions args stack
+  have h := layout.enough
+  have lower : (288#64 : Word).toNat ≤ s.sp.toNat := Nat.le_trans (by decide : 288 ≤ 1504) h
+  have sp : entered.sp.toNat = s.sp.toNat - 288 := by
+    rw [args.stack, stack, BitVec.toNat_sub_of_le lower]
+    rfl
+  let work := { entered with sp := entered.sp - 480#64 }
+  have workSP : work.sp.toNat = s.sp.toNat - 768 := by
+    change (entered.sp - 480#64).toNat = _
+    rw [BitVec.toNat_sub_of_le (by change 480 ≤ entered.sp.toNat; rw [sp]; omega), sp]
+    change s.sp.toNat - 288 - 480 = s.sp.toNat - 768
+    omega
+  have workSlot : roundStack work = regionSlice (frame s) 0 1120 := by
+    change (⟨entered.sp - 480#64 - 736#64, 1120⟩ : Region) = _
+    rw [args.stack, stack, frame, stackRegion_slice _ _ _ _ (by decide), BitVec.sub_sub, BitVec.sub_sub]
+    rfl
+  have stackIn (p : Word) (hit : (PointMul.ARM64.stackRegion entered).Contains p) : (frame s).Contains p := by
+    rw [stackSlot] at hit
+    exact sliceInside layout (by decide : 0 + 1216 ≤ 1504) p hit
+  have workIn (p : Word) (hit : (roundStack work).Contains p) : (frame s).Contains p := by
+    rw [workSlot] at hit
+    exact sliceInside layout (by decide : 0 + 1120 ≤ 1504) p hit
+  have read (p : Word) (hit : (scope profile base s).shared p ∨ (frame s).Contains p) :
+      entered.mem.canRead p 1 = true := by
+    have held : (scope profile base s).protected p := hit.imp id (fun h => .inl h)
+    simpa only [Arm64.Memory.canRead, Arm64.Memory.allPerm, Arm64.Memory.allNoLazyFree,
+      perms p held, lazy p hit]
+      using layout.read p hit
+  have write (p : Word) (hit : (frame s).Contains p) : entered.mem.canWrite p 1 = true := by
+    simpa only [Arm64.Memory.canWrite, Arm64.Memory.allPerm, perms p (.inr (.inl hit))] using layout.write p (.inl hit)
+  have asShared (p : Word) (hit : mulShared base p) : (scope profile base s).shared p :=
+    .inr (.inr (.inr (.inr (.inr (.inl hit)))))
+  have pointRead (p : Word) (hit : (inputPoint entered).Contains p) : (scope profile base s).shared p := by
+    rw [pointRegion] at hit
+    exact .inr (.inr (.inl hit))
+  have align := layout.stackAligned
+  have workspace : RoundWorkspace (mulBase base) work := by
+    refine ⟨?_, ?_, ?_, ?_, fun p hit => read p (.inr (workIn p hit)),
+      fun p hit => write p (workIn p hit), ?_, ?_, ?_, image.doubleText, image.doubleChild,
+      image.doubleFits, image.doubleChildFits, image.addText, image.addChild, image.addFits,
+      image.addChildFits, image.coefficientFits, image.coefficientLoaded, ?_⟩
+    · rw [workSP]
+      omega
+    · rw [workSP]
+      have := s.sp.isLt
+      omega
+    · apply beq_iff_eq.mpr
+      apply stack_mask
+      rw [workSP]
+      omega
+    · rw [mulBase, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2 ^ 64)]
+      change (base.toNat + 2384) % 8 = 0
+      have := layout.baseAligned
+      omega
+    · exact fun p scratch code => layout.sharedSeparate p (asShared p (.inr (.inl code))) (.inl (workIn p scratch))
+    · exact fun p scratch code => layout.sharedSeparate p (asShared p (.inr (.inr (.inl code)))) (.inl (workIn p scratch))
+    · exact fun p h => layout.sharedSeparate p (asShared p (.inr (.inr (.inr h.2)))) (.inl (workIn p h.1))
+    · exact fun p coef => read p (.inl (asShared p (.inr (.inr (.inr coef)))))
+  refine ⟨entered, args.pc, args.alive, image.wrapper, ?_, ?_, fun p hit => read p (.inr (stackIn p hit)),
+    fun p hit => write p (stackIn p hit), ?_, fun p hit => read p (.inl (pointRead p hit)), ?_,
+    valid, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, workspace, ?_⟩
+  · rw [sp]
+    omega
+  · apply beq_iff_eq.mpr
+    apply stack_mask
+    rw [sp]
+    omega
+  · rw [pointRegion]
+    exact image.basePointFits
+  · exact fun p h => layout.sharedSeparate p (pointRead p h.2) (.inl (stackIn p h.1))
+  · rw [secretSlot]
+    exact regionSlice_valid _ _ _ layout.frameValid (by change _ ≤ 1504; decide)
+  · intro p hit
+    rw [secretSlot] at hit
+    exact read p (.inr (sliceInside layout (by decide : 1216 + 32 ≤ 1504) p hit))
+  · rw [stackSlot, secretSlot]
+    exact regionSlices_disjoint _ 0 1216 1216 32 layout.frameValid
+      (by decide) (by change _ ≤ 1504; decide)
+  · rw [resultSlot]
+    exact regionSlice_valid _ _ _ layout.frameValid (by change _ ≤ 1504; decide)
+  · intro p hit
+    rw [resultSlot] at hit
+    exact write p (sliceInside layout (by decide : 1280 + 128 ≤ 1504) p hit)
+  · rw [stackSlot, resultSlot]
+    exact regionSlices_disjoint _ 0 1216 1280 128 layout.frameValid
+      (by decide) (by change _ ≤ 1504; decide)
+  · intro p h
+    have result := h.1
+    rw [resultSlot] at result
+    exact layout.sharedSeparate p (pointRead p h.2)
+      (.inl (sliceInside layout (by decide : 1280 + 128 ≤ 1504) p result))
+  · rw [resultSlot, secretSlot]
+    exact fun p h => regionSlices_disjoint _ 1216 32 1280 128 layout.frameValid
+      (by decide) (by change _ ≤ 1504; decide) p ⟨h.2, h.1⟩
+  · rw [args.link, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 4 ∣ 2 ^ 64)]
+    change (base.toNat + 64) % 4 = 0
+    have := layout.baseAligned
+    omega
+  · exact fun p h => layout.sharedSeparate p (asShared p (.inr (.inr (.inr h.2)))) (.inl (stackIn p h.1))
 
 def mulScope {profile base s before entered}
     (layout : Layout profile base s) (args : MulArguments base before entered)

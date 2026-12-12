@@ -182,8 +182,9 @@ theorem expandLayout {profile base s entered} (layout : Layout profile base s)
   · exact fun p h => layout.sharedSeparate p (shaIn p h.2) (.inl (frameIn p h.1))
 
 theorem expandGrants {profile base s entered} (layout : Layout profile base s)
-    (bound : ExpandEntryABI base s entered) (perms : ∀ p, entered.mem.perm p = s.mem.perm p)
-    (lazy : ∀ p, entered.mem.isLazyFree p = s.mem.isLazyFree p) :
+    (bound : ExpandEntryABI base s entered) (perms : ∀ p, (scope profile base s).protected p → entered.mem.perm p = s.mem.perm p)
+    (lazy : ∀ p, (scope profile base s).shared p ∨ (frame s).Contains p →
+      entered.mem.isLazyFree p = s.mem.isLazyFree p) :
     Crypto.SHA512OneShot.PermissionView
       (Crypto.Ed25519.Expand.ARM64.memory profile (expandBase base) entered).policy entered.mem := by
   let child := Crypto.Ed25519.Expand.ARM64.memory profile (expandBase base) entered
@@ -210,14 +211,16 @@ theorem expandGrants {profile base s entered} (layout : Layout profile base s)
       · rw [subframe] at localFrame
         exact .inr (sliceInside layout (by decide : 0 + 1216 ≤ 1504) p localFrame)
     have granted := layout.read p localRead
+    have held : (scope profile base s).protected p := localRead.imp id (fun h => .inl h)
     simpa only [Arm64.Memory.canRead, Arm64.Memory.allPerm, Arm64.Memory.allNoLazyFree,
-      perms, lazy] using granted
+      perms p held, lazy p localRead] using granted
   · intro p writable
     have bit : ((view.perm p).w && !(view.perm p).x) = true := by
       simpa [Arm64.Memory.canWrite, Arm64.Memory.allPerm] using
         (show view.canWrite p 1 = true from writable)
-    have granted := layout.write p (inside.exclusiveInside p (localPermissions.write p bit))
-    simpa only [Arm64.Memory.canWrite, Arm64.Memory.allPerm, perms] using granted
+    have localWrite := inside.exclusiveInside p (localPermissions.write p bit)
+    have granted := layout.write p localWrite
+    simpa only [Arm64.Memory.canWrite, Arm64.Memory.allPerm, perms p (.inr localWrite)] using granted
   · intro p executable
     have bit : (view.perm p).x = true := by
       simpa [Arm64.Memory.canExec, Arm64.Memory.allPerm] using
@@ -230,12 +233,17 @@ theorem expandGrants {profile base s entered} (layout : Layout profile base s)
       repeat' split at bit
       all_goals simp [Arm64.Perm.rw, Arm64.Perm.ro] at bit
     have granted := layout.expandExec p allowed
-    simpa only [Arm64.Memory.canExec, Arm64.Memory.allPerm, perms] using granted
+    have held : (scope profile base s).protected p := .inl
+      (allowed.elim (fun h => .inr (.inr (.inr (.inl h))))
+        (fun h => .inr (.inr (.inr (.inr (.inl (childLayout.shaTextInside p h)))))))
+    simpa only [Arm64.Memory.canExec, Arm64.Memory.allPerm, perms p held] using granted
 
-theorem mulIncluded {profile base s before entered}
-    (layout : Layout profile base s) (args : MulArguments base before entered)
+theorem mulRegions {base s before entered} (args : MulArguments base before entered)
     (stack : before.sp = s.sp - 288#64) :
-    IncludedScope (PointMul.ARM64.borrow (mulBase base) entered) (scope profile base s) := by
+    PointMul.ARM64.stackRegion entered = regionSlice (frame s) 0 1216 ∧
+    PointMul.ARM64.outputPoint entered = pointSlot s ∧
+    PointMul.ARM64.inputScalar entered = scalarSlot s ∧
+    PointMul.ARM64.inputPoint entered = basePointRegion base := by
   have subframe : PointMul.ARM64.stackRegion entered = regionSlice (frame s) 0 1216 := by
     unfold PointMul.ARM64.stackRegion
     rw [args.stack, stack, frame, stackRegion_slice _ _ _ _ (by decide), BitVec.sub_sub]
@@ -251,6 +259,13 @@ theorem mulIncluded {profile base s before entered}
   have point : PointMul.ARM64.inputPoint entered = basePointRegion base := by
     unfold PointMul.ARM64.inputPoint basePointRegion
     rw [args.point]
+  exact ⟨subframe, temp, scalar, point⟩
+
+theorem mulIncluded {profile base s before entered}
+    (layout : Layout profile base s) (args : MulArguments base before entered)
+    (stack : before.sp = s.sp - 288#64) :
+    IncludedScope (PointMul.ARM64.borrow (mulBase base) entered) (scope profile base s) := by
+  obtain ⟨subframe, temp, scalar, point⟩ := mulRegions args stack
   have writes (p : Word) (h : (PointMul.ARM64.borrow (mulBase base) entered).exclusive p) :
       (frame s).Contains p := by
     change (PointMul.ARM64.stackRegion entered).Contains p ∨ (PointMul.ARM64.outputPoint entered).Contains p at h

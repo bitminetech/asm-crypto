@@ -15,8 +15,9 @@ def expandInvocation {profile base s entered} (layout : Layout profile base s)
     (bound : ExpandEntryABI base s entered) (seed : Vector UInt8 32)
     (seedBytes : ∀ i : Fin 32, entered.mem.read8 (s.readReg64 .x0 + BitVec.ofNat 64 i.val) =
       seed[i.val].toBitVec)
-    (perms : ∀ p, entered.mem.perm p = s.mem.perm p)
-    (lazy : ∀ p, entered.mem.isLazyFree p = s.mem.isLazyFree p)
+    (perms : ∀ p, (scope profile base s).protected p → entered.mem.perm p = s.mem.perm p)
+    (lazy : ∀ p, (scope profile base s).shared p ∨ (frame s).Contains p →
+      entered.mem.isLazyFree p = s.mem.isLazyFree p)
     (code : (Expand.ARM64.expandProgram profile (expandBase base)).CodeLoaded
       (expandView profile base entered))
     (sha : Crypto.SHA512Blocks.ARM64.Caller.LinkedImage
