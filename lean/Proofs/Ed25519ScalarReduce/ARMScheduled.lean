@@ -1,6 +1,6 @@
 import Proofs.Ed25519ScalarReduce.ARMABI
 import Proofs.Ed25519ScalarReduce.ARMEvents
-import Proofs.KzgDomain.ARMValue
+import Proofs.KzgDomain.Qualified.ARMValue
 
 namespace Crypto.Ed25519.ScalarReduce.ARM64
 
@@ -25,7 +25,7 @@ theorem blockAt_words (m : Arm64.Memory) (p : Addr) :
     blockAt m p = toLE 32 (readLimbs m p).value := by
   apply Vector.ext
   intro i h
-  simpa only [blockAt, Vector.getElem_ofFn] using Crypto.Kzg.Domain.ARM64.memory_byte m p ⟨i, h⟩
+  simpa only [blockAt, Vector.getElem_ofFn] using Crypto.Kzg.Domain.Qualified.ARM64.memory_byte m p ⟨i, h⟩
 
 theorem blockAt_same_cells {m n : Arm64.Memory} (p : Addr)
     (same : ∀ i : Fin 32, m.cells (p + BitVec.ofNat 64 i.val) = n.cells (p + BitVec.ofNat 64 i.val)) :
