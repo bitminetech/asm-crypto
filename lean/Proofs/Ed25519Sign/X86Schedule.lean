@@ -71,6 +71,15 @@ theorem Schedule.platform {scope} {env : Environment scope} {tick s t events}
   | nil => rfl
   | step _ _ same _ _ _ ih => exact ih.trans same
 
+theorem Replay.frame {scope s t events} (run : Replay scope s events t)
+    (p : Val) (outside : ¬scope.exclusive p) : t.mem.read p = s.mem.read p := by
+  induction run with
+  | nil => rfl
+  | @step before out i data events site live effects allowed tail ih =>
+    obtain ⟨effect, writes, serial, _⟩ := effects.2 before.mem (fun _ _ => rfl)
+    rw [ih, serial]
+    exact effect.frame _ _ (fun hit => outside (allowed.2.1 p (writes p hit)))
+
 theorem Replay.scheduled {scope s t events} (run : Replay scope s events t)
     (env : Environment scope) (tick : Nat) (m : Mem)
     (held : KeepsBorrowed scope s.mem.read m.read) :

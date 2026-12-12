@@ -7,7 +7,7 @@ open X86 Crypto.Baseline
 open Crypto.Keccak256 (byteLength)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.Poly1305.X86_64 (CodeAuthority)
-open Crypto.SHA512Block.X86_64 (seedDecode)
+open Crypto.SHA512Block.X86_64 (seedDecode blockObservation)
 open Crypto.Ed25519.PublicKey.X86_64 (fragmentPlacement_fromText observedDataGrants popAccesses)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority returnCode returnSlots releaseFrame release_step return_run
   restored_live restoredState)
@@ -24,7 +24,7 @@ theorem return_replay {scope : BorrowScope} {base : Val} {s : Cpu} {authority : 
     (link : canonical (s.mem.readSize .q (s.regs.get .rsp + 488#64 + 48#64)) = true)
     (stack : ∀ j < 56, canonical (s.regs.get .rsp + 488#64 + BitVec.ofNat 64 j) = true ∧
       authority.readable (s.regs.get .rsp + 488#64 + BitVec.ofNat 64 j)) :
-    ∃ events, Replay scope s events (returned s) ∧ events.length = 8 := by
+    ∃ events, Replay scope s events (returned s) ∧ events.length = 8 ∧ events = blockObservation restore s := by
   have granted : observedDataGrants authority restore s := by
     change observedDataGrants authority (returnCode 488#64 7) s
     refine ⟨⟨[], rfl, by simp⟩, ?_⟩
@@ -44,8 +44,9 @@ theorem return_replay {scope : BorrowScope} {base : Val} {s : Cpu} {authority : 
     (by decide +kernel) pc text code granted running
   obtain ⟨events, replay⟩ := placed.replay
   have count := replay.event_count
+  have observed := seed_events replay
   rw [done] at replay
-  exact ⟨events, Replay.ofSeed replay rights owned, count⟩
+  exact ⟨events, Replay.ofSeed replay rights owned, count, observed⟩
 
 #print axioms return_replay
 

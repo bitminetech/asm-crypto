@@ -56,8 +56,37 @@ theorem dispatch_child (stage : Stage) (base : Val) (cpu : Cpu)
       | .unscale => (cpu.regs.get .rsp + 320, cpu.regs.get .r12 + 72, cpu.regs.get .r12, cpu.regs.get .rsp + 128)
       | .scalarAdd => (cpu.regs.get .rsp + 256, cpu.regs.get .rsp + 128, cpu.regs.get .r12, cpu.regs.get .rbp + 32) := by
   rw [(stage_arguments stage cpu live).1]
-  cases stage <;> simp [stageArguments, pc, stageStart, basePoint, BitVec.add_assoc] <;> rfl
+  cases stage <;> simp [stageArguments, pc, stageStart, basePoint, BitVec.add_assoc]
 
+open Crypto.HMACSHA256.X86_64 (direct_call)
+open private mov_effect lea_relative from Proofs.Ed25519Sign.X86Stages
+
+theorem expand_child_effect (base : Val) (s : Cpu) (pc : s.rip = base + 17#64)
+    (live : s.ms = none) (target : canonical (childBase base .expand) = true) :
+    childEntry .expand s = {s with
+      regs := ((((s.regs.set .rbx (s.regs.get .rsi)).set .rbp (s.regs.get .rdx)).set
+        .r12 (modulusBase base)).set .rsi (s.regs.get .rsp)).set .rsp (s.regs.get .rsp - 8#64)
+      rip := childBase base .expand
+      mem := s.mem.writeSize .q (s.regs.get .rsp - 8#64) (base + 38#64)} := by
+  let before := Crypto.ChaCha20.X86_64.execute (stageSetup .expand) s
+  have ready : before = {s with
+      regs := (((s.regs.set .rbx (s.regs.get .rsi)).set .rbp (s.regs.get .rdx)).set
+        .r12 (modulusBase base)).set .rsi (s.regs.get .rsp)
+      rip := base + 33#64} := by
+    simp (config := {decide := true}) [before, stageSetup, Crypto.ChaCha20.X86_64.execute,
+      mov_effect, lea_relative, live, pc, modulusBase, Regs.get_set_ne, BitVec.add_assoc]
+  have destination : before.rip + 5#64 + callDelta .expand = childBase base .expand := by
+    rw [ready, childBase, show callDelta .expand = 906#64 from by decide +kernel]
+    simp [stageTarget, BitVec.add_assoc]
+  have canon : canonical (before.rip + 5#64 + callDelta .expand) = true := destination.symm ▸ target
+  have alive : before.ms = none := by rw [ready]; exact live
+  change step (Crypto.SHA512Block.X86_64.seedCall (callDelta .expand)) before = _
+  rw [show step (Crypto.SHA512Block.X86_64.seedCall (callDelta .expand)) before = _ from
+    direct_call before _ alive canon, destination, ready]
+  simp (config := {decide := true}) [Cpu.push, Cpu.setRip, Cpu.setReg, Cpu.writeMem,
+    Regs.get_set_ne, BitVec.add_assoc]
+
+#print axioms expand_child_effect
 #print axioms sha_from_expand
 #print axioms dispatch_child
 

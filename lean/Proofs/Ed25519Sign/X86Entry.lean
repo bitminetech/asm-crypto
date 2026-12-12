@@ -10,7 +10,7 @@ open Crypto.BlsFpNeg.X86_64 (local_memory_effect)
 open Crypto.Keccak256 (byteLength)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority authorized_event pushedMemory)
 open Crypto.Poly1305.X86_64 (CodeAuthority enteredCaller callerStack caller_enter_execution entered_caller_state)
-open Crypto.SHA512Block.X86_64 (seedDecode MachineSeedReplay)
+open Crypto.SHA512Block.X86_64 (seedDecode MachineSeedReplay blockObservation)
 open Crypto.Ed25519.PublicKey.X86_64 (callerEnter_granted fragmentPlacement_fromText)
 
 theorem Replay.ofSeed {scope decoder bytes base authority before after code events}
@@ -25,6 +25,13 @@ theorem Replay.ofSeed {scope decoder bytes base authority before after code even
       ⟨form.platform _ live, fun m same => local_memory_effect _ _ m _ form live observed same⟩
       (authorized_event (event := (s.rip, i, data)) rights (fun p h => (grants.1 p h).2)
         (fun a seen p h => (grants.2 a seen p h).2)) ih
+
+theorem seed_events {decoder bytes base authority before after code events}
+    (path : MachineSeedReplay decoder bytes base authority before code events after) :
+    events = blockObservation code before := by
+  induction path with
+  | nil => rfl
+  | step live fetch form observed grants tail ih => simp [blockObservation, observed, ih]
 
 def entered (s : Cpu) := enteredCaller s 488#64 7
 
@@ -45,7 +52,7 @@ theorem entry_replay {scope : BorrowScope} {base : Val} {s : Cpu} {authority : A
     (owned : ∀ j < byteLength image, scope.protected (base + BitVec.ofNat 64 j))
     (frame : ∀ j < 48, canonical (s.regs.get .rsp - 48#64 + BitVec.ofNat 64 j) = true ∧
       authority.writable (s.regs.get .rsp - 48#64 + BitVec.ofNat 64 j)) :
-    ∃ events, Replay scope s events (entered s) ∧ events.length = 7 := by
+    ∃ events, Replay scope s events (entered s) ∧ events.length = 7 ∧ events = blockObservation save s := by
   have run : X86.run save s = entered s := caller_enter_execution s 488#64 7 live
   have grant := callerEnter_granted (auth := authority) 488#64 7 live (fun i hi p hit => by
     obtain ⟨j, hj, rfl⟩ := hit
@@ -64,8 +71,9 @@ theorem entry_replay {scope : BorrowScope} {base : Val} {s : Cpu} {authority : A
     (by decide +kernel) (by simpa using pc) text code grant (run ▸ (entered_shape s).1.trans live)
   obtain ⟨events, replay⟩ := path.replay
   have count := replay.event_count
+  have trace := seed_events replay
   rw [run] at replay
-  exact ⟨events, Replay.ofSeed replay rights owned, count⟩
+  exact ⟨events, Replay.ofSeed replay rights owned, count, trace⟩
 
 #print axioms entry_replay
 
