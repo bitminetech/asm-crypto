@@ -1273,19 +1273,6 @@ BLS_G1_DECODE = BlsNegProfilesProof(
 )
 
 
-def check_bls_key_validate_point_artifacts(build, nm, root):
-    from check_bls_key_validate_point_linked_images import check
-    return check(build, nm, root)
-
-
-BLS_KEY_VALIDATE_POINT = BlsNegProfilesProof(
-    "bls-key-validate-point", "BlsKeyValidatePoint", "docs/reference/bls-signatures.md",
-    ("crypto_bls_key_validate_point",), check_bls_key_validate_point_artifacts, KECCAK.targets,
-    module="BlsKeyValidatePointEqual", review_name="bls-key-validate-point",
-    result_functions=BLS_FP_NEG.result_functions,
-)
-
-
 def check_bls_g2_neg_artifacts(build, nm, root):
     from check_bls_g2_neg_linked_images import check
     baseline = check(build, nm, root)
@@ -2517,6 +2504,19 @@ BLS_SECRET_KEY = Proof(
         "crypto_bls_core_verify_point",
         "crypto_bls_fast_verify",
     ),
+)
+
+
+def check_bls_key_validate_point_artifacts(build, nm, root):
+    from check_bls_key_validate_point_linked_images import check
+    return check(build, nm, root)
+
+
+BLS_KEY_VALIDATE_POINT = BlsNegProfilesProof(
+    "bls-key-validate-point", "BlsKeyValidatePoint", "docs/reference/bls-signatures.md",
+    ("crypto_bls_key_validate_point",), check_bls_key_validate_point_artifacts, KECCAK.targets,
+    module="BlsKeyValidatePointEqual", review_name="bls-key-validate-point",
+    result_functions=BLS_SECRET_KEY.result_functions,
 )
 
 
