@@ -1,0 +1,100 @@
+import Proofs.Ed25519Hash.X86Trace
+import Proofs.Ed25519PublicKey.X86FragmentFromText
+import Proofs.SHA512Block.X86SeedCopyPublicTrace
+
+namespace Crypto.Ed25519.Hash.X86_64
+
+open X86 Crypto.Baseline
+open Crypto.Ed25519.PublicKey.X86_64 (checkedFragment)
+open Crypto.SHA512Block.X86_64 (seedDecode seedCall seedCallAccess seedCall_replays SeedCallPlacement MachineSeedAccess)
+open Crypto.X86_64 (Event)
+open Crypto.X86_64.FieldReplay (decodeAt)
+
+inductive HashCall where
+  | init | prefix | message | final
+
+def HashCall.offset : HashCall → Nat
+  | .init => 74
+  | .prefix => 90
+  | .message => 101
+  | .final => 112
+
+def HashCall.argumentOffset : HashCall → Nat
+  | .init => 71
+  | .prefix => 79
+  | .message => 95
+  | .final => 106
+
+def HashCall.childOffset : HashCall → Val
+  | .init => 80
+  | .prefix | .message => 176
+  | .final => 496
+
+def HashCall.arguments : HashCall → List Instr
+  | .init => initArgs
+  | .prefix => prefixArgs
+  | .message => messageArgs
+  | .final => finalArgs
+
+def HashCall.displacement (site : HashCall) (profile : LinkProfile) : Val :=
+  shaBaseOffset profile + site.childOffset - BitVec.ofNat 64 (site.offset + 5)
+
+def HashCall.entry (site : HashCall) (profile : LinkProfile) (s : Cpu) :=
+  X86.step (seedCall (site.displacement profile)) (run site.arguments s)
+
+def HashCall.argumentTwo (site : HashCall) (s : Cpu) : Val :=
+  match site with
+  | .init => s.regs.get .rsi
+  | .prefix => s.regs.get .rsp + 208#64
+  | .message => s.regs.get .rbp
+  | .final => s.regs.get .rbx
+
+theorem HashCall.checked (site : HashCall) (profile : LinkProfile) :
+    checkedFragment seedDecode (image profile).toList site.argumentOffset site.arguments = true := by
+  cases site <;> cases profile <;> decide +kernel
+
+theorem HashCall.callDecoded (site : HashCall) (profile : LinkProfile) :
+    decodeAt seedDecode (image profile).toList site.offset = some (seedCall (site.displacement profile)) := by
+  cases site <;> cases profile <;> decide +kernel
+
+set_option maxRecDepth 8192 in
+theorem HashCall.argument_effect (site : HashCall) (s : Cpu) (live : s.ms = none) :
+    let staged := run site.arguments s
+    staged.rip = s.rip + BitVec.ofNat 64 (site.offset - site.argumentOffset) ∧
+      staged.ms = none ∧ staged.mem = s.mem ∧
+      staged.regs.get .rsp = s.regs.get .rsp ∧ staged.regs.get .rdi = s.regs.get .rsp ∧
+      staged.regs.get .rsi = site.argumentTwo s ∧
+      (∀ r, r ≠ .rdi → r ≠ .rsi → staged.regs.get r = s.regs.get r) := by
+  cases site <;>
+    simp (config := {decide := true}) [HashCall.arguments, HashCall.offset, HashCall.argumentOffset, argumentTwo,
+      initArgs, prefixArgs, messageArgs, finalArgs, step, Cpu.stopped, live, wellFormed2, Operand.isMem,
+      Cpu.readOperand, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Cpu.getReg, Value.writeView,
+      Cpu.readMem, Ea.addr, Ea.offset, Regs.get_set_ne, Regs.get_set_same, BitVec.add_assoc]
+  all_goals intro r first second; simp [Regs.get_set_ne, Ne.symm first, Ne.symm second]
+
+structure Called (profile : LinkProfile) (base : Val) (site : HashCall) (s child : Cpu) : Prop where
+  pc : child.rip = base + shaBaseOffset profile + site.childOffset
+  returnWord : child.mem.readSize .q (child.regs.get .rsp) = base + BitVec.ofNat 64 (site.offset + 5)
+  live : child.ms = none
+  stack : child.regs.get .rsp = s.regs.get .rsp - 8#64
+
+theorem HashCall.handoff {profile base authority} (site : HashCall) (s : Cpu)
+    (setup : MachineSeedAccess seedDecode (image profile).toList base authority s site.arguments)
+    (call : SeedCallPlacement (image profile).toList base authority (run site.arguments s) site.offset (site.displacement profile)) :
+    ∃ events, Replay profile base authority s events (site.entry profile s) ∧
+      Called profile base site s (site.entry profile s) ∧ events.length = site.arguments.length + 1 := by
+  have p := Crypto.SHA512Block.X86_64.seedReplay_observed setup
+  have active : s.ms = none := by
+    cases site <;> cases setup with | next first _ => exact first.live
+  have shape := site.argument_effect s active
+  have edge := seedCall_replays (image profile).toList base authority (run site.arguments s) site.offset
+    (site.displacement profile) (by cases site <;> decide) (site.callDecoded profile) call
+  refine ⟨_, (Replay.fromLocal p).append (Replay.call edge), ⟨?_, ?_, edge.live, edge.stack.trans (congrArg (· - 8#64) shape.2.2.2.1)⟩, ?_⟩
+  · rw [show (site.entry profile s).rip = _ from edge.pc, call.site]
+    cases site <;> simp only [HashCall.offset, HashCall.displacement, HashCall.childOffset] <;> bv_omega
+  · rw [show (site.entry profile s).mem.readSize .q ((site.entry profile s).regs.get .rsp) = _ from edge.returnWord,
+      call.site, BitVec.add_assoc]
+    cases site <;> rfl
+  · simp only [List.length_append, List.length_cons, List.length_nil, p.event_count]
+
+end Crypto.Ed25519.Hash.X86_64
