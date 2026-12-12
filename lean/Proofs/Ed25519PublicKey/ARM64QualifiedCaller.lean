@@ -127,18 +127,18 @@ attribute [local irreducible] expandEntry
 
 theorem scheduledOpening {profile base s} (layout : Layout profile base s) (entry : Opening base s)
     (env : BorrowEnvironment (scope profile base s) (fun _ => True)) :
-    ∃ out events, Scheduled env 0 s events out ∧ ExpandEntryABI base s out ∧
+    ∃ out events, Scheduled env 0 s events out ∧ ExpandEntryABI base s out ∧ events.length = 12 ∧
       (∀ p, (scope profile base s).shared p → out.mem.cells p = s.mem.cells p) ∧
       (∀ i : Fin 12, out.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
         s.readReg64 (savedRegister i.val)) ∧
       ∀ event ∈ events, CallAccess (scope profile base s) (observedAccessEvent event) := by
   let small := view (scope profile base s) s
   have ready := openingView layout entry
-  obtain ⟨events, native⟩ := opening_trace ready
+  obtain ⟨events, native, length⟩ := opening_trace ready
   obtain ⟨out, scheduled, cpu, values, unchanged, owned⟩ := scheduleWrapper (tick := 0) native env
   have transferred := expandABI_transfer (opening_binds_expand ready)
     (viewProjection (scope profile base s)) cpu
-  refine ⟨out, events, scheduled, transferred,
+  refine ⟨out, events, scheduled, transferred, length,
     fun p h => unchanged p (.inl h) (layout.sharedSeparate p h), ?_, owned⟩
   intro i
   let slot := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)

@@ -75,6 +75,7 @@ theorem expandStage {profile base s entered} (layout : Layout profile base s)
     ∃ out events,
       (∀ fpcr, FramedSchedule env tick ⟨call.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
       events.length ≤ 35393 ∧ Expand.ARM64.NativeResult call out ∧
+      (∀ event ∈ events, CallAccess call.memory.scope (observedAccessEvent event)) ∧
       ∀ event ∈ events, CallAccess (scope profile base s) (observedAccessEvent event) := by
   let inside := expandScope layout bound call original
   let childEnv := inside.environment env tick
@@ -82,8 +83,8 @@ theorem expandStage {profile base s entered} (layout : Layout profile base s)
     (Expand.ARM64.ed25519_expand.equal profile).referenceAndSafety
   obtain ⟨out, events, run, count, result, accesses⟩ := complete call childEnv
   exact ⟨out, events, fun fpcr => by simpa only [Nat.add_zero] using shiftFrame inside env tick (run fpcr),
-    count, result, fun event seen =>
-    inside.access (accesses event seen _ (by simp [Expand.ARM64.specification]))⟩
+    count, result, (fun event seen => accesses event seen _ (by simp [Expand.ARM64.specification])),
+    fun event seen => inside.access (accesses event seen _ (by simp [Expand.ARM64.specification]))⟩
 
 theorem expandPaired {profile base s t enteredA enteredB}
     (layoutA : Layout profile base s) (layoutB : Layout profile base t)

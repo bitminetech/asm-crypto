@@ -33,7 +33,10 @@ def encodeInvocation {profile base s before entered}
     (lazy : ∀ p, (scope profile base s).shared p ∨ (frame s).Contains p →
       entered.mem.isLazyFree p = s.mem.isLazyFree p) :
     PointEncode.ARM64.Invocation (encodeBase base) := by
-  obtain ⟨stackSlot, inputSlot, outputSlot⟩ := encodeRegions args stack destination
+  have slots := encodeRegions args stack destination
+  have stackSlot := slots.1
+  have inputSlot := slots.2.1
+  have outputSlot := slots.2.2
   have lower : (288#64 : Word).toNat ≤ s.sp.toNat :=
     Nat.le_trans (by decide : 288 ≤ 1504) layout.enough
   have sp : entered.sp.toNat = s.sp.toNat - 288 := by
@@ -142,7 +145,11 @@ def mulInvocation {profile base s before entered}
     (lazy : ∀ p, (scope profile base s).shared p ∨ (frame s).Contains p →
       entered.mem.isLazyFree p = s.mem.isLazyFree p) :
     PointMul.ARM64.Invocation (mulBase base) := by
-  obtain ⟨stackSlot, resultSlot, secretSlot, pointRegion⟩ := mulRegions args stack
+  have slots := mulRegions args stack
+  have stackSlot := slots.1
+  have resultSlot := slots.2.1
+  have secretSlot := slots.2.2.1
+  have pointRegion := slots.2.2.2
   have h := layout.enough
   have lower : (288#64 : Word).toNat ≤ s.sp.toNat := Nat.le_trans (by decide : 288 ≤ 1504) h
   have sp : entered.sp.toNat = s.sp.toNat - 288 := by
@@ -271,11 +278,12 @@ theorem multiplyStage {profile base s before entered}
       (∀ fpcr, PointMul.ARM64.FramedSchedule (mulBase base) envChild PointMul.ARM64.framedStep
         (PointMul.ARM64.framedAmbient envChild) 0 ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
       events.length ≤ 847701 ∧ PointMul.ARM64.ActualResult c out ∧
+      (∀ event ∈ events, CallAccess (PointMul.ARM64.borrow (mulBase base) c.cpu) (observedAccessEvent event)) ∧
       ∀ event ∈ events, CallAccess (scope profile base s) (observedAccessEvent event) := by
   let inside := mulScope layout args stack c original
   obtain ⟨out, events, run, length, value, owned⟩ :=
     PointMul.ARM64.actualResult c (inside.environment env tick)
-  exact ⟨out, events, run, PointMul.ARM64.scheduledFPCR run, length, value,
+  exact ⟨out, events, run, PointMul.ARM64.scheduledFPCR run, length, value, owned,
     fun e present => inside.access (owned e present)⟩
 
 theorem encodeStage {profile base s before entered}
@@ -290,10 +298,11 @@ theorem encodeStage {profile base s before entered}
         PointEncode.ARM64.framedModelStep (PointEncode.ARM64.framedModelEnvironment envChild)
         0 ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
       events.length ≤ PointEncode.ARM64.instructionBound ∧ PointEncode.ARM64.ReferenceResult c out ∧
+      (∀ event ∈ events, CallAccess (PointEncode.ARM64.borrow (encodeBase base) c.cpu) (observedAccessEvent event)) ∧
       ∀ event ∈ events, CallAccess (scope profile base s) (observedAccessEvent event) := by
   let inside := encodeScope layout args stack destination c original
   obtain ⟨out, events, run, length, value, owned⟩ :=
     PointEncode.ARM64.actual_reference c (inside.environment env tick)
-  exact ⟨out, events, run, run.framed, length, value, fun e present => inside.access (owned e present)⟩
+  exact ⟨out, events, run, run.framed, length, value, owned, fun e present => inside.access (owned e present)⟩
 
 end Crypto.Ed25519.PublicKey.ARM64.Qualified

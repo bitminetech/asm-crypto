@@ -6,6 +6,7 @@ namespace Crypto.Ed25519.PublicKey.ARM64.Qualified
 
 open Arm64 Crypto.ARM64.Imported
 open Crypto.ChaCha20.ARM64 (execute)
+open Crypto.HMACSHA256.ARM64 (decodedEvents)
 open Crypto.ARM64.Linked (Operation PureOperation LinkedExecution replay_linked)
 open Crypto.Poly1305.ARM64 (Replay enter_caller fragment_replay checkStraightLine
   checkStraightLine_permitted decodeAt)
@@ -115,7 +116,7 @@ private theorem nopPure : PureOperation .nop := by
 
 set_option maxRecDepth 65536 in
 theorem opening_trace {base : BitVec 64} {s : State} (openCall : Opening base s) :
-    ∃ events, LinkedExecution (rootImage base) s events (expandEntry s) := by
+    ∃ events, LinkedExecution (rootImage base) s events (expandEntry s) ∧ events.length = 12 := by
   let saved := runDecoded save s
   let mov := Instr.logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0
   let add := Instr.addSubImm .W64 .ADD .x1 .sp 0#12 false
@@ -123,7 +124,7 @@ theorem opening_trace {base : BitVec 64} {s : State} (openCall : Opening base s)
   let second := execute .nop first
   let site := execute add second
   have savedState := enter_effect openCall
-  obtain ⟨_, head⟩ := fragment entry_decodes.1 (by simpa using openCall.entry) openCall.text savedState.2.1
+  have head := fragment_exact entry_decodes.1 (by simpa using openCall.entry) openCall.text savedState.2.1
   have mov_pc : first.pc = base + BitVec.ofNat 64 36 := by
     change saved.pc + 4#64 = _
     rw [savedState.1, BitVec.add_assoc]
@@ -153,6 +154,6 @@ theorem opening_trace {base : BitVec 64} {s : State} (openCall : Opening base s)
       [instructionObservation (.bl (832#64 - 44#64)) site] (expandEntry s) :=
     single (by decide +kernel) (by decide) (.call _) site_pc
       (toCall.keeps_code openCall.text) siteLive siteLive
-  exact ⟨_, toCall.append callPath⟩
+  exact ⟨_, toCall.append callPath, rfl⟩
 
 end Crypto.Ed25519.PublicKey.ARM64.Qualified

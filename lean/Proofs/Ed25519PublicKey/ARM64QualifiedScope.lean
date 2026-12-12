@@ -98,7 +98,7 @@ theorem sliceInside {profile base s} (layout : Layout profile base s) {off bytes
     (frame s).Contains p :=
   regionSlice_inside (frame s) off bytes layout.frameValid fits p slot
 
-private theorem expandRegions {profile base s entered} (bound : ExpandEntryABI base s entered) :
+theorem expandRegions {profile base s entered} (bound : ExpandEntryABI base s entered) :
     let child := Crypto.Ed25519.Expand.ARM64.memory profile (expandBase base) entered
     child.frame = regionSlice (frame s) 0 1216 ∧ child.output = expansionSlot s ∧
       child.seed = seedRegion s := by
