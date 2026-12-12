@@ -138,6 +138,7 @@ structure Call (profile : Expand.ARM64.LinkProfile) (base : Word) where
 
 structure Result {profile base} (call : Call profile base) (out : State) : Prop where
   abi : PublicKeyABI call.cpu out
+  context : Qualified.context out = Qualified.context call.cpu
   output : FePow.ARM64.fieldAt out (call.cpu.readReg64 .x1) = rfcPublicKey call.seed
   shared : SameShared profile base call.cpu out
 
@@ -290,7 +291,7 @@ theorem composedResult {profile base} (call : Call profile base)
       (preparedReturn call.layout pathABCDEF stackF savedF)
   have path := pathABCDEF.append pathG
   have owned := ownAppend ownABCDEF ownG
-  refine ⟨out, _, path, ⟨abi, ?_, path.sameShared call.layout owned⟩, ?_, owned⟩
+  refine ⟨out, _, path, ⟨abi, path.context (abi.live.trans call.live), ?_, path.sameShared call.layout owned⟩, ?_, owned⟩
   · apply Eq.trans _ key
     apply FePow.ARM64.field_eq_of_cells
     intro i

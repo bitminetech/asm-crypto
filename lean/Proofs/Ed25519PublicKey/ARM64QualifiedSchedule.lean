@@ -1,3 +1,4 @@
+import Proofs.Keccak256.ARM64ABI
 import Proofs.Ed25519PublicKey.ARM64QualifiedExpand
 import Proofs.Ed25519PublicKey.ARM64QualifiedPoints
 
@@ -167,6 +168,87 @@ theorem Scheduled.keepsGrants {sc : BorrowScope} {env : BorrowEnvironment sc (fu
       | call => exact granted
       | pure effect => simpa only [effect.keepsMemory] using granted
     exact ⟨ih.1.trans (localPerm.trans perm), fun grant => ih.2 (localRead (read.trans grant))⟩
+
+theorem Scheduled.live {sc : BorrowScope} {env : BorrowEnvironment sc (fun _ => True)}
+    {tick s out events} (run : Scheduled env tick s events out) (last : out.status = .Running) :
+    s.status = .Running := by
+  cases run with
+  | nil => exact last
+  | step _ _ alive _ _ _ _ => exact (congrArg State.status (env.cpu tick s)).symm.trans alive
+
+private theorem stable_reg64 (s : State) (r : Reg) (v : Word) :
+    returnStable (s.writeReg64 r v) = returnStable s := by cases s; cases r <;> rfl
+
+private theorem stable_reg (s : State) (r : Reg) (w : Width) (v : Word) :
+    returnStable (s.writeReg w r v) = returnStable s := by cases w <;> simp [State.writeReg, stable_reg64]
+
+private theorem stable_flags (s : State) (p : PState) : returnStable (s.setPState p) = returnStable s := by
+  cases s
+  rfl
+
+private theorem stable_op (op : Instr) (s : State) (neutral : Neutral op)
+    (live : (execute op s).status = .Running) : returnStable (execute op s) = returnStable s := by
+  rcases neutral with scalar | nop
+  · simp only [scalarFPCRNeutral, Bool.or_eq_true] at scalar
+    rcases scalar with loc | ctl
+    · rcases Crypto.Poly1305.ARM64.local_cases loc with allowed | extra
+      · exact Crypto.Keccak256.ARM64.scalar_preserves_context op s allowed live
+      · cases op <;> simp only [Crypto.Poly1305.ARM64.extraScalar, Bool.false_eq_true] at extra
+        all_goals
+          simp only [execute, Arm64.execInstWithSvc, Arm64.execAddSubCarry, Arm64.execDataProc3, Arm64.execCondSelect]
+          repeat' split
+          all_goals simp only [stable_reg64, stable_reg, stable_flags, retStable_advance]
+    · cases op <;> try contradiction
+      case bl => simp [execute, Arm64.execInstWithSvc, stable_reg64]
+      case tbz => rw [Crypto.ARM64.Linked.test_bit_step]; split <;> simp
+      case dataProc2 w alu dst a b =>
+        cases w <;> cases alu <;> simp at ctl
+        simp [execute, Arm64.execInstWithSvc, Arm64.execDataProc2, stable_reg64]
+  · subst op
+    rfl
+
+def context (s : State) := (s.vregs, s.fpsr, s.tpidrEl0)
+
+private theorem ambient_context {sc : BorrowScope} (env : BorrowEnvironment sc (fun _ => True))
+    (tick : Nat) (s : State) : context (env.advance tick s) = context s := by
+  have cpu := env.cpu tick s
+  have regs := congrArg context cpu
+  simpa only [show ∀ t, context (CPUProjection t) = context t from by intro t; cases t; rfl] using regs
+
+theorem Scheduled.context {sc : BorrowScope} {env : BorrowEnvironment sc (fun _ => True)}
+    {tick s out events} (run : Scheduled env tick s events out) (last : out.status = .Running) :
+    Qualified.context out = Qualified.context s := by
+  induction run with
+  | nil => rfl
+  | step _ neutral _ _ _ _ tail ih =>
+    have stable := congrArg Qualified.context (stable_op _ _ neutral (tail.live last))
+    have localEq : Qualified.context (execute _ (env.advance _ _)) = Qualified.context (env.advance _ _) :=
+      stable
+    exact (ih last).trans (localEq.trans (ambient_context env _ _))
+
+abbrev FramedCPU := Crypto.ARM64.CallFrame.State
+
+inductive Framed {sc : BorrowScope} (env : BorrowEnvironment sc (fun _ => True)) :
+    Nat → FramedCPU → List InstructionObservation → FramedCPU → Prop where
+  | nil (tick : Nat) (s : FramedCPU) : Framed env tick s [] s
+  | step {tick s out events} {op : Instr} {image : Program}
+      (neutral : Neutral op) (live : (env.advance tick s.cpu).status = .Running)
+      (fetch : image.fetchMem (env.advance tick s.cpu).mem (env.advance tick s.cpu).pc = some op)
+      (tail : Framed env (tick + 1) ⟨execute op (env.advance tick s.cpu), s.fpcr⟩ events out) :
+      Framed env tick s (instructionObservation op (env.advance tick s.cpu) :: events) out
+
+theorem Scheduled.withFPCR {sc : BorrowScope} {env : BorrowEnvironment sc (fun _ => True)}
+    {tick s out events} (run : Scheduled env tick s events out) (fpcr : BitVec 32) :
+    Framed env tick ⟨s, fpcr⟩ events ⟨out, fpcr⟩ := by
+  induction run with
+  | nil => exact .nil _ _
+  | step _ neutral live fetch _ _ _ ih => exact .step neutral live fetch ih
+
+theorem Framed.keepsFPCR {sc : BorrowScope} {env : BorrowEnvironment sc (fun _ => True)}
+    {tick s out events} (run : Framed env tick s events out) : out.fpcr = s.fpcr := by
+  induction run with
+  | nil => rfl
+  | step _ _ _ _ ih => exact ih
 
 private theorem fetchAgrees {a b : Program} {m : Arm64.Memory} {pc : Word} {i j : Instr}
     (left : a.fetchMem m pc = some i) (right : b.fetchMem m pc = some j) : i = j := by

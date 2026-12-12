@@ -21,7 +21,6 @@ def seedRegion (s : State) : Region := ⟨s.readReg64 .x0, 32⟩
 def outputRegion (s : State) : Region := ⟨s.readReg64 .x1, 32⟩
 def frame (s : State) : Region := stackRegion s.sp 1504
 
-def rootStack (s : State) : Region := regionSlice (frame s) 1216 288
 def expansionSlot (s : State) : Region := regionSlice (frame s) 1216 64
 def scalarSlot (s : State) : Region := regionSlice (frame s) 1216 32
 def pointSlot (s : State) : Region := regionSlice (frame s) 1280 128
@@ -58,10 +57,8 @@ def scope (profile : LinkProfile) (base : Word) (s : State) : BorrowScope where
 structure Layout (profile : LinkProfile) (base : Word) (s : State) : Prop where
   enough : 1504 ≤ s.sp.toNat
   stackAligned : s.sp.toNat % 16 = 0
-  seedAligned : (seedRegion s).base.toNat % 8 = 0
   outputAligned : (outputRegion s).base.toNat % 8 = 0
   baseAligned : base.toNat % 8 = 0
-  returnAligned : (s.readReg64 .lr).toNat % 4 = 0
   seedValid : (seedRegion s).Valid
   outputValid : (outputRegion s).Valid
   expandValid : (expandText base).Valid
