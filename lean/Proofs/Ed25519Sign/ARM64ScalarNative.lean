@@ -5,7 +5,7 @@ namespace Crypto.Ed25519.Sign.ARM64.Scalar
 
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.Reference.SHA512Block (Word)
-open Crypto.Poly1305.ARM64 (ScheduledExecution)
+open Crypto.Poly1305.ARM64 (ScheduledExecution Replay)
 open Crypto.Ed25519.PointEncode.ARM64 (WritesInside operation_frame)
 
 private theorem liftScalar {image : Program} {parent child : BorrowScope}
@@ -43,7 +43,12 @@ private theorem liftAccess {parent child : BorrowScope}
 
 namespace ProductNative
 
-open Crypto.Ed25519.ScalarMul.ARM64.Standard (Invocation Result scopeAt specification equal_of_extent)
+open Crypto.Ed25519.ScalarMul.ARM64.Standard (Invocation Result scopeAt)
+
+attribute [local irreducible] Crypto.Ed25519.ScalarMul.ARM64.execute Crypto.Ed25519.ScalarMul.ARM64.code
+
+open private scheduled from Proofs.Ed25519ScalarMul.ARM64Ambient in
+private abbrev certified := @scheduled
 
 theorem scheduled {base : Word} (c : Invocation base) {parent : BorrowScope}
     (inside : ∀ p, (scopeAt base c.cpu).protected p → parent.protected p)
@@ -52,20 +57,25 @@ theorem scheduled {base : Word} (c : Invocation base) {parent : BorrowScope}
     ∃ out events, (∀ fpcr, Schedule env tick ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
       events.length ≤ 224 ∧ Result c out ∧
       (∀ p, parent.protected p → ¬(scopeAt base c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p) ∧
-      ∀ e ∈ events, CallAccess parent (observedAccessEvent e) := by
-  have complete : specification.Complete := equal_of_extent.referenceAndSafety
-  obtain ⟨out, events, path, bound, result, access⟩ := complete c (childEnvironment inside exclusive env tick)
-  have rights (e) (seen : e ∈ events) : CallAccess (scopeAt base c.cpu) (observedAccessEvent e) :=
-    access e seen _ (List.mem_singleton_self _)
+      (∀ e ∈ events, CallAccess parent (observedAccessEvent e)) ∧
+      Replay (Crypto.Ed25519.ScalarMul.ARM64.program base) c.cpu Crypto.Ed25519.ScalarMul.ARM64.code events (Crypto.Ed25519.ScalarMul.ARM64.execute c.cpu) := by
+  obtain ⟨out, events, native, path, bound, result, rights⟩ :=
+    certified (base := base) c (childEnvironment inside exclusive env tick)
   obtain ⟨schedule, frame⟩ := liftScalar inside exclusive env tick path rights
-  exact ⟨out, events, by simpa only [Nat.add_zero] using schedule, bound, result, frame,
-    fun e h => liftAccess inside exclusive (rights e h)⟩
+  refine ⟨out, events, by simpa only [Nat.add_zero] using schedule, bound, result, frame,
+    (fun e h => liftAccess inside exclusive (rights e h)), ?_⟩
+  exact native
 
 end ProductNative
 
 namespace AdditionNative
 
-open Crypto.Ed25519.ScalarAdd.ARM64.Standard (Invocation Result scopeAt specification equal_of_extent)
+open Crypto.Ed25519.ScalarAdd.ARM64.Standard (Invocation Result scopeAt)
+
+attribute [local irreducible] Crypto.Ed25519.ScalarAdd.ARM64.execute Crypto.Ed25519.ScalarAdd.ARM64.code
+
+open private scheduled from Proofs.Ed25519ScalarAdd.ARM64Ambient in
+private abbrev certified := @scheduled
 
 theorem scheduled {base : Word} (c : Invocation 136 base) {parent : BorrowScope}
     (inside : ∀ p, (scopeAt 136 base c.cpu).protected p → parent.protected p)
@@ -74,14 +84,14 @@ theorem scheduled {base : Word} (c : Invocation 136 base) {parent : BorrowScope}
     ∃ out events, (∀ fpcr, Schedule env tick ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
       events.length ≤ 24 ∧ Result c out ∧
       (∀ p, parent.protected p → ¬(scopeAt 136 base c.cpu).exclusive p → out.mem.cells p = c.cpu.mem.cells p) ∧
-      ∀ e ∈ events, CallAccess parent (observedAccessEvent e) := by
-  have complete : (specification 136).Complete := (equal_of_extent 136).referenceAndSafety
-  obtain ⟨out, events, path, bound, result, access⟩ := complete c (childEnvironment inside exclusive env tick)
-  have rights (e) (seen : e ∈ events) : CallAccess (scopeAt 136 base c.cpu) (observedAccessEvent e) :=
-    access e seen _ (List.mem_singleton_self _)
+      (∀ e ∈ events, CallAccess parent (observedAccessEvent e)) ∧
+      Replay (Crypto.Ed25519.ScalarAdd.ARM64.program base) c.cpu Crypto.Ed25519.ScalarAdd.ARM64.code events (Crypto.Ed25519.ScalarAdd.ARM64.execute c.cpu) := by
+  obtain ⟨out, events, native, path, bound, result, rights⟩ :=
+    certified (base := base) c (childEnvironment inside exclusive env tick)
   obtain ⟨schedule, frame⟩ := liftScalar inside exclusive env tick path rights
-  exact ⟨out, events, by simpa only [Nat.add_zero] using schedule, bound, result, frame,
-    fun e h => liftAccess inside exclusive (rights e h)⟩
+  refine ⟨out, events, by simpa only [Nat.add_zero] using schedule, bound, result, frame,
+    (fun e h => liftAccess inside exclusive (rights e h)), ?_⟩
+  exact native
 
 end AdditionNative
 

@@ -8,6 +8,8 @@ open Crypto.Reference.SHA512Block (Word)
 open Crypto.HMACSHA256 (regionSlice_inside stackRegion_valid)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 open Crypto.Ed25519.ScalarReduce.ARM64 (limbs_of_cells)
+open Crypto.Poly1305.ARM64 (Replay)
+open Crypto.AES128CTR.ARM64 (PublicRegisters)
 
 structure Input (slot : Slot) (base root signature : Word) (scope : BorrowScope) (s : State) : Prop where
   pc : s.pc = base + BitVec.ofNat 64 (stageStart slot.stage)
@@ -71,6 +73,29 @@ theorem limbsAt {scope : BorrowScope} {s entry : State}
 
 end Input
 
+private theorem publicArguments {slot base root signature scopeL scopeR} {s t entryL entryR : State}
+    (left : Input slot base root signature scopeL s) (right : Input slot base root signature scopeR t)
+    (projectionL : CPUProjection entryL = CPUProjection (childEntry slot.stage s))
+    (projectionR : CPUProjection entryR = CPUProjection (childEntry slot.stage t)) :
+    PublicRegisters [0#5, 1#5, 2#5, 3#5, 30#5] entryL entryR := by
+  obtain ⟨pcL, spL, _, lhsL, rhsL, modL, outputL, linkL⟩ :=
+    setup slot base signature s entryL left.pc left.modulus left.output projectionL
+  obtain ⟨pcR, spR, _, lhsR, rhsR, modR, outputR, linkR⟩ :=
+    setup slot base signature t entryR right.pc right.modulus right.output projectionR
+  have same := left.sp.trans right.sp.symm
+  refine ⟨pcL.trans pcR.symm, spL.trans (same.trans spR.symm), ?_⟩
+  intro r h
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl
+  · rw [show entryL.readReg64 (.gpr 0#5) = entryL.readReg64 .x0 from rfl,
+      show entryR.readReg64 (.gpr 0#5) = entryR.readReg64 .x0 from rfl, lhsL, lhsR, same]
+  · rw [show entryL.readReg64 (.gpr 1#5) = entryL.readReg64 .x1 from rfl,
+      show entryR.readReg64 (.gpr 1#5) = entryR.readReg64 .x1 from rfl, rhsL, rhsR, same]
+  · exact modL.trans modR.symm
+  · rw [show entryL.readReg64 (.gpr 3#5) = entryL.readReg64 .x3 from rfl,
+      show entryR.readReg64 (.gpr 3#5) = entryR.readReg64 .x3 from rfl, outputL, outputR, same]
+  · exact linkL.trans linkR.symm
+
 namespace Product
 
 open Crypto.Ed25519.ScalarMul.ARM64.Standard (Invocation Result scopeAt)
@@ -89,8 +114,13 @@ theorem stage {kind : Product} {base root signature scope} {s : State}
       c.cpu.readReg64 .x3 = kind.slot.resultAddress s.sp signature ∧
       Result c out ∧
       (∀ p, scope.protected p → ¬(resultArea kind.slot root signature).Contains p →
-        out.mem.cells p = s.mem.cells p) := by
-  obtain ⟨entry, front, frontRun, count, view, held, _, _⟩ :=
+        out.mem.cells p = s.mem.cells p) ∧
+      CPUProjection c.cpu = CPUProjection (childEntry kind.slot.stage s) ∧
+      SameCellsOn scope.protected s.mem c.cpu.mem ∧
+      ∃ tail, events = dispatchTrace kind.slot.stage base s.sp ++ tail ∧
+        Replay (Crypto.Ed25519.ScalarMul.ARM64.program (mulBase base)) c.cpu
+          Crypto.Ed25519.ScalarMul.ARM64.code tail (Crypto.Ed25519.ScalarMul.ARM64.execute c.cpu) := by
+  obtain ⟨entry, front, frontRun, count, view, held, _, trace⟩ :=
     dispatch_scheduled kind.slot.stage q.pc q.live q.code q.codeOwned env tick
   have areas := regions kind.slot base root signature s entry q.pc q.sp q.modulus q.output view
   have movedStack := q.stack.transfer (fun p h => (held p (.inr (q.owned.frame p h))).symm)
@@ -126,11 +156,12 @@ theorem stage {kind : Product} {base root signature scope} {s : State}
     · rw [cCPU] at pool
       exact q.owned.pool p (poolRegion_eq base ▸ (areas.2.2.1 ▸ pool))
     · exact .inr (resultOwn p own)
-  obtain ⟨out, tail, run, cost, arithmetic, frame, _⟩ :=
+  obtain ⟨out, tail, run, cost, arithmetic, frame, _, native⟩ :=
     ProductNative.scheduled c sharedOwn resultOwn env (tick + front.length)
   have args := setup kind.slot base signature s entry q.pc q.modulus q.output view
   refine ⟨out, front ++ tail, c, ?_, ?_, arithmetic.returns.trans (cCPU.symm ▸ args.2.2.2.2.2.2.2),
-    cCPU.symm ▸ args.2.1, cCPU.symm ▸ args.2.2.2.2.2.2.1, arithmetic, ?_⟩
+    cCPU.symm ▸ args.2.1, cCPU.symm ▸ args.2.2.2.2.2.2.1, arithmetic, ?_, cCPU.symm ▸ view, cCPU.symm ▸ held,
+    tail, congrArg (· ++ tail) trace, native⟩
   · intro fpcr
     exact (Schedule.ofLocal frontRun fpcr).append (cCPU ▸ run fpcr)
   · rw [List.length_append, count]
@@ -140,6 +171,41 @@ theorem stage {kind : Product} {base root signature scope} {s : State}
       ((cCPU.symm ▸ held p hp).symm)
 
 #print axioms stage
+
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 2400000 in
+theorem stage_pair {kind : Product} {base root signature scopeL scopeR} {s t : State}
+    (left : Input kind.slot base root signature scopeL s) (right : Input kind.slot base root signature scopeR t)
+    (leftBound : kind = .challenge → (readLimbs s.mem (s.sp + 288#64)).value < Crypto.Ed25519.ScalarAdd.order)
+    (rightBound : kind = .challenge → (readLimbs t.mem (t.sp + 288#64)).value < Crypto.Ed25519.ScalarAdd.order)
+    (envL : BorrowEnvironment scopeL (fun _ => True)) (envR : BorrowEnvironment scopeR (fun _ => True))
+    (tick : Nat) :
+    ∃ outL outR events, ∃ a b : Invocation (mulBase base),
+      (∀ fpcr, Schedule envL tick ⟨s, fpcr⟩ events ⟨outL, fpcr⟩) ∧
+      (∀ fpcr, Schedule envR tick ⟨t, fpcr⟩ events ⟨outR, fpcr⟩) ∧
+      events.length ≤ (stageSetup kind.slot.stage).length + 225 ∧
+      outL.pc = base + BitVec.ofNat 64 (stageSite kind.slot.stage + 4) ∧
+      outR.pc = base + BitVec.ofNat 64 (stageSite kind.slot.stage + 4) ∧
+      Result a outL ∧ Result b outR ∧
+      CPUProjection a.cpu = CPUProjection (childEntry kind.slot.stage s) ∧
+      CPUProjection b.cpu = CPUProjection (childEntry kind.slot.stage t) ∧
+      SameCellsOn scopeL.protected s.mem a.cpu.mem ∧ SameCellsOn scopeR.protected t.mem b.cpu.mem ∧
+      (∀ p, scopeL.protected p → ¬(resultArea kind.slot root signature).Contains p →
+        outL.mem.cells p = s.mem.cells p) ∧
+      (∀ p, scopeR.protected p → ¬(resultArea kind.slot root signature).Contains p →
+        outR.mem.cells p = t.mem.cells p) := by
+  obtain ⟨outL, eventsL, a, runL, cap, pcL, _, _, valueL, frameL, viewL, cellsL, tailL, traceL, replayL⟩ :=
+    stage left leftBound envL tick
+  obtain ⟨outR, eventsR, b, runR, _, pcR, _, _, valueR, frameR, viewR, cellsR, tailR, traceR, replayR⟩ :=
+    stage right rightBound envR tick
+  have args := publicArguments left right viewL viewR
+  have tails := Crypto.Ed25519.ScalarMul.ARM64.publicTrace replayL replayR args
+  have matched : eventsL = eventsR := by rw [traceL, traceR, tails, left.sp, right.sp]
+  exact ⟨outL, outR, eventsL, a, b, runL, matched.symm ▸ runR, cap, pcL, pcR, valueL, valueR,
+    viewL, viewR, cellsL, cellsR, frameL, frameR⟩
+
+#print axioms stage_pair
 
 end Product
 
@@ -160,8 +226,13 @@ theorem stage {base root signature scope} {s : State}
       out.pc = base + BitVec.ofNat 64 (stageSite Slot.add.stage + 4) ∧
       c.cpu.sp = s.sp ∧ c.cpu.readReg64 .x3 = signature + 32#64 ∧ Result c out ∧
       (∀ p, scope.protected p → ¬(resultArea .add root signature).Contains p →
-        out.mem.cells p = s.mem.cells p) := by
-  obtain ⟨entry, front, frontRun, count, view, held, _, _⟩ :=
+        out.mem.cells p = s.mem.cells p) ∧
+      CPUProjection c.cpu = CPUProjection (childEntry Slot.add.stage s) ∧
+      SameCellsOn scope.protected s.mem c.cpu.mem ∧
+      ∃ tail, events = dispatchTrace Slot.add.stage base s.sp ++ tail ∧
+        Replay (Crypto.Ed25519.ScalarAdd.ARM64.program (addBase base)) c.cpu
+          Crypto.Ed25519.ScalarAdd.ARM64.code tail (Crypto.Ed25519.ScalarAdd.ARM64.execute c.cpu) := by
+  obtain ⟨entry, front, frontRun, count, view, held, _, trace⟩ :=
     dispatch_scheduled Slot.add.stage q.pc q.live q.code q.codeOwned env tick
   have args := setup .add base signature s entry q.pc q.modulus q.output view
   have areas := regions .add base root signature s entry q.pc q.sp q.modulus q.output view
@@ -203,10 +274,11 @@ theorem stage {base root signature scope} {s : State}
     · rw [cCPU] at pool
       exact q.owned.pool p (poolRegion_eq base ▸ (areas.2.2.1 ▸ pool))
     · exact .inr (resultOwn p own)
-  obtain ⟨out, tail, run, cost, arithmetic, frame, _⟩ :=
+  obtain ⟨out, tail, run, cost, arithmetic, frame, _, native⟩ :=
     AdditionNative.scheduled c sharedOwn resultOwn env (tick + front.length)
   refine ⟨out, front ++ tail, c, ?_, ?_, arithmetic.returns.trans (cCPU.symm ▸ args.2.2.2.2.2.2.2),
-    cCPU.symm ▸ args.2.1, cCPU.symm ▸ args.2.2.2.2.2.2.1, arithmetic, ?_⟩
+    cCPU.symm ▸ args.2.1, cCPU.symm ▸ args.2.2.2.2.2.2.1, arithmetic, ?_, cCPU.symm ▸ view, cCPU.symm ▸ held,
+    tail, congrArg (· ++ tail) trace, native⟩
   · intro fpcr
     exact (Schedule.ofLocal frontRun fpcr).append (cCPU ▸ run fpcr)
   · rw [List.length_append, count]
@@ -216,6 +288,43 @@ theorem stage {base root signature scope} {s : State}
       ((cCPU.symm ▸ held p hp).symm)
 
 #print axioms stage
+
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 2400000 in
+theorem stage_pair {base root signature scopeL scopeR} {s t : State}
+    (left : Input Slot.add base root signature scopeL s) (right : Input Slot.add base root signature scopeR t)
+    (nonceL : (readLimbs s.mem (s.sp + 256#64)).value < Crypto.Ed25519.ScalarAdd.order)
+    (termL : (readLimbs s.mem (s.sp + 128#64)).value < Crypto.Ed25519.ScalarAdd.order)
+    (nonceR : (readLimbs t.mem (t.sp + 256#64)).value < Crypto.Ed25519.ScalarAdd.order)
+    (termR : (readLimbs t.mem (t.sp + 128#64)).value < Crypto.Ed25519.ScalarAdd.order)
+    (envL : BorrowEnvironment scopeL (fun _ => True)) (envR : BorrowEnvironment scopeR (fun _ => True))
+    (tick : Nat) :
+    ∃ outL outR events, ∃ a b : Invocation 136 (addBase base),
+      (∀ fpcr, Schedule envL tick ⟨s, fpcr⟩ events ⟨outL, fpcr⟩) ∧
+      (∀ fpcr, Schedule envR tick ⟨t, fpcr⟩ events ⟨outR, fpcr⟩) ∧
+      events.length ≤ (stageSetup Slot.add.stage).length + 25 ∧
+      outL.pc = base + BitVec.ofNat 64 (stageSite Slot.add.stage + 4) ∧
+      outR.pc = base + BitVec.ofNat 64 (stageSite Slot.add.stage + 4) ∧
+      Result a outL ∧ Result b outR ∧
+      CPUProjection a.cpu = CPUProjection (childEntry Slot.add.stage s) ∧
+      CPUProjection b.cpu = CPUProjection (childEntry Slot.add.stage t) ∧
+      SameCellsOn scopeL.protected s.mem a.cpu.mem ∧ SameCellsOn scopeR.protected t.mem b.cpu.mem ∧
+      (∀ p, scopeL.protected p → ¬(resultArea Slot.add root signature).Contains p →
+        outL.mem.cells p = s.mem.cells p) ∧
+      (∀ p, scopeR.protected p → ¬(resultArea Slot.add root signature).Contains p →
+        outR.mem.cells p = t.mem.cells p) := by
+  obtain ⟨outL, eventsL, a, runL, cap, pcL, _, _, valueL, frameL, viewL, cellsL, tailL, traceL, replayL⟩ :=
+    stage left nonceL termL envL tick
+  obtain ⟨outR, eventsR, b, runR, _, pcR, _, _, valueR, frameR, viewR, cellsR, tailR, traceR, replayR⟩ :=
+    stage right nonceR termR envR tick
+  have args := publicArguments left right viewL viewR
+  have tails := Crypto.Ed25519.ScalarAdd.ARM64.public_trace replayL replayR args
+  have matched : eventsL = eventsR := by rw [traceL, traceR, tails, left.sp, right.sp]
+  exact ⟨outL, outR, eventsL, a, b, runL, matched.symm ▸ runR, cap, pcL, pcR, valueL, valueR,
+    viewL, viewR, cellsL, cellsR, frameL, frameR⟩
+
+#print axioms stage_pair
 
 end Addition
 
