@@ -1,13 +1,12 @@
 import Proofs.Ed25519Hash.X86Wrapper
 import Proofs.X86_64.Memory64
-import Proofs.HMACSHA256.ARM64Frame
+import Proofs.Ed25519Hash.PrefixMemory
 
 namespace Crypto.Ed25519.Hash.X86_64
 
 open X86 Crypto.Baseline
 open Crypto.X86_64 (byteView byteView_read64 byteView_write64)
-open Crypto.HMACSHA256.ARM64 (writeWords writeWords_word writeWords_outside read64_eq_of_cells)
-open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta)
+open Crypto.HMACSHA256.ARM64 (writeWords writeWords_word)
 
 def copyPrefix (s : Cpu) : Nat → Cpu
   | 0 => s
@@ -38,23 +37,6 @@ structure PrefixView (s out : Cpu) (count words : Nat) : Prop where
   live : out.ms = none
   pc : out.rip = if count < words then s.rip else s.rip + 19#64
 
-private theorem source_not_written {s : Cpu} {words n : Nat}
-    (ready : PrefixPlacement s words) (fit : n < words) :
-    (writeWords (byteView s.mem) (prefixDestination s) (inputWord s) n).read64
-      (prefixSource s + BitVec.ofNat 64 (8 * n)) = (byteView s.mem).read64
-      (prefixSource s + BitVec.ofNat 64 (8 * n)) := by
-  apply read64_eq_of_cells
-  intro j
-  apply writeWords_outside
-  let a := prefixSource s + BitVec.ofNat 64 (8 * n) + BitVec.ofNat 64 j.val
-  have source : (⟨prefixSource s, 8 * words⟩ : Region).Contains a := by
-    unfold a
-    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact caller_region_contains_offset _ ready.sourceValid _ (by change 8 * n + j.val < 8 * words; have := j.isLt; omega)
-  have away := caller_outside_delta _ ready.destinationValid a
-    (fun hit => ready.disjoint a ⟨hit, source⟩)
-  exact (Nat.mul_le_mul_left 8 (Nat.le_of_lt fit)).trans away
-
 theorem prefix_effect (s : Cpu) (words : Nat) (ready : PrefixPlacement s words)
     (n : Nat) (limit : n ≤ words) : PrefixView s (copyPrefix s n) n words := by
   have wordsPos : 0 < words := by rcases ready.length with rfl | rfl <;> decide
@@ -74,7 +56,8 @@ theorem prefix_effect (s : Cpu) (words : Nat) (ready : PrefixPlacement s words)
     have loaded : mid.mem.readSize .q (mid.regs.get .rdi + mid.regs.get .rcx) = inputWord s n := by
       rw [prev.sourceReg, prev.indexReg, inputWord, byteView_read64, prev.memory,
         byteView_read64, prefixSource]
-      exact source_not_written ready (by omega)
+      exact copy_preserves_input_word _ _ _ _ words n (by omega) ready.sourceValid
+        ready.destinationValid ready.disjoint
     have stored : mid.regs.get .rsp + mid.regs.get .rcx + 232#64 =
         prefixDestination s + BitVec.ofNat 64 (8 * n) := by
       rw [prev.stackReg, prev.indexReg, prefixDestination]
