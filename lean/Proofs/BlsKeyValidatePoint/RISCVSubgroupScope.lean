@@ -1,5 +1,5 @@
 import Proofs.BlsKeyValidatePoint.RISCVRouting
-import Proofs.BlsKeyValidatePoint.RISCVSubgroupPair
+import Proofs.BlsG1Decode.RISCVSubgroupPair
 
 set_option maxRecDepth 22000
 
