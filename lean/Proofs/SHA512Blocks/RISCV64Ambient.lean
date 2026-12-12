@@ -144,4 +144,37 @@ theorem BorrowedSailTrace.scheduleAmbient {scope : BorrowScope} {s out events}
       (fun a hit => permitted_access_borrow (restricted_scope _ _) _ (List.all_eq_true.mp rights a hit))
       p outside).trans (env.preserves tick actual p (.inl held)).symm)
 
+/-- Restore the ambient memory grants for a checked subcall while preserving its
+    exact trace and narrow memory view. No grant outside the trace is needed. -/
+theorem BorrowedSailTrace.liftView {scope : BorrowScope} {Q : Addr → Prop}
+    {s out : CPU} {events}
+    (path : BorrowedSailTrace scope.protected (view scope s) events out)
+    (subset : ∀ p, scope.protected p → Q p) :
+    ∃ physical, BorrowedSailTrace Q s events physical ∧ out = view scope physical := by
+  have lift {before : CPU} {op : NativeOp} (head : BorrowedInstruction scope.protected (view scope before) (op := op)) :
+      BorrowedInstruction Q before op := by
+    have access := native_view_accesses scope op before
+    have code (j : Nat) (fit : j < 4) : scope.protected (before.pc + BitVec.ofNat 64 j) := head.code j fit
+    refine ⟨fun j fit => subset _ (code j fit), ⟨head.fetch.1, head.fetch.2.1, ?_⟩,
+      ?_, ⟨?_, ?_⟩, ?_, head.valid⟩
+    · exact (restricted_exec code).symm ▸ head.fetch.2.2
+    · rw [← restricted_instructionBits scope before]
+      exact head.decoded
+    · apply List.all_eq_true.mpr
+      intro a member
+      exact ambient_access scope before a (List.all_eq_true.mp head.permitted.permitted _ (access ▸ member))
+    · rw [← access]
+      exact head.permitted.placed
+    · intro a member j fit
+      exact subset _ (head.within a (access ▸ member) j fit)
+  generalize startEq : view scope s = start at path
+  induction path generalizing s with
+  | nil =>
+    exact ⟨s, .nil _, startEq.symm⟩
+  | @step v out op events head tail ih =>
+    subst v
+    obtain ⟨done, after, result⟩ := ih (s := op.step s) (native_view_step scope op s).symm
+    exact ⟨done, (native_view_accesses scope op s).symm ▸ .step (lift head) after, result⟩
+
+
 end Crypto.Ed25519.PublicKey.RISCV64
