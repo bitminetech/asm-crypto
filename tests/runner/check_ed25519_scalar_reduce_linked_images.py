@@ -81,9 +81,12 @@ def inspect(path, os_name, isa, nm, expected, pool):
     result = {"executable_sha256": sha256(path.read_bytes()), "entry": entry,
               "calls": observed, "modulus_delta": delta, "modulus_sha256": sha256(actual)}
     if isa == "riscv64":
-        _, _, tail = elf_code(path, TARGETS[isa][1], len(code), nm, LEAF, 2)
-        require(tail == bytes.fromhex("1300"), f"{path}: scalar reduction return-fetch parcel differs")
-        result["return_fetch_suffix"] = tail.hex()
+        suffixes = {}
+        for kind, symbol in ROUTINES.items():
+            _, _, tail = elf_code(path, TARGETS[isa][1], len(expected[kind]), nm, symbol, 2)
+            require(tail == bytes.fromhex("1300"), f"{path}: {symbol} return-fetch parcel differs")
+            suffixes[kind] = tail.hex()
+        result["return_fetch_suffixes"] = suffixes
     return result
 
 

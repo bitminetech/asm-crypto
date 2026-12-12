@@ -5461,7 +5461,7 @@
     },
     "image": "lean/Models/Ed25519ScalarReduceImage.lean",
     "artifact_check": "tests/runner/check_ed25519_scalar_reduce_linked_images.py",
-    "runtime_binding": "The loader establishes the checked caller and child code and return linkage. The caller supplies a 64-byte input and disjoint 32-byte output. The four linked arithmetic calls and RFC-L record are checked in each baseline and accelerated image. RV64 uses pinned Sail with the executable return-fetch parcel and preserves the system registers and architectural gp and tp. ARM64 frames arbitrary FPCR under scalar ISA correspondence. Independent environment schedules may act outside the borrowed scope.",
+    "runtime_binding": "The loader establishes the checked caller and child code and return linkage. The caller supplies a 64-byte input and disjoint 32-byte output. The four linked arithmetic calls and RFC-L record are checked in each baseline and accelerated image. RV64 uses pinned Sail with the executable return-fetch parcels of all three routines and preserves the system registers and architectural gp and tp. ARM64 frames arbitrary FPCR under scalar ISA correspondence. Independent environment schedules may act outside the borrowed scope.",
     "expected_manifest_variable": "ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "ED25519_SCALAR_REDUCE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-ed25519-scalar-reduce.json"
