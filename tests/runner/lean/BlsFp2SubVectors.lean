@@ -1,4 +1,5 @@
 import Proofs.BlsFp2Sub.Limbs
+import Reference.BlsFp2SubStandard
 
 open Crypto.BlsFp2Add (Coefficients)
 open Crypto.BlsFp2Sub
@@ -24,5 +25,6 @@ private def vectors : List (Coefficients × Coefficients × (Nat × Nat)) :=
 example : vectors.all (fun (a, b, expected) =>
     let diff := subtractCoefficients a b
     reference a.bytes b.bytes == expected &&
+      Crypto.BlsFp2SubStandard.ethlibReference a.bytes b.bytes == expected &&
       (ofLE diff.c0.bytes, ofLE diff.c1.bytes) == expected) = true := by
   decide +kernel

@@ -12,7 +12,7 @@ import check_bls_fp_sub_linked_images as add
 from check_arm64_artifacts import require
 
 BINDER = add.binder
-LEAF = 'crypto_bls_fp2_sub'
+LEAF = 'crypto_bls_fp2_sub_compat'
 FP = 'crypto_bls_fp_sub'
 MODEL = 'lean/Models/BlsFp2SubImage.lean'
 SIZES = {'arm64': 0x104, 'x86_64': 0x48, 'riscv64': 0x5a}

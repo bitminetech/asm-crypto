@@ -1054,7 +1054,7 @@ END_FUNCTION crypto_bls_g1_compress
     C3      crypto_bls_fp2_add_compat, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 .macro F2SUB ra, oa, rb, ob, rc, oc
-    C3      crypto_bls_fp2_sub, \ra, \oa, \rb, \ob, \rc, \oc
+    C3      crypto_bls_fp2_sub_compat, \ra, \oa, \rb, \ob, \rc, \oc
 .endm
 
 /* Private compatibility entry for callers still using output-first, alias-capable addition. */
@@ -1065,13 +1065,13 @@ LOCAL_FUNCTION crypto_bls_fp2_add_compat
     ret
 END_FUNCTION crypto_bls_fp2_add_compat
 
-/* crypto_bls_fp2_sub(result, a, b): a - b (Fp2.sub). result may be a or b. */
-LOCAL_FUNCTION crypto_bls_fp2_sub
+/* Private compatibility entry for callers still using output-first, alias-capable subtraction. */
+LOCAL_FUNCTION crypto_bls_fp2_sub_compat
     UNWIND_END_PROLOGUE
     FP_SUB_AT 0
     FP_SUB_AT 48
     ret
-END_FUNCTION crypto_bls_fp2_sub
+END_FUNCTION crypto_bls_fp2_sub_compat
 
 /* crypto_bls_fp2_neg_legacy(result, a): -a (Fp2.neg). result may be a. */
 LOCAL_FUNCTION crypto_bls_fp2_neg_legacy
@@ -4168,7 +4168,7 @@ LOCAL_FUNCTION crypto_bls_miller_double
     F2SQR   x22, MD_XX, x22, MD_A           /* F = a^2 */
     F2ADD   x22, MD_T, x22, MD_D, x22, MD_D /* X' = F - 2 D */
     F2SUB   x20, 0, x22, MD_XX, x22, MD_T
-    F2SUB   x22, MD_T, x22, MD_D, x20, 0    /* Y' = a (D - X') - 8 C */
+    C3      crypto_bls_fp2_sub, x22, MD_D, x20, 0, x22, MD_T    /* Y' = a (D - X') - 8 C */
     F2MUL   x20, 96, x22, MD_A, x22, MD_T
     F2ADD   x22, MD_T, x22, MD_C, x22, MD_C
     F2ADD   x22, MD_T, x22, MD_T, x22, MD_T
@@ -8394,3 +8394,31 @@ LOCAL_FUNCTION crypto_bls_fp2_add
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION crypto_bls_fp2_add
+
+    .p2align 3
+/* crypto_bls_fp2_sub(a, b, result): coefficientwise subtraction into disjoint output. */
+LOCAL_FUNCTION crypto_bls_fp2_sub
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 48
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 48
+    UNWIND_END_PROLOGUE
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    bl      crypto_bls_fp_sub_standard
+    C3      crypto_bls_fp_sub_standard, x19, 48, x20, 48, x21, 48
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION crypto_bls_fp2_sub
