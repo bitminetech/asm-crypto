@@ -98,14 +98,14 @@ theorem loop_matched {base : Val} {c d : Invocation base} (same : SamePublic c d
     exact ⟨outA, outB, aEvents ++ resumeTrace a ++ events, (aStep.path.append aPath).append more.left,
       bCombined, more.leftExit, more.rightExit, more.leftOutput, more.rightOutput⟩
 
-theorem paired {base : Val} {c d : Invocation base} (same : SamePublic c d)
+theorem paired {base : Val} {c d : PhysicalInvocation base} (same : SamePublic c.borrowed d.borrowed)
     (envA : c.Environment) (envB : d.Environment) :
     ∃ outA outB events, LinkedSchedule (family base) c.authority envA 0 c.cpu events outA ∧
       LinkedSchedule (family base) d.authority envB 0 d.cpu events outB := by
-  have startA := entry_path c
-  have startB := entry_path d
-  obtain ⟨a, b, body, loop⟩ := loop_matched same (initialized c) (initialized d)
-    (progress_start c) (progress_start d) (Nat.zero_le _)
+  have startA := entry_path c.borrowed
+  have startB := entry_path d.borrowed
+  obtain ⟨a, b, body, loop⟩ := loop_matched same (initialized c.borrowed) (initialized d.borrowed)
+    (progress_start c.borrowed) (progress_start d.borrowed) (Nat.zero_le _)
   have lastA := (finish loop.leftExit loop.leftOutput).1
   have lastB := (finish loop.rightExit loop.rightOutput).1
   have walkA := (startA.append loop.left).append lastA

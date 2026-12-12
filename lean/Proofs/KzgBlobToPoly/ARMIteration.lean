@@ -15,17 +15,17 @@ open Crypto.Kzg.FrFromDigest (digestAt)
 open Crypto.P256.ModAdd.ARM64 (readLimbs)
 
 def outputAt {base : Word} (c : Invocation base) (i : Nat) :=
-  valueArea (c.cpu.readReg64 .x0) c.n i
+  valueArea (c.cpu.readReg64 .x2) c.n i
 
 def inputAt {base : Word} (c : Invocation base) (i : Nat) :=
-  valueArea (c.cpu.readReg64 .x1) c.n i
+  valueArea (c.cpu.readReg64 .x0) c.n i
 
 def savedArea (s : State) := regionSlice (frameArea s) 128 96
 
 structure Iteration {base : Word} (c : Invocation base) (s out : State) (i : Nat)
     (events : List InstructionObservation) : Prop where
   path : LinkedExecution (imageAt base) s events out
-  bounded : events.length ≤ 261
+  bounded : events.length ≤ 273
   returned : out.pc = base + 64#64
   live : out.status = .Running
   stack : out.sp = s.sp
@@ -61,7 +61,7 @@ theorem Iteration.keeps_saved {base : Word} {c : Invocation base} {s out : State
 
 theorem Iteration.keeps_fixed {base : Word} {c : Invocation base} {s out : State} {i : Nat}
     {events : List InstructionObservation} (done : Iteration c s out i events)
-    (index : i < c.n) (r : Region) (mem : r ∈ fixedRegions base) (p : Word) (held : r.Contains p) :
+    (index : i < c.n) (r : Region) (mem : r ∈ fixedRegions base c.cpu) (p : Word) (held : r.Contains p) :
     out.mem.cells p = s.mem.cells p := by
   apply done.frame p
   · intro inside

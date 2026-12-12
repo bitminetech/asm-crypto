@@ -29,7 +29,7 @@ theorem field_vector {n : Nat} (m : Arm64.Memory) (p : Addr) (i : Fin n) :
   rw [Nat.mul_comm i.val 32, BitVec.ofNat_add, BitVec.add_assoc]
 
 def inputs {base : Addr} (c : Invocation base) : List ScalarBytes :=
-  List.ofFn fun i : Fin c.n => fieldElementBytes (inputVector c.cpu.mem (c.cpu.reg 11#5)) i
+  List.ofFn fun i : Fin c.n => fieldElementBytes (inputVector c.cpu.mem (c.cpu.reg 10#5)) i
 
 theorem inputs_length {base : Addr} (c : Invocation base) : (inputs c).length = c.n :=
   List.length_ofFn

@@ -17,10 +17,10 @@ open Crypto.Poly1305.RISCV64 (observations)
 open AES128GHASH.RV64 (octets)
 
 def outputAt {base : Addr} (c : Invocation base) (i : Nat) :=
-  valueArea (c.cpu.reg 10#5) c.n i
+  valueArea (c.cpu.reg 12#5) c.n i
 
 def inputAt {base : Addr} (c : Invocation base) (i : Nat) :=
-  valueArea (c.cpu.reg 11#5) c.n i
+  valueArea (c.cpu.reg 10#5) c.n i
 
 def childArea (s : CPU) := regionSlice (stackArea s) 0 224
 
@@ -34,9 +34,9 @@ structure Iteration {base : Addr} (c : Invocation base) (s out : CPU) (i : Nat)
   bounded : events.length ≤ stepBound + 5
   returned : out.pc = base + 54#64
   stack : out.reg 2#5 = s.reg 2#5
-  output : out.reg 9#5 = s.reg 9#5
+  output : out.reg 19#5 = s.reg 19#5
   input : out.reg 18#5 = s.reg 18#5
-  count : out.reg 19#5 = s.reg 19#5
+  count : out.reg 9#5 = s.reg 9#5
   index : out.reg 20#5 = s.reg 20#5
   fixed : ∀ r ∈ ([3#5, 4#5] : List Reg), out.reg r = s.reg r
   status : out.reg 10#5 = Crypto.Kzg.FrFromBytes.status (digestAt s.mem (inputAt c i).base)
@@ -70,7 +70,7 @@ theorem Iteration.keeps_input {base : Addr} {c : Invocation base} {s out : CPU}
     {i : Nat} {events : List (List Access)} (run : Iteration c s out i events)
     (index : i < c.n) (p : Addr) (held : (inputArea c.cpu c.n).Contains p) :
     out.mem.cells p = s.mem.cells p :=
-  run.keeps_shared index p (.inr (.inr (.inr held)))
+  run.keeps_shared index p (.inr (.inr (.inr (.inl held))))
 
 theorem Iteration.resources {base : Addr} {c : Invocation base} {s out : CPU}
     {i : Nat} {events : List (List Access)} (run : Iteration c s out i events)
@@ -107,8 +107,8 @@ theorem iteration {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
     exact same.trans (initial.cursor r relevant)
   refine ⟨out, prepareTrace s ++ child, initial.ran.append executed.path, ?_,
     effect.returned.trans initial.point.link, effect.sp.trans (initial.point.stack.trans point.stack.symm),
-    keep 2 _ (by decide) (by decide), keep 3 _ (by decide) (by decide),
-    keep 4 _ (by decide) (by decide), keep 5 _ (by decide) (by decide),
+    keep 4 _ (by decide) (by decide), keep 3 _ (by decide) (by decide),
+    keep 2 _ (by decide) (by decide), keep 5 _ (by decide) (by decide),
     fun r watched => (effect.fixed r watched).trans (initial.cursor r (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at watched ⊢
       tauto)), code, value, ?_, ⟨invocation, child, executed.trace, rfl⟩⟩

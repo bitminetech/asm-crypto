@@ -79,7 +79,7 @@ theorem progress_start {base : Addr} (c : Invocation base)
     exact memory_enter c p (mt (saved_inside c p) away)
   · intro p held
     exact memory_enter c p (fun saved =>
-      c.separated p (.inr (.inr (.inr held))) (.inl (saved_inside c p saved)))
+      c.separated p (.inr (.inr (.inr (.inl held)))) (.inl (saved_inside c p saved)))
 
 private theorem child_stack_inside {base : Addr} (c : Invocation base) (p : Addr)
     (held : (Crypto.HMACSHA256.regionSlice (stackArea c.cpu) 0 224).Contains p) :

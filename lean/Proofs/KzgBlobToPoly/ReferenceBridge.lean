@@ -1,5 +1,6 @@
 import Reference.KzgBlobToPoly
 import EthLib.Cryptography.Proofs.Bls.Fr
+import Proofs.KzgFrInverse.Scalar
 
 set_option autoImplicit false
 
@@ -42,6 +43,21 @@ theorem field_parser (b : ScalarBytes) : ((bytesToBlsField b).map encode).toOpti
     rfl
   · rw [if_neg fit, Crypto.Kzg.FrFromBytes.parse_invalid b (Nat.le_of_not_gt fit)]
     rfl
+
+theorem montgomery_word (value : Nat) (field : Fr)
+    (fits : value < 2 ^ 256) (bytes : EthLib.Base.ByteOrder.toLE 32 value = encode field) :
+    value = encodeValue field ∧ value < modulus ∧ Crypto.Kzg.FrInverse.decodeValue value = field := by
+  have encoded := Crypto.Kzg.FrInverse.encoded_canonical field
+  have fitField : encodeValue field < 2 ^ 256 := encoded.trans (by decide +kernel)
+  have same := congrArg EthLib.Base.ByteOrder.ofLE bytes
+  unfold encode at same
+  rw [EthLib.Base.ByteOrder.ofLE_toLE, EthLib.Base.ByteOrder.ofLE_toLE] at same
+  change value % 256 ^ 32 = encodeValue field % 256 ^ 32 at same
+  have size : 256 ^ 32 = 2 ^ 256 := by decide +kernel
+  rw [size] at same
+  rw [
+    Nat.mod_eq_of_lt fits, Nat.mod_eq_of_lt fitField] at same
+  exact ⟨same, same.symm ▸ encoded, same.symm ▸ Crypto.Kzg.FrInverse.decode_encodeValue field⟩
 
 theorem prefix_cons (head : ScalarBytes) (tail : List ScalarBytes) :
     writtenPrefix (head :: tail) =

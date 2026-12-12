@@ -56,15 +56,15 @@ theorem prepare {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
     change (tested s).pc + 10#64 = _
     rw [site, BitVec.add_assoc]
     rfl
-  let t := s.advance (if (s.reg 19#5).toNat ≤ (s.reg 20#5).toNat then 24 else 4)
+  let t := s.advance (if (s.reg 9#5).toNat ≤ (s.reg 20#5).toNat then 24 else 4)
   have after : preCall s =
-      { (((t.put 10#5 (s.reg 9#5 + (s.reg 20#5 <<< 5))).put 11#5
-          ((s.reg 20#5 <<< 5) + s.reg 18#5)).advance 10).put 1#5 (base + 54#64) with
+      { (((t.put 10#5 (s.reg 18#5 + (s.reg 20#5 <<< 5))).put 11#5
+          ((s.reg 20#5 <<< 5) + s.reg 19#5)).advance 10).put 1#5 (base + 54#64) with
         pc := parserBase base } := by
     rw [preCall, call_effect callPC, args_effect, test_effect, reg_advance, reg_advance, reg_advance]
   have reg (r : Reg) : (preCall s).reg r =
-      ((((t.put 10#5 (s.reg 9#5 + (s.reg 20#5 <<< 5))).put 11#5
-          ((s.reg 20#5 <<< 5) + s.reg 18#5)).advance 10).put 1#5 (base + 54#64)).reg r := by
+      ((((t.put 10#5 (s.reg 18#5 + (s.reg 20#5 <<< 5))).put 11#5
+          ((s.reg 20#5 <<< 5) + s.reg 19#5)).advance 10).put 1#5 (base + 54#64)).reg r := by
     unfold CPU.reg
     rw [congrArg CPU.regs after]
     rfl
@@ -75,10 +75,10 @@ theorem prepare {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
   · rw [reg]
     simp (config := {decide := true}) only [t, reg_put, reg_advance, if_false, if_true, cursor.output,
       cursor.index, shl_index, valueArea, Crypto.HMACSHA256.regionSlice, valuesArea]
+    exact BitVec.add_comm _ _
   · rw [reg]
     simp (config := {decide := true}) only [t, reg_put, reg_advance, if_false, if_true, cursor.input,
       cursor.index, shl_index, valueArea, Crypto.HMACSHA256.regionSlice, valuesArea]
-    exact BitVec.add_comm _ _
   · rw [reg, reg_put]
     rfl
   · rw [after]

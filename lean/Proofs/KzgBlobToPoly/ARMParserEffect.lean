@@ -19,8 +19,8 @@ theorem digest_view (region : BorrowScope) (m : Arm64.Memory) (p : Word) :
   simp only [digestAt, AES128GHASH.RV64.octets, restricted_read8]
 
 structure Effect (s out : State) : Prop where
-  status : out.readReg64 .x0 = status (digestAt s.mem (s.readReg64 .x1))
-  bytes : match parse (digestAt s.mem (s.readReg64 .x1)) with
+  status : out.readReg64 .x0 = status (digestAt s.mem (s.readReg64 .x0))
+  bytes : match parse (digestAt s.mem (s.readReg64 .x0)) with
     | some expected => encode (readLimbs out.mem (outputRegion s).base) = expected
     | none => ∀ p, (outputRegion s).Contains p → out.mem.cells p = s.mem.cells p
   returned : out.pc = s.readReg64 .lr
@@ -34,7 +34,7 @@ theorem Execution.effect {base : Word} {s out : State} {events : List Instructio
     {h : Passing base s} (run : Execution h events out) : Effect s out := by
   have result := run.result
   have memory := result.bytes
-  change (match parse (digestAt (restrictMem (scope base s) s.mem) (s.readReg64 .x1)) with
+  change (match parse (digestAt (restrictMem (scope base s) s.mem) (s.readReg64 .x0)) with
     | some expected =>
       encode (readLimbs (restrictMem (scope base s) out.mem) (outputRegion s).base) = expected
     | none => ∀ p, (outputRegion s).Contains p →
@@ -42,10 +42,10 @@ theorem Execution.effect {base : Word} {s out : State} {events : List Instructio
   rw [digest_view] at memory
   refine ⟨?_, ?_, result.returns, result.running, ?_, ?_⟩
   · have supplied := result.status
-    change out.readReg64 .x0 = status (digestAt (restrictMem (scope base s) s.mem) (s.readReg64 .x1))
+    change out.readReg64 .x0 = status (digestAt (restrictMem (scope base s) s.mem) (s.readReg64 .x0))
       at supplied
     rwa [digest_view] at supplied
-  · cases parsed : parse (digestAt s.mem (s.readReg64 .x1)) with
+  · cases parsed : parse (digestAt s.mem (s.readReg64 .x0)) with
     | some expected =>
       rw [parsed, readLimbs_view] at memory
       exact memory

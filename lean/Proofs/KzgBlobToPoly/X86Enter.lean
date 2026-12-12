@@ -21,7 +21,7 @@ def reservedState (s : Cpu) : Cpu :=
 
 def cursors (s : Cpu) : Cpu :=
   { s with
-    regs := ((s.regs.set .rbx (s.regs.get .rdi)).set .rbp (s.regs.get .rsi)).set .r12 (s.regs.get .rdx)
+    regs := ((s.regs.set .rbx (s.regs.get .rdx)).set .rbp (s.regs.get .rdi)).set .r12 (countWord s)
     rip := s.rip + 9#64 }
 
 def indexZero : Instr := ⟨.bin .xor .d (.reg .r13) (.reg .r13), 3⟩
@@ -30,24 +30,24 @@ def guarded (s : Cpu) : Cpu := step indexZero s
 
 def entered (s : Cpu) : Cpu := guarded (cursors (reservedState s))
 
-private theorem entry_moves (s : Cpu) (live : s.ms = none) :
-    execute [move .rbx .rdi, move .rbp .rsi, move .r12 .rdx] s = cursors s := by
-  let a := step (move .rbx .rdi) s
-  let b := step (move .rbp .rsi) a
-  have first := move_effect s .rbx .rdi live
+theorem entry_moves (s : Cpu) (live : s.ms = none) :
+    execute [move .rbx .rdx, move .rbp .rdi, countLoad] s = cursors s := by
+  let a := step (move .rbx .rdx) s
+  let b := step (move .rbp .rdi) a
+  have first := move_effect s .rbx .rdx live
   have liveA : a.ms = none := by rw [show a = _ from first]; exact live
-  have second := move_effect a .rbp .rsi liveA
+  have second := move_effect a .rbp .rdi liveA
   have liveB : b.ms = none := by rw [show b = _ from second]; exact liveA
-  have third := move_effect b .r12 .rdx liveB
-  change step (move .r12 .rdx) b = cursors s
-  rw [third, show b = _ from second, show a = _ from first]
-  simp [cursors, Regs.get_set_ne, BitVec.add_assoc]
+  change step countLoad b = cursors s
+  rw [countLoad, step_mov_reg_mem _ _ _ liveB rfl, show b = _ from second, show a = _ from first]
+  simp (config := {decide := true}) [cursors, countWord, countArea, Ea.addr, Ea.offset, Cpu.readMem,
+    Cpu.setReg, Cpu.setRip, Value.writeView_q, Value.trunc_q, BitVec.add_assoc]
 
 theorem enter_effect (s : Cpu) (live : s.ms = none) : execute enter s = entered s := by
   have pushed := run_save_registers saveSlots s live
   change execute _ s = _ at pushed
   have shape : enter = (saveSlots.map (fun (r, len) => ⟨.push .q (.reg r), len⟩)) ++
-      ([reserveInstruction] ++ ([move .rbx .rdi, move .rbp .rsi, move .r12 .rdx] ++ [indexZero])) := rfl
+      ([reserveInstruction] ++ ([move .rbx .rdx, move .rbp .rdi, countLoad] ++ [indexZero])) := rfl
   rw [shape, execute_append, pushed, execute_append]
   let t := saveSlots.foldl saveRegister s
   have active : t.ms = none := live
@@ -62,9 +62,9 @@ theorem enter_effect (s : Cpu) (live : s.ms = none) : execute enter s = entered 
 structure Entered (s out : Cpu) : Prop where
   rip : out.rip = s.rip + 26#64
   stack : out.regs.get .rsp = s.regs.get .rsp - 56#64
-  output : out.regs.get .rbx = s.regs.get .rdi
-  input : out.regs.get .rbp = s.regs.get .rsi
-  count : out.regs.get .r12 = s.regs.get .rdx
+  output : out.regs.get .rbx = s.regs.get .rdx
+  input : out.regs.get .rbp = s.regs.get .rdi
+  count : out.regs.get .r12 = countWord (reservedState s)
   index : out.regs.get .r13 = 0
   memory : out.mem = (saveSlots.foldl saveRegister s).mem
   live : out.ms = s.ms
@@ -85,7 +85,7 @@ private theorem saved_rip (s : Cpu) : (saveSlots.foldl saveRegister s).rip = s.r
   simp only [saveSlots, List.foldl_cons, List.foldl_nil, saveRegister, BitVec.add_assoc]
   rfl
 
-private theorem reserved_arg (s : Cpu) (r : GPR) (different : .rsp ≠ r) :
+theorem reserved_arg (s : Cpu) (r : GPR) (different : .rsp ≠ r) :
     (reservedState s).regs.get r = s.regs.get r := by
   change ((saveSlots.foldl saveRegister s).regs.set .rsp _).get r = _
   rw [Regs.get_set_ne _ _ _ _ different]
@@ -128,13 +128,12 @@ theorem enter_fields (s : Cpu) (live : s.ms = none) : Entered s (entered s) := b
   · change ((((t.regs.set .rbx _).set .rbp _).set .r12 _).set .r13 _).get .rbx = _
     rw [Regs.get_set_ne _ _ _ _ (by decide : .r13 ≠ .rbx), Regs.get_set_ne _ _ _ _ (by decide : .r12 ≠ .rbx),
       Regs.get_set_ne _ _ _ _ (by decide : .rbp ≠ .rbx), Regs.get_set_same]
-    exact reserved_arg s .rdi (by decide)
+    exact reserved_arg s .rdx (by decide)
   · change ((((t.regs.set .rbx _).set .rbp _).set .r12 _).set .r13 _).get .rbp = _
     rw [Regs.get_set_ne _ _ _ _ (by decide : .r13 ≠ .rbp), Regs.get_set_ne _ _ _ _ (by decide : .r12 ≠ .rbp),
       Regs.get_set_same]
-    exact reserved_arg s .rsi (by decide)
+    exact reserved_arg s .rdi (by decide)
   · change ((((t.regs.set .rbx _).set .rbp _).set .r12 _).set .r13 _).get .r12 = _
     rw [Regs.get_set_ne _ _ _ _ (by decide : .r13 ≠ .r12), Regs.get_set_same]
-    exact reserved_arg s .rdx (by decide)
 
 end Crypto.Kzg.BlobToPoly.X86_64

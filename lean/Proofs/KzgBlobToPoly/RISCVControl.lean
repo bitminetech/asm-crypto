@@ -14,13 +14,13 @@ open Crypto.HMACSHA256.RISCV64 (HmacRoutine enterCode returnCode runOps runRange
 def tested (s : CPU) : CPU := execute testIndex s
 
 theorem test_effect (s : CPU) :
-    tested s = s.advance (if (s.reg 19#5).toNat ≤ (s.reg 20#5).toNat then 24 else 4) := by
+    tested s = s.advance (if (s.reg 9#5).toNat ≤ (s.reg 20#5).toNat then 24 else 4) := by
   simp [tested, testIndex, execute, scalar, Op.step, Crypto.ChaCha20.RISCV64.Op.step,
     Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step, Branch.taken, CPU.advance, BitVec.ult]
   split <;> rfl
 
 theorem test_pc {base : Addr} {s : CPU} {i n : Nat} (pc : s.pc = base + 0x24#64)
-    (index : s.reg 20#5 = BitVec.ofNat 64 i) (count : s.reg 19#5 = BitVec.ofNat 64 n)
+    (index : s.reg 20#5 = BitVec.ofNat 64 i) (count : s.reg 9#5 = BitVec.ofNat 64 n)
     (order : i ≤ n) (fits : n < 2 ^ 64) :
     (tested s).pc = base + if i = n then 0x3c#64 else 0x28#64 := by
   rw [test_effect, pc_advance, index, count, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
@@ -36,7 +36,7 @@ def arguments (s : CPU) : CPU := execute operands s
 theorem args_effect (s : CPU) :
     arguments s =
       let offset := s.reg 20#5 <<< 5
-      ((s.put 10#5 (s.reg 9#5 + offset)).put 11#5 (offset + s.reg 18#5)).advance 10 := by
+      ((s.put 10#5 (s.reg 18#5 + offset)).put 11#5 (offset + s.reg 19#5)).advance 10 := by
   simp (config := {decide := true}) [arguments, operands, execute, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step, Instruction.step,
     reg_advance, reg_put]
@@ -67,26 +67,29 @@ private theorem promote_execute (ops : List Crypto.HMACSHA256.RISCV64.Op) (s : C
   simp only [List.foldl_map]
   rfl
 
-def entryArgs : List Op := [move 9 10, move 18 11, move 19 12, scalar (.addi 20 0 0) 2]
+def entryArgs : List Op := [move 19 12, move 18 10, countLoad, scalar (.addi 20 0 0) 2]
 
 def copiedArgs (s : CPU) : CPU :=
-  ((((s.put 9#5 (s.reg 10#5)).put 18#5 (s.reg 11#5)).put 19#5 (s.reg 12#5)).put 20#5 0).advance 8
+  ((((s.put 19#5 (s.reg 12#5)).put 18#5 (s.reg 10#5)).put 9#5 (countWord s)).put 20#5 0).advance 8
 
 theorem entry_args_effect (s : CPU) :
     execute entryArgs s = copiedArgs s := by
-  simp (config := {decide := true}) [copiedArgs, entryArgs, execute, move, scalar, Op.step,
+  simp (config := {decide := true}) [copiedArgs, entryArgs, countLoad, countWord, countArea, execute, move, scalar, Op.step,
     Crypto.ChaCha20.RISCV64.Op.step, Crypto.HMACSHA256.RISCV64.Op.step,
     Instruction.step, reg_advance, reg_put]
-  simp [CPU.advance, CPU.put, Vector.set_set, BitVec.add_assoc, show s.reg 0#5 = 0#64 from reg_zero s]
+  simp [CPU.advance, CPU.put, Vector.set_set, BitVec.add_assoc, show s.reg 0#5 = 0#64 from reg_zero s, Crypto.RISCV64.Width.load, Arm64.Memory.readSized]
 
 def entered (s : CPU) := copiedArgs (enteredFrame .key s)
 
-theorem enter_effect (s : CPU) : execute enter s = entered s := by
-  have shape : enter = promote (enterCode .key) ++ entryArgs := by decide +kernel
+theorem frame_effect (s : CPU) : execute (promote (enterCode .key)) s = enteredFrame .key s := by
   have witness := enter_frame .key s
   unfold runRange at witness
   rw [entered_decoded, Option.map_some] at witness
-  rw [shape, execute_append, promote_execute, Option.some.inj witness, entry_args_effect]
+  rw [promote_execute, Option.some.inj witness]
+
+theorem enter_effect (s : CPU) : execute enter s = entered s := by
+  have shape : enter = promote (enterCode .key) ++ entryArgs := by decide +kernel
+  rw [shape, execute_append, frame_effect, entry_args_effect]
   rfl
 
 def returned (s : CPU) := restoredFrame .key s

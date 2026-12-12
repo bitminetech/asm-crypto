@@ -9,6 +9,16 @@ open Crypto.RISCV64 (CPU Addr Access)
 open Crypto.RISCV64.SailPort
 open Crypto.Poly1305.RISCV64 (observations)
 open Crypto.Kzg.FrFromBytes (parse)
+open Crypto.BlsFp6Mul.RISCV64 (restricted_read8)
+
+theorem borrowed_inputs {base : Addr} (c : Invocation base) : inputs c.borrowed = inputs c := by
+  have vec : inputVector (n := c.n) c.borrowed.cpu.mem (c.borrowed.cpu.reg 10#5) =
+      inputVector c.cpu.mem (c.cpu.reg 10#5) := by
+    apply Vector.ext
+    intro j _
+    simp only [inputVector, Vector.getElem_ofFn]
+    exact congrArg UInt8.ofBitVec (restricted_read8 _ _ _)
+  exact congrArg (fun v => List.ofFn (EthLib.Cryptography.Kzg.fieldElementBytes v)) vec
 
 private theorem Iteration.accept_status {base : Addr} {c : Invocation base} {s out : CPU}
     {i : Nat} {events : List (List Access)} (progress : Progress c s i)
@@ -105,17 +115,20 @@ def SailExecution {base : Addr} (c : Invocation base) (env : c.Environment)
 theorem paired {base : Addr} {c d : Invocation base} (same : SamePublic c d)
     (envA : c.Environment) (envB : d.Environment) :
     ∃ outA outB events, SailExecution c envA events outA ∧ SailExecution d envB events outB := by
-  have startA := entry_path c
-  have startB := entry_path d
-  obtain ⟨a, b, body, loop⟩ := loop_matched same (initialized c) (initialized d)
-    (progress_start c startA) (progress_start d startB) (Nat.zero_le _)
+  have borrowed : SamePublic c.borrowed d.borrowed :=
+    ⟨same.stack, same.output, same.input, same.countPointer, same.count, same.link,
+      (borrowed_inputs c).trans (same.encodings.trans (borrowed_inputs d).symm)⟩
+  have startA := entry_path c.borrowed
+  have startB := entry_path d.borrowed
+  obtain ⟨a, b, body, loop⟩ := loop_matched borrowed (initialized c.borrowed) (initialized d.borrowed)
+    (progress_start c.borrowed startA) (progress_start d.borrowed startB) (Nat.zero_le _)
   have lastA := leave_path loop.leftExit loop.leftOutput.resources
   have lastB := leave_path loop.rightExit loop.rightOutput.resources
   have walkA := (startA.append loop.left).append lastA
   have walkB := (startB.append loop.right).append lastB
-  rw [← entry_matched same, ← leave_matched same loop.leftExit loop.rightExit] at walkB
-  obtain ⟨sailA, endA, runA, agreeA, sysA, _, _⟩ := realize_path c envA walkA
-  obtain ⟨sailB, endB, runB, agreeB, sysB, _, _⟩ := realize_path d envB walkB
+  rw [← entry_matched borrowed, ← leave_matched borrowed loop.leftExit loop.rightExit] at walkB
+  obtain ⟨_, sailA, endA, runA, agreeA, sysA, _, _, _, _⟩ := realize_path c envA walkA
+  obtain ⟨_, sailB, endB, runB, agreeB, sysB, _, _, _, _⟩ := realize_path d envB walkB
   exact ⟨(endA, sailA), (endB, sailB), _, ⟨runA, agreeA, sysA⟩, ⟨runB, agreeB, sysB⟩⟩
 
 end Crypto.Kzg.BlobToPoly.RISCV64

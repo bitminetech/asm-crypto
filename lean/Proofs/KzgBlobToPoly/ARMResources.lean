@@ -20,8 +20,8 @@ structure AtParser {base : Word} (c : Invocation base) (s : State) (i : Nat) : P
   pc : s.pc = parserBase base
   live : s.status = .Running
   stack : s.sp = c.cpu.sp - 96#64
-  output : s.readReg64 .x0 = (valueArea (c.cpu.readReg64 .x0) c.n i).base
-  input : s.readReg64 .x1 = (valueArea (c.cpu.readReg64 .x1) c.n i).base
+  output : s.readReg64 .x1 = (valueArea (c.cpu.readReg64 .x2) c.n i).base
+  input : s.readReg64 .x0 = (valueArea (c.cpu.readReg64 .x0) c.n i).base
   link : s.readReg64 .lr = base + 64#64
 
 structure ParserResources {base : Word} (c : Invocation base) (s : State) : Prop where
@@ -30,7 +30,7 @@ structure ParserResources {base : Word} (c : Invocation base) (s : State) : Prop
   stackWritable : ∀ p, (frameArea c.cpu).Contains p → s.mem.canWrite p 1 = true
   outputWritable : ∀ p, (outputArea c.cpu c.n).Contains p → s.mem.canWrite p 1 = true
   inputReadable : ∀ p, (inputArea c.cpu c.n).Contains p → s.mem.canRead p 1 = true
-  fixedReadable : ∀ r ∈ fixedRegions base, ∀ p, r.Contains p → s.mem.canRead p 1 = true
+  fixedReadable : ∀ r ∈ fixedRegions base c.cpu, ∀ p, r.Contains p → s.mem.canRead p 1 = true
   radixMatch : (readLimbs s.mem (Child.radixRegion (parserBase base)).base).value = radixSquared
   constantsMatch : readLimbs s.mem (Child.constantsRegion (parserBase base)).base = modulusWords
   inverseMatch : s.mem.read64 ((Child.constantsRegion (parserBase base)).base + 32#64) =
@@ -59,12 +59,12 @@ def passing {base : Word} {c : Invocation base} {s : State} {i : Nat}
     rw [cursor.stack, BitVec.sub_sub]
     simp only [BitVec.add_zero]; rfl
   have childOut : Crypto.Kzg.FrFromBytes.ARM64.outputRegion s =
-      valueArea (c.cpu.readReg64 .x0) c.n i := by
+      valueArea (c.cpu.readReg64 .x2) c.n i := by
     unfold Crypto.Kzg.FrFromBytes.ARM64.outputRegion
     rw [cursor.output]
     rfl
   have childIn : Crypto.Kzg.FrFromBytes.ARM64.inputRegion s =
-      valueArea (c.cpu.readReg64 .x1) c.n i := by
+      valueArea (c.cpu.readReg64 .x0) c.n i := by
     unfold Crypto.Kzg.FrFromBytes.ARM64.inputRegion
     rw [cursor.input]
     rfl
@@ -74,14 +74,14 @@ def passing {base : Word} {c : Invocation base} {s : State} {i : Nat}
     value_inside c.inputValid index p (childIn ▸ hit)
   have withinOutput := fun p (hit : (Crypto.Kzg.FrFromBytes.ARM64.outputRegion s).Contains p) =>
     value_inside c.outputValid index p (childOut ▸ hit)
-  have text : Child.codeRegion (parserBase base) ∈ fixedRegions base := by simp [fixedRegions]
-  have multiply : Child.multiplyRegion (parserBase base) ∈ fixedRegions base := by simp [fixedRegions]
-  have constants : Child.constantsRegion (parserBase base) ∈ fixedRegions base := by simp [fixedRegions]
-  have radix : Child.radixRegion (parserBase base) ∈ fixedRegions base := by simp [fixedRegions]
-  have stackFixed {region : Region} (mem : region ∈ fixedRegions base) :
+  have text : Child.codeRegion (parserBase base) ∈ fixedRegions base c.cpu := by simp [fixedRegions]
+  have multiply : Child.multiplyRegion (parserBase base) ∈ fixedRegions base c.cpu := by simp [fixedRegions]
+  have constants : Child.constantsRegion (parserBase base) ∈ fixedRegions base c.cpu := by simp [fixedRegions]
+  have radix : Child.radixRegion (parserBase base) ∈ fixedRegions base c.cpu := by simp [fixedRegions]
+  have stackFixed {region : Region} (mem : region ∈ fixedRegions base c.cpu) :
       (Crypto.Kzg.FrFromBytes.ARM64.stackRegion s).Disjoint region :=
     fun p pair => c.stackFixed region mem p ⟨withinStack p pair.1, pair.2⟩
-  have outputFixed {region : Region} (mem : region ∈ fixedRegions base) :
+  have outputFixed {region : Region} (mem : region ∈ fixedRegions base c.cpu) :
       (Crypto.Kzg.FrFromBytes.ARM64.outputRegion s).Disjoint region :=
     fun p pair => c.outputFixed region mem p ⟨withinOutput p pair.1, pair.2⟩
   refine {
@@ -180,10 +180,10 @@ theorem read_limbs_same {m n : Arm64.Memory} {r : Region} (valid : r.Valid) (siz
 theorem ParserResources.advance {base : Word} {c : Invocation base} {s out : State}
     {events : List InstructionObservation} (res : ParserResources c s)
     (run : LinkedExecution (imageAt base) s events out)
-    (fixed : ∀ r ∈ fixedRegions base, ∀ p, r.Contains p → out.mem.cells p = s.mem.cells p) :
+    (fixed : ∀ r ∈ fixedRegions base c.cpu, ∀ p, r.Contains p → out.mem.cells p = s.mem.cells p) :
     ParserResources c out := by
-  have constants : Child.constantsRegion (parserBase base) ∈ fixedRegions base := by simp [fixedRegions]
-  have radix : Child.radixRegion (parserBase base) ∈ fixedRegions base := by simp [fixedRegions]
+  have constants : Child.constantsRegion (parserBase base) ∈ fixedRegions base c.cpu := by simp [fixedRegions]
+  have radix : Child.radixRegion (parserBase base) ∈ fixedRegions base c.cpu := by simp [fixedRegions]
   refine ⟨fun tag => run.keeps_code (res.loaded tag), fun p hit => path_readable run p 1 (res.stackReadable p hit),
     fun p hit => (path_writable run p 1).trans (res.stackWritable p hit),
     fun p hit => (path_writable run p 1).trans (res.outputWritable p hit),

@@ -79,6 +79,7 @@
  *
  * | Function                                                  | Role | Arguments                                                                | Requirements                  |
  * |-----------------------------------------------------------|------|--------------------------------------------------------------------------|-------------------------------|
+ * | crypto_kzg_blob_to_poly (calls crypto_kzg_fr_from_bytes)  | L0   | bytes, count, poly                                                      | docs/reference/kzg.md         |
  * | crypto_kzg_fr_from_bytes (calls crypto_kzg_fr_mul)         | L0   | bytes, result                                                            | docs/reference/kzg.md         |
  * | crypto_kzg_fr_from_u64 (calls crypto_kzg_fr_mul)           | L0   | value, result                                                            | docs/reference/kzg.md         |
  * | crypto_kzg_trusted_setup_of_bytes                         | L2   | g1_lagrange, g1_monomial, g2_monomial, settings                          | docs/reference/kzg.md         |

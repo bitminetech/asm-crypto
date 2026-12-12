@@ -1,5 +1,5 @@
 import Proofs.KzgBlobToPoly.ARMLoop
-import Proofs.KzgFrInverse.ARMReturn
+import Proofs.KzgFrPow.ARMReturn
 
 set_option autoImplicit false
 
@@ -10,7 +10,7 @@ open Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution)
 open Crypto.HMACSHA256 (stackRegion_aligned)
 open Crypto.HMACSHA256.ARM64 (restoreCode savedRegister frameMem read64_eq_of_cells writeWords_word)
-open Crypto.Kzg.FrInverse.ARM64 (Restoration restore_effect)
+open Crypto.Kzg.FrPow.ARM64 (Restoration restore_effect)
 open Crypto.AES128CTR.ARM64 (RegisterFrame decoded_register_frame)
 
 theorem return_grants {base : Word} {c : Invocation base} {s : State}
@@ -87,7 +87,7 @@ def returned (s : State) := runDecoded leave s
 structure SerialResult {base : Word} (c : Invocation base) (out : State)
     (events : List InstructionObservation) : Prop where
   path : LinkedExecution (imageAt base) c.cpu events out
-  bounded : events.length ≤ 264 * c.n + 21
+  bounded : events.length ≤ 276 * c.n + 21
   status : out.readReg64 .x0 = BlobToPoly.status (inputs c)
   output : Progress c out (outputs c).length
   returned : out.pc = c.cpu.readReg64 .lr
@@ -100,12 +100,12 @@ theorem serial {base : Word} (c : Invocation base) : ∃ out events, SerialResul
   obtain ⟨prelude, preludeLen, enteredPath⟩ := enter_path c
   obtain ⟨finished, middle, loopRun⟩ := loop c (initialized c) (progress_start c enteredPath) (Nat.zero_le _)
   have exitReady := return_grants loopRun.exit loopRun.output
-  obtain ⟨pc, stack, memory, status, saved⟩ := restore_effect exitReady
+  obtain ⟨pc, stack, memory, status, _, saved⟩ := restore_effect exitReady
   have live : (returned finished).status = .Running := status.trans loopRun.exit.live
   obtain ⟨tail, replay, epilogue⟩ := wrapper_fragment fragments_checked.2.2.2.2.2.2.2
     loopRun.exit.pc (loopRun.output.resources.loaded .wrapper) live
   have entryFrame : RegisterFrame platformRegisters c.cpu (entered c.cpu) :=
-    decoded_register_frame _ enter _ (by decide +kernel)
+    (enter_effect c) ▸ decoded_register_frame _ enter _ (by decide +kernel)
   have exitFrame : RegisterFrame platformRegisters finished (returned finished) :=
     decoded_register_frame _ leave _ (by decide +kernel)
   have statusFrame : RegisterFrame (fun i => i == 0) finished (returned finished) :=

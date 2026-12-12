@@ -5286,15 +5286,15 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
 END_FUNCTION crypto_kzg_coset_fft
 
 /*
- * crypto_kzg_blob_to_poly(poly, bytes, count) -> status: count field
+ * crypto_kzg_blob_to_poly(bytes, count, poly) -> status: count field
  * elements of 32 big-endian bytes (bytesToBlsFields). CRYPTO_INVALID_ENCODING
- * when one is r or more. count in x2.
+ * when one is r or more. Count is a pointer to an aligned LE64 word.
  */
 LOCAL_FUNCTION crypto_kzg_blob_to_poly
     ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
+    mov     x19, x2
+    mov     x20, x0
+    ldr     x21, [x1]
     mov     x22, #0
 1:  cmp     x22, x21
     b.hs    8f
@@ -5400,9 +5400,9 @@ FUNCTION crypto_kzg_compute_cells
     mov     x21, x2
     KZG_SCRATCH_CHECK x20, xzr, 8f
     add     x22, x20, #8                    /* the polynomial */
-    mov     x0, x22
-    mov     x1, x19
-    mov     x2, #4096
+    mov     x2, x22
+    mov     x0, x19
+    adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     add     x23, x22, #(131072 >> 12), lsl #12
@@ -5586,9 +5586,9 @@ FUNCTION crypto_kzg_compute_challenge
     mov     x22, x3
     KZG_SCRATCH_CHECK x21, xzr, 7f
     add     x23, x21, #8                    /* work */
-    mov     x0, x23
-    mov     x1, x19
-    mov     x2, #4096
+    mov     x2, x23
+    mov     x0, x19
+    adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     add     x24, x23, #(CC_POINT >> 12), lsl #12
@@ -6067,9 +6067,9 @@ FUNCTION crypto_kzg_blob_to_kzg_commitment
     mov     x22, x3
     KZG_SCRATCH_CHECK x21, xzr, 8f
     add     x23, x21, #8
-    mov     x0, x23
-    mov     x1, x20
-    mov     x2, #4096
+    mov     x2, x23
+    mov     x0, x20
+    adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     add     x24, x23, #(BC_POINT >> 12), lsl #12
@@ -6102,9 +6102,9 @@ FUNCTION crypto_kzg_compute_kzg_proof
     mov     x24, x5
     KZG_SCRATCH_CHECK x22, xzr, 8f
     add     x25, x22, #8
-    mov     x0, x25
-    mov     x1, x20
-    mov     x2, #4096
+    mov     x2, x25
+    mov     x0, x20
+    adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     add     x26, x25, #(KP_Z >> 12), lsl #12
@@ -6177,9 +6177,9 @@ FUNCTION crypto_kzg_compute_blob_kzg_proof
     add     x1, x25, #(KP_POINT - KP_Z)
     bl      crypto_kzg_validate_g1
     cbnz    x0, 7f
-    mov     x0, x24
-    mov     x1, x20
-    mov     x2, #4096
+    mov     x2, x24
+    mov     x0, x20
+    adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     mov     x0, x25                         /* z = the challenge */
@@ -6220,9 +6220,9 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof
     add     x26, x25, #(VB_AREA >> 12), lsl #12
     C2      crypto_kzg_validate_g1, x21, 0, x26, VI_C
     cbnz    x0, 5f
-    mov     x0, x25
-    mov     x1, x20
-    mov     x2, #4096
+    mov     x2, x25
+    mov     x0, x20
+    adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     add     x0, x26, #VI_Z                  /* z = the challenge, y = p(z) */
@@ -6335,9 +6335,9 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     madd    x1, x26, x10, x9
     bl      crypto_kzg_validate_g1
     cbnz    x0, 5f
-    mov     x0, x23
-    add     x1, x20, x26, lsl #17
-    mov     x2, #4096
+    mov     x2, x23
+    add     x0, x20, x26, lsl #17
+    adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     ldr     x9, [sp, #VBS_ZS]               /* z_i = the challenge */
@@ -6657,9 +6657,9 @@ FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
     mov     x23, x4
     KZG_SCRATCH_CHECK x21, xzr, 8f
     add     x24, x21, #8                    /* the polynomial, then the roots, then the work of crypto_kzg_fk20 */
-    mov     x0, x24
-    mov     x1, x20
-    mov     x2, #4096
+    mov     x2, x24
+    mov     x0, x20
+    adr     x1, 973f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     mov     x0, x24
@@ -6876,9 +6876,9 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 31: mov     x28, #0                         /* each cell */
 32: cmp     x28, x27
     b.hs    33f
-    add     x0, x24, #VQ_EVALS
-    add     x1, x22, x28, lsl #11
-    mov     x2, #64
+    add     x2, x24, #VQ_EVALS
+    add     x0, x22, x28, lsl #11
+    adr     x1, 971f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     add     x28, x28, #1
@@ -7077,9 +7077,9 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 2:  cmp     x27, x26
     b.hs    3f
     ldr     x9, [sp, #VCS_EV]
-    add     x0, x9, x27, lsl #11
-    add     x1, x22, x27, lsl #11
-    mov     x2, #64
+    add     x2, x9, x27, lsl #11
+    add     x0, x22, x27, lsl #11
+    adr     x1, 971f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     add     x27, x27, #1
@@ -7354,9 +7354,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 2:  mov     x26, #0                         /* cellToCosetEvals */
 3:  cmp     x26, x25
     b.hs    10f
-    add     x0, x22, x26, lsl #11
-    add     x1, x21, x26, lsl #11
-    mov     x2, #64
+    add     x2, x22, x26, lsl #11
+    add     x0, x21, x26, lsl #11
+    adr     x1, 971f
     bl      crypto_kzg_blob_to_poly
     cbnz    x0, 9f
     add     x26, x26, #1

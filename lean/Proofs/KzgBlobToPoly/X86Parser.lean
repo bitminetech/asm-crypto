@@ -99,8 +99,6 @@ def projected {base : Val} {cpu : Cpu} {auth : Authority} (h : Passing base cpu 
   readStack := fun p hit => ⟨(h.readStack p hit).1, (h.readStack p hit).2, h.stackCoverage p hit⟩
   writeStack := fun p hit => ⟨(h.writeStack p hit).1, (h.writeStack p hit).2, .inl hit⟩
   writeOutput := fun p hit => ⟨(h.writeOutput p hit).1, (h.writeOutput p hit).2, .inr hit⟩
-  codeReadOnly := fun p x w => h.codeReadOnly p x.1 w.1
-  permissions := ⟨fun _ hit => hit.2, fun _ hit => hit.2, fun _ hit => hit.2⟩
 
 def idle (region : BorrowScope) : Environment region where
   memory := fun _ s => s.mem

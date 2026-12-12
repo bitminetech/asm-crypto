@@ -16,17 +16,17 @@ private theorem agreeCons {P : Nat → Prop} {start : Nat} {starts : List Nat}
 
 private theorem agrees_14 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions) s 0x14 := by
-  sail_decode32 (0xb48533#32) in s under profile as polyInstruction
+  sail_decode32 (0xb90533#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions[idx]!) 0x14)
 
 private theorem agrees_15 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions) s 0x15 := by
-  sail_decode16 (0x95ca#16) in s under profile as polyInstruction
+  sail_decode16 (0x95ce#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions[idx]!) 0x15)
 
 private theorem agrees_16 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions) s 0x16 := by
-  sail_decode32 (0xdaeff0ef#32) in s under profile as polyInstruction
+  sail_decode32 (0xdfeff0ef#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions[idx]!) 0x16)
 
 private theorem agrees_17 (s : RegisterMachine)

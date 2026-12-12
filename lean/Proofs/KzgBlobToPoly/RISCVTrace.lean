@@ -11,8 +11,9 @@ open Crypto.Kzg.FrFromDigest (digestAt)
 
 structure SamePublic {base : Addr} (c d : Invocation base) : Prop where
   stack : c.cpu.reg 2#5 = d.cpu.reg 2#5
-  output : c.cpu.reg 10#5 = d.cpu.reg 10#5
-  input : c.cpu.reg 11#5 = d.cpu.reg 11#5
+  output : c.cpu.reg 12#5 = d.cpu.reg 12#5
+  input : c.cpu.reg 10#5 = d.cpu.reg 10#5
+  countPointer : c.cpu.reg 11#5 = d.cpu.reg 11#5
   count : c.n = d.n
   link : c.cpu.reg 1#5 = d.cpu.reg 1#5
   encodings : inputs c = inputs d
@@ -48,8 +49,8 @@ private theorem preparation_matched {base : Addr} {c d : Invocation base} {s t :
   rw [if_neg (ne_of_lt insideB)] at nextD
   let body := operands ++ [call]
   obtain ⟨shape, cert⟩ := Option.isSome_iff_exists.mp
-    (show (publicPath body [0#5, 9#5, 18#5, 20#5]).isSome = true by decide +kernel)
-  have flow : PublicFlow [0#5, 9#5, 18#5, 20#5] (tested s) (tested t) := by
+    (show (publicPath body [0#5, 19#5, 18#5, 20#5]).isSome = true by decide +kernel)
+  have flow : PublicFlow [0#5, 19#5, 18#5, 20#5] (tested s) (tested t) := by
     refine ⟨nextC.trans nextD.symm, ?_⟩
     intro r held
     rw [test_effect, test_effect, Crypto.RISCV64.reg_advance, Crypto.RISCV64.reg_advance]
@@ -62,6 +63,7 @@ private theorem preparation_matched {base : Addr} {c d : Invocation base} {s t :
   unfold prepareTrace
   rw [test_trace (left.pc.trans right.pc.symm), (public_path cert flow).1]
 
+set_option maxHeartbeats 2000000 in
 theorem Iteration.matched {base : Addr} {c d : Invocation base} {s t a b : CPU} {i : Nat}
     {leftEvents rightEvents : List (List Access)} (same : SamePublic c d)
     (left : Cursor c s i) (right : Cursor d t i) (inside : i < c.n)
@@ -80,14 +82,14 @@ theorem Iteration.matched {base : Addr} {c d : Invocation base} {s t a b : CPU} 
   have paired : Crypto.Kzg.FrFromBytes.RISCV64.SamePublic (Parser.projected h) (Parser.projected k) := by
     refine ⟨x.point.stack.trans ((congrArg (· - 112#64) same.stack).trans y.point.stack.symm), ?_, ?_,
       x.point.link.trans y.point.link.symm, ?_⟩
-    · change (preCall s).reg 11#5 = (preCall t).reg 11#5
+    · change (preCall s).reg 10#5 = (preCall t).reg 10#5
       rw [x.point.input, y.point.input]
       exact congrArg (· + BitVec.ofNat 64 (32 * i)) same.input
-    · change (preCall s).reg 10#5 = (preCall t).reg 10#5
+    · change (preCall s).reg 11#5 = (preCall t).reg 11#5
       rw [x.point.output, y.point.output]
       exact congrArg (· + BitVec.ofNat 64 (32 * i)) same.output
-    · change digestAt (Crypto.BlsFp6Mul.RISCV64.restrictMem _ (preCall s).mem) ((preCall s).reg 11#5) =
-        digestAt (Crypto.BlsFp6Mul.RISCV64.restrictMem _ (preCall t).mem) ((preCall t).reg 11#5)
+    · change digestAt (Crypto.BlsFp6Mul.RISCV64.restrictMem _ (preCall s).mem) ((preCall s).reg 10#5) =
+        digestAt (Crypto.BlsFp6Mul.RISCV64.restrictMem _ (preCall t).mem) ((preCall t).reg 10#5)
       rw [Parser.digest_view, Parser.digest_view, x.memory, y.memory, x.point.input, y.point.input]
       exact inputsSame
   rw [eqLeft, eqRight, preparation_matched same left right inside, Parser.Trace.matched paired traceA traceB]
@@ -124,9 +126,9 @@ theorem entry_matched {base : Addr} {c d : Invocation base} (same : SamePublic c
     rcases held with rfl | rfl | rfl | rfl | rfl
     · exact (Crypto.RISCV64.reg_zero _).trans (Crypto.RISCV64.reg_zero _).symm
     · exact same.stack
-    · exact same.output
     · exact same.input
-    · exact c.count.trans ((congrArg (BitVec.ofNat 64) same.count).trans d.count.symm)
+    · exact same.countPointer
+    · exact same.output
   exact (public_path cert flow).1
 
 theorem leave_matched {base : Addr} {c d : Invocation base} {s t : CPU} (same : SamePublic c d)

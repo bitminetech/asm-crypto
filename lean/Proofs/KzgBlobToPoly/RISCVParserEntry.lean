@@ -19,8 +19,8 @@ open Crypto.P256.ModAdd.RISCV64 (readLimbs)
 structure AtParser {base : Addr} (c : Invocation base) (s : CPU) (i : Nat) : Prop where
   pc : s.pc = parserBase base
   stack : s.reg 2#5 = c.cpu.reg 2#5 - 112#64
-  output : s.reg 10#5 = (valueArea (c.cpu.reg 10#5) c.n i).base
-  input : s.reg 11#5 = (valueArea (c.cpu.reg 11#5) c.n i).base
+  output : s.reg 11#5 = (valueArea (c.cpu.reg 12#5) c.n i).base
+  input : s.reg 10#5 = (valueArea (c.cpu.reg 10#5) c.n i).base
   link : s.reg 1#5 = base + 54#64
 
 structure ParserResources {base : Addr} (c : Invocation base) (s : CPU) : Prop where
@@ -57,12 +57,12 @@ def parser_passing {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
     rw [point.stack, BitVec.sub_sub]
     simp only [BitVec.add_zero]; rfl
   have childOut : Crypto.Kzg.FrFromBytes.RISCV64.outputRegion s =
-      valueArea (c.cpu.reg 10#5) c.n i := by
+      valueArea (c.cpu.reg 12#5) c.n i := by
     unfold Crypto.Kzg.FrFromBytes.RISCV64.outputRegion
     rw [point.output]
     rfl
   have childIn : Crypto.Kzg.FrFromBytes.RISCV64.inputRegion s =
-      valueArea (c.cpu.reg 11#5) c.n i := by
+      valueArea (c.cpu.reg 10#5) c.n i := by
     unfold Crypto.Kzg.FrFromBytes.RISCV64.inputRegion
     rw [point.input]
     rfl
@@ -78,7 +78,7 @@ def parser_passing {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
     · exact .inl ⟨.child tag, text⟩
     · exact .inr (.inl pool)
     · exact .inr (.inr (.inl radix))
-    · exact .inr (.inr (.inr (inputInside p input)))
+    · exact .inr (.inr (.inr (.inl (inputInside p input))))
   have impliesExclusive (p : Addr) (hit : (Parser.childScope (parserBase base) s).exclusive p) :
       (scope base c.cpu c.n).exclusive p :=
     hit.elim (fun out => .inr (outputInside p out)) (fun stack => .inl (stackInside p stack))
@@ -100,8 +100,8 @@ def parser_passing {base : Addr} {c : Invocation base} {s : CPU} {i : Nat}
     radixValid := c.radixValid
     outputValid := childOut.symm ▸ value_valid c.outputValid index
     constantValid := c.poolValid
-    stackInput := fun p both => c.separated p (.inr (.inr (.inr (inputInside p both.2)))) (.inl (stackInside p both.1))
-    outputInput := fun p both => c.separated p (.inr (.inr (.inr (inputInside p both.2)))) (.inr (outputInside p both.1))
+    stackInput := fun p both => c.separated p (.inr (.inr (.inr (.inl (inputInside p both.2))))) (.inl (stackInside p both.1))
+    outputInput := fun p both => c.separated p (.inr (.inr (.inr (.inl (inputInside p both.2))))) (.inr (outputInside p both.1))
     stackRadix := fun p both => c.separated p (.inr (.inr (.inl both.2))) (.inl (stackInside p both.1))
     stackOutput := fun p both => c.stackOutput p ⟨stackInside p both.1, outputInside p both.2⟩
     scopeSeparated := fun p read written => c.separated p (impliesShared p read) (impliesExclusive p written)

@@ -14,8 +14,9 @@ open Crypto.AES128CTR.ARM64 (call_observation_public)
 
 structure SamePublic {base : Word} (c d : Invocation base) : Prop where
   stack : c.cpu.sp = d.cpu.sp
-  output : c.cpu.readReg64 .x0 = d.cpu.readReg64 .x0
-  input : c.cpu.readReg64 .x1 = d.cpu.readReg64 .x1
+  output : c.cpu.readReg64 .x2 = d.cpu.readReg64 .x2
+  input : c.cpu.readReg64 .x0 = d.cpu.readReg64 .x0
+  countPointer : c.cpu.readReg64 .x1 = d.cpu.readReg64 .x1
   count : c.n = d.n
   link : c.cpu.readReg64 .lr = d.cpu.readReg64 .lr
   encodings : inputs c = inputs d
@@ -97,14 +98,14 @@ theorem Iteration.matched {base : Word} {c d : Invocation base} {s t a b : State
   have paired : Crypto.Kzg.FrFromBytes.ARM64.SamePublic (Parser.projected h) (Parser.projected k) := by
     refine ⟨x.atParser.stack.trans ((congrArg (· - 96#64) same.stack).trans y.atParser.stack.symm), ?_, ?_,
       x.atParser.link.trans y.atParser.link.symm, ?_⟩
-    · change (callState s).readReg64 .x1 = (callState t).readReg64 .x1
+    · change (callState s).readReg64 .x0 = (callState t).readReg64 .x0
       rw [x.atParser.input, y.atParser.input]
       exact congrArg (· + BitVec.ofNat 64 (32 * i)) same.input
-    · change (callState s).readReg64 .x0 = (callState t).readReg64 .x0
+    · change (callState s).readReg64 .x1 = (callState t).readReg64 .x1
       rw [x.atParser.output, y.atParser.output]
       exact congrArg (· + BitVec.ofNat 64 (32 * i)) same.output
-    · change digestAt (Crypto.BlsFp6Mul.RISCV64.restrictMem _ (callState s).mem) (callState s |>.readReg64 .x1) =
-        digestAt (Crypto.BlsFp6Mul.RISCV64.restrictMem _ (callState t).mem) (callState t |>.readReg64 .x1)
+    · change digestAt (Crypto.BlsFp6Mul.RISCV64.restrictMem _ (callState s).mem) (callState s |>.readReg64 .x0) =
+        digestAt (Crypto.BlsFp6Mul.RISCV64.restrictMem _ (callState t).mem) (callState t |>.readReg64 .x0)
       rw [Parser.digest_view, Parser.digest_view, x.memory, y.memory, x.atParser.input, y.atParser.input]
       change digestAt s.mem (inputAt c i).base = digestAt t.mem (inputAt d i).base
       rw [input_preserved inside first, input_preserved far second]

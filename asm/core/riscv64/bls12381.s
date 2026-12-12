@@ -4310,20 +4310,20 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
 END_FUNCTION crypto_kzg_coset_fft
 
 /*
- * crypto_kzg_blob_to_poly(poly, bytes, count) -> status: count field
+ * crypto_kzg_blob_to_poly(bytes, count, poly) -> status: count field
  * elements of 32 big-endian bytes (bytesToBlsFields). CRYPTO_INVALID_ENCODING
- * when one is r or more. count in a2.
+ * when one is r or more. Count is a pointer to an aligned LE64 word.
  */
 LOCAL_FUNCTION crypto_kzg_blob_to_poly
     ENTER   0
-    mv      s1, a0
-    mv      s2, a1
     mv      s3, a2
+    mv      s2, a0
+    ld      s1, 0(a1)
     li      s4, 0
-1:  bgeu    s4, s3, 8f
+1:  bgeu    s4, s1, 8f
     slli    a1, s4, 5
     add     a0, s2, a1
-    add     a1, s1, a1
+    add     a1, s3, a1
     call    crypto_kzg_fr_from_bytes
     bnez    a0, 9f
     addi    s4, s4, 1
@@ -4434,11 +4434,13 @@ FUNCTION crypto_kzg_compute_cells
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
-    KZG_SCRATCH_CHECK s2, zero, 8f
+    li      t0, CRYPTO_KZG_SCRATCH
+    ld      t1, 0(s2)
+    bltu    t1, t0, 8f
     addi    s4, s2, 8                       # the polynomial
-    mv      a0, s4
-    mv      a1, s1
-    li      a2, 4096
+    mv      a2, s4
+    mv      a0, s1
+    lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     li      t0, 131072
@@ -4613,11 +4615,13 @@ FUNCTION crypto_kzg_compute_challenge
     mv      s2, a1
     mv      s3, a2
     mv      s4, a3
-    KZG_SCRATCH_CHECK s3, zero, 7f
+    li      t0, CRYPTO_KZG_SCRATCH
+    ld      t1, 0(s3)
+    bltu    t1, t0, 7f
     addi    s5, s3, 8                       # work
-    mv      a0, s5
-    mv      a1, s1
-    li      a2, 4096
+    mv      a2, s5
+    mv      a0, s1
+    lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     mv      a0, s2
@@ -5129,11 +5133,13 @@ FUNCTION crypto_kzg_blob_to_kzg_commitment
     mv      s2, a1
     mv      s3, a2
     mv      s4, a3
-    KZG_SCRATCH_CHECK s3, zero, 8f
+    li      t0, CRYPTO_KZG_SCRATCH
+    ld      t1, 0(s3)
+    bltu    t1, t0, 8f
     addi    s5, s3, 8
-    mv      a0, s5
-    mv      a1, s2
-    li      a2, 4096
+    mv      a2, s5
+    mv      a0, s2
+    lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     li      t0, BC_POINT
@@ -5164,11 +5170,13 @@ FUNCTION crypto_kzg_compute_kzg_proof
     mv      s4, a3
     mv      s5, a4
     mv      s6, a5
-    KZG_SCRATCH_CHECK s4, zero, 8f
+    li      t0, CRYPTO_KZG_SCRATCH
+    ld      t1, 0(s4)
+    bltu    t1, t0, 8f
     addi    s7, s4, 8
-    mv      a0, s7
-    mv      a1, s2
-    li      a2, 4096
+    mv      a2, s7
+    mv      a0, s2
+    lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     li      t0, KP_Z
@@ -5235,7 +5243,9 @@ FUNCTION crypto_kzg_compute_blob_kzg_proof
     mv      s3, a2
     mv      s4, a3
     mv      s5, a4
-    KZG_SCRATCH_CHECK s4, zero, 8f
+    li      t0, CRYPTO_KZG_SCRATCH
+    ld      t1, 0(s4)
+    bltu    t1, t0, 8f
     addi    s6, s4, 8
     li      t0, KP_Z
     add     s7, s6, t0
@@ -5243,9 +5253,9 @@ FUNCTION crypto_kzg_compute_blob_kzg_proof
     addi    a1, s7, (KP_POINT - KP_Z)
     call    crypto_kzg_validate_g1
     bnez    a0, 7f
-    mv      a0, s6
-    mv      a1, s2
-    li      a2, 4096
+    mv      a2, s6
+    mv      a0, s2
+    lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     mv      a0, s7                          # z = the challenge
@@ -5280,15 +5290,17 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof
     mv      s4, a3
     mv      s5, a4
     mv      s6, a5
-    KZG_SCRATCH_CHECK s5, zero, 8f
+    li      t0, CRYPTO_KZG_SCRATCH
+    ld      t1, 0(s5)
+    bltu    t1, t0, 8f
     addi    s7, s5, 8
     li      t0, VB_AREA
     add     s8, s7, t0
     C2      crypto_kzg_validate_g1, s3, 0, s8, VI_C
     bnez    a0, 5f
-    mv      a0, s7
-    mv      a1, s2
-    li      a2, 4096
+    mv      a2, s7
+    mv      a0, s2
+    lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     addi    a0, s8, VI_Z                    # z = the challenge, y = p(z)
@@ -5393,10 +5405,10 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     add     a1, s9, a1
     call    crypto_kzg_validate_g1
     bnez    a0, 5f
-    mv      a0, s5
-    slli    a1, s8, 17
-    add     a1, s2, a1
-    li      a2, 4096
+    mv      a2, s5
+    slli    a0, s8, 17
+    add     a0, s2, a0
+    lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     slli    a0, s8, 5                       # z_i = the challenge
@@ -5736,11 +5748,13 @@ FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
     mv      s3, a2
     mv      s4, a3
     mv      s5, a4
-    KZG_SCRATCH_CHECK s3, zero, 8f
+    li      t0, CRYPTO_KZG_SCRATCH
+    ld      t1, 0(s3)
+    bltu    t1, t0, 8f
     addi    s6, s3, 8                       # the polynomial, then the roots, then the work of crypto_kzg_fk20
-    mv      a0, s6
-    mv      a1, s2
-    li      a2, 4096
+    mv      a2, s6
+    mv      a0, s2
+    lla     a1, .Lkzg_order_4096
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     mv      a0, s6
@@ -5955,10 +5969,10 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
     j       3b
 31: li      s10, 0                          # each cell
 32: bgeu    s10, s9, 33f
-    addi    a0, s6, VQ_EVALS
-    slli    a1, s10, 11
-    add     a1, s4, a1
-    li      a2, 64
+    addi    a2, s6, VQ_EVALS
+    slli    a0, s10, 11
+    add     a0, s4, a0
+    lla     a1, .Lkzg_order_64
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     addi    s10, s10, 1
@@ -6164,10 +6178,10 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
 20: li      s9, 0                           # each cell: cellToCosetEvals
 2:  bgeu    s9, s8, 3f
     slli    t1, s9, 11
-    ld      a0, VCS_EV(sp)
-    add     a0, a0, t1
-    add     a1, s4, t1
-    li      a2, 64
+    ld      a2, VCS_EV(sp)
+    add     a2, a2, t1
+    add     a0, s4, t1
+    lla     a1, .Lkzg_order_64
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     addi    s9, s9, 1
@@ -6431,7 +6445,7 @@ END_FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     .quad 8192
 
     /* Keep the linked constant pool fixed after call relaxation. */
-    .org    0xc518
+    .org    0xc528
 
 /* ---------------------------------------------------------------- Constants */
 
@@ -7295,9 +7309,9 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
 2:  li      s8, 0                           # cellToCosetEvals
 3:  bgeu    s8, s7, 10f
     slli    t1, s8, 11
-    add     a0, s4, t1
-    add     a1, s3, t1
-    li      a2, 64
+    add     a2, s4, t1
+    add     a0, s3, t1
+    lla     a1, .Lkzg_order_64
     call    crypto_kzg_blob_to_poly
     bnez    a0, 9f
     addi    s8, s8, 1

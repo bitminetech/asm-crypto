@@ -15182,7 +15182,9 @@
         },
         "theorems": {
           "crypto_kzg_blob_to_poly": "Crypto.Kzg.BlobToPoly.RISCV64.kzg_blob_to_poly.equal"
-        }
+        },
+        "compressed_return_fetch_suffix_hex": "1300",
+        "object_return_fetch_suffix_hex": "0100"
       },
       "windows-arm64": {
         "abi": "AAPCS64",
@@ -15231,22 +15233,98 @@
         "theorems": {
           "crypto_kzg_blob_to_poly": "Crypto.Kzg.BlobToPoly.X86_64.kzg_blob_to_poly.equal"
         }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_blob_to_poly"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_poly": "lean/Proofs/KzgBlobToPoly/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_poly": "Crypto.Kzg.BlobToPoly.ARM64.kzg_blob_to_poly.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_blob_to_poly"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_poly": "lean/Proofs/KzgBlobToPoly/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_poly": "Crypto.Kzg.BlobToPoly.X86_64.kzg_blob_to_poly.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_blob_to_poly"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_poly": "lean/Proofs/KzgBlobToPoly/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_poly": "Crypto.Kzg.BlobToPoly.ARM64.kzg_blob_to_poly.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_blob_to_poly"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_poly": "lean/Proofs/KzgBlobToPoly/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_poly": "Crypto.Kzg.BlobToPoly.X86_64.kzg_blob_to_poly.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_kzg_blob_to_poly"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_poly": "lean/Proofs/KzgBlobToPoly/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_poly": "Crypto.Kzg.BlobToPoly.ARM64.kzg_blob_to_poly.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_kzg_blob_to_poly"
+        ],
+        "statement_modules": {
+          "crypto_kzg_blob_to_poly": "lean/Proofs/KzgBlobToPoly/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_kzg_blob_to_poly": "Crypto.Kzg.BlobToPoly.X86_64.kzg_blob_to_poly.equal"
+        }
       }
     },
     "reference": {
-      "entry": "Crypto.Kzg.BlobToPoly.reference",
+      "entry": "EthLib.Cryptography.Kzg.bytesToBlsFields",
       "modules": [
         "lean/Reference/KzgBlobToPoly.lean",
-        "lean/Proofs/KzgBlobToPoly/ReferencePrefix.lean"
+        "lean/Proofs/KzgBlobToPoly/ReferencePrefix.lean",
+        "lean/Proofs/KzgBlobToPoly/ReferenceBridge.lean"
       ],
-      "word_layout": "EthLib.Cryptography.Kzg.bytesToBlsFields"
+      "word_layout": "32-byte big-endian input elements and 32-byte little-endian canonical Montgomery outputs",
+      "commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8"
     },
     "image": "lean/Models/KzgBlobToPolyImage.lean",
     "artifact_check": "tests/runner/check_kzg_blob_to_poly_linked_images.py",
-    "runtime_binding": "The loader supplies the exact linked wrapper, canonical parser, multiplication image, modulus and R\u00b2 tables. The caller lends disjoint 32\u00d7count arrays, with input bytes public and the output exclusively writable, and supplies the ordinary return linkage. The transitive writable stack is 200 bytes on x86-64 plus the shared incoming return slot, 224 bytes on ARM64, and 336 bytes on RV64. An invalid element leaves it and every later element untouched, with only the decoded prefix written to the disposable output.",
+    "runtime_binding": "The loader supplies the exact linked wrapper, canonical parser, multiplication image, modulus and R\u00b2 tables. The first three integer argument registers hold bytes, count and poly. The caller lends an aligned readable LE64 count and two arrays of 32 \u00d7 count bytes each. The output is disjoint. The count and input encodings are public. Status is 0 or 10, and the failing slot and later slots remain unchanged. With zero count neither array is accessed. The transitive writable stack is 200 bytes on x86-64 plus its shared incoming return slot, 224 bytes on ARM64, and 336 bytes on RV64.",
     "expected_manifest_variable": "KZG_BLOB_TO_POLY_EXPECTED_MANIFEST_B64",
     "expected_manifest_sha256_variable": "KZG_BLOB_TO_POLY_EXPECTED_MANIFEST_SHA256",
-    "checked_targets_evidence": "build/verification/checked-equal-kzg-blob-to-poly.json"
+    "checked_targets_evidence": "build/verification/checked-equal-kzg-blob-to-poly.json",
+    "expected_statement": "tests/runner/lean/ExpectedKzgBlobToPoly.lean",
+    "native_tests": "tests/runner/test_kzg_blob_to_poly_native.py"
   },
   "kzg_fr_from_bytes_equal": {
     "proof_id": "equal",

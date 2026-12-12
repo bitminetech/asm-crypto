@@ -43,30 +43,38 @@ theorem transport_result {base : Val} {c : Invocation base} {s : Cpu} {events : 
   · intro p held away
     exact (same p held).trans (ran.output.frame p (fun hit => away (.inl hit)) (fun hit => away (.inr hit)))
 
-theorem scheduled {base : Val} (c : Invocation base) (env : c.Environment) :
+theorem scheduled {base : Val} (c : PhysicalInvocation base) (env : c.Environment) :
     ∃ out events, LinkedSchedule (family base) c.authority env 0 c.cpu events out ∧
-      events.length ≤ 512 * c.n + 22 ∧ Result c out ∧
+      events.length ≤ 512 * c.n + 22 ∧ Result c.borrowed out ∧
       ∀ e ∈ events, CallAccess (scope base c.cpu c.n) (ReportedAccess e.1 e.2.1 e.2.2) := by
-  obtain ⟨s, events, ran⟩ := serial c
+  obtain ⟨s, events, ran⟩ := serial c.borrowed
   obtain ⟨m, run, same⟩ := schedule_path c env ran.path
-  exact ⟨_, events, run, ran.bounded, transport_result ran m same, ran.path.borrowed_accesses c.permissions⟩
+  exact ⟨_, events, run, ran.bounded, transport_result ran m same, ran.path.borrowed_accesses c.borrowed.permissions⟩
+
+def PinnedNativeResult {base : Val} (c : PhysicalInvocation base) (out : Cpu) : Prop :=
+  Result c.borrowed out ∧ PinnedResult (inputVector (n := c.n) c.cpu.mem (c.cpu.regs.get .rdi)) (fun i => (readLimbs out.mem (outputAt c.borrowed i).base).value)
+
+theorem result_refines_pinned {base : Val} {c : PhysicalInvocation base} {out : Cpu}
+    (result : Result c.borrowed out) : PinnedNativeResult c out :=
+  ⟨result, pinned_result _ _ (fun i => (show Crypto.P256.ModAdd.Words from readLimbs out.mem (outputAt c.borrowed i).base).value_lt)
+    result.written⟩
 
 def specification : BorrowedNative where
   State := Cpu
   Event := Event
-  Call := Invocation
-  Environment := Invocation.Environment
+  Call := PhysicalInvocation
+  Environment := PhysicalInvocation.Environment
   Profile := fun _ => Event → Nat
   scope := fun {base} c => scope base c.cpu c.n
   accesses e := [ReportedAccess e.1 e.2.1 e.2.2]
   environmentAccess env := env.event
   permittedEnvironment env := env.permitted
-  result := Result
+  result := PinnedNativeResult
   stepBound := fun c => 512 * c.n + 22
   scheduled := fun {base} c env seen out => LinkedSchedule (family base) c.authority env 0 c.cpu seen out
   costed := fun {base} c env profile seen out cost =>
     LinkedSchedule (family base) c.authority env 0 c.cpu seen out ∧ cost = (seen.map profile).sum
-  samePublic := SamePublic
+  samePublic := fun c d => SamePublic c.borrowed d.borrowed
 
 namespace kzg_blob_to_poly
 
@@ -76,7 +84,7 @@ theorem equal : Stateless.Equal requirements := by
   refine specification.equal ?_ ?_ (fun _ _ => 1) (fun run => run.1)
   · intro base c env
     obtain ⟨out, events, ran, budget, result, allowed⟩ := scheduled c env
-    exact ⟨out, events, ran, budget, result,
+    exact ⟨out, events, ran, budget, result_refines_pinned result,
       fun item hit access member => (List.mem_singleton.mp member).symm ▸ allowed item hit⟩
   · intro base a b envA envB same profile
     obtain ⟨outA, outB, events, runA, runB⟩ := paired same envA envB

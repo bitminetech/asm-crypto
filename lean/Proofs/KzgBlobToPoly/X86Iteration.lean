@@ -18,10 +18,10 @@ open EthLib.Base.ByteOrder (toLE)
 open AES128GHASH.RV64 (octets)
 
 def outputAt {base : Val} (c : Invocation base) (i : Nat) :=
-  valueArea (c.cpu.regs.get .rdi) c.n i
+  valueArea (c.cpu.regs.get .rdx) c.n i
 
 def inputAt {base : Val} (c : Invocation base) (i : Nat) :=
-  valueArea (c.cpu.regs.get .rsi) c.n i
+  valueArea (c.cpu.regs.get .rdi) c.n i
 
 def childArea (s : Cpu) := regionSlice (stackArea s) 0 144
 
@@ -87,7 +87,7 @@ theorem iteration {base : Val} {c : Invocation base} {s : Cpu} {i : Nat}
   let h := parser_passing reached.point inside reached.resources
   obtain ⟨out, trace, child⟩ := Parser.execute h
   have prewrites := call_frame reached
-  have inputEq : digestAt (byteView (callState base s).mem) ((callState base s).regs.get .rsi) =
+  have inputEq : digestAt (byteView (callState base s).mem) ((callState base s).regs.get .rdi) =
       digestAt (byteView s.mem) (inputAt c i).base := by
     rw [reached.point.input]
     apply digest_same (value_valid c.inputValid inside) (by change 32 ≤ 32; decide)
@@ -100,7 +100,7 @@ theorem iteration {base : Val} {c : Invocation base} {s : Cpu} {i : Nat}
   have childOwned : ownedStack (callState base s) = regionSlice (stackArea c.cpu) 0 136 :=
     (split_stack reached.point).2.1
   have wordResult := child.result.value
-  change (match parse (digestAt (byteView (callState base s).mem) ((callState base s).regs.get .rsi)) with
+  change (match parse (digestAt (byteView (callState base s).mem) ((callState base s).regs.get .rdi)) with
     | some bytes => toLE 32 (readLimbs out.mem (outputRegion (callState base s)).base).value = bytes
     | none => ∀ p, (outputRegion (callState base s)).Contains p → out.mem.read p = (callState base s).mem.read p) at wordResult
   rw [inputEq, dest] at wordResult
@@ -127,7 +127,7 @@ theorem iteration {base : Val} {c : Invocation base} {s : Cpu} {i : Nat}
     exact (child.result.saved j).trans (reached.reg _ (member j))
   · have code := child.result.status
     change out.regs.get .rax = Crypto.Kzg.FrFromBytes.status (digestAt (byteView (callState base s).mem)
-      ((callState base s).regs.get .rsi)) at code
+      ((callState base s).regs.get .rdi)) at code
     rwa [inputEq] at code
   · cases good : parse (digestAt (byteView s.mem) (inputAt c i).base) with
     | some value => rw [good] at wordResult; exact wordResult

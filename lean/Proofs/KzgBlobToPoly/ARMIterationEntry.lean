@@ -17,8 +17,8 @@ structure Cursor {base : Word} (c : Invocation base) (s : State) (i : Nat) : Pro
   pc : s.pc = base + 44#64
   live : s.status = .Running
   stack : s.sp = c.cpu.sp - 96#64
-  output : s.readReg64 .x19 = c.cpu.readReg64 .x0
-  input : s.readReg64 .x20 = c.cpu.readReg64 .x1
+  output : s.readReg64 .x19 = c.cpu.readReg64 .x2
+  input : s.readReg64 .x20 = c.cpu.readReg64 .x0
   count : s.readReg64 .x21 = BitVec.ofNat 64 c.n
   index : s.readReg64 .x22 = BitVec.ofNat 64 i
 
@@ -31,8 +31,8 @@ theorem initialized {base : Word} (c : Invocation base) :
 theorem enter_path {base : Word} (c : Invocation base) :
     ∃ events, events.length = 11 ∧ LinkedExecution (imageAt base) c.cpu events (entered c.cpu) := by
   have loc : c.cpu.pc = base + BitVec.ofNat 64 0 := by simpa using c.pc
-  obtain ⟨events, replay, ran⟩ := wrapper_fragment fragments_checked.1 loc (c.loaded .wrapper) (initialized c).live
-  exact ⟨events, replay.event_count.trans (by decide +kernel), ran⟩
+  obtain ⟨events, replay, ran⟩ := wrapper_fragment fragments_checked.1 loc (c.loaded .wrapper) ((enter_effect c).symm ▸ (initialized c).live)
+  exact ⟨events, replay.event_count.trans (by decide +kernel), (enter_effect c) ▸ ran⟩
 
 theorem test_address {base : Word} {c : Invocation base} {s : State} {i : Nat}
     (point : Cursor c s i) (bound : i ≤ c.n) :
@@ -100,13 +100,13 @@ theorem prepare {base : Word} {c : Invocation base} {s : State} {i : Nat}
     rw [call_state]
     exact liveArgs
   have regs : ∀ r : Reg, (tested s).readReg64 r = s.readReg64 r := by intro r; rw [test_effect]; rfl
-  have addrOut : (callState s).readReg64 .x0 = (valueArea (c.cpu.readReg64 .x0) c.n i).base := by
+  have addrOut : (callState s).readReg64 .x1 = (valueArea (c.cpu.readReg64 .x2) c.n i).base := by
     unfold callState call
     rw [call_state, arguments_effect]
     change (tested s).readReg64 .x19 + ((tested s).readReg64 .x22 <<< 5) = _
     rw [regs, regs, point.output, point.index, index_shift]
     rfl
-  have addrIn : (callState s).readReg64 .x1 = (valueArea (c.cpu.readReg64 .x1) c.n i).base := by
+  have addrIn : (callState s).readReg64 .x0 = (valueArea (c.cpu.readReg64 .x0) c.n i).base := by
     unfold callState call
     rw [call_state, arguments_effect]
     change (tested s).readReg64 .x20 + ((tested s).readReg64 .x22 <<< 5) = _

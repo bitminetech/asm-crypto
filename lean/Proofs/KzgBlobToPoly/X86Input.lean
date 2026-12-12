@@ -30,7 +30,7 @@ theorem field_vector {n : Nat} (m : Mem) (p : Val) (i : Fin n) :
   rw [Nat.mul_comm i.val 32, BitVec.ofNat_add, BitVec.add_assoc]
 
 def inputs {base : Val} (c : Invocation base) : List ScalarBytes :=
-  List.ofFn fun i : Fin c.n => fieldElementBytes (inputVector c.cpu.mem (c.cpu.regs.get .rsi)) i
+  List.ofFn fun i : Fin c.n => fieldElementBytes (inputVector c.cpu.mem (c.cpu.regs.get .rdi)) i
 
 theorem inputs_length {base : Val} (c : Invocation base) : (inputs c).length = c.n :=
   List.length_ofFn

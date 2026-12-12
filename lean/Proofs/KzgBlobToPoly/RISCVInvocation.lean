@@ -38,29 +38,36 @@ def Image.bytes : Image → List (Array UInt8)
 def imageArea (base : Addr) (i : Image) : Region := ⟨i.address base, byteLength i.bytes + 2⟩
 def stackArea (s : CPU) : Region := ⟨s.reg 2#5 - 336#64, 336⟩
 def savedArea (s : CPU) : Region := ⟨s.reg 2#5 - 112#64, 112⟩
-def inputArea (s : CPU) (n : Nat) : Region := valuesArea (s.reg 11#5) n
-def outputArea (s : CPU) (n : Nat) : Region := valuesArea (s.reg 10#5) n
+def inputArea (s : CPU) (n : Nat) : Region := valuesArea (s.reg 10#5) n
+def outputArea (s : CPU) (n : Nat) : Region := valuesArea (s.reg 12#5) n
+
+def countArea (s : CPU) : Region := ⟨s.reg 11#5, 8⟩
+
+def countWord (s : CPU) : Addr := s.mem.read64 (countArea s).base
 
 def poolArea (base : Addr) := Child.constantRegion (parserBase base)
 def radixArea (base : Addr) := Child.radixRegion (parserBase base)
 
 def scope (base : Addr) (s : CPU) (n : Nat) : BorrowScope where
   shared p := (∃ i, (imageArea base i).Contains p) ∨ (poolArea base).Contains p ∨
-    (radixArea base).Contains p ∨ (inputArea s n).Contains p
+    (radixArea base).Contains p ∨ (inputArea s n).Contains p ∨ (countArea s).Contains p
   exclusive p := (stackArea s).Contains p ∨ (outputArea s n).Contains p
 
 structure Invocation (base : Addr) where
   cpu : CPU
   n : Nat
   pc : cpu.pc = base
-  count : cpu.reg 12#5 = BitVec.ofNat 64 n
+  count : countWord cpu = BitVec.ofNat 64 n
+  countAlign : (countArea cpu).base.toNat % 8 = 0
+  countValid : (countArea cpu).Valid
+  countRead : ∀ p, (countArea cpu).Contains p → cpu.mem.canRead p 1 = true
   images : ∀ i : Image, loaded i.bytes (i.address base) cpu
   imageValid : ∀ i : Image, (imageArea base i).Valid
   executable : ∀ i : Image, cpu.mem.canExec (i.address base) (imageArea base i).bytes = true
   codeAlign : ∀ i : Image, (i.address base).toNat % 2 = 0
   stackAlign : (cpu.reg 2#5).toNat % 16 = 0
   returnAlign : (cpu.reg 1#5).toNat % 2 = 0
-  outputAlign : (cpu.reg 10#5).toNat % 8 = 0
+  outputAlign : (cpu.reg 12#5).toNat % 8 = 0
   poolAlign : (poolArea base).base.toNat % 8 = 0
   radixAlign : (radixArea base).base.toNat % 8 = 0
   stackRoom : 336 ≤ (cpu.reg 2#5).toNat
@@ -79,7 +86,6 @@ structure Invocation (base : Addr) where
   radix : (readLimbs cpu.mem (radixArea base).base).value = radixSquared
   constants : readLimbs cpu.mem (poolArea base).base = modulusWords
   inverse : cpu.mem.read64 ((poolArea base).base + 32#64) = BitVec.ofNat 64 Crypto.Kzg.FrMul.negInverse
-  permissions : ScopedPermissions (scope base cpu n) cpu.mem
 
 structure Invocation.Environment {base : Addr} (c : Invocation base) where
   schedule : MemorySchedule (scope base c.cpu c.n).protected

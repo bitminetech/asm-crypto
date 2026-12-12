@@ -104,13 +104,13 @@ theorem resume {base : Addr} {c : Invocation base} {before s : CPU} {i : Nat}
     change ((s.advance 2).put 20#5 (s.reg 20#5 + 1#64)).reg 2#5 = _
     simpa (config := {decide := true}) only [reg_put, reg_advance, if_false] using step.stack.trans point.stack
   · rw [nextState, next_effect, continued]
-    change ((s.advance 2).put 20#5 (s.reg 20#5 + 1#64)).reg 9#5 = _
+    change ((s.advance 2).put 20#5 (s.reg 20#5 + 1#64)).reg 19#5 = _
     simpa (config := {decide := true}) only [reg_put, reg_advance, if_false] using step.output.trans point.output
   · rw [nextState, next_effect, continued]
     change ((s.advance 2).put 20#5 (s.reg 20#5 + 1#64)).reg 18#5 = _
     simpa (config := {decide := true}) only [reg_put, reg_advance, if_false] using step.input.trans point.input
   · rw [nextState, next_effect, continued]
-    change ((s.advance 2).put 20#5 (s.reg 20#5 + 1#64)).reg 19#5 = _
+    change ((s.advance 2).put 20#5 (s.reg 20#5 + 1#64)).reg 9#5 = _
     simpa (config := {decide := true}) only [reg_put, reg_advance, if_false] using step.count.trans point.count
   · rw [nextState, next_effect, continued]
     change ((s.advance 2).put 20#5 (s.reg 20#5 + 1#64)).reg 20#5 = _

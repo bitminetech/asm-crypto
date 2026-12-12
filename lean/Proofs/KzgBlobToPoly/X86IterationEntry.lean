@@ -13,15 +13,15 @@ structure Cursor {base : Val} (c : Invocation base) (s : Cpu) (i : Nat) : Prop w
   pc : s.rip = base + 26#64
   live : s.ms = none
   stack : s.regs.get .rsp = c.cpu.regs.get .rsp - 56#64
-  output : s.regs.get .rbx = c.cpu.regs.get .rdi
-  input : s.regs.get .rbp = c.cpu.regs.get .rsi
+  output : s.regs.get .rbx = c.cpu.regs.get .rdx
+  input : s.regs.get .rbp = c.cpu.regs.get .rdi
   count : s.regs.get .r12 = BitVec.ofNat 64 c.n
   index : s.regs.get .r13 = BitVec.ofNat 64 i
 
 theorem initialized {base : Val} (c : Invocation base) : Cursor c (entered c.cpu) 0 := by
   have fields := enter_fields c.cpu c.live
   exact ⟨fields.rip.trans (congrArg (· + 26#64) c.pc), fields.live.trans c.live, fields.stack,
-    fields.output, fields.input, fields.count.trans c.count, fields.index⟩
+    fields.output, fields.input, fields.count.trans ((count_stable c).trans c.count), fields.index⟩
 
 def callState (base : Val) (s : Cpu) := enteredChild base (arguments (tested s))
 
@@ -66,11 +66,11 @@ theorem prepare {base : Val} {c : Invocation base} {s : Cpu} {i : Nat}
     simp only [callState, enteredChild, Regs.get_set_same, sp, BitVec.sub_sub]
     rfl
   refine ⟨⟨rfl, args.2.2.2, addr, ?_, ?_, ?_⟩, ran, res.advance ran, ?_, ?_⟩
-  · simp only [callState, enteredChild, Regs.get_set_ne _ _ _ _ (by decide : .rsp ≠ .rdi)]
+  · simp only [callState, enteredChild, Regs.get_set_ne _ _ _ _ (by decide : .rsp ≠ .rsi)]
     rw [args.1, fields.2.1]
     simp [Regs.get_set_ne, cursor.output, cursor.index, shift_offset]
     rfl
-  · simp only [callState, enteredChild, Regs.get_set_ne _ _ _ _ (by decide : .rsp ≠ .rsi)]
+  · simp only [callState, enteredChild, Regs.get_set_ne _ _ _ _ (by decide : .rsp ≠ .rdi)]
     rw [args.1, fields.2.1]
     simp [cursor.input, cursor.index, shift_offset]
     exact BitVec.add_comm _ _

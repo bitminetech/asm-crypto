@@ -107,4 +107,33 @@ theorem reference_outcome {count : Nat} (input : Vector UInt8 (count * BYTES_PER
   congr 1
   simpa only [Nat.zero_add] using list_parser count (fieldElementBytes input) 0
 
+/-- The pinned parser determines both the complete result and the first bad index.
+The accepted prefix is stored as canonical Montgomery words. -/
+structure PinnedResult {n : Nat}
+    (input : Vector UInt8 (n * BYTES_PER_FIELD_ELEMENT)) (word : Nat → Nat) : Prop where
+  outcome : reference input =
+    (prefixOutcome 0 (List.ofFn fun i => fieldElementBytes input i)).map List.toArray
+  montgomery : let fields := List.ofFn fun i => fieldElementBytes input i
+    ∀ i < (writtenPrefix fields).length, ∃ raw field,
+      fields[i]? = some raw ∧ bytesToBlsField raw = .ok field ∧
+      word i = Crypto.Kzg.FrInverse.encodeValue field ∧ word i < Crypto.Kzg.FrSub.modulus ∧
+      Crypto.Kzg.FrInverse.decodeValue (word i) = field
+
+theorem pinned_result {n : Nat}
+    (input : Vector UInt8 (n * BYTES_PER_FIELD_ELEMENT)) (word : Nat → Nat)
+    (fits : ∀ i, word i < 2 ^ 256)
+    (written : let fields := List.ofFn fun i => fieldElementBytes input i
+      ∀ i < (writtenPrefix fields).length,
+        some (EthLib.Base.ByteOrder.toLE 32 (word i)) = (writtenPrefix fields)[i]?) :
+    PinnedResult input word := by
+  refine ⟨reference_outcome input, ?_⟩
+  intro fields i inside
+  obtain ⟨raw, atInput, parsed⟩ := prefix_accepted fields i inside
+  have verified := (field_parser raw).trans (parsed.trans (written i inside).symm)
+  cases decoded : bytesToBlsField raw with
+  | error err => simp [decoded, Except.map, Except.toOption] at verified
+  | ok field =>
+    simp only [decoded, Except.map, Except.toOption, Option.some.injEq] at verified
+    exact ⟨raw, field, atInput, decoded, montgomery_word _ _ (fits i) verified.symm⟩
+
 end Crypto.Kzg.BlobToPoly

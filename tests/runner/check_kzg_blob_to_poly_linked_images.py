@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_kzg_fr_from_bytes_linked_images as parser
 import check_kzg_fr_inverse_linked_images as pow_images
 import check_kzg_fr_mul_linked_images as mul
-from check_arm64_artifacts import archive_object, require
+from check_arm64_artifacts import require
 from check_kzg_roots_of_unity_linked_images import local_addresses
 from check_kzg_bit_reversal_linked_images import RELOC_FIELDS, encode_displacement
 from check_x25519_add_linked_images import archive_binding, object_text
@@ -20,6 +20,8 @@ from check_x25519_add_linked_images import archive_binding, object_text
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "lean/Models/KzgBlobToPolyImage.lean"
 ENTRY = "crypto_kzg_blob_to_poly"
+RV_OBJECT_RETURN_FETCH_SUFFIX = bytes.fromhex("0100")
+RV_RETURN_FETCH_SUFFIX = bytes.fromhex("1300")
 LAYOUT = {
     "arm64": ("arm64", 0x6c, 0x3c),
     "x86_64": ("x86", 0x51, 0x2d),
@@ -66,7 +68,9 @@ def object_provenance(obj, os_name, isa, code, nm, objdump):
     relocs = mul.relocs_at(obj, start, raw_size, section, objdump)
     if isa == "riscv64":
         rv_provenance(obj, start, original, code, call, relocs, nm)
-        return
+        suffix = text[start + raw_size:start + raw_size + 2]
+        require(suffix == RV_OBJECT_RETURN_FETCH_SUFFIX, f"{obj}: unexpected compressed-return fetch suffix")
+        return suffix.hex()
     kind = {("windows", "arm64"): "IMAGE_REL_ARM64_BRANCH26",
             ("windows", "x86_64"): "IMAGE_REL_AMD64_REL32",
             ("macos", "x86_64"): "X86_64_RELOC_BRANCH"}.get((os_name, isa))
@@ -110,32 +114,45 @@ def image_source(models):
     return "\n".join(lines + ["", "end Crypto.Kzg.BlobToPoly", ""])
 
 
+def return_fetch_suffix(path, nm, size):
+    start = pow_images.find_local(path, ENTRY, nm, size)
+    suffix = parser.fr.elf_executable_bytes(path, start + size, 2)
+    require(suffix == RV_RETURN_FETCH_SUFFIX, f"{path}: unexpected compressed-return fetch suffix")
+    return suffix.hex()
+
+
 def verify(build, root, nm, objdump, lld, lld_link, ld64):
     child, parser_models, mul_models = parser.verify(build, nm, objdump, lld, lld_link, ld64)
     require((root / parser.IMAGE).read_text() == parser.image_source(parser_models), "checked Fr parser model differs")
     models, receipts = {}, {}
     with TemporaryDirectory(prefix="blob-to-poly-links-") as directory:
         for platform in child:
-            os_name, isa = platform.split("-", 1)
-            folder = build / platform
-            archive, obj = folder / "libasm-crypto.a", folder / parser.MEMBER
+            os_name, isa = platform.removesuffix("-sha").split("-", 1)
+            variant = "-sha" if platform.endswith("-sha") else ""
+            folder = build / f"{os_name}-{isa}"
+            member = "bls12381x.o" if isa == "x86_64" and variant else parser.MEMBER
+            archive, obj = folder / f"libasm-crypto{variant}.a", folder / member
             source, object_bytes = archive.read_bytes(), obj.read_bytes()
-            require(archive_object(source, parser.MEMBER) == object_bytes, f"{platform}: wrong archive member")
             public = ("_" if os_name == "macos" else "") + parser.PUBLIC
-            entry = archive_binding(os_name, source, object_bytes, public.encode(), parser.MEMBER)
+            entry = archive_binding(os_name, source, object_bytes, public.encode(), member)
             tool = {"linux": lld, "windows": lld_link, "macos": ld64}[os_name]
             probe = Path(directory) / platform
             subprocess.run(pow_images.link_command(tool, os_name, isa, public, probe, archive), check=True)
             code, model = linked(probe, os_name, isa, nm, objdump, parser_models[isa], mul_models[isa])
-            object_provenance(obj, os_name, isa, code, nm, objdump)
+            object_suffix = object_provenance(obj, os_name, isa, code, nm, objdump)
             require(models.setdefault(isa, model) == model, f"{platform}: wrapper differs within ISA")
             receipt = {"archive_member_entry": entry, "archive_sha256": parser.digest(source),
                        "object_sha256": parser.digest(object_bytes), "relink_sha256": parser.digest(probe.read_bytes()),
                        "instruction_sha256": parser.digest(code), "callee_receipt": child[platform]}
+            if isa == "riscv64":
+                receipt["object_return_fetch_suffix"] = object_suffix
+                receipt["relink_return_fetch_suffix"] = return_fetch_suffix(probe, nm, len(code))
             if os_name != "macos":
-                runner = folder / ("runner.exe" if os_name == "windows" else "runner")
+                runner = folder / f"runner{variant}{'.exe' if os_name == 'windows' else ''}"
                 require(linked(runner, os_name, isa, nm, objdump, parser_models[isa], mul_models[isa])[1] == model,
                         f"{platform}: shipped runner differs from checked image")
+                if isa == "riscv64":
+                    receipt["runner_return_fetch_suffix"] = return_fetch_suffix(runner, nm, len(code))
                 receipt["runner_sha256"] = parser.digest(runner.read_bytes())
             receipts[platform] = receipt
     return receipts, models

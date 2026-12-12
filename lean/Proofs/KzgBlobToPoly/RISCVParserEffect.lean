@@ -17,7 +17,7 @@ theorem digest_view (region : BorrowScope) (m : Arm64.Memory) (p : Addr) :
     digestAt (restrictMem region m) p = digestAt m p := by
   simp only [digestAt, AES128GHASH.RV64.octets, restricted_read8]
 
-private theorem cells_view_exclusive (sc : BorrowScope) (mem : Arm64.Memory) (p : Addr)
+theorem cells_view_exclusive (sc : BorrowScope) (mem : Arm64.Memory) (p : Addr)
     (held : sc.exclusive p) : (restrictMem sc mem).cells p = mem.cells p := by
   have inScope : sc.protected p := .inr held
   unfold restrictMem restrictPerm
@@ -31,8 +31,8 @@ private theorem cells_view_exclusive (sc : BorrowScope) (mem : Arm64.Memory) (p 
     | some flags => cases flags; rfl
 
 structure Effect (s out : CPU) : Prop where
-  status : out.reg 10#5 = status (digestAt s.mem (s.reg 11#5))
-  bytes : match parse (digestAt s.mem (s.reg 11#5)) with
+  status : out.reg 10#5 = status (digestAt s.mem (s.reg 10#5))
+  bytes : match parse (digestAt s.mem (s.reg 10#5)) with
     | some expected => encode (readLimbs out.mem (outputRegion s).base) = expected
     | none => ∀ p, (outputRegion s).Contains p → out.mem.cells p = s.mem.cells p
   returned : out.pc = s.reg 1#5
@@ -43,12 +43,13 @@ structure Effect (s out : CPU) : Prop where
     out.mem.cells p = s.mem.cells p
 
 set_option maxRecDepth 16000 in
+set_option maxHeartbeats 2500000 in
 theorem Execution.effect {base : Addr} {s out : CPU} {events : List (List Access)}
     {h : Passing (parserBase base) s} (run : Execution h events out) : Effect s out := by
   let region := childScope (parserBase base) s
   have result := run.result
   have memory := result.bytes
-  change (match parse (digestAt (restrictMem region s.mem) (s.reg 11#5)) with
+  change (match parse (digestAt (restrictMem region s.mem) (s.reg 10#5)) with
     | some expected =>
       encode (readLimbs (restrictMem region out.mem) (outputRegion s).base) = expected
     | none => ∀ p, (outputRegion s).Contains p →
@@ -56,9 +57,9 @@ theorem Execution.effect {base : Addr} {s out : CPU} {events : List (List Access
   rw [digest_view] at memory
   refine ⟨?_, ?_, result.pc, result.sp, result.calleeSaved, result.fixed, ?_⟩
   · have supplied := result.status
-    change out.reg 10#5 = status (digestAt (restrictMem region s.mem) (s.reg 11#5)) at supplied
+    change out.reg 10#5 = status (digestAt (restrictMem region s.mem) (s.reg 10#5)) at supplied
     rwa [digest_view] at supplied
-  · cases parsed : parse (digestAt s.mem (s.reg 11#5)) with
+  · cases parsed : parse (digestAt s.mem (s.reg 10#5)) with
     | some expected =>
       rw [parsed, read_limbs_view] at memory
       exact memory

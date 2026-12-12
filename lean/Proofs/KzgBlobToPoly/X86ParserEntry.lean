@@ -17,8 +17,8 @@ structure AtParser {base : Val} (c : Invocation base) (s : Cpu) (i : Nat) : Prop
   pc : s.rip = parserBase base
   live : s.ms = none
   stack : s.regs.get .rsp = c.cpu.regs.get .rsp - 64#64
-  output : s.regs.get .rdi = (valueArea (c.cpu.regs.get .rdi) c.n i).base
-  input : s.regs.get .rsi = (valueArea (c.cpu.regs.get .rsi) c.n i).base
+  output : s.regs.get .rsi = (valueArea (c.cpu.regs.get .rdx) c.n i).base
+  input : s.regs.get .rdi = (valueArea (c.cpu.regs.get .rdi) c.n i).base
   link : s.mem.readSize .q (s.regs.get .rsp) = base + 50#64
 
 structure ParserResources {base : Val} (c : Invocation base) (s : Cpu) : Prop where
@@ -93,12 +93,12 @@ def parser_passing {base : Val} {c : Invocation base} {s : Cpu} {i : Nat}
   have radix : Child.radixRegion (parserBase base) ∈ fixedRegions base c.cpu := by simp [fixedRegions]
   obtain ⟨frame, own, link⟩ := split_stack point
   have childOut : Crypto.Kzg.FrFromBytes.X86_64.outputRegion s =
-      valueArea (c.cpu.regs.get .rdi) c.n i := by
+      valueArea (c.cpu.regs.get .rdx) c.n i := by
     unfold Crypto.Kzg.FrFromBytes.X86_64.outputRegion
     rw [point.output]
     rfl
   have childIn : Crypto.Kzg.FrFromBytes.X86_64.inputRegion s =
-      valueArea (c.cpu.regs.get .rsi) c.n i := by
+      valueArea (c.cpu.regs.get .rdi) c.n i := by
     unfold Crypto.Kzg.FrFromBytes.X86_64.inputRegion
     rw [point.input]
     rfl

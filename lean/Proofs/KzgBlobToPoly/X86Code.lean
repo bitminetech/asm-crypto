@@ -12,19 +12,21 @@ open Crypto.Poly1305.X86_64 (move)
 
 def parserBase (base : Val) := base + BitVec.ofInt 64 x86ParserDelta
 
+def countLoad : Instr := ⟨.mov .q (.reg .r12) (.mem {base := some .rsi}), 3⟩
+
 def enter : List Instr :=
   (saveSlots.map fun (reg, len) => ⟨.push .q (.reg reg), len⟩) ++
-    [⟨.bin .sub .q (.reg .rsp) (.imm 8), 4⟩, move .rbx .rdi, move .rbp .rsi, move .r12 .rdx,
+    [⟨.bin .sub .q (.reg .rsp) (.imm 8), 4⟩, move .rbx .rdx, move .rbp .rdi, countLoad,
      ⟨.bin .xor .d (.reg .r13) (.reg .r13), 3⟩]
 
 def testIndex : List Instr := [⟨.bin .cmp .q (.reg .r13) (.reg .r12), 3⟩, ⟨.jcc .ae 30#64, 2⟩]
 
-def scaleIndex : Instr := ⟨.shift .shl .q (.reg .rsi) (.imm8 5), 4⟩
+def scaleIndex : Instr := ⟨.shift .shl .q (.reg .rdi) (.imm8 5), 4⟩
 
 def operands : List Instr :=
-  [move .rsi .r13, scaleIndex,
-   ⟨.lea .q .rdi {base := some .rbx, index := some .rsi}, 4⟩,
-   ⟨.bin .add .q (.reg .rsi) (.reg .rbp), 3⟩]
+  [move .rdi .r13, scaleIndex,
+   ⟨.lea .q .rsi {base := some .rbx, index := some .rdi}, 4⟩,
+   ⟨.bin .add .q (.reg .rdi) (.reg .rbp), 3⟩]
 
 def call : Instr := ⟨.call (.rel (BitVec.ofInt 64 (x86ParserDelta - (x86ParserCall + 5)))), 5⟩
 

@@ -1,6 +1,5 @@
 import Proofs.KzgBlobToPoly.X86Loop
-import Proofs.KzgFrInverse.X86ReturnProof
-import Proofs.KzgFrInverse.X86Return
+import Proofs.KzgBlobToPoly.X86Epilogue
 
 set_option autoImplicit false
 
@@ -11,7 +10,7 @@ open Crypto.X86_64 (Event platformState savedReg)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.HMACSHA256.X86_64 (savedBase savedOffset frame_saved_word HmacRoutine)
-open Crypto.Kzg.FrInverse.X86_64 (execute_return return_grants region_data)
+open Crypto.Kzg.FrPow.X86_64 (region_data)
 open Crypto.Kzg.FrMul.X86_64 (DataPermitted)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 

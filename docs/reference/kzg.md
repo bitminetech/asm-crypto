@@ -1359,33 +1359,38 @@ Reads count field elements of 32 big-endian bytes (`bytesToBlsFields`, `blobToPo
 ### Signature
 
 ```
-crypto_kzg_blob_to_poly(poly, bytes, count) -> status
+crypto_kzg_blob_to_poly(bytes, count, poly) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `poly` | output | count `FrElement` values |
 | `bytes` | input | count `KzgFieldElement` values |
-| `count` | input | u64 in a register |
+| `count` | input | aligned 8-byte little-endian unsigned count |
+| `poly` | output | count `FrElement` values |
 
 ### Returns
 
-- `CRYPTO_OK`: `poly` holds the values.
-- `CRYPTO_INVALID_ENCODING`: a value is r or more. Earlier decoded values are written. The failing slot and all following slots stay unchanged.
+- `CRYPTO_OK` (0). `poly` holds the values.
+- `CRYPTO_INVALID_ENCODING` (10). A value is r or more. Earlier decoded values are written. The failing slot and all following slots stay unchanged.
 
 ### Caller must
 
-- Lend disjoint arrays of `32 * count` bytes. The encodings in `bytes` are public. The caller discards the output after a failure.
+- Lend a readable, 8-byte aligned count word for every call.
+- Lend a readable input extent and writable output extent of `32 * count` bytes each. Both extents fit in the address space, and the output base is 8-byte aligned.
+- Keep the output extent disjoint from the input array, count word, executable images, constants and callee stack. Keep the stack disjoint from the other loans.
+- Treat the count, input encodings and addresses as public.
 
 ### Function does
 
-- Reads each one with `crypto_kzg_fr_from_bytes`, in order, and stops at the first that is r or more.
+- Reads the count word once.
+- Decodes the input encodings in order with `crypto_kzg_fr_from_bytes`, stopping at the first encoding at least as large as the scalar modulus.
+- Writes each decoded scalar in canonical Montgomery form.
 
 ### Function never
 
-- Writes more than `poly` and its own stack.
+- Writes outside the accepted prefix of `poly` and its transitive stack, or changes the count word or input array.
 - Makes an OS call.
 - Accesses either array when `count` is zero.
 
@@ -1393,17 +1398,19 @@ crypto_kzg_blob_to_poly(poly, bytes, count) -> status
 
 - Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
 - Peak transitive writable stack: 200 bytes on x86-64, plus the shared incoming return slot, 224 bytes on ARM64, and 336 bytes on RV64.
+- Instruction bounds for count `n` are `276*n + 21` on ARM64, `512*n + 22` on x86-64, and `2048*n + 36` on RV64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `crypto_kzg_blob_to_poly`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `poly`, `bytes`, `count`.
+- Argument order: `bytes`, `count`, `poly`.
+- The ABI passes the count address in `x1` on ARM64, `rsi` on x86-64 and `a1` on RV64. Status returns in `x0`, `rax` and `a0`, respectively.
 
 ### Reference
 
-- [EthLib reference adapter](../../lean/Reference/KzgBlobToPoly.lean).
+- The reference uses `EthLib.Cryptography.Kzg.bytesToBlsFields` from `ethereum/EthLib` at revision `784bccaf1632af158cbe8fd7c056137cfd6c47b8`. The proof connects the first invalid index and every accepted canonical Montgomery output to that parser. [Lean reference adapter](../../lean/Reference/KzgBlobToPoly.lean)
 
 ### Proofs
 

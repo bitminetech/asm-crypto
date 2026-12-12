@@ -120,7 +120,6 @@ noncomputable def projected {base : Addr} {cpu : CPU} (h : Passing base cpu) : C
   radix := by change (readLimbs (restrictMem _ cpu.mem) _).value = _; rw [read_limbs_view]; exact h.radix
   constants := by change readLimbs (restrictMem _ cpu.mem) _ = _; rw [read_limbs_view]; exact h.constants
   inverse := by change (restrictMem _ cpu.mem).read64 _ = _; rw [restricted_read64]; exact h.inverse
-  permissionScope := restricted_scope _ _
 
 open Crypto.Kzg.FrFromBytes.RISCV64 (stepBound rejectProgram)
 

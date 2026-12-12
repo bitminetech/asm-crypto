@@ -38,7 +38,7 @@ structure LoopResult {base : Word} (c : Invocation base) (s out : State) (i : Na
     (events : List InstructionObservation) : Prop where
   path : LinkedExecution (imageAt base) s events out
   exit : ExitPoint c out
-  budget : events.length ≤ 264 * (c.n - i) + 3
+  budget : events.length ≤ 276 * (c.n - i) + 3
   status : out.readReg64 .x0 = BlobToPoly.status (inputs c)
   output : Progress c out (outputs c).length
   platform : RegisterFrame platformRegisters s out

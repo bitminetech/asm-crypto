@@ -1,7 +1,6 @@
 import Proofs.KzgBlobToPoly.X86Finish
 import Proofs.X25519Mul.X86Public
 import Proofs.KzgFrFromBytes.X86Trace
-import Proofs.KzgFrInverse.X86ReturnProof
 
 set_option autoImplicit false
 
@@ -59,7 +58,7 @@ theorem arguments_public {s t : Cpu} (pc : s.rip = t.rip) (liveS : s.ms = none) 
     argumentEvents s = argumentEvents t := by
   have one (u : Cpu) (live : u.ms = none) :
       (moved u).rip = u.rip + 3#64 ∧ (moved u).ms = none :=
-    ⟨congrArg Cpu.rip (move_effect u .rsi .r13 live), (congrArg Cpu.ms (move_effect u .rsi .r13 live)).trans live⟩
+    ⟨congrArg Cpu.rip (move_effect u .rdi .r13 live), (congrArg Cpu.ms (move_effect u .rdi .r13 live)).trans live⟩
   have first := one s liveS
   have second := one t liveT
   let a := step scaleIndex (moved s)
@@ -74,10 +73,10 @@ theorem arguments_public {s t : Cpu} (pc : s.rip = t.rip) (liveS : s.ms = none) 
     intro i member u
     simp only [argumentTail, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl <;> rfl
-  change ([(s.rip, move .rsi .r13, [])] ++ [((moved s).rip, scaleIndex, [])]) ++
+  change ([(s.rip, move .rdi .r13, [])] ++ [((moved s).rip, scaleIndex, [])]) ++
       wrapperEvents argumentTail a = _
   rw [show argumentEvents t =
-    ([(t.rip, move .rsi .r13, [])] ++ [((moved t).rip, scaleIndex, [])]) ++
+    ([(t.rip, move .rdi .r13, [])] ++ [((moved t).rip, scaleIndex, [])]) ++
       wrapperEvents argumentTail b from rfl, pc, first.1, second.1, pc, tail]
 
 open Crypto.X86_64 (byteView)
@@ -85,8 +84,9 @@ open Crypto.Kzg.FrFromDigest (digestAt)
 
 structure SamePublic {base : Val} (c d : Invocation base) : Prop where
   stack : c.cpu.regs.get .rsp = d.cpu.regs.get .rsp
-  output : c.cpu.regs.get .rdi = d.cpu.regs.get .rdi
-  input : c.cpu.regs.get .rsi = d.cpu.regs.get .rsi
+  output : c.cpu.regs.get .rdx = d.cpu.regs.get .rdx
+  input : c.cpu.regs.get .rdi = d.cpu.regs.get .rdi
+  countPointer : c.cpu.regs.get .rsi = d.cpu.regs.get .rsi
   count : c.n = d.n
   link : c.cpu.mem.readSize .q (c.cpu.regs.get .rsp) = d.cpu.mem.readSize .q (d.cpu.regs.get .rsp)
   encodings : inputs c = inputs d
@@ -143,14 +143,14 @@ theorem Iteration.matched {base : Val} {c d : Invocation base} {s t a b : Cpu} {
   have y := prepare right far progressB.resources
   obtain ⟨h, childLeft, traceA, eqLeft⟩ := one.observation
   obtain ⟨k, childRight, traceB, eqRight⟩ := two.observation
-  have inputC : digestAt (byteView (callState base s).mem) ((callState base s).regs.get .rsi) =
+  have inputC : digestAt (byteView (callState base s).mem) ((callState base s).regs.get .rdi) =
       digestAt (byteView c.cpu.mem) (inputAt c i).base := by
     rw [x.point.input]
     apply digest_same (value_valid c.inputValid inside) (by change 32 ≤ 32; decide)
     intro p hit
     have fixed := value_inside c.inputValid inside p hit
     exact (x.path.keeps_unwritable p (c.input_unwritable p fixed)).trans (progressA.keptInput p fixed)
-  have inputD : digestAt (byteView (callState base t).mem) ((callState base t).regs.get .rsi) =
+  have inputD : digestAt (byteView (callState base t).mem) ((callState base t).regs.get .rdi) =
       digestAt (byteView d.cpu.mem) (inputAt d i).base := by
     rw [y.point.input]
     apply digest_same (value_valid d.inputValid far) (by change 32 ≤ 32; decide)
@@ -160,10 +160,10 @@ theorem Iteration.matched {base : Val} {c d : Invocation base} {s t a b : Cpu} {
   have paired : Crypto.Kzg.FrFromBytes.X86_64.SamePublic (Parser.projected h) (Parser.projected k) := by
     refine ⟨x.point.stack.trans ((congrArg (· - 64#64) same.stack).trans y.point.stack.symm), ?_, ?_,
       x.point.link.trans y.point.link.symm, ?_⟩
-    · change (callState base s).regs.get .rsi = (callState base t).regs.get .rsi
+    · change (callState base s).regs.get .rdi = (callState base t).regs.get .rdi
       rw [x.point.input, y.point.input]
       exact congrArg (· + BitVec.ofNat 64 (32 * i)) same.input
-    · change (callState base s).regs.get .rdi = (callState base t).regs.get .rdi
+    · change (callState base s).regs.get .rsi = (callState base t).regs.get .rsi
       rw [x.point.output, y.point.output]
       exact congrArg (· + BitVec.ofNat 64 (32 * i)) same.output
     · have agreed := Option.some.inj ((inputs_lookup c inside).symm.trans
@@ -227,26 +227,50 @@ private theorem push_public (slots : List (GPR × Nat)) {s t : Cpu} (liveS : s.m
     exact congrArg₂ List.cons head (ih liveS liveT (by simp only [saveRegister, pc])
       (by simp only [saveRegister, Regs.get_set_same, stack]))
 
+private theorem entry_tail_public {s t : Cpu} (left : s.ms = none) (right : t.ms = none)
+    (pc : s.rip = t.rip) (ptr : s.regs.get .rsi = t.regs.get .rsi) :
+    publicEvents [move .rbx .rdx, move .rbp .rdi, countLoad, indexZero] s =
+      publicEvents [move .rbx .rdx, move .rbp .rdi, countLoad, indexZero] t := by
+  have one (u : Cpu) (live : u.ms = none) :
+      publicEvents [move .rbx .rdx, move .rbp .rdi, countLoad, indexZero] u =
+        [(u.rip, move .rbx .rdx, []), (u.rip + 3#64, move .rbp .rdi, []),
+          (u.rip + 6#64, countLoad, [⟨false, u.regs.get .rsi, 8⟩]),
+          (u.rip + 9#64, indexZero, [])] := by
+    have moves := entry_moves u live
+    change step countLoad (step (move .rbp .rdi) (step (move .rbx .rdx) u)) = cursors u at moves
+    simp only [publicEvents, moves]
+    rw [move_effect u .rbx .rdx live, move_effect _ .rbp .rdi (by exact live)]
+    simp (config := {decide := true}) [countLoad, cursors, indexZero, move,
+      Crypto.Poly1305.X86_64.localAccesses, Crypto.HMACSHA256.X86_64.localAccesses,
+      Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, Ea.addr, Ea.offset, BitVec.add_assoc]
+  rw [one s left, one t right, pc, ptr]
+
+set_option maxHeartbeats 2000000 in
 theorem entry_matched {base : Val} {c d : Invocation base} (same : SamePublic c d) :
     wrapperEvents enter c.cpu = wrapperEvents enter d.cpu := by
   let body := saveSlots.map pushInstruction ++ [reserveInstruction]
-  let tail := [move .rbx .rdi, move .rbp .rsi, move .r12 .rdx, indexZero]
+  let tail := [move .rbx .rdx, move .rbp .rdi, countLoad, indexZero]
   have shape : enter = body ++ tail := rfl
+  have frame (u : Cpu) (active : u.ms = none) : execute body u = reservedState u := by
+    have pushed := Crypto.HMACSHA256.X86_64.run_save_registers saveSlots u active
+    change execute (saveSlots.map pushInstruction) u = _ at pushed
+    rw [show body = saveSlots.map pushInstruction ++ [reserveInstruction] from rfl, execute_append, pushed]
+    change step reserveInstruction _ = _
+    rw [reserveInstruction, step_sub_reg_imm _ _ _ (by exact active), Value.writeView_q, Value.trunc_q]
+    simp [Cpu.getReg, Flags.subResult, reservedState, Value.trunc_q]
   have bound : body.all (fun i => Crypto.Poly1305.X86_64.operationChecked i.op && Crypto.X86_64.linear i) = true := by decide +kernel
-  have atEnd (u : Cpu) (active : u.ms = none) : (execute tail (execute body u)).ms = none := by
-    rw [← execute_append, ← shape, enter_effect _ active, (enter_fields u active).live]
+  have live (u : Cpu) (active : u.ms = none) : (execute body u).ms = none := by
+    rw [frame u active]
     exact active
-  have live (u : Cpu) (active : u.ms = none) : (execute body u).ms = none :=
-    Crypto.Poly1305.X86_64.execute_live_before tail _ (atEnd u active)
   have pc : c.cpu.rip = d.cpu.rip := c.pc.trans d.pc.symm
   have samePC : (execute body c.cpu).rip = (execute body d.cpu).rip := by
     rw [linear_address c.cpu body bound (live c.cpu c.live),
       linear_address d.cpu body bound (live d.cpu d.live), pc]
-  have tailPublic : publicEvents tail (execute body c.cpu) = publicEvents tail (execute body d.cpu) := by
-    apply pure_observe _ (by decide +kernel) samePC (atEnd _ c.live) (atEnd _ d.live)
-    intro i hit u
-    simp only [tail, List.mem_cons, List.not_mem_nil, or_false] at hit
-    rcases hit with rfl | rfl | rfl | rfl <;> rfl
+  have pointer : (execute body c.cpu).regs.get .rsi = (execute body d.cpu).regs.get .rsi := by
+    rw [frame c.cpu c.live, frame d.cpu d.live, reserved_arg _ _ (by decide), reserved_arg _ _ (by decide)]
+    exact same.countPointer
+  have tailPublic : publicEvents tail (execute body c.cpu) = publicEvents tail (execute body d.cpu) :=
+    entry_tail_public (live c.cpu c.live) (live d.cpu d.live) samePC pointer
   rw [scalar_events enter c.cpu (by decide +kernel), scalar_events enter d.cpu (by decide +kernel), shape,
     publicEvents_append body tail c.cpu, publicEvents_append body tail d.cpu]
   exact congrArg₂ List.append (push_public _ c.live d.live pc same.stack) tailPublic
@@ -255,6 +279,6 @@ theorem leave_matched {base : Val} {c d : Invocation base} {s t : Cpu} (same : S
     (one : ExitPoint c s) (two : ExitPoint d t) : wrapperEvents leave s = wrapperEvents leave t := by
   rw [scalar_events leave s (by decide +kernel), scalar_events leave t (by decide +kernel)]
   have sp := one.stack.trans ((congrArg (· - 56#64) same.stack).trans two.stack.symm)
-  exact Crypto.Kzg.FrInverse.X86_64.return_public 8 one.live two.live (one.pc.trans two.pc.symm) sp
+  exact return_public 8 one.live two.live (one.pc.trans two.pc.symm) sp
 
 end Crypto.Kzg.BlobToPoly.X86_64

@@ -4140,15 +4140,15 @@ LOCAL_FUNCTION crypto_kzg_coset_fft
 END_FUNCTION crypto_kzg_coset_fft
 
 /*
- * crypto_kzg_blob_to_poly(poly, bytes, count) -> status: count field
+ * crypto_kzg_blob_to_poly(bytes, count, poly) -> status: count field
  * elements of 32 big-endian bytes (bytesToBlsFields). CRYPTO_INVALID_ENCODING
- * when one is r or more. count in rdx.
+ * when one is r or more. Count is a pointer to an aligned LE64 word.
  */
 LOCAL_FUNCTION crypto_kzg_blob_to_poly
     ENTER   8
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
+    mov     %rdx, %rbx
+    mov     %rdi, %rbp
+    mov     (%rsi), %r12
     xor     %r13d, %r13d
 1:  cmp     %r12, %r13
     jae     8f
@@ -4252,11 +4252,11 @@ FUNCTION crypto_kzg_compute_cells
     mov     %rdx, %r12
     KZG_SCRATCH_CHECK %rbp, $0, 8f
     lea     8(%rbp), %r13                   /* the polynomial */
-    mov     %r13, %rdi
-    mov     %rbx, %rsi
-    mov     $4096, %edx
+    mov     %r13, %rdx
+    mov     %rbx, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     lea     131072(%r13), %r14
     mov     %r13, %rdi
@@ -4421,11 +4421,11 @@ FUNCTION crypto_kzg_compute_challenge
     mov     %rcx, %r13
     KZG_SCRATCH_CHECK %r12, $0, 7f
     lea     8(%r12), %r14                   /* work */
-    mov     %r14, %rdi
-    mov     %rbx, %rsi
-    mov     $4096, %edx
+    mov     %r14, %rdx
+    mov     %rbx, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     mov     %rbp, %rdi
     lea     CC_POINT(%r14), %rsi
@@ -4984,11 +4984,11 @@ FUNCTION crypto_kzg_blob_to_kzg_commitment
     mov     %rcx, %r13
     KZG_SCRATCH_CHECK %r12, $0, 8f
     lea     8(%r12), %r14
-    mov     %r14, %rdi
-    mov     %rbp, %rsi
-    mov     $4096, %edx
+    mov     %r14, %rdx
+    mov     %rbp, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     lea     BC_POINT(%r14), %rdi
     lea     CRYPTO_KZG_SETTINGS_G1_LAGRANGE(%rbx), %rsi
@@ -5018,11 +5018,11 @@ FUNCTION crypto_kzg_compute_kzg_proof
     mov     %r9, %r15
     KZG_SCRATCH_CHECK %r13, $0, 8f
     add     $8, %r13                        /* work */
-    mov     %r13, %rdi
-    mov     %rbp, %rsi
-    mov     $4096, %edx
+    mov     %r13, %rdx
+    mov     %rbp, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     lea     KP_Z(%r13), %rsi
     mov     %r12, %rdi
@@ -5099,11 +5099,11 @@ FUNCTION crypto_kzg_compute_blob_kzg_proof
     call    crypto_kzg_validate_g1
     test    %rax, %rax
     jnz     7f
-    mov     %r13, %rdi
-    mov     %rbp, %rsi
-    mov     $4096, %edx
+    mov     %r13, %rdx
+    mov     %rbp, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     lea     KP_Z(%r13), %rdi                /* z = the challenge */
     mov     %rbp, %rsi
@@ -5142,11 +5142,11 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof
     C2      crypto_kzg_validate_g1, %r12, 0, %r14, VB_AREA+VI_C
     test    %rax, %rax
     jnz     5f
-    mov     %r14, %rdi
-    mov     %rbp, %rsi
-    mov     $4096, %edx
+    mov     %r14, %rdx
+    mov     %rbp, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     lea     VB_AREA+VI_Z(%r14), %rdi        /* z = the challenge, y = p(z) */
     mov     %rbp, %rsi
@@ -5257,13 +5257,13 @@ FUNCTION crypto_kzg_verify_blob_kzg_proof_batch
     call    crypto_kzg_validate_g1
     test    %rax, %rax
     jnz     5f
-    mov     %r14, %rdi
-    mov     VBS_I(%rsp), %rsi
-    shl     $17, %rsi
-    add     %rbp, %rsi
-    mov     $4096, %edx
+    mov     %r14, %rdx
+    mov     VBS_I(%rsp), %rdi
+    shl     $17, %rdi
+    add     %rbp, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     mov     VBS_I(%rsp), %rax            /* z_i = the challenge */
     mov     %rax, %rdi
@@ -5613,11 +5613,11 @@ FUNCTION crypto_kzg_compute_cells_and_kzg_proofs
     mov     %r8, %r14
     KZG_SCRATCH_CHECK %r12, $0, 8f
     lea     8(%r12), %r15                   /* the polynomial, then the roots, then the work of crypto_kzg_fk20 */
-    mov     %r15, %rdi
-    mov     %rbp, %rsi
-    mov     $4096, %edx
+    mov     %r15, %rdx
+    mov     %rbp, %rdi
+    lea     973f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     mov     %r15, %rdi
     lea     131072(%r15), %rsi
@@ -5835,13 +5835,13 @@ FUNCTION crypto_kzg_compute_verify_cell_kzg_proof_batch_challenge
 32: mov     VQS_I(%rsp), %rax
     cmp     VQS_N(%rsp), %rax
     jae     33f
-    lea     VQ_EVALS(%r15), %rdi
-    mov     %rax, %rsi
-    shl     $11, %rsi
-    add     %r13, %rsi
-    mov     $64, %edx
+    lea     VQ_EVALS(%r15), %rdx
+    mov     %rax, %rdi
+    shl     $11, %rdi
+    add     %r13, %rdi
+    lea     971f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     addq    $1, VQS_I(%rsp)
     jmp     32b
@@ -6043,12 +6043,12 @@ FUNCTION crypto_kzg_verify_cell_kzg_proof_batch
     cmp     VCS_N(%rsp), %rax
     jae     3f
     shl     $11, %rax
-    mov     VCS_EV(%rsp), %rdi
-    add     %rax, %rdi
-    lea     (%r13,%rax), %rsi
-    mov     $64, %edx
+    mov     VCS_EV(%rsp), %rdx
+    add     %rax, %rdx
+    lea     (%r13,%rax), %rdi
+    lea     971f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     addq    $1, VCS_K(%rsp)
     jmp     2b
@@ -6328,11 +6328,11 @@ FUNCTION crypto_kzg_recover_cells_and_kzg_proofs
     cmp     RCS_N(%rsp), %rax
     jae     10f
     shl     $11, %rax
-    lea     RC_EVALS(%r13,%rax), %rdi
-    lea     (%r12,%rax), %rsi
-    mov     $64, %edx
+    lea     RC_EVALS(%r13,%rax), %rdx
+    lea     (%r12,%rax), %rdi
+    lea     971f(%rip), %rsi
     call    crypto_kzg_blob_to_poly
-    test    %rax, %rax
+    test    %eax, %eax
     jnz     9f
     addq    $1, RCS_I(%rsp)
     jmp     3b

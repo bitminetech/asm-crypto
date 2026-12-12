@@ -86,17 +86,17 @@ private theorem agrees_d (s : RegisterMachine)
 
 private theorem agrees_e (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions) s 0xe := by
-  sail_decode16 (0x84aa#16) in s under profile as polyInstruction
+  sail_decode16 (0x89b2#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions[idx]!) 0xe)
 
 private theorem agrees_f (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions) s 0xf := by
-  sail_decode16 (0x892e#16) in s under profile as polyInstruction
+  sail_decode16 (0x892a#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions[idx]!) 0xf)
 
 private theorem agrees_10 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions) s 0x10 := by
-  sail_decode16 (0x89b2#16) in s under profile as polyInstruction
+  sail_decode16 (0x6184#16) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions[idx]!) 0x10)
 
 private theorem agrees_11 (s : RegisterMachine)
@@ -106,7 +106,7 @@ private theorem agrees_11 (s : RegisterMachine)
 
 private theorem agrees_12 (s : RegisterMachine)
     (profile : DecodeProfile s) : (ChunkImageDecodeAt polyInstruction Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions) s 0x12 := by
-  sail_decode32 (0x13a7c63#32) in s under profile as polyInstruction
+  sail_decode32 (0x9a7c63#32) in s under profile as polyInstruction
     agrees ((fun idx => Crypto.Poly1305.RISCV64.decodeChunk Crypto.Kzg.BlobToPoly.riscvInstructions[idx]!) 0x12)
 
 private theorem agrees_13 (s : RegisterMachine)

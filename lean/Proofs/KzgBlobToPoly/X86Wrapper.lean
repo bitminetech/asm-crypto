@@ -11,6 +11,11 @@ open Crypto.X86_64 (DataByte Event)
 open Crypto.X86_64.Linked (CodeAuthority LinkedReplay)
 open Crypto.X86_64.FieldReplay (loaded)
 open Crypto.ChaCha20.X86_64 (execute)
+open Crypto.BlsFpNeg.X86_64 (localAccesses)
+open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside stackRegion_slice)
+open Crypto.ARM64.Imported (caller_outside_delta)
+open Crypto.HMACSHA256.X86_64 (frame_saved_outside enteredFrame savedBase)
+open Crypto.Poly1305.X86_64 (move_effect)
 open Crypto.Poly1305.X86_64 (execute_append move)
 open Crypto.Kzg.FrMul.X86_64 (DataPermitted push_grants pushInstruction)
 open Crypto.HMACSHA256.X86_64 (saveSlots)
@@ -43,6 +48,39 @@ private theorem pushes_wrapper {auth : Authority} (slots : List (GPR × Nat)) (s
     obtain ⟨⟨data, effect, allowed⟩, restGrants⟩ := pushes
     exact ⟨⟨data, effect, allowed⟩, ih _ restGrants⟩
 
+theorem count_stable {base : Val} (c : Invocation base) :
+    countWord (reservedState c.cpu) = countWord c.cpu := by
+  unfold countWord countArea
+  rw [reserved_arg c.cpu .rsi (by decide)]
+  apply Mem.readN_congr _ _ _ 8
+  intro i fit
+  let saved := regionSlice (stackArea c.cpu) 152 48
+  have slice : 152 + 48 ≤ (stackArea c.cpu).bytes := by change 152 + 48 ≤ 200; decide
+  have fixed : countArea c.cpu ∈ fixedRegions base c.cpu := by simp [fixedRegions]
+  have member := caller_region_contains_offset _ (c.fixedValid _ fixed) i fit
+  have separate : ¬saved.Contains (c.cpu.regs.get .rsi + BitVec.ofNat 64 i) := by
+    intro hit
+    exact c.stackFixed _ fixed _ ⟨regionSlice_inside _ _ _ c.stack_valid slice _ hit, member⟩
+  have bounds := regionSlice_valid _ _ _ c.stack_valid slice
+  have savedBaseEq : saved.base = savedBase c.cpu :=
+    congrArg Region.base (stackRegion_slice (c.cpu.regs.get .rsp) 200 152 48 (by decide))
+  have outside := caller_outside_delta saved bounds _ separate
+  rw [savedBaseEq] at outside
+  exact frame_saved_outside .key c.cpu _ outside
+
+private theorem count_grants {base : Val} (c : Invocation base) (u : Cpu)
+    (pointer : u.regs.get .rsi = c.cpu.regs.get .rsi) :
+    localAccesses u countLoad = some [⟨false, c.cpu.regs.get .rsi, 8⟩] ∧
+      ∀ p, DataByte ⟨false, c.cpu.regs.get .rsi, 8⟩ p →
+        canonical p = true ∧ c.authority.readable p := by
+  refine ⟨?_, ?_⟩
+  · simp [countLoad, localAccesses, Crypto.Poly1305.X86_64.localAccesses,
+      Crypto.HMACSHA256.X86_64.localAccesses, Crypto.X86_64.dataAccesses, Crypto.X86_64.operandAccess, Ea.addr, Ea.offset, pointer]
+  · intro p byte
+    obtain ⟨i, hi, rfl⟩ := byte
+    have fixed : countArea c.cpu ∈ fixedRegions base c.cpu := by simp [fixedRegions]
+    exact c.readable _ (.inl (.inr ⟨_, fixed, caller_region_contains_offset _ (c.fixedValid _ fixed) i hi⟩))
+set_option maxHeartbeats 5000000 in
 theorem entry_grants {base : Val} (c : Invocation base) : WrapperGrants c.authority enter c.cpu := by
   let saved := (stackArea c.cpu).base + 152#64
   have stack : c.cpu.regs.get .rsp = saved + BitVec.ofNat 64 (8 * saveSlots.length) := by
@@ -55,10 +93,33 @@ theorem entry_grants {base : Val} (c : Invocation base) : WrapperGrants c.author
     rw [BitVec.add_assoc, show 152#64 = BitVec.ofNat 64 152 from rfl, ← BitVec.ofNat_add]
     exact stack_data c true (152 + off) 8 (by change off + 8 ≤ 48 at hit; omega))
   change WrapperGrants c.authority (saveSlots.map pushInstruction ++
-    [reserveInstruction, move .rbx .rdi, move .rbp .rsi, move .r12 .rdx, indexZero]) c.cpu
+    [reserveInstruction, move .rbx .rdx, move .rbp .rdi, countLoad, indexZero]) c.cpu
   rw [wrapper_grants_append]
-  exact ⟨pushes_wrapper _ _ frame, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩,
-    ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩, trivial⟩
+  let t := execute (saveSlots.map pushInstruction) c.cpu
+  have frameEq : execute [reserveInstruction] t = reservedState c.cpu := by
+    have pushed := Crypto.HMACSHA256.X86_64.run_save_registers saveSlots c.cpu c.live
+    change t = _ at pushed
+    rw [pushed]
+    change step reserveInstruction _ = _
+    rw [reserveInstruction, step_sub_reg_imm _ _ _ (by exact c.live), Value.writeView_q, Value.trunc_q]
+    simp [Cpu.getReg, Flags.subResult, reservedState, Value.trunc_q]
+  have first := move_effect (reservedState c.cpu) .rbx .rdx c.live
+  have second := move_effect (step (move .rbx .rdx) (reservedState c.cpu)) .rbp .rdi
+    (by rw [first]; exact c.live)
+  refine ⟨pushes_wrapper _ _ frame, ⟨[], rfl, by simp⟩, ⟨[], rfl, by simp⟩,
+    ⟨[], rfl, by simp⟩, ?_, ⟨[], rfl, by simp⟩, trivial⟩
+  have pointer : (step (move .rbp .rdi) (step (move .rbx .rdx) (step reserveInstruction t))).regs.get .rsi =
+      c.cpu.regs.get .rsi := by
+    change (step (move .rbp .rdi) (step (move .rbx .rdx) (execute [reserveInstruction] t))).regs.get .rsi = _
+    rw [frameEq, second, first]
+    change (((reservedState c.cpu).regs.set .rbx _).set .rbp _).get .rsi = _
+    rw [Regs.get_set_ne _ _ _ _ (by decide), Regs.get_set_ne _ _ _ _ (by decide)]
+    exact reserved_arg c.cpu .rsi (by decide)
+  obtain ⟨observed, rights⟩ := count_grants c _ pointer
+  refine ⟨[⟨false, c.cpu.regs.get .rsi, 8⟩], observed, ?_⟩
+  intro a member p byte
+  obtain rfl := List.mem_singleton.mp member
+  exact rights _ byte
 
 theorem entry_path {base : Val} (c : Invocation base) :
     LinkedReplay (family base) c.authority c.cpu (wrapperEvents enter c.cpu) (entered c.cpu) := by

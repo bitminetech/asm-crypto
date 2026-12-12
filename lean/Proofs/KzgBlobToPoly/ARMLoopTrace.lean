@@ -112,21 +112,20 @@ private theorem entry_serial {base : Word} (c : Invocation base) :
     LinkedExecution (imageAt base) c.cpu (decodedEvents enter c.cpu) (entered c.cpu) := by
   have site : c.cpu.pc = base + BitVec.ofNat 64 0 := by simpa using c.pc
   obtain ⟨_, replay, ran⟩ := wrapper_fragment fragments_checked.1 site
-    (c.loaded .wrapper) (initialized c).live
-  rwa [replay.decoded_events] at ran
+    (c.loaded .wrapper) ((enter_effect c).symm ▸ (initialized c).live)
+  rwa [replay.decoded_events, enter_effect c] at ran
 
 private theorem leave_serial {base : Word} {c : Invocation base} {s : State}
     (point : ExitPoint c s) (progress : Progress c s (outputs c).length) :
     LinkedExecution (imageAt base) s (decodedEvents leave s) (returned s) := by
-  obtain ⟨_, _, _, live, _⟩ := Crypto.Kzg.FrInverse.ARM64.restore_effect (return_grants point progress)
+  obtain ⟨_, _, _, live, _, _⟩ := Crypto.Kzg.FrPow.ARM64.restore_effect (return_grants point progress)
   obtain ⟨_, replay, ran⟩ := wrapper_fragment fragments_checked.2.2.2.2.2.2.2
     point.pc (progress.resources.loaded .wrapper) (live.trans point.live)
   rwa [replay.decoded_events] at ran
 
-theorem paired {base : Word} {c d : Invocation base} (same : SamePublic c d)
-    (envA : c.Environment) (envB : d.Environment) :
-    ∃ outA outB events, LinkedSchedule (imageAt base) envA 0 c.cpu events outA ∧
-      LinkedSchedule (imageAt base) envB 0 d.cpu events outB := by
+theorem paired_replay {base : Word} {c d : Invocation base} (same : SamePublic c d) :
+    ∃ outA outB events, LinkedExecution (imageAt base) c.cpu events outA ∧
+      LinkedExecution (imageAt base) d.cpu events outB := by
   have startA := entry_serial c
   have startB := entry_serial d
   obtain ⟨a, b, body, loop⟩ := loop_matched same (initialized c) (initialized d)
@@ -136,8 +135,18 @@ theorem paired {base : Word} {c d : Invocation base} (same : SamePublic c d)
   have walkA := (startA.append loop.left).append lastA
   have walkB := (startB.append loop.right).append lastB
   rw [← entry_matched same, ← leave_matched same loop.leftExit loop.rightExit loop.leftOutput loop.rightOutput] at walkB
-  obtain ⟨endA, runA, _, _⟩ := walkA.scheduled envA c.permissions 0 c.cpu rfl (fun _ _ => rfl)
-  obtain ⟨endB, runB, _, _⟩ := walkB.scheduled envB d.permissions 0 d.cpu rfl (fun _ _ => rfl)
-  exact ⟨endA, endB, _, runA, runB⟩
+  exact ⟨_, _, _, walkA, walkB⟩
+
+theorem paired {base : Word} {c d : Invocation base} (same : SamePublic c d)
+    (envA : c.Environment) (envB : d.Environment) :
+    ∃ outA outB events, LinkedSchedule (imageAt base) envA 0 c.cpu events outA ∧
+      LinkedSchedule (imageAt base) envB 0 d.cpu events outB := by
+  have narrowed : SamePublic c.borrowed d.borrowed :=
+    ⟨same.stack, same.output, same.input, same.countPointer, same.count, same.link,
+      (borrowed_inputs c).trans (same.encodings.trans (borrowed_inputs d).symm)⟩
+  obtain ⟨_, _, _, left, right⟩ := paired_replay narrowed
+  obtain ⟨_, outA, runA, _⟩ := restore_schedule c envA left
+  obtain ⟨_, outB, runB, _⟩ := restore_schedule d envB right
+  exact ⟨outA, outB, _, runA, runB⟩
 
 end Crypto.Kzg.BlobToPoly.ARM64

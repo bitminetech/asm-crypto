@@ -107,7 +107,6 @@ noncomputable def projected {base : Word} {cpu : State} (h : Passing base cpu) :
   radixMatch := by change (readLimbs (restrictMem _ cpu.mem) _).value = _; rw [readLimbs_view]; exact h.radixMatch
   constantsMatch := by change readLimbs (restrictMem _ cpu.mem) _ = _; rw [readLimbs_view]; exact h.constantsMatch
   inverseMatch := by change (restrictMem _ cpu.mem).read64 _ = _; rw [restricted_read64]; exact h.inverseMatch
-  permissions := view_scoped _ _
 
 theorem cells_view_exclusive (sc : BorrowScope) (mem : Arm64.Memory) (p : Word)
     (held : sc.exclusive p) : (restrictMem sc mem).cells p = mem.cells p := by

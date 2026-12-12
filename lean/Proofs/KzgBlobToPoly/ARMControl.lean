@@ -35,8 +35,8 @@ def arguments (s : State) := runDecoded operands s
 
 theorem arguments_effect (s : State) :
     arguments s =
-      ((s.writeReg64 .x0 (s.readReg64 .x19 + (s.readReg64 .x22 <<< 5))).writeReg64
-        .x1 (s.readReg64 .x20 + (s.readReg64 .x22 <<< 5))).setPC (s.pc + 8#64) := by
+      ((s.writeReg64 .x0 (s.readReg64 .x20 + (s.readReg64 .x22 <<< 5))).writeReg64
+        .x1 (s.readReg64 .x19 + (s.readReg64 .x22 <<< 5))).setPC (s.pc + 8#64) := by
   simp (config := {decide := true}) [arguments, operands, runDecoded, execInstWithSvc,
     execAddSubShift, evalAddSub, shiftVal, shift64, addWithCarry64_add, State.readReg,
     State.writeReg, State.readReg64, State.writeReg64, State.setPC, State.advancePC,
