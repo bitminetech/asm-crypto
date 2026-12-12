@@ -53,7 +53,7 @@ theorem scheduleWrapper {profile base root s} {small events tick}
   rw [endpoint]
   exact (Crypto.BlsFp6Mul.RISCV64.restricted_read8 sc serial.mem p).trans (read8_of_cell _ (cells p held))
 
-private theorem openingView {profile base s} (layout : Layout profile base s) (entry : Opening base s) :
+theorem openingView {profile base s} (layout : Layout profile base s) (entry : Opening base s) :
     Opening base (view (scope profile base s) s) := by
   refine ⟨entry.entry, entry.alive, wrapperView entry.text, entry.aligned, entry.frameAligned, ?_⟩
   intro i
@@ -131,15 +131,16 @@ theorem scheduledOpening {profile base s} (layout : Layout profile base s) (entr
       (∀ p, (scope profile base s).shared p → out.mem.cells p = s.mem.cells p) ∧
       (∀ i : Fin 12, out.mem.read64 (s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
         s.readReg64 (savedRegister i.val)) ∧
-      ∀ event ∈ events, CallAccess (scope profile base s) (observedAccessEvent event) := by
+      (∀ event ∈ events, CallAccess (scope profile base s) (observedAccessEvent event)) ∧
+      events = openingEvents (view (scope profile base s) s) := by
   let small := view (scope profile base s) s
   have ready := openingView layout entry
-  obtain ⟨events, native, length⟩ := opening_trace ready
+  obtain ⟨native, length⟩ := opening_trace ready
   obtain ⟨out, scheduled, cpu, values, unchanged, owned⟩ := scheduleWrapper (tick := 0) native env
   have transferred := expandABI_transfer (opening_binds_expand ready)
     (viewProjection (scope profile base s)) cpu
-  refine ⟨out, events, scheduled, transferred, length,
-    fun p h => unchanged p (.inl h) (layout.sharedSeparate p h), ?_, owned⟩
+  refine ⟨out, openingEvents small, scheduled, transferred, length,
+    fun p h => unchanged p (.inl h) (layout.sharedSeparate p h), ?_, owned, rfl⟩
   intro i
   let slot := s.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)
   have linked : out.mem.read64 slot = (expandEntry small).mem.read64 slot := by

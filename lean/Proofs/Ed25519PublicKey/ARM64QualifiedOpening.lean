@@ -114,9 +114,12 @@ theorem single {base : BitVec 64} {s : State} {offset : Nat} {op : Instr}
 private theorem nopPure : PureOperation .nop := by
   constructor <;> intro s <;> cases s <;> rfl
 
+def openingEvents (s : State) :=
+  decodedEvents save s ++ decodedEvents (expandSetup ++ [.bl (832#64 - 44#64)]) (runDecoded save s)
+
 set_option maxRecDepth 65536 in
 theorem opening_trace {base : BitVec 64} {s : State} (openCall : Opening base s) :
-    ∃ events, LinkedExecution (rootImage base) s events (expandEntry s) ∧ events.length = 12 := by
+    LinkedExecution (rootImage base) s (openingEvents s) (expandEntry s) ∧ (openingEvents s).length = 12 := by
   let saved := runDecoded save s
   let mov := Instr.logicalShift .W64 .ORR .x19 .xzr .x1 .LSL 0
   let add := Instr.addSubImm .W64 .ADD .x1 .sp 0#12 false
@@ -154,6 +157,6 @@ theorem opening_trace {base : BitVec 64} {s : State} (openCall : Opening base s)
       [instructionObservation (.bl (832#64 - 44#64)) site] (expandEntry s) :=
     single (by decide +kernel) (by decide) (.call _) site_pc
       (toCall.keeps_code openCall.text) siteLive siteLive
-  exact ⟨_, toCall.append callPath, rfl⟩
+  exact ⟨by simpa only [openingEvents, List.append_assoc] using toCall.append callPath, rfl⟩
 
 end Crypto.Ed25519.PublicKey.ARM64.Qualified

@@ -1,9 +1,13 @@
+import Proofs.Ed25519PublicKey.ARM64QualifiedEncodePaired
+import Proofs.Ed25519PublicKey.ARM64QualifiedMulPaired
+import Proofs.Ed25519PublicKey.ARM64QualifiedWrapperTrace
 import Proofs.Ed25519PublicKey.ARM64QualifiedValue
 import Proofs.Ed25519PublicKey.ARM64QualifiedReturn
 
 namespace Crypto.Ed25519.PublicKey.ARM64.Qualified
 
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
+open Crypto.BlsFp12Mul.ARM64 (view_sp)
 open Crypto.HMACSHA256 (regionSlice regionSlices_disjoint)
 open Crypto.HMACSHA256.ARM64 (savedRegister stack_mask read64_eq_of_cells)
 
@@ -152,7 +156,7 @@ theorem composedResult {profile base} (call : Call profile base)
       ∀ e ∈ events, CallAccess (scope profile base call.cpu) (observedAccessEvent e) := by
   let s := call.cpu
   have atRoot := call.layout.opening call.entry call.live (call.code.wrapper s (fun _ _ => rfl))
-  obtain ⟨opened, a, pathA, expandArgs, lenA, sharedA, saved, ownA⟩ :=
+  obtain ⟨opened, a, pathA, expandArgs, lenA, sharedA, saved, ownA, _⟩ :=
     scheduledOpening call.layout atRoot env
   have seedBytes (i : Fin 32) : opened.mem.read8 (s.readReg64 .x0 + BitVec.ofNat 64 i.val) = call.seed[i.val].toBitVec := by
     have here := caller_region_contains_offset (seedRegion s) call.layout.seedValid i.val i.isLt
@@ -176,7 +180,7 @@ theorem composedResult {profile base} (call : Call profile base)
   have destinationB : expanded.readReg64 .x19 = s.readReg64 .x1 :=
     (valueB.abi.saved ⟨2, by decide⟩).trans
       ((congrArg (fun st : State => st.readReg64 .x19) startExpand).trans expandArgs.savedOutput)
-  obtain ⟨middle, c, pathC, mulArgs, lenC, holdC, ownC⟩ :=
+  obtain ⟨middle, c, pathC, mulArgs, lenC, holdC, ownC, _⟩ :=
     scheduledMulDispatch ⟨returnedB, valueB.abi.live, call.code.wrapper expanded sharedAB⟩ env (0 + (a ++ b).length)
   have pathABC := pathAB.append pathC
   have ownABC := ownAppend ownAB ownC
@@ -208,7 +212,7 @@ theorem composedResult {profile base} (call : Call profile base)
     (valueD.returns.saved ⟨2, by decide⟩).trans
       ((congrArg (fun st : State => st.readReg64 .x19) startMul).trans
         (mulArgs.savedOutput.trans destinationB))
-  obtain ⟨entered, e, pathE, encodeArgs, lenE, holdE, ownE⟩ :=
+  obtain ⟨entered, e, pathE, encodeArgs, lenE, holdE, ownE, _⟩ :=
     scheduledEncodeDispatch ⟨returnD, valueD.returns.live, call.code.wrapper multiplied sharedABCD⟩ env
       (0 + (((a ++ b) ++ c) ++ d).length)
   have pathABCDE := pathABCD.append pathE
@@ -285,7 +289,7 @@ theorem composedResult {profile base} (call : Call profile base)
       exact fun ev seen written => savedNoWritesExpand call.layout expandArgs i j
         (startExpand ▸ (childB ev seen |>.2.1 p written))
     exact fUntouched.trans ((holdE p held).trans (dUntouched.trans ((holdC p held).trans bUntouched)))
-  obtain ⟨out, g, pathG, abi, lenG, holdG, ownG⟩ :=
+  obtain ⟨out, g, pathG, abi, lenG, holdG, ownG, _⟩ :=
     scheduledReturn call.layout call.live ⟨returnF, valueF.live, call.code.wrapper encoded sharedABCDEF⟩
       env (0 + (((((a ++ b) ++ c) ++ d) ++ e) ++ f).length)
       (preparedReturn call.layout pathABCDEF stackF savedF)
@@ -298,5 +302,307 @@ theorem composedResult {profile base} (call : Call profile base)
     exact holdG _ (.inr (.inr (caller_region_contains_offset (outputRegion s) call.layout.outputValid i.val i.isLt)))
   · simp only [List.length_append, bound]
     omega
+
+structure SamePublic {profile base} (callL callR : Call profile base) : Prop where
+  stack : callL.cpu.sp = callR.cpu.sp
+  seed : callL.cpu.readReg64 .x0 = callR.cpu.readReg64 .x0
+  destination : callL.cpu.readReg64 .x1 = callR.cpu.readReg64 .x1
+  link : callL.cpu.readReg64 .lr = callR.cpu.readReg64 .lr
+
+set_option maxHeartbeats 12000000 in
+theorem composedPaired {profile base} {callL callR : Call profile base} (same : SamePublic callL callR)
+    (envL : BorrowEnvironment (scope profile base callL.cpu) (fun _ => True))
+    (envR : BorrowEnvironment (scope profile base callR.cpu) (fun _ => True)) :
+    ∃ outL outR events, Scheduled envL 0 callL.cpu events outL ∧ Scheduled envR 0 callR.cpu events outR := by
+  let sL := callL.cpu
+  have atRootL := callL.layout.opening callL.entry callL.live (callL.code.wrapper sL (fun _ _ => rfl))
+  obtain ⟨openedL, openL, pathAL, expandArgsL, lenAL, sharedAL, savedL, ownAL, openingShapeL⟩ :=
+    scheduledOpening callL.layout atRootL envL
+  let sR := callR.cpu
+  have atRootR := callR.layout.opening callR.entry callR.live (callR.code.wrapper sR (fun _ _ => rfl))
+  obtain ⟨openedR, openR, pathAR, expandArgsR, lenAR, sharedAR, savedR, ownAR, openingShapeR⟩ :=
+    scheduledOpening callR.layout atRootR envR
+
+  have aEq : openL = openR := by
+    rw [openingShapeL, openingShapeR]
+    exact openingEvents_public (openingView callL.layout atRootL) (openingView callR.layout atRootR)
+      ((view_sp _ _).trans (same.stack.trans (view_sp _ _).symm))
+  rw [← aEq] at pathAR ownAR
+  let a := openL
+  have seedBytesL (i : Fin 32) : openedL.mem.read8 (sL.readReg64 .x0 + BitVec.ofNat 64 i.val) = callL.seed[i.val].toBitVec := by
+    have here := caller_region_contains_offset (seedRegion sL) callL.layout.seedValid i.val i.isLt
+    exact (readShared sharedAL (.inr (.inl here))).trans (callL.seedValue i)
+  let expandL := expandInvocation callL.layout expandArgsL callL.seed seedBytesL
+    (fun p held => (pathAL.keepsGrants p held).1) (pathAL.localLazy callL.layout)
+    (callL.code.expand openedL sharedAL) (callL.code.sha openedL sharedAL)
+  have startExpandL : expandL.cpu = openedL := by unfold expandL expandInvocation; rfl
+  have seedBytesR (i : Fin 32) : openedR.mem.read8 (sR.readReg64 .x0 + BitVec.ofNat 64 i.val) = callR.seed[i.val].toBitVec := by
+    have here := caller_region_contains_offset (seedRegion sR) callR.layout.seedValid i.val i.isLt
+    exact (readShared sharedAR (.inr (.inl here))).trans (callR.seedValue i)
+  let expandR := expandInvocation callR.layout expandArgsR callR.seed seedBytesR
+    (fun p held => (pathAR.keepsGrants p held).1) (pathAR.localLazy callR.layout)
+    (callR.code.expand openedR sharedAR) (callR.code.sha openedR sharedAR)
+  have startExpandR : expandR.cpu = openedR := by unfold expandR expandInvocation; rfl
+
+  obtain ⟨expandedL, expandedR, b, _, frameBL, frameBR, valueBL, valueBR, childBL, childBR⟩ :=
+    expandPaired callL.layout callR.layout expandArgsL expandArgsR expandL expandR startExpandL startExpandR
+      same.stack same.seed envL envR (0 + a.length)
+  have ownBL := fun ev seen => (expandScope callL.layout expandArgsL expandL startExpandL).access (childBL ev seen)
+  have ownBR := fun ev seen => (expandScope callR.layout expandArgsR expandR startExpandR).access (childBR ev seen)
+  have pathBL : Scheduled envL (0 + a.length) openedL b expandedL := by
+    simpa only [startExpandL] using Scheduled.ofExpand (frameBL 0#32)
+  have pathABL := pathAL.append pathBL
+  have ownABL := ownAppend ownAL ownBL
+  have sharedABL := pathABL.sameShared callL.layout ownABL
+  have returnedBL : expandedL.pc = base + 48#64 :=
+    valueBL.abi.returnPC.trans ((congrArg (fun st : State => st.readReg64 .lr) startExpandL).trans expandArgsL.link)
+  have stackBL : expandedL.sp = sL.sp - 288#64 :=
+    valueBL.abi.stack.trans ((congrArg State.sp startExpandL).trans expandArgsL.sp)
+  have destinationBL : expandedL.readReg64 .x19 = sL.readReg64 .x1 :=
+    (valueBL.abi.saved ⟨2, by decide⟩).trans
+      ((congrArg (fun st : State => st.readReg64 .x19) startExpandL).trans expandArgsL.savedOutput)
+  have pathBR : Scheduled envR (0 + a.length) openedR b expandedR := by
+    simpa only [startExpandR] using Scheduled.ofExpand (frameBR 0#32)
+  have pathABR := pathAR.append pathBR
+  have ownABR := ownAppend ownAR ownBR
+  have sharedABR := pathABR.sameShared callR.layout ownABR
+  have returnedBR : expandedR.pc = base + 48#64 :=
+    valueBR.abi.returnPC.trans ((congrArg (fun st : State => st.readReg64 .lr) startExpandR).trans expandArgsR.link)
+  have stackBR : expandedR.sp = sR.sp - 288#64 :=
+    valueBR.abi.stack.trans ((congrArg State.sp startExpandR).trans expandArgsR.sp)
+  have destinationBR : expandedR.readReg64 .x19 = sR.readReg64 .x1 :=
+    (valueBR.abi.saved ⟨2, by decide⟩).trans
+      ((congrArg (fun st : State => st.readReg64 .x19) startExpandR).trans expandArgsR.savedOutput)
+  obtain ⟨middleL, dispatchL, pathCL, mulArgsL, lenCL, holdCL, ownCL, mulShapeL⟩ :=
+    scheduledMulDispatch ⟨returnedBL, valueBL.abi.live, callL.code.wrapper expandedL sharedABL⟩ envL (0 + (a ++ b).length)
+  obtain ⟨middleR, dispatchR, pathCR, mulArgsR, lenCR, holdCR, ownCR, mulShapeR⟩ :=
+    scheduledMulDispatch ⟨returnedBR, valueBR.abi.live, callR.code.wrapper expandedR sharedABR⟩ envR (0 + (a ++ b).length)
+
+  have cEq : dispatchL = dispatchR := by
+    rw [mulShapeL, mulShapeR]
+    exact multiplyEvents_public (returnedBL.trans returnedBR.symm)
+      ((view_sp _ _).trans (stackBL.trans ((congrArg (· - 288#64) same.stack).trans
+        (stackBR.symm.trans (view_sp _ _).symm))))
+  rw [← cEq] at pathCR ownCR
+  let c := dispatchL
+  have pathABCL := pathABL.append pathCL
+  have ownABCL := ownAppend ownABL ownCL
+  have sharedABCL := pathABCL.sameShared callL.layout ownABCL
+  have literalL (i : Fin 128) : middleL.mem.read8 (base + 6160#64 + BitVec.ofNat 64 i.val) =
+      basePointBytes[i.val].toBitVec := by
+    have here := caller_region_contains_offset (basePointRegion base) callL.code.literal.1 i.val i.isLt
+    exact (readShared sharedABCL (.inr (.inr (.inl here)))).trans (callL.code.literal.2 i)
+  have pointValidL : PointEncode.WellFormed (PointAdd.ARM64.pointAt middleL (PointMul.ARM64.inputPoint middleL).base) := by
+    rw [mulUsesBasePoint mulArgsL literalL]
+    exact basePointBytes_formed
+  let mulL := mulInvocation callL.layout mulArgsL stackBL (callL.code.multiply middleL sharedABCL) pointValidL
+    (fun p held => (pathABCL.keepsGrants p held).1) (pathABCL.localLazy callL.layout)
+  have startMulL : mulL.cpu = middleL := by unfold mulL mulInvocation; rfl
+  have pathABCR := pathABR.append pathCR
+  have ownABCR := ownAppend ownABR ownCR
+  have sharedABCR := pathABCR.sameShared callR.layout ownABCR
+  have literalR (i : Fin 128) : middleR.mem.read8 (base + 6160#64 + BitVec.ofNat 64 i.val) =
+      basePointBytes[i.val].toBitVec := by
+    have here := caller_region_contains_offset (basePointRegion base) callR.code.literal.1 i.val i.isLt
+    exact (readShared sharedABCR (.inr (.inr (.inl here)))).trans (callR.code.literal.2 i)
+  have pointValidR : PointEncode.WellFormed (PointAdd.ARM64.pointAt middleR (PointMul.ARM64.inputPoint middleR).base) := by
+    rw [mulUsesBasePoint mulArgsR literalR]
+    exact basePointBytes_formed
+  let mulR := mulInvocation callR.layout mulArgsR stackBR (callR.code.multiply middleR sharedABCR) pointValidR
+    (fun p held => (pathABCR.keepsGrants p held).1) (pathABCR.localLazy callR.layout)
+  have startMulR : mulR.cpu = middleR := by unfold mulR mulInvocation; rfl
+
+  let beginMul := 0 + ((a ++ b) ++ c).length
+  let mulInsideL := mulScope callL.layout mulArgsL stackBL mulL startMulL
+  let mulInsideR := mulScope callR.layout mulArgsR stackBR mulR startMulR
+  have stackMatch : sL.sp - 288#64 = sR.sp - 288#64 := congrArg (· - 288#64) same.stack
+  have mulStack : middleL.sp = middleR.sp :=
+    mulArgsL.stack.trans (stackBL.trans (stackMatch.trans (stackBR.symm.trans mulArgsR.stack.symm)))
+  have mulPublic : PointMul.ARM64.SamePublic mulL mulR := by
+    constructor <;> rw [startMulL, startMulR]
+    · exact mulStack
+    · rw [mulArgsL.scalar, mulArgsR.scalar, stackBL, stackBR, stackMatch]
+    · rw [mulArgsL.point, mulArgsR.point]
+    · rw [mulArgsL.result, mulArgsR.result, stackBL, stackBR, stackMatch]
+    · rw [mulArgsL.link, mulArgsR.link]
+  obtain ⟨multipliedL, multipliedR, d, _, nativeDL, nativeDR, valueDL, valueDR, childDL, childDR⟩ :=
+    multiplyPaired mulPublic (mulInsideL.environment envL beginMul) (mulInsideR.environment envR beginMul)
+  have ownDL := fun ev seen => mulInsideL.access (childDL ev seen)
+  have ownDR := fun ev seen => mulInsideR.access (childDR ev seen)
+  have pathDL : Scheduled envL beginMul middleL d multipliedL := by
+    simpa only [Nat.add_zero, startMulL] using
+      Scheduled.ofMul (mulScope callL.layout mulArgsL stackBL mulL startMulL) envL beginMul nativeDL
+  have pathABCDL := pathABCL.append pathDL
+  have ownABCDL := ownAppend ownABCL ownDL
+  have sharedABCDL := pathABCDL.sameShared callL.layout ownABCDL
+  have mulSPL : multipliedL.sp = middleL.sp := valueDL.abi.stack.trans (congrArg State.sp startMulL)
+  have stackDL : multipliedL.sp = sL.sp - 288#64 := mulSPL.trans (mulArgsL.stack.trans stackBL)
+  have returnDL : multipliedL.pc = base + 64#64 :=
+    valueDL.returns.pc.trans ((congrArg (fun st : State => st.readReg64 .lr) startMulL).trans mulArgsL.link)
+  have destinationDL : multipliedL.readReg64 .x19 = sL.readReg64 .x1 :=
+    (valueDL.returns.saved ⟨2, by decide⟩).trans
+      ((congrArg (fun st : State => st.readReg64 .x19) startMulL).trans
+        (mulArgsL.savedOutput.trans destinationBL))
+  have pathDR : Scheduled envR beginMul middleR d multipliedR := by
+    simpa only [Nat.add_zero, startMulR] using
+      Scheduled.ofMul (mulScope callR.layout mulArgsR stackBR mulR startMulR) envR beginMul nativeDR
+  have pathABCDR := pathABCR.append pathDR
+  have ownABCDR := ownAppend ownABCR ownDR
+  have sharedABCDR := pathABCDR.sameShared callR.layout ownABCDR
+  have mulSPR : multipliedR.sp = middleR.sp := valueDR.abi.stack.trans (congrArg State.sp startMulR)
+  have stackDR : multipliedR.sp = sR.sp - 288#64 := mulSPR.trans (mulArgsR.stack.trans stackBR)
+  have returnDR : multipliedR.pc = base + 64#64 :=
+    valueDR.returns.pc.trans ((congrArg (fun st : State => st.readReg64 .lr) startMulR).trans mulArgsR.link)
+  have destinationDR : multipliedR.readReg64 .x19 = sR.readReg64 .x1 :=
+    (valueDR.returns.saved ⟨2, by decide⟩).trans
+      ((congrArg (fun st : State => st.readReg64 .x19) startMulR).trans
+        (mulArgsR.savedOutput.trans destinationBR))
+  obtain ⟨enteredL, encodeDispatchL, pathEL, encodeArgsL, lenEL, holdEL, ownEL, encodeShapeL⟩ :=
+    scheduledEncodeDispatch ⟨returnDL, valueDL.returns.live, callL.code.wrapper multipliedL sharedABCDL⟩ envL
+      (0 + (((a ++ b) ++ c) ++ d).length)
+  obtain ⟨enteredR, encodeDispatchR, pathER, encodeArgsR, lenER, holdER, ownER, encodeShapeR⟩ :=
+    scheduledEncodeDispatch ⟨returnDR, valueDR.returns.live, callR.code.wrapper multipliedR sharedABCDR⟩ envR
+      (0 + (((a ++ b) ++ c) ++ d).length)
+
+  have eEq : encodeDispatchL = encodeDispatchR := by
+    rw [encodeShapeL, encodeShapeR]
+    exact encodeEvents_public (returnDL.trans returnDR.symm)
+      ((view_sp _ _).trans (stackDL.trans (stackMatch.trans (stackDR.symm.trans (view_sp _ _).symm))))
+  rw [← eEq] at pathER ownER
+  let e := encodeDispatchL
+  have pathABCDEL := pathABCDL.append pathEL
+  have ownABCDEL := ownAppend ownABCDL ownEL
+  have sharedABCDEL := pathABCDEL.sameShared callL.layout ownABCDEL
+  have pointKeptL (i : Fin 128) : enteredL.mem.read8 (multipliedL.sp + 64#64 + BitVec.ofNat 64 i.val) =
+      multipliedL.mem.read8 (multipliedL.sp + 64#64 + BitVec.ofNat 64 i.val) := by
+    obtain ⟨_, slot, _⟩ := encodeRegions encodeArgsL stackDL destinationDL
+    have fit : (pointSlot sL).Valid := Crypto.HMACSHA256.regionSlice_valid _ _ _
+      callL.layout.frameValid (by change _ ≤ 1504; decide)
+    have within := caller_region_contains_offset (pointSlot sL) fit i.val i.isLt
+    rw [← slot] at within
+    change (PointEncode.ARM64.inputRegion enteredL).Contains (enteredL.readReg64 .x0 + BitVec.ofNat 64 i.val) at within
+    rw [encodeArgsL.point, slot] at within
+    apply read8_of_cell
+    exact holdEL _ (.inr (.inl (sliceInside callL.layout (by decide : 1280 + 128 ≤ 1504) _ within)))
+  have pointFromMulL := mulFeedsEncode mulArgsL mulSPL encodeArgsL pointKeptL
+  have encodeValidL : PointEncode.WellFormed (PointEncode.ARM64.pointAt enteredL) := by
+    rw [pointFromMulL, ← startMulL]
+    exact valueDL.value.choose
+  let encodeL := encodeInvocation callL.layout encodeArgsL stackDL destinationDL
+    (callL.code.encode enteredL sharedABCDEL) encodeValidL
+    (fun p held => (pathABCDEL.keepsGrants p held).1) (pathABCDEL.localLazy callL.layout)
+  have startEncodeL : encodeL.cpu = enteredL := by unfold encodeL encodeInvocation; rfl
+  have pathABCDER := pathABCDR.append pathER
+  have ownABCDER := ownAppend ownABCDR ownER
+  have sharedABCDER := pathABCDER.sameShared callR.layout ownABCDER
+  have pointKeptR (i : Fin 128) : enteredR.mem.read8 (multipliedR.sp + 64#64 + BitVec.ofNat 64 i.val) =
+      multipliedR.mem.read8 (multipliedR.sp + 64#64 + BitVec.ofNat 64 i.val) := by
+    obtain ⟨_, slot, _⟩ := encodeRegions encodeArgsR stackDR destinationDR
+    have fit : (pointSlot sR).Valid := Crypto.HMACSHA256.regionSlice_valid _ _ _
+      callR.layout.frameValid (by change _ ≤ 1504; decide)
+    have within := caller_region_contains_offset (pointSlot sR) fit i.val i.isLt
+    rw [← slot] at within
+    change (PointEncode.ARM64.inputRegion enteredR).Contains (enteredR.readReg64 .x0 + BitVec.ofNat 64 i.val) at within
+    rw [encodeArgsR.point, slot] at within
+    apply read8_of_cell
+    exact holdER _ (.inr (.inl (sliceInside callR.layout (by decide : 1280 + 128 ≤ 1504) _ within)))
+  have pointFromMulR := mulFeedsEncode mulArgsR mulSPR encodeArgsR pointKeptR
+  have encodeValidR : PointEncode.WellFormed (PointEncode.ARM64.pointAt enteredR) := by
+    rw [pointFromMulR, ← startMulR]
+    exact valueDR.value.choose
+  let encodeR := encodeInvocation callR.layout encodeArgsR stackDR destinationDR
+    (callR.code.encode enteredR sharedABCDER) encodeValidR
+    (fun p held => (pathABCDER.keepsGrants p held).1) (pathABCDER.localLazy callR.layout)
+  have startEncodeR : encodeR.cpu = enteredR := by unfold encodeR encodeInvocation; rfl
+
+  let beginEncode := 0 + ((((a ++ b) ++ c) ++ d) ++ e).length
+  let encodeInsideL := encodeScope callL.layout encodeArgsL stackDL destinationDL encodeL startEncodeL
+  let encodeInsideR := encodeScope callR.layout encodeArgsR stackDR destinationDR encodeR startEncodeR
+  have encodePublic : PointEncode.ARM64.SamePublic encodeL encodeR := by
+    constructor <;> rw [startEncodeL, startEncodeR]
+    · rw [encodeArgsL.stack, encodeArgsR.stack, stackDL, stackDR, stackMatch]
+    · change enteredL.readReg64 .x0 = enteredR.readReg64 .x0
+      rw [encodeArgsL.point, encodeArgsR.point, stackDL, stackDR, stackMatch]
+    · change enteredL.readReg64 .x1 = enteredR.readReg64 .x1
+      rw [encodeArgsL.result, encodeArgsR.result, destinationDL, destinationDR, same.destination]
+    · rw [encodeArgsL.link, encodeArgsR.link]
+  obtain ⟨encodedL, encodedR, f, nativeFL, nativeFR, valueFL, valueFR, childFL, childFR⟩ :=
+    encodePaired encodePublic (encodeInsideL.environment envL beginEncode)
+      (encodeInsideR.environment envR beginEncode)
+  have ownFL := fun ev seen => encodeInsideL.access (childFL ev seen)
+  have ownFR := fun ev seen => encodeInsideR.access (childFR ev seen)
+  have pathFL : Scheduled envL beginEncode enteredL f encodedL := by
+    simpa only [Nat.add_zero, startEncodeL] using
+      Scheduled.ofEncode (encodeScope callL.layout encodeArgsL stackDL destinationDL encodeL startEncodeL) envL beginEncode nativeFL
+  have pathABCDEFL := pathABCDEL.append pathFL
+  have ownABCDEFL := ownAppend ownABCDEL ownFL
+  have sharedABCDEFL := pathABCDEFL.sameShared callL.layout ownABCDEFL
+  have stackFL : encodedL.sp = sL.sp - 288#64 :=
+    valueFL.stack.trans ((congrArg State.sp startEncodeL).trans (encodeArgsL.stack.trans stackDL))
+  have returnFL : encodedL.pc = base + 76#64 :=
+    valueFL.pc.trans ((congrArg (fun st : State => st.readReg64 .lr) startEncodeL).trans encodeArgsL.link)
+  have savedFL (i : Fin 12) : encodedL.mem.read64 (sL.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+      sL.readReg64 (savedRegister i.val) := by
+    rw [← savedL i]
+    apply read64_eq_of_cells
+    intro j
+    let p := sL.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
+    have held : (scope profile base sL).protected p := .inr (.inl (savedInside callL.layout i j))
+    have fUntouched : encodedL.mem.cells p = enteredL.mem.cells p := by
+      apply pathFL.keepsCells p held
+      exact fun ev seen written => savedNoWritesEncode callL.layout encodeArgsL stackDL destinationDL i j
+        (startEncodeL ▸ (childFL ev seen |>.2.1 p written))
+    have dUntouched : multipliedL.mem.cells p = middleL.mem.cells p := by
+      apply pathDL.keepsCells p held
+      exact fun ev seen written => savedNoWritesMul callL.layout mulArgsL stackBL i j
+        (startMulL ▸ (childDL ev seen |>.2.1 p written))
+    have bUntouched : expandedL.mem.cells p = openedL.mem.cells p := by
+      apply pathBL.keepsCells p held
+      exact fun ev seen written => savedNoWritesExpand callL.layout expandArgsL i j
+        (startExpandL ▸ (childBL ev seen |>.2.1 p written))
+    exact fUntouched.trans ((holdEL p held).trans (dUntouched.trans ((holdCL p held).trans bUntouched)))
+  have pathFR : Scheduled envR beginEncode enteredR f encodedR := by
+    simpa only [Nat.add_zero, startEncodeR] using
+      Scheduled.ofEncode (encodeScope callR.layout encodeArgsR stackDR destinationDR encodeR startEncodeR) envR beginEncode nativeFR
+  have pathABCDEFR := pathABCDER.append pathFR
+  have ownABCDEFR := ownAppend ownABCDER ownFR
+  have sharedABCDEFR := pathABCDEFR.sameShared callR.layout ownABCDEFR
+  have stackFR : encodedR.sp = sR.sp - 288#64 :=
+    valueFR.stack.trans ((congrArg State.sp startEncodeR).trans (encodeArgsR.stack.trans stackDR))
+  have returnFR : encodedR.pc = base + 76#64 :=
+    valueFR.pc.trans ((congrArg (fun st : State => st.readReg64 .lr) startEncodeR).trans encodeArgsR.link)
+  have savedFR (i : Fin 12) : encodedR.mem.read64 (sR.sp - 96#64 + BitVec.ofNat 64 (8 * i.val)) =
+      sR.readReg64 (savedRegister i.val) := by
+    rw [← savedR i]
+    apply read64_eq_of_cells
+    intro j
+    let p := sR.sp - 96#64 + BitVec.ofNat 64 (8 * i.val) + BitVec.ofNat 64 j.val
+    have held : (scope profile base sR).protected p := .inr (.inl (savedInside callR.layout i j))
+    have fUntouched : encodedR.mem.cells p = enteredR.mem.cells p := by
+      apply pathFR.keepsCells p held
+      exact fun ev seen written => savedNoWritesEncode callR.layout encodeArgsR stackDR destinationDR i j
+        (startEncodeR ▸ (childFR ev seen |>.2.1 p written))
+    have dUntouched : multipliedR.mem.cells p = middleR.mem.cells p := by
+      apply pathDR.keepsCells p held
+      exact fun ev seen written => savedNoWritesMul callR.layout mulArgsR stackBR i j
+        (startMulR ▸ (childDR ev seen |>.2.1 p written))
+    have bUntouched : expandedR.mem.cells p = openedR.mem.cells p := by
+      apply pathBR.keepsCells p held
+      exact fun ev seen written => savedNoWritesExpand callR.layout expandArgsR i j
+        (startExpandR ▸ (childBR ev seen |>.2.1 p written))
+    exact fUntouched.trans ((holdER p held).trans (dUntouched.trans ((holdCR p held).trans bUntouched)))
+  obtain ⟨outL, retL, pathGL, abiL, lenGL, holdGL, ownGL, retShapeL⟩ :=
+    scheduledReturn callL.layout callL.live ⟨returnFL, valueFL.live, callL.code.wrapper encodedL sharedABCDEFL⟩
+      envL (0 + (((((a ++ b) ++ c) ++ d) ++ e) ++ f).length)
+      (preparedReturn callL.layout pathABCDEFL stackFL savedFL)
+  obtain ⟨outR, retR, pathGR, abiR, lenGR, holdGR, ownGR, retShapeR⟩ :=
+    scheduledReturn callR.layout callR.live ⟨returnFR, valueFR.live, callR.code.wrapper encodedR sharedABCDEFR⟩
+      envR (0 + (((((a ++ b) ++ c) ++ d) ++ e) ++ f).length)
+      (preparedReturn callR.layout pathABCDEFR stackFR savedFR)
+
+  have gEq : retL = retR := by
+    rw [retShapeL, retShapeR, returnFL, returnFR, stackFL, stackFR, stackMatch, same.link]
+  rw [← gEq] at pathGR
+  exact ⟨outL, outR, _, pathABCDEFL.append pathGL, pathABCDEFR.append pathGR⟩
 
 end Crypto.Ed25519.PublicKey.ARM64.Qualified
