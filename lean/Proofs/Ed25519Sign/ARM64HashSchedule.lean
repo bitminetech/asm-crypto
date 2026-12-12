@@ -9,7 +9,7 @@ open Crypto.Ed25519.Hash.ARM64 (ClosingCall HashPublic hashScope scheduledHash_m
 open Crypto.SHA512Final.ARM64 (FramedSchedule)
 open Crypto.Reference.SHA512Block (Word)
 
-private def childEnvironment {parent child : BorrowScope}
+def childEnvironment {parent child : BorrowScope}
     (larger : ∀ p, child.protected p → parent.protected p)
     (exclusive : ∀ p, child.exclusive p → parent.exclusive p)
     (env : BorrowEnvironment parent (fun _ => True)) (tick : Nat) :
@@ -23,7 +23,7 @@ private def childEnvironment {parent child : BorrowScope}
     exact ⟨fun p hit => h.1 p (exclusive p hit), fun p hit => h.2.1 p (larger p hit),
       fun p hit => h.2.2.1 p (larger p hit), fun p hit => h.2.2.2 p (larger p hit)⟩
 
-private theorem liftSchedule {parent child : BorrowScope}
+theorem liftSchedule {parent child : BorrowScope}
     (inside : ∀ p, child.protected p → parent.protected p)
     (exclusive : ∀ p, child.exclusive p → parent.exclusive p)
     (env : BorrowEnvironment parent (fun _ => True)) (tick : Nat) {step before events after}
@@ -47,7 +47,7 @@ private theorem framedStartsRunning {scope : BorrowScope}
     have same := congrArg State.status (env.cpu tick start.cpu)
     exact same.symm.trans live
 
-private theorem framedPreservesCell {scope : BorrowScope}
+theorem framedPreservesCell {scope : BorrowScope}
     {env : BorrowEnvironment scope (fun _ => True)} {tick start events exit}
     (run : FramedSchedule env tick start events exit) (running : exit.cpu.status = .Running)
     (p : Word) (held : scope.protected p)
