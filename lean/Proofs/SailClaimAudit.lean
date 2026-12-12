@@ -29,6 +29,7 @@ private def cyclotomicPowSailPath := `Crypto.BlsFp12CyclotomicPow.RISCV64.SailPa
 private def g1UncompressSailPath := `Crypto.BlsG1Uncompress.RISCV64.SailReplay
 private def g1SubgroupSailPath := `Crypto.BlsG1InSubgroup.RISCV64.MixedRun
 private def g1DecodeSailPath := `Crypto.BlsG1Decode.RISCV64.NativeRun
+private def keyValidatePointSailPath := `Crypto.BlsKeyValidatePoint.RISCV64.NativeRun
 private def officialSchedule := `Crypto.RISCV64.SailPort.OpSchedule
 
 private def scheduleArguments (relation : Name) (goal : Expr) : MetaM (Option (Array Expr)) := do
@@ -177,6 +178,8 @@ private partial def executionConclusions (goal : Expr) (remaining : Nat) : MetaM
     return if ← officialCompositionChecked g1SubgroupSailPath 3 then 1 else 0
   if goal.getAppFn.isConstOf g1DecodeSailPath then
     return if ← officialCompositionChecked g1DecodeSailPath 1 then 1 else 0
+  if goal.getAppFn.isConstOf keyValidatePointSailPath then
+    return if ← officialCompositionChecked keyValidatePointSailPath 1 then 1 else 0
   if goal.getAppFn.isConstOf cyclotomicPowSailPath then
     return if ← officialCompositionChecked cyclotomicPowSailPath 3 then 1 else 0
   if goal.isAppOfArity `Eq 3 then

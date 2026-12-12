@@ -8734,6 +8734,191 @@
     "expected_manifest_sha256_variable": "BLS_G1_DECODE_EXPECTED_MANIFEST_SHA256",
     "checked_targets_evidence": "build/verification/checked-equal-bls-g1-decode.json"
   },
+  "bls_key_validate_point_equal": {
+    "proof_id": "equal",
+    "targets": {
+      "linux-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.ARM64.bls_key_validate_point.equal"
+        }
+      },
+      "linux-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.X86_64.bls_key_validate_point.equal"
+        }
+      },
+      "linux-riscv64": {
+        "abi": "RV64GC LP64D",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/RISCVEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.RISCV64.bls_key_validate_point.equal"
+        },
+        "compressed_return_fetch_suffix_hex": "1300"
+      },
+      "windows-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.ARM64.bls_key_validate_point.equal"
+        }
+      },
+      "windows-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.X86_64.bls_key_validate_point.equal"
+        }
+      },
+      "macos-arm64": {
+        "abi": "AAPCS64",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.ARM64.bls_key_validate_point.equal"
+        }
+      },
+      "macos-x86_64": {
+        "abi": "System V AMD64",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.X86_64.bls_key_validate_point.equal"
+        }
+      },
+      "linux-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.ARM64.bls_key_validate_point.equal"
+        }
+      },
+      "linux-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.X86_64.bls_key_validate_point.equal"
+        }
+      },
+      "windows-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.ARM64.bls_key_validate_point.equal"
+        }
+      },
+      "windows-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.X86_64.bls_key_validate_point.equal"
+        }
+      },
+      "macos-arm64-sha": {
+        "abi": "AAPCS64 accelerated",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/ARMEqual.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.ARM64.bls_key_validate_point.equal"
+        }
+      },
+      "macos-x86_64-sha": {
+        "abi": "System V AMD64 accelerated",
+        "entries": [
+          "crypto_bls_key_validate_point"
+        ],
+        "statement_modules": {
+          "crypto_bls_key_validate_point": "lean/Proofs/BlsKeyValidatePoint/X86Equal.lean"
+        },
+        "theorems": {
+          "crypto_bls_key_validate_point": "Crypto.BlsKeyValidatePoint.X86_64.bls_key_validate_point.equal"
+        }
+      }
+    },
+    "reference": {
+      "entry": "Crypto.BlsKeyValidatePoint.reference",
+      "modules": [
+        "lean/Reference/BlsKeyValidatePoint.lean",
+        "lean/Imports/ethlib/EthLib/Cryptography/Bls/Compress.lean"
+      ],
+      "upstream_entry": "EthLib.Cryptography.Bls.G1.keyValidatePoint",
+      "ethlib_commit": "784bccaf1632af158cbe8fd7c056137cfd6c47b8",
+      "word_layout": "48 compressed input bytes and 144 native Montgomery Jacobian output bytes"
+    },
+    "image": "lean/Models/BlsKeyValidatePointImage.lean",
+    "artifact_check": "tests/runner/check_bls_key_validate_point_linked_images.py",
+    "runtime_binding": "The wrapper binds both child calls and their transitive images and literals. It rejects infinity before the subgroup call and preserves the entire output on every rejection. The call borrows public input and read-only images and literals, and exclusively borrows the stack and output. RV64 retires the actual linked bytes in Sail with the return fetch suffix in RAM. The ARM64 proof frames x18, SIMD registers and arbitrary FPCR across each instruction and environment step.",
+    "expected_manifest_variable": "BLS_KEY_VALIDATE_POINT_EXPECTED_MANIFEST_B64",
+    "expected_manifest_sha256_variable": "BLS_KEY_VALIDATE_POINT_EXPECTED_MANIFEST_SHA256",
+    "checked_targets_evidence": "build/verification/checked-equal-bls-key-validate-point.json",
+    "expected_statement": "tests/runner/lean/ExpectedBlsKeyValidatePoint.lean",
+    "arm64_fpcr": [
+      "Crypto.BlsKeyValidatePoint.ARM64.FramedSchedule.preservesFPCR",
+      "Crypto.BlsKeyValidatePoint.ARM64.referenceWithFPCR",
+      "Crypto.BlsKeyValidatePoint.ARM64.pairedWithFPCR"
+    ],
+    "riscv64_sail": "Crypto.BlsKeyValidatePoint.RISCV64.bls_key_validate_point.equal"
+  },
   "bls_g2_neg_equal": {
     "proof_id": "equal",
     "targets": {

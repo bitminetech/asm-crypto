@@ -687,25 +687,46 @@ crypto_bls_key_validate_point(public_key, point) -> status
 - [`G1.keyValidatePoint` in EthLib](https://github.com/ethereum/EthLib/blob/784bccaf1632af158cbe8fd7c056137cfd6c47b8/EthLib/Cryptography/Bls/Compress.lean)
 - [Lean reference for the core ABI](../../lean/Reference/BlsKeyValidatePoint.lean)
 
-## Function does
+### Function does
 
-- Decompresses with `crypto_bls_g1_uncompress`, rejects the point at infinity, and checks the subgroup with `crypto_bls_g1_in_subgroup`.
+- Decompresses the public key with `crypto_bls_g1_uncompress`, staging the point on the stack.
+- Rejects infinity before calling `crypto_bls_g1_in_subgroup` on the staged point.
+- Copies the staged coordinates after subgroup acceptance. Branches may depend on the public input bytes.
 
 ### Function never
 
-- Writes more than `point` and its own stack.
+- Reads outside the 48-byte input, linked instructions and literals, work stack, or return storage.
+- Writes outside the work stack and the 144 output bytes.
+- Keeps a pointer after returning.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 224 bytes on x86-64 (return address included), 256 bytes on ARM64, 272 bytes on RISC-V.
+The limits include both callees and the x86-64 return-address slot.
+
+| Profile | Stack limit | Modeled instruction bound |
+|---|---:|---:|
+| x86-64 baseline | 2,512 bytes | 11,691,566 |
+| x86-64 BMI2/ADX | 2,512 bytes | 8,269,436 |
+| ARM64 | 2,640 bytes | 8,559,317 |
+| RV64GC | 2,768 bytes | 16,645,583 |
 
 ### ABI
 
 - Role: L0.
-- Symbol: `crypto_bls_key_validate_point`, local to its object.
+- Symbol: `crypto_bls_key_validate_point` (`_crypto_bls_key_validate_point` on macOS), local to the BLS12-381 object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `public_key`, `point`.
+
+### Proofs
+
+The equality statements cover the linked caller and both child calls, the full status, the exact 144 output bytes on acceptance, the unchanged output on rejection, and bounded instruction traces under independently scheduled ambient memory. ARM64 includes platform register and FPCR preservation. RV64 retires the instructions in Sail.
+
+- [Typed checks against the pinned EthLib key validator](../../tests/runner/lean/ExpectedBlsKeyValidatePoint.lean)
+- [ARM64](../../lean/Proofs/BlsKeyValidatePoint/ARMEqual.lean)
+- [ARM64 FPCR](../../lean/Proofs/BlsKeyValidatePoint/ARMFPCR.lean)
+- [x86-64 baseline and BMI2/ADX](../../lean/Proofs/BlsKeyValidatePoint/X86Equal.lean)
+- [RV64](../../lean/Proofs/BlsKeyValidatePoint/RISCVEqual.lean)
 
 ## Function `crypto_bls_aggregate_keys`
 
