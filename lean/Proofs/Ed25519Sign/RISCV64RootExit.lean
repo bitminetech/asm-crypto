@@ -93,7 +93,55 @@ theorem copyRun {base root scope} {entry : Entry base root scope} {env tick prio
   rw [cursor.pc, BitVec.add_assoc]
   rfl
 
+open Crypto.HMACSHA256.RISCV64 (aligned_link frameSlot frameSlot_index)
+open Crypto.Poly1305.RISCV64 (frameSlotAddress savedOffset)
+
+theorem restoreRun {base root scope} {entry : Entry base root scope} {env tick prior m s}
+    (pre : Progress entry env tick prior m s) (pc : s.pc = base + 226#64)
+    (sp : s.reg 2#5 = root.reg 2#5 - 592#64) (saved : Saved root s)
+    (status : s.reg 10#5 = 0#64) (evenLink : (root.reg 1#5).toNat % 2 = 0) :
+    ∃ next out, Progress entry env tick (prior ++ observePolyCode restore s) next out ∧
+      out.pc = root.reg 1#5 ∧ out.reg 2#5 = root.reg 2#5 ∧ out.reg 10#5 = 0#64 ∧
+      (∀ i : Fin 13, out.reg (frameSlot i.val).register = root.reg (frameSlot i.val).register) ∧
+      (∀ r, (r = 3#5 ∨ r = 4#5) → out.reg r = s.reg r) ∧
+      (∀ p, scope.protected p → out.mem.read8 p = s.mem.read8 p) := by
+  have atRestore : s.pc = base + BitVec.ofNat 64 (byteLength Segment.restore.leading) := pc
+  have even := stageEven entry.layout.expand.baseAligned atRestore (by decide)
+  obtain ⟨next, out, actual, state, system, owned, outPC, regs, memory⟩ :=
+    trajectory (seg := .restore) (entry.layout.advance pre.ran pre.owned) atRestore even
+      (fun h => by cases h) (fun _ => sp) (fun h => by cases h)
+      env (tick + prior.length) m pre.board pre.state
+  have effect := returned_effect s
+  have reg (r : Crypto.RISCV64.Reg) : out.reg r = (returned s).reg r := by simp only [CPU.reg, returned, regs]; rfl
+  have stackBase : s.reg 2#5 + 480#64 = savedBase root := by
+    rw [sp]
+    unfold savedBase
+    bv_omega
+  have link : s.mem.read64 (s.reg 2#5 + 480#64) = root.reg 1#5 := by
+    rw [stackBase]
+    simpa using saved (0 : Fin 13)
+  have count : ∀ i : Fin 13, frameSlot i.val ∈ Crypto.HMACSHA256.RISCV64.frameSlots := by decide +kernel
+  refine ⟨next, out, pre.append actual state system owned, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · change out.pc = _
+    rw [outPC]
+    change (returned s).pc = _
+    rw [effect.2.1, link]
+    exact aligned_link _ evenLink
+  · rw [reg, effect.1, sp]
+    bv_omega
+  · exact (reg _).trans ((Crypto.Ed25519.FePow.RISCV64.execute_keeps_register restore s 10
+      (by decide +kernel)).trans status)
+  · intro i
+    rw [reg, effect.2.2.2 _ (count i), frameSlotAddress, savedOffset, frameSlot_index,
+      BitVec.ofNat_add, ← BitVec.add_assoc, stackBase]
+    exact saved i
+  · intro r platform
+    exact (reg r).trans (segmentPlatform .restore s r platform)
+  · intro p held
+    exact (memory p held).trans (congrArg (fun mem => Arm64.Memory.read8 mem p) effect.2.2.1)
+
 #print axioms savedAfterEntry
 #print axioms copyRun
+#print axioms restoreRun
 
 end Crypto.Ed25519.Sign.RISCV64
