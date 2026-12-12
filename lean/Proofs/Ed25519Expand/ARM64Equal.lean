@@ -63,7 +63,7 @@ private theorem outputDifferent (p : Word) (i : Fin 64) (k : Nat) (small : k < 6
     Nat.mod_eq_of_lt (by omega : k < 2^64)] at value
   exact different value
 
-private def Invocation.matchedEntry {base profile} (c : Invocation base profile) :
+def Invocation.matchedEntry {base profile} (c : Invocation base profile) :
     MatchedEntry profile base c.view c.seed := by
   refine ⟨machineAuthority c.child.mem, c.frame, c.header, c.payload, c.pc, c.live, c.code,
     c.admittedChild, c.physicalChild, ?_, ?_, ?_, ?_⟩
@@ -107,7 +107,7 @@ private def Invocation.matchedEntry {base profile} (c : Invocation base profile)
     exact ⟨by simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using outputDifferent (c.view.readReg64 .x1) i 0 (by decide) low,
       outputDifferent _ i 31 (by decide) high⟩
 
-private theorem lift_native {base profile} (c : Invocation base profile) (env : c.env)
+theorem lift_native {base profile} (c : Invocation base profile) (env : c.env)
     {viewOut events} (p : LinkedReplay c.view events viewOut) (result : MatchedResult c.view viewOut c.seed) :
     ∃ out, (specification profile).scheduled c env events out ∧ NativeResult c out := by
   have project (s : Arm64.State) (m : Arm64.Memory) : CPUProjection (s.setMem m) = CPUProjection s := by cases s; rfl

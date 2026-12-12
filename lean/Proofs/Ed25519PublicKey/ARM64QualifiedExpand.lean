@@ -96,7 +96,10 @@ theorem expandPaired {profile base s t enteredA enteredB}
     (envB : BorrowEnvironment (scope profile base t) (fun _ => True)) (tick : Nat) :
     ∃ outA outB events, events.length ≤ 35393 ∧
       (∀ fpcr, FramedSchedule envA tick ⟨a.cpu, fpcr⟩ events ⟨outA, fpcr⟩) ∧
-      (∀ fpcr, FramedSchedule envB tick ⟨b.cpu, fpcr⟩ events ⟨outB, fpcr⟩) := by
+      (∀ fpcr, FramedSchedule envB tick ⟨b.cpu, fpcr⟩ events ⟨outB, fpcr⟩) ∧
+      Expand.ARM64.NativeResult a outA ∧ Expand.ARM64.NativeResult b outB ∧
+      (∀ event ∈ events, CallAccess a.memory.scope (observedAccessEvent event)) ∧
+      (∀ event ∈ events, CallAccess b.memory.scope (observedAccessEvent event)) := by
   let insideA := expandScope layoutA boundA a originalA
   let insideB := expandScope layoutB boundB b originalB
   have agrees : a.PubliclyAgrees b := by
@@ -105,12 +108,14 @@ theorem expandPaired {profile base s t enteredA enteredB}
     · rw [originalA, originalB, boundA.seed, boundB.seed, input]
     · rw [originalA, originalB, boundA.expanded, boundB.expanded, stack]
     · rw [originalA, originalB, boundA.link, boundB.link]
-  have timing : (Expand.ARM64.specification profile).Timing :=
-    (Expand.ARM64.ed25519_expand.equal profile).instructionTiming
-  obtain ⟨outA, outB, events, _, runsA, runsB⟩ :=
-    timing a b (insideA.environment envA tick) (insideB.environment envB tick) agrees ()
-  exact ⟨outA, outB, events, runsA.2.1 ▸ runsA.2.2,
-    fun fpcr => by simpa only [Nat.add_zero] using shiftFrame insideA envA tick (runsA.1 fpcr),
-    fun fpcr => by simpa only [Nat.add_zero] using shiftFrame insideB envB tick (runsB.1 fpcr)⟩
+  obtain ⟨events, _, _, serialA, serialB, resultA, resultB, count⟩ :=
+    Expand.ARM64.expand_matched a.matchedEntry b.matchedEntry agrees.stack agrees.input agrees.output agrees.link
+  obtain ⟨outA, runA, valueA⟩ := Expand.ARM64.lift_native a (insideA.environment envA tick) serialA resultA
+  obtain ⟨outB, runB, valueB⟩ := Expand.ARM64.lift_native b (insideB.environment envB tick) serialB resultB
+  exact ⟨outA, outB, events, count,
+    fun fpcr => by simpa only [Nat.add_zero] using shiftFrame insideA envA tick (runA fpcr),
+    fun fpcr => by simpa only [Nat.add_zero] using shiftFrame insideB envB tick (runB fpcr),
+    valueA, valueB, serialA.borrowed_accesses (a.memory.scoped a.layout a.cpu.mem),
+    serialB.borrowed_accesses (b.memory.scoped b.layout b.cpu.mem)⟩
 
 end Crypto.Ed25519.PublicKey.ARM64.Qualified
