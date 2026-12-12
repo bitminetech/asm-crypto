@@ -26,7 +26,7 @@ theorem openExpand {base root scope} (entry : Entry base root scope) (input : Se
       child.cpu.reg 8#5 = root.reg 11#5 ∧ child.cpu.reg 9#5 = root.reg 12#5 ∧
       child.cpu.reg 18#5 = base + 6216#64 ∧ before.pc = base + 48#64 := by
   obtain ⟨m, s, pre, pc, regs, _⟩ := saveRun entry env tick
-  obtain ⟨next, out, ran, childEntry, _⟩ := pre.dispatch .expand pc
+  obtain ⟨next, out, ran, childEntry, _, _⟩ := pre.dispatch .expand pc
   have savedSP : s.reg 2#5 = root.reg 2#5 - 592#64 := by simp [CPU.reg, regs, CPU.put]
   have reg (r : Crypto.RISCV64.Reg) (ne : r ≠ 2#5) : s.reg r = root.reg r := by
     rw [show s.reg r = (root.put 2#5 (root.reg 2#5 - 592#64)).reg r from by simp only [CPU.reg, regs]]

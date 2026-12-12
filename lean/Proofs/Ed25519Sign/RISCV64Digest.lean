@@ -3,8 +3,9 @@ import Proofs.Ed25519Hash.RISCV64Equal
 
 namespace Crypto.Ed25519.Sign.RISCV64.Digest
 
-open Crypto.RISCV64 (Addr CPU)
-open Crypto.RISCV64.SailPort (RAMWindow)
+open Crypto.RISCV64 (Addr CPU memoryEvent)
+open Crypto.RISCV64.SailPort (RAMWindow Machine ScalarBoard StateAgrees)
+open Crypto.Ed25519.PublicKey.RISCV64.Qualified (Contained Environment Run)
 open Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid stackRegion_slice regionSlices_disjoint EncodedByteList)
 open Crypto.Ed25519.FePow.RISCV64 (ByteArea)
@@ -148,7 +149,11 @@ def admit {slot base root scope s n} (layout : Layout base root scope n) (abi : 
     (pfx : ByteArray) (size : pfx.size = 8 * slot.words)
     (value : ∀ j : Fin pfx.size, s.mem.read8 (s.reg 10#5 + BitVec.ofNat 64 j.val) = pfx[j.val]!.toBitVec)
     (bound : 64 + message.bytes.size < 2^64) : NativeCall (hashBase base) := by
-  obtain ⟨full, pref, len, msg, dst⟩ := geometry abi n
+  have full := (geometry abi n).1
+  have pref := (geometry abi n).2.1
+  have len := (geometry abi n).2.2.1
+  have msg := (geometry abi n).2.2.2.1
+  have dst := (geometry abi n).2.2.2.2
   have fitOut : 1360 + slot.output + 64 ≤ 1952 := by cases slot <;> decide
   have fitPfx : 1360 + slot.prefixOffset + slot.prefixOffset ≤ 1952 := by cases slot <;> decide
   have owned {off n p} (fit : off + n ≤ 1952) (h : (regionSlice (rootFrame root) off n).Contains p) :=
@@ -201,6 +206,52 @@ def admit {slot base root scope s n} (layout : Layout base root scope n) (abi : 
   · rw [abi.link]
     exact evenAddress base layout.baseAligned _ (by cases slot <;> decide)
 
+theorem contained {slot base root scope s n} (layout : Layout base root scope n) (abi : ABI slot base root s)
+    (frame : ByteArea s (rootFrame root).base 1952) :
+    Contained (⟨fun p => (prefixRegion s slot.words).Contains p ∨ (lengthRegion s).Contains p ∨
+      (messageRegion s n).Contains p ∨ (wrapperRegion (hashBase base)).Contains p ∨
+        (shaRegion (hashBase base)).Contains p,
+      fun p => (fullFrame s).Contains p ∨ (digestRegion s).Contains p⟩ : BorrowScope) scope := by
+  obtain ⟨scratch, prefixSlot, countSlot, msg, output⟩ := geometry abi n
+  have inRoot {p off len} (fit : off + len ≤ 1952) (h : (regionSlice (rootFrame root) off len).Contains p) :
+      scope.exclusive p := layout.owned p (Crypto.HMACSHA256.regionSlice_inside _ _ _ frame.ram.noWrap fit p h)
+  have writable (p : Addr) (h : (fullFrame s).Contains p ∨ (digestRegion s).Contains p) : scope.exclusive p := by
+    rcases h with h | h
+    · exact inRoot (by decide : 80 + 1280 ≤ 1952) (scratch ▸ h)
+    · exact inRoot (by cases slot <;> decide : 1360 + slot.output + 64 ≤ 1952) (output ▸ h)
+  refine ⟨?_, writable⟩
+  intro p h
+  rcases h with (h | h | h | h | h) | h
+  · exact .inr (inRoot (by cases slot <;> decide : 1360 + slot.prefixOffset + slot.prefixOffset ≤ 1952) (prefixSlot ▸ h))
+  · exact .inl (layout.literals slot p (countSlot ▸ h))
+  · exact .inl (layout.message p (msg ▸ h))
+  · exact .inl (layout.wrapper p h)
+  · exact .inl (layout.sha p h)
+  · exact .inr (writable p h)
+
+open Crypto.Ed25519.Hash.RISCV64 (PublicCall ScheduledResult hash_scheduled_matched)
+
+theorem paired {base scopeA scopeB} (a b : NativeCall (hashBase base))
+    (same : PublicCall a.closeCall.toStreamingCall b.closeCall.toStreamingCall)
+    (insideA : Contained a.scope scopeA) (insideB : Contained b.scope scopeB)
+    (envA : Environment scopeA) (envB : Environment scopeB) (tickA tickB : Nat)
+    (m n : Machine) (boardA : ScalarBoard m) (boardB : ScalarBoard n)
+    (stateA : StateAgrees m a.cpu) (stateB : StateAgrees n b.cpu) :
+    ∃ events nextA nextB u v,
+      Run envA tickA m a.cpu events nextA u ∧ Run envB tickB n b.cpu events nextB v ∧
+      ScheduledResult a m nextA u ∧ ScheduledResult b n nextB v ∧
+      Owned a.scope events ∧ Owned b.scope events ∧
+      events.length ≤ 20000 * a.message.bytes.size + 1365600 := by
+  let l := insideA.environment envA tickA
+  let r := insideB.environment envB tickB
+  obtain ⟨events, nextA, nextB, u, v, ranA, ranB, valueA, valueB, ownA, ownB, count⟩ :=
+    hash_scheduled_matched a b same l.schedule r.schedule 0 0 m n boardA boardB stateA stateB
+  exact ⟨events, nextA, nextB, u, v,
+    by simpa only [Nat.add_zero] using insideA.embed envA tickA ranA,
+    by simpa only [Nat.add_zero] using insideB.embed envB tickB ranB,
+    valueA, valueB, ownA, ownB, count⟩
+
+#print axioms paired
 #print axioms admit
 
 end Crypto.Ed25519.Sign.RISCV64.Digest

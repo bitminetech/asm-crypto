@@ -128,7 +128,10 @@ def admit {base root entered scope} {slot : Slot} (layout : Layout base root sco
     (inputBytes : ∀ i : Fin 128, entered.mem.read8 ((basePointRegion base).base + BitVec.ofNat 64 i.val) =
       basePointBytes[i.val].toBitVec)
     (frame : ByteArea entered (rootFrame root).base 1952) : PointMul.RISCV64.Call (mulBase base) := by
-  obtain ⟨stackSlot, scalarSlot, pointSlot, outSlot⟩ := geometry args
+  have stackSlot := (geometry args).1
+  have scalarSlot := (geometry args).2.1
+  have pointSlot := (geometry args).2.2.1
+  have outSlot := (geometry args).2.2.2
   have sp : (entered.reg 2#5).toNat = (root.reg 2#5).toNat - 592 := by
     rw [args.stack, BitVec.toNat_sub_of_le (Nat.le_trans (by decide : (592#64 : Addr).toNat ≤ 1952) layout.stackFits)]
     rfl

@@ -129,7 +129,9 @@ def admit {base root entered scope} {slot : Slot} (layout : Layout base root sco
     (inputValid : PointEncode.WellFormed (PointEncode.RISCV64.pointAt entered))
     (frame : ByteArea entered (rootFrame root).base 1952) :
     PointEncode.RISCV64.Call (encodeBase base) := by
-  obtain ⟨frameSlot, pointSlot, destination⟩ := geometry args
+  have frameSlot := (geometry args).1
+  have pointSlot := (geometry args).2.1
+  have destination := (geometry args).2.2
   have outArea : ByteArea entered (PointEncode.RISCV64.outputRegion entered).base 32 := by
     rw [destination]
     exact frame.slice (1360 + slot.output) 32 (by cases slot <;> decide) (by cases slot <;> decide) (by decide)

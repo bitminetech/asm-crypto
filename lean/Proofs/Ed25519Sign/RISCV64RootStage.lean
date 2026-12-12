@@ -135,12 +135,13 @@ theorem Progress.dispatch {base root scope} {entry : Entry base root scope} {env
     (pre : Progress entry env tick events m s) (stage : Stage)
     (pc : s.pc = base + BitVec.ofNat 64 (stageStart stage)) :
     ∃ next out, Progress entry env tick (events ++ observePolyCode (Segment.call stage).code s) next out ∧
-      ChildEntry stage base s out ∧ (∀ r, (r = 3#5 ∨ r = 4#5) → out.reg r = s.reg r) := by
+      ChildEntry stage base s out ∧ (∀ r, (r = 3#5 ∨ r = 4#5) → out.reg r = s.reg r) ∧
+      (∀ p, scope.protected p → out.mem.read8 p = s.mem.read8 p) := by
   have even := stageEven entry.layout.expand.baseAligned pc (by cases stage <;> decide)
-  obtain ⟨next, out, ran, state, system, abi, owned, platform, _⟩ :=
+  obtain ⟨next, out, ran, state, system, abi, owned, platform, memory⟩ :=
     RISCV64.dispatch stage (entry.layout.advance pre.ran pre.owned) pc even env
       (tick + events.length) m pre.board pre.state
-  exact ⟨next, out, pre.append ran state system owned, abi, platform⟩
+  exact ⟨next, out, pre.append ran state system owned, abi, platform, memory⟩
 
 #print axioms saveRun
 
