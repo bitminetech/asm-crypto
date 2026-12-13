@@ -200,6 +200,42 @@ theorem scheduled_result {l : Layout} {spill : Region} {m out : Arm64.Memory}
   have modeled := scheduled_values st (fun _ _ => rfl) run
   exact Prod.ext (modeled _ (by decide)) (modeled _ (by decide))
 
+def Initialized (l : Layout) (m : Arm64.Memory) (slots : List Slot) : Prop :=
+  ∀ p ∈ slots, p ∈ fields ∧ memoryValues l m p < BlsFpNeg.modulus
+
+theorem Operation.bounded (op : Operation) (a b : Nat) : op.compute a b < BlsFpNeg.modulus := by
+  cases op
+  · exact Crypto.BlsFp2Mul.add_bound _ _
+  · exact Crypto.BlsFp2Mul.subtract_bound _ _
+  · exact Crypto.BlsFp2Mul.multiply_bound _ _
+
+theorem Initialized.step {l : Layout} {spill : Region} {m n : Arm64.Memory} {s : Site} {slots : List Slot}
+    (known : Initialized l m slots) (st : Storage l spill) (call : ScalarStep s l spill m n) :
+    Initialized l n (s.arguments.result :: slots) := by
+  intro p present
+  by_cases written : p = s.arguments.result
+  · subst p
+    exact ⟨write_tracked s, (written_value call).symm ▸ s.op.bounded _ _⟩
+  · obtain ⟨tracked, bound⟩ := known p ((List.mem_cons.mp present).resolve_left written)
+    have same := preserved_value call p (st.fieldValid p tracked)
+      (st.fieldSeparate (result_slot s) (known_of_tracked tracked) written) (st.fieldSafe p tracked)
+    exact ⟨tracked, same.symm ▸ bound⟩
+
+def inputSlots : List Slot := [.left 0, .left 48, .right 0, .right 48]
+
+theorem inputs_initialized {l : Layout} {m : Arm64.Memory}
+    (a0 : memoryValues l m (.left 0) < BlsFpNeg.modulus)
+    (a1 : memoryValues l m (.left 48) < BlsFpNeg.modulus)
+    (b0 : memoryValues l m (.right 0) < BlsFpNeg.modulus)
+    (b1 : memoryValues l m (.right 48) < BlsFpNeg.modulus) : Initialized l m inputSlots := by
+  intro p present
+  simp only [inputSlots, List.mem_cons, List.not_mem_nil, or_false] at present
+  rcases present with rfl | rfl | rfl | rfl
+  · exact ⟨by decide, a0⟩
+  · exact ⟨by decide, a1⟩
+  · exact ⟨by decide, b0⟩
+  · exact ⟨by decide, b1⟩
+
 #print axioms scheduled_result
 
 end Crypto.BlsFp2MulStandard
