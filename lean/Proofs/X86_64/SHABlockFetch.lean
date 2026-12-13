@@ -71,7 +71,7 @@ private theorem block_op_step (op : X86.Op) (n : Nat) (s : X86.Cpu) (live : s.st
     rw [live]
     exact ⟨live, rfl, rfl, rfl⟩
 
-private theorem fetchedAt (base : X86.Val) (s : X86.Cpu) (off : Nat) (i : X86.Instr)
+theorem fetchedAt (base : X86.Val) (s : X86.Cpu) (off : Nat) (i : X86.Instr)
     (loaded : ImageLoaded base s) (rip : s.rip = base + BitVec.ofNat 64 off)
     (inside : off < functionBytes) (bound : off + i.len ≤ functionBytes)
     (decoded : decodeAt image off = some i) :
