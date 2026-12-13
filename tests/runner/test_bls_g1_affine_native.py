@@ -1,95 +1,126 @@
 #!/usr/bin/env python3
-"""Check the linked point conversion against independent field arithmetic."""
+"""Run the private G1 affine conversion ABI on the five Linux build profiles."""
 import argparse
-import hashlib
-from pathlib import Path
-import random
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+import tempfile
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_bls_fp_pow_standard_native import P, RINV, globalize_elf_symbol, limbs
+from check_bls_fp_neg_standard_vectors import ROOT, globalize, limbs
 
-ROOT = Path(__file__).resolve().parents[2]
-ENTRY = "crypto_bls_g1_affine"
-R = pow(2, 384, P)
+sys.path.insert(0, str(ROOT / "tests" / "generator"))
+from bls_g1_affine_vectors import vectors
 
-HARNESS = r"""
-#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
-extern uint64_t crypto_bls_g1_affine(const uint64_t *, uint64_t *);
-struct vector { uint64_t input[18], output[12]; };
-static const struct vector vectors[] = { ROWS };
-int main(void) {
-    for (size_t i = 0; i < sizeof(vectors) / sizeof(vectors[0]); ++i) {
-        uint64_t input[18], output[14];
-        memcpy(input, vectors[i].input, sizeof(input));
-        for (size_t slot = 0; slot < 14; ++slot) output[slot] = 0xabcdef1234567890ULL + slot;
-        if (crypto_bls_g1_affine(input, output + 1) != 0 ||
-            memcmp(input, vectors[i].input, sizeof(input)) ||
-            memcmp(output + 1, vectors[i].output, sizeof(vectors[i].output)) ||
-            output[0] != 0xabcdef1234567890ULL || output[13] != 0xabcdef123456789dULL) {
-            fprintf(stderr, "G1 affine vector %zu failed\n", i);
-            return 1;
-        }
+TARGETS = (
+    ("linux-x86_64", "x86_64", "-march=x86-64", 1216, "x86_64-linux-gnu", "bls12381.o", []),
+    ("linux-x86_64-sha", "x86_64", "-march=x86-64", 1216, "x86_64-linux-gnu", "bls12381x.o", []),
+    ("linux-arm64", "arm64", "-march=armv8-a", 1280, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
+    ("linux-arm64-sha", "arm64", "-march=armv8-a", 1280, "aarch64-linux-gnu", "bls12381.o", ["qemu-aarch64", "-cpu", "max"]),
+    ("linux-riscv64", "riscv64", "-march=rv64gc -mabi=lp64d", 1376, "riscv64-linux-gnu", "bls12381.o", ["qemu-riscv64"]),
+)
+
+
+def source(vectors):
+    rows = []
+    for a, result in vectors:
+        rows.append("{ {%s}, {%s} }" % (", ".join(map(limbs, a)), ", ".join(map(limbs, result))))
+    return r"""
+typedef unsigned long long u64;
+extern u64 crypto_bls_g1_affine(const u64 *, u64 *);
+typedef struct {
+  u64 fn, arg[5], paint, status, fault, stack, scratch[4], more[2];
+} abi_ctx;
+extern void abi_call(abi_ctx *);
+
+void crypto_sha256(void) { __builtin_trap(); }
+static const struct { u64 a[18], want[12]; } vectors[] = {
+ROWS
+};
+static const u64 guard = 0xd9fb83aebbe2237cULL;
+
+static int run(void) {
+  for (unsigned row = 0; row < sizeof(vectors) / sizeof(vectors[0]); ++row) {
+    u64 input[20], output[14];
+    u64 *a = input + 1;
+    input[0] = input[19] = guard;
+    output[0] = output[13] = guard;
+    for (unsigned i = 0; i < 12; ++i) {
+      output[i + 1] = ~vectors[row].want[i];
     }
-    printf("PASS %zu direct G1 affine vectors\n", sizeof(vectors) / sizeof(vectors[0]));
-    return 0;
+    for (unsigned i = 0; i < 18; ++i) a[i] = vectors[row].a[i];
+    abi_ctx ctx;
+    ctx.fn = (u64)crypto_bls_g1_affine;
+    ctx.arg[0] = (u64)a;
+    ctx.arg[1] = (u64)(output + 1);
+    ctx.arg[2] = ctx.arg[3] = ctx.arg[4] = ctx.more[0] = ctx.more[1] = 0;
+    ctx.paint = 4096;
+    abi_call(&ctx);
+    if (ctx.status != 0) return 1;
+    if (ctx.fault != 0) return 5;
+    if (ctx.stack > STACK_BYTES) return 6;
+    for (unsigned i = 0; i < 18; ++i) {
+      if (a[i] != vectors[row].a[i]) return 2;
+    }
+    for (unsigned i = 0; i < 12; ++i) {
+      if (output[i + 1] != vectors[row].want[i]) return 3;
+    }
+    if (input[0] != guard || input[19] != guard || output[0] != guard || output[13] != guard) return 4;
+  }
+  return 0;
 }
-"""
+
+#if defined(__x86_64__)
+__attribute__((force_align_arg_pointer))
+#endif
+void _start(void) {
+  long result = run();
+#if defined(__x86_64__)
+  __asm__ volatile("syscall" : : "a"(60L), "D"(result) : "rcx", "r11", "memory");
+#elif defined(__aarch64__)
+  register long x0 __asm__("x0") = result;
+  register long x8 __asm__("x8") = 93;
+  __asm__ volatile("svc 0" : : "r"(x0), "r"(x8) : "memory");
+#elif defined(__riscv)
+  register long a0 __asm__("a0") = result;
+  register long a7 __asm__("a7") = 93;
+  __asm__ volatile("ecall" : : "r"(a0), "r"(a7) : "memory");
+#endif
+  __builtin_unreachable();
+}
+""".replace("ROWS", ",\n".join(rows))
 
 
-def expected(x, y, z):
-    if z == 0:
-        return 0, 0
-    inverse = pow(z * RINV % P, -1, P)
-    return x * inverse**2 % P, y * inverse**3 % P
-
-
-def vectors():
-    rng = random.Random(0xB15A771)
-    points = [(0, 0, 0), (P - 1, P - 1, 0), (P - 1, P - 1, R),
-              (P - 1, P - 1, 1), (P - 1, P - 1, P - 1),
-              (0, P - 1, P - 1), (P - 1, 0, P - 1)]
-    points.extend(tuple(rng.randrange(P) for _ in range(3)) for _ in range(64))
-    for point in points:
-        yield "{{" + ",".join(map(limbs, point)) + "},{" + ",".join(map(limbs, expected(*point))) + "}}"
-
-
-def run(build, isa):
-    profiles = [("libasm-crypto.a", "bls12381.o")]
-    if isa == "x86_64":
-        profiles.append(("libasm-crypto-sha.a", "bls12381x.o"))
-    elif isa == "arm64":
-        profiles.append(("libasm-crypto-sha.a", "bls12381.o"))
-    targets = {"arm64": ("aarch64-linux-gnu", "armv8-a", "qemu-aarch64"),
-               "riscv64": ("riscv64-linux-gnu", "rv64gc", "qemu-riscv64")}
-    with TemporaryDirectory(prefix="bls-g1-affine-") as scratch:
-        temp = Path(scratch)
-        (temp / "test.c").write_text(HARNESS.replace("ROWS", ",\n".join(vectors())))
-        for profile, member in profiles:
-            archive = (build / f"linux-{isa}" / profile).resolve()
-            print(isa, profile, "sha256=" + hashlib.sha256(archive.read_bytes()).hexdigest(), flush=True)
-            subprocess.run(["ar", "x", str(archive), member], cwd=temp, check=True)
-            if isa == "x86_64":
-                subprocess.run(["objcopy", "--globalize-symbol=" + ENTRY, member], cwd=temp, check=True)
-                compiler = ["cc", "-no-pie"]
-                emulator = []
-            else:
-                globalize_elf_symbol(temp / member, ENTRY)
-                target, march, qemu = targets[isa]
-                compiler = ["clang", "--target=" + target, "-march=" + march, "-static", "-fuse-ld=lld"]
-                emulator = [qemu]
-            subprocess.run(compiler + ["-Werror", "-O2", "test.c", member, str(archive), "-o", "test"],
-                           cwd=temp, check=True)
-            subprocess.run(emulator + ["./test"], cwd=temp, check=True)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", type=Path, default=ROOT / "build")
+    parser.add_argument("--isa", choices=("x86_64", "arm64", "riscv64"))
+    args = parser.parse_args()
+    build = args.build
+    cases = list(vectors())
+    with tempfile.TemporaryDirectory(prefix="bls-g1-affine-vectors-") as temp:
+        directory = Path(temp)
+        cfile = directory / "vectors.c"
+        for profile, isa, march, stack, triple, member, runner in TARGETS:
+            if args.isa is not None and args.isa != isa:
+                continue
+            cfile.write_text(source(cases).replace("STACK_BYTES", str(stack)))
+            platform = profile.removesuffix("-sha")
+            archive = "libasm-crypto-sha.a" if profile.endswith("-sha") else "libasm-crypto.a"
+            raw = subprocess.check_output(["llvm-ar", "p", build / platform / archive, member])
+            obj = directory / "vectors.o"
+            obj.write_bytes(globalize(raw, b"crypto_bls_g1_affine"))
+            exe = directory / "vectors"
+            subprocess.run([
+                "clang", "--target=" + triple, *march.split(), "-fuse-ld=lld", "-O2", "-Werror",
+                "-ffreestanding", "-fno-builtin", "-nostdlib", "-static", "-Wl,-e,_start",
+                "-I" + str(ROOT / "platform" / "linux"),
+                str(cfile), str(ROOT / "tests" / "runner" / f"abi_{isa}.s"),
+                str(obj), "-o", str(exe),
+            ], check=True)
+            subprocess.run([*runner, str(exe)], check=True)
+            print(f"{profile}: {len(cases)} direct ABI vectors passed", flush=True)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", type=Path, default=ROOT / "build")
-    parser.add_argument("--isa", choices=("x86_64", "arm64", "riscv64"), required=True)
-    args = parser.parse_args()
-    run(args.build, args.isa)
+    main()

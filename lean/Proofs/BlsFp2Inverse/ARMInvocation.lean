@@ -1,9 +1,7 @@
 import Proofs.BlsFp2Inverse.ARMWrapper
 import Proofs.BlsFp2Inverse.Layout
 import Proofs.BlsFp2Mul.ScalarLayout
-import Proofs.BlsFpInverse.ARMInvocation
-import Proofs.BlsFpAdd.ARMEqual
-import Proofs.BlsFpNeg.ARM64Equal
+import Proofs.BlsFpInverse.ARMStandardInvocation
 
 namespace Crypto.BlsFp2Inverse.ARM64
 
@@ -12,9 +10,8 @@ open Crypto.BlsFpNeg (modulus modulusWords)
 open Crypto.BlsFpNeg.ARM64 (readWords)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint
   stackRegion stackRegion_valid stackRegion_slice)
-open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 
-abbrev InverseInvocation := Crypto.BlsFpInverse.ARM64.Invocation
+abbrev InverseInvocation := Crypto.BlsFpInverse.ARM64.Standard.Invocation
 
 def stackBytes : Nat := 1168
 
@@ -25,16 +22,23 @@ def savedFrame (s : State) : Region := regionSlice (frame s) 1136 32
 
 def codeArea (base : Address) : Image → Region
   | .wrapper => ⟨base, 148⟩
-  | .multiply => Crypto.BlsFpInverse.ARM64.codeArea (inverseAt base) .multiply
-  | .add => Crypto.BlsFpAdd.ARM64.imageRegion (operationAt .add base)
-  | .inverse => Crypto.BlsFpInverse.ARM64.codeArea (inverseAt base) .inverse
-  | .power => Crypto.BlsFpInverse.ARM64.codeArea (inverseAt base) .power
-  | .negate => Crypto.BlsFpNeg.ARM64.imageRegion (operationAt .negate base)
+  | .multiply => Crypto.BlsFpInverse.ARM64.Standard.codeArea (inverseAt base) .multiply
+  | .add => Crypto.BlsFpAdd.ARM64.Standard.imageRegion (operationAt .add base)
+  | .inverse => Crypto.BlsFpInverse.ARM64.Standard.codeArea (inverseAt base) .inverse
+  | .power => Crypto.BlsFpInverse.ARM64.Standard.codeArea (inverseAt base) .power
+  | .negate => ⟨operationAt .negate base, 136⟩
 
 def codeMember (base p : Address) : Prop := ∃ i, (codeArea base i).Contains p
 
+def addConstants (base : Address) : Region :=
+  Crypto.BlsFpAdd.ARM64.Standard.modulusRegion (operationAt .add base)
+
+def negateConstants (base : Address) : Region :=
+  ⟨operationAt .negate base + BitVec.ofNat 64 Crypto.BlsFpNeg.StandardImage.arm64ModulusOffset, 48⟩
+
 def constantsMember (base p : Address) : Prop :=
-  Crypto.BlsFpInverse.ARM64.constantsMember (inverseAt base) p
+  Crypto.BlsFpInverse.ARM64.Standard.constantsMember (inverseAt base) p ∨
+    (addConstants base).Contains p ∨ (negateConstants base).Contains p
 
 def scope (base : Address) (s : State) : BorrowScope where
   shared p := codeMember base p ∨ constantsMember base p ∨ (inputArea (layout s)).Contains p
@@ -57,10 +61,12 @@ structure Invocation (base : Address) where
   outputStack : (outputArea (layout cpu)).Disjoint (frame cpu)
   validCode : ∀ i, (codeArea base i).Valid
   loaded : ∀ i, (imageAt base i).CodeLoaded cpu.mem
-  exponentValid : (Crypto.BlsFpInverse.ARM64.exponentArea (inverseAt base)).Valid
-  exponentAligned : (Crypto.BlsFpInverse.ARM64.exponentArea (inverseAt base)).base.toNat % 8 = 0
-  oneValid : (Crypto.BlsFpInverse.ARM64.oneArea (inverseAt base)).Valid
-  modulusValid : (Crypto.BlsFpInverse.ARM64.modulusArea (inverseAt base)).Valid
+  exponentValid : (Crypto.BlsFpInverse.ARM64.Standard.exponentArea (inverseAt base)).Valid
+  exponentAligned : (Crypto.BlsFpInverse.ARM64.Standard.exponentArea (inverseAt base)).base.toNat % 8 = 0
+  oneValid : (Crypto.BlsFpInverse.ARM64.Standard.oneArea (inverseAt base)).Valid
+  modulusValid : (Crypto.BlsFpInverse.ARM64.Standard.modulusArea (inverseAt base)).Valid
+  addConstantsValid : (addConstants base).Valid
+  negateConstantsValid : (negateConstants base).Valid
   noCodeWrite : ∀ p, (scope base cpu).exclusive p → ¬ codeMember base p
   noConstantWrite : ∀ p, (scope base cpu).exclusive p → ¬ constantsMember base p
   readInput : ∀ p, (inputArea (layout cpu)).Contains p → cpu.mem.canRead p 1 = true
@@ -70,18 +76,15 @@ structure Invocation (base : Address) where
   writeStack : ∀ p, (frame cpu).Contains p → cpu.mem.canWrite p 1 = true
   readConstants : ∀ p, constantsMember base p → cpu.mem.canRead p 1 = true
   canonical : (Crypto.BlsFp2Mul.coeffs cpu.mem (layout cpu).input).canonical
-  exponentValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.exponentArea (inverseAt base)).base).value =
+  exponentValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.Standard.exponentArea (inverseAt base)).base).value =
     EthLib.Cryptography.Bls.Fp.modulus - 2
-  oneValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.oneArea (inverseAt base)).base).value =
+  oneValue : (readWords cpu.mem (Crypto.BlsFpInverse.ARM64.Standard.oneArea (inverseAt base)).base).value =
     Crypto.BlsFpPow.montgomeryOne
-  modulusValue : readWords cpu.mem (Crypto.BlsFpInverse.ARM64.modulusArea (inverseAt base)).base = modulusWords
-  inverseValue : cpu.mem.read64 ((Crypto.BlsFpInverse.ARM64.modulusArea (inverseAt base)).base + 48#64) =
+  modulusValue : readWords cpu.mem (Crypto.BlsFpInverse.ARM64.Standard.modulusArea (inverseAt base)).base = modulusWords
+  addConstantsValue : readWords cpu.mem (addConstants base).base = modulusWords
+  negateConstantsValue : readWords cpu.mem (negateConstants base).base = modulusWords
+  inverseValue : cpu.mem.read64 ((Crypto.BlsFpInverse.ARM64.Standard.modulusArea (inverseAt base)).base + 48#64) =
     BitVec.ofNat 64 Crypto.BlsFpMul.negInverse
-
-/-- The standalone invocation uses exactly its documented permissions. A containing
-    native call may supply the narrow read/write grants from its own larger borrow. -/
-structure ClosedInvocation (base : Address) extends Invocation base where
-  permissions : ScopedPermissions (scope base cpu) cpu.mem
 
 theorem frame_valid {base : Address} (c : Invocation base) : (frame c.cpu).Valid :=
   stackRegion_valid _ _ c.stackAvailable

@@ -1,11 +1,13 @@
 import Proofs.BlsG1Affine.ARMEqual
 import Proofs.BlsFpInverse.ARMStandardAmbient
+import Proofs.KzgFrPow.ARMFPCR
 
 namespace Crypto.BlsG1Affine.ARM64.Ambient
 
 open Arm64 Crypto.Baseline Crypto.ARM64.Imported
 open Crypto.ARM64.Linked (LinkedExecution LinkedSchedule)
 open Crypto.HMACSHA256 (BorrowedNative)
+open Crypto.Kzg.FrPow.ARM64 (FramedSchedule modelStep modelEnvironment lift_schedule)
 open Crypto.BlsFp12Mul.ARM64 (view view_mem view_reg view_sp view_scoped
   code_view restrict_byte_read restrict_byte_write restore_linked_path)
 open Crypto.BlsFp6Mul.RISCV64 (restricted_read64)
@@ -129,8 +131,17 @@ def stackBound : Nat := stackBytes
 def Scheduled {base : Address} (c : Invocation base) (env : Environment c)
     (events : List InstructionObservation) (out : State) : Prop :=
   LinkedSchedule (imageAt base) env 0 c.cpu events out ∧
+  (∀ fpcr, FramedSchedule (imageAt base) env modelStep (modelEnvironment env) 0
+    ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩) ∧
     ∃ serial, LinkedExecution (imageAt base) c.cpu events serial ∧
       ∀ p, ¬(scope base c.cpu).exclusive p → serial.mem.cells p = c.cpu.mem.cells p
+
+theorem scheduled_fpcr {base : Address} (c : Invocation base) (env : Environment c)
+    {events : List InstructionObservation} {out : State}
+    (path : LinkedSchedule (imageAt base) env 0 c.cpu events out) (fpcr : BitVec 32) :
+    FramedSchedule (imageAt base) env modelStep (modelEnvironment env) 0
+      ⟨c.cpu, fpcr⟩ events ⟨out, fpcr⟩ :=
+  lift_schedule path fpcr
 
 private theorem output_agrees {base : Address} (c : Invocation base) {s t : State}
     (cells : SameCellsOn (scope base c.cpu).protected s.mem t.mem) :
@@ -164,7 +175,7 @@ private theorem realize {base : Address} (c : Invocation base) (env : Environmen
   have entryProjection : CPUProjection small.cpu = CPUProjection c.cpu := by rw [start]; rfl
   have endProjection : CPUProjection out = CPUProjection actual := by rw [endpoint]; exact cpu
   have abi := modeled_abi_of_projection c.cpu small.cpu out actual entryProjection endProjection result.abi
-  refine ⟨actual, ⟨scheduled, serial, full, frame⟩, ⟨?_, ?_, ?_, abi, ?_, ?_⟩, owned⟩
+  refine ⟨actual, ⟨scheduled, scheduled_fpcr c env scheduled, serial, full, frame⟩, ⟨?_, ?_, ?_, abi, ?_, ?_⟩, owned⟩
   · rw [← output_agrees c cells, ← target, result.value, source]
   · have same : out.readReg64 .x0 = actual.readReg64 .x0 := by
       simpa only [projection_read64] using congrArg (fun (q : State) => q.readReg64 .x0) endProjection

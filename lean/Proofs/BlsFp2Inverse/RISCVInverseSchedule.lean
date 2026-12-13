@@ -1,7 +1,7 @@
-import Proofs.BlsFpInverse.RISCVEqual
-import Proofs.BlsFp2Inverse.RISCVSegments
+import Proofs.BlsFpInverse.RISCVStandardEqual
+import Proofs.BlsFpInverse.RISCVStandardSchedule
 
-namespace Crypto.BlsFpInverse.RISCV64
+namespace Crypto.BlsFpInverse.RISCV64.Standard
 
 open Crypto.Baseline (BorrowScope CallAccess)
 open Crypto.RISCV64 (Addr CPU Access BorrowAgreement MemorySchedule memoryEvent)
@@ -19,13 +19,13 @@ def EnclosingSail {authority : BorrowScope} (env : MemorySchedule authority.prot
     (events : List (List Access)) (final : Machine) (out : CPU) : Prop :=
   ∃ front middle back mEntry mPower mReturn afterEntry enteredChild afterChild,
     events = front ++ (callEvents base ++ (middle ++ back)) ∧
-    Crypto.BlsFpPow.RISCV64.ProductSail env tick machine current front mEntry afterEntry ∧
+    Crypto.BlsFpPow.RISCV64.Standard.ProductSail env tick machine current front mEntry afterEntry ∧
     stepScalar.run (resumeRAM mEntry (env.advance (tick + front.length) afterEntry)) =
       .ok (some linkInstruction) mPower ∧
     enteredChild = linkStep (afterEntry.write (env.advance (tick + front.length) afterEntry)) ∧
-    Crypto.BlsFpPow.RISCV64.SailPath env (tick + front.length + 1)
+    Crypto.BlsFpPow.RISCV64.Standard.SailPath env (tick + front.length + 1)
       mPower enteredChild middle mReturn afterChild ∧
-    Crypto.BlsFpPow.RISCV64.ProductSail env (tick + front.length + 1 + middle.length)
+    Crypto.BlsFpPow.RISCV64.Standard.ProductSail env (tick + front.length + 1 + middle.length)
       mReturn afterChild back final out
 
 theorem native_serial {base : Addr} {c : Invocation base} {events : List (List Access)} {out : CPU}
@@ -54,7 +54,7 @@ private theorem power_op_preserves_access (op : Crypto.BlsFpPow.RISCV64.Op) (s :
     exact grant
 
 private theorem power_wrapper_preserves_access {base : Addr} {s t : CPU} {trace : List (List Access)}
-    (path : Crypto.BlsFpPow.RISCV64.Serial base s trace t) (a : Access)
+    (path : Crypto.BlsFpPow.RISCV64.Standard.Serial base s trace t) (a : Access)
     (grant : a.permitted s.mem = true) : a.permitted t.mem = true := by
   induction path with
   | nil => exact grant
@@ -63,7 +63,7 @@ private theorem power_wrapper_preserves_access {base : Addr} {s t : CPU} {trace 
 
 
 private theorem power_preserves_access {base : Addr} {s t : CPU} {trace : List (List Access)}
-    (path : Crypto.BlsFpPow.RISCV64.Native base s trace t) (a : Access)
+    (path : Crypto.BlsFpPow.RISCV64.Standard.Native base s trace t) (a : Access)
     (grant : a.permitted s.mem = true) : a.permitted t.mem = true := by
   induction path with
   | done => exact grant
@@ -84,7 +84,7 @@ theorem native_permissions {base : Addr} {c : Invocation base}
     out.mem.perm p = c.cpu.mem.perm p := by
   cases native with
   | call _ _ powered tail =>
-    exact (Crypto.BlsFpPow.RISCV64.Replay.keeps_perm tail p).trans (powered.permission p)
+    exact (Crypto.BlsFpPow.RISCV64.Standard.Replay.keeps_perm tail p).trans (powered.permission p)
 
 theorem native_borrowed_enclosing {base : Addr} {c : Invocation base} {authority : BorrowScope}
     (included : ∀ p, (scope base c.cpu).protected p → authority.protected p)
@@ -111,9 +111,9 @@ theorem native_borrowed_enclosing {base : Addr} {c : Invocation base} {authority
     · exact mid e h a member
     · exact right e h a member
 
-private theorem held_power_enclosing {base : Addr} (c : Invocation base) {authority : BorrowScope}
+theorem held_power_enclosing {base : Addr} (c : Invocation base) {authority : BorrowScope}
     (included : ∀ p, (scope base c.cpu).protected p → authority.protected p) :
-    Crypto.BlsFpPow.RISCV64.CodeHeld (powAt base) authority.protected := by
+    Crypto.BlsFpPow.RISCV64.Standard.CodeHeld (powAt base) authority.protected := by
   constructor
   · intro i fits
     exact included _ (.inl (.inr (.inl
@@ -155,4 +155,4 @@ theorem enclosing_sail {base : Addr} (c : Invocation base) {authority : BorrowSc
       rfl, first, link, enteredEq, retired, last⟩, outView,
       ((entryStable.trans linkStable).trans powerStable).trans tailStable, outAgrees⟩
 
-end Crypto.BlsFpInverse.RISCV64
+end Crypto.BlsFpInverse.RISCV64.Standard

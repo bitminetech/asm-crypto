@@ -7,7 +7,7 @@ open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.RISCV64.SailPort
 open Crypto.P256.ModAdd.RISCV64.Linked (Replay CheckedSailImage SailRun)
-open Crypto.BlsFpInverse.RISCV64 (EnclosingSail)
+open Crypto.BlsFpInverse.RISCV64.Standard (EnclosingSail)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions)
 
 set_option maxRecDepth 16000
@@ -19,7 +19,7 @@ inductive Native {base : Addr} (c : Invocation base) :
       (ctx : Context c s) (certified : CheckedSailImage (codeBytes i))
       (path : Replay (codeBytes i) (codeBase base i) s trace t) : Native c s trace t
   | inverse {s t : CPU} {trace : List (List Access)} (ctx : Context c s) (here : InverseAt c s)
-      (path : Crypto.BlsFpInverse.RISCV64.Native (inverseInvocation c s here ctx) trace t) :
+      (path : Crypto.BlsFpInverse.RISCV64.Standard.Native (inverseInvocation c s here ctx) trace t) :
       Native c s trace t
   | append {s m t : CPU} {a b : List (List Access)} (first : Native c s a m) (last : Native c m b t) :
       Native c s (a ++ b) t
@@ -43,7 +43,7 @@ theorem Native.borrowed {base : Addr} {c : Invocation base} {s t : CPU} {trace :
   | empty => simp
   | segment ctx _ path => exact path.borrowed_accesses (c.permissions.preserved ctx.permissions)
   | inverse ctx here path =>
-    exact Crypto.BlsFpInverse.RISCV64.native_borrowed_enclosing (fun p held => c.ambientIncludes p (inverse_held here p held))
+    exact Crypto.BlsFpInverse.RISCV64.Standard.native_borrowed_enclosing (fun p held => c.ambientIncludes p (inverse_held here p held))
       (c.permissions.preserved ctx.permissions) path
   | append _ _ first last =>
     intro e belongs a access
@@ -65,7 +65,7 @@ theorem Native.scheduled {base : Addr} {c : Invocation base} {s t : CPU} {trace 
       (c.permissions.preserved ctx.permissions) env tick agreement ram board view
     exact ⟨final, out, .segment path, state, stable, related⟩
   | inverse ctx here run =>
-    obtain ⟨final, out, path, state, stable, related⟩ := Crypto.BlsFpInverse.RISCV64.enclosing_sail
+    obtain ⟨final, out, path, state, stable, related⟩ := Crypto.BlsFpInverse.RISCV64.Standard.enclosing_sail
       _ (fun p held => c.ambientIncludes p (inverse_held here p held)) (c.permissions.preserved ctx.permissions) run env tick agreement ram board view
     exact ⟨final, out, .inverse path, state, stable, related⟩
   | @append s middle out head tail _ _ ihFirst ihLast =>

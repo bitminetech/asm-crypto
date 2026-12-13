@@ -4,6 +4,8 @@ import Proofs.BlsFp2Inverse.ARMSerial
 namespace Crypto.BlsFp2Inverse.X86_64
 
 open X86 Crypto.Baseline
+
+variable {fast : Bool}
 open Crypto.X86_64 (Event byteView savedReg platformState)
 open Crypto.X86_64.Linked (LinkedReplay)
 open Crypto.BlsFp2Inverse.ARM64 (valueAt)
@@ -16,9 +18,9 @@ open EthLib.Base.ByteOrder (ofLE)
 def inputValue (s : Cpu) := (readCoefficients s.mem (layout s).input).bytes
 def outputValue (s out : Cpu) := (readCoefficients out.mem (layout s).output).values
 
-def instructionBound : Nat := enter.length + bodyBound + leave.length
+def instructionBound (fast : Bool) : Nat := enter.length + bodyBound fast + leave.length
 
-structure SerialResult {base : Val} (c : Invocation base) (out : Cpu) : Prop where
+structure SerialResult {base : Val} (c : Invocation fast base) (out : Cpu) : Prop where
   value : outputValue c.cpu out = reference (inputValue c.cpu)
   code : out.regs.get .rax = 0#64
   returns : out.rip = c.cpu.mem.readSize .q (c.cpu.regs.get .rsp)
@@ -28,7 +30,7 @@ structure SerialResult {base : Val} (c : Invocation base) (out : Cpu) : Prop whe
   frame : ∀ p, ¬(frame c.cpu).Contains p → ¬(outputArea (layout c.cpu)).Contains p → out.mem.read p = c.cpu.mem.read p
   live : out.ms = none
 
-theorem initial_values {base : Val} (c : Invocation base) :
+theorem initial_values {base : Val} (c : Invocation fast base) :
     let saved := execute enter c.cpu
     valueAt (layout c.cpu) (byteView saved.mem) (.input 0) = ofLE (inputValue c.cpu).c0 ∧
     valueAt (layout c.cpu) (byteView saved.mem) (.input 48) = ofLE (inputValue c.cpu).c1 := by
@@ -47,21 +49,21 @@ theorem initial_values {base : Val} (c : Invocation base) :
   · rw [tracked 48 (by decide)]
     exact (ofLE_words _).symm
 
-theorem start_ready {base : Val} (c : Invocation base) {events : List Event}
-    (run : LinkedReplay (family base) c.authority c.cpu events (execute enter c.cpu)) :
+theorem start_ready {base : Val} (c : Invocation fast base) {events : List Event}
+    (run : LinkedReplay (family fast base) c.authority c.cpu events (execute enter c.cpu)) :
     Ready c .squareReal (execute enter c.cpu) := by
   have start := enter_effect c.cpu c.live
   exact ⟨⟨start.stack, start.input, start.output⟩, start.live, keep_context (initial_context c) run,
     by rw [start.pc, c.pc]; rfl⟩
 
-theorem start_replay {base : Val} (c : Invocation base) :
-    LinkedReplay (family base) c.authority c.cpu (observations enter c.cpu) (execute enter c.cpu) := by
+theorem start_replay {base : Val} (c : Invocation fast base) :
+    LinkedReplay (family fast base) c.authority c.cpu (observations enter c.cpu) (execute enter c.cpu) := by
   obtain ⟨events, interpreted, run⟩ := wrapper_fragment enter_fragment (by simpa using c.pc)
     (c.loadedCode .wrapper) (c.codeRights .wrapper) (prepare_grants c) (enter_effect c.cpu c.live).live
   rwa [fragment_observed interpreted enter_scalar] at run
 
-theorem end_replay {base : Val} {c : Invocation base} {start s : Cpu} (body : BodyResult c start s) :
-    LinkedReplay (family base) c.authority s (observations leave s) (execute leave s) := by
+theorem end_replay {base : Val} {c : Invocation fast base} {start s : Cpu} (body : BodyResult c start s) :
+    LinkedReplay (family fast base) c.authority s (observations leave s) (execute leave s) := by
   have l : (cleared s).ms = none := body.live
   have sp : (cleared s).regs.get .rsp = (layout c.cpu).temporary := by
     simpa (config := {decide := true}) only [cleared, Regs.get_set_ne] using body.pointers.work
@@ -78,7 +80,7 @@ theorem end_replay {base : Val} {c : Invocation base} {start s : Cpu} (body : Bo
     (return_run body.pointers body.live body.words).live
   rwa [fragment_observed interpreted leave_scalar] at run
 
-theorem result_reference {base : Val} (c : Invocation base) {s : Cpu}
+theorem result_reference {base : Val} (c : Invocation fast base) {s : Cpu}
     (body : BodyResult c (execute enter c.cpu) s) :
     outputValue c.cpu s = reference (inputValue c.cpu) := by
   have origin := initial_values c
@@ -93,9 +95,9 @@ theorem result_reference {base : Val} (c : Invocation base) {s : Cpu}
   rw [BitVec.add_zero] at result
   exact result
 
-theorem serial_result {base : Val} (c : Invocation base) {s : Cpu} {events : List Event}
+theorem serial_result {base : Val} (c : Invocation fast base) {s : Cpu} {events : List Event}
     (body : BodyResult c (execute enter c.cpu) s)
-    (native : LinkedReplay (family base) c.authority c.cpu events (execute leave s)) :
+    (native : LinkedReplay (family fast base) c.authority c.cpu events (execute leave s)) :
     SerialResult c (execute leave s) := by
   have result := return_run body.pointers body.live body.words
   have agrees : outputValue c.cpu (execute leave s) = outputValue c.cpu s := by

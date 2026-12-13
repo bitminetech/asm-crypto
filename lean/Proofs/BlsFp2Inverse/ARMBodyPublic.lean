@@ -42,7 +42,7 @@ structure TwoStages {base : Address} (c d : Invocation base) (site : Site) (s t 
   resultLeft : Stage c site s left
   resultRight : Stage d site t right
   bound : trace.length ≤
-    if site = .invertNorm then Crypto.BlsFpInverse.ARM64.instructionBound + 3 else 456
+    if site = .invertNorm then Crypto.BlsFpInverse.ARM64.Standard.instructionBound + 3 else 460
 
 private theorem scalar_pair {base : Address} {c d : Invocation base} {s t : State}
     {site : Site} (ordinary : site.operation ≠ .inverse)
@@ -105,7 +105,7 @@ structure BodyResult {base : Address} (c : Invocation base) (first last : State)
   kept : Kept first last
   memory : MemoryRun (layout c.cpu) (nestedFrame c.cpu) first.mem sites last.mem
 
-def bodyBound : Nat := Crypto.BlsFpInverse.ARM64.instructionBound + 2739
+def bodyBound : Nat := Crypto.BlsFpInverse.ARM64.Standard.instructionBound + 2763
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 6000000 in

@@ -1,12 +1,10 @@
 import Proofs.BlsFpInverse.X86StandardPrelude
-import Proofs.BlsFp2SignBit.X86Linked
 
 namespace Crypto.BlsFpInverse.X86_64.Standard
 
 open X86 Crypto.Baseline
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
-open Crypto.BlsFp2SignBit.X86_64 (childAuthority)
 
 def powerEntry (fast : Bool) (base : Val) (s : Cpu) : Cpu := entryState fast base 0 (entered s)
 
@@ -60,7 +58,10 @@ theorem power_exponent {fast : Bool} {base : Val} (c : Invocation fast base) :
 
 def powerScope (fast : Bool) (base : Val) (s : Cpu) := Crypto.BlsFpPow.X86_64.Standard.scope fast (powAt fast base) (powerEntry fast base s)
 
-def powerAuthority {fast : Bool} {base : Val} (c : Invocation fast base) : Authority := childAuthority c.authority (powerScope fast base c.cpu)
+def powerAuthority {fast : Bool} {base : Val} (c : Invocation fast base) : Authority where
+  readable p := c.authority.readable p ∧ (powerScope fast base c.cpu).protected p
+  writable p := c.authority.writable p ∧ (powerScope fast base c.cpu).exclusive p
+  executable p := c.authority.executable p ∧ (powerScope fast base c.cpu).protected p
 
 theorem child_exclusive {fast : Bool} {base : Val} (c : Invocation fast base) (p : Val)
     (h : (powerScope fast base c.cpu).exclusive p) : (scope fast base c.cpu).exclusive p := by

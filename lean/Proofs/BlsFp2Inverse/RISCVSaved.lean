@@ -7,7 +7,7 @@ open Crypto.Baseline
 open Crypto.RISCV64 (CPU Addr Reg)
 open Crypto.AES128CTR.RISCV64 (runDecoded)
 open Crypto.BlsFp2Inverse.ARM64 (valueAt MemoryRun memory_frame)
-open Crypto.BlsFpPow.RISCV64 (ReadSame)
+open Crypto.BlsFpPow.RISCV64.Standard (ReadSame)
 open Crypto.BlsFpMul.RISCV64 (readLimbs)
 open Crypto.BlsFpNeg (modulus ofLE_words)
 open Crypto.ARM64.Imported (caller_outside_delta)

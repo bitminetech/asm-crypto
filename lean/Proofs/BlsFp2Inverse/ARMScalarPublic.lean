@@ -1,5 +1,6 @@
 import Proofs.BlsFp2Inverse.ARMScalarStage
 import Proofs.BlsFp2Inverse.ARMInversePublic
+import Proofs.BlsFpNeg.ARM64StandardActualTrace
 
 namespace Crypto.BlsFp2Inverse.ARM64
 
@@ -36,34 +37,35 @@ theorem scalar_public {base : Address} {c d : Invocation base} {s t u v : State}
     intro reg found
     simp only [List.mem_cons, List.not_mem_nil, or_false] at found
     rcases found with rfl | rfl | rfl | rfl
-    · exact ds.trans (addresses ▸ dt.symm)
     · exact ls.trans (addresses ▸ lt.symm)
     · exact rs.trans (addresses ▸ rt.symm)
+    · exact ds.trans (addresses ▸ dt.symm)
     · exact entryLink
   cases op : site.operation
   · rw [op] at walkS walkT
-    exact Crypto.BlsFpMul.ARM64.public_trace walkS walkT (binary (.inl op))
+    exact Crypto.BlsFpMul.ARM64.StandardPublic.public_trace walkS walkT (binary (.inl op))
   · rw [op] at walkS walkT
-    exact Crypto.BlsFpAdd.ARM64.public_trace walkS walkT (binary (.inr op))
+    exact Crypto.BlsFpAdd.ARM64.Standard.public_trace walkS walkT (binary (.inr op))
   · exact False.elim (ordinary op)
   · have siteID := negate_site site op
     subst site
     obtain ⟨ds, argS⟩ := negate_registers ptrS
     obtain ⟨dt, argT⟩ := negate_registers ptrT
-    apply Crypto.BlsFpNeg.ARM64.public_trace walkS walkT
+    apply Crypto.BlsFpNeg.ARM64.Standard.Actual.public_trace walkS walkT
     refine ⟨entryPC, entrySP, ?_⟩
     intro reg found
-    simp only [Crypto.BlsFpNeg.ARM64.publicArgs, Bool.false_eq_true, if_false, List.mem_cons,
+    change reg ∈ ([0, 1, 30] : List (BitVec 5)) at found
+    simp only [List.mem_cons,
       List.not_mem_nil, or_false] at found
     rcases found with rfl | rfl | rfl
-    · exact ds.trans (addresses ▸ dt.symm)
     · exact argS.trans (addresses ▸ argT.symm)
+    · exact ds.trans (addresses ▸ dt.symm)
     · exact entryLink
 
 set_option maxRecDepth 24000 in
 set_option maxHeartbeats 6500000 in
 theorem scalar_trace_bound {base : Address} {site : Site} {s out : State}
-    {events : List InstructionObservation} (run : ScalarTrace base site s out events) : events.length ≤ 456 := by
+    {events : List InstructionObservation} (run : ScalarTrace base site s out events) : events.length ≤ 460 := by
   obtain ⟨leaf, replay, rfl⟩ := run.exactTrace
   rw [List.length_append, replay.event_count]
   cases site <;>

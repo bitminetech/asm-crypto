@@ -58,10 +58,10 @@ theorem return_facts {base : Val} (c : Invocation base) {s : Cpu} (ready : Retur
     exact Regs.get_set_same s.regs .rax 0#64
   · intro i
     rw [restored_register]
-    have dst : (statusSet s).regs.get .rsp + 120#64 + BitVec.ofNat 64 (8*(5-i.val)) =
+    have dst : (statusSet s).regs.get .rsp + 120#64 + BitVec.ofNat 64 (8 * (5 - Fin.val i)) =
         (savedArea c.cpu).base + BitVec.ofNat 64 (savedOffset i) := by
       rw [savedRSP, saved_area_eq]
-      change stack c.cpu - 168#64 + 120#64 + BitVec.ofNat 64 (8*(5-i.val)) =
+      change stack c.cpu - 168#64 + 120#64 + BitVec.ofNat 64 (8 * (5 - Fin.val i)) =
         stack c.cpu - 48#64 + BitVec.ofNat 64 (savedOffset i)
       unfold savedOffset
       bv_omega

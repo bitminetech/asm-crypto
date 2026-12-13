@@ -6,7 +6,7 @@ open Crypto.Baseline
 open Crypto.RISCV64 (Addr CPU)
 open Crypto.RISCV64.SailPort (RAMWindow ChunkCodePlacement)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid stackRegion_slice frame_base_end)
-open Crypto.BlsFpPow.RISCV64 (Window)
+open Crypto.BlsFpPow.RISCV64.Standard (Window)
 
 theorem even_offset (p : Addr) (n : Nat) (code : p.toNat % 2 = 0) (aligned : n % 2 = 0) :
     (p + BitVec.ofNat 64 n).toNat % 2 = 0 := by
@@ -45,7 +45,7 @@ theorem mapped_placement {base : Addr} {c : Invocation base} {s : CPU}
   ⟨(c.placement image).window, ctx.mapped.executable image, (c.placement image).packed⟩
 
 def inverseInvocation {base : Addr} (c : Invocation base) (entry : CPU) (here : InverseAt c entry)
-    (ctx : Context c entry) : Crypto.BlsFpInverse.RISCV64.Invocation (inverseAt base) := by
+    (ctx : Context c entry) : Crypto.BlsFpInverse.RISCV64.Standard.Invocation (inverseAt base) := by
   refine {
     cpu := entry
     pc := here.pc
@@ -75,7 +75,7 @@ def inverseInvocation {base : Addr} (c : Invocation base) (entry : CPU) (here : 
     outputWrite := fun p owns => ctx.canWrite p (c.writeStack p (result_in_stack here p owns))
     exponentRead := fun p owns => ctx.canRead p (c.readConstants p (.inl owns))
     oneRead := fun p owns => ctx.canRead p (c.readConstants p (.inr (.inl owns)))
-    poolRead := fun p owns => ctx.canRead p (c.readConstants p (.inr (.inr owns)))
+    poolRead := fun p owns => ctx.canRead p (c.readConstants p (.inr (.inr (.inl owns))))
     exponentMatch := ctx.exponent
     oneMatch := ctx.one
     poolMatch := ctx.pool

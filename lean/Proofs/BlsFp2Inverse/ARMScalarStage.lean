@@ -20,9 +20,9 @@ theorem destination_owned {base : Address} (c : Invocation base) (site : Site) (
   · exact .inl contained
 
 def scalarCode : Operation → List Instr
-  | .multiply => Crypto.BlsFpMul.ARM64.code
-  | .add => Crypto.BlsFpAdd.ARM64.code
-  | .negate => Crypto.BlsFpNeg.ARM64.program
+  | .multiply => Crypto.BlsFpMul.ARM64.stagedCode
+  | .add => Crypto.BlsFpAdd.ARM64.Standard.fullCode
+  | .negate => Crypto.BlsFpNeg.ARM64.Standard.Actual.fullCode
   | .inverse => []
 
 def scalarImage : Operation → Image
@@ -42,9 +42,9 @@ private theorem complete_scalar {base : Address} (c : Invocation base) {current 
     (pc : current.pc = base + BitVec.ofNat 64 (setupOffset site)) (live : current.status = .Running)
     {events : List InstructionObservation}
     (work : LinkedExecution (imageAt base) (entered site current) events out)
-    {backing : Arm64.Memory} {number : Nat}
-    (result : ScalarResult (entered site current) out backing number)
-    (target : (entered site current).readReg64 .x0 = (site.destination.area (layout c.cpu)).base)
+    {backing : Arm64.Memory} {destination : Address} {number : Nat}
+    (result : ScalarResult (entered site current) out backing destination number)
+    (target : destination = (site.destination.area (layout c.cpu)).base)
     (numeric : number = site.value (valueAt (layout c.cpu) current.mem))
     (backingFrame : ∀ p, ¬(nestedFrame c.cpu).Contains p →
       backing.cells p = (entered site current).mem.cells p) :
@@ -84,15 +84,16 @@ theorem add_stage {base : Address} (c : Invocation base) {s : State}
   obtain ⟨dest, low, high⟩ := binary_registers held .norm (.inr rfl)
   have pc' := (callee_pc .norm pc).1
   have facts := arguments_effect .norm s
-  have lowValue : fieldValue e.mem (e.readReg64 .x1) = valueAt (layout c.cpu) s.mem (.temporary 0) := by
+  have lowValue : fieldValue e.mem (e.readReg64 .x0) = valueAt (layout c.cpu) s.mem (.temporary 0) := by
     rw [low, facts.memory, value_at_tracked (by decide : (Slot.temporary 0).tracked)]
     rfl
-  have highValue : fieldValue e.mem (e.readReg64 .x2) = valueAt (layout c.cpu) s.mem (.temporary 48) := by
+  have highValue : fieldValue e.mem (e.readReg64 .x1) = valueAt (layout c.cpu) s.mem (.temporary 48) := by
     rw [high, facts.memory, value_at_tracked (by decide : (Slot.temporary 48).tracked)]
     rfl
   have atCall := enter_context ctx .norm
   have ops := add_operands atCall pc' dest low high (lowValue.symm ▸ left) (highValue.symm ▸ right)
   obtain ⟨events, replay, run, ⟨result⟩⟩ := add_run pc' (atCall.loaded .add) (facts.live.trans live) ops
+    (lowValue.symm ▸ left) (highValue.symm ▸ right)
     (dest.symm ▸ slot_valid (valid_layout c) (.output 0) (by decide))
   obtain ⟨run, stage⟩ := complete_scalar c .norm held ctx pc live run result dest
     (by rw [lowValue, highValue]; rfl) (fun _ _ => rfl)
@@ -108,7 +109,7 @@ theorem negate_stage {base : Address} (c : Invocation base) {s : State}
   obtain ⟨dest, arg⟩ := negate_registers held
   have pc' := (callee_pc .imag pc).1
   have facts := arguments_effect .imag s
-  have value : fieldValue e.mem (e.readReg64 .x1) = valueAt (layout c.cpu) s.mem (.temporary 48) := by
+  have value : fieldValue e.mem (e.readReg64 .x0) = valueAt (layout c.cpu) s.mem (.temporary 48) := by
     rw [arg, facts.memory, value_at_tracked (by decide : (Slot.temporary 48).tracked)]
   have atCall := enter_context ctx .imag
   have ops := negate_operands atCall pc' dest arg
@@ -135,20 +136,20 @@ theorem multiply_stage {base : Address} (c : Invocation base) {s : State} (site 
   obtain ⟨dest, low, high⟩ := binary_registers held site (.inl op)
   have pc' : e.pc = operationAt .multiply base := by rw [← op]; exact (callee_pc site pc).1
   have facts := arguments_effect site s
-  have lowValue : fieldValue e.mem (e.readReg64 .x1) = valueAt (layout c.cpu) s.mem (leafFirst site) := by
+  have lowValue : fieldValue e.mem (e.readReg64 .x0) = valueAt (layout c.cpu) s.mem (leafFirst site) := by
     rw [low, facts.memory, value_at_tracked (tracked_source _ _ (leaf_input site))]
-  have highValue : fieldValue e.mem (e.readReg64 .x2) = valueAt (layout c.cpu) s.mem (leafSecond site) := by
+  have highValue : fieldValue e.mem (e.readReg64 .x1) = valueAt (layout c.cpu) s.mem (leafSecond site) := by
     rw [high, facts.memory, value_at_tracked (tracked_source _ _ (leaf_right site (.inl op)))]
   have atCall := enter_context ctx site
   have stack := (entered_pointers held site).stack
   have ops := multiply_operands site op atCall pc' stack dest low high (highValue.symm ▸ right)
-  have valid : (Crypto.BlsFp2Mul.fieldRegion (e.readReg64 .x0)).Valid := by
+  have valid : (Crypto.BlsFp2Mul.fieldRegion (e.readReg64 .x2)).Valid := by
     rw [dest]
     have fit := slot_valid (valid_layout c) _ (tracked_destination site)
     cases site <;> exact fit
   obtain ⟨events, replay, run, ⟨result⟩⟩ := mul_run pc' (atCall.loaded .multiply) (facts.live.trans live) ops valid
-  have numeric : Crypto.BlsFpMul.referenceValue (fieldValue e.mem (e.readReg64 .x1))
-        (fieldValue e.mem (e.readReg64 .x2)) = site.value (valueAt (layout c.cpu) s.mem) := by
+  have numeric : Crypto.BlsFpMul.referenceValue (fieldValue e.mem (e.readReg64 .x0))
+        (fieldValue e.mem (e.readReg64 .x1)) = site.value (valueAt (layout c.cpu) s.mem) := by
     rw [lowValue, highValue]
     exact multiplication_value fieldOperators site op (valueAt (layout c.cpu) s.mem)
   have unchanged (p : Address) (outside : ¬(nestedFrame c.cpu).Contains p) :

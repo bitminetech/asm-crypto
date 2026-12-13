@@ -67,7 +67,7 @@ theorem inverse_memory {base : Address} (c : Invocation base) {current out : Sta
     rw [BitVec.add_zero, args.2]
   have value := r.value
   change fieldValue out.mem (inverseOutput (entered .invertNorm current)).base =
-    scalarInverse (Crypto.BlsFpInverse.ARM64.inputValue (entered .invertNorm current)) at value
+    scalarInverse (Crypto.BlsFpInverse.ARM64.Standard.inputValue (entered .invertNorm current)) at value
   rw [← dest, inverse_input_value held] at value
   have output : inverseOutput (entered .invertNorm current) = (Slot.temporary 0).area (layout c.cpu) := by
     change (⟨(entered .invertNorm current).readReg64 .x1, 48⟩ : Region) =
@@ -75,7 +75,7 @@ theorem inverse_memory {base : Address} (c : Invocation base) {current out : Sta
     rw [args.2, BitVec.add_zero]
   have spill : inverseFrame (entered .invertNorm current) = nestedFrame c.cpu := by
     have stack := (entered_pointers held .invertNorm).stack
-    unfold inverseFrame Crypto.BlsFpInverse.ARM64.frame nestedFrame frame
+    unfold inverseFrame Crypto.BlsFpInverse.ARM64.Standard.frame nestedFrame frame
     rw [stack, Crypto.HMACSHA256.stackRegion_slice _ _ _ _ (by decide)]
     change (⟨c.cpu.sp - 128#64 - 1040#64, 1040⟩ : Region) = ⟨c.cpu.sp - 1168#64, 1040⟩
     rw [BitVec.sub_sub]

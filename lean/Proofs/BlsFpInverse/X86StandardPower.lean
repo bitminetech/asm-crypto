@@ -165,7 +165,7 @@ def powerInvocation {fast : Bool} {base : Val} (c : Invocation fast base) {event
     poolMatch := ?_
     inverseMatch := ?_
     canonicalInput := ?_
-    permissions := Crypto.BlsFp2SignBit.X86_64.child_scoped _ _ }
+    permissions := ⟨fun _ h => h.2, fun _ h => h.2, fun _ h => h.2⟩ }
   · cases fast <;> exact front.keeps_code (c.codeRights .multiply) (c.loaded .multiply)
   · cases fast <;> exact c.codeValid .multiply
   · cases fast <;> exact child_mul_right c

@@ -1,6 +1,7 @@
 import Proofs.BlsG1Uncompress.ARMCode
 import Proofs.ARM64.LinkedExecution
 import Proofs.BlsG2Compress.ARMEntry
+import Proofs.BlsG2Compress.ARMCapture
 
 namespace Crypto.BlsG1Uncompress.ARM64
 
