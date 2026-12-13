@@ -1,0 +1,233 @@
+import Proofs.X86_64.SHAPaddingReference
+
+namespace Crypto.X86_64.SHA
+
+open X86 EthLib.Cryptography.Hash.Sha256
+open Crypto.Reference.ByteLayout
+open Crypto.ARM64.Imported (paddingBlockCount address_delta)
+
+def stackBuffer (s : Cpu) : Val := s.regs.get .rsp - 0x88
+def payloadAddress (s : Cpu) : Val := s.regs.get .rdi + s.mem.readSize .q (s.regs.get .rdi + 8)
+
+private theorem distinctFromFrame (p sp : Val) (i : Nat) (hi : i < 128)
+    (outside : 128 ≤ (p - sp).toNat) : p ≠ sp + BitVec.ofNat 64 i := by
+  intro eq
+  rw [eq, address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at outside
+  omega
+
+structure NativeEntry (base : Val) (s : Cpu) (data : ByteArray) : Prop where
+  code : ImageLoaded base s
+  live : s.stopped = false
+  pc : s.rip = base
+  size : (s.mem.readSize .q (s.regs.get .rdi + 16)).toNat = data.size
+  limit : data.size < 2 ^ 61
+  baseAligned : base.toNat % 16 = 0
+  stackAligned : (stackBuffer s).toNat % 16 = 0
+  codeFrame : ∀ j, j < image.size → 128 ≤ (base + BitVec.ofNat 64 j - stackBuffer s).toNat
+  payloadFrame : ∀ i : Fin data.size, 128 ≤ (payloadAddress s + BitVec.ofNat 64 i.val - stackBuffer s).toNat
+  input : ∀ i : Fin data.size, s.mem.read (payloadAddress s + BitVec.ofNat 64 i.val) =
+    (data.get! i.val).toBitVec
+  codeOutput : ∀ k, k < image.size → ∀ j, j < 32 →
+    base + BitVec.ofNat 64 k ≠ s.regs.get .rsi + BitVec.ofNat 64 j
+  returnOutput : ∀ k, k < 8 → ∀ j, j < 32 →
+    s.regs.get .rsp + BitVec.ofNat 64 k ≠ s.regs.get .rsi + BitVec.ofNat 64 j
+  returnCanonical : canonical (s.mem.readSize .q (s.regs.get .rsp)) = true
+  copyExit : canonical (base + 0x73) = true
+  copyBack : canonical (base + 0x60) = true
+  shortPadding : canonical (base + 0x88) = true
+  blockExit : canonical (base + 0x37c) = true
+  blockBack : canonical (base + 0xd1) = true
+  serialize : canonical (base + 0x38f) = true
+
+def paddingCode (data : ByteArray) : List Instr :=
+  let r := data.size % 64
+  entryInstructions ++ zeroPaddingInstructions ++ lengthInstrs prepareLength ++
+    copyPrefixCode r ++ copyTestCode ++ suffixCode r
+
+structure PaddingReady (base : Val) (s pad : Cpu) (data : ByteArray) : Prop where
+  code : ImageLoaded base pad
+  live : pad.stopped = false
+  pc : pad.rip = base + 0x9b
+  stack : pad.regs.get .rsp = stackBuffer s
+  dst : pad.regs.get .rsi = s.regs.get .rsi
+  payload : pad.regs.get .rdx = payloadAddress s
+  count : pad.regs.get .r8 = BitVec.ofNat 64 (data.size / 64)
+  phase : pad.regs.get .r11 = BitVec.ofNat 64 (paddingBlockCount data)
+  indexAligned : (pad.regs.get .rax).toNat % 16 = 0
+  saved : ∀ reg, ShouldPreserve reg → pad.regs.get reg = s.regs.get reg
+  frame : ∀ p, 128 ≤ (p - stackBuffer s).toNat → pad.mem.read p = s.mem.read p
+  bytes : ∀ i : Fin (64 * paddingBlockCount data),
+    pad.mem.read (pad.regs.get .rsp + BitVec.ofNat 64 i.val) =
+      ((implPaddedBytes data).get! (64 * (data.size / 64) + i.val)).toBitVec
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 900000 in
+theorem padding_loaded (base : Val) (s : Cpu) (data : ByteArray) (entry : NativeEntry base s data) :
+    ∃ pad, LoadedSteps base (paddingCode data) s pad ∧ PaddingReady base s pad data := by
+  let r := data.size % 64
+  have small : r < 64 := Nat.mod_lt _ (by decide)
+  obtain ⟨h, headRun, hLive, hPc, hMem, _, hRegs⟩ := header_loaded base s entry.code entry.live entry.pc
+  have hCode : ImageLoaded base h := by intro j hj; rw [hMem]; exact entry.code j hj
+  have hStack : h.regs.get .rsp = stackBuffer s := by simp [hRegs, stackBuffer, Regs.get_set_ne]
+  obtain ⟨z, zeroRun, zLive, zPc, zRegs, zBytes, zFrame⟩ := zero_padding_loaded base h hCode hLive hPc
+    (by rw [hStack]; exact entry.stackAligned)
+    (fun k hk j hj => by rw [hStack]; exact distinctFromFrame _ _ j hj (entry.codeFrame k hk))
+  have zStack : z.regs.get .rsp = stackBuffer s := by rw [zRegs, hStack]
+  have zOutside (p : Val) (outside : 128 ≤ (p - stackBuffer s).toNat) :
+      z.mem.read p = s.mem.read p := by
+    rw [zFrame p (fun j hj => by rw [hStack]; exact distinctFromFrame p _ j hj outside), hMem]
+  have zCode : ImageLoaded base z := fun j hj => (zOutside _ (entry.codeFrame j hj)).trans (entry.code j hj)
+  obtain ⟨a, lenRun, aLive, aPc, aMem, aRegs⟩ := padding_length_loaded base z zCode zLive zPc
+  have aStack : a.regs.get .rsp = stackBuffer s := by simp [aRegs, Regs.get_set_ne, zStack]
+  have size : (z.regs.get .rcx).toNat = data.size := by
+    rw [zRegs, hRegs]
+    simpa [Regs.get_set_ne] using entry.size
+  have aPayload : a.regs.get .rdx = payloadAddress s := by
+    simp [aRegs, zRegs, hRegs, payloadAddress, Regs.get_set_ne]
+  have aDst : a.regs.get .rsi = s.regs.get .rsi := by simp [aRegs, zRegs, hRegs, Regs.get_set_ne]
+  have aSize : (a.regs.get .rcx).toNat = data.size := by simp [aRegs, Regs.get_set_ne, size]
+  have aCount : a.regs.get .r8 = BitVec.ofNat 64 (data.size / 64) := by simp [aRegs, Regs.get_set_ne, size]
+  have aTail : a.regs.get .r10 = payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64) := by
+    simp [aRegs, zRegs, hRegs, payloadAddress, Regs.get_set_ne, size]
+    exact congrArg (fun n : Nat => BitVec.ofNat 64 (n / 64 * 64)) entry.size
+  have aRem : (a.regs.get .r9).toNat = r := by
+    simp [aRegs, Regs.get_set_ne, size, r]
+    omega
+  have aCode : ImageLoaded base a := by intro j hj; rw [aMem]; exact zCode j hj
+  have aIndex : a.regs.get .rax = 0 := by simp [aRegs]
+  have validTail (j : Nat) (hj : j < r) : data.size / 64 * 64 + j < data.size := by dsimp [r] at hj; omega
+  have tailAddress (j : Nat) :
+      a.regs.get .r10 + BitVec.ofNat 64 j =
+        payloadAddress s + BitVec.ofNat 64 (data.size / 64 * 64 + j) := by
+    rw [aTail, BitVec.add_assoc, ← BitVec.ofNat_add]
+  obtain ⟨c, copyRun, cPc, copy⟩ := tail_copy_loaded base a aLive aPc aCode aIndex
+    ⟨entry.copyExit, entry.copyBack⟩ r aRem small
+    (fun j hj => by unfold padBase; rw [aStack]; exact Nat.le_trans (by decide) (entry.codeFrame j hj))
+    (fun j hj => by
+      unfold padBase
+      rw [aStack, tailAddress]
+      exact Nat.le_trans (by decide) (entry.payloadFrame ⟨_, validTail j hj⟩))
+  have cStack : c.regs.get .rsp = stackBuffer s := (copy.regs _ (by decide) (by decide)).trans aStack
+  have cDst : c.regs.get .rsi = s.regs.get .rsi := (copy.regs _ (by decide) (by decide)).trans aDst
+  have cPayload : c.regs.get .rdx = payloadAddress s := (copy.regs _ (by decide) (by decide)).trans aPayload
+  have cCount : c.regs.get .r8 = BitVec.ofNat 64 (data.size / 64) :=
+    (copy.regs _ (by decide) (by decide)).trans aCount
+  have cSize : (c.regs.get .rcx).toNat = data.size := by rw [copy.regs _ (by decide) (by decide), aSize]
+  have cSaved (reg : GPR) (saved : ShouldPreserve reg) : c.regs.get reg = s.regs.get reg := by
+    rcases saved with rfl | rfl | rfl | rfl | rfl | rfl <;>
+      rw [copy.regs _ (by decide) (by decide)] <;>
+      simp [aRegs, zRegs, hRegs, Regs.get_set_ne]
+  have cRem : (c.regs.get .r9).toNat = r := by rw [copy.regs _ (by decide) (by decide), aRem]
+  have cOutside (p : Val) (outside : 128 ≤ (p - stackBuffer s).toNat) :
+      c.mem.read p = s.mem.read p := by
+    rw [copy.frame p (by unfold padBase; rw [aStack]; omega), aMem]
+    exact zOutside p outside
+  have cCode : ImageLoaded base c := fun j hj => (cOutside _ (entry.codeFrame j hj)).trans (entry.code j hj)
+  have tailBytes (i : Fin 128) :
+      c.mem.read (padBase c + BitVec.ofNat 64 i.val) =
+        if i.val < r then (data.get! (data.size / 64 * 64 + i.val)).toBitVec else 0 := by
+    have address : padBase c = padBase a := by unfold padBase; rw [cStack, aStack]
+    rw [address]
+    by_cases hi : i.val < r
+    · rw [if_pos hi, copy.bytes _ hi, tailAddress, aMem,
+        zOutside _ (entry.payloadFrame ⟨_, validTail _ hi⟩)]
+      exact entry.input ⟨_, validTail _ hi⟩
+    · rw [if_neg hi, copy.frame _ (by
+          rw [address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := i.isLt; omega)]
+          omega), aMem]
+      unfold padBase
+      rw [aStack, ← hStack]
+      exact zBytes i
+  obtain ⟨pad, suffixRun, suffix⟩ := padding_suffix_loaded base c r copy.live cPc cCode cRem small
+    entry.shortPadding (fun j hj => by rw [cStack]; exact entry.codeFrame j hj)
+  have padStack : pad.regs.get .rsp = stackBuffer s := suffix.stack.trans cStack
+  have frame (p : Val) (outside : 128 ≤ (p - stackBuffer s).toNat) :
+      pad.mem.read p = s.mem.read p := by
+    rw [suffix.mem, suffix_frame c r small p (by unfold padBase; rw [cStack]; exact outside)]
+    exact cOutside p outside
+  refine ⟨pad, by simpa only [paddingCode, List.append_assoc] using
+    headRun.append (zeroRun.append (lenRun.append (copyRun.append suffixRun))),
+    ⟨fun j hj => (frame _ (entry.codeFrame j hj)).trans (entry.code j hj),
+      suffix.live, suffix.pc, padStack, suffix.dst.trans cDst, suffix.payload.trans cPayload,
+      suffix.blocks.trans cCount, suffix.padding, ?_,
+      fun reg h => (suffix.saved reg h).trans (cSaved reg h), frame, ?_⟩⟩
+  · rw [suffix.index]
+    by_cases h : r < 56 <;> simp only [padBlocks, h, if_true, if_false] <;> decide
+  · intro i
+    rw [padStack, ← cStack, suffix.mem]
+    exact padding_byte_reference c data cSize tailBytes i
+
+
+def nativeCallCode (data : ByteArray) : List Instr :=
+  paddingCode data ++ readInitialState ++ preparedCallCode data
+
+structure NativeResult (s out : Cpu) (data : ByteArray) : Prop where
+  live : out.stopped = false
+  pc : out.rip = s.mem.readSize .q (s.regs.get .rsp)
+  stack : out.regs.get .rsp = s.regs.get .rsp + 8
+  status : out.regs.get .rax = 0
+  saved : ∀ reg, ShouldPreserve reg → out.regs.get reg = s.regs.get reg
+  frame : ∀ p, 128 ≤ (p - stackBuffer s).toNat →
+    (∀ j, j < 32 → p ≠ s.regs.get .rsi + BitVec.ofNat 64 j) → out.mem.read p = s.mem.read p
+  digest : outputBytes out.mem (s.regs.get .rsi) = EthLib.Base.packBytes (hash32 data)
+
+set_option maxRecDepth 10000 in
+/-- The x86-64 SHA-NI routine executes from the raw ByteList entry through RET
+and writes the pinned EthLib digest. Stack and output are the only writable
+regions in the conclusion, with arbitrary original bytes elsewhere. -/
+theorem native_call (base : Val) (s : Cpu) (data : ByteArray) (entry : NativeEntry base s data) :
+    ∃ out, LoadedSteps base (nativeCallCode data) s out ∧ NativeResult s out data := by
+  obtain ⟨pad, paddingRun, ready⟩ := padding_loaded base s data entry
+  obtain ⟨init, initRun, initPc, initLive, initMem, initRegs, init1, init2, initMask⟩ :=
+    init_loaded base pad ready.code ready.live ready.pc entry.baseAligned ready.indexAligned
+  have stack : init.regs.get .rsp = stackBuffer s := by simp [initRegs, ready.stack, Regs.get_set_ne]
+  have dst : init.regs.get .rsi = s.regs.get .rsi := by simp [initRegs, ready.dst, Regs.get_set_ne]
+  have payload : init.regs.get .rdx = payloadAddress s := by simp [initRegs, ready.payload, Regs.get_set_ne]
+  have count : init.regs.get .r8 = BitVec.ofNat 64 (data.size / 64) := by
+    simp [initRegs, ready.count, Regs.get_set_ne]
+  have phase : init.regs.get .r11 = BitVec.ofNat 64 (paddingBlockCount data) := by
+    simp [initRegs, ready.phase, Regs.get_set_ne]
+  have pool : init.regs.get .rax = base + BitVec.ofNat 64 (constantsOffset + 128) := by simp [initRegs]
+  have initCode : ImageLoaded base init := by intro j hj; rw [initMem]; exact ready.code j hj
+  have initInput (i : Fin data.size) :
+      init.mem.read (init.regs.get .rdx + BitVec.ofNat 64 i.val) = (data.get! i.val).toBitVec := by
+    rw [initMem, payload, ready.frame _ (entry.payloadFrame i), entry.input]
+  have initPad (i : Fin (64 * paddingBlockCount data)) :
+      init.mem.read (init.regs.get .rsp + BitVec.ofNat 64 i.val) =
+        ((implPaddedBytes data).get! (64 * (data.size / 64) + i.val)).toBitVec := by
+    rw [initMem, stack, ← ready.stack]
+    exact ready.bytes i
+  have stackSlot : init.regs.get .rsp + 0x88 = s.regs.get .rsp := by
+    rw [stack, stackBuffer, BitVec.sub_add_cancel]
+  have slotMem : init.mem.readSize .q (init.regs.get .rsp + 0x88) =
+      s.mem.readSize .q (s.regs.get .rsp) := by
+    rw [stackSlot, initMem]
+    apply Mem.readN_congr _ _ _ 8
+    intro j hj
+    apply ready.frame
+    have eq : s.regs.get .rsp + BitVec.ofNat 64 j =
+        stackBuffer s + BitVec.ofNat 64 (136 + j) := by
+      rw [BitVec.ofNat_add, ← BitVec.add_assoc, ← stack]
+      exact congrArg (fun address : Val => address + BitVec.ofNat 64 j) stackSlot.symm
+    rw [eq, address_delta, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    omega
+  obtain ⟨out, body, result⟩ := prepared_call base init data entry.limit initInput initPad
+    initCode initLive initPc entry.blockExit entry.blockBack entry.serialize entry.baseAligned
+    count phase pool initMask init1 init2
+    (by rw [dst]; exact entry.codeOutput) (by rw [stackSlot, dst]; exact entry.returnOutput)
+    (by rw [slotMem]; exact entry.returnCanonical)
+  refine ⟨out, by simpa only [nativeCallCode, List.append_assoc] using paddingRun.append (initRun.append body),
+    ⟨result.live, result.pc.trans slotMem, ?_, result.status, ?_, ?_, ?_⟩⟩
+  · rw [result.stack, show init.regs.get .rsp + (0x90 : Val) = init.regs.get .rsp + 0x88 + 8 from by
+      rw [BitVec.add_assoc]; rfl, stackSlot]
+  · intro reg saved
+    rcases saved with rfl | rfl | rfl | rfl | rfl | rfl <;>
+      rw [result.regs _ (by decide) (by decide) (by decide) (by decide) (by decide)] <;>
+      simp [initRegs, Regs.get_set_ne] <;>
+      apply ready.saved <;> simp [ShouldPreserve]
+  · intro p outside noOutput
+    rw [result.frame p (by rw [dst]; exact noOutput), initMem, ready.frame p outside]
+  · rw [← dst]
+    exact result.digest
+
+end Crypto.X86_64.SHA
